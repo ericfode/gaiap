@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use ledger::chart::Element;
 use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
-use crate::books::{Books, Old, SHORT, Step};
+use crate::books::{Books, Old, Step};
 use crate::event::Event;
 use crate::issue::Issue;
 use crate::order::{Moment, Queue, turn};
@@ -192,9 +192,7 @@ impl<'a> Fold<'a> {
 
     fn settled(&self) -> R<()> {
         for (chain, why) in &self.held {
-            let e = self.event(*chain);
-            let text = if why == SHORT { "waits for goods or money that never came" } else { why.as_str() };
-            return Err(format!("{}: {text}", self.books.j.text(e.id)));
+            return Err(format!("{}: {why}", self.books.j.text(self.event(*chain).id)));
         }
         Ok(())
     }

@@ -161,11 +161,11 @@ fn linked(events: &[Event], seen: &BTreeMap<Sym, usize>, j: &Journal) -> R<()> {
         let at = seen.get(&e.corrects).ok_or_else(|| fail("The corrected event is missing"))?;
         let old = &events[*at];
         require(old.revision + 1 == e.revision && old.admitted <= e.admitted, "").map_err(|_| fail("Correction out of order"))?;
+        require(KINDS[old.kind].name != "void", "").map_err(|_| fail("A void is final"))?;
         require(old.effective == e.effective, "")
             .map_err(|_| fail("A correction keeps the time of its event. Void it and write a new one"))?;
         require(old.kind == e.kind || KINDS[e.kind].name == "void", "")
             .map_err(|_| fail("A correction keeps the kind of its event. Void it and write a new one"))?;
-        require(KINDS[old.kind].name != "void", "").map_err(|_| fail("A void is final"))?;
         require(revised.insert(e.corrects, e.id).is_none(), "").map_err(|_| fail("Two corrections of one event"))?;
     }
     Ok(())
