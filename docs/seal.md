@@ -232,6 +232,7 @@ flowchart TB
 |---|---|
 | All balances of a line | `--line "cr\|asset/cash"` |
 | One balance: account, place, item, lot, purpose, actor, party | `--cell "cr\|asset:lent\|\|\|loan-1\|\|\|vega"` |
+| Amounts without a date, which are in no balance | `--line "cr\|undated"` |
 | Whole entries | their ids after `--disclose` |
 | Whole entries and where both ends of each move are booked | the ids and `--postings` |
 | The whole journal, to an auditor | `--all --postings` |
@@ -435,20 +436,25 @@ Lantern stands for the issuer here. The right column names the test in [tests/se
 | Keep a loss in a unit that stays closed | It could be `cr` a second time. A seal with a statement opens every unit. | `test_the_seal_carries_the_statement` |
 | Answer a lender or a draw from a second `cr` | The seal and all files under it are read together. One name has one place. | `test_a_second_unit_under_one_name` |
 | Hide a loss as a negative amount in a closed part | In and out are two sums, never below zero, each at most 2^128 − 1, and a larger sum is refused | `test_a_negative_amount_hidden_in_a_sibling` |
-| Leave postings out of the books, or count them twice | The books and the journal must hold the same number of postings, and what moved in must have moved out | `test_a_posting_that_is_missing_or_counted_twice` |
+| Leave an amount out of the books, or count one twice | The books and the journal must hold the same number of postings, and what moved in must have moved out | `test_a_seal_whose_numbers_do_not_fit` |
 | Answer a draw with other entries | The numbers follow from the seal and the public value | `test_the_drawn_entries_must_all_be_shown` |
 | Bury one large false sale among small ones | Drawn by amounts, a large sale is hit as often as it is large | `test_a_large_amount_cannot_hide_among_small_entries` |
 | Rewrite the past | The new seal carries the proof about the old one | `test_the_past_cannot_change` |
+
+| Not refused, but everyone sees it | Where | Test |
+|---|---|---|
+| Put an amount aside as undated | In the line `undated` | `test_random_journals` |
+| Add a late entry to a closed period | The openings change, and `restated` lists them | `test_what_a_closed_period_says_now` |
+| Keep a unit closed in a seal without a statement | `closed` and `closedPostings` count it | `test_a_second_unit_under_one_name` |
 
 | Found when that part is opened or drawn | How | Test |
 |---|---|---|
 | Put another amount into the totals than the entry says | A drawn entry comes with both ends of every move, and the amounts must be the same | `test_another_amount_than_the_entry_says` |
 | Book an amount in the wrong line or at the wrong place | The entry says where both ends belong | `test_a_posting_booked_elsewhere` |
+| Leave one amount out and count another twice | The entry whose amount is missing cannot show both ends | `test_a_posting_that_is_missing_or_counted_twice` |
 | Show one balance and keep a second one with the same name | All balances of the line are open, and one name comes twice | `test_a_second_balance_under_one_name` |
 | Seal two entries under one name | Both names are read | `test_two_entries_with_one_name` |
-| Put an amount aside as undated | The line `undated` shows it to everyone | `test_random_journals` |
 | Move a cost out of its period with a false time | Compare the time with the partner or the public file | `test_random_deals_with_planted_differences` |
-| Add a late entry to a closed period | The openings change, and `restated` lists them | `test_what_a_closed_period_says_now` |
 | Add an entry now and say that it was known last week | `--prior` and `--since` compare its time with the cutoff of the last seal, which does not hold it | `test_an_entry_known_before_the_last_seal` |
 
 | Not stopped by a seal | What helps |
