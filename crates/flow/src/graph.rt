@@ -104,7 +104,10 @@ pub fn moves(scope: &Scope) -> Vec<Flow> {
     let mut out = Vec::new();
     for rank in scope.start..scope.order.len() {
         let entry = scope.entry(rank);
-        for index in 0..entry.moves.len() { out.push(Flow { rank, index, amount: entry.moves[index].amount }); }
+        for index in 0..entry.moves.len() {
+            let m = &entry.moves[index];
+            if scope.kind(m.to) != Kind::Paper { out.push(Flow { rank, index, amount: m.amount }); }
+        }
     }
     out
 }
@@ -113,8 +116,9 @@ fn places(scope: &Scope, level: usize) -> (Vec<u32>, Vec<Spotted>) {
     let mut seen: BTreeMap<Spotted, u32> = BTreeMap::new();
     let mut keys = Vec::new();
     let mut of = Vec::new();
-    for c in &scope.journal.cells {
-        let key = Spotted { account: c.account, unit: c.unit, place: kept(level, "place", c.at.place), item: kept(level, "item", c.at.item),
+    for cell in 0..scope.journal.cells.len() {
+        let c = scope.journal.cells[cell];
+        let key = Spotted { account: c.account, unit: scope.unit(cell as u32), place: kept(level, "place", c.at.place), item: kept(level, "item", c.at.item),
             lot: kept(level, "lot", c.at.lot), party: kept(level, "party", c.at.party) };
         let next = keys.len() as u32;
         let at = *seen.entry(key).or_insert(next);
@@ -284,22 +288,22 @@ fn spelled<'a>(scope: &Scope<'a>, node: &Node) -> (&'a str, usize, &'a str, [&'a
 }
 
 fn standing(scope: &Scope, node: &Node) -> (i128, i128) {
-    let class = scope.class(node.cell);
     let lasting = match scope.spot(node.cell) {
-        Spot::End => false,
-        Spot::Outside => class.code == "equity:unidentified",
-        _ => true,
+        Spot::End | Spot::Outside => scope.class(node.cell).code == "equity:unidentified",
+        _ => scope.kind(node.cell) != Kind::Paper,
     };
     if !lasting { return (0, 0); }
-    let sign = if role(class) == "source" { -1 } else { 1 };
+    let sign = if part(scope, node.cell) == "source" { -1 } else { 1 };
     (sign * node.sums.opening, sign * node.sums.closing())
 }
+
+fn part(scope: &Scope, cell: u32) -> &'static str { if scope.spot(cell) == Spot::End { "destination" } else { role(scope.class(cell)) } }
 
 fn node(scope: &Scope, node: &Node, id: usize, whole: bool) -> J {
     let key = node.key;
     let class = scope.class(node.cell);
     let item = if key.item.is_none() && scope.kind(node.cell) == Kind::Goods { scope.item(key.unit) } else { key.item };
-    let mut out = vec![("id", s(&format!("n{id}"))), ("role", s(role(class))), ("account", name(scope, key.account)), ("line", s(class.line)),
+    let mut out = vec![("id", s(&format!("n{id}"))), ("role", s(part(scope, node.cell))), ("account", name(scope, key.account)), ("line", s(class.line)),
         ("unit", name(scope, key.unit)), ("place", name(scope, key.place)), ("item", name(scope, item)), ("lot", name(scope, key.lot)),
         ("party", name(scope, key.party)), ("in", big(node.sums.into)), ("out", big(node.sums.out))];
     if whole {

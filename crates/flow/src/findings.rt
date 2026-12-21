@@ -1,13 +1,13 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{CHART, Element};
 use ledger::model::{NONE, NOWHERE, Dims, Entry, Sym};
 use ledger::write::big;
 use wire::{J, obj, s};
-use crate::acts::judge;
+use crate::acts::{aims, judge};
 use crate::authority::{Mandate, charge};
 use crate::graph::Sums;
 use crate::native::natives;
-use crate::open::{Opened, typical};
+use crate::open::{Open, Opened, typical};
 use crate::origins::Row;
 use crate::pilots::Pilot;
 use crate::purposes::Purposes;
@@ -18,7 +18,7 @@ use crate::totals::{Side, Totals};
 
 const EACH: usize = 5;
 
-pub const ASKS: [(&str, &str); 21] = [
+pub const ASKS: [(&str, &str); 23] = [
     ("loss", "What happened here, and is anything still to be recovered?"),
     ("waste", "What was wasted, and what was different when it was not?"),
     ("unexplained", "Which receipt, count or counterparty explains this amount?"),
@@ -27,6 +27,8 @@ pub const ASKS: [(&str, &str); 21] = [
     ("still-stock", "Who is this stock for, and by when?"),
     ("unfinished-job", "What does this job still need before it can finish?"),
     ("old-claim", "Why has this not come back yet?"),
+    ("overdue-debt", "Why is this still not settled?"),
+    ("unproven-result", "Who can show that this was done?"),
     ("route-loss", "Why does this route burn more fuel than it brings home?"),
     ("losing", "What does this purpose bring that its credits do not show?"),
     ("unpriced-input", "What would this margin be if the input had a price?"),
@@ -56,6 +58,8 @@ pub struct Finding {
     pub more: Vec<(&'static str, J)>,
 }
 
+const WEEK: u64 = 604_800_000;
+
 pub struct Finder<'a, 'b> {
     pub scope: &'b Scope<'a>,
     pub registry: &'b Registry<'a>,
@@ -66,6 +70,15 @@ pub struct Finder<'a, 'b> {
     pub mandates: &'b [Mandate],
     pub opened: &'b Opened,
     pub crew: &'b BTreeMap<Sym, Pilot>,
+    pub spending: i128,
+}
+
+struct Shelf {
+    units: i128,
+    value: i128,
+    moved: bool,
+    since: u64,
+    refs: Refs,
 }
 
 #[derive(Default)]
@@ -87,6 +100,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         self.idle(&mut out);
         self.still(&mut out);
         self.late(&mut out);
+        self.unproven(&mut out);
         self.results(&mut out);
         self.free(&mut out);
         self.dear(&mut out);
@@ -173,7 +187,7 @@ impl<'a, 'b> Finder<'a, 'b> {
     }
 
     fn idle(&self, out: &mut Vec<Finding>) {
-        let Some(ms) = self.scope.journal.names.find("ms") else { return };
+        let ms = self.scope.hours;
         let mut who: Vec<(i128, &str)> = Vec::new();
         let (mut idle, mut online) = (0, 0);
         let mut refs = Refs::new();
@@ -196,40 +210,64 @@ impl<'a, 'b> Finder<'a, 'b> {
 
     fn still(&self, out: &mut Vec<Finding>) {
         let scope = self.scope;
-        let period = scope.policy.period;
-        let middle = period.from + (period.to - period.from) / 2;
-        let mut shelf: BTreeMap<(Sym, Sym), (i128, i128, bool, u64, Refs)> = BTreeMap::new();
+        let mut away: BTreeSet<Sym> = BTreeSet::new();
+        for cell in 0..self.sums.len() as u32 {
+            if matches!(scope.class(cell).code, "held:transit" | "held:job" | "held:away" | "held:service") { away.insert(scope.own(cell, 'l')); }
+        }
+        away.remove(&NONE);
+        let shelf = |cell: u32| match scope.spot(cell) {
+            Spot::Goods if matches!(scope.class(cell).code, "held:free" | "held:reserved") => Some((scope.own(cell, 'p'), scope.item(scope.unit(cell)))),
+            Spot::Stock if !away.contains(&scope.own(cell, 'l')) => Some((scope.own(cell, 'p'), scope.own(cell, 'i'))),
+            _ => None,
+        };
+        let mut shelves: BTreeMap<(Sym, Sym), Shelf> = BTreeMap::new();
         for rank in 0..scope.order.len() {
-            let entry = scope.entry(rank);
-            for m in &entry.moves {
+            let early = scope.time(rank) <= scope.middle();
+            for m in &scope.entry(rank).moves {
                 for (cell, other, sign) in [(m.from, m.to, -1i128), (m.to, m.from, 1i128)] {
-                    let spot = scope.spot(cell);
-                    if !matches!(spot, Spot::Goods | Spot::Stock) { continue; }
-                    let item = if spot == Spot::Stock { scope.own(cell, 'i') } else { scope.item(scope.unit(cell)) };
-                    let place = scope.own(cell, 'p');
-                    let same = scope.spot(other) == spot && scope.own(other, 'p') == place && scope.unit(other) == scope.unit(cell)
-                        && (spot == Spot::Goods || scope.own(other, 'i') == item);
-                    if same { continue; }
-                    let slot = shelf.entry((place, item)).or_insert_with(|| (0, 0, false, scope.time(rank), Refs::new()));
-                    let early = scope.time(rank) <= middle;
-                    if spot == Spot::Goods {
-                        if sign < 0 && scope.inside(rank) { slot.2 = true; }
-                        if early { slot.0 += sign * m.amount as i128; }
-                    } else if early { slot.1 += sign * m.amount as i128; }
-                    if sign > 0 && early { slot.4.note(rank, m.amount, scope.most); }
+                    let Some(key) = shelf(cell) else { continue };
+                    if shelf(other) == Some(key) { continue; }
+                    let row = shelves.entry(key).or_insert_with(|| Shelf { units: 0, value: 0, moved: false, since: scope.time(rank), refs: Refs::new() });
+                    if scope.spot(cell) == Spot::Goods {
+                        if sign < 0 { row.since = scope.time(rank); row.moved |= scope.inside(rank); }
+                        if early { row.units += sign * m.amount as i128; }
+                    } else if early { row.value += sign * m.amount as i128; }
+                    if sign > 0 && early { row.refs.note(rank, m.amount, scope.most); }
                 }
             }
         }
         let stock: i128 = (0..self.sums.len()).filter(|cell| scope.spot(*cell as u32) == Spot::Stock).map(|cell| self.sums[cell].closing()).sum();
-        for ((place, item), (units, value, moved, since, refs)) in shelf {
-            if moved || units <= 0 || self.supply(place, item) { continue; }
+        for ((place, item), row) in shelves {
+            if row.moved || row.units <= 0 || self.supply(place, item) { continue; }
             let unit = scope.ware(item);
             let at = Dims { place, item, ..NOWHERE };
-            let mut found = if value > 0 { self.new("still-stock", at, scope.credits, value, "all-stock", stock, refs) }
-                else { self.new("still-stock", at, unit, units, "everything-put-in", self.totals.sum(unit, Side::Source), refs) };
-            found.since = Some(since);
-            found.more.push(("native", obj(vec![("unit", name(scope, unit)), ("amount", big(units))])));
+            let mut found = if row.value > 0 { self.new("still-stock", at, scope.credits, row.value, "all-stock", stock, row.refs) }
+                else { self.new("still-stock", at, unit, row.units, "everything-put-in", self.totals.sum(unit, Side::Source), row.refs) };
+            found.since = Some(row.since);
+            found.more.push(("native", obj(vec![("unit", name(scope, unit)), ("amount", big(row.units))])));
             out.push(found);
+        }
+    }
+
+    fn unproven(&self, out: &mut Vec<Finding>) {
+        let scope = self.scope;
+        for at in 0..self.registry.rows.len() {
+            let row = &self.registry.rows[at];
+            let whole = &self.all.wholes[at];
+            let Some(purpose) = row.known else { continue };
+            if judge(scope, row.known, whole).because != "result-not-proven" { continue; }
+            for (aim, goal) in aims(scope, row.known, whole).iter().zip(&purpose.goals) {
+                if aim.total >= aim.goal { continue; }
+                let unit = scope.journal.names.find(&format!("metric:{}", goal.metric)).unwrap_or(NONE);
+                let mut refs = Refs::new();
+                for below in 0..self.registry.rows.len() {
+                    if !self.registry.path(below).contains(&at) { continue; }
+                    for ((class, of, _), line) in &self.all.deeds[below].lines {
+                        if *of == unit && CHART[*class].code == "outcome:claimed" { refs.join(&line.refs, scope.most); }
+                    }
+                }
+                out.push(self.new("unproven-result", Dims { purpose: row.sym, ..NOWHERE }, unit, aim.claimed, "goal", aim.goal, refs));
+            }
         }
     }
 
@@ -240,22 +278,25 @@ impl<'a, 'b> Finder<'a, 'b> {
 
     fn late(&self, out: &mut Vec<Finding>) {
         let scope = self.scope;
-        let period = scope.policy.period;
-        for row in &self.opened.rows {
-            let (kind, line) = match row.what {
-                "work-in-progress" | "in-job" => ("unfinished-job", "work-in-progress"),
-                "receivables" | "advances" | "with-others" if row.side == "owed-to-us" => ("old-claim", row.what),
-                _ => continue,
+        let end = scope.policy.period.to;
+        let rows = &self.opened.rows;
+        for row in rows {
+            let (kind, of) = match row.what {
+                "work-in-progress" | "in-job" | "in-transit" => ("unfinished-job", "all-open-jobs"),
+                "receivables" | "advances" | "loans" | "with-others" if row.side == "owed-to-us" => ("old-claim", "all-open-claims"),
+                _ => if row.side == "owed-by-us" && row.due.is_some() { ("overdue-debt", "all-we-owe") } else { continue },
             };
-            let age = period.to - row.since;
-            let limit = match typical(&self.opened.lives, line) { Some(usual) => usual.saturating_mul(2).max(1), None => (period.to - period.from) / 2 };
-            if age <= limit { continue; }
-            if row.what == "in-job" && self.opened.rows.iter().any(|r| r.what == "work-in-progress" && r.lot == row.lot && r.purpose == row.purpose) { continue; }
+            let usual = typical(&self.opened.lives, row.life);
+            let late = match row.due { Some(due) => due < end, None => end - row.since > usual.map(|usual| usual.saturating_mul(2)).unwrap_or((scope.length() / 2).min(WEEK)) };
+            if !late { continue; }
+            let valued = |r: &Open| r.what == "work-in-progress" && r.lot == row.lot && r.purpose == row.purpose;
+            if kind == "unfinished-job" && row.what != "work-in-progress" && rows.iter().any(valued) { continue; }
             let at = Dims { place: row.place, lot: row.lot, party: row.party, purpose: row.purpose, item: scope.item(row.unit), ..NOWHERE };
-            let whole = self.opened.rows.iter().filter(|r| r.what == row.what && r.unit == row.unit && r.side == row.side).map(|r| r.amount).sum();
-            let mut found = self.new(kind, at, row.unit, row.amount, if kind == "old-claim" { "all-open-claims" } else { "all-open-jobs" }, whole, row.refs.clone());
+            let like = |r: &&Open| r.unit == row.unit && r.side == row.side && (kind == "overdue-debt" || r.what == row.what);
+            let mut found = self.new(kind, at, row.unit, row.amount, of, rows.iter().filter(like).map(|r| r.amount).sum(), row.refs.clone());
             found.since = Some(row.since);
-            found.more.push(("usualMs", time(typical(&self.opened.lives, line))));
+            found.more.push(("dueMs", time(row.due)));
+            found.more.push(("usualMs", time(usual)));
             out.push(found);
         }
     }
@@ -305,20 +346,18 @@ impl<'a, 'b> Finder<'a, 'b> {
             let entry = scope.entry(rank);
             for m in &entry.moves {
                 if !scope.whose(m.from, m.to, entry, 'q').is_none() { continue; }
-                let more = charge(scope, entry, m.from, m.to, m.amount);
+                let more = charge(scope, m.from, m.to, m.amount);
                 spent += more;
                 if more != 0 { refs.note(rank, m.amount, scope.most); }
             }
         }
-        if spent > 0 { out.push(self.new("no-purpose", NOWHERE, scope.credits, spent, "all-spending", self.spending(), refs)); }
+        if spent > 0 { out.push(self.new("no-purpose", NOWHERE, scope.credits, spent, "all-spending", self.spending, refs)); }
         let hours: i128 = self.all.wholes.last().map(|w| w.own).unwrap_or(0);
-        let online: i128 = self.all.deeds.iter().map(|deed| crate::purposes::sum(scope, deed).own).sum();
+        let online: i128 = self.all.owns.iter().map(|own| own.own).sum();
         if hours > 0 && hours * 20 >= online {
-            if let Some(ms) = scope.journal.names.find("ms") {
-                let mut refs = Refs::new();
-                for ((class, unit, _), line) in &bare.lines { if *unit == ms && CHART[*class].element == Element::Time { refs.join(&line.refs, scope.most); } }
-                out.push(self.new("no-purpose", NOWHERE, ms, hours, "time-worked", online, refs));
-            }
+            let mut refs = Refs::new();
+            for ((class, _, _), line) in &bare.lines { if CHART[*class].element == Element::Time { refs.join(&line.refs, scope.most); } }
+            out.push(self.new("no-purpose", NOWHERE, scope.hours, hours, "time-worked", online, refs));
         }
     }
 
@@ -326,10 +365,8 @@ impl<'a, 'b> Finder<'a, 'b> {
 
     fn first(&self, at: usize) -> bool {
         let scope = self.scope;
-        let period = scope.policy.period;
-        let middle = period.from + (period.to - period.from) / 2;
         for rank in scope.start..scope.order.len() {
-            if scope.time(rank) > middle { break; }
+            if scope.time(rank) > scope.middle() { break; }
             let entry = scope.entry(rank);
             for m in &entry.moves {
                 let Some(found) = self.registry.find(scope.whose(m.from, m.to, entry, 'q')) else { continue };
@@ -339,17 +376,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         true
     }
 
-    fn cost(&self) -> i128 { self.all.deeds.iter().map(|deed| crate::purposes::sum(self.scope, deed).cost()).sum() }
-
-    fn spending(&self) -> i128 {
-        let scope = self.scope;
-        let mut out = 0;
-        for rank in scope.start..scope.order.len() {
-            let entry = scope.entry(rank);
-            for m in &entry.moves { out += charge(scope, entry, m.from, m.to, m.amount); }
-        }
-        out
-    }
+    fn cost(&self) -> i128 { self.all.owns.iter().map(|own| own.cost()).sum() }
 
     fn free(&self, out: &mut Vec<Finding>) {
         let scope = self.scope;
@@ -447,7 +474,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             let row = &self.registry.rows[at];
             for breach in &self.mandates[at].breaches {
                 if matches!(breach.kind, "late-revision" | "closed-parent") { continue; }
-                let mut found = self.new(breach.kind, Dims { purpose: row.sym, ..NOWHERE }, self.scope.credits, breach.amount, "all-spending", self.spending(), breach.refs.clone());
+                let mut found = self.new(breach.kind, Dims { purpose: row.sym, ..NOWHERE }, self.scope.credits, breach.amount, "all-spending", self.spending, breach.refs.clone());
                 found.since = Some(breach.at);
                 out.push(found);
             }
@@ -487,9 +514,8 @@ impl<'a, 'b> Finder<'a, 'b> {
                 rows.push((money, 0, sum));
             }
         }
-        let hours = scope.journal.names.find("ms");
         for row in &mut rows {
-            row.0 = row.0 || Some(row.2.unit) == hours;
+            row.0 = row.0 || row.2.unit == scope.hours;
             row.1 = row.2.amount.saturating_mul(1_000_000) / self.totals.sum(row.2.unit, Side::Source).max(1);
         }
         rows.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.kind.cmp(b.2.kind)).then_with(|| self.words(&a.2).cmp(&self.words(&b.2))));
@@ -514,6 +540,10 @@ impl<'a, 'b> Finder<'a, 'b> {
         out.push(("asks", s(asks)));
         obj(out)
     }
+}
+
+pub fn spending(scope: &Scope) -> i128 {
+    (scope.start..scope.order.len()).flat_map(|rank| scope.entry(rank).moves.iter()).map(|m| charge(scope, m.from, m.to, m.amount)).sum()
 }
 
 fn valued(scope: &Scope, entry: &Entry, unit: Sym) -> bool {

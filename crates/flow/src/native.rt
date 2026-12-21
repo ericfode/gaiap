@@ -47,7 +47,7 @@ pub fn natives(scope: &Scope, entry: &Entry) -> Vec<Native> {
         }
     }
     for (unit, pile) in &piles { pair(scope, entry, *unit, pile, &mut out); }
-    if time > 0 { if let (Some(at), Some(ms)) = (largest(entry, &out, |at| labour(scope, entry, at)), scope.journal.names.find("ms")) { out[at] = Some((ms, time)); } }
+    if time > 0 { if let Some(at) = largest(entry, &out, |at| labour(scope, entry, at)) { out[at] = Some((scope.hours, time)); } }
     if results.len() == 1 {
         if let Some(at) = largest(entry, &out, |at| earned(scope, entry, at)) { out[at] = Some(results[0]); }
     }

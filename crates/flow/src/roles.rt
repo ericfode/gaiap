@@ -90,7 +90,7 @@ pub fn end(class: &Class) -> End {
         "expense:interest" | "equity:distributed" => End::PaidOut,
         "expense:idle" | "expense:waste" => End::Wasted,
         "expense:loss" | "expense:impairment" | "expense:credit" | "out:lost" => End::Lost,
-        "expense:shrinkage" | "out:missing" => End::Unexplained,
+        "expense:shrinkage" | "out:missing" | "equity:unidentified" => End::Unexplained,
         "time:idle" => End::Idle,
         "time:offline" => End::Offline,
         "operator:imputed" => End::Imputed,

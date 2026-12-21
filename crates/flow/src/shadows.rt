@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
-use ledger::model::{Entry, NONE, Sym};
+use ledger::model::{Entry, Move, NONE, Sym};
 use wire::R;
 use crate::engine::{NO, Step, Tanks, feeds};
 use crate::pots::{Parts, Pot, minus, plus};
@@ -58,6 +58,7 @@ pub struct Shadows<'a, 'b> {
     bases: BTreeMap<Sym, u64>,
     opened: BTreeSet<Shop>,
     given: BTreeMap<usize, Parts>,
+    drawn: BTreeMap<usize, u64>,
 }
 
 struct Taker {
@@ -76,19 +77,18 @@ impl<'a, 'b> Shadows<'a, 'b> {
             if key.spot == Spot::Goods { shelves.entry(key.unit).or_default().push(at as u32); }
         }
         let mut lots = BTreeSet::new();
-        for rank in 0..scope.order.len() {
-            for m in &scope.entry(rank).moves {
-                for cell in [m.from, m.to] {
-                    if !feeds(scope, cell) && scope.class(cell).element != Element::In { continue; }
-                    let lot = scope.own(cell, 'l');
-                    if !lot.is_none() { lots.insert(lot); }
-                }
-            }
+        let mut plant = BTreeSet::new();
+        for cell in 0..scope.journal.cells.len() {
+            let lot = scope.own(cell as u32, 'l');
+            if lot.is_none() { continue; }
+            if works(scope, cell as u32) { lots.insert(lot); }
+            if scope.class(cell as u32).code == "held:service" { plant.insert(lot); }
         }
+        lots.retain(|lot| !plant.contains(lot));
         let count = tanks.keys.len();
         Shadows { scope, tanks, lots, jobs, shelves, marks: Vec::new(), by: BTreeMap::new(), with: vec![Vec::new(); count],
             early: Vec::new(), shops: BTreeMap::new(), shut: BTreeMap::new(), seen: vec![BTreeMap::new(); count],
-            landed: BTreeMap::new(), bases: BTreeMap::new(), opened: BTreeSet::new(), given: BTreeMap::new() }
+            landed: BTreeMap::new(), bases: BTreeMap::new(), opened: BTreeSet::new(), given: BTreeMap::new(), drawn: BTreeMap::new() }
     }
 
     pub fn turn(&mut self) {
@@ -100,9 +100,11 @@ impl<'a, 'b> Shadows<'a, 'b> {
         self.bases.clear();
         self.opened.clear();
         self.given.clear();
+        self.drawn.clear();
         let scope = self.scope;
         let entry = scope.entry(rank);
         for m in &entry.moves {
+            if !scope.blank(m.from).is_none() && scope.class(m.to).element == Element::In { self.explained(m); }
             if let Some((mark, shop)) = self.effort(m.to) { self.credit(shop, mark, m.amount as i128); }
             if let Some((mark, shop)) = self.effort(m.from) { self.credit(shop, mark, -(m.amount as i128)); }
             if scope.spot(m.from) != Spot::Job { continue; }
@@ -124,7 +126,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
         let goods = scope.kind(m.to) == Kind::Goods || scope.kind(m.from) == Kind::Goods;
         if !goods && !scope.money(m.to) { return Ok(()); }
         if !goods && step.from == NO {
-            if right == Spot::Stock { self.billed(entry, m.to); }
+            if right == Spot::Stock && !scope.counted { self.billed(entry, m.to); }
             return Ok(());
         }
         let mut parts = if goods && left == Spot::End && feeds(scope, m.from) { self.recall(entry, m.from, step.amount) }
@@ -136,17 +138,18 @@ impl<'a, 'b> Shadows<'a, 'b> {
         if goods && left == Spot::Outside {
             let nature = nature(scope.class(m.from), right);
             let purpose = scope.whose(m.from, m.to, entry, 'q');
-            let through = parts.iter().any(|p| self.marks[p.0 as usize].carry == Carry::Unpriced);
-            let free = !priced(scope, entry, scope.unit(m.to)) && !(nature == Nature::Made && through);
+            let through = nature == Nature::Made && parts.iter().any(|p| self.marks[p.0 as usize].carry == Carry::Unpriced);
+            let free = if through { 0 } else if scope.counted { self.blank(entry, step) } else if priced(scope, entry, scope.unit(m.to)) { 0 } else { step.amount };
             if right == Spot::Goods { self.land(step, (purpose, nature, scope.unit(m.to)), 1, free, &parts); }
-            if free {
+            if free > 0 {
                 let mark = self.mark(Mark { carry: Carry::Unpriced, nature, unit: scope.unit(m.to), purpose });
-                plus(&mut parts, &[(mark, step.amount)])?;
+                plus(&mut parts, &[(mark, free)])?;
             }
         }
         if goods && left == Spot::Goods && right == Spot::Outside {
             let key = (scope.whose(m.to, m.from, entry, 'q'), nature(scope.class(m.to), left), scope.unit(m.to));
-            let free = parts.iter().any(|p| self.marks[p.0 as usize].carry == Carry::Unpriced && self.marks[p.0 as usize].unit == key.2);
+            let own = |p: &&(u32, u64)| self.marks[p.0 as usize].carry == Carry::Unpriced && self.marks[p.0 as usize].unit == key.2;
+            let free = parts.iter().filter(own).map(|p| p.1).sum();
             self.land(step, key, -1, free, &parts);
         }
         self.rest(step, &parts)
@@ -181,8 +184,9 @@ impl<'a, 'b> Shadows<'a, 'b> {
         let m = &entry.moves[index];
         let (left, right) = (self.scope.spot(m.from), self.scope.spot(m.to));
         if self.tanks.of[m.from as usize] == self.tanks.of[m.to as usize] { return None; }
-        if right == Spot::Goods && left == Spot::Goods { return Some(Shop { lot: NONE, purpose: self.scope.dim(m.from, entry, 'q') }); }
-        if right == Spot::Goods && left == Spot::Outside { return Some(self.shop(self.scope.dim(m.from, entry, 'l'), self.scope.dim(m.from, entry, 'q'))); }
+        if right == Spot::Goods && matches!(left, Spot::Goods | Spot::Outside) {
+            return Some(self.shop(self.scope.dim(m.from, entry, 'l'), self.scope.dim(m.from, entry, 'q')));
+        }
         if left == Spot::Job && matches!(right, Spot::End | Spot::Plant | Spot::Job) {
             return Some(Shop { lot: self.scope.own(m.from, 'l'), purpose: NONE });
         }
@@ -252,7 +256,47 @@ impl<'a, 'b> Shadows<'a, 'b> {
         Ok(())
     }
 
-    fn land(&mut self, step: &Step, key: (Sym, Nature, Sym), sign: i128, free: bool, parts: &[(u32, u64)]) {
+    fn blank(&mut self, entry: &Entry, step: &Step) -> u64 {
+        let scope = self.scope;
+        let m = &entry.moves[step.index];
+        let cell = |at: u32| scope.journal.cells[at as usize];
+        let mut left = step.amount;
+        for index in 0..entry.moves.len() {
+            let other = &entry.moves[index];
+            if left == 0 { break; }
+            if scope.blank(other.to) != scope.unit(m.to) || cell(other.from).account != cell(m.from).account || cell(other.to).account != cell(m.to).account { continue; }
+            let place = scope.own(other.to, 'p');
+            let same = cell(other.from).at == cell(m.from).at && scope.own(other.to, 'l') == scope.own(m.to, 'l') && (place.is_none() || place == scope.own(m.to, 'p'));
+            if !same { continue; }
+            let drawn = self.drawn.entry(index).or_insert(0);
+            let part = left.min(other.amount - *drawn);
+            *drawn += part;
+            left -= part;
+        }
+        step.amount - left
+    }
+
+    fn explained(&mut self, m: &Move) {
+        let unit = self.scope.blank(m.from);
+        let (place, lot) = (self.scope.own(m.from, 'p'), self.scope.own(m.from, 'l'));
+        let mut left = m.amount;
+        let Some(tanks) = self.shelves.get(&unit) else { return };
+        for tank in tanks {
+            let key = self.tanks.keys[*tank as usize];
+            if key.lot != lot || !(place.is_none() || key.place == place) { continue; }
+            let mut less = Vec::new();
+            for (mark, amount) in &self.with[*tank as usize] {
+                let about = self.marks[*mark as usize];
+                if about.carry != Carry::Unpriced || about.unit != unit || left == 0 { continue; }
+                let part = left.min(*amount);
+                left -= part;
+                less.push((*mark, part));
+            }
+            minus(&mut self.with[*tank as usize], &less);
+        }
+    }
+
+    fn land(&mut self, step: &Step, key: (Sym, Nature, Sym), sign: i128, free: u64, parts: &[(u32, u64)]) {
         if !self.scope.inside(step.rank) { return; }
         let cost = cost(self.scope, self.scope.entry(step.rank), step.index, NONE);
         let row = self.landed.entry(key).or_insert_with(|| Landed { units: 0, cost: 0, unpriced: 0, time: 0, rests: BTreeMap::new(), refs: Refs::new() });
@@ -263,7 +307,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
         }
         row.units += sign * step.amount as i128;
         row.cost += sign * cost as i128;
-        if free { row.unpriced += sign * step.amount as i128; }
+        row.unpriced += sign * free as i128;
         row.refs.note(step.rank, step.amount, self.scope.most);
     }
 
@@ -310,6 +354,12 @@ impl<'a, 'b> Shadows<'a, 'b> {
         self.by.insert(mark, at);
         at
     }
+}
+
+fn works(scope: &Scope, cell: u32) -> bool {
+    let account = scope.text(scope.journal.cells[cell as usize].account);
+    feeds(scope, cell) || ["in:made", "in:mined", "in:salvaged", "in:looted", "held:transit", "held:job", "memo:open:job", "memo:open:run",
+        "memo:open:build", "memo:open:parcel"].contains(&account)
 }
 
 pub fn cost(scope: &Scope, entry: &Entry, index: usize, job: Sym) -> u64 {

@@ -167,7 +167,7 @@ impl Painter for Along<'_, '_> {
     fn missing(&mut self, step: &Step, short: u64) -> R<u32> { Ok(self.origins.missing(step, short)) }
 
     fn paint(&mut self, step: &Step, parts: Parts) -> R<Parts> {
-        let parts = if step.from == NO { vec![(self.origins.birth(step)?, step.amount)] } else { parts };
+        let parts = if step.from == NO { self.origins.birth(step)? } else { parts };
         if step.to == NO { self.origins.leave(step, &parts); } else { self.origins.arrive(step, &parts); }
         if let Some(part) = parts.iter().find(|p| p.0 == self.colour) { self.flows.push(Flow { rank: step.rank, index: step.index, amount: part.1 }); }
         Ok(parts)
@@ -187,7 +187,7 @@ pub fn document(scope: &Scope, limits: &Limits, ask: &Ask) -> R<J> {
     let mut checks = Vec::new();
     let (forward, backward) = if let Some(key) = &ask.origin { (Some(along(scope, &tanks, limits, key)?), None) }
         else if let Some(id) = &ask.entry {
-            let rank = (0..scope.order.len()).find(|rank| scope.id(*rank) == id.as_str()).ok_or_else(|| format!("No entry {id} in these books and this period"))?;
+            let rank = scope.rank(id).ok_or_else(|| format!("No entry {id} in these books and this period"))?;
             (Some(ahead(scope, &tanks, Some(rank), None)?), Some(behind(scope, &tanks, Some(rank), None, None)?))
         } else {
             let purpose = match &ask.purpose { None => None, Some(id) => Some(scope.journal.names.find(id).ok_or_else(|| format!("No purpose {id} in these books"))?) };
@@ -284,7 +284,7 @@ fn ahead(scope: &Scope, tanks: &Tanks, entry: Option<usize>, purpose: Option<Sym
     Ok(Forward { flows: painter.flows, ends: painter.ways, put: painter.put })
 }
 
-fn pooled<'a>(scope: &Scope<'a>, tanks: &Tanks, rank: usize) -> Vec<(usize, &'a Move)> {
+fn pooled<'s>(scope: &'s Scope, tanks: &Tanks, rank: usize) -> Vec<(usize, &'s Move)> {
     let moves = &scope.entry(rank).moves;
     (0..moves.len()).map(|at| (at, &moves[at])).filter(|(_, m)| tanks.of[m.from as usize] == NO && tanks.of[m.to as usize] == NO
         && scope.spot(m.from) != Spot::Beside && scope.spot(m.to) != Spot::Beside).collect()

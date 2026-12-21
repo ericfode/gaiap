@@ -1,11 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use ledger::chart::CHART;
 use ledger::model::{Entry, NONE, Sym};
 use wire::R;
 use crate::engine::{Step, Tanks};
-use crate::pots::{Parts, Pot};
+use crate::pots::{Parts, Pot, plus};
 use crate::refs::Refs;
-use crate::roles::{End, Nature, nature};
+use crate::roles::{End, Nature, Spot, nature};
 use crate::scope::{Kind, Scope};
 
 pub const NOTHING: usize = usize::MAX;
@@ -49,6 +49,13 @@ pub struct Row {
     pub paths: Vec<Path>,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct Told {
+    origin: Origin,
+    amount: u64,
+    rank: usize,
+}
+
 pub struct Origins<'a, 'b> {
     scope: &'b Scope<'a>,
     tanks: &'b Tanks<'a>,
@@ -56,6 +63,7 @@ pub struct Origins<'a, 'b> {
     pub rows: Vec<Row>,
     by: BTreeMap<Origin, u32>,
     short: BTreeMap<Sym, usize>,
+    told: BTreeMap<u32, VecDeque<Told>>,
     before: Vec<Parts>,
     pub reach: Vec<Vec<(u32, Refs)>>,
     away: Vec<BTreeMap<Way, (i128, Refs)>>,
@@ -85,9 +93,14 @@ fn empty(origin: Origin, merged: usize) -> Row {
 impl<'a, 'b> Origins<'a, 'b> {
     pub fn new(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>, apart: usize) -> Origins<'a, 'b> {
         let mut seen: BTreeMap<Origin, (usize, u128)> = BTreeMap::new();
+        let mut told: BTreeMap<u32, VecDeque<Told>> = BTreeMap::new();
         for rank in 0..scope.order.len() {
             let entry = scope.entry(rank);
             for m in &entry.moves {
+                if scope.class(m.to).code == "in:found" && scope.kind(m.to) == Kind::Goods && scope.spot(m.from) == Spot::Outside {
+                    let origin = born(scope, entry, m.from, m.to, NOTHING);
+                    told.entry(m.to).or_default().push_back(Told { origin, amount: m.amount, rank });
+                }
                 if !tanks.enters(m.from, m.to) { continue; }
                 let key = born(scope, entry, m.from, m.to, tanks.class(m.to));
                 let next = seen.len();
@@ -114,7 +127,7 @@ impl<'a, 'b> Origins<'a, 'b> {
         for (key, target) in into { if let Some(at) = places.get(&target) { by.insert(key, *at); } }
         let count = tanks.keys.len();
         let away = vec![BTreeMap::new(); rows.len()];
-        Origins { scope, tanks, apart, rows, by, short: BTreeMap::new(), before: Vec::new(), reach: vec![Vec::new(); count], away }
+        Origins { scope, tanks, apart, rows, by, short: BTreeMap::new(), told, before: Vec::new(), reach: vec![Vec::new(); count], away }
     }
 
     pub fn turn(&mut self, pots: &[Pot]) {
@@ -134,13 +147,39 @@ impl<'a, 'b> Origins<'a, 'b> {
         self.colour(&born(self.scope, entry, m.to, m.from, self.tanks.class(m.from)))
     }
 
-    pub fn birth(&mut self, step: &Step) -> R<u32> {
+    pub fn birth(&mut self, step: &Step) -> R<Parts> {
         let entry = self.scope.entry(step.rank);
         let m = &entry.moves[step.index];
-        let key = born(self.scope, entry, m.from, m.to, self.tanks.class(m.to));
-        let colour = self.colour(&key).ok_or_else(|| "An origin was never announced".to_string())?;
-        self.grow(colour, step, m.amount);
-        Ok(colour)
+        let class = self.tanks.class(m.to);
+        let mut left = step.amount;
+        let mut out = Vec::new();
+        while left > 0 {
+            let Some(first) = self.told.get_mut(&m.from).and_then(|queue| queue.front_mut()) else { break };
+            let (part, rank) = (first.amount.min(left), first.rank);
+            let key = Origin { class, ..first.origin };
+            first.amount -= part;
+            left -= part;
+            if first.amount == 0 { if let Some(queue) = self.told.get_mut(&m.from) { queue.pop_front(); } }
+            let colour = self.row(key);
+            self.grow(colour, step, part);
+            if self.scope.inside(rank) { self.rows[colour as usize].refs.note(rank, part, self.scope.most); }
+            plus(&mut out, &[(colour, part)])?;
+        }
+        if left > 0 {
+            let colour = self.row(born(self.scope, entry, m.from, m.to, class));
+            self.grow(colour, step, left);
+            plus(&mut out, &[(colour, left)])?;
+        }
+        Ok(out)
+    }
+
+    fn row(&mut self, key: Origin) -> u32 {
+        if let Some(at) = self.colour(&key) { return at; }
+        let at = self.rows.len() as u32;
+        self.rows.push(empty(key, 0));
+        self.away.push(BTreeMap::new());
+        self.by.insert(key, at);
+        at
     }
 
     pub fn missing(&mut self, step: &Step, short: u64) -> u32 {
@@ -152,17 +191,8 @@ impl<'a, 'b> Origins<'a, 'b> {
             purpose, party: NONE };
         let known = self.short.get(&tank.unit).copied().unwrap_or(0);
         if self.colour(&key).is_none() && known >= self.apart { key = rest(tank.unit, Nature::Overdrawn, purpose); }
-        let colour = match self.colour(&key) {
-            Some(at) => at,
-            None => {
-                let at = self.rows.len() as u32;
-                self.rows.push(empty(key, 0));
-                self.away.push(BTreeMap::new());
-                self.by.insert(key, at);
-                self.short.insert(tank.unit, known + 1);
-                at
-            }
-        };
+        if self.colour(&key).is_none() { self.short.insert(tank.unit, known + 1); }
+        let colour = self.row(key);
         self.grow(colour, step, short);
         colour
     }
@@ -191,14 +221,6 @@ impl<'a, 'b> Origins<'a, 'b> {
         if !self.scope.inside(step.rank) { return; }
         let entry = self.scope.entry(step.rank);
         let m = &entry.moves[step.index];
-        if !entry.corrects.is_none() {
-            for (colour, amount) in parts {
-                let row = &mut self.rows[*colour as usize];
-                row.added -= *amount as i128;
-                row.refs.note(step.rank, *amount, self.scope.most);
-            }
-            return;
-        }
         let class = self.scope.class(m.to);
         let end = if class.code == "equity:unidentified" { End::Unexplained } else { End::Returned };
         let way = Way { end, class: self.scope.journal.classes[m.to as usize], item: self.scope.dim(m.from, entry, 'i'), place: NONE,

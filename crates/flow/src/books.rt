@@ -33,7 +33,7 @@ impl Painter for Books<'_, '_> {
     fn missing(&mut self, step: &Step, short: u64) -> R<u32> { Ok(self.origins.missing(step, short)) }
 
     fn paint(&mut self, step: &Step, parts: Parts) -> R<Parts> {
-        let parts = if step.from == NO { vec![(self.origins.birth(step)?, step.amount)] } else { parts };
+        let parts = if step.from == NO { self.origins.birth(step)? } else { parts };
         if step.to == NO { self.origins.leave(step, &parts); } else { self.origins.arrive(step, &parts); }
         self.shadows.follow(step)?;
         Ok(parts)

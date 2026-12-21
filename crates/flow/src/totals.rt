@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use ledger::chart::{Class, Element};
 use ledger::legs;
-use ledger::model::Sym;
+use ledger::model::{Dims, Entry, NONE, Sym};
 use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::graph::Sums;
@@ -25,8 +25,8 @@ struct Slot {
 
 #[derive(Debug, Clone)]
 pub struct Root {
-    pub entry: Sym,
-    pub index: usize,
+    pub at: Dims,
+    pub amount: u64,
     pub outward: bool,
     pub opening: i128,
     pub closing: i128,
@@ -65,7 +65,9 @@ impl<'a, 'b> Totals<'a, 'b> {
         let mut debts: BTreeMap<u32, Refs> = BTreeMap::new();
         for clearing in [false, true] {
             for rank in 0..scope.order.len() {
-                for index in 0..scope.entry(rank).moves.len() { this.root(rank, index, clearing)?; }
+                for entry in scope.raws(rank) {
+                    for index in 0..entry.moves.len() { this.root(rank, entry, index, clearing)?; }
+                }
             }
         }
         for rank in 0..scope.order.len() {
@@ -124,9 +126,8 @@ impl<'a, 'b> Totals<'a, 'b> {
         Ok(this)
     }
 
-    fn root(&mut self, rank: usize, index: usize, clearing: bool) -> R<()> {
+    fn root(&mut self, rank: usize, entry: &Entry, index: usize, clearing: bool) -> R<()> {
         let scope = self.scope;
-        let entry = scope.entry(rank);
         let m = &entry.moves[index];
         let inward = scope.class(m.from).code == "equity:unidentified";
         if inward == (scope.class(m.to).code == "equity:unidentified") || m.clears.is_none() == clearing { return Ok(()); }
@@ -134,7 +135,9 @@ impl<'a, 'b> Totals<'a, 'b> {
         let inside = scope.inside(rank);
         if !clearing {
             self.index.insert((entry.id, index), self.roots.len());
-            self.roots.push(Root { entry: entry.id, index, outward: !inward, opening: if inside { 0 } else { amount }, closing: amount,
+            let near = |mark: char| scope.near(m.from, m.to, entry, mark);
+            let at = Dims { place: near('p'), item: near('i'), lot: near('l'), party: near('w'), actor: NONE, purpose: scope.whose(m.from, m.to, entry, 'q') };
+            self.roots.push(Root { at, amount: m.amount, outward: !inward, opening: if inside { 0 } else { amount }, closing: amount,
                 since: scope.time(rank), rank });
             return Ok(());
         }
@@ -229,7 +232,7 @@ pub fn family(scope: &Scope, unit: Sym) -> Kind {
     else if text.starts_with("item:") { Kind::Goods }
     else if text == "ms" { Kind::Time }
     else if text.starts_with("metric:") { Kind::Metric }
-    else if text == "tokens" || text == "micro_usd" { Kind::Operator }
+    else if text == "tokens" || text == "micro_usd" || text.starts_with("operator:") { Kind::Operator }
     else { Kind::Paper }
 }
 

@@ -81,7 +81,7 @@ fn key<'a>(scope: &Scope<'a>, cell: u32) -> Option<Key<'a>> {
     let class = scope.journal.classes[cell as usize];
     let spot = scope.spot(cell);
     let sub = &scope.text(c.account)[scope.class(cell).code.len()..];
-    let bare = Key { spot, class, unit: c.unit, sub, place: c.at.place, item: c.at.item, lot: c.at.lot, purpose: NONE, party: c.at.party };
+    let bare = Key { spot, class, unit: scope.unit(cell), sub, place: c.at.place, item: c.at.item, lot: c.at.lot, purpose: NONE, party: c.at.party };
     match spot {
         Spot::Stock => {
             let place = if scope.policy.pools == Pools::Entity { NONE } else { c.at.place };

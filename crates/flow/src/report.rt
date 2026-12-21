@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use ledger::chart::CHART;
 use ledger::model::Sym;
 use ledger::write::{big, clock};
 use wire::{J, R, n, obj, s};
@@ -6,12 +7,13 @@ use crate::acts;
 use crate::authority;
 use crate::books::Books;
 use crate::engine::{Tanks, run};
-use crate::findings::Finder;
+use crate::findings::{Finder, spending};
 use crate::graph;
 use crate::open;
 use crate::pilots;
-use crate::purposes;
+use crate::purposes::{self, Purposes};
 use crate::scope::{Registry, Scope};
+use crate::shadows::Carry;
 use crate::spending;
 use crate::totals::{Check, Side, Totals, balanced};
 
@@ -46,11 +48,11 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
     let graph = graph::build(scope, &sums, limits.edges);
     let (origins, count) = spending::list(scope, &rows, limits.origins, limits.ends);
     let registry = Registry::new(scope)?;
-    let opened = open::find(scope, &totals.roots);
-    let all = purposes::gather(scope, &registry, &tanks, &rows, &books.shadows, &opened.rows);
+    let opened = open::find(scope, &totals.roots, &sums);
+    let all = purposes::gather(scope, &registry, &tanks, &rows, &books.shadows, &opened);
     let mandates = authority::review(scope, &registry, &opened.rows);
     let crew = pilots::gather(scope);
-    let finder = Finder { scope, registry: &registry, sums: &sums, totals: &totals, rows: &rows, all: &all, mandates: &mandates, opened: &opened, crew: &crew };
+    let finder = Finder { scope, registry: &registry, sums: &sums, totals: &totals, rows: &rows, all: &all, mandates: &mandates, opened: &opened, crew: &crew, spending: spending(scope) };
     let findings = finder.rank(finder.find(), limits.findings);
     let mut checks = totals.checks();
     let mut full: BTreeMap<Sym, (i128, i128)> = BTreeMap::new();
@@ -60,10 +62,11 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
         for path in &row.paths { sum.1 += path.amount; }
     }
     checks.extend(balanced(scope, "every-origin-ends-in-full", &full));
+    checks.extend(balanced(scope, "goods-carry-their-work", &worked(&all)));
     checks.sort_by(|a, b| a.id.cmp(&b.id));
     let mut out = head(scope, "gaiap-flows/1");
     out.extend([
-        ("entries", big((scope.order.len() - scope.start) as i128)),
+        ("entries", big((scope.order.len() - scope.start + scope.corrections) as i128)), ("corrections", big(scope.corrections as i128)),
         ("nodes", graph.nodes), ("edges", graph.edges), ("sources", totals.list(Side::Source)), ("ends", totals.list(Side::End)),
         ("origins", origins), ("purposes", acts::list(scope, &registry, &all, &mandates, limits)), ("pilots", pilots::list(scope, &crew)),
         ("findings", findings),
@@ -72,6 +75,20 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
             ("all", n(graph.all as i128)), ("rest", graph.rest)])), ("origins", n(count as i128))])),
     ]);
     Ok(obj(out))
+}
+
+fn worked(all: &Purposes) -> BTreeMap<Sym, (i128, i128)> {
+    let mut out = all.carried.clone();
+    for deed in &all.deeds {
+        for (input, (amount, _)) in &deed.inputs {
+            if input.carry != Carry::Unpriced { out.entry(input.unit).or_insert((0, 0)).1 += amount; }
+        }
+        for ((class, unit, _), line) in &deed.lines {
+            let effort = matches!(CHART[*class].code, "time:work" | "time:travel" | "time:wait" | "operator:spent");
+            if effort { out.entry(*unit).or_insert((0, 0)).0 += line.amount; }
+        }
+    }
+    out
 }
 
 pub fn limit(most: usize) -> J { if most == usize::MAX { s("all") } else { big(most as i128) } }

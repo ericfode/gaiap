@@ -66,7 +66,7 @@ pub fn list(scope: &Scope, all: &BTreeMap<Sym, Pilot>) -> J {
         J::Arr(rows.iter().map(|(text, amount)| obj(vec![(key, if text.is_empty() { J::Null } else { s(text) }), ("amount", big(*amount))])).collect())
     };
     J::Arr(rows.iter().map(|(id, pilot)| {
-        let mut row = vec![("pilot", s(id)), ("recordedMs", big(pilot.recorded)), ("idleMs", big(pilot.idle)),
+        let mut row = vec![("pilot", s(id)), ("recordedMs", big(pilot.recorded)), ("idleMs", big(pilot.idle)), ("notRecordedMs", big(scope.length() as i128 - pilot.recorded)),
             ("time", obj(pilot.time.iter().map(|(line, amount)| (*line, big(*amount))).collect())), ("purposes", named(&pilot.purposes, "purpose")),
             ("back", big(pilot.brought)), ("cost", big(pilot.cost)), ("operator", named(&pilot.operator, "unit")), ("results", named(&pilot.results, "unit"))];
         if let Some(refs) = &pilot.refs { row.extend(refs.shown(scope)); }

@@ -32,7 +32,8 @@ pub const USAGE: &str = "Usage: gaiap flows JOURNAL.ndjson POLICY.json [--trace 
 pub fn cli(args: &[String]) -> R<String> {
     let options = options::read(args)?;
     if options.files.len() != 2 { return Err(USAGE.to_string()); }
-    let journal = read::journal(&file(&options.files[0])?)?;
+    let mut journal = read::journal(&file(&options.files[0])?)?;
+    scope::prepare(&mut journal);
     let policy = policy::read(&file(&options.files[1])?)?;
     let scope = Scope::new(&journal, &policy, options.limits.refs)?;
     let out = match &options.ask { Some(ask) => trace::document(&scope, &options.limits, ask)?, None => report::document(&scope, &options.limits)? };
