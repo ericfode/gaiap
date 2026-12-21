@@ -113,7 +113,7 @@ flowchart LR
 | R55 | A ship is bought. Does the count of hulls end there? | Leader | No. It is counted as "in service" and carried at cost | [307], Annex B | settled |
 | R56 | A profit changes. Is it the price or the cost? | Reader | Price first, unit cost after it | [402] | settled |
 | R57 | Money that a pilot inside may keep: a cost or an own transfer? | Members | Pay. A cost when earned, a debt until they take it | [314] | settled, needs a format |
-| R58 | A mine whose ore goes to another purpose: does it pay? | Leader | It `feeds`. Judge the purposes it fed | [607] | settled |
+| R58 | A mine whose ore goes to another purpose: does it pay? | Leader | It `feeds`, if all its cost went on with the ore. Judge the purposes it fed | [607] | settled |
 | R59 | Goods handed to somebody who may never pay | Buyer of shares | Not sold. With others until the money comes | [301], [102] | settled |
 | R60 | Which surplus decides, with or without support? | Lender | The one without | [504], [505] | settled |
 | R61 | No independent price: may a rule use something else? | Implementer | Only where the rule names it, and printed | [403] | settled |
@@ -310,7 +310,7 @@ The text decides. Each row is a change for the owner of the program or the forma
 | D21 | `unavailable` in `gaiap-verdict/1` | The reason why there is no verdict | A fifth verdict | [1102] | settled, needs a format |
 | D22 | `access` in `docs/activities.md` | A right that the other side can end is a cost | It records the condition and still makes an asset | [313] | settled, needs code |
 | D23 | The ship in `docs/fleet.md` | No wear without a rule others can check | It wears over an estimated number of jumps | [307] | settled, needs code |
-| D24 | A supplier with aim `earn` in `flow` | `feeds` when it sold nothing and its goods went on | Only if no cost is left. Else `costs` or `unfinished` | [607] | settled, needs code |
+| D24 | A supplier without a goal, in `flow` | `feeds` only if all its cost went on with its goods, so that a loss cannot hide behind the word | `feeds` as soon as any goods went on, unless its aim is `earn` | [607] | settled, needs code |
 | D25 | A margin on a friend's price in `flow` | "At most". It cannot support `pays` | `pays` | [607], [403] | settled, needs code |
 | D26 | A job or claim that waits, in `flow` | Past its due date, or past half its limit | Past its due date, past twice the usual time, or past half the period up to a week | [607], [318] | settled, needs code |
 

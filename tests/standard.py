@@ -297,8 +297,9 @@ class Examples(Text):
         cash, stock, each, used, sales = 100, 10, 10, 4, 52
         cost, left = used * each, cash + sales
         gain, worth = sales - cost, cash + stock * each
-        self.has("front", f"A station begins with {cash} cr of unrestricted cash and ten units of water carried at {each} cr each. "
-                 f"Four paid services bring in {sales} cr and use four units.")
+        self.drawn(f'["Start<br/>{cash} cr of cash<br/>{stock} water at {each} cr"]', f'"{used} guests pay {sales} cr<br/>and use {used} water"',
+                   f'["Close<br/>{left} cr of cash<br/>{stock - used} water"]', f'"{used} water arrive<br/>before the next run"',
+                   f'["The same again:<br/>{stock} water"]', f'"{used + 1} water arrive"')
         self.row("front", "Unrestricted cash, cr", cash, up(sales), left)
         self.row("front", "Water, units", stock, up(-used), stock - used)
         self.row("front", "Water at cost, cr", stock * each, up(-cost), stock * each - cost)
@@ -315,9 +316,13 @@ class Examples(Text):
             self.row("front", f"Five at {price} cr", used * price, left - used * price, up(spare), answer)
         self.row("front", "Three at 8 cr, no other source", "Not possible", "n/a", "n/a", "One unit short even with ample cash.")
         paid, kept = used * 14, left - used * 14
-        self.has("front", f"At 14 cr the bridge is {gain} cr profit + {cost} cr historical cost − {paid} cr replacement = {up(sales - paid)} cr.",
-                 f"{kept} of cash and {stock * each - cost + paid} of stock are still {kept} + {stock * each - cost + paid} = {worth + gain} of net assets",
-                 "At 10 cr, the fifth service is funded.")
+        self.row("front", f"Why {gain} cr of profit are not enough at 14 cr", "cr")
+        self.row("front", "Profit", gain)
+        self.row("front", "Water used, at its old cost", up(cost))
+        self.row("front", f"New water, {used} at 14 cr", up(-paid))
+        self.row("front", f"Left of the receipts: {gain} + {cost} − {paid}", up(sales - paid))
+        self.has("front", f"{kept} of cash and {stock * each - cost + paid} of stock are still {kept} + {stock * each - cost + paid} = {worth + gain}.",
+                 "At 10 cr the fifth service is funded.")
 
     def test_101_leaving(self):
         ship, cash = 80, 12
@@ -550,7 +555,7 @@ class Examples(Text):
 
     def test_308_freight(self):
         price, cost, freight = 90, 60, 8
-        self.has("308", f"A producer sends a sealed lot costing {cost} cr to an independent buyer for {price} cr", f"A carrier earns {freight} cr from the producer on delivery.")
+        self.has("308", f"A sealed lot that cost {cost} cr goes to an independent buyer for {price} cr, payable on delivery. The seller pays the carrier {freight} cr.")
         self.row("308", "Revenue", price, "", freight)
         self.row("308", "Cost", f"{cost} + {freight}", "", "own costs")
         self.row("308", "Profit", f"{price} − {cost} − {freight} = {price - cost - freight}", 0, f"{freight} less own costs")
@@ -705,9 +710,9 @@ class Examples(Text):
         sales = 5200
         self.has("505", f"four units break even at 52 ÷ 4 = {cr(sales // 4)} cr. Funding a fifth unit from the same receipts needs 52 ÷ 5 = {exact(sales // 5)} cr or less")
         support, spent = 100, 90
-        self.has("505", f"receives {support} cr of support again and again and spends {spent} cr restoring readiness.",
-                 f"it reports a gap of 0 − {spent} = {up(-spent)} cr without support and {support} − {spent} = {support - spent} cr with it.",
-                 f"Whether it may spend the {support - spent} cr on growth")
+        self.has("505", f"It gets {support} cr of support again and again, earns nothing and spends {spent} cr to be ready again",
+                 f"Fine: {support} − {spent} = {support - spent} cr are left", f"draws-on-capital: 0 − {spent} = {up(-spent)} cr without support",
+                 f"Whether the {support - spent} cr may pay for growth")
 
     def test_506_runs_cover_the_chain(self):
         need, trip, makes, uses = 40, 6, 25, 5
@@ -913,11 +918,13 @@ class Examples(Text):
 
     def test_1008_the_worked_close(self):
         worked = (ROOT / "docs/faction.md").read_text()
-        spent, groups = 23206, 50
+        haul, build = 3067, 20139
+        spent = haul + build
         self.assertIn(f"**{exact(spent)}**", worked)
-        self.assertIn(f"{groups} balanced groups", worked)
-        self.has("1008", f"spends {exact(spent)} cr across two orders has spent {exact(spent)} cr at each level.",
-                 f"would report 3 × {exact(spent)} = {exact(3 * spent)} cr.", f"reconciles {groups} posting groups")
+        self.assertRegex(worked, rf"\| Haul \|.*\| {exact(haul)} \|")
+        self.assertRegex(worked, rf"\| Build \|.*\| {exact(build)} \|")
+        self.drawn(f'["Order: haul<br/>{exact(haul)}"]', f'["Order: build<br/>{exact(build)}"]', f'["Project<br/>{exact(spent)}"]', f'["Initiative<br/>{exact(spent)}"]')
+        self.has("1008", f"The orders spent {exact(haul)} + {exact(build)} = {exact(spent)} cr", f"would report 3 × {exact(spent)} = {exact(3 * spent)} cr.")
 
     def test_1009_members(self):
         self.row("1009", "pilot-1", 40, 10, f"40 − 10 = {up(40 - 10).lstrip('+')}", 12, 40, "Ship, 80 cr")

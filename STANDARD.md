@@ -88,7 +88,16 @@ Use the faction profile as soon as people share the result, outside money is rai
 
 ## The first decision
 
-A station begins with 100 cr of unrestricted cash and ten units of water carried at 10 cr each. Four paid services bring in 52 cr and use four units. No other cash flows, taxes, obligations or costs apply in this example. Four units must arrive before the next run to restore the opening stock. A fifth unit would let the station offer one extra service while protecting that stock. Assume a customer and a spare service slot. These ratios are invented for the example. Actual [station tourism](https://spacemolt.com/docs/guides/passenger-lines) pays the station owner separately from passenger fares and consumes supplies.
+A station sells water service to guests. The numbers are invented.
+
+```mermaid
+flowchart LR
+  A["Start<br/>100 cr of cash<br/>10 water at 10 cr"] -- "4 guests pay 52 cr<br/>and use 4 water" --> B["Close<br/>152 cr of cash<br/>6 water"]
+  B -- "4 water arrive<br/>before the next run" --> C["The same again:<br/>10 water"]
+  B -- "5 water arrive" --> D["One more guest<br/>each time"]
+```
+
+There are no other payments, taxes, debts or costs. A customer and a free slot for a fifth guest are assumed. In the game, [station tourism](https://spacemolt.com/docs/guides/passenger-lines) pays the station owner apart from passenger fares and uses up supplies.
 
 | Closed period | Opening | Activity | Closing |
 |---|---:|---:|---:|
@@ -107,7 +116,14 @@ Move 52 from service revenue to cash. Move 40 from the stock of water to supplie
 | Five at 10 cr | 40 | 112 | +12 | Yes. Pay 10 more and retain 2 cr. |
 | Three at 8 cr, no other source | Not possible | n/a | n/a | One unit short even with ample cash. |
 
-At 14 cr the bridge is **12 cr profit + 40 cr historical cost − 56 cr replacement = −4 cr**. A purchase after the close exchanges cash for stock. Once all four arrive, 96 of cash and 116 of stock are still 96 + 116 = 212 of net assets, assuming the water stays useful. The station has preserved the water by spending down its financial cushion. At 10 cr, the fifth service is funded. Report actual growth only after it occurs.
+| Why 12 cr of profit are not enough at 14 cr | cr |
+|---|---:|
+| Profit | 12 |
+| Water used, at its old cost | +40 |
+| New water, 4 at 14 cr | −56 |
+| **Left of the receipts:** 12 + 40 − 56 | −4 |
+
+The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 116 = 212. The station keeps its water and has a thinner cushion of cash. At 10 cr the fifth service is funded. Growth is reported only after it has happened.
 
 ## 100 · What constitutes an account
 
@@ -262,7 +278,7 @@ flowchart TD
 
 1. Take the questions in this order. The first answer that fits decides.
 2. Say whether the payer is run by the game or is a player. Credits from the game may be newly created. Credits from a player only change hands.
-3. An organization can earn income on a transaction that simply transfers existing credits across the galaxy. A galaxy-wide report counts such a transfer once as turnover and excludes it from new money. [SpaceMolt's economy report](https://spacemolt.com/economy) distinguishes circulating funds, transfers and credit creation.
+3. Credits that one player pays another are income for the one who earns them. A report on the whole galaxy counts them once as turnover and never as new money. [SpaceMolt's economy report](https://spacemolt.com/economy) keeps the two apart.
 
 | 100 cr reach the treasury | cr | What it is |
 |---|---:|---|
@@ -683,7 +699,7 @@ The sale has a known cost of 30 cr, and 2 of its 5 units rest on no cost at all.
 4. Credits earned on the same trip take part in the sharing with their own amount. Goods without an independent price then take no cost and are unpriced.
 5. A trip that brings nothing is a cost of its purpose, by kind of cost.
 6. If nobody recorded what the trip cost, its goods are unpriced.
-7. Goods received as a gift or found are unpriced. What a joining pilot brings keeps its supported cost ([101]).
+7. Goods received as a gift or found are unpriced. What an owner or a joining pilot brings keeps its supported cost ([101]).
 8. Goods that a mission or a customer hands you to carry or use are held for others ([102]).
 
 | Trip | Cost, cr | Brought home | Shares |
@@ -744,8 +760,9 @@ flowchart LR
 3. If the covered units would bring less than their cost, write the difference off. The lower amount is their new cost.
 4. Units that no bid covers keep their cost. Print them as "price not tested".
 5. A write-off is never taken back. A higher price shows when the goods are sold.
-6. Goods for use become a cost when they are used: of the period, or of the trip or job they serve ([304], [305]). Write them down only if they can no longer serve. Fuel is used when the trip starts, because the game takes all of it then. Ammunition is used when fired, a mine when laid.
-7. Moving goods from "for use" to "for sale", or back, is dated and named in the notes. It never changes their cost.
+6. Goods for use become a cost when they are used: of the period, or of the trip or job they serve ([304], [305]). Write them down only if they can no longer serve.
+7. Fuel is used when the trip starts, because the game takes all of it then. Ammunition is used when fired, a mine when laid.
+8. Moving goods from "for use" to "for sale", or back, is dated and named in the notes. It never changes their cost.
 
 | 10 plates for sale, cost 80 cr | Units | Cost, cr | Would bring, cr |
 |---|---:|---:|---:|
@@ -783,7 +800,7 @@ Write off 48 − 36 = 12. Carry 80 − 12 = 68, of which 32 are not tested.
 
 **A carrier holds the goods. The owner keeps them on the books until the terms pass them on.**
 
-A producer sends a sealed lot costing 60 cr to an independent buyer for 90 cr, payable when the destination accepts it. A carrier earns 8 cr from the producer on delivery. There are no other charges. In [SpaceMolt freight](https://spacemolt.com/docs/guides/packages) the package, the reward in escrow, custody and the carrier's responsibility have separate histories.
+A sealed lot that cost 60 cr goes to an independent buyer for 90 cr, payable on delivery. The seller pays the carrier 8 cr. There are no other charges. [The game](https://spacemolt.com/docs/guides/packages) keeps the package, the reward, custody and the carrier's duty apart.
 
 ```mermaid
 sequenceDiagram
@@ -925,7 +942,7 @@ flowchart LR
 3. No cost for cycles in which the game charges nothing, such as a paused, damaged or unfinished facility.
 4. If the game forgives the debt or it ends without payment, that is a one-time gain. It does not lower the cost.
 5. Compare upkeep goods used with upkeep goods required. What was not delivered is service not given, never a saving.
-6. Money that a pilot inside may keep is pay: a cost when it is earned, and a debt until they take it or spend it on themselves. Money that stays the group's is an own transfer ([317]).
+6. What a pilot inside may keep for their work is pay: a cost when it is earned, and a debt until they take it or spend it on themselves. What is shared out without work is a distribution ([902]). Money that stays the group's is an own transfer ([317]).
 
 | Rent of 3 cr a cycle, one day | cr |
 |---|---:|
@@ -1117,10 +1134,11 @@ flowchart TD
 
 1. Use bids for what you would sell and asks for what you would buy. Go down the order book to the quantity you need.
 2. Own orders, the price list of an own station, offers of `related` parties, prices set by a treaty and forecasts never count.
-3. Orders and trades of `unknown` parties count only when at least three different pairs of buyer and seller, none of them related, have traded that item at that station in the last 7 days. The [public list of fills](https://spacemolt.com/api/market/fills) names both sides and reaches back that far. The game's own [market value](https://spacemolt.com/docs/markets) asks for three pairs too, over the whole galaxy. Without them it shows what the item costs to make, which is not a price.
-4. A price in a contract counts for the units of that contract.
-5. Print the price, the source, the time and the depth.
-6. If there is no independent price, the answer is unknown, never zero. Use something else only where a rule names it, and print that you did.
+3. Orders and trades of `unknown` parties count only when at least three different pairs of buyer and seller, none of them related, have traded that item at that station in the last 7 days. The [public list of fills](https://spacemolt.com/api/market/fills) names both sides and reaches back that far.
+4. The game's own [market value](https://spacemolt.com/docs/markets) asks for three pairs too, over the whole galaxy. Without them it shows what the item costs to make, which is not a price.
+5. A price in a contract counts for the units of that contract.
+6. Print the price, the source, the time and the depth.
+7. If there is no independent price, the answer is unknown, never zero. Use something else only where a rule names it, and print that you did.
 
 | Who needs it | For what |
 |---|---|
@@ -1139,7 +1157,9 @@ flowchart TD
 
 **Can the group do again what it just did, and can it do more?**
 
-This schedule is required for any continuing operation that matters. It connects finished work with the resources needed to repeat it. A project with a planned end reports the cost to finish and its remaining duties instead. Keep observed results, committed resources and forecasts apart in every column.
+1. Make this schedule for every continuing operation that matters.
+2. A project with a planned end reports the cost to finish and its remaining duties instead.
+3. Keep observed results, committed resources and forecasts in separate columns.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -1250,6 +1270,8 @@ flowchart TD
 3. If only one more cycle is supported, report one funded step and leave lasting growth open.
 4. A plan that works proves at least that much. Only a bound on all other plans proves a maximum.
 5. For a uniform price, the break-even price is collections ÷ units to replace. For an order book, compare the real cost of all units with the collections.
+6. Report every limit that binds, even if one alone decides.
+7. A plan with missing market data is unknown, unless the known limits already prove a shortage.
 
 In the station example, four units break even at 52 ÷ 4 = **13 cr**. Funding a fifth unit from the same receipts needs 52 ÷ 5 = **10.40 cr** or less, plus delivery of all five.
 
@@ -1262,12 +1284,14 @@ In the station example, four units break even at 52 ÷ 4 = **13 cr**. Funding a 
 | Growth funded | `growth-funded` | A named larger service passes both tests for the horizon. Print the tightest limit and what is left |
 | Growth achieved | `growth-achieved` | Later independent counts show the larger service delivered, with floors and capacity kept |
 
-Report every limit that binds, even if one alone decides. A plan with missing market data is unknown unless the known limits already prove a shortage.
-
 #### Two cases that defeat a cash-only test
 
-- **A mining cooperative replaces its own fuel.** Its refinery needs two batches. Feedstock is on hand, but the only available pilot can deliver one batch before shutdown. A second batch in a production forecast adds nothing to supply on time. Buying the second batch counts only if a separate seller and a delivery plan exist.
-- **A public rescue service receives 100 cr of support again and again and spends 90 cr restoring readiness.** It earns nothing, so it reports a gap of 0 − 90 = −90 cr without support and 100 − 90 = 10 cr with it. The verdict stays `draws-on-capital`, because support pays for it. It fulfills its mandate if assets, crew and timing pass. Whether it may spend the 10 cr on growth depends on the terms of the support.
+| | A mine that makes its own fuel | A public rescue service |
+|---|---|---|
+| Situation | The refinery needs two batches before it stops. Feedstock is there. The only pilot can bring one in time | It gets 100 cr of support again and again, earns nothing and spends 90 cr to be ready again |
+| Cash alone says | Fine: a second batch is in the forecast | Fine: 100 − 90 = 10 cr are left |
+| This standard says | `physically-short` by one batch. A forecast is no supply | `draws-on-capital`: 0 − 90 = −90 cr without support |
+| What helps | A second hauler, or a separate seller with a delivery plan | It meets its mandate if assets, crew and timing pass. Whether the 10 cr may pay for growth depends on the terms of the support |
 
 ### 506 · What the replacements use up
 
@@ -1347,7 +1371,10 @@ flowchart LR
   F -- what is still held --> A
 ```
 
-State once: entity, scope, epoch and game version ([207]), period, both cutoffs ([202]), rule version, policy, reporting unit, status ([801]) and comparatives. Print every line that matters. Mark schedules that do not apply. Use the same identifiers in every report. A report may be one page with detail behind it.
+1. State once: entity, scope, epoch and game version ([207]), period, both cutoffs ([202]), rule version, policy, reporting unit, status ([801]) and comparatives.
+2. Print every line that matters, and mark schedules that do not apply.
+3. Use the same identifiers in every report.
+4. A report may be one page with detail behind it.
 
 ### 601 · Financial position
 
@@ -1412,7 +1439,16 @@ State once: entity, scope, epoch and game version ([207]), period, both cutoffs 
 
 **Section 500 for each critical service.**
 
-Print the verdict, the limit that binds, dated quantities against a count ([502]), offers and stock that found no match ([401]), what the first run still lacks ([506]), the surplus with and without support and the lowest cash ([504]), the exposure to one raid ([507]) and how long it lasts ([508]).
+| Print | Rule |
+|---|---|
+| The verdict, and every limit that binds | [505] |
+| The baseline and the date it was set | [501] |
+| Dated quantities against a count | [502] |
+| Offers and stock that found no match | [401] |
+| What the first run still lacks | [506] |
+| Surplus without and with support, lowest cash on the way | [504] |
+| What one raid would cost, place by place | [507] |
+| Full cycles left, item by item | [508] |
 
 ### 606 · Notes and exceptions
 
@@ -1479,7 +1515,7 @@ flowchart LR
 
 3. Follow a mixed pool in proportion. When goods or costs of several origins lie in one pool, every withdrawal takes its share of each origin ([103.2](#1032--rounding)).
 4. Free cash is one pool. Never say that a certain sale paid for a certain purchase.
-5. Give each cost to the purpose that used it ([108]). A purpose that feeds another passes its cost on with its goods. If it sold nothing and has no goal of its own, its verdict is `feeds`: judge the purposes it fed. Shared costs are shared only by a published rule ([1004]). The rest stays "no purpose".
+5. Give each cost to the purpose that used it ([108]). A purpose that feeds another passes its cost on with its goods. If it sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed. Shared costs are shared only by a published rule ([1004]). The rest stays "no purpose".
 6. For each purpose print what it used, what came back in credits, results against goals in their own unit, hours ([304]), tokens ([103]), what is still open, what was lost, and the verdict.
 
 ```mermaid
@@ -1489,7 +1525,7 @@ flowchart TD
   Q -- no --> I["quiet"]
   Q -- yes --> A{{"Could a gap change<br/>the answer? 805"}}
   A -- yes --> U["unknown"]
-  A -- no --> Z{{"Sold nothing, no goal,<br/>but its goods went on?"}}
+  A -- no --> Z{{"No sale, no goal, and all its<br/>cost went on with its goods?"}}
   Z -- yes ---> F["feeds"]
   Z -- no --> C{{"Is its aim<br/>to earn?"}}
   C -- yes --> D{{"Came back at least<br/>as much as it used?"}}
@@ -1750,7 +1786,7 @@ flowchart TD
 | Unknown party | It is a friend and the deal was arranged. Leave it out | It is independent. Count it |
 | Entry or result that somebody only asserts | It did not happen | It happened |
 | Two entries with the same receipt | One event, booked twice | Two events |
-| Test of [306] or [318] that is due and was not made | All of it is written down | Nothing is |
+| Write-down that [306] or [318] asks for and nobody booked | It is booked in full | It is not needed |
 | Entry without time | In the period where it hurts more | In the period where it hurts less |
 
 | Verdicts of a report | Rule |
@@ -1960,7 +1996,16 @@ flowchart LR
 
 **A cost counts once, however many levels show it.**
 
-An initiative with one project that spends 232.06 cr across two orders has spent 232.06 cr at each level. Adding the initiative, the project and the orders would report 3 × 232.06 = 696.18 cr. The [worked close](docs/faction.md) reconciles 50 posting groups, unused authority, unpaid claims, stock and unfinished production. The [private attribution format](docs/ecdysis-work.md) carries work labels apart from the journal.
+```mermaid
+flowchart LR
+  A["Order: haul<br/>30.67"] --> P["Project<br/>232.06"]
+  B["Order: build<br/>201.39"] --> P
+  P --> I["Initiative<br/>232.06"]
+```
+
+The orders spent 30.67 + 201.39 = 232.06 cr, and so did every level above them. Adding all three levels would report 3 × 232.06 = 696.18 cr.
+
+The [worked close](docs/faction.md) shows the whole case. The [private attribution format](docs/ecdysis-work.md) carries work labels apart from the journal.
 
 ### 1009 · Members
 
@@ -2100,8 +2145,9 @@ flowchart LR
 2. Each seal names the one before it and comes with proof that every entry of the old journal is still in the new one. Nothing is erased ([204]), so no old report can be swapped quietly.
 3. A disclosed entry comes with proof that it is under the seal. The format is in [Formats](docs/formats.md).
 4. The entries of a sample are drawn from the seal and a public value that appears only after the seal. The issuer cannot choose them.
-5. The size of a sample follows from two numbers that the verifier states: the share of false entries it wants to catch and the confidence. No entry is drawn twice. Enough are drawn when the chance that all of them are good is at most 1 − confidence, computed in whole numbers.
-6. A seal proves that nothing was changed later. It does not prove that the entries are true or that none is missing.
+5. The size of a sample follows from two numbers that the verifier states: the share of false entries it wants to catch and the confidence.
+6. No entry is drawn twice. Enough are drawn when the chance that all of them are good is at most 1 − confidence, computed in whole numbers.
+7. A seal proves that nothing was changed later. It does not prove that the entries are true or that none is missing.
 
 | To catch 5 % false entries with 95 % confidence | False | Drawn | Chance that all are good |
 |---|---:|---:|---|
@@ -2289,7 +2335,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 
 | What happened | Credits | Goods and other units | Rule |
 |---|---|---|---|
-| Owners or friends pay in | `equity:contributed → asset:cash` | | [312] |
+| Owners or friends pay in | `equity:contributed → asset:cash`, goods at their supported cost `equity:contributed → asset:stock` | `in:given → held:free` | [312], [304] |
 | Declare and pay a distribution | `liability:declared → equity:distributed`, `asset:cash → liability:declared` | | [902] |
 | Borrow, owe interest, repay | `liability:borrowed → asset:cash`, `liability:interest → expense:interest`, `asset:cash → liability:borrowed` | | [310] |
 | Lend, earn interest, give up on it | `asset:cash → asset:lent`, `revenue:interest → asset:receivable`, `asset:allowance → expense:credit` | | [310] |
