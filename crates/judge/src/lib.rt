@@ -5,6 +5,7 @@ mod claims;
 mod coverage;
 mod evidence;
 mod lean;
+mod members;
 mod merge;
 mod names;
 mod posts;

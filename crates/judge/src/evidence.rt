@@ -47,11 +47,18 @@ impl Claim {
 }
 
 impl Evidence {
+    pub(crate) fn crew(&self) -> Result<Vec<Slot>, Trouble>
+        ensures { result ≡ specs.crew self.now.period self.now.trust 0 self.now.rows }
+        ensures err { (trouble : _) → result ≡ Err trouble → (history : _) → specs.Showing self.now history → specs.Refusal trouble.flaw }
+    {
+        self.period.slots(self.trust, &self.rows)
+    }
+
     fn range(&self) -> Result<Range, Trouble>
         ensures ok { (range : _) → result ≡ Ok range → specs.Gathers self.now range }
         ensures err { (trouble : _) → result ≡ Err trouble → (history : _) → specs.Fits self.now history → specs.Refusal trouble.flaw }
     {
-        let slots = self.period.slots(self.trust, &self.rows)?;
+        let slots = self.crew()?;
         let Some(mut range) = self.trust.range(&slots) else {
             return Err(Trouble { who: 0, at: 0, flaw: Flaw::TooLarge });
         };
@@ -76,7 +83,7 @@ impl Evidence {
         ensures { result ≡ specs.tale self.now amount }
     {
         let mut out = Vec::new();
-        if let Ok(slots) = self.period.slots(self.trust, &self.rows) {
+        if let Ok(slots) = self.crew() {
             self.trust.tell(self.metric, &slots, amount, &mut out);
         }
         for list in &self.lists {

@@ -4,14 +4,15 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.judge.crate.needs use
     coverage-impl-Cover-of-returns-clause-none-goal, coverage-impl-Cover-of-returns-clause-some-goal,
-    evidence-impl-Evidence-judge-returns-else-meet-goal, evidence-impl-Evidence-judge-returns-goal,
-    evidence-impl-Evidence-range-returns-else-meet-clause-err-goal,
-    evidence-impl-Evidence-range-returns-in_err-slots-clause-err-goal, lean-impl-Evidence-ease-returns-clause-eased-goal,
+    evidence-impl-Evidence-crew-returns-clause-err-goal, evidence-impl-Evidence-judge-returns-else-meet-goal,
+    evidence-impl-Evidence-judge-returns-goal, evidence-impl-Evidence-range-returns-else-meet-clause-err-goal, lean-impl-Evidence-ease-returns-clause-eased-goal,
     lean-impl-Evidence-ease-returns-clause-stands-goal, lean-impl-Evidence-ease-returns-then-not-flag-clause-eased-goal,
     lean-impl-Evidence-ease_lists-loop-place-init-goal, lean-impl-Evidence-ease_lists-loop-place-preserved-goal,
-    lean-impl-Evidence-lean-returns-clause-eased-goal, range-impl-Range-judge-returns-in-None-goal,
+    lean-impl-Evidence-lean-returns-clause-eased-goal, members-impl-Evidence-by_members-returns-clause-ok-goal,
+    members-impl-Evidence-members-returns-clause-ok-goal, range-impl-Range-judge-returns-in-None-goal,
     range-impl-Range-plus-returns-goal
-from Rattle.judge.specs use Stands, Ordered, downward, Refusal, Spans, ceiling, crew, entries, floor
+from Rattle.judge.specs use
+    Attended, Ordered, Spans, Stands, ceiling, crew, downward, entries, floor, maybe_ours, presences, surely_ours, two_lists
 from Rattle.judge.specs.Theorems.Coverage use covers, misfits
 from Rattle.judge.specs.Theorems.Covers use blank-covered, if_beside-beside
 from Rattle.judge.specs.Theorems.Crews use conflict
@@ -20,6 +21,7 @@ from Rattle.judge.specs.Theorems.Lean use eases-off, eases-refl, eases-same, eas
 from Rattle.judge.specs.Theorems.Lists use extended-before, extended-extended
 from Rattle.judge.specs.Theorems.Merge use merged-nil, onto-nil, onto-onto
 from Rattle.judge.specs.Theorems.Ranges use joined-adds, some-amount
+from Rattle.judge.specs.Theorems.Roster use attended, shares_out
 from Rattle.judge.specs.Theorems.Settled use Sums, no-room, settled
 from RattleGenerated.Prelude use Err, Some, inl, inr, ◌∷◌, ◌≡◌
 from RattleIntegers.Integer use magnitude
@@ -35,22 +37,42 @@ range-impl-Range-judge-returns-in-None known =
   let some = some-amount known.args.self known.ranges.self-invariant.some in
   ((some.0, some.1, all some.0 some.1), all)
 
-pub evidence-impl-Evidence-range-returns-in_err-slots-clause-err {𝓁} : evidence-impl-Evidence-range-returns-in_err-slots-clause-err-goal {𝓁}
-evidence-impl-Evidence-range-returns-in_err-slots-clause-err known trouble same history fits =
+pub evidence-impl-Evidence-crew-returns-clause-err {𝓁} : evidence-impl-Evidence-crew-returns-clause-err-goal {𝓁}
+evidence-impl-Evidence-crew-returns-clause-err known trouble is history shows =
   let evidence = known.args.self.now in
-  let failed : crew evidence.period evidence.trust 0 evidence.rows ≡ Err known.in_err-slots.field-0 =
-        ap (crew evidence.period evidence.trust 0) (sym known.deref.ensures.value) ∙ sym known.slots-slots.ensures.value ∙ known.in_err-slots.is in
-  let is : known.in_err-slots.field-0 ≡ trouble = grind same in
-  subst (λ found. Refusal found.flaw) is
-      (conflict evidence.metric evidence.period evidence.trust evidence.rows known.in_err-slots.field-0 history failed fits.counter)
+  let failed : crew evidence.period evidence.trust 0 evidence.rows ≡ Err trouble =
+        ap (crew evidence.period evidence.trust 0) (sym known.deref.ensures.value) ∙ sym known.slots.ensures.value ∙ is in
+  conflict evidence.metric evidence.period evidence.trust evidence.rows trouble history failed shows
+
+pub members-impl-Evidence-members-returns-clause-ok {𝓁} : members-impl-Evidence-members-returns-clause-ok-goal {𝓁}
+members-impl-Evidence-members-returns-clause-ok known found is =
+  let evidence = known.args.self.now in
+  let posts = known.args.posts.now in
+  let answers : presences evidence posts ≡ found =
+        grind (known.loop-post.invariant, known.next.ensures.value, known.in-None.is, append-nil known.loop-post.out, is) in
+  subst (Attended evidence posts) answers
+      (attended evidence known.in_ok-crew.field-0 (sym known.crew.ensures.value ∙ known.in_ok-crew.is) posts)
+
+pub members-impl-Evidence-by_members-returns-clause-ok {𝓁} : members-impl-Evidence-by_members-returns-clause-ok-goal {𝓁}
+members-impl-Evidence-by_members-returns-clause-ok known lists is =
+  let evidence = known.args.self.now in
+  let posts = known.args.posts.now in
+  let surely : known.loop-post.surely ≡ surely_ours evidence posts =
+        grind (known.loop-post.invariant.0, known.next.ensures.value, known.in-None.is, append-nil known.loop-post.surely) in
+  let maybe : known.loop-post.maybe ≡ maybe_ours evidence posts =
+        grind (known.loop-post.invariant.1, known.next.ensures.value, known.in-None.is, append-nil known.loop-post.maybe) in
+  let both : lists ≡ two_lists known.args.complete known.loop-post.surely known.loop-post.maybe =
+        grind (is, known.new-out.ensures.value, known.push-2.ensures.value, known.push-3.ensures.value) in
+  (known.loop-post.surely, known.loop-post.maybe, both,
+   rw (surely, maybe) (shares_out evidence known.in_ok-crew.field-0 (sym known.crew.ensures.value ∙ known.in_ok-crew.is) posts))
 
 pub evidence-impl-Evidence-range-returns-else-meet-clause-err {𝓁} : evidence-impl-Evidence-range-returns-else-meet-clause-err-goal {𝓁}
 evidence-impl-Evidence-range-returns-else-meet-clause-err known _ _ history fits =
   let invariant = known.loop-list.invariant in
   let list = known.in-Some-next.field-0.now in
   let spans = known.range-here.ensures.value known.in-Some-range.field-0 known.in-Some-range.is in
-  let slots : known.deref-4.result.now ≡ entries known.args.self.now.period list.posts =
-        known.deref-4.ensures.value ∙ known.entries.ensures.value ∙ ap (entries known.args.self.now.period) known.deref-3.ensures.value in
+  let slots : known.deref-3.result.now ≡ entries known.args.self.now.period list.posts =
+        known.deref-3.ensures.value ∙ known.entries.ensures.value ∙ ap (entries known.args.self.now.period) known.deref-2.ensures.value in
   absurd (disagree known.args.self.now history known.in_ok-slots.field-0 known.loop-list.range known.in-Some-range.field-0 list
       known.loop-list.list-iterator known.borrow-next.new fits invariant.1 (grind (known.next.ensures.value, known.in-Some-next.is)) invariant.2
       (subst (λ found. Spans known.in-Some-range.field-0 (floor list.trust found) (ceiling list.trust found)) slots spans)

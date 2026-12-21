@@ -3,12 +3,15 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.judge.crate.given use
     coverage-impl-Cover-add_up-given,
-    evidence-impl-Evidence-range-given, evidence-impl-Evidence-tale-given, lean-impl-Evidence-ease_lists-given, merge-merged-given, posts-impl-Period-entries-given,
+    evidence-impl-Evidence-range-given, evidence-impl-Evidence-tale-given, lean-impl-Evidence-ease_lists-given,
+    members-attending-given, members-impl-Evidence-by_members-given, members-impl-Evidence-members-given,
+    members-impl-Evidence-presence-given, merge-merged-given, posts-impl-Period-entries-given,
     premises-complete-given, premises-only_ours-given, reach-impl-Trust-ceiling-given, reach-impl-Trust-floor-given, reach-impl-Trust-tell-given,
     seats-impl-Evidence-since-given, seats-impl-Period-seat-given, slots-impl-Period-row-given, slots-impl-Period-slots-given
 from Rattle.judge.specs use
-    Allows, Backed, Eases, Every, Fine, Holds, Stands, any, ceiling, covered, covered_line, crew, entries, extended, if_beside, merged, onto, parts, floor, plus, rising, row, seat, seats, tale,
-    tales, tell
+    Allows, Backed, Eases, Every, Fine, Holds, Stands, any, attending, ceiling, covered, covered_line, crew, entries,
+    extended, floor, if_beside, maybe_ours, merged, onto, parts, plus, presences, present, rising, row, seat, seats,
+    sights_of, surely_ours, tale, tales, tell
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     None, Ok, Some, length, true, ℕ, ℤ, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌, ◌↔◌
@@ -111,4 +114,28 @@ abbrev pub merge-merged {𝓁} : merge-merged-given {𝓁, _}
 merge-merged = record {
   loop-x = λ now. onto now.out (merged now.who now.left.now now.right.now) ≡ merged now.who now.one.now now.other.now;
   loop-x-measure = λ now. length now.left + length now.right;
+}
+
+abbrev pub members-attending {𝓁} : members-attending-given {𝓁, _}
+members-attending = record {
+  loop-sight = λ now. attending now.was now.sight-iterator now.complete now.at ≡ attending None now.sights.now now.complete now.at;
+}
+
+abbrev pub members-impl-Evidence-presence {𝓁} : members-impl-Evidence-presence-given {𝓁, _}
+members-impl-Evidence-presence = record {
+  loop-row = λ now.
+    attending None (sights_of now.row-iterator now.post.who) now.self.now.trust.roster_complete now.post.at
+      ≡ present now.self.now now.post.who now.post.at;
+}
+
+abbrev pub members-impl-Evidence-members {𝓁} : members-impl-Evidence-members-given {𝓁, _}
+members-impl-Evidence-members = record {
+  loop-post = λ now. now.out ++ presences now.self.now now.post-iterator ≡ presences now.self.now now.posts.now;
+}
+
+abbrev pub members-impl-Evidence-by_members {𝓁} : members-impl-Evidence-by_members-given {𝓁, _}
+members-impl-Evidence-by_members = record {
+  loop-post = λ now.
+    (now.surely ++ surely_ours now.self.now now.post-iterator ≡ surely_ours now.self.now now.posts.now)
+      × (now.maybe ++ maybe_ours now.self.now now.post-iterator ≡ maybe_ours now.self.now now.posts.now);
 }
