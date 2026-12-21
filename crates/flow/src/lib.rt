@@ -16,6 +16,12 @@ pub mod native;
 pub mod graph;
 pub mod totals;
 pub mod books;
+pub mod open;
+pub mod purposes;
+pub mod authority;
+pub mod acts;
+pub mod pilots;
+pub mod findings;
 pub mod spending;
 pub mod report;
 

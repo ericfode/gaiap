@@ -1,9 +1,15 @@
 use ledger::write::{big, clock};
 use wire::{J, R, n, obj, s};
+use crate::acts;
+use crate::authority;
 use crate::books::Books;
 use crate::engine::{Tanks, run};
+use crate::findings::Finder;
 use crate::graph;
-use crate::scope::Scope;
+use crate::open;
+use crate::pilots;
+use crate::purposes;
+use crate::scope::{Registry, Scope};
 use crate::spending;
 use crate::totals::{Check, Side, Totals};
 
@@ -36,6 +42,13 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
     let rows = books.origins.finish(&pots);
     let graph = graph::build(scope, &sums, limits.edges);
     let (origins, count) = spending::list(scope, &rows, limits.origins, limits.ends);
+    let registry = Registry::new(scope)?;
+    let opened = open::find(scope, &totals.roots);
+    let all = purposes::gather(scope, &registry, &tanks, &rows, &books.shadows, &opened.rows);
+    let mandates = authority::review(scope, &registry, &opened.rows);
+    let crew = pilots::gather(scope);
+    let finder = Finder { scope, registry: &registry, sums: &sums, totals: &totals, rows: &rows, all: &all, mandates: &mandates, opened: &opened, crew: &crew };
+    let findings = finder.rank(finder.find(), limits.findings);
     let mut checks = totals.checks();
     let mut put = 0;
     let mut ended = 0;
@@ -49,7 +62,9 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
     out.extend([
         ("entries", big((scope.order.len() - scope.start) as i128)),
         ("nodes", graph.nodes), ("edges", graph.edges), ("sources", totals.list(Side::Source)), ("ends", totals.list(Side::End)),
-        ("origins", origins), ("checks", J::Arr(checks.iter().map(Check::row).collect())),
+        ("origins", origins), ("purposes", acts::list(scope, &registry, &all, &mandates, limits.ends)), ("pilots", pilots::list(scope, &crew)),
+        ("findings", findings),
+        ("checks", J::Arr(checks.iter().map(Check::row).collect())),
         ("detail", obj(vec![("refs", limit(limits.refs)), ("edges", obj(vec![("keeps", s(graph.level)), ("shown", n(graph.shown as i128)),
             ("all", n(graph.all as i128)), ("rest", graph.rest)])), ("origins", n(count as i128))])),
     ]);

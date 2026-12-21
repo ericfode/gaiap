@@ -1,0 +1,186 @@
+use std::collections::{BTreeMap, VecDeque};
+use ledger::chart::{Class, Element};
+use ledger::model::{NONE, Sym};
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::engine::feeds;
+use crate::refs::{Refs, name, time};
+use crate::roles::Spot;
+use crate::scope::{Kind, Scope};
+use crate::totals::Root;
+
+#[derive(Debug, Clone)]
+pub struct Open {
+    pub what: &'static str,
+    pub side: &'static str,
+    pub unit: Sym,
+    pub place: Sym,
+    pub lot: Sym,
+    pub party: Sym,
+    pub purpose: Sym,
+    pub amount: i128,
+    pub since: u64,
+    pub refs: Refs,
+}
+
+pub struct Opened {
+    pub rows: Vec<Open>,
+    pub lives: BTreeMap<&'static str, Vec<u64>>,
+}
+
+struct Piece {
+    rank: usize,
+    purpose: Sym,
+    amount: u64,
+}
+
+#[derive(Default)]
+struct Queue {
+    pieces: VecDeque<Piece>,
+    ahead: bool,
+}
+
+struct Job {
+    since: u64,
+    purpose: Sym,
+    place: Sym,
+    refs: Refs,
+}
+
+fn natural(class: &Class) -> i128 { if class.element == Element::Liability { -1 } else { 1 } }
+
+fn awaited(class: &Class) -> bool {
+    class.element == Element::Liability || matches!(class.code, "asset:restricted" | "asset:receivable" | "asset:advance" | "asset:lent"
+        | "held:transit" | "held:away" | "held:reserved" | "held:job" | "memo:committed")
+}
+
+fn side(class: &Class, ahead: bool) -> &'static str {
+    match class.code {
+        "memo:committed" => "promised",
+        "held:transit" | "held:reserved" | "held:job" | "asset:restricted" => "ours",
+        _ => if (class.element == Element::Liability) != ahead { "owed-by-us" } else { "owed-to-us" },
+    }
+}
+
+impl Queue {
+    fn turn(&mut self, scope: &Scope, class: &'static Class, piece: Piece, ahead: bool, lives: &mut BTreeMap<&'static str, Vec<u64>>) {
+        let mut left = piece.amount;
+        if self.ahead != ahead {
+            while left > 0 {
+                let Some(first) = self.pieces.front_mut() else { break };
+                let part = first.amount.min(left);
+                first.amount -= part;
+                left -= part;
+                if first.amount > 0 { break; }
+                if scope.inside(piece.rank) { lives.entry(class.line).or_default().push(scope.time(piece.rank) - scope.time(first.rank)); }
+                self.pieces.pop_front();
+            }
+        }
+        if left == 0 { return; }
+        self.ahead = ahead;
+        self.pieces.push_back(Piece { amount: left, ..piece });
+    }
+}
+
+pub fn find(scope: &Scope, roots: &[Root]) -> Opened {
+    let mut queues: BTreeMap<u32, Queue> = BTreeMap::new();
+    let mut lives: BTreeMap<&'static str, Vec<u64>> = BTreeMap::new();
+    for rank in 0..scope.order.len() {
+        let entry = scope.entry(rank);
+        for m in &entry.moves {
+            for (cell, sign) in [(m.from, -1), (m.to, 1)] {
+                let class = scope.class(cell);
+                if !awaited(class) { continue; }
+                let piece = Piece { rank, purpose: scope.whose(m.from, m.to, entry, 'q'), amount: m.amount };
+                queues.entry(cell).or_default().turn(scope, class, piece, sign * natural(class) < 0, &mut lives);
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    for (cell, queue) in &queues {
+        let class = scope.class(*cell);
+        let mut by: BTreeMap<Sym, (i128, u64, Refs)> = BTreeMap::new();
+        for piece in &queue.pieces {
+            let slot = by.entry(piece.purpose).or_insert_with(|| (0, scope.time(piece.rank), Refs::new()));
+            slot.0 += piece.amount as i128;
+            slot.2.note(piece.rank, piece.amount, scope.most);
+        }
+        for (purpose, (amount, since, refs)) in by {
+            rows.push(Open { what: class.line, side: side(class, queue.ahead), unit: scope.unit(*cell), place: scope.own(*cell, 'p'),
+                lot: scope.own(*cell, 'l'), party: scope.own(*cell, 'w'), purpose, amount, since, refs });
+        }
+    }
+    jobs(scope, &mut rows, &mut lives);
+    for root in roots {
+        if root.closing == 0 { continue; }
+        let entry = scope.entry(root.rank);
+        let m = &entry.moves[root.index];
+        let mut refs = Refs::new();
+        refs.note(root.rank, m.amount, scope.most);
+        rows.push(Open { what: "unidentified", side: if root.outward { "unknown-out" } else { "unknown-in" }, unit: scope.unit(m.to),
+            place: scope.near(m.from, m.to, entry, 'p'), lot: scope.near(m.from, m.to, entry, 'l'), party: scope.near(m.from, m.to, entry, 'w'),
+            purpose: scope.whose(m.from, m.to, entry, 'q'), amount: root.closing, since: root.since, refs });
+    }
+    for durations in lives.values_mut() { durations.sort(); }
+    Opened { rows, lives }
+}
+
+fn jobs(scope: &Scope, rows: &mut Vec<Open>, lives: &mut BTreeMap<&'static str, Vec<u64>>) {
+    let mut open: BTreeMap<(Sym, Sym), Job> = BTreeMap::new();
+    let mut held: BTreeMap<(Sym, Sym), (i128, BTreeMap<Sym, i128>)> = BTreeMap::new();
+    for rank in 0..scope.order.len() {
+        let entry = scope.entry(rank);
+        let mut touched: BTreeMap<(Sym, Sym), bool> = BTreeMap::new();
+        for m in &entry.moves {
+            for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
+                let lot = scope.dim(cell, entry, 'l');
+                let lot = (lot, if lot.is_none() { scope.dim(cell, entry, 'q') } else { NONE });
+                let lands = sign < 0 && scope.class(cell).element == Element::In;
+                if lands { if open.contains_key(&lot) { touched.insert(lot, true); } continue; }
+                if !feeds(scope, cell) { continue; }
+                let slot = held.entry(lot).or_default();
+                if scope.kind(cell) == Kind::Money { slot.0 += sign * m.amount as i128; }
+                else { *slot.1.entry(scope.unit(cell)).or_insert(0) += sign * m.amount as i128; }
+                if sign < 0 { *touched.entry(lot).or_insert(false) |= scope.spot(cell) == Spot::Job; continue; }
+                touched.entry(lot).or_insert(false);
+                open.entry(lot).or_insert_with(|| Job { since: scope.time(rank), purpose: scope.dim(cell, entry, 'q'),
+                    place: scope.dim(cell, entry, 'p'), refs: Refs::new() }).refs.note(rank, m.amount, scope.most);
+            }
+        }
+        for (lot, yields) in touched {
+            let Some(slot) = held.get_mut(&lot) else { continue };
+            let bare = slot.1.values().all(|amount| *amount <= 0);
+            if slot.0 != 0 || !(yields || bare) { continue; }
+            slot.1.clear();
+            if let Some(job) = open.remove(&lot) {
+                let life = scope.time(rank) - job.since;
+                if life > 0 && scope.inside(rank) { lives.entry("work-in-progress").or_default().push(life); }
+            }
+        }
+    }
+    for (lot, job) in open {
+        let Some(slot) = held.get(&lot) else { continue };
+        let mut row = Open { what: "work-in-progress", side: "ours", unit: scope.credits, place: job.place, lot: lot.0, party: NONE, purpose: job.purpose,
+            amount: slot.0, since: job.since, refs: job.refs };
+        if slot.0 != 0 { rows.push(row.clone()); }
+        for (unit, amount) in &slot.1 {
+            if *amount <= 0 { continue; }
+            row.unit = *unit;
+            row.what = "in-job";
+            row.amount = *amount;
+            rows.push(row.clone());
+        }
+    }
+}
+
+pub fn typical(lives: &BTreeMap<&'static str, Vec<u64>>, line: &str) -> Option<u64> {
+    let all = lives.get(line)?;
+    if all.len() < 3 { None } else { Some(all[all.len() / 2]) }
+}
+
+pub fn row(scope: &Scope, open: &Open) -> J {
+    let mut out = vec![("what", s(open.what)), ("side", s(open.side)), ("lot", name(scope, open.lot)), ("party", name(scope, open.party)),
+        ("place", name(scope, open.place)), ("unit", name(scope, open.unit)), ("amount", big(open.amount)), ("sinceMs", time(Some(open.since)))];
+    out.extend(open.refs.shown(scope));
+    obj(out)
+}

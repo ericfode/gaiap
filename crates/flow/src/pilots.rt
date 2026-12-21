@@ -1,0 +1,75 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::Sym;
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::refs::Refs;
+use crate::roles::Spot;
+use crate::scope::{Kind, Scope};
+
+#[derive(Debug, Clone, Default)]
+pub struct Pilot {
+    pub time: BTreeMap<&'static str, i128>,
+    pub idle: i128,
+    pub recorded: i128,
+    pub brought: i128,
+    pub cost: i128,
+    pub operator: BTreeMap<Sym, i128>,
+    pub results: BTreeMap<Sym, i128>,
+    pub purposes: BTreeMap<Sym, i128>,
+    pub refs: Option<Refs>,
+    pub away: Option<Refs>,
+}
+
+pub fn gather(scope: &Scope) -> BTreeMap<Sym, Pilot> {
+    let mut out: BTreeMap<Sym, Pilot> = BTreeMap::new();
+    for rank in scope.start..scope.order.len() {
+        let entry = scope.entry(rank);
+        for m in &entry.moves {
+            for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
+                let class = scope.class(cell);
+                let amount = sign * m.amount as i128;
+                let counted = class.element == Element::Revenue || (scope.spot(cell) == Spot::End && class.element != Element::Equity
+                    && scope.kind(cell) != Kind::Goods);
+                if !counted { continue; }
+                let actor = scope.dim(cell, entry, 'a');
+                if actor.is_none() { continue; }
+                let pilot = out.entry(actor).or_default();
+                match class.element {
+                    Element::Revenue => pilot.brought -= amount,
+                    Element::Expense => pilot.cost += amount,
+                    Element::Time => {
+                        *pilot.time.entry(class.line).or_insert(0) += amount;
+                        pilot.recorded += amount;
+                        if matches!(class.code, "time:idle" | "time:offline") {
+                            pilot.idle += amount;
+                            pilot.away.get_or_insert_with(Refs::new).note(rank, m.amount, scope.most);
+                        } else { *pilot.purposes.entry(scope.dim(cell, entry, 'q')).or_insert(0) += amount; }
+                    }
+                    Element::Operator => *pilot.operator.entry(scope.unit(cell)).or_insert(0) += amount,
+                    Element::Outcome => if class.code == "outcome:achieved" { *pilot.results.entry(scope.unit(cell)).or_insert(0) += amount; },
+                    _ => {}
+                }
+                pilot.refs.get_or_insert_with(Refs::new).note(rank, if class.element == Element::Time { m.amount } else { 0 }, scope.most);
+            }
+        }
+    }
+    out
+}
+
+pub fn list(scope: &Scope, all: &BTreeMap<Sym, Pilot>) -> J {
+    let mut rows: Vec<(&str, &Pilot)> = all.iter().map(|(sym, pilot)| (scope.text(*sym), pilot)).collect();
+    rows.sort_by(|a, b| a.0.cmp(b.0));
+    let named = |amounts: &BTreeMap<Sym, i128>, key: &'static str| {
+        let mut rows: Vec<(&str, i128)> = amounts.iter().filter(|r| *r.1 != 0).map(|(sym, amount)| (scope.text(*sym), *amount)).collect();
+        rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        J::Arr(rows.iter().map(|(text, amount)| obj(vec![(key, if text.is_empty() { J::Null } else { s(text) }), ("amount", big(*amount))])).collect())
+    };
+    J::Arr(rows.iter().map(|(id, pilot)| {
+        let mut row = vec![("pilot", s(id)), ("recordedMs", big(pilot.recorded)), ("idleMs", big(pilot.idle)),
+            ("time", obj(pilot.time.iter().map(|(line, amount)| (*line, big(*amount))).collect())), ("purposes", named(&pilot.purposes, "purpose")),
+            ("back", big(pilot.brought)), ("cost", big(pilot.cost)), ("operator", named(&pilot.operator, "unit")), ("results", named(&pilot.results, "unit"))];
+        if let Some(refs) = &pilot.refs { row.extend(refs.shown(scope)); }
+        obj(row)
+    }).collect())
+}

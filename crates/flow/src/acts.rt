@@ -1,0 +1,236 @@
+use std::collections::BTreeMap;
+use ledger::chart::{CHART, Element};
+use ledger::model::Sym;
+use ledger::policy::Purpose;
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::authority::{Mandate, in_force};
+use crate::graph::paired;
+use crate::open;
+use crate::purposes::{Deed, Purposes, Whole};
+use crate::refs::{Refs, name, words};
+use crate::roles::{End, end};
+use crate::scope::{Registry, Scope, metric};
+use crate::shadows::{Carry, Landed};
+use crate::spending;
+
+pub const HOUR: i128 = 3_600_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Verdict {
+    pub word: &'static str,
+    pub because: &'static str,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Aimed {
+    pub metric: Option<Sym>,
+    pub amount: i128,
+    pub total: i128,
+    pub goal: i128,
+}
+
+pub fn near(amount: i128, by: i128) -> Option<i128> {
+    if by <= 0 { return None; }
+    let size = (amount.abs().checked_mul(2)?.checked_add(by)?) / (by.checked_mul(2)?);
+    Some(if amount < 0 { -size } else { size })
+}
+
+fn maybe(amount: Option<i128>) -> J { match amount { Some(value) => big(value), None => J::Null } }
+
+pub fn aims(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> Vec<Aimed> {
+    let Some(purpose) = purpose else { return Vec::new() };
+    let mut out = Vec::new();
+    for goal in &purpose.goals {
+        let metric = scope.journal.names.find(&format!("metric:{}", goal.metric));
+        let (amount, total) = metric.and_then(|unit| whole.results.get(&unit).copied()).unwrap_or((0, 0));
+        out.push(Aimed { metric, amount, total: if purpose.level == "standing" { amount } else { total }, goal: goal.amount as i128 });
+    }
+    out
+}
+
+pub fn judge(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> Verdict {
+    let say = |word, because| Verdict { word, because };
+    if !whole.stirred { return say("quiet", "nothing-happened"); }
+    let Some(purpose) = purpose else { return say("unknown", "not-in-the-policy") };
+    let period = scope.policy.period;
+    let closed = in_force(purpose, period.to, period.known).is_some_and(|r| r.status == "closed");
+    if purpose.aim != "earn" {
+        let aims = aims(scope, Some(purpose), whole);
+        if !aims.is_empty() {
+            if aims.iter().all(|aim| aim.total >= aim.goal) { return say("serves", "goal-reached"); }
+            return if closed { say("costs", "goal-missed") } else { say("unfinished", "goal-not-reached") };
+        }
+        if whole.handed || whole.results.values().any(|r| r.0 > 0) { return say("serves", "result-recorded"); }
+        if whole.capital > 0 { return say("unfinished", "value-still-held"); }
+        return say("costs", "no-result-recorded");
+    }
+    let result = whole.result();
+    if whole.revenue == 0 && result == 0 { return if closed { say("costs", "nothing-sold") } else { say("unfinished", "nothing-sold-yet") }; }
+    if result >= 0 {
+        if !whole.unpriced.is_empty() { return say("unknown", "unpriced-input"); }
+        if whole.unknown_out > result { return say("unknown", "unexplained-payment"); }
+        return say("pays", "revenue-covers-cost");
+    }
+    if whole.unknown_in >= -result { return say("unknown", "unexplained-receipt"); }
+    let margin = whole.revenue - whole.sold;
+    let hopeful = if whole.revenue == 0 { whole.capital > 0 } else { margin > 0 && whole.sold > 0
+        && margin.saturating_mul(whole.capital) >= result.abs().saturating_mul(whole.sold) };
+    if hopeful && !closed { return say("unfinished", "value-still-held"); }
+    say("costs", "cost-exceeds-revenue")
+}
+
+pub fn list(scope: &Scope, registry: &Registry, all: &Purposes, mandates: &[Mandate], ends: usize) -> J {
+    let mut out = Vec::new();
+    for at in 0..all.deeds.len() {
+        let listed = registry.rows.get(at);
+        let purpose = listed.and_then(|row| row.known);
+        if listed.is_none() && !all.wholes[at].stirred { continue; }
+        let deed = &all.deeds[at];
+        let whole = &all.wholes[at];
+        let verdict = judge(scope, purpose, whole);
+        let mut row = vec![("id", match listed { Some(row) => s(row.id), None => s("unassigned") }),
+            ("parent", words(purpose.and_then(|p| p.parent.as_deref()))), ("title", words(purpose.map(|p| p.title.as_str()))),
+            ("kind", words(purpose.map(|p| p.aim.as_str()))), ("level", words(purpose.map(|p| p.level.as_str()))),
+            ("known", J::Bool(purpose.is_some()))];
+        row.extend(used(scope, deed));
+        row.push(("back", back(scope, purpose, deed, whole)));
+        row.push(("made", J::Arr(deed.landed.iter().filter(|l| l.2.units != 0).map(|(nature, unit, landed)| made(scope, nature.name(), *unit, landed)).collect())));
+        row.push(("moved", J::Arr(deed.moved.iter().map(|(unit, (amount, refs))| flat(scope, "moved", *unit, *amount, refs)).collect())));
+        row.push(("waiting", J::Arr(waiting(scope, deed))));
+        row.push(("spent", obj(vec![("unit", s("cr")), ("amount", big(deed.put)), ("ends", spending::ways(scope, &deed.paths, ends))])));
+        row.extend(full(scope, deed));
+        let own = sums(scope, deed);
+        row.extend([("capital", big(own.0)), ("ownMs", big(own.1)), ("fullMs", big(own.2)), ("result", big(own.3))]);
+        row.push(("perHour", maybe(near(own.3.saturating_mul(HOUR), own.2))));
+        row.push(("perUnit", per_unit(scope, whole)));
+        row.push(("whole", if whole.purposes > 1 { rolled(scope, purpose, whole) } else { J::Null }));
+        row.push(("verdict", s(verdict.word)));
+        row.push(("because", s(verdict.because)));
+        row.push(("authority", match (purpose, mandates.get(at)) { (Some(purpose), Some(mandate)) => mandate.row(scope, purpose), _ => J::Null }));
+        out.push(obj(row));
+    }
+    J::Arr(out)
+}
+
+fn sums(scope: &Scope, deed: &Deed) -> (i128, i128, i128, i128) {
+    let whole = crate::purposes::sum(scope, deed);
+    (whole.capital, whole.own, whole.full, whole.result())
+}
+
+fn flat(scope: &Scope, nature: &str, unit: Sym, amount: i128, refs: &Refs) -> J {
+    let mut row = vec![("nature", s(nature)), ("unit", name(scope, unit)), ("item", name(scope, scope.item(unit))), ("amount", big(amount))];
+    row.extend(refs.shown(scope));
+    obj(row)
+}
+
+fn used(scope: &Scope, deed: &Deed) -> Vec<(&'static str, J)> {
+    let (mut into, mut lost, mut unknown) = (Vec::new(), Vec::new(), Vec::new());
+    for ((class, unit, item), line) in &deed.lines {
+        let class = &CHART[*class];
+        if matches!(class.element, Element::Revenue | Element::Outcome) || line.amount == 0 { continue; }
+        let item = if item.is_none() { scope.item(*unit) } else { *item };
+        let mut row = vec![("nature", s(class.line)), ("unit", name(scope, *unit)), ("item", name(scope, item)), ("amount", big(line.amount)),
+            ("native", paired(scope, &line.native))];
+        row.extend(line.refs.shown(scope));
+        match end(class) {
+            End::Lost | End::Wasted => lost.push(obj(row)),
+            End::Unexplained => unknown.push(obj(row)),
+            _ => into.push(obj(row)),
+        }
+    }
+    vec![("in", J::Arr(into)), ("lost", J::Arr(lost)), ("unexplained", J::Arr(unknown))]
+}
+
+fn back(scope: &Scope, purpose: Option<&Purpose>, deed: &Deed, whole: &Whole) -> J {
+    let mut out = Vec::new();
+    let mut results: BTreeMap<&str, (i128, i128, i128, Refs)> = BTreeMap::new();
+    for ((class, unit, item), line) in &deed.lines {
+        let class = &CHART[*class];
+        if class.element == Element::Outcome {
+            let slot = results.entry(metric(scope.text(*unit)).unwrap_or("")).or_insert_with(|| (0, 0, 0, Refs::new()));
+            if class.code == "outcome:claimed" { slot.2 += line.amount; } else { slot.0 += line.amount; slot.1 += line.total; }
+            slot.3.join(&line.refs, scope.most);
+        }
+        if class.element != Element::Revenue || line.amount == 0 { continue; }
+        let mut row = vec![("nature", s(class.line)), ("unit", name(scope, *unit)), ("item", name(scope, *item)), ("amount", big(line.amount)),
+            ("native", paired(scope, &line.native)), ("goal", J::Null)];
+        row.extend(line.refs.shown(scope));
+        out.push(obj(row));
+    }
+    let empty = Vec::new();
+    let goals = purpose.map(|p| &p.goals).unwrap_or(&empty);
+    for goal in goals { results.entry(goal.metric.as_str()).or_insert_with(|| (0, 0, 0, Refs::new())); }
+    for (metric, (amount, total, claimed, refs)) in &results {
+        let goal = goals.iter().find(|g| g.metric.as_str() == *metric);
+        let unit = format!("metric:{metric}");
+        let below = scope.journal.names.find(&unit).and_then(|u| whole.results.get(&u).copied()).unwrap_or((0, 0));
+        let mut row = vec![("nature", s(metric)), ("unit", s(&unit)), ("item", J::Null), ("amount", big(*amount)), ("native", J::Null),
+            ("goal", maybe(goal.map(|g| g.amount as i128))), ("total", big(*total)), ("wholeAmount", big(below.0)), ("wholeTotal", big(below.1)),
+            ("claimed", big(*claimed))];
+        row.extend(refs.shown(scope));
+        out.push(obj(row));
+    }
+    J::Arr(out)
+}
+
+fn made(scope: &Scope, nature: &str, unit: Sym, landed: &Landed) -> J {
+    let priced = landed.units - landed.unpriced;
+    let cost = if landed.unpriced == 0 && landed.rests.is_empty() { near(landed.cost, priced) } else { None };
+    let mut row = vec![("nature", s(nature)), ("unit", name(scope, unit)), ("item", name(scope, scope.item(unit))), ("amount", big(landed.units)),
+        ("cost", big(landed.cost)), ("unpriced", big(landed.unpriced)), ("restsOn", amounts(scope, &landed.rests)), ("timeMs", big(landed.time)),
+        ("perUnit", obj(vec![("cost", maybe(cost)), ("timeMs", maybe(near(landed.time, landed.units)))]))];
+    row.extend(landed.refs.shown(scope));
+    obj(row)
+}
+
+fn amounts(scope: &Scope, all: &BTreeMap<Sym, i128>) -> J {
+    let mut rows: Vec<(&str, i128)> = all.iter().filter(|row| *row.1 != 0).map(|(unit, amount)| (scope.text(*unit), *amount)).collect();
+    rows.sort();
+    J::Arr(rows.iter().map(|(unit, amount)| obj(vec![("unit", s(unit)), ("amount", big(*amount))])).collect())
+}
+
+fn waiting(scope: &Scope, deed: &Deed) -> Vec<J> {
+    let mut all: Vec<&open::Open> = deed.open.iter().collect();
+    all.sort_by(|a, b| (a.what, a.since, scope.text(a.lot), scope.text(a.party), scope.text(a.unit), scope.text(a.place))
+        .cmp(&(b.what, b.since, scope.text(b.lot), scope.text(b.party), scope.text(b.unit), scope.text(b.place))));
+    all.iter().map(|row| open::row(scope, row)).collect()
+}
+
+fn full(scope: &Scope, deed: &Deed) -> Vec<(&'static str, J)> {
+    let mut paid: Vec<(&str, &str, &str, i128, &Refs)> = Vec::new();
+    let mut free = Vec::new();
+    for (purpose, (amount, refs)) in &deed.paid { if *amount != 0 { paid.push((scope.text(*purpose), "cr", "spent", *amount, refs)); } }
+    for (input, (amount, refs)) in &deed.inputs {
+        if *amount == 0 { continue; }
+        let row = (scope.text(input.purpose), scope.text(input.unit), input.nature.name(), *amount, refs);
+        if input.carry == Carry::Unpriced { free.push(row); } else { paid.push(row); }
+    }
+    let show = |mut rows: Vec<(&str, &str, &str, i128, &Refs)>| {
+        rows.sort_by(|a, b| (a.1, a.0, a.2).cmp(&(b.1, b.0, b.2)));
+        J::Arr(rows.iter().map(|(purpose, unit, nature, amount, refs)| {
+            let mut row = vec![("purpose", if purpose.is_empty() { J::Null } else { s(purpose) }), ("nature", s(nature)), ("unit", s(unit)), ("amount", big(*amount))];
+            row.extend(refs.shown(scope));
+            obj(row)
+        }).collect())
+    };
+    vec![("full", show(paid)), ("unpriced", show(free))]
+}
+
+fn per_unit(scope: &Scope, whole: &Whole) -> J {
+    let mut rows: Vec<(&str, i128)> = whole.results.iter().filter(|r| r.1.0 > 0).map(|(unit, r)| (metric(scope.text(*unit)).unwrap_or(""), r.0)).collect();
+    rows.sort();
+    J::Arr(rows.iter().map(|(metric, amount)| obj(vec![("metric", s(metric)), ("cost", maybe(near(whole.cost(), *amount))),
+        ("result", maybe(near(whole.result(), *amount)))])).collect())
+}
+
+fn rolled(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> J {
+    let goals = aims(scope, purpose, whole).iter().zip(purpose.map(|p| p.goals.as_slice()).unwrap_or(&[])).map(|(aim, goal)| {
+        obj(vec![("metric", s(&goal.metric)), ("amount", big(aim.amount)), ("total", big(aim.total)), ("goal", big(aim.goal))])
+    }).collect();
+    obj(vec![("purposes", big(whole.purposes as i128)), ("back", big(whole.revenue)), ("used", big(whole.used)), ("lost", big(whole.lost)),
+        ("unexplained", big(whole.unexplained)), ("result", big(whole.result())), ("capital", big(whole.capital)), ("ownMs", big(whole.own)),
+        ("fullMs", big(whole.full)), ("idleMs", big(whole.idle)), ("perHour", maybe(near(whole.result().saturating_mul(HOUR), whole.full))),
+        ("operator", amounts(scope, &whole.operator)), ("unpriced", amounts(scope, &whole.unpriced)), ("goals", J::Arr(goals))])
+}
+

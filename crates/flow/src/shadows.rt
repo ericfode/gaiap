@@ -37,6 +37,7 @@ pub struct Landed {
     pub cost: i128,
     pub unpriced: i128,
     pub time: i128,
+    pub rests: BTreeMap<Sym, i128>,
     pub refs: Refs,
 }
 
@@ -253,13 +254,15 @@ impl<'a, 'b> Shadows<'a, 'b> {
 
     fn land(&mut self, step: &Step, key: (Sym, Nature, Sym), sign: i128, free: bool, parts: &[(u32, u64)]) {
         if !self.scope.inside(step.rank) { return; }
-        let mut time = 0i128;
-        for (mark, amount) in parts { if self.marks[*mark as usize].carry == Carry::Time { time += *amount as i128; } }
         let cost = cost(self.scope, self.scope.entry(step.rank), step.index, NONE);
-        let row = self.landed.entry(key).or_insert_with(|| Landed { units: 0, cost: 0, unpriced: 0, time: 0, refs: Refs::new() });
+        let row = self.landed.entry(key).or_insert_with(|| Landed { units: 0, cost: 0, unpriced: 0, time: 0, rests: BTreeMap::new(), refs: Refs::new() });
+        for (mark, amount) in parts {
+            let about = self.marks[*mark as usize];
+            if about.carry == Carry::Time { row.time += sign * *amount as i128; }
+            if about.carry == Carry::Unpriced && about.unit != key.2 { *row.rests.entry(about.unit).or_insert(0) += sign * *amount as i128; }
+        }
         row.units += sign * step.amount as i128;
         row.cost += sign * cost as i128;
-        row.time += sign * time;
         if free { row.unpriced += sign * step.amount as i128; }
         row.refs.note(step.rank, step.amount, self.scope.most);
     }
