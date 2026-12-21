@@ -93,6 +93,13 @@ impl Scope {
     }
 }
 
+impl Goods {
+    pub fn named(j: &mut Journal, item: &str, units: Option<u64>, own: Dims) -> Goods {
+        let (unit, blank) = (j.names.intern(&format!("item:{item}")), j.names.intern(&format!("unpriced:{item}")));
+        Goods { item: j.names.intern(item), unit, blank, units, price: Price::Silent, weight: None, hold: None, how: NONE, of: NONE, own }
+    }
+}
+
 impl Price {
     pub fn read(row: &J, key: &str) -> R<Price> {
         match row.get(key) {
@@ -155,15 +162,17 @@ impl Desk<'_> {
         require(named.len() <= 180, "The name of an item is too long")?;
         let hold = if own.place.is_none() && own.lot.is_none() { None } else { Some(Hold { place: own.place, lot: own.lot }) };
         Ok(Goods {
-            item: own.item, unit: self.j.names.intern(&format!("item:{named}")),
-            blank: self.j.names.intern(&format!("unpriced:{named}")), units, price: Price::read(row, "amount")?,
-            weight: amount(row, "weight")?, hold, how: self.sym(row, "how")?, of: self.sym(row, "of")?, own,
+            price: Price::read(row, "amount")?, weight: amount(row, "weight")?, hold, how: self.sym(row, "how")?,
+            of: self.sym(row, "of")?, ..Goods::named(self.j, &named, units, own)
         })
     }
 
     pub fn plant(&mut self, row: &J) -> R<Plant> {
         only(row, &DIMS, &["amount", "weight", "wear", "life", "residual"])?;
-        let mut goods = self.stuff(row, Some(1))?;
+        let own = self.dims(row)?;
+        let mut goods = if own.item.is_none() { Goods::named(self.j, "", Some(1), own) } else { self.stuff(row, Some(1))? };
+        goods.price = Price::read(row, "amount")?;
+        goods.weight = amount(row, "weight")?;
         let lot = goods.own.or(self.at).lot;
         require(!lot.is_none(), "A plant asset needs its own lot")?;
         goods.hold = None;

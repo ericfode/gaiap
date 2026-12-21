@@ -10,6 +10,7 @@ use crate::words::PLANT;
 pub fn install(b: &mut Books, p: &Plant, source: &str) -> R<(u32, u32)> {
     require(b.lot(p.lot).is_none(), "").map_err(|_| format!("{} exists already", b.j.text(p.lot)))?;
     let g = &p.goods;
+    require(!g.item.is_none(), "").map_err(|_| format!("Say which item {} is", b.j.text(p.lot)))?;
     let at = Dims { place: b.fill(g.own).place, item: g.item, lot: p.lot, ..NOWHERE };
     let lot = Lot { shell: PLANT, open: true, fed: true, at, life: p.life.map(|l| l.unit).unwrap_or(NONE), residual: p.residual };
     b.put(p.lot, lot);
@@ -45,6 +46,15 @@ pub fn last(b: &mut Books, lot: Sym, life: Option<Life>) -> R<()> {
     Ok(())
 }
 
+fn known(b: &Books, p: &Plant) -> R<Dims> {
+    let lot = b.live(p.lot)?;
+    for (stated, own) in [(p.goods.own.item, lot.at.item), (p.goods.own.place, lot.at.place)] {
+        require(stated.is_none() || stated == own, "")
+            .map_err(|_| format!("{} is {}, not {}", b.j.text(p.lot), b.j.text(own), b.j.text(stated)))?;
+    }
+    Ok(Dims { item: lot.at.item, lot: p.lot, place: lot.at.place, ..b.fill(p.goods.own) })
+}
+
 fn asset(b: &mut Books, id: Sym) -> R<(Lot, u32, u32)> {
     let lot = b.live(id)?;
     require(lot.shell == PLANT, "").map_err(|_| format!("{} is not a plant asset", b.j.text(id)))?;
@@ -52,8 +62,9 @@ fn asset(b: &mut Books, id: Sym) -> R<(Lot, u32, u32)> {
     Ok((lot, cost, wear))
 }
 
-pub fn retire(b: &mut Books, id: Sym, price: u64, out: &str, at: Dims) -> R<Vec<End>> {
-    let (cost, net) = remove(b, id, out, at)?;
+pub fn retire(b: &mut Books, p: &Plant, price: u64, out: &str) -> R<Vec<End>> {
+    let at = known(b, p)?;
+    let (cost, net) = remove(b, p.lot, out, at)?;
     let gain = b.money("revenue:gain", at)?;
     let loss = b.money("expense:impairment:disposal", at)?;
     b.step(net - net.min(price), cost, loss, b.basis, NONE);
@@ -75,6 +86,20 @@ fn remove(b: &mut Books, id: Sym, out: &str, at: Dims) -> R<(u32, u64)> {
     last(b, id, None)?;
     b.put(id, Lot { open: false, ..lot });
     Ok((cost, b.has(cost)))
+}
+
+pub fn berth(b: &mut Books, id: Sym, place: Sym) -> R<()> {
+    let (lot, _, _) = asset(b, id)?;
+    require(!place.is_none(), "Say in to where the asset goes")?;
+    for cell in b.cells(id) {
+        let c = b.j.cells[cell as usize];
+        if !["asset:plant", "asset:wear", "held:service"].contains(&b.code(cell)) || c.at.place != lot.at.place { continue; }
+        let account = b.j.text(c.account).to_string();
+        let to = b.cell(c.unit, &account, Dims { place, ..c.at })?;
+        if b.balance(cell) > 0 { b.step(b.has(cell), cell, to, b.basis, NONE); } else { b.step(b.owes(cell), to, cell, b.basis, NONE); }
+    }
+    b.put(id, Lot { at: Dims { place, ..lot.at }, ..lot });
+    Ok(())
 }
 
 pub fn wear(b: &mut Books, e: &Event) -> R<()> {
@@ -103,9 +128,10 @@ pub fn impair(b: &mut Books, e: &Event) -> R<()> {
         b.step(g.price.known(), pool.written, to, Basis::Estimated, NONE);
     }
     for p in &e.deed.plant {
+        let at = known(b, p)?;
         let (_, cost, wear) = asset(b, p.lot)?;
         fits(whole(b.balance(cost) + b.balance(wear)), p.goods.price.known())?;
-        let to = b.money(&expense, b.fill(p.goods.own))?;
+        let to = b.money(&expense, at)?;
         b.step(p.goods.price.known(), wear, to, Basis::Estimated, NONE);
     }
     for line in &e.deed.claims {
@@ -135,8 +161,9 @@ pub fn lose(b: &mut Books, e: &Event) -> R<()> {
         b.spend(&pool, load, cost, "out:lost", pool.near(b.fill(g.own)))?;
     }
     for p in &e.deed.plant {
-        let (cost, net) = remove(b, p.lot, "out:lost", b.fill(p.goods.own))?;
-        let to = b.money(&account, b.fill(p.goods.own))?;
+        let at = known(b, p)?;
+        let (cost, net) = remove(b, p.lot, "out:lost", at)?;
+        let to = b.money(&account, at)?;
         b.step(net, cost, to, Basis::Allocated, NONE);
     }
     for line in &e.deed.cash {

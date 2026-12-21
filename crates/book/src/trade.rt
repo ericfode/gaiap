@@ -5,7 +5,7 @@ use wire::R;
 use crate::books::{Books, Pool};
 use crate::event::Event;
 use crate::money::{End, aim, amounts, due, ends, escrow, lower, pair, shares, sum};
-use crate::plant::{install, retire};
+use crate::plant::{berth, install, retire};
 use crate::shape::{Goods, Hold, Line, Price};
 use crate::words::SHELLS;
 
@@ -143,7 +143,7 @@ pub fn sell(b: &mut Books, e: &Event) -> R<()> {
         let cell = b.money("revenue:goods", b.fill(g.own))?;
         from.push(End { cell, amount: next.next().unwrap_or(0), basis, gap: NONE });
     }
-    for p in &d.plant { from.extend(retire(b, p.lot, next.next().unwrap_or(0), "out:sold", b.fill(p.goods.own))?); }
+    for p in &d.plant { from.extend(retire(b, p, next.next().unwrap_or(0), "out:sold")?); }
     for (line, amount) in d.services.iter().zip(next) {
         let account = b.j.text(line.account).to_string();
         from.push(End { cell: b.money(&account, b.fill(line.own))?, amount, basis, gap: NONE });
@@ -168,6 +168,7 @@ pub fn sell(b: &mut Books, e: &Event) -> R<()> {
 pub fn shift(b: &mut Books, e: &Event) -> R<()> {
     let d = &e.deed;
     for g in &d.goods { carry(b, g, d.from, d.to)?; }
+    for p in &d.plant { berth(b, p.lot, d.to.map(|h| h.place).unwrap_or(b.at.place))?; }
     for line in &d.cash {
         let from = till(b, Some(line), d.from)?;
         let to = till(b, None, d.to)?;

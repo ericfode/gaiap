@@ -216,8 +216,7 @@ pub fn close(b: &mut Books, e: &Event) -> R<()> {
 
 fn whole_of(b: &mut Books, unit: Sym, units: u64) -> Goods {
     let named = b.j.text(unit)[5..].to_string();
-    let (item, blank) = (b.j.names.intern(&named), b.j.names.intern(&format!("unpriced:{named}")));
-    Goods { item, unit, blank, units: Some(units), price: Price::Silent, weight: None, hold: None, how: NONE, of: NONE, own: Dims { item, ..NOWHERE } }
+    Goods::named(&mut b.j, &named, Some(units), NOWHERE)
 }
 
 fn end(b: &mut Books, id: Sym) -> R<()> {

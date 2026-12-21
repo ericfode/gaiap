@@ -21,7 +21,7 @@ pub static KINDS: [Kind; 24] = [
     kind("buy", 2, false, &[], &["goods", "plant", "charges", "by", "back", "to", "total"]),
     kind("gain", 2, false, &["how"], &["goods", "plant", "to"]),
     kind("collect", 2, false, &["from", "to"], &[]),
-    kind("move", 3, false, &[], &["goods", "cash", "from", "to"]),
+    kind("move", 3, false, &[], &["goods", "plant", "cash", "from", "to"]),
     kind("use", 4, false, &["goods"], &["from", "into"]),
     kind("spend", 4, false, &["by"], &["into", "back"]),
     kind("wear", 4, true, &["units"], &["into"]),
@@ -50,13 +50,14 @@ pub struct Shell {
     pub made: &'static str,
 }
 
-pub static SHELLS: [Shell; 10] = [
+pub static SHELLS: [Shell; 11] = [
     Shell { name: "job", stores: true, held: "held:job", cost: "asset:wip", made: "made" },
     Shell { name: "run", stores: true, held: "held:transit", cost: "asset:wip", made: "mined" },
     Shell { name: "build", stores: true, held: "held:job", cost: "asset:plant:building", made: "made" },
     Shell { name: "parcel", stores: true, held: "held:away", cost: "asset:wip", made: "landed" },
     Shell { name: "bid", stores: false, held: "held:reserved", cost: "", made: "" },
     Shell { name: "ask", stores: true, held: "held:reserved", cost: "", made: "" },
+    Shell { name: "reserve", stores: true, held: "held:reserved", cost: "", made: "" },
     Shell { name: "contract", stores: false, held: "held:reserved", cost: "", made: "" },
     Shell { name: "claim", stores: false, held: "held:reserved", cost: "", made: "" },
     Shell { name: "custody", stores: true, held: "held:custody", cost: "", made: "" },
@@ -65,8 +66,8 @@ pub static SHELLS: [Shell; 10] = [
 
 pub const RUN: usize = 1;
 pub const PARCEL: usize = 3;
-pub const CUSTODY: usize = 8;
-pub const PLANT: usize = 9;
+pub const CUSTODY: usize = 9;
+pub const PLANT: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Table {
