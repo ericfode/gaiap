@@ -312,7 +312,7 @@ Counts are of the build of 2026-12-21T04:13:45Z. Missing keys are absent, not `n
 
 ### achievements_catalog (85)
 
-`id`, `category`, `points`, `rarity_pct`, `hidden`, and unless hidden `name` and `description`. `rarity_pct` is the share of holders among the pilots who "actually play" (log 0.383.1), 17,612 that night (sum). It is the only number in the feed with a fraction (sum). Do not use it in accounts.
+`id`, `category`, `points`, `rarity_pct`, `hidden`, and unless hidden `name` and `description` (sum). `rarity_pct` is the share of holders among the pilots who "actually play" (log 0.383.1), 17,612 that night (sum). It is the only number in the feed with a fraction (sum). Do not use it in accounts.
 
 ### battles, one row per finished battle
 
@@ -396,7 +396,17 @@ The holder has at least the number and nobody without it does, for every pilot o
 | `systems_explored` | `wanderer` 10 · `voyager_i` 25 · `cartographer` 100 · `voyager_ii` 250 |
 | `pirates_destroyed`, `ships_lost`, `times_docked` | `bounty_hunter` 100 · `pirate_slayer` 500 · `nine_lives` 9 · `first_steps` 1 |
 
-`first_blood` and `warrior` have holders below the number (sum), because `ships_destroyed` was recounted on 10 July (log 0.484.1). `millionaire` marks a pilot who held 1,000,000 cr at one moment (docs, its text in the catalogue). That is a dated floor for one wallet, and the only public one.
+`first_blood` and `warrior` have holders below the number (sum), because `ships_destroyed` was recounted on 10 July (log 0.484.1).
+
+**Some unlocks are dated floors for things that no counter shows** (docs, their texts in the catalogue). Each holds for one pilot, over the whole life of the account.
+
+| Unlock | By that date the pilot had |
+|---|---|
+| `millionaire` | held 1,000,000 cr at once |
+| `bullion_baron` | held 100,000 bars each of gold, silver and platinum in storage at once |
+| `philanthropist` | given away 10,000,000 cr in all |
+| `industrialist`, `well_insured`, `scrap_magnate` | built 10 facilities, bought 10 insurance policies, sold 200 wrecks |
+| `plutonium_dealer` | sold 1,000 units of weapons-grade plutonium on the exchange |
 
 ## Live pages
 
