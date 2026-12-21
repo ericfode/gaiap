@@ -368,6 +368,7 @@ def ends(amounts, cap):
     return [low, None if high == cap else high]
 
 
+@lru_cache(None)
 def every_stay(horizon):
     stays = [()]
     for at in range(horizon + 1):
@@ -388,6 +389,13 @@ def every_look(horizon, stay, acts):
     counts = [sum(counted for then, _, counted, _ in acts if then <= at) for at in range(horizon + 1)]
     for asked in product((None, "stay", "count"), repeat=horizon + 1):
         yield tuple((at, counts[at] if ask == "count" else None, stay[at]) for at, ask in enumerate(asked) if ask)
+
+
+def fitting(sights, complete):
+    listed = {None, *(since for _, _, since in sights)}
+    counts = [count for _, count, _ in sights if count is not None]
+    return [stay for stay in every_stay(HORIZON) if counts == sorted(counts) and all(stay[at] == since for at, _, since in sights)
+            and (not complete or listed.issuperset(stay))]
 
 
 class Counters(unittest.TestCase):
@@ -524,12 +532,50 @@ class Verdicts(unittest.TestCase):
     def test_names_are_told_apart(self):
         names = answers([["names"]])[0]
         self.assertEqual(names["verdicts"], ["verified", "contradicted", "bounded", "undetermined", "conflict"])
+        self.assertEqual(names["presences"], ["always", "sometimes", "never"])
         self.assertEqual([kind for kind, _, _ in names["kinds"]], list(POSSIBLE))
         words = [name for name, _ in names["premises"]] + names["flaws"]
         for group in (words, [meaning for _, meaning in names["premises"]], [fact for _, *facts in names["kinds"] for fact in facts]):
             self.assertEqual(len(group), len(set(group)))
         self.assertEqual((len(names["premises"]), len(names["flaws"])), (13, 6))
         self.assertTrue(all(re.fullmatch("[a-z]+(-[a-z]+)+", word) for word in words))
+
+
+class Members(unittest.TestCase):
+    def test_who_was_a_member(self):
+        draw = random.Random("members")
+        cases = []
+        for _ in range(4000):
+            _, period, trust, rows, _ = some_evidence(draw)
+            posts = [[draw.choice([draw.randrange(9), *(who for who, _ in rows)]), draw.randrange(HORIZON + 1), draw.randrange(1, 5)] for _ in range(5)]
+            cases.append(([1, period, trust, rows, []], posts, draw.random() < 0.5))
+        said = answers(call for evidence, posts, complete in cases for call in (
+            ["members", evidence, posts], ["by_members", evidence, posts, complete], ["judge", evidence, ["plain", [0, 0]], [], 0]))
+        later, seen, refused = [], Counter(), 0
+        for number, (evidence, posts, complete) in enumerate(cases):
+            present, lists, judged = said[3 * number:3 * number + 3]
+            _, period, trust, rows, _ = evidence
+            stays = {who: fitting(dict(rows).get(who, []), trust[2]) for who in (*(who for who, _ in rows), *(who for who, _, _ in posts))}
+            with self.subTest(evidence=evidence, posts=posts):
+                if not all(stays.values()):
+                    refused += 1
+                    self.assertEqual(present, {key: judged[key] for key in ("flaw", "who", "at")})
+                    self.assertEqual(lists, present)
+                    continue
+                known = [{stay[at] is not None for stay in stays[who]} for who, at, _ in posts]
+                self.assertEqual(present, ["sometimes" if len(one) > 1 else "always" if True in one else "never" for one in known])
+                seen.update(present)
+                self.assertEqual(lists, [
+                    [1, [True, False, False], [post for post, one in zip(posts, known) if one == {True}]],
+                    [2, [False, complete, False], [post for post, one in zip(posts, known) if True in one]]])
+                sums = [[sum(amount for one, at, amount in posts if one == who and in_period(period, at) and stay[at] is not None)
+                         for stay in fits] for who, fits in stays.items()]
+                later.append(([0, period, TRUSTS[0], [], lists], [sum(map(min, sums)), sum(map(max, sums)) if complete else None]))
+        for (evidence, ends), answer in zip(later, answers(["judge", evidence, ["plain", [0, 0]], [], 0] for evidence, _ in later), strict=True):
+            empty = evidence[1][0] == evidence[1][1]
+            self.assertEqual(answer["range"], [0, 0] if empty else ends, evidence)
+        self.assertGreater(refused, 100)
+        self.assertGreater(min(seen[name] for name in ("always", "sometimes", "never")), 1000)
 
 
 SHARES = ("verified", "contradicted", "bounded", "undetermined", "conflict", "unavailable")
@@ -605,7 +651,7 @@ class Sums(unittest.TestCase):
         for (one, other), answer in zip(pairs, answers(["merged", 7, *pair] for pair in pairs), strict=True):
             first, second = ({at: (count, since) for at, count, since in sights} for sights in (one, other))
             wrong = [at for at in sorted(first.keys() & second.keys())
-                     if first[at][1] != second[at][1] or None not in (first[at][0], second[at][0]) != first[at][0] != second[at][0]]
+                     if first[at][1] != second[at][1] or len({first[at][0], second[at][0]} - {None}) > 1]
             here = search((2, 4, 1), HORIZON, 4, 5)
             both = here.row(one + other)
             with self.subTest(one=one, other=other):
@@ -668,6 +714,11 @@ BUGS = [
     ("coverage", "Cover-split", "contradicted: size - possible", "contradicted: 0", "a share that never holds is dropped"),
     ("coverage", "Cover-add_up", "        cover.undetermined += left;\n", "", "the part of a line that no claim covers is dropped"),
     ("coverage", "Cover-add_up", "0 < sized(!down, item.stated) || left < size", "left < size", "a part against the line is taken as nothing"),
+    ("members", "unseen", "None if complete", "None if !complete", "a pilot on no roster is no member although rosters are missing"),
+    ("members", "Sight-presence", "since <= at", "since < at", "a pilot is no member on the day of joining"),
+    ("members", "attending", "if at <= sight.at {", "if at < sight.at {", "a roster says nothing of its own moment"),
+    ("members", "Evidence-by_members", "Presence::Sometimes => maybe.push(post)", "Presence::Sometimes => surely.push(post)",
+     "an entry by a pilot who may have left is surely ours"),
     ("merge", "Sight-fused", " || !agree(self.count, other.count)", "", "two counts for one moment pass"),
     ("merge", "merged", "if x.at < y.at {", "if x.at <= y.at {", "one moment stands in the row twice"),
     ("products", "fewest", "((low as u128 - 1) / price as u128 + 1) as i128", "(low as u128 / price as u128) as i128", "the least quantity is rounded down"),
@@ -682,6 +733,8 @@ def sample():
         evidence, life = some_evidence(draw), some_life(draw)
         calls.append([draw.choice(["judge", "rule"]), evidence, some_claim(draw), whos(evidence), HORIZON + 1])
         calls.append(["merged", 7, some_sights(draw, life, 0.2), some_sights(draw, life, 0.2)])
+        posts = [[draw.randrange(9), draw.randrange(HORIZON + 1), 1] for _ in range(4)]
+        calls += [["members", evidence, posts], ["by_members", evidence, posts, True]]
         items = [[draw.randrange(-2, 9), draw.choice([some_ends(draw), "disputed", "missing"])] for _ in range(draw.randrange(3))]
         calls.append(["cover", sum(stated for stated, _ in items) + draw.randrange(3), items])
         calls.append(["per", some_ends(draw), draw.randrange(4)])
@@ -758,8 +811,11 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--planted"]:
         sys.exit(bool(planted("".join(sys.argv[2:]).removeprefix("--only="))))
     with tempfile.TemporaryDirectory() as home:
-        PLACE, PROGRAM = workshop(home, "judge-probe"), ["gaiap"]
-        fine, told, wrong = run(PLACE, "tc", "build")
-        if not fine:
-            sys.exit(told + wrong)
+        if Path(*sys.argv[1:2]).is_file():
+            PLACE, PROGRAM = Path(home), [str(Path(sys.argv.pop(1)).resolve())]
+        else:
+            PLACE, PROGRAM = workshop(home, "judge-probe"), ["gaiap"]
+            fine, told, wrong = run(PLACE, "tc", "build")
+            if not fine:
+                sys.exit(told + wrong)
         unittest.main()
