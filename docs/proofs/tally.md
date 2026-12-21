@@ -4,6 +4,18 @@
 
 These functions divide, close and group amounts. Nothing is created or lost in them. Each promise on this page is proven for every input that the types allow, not for a sample.
 
+| Question | Answer | Details |
+|---|---|---|
+| Do rounded parts still add up to the whole? | Yes | [Dividing one amount](#dividing-one-amount) |
+| Does a pool give back all of its cost? | Yes, with its last unit | [The cost of a pool](#the-cost-of-a-pool) |
+| Can one bid, ship or batch serve two uses in full? | Only if it is deep enough for both | [Queues](#queues) |
+| Can a write-off come back, or wear go below the salvage? | No | [Cost that falls](#cost-that-falls-and-counts) |
+| Does every amount end exactly once? | Yes, in each unit | [Moves and balances](#moves-and-balances) |
+| Does each period start where the last one ended? | Yes | [Periods](#periods) |
+| Is a cost counted twice when work is added up? | No | [Statement lines and work](#statement-lines-and-work) |
+| Do the origins of all credits still add up after every move? | Yes, as long as no cell gives more than it holds | [Where each credit came from](#where-each-credit-came-from) |
+| Is a report true because of this? | No. The sums hold. The entries can still be wrong or missing. | [What no proof here says](#what-no-proof-here-says) |
+
 ```mermaid
 flowchart LR
   B["Price of a bundle<br/>Cost of a job"] -- split --> M
@@ -194,14 +206,14 @@ A move is written as its amount, the cell it leaves and the cell it enters. In `
 | Open point | What covers it |
 |---|---|
 | A program passes the right amounts, weights, order, cells, times and lines | Tests of that program |
-| Every program calls these functions when it divides an amount | `grep -rnE "(tally\|posting)::" crates` lists the calls |
+| Every program calls these functions when it divides an amount | `grep -rlE "(tally\|posting)::" crates` lists the files that use them |
 | Files are read and written correctly | Tests |
 | There is enough memory. A program that runs out stops without an answer. | Nothing |
 | The compiler, the proof checker and the machine are right | [Trusted base](../../MODEL.md#trusted-base) |
 
 ## Check it yourself
 
-`RATTLE` is the full path of the source tree with the compiler, and `CACHE` the full path of an empty directory. [MODEL.md](../../MODEL.md) says how to get the compiler.
+`RATTLE` is the full path of the source tree with the compiler, and `CACHE` the full path of a directory that starts empty. [MODEL.md](../../MODEL.md) says how to get the compiler.
 
 | Command | Shows |
 |---|---|

@@ -275,6 +275,15 @@ class Page(unittest.TestCase):
         self.assertEqual(named - clauses - theorems, set())
         self.assertEqual(clauses - named, set())
 
+    def test_every_link_lands(self):
+        headings = {re.sub(r"[^\w\s-]", "", title.lower()).replace(" ", "-") for title in re.findall(r"^#+ (.+)$", self.text, re.M)}
+        links = re.findall(r"\]\(([^)#]*)(?:#([^)]*))?\)", self.text)
+        self.assertGreater(len(links), 10)
+        for file, anchor in links:
+            with self.subTest(file=file, anchor=anchor):
+                self.assertTrue((ROOT / "docs/proofs" / file).exists())
+                self.assertTrue(file or anchor in headings)
+
     def test_every_number_shown_is_right(self):
         rows = [(json.loads(call), json.loads(told)) for call, told in re.findall(r"\| `(\[\".*?\])` \| `(.*?)` \|", self.text)]
         self.assertEqual({call[0] for call, _ in rows}, set(KNOWN))
