@@ -33,6 +33,14 @@ impl Names {
 
     pub fn holds(&self, id: &str) -> bool { self.ids.contains_key(id) }
 
+    pub fn dated(&self, held: usize, cutoff: u64) -> R<()> {
+        for (at, (time, id)) in &self.times {
+            if *at >= held && *time <= cutoff { return Err(format!("{id}: known at {time}, says the entry, but the last seal, cut at {cutoff}, does not hold it")); }
+            if *at < held && *time > cutoff { return Err(format!("{id}: known at {time}, says the entry, but the last seal, cut at {cutoff}, holds it already")); }
+        }
+        Ok(())
+    }
+
     fn fits_entry(&self, at: usize, id: &str, known: Option<u64>) -> R<()> {
         if let Some(own) = self.ids.get(id) { if *own != at { return Err(format!("Two sealed entries are named {id}")); } }
         if let Some(time) = known {

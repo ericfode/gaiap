@@ -240,8 +240,8 @@ gaiap seal --draw seal.json --share 1/4 --confidence 4/5 \
 gaiap seal --disclose --share 1/4 --confidence 4/5 \
   --beacon 57ffdb61e1e11a260568022201ca52bad355d8dcfdab2cab4fb5e8c904cf0557 \
   --from journal.ndjson --seal seal.json --secret lantern.secret > auditor-sees.json
-gaiap seal --check auditor-sees.json --seal seal.json --share 1/4 --confidence 4/5 \
-  --beacon 57ffdb61e1e11a260568022201ca52bad355d8dcfdab2cab4fb5e8c904cf0557
+gaiap seal --check auditor-sees.json --seal seal.json --statement statement.json --prior week-1.seal.json \
+  --share 1/4 --confidence 4/5 --beacon 57ffdb61e1e11a260568022201ca52bad355d8dcfdab2cab4fb5e8c904cf0557
 ```
 
 From the amounts of one line, here sales:
@@ -431,6 +431,7 @@ Lantern stands for the issuer here. The right column names the test in [tests/se
 | Put an amount aside as undated | The line `undated` shows it to everyone | `test_random_journals` |
 | Move a cost out of its period with a false time | Compare the time with the partner or the public file | `test_random_deals_with_planted_differences` |
 | Add a late entry to a closed period | The openings change, and `restated` lists them | `test_what_a_closed_period_says_now` |
+| Add an entry now and say that it was known last week | `--prior` and `--since` compare its time with the cutoff of the last seal, which does not hold it | `test_an_entry_known_before_the_last_seal` |
 
 | Not stopped by a seal | What helps |
 |---|---|

@@ -315,11 +315,13 @@ fn verify(given: &Given, against: &Against, names: &mut BTreeMap<[u8; 32], Names
     if let Some(before) = given.one("--prior") {
         let old = sealed_at(before)?;
         file("--prior")?.follows(&old)?;
+        own.names.dated(old.head.entries, old.head.known)?;
         prior = totals::since(file("--prior")?, &old)?;
         done.push("prior");
     }
     let (mut draw, mut found) = (J::Null, Vec::new());
     if let Some(terms) = given.terms(seal)? {
+        if let Some(old) = &terms.since { own.names.dated(old.entries, old.known)?; }
         let numbers = drawn(head, &terms, if terms.line.is_some() { file("--by")?.line(&terms.line) } else { None })?;
         found = sample::found(&own, &terms, &numbers)?;
         draw = sample::show(head, &terms, &numbers);

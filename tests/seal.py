@@ -573,6 +573,29 @@ class Chains(Case):
         strange = [{**row, "epoch": "s2"} for row in rows]
         self.refuse("about other books", *self.books(strange, (0, 900, 900)), "--prior", path)
 
+    def test_an_entry_known_before_the_last_seal(self):
+        row = lambda name, known: row_of(name, [move_of("cr", 5, "revenue:goods", CASH)], (known, known, known), at={"party": "vega"})
+        rows, late = [row("a", 10), row("b", 20), row("c", 30)], [row("d", 60), row("late", 25)]
+        old = ref.Book(rows, SECRET, (0, 50, 50)).document()
+        prior = self.save("old.json", old)
+        as_listed = lambda entries: entries
+        def seen(book, place, *more, **how):
+            seal = self.save("new.json", book.document(prior=old))
+            self.ask("--check", seal, "--prior", prior)
+            shown = self.save("shown.json", book.disclose(book.head(prior=old), [place], postings=not how, **how))
+            self.ask("--check", shown, "--seal", seal)
+            return ("--check", shown, "--seal", seal, *more)
+        draw = ["--since", prior, "--beacon", BEACON, "--share", "1/9", "--confidence", "1/9"]
+        forged = ref.Book(rows + late, SECRET, (50, 100, 100), order=as_listed)
+        for how in ({}, {"face": "vega"}):
+            self.refuse("late: known at 25, says the entry, but the last seal, cut at 50, does not hold it", *seen(forged, 4, "--prior", prior, **how))
+            self.ask(*seen(forged, 3, "--prior", prior, **how))
+        self.refuse("late: known at 25", *seen(forged, 4, *draw))
+        old = ref.Book([row("a", 10), row("b", 20), row("soon", 70)], SECRET, (0, 50, 50), order=as_listed).document()
+        prior = self.save("old.json", old)
+        after = ref.Book([row("a", 10), row("b", 20), row("soon", 70), row("e", 80)], SECRET, (50, 100, 100))
+        self.refuse("soon: known at 70, says the entry, but the last seal, cut at 50, holds it already", *seen(after, 2, "--prior", prior))
+
     def test_what_a_closed_period_says_now(self):
         changed = 0
         for turn in range(40):
