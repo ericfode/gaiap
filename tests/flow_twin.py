@@ -1077,10 +1077,11 @@ class Twin:
         if kind(target) != "money":
             return 0
         pays = lambda cell: spot(cell) == "purse" or code(cell) == "equity:unidentified" and spot(cell) == "outside"
-        spends = lambda cell: about(cell).element == "Expense" and code(cell) not in ("expense:loss", "expense:impairment", "expense:credit", "expense:shrinkage")
-        if pays(source) and (spot(target) in ("stock", "job", "plant", "right") or spends(target)):
+        harm = lambda cell, other: code(cell) in ("expense:loss", "expense:impairment", "expense:shrinkage") or code(cell) == "expense:credit" and code(other) in CLAIMS
+        spends = lambda cell, other: about(cell).element == "Expense" and not harm(cell, other)
+        if pays(source) and (spot(target) in ("stock", "job", "plant", "right") or spends(target, source)):
             return amount
-        return -amount if spends(source) and pays(target) else 0
+        return -amount if spends(source, target) and pays(target) else 0
 
     def in_force(self, name):
         found = [row for row in self.known_as.get(name, {}).get("revisions", []) if int(row["effectiveMs"]) <= self.stop and int(row["admittedMs"]) <= self.known]
@@ -1114,6 +1115,7 @@ class Twin:
 
 ROLLED = ("back", "used", "lost", "unexplained", "result", "capital", "ownMs", "idleMs", "fullMs")
 CUTS = {"place": "place", "pilot": "actor", "item": "item", "party": "party"}
+CLAIMS = ("asset:receivable", "asset:allowance", "asset:advance", "asset:lent")
 SPENT = {row.line for row in CHART.values() if row.element == "Expense"}
 
 
@@ -1153,12 +1155,14 @@ def told(page):
 
 def differences(page, twin):
     mine, found = told(page), []
+    missing = [name for name, row in twin["purposes"].items() if name not in mine["purposes"] and any(row.values())]
+    found += [f"purposes {name}: the program leaves it out" for name in missing]
     for part, ours in twin.items():
         theirs = mine[part]
-        if part in ("purposes", "whole"):
-            ours = {name: {key: ours.get(name, {}).get(key, 0) for key in row} if part == "purposes" else ours.get(name, {}) for name, row in theirs.items()}
-        if part == "nodes":
-            ours = {key: row for key, row in ours.items()}
+        if part == "purposes":
+            ours = {name: {key: ours.get(name, {}).get(key, 0) for key in row} for name, row in theirs.items()}
+        if part == "whole":
+            ours = {name: ours.get(name, {}) for name in theirs}
         found += [f"{part} {name}: program {theirs.get(name)} twin {ours.get(name)}" for name in ours.keys() | theirs.keys() if theirs.get(name) != ours.get(name)] \
             if isinstance(ours, dict) else [f"{part}: program {theirs} twin {ours}"] * (theirs != ours)
     return sorted(found)

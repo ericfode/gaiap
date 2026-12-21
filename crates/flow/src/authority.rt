@@ -49,13 +49,19 @@ fn origin(purpose: &Purpose, at: u64, known: u64) -> Option<&Revision> {
     purpose.revisions.iter().find(|r| r.effective <= at && r.admitted <= known)
 }
 
-fn bears(scope: &Scope, cell: u32) -> bool {
+fn bears(scope: &Scope, cell: u32, other: u32) -> bool {
     match scope.spot(cell) {
         Spot::Stock | Spot::Job | Spot::Plant | Spot::Right => true,
-        Spot::End => scope.class(cell).element == Element::Expense && !harmful(scope.class(cell)),
+        Spot::End => {
+            let class: &Class = scope.class(cell);
+            let paid = class.code == "expense:credit" && !owed(scope.class(other));
+            class.element == Element::Expense && (paid || !harmful(class))
+        }
         _ => false,
     }
 }
+
+fn owed(class: &Class) -> bool { matches!(class.code, "asset:receivable" | "asset:allowance" | "asset:advance" | "asset:lent") }
 
 fn pays(scope: &Scope, cell: u32) -> bool {
     let class: &Class = scope.class(cell);
@@ -64,8 +70,8 @@ fn pays(scope: &Scope, cell: u32) -> bool {
 
 pub fn charge(scope: &Scope, from: u32, to: u32, amount: u64) -> i128 {
     if !scope.money(to) { return 0; }
-    if pays(scope, from) && bears(scope, to) { return amount as i128; }
-    if scope.spot(from) == Spot::End && bears(scope, from) && pays(scope, to) { -(amount as i128) } else { 0 }
+    if pays(scope, from) && bears(scope, to, from) { return amount as i128; }
+    if scope.spot(from) == Spot::End && bears(scope, from, to) && pays(scope, to) { -(amount as i128) } else { 0 }
 }
 
 pub fn duty(scope: &Scope, row: &Open) -> bool { row.unit == scope.credits && matches!(row.side, "owed-by-us" | "promised") }

@@ -317,6 +317,8 @@ impl<'a, 'b> Finder<'a, 'b> {
             let (kind, of) = match row.what {
                 "work-in-progress" | "in-job" | "in-transit" | "with-others" => if away(row) { ("late-shipment", "all-goods-away") } else { ("unfinished-job", "all-open-jobs") },
                 "receivables" | "advances" | "loans" if row.side == "owed-to-us" => ("old-claim", "all-open-claims"),
+                "claimed" => ("old-claim", "all-noted-claims"),
+                "promised" if row.due.is_some() => ("old-claim", "all-promised-to-us"),
                 _ => if row.side == "owed-by-us" { ("overdue-debt", "all-we-owe") } else { continue },
             };
             let longest = longest(&self.opened.lives, row.life);

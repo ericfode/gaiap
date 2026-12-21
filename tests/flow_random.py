@@ -184,7 +184,7 @@ class World:
         ways = ("asset:cash place=treasury > liability:payable lot=bill-1", "asset:receivable lot=bill-1 > asset:cash place=treasury", "liability:borrowed lot=bill-2 > asset:cash place=treasury",
             "equity:contributed > asset:cash place=treasury", "asset:cash place=treasury > equity:distributed", "revenue:recovery > asset:cash place=treasury",
             "asset:cash place=treasury > expense:tax", "asset:cash place=treasury > expense:labor", "revenue:service > asset:cash place=treasury", "asset:cash place=treasury > asset:plant lot=ship-1",
-            "asset:wear lot=ship-1 > expense:wear", "asset:cash place=treasury > asset:plant:building:goods lot=job-3", "expense:labor > asset:cash place=treasury")
+            "asset:wear lot=ship-1 > expense:wear", "asset:cash place=treasury > asset:plant:building:goods lot=job-3", "expense:labor > asset:cash place=treasury", "asset:cash place=treasury > expense:credit", "asset:receivable lot=bill-1 > expense:credit")
         return "pay", self.at(party=self.pick(PARTIES)), f"cr {self.r.randint(1, 500)} {self.pick(ways)}"
 
     def results(self):

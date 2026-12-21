@@ -110,14 +110,16 @@ struct Case {
     result: Option<i128>,
     sales: i128,
     holds: i128,
+    free: bool,
 }
 
 fn earned(whole: &Whole, gaps: &Gaps, running: bool) -> Verdict {
-    let known = Case { result: Some(whole.result()), sales: whole.sales(), holds: whole.holds() };
+    let free = whole.cost() == 0;
+    let known = Case { result: Some(whole.result()), sales: whole.sales(), holds: whole.holds(), free };
     let now = answer(whole, known, running);
     let turned = |low: Case, high: Case| answer(whole, low, running).word != now.word || answer(whole, high, running).word != now.word;
     let (low, high) = range(whole.result(), gaps);
-    let (mut worst, mut best) = (Case { result: low, ..known }, Case { result: Some(high), ..known });
+    let (mut worst, mut best) = (Case { result: low, free: free && low == known.result, ..known }, Case { result: Some(high), ..known });
     for gap in gaps.values() {
         worst.sales -= gap.fewer;
         worst.holds -= gap.stuck;
@@ -125,21 +127,21 @@ fn earned(whole: &Whole, gaps: &Gaps, running: bool) -> Verdict {
     }
     if !turned(worst, best) { return now; }
     let mut open: Vec<(bool, i128, Doubt)> = gaps.iter().filter(|gap| gap.1.open()).map(|(doubt, gap)| {
-        let low = Case { result: gap.low.map(|low| whole.result() + low), sales: known.sales - gap.fewer, holds: known.holds - gap.stuck };
-        (turned(low, Case { result: Some(whole.result() + gap.high), sales: known.sales + gap.more, holds: known.holds }), gap.size(), *doubt)
+        let low = Case { result: gap.low.map(|low| whole.result() + low), sales: known.sales - gap.fewer, holds: known.holds - gap.stuck, free: free && gap.low == Some(0) };
+        (turned(low, Case { result: Some(whole.result() + gap.high), sales: known.sales + gap.more, ..known }), gap.size(), *doubt)
     }).collect();
     open.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
     say("unknown", open.first().map(|gap| gap.2.name()).unwrap_or(now.because))
 }
 
 fn answer(whole: &Whole, case: Case, running: bool) -> Verdict {
-    let Some(value) = case.result else { return say("costs", "cost-exceeds-revenue") };
     let sold = case.sales > 0;
-    if sold && value >= 0 { return say("pays", "revenue-covers-cost"); }
-    if running && !sold && (case.holds > 0 || whole.cost() == 0) { return say("unfinished", "nothing-sold-yet"); }
-    if running && sold && hopeful(whole, case.holds, -value) { return say("unfinished", "value-still-held"); }
+    let covers = case.result.is_some_and(|value| value >= 0);
+    if sold && covers { return say("pays", "revenue-covers-cost"); }
+    if running && !sold && (case.holds > 0 || case.free) { return say("unfinished", "nothing-sold-yet"); }
+    if running && sold && case.result.is_some_and(|value| hopeful(whole, case.holds, -value)) { return say("unfinished", "value-still-held"); }
     if sold { return say("costs", "cost-exceeds-revenue"); }
-    if whole.worked() || value < 0 { say("costs", "nothing-sold") } else { say("quiet", "nothing-used") }
+    if whole.worked() || !covers { say("costs", "nothing-sold") } else { say("quiet", "nothing-used") }
 }
 
 fn hopeful(whole: &Whole, holds: i128, short: i128) -> bool {

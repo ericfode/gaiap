@@ -112,7 +112,7 @@ pub struct Purposes {
 impl Deed {
     pub fn empty(&self) -> bool {
         self.lines.values().all(|line| line.amount == 0) && self.into.is_empty() && self.moved.is_empty() && self.landed.is_empty() && self.told.is_empty() && self.open.is_empty()
-            && self.added == 0
+            && self.added == 0 && self.put == 0
     }
 }
 
