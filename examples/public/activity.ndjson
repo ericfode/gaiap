@@ -19,6 +19,7 @@
 {"at":"2026-11-06T13:00:00Z","kind":"battle","place":"system-2","category":"pvp","sides":[{"names":["vega"],"faction":"vega"},{"names":["pilot-5"],"faction":"lantern"}],"players":["pilot-5","vega"],"destroyed":["pilot-5"],"winner":1,"damage":{"pilot-5":60,"vega":310},"kills":{"vega":"ships_destroyed"},"seconds":120}
 {"at":"2026-11-06T20:00:00Z","kind":"loss","by":"pilot-5","place":"uncharted"}
 {"at":"2026-11-06T22:00:00Z","kind":"fly","by":"pilot-5","jumps":6,"distance":2950,"seconds":4200,"docks":2,"systems":1}
+{"at":"2026-11-07T04:16:00Z","kind":"craft","by":"pilot-3","item":"steel_plate","units":15,"place":"foundry"}
 {"at":"2026-11-07T11:00:00Z","kind":"craft","by":"pilot-3","item":"steel_plate","units":120,"place":"foundry"}
 {"at":"2026-11-07T15:00:00Z","kind":"fill","seller":"kestrel","buyer":"pilot-1","item":"fuel_cell","quantity":50,"price":20,"place":"aurora","waiting":"sell"}
 {"at":"2026-11-08T08:00:00Z","kind":"mine","by":"pilot-2","item":"iron_ore","units":70,"place":"quarry"}

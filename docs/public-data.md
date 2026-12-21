@@ -125,7 +125,7 @@ A claimed event leaves marks on both sides. If a mark is missing and the assumpt
 
 ## From readings to a bound
 
-Counters are read once a night. A period starts and ends in between.
+Counters are read once a night, at a moment that is not published. A period starts and ends in between.
 
 ```mermaid
 flowchart LR
@@ -136,13 +136,16 @@ flowchart LR
 
 | Clock of a build | Where it comes from |
 |---|---|
-| `built` | `built_at` in the manifest. Every counter was read before it. |
+| `built` | `built_at` in the manifest. It names the build. **Whether the counters were read before or after it is not known.** |
 | `newest` | The newest `created_at`, `earned_at` or `joined_at` in the nightly files, cut to the second. 202 seconds before `built` on 21 December (sum). The files were read after it. |
 | `fresh` | `newest` less ten minutes. Everything that happened before it is counted. The makers say counters lag "by minutes" (docs). Four to five minutes were the most seen (cal). |
+| `stored` | `built` plus 15 minutes. Nothing later is counted. The nightly files of 21 December were stored 12 minutes after `built` (page: their `Last-Modified` header). |
+
+On 21 December the counters were read between 04:10:23 (sum) and 04:22:34 (cal). For one trader the rise from the nightly file to the board of 21:30 equals the sum of 149 posted sales, if the reading fell between a sale at 04:07:04 and the next one at 04:22:34.
 
 Rules for one pilot, from start `s` (included) to end `e` (not included):
 
-1. The last build before a moment is the last one with `built` ≤ the moment. The first build after it is the first one with `fresh` ≥ the moment.
+1. The last build before a moment is the last one with `stored` ≤ the moment. The first build after it is the first one with `fresh` ≥ the moment.
 2. A pilot is a member from `joined_at`. If that is later than `s`, use it in place of `s`.
 3. **A** is the last build before `s`, **B** the first after `s`. **C** is the last build before `e` that still lists the pilot, **D** the first build after `e`, or the first one that no longer lists the pilot if that comes earlier.
 4. Lowest rise = C − B, never below 0. If B or C does not exist, it is 0.
@@ -161,13 +164,13 @@ Rules for one pilot, from start `s` (included) to end `e` (not included):
 
 The second and the fourth line hold only for accounts created on or after 17 June 2026, 02:00 UTC. Older accounts got many unlocks late, so theirs only say "by then".
 
-**Builds on the edges.** If the statement's period starts and ends exactly at `built` of two builds, and nothing happened in the few minutes between reading and `built`, the rise is one number: the difference of the two builds. That is the assumption `quiet-at-edges`. It may confirm a claim. It must never contradict one: a sale in those minutes is in the next build, and an honest claim would look false. If the one number does not match, fall back to the bounds.
+**Builds on the edges.** If the statement's period starts and ends exactly at `built` of two builds, and nothing happened between `built` and the reading, the rise is one number: the difference of the two builds. That is the assumption `quiet-at-edges`. It may confirm a claim. It must never contradict one: a sale in those minutes falls on the wrong side, and an honest claim would look false. If the one number does not match, fall back to the bounds.
 
-> Example, from the [invented feed](../examples/public/README.md). Lantern really sold goods for 400 cr between build 2 and build 4. Water for 3,000 cr was sold ninety seconds before build 2 was finished, after its counters were read. The counters rise by 3,400 cr. "3,400 is not 400, so the claim is false" would be wrong. The bounds are 0 to 10,400 cr, and the claim fits.
+> Example, from the [invented feed](../examples/public/README.md). Lantern really sold goods for 400 cr between build 2 and build 4. Water for 3,000 cr was sold ninety seconds before `built` of build 2, but after its counters were read. The counters rise by 3,400 cr. "3,400 is not 400, so the claim is false" would be wrong. The bounds are 0 to 16,900 cr, and the claim fits.
 
-**A period that ends on a build tells an outsider the most.** Close at `built_at` of a nightly build, and counters become equalities instead of ranges.
+**A period that ends on a build tells an outsider the most.** Close at `built_at` of a nightly build, and counters become equalities instead of ranges. A faction can make `quiet-at-edges` true itself: no deed of its members from `fresh` to `stored`, about 04:00 to 04:30 UTC.
 
-**If your interval function takes one time per reading and one allowance for all,** let the allowance be half of the longest distance from `fresh` to `built` over the builds you read, plus one millisecond. Let the time of a reading be its `built` less the allowance. A pilot whose `joined_at` is later than that time is not on that roster yet. For `quiet-at-edges` take the time `built` and the allowance 0.
+**If your interval function takes one time per reading and one allowance for all,** let the time of a reading be `stored`, and the allowance the longest distance from `fresh` to `stored` over the builds you read, plus one millisecond. A pilot whose `joined_at` is before `stored` counts as listed in that build, even if only the next roster shows it. For `quiet-at-edges` take the time `built` and the allowance 0.
 
 ### Who counts for which stretch
 
@@ -269,7 +272,7 @@ All 16 in `stats` cover the life of the account and only grow, except `systems_e
 
 | Counter | Unit | Counts | Only this | All of this | Known by |
 |---|---|---|---|---|---|
-| `exchange_credits_earned` | credits | Quantity times price of the pilot's own exchange sales, instant or resting. The buyer pays the fee on top, so this is what the seller gets. | yes | No: orders placed for a faction are left out, though the fill shows the pilot's name | cal: equal to the credit for 34 of 38 pilots in one hour. log 0.483.5: resting sales count since 9 July. |
+| `exchange_credits_earned` | credits | Quantity times price of the pilot's own exchange sales, instant or resting. The buyer pays the fee on top, so this is what the seller gets. | yes | No: orders placed for a faction are left out, though the fill shows the pilot's name | cal: equal to the credit for 34 of 38 pilots in one hour, and for one trader over 149 sales in 17 hours. log 0.483.5: resting sales count since 9 July. |
 | `credits_earned` | credits | Most of the above, and missions, salvage, ships and facilities sold, rescues, passenger fares | yes | No: gifts, refunds and insurance payouts are left out, and a few resting sales too. Over 17 hours these were missing for 2 of 89 large traders. | cal, docs (income kinds), log 0.268.12, 0.273.9, 0.483.5 |
 | `trades_completed` | orders | Instant `buy` and `sell` orders that found a match, one each, however many offers they met | yes | No: a resting order that somebody else fills is no trade | cal: 32 of 38 pilots within a five minute lag. The docs say "direct player-to-player trades". |
 | `ore_mined` | units | Everything mined by the pilot: ore, ice, gas | yes | Guess: yes, drones included | docs ("in units", "raw resources extracted") |
@@ -288,7 +291,7 @@ All 16 in `stats` cover the life of the account and only grow, except `systems_e
 
 **Use differences, not totals.** Rules changed on 11 April, 6 May and 9 July 2026, and old totals were mostly left as they were.
 
-**Do not take one counter off the other without care.** `exchange_credits_earned` should be a part of `credits_earned`. It is larger for 342 pilots, and seven of them were created in July or later (sum). So some sales still reach only the first counter. Which ones is not known.
+**Do not take one counter off the other without care.** `exchange_credits_earned` should be a part of `credits_earned`. It is larger for 342 pilots, and seven of them were created in July or later (sum). So some sales still reach only the first counter. Both traders we caught were flying in that hour. For traders who stood still, every sale reached both (cal, but the cause is a guess).
 
 **A zero for everybody is a missing number.** That holds for `treasury`, `allies` and `enemies`, and for `missions` and all `sinks` on the December days of the economy page.
 
@@ -349,7 +352,7 @@ Each is a premise of a verdict. A reader who does not believe it should not beli
 | `roster-complete` | Every member of the period is on some roster that was read | Joining and leaving between two builds |
 | `books-cover-members` | The statement books what its members sell and buy | Members who trade for themselves |
 | `short-lag` | A build has counted everything older than ten minutes before its newest row | A slow save after an outage |
-| `quiet-at-edges` | Nothing happened between reading and `built_at` of the two edge builds | One sale in those minutes. May confirm, never contradict. |
+| `quiet-at-edges` | Nothing happened between `built_at` and the reading of the two edge builds, whichever came first | One sale in those minutes. May confirm, never contradict. |
 | `one-moment` | The roster and all counters of one build show the same moment | Leaving while the build runs. A sale that is saved in one counter first. |
 | `sales-in-both` | Every own exchange sale raises `credits_earned` too | Known to fail for some resting sales. May confirm, never contradict. |
 | `same-pilot-new-name` | The same `joined_at`, or the only new name with the same `created_at`, is the same pilot | Another pilot created in the same second who also got a new name |

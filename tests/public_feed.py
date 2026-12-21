@@ -46,6 +46,7 @@ SECOND = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 MOMENT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?Z")
 HEX = re.compile(r"[0-9a-f]{32}")
 LAG_MS = 600_000
+STORED_MS = 900_000
 UNBORN = dict.fromkeys(STATS, 0)
 UNLOCKS_DATED_FROM = "2026-06-17T02:00:00Z"
 WEIGHTS = {"credits_earned": {"credits_earned": 100}, "exchange_credits_earned": {"exchange_credits_earned": 100},
@@ -333,7 +334,7 @@ def facts(build):
     player_facts(build, found)
     faction_facts(build, found)
     battle_facts(build, found)
-    need(build["newest"] <= build["built"], "a row is newer than the build")
+    need(build["newest"] <= build["built"] + STORED_MS, "a row is newer than the stored files")
     found["seconds_from_newest_row_to_build"] = (build["built"] - build["newest"]) // 1000
     return dict(sorted(found.items()))
 
@@ -372,7 +373,7 @@ def edges(builds, moment, quiet):
         exact = [place for place, build in enumerate(builds) if build["built"] == moment]
         if exact:
             return exact[0], exact[0]
-    before = max((p for p, b in enumerate(builds) if b["built"] <= moment), default=None)
+    before = max((p for p, b in enumerate(builds) if b["built"] + STORED_MS <= moment), default=None)
     after = min((p for p, b in enumerate(builds) if b["newest"] - LAG_MS >= moment), default=None)
     return before, after
 
@@ -416,7 +417,7 @@ def span(counts, marks, start, end, stays, dated):
 def counter_range(builds, joined, names, claim, quiet):
     start, end = max(joined, int(claim["fromMs"])), int(claim["toMs"])
     gone = max(names) + 1 if max(names) + 1 < len(builds) else None
-    if start >= end or gone is not None and builds[gone]["built"] <= start:
+    if start >= end or gone is not None and builds[gone]["built"] + STORED_MS <= start:
         return 0, 0, set()
     early, late = edges(builds, start, quiet and start > joined)
     before_end, after_end = edges(builds, end, quiet)
@@ -456,8 +457,8 @@ def crew_at(builds, claim, named, at):
     for joined, names in spells(builds, claim["subject"].partition(":")[2]):
         if joined <= at and named & set(names.values()):
             last = max(names)
-            sure += at <= builds[last]["newest"]
-            maybe += last + 1 == len(builds) or at < builds[last + 1]["built"]
+            sure += at <= builds[last]["newest"] - LAG_MS
+            maybe += last + 1 == len(builds) or at < builds[last + 1]["built"] + STORED_MS
     return sure, maybe
 
 
@@ -571,7 +572,7 @@ def random_history(rng):
     day = lambda number: 1_793_491_200_000 + number * 86_400_000
     text = lambda ms: datetime.fromtimestamp(ms // 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     reads = sorted(clock(day(3), day(13)) for _ in range(rng.randrange(1, 6)))
-    builds = [{"newest": r - clock(0, 120_000), "built": r + clock(0, 240_000), "read": r,
+    builds = [{"newest": r - clock(0, 120_000), "built": r - clock(-240_000, 780_000), "read": r,
                "players": {}, "crew": [], "held": {}} for r in reads]
     near = lambda: rng.choice(reads) + rng.choice([clock(-120_000, 240_000), clock(-900_000, 420_000)])
     start, end = sorted(rng.choice([rng.choice(builds)["built"], near(), clock(day(3), day(13))]) for _ in range(2))
@@ -595,8 +596,8 @@ def random_history(rng):
             if created > build["newest"]:
                 continue
             name = f"pilot-{number}" + "-new" * (build["read"] >= renamed)
-            counted = rng.choice([build["read"], clock(build["newest"] - LAG_MS + 1000, build["built"] + 1000)])
-            sold = rng.choice([counted, counted, clock(build["newest"] - LAG_MS + 1000, build["built"] + 1000)])
+            counted = rng.choice([build["read"], clock(build["newest"] - LAG_MS + 1000, build["read"] + 1000)])
+            sold = rng.choice([counted, counted, clock(build["newest"] - LAG_MS + 1000, build["read"] + 1000)])
             first, last = min(counted, sold), max(counted, sold)
             if unlocked and unlocked[0] <= build["read"]:
                 build["held"][name] = {"prospector_i": text(unlocked[0])}
@@ -605,11 +606,11 @@ def random_history(rng):
             if joined <= build["read"] < left:
                 build["crew"].append({"username": name, "joined_at": text(joined)})
             fair &= not min(first, build["read"]) <= left <= max(last, build["read"])
-            calm &= build["built"] not in (start, end) or all(at <= first or at >= build["built"] for at, _, _ in acts)
+            calm &= build["built"] not in (start, end) or all((at < build["built"]) == (at <= first) == (at <= last) for at, _, _ in acts)
             calm &= metric == "ore_mined" or all(at <= first or at > last for at, _, _ in acts)
     for build in builds:
         build["factions"] = [{"id": "lantern", "name": "Lantern", "members": build["crew"], "stations": []}]
-    fair &= all(a["built"] < b["newest"] for a, b in zip(builds, builds[1:]))
+    fair &= all(a["built"] + STORED_MS < b["newest"] - LAG_MS for a, b in zip(builds, builds[1:]))
     claim = {"metric": metric, "subject": "faction:lantern", "fromMs": str(start), "toMs": str(end)}
     return ({"builds": builds, "fills": [], "longestGapMs": 0}, claim, truth, calm) if fair else None
 
@@ -643,7 +644,7 @@ def board_rule(seen, claim):
 
 MISTAKES = (
     ("edges", '- LAG_MS >= moment', '>= moment'),
-    ("edges", 'b["built"] <= moment', 'b["newest"] <= moment'),
+    ("edges", '+ STORED_MS <= moment', '<= moment'),
     ("counter_range", "max(joined, int(claim[\"fromMs\"]))", "int(claim[\"fromMs\"])"),
     ("counter_range", "for p in (gone, after_end)", "for p in (last, after_end)"),
     ("span", "at < end and stays", "at < end"),
@@ -689,7 +690,7 @@ def check_planted(seen, claims):
         ("a member or station appears twice", lambda b: lantern(b)["stations"].append(lantern(b)["stations"][0])),
         ("participants miscounted", lambda b: battles(b)[1]["sides"][0]["participants"].pop()),
         ("battles out of order", lambda b: battles(b).reverse()),
-        ("a row is newer than the build", lambda b: b.update(built=b["newest"] - 1)),
+        ("a row is newer than the stored files", lambda b: b.update(built=b["newest"] - STORED_MS - 1)),
     ):
         spoiled = copy.deepcopy(builds[-1])
         spoil(spoiled)
