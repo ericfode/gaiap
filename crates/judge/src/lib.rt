@@ -36,7 +36,7 @@ pub struct Evidence { pub metric: u64, pub period: Period, pub trust: Trust, pub
 pub struct Claim { pub private: Option<Part>, pub before: Range, pub says: Range }
 
 #[derive(Drop)]
-pub struct Story { pub acts: Vec<Act>, pub secret: Option<Secret> }
+pub struct Story { pub amount: i128, pub acts: Vec<Act>, pub secret: Option<Secret> }
 
 #[derive(Clone, Copy)]
 pub struct Post { pub who: u64, pub at: u64, pub amount: u64 }

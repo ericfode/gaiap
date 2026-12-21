@@ -91,7 +91,7 @@ impl Evidence {
     {
         let found = amount?;
         let share = backed.part(claim.within(), found);
-        Some(Story { acts: self.tale(share.unsigned_abs()), secret: claim.secret(found - share) })
+        Some(Story { amount: found, acts: self.tale(share.unsigned_abs()), secret: claim.secret(found - share) })
     }
 
     pub fn judge(&self, claim: Claim) -> Outcome

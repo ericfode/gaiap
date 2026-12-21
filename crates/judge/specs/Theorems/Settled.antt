@@ -75,7 +75,7 @@ pub narrated : (evidence : Evidence) (claim : Claim) (backed sum range : Range) 
     → Gathers evidence backed → Sums backed (within claim.private) sum → Meeting sum claim.before range
     → ((found : ℤ) → amount ≡ Some found → Holds range found) → told ≡ narrate evidence claim backed amount → told ≡ Some story
     → (found : ℤ) × (amount ≡ Some found) × Meets evidence claim (told_by evidence story)
-      × (stated evidence claim.private (told_by evidence story) ≡ found)
+      × (stated evidence claim.private (told_by evidence story) ≡ found) × (story.amount ≡ found)
 narrated _ _ _ _ _ None _ _ _ _ _ _ _ _ none some = absurd (grind (none, some))
 narrated evidence claim backed sum range (Some found) told story one two gathers sums meeting inside narrates some =
   let both = (meeting found).0 (inside found refl) in
@@ -84,7 +84,7 @@ narrated evidence claim backed sum range (Some found) told story one two gathers
   let meets = story-meets evidence claim backed share found gathers split.0 split.1 both.1 in
   let same : story_by evidence claim.private share found ≡ story = grind (narrates, some) in
   let moved = subst (λ one. Meets evidence claim (told_by evidence one) × (stated evidence claim.private (told_by evidence one) ≡ found)) same meets in
-  (found, refl, moved.0, moved.1)
+  (found, refl, moved.0, moved.1, ap (λ one. one.amount) (sym same))
 
 pub unspoken : (evidence : Evidence) (claim : Claim) (backed : Range) (amount : Option ℤ) (told : Option Story)
     → told ≡ narrate evidence claim backed amount → told ≡ None → amount ≡ None
@@ -106,10 +106,10 @@ settled evidence claim backed sum range verdict agrees differs agreed differed o
    means-moved (Meets evidence claim) (stated evidence claim.private) range claim.before claim.says verdict exact means,
    λ story is.
      let there = narrated evidence claim backed sum range agrees agreed story ordered_one ordered_two gathers sums meeting (λ found some. (one found some).0) first is in
-     (there.2, rw there.3 (one there.0 there.1).1),
+     (there.2, there.3 ∙ sym there.4, rw there.4 (one there.0 there.1).1),
    λ story is.
      let there = narrated evidence claim backed sum range differs differed story ordered_one ordered_two gathers sums meeting (λ found some. (two found some).0) second is in
-     (there.2, rw there.3 (two there.0 there.1).1),
+     (there.2, there.3 ∙ sym there.4, rw there.4 (two there.0 there.1).1),
    λ is history meets.
      none_one (unspoken evidence claim backed agrees agreed first is)
          (stated evidence claim.private history) (exact.0 history meets),

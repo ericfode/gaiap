@@ -8,7 +8,7 @@ from Rattle.judge.specs.Slots use crew
 from Rattle.judge.specs.Verdicts use Exact, Means
 from Rattle.judge.types use
     Act, Claim, Clash, Disorder, Evidence, Flaw, Found, Judged, Outcome, Part, Period, Posted, Range, Refused, Row,
-    Slot, Story, TooLarge, Trouble, Trust
+    Secret, Slot, Story, TooLarge, Trouble, Trust
 from RattleGenerated.Prelude use
     Bool, Err, List, None, Ok, Option, Result, Some, [], ltb, pos, true, ℕ, ℤ, ◌&&◌, ◌++◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌∷◌, ◌≡◌, ◌≤ℤ◌, ◌↔◌, ◌⊎◌
 from RattleIntegers.Integer use magnitude
@@ -68,15 +68,16 @@ tale evidence amount =
     opened evidence.trust evidence.metric amount (crew evidence.period evidence.trust 0 evidence.rows)
       ++ tales evidence.period amount evidence.lists
 
+abbrev pub recounted : Evidence → List Act → Option Secret → History
+recounted evidence acts secret =
+    record { acts = acts; member = seats evidence.period evidence.trust 0 evidence.rows; secrets = kept secret }
+
 abbrev pub told_by : Evidence → Story → History
-told_by evidence story =
-    record {
-      acts = story.acts; member = seats evidence.period evidence.trust 0 evidence.rows; secrets = kept story.secret
-    }
+told_by evidence story = recounted evidence story.acts story.secret
 
 abbrev pub story_by : Evidence → Option Part → (share amount : ℤ) → Story
 story_by evidence private share amount =
-    record { acts = tale evidence (magnitude share); secret = secret_for private (amount -ℤ share) }
+    record { amount = amount; acts = tale evidence (magnitude share); secret = secret_for private (amount -ℤ share) }
 
 abbrev pub narrate : Evidence → Claim → (backed : Range) → Option ℤ → Option Story
 narrate _ _ _ None = None
@@ -88,10 +89,11 @@ Settled evidence claim (Judged found) =
     Exact (Meets evidence claim) (stated evidence claim.private) found.range
       × Means (Meets evidence claim) (stated evidence claim.private) claim.before claim.says found.verdict
       × ((story : Story) → found.agrees ≡ Some story
-          → Meets evidence claim (told_by evidence story) × Holds claim.says (stated evidence claim.private (told_by evidence story)))
+          → Meets evidence claim (told_by evidence story) × (stated evidence claim.private (told_by evidence story) ≡ story.amount)
+            × Holds claim.says story.amount)
       × ((story : Story) → found.differs ≡ Some story
-          → Meets evidence claim (told_by evidence story)
-            × (¬ Holds claim.says (stated evidence claim.private (told_by evidence story))))
+          → Meets evidence claim (told_by evidence story) × (stated evidence claim.private (told_by evidence story) ≡ story.amount)
+            × (¬ Holds claim.says story.amount))
       × (found.agrees ≡ None → (history : History) → Meets evidence claim history
           → ¬ Holds claim.says (stated evidence claim.private history))
       × (found.differs ≡ None → (history : History) → Meets evidence claim history

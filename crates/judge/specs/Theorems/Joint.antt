@@ -1,5 +1,5 @@
 from Rattle.judge.specs.Evidence use
-    Allows, Backed, Fits, Gathers, Inside, opened, rising, tale, tale_of, tales, told_by
+    Allows, Backed, Fits, Gathers, Inside, opened, rising, tale, tale_of, tales, recounted
 from Rattle.judge.specs.History use Every, Explains, History, Near, claimed, counter, grown, observe, share, total
 from Rattle.judge.specs.Posts use Lists, entries, entry_for, everyone, listed, posted
 from Rattle.judge.specs.Ranges use AtLeast, AtMost, Holds, Spans, lifted
@@ -195,8 +195,8 @@ told-own metric p trust rows slots amount fine =
 pub tale-fits : (evidence : Evidence) (amount : ℕ) (slots : List Slot) (secret : Option Secret)
     → rising evidence.metric evidence.lists ≡ true → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots
     → Backed evidence slots (pos amount)
-    → Fits evidence (told_by evidence (record { acts = tale evidence amount; secret = secret }))
-      × (claimed evidence.metric evidence.period (told_by evidence (record { acts = tale evidence amount; secret = secret })) ≡ amount)
+    → Fits evidence (recounted evidence (tale evidence amount) secret)
+      × (claimed evidence.metric evidence.period (recounted evidence (tale evidence amount) secret) ≡ amount)
 tale-fits evidence amount slots secret rises fine backed =
   let p = evidence.period in
   let metric = evidence.metric in
