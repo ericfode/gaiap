@@ -24,7 +24,7 @@ deps = ["core", "std"]
 
 [crate.ledger]
 path = "crates/ledger"
-deps = ["core", "std", "wire"]
+deps = ["core", "std", "wire", "posting"]
 
 [crate.book]
 path = "crates/book"

@@ -196,14 +196,11 @@ impl Journal {
     }
 
     pub fn balances(&self, until: u64, known: u64) -> R<Vec<i128>> {
-        let mut totals = vec![0i128; self.cells.len()];
+        let mut moves = Vec::new();
         for entry in &self.entries {
             if !self.visible(entry, until, known)? { continue; }
-            for m in &entry.moves {
-                totals[m.from as usize] -= m.amount as i128;
-                totals[m.to as usize] += m.amount as i128;
-            }
+            for m in &entry.moves { moves.push(posting::Move { amount: m.amount, from: m.from, to: m.to }); }
         }
-        Ok(totals)
+        posting::balances(&moves, &vec![0i128; self.cells.len()]).ok_or_else(|| "A balance needs more than 128 bits".to_string())
     }
 }
