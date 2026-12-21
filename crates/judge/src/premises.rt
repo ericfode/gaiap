@@ -1,4 +1,4 @@
-use crate::{Claim, Evidence, Posted, Premise, Range};
+use crate::{Claim, Evidence, Outcome, Posted, Premise, Range, Ruling, Verdict};
 
 impl Range {
     fn is_open(self) -> bool
@@ -78,5 +78,30 @@ impl Evidence {
         keep(&mut out, !claim.is_free(), Premise::PrivateWithin);
         keep(&mut out, !claim.is_sure(), Premise::AmountPossible);
         out
+    }
+
+    fn rests(&self, claim: Claim, outcome: &Outcome) -> Vec<Premise>
+        ensures { result ≡ specs.rests self.now claim outcome.now }
+    {
+        match outcome {
+            Outcome::Judged(found) => match found.verdict {
+                Verdict::Undetermined => Vec::new(),
+                _ => self.premises(claim),
+            },
+            Outcome::Clash(_) => self.premises(claim),
+            Outcome::Refused(_) => Vec::new(),
+        }
+    }
+
+    pub fn rule(&mut self, claim: Claim) -> Ruling
+        ensures eased { specs.Eases self.old self.new }
+        ensures same { specs.StillSo self.old self.new claim }
+        ensures settled { specs.Settled self.new claim result.outcome }
+        ensures rests { result.rests ≡ specs.rests self.new claim result.outcome }
+    {
+        self.lean(claim);
+        let outcome = self.judge(claim);
+        let rests = self.rests(claim, &outcome);
+        Ruling { outcome, rests }
     }
 }

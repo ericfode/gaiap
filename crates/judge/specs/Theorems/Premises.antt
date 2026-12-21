@@ -6,9 +6,10 @@ from Rattle.judge.specs.Ranges use AtLeast, AtMost, Holds, nothing
 from Rattle.judge.specs.Secrets use part_of, within
 from Rattle.judge.specs.Theorems.Ranges use leb-yes
 from Rattle.judge.specs.Theorems.Totals use every-any, every-append, every-both, every-map, total-le
+from Rattle.judge.specs.Verdicts use Means
 from Rattle.judge.types use
     AmountPossible, Claim, CountsAllOfThis, CountsOnlyThis, Evidence, FilesAuthentic, JoinedDates, ListComplete, ListDated,
-    ListOnlyOurs, OnlyGrows, Part, Posted, Premise, PrivateWithin, Range, RosterComplete, Row, SameAmount, ShortLag
+    ListOnlyOurs, OnlyGrows, Part, Posted, Premise, PrivateWithin, Range, RosterComplete, Row, SameAmount, ShortLag, Undetermined
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], false, not, pos, refl, true, ℕ, ℤ, ◌&&◌, ◌++◌, ◌+ℤ◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌≤ℤ◌, ◌↔◌
@@ -168,3 +169,11 @@ said-meets evidence claim history all_said = needed-meets evidence claim history
 
 pub named : (evidence : Evidence) (claim : Claim) (history : History) → Meets evidence claim history ↔ Said evidence claim history
 named evidence claim history = (meets-said evidence claim history, said-meets evidence claim history)
+
+pub open-bare : (evidence : Evidence) (claim : Claim)
+    → Means (Meets evidence claim) (stated evidence claim.private) claim.before claim.says Undetermined
+    → (amount : ℤ) → Holds claim.before amount
+    → (history : History) × Under FilesAuthentic evidence claim history × (stated evidence claim.private history ≡ amount)
+open-bare evidence claim (_, _, silent) amount possible =
+  let there = silent amount possible in
+  (there.0, (there.1.fits.counter.shown, every-map evidence.lists there.1.fits.lists (λ _ one. one.shown)), there.2)

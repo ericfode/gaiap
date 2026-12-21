@@ -99,6 +99,9 @@ pub struct Found { pub verdict: Verdict, pub range: Range, pub agrees: Option<St
 #[derive(Drop)]
 pub enum Outcome { Judged(Found), Clash(Trouble), Refused(Trouble) }
 
+#[derive(Drop)]
+pub struct Ruling { pub outcome: Outcome, pub rests: Vec<Premise> }
+
 #[derive(Clone, Copy)]
 pub enum Support { Within(Range), Disputed, Missing }
 
