@@ -44,7 +44,7 @@ pub const ASKS: [(&str, &str); 31] = [
     ("uncertain", "Did these happen after all?"),
     ("dear-make", "What does making it ourselves give that the market does not?"),
     ("crossed-trades", "Did the buyers know that others of us were selling the same goods here for less?"),
-    ("no-result", "What came of this spending? Nobody recorded a result."),
+    ("no-result", "Nobody recorded a result: what came of this spending?"),
     ("goal-missed", "What kept this from reaching its goal?"),
     ("no-purpose", "What was this for?"),
     ("over-budget", "Who agreed to go past the ceiling?"),
