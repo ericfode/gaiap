@@ -294,6 +294,10 @@ impl<'a> Scope<'a> {
         pick(entry.at, mark).or(self.own(to, mark)).or(self.own(from, mark))
     }
 
+    pub fn what(&self, from: u32, to: u32, entry: &Entry) -> Sym {
+        self.item(self.unit(from)).or(self.near(from, to, entry, 'i'))
+    }
+
     pub fn whose(&self, from: u32, to: u32, entry: &Entry, mark: char) -> Sym {
         if self.takes(to, mark) { self.own(to, mark) }
         else if self.takes(from, mark) { self.own(from, mark) }

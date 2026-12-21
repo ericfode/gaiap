@@ -101,12 +101,11 @@ class Stories(Case):
                 self.assertEqual(differences(audit(story(name, "--all", "--apart", "all")), Twin(rows, rules).report()), [])
 
     def test_the_stored_reports_are_what_the_program_prints(self):
-        for name in ("plates", "fuel", "leaks"):
-            self.assertEqual(answer(STORIES / f"{name}.ndjson", STORIES / f"{name}.policy.json"), (STORIES / f"{name}.flows.json").read_text(), name)
-        asked = answer(STORIES / "fuel.ndjson", STORIES / "fuel.policy.json", "--trace", "fuel-day-2")
-        self.assertEqual(asked, (STORIES / "fuel.trace.json").read_text())
-        first, second = (self.write(f"{week}.json", answer(STORIES / "weeks.ndjson", STORIES / f"{week}.policy.json")) for week in ("week-1", "week-2"))
-        self.assertEqual(answer("--compare", first, second), (STORIES / "weeks.change.json").read_text())
+        printed = {f"{name}.flows": answer(STORIES / f"{name}.ndjson", STORIES / f"{name}.policy.json") for name in ("plates", "fuel", "leaks")}
+        printed["fuel.trace"] = answer(STORIES / "fuel.ndjson", STORIES / "fuel.policy.json", "--trace", "fuel-day-2")
+        weeks = [self.write(f"{week}.json", answer(STORIES / "weeks.ndjson", STORIES / f"{week}.policy.json")) for week in ("week-1", "week-2")]
+        printed["weeks.change"] = answer("--compare", *weeks)
+        self.assertEqual([name for name, text in printed.items() if text != (STORIES / f"{name}.json").read_text()], [])
 
 
 class Chain(Case):
@@ -298,6 +297,174 @@ class Leaks(Case):
         self.assertEqual({row["status"] for row in page["findings"]}, {"still"})
 
 
+class Desk(Journal):
+    def __init__(self, cash=1000):
+        super().__init__()
+        self.add("open", 0, "open", "", f"cr {cash} equity:opening > asset:cash place=treasury")
+
+    def buy(self, name, hour, item, units, cost, place="aurora", party="vega", **rest):
+        self.add(name, hour, "buy", f"place={place} purpose=store party={party}", f"""
+            cr {cost} asset:cash place=treasury > asset:stock item={item}
+            item:{item} {units} in:bought > held:free""", **rest)
+
+    def sell(self, name, hour, item, units, cost, price, place="aurora", **rest):
+        self.add(name, hour, "sell", f"place={place} purpose=store party=guest", f"""
+            cr {price} revenue:goods item={item} > asset:cash place=treasury
+            cr {cost} asset:stock item={item} > expense:goods item={item} allocated
+            item:{item} {units} held:free > out:sold""", **rest)
+
+    def carry(self, name, hour, item, units, cost, source, target):
+        self.add(name, hour, "move", "purpose=store", f"""
+            cr {cost} asset:stock item={item} place={source} > asset:stock item={item} place={target} allocated
+            item:{item} {units} held:free place={source} > held:free place={target}""")
+
+
+RULES = policy([purpose("store", None, "earn"), purpose("shop", None, "earn")])
+
+
+class Rules(Case):
+    def credits(self, page, *keys):
+        return amounts(of(page["ends"], unit="cr"), *(keys or ("end", "line")))
+
+    def test_cash_is_one_purse_so_no_sale_pays_for_a_given_purchase(self):
+        books = Desk()
+        books.add("berth", 1, "earn", "place=aurora purpose=store party=guest", "cr 500 revenue:service > asset:cash place=treasury")
+        books.buy("supply", 2, "water", 3, 300)
+        page = self.flows(books, RULES)
+        self.assertEqual([row["id"] for row in of(page["origins"], unit="cr")], ["cr,bought,stock,water,aurora,store,vega"])
+        self.assertEqual(self.credits(page), {("held", "cash"): 1200, ("held", "stock"): 300})
+
+    def test_what_leaves_a_shelf_is_shared_over_its_origins_and_nothing_is_lost_in_rounding(self):
+        books = Desk()
+        for name, cost in (("kestrel", 100), ("vega", 101), ("guest", 99)):
+            books.buy(f"from-{name}", 1, "water", 10, cost, party=name)
+        books.sell("sold", 2, "water", 10, 100, 150)
+        page = self.flows(books, RULES)
+        shares = {name: self.origin(page, f"cr,bought,stock,water,aurora,store,{name}") for name in ("guest", "kestrel", "vega")}
+        self.assertEqual({name: (row["sold", "cost-of-sales"], row["held", "stock"]) for name, row in shares.items()}, {"guest": (33, 66), "kestrel": (33, 67), "vega": (34, 67)})
+
+    def test_a_refund_takes_its_own_purchase_first(self):
+        books = Desk()
+        books.buy("cheap", 1, "fuel", 100, 100, party="kestrel")
+        books.buy("dear", 1, "fuel", 100, 300)
+        books.add("back", 2, "refund", "place=aurora purpose=store party=vega", """
+            cr 200 asset:stock item=fuel > asset:cash place=treasury allocated
+            item:fuel 100 held:free > in:bought""")
+        page = self.flows(books, RULES)
+        self.assertEqual(self.origin(page, "cr,bought,stock,fuel,aurora,store,vega"), {("returned", "cash"): 200, ("held", "stock"): 100})
+        self.assertEqual(self.origin(page, "cr,bought,stock,fuel,aurora,store,kestrel"), {("held", "stock"): 100})
+        self.assertEqual(self.origin(page, "item:fuel,bought,free,fuel,aurora,store,vega"), {("returned", "bought"): 100})
+
+    def test_more_sold_than_was_there_is_an_overdraft_that_the_next_purchase_fills(self):
+        books = Desk()
+        books.buy("first", 1, "water", 6, 600)
+        books.sell("sold", 2, "water", 10, 1000, 1500)
+        books.buy("second", 3, "water", 5, 500, party="kestrel")
+        page = self.flows(books, RULES)
+        self.assertEqual(self.origin(page, "item:water,overdrawn,free,water,aurora,store,"), {("sold", "sold"): 4})
+        self.assertEqual(self.origin(page, "item:water,bought,free,water,aurora,store,kestrel"), {("overdrawn", "free"): 4, ("held", "free"): 1})
+        self.assertEqual(self.origin(page, "cr,bought,stock,water,aurora,store,kestrel"), {("overdrawn", "stock"): 400, ("held", "stock"): 100})
+        [short] = of(page["findings"], kind="below-zero")
+        self.assertEqual([short[key] for key in ("unit", "amount", "native", "entries")], ["cr", "400", {"unit": "item:water", "amount": "4"}, ["sold"]])
+
+    def test_within_one_moment_goods_arrive_before_they_leave(self):
+        books = Desk()
+        books.sell("a-sold", 2, "plates", 5, 500, 900)
+        books.carry("b-carried", 2, "plates", 5, 500, "foundry", "aurora")
+        books.buy("c-bought", 2, "plates", 5, 500, "foundry")
+        page = self.flows(books, RULES)
+        self.assertEqual(self.origin(page, "cr,bought,stock,plates,foundry,store,vega"), {("sold", "cost-of-sales"): 500})
+        self.assertEqual([row["origin"]["nature"] for row in page["origins"]], ["bought", "bought"])
+
+    def test_a_circle_within_one_moment_starts_where_the_goods_are(self):
+        books = Desk()
+        books.buy("supply", 1, "ore", 10, 100, "quarry")
+        books.carry("a-back", 2, "ore", 10, 100, "foundry", "quarry")
+        books.carry("b-there", 2, "ore", 10, 100, "quarry", "foundry")
+        page = self.flows(books, RULES)
+        self.assertEqual([(row["id"], self.origin(page, row["id"])) for row in page["origins"]], [("cr,bought,stock,ore,quarry,store,vega", {("held", "stock"): 100}),
+            ("item:ore,bought,free,ore,quarry,store,vega", {("held", "free"): 10})])
+
+    def test_a_circle_with_nothing_in_it_overdraws_only_once(self):
+        books = Desk()
+        books.add("a-there", 2, "move", "purpose=store", "item:ore 10 held:free place=quarry > held:free place=foundry")
+        books.add("b-back", 2, "move", "purpose=store", "item:ore 10 held:free place=foundry > held:free place=quarry")
+        page = self.flows(books, RULES)
+        self.assertEqual([(row["origin"]["nature"], row["amount"], amounts(row["ends"], "end")) for row in page["origins"]], [("overdrawn", "10", {"overdrawn": 10})])
+
+    def test_a_corrected_purchase_counts_once_under_the_last_name_a_person_gave_it(self):
+        books = Desk()
+        books.buy("supply", 1, "water", 5, 500)
+        fix = "cr 50 asset:stock item=water place=aurora > asset:cash place=treasury"
+        books.add("supply-fixed", 1, "buy", "purpose=store party=vega", fix, known=3, corrects="supply")
+        for later in (False, True):
+            if later:
+                books.add("supply-fixed/r3", 1, "buy", "purpose=store party=vega", "cr 10 asset:stock item=water place=aurora > asset:cash place=treasury", known=4, corrects="supply-fixed")
+            page = self.flows(books, RULES)
+            [row] = of(page["origins"], unit="cr")
+            self.assertEqual((row["id"], row["amount"], row["entries"]), ("cr,bought,stock,water,aurora,store,vega", "440" if later else "450", ["supply-fixed"]))
+            self.assertEqual((page["entries"], page["corrections"]), ("3", "2") if later else ("2", "1"))
+
+    def test_an_entry_without_a_time_is_left_out_named_and_weighed(self):
+        books = Desk()
+        books.add("berth", 1, "earn", "place=aurora purpose=store party=guest", "cr 200 revenue:service > asset:cash place=treasury")
+        books.add("bill", None, "spend", "place=aurora purpose=store party=kestrel", "cr 55 asset:cash place=treasury > expense:upkeep", known=5)
+        page = self.flows(books, RULES)
+        self.assertEqual((page["entries"], page["undated"]), ("1", {"count": "1", "entries": ["bill"]}))
+        row = self.purpose(page, "store")
+        self.assertEqual((row["result"], row["range"]["low"], row["range"]["high"], self.judged(page, "store")), ("200", "145", "200", ("pays", "revenue-covers-cost")))
+        self.assertEqual(self.found(page), [("no-time", None, "cr", "55")])
+
+    def test_goods_kept_for_others_never_count_as_ours(self):
+        books = Desk()
+        books.add("stored", 1, "store", "place=aurora lot=box-1 party=guest", "item:oxygen 5 custody:owner > held:custody")
+        books.add("handed", 2, "store", "place=aurora lot=box-1 party=guest", "item:oxygen 3 held:custody > custody:owner")
+        page = self.flows(books, RULES)
+        self.assertEqual(of(page["ends"], unit="item:oxygen"), [])
+        self.assertEqual([row["closing"] for row in page["nodes"] if row["account"] == "custody:owner"], ["2"])
+
+    def test_money_nobody_can_explain_stays_apart_until_someone_explains_it(self):
+        books = Desk()
+        books.add("gift", 1, "gap", "place=aurora purpose=store", "cr 200 equity:unidentified > asset:cash place=treasury")
+        books.add("known", 3, "explain", "place=aurora purpose=store party=guest", "cr 150 revenue:service > equity:unidentified clears=gift:0")
+        page = self.flows(books, RULES)
+        self.assertEqual(amounts(of(page["sources"], unit="cr"), "nature"), {"opening": 1000, "earned": 150, "unexplained": 50})
+        row = self.purpose(page, "store")
+        self.assertEqual((row["result"], row["range"]["low"], row["range"]["high"]), ("150", "150", "200"))
+        self.assertEqual([(line["nature"], line["way"], line["amount"]) for line in row["unexplained"]], [("unidentified", "in", "50")])
+        self.assertEqual(self.found(page), [("unexplained", "store", "cr", "50")])
+
+    def test_hours_travel_with_the_goods_they_made_and_late_hours_stay(self):
+        books = Desk()
+        mine = "place=quarry purpose=shop lot=run-1"
+        books.add("dig", 1, "work", f"{mine} actor=pilot-1", f"ms {HOURS} time:available > time:work")
+        books.add("land", 1, "yield", mine, "item:ore 10 in:mined > held:free lot=-")
+        books.add("rest", 2, "work", f"{mine} actor=pilot-1", f"ms {HOURS // 2} time:available > time:work")
+        books.add("sold", 3, "sell", "place=quarry purpose=store party=vega", "cr 90 revenue:goods item=ore > asset:cash place=treasury\nitem:ore 10 held:free > out:sold")
+        page = self.flows(books, RULES)
+        self.assertEqual({name: self.purpose(page, name)["fullMs"] for name in ("shop", "store")}, {"shop": str(HOURS // 2), "store": str(HOURS)})
+        self.assertEqual({name: self.purpose(page, name)["ownMs"] for name in ("shop", "store")}, {"shop": str(HOURS * 3 // 2), "store": "0"})
+
+    def test_part_of_a_job_takes_the_same_part_of_its_hours(self):
+        books = Desk()
+        make = "place=foundry purpose=shop lot=job-1"
+        books.add("pay", 1, "spend", make, "cr 1000 asset:cash place=treasury lot=- > asset:wip:labor")
+        books.add("toil", 1, "work", f"{make} actor=pilot-1", "ms 10000 time:available > time:work")
+        books.add("some", 2, "yield", make, "cr 400 asset:wip:labor > asset:stock item=plates lot=- allocated\nitem:plates 4 in:made > held:free lot=-")
+        books.sell("sold", 3, "plates", 4, 400, 700, "foundry")
+        page = self.flows(books, RULES)
+        self.assertEqual({name: self.purpose(page, name)["fullMs"] for name in ("shop", "store")}, {"shop": "0", "store": "4000"})
+        self.assertEqual(self.credits(page), {("held", "cash"): 700, ("held", "work-in-progress"): 600, ("sold", "cost-of-sales"): 400})
+
+    def test_origins_beyond_the_bound_are_merged_and_still_add_up(self):
+        books = Desk(5000)
+        for number, cost in enumerate((500, 40, 300, 20, 10)):
+            books.buy(f"buy-{number}", 1, ("water", "ore", "fuel", "ice", "scrap")[number], 1, cost)
+        page = self.flows(books, RULES, "--apart", "2")
+        rows = of(page["origins"], unit="cr")
+        self.assertEqual([(row["origin"]["item"], row["amount"], row.get("merged")) for row in rows], [("water", "500", None), ("fuel", "300", None), (None, "70", "3")])
+
+
 def order(holds, level):
     journal = Journal()
     journal.add("open", 0, "open", "", f"""
@@ -421,9 +588,50 @@ class Verdicts(Case):
             journal = Journal()
             journal.add("work", 5, "work", "place=aurora purpose=trade actor=pilot-1", f"ms {5 * HOURS} time:available > time:work")
             self.assertEqual(self.judge((journal, policy([purpose("trade", None, "earn", level)])), "trade", *told), wanted)
-            journal = Journal()
-            journal.add("note", 5, "begin", "place=aurora purpose=trade lot=run-9", "count 1 memo:contra > memo:open:run agreed")
-            self.assertEqual(self.judge((journal, policy([purpose("trade", None, "earn", level)]))), ("quiet", "nothing-happened", 0, 0))
+
+    def test_an_order_that_has_only_begun_is_not_quiet(self):
+        for level, begun, wanted in (("order", True, ("unfinished", "nothing-sold-yet", 0, 0)), ("standing", True, ("quiet", "nothing-used", 0, 0)), ("order", False, ("quiet", "nothing-happened", 0, 0))):
+            journal = Desk()
+            if begun:
+                journal.add("note", 5, "begin", "place=aurora purpose=trade lot=run-9", "count 1 memo:contra > memo:open:run agreed")
+            self.assertEqual(self.judge((journal, policy([purpose("trade", None, "earn", level)]))), wanted)
+
+    def test_an_entry_without_a_time_can_wake_a_quiet_purpose(self):
+        rules = policy([purpose("trade", None, "earn"), purpose("watch", None, "defend", goals=[("watches", 5)]), purpose("still", None, "earn")])
+        for name, kind, moves, low, high in (
+                ("trade", "sell", "cr 60 revenue:service > asset:cash place=treasury", 0, 60), ("trade", "spend", "cr 20 asset:cash place=treasury > expense:upkeep", -20, 0),
+                ("trade", "work", f"ms {HOURS} time:available > time:work", 0, 0), ("watch", "work", f"ms {HOURS} time:available > time:work", 0, 0),
+                ("watch", "achieve", "metric:watches 5 outcome:measured > outcome:achieved", 0, 0)):
+            journal = Desk()
+            journal.add("undated", None, kind, f"place=aurora purpose={name} actor=pilot-1", moves, known=5)
+            page = self.flows(journal, rules)
+            row = self.purpose(page, name)
+            self.assertEqual((row["verdict"], row["because"], row["result"], row["range"]["low"], row["range"]["high"]), ("unknown", "no-time", "0", str(low), str(high)), (name, kind))
+            self.assertEqual([gap["entries"] for gap in row["range"]["gaps"]], [["undated"]])
+            self.assertEqual(self.judged(page, "still"), ("quiet", "nothing-happened"))
+            self.assertEqual([(found["kind"], found["unjudged"]) for found in page["findings"]], [("no-time", [name])])
+
+    def test_an_undated_entry_known_before_the_period_changes_nothing(self):
+        journal = Desk()
+        journal.add("undated", None, "sell", "place=aurora purpose=trade", "cr 60 revenue:service > asset:cash place=treasury", known=0)
+        self.assertEqual(self.judge((journal, policy([purpose("trade", None, "earn")]))), ("quiet", "nothing-happened", 0, 0))
+
+    def test_a_result_told_twice_with_one_receipt_is_open(self):
+        journal = Desk()
+        for name in ("first", "again"):
+            journal.add(name, 5, "achieve", "place=quarry purpose=watch actor=pilot-1", "metric:watches 3 outcome:measured > outcome:achieved", receipt="receipt-watch")
+        journal.add("toil", 5, "work", "place=quarry purpose=watch actor=pilot-1", f"ms {HOURS} time:available > time:work")
+        for goal, wanted in ((3, ("serves", "goal-reached")), (6, ("unknown", "same-receipt")), (7, ("costs", "goal-missed"))):
+            page = self.flows(journal, policy([purpose("watch", None, "defend", goals=[("watches", goal)])]))
+            self.assertEqual(self.judged(page, "watch"), wanted)
+
+    def test_a_result_that_somebody_only_tells_is_open(self):
+        journal = Desk()
+        journal.add("told", 5, "achieve", "place=quarry purpose=watch actor=pilot-1", "metric:watches 3 outcome:measured > outcome:claimed")
+        journal.add("toil", 5, "work", "place=quarry purpose=watch actor=pilot-1", f"ms {HOURS} time:available > time:work")
+        for goal, level, wanted in ((3, "standing", ("unknown", "result-not-proven")), (3, "order", ("unknown", "result-not-proven")), (4, "standing", ("costs", "goal-missed")), (4, "order", ("unfinished", "goal-not-reached"))):
+            page = self.flows(journal, policy([purpose("watch", None, "defend", level, goals=[("watches", goal)])]))
+            self.assertEqual(self.judged(page, "watch"), wanted)
 
 
 if __name__ == "__main__":

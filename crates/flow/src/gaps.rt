@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use ledger::chart::Element;
-use ledger::model::{Basis, Entry, Sym};
+use ledger::model::{Basis, Entry, Move, Sym};
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::graph::Sums;
@@ -9,7 +9,7 @@ use crate::open::{Open, late};
 use crate::prices::{Prices, tied};
 use crate::purposes::{Purposes, proven};
 use crate::refs::Refs;
-use crate::scope::{Registry, Scope, item};
+use crate::scope::{Kind, Registry, Scope, item};
 use crate::shadows::Carry;
 use crate::totals::Root;
 
@@ -34,6 +34,10 @@ pub struct Gap {
     pub fewer: i128,
     pub more: i128,
     pub stuck: i128,
+    pub stirs: bool,
+    pub toil: bool,
+    pub doubtful: BTreeMap<Sym, i128>,
+    pub likely: BTreeMap<Sym, i128>,
     pub refs: Refs,
 }
 
@@ -87,11 +91,15 @@ impl Doubt {
 }
 
 impl Gap {
-    fn new() -> Gap { Gap { low: Some(0), high: 0, fewer: 0, more: 0, stuck: 0, refs: Refs::new() } }
+    fn new() -> Gap {
+        Gap { low: Some(0), high: 0, fewer: 0, more: 0, stuck: 0, stirs: false, toil: false, doubtful: BTreeMap::new(), likely: BTreeMap::new(), refs: Refs::new() }
+    }
 
     pub fn size(&self) -> i128 { match self.low { None => i128::MAX, Some(low) => low.abs().max(self.high) } }
 
-    pub fn open(&self) -> bool { self.low != Some(0) || [self.high, self.fewer, self.more, self.stuck] != [0; 4] }
+    pub fn open(&self) -> bool {
+        self.low != Some(0) || [self.high, self.fewer, self.more, self.stuck] != [0; 4] || self.stirs || self.toil || !self.doubtful.is_empty()
+    }
 }
 
 impl Deals {
@@ -110,7 +118,7 @@ pub fn sells(code: &str) -> bool { matches!(code, "revenue:goods" | "revenue:ser
 
 pub fn parties<'a>(scope: &Scope<'a>) -> BTreeMap<&'a str, &'a str> { scope.policy.parties.iter().map(|p| (p.id.as_str(), p.kind.as_str())).collect() }
 
-pub fn range(result: i128, gaps: &Gaps) -> (Option<i128>, i128) {
+fn range(result: i128, gaps: &Gaps) -> (Option<i128>, i128) {
     let mut low = Some(result);
     let mut high = result;
     for gap in gaps.values() {
@@ -140,7 +148,8 @@ pub fn gather<'a>(scope: &Scope<'a>, registry: &Registry<'a>, roots: &[Root], al
     let twins = twins(scope);
     for rank in scope.start..scope.order.len() {
         let entry = scope.entry(rank);
-        if entry.moves.iter().any(|m| scope.money(m.to) && (earns(scope, m.from) || earns(scope, m.to))) { finder.weigh(rank, entry, &twins, prices); }
+        let judged = |m: &Move| scope.kind(m.to) == Kind::Metric || scope.money(m.to) && (earns(scope, m.from) || earns(scope, m.to));
+        if entry.moves.iter().any(judged) { finder.weigh(rank, entry, &twins, prices); }
     }
     for rank in scope.order.len()..scope.order.len() + scope.undated.len() { finder.timeless(rank); }
     finder.capped();
@@ -263,6 +272,30 @@ impl<'a> Finder<'a, '_> {
         let size = self.size(entry);
         self.found.timeless.add(scope, rank, size);
         self.spread(Doubt::Timeless, &effect, rank, true);
+        for m in &entry.moves {
+            let purpose = scope.whose(m.from, m.to, entry, 'q');
+            if purpose.is_none() { continue; }
+            for up in self.above(self.of(purpose)) {
+                let gap = self.found.gaps[up].entry(Doubt::Timeless).or_insert_with(Gap::new);
+                gap.refs.note(rank, 0, scope.most);
+                gap.stirs = true;
+                gap.toil |= scope.kind(m.to) == Kind::Time;
+            }
+        }
+        self.results(Doubt::Timeless, rank, entry);
+    }
+
+    fn results(&mut self, doubt: Doubt, rank: usize, entry: &Entry) {
+        let scope = self.scope;
+        for m in &entry.moves {
+            if scope.class(m.to).code != "outcome:achieved" { continue; }
+            for up in self.above(self.of(scope.dim(m.to, entry, 'q'))) {
+                let gap = self.found.gaps[up].entry(doubt).or_insert_with(Gap::new);
+                gap.refs.note(rank, 0, scope.most);
+                let (results, sign) = if doubt == Doubt::Timeless { (&mut gap.likely, 1) } else { (&mut gap.doubtful, -1) };
+                *results.entry(scope.unit(m.to)).or_insert(0) += sign * m.amount as i128;
+            }
+        }
     }
 
     fn still(&mut self, open: &[Open], sums: &[Sums]) {
@@ -298,6 +331,7 @@ impl<'a> Finder<'a, '_> {
             let size = self.size(entry);
             self.found.twice.add(scope, rank, size);
             self.found.twice.refs.note(*first, 0, scope.most);
+            self.results(Doubt::Twice, rank, entry);
             return self.spread(Doubt::Twice, &effect, rank, true);
         }
         let bare = entry.evidence.is_empty();

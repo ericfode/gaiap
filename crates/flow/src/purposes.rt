@@ -155,7 +155,9 @@ impl Whole {
 
     pub fn sales(&self) -> i128 { self.goods + self.services }
 
-    pub fn worked(&self) -> bool { self.cost() != 0 || self.own != 0 || self.unpriced.values().any(|amount| *amount != 0) }
+    pub fn toiled(&self) -> bool { self.own != 0 || self.unpriced.values().any(|amount| *amount != 0) }
+
+    pub fn worked(&self) -> bool { self.cost() != 0 || self.toiled() }
 
     fn join(&mut self, other: &Whole) {
         self.purposes += other.purposes;
@@ -427,7 +429,7 @@ fn spending(scope: &Scope, row: &Row, deeds: &mut [Deed], of: &impl Fn(Sym) -> u
 }
 
 pub fn sum(scope: &Scope, deed: &Deed) -> Whole {
-    let mut out = Whole { purposes: 1, begun: deed.begun, woke: deed.woke, ..Whole::default() };
+    let mut out = Whole { purposes: 1, begun: deed.begun, woke: deed.woke, stirred: deed.woke.is_some(), ..Whole::default() };
     for ((class, _, unit, _), line) in &deed.lines {
         let class = &CHART[*class];
         if line.amount != 0 { out.stirred = true; }

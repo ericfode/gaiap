@@ -144,6 +144,7 @@ impl<'a, 'b> Finder<'a, 'b> {
     fn harm(&self, out: &mut Vec<Finding>) {
         let scope = self.scope;
         let mut lost: BTreeMap<(bool, Dims, Sym, &str), (i128, Refs)> = BTreeMap::new();
+        let mut units: BTreeMap<(bool, Dims), i128> = BTreeMap::new();
         let mut back: BTreeMap<Sym, i128> = BTreeMap::new();
         for rank in scope.start..scope.order.len() {
             let entry = scope.entry(rank);
@@ -155,21 +156,27 @@ impl<'a, 'b> Finder<'a, 'b> {
                     if scope.spot(cell) != Spot::End { continue; }
                     let gone = end(scope.class(cell));
                     if !matches!(gone, End::Lost | End::Wasted) { continue; }
-                    if scope.kind(cell) == Kind::Goods && valued(scope, entry, scope.unit(cell), |class| matches!(end(class), End::Lost | End::Wasted)) { continue; }
                     let at = Dims { place: scope.near(cell, other, entry, 'p'), lot: scope.near(cell, other, entry, 'l'),
-                        purpose: scope.dim(cell, entry, 'q'), item: scope.near(cell, other, entry, 'i'), ..NOWHERE };
+                        purpose: scope.dim(cell, entry, 'q'), item: scope.what(cell, other, entry), ..NOWHERE };
+                    if scope.kind(cell) == Kind::Goods && valued(scope, entry, scope.unit(cell), |class| matches!(end(class), End::Lost | End::Wasted)) {
+                        *units.entry((gone == End::Wasted, at)).or_insert(0) += sign * m.amount as i128;
+                        continue;
+                    }
                     let slot = lost.entry((gone == End::Wasted, at, scope.unit(cell), scope.word(scope.detail(cell), scope.journal.classes[cell as usize]))).or_insert_with(|| (0, Refs::new()));
                     slot.0 += sign * m.amount as i128;
                     slot.1.note(rank, m.amount, scope.most);
                 }
             }
         }
+        let mut causes: BTreeMap<(bool, Dims), usize> = BTreeMap::new();
+        for (wasted, at, _, _) in lost.keys() { *causes.entry((*wasted, *at)).or_insert(0) += 1; }
         for ((wasted, at, unit, cause), (amount, refs)) in lost {
             let whole = if unit == scope.credits { self.all.wholes[self.sum(at.purpose)].cost() } else { self.totals.sum(unit, Side::Source) };
             let of = if unit == scope.credits { "cost-of-the-purpose" } else { "everything-put-in" };
             let mut found = self.new(if wasted { "waste" } else { "loss" }, at, unit, amount, of, whole, refs);
             found.more.push(("cause", if cause.is_empty() { J::Null } else { s(cause) }));
             if !wasted && unit == scope.credits { found.more.push(("recovered", big(back.get(&at.purpose).copied().unwrap_or(0)))); }
+            if unit == scope.credits && causes.get(&(wasted, at)) == Some(&1) { self.native(&mut found, units.get(&(wasted, at)).copied()); }
             out.push(found);
         }
     }
@@ -177,6 +184,7 @@ impl<'a, 'b> Finder<'a, 'b> {
     fn unknown(&self, out: &mut Vec<Finding>) {
         let scope = self.scope;
         let mut gone: BTreeMap<(Dims, Sym, &'static str), (i128, Refs)> = BTreeMap::new();
+        let mut units: BTreeMap<Dims, i128> = BTreeMap::new();
         for rank in scope.start..scope.order.len() {
             let entry = scope.entry(rank);
             for m in &entry.moves {
@@ -185,8 +193,11 @@ impl<'a, 'b> Finder<'a, 'b> {
                     let found = class.code == "in:found";
                     if scope.kind(cell) == Kind::Paper || class.code == "equity:unidentified" { continue; }
                     if !found && (scope.spot(cell) != Spot::End || end(class) != End::Unexplained) { continue; }
-                    if scope.kind(cell) == Kind::Goods && valued(scope, entry, scope.unit(cell), |class| end(class) == End::Unexplained) { continue; }
-                    let at = Dims { place: scope.near(cell, other, entry, 'p'), item: scope.near(cell, other, entry, 'i'), ..NOWHERE };
+                    let at = Dims { place: scope.near(cell, other, entry, 'p'), item: scope.what(cell, other, entry), ..NOWHERE };
+                    if scope.kind(cell) == Kind::Goods && valued(scope, entry, scope.unit(cell), |class| end(class) == End::Unexplained) {
+                        *units.entry(at).or_insert(0) += sign * m.amount as i128;
+                        continue;
+                    }
                     let slot = gone.entry((at, scope.unit(cell), if found { "in" } else { "out" })).or_insert_with(|| (0, Refs::new()));
                     slot.0 += if found { -sign } else { sign } * m.amount as i128;
                     slot.1.note(rank, m.amount, scope.most);
@@ -196,6 +207,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         for ((at, unit, way), (amount, refs)) in gone {
             let mut found = self.new("unexplained", at, unit, amount, "everything-put-in", self.totals.sum(unit, Side::Source), refs);
             found.more.push(("way", s(way)));
+            if unit == scope.credits { self.native(&mut found, units.get(&at).copied()); }
             out.push(found);
         }
         for row in &self.opened.rows {
@@ -206,12 +218,34 @@ impl<'a, 'b> Finder<'a, 'b> {
             found.more.push(("way", s(if row.side == "unknown-in" { "in" } else { "out" })));
             out.push(found);
         }
+        self.overdrawn(out);
+    }
+
+    fn overdrawn(&self, out: &mut Vec<Finding>) {
+        let scope = self.scope;
+        let mut short: BTreeMap<Dims, Vec<&Row>> = BTreeMap::new();
         for row in self.rows {
             if row.origin.nature != Nature::Overdrawn || row.added <= 0 { continue; }
             let item = if row.origin.item.is_none() { scope.item(row.origin.unit) } else { row.origin.item };
-            let at = Dims { place: row.origin.place, item, purpose: row.origin.purpose, ..NOWHERE };
-            out.push(self.new("below-zero", at, row.origin.unit, row.added, "everything-put-in", self.totals.sum(row.origin.unit, Side::Source), row.refs.clone()));
+            short.entry(Dims { place: row.origin.place, item, purpose: row.origin.purpose, ..NOWHERE }).or_default().push(row);
         }
+        for (at, rows) in short {
+            let units = rows.iter().filter(|row| row.origin.unit != scope.credits).map(|row| row.added).sum();
+            let money = rows.iter().any(|row| row.origin.unit == scope.credits);
+            for row in rows {
+                let unit = row.origin.unit;
+                if money && unit != scope.credits { continue; }
+                let mut found = self.new("below-zero", at, unit, row.added, "everything-put-in", self.totals.sum(unit, Side::Source), row.refs.clone());
+                if money { self.native(&mut found, Some(units)); }
+                out.push(found);
+            }
+        }
+    }
+
+    fn native(&self, found: &mut Finding, amount: Option<i128>) {
+        let unit = self.scope.ware(found.at.item);
+        let Some(amount) = amount.filter(|amount| *amount > 0 && !unit.is_none()) else { return };
+        found.more.push(("native", obj(vec![("unit", name(self.scope, unit)), ("amount", big(amount))])));
     }
 
     fn idle(&self, out: &mut Vec<Finding>) {

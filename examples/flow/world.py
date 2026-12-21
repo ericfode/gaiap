@@ -1,8 +1,9 @@
-"""Write the invented events, policies and booked journals that docs/flows.md explains: world.py PROGRAM."""
+"""Write the invented events, policies, booked journals and flow reports that docs/flows.md explains: world.py PROGRAM."""
 
 import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -354,6 +355,13 @@ def clean():
 WORLD = {"plates": plates, "fuel": fuel, "weeks": weeks, "leaks": leaks, "clean": clean}
 
 
+def printed(program, *args):
+    run = subprocess.run([program, *map(str, args)], capture_output=True, text=True)
+    if run.returncode:
+        sys.exit(f"{args[1]}: {run.stderr.strip()}")
+    return run.stdout
+
+
 def main(program):
     for name, make in WORLD.items():
         books, rules = make()
@@ -361,10 +369,20 @@ def main(program):
         events.write_text(books.text())
         for title, rule in rules.items():
             (HERE / f"{title}.policy.json").write_text(json.dumps(rule, indent=1) + "\n")
-        run = subprocess.run([program, "book", events, first], capture_output=True, text=True)
-        if run.returncode:
-            sys.exit(f"{name}: {run.stderr.strip()}")
-        (HERE / f"{name}.ndjson").write_text(run.stdout)
+        (HERE / f"{name}.ndjson").write_text(printed(program, "book", events, first))
+    report(program)
+
+
+def report(program):
+    flows = lambda books, rules, *asked: printed(program, "flows", HERE / f"{books}.ndjson", HERE / f"{rules}.policy.json", *asked)
+    for name in ("plates", "fuel", "leaks"):
+        (HERE / f"{name}.flows.json").write_text(flows(name, name))
+    (HERE / "fuel.trace.json").write_text(flows("fuel", "fuel", "--trace", "fuel-day-2"))
+    with tempfile.TemporaryDirectory() as folder:
+        weeks = [Path(folder) / f"{name}.json" for name in ("week-1", "week-2")]
+        for week in weeks:
+            week.write_text(flows("weeks", week.stem))
+        (HERE / "weeks.change.json").write_text(printed(program, "flows", "--compare", *weeks))
 
 
 if __name__ == "__main__":

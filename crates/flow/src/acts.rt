@@ -5,7 +5,7 @@ use ledger::policy::Purpose;
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::authority::{Mandate, in_force};
-use crate::gaps::{self, Doubt, Gap, Gaps, range};
+use crate::gaps::{self, Gap, Gaps};
 use crate::graph::paired;
 use crate::purposes::{Deed, Line, Purposes, Told, Whole};
 use crate::refs::{Refs, name, time, words};
@@ -26,6 +26,7 @@ pub struct Verdict {
 
 #[derive(Debug, Clone, Copy)]
 pub struct Aimed {
+    pub unit: Sym,
     pub amount: i128,
     pub total: i128,
     pub claimed: i128,
@@ -53,7 +54,7 @@ pub fn aims(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> Vec<Aime
         };
         let (amount, total) = counted(&whole.results);
         let claimed = counted(&whole.claims).1;
-        out.push(Aimed { amount, total, claimed, goal: goal.amount as i128, seen: total != 0 || claimed != 0 });
+        out.push(Aimed { unit, amount, total, claimed, goal: goal.amount as i128, seen: total != 0 || claimed != 0 });
     }
     out
 }
@@ -69,7 +70,7 @@ pub fn begun(purpose: Option<&Purpose>, whole: &Whole) -> Option<u64> {
 
 pub fn verdicts(scope: &Scope, registry: &Registry, all: &Purposes, gaps: &[Gaps]) -> Vec<Verdict> {
     (0..all.wholes.len()).map(|at| match registry.rows.get(at) {
-        Some(row) => judge(scope, row.known, &all.wholes[at], &gaps[at]),
+        Some(row) => judge(&Facts::new(scope, row.known, &all.wholes[at]), &gaps[at]),
         None => {
             let whole = &all.wholes[at];
             if whole.worked() || whole.revenue != 0 || gaps[at].values().any(Gap::open) { say("unknown", "no-purpose-named") } else { say("quiet", "nothing-used") }
@@ -77,71 +78,104 @@ pub fn verdicts(scope: &Scope, registry: &Registry, all: &Purposes, gaps: &[Gaps
     }).collect()
 }
 
-fn judge(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole, gaps: &Gaps) -> Verdict {
-    if !whole.stirred { return say("quiet", "nothing-happened"); }
-    let Some(purpose) = purpose else { return say("unknown", "not-in-the-policy") };
-    let period = scope.policy.period;
-    let closed = in_force(purpose, period.to, period.known).is_some_and(|r| r.status == "closed");
-    let running = !closed && purpose.level != "standing";
-    if purpose.goals.is_empty() && whole.went && whole.sales() == 0 && whole.cost() == 0 {
-        return match largest(gaps) { Some(doubt) => say("unknown", doubt.name()), None => say("feeds", "goods-went-on") };
-    }
-    if purpose.aim == "earn" { return earned(whole, gaps, running); }
-    if purpose.goals.is_empty() { return say("unknown", "no-goal-set"); }
-    if set(Some(purpose)).zip(begun(Some(purpose), whole)).is_some_and(|(set, begun)| set > begun) { return say("unknown", "goal-set-late"); }
-    let aims = aims(scope, Some(purpose), whole);
-    if aims.iter().all(|aim| aim.total >= aim.goal) { return say("serves", "goal-reached"); }
-    if aims.iter().all(|aim| aim.total + aim.claimed >= aim.goal) { return say("unknown", "result-not-proven"); }
-    if running { return say("unfinished", "goal-not-reached"); }
-    if !whole.worked() { return say("quiet", "nothing-used"); }
-    if aims.iter().any(|aim| aim.seen && aim.total + aim.claimed < aim.goal) { say("costs", "goal-missed") } else { say("unknown", "no-result-recorded") }
-}
-
 fn say(word: &'static str, because: &'static str) -> Verdict { Verdict { word, because } }
 
-fn largest(gaps: &Gaps) -> Option<Doubt> {
-    let mut open: Vec<(i128, Doubt)> = gaps.iter().filter(|gap| gap.1.open()).map(|(doubt, gap)| (gap.size(), *doubt)).collect();
-    open.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    open.first().map(|gap| gap.1)
+struct Facts<'a> {
+    purpose: Option<&'a Purpose>,
+    whole: &'a Whole,
+    aims: Vec<Aimed>,
+    running: bool,
+    late: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
-struct Case {
+struct Case<'a> {
     result: Option<i128>,
+    cost: Option<i128>,
     sales: i128,
     holds: i128,
-    free: bool,
+    stirred: bool,
+    toiled: bool,
+    claimed: bool,
+    results: Option<&'a BTreeMap<Sym, i128>>,
 }
 
-fn earned(whole: &Whole, gaps: &Gaps, running: bool) -> Verdict {
-    let free = whole.cost() == 0;
-    let known = Case { result: Some(whole.result()), sales: whole.sales(), holds: whole.holds(), free };
-    let now = answer(whole, known, running);
-    let turned = |low: Case, high: Case| answer(whole, low, running).word != now.word || answer(whole, high, running).word != now.word;
-    let (low, high) = range(whole.result(), gaps);
-    let (mut worst, mut best) = (Case { result: low, free: free && low == known.result, ..known }, Case { result: Some(high), ..known });
-    for gap in gaps.values() {
-        worst.sales -= gap.fewer;
-        worst.holds -= gap.stuck;
-        best.sales += gap.more;
+fn judge(facts: &Facts, gaps: &Gaps) -> Verdict {
+    let known = Case::known(facts.whole);
+    let now = facts.answer(&known);
+    let turned = |low: &Case, high: &Case| facts.answer(low).word != now.word || facts.answer(high).word != now.word;
+    let (mut worst, mut best) = (known, Case { claimed: true, ..known });
+    let mut doubts: Vec<(bool, i128, &'static str)> = vec![(turned(&known, &best), 0, "result-not-proven")];
+    for (doubt, gap) in gaps {
+        if !gap.open() { continue; }
+        doubts.push((turned(&known.low(gap), &known.high(gap)), gap.size(), doubt.name()));
+        (worst, best) = (worst.low(gap), best.high(gap));
     }
-    if !turned(worst, best) { return now; }
-    let mut open: Vec<(bool, i128, Doubt)> = gaps.iter().filter(|gap| gap.1.open()).map(|(doubt, gap)| {
-        let low = Case { result: gap.low.map(|low| whole.result() + low), sales: known.sales - gap.fewer, holds: known.holds - gap.stuck, free: free && gap.low == Some(0) };
-        (turned(low, Case { result: Some(whole.result() + gap.high), sales: known.sales + gap.more, ..known }), gap.size(), *doubt)
-    }).collect();
-    open.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
-    say("unknown", open.first().map(|gap| gap.2.name()).unwrap_or(now.because))
+    if !turned(&worst, &best) { return now; }
+    doubts.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    say("unknown", doubts[0].2)
 }
 
-fn answer(whole: &Whole, case: Case, running: bool) -> Verdict {
-    let sold = case.sales > 0;
-    let covers = case.result.is_some_and(|value| value >= 0);
-    if sold && covers { return say("pays", "revenue-covers-cost"); }
-    if running && !sold && (case.holds > 0 || case.free) { return say("unfinished", "nothing-sold-yet"); }
-    if running && sold && case.result.is_some_and(|value| hopeful(whole, case.holds, -value)) { return say("unfinished", "value-still-held"); }
-    if sold { return say("costs", "cost-exceeds-revenue"); }
-    if whole.worked() || !covers { say("costs", "nothing-sold") } else { say("quiet", "nothing-used") }
+impl<'a> Case<'a> {
+    fn known(whole: &Whole) -> Case<'a> {
+        Case { result: Some(whole.result()), cost: Some(whole.cost()), sales: whole.sales(), holds: whole.holds(), stirred: whole.stirred, toiled: whole.toiled(), claimed: false, results: None }
+    }
+
+    fn low(&self, gap: &'a Gap) -> Case<'a> {
+        let dearer = gap.low.map(|low| (-low - gap.fewer).max(0));
+        Case {
+            result: self.result.zip(gap.low).map(|(sum, low)| sum + low), cost: self.cost.zip(dearer).map(|(sum, more)| sum + more), sales: self.sales - gap.fewer, holds: self.holds - gap.stuck,
+            stirred: self.stirred || gap.stirs || gap.low != Some(0), toiled: self.toiled || gap.toil, results: if gap.doubtful.is_empty() { self.results } else { Some(&gap.doubtful) }, ..*self
+        }
+    }
+
+    fn high(&self, gap: &'a Gap) -> Case<'a> {
+        Case {
+            result: self.result.map(|sum| sum + gap.high), cost: self.cost.map(|sum| sum - (gap.high - gap.more).max(0)), sales: self.sales + gap.more,
+            stirred: self.stirred || gap.stirs || gap.high > 0 || gap.more > 0,
+            results: if gap.likely.is_empty() { self.results } else { Some(&gap.likely) }, ..*self
+        }
+    }
+
+    fn covers(&self) -> bool { self.result.is_some_and(|sum| sum >= 0) }
+
+    fn used(&self) -> bool { self.toiled || self.cost != Some(0) || !self.covers() }
+}
+
+impl<'a> Facts<'a> {
+    fn new(scope: &Scope, purpose: Option<&'a Purpose>, whole: &'a Whole) -> Facts<'a> {
+        let period = scope.policy.period;
+        let closed = purpose.and_then(|p| in_force(p, period.to, period.known)).is_some_and(|r| r.status == "closed");
+        let late = set(purpose).zip(begun(purpose, whole)).is_some_and(|(set, begun)| set > begun);
+        Facts { purpose, whole, aims: aims(scope, purpose, whole), running: !closed && purpose.is_some_and(|p| p.level != "standing"), late }
+    }
+
+    fn answer(&self, case: &Case) -> Verdict {
+        if !case.stirred { return say("quiet", "nothing-happened"); }
+        let Some(purpose) = self.purpose else { return say("unknown", "not-in-the-policy") };
+        if purpose.goals.is_empty() && self.whole.went && case.sales == 0 && case.cost == Some(0) { return say("feeds", "goods-went-on"); }
+        if purpose.aim == "earn" { self.earned(case) } else { self.served(case) }
+    }
+
+    fn earned(&self, case: &Case) -> Verdict {
+        if case.sales > 0 {
+            if case.covers() { return say("pays", "revenue-covers-cost"); }
+            if self.running && case.result.is_some_and(|sum| hopeful(self.whole, case.holds, -sum)) { return say("unfinished", "value-still-held"); }
+            return say("costs", "cost-exceeds-revenue");
+        }
+        if self.running && (case.holds > 0 || case.cost == Some(0)) { return say("unfinished", "nothing-sold-yet"); }
+        if case.used() { say("costs", "nothing-sold") } else { say("quiet", "nothing-used") }
+    }
+
+    fn served(&self, case: &Case) -> Verdict {
+        if self.aims.is_empty() { return say("unknown", "no-goal-set"); }
+        if self.late { return say("unknown", "goal-set-late"); }
+        let more = |aim: &Aimed| case.results.and_then(|results| results.get(&aim.unit)).copied().unwrap_or(0) + if case.claimed { aim.claimed } else { 0 };
+        if self.aims.iter().all(|aim| aim.total + more(aim) >= aim.goal) { return say("serves", "goal-reached"); }
+        if self.running { return say("unfinished", "goal-not-reached"); }
+        if !case.used() { return say("quiet", "nothing-used"); }
+        if self.aims.iter().any(|aim| aim.seen && aim.total + aim.claimed < aim.goal) { say("costs", "goal-missed") } else { say("unknown", "no-result-recorded") }
+    }
 }
 
 fn hopeful(whole: &Whole, holds: i128, short: i128) -> bool {
