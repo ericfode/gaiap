@@ -5,6 +5,8 @@ import pathlib
 import subprocess
 import sys
 
+import close_reference
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CASES = ROOT / "examples" / "close"
 KEYS = {
@@ -60,10 +62,44 @@ def hand_worked(gaiap):
     return f"{checked} hand-worked numbers"
 
 
+def second_close(journal, policy):
+    c = close_reference.Close(journal, json.loads(policy))
+    position = c.lines(("asset", "liability", "equity"), False) + [c.accumulated()]
+    return {
+        "rules": c.rules(journal, policy), "position": position, "performance": c.lines(("revenue", "expense"), True), "result": c.result(), "cash": c.cash(),
+        "liquidity": c.liquidity(), "funds": c.funds(), "equity": c.equity(), "resources": c.resources(), "custody": c.custody(), "values": c.values(),
+        "outcomes": [row for row, *_ in c.outcomes()], "purposes": c.cut("purpose"), "places": c.cut("place"), "parties": c.cut("party"),
+        "effort": c.lines(("time", "operator"), True), "instruments": c.instruments(), "open": c.open(), "ageing": c.ageing(), "counts": c.counts(),
+        "public": c.public(), "trial": c.trial()}
+
+
+def differences(mine, theirs, path=""):
+    if isinstance(mine, dict) and isinstance(theirs, dict):
+        for key in sorted(set(mine) | set(theirs)):
+            yield from differences(mine.get(key, "absent"), theirs.get(key, "absent"), f"{path}/{key}")
+    elif isinstance(mine, list) and isinstance(theirs, list) and len(mine) == len(theirs):
+        for i, (a, b) in enumerate(zip(mine, theirs)):
+            yield from differences(a, b, f"{path}/{i}")
+    elif mine != theirs:
+        yield f"{path}: python {json.dumps(mine)[:300]}, gaiap {json.dumps(theirs)[:300]}"
+
+
+def agrees_with_second_close(gaiap):
+    checked = 0
+    for expect in sorted(CASES.glob("*/*expect.json")):
+        journal, policy = expect.parent / json.loads(expect.read_text())["journal"], expect.with_name(expect.name.replace("expect", "policy"))
+        doc = close(gaiap, journal, policy, "--refs", "all")
+        mine = second_close(journal.read_text(), policy.read_text())
+        wrong = list(differences(mine, {k: doc[k] for k in mine}))
+        assert not wrong, f"{expect.relative_to(CASES)}\n" + "\n".join(wrong[:12])
+        checked += 1
+    return f"{checked} statements equal in full"
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     gaiap = str(pathlib.Path(args[0]).resolve()) if args else "gaiap"
-    for check in (hand_worked,):
+    for check in (hand_worked, agrees_with_second_close):
         print(f"{check.__name__}: {check(gaiap)}")
 
 

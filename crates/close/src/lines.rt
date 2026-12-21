@@ -101,7 +101,7 @@ impl Lines {
     pub fn show(&self, f: &Frame, view: &View, past: Option<&Past>) -> Vec<J> {
         let mut out = Vec::new();
         for line in &self.lines {
-            let used = line.amount.trail.show(f)[0].1.text().unwrap_or("0") != "0" || line.moved(past);
+            let used = line.amount.trail.total() > 0 || line.moved(past, self.flows);
             let detail = self.detail(f, view, line);
             if !used && detail.is_empty() { continue; }
             let mut row = vec![("line", s(line.class.line)), ("element", s(element(line.class.element))), ("unit", maybe(f.j, line.unit))];
@@ -190,12 +190,9 @@ impl Line {
         match past { None => J::Null, Some(p) => pair(self.sum(&p.then, closing), self.sum(&p.now, closing)) }
     }
 
-    fn moved(&self, past: Option<&Past>) -> bool {
-        match past {
-            None => false,
-            Some(p) => self.cells.iter().any(|c| p.then.turnover(*c) != 0 || p.now.turnover(*c) != 0
-                || p.then.closing(*c) != 0 || p.now.closing(*c) != 0),
-        }
+    fn moved(&self, past: Option<&Past>, flows: bool) -> bool {
+        let live = |view: &View, c: usize| if flows { view.turnover(c) != 0 } else { view.opening[c] != 0 || view.closing(c) != 0 };
+        match past { None => false, Some(p) => self.cells.iter().any(|c| live(&p.then, *c) || live(&p.now, *c)) }
     }
 }
 

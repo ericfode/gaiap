@@ -4,7 +4,7 @@ use ledger::model::{Entry, Move, NONE, Sym};
 use ledger::write::{big, maybe};
 use wire::{J, obj, s};
 use crate::counts::{Counts, UNPRICED};
-use crate::frame::{Amount, Frame, ends};
+use crate::frame::{Amount, Frame, ends, natural};
 use crate::lines::Past;
 use crate::view::View;
 
@@ -50,6 +50,8 @@ pub struct Goods {
 
 pub fn commodity(f: &Frame, cell: usize) -> bool { f.text(f.cell(cell).unit).starts_with("item:") }
 
+pub fn physical(f: &Frame, cell: usize) -> bool { matches!(f.class(cell).element, Element::Held | Element::In | Element::Out) }
+
 pub fn stock(f: &Frame, cell: usize) -> bool { f.class(cell).line == "stock" }
 
 pub fn way(class: usize) -> &'static str { CHART[class].code.rsplit_once(':').map(|p| p.1).unwrap_or("") }
@@ -64,8 +66,7 @@ impl Goods {
         for cell in 0..f.j.cells.len() {
             let c = f.cell(cell);
             let class = f.class(cell);
-            let native = commodity(f, cell) && matches!(class.element, Element::Held | Element::In | Element::Out);
-            let native = native || class.code == UNPRICED && commodity(f, cell);
+            let native = physical(f, cell) || class.code == UNPRICED && commodity(f, cell);
             if !native && !stock(f, cell) && class.code != "revenue:goods" && class.code != "expense:goods" { continue; }
             let name = if native { &f.text(c.unit)[5..] } else { f.text(c.at.item) };
             let at = *index.entry((name, f.text(c.at.place))).or_insert(piles.len());
@@ -78,6 +79,8 @@ impl Goods {
                 pile.opening += view.opening[cell];
                 pile.closing += view.closing(cell);
                 *pile.states.entry(f.j.classes[cell]).or_insert(0) += view.closing(cell);
+            } else if physical(f, cell) {
+                *pile.ways.entry(f.j.classes[cell]).or_insert(0) += natural(class.element, view.turnover(cell));
             } else if stock(f, cell) {
                 pile.cost.opening += view.opening[cell];
                 pile.cost.closing += view.closing(cell);
@@ -109,20 +112,7 @@ impl Goods {
             } else if stock(f, to) { self.piles[b].cost.added += amount; } else { self.piles[a].cost.released += amount; }
             return;
         }
-        let kind = |cell: usize| f.class(cell).element;
-        let flow = |e: Element| matches!(e, Element::In | Element::Out);
-        let (a, b) = (kind(from), kind(to));
-        if a == Element::Held && b == Element::Held {
-            self.shift(self.of[from], self.of[to], amount);
-        } else if a == Element::Held && flow(b) {
-            self.turn(f, self.of[from], to, amount);
-        } else if flow(a) && b == Element::Held {
-            self.turn(f, self.of[to], from, -amount);
-        } else if flow(a) && flow(b) {
-            self.turn(f, self.of[from], from, -amount);
-            self.turn(f, self.of[to], to, amount);
-            self.shift(self.of[from], self.of[to], amount);
-        }
+        if physical(f, from) && physical(f, to) { self.shift(self.of[from], self.of[to], amount); }
     }
 
     pub fn unsupported(&self, f: &Frame, e: &Entry, m: &Move) -> i128 {
@@ -134,11 +124,6 @@ impl Goods {
         let item = &f.text(f.cell(to).unit)[5..];
         let costed = e.moves.iter().any(|x| stock(f, x.from as usize) && f.text(f.cell(x.from as usize).at.item) == item);
         if costed { 0 } else { m.amount as i128 }
-    }
-
-    fn turn(&mut self, f: &Frame, pile: usize, cell: usize, delta: i128) {
-        let signed = if f.class(cell).element == Element::In { -delta } else { delta };
-        *self.piles[pile].ways.entry(f.j.classes[cell]).or_insert(0) += signed;
     }
 
     fn shift(&mut self, a: usize, b: usize, amount: i128) {
