@@ -2338,7 +2338,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 |---|---|---|---|
 | Buy a ship or facility | `asset:cash → asset:plant`, one lot each | `in:bought → held:service` | [307] |
 | Commission a ship | `asset:cash → asset:restricted`, as it is built `asset:restricted → asset:plant` | When ready `in:made → held:service` | [302], [307] |
-| Cancel a commission | Returned `asset:restricted → asset:cash`. Not returned `asset:plant → expense:waste` | | [302] |
+| Cancel a commission | Returned `asset:restricted → asset:cash`. Parts the yard had bought for you `asset:restricted → asset:stock`. Not returned `asset:plant → expense:waste` | Parts `in:bought → held:free` | [302] |
 | Found a station, outpost or gate | Fee `asset:cash → asset:plant`, core `asset:stock → asset:plant` | `held:free → out:spent`, `in:made → held:service` | [307] |
 | Build or improve | `asset:stock → asset:plant`, `asset:cash → asset:plant` | `held:free → out:spent` | [307] |
 | Fit a module | `asset:stock → asset:plant`. Taken off, it goes back | `held:free → held:service`. Taken off, it goes back | [307] |

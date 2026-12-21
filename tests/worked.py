@@ -394,6 +394,15 @@ class EventFinder(Books):
         self.gives("A package insured at an own station is lost", spend("cover", DAY, "credit", 200, party="vega"),
                    event("debt", "collect", 2 * DAY, {"from": [{"as": "recovery"}], "to": [cash(300)]}, party="kestrel"))
 
+    def test_cancel_a_commission(self):
+        escrow = lambda amount: line("escrow", amount)
+        self.gives("Cancel a commission", event("before-1", "begin", HOUR, {"as": "build", "cash": [{"place": "treasury", "amount": str(cr(500))}]}, lot="hull-1", place="aurora", party="yard"),
+                   event("before-2", "spend", 2 * HOUR, {"by": [escrow(50)], "into": [{"to": "hull-1"}]}, lot="hull-1", party="yard"),
+                   event("parts", "buy", 3 * HOUR, {"goods": [goods("plate", 10, 120)], "by": [escrow(120)]}, lot="hull-1", place="aurora", party="yard"),
+                   event("c", "close", DAY, {"cash": [{"place": "treasury"}], "into": [{"as": "waste"}]}, lot="hull-1"))
+        plates = self.pile("plate")
+        self.assertEqual([plates["closing"], plates["cost"], self.net()], ["10", str(cr(120)), -cr(50)])
+
     def test_lose_a_ship_with_its_cargo_and_the_jobs_on_board(self):
         self.gives("Lose a ship with its cargo and the jobs on board", begin("before-1", HOUR, "job", "job-1", "aurora", goods("fuel", 10)),
                    event("before-2", "use", 2 * HOUR, {"goods": [goods("fuel", 10)], "from": {"lot": "job-1"}}, lot="job-1"),
