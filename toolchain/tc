@@ -29,7 +29,10 @@ fi
 compiler=$(realpath "$home/compiler/rattle")
 
 case $step in
-  build | verdict) build "$step" --output "$program" "$@";;
+  build | verdict)
+    build "$step" --output "$program" "$@"
+    sha256sum "$program"
+    ;;
   run)
     for word in "$@"; do [ ! -e "$word" ] || files+=(--ro "$word"); done
     jailed "$program" "$@"

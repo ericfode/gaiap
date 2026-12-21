@@ -11,10 +11,17 @@ on:
         description: The runners that compile stage 2 side by side, as a JSON list of numbers from 1
         required: true
         type: string
+      fresh:
+        description: Start from nothing instead of from states that earlier runs kept
+        required: true
+        type: boolean
 
 permissions:
   actions: read
   contents: read
+
+env:
+  FRESH: ${{ inputs.fresh }}
 
 jobs:
   interfaces:

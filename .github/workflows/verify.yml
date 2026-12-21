@@ -35,7 +35,7 @@ jobs:
           "$RUNNER_TEMP/python/bin/python" tests/schema.py
       - name: Check the PostgreSQL exports
         run: |
-          npm install --prefix "$RUNNER_TEMP/node" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.4
+          npm install --prefix "$RUNNER_TEMP/node" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.1
           NODE_PATH="$RUNNER_TEMP/node/node_modules" node --test examples/**/*check.cjs
 
   prove:

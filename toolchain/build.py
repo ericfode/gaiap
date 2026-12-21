@@ -84,11 +84,13 @@ def main():
 def check(project, program):
     failed = []
     for test in sorted((project / "tests").glob("*.py")):
-        if test.name in APART:
+        text = test.read_text()
+        words = ["--invented"] if "--invented" in text else [str(program)] if "argv" in text else []
+        if test.name in APART and not words:
             print(f"Run {test.name} on its own: {APART[test.name]}", flush=True)
             continue
-        print(test.name, flush=True)
-        if subprocess.call([sys.executable, "-B", str(test), str(program)], cwd=project):
+        print(" ".join([test.name, *words]), flush=True)
+        if subprocess.call([sys.executable, "-B", str(test), *words], cwd=project):
             failed.append(test.name)
     if failed:
         raise SystemExit(f"Failed: {', '.join(failed)}")

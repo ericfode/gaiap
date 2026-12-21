@@ -2,8 +2,14 @@ name: Compiler rebuilt by itself
 
 on:
   push:
-    branches: [claude/project-thread-qw7y1f]
+    branches: [main, claude/project-thread-qw7y1f]
     paths: [.github/workflows/rebuild.yml, .github/workflows/stages.yml, toolchain/bootstrap/**, toolchain/sandbox.sh, toolchain/fetch.sh]
+  workflow_dispatch:
+    inputs:
+      fresh:
+        description: Start from nothing instead of from states that earlier runs kept
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -11,6 +17,9 @@ permissions:
 
 concurrency:
   group: rebuild
+
+env:
+  FRESH: ${{ inputs.fresh || false }}
 
 jobs:
   antt:
@@ -43,6 +52,7 @@ jobs:
     needs: prebuilt
     uses: ./.github/workflows/stages.yml
     with:
+      fresh: ${{ inputs.fresh || false }}
       path: prebuilt
       shares: "[1, 2, 3, 4]"
 
