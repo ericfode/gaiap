@@ -21,8 +21,8 @@
       "name": "players",
       "url": "https://feed.example/public/v1/2026-11-12-041340/players.ndjson.gz",
       "rows": 13,
-      "bytes": 1159,
-      "sha256": "c05236b670ace4a3c6c3f6deb0a1390bd91b3728d0412d6bb7dd574d1ca194c5"
+      "bytes": 1158,
+      "sha256": "d6b1d8d6cb68bfa348a0d3bdd4f4641351fc504482c40c4553c773913fde7abe"
     },
     {
       "name": "factions",
@@ -36,9 +36,9 @@
     {
       "month": "2026-11",
       "url": "https://feed.example/public/v1/battles/2026-11.ndjson.gz",
-      "rows": 4,
-      "bytes": 672,
-      "sha256": "add744b8e218286442b14824aee0903c8f3706f086512b97b5df2d3759b2f1f5"
+      "rows": 5,
+      "bytes": 728,
+      "sha256": "c24f6edf4a61224346cdc77c45eac8047a514282f753b24562d9a5203418bcb7"
     }
   ],
   "format": "gzipped newline-delimited JSON (one object per line)",

@@ -1,21 +1,53 @@
-"""Optional check of public bulk files. Outputs aggregate field counts only."""
+"""Optional check of the public bulk files. Prints counts only, never a name from the live feed."""
 
 import argparse
 from collections import Counter
+import copy
+from datetime import datetime, timezone
 import gzip
 import hashlib
 import io
 import json
 from pathlib import Path
+import random
 import re
 import sys
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 
+ROOT = Path(__file__).resolve().parents[1]
 BASE = "https://assets.spacemolt.com/public/v1/"
 MANIFEST = BASE + "manifest.json"
-SAMPLE = Path(__file__).resolve().parents[1] / "examples/v1/public-fields.json"
+AGENT = {"User-Agent": "gaiap-check/1"}
+SAMPLE = ROOT / "examples/v1/public-fields.json"
+INVENTED = ROOT / "examples/public"
 FILES = ("factions", "players")
+NIGHTLY = ("achievements_catalog", "player_achievements", "players", "factions")
+STATS = ("credits_earned", "damage_dealt", "distance_traveled", "exchange_credits_earned", "items_crafted",
+         "jumps_completed", "missions_completed", "ore_mined", "pirates_destroyed", "ships_destroyed", "ships_lost",
+         "systems_explored", "time_played", "times_docked", "trades_completed", "wormholes_traversed")
+CAN_FALL = {"systems_explored"}
+REACH = {
+    "prospector_i": ("ore_mined", 10_000), "prospector_ii": ("ore_mined", 250_000),
+    "prospector_iii": ("ore_mined", 5_000_000), "first_refinement": ("items_crafted", 1),
+    "artisan": ("items_crafted", 10_000), "open_for_business": ("trades_completed", 50),
+    "high_volume_trader": ("trades_completed", 1_000), "maiden_jump": ("jumps_completed", 1),
+    "jump_master": ("jumps_completed", 25_000), "far_traveler": ("distance_traveled", 15_000_000),
+    "wanderer": ("systems_explored", 10), "voyager_i": ("systems_explored", 25),
+    "cartographer": ("systems_explored", 100), "voyager_ii": ("systems_explored", 250),
+    "bounty_hunter": ("pirates_destroyed", 100), "pirate_slayer": ("pirates_destroyed", 500),
+    "threshold_crosser": ("wormholes_traversed", 25), "nine_lives": ("ships_lost", 9),
+    "first_steps": ("times_docked", 1),
+}
+AT_MOST = (("wormholes_traversed", "jumps_completed"), ("jumps_completed", "distance_traveled"))
+GAME_RUN = re.compile(r"station_mgr_|\[(Station Manager|Citizen Pool|Empire Treasury): |\[Pirate Fleet]|\[System Prize Escrow]")
+SECOND = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+MOMENT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?Z")
+HEX = re.compile(r"[0-9a-f]{32}")
+LAG_MS = 600_000
+UNBORN = dict.fromkeys(STATS, 0)
+WEIGHTS = {"credits_earned": {"credits_earned": 100}, "exchange_credits_earned": {"exchange_credits_earned": 100},
+           "other_income": {"credits_earned": 100, "exchange_credits_earned": -100}}
 COUNTERS = ("credits_earned", "exchange_credits_earned", "items_crafted",
             "ore_mined", "ships_lost", "trades_completed")
 ARCHIVE = ("https://huggingface.co/datasets/spacemolt/game-economy/"
@@ -23,7 +55,7 @@ ARCHIVE = ("https://huggingface.co/datasets/spacemolt/game-economy/"
 
 
 def fetch(url, limit):
-    with urlopen(url, timeout=45) as stream:
+    with urlopen(Request(url, headers=AGENT), timeout=45) as stream:
         if url != ARCHIVE and stream.geturl() != url:
             raise ValueError("unexpected source")
         content = stream.read(limit + 1)
@@ -130,16 +162,468 @@ def check_fills(expected, output):
     print("Public historical fill arithmetic matches the sample.")
 
 
+class Mismatch(ValueError):
+    pass
+
+
+def need(truth, words):
+    if not truth:
+        raise Mismatch(words)
+
+
+def second_ms(text):
+    need(MOMENT.fullmatch(text), "unexpected clock")
+    whole = datetime.strptime(text[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+    return int(whole.timestamp()) * 1000
+
+
+def unpack(entry, data):
+    need(len(data) == entry["bytes"] and hashlib.sha256(data).hexdigest() == entry["sha256"],
+         "file differs from its manifest entry")
+    text = gzip.decompress(data)
+    need(text.endswith(b"\n") and text.count(b"\n") == entry["rows"], "row count differs from the manifest")
+    return [json.loads(line) for line in text.splitlines()]
+
+
+def assemble(manifest, read, months):
+    entries = {f["name"]: f for f in manifest["files"]}
+    rows = {name: unpack(entries[name], read(name + ".ndjson.gz")) for name in NIGHTLY}
+    shards = {b["month"]: unpack(b, read(f"battles/{b['month']}.ndjson.gz"))
+              for b in manifest["battles"] if months is None or b["month"] in months}
+    clocks = ([p["created_at"] for p in rows["players"]] + [u["earned_at"] for u in rows["player_achievements"]]
+              + [m["joined_at"] for f in rows["factions"] for m in f["members"]])
+    return {"built": second_ms(manifest["built_at"]), "newest": second_ms(max(c[:19] for c in clocks) + "Z"),
+            "players": {p["username"]: p for p in rows["players"]}, "player_rows": len(rows["players"]),
+            "factions": rows["factions"], "unlocks": rows["player_achievements"],
+            "catalog": rows["achievements_catalog"], "battles": shards}
+
+
+def saved_build(folder, months=None):
+    folder = Path(folder)
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    return assemble(manifest, lambda part: (folder / part).read_bytes(), months)
+
+
+def live_reader(manifest):
+    urls = {f["name"] + ".ndjson.gz": f["url"] for f in manifest["files"]}
+    urls |= {f"battles/{b['month']}.ndjson.gz": b["url"] for b in manifest["battles"]}
+    need(all(u.startswith(BASE) for u in urls.values()), "unexpected public file path")
+    return lambda part: fetch(urls[part], 2**28)
+
+
+def save(target, months):
+    content = fetch(MANIFEST, 2**20)
+    manifest = json.loads(content)
+    folder = target / manifest["built_at"].replace("T", "-").replace(":", "")[:-1]
+    read = live_reader(manifest)
+    (folder / "battles").mkdir(parents=True)
+    (folder / "manifest.json").write_bytes(content)
+    for part in [n + ".ndjson.gz" for n in NIGHTLY] + [f"battles/{m}.ndjson.gz" for m in months]:
+        (folder / part).write_bytes(read(part))
+    print(folder)
+
+
+def player_facts(build, found):
+    held = {}
+    for unlock in build["unlocks"]:
+        held.setdefault(unlock["username"], set()).add(unlock["achievement_id"])
+        need(MOMENT.fullmatch(unlock["earned_at"]), "unlock without a clock")
+    known = {goal["id"] for goal in build["catalog"]}
+    need(len(build["players"]) == build["player_rows"], "a pilot name appears twice")
+    need(sum(map(len, held.values())) == len(build["unlocks"]), "an unlock appears twice")
+    need(set(held) <= set(build["players"]) and set().union(*held.values()) <= known, "unlock of an unknown name or goal")
+    for name, row in build["players"].items():
+        stats, mine = row["stats"], held.get(name, set())
+        need(name and SECOND.fullmatch(row["created_at"]) and type(row["empire"]) is str, "player field missing")
+        need(sorted(stats) == list(STATS) and all(type(v) is int and v >= 0 for v in stats.values()), "bad counter")
+        need(row["achievements_earned"] == len(mine), "unlock count differs from the unlock rows")
+        need(all(stats[small] <= stats[large] for small, large in AT_MOST), "a counter exceeds one it is part of")
+        if GAME_RUN.match(name):
+            found["game_run_accounts"] += 1
+            continue
+        found["pilots"] += 1
+        found["exchange_above_earned"] += stats["exchange_credits_earned"] > stats["credits_earned"]
+        need(stats["systems_explored"] >= 1, "a pilot without a system")
+        for goal, (counter, reach) in REACH.items():
+            need(goal not in known or (goal in mine) == (stats[counter] >= reach), f"{goal} disagrees with {counter}")
+
+
+def faction_facts(build, found):
+    listed, stations = [], []
+    for row in build["factions"]:
+        members = row["members"]
+        leaders = [m["username"] for m in members if m["role"] == "leader"]
+        need(HEX.fullmatch(row["id"]) and row["tag"] and row["name"], "faction field missing")
+        need(row["member_count"] == len(members) and leaders == [row["leader"]], "roster and leader disagree")
+        need(all(MOMENT.fullmatch(m["joined_at"]) for m in members), "member without a joining clock")
+        need(len({m["joined_at"] for m in members}) == len(members), "two members joined in the same instant")
+        need(all(s["id"] and s["name"] and s["system_id"] for s in row["stations"]), "station field missing")
+        listed += [(m["username"], row["tag"]) for m in members]
+        stations += [s["id"] for s in row["stations"]]
+        found["treasury_filled_in"] += row["treasury"] != 0
+        found["last_seen_is_joined"] += sum(m["last_seen"][:19] == m["joined_at"][:19] for m in members)
+    need(len({f["id"] for f in build["factions"]}) == len(build["factions"]), "a faction appears twice")
+    need(len(set(listed)) == len(listed) and len(set(stations)) == len(stations), "a member or station appears twice")
+    tagged = {(n, p["faction"]["tag"]) for n, p in build["players"].items() if "faction" in p}
+    found.update(factions=len(build["factions"]), members=len(listed), stations=len(stations),
+                 roster_differences=len(tagged ^ set(listed)))
+
+
+def battle_facts(build, found):
+    for month, rows in build["battles"].items():
+        need(len({r["battle_id"] for r in rows}) == len(rows), "a battle appears twice")
+        need(all(a["ended_at"] <= b["ended_at"] for a, b in zip(rows, rows[1:])), "battles out of order")
+        for row in rows:
+            sides = {side["side_id"]: side["participants"] for side in row["sides"]}
+            present = {name for names in sides.values() for name in names}
+            need(HEX.fullmatch(row["battle_id"]) and row["ended_at"].startswith(month), "battle in the wrong month")
+            need(row["status"] == "completed" and row["system_id"], "battle field missing")
+            need(row["participant_count"] == sum(map(len, sides.values())), "participants miscounted")
+            need(row["winning_side"] == -1 or row["winning_side"] in sides, "unknown winner")
+            found["battles"] += 1
+            found["battles_with_unlisted_pilots"] += not set(row.get("player_names", [])) <= present
+            found["pilot_losses"] += len(set(row.get("destroyed_names", [])) & set(row.get("player_names", [])))
+
+
+def facts(build):
+    found = Counter()
+    for goal in build["catalog"]:
+        need(goal["hidden"] != ("name" in goal) and 0 <= goal["rarity_pct"] <= 100, "bad catalogue row")
+    player_facts(build, found)
+    faction_facts(build, found)
+    battle_facts(build, found)
+    need(build["newest"] <= build["built"], "a row is newer than the build")
+    found["seconds_from_newest_row_to_build"] = (build["built"] - build["newest"]) // 1000
+    return dict(sorted(found.items()))
+
+
+def between(old, new):
+    found = Counter()
+    need(old["built"] < new["built"], "the second build is not later")
+    fresh = Counter(p["created_at"] for n, p in new["players"].items() if n not in old["players"])
+    for name, row in old["players"].items():
+        later = new["players"].get(name)
+        if later is None or later["created_at"] != row["created_at"]:
+            found["names_gone"] += 1
+            found["names_gone_with_one_heir"] += fresh[row["created_at"]] == 1
+            continue
+        found["names_in_both"] += 1
+        found["names_that_moved"] += row["stats"] != later["stats"]
+        for counter in STATS:
+            fell = later["stats"][counter] < row["stats"][counter]
+            need(not fell or counter in CAN_FALL, f"{counter} fell")
+            found["fell." + counter] += fell
+    kept = {(u["username"], u["achievement_id"]): u["earned_at"] for u in new["unlocks"]}
+    for unlock in old["unlocks"]:
+        if unlock["username"] in new["players"]:
+            need(kept.get((unlock["username"], unlock["achievement_id"])) == unlock["earned_at"], "an unlock changed")
+    before, after = ({(f["id"], m["joined_at"]): m["username"] for f in b["factions"] for m in f["members"]}
+                     for b in (old, new))
+    found["left"] = len(set(before) - set(after))
+    found["joined"] = len(set(after) - set(before))
+    found["renamed_in_place"] = sum(before[key] != after[key] for key in set(before) & set(after))
+    for month in set(old["battles"]) & set(new["battles"]):
+        gone = {b["battle_id"] for b in old["battles"][month]} - {b["battle_id"] for b in new["battles"][month]}
+        need(not gone, "a battle left its month")
+    return {key: count for key, count in sorted(found.items()) if count}
+
+
+def edges(builds, moment, quiet):
+    if quiet:
+        exact = [place for place, build in enumerate(builds) if build["built"] == moment]
+        if exact:
+            return exact[0], exact[0]
+    before = max((p for p, b in enumerate(builds) if b["built"] <= moment), default=None)
+    after = min((p for p, b in enumerate(builds) if b["newest"] - LAG_MS >= moment), default=None)
+    return before, after
+
+
+def spells(builds, faction):
+    found = {}
+    for place, build in enumerate(builds):
+        for row in build["factions"]:
+            for member in row["members"] if row["name"].lower() == faction else ():
+                found.setdefault(member["joined_at"], {})[place] = member["username"]
+    return [(second_ms(joined), names) for joined, names in sorted(found.items())]
+
+
+def pilot_at(builds, place, names):
+    near = min(names, key=lambda known: abs(known - place))
+    people, known = builds[place]["players"], builds[near]["players"]
+    created = known[names[near]]["created_at"]
+    same = people.get(names.get(place, names[near]))
+    if same is not None and same["created_at"] == created:
+        return same
+    heirs = [row for name, row in people.items() if row["created_at"] == created and name not in known]
+    if len(heirs) == 1:
+        return heirs[0]
+    return {"username": None, "stats": UNBORN} if second_ms(created) > builds[place]["newest"] else None
+
+
+def counter_range(builds, joined, names, claim, quiet):
+    start, end = int(claim["fromMs"]), int(claim["toMs"])
+    gone = max(names) + 1 if max(names) + 1 < len(builds) else None
+    if joined >= end or gone is not None and builds[gone]["built"] <= start:
+        return 0, 0, set()
+    early, late = edges(builds, max(start, joined), quiet and joined <= start)
+    before_end, after_end = edges(builds, end, quiet)
+    last = max((p for p in names if before_end is not None and p <= before_end), default=None)
+    upper = min((p for p in (gone, after_end) if p is not None), default=None)
+    rows = [None if p is None else pilot_at(builds, p, names) for p in (early, late, last, upper)]
+    weights = WEIGHTS.get(claim["metric"], {claim["metric"]: 1})
+    bottom, first, final, top = (r and sum(n * r["stats"][c] for c, n in weights.items()) for r in rows)
+    low = 0 if first is None or final is None else max(0, final - first)
+    high = None if top is None else top - (bottom or 0)
+    leans = set()
+    if high != 0:
+        leans |= {"one-moment"} if gone is not None and gone == upper else set()
+        leans |= {"same-pilot-new-name"} if len({r["username"] for r in rows if r} - {None}) > 1 else set()
+    return low, high, leans
+
+
+def loss_range(builds, claim, largest_gap):
+    start, end = int(claim["fromMs"]), int(claim["toMs"])
+    rows = {r["battle_id"]: r for build in builds for shard in build["battles"].values() for r in shard}
+    clocks = sorted(second_ms(r["ended_at"]) for r in rows.values())
+    low = high = 0
+    for row in rows.values():
+        at = second_ms(row["ended_at"])
+        lost = set(row.get("destroyed_names", [])) & set(row.get("player_names", []))
+        if not start <= at < end or row["category"] == "arena":
+            continue
+        for joined, names in spells(builds, claim["subject"].partition(":")[2]):
+            ours = joined <= at and len(lost & set(names.values()))
+            low += ours if at <= builds[max(names)]["newest"] else 0
+            high += ours if max(names) + 1 == len(builds) or at < builds[max(names) + 1]["built"] else 0
+    near = [c for c in clocks if c <= start][-1:] + [c for c in clocks if start < c < end] + [c for c in clocks if c >= end][:1]
+    whole = near and near[0] <= start and near[-1] >= end and all(b - a <= largest_gap for a, b in zip(near, near[1:]))
+    return low, high if whole else None
+
+
+def list_range(builds, claim, quiet):
+    faction, end = claim["subject"].partition(":")[2], int(claim["toMs"])
+    before, after = edges(builds, end, quiet)
+    if before is None or after is None:
+        return 0, None
+    if claim["metric"] == "members":
+        crew = spells(builds, faction)
+        stayed = sum(joined <= end and after in names for joined, names in crew)
+        return stayed, stayed + sum(before in names and after not in names for _, names in crew)
+    old, new = ({s["id"] for row in builds[p]["factions"] if row["name"].lower() == faction for s in row["stations"]}
+                for p in (before, after))
+    return len(old & new), len(old | new)
+
+
+def allowed(builds, claim, largest_gap, quiet):
+    metric, _, other = claim["metric"].partition(":")
+    edge = "quiet-at-edges" if quiet else "short-lag"
+    if metric in ("stations", "members"):
+        rests = {"stations": {"charted-systems", "held-between-lists"}, "members": {"roster-complete"}}[metric]
+        rests = rests - {"held-between-lists"} | {edge} if quiet else rests
+        return *list_range(builds, claim, quiet), rests, rests
+    if metric == "battle_losses":
+        return *loss_range(builds, claim, largest_gap), set(), {"battle-list-complete"}
+    if metric == "bought":
+        names = {place: other for place, build in enumerate(builds) if other in build["players"]}
+        sold = claim | {"metric": "exchange_credits_earned"}
+        _, high, leans = counter_range(builds, 0, names, sold, quiet)
+        return 0, high, set(), leans | {"counter-counts-all-of-this", edge}
+    if metric not in STATS and metric not in WEIGHTS:
+        return 0, None, set(), set()
+    parts = [counter_range(builds, joined, names, claim, quiet)
+             for joined, names in spells(builds, claim["subject"].partition(":")[2])]
+    lows, highs, leans = zip((0, 0, set()), *parts)
+    shared = set().union(*leans) | {edge}
+    return (sum(lows), None if None in highs else sum(highs), shared | {"counter-counts-only-this"},
+            shared | {"counter-counts-all-of-this", "roster-complete"})
+
+
+def weigh(says, low, high, floor, ceiling):
+    if says < low:
+        return "contradicted", low, high, floor
+    if high is None:
+        return ("bounded", low, high, floor) if low else ("undetermined", low, high, set())
+    if says > high:
+        return "contradicted", low, high, ceiling
+    return "verified" if low == high else "bounded", low, high, (floor if low or low == high else set()) | ceiling
+
+
+def verdict(builds, claim, largest_gap):
+    says = int(claim["amount"])
+    strict = weigh(says, *allowed(builds, claim, largest_gap, False))
+    quiet = weigh(says, *allowed(builds, claim, largest_gap, True))
+    return quiet if quiet[0] == "verified" and strict[0] != "verified" else strict
+
+
+def check_claims(builds, book):
+    for claim in book["claims"]:
+        word, low, high, leans = verdict(builds, claim, int(book["battleGapMs"]))
+        found = {"verdict": word, "low": str(low), "high": None if high is None else str(high), "assumes": sorted(leans)}
+        wanted = {key: claim[key] for key in found}
+        need(found == wanted, f"{claim['id']}: expected {wanted}, found {found}")
+        need((word == "contradicted") == (claim["truth"] not in (None, claim["amount"])), f"{claim['id']}: wrong verdict")
+
+
+def random_history(rng):
+    day, clock = 86_400_000, lambda low, high: rng.randrange(low // 1000, high // 1000) * 1000
+    text = lambda ms: datetime.fromtimestamp(ms // 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    reads = sorted(clock(3 * day, 13 * day) for _ in range(rng.randrange(1, 6)))
+    builds = [{"newest": r - clock(0, 120_000), "built": r + clock(0, 240_000), "read": r, "players": {}, "crew": []}
+              for r in reads]
+    near = lambda: rng.choice(reads) + clock(-900_000, 420_000)
+    start, end = sorted(rng.choice([rng.choice(builds)["built"], near(), clock(3 * day, 13 * day)]) for _ in range(2))
+    born = [clock(0, 9 * day) for _ in range(2)]
+    truth, calm, fair = 0, True, start < end
+    for number in range(rng.randrange(1, 5)):
+        created = rng.choice(born)
+        joined = clock(created, 12 * day)
+        left = rng.choice([14 * day, clock(joined + 1000, 13 * day + 1000)])
+        renamed = rng.choice([14 * day, clock(created + 1000, 13 * day)])
+        times = [rng.choice([clock(0, 13 * day), near()]) for _ in range(9)]
+        acts = [(max(created, at), rng.randrange(1, 40)) for at in times]
+        truth += sum(n for at, n in acts if max(start, joined) <= at < min(end, left))
+        overlaps = max(start, joined) < min(end, left)
+        fair &= not overlaps or any(joined <= b["read"] < left for b in builds)
+        for build in builds:
+            if created > build["newest"]:
+                continue
+            name = f"pilot-{number}" + "-new" * (build["read"] >= renamed)
+            counted = rng.choice([build["read"], clock(build["newest"] - LAG_MS + 1000, build["built"] + 1000)])
+            amount = sum(n for at, n in acts if at <= counted)
+            build["players"][name] = {"username": name, "created_at": text(created), "stats": UNBORN | {"ore_mined": amount}}
+            if joined <= build["read"] < left:
+                build["crew"].append({"username": name, "joined_at": text(joined)})
+            fair &= not min(counted, build["read"]) <= left <= max(counted, build["read"])
+            calm &= build["built"] not in (start, end) or all(at <= counted or at >= build["built"] for at, _ in acts)
+    for build in builds:
+        build["factions"] = [{"id": "lantern", "name": "Lantern", "members": build["crew"], "stations": []}]
+    fair &= all(a["built"] < b["newest"] for a, b in zip(builds, builds[1:]))
+    claim = {"metric": "ore_mined", "subject": "faction:lantern", "fromMs": str(start), "toMs": str(end)}
+    return (builds, claim, truth, calm) if fair else None
+
+
+def check_histories(rule, rounds):
+    rng, seen = random.Random(20261221), Counter()
+    while seen["histories"] < rounds:
+        case = random_history(rng)
+        if case is None:
+            continue
+        builds, claim, truth, calm = case
+        seen["histories"] += 1
+        for says in {truth, truth + rng.randrange(1, 60), max(0, truth - rng.randrange(1, 60))}:
+            word = rule(builds, claim | {"amount": str(says)}, 0)[0]
+            need(says != truth or word != "contradicted", "a true claim was contradicted")
+            need(says == truth or not calm or word != "verified", "a false claim was verified")
+            seen[("true " if says == truth else "false ") + word] += 1
+    return dict(sorted(seen.items()))
+
+
+def hasty_rule(builds, claim, largest_gap):
+    return weigh(int(claim["amount"]), *allowed(builds, claim, largest_gap, True))
+
+
+def eager_rule(builds, claim, largest_gap):
+    return verdict([build | {"newest": build["newest"] + LAG_MS} for build in builds], claim, largest_gap)
+
+
+def board_rule(builds, claim, _):
+    first, last = (sum(build["players"][member["username"]]["stats"][claim["metric"]]
+                       for row in build["factions"] for member in row["members"]) for build in (builds[0], builds[-1]))
+    return weigh(int(claim["amount"]), 0, max(0, last - first), set(), set())
+
+
+def refused(check, words):
+    try:
+        check()
+    except Mismatch as error:
+        return need(words in str(error), f"refused for another reason: {error}")
+    raise Mismatch(f"a planted mistake passed: {words}")
+
+
+def check_planted(builds, book):
+    stats = lambda build, name: build["players"][name]["stats"]
+    lantern = lambda build: next(f for f in build["factions"] if f["name"] == "Lantern")
+    battles = lambda build: build["battles"]["2026-11"]
+    for words, spoil in (
+        ("bad counter", lambda b: stats(b, "pilot-1").update(ore_mined=-1)),
+        ("bad counter", lambda b: stats(b, "pilot-1").update(ore_mined=None)),
+        ("bad counter", lambda b: stats(b, "pilot-1").pop("ships_lost")),
+        ("a counter exceeds one it is part of", lambda b: stats(b, "vega").update(wormholes_traversed=7000)),
+        ("unlock count differs", lambda b: b["players"]["vega"].update(achievements_earned=0)),
+        ("artisan disagrees with items_crafted", lambda b: stats(b, "vega").update(items_crafted=10_000)),
+        ("roster and leader disagree", lambda b: lantern(b)["members"].pop()),
+        ("a member or station appears twice", lambda b: lantern(b)["stations"].append(lantern(b)["stations"][0])),
+        ("participants miscounted", lambda b: battles(b)[1]["sides"][0]["participants"].pop()),
+        ("battles out of order", lambda b: battles(b).reverse()),
+        ("a row is newer than the build", lambda b: b.update(built=b["newest"] - 1)),
+    ):
+        spoiled = copy.deepcopy(builds[-1])
+        spoil(spoiled)
+        refused(lambda: facts(spoiled), words)
+    refused(lambda: between(builds[1], builds[0]), "not later")
+    for words, spoil in (
+        ("ore_mined fell", lambda b: stats(b, "pilot-2").update(ore_mined=5)),
+        ("an unlock changed", lambda b: b["unlocks"].pop(0)),
+        ("a battle left its month", lambda b: battles(b).pop(0)),
+    ):
+        spoiled = copy.deepcopy(builds[-1])
+        spoil(spoiled)
+        refused(lambda: between(builds[0], spoiled), words)
+    entry = {"rows": 1, "bytes": 3, "sha256": hashlib.sha256(b"abc").hexdigest()}
+    refused(lambda: unpack(entry, b"abd"), "differs from its manifest")
+    for rule in (hasty_rule, eager_rule, board_rule):
+        refused(lambda: check_histories(rule, 4000), "a true claim was contradicted")
+    holed = [build | {"battles": {m: [r for r in rows if r["ended_at"][:10] not in ("2026-11-03", "2026-11-06")]
+                                  for m, rows in build["battles"].items()}} for build in builds]
+    claim = next(c for c in book["claims"] if c["metric"] == "battle_losses")
+    need(verdict(holed, claim | {"amount": "0"}, int(book["battleGapMs"]))[0] == "undetermined", "a hole proved a zero")
+
+
+def check_invented():
+    folders = sorted(p for p in INVENTED.iterdir() if p.is_dir() and not p.name.startswith("_"))
+    builds = [saved_build(folder) for folder in folders]
+    book = json.loads((INVENTED / "claims.json").read_text(encoding="utf-8"))
+    for build in builds:
+        facts(build)
+    for old, new in zip(builds, builds[1:]):
+        between(old, new)
+    check_claims(builds, book)
+    seen = check_histories(verdict, 4000)
+    need(all(seen.get(kind, 0) > 100 for kind in ("true verified", "true bounded", "false contradicted")), "weak test")
+    check_planted(builds, book)
+    print(f"{len(builds)} invented builds, {len(book['claims'])} claims, {seen['histories']} random histories "
+          "and every planted mistake behave as described.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     choice = parser.add_mutually_exclusive_group(required=True)
     choice.add_argument("--pinned", action="store_true", help="verify the published sample")
     choice.add_argument("--current", action="store_true", help="inspect the latest manifest")
     choice.add_argument("--fills", action="store_true", help="verify historical fill arithmetic")
+    choice.add_argument("--invented", action="store_true", help="check the invented files and claims, offline")
+    choice.add_argument("--facts", metavar="BUILD", help="check every field fact on a saved build, or on 'live'")
+    choice.add_argument("--between", nargs=2, metavar=("OLD", "NEW"), help="check what may change between two saved builds")
+    choice.add_argument("--save", type=Path, metavar="FOLDER", help="keep the current build with its manifest")
+    parser.add_argument("--months", nargs="*", default=[], help="battle months to read or save, such as 2026-12")
     parser.add_argument("--triples", type=Path, help="write only the three anonymous numeric fields for gaiap fills")
     args = parser.parse_args()
     if args.triples and not args.fills:
         parser.error("--triples requires --fills")
+    if args.invented:
+        return check_invented()
+    if args.save:
+        return save(args.save, args.months)
+    if args.between:
+        old, new = (saved_build(folder, args.months) for folder in args.between)
+        return print(json.dumps(between(old, new), indent=2))
+    if args.facts:
+        if args.facts == "live":
+            manifest = json.loads(fetch(MANIFEST, 2**20))
+            build = assemble(manifest, live_reader(manifest), args.months)
+        else:
+            build = saved_build(args.facts, args.months)
+        return print(json.dumps(facts(build), indent=2))
     if args.current:
         print(json.dumps(observe(json.loads(fetch(MANIFEST, 2**20))), indent=2, sort_keys=True))
     else:
@@ -155,5 +639,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except Mismatch as error:
+        sys.exit(f"Public feed check failed: {error}.")
     except (OSError, ValueError, KeyError, TypeError, AttributeError, EOFError) as error:
         sys.exit(f"Public feed check failed ({type(error).__name__}). Evidence unavailable.")
