@@ -1,0 +1,242 @@
+from Rattle.judge.specs.History use Asked, Coherent, Every, Explains, History, Joined, Listed, is_some, observe
+from Rattle.judge.specs.Members use
+    Attended, Attends, Everyone, Showing, Someone, attending, is_always, is_never, member_at, present, sights_of
+from Rattle.judge.specs.Reach use floor, told
+from Rattle.judge.specs.Seats use seats
+from Rattle.judge.specs.Slots use crew
+from Rattle.judge.specs.Theorems.Crews use joins, listed-from
+from Rattle.judge.specs.Theorems.Members use
+    Means, Sits, absent, always-surely, attending-means, before_at, never-possibly, possibly, possibly-coherent, possibly-joined,
+    possibly-sits, surely, surely-coherent, surely-forced, surely-joined, surely-sits
+from Rattle.judge.specs.Theorems.Seats use Sane, row-sane
+from Rattle.judge.specs.Theorems.Shown use Shown, Shows, observed, shown-observed
+from Rattle.judge.specs.Theorems.Tales use floor-ceiling
+from Rattle.judge.specs.Theorems.Told use crew-after, crew-kept, reached
+from Rattle.judge.specs.Theorems.Totals use every-both, every-map
+from Rattle.judge.types use Always, Evidence, Never, Period, Post, Presence, Row, Sight, Slot, Sometimes, Trust
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Ok, Option, Some, [], cond, eqb, false, inl, inr, not, refl, true, ℕ, ⊤,
+    ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub sane-of : (p : Period) (trust : Trust) (rows : List Row) (least : ℕ) (slots : List Slot) → crew p trust least rows ≡ Ok slots
+    → (who : ℕ) → Sane 0 None (sights_of rows who)
+sane-of _ _ [] _ _ _ _ = tt
+sane-of p trust (r ∷ rows) least slots fine who =
+    let split = joins p trust least r rows slots fine in
+    go (eqb r.who who) (row-sane p r.who r.sights 0 None 0 0 None None split.0 split.3)
+        (sane-of p trust rows (r.who + 1) split.1 split.4 who)
+  where
+    go : (test : Bool) → Sane 0 None r.sights → Sane 0 None (sights_of rows who) → Sane 0 None (cond test r.sights (sights_of rows who))
+    go true here _ = here
+    go false _ there = there
+
+pub shown-of : (metric who : ℕ) (history : History) (rows : List Row) → Shown metric history rows
+    → Every (Shows metric who history) (sights_of rows who)
+shown-of _ _ _ [] _ = tt
+shown-of metric who history (r ∷ rows) (here, rest) =
+  let cases : (r.who ≡ who) ⊎ (r.who ≢ who) = omega in
+  elim cases [
+      inl same ↦
+        let is : sights_of (r ∷ rows) who ≡ r.sights = grind same in
+        rw is (subst (λ person. Every (Shows metric person history) r.sights) same here)
+    | inr other ↦
+        let is : sights_of (r ∷ rows) who ≡ sights_of rows who = grind other in
+        rw is (shown-of metric who history rows rest)
+  ]
+
+pub rows-own : (p : Period) (trust : Trust) (rows : List Row) (least : ℕ) (slots : List Slot) → crew p trust least rows ≡ Ok slots
+    → (who : ℕ) → Every (λ r. r.who ≡ who → sights_of rows who ≡ r.sights) rows
+rows-own _ _ [] _ _ _ _ = tt
+rows-own p trust (r ∷ rows) least slots fine who =
+  let split = joins p trust least r rows slots fine in
+  (λ same. grind same,
+   every-map rows (every-both rows (rows-own p trust rows (r.who + 1) split.1 split.4 who) (crew-after p trust rows (r.who + 1) split.1 split.4))
+       (λ other both same.
+         let apart : r.who ≢ who = omega (both.1, same) in
+         let is : sights_of (r ∷ rows) who ≡ sights_of rows who = grind apart in
+         is ∙ both.0 same))
+
+pub listed-of : (rows : List Row) (who since : ℕ) → Joined since (sights_of rows who) → Listed who since rows
+listed-of [] _ _ joined = joined
+listed-of (r ∷ rows) who since joined =
+  let cases : (r.who ≡ who) ⊎ (r.who ≢ who) = omega in
+  elim cases [
+      inl same ↦
+        let is : sights_of (r ∷ rows) who ≡ r.sights = grind same in
+        inl (same, subst (Joined since) is joined)
+    | inr other ↦
+        let is : sights_of (r ∷ rows) who ≡ sights_of rows who = grind other in
+        inr (listed-of rows who since (subst (Joined since) is joined))
+  ]
+
+pub of-listed : (p : Period) (trust : Trust) (rows : List Row) (least : ℕ) (slots : List Slot) (who since : ℕ)
+    → crew p trust least rows ≡ Ok slots → Listed who since rows → Joined since (sights_of rows who)
+of-listed _ _ [] _ _ _ _ _ listed = listed
+of-listed p trust (r ∷ rows) least slots who since fine listed =
+  let split = joins p trust least r rows slots fine in
+  elim listed [
+      inl (same, joined) ↦
+        let is : r.sights ≡ sights_of (r ∷ rows) who = grind same in
+        subst (Joined since) is joined
+    | inr there ↦
+        let after = listed-from p trust rows (r.who + 1) split.1 who since split.4 there in
+        let apart : r.who ≢ who = omega after in
+        let is : sights_of rows who ≡ sights_of (r ∷ rows) who = grind apart in
+        subst (Joined since) is (of-listed p trust rows (r.who + 1) split.1 who since split.4 there)
+  ]
+
+abbrev pub cast : History → ((who at : ℕ) → Option ℕ) → History
+cast history stays = record { acts = history.acts; member = stays; secrets = history.secrets }
+
+pub recast : (evidence : Evidence) (slots : List Slot) (history : History) (stays : (who at : ℕ) → Option ℕ)
+    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → Showing evidence history
+    → ((who : ℕ) → Coherent (stays who)) → ((who : ℕ) → Sits (stays who) (sights_of evidence.rows who))
+    → (evidence.trust.roster_complete ≡ true
+        → (who at since : ℕ) → stays who at ≡ Some since → Joined since (sights_of evidence.rows who))
+    → Showing evidence (cast history stays)
+recast evidence slots history stays fine explains coherent sits enrolled =
+  let shown = observed evidence.metric history evidence.rows explains.shown in
+  let own = λ (r : Row) (each : (who : ℕ) → r.who ≡ who → sights_of evidence.rows who ≡ r.sights).
+        subst (Sits (stays r.who)) (each r.who refl) (sits r.who) in
+  record {
+    shown = shown-observed evidence.metric (cast history stays) evidence.rows
+        (every-map evidence.rows
+            (every-both evidence.rows shown (owns evidence.rows (λ who. rows-own evidence.period evidence.trust evidence.rows 0 slots fine who)))
+            (λ r both. every-map r.sights (every-both r.sights both.0 (own r both.1)) (λ sight facts. (facts.1, facts.0.1))));
+    stays = λ _. coherent;
+    clocks = explains.clocks;
+    only_this = explains.only_this;
+    all_of_this = explains.all_of_this;
+    roster_complete = λ complete who at since here. listed-of evidence.rows who since (enrolled complete who at since here)
+  }
+  where
+    owns : (rows : List Row) → ((who : ℕ) → Every (λ r. r.who ≡ who → sights_of evidence.rows who ≡ r.sights) rows)
+        → Every (λ r. (who : ℕ) → r.who ≡ who → sights_of evidence.rows who ≡ r.sights) rows
+    owns [] _ = tt
+    owns (r ∷ rows) each = (λ who. (each who).0, owns rows (λ who. (each who).1))
+
+pub someone : (evidence : Evidence) (slots : List Slot) → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots
+    → Showing evidence (told evidence.period evidence.trust evidence.metric evidence.rows slots (floor evidence.trust slots))
+someone evidence slots fine =
+  let member = seats evidence.period evidence.trust 0 evidence.rows in
+  let kept = crew-kept evidence.period evidence.trust member evidence.rows 0 slots fine (λ _ _ _. refl) in
+  (reached evidence.metric evidence.period evidence.trust evidence.rows slots (floor evidence.trust slots) fine omega
+      (floor-ceiling evidence.period evidence.trust member slots (every-map slots kept (λ _ facts. facts.0)))).0
+
+pub asked-some : (rows : List Row) (who at since : ℕ) → surely (sights_of rows who) at ≡ Some since → Asked rows
+asked-some [] _ _ _ is = absurd (grind is)
+asked-some (_ ∷ _) _ _ _ _ = tt
+
+pub everyone-always : (evidence : Evidence) (who at since : ℕ) → surely (sights_of evidence.rows who) at ≡ Some since
+    → Everyone evidence who at true
+everyone-always evidence who at since is history explains =
+  let sights = sights_of evidence.rows who in
+  let shows = shown-of evidence.metric who history evidence.rows (observed evidence.metric history evidence.rows explains.shown) in
+  ap is_some
+      (surely-forced sights (history.member who) at since (explains.stays (asked-some evidence.rows who at since is) who)
+          (every-map sights shows (λ _ both. both.0)) is)
+
+pub nobody-there : (evidence : Evidence) (slots : List Slot) (who at : ℕ) → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots
+    → (history : History) → Showing evidence history → evidence.trust.roster_complete ≡ true
+    → surely (sights_of evidence.rows who) at ≡ None → before_at None (sights_of evidence.rows who) at ≡ None
+    → history.member who at ≡ None
+nobody-there evidence slots who at fine history explains whole away before = go evidence.rows refl
+  where
+    go : (rows : List Row) → evidence.rows ≡ rows → history.member who at ≡ None
+    go [] none = nobody (history.member who at) refl
+      where
+        nobody : (seen : Option ℕ) → history.member who at ≡ seen → history.member who at ≡ None
+        nobody None here = here
+        nobody (Some since) here =
+            absurd (subst (Listed who since) none (explains.roster_complete whole who at since here))
+    go (r ∷ rows) some =
+        absent evidence.metric who history (sights_of evidence.rows who) at (explains.stays (rw some tt) who)
+            (sane-of evidence.period evidence.trust evidence.rows 0 slots fine who)
+            (shown-of evidence.metric who history evidence.rows (observed evidence.metric history evidence.rows explains.shown))
+            (λ then since _ here.
+              inr (of-listed evidence.period evidence.trust evidence.rows 0 slots who since fine (explains.roster_complete whole who then since here)))
+            away before
+
+pub everyone-never : (evidence : Evidence) (slots : List Slot) (who at : ℕ) → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots
+    → Means None (sights_of evidence.rows who) evidence.trust.roster_complete at Never → Everyone evidence who at false
+everyone-never evidence slots who at fine (away, why) history explains = elim why [
+    inl shut ↦
+      ap is_some (shut (history.member who)
+          (every-map (sights_of evidence.rows who)
+              (shown-of evidence.metric who history evidence.rows (observed evidence.metric history evidence.rows explains.shown))
+              (λ _ both. both.0)))
+  | inr (whole, before) ↦ ap is_some (nobody-there evidence slots who at fine history explains whole away before)
+]
+
+abbrev pub narrowest : Evidence → (who at : ℕ) → Option ℕ
+narrowest evidence who at = surely (sights_of evidence.rows who) at
+
+abbrev pub widest : Evidence → (who at : ℕ) → Option ℕ
+widest evidence who at = possibly evidence.trust.roster_complete None (sights_of evidence.rows who) at
+
+pub narrowest-shows : (evidence : Evidence) (slots : List Slot) (history : History)
+    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → Showing evidence history
+    → Showing evidence (cast history (narrowest evidence))
+narrowest-shows evidence slots history fine explains =
+  let sane = sane-of evidence.period evidence.trust evidence.rows 0 slots fine in
+  recast evidence slots history (narrowest evidence) fine explains
+      (λ who. surely-coherent (sights_of evidence.rows who) (sane who))
+      (λ who. surely-sits (sights_of evidence.rows who) 0 None (sane who))
+      (λ _ who at since here. surely-joined (sights_of evidence.rows who) at since here)
+
+pub widest-shows : (evidence : Evidence) (slots : List Slot) (history : History)
+    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → Showing evidence history
+    → Showing evidence (cast history (widest evidence))
+widest-shows evidence slots history fine explains =
+  let sane = sane-of evidence.period evidence.trust evidence.rows 0 slots fine in
+  let whole = evidence.trust.roster_complete in
+  recast evidence slots history (widest evidence) fine explains
+      (λ who. possibly-coherent whole (sights_of evidence.rows who) (sane who))
+      (λ who. possibly-sits whole (sights_of evidence.rows who) 0 None (sane who))
+      (λ complete who at since here.
+        elim (possibly-joined (sights_of evidence.rows who) None at since
+            (subst (λ all. possibly all None (sights_of evidence.rows who) at ≡ Some since) complete here)) [
+            inl never ↦ absurd (grind never)
+          | inr joined ↦ joined
+        ])
+
+pub not-not : (one other : Bool) → one ≡ not other → other ≡ not one
+not-not one true is = grind is
+not-not one false is = grind is
+
+pub narrowest-is : (evidence : Evidence) (slots : List Slot) (history : History) (who at : ℕ)
+    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots
+    → member_at who at (cast history (narrowest evidence)) ≡ is_always (present evidence who at)
+narrowest-is evidence slots history who at fine =
+    sym (always-surely (sights_of evidence.rows who) evidence.trust.roster_complete at
+        (sane-of evidence.period evidence.trust evidence.rows 0 slots fine who))
+
+pub widest-is : (evidence : Evidence) (history : History) (who at : ℕ)
+    → member_at who at (cast history (widest evidence)) ≡ not (is_never (present evidence who at))
+widest-is evidence history who at =
+    not-not (is_never (present evidence who at)) (is_some (widest evidence who at))
+        (never-possibly (sights_of evidence.rows who) None evidence.trust.roster_complete at)
+
+pub attends : (evidence : Evidence) (slots : List Slot) → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots
+    → (who at : ℕ) → Attends evidence who at (present evidence who at)
+attends evidence slots fine who at =
+    go (present evidence who at) refl
+        (attending-means (sights_of evidence.rows who) 0 None evidence.trust.roster_complete at
+            (sane-of evidence.period evidence.trust evidence.rows 0 slots fine who))
+  where
+    any : History
+    any = told evidence.period evidence.trust evidence.metric evidence.rows slots (floor evidence.trust slots)
+    few : (whether : Bool) → is_always (present evidence who at) ≡ whether → Someone evidence who at whether
+    few whether is =
+      (cast any (narrowest evidence), narrowest-shows evidence slots any fine (someone evidence slots fine),
+       narrowest-is evidence slots any who at fine ∙ is)
+    many : (whether : Bool) → not (is_never (present evidence who at)) ≡ whether → Someone evidence who at whether
+    many whether is =
+      (cast any (widest evidence), widest-shows evidence slots any fine (someone evidence slots fine), widest-is evidence any who at ∙ is)
+    go : (presence : Presence) → present evidence who at ≡ presence
+        → Means None (sights_of evidence.rows who) evidence.trust.roster_complete at presence → Attends evidence who at presence
+    go Always is (since, sure) = (few true (ap is_always is), everyone-always evidence who at since sure)
+    go Never is means = (few false (ap is_always is), everyone-never evidence slots who at fine means)
+    go Sometimes is _ = (many true (ap (λ presence. not (is_never presence)) is), few false (ap is_always is))

@@ -15,6 +15,7 @@ pub mod Private
 pub mod Products
 pub mod Ranges
 pub mod Regions
+pub mod Roster
 pub mod Rows
 pub mod Seats
 pub mod Settled
