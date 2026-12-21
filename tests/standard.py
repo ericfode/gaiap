@@ -330,6 +330,12 @@ class Examples(Text):
         ship, cash = 80, 12
         self.has("101", f"a ship carried at {ship} cr and {cash} cr of cash. The distribution is {ship} + {cash} = {ship + cash} cr.")
 
+    def test_101_everybody_on_the_roster_has_a_place(self):
+        roster, inside = 12, 9
+        left_out = roster - inside
+        self.has("101", f"{roster} names stand on Lantern's public roster. {inside} are inside. {left_out} keep what they earn and stand on the list: {inside} + {left_out} = {roster}.")
+        self.row("1109", "Who runs which pilot", "That the boundary is complete", "The roster. Everybody on it is inside or listed as left out ([101] (5))")
+
     def test_101_the_end_of_a_group(self):
         workshop, people, each = 40, 3, 30
         cash = people * each

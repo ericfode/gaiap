@@ -158,7 +158,7 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 2. Record from when until when each pilot, ship and station is inside, and on what evidence.
 3. One of the two tests alone is not enough. A roster, a treaty, an access permission or shared automation does not decide it either.
 4. Give every party one kind from the table. A party that nobody has classified is `unknown`. In doubt it is a friend ([805]).
-5. List who is left out although the group directs them or shares their results: name or alias, reason, and what passed between you in the period.
+5. List who is left out although the group directs them, shares their results or has them on its public roster: name or alias, reason, and what passed between you in the period. So everybody on the roster is inside or on this list.
 6. When a pilot joins, what they bring is a contribution at its supported cost. When they leave, what they may keep is a distribution at its carrying amount. Neither is a gain or a loss. What they take without a right to it is a loss ([309]).
 7. When someone outside pays a bill of the group, the group owes them if repayment was agreed before. If not, it is a contribution.
 8. Show how much of the net assets belongs to people outside the group.
@@ -178,6 +178,8 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 Whoever stands on the faction's public roster is `member` or `related`, never `independent`.
 
 > **Example.** `pilot-3` leaves with a ship carried at 80 cr and 12 cr of cash. The distribution is 80 + 12 = 92 cr. The result does not change.
+
+> **Example, a roster.** At the end 12 names stand on Lantern's public roster. 9 are inside. 3 keep what they earn and stand on the list: 9 + 3 = 12.
 
 > **Example, the end.** Lantern ends with 90 cr of cash and a workshop carried at 40 cr. The station takes the workshop back: a loss of 40 cr. Three members share the cash, 3 × 30 = 90 cr. Net assets were 90 + 40 = 130 cr, and 130 − 40 − 90 = 0 are left.
 
@@ -2119,7 +2121,7 @@ sequenceDiagram
 
 **A claim is one number of a report that the public files could confirm or refute.**
 
-1. Each claim names its number in the statement, its period, its sense (equal to, at least, or at most), and whom it is about by the id in the public file. Names and tags change hands.
+1. Each claim names its number in the statement, its period, its sense (equal to, at least, or at most), and whom it is about by the id in the public file. Names and tags change hands. A claim about an alias ([608]) cannot be checked.
 2. The verifier recomputes the sums of [801] first. A report that fails its own sums is not checked further.
 3. A verifier uses public files that anybody can fetch again. It prints their name, build time and hash.
 4. Some pages show only the present, such as the treasury on a faction's page, or only the last days, such as the list of fills. Save them in time. A copy counts when a second party saved the same one.
@@ -2297,7 +2299,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | Wallets, and any treasury at a past moment | Closing cash | The faction's page, saved at the close. A sealed count, opened to one reader |
 | Private payments, debts and promises | That all debts are listed | Lenders and partners compare ([1108]) |
 | What goods cost | Profit | A sample of sealed purchases ([1107]) |
-| Who runs which pilot | That the boundary is complete | The roster, and the list of who is left out ([101]) |
+| Who runs which pilot | That the boundary is complete | The roster. Everybody on it is inside or listed as left out ([101] (5)) |
 | For whom a pilot placed an order | Whether a sale in the list of fills was the faction's or the pilot's | The bridge of [1101] |
 | What a trip was for | Purposes | Purposes sealed before the work is done ([1001]) |
 | What was never written down | That nothing is missing | The sums of [801], counts, counterparties |
@@ -2686,7 +2688,7 @@ A group without earlier books starts the same way. Its first report has no compa
 
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
-| [101] | Name who controls. A roster does not decide | Two tests with dates, seven kinds of party, `unknown` by default. How pilots join and leave, and how a group ends | Forward. Classify old parties once | A friend buys for 90 cr and it reads like any other sale. Now it stands on the line of related parties |
+| [101] | Name who controls. A roster does not decide | Two tests with dates, seven kinds of party, `unknown` by default. Everybody on the public roster is inside or listed. How pilots join and leave, and how a group ends | Forward. Classify old parties once | A friend buys for 90 cr and it reads like any other sale. Now it stands on the line of related parties |
 | [102] | Keep roles apart | Book by who gains. Goods with others or out of reach have their own line | Shown only | 30 cr of plates in a friend's locker look sold or lost. They are still 30 cr of stock |
 | [103] | Tokens and time in schedules of their own | The same, with one table per purpose and actual apart from modeled | Shown only | A result of 18 cr for 4 guests hides 2 h of pilot time |
 | [103.1](#1031--double-entry) | Debits equal credits | Each amount moves from one cell to one other cell | Forward | Four debits against three credits do not say what paid for what. Moves do |

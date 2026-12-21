@@ -15,9 +15,9 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 192 |
+| settled | The text decides, and nothing else is missing | 193 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 42 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 41 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 42 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
 
@@ -271,6 +271,8 @@ Every command of the public API description of 21 December 2026 was held against
 | P23 | Public counters also count sales between members, sales bought back and what pilots sell for themselves. They leave out the faction's own orders. An honest report looks false | Everybody | The report prints the number that the counter must show, and the bridge to it | [1101], [1106] | settled, needs code |
 | P24 | What did one member pay another? The transfer has no price | Verifier | The price is kept with the transfer | [317] | settled, needs a format |
 | P25 | Whom does a claim mean, if tags and names change hands? | Verifier | The id in the public file | [1101] | settled |
+| P26 | A claim speaks of a pilot under an alias, and nobody can check it | Verifier | It names the id, or it is no claim | [1101], [608] | settled |
+| P27 | Can an outsider see that a pilot is missing from the report? | Buyer of shares | Yes. Everybody on the public roster is inside or listed as left out, so the numbers must sum | [101], [1109] | settled, needs a format |
 
 ## The leader asks, the report was silent
 
