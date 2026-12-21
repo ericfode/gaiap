@@ -5,7 +5,7 @@ from export import centi, need
 from pairs import Pair, add, line
 
 TICK = 10_000
-SHIP_LOST = {"ship_lost", "spacemolt/self_destruct"}
+SHIP_LOST = {"ship_lost", "spacemolt/self_destruct", "spacemolt_battle/self_destruct"}
 ON_BOARD = ("fitted", "bay", "field")
 STAYS = ("bid", "ask", "reserve")
 
@@ -54,7 +54,7 @@ class Scene:
     @staticmethod
     def word(fact, cause, way):
         for case in cause.row.get("when", []):
-            if case["cause"] in fact.causes:
+            if fact.causes & set(case["causes"]):
                 return case[way]
         return cause.row[way]
 
@@ -310,6 +310,7 @@ class Scene:
         for pair, where in ships:
             id = f"ship:{self.fact.named('ship_id') or self.fact.id}"
             self.put("ship", "buy", {"plant": [{"lot": id, "item": "ship"}], "by": self.money([(pair, where)], -1)}, party=party)
+            self.story.lots[id] = Lot("plant")
         goods, paid = self.split("buy")
         if goods and paid:
             self.put("buy", "buy", {"goods": self.weighed(self.goods(goods, 1)), "by": self.money(paid, -1)}, party=party)
@@ -319,10 +320,27 @@ class Scene:
             self.put("buy", "buy", {"goods": self.goods(goods, 1, amount=None)}, party=party)
         elif paid:
             self.unseen(paid, party)
+        charge = sum(pair.amount for pair, _ in self.words.pop("charge", []))
+        _, ships = self.split("sell:ship")
+        if ships:
+            self.ship_sold(ships, charge, party)
+            charge = 0
         goods, got = self.split("sell")
-        charges = [pair.amount for pair, _ in self.words.pop("charge", [])]
-        self.sold(goods, got, sum(charges), party)
+        self.sold(goods, got, charge, party)
         self.handed(self.words.pop("handed", []), party)
+
+    def ship_sold(self, got, charge, party):
+        lot = f"ship:{self.fact.named('ship_id')}"
+        by = self.money(got, 1)
+        by[0]["amount"] = total = str(int(by[0]["amount"]) + charge)
+        if lot in self.story.lots:
+            charges = {"charges": [{"as": "fee", "amount": str(charge)}]} if charge else {}
+            self.put("sell/ship", "sell", {"plant": [{"lot": lot, "amount": total}], "by": by, **charges}, party=party)
+            del self.story.lots[lot]
+        else:
+            self.put("collect/ship", "collect", {"from": [{"as": "gain:ship"}], "to": by}, party=party)
+            if charge:
+                self.put("spend/fee", "spend", {"by": [{**by[0], "amount": str(charge)}], "into": [{"as": "fee"}]}, party=party)
 
     def unseen(self, paid, party):
         story, fact = self.story, self.fact
@@ -395,7 +413,7 @@ class Scene:
     def gifts(self):
         story, fact = self.story, self.fact
         goods, cash = self.split("given")
-        to = fact.named("target", "target_id", "partner_id")
+        to = fact.other("target")
         if (goods or cash) and to is not None and to not in story.export.pilots:
             if goods:
                 self.put("aid", "use", {"goods": self.goods(goods, -1), "into": [{"as": "aid"}]}, party=to)
@@ -409,7 +427,7 @@ class Scene:
                 data["cash"] = self.cash(cash)
             self.put("gift", "begin", data, lot=f"gift:{fact.id}")
         goods, cash = self.split("received")
-        giver = fact.named("senderId", "sender", "partner_id", "target_id")
+        giver = fact.other("senderId", "sender")
         if giver is None or giver in story.export.pilots:
             self.words["found"] += goods + cash
             return
@@ -520,9 +538,11 @@ class Scene:
         story.lots.pop(lot, None)
 
     def plain(self):
-        fact, story = self.fact, self.story
-        lost = [(place, unit, amount) for (place, unit), amount in sorted(story.free.items())
-                if amount > 0 and place in {f"{kind}:{fact.pilot}" for kind in ON_BOARD}] if fact.causes & SHIP_LOST else []
+        fact, story, lost = self.fact, self.story, []
+        if fact.causes & SHIP_LOST:
+            aboard = {f"{kind}:{fact.pilot}" for kind in ON_BOARD}
+            lost = [(place, unit, amount) for (place, unit), amount in sorted(story.free.items()) if amount > 0 and place in aboard]
+            story.notes["a ship was lost, and nobody says whether it is one that we bought"] += 1
         for word in sorted(word for word in self.words if ":" in word):
             goods, cash = self.split(word)
             head, _, tail = word.partition(":")

@@ -124,6 +124,18 @@ sweeper.observe(next(), (seen) => { seen.sellEscrow = { aurora: { water: 6n } };
   { name: "exchange_fill", detail: { side: "sell", itemId: "water", quantity: 4, priceEach: 15, baseId: "aurora", orderId: "ask-1" } },
 ])
 sweeper.command(next(), "spacemolt_market/cancel_order", (seen) => { seen.sellEscrow = { aurora: {} }; gain(seen.cargo, "water", 6n) }, { args: { order_id: "ask-1" }, details: { order_id: "ask-1" } })
+sweeper.command(next(), "spacemolt_market/create_sell_order", (seen) => { gain(seen.cargo, "water", -9n); seen.sellEscrow = { aurora: { water: 9n } } }, {
+  args: { item_id: "water", quantity: 9, price_each: 16 }, details: { order_id: "ask-2", quantity_filled: 0, quantity_listed: 9 },
+})
+sweeper.command(next(), "spacemolt_market/modify_order", (seen) => { gain(seen.cargo, "water", 4n); seen.sellEscrow = { aurora: { water: 5n } } }, { args: { order_id: "ask-2", new_quantity: 5 }, details: { order_id: "ask-2" } })
+sweeper.command(next(), "spacemolt_market/modify_order", (seen) => { gain(seen.cargo, "water", -2n); seen.sellEscrow = { aurora: { water: 7n } }; seen.credits -= cr(1) }, { args: { order_id: "ask-2", new_quantity: 7 }, details: { order_id: "ask-2", listing_fee: 1 } })
+sweeper.command(next(), "spacemolt_market/cancel_order", (seen) => { seen.sellEscrow = { aurora: {} }; gain(seen.cargo, "water", 7n) }, { args: { order_id: "ask-2" }, details: { order_id: "ask-2" } })
+sweeper.command(next(), "spacemolt/hunt", (seen) => { seen.credits += cr(12) }, { args: { target: "raider-2" }, details: { bounty: 12 } })
+sweeper.command(next(), "spacemolt_storage/jettison", (seen) => { gain(seen.cargo, "water", -1n) }, { args: { item_id: "water", quantity: 1 } })
+sweeper.command(next(), "spacemolt_salvage/sell", (seen) => { seen.credits += cr(13) }, { args: { wreck_id: "wreck-2" }, details: { wreck_id: "wreck-2" } })
+sweeper.command(next(), "spacemolt_ship/buy_listed_ship", (seen) => { seen.credits -= cr(90) }, { args: { listing_id: "listing-2" }, details: { price: 90, ship_id: "ship-2", seller: "vega-trader" } })
+sweeper.command(next(), "spacemolt_ship/sell_ship_to_order", (seen) => { seen.credits += cr(97) }, { args: { id: "ship-bid-1", ship_id: "ship-2" }, details: { ship_id: "ship-2", tax: 3 } })
+sweeper.command(next(), "spacemolt_ship/sell_ship_to_order", (seen) => { seen.credits += cr(40) }, { args: { id: "ship-bid-2", ship_id: "ship-3" }, details: { ship_id: "ship-3" } })
 sweeper.command(next(), "spacemolt/buy", (seen) => { seen.credits -= cr(8); gain(seen.cargo, "cell", 4n) }, { args: { id: "cell", quantity: 4 }, details: { item_id: "cell", quantity: 4, total_cost: 8 } })
 sweeper.command(next(), "spacemolt/refuel", (seen) => { gain(seen.cargo, "cell", -4n); seen.fuel += 40n }, { args: { id: "cell", quantity: 4 }, details: { item_id: "cell", cells_used: 4, fuel: 40 } })
 books.arrive(next())

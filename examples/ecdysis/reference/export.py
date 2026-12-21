@@ -8,6 +8,7 @@ from pathlib import Path
 REGISTER = Path(__file__).resolve().parent.parent / "accounts.json"
 NAME = re.compile(r"[A-Za-z0-9:_./-]{1,192}")
 CONTROLS = {"prior_cash": "reclassify_prior_cash", "bounty": "reclassify_detention_bounties"}
+PEERS = ("counterpartyPilotId", "seller", "partner_id", "target_id", "counterparty_id", "from_player_id", "to_player_id", "player_id", "shipper", "carrier")
 
 
 class Refused(Exception):
@@ -91,9 +92,12 @@ class Fact:
     def proven(self, *keys):
         return self.found(keys, (*self.results(), self.details, *self.seen.values()))
 
+    def other(self, *keys):
+        return self.found((*keys, *PEERS), (*self.results(), self.details, *self.seen.values(), self.args), self.pilot)
+
     @staticmethod
-    def found(keys, places):
-        return next((place[key] for key in keys for place in places if place.get(key) is not None), None)
+    def found(keys, places, but=None):
+        return next((place[key] for key in keys for place in places if place.get(key) not in (None, but)), None)
 
     def total(self, key):
         return sum(centi(one[key]) for one in self.results() if one.get(key) is not None)

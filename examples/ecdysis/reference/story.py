@@ -218,16 +218,16 @@ class Story:
     def between(self):
         gives, gets, pilots = collections.defaultdict(list), [], self.export.pilots
         for fact in self.facts:
-            ours = fact.named("counterpartyPilotId") in pilots
+            ours = fact.other() in pilots
             fueled = pilots.get(fact.args.get("target")) if "spacemolt/refuel" in fact.causes else None
             for at, pair in enumerate(self.pairs[fact.id]):
                 left = None if pair.sink.held else Scene.word(fact, pair.sink, "out")
                 came = None if pair.source.held else Scene.word(fact, pair.source, "in")
                 if pair.sink.role == "between" or pair.source.held and (ours and left in MARKET or fueled and left == "missing"):
-                    other = fact.named("target", "target_id", "partner_id", "counterpartyPilotId")
+                    other = fact.other("target")
                     gives[pair.unit, pair.amount].append((fact, at, pair, pilots.get(other, other)))
                 if pair.source.role == "between" or pair.sink.held and (ours and came in MARKET):
-                    other = fact.named("senderId", "sender", "partner_id", "target_id", "counterpartyPilotId")
+                    other = fact.other("senderId", "sender")
                     gets.append((fact, at, pair, pilots.get(other, other)))
                 elif came == "found" and pair.unit == "item:fuel" and pair.sink.held:
                     gets.append((fact, at, pair, FUELED))
@@ -254,7 +254,7 @@ class Story:
             self.put(giver, f"give/{taker.id}", "move", data, {"actor": giver.pilot}, [taker], **clocks)
 
     def party(self, fact, base):
-        named = fact.named("counterpartyPilotId", "seller", "partner_id", "target_id", "shipper", "carrier")
+        named = fact.other()
         if named is None:
             return f"exchange:{base}" if base else None
         return None if named in self.export.pilots else named

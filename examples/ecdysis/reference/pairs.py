@@ -43,6 +43,9 @@ class Cell:
 
 def cell(register, fact, leg):
     row, names = register.find(leg["account_id"], leg["unit"])
+    same = next((case["same"] for case in row.get("when", []) if "same" in case and fact.causes & set(case["causes"])), None)
+    if same:
+        return cell(register, fact, {**leg, "account_id": same.format(**names)})
     if leg.get("suspense_root_id") and (row.get("in"), row.get("out")) == ("found", "missing"):
         return Cell("gap", leg["account_id"], row, root=leg["suspense_root_id"])
     fill = {**names, "by": leg["pilot_id"] or fact.pilot, "base_id": fact.named("base_id") or leg["base_id"] or fact.place}
