@@ -1,0 +1,31 @@
+{"at":"2026-11-01T22:00:00Z","kind":"battle","place":"system-2","category":"wildlife","sides":[{"names":["pilot-5"],"faction":"lantern"},{"names":["Drift Grazer"]}],"players":["pilot-5"],"destroyed":["Drift Grazer"],"winner":1,"damage":{"pilot-5":140},"seconds":60}
+{"at":"2026-11-02T09:00:00Z","kind":"mine","by":"pilot-2","item":"iron_ore","units":40,"place":"quarry"}
+{"at":"2026-11-02T10:00:00Z","kind":"fill","seller":"pilot-2","buyer":"station_mgr_quarry","item":"iron_ore","quantity":40,"price":5,"place":"quarry","waiting":"buy"}
+{"at":"2026-11-02T12:00:00Z","kind":"fly","by":"pilot-5","jumps":14,"distance":7040,"seconds":9000,"docks":3,"systems":1}
+{"at":"2026-11-03T08:00:00Z","kind":"mine","by":"pilot-2","item":"iron_ore","units":100,"place":"quarry"}
+{"at":"2026-11-03T09:00:00Z","kind":"fill","seller":"pilot-2","buyer":"station_mgr_quarry","item":"iron_ore","quantity":60,"price":5,"place":"quarry","waiting":"buy"}
+{"at":"2026-11-03T15:00:00Z","kind":"craft","by":"pilot-3","item":"steel_plate","units":150,"place":"borealis"}
+{"at":"2026-11-03T18:00:00Z","kind":"fill","seller":"pilot-1","buyer":"vega","item":"water","quantity":4,"price":1500,"place":"aurora","waiting":"sell"}
+{"at":"2026-11-04T04:11:30Z","kind":"fill","seller":"pilot-1","buyer":"vega","item":"water","quantity":2,"price":1500,"place":"aurora","waiting":"sell"}
+{"at":"2026-11-04T12:00:00Z","kind":"mission","by":"pilot-5","reward":900,"place":"quarry"}
+{"at":"2026-11-05T08:30:00Z","kind":"craft","by":"pilot-3","item":"steel_plate","units":200,"place":"borealis"}
+{"at":"2026-11-05T09:00:00Z","kind":"found","faction":"lantern","station":"Foundry","place":"system-3"}
+{"at":"2026-11-05T10:00:00Z","kind":"fill","seller":"pilot-4","buyer":"vega","item":"steel_plate","quantity":5,"price":200,"place":"borealis","waiting":"buy"}
+{"at":"2026-11-05T12:00:00Z","kind":"join","by":"pilot-4","faction":"lantern","role":"member"}
+{"at":"2026-11-05T14:00:00Z","kind":"mine","by":"pilot-2","item":"iron_ore","units":120,"place":"quarry"}
+{"at":"2026-11-05T16:00:00Z","kind":"mine","by":"pilot-4","item":"iron_ore","units":80,"place":"quarry"}
+{"at":"2026-11-06T07:00:00Z","kind":"fill","seller":"pilot-4","buyer":"station_mgr_quarry","item":"iron_ore","quantity":80,"price":5,"place":"quarry","waiting":"buy"}
+{"at":"2026-11-06T13:00:00Z","kind":"battle","place":"system-2","category":"pvp","sides":[{"names":["vega"],"faction":"vega"},{"names":["pilot-5"],"faction":"lantern"}],"players":["pilot-5","vega"],"destroyed":["pilot-5"],"winner":1,"damage":{"pilot-5":60,"vega":310},"kills":{"vega":"ships_destroyed"},"seconds":120}
+{"at":"2026-11-06T20:00:00Z","kind":"loss","by":"pilot-5","place":"uncharted"}
+{"at":"2026-11-06T22:00:00Z","kind":"fly","by":"pilot-5","jumps":6,"distance":2950,"seconds":4200,"docks":2,"systems":1}
+{"at":"2026-11-07T11:00:00Z","kind":"craft","by":"pilot-3","item":"steel_plate","units":120,"place":"foundry"}
+{"at":"2026-11-07T15:00:00Z","kind":"fill","seller":"kestrel","buyer":"pilot-1","item":"fuel_cell","quantity":50,"price":20,"place":"aurora","waiting":"buy"}
+{"at":"2026-11-08T08:00:00Z","kind":"mine","by":"pilot-2","item":"iron_ore","units":70,"place":"quarry"}
+{"at":"2026-11-08T09:00:00Z","kind":"leave","by":"pilot-2","faction":"lantern"}
+{"at":"2026-11-08T10:00:00Z","kind":"mine","by":"pilot-2","item":"iron_ore","units":500,"place":"quarry"}
+{"at":"2026-11-09T09:00:00Z","kind":"battle","place":"system-4","category":"pirate","sides":[{"names":["kestrel","Rook"]},{"names":["pilot-1","pilot-4"],"faction":"lantern"}],"players":["pilot-1","pilot-4"],"destroyed":["Rook","kestrel"],"winner":2,"damage":{"pilot-1":205,"pilot-4":150},"kills":{"pilot-1":"pirates_destroyed","pilot-4":"pirates_destroyed"},"seconds":200}
+{"at":"2026-11-09T14:00:00Z","kind":"fill","seller":"pilot-1","buyer":"vega","item":"water","quantity":3,"price":1500,"place":"aurora","waiting":"sell"}
+{"at":"2026-11-10T08:00:00Z","kind":"rename","by":"pilot-5","to":"pilot-6"}
+{"at":"2026-11-10T10:00:00Z","kind":"craft","by":"pilot-3","item":"steel_plate","units":60,"place":"foundry"}
+{"at":"2026-11-11T09:00:00Z","kind":"fill","seller":"pilot-1","buyer":"vega","item":"water","quantity":1,"price":1500,"place":"aurora","waiting":"sell"}
+{"at":"2026-11-11T20:00:00Z","kind":"battle","place":"system-1","category":"wildlife","sides":[{"names":["kestrel"]},{"names":["Drift Grazer"]}],"players":["kestrel"],"destroyed":["Drift Grazer"],"winner":1,"damage":{"kestrel":95},"seconds":50}
