@@ -8,6 +8,7 @@ mod fold;
 mod issue;
 mod making;
 mod money;
+mod order;
 mod plant;
 mod shape;
 mod trade;
@@ -39,7 +40,8 @@ pub fn book(text: &str, policy: &Policy) -> R<Journal> {
     let scope = shape::Scope::new(&mut j, policy);
     let events = event::events(text, &mut j, &scope)?;
     for e in &events { check::sound(&j, &scope, e).map_err(|why| format!("{}: {why}", j.text(e.id)))?; }
-    let j = fold::run(books::Books::new(j, policy.pools), &events)?.j;
+    let asked = events.iter().flat_map(|e| e.deed.goods.iter().map(|g| g.of)).filter(|of| !of.is_none()).collect();
+    let j = fold::run(books::Books::new(j, policy.pools, asked), &events)?.j;
     require(!j.entries.is_empty(), "These events change nothing")?;
     ledger::read::links(&j)?;
     Ok(j)

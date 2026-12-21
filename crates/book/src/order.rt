@@ -1,0 +1,297 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::model::{NONE, Sym};
+use ledger::policy::Pools;
+use crate::books::Books;
+use crate::event::Event;
+use crate::shape::{Goods, Hold, Line, Sort};
+use crate::words::{CUSTODY, KINDS, PLANT, SHELLS};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Well {
+    Event(Sym),
+    Lot(Sym),
+    Life(Sym),
+    Terms(Sym),
+    Cost(Sym),
+    Goods(Sym, Sym),
+    Return(Sym),
+}
+
+pub struct Ties {
+    feeds: Vec<Well>,
+    draws: Vec<Well>,
+}
+
+pub struct Queue {
+    pub chains: Vec<usize>,
+    ties: Vec<Ties>,
+    pending: BTreeMap<Well, usize>,
+    feeders: BTreeMap<Well, Vec<usize>>,
+    drawers: BTreeMap<Well, Vec<usize>>,
+    ready: BTreeSet<usize>,
+    short: BTreeSet<usize>,
+    blocked: BTreeSet<usize>,
+}
+
+struct Berth {
+    place: Sym,
+    plant: bool,
+}
+
+pub struct Moment<'a> {
+    books: &'a Books,
+    berths: BTreeMap<Sym, Berth>,
+}
+
+impl Queue {
+    pub fn new(chains: Vec<usize>, ties: Vec<Ties>) -> Queue {
+        let (mut pending, mut feeders, mut drawers) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        for (i, tie) in ties.iter().enumerate() {
+            for well in &tie.feeds {
+                *pending.entry(*well).or_insert(0) += 1;
+                feeders.entry(*well).or_insert_with(Vec::new).push(i);
+            }
+            for well in &tie.draws { drawers.entry(*well).or_insert_with(Vec::new).push(i); }
+        }
+        let mut queue = Queue { chains, ties, pending, feeders, drawers, ready: BTreeSet::new(), short: BTreeSet::new(), blocked: BTreeSet::new() };
+        for i in 0..queue.chains.len() {
+            if queue.waits(i, false) { queue.blocked.insert(i); } else { queue.ready.insert(i); }
+        }
+        queue
+    }
+
+    pub fn next(&mut self) -> Option<usize> { self.ready.pop_first() }
+
+    pub fn defer(&mut self, i: usize) { self.short.insert(i); }
+
+    pub fn deferred(&self) -> Vec<usize> { self.short.iter().copied().collect() }
+
+    pub fn retry(&mut self) -> bool {
+        self.ready = std::mem::take(&mut self.short);
+        !self.ready.is_empty()
+    }
+
+    pub fn done(&mut self, i: usize) {
+        self.short.remove(&i);
+        for well in self.ties[i].feeds.clone() {
+            let left = self.pending.get(&well).copied().unwrap_or(1) - 1;
+            self.pending.insert(well, left);
+            if left > 1 { continue; }
+            for other in self.drawers.get(&well).cloned().unwrap_or_default() {
+                if self.blocked.contains(&other) && !self.waits(other, false) {
+                    self.blocked.remove(&other);
+                    self.ready.insert(other);
+                }
+            }
+        }
+    }
+
+    pub fn circle(&mut self) -> Vec<usize> {
+        for start in self.blocked.iter().copied().collect::<Vec<usize>>() {
+            let mut from = start;
+            loop {
+                let ahead = self.reach(from, None, true);
+                if ahead.iter().any(|i| !self.blocked.contains(i)) { break; }
+                let back = self.reach(from, Some(&ahead), false);
+                match ahead.iter().find(|i| !back.contains(i)) {
+                    Some(other) => from = *other,
+                    None => return self.untie(ahead),
+                }
+            }
+        }
+        Vec::new()
+    }
+
+    fn untie(&mut self, circle: BTreeSet<usize>) -> Vec<usize> {
+        let free: Vec<usize> = circle.iter().copied().filter(|i| !self.waits(*i, true)).collect();
+        let chosen = if free.is_empty() { circle.into_iter().collect() } else { free };
+        for i in &chosen { self.blocked.remove(i); }
+        chosen
+    }
+
+    fn reach(&self, from: usize, within: Option<&BTreeSet<usize>>, ahead: bool) -> BTreeSet<usize> {
+        let mut found = BTreeSet::new();
+        let mut wells = BTreeSet::new();
+        let mut open = vec![from];
+        found.insert(from);
+        while let Some(i) = open.pop() {
+            let (mine, next) = if ahead { (&self.ties[i].draws, &self.feeders) } else { (&self.ties[i].feeds, &self.drawers) };
+            for well in mine {
+                if !wells.insert(*well) { continue; }
+                for other in next.get(well).cloned().unwrap_or_default() {
+                    let alive = self.blocked.contains(&other) || self.short.contains(&other);
+                    let wanted = match within { None => true, Some(set) => set.contains(&other) };
+                    if alive && wanted && found.insert(other) { open.push(other); }
+                }
+            }
+        }
+        found
+    }
+
+    fn waits(&self, i: usize, hard: bool) -> bool {
+        let tie = &self.ties[i];
+        tie.draws.iter().any(|well| {
+            let own = if tie.feeds.contains(well) { 1 } else { 0 };
+            (!hard || matches!(well, Well::Event(_) | Well::Lot(_) | Well::Life(_))) && self.pending.get(well).copied().unwrap_or(0) > own
+        })
+    }
+}
+
+pub fn turn(e: &Event) -> u8 {
+    match KINDS[e.kind].name {
+        "count" => 2,
+        "impair" => if e.deed.plant.is_empty() { 1 } else { 0 },
+        _ => 0,
+    }
+}
+
+impl<'a> Moment<'a> {
+    pub fn new(books: &'a Books, events: &[&Event]) -> Moment<'a> {
+        let mut berths = BTreeMap::new();
+        for e in events {
+            if KINDS[e.kind].name == "begin" {
+                berths.insert(e.at.lot, Berth { place: e.at.place, plant: books.j.text(e.deed.word) == SHELLS[PLANT].name });
+            }
+            if !fresh(KINDS[e.kind].name) { continue; }
+            for p in &e.deed.plant { berths.insert(p.lot, Berth { place: p.goods.own.or(e.at).place, plant: true }); }
+        }
+        Moment { books, berths }
+    }
+
+    pub fn ties(&self, e: &Event) -> Ties {
+        let (kind, d) = (KINDS[e.kind].name, &e.deed);
+        let place = if e.at.place.is_none() { self.berth(e.at.lot).0 } else { e.at.place };
+        let mut tie = Ties { feeds: vec![Well::Event(e.root)], draws: Vec::new() };
+        let ends = kind == "close" || kind == "yield" && d.last;
+        if kind == "begin" { tie.opens(e.at.lot); } else if ends { tie.ends(e.at.lot); } else { tie.needs(e.at.lot); }
+        if kind == "amend" { tie.amends(e.at.lot); }
+        if kind == "wear" || kind == "yield" { tie.draws.push(Well::Cost(e.at.lot)); }
+        for line in d.by.iter().chain(&d.back) {
+            if self.books.j.text(line.account) == "asset:restricted" { tie.needs(line.own.lot.or(e.at.lot)); }
+            tie.explains(line.of);
+        }
+        for lot in d.cash.iter().map(|line| line.own.lot).chain([d.from, d.to].iter().flatten().map(|hold| hold.lot)) { tie.needs(lot); }
+        for line in &d.into { self.into(&mut tie, line, place); }
+        if d.into.is_empty() && ["use", "spend", "wear"].contains(&kind) { tie.feeds.push(Well::Cost(e.at.lot)); }
+        for p in &d.plant { self.plant(&mut tie, kind, p.lot); }
+        for p in &d.traded { tie.ends(p.lot); }
+        self.goods(&mut tie, e, kind, place);
+        if kind == "post" { self.raws(&mut tie, e); }
+        tie.level();
+        tie
+    }
+
+    fn goods(&self, tie: &mut Ties, e: &Event, kind: &str, place: Sym) {
+        let d = &e.deed;
+        let inside = Some(Hold { place: NONE, lot: e.at.lot });
+        let word = self.books.j.text(d.word);
+        let takes = ["move", "use", "sell", "lose"].contains(&kind) || kind == "begin" && word != SHELLS[CUSTODY].name || kind == "gap" && word == "missing";
+        let gives = ["open", "buy", "gain", "yield"].contains(&kind) || kind == "gap" && !takes;
+        for g in &d.goods {
+            tie.explains(g.of);
+            let landed = kind == "yield" && self.books.j.text(g.how.or(d.word)) == "landed";
+            let into = if kind == "begin" { inside } else if kind == "move" { Some(d.to.unwrap_or(Hold { place, lot: NONE })) } else { None };
+            let (out, sink) = (self.well(g, d.from, place), into.map(|hold| self.key(hold)));
+            if sink == Some(out.0) { continue; }
+            if kind == "gap" && takes && self.berth(g.own.lot).1 { tie.ends(g.own.lot); }
+            if takes && g.of.is_none() { tie.takes(out.0, out.1, g.item); }
+            if landed { tie.takes(e.at.lot, Some(e.at.lot), g.item); }
+            if gives { let to = self.well(g, d.to, place); tie.gives(to.0, to.1, g.item); }
+            if let (Some(to), Some(hold)) = (sink, into) { tie.gives(to, if hold.lot.is_none() { None } else { Some(hold.lot) }, g.item); }
+        }
+        let from = if kind == "buy" { None } else { inside };
+        for g in &d.used {
+            let out = self.well(g, from, place);
+            tie.explains(g.of);
+            if g.of.is_none() { tie.takes(out.0, out.1, g.item); }
+        }
+        if kind == "close" { tie.feeds.push(Well::Return(self.key(d.to.unwrap_or(Hold { place, lot: NONE })))); }
+    }
+
+    fn raws(&self, tie: &mut Ties, e: &Event) {
+        for raw in &e.deed.raws {
+            for (leaves, (account, own)) in [(true, raw.from), (false, raw.to)] {
+                let (at, account) = (own.or(e.at), self.books.j.text(account));
+                tie.needs(at.lot);
+                if !account.starts_with("held:") && !account.starts_with("asset:stock") { continue; }
+                let named = self.books.j.text(raw.unit).split_once(':').and_then(|unit| self.books.j.names.find(unit.1));
+                let key = self.key(Hold { place: at.place, lot: at.lot });
+                let item = named.unwrap_or(at.item);
+                if leaves { tie.takes(key, None, item); } else { tie.gives(key, None, item); }
+            }
+        }
+    }
+
+    fn into(&self, tie: &mut Ties, line: &Line, place: Sym) {
+        if line.sort == Sort::Lot {
+            tie.needs(line.to);
+            tie.feeds.push(Well::Cost(line.to));
+        }
+        if line.sort == Sort::Stock {
+            let hold = Hold { place: line.own.place.or(place), lot: line.own.lot };
+            tie.gives(self.key(hold), if hold.lot.is_none() { None } else { Some(hold.lot) }, line.own.item);
+        }
+    }
+
+    fn plant(&self, tie: &mut Ties, kind: &str, lot: Sym) {
+        if fresh(kind) { tie.opens(lot); } else if kind == "sell" || kind == "lose" { tie.ends(lot); } else {
+            tie.needs(lot);
+            if kind == "impair" { tie.draws.push(Well::Cost(lot)); }
+        }
+    }
+
+    fn well(&self, g: &Goods, other: Option<Hold>, place: Sym) -> (Sym, Option<Sym>) {
+        let hold = g.hold.or(other).unwrap_or(Hold { place, lot: NONE });
+        (self.key(hold), if hold.lot.is_none() { None } else { Some(hold.lot) })
+    }
+
+    fn key(&self, hold: Hold) -> Sym {
+        if !hold.lot.is_none() { return hold.lot; }
+        if self.books.scope == Pools::Entity { NONE } else { hold.place }
+    }
+
+    fn berth(&self, lot: Sym) -> (Sym, bool) {
+        if let Some(known) = self.books.lot(lot) { return (known.at.place, known.shell == PLANT); }
+        match self.berths.get(&lot) { None => (NONE, false), Some(berth) => (berth.place, berth.plant) }
+    }
+}
+
+fn fresh(kind: &str) -> bool { ["open", "buy", "gain", "yield"].contains(&kind) }
+
+impl Ties {
+    fn opens(&mut self, lot: Sym) { self.feeds.push(Well::Lot(lot)); }
+
+    fn needs(&mut self, lot: Sym) {
+        if lot.is_none() { return; }
+        self.draws.extend([Well::Lot(lot), Well::Terms(lot)]);
+        self.feeds.push(Well::Life(lot));
+    }
+
+    fn ends(&mut self, lot: Sym) { self.draws.extend([Well::Lot(lot), Well::Life(lot), Well::Cost(lot)]); }
+
+    fn amends(&mut self, lot: Sym) {
+        self.draws.retain(|well| *well != Well::Terms(lot));
+        self.feeds.push(Well::Terms(lot));
+    }
+
+    fn explains(&mut self, event: Sym) {
+        if !event.is_none() { self.draws.push(Well::Event(event)); }
+    }
+
+    fn takes(&mut self, key: Sym, lot: Option<Sym>, item: Sym) {
+        self.draws.extend([Well::Goods(key, item), Well::Return(key)]);
+        self.needs(lot.unwrap_or(NONE));
+    }
+
+    fn gives(&mut self, key: Sym, lot: Option<Sym>, item: Sym) {
+        self.feeds.push(Well::Goods(key, item));
+        self.needs(lot.unwrap_or(NONE));
+    }
+
+    fn level(&mut self) {
+        self.feeds.sort();
+        self.feeds.dedup();
+        self.draws.sort();
+        self.draws.dedup();
+    }
+}

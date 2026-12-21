@@ -395,10 +395,10 @@ class Translator:
                 stage = "contra:register" if not account.startswith("held:") else \
                     {"out": f"stock:deployed:{place[4:]}", "on": f"stock:fitted:{place[3:]}:port"}.get(place.split(":")[0], f"stock:ready:{place}")
                 return f"serial:{base}", stage
-            if account.startswith("held:"):
+            if account.startswith("held:") and account != "held:job":
                 spot = f"escrow.{lot}" if lot in self.orders else f"wip:{base}" if base in self.jobs else place
                 return unit, f"stock:{spot}:{thing}"
-            made = account == "out:spent" and base in self.jobs
+            made = account in ("held:job", "out:spent", "out:lost") and base in self.jobs
             return unit, "contra:received" if account.startswith("in:") else "contra:consumed" if made else "contra:issued"
         fixed = {
             "asset:restricted": "asset:protected" if lot == "protected" else f"asset:escrow:{lot}", "asset:receivable": f"asset:receivable:{lot}",

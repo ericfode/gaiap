@@ -52,7 +52,7 @@ const fn once(code: &'static str, element: Element, line: &'static str, activity
 use Activity::{Financing, Internal, Investing, Operating, Unidentified};
 use Element::{Asset, Custody, Equity, Expense, Held, In, Liability, Operator, Out, Outcome, Register, Revenue, Time};
 
-pub static CHART: [Class; 96] = [
+pub static CHART: [Class; 97] = [
     row("asset:cash", Asset, "cash", Internal, "p"),
     row("asset:restricted", Asset, "restricted", Internal, "plw"),
     row("asset:receivable", Asset, "receivables", Operating, "lw"),
@@ -80,6 +80,7 @@ pub static CHART: [Class; 96] = [
     row("revenue:goods", Revenue, "sales", Operating, "pilqaw"),
     row("revenue:service", Revenue, "services", Operating, "pilqaw"),
     row("revenue:interest", Revenue, "finance-income", Operating, "lqw"),
+    once("revenue:support", Revenue, "support", Operating),
     once("revenue:grant", Revenue, "grants", Operating),
     once("revenue:recovery", Revenue, "recoveries", Operating),
     once("revenue:gain", Revenue, "disposal-gains", Investing),

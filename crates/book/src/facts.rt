@@ -74,7 +74,7 @@ pub fn record(b: &mut Books, e: &Event) -> R<()> {
 }
 
 fn asset(b: &Books, g: &Goods) -> Option<Sym> {
-    match b.lot(g.own.lot) { Some(lot) if lot.shell == PLANT => Some(g.own.lot), _ => None }
+    match b.lot(g.own.lot) { Some(lot) if lot.shell == PLANT && lot.at.item == g.item => Some(g.own.lot), _ => None }
 }
 
 fn vanish(b: &mut Books, pool: &Pool, g: &Goods, units: u64) -> R<()> {
@@ -97,11 +97,8 @@ fn drift(b: &mut Books, cell: u32, amount: u64, found: bool) -> R<()> {
         b.step(amount, gap, cell, Basis::Unexplained, NONE);
         return Ok(());
     }
-    if b.has(cell) < amount {
-        b.short()?;
-        b.step(amount - b.has(cell), gap, cell, Basis::Unexplained, NONE);
-    }
     b.step(amount, cell, gap, Basis::Unexplained, NONE);
+    b.watched.insert(cell);
     Ok(())
 }
 

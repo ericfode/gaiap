@@ -1,11 +1,16 @@
-use ledger::chart::Element;
 use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use tally::split;
 use wire::R;
 use crate::books::{Books, Lot, Pool};
 use crate::event::Event;
-use crate::shape::{Hold, Line, Price};
-use crate::words::{PLANT, SHELLS};
+use crate::shape::{Hold, Line, Price, Sort};
+use crate::words::{PLANT, SHELLS, Table, account};
+
+#[derive(Debug, Clone, Copy)]
+pub enum Sink {
+    Cell(u32),
+    Kind(Dims),
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct End {
@@ -44,7 +49,8 @@ pub fn spend(b: &mut Books, e: &Event) -> R<()> {
     to.extend(back);
     pair(b, from, to)?;
     lower(b, "memo:committed", total)?;
-    due(b, &e.deed.by)
+    due(b, &e.deed.by)?;
+    due(b, &e.deed.back)
 }
 
 pub fn both(b: &mut Books, by: &[Line], back: &[Line]) -> R<(Vec<End>, Vec<End>)> {
@@ -172,12 +178,7 @@ pub fn cover(b: &mut Books, from: End, amount: u64) -> R<()> {
         let open = b.lost(from.gap, from.cell);
         return require(open >= amount, "").map_err(|_| vague(b, from.gap, open));
     }
-    let class = b.j.class(from.cell);
-    if class.element != Element::Asset || class.contra || b.has(from.cell) >= amount { return Ok(()); }
-    b.short()?;
-    let at = b.j.cells[from.cell as usize].at;
-    let gap = b.money("equity:unidentified", at)?;
-    b.step(amount - b.has(from.cell), gap, from.cell, Basis::Unexplained, b.id);
+    b.watched.insert(from.cell);
     Ok(())
 }
 
@@ -186,13 +187,9 @@ fn relieve(b: &mut Books, to: End, amount: u64) -> R<()> {
         let open = b.found(to.gap, to.cell);
         return require(open >= amount, "").map_err(|_| vague(b, to.gap, open));
     }
-    let class = b.j.class(to.cell);
-    if (class.element != Element::Liability && !class.contra) || b.owes(to.cell) >= amount { return Ok(()); }
-    require(!class.contra, "").map_err(|_| format!("The allowance holds only {}. Impair the claim first", b.owes(to.cell)))?;
-    b.short()?;
-    let at = b.j.cells[to.cell as usize].at;
-    let gap = b.money("equity:unidentified", at)?;
-    b.step(amount - b.owes(to.cell), to.cell, gap, Basis::Unexplained, b.id);
+    let bare = b.j.class(to.cell).contra && b.owes(to.cell) < amount;
+    require(!bare, "").map_err(|_| format!("The allowance holds only {}. Impair the claim first", b.owes(to.cell)))?;
+    b.watched.insert(to.cell);
     Ok(())
 }
 
@@ -203,7 +200,7 @@ pub fn aims(b: &Books, into: &[Line]) -> R<Vec<Line>> {
     require(!b.at.lot.is_none(), "Say in into what this was for")?;
     let lot = b.live(b.at.lot)?;
     require(!SHELLS[lot.shell].cost.is_empty(), "Say in into what this was for")?;
-    Ok(vec![Line { account: NONE, word: NONE, to: b.at.lot, price: Price::Silent, weight: None, own: NOWHERE, due: None, of: NONE }])
+    Ok(vec![Line { sort: Sort::Lot, account: NONE, word: NONE, to: b.at.lot, price: Price::Silent, weight: None, own: NOWHERE, due: None, of: NONE }])
 }
 
 pub fn costs(b: &mut Books, into: &[Line], total: u64) -> R<Vec<End>> {
@@ -218,19 +215,50 @@ pub fn costs(b: &mut Books, into: &[Line], total: u64) -> R<Vec<End>> {
 
 pub fn aim(b: &mut Books, line: &Line, item: Sym) -> R<(u32, &'static str, Dims)> {
     let own = b.fill(line.own);
-    if !line.to.is_none() {
+    require(line.sort != Sort::Kind, "Only the cost of a lot goes to its own kind")?;
+    if line.sort == Sort::Lot {
         let cell = feed(b, line.to, line.word)?;
-        return Ok((cell, "out:spent", Dims { lot: line.to, ..own }));
+        let lot = b.live(line.to)?;
+        let used = SHELLS[lot.shell].used;
+        let place = if used == "held:job" { lot.at.place } else { own.place };
+        return Ok((cell, used, Dims { place, lot: line.to, ..own }));
     }
-    let at = Dims { item: line.own.item.or(item).or(own.item), ..own };
-    if line.account.is_none() {
+    if line.sort == Sort::Stock {
         let pool = stocked(b, line)?;
         return Ok((pool.cost, "out:spent", Dims { lot: line.own.lot, ..own }));
     }
+    let at = Dims { item: line.own.item.or(item).or(own.item), ..own };
     let account = b.j.text(line.account).to_string();
     let head = ledger::chart::code(&account);
-    let out = match head { "expense:aid" => "out:given", "expense:waste" | "expense:loss" => "out:lost", _ => "out:used" };
+    let out = match head { "expense:aid" | "equity:distributed" => "out:given", "expense:waste" | "expense:loss" => "out:lost", _ => "out:used" };
     Ok((b.money(&account, at)?, out, at))
+}
+
+pub fn deal(b: &mut Books, pots: &[u32], into: &[Sink], parts: &[u64]) -> R<()> {
+    for (sink, part) in into.iter().zip(parts) {
+        if *part == 0 { continue; }
+        let held: Vec<u64> = pots.iter().map(|pot| b.has(*pot)).collect();
+        for (pot, amount) in pots.iter().zip(split(*part, &held).unwrap_or_default()) {
+            if amount == 0 { continue; }
+            let cell = match sink { Sink::Cell(cell) => *cell, Sink::Kind(at) => kind(b, *pot, *at)? };
+            b.step(amount, *pot, cell, Basis::Allocated, NONE);
+        }
+    }
+    Ok(())
+}
+
+pub fn sinks(b: &mut Books, into: &[Line]) -> R<Vec<Sink>> {
+    let mut out = Vec::new();
+    for line in into { out.push(if line.sort == Sort::Kind { Sink::Kind(b.fill(line.own)) } else { Sink::Cell(aim(b, line, NONE)?.0) }); }
+    Ok(out)
+}
+
+fn kind(b: &mut Books, pot: u32, at: Dims) -> R<u32> {
+    let own = b.j.text(b.j.cells[pot as usize].account).to_string();
+    let word = own.strip_prefix("asset:wip:").unwrap_or("");
+    require(!word.is_empty(), "").map_err(|_| format!("{} collected cost of no stated kind. Say in into where it goes", b.j.text(b.at.lot)))?;
+    let account = account(Table::Cost, word)?;
+    b.money(&account, at)
 }
 
 fn stocked(b: &mut Books, line: &Line) -> R<Pool> {
@@ -266,6 +294,7 @@ pub fn due(b: &mut Books, lines: &[Line]) -> R<()> {
     for line in lines {
         if let Some(time) = line.due {
             let at = b.fill(line.own);
+            require(CLAIMS.contains(&ledger::chart::code(b.j.text(line.account))), "Only a claim or a debt falls due")?;
             require(!at.lot.is_none(), "A claim with a due time needs a lot")?;
             let clock = b.j.names.intern("clock");
             let mark = b.cell(clock, "memo:due", at)?;

@@ -59,8 +59,17 @@ pub struct Plant {
     pub residual: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sort {
+    Account,
+    Stock,
+    Kind,
+    Lot,
+}
+
 #[derive(Debug, Clone)]
 pub struct Line {
+    pub sort: Sort,
     pub account: Sym,
     pub word: Sym,
     pub to: Sym,
@@ -194,7 +203,10 @@ impl Desk<'_> {
         require(to.is_none() || table == Table::Cost, "Only a cost goes to a lot")?;
         let word = if to.is_none() { self.word(row, "as")? } else { self.sym(row, "as")? };
         let text = self.j.text(word).to_string();
-        let account = if word.is_none() || text == "stock" { NONE } else {
+        let sort = if !to.is_none() { Sort::Lot } else if table != Table::Cost { Sort::Account } else {
+            match text.as_str() { "stock" => Sort::Stock, "kind" => Sort::Kind, _ => Sort::Account }
+        };
+        let account = if word.is_none() || sort == Sort::Stock || sort == Sort::Kind { NONE } else {
             let found = account(table, &text)?;
             self.j.names.intern(&found)
         };
@@ -202,7 +214,10 @@ impl Desk<'_> {
         require(price != Price::Unknown && price != Price::Is(0), "Money needs a known positive amount")?;
         let due = amount(row, "dueMs")?;
         require(due != Some(0), "A due time is after zero")?;
-        Ok(Line { account, word, to, price, weight: amount(row, "weight")?, own, due, of: self.sym(row, "of")? })
+        require(due.is_none() || table == Table::Money, "Only a claim or a debt falls due")?;
+        require(price == Price::Silent || row.get("weight").is_none(), "Say an amount or a weight, not both")?;
+        require(row.get("of").is_none() || table == Table::Money, "Only a gap names another event")?;
+        Ok(Line { sort, account, word, to, price, weight: amount(row, "weight")?, own, due, of: self.sym(row, "of")? })
     }
 
     pub fn cash(&mut self, row: &J, open: bool) -> R<Line> {
@@ -212,7 +227,7 @@ impl Desk<'_> {
         require(open || matches!(price, Price::Is(v) if v > 0), "Cash needs a known positive amount")?;
         let word = self.j.names.intern("cash");
         let account = self.j.names.intern("asset:cash");
-        Ok(Line { account, word, to: NONE, price, weight: None, own, due: None, of: NONE })
+        Ok(Line { sort: Sort::Account, account, word, to: NONE, price, weight: None, own, due: None, of: NONE })
     }
 
     pub fn measure(&mut self, row: &J, unit: &str, from: &str, to: &str) -> R<Raw> {

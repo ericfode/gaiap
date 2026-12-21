@@ -7,6 +7,7 @@ use crate::words::{ACTIVITIES, KINDS, Kind, Table, find};
 
 pub struct Event {
     pub id: Sym,
+    pub root: Sym,
     pub kind: usize,
     pub effective: u64,
     pub observed: Option<u64>,
@@ -24,6 +25,7 @@ pub struct Deed {
     pub goods: Vec<Goods>,
     pub used: Vec<Goods>,
     pub plant: Vec<Plant>,
+    pub traded: Vec<Plant>,
     pub services: Vec<Line>,
     pub charges: Vec<Line>,
     pub balances: Vec<Line>,
@@ -84,7 +86,25 @@ pub fn events(text: &str, j: &mut Journal, scope: &Scope) -> R<Vec<Event>> {
         lines.push(line);
     }
     linked(&out, &seen, j)?;
+    let roots = roots(&out, &seen);
+    for e in &mut out {
+        e.root = roots.get(&e.id).copied().unwrap_or(e.id);
+        let d = &mut e.deed;
+        for of in d.goods.iter_mut().chain(&mut d.used).map(|g| &mut g.of) { *of = roots.get(of).copied().unwrap_or(*of); }
+        for of in d.by.iter_mut().chain(&mut d.back).map(|l| &mut l.of) { *of = roots.get(of).copied().unwrap_or(*of); }
+        for of in d.raws.iter_mut().map(|r| &mut r.of) { *of = roots.get(of).copied().unwrap_or(*of); }
+    }
     Ok(out)
+}
+
+fn roots(events: &[Event], seen: &BTreeMap<Sym, usize>) -> BTreeMap<Sym, Sym> {
+    let mut out = BTreeMap::new();
+    for e in events {
+        let mut first = e;
+        while let Some(at) = seen.get(&first.corrects) { first = &events[*at]; }
+        out.insert(e.id, first.id);
+    }
+    out
 }
 
 fn event(j: &mut Journal, scope: &Scope, id: Sym, row: &J) -> R<Event> {
@@ -109,7 +129,7 @@ fn event(j: &mut Journal, scope: &Scope, id: Sym, row: &J) -> R<Event> {
     }
     let at = desk.at;
     let deed = deed(&mut desk, &KINDS[kind], !evidence.is_empty(), row.at("data")?)?;
-    Ok(Event { id, kind, effective, observed, admitted, revision, corrects, evidence, at, deed })
+    Ok(Event { id, root: id, kind, effective, observed, admitted, revision, corrects, evidence, at, deed })
 }
 
 fn evidence(j: &mut Journal, list: &J) -> R<Vec<Sym>> {
@@ -160,12 +180,14 @@ fn deed(desk: &mut Desk, kind: &Kind, proven: bool, data: &J) -> R<Deed> {
     if let Some(v) = data.get("note") { v.text()?; }
     require(!kind.about || !desk.at.lot.is_none(), "").map_err(|_| format!("A {} event names its lot in at", kind.name))?;
     let settles = ["pay", "collect", "apply"].contains(&kind.name);
+    let whole = |v: &J| v.get("units").is_none();
     let mut d = Deed {
         word: word(desk, data)?,
         basis: match data.get("basis") { None => None, Some(v) => Some(Basis::named(v.text()?)?) },
         goods: list(desk, data, "goods", |d, v| d.goods(v))?,
-        used: list(desk, data, "used", |d, v| d.goods(v))?,
+        used: some(desk, data, if kind.name == "buy" { "give" } else { "used" }, |v| kind.name != "buy" || !whole(v), |d, v| d.goods(v))?,
         plant: list(desk, data, "plant", |d, v| d.plant(v))?,
+        traded: some(desk, data, "give", |v| whole(v), |d, v| d.plant(v))?,
         services: list(desk, data, "services", |d, v| d.line(v, Table::Income))?,
         charges: list(desk, data, "charges", |d, v| d.line(v, Table::Cost))?,
         balances: list(desk, data, "balances", |d, v| d.line(v, Table::Money))?,
@@ -189,12 +211,17 @@ fn deed(desk: &mut Desk, kind: &Kind, proven: bool, data: &J) -> R<Deed> {
 }
 
 fn list<T>(desk: &mut Desk, data: &J, key: &str, read: impl Fn(&mut Desk, &J) -> R<T>) -> R<Vec<T>> {
+    some(desk, data, key, |_| true, read)
+}
+
+fn some<T>(desk: &mut Desk, data: &J, key: &str, wanted: impl Fn(&J) -> bool, read: impl Fn(&mut Desk, &J) -> R<T>) -> R<Vec<T>> {
     let mut out = Vec::new();
     if let Some(rows) = data.get(key) {
-        for row in rows.list().map_err(|e| format!("{key}: {e}"))? {
-            out.push(read(desk, row).map_err(|e| format!("{key}: {e}"))?);
+        let rows = rows.list().map_err(|e| format!("{key}: {e}"))?;
+        require(!rows.is_empty(), "").map_err(|_| format!("{key}: an empty list says nothing"))?;
+        for row in rows {
+            if wanted(row) { out.push(read(desk, row).map_err(|e| format!("{key}: {e}"))?); }
         }
-        require(!out.is_empty(), "").map_err(|_| format!("{key}: an empty list says nothing"))?;
     }
     Ok(out)
 }

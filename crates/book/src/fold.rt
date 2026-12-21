@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
+use ledger::chart::Element;
 use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
-use crate::books::{Books, Lot, SHORT, Step};
+use crate::books::{Books, Old, SHORT, Step};
 use crate::event::Event;
 use crate::issue::Issue;
-use crate::words::{KINDS, LAST};
+use crate::order::{Moment, Queue, turn};
+use crate::words::KINDS;
 use crate::{facts, making, money, plant, trade};
 
 pub struct Chain {
@@ -20,20 +22,13 @@ struct Applied {
     chain: usize,
     at: Dims,
     steps: Vec<Step>,
-    saved: Vec<(Sym, Option<Lot>)>,
-}
-
-struct Ties {
-    needs: Vec<Sym>,
-    feeds: bool,
-    ends: Vec<Sym>,
+    saved: Vec<Old>,
 }
 
 pub struct Fold<'a> {
     pub books: Books,
     pub chains: Vec<Chain>,
     events: &'a [Event],
-    ties: Vec<Ties>,
     issue: Issue,
     times: BTreeMap<u64, Vec<usize>>,
     owner: BTreeMap<Sym, usize>,
@@ -44,8 +39,7 @@ pub struct Fold<'a> {
 pub fn run(books: Books, events: &[Event]) -> R<Books> {
     let mut order: Vec<usize> = (0..events.len()).collect();
     order.sort_by_key(|i| (events[*i].admitted, events[*i].effective, events[*i].revision, books.j.text(events[*i].id).to_string()));
-    let ties = events.iter().map(|e| ties(&books, e)).collect();
-    let mut fold = Fold { books, chains: Vec::new(), events, ties, issue: Issue::new(), times: BTreeMap::new(), owner: BTreeMap::new(),
+    let mut fold = Fold { books, chains: Vec::new(), events, issue: Issue::new(), times: BTreeMap::new(), owner: BTreeMap::new(),
         applied: Vec::new(), held: BTreeMap::new() };
     let mut at = 0;
     while at < order.len() {
@@ -59,7 +53,7 @@ pub fn run(books: Books, events: &[Event]) -> R<Books> {
     Ok(fold.books)
 }
 
-impl Fold<'_> {
+impl<'a> Fold<'a> {
     fn batch(&mut self, new: &[usize], now: u64) -> R<()> {
         let mut since = u64::MAX;
         for i in new {
@@ -79,7 +73,7 @@ impl Fold<'_> {
         let known = self.rewind(since);
         let first = self.applied.len();
         let times: Vec<u64> = self.times.range(since..).map(|(time, _)| *time).collect();
-        for time in times { self.instant(time); }
+        for time in times { self.instant(time)?; }
         self.publish(first, known, new, now)
     }
 
@@ -95,64 +89,78 @@ impl Fold<'_> {
         known
     }
 
-    fn instant(&mut self, time: u64) {
-        let mut waiting = self.times.get(&time).cloned().unwrap_or_default();
-        waiting.sort_by_key(|c| self.rank(*c));
-        for chain in &waiting { self.held.remove(chain); }
-        let (mut early, late): (Vec<usize>, Vec<usize>) = waiting.into_iter().partition(|c| self.rank(*c).0 < LAST);
-        self.drain(&mut early);
-        let mut late = late;
-        self.drain(&mut late);
-        for chain in early.into_iter().chain(late) {
-            let why = match self.attempt(chain, false) { Err(why) => why, Ok(()) => continue };
-            self.held.insert(chain, why);
+    fn instant(&mut self, time: u64) -> R<()> {
+        let first = self.applied.len();
+        let mut chains = self.times.get(&time).cloned().unwrap_or_default();
+        chains.sort_by_key(|c| self.books.j.text(self.event(*c).root).to_string());
+        for chain in &chains { self.held.remove(chain); }
+        for now in 0..3 {
+            let group: Vec<usize> = chains.iter().copied().filter(|c| turn(self.event(*c)) == now).collect();
+            if group.len() == 1 { self.alone(group[0]); } else if !group.is_empty() { self.together(group); }
+            self.tills(first)?;
         }
-    }
-
-    fn rank(&self, chain: usize) -> (u8, String) {
-        let e = &self.events[self.chains[chain].event];
-        (KINDS[e.kind].phase, self.books.j.text(e.id).to_string())
-    }
-
-    fn drain(&mut self, waiting: &mut Vec<usize>) {
+        let mut before = usize::MAX;
         loop {
-            let before = waiting.len();
-            let mut left = Vec::new();
-            for (i, chain) in waiting.iter().enumerate() {
-                let feeds = self.awaits(*chain, &left, &waiting[i + 1..]);
-                if feeds || self.attempt(*chain, true).is_err() { left.push(*chain); }
-            }
-            *waiting = left;
-            if waiting.is_empty() { return; }
-            if waiting.len() < before { continue; }
-            match self.forced(waiting) { Some(i) => { waiting.remove(i); } None => return }
+            let left: Vec<usize> = chains.iter().copied().filter(|c| self.held.contains_key(c)).collect();
+            if left.is_empty() || left.len() == before { return Ok(()); }
+            before = left.len();
+            for chain in left { self.alone(chain); }
+            self.tills(first)?;
         }
     }
 
-    fn forced(&mut self, waiting: &[usize]) -> Option<usize> {
-        for patient in [false, true] {
-            for i in 0..waiting.len() {
-                if self.awaits(waiting[i], &waiting[..i], &waiting[i + 1..]) == patient && self.attempt(waiting[i], false).is_ok() { return Some(i); }
+    fn tills(&mut self, first: usize) -> R<()> {
+        for cell in std::mem::take(&mut self.books.watched) {
+            if self.books.overdrawn(cell) == 0 { continue; }
+            let asset = self.books.j.element(cell) == Element::Asset;
+            let draws = |steps: &[Step]| steps.iter().any(|step| cell == if asset { step.from } else { step.to });
+            if let Some(at) = (first..self.applied.len()).rev().find(|at| draws(&self.applied[*at].steps)) {
+                let root = self.event(self.applied[at].chain).root;
+                let steps = self.books.even(root, cell)?;
+                self.applied[at].steps.extend(steps);
             }
         }
-        None
+        Ok(())
     }
 
-    fn awaits(&self, chain: usize, left: &[usize], next: &[usize]) -> bool {
-        let at = self.chains[chain].event;
-        let (lot, mine) = (self.events[at].at.lot, &self.ties[at]);
-        let shares = KINDS[self.events[at].kind].name == "yield";
-        if mine.ends.is_empty() && !shares { return false; }
-        left.iter().chain(next).any(|other| {
-            let other = &self.ties[self.chains[*other].event];
-            mine.ends.iter().any(|lot| other.needs.contains(lot) && !other.ends.contains(lot)) || shares && other.feeds && other.needs.contains(&lot)
-        })
+    fn event(&self, chain: usize) -> &'a Event { &self.events[self.chains[chain].event] }
+
+    fn alone(&mut self, chain: usize) {
+        self.held.remove(&chain);
+        if self.attempt(chain, true).is_ok() { return; }
+        if let Err(why) = self.attempt(chain, false) { self.held.insert(chain, why); }
+    }
+
+    fn together(&mut self, group: Vec<usize>) {
+        let events: Vec<&Event> = group.iter().map(|c| self.event(*c)).collect();
+        let moment = Moment::new(&self.books, &events);
+        let ties = events.iter().map(|e| moment.ties(e)).collect();
+        let mut queue = Queue::new(group, ties);
+        let mut moved = false;
+        loop {
+            let now = match queue.next() { Some(i) => vec![i], None => if moved && queue.retry() { moved = false; continue; } else { queue.circle() } };
+            for i in &now {
+                if self.attempt(queue.chains[*i], true).is_ok() { queue.done(*i); moved = true; } else { queue.defer(*i); }
+            }
+            if !now.is_empty() { continue; }
+            let short = queue.deferred();
+            if short.is_empty() { return; }
+            if let Some(i) = short.iter().copied().find(|i| self.attempt(queue.chains[*i], false).is_ok()) {
+                queue.done(i);
+                moved = true;
+                continue;
+            }
+            for i in short {
+                if let Err(why) = self.attempt(queue.chains[i], false) { self.held.insert(queue.chains[i], why); }
+                queue.done(i);
+            }
+        }
     }
 
     fn attempt(&mut self, chain: usize, strict: bool) -> R<()> {
-        let e = &self.events[self.chains[chain].event];
+        let e = self.event(chain);
         let basis = e.deed.basis.unwrap_or(if e.evidence.is_empty() { Basis::Asserted } else { Basis::Observed });
-        self.books.start(e.id, e.at, basis, strict);
+        self.books.start(e.root, e.at, basis, strict);
         let done = act(&mut self.books, e);
         let steps = std::mem::take(&mut self.books.steps);
         let saved = std::mem::take(&mut self.books.saved);
@@ -184,40 +192,12 @@ impl Fold<'_> {
 
     fn settled(&self) -> R<()> {
         for (chain, why) in &self.held {
-            let e = &self.events[self.chains[*chain].event];
+            let e = self.event(*chain);
             let text = if why == SHORT { "waits for goods or money that never came" } else { why.as_str() };
             return Err(format!("{}: {text}", self.books.j.text(e.id)));
         }
         Ok(())
     }
-}
-
-fn ties(b: &Books, e: &Event) -> Ties {
-    let d = &e.deed;
-    let kind = &KINDS[e.kind];
-    let purse = b.j.names.find("asset:restricted").unwrap_or(NONE);
-    let always = ["begin", "amend", "wear", "yield", "close"].contains(&kind.name);
-    let unsaid = ["use", "spend"].contains(&kind.name) && d.into.is_empty();
-    let mut needs = Vec::new();
-    if always || unsaid { needs.push(e.at.lot); }
-    for line in d.into.iter().chain(&d.charges) { needs.extend([line.to, line.own.lot]); }
-    for line in d.by.iter().chain(&d.back) {
-        if line.account == purse { needs.push(line.own.lot.or(e.at.lot)); }
-    }
-    needs.extend(d.cash.iter().map(|line| line.own.lot));
-    for hold in d.goods.iter().map(|g| &g.hold).chain([&d.from, &d.to]) {
-        if let Some(hold) = hold { needs.push(hold.lot); }
-    }
-    needs.extend(d.plant.iter().map(|p| p.lot));
-    for raw in &d.raws { needs.extend([raw.from.1.lot, raw.to.1.lot]); }
-    needs.retain(|lot| !lot.is_none());
-    let ends = match kind.name {
-        "close" => vec![e.at.lot],
-        "yield" => if d.last { vec![e.at.lot] } else { Vec::new() },
-        "sell" | "lose" => d.plant.iter().map(|p| p.lot).collect(),
-        _ => Vec::new(),
-    };
-    Ties { needs, feeds: kind.phase < 5, ends }
 }
 
 fn act(b: &mut Books, e: &Event) -> R<()> {
