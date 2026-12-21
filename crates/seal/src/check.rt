@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use digest::shown::{Shown, Slot, shown};
-use digest::tree::{Node, Opened, grow, rebuild};
+use digest::tree::{Node, Opened, ahead, grow, rebuild};
 use ledger::chart::{CHART, class, fits};
 use ledger::model::{BASES, Entry, Journal, valid};
 use ledger::read::natural;
@@ -9,6 +9,7 @@ use crate::books::{CELL, LINE, UNIT, outer, post};
 use crate::canon::{Canon, HEAD, STEP, Stage, canon, cell, chart, end, known, line, named, stage};
 use crate::face::Seen;
 use crate::head::{self, Head};
+use crate::sample::moved;
 use crate::show;
 use crate::words::{hash, node, nodes, place};
 
@@ -17,6 +18,15 @@ pub struct Row {
     pub line: String,
     pub cell: String,
     pub node: Node,
+}
+
+pub struct Span {
+    pub path: String,
+    pub from: u128,
+    pub to: u128,
+    pub entry: usize,
+    pub step: usize,
+    pub side: u8,
 }
 
 pub struct Full {
@@ -36,6 +46,7 @@ pub struct Checked {
     pub full: BTreeMap<usize, Full>,
     pub seen: BTreeMap<usize, Seen>,
     pub posted: bool,
+    pub spans: Vec<Span>,
     growth: Option<Vec<Node>>,
 }
 
@@ -50,6 +61,7 @@ struct Walk<'a> {
     lines: Vec<Row>,
     cells: Vec<Row>,
     units: Vec<String>,
+    spans: Vec<Span>,
 }
 
 pub fn check(text: &str) -> R<Checked> {
@@ -65,12 +77,12 @@ pub fn check(text: &str) -> R<Checked> {
     let (mut full, mut seen) = (BTreeMap::new(), BTreeMap::new());
     if !doc.at("journal")?.is_null() { entries(doc.at("journal")?, &head, &mut journal, &mut full, &mut seen)?; }
     let books = doc.at("books")?;
-    let mut walk = Walk { journal: &journal, full: &full, used: BTreeSet::new(), lines: Vec::new(), cells: Vec::new(), units: Vec::new() };
+    let mut walk = Walk::new(&journal, &full);
     if !books.is_null() { walk.books(books, &head)?; }
     let posted = !walk.used.is_empty();
     if posted { walk.complete()?; }
-    let (lines, cells, units) = (walk.lines, walk.cells, walk.units);
-    Ok(Checked { head, alone: false, lines, cells, units, journal, full, seen, posted, growth: None })
+    let (lines, cells, units, spans) = (walk.lines, walk.cells, walk.units, walk.spans);
+    Ok(Checked { head, alone: false, lines, cells, units, journal, full, seen, posted, spans, growth: None })
 }
 
 fn sealed(doc: &J) -> R<Checked> {
@@ -80,15 +92,20 @@ fn sealed(doc: &J) -> R<Checked> {
     let head = Head::read(doc)?;
     let journal = Journal::new(&head.entity, &head.source, &head.epoch);
     let full = BTreeMap::new();
-    let mut walk = Walk { journal: &journal, full: &full, used: BTreeSet::new(), lines: Vec::new(), cells: Vec::new(), units: Vec::new() };
+    let mut walk = Walk::new(&journal, &full);
     walk.books(doc.at("books")?, &head)?;
     let growth = if doc.at("growth")?.is_null() { None } else { Some(nodes(doc, "growth")?) };
     if growth.is_some() != head.prior.is_some() { return Err("A seal names a prior seal exactly when it carries growth nodes".to_string()); }
     let (lines, cells, units) = (walk.lines, walk.cells, walk.units);
-    Ok(Checked { head, alone: true, lines, cells, units, journal, full, seen: BTreeMap::new(), posted: false, growth })
+    Ok(Checked { head, alone: true, lines, cells, units, journal, full, seen: BTreeMap::new(), posted: false, spans: Vec::new(), growth })
 }
 
 impl Checked {
+    pub fn line(&self, path: &Option<String>) -> Option<&Node> {
+        let (unit, line) = path.as_ref()?.split_once('|')?;
+        self.lines.iter().find(|x| x.unit == unit && x.line == line).map(|x| &x.node)
+    }
+
     pub fn follows(&self, prior: &Checked) -> R<()> {
         if !self.alone || !prior.alone { return Err("The chain of seals is checked on two gaiap-seal/1 files".to_string()); }
         let (now, old) = (&self.head, &prior.head);
@@ -199,6 +216,10 @@ fn proper(index: usize, moves: usize, value: &str) -> bool {
 }
 
 impl<'a> Walk<'a> {
+    fn new(journal: &'a Journal, full: &'a BTreeMap<usize, Full>) -> Walk<'a> {
+        Walk { journal, full, used: BTreeSet::new(), lines: Vec::new(), cells: Vec::new(), units: Vec::new(), spans: Vec::new() }
+    }
+
     fn books(&mut self, row: &J, head: &Head) -> R<()> {
         row.only(&["opened", "shut"])?;
         let root = self.level(row, UNIT, "", "", head.units)?;
@@ -206,16 +227,26 @@ impl<'a> Walk<'a> {
     }
 
     fn level(&mut self, row: &J, kind: u8, unit: &str, line: &str, count: usize) -> R<Node> {
-        let mut opened = Vec::new();
+        let (mut opened, mut starts) = (Vec::new(), Vec::new());
         let mut last = String::new();
         for child in row.at("opened")?.list()? {
             let at = place(child, "at")?;
             let name = child.at("name")?.text()?;
             if !opened.is_empty() && last.as_str() >= name { return Err(format!("{name} is not in the sealed order after {last}")); }
             last = name.to_string();
+            starts.push(self.spans.len());
             opened.push(Opened { at, node: self.group(child, kind, unit, line, name)? });
         }
-        fill(count, &opened, &nodes(row, "shut")?, if kind == UNIT { "the units" } else { unit })
+        let shut = nodes(row, "shut")?;
+        let whole = fill(count, &opened, &shut, if kind == UNIT { "the units" } else { unit })?;
+        if kind == CELL {
+            starts.push(self.spans.len());
+            for (i, sums) in before(count, &opened, &shut)?.iter().enumerate() {
+                let more = moved(sums)?;
+                for span in &mut self.spans[starts[i]..starts[i + 1]] { (span.from, span.to) = (plus(span.from, more)?, plus(span.to, more)?); }
+            }
+        }
+        Ok(whole)
     }
 
     fn group(&mut self, row: &J, kind: u8, unit: &str, line: &str, name: &str) -> R<Node> {
@@ -241,7 +272,7 @@ impl<'a> Walk<'a> {
     }
 
     fn posts(&mut self, row: &J, unit: &str, group: &str, name: &str, parts: usize) -> R<Node> {
-        let mut opened = Vec::new();
+        let (mut opened, mut ends) = (Vec::new(), Vec::new());
         for child in row.at("opened")?.list()? {
             child.only(&["at", "entry", "move", "side"])?;
             let (at, entry, step) = (place(child, "at")?, place(child, "entry")?, place(child, "move")?);
@@ -254,8 +285,16 @@ impl<'a> Walk<'a> {
             if !right { return Err(format!("{}: move {step} is booked under {unit} {group} {name}, not where the entry says", own.form.slots[0])); }
             if !self.used.insert((entry, step, side)) { return Err(format!("{}: move {step} is booked twice", own.form.slots[0])); }
             opened.push(Opened { at, node: post(entry, step, side, &own.form, &own.key, own.stage, m.amount).node() });
+            ends.push((entry, step, side));
         }
-        fill(parts, &opened, &nodes(row, "shut")?, name)
+        let shut = nodes(row, "shut")?;
+        let whole = fill(parts, &opened, &shut, name)?;
+        for (i, sums) in before(parts, &opened, &shut)?.iter().enumerate() {
+            let from = moved(sums)?;
+            let (entry, step, side) = ends[i];
+            self.spans.push(Span { path: format!("{unit}|{group}"), from, to: plus(from, moved(&opened[i].node.sums)?)?, entry, step, side });
+        }
+        Ok(whole)
     }
 
     fn complete(&self) -> R<()> {
@@ -275,6 +314,12 @@ impl<'a> Walk<'a> {
 fn fill(count: usize, opened: &[Opened], shut: &[Node], what: &str) -> R<Node> {
     rebuild(count, opened, shut).ok_or_else(|| format!("{what}: the opened and closed parts do not make one tree of {count}, or their sums pass 2^128"))
 }
+
+fn before(count: usize, opened: &[Opened], shut: &[Node]) -> R<Vec<[u128; 5]>> {
+    ahead(count, opened, shut).ok_or_else(|| "The sums pass 2^128".to_string())
+}
+
+fn plus(one: u128, other: u128) -> R<u128> { one.checked_add(other).ok_or_else(|| "The sums pass 2^128".to_string()) }
 
 fn titled(kind: u8, unit: &str, line: &str, name: &str) -> R<()> {
     let aside = line == "undated" || line == "later";

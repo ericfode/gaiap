@@ -56,6 +56,9 @@ tree-root-size leaves = length leaves.now
 abbrev pub tree-read-size {𝓁} : given.tree-read-size-type {𝓁}
 tree-read-size from count opened shut = count
 
+abbrev pub tree-pass-size {𝓁} : given.tree-pass-size-type {𝓁}
+tree-pass-size from count opened shut sums out = count
+
 abbrev pub tree-lengthen-size {𝓁} : given.tree-lengthen-size-type {𝓁}
 tree-lengthen-size old count nodes = count
 

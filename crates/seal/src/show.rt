@@ -9,6 +9,7 @@ use crate::face::{deals, facing};
 use crate::head::Head;
 use crate::make::Made;
 use crate::paths::gaps;
+use crate::sample::moved;
 use crate::words::{count, hex, show, show_all};
 
 pub const FORMAT: &str = "gaiap-disclosure/1";
@@ -147,6 +148,29 @@ fn pick_cell_in<'a, 'b>(units: &'a [Group], unit: &str, line: &str, cell: &str, 
     let c = find(cells, cell)?;
     let pick = picks.entry(u).or_default().below.entry(l).or_default().below.entry(c).or_default();
     Ok((&cells[c], pick))
+}
+
+pub fn line_of<'a>(units: &'a [Group], path: &str) -> R<&'a Group> {
+    let (unit, name) = path.split_once('|').ok_or_else(|| format!("{path}: a line is unit|element/line"))?;
+    let lines = below(&units[find(units, unit)?]);
+    Ok(&lines[find(lines, name)?])
+}
+
+pub fn holders(line: &Group, numbers: &[u64]) -> R<BTreeSet<usize>> {
+    let mut out = BTreeSet::new();
+    let (mut from, mut next) = (0u128, 0);
+    for cell in below(line) {
+        if let Below::Posts(posts) = &cell.below {
+            for post in posts {
+                from += moved(&post.node().sums)?;
+                while next < numbers.len() && (numbers[next] as u128) < from {
+                    out.insert(post.entry as usize);
+                    next += 1;
+                }
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn pick_line(units: &[Group], unit: &str, line: &str, picks: &mut BTreeMap<usize, Pick>) -> R<()> {

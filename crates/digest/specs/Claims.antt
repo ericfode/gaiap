@@ -127,3 +127,20 @@ Settled result count opened shut =
     rebuilt count others closed ≡ some node →
     Apart (HashedReading (shape count) 0 opened shut) (HashedReading (shape count) 0 others closed) →
     Agree opened others
+
+abbrev pub Level : List ℕ → ℕ → List Node → Type 0
+Level sums at leaves = (i : ℕ) → get_or sums i 0 ≡ total i (take at leaves)
+
+abbrev pub Behind : List Node → List Opened → List (List ℕ) → Type 0
+Behind leaves [] [] = Unit {0}
+Behind leaves [] (_ ∷ _) = ⊥
+Behind leaves (_ ∷ _) [] = ⊥
+Behind leaves (next ∷ rest) (sums ∷ others) = Level sums next.at leaves × Behind leaves rest others
+
+abbrev pub Before : Option (List (List ℕ)) → ℕ → List Opened → List Node → Type 0
+Before result count opened shut =
+    (found : List (List ℕ)) → result ≡ some found →
+    (node : Node) → rebuilt count opened shut ≡ some node →
+    (leaves : List Node) → AllSized leaves → length leaves ≡ count → root leaves ≡ some node →
+    Apart (HashedBuilding (shape count) leaves) (HashedReading (shape count) 0 opened shut) →
+    Behind leaves opened found

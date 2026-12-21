@@ -57,6 +57,20 @@ pub fn grow(old: usize, count: usize, nodes: &[Node]) -> Option<(Node, Node)>
     if nodes.len() == 0 { Some(both) } else { None }
 }
 
+pub fn ahead(count: usize, opened: &[Opened], shut: &[Node]) -> Option<Vec<[u128; 5]>>
+    ensures { result ≡ specs.ahead count opened.now shut.now }
+    ensures before { specs.Before result count opened.now shut.now }
+{
+    if count == 0 {
+        return None;
+    }
+    let mut opened = opened;
+    let mut shut = shut;
+    let mut out = Vec::new();
+    pass(0, count, &mut opened, &mut shut, [0; 5], &mut out)?;
+    Some(out)
+}
+
 pub fn join(left: &Node, right: &Node) -> Option<Node>
     ensures { result ≡ specs.joined left.now right.now }
 {
@@ -84,6 +98,34 @@ fn read(from: usize, count: usize, opened: &mut &[Opened], shut: &mut &[Node]) -
     let left = read(from, size, opened, shut)?;
     let right = read(from + size, count - size, opened, shut)?;
     join(&left, &right)
+}
+
+fn pass(
+    from: usize,
+    count: usize,
+    opened: &mut &[Opened],
+    shut: &mut &[Node],
+    sums: [u128; 5],
+    out: &mut Vec<[u128; 5]>,
+) -> Option<[u128; 5]>
+    requires { 1 ≤ count × from + count < 2 ^ 64 }
+    ensures {
+        specs.passed_on result opened.new.now shut.new.now out.new
+        ≡ specs.passing (specs.shape count) from opened.old.now shut.old.now sums out.old
+    }
+{
+    if !near(from + count, *opened) {
+        let node = first(shut)?;
+        return added(&sums, &node.sums);
+    }
+    if count == 1 {
+        let node = seen(from, opened)?;
+        out.push(sums);
+        return added(&sums, &node.sums);
+    }
+    let size = half(count);
+    let middle = pass(from, size, opened, shut, sums, out)?;
+    pass(from + size, count - size, opened, shut, middle, out)
 }
 
 fn near(limit: usize, opened: &[Opened]) -> bool

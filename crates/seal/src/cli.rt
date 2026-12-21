@@ -11,7 +11,7 @@ use crate::make::{Made, made, order};
 use crate::pair::{self, pair};
 use crate::paths::growth;
 use crate::sample::{self, Terms, drawn, terms};
-use crate::show::{Pick, Wish, books, disclosure, everything};
+use crate::show::{Pick, Wish, books, disclosure, everything, holders, line_of};
 use crate::totals;
 use crate::words::{count, hash, hex, show_all};
 
@@ -19,15 +19,15 @@ const USAGE: &str = "Use one of
   seal JOURNAL POLICY --secret FILE [--statement FILE] [--prior SEAL] [--open UNIT|all]...
   seal --disclose [ENTRY]... --from JOURNAL --seal SEAL --secret FILE [--postings] [--cell CELL]... [--line LINE]...
   seal --disclose [ENTRY]... --face PARTY --from JOURNAL --seal SEAL --secret FILE [--parties]
-  seal --disclose --beacon HEX --share 1/20 --confidence 19/20 --from JOURNAL --seal SEAL --secret FILE
-  seal --check FILE... [--seal SEAL|HEX] [--statement FILE] [--prior SEAL] [--beacon HEX --share 1/20 --confidence 19/20]
+  seal --disclose --beacon HEX --share 1/20 --confidence 19/20 [--by LINE] --from JOURNAL --seal SEAL --secret FILE
+  seal --check FILE... [--seal SEAL|HEX] [--statement FILE] [--prior SEAL] [--beacon HEX --share 1/20 --confidence 19/20 [--by LINE]]
   seal --match A B [--within MS] [--names B_IN_A,A_IN_B]
-  seal --draw SEAL --beacon HEX --share 1/20 --confidence 19/20
+  seal --draw SEAL --beacon HEX --share 1/20 --confidence 19/20 [--by LINE]
   seal --canon JOURNAL [ENTRY]
   seal --hash FILE...
   seal --unpack FILE.gz";
-const VALUED: [&str; 14] = ["--secret", "--statement", "--prior", "--open", "--from", "--seal", "--face", "--cell", "--line", "--beacon", "--share",
-    "--confidence", "--within", "--names"];
+const VALUED: [&str; 15] = ["--secret", "--statement", "--prior", "--open", "--from", "--seal", "--face", "--cell", "--line", "--beacon", "--share",
+    "--confidence", "--by", "--within", "--names"];
 
 struct Given {
     plain: Vec<String>,
@@ -70,8 +70,8 @@ impl Given {
     fn many(&self, key: &str) -> Vec<String> { self.options.get(key).cloned().unwrap_or_default() }
 
     fn terms(&self) -> R<Option<Terms>> {
-        if !["--beacon", "--share", "--confidence"].iter().any(|key| self.options.contains_key(*key)) { return Ok(None); }
-        Ok(Some(terms(self.must("--beacon")?, self.must("--share")?, self.must("--confidence")?)?))
+        if !["--beacon", "--share", "--confidence", "--by"].iter().any(|key| self.options.contains_key(*key)) { return Ok(None); }
+        Ok(Some(terms(self.must("--beacon")?, self.must("--share")?, self.must("--confidence")?, self.one("--by"))?))
     }
 }
 
@@ -84,7 +84,7 @@ pub fn cli(args: &[String]) -> R<String> {
     match first {
         "--disclose" => page(disclose(&given)?),
         "--check" => {
-            given.only(&["--seal", "--statement", "--prior", "--beacon", "--share", "--confidence"], "")?;
+            given.only(&["--seal", "--statement", "--prior", "--beacon", "--share", "--confidence", "--by"], "")?;
             plain(1, usize::MAX)?;
             page(verify_all(&given)?)
         }
@@ -94,11 +94,11 @@ pub fn cli(args: &[String]) -> R<String> {
             page(matched(&given)?)
         }
         "--draw" => {
-            given.only(&["--beacon", "--share", "--confidence"], "")?;
+            given.only(&["--beacon", "--share", "--confidence", "--by"], "")?;
             plain(1, 1)?;
-            let head = check(&text(&given.plain[0])?)?.head;
-            let own = terms(given.must("--beacon")?, given.must("--share")?, given.must("--confidence")?)?;
-            page(sample::show(&head, &own, &drawn(&head, &own)?))
+            let own = checked(&given.plain[0])?;
+            let terms = terms(given.must("--beacon")?, given.must("--share")?, given.must("--confidence")?, given.one("--by"))?;
+            page(sample::show(&own.head, &terms, &drawn(&own.head, &terms, own.line(&terms.line))?))
         }
         "--canon" => {
             given.only(&[], "")?;
@@ -182,7 +182,7 @@ fn document(own: &Made, head: &Head, open: &BTreeSet<String>, prior: Option<&Che
 
 fn disclose(given: &Given) -> R<J> {
     let wide = given.one("--face").is_none();
-    if wide { given.only(&["--from", "--seal", "--secret", "--cell", "--line", "--beacon", "--share", "--confidence"], "--postings")?; }
+    if wide { given.only(&["--from", "--seal", "--secret", "--cell", "--line", "--beacon", "--share", "--confidence", "--by"], "--postings")?; }
     else { given.only(&["--from", "--seal", "--secret", "--face"], "--parties")?; }
     let j = ledger::read::journal(&text(given.must("--from")?)?)?;
     let head = checked(given.must("--seal")?)?.head;
@@ -199,7 +199,11 @@ fn disclose(given: &Given) -> R<J> {
         if places.is_empty() { return Err(format!("No sealed entry names {name}")); }
     }
     let terms = given.terms()?;
-    if let Some(own) = &terms { places.extend(drawn(&head, own)?); }
+    if let Some(terms) = &terms {
+        let line = match &terms.line { None => None, Some(path) => Some(line_of(&own.units, path)?) };
+        let draw = drawn(&head, terms, line.map(|x| &x.inner))?;
+        match line { None => places.extend(draw.numbers.iter().map(|x| *x as usize)), Some(line) => places.extend(holders(line, &draw.numbers)?) }
+    }
     with_corrections(&j, &own, &mut places);
     let wish = Wish { places: places.into_iter().collect(), face: party, names: given.marks.contains("--parties"),
         postings: given.marks.contains("--postings") || terms.is_some(), cells: given.many("--cell"), lines: given.many("--line") };
@@ -259,18 +263,18 @@ fn verify(given: &Given, path: &str) -> R<J> {
         own.follows(&checked(file)?)?;
         done.push("prior");
     }
-    let mut draw = J::Null;
+    let (mut draw, mut found) = (J::Null, Vec::new());
     if let Some(terms) = given.terms()? {
-        let places = drawn(head, &terms)?;
-        for at in &places { if !own.full.contains_key(at) || !own.posted { return Err(format!("The drawn entry at place {at} is not disclosed with its postings")); } }
-        draw = sample::show(head, &terms, &places);
+        let numbers = drawn(head, &terms, own.line(&terms.line))?;
+        found = sample::found(&own, &terms, &numbers)?;
+        draw = sample::show(head, &terms, &numbers);
         done.push("draw");
     }
     let mut out = vec![("format", s("gaiap-check/1")), ("checked", J::Arr(done.into_iter().map(s).collect()))];
     out.push(("seal", obj(head.show())));
     out.push(("units", obj(vec![("sealed", count(head.units)), ("opened", J::Arr(own.units.iter().map(|x| s(x)).collect()))])));
     let rows = |list: &Vec<crate::check::Row>| -> R<J> { Ok(J::Arr(list.iter().map(totals::show).collect::<R<Vec<J>>>()?)) };
-    out.extend([("lines", rows(&own.lines)?), ("cells", rows(&own.cells)?), ("entries", J::Arr(entries(&own))), ("draw", draw)]);
+    out.extend([("lines", rows(&own.lines)?), ("cells", rows(&own.cells)?), ("entries", J::Arr(entries(&own))), ("draw", draw), ("found", J::Arr(found))]);
     Ok(obj(out))
 }
 

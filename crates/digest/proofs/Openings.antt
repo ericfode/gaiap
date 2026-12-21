@@ -8,7 +8,7 @@ from Rattle.digest.specs.Claims use
     After, AllSized, Apart, Found, HashedBuilding, HashedReading, Joins, Placed, Sized, amount, nodes_of, total
 from Rattle.digest.specs.Sha256 use sha256
 from Rattle.digest.specs.Tree use
-    Node, Opened, Shape, built, first, first_at, fork, is_near, joined, leaf_count, pair_bytes, reading, tip
+    Node, Opened, Shape, built, first, first_at, fork, is_near, joined, leaf_count, pair_bytes, reading, tip, when_done
 from native.Bool use eqb
 from native.List use drop, get_elem?, length, take, take-append-drop
 from std.Bool use Bool, cond, false, true
@@ -128,3 +128,9 @@ after found Holds same holds = rw same holds
 pub joins : (one other : Option Node) {left right : Node} → one ≡ some left → other ≡ some right →
     Joins one other (pair_bytes left right)
 joins one other first second = rw (first, second) refl
+
+pub nothing_left : (found : Option Found) {node : Node} → when_done found ≡ some node → found ≡ some (node, [], [])
+nothing_left none same = absurd grind_qf
+nothing_left (some (node, [], [])) same = cc
+nothing_left (some (_, [], _ ∷ _)) same = absurd grind_qf
+nothing_left (some (_, _ ∷ _, _)) same = absurd grind_qf

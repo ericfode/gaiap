@@ -34,3 +34,13 @@ gaiap seal --disclose --share 1/4 --confidence 4/5 \
 gaiap seal --check auditor-sees.json --seal seal.json --share 1/4 --confidence 4/5 \
   --beacon 57ffdb61e1e11a260568022201ca52bad355d8dcfdab2cab4fb5e8c904cf0557
 ```
+
+```sh
+gaiap seal --draw seal.json --by "cr|revenue/sales" --share 1/4 --confidence 4/5 \
+  --beacon 57ffdb61e1e11a260568022201ca52bad355d8dcfdab2cab4fb5e8c904cf0557 > draw-sales.json
+gaiap seal --disclose --by "cr|revenue/sales" --share 1/4 --confidence 4/5 \
+  --beacon 57ffdb61e1e11a260568022201ca52bad355d8dcfdab2cab4fb5e8c904cf0557 \
+  --from journal.ndjson --seal seal.json --secret lantern.secret > auditor-sales.json
+gaiap seal --check auditor-sales.json --seal seal.json --by "cr|revenue/sales" --share 1/4 --confidence 4/5 \
+  --beacon 57ffdb61e1e11a260568022201ca52bad355d8dcfdab2cab4fb5e8c904cf0557
+```

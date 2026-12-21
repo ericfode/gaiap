@@ -320,6 +320,24 @@ class Book:
         journal = {"entries": rows, "shut": [show(x) for x in gaps(self.leaves, places)]} if places else None
         return {"format": SHOWN, "seal": head, "journal": journal, "books": books(self.units, picks) if picks else None}
 
+    def amounts(self, path):
+        held = []
+        for place, step, side in self.listing():
+            unit, line, cell = self.path(place, step, side)
+            if f"{unit}|{line}" == path and self.stages[place] in ("during", "undated"):
+                held.append((cell.encode(), place, step, side, self.entries[place].moves[step][1]))
+        return sorted(held)
+
+    def holders(self, path, numbers):
+        found = []
+        for number in numbers:
+            start = 0
+            for _, place, step, side, size in self.amounts(path):
+                if start <= number < start + size:
+                    found.append((place, step, side))
+                start += size
+        return found
+
     def with_corrections(self, places):
         chosen = set(places)
         at = {e.id: place for place, e in enumerate(self.entries)}

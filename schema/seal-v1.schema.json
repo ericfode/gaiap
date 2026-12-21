@@ -684,7 +684,8 @@
         "lines",
         "cells",
         "entries",
-        "draw"
+        "draw",
+        "found"
       ],
       "properties": {
         "format": {
@@ -900,6 +901,44 @@
               "type": "null"
             }
           ]
+        },
+        "found": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "number",
+              "entry",
+              "move",
+              "side"
+            ],
+            "properties": {
+              "number": {
+                "$ref": "#/$defs/count"
+              },
+              "entry": {
+                "$ref": "#/$defs/name"
+              },
+              "move": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/count"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "side": {
+                "enum": [
+                  "from",
+                  "to",
+                  null
+                ]
+              }
+            }
+          }
         }
       }
     },
@@ -1006,12 +1045,13 @@
         "format",
         "seal",
         "beacon",
-        "entries",
+        "by",
+        "among",
         "share",
         "atLeastFalse",
         "confidence",
         "size",
-        "places"
+        "drawn"
       ],
       "properties": {
         "format": {
@@ -1023,7 +1063,11 @@
         "beacon": {
           "$ref": "#/$defs/hash"
         },
-        "entries": {
+        "by": {
+          "type": "string",
+          "description": "entries, or a line as unit|element/line, whose amounts moved in the period are drawn"
+        },
+        "among": {
           "$ref": "#/$defs/positive"
         },
         "share": {
@@ -1038,7 +1082,7 @@
         "size": {
           "$ref": "#/$defs/positive"
         },
-        "places": {
+        "drawn": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/count"

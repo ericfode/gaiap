@@ -3,18 +3,19 @@ mod Claims ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 use Rattle.digest.crate.needs as needs
+from Rattle.digest.crate.proofs.Ahead use ahead_before
 from Rattle.digest.crate.proofs.Agreement use reading_rising, readings_agree
 from Rattle.digest.crate.proofs.Growth use front_of, grown_same
 from Rattle.digest.crate.proofs.Joins use built_amount, either_way
 from Rattle.digest.crate.proofs.Members use built_same, reading_placed
-from Rattle.digest.crate.proofs.Openings use reading_amount
+from Rattle.digest.crate.proofs.Openings use nothing_left, reading_amount
 from Rattle.digest.crate.proofs.Shapes use leaves_of_shape
 from Rattle.digest.crate.proofs.Tree use tree-root-returns, tree-root-returns-then-len-eq1
 from Rattle.digest.specs.Claims use
     Accounts, AllSized, Alone, Covers, Extends, Found, HashedInAll, Members, Ordered, Settled, Sized, amount, nodes_of,
     total
 from Rattle.digest.specs.Tree use
-    Node, Opened, all_fit, built, growing, grown, leaf_count, reading, rebuilt, root, shape, when_done, when_empty
+    Node, Opened, all_fit, built, growing, grown, leaf_count, reading, rebuilt, root, shape, when_empty
 from native.Bool use ltb
 from native.List use get_elem?, length
 from std.Bool use cond, false, true, ◌&&◌
@@ -58,12 +59,6 @@ root_alone : (leaves : List Node) (result : Option Node) → AllSized leaves →
 root_alone leaves result sized is node found others settled size made apart =
     built_same (shape (length leaves)) leaves others sized settled (sym is ∙ found)
         (ap (λ n. built (shape n) others) (sym size) ∙ made) apart
-
-nothing_left : (found : Option Found) {node : Node} → when_done found ≡ some node → found ≡ some (node, [], [])
-nothing_left none same = absurd grind_qf
-nothing_left (some (node, [], [])) same = cc
-nothing_left (some (_, [], _ ∷ _)) same = absurd grind_qf
-nothing_left (some (_, _ ∷ _, _)) same = absurd grind_qf
 
 rebuilt_accounts : (count : ℕ) (opened : List Opened) (shut : List Node) (result : Option Node) →
     result ≡ rebuilt count opened shut → Accounts result opened shut
@@ -172,6 +167,18 @@ tree-rebuild-returns-clause-members known =
         (sized_every known.args.shut.now known.ranges.shut-items-hash-length known.ranges.shut-items-sums-length
             known.ranges.shut-items-sums-items)
         (tree-rebuild-returns known)
+
+pub tree-ahead-returns {𝓁} : needs.tree-ahead-returns-goal {𝓁}
+tree-ahead-returns known = grind_qf
+
+pub tree-ahead-returns-clause-before {𝓁} : needs.tree-ahead-returns-clause-before-goal {𝓁}
+tree-ahead-returns-clause-before known =
+    ahead_before known.args.count known.args.opened.now known.args.shut.now _
+        (sized_opened known.args.opened.now known.ranges.opened-items-node-hash-length
+            known.ranges.opened-items-node-sums-length known.ranges.opened-items-node-sums-items)
+        (sized_every known.args.shut.now known.ranges.shut-items-hash-length known.ranges.shut-items-sums-length
+            known.ranges.shut-items-sums-items)
+        (tree-ahead-returns known)
 
 pub tree-grow-returns {𝓁} : needs.tree-grow-returns-goal {𝓁}
 tree-grow-returns known = grind_qf
