@@ -1,0 +1,40 @@
+from Rattle.tally.specs.Books use
+    Closes, PerCell, Placed, between, closed, given, received, settled, tallied, upto
+from Rattle.tally.types use books-Dated as Dated, books-Move as Move
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use length, ℤ, ◌↔◌
+from RattleIntegers.Proofs.Integer use integers
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+pub upto-parts : (end : Move → ℕ) (cell since until : ℕ) (moves : List Dated)
+    → since ≤ until
+    → tallied end cell (upto until moves) ≡ tallied end cell (upto since moves) + tallied end cell (between since until moves)
+upto-parts end cell since until [] later = refl
+upto-parts end cell since until (dated ∷ moves) later = grind (upto-parts end cell since until moves later)
+
+pub between-parts : (end : Move → ℕ) (cell since middle until : ℕ) (moves : List Dated)
+    → since ≤ middle
+    → middle ≤ until
+    → tallied end cell (between since until moves)
+      ≡ tallied end cell (between since middle moves) + tallied end cell (between middle until moves)
+between-parts end cell since middle until [] early late = refl
+between-parts end cell since middle until (dated ∷ moves) early late =
+    grind (between-parts end cell since middle until moves early late)
+
+pub upto-placed : (count since until : ℕ) (moves : List Dated)
+    → since ≤ until
+    → Placed count (upto until moves) ↔ (Placed count (upto since moves) × Placed count (between since until moves))
+upto-placed count since until [] later = grind
+upto-placed count since until (dated ∷ moves) later = grind (upto-placed count since until moves later)
+
+pub rolled : (moves : List Dated) (cells opening : List ℤ) (into out : List ℕ) (since until : ℕ)
+    → since ≤ until
+    → Closes (upto since moves) cells opening
+    → PerCell 0 into (length cells) (λ cell. received cell (between since until moves))
+    → PerCell 0 out (length cells) (λ cell. given cell (between since until moves))
+    → (cell : ℕ) → cell < length cells → settled opening into out cell ≡ closed (upto until moves) cells cell
+rolled moves cells opening into out since until later opened gains losses cell inside =
+    grind (integers, opened.1 cell inside, gains.1 cell inside, losses.1 cell inside,
+      upto-parts (λ move. move.to) cell since until moves later,
+      upto-parts (λ move. move.from) cell since until moves later)

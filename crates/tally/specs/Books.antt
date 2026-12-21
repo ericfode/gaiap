@@ -1,7 +1,7 @@
 pub from Rattle.core.specs.Numbers.Int use Fits, SomeIf
-from Rattle.tally.types use books-Move as Move
+from Rattle.tally.types use books-Dated as Dated, books-Move as Move
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
-from RattleGenerated.Prelude use ℤ, eqb, length, pos, ◌+ℤ◌
+from RattleGenerated.Prelude use ℤ, eqb, leb, length, ltb, pos, ◌&&◌, ◌+ℤ◌
 pub from RattleIntegers.Integer use difference
 from native.List use get_or
 from std.Bool use cond
@@ -44,3 +44,12 @@ settled opening into out cell = get_or opening cell (pos 0) +ℤ difference (get
 
 abbrev pub Settles : (opening : List ℤ) (into out : List ℕ) → Type 0
 Settles opening into out = (cell : ℕ) → cell < length opening → Fits 128 (settled opening into out cell)
+
+abbrev pub upto : (until : ℕ) → List Dated → List Move
+upto _ [] = []
+upto until (dated ∷ rest) = cond (leb dated.at until) (dated.moved ∷ upto until rest) (upto until rest)
+
+abbrev pub between : (since until : ℕ) → List Dated → List Move
+between _ _ [] = []
+between since until (dated ∷ rest) =
+    cond (ltb since dated.at && leb dated.at until) (dated.moved ∷ between since until rest) (between since until rest)

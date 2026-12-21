@@ -5,8 +5,11 @@ pub mod limits;
 pub mod queues;
 pub mod shares;
 
+pub use books::Dated;
 pub use books::Move;
+pub use books::Period;
 pub use books::balances;
+pub use books::period;
 pub use limits::gap;
 pub use limits::lower;
 pub use limits::revise;

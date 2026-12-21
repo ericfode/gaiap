@@ -4,8 +4,8 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from RattleGenerated.Prelude use length, pos, ℕ, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ◌↔◌
 from native.List use get_or
 from Rattle.tally.crate.given use
-    books-settle-given, books-turnover-given, queues-fill-given, shares-portion-given, shares-split-given
-from Rattle.tally.specs.Books use PerCell, Placed, Settles, given, received, settled
+    books-period-given, books-settle-given, books-turnover-given, queues-fill-given, shares-portion-given, shares-split-given
+from Rattle.tally.specs.Books use PerCell, Placed, between, given, received, settled, upto
 from Rattle.core.specs.Numbers.Int use Fits
 from Rattle.tally.specs.Lists use sum
 from Rattle.tally.specs.Queues use filled
@@ -51,4 +51,11 @@ books-settle = record {
   loop-i = λ now.
       PerCell (pos 0) now.closing now.i (settled now.opening.now now.into.now now.out.now)
       × ((cell : ℕ) → cell < now.i → Fits 128 (settled now.opening.now now.into.now now.out.now cell));
+}
+
+abbrev pub books-period {𝓁} : books-period-given {𝓁, _}
+books-period = record {
+  loop-m = λ now.
+      (now.before ++ upto now.since now.m-iterator ≡ upto now.since now.moves.now)
+      × (now.during ++ between now.since now.until now.m-iterator ≡ between now.since now.until now.moves.now);
 }
