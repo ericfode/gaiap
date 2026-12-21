@@ -1,0 +1,363 @@
+# Register of gaps
+
+Every hole found in [the standard](../STANDARD.md) while writing draft 0.3, who it hurts, and where it was settled. The reasons and the options that lost are in the [rationale](rationale.md).
+
+```mermaid
+flowchart LR
+  A["Read the standard as<br/>accountant, player,<br/>implementer, cheat"] --> H["A hole"]
+  B["Read every public<br/>game guide"] --> H
+  C["Read the formats,<br/>the code, the cases"] --> H
+  H --> S["settled:<br/>a rule in the text"]
+  H --> R["refused:<br/>no rule, with a reason"]
+  H --> O["open:<br/>nobody can settle it now"]
+  S --> N["needs code<br/>or a format"]
+```
+
+| Status | Means | Count |
+|---|---|---:|
+| settled | The text decides, and nothing else is missing | 126 |
+| settled, needs code | The text decides. No program does it yet, or one does it differently | 50 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 36 |
+| refused | No rule, on purpose | 13 |
+| open | Nobody can settle it with what is known | 7 |
+
+## Known from the start
+
+| Id | Hole | Who is hurt | Rule | Section | Status |
+|---|---|---|---|---|---|
+| K01 | Every issuer uses other accounts | Anyone who compares two reports | One chart. An account outside it is an error | [107], Annex B | settled |
+| K02 | Records say how much, not where, what for or who | Leader | Six dimensions. Missing is shown as missing | [108] | settled |
+| K03 | "Debit and credit" do not say what paid for what | Implementer, leader | The move: one amount, one cell to one other cell | [106] | settled |
+| K04 | No statement says where things went and what came of it | Leader | Eleven ends, purposes with verdicts, leaks | [607] | settled |
+| K05 | "Verified" can mean anything | Lender, buyer | Claims, four verdicts, named premises, coverage | [1102], [1104], [1106] | settled, needs code |
+| K06 | A count changes and nobody knows why | Reader | Book it as unexplained at the time of the count. Recipes may explain it | [203], [305] | settled |
+| K07 | Evidence explains part of an open line | Implementer | Clear that part. The rest keeps its age. Oldest first | [203] | settled, needs code |
+| K08 | What does mined ore cost? | Reader of a margin | The trip is a lot. Its cost is shared over what it brought | [304] | settled, needs code |
+| K09 | What do by-products cost? | Reader of a margin | Same sharing rule as a trip | [305] | settled, needs code |
+| K10 | Normal capacity has no formula | Reader of a margin | Fixed cost ÷ normal runs. The rest is idle. No normal: all is upkeep | [305] | settled, needs a format |
+| K11 | Idle pilots are invisible | Leader | Hours sum to the period. Not recorded is not idle | [108] | settled, needs code |
+| K12 | Goods between two places belong nowhere | Partner, reader | Own goods on the way, same cost, freight in is cost, freight out is expense | [308] | settled |
+| K13 | Scope of cost pools is free | Reader | One pool per item and place, or per item. Once per epoch, printed | [303] | settled |
+| K14 | Rounding is "stated", not defined | Implementer, partner | Running totals, nearest, halves up | [103.2] | settled |
+| K15 | Events in one tick have no order | Implementer | In before out, one average, makers first | [205] | settled, needs code |
+| K16 | Goods whose cost nobody knows | Buyer, leader | Unpriced units travel with the pool. Margins become "at most" | [303], [607] | settled |
+| K17 | Wear of things with no known life | Reader | No checkable rule, no wear. Show repair bill and losses of the kind | [307] | settled |
+| K18 | The world is reset | Everybody | Close the epoch, count, bridge. Never add two epochs | [207] | settled, needs a format |
+| K19 | Which pilots belong to the group? | Lender, members | Decides and keeps, both, with dates. List who is left out | [101] | settled, needs a format |
+| K20 | Tokens and dollars | Leader, operator | Own units, by purpose, never turned into credits | [103] | settled |
+| K21 | One raid could end the group | Lender, members | Cost to replace each place, less cover, less cash | [507] | settled, needs a format |
+| K22 | "Could change a decision" is not computable | Implementer, reader | Verdicts at both ends of each gap, one by one and together | [805] | settled |
+| K23 | Replacements use up things themselves | Leader | Runs from net output and the chain's own use | [506] | settled, needs code |
+| K24 | Old evidence looks like new | Reader | An age limit. Stale evidence decides nothing | [206] | settled, needs a format |
+| K25 | Two groups cannot compare their books | Partners | Match by game id, three answers, dated disputes | [1108] | settled, needs code |
+| K26 | What may be hidden? | Reader, issuer | A list of what may and what may not, and a line for what is | [608] | settled, needs a format |
+
+## Two careful readers book it differently
+
+| Id | Hole | Who is hurt | Rule | Section | Status |
+|---|---|---|---|---|---|
+| R01 | Bundle in which one promise has no price | Buyer of shares | Price, else cost, else wait | [301] | settled |
+| R02 | When does a speed bonus or tip count? | Reader | When its amount is fixed | [301] | settled |
+| R03 | Is the buyer's market fee a cost of the goods? | Reader of a margin | Yes. The seller's fee is an expense | [303] | settled |
+| R04 | Does a buy order set aside the fee too? | Implementer | Yes, fee and tax | [302] | settled |
+| R05 | Is escrow that comes back a gain? | Reader | No. It is your own money | [302] | settled |
+| R06 | Profit on a barter | Reader | None. What you get costs what you gave | [303] | settled |
+| R07 | Freight between own stations: cost or expense? | Reader | Cost of the goods. The smaller way of a two-way flow is expense | [308] | settled, needs code |
+| R08 | May a write-down be taken back? | Reader | Never. The gain shows at the sale | [306] | settled |
+| R09 | Write-down when bids cover only some units | Lender | Only the covered units. The rest is printed as not tested | [306] | settled |
+| R10 | Is an own wreck still an asset? | Reader | No. Anyone may loot it | [309] | settled |
+| R11 | Insurance: count it at the loss or at the payment? | Reader | When paid, or when a policy in force makes it certain | [309] | settled |
+| R12 | Dismantling returns a part of what was built | Reader | The part returns at the cost it went in with. The rest is a loss | [307] | settled |
+| R13 | One price buys a station with everything in it | Buyer, seller | Share by independent price, else material cost, else unpriced | [307] | settled |
+| R14 | Founding fee: asset or expense? | Reader | Part of the station. Lost when the station goes | [307] | settled |
+| R15 | When is a captured ship an asset, and at what cost? | Reader | When delivered. It costs what the trip cost | [307] | settled |
+| R16 | Is fuel used at departure or on arrival? | Implementer | At departure, because the game takes it then | [306] | settled |
+| R17 | First crew and replacement crew | Reader | First crew is part of the ship. Replacements are upkeep | [307] | settled |
+| R18 | A mine in space: stock or used? | Reader | Used when laid | [306] | settled |
+| R19 | Rent debt that ends without payment | Lender | One-time gain, never a lower cost | [314] | settled |
+| R20 | Fine assessed and fine collected differ | Reader | What is collected. The rest is a note, unless it stays a debt | [315] | settled |
+| R21 | When is a bounty a debt? | Lender | From the deed | [315] | settled |
+| R22 | Tax: when, how much, and what of old losses? | Lender | At each close from the game's estimate. Old losses are a note | [311] | settled |
+| R23 | A gift from a friend | Buyer of shares | Capital, never income | [312] | settled |
+| R24 | Dues, tribute and patrons | Reader | From the own circle: capital. From others: support | [312] | settled |
+| R25 | A Reserve bonus hidden inside a payment | Reader | Support, split off. If the receipt does not show it, say so | [301], [312] | settled |
+| R26 | A citizenship fee that may come back | Implementer | Restricted until granted or refused | [302] | settled |
+| R27 | A member pays a bill of the group | Members | Debt if agreed before, else a contribution | [101] | settled |
+| R28 | A pilot joins or leaves with ships and cash | Members | Contribution and distribution at carrying amount | [101] | settled |
+| R29 | Which of several withdrawals gets the odd cent? | Implementer | Entry id decides | [103.2] | settled |
+| R30 | Only an interval of time is known | Implementer | Latest moment, and a list of edge items | [202] | settled, needs a format |
+| R31 | An entry has no time | Implementer | Not in the totals, listed, does not stop the close | [202] | settled |
+| R32 | Two records of one event disagree | Implementer | Book what both support. The rest is unexplained | [201] | settled, needs code |
+| R33 | The order of explaining a change is free | Reader | Six steps in one order | [402] | settled |
+| R34 | A cancelled job gives back a part | Reader | What comes back keeps its cost. The rest is waste | [305] | settled |
+| R35 | Interest inside a period | Lender | By time passed ÷ term | [310] | settled |
+| R36 | A fee to sign a treaty | Reader | Cost at once, because the partner may leave | [313] | settled |
+| R37 | Late evidence: when must the old report be issued again? | Reader | When it changes a verdict or is material | [204], [805] | settled |
+| R38 | Two ships carry one passenger | Implementer | The ship that arrives earns the fare | [301] | settled |
+| R39 | Goods handed out by a mission | Implementer | Held for others | [304] | settled |
+| R40 | A debt worked off | Reader | The debt cancelled is the price of the work | [301] | settled |
+| R41 | A tamed herd: what does milk cost? | Implementer | Feed and care go to the products of the cycle | [305] | settled |
+| R42 | Drones and beacons: goods or equipment? | Implementer | Equipment from launch until lost or picked up | [307] | settled |
+| R43 | A trip earns credits and brings goods | Reader of a margin | Credits share the cost with their own amount | [304] | settled |
+| R44 | A sale of ore that a mission also paid for | Reader | One event, one entry, all evidence linked | [201] | settled |
+| R45 | Is a bond that can be redeemed for credits cash? | Lender | No. Only credits are cash | [601] | settled |
+| R46 | Property tax for a week that crosses the close | Reader | By days | [311] | settled |
+| R47 | The fee for a shipment: goods, freight or loss? | Implementer | It waits with the shipment and shares its fate | [308] | settled |
+| R48 | A trip to fetch cargo from an own wreck | Reader | A cost of its own. The cargo returns at the cost at which it was lost | [309] | settled |
+| R49 | A claim that was written off is paid after all | Lender | A recovery | [310] | settled |
+| R50 | A gift to somebody nobody classified | Leader | Aid, a cost. Only owners and related parties get distributions | [312] | settled |
+| R51 | Products made from inputs of unknown cost | Reader of a margin | They take the largest unpriced share of the inputs, rounded up | [305] | settled |
+| R52 | Outsiders pay fees, tolls, repairs or fuel at an own station | Leader | A service or a sale. From own pilots it is a transfer | [301], [317] | settled |
+| R53 | The life of an asset is estimated again | Reader | Start again from the carrying amount and the life that is left | [307] | settled |
+| R54 | Events at one moment feed each other in a circle | Implementer | In the order of entry ids, and listed | [205] | settled, needs code |
+| R55 | A ship is bought. Does the count of hulls end there? | Leader | No. It is counted as "in service" and carried at cost | [307], Annex B | settled |
+| R56 | A profit changes. Is it the price or the cost? | Reader | Price first, unit cost after it | [402] | settled |
+
+## The game does it, the standard did not
+
+| Id | Hole | Who is hurt | Rule | Section | Status |
+|---|---|---|---|---|---|
+| M01 | The Galactic Reserve adds to prices, fares, freight and fuel | Leader | Support on its own line. A lower pump price is simply the price | [312], [303] | settled |
+| M02 | A store is confiscated, the goods still exist | Lender | "Out of reach", with an age | [102], [318] | settled, needs code |
+| M03 | Rent every 100 ticks | Lender | Finished cycles × rate, paid or not | [314] | settled |
+| M04 | Paused, damaged or unfinished facilities pay no rent | Implementer | No charge by the game, no cost | [314] | settled |
+| M05 | Shipping to yourself through the freight market | Reader | Own transfer. Outside fees stay | [308] | settled |
+| M06 | Lost freight comes back after insurance paid | Partners | The payment becomes a debt | [308] | settled |
+| M07 | A carrier owes cover + 10 %, or a fixed sum without cover | Lender | Print the most it could cost | [316] | settled, needs code |
+| M08 | An onboard refinery leaves no record | Implementer | A job from two counts and the recipe | [305] | settled, needs code |
+| M09 | One carrier ship is lost with the ships of five owners | Partners | Each owner books its own loss. The carrier books its ship and what it owes | [102], [309] | settled |
+| M10 | Circuit boards burned for every active member | Leader | Upkeep per cycle | [314] | settled |
+| M11 | Company store sells to members at cost | Reader | Inside: transfer. Outside: related sale | [317] | settled |
+| M12 | A ship from the garage goes to a pilot | Members | Inside: transfer. Outside: distribution | [312] | settled |
+| M13 | Pilots and allies refuel for free | Leader | Transfer, or aid at cost. Received: unpriced | [312], [317] | settled |
+| M14 | Detention for 24 hours | Leader | Waiting time, with its cause | [315] | settled |
+| M15 | A new ship and 100 cr after a loss | Reader | Ship unpriced, credits a one-time grant | [312] | settled |
+| M16 | Renting a facility out, paid ahead | Reader | Unearned until each run | [302] | settled |
+| M17 | A shipyard keeps half of a cancelled order | Reader | Returned part is own money, the rest is waste | [302] | settled |
+| M18 | A yard pays one price for a wreck and its cargo, the modules stay | Reader | The trip's cost is shared over what was sold and kept | [304] | settled |
+| M19 | Recycling gives back about a third | Implementer | A job. What comes back takes the cost | [305] | settled |
+| M20 | A fuel cell becomes fuel and a container | Implementer | A job without fees | [305] | settled |
+| M21 | The server says "uncertain" | Implementer | Book nothing, list it | [201] | settled, needs code |
+| M22 | A restart undoes events | Everybody | Reverse them. Time and tokens stay spent | [207] | settled |
+| M23 | A version changes a recipe in the middle of a job | Implementer | Book what the server really takes and gives | [207], [305] | settled |
+| M24 | A version swaps buildings for credits and goods | Reader | The new things take over the old cost | [207] | settled |
+| M25 | Rent is forgiven for everybody | Reader | One-time gain | [314] | settled |
+| M26 | Intel and advice are sold as text | Reader | A service, when delivered | [301] | settled |
+| M27 | Materials given to station repairs or an empire | Leader | Aid at cost | [312] | settled |
+| M28 | A robbery leaves no public record | Partner | A loss needs the private log. Without it: missing | [309] | settled |
+| M29 | A captured ship leaves no wreck and pays no insurance | Implementer | All of it is lost | [309] | settled |
+| M30 | The action log keeps 30 days | Everybody | Save receipts first. A lost receipt makes an entry asserted | [201] | settled |
+| M31 | Public "total wealth" is not net assets | Reader | Another question. Never compared | [400] | settled |
+| M32 | A berth or permit with an end date | Reader | Asset, used up by its end date | [313], [307] | settled |
+| M33 | Fines between factions are voluntary | Partner | Nothing until paid | [315] | settled |
+| M34 | Unpaid tax turns into a bounty | Lender | One debt that changes its line | [315] | settled |
+| M35 | Reputation, skill and standing are earned | Leader | Results in their own unit | [313], [607] | settled |
+| M36 | The action log does not name the other side of a fill | Reader | The answer, the notice and the public list do. Save the name. Without one the party is `unknown` | [317], [201] | settled, needs code |
+| M37 | Distress calls are paid by private agreement | Partner | By what was agreed: service or gift | [301], [312] | settled |
+
+## A cheat with a clean report
+
+| Id | Hole | Who is hurt | Rule | Section | Status |
+|---|---|---|---|---|---|
+| C01 | Wash sales with a friend | Buyer of shares | Related and unknown parties on their own lines | [317], [101] | settled, needs a format |
+| C02 | A round trip through a go-between | Buyer of shares | A go-between is related. The round trip is no sale | [317] | settled, needs code |
+| C03 | Own station's price list as "the market" | Lender | Own prices never count | [403] | settled, needs a format |
+| C04 | Losses parked in jobs that never finish | Lender | Seven days without outside evidence, then write down | [318] | settled, needs code |
+| C05 | Goods parked in a friend's locker | Lender | Still in the books, "with others", with an age | [102], [318] | settled, needs code |
+| C06 | Costs moved to another purpose afterwards | Leader | A dated entry with a reason, first purpose kept, amount printed | [1001] | settled, needs a format |
+| C07 | A goal written after the result | Leader | Printed as such. It cannot support `serves` | [1001], [607] | settled, needs a format |
+| C08 | Changing the cost pool when it helps | Reader | Once per epoch | [303], [803] | settled |
+| C09 | Ending the period on a good day | Lender | Fixed length, periods touch | [806] | settled, needs code |
+| C10 | A sale on the last day, undone on the next | Buyer of shares | Taken out if undone before the cutoff, listed anyway | [806], [317] | settled, needs a format |
+| C11 | Many gaps, each below the limit | Lender | Sums per line, party and kind, and all gaps at once | [805] | settled, needs code |
+| C12 | Losses every week called one-time, help called sales | Buyer of shares | "Repeats" is computed from three periods. Support has a line | [602], [312] | settled, needs code |
+| C13 | Sale stock renamed as supply to avoid a write-down | Lender | Undeclared is for sale. A change is dated and named | [306] | settled |
+| C14 | Stock written up by a quote | Buyer of shares | Cost is what was paid. Quotes stand apart | [303], [400] | settled |
+| C15 | Loss-making pilots left out of the group | Buyer of shares | Who is left out, why, and what passed between you | [101], [608] | settled, needs a format |
+| C16 | An unexplained gain becomes income after a while | Lender | Waiting never makes income | [318] | settled |
+| C17 | Claims and debts set off | Lender | Always in full | [104] | settled |
+| C18 | Last week's count shown as a full tank | Lender | Stale is unknown | [206], [508] | settled, needs code |
+| C19 | The bad line is "confidential" | Reader | Totals, gaps and related dealings can never be withheld | [608] | settled, needs a format |
+| C20 | An old report is quietly replaced | Lender | Seals name the one before | [1107] | settled, needs code |
+| C21 | The issuer picks the entries the auditor sees | Lender | Drawn from the seal and a later public value | [1107] | settled, needs code |
+| C22 | Two friends confirm each other | Lender | Agreement of related parties shows nothing | [1108] | settled |
+| C23 | Weights chosen to move cost to a by-product | Buyer of shares | Independent prices, else units. No free choice | [304], [403] | settled, needs code |
+| C24 | The baseline is lowered until the verdict is good | Lender | Set before the period. Changes are printed and earn nothing | [501] | settled, needs a format |
+| C25 | A purpose looks good because its input was free | Leader | Unpriced input can support "costs", never "pays" | [607] | settled |
+| C26 | Normal capacity set low to push rent into goods | Reader | Dated, with a reason, and never below the runs done | [305] | settled, needs a format |
+| C27 | Goods shipped to and fro to build up cost | Lender | The smaller way is expense | [308] | settled, needs code |
+| C28 | Shared costs put on a purpose nobody looks at | Leader | Published driver and weights, "no purpose" shown | [1004], [607] | settled |
+| C29 | Sales to a friend who never pays | Lender | Past due: idle test. Unknown payer: named | [310], [318] | settled, needs code |
+| C30 | Entries without a time left out of the totals | Lender | Listed with amounts, and tested for materiality | [202], [805] | settled |
+| C31 | "Management says so" next to proven numbers | Reader | Basis on every line. Assertion clears nothing | [106], [203] | settled |
+| C32 | Three friends trade to make a market price | Lender | Three pairs, none related. What remains is open: see O01 | [403] | settled, needs a format |
+| C33 | Debts left out | Lender | Partners compare. An outsider cannot see it: see O03 | [1108], [1109] | settled |
+| C34 | An old entry is changed in place | Lender | The last report must come out again from what was known then. The new seal must hold every old entry | [204], [801], [1107] | settled |
+| C35 | A loss is called "unfinished" for ever | Leader | Only while what is held could close the gap. Standing work never | [607] | settled |
+| C36 | A purpose without a goal says that it serves | Leader | `unknown`, with its results | [607] | settled, needs code |
+| C37 | Many small leaks are left out | Leader | One row with their number and sum | [607] | settled, needs code |
+
+## The standard asks, no program can answer
+
+| Id | Missing input | Who is hurt | Where it now comes from | Section | Status |
+|---|---|---|---|---|---|
+| P01 | Normal runs of a facility | Implementer | Policy, dated, with a reason | [305] | settled, needs a format |
+| P02 | Age limit for evidence, idle limit for open items | Implementer | Policy. Without them one day and seven days | [206], [318] | settled, needs a format |
+| P03 | Shape of the baseline | Implementer | Nine inputs, each with an answer when missing | [501] | settled, needs a format |
+| P04 | From when until when a pilot is inside | Implementer | Dated membership, and the list of who is left out | [101] | settled, needs a format |
+| P05 | Who posted a quote, and how many pairs traded | Implementer | A field on each quote. The public list of fills names both sides | [403] | settled, needs a format |
+| P06 | When did outsiders last confirm an open item? | Implementer | Observed entries that touch its lot | [318] | settled, needs code |
+| P07 | What would a cancelled job give back? | Implementer | The game's refund rule, else nothing | [318] | settled, needs a format |
+| P08 | Scheduled use per cycle | Implementer | Baseline. The higher of scheduled and observed | [508] | settled, needs a format |
+| P09 | The three periods before | Implementer | Earlier statements, or the journal itself | [602] | settled, needs code |
+| P10 | Lowest cash inside a period | Implementer | Running balance after each moment | [806], [205] | settled, needs code |
+| P11 | Unpriced units in a pool | Implementer | A register beside the pool | [303] | settled |
+| P12 | Which recipe version a job used | Implementer | On the job. Without a recipe, say so | [305] | settled, needs a format |
+| P13 | Where a leaving pilot's goods belong | Members | A list of what a pilot may keep | [1009] | settled, needs a format |
+| P14 | Why should a public counter give an upper limit? | Verifier | A premise of its own: the counter counts all of this | [1104] | settled |
+| P15 | Public pages that show only the present or the last days | Verifier | Save them in time. A copy counts when a second party has the same one | [1101] | settled |
+| P16 | Which verdicts are tested for materiality? | Implementer | A list of them | [805] | settled |
+| P17 | What is a leak, and from what size? | Implementer | A table with one test for each | [607] | settled |
+
+## The leader asks, the report was silent
+
+| Id | Question | Who is hurt | Rule | Section | Status |
+|---|---|---|---|---|---|
+| L01 | What did we get for this spending? | Leader | Purposes: used, came back, results, verdict | [607] | settled |
+| L02 | What became of the fuel we bought on day 2? | Leader | Origins followed in proportion | [607] | settled |
+| L03 | Where does it leak? | Leader | A list of leaks with amounts and entries | [607] | settled |
+| L04 | Who is idle, and what never moves? | Leader | Hours by activity, open items by age | [108], [318] | settled |
+| L05 | What does one guest, crate or day of watch cost? | Leader | Cost per result, for each goal | [607] | settled |
+| L06 | Why is this month different? | Leader | Six parts that sum to the change | [402] | settled |
+| L07 | How long do we last without supply? | Leader | Full cycles left, smallest first | [508] | settled, needs a format |
+| L08 | What would one raid cost? | Leader | Exposure per place | [507] | settled, needs a format |
+| L09 | Where is our money stuck? | Leader | Restricted money, claims and jobs by age | [318], [606] | settled |
+| L10 | On whom do we depend? | Leader | Shares of single parties, places and treaties | [606] | settled |
+| L11 | What do we not know? | Leader | Gaps, and which verdicts they block | [805], [606] | settled |
+| L12 | Who puts in, and who takes out? | Members | One row per member | [1009] | settled, needs a format |
+| L13 | Did we nearly run dry? | Leader | Lowest cash and lowest stock, with times | [806] | settled, needs a format |
+| L14 | Do our own pilots trade against each other? | Leader | A leak of its own | [607] | settled |
+| L15 | Would buying be cheaper than making? | Leader | A leak of its own, against independent asks | [607], [403] | settled |
+| L16 | Which purposes stood still? | Leader | `quiet` | [607] | settled |
+
+## Refused
+
+| Id | Asked for | Who would be hurt by a rule | Why there is none | Section | Status |
+|---|---|---|---|---|---|
+| N01 | Deferred tax | Everybody: work without a decision | Rates and loss rules change. A note does the job | [311] | refused |
+| N02 | Goodwill, brand, reputation as assets | Buyer of shares | No cost anyone can check, no owner, no price | [313] | refused |
+| N03 | Goods and ships at market value | Buyer of shares | A quote would create profit | [303], [400] | refused |
+| N04 | Tokens and dollars turned into credits | Leader | Any rate is invented and moves the result | [103] | refused |
+| N05 | Scouting data and discoveries as assets | Buyer of shares | They can be copied and grow old in a day | [313] | refused |
+| N06 | Interest on interest-free loans | Pilots | A cost that nobody pays | [310] | refused |
+| N07 | Expected losses on open promises as debts | Pilots | The plan already pays for them | [316], [504] | refused |
+| N08 | A price for unpaid pilot time | Leader | Hours stand beside the credits | [304], [108] | refused |
+| N09 | Skipping small entries | Leader | Small gaps add up. Only the status looks at size | [805] | refused |
+| N10 | A probability for raids | Lender | Nobody has the data. The amount alone changes the decision | [507] | refused |
+| N11 | Tracing one sale's cash to one purchase | Leader | Cash has no name. Any link would be a story | [607] | refused |
+| N12 | Profit on internal prices | Leader | It comes from nobody outside | [317], [1004] | refused |
+| N13 | An own rule for each kind of mission, wreck or drone | Pilots | The event finder leads each to a general rule | [300], Annex A | refused |
+
+## Open
+
+| Id | Question | Who is hurt | What is known | Section | Status |
+|---|---|---|---|---|---|
+| O01 | Do two pilots have the same operator? | Lender | Only their operator knows. One operator may own hundreds. A report can be asked, not proven | [1109] | open |
+| O02 | Is everything written down? | Lender | Sums, counts and partners make holes harder, never impossible | [1109] | open |
+| O03 | Private payments and debts | Lender | No public file shows them | [1109] | open |
+| O04 | How does a real reset look? | Everybody | None has been announced. The rule for it was never used | [207] | open |
+| O05 | Do the public counters count what their names say? | Verifier | Each verdict names the premise. It needs calibration against known books | [1104] | open |
+| O06 | Are 7 days, one day and 1 % the right limits? | Everybody | They are judgment. Real books should tune them | [318], [206], [805] | open |
+| O07 | Sharing by units treats a crate of ore like a crate of gas | Reader of a margin | Fair only when nothing has a price. Volume or time may be better | [304] | open |
+
+## Where the text and the programs differ
+
+The text decides. Each row is a change for the owner of the program or the format. The programs were read in the work copies of 21 December 2026: `tally` c644b23, `book` c7329cf, `close` 90a2520, `flow` 7db7f8c, `judge` 2d054d9, `public` 22a4b58, `seal` 2307c1d. The formats are those of `docs/formats.md`, which no copy has changed.
+
+| Id | Where | The text says | The program or format says | Section | Status |
+|---|---|---|---|---|---|
+| D01 | `Policy::party` in `ledger` | A party nobody classified is `unknown` | It is `independent`, and `unknown` is not a kind | [101] | settled, needs code |
+| D02 | `repeats` in the chart, read by `close` | Computed from three earlier periods | A fixed mark per account | [602] | settled, needs code |
+| D03 | The chart in `ledger` | 97 codes | 87. `book` adds nine of the ten new ones, `close` adds two of its own. Nobody has `revenue:support`, so support falls among sales or grants | [107], [312], Annex B | settled, needs code |
+| D04 | Unpriced goods in `book` and `close` | A unit of their own, `unpriced:` and the item | `book` writes that unit. `close` reads an account `memo:unpriced`, which no program writes, and takes every goods unit for an `item:`. Merged as they are, `unpriced:water` would show up as an item called `ced:water` | [107], [303] | settled, needs code |
+| D05 | `visible` and `balances` in `ledger` | An entry without a time is listed and left out | It stops everything that calls them. `close` has its own way around it | [202] | settled, needs code |
+| D06 | Order inside one moment in `book` | One average for everything that leaves a pool | Goods used take the average before what is made at that moment, goods sold the one after it | [205] | settled, needs code |
+| D07 | Wear in `book` | Wear so far, by the whole life. 5 centi-cr over 4 uses: 1 + 2 + 1 + 1 = 5 | What is left over the life that is left: 1 + 1 + 2 + 1 = 5. Never more than one centi-cr apart in this case | [307] | settled, needs code |
+| D08 | A gift with a price in `book` | Goods received as a gift are unpriced | It books the price as a grant | [304], [312] | settled, needs code |
+| D09 | A failing sum in `close` | Do not issue the report | It prints the report as `provisional` with the reason | [801] | settled, needs code |
+| D10 | Materiality in `close` | Also the sums per line, party and kind | Each item by itself, and all together | [805] | settled, needs code |
+| D11 | Write-down in `close` | Only fresh bids of parties who may set a price | Every bid in the policy, whoever made it and however old | [306], [403], [206] | settled, needs code |
+| D12 | `--compare` in `close` | Items that stopped are "started and stopped" | They are part of the quantity | [402] | settled, needs code |
+| D13 | No goal set, in `flow` | `unknown` | `serves` as soon as any result is recorded | [607] | settled, needs code |
+| D14 | Standing work that misses its goal, in `flow` | `costs` | `unfinished` until the purpose is closed | [607] | settled, needs code |
+| D15 | Small leaks in `flow` | One row with their number and sum | Left out when their sum is below the limit | [607] | settled, needs code |
+| D16 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, when a goal was set, what a pilot may keep, a baseline with nine inputs | None of these fields. `baseline` has no shape | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
+| D17 | `replacement` in `gaiap-statement/1` | Surplus with and without support, lowest cash, exposure, cycles left | One surplus | [504], [507], [508] | settled, needs a format |
+| D18 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members | No place for them. `close` prints some of them already | [606], [608], [806], [1009] | settled, needs a format |
+| D19 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and `quiet` | Seven ends and no `quiet`. `flow` already writes more | [607] | settled, needs a format |
+| D20 | Examples in `docs/formats.md` | One story | Three: closing cash 15,800 and 15,200, sales 6,000 and collections 5,200, `guest-water` as `serve` and as `earn` | [601], [607] | settled, needs a format |
+| D21 | `unavailable` in `gaiap-verdict/1` | The reason why there is no verdict | A fifth verdict | [1102] | settled, needs a format |
+| D22 | `access` in `docs/activities.md` | A right that the other side can end is a cost | It records the condition and still makes an asset | [313] | settled, needs code |
+| D23 | The ship in `docs/fleet.md` | No wear without a rule others can check | It wears over an estimated number of jumps | [307] | settled, needs code |
+
+[101]: ../STANDARD.md#101--boundary
+[102]: ../STANDARD.md#102--rights
+[103]: ../STANDARD.md#103--units
+[103.2]: ../STANDARD.md#1032--rounding
+[104]: ../STANDARD.md#104--elements
+[106]: ../STANDARD.md#106--moves-and-cells
+[107]: ../STANDARD.md#107--the-standard-chart
+[108]: ../STANDARD.md#108--six-dimensions
+[201]: ../STANDARD.md#201--evidence
+[202]: ../STANDARD.md#202--time-and-cutoff
+[203]: ../STANDARD.md#203--unexplained-differences
+[204]: ../STANDARD.md#204--corrections
+[205]: ../STANDARD.md#205--events-in-one-tick
+[206]: ../STANDARD.md#206--freshness
+[207]: ../STANDARD.md#207--epochs-resets-rollbacks-and-new-versions
+[300]: ../STANDARD.md#300--earnings-capital-and-custody
+[301]: ../STANDARD.md#301--sales-and-services
+[302]: ../STANDARD.md#302--orders-escrow-and-advances
+[303]: ../STANDARD.md#303--buying-and-the-cost-of-a-pool
+[304]: ../STANDARD.md#304--goods-won-by-work
+[305]: ../STANDARD.md#305--jobs
+[306]: ../STANDARD.md#306--stock-for-use-and-stock-for-sale
+[307]: ../STANDARD.md#307--ships-stations-and-facilities
+[308]: ../STANDARD.md#308--goods-on-the-way-and-freight
+[309]: ../STANDARD.md#309--losses-and-insurance
+[310]: ../STANDARD.md#310--loans-deposits-and-guarantees
+[311]: ../STANDARD.md#311--tax
+[312]: ../STANDARD.md#312--contributions-gifts-and-support
+[313]: ../STANDARD.md#313--treaties-permits-access-and-discoveries
+[314]: ../STANDARD.md#314--duties-that-run-with-time
+[315]: ../STANDARD.md#315--fines-bounties-and-seizures
+[316]: ../STANDARD.md#316--promises-and-exposures
+[317]: ../STANDARD.md#317--dealings-inside-the-group-and-with-friends
+[318]: ../STANDARD.md#318--nothing-sits-still
+[400]: ../STANDARD.md#400--what-a-resource-is-worth
+[402]: ../STANDARD.md#402--explaining-a-change
+[403]: ../STANDARD.md#403--independent-price
+[501]: ../STANDARD.md#501--declare-the-baseline-before-scoring-it
+[504]: ../STANDARD.md#504--test-funding
+[506]: ../STANDARD.md#506--what-the-replacements-use-up
+[507]: ../STANDARD.md#507--exposure-to-one-raid
+[508]: ../STANDARD.md#508--how-long-it-lasts
+[601]: ../STANDARD.md#601--financial-position
+[602]: ../STANDARD.md#602--performance
+[606]: ../STANDARD.md#606--notes-and-exceptions
+[607]: ../STANDARD.md#607--destinations-and-outcomes
+[608]: ../STANDARD.md#608--what-may-be-withheld
+[801]: ../STANDARD.md#801--closing
+[803]: ../STANDARD.md#803--rule-changes
+[805]: ../STANDARD.md#805--materiality
+[806]: ../STANDARD.md#806--an-honest-calendar
+[1001]: ../STANDARD.md#1001--responsibility
+[1004]: ../STANDARD.md#1004--rollup-and-allocation
+[1009]: ../STANDARD.md#1009--members
+[1101]: ../STANDARD.md#1101--claims
+[1102]: ../STANDARD.md#1102--four-verdicts
+[1104]: ../STANDARD.md#1104--premises-have-names
+[1106]: ../STANDARD.md#1106--coverage
+[1107]: ../STANDARD.md#1107--seal-and-samples
+[1108]: ../STANDARD.md#1108--two-parties-compare-their-books
+[1109]: ../STANDARD.md#1109--what-no-public-file-shows

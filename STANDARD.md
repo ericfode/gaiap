@@ -117,7 +117,7 @@ At 14 cr the bridge is **12 cr profit + 40 cr historical cost − 56 cr replacem
 
 **A pilot, ship, station or organization is inside when the group decides what it does and keeps what it earns.**
 
-1. Name the reporting entity, its purpose, the period, the opening position and who controls it.
+1. Name the reporting entity, its purpose, the period, the opening position and who controls it. To decide means to have the power over the work and to be able to use it.
 2. Record from when until when each pilot, ship and station is inside, and on what evidence.
 3. One of the two tests alone is not enough. A roster, a treaty, an access permission or shared automation does not decide it either.
 4. Give every party one kind from the table. A party that nobody has classified is `unknown`.
@@ -180,7 +180,7 @@ Whoever stands on the faction's public roster is `member` or `related`, never `i
 
 | `guest-water`, one week, 4 guests | Total | Per guest |
 |---|---:|---:|
-| Result | 12 cr | 3 cr |
+| Result | 18 cr | 4.50 cr |
 | Pilot time | 2 h | 0.5 h |
 | Tokens | 40,000 | 10,000 |
 | Operator cost | 0.60 USD | 0.15 USD |
@@ -316,6 +316,7 @@ flowchart LR
 2. Add detail below a code, never beside it. `expense:supplies:water` is part of `expense:supplies`.
 3. The code fixes the family, the statement line, the kind of cash flow and the dimensions.
 4. The chart changes only by a rule change ([803]).
+5. Goods accounts count the units whose cost nobody knows a second time, in a unit of their own: `unpriced:water` beside `item:water` ([303]).
 
 | Family | Codes | Balance is | Unit |
 |---|---|---|---|
@@ -331,7 +332,7 @@ flowchart LR
 | Pilot time | `time:` | what came in less what went out | ms |
 | Operator cost | `operator:` | what came in less what went out | tokens, micro-USD |
 | Results | `outcome:` | what came in less what went out | the result's own unit |
-| Registers | `holder:`, `memo:` | what came in less what went out | shares, credits, items |
+| Registers | `holder:`, `memo:` | what came in less what went out | shares, credits, items, counts, times |
 
 A source runs the other way: `time:available`, `operator:budget`, `outcome:measured`, `holder:outstanding`, `memo:contra`.
 
@@ -355,7 +356,7 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 1. Write the purpose down when the order is given. The game never records it, so it cannot be found later. A purpose added afterwards is `asserted`, with its own date ([1001]).
 2. Show what is missing as missing. Never spread it over the known purposes.
 3. Every report says which share of its costs has a purpose and which share of its sales has a known party.
-4. For each pilot inside, the hours by activity sum to the period. Hours nobody recorded are shown as not recorded. They are not idle time.
+4. For each pilot, the hours by activity sum to the time they were inside. Hours nobody recorded are shown as not recorded. They are not idle time.
 
 | One pilot, ten days | Hours |
 |---|---:|
@@ -389,7 +390,7 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 2. Link every receipt, order, job, counterparty and observation to it. Several observations of one event book it once.
 3. A result that the server marks as uncertain books nothing. List it as open until a later record or a count settles it.
 4. When two records of the same event disagree, book what both support. The rest is unexplained ([203]), and the conflict is listed.
-5. Save the game's receipts before they expire. The action log keeps 30 days. An entry whose receipt is gone and was never saved is `asserted`.
+5. Save the game's receipts before they expire. The action log keeps 30 days, the [public list of fills](https://spacemolt.com/api/market/fills) about 7. An entry whose receipt is gone and was never saved is `asserted`.
 6. Like events may be one entry when they share every cell, the pilot, the purpose and the price, and fall inside one facility cycle (100 ticks). Give their number and keep the receipts.
 
 | Needs | Gives | If missing |
@@ -469,7 +470,7 @@ flowchart LR
 | The same receipt arrived twice | Nothing. Count it as a repeat | The number of repeats |
 | An event turned out to have had no effect | Reverse every effect it had | As the first row |
 
-1. Keep each issued report as it was.
+1. Keep each issued report as it was. Computed again from what was known then, it must come out the same.
 2. The same evidence and the same policy always give the same books. What was booked before plus the corrections equals a fresh start with all evidence.
 
 > **Example.** A closed week reported a profit of 12 cr. A fuel receipt of 3 cr for that week arrives. This week shows −3 cr as a correction. The old week now reads 12 as known then and 12 − 3 = 9 as known now.
@@ -483,7 +484,7 @@ flowchart LR
 1. Entries with the same effective time have no order of their own.
 2. For each pool, add everything that comes in at that moment first. Everything that leaves at that moment takes the same average cost.
 3. If one event makes what another uses at the same moment, work out the maker first.
-4. If events at one moment feed each other in a circle, refuse them and name them.
+4. If events at one moment feed each other in a circle, take them in the order of their entry ids and list them.
 5. Where an order is still needed, use the entry id.
 6. Measure the lowest cash and the lowest stock ([806]) after all entries of a moment, not between them.
 
@@ -547,12 +548,14 @@ flowchart LR
   F <-- "order, job" --> A["Set aside"]
   F <-- "trip" --> W["On the way"]
   F <-- "locker, carrier" --> O["With others"]
+  F <-- "fitted, launched" --> V["In service"]
   A -- "run starts" --> J["In a job"]
   J --> M(["Made into<br/>something else"])
   A --> S(["Sold"])
   F --> S
   F --> U(["Used"])
   F --> L(["Lost"])
+  V --> L
   W --> L
   O --> L
 ```
@@ -639,7 +642,7 @@ After the meal and before the trip: revenue 18, unearned 72, together 18 + 72 = 
 1. Cost is the price plus fees, taxes and freight inward, less discounts. Book what was really paid. A quoted value never changes it.
 2. All units of one item in one place are one pool. An entity may choose one pool per item for everything instead. Choose once per epoch, print the choice, and change it only by [803].
 3. Units that leave take the average cost of the pool: cost × units leaving ÷ units held ([103.2](#1032--rounding)).
-4. A pool also carries the number of its unpriced units. Units that leave take the same share of them. Unknown cost is never zero cost.
+4. A pool also carries the number of its unpriced units ([107] (5)). They move with the goods in the same entry. Units that leave take the same share of them. Unknown cost is never zero cost.
 5. Ships, facilities and other lots with a number keep their own cost. They are never pooled.
 6. Goods moved between own places keep their cost and their unpriced share ([308]).
 7. In a barter, what you get costs what you gave, plus credits paid, less credits received. There is no profit. If the credits received exceed the cost given, the excess is revenue.
@@ -678,7 +681,7 @@ The sale has a known cost of 30 cr, and 2 of its 5 units rest on no cost at all.
 4. Credits earned on the same trip take part in the sharing with their own amount. If the goods then have no independent price, the credits take all of the cost and the goods are unpriced.
 5. A trip that brings nothing is a cost of its purpose, by kind of cost.
 6. If nobody recorded what the trip cost, its goods are unpriced.
-7. Goods received as a gift or found are unpriced, unless the giver's cost is known.
+7. Goods received as a gift or found are unpriced. What a joining pilot brings keeps its supported cost ([101]).
 8. Goods that a mission or a customer hands you to carry or use are held for others ([102]).
 
 | Trip | Cost, cr | Brought home | Shares |
@@ -708,7 +711,7 @@ flowchart LR
 ```
 
 1. Queued goods and fees are only set aside. Each run that starts moves its share into work in progress.
-2. The products of a run take over its cost. With several products, share by [304] (3).
+2. The products of a run take over its cost. With several products, share by [304] (3). They also take over the largest unpriced share among the inputs, rounded up to whole units.
 3. Costs that run whether or not the facility works are charged per normal run: fixed cost ÷ normal runs. The rest is idle capacity, a cost of the period. If more runs were done than normal, divide by the runs done.
 4. The number of normal runs stands in the policy, with a date and a reason. Without it, all fixed cost is upkeep of the period and none goes into goods.
 5. Loss that the recipe already includes is part of the cost. Anything used beyond the recipe is waste.
@@ -722,6 +725,7 @@ flowchart LR
 | Plates and scrap | Cost 48 cr. Independent value 60 and 4. Shares 48 × 60 ÷ 64 = 45 and 48 × 4 ÷ 64 = 3 |
 | Idle capacity | Rent 60 cr a day for 12 normal runs, 8 done. Into goods 60 × 8 ÷ 12 = 40. Idle 60 − 40 = 20 |
 | Waste | The recipe says 30 ore for 10 plates. 33 were used at 2 cr. Waste (33 − 30) × 2 = 6 |
+| Input without a cost | 10 of 30 ore are unpriced. Of the 10 plates 10 × 10 ÷ 30, so 4 are unpriced |
 
 | Needs | Gives | If missing |
 |---|---|---|
@@ -756,7 +760,7 @@ Write off 48 − 36 = 12. Carry 80 − 12 = 68, of which 32 are not tested.
 
 1. Its cost is everything paid to get it ready: price, materials at their cost, fees that do not come back, delivery, first crew. Until it is ready it is "under construction".
 2. An improvement adds to the cost. Repair, upkeep and replacement crew are costs of the period.
-3. Charge wear only by a rule others can check: a known end date, a counted number of uses, or a published decay. Wear so far is (cost − value at the end) × used ÷ life. Each period takes what is new.
+3. Charge wear only by a rule others can check: a known end date, a counted number of uses, or a published decay. Wear so far is (cost − value at the end) × used ÷ life. Each period takes what is new. If the life changes, start again from the carrying amount and the life that is left.
 4. Where the life is not known, charge no wear. Show the age, the bill to repair damage, and how many of the kind were lost in the period. Losses that keep happening belong in the plan ([503]). Hulls in SpaceMolt do not wear.
 5. Damage is shown as a repair bill. Write the asset down only if it can no longer serve, or if repair costs more than a new one.
 6. When an asset is given up, its carrying amount leaves. Parts that come back return at the cost they went in with. The rest is a loss, or a gain if the price was higher.
@@ -807,11 +811,11 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 
 1. Goods moved between own places stay own goods, on the way, at the same cost.
 2. Moving goods **to one of your own places** adds the cost of the move to the goods. Moving them **to a buyer** is freight, a cost of the period. If the same item went both ways between two places in one period, the cost of the smaller way is freight.
-3. Service fees are a cost when paid. The game does not refund them. A reward set aside is restricted money until delivery, cancellation or failure.
+3. The service fee is never refunded. It waits with the shipment as work in progress, like the fuel of an own trip, until the shipment ends. Then sentence 2 decides. If the move fails, it is a cost of the period. A reward set aside is restricted money until delivery, cancellation or failure.
 4. The carrier never owns the goods. It shows the package as held for others and what it would owe if the package were lost ([316]).
 5. When a delivery fails, book apart: the loss of the goods, the debt of the carrier, and what is recovered. Handing the package to someone else does not free the carrier who accepted it.
 6. If lost goods come back after insurance paid for them, the payment is a debt until it is returned.
-7. Freight between two own places through the public market is an own transfer. Only the outside fees remain as a cost.
+7. Freight between two own places through the public market is an own transfer. Only the outside fees count, as in sentence 2.
 8. The two sides can compare shipment id, quantity, amount, who pays the fee, time and open claims without showing cost or route ([1108]). What does not match is a dated dispute.
 
 ### 309 · Losses and insurance
@@ -823,7 +827,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 1. Book the carrying amount of everything lost: ship, modules, cargo, crew cost. Name the cause: fight, robbery, accident, seizure, decay, theft by a member.
 2. A payout is a recovery. Never set it off against the loss. It counts when it is paid, or when a policy in force makes it certain. The game pays by itself, the lower of cover and value.
 3. A premium is an advance that is used up day by day over the days of the policy. An unused part that is refunded is your own money.
-4. What drifts in your own wreck is lost, because [anyone may loot it](https://spacemolt.com/docs/wrecks). What you get back is a recovery, at the cost at which it was lost.
+4. What drifts in your own wreck is lost, because [anyone may loot it](https://spacemolt.com/docs/wrecks). What you get back is a recovery, at the cost at which it was lost. The trip that fetched it is a cost.
 5. Loot from others is goods won by work ([304]).
 6. A ship that was captured pays no insurance and leaves no wreck. The whole carrying amount is lost.
 7. A loss that no public record shows, such as a robbery, needs the private log as evidence. Without it, the goods are missing ([203]).
@@ -845,7 +849,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 1. The amount lent is a claim of the lender and a debt of the borrower.
 2. Interest builds up with time, by the terms: the amount for the whole term × time passed ÷ term.
 3. Money that others may take back on demand is a deposit. Show it apart from other debts and compare it with free cash at every close ([705]).
-4. A claim that is past due is tested by [318]. What evidence does not show to return is written off as uncollectible. If it is paid later, take back that much.
+4. A claim that is past due is tested by [318]. What evidence does not show to return is written off as uncollectible. If it is paid after all, that is a recovery.
 5. Show collateral, due dates and what is overdue.
 6. A guarantee is a debt when the loss is probable and can be measured. Otherwise show the most it could cost ([316]).
 
@@ -880,7 +884,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 2. From anybody else: support. It has its own line in the result, never among sales. Whether it repeats is decided by [602].
 3. Support comes from the Galactic Reserve, empires, patrons, tribute paid to the group and fines that others choose to pay.
 4. If something must be done or the money goes back, it is a debt until it is done.
-5. What the group gives away is aid at its carrying amount. Given to an owner or a related party, it is a distribution.
+5. What the group gives away is aid, a cost at its carrying amount, also when nobody knows the ties of the receiver. Given to an owner or a related party, it is a distribution.
 6. Fuel, repairs or berths that an ally gives for free have no price. Print the quantity. Book no credits.
 7. A starter ship is unpriced. The wallet top-up of a new or rescued pilot is a one-time grant.
 8. If the empire first takes a bounty out of a gift, that part pays the debt and only the rest is a gift.
@@ -967,7 +971,7 @@ flowchart LR
 
 1. Transfers, sales, fees and rent between members cancel. Goods keep the cost the group paid. Only what outsiders took stays as a cost.
 2. An own order filled by an own pilot is a transfer.
-3. When the exchange does not name the other side, first compare the fill with your own orders at the same place, item, price and moment. What is left has the exchange as its party. Print the total of sales whose other side is not named.
+3. Save the name of the other side with every fill. The answer to a trade and the notice of a fill give it. The public list of fills shows both names for about 7 days. The action log does not keep it. Without a name the party is `unknown` ([101]).
 4. For each related party print sales, purchases, loans, balances and goods held. Beside each price print the independent price, or say there is none.
 5. Do the same for all unknown parties together.
 6. Goods sold and bought back from the same party within the idle limit ([318]) were not sold. The matched units keep their cost. Only the credits lost or gained between the two trades count, as other cost or as a one-time gain.
@@ -1004,7 +1008,7 @@ flowchart TD
 4. Past the limit, keep only what a refund right, a count or a payment record shows will come back. The rest becomes a cost: impairment, uncollectible, waste, or shrinkage for goods and money that are missing.
 5. Unexplained goods or money that were found never become income by waiting.
 6. A new name, a new purpose, a split or a move to another own place does not restart the age.
-7. If something comes back after all, it is a recovery.
+7. If something comes back after all, it is a recovery. If evidence shows later what it was, correct the entry ([204]).
 
 > **Example.** A job took in 70 cr nine days ago and has not run since. Cancelling it would return goods that cost 25 cr. Carry 25. The cost is 70 − 25 = 45 cr, as waste.
 
@@ -1060,13 +1064,15 @@ The public "total wealth" of a faction values goods at market prices and ships a
 | 2 | Method | The old figure under the old rules, with the same under the new rules and choices |
 | 3 | Started and stopped | Items present in only one of the two periods |
 | 4 | Quantity | New total quantity less old total quantity, at the item's old average price |
-| 5 | Place | New quantities at each place's old price, less new total quantity at the old average price |
+| 5 | Place or restriction | New quantities at each place's old price, less new total quantity at the old average price |
 | 6 | Price | New figure, less new quantities at old prices |
 
 1. Work per item. Units of two items are never added.
-2. A place without an old price uses the old average of its item.
+2. A place without an old price uses the old average of its item. Free and restricted units of one place count as two places.
 3. Round each step to whole centi-cr. The last step takes what is left, so the parts always sum to the change.
-4. A comparison at constant prices is useful when it is labelled. It cannot reconstruct yesterday's quote.
+4. For a profit, take the price first and the unit cost after it. Lines without units, such as rent or losses, follow one by one.
+5. A step may be split further if its parts are named and sum to it.
+6. A comparison at constant prices is useful when it is labelled. It cannot reconstruct yesterday's quote.
 
 | Water sold | Old units | Old price | New units | New price |
 |---|---:|---:|---:|---:|
@@ -1079,7 +1085,7 @@ The public "total wealth" of a faction values goods at market prices and ships a
 | Method | no change | 0 |
 | Started and stopped | none | 0 |
 | Quantity | (24 − 20) × 6 | +24 |
-| Place | (18 × 5 + 6 × 7) − 24 × 6 | −12 |
+| Place or restriction | (18 × 5 + 6 × 7) − 24 × 6 | −12 |
 | Price | 147 − (18 × 5 + 6 × 7) | +15 |
 | Change | 147 − 118 | +29 |
 
@@ -1098,7 +1104,7 @@ flowchart TD
   A -- no --> N["No independent price"]
   A -- yes --> B{{"Who stands behind it?"}}
   B --> B1(["The group itself, a friend,<br/>a treaty, a forecast"]) --> N
-  B --> B2(["Traders nobody can name"]) --> C{{"At least three different<br/>pairs of buyer and seller?"}}
+  B --> B2(["Players nobody<br/>has classified"]) --> C{{"At least three different<br/>pairs of buyer and seller?"}}
   B --> B3(["A station of the game,<br/>or a party known<br/>to be independent"]) --> Y["Counts, up to its depth"]
   C -- no --> N
   C -- yes --> Y
@@ -1106,7 +1112,7 @@ flowchart TD
 
 1. Use bids for what you would sell and asks for what you would buy. Go down the order book to the quantity you need.
 2. Own orders, the price list of an own station, offers of `related` parties, prices set by a treaty and forecasts never count.
-3. Orders and trades of `unknown` parties count only when at least three different pairs of buyer and seller stand behind them. The game's own [market value](https://spacemolt.com/docs/markets) uses the same test. Without three pairs the game shows what the item costs to make, which is not a price.
+3. Orders and trades of `unknown` parties count only when at least three different pairs of buyer and seller stand behind them, with no related party among them. The public list of fills names both sides. The game's own [market value](https://spacemolt.com/docs/markets) uses the same test. Without three pairs the game shows what the item costs to make, which is not a price.
 4. A price in a contract counts for the units of that contract.
 5. Print the price, the source, the time and the depth.
 6. If there is no independent price, the answer is unknown. Use no substitute and no zero.
@@ -1203,6 +1209,8 @@ flowchart TD
 ### 504 · Test funding
 
 *Changed in 0.3.*
+
+**What the receipts leave after everything used up has been replaced is all that growth can spend.**
 
 > **Cash surplus after replacement** = repeatable outside collections from operations − other cash the operation needs each time − cash needed for replacement − mandatory payments and required additions to protected cash
 
@@ -1342,7 +1350,7 @@ State once: entity, scope, period, both cutoffs ([202]), rule version, policy, r
 
 **What the group owns and owes at one moment.**
 
-1. Show free and restricted money, claims less allowances, supplies, sale stock, work in progress, ships and facilities, rights, debts, and what belongs to outsiders.
+1. Show free and restricted money, claims less allowances, supplies, sale stock, work in progress, ships and facilities, rights, debts, and what belongs to outsiders. Only credits are cash. A thing that can be exchanged for credits, such as a trade authenticator, is stock.
 2. Show on lines of their own: goods with others, assets out of reach, assets under construction, unexplained amounts.
 3. For stock, print the number of unpriced units beside the cost.
 
@@ -1422,8 +1430,8 @@ Print the verdict, the limit that binds, dated quantities, surplus with and with
 
 **Everything that was there or came in is either still held or has ended somewhere. For each purpose: what it used, and what came of it.**
 
-1. For credits, for each item, for pilot time and for operator cost: opening + everything that came in = everything that ended + what is held.
-2. Every amount ends exactly once, in one of the ends below. Unexplained is an end of its own. It is never spread over the others.
+1. For credits, for each item, for pilot time and for operator cost: opening + everything that came in = everything that ended + what is held. A new debt counts as coming in.
+2. Every amount ends exactly once, in one of the ends below. Unexplained is an end of its own. It is never spread over the others. Hours end in their activity ([108]), operator cost in its purpose.
 
 ```mermaid
 flowchart LR
@@ -1438,17 +1446,19 @@ flowchart LR
 
 300 + 60 + 5 = 365. Ended: 40 + 57 + 11 = 108. Held: 365 − 108 = 257.
 
-| End | What it holds | Lines |
-|---|---|---|
-| `held` | What the group still controls | Every asset |
-| `sold` | Given to a customer | Cost of sales |
-| `used` | Used up to do something | Fuel, supplies, upkeep, labor, fees, freight, insurance, depreciation, other costs |
-| `wasted` | Used up for nothing | Idle capacity, waste |
-| `given` | Given away | Aid given |
-| `lost` | Destroyed, taken or no longer worth it | Casualties, impairment, uncollectible |
-| `taxed` | Went to an authority | Tax, penalties |
-| `paid-out` | Went to owners and lenders | Distributions, finance cost |
-| `unexplained` | Nobody knows | Unexplained amounts, shrinkage |
+| End | What it holds | Credits | Goods |
+|---|---|---|---|
+| `held` | What the group still controls | Every asset | Every state of `held:` |
+| `sold` | Given to a customer | Cost of sales | Sold |
+| `used` | Used up to do something | Fuel, supplies, upkeep, labor, fees, freight, insurance, depreciation, other costs | Used |
+| `made-into` | Turned into a product or a facility | None. The cost goes on with the product | Made into something else |
+| `wasted` | Used up for nothing | Idle capacity, waste | None. Counted as lost |
+| `given` | Given away | Aid given | Given |
+| `lost` | Destroyed, taken or no longer worth it | Casualties, impairment, uncollectible | Lost |
+| `taxed` | Went to an authority | Tax, penalties | None |
+| `paid-out` | Went to owners and lenders | Distributions, finance cost | None. Counted as given |
+| `settled` | Gave back what was owed | Debts paid or worked off | Goods of others, given back |
+| `unexplained` | Nobody knows | Unexplained amounts, shrinkage | Missing |
 
 3. Follow a mixed pool in proportion. When goods or costs of several origins lie in one pool, every withdrawal takes its share of each origin ([103.2](#1032--rounding)).
 4. Free cash is one pool. Never say that a certain sale paid for a certain purchase.
@@ -1458,17 +1468,20 @@ flowchart LR
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
 flowchart TD
-  P(["One purpose with<br/>all that is below it"]) --> A{{"Could a gap change<br/>the answer? 805"}}
+  P(["One purpose with<br/>all that is below it"]) --> Q{{"Did anything happen<br/>for it in the period?"}}
+  Q -- no --> I["quiet"]
+  Q -- yes --> A{{"Could a gap change<br/>the answer? 805"}}
   A -- yes --> U["unknown"]
-  A -- no --> B{{"Is it still open, with its<br/>goal not reached yet?"}}
-  B -- yes --> N["unfinished"]
-  B -- no --> C{{"Is its aim<br/>to earn?"}}
+  A -- no --> C{{"Is its aim<br/>to earn?"}}
   C -- yes --> D{{"Came back at least<br/>as much as it used?"}}
   D -- yes --> Y["pays"]
-  D -- no --> K["costs"]
-  C -- no --> G{{"Goals reached in<br/>their own unit?"}}
+  C -- no --> G{{"Goals set before the work:<br/>reached in their own unit?"}}
   G -- yes --> S["serves"]
-  G -- no --> K
+  G -- "no goal" --> U
+  D -- no --> B{{"Still running, and can what<br/>it holds close the gap?"}}
+  G -- no --> B
+  B -- yes --> N["unfinished"]
+  B -- no --> K["costs"]
 ```
 
 | Purpose | Aim | Used, cr | Came back | Hours | Verdict |
@@ -1476,19 +1489,39 @@ flowchart TD
 | `guest-water` | earn | 40 + 2 = 42 | 60 cr, 4 of 4 guests | 2 | pays: 60 − 42 = +18 |
 | `borealis-run` | move | 35 | 20 of 20 crates, 35 ÷ 20 = 1.75 cr each | 5 | serves |
 | `quarry-watch` | defend | 20 | 3 of 7 days of watch | 12 | costs |
-| No purpose recorded | n/a | 11 | nothing | 0 | unknown |
-| Together | | 42 + 35 + 20 + 11 = 108 | 60 cr | 19 | |
+| No purpose recorded | n/a | 11 | 5 cr of support | 0 | unknown |
+| Together | | 42 + 35 + 20 + 11 = 108 | 60 + 5 = 65 cr | 19 | |
 
-7. A purpose without end date (`standing`) is judged per period against the goal of that period.
-8. A margin that rests on unpriced goods is "at most". It can support "costs". It cannot support "pays".
-9. List leaks with their amount and entries: losses, unexplained lines, idle pilots, stock that never moves, jobs that never finish, overdue claims, routes that use more than they bring, goods that look free, spending without a result. A leak is a question to the leader, never an instruction ([802]).
+7. An order or project that misses its aim while it still runs is `unfinished` only if what it holds could close the gap. For `earn` that is at the margin made so far, and with nothing sold yet it is enough that it holds something. For any other aim it is as long as the end date has not passed.
+8. A standing purpose is judged per period, against the goal of that period. It is never `unfinished`.
+9. Without a goal set before the work, print the results and answer `unknown`.
+10. A margin that rests on unpriced goods is "at most". It can support `costs`. It cannot support `pays`.
+
+> **Example.** An order still runs. It sold goods that cost 20 cr for 30 cr, burned 25 cr of fuel and holds goods that cost 40 cr. So far 30 − 20 − 25 = −15 cr. At the same margin the rest brings 40 × (30 − 20) ÷ 20 = 20 cr. That covers the 15, so it is `unfinished`. With 20 cr of goods left it would bring 20 × (30 − 20) ÷ 20 = 10 cr, and the verdict is `costs`.
+
+11. List the leaks below with amount and entries. A leak is a question to the leader, never an instruction ([802]). Leaks below the limit of [805] may stand in one row, with their number and sum.
+
+| Leak | Found when | Question |
+|---|---|---|
+| Loss or waste | Something ended as `lost` or `wasted` | What happened? Can any of it come back? |
+| Unexplained | A line of [203] is open | Which receipt or count explains it? |
+| No purpose | Costs or hours name none ([108]) | What was it for? |
+| No result | A purpose used something and reached no goal | What came of it? |
+| Uses more than it brings | An `earn` purpose has the verdict `costs` | Is it the route, the price or the input? |
+| Looks free | A purpose pays only because an input is unpriced ([303]) | What would the margin be with a price? |
+| Dear to make | A product cost more than the lowest independent ask ([403]) | What does making it give that buying does not? |
+| Against each other | Members bought an item at a place for more than other members sold it there ([317]) | Do they know of each other? |
+| Idle pilots | A quarter or more of the recorded hours online are idle ([108]) | What are they waiting for? |
+| Stock that never moves | None of it left since the middle of the period, and it is not declared for use ([306]) | Who is it for? |
+| Waits too long | A job, claim or shipment is past half its limit ([318]) | What does it still need? |
+| Past its authority | Spending above the ceiling, after the end or before the approval ([1003]) | Who agreed? |
 
 | A leader asks | Look at |
 |---|---|
 | Where did every credit, unit, hour and token go? | The ends, sentence 2 |
 | What came of it? | The purposes, sentence 6 |
 | What became of the fuel we bought on day 2? | Its origin, sentence 3 |
-| Where does it leak? | The leaks, sentence 9 |
+| Where does it leak? | The leaks, sentence 11 |
 | Why is this month different? | [402] |
 | Who is idle, and what never moves? | [108] (4), [318] |
 | Can we do it again? Can we do more? | [605] |
@@ -1499,7 +1532,7 @@ flowchart TD
 
 | Needs | Gives | If missing |
 |---|---|---|
-| Moves with purposes, goals set before the work, results | Ends, purposes, leaks | No purpose: "no purpose". No goal: neither "serves" nor a cost per result. Not priced: "at most" |
+| Moves with purposes, goals set before the work, results | Ends, purposes, leaks | No purpose: "no purpose". No goal: `unknown`, with the results. Not priced: "at most" |
 
 ### 608 · What may be withheld
 
@@ -1597,7 +1630,8 @@ flowchart TD
 | For each line: detail rows = the line | 52 = 52 |
 | Own transfers net to zero over all places | 0 = 0 |
 | What was there + came in = ended + held ([607]) | 200 + 52 = 40 + 212 |
-| Hours by activity + not recorded = the period ([108]) | per pilot |
+| The last report as issued = the same period computed again from what was known then ([204]) | No report before it |
+| Hours by activity + not recorded = the time inside ([108]) | per pilot |
 
 1. An open item is material if it could change a reasonable decision. [805] says how to compute it.
 2. Print the limits next to the figure they affect. Other supported figures stay usable.
@@ -1679,7 +1713,7 @@ flowchart TD
 
 1. Everything is booked and shown, whatever its size. Materiality only decides the status of the report ([801]) and which verdicts are blocked.
 2. For each open item find the worst and the best value it could have for the group (table below).
-3. Recompute every verdict of [505] and [607] with the worst value, then with the best. If one verdict differs, the item is material.
+3. Recompute every verdict of the report (second table) with the worst value, then with the best. If one verdict differs, the item is material.
 4. Do the same with all open items together, once all at their worst and once all at their best.
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material. A policy without a limit has a limit of zero.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
@@ -1693,6 +1727,13 @@ flowchart TD
 | Missing or stale count | 0 units are there | The last count and all that came in since are there |
 | Unknown party | It is related. Leave its deals out | It is independent. Count them |
 | Entry without time | In the period where it hurts more | In the period where it hurts less |
+
+| Verdicts of a report | Rule |
+|---|---|
+| Did the period add to net assets? Would it without the one-time lines? | [602] |
+| Are the assets worth at least the debts? Does free cash cover every debt? | [601] |
+| Does each purpose pay, serve or cost? | [607] |
+| Can the service be restored? Is any of each supply left? | [505], [508] |
 
 | Station: replacement costs 4 × 12 = 48 cr, collections 52 cr, 5 of them unexplained | cr | Verdict |
 |---|---:|---|
@@ -1727,6 +1768,8 @@ A reader who sees only 100 and 152 misses that the station nearly ran dry.
 
 *As in 0.2, now as numbered sentences.*
 
+**Whoever takes money for a share or a loan shows who holds it, what it allows, and what falls due.**
+
 ```mermaid
 flowchart LR
   C["Customers"] -- "pay for finished work:<br/>revenue" --> G["Issuer"]
@@ -1737,6 +1780,8 @@ flowchart LR
 
 ### 901 · Identity and rights
 
+**Say exactly who has which claim, and what the claim allows.**
+
 1. For every outstanding class of share or series of debt, name the issuer, epoch, instrument, version of its terms, currency, authority to issue, seniority and limits.
 2. State how holders acquire, transfer, enforce and give up their rights.
 3. Publish voting, dilution, distribution, redemption, collateral, maturity and default terms where they apply.
@@ -1744,6 +1789,8 @@ flowchart LR
 5. A faction role, a rank or access to a treasury gives no financial claim by itself.
 
 ### 902 · Recognition
+
+**Holders and lenders bring financing. Only customers bring revenue.**
 
 1. Money from issuing shares is contributed capital. Borrowing creates a debt. Both are financing, never revenue.
 2. A trade between holders changes their rights and costs. The issuer receives nothing unless evidence shows it.
@@ -1754,6 +1801,8 @@ flowchart LR
 
 ### 903 · Reconciliation and funding
 
+**Shares and debts roll forward like stock, and what falls due is set aside.**
+
 1. For each instrument: opening units + issues − retirements = closing holdings. Every transfer conserves units.
 2. Reconcile principal, interest and declared distributions to what is settled, unpaid and overdue.
 3. Show transfers, related parties, disputes about priority and concentration.
@@ -1762,6 +1811,8 @@ flowchart LR
 6. Financing is never a repeatable collection from customers ([504]).
 
 ### 904 · Assurance and publication
+
+**Say for each figure who stands behind it.**
 
 1. Keep four things apart: what an outsider can reproduce from game data, what follows from supplied inputs, what counterparties have confirmed, and what only the issuer says ([1106]).
 2. Name the fields and cutoffs that support each claim that matters.
@@ -1795,8 +1846,10 @@ flowchart TD
 
 *Changed in 0.3.*
 
+**Every piece of work has an aim, a goal, an officer and a limit, set before it starts.**
+
 1. Keep a dated register of initiatives, projects, orders and standing services. A standing service has no end date and is judged per period.
-2. For each name the aim, the goals in their own unit, the accountable officer, the authority, the effective revision, the status, the ceiling for spending and the target.
+2. For each name the aim (`earn`, `make`, `move`, `build`, `defend`, `serve`, `explore` or `support`), the goals in their own unit, the accountable officer, the authority, the effective revision, the status, the ceiling for spending and the target.
 3. Set aim and goals before the work starts. The report prints when they were set. Goals set afterwards are printed as such and cannot support the verdict "serves" ([607]).
 4. Each piece of work has one parent for the period. No circles. Other ties are cross-references.
 5. A joint undertaking is shared over those who benefit by a published rule with evidence.
@@ -1805,6 +1858,8 @@ flowchart TD
 
 ### 1002 · Journal and control accounts
 
+**One event, one entry, with every label it needs.**
+
 1. Book each event once ([201]).
 2. Keep with it the source, party, site, work, revision of the work, assignment, evidence, unit, basis and the clocks of [202]. Show unknown attribution as unknown.
 3. Keep a control account with matching detail for: treasury, wallets, restricted money, goods in each state, jobs, ships and facilities, claims, advances, escrow, debts, equity, performance, losses and unexplained lines.
@@ -1812,6 +1867,8 @@ flowchart TD
 5. Never add the total of a register to the same asset that is already in the ledger.
 
 ### 1003 · Appropriations and spending
+
+**Permission to spend, spending and paying are three things.**
 
 ```mermaid
 flowchart LR
@@ -1832,6 +1889,8 @@ flowchart LR
 
 ### 1004 · Rollup and allocation
 
+**Each cost belongs to one piece of work, and every total counts it once.**
+
 1. Each posting belongs to one piece of work directly, or to none ("no purpose").
 2. Show direct results and results with everything below. Direct results plus "no purpose" equal the faction.
 3. For each shared charge publish the pool, the driver, who takes part, the weights, the rounding ([103.2](#1032--rounding)) and the rest. The shares sum to the bill.
@@ -1840,6 +1899,8 @@ flowchart LR
 6. Report operator cost, hours, tokens and estimated opportunity cost each in its own unit ([103]).
 
 ### 1005 · Open contracts and custody
+
+**A contract stays on the list until it is fulfilled, settled or released with evidence.**
 
 1. Follow each duty to a supplier or customer from acceptance through fulfillment, billing, amounts held back, settlement, refund or a release with evidence.
 2. Age both directions apart ([318]).
@@ -1850,6 +1911,8 @@ flowchart LR
 
 ### 1006 · Production and equipment
 
+**Goods, jobs and ships each have a record that agrees with the ledger.**
+
 1. Keep quantity and cost by place.
 2. Keep restricted job inputs apart from consumed work in progress ([305]).
 3. Record how by-products share the cost, what was lost and what came back.
@@ -1859,6 +1922,8 @@ flowchart LR
 
 ### 1007 · Completion and close
 
+**Work can end before its duties do. The report shows both.**
+
 1. For each piece of work show the accepted output and what is still missing, in the same unit.
 2. Report unfinished duties also after release, pause, cancellation or a change of officer.
 3. Reconcile revenue, charges, cash, use of resources and remaining authority apart from each other.
@@ -1867,6 +1932,8 @@ flowchart LR
 6. Compare commitments and cash with the plan of 500. Money left in a budget does not show that the work can be repeated.
 
 ### 1008 · Rolling up without counting twice
+
+**A cost counts once, however many levels show it.**
 
 An initiative with one project that spends 232.06 cr across two orders has spent 232.06 cr at each level. Adding the initiative, the project and the orders would report 3 × 232.06 = 696.18 cr. The [worked close](docs/faction.md) reconciles 50 posting groups, unused authority, unpaid claims, stock and unfinished production. The [private attribution format](docs/ecdysis-work.md) carries work labels apart from the journal.
 
@@ -1919,6 +1986,7 @@ sequenceDiagram
 1. Each claim has the path of its number in the statement, its period and its sense: equal to, at least, or at most.
 2. The verifier recomputes the sums of [801] first. A report that fails its own sums is not checked further.
 3. A verifier uses public files that anybody can fetch again. It prints their name, build time and hash.
+4. Some pages show only the present, such as the treasury on a faction's page, or only the last days, such as the list of fills. Save them in time. A copy counts when a second party saved the same one.
 
 ### 1102 · Four verdicts
 
@@ -1928,8 +1996,8 @@ sequenceDiagram
 |---|---|
 | `verified` | The claim is true in every history that fits the files |
 | `contradicted` | The claim is true in none of them |
-| `bounded` | It is true in some, and the files force the amount between two limits. Print both |
-| `undetermined` | It is true in some, false in others, and there is no limit. Print one example of each |
+| `bounded` | It is true in some, false in others, and the files give at least one limit. Print it |
+| `undetermined` | It is true in some, false in others, and the files give no limit. Print one example of each |
 
 `unavailable` is not a verdict. It says that the file which would decide is missing, late or unreadable.
 
@@ -1937,26 +2005,34 @@ If two public sources cannot both be true, print the conflict. No verdict may re
 
 ### 1103 · From files to a verdict
 
-1. Find the least and the greatest amount that the files and the named premises allow. Either may be missing.
-2. Both equal the claim: `verified`.
-3. The claim lies outside: `contradicted`.
-4. The claim lies inside and at least one limit exists: `bounded`.
-5. No limit exists: `undetermined`.
-6. For a sum, add the limits of its parts. One part without an upper limit leaves the sum without one.
+**Find what the files allow, then compare.**
 
-> **Example.** The files allow 42 to 55. A claim of 50 is bounded. A claim of 60 is contradicted. If the files allow 50 to 50, a claim of 50 is verified.
+1. Find the least and the greatest amount that the files and the named premises allow. Either may be missing. Zero is no limit for an amount that can never be negative.
+2. Compare them with the claim as in the table.
+3. If neither column fits, the verdict is `bounded` when a limit exists and `undetermined` when none does.
+4. For a sum, add the limits of its parts. One part without an upper limit leaves the sum without one.
+
+| The claim says the amount is | `verified` when | `contradicted` when | The files allow 42 to 55 |
+|---|---|---|---|
+| equal to c | least = c = greatest | c < least, or c > greatest | 50 is bounded, 60 is contradicted |
+| at least c | c ≤ least | c > greatest | 40 is verified, 50 is bounded |
+| at most c | c ≥ greatest | c < least | 60 is verified, 40 is contradicted |
 
 ### 1104 · Premises have names
 
 **Every verdict prints the assumptions it needs. A reader who doubts one can see what falls with it.**
 
-| Name | It assumes |
-|---|---|
-| `file-authentic` | The file is the one SpaceMolt published. Its hash matches the manifest |
-| `counter-counts-only-this` | The counter counts this kind of event and nothing else |
-| `counter-only-grows` | The counter is never lowered or reset between the snapshots |
-| `roster-complete` | The members listed are all who are inside the boundary, with their dates |
-| `names-match` | The public name and the party in the report are the same |
+| Name | It assumes | Needed for |
+|---|---|---|
+| `file-authentic` | The file is the one SpaceMolt published: its hash matches the manifest, or a second party saved the same copy | Everything |
+| `counter-counts-only-this` | Nothing else raises the counter | At least |
+| `counter-counts-all-of-this` | Nothing of this kind escapes the counter | At most |
+| `counter-only-grows` | The counter is never lowered or reset between two files | Both |
+| `roster-complete` | The public roster lists everybody who is inside, with their dates | At most |
+| `names-match` | The public name and the party in the report are the same | Both |
+| `short-lag` | A file holds everything that happened until a stated time before it was built | Both |
+
+A verifier may add premises of its own. Each gets a name, one sentence and the limits it carries.
 
 ### 1105 · The edges of a period
 
@@ -1971,7 +2047,8 @@ flowchart LR
 2. At most: first after the end less last before the start, 95 − 40 = 55.
 3. If there is no file on one side, that limit is missing.
 4. If the counter went down, the premise `counter-only-grows` is false and there is no verdict from it.
-5. An issuer who ends periods at the time a file is built gets the narrowest limits.
+5. For a pilot who joined or left in the period, that moment is the edge.
+6. An issuer who ends periods at the time a file is built gets the narrowest limits.
 
 ### 1106 · Coverage
 
@@ -1995,7 +2072,7 @@ flowchart LR
 **The issuer fixes the whole journal with one short number, and can later open single entries without showing the rest.**
 
 1. With each report publish the seal of the journal behind it. Its totals must equal those of the statement.
-2. Each seal names the one before it, so an old report cannot be swapped quietly.
+2. Each seal names the one before it and comes with proof that every entry of the old journal is still in the new one. Nothing is erased ([204]), so no old report can be swapped quietly.
 3. A disclosed entry comes with proof that it is under the seal. The format is in [Formats](docs/formats.md).
 4. The entries of a sample are drawn from the seal and a public value that appears only after the seal. The issuer cannot choose them.
 5. The size of a sample follows from two numbers that the verifier states: the share of false entries it wants to catch and the confidence. Use the smallest n with (1 − share)ⁿ ≤ 1 − confidence, computed in whole numbers.
@@ -2019,18 +2096,22 @@ flowchart LR
 | 10 plates | sold | bought | agrees |
 | Amount | 90 cr | 88 cr | differs by 90 − 88 = 2 cr |
 
-### 1109 · What an outsider can never see
+### 1109 · What no public file shows
 
-| Nobody can see from public files | So this is never verified | What helps instead |
+**Some questions have no public answer. Say so before anybody asks.**
+
+| The public files do not show | So they cannot verify | What helps instead |
 |---|---|---|
-| Private payments between players | Closing cash | A sealed count, opened to one reader |
-| Debts and promises made outside the game | That all debts are listed | Lenders and partners compare ([1108]) |
+| Wallets, and any treasury at a past moment | Closing cash | The faction's page, saved at the close. A sealed count, opened to one reader |
+| Private payments, debts and promises | That all debts are listed | Lenders and partners compare ([1108]) |
 | What goods cost | Profit | A sample of sealed purchases ([1107]) |
 | Who runs which pilot | That the boundary is complete | The roster, and the list of who is left out ([101]) |
 | What a trip was for | Purposes | Purposes sealed before the work is done ([1001]) |
 | What was never written down | That nothing is missing | The sums of [801], counts, counterparties |
 
 ### 1110 · What a verifier may say
+
+**Name what was checked and against what. Claim nothing more.**
 
 | May say | May not say |
 |---|---|
@@ -2081,7 +2162,7 @@ flowchart LR
 | What happened | Credits | Goods and other units | Rule |
 |---|---|---|---|
 | Queue a job | Fees `asset:cash → asset:restricted` | `held:free → held:reserved` | [305] |
-| A run starts | `asset:stock → asset:wip`, `asset:restricted → asset:wip` | `held:reserved → held:job` | [305] |
+| A run starts | `asset:stock → asset:wip`, `asset:restricted → asset:wip`, its share of rent, crew and power `liability:payable → asset:wip` | `held:reserved → held:job` | [305] |
 | A run ends | `asset:wip → asset:stock` | `held:job → out:spent`, `in:made → held:free` | [305] |
 | Cancel a job | Returned `asset:restricted → asset:cash`. Not returned `asset:wip → expense:waste` | `held:reserved → held:free` | [305] |
 | Facility stands idle | `liability:payable → expense:idle` | | [305] |
@@ -2094,37 +2175,40 @@ flowchart LR
 
 | What happened | Credits | Goods and other units | Rule |
 |---|---|---|---|
-| Move goods between own places | `asset:stock → asset:stock`, plus the cost of the trip | `held:free → held:transit`, `held:transit → held:free` | [308] |
-| Hand a package to an outside carrier | Reward `asset:cash → asset:restricted`, service fee `asset:cash → expense:freight` | `held:free → held:away` | [308] |
-| It arrives at an own place | `asset:restricted → asset:stock` | `held:away → held:free` | [308] |
-| It arrives at the buyer | `revenue:goods → asset:receivable`, `asset:stock → expense:goods`, `asset:restricted → expense:freight` | `held:away → out:sold` | [308] |
+| Move goods between own places | `asset:stock → asset:stock`. The cost of the trip `asset:wip → asset:stock` | `held:free → held:transit`, `held:transit → held:free` | [308] |
+| Hand a package to an outside carrier | Reward `asset:cash → asset:restricted`, service fee `asset:cash → asset:wip`, lot = the shipment | `held:free → held:away` | [308] |
+| It arrives at an own place | `asset:restricted → asset:stock`, `asset:wip → asset:stock` | `held:away → held:free` | [308] |
+| It arrives at the buyer | `revenue:goods → asset:receivable`, `asset:stock → expense:goods`, `asset:restricted → expense:freight`, `asset:wip → expense:freight` | `held:away → out:sold` | [308] |
+| It fails or comes back | Reward returned `asset:restricted → asset:cash`, service fee `asset:wip → expense:freight` | `held:away → held:free` | [308] |
 | Carry a package for others and deliver it | `revenue:service → asset:cash` | `custody:owner → held:custody`, `held:custody → custody:owner` | [308] |
 | Lose a package of others | `liability:payable → expense:penalty` | `held:custody → custody:owner` | [308], [316] |
 | Deliver late | `asset:cash → expense:penalty` | | [308] |
 | A hired carrier loses your goods | `asset:stock → expense:loss`. A sure claim is `revenue:recovery → asset:receivable` | `held:away → out:lost` | [308], [309] |
 | Passengers arrive | `revenue:service → asset:cash`, meals `asset:stock → expense:supplies` | `held:free → out:used` | [301] |
-| A guest pays the station | `revenue:service → asset:cash` | Supplies `held:free → out:used` | [301] |
+| A guest pays the station | `revenue:service → asset:cash`, supplies `asset:stock → expense:supplies` | `held:free → out:used` | [301] |
+| Outsiders pay market fees, tolls, repairs or rent at an own station | `revenue:service → asset:cash`. From own pilots: own transfer | | [301], [317] |
+| Outsiders buy fuel from the own tank | As a sale | `held:free → out:sold` | [301] |
 
 ### Ships, stations and facilities
 
 | What happened | Credits | Goods and other units | Rule |
 |---|---|---|---|
-| Buy a ship or facility | `asset:cash → asset:plant`, one lot each | | [307] |
-| Commission a ship | `asset:cash → asset:restricted`, as it is built `asset:restricted → asset:plant` | | [302], [307] |
+| Buy a ship or facility | `asset:cash → asset:plant`, one lot each | `in:bought → held:service` | [307] |
+| Commission a ship | `asset:cash → asset:restricted`, as it is built `asset:restricted → asset:plant` | When ready `in:made → held:service` | [302], [307] |
 | Cancel a commission | Returned `asset:restricted → asset:cash`. Not returned `asset:plant → expense:waste` | | [302] |
-| Found a station or outpost | Fee `asset:cash → asset:plant`, core `asset:stock → asset:plant` | `held:free → out:spent` | [307] |
+| Found a station or outpost | Fee `asset:cash → asset:plant`, core `asset:stock → asset:plant` | `held:free → out:spent`, `in:made → held:service` | [307] |
 | Build or improve | `asset:stock → asset:plant`, `asset:cash → asset:plant` | `held:free → out:spent` | [307] |
-| Fit a module | `asset:stock → asset:plant`. Taken off, it goes back | `held:free → out:spent` | [307] |
+| Fit a module | `asset:stock → asset:plant`. Taken off, it goes back | `held:free → held:service`. Taken off, it goes back | [307] |
 | Repair, hire replacement crew | `asset:cash → expense:upkeep`, `asset:stock → expense:upkeep` | `held:free → out:used` | [307] |
 | Station upkeep of a cycle | `asset:stock → expense:upkeep` | `held:free → out:used` | [314] |
 | Rent of a finished cycle | `liability:payable → expense:upkeep`, paid `asset:cash → liability:payable` | | [314] |
 | Rent a facility out | Prepaid `liability:unearned → asset:cash`, per run `revenue:service → liability:unearned` | | [302] |
 | Wear, by a rule others can check | `asset:wear → expense:wear` | | [307] |
-| Dismantle | Parts `asset:plant → asset:stock`, the rest `asset:plant → expense:impairment` | `in:salvaged → held:free` | [307] |
-| Sell a ship or station | `asset:plant → asset:cash` up to the carrying amount, `revenue:gain → asset:cash` above it | | [307] |
+| Dismantle | Parts `asset:plant → asset:stock`, the rest `asset:plant → expense:impairment` | `held:service → out:spent`, `in:salvaged → held:free` | [307] |
+| Sell a ship or station | `asset:plant → asset:cash` up to the carrying amount, `revenue:gain → asset:cash` above it | `held:service → out:sold` | [307] |
 | Buy a station with everything in it | One price shared over what came with it | | [307] |
-| Deliver a captured ship | `asset:wip → asset:plant` | | [307] |
-| Launch a drone or set a beacon | `asset:stock → asset:plant` | `held:free → out:spent` | [307] |
+| Deliver a captured ship | `asset:wip → asset:plant` | `in:looted → held:service` | [307] |
+| Launch a drone or set a beacon | `asset:stock → asset:plant` | `held:free → held:service` | [307] |
 | Lay a mine, fire ammunition | `asset:stock → expense:supplies` | `held:free → out:used` | [306] |
 | A store is confiscated or cannot be reached | Same cost, line "out of reach" | `held:free → held:away` | [102], [318] |
 
@@ -2132,12 +2216,12 @@ flowchart LR
 
 | What happened | Credits | Goods and other units | Rule |
 |---|---|---|---|
-| Lose a ship with its cargo | `asset:plant → expense:loss`, `asset:stock → expense:loss` | `held:free → out:lost` | [309] |
+| Lose a ship with its cargo | `asset:plant → expense:loss`, `asset:stock → expense:loss` | `held:service → out:lost`, `held:free → out:lost` | [309] |
 | Robbed, boarded, jettisoned, decayed, starved | As a loss, with its cause | `held:free → out:lost` | [309] |
 | Buy insurance | `asset:cash → asset:advance`, day by day `asset:advance → expense:premium` | | [309] |
-| Insurance pays | `revenue:recovery → asset:cash` | | [309] |
-| Get cargo back from an own wreck | `revenue:recovery → asset:stock` | `in:salvaged → held:free` | [309] |
-| Wallet topped up after a loss, starter ship | `revenue:grant → asset:cash`. The ship is unpriced | | [312] |
+| Insurance pays | `revenue:recovery → asset:cash`. Asked for and not certain: only a note, `memo:contra → memo:claimed` | | [309] |
+| Get cargo back from an own wreck | `revenue:recovery → asset:stock`. The trip `asset:wip → expense:fuel` | `in:salvaged → held:free` | [309] |
+| Wallet topped up after a loss, starter ship | `revenue:grant → asset:cash`. The ship is unpriced | `in:given → held:service` | [312] |
 
 ### Missions
 
@@ -2148,7 +2232,7 @@ flowchart LR
 | Lose what was handed out | `liability:payable → expense:penalty`, or `asset:cash → expense:penalty` | `held:custody → custody:owner` | [315] |
 | Work off a debt | `revenue:service → liability:payable` | | [301] |
 | Post a mission of the faction | `asset:cash → asset:restricted` | `held:free → held:reserved` | [302] |
-| An outsider completes it | `asset:restricted → expense:labor`, `asset:stock → expense:labor` | `held:reserved → out:given` | [302] |
+| Someone completes it | Outside `asset:restricted → expense:labor`, `asset:stock → expense:labor`. Inside: own transfer | `held:reserved → out:given` | [302], [317] |
 | Rescue or be rescued by private agreement | By what was agreed: a service, or a gift | | [301], [312] |
 
 ### Authorities, treaties and war
@@ -2177,14 +2261,15 @@ flowchart LR
 | Lend, earn interest, give up on it | `asset:cash → asset:lent`, `revenue:interest → asset:receivable`, `asset:allowance → expense:credit` | | [310] |
 | Hold a deposit | `liability:deposit → asset:cash` | | [310] |
 | Pay a pilot | `asset:cash → expense:labor` | | [314] |
-| Give a ship to a pilot | Inside: own transfer. Outside: `asset:plant → equity:distributed` | | [101], [312] |
+| Give a ship to a pilot | Inside: own transfer. Outside: `asset:plant → equity:distributed` | Outside: `held:service → out:given` | [101], [312] |
 | Pilots inside refuel from the faction tank | Own transfer | Between own places | [317] |
 | Allies refuel for free | `asset:stock → expense:aid` | `held:free → out:given` | [312] |
 | Refuel for free at an ally | None. The fuel is unpriced | `in:given → held:free` | [312] |
 | A pilot works, waits, is idle | | `time:available → time:work`, `time:wait`, `time:idle` | [108] |
 | Tokens and dollars are used | | `operator:budget → operator:spent` | [103] |
 | A goal is reached | | `outcome:measured → outcome:achieved` | [607] |
-| Promise to buy or deliver | `memo:contra → memo:committed` | | [316] |
+| Work begins: a job, trip, shipment or order | | `memo:contra → memo:open`. When it ends, back again | [318] |
+| Promise to pay or to deliver | `memo:contra → memo:committed`, `memo:contra → memo:promised`, at the worst `memo:contra → memo:exposed` | | [316] |
 
 ### Gaps and changes of the game
 
@@ -2194,7 +2279,8 @@ flowchart LR
 | A count is lower | `asset:cash → equity:unidentified`, `asset:stock → equity:unidentified` | `held:free → out:missing` | [203] |
 | The cause is found | The way back, naming the line it clears, and the real entry | | [203] |
 | Nobody finds the cause of a loss in time | `equity:unidentified → expense:shrinkage` | | [318] |
-| A count agrees | | `memo:contra → memo:counted` | [206] |
+| A count is taken | Only the difference, as above | `memo:contra → memo:counted` | [203], [206] |
+| Nobody could count | Nothing | `memo:contra → memo:unknown` | [203] |
 | A debt is forgiven | `revenue:gain → liability:payable` | | [314] |
 | The server says the result is uncertain | Nothing until it is settled | | [201] |
 | Reset, rollback, new version | See the table there | | [207] |
@@ -2203,7 +2289,9 @@ flowchart LR
 
 *New in 0.3.*
 
-**90 codes. Everything a faction has or does fits into one of them.** Dimensions: `p` place, `i` item, `l` lot, `q` purpose, `a` actor, `w` party. Codes marked "new" are added by this draft.
+**97 codes. Everything a faction has or does fits into one of them.** Dimensions: `p` place, `i` item, `l` lot, `q` purpose, `a` actor, `w` party. Codes marked "new" are added by this draft.
+
+Goods accounts keep two units: `item:water` for every unit, and `unpriced:water` for those of them whose cost nobody knows ([303]).
 
 <details><summary><b>Assets</b>: 12 codes</summary>
 
@@ -2291,7 +2379,7 @@ flowchart LR
 
 </details>
 
-<details><summary><b>Goods: where they are</b>: 7 codes</summary>
+<details><summary><b>Goods: where they are</b>: 8 codes</summary>
 
 | Code | Means | Line in the report | Takes | Rule |
 |---|---|---|---|---|
@@ -2299,6 +2387,7 @@ flowchart LR
 | `held:reserved` | Set aside for an order or a job | reserved | `pl` | [302] |
 | `held:transit` | On the way between own places | in-transit | `pl` | [308] |
 | `held:job` | Inside a running job | in-job | `pl` | [305] |
+| `held:service` (new) | In use as equipment: ships, modules, facilities, drones | in-service | `pl` | [307] |
 | `held:away` | With someone else, or out of reach | with-others | `plw` | [102] |
 | `held:custody` | Goods of others in our hands | held-for-others | `plw` | [102] |
 | `custody:owner` | The same goods, owed to their owners | owed-to-owners | `plw` | [102] |
@@ -2352,20 +2441,28 @@ flowchart LR
 
 </details>
 
-<details><summary><b>Registers</b>: 6 codes</summary>
+<details><summary><b>Registers</b>: 12 codes</summary>
 
 | Code | Means | Line in the report | Takes | Rule |
 |---|---|---|---|---|
 | `holder:register` | Shares and notes by holder | holders | `lw` | [903] |
 | `holder:outstanding` | All shares and notes issued | outstanding | `l` | [903] |
-| `memo:committed` | Promises not yet due | committed | `lqw` | [316] |
+| `memo:open` (new) | Work that has begun and not ended: jobs, trips, shipments, orders | open-work | `plqw` | [318] |
+| `memo:committed` | What the group has promised to pay | committed | `lqw` | [316] |
+| `memo:promised` (new) | What the group has promised to deliver | promised | `lqw` | [316] |
+| `memo:claimed` (new) | Asked for and not yet certain, such as an insurance claim | claimed | `lqw` | [309] |
+| `memo:exposed` (new) | The most a promise could cost | exposed | `lqw` | [316] |
+| `memo:due` (new) | When it falls due | due | `lw` | [318] |
+| `memo:life` (new) | Uses or days left in an asset that wears | service-left | `l` | [307] |
+| `memo:counted` (new) | What the last count showed | counted | `pil` | [203] |
+| `memo:unknown` (new) | What nobody counted | not-counted | `pil` | [203] |
 | `memo:contra` | Other side of the memo accounts | commitments | `l` | [316] |
-| `memo:counted` (new) | What the last count showed | counted | `pl` | [203] |
-| `memo:unpriced` (new) | Units in a pool whose cost nobody knows | unpriced | `pl` | [303] |
 
 </details>
 
 ## Annex C · From draft 0.2 to draft 0.3
+
+*New in 0.3.*
 
 **Every new or changed rule, how to switch, and what goes wrong without it.** The three kinds of switch are defined in [803].
 
@@ -2383,7 +2480,7 @@ A group without earlier books starts the same way. Its first report has no compa
 |---|---|---|---|---|
 | [101] | Name who controls. A roster does not decide | Two tests with dates, seven kinds of party, `unknown` by default, joining and leaving at carrying amount | Forward. Classify old parties once | A friend buys for 90 cr and it reads like any other sale. Now it stands on the line of related parties |
 | [102] | Keep roles apart | Book by who gains. Goods with others and assets out of reach have own lines | Shown only | 30 cr of plates in a friend's locker look sold or lost. They are still 30 cr of stock |
-| [103] | Tokens and time in schedules of their own | The same, with one table per purpose and actual apart from modeled | Shown only | A result of 12 cr for 4 guests hides 2 h of pilot time |
+| [103] | Tokens and time in schedules of their own | The same, with one table per purpose and actual apart from modeled | Shown only | A result of 18 cr for 4 guests hides 2 h of pilot time |
 | [103.1](#1031--double-entry) | Debits equal credits | Each amount moves from one cell to one other cell | Forward | Four debits against three credits do not say what paid for what. Moves do |
 | [103.2](#1032--rounding) | Use a stated rule | One rule for all | Forward | Rounding each part of 1,005 over 6, 1, 1, 2 by itself gives 603 + 101 + 101 + 201 = 1,006 |
 | [104] | Separate the elements | The same, and nothing is set off | Shown only | A claim of 90 and a debt of 90 shown as 90 − 90 = 0 hides that one side may not pay |
@@ -2396,7 +2493,7 @@ A group without earlier books starts the same way. Its first report has no compa
 
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
-| [201] | One identity per event | Also uncertain results, conflicts, expiring logs, summed events | Forward | A log entry from 31 days ago is gone, and with it the proof of a sale |
+| [201] | One identity per event | Also uncertain results, conflicts, expiring logs and lists, summed events | Forward | A log entry from 31 days ago is gone, and with it the proof of a sale |
 | [202] | Effective, observed, admitted time | The exact edges of a period. Entries without time are listed and do not stop the close | Forward | One undated entry of 3 cr blocks a whole report |
 | [203] | Open lines, gross | Booked at the count, cleared in part, oldest first, never below zero | Forward | 100 cr appear, 62 are explained. 38 stay open with their first date |
 | [204] | Reverse and correct | A table of six cases, and when to issue again | Forward | A late receipt of 3 cr reads like a new cost of this week |
@@ -2424,7 +2521,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [314] | none | Per finished cycle, paid or not | Opening. Book arrears | 200 of 258 cr are paid, and net assets are 58 cr too high |
 | [315] | none | From the deed, as far as it can be collected | Forward | 50 cr are assessed, 30 collected, and two readers book two costs |
 | [316] | Disclose exposures | A list with the most each could cost | Shown only | Three packages for 8 cr of pay carry 830 cr of risk |
-| [317] | Eliminate internal dealings | Also own orders, friends, unnamed parties, round trips | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |
+| [317] | Eliminate internal dealings | Also own orders, friends, unknown parties, round trips | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |
 | [318] | none | 7 days without outside evidence, then write down | Opening. Test all open items | A job of 70 cr that never runs stays an asset for ever |
 
 ### Sections 400 and 500
@@ -2536,6 +2633,7 @@ A group without earlier books starts the same way. Its first report has no compa
 [903]: #903--reconciliation-and-funding
 [904]: #904--assurance-and-publication
 [1001]: #1001--responsibility
+[1003]: #1003--appropriations-and-spending
 [1004]: #1004--rollup-and-allocation
 [1008]: #1008--rolling-up-without-counting-twice
 [1009]: #1009--members
