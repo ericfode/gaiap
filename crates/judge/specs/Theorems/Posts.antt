@@ -1,0 +1,234 @@
+from Rattle.judge.specs.History use Every, Near, in_period, is_some, share, total
+from Rattle.judge.specs.Posts use
+    Lists, entries, entry, entry_for, everyone, if_solid, inside_at, listed, outside_at, posted, solid, unlisted
+from Rattle.judge.specs.Reach use
+    Below, ceiling, counted_in, extra, fill, floor, least, most, most_from, or_as_claimed, place, plus, tell
+from Rattle.judge.specs.Slots use instant
+from Rattle.judge.specs.Theorems.Fills use Good, Stands, Within, acted, nothing-inside, place-every
+from Rattle.judge.specs.Theorems.Tales use Fair, nothing-left, tell-allowed, tell-share, within-extra
+from Rattle.judge.specs.Theorems.Totals use every-any, every-append, every-map, total-append, total-le, total-none
+from Rattle.judge.types use Act, Moment, Period, Post, Posted, Slot, Trust
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, ltb, min, refl, true, ℕ, ⊤,
+    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+from std.List use append-nil, append_assoc
+from std.Path use ap, sym, ◌∙◌
+
+pub entry-fair : (p : Period) (post : Post) → Fair p everyone (entry p post)
+entry-fair p post = go (in_period p post.at) refl
+  where
+    go : (test : Bool) → in_period p post.at ≡ test
+        → Fair p everyone (record {
+            who = post.who; from = 0; rise = Some post.amount;
+            inside = cond test (Some (instant post.at)) None; outside = cond test None (Some (instant post.at))
+          })
+    go true within =
+      (refl, λ moment is. let same : instant post.at ≡ moment = grind is in rw (sym same) (omega, (omega, omega), grind within),
+       λ moment is. absurd (grind is), λ _ _ none _. absurd (grind none))
+    go false without =
+      (refl, λ moment is. absurd (grind is),
+       λ moment is. let same : instant post.at ≡ moment = grind is in rw (sym same) (omega, (omega, omega), grind without),
+       λ _ _ _ none. absurd (grind none))
+
+pub unlisted-fair : (p : Period) → Fair p everyone (unlisted p)
+unlisted-fair p =
+  (refl,
+   λ moment is.
+     let found : (in_period p p.until ≡ true) × (instant p.until ≡ moment) = grind is in
+     rw (sym found.1) (omega, (omega, omega), grind found.0),
+   λ moment is. let same : instant 0 ≡ moment = grind is in rw (sym same) (omega, (omega, omega), grind),
+   λ _ _ _ none. absurd (grind none))
+
+pub entries-fair : (p : Period) (posts : List Post) → Every (Fair p everyone) (entries p posts)
+entries-fair p [] = (unlisted-fair p, tt)
+entries-fair p (post ∷ posts) = (entry-fair p post, entries-fair p posts)
+
+abbrev pub tick : (metric : ℕ) → Period → Act → ℕ
+tick metric p act = cond (eqb act.metric metric && in_period p act.booked) act.counted 0
+
+abbrev pub dated_in : Period → Post → ℕ
+dated_in p post = cond (in_period p post.at) post.amount 0
+
+pub listed-total : (metric : ℕ) (p : Period) (acts : List Act)
+    → Every (λ act. act.metric ≡ metric → 0 < act.counted → act.booked ≡ act.at) acts
+    → total (dated_in p) (listed metric acts) ≡ total (tick metric p) acts
+listed-total _ _ [] _ = refl
+listed-total metric p (act ∷ acts) (dated, rest) =
+    omega (total-append (dated_in p) (entry_for metric act) (listed metric acts), listed-total metric p acts rest,
+        go (eqb act.metric metric) (ltb 0 act.counted) refl refl)
+  where
+    go : (ours some : Bool) → eqb act.metric metric ≡ ours → ltb 0 act.counted ≡ some
+        → total (dated_in p) (entry_for metric act) ≡ tick metric p act
+    go true true ours some =
+      let same = dated (grind ours) (grind some) in
+      let one : total (dated_in p) (entry_for metric act) ≡ dated_in p (record { who = act.who; at = act.at; amount = act.counted }) =
+            grind (ours, some) in
+      let two : in_period p act.booked ≡ in_period p act.at = ap (in_period p) same in
+      grind (one, two, ours)
+    go true false ours none = grind (ours, none)
+    go false _ other _ = grind other
+
+pub solid-total : (p : Period) (posts : List Post) → total (dated_in p) (solid posts) ≡ total (dated_in p) posts
+solid-total _ [] = refl
+solid-total p (post ∷ posts) =
+    omega (total-append (dated_in p) (if_solid post) (solid posts), solid-total p posts, go (ltb 0 post.amount) refl)
+  where
+    go : (some : Bool) → ltb 0 post.amount ≡ some → total (dated_in p) (cond some [ post ] []) ≡ dated_in p post
+    go true _ = omega
+    go false none = grind none
+
+pub entries-floor : (p : Period) (trust : Trust) (posts : List Post)
+    → floor trust (entries p posts) ≡ cond trust.only_this (total (dated_in p) posts) 0
+entries-floor p trust [] = grind
+entries-floor p trust (post ∷ posts) = grind (entries-floor p trust posts)
+
+pub entries-ceiling : (p : Period) (trust : Trust) (posts : List Post) → trust.all_of_this ≡ true
+    → ceiling trust (entries p posts) ≡ Some (total (dated_in p) posts)
+entries-ceiling p trust [] all = grind all
+entries-ceiling p trust (post ∷ posts) all = grind (all, entries-ceiling p trust posts all)
+
+pub entries-open : (p : Period) (trust : Trust) (posts : List Post) → trust.all_of_this ≡ false → in_period p p.until ≡ true
+    → ceiling trust (entries p posts) ≡ None
+entries-open p trust [] some some_time = grind (some, some_time)
+entries-open p trust (post ∷ posts) some some_time = grind (entries-open p trust posts some some_time)
+
+abbrev pub Between : Trust → List Slot → ℕ → Type 0
+Between trust slots amount = (floor trust slots ≤ amount) × Below (ceiling trust slots) amount
+
+pub posts-ticked : (p : Period) (list : Posted) (acts : List Act) → Lists p list acts
+    → total (dated_in p) list.posts ≡ total (tick list.metric p) acts
+posts-ticked p list acts lists =
+    sym (solid-total p list.posts) ∙ ap (total (dated_in p)) (sym lists.shown) ∙ listed-total list.metric p acts lists.dated
+
+pub never-in : (p : Period) (at : ℕ) → in_period p p.until ≡ false → in_period p at ≡ false
+never-in p at never = grind never
+
+pub below-nothing : (most : Option ℕ) → Below most 0
+below-nothing None = tt
+below-nothing (Some _) = omega
+
+pub posts-between : (p : Period) (list : Posted) (acts : List Act) → Lists p list acts
+    → Between list.trust (entries p list.posts) (posted list.metric p acts)
+posts-between p list acts lists = (least_here list.trust.only_this refl, most_here list.trust.all_of_this (in_period p p.until) refl refl)
+  where
+    ticked : total (dated_in p) list.posts ≡ total (tick list.metric p) acts
+    ticked = posts-ticked p list acts lists
+    least_here : (only : Bool) → list.trust.only_this ≡ only → floor list.trust (entries p list.posts) ≤ posted list.metric p acts
+    least_here true only =
+      omega (entries-floor p list.trust list.posts ∙ ap (λ test. cond test (total (dated_in p) list.posts) 0) only, ticked,
+          total-le (tick list.metric p) (share list.metric p everyone) acts (lists.only_this only) (λ act covered. grind covered))
+    least_here false partly =
+      omega (entries-floor p list.trust list.posts ∙ ap (λ test. cond test (total (dated_in p) list.posts) 0) partly)
+    most_here : (all some_time : Bool) → list.trust.all_of_this ≡ all → in_period p p.until ≡ some_time
+        → Below (ceiling list.trust (entries p list.posts)) (posted list.metric p acts)
+    most_here true _ all _ =
+      rw (entries-ceiling p list.trust list.posts all)
+          (omega (ticked, total-le (share list.metric p everyone) (tick list.metric p) acts (lists.all_of_this all)
+              (λ act covered. grind covered)))
+    most_here false true some some_time = rw (entries-open p list.trust list.posts some some_time) tt
+    most_here false false _ never =
+      let nothing : posted list.metric p acts ≡ 0 =
+            total-none (share list.metric p everyone) acts (every-any acts) (λ act _. grind (never-in p act.booked never)) in
+      rw nothing (below-nothing (ceiling list.trust (entries p list.posts)))
+
+pub listed-append : (metric : ℕ) (one two : List Act) → listed metric (one ++ two) ≡ listed metric one ++ listed metric two
+listed-append _ [] _ = refl
+listed-append metric (act ∷ one) two =
+    ap (λ more. entry_for metric act ++ more) (listed-append metric one two)
+      ∙ sym (append_assoc (entry_for metric act) (listed metric one) (listed metric two))
+
+pub place-listed : (metric who : ℕ) (moment : Option Moment) (counted claimed : ℕ) (posts : List Post)
+    → ((there : Moment) → moment ≡ Some there → if_solid (record { who = who; at = there.at; amount = counted }) ≡ posts)
+    → (moment ≡ None → posts ≡ []) → listed metric (place metric who moment counted claimed) ≡ posts
+place-listed _ _ None _ _ _ _ none = sym (none refl)
+place-listed metric who (Some there) counted claimed posts some _ = go (ltb 0 counted) (ltb 0 claimed) refl refl ∙ some there refl
+  where
+    go : (one other : Bool) → ltb 0 counted ≡ one → ltb 0 claimed ≡ other
+        → listed metric (place metric who (Some there) counted claimed) ≡ if_solid (record { who = who; at = there.at; amount = counted })
+    go true _ one _ = grind one
+    go false true one other = grind (one, other)
+    go false false one other = grind (one, other)
+
+pub nothing-solid : (who at amount : ℕ) → amount ≡ 0 → if_solid (record { who = who; at = at; amount = amount }) ≡ []
+nothing-solid _ _ _ nil = grind nil
+
+abbrev pub entry_if : (within : Bool) → Post → Slot
+entry_if within post =
+    record {
+      who = post.who; from = 0; rise = Some post.amount;
+      inside = cond within (Some (instant post.at)) None; outside = cond within None (Some (instant post.at))
+    }
+
+pub entry-listed : (metric : ℕ) (trust : Trust) (post : Post) (amount : ℕ) (test : Bool) → Within trust (entry_if test post) amount
+    → listed metric (fill metric (entry_if test post) amount) ≡ if_solid post
+entry-listed metric trust post amount true within =
+    ap (listed metric) (append-nil (place metric post.who (Some (instant post.at)) post.amount amount))
+      ∙ place-listed metric post.who (Some (instant post.at)) post.amount amount (if_solid post) (λ there is. grind is) (λ none. absurd (grind none))
+entry-listed metric trust post amount false within =
+  let nil = nothing-inside trust (entry_if false post) amount within refl in
+  let rest = post.amount - min amount post.amount in
+  let whole : rest ≡ post.amount = grind nil in
+  place-listed metric post.who (Some (instant post.at)) rest rest (if_solid post)
+      (λ there is. ap (λ left. if_solid (record { who = post.who; at = there.at; amount = left })) whole ∙ grind is) (λ none. absurd (grind none))
+
+pub unlisted-listed : (metric : ℕ) (p : Period) (amount : ℕ) → listed metric (fill metric (unlisted p) amount) ≡ []
+unlisted-listed metric p amount =
+  let counted = min amount 0 in
+  let nil : counted ≡ 0 = grind in
+  let one = place-listed metric 0 (inside_at p p.until) counted amount []
+        (λ there _. nothing-solid 0 there.at counted nil) (λ _. refl) in
+  let two = place-listed metric 0 (Some (instant 0)) (0 - counted) (0 - counted) []
+        (λ there _. nothing-solid 0 there.at (0 - counted) omega) (λ _. refl) in
+  listed-append metric (place metric 0 (inside_at p p.until) counted amount) (place metric 0 (Some (instant 0)) (0 - counted) (0 - counted))
+    ∙ grind (one, two)
+
+pub tell-listed : (metric : ℕ) (p : Period) (trust : Trust) (posts : List Post) (spare : ℕ)
+    → listed metric (tell trust metric (entries p posts) spare) ≡ solid posts
+tell-listed metric p trust [] spare =
+  let amount = least trust (unlisted p) + extra trust (unlisted p) spare in
+  ap (listed metric) (append-nil (fill metric (unlisted p) amount)) ∙ unlisted-listed metric p amount
+tell-listed metric p trust (post ∷ posts) spare =
+  let given = extra trust (entry p post) spare in
+  let amount = least trust (entry p post) + given in
+  let here = entry-listed metric trust post amount (in_period p post.at)
+        (within-extra p trust everyone post.who 0 (entry p post) spare (entry-fair p post)) in
+  let there = tell-listed metric p trust posts (spare - given) in
+  listed-append metric (fill metric (entry p post) amount) (tell trust metric (entries p posts) (spare - given)) ∙ grind (here, there)
+
+abbrev pub OnTime : Act → Type 0
+OnTime act = act.booked ≡ act.at
+
+abbrev pub Prompt : Slot → Type 0
+Prompt slot =
+    ((moment : Moment) → slot.inside ≡ Some moment → moment.booked ≡ moment.at)
+      × ((moment : Moment) → slot.outside ≡ Some moment → moment.booked ≡ moment.at)
+
+pub fill-prompt : (metric : ℕ) (slot : Slot) (amount : ℕ) → Prompt slot → Every OnTime (fill metric slot amount)
+fill-prompt metric slot amount prompt =
+  let rise = or_as_claimed slot.rise amount in
+  let counted = counted_in slot.outside rise amount in
+  every-append (place metric slot.who slot.inside counted amount) (place metric slot.who slot.outside (rise - counted) (rise - counted))
+      (place-every metric slot.who slot.inside counted amount prompt.0)
+      (place-every metric slot.who slot.outside (rise - counted) (rise - counted) prompt.1)
+
+pub instant-if : (test : Bool) (at : ℕ) (moment : Moment) → cond test (Some (instant at)) None ≡ Some moment → moment.booked ≡ moment.at
+instant-if true _ _ is = grind is
+instant-if false _ _ is = absurd (grind is)
+
+pub instant-unless : (test : Bool) (at : ℕ) (moment : Moment) → cond test None (Some (instant at)) ≡ Some moment → moment.booked ≡ moment.at
+instant-unless true _ _ is = absurd (grind is)
+instant-unless false _ _ is = grind is
+
+pub tell-prompt : (metric : ℕ) (p : Period) (trust : Trust) (posts : List Post) (spare : ℕ)
+    → Every OnTime (tell trust metric (entries p posts) spare)
+tell-prompt metric p trust [] spare =
+  let amount = least trust (unlisted p) + extra trust (unlisted p) spare in
+  every-append (fill metric (unlisted p) amount) []
+      (fill-prompt metric (unlisted p) amount (instant-if (in_period p p.until) p.until, λ _ is. grind is)) tt
+tell-prompt metric p trust (post ∷ posts) spare =
+  let given = extra trust (entry p post) spare in
+  let amount = least trust (entry p post) + given in
+  every-append (fill metric (entry p post) amount) (tell trust metric (entries p posts) (spare - given))
+      (fill-prompt metric (entry p post) amount (instant-if (in_period p post.at) post.at, instant-unless (in_period p post.at) post.at))
+      (tell-prompt metric p trust posts (spare - given))

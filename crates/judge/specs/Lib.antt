@@ -1,4 +1,5 @@
 pub mod History
+pub mod Posts
 pub mod Ranges
 pub mod Reach
 pub mod Seats
@@ -8,6 +9,7 @@ pub mod Verdicts
 pub mod Counters
 
 pub from History use *
+pub from Posts use *
 pub from Ranges use *
 pub from Reach use *
 pub from Seats use *
