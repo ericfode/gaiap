@@ -60,7 +60,7 @@ deps = ["core", "std"]
 
 [crate.seal]
 path = "crates/seal"
-deps = ["core", "std", "wire", "ledger", "tally", "digest", "inflate"]
+deps = ["core", "std", "wire", "ledger", "tally", "digest", "common", "inflate"]
 
 [crate.attest]
 path = "crates/attest"
