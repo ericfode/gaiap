@@ -244,6 +244,10 @@ fn equity(doc: &J) -> R<Check> {
     check.main("closing", closing, rolled);
     check.same("net-assets", closing, of(doc, &["asset"], "closing")? - of(doc, &["liability"], "closing")?);
     check.same("result", gained, num(doc.at("result")?, "net")?);
+    for (part, line) in [("brought-in", "opening"), ("contributed", "contributed"), ("distributed", "distributed"), ("unidentified", "unidentified")] {
+        let rose = line_of(doc, "equity", line, "closing")? - line_of(doc, "equity", line, "opening")?;
+        for row in rows(doc, "equity")? { if word(row, "line")? == part { check.same(part, maybe(row, "amount")?.unwrap_or(0), rose); } }
+    }
     let mut kept: BTreeMap<&str, i128> = BTreeMap::new();
     for row in rows(doc, "equity")? {
         let side = if word(row, "line")? == "closing" { -1 } else { 1 };

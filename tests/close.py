@@ -377,8 +377,16 @@ def planted_mistakes(program):
         row = next(row for row in doc["resources"] if row["moved"] != "0")
         row["out"]["sold"], row["moved"] = str(int(row["out"]["sold"]) - int(row["moved"])), "0"
 
+    def paid_in_less(doc):
+        for line, by in (("contributed", -1000), ("distributed", 1000)):
+            row = find(doc, f"equity/{line}")
+            for part in (row, row["basis"]):
+                key = "amount" if part is row else "observed"
+                part[key] = str(int(part[key]) + by)
+
     table = {
         "a contra account with the wrong sign": ("losses", lambda doc: negate(find(doc, "position/stock"), "contra"), "contra-reduces-its-line"),
+        "a payment to members taken from what they paid in": ("capital", paid_in_less, "result-explains-net-assets"),
         "a dropped cell": ("station", lambda doc: find(doc, "position/cash/detail").pop(), "position-equals-detail"),
         "a dropped line": ("station", lambda doc: drop(doc["performance"], line="supplies"), "lines-equal-trial"),
         "a dropped account": ("station", lambda doc: drop(doc["trial"], account="asset:cash"), "trial-balances"),
