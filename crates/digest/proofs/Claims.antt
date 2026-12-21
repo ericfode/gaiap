@@ -23,7 +23,7 @@ from std.Logic use inl, inr
 from std.Option use Option, none, some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-fits_every : (amounts : List ℕ) → ((i x : ℕ) → get_elem? amounts i ≡ some x → x < 2 ^ 128) → all_fit amounts ≡ true
+pub fits_every : (amounts : List ℕ) → ((i x : ℕ) → get_elem? amounts i ≡ some x → x < 2 ^ 128) → all_fit amounts ≡ true
 fits_every [] _ = refl
 fits_every (amount ∷ amounts) each =
     let test : ltb amount (2 ^ 128) ≡ true = grind (each 0 amount refl) in

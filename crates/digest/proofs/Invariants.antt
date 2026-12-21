@@ -6,7 +6,7 @@ use Rattle.digest.crate.given as given
 from Rattle.digest.crate.given use
     sha256-padding-given, sha256-rounds-given, sha256-schedule-given, sha256-sha256-given
 from Rattle.digest.specs use
-    constants, digested, extended, initial, node_bytes, number_bytes, padded, padding, rounds, words
+    constants, digested, entry_bytes, extended, initial, joined_up, number_bytes, padded, padding, rounds, words
 from native.List use drop, length, replicate, take
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
@@ -57,10 +57,13 @@ tree-read-size from count opened shut = count
 abbrev pub tree-lengthen-size {𝓁} : given.tree-lengthen-size-type {𝓁}
 tree-lengthen-size old count nodes = count
 
-abbrev pub tree-write {𝓁} : given.tree-write-given {𝓁, _}
-tree-write = record {
-  loop-byte = λ now. now.out.old ++ now.byte-iterator ≡ now.args.out.old ++ now.node.now.hash;
-  loop-sum = λ now. now.out.old ++ number_bytes now.sum-iterator ≡ now.args.out.old ++ node_bytes now.node.now;
-  loop-byte-2 = λ now. now.out.old ++ now.byte-iterator ++ number_bytes now.sum-iterator
-    ≡ now.args.out.old ++ node_bytes now.node.now;
+abbrev pub tree-write_sums {𝓁} : given.tree-write_sums-given {𝓁, _}
+tree-write_sums = record {
+  loop-sum = λ now. now.out.old ++ number_bytes now.sum-iterator ≡ now.args.out.old ++ number_bytes now.sums.now;
+}
+
+abbrev pub record-entry {𝓁} : given.record-entry-given {𝓁, _}
+record-entry = record {
+  loop-slot = λ now. now.input ++ joined_up now.slot-iterator
+    ≡ entry_bytes now.args.moves now.args.evidence now.slots.now;
 }

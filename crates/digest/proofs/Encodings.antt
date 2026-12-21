@@ -45,11 +45,12 @@ same_low (suc count) x y same =
     ∙ ap (λ n. place * n + x % place) digit ∙ ap (λ n. place * (y / place % 256) + n) low
     ∙ sym (ap (λ n. y % n) size ∙ low_part y place above)
 
-pub same_number : (x y : ℕ) → x < 2 ^ 128 → y < 2 ^ 128 → big_endian 16 x ≡ big_endian 16 y → x ≡ y
-same_number x y small other same =
-    sym (mod-eq_of_lt small) ∙ same_low 16 x y same ∙ mod-eq_of_lt other
+pub same_number : (count x y : ℕ) → x < 2 ^ (8 * count) → y < 2 ^ (8 * count) → big_endian count x ≡ big_endian count y →
+    x ≡ y
+same_number count x y small other same =
+    sym (mod-eq_of_lt small) ∙ same_low count x y same ∙ mod-eq_of_lt other
 
-big_endian_size : (count x : ℕ) → length (big_endian count x) ≡ count
+pub big_endian_size : (count x : ℕ) → length (big_endian count x) ≡ count
 big_endian_size zero _ = refl
 big_endian_size (suc count) x = omega (big_endian_size count x)
 
@@ -67,7 +68,7 @@ same_numbers (x ∷ left) (y ∷ right) size fit other same =
     let two = first_fits y right other in
     let parts = split_same (big_endian 16 x) (big_endian 16 y)
         (big_endian_size 16 x ∙ sym (big_endian_size 16 y)) same in
-    ap (λ n. n ∷ left) (same_number x y one.0 two.0 parts.0)
+    ap (λ n. n ∷ left) (same_number 16 x y one.0 two.0 parts.0)
     ∙ ap (λ list. y ∷ list) (same_numbers left right (omega size) one.1 two.1 parts.1)
 
 numbers_size : (amounts : List ℕ) → length (number_bytes amounts) ≡ 16 * length amounts
@@ -76,7 +77,7 @@ numbers_size (amount ∷ amounts) =
     length-append (big_endian 16 amount) (number_bytes amounts)
     ∙ omega (big_endian_size 16 amount, numbers_size amounts)
 
-node_size : (node : Node) → Sized node → length (node_bytes node) ≡ 112
+pub node_size : (node : Node) → Sized node → length (node_bytes node) ≡ 112
 node_size node sized =
     length-append node.hash (number_bytes node.sums) ∙ omega (sized.0, sized.1, numbers_size node.sums)
 

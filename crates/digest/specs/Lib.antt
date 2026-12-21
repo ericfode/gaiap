@@ -4,3 +4,5 @@ pub mod Tree
 pub from Tree use *
 pub mod Claims
 pub from Claims use *
+pub mod Records
+pub from Records use *

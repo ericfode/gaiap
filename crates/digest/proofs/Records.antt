@@ -1,0 +1,118 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Records ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌^◌
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.core.specs.Numbers.Bits use big_endian
+use Rattle.digest.crate.needs as needs
+from Rattle.digest.crate.proofs.Claims use fits_every
+from Rattle.digest.crate.proofs.Encodings use
+    big_endian_size, node_size, same_node, same_number, same_numbers, split_same
+from Rattle.digest.specs.Claims use Sized
+from Rattle.digest.specs.Records use
+    HashSized, OnlyEntry, OnlyField, OnlyGroup, OnlyPosting, Unmistaken, entry_bytes, field_bytes, group_bytes, joined_up,
+    posting_bytes
+from Rattle.digest.specs.Sha256 use sha256
+from Rattle.digest.specs.Tree use Node, all_fit, node_bytes, number_bytes
+from native.List use get_elem?, length
+from std.Bool use true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+tail_same : {x y : ℕ} {one other : List ℕ} → x ∷ one ≡ y ∷ other → (x ≡ y) × (one ≡ other)
+tail_same same = (cc, cc)
+
+field_only : (result salt value : List ℕ) → length salt ≡ 16 → result ≡ sha256 (field_bytes salt value) →
+    OnlyField result salt value
+field_only result salt value size is salted other sized same clear =
+    split_same salt salted (size ∙ sym sized) (tail_same (clear (sym is ∙ same))).1
+
+same_slots : (slots others : List (List ℕ)) → HashSized slots → HashSized others → joined_up slots ≡ joined_up others →
+    slots ≡ others
+same_slots [] [] _ _ _ = refl
+same_slots [] ([] ∷ others) _ sized _ = absurd (omega sized.0)
+same_slots [] ((_ ∷ _) ∷ others) _ _ same = absurd grind_qf
+same_slots ([] ∷ slots) [] sized _ _ = absurd (omega sized.0)
+same_slots ((_ ∷ _) ∷ slots) [] _ _ same = absurd grind_qf
+same_slots (slot ∷ slots) (other ∷ others) sized settled same =
+    let parts = split_same slot other (sized.0 ∙ sym settled.0) same in
+    ap (λ list. list ∷ slots) parts.0 ∙ ap (λ list. other ∷ list) (same_slots slots others sized.1 settled.1 parts.1)
+
+entry_only : (result : List ℕ) (moves evidence : ℕ) (slots : List (List ℕ)) → moves < 2 ^ 32 → evidence < 2 ^ 32 →
+    HashSized slots → result ≡ sha256 (entry_bytes moves evidence slots) → OnlyEntry result moves evidence slots
+entry_only result moves evidence slots few known sized is steps notes others small other settled same clear =
+    let front = split_same (big_endian 4 moves) (big_endian 4 steps)
+        (big_endian_size 4 moves ∙ sym (big_endian_size 4 steps)) (tail_same (clear (sym is ∙ same))).1 in
+    let back = split_same (big_endian 4 evidence) (big_endian 4 notes)
+        (big_endian_size 4 evidence ∙ sym (big_endian_size 4 notes)) front.1 in
+    (same_number 4 moves steps few small front.0, same_number 4 evidence notes known other back.0,
+        same_slots slots others sized settled back.1)
+
+posting_only : (result salt : List ℕ) (entry step side : ℕ) (sums : List ℕ) →
+    length salt ≡ 16 → entry < 2 ^ 64 → step < 2 ^ 32 → length sums ≡ 5 → all_fit sums ≡ true →
+    result ≡ sha256 (posting_bytes salt entry step side sums) → OnlyPosting result salt entry step side sums
+posting_only result salt entry step side sums size fits small five fit is
+        salted place move end amounts sized placed moved five_too fit_too same clear =
+    let salts = split_same salt salted (size ∙ sym sized) (tail_same (clear (sym is ∙ same))).1 in
+    let places = split_same (big_endian 8 entry) (big_endian 8 place)
+        (big_endian_size 8 entry ∙ sym (big_endian_size 8 place)) salts.1 in
+    let steps = split_same (big_endian 4 step) (big_endian 4 move)
+        (big_endian_size 4 step ∙ sym (big_endian_size 4 move)) places.1 in
+    let last = tail_same steps.1 in
+    (salts.0, same_number 8 entry place fits placed places.0, same_number 4 step move small moved steps.0, last.0,
+        same_numbers sums amounts (five ∙ sym five_too) fit fit_too last.1)
+
+group_only : (result : List ℕ) (kind parts : ℕ) (node : Node) (name : List ℕ) → parts < 2 ^ 64 → Sized node →
+    result ≡ sha256 (group_bytes kind parts node name) → OnlyGroup result kind parts node name
+group_only result kind parts node name fits sized is sort count inner label placed settled same clear =
+    let first = tail_same (clear (sym is ∙ same)) in
+    let counts = split_same (big_endian 8 parts) (big_endian 8 count)
+        (big_endian_size 8 parts ∙ sym (big_endian_size 8 count)) first.1 in
+    let nodes = split_same (node_bytes node) (node_bytes inner)
+        (node_size node sized ∙ sym (node_size inner settled)) counts.1 in
+    (first.0, same_number 8 parts count fits placed counts.0, same_node node inner sized settled nodes.0, nodes.1)
+
+hash_sized : (slots : List (List ℕ)) → ((i : ℕ) (slot : List ℕ) → get_elem? slots i ≡ some slot → length slot ≡ 32) →
+    HashSized slots
+hash_sized [] _ = tt
+hash_sized (slot ∷ slots) each = (each 0 slot refl, hash_sized slots (λ i slot same. each (suc i) slot same))
+
+pub record-field-returns {𝓁} : needs.record-field-returns-goal {𝓁}
+record-field-returns known = grind (with_elements, append-nil, append_assoc)
+
+pub record-field-returns-clause-only {𝓁} : needs.record-field-returns-clause-only-goal {𝓁}
+record-field-returns-clause-only known =
+    field_only _ known.args.salt.now known.args.value.now known.ranges.salt-length (record-field-returns known)
+
+pub record-entry-returns {𝓁} : needs.record-entry-returns-goal {𝓁}
+record-entry-returns known = grind (with_elements, append-nil, append_assoc)
+
+pub record-entry-returns-clause-only {𝓁} : needs.record-entry-returns-clause-only-goal {𝓁}
+record-entry-returns-clause-only known =
+    entry_only _ known.args.moves known.args.evidence known.args.slots.now known.ranges.moves known.ranges.evidence
+        (hash_sized known.args.slots.now known.ranges.slots-items-length) (record-entry-returns known)
+
+pub record-posting-returns {𝓁} : needs.record-posting-returns-goal {𝓁}
+record-posting-returns known =
+    grind only (with_elements, append-nil, append_assoc, known.sha256.ensures.value, known.deref.ensures.value,
+        known.write_sums.ensures.value, known.push.ensures.value, known.push-2.ensures.value,
+        known.with_capacity-input.ensures.value, known.extend_from_slice.ensures.value,
+        known.extend_from_slice-2.ensures.value, known.extend_from_slice-3.ensures.value, known.to_be_bytes.ensures.value,
+        known.to_be_bytes-2.ensures.value)
+
+pub record-posting-returns-clause-only {𝓁} : needs.record-posting-returns-clause-only-goal {𝓁}
+record-posting-returns-clause-only known =
+    posting_only _ known.args.salt.now known.args.entry known.args.step known.args.side known.args.sums.now
+        known.ranges.salt-length known.ranges.entry known.ranges.step known.ranges.sums-length
+        (fits_every known.args.sums.now known.ranges.sums-items) (record-posting-returns known)
+
+pub record-group-returns {𝓁} : needs.record-group-returns-goal {𝓁}
+record-group-returns known = grind (with_elements, append-nil, append_assoc)
+
+pub record-group-returns-clause-only {𝓁} : needs.record-group-returns-clause-only-goal {𝓁}
+record-group-returns-clause-only known =
+    let node = known.args.node.now in
+    group_only _ known.args.kind known.args.parts node known.args.name.now known.ranges.parts
+        (known.ranges.node-hash-length, known.ranges.node-sums-length, fits_every node.sums known.ranges.node-sums-items)
+        (record-group-returns known)

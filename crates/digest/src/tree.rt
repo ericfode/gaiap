@@ -144,16 +144,18 @@ fn lengthen(old: usize, count: usize, nodes: &mut &[Node]) -> Option<(Node, Node
     Some((kept, whole))
 }
 
-fn write(out: &mut Vec<u8>, node: &Node)
+pub fn write(out: &mut Vec<u8>, node: &Node)
     ensures { out.new ≡ out.old ++ specs.node_bytes node.now }
 {
-    for byte in node.hash {
-        out.push(byte);
-    }
-    for sum in node.sums {
-        for byte in sum.to_be_bytes() {
-            out.push(byte);
-        }
+    out.extend_from_slice(&node.hash);
+    write_sums(out, &node.sums);
+}
+
+pub fn write_sums(out: &mut Vec<u8>, sums: &[u128; 5])
+    ensures { out.new ≡ out.old ++ specs.number_bytes sums.now }
+{
+    for sum in *sums {
+        out.extend_from_slice(&sum.to_be_bytes());
     }
 }
 

@@ -1,5 +1,6 @@
 #![targets("x86_64-linux")]
 #![total]
 
+pub mod record;
 pub mod sha256;
 pub mod tree;
