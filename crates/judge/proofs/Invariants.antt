@@ -3,11 +3,11 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.judge.crate.given use
     coverage-impl-Cover-add_up-given,
-    evidence-impl-Evidence-range-given, evidence-impl-Evidence-tale-given, lean-impl-Evidence-ease_lists-given, posts-impl-Period-entries-given,
+    evidence-impl-Evidence-range-given, evidence-impl-Evidence-tale-given, lean-impl-Evidence-ease_lists-given, merge-merged-given, posts-impl-Period-entries-given,
     premises-complete-given, premises-only_ours-given, reach-impl-Trust-ceiling-given, reach-impl-Trust-floor-given, reach-impl-Trust-tell-given,
     seats-impl-Evidence-since-given, seats-impl-Period-seat-given, slots-impl-Period-row-given, slots-impl-Period-slots-given
 from Rattle.judge.specs use
-    Allows, Backed, Eases, Every, Fine, Holds, Stands, any, ceiling, covered, covered_line, crew, entries, extended, if_beside, parts, floor, plus, rising, row, seat, seats, tale,
+    Allows, Backed, Eases, Every, Fine, Holds, Stands, any, ceiling, covered, covered_line, crew, entries, extended, if_beside, merged, onto, parts, floor, plus, rising, row, seat, seats, tale,
     tales, tell
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
@@ -105,4 +105,10 @@ coverage-impl-Cover-add_up = record {
 abbrev pub lean-impl-Evidence-ease_lists {𝓁} : lean-impl-Evidence-ease_lists-given {𝓁, _}
 lean-impl-Evidence-ease_lists = record {
   loop-place = λ now. Eases now.args.self.old now.self.old × Stands now.self.old now.claim now.first.now;
+}
+
+abbrev pub merge-merged {𝓁} : merge-merged-given {𝓁, _}
+merge-merged = record {
+  loop-x = λ now. onto now.out (merged now.who now.left.now now.right.now) ≡ merged now.who now.one.now now.other.now;
+  loop-x-measure = λ now. length now.left + length now.right;
 }

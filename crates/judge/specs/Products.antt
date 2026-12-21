@@ -3,12 +3,12 @@ from Rattle.judge.types use Disagree, Flaw, TooLarge
 from RattleGenerated.Prelude use None, Option, Some, cond, eqb, ℕ, ℤ, ⊤, ◌+◌, ◌-◌, ◌^◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
 from RattleIntegers.Integer use positive_part
 
-abbrev pub Shows : Option ℕ → ℕ → Type 0
-Shows None _ = ⊤
-Shows (Some total) amount = total ≡ amount
+abbrev pub ShowsTotal : Option ℕ → ℕ → Type 0
+ShowsTotal None _ = ⊤
+ShowsTotal (Some total) amount = total ≡ amount
 
 abbrev pub Misfit : Flaw → Option ℕ → ℕ → Type 0
-Misfit flaw total amount = ((flaw ≡ Disagree) × (¬ Shows total amount)) ⊎ ((flaw ≡ TooLarge) × (2 ^ 64 ≤ amount))
+Misfit flaw total amount = ((flaw ≡ Disagree) × (¬ ShowsTotal total amount)) ⊎ ((flaw ≡ TooLarge) × (2 ^ 64 ≤ amount))
 
 abbrev pub least_units : ℕ → ℕ → ℕ
 least_units low price = cond (eqb low 0) 0 ((low - 1) / price + 1)

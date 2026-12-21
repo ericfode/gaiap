@@ -2,7 +2,7 @@ use crate::{Flaw, Post, Range};
 
 impl Post {
     pub fn sale(who: u64, at: u64, quantity: u64, price: u64, total: Option<u64>) -> Result<Post, Flaw>
-        ensures ok { (post : _) → result ≡ Ok post → (post.who ≡ who) × (post.at ≡ at) × (post.amount ≡ quantity * price) × specs.Shows total (quantity * price) }
+        ensures ok { (post : _) → result ≡ Ok post → (post.who ≡ who) × (post.at ≡ at) × (post.amount ≡ quantity * price) × specs.ShowsTotal total (quantity * price) }
         ensures err { (flaw : _) → result ≡ Err flaw → specs.Misfit flaw total (quantity * price) }
     {
         let amount = quantity as u128 * price as u128;

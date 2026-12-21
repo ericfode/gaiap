@@ -1,0 +1,20 @@
+from Rattle.judge.specs.History use History, counter, glance, glances, if_asked
+from Rattle.judge.specs.Merge use Shows, agree, either, fused, if_fused, merged, onto
+from Rattle.judge.specs.Slots use same
+from Rattle.judge.types use Sight, Trouble
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, false, ltb, refl, true, ℕ, ◌&&◌, ◌++◌, ◌∷◌, ◌≡◌, ◌↔◌
+from std.List use append_assoc
+from std.Path use ap, sym, ◌∙◌
+
+pub onto-nil : (rest : Result (List Sight) Trouble) → onto [] rest ≡ rest
+onto-nil (Ok _) = refl
+onto-nil (Err _) = refl
+
+pub onto-onto : (one two : List Sight) (rest : Result (List Sight) Trouble) → onto (one ++ two) rest ≡ onto one (onto two rest)
+onto-onto one two (Ok more) = ap Ok (append_assoc one two more)
+onto-onto _ _ (Err _) = refl
+
+pub merged-nil : (who : ℕ) (one : List Sight) → merged who one [] ≡ Ok one
+merged-nil _ [] = refl
+merged-nil _ (_ ∷ _) = refl

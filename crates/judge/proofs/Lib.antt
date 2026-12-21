@@ -18,6 +18,7 @@ from Rattle.judge.specs.Theorems.Crews use conflict
 from Rattle.judge.specs.Theorems.Joint use disagree
 from Rattle.judge.specs.Theorems.Lean use eases-off, eases-refl, eases-same, eases-trans, restored
 from Rattle.judge.specs.Theorems.Lists use extended-before, extended-extended
+from Rattle.judge.specs.Theorems.Merge use merged-nil, onto-nil, onto-onto
 from Rattle.judge.specs.Theorems.Ranges use joined-adds, some-amount
 from Rattle.judge.specs.Theorems.Settled use Sums, no-room, settled
 from RattleGenerated.Prelude use Err, Some, inl, inr, ◌∷◌, ◌≡◌
@@ -26,7 +27,7 @@ from native.List use get_elem?-eq-none
 from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
 
-pub ruleset default_tactic = (auto, append-nil, append_assoc, blank-covered, extended-before, extended-extended, get_elem?-eq-none, if_beside-beside)
+pub ruleset default_tactic = (auto, append-nil, append_assoc, blank-covered, extended-before, extended-extended, get_elem?-eq-none, if_beside-beside, merged-nil, onto-nil, onto-onto)
 
 pub range-impl-Range-judge-returns-in-None {𝓁} : range-impl-Range-judge-returns-in-None-goal {𝓁}
 range-impl-Range-judge-returns-in-None known =
