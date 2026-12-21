@@ -17,7 +17,7 @@ CHART = (ROOT / "crates/ledger/src/chart.rt").read_text()
 TAKES = dict(re.findall(r'(?:row|contra)\("([^"]+)".*, "([a-z]*)"\)', CHART))
 TAKES.update({code: "pilqaw" for code in re.findall(r'once\("([^"]+)"', CHART)})
 DIMS = {"p": "place", "i": "item", "l": "lot", "q": "purpose", "a": "actor", "w": "party"}
-HEARD = set()
+HEARD, MADE = set(), defaultdict(set)
 GUARDS = {"The books hold less than this takes", "Unhandled kind of event", "{} still carries cost", "One side comes to {left}, the other to {right}"}
 SCHEMA = json.loads((ROOT / "schema/event-v1.schema.json").read_text())
 SHAPE = Draft202012Validator(SCHEMA)
@@ -50,10 +50,13 @@ def lines(rows):
     return "".join(json.dumps(row) + "\n" for row in rows)
 
 
+def code(end):
+    return ":".join(end["account"].split(":")[:2])
+
+
 def cell(entry, end):
-    code = ":".join(end["account"].split(":")[:2])
     dims = {**entry["at"], **{key: value for key, value in end.items() if key != "account"}}
-    return " ".join([end["account"]] + [dims[DIMS[mark]] for mark in "pilqaw" if mark in TAKES[code] and dims.get(DIMS[mark])])
+    return " ".join([end["account"]] + [dims[DIMS[mark]] for mark in "pilqaw" if mark in TAKES[code(end)] and dims.get(DIMS[mark])])
 
 
 def balances(entries, units=None):
@@ -108,6 +111,9 @@ class Case(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         for row in rows if self.shaped else []:
             SHAPE.validate(row)
+        for entry in map(json.loads, result.stdout.splitlines() if self.shaped else []):
+            if entry["revision"] == 1:
+                MADE[entry["kind"]] |= {(code(move["from"]), code(move["to"])) for move in entry["moves"]}
         return result.stdout
 
     def book(self, rows, **policy):
@@ -352,6 +358,16 @@ class Kinds(Case):
             "cr equity:opening": -100000, "cr asset:cash treasury": 99275, "cr asset:advance policy-1 insurer": 600,
             "cr expense:premium insurer": 100, "cr liability:payable bill-9 kestrel": -1001, "cr expense:upkeep aurora kestrel": 667,
             "cr expense:upkeep borealis kestrel": 334, "cr expense:fee": 25})
+
+    def test_change_comes_back_and_a_service_carries_a_fee(self):
+        entries = self.book([
+            START, event("j", "begin", 1, {"as": "job", "cash": [{"place": "treasury", "amount": "900"}]}, {"lot": "job-1", "place": "foundry"}),
+            event("f", "spend", 2, {"by": [{"as": "escrow", "amount": "900"}], "into": [{"to": "job-1", "as": "fee"}], "back": [{**CASH, "amount": "200"}]}, {"lot": "job-1"}),
+            event("g", "earn", 3, {"services": [{"as": "guest", "amount": "8400"}], "charges": [{"as": "fee", "amount": "40"}], "by": [CASH]},
+                  {"place": "aurora", "party": "guests"})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 107660, "cr asset:wip:fee foundry job-1": 700,
+            "cr revenue:service:guest aurora guests": -8400, "cr expense:fee aurora guests": 40})
 
     def test_build_improve_wear_impair_and_sell_plant(self):
         entries = self.book([
@@ -1001,6 +1017,8 @@ class Unknown(Case):
         self.assertEqual(cells["item:ore memo:counted aurora ore"], 9)
         self.assertEqual(cells["count memo:counted aurora ore"], 2)
         self.assertNotIn("count memo:unknown aurora ore", cells)
+        cells = balances(self.book(base + [event("f", "count", 3, {"goods": [goods("ore", 5)]}, {"place": "aurora"})]), {"item:ore", "count"})
+        self.assertEqual((cells["item:ore out:missing aurora"], cells["item:ore memo:counted aurora ore"], cells["count memo:counted aurora ore"]), (5, 5, 2))
 
     def test_a_count_that_agrees_still_leaves_a_mark(self):
         rows = [START, event("c", "count", 2, {"cash": [{"place": "treasury", "amount": "100000"}]}),
@@ -1664,7 +1682,7 @@ class Examples(Case):
             for move in entry["moves"]:
                 for sign, end in ((-1, move["from"]), (1, move["to"])):
                     dims = {**entry["at"], **{key: value for key, value in end.items() if key != "account"}}
-                    takes = TAKES[":".join(end["account"].split(":")[:2])]
+                    takes = TAKES[code(end)]
                     where = [f"{DIMS[mark]}={dims[DIMS[mark]]}" for mark in "pilqaw" if mark in takes and dims.get(DIMS[mark])]
                     total[" ".join([move["unit"], end["account"], *where])] += sign * int(move["amount"])
         return {cell: amount for cell, amount in total.items() if amount}
@@ -1687,7 +1705,6 @@ class Examples(Case):
         for entry in self.journal("finder.ndjson"):
             entries[entry["id"].split("/")[0]].append(entry)
         self.assertEqual(sum(balances([entry for some in entries.values() for entry in some], ["cr"]).values()), 0)
-        code = lambda end: ":".join(end["account"].split(":")[:2])
         _, ids = self.make.found()
         for row, names in zip(self.make.FINDER, ids):
             with self.subTest(row=row["title"]):
@@ -1698,6 +1715,119 @@ class Examples(Case):
                 wanted = set(row["moves"])
                 self.assertEqual(wanted - seen, set())
                 self.assertEqual(told - wanted, set())
+
+
+class Page(Case):
+    @classmethod
+    def setUpClass(cls):
+        cls.text = (ROOT / "docs/events.md").read_text()
+        body = lambda name: re.search(rf"const {name}: .*?= \[(.*?)\];", WORDS, re.S)[1]
+        cls.words = {name: re.findall(r'\("(\w+)", "([a-z:]+)"\)', body(name)) for name in ("MONEY", "COST", "INCOME")}
+        short = lambda name: {":".join(account.split(":")[:2]) for _, account in cls.words[name]}
+        cls.families = {
+            "money": short("MONEY"), "cost": short("COST") | {"asset:wip", "asset:plant", "asset:right", "asset:advance", "asset:stock"},
+            "income": short("INCOME") | {"revenue:service"}, "till": {"asset:cash", "asset:restricted"},
+            "state": {f"held:{word}" for word in ("free", "reserved", "transit", "away", "custody", "service")}}
+
+    def table(self, text, head):
+        found = re.search(re.escape(f"| {' | '.join(head)} |") + r"\n\|[-|:]+\n((?:\|.*\n)+)", text)
+        return [[cell.strip() for cell in row.strip("|").split("|")] for row in found[1].splitlines()]
+
+    def named(self, text):
+        found = set(re.findall(r"`([a-z]+:[a-z]+)`", text))
+        for word in re.findall(r"\*(\w+)\*", text):
+            found |= self.families[word]
+        return found
+
+    def rows(self, text, head=("What", "From", "To", "Here")):
+        return [(row[0], self.named(row[1]), self.named(row[2]), *row[3:]) for row in self.table(text, head)]
+
+    def story(self):
+        rows, first = [], {}
+        for block in re.findall(r"```json\n(.*?)```", self.text, re.S):
+            for line in block.splitlines() if '"format"' not in block else []:
+                row, now = json.loads(line), 1000 * (len(rows) + 1)
+                old = first.get(row.get("corrects"))
+                first[row["id"]] = event(row["id"], row["kind"], int(old["effectiveMs"]) if old else now, row["data"], row.get("at"), known=now,
+                                         revision=2 if old else 1, corrects=row.get("corrects"))
+                rows.append(first[row["id"]])
+        return rows
+
+    def amounts(self, entry, rows):
+        shown = lambda pair: any(pair[0] in row[1] and pair[1] in row[2] for row in rows)
+        total = defaultdict(int)
+        for move in entry["moves"]:
+            pair = (code(move["from"]), code(move["to"]))
+            if not pair[0].startswith("memo:") or shown(pair):
+                total[move["unit"], pair] += int(move["amount"])
+        return dict(total)
+
+    def told(self, text):
+        for amount, word in re.findall(r"([\d,.]+) ([a-z ]+)", text):
+            scale = {"cr": 100, "h": 3600000}.get(word, 1)
+            name = {"h": "ms", "lot": "count", "times": "count"}.get(word, word).replace("unpriced ", "unpriced:")
+            yield name, round(float(amount.replace(",", "")) * scale)
+
+    def compare(self, entry, rows, title):
+        left = self.amounts(entry, rows)
+        for what, start, end, here in rows:
+            for name, amount in self.told(here):
+                fits = [key for key, value in left.items() if value == amount and key[1][0] in start and key[1][1] in end
+                        and name in (key[0], key[0].split(":")[-1] if not key[0].startswith("unpriced:") else None)]
+                self.assertTrue(fits, f"{title}: {what}: {name} {amount} not in {left}")
+                left.pop(fits[0])
+        self.assertEqual(left, {}, title)
+
+    def test_the_story_of_the_page_gives_the_moves_of_the_page(self):
+        rows = self.story()
+        entries = {entry["id"]: entry for entry in self.book(rows)}
+        self.assertEqual(len(entries), len(rows))
+        sections = re.findall(r"### `(\w+)`\n(.*?)(?=\n###? )", self.text, re.S)
+        self.assertEqual([name for name, _ in sections], [row[1].strip("[`").split("`")[0] for row in self.table(self.text, ("You want to say", "Kind", "Its lines, needed ones in bold"))])
+        self.assertEqual({name for name, _ in sections}, set(KINDS))
+        for name, text in sections:
+            with self.subTest(kind=name):
+                last = json.loads(re.search(r"```json\n(.*?)```", text, re.S)[1].splitlines()[-1])
+                self.assertEqual(last["kind"], name)
+                self.compare(entries[last["id"]], self.rows(text), name)
+        found = self.text[self.text.index("## What nobody can explain"):]
+        self.compare(entries["guest-9"], self.rows(found), "explained")
+        self.assertEqual(open_items(entries.values()), {"count-1:0": ("missing", 1000), "leak-1:0": ("missing", 150)})
+
+    def test_every_move_of_every_test_stands_in_the_table_of_its_kind(self):
+        MADE.clear()
+        for case in (Kinds, MinimumCases, Unknown, Time, Examples):
+            unittest.defaultTestLoader.loadTestsFromTestCase(case).run(unittest.TestResult())
+        shared = self.rows(self.text, ("When", "From", "To"))
+        for name in KINDS:
+            text = self.text[self.text.index(f"### `{name}`"):]
+            rows = self.rows(text)
+            fits = lambda pair, some: [row for row in some if pair[0] in row[1] and pair[1] in row[2]]
+            with self.subTest(kind=name):
+                self.assertEqual({pair for pair in MADE[name] if not fits(pair, rows + shared)}, set())
+                self.assertEqual([row[0] for row in rows if name != "void" and not any(fits(pair, [row]) for pair in MADE[name])], [])
+
+    def test_the_tables_of_words_and_lots_are_those_of_the_engine(self):
+        section = lambda start, end: self.text[self.text.index(start):self.text.index(end)]
+        pairs = lambda text: sorted(re.findall(r"`(\w+)` → `([a-z:]+)`", text))
+        self.assertEqual(pairs(section("### Money words", "### Cost words")), sorted(self.words["MONEY"]))
+        self.assertEqual(pairs(section("### Cost words", "| Instead of a cost word")), sorted(self.words["COST"]))
+        shells = re.findall(r'Shell \{ name: "(\w+)", stores: \w+, held: "([a-z:]*)", used: "([a-z:]*)", cost: "([a-z:]*)", made: "(\w*)"', WORDS)
+        lots = self.table(self.text, ("`begin` `as`", "For", "Goods wait as", "Goods used become", "Cost gathers in", "What it brings came as"))
+        made = lambda word: f"in:{word}" if word not in ("", "landed") else word
+        self.assertEqual([[cell.strip("`") for cell in [row[0], *row[2:]]] for row in lots],
+                         [[name, held, used, ":".join(cost.split(":")[:2]), made(came)] for name, held, used, cost, came in shells])
+        for name, needs, takes in re.findall(r'kind\("([a-z]+)", \w+, &\[(.*?)\], &\[(.*?)\]\)', WORDS):
+            row = next(row for row in self.table(self.text, ("You want to say", "Kind", "Its lines, needed ones in bold")) if row[1].startswith(f"[`{name}`]"))
+            bold = " ".join(re.findall(r"\*\*(.*?)\*\*", row[2])).split()
+            self.assertEqual((bold, re.sub(r"\*\*.*?\*\*", "", row[2]).split()), (re.findall(r"\w+", needs), re.findall(r"\w+", takes)), name)
+
+    def test_the_messages_of_the_page_are_messages_of_the_engine(self):
+        texts = [text for path in sorted((ROOT / "crates/book/src").glob("*.rt")) for text in re.findall(r'"((?:[^"\\]|\\.)*)"', path.read_text()) if " " in text]
+        for _, message in self.table(self.text, ("Mistake", "Message")):
+            shapes = [".*".join(re.escape(part) for part in re.split(r"\{[^}]*\}", text)) for text in texts]
+            said = re.sub(r"^Line \d+: \w+: ", "", message.strip("`"))
+            self.assertTrue(any(re.fullmatch(shape, text) for shape in shapes for text in (said, message.strip("`")) if len(shape) > 12), message)
 
 
 class Heard(Case):

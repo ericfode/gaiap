@@ -1,0 +1,691 @@
+# Events
+
+Say what happened. `gaiap book` works out every cost by the [standard](../STANDARD.md) and writes the journal.
+
+```mermaid
+flowchart LR
+  E["what happened<br/>gaiap-event/1"] --> B{{"gaiap book"}}
+  P["policy"] --> B
+  B --> J["journal with every cost<br/>gaiap-ledger/2"]
+  J --> C["close"] & F["flows"] & S["seal"]
+```
+
+```sh
+gaiap book EVENTS.ndjson POLICY.json > journal.ndjson
+gaiap book --prior journal.ndjson EVENTS.ndjson POLICY.json >> journal.ndjson
+```
+
+| You want to | Look at |
+|---|---|
+| Find the event for something that happened in the game | [Event finder](../examples/book/README.md#event-finder) |
+| See a rule of the standard with its numbers | [Worked examples](../examples/book/README.md#worked-examples) |
+| Read ten days of a whole faction | [Lantern](../examples/lantern/README.md) |
+| Check a file before you book it | [Schema](../schema/event-v1.schema.json) |
+
+## The machine in one picture
+
+Boxes hold value. Arrows are kinds of events.
+
+```mermaid
+flowchart LR
+  X(("outside"))
+  M["money"]
+  D["claims and debts"]
+  G["goods"]
+  L["open work<br/>job, trip, shipment"]
+  A["ships, stations,<br/>rights"]
+  K["costs"]
+  X -- "sell, earn" --> M
+  X -- "gain" --> G
+  M -- "buy" --> G
+  M -- "buy" --> A
+  M -- "spend" --> L
+  M -- "spend" --> K
+  M -- "pay" --> D
+  D -- "collect" --> M
+  G -- "use" --> L
+  L -- "yield" --> G
+  L -- "yield" --> A
+  L -- "close" --> K
+  G -- "sell, use, lose, impair" --> K
+  G -- "begin" --> A
+  A -- "wear, lose" --> K
+```
+
+## One event
+
+```json
+{"format":"gaiap-event/1","entity":"lantern","source":"books","epoch":"s1","id":"fill-2","kind":"sell",
+ "effectiveMs":"900","observedMs":"901","admittedMs":"905","revision":1,"corrects":null,"evidence":["receipt-42"],
+ "at":{"place":"aurora","purpose":"guest-water","actor":"pilot-1","party":"vega"},
+ "data":{"goods":[{"item":"water","units":"4","amount":"6000"}],"charges":[{"as":"fee","amount":"200"}],
+         "by":[{"as":"cash","place":"treasury"}]}}
+```
+
+| Field | Says |
+|---|---|
+| `id` | One name for one thing that happened. The same line twice counts once |
+| `effectiveMs` | When it happened. `null` if nobody knows |
+| `observedMs`, `admittedMs` | When it was seen, and when it entered the books |
+| `revision`, `corrects` | 1 and `null` at first. A correction counts up and names the version before it |
+| `evidence` | Receipts. Without one, the entry is `asserted` |
+| `at` | Where, for what, by whom, with whom, and which lot. It holds for every line that says nothing else |
+| `data` | The lines of this kind. Every kind also takes `basis` and `note` |
+
+Amounts are whole centi-credits, units are whole numbers, both as text. `basis` is a word of the [journal format](formats.md) or `uncertain`.
+
+## The 24 kinds
+
+| You want to say | Kind | Its lines, needed ones in bold |
+|---|---|---|
+| This is what we had when the books began | [`open`](#open) | balances goods plant into |
+| We bought, for money, on credit or for other goods | [`buy`](#buy) | goods plant give charges by back to total |
+| We sold goods or an asset | [`sell`](#sell) | **by** goods plant services charges from total |
+| We finished a service | [`earn`](#earn) | **services by** charges total |
+| We got something without paying | [`gain`](#gain) | **how** goods plant to |
+| Own things changed their place | [`move`](#move) | goods plant cash from to |
+| Something starts that will take time | [`begin`](#begin) | **as** goods cash from committed promised claimed exposed dueMs life residual |
+| Goods were used up | [`use`](#use) | **goods** from into |
+| A cost was paid or is now owed | [`spend`](#spend) | **by** into back |
+| Work brought something | [`yield`](#yield) | how goods plant used into left final to |
+| It is over | [`close`](#close) | to cash into |
+| Its terms changed | [`amend`](#amend) | committed promised claimed exposed dueMs life residual |
+| Part of its life is used up | [`wear`](#wear) | **units** into |
+| Money came in for something else than a sale | [`collect`](#collect) | **from to** |
+| Money went out for something else than a cost | [`pay`](#pay) | **from to** |
+| One claim or debt became another | [`apply`](#apply) | **from to** |
+| Something was destroyed, stolen or given up | [`lose`](#lose) | **cause** goods plant cash from |
+| Something is worth less than it cost | [`impair`](#impair) | goods plant claims cause |
+| Pilots spent hours, tokens or dollars | [`work`](#work) | time spent imputed |
+| A result was reached | [`achieve`](#achieve) | **results** |
+| We counted | [`count`](#count) | goods cash |
+| Something is there, or gone, and nobody knows why | [`gap`](#gap) | **how** goods cash |
+| That event was wrong | [`void`](#void) | |
+| None of these | [`post`](#post) | **moves** |
+
+## Lines
+
+| Line | Says | Example |
+|---|---|---|
+| goods | Which item, how many, for how much | `{"item":"water","units":"4","amount":"6000"}` |
+| plant | One asset under its own name, with its life | `{"lot":"ship-1","item":"hauler","amount":"30000","life":{"in":"jumps","units":"100"},"residual":"6000"}` |
+| `by`, `back`, `from`, `to`, `balances`, `claims` | A [money word](#money-words), and whose or which | `{"as":"payable","lot":"rent-1","party":"yard","amount":"1200","dueMs":"5000"}` |
+| `into`, `charges` | A [cost word](#cost-words), or the lot that takes the cost | `{"as":"fuel"}`, `{"to":"job-1","as":"fee"}` |
+| `services` | Any word for what you did | `{"as":"repair","amount":"3000"}` |
+| `cash` | A till | `{"place":"treasury","amount":"900"}` |
+| `from`, `to` of goods | A place or a lot | `{"place":"aurora"}`, `{"lot":"job-1"}` |
+
+| You write | It means |
+|---|---|
+| `"amount":"9600"` | 96.00 cr |
+| No `amount` | The rest. Several such lines share it by their `weight` |
+| `"amount":null` | Nobody knows. The units are unpriced |
+| `"weight":"0"` | This takes no share of the cost |
+| `"of":"count-1"` | This explains part of what `count-1` could not |
+
+### Money words
+
+| Assets | Debts | Owners | Income | Unknown |
+|---|---|---|---|---|
+| `cash` → `asset:cash`<br/>`escrow` → `asset:restricted`<br/>`receivable` → `asset:receivable`<br/>`allowance` → `asset:allowance`<br/>`advance` → `asset:advance`<br/>`lent` → `asset:lent`<br/>`right` → `asset:right` | `payable` → `liability:payable`<br/>`deposit` → `liability:deposit`<br/>`unearned` → `liability:unearned`<br/>`tax` → `liability:tax`<br/>`borrowed` → `liability:borrowed`<br/>`interest` → `liability:interest`<br/>`declared` → `liability:declared`<br/>`provision` → `liability:provision` | `contributed` → `equity:contributed`<br/>`distributed` → `equity:distributed` | `support` → `revenue:support`<br/>`grant` → `revenue:grant`<br/>`recovery` → `revenue:recovery`<br/>`gain` → `revenue:gain` | `gap` → `equity:unidentified` |
+
+### Cost words
+
+| Making and selling | Losses | Finance and state | Given away |
+|---|---|---|---|
+| `goods` → `expense:goods`<br/>`fuel` → `expense:fuel`<br/>`supplies` → `expense:supplies`<br/>`upkeep` → `expense:upkeep`<br/>`labor` → `expense:labor`<br/>`fee` → `expense:fee`<br/>`freight` → `expense:freight`<br/>`premium` → `expense:premium`<br/>`wear` → `expense:wear`<br/>`idle` → `expense:idle` | `waste` → `expense:waste`<br/>`loss` → `expense:loss`<br/>`shrinkage` → `expense:shrinkage`<br/>`disposal` → `expense:impairment:disposal`<br/>`credit` → `expense:credit` | `interest` → `expense:interest`<br/>`tax` → `expense:tax`<br/>`penalty` → `expense:penalty` | `aid` → `expense:aid`<br/>`distributed` → `equity:distributed`<br/>`other` → `expense:other` |
+
+| Instead of a cost word | The cost |
+|---|---|
+| `"to":"job-1"` | Joins the lot |
+| `"as":"stock","item":"ore"` | Joins the goods on the shelf |
+| `"as":"kind"` | Leaves a lot by what it was: fuel as fuel, fees as fees |
+
+In `services`, `interest`, `support`, `grant`, `unearned` and `deposit` have accounts of their own. Every other word is a service: `repair` → `revenue:service:repair`. After any word you may add a detail: `fee:listing` → `expense:fee:listing`.
+
+## Lots
+
+A lot is one job, trip, shipment, order, claim, ship or right. It begins, gathers goods, money and cost, and ends.
+
+```mermaid
+flowchart LR
+  F["free<br/>held:free"] -- begin --> W["set aside<br/>held:reserved"]
+  W -- "use: a run starts" --> R["in the job<br/>held:job"]
+  R -- "yield: a run ends" --> D["made into something<br/>out:spent"]
+  W -- "close: cancelled" --> F
+  R -- "close: cancelled" --> L["wasted<br/>out:lost"]
+```
+
+| `begin` `as` | For | Goods wait as | Goods used become | Cost gathers in | What it brings came as |
+|---|---|---|---|---|---|
+| `job` | Crafting, refining, recycling | `held:reserved` | `held:job` | `asset:wip` | `in:made` |
+| `run` | A trip: mining, hunting, hauling, searching | `held:transit` | `out:used` | `asset:wip` | `in:mined` |
+| `build` | A station, facility or ship under construction | `held:reserved` | `out:spent` | `asset:plant` | `in:made` |
+| `parcel` | Goods with a carrier or in someone's locker | `held:away` | `out:used` | `asset:wip` | landed |
+| `bid` | A buy order | `held:reserved` | | | |
+| `ask` | A sell order | `held:reserved` | | | |
+| `reserve` | Goods or money kept for a purpose | `held:reserved` | | | |
+| `contract` | A promise of either side | `held:reserved` | | | |
+| `claim` | An insurance claim | `held:reserved` | | | |
+| `custody` | Goods of others in your hands | `held:custody` | | | |
+| `plant` | A drone, beacon or module put to use | `held:service` | `out:spent` | `asset:plant` | `in:salvaged` |
+| `right` | A permit or berth that ends | | | `asset:right` | |
+| `prepaid` | A policy or fee paid ahead | | | `asset:advance` | |
+
+Every open job, trip, order and shipment leaves a mark in `memo:open`, so that the [close](formats.md) can list it with its age. It goes when the lot ends.
+
+## Each kind and its moves
+
+The examples leave out the header. Each happens after the one before, and together they are one story that [`tests/book.py`](../tests/book.py) runs. The last column shows what the example gives. A row without a number is not part of the example.
+
+| Word in a table | Stands for |
+|---|---|
+| *money* | The account of the money word |
+| *cost* | The account of the cost word, or of the lot that takes it |
+| *income* | The account of the service word |
+| *state* | Where the goods are: free, or inside a lot |
+| *till* | `asset:cash`, or `asset:restricted` for the money of a lot |
+
+### `open`
+
+```json
+{"id":"start","kind":"open","data":{"balances":[{"as":"cash","place":"treasury","amount":"100000"}],"goods":[{"item":"water","units":"20","amount":"20000","place":"aurora"},{"item":"fuel","units":"100","amount":"5000","place":"aurora"},{"item":"ore","units":"40","amount":"8000","place":"foundry"}],"plant":[{"lot":"ship-1","item":"hauler","place":"aurora","amount":"30000","life":{"in":"jumps","units":"100"}}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Money and claims | `equity:opening` | *money* | 1,000.00 cr |
+| Debts and allowances | *money* | `equity:opening` | |
+| Cost of goods | `equity:opening` | `asset:stock` | 330.00 cr |
+| Goods | `in:opening` | *state* | 20 water, 100 fuel, 40 ore |
+| Cost of an asset | `equity:opening` | `asset:plant` | 300.00 cr |
+| Its wear so far | `asset:wear` | `equity:opening` | |
+| The asset | `in:opening` | `held:service` | 1 hauler |
+| Cost already inside a lot | `equity:opening` | *cost* | |
+
+### `buy`
+
+Charges of the purchase are part of the cost ([303](../STANDARD.md)).
+
+```json
+{"id":"fill-1","kind":"buy","at":{"place":"aurora","party":"vega","purpose":"guest-water"},"data":{"goods":[{"item":"water","units":"10","amount":"9600"}],"charges":[{"as":"fee","amount":"100"},{"as":"tax","amount":"300"}],"by":[{"as":"cash","place":"treasury"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Price and charges | *money* | `asset:stock`, `asset:plant` | 100.00 cr |
+| What comes back at once | *money* | *money* | |
+| Goods | `in:bought` | *state* | 10 water |
+| Goods given in return, their cost | `asset:stock`, `asset:plant` | `asset:stock`, `asset:plant`, *money* | |
+| Goods given in return | *state* | `out:sold` | |
+| More money back than they cost | `revenue:goods`, `revenue:gain` | *money* | |
+| Goods you had sold (`of` the sale), the old price | *money* | `revenue:goods` | |
+| The old price was higher | `revenue:gain` | `revenue:goods` | |
+| The new price is higher | *money* | `expense:other` | |
+| Their cost | `expense:goods` | `asset:stock` | |
+| The goods themselves | `out:sold` | *state* | |
+| Goods found before (`of` the gap) | `in:bought` | `in:found` | |
+| They are no longer unpriced | *state* | `in:found` | |
+
+### `sell`
+
+```json
+{"id":"fill-2","kind":"sell","at":{"place":"aurora","party":"vega","purpose":"guest-water"},"data":{"goods":[{"item":"water","units":"4","amount":"6000"}],"charges":[{"as":"fee","amount":"200"}],"by":[{"as":"cash","place":"treasury"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Price of goods | `revenue:goods` | *money* | 60.00 cr |
+| Price of a service in the bundle | *income* | *money* | |
+| Price of an asset, up to its carrying amount | `asset:plant` | *money* | |
+| Price above it | `revenue:gain` | *money* | |
+| Carrying amount the price does not cover | `asset:plant` | `expense:impairment` | |
+| Charges | *money* | *cost* | 2.00 cr |
+| Cost of the goods, 4 × 300 ÷ 30 | `asset:stock` | `expense:goods` | 40.00 cr |
+| The goods or the asset | *state* | `out:sold` | 4 water |
+
+### `earn`
+
+```json
+{"id":"repair-1","kind":"earn","at":{"place":"aurora","party":"vega","purpose":"guest-water","lot":"bill-1"},"data":{"services":[{"as":"repair","amount":"3000"}],"by":[{"as":"receivable","dueMs":"90000"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Services | *income* | *money* | 30.00 cr |
+| Charges | *money* | *cost* | |
+
+### `gain`
+
+`how` is `mined`, `salvaged`, `looted`, `given`, `contributed` or `recovered`. Only what an owner contributes has a stated cost.
+
+```json
+{"id":"gift-1","kind":"gain","at":{"place":"foundry","party":"kestrel"},"data":{"how":"given","goods":[{"item":"gas","units":"5","amount":null}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Goods or assets | `in:mined`, `in:salvaged`, `in:looted`, `in:given` | *state* | 5 gas, 5 unpriced gas |
+| Stated cost of what an owner contributes | `equity:contributed` | `asset:stock`, `asset:plant` | |
+| Goods you had lost (`of` the loss), at the cost of that time | `revenue:recovery` | `asset:stock` | |
+
+### `move`
+
+A place, a hold, a wallet and a lot are all places to be.
+
+```json
+{"id":"carry-1","kind":"move","at":{"actor":"pilot-1","purpose":"haul"},"data":{"goods":[{"item":"water","units":"5"}],"from":{"place":"aurora"},"to":{"place":"borealis"}}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Cost of goods and modules | `asset:stock`, `asset:plant` | `asset:stock`, `asset:plant` | 50.00 cr |
+| Goods, modules, ships | *state* | *state* | 5 water |
+| Wear of a ship goes along | `asset:wear` | `asset:wear` | |
+| Money | *till* | *till* | |
+| Goods missed before (`of` the gap), their cost | `equity:unidentified` | `asset:stock` | |
+| Those goods | `out:missing` | *state* | |
+
+### `begin`
+
+```json
+{"id":"queue-1","kind":"begin","at":{"lot":"job-1","place":"foundry","purpose":"plates","actor":"pilot-2"},"data":{"as":"job","goods":[{"item":"ore","units":"30"}],"cash":[{"place":"treasury","amount":"900"}],"from":{"place":"foundry"}}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Cost of goods set aside, 80 × 30 ÷ 40 | `asset:stock` | `asset:stock`, `asset:plant` | 60.00 cr |
+| Those goods | *state* | *state* | 30 ore |
+| Money set aside | `asset:cash` | `asset:restricted` | 9.00 cr |
+| Price of a right or a policy | `asset:cash` | `asset:right`, `asset:advance` | |
+| Goods of others | `custody:owner` | `held:custody` | |
+| Mark of an open lot | `memo:contra` | `memo:open` | 1 lot |
+| Stated promises and exposures | `memo:contra` | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed` | |
+
+### `use`
+
+Without `into`, the lot in `at` takes the cost.
+
+```json
+{"id":"start-1","kind":"use","at":{"lot":"job-1","actor":"pilot-2"},"data":{"goods":[{"item":"ore","units":"30"}],"from":{"lot":"job-1"}}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Cost | `asset:stock` | *cost* | 60.00 cr |
+| Goods into a job | *state* | `held:job` | 30 ore |
+| Goods into anything else | *state* | `out:used`, `out:spent`, `out:given`, `out:lost` | |
+| Goods missed before (`of` the gap), their cost | `equity:unidentified` | *cost* | |
+| Those goods | `out:missing` | `out:used`, `out:spent`, `out:given`, `out:lost` | |
+
+### `spend`
+
+```json
+{"id":"fee-1","kind":"spend","at":{"lot":"job-1","party":"yard"},"data":{"by":[{"as":"escrow","amount":"900"}],"into":[{"to":"job-1","as":"fee"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| What was paid or is owed | *money* | *cost* | 9.00 cr |
+| What comes back at once | *money* | *money* | |
+
+### `yield`
+
+Say `final`, or say in `left` how much of the lot is still to come, in the unit of the weights.
+
+```json
+{"id":"plates-1","kind":"yield","at":{"lot":"job-1","actor":"pilot-2"},"data":{"goods":[{"item":"plate","units":"10"}],"final":true}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Cost of the lot, shared over what came, 60 + 9 | `asset:wip`, `asset:plant` | `asset:stock`, `asset:plant` | 69.00 cr |
+| Part of it that no product takes | `asset:wip`, `asset:plant` | *cost* | |
+| What came | `in:made`, `in:mined`, `in:looted`, `in:salvaged`, `in:given` | *state* | 10 plate |
+| Inputs of the finished runs | `held:job` | `out:spent` | 30 ore |
+| Inputs named in `used`, their cost | `asset:stock` | *cost* | |
+| Those inputs | *state* | `held:job`, `out:used`, `out:spent` | |
+| Own goods that landed, their cost | `asset:stock` | `asset:stock` | |
+| Those goods | *state* | *state* | |
+| An asset taken apart | `held:service` | `out:spent` | |
+
+### `close`
+
+What still lies in the lot goes back. Cost that is left needs an `into`.
+
+```json
+{"id":"list-1","kind":"begin","at":{"lot":"ask-1","place":"aurora","purpose":"guest-water"},"data":{"as":"ask","goods":[{"item":"water","units":"5"}],"from":{"place":"aurora"}}}
+{"id":"unlist-1","kind":"close","at":{"lot":"ask-1"},"data":{"to":{"place":"aurora"}}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Goods still set aside, their cost | `asset:stock` | `asset:stock` | 50.00 cr |
+| Those goods | *state* | *state* | 5 water |
+| Money still set aside | `asset:restricted` | `asset:cash` | |
+| Cost so far | `asset:wip`, `asset:plant` | *cost* | |
+| Goods already inside a job | `held:job` | `out:lost`, `out:used`, `out:given` | |
+| Goods of others go back | `held:custody` | `custody:owner` | |
+| An asset, right or policy ends, what is left of its cost | `asset:plant`, `asset:right`, `asset:advance` | *cost* | |
+| The asset | `held:service` | `out:used`, `out:given`, `out:lost`, `held:job`, `held:free` | |
+
+### `amend`
+
+The ship will last 60 more jumps and then bring 60 cr.
+
+```json
+{"id":"survey-1","kind":"amend","at":{"lot":"ship-1"},"data":{"life":{"in":"jumps","units":"60"},"residual":"6000"}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| A figure rises | `memo:contra` | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed`, `memo:due`, `memo:life` | |
+| A figure falls | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed`, `memo:due`, `memo:life` | `memo:contra` | 40 jumps |
+
+### `wear`
+
+```json
+{"id":"trip-5","kind":"wear","at":{"lot":"ship-1","purpose":"haul"},"data":{"units":"5","into":[{"as":"wear"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Share of the cost, (300 − 60) × 5 ÷ 60 | `asset:wear`, `asset:right`, `asset:advance` | *cost* | 20.00 cr |
+| Life used up | `memo:life` | `memo:contra` | 5 jumps |
+
+### `collect`
+
+```json
+{"id":"paid-1","kind":"collect","at":{"party":"vega","lot":"bill-1"},"data":{"from":[{"as":"receivable"}],"to":[{"as":"cash","place":"treasury","amount":"3000"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| A claim, loan, deposit, advance, gift or contribution | *money* | *till* | 30.00 cr |
+
+### `pay`
+
+```json
+{"id":"lend-1","kind":"pay","at":{"party":"vega","lot":"loan-1"},"data":{"from":[{"as":"cash","place":"treasury","amount":"5000"}],"to":[{"as":"lent","dueMs":"95000"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| A debt, loan, deposit, advance or distribution | *till* | *money* | 50.00 cr |
+
+### `apply`
+
+Vega gives a berth instead of 20 cr of the loan.
+
+```json
+{"id":"swap-1","kind":"apply","at":{"party":"vega"},"data":{"from":[{"as":"lent","lot":"loan-1","amount":"2000"}],"to":[{"as":"right","lot":"berth-1"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| One claim or debt becomes another | *money* | *money* | 20.00 cr |
+
+### `lose`
+
+An insurance payment is a `collect` from `recovery`. It never makes the loss smaller.
+
+```json
+{"id":"raid-1","kind":"lose","at":{"place":"foundry","purpose":"plates"},"data":{"cause":"raid","goods":[{"item":"plate","units":"2"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Cost of the goods, 69 × 2 ÷ 10 | `asset:stock` | `expense:loss`, `expense:shrinkage` | 13.80 cr |
+| Carrying amount of an asset | `asset:plant` | `expense:loss` | |
+| The goods or the asset | *state* | `out:lost` | 2 plate |
+| Money | *till* | `expense:loss` | |
+| Goods of others | `held:custody` | `custody:owner` | |
+| Goods missed before and given up (`of` the gap), their cost | `equity:unidentified` | `expense:shrinkage`, `expense:loss` | |
+| Those goods | `out:missing` | `out:lost` | |
+
+### `impair`
+
+```json
+{"id":"price-1","kind":"impair","at":{"place":"foundry"},"data":{"cause":"price","goods":[{"item":"plate","units":"6","amount":"1000"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Goods for sale | `asset:writedown` | `expense:impairment` | 10.00 cr |
+| An asset | `asset:wear` | `expense:impairment` | |
+| A claim | `asset:allowance` | `expense:credit` | |
+
+### `work`
+
+```json
+{"id":"shift-1","kind":"work","at":{"actor":"pilot-1","purpose":"guest-water"},"data":{"time":[{"as":"work","amount":"7200000"},{"as":"wait","amount":"3600000"}],"spent":[{"unit":"tokens","amount":"1200"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Hours by what the pilot did | `time:available` | `time:work`, `time:travel`, `time:wait`, `time:idle`, `time:offline` | 2 h, 1 h |
+| Tokens and dollars spent | `operator:budget` | `operator:spent` | 1,200 tokens |
+| Work nobody was paid for, valued | `operator:budget` | `operator:imputed` | |
+
+### `achieve`
+
+```json
+{"id":"guests-1","kind":"achieve","at":{"place":"aurora","purpose":"guest-water"},"data":{"results":[{"metric":"guests","amount":"4"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| A result with a receipt | `outcome:measured` | `outcome:achieved` | 4 guests |
+| A result that somebody only says | `outcome:measured` | `outcome:claimed` | |
+
+### `count`
+
+The books hold 21 water and 929 cr. `null` units mean that nobody could count.
+
+```json
+{"id":"count-1","kind":"count","at":{"place":"aurora"},"data":{"goods":[{"item":"water","units":"20"}],"cash":[{"place":"treasury","amount":"93700"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Goods missing | *state* | `out:missing` | 1 water |
+| Their cost | `asset:stock`, `asset:plant` | `equity:unidentified` | 10.00 cr |
+| Goods found | `in:found` | *state* | |
+| Money missing | *till* | `equity:unidentified` | |
+| Money found | `equity:unidentified` | *till* | 8.00 cr |
+| What was counted, and how often | `memo:contra` | `memo:counted` | 2 times, 20 water, 937.00 cr |
+| Less than at the last count | `memo:counted` | `memo:contra` | |
+| Nobody could count | `memo:contra` | `memo:unknown` | |
+| Somebody counted after all | `memo:unknown` | `memo:contra` | |
+
+### `gap`
+
+A difference that came to light without a count.
+
+```json
+{"id":"leak-1","kind":"gap","at":{"place":"aurora"},"data":{"how":"missing","goods":[{"item":"fuel","units":"3"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Goods missing | *state* | `out:missing` | 3 fuel |
+| Their cost | `asset:stock`, `asset:plant` | `equity:unidentified` | 1.50 cr |
+| Goods found | `in:found` | *state* | |
+| Money missing | *till* | `equity:unidentified` | |
+| Money found | `equity:unidentified` | *till* | |
+
+### `void`
+
+```json
+{"id":"toll-1","kind":"spend","at":{"purpose":"haul"},"data":{"by":[{"as":"cash","place":"treasury","amount":"500"}],"into":[{"as":"fee"}]}}
+{"id":"toll-2","kind":"void","corrects":"toll-1","data":{}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| Every move of the event, back again | `expense:fee` | `asset:cash` | 5.00 cr |
+
+### `post`
+
+For what has no kind of its own, such as a list of holders. It cannot turn money into goods or a service into time.
+
+```json
+{"id":"issue-1","kind":"post","at":{"lot":"series-a"},"data":{"moves":[{"unit":"share:lantern","amount":"100","from":{"account":"holder:outstanding"},"to":{"account":"holder:register","party":"vega"}}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| The moves you write | `holder:outstanding` | `holder:register` | 100 lantern |
+
+### Moves that any kind can add
+
+| When | From | To |
+|---|---|---|
+| More goods leave than the books hold | `in:found` | *state* |
+| More money leaves a till than it holds, or a claim or debt falls below zero | `equity:unidentified` | *money* |
+| The same on the other side | *money* | `equity:unidentified` |
+| Goods leave a pool that was written down | `asset:stock`, `asset:writedown` | `asset:writedown` |
+| A worn asset leaves | `asset:plant` | `asset:wear` |
+| A claim or debt gets a due date, an asset a life, a promise its amount, an uncertain result its mark | `memo:contra` | `memo:due`, `memo:life`, `memo:open` |
+| It is settled, used up or over | `memo:due`, `memo:life`, `memo:open`, `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed` | `memo:contra` |
+
+## How a cost is found
+
+```mermaid
+flowchart TD
+  A{{"Do goods leave a place<br/>or a lot?"}}
+  A -- yes --> B["moving average of that item there:<br/>cost × units ÷ all units"]
+  A -- "no, a lot brings goods" --> C{{"One line, or several?"}}
+  C -- one --> D["it takes the whole cost"]
+  C -- several --> E["shares by weight,<br/>nearest running total"]
+  B --> F["Unpriced units leave<br/>in proportion"]
+  E --> G["As unpriced as the<br/>worst input, rounded up"]
+  D --> G
+```
+
+| Rule | Example |
+|---|---|
+| Parts always sum to the whole | 10.05 cr over the weights 6, 1, 1, 2 are 6.03 + 1.01 + 1.00 + 2.01 |
+| A pool is one item at one place. With `"pools":"entity"` it is one item everywhere | [303](../examples/book/cases/303-unpriced-pool.ndjson) |
+| One product takes the whole cost of its lot. Several share it by their weights | [305](../examples/book/cases/305-by-product.ndjson) |
+| Weights are prices of independent parties, else units | [304](../examples/book/cases/304-mining.ndjson) |
+
+## One moment
+
+Events of the same time have no order. The books find one, and the same events always give the same journal.
+
+```mermaid
+flowchart TD
+  S["All events of the moment,<br/>except write-downs and counts"] --> Q{{"Which of them wait<br/>for nothing?"}}
+  Q -- some --> T["take the smallest id"] --> H{{"Are its goods there?"}}
+  H -- yes --> B["book it"] --> Q
+  H -- no --> L["set it aside,<br/>try again later"] --> Q
+  Q -- "none, they wait<br/>for each other" --> C["a circle: go by id<br/>and mark their costs as estimated"] --> H
+  Q -- "only those<br/>set aside are left" --> F["book what is short<br/>as goods found"] --> W["write-downs"] --> N["counts"]
+```
+
+| An event waits for another one of its moment that |
+|---|
+| Brings goods to where it takes them |
+| Adds cost to a lot whose cost it takes |
+| Begins a lot, changes a term or books an event that it names |
+| Needs a lot that it ends |
+
+Money has no order inside a moment. What is still below zero when it is over is unexplained.
+
+## What nobody can explain
+
+```mermaid
+flowchart LR
+  C["count or gap"] --> U["equity:unidentified<br/>in:found, out:missing"]
+  U -- "a line with of" --> E["what it really was"]
+  U -- "nobody finds out" --> O["stays open,<br/>with its age"]
+```
+
+The 8 cr of `count-1` were a guest who paid at the bar:
+
+```json
+{"id":"guest-9","kind":"earn","at":{"place":"aurora","party":"guests","purpose":"guest-water"},"data":{"services":[{"as":"drinks"}],"by":[{"as":"gap","of":"count-1","place":"treasury","amount":"800"}]}}
+```
+
+| What | From | To | Here |
+|---|---|---|---|
+| It was income all along | *income* | *money* | 8.00 cr |
+
+| It turns out that | Write |
+|---|---|
+| Something happened before the count, and you know when | The event itself, with its true time and without `of`. The difference closes by itself |
+| Found money was a sale or a service | `sell` or `earn`, `by` a `gap` |
+| Found money was a loan or a gift | `apply` from `borrowed` or `support` to a `gap` |
+| Missing money paid a cost | `spend`, `by` a `gap` |
+| Missing and found money were one own transfer | `apply` from one `gap` to the other |
+| Found goods were bought or mined | `buy` or `gain`, `of` on the goods |
+| Missing goods were used, sold, moved or stolen | `use`, `sell`, `move` or `lose`, `of` on the goods |
+
+An event with `of` has the time of the gap or a later one. What it does not explain stays open and keeps its age.
+
+## Late, wrong and doubtful
+
+| Situation | Write | The journal gets |
+|---|---|---|
+| It arrives late | The event, with its true time and today's `admittedMs` | Its entry, and one balanced correction for each later cost that it changes |
+| An amount, a price or a purpose was wrong | The event again, `revision` + 1 | One correction with the difference. If who, where or what for changed, all of it back and again |
+| It never happened, or its time or kind was wrong | `void`, and a new event | All of it back |
+| Nobody knows when it happened | `"effectiveMs":null` | An entry without a time, listed and in no total |
+| The server does not know whether it happened | `"basis":"uncertain"` | One mark in `memo:open:uncertain`, no value |
+| The same line comes twice | Nothing | Nothing |
+| Nobody could count | `count` with `"units":null` | A mark in `memo:unknown`. Never zero |
+
+```mermaid
+sequenceDiagram
+  participant E as events
+  participant B as gaiap book
+  participant J as journal
+  E->>B: day 1 to 5
+  B->>J: entries
+  Note over E: a receipt from day 3 arrives on day 6
+  E->>B: all events, --prior journal
+  B->>B: works everything out again
+  B->>B: the old journal must come out unchanged
+  B->>J: only the new entry and its corrections
+```
+
+The old journal and what is added are together the same bytes as a fresh run.
+
+## What is refused
+
+Nothing is guessed. The message names the line or the event.
+
+| Mistake | Message |
+|---|---|
+| A name that the policy does not list | `Place atlantis is not in the policy` |
+| A field or word that does not exist | `Unknown word wallet` |
+| Two stories under one id | `Line 5: s: the same identity tells two stories` |
+| Lines that do not add up | `The lines add up to 90, not to 100` |
+| Several products and no weights | `Several outputs need weights to share the cost` |
+| Goods in a lot that nobody began | `job-1 has not begun` |
+| A lot that ends with cost inside | `job-1 has collected cost. Say in into where it goes` |
+| A sale to an own pilot | `pilot-1 belongs to the same books. Move goods instead of trading them` |
+| An explanation larger than the gap | `count-1 leaves 800 unexplained that way here` |
+| An event booked into the past of `--prior` | `The prior journal covers 5 but tells another story at x` |
+
+| Field of the policy | What `book` does with it |
+|---|---|
+| `places`, `purposes` | If the list is not empty, every name must be in it |
+| `parties` | Refuses a trade with `self` or a `member` |
+| `pools` | One pool for each place, or one for all |
+
+## Agreement with the schedules of section 1000
+
+[`tests/faction_parity.py`](../tests/faction_parity.py) turns the five [faction examples](../examples/faction) into events and compares both sets of books at every moment.
+
+| Compared | Result |
+|---|---|
+| Every account, position, income, cash and work line, 137 events | Equal |
+| Published figures: assets 1,217.49, debts 175.00, operating cash 26.44 cr | Equal |
+
+| Difference | There | Here |
+|---|---|---|
+| Hours available | One account for idle and one for productive time | One pool |
+| Cancelled jobs | A register of their own | `out:lost` or `out:used` of the job |
+| An explained difference | Dated when it was explained | Dated when it arose |
