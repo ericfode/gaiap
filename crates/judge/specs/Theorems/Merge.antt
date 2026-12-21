@@ -1,9 +1,9 @@
-from Rattle.judge.specs.History use History, counter, glance, glances, if_asked
+from Rattle.judge.specs.History use History, counter, if_asked
 from Rattle.judge.specs.Merge use Shows, agree, either, fused, if_fused, merged, onto
 from Rattle.judge.specs.Slots use same
 from Rattle.judge.types use Sight, Trouble
 from RattleGenerated.Prelude use
-    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, false, ltb, refl, true, ℕ, ◌&&◌, ◌++◌, ◌∷◌, ◌≡◌, ◌↔◌
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, false, ltb, refl, true, ℕ, ◌++◌, ◌∷◌, ◌≡◌, ◌↔◌
 from std.List use append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
 

@@ -1,7 +1,6 @@
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, false, leb, ltb, max, min, not, true, ℕ,
-    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, false, leb, ltb, not, true, ℕ, ◌&&◌, ◌++◌, ◌+◌,
+    ◌-◌, ◌^◌, ◌||◌, ◌∷◌
 from Rattle.judge.types use
     Backwards, Disorder, Flaw, JoinedLater, JoinedUnseen, Moment, Period, Row, Sight, Slot, TooLarge, Trouble, Trust
 

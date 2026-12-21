@@ -1,17 +1,14 @@
-from Rattle.judge.specs.Evidence use
-    Backed, Fits, Gathers, Inside, Meets, Settled, narrate, rising, stated, story_by, tale, told_by
+from Rattle.judge.specs.Evidence use Gathers, Inside, Meets, Settled, narrate, stated, story_by, told_by
 from Rattle.judge.specs.History use History, claimed
 from Rattle.judge.specs.Ranges use Adds, Holds, Ordered, share_of
-from Rattle.judge.specs.Reach use ceiling, floor
-from Rattle.judge.specs.Secrets use bearing, code, kept, part_of, private, secret_for, secret_of, within
+from Rattle.judge.specs.Secrets use kept, part_of, private, secret_for, secret_of, within
 from Rattle.judge.specs.Theorems.Joint use fits-backed, tale-fits
 from Rattle.judge.specs.Theorems.Ranges use picked
 from Rattle.judge.specs.Theorems.Verdicts use means-moved
 from Rattle.judge.specs.Verdicts use Exact, Means
-from Rattle.judge.types use Claim, Evidence, Found, Judged, Kind, Part, Range, Slot, Story, Trust, Verdict
+from Rattle.judge.types use Claim, Evidence, Judged, Kind, Part, Range, Slot, Story, Trust, Verdict
 from Prim.Native.Nat use suc, zero
-from RattleGenerated.Prelude use
-    List, None, Option, Some, eqb, pos, refl, true, ℕ, ℤ, ◌+ℤ◌, ◌-ℤ◌, ◌≡◌, ◌≤ℤ◌, ◌↔◌
+from RattleGenerated.Prelude use List, None, Option, Some, pos, refl, ℤ, ◌+ℤ◌, ◌-ℤ◌, ◌≡◌, ◌↔◌
 from RattleIntegers.Integer use magnitude, negsuc
 from RattleIntegers.Proofs.Integer use integers
 from std.Path use ap, subst, sym, ◌∙◌

@@ -1,12 +1,9 @@
 from Rattle.judge.specs.History use Every, Near, grown, in_period, is_some, share, total
-from Rattle.judge.specs.Reach use
-    Below, counted_in, extra, extra_in, fill, floor, least, least_from, most, most_from, or_as_claimed, parted, place, tell
+from Rattle.judge.specs.Reach use Below, counted_in, fill, least, least_from, most, most_from, or_as_claimed, place
 from Rattle.judge.specs.Theorems.Totals use every-append, total-append
 from Rattle.judge.types use Act, Moment, Period, Slot, Trust
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, ltb, min, refl, true, ℕ, ⊤,
-    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+    Bool, None, Option, Some, [], cond, false, ltb, refl, true, ℕ, ◌&&◌, ◌-◌, ◌<◌, ◌||◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌∷◌
 from std.Path use ap, sym, ◌∙◌
 
 abbrev pub acted : (metric who : ℕ) → Moment → (counted claimed : ℕ) → Act

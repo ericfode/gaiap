@@ -1,4 +1,4 @@
-from Rattle.judge.specs.History use Every, History, in_period, share, total
+from Rattle.judge.specs.History use Every, in_period, share, total
 from Rattle.judge.specs.Slots use instant
 from Rattle.judge.types use Act, Moment, Period, Post, Posted, Slot
 from RattleGenerated.Prelude use

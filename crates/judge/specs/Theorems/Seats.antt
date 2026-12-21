@@ -1,14 +1,13 @@
 from Rattle.judge.specs.History use Coherent, Every
 from Rattle.judge.specs.Seats use seat, seated, unless_touched
-from Rattle.judge.specs.Slots use first_of, flaw, inside, outside, row, touch
+from Rattle.judge.specs.Slots use first_of, inside, outside, row, touch
 from Rattle.judge.specs.Theorems.Gaps use flawless, seated-last
 from Rattle.judge.specs.Theorems.Steps use passes
 from Rattle.judge.specs.Theorems.Totals use every-both, every-map
-from Rattle.judge.types use Moment, Period, Sight, Slot, Trouble
-from Prim.Native.Nat use suc, zero
+from Rattle.judge.types use Moment, Period, Sight, Slot
 from RattleGenerated.Prelude use
-    Bool, List, None, Ok, Option, Some, [], cond, eqb, false, inl, inr, leb, ltb, refl, true, ℕ, ⊤,
-    ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+    Bool, List, None, Ok, Option, Some, [], cond, false, inl, inr, leb, ltb, refl, true, ℕ, ⊤, ◌+◌, ◌-◌, ◌<◌, ◌∷◌,
+    ◌≡◌, ◌≤◌, ◌⊎◌
 from std.Path use ap, sym, ◌∙◌
 
 abbrev pub Sane : (first : ℕ) (was : Option ℕ) → List Sight → Type 0

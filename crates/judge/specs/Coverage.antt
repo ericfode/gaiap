@@ -2,7 +2,8 @@ from Rattle.judge.specs.History use Every, total
 from Rattle.judge.specs.Ranges use Holds, Ordered
 from Rattle.judge.types use Clash, Cover, Disputed, Item, Judged, Missing, Outcome, Range, Refused, Support, Within
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, false, ltb, min, not, pos, true, ℕ, ℤ, ⊤, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌↔◌
+    Bool, List, None, Option, Some, [], cond, ltb, min, not, pos, ℕ, ℤ, ⊤, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌,
+    ◌↔◌
 from RattleIntegers.Integer use ltb_ℤ, magnitude, negative_part, positive_part
 
 abbrev pub sized : (down : Bool) → ℤ → ℕ

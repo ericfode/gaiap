@@ -1,0 +1,165 @@
+from Rattle.judge.specs.Evidence use Allows, Backed, Gathers, Inside
+from Rattle.judge.specs.History use Every, total
+from Rattle.judge.specs.Posts use entries, everyone
+from Rattle.judge.specs.Ranges use AtLeast, AtMost, Holds, Ordered, Small, joined, lifted
+from Rattle.judge.specs.Readable use
+    Large, all_amounts, amounts_on, end_size, shown_amounts
+from Rattle.judge.specs.Reach use Below, Over, ceiling, floor
+from Rattle.judge.specs.Seats use seats
+from Rattle.judge.specs.Secrets use within
+from Rattle.judge.specs.Slots use crew
+from Rattle.judge.specs.Theorems.Bulk use ceiling-rises, crew-rises, entries-rises, floor-rises, rises
+from Rattle.judge.specs.Theorems.Posts use entries-fair
+from Rattle.judge.specs.Theorems.Ranges use leb-yes
+from Rattle.judge.specs.Theorems.Tales use floor-ceiling
+from Rattle.judge.specs.Theorems.Told use crew-kept
+from Rattle.judge.specs.Theorems.Totals use every-map
+from Rattle.judge.types use Claim, Evidence, Period, Posted, Range, Slot, Trust
+from RattleGenerated.Prelude use
+    Bool, List, None, Ok, Option, Some, [], false, inl, inr, pos, refl, true, ℕ, ℤ, ◌+◌, ◌+ℤ◌, ◌-ℤ◌, ◌<◌, ◌<ℤ◌, ◌^◌,
+    ◌∷◌, ◌≡◌, ◌≤◌, ◌≤ℤ◌, ◌⊎◌
+from RattleIntegers.Integer use leb_ℤ, magnitude, negative_part, negsuc, positive_part
+from RattleIntegers.Proofs.Integer use integers
+from std.Path use subst
+
+pub either-side : (one other : ℤ) → (one ≤ℤ other) ⊎ (other <ℤ one)
+either-side one other = go (leb_ℤ one other) refl
+  where
+    go : (test : Bool) → leb_ℤ one other ≡ test → (one ≤ℤ other) ⊎ (other <ℤ one)
+    go true is = inl (leb-yes one other is)
+    go false is =
+      let parts : positive_part other + negative_part one < positive_part one + negative_part other = grind is in
+      inr (omega (parts, integers))
+
+pub over-rises : (trust : Trust) (slots : List Slot) → Over trust slots → 2 ^ 120 < rises slots
+over-rises trust slots over = elim over [
+    inl low ↦ omega (low, floor-rises trust slots)
+  | inr (high, is, large) ↦ omega (large, ceiling-rises trust slots high is)
+]
+
+pub at-most-lower : (end : Option ℤ) (amount : ℤ) → AtMost end amount → AtMost end (amount -ℤ pos 1)
+at-most-lower None _ _ = tt
+at-most-lower (Some _) _ below = omega (below, integers)
+
+pub inside-lower : (trust : Trust) (slots : List Slot) (shown : ℕ) (amount : ℤ) → rises slots ≤ shown → pos shown <ℤ amount
+    → Inside trust slots amount → Inside trust slots (amount -ℤ pos 1)
+inside-lower trust slots shown amount few above inside =
+  (omega (floor-rises trust slots, few, above, integers), at-most-lower (lifted (ceiling trust slots)) amount inside.1)
+
+pub inside-higher : (trust : Trust) (slots : List Slot) (shown : ℕ) (amount : ℤ) → rises slots ≤ shown → pos shown <ℤ amount
+    → Inside trust slots amount → Inside trust slots (amount +ℤ pos 1)
+inside-higher trust slots shown amount few above inside =
+    (omega (inside.0, integers), go (ceiling trust slots) refl inside.1)
+  where
+    go : (room : Option ℕ) → ceiling trust slots ≡ room → AtMost (lifted room) amount → AtMost (lifted room) (amount +ℤ pos 1)
+    go None _ _ = tt
+    go (Some high) is below = absurd (omega (ceiling-rises trust slots high is, few, above, below, integers))
+
+pub every-step : (p : Period) (shown : ℕ) (amount next : ℤ) (lists : List Posted) → amounts_on lists ≤ shown
+    → ((list : Posted) → rises (entries p list.posts) ≤ shown → Allows p amount list → Allows p next list)
+    → Every (Allows p amount) lists → Every (Allows p next) lists
+every-step _ _ _ _ [] _ _ _ = tt
+every-step p shown amount next (list ∷ lists) few step (here, rest) =
+  (step list (omega (entries-rises p list.posts, few)) here, every-step p shown amount next lists (omega few) step rest)
+
+pub backed-lower : (evidence : Evidence) (slots : List Slot) (amount : ℤ) → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots
+    → pos (shown_amounts evidence) <ℤ amount → Backed evidence slots amount → Backed evidence slots (amount -ℤ pos 1)
+backed-lower evidence slots amount fine above (own, lists) =
+  let shown = shown_amounts evidence in
+  (inside-lower evidence.trust slots shown amount (omega (crew-rises evidence.period evidence.trust evidence.rows 0 slots fine)) above own,
+   every-step evidence.period shown amount (amount -ℤ pos 1) evidence.lists omega
+       (λ list few allows. inside-lower list.trust (entries evidence.period list.posts) shown amount few above allows) lists)
+
+pub backed-higher : (evidence : Evidence) (slots : List Slot) (amount : ℤ) → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots
+    → pos (shown_amounts evidence) <ℤ amount → Backed evidence slots amount → Backed evidence slots (amount +ℤ pos 1)
+backed-higher evidence slots amount fine above (own, lists) =
+  let shown = shown_amounts evidence in
+  (inside-higher evidence.trust slots shown amount (omega (crew-rises evidence.period evidence.trust evidence.rows 0 slots fine)) above own,
+   every-step evidence.period shown amount (amount +ℤ pos 1) evidence.lists omega
+       (λ list few allows. inside-higher list.trust (entries evidence.period list.posts) shown amount few above allows) lists)
+
+pub holds-low : (range : Range) (low : ℤ) → range.low ≡ Some low → Ordered range.low range.high → Holds range low
+holds-low range low is ordered = (rw is (omega integers), go range.high (subst (λ end. Ordered end range.high) is ordered))
+  where
+    go : (end : Option ℤ) → Ordered (Some low) end → AtMost end low
+    go None _ = tt
+    go (Some _) below = below
+
+pub holds-high : (range : Range) (high : ℤ) → range.high ≡ Some high → Ordered range.low range.high → Holds range high
+holds-high range high is ordered = (go range.low (subst (λ end. Ordered range.low end) is ordered), rw is (omega integers))
+  where
+    go : (end : Option ℤ) → Ordered end (Some high) → AtLeast end high
+    go None _ = tt
+    go (Some _) above = above
+
+abbrev pub Shown : Evidence → ℤ → Type 0
+Shown evidence amount = (pos 0 ≤ℤ amount) × (amount ≤ℤ pos (shown_amounts evidence))
+
+pub low-shown : (evidence : Evidence) (backed : Range) (low : ℤ) → Gathers evidence backed → Ordered backed.low backed.high
+    → backed.low ≡ Some low → Shown evidence low
+low-shown evidence backed low (_, slots, fine, gathers) ordered is =
+  let here = (gathers low).0 (holds-low backed low is ordered) in
+  (omega (here.0.0, integers), elim (either-side low (pos (shown_amounts evidence))) [
+      inl fits ↦ fits
+    | inr above ↦
+        let next = (gathers (low -ℤ pos 1)).1 (backed-lower evidence slots low fine above here) in
+        let less : low ≤ℤ low -ℤ pos 1 = subst (λ end. AtLeast end (low -ℤ pos 1)) is next.0 in
+        absurd (omega (less, integers))
+  ])
+
+pub high-shown : (evidence : Evidence) (backed : Range) (high : ℤ) → Gathers evidence backed → Ordered backed.low backed.high
+    → backed.high ≡ Some high → Shown evidence high
+high-shown evidence backed high (_, slots, fine, gathers) ordered is =
+  let here = (gathers high).0 (holds-high backed high is ordered) in
+  (omega (here.0.0, integers), elim (either-side high (pos (shown_amounts evidence))) [
+      inl fits ↦ fits
+    | inr above ↦
+        let next = (gathers (high +ℤ pos 1)).1 (backed-higher evidence slots high fine above here) in
+        let more : high +ℤ pos 1 ≤ℤ high = subst (λ end. AtMost end (high +ℤ pos 1)) is next.1 in
+        absurd (omega (more, integers))
+  ])
+
+pub magnitude-holds : (amount : ℤ) → (pos 0 -ℤ pos (magnitude amount) ≤ℤ amount) × (amount ≤ℤ pos (magnitude amount))
+magnitude-holds (pos _) = (omega integers, omega integers)
+magnitude-holds (negsuc _) = (omega integers, omega integers)
+
+pub small-sum : (evidence : Evidence) (one two : Option ℤ) → ((end : ℤ) → one ≡ Some end → Shown evidence end)
+    → shown_amounts evidence + end_size two ≤ 2 ^ 120 → Small (joined one two)
+small-sum _ None _ _ _ = tt
+small-sum _ (Some _) None _ _ = tt
+small-sum evidence (Some one) (Some two) shown few =
+  let here = shown one refl in
+  let there = magnitude-holds two in
+  (omega (here, there, few, integers), omega (here, there, few, integers))
+
+pub sum-large : (evidence : Evidence) (claim : Claim) (backed : Range) → Gathers evidence backed → Ordered backed.low backed.high
+    → ¬ (Small (joined backed.low (within claim.private).low) × Small (joined backed.high (within claim.private).high))
+    → 2 ^ 120 < all_amounts evidence claim
+sum-large evidence claim backed gathers ordered never =
+  let cases : (2 ^ 120 < all_amounts evidence claim) ⊎ (all_amounts evidence claim ≤ 2 ^ 120) = omega in
+  elim cases [
+      inl large ↦ large
+    | inr few ↦ absurd (never (
+        small-sum evidence backed.low (within claim.private).low (λ end is. low-shown evidence backed end gathers ordered is) (omega few),
+        small-sum evidence backed.high (within claim.private).high (λ end is. high-shown evidence backed end gathers ordered is) (omega few)))
+  ]
+
+abbrev pub Unfit : Trust → List Slot → Type 0
+Unfit trust slots = Below (ceiling trust slots) (floor trust slots) → Over trust slots
+
+pub crew-large : (evidence : Evidence) (slots : List Slot) → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots
+    → Unfit evidence.trust slots → Large evidence (shown_amounts evidence)
+crew-large evidence slots fine unfit =
+  let p = evidence.period in
+  let trust = evidence.trust in
+  let member = seats p trust 0 evidence.rows in
+  let kept = crew-kept p trust member evidence.rows 0 slots fine (λ _ _ _. refl) in
+  let below = floor-ceiling p trust member slots (every-map slots kept (λ _ both. both.0)) in
+  inr (omega (over-rises trust slots (unfit below), crew-rises p trust evidence.rows 0 slots fine))
+
+pub list-large : (p : Period) (list : Posted) → Unfit list.trust (entries p list.posts)
+    → 2 ^ 120 < total (λ post. post.amount) list.posts
+list-large p list unfit =
+  let slots = entries p list.posts in
+  let below = floor-ceiling p list.trust everyone slots (entries-fair p list.posts) in
+  omega (over-rises list.trust slots (unfit below), entries-rises p list.posts)

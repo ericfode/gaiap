@@ -1,6 +1,6 @@
 from Prim.Native.Nat use ◌/◌
 from Rattle.judge.types use Disagree, Flaw, TooLarge
-from RattleGenerated.Prelude use None, Option, Some, cond, eqb, ℕ, ℤ, ⊤, ◌+◌, ◌-◌, ◌^◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from RattleGenerated.Prelude use None, Option, Some, cond, eqb, pos, ℕ, ℤ, ⊤, ◌*ℤ◌, ◌+◌, ◌-◌, ◌^◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from RattleIntegers.Integer use positive_part
 
 abbrev pub ShowsTotal : Option ℕ → ℕ → Type 0
@@ -18,3 +18,7 @@ fewest low price = least_units (positive_part low) price
 
 abbrev pub most_units : ℤ → ℕ → ℕ
 most_units high price = positive_part high / price
+
+abbrev pub scaled : Option ℤ → (price : ℕ) → Option ℤ
+scaled None _ = None
+scaled (Some end) price = Some (end *ℤ pos price)

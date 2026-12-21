@@ -1,8 +1,8 @@
 from Rattle.judge.specs.Ranges use Holds
-from Rattle.judge.specs.Verdicts use Agreeing, Differing, Exact, Forced, Informative, Means, Silent
+from Rattle.judge.specs.Verdicts use Agreeing, Differing, Exact, Means
 from Rattle.judge.types use Bounded, Conflict, Contradicted, Range, Undetermined, Verdict, Verified
 from RattleGenerated.Prelude use refl, ℤ, ◌≡◌
-from std.Path use ap, sym, ◌∙◌
+from std.Path use ◌∙◌
 
 pub agreeing-moved : {H : Type 0} (Fits : H → Type 0) (claim : H → ℤ) (range says : Range) → Exact Fits claim range
     → Agreeing (Holds range) (λ amount. amount) says → Agreeing Fits claim says

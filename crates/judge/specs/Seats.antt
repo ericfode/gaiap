@@ -1,6 +1,4 @@
-from Prim.Native.Nat use suc, zero
-from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, leb, ltb, true, ℕ, ◌+◌, ◌∷◌
+from RattleGenerated.Prelude use List, None, Option, Some, [], cond, eqb, leb, ltb, ℕ, ◌+◌, ◌∷◌
 from Rattle.judge.specs.Slots use touch
 from Rattle.judge.types use Moment, Period, Row, Sight, Trust
 

@@ -2,7 +2,7 @@ from Rattle.judge.specs.History use History, glances
 from Rattle.judge.specs.Slots use same
 from Rattle.judge.types use Disagree, Sight, Trouble
 from RattleGenerated.Prelude use
-    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, false, ltb, true, ℕ, ◌&&◌, ◌++◌, ◌∷◌, ◌≡◌
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, ltb, true, ℕ, ◌&&◌, ◌++◌, ◌∷◌, ◌≡◌
 
 abbrev pub agree : (one other : Option ℕ) → Bool
 agree None _ = true

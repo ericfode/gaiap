@@ -1,22 +1,21 @@
-from Rattle.judge.specs.History use
-    Coherent, Every, History, Joined, Near, counter, grown, in_period, is_some, share, total
-from Rattle.judge.specs.Reach use Below, ceiling, floor, least, least_from, most, most_from, plus
-from Rattle.judge.specs.Slots use
-    backwards, earlier, first_of, flaw, inside, inside_from, later_than, outside, outside_from, row, same, stayed, touch
+from Rattle.judge.specs.History use Coherent, Every, History, Joined, Near, counter, grown, in_period, is_some, total
+from Rattle.judge.specs.Readable use Refusal, sights_rise
+from Rattle.judge.specs.Reach use Below, ceiling, floor, least_from, most, most_from, plus
+from Rattle.judge.specs.Slots use backwards, earlier, first_of, flaw, inside, later_than, outside, row, same, stayed
 from Rattle.judge.specs.Theorems.Gaps use Known, first_of-none, flawless, no-inside, no-outside, stayed-none
 from Rattle.judge.specs.Theorems.Regions use
     Region, claimed-counted, counted-claimed, grown-more, grown-until, grown_before, later, later-less, later-same,
     region-empty, region-joined
 from Rattle.judge.specs.Theorems.Shown use Shows
-from Rattle.judge.specs.Theorems.Steps use Passes, Stops, closed, passes, stops, tail, tail-is
-from Rattle.judge.specs.Theorems.Totals use every-any, every-both, every-map, total-le, total-none, total-pair-le, total-same
+from Rattle.judge.specs.Theorems.Steps use closed, passes, stops, tail, tail-is
+from Rattle.judge.specs.Theorems.Totals use every-any, every-both, total-le, total-none, total-pair-le, total-same
 from Rattle.judge.types use
     Act, Backwards, Disorder, Flaw, JoinedLater, JoinedUnseen, Moment, Period, Sight, Slot, Trouble, Trust
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, false, inl, inr, leb, ltb, not, refl, true, ℕ, ⊤,
-    ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
-from std.Path use ap, sym, ◌∙◌
+    Bool, Err, List, None, Ok, Option, Some, [], cond, false, inl, inr, ltb, not, refl, true, ℕ, ⊤, ◌&&◌, ◌+◌, ◌-◌,
+    ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
 
 abbrev pub Clocks : Period → List Act → Type 0
 Clocks p acts = Every (λ act. Near p.slack act.at act.booked) acts
@@ -322,10 +321,10 @@ row-ceiling metric p trust who history clocks exhausts coherent (sight ∷ sight
 
 abbrev pub Wrong : (first : ℕ) (was : Option ℕ) (base at : ℕ) (since count : Option ℕ) → Flaw → Type 0
 Wrong first was base at since count wrong =
-    (wrong ≡ Disorder)
-      ⊎ (((from : ℕ) × (since ≡ Some from) × (at < from))
-        ⊎ (((from : ℕ) × (since ≡ Some from) × (from < first) × (first ≤ at) × (was ≢ Some from))
-          ⊎ ((seen : ℕ) × (count ≡ Some seen) × (seen < base) × (first ≤ at))))
+    ((wrong ≡ Disorder) × (at < first))
+      ⊎ (((wrong ≡ JoinedLater) × (from : ℕ) × (since ≡ Some from) × (at < from))
+        ⊎ (((wrong ≡ JoinedUnseen) × (from : ℕ) × (since ≡ Some from) × (from < first) × (first ≤ at) × (was ≢ Some from))
+          ⊎ ((wrong ≡ Backwards) × (seen : ℕ) × (count ≡ Some seen) × (seen < base) × (first ≤ at))))
 
 pub same-or-other : (was : Option ℕ) (from : ℕ) → (was ≡ Some from) ⊎ ((was ≢ Some from) × (same was (Some from) ≡ false))
 same-or-other None from = inr (λ is. absurd (grind is), refl)
@@ -338,7 +337,7 @@ pub count-wrong : (first : ℕ) (was : Option ℕ) (base at : ℕ) (since count 
 count-wrong _ _ _ _ _ None _ _ found = absurd (grind found)
 count-wrong first was base at since (Some seen) wrong order found =
   let cases : (seen < base) ⊎ (base ≤ seen) = omega in
-  elim cases [ inl less ↦ inr (inr (inr (seen, refl, less, order))) | inr fine ↦ absurd (grind (found, fine)) ]
+  elim cases [ inl less ↦ inr (inr (inr (grind (found, less), seen, refl, less, order))) | inr fine ↦ absurd (grind (found, fine)) ]
 
 pub flaw-parts : (first : ℕ) (was : Option ℕ) (base at : ℕ) (since count : Option ℕ) (wrong : Flaw)
     → cond (ltb at first) (Some Disorder)
@@ -348,20 +347,20 @@ pub flaw-parts : (first : ℕ) (was : Option ℕ) (base at : ℕ) (since count :
 flaw-parts first was base at None count wrong found =
   let cases : (at < first) ⊎ (first ≤ at) = omega in
   elim cases [
-      inl early ↦ inl (grind (found, early))
+      inl early ↦ inl (grind (found, early), early)
     | inr fine ↦ count-wrong first was base at None count wrong fine (grind (found, fine))
   ]
 flaw-parts first was base at (Some from) count wrong found =
   let cases : (at < first) ⊎ ((first ≤ at) × ((at < from) ⊎ ((from ≤ at) × ((from < first) ⊎ (first ≤ from))))) = grind in
   elim cases [
-      inl early ↦ inl (grind (found, early))
+      inl early ↦ inl (grind (found, early), early)
     | inr (fine, more) ↦ elim more [
-          inl late ↦ inr (inl (from, refl, late))
+          inl late ↦ inr (inl (grind (found, fine, late), from, refl, late))
         | inr (joined, rest) ↦ elim rest [
               inr new ↦ count-wrong first was base at (Some from) count wrong fine (grind (found, fine, joined, new))
             | inl old ↦ elim (same-or-other was from) [
                   inl is ↦ count-wrong first was base at (Some from) count wrong fine (grind (found, fine, joined, old, is))
-                | inr other ↦ inr (inr (inl (from, refl, old, fine, other.0)))
+                | inr other ↦ inr (inr (inl (grind (found, fine, joined, old, other.1), from, refl, old, fine, other.0)))
               ]
           ]
       ]
@@ -373,15 +372,15 @@ pub flaw-honest : (metric who : ℕ) (history : History) (sight : Sight) (first 
     → Wrong first was base sight.at sight.since sight.count wrong → wrong ≡ Disorder
 flaw-honest metric who history sight first was base from wrong coherent show past ordered counted fault =
   elim fault [
-      inl disorder ↦ disorder
+      inl (disorder, _) ↦ disorder
     | inr rest ↦ elim rest [
-          inl (since, joined, late) ↦ absurd (omega ((coherent sight.at since (show.0 ∙ joined)).0, late))
+          inl (_, since, joined, late) ↦ absurd (omega ((coherent sight.at since (show.0 ∙ joined)).0, late))
         | inr others ↦ elim others [
-              inl (since, joined, old, order, unseen) ↦
+              inl (_, since, joined, old, order, unseen) ↦
                 let last : (at : ℕ) × (at + 1 ≡ first) = (first - 1, omega old) in
                 let stayed_on = (coherent sight.at since (show.0 ∙ joined)).1 last.0 (omega (old, last.1)) (omega (order, last.1)) in
                 absurd (unseen (sym (past.1 last.0 last.1) ∙ stayed_on))
-            | inr (count, seen, less, order) ↦
+            | inr (_, count, seen, less, order) ↦
                 let now = count-now metric who history sight count show seen in
                 let grows = total-le (grown_before metric who from) (grown_before metric who (sight.at + 1)) history.acts
                       (every-any history.acts) (λ act _. grown-more metric who from (sight.at + 1) (omega (ordered, order)) act) in
@@ -414,4 +413,35 @@ row-honest metric p who history coherent (sight ∷ sights) first was base from 
               row-honest metric p who history coherent sights (sight.at + 1) sight.since count (sight.at + 1) None None trouble rest
                   shows past_now omega (count-now metric who history sight count show seen)
         ]
+  ]
+
+pub wrong-unread : (first : ℕ) (was : Option ℕ) (base at : ℕ) (since count : Option ℕ) (wrong : Flaw)
+    → Wrong first was base at since count wrong → Refusal wrong → (wrong ≡ Disorder) × (at < first)
+wrong-unread _ _ _ _ _ _ _ (inl early) _ = early
+wrong-unread _ _ _ _ _ _ _ (inr (inl late)) (inl other) = absurd (grind (late.0, other))
+wrong-unread _ _ _ _ _ _ _ (inr (inl late)) (inr other) = absurd (grind (late.0, other))
+wrong-unread _ _ _ _ _ _ _ (inr (inr (inl unseen))) (inl other) = absurd (grind (unseen.0, other))
+wrong-unread _ _ _ _ _ _ _ (inr (inr (inl unseen))) (inr other) = absurd (grind (unseen.0, other))
+wrong-unread _ _ _ _ _ _ _ (inr (inr (inr fell))) (inl other) = absurd (grind (fell.0, other))
+wrong-unread _ _ _ _ _ _ _ (inr (inr (inr fell))) (inr other) = absurd (grind (fell.0, other))
+
+pub row-unread : (p : Period) (who : ℕ) (sights : List Sight) (first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment)
+    (trouble : Trouble) → row p who first was base from here away sights ≡ Err trouble → Refusal trouble.flaw
+    → (trouble.flaw ≡ Disorder) × (sights_rise first sights ≡ false)
+row-unread _ _ [] _ _ _ _ _ _ _ fails _ = absurd (grind fails)
+row-unread p who (sight ∷ sights) first was base from here away trouble fails refusal =
+  elim (stops p who first was base from here away sight sights trouble fails) [
+      inl (wrong, found, same_flaw) ↦
+        let early = wrong-unread first was base sight.at sight.since sight.count wrong
+              (flaw-parts first was base sight.at sight.since sight.count wrong found) (subst Refusal same_flaw refusal) in
+        (same_flaw ∙ early.0, grind early.1)
+    | inr (_, more) ↦ elim more [
+          inl (_, rest) ↦
+            let there = row-unread p who sights (sight.at + 1) sight.since base from
+                  (first_of here (inside p first was sight)) (first_of away (outside p first sight)) trouble rest refusal in
+            (there.0, grind there.1)
+        | inr (count, _, rest) ↦
+            let there = row-unread p who sights (sight.at + 1) sight.since count (sight.at + 1) None None trouble rest refusal in
+            (there.0, grind there.1)
+      ]
   ]

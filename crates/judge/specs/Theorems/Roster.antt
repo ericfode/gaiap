@@ -1,8 +1,8 @@
 from Rattle.judge.specs.History use
-    Asked, Coherent, Every, Explains, History, Joined, Listed, in_period, is_some, observe, total
+    Asked, Coherent, Every, History, Joined, Listed, in_period, is_some, observe, total
 from Rattle.judge.specs.Members use
-    Attended, Attends, Everyone, Reaches_ours, Rosters, Shares_out, Showing, Someone, amount_by, amount_in, attending, filtered,
-    is_always, is_never, maybe_ours, member_at, present, presences, roster_premises, roster_used, sights_of, surely_ours
+    Attended, Attends, Everyone, Rosters, Shares_out, Showing, Someone, amount_in, filtered, is_always, is_never,
+    maybe_ours, member_at, present, presences, roster_premises, roster_used, sights_of, surely_ours
 from Rattle.judge.specs.Premises use Under, some
 from Rattle.judge.specs.Reach use floor, told
 from Rattle.judge.specs.Seats use seats
@@ -17,11 +17,10 @@ from Rattle.judge.specs.Theorems.Shown use Shown, Shows, observed, shown-observe
 from Rattle.judge.specs.Theorems.Tales use floor-ceiling
 from Rattle.judge.specs.Theorems.Told use crew-after, crew-kept, reached
 from Rattle.judge.specs.Theorems.Totals use every-any, every-both, every-map, total-le, total-same
-from Rattle.judge.types use Always, Claim, Evidence, Never, Period, Post, Presence, Row, Sight, Slot, Sometimes, Trust
-from Prim.Native.Nat use suc, zero
+from Rattle.judge.types use Always, Claim, Evidence, Never, Period, Post, Presence, Row, Slot, Sometimes, Trust
 from RattleGenerated.Prelude use
-    Bool, List, None, Ok, Option, Some, [], cond, eqb, false, inl, inr, not, refl, true, ℕ, ⊤,
-    ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+    Bool, List, None, Ok, Option, Some, [], cond, eqb, false, inl, inr, not, refl, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌∷◌, ◌≡◌,
+    ◌≢◌, ◌≤◌, ◌⊎◌
 from std.Path use ap, subst, sym, ◌∙◌
 
 pub sane-of : (p : Period) (trust : Trust) (rows : List Row) (least : ℕ) (slots : List Slot) → crew p trust least rows ≡ Ok slots

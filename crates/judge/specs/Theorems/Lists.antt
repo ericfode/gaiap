@@ -1,6 +1,6 @@
 from Rattle.judge.specs.Slots use before, extended
 from Rattle.judge.types use Slot, Trouble
-from RattleGenerated.Prelude use Err, List, Ok, Result, [], refl, ◌++◌, ◌∷◌, ◌≡◌
+from RattleGenerated.Prelude use Err, List, Ok, Result, [], refl, ◌++◌, ◌≡◌, ◌∷◌
 from std.List use append_assoc
 from std.Path use ap
 

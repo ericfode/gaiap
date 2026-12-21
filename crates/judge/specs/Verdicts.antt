@@ -1,4 +1,4 @@
-from RattleGenerated.Prelude use None, Option, Some, pos, ℤ, ⊤, ◌≡◌
+from RattleGenerated.Prelude use ℤ, ◌≡◌
 from Rattle.judge.specs.Ranges use Holds
 from Rattle.judge.types use Bounded, Conflict, Contradicted, Range, Undetermined, Verdict, Verified
 

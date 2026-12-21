@@ -1,5 +1,4 @@
-from RattleGenerated.Prelude use
-    Bool, None, Option, Some, cond, false, pos, true, ℕ, ℤ, ⊤, ◌+ℤ◌, ◌-ℤ◌, ◌<ℤ◌, ◌^◌, ◌≡◌, ◌≤ℤ◌
+from RattleGenerated.Prelude use None, Option, Some, cond, pos, ℕ, ℤ, ⊤, ◌+ℤ◌, ◌-ℤ◌, ◌^◌, ◌≡◌, ◌≤ℤ◌
 from RattleIntegers.Integer use leb_ℤ
 from Rattle.judge.types use LIMIT, Range
 

@@ -1,5 +1,5 @@
 from Rattle.judge.specs.Ranges use anything, natural
-from Rattle.judge.types use Cash, Claim, Control, Custody, Debt, Gaps, Kind, Part, Profit, Range, Unexplained
+from Rattle.judge.types use Cash, Claim, Control, Custody, Debt, Gaps, Kind, Profit, Range, Unexplained
 from RattleGenerated.Prelude use None, Option, Some, pos, ℤ, ◌-ℤ◌
 
 abbrev pub plain : Range → Claim

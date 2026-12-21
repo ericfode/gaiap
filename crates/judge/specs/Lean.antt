@@ -1,6 +1,7 @@
 from Rattle.judge.specs.Evidence use Settled
 from Rattle.judge.types use
-    Bounded, Claim, Clash, Evidence, Judged, ListAll, ListOnly, OnlyThis, AllOfThis, Outcome, Place, Posted, Range, Refused, Roster, Trust
+    Bounded, Claim, Clash, Evidence, Judged, ListAll, ListOnly, OnlyThis, AllOfThis, Outcome, Place, Posted, Refused,
+    Roster, Trust
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], false, true, ℕ, ⊤, ◌∷◌, ◌≡◌
 from native.List use get_elem?, set
 

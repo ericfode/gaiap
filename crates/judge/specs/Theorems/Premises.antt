@@ -1,19 +1,15 @@
-from Rattle.judge.specs.Evidence use Fits, Meets, stated
-from Rattle.judge.specs.History use Asked, Every, Explains, History, claimed, counter, grown, is_some, observe, total
+from Rattle.judge.specs.Evidence use Meets, stated
+from Rattle.judge.specs.History use Asked, Every, History, claimed, counter, grown, is_some, observe
 from Rattle.judge.specs.Posts use Lists, listed, solid
-from Rattle.judge.specs.Premises use Under, any, chosen, free, not_above, premises, some, sure, unbounded, used, when
-from Rattle.judge.specs.Ranges use AtLeast, AtMost, Holds, nothing
+from Rattle.judge.specs.Premises use Under, any, chosen, free, premises, some, sure, used, when
+from Rattle.judge.specs.Ranges use AtLeast, AtMost, Holds
 from Rattle.judge.specs.Secrets use part_of, within
 from Rattle.judge.specs.Theorems.Ranges use leb-yes
 from Rattle.judge.specs.Theorems.Totals use every-any, every-append, every-both, every-map, total-le
 from Rattle.judge.specs.Verdicts use Means
-from Rattle.judge.types use
-    AmountPossible, Claim, CountsAllOfThis, CountsOnlyThis, Evidence, FilesAuthentic, JoinedDates, ListComplete, ListDated,
-    ListOnlyOurs, OnlyGrows, Part, Posted, Premise, PrivateWithin, Range, RosterComplete, Row, SameAmount, ShortLag, Undetermined
-from Prim.Native.Nat use suc, zero
+from Rattle.judge.types use Claim, Evidence, FilesAuthentic, Part, Posted, Premise, Row, Undetermined
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], false, not, pos, refl, true, ℕ, ℤ, ◌&&◌, ◌++◌, ◌+ℤ◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌≤ℤ◌, ◌↔◌
-from RattleIntegers.Integer use leb_ℤ
+    Bool, List, None, Option, Some, [], false, not, pos, refl, true, ℕ, ℤ, ◌&&◌, ◌++◌, ◌+ℤ◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌↔◌
 from RattleIntegers.Proofs.Integer use integers
 
 pub every-split : {A : Type 0} {Holds : A → Type 0} (xs ys : List A) → Every Holds (xs ++ ys) → Every Holds xs × Every Holds ys

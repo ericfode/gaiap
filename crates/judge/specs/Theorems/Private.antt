@@ -7,7 +7,7 @@ from Rattle.judge.specs.Theorems.Hidden use same-shadow
 from Rattle.judge.specs.Theorems.Settled use bearing-own
 from Rattle.judge.specs.Theorems.Verdicts use means-one
 from Rattle.judge.specs.Verdicts use Means
-from Rattle.judge.types use Claim, Evidence, Kind, Range, Secret, Undetermined, Verdict
+from Rattle.judge.types use Evidence, Kind, Range, Secret, Undetermined, Verdict
 from RattleGenerated.Prelude use List, pos, refl, ℤ, ◌+ℤ◌, ◌-ℤ◌, ◌≡◌
 from RattleIntegers.Proofs.Integer use integers
 from std.Path use ap, ◌∙◌

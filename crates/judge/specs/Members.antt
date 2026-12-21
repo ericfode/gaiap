@@ -1,8 +1,8 @@
 from Rattle.judge.specs.History use Asked, Coherent, Explains, History, Listed, in_period, is_some, observe, total
 from Rattle.judge.specs.Premises use chosen, some
 from Rattle.judge.types use
-    Always, Evidence, FilesAuthentic, JoinedDates, Never, Period, Post, Posted, Premise, Presence, RosterComplete, Row, Sight,
-    Sometimes, Trust
+    Always, Evidence, FilesAuthentic, JoinedDates, Never, Period, Post, Posted, Premise, Presence, RosterComplete,
+    Row, Sight, Sometimes
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, leb, not, true, ℕ, ⊤, ◌&&◌, ◌++◌, ◌∷◌, ◌≡◌, ◌≤◌
 

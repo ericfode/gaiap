@@ -1,14 +1,13 @@
-from Rattle.judge.specs.History use Coherent, Every, Explains, History, Joined, Listed, is_some
+from Rattle.judge.specs.History use Coherent, Every, History, Joined, is_some
 from Rattle.judge.specs.Members use attending, if_seen, if_unseen, is_always, is_never
 from Rattle.judge.specs.Theorems.Rows use Ordered, Past, Remembered, known-now, past-next, remembered-next
 from Rattle.judge.specs.Theorems.Seats use Sane, Stretch, sane-after
 from Rattle.judge.specs.Theorems.Shown use Shows
 from Rattle.judge.specs.Theorems.Totals use every-both, every-map
 from Rattle.judge.types use Always, Never, Presence, Sight, Sometimes
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, ltb, not, refl, true, ℕ, ⊤,
-    ◌&&◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, not, refl, true, ℕ, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌,
+    ◌≤◌, ◌⊎◌
 from std.Path use ap, sym, ◌∙◌
 
 abbrev pub covering : Option ℕ → (at : ℕ) → Option ℕ
@@ -272,11 +271,6 @@ possibly-coherent complete sights sane at since is =
 abbrev pub before_at : (was : Option ℕ) → List Sight → (at : ℕ) → Option ℕ
 before_at was [] _ = was
 before_at was (sight ∷ sights) at = cond (leb at sight.at) was (before_at sight.since sights at)
-
-pub unseen-always : (was : Option ℕ) (complete : Bool) → if_unseen was complete ≡ Always → ⊥
-unseen-always None true is = grind is
-unseen-always None false is = grind is
-unseen-always (Some _) _ is = grind is
 
 abbrev pub Case : (last at : ℕ) (joined was : Option ℕ) (complete : Bool) → Presence → Type 0
 Case last at joined was complete presence =

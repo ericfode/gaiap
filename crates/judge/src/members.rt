@@ -55,7 +55,7 @@ impl Evidence {
 
     pub fn members(&self, posts: &[Post]) -> Result<Vec<Presence>, Trouble>
         ensures ok { (found : _) → result ≡ Ok found → specs.Attended self.now posts.now found }
-        ensures err { (trouble : _) → result ≡ Err trouble → (history : _) → specs.Showing self.now history → specs.Refusal trouble.flaw }
+        ensures err { (trouble : _) → result ≡ Err trouble → specs.RowsFail self.now trouble }
     {
         self.crew()?;
         let mut out = Vec::new();
@@ -70,7 +70,7 @@ impl Evidence {
             (lists : _) → result ≡ Ok lists
                 → (surely maybe : _) × (lists ≡ specs.two_lists complete surely maybe) × specs.Shares_out self.now posts.now surely maybe
         }
-        ensures err { (trouble : _) → result ≡ Err trouble → (history : _) → specs.Showing self.now history → specs.Refusal trouble.flaw }
+        ensures err { (trouble : _) → result ≡ Err trouble → specs.RowsFail self.now trouble }
     {
         self.crew()?;
         let mut surely = Vec::new();

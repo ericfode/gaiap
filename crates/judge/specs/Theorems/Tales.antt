@@ -1,21 +1,19 @@
-from Rattle.judge.specs.History use Every, Near, grown, in_period, is_some, share, total
+from Rattle.judge.specs.History use Every, grown, in_period, is_some, share, total
 from Rattle.judge.specs.Reach use
     Below, ceiling, extra, extra_in, fill, floor, least, least_from, left_over, most, most_from, plus, tell
 from Rattle.judge.specs.Seats use seat, seated
-from Rattle.judge.specs.Slots use first_of, flaw, inside, inside_from, miss, outside, outside_from, row, stayed, touch
-from Rattle.judge.specs.Theorems.Fills use
-    Allowed, Good, Stands, Within, fill-allowed, fill-grown, fill-share, fill-unseen
+from Rattle.judge.specs.Slots use first_of, inside, inside_from, outside, outside_from, row, stayed, touch
+from Rattle.judge.specs.Theorems.Fills use Allowed, Good, Stands, Within, fill-allowed, fill-grown, fill-share
 from Rattle.judge.specs.Theorems.Gaps use
     Counts, first_of-none, first_of-some, flawless, inside-counts, miss-none, outside-misses, outside-none, stayed-some,
     touch-none, touch-some
 from Rattle.judge.specs.Theorems.Seats use Sane, row-sane, sane-after, seat-later, seat-now
-from Rattle.judge.specs.Theorems.Steps use Passes, closed, passes, tail, tail-is
+from Rattle.judge.specs.Theorems.Steps use closed, passes, tail, tail-is
 from Rattle.judge.specs.Theorems.Totals use every-append, every-both, every-map, total-append, total-none
-from Rattle.judge.types use Act, Moment, Period, Sight, Slot, Trouble, Trust
-from Prim.Native.Nat use suc, zero
+from Rattle.judge.types use Act, Moment, Period, Sight, Slot, Trust
 from RattleGenerated.Prelude use
-    Bool, List, None, Ok, Option, Some, [], cond, eqb, false, inl, inr, leb, ltb, min, refl, true, ℕ, ⊤,
-    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+    Bool, List, None, Ok, Option, Some, [], cond, false, inl, inr, leb, min, refl, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌,
+    ◌∷◌, ◌≡◌, ◌≤◌
 from std.List use append_assoc
 from std.Path use ap, sym, ◌∙◌
 

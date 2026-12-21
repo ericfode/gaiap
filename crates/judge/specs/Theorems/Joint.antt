@@ -1,24 +1,22 @@
-from Rattle.judge.specs.Evidence use
-    Allows, Backed, Fits, Gathers, Inside, opened, rising, tale, tale_of, tales, recounted
-from Rattle.judge.specs.History use Every, Explains, History, Near, claimed, counter, grown, observe, share, total
-from Rattle.judge.specs.Posts use Lists, entries, entry_for, everyone, listed, posted
+from Rattle.judge.specs.Evidence use Allows, Backed, Fits, Inside, opened, tale, tale_of, tales, recounted
+from Rattle.judge.specs.History use Every, Explains, History, Near, claimed, counter, grown, share, total
+from Rattle.judge.specs.Posts use Lists, entries, everyone, listed, posted
 from Rattle.judge.specs.Ranges use AtLeast, AtMost, Holds, Spans, lifted
-from Rattle.judge.specs.Reach use Below, ceiling, floor, left_over, tell, told
+from Rattle.judge.specs.Readable use rising
+from Rattle.judge.specs.Reach use Below, ceiling, floor, told
 from Rattle.judge.specs.Secrets use kept
 from Rattle.judge.specs.Slots use crew
 from Rattle.judge.specs.Theorems.Crews use at_least, at_most
 from Rattle.judge.specs.Theorems.Posts use
-    Between, OnTime, entries-fair, listed-append, posts-between, tell-listed, tell-prompt
-from Rattle.judge.specs.Theorems.Shown use Shown, observed, shown-observed
+    Between, entries-fair, listed-append, posts-between, tell-listed, tell-prompt
+from Rattle.judge.specs.Theorems.Shown use observed, shown-observed
 from Rattle.judge.specs.Theorems.Tales use nothing-left, tell-share
 from Rattle.judge.specs.Seats use seats
 from Rattle.judge.specs.Theorems.Told use Kept, crew-kept, reached, tell-every
-from Rattle.judge.specs.Theorems.Totals use every-any, every-append, every-both, every-map, total-append, total-none
-from Rattle.judge.types use Act, Evidence, Period, Post, Posted, Range, Row, Secret, Slot, Story, Trust
-from Prim.Native.Nat use suc, zero
+from Rattle.judge.specs.Theorems.Totals use every-append, every-both, every-map, total-append, total-none
+from Rattle.judge.types use Act, Evidence, Period, Post, Posted, Range, Row, Secret, Slot, Trust
 from RattleGenerated.Prelude use
-    Bool, List, None, Ok, Option, Some, [], cond, eqb, false, ltb, pos, refl, true, ℕ, ℤ, ⊤,
-    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌↔◌
+    List, None, Ok, Option, Some, [], pos, refl, true, ℕ, ℤ, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌↔◌
 from RattleIntegers.Proofs.Integer use integers
 from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌

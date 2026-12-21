@@ -1,20 +1,18 @@
 from Rattle.judge.specs.History use Every, Explains, History, claimed
 from Rattle.judge.specs.Posts use Lists, entries, posted
 from Rattle.judge.specs.Ranges use AtMost, Holds, lifted, share_of
+from Rattle.judge.specs.Readable use Unread, all_amounts, rising
 from Rattle.judge.specs.Reach use ceiling, floor, tell
 from Rattle.judge.specs.Seats use seats
 from Rattle.judge.specs.Secrets use kept, part_of, secret_for, within
 from Rattle.judge.specs.Slots use crew
 from Rattle.judge.specs.Verdicts use Exact, Means
 from Rattle.judge.types use
-    Act, Claim, Clash, Disorder, Evidence, Flaw, Found, Judged, Outcome, Part, Period, Posted, Range, Refused, Row,
-    Secret, Slot, Story, TooLarge, Trouble, Trust
+    Act, Claim, Clash, Evidence, Judged, Outcome, Part, Period, Posted, Range, Refused, Secret, Slot, Story, Trouble,
+    Trust
 from RattleGenerated.Prelude use
-    Bool, Err, List, None, Ok, Option, Result, Some, [], ltb, pos, true, ℕ, ℤ, ◌&&◌, ◌++◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌∷◌, ◌≡◌, ◌≤ℤ◌, ◌↔◌, ◌⊎◌
+    Err, List, None, Ok, Option, Result, Some, [], pos, true, ℕ, ℤ, ◌++◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌∷◌, ◌≡◌, ◌≤ℤ◌, ◌↔◌
 from RattleIntegers.Integer use magnitude
-
-abbrev pub Refusal : Flaw → Type 0
-Refusal flaw = (flaw ≡ Disorder) ⊎ (flaw ≡ TooLarge)
 
 pub record Fits (evidence : Evidence) (history : History) : Type 0 where
   pub counter : Explains evidence.metric evidence.period evidence.trust evidence.rows history
@@ -31,10 +29,6 @@ pub record Meets (evidence : Evidence) (claim : Claim) (history : History) : Typ
   pub fits : Fits evidence history
   pub private : Holds (within claim.private) (part_of claim.private history.secrets)
   pub before : Holds claim.before (stated evidence claim.private history)
-
-abbrev pub rising : (last : ℕ) → List Posted → Bool
-rising _ [] = true
-rising last (list ∷ lists) = ltb last list.metric && rising list.metric lists
 
 abbrev pub Inside : Trust → List Slot → ℤ → Type 0
 Inside trust slots amount = (pos (floor trust slots) ≤ℤ amount) × AtMost (lifted (ceiling trust slots)) amount
@@ -99,4 +93,4 @@ Settled evidence claim (Judged found) =
       × (found.differs ≡ None → (history : History) → Meets evidence claim history
           → Holds claim.says (stated evidence claim.private history))
 Settled evidence claim (Clash _) = (history : History) → ¬ Meets evidence claim history
-Settled evidence claim (Refused trouble) = Refusal trouble.flaw
+Settled evidence claim (Refused trouble) = Unread evidence (all_amounts evidence claim) trouble.flaw

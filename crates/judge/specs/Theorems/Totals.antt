@@ -1,5 +1,4 @@
 from Rattle.judge.specs.History use Every, total
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use List, [], refl, ℕ, ⊤, ◌++◌, ◌+◌, ◌∷◌, ◌≡◌, ◌≤◌
 
 pub total-append : {A : Type 0} (amount : A → ℕ) (xs ys : List A)

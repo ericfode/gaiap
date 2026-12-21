@@ -1,8 +1,6 @@
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, not, true, ℕ, ⊤,
-    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
-from Rattle.judge.types use Act, Moment, Period, Post, Row, Secret, Sight, Trust
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, ltb, true, ℕ, ⊤, ◌&&◌, ◌+◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.judge.types use Act, Period, Row, Secret, Sight, Trust
 
 pub record History : Type 0 where
   pub acts : List Act

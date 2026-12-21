@@ -1,18 +1,20 @@
 from Rattle.judge.specs.History use
-    Coherent, Every, Explains, History, Joined, Listed, Near, claimed, in_period, is_some, share, total
+    Coherent, Every, Explains, History, Listed, claimed, in_period, is_some, share, total
+from Rattle.judge.specs.Readable use Refusal, RowsFail, last_used, rows_rise
 from Rattle.judge.specs.Reach use Below, ceiling, floor, least, most, most_from, plus
 from Rattle.judge.specs.Slots use crew, crew-end, extended, row, stranger, together, touch
 from Rattle.judge.specs.Theorems.Gaps use touch-none
-from Rattle.judge.specs.Theorems.Regions use Region, grown_before, later, region-empty
+from Rattle.judge.specs.Theorems.Regions use grown_before, later, region-empty
 from Rattle.judge.specs.Theorems.Rows use
-    Clocks, Covers, Exhausts, Past, Remembered, below-plus, row-ceiling, row-floor, row-honest
+    Clocks, Covers, Exhausts, Remembered, below-plus, row-ceiling, row-floor, row-honest, row-unread
 from Rattle.judge.specs.Theorems.Shown use Shows, observed
-from Rattle.judge.specs.Theorems.Totals use every-any, every-both, every-map, total-le, total-none, total-pair-le, total-same
-from Rattle.judge.types use Act, Disorder, Flaw, Moment, Period, Row, Sight, Slot, TooLarge, Trouble, Trust
-from Prim.Native.Nat use suc, zero
+from Rattle.judge.specs.Theorems.Totals use every-any, total-none, total-pair-le, total-same
+from Rattle.judge.types use
+    Act, Backwards, Disagree, Disorder, Evidence, Flaw, JoinedLater, JoinedUnseen, Moment, Period, Row, Slot,
+    TooLarge, Trouble, Trust
 from RattleGenerated.Prelude use
-    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, false, inl, inr, leb, ltb, refl, true, ℕ, ⊤,
-    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, false, inl, inr, leb, refl, true, ℕ, ◌&&◌, ◌++◌, ◌+◌,
+    ◌-◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from std.Path use ap, sym, ◌∙◌
 
 pub extended-fine : (one : List Slot) (result : Result (List Slot) Trouble) (slots : List Slot) → extended one result ≡ Ok slots
@@ -307,12 +309,9 @@ pub together-fails : (one two : Result (List Slot) Trouble) (trouble : Trouble) 
 together-fails (Ok first) two trouble fails = inr (extended-fails first two trouble fails)
 together-fails (Err _) _ _ fails = inl fails
 
-abbrev pub Refused : Trouble → Type 0
-Refused trouble = (trouble.flaw ≡ Disorder) ⊎ (trouble.flaw ≡ TooLarge)
-
 pub crew-honest : (metric : ℕ) (p : Period) (trust : Trust) (history : History) → ((who : ℕ) → Coherent (history.member who))
     → (rows : List Row) (least : ℕ) (trouble : Trouble) → crew p trust least rows ≡ Err trouble
-    → Every (λ r. Every (Shows metric r.who history) r.sights) rows → Refused trouble
+    → Every (λ r. Every (Shows metric r.who history) r.sights) rows → Refusal trouble.flaw
 crew-honest _ _ _ _ _ [] _ _ fails _ = absurd (grind fails)
 crew-honest metric p trust history stays (r ∷ rows) least trouble fails (show, shows) =
   let cases : (r.who < least) ⊎ (least ≤ r.who) = omega in
@@ -333,8 +332,53 @@ crew-honest metric p trust history stays (r ∷ rows) least trouble fails (show,
   ]
 
 pub conflict : (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (trouble : Trouble) (history : History)
-    → crew p trust 0 rows ≡ Err trouble → Explains metric p trust rows history → Refused trouble
+    → crew p trust 0 rows ≡ Err trouble → Explains metric p trust rows history → Refusal trouble.flaw
 conflict _ _ _ [] _ _ fails _ = absurd (grind fails)
 conflict metric p trust (row ∷ rows) trouble history fails explains =
     crew-honest metric p trust history (explains.stays tt) (row ∷ rows) 0 trouble fails
         (observed metric history (row ∷ rows) explains.shown)
+
+pub crew-unread : (p : Period) (trust : Trust) (rows : List Row) (least : ℕ) (trouble : Trouble) → crew p trust least rows ≡ Err trouble
+    → Refusal trouble.flaw
+    → ((trouble.flaw ≡ Disorder) × (rows_rise least rows ≡ false)) ⊎ ((trouble.flaw ≡ TooLarge) × (last_used rows ≡ true))
+crew-unread _ _ [] _ _ fails _ = absurd (grind fails)
+crew-unread p trust (r ∷ rows) least trouble fails refusal =
+  let cases : (r.who < least) ⊎ (least ≤ r.who) = omega in
+  let ids : (r.who ≡ 2 ^ 64 - 1) ⊎ ((r.who < 2 ^ 64 - 1) ⊎ (2 ^ 64 - 1 < r.who)) = omega in
+  elim cases [
+      inl low ↦ inl (grind (fails, low), grind low)
+    | inr order ↦ elim ids [
+          inl last ↦ inr (grind (fails, order, last), grind last)
+        | inr other ↦
+            elim (together-fails (row p r.who 0 None 0 0 None None r.sights) (crew p trust (r.who + 1) rows) trouble
+                (grind (fails, order, other))) [
+                inl here ↦
+                  let unread = row-unread p r.who r.sights 0 None 0 0 None None trouble here refusal in inl (unread.0, grind unread.1)
+              | inr there ↦ elim (crew-unread p trust rows (r.who + 1) trouble there refusal) [
+                    inl (flaw, disorder) ↦ inl (flaw, grind disorder)
+                  | inr (flaw, used) ↦ inr (flaw, grind used)
+                ]
+            ]
+      ]
+  ]
+
+pub refusal-or-not : (flaw : Flaw) → Refusal flaw ⊎ (¬ Refusal flaw)
+refusal-or-not Disorder = inl (inl refl)
+refusal-or-not TooLarge = inl (inr refl)
+refusal-or-not Backwards = inr (λ refusal. elim refusal [ inl is ↦ absurd (grind is) | inr is ↦ absurd (grind is) ])
+refusal-or-not JoinedLater = inr (λ refusal. elim refusal [ inl is ↦ absurd (grind is) | inr is ↦ absurd (grind is) ])
+refusal-or-not JoinedUnseen = inr (λ refusal. elim refusal [ inl is ↦ absurd (grind is) | inr is ↦ absurd (grind is) ])
+refusal-or-not Disagree = inr (λ refusal. elim refusal [ inl is ↦ absurd (grind is) | inr is ↦ absurd (grind is) ])
+
+pub rows-fail : (evidence : Evidence) (trouble : Trouble) → crew evidence.period evidence.trust 0 evidence.rows ≡ Err trouble
+    → RowsFail evidence trouble
+rows-fail evidence trouble fails =
+  elim (refusal-or-not trouble.flaw) [
+      inl refusal ↦ elim (crew-unread evidence.period evidence.trust evidence.rows 0 trouble fails refusal) [
+          inl disorder ↦ inl disorder
+        | inr last ↦ inr (inl last)
+      ]
+    | inr not_refusal ↦
+        inr (inr (not_refusal, λ history explains.
+          not_refusal (conflict evidence.metric evidence.period evidence.trust evidence.rows trouble history fails explains)))
+  ]

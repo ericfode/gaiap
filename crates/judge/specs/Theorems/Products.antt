@@ -1,7 +1,7 @@
 from Rattle.judge.specs.Ranges use Holds
 from Rattle.judge.specs.Verdicts use Agreeing, Differing, Forced
 from Rattle.judge.types use Range
-from RattleGenerated.Prelude use pos, ℕ, ℤ, ◌*◌, ◌↔◌
+from RattleGenerated.Prelude use pos, ℕ, ◌*◌, ◌↔◌
 
 abbrev pub Priced : (price : ℕ) → (units says : Range) → Type 0
 Priced price units says = (count : ℕ) → Holds units (pos count) ↔ Holds says (pos (count * price))

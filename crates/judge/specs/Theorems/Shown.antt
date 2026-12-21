@@ -1,7 +1,7 @@
 from Rattle.judge.specs.History use Every, History, counter, glance, glances, if_asked, observe
 from Rattle.judge.types use Row, Sight
 from RattleGenerated.Prelude use List, None, Option, Some, [], refl, ℕ, ◌∷◌, ◌≡◌
-from std.Path use ap, ◌∙◌
+from std.Path use ap
 
 abbrev pub Shows : (metric who : ℕ) → History → Sight → Type 0
 Shows metric who history sight =

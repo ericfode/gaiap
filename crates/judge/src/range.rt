@@ -71,6 +71,7 @@ impl Range {
 
     pub fn plus(self, other: Range) -> Option<Range>
         ensures exact { (range : _) → result ≡ Some range → (amount : ℤ) → specs.Holds range amount ↔ specs.Adds self other amount }
+        ensures none { result ≡ None → ¬ (specs.Small (specs.joined self.low other.low) × specs.Small (specs.joined self.high other.high)) }
     {
         Range::between(joined(self.low, other.low), joined(self.high, other.high))
     }

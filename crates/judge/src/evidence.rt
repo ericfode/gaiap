@@ -2,6 +2,7 @@ use crate::{Act, Claim, Evidence, Flaw, Found, LIMIT, Outcome, Range, Secret, Sl
 
 fn whole(amount: u128) -> Option<i128>
     ensures some { (end : ℤ) → result ≡ Some end → end ≡ pos amount }
+    ensures none { result ≡ None → 2 ^ 120 < amount }
 {
     if amount <= LIMIT as u128 { Some(amount as i128) } else { None }
 }
@@ -20,7 +21,8 @@ impl Flaw {
 
 impl Trust {
     fn range(self, slots: &[Slot]) -> Option<Range>
-        ensures { (range : _) → result ≡ Some range → specs.Spans range (specs.floor self slots.now) (specs.ceiling self slots.now) }
+        ensures some { (range : _) → result ≡ Some range → specs.Spans range (specs.floor self slots.now) (specs.ceiling self slots.now) }
+        ensures none { result ≡ None → specs.Below (specs.ceiling self slots.now) (specs.floor self slots.now) → specs.Over self slots.now }
     {
         let low = whole(self.floor(slots))?;
         let high = match self.ceiling(slots) { None => None, Some(most) => Some(whole(most)?) };
@@ -49,14 +51,14 @@ impl Claim {
 impl Evidence {
     pub(crate) fn crew(&self) -> Result<Vec<Slot>, Trouble>
         ensures { result ≡ specs.crew self.now.period self.now.trust 0 self.now.rows }
-        ensures err { (trouble : _) → result ≡ Err trouble → (history : _) → specs.Showing self.now history → specs.Refusal trouble.flaw }
+        ensures err { (trouble : _) → result ≡ Err trouble → specs.RowsFail self.now trouble }
     {
         self.period.slots(self.trust, &self.rows)
     }
 
     fn range(&self) -> Result<Range, Trouble>
         ensures ok { (range : _) → result ≡ Ok range → specs.Gathers self.now range }
-        ensures err { (trouble : _) → result ≡ Err trouble → (history : _) → specs.Fits self.now history → specs.Refusal trouble.flaw }
+        ensures err { (trouble : _) → result ≡ Err trouble → specs.Fails self.now (specs.shown_amounts self.now) (specs.Fits self.now) trouble }
     {
         let slots = self.crew()?;
         let Some(mut range) = self.trust.range(&slots) else {

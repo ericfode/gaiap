@@ -1,17 +1,16 @@
-from Rattle.judge.specs.History use Every, Near, in_period, is_some, share, total
+from Rattle.judge.specs.History use Every, in_period, share, total
 from Rattle.judge.specs.Posts use
-    Lists, entries, entry, entry_for, everyone, if_solid, inside_at, listed, outside_at, posted, solid, unlisted
+    Lists, entries, entry, entry_for, everyone, if_solid, inside_at, listed, posted, solid, unlisted
 from Rattle.judge.specs.Reach use
-    Below, ceiling, counted_in, extra, fill, floor, least, most, most_from, or_as_claimed, place, plus, tell
+    Below, ceiling, counted_in, extra, fill, floor, least, most, or_as_claimed, place, tell
 from Rattle.judge.specs.Slots use instant
-from Rattle.judge.specs.Theorems.Fills use Good, Stands, Within, acted, nothing-inside, place-every
-from Rattle.judge.specs.Theorems.Tales use Fair, nothing-left, tell-allowed, tell-share, within-extra
-from Rattle.judge.specs.Theorems.Totals use every-any, every-append, every-map, total-append, total-le, total-none
+from Rattle.judge.specs.Theorems.Fills use Within, nothing-inside, place-every
+from Rattle.judge.specs.Theorems.Tales use Fair, within-extra
+from Rattle.judge.specs.Theorems.Totals use every-any, every-append, total-append, total-le, total-none
 from Rattle.judge.types use Act, Moment, Period, Post, Posted, Slot, Trust
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, leb, ltb, min, refl, true, ℕ, ⊤,
-    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+    Bool, List, None, Option, Some, [], cond, eqb, false, ltb, min, refl, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌,
+    ◌≡◌, ◌≤◌
 from std.List use append-nil, append_assoc
 from std.Path use ap, sym, ◌∙◌
 

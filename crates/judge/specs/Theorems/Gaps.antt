@@ -1,10 +1,9 @@
 from Rattle.judge.specs.History use Coherent, Near, in_period, is_some
-from Rattle.judge.specs.Seats use seated, unless_touched
-from Rattle.judge.specs.Slots use first_of, flaw, if_some, inside, inside_from, instant, miss, outside, outside_from, stayed, touch, touched
+from Rattle.judge.specs.Seats use seated
+from Rattle.judge.specs.Slots use first_of, flaw, if_some, inside_from, instant, miss, outside_from, stayed, touch
 from Rattle.judge.types use Moment, Period, Sight
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, None, Option, Some, cond, false, inl, inr, leb, ltb, refl, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌≡◌, ◌≤◌, ◌⊎◌
+    Bool, None, Option, Some, cond, false, inl, inr, leb, refl, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
 
 pub touch-none : (p : Period) (first end at booked : ℕ) → touch p first end ≡ None
     → first ≤ at → at < end → Near p.slack at booked → in_period p booked ≡ true → ⊥

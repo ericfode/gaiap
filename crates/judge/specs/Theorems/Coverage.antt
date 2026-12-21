@@ -1,15 +1,15 @@
 from Rattle.judge.specs.Coverage use
-    Covers, Fine, FineSupport, Fitting, Omitted, OmittedPart, Real, RealPart, beside, blank, capped, cover_by, covered, if_beside,
-    least_size, most_size, parts, size_at, size_below, sized, split
+    Covers, Fine, FineSupport, Fitting, OmittedPart, Real, RealPart, beside, blank, cover_by, covered, if_beside,
+    parts, size_at, size_below, sized, split
 from Rattle.judge.specs.Evidence use Meets, Settled, stated
-from Rattle.judge.specs.History use Every, History, total
-from Rattle.judge.specs.Ranges use AtLeast, AtMost, Holds, Ordered
+from Rattle.judge.specs.History use Every, History
+from Rattle.judge.specs.Ranges use AtLeast, AtMost, Ordered
 from Rattle.judge.specs.Theorems.Ranges use leb-no, leb-yes
-from Rattle.judge.types use Claim, Cover, Disputed, Evidence, Found, Item, Judged, Missing, Range, Support, Within
+from Rattle.judge.types use Claim, Cover, Disputed, Evidence, Found, Item, Judged, Missing, Support, Within
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, false, inl, inr, ltb, min, not, pos, refl, true, ℕ, ℤ, ⊤,
-    ◌+◌, ◌-◌, ◌-ℤ◌, ◌<◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌≤ℤ◌, ◌↔◌, ◌⊎◌
-from RattleIntegers.Integer use leb_ℤ, negative_part, positive_part
+    Bool, List, None, Option, Some, [], cond, false, inl, inr, ltb, min, not, pos, refl, true, ℕ, ℤ, ⊤, ◌+◌, ◌-◌,
+    ◌-ℤ◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌≤ℤ◌, ◌↔◌, ◌⊎◌
+from RattleIntegers.Integer use leb_ℤ
 from RattleIntegers.Proofs.Integer use integers
 from std.Path use subst
 

@@ -9,12 +9,10 @@ from Rattle.judge.crate.given use
     premises-complete-given, premises-only_ours-given, reach-impl-Trust-ceiling-given, reach-impl-Trust-floor-given, reach-impl-Trust-tell-given,
     seats-impl-Evidence-since-given, seats-impl-Period-seat-given, slots-impl-Period-row-given, slots-impl-Period-slots-given
 from Rattle.judge.specs use
-    Allows, Backed, Eases, Every, Fine, Holds, Stands, any, attending, ceiling, covered, covered_line, crew, entries,
+    Allows, Backed, Eases, Every, Fine, Holds, Stands, amounts_on, any, attending, ceiling, covered, covered_line, crew, entries,
     extended, floor, if_beside, maybe_ours, merged, onto, parts, plus, presences, present, rising, row, seat, seats,
     sights_of, surely_ours, tale, tales, tell
-from Prim.Native.Nat use suc, zero
-from RattleGenerated.Prelude use
-    None, Ok, Some, length, true, ℕ, ℤ, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌, ◌↔◌
+from RattleGenerated.Prelude use None, Ok, Some, length, ℤ, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌, ◌↔◌
 from RattleIntegers.Integer use magnitude
 
 abbrev pub slots-impl-Period-row {𝓁} : slots-impl-Period-row-given {𝓁, _}
@@ -67,7 +65,8 @@ evidence-impl-Evidence-tale = record {
 abbrev pub evidence-impl-Evidence-range {𝓁} : evidence-impl-Evidence-range-given {𝓁, _}
 evidence-impl-Evidence-range = record {
   loop-list = λ now.
-    (rising now.last now.list-iterator ≡ true → rising now.self.now.metric now.self.now.lists ≡ true)
+    (rising now.last now.list-iterator ≡ rising now.self.now.metric now.self.now.lists)
+      × (amounts_on now.list-iterator ≤ amounts_on now.self.now.lists)
       × (crew now.self.now.period now.self.now.trust 0 now.self.now.rows ≡ Ok now.slots)
       × ((amount : ℤ) → (Holds now.range amount × Every (Allows now.self.now.period amount) now.list-iterator)
             ↔ Backed now.self.now now.slots amount);

@@ -1,8 +1,7 @@
 from Rattle.judge.specs.Slots use before, first_of, flaw, inside, outside, row, stayed
 from Rattle.judge.types use Flaw, Moment, Period, Sight, Slot, Trouble
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Err, List, None, Ok, Option, Result, Some, [], inl, inr, refl, ℕ, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+    Err, List, None, Ok, Option, Result, Some, [], inl, inr, refl, ℕ, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌, ◌⊎◌
 
 pub before-fine : (slot : Slot) (result : Result (List Slot) Trouble) (slots : List Slot) → before slot result ≡ Ok slots
     → (rest : List Slot) × (slots ≡ slot ∷ rest) × (result ≡ Ok rest)

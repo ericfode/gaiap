@@ -1,7 +1,5 @@
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, max, min, not, true, ℕ, ⊤,
-    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
+    Bool, List, None, Option, Some, [], cond, ltb, min, ℕ, ⊤, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from Rattle.judge.specs.History use History
 from Rattle.judge.specs.Seats use seats
 from Rattle.judge.types use Act, Moment, Period, Row, Slot, Trust
@@ -40,6 +38,9 @@ plus (Some one) (Some other) = Some (one + other)
 abbrev pub ceiling : Trust → List Slot → Option ℕ
 ceiling _ [] = Some 0
 ceiling trust (slot ∷ slots) = plus (most trust slot) (ceiling trust slots)
+
+abbrev pub Over : Trust → List Slot → Type 0
+Over trust slots = (2 ^ 120 < floor trust slots) ⊎ ((high : ℕ) × (ceiling trust slots ≡ Some high) × (2 ^ 120 < high))
 
 abbrev pub place : (metric who : ℕ) → Option Moment → (counted claimed : ℕ) → List Act
 place _ _ None _ _ = []

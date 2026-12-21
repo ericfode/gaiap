@@ -1,10 +1,7 @@
-from Rattle.judge.specs.History use Every, Near, grown, in_period, is_some, share, total
-from Rattle.judge.specs.Theorems.Totals use every-both, every-map, total-le, total-split
+from Rattle.judge.specs.History use Near, grown, in_period, is_some, share
 from Rattle.judge.types use Act, Period
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, cond, eqb, false, inl, inr, leb, ltb, refl, true, ℕ,
-    ◌&&◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+    Bool, Option, cond, eqb, false, inl, inr, leb, ltb, true, ℕ, ◌&&◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
 
 abbrev pub grown_before : (metric who from : ℕ) → Act → ℕ
 grown_before metric who from act =

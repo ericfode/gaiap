@@ -1,9 +1,8 @@
 from Rattle.judge.specs.Lean use
-    Alike, Eased, EasedAll, Eases, Weaker, all_marked, flag, if_listed, if_marked, if_there, marked, only_marked, retrusted, roster_marked,
-    trust_at, trust_of
-from Rattle.judge.types use AllOfThis, Clash, Evidence, Judged, ListAll, ListOnly, OnlyThis, Outcome, Place, Posted, Refused, Roster, Trust
+    EasedAll, Eases, Weaker, all_marked, flag, if_marked, if_there, marked, only_marked, retrusted, trust_at
+from Rattle.judge.types use AllOfThis, Evidence, ListAll, ListOnly, OnlyThis, Place, Posted, Roster, Trust
 from Prim.Native.Nat use suc, zero
-from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], false, refl, true, ℕ, ◌∷◌, ◌≡◌
+from RattleGenerated.Prelude use List, None, Option, Some, [], false, refl, true, ℕ, ◌∷◌, ◌≡◌
 from native.List use get_elem?, set
 from std.Path use ap, subst, sym, ◌∙◌
 
@@ -143,11 +142,6 @@ marked-back evidence (ListAll place) is =
         (lists-back evidence.lists place (all_marked false) (all_marked true)
             (λ trust there. let set : trust.all_of_this ≡ true = grind (is, there) in grind set)
             (if_marked evidence.lists place (all_marked false) (trust_at evidence.lists place)) refl)
-
-pub alike-refl : (outcome : Outcome) → Alike outcome outcome
-alike-refl (Judged _) = (refl, λ _. (refl, refl))
-alike-refl (Clash _) = tt
-alike-refl (Refused _) = tt
 
 pub restored : (old marks new : Evidence) (place : Place) → flag old place ≡ true → marks ≡ marked old place false
     → new ≡ marked marks place true → new ≡ old
