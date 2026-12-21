@@ -25,7 +25,8 @@ pub fn sound(j: &Journal, scope: &Scope, e: &Event) -> R<()> {
     }
     require(kind != "yield" || d.left != Some(0), "Nothing left to come means final")?;
     priced(kind, d.goods.iter().chain(&d.used).chain(d.plant.iter().map(|p| &p.goods)))?;
-    require(kind == "count" || d.goods.iter().chain(&d.used).all(|g| g.units.is_some()), "Goods need a number of units")?;
+    let some = d.goods.iter().chain(&d.used).all(|g| matches!(g.units, Some(units) if units > 0));
+    require(kind == "count" || some, "Goods need at least one unit")?;
     require(kind == "void" || says(e), "The event says nothing")
 }
 

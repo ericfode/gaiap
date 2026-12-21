@@ -117,8 +117,8 @@ pub fn arrive(b: &mut Books, to: &Pool, g: &Goods, source: &str) -> R<()> {
     if g.of.is_none() { return b.land(to, source, b.fill(g.own), units, blank); }
     let at = b.j.cells[to.units as usize].at;
     let found = b.cell(g.unit, "in:found", at)?;
-    let open = -b.open(g.of, found);
-    require(open >= units as i128, "").map_err(|_| format!("{} found only {} here", b.j.text(g.of), open.max(0)))?;
+    let open = b.found(g.of, found);
+    require(open >= units, "").map_err(|_| format!("{} found only {open} here", b.j.text(g.of)))?;
     let from = b.cell(g.unit, source, b.fill(g.own))?;
     b.step(units, from, found, b.basis, g.of);
     let empty = b.cell(g.blank, "in:found", at)?;

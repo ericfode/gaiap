@@ -14,7 +14,7 @@ struct Piece {
 }
 
 pub struct Issue {
-    pieces: BTreeMap<(Sym, u32), Vec<Piece>>,
+    pieces: BTreeMap<(Sym, u32, bool), Vec<Piece>>,
     dirt: BTreeMap<u32, Sym>,
     first: Sym,
     now: u64,
@@ -82,7 +82,7 @@ impl Issue {
             return;
         }
         let inward = open(to);
-        let pieces = self.pieces.entry((step.gap, if inward { to } else { from })).or_insert_with(Vec::new);
+        let pieces = self.pieces.entry((step.gap, if inward { to } else { from }, step.found)).or_insert_with(Vec::new);
         let mut rest = step.amount;
         for piece in pieces.iter_mut() {
             if piece.inward == inward || piece.entry == id || piece.left == 0 || rest == 0 { continue; }
@@ -137,5 +137,5 @@ fn change(old: &[Step], new: &[Step]) -> (Vec<Step>, Vec<Step>) {
 }
 
 fn crossed(less: &[Step], more: &[Step]) -> bool {
-    less.iter().any(|a| !a.gap.is_none() && more.iter().any(|b| b.gap == a.gap))
+    less.iter().any(|a| !a.gap.is_none() && more.iter().any(|b| b.gap == a.gap && b.found == a.found))
 }

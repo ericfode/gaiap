@@ -146,7 +146,6 @@ impl Desk<'_> {
     pub fn goods(&mut self, row: &J) -> R<Goods> {
         only(row, &DIMS, &["units", "amount", "weight", "how", "of"])?;
         let units = match row.at("units")? { J::Null => None, v => Some(natural(v)?) };
-        require(units != Some(0), "Goods need at least one unit")?;
         self.stuff(row, units)
     }
 

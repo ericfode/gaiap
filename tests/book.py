@@ -570,6 +570,544 @@ class MinimumCases(Case):
                               "cr asset:stock borealis lot": 6800})
 
 
+class Unknown(Case):
+    def test_unpriced_units_travel_with_the_pool(self):
+        entries = self.book([
+            START, event("a", "buy", 1, {"goods": [goods("ore", 6, 600)], "by": [CASH]}, {"place": "quarry"}),
+            event("b", "gain", 2, {"how": "mined", "goods": [goods("ore", 4, None)]}, {"place": "quarry"}),
+            event("m", "move", 3, {"goods": [goods("ore", 5)], "from": {"place": "quarry"}, "to": {"place": "aurora"}}),
+            event("s", "sell", 4, {"goods": [goods("ore", 3, 900)], "by": [CASH]}, {"place": "aurora"})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 100300, "cr asset:stock quarry ore": 300, "cr asset:stock aurora ore": 120,
+            "cr expense:goods aurora ore": 180, "cr revenue:goods aurora ore": -900})
+        self.expect(entries, {"unpriced:ore in:mined quarry": -4, "unpriced:ore held:free quarry": 2, "unpriced:ore held:free aurora": 1,
+                              "unpriced:ore out:sold aurora": 1})
+
+    def test_output_is_as_unpriced_as_its_worst_input(self):
+        entries = self.book([
+            START, event("a", "buy", 1, {"goods": [goods("ore", 6, 600), goods("coal", 5, 50)], "by": [CASH]}, {"place": "foundry"}),
+            event("b", "gain", 2, {"how": "mined", "goods": [goods("ore", 4, None)]}, {"place": "foundry"}),
+            event("o", "begin", 3, {"as": "job", "goods": [goods("ore", 10), goods("coal", 5)], "from": {"place": "foundry"}}, {"lot": "job-1", "place": "foundry"}),
+            event("y", "yield", 4, {"used": [goods("ore", 10), goods("coal", 5)], "goods": [goods("plate", 3, weight="1"), goods("slag", 2, weight="0")],
+                                    "final": True}, {"lot": "job-1"})])
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99350, "cr asset:stock foundry plate": 650})
+        self.expect(entries, {"unpriced:plate held:free foundry": 2, "unpriced:plate in:made foundry job-1": -2}, "unpriced:plate", "unpriced:slag")
+
+    def test_a_run_that_cost_nothing_lands_unpriced_goods(self):
+        entries = self.book([event("o", "begin", 1, {"as": "run"}, {"lot": "run-1"}),
+                             event("y", "yield", 2, {"goods": [goods("ore", 9)], "final": True, "to": {"place": "foundry"}}, {"lot": "run-1"})])
+        self.expect(entries, {"unpriced:ore held:free foundry": 9, "unpriced:ore in:mined foundry run-1": -9, "item:ore held:free foundry": 9,
+                              "item:ore in:mined foundry run-1": -9})
+
+    def test_selling_more_than_is_held_books_the_shortage(self):
+        entries = self.book([
+            START, event("b", "buy", 1, {"goods": [goods("ore", 4, 40)], "by": [CASH]}, {"place": "aurora"}),
+            event("s", "sell", 2, {"goods": [goods("ore", 10, 500)], "by": [CASH]}, {"place": "aurora"})])
+        self.expect(entries, {
+            "item:ore in:bought aurora": -4, "item:ore in:found aurora": -6, "item:ore out:sold aurora": 10,
+            "unpriced:ore in:found aurora": -6, "unpriced:ore out:sold aurora": 6, "cr equity:opening": -100000,
+            "cr asset:cash treasury": 100460, "cr expense:goods aurora ore": 40, "cr revenue:goods aurora ore": -500})
+        self.assertEqual({m["basis"] for m in entries[-1]["moves"] if m["from"]["account"] == "in:found"}, {"unexplained"})
+
+    def test_paying_more_than_is_held_or_owed(self):
+        entries = self.book([
+            event("o", "open", 0, {"balances": [{**CASH, "amount": "100"}, {"as": "payable", "lot": "bill-1", "amount": "30"}]}),
+            event("p", "pay", 1, {"from": [CASH], "to": [{"as": "payable", "lot": "bill-1", "amount": "150"}]})])
+        self.expect(entries, {"cr equity:opening": -70, "cr equity:unidentified treasury": -50, "cr equity:unidentified bill-1": 120})
+        self.assertEqual(sorted(open_items(entries).values()), [("found", 50), ("missing", 120)])
+
+    def test_counts_book_the_difference_and_remember_it(self):
+        base = [START, event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
+                event("c", "count", 2, {"goods": [goods("ore", 7)], "cash": [{"place": "treasury", "amount": "99040"}]}, {"place": "aurora"})]
+        entries = self.book(base)
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99040, "cr asset:stock aurora ore": 700,
+            "cr equity:unidentified aurora ore": 300, "cr equity:unidentified treasury": -40, "cr memo:counted treasury": 99040,
+            "cr memo:contra": -99040})
+        self.expect(entries, {
+            "item:ore in:bought aurora": -10, "item:ore held:free aurora": 7, "item:ore out:missing aurora": 3, "item:ore memo:counted aurora ore": 7,
+            "item:ore memo:contra": -7, "count memo:counted aurora ore": 1, "count memo:counted treasury": 1, "count memo:contra": -2})
+        entries = self.book(base + [
+            event("d", "count", 3, {"goods": [goods("ore", None)]}, {"place": "aurora"}),
+            event("e", "count", 4, {"goods": [goods("ore", 9)]}, {"place": "aurora"})])
+        cells = balances(entries, {"item:ore", "unpriced:ore", "count"})
+        self.assertEqual(cells["item:ore held:free aurora"], 9)
+        self.assertEqual(cells["unpriced:ore held:free aurora"], 2)
+        self.assertEqual(cells["item:ore memo:counted aurora ore"], 9)
+        self.assertEqual(cells["count memo:counted aurora ore"], 2)
+        self.assertNotIn("count memo:unknown aurora ore", cells)
+
+    def test_a_count_that_agrees_still_leaves_a_mark(self):
+        rows = [START, event("c", "count", 2, {"cash": [{"place": "treasury", "amount": "100000"}]}),
+                event("d", "count", 3, {"cash": [{"place": "treasury", "amount": "100000"}]})]
+        entries = self.book(rows)
+        self.assertEqual([e["id"] for e in entries], ["start", "c", "d"])
+        self.assertEqual(open_items(entries), {})
+        self.expect(entries, {"count memo:counted treasury": 2, "count memo:contra": -2})
+
+    def test_unexplained_cash_is_explained_in_part_and_in_full(self):
+        rows = [START, event("up", "gap", 5, {"how": "found", "cash": [{"place": "treasury", "amount": "500"}]}),
+                event("down", "gap", 6, {"how": "missing", "cash": [{"place": "treasury", "amount": "90"}]}),
+                event("s", "earn", 5, {"services": [{"as": "berth"}], "by": [{"as": "gap", "of": "up", "place": "treasury", "amount": "300"}]},
+                      {"place": "aurora", "party": "guest-1"}, known=50),
+                event("f", "spend", 6, {"by": [{"as": "gap", "of": "down", "place": "treasury", "amount": "90"}], "into": [{"as": "fee"}]}, known=50)]
+        entries = self.book(rows)
+        self.assertEqual(open_items(entries), {"up:0": ("found", 200)})
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 100410, "cr equity:unidentified treasury": -200,
+                              "cr revenue:service:berth aurora guest-1": -300, "cr expense:fee": 90})
+        rows.append(event("t", "collect", 5, {"from": [{"as": "contributed"}], "to": [{"as": "gap", "of": "up", "place": "treasury", "amount": "200"}]},
+                          {"party": "pilot-9"}, known=60))
+        self.refuse(rows, "A collection brings cash in")
+        rows[-1] = event("t", "apply", 5, {"from": [{"as": "contributed"}], "to": [{"as": "gap", "of": "up", "place": "treasury", "amount": "200"}]},
+                         {"party": "pilot-9"}, known=60)
+        self.assertEqual(open_items(self.book(rows)), {})
+
+    def test_two_gaps_that_were_one_own_transfer(self):
+        entries = self.book([
+            START, event("down", "gap", 5, {"how": "missing", "cash": [{"place": "treasury", "amount": "500"}]}),
+            event("up", "gap", 5, {"how": "found", "cash": [{"place": "aurora", "amount": "500"}]}),
+            event("t", "apply", 5, {"from": [{"as": "gap", "of": "down", "place": "treasury", "amount": "500"}],
+                                    "to": [{"as": "gap", "of": "up", "place": "aurora"}]}, known=9)])
+        self.assertEqual(open_items(entries), {})
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99500, "cr asset:cash aurora": 500})
+
+    def test_found_and_missing_goods_are_explained(self):
+        entries = self.book([
+            START, event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
+            event("m", "gap", 2, {"how": "missing", "goods": [goods("ore", 4)]}, {"place": "aurora"}),
+            event("f", "gap", 3, {"how": "found", "goods": [goods("gas", 6)]}, {"place": "aurora"}),
+            event("u", "use", 2, {"goods": [goods("ore", 3, of="m")], "into": [{"as": "upkeep"}]}, {"place": "aurora"}, known=9),
+            event("g", "buy", 3, {"goods": [goods("gas", 6, 60, of="f")], "by": [CASH]}, {"place": "aurora", "party": "vega"}, known=9)])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 98940, "cr asset:stock aurora ore": 600, "cr asset:stock aurora gas": 60,
+            "cr equity:unidentified aurora ore": 100, "cr expense:upkeep aurora ore": 300})
+        self.expect(entries, {
+            "item:ore in:bought aurora": -10, "item:ore held:free aurora": 6, "item:ore out:missing aurora": 1, "item:ore out:used aurora": 3,
+            "item:gas held:free aurora": 6, "item:gas in:bought aurora vega": -6})
+        self.assertEqual(open_items(entries), {"m:0": ("missing", 100)})
+
+    def test_an_impaired_pool_keeps_its_writedown_in_step(self):
+        entries = self.book([
+            START, event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
+            event("i", "impair", 2, {"goods": [goods("ore", 10, 200)]}, {"place": "aurora"}),
+            event("m", "move", 3, {"goods": [goods("ore", 5)], "from": {"place": "aurora"}, "to": {"place": "borealis"}}),
+            event("s", "sell", 4, {"goods": [goods("ore", 2, 100)], "by": [CASH]}, {"place": "borealis"})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99100, "cr asset:stock aurora ore": 500, "cr asset:writedown aurora ore": -100,
+            "cr asset:stock borealis ore": 300, "cr asset:writedown borealis ore": -60, "cr expense:impairment aurora ore": 200,
+            "cr expense:goods borealis ore": 160, "cr revenue:goods borealis ore": -100})
+
+    def test_one_pool_for_the_whole_entity(self):
+        rows = [START, event("a", "buy", 1, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
+                event("b", "buy", 2, {"goods": [goods("ore", 10, 3000)], "by": [CASH]}, {"place": "borealis"}),
+                event("c", "gain", 3, {"how": "mined", "goods": [goods("ore", 20, None)]}, {"place": "quarry"}),
+                event("m", "move", 4, {"goods": [goods("ore", 5)], "from": {"place": "aurora"}, "to": {"place": "borealis"}}),
+                event("s", "sell", 5, {"goods": [goods("ore", 8, 100)], "by": [CASH]}, {"place": "borealis"})]
+        entries = self.book(rows, pools="entity")
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 96100, "cr asset:stock ore": 3200,
+                              "cr expense:goods borealis ore": 800, "cr revenue:goods borealis ore": -100})
+        self.expect(entries, {"item:ore held:free aurora": 5, "item:ore held:free borealis": 7, "item:ore held:free quarry": 20,
+                              "unpriced:ore held:free": 16, "unpriced:ore out:sold borealis": 4, "unpriced:ore in:mined quarry": -20,
+                              "item:ore in:bought aurora": -10, "item:ore in:bought borealis": -10, "item:ore in:mined quarry": -20,
+                              "item:ore out:sold borealis": 8})
+
+
+class Time(Case):
+    def test_events_of_one_instant_have_no_order(self):
+        rows = [START, event("z-buy", "buy", 5, {"goods": [goods("ore", 4, 400)], "by": [CASH]}, {"place": "quarry"}),
+                event("y-move", "move", 5, {"goods": [goods("ore", 4)], "from": {"place": "quarry"}, "to": {"place": "foundry"}}),
+                event("x-open", "begin", 5, {"as": "job"}, {"lot": "job-1", "place": "foundry"}),
+                event("w-use", "use", 5, {"goods": [goods("ore", 4)], "from": {"place": "foundry"}}, {"lot": "job-1"}),
+                event("v-done", "yield", 5, {"goods": [goods("plate", 2)], "final": True}, {"lot": "job-1"}),
+                event("u-move", "move", 5, {"goods": [goods("plate", 2)], "from": {"place": "foundry"}, "to": {"place": "aurora"}}),
+                event("t-open", "begin", 5, {"as": "job"}, {"lot": "job-2", "place": "aurora"}),
+                event("s-use", "use", 5, {"goods": [goods("plate", 2)], "from": {"place": "aurora"}}, {"lot": "job-2"}),
+                event("r-done", "yield", 5, {"goods": [goods("hull", 1)], "final": True}, {"lot": "job-2"}),
+                event("q-sell", "sell", 5, {"goods": [goods("hull", 1, 900)], "by": [CASH]}, {"place": "aurora"}),
+                event("a-count", "count", 5, {"goods": [goods("ore", 0), goods("hull", 1)]}, {"place": "quarry"})]
+        text = self.raw(rows)
+        entries = self.book(rows)
+        self.assertEqual([k for k in balances(entries) if "in:found" in k], ["item:hull in:found quarry", "unpriced:hull in:found quarry"])
+        self.assertEqual(balances(entries)["cr expense:goods aurora hull"], 400)
+        for seed in range(5):
+            random.Random(seed).shuffle(rows)
+            self.assertEqual(self.raw(rows), text)
+
+    def late(self):
+        return [START, event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
+                event("s", "sell", 5, {"goods": [goods("ore", 5, 900)], "by": [CASH]}, {"place": "aurora"}),
+                event("late", "buy", 3, {"goods": [goods("ore", 10, 3000)], "by": [CASH]}, {"place": "aurora"}, known=20)]
+
+    def test_late_evidence_appends_one_balanced_correction(self):
+        entries = self.book(self.late())
+        self.assertEqual([e["id"] for e in entries], ["start", "b", "s", "late", "s/r2"])
+        fix = entries[-1]
+        self.assertEqual((fix["effectiveMs"], fix["admittedMs"], fix["revision"], fix["corrects"], fix["evidence"]), ("5", "20", 2, "s", ["late"]))
+        self.assertEqual([(m["amount"], cell(fix, m["from"]), cell(fix, m["to"])) for m in fix["moves"]],
+                         [("500", "asset:stock aurora ore", "expense:goods aurora ore")])
+        self.expect(entries[:3], {"cr equity:opening": -100000, "cr asset:cash treasury": 99900, "cr asset:stock aurora ore": 500,
+                                  "cr expense:goods aurora ore": 500, "cr revenue:goods aurora ore": -900})
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 96900, "cr asset:stock aurora ore": 3000,
+                              "cr expense:goods aurora ore": 1000, "cr revenue:goods aurora ore": -900})
+
+    def test_late_evidence_explains_a_shortage_and_a_count(self):
+        rows = [START, event("s", "sell", 5, {"goods": [goods("ore", 5, 900)], "by": [CASH]}, {"place": "aurora"}),
+                event("c", "count", 6, {"goods": [goods("ore", 5)], "cash": [{"place": "treasury", "amount": "99900"}]}, {"place": "aurora"}),
+                event("late", "buy", 3, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, {"place": "aurora"}, known=20)]
+        before, after = self.book(rows[:3]), self.book(rows)
+        self.assertEqual(list(open_items(before).values()), [("missing", 1000)])
+        self.assertEqual(balances(before)["item:ore in:found aurora"], -10)
+        self.assertEqual(open_items(after), {})
+        self.assertNotIn("item:ore in:found aurora", balances(after))
+        self.expect(after, {"cr equity:opening": -100000, "cr asset:cash treasury": 99900, "cr asset:stock aurora ore": 500,
+                            "cr expense:goods aurora ore": 500, "cr revenue:goods aurora ore": -900, "cr memo:counted treasury": 99900,
+                            "cr memo:contra": -99900})
+
+    def test_prior_journal_is_kept_and_extended(self):
+        rows = self.late()
+        first = self.raw(rows[:3])
+        added = self.raw(rows, prior=first)
+        self.assertEqual([json.loads(row)["id"] for row in added.splitlines()], ["late", "s/r2"])
+        self.assertEqual(first + added, self.raw(rows))
+        self.assertEqual(self.raw(rows, prior=first + added), "")
+
+    def test_prior_journal_must_follow_from_the_events(self):
+        rows = self.late()
+        first = self.raw(rows[:3])
+        backdated = rows[:3] + [event("x", "spend", 4, {"by": [{**CASH, "amount": "5"}], "into": [{"as": "fee"}]})]
+        for events, prior, word in [(backdated, first, "tells another story at x"), (rows[:2], first, "do not lead to s"),
+                                    (rows[:3], first.replace("900", "901"), "tells another story at s")]:
+            result = self.run_book(events, prior)
+            self.assertEqual((result.returncode, result.stdout), (1, ""), result)
+            self.assertIn(word, result.stderr)
+
+    def test_revision_of_an_event_restates_it(self):
+        spend = {"by": [{**CASH, "amount": "300"}], "into": [{"as": "fuel"}]}
+        rows = [START, event("p", "spend", 10, spend, {"purpose": "haul"}),
+                event("p-two", "spend", 10, {"by": [{**CASH, "amount": "320"}], "into": [{"as": "fuel"}]}, {"purpose": "haul"}, known=20, revision=2, corrects="p"),
+                event("p-three", "spend", 10, {"by": [{**CASH, "amount": "320"}], "into": [{"as": "fuel"}]}, {"purpose": "rescue"}, known=30, revision=3, corrects="p-two"),
+                event("p-four", "void", 10, {}, known=40, revision=4, corrects="p-three")]
+        entries = self.book(rows[:3])
+        self.assertEqual([(m["amount"], m["to"]["account"]) for m in entries[-1]["moves"]], [("20", "expense:fuel")])
+        entries = self.book(rows[:4])
+        self.assertEqual([(e["id"], e["revision"], e["corrects"], e["at"]) for e in entries[2:]], [
+            ("p-two", 2, "p", {"purpose": "haul"}), ("p-three/r3", 3, "p-two", {"purpose": "haul"}), ("p-three", 4, "p-three/r3", {"purpose": "rescue"})])
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99680, "cr expense:fuel rescue": 320})
+        entries = self.book(rows)
+        self.assertEqual((entries[-1]["id"], entries[-1]["kind"], entries[-1]["at"]), ("p-four", "spend", {"purpose": "rescue"}))
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 100000})
+
+    def test_an_event_waits_for_its_lot_to_be_known(self):
+        rows = [START, event("l", "spend", 5, {"by": [{**CASH, "amount": "70"}], "into": [{"to": "job-1"}]}),
+                event("o", "begin", 4, {"as": "job"}, {"lot": "job-1", "place": "foundry"}, known=30)]
+        entries = self.book(rows)
+        self.assertEqual([(e["id"], e["admittedMs"]) for e in entries], [("start", "0"), ("o", "30"), ("l", "30")])
+        self.refuse(rows[:2], "l: job-1 has not begun")
+
+    def test_the_same_event_twice_counts_once(self):
+        rows = self.late()
+        self.assertEqual(self.raw(rows + rows), self.raw(rows))
+        other = event("s", "sell", 5, {"goods": [goods("ore", 5, 901)], "by": [CASH]}, {"place": "aurora"})
+        self.refuse(rows + [other], "Line 5: s: the same identity tells two stories")
+
+
+class Short(Exception):
+    pass
+
+
+PHASES = {"open": 0, "begin": 1, "gap": 1, "buy": 2, "gain": 2, "move": 3, "use": 4, "spend": 4, "yield": 5, "sell": 7, "earn": 7, "lose": 7, "count": 9}
+
+
+class Oracle:
+    """A second set of books, written from the rules in docs/events.md."""
+
+    def __init__(self, entity):
+        self.entity, self.cells, self.lots, self.gaps, self.force = entity, defaultdict(int), {}, defaultdict(int), False
+
+    def put(self, unit, account, amount, *dims):
+        self.cells[" ".join([unit, account, *[d for d in dims if d]])] += amount
+
+    def pool(self, place, item, lot=""):
+        site = "" if self.entity else place
+        held = f"held:job {place} {lot}" if lot else f"held:free {place}"
+        blank = " ".join(x for x in ("held:job" if lot else "held:free", site, lot) if x)
+        total = sum(v for k, v in self.cells.items() if k.startswith(f"item:{item} held:") and (k.endswith(f" {lot}") if lot else "held:free" in k)) \
+            if self.entity else self.cells[f"item:{item} {held}"]
+        return f"item:{item} {held}", f"unpriced:{item} {blank}", " ".join(x for x in ("cr asset:stock", site, item, lot) if x), total
+
+    def take(self, place, item, units, lot=""):
+        held, blank, cost, _ = self.pool(place, item, lot)
+        lack = units - self.cells[held]
+        if lack > 0:
+            if not self.force:
+                raise Short
+            self.cells[held] += lack
+            self.cells[blank] += lack
+            for unit in ("item", "unpriced"):
+                self.put(f"{unit}:{item}", "in:found", -lack, place, lot)
+        total = self.pool(place, item, lot)[3]
+        near = lambda amount: (total // 2 + amount * units) // total
+        parts = near(self.cells[blank]), near(self.cells[cost])
+        self.cells[held] -= units
+        self.cells[blank] -= parts[0]
+        self.cells[cost] -= parts[1]
+        return parts
+
+    def give(self, place, item, units, blank, cost, lot=""):
+        keys = self.pool(place, item, lot)
+        for key, amount in zip(keys, (units, blank, cost)):
+            self.cells[key] += amount
+
+    def out(self, item, units, blank, account, *dims):
+        self.put(f"item:{item}", account, units, *dims)
+        self.put(f"unpriced:{item}", account, blank, *dims)
+
+    def pay(self, place, amount):
+        lack = amount - self.cells[f"cr asset:cash {place}"]
+        if lack > 0:
+            if not self.force:
+                raise Short
+            self.put("cr", "asset:cash", lack, place)
+            self.put("cr", "equity:unidentified", -lack, place)
+        self.put("cr", "asset:cash", -amount, place)
+
+    def run(self, events):
+        for time in sorted({int(e["effectiveMs"]) for e in events}):
+            now = sorted((e for e in events if int(e["effectiveMs"]) == time), key=lambda e: (PHASES[e["kind"]], e["id"]))
+            for group in ([e for e in now if e["kind"] != "count"], [e for e in now if e["kind"] == "count"]):
+                self.instant(group)
+        return {k: v for k, v in self.cells.items() if v}
+
+    def instant(self, group):
+        while group:
+            left = []
+            for index, e in enumerate(group):
+                lot = e["at"].get("lot")
+                waits = e["kind"] == "yield" and any(o["kind"] in ("begin", "spend") and lot in json.dumps(o) for o in left + group[index + 1:])
+                if waits or not self.attempt(e, False):
+                    left.append(e)
+            if len(left) == len(group):
+                index = next(i for i, e in enumerate(left) if self.attempt(e, True))
+                left.pop(index)
+            group = left
+
+    def attempt(self, e, force):
+        cells, lots, gaps, self.force = dict(self.cells), dict(self.lots), dict(self.gaps), force
+        try:
+            getattr(self, "do_" + e["kind"])(e, e["at"], e["data"])
+            return True
+        except (Short, KeyError):
+            self.cells, self.lots, self.gaps = defaultdict(int, cells), lots, defaultdict(int, gaps)
+            return False
+
+    def do_open(self, e, at, d):
+        for line in d["balances"]:
+            self.put("cr", "asset:cash", int(line["amount"]), line["place"])
+            self.put("cr", "equity:opening", -int(line["amount"]))
+
+    def do_buy(self, e, at, d):
+        g = d["goods"][0]
+        self.pay("treasury", int(g["amount"]))
+        self.give(at["place"], g["item"], int(g["units"]), 0, int(g["amount"]))
+        self.put(f"item:{g['item']}", "in:bought", -int(g["units"]), at["place"])
+
+    def do_gain(self, e, at, d):
+        g = d["goods"][0]
+        self.give(at["place"], g["item"], int(g["units"]), int(g["units"]), 0)
+        self.out(g["item"], -int(g["units"]), -int(g["units"]), "in:mined", at["place"])
+
+    def do_move(self, e, at, d):
+        g, a, b = d["goods"][0], d["from"]["place"], d["to"]["place"]
+        blank, cost = self.take(a, g["item"], int(g["units"]))
+        self.give(b, g["item"], int(g["units"]), blank, cost)
+
+    def leave(self, d, at, account, cost_account):
+        g = d["goods"][0]
+        blank, cost = self.take(at["place"], g["item"], int(g["units"]))
+        self.out(g["item"], int(g["units"]), blank, account, at["place"])
+        self.put("cr", cost_account, cost, at["place"], g["item"])
+
+    def do_use(self, e, at, d):
+        self.leave(d, at, "out:used", "expense:fuel")
+
+    def do_lose(self, e, at, d):
+        self.leave(d, at, "out:lost", "expense:loss:raid")
+
+    def do_sell(self, e, at, d):
+        g = d["goods"][0]
+        self.put("cr", "asset:cash", int(g["amount"]), "treasury")
+        self.put("cr", "revenue:goods", -int(g["amount"]), at["place"], g["item"])
+        self.leave(d, at, "out:sold", "expense:goods")
+
+    def do_spend(self, e, at, d):
+        amount, line = int(d["by"][0]["amount"]), d["into"][0]
+        self.pay("treasury", amount)
+        if "to" in line:
+            self.lots[line["to"]] += amount
+            self.put("cr", "asset:wip", amount, "foundry", line["to"])
+        else:
+            self.put("cr", "expense:" + line["as"], amount)
+
+    def do_begin(self, e, at, d):
+        self.lots[at["lot"]] = 0
+        g = d["goods"][0]
+        blank, cost = self.take(d["from"]["place"], g["item"], int(g["units"]))
+        self.give("foundry", g["item"], int(g["units"]), blank, cost, at["lot"])
+
+    def do_yield(self, e, at, d):
+        lot, u, g = at["lot"], d["used"][0], d["goods"][0]
+        spent = self.lots.pop(lot)
+        blank, cost = self.take("foundry", u["item"], int(u["units"]), lot)
+        self.out(u["item"], int(u["units"]), blank, "out:spent", "foundry", lot)
+        made = -(-int(g["units"]) * blank // int(u["units"]))
+        self.put("cr", "asset:wip", -spent, "foundry", lot)
+        self.give("foundry", g["item"], int(g["units"]), made, cost + spent)
+        self.out(g["item"], -int(g["units"]), -made, "in:made", "foundry", lot)
+
+    def drift(self, name, place, amount, found):
+        if not found:
+            self.pay(place, amount)
+        else:
+            self.put("cr", "asset:cash", amount, place)
+        self.put("cr", "equity:unidentified", -amount if found else amount, place)
+        self.gaps[name] += amount
+
+    def vary(self, place, item, units, found):
+        if found:
+            self.give(place, item, units, units, 0)
+            self.out(item, -units, -units, "in:found", place)
+        elif units:
+            blank, cost = self.take(place, item, units)
+            self.out(item, units, blank, "out:missing", place)
+            self.put("cr", "equity:unidentified", cost, place, item)
+
+    def do_gap(self, e, at, d):
+        for line in d.get("cash", []):
+            self.drift(e["id"], line["place"], int(line["amount"]), d["how"] == "found")
+        for g in d.get("goods", []):
+            self.vary(at["place"], g["item"], int(g["units"]), d["how"] == "found")
+
+    def do_earn(self, e, at, d):
+        line = d["by"][0]
+        if self.gaps[line["of"]] < int(line["amount"]):
+            raise KeyError
+        self.gaps[line["of"]] -= int(line["amount"])
+        self.put("cr", "equity:unidentified", int(line["amount"]), line["place"])
+        self.put("cr", "revenue:service:berth", -int(line["amount"]))
+
+    def do_count(self, e, at, d):
+        for g in d.get("goods", []):
+            has = self.cells[self.pool(at["place"], g["item"])[0]]
+            self.vary(at["place"], g["item"], abs(int(g["units"]) - has), int(g["units"]) > has)
+        for line in d.get("cash", []):
+            has = self.cells[f"cr asset:cash {line['place']}"]
+            self.drift(e["id"], line["place"], abs(int(line["amount"]) - has), int(line["amount"]) > has)
+
+
+def world(pick, size):
+    places, items = ["aurora", "quarry", "foundry"], ["ore", "gas"]
+    rows, jobs = [event("start", "open", 0, {"balances": [{**CASH, "amount": "20000"}]})], 0
+    for index in range(size):
+        time = pick.randint(1, 40)
+        known = time + pick.choice([0, 0, 0, 1, 2, pick.randint(0, 60)])
+        name, place, item, units = f"e{index:03}", pick.choice(places), pick.choice(items), pick.randint(1, 12)
+        kind = pick.choice(["buy", "buy", "buy", "gain", "sell", "sell", "move", "use", "lose", "spend", "count", "gap", "job"])
+        at, amount = {"place": place}, pick.randint(1, 3000)
+        if kind == "buy":
+            data = {"goods": [goods(item, units, amount)], "by": [CASH]}
+        elif kind == "gain":
+            data = {"how": "mined", "goods": [goods(item, units, None)]}
+        elif kind == "sell":
+            item = pick.choice(items + ["plate"])
+            data = {"goods": [goods(item, units, amount)], "by": [CASH]}
+        elif kind == "move":
+            data, at = {"goods": [goods(item, units)], "from": {"place": place}, "to": {"place": pick.choice([p for p in places if p != place])}}, {}
+        elif kind in ("use", "lose"):
+            data = {"goods": [goods(item, units)], **({"into": [{"as": "fuel"}]} if kind == "use" else {"cause": "raid"})}
+        elif kind == "spend":
+            data, at = {"by": [{**CASH, "amount": str(amount)}], "into": [{"as": "fee"}]}, {}
+        elif kind == "count":
+            data = pick.choice([{"goods": [goods(item, units)]}, {"cash": [{"place": "treasury", "amount": str(pick.randint(0, 30000))}]}])
+        elif kind == "gap":
+            data = pick.choice([{"goods": [goods(item, units)]}, {"cash": [{"place": "treasury", "amount": str(amount)}]}])
+            data = {"how": pick.choice(["found", "missing"]), **data}
+            if "cash" in data and data["how"] == "found" and pick.random() < 0.7:
+                share = str(pick.randint(1, amount))
+                rows.append(event(name + "x", "earn", time, {"services": [{"as": "berth"}], "by": [{"as": "gap", "of": name, "place": "treasury", "amount": share}]},
+                                  {}, known=known + pick.randint(0, 30)))
+        else:
+            jobs += 1
+            lot, end = f"job-{jobs}", time + pick.randint(0, 9)
+            rows.append(event(name + "b", "spend", pick.randint(time, end), {"by": [{**CASH, "amount": str(amount)}], "into": [{"to": lot}]}, {}, known=end + pick.randint(0, 40)))
+            rows.append(event(name + "c", "yield", end, {"used": [goods(item, units)], "goods": [goods("plate", pick.randint(1, 5))], "final": True},
+                              {"lot": lot}, known=end + pick.randint(0, 40)))
+            kind, at = "begin", {"lot": lot, "place": "foundry"}
+            data = {"as": "job", "goods": [goods(item, units)], "from": {"place": place}}
+        rows.append(event(name, kind, time, data, at if kind != "gap" or "goods" in data else {}, known=known))
+        if kind in ("buy", "sell", "spend") and pick.random() < 0.3:
+            text = json.dumps(data).replace(f'"{amount}"', f'"{pick.randint(1, 3000)}"')
+            void = pick.random() < 0.3
+            rows.append(event(name + "v", "void" if void else kind, time, {} if void else json.loads(text), {} if void else at,
+                              known=known + pick.randint(0, 50), revision=2, corrects=name))
+    return rows
+
+
+def standing(rows):
+    replaced = {row["corrects"] for row in rows}
+    return [row for row in rows if row["id"] not in replaced and row["kind"] != "void"]
+
+
+def gross(entries):
+    total, side = defaultdict(int), open_items(entries)
+    index = {entry["id"]: entry for entry in entries}
+    for key, (way, amount) in side.items():
+        entry, at = index[key.rsplit(":", 1)[0]], int(key.rsplit(":", 1)[1])
+        move = entry["moves"][at]
+        total[way, cell(entry, move["to"] if way == "missing" else move["from"])] += amount
+    return dict(total)
+
+
+class Random(Case):
+    def known(self, rows, until):
+        return [row for row in rows if int(row["admittedMs"]) <= until]
+
+    def money_and_goods(self, text):
+        entries = [json.loads(row) for row in text.splitlines()]
+        return {k: v for k, v in balances(entries).items() if k.startswith(("cr ", "item:", "unpriced:")) and " memo:" not in k}
+
+    def test_random_worlds_agree_with_the_second_books(self):
+        for seed in range(200):
+            pick = random.Random(seed)
+            pools = pick.choice(["place", "entity"])
+            rows = world(pick, pick.randint(3, 40))
+            with self.subTest(seed=seed, pools=pools):
+                self.assertEqual(self.money_and_goods(self.raw(rows, pools=pools)), Oracle(pools == "entity").run(standing(rows)))
+
+    def test_prior_plus_appended_equals_a_fresh_replay(self):
+        for seed in range(200):
+            pick = random.Random(1000 + seed)
+            pools = pick.choice(["place", "entity"])
+            rows = world(pick, pick.randint(3, 40))
+            with self.subTest(seed=seed, pools=pools):
+                full = self.book(rows, pools=pools)
+                text = lines(full).replace(" ", "")
+                moments = sorted({int(row["admittedMs"]) for row in rows})
+                early = []
+                for until in moments[1:]:
+                    trial = self.known(rows, until)
+                    if self.run_book(trial, pools=pools).returncode == 0:
+                        early.append(until)
+                until = pick.choice(early) if early else moments[-1]
+                first = self.raw(self.known(rows, until), pools=pools)
+                self.assertEqual(self.money_and_goods(first), Oracle(pools == "entity").run(standing(self.known(rows, until))))
+                self.assertEqual(first + self.raw(rows, prior=first, pools=pools), text)
+                at_once = [{**row, "admittedMs": str(moments[-1])} for row in rows]
+                pick.shuffle(at_once)
+                fresh = self.book(at_once, pools=pools)
+                self.assertEqual(balances(fresh), balances(full))
+                self.assertEqual(gross(fresh), gross(full))
+
+
 if __name__ == "__main__":
     BINARY = str(Path(sys.argv.pop(1)).resolve())
     unittest.main()

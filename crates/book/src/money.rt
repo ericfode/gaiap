@@ -169,8 +169,8 @@ fn strength(b: &Books, from: End, to: End) -> Basis {
 
 pub fn cover(b: &mut Books, from: End, amount: u64) -> R<()> {
     if !from.gap.is_none() {
-        let open = b.open(from.gap, from.cell);
-        return require(open >= amount as i128, "").map_err(|_| vague(b, from.gap, open));
+        let open = b.lost(from.gap, from.cell);
+        return require(open >= amount, "").map_err(|_| vague(b, from.gap, open));
     }
     let class = b.j.class(from.cell);
     if class.element != Element::Asset || class.contra || b.has(from.cell) >= amount { return Ok(()); }
@@ -183,8 +183,8 @@ pub fn cover(b: &mut Books, from: End, amount: u64) -> R<()> {
 
 fn relieve(b: &mut Books, to: End, amount: u64) -> R<()> {
     if !to.gap.is_none() {
-        let open = -b.open(to.gap, to.cell);
-        return require(open >= amount as i128, "").map_err(|_| vague(b, to.gap, open));
+        let open = b.found(to.gap, to.cell);
+        return require(open >= amount, "").map_err(|_| vague(b, to.gap, open));
     }
     let class = b.j.class(to.cell);
     if (class.element != Element::Liability && !class.contra) || b.owes(to.cell) >= amount { return Ok(()); }
@@ -196,9 +196,7 @@ fn relieve(b: &mut Books, to: End, amount: u64) -> R<()> {
     Ok(())
 }
 
-fn vague(b: &Books, gap: Sym, open: i128) -> String {
-    format!("{} leaves {} unexplained that way here", b.j.text(gap), if open > 0 { open } else { 0 })
-}
+fn vague(b: &Books, gap: Sym, open: u64) -> String { format!("{} leaves {open} unexplained that way here", b.j.text(gap)) }
 
 pub fn aims(b: &Books, into: &[Line]) -> R<Vec<Line>> {
     if !into.is_empty() { return Ok(into.to_vec()); }

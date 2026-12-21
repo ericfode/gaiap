@@ -16,6 +16,7 @@ pub struct Step {
     pub to: u32,
     pub basis: Basis,
     pub gap: Sym,
+    pub found: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -58,7 +59,7 @@ pub struct Books {
     pub cr: Sym,
     sums: Vec<i128>,
     lots: BTreeMap<Sym, Lot>,
-    gaps: BTreeMap<(Sym, u32), i128>,
+    gaps: BTreeMap<(Sym, u32, bool), i128>,
     cells: BTreeMap<Sym, Vec<u32>>,
     pools: BTreeMap<(Sym, Sym), i128>,
 }
@@ -102,7 +103,9 @@ impl Books {
 
     pub fn owes(&self, cell: u32) -> u64 { whole(-self.balance(cell)) }
 
-    pub fn open(&self, gap: Sym, cell: u32) -> i128 { self.gaps.get(&(gap, cell)).copied().unwrap_or(0) }
+    pub fn lost(&self, gap: Sym, cell: u32) -> u64 { whole(self.gaps.get(&(gap, cell, false)).copied().unwrap_or(0)) }
+
+    pub fn found(&self, gap: Sym, cell: u32) -> u64 { whole(-self.gaps.get(&(gap, cell, true)).copied().unwrap_or(0)) }
 
     pub fn code(&self, cell: u32) -> &'static str { self.j.class(cell).code }
 
@@ -122,14 +125,15 @@ impl Books {
     pub fn step(&mut self, amount: u64, from: u32, to: u32, basis: Basis, gap: Sym) {
         if amount == 0 || from == to { return; }
         let gap = if self.loose(from) || self.loose(to) { gap.or(self.id) } else { NONE };
-        self.shift(amount as i128, from, to, gap);
+        let found = !gap.is_none() && (gap == self.id) == self.loose(from);
+        self.shift(amount as i128, &Step { amount, from, to, basis, gap, found });
         if let Some(last) = self.steps.last_mut() {
             if last.from == from && last.to == to && last.basis == basis && last.gap == gap {
                 last.amount += amount;
                 return;
             }
         }
-        self.steps.push(Step { amount, from, to, basis, gap });
+        self.steps.push(Step { amount, from, to, basis, gap, found });
     }
 
     pub fn note(&mut self, amount: u64, from: u32, to: u32) {
@@ -138,7 +142,7 @@ impl Books {
     }
 
     pub fn undo(&mut self, steps: &[Step], saved: &[(Sym, Option<Lot>)]) {
-        for step in steps.iter().rev() { self.shift(-(step.amount as i128), step.from, step.to, step.gap); }
+        for step in steps.iter().rev() { self.shift(-(step.amount as i128), step); }
         for (id, old) in saved.iter().rev() {
             match old {
                 None => { self.lots.remove(id); }
@@ -147,14 +151,14 @@ impl Books {
         }
     }
 
-    fn shift(&mut self, amount: i128, from: u32, to: u32, gap: Sym) {
-        self.add(from, -amount, gap);
-        self.add(to, amount, gap);
+    fn shift(&mut self, amount: i128, step: &Step) {
+        self.add(step.from, -amount, step);
+        self.add(step.to, amount, step);
     }
 
-    fn add(&mut self, cell: u32, delta: i128, gap: Sym) {
+    fn add(&mut self, cell: u32, delta: i128, step: &Step) {
         self.sums[cell as usize] += delta;
-        if !gap.is_none() && self.loose(cell) { *self.gaps.entry((gap, cell)).or_insert(0) += delta; }
+        if !step.gap.is_none() && self.loose(cell) { *self.gaps.entry((step.gap, cell, step.found)).or_insert(0) += delta; }
         if self.scope == Pools::Entity && self.j.element(cell) == Element::Held {
             let c = self.j.cells[cell as usize];
             *self.pools.entry((c.unit, c.at.lot)).or_insert(0) += delta;
@@ -219,7 +223,7 @@ impl Books {
     }
 
     pub fn stock(&self, pool: &Pool) -> u64 {
-        if !pool.gap.is_none() { return whole(self.open(pool.gap, pool.units)); }
+        if !pool.gap.is_none() { return self.lost(pool.gap, pool.units); }
         let c = self.j.cells[pool.units as usize];
         if self.scope == Pools::Place { return self.has(pool.units); }
         whole(self.pools.get(&(c.unit, c.at.lot)).copied().unwrap_or(0))
@@ -242,8 +246,8 @@ impl Books {
     fn reclaim(&mut self, pool: &Pool, units: u64) -> R<Load> {
         let all = self.stock(pool);
         require(units <= all, "").map_err(|_| format!("{} leaves only {all} missing here", self.j.text(pool.gap)))?;
-        let blank = whole(self.open(pool.gap, pool.blank));
-        let cost = whole(self.open(pool.gap, pool.cost));
+        let blank = self.lost(pool.gap, pool.blank);
+        let cost = self.lost(pool.gap, pool.cost);
         Ok(Load { units, blank: share(blank, all, units), cost: share(cost, all, units), written: 0 })
     }
 
