@@ -30,6 +30,10 @@ impl Range {
 }
 
 impl Outcome {
+    fn is_open(&self) -> bool {
+        match self { Outcome::Judged(found) => found.verdict.same(Verdict::Undetermined), _ => false }
+    }
+
     fn alike(&self, other: &Outcome) -> bool
         ensures { result ≡ true → specs.Alike self.now other.now }
     {
@@ -112,6 +116,9 @@ impl Evidence {
         ensures same { specs.StillSo self.old self.new claim }
     {
         let first = self.judge(claim);
+        if first.is_open() {
+            return;
+        }
         self.ease_lists(true, claim, &first);
         self.ease(Place::Roster, claim, &first);
         self.ease(Place::AllOfThis, claim, &first);

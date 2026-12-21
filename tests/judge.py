@@ -501,9 +501,11 @@ class Verdicts(unittest.TestCase):
                 self.judged("rule", eased, claim, totals(under(left[0], left[1:]), claim), ruled)
                 self.assertEqual(outcome(left), outcome(trusts))
                 self.assertEqual(ruled["rests"], premises(eased, claim, ruled["verdict"]))
+                if ruled["verdict"] == "undetermined":
+                    self.assertEqual(left, trusts)
                 for place, one in enumerate(left):
                     for flag in range(3):
-                        if one[flag]:
+                        if one[flag] and ruled["verdict"] != "undetermined":
                             fewer = [[*row] for row in left]
                             fewer[place][flag] = False
                             self.assertNotEqual(outcome(fewer), outcome(trusts))
