@@ -162,6 +162,12 @@
   },
   {
    "story": 3,
+   "kind": "old-claim",
+   "amount": "125000",
+   "lot": "claim-1"
+  },
+  {
+   "story": 3,
    "kind": "loss",
    "amount": "139500",
    "lot": "ship:hauler-1"
@@ -219,6 +225,14 @@
   "stock": {
    "then": "253400",
    "now": "256400"
+  },
+  "receivables": {
+   "then": "9000",
+   "now": "0"
+  },
+  "unidentified": {
+   "then": "9000",
+   "now": "0"
   },
   "supplies": {
    "then": "12500",

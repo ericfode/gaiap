@@ -139,7 +139,7 @@ VERDICTS = {
 }
 
 DAY_THREE = {
-    "cash": (508600, 505000), "stock": (253400, 256400), "supplies": (12000 + 500, 12000 + 600 + 500),
+    "cash": (508600, 505000), "stock": (253400, 256400), "receivables": (9000, 0), "unidentified": (9000, 0), "supplies": (12000 + 500, 12000 + 600 + 500),
     "result": (18000 + 8000 - 12500 - TEA - 100, 18000 + 8000 - 13100 - TEA - 100),
 }
 
@@ -189,14 +189,14 @@ STORIES = [
         "tale": "Pirates take a hauler with 20 plates. The claim of 1,250.00 was due on 9 December and is not paid.",
         "events": ["trip-3-start", "trip-3-fuel", "trip-3-wear", "raid", "trip-3-lost", "claim", "claim-cut", "cover-end"],
         "close": f"Casualties 1,395 + 120 + 35 = {money(LOSS)}. No recovery. Open claim {money(125000)}, only a note. With it the result would be {money(NET + 125000)}",
-        "flows": f"Leaks `loss` {money(RAIDED_SHIP)}, {money(SMELTED // 2)} and {money(TRIP)}, recovered 0. `sell-plates` waits for `claim-1`",
-        "leaks": [{"kind": "loss", "amount": RAIDED_SHIP, "lot": "ship:hauler-1"}, {"kind": "loss", "amount": SMELTED // 2, "lot": "trip-3"}, {"kind": "loss", "amount": TRIP}],
+        "flows": f"Leaks `loss` {money(RAIDED_SHIP)}, {money(SMELTED // 2)} and {money(TRIP)}, recovered 0, and `old-claim` {money(125000)}. `sell-plates` waits for `claim-1`",
+        "leaks": [{"kind": "old-claim", "amount": 125000, "lot": "claim-1"}, {"kind": "loss", "amount": RAIDED_SHIP, "lot": "ship:hauler-1"}, {"kind": "loss", "amount": SMELTED // 2, "lot": "trip-3"}, {"kind": "loss", "amount": TRIP}],
     },
     {
         "title": "Two receipts nobody can explain, and one is explained later",
-        "tale": "The first was Vega's bill of November. The second stays a riddle.",
+        "tale": "On day 7 Vega shows that the first was its bill of November. The second stays a riddle.",
         "events": ["mystery-1", "mystery-1-solved", "mystery-2"],
-        "close": f"The {money(9000)} are no income: the claim on Vega is gone. {money(3100)} stay on their own line in net assets",
+        "close": f"The {money(9000)} are no income: the claim on Vega is gone. {money(3100)} stay on their own line in net assets. With `day-3.policy.json`: claim and unexplained money {money(9000)} each then, both {money(0)} now",
         "flows": f"Leak `unexplained` {money(3100)}. The first one leaves no trace among the leaks",
         "leaks": [{"kind": "unexplained", "amount": 3100}],
     },
