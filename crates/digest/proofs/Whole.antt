@@ -1,0 +1,250 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Whole ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌
+from Rattle.digest.crate.proofs.Books use ends_length, ends_sized, outers_length, outers_sized
+from Rattle.digest.crate.proofs.Joins use bound_some, built_amount, built_sized, mapped_some
+from Rattle.digest.specs.Books use
+    Booking, BookingsIn, Cell, Each, Group, GroupsIn, GroupsTrue, HashedAt, HashedBook, HashedCell, HashedCells, HashedLevel,
+    HashedLines, HashedOpening, HashedPosting, HashedSections, Line, Part, Post, PostingsTrue, ProperBook, ProperCell,
+    ProperGroups, ProperLine, ProperSection, Section, Stands, booking_in, books_root, cell_group, ends_of, every, group_in, grouped,
+    in_cell, in_line, in_section, line_group, outer_of, outer_sums, outers_of, section_group, total_over
+from Rattle.digest.specs.Claims use AllSized, Apart, Sized, amount, total
+from Rattle.digest.specs.Tree use Node, bind, map_some, root, shape
+from native.Bool use eqb
+from native.List use get_elem?, get_or, length
+from std.Bool use false
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+grouped_is : (name : List ℕ) (leaves : List Node) {group : Group} → grouped name leaves ≡ some group →
+    (root leaves ≡ some group.inner) × (group.name ≡ name) × (group.parts ≡ length leaves)
+grouped_is name leaves {group} same =
+    let found = mapped_some {A = Node} {B = Group} (root leaves) (λ inner. record { parts = length leaves; name = name; inner = inner }) same in
+    (found.1 ∙ ap (λ (own : Group). some own.inner) found.2, sym (ap (λ (own : Group). own.name) found.2),
+        sym (ap (λ (own : Group). own.parts) found.2))
+
+opened_in : (groups : List Group) (opened : List Part) (i : ℕ) {one : Part} → GroupsIn groups opened →
+    get_elem? opened i ≡ some one → get_elem? groups one.at ≡ some (group_in one)
+opened_in groups [] i inside same = absurd grind_qf
+opened_in groups (first ∷ rest) zero {one} inside same =
+    let is : first ≡ one = cc in
+    rw is at inside.0
+opened_in groups (first ∷ rest) (suc i) inside same = opened_in groups rest i inside.1 same
+
+mod _ {A : Type 0} (make : A → Option Group) where
+  made_parts : (x : A) (xs : List A) {groups : List Group} → every make (x ∷ xs) ≡ some groups →
+      (group : Group) × (rest : List Group) × (make x ≡ some group) × (every make xs ≡ some rest) × (groups ≡ group ∷ rest)
+  made_parts x xs made =
+      let first = bound_some {A = Group} {B = List Group} (make x) (λ y. map_some (λ ys. y ∷ ys) (every make xs)) made in
+      let rest = mapped_some {A = List Group} {B = List Group} (every make xs) (λ ys. first.0 ∷ ys) first.2 in
+      (first.0, rest.0, first.1, rest.1, sym rest.2)
+
+  pub group_found : (xs : List A) (at : ℕ) {groups : List Group} {group : Group} → every make xs ≡ some groups →
+      get_elem? groups at ≡ some group → (x : A) × (get_elem? xs at ≡ some x) × (make x ≡ some group)
+  group_found [] at made same = absurd grind_qf
+  group_found (x ∷ xs) zero {groups} {group} made same =
+      let parts = made_parts x xs made in
+      let is : parts.0 ≡ group = cc in
+      (x, refl, parts.2 ∙ ap some is)
+  group_found (x ∷ xs) (suc at) {groups} {group} made same =
+      let parts = made_parts x xs made in
+      let later : get_elem? parts.1 at ≡ some group = ap (λ list. get_elem? list (suc at)) (sym parts.4) ∙ same in
+      group_found xs at parts.3 later
+
+  pub group_total : (kind i : ℕ) (value : A → ℕ) → eqb kind 7 ≡ false →
+      ((x : A) (group : Group) → make x ≡ some group → amount i group.inner ≡ value x) →
+      (xs : List A) {groups : List Group} → every make xs ≡ some groups → total i (outers_of kind groups) ≡ total_over value xs
+  group_total kind i value plain each [] {groups} made =
+      let none_made : groups ≡ [] = cc in
+      rw none_made refl
+  group_total kind i value plain each (x ∷ xs) {groups} made =
+      let parts = made_parts x xs made in
+      let own : amount i (outer_of kind parts.0.parts parts.0.name parts.0.inner) ≡ value x =
+          rw plain (each x parts.0 parts.2) in
+      let rest = group_total kind i value plain each xs parts.3 in
+      rw parts.4 (ap (λ n. n + total i (outers_of kind parts.1)) own ∙ ap (λ n. value x + n) rest)
+
+  every_length : (xs : List A) {groups : List Group} → every make xs ≡ some groups → length groups ≡ length xs
+  every_length [] {groups} made =
+      let none_made : groups ≡ [] = cc in
+      rw none_made refl
+  every_length (x ∷ xs) {groups} made =
+      let parts = made_parts x xs made in
+      rw parts.4 (ap suc (every_length xs parts.3))
+
+  groups_proper : (Good : A → Type 0) →
+      ((x : A) (group : Group) → Good x → make x ≡ some group → (group.parts < 2 ^ 64) × Sized group.inner) →
+      (xs : List A) {groups : List Group} → Each Good xs → every make xs ≡ some groups → ProperGroups groups
+  groups_proper Good each [] {groups} good made =
+      let none_made : groups ≡ [] = cc in
+      rw none_made tt
+  groups_proper Good each (x ∷ xs) {groups} good made =
+      let parts = made_parts x xs made in
+      rw parts.4 (each x parts.0 good.0 parts.2, groups_proper Good each xs good.1 parts.3)
+
+  pub level_true : (kind count : ℕ) (xs : List A) (opened : List Part) (shut : List Node) (node : Node)
+      {groups : List Group} → every make xs ≡ some groups → ProperGroups groups → root (outers_of kind groups) ≡ some node →
+      length xs ≡ count → GroupsTrue (some node) kind count opened shut →
+      Apart (HashedLevel kind groups) (HashedOpening kind count opened shut) → (i : ℕ) {one : Part} →
+      get_elem? opened i ≡ some one → (x : A) × (get_elem? xs one.at ≡ some x) × (make x ≡ some (group_in one))
+  level_true kind count xs opened shut node {groups} made proper sealed size true_to apart i {one} same =
+      let inside = true_to node refl groups proper (every_length xs made ∙ size) sealed apart in
+      group_found xs one.at made (opened_in groups opened i inside same)
+
+cell_total : (i : ℕ) (cell : Cell) (group : Group) → cell_group cell ≡ some group → amount i group.inner ≡ in_cell i cell
+cell_total i cell group made =
+    let leaves = ends_of cell.bookings in
+    built_amount (shape (length leaves)) leaves i (grouped_is cell.name leaves made).0
+
+line_parts : (line : Line) {group : Group} → line_group line ≡ some group →
+    (groups : List Group) × (every cell_group line.cells ≡ some groups) × (root (outers_of 5 groups) ≡ some group.inner)
+    × (group.name ≡ line.name) × (group.parts ≡ length (outers_of 5 groups))
+line_parts line made =
+    let found = bound_some {A = List Group} {B = Group} (every cell_group line.cells)
+        (λ groups. grouped line.name (outers_of 5 groups)) made in
+    let is = grouped_is line.name (outers_of 5 found.0) found.2 in
+    (found.0, found.1, is.0, is.1, is.2)
+
+section_parts : (section : Section) {group : Group} → section_group section ≡ some group →
+    (groups : List Group) × (every line_group section.lines ≡ some groups) × (root (outers_of 6 groups) ≡ some group.inner)
+    × (group.name ≡ section.name) × (group.parts ≡ length (outers_of 6 groups))
+section_parts section made =
+    let found = bound_some {A = List Group} {B = Group} (every line_group section.lines)
+        (λ groups. grouped section.name (outers_of 6 groups)) made in
+    let is = grouped_is section.name (outers_of 6 found.0) found.2 in
+    (found.0, found.1, is.0, is.1, is.2)
+
+pub line_total : (i : ℕ) (line : Line) (group : Group) → line_group line ≡ some group →
+    amount i group.inner ≡ in_line i line
+line_total i line group made =
+    let parts = line_parts line made in
+    let leaves = outers_of 5 parts.0 in
+    built_amount (shape (length leaves)) leaves i parts.2
+    ∙ group_total cell_group 5 i (in_cell i) refl (cell_total i) line.cells parts.1
+
+pub section_total : (i : ℕ) (section : Section) (group : Group) → section_group section ≡ some group →
+    amount i group.inner ≡ in_section i section
+section_total i section group made =
+    let parts = section_parts section made in
+    let leaves = outers_of 6 parts.0 in
+    built_amount (shape (length leaves)) leaves i parts.2
+    ∙ group_total line_group 6 i (in_line i) refl (line_total i) section.lines parts.1
+
+cell_proper : (cell : Cell) (group : Group) → ProperCell cell → cell_group cell ≡ some group →
+    (group.parts < 2 ^ 64) × Sized group.inner
+cell_proper cell group proper made =
+    let leaves = ends_of cell.bookings in
+    let is = grouped_is cell.name leaves made in
+    (rw (is.2 ∙ ends_length cell.bookings) proper.0,
+        built_sized (shape (length leaves)) leaves (ends_sized cell.bookings proper.1) is.0)
+
+line_proper : (line : Line) (group : Group) → ProperLine line → line_group line ≡ some group →
+    (group.parts < 2 ^ 64) × Sized group.inner
+line_proper line group proper made =
+    let parts = line_parts line made in
+    let leaves = outers_of 5 parts.0 in
+    let inner = groups_proper cell_group ProperCell cell_proper line.cells proper.1 parts.1 in
+    (rw (parts.4 ∙ outers_length 5 parts.0 ∙ every_length cell_group line.cells parts.1) proper.0,
+        built_sized (shape (length leaves)) leaves (outers_sized 5 parts.0 inner) parts.2)
+
+section_proper : (section : Section) (group : Group) → ProperSection section → section_group section ≡ some group →
+    (group.parts < 2 ^ 64) × Sized group.inner
+section_proper section group proper made =
+    let parts = section_parts section made in
+    let leaves = outers_of 6 parts.0 in
+    let inner = groups_proper line_group ProperLine line_proper section.lines proper.1 parts.1 in
+    (rw (parts.4 ∙ outers_length 6 parts.0 ∙ every_length line_group section.lines parts.1) proper.0,
+        built_sized (shape (length leaves)) leaves (outers_sized 6 parts.0 inner) parts.2)
+
+good_at : {A : Type 0} (Good : A → Type 0) (xs : List A) (at : ℕ) {x : A} → Each Good xs → get_elem? xs at ≡ some x → Good x
+good_at Good [] at good same = absurd grind_qf
+good_at Good (first ∷ xs) zero {x} good same =
+    let is : first ≡ x = cc in
+    rw is at good.0
+good_at Good (first ∷ xs) (suc at) good same = good_at Good xs at good.1 same
+
+hashed_at : (kind : ℕ) (made : Option (List Group)) {groups : List Group} (input : List ℕ) → made ≡ some groups →
+    HashedLevel kind groups input → HashedAt kind made input
+hashed_at kind made input is here = rw is here
+
+in_cells : (cells : List Cell) (at : ℕ) {cell : Cell} (input : List ℕ) → get_elem? cells at ≡ some cell →
+    HashedCell cell.bookings input → HashedCells cells input
+in_cells [] at input same here = absurd grind_qf
+in_cells (first ∷ cells) zero {cell} input same here =
+    let is : first ≡ cell = cc in
+    inl (rw is here)
+in_cells (first ∷ cells) (suc at) input same here = inr (in_cells cells at input same here)
+
+in_lines : (lines : List Line) (at : ℕ) {line : Line} (input : List ℕ) → get_elem? lines at ≡ some line →
+    HashedAt 5 (every cell_group line.cells) input ⊎ HashedCells line.cells input → HashedLines lines input
+in_lines [] at input same here = absurd grind_qf
+in_lines (first ∷ lines) zero {line} input same here =
+    let is : first ≡ line = cc in
+    inl (rw is here)
+in_lines (first ∷ lines) (suc at) input same here = inr (in_lines lines at input same here)
+
+in_sections : (book : List Section) (at : ℕ) {section : Section} (input : List ℕ) → get_elem? book at ≡ some section →
+    HashedAt 6 (every line_group section.lines) input ⊎ HashedLines section.lines input → HashedSections book input
+in_sections [] at input same here = absurd grind_qf
+in_sections (first ∷ book) zero {section} input same here =
+    let is : first ≡ section = cc in
+    inl (rw is here)
+in_sections (first ∷ book) (suc at) input same here = inr (in_sections book at input same here)
+
+booked_in : (bookings : List Booking) (posts : List Post) (i : ℕ) {post : Post} → BookingsIn bookings posts →
+    get_elem? posts i ≡ some post → get_elem? bookings post.at ≡ some (booking_in post)
+booked_in bookings [] i inside same = absurd grind_qf
+booked_in bookings (first ∷ rest) zero {post} inside same =
+    let is : first ≡ post = cc in
+    rw is at inside.0
+booked_in bookings (first ∷ rest) (suc i) inside same = booked_in bookings rest i inside.1 same
+
+pub posting_stands : (book : List Section) (sealed : Node) → ProperBook book → books_root book ≡ some sealed →
+    (units lines cells : List Part) (posts : List Post) (a b c d : List Node) (u l k p : ℕ)
+    {unit line cell : Part} {post : Post} → get_elem? units u ≡ some unit → get_elem? lines l ≡ some line →
+    get_elem? cells k ≡ some cell → get_elem? posts p ≡ some post → GroupsTrue (some sealed) 7 (length book) units a →
+    GroupsTrue (some unit.inner) 6 unit.parts lines b → GroupsTrue (some line.inner) 5 line.parts cells c →
+    PostingsTrue (some cell.inner) cell.parts posts d →
+    Apart (HashedBook book) (λ input. HashedOpening 7 (length book) units a input ⊎ HashedOpening 6 unit.parts lines b input
+        ⊎ HashedOpening 5 line.parts cells c input ⊎ HashedPosting cell.parts posts d input) →
+    Stands book unit line cell post
+posting_stands book sealed proper made units lines cells posts a b c d u l k p {unit} {line} {cell} {post}
+        at_unit at_line at_cell at_post one two three four apart =
+    let top = bound_some {A = List Group} {B = Node} (every section_group book) (λ groups. root (outers_of 7 groups)) made in
+    let first = level_true section_group 7 (length book) book units a sealed top.1
+        (groups_proper section_group ProperSection section_proper book proper top.1) top.2 refl one
+        (λ x y here there. apart x y (inl (hashed_at 7 (every section_group book) x top.1 here)) (inl there)) u at_unit in
+    let section = first.0 in
+    let section_good = good_at ProperSection book unit.at proper first.1 in
+    let in_unit = section_parts section first.2 in
+    let unit_size : length section.lines ≡ unit.parts =
+        sym (in_unit.4 ∙ outers_length 6 in_unit.0 ∙ every_length line_group section.lines in_unit.1) in
+    let second = level_true line_group 6 unit.parts section.lines lines b unit.inner in_unit.1
+        (groups_proper line_group ProperLine line_proper section.lines section_good.1 in_unit.1) in_unit.2 unit_size two
+        (λ x y here there. apart x y
+            (inr (in_sections book unit.at x first.1 (inl (hashed_at 6 (every line_group section.lines) x in_unit.1 here))))
+            (inr (inl there))) l at_line in
+    let row = second.0 in
+    let row_good = good_at ProperLine section.lines line.at section_good.1 second.1 in
+    let in_row = line_parts row second.2 in
+    let row_size : length row.cells ≡ line.parts =
+        sym (in_row.4 ∙ outers_length 5 in_row.0 ∙ every_length cell_group row.cells in_row.1) in
+    let third = level_true cell_group 5 line.parts row.cells cells c line.inner in_row.1
+        (groups_proper cell_group ProperCell cell_proper row.cells row_good.1 in_row.1) in_row.2 row_size three
+        (λ x y here there. apart x y
+            (inr (in_sections book unit.at x first.1
+                (inr (in_lines section.lines line.at x second.1 (inl (hashed_at 5 (every cell_group row.cells) x in_row.1 here))))))
+            (inr (inr (inl there)))) k at_cell in
+    let held = third.0 in
+    let held_good = good_at ProperCell row.cells cell.at row_good.1 third.1 in
+    let in_held = grouped_is held.name (ends_of held.bookings) third.2 in
+    let inside = four cell.inner refl held.bookings held_good.1 (sym (in_held.2 ∙ ends_length held.bookings)) in_held.0
+        (λ x y here there. apart x y
+            (inr (in_sections book unit.at x first.1
+                (inr (in_lines section.lines line.at x second.1 (inr (in_cells row.cells cell.at x third.1 here))))))
+            (inr (inr (inr there)))) in
+    (section, row, held, first.1, second.1, third.1, booked_in held.bookings posts p inside at_post,
+        in_unit.3, in_row.3, in_held.1, λ i. line_total i row (group_in line) second.2)

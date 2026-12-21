@@ -1239,6 +1239,27 @@ class Guide(Case):
             wrong = [field["difference"] for field in deal["fields"] if not field["agrees"] and field["unit"] == "cr"]
             self.assertEqual(verdict.split(":")[0], f"differs by {wrong[0]}" if wrong else deal["verdict"], reference)
 
+    def test_diagrams(self):
+        read = lambda name: json.loads((EXAMPLES / name).read_text())
+        many = lambda count, word: f"{count} {word}" if int(count) == 1 else f"{count} {word[:-1]}ies" if word.endswith("y") else f"{count} {word}s"
+        seal, lender = read("seal.json"), read("lender-sees.json")["books"]
+        lines = {(unit["name"], line["name"]): line for unit in seal["books"]["opened"] for line in unit["opened"]}
+        cash, loans = lender["opened"][0]["opened"]
+        before_in, before_out, moved_in, moved_out = map(int, cash["opened"][0]["root"][2:])
+        opening = before_in - before_out
+        whole = json.loads(self.ask("--disclose", "paid-1", "--from", "journal.ndjson", "--seal", "seal.json", "--secret", "lantern.secret", folder=EXAMPLES))
+        told = [f"{many(seal['entries'], 'entry')}, {many(seal['postings'], 'posting')}, {many(seal['units'], 'unit')}",
+                *(f'["{unit["name"]}<br/>{many(unit["parts"], "line")}"]' for unit in seal["books"]["opened"]),
+                *(f'{node}["{many(lines["cr", line]["parts"], "cell")}"]' for node, line in (("X1", "asset/cash"), ("X2", "revenue/sales"), ("X3", "undated"))),
+                f"{int(seal['units']) - 1} other units<br/>{many(sum(int(node[1]) for node in lender['shut']), 'posting')}",
+                f"{int(lender['opened'][0]['parts']) - 2} other lines in {len(lender['opened'][0]['shut'])} groups",
+                f"treasury<br/>{opening:,} + {moved_in:,} − {moved_out:,} = {opening + moved_in - moved_out:,}",
+                f'X1["{many(cash["opened"][0]["root"][1], "posting")}"]', f'X2["{many(loans["opened"][0]["root"][1], "posting")}"]',
+                *(f"{int(seal['entries']) - len(read(name)['journal']['entries'])} others<br/>" for name in ("vega-sees.json", "kestrel-sees.json")),
+                f"{whole['journal']['entries'][0]['at']}: paid-1", f"the file brings {('no', 'one', 'two', 'three', 'four', 'five')[len(whole['journal']['shut'])]} grey nodes",
+                f"{many(read('week-1.seal.json')['entries'], 'entry')}", f"{int(seal['entries']) - int(read('week-1.seal.json')['entries'])} entries that became known later"]
+        self.assertEqual([text for text in told if text not in GUIDE.read_text()], [])
+
     def test_texts(self):
         blocks = re.findall(r"```text\n(.*?)```", GUIDE.read_text(), re.S)
         entry = next(block for block in blocks if block.startswith("gaiap-entry/1\n"))
@@ -1258,6 +1279,8 @@ class Guide(Case):
                 source = (ref.ROOT / f"crates/digest/src/{module}.rt").read_text()
                 promises = re.search(rf"^pub fn {name}\(.*?^{{$", source, re.S | re.M).group()
                 self.assertIn("ensures {" if clause == "result" else f"ensures {clause.strip('`')} {{", promises, name)
+        theorem, file = re.search(r"theorem, `(\w+)` in \[\w+\.antt\]\(\.\./([^)]+)\)", GUIDE.read_text()).groups()
+        self.assertIn(f"pub {theorem} : ", (ref.ROOT / file).read_text())
 
 
 def write_examples():

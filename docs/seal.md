@@ -618,6 +618,7 @@ The proofs are in [crates/digest](../crates/digest). They hold for the functions
 | The numbers that a posting holds in a draw are its own ✱ | `tree::ahead` | `before` |
 | Every opened field is the sealed field ✱ | `shown::shown` | result |
 | The hash of a field, entry, posting or part fixes what went in ✱ | `record::field`, `record::entry`, `record::posting`, `record::group` | `only` |
+| What is shown of the books, be it a unit, a line, a balance or a posting, is what was sealed at that place ✱ | `books::groups`, `books::postings` | result |
 | The draw is a function of seal, public value and size | `draw::draw` | result |
 | Drawn numbers are in range and none comes twice | `draw::draw` | `fair` |
 | Enough are drawn | `draw::sample` | result |
@@ -625,10 +626,18 @@ The proofs are in [crates/digest](../crates/digest). They hold for the functions
 
 ✱ Unless two different inputs with the same SHA-256 stand among those that were hashed. This is a hypothesis of the theorem. Nobody has ever shown such a pair.
 
+One more theorem, `posting_stands` in [Whole.antt](../crates/digest/proofs/Whole.antt), joins the four levels of the books:
+
+```mermaid
+flowchart LR
+  A["The checks accept a unit, a line in it,<br/>a balance in that, a posting in that.<br/>Each root is the one named above it."]:::open --> B["The posting stands in the sealed book<br/>in this balance, line and unit"]:::open
+  A --> C["The five sums of the line are the sums<br/>over all postings of that line"]:::open
+  classDef open fill:#d9f2e0,stroke:#2f7d4f,color:#12331f
+```
+
 | Not proven, only tested | How |
 |---|---|
-| Reading files and JSON, and calling the checks in the right order | Every single-bit change of three files, planted lies |
-| The books tree as a whole. Each of its four levels is proven, the walk through them is not. | Random journals against the second reading in Python |
+| Reading files and JSON, calling the checks in the right order, and handing the root of each level of the books to the level above | Every single-bit change of three files, planted lies, random journals against the second reading in Python |
 | The comparison with the statement, and between two books | Weeks worked out by hand, random deals with planted differences |
 | The frame of a gzip file | Python's own packer. The unpacking itself is proven by its authors. |
 | That a hash hides its input | Nobody can prove this today. Salts have 32 bytes. |

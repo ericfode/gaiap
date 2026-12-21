@@ -141,23 +141,23 @@ outer_fits true [] size fit = absurd omega
 outer_fits true (count ∷ rest) size fit = (refl, grind)
 outer_fits false sums size fit = (size, fit)
 
-outers_sized : (kind : ℕ) (book : List Group) → ProperGroups book → AllSized (outers_of kind book)
+pub outers_sized : (kind : ℕ) (book : List Group) → ProperGroups book → AllSized (outers_of kind book)
 outers_sized kind [] _ = tt
 outers_sized kind (one ∷ book) proper =
     let sums = outer_fits (eqb kind 7) one.inner.sums proper.0.1.1 proper.0.1.2 in
     ((hash_size (group_bytes kind one.parts one.inner one.name), sums.0, sums.1), outers_sized kind book proper.1)
 
-outers_length : (kind : ℕ) (book : List Group) → length (outers_of kind book) ≡ length book
+pub outers_length : (kind : ℕ) (book : List Group) → length (outers_of kind book) ≡ length book
 outers_length kind [] = refl
 outers_length kind (_ ∷ book) = ap suc (outers_length kind book)
 
-ends_sized : (book : List Booking) → ProperBookings book → AllSized (ends_of book)
+pub ends_sized : (book : List Booking) → ProperBookings book → AllSized (ends_of book)
 ends_sized [] _ = tt
 ends_sized (one ∷ book) proper =
     ((hash_size (posting_bytes one.salt one.entry one.step one.side one.sums), proper.0.3, proper.0.4),
         ends_sized book proper.1)
 
-ends_length : (book : List Booking) → length (ends_of book) ≡ length book
+pub ends_length : (book : List Booking) → length (ends_of book) ≡ length book
 ends_length [] = refl
 ends_length (_ ∷ book) = ap suc (ends_length book)
 
