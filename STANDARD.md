@@ -1011,7 +1011,7 @@ flowchart LR
 **Inside the group nothing is earned. With friends, everything is shown apart.**
 
 1. Transfers, sales, fees and rent between members cancel. Goods keep the cost the group paid. Only what outsiders took stays as a cost.
-2. An own order filled by an own pilot is a transfer.
+2. An own order filled by an own pilot is a transfer. Keep its price: public counters count it as a sale ([1101]).
 3. Save the name of the other side with every fill. The answer to a trade and the notice of a fill give it. The public list of fills shows both names for about 7 days. The action log does not keep it. Without a name the party is `unknown` ([101]). An exchange is a place, never a party.
 4. For each related party print sales, purchases, loans, balances and goods held. Beside each price print the independent price, or say there is none.
 5. Do the same for all unknown parties together.
@@ -2092,10 +2092,22 @@ sequenceDiagram
 
 **A claim is one number of a report that the public files could confirm or refute.**
 
-1. Each claim has the path of its number in the statement, its period and its sense: equal to, at least, or at most.
+1. Each claim names its number in the statement, its period, its sense (equal to, at least, or at most), and whom it is about by the id in the public file. Names and tags change hands.
 2. The verifier recomputes the sums of [801] first. A report that fails its own sums is not checked further.
 3. A verifier uses public files that anybody can fetch again. It prints their name, build time and hash.
 4. Some pages show only the present, such as the treasury on a faction's page, or only the last days, such as the list of fills. Save them in time. A copy counts when a second party saved the same one.
+5. A public counter counts by its own rules. Where they differ from those of a line, print the number that the counter must show, and the bridge from the line to it. The claim is about that number.
+6. Print no such number if something for the bridge was never recorded. The line itself is then compared, and the verdict rests on the two premises about what the counter counts ([1104]).
+
+| From the line to a counter: what pilots sold on exchanges by their own orders | cr |
+|---|---:|
+| Sales in the report | 90 |
+| Of these by orders of the faction, or not on an exchange. The counter leaves them out | −30 |
+| On an exchange from one member to another. The report cancels them ([317]) | 12 |
+| On an exchange and bought back. The report takes them out ([317] (6)) | 20 |
+| The counter must rise by 90 − 30 + 12 + 20 | 92 |
+
+Compared with 90, this honest report would look false.
 
 ### 1102 · Four verdicts
 
@@ -2146,6 +2158,7 @@ Where there is no verdict, one of two words says why.
 | `joined-dates-true` | A date of joining starts a stay without a break | Both |
 | `names-match` | The public name and the party in the report are the same | Both |
 | `short-lag` | The time stated for a file is right within a stated slack ([1105]) | Both |
+| `private-part-within` | What only the issuer states, such as a row of a bridge ([1101]), lies within the limits it states | Both |
 | `quiet-at-edges` | Nothing that belongs to the claim happened around the ends of the period | One exact amount |
 
 A verifier may add premises of its own. Each gets a name, one sentence and the limits it carries.
@@ -2193,21 +2206,23 @@ flowchart LR
 
 1. The parts sum to the line: 41 + 14 + 5 = 60.
 2. A verdict speaks of a whole number, coverage splits it. The claim of 55 cr is `bounded`, and 41 cr of it are verified.
-3. If the files show more than the line, print how much at least was left out. With 42 to 55 and a line of 40 that is 42 − 40 = 2 cr.
+3. If the files show more than the line and its bridge ([1101]), print how much at least was left out. With 42 to 55 and a line of 40 that is 42 − 40 = 2 cr.
 4. Print the coverage of every line, also where it is zero.
 5. Say for each figure who stands behind it: anyone with the public files, the issuer's sealed entries, a counterparty, or only the issuer.
+6. Move both limits by the bridge of [1101] before you split. With 12 cr sold between members the files would allow 41 − 12 = 29 to 70 − 12 = 58 cr.
 
 ### 1107 · Seal and samples
 
 **The issuer fixes the whole journal with one short number, and can later open single entries without showing the rest.**
 
-1. With each report publish the seal of the journal behind it. Its totals must equal those of the statement.
+1. With each report publish the seal of the journal behind it, in one place that everybody can see. Its totals must equal those of the statement.
 2. Each seal names the one before it and comes with proof that every entry of the old journal is still in the new one. Nothing is erased ([204]), so no old report can be swapped quietly.
-3. A disclosed entry comes with proof that it is under the seal. The format is in [Formats](docs/formats.md).
+3. A disclosed entry comes with its corrections and with proof that they are under the seal. The format is in [Formats](docs/formats.md).
 4. The entries of a sample are drawn from the seal and a public value that appears only after the seal. The issuer cannot choose them.
 5. The size of a sample follows from two numbers that the verifier states: the share of false entries it wants to catch and the confidence.
 6. No entry is drawn twice. Enough are drawn when the chance that all of them are good is at most 1 − confidence, computed in whole numbers.
-7. A seal proves that nothing was changed later. It does not prove that the entries are true or that none is missing.
+7. A draw of entries finds many small lies. For one large lie draw credits of the line: every credit has the same chance, so an entry is drawn as often as it is large.
+8. A seal proves that nothing was changed later. It does not prove that the entries are true or that none is missing.
 
 | To catch 5 % false entries with 95 % confidence | False | Drawn | Chance that all are good |
 |---|---:|---:|---|
@@ -2217,6 +2232,11 @@ flowchart LR
 | Any number | 5 % | 59, or all | Below 5 %, because 19⁵⁹ × 20 ≤ 20⁵⁹ |
 
 The chance is a product with one factor for each entry drawn. With 5 false among 100 it begins 95 ÷ 100, 94 ÷ 99, 93 ÷ 98.
+
+| 1,000 sales, 100,000 cr in all. One of them, 5,000 cr, is false | Drawn | Chance to find it |
+|---|---:|---|
+| Entries | 57 | 57 ÷ 1,000 = 5.7 % |
+| Credits | 59 | Above 95 %, because 5,000 ÷ 100,000 = 5 % of them are false |
 
 ### 1108 · Two parties compare their books
 
@@ -2244,6 +2264,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | Private payments, debts and promises | That all debts are listed | Lenders and partners compare ([1108]) |
 | What goods cost | Profit | A sample of sealed purchases ([1107]) |
 | Who runs which pilot | That the boundary is complete | The roster, and the list of who is left out ([101]) |
+| For whom a pilot placed an order | Whether a sale in the list of fills was the faction's or the pilot's | The bridge of [1101] |
 | What a trip was for | Purposes | Purposes sealed before the work is done ([1001]) |
 | What was never written down | That nothing is missing | The sums of [801], counts, counterparties |
 
@@ -2713,7 +2734,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [806] | none | Fixed length, lowest cash, events after the end | Forward | 100 at the start, 152 at the end, 4 in between |
 | [1001] | Register of work | Standing services, goals before the work, relabeling with a date | Forward | A goal written after the result is always met |
 | [1009] | none | What each member put in, took out and holds | Shown only | A pilot leaves and nobody knows what is theirs |
-| [1100](#1100--verification) | Keep kinds of assurance apart | Claims, verdicts, premises, coverage, seal, matching | Shown only | "Checked" can mean one number or all |
+| [1100](#1100--verification) | Keep kinds of assurance apart | Claims with a bridge to public counters, verdicts, premises, coverage, seal, matching | Shown only | "Checked" can mean one number or all |
 | Annex A | none | Event finder | Forward | Two readers book the same prize ship in two ways |
 | Annex B | none | Chart | Opening, see [107] | See [107] |
 
@@ -2793,6 +2814,8 @@ A group without earlier books starts the same way. Its first report has no compa
 [1007]: #1007--completion-and-close
 [1008]: #1008--rolling-up-without-counting-twice
 [1009]: #1009--members
+[1101]: #1101--claims
+[1104]: #1104--premises-have-names
 [1105]: #1105--the-edges-of-a-period
 [1106]: #1106--coverage
 [1107]: #1107--seal-and-samples

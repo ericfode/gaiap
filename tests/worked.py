@@ -666,6 +666,16 @@ class Reports(Books):
         self.assertEqual([limits[key] for key in ("ceiling", "committed", "charged", "remaining")], [str(cr(amount)) for amount in (100, 30, 45, 25)])
         self.assertEqual(self.holds("payables"), cr(5))
 
+    def test_1101_what_a_public_counter_must_show(self):
+        self.says(1101, "On an exchange and bought back. The report takes them out ([317] (6))")
+        ship = {"lot": "ship-1", "item": "hauler", "amount": str(cr(80))}
+        self.close(event("start", "open", 0, {"balances": [cash(1000)], "plant": [ship]}), buy("a", HOUR, "plate", 10, 100), sell("s", DAY, "plate", 10, 200),
+                   event("b", "buy", 3 * DAY, {"goods": [goods("plate", 10, 210, of="s")], "by": [CASH]}, place="aurora", party="vega"),
+                   sell("t", 4 * DAY, "plate", 5, 90), event("x", "lose", 5 * DAY, {"cause": "raid", "plant": [{"lot": "ship-1"}]}))
+        self.assertEqual([self.earned("sales"), self.earned("casualties")], [cr(90), cr(80)])
+        shown = {row["metric"]: row["amount"] for row in self.statement["public"]}
+        self.settles("D26", [shown["exchange_credits_earned"], shown["ships_lost"]], [str(cr(90 + 200)), "1"])
+
 
 if __name__ == "__main__":
     PROGRAM = str(Path(sys.argv.pop(1)).resolve())

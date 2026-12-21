@@ -15,9 +15,9 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 179 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 32 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 39 |
+| settled | The text decides, and nothing else is missing | 183 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 34 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 40 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
 
@@ -228,6 +228,9 @@ Every command of the public API description of 21 December 2026 was held against
 | C43 | Forty hours of work and no sale are called "quiet" | Leader | Whatever used hours is not quiet. It is a leak | [607] | settled, needs code |
 | C44 | The exchange is named as the buyer, so nobody looks unknown | Reader | An exchange is a place. Without a name the other side is unknown | [317] | settled, needs code |
 | C45 | A friend sells the inputs cheaply, so the purpose pays | Buyer of shares | Cost stays what was paid. The independent price stands beside it | [317], [303] | settled |
+| C46 | One false sale of 5,000 cr hides among 1,000 honest entries | Lender | Draw credits as well as entries. Then it is found as often as it is large | [1107] | settled |
+| C47 | Two readers get two different seals for the same week | Lender | One place for the seal that everybody can see | [1107] | settled |
+| C48 | An entry is shown, and its correction is kept back | Verifier | An entry is shown with its corrections | [1107] | settled |
 
 ## The standard asks, no program can answer
 
@@ -255,6 +258,9 @@ Every command of the public API description of 21 December 2026 was held against
 | P20 | When did a pilot leave? No file says | Verifier | Between the last roster with them and the first without | [1105] | settled |
 | P21 | What does an order still hold? | Implementer | The cost of everything in its open lots | [607] | settled, needs code |
 | P22 | A corrected entry never equals the entry of the other side | Partners | An entry and its corrections are one deal | [1108] | settled |
+| P23 | Public counters also count sales between members and sales bought back, and leave out the faction's own orders. An honest report looks false | Everybody | The report prints the number that the counter must show, and the bridge to it | [1101], [1106] | settled, needs code |
+| P24 | What did one member pay another? The transfer has no price | Verifier | The price is kept with the transfer | [317] | settled, needs a format |
+| P25 | Whom does a claim mean, if tags and names change hands? | Verifier | The id in the public file | [1101] | settled |
 
 ## The leader asks, the report was silent
 
@@ -357,6 +363,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D23 | A buyer nobody classified, `close` | At worst a friend: only out of the third answer of [602] | Out of every answer. So naming nobody is worse than naming a friend. `flow` follows the text, since 950cc97 | [805], [602] | settled, needs code |
 | D24 | The exchange in `examples/ecdysis/reference/policy.py` | A place. The other side is unknown until a record names it | The same, since ee532bb | [317], [101] | settled |
 | D25 | `examples/book`: its event finder and its example of three packages | 125 rows. A lost package costs its cover and at least 100 cr more | 116 rows, nine of them under an older title. `tests/worked.py` runs the nine new ones. The example owes 110 for a cover of 100 | Annex A, [316] | settled, needs code |
+| D26 | `public` in `close` | The number that the counter must show, with the bridge. None if something was never recorded | The line of the report under the counter's name. A sale that was bought back is missing in `exchange_credits_earned`. What a facility made is in `items_crafted`. A ship that was taken and not destroyed is in `ships_lost`, and a lost ship whose name does not start with `ship:` is not | [1101] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

@@ -1047,6 +1047,32 @@ class Examples(Text):
             self.assertEqual((row[0], row[3]), (sense, ", ".join(words)))
         self.has("1110", f'"The claim of 60 is contradicted: the files allow {least} to {greatest}"')
 
+    def test_1101_the_bridge_to_a_counter(self):
+        sales, elsewhere, inside, undone = 90, 30, 12, 20
+        for row in (("From the line to a counter: what pilots sold on exchanges by their own orders", "cr"), ("Sales in the report", sales),
+                    ("Of these by orders of the faction, or not on an exchange. The counter leaves them out", up(-elsewhere)),
+                    ("On an exchange from one member to another. The report cancels them ([317])", inside),
+                    ("On an exchange and bought back. The report takes them out ([317] (6))", undone),
+                    (f"The counter must rise by {sales} − {elsewhere} + {inside} + {undone}", sales - elsewhere + inside + undone)):
+            self.row("1101", *row)
+        self.has("1101", f"Compared with {sales}, this honest report would look false.")
+
+    def test_1101_the_bridge_leads_to_the_counter_in_random_weeks(self):
+        pick, fooled = random.Random(1101), 0
+        for _ in range(2000):
+            line = counter = elsewhere = inside = undone = 0
+            for _ in range(pick.randrange(12)):
+                amount, counted = pick.randrange(1, 100), pick.random() < 0.7
+                deal = pick.choice(("outside", "member", "bought back"))
+                counter += amount * counted
+                line += amount * (deal == "outside")
+                elsewhere += amount * (deal == "outside" and not counted)
+                inside += amount * (deal == "member" and counted)
+                undone += amount * (deal == "bought back" and counted)
+            self.assertEqual(line - elsewhere + inside + undone, counter)
+            fooled += line != counter
+        self.assertGreater(fooled, 1000)
+
     def test_1105_a_file_near_an_edge(self):
         clock = lambda text: int(text[:2]) * 60 + int(text[3:])
         stated, holds, ends, edge = "04:14", "04:00", "04:29", "04:20"
@@ -1119,6 +1145,8 @@ class Examples(Text):
                  f"1. The parts sum to the line: {' + '.join(str(v) for v in parts.values() if v)} = {line}.",
                  f"The claim of {exchange} cr is bounded, and {least} cr of it are verified.", "With 42 to 55 and a line of 40 that is 42 − 40 = 2 cr.")
         self.has("1110", f'"{parts["Verified"]} of {line} cr of sales are verified')
+        inside = 12
+        self.has("1106", f"With {inside} cr sold between members the files would allow {least} − {inside} = {least - inside} to {greatest} − {inside} = {greatest - inside} cr.")
         for stated in range(0, 12):
             for low in range(0, 12):
                 for high in [None, *range(low, 14)]:
@@ -1146,6 +1174,17 @@ class Examples(Text):
         self.row("1107", "Any number", "5 %", f"{size}, or all", f"Below 5 %, because 19{raised(size)} × 20 ≤ 20{raised(size)}")
         self.assertEqual(max(enough(entries)[1] for entries in [*range(1, 600), 5000, 50000]), size)
         self.has("1107", f"With 5 false among 100 it begins {', '.join(f'{95 - i} ÷ {100 - i}' for i in range(3))}.")
+
+    def test_1107_one_large_lie(self):
+        entries, total, lie, drawn = 1000, 100_000, 5_000, 57
+        missed, size = Fraction(1), 0
+        while missed > Fraction(5, 100):
+            missed *= Fraction(total - lie - size, total - size)
+            size += 1
+        self.row("1107", f"{entries:,} sales, {total:,} cr in all. One of them, {lie:,} cr, is false", "Drawn", "Chance to find it")
+        self.row("1107", f"{entries:,} entries", 50, drawn, "Below 5 %")
+        self.row("1107", "Entries", drawn, f"{drawn} ÷ {entries:,} = {drawn * 100 / entries} %")
+        self.row("1107", "Credits", size, f"Above 95 %, because {lie:,} ÷ {total:,} = {lie * 100 // total} % of them are false")
 
     def test_1108_two_books(self):
         ours, theirs = 90, 88

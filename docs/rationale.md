@@ -142,10 +142,11 @@ Everything else in the tables below is work for a program, or for a group that s
 | [1001] | Aim, goal, officer and limit before the work | *Goals written later*: they are always met.<br/>*A purpose guessed from the route*: two orders fly the same route | The register of work, with dates | Optional |
 | [1009] | Each member sees paid in, taken out, holds, is owed | *A ranking by profit*: a scout brings none.<br/>*Nothing*: the first to leave decides what is theirs | Entries by pilot, goods by holder | Nothing |
 | [1100] | Four verdicts, each true in every history that fits the files | *"Verified" as one word*: it could mean one number or all.<br/>*A probability*: nobody knows the odds of a hidden sale.<br/>*Trust in the issuer's data*: then there is nothing to check | The public files around both ends of the period | Two saved files |
+| [1101] | A claim about a counter counts as the counter does. A bridge leads there from the line | *Compare the line itself*: one sale between two members, and an honest report looks false.<br/>*Report what the counter shows*: a group would earn by selling to itself.<br/>*Call it noise*: then every difference is noise | The price of each deal between members, and what was bought back | Nothing. A single pilot has no bridge |
 | [1104] | Every assumption has a name | *Assume silently*: a reader could not say which verdict falls with it | The list of premises | Nothing |
 | [1105] | The file before and the file after each end, with some slack around the stated time | *The nearest file*: up to a day of trades would be missing or too much.<br/>*The stated time as exact*: a sale two minutes earlier would make an honest claim look false | Files on each side, and how wrong their time can be | Close when the file is built |
 | [1106] | Split each amount at the limits the files give | *One verdict for the whole amount*: 55 cr with 41 proven would count as nothing checked.<br/>*Print only what is verified*: nobody sees what could never be checked | The limits of each claim | Nothing |
-| [1107] | One seal for the whole journal, samples drawn later | *Publish the journal*: it shows every route.<br/>*The issuer picks the sample*: it would pick the good ones.<br/>*A fixed share of all entries*: too few of a short journal, too many of a long one | A hash tree with sums | Optional |
+| [1107] | One seal for the whole journal, samples drawn later | *Publish the journal*: it shows every route.<br/>*The issuer picks the sample*: it would pick the good ones.<br/>*A fixed share of all entries*: too few of a short journal, too many of a long one.<br/>*Draw entries only*: one large lie hides among a thousand small sales | A hash tree with sums | Optional |
 | [1108] | Compare by the game's own ids, corrections included | *Compare totals*: two errors can cancel.<br/>*Show each other the books*: costs would leak.<br/>*Count a hidden field as agreed*: the one that differs would be the hidden one | Fill, shipment and loan ids | One message |
 
 </details>
@@ -246,6 +247,7 @@ Some choices are judgment. This evidence would move them.
 [1001]: ../STANDARD.md#1001--responsibility
 [1009]: ../STANDARD.md#1009--members
 [1100]: ../STANDARD.md#1100--verification
+[1101]: ../STANDARD.md#1101--claims
 [1102]: ../STANDARD.md#1102--four-verdicts
 [1103]: ../STANDARD.md#1103--from-files-to-a-verdict
 [1104]: ../STANDARD.md#1104--premises-have-names
