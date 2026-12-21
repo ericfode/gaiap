@@ -154,9 +154,9 @@ explains-beside metric p trust rows one rest secrets explains other near =
             every-map row.sights shown (λ sight shows.
                 (shows.0, λ count seen. counter-beside metric row.who sight.at one more rest refl other ∙ shows.1 count seen))));
     stays = explains.stays;
-    clocks = every-append one.acts rest explains.clocks near;
-    only_this = λ only. every-append one.acts rest (explains.only_this only) (vacuous metric rest other);
-    all_of_this = λ all. every-append one.acts rest (explains.all_of_this all) (vacuous metric rest other);
+    clocks = λ asked. every-append one.acts rest (explains.clocks asked) near;
+    only_this = λ asked only. every-append one.acts rest (explains.only_this asked only) (vacuous metric rest other);
+    all_of_this = λ asked all. every-append one.acts rest (explains.all_of_this asked all) (vacuous metric rest other);
     roster_complete = explains.roster_complete
   }
 

@@ -17,6 +17,10 @@ abbrev pub Every : {A : Type 0} → (A → Type 0) → List A → Type 0
 Every _ [] = ⊤
 Every Holds (x ∷ xs) = Holds x × Every Holds xs
 
+abbrev pub Asked : {A : Type 0} → List A → Type 0
+Asked [] = ⊥
+Asked (_ ∷ _) = ⊤
+
 abbrev pub is_some : {A : Type 0} → Option A → Bool
 is_some None = false
 is_some (Some _) = true
@@ -73,9 +77,11 @@ observe metric history (row ∷ rows) =
 
 pub record Explains (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (history : History) : Type 0 where
   pub shown : observe metric history rows ≡ rows
-  pub stays : (who : ℕ) → Coherent (history.member who)
-  pub clocks : Every (λ act. Near p.slack act.at act.booked) history.acts
-  pub only_this : trust.only_this ≡ true → Every (λ act. act.metric ≡ metric → act.counted ≤ act.claimed) history.acts
-  pub all_of_this : trust.all_of_this ≡ true → Every (λ act. act.metric ≡ metric → act.claimed ≤ act.counted) history.acts
+  pub stays : Asked rows → (who : ℕ) → Coherent (history.member who)
+  pub clocks : Asked rows → Every (λ act. Near p.slack act.at act.booked) history.acts
+  pub only_this : Asked rows → trust.only_this ≡ true
+    → Every (λ act. act.metric ≡ metric → act.counted ≤ act.claimed) history.acts
+  pub all_of_this : Asked rows → trust.all_of_this ≡ true
+    → Every (λ act. act.metric ≡ metric → act.claimed ≤ act.counted) history.acts
   pub roster_complete : trust.roster_complete ≡ true
     → (who at since : ℕ) → history.member who at ≡ Some since → Listed who since rows

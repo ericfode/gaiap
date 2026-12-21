@@ -205,10 +205,10 @@ reached metric p trust rows slots amount fine lower upper =
                 (crew-counts metric p trust member rows 0 slots spare fine agrees))
               (λ r facts. every-map r.sights (every-both r.sights facts.0 facts.1)
                   (λ sight both. (both.0, λ count seen. let reach = both.1 count seen in omega reach))));
-      stays = seats-coherent p trust rows 0 slots fine;
-      clocks = tell-every p trust metric member 0 slots spare kept (λ _ _ _ allowed. allowed.3);
-      only_this = λ only. tell-every p trust metric member 0 slots spare kept (λ _ _ _ allowed _. allowed.4 only);
-      all_of_this = λ all. tell-every p trust metric member 0 slots spare kept (λ _ _ _ allowed _. allowed.5 all);
+      stays = λ _. seats-coherent p trust rows 0 slots fine;
+      clocks = λ _. tell-every p trust metric member 0 slots spare kept (λ _ _ _ allowed. allowed.3);
+      only_this = λ _ only. tell-every p trust metric member 0 slots spare kept (λ _ _ _ allowed _. allowed.4 only);
+      all_of_this = λ _ all. tell-every p trust metric member 0 slots spare kept (λ _ _ _ allowed _. allowed.5 all);
       roster_complete = λ complete who at since here. seats-listed p trust rows 0 who at since complete here
    },
    let fair = every-map slots kept (λ _ facts. facts.0) in

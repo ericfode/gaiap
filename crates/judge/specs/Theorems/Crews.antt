@@ -195,6 +195,15 @@ pub many-none : (metric : ℕ) (p : Period) (least : ℕ) (history : History)
 many-none metric p least history never =
     total-none (many metric p history.member least) history.acts (every-any history.acts) (λ act _. grind (never act))
 
+pub nobody-ceiling : (metric : ℕ) (p : Period) (trust : Trust) (history : History) → trust.roster_complete ≡ true
+    → (least : ℕ) (slots : List Slot) → crew p trust least [] ≡ Ok slots → Enrolled least [] history
+    → Below (ceiling trust slots) (total (many metric p history.member least) history.acts)
+nobody-ceiling metric p trust history complete least slots fine enrolled =
+  let is : slots ≡ [] = grind (fine, complete) in
+  let nothing = many-none metric p least history
+        (λ act lower. let nobody = nobody-after history least enrolled act.who act.at lower in grind nobody) in
+  rw is (omega nothing)
+
 pub crew-ceiling : (metric : ℕ) (p : Period) (trust : Trust) (history : History)
     → Clocks p history.acts → (trust.all_of_this ≡ true → Exhausts metric history.acts) → ((who : ℕ) → Coherent (history.member who))
     → trust.roster_complete ≡ true
@@ -202,10 +211,7 @@ pub crew-ceiling : (metric : ℕ) (p : Period) (trust : Trust) (history : Histor
     → Every (λ r. Every (Shows metric r.who history) r.sights) rows → Enrolled least rows history
     → Below (ceiling trust slots) (total (many metric p history.member least) history.acts)
 crew-ceiling metric p trust history clocks exhausts stays complete [] least slots fine _ enrolled =
-  let is : slots ≡ [] = grind (fine, complete) in
-  let nothing = many-none metric p least history
-        (λ act lower. let nobody = nobody-after history least enrolled act.who act.at lower in grind nobody) in
-  rw is (omega nothing)
+    nobody-ceiling metric p trust history complete least slots fine enrolled
 crew-ceiling metric p trust history clocks exhausts stays complete (r ∷ rows) least slots fine (show, shows) enrolled =
   let split = joins p trust least r rows slots fine in
   let one = split.0 in
@@ -259,9 +265,22 @@ claimed-is metric p history =
 
 pub at_least : (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (slots : List Slot) (history : History)
     → crew p trust 0 rows ≡ Ok slots → Explains metric p trust rows history → floor trust slots ≤ claimed metric p history
-at_least metric p trust rows slots history fine explains =
+at_least metric p trust [] slots history fine explains =
+  let nothing = stranger-floor trust p 0 trust.roster_complete slots (grind fine) in omega nothing
+at_least metric p trust (row ∷ rows) slots history fine explains =
     rw (claimed-is metric p history)
-        (crew-floor metric p trust history explains.clocks explains.only_this explains.stays rows 0 slots fine (observed metric history rows explains.shown))
+        (crew-floor metric p trust history (explains.clocks tt) (explains.only_this tt) (explains.stays tt) (row ∷ rows) 0 slots fine
+            (observed metric history (row ∷ rows) explains.shown))
+
+pub full-ceiling : (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (slots : List Slot) (history : History)
+    → crew p trust 0 rows ≡ Ok slots → Explains metric p trust rows history → trust.roster_complete ≡ true
+    → Below (ceiling trust slots) (total (many metric p history.member 0) history.acts)
+full-ceiling metric p trust [] slots history fine explains complete =
+    nobody-ceiling metric p trust history complete 0 slots fine (λ who at since _ here. explains.roster_complete complete who at since here)
+full-ceiling metric p trust (row ∷ rows) slots history fine explains complete =
+    crew-ceiling metric p trust history (explains.clocks tt) (explains.all_of_this tt) (explains.stays tt) complete (row ∷ rows) 0 slots fine
+        (observed metric history (row ∷ rows) explains.shown)
+        (λ who at since _ here. explains.roster_complete complete who at since here)
 
 pub at_most : (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (slots : List Slot) (history : History)
     → crew p trust 0 rows ≡ Ok slots → Explains metric p trust rows history → Below (ceiling trust slots) (claimed metric p history)
@@ -269,9 +288,7 @@ at_most metric p trust rows slots history fine explains = go trust.roster_comple
   where
     go : (complete : Bool) → trust.roster_complete ≡ complete → Below (ceiling trust slots) (claimed metric p history)
     go true complete =
-      rw (claimed-is metric p history)
-          (crew-ceiling metric p trust history explains.clocks explains.all_of_this explains.stays complete rows 0 slots fine (observed metric history rows explains.shown)
-              (λ who at since _ here. explains.roster_complete complete who at since here))
+      rw (claimed-is metric p history) (full-ceiling metric p trust rows slots history fine explains complete)
     go false incomplete =
       elim (open-ended p trust rows 0 slots incomplete fine) [
           inl free ↦ rw free tt
@@ -317,5 +334,7 @@ crew-honest metric p trust history stays (r ∷ rows) least trouble fails (show,
 
 pub conflict : (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (trouble : Trouble) (history : History)
     → crew p trust 0 rows ≡ Err trouble → Explains metric p trust rows history → Refused trouble
-conflict metric p trust rows trouble history fails explains =
-    crew-honest metric p trust history explains.stays rows 0 trouble fails (observed metric history rows explains.shown)
+conflict _ _ _ [] _ _ fails _ = absurd (grind fails)
+conflict metric p trust (row ∷ rows) trouble history fails explains =
+    crew-honest metric p trust history (explains.stays tt) (row ∷ rows) 0 trouble fails
+        (observed metric history (row ∷ rows) explains.shown)
