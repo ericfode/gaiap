@@ -40,7 +40,7 @@ unpack() {
     rm "$pack"
   done
   if [ -d $work/src ]; then
-    find $work/src -maxdepth 1 -name '*.antt' -printf 'pub mod %f\n' | sed 's/\.antt$//' | grep -vx 'pub mod Lib' | sort > build/modules
+    find $work/src -maxdepth 1 -name '*.antt' ! -name Lib.antt -printf 'pub mod %f\n' | sed 's/\.antt$//' > build/modules
     sort -u build/modules $work/src/Lib.antt > build/modules.new
     mv build/modules.new $work/src/Lib.antt
   fi
