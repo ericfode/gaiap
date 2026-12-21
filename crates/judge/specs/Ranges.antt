@@ -31,3 +31,17 @@ lifted (Some amount) = Some (pos amount)
 
 abbrev pub Spans : Range → (low : ℕ) (high : Option ℕ) → Type 0
 Spans range low high = (range.low ≡ Some (pos low)) × (range.high ≡ lifted high)
+
+abbrev pub anything : Range
+anything = record { low = None; high = None }
+
+abbrev pub Adds : Range → Range → ℤ → Type 0
+Adds one other amount = (first second : ℤ) × Holds one first × Holds other second × (amount ≡ first +ℤ second)
+
+abbrev pub joined : Option ℤ → Option ℤ → Option ℤ
+joined None _ = None
+joined (Some _) None = None
+joined (Some one) (Some other) = Some (one +ℤ other)
+
+abbrev pub Close : ℤ → Type 0
+Close amount = (pos 0 -ℤ LIMIT ≤ℤ amount +ℤ pos 1) × (amount ≤ℤ LIMIT +ℤ pos 1)
