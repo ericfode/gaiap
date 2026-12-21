@@ -26,7 +26,7 @@
 {"at":"2026-11-08T10:00:00Z","kind":"mine","by":"pilot-2","item":"iron_ore","units":500,"place":"quarry"}
 {"at":"2026-11-08T12:00:00Z","kind":"fill","seller":"pilot-3","buyer":"vega","item":"steel_plate","quantity":10,"price":210,"place":"borealis","waiting":"sell","for":"faction"}
 {"at":"2026-11-09T09:00:00Z","kind":"battle","place":"system-4","category":"pirate","sides":[{"names":["kestrel","Rook"]},{"names":["pilot-1","pilot-4"],"faction":"lantern"}],"players":["pilot-1","pilot-4"],"destroyed":["Rook","kestrel"],"winner":2,"damage":{"pilot-1":205,"pilot-4":150},"kills":{"pilot-1":"pirates_destroyed","pilot-4":"pirates_destroyed"},"seconds":200}
-{"at":"2026-11-09T14:00:00Z","kind":"fill","seller":"pilot-1","buyer":"vega","item":"water","quantity":3,"price":1500,"place":"aurora","waiting":"sell"}
+{"at":"2026-11-09T14:00:00Z","kind":"fill","seller":"pilot-1","buyer":"vega","item":"water","quantity":3,"price":1500,"place":"aurora","waiting":"sell","missing":["credits_earned"]}
 {"at":"2026-11-10T08:00:00Z","kind":"rename","by":"pilot-5","to":"pilot-6"}
 {"at":"2026-11-10T10:00:00Z","kind":"craft","by":"pilot-3","item":"steel_plate","units":60,"place":"foundry"}
 {"at":"2026-11-11T09:00:00Z","kind":"fill","seller":"pilot-1","buyer":"vega","item":"water","quantity":1,"price":1500,"place":"aurora","waiting":"sell"}

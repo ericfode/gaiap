@@ -27,12 +27,12 @@ gantt
 | `activity.ndjson` | What really happened, 33 events. The only source of every number. |
 | `2026-11-*/` | One folder per build: manifest, players, factions, achievements, battles |
 | `saved/fills.json` | The live page of posted fills as saved on 10 November at 00:20 |
-| `claims.json` | Sixteen claims of a careless statement, with the truth and the verdict to reach |
+| `claims.json` | Seventeen claims of a careless statement, with the truth and the verdict to reach |
 | `make.py` | Writes the files from the log. `--check` compares the committed ones with it. |
 
 ## The claims
 
-Amounts of credits are centi-credits. "Allowed" is what the files leave possible. The floor of 171 comes from an unlock: `pilot-3` reached 10,000 items on 5 November, so the counter stood at 9,999 or less when that day began. Without it the floor would be 120.
+Amounts of credits are centi-credits. "Allowed" is what the files leave possible. The floor of 171 comes from an unlock: `pilot-3` reached 10,000 items on 5 November, so the counter stood at 9,999 or less when that day began. Without it the floor would be 120. The purchase from Kestrel is pinned from two sides: the posted fill is the floor, and the rise of Kestrel's own counter is the ceiling.
 
 | Claim | Period | Says | True | Allowed | Verdict |
 |---|---|---:|---:|---|---|
@@ -44,11 +44,12 @@ Amounts of credits are centi-credits. "Allowed" is what the files leave possible
 | Items crafted | from 5 November | 320 | 320 | 171 to 380 | bounded |
 | Ore mined | week | 370 | 370 | 120 to 910 | bounded |
 | Members' own exchange sales | week | 1,420,000 | 1,420,000 | 300,000 to 1,690,000 | bounded |
+| Income besides the exchange | week | 90,000 | 90,000 | 90,000 to 1,330,000 | bounded |
 | All sales | week | 1,630,000 | 1,630,000 | 1,630,000 or more | bounded |
 | Trades | week | 3 | 3 | 1 to 5 | bounded |
 | Ships lost | week | 2 | 2 | 2 | verified |
 | Ships lost in battles | week | 1 | 1 | 1 | verified |
-| Bought from Kestrel | week | 100,000 | 100,000 | 0 to 100,000 | bounded |
+| Bought from Kestrel | week | 100,000 | 100,000 | 100,000 | verified |
 | Stations at the end | week | 3 | 3 | 3 | verified |
 | Members at the end | week | 4 | 4 | 4 | verified |
 | Closing cash | week | 1,520,000 | not in the log | 0 or more | undetermined |
@@ -64,6 +65,7 @@ Amounts of credits are centi-credits. "Allowed" is what the files leave possible
 | A pirate crew member named `kestrel` is destroyed on 9 November | The carrier Kestrel lost a ship |
 | `pilot-5` loses a second ship in an uncharted system on 6 November | The battle list shows one loss, so the claim of two is a lie |
 | `pilot-3` sells plates for the faction on 8 November | The counters show less than the statement, so the statement is a lie |
+| A sale of `pilot-1` on 9 November reaches `exchange_credits_earned` but not `credits_earned` | Take one counter off the other: the members earned less than nothing besides the exchange, so the mission is a lie |
 | Seven deals name a member, but only three were that member's instant order | Four trades are missing from the counter |
 
 ## Run it

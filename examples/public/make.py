@@ -19,8 +19,7 @@ FLIGHT = {"jumps": "jumps_completed", "distance": "distance_traveled", "seconds"
           "docks": "times_docked", "systems": "systems_explored"}
 MANAGER = "station_mgr_"
 WEEK = 7 * 86_400
-WEIGHTS = {"credits_earned": {"credits_earned": 100}, "exchange_credits_earned": {"exchange_credits_earned": 100},
-           "other_income": {"credits_earned": 100, "exchange_credits_earned": -100}}
+CREDITS = {"exchange_credits_earned"}
 
 
 def clock(text):
@@ -71,7 +70,7 @@ def counted(event):
     elif kind == "fill":
         value, own = event["quantity"] * event["price"], event.get("for") != "faction"
         instant = event["buyer" if event["waiting"] == "sell" else "seller"]
-        if own:
+        if own and "credits_earned" not in event.get("missing", []):
             yield event["seller"], "credits_earned", value
         if own and not event["seller"].startswith(MANAGER):
             yield event["seller"], "exchange_credits_earned", value
@@ -266,9 +265,11 @@ def true_amount(claim, world, events):
                 total += 100 * event["quantity"] * event["price"] * named
             elif metric == "battle_losses" and event["kind"] == "battle":
                 total += sum(ours(name) for name in event["players"] if name in event["destroyed"])
+            elif metric == "other_income":
+                total += 100 * event.get("reward", 0) * ours(event.get("by"))
             else:
-                total += sum(WEIGHTS.get(metric, {metric: 1}).get(counter, 0) * n
-                             for who, counter, n in counted(event) if ours(who))
+                total += sum(n * (100 if metric in CREDITS else 1)
+                             for who, counter, n in counted(event) if counter == metric and ours(who))
         galaxy.apply(event)
     lantern = next(f for f in galaxy.factions if f["key"] == "lantern")
     return {"stations": len(lantern["stations"]), "members": len(lantern["members"])}.get(metric, total)

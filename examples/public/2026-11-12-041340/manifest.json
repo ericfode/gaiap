@@ -22,7 +22,7 @@
       "url": "https://feed.example/public/v1/2026-11-12-041340/players.ndjson.gz",
       "rows": 13,
       "bytes": 1161,
-      "sha256": "1b74184f67e3bd63786a5909251499d67462ab359ab2be5f1eaf7008da9d480c"
+      "sha256": "aec530cc78d1c9fd54afcd6cb932e57e111065bf1fe23f76dd62ad20029e96cc"
     },
     {
       "name": "factions",

@@ -179,18 +179,25 @@ def clock_ms(text):
     return int(whole.timestamp()) * 1000 + int((text[20:-1] + "000")[:3])
 
 
-def unpack(entry, data):
-    need(len(data) == entry["bytes"] and hashlib.sha256(data).hexdigest() == entry["sha256"],
-         "file differs from its manifest entry")
-    text = gzip.decompress(data)
-    need(text.endswith(b"\n") and text.count(b"\n") == entry["rows"], "row count differs from the manifest")
-    return [json.loads(line) for line in text.splitlines()]
+class Rows:
+    def __init__(self, entry, data):
+        need(len(data) == entry["bytes"] and hashlib.sha256(data).hexdigest() == entry["sha256"],
+             "file differs from its manifest entry")
+        self.count, self.data = entry["rows"], data
+
+    def __iter__(self):
+        read = 0
+        with gzip.GzipFile(fileobj=io.BytesIO(self.data)) as source:
+            for read, line in enumerate(source, 1):
+                need(line.endswith(b"\n"), "the last row is cut off")
+                yield json.loads(line)
+        need(read == self.count, "row count differs from the manifest")
 
 
 def assemble(manifest, read, months):
     entries = {f["name"]: f for f in manifest["files"]}
-    rows = {name: unpack(entries[name], read(name + ".ndjson.gz")) for name in NIGHTLY}
-    shards = {b["month"]: unpack(b, read(f"battles/{b['month']}.ndjson.gz"))
+    rows = {name: list(Rows(entries[name], read(name + ".ndjson.gz"))) for name in NIGHTLY}
+    shards = {b["month"]: Rows(b, read(f"battles/{b['month']}.ndjson.gz"))
               for b in manifest["battles"] if months is None or b["month"] in months}
     clocks = ([p["created_at"] for p in rows["players"]] + [u["earned_at"] for u in rows["player_achievements"]]
               + [m["joined_at"] for f in rows["factions"] for m in f["members"]])
@@ -232,19 +239,27 @@ def player_facts(build, found):
     need(len(build["players"]) == build["rows"]["players"], "a pilot name appears twice")
     need(sum(map(len, held.values())) == build["rows"]["player_achievements"], "an unlock appears twice")
     need(set(held) <= set(build["players"]) and set().union(*held.values()) <= known, "unlock of an unknown name or goal")
-    need(all(MOMENT.fullmatch(at) for mine in held.values() for at in mine.values()), "unlock without a clock")
+    clocks = [at for mine in held.values() for at in mine.values()]
+    need(all(map(MOMENT.fullmatch, clocks)), "unlock without a clock")
+    found["unlocks"] = len(clocks)
+    found["unlocks_of_the_first_batch"] = sum(at < UNLOCKS_DATED_FROM for at in clocks)
+    twins = Counter(p["created_at"] for p in build["players"].values())
+    found["rows_that_share_created_at"] = sum(count for count in twins.values() if count > 1)
     for name, row in build["players"].items():
         stats, mine = row["stats"], held.get(name, {})
         need(name and SECOND.fullmatch(row["created_at"]) and type(row["empire"]) is str, "player field missing")
         need(sorted(stats) == list(STATS) and all(type(v) is int and v >= 0 for v in stats.values()), "bad counter")
         need(row["achievements_earned"] == len(mine), "unlock count differs from the unlock rows")
         need(all(stats[small] <= stats[large] for small, large in AT_MOST), "a counter exceeds one it is part of")
+        need((stats["systems_explored"] == 0) == bool(GAME_RUN.match(name)), "a pilot without a system")
         if GAME_RUN.match(name):
+            need(not name.startswith("station_mgr_") or not stats["exchange_credits_earned"], "a manager with own sales")
             found["game_run_accounts"] += 1
             continue
         found["pilots"] += 1
-        found["exchange_above_earned"] += stats["exchange_credits_earned"] > stats["credits_earned"]
-        need(stats["systems_explored"] >= 1, "a pilot without a system")
+        above = stats["exchange_credits_earned"] > stats["credits_earned"]
+        found["exchange_above_earned"] += above
+        found["exchange_above_earned_created_since_july"] += above and row["created_at"] >= "2026-07"
         for goal, (counter, reach) in REACH.items():
             need(goal not in known or (goal in mine) == (stats[counter] >= reach), f"{goal} disagrees with {counter}")
 
@@ -261,29 +276,54 @@ def faction_facts(build, found):
         need(all(s["id"] and s["name"] and s["system_id"] for s in row["stations"]), "station field missing")
         listed += [(m["username"], row["tag"]) for m in members]
         stations += [s["id"] for s in row["stations"]]
-        found["treasury_filled_in"] += row["treasury"] != 0
+        found["treasury_allies_or_enemies_filled_in"] += any(row[field] for field in ("treasury", "allies", "enemies"))
         found["last_seen_is_joined"] += sum(m["last_seen"][:19] == m["joined_at"][:19] for m in members)
     need(len({f["id"] for f in build["factions"]}) == len(build["factions"]), "a faction appears twice")
+    wars = {(f["tag"], w["target_tag"]): (w["our_kills"], w["their_kills"], w["aggressor"]) for f in build["factions"] for w in f["wars"]}
+    need(all(wars.get((b, a)) == (theirs, ours, not first) for (a, b), (ours, theirs, first) in wars.items()),
+         "the two rows of a war disagree")
     need(len(set(listed)) == len(listed) and len(set(stations)) == len(stations), "a member or station appears twice")
     tagged = {(n, p["faction"]["tag"]) for n, p in build["players"].items() if "faction" in p}
-    found.update(factions=len(build["factions"]), members=len(listed), stations=len(stations),
+    found.update(factions=len(build["factions"]), members=len(listed), stations=len(stations), war_rows=len(wars),
                  roster_differences=len(tagged ^ set(listed)))
 
 
+def second_of_month(text):
+    return ((int(text[8:10]) * 24 + int(text[11:13])) * 60 + int(text[14:16])) * 60 + int(text[17:19])
+
+
 def battle_facts(build, found):
+    home = {name: row["faction"]["tag"] for name, row in build["players"].items() if "faction" in row}
     for month, rows in build["battles"].items():
-        need(len({r["battle_id"] for r in rows}) == len(rows), "a battle appears twice")
-        need(all(a["ended_at"] <= b["ended_at"] for a, b in zip(rows, rows[1:])), "battles out of order")
+        known, last, longest = set(), None, 0
         for row in rows:
-            sides = {side["side_id"]: side["participants"] for side in row["sides"]}
-            present = {name for names in sides.values() for name in names}
-            need(HEX.fullmatch(row["battle_id"]) and row["ended_at"].startswith(month), "battle in the wrong month")
-            need(row["status"] == "completed" and row["system_id"], "battle field missing")
-            need(row["participant_count"] == sum(map(len, sides.values())), "participants miscounted")
-            need(row["winning_side"] == -1 or row["winning_side"] in sides, "unknown winner")
-            found["battles"] += 1
-            found["battles_with_unlisted_pilots"] += not set(row.get("player_names", [])) <= present
-            found["pilot_losses"] += len(set(row.get("destroyed_names", [])) & set(row.get("player_names", [])))
+            need(SECOND.fullmatch(row["ended_at"]) and row["ended_at"].startswith(month), "battle in the wrong month")
+            now = second_of_month(row["ended_at"])
+            need(last is None or last <= now, "battles out of order")
+            found[f"{month}_from"] = found[f"{month}_from"] or row["ended_at"]
+            longest, last = max(longest, now - (now if last is None else last)), now
+            need(HEX.fullmatch(row["battle_id"]) and row["battle_id"] not in known, "a battle appears twice")
+            known.add(row["battle_id"])
+            battle_fact(row, home, found)
+        found[f"{month}_to"], found[f"{month}_longest_gap_minutes"] = row["ended_at"], longest // 60
+
+
+def battle_fact(row, home, found):
+    sides = {side["side_id"]: side["participants"] for side in row["sides"]}
+    pilots, destroyed = set(row.get("player_names", [])), row.get("destroyed_names", [])
+    need(row["status"] == "completed" and row["system_id"], "battle field missing")
+    need(row["participant_count"] == sum(map(len, sides.values())), "participants miscounted")
+    need(row["winning_side"] == -1 or row["winning_side"] in sides, "unknown winner")
+    need(pilots <= {name for names in sides.values() for name in names}, "a pilot on no side")
+    lost = [name for name in destroyed if name in pilots]
+    need(len(lost) == len(set(lost)), "a pilot lost two ships in one battle")
+    found["battles"] += 1
+    found["battles_where_ships_and_names_differ"] += row["ships_destroyed"] != len(destroyed)
+    found["pilot_losses"] += len(lost)
+    for side in row["sides"]:
+        if len(side["participants"]) == 1 and side["participants"][0] in pilots & home.keys():
+            found["lone_members"] += 1
+            found["lone_members_under_todays_tag"] += side.get("faction_tag") == home[side["participants"][0]]
 
 
 def facts(build):
@@ -359,6 +399,10 @@ def pilot_at(builds, place, names):
     return {"username": None, "stats": UNBORN} if clock_ms(created) > builds[place]["newest"] else None
 
 
+def amount_in(row, metric):
+    return sum(n * row["stats"][counter] for counter, n in WEIGHTS.get(metric, {metric: 1}).items())
+
+
 def span(counts, marks, start, end, stays, dated):
     bottom, first, final, top = counts
     ahead = marks if dated else []
@@ -380,14 +424,13 @@ def counter_range(builds, joined, names, claim, quiet):
     upper = min((p for p in (gone, after_end) if p is not None), default=None)
     places = (early, late, last, upper)
     rows = [None if p is None else pilot_at(builds, p, names) for p in places]
-    weights = WEIGHTS.get(claim["metric"], {claim["metric"]: 1})
-    counts = [row and sum(n * row["stats"][c] for c, n in weights.items()) for row in rows]
+    counts = [row and amount_in(row, claim["metric"]) for row in rows]
     leaves = gone is not None and gone == upper
     marks, dated = crossings(builds, places, rows, claim["metric"])
     low, high = span(counts, marks, start, end, not leaves, dated)
     leans = {"unlock-marks-the-crossing"} if (low, high) != span(counts, [], start, end, True, True) else set()
     if high != 0:
-        leans |= {"one-moment"} if leaves or len(weights) > 1 else set()
+        leans |= {"one-moment", "sales-in-both"} if claim["metric"] == "other_income" else {"one-moment"} if leaves else set()
         leans |= {"same-pilot-new-name"} if len({row["username"] for row in rows if row} - {None}) > 1 else set()
     return low, high, leans
 
@@ -402,11 +445,10 @@ def crossings(builds, places, rows, metric):
     return marks, row["created_at"] >= UNLOCKS_DATED_FROM
 
 
-def apart(whole, part):
-    low, high, floor, ceiling = whole
-    least, most, part_floor, part_ceiling = part
-    leans = floor | ceiling | part_floor | part_ceiling
-    return 0 if most is None else max(0, low - most), None if high is None else high - least, leans, leans
+def income_range(builds, joined, names, claim, quiet):
+    earned, sold = (counter_range(builds, joined, names, claim | {"metric": counter}, quiet)
+                    for counter in ("credits_earned", "exchange_credits_earned"))
+    return 0 if sold[1] is None else max(0, earned[0] - sold[1]), earned[1], earned[2] | sold[2]
 
 
 def crew_at(builds, claim, named, at):
@@ -436,12 +478,12 @@ def loss_range(seen, claim):
     return low, high if whole else None
 
 
-def posted_sales(seen, claim):
-    total = 0
+def posted(seen, claim, ours, other=None):
+    total, theirs = 0, {"seller_name": "buyer_name", "buyer_name": "seller_name"}[ours]
     for row in seen["fills"]:
         at = clock_ms(row["timestamp"])
-        if int(claim["fromMs"]) <= at < int(claim["toMs"]):
-            total += 100 * row["total"] * crew_at(seen["builds"], claim, {row["seller_name"]}, at)[0]
+        if int(claim["fromMs"]) <= at < int(claim["toMs"]) and other in (None, row[theirs]):
+            total += 100 * row["total"] * crew_at(seen["builds"], claim, {row[ours]}, at)[0]
     return total
 
 
@@ -460,11 +502,13 @@ def list_range(builds, claim, quiet):
 
 
 def crew_range(builds, claim, quiet):
-    parts = [counter_range(builds, joined, names, claim, quiet)
+    apart = claim["metric"] == "other_income" and not quiet
+    parts = [(income_range if apart else counter_range)(builds, joined, names, claim, quiet)
              for joined, names in spells(builds, claim["subject"].partition(":")[2])]
     lows, highs, leans = zip((0, 0, set()), *parts)
     shared = set().union(*leans) | {"quiet-at-edges" if quiet else "short-lag"}
-    return (sum(lows), None if None in highs else sum(highs), shared | {"counter-counts-only-this"},
+    floor = {"counter-counts-only-this"} | ({"counter-counts-all-of-this"} if apart else set())
+    return (sum(lows), None if None in highs else sum(highs), shared | floor,
             shared | {"counter-counts-all-of-this", "roster-complete"})
 
 
@@ -481,13 +525,12 @@ def allowed(seen, claim, quiet):
         names = {place: other for place, build in enumerate(builds) if other in build["players"]}
         sold = claim | {"metric": "exchange_credits_earned"}
         _, high, leans = counter_range(builds, 0, names, sold, quiet)
-        return 0, high, set(), leans | {"counter-counts-all-of-this", edge}
+        named = posted(seen, claim, "buyer_name", other)
+        return named, high, {"books-cover-members"}, leans | {"counter-counts-all-of-this", edge}
     if metric == "sales":
         counted, _, floor, _ = crew_range(builds, claim | {"metric": "exchange_credits_earned"}, quiet)
-        named = posted_sales(seen, claim)
+        named = posted(seen, claim, "seller_name")
         return max(counted, named), None, {"books-cover-members"} | (floor if counted > named else set()), set()
-    if metric == "other_income" and not quiet:
-        return apart(*(crew_range(builds, claim | {"metric": counter}, quiet) for counter in WEIGHTS[metric]))
     if metric in STATS or metric in WEIGHTS:
         return crew_range(builds, claim, quiet)
     return 0, None, set(), set()
@@ -517,6 +560,12 @@ def check_claims(seen, claims):
         need((word == "contradicted") == (claim["truth"] not in (None, claim["amount"])), f"{claim['id']}: wrong verdict")
 
 
+def stats_at(acts, opening, counted, sold):
+    rose = lambda until, *kinds: sum(n for at, n, kind in acts if at <= until and kind in kinds)
+    return UNBORN | {"ore_mined": opening + rose(counted, "reward", "sale", "half"),
+                     "credits_earned": rose(counted, "reward", "sale"), "exchange_credits_earned": rose(sold, "sale", "half")}
+
+
 def random_history(rng):
     clock = lambda low, high: rng.randrange(low // 1000, high // 1000) * 1000
     day = lambda number: 1_793_491_200_000 + number * 86_400_000
@@ -527,36 +576,41 @@ def random_history(rng):
     near = lambda: rng.choice(reads) + rng.choice([clock(-120_000, 240_000), clock(-900_000, 420_000)])
     start, end = sorted(rng.choice([rng.choice(builds)["built"], near(), clock(day(3), day(13))]) for _ in range(2))
     born = [clock(day(0), day(9)), clock(day(0), day(9)), clock(day(-240), day(-200))]
-    truth, calm, fair = 0, True, start < end
+    metric, kinds = rng.choice(("ore_mined", "other_income")), rng.choice((("reward", "sale"), ("reward", "sale", "half")))
+    truth, calm, fair = 0, metric == "ore_mined" or "half" not in kinds, start < end
     for number in range(rng.randrange(1, 5)):
         created = rng.choice(born)
         joined = clock(max(created, day(-9)), day(12))
         left = rng.choice([day(14), clock(joined + 1000, day(13) + 1000)])
         renamed = rng.choice([day(14), clock(max(created, day(0)) + 1000, day(13))])
         times = [rng.choice([clock(day(0), day(13)), near()]) for _ in range(9)]
-        acts = sorted((max(created, at), rng.randrange(1, 40)) for at in times)
+        acts = sorted((max(created, at), rng.randrange(1, 40), rng.choice(kinds)) for at in times)
         opening = 0 if created > builds[0]["newest"] else 10_000 - rng.randrange(1, 150)
-        crossed = [at for place, (at, _) in enumerate(acts) if opening + sum(n for _, n in acts[:place + 1]) >= 10_000]
+        crossed = [at for at, _, _ in acts if stats_at(acts, opening, at, at)["ore_mined"] >= 10_000]
         unlocked = [at + clock(0, 90_000_000) * (created < day(-1)) for at in crossed[:1]]
-        truth += sum(n for at, n in acts if max(start, joined) <= at < min(end, left))
+        worth = {"reward": 100, "sale": 0, "half": 0} if metric == "other_income" else dict.fromkeys(kinds, 1)
+        truth += sum(n * worth[kind] for at, n, kind in acts if max(start, joined) <= at < min(end, left))
         fair &= max(start, joined) >= min(end, left) or any(joined <= b["read"] < left for b in builds)
         for build in builds:
             if created > build["newest"]:
                 continue
             name = f"pilot-{number}" + "-new" * (build["read"] >= renamed)
             counted = rng.choice([build["read"], clock(build["newest"] - LAG_MS + 1000, build["built"] + 1000)])
-            amount = opening + sum(n for at, n in acts if at <= counted)
+            sold = rng.choice([counted, counted, clock(build["newest"] - LAG_MS + 1000, build["built"] + 1000)])
+            first, last = min(counted, sold), max(counted, sold)
             if unlocked and unlocked[0] <= build["read"]:
                 build["held"][name] = {"prospector_i": text(unlocked[0])}
-            build["players"][name] = {"username": name, "created_at": text(created), "stats": UNBORN | {"ore_mined": amount}}
+            build["players"][name] = {"username": name, "created_at": text(created),
+                                      "stats": stats_at(acts, opening, counted, sold)}
             if joined <= build["read"] < left:
                 build["crew"].append({"username": name, "joined_at": text(joined)})
-            fair &= not min(counted, build["read"]) <= left <= max(counted, build["read"])
-            calm &= build["built"] not in (start, end) or all(at <= counted or at >= build["built"] for at, _ in acts)
+            fair &= not min(first, build["read"]) <= left <= max(last, build["read"])
+            calm &= build["built"] not in (start, end) or all(at <= first or at >= build["built"] for at, _, _ in acts)
+            calm &= metric == "ore_mined" or all(at <= first or at > last for at, _, _ in acts)
     for build in builds:
         build["factions"] = [{"id": "lantern", "name": "Lantern", "members": build["crew"], "stations": []}]
     fair &= all(a["built"] < b["newest"] for a, b in zip(builds, builds[1:]))
-    claim = {"metric": "ore_mined", "subject": "faction:lantern", "fromMs": str(start), "toMs": str(end)}
+    claim = {"metric": metric, "subject": "faction:lantern", "fromMs": str(start), "toMs": str(end)}
     return ({"builds": builds, "fills": [], "longestGapMs": 0}, claim, truth, calm) if fair else None
 
 
@@ -581,7 +635,7 @@ def hasty_rule(seen, claim):
 
 
 def board_rule(seen, claim):
-    first, last = (sum(build["players"][member["username"]]["stats"][claim["metric"]]
+    first, last = (sum(amount_in(build["players"][member["username"]], claim["metric"])
                        for row in build["factions"] for member in row["members"])
                    for build in (seen["builds"][0], seen["builds"][-1]))
     return weigh(int(claim["amount"]), 0, max(0, last - first), set(), set())
@@ -595,6 +649,8 @@ MISTAKES = (
     ("span", "at < end and stays", "at < end"),
     ("span", "reach - 1 for at, reach in ahead if at > start", "reach - 2 for at, reach in ahead if at > start"),
     ("span", "marks if dated else []", "marks"),
+    ("income_range", "sold[1]), earned[1]", "sold[1]), earned[1] and earned[1] - sold[0]"),
+    ("income_range", "earned[0] - sold[1]", "earned[0] - sold[0]"),
 )
 
 
@@ -648,7 +704,10 @@ def check_planted(seen, claims):
         spoil(spoiled)
         refused(lambda: between(builds[0], spoiled), words)
     entry = {"rows": 1, "bytes": 3, "sha256": hashlib.sha256(b"abc").hexdigest()}
-    refused(lambda: unpack(entry, b"abd"), "differs from its manifest")
+    refused(lambda: Rows(entry, b"abd"), "differs from its manifest")
+    packed = gzip.compress(b"{}\n{}\n")
+    entry = {"rows": 3, "bytes": len(packed), "sha256": hashlib.sha256(packed).hexdigest()}
+    refused(lambda: list(Rows(entry, packed)), "row count differs")
     for rule in (hasty_rule, board_rule):
         refused(lambda: check_histories(rule, 8000), "claim was")
     for mistake in MISTAKES:
@@ -668,6 +727,7 @@ def check_invented():
     seen = {"builds": [saved_build(folder) for folder in folders], "longestGapMs": int(book["longestGapMs"]),
             "fills": json.loads((INVENTED / "saved/fills.json").read_text(encoding="utf-8"))["fills"]}
     for build in seen["builds"]:
+        build["battles"] = {month: list(rows) for month, rows in build["battles"].items()}
         facts(build)
     for old, new in zip(seen["builds"], seen["builds"][1:]):
         between(old, new)
