@@ -1,3 +1,4 @@
+pub mod Claims
 pub mod Hidden
 pub mod History
 pub mod Posts
@@ -11,6 +12,7 @@ pub mod Verdicts
 pub mod Evidence
 pub mod Secrets
 
+pub from Claims use *
 pub from Hidden use *
 pub from History use *
 pub from Posts use *

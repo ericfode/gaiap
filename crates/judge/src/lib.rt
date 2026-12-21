@@ -1,7 +1,9 @@
 #![targets("x86_64-linux")]
 #![total]
 
+mod claims;
 mod evidence;
+mod names;
 mod posts;
 mod premises;
 mod range;

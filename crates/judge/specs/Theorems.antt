@@ -6,6 +6,7 @@ pub mod Joint
 pub mod Lists
 pub mod Posts
 pub mod Premises
+pub mod Private
 pub mod Ranges
 pub mod Regions
 pub mod Rows

@@ -1,0 +1,62 @@
+from Rattle.judge.specs.Claims use hidden, possible
+from Rattle.judge.specs.Evidence use Fits, Meets, stated
+from Rattle.judge.specs.History use History, claimed
+from Rattle.judge.specs.Ranges use Holds
+from Rattle.judge.specs.Secrets use kept, secret_of
+from Rattle.judge.specs.Theorems.Hidden use same-shadow
+from Rattle.judge.specs.Theorems.Settled use bearing-own
+from Rattle.judge.specs.Theorems.Verdicts use means-one
+from Rattle.judge.specs.Verdicts use Means
+from Rattle.judge.types use Claim, Evidence, Kind, Range, Secret, Undetermined, Verdict
+from RattleGenerated.Prelude use List, pos, refl, ℤ, ◌+ℤ◌, ◌-ℤ◌, ◌≡◌
+from RattleIntegers.Proofs.Integer use integers
+from std.Path use ap, ◌∙◌
+
+abbrev pub retold : History → List Secret → History
+retold history secrets = record { acts = history.acts; member = history.member; secrets = secrets }
+
+pub retold-fits : (evidence : Evidence) (history : History) (secrets : List Secret) → Fits evidence history
+    → Fits evidence (retold history secrets)
+retold-fits evidence history secrets fits =
+  record {
+    counter = record {
+      shown = same-shadow evidence.metric (retold history secrets) history evidence.rows refl refl ∙ fits.counter.shown;
+      stays = fits.counter.stays;
+      clocks = fits.counter.clocks;
+      only_this = fits.counter.only_this;
+      all_of_this = fits.counter.all_of_this;
+      roster_complete = fits.counter.roster_complete
+    };
+    lists = fits.lists;
+    same = fits.same
+  }
+
+pub any-amount : (evidence : Evidence) (kind : Kind) (says : Range) (history : History) → Fits evidence history
+    → (amount : ℤ) → Holds (possible kind) amount
+    → (other : History) × (other.acts ≡ history.acts) × (other.member ≡ history.member)
+      × Meets evidence (hidden kind says) other × (stated evidence (hidden kind says).private other ≡ amount)
+any-amount evidence kind says history fits amount fair =
+  let public = pos (claimed evidence.metric evidence.period history) in
+  let secrets = kept (secret_of kind (amount -ℤ public)) in
+  let same : stated evidence (hidden kind says).private (retold history secrets) ≡ amount =
+        ap (λ rest. public +ℤ rest) (bearing-own kind (amount -ℤ public)) ∙ omega integers in
+  (retold history secrets, refl, refl,
+   record { fits = retold-fits evidence history secrets fits; private = (tt, tt); before = rw same fair }, same)
+
+pub no-file-decides : (evidence : Evidence) (kind : Kind) (says : Range) (history : History) → Fits evidence history
+    → (one other : ℤ) → Holds (possible kind) one → Holds says one → Holds (possible kind) other → ¬ Holds says other
+    → Means (Meets evidence (hidden kind says)) (stated evidence (hidden kind says).private) (possible kind) says Undetermined
+no-file-decides evidence kind says history fits one other fair_one agrees fair_other differs =
+  let first = any-amount evidence kind says history fits one fair_one in
+  let second = any-amount evidence kind says history fits other fair_other in
+  ((first.0, first.3, rw first.4 agrees), (second.0, second.3, rw second.4 differs),
+   λ amount fair. let there = any-amount evidence kind says history fits amount fair in (there.0, there.3, there.4))
+
+pub always-undetermined : (evidence : Evidence) (kind : Kind) (says : Range) (history : History) → Fits evidence history
+    → (one other : ℤ) → Holds (possible kind) one → Holds says one → Holds (possible kind) other → ¬ Holds says other
+    → (verdict : Verdict)
+    → Means (Meets evidence (hidden kind says)) (stated evidence (hidden kind says).private) (possible kind) says verdict
+    → verdict ≡ Undetermined
+always-undetermined evidence kind says history fits one other fair_one agrees fair_other differs verdict means =
+    means-one (Meets evidence (hidden kind says)) (stated evidence (hidden kind says).private) (possible kind) says verdict Undetermined means
+        (no-file-decides evidence kind says history fits one other fair_one agrees fair_other differs)
