@@ -12,6 +12,7 @@ export ANTT_CACHE_DIR=$PWD/build/stage1/antt-cache
 work=build/stage1/bootstrap.work
 small=(compiler mounts call-table x86-model)
 top=compiler/cli/rattle
+timing=%e,%U,%M,%x,%C
 
 machine() {
   lscpu | grep -E 'Model name|^CPU\(s\)'
@@ -34,7 +35,7 @@ make_jail() {
 
 unpack() {
   local pack
-  mkdir -p build/stage{1..5}
+  mkdir -p build/stage{1..5} build/times
   find "$packs" -name '*.tar.zst' | sort | while read -r pack; do
     tar --extract --zstd --file "$pack" --directory build
     rm "$pack"
@@ -59,9 +60,14 @@ pack_new() {
 }
 
 slowest() {
-  [ -e "$1" ] || return 0
-  echo "steps $(wc -l < "$1"), seconds, CPU seconds, peak KiB, command:"
-  sort -t, -k1 -rn "$1" | cut -c 1-240 | sed -n "1,${2:-25}p"
+  [ -e build/times/steps ] || return 0
+  echo "The slowest steps by seconds, CPU seconds, peak MiB and exit status:"
+  sort -rn build/times/steps | awk -F , '/^[0-9]/ && ++steps <= 40 {
+    line = $0; for (i = 1; i < 5; i++) sub(/^[^,]*,/, "", line)
+    count = split(line, words, " "); what = words[2]
+    for (i = 3; i <= count; i++) if (words[i] == "--crate-name" || words[i] ~ /^src\//) what = what " " words[words[i] == "--crate-name" ? i + 1 : i]
+    printf "%9.1f %9.1f %7d %3d %s\n", $1, $2, $3 / 1024, $4, what
+  } END { print steps + 0 " steps in all" }'
 }
 
 antt_job() {
@@ -76,7 +82,7 @@ antt_job() {
 
 stage1() {
   source bootstrap/steps.sh
-  export TIME="/usr/bin/time -a -o $PWD/build/steps.csv -f %e,%U,%M,%C"
+  export TIME="/usr/bin/time -a -o $PWD/build/times/steps -f $timing"
   compile_with_antt build/stage1/bootstrap
 }
 
@@ -84,8 +90,9 @@ advance() {
   local status=0
   export HOLD=$1 SHARE=${2:-} JOBS=4 room=36GiB
   export -f stage1
+  export timing
   timeout --kill-after 60 330m bash -c stage1 || status=$?
-  slowest build/steps.csv
+  slowest
   du -sh build/stage1/* $work/src
   case $status in
     0 | 75) ;;
@@ -134,10 +141,10 @@ files() {
 
 run_plan() {
   local status=0
-  export RUN_UNDER="/usr/bin/time -a -o $PWD/build/steps.csv -f %e,%U,%M,%C $here/../sandbox.sh --ro $PWD --rw $PWD/$1 --"
+  export RUN_UNDER="$here/../sandbox.sh --ro $PWD --rw $PWD/$1 --rw $PWD/build/times -- /usr/bin/time -a -o $PWD/build/times/steps -f $timing"
   shift
   timeout --kill-after 60 330m make --jobs 4 --keep-going --file build/plan "$@" || status=$?
-  slowest build/steps.csv 40
+  slowest
   [ "$status" = 0 ] || [ "$status" = 124 ]
 }
 
@@ -195,11 +202,11 @@ optimize_job() {
   plan "$compiler" "$folder" $top > build/plan
   run_plan "$folder" $(files "$folder" $top interface codegen-interface bodies)
   crates $top | xargs -P 4 -I {} "$here/step.sh" optimize_crate "$compiler" "$folder" {} "${options[@]}"
-  slowest build/steps.csv 40
+  slowest
   link "$compiler" "$folder" rattle --image $image
   (cd "$folder" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "build/stage$stage.sums"
   grep '/rattle$' "build/stage$stage.sums"
-  pack "${small[@]}" $(realpath --relative-to build $image) "stage$stage/rattle" stage*.sums
+  pack "${small[@]}" $(realpath --relative-to build $image) "stage$stage/rattle" $(cd build && ls stage*.sums)
 }
 
 machine
