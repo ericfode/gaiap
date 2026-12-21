@@ -119,6 +119,21 @@ impl Deed {
 impl Line {
     pub fn new() -> Line { Line { amount: 0, native: Vec::new(), places: BTreeMap::new(), refs: Refs::new() } }
 
+    pub fn join(&mut self, other: &Line, most: usize) {
+        self.amount += other.amount;
+        self.refs.join(&other.refs, most);
+        for (place, more) in &other.places {
+            let spot = self.places.entry(*place).or_insert((0, 0));
+            spot.0 += more.0;
+            spot.1 += more.1;
+        }
+        for (unit, units) in &other.native { self.count(*unit, *units); }
+    }
+
+    fn count(&mut self, unit: Sym, units: i128) {
+        match self.native.iter_mut().find(|row| row.0 == unit) { Some(row) => row.1 += units, None => self.native.push((unit, units)) }
+    }
+
     fn add(&mut self, scope: &Scope, rank: usize, place: Sym, amount: u64, sign: i128, native: Option<(Sym, u64)>) {
         self.amount += sign * amount as i128;
         self.refs.note(rank, amount, scope.most);
@@ -127,7 +142,7 @@ impl Line {
         let Some((unit, units)) = native else { return };
         let units = sign * units as i128;
         spot.1 += units;
-        match self.native.iter_mut().find(|row| row.0 == unit) { Some(row) => row.1 += units, None => self.native.push((unit, units)) }
+        self.count(unit, units);
     }
 }
 

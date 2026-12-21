@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 SIGN = {"back": 1, "in": -1, "lost": -1, "unexplained": -1}
-LASTING = ("liability:", "equity:unidentified")
+LASTING = ("liability:", "custody:owner", "equity:unidentified")
 
 
 class Broken(AssertionError):
@@ -74,7 +74,7 @@ def nodes_balance(page):
         return
     for key, row in nodes.items():
         need((into[key], out[key]) == (number(row["in"]), number(row["out"])), "the edges of node", row, into[key], out[key])
-    held = by([{**row, "amount": row["closing"]} for row in page["nodes"] if row["role"] == "holding"], "unit", "line")
+    held = by([{**row, "amount": row["closing"]} for row in page["nodes"] if row["role"] == "holding" and row["account"] != "held:custody"], "unit", "line")
     told = by([row for row in page["ends"] if row["end"] == "held"], "unit", "line")
     need(settled(held) == settled(told), "held by nodes", held, "by ends", told)
 

@@ -287,12 +287,16 @@ fn doubtful(scope: &Scope, item: J, way: &'static str, line: &Line, merged: usiz
 }
 
 fn put<'a>(scope: &Scope<'a>, deed: &Deed, most: usize) -> Vec<Item<'a>> {
-    deed.into.iter().map(|((account, item), line)| {
+    let mut all: BTreeMap<(&'a str, Sym), Line> = BTreeMap::new();
+    for ((account, item), line) in &deed.into {
         let account = scope.text(*account);
         let word = account.strip_prefix("asset:wip:").or_else(|| account.strip_prefix("asset:plant:building:")).unwrap_or("goods");
-        let row = vec![("nature", s(word)), ("unit", name(scope, scope.credits)), ("item", name(scope, *item)), ("amount", big(line.amount)),
-            ("native", paired(scope, &line.native)), ("places", spots(scope, scope.credits, line, most))];
-        Item { order: (0, account, scope.text(*item), ""), unit: scope.credits, amount: line.amount, refs: line.refs.clone(), row }
+        all.entry((word, *item)).or_insert_with(Line::new).join(line, scope.most);
+    }
+    all.into_iter().map(|((word, item), line)| {
+        let row = vec![("nature", s(word)), ("unit", name(scope, scope.credits)), ("item", name(scope, item)), ("amount", big(line.amount)),
+            ("native", paired(scope, &line.native)), ("places", spots(scope, scope.credits, &line, most))];
+        Item { order: (0, word, scope.text(item), ""), unit: scope.credits, amount: line.amount, refs: line.refs, row }
     }).collect()
 }
 

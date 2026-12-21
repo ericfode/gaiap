@@ -1,0 +1,284 @@
+"""Make random journals of the Lantern world: sensible entries mixed with short, late, corrected, undated and circular ones."""
+
+import random
+
+from flow_journals import Journal, policy, purpose
+from flow_twin import Entry
+
+PLACES, ITEMS = ("aurora", "borealis", "quarry", "foundry"), ("fuel", "ore", "plates", "water")
+PURPOSES = ("mining", "hauling", "selling", "upkeep", "trading", "side-job", "-")
+LOTS = {"job": ("job-1", "job-2", "job-3"), "run": ("run-1", "run-2"), "trip": ("trip-1", "trip-2"), "bill": ("bill-1", "bill-2"), "ship": ("ship-1", "ship-2")}
+PILOTS, PARTIES, METRICS = ("pilot-1", "pilot-2", "pilot-3", "-"), ("vega", "kestrel", "guest"), ("bars", "visits")
+MONEY = ("asset:cash", "asset:restricted", "asset:receivable", "asset:advance", "asset:stock", "asset:writedown", "asset:wip:goods", "asset:wip:labor", "asset:plant", "asset:wear",
+    "asset:plant:building:goods", "asset:right", "liability:payable", "liability:borrowed", "liability:unearned", "equity:contributed", "equity:distributed",
+    "revenue:goods", "revenue:service", "revenue:recovery", "revenue:grant", "expense:goods", "expense:fuel", "expense:loss:storm", "expense:shrinkage", "expense:waste",
+    "expense:tax", "expense:interest", "expense:aid", "expense:wear", "expense:idle", "expense:labor")
+GOODS = ("held:free", "held:reserved", "held:transit", "held:job", "held:away", "in:bought", "in:mined", "in:made", "in:given", "in:found", "out:sold", "out:used",
+    "out:spent", "out:lost", "out:missing", "out:given")
+EFFORT = ("time:available", "time:work", "time:travel", "time:wait", "time:idle", "time:offline")
+
+
+class World:
+    def __init__(self, seed):
+        self.r = random.Random(seed)
+        self.stock = {(place, item): [0, 0] for place in PLACES for item in ITEMS}
+        self.jobs = {lot: 0 for lot in LOTS["job"] + LOTS["run"]}
+        self.receipts, self.blank = {}, self.r.random() < 0.3
+        self.bought, self.free = [], []
+        self.odd = self.r.choice((0, 0.05, 0.4))
+
+    def pick(self, options):
+        return self.r.choice(tuple(options))
+
+    def at(self, place=None, lot=None, party=None):
+        words = [f"purpose={self.pick(PURPOSES)}", f"actor={self.pick(PILOTS)}", f"place={place or self.pick(PLACES)}"]
+        return " ".join(words + [f"lot={lot}"] * bool(lot) + [f"party={party}"] * bool(party))
+
+    def shelf(self):
+        filled = [key for key, (units, _) in self.stock.items() if units]
+        return self.pick(filled) if filled and self.r.random() < 0.95 else (self.pick(PLACES), self.pick(ITEMS))
+
+    def take(self, place, item):
+        units, cost = self.stock[place, item]
+        out = self.r.randint(1, max(units, 1)) if units and self.r.random() < 0.7 else max(units, self.r.randint(1, 9))
+        part = (2 * cost * out + units) // (2 * units) if units and out <= units else cost + self.r.randint(0, 5)
+        self.stock[place, item] = [max(units - out, 0), max(cost - part, 0)]
+        return out, part
+
+    def put(self, place, item, units, cost):
+        self.stock[place, item][0] += units
+        self.stock[place, item][1] += cost
+
+    def paid(self, amount, line):
+        return line if amount else ""
+
+    def buy(self):
+        place, item, units, cost = self.pick(PLACES), self.pick(ITEMS), self.r.randint(1, 60), self.r.randint(1, 900)
+        self.put(place, item, units, cost)
+        purse = self.pick(("asset:cash place=treasury", "asset:cash place=treasury", "liability:payable lot=bill-1", "asset:advance lot=bill-2"))
+        extra = f"\ncr {self.r.randint(1, 40)} asset:cash place=treasury > {self.pick(('expense:fee', f'asset:stock item={item}'))}" if self.r.random() < 0.3 else ""
+        at = self.at(place, party=self.pick(PARTIES))
+        self.bought.append((place, item, at))
+        return "buy", at, f"cr {cost} {purse} > asset:stock item={item}\nitem:{item} {units} in:bought > held:free{extra}"
+
+    def gain(self):
+        place, item, units, how = self.pick(PLACES), self.pick(ITEMS), self.r.randint(1, 40), self.pick(("in:mined", "in:given", "in:bought", "in:bought", "in:salvaged"))
+        self.put(place, item, units, 0)
+        if how == "in:bought":
+            self.free.append((place, item))
+        paper = f"\nunpriced:{item} {self.r.randint(1, units)} {how} > held:free" if self.blank else ""
+        return "gain", self.at(place), f"item:{item} {units} {how} > held:free{paper}"
+
+    def bill(self):
+        place, item = self.pick(self.free) if self.free and self.r.random() < 0.8 else self.shelf()
+        cost = self.r.randint(1, 300)
+        self.put(place, item, 0, cost)
+        paper = f"\nunpriced:{item} {self.r.randint(1, 9)} held:free > in:bought" if self.blank else ""
+        return "bill", self.at(place, party="vega"), f"cr {cost} asset:cash place=treasury > asset:stock item={item}{paper}"
+
+    def carry(self):
+        place, item = self.shelf()
+        units, cost = self.take(place, item)
+        there = self.pick(PLACES)
+        if there == place:
+            return self.work()
+        self.put(there, item, units, cost)
+        money = self.paid(cost, f"cr {cost} asset:stock item={item} place={place} > asset:stock item={item} place={there} allocated\n")
+        return "move", self.at(), f"{money}item:{item} {units} held:free place={place} > held:free place={there}"
+
+    def depart(self):
+        place, item = self.shelf()
+        units, _ = self.take(place, item)
+        return "depart", self.at(place, self.pick(LOTS["trip"])), f"item:{item} {units} held:free lot=- > held:transit place=-"
+
+    def arrive(self):
+        place, item, units = self.pick(PLACES), self.pick(ITEMS), self.r.randint(1, 20)
+        self.put(place, item, units, 0)
+        return "arrive", self.at(place, self.pick(LOTS["trip"])), f"item:{item} {units} held:transit place=- > held:free lot=-"
+
+    def feed(self):
+        place, item = self.shelf()
+        units, cost = self.take(place, item)
+        lot = self.pick(LOTS["job"])
+        self.jobs[lot] += cost
+        money = self.paid(cost, f"cr {cost} asset:stock item={item} lot=- > asset:wip:goods allocated\n")
+        return "use", self.at(place, lot), f"{money}item:{item} {units} held:free lot=- > out:spent"
+
+    def burn(self):
+        place, item = self.shelf()
+        units, cost = self.take(place, item)
+        lot = self.pick(LOTS["run"])
+        if self.r.random() < 0.5:
+            self.jobs[lot] += cost
+            money = self.paid(cost, f"cr {cost} asset:stock item={item} lot=- > asset:wip:fuel allocated\n")
+        else:
+            money = self.paid(cost if self.r.random() < 0.8 else 0, f"cr {cost} asset:stock item={item} lot=- > expense:fuel item={item} allocated\n")
+        return "use", self.at(place, lot), f"{money}item:{item} {units} held:free lot=- > out:used"
+
+    def pay(self):
+        lot, cost = self.pick(LOTS["job"] + LOTS["run"]), self.r.randint(1, 200)
+        self.jobs[lot] += cost
+        return "spend", self.at(lot=lot), f"cr {cost} asset:cash place=treasury > asset:wip:labor"
+
+    def make(self):
+        lot = self.pick(LOTS["job"] + LOTS["run"])
+        place, item, units, whole = self.pick(PLACES), self.pick(ITEMS), self.r.randint(1, 30), self.jobs[lot]
+        cost = whole if self.r.random() < 0.6 else self.r.randint(0, whole)
+        self.jobs[lot] -= cost
+        self.put(place, item, units, cost)
+        first = self.r.randint(0, cost)
+        money = "".join(f"cr {part} asset:wip:{word} > asset:stock item={item} lot=- allocated\n" for part, word in ((first, "goods"), (cost - first, "labor")) if part)
+        more = ""
+        if self.r.random() < 0.4:
+            other, count, worth = self.pick(ITEMS), self.r.randint(1, 9), self.r.randint(1, 30)
+            more = f"\ncr {worth} asset:wip:goods > asset:stock item={other} lot=- allocated\nitem:{other} {count} in:made > held:free lot=-"
+            self.put(place, other, count, worth)
+        return "yield", self.at(place, lot), f"{money}item:{item} {units} {self.pick(('in:made', 'in:mined'))} > held:free lot=-{more}"
+
+    def scrap(self):
+        lot = self.pick(LOTS["job"] + LOTS["run"])
+        cost, self.jobs[lot] = max(self.jobs[lot], 1), 0
+        return "close", self.at(lot=lot), f"cr {cost} asset:wip:{self.pick(('goods', 'labor', 'fuel'))} > {self.pick(('expense:loss:storm', 'expense:fuel', 'asset:wip:goods lot=job-1'))}"
+
+    def sell(self):
+        place, item = self.shelf()
+        units, cost = self.take(place, item)
+        money = self.paid(cost, f"cr {cost} asset:stock item={item} > expense:goods item={item} allocated\n")
+        purse = self.pick(("asset:cash place=treasury", "asset:cash place=treasury", "asset:receivable lot=bill-1"))
+        return "sell", self.at(place, party=self.pick(PARTIES)), f"cr {self.r.randint(1, 900)} revenue:goods item={item} > {purse}\n{money}item:{item} {units} held:free > out:sold"
+
+    def lose(self):
+        place, item = self.shelf()
+        units, cost = self.take(place, item)
+        way, word = self.pick((("out:lost", "expense:loss:raid"), ("out:missing", "expense:shrinkage"), ("out:used", "expense:supplies"), ("out:given", "expense:aid")))
+        money = self.paid(cost, f"cr {cost} asset:stock item={item} > {word} item={item} allocated\n")
+        return "lose", self.at(place), f"{money}item:{item} {units} held:free > {way}"
+
+    def found(self):
+        place, item, units = self.pick(PLACES), self.pick(ITEMS), self.r.randint(1, 9)
+        self.put(place, item, units, 0)
+        return ("count", self.at(place), f"item:{item} {units} in:found > held:free") if self.r.random() < 0.7 else \
+            ("explain", self.at(place), f"item:{item} {units} in:mined > in:found")
+
+    def refund(self):
+        place, item, at = self.pick(self.bought) if self.bought and self.r.random() < 0.8 else (*self.shelf(), self.at(party="vega"))
+        units, cost = self.take(place, item)
+        money = self.paid(cost, f"cr {cost} asset:stock item={item} place={place} > asset:cash place=treasury\n")
+        return "refund", at, f"{money}item:{item} {units} held:free place={place} > in:bought"
+
+    def swap(self):
+        (here, item), there = self.shelf(), self.pick(PLACES)
+        held = self.stock[here, item][0] + self.stock[there, item][0]
+        if here == there:
+            return []
+        way = lambda source, target: ("move", self.at(), f"item:{item} {self.r.randint(1, held + 4)} held:free place={source} > held:free place={target}")
+        return [way(here, there), way(there, here)] + ([way(here, there)] if self.r.random() < 0.3 else [])
+
+    def work(self):
+        lot = self.pick((None, None, *LOTS["job"], *LOTS["run"], *LOTS["trip"]))
+        tokens = f"\ntokens {self.r.randint(1, 5000)} operator:budget > operator:spent" if self.r.random() < 0.5 else ""
+        guess = f"\ncr {self.r.randint(1, 50)} operator:budget > operator:imputed" if self.r.random() < 0.2 else ""
+        return "work", self.at(lot=lot), f"ms {self.r.randint(1, 9000)} time:available > {self.pick(EFFORT[1:])}{tokens}{guess}"
+
+    def purse(self):
+        ways = ("asset:cash place=treasury > liability:payable lot=bill-1", "asset:receivable lot=bill-1 > asset:cash place=treasury", "liability:borrowed lot=bill-2 > asset:cash place=treasury",
+            "equity:contributed > asset:cash place=treasury", "asset:cash place=treasury > equity:distributed", "revenue:recovery > asset:cash place=treasury",
+            "asset:cash place=treasury > expense:tax", "asset:cash place=treasury > expense:labor", "revenue:service > asset:cash place=treasury", "asset:cash place=treasury > asset:plant lot=ship-1",
+            "asset:wear lot=ship-1 > expense:wear", "asset:cash place=treasury > asset:plant:building:goods lot=job-3", "expense:labor > asset:cash place=treasury")
+        return "pay", self.at(party=self.pick(PARTIES)), f"cr {self.r.randint(1, 500)} {self.pick(ways)}"
+
+    def results(self):
+        way = self.pick(("outcome:measured > outcome:achieved", "outcome:measured > outcome:claimed", "outcome:claimed > outcome:achieved"))
+        return "achieve", self.at(), f"metric:{self.pick(METRICS)} {self.r.randint(1, 9)} {way}"
+
+    def register(self):
+        way = self.pick(("memo:contra > memo:committed", "memo:committed > memo:contra"))
+        return "promise", self.at(lot="bill-1", party="vega"), f"cr {self.r.randint(1, 400)} {way}"
+
+    def shell(self):
+        lot = self.pick(LOTS["job"][2:] + LOTS["run"][1:])
+        way = f"memo:open:{'job' if lot.startswith('job') else 'run'}"
+        return "begin", self.at(lot=lot), f"count 1 {self.pick((f'memo:contra > {way}', f'memo:contra > {way}', f'{way} > memo:contra'))}"
+
+    def custody(self):
+        return "store", self.at(party="guest"), f"item:{self.pick(ITEMS)} {self.r.randint(1, 9)} custody:owner > held:custody"
+
+    def strange(self):
+        group, unit = self.pick(((MONEY, "cr"), (GOODS, f"item:{self.pick(ITEMS)}"), (EFFORT, "ms")))
+        side = lambda: f"{self.pick(group)} place={self.pick(PLACES)} item={self.pick(ITEMS)} lot={self.pick((*LOTS['job'], *LOTS['run'], '-'))} purpose={self.pick(PURPOSES)}"
+        lines = [f"{unit} {self.r.randint(1, 60)} {side()} > {side()}" for _ in range(self.r.randint(1, 4))]
+        return "odd", self.at(), "\n".join(lines)
+
+    def receipt(self, name):
+        known = [key for key, left in self.receipts.items() if left]
+        if known and self.r.random() < 0.5:
+            key = self.pick(known)
+            part = self.r.randint(1, self.receipts[key])
+            self.receipts[key] -= part
+            way = f"{self.pick(('revenue:service', 'revenue:goods'))} > equity:unidentified" if key.startswith("gift") else f"equity:unidentified > {self.pick(('expense:fuel', 'asset:stock item=fuel'))}"
+            return "clear", self.at(), f"cr {part} {way} clears={key}:0"
+        amount = self.r.randint(1, 200)
+        self.receipts[name] = amount
+        return "gap", self.at(), f"cr {amount} equity:unidentified > asset:cash place=treasury" if name.startswith("gift") else f"cr {amount} asset:cash place=treasury > equity:unidentified"
+
+
+ACTS = ("buy", "buy", "gain", "bill", "carry", "carry", "depart", "arrive", "feed", "feed", "burn", "pay", "make", "make", "scrap", "sell", "sell", "lose", "found", "refund", "refund", "swap", "swap", "work", "work",
+    "work", "purse", "purse", "results", "register", "shell", "custody", "receipt")
+
+
+def distinct(row):
+    row["moves"] = [move for move, cells in zip(row["moves"], Entry(row).moves) if cells.source != cells.target]
+    return row["moves"]
+
+
+def back(entry, r):
+    flips = []
+    for move in entry["moves"]:
+        if r.random() < 0.7:
+            amount = int(move["amount"]) if r.random() < 0.6 else r.randint(1, int(move["amount"]))
+            flips.append({**move, "amount": str(amount), "from": move["to"], "to": move["from"]})
+    return flips
+
+
+def corrected(journal, world, stop):
+    r = world.r
+    for row in list(journal.rows):
+        safe = not any("unidentified" in side["account"] for move in row["moves"] for side in (move["from"], move["to"]))
+        if row["effectiveMs"] is None or not safe or r.random() > 0.12:
+            continue
+        for turn in range(r.randint(1, 2)):
+            journal.add(f"{row['id']}{r.choice(('/r', '-again-'))}{turn + 2}", 1, row["kind"], world.at(), "cr 1 asset:cash > expense:fee", corrects=row["id"] if turn == 0 else journal.rows[-1]["id"])
+            new = journal.rows[-1]
+            new["effectiveMs"], new["observedMs"] = row["effectiveMs"], row["effectiveMs"]
+            new["admittedMs"] = str(max(int(row["admittedMs"]), int(r.randint(0, stop + 8) * 3_600_000)))
+            new["moves"] = back(row, r) + (new["moves"] if r.random() < 0.3 else [])
+            if not distinct(new):
+                journal.rows.pop()
+                break
+            row = new
+
+
+def book(seed, size=60):
+    world, journal = World(seed), Journal()
+    r, stop = world.r, 100
+    start, hour = r.choice((0, 0, 30, 60)), 0
+    journal.add("a-start", 0, "open", "", "cr 5000 equity:opening > asset:cash place=treasury\ncr 900 equity:opening > asset:stock place=aurora item=fuel\nitem:fuel 90 in:opening place=aurora > held:free place=aurora")
+    world.put("aurora", "fuel", 90, 900)
+    acts = ACTS + tuple(r.sample(ACTS, 5)) * 6
+    for number in range(size):
+        hour += r.choice((0, 0, 0, 1, 2, 5))
+        act = "strange" if r.random() < world.odd else r.choice(acts)
+        name = f"{r.choice(('gift', 'loan')) if act == 'receipt' else act}-{r.randint(100, 999)}-{number}"
+        made = world.receipt(name) if act == "receipt" else getattr(world, act)()
+        for part, (kind, at, moves) in enumerate(made if isinstance(made, list) else [made]):
+            undated = act != "receipt" and r.random() < 0.03
+            journal.add(f"{name}-{part}" if part else name, None if undated else hour, kind, at, moves, known=hour + r.choice((0, 0, 0, 3, 40)) if act != "receipt" else hour,
+                evidence=r.random() < 0.9)
+            if not distinct(journal.rows[-1]):
+                journal.rows.pop()
+    corrected(journal, world, stop)
+    revisions = lambda: [(0, None, "active", r.choice((None, 500, 5000)))] + [(40, 45, r.choice(("active", "paused", "closed")), 9000)] * (r.random() < 0.4)
+    rules = policy([purpose("trading", None, "earn", revisions=revisions()), purpose("mining", "trading", revisions=revisions()), purpose("hauling", "trading", "move"),
+        purpose("selling", "trading", "earn", revisions=revisions()), purpose("upkeep", None, "support", goals=[("visits", 5)])], start=start, stop=stop, known=r.choice((stop, stop + 5, stop + 60)))
+    rules["pools"] = r.choice(("place", "place", "entity"))
+    return journal, rules

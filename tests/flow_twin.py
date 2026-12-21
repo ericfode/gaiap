@@ -1,0 +1,1164 @@
+"""Work out a flow report a second time, slowly and plainly, from the rules written in docs/flows.md."""
+
+import re
+from collections import defaultdict
+from pathlib import Path
+from typing import NamedTuple
+
+BOOK = Path(__file__).resolve().parents[1] / "crates" / "ledger" / "src" / "chart.rt"
+ROW = re.compile(r'(row|contra|once)\("([^"]+)",(?: (\w+),)? "([^"]+)", \w+(?:, "(\w+)")?\)')
+MARKS = {"place": "p", "item": "i", "lot": "l", "purpose": "q", "actor": "a", "party": "w"}
+BASES = ("observed", "agreed", "allocated", "estimated", "asserted", "unexplained")
+EFFORT = ("time:work", "time:travel", "time:wait")
+REST = ("time:idle", "time:offline")
+WON = ("in:made", "in:mined", "in:salvaged", "in:looted")
+SHELLS = {"job": True, "run": True, "build": True, "parcel": True, "bid": False, "ask": False, "reserve": False, "contract": False, "claim": False}
+WORKSHOPS = WON + ("held:transit", "held:job", "memo:open:job", "memo:open:run", "memo:open:build", "memo:open:parcel")
+
+ENDS = {
+    "sold": ("expense:goods", "out:sold"), "made-into": ("out:spent",), "given": ("expense:aid", "out:given"),
+    "taxed": ("expense:tax", "expense:penalty"), "paid-out": ("expense:interest", "equity:distributed"), "wasted": ("expense:idle", "expense:waste"),
+    "lost": ("expense:loss", "expense:impairment", "expense:credit", "out:lost"), "unexplained": ("expense:shrinkage", "out:missing", "equity:unidentified"),
+    "idle": ("time:idle",), "offline": ("time:offline",), "imputed": ("operator:imputed",), "achieved": ("outcome:achieved",), "claimed": ("outcome:claimed",)}
+END = {code: end for end, codes in ENDS.items() for code in codes}
+NATURES = {
+    "equity:opening": "opening", "in:opening": "opening", "equity:contributed": "contributed", "equity:unidentified": "unexplained", "in:found": "unexplained",
+    "revenue:grant": "granted", "revenue:recovery": "recovered", "revenue:gain": "gained", "in:bought": "bought", "in:mined": "mined", "in:made": "made",
+    "in:salvaged": "salvaged", "in:looted": "looted", "in:given": "received", "time:available": "available", "operator:budget": "budget", "outcome:measured": "measured"}
+SPOTS = {"asset:stock": "stock", "asset:writedown": "stock", "asset:wip": "job", "asset:plant": "plant", "asset:wear": "plant", "asset:right": "right",
+    "equity:distributed": "end", "time:available": "outside", "operator:budget": "outside", "outcome:measured": "outside"}
+SIDES = {"Asset": "purse", "Liability": "purse", "Equity": "outside", "Revenue": "outside", "In": "outside", "Expense": "end", "Out": "end", "Time": "end",
+    "Operator": "end", "Outcome": "end", "Held": "goods", "Custody": "beside", "Register": "beside"}
+MONEY = ("Asset", "Liability", "Equity", "Revenue", "Expense")
+
+
+class Class(NamedTuple):
+    element: str
+    line: str
+    takes: str
+
+
+class Cell(NamedTuple):
+    account: str
+    unit: str
+    place: str | None
+    item: str | None
+    lot: str | None
+    purpose: str | None
+    actor: str | None
+    party: str | None
+
+
+class Move(NamedTuple):
+    amount: int
+    source: Cell
+    target: Cell
+    basis: str
+    clears: str | None
+
+
+class Tank(NamedTuple):
+    spot: str
+    code: str
+    tail: str
+    unit: str
+    place: str | None
+    item: str | None
+    lot: str | None
+    purpose: str | None
+    party: str | None
+
+
+class Origin(NamedTuple):
+    unit: str
+    nature: str
+    line: str
+    word: str
+    item: str | None
+    place: str | None
+    purpose: str | None
+    party: str | None
+
+    def key(self):
+        return ",".join([self.unit, self.nature, self.line + (f":{self.word}" if self.word else ""), *(self[at] or "" for at in range(4, 8))])
+
+
+class Way(NamedTuple):
+    end: str
+    line: str
+    word: str | None
+    item: str | None
+    place: str | None
+    lot: str | None
+    purpose: str | None
+
+
+class Mark(NamedTuple):
+    carry: str
+    nature: str
+    unit: str
+    purpose: str | None
+
+
+def chart():
+    rows = {}
+    for kind, code, element, line, takes in ROW.findall(BOOK.read_text()):
+        rows[code] = Class("Asset" if kind == "contra" else element, line, "pilqaw" if kind == "once" else takes)
+    return rows
+
+
+CHART = chart()
+
+
+def code(cell):
+    return ":".join(cell.account.split(":")[:2])
+
+
+def tail(cell):
+    return cell.account[len(code(cell)) + 1:]
+
+
+def about(cell):
+    return CHART[code(cell)]
+
+
+def kind(cell):
+    element, goods = about(cell).element, cell.unit.startswith("item:")
+    if element in MONEY:
+        return "money"
+    if element in ("Held", "In", "Out"):
+        return "goods" if goods else "paper"
+    if element == "Custody":
+        return "kept" if goods else "paper"
+    return {"Time": "time", "Operator": "operator", "Outcome": "metric", "Register": "paper"}[element]
+
+
+def spot(cell):
+    if kind(cell) == "paper":
+        return "beside"
+    if cell.account.startswith("asset:plant:building"):
+        return "job"
+    if code(cell) == "equity:unidentified" and cell.item:
+        return "end"
+    return SPOTS.get(code(cell)) or SIDES[about(cell).element]
+
+
+def unit(cell):
+    return f"operator:{cell.unit}" if kind(cell) == "operator" and cell.unit in ("cr", "ms") else cell.unit
+
+
+def item_of(text):
+    return text.removeprefix("item:") if text.startswith("item:") else None
+
+
+def end(account_code):
+    return END.get(account_code, "used")
+
+
+def feeds(cell):
+    return spot(cell) == "job" or spot(cell) == "end" and code(cell) == "out:spent"
+
+
+def nature(cell, near):
+    known = NATURES.get(code(cell))
+    if known:
+        return known
+    if about(cell).element == "Revenue":
+        return "earned"
+    if about(cell).element == "Custody":
+        return "custody"
+    return "bought" if near in ("stock", "plant", "right") else "paid"
+
+
+def split(total, weights):
+    whole, seen, given, out = sum(weights), 0, 0, []
+    for weight in weights:
+        seen += weight
+        upto = (2 * total * seen + whole) // (2 * whole)
+        out.append(upto - given)
+        given = upto
+    return out
+
+
+def nearest(amount, part, whole):
+    return (2 * amount * part + whole) // (2 * whole)
+
+
+def clock(text):
+    return None if text is None else int(text)
+
+
+class Entry:
+    def __init__(self, row):
+        self.id, self.kind, self.revision, self.corrects = row["id"], row["kind"], row["revision"], row["corrects"]
+        self.time, self.known, self.evidence = clock(row["effectiveMs"]), clock(row["admittedMs"]), row["evidence"]
+        self.at = {name: row["at"].get(name) for name in MARKS}
+        self.moves = [Move(int(m["amount"]), self.cell(m["unit"], m["from"]), self.cell(m["unit"], m["to"]), m["basis"], m["clears"]) for m in row["moves"]]
+
+    def cell(self, unit, side):
+        takes = CHART[":".join(side["account"].split(":")[:2])].takes
+        return Cell(side["account"], unit, *(side.get(name, self.at[name]) if mark in takes else None for name, mark in MARKS.items()))
+
+    def dim(self, cell, name):
+        return getattr(cell, name) if MARKS[name] in about(cell).takes else self.at[name]
+
+    def whose(self, source, target, name):
+        for cell in (target, source):
+            if MARKS[name] in about(cell).takes:
+                return getattr(cell, name)
+        return self.at[name]
+
+    def near(self, source, target, name):
+        return self.at[name] or getattr(target, name) or getattr(source, name)
+
+
+def netted(sums):
+    whole = sum(sums)
+    against = abs(sum(part for part in sums if (part > 0) != (whole > 0)))
+    out = []
+    for part in sums:
+        size = 0 if (part > 0) != (whole > 0) else abs(part)
+        less = min(size, against)
+        against -= less
+        out.append((size - less) if whole > 0 else less - size)
+    return out
+
+
+def fold(chain):
+    if len(chain) == 1:
+        return chain[0]
+    pairs = {}
+    for move in (move for entry in chain for move in entry.moves):
+        pair, sign = (move.source, move.target), 1
+        if pair not in pairs and pair[::-1] in pairs:
+            pair, sign = pair[::-1], -1
+        pairs.setdefault(pair, [0] * len(BASES))[BASES.index(move.basis)] += sign * move.amount
+    said = next((entry for entry in reversed(chain) if not re.search(r"/r\d+$", entry.id)), chain[0])
+    out = object.__new__(Entry)
+    out.id, out.evidence, out.time, out.known = said.id, said.evidence, chain[0].time, chain[0].known
+    out.kind, out.at, out.revision, out.corrects = chain[-1].kind, chain[-1].at, chain[-1].revision, None
+    out.moves = []
+    for (source, target), sums in pairs.items():
+        for basis, amount in zip(BASES, netted(sums)):
+            if amount:
+                way = (source, target) if amount > 0 else (target, source)
+                out.moves.append(Move(abs(amount), *way, basis, None))
+    return out
+
+
+class Pot:
+    def __init__(self):
+        self.parts, self.hole = defaultdict(int), 0
+
+    @property
+    def total(self):
+        return sum(self.parts.values())
+
+    def lose(self, parts):
+        for key, amount in parts.items():
+            self.parts[key] -= amount
+            if not self.parts[key]:
+                del self.parts[key]
+        return parts
+
+
+def share(total, parts, order):
+    keys = sorted(parts, key=order)
+    return {key: part for key, part in zip(keys, split(total, [parts[key] for key in keys])) if part}
+
+
+def merge(*many):
+    out = defaultdict(int)
+    for parts in many:
+        for key, amount in parts.items():
+            out[key] += amount
+    return out
+
+
+class Twin:
+    def __init__(self, rows, policy):
+        self.policy = policy
+        self.start, self.stop, self.known = (int(policy["period"][key]) for key in ("fromMs", "toMs", "knownByMs"))
+        self.choose([Entry(row) for row in rows])
+        self.cells = {cell for entry in self.raw for move in entry.moves for cell in (move.source, move.target)}
+        self.counted = any(cell.unit.startswith("unpriced:") for cell in self.every)
+        self.lots = self.workshops()
+        self.purposes()
+        self.jobs()
+        self.follow()
+
+    def choose(self, entries):
+        self.said, named, chains = entries, {entry.id: entry for entry in entries}, defaultdict(list)
+        self.every = {cell for entry in entries for move in entry.moves for cell in (move.source, move.target)}
+        for entry in entries:
+            if (entry.time or 0) > self.stop or (entry.known or 0) > self.known:
+                continue
+            first = entry
+            while first.corrects:
+                first = named[first.corrects]
+            chains[first.id].append(entry)
+        for chain in chains.values():
+            chain.sort(key=lambda entry: entry.revision)
+        whole = {name: all(None not in (entry.time, entry.known) for entry in chain) for name, chain in chains.items()}
+        timed = sorted((chain for name, chain in chains.items() if whole[name]), key=lambda chain: (chain[0].time, not self.toil(chain[0]), chain[0].id))
+        self.raw = [entry for chain in timed for entry in chain]
+        self.chains = timed
+        self.entries = [fold(chain) for chain in timed]
+        self.undated = sorted(fold(chain).id for name, chain in chains.items() if not whole[name])
+        self.corrections = sum(len(chain) - 1 for chain in timed if chain[0].time > self.start)
+
+    def toil(self, entry):
+        return all(about(move.target).element in ("Time", "Operator") for move in entry.moves)
+
+    def inside(self, entry):
+        return entry.time > self.start
+
+    def workshops(self):
+        lots = {cell.lot for cell in self.every if cell.lot and (feeds(cell) or cell.account in WORKSHOPS)}
+        return lots - {cell.lot for cell in self.every if code(cell) == "held:service"}
+
+    def purposes(self):
+        self.known_as = {row["id"]: row for row in self.policy["purposes"]}
+        named = {entry.at["purpose"] for entry in self.entries} | {cell.purpose for cell in self.cells}
+        self.ids = sorted(self.known_as.keys() | {name for name in named if name})
+
+    def path(self, name):
+        out = [name]
+        while name in self.known_as and self.known_as[name]["parent"]:
+            name = self.known_as[name]["parent"]
+            out.append(name)
+        return out
+
+    def tank(self, cell):
+        where, base = spot(cell), code(cell)
+        if where in ("outside", "purse", "beside"):
+            return None
+        place, lot, purpose, party = cell.place, cell.lot, None, cell.party
+        if where == "stock":
+            base, place = "asset:stock", None if self.policy["pools"] == "entity" else place
+        if where == "plant":
+            base = "asset:plant"
+        if where == "end":
+            place, lot, purpose, party = None, None, cell.purpose, None
+        return Tank(where, base, tail(cell), unit(cell), place, cell.item, lot, purpose, party)
+
+    def jobs(self):
+        marked = {cell.lot for cell in self.cells if cell.account.removeprefix("memo:open:") in SHELLS}
+        works = {}
+        counts, held, opened = defaultdict(int), {}, {}
+        self.before = None
+        for entry in self.entries:
+            if self.before is None and self.inside(entry):
+                self.before = self.running(works, counts, opened)
+            for move in entry.moves:
+                for cell, sign in ((move.source, -1), (move.target, 1)):
+                    shell = cell.account.removeprefix("memo:open:")
+                    if shell in SHELLS and shell != cell.account:
+                        works.setdefault(cell.lot, SHELLS[shell])
+                        counts[cell.lot] += sign * move.amount
+            self.feed(entry, marked, held, opened)
+        self.now = self.running(works, counts, opened)
+        self.before = self.now if self.before is None else self.before
+
+    def running(self, works, counts, opened):
+        return {lot for lot, count in counts.items() if count > 0 and works[lot]} | {lot for lot, _ in opened}
+
+    def feed(self, entry, marked, held, opened):
+        def shop(cell):
+            lot = entry.dim(cell, "lot")
+            return None if lot in marked else (lot, None if lot else entry.dim(cell, "purpose"))
+        touched = {}
+        for move in entry.moves:
+            for cell, sign in ((move.source, -1), (move.target, 1)):
+                key = shop(cell)
+                if not feeds(cell) or key is None:
+                    continue
+                balance = held.setdefault(key, defaultdict(int))
+                balance["cr" if kind(cell) == "money" else unit(cell)] += sign * move.amount
+                touched[key] = touched.get(key, False) or sign < 0 and spot(cell) == "job"
+                if sign > 0:
+                    opened.setdefault(key, entry.time)
+        for move in entry.moves:
+            if about(move.source).element == "In" and shop(move.source) in opened:
+                touched[shop(move.source)] = True
+        for key, yields in touched.items():
+            empty = all(amount <= 0 for unit_, amount in held[key].items() if unit_ != "cr")
+            if held[key]["cr"] == 0 and (yields or empty):
+                held[key].clear()
+                opened.pop(key, None)
+
+    def number(self, origin):
+        return self.numbers.setdefault(origin, len(self.numbers))
+
+    def born(self, entry, source, target):
+        near, tank = spot(target), self.tank(target)
+        if kind(target) not in ("goods", "money"):
+            return Origin(unit(target), nature(source, near), about(source).line, "", None, None, None, None)
+        word = tail(target) if kind(target) == "money" and near in ("job", "end") else ""
+        item = item_of(unit(target)) if kind(target) == "goods" else entry.dim(target, "item")
+        return Origin(unit(target), nature(source, near), CHART[tank.code].line, word, item, entry.dim(target, "place"),
+            entry.whose(source, target, "purpose"), entry.whose(source, target, "party"))
+
+    def follow(self):
+        self.numbers, self.pots, self.marks = {}, defaultdict(Pot), {}
+        self.found = defaultdict(list)
+        for entry in self.entries:
+            for move in entry.moves:
+                if code(move.target) == "in:found" and kind(move.target) == "goods" and spot(move.source) == "outside":
+                    near = nature(move.source, "outside")
+                    self.found[move.target].append([(near, entry.dim(move.target, "place"), entry.whose(move.source, move.target, "purpose"),
+                        entry.whose(move.source, move.target, "party")), move.amount, entry])
+                if self.tank(move.source) is None and self.tank(move.target) is not None:
+                    self.number(self.born(entry, move.source, move.target))
+        self.added, self.gone, self.reach = defaultdict(int), defaultdict(int), defaultdict(set)
+        self.births, self.left = defaultdict(set), defaultdict(set)
+        self.carried, self.shops, self.fresh, self.moment = defaultdict(dict), defaultdict(lambda: defaultdict(int)), None, None
+        self.owners, self.landed, self.firsts = {}, defaultdict(lambda: defaultdict(int)), None
+        self.early = None
+        at = 0
+        while at < len(self.entries):
+            group = [entry for entry in self.entries if entry.time == self.entries[at].time]
+            if self.early is None and self.inside(group[0]):
+                self.turn()
+            self.together(group)
+            at += len(group)
+        if self.early is None:
+            self.turn()
+
+    def turn(self):
+        holds = {tank: dict(pot.parts) for tank, pot in self.pots.items()}
+        self.opening = merge(*(parts for tank, parts in holds.items() if tank.spot != "end"))
+        self.early = {tank: parts for tank, parts in holds.items() if tank.spot == "end"}
+        self.carried_before = {tank: dict(marks) for tank, marks in self.carried.items()}
+        self.shops_before = {shop: dict(marks) for shop, marks in self.shops.items()}
+
+    def change(self, entry):
+        out = defaultdict(int)
+        for move in entry.moves:
+            source, target = self.tank(move.source), self.tank(move.target)
+            if source != target:
+                out[source] -= move.amount
+                out[target] += move.amount
+        out.pop(None, None)
+        return out
+
+    def together(self, group):
+        waiting = [(entry, self.change(entry)) for entry in group]
+        while waiting:
+            count = len(waiting)
+            for turn in list(waiting):
+                others = {tank for other in waiting if other is not turn for tank, by in other[1].items() if by > 0}
+                if not any(by < 0 and tank in others for tank, by in turn[1].items()):
+                    waiting.remove(turn)
+                    self.apply(turn[0])
+            if len(waiting) == count:
+                self.untie(waiting)
+
+    def lacks(self, turn):
+        return any(by < 0 and self.pots[tank].total < -by for tank, by in turn[1].items())
+
+    def untie(self, waiting):
+        needs = [{other for other, (_, brings) in enumerate(waiting) if any(by < 0 and brings.get(tank, 0) > 0 for tank, by in draws.items())} for _, draws in waiting]
+        def reached(start):
+            seen, todo = {start}, [start]
+            while todo:
+                new = needs[todo.pop()] - seen
+                seen |= new
+                todo += new
+            return seen
+        start = 0
+        while True:
+            circle = reached(start)
+            outside = [at for at in sorted(circle) if start not in reached(at)]
+            if not outside:
+                break
+            start = outside[0]
+        turns = [waiting[at] for at in sorted(circle)]
+        able = any(not self.lacks(turn) for turn in turns)
+        for turn in turns:
+            if able and self.lacks(turn):
+                continue
+            waiting.remove(turn)
+            self.apply(turn[0])
+            if not able:
+                break
+
+    def phases(self, entry):
+        moves, tanks = entry.moves, [(self.tank(move.source), self.tank(move.target)) for move in entry.moves]
+        feeding = {at for at, move in enumerate(moves) if feeds(move.target)}
+        shops = {(entry.dim(moves[at].target, "lot"), entry.dim(moves[at].target, "purpose")) for at in feeding}
+        more = True
+        while more:
+            wanted = {tanks[at][0] for at in feeding}
+            extra = {at for at, move in enumerate(moves) if spot(move.source) in ("stock", "goods", "plant") and tanks[at][1] is not None
+                and tanks[at][0] != tanks[at][1] and tanks[at][1] in wanted} - feeding
+            feeding |= extra
+            more = bool(extra)
+        out = []
+        for at, move in enumerate(moves):
+            lot, purpose = entry.dim(move.source, "lot"), entry.dim(move.source, "purpose")
+            yields = any(shop[0] == lot and (lot or shop[1] == purpose) for shop in shops) and spot(move.target) in ("goods", "end")
+            from_tank = spot(move.source) not in ("outside", "purse", "beside")
+            out.append(1 if at in feeding else 2 if from_tank or spot(move.source) == "outside" and yields else 0)
+        return out
+
+    def apply(self, entry):
+        self.begin(entry)
+        phases = self.phases(entry)
+        order = [[at for at, phase in enumerate(phases) if phase == wanted] for wanted in (0, 1, 2)]
+        rest = self.work(entry, order[0] + order[1], False)
+        self.work(entry, rest + order[2], True)
+
+    def work(self, entry, waiting, force):
+        while waiting:
+            later = []
+            for at in waiting:
+                move = entry.moves[at]
+                source, target = self.tank(move.source), self.tank(move.target)
+                if source is not None and source != target and self.pots[source].total < move.amount:
+                    later.append(at)
+                else:
+                    self.step(entry, at)
+            if len(later) == len(waiting):
+                if not force:
+                    return later
+                self.step(entry, later.pop(0))
+            waiting = later
+        return []
+
+    def step(self, entry, at):
+        move = entry.moves[at]
+        source, target = self.tank(move.source), self.tank(move.target)
+        if source == target:
+            return
+        order = self.numbers.__getitem__
+        parts, before = {}, 0
+        if source is None:
+            parts = self.birth(entry, move, target)
+        else:
+            pot = self.pots[source]
+            before = pot.total
+            held = min(before, move.amount)
+            short, own = move.amount - held, {}
+            if target is None:
+                origin = self.born(entry, move.target, move.source)
+                own = pot.lose({origin: min(held, pot.parts[origin])}) if pot.parts.get(origin) else {}
+            left = held - sum(own.values())
+            parts = merge(own, pot.lose(share(left, dict(pot.parts), order)) if left else {})
+            if short:
+                pot.hole += short
+                word = source.tail if kind(move.source) == "money" else ""
+                origin = Origin(source.unit, "overdrawn", CHART[source.code].line, word, source.item or item_of(source.unit), source.place,
+                    entry.whose(move.source, move.target, "purpose"), None)
+                self.number(origin)
+                self.grow(entry, origin, short)
+                parts[origin] += short
+        self.arrive(entry, move, target, parts)
+        self.shadow(entry, at, source, target, before)
+
+    def grow(self, entry, origin, amount):
+        if self.inside(entry):
+            self.added[origin] += amount
+            self.births[origin].add(entry.id)
+
+    def birth(self, entry, move, target):
+        parts, left, queue = defaultdict(int), move.amount, self.found[move.source]
+        while left and queue:
+            (near, place, purpose, party), amount, first = queue[0]
+            part = min(amount, left)
+            origin = Origin(target.unit, near, CHART[target.code].line, "", item_of(target.unit), place, purpose, party)
+            self.number(origin)
+            self.grow(entry, origin, part)
+            if self.inside(first) and self.inside(entry):
+                self.births[origin].add(first.id)
+            parts[origin] += part
+            left -= part
+            queue[0][1] -= part
+            if not queue[0][1]:
+                queue.pop(0)
+        if left:
+            origin = self.born(entry, move.source, move.target)
+            self.grow(entry, origin, left)
+            parts[origin] += left
+        return parts
+
+    def leave(self, entry, way, parts):
+        if self.inside(entry):
+            for origin, amount in parts.items():
+                self.gone[origin, way] += amount
+                self.left[origin, way].add(entry.id)
+
+    def arrive(self, entry, move, target, parts):
+        if target is None:
+            word = tail(move.target) if kind(move.target) == "money" and tail(move.target) else None
+            which = "unexplained" if code(move.target) == "equity:unidentified" else "returned"
+            return self.leave(entry, Way(which, about(move.target).line, word, entry.dim(move.source, "item"), None, None,
+                entry.whose(move.source, move.target, "purpose")), parts)
+        if self.inside(entry) or target.spot != "end":
+            for origin in parts:
+                self.reach[target, origin].add(entry.id)
+        pot = self.pots[target]
+        filled = share(min(pot.hole, sum(parts.values())), parts, self.numbers.__getitem__) if pot.hole else {}
+        pot.hole -= sum(filled.values())
+        word = target.tail or None if kind(move.target) == "money" else None
+        self.leave(entry, Way("overdrawn", CHART[target.code].line, word, target.item, target.place, None, None), filled)
+        for origin, amount in parts.items():
+            if amount > filled.get(origin, 0):
+                pot.parts[origin] += amount - filled.get(origin, 0)
+
+    def mark(self, *words):
+        mark = Mark(*words)
+        self.marks.setdefault(mark, len(self.marks))
+        return mark
+
+    def shop(self, lot, purpose):
+        return (lot, None) if lot in self.lots else (None, purpose)
+
+    def credit(self, shop, mark, amount):
+        self.shops[shop][mark] += amount
+        if shop[0] is None:
+            self.fresh[shop][mark] += amount
+
+    def toiled(self, cell):
+        if code(cell) in EFFORT:
+            return self.mark("time", "available", unit(cell), cell.purpose), self.shop(cell.lot, cell.purpose)
+        if code(cell) == "operator:spent":
+            return self.mark("operator", "budget", unit(cell), cell.purpose), self.shop(cell.lot, cell.purpose)
+        return None
+
+    def begin(self, entry):
+        if entry.time != self.moment:
+            self.fresh, self.moment = defaultdict(lambda: defaultdict(int)), entry.time
+        self.open_shops, self.gifts, self.drawn = set(), {}, defaultdict(int)
+        self.bases = {}
+        for move in entry.moves:
+            if move.source.unit.startswith("unpriced:") and about(move.target).element == "In":
+                self.explain(move)
+            for cell, sign in ((move.target, 1), (move.source, -1)):
+                known = self.toiled(cell)
+                if known:
+                    self.credit(known[1], known[0], sign * move.amount)
+        for lot in {move.source.lot for move in entry.moves if spot(move.source) == "job"}:
+            inner = lambda cell: spot(cell) == "job" and cell.lot == lot
+            self.bases[lot] = sum(pot.total for tank, pot in self.pots.items() if tank.spot == "job" and tank.lot == lot) \
+                + sum(move.amount for move in entry.moves if inner(move.target) and not inner(move.source))
+
+    def explain(self, move):
+        wanted, left = "item:" + move.source.unit.removeprefix("unpriced:"), move.amount
+        for tank in self.shelves(wanted):
+            if tank.lot != move.source.lot or move.source.place not in (None, tank.place):
+                continue
+            for mark in sorted(self.carried[tank], key=self.marks.get):
+                if mark.carry == "unpriced" and mark.unit == wanted and left:
+                    part = min(left, self.carried[tank][mark])
+                    left -= part
+                    self.lessen(self.carried[tank], {mark: part})
+
+    def shelves(self, wanted):
+        return sorted((tank for tank in list(self.carried) if tank.spot == "goods" and tank.unit == wanted), key=self.first_seen)
+
+    def lessen(self, marks, parts):
+        for mark, amount in parts.items():
+            marks[mark] -= amount
+            if not marks[mark]:
+                del marks[mark]
+
+    def shadow(self, entry, at, source, target, before):
+        move = entry.moves[at]
+        left, right = spot(move.source), spot(move.target)
+        goods = "goods" in (kind(move.source), kind(move.target))
+        if not goods and kind(move.target) != "money":
+            return
+        if not goods and source is None:
+            if right == "stock" and not self.counted:
+                self.billed(entry, move.target)
+            return
+        eaten = self.eater(entry, move.source, move.source) if goods and left == "end" else None
+        if eaten:
+            parts = self.recall(eaten, unit(move.source), move.amount)
+        else:
+            parts = self.release(source, move.amount, before) if source is not None else {}
+        shop = self.leaving(entry, at)
+        if shop:
+            self.hand_out(entry, shop)
+            parts = merge(parts, self.gifts.pop(at, {}))
+        if goods and left == "outside":
+            near, purpose = nature(move.source, right), entry.whose(move.source, move.target, "purpose")
+            through = code(move.source) in WON and any(mark.carry == "unpriced" for mark in parts)
+            free = 0 if through else self.blank(entry, move) if self.counted else 0 if self.priced(entry, unit(move.target)) else move.amount
+            if right == "goods":
+                self.land(entry, at, (purpose, near, unit(move.target)), 1, free, parts)
+            if free:
+                parts = merge(parts, {self.mark("unpriced", near, unit(move.target), purpose): free})
+        if goods and left == "goods" and right == "outside":
+            free = sum(amount for mark, amount in parts.items() if mark.carry == "unpriced" and mark.unit == unit(move.target))
+            self.land(entry, at, (entry.whose(move.target, move.source, "purpose"), nature(move.target, left), unit(move.target)), -1, free, parts)
+        self.settle(entry, move, target, parts)
+
+    def settle(self, entry, move, target, parts):
+        if not parts:
+            return
+        shop = self.eater(entry, move.target, move.source)
+        if shop:
+            if shop[0]:
+                self.owners[shop[0]] = entry.whose(move.target, move.source, "purpose")
+            for mark, amount in parts.items():
+                self.credit(shop, mark, amount)
+        elif target is None:
+            for mark, amount in parts.items():
+                if not (mark.carry == "unpriced" and mark.unit == unit(move.source)):
+                    self.credit((None, entry.whose(move.target, move.source, "purpose")), mark, amount)
+        else:
+            self.carried[target] = dict(merge(self.carried[target], parts))
+
+    def leaving(self, entry, at):
+        move = entry.moves[at]
+        left, right = spot(move.source), spot(move.target)
+        if self.tank(move.source) == self.tank(move.target):
+            return None
+        if right == "goods" and left in ("goods", "outside"):
+            stays = code(move.source) in ("held:reserved", "held:job") if left == "goods" else code(move.source) not in WON
+            lot = entry.dim(move.source, "lot")
+            return None if stays and lot in self.lots else self.shop(lot, entry.dim(move.source, "purpose"))
+        return (move.source.lot, None) if left == "job" and right in ("end", "plant", "job") else None
+
+    def release(self, tank, amount, before):
+        held, marks = min(amount, before), self.carried[tank]
+        if not held:
+            return {}
+        parts = dict(marks) if held == before else {mark: nearest(whole, held, before) for mark, whole in marks.items()}
+        self.lessen(marks, parts)
+        return {mark: part for mark, part in parts.items() if part}
+
+    def eater(self, entry, cell, other):
+        if feeds(cell):
+            return self.shop(cell.lot, entry.whose(cell, other, "purpose"))
+        if code(cell) != "out:used" or kind(cell) != "goods" or cell.lot not in self.lots:
+            return None
+        paid = any(kind(move.target) == "money" and spot(move.source) == "stock" and spot(move.target) == "end" and f"item:{move.source.item}" == unit(cell)
+            for move in entry.moves)
+        return None if paid else (cell.lot, None)
+
+    def recall(self, shop, wanted, amount):
+        out = {}
+        for mark in sorted(self.shops[shop], key=self.marks.get):
+            part = min(amount, self.shops[shop][mark]) if mark.carry == "unpriced" and mark.unit == wanted else 0
+            if part > 0:
+                self.shops[shop][mark] -= part
+                amount -= part
+                out[mark] = part
+        return out
+
+    def hand_out(self, entry, shop):
+        if shop in self.open_shops:
+            return
+        self.open_shops.add(shop)
+        takers = [at for at in range(len(entry.moves)) if self.leaving(entry, at) == shop]
+        waits = shop[0] or any(code(entry.moves[at].source) in WON for at in takers)
+        content = {mark: held if waits else min(held, self.fresh[shop][mark]) for mark, held in self.shops[shop].items()}
+        goods = {at: spot(entry.moves[at].target) == "goods" for at in takers}
+        costs = [self.cost(entry, at, shop[0]) if goods[at] else entry.moves[at].amount for at in takers]
+        leaving = sum(costs)
+        weights = costs if leaving else [entry.moves[at].amount for at in takers]
+        base = self.bases.get(shop[0], 0)
+        for mark, held in content.items():
+            if held <= 0:
+                continue
+            gone = held if shop[0] is None or not leaving or leaving >= base else nearest(held, leaving, base)
+            for at, part in zip(takers, split(gone, weights)):
+                if part:
+                    self.gifts.setdefault(at, {})[mark] = part
+            self.credit(shop, mark, -gone)
+
+    def cost(self, entry, at, lot=None):
+        goods = entry.moves[at]
+        near, wanted = (spot(goods.source), spot(goods.target)), unit(goods.target)
+        like = [index for index, move in enumerate(entry.moves) if unit(move.target) == wanted and (spot(move.source), spot(move.target)) == near]
+        money = [move for move in entry.moves if kind(move.target) == "money" and (lot is None or spot(move.source) == "job" and move.source.lot == lot)]
+        side = "target" if near[1] == "goods" else "source"
+        total = sum(move.amount for move in money if spot(getattr(move, side)) == "stock" and f"item:{getattr(move, side).item}" == wanted)
+        return split(total, [entry.moves[index].amount for index in like])[like.index(at)]
+
+    def priced(self, entry, wanted):
+        for move in entry.moves:
+            if kind(move.target) != "money" or spot(move.source) == "stock" or spot(move.target) in ("purse", "outside"):
+                continue
+            item = entry.dim(move.target, "item")
+            if f"item:{item}" == wanted or item is None and spot(move.target) == "stock":
+                return True
+        return False
+
+    def blank(self, entry, move):
+        wanted, left = "unpriced:" + unit(move.target).removeprefix("item:"), move.amount
+        for index, other in enumerate(entry.moves):
+            same = other.target.unit == wanted and other.source.account == move.source.account and other.target.account == move.target.account \
+                and other.source[2:] == move.source[2:] and other.target.lot == move.target.lot and other.target.place in (None, move.target.place)
+            if same and left:
+                part = min(left, other.amount - self.drawn[index])
+                self.drawn[index] += part
+                left -= part
+        return move.amount - left
+
+    def billed(self, entry, stock):
+        wanted = f"item:{stock.item}"
+        if stock.item is None or any(unit(move.target) == wanted for move in entry.moves):
+            return
+        for tank, marks in self.carried.items():
+            if tank.spot == "goods" and tank.unit == wanted and tank.place == stock.place:
+                for mark in [mark for mark in marks if (mark.carry, mark.nature, mark.unit) == ("unpriced", "bought", wanted)]:
+                    del marks[mark]
+
+    def land(self, entry, at, key, sign, free, parts):
+        if not self.inside(entry):
+            return
+        row = self.landed[key]
+        row["amount"] += sign * entry.moves[at].amount
+        row["cost"] += sign * self.cost(entry, at)
+        row["unpriced"] += sign * free
+        for mark, amount in parts.items():
+            if mark.carry == "time":
+                row["timeMs"] += sign * amount
+            if mark.carry == "unpriced" and mark.unit != key[2]:
+                row["restsOn", mark.unit] += sign * amount
+
+    def first_seen(self, tank):
+        if self.firsts is None:
+            tanks = [self.tank(cell) for entry in self.said for move in entry.moves for cell in (move.source, move.target)]
+            self.firsts = {}
+            for known in tanks:
+                self.firsts.setdefault(known, len(self.firsts))
+        return self.firsts[tank]
+
+    def balances(self):
+        opening, closing = defaultdict(int), defaultdict(int)
+        for entry in self.entries:
+            for move in entry.moves:
+                for cell, sign in ((move.source, -1), (move.target, 1)):
+                    closing[cell] += sign * move.amount
+                    if not self.inside(entry):
+                        opening[cell] += sign * move.amount
+        return opening, closing
+
+    def totals(self):
+        opening, closing = self.balances()
+        sources, ends = defaultdict(int), defaultdict(int)
+        for cell in closing:
+            where, base, line = spot(cell), code(cell), about(cell).line
+            grown = closing[cell] - opening[cell]
+            if base == "equity:unidentified" or where == "beside":
+                continue
+            if about(cell).element == "Liability":
+                word = "lent" if base == "liability:borrowed" else "owed"
+                settled = "paid-out" if base in ("liability:borrowed", "liability:interest", "liability:declared") else "settled"
+                (sources if grown < 0 else ends)[unit(cell), word if grown < 0 else settled, line] += abs(grown)
+            elif where == "end":
+                ends[unit(cell), end(base), line] += grown
+            elif where == "outside":
+                sources[unit(cell), nature(cell, "purse"), line] -= grown
+            else:
+                sources[unit(cell), "opening", line] += opening[cell]
+                ends[unit(cell), "held", line] += closing[cell]
+        for entry in self.entries:
+            for move in entry.moves if self.inside(entry) else ():
+                besides = [spot(cell) == "beside" for cell in (move.source, move.target)]
+                for cell, beside, sign in zip((move.source, move.target), besides, (1, -1)):
+                    if beside and not all(besides):
+                        sources[unit(cell), "custody", about(cell).line] += sign * move.amount
+        for outward, before, after in self.roots():
+            (ends if outward else sources)["cr", "unexplained", "unidentified"] += after - before
+        return filled(sources), filled(ends)
+
+    def roots(self):
+        rows = {}
+        for clearing in (False, True):
+            for entry in self.raw:
+                for index, move in enumerate(entry.moves):
+                    sides = [code(cell) == "equity:unidentified" for cell in (move.source, move.target)]
+                    if sum(sides) != 1 or bool(move.clears) != clearing:
+                        continue
+                    row = rows.setdefault(move.clears or f"{entry.id}:{index}", [sides[1], 0, 0])
+                    change = -move.amount if clearing else move.amount
+                    row[2] += change
+                    row[1] += 0 if self.inside(entry) else change
+        return rows.values()
+
+    def node(self, cell):
+        shown = cell.item or (item_of(unit(cell)) if kind(cell) == "goods" else None)
+        return cell.account, unit(cell), cell.place, shown, cell.lot, cell.party
+
+    def nodes(self):
+        out, touched = defaultdict(lambda: [0, 0, 0, 0]), set()
+        for entry in self.entries:
+            for move in entry.moves:
+                for cell, way in ((move.source, -1), (move.target, 1)):
+                    row, key = out[self.node(cell)], self.node(cell)
+                    lasting = code(cell) == "equity:unidentified" if spot(cell) in ("end", "outside") else kind(cell) != "paper"
+                    sign = -way if about(cell).element == "Liability" or spot(cell) == "outside" or code(cell) == "custody:owner" else way
+                    if self.inside(entry):
+                        row[0 if way > 0 else 1] += move.amount
+                        if kind(move.target) != "paper":
+                            touched.add(key)
+                    elif lasting:
+                        row[2] += sign * move.amount
+                    if lasting:
+                        row[3] += sign * move.amount
+        return {key: tuple(row) for key, row in out.items() if key in touched or row[2] or row[3]}
+
+    def edges(self):
+        out = {}
+        for entry in filter(self.inside, self.entries):
+            for move in entry.moves:
+                if kind(move.target) == "paper":
+                    continue
+                near = {name: entry.near(move.source, move.target, name) for name in ("place", "lot", "party")}
+                whose = {name: entry.whose(move.source, move.target, name) for name in ("purpose", "actor")}
+                key = (self.node(move.source), self.node(move.target), entry.kind, near["place"], whose["purpose"], near["lot"], whose["actor"], near["party"])
+                row = out.setdefault(key, {"amount": 0, "evidenced": 0, "first": entry.time, "last": entry.time, "basis": defaultdict(int), "entries": set()})
+                row["amount"] += move.amount
+                row["evidenced"] += move.amount if entry.evidence else 0
+                row["last"] = entry.time
+                row["basis"][move.basis] += move.amount
+                row["entries"].add(entry.id)
+        return out
+
+    def ways(self):
+        out = defaultdict(lambda: [0, set()])
+        for (origin, way), amount in self.gone.items():
+            out[origin, way][0] += amount
+            out[origin, way][1] |= self.left[origin, way]
+        for tank in self.pots.keys() | self.early.keys():
+            word = tank.tail or None if tank.unit == "cr" else None
+            line = CHART[tank.code].line
+            way = Way(end(tank.code), line, word, tank.item, None, None, tank.purpose) if tank.spot == "end" else Way("held", line, word, tank.item, tank.place, tank.lot, None)
+            now, before = self.pots[tank].parts, self.early.get(tank, {})
+            for origin in now.keys() | before.keys():
+                if now.get(origin, 0) != before.get(origin, 0):
+                    out[origin, way][0] += now.get(origin, 0) - before.get(origin, 0)
+                    out[origin, way][1] |= self.reach[tank, origin]
+        return {key: (amount, frozenset(entries)) for key, (amount, entries) in out.items() if amount}
+
+    def origins(self):
+        ways = self.ways()
+        out = {}
+        for origin in self.numbers:
+            row = {way: found for (known, way), found in ways.items() if known == origin}
+            if row or self.opening.get(origin) or self.added.get(origin):
+                out[origin.key()] = (self.opening.get(origin, 0), self.added.get(origin, 0), row)
+        return out
+
+    def lines(self):
+        out = defaultdict(lambda: [0, set()])
+        for entry in filter(self.inside, self.entries):
+            for move in entry.moves:
+                for cell, sign in ((move.source, -1), (move.target, 1)):
+                    element = about(cell).element
+                    if element not in ("Revenue", "Expense", "Time", "Operator") + (("Out",) if kind(cell) == "goods" else ()) or spot(cell) == "outside" and element != "Revenue":
+                        continue
+                    gone = end(code(cell))
+                    side = "back" if element == "Revenue" else "lost" if gone in ("lost", "wasted") else "unexplained" if gone == "unexplained" else "in"
+                    item = entry.dim(cell, "item") if kind(cell) == "money" else item_of(unit(cell))
+                    word = tail(cell) or None if kind(cell) == "money" else None
+                    row = out[entry.dim(cell, "purpose"), side, about(cell).line, word, unit(cell), item]
+                    row[0] += (-sign if element == "Revenue" else sign) * move.amount
+                    row[1].add(entry.id)
+        return {key: (amount, frozenset(entries)) for key, (amount, entries) in out.items() if amount}
+
+    def inputs(self):
+        out = defaultdict(int)
+        for tank in self.carried.keys() | self.carried_before.keys():
+            if tank.spot == "end":
+                now, before = self.carried.get(tank, {}), self.carried_before.get(tank, {})
+                for mark in now.keys() | before.keys():
+                    out[tank.purpose, mark] += now.get(mark, 0) - before.get(mark, 0)
+        for shops, running, sign in ((self.shops, self.now, 1), (self.shops_before, self.before, -1)):
+            for (lot, purpose), marks in shops.items():
+                for mark, amount in marks.items() if lot is None or lot not in running else ():
+                    owner = purpose if lot is None else mark.purpose if mark.carry != "unpriced" else self.owners.get(lot)
+                    out[owner, mark] += sign * amount
+        return {key: amount for key, amount in out.items() if amount}
+
+    def into(self):
+        out = defaultdict(int)
+        for entry in filter(self.inside, self.entries):
+            for move in entry.moves:
+                if kind(move.target) == "money" and spot(move.target) == "job" and spot(move.source) != "job":
+                    word = move.target.account.removeprefix("asset:plant:building:").removeprefix("asset:wip:")
+                    out[entry.whose(move.source, move.target, "purpose"), "goods" if ":" in word else word, move.source.item] += move.amount
+        return filled(out)
+
+    def works(self):
+        lines, inputs, ways, into = self.lines(), self.inputs(), self.ways(), self.into()
+        out = {}
+        for name in [*self.ids, None]:
+            mine = {key[1:]: found for key, found in lines.items() if key[0] == name}
+            sums = {side: sum(found[0] for key, found in mine.items() if key[0] == side and key[3] == "cr") for side in ("back", "in", "lost", "unexplained")}
+            paid = defaultdict(int)
+            for (origin, way), (amount, _) in ways.items():
+                if origin.unit == "cr" and way.purpose == name and way.line in SPENT:
+                    paid[origin.purpose, "cr"] += amount
+            for (owner, mark), amount in inputs.items():
+                if owner == name and mark.carry != "unpriced":
+                    paid[mark.purpose, mark.unit] += amount
+            free = {(mark.purpose, mark.unit, mark.nature): amount for (owner, mark), amount in inputs.items() if owner == name and mark.carry == "unpriced"}
+            made = {key[1:]: dict(filled(row)) for key, row in self.landed.items() if key[0] == name and row["amount"]}
+            out[name] = {
+                "lines": mine, "full": filled(paid), "unpriced": free, "made": made, "into": {key[1:]: amount for key, amount in into.items() if key[0] == name},
+                "back": sums["back"], "used": sums["in"], "lost": sums["lost"], "unexplained": sums["unexplained"],
+                "result": sums["back"] - sums["in"] - sums["lost"] - sums["unexplained"],
+                "ownMs": sum(found[0] for key, found in mine.items() if key[1] in ("working", "travelling", "waiting")),
+                "idleMs": sum(found[0] for key, found in mine.items() if key[1] in ("idle", "offline")),
+                "fullMs": sum(amount for (_, unit_), amount in paid.items() if unit_ == "ms"),
+                "capital": sum(amount for (origin, way), (amount, _) in ways.items() if origin.unit == "cr" and origin.purpose == name and way.end == "held")}
+        return out
+
+    def rolled(self, works):
+        sums = {name: defaultdict(int) for name in works}
+        for name, row in works.items():
+            for up in self.path(name) if name else [None]:
+                for key in ROLLED:
+                    sums[up][key] += row[key]
+                for (_, unit_, _), amount in row["unpriced"].items():
+                    sums[up]["unpriced", unit_] += amount
+                sums[up]["purposes"] += 1
+        return {name: filled(row) for name, row in sums.items()}
+
+    def pilots(self):
+        out = defaultdict(lambda: {"back": 0, "cost": 0, "recordedMs": 0, "idleMs": 0, "purposes": defaultdict(int), "entries": set()})
+        for entry in filter(self.inside, self.entries):
+            for move in entry.moves:
+                for cell, sign in ((move.source, -1), (move.target, 1)):
+                    element, pilot = about(cell).element, entry.dim(cell, "actor")
+                    counted = element == "Revenue" or spot(cell) == "end" and element in ("Expense", "Time", "Operator", "Outcome")
+                    if not pilot or not counted:
+                        continue
+                    row = out[pilot]
+                    row["entries"].add(entry.id)
+                    if element in ("Revenue", "Expense"):
+                        row["back" if element == "Revenue" else "cost"] += move.amount * (-sign if element == "Revenue" else sign)
+                    if element == "Time":
+                        row["recordedMs"] += sign * move.amount
+                        row["idleMs"] += sign * move.amount if code(cell) in REST else 0
+                        if code(cell) not in REST:
+                            row["purposes"][entry.dim(cell, "purpose")] += sign * move.amount
+        return {pilot: {**row, "purposes": filled(row["purposes"])} for pilot, row in out.items()}
+
+    def cuts(self):
+        out = {name: defaultdict(lambda: defaultdict(int)) for name in CUTS}
+        for entry in filter(self.inside, self.entries):
+            for move in entry.moves:
+                for cell, sign in ((move.source, -1), (move.target, 1)):
+                    element, gone = about(cell).element, end(code(cell))
+                    if element == "Revenue":
+                        side, sign = "back", -sign
+                    elif element == "Expense":
+                        side = "lost" if gone in ("lost", "wasted") else "unexplained" if gone == "unexplained" else "used"
+                    elif code(cell) in EFFORT:
+                        side = "workMs"
+                    else:
+                        continue
+                    for name, mark in CUTS.items():
+                        out[name][entry.dim(cell, mark)][side] += sign * move.amount
+        return {name: {key: filled(row) for key, row in rows.items()} for name, rows in out.items()}
+
+    def charges(self):
+        direct, early = (defaultdict(lambda: [0, 0]) for _ in range(2))
+        for entry in self.entries:
+            for move in entry.moves:
+                name = entry.whose(move.source, move.target, "purpose")
+                more = [self.charge(move.source, move.target, move.amount), 0]
+                for cell, sign in ((move.source, -1), (move.target, 1)):
+                    if code(cell) == "memo:committed" and move.target.unit == "cr":
+                        more[1] += sign * move.amount
+                for sums in (direct,) if self.inside(entry) else (direct, early):
+                    sums[name] = [a + b for a, b in zip(sums[name], more)]
+        return direct, early
+
+    def charge(self, source, target, amount):
+        if kind(target) != "money":
+            return 0
+        pays = lambda cell: spot(cell) == "purse" or code(cell) == "equity:unidentified" and spot(cell) == "outside"
+        spends = lambda cell: about(cell).element == "Expense" and code(cell) not in ("expense:loss", "expense:impairment", "expense:credit", "expense:shrinkage")
+        if pays(source) and (spot(target) in ("stock", "job", "plant", "right") or spends(target)):
+            return amount
+        return -amount if spends(source) and pays(target) else 0
+
+    def in_force(self, name):
+        found = [row for row in self.known_as.get(name, {}).get("revisions", []) if int(row["effectiveMs"]) <= self.stop and int(row["admittedMs"]) <= self.known]
+        return found[-1] if found else None
+
+    def mandates(self):
+        direct, early = self.charges()
+        out = {}
+        for name in self.known_as:
+            rule = self.in_force(name)
+            if not rule:
+                continue
+            below = [child for child in direct if child and name in self.path(child)]
+            whole = [sum(direct[child][at] for child in below) for at in (0, 1)]
+            opening = [sum(early[child][at] for child in below) for at in (0, 1)]
+            ceiling = clock(rule["ceiling"])
+            handed = [self.in_force(child) for child, row in self.known_as.items() if row["parent"] == name]
+            out[name] = {
+                "charged": whole[0], "committed": whole[1], "remaining": None if ceiling is None else ceiling - sum(whole),
+                "delegated": sum(clock(row["ceiling"]) or 0 for row in handed if row), "direct": tuple(direct[name]), "inPeriod": (whole[0] - opening[0], whole[1] - opening[1])}
+        return out
+
+    def report(self):
+        sources, ends = self.totals()
+        works = self.works()
+        return {
+            "entries": sum(self.inside(entry) for entry in self.entries) + self.corrections, "corrections": self.corrections, "undated": self.undated,
+            "sources": sources, "ends": ends, "nodes": self.nodes(), "edges": self.edges(), "origins": self.origins(),
+            "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates()}
+
+
+ROLLED = ("back", "used", "lost", "unexplained", "result", "capital", "ownMs", "idleMs", "fullMs")
+CUTS = {"place": "place", "pilot": "actor", "item": "item", "party": "party"}
+SPENT = {row.line for row in CHART.values() if row.element == "Expense"}
+
+
+def filled(sums):
+    return {key: amount for key, amount in sums.items() if amount}
+
+
+def told(page):
+    nodes = {row["id"]: tuple(row[key] for key in ("account", "unit", "place", "item", "lot", "party")) for row in page["nodes"]}
+    amounts = lambda rows, *keys: {tuple(row[key] for key in keys): int(row["amount"]) for row in rows}
+    lines = lambda row: {(side, line["nature"], line["word"], line["unit"], line["item"]): (int(line["amount"]), frozenset(line["entries"]))
+        for side in ("back", "in", "lost", "unexplained") for line in row[side] if line["nature"] != "unidentified" and not line["unit"].startswith("metric:")}
+    made = lambda row: filled({"amount": int(row["amount"]), "cost": int(row["cost"]), "unpriced": int(row["unpriced"]), "timeMs": int(row["timeMs"]),
+        **{("restsOn", more["unit"]): int(more["amount"]) for more in row["restsOn"]}})
+    works = {None if row["id"] == "unassigned" else row["id"]: row for row in page["purposes"]}
+    return {
+        "entries": int(page["entries"]), "corrections": int(page["corrections"]), "undated": page["undated"]["entries"],
+        "sources": amounts(page["sources"], "unit", "nature", "line"), "ends": amounts(page["ends"], "unit", "end", "line"),
+        "nodes": {nodes[row["id"]]: tuple(int(row[key]) for key in ("in", "out", "opening", "closing")) for row in page["nodes"]},
+        "edges": {(nodes[row["from"]], nodes[row["to"]], *(row[key] for key in ("kind", "place", "purpose", "lot", "actor", "party"))): {
+            "amount": int(row["amount"]), "evidenced": int(row["evidenced"]), "first": int(row["firstMs"]), "last": int(row["lastMs"]),
+            "basis": {key: int(part) for key, part in row["basis"].items()}, "entries": set(row["entries"])} for row in page["edges"]},
+        "origins": {row["id"]: (int(row["opening"]), int(row["added"]), {Way(*(way[key] for key in ("end", "line", "word", "item", "place", "lot", "purpose"))):
+            (int(way["amount"]), frozenset(way["entries"])) for way in row["ends"]}) for row in page["origins"]},
+        "purposes": {name: {
+            "lines": lines(row), "full": amounts(row["full"], "purpose", "unit"), "unpriced": amounts(row["unpriced"], "purpose", "unit", "nature"),
+            "made": {(line["nature"], line["unit"]): made(line) for line in row["made"]}, "into": amounts(row["into"], "nature", "item"),
+            **{key: int(row[key]) for key in ("result", "ownMs", "fullMs", "capital")}} for name, row in works.items()},
+        "whole": {name: filled({**{key: int(row["whole"][key]) for key in ROLLED}, "purposes": int(row["whole"]["purposes"]),
+            **{("unpriced", more["unit"]): int(more["amount"]) for more in row["whole"]["unpriced"]}}) for name, row in works.items() if row["whole"]},
+        "pilots": {row["pilot"]: {**{key: int(row[key]) for key in ("back", "cost", "recordedMs", "idleMs")}, "purposes": {part["purpose"]: int(part["amount"])
+            for part in row["purposes"]}, "entries": set(row["entries"])} for row in page["pilots"]},
+        "cuts": {cut["by"]: {row["id"]: filled({key: int(row[key]) for key in ("back", "used", "lost", "unexplained", "workMs")}) for row in cut["rows"]} for cut in page["cuts"]},
+        "authority": {name: {**{key: clock(row["authority"][key]) for key in ("charged", "committed", "remaining", "delegated")},
+            **{key: tuple(int(row["authority"][key][part]) for part in ("charged", "committed")) for key in ("direct", "inPeriod")}} for name, row in works.items() if row["authority"]}}
+
+
+def differences(page, twin):
+    mine, found = told(page), []
+    for part, ours in twin.items():
+        theirs = mine[part]
+        if part in ("purposes", "whole"):
+            ours = {name: {key: ours.get(name, {}).get(key, 0) for key in row} if part == "purposes" else ours.get(name, {}) for name, row in theirs.items()}
+        if part == "nodes":
+            ours = {key: row for key, row in ours.items()}
+        found += [f"{part} {name}: program {theirs.get(name)} twin {ours.get(name)}" for name in ours.keys() | theirs.keys() if theirs.get(name) != ours.get(name)] \
+            if isinstance(ours, dict) else [f"{part}: program {theirs} twin {ours}"] * (theirs != ours)
+    return sorted(found)
