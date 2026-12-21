@@ -269,6 +269,17 @@ def player_facts(build, found):
             need(goal not in known or (goal in mine) == (stats[counter] >= reach), f"{goal} disagrees with {counter}")
 
 
+def rarity_facts(build, found):
+    held = Counter(goal for mine in build["held"].values() for goal in mine)
+    shares = {goal["id"]: goal["rarity_pct"] for goal in build["catalog"] if goal["rarity_pct"]}
+    if not shares:
+        return
+    base = Counter(round(100 * held[goal] / share) for goal, share in shares.items()).most_common(1)[0][0]
+    beyond = [held[goal] - round(share * base / 100) for goal, share in shares.items()]
+    found["pilots_behind_rarity"] = base
+    found["holders_rarity_leaves_out"], found["holders_the_file_leaves_out"] = max(0, *beyond), max(0, -min(beyond))
+
+
 def faction_facts(build, found):
     listed, stations = [], []
     for row in build["factions"]:
@@ -300,7 +311,8 @@ def second_of_month(text):
 
 def battle_facts(build, found):
     home = {name: row["faction"]["tag"] for name, row in build["players"].items() if "faction" in row}
-    for month, rows in build["battles"].items():
+    fought = {}
+    for month, rows in sorted(build["battles"].items()):
         known, last, longest = set(), None, 0
         for row in rows:
             need(SECOND.fullmatch(row["ended_at"]) and row["ended_at"].startswith(month), "battle in the wrong month")
@@ -310,8 +322,12 @@ def battle_facts(build, found):
             longest, last = max(longest, now - (now if last is None else last)), now
             need(HEX.fullmatch(row["battle_id"]) and row["battle_id"] not in known, "a battle appears twice")
             known.add(row["battle_id"])
-            battle_fact(row, home, found)
+            fought.update(dict.fromkeys(battle_fact(row, home, found), row["ended_at"]))
         found[f"{month}_to"], found[f"{month}_longest_gap_minutes"] = row["ended_at"], longest // 60
+    gone = [at for name, at in fought.items() if name not in build["players"]]
+    latest = max(gone, default="")
+    found["fighters"], found["fighters_without_a_row"] = len(fought), len(gone)
+    found["fighters_after_the_last_of_those"] = sum(at > latest for at in fought.values())
 
 
 def battle_fact(row, home, found):
@@ -330,6 +346,7 @@ def battle_fact(row, home, found):
         if len(side["participants"]) == 1 and side["participants"][0] in pilots & home.keys():
             found["lone_members"] += 1
             found["lone_members_under_todays_tag"] += side.get("faction_tag") == home[side["participants"][0]]
+    return pilots
 
 
 def facts(build):
@@ -337,6 +354,7 @@ def facts(build):
     for goal in build["catalog"]:
         need(goal["hidden"] != ("name" in goal) and 0 <= goal["rarity_pct"] <= 100, "bad catalogue row")
     player_facts(build, found)
+    rarity_facts(build, found)
     faction_facts(build, found)
     battle_facts(build, found)
     need(build["newest"] <= build["built"] + STORED_MS, "a row is newer than the stored files")

@@ -264,7 +264,7 @@ Counts are of the build of 2026-12-21T04:13:45Z. Missing keys are absent, not `n
 |---|---|---|
 | `username` | text | Unique, and there is no player id (sum). A pilot can change name every seven days (log 0.743.0). |
 | `created_at` | clock, whole seconds | Never changes for a pilot (guess). 1,901 rows share theirs with another row (sum), so it is not an id. |
-| `empire` | text | `pirates` for 9 rows, empty for 58 (sum) |
+| `empire` | text | `pirates` for 9 rows and empty for 58, all run by the game (sum) |
 | `faction` | `{tag, name, role}` | Only for members: 7,459 rows. Agrees with the rosters except for one pilot who moved while the build ran (sum). |
 | `stats` | 16 whole numbers, 0 or more | [What each counter counts](#counters). All start at 0, cover the whole life of the account and are never null (sum). |
 | `achievements_earned` | whole number | Equals the pilot's rows in `player_achievements` (sum) |
@@ -272,15 +272,15 @@ Counts are of the build of 2026-12-21T04:13:45Z. Missing keys are absent, not `n
 
 138 rows are run by the game: `station_mgr_<station id>`, and names that start with `[Station Manager: `, `[Citizen Pool: `, `[Empire Treasury: `, `[Pirate Fleet]` or `[System Prize Escrow]`. All of them show 0 `systems_explored`, and every pilot shows at least 1 (sum). A station manager has only `credits_earned`; its exchange counter stays 0 (sum). Leave these rows out of any count of pilots.
 
-A pilot with a hidden profile disappears from web profiles, boards and web rosters (log 0.554.18), but not from the nightly files (docs). Characters removed after a moderation review can vanish from counts (log 0.787.0).
+**The file seems to leave out nobody.** A pilot with a hidden profile disappears from web profiles, boards and web rosters, but not from battles (log 0.554.18), and all 1,447 pilots who fought between 14 December 20:20 and the end of the battle list on 18 December have a row (sum). About 650 characters that the makers took out of their own statistics after a review (log 0.787.0) are here too (sum: `rarity_pct` does not count them as holders). So a sum over all rows is not a total of the site.
 
 ### factions, one row per faction (307)
 
 | Field | Form | Notes |
 |---|---|---|
-| `id` | 32 hex digits | Unique (sum). The name to pin. Tag and name are for people. |
-| `tag`, `name`, `leader`, `founder`, `created_at`, `charter`, `description` | text, clock | Exactly one member has the role `leader`, and it is `leader` (sum) |
-| `members` | `[{username, role, joined_at, last_seen}]` | `joined_at` has nanoseconds and is unique in the faction (sum), so it names the membership. `role` is `leader`, `officer`, `member`, `recruit` or the id of a role the faction made (sum). `last_seen` repeats `joined_at` and is useless (sum, log 0.502.2). Leavers are dropped without a trace. |
+| `id` | 32 hex digits | Unique (sum). The one to pin. |
+| `tag`, `name`, `leader`, `founder`, `created_at`, `charter`, `description` | text, clock | Tag and name are unique and never change (docs), but a new faction may take those of a disbanded one (guess). Exactly one member has the role `leader`, and it is `leader` (sum). |
+| `members` | `[{username, role, joined_at, last_seen}]` | `joined_at` has nanoseconds and is unique in the faction (sum), so it names the membership. `role` is `leader`, `officer`, `member`, `recruit` or the id of a role the faction made (sum). `last_seen` repeats `joined_at` and is useless (sum, log 0.502.2). Leavers are dropped: no field says who left or when (sum). |
 | `member_count` | whole number | Equals the length of `members` (sum) |
 | `stations` | `[{id, name, system_id, system_name}]` | 126 in 27 factions, without a founding date (sum). Only systems on the public map (docs). |
 | `wars` | `[{target_tag, target_name, aggressor, our_kills, their_kills, started_at, reason?}]` | Written in both factions' rows. The kills mirror each other in all 16 rows, one side is the aggressor, and the start is the same to the millisecond (sum). |
@@ -293,7 +293,7 @@ A pilot with a hidden profile disappears from web profiles, boards and web roste
 
 ### achievements_catalog (85)
 
-`id`, `category`, `points`, `rarity_pct`, `hidden`, and unless hidden `name` and `description`. `rarity_pct` is the only number in the feed with a fraction (sum). Do not use it in accounts.
+`id`, `category`, `points`, `rarity_pct`, `hidden`, and unless hidden `name` and `description`. `rarity_pct` is the share of holders among the pilots who "actually play" (log 0.383.1), 17,612 that night (sum). It is the only number in the feed with a fraction (sum). Do not use it in accounts.
 
 ### battles, one row per finished battle
 
@@ -335,7 +335,7 @@ All 16 in `stats` cover the life of the account (docs) and only grow, except `sy
 | `ships_lost` | ships | Ships destroyed, by any cause, self-destruction included | yes | No: ships taken by boarding and arena losses are left out | docs, log 0.586.0 |
 | `ships_destroyed` | ships | Player ships only | yes | Arena left out | docs, log 0.483.5, 0.484.1 |
 | `pirates_destroyed` | ships | Pirate ships, also by the pilot's drones | yes | yes | docs, log 0.441.11 |
-| `damage_dealt` | hit points | All damage outside the arena | yes | Splash and burn since 9 July | docs, log 0.483.5 |
+| `damage_dealt` | hit points | All damage outside the arena | yes | Splash and burn since 9 July | docs, log 0.483.5. sum: of 134 pilots who did the most damage in an arena battle, 31 show less than that one battle, 22 of them 0. |
 | `jumps_completed` | jumps | Jumps between systems | yes | yes | docs |
 | `wormholes_traversed` | passages | Part of `jumps_completed` | yes | yes | docs, sum: never above the jumps |
 | `distance_traveled` | AU in a system, GU between systems | One sum of two units | no | yes | docs. Do not price it. |
@@ -386,14 +386,14 @@ All answer without an account. None is archived by the makers, so a verdict that
 - **`order_type`** is the side that was waiting. The other side was the instant order (cal: with this reading the trades counters fit). `is_npc` was false in all 1,978 fills we saved, also with a station manager on one side (sum), so it says nothing.
 - **A board with fewer than 100 rows is whole.** On 21 December these faction boards were: storage 79 rows, facilities 81, ships destroyed 39, pirates destroyed 51. A faction that is missing there has 0 (sum: no row shows 0).
 - **`tourism_revenue`** is what visitors, connecting passengers and residents have spent at the station's dining and leisure venues (docs). It is paid straight into the treasury of the faction that runs them (docs, log 0.482.0). Residents count since 11 October (log 0.616.0). The public number is the one the owner sees in the game (cal). That the treasury received exactly that much was not checked.
-- **The remainder of the boards** (total wealth less storage, facilities and ships) agreed within 2 % with treasury plus members' wallets, read within one second (cal). It was the higher of the two. Members' own exchange escrow is not in it (cal). The makers also count credits and goods in faction orders (docs).
+- **The remainder of the boards** (total wealth less storage, facilities and ships) agreed within 2 % with treasury plus members' wallets, read within one second (cal). It was the higher of the two. Members' own exchange escrow is not in it (cal). The makers also count credits and goods in faction orders (log 0.483.3).
 - **History.** The archive `spacemolt/game-economy` on Hugging Face holds fills from 6 June to 21 July 2026 and prices from 30 May to 22 July under scrambled names. Use it for prices. Never try to match it to pilots.
 
 ## Names
 
-- A statement must say which public row it is about: the faction's 32 digit `id`. Tags and names are not ids. Put it in the `public` subjects of the policy.
+- A statement must say which public row it is about: the faction's 32 digit `id`, not only its tag or name. Put it in the `public` subjects of the policy.
 - Pin a pilot by `username` and `created_at` together, a membership by faction `id` and `joined_at`, a station by `id`.
-- A battle and a fill keep the name of their day. 80 of 2,655 pilots in the December battles are not in the players file of 21 December under that name (sum).
+- A battle and a fill keep the name of their day. 80 of 2,655 pilots in the December battles have no row under that name in the file of 21 December (sum). They were renamed or removed: none of them fought after 14 December 20:20.
 
 ## Assumptions
 
@@ -404,7 +404,7 @@ Each is a premise of a verdict. A reader who does not believe it should not beli
 | `files-authentic` | The files are the ones the makers published | A changed copy. The sha256 of a manifest that somebody else kept shows it. |
 | `counter-only-grows` | The makers did not lower the counter between two builds | A correction. A fall shows it. One that is smaller than the growth stays hidden, so read the changelog of the period. |
 | `joined-dates-true` | A stay begins at `joined_at` and has no break | A pilot who leaves, comes back and keeps the old date (guess: they get a new one) |
-| `names-match` | A name in a fill or battle is the pilot who has it in the builds around that moment. A party in the statement is the public row of that name. | Somebody who held a freed name only between two builds. A tag that changed hands: a statement that names the `id` avoids it. |
+| `names-match` | A name in a fill or battle is the pilot who has it in the builds around that moment. A party in the statement is the public row of that name. | Somebody who held a freed name only between two builds. A new faction under the tag of a disbanded one: a statement that names the `id` avoids it. |
 | `counter-counts-only-this` | Everything that raises the counter belongs to the claim | See the counter's row. A member who works for themselves. |
 | `counter-counts-all-of-this` | Everything that belongs to the claim raises the counter | See the counter's row. For sales: orders placed for a faction. |
 | `roster-complete` | Every stay of every member shows on some roster that was read | Joining and leaving between two builds |
@@ -415,7 +415,7 @@ Each is a premise of a verdict. A reader who does not believe it should not beli
 | `one-moment` | The roster and all counters of one build show the same moment | Leaving while the build runs. One pilot did on 21 December (sum). |
 | `sales-in-both` | Every own exchange sale raises `credits_earned` too | Known to fail for some resting sales. May confirm, never contradict. |
 | `same-pilot-new-name` | The same `joined_at`, or the only new name with the same `created_at`, is the same pilot | Another pilot created in the same second who also got a new name |
-| `unlock-marks-the-crossing` | An unlock is written when the counter reaches the number (guess, but no pilot is over a number without its unlock) | Accounts older than 17 June 2026. A rule change that lifts a counter at once, as for `systems_explored` on 20 December (log 0.815.2). |
+| `unlock-marks-the-crossing` | An unlock is written when the counter reaches the number. The same counter does both (docs), and no pilot is over a number without its unlock (sum). That it is written at once is a guess. | Accounts older than 17 June 2026. A rule change that lifts a counter at once, as for `systems_explored` on 20 December (log 0.815.2). |
 | `list-complete` | Everything that belongs to the claim is on the list: no battle of the period is missing | The holes above, uncharted systems |
 | `held-between-lists` | Between two lists no station was lost and won back, and none won and lost | A short siege |
 | `charted-systems` | All stations are in systems on the public map | An uncharted frontier |
@@ -472,6 +472,6 @@ python3 tests/public_feed.py --between FOLDER/OLD FOLDER/NEW --months 2026-12
 | Command | Checks |
 |---|---|
 | `--invented` | Offline. The rules above against the [invented feed](../examples/public/README.md), against random histories, and against planted mistakes |
-| `--facts` | The "sum" facts of the field tables, on a saved build or on the live one. Prints counts, never names. With `--months` also the battles of those months. |
+| `--facts` | The "sum" facts of the field tables, on a saved build or on the live one. Prints counts, never names. With `--months` also the battles of those months, and who fought in them without a row in `players`. |
 | `--between` | That counters, unlocks and battles only grow from one saved build to the next |
 | `--save` | Nothing. It keeps a build so that you can check it later. |
