@@ -32,7 +32,9 @@ pub fn root(leaves: &[Node]) -> Option<Node>
 pub fn rebuild(count: usize, opened: &[Opened], shut: &[Node]) -> Option<Node>
     ensures { result ≡ specs.rebuilt count opened.now shut.now }
     ensures sums { specs.Accounts result opened.now shut.now }
+    ensures ordered { specs.Ordered result count opened.now }
     ensures members { specs.Members result count opened.now shut.now }
+    ensures settled { specs.Settled result count opened.now shut.now }
 {
     if count == 0 {
         return None;

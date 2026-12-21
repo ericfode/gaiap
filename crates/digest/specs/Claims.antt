@@ -1,7 +1,8 @@
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.digest.specs.Sha256 use sha256
 from Rattle.digest.specs.Tree use
-    Node, Opened, Shape, all_fit, built, first, fork, growing, is_near, leaf_count, pair_bytes, reading, root, shape, tip
+    Node, Opened, Shape, all_fit, built, first, fork, growing, is_near, leaf_count, pair_bytes, reading,
+    rebuilt, root, shape, tip
 from native.Bool use eqb, leb
 from native.List use drop, get_elem?, get_or, length, take
 from std.Bool use false, true
@@ -104,3 +105,25 @@ Extends result old count nodes =
     root before ≡ some roots.0 → root now ≡ some roots.1 →
     Apart (HashedInAll old count before now nodes) (HashedInAll old count before now nodes) →
     take old now ≡ before
+
+abbrev pub Rising : (from limit : ℕ) → List Opened → Type 0
+Rising from limit [] = Unit {0}
+Rising from limit (next ∷ rest) = (from ≤ next.at) × (next.at < limit) × Rising (suc next.at) limit rest
+
+abbrev pub Shows : List Opened → ℕ → Node → Type 0
+Shows [] _ _ = ⊥
+Shows (next ∷ rest) at node = ((next.at ≡ at) × (next.node ≡ node)) ⊎ Shows rest at node
+
+abbrev pub Agree : (one other : List Opened) → Type 0
+Agree one other = (at : ℕ) (left right : Node) → Shows one at left → Shows other at right → left ≡ right
+
+abbrev pub Ordered : Option Node → ℕ → List Opened → Type 0
+Ordered result count opened = (node : Node) → result ≡ some node → Rising 0 count opened
+
+abbrev pub Settled : Option Node → ℕ → List Opened → List Node → Type 0
+Settled result count opened shut =
+    (node : Node) → result ≡ some node →
+    (others : List Opened) (closed : List Node) → AllSized (nodes_of others) → AllSized closed →
+    rebuilt count others closed ≡ some node →
+    Apart (HashedReading (shape count) 0 opened shut) (HashedReading (shape count) 0 others closed) →
+    Agree opened others

@@ -3,15 +3,18 @@ mod Claims ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 use Rattle.digest.crate.needs as needs
+from Rattle.digest.crate.proofs.Agreement use reading_rising, readings_agree
 from Rattle.digest.crate.proofs.Growth use front_of, grown_same
 from Rattle.digest.crate.proofs.Joins use built_amount, either_way
 from Rattle.digest.crate.proofs.Members use built_same, reading_placed
 from Rattle.digest.crate.proofs.Openings use reading_amount
+from Rattle.digest.crate.proofs.Shapes use leaves_of_shape
 from Rattle.digest.crate.proofs.Tree use tree-root-returns, tree-root-returns-then-len-eq1
 from Rattle.digest.specs.Claims use
-    Accounts, AllSized, Alone, Covers, Extends, Found, HashedInAll, Members, Sized, amount, nodes_of, total
+    Accounts, AllSized, Alone, Covers, Extends, Found, HashedInAll, Members, Ordered, Settled, Sized, amount, nodes_of,
+    total
 from Rattle.digest.specs.Tree use
-    Node, Opened, all_fit, built, growing, grown, reading, rebuilt, root, shape, when_done, when_empty
+    Node, Opened, all_fit, built, growing, grown, leaf_count, reading, rebuilt, root, shape, when_done, when_empty
 from native.Bool use ltb
 from native.List use get_elem?, length
 from std.Bool use cond, false, true, ◌&&◌
@@ -79,6 +82,25 @@ rebuilt_members (suc count) opened shut result seen closed is node found leaves 
         sized seen closed (ap (λ n. built (shape n) leaves) (sym size) ∙ made)
         (nothing_left (reading whole 0 opened shut) (sym is ∙ found)) apart tt
 
+rebuilt_ordered : (count : ℕ) (opened : List Opened) (shut : List Node) (result : Option Node) →
+    result ≡ rebuilt count opened shut → Ordered result count opened
+rebuilt_ordered zero opened shut result is node found = absurd grind_qf
+rebuilt_ordered (suc count) opened shut result is node found =
+    let whole = shape (suc count) in
+    let size : leaf_count whole ≡ suc count = leaves_of_shape (suc count) omega in
+    reading_rising whole 0 (suc count) opened shut (omega size)
+        (nothing_left (reading whole 0 opened shut) (sym is ∙ found)) tt
+
+rebuilt_settled : (count : ℕ) (opened : List Opened) (shut : List Node) (result : Option Node) →
+    AllSized (nodes_of opened) → AllSized shut → result ≡ rebuilt count opened shut → Settled result count opened shut
+rebuilt_settled zero opened shut result seen tight is node found others closed shown bound made apart = absurd grind_qf
+rebuilt_settled (suc count) opened shut result seen tight is node found others closed shown bound made apart =
+    let whole = shape (suc count) in
+    let size : leaf_count whole ≡ suc count = leaves_of_shape (suc count) omega in
+    readings_agree whole 0 (suc count) opened shut others closed (omega size) seen tight shown bound
+        (nothing_left (reading whole 0 opened shut) (sym is ∙ found))
+        (nothing_left (reading whole 0 others closed) made) refl apart tt tt (λ at left right shown there. absurd shown)
+
 none_left : (found : Option ((Node × Node) × List Node)) {roots : Node × Node} → when_empty found ≡ some roots →
     found ≡ some (roots, [])
 none_left none same = absurd grind_qf
@@ -128,6 +150,19 @@ tree-rebuild-returns known = grind_qf
 pub tree-rebuild-returns-clause-sums {𝓁} : needs.tree-rebuild-returns-clause-sums-goal {𝓁}
 tree-rebuild-returns-clause-sums known =
     rebuilt_accounts known.args.count known.args.opened.now known.args.shut.now _ (tree-rebuild-returns known)
+
+pub tree-rebuild-returns-clause-ordered {𝓁} : needs.tree-rebuild-returns-clause-ordered-goal {𝓁}
+tree-rebuild-returns-clause-ordered known =
+    rebuilt_ordered known.args.count known.args.opened.now known.args.shut.now _ (tree-rebuild-returns known)
+
+pub tree-rebuild-returns-clause-settled {𝓁} : needs.tree-rebuild-returns-clause-settled-goal {𝓁}
+tree-rebuild-returns-clause-settled known =
+    rebuilt_settled known.args.count known.args.opened.now known.args.shut.now _
+        (sized_opened known.args.opened.now known.ranges.opened-items-node-hash-length
+            known.ranges.opened-items-node-sums-length known.ranges.opened-items-node-sums-items)
+        (sized_every known.args.shut.now known.ranges.shut-items-hash-length known.ranges.shut-items-sums-length
+            known.ranges.shut-items-sums-items)
+        (tree-rebuild-returns known)
 
 pub tree-rebuild-returns-clause-members {𝓁} : needs.tree-rebuild-returns-clause-members-goal {𝓁}
 tree-rebuild-returns-clause-members known =

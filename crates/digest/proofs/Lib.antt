@@ -15,5 +15,6 @@ pub mod Joins
 pub mod Openings
 pub mod Members
 pub mod Growth
+pub mod Agreement
 pub mod Claims
 pub ruleset default_tactic = (with_elements, append-nil, append_assoc)
