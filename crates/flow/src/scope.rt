@@ -1,0 +1,158 @@
+use std::collections::BTreeMap;
+use ledger::chart::Class;
+use ledger::model::{Dims, Entry, Journal, NONE, Sym, require};
+use ledger::policy::{Policy, Purpose};
+use wire::R;
+use crate::roles::{Spot, spot};
+
+pub struct Scope<'a> {
+    pub journal: &'a Journal,
+    pub policy: &'a Policy,
+    pub order: Vec<u32>,
+    pub start: usize,
+    pub most: usize,
+    pub credits: Sym,
+    spots: Vec<Spot>,
+}
+
+pub struct Registry<'a> {
+    pub rows: Vec<Listed<'a>>,
+    by: BTreeMap<Sym, usize>,
+}
+
+pub struct Listed<'a> {
+    pub id: &'a str,
+    pub sym: Sym,
+    pub known: Option<&'a Purpose>,
+    pub parent: Option<usize>,
+}
+
+fn pick(at: Dims, mark: char) -> Sym {
+    match mark {
+        'p' => at.place,
+        'i' => at.item,
+        'l' => at.lot,
+        'q' => at.purpose,
+        'a' => at.actor,
+        _ => at.party,
+    }
+}
+
+impl<'a> Scope<'a> {
+    pub fn new(journal: &'a Journal, policy: &'a Policy, most: usize) -> R<Scope<'a>> {
+        require(journal.entity == policy.entity, "The journal and the policy name different entities")?;
+        let mut timed: Vec<(u64, u32)> = Vec::new();
+        for at in 0..journal.entries.len() {
+            let entry = &journal.entries[at];
+            if journal.visible(entry, policy.period.to, policy.period.known)? {
+                timed.push((entry.effective.unwrap_or(0), at as u32));
+            }
+        }
+        timed.sort();
+        let mut start = 0;
+        while start < timed.len() && timed[start].0 <= policy.period.from { start += 1; }
+        let mut spots = Vec::new();
+        for cell in 0..journal.cells.len() { spots.push(spot(journal.class(cell as u32))); }
+        Ok(Scope { journal, policy, order: timed.iter().map(|t| t.1).collect(), start, most,
+            credits: journal.names.find("cr").unwrap_or(NONE), spots })
+    }
+
+    pub fn entry(&self, rank: usize) -> &'a Entry { &self.journal.entries[self.order[rank] as usize] }
+
+    pub fn time(&self, rank: usize) -> u64 { self.entry(rank).effective.unwrap_or(0) }
+
+    pub fn id(&self, rank: usize) -> &'a str { self.journal.text(self.entry(rank).id) }
+
+    pub fn inside(&self, rank: usize) -> bool { rank >= self.start }
+
+    pub fn spot(&self, cell: u32) -> Spot { self.spots[cell as usize] }
+
+    pub fn class(&self, cell: u32) -> &'static Class { self.journal.class(cell) }
+
+    pub fn unit(&self, cell: u32) -> Sym { self.journal.cells[cell as usize].unit }
+
+    pub fn text(&self, sym: Sym) -> &'a str { self.journal.text(sym) }
+
+    pub fn money(&self, cell: u32) -> bool { self.unit(cell) == self.credits && self.spot(cell) != Spot::Beside }
+
+    pub fn takes(&self, cell: u32, mark: char) -> bool { self.class(cell).takes.contains(mark) }
+
+    pub fn dim(&self, cell: u32, entry: &Entry, mark: char) -> Sym {
+        if self.takes(cell, mark) { self.own(cell, mark) } else { pick(entry.at, mark) }
+    }
+
+    pub fn own(&self, cell: u32, mark: char) -> Sym { pick(self.journal.cells[cell as usize].at, mark) }
+
+    pub fn near(&self, from: u32, to: u32, entry: &Entry, mark: char) -> Sym {
+        pick(entry.at, mark).or(self.own(to, mark)).or(self.own(from, mark))
+    }
+
+    pub fn whose(&self, from: u32, to: u32, entry: &Entry, mark: char) -> Sym {
+        if self.takes(to, mark) { self.own(to, mark) }
+        else if self.takes(from, mark) { self.own(from, mark) }
+        else { pick(entry.at, mark) }
+    }
+
+    pub fn goods(&self, item: Sym) -> Sym {
+        if item.is_none() { return NONE; }
+        self.journal.names.find(&format!("item:{}", self.text(item))).unwrap_or(NONE)
+    }
+
+    pub fn length(&self) -> u64 { self.policy.period.to - self.policy.period.from }
+}
+
+pub fn item(unit: &str) -> Option<&str> { unit.strip_prefix("item:") }
+
+pub fn metric(unit: &str) -> Option<&str> { unit.strip_prefix("metric:") }
+
+impl<'a> Registry<'a> {
+    pub fn new(scope: &Scope<'a>) -> R<Registry<'a>> {
+        let mut ids: BTreeMap<&'a str, (Sym, Option<&'a Purpose>)> = BTreeMap::new();
+        for purpose in &scope.policy.purposes {
+            let id = purpose.id.as_str();
+            let sym = scope.journal.names.find(id).unwrap_or(NONE);
+            require(ids.insert(id, (sym, Some(purpose))).is_none(), "").map_err(|_| format!("Purpose {id} is listed twice"))?;
+        }
+        for rank in 0..scope.order.len() {
+            let entry = scope.entry(rank);
+            Registry::meet(scope, &mut ids, entry.at.purpose);
+            for m in &entry.moves {
+                for cell in [m.from, m.to] {
+                    if scope.takes(cell, 'q') { Registry::meet(scope, &mut ids, scope.own(cell, 'q')); }
+                }
+            }
+        }
+        let mut rows = Vec::new();
+        let mut by = BTreeMap::new();
+        let mut places = BTreeMap::new();
+        for (id, (sym, known)) in &ids {
+            if !sym.is_none() { by.insert(*sym, rows.len()); }
+            places.insert(*id, rows.len());
+            rows.push(Listed { id: *id, sym: *sym, known: *known, parent: None });
+        }
+        for at in 0..rows.len() {
+            if let Some(purpose) = rows[at].known {
+                if let Some(parent) = &purpose.parent { rows[at].parent = places.get(parent.as_str()).copied(); }
+            }
+        }
+        Ok(Registry { rows, by })
+    }
+
+    fn meet(scope: &Scope<'a>, ids: &mut BTreeMap<&'a str, (Sym, Option<&'a Purpose>)>, sym: Sym) {
+        if sym.is_none() { return; }
+        let id = scope.text(sym);
+        if !ids.contains_key(id) { ids.insert(id, (sym, None)); }
+    }
+
+    pub fn find(&self, sym: Sym) -> Option<usize> { self.by.get(&sym).copied() }
+
+    pub fn path(&self, start: usize) -> Vec<usize> {
+        let mut out = vec![start];
+        let mut at = self.rows[start].parent;
+        while let Some(next) = at {
+            out.push(next);
+            at = self.rows[next].parent;
+        }
+        out
+    }
+}

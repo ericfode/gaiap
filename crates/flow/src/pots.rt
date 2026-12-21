@@ -1,0 +1,87 @@
+use wire::R;
+
+pub type Parts = Vec<(u32, u64)>;
+
+#[derive(Debug, Clone)]
+pub struct Pot {
+    pub parts: Parts,
+    pub total: u64,
+    pub hole: u64,
+}
+
+pub fn sum(parts: &[(u32, u64)]) -> u128 {
+    let mut total = 0u128;
+    for (_, amount) in parts { total += *amount as u128; }
+    total
+}
+
+pub fn share(total: u64, parts: &[(u32, u64)]) -> R<Parts> {
+    let weights: Vec<u64> = parts.iter().map(|p| p.1).collect();
+    let cut = tally::split(total, &weights).ok_or_else(|| "Nothing to share an amount over".to_string())?;
+    let mut out = Vec::new();
+    for i in 0..cut.len() {
+        if cut[i] > 0 { out.push((parts[i].0, cut[i])); }
+    }
+    Ok(out)
+}
+
+pub fn minus(parts: &mut Parts, less: &[(u32, u64)]) {
+    for (colour, amount) in less {
+        if let Ok(at) = parts.binary_search_by_key(colour, |p| p.0) { parts[at].1 -= *amount; }
+    }
+    parts.retain(|p| p.1 > 0);
+}
+
+pub fn plus(parts: &mut Parts, more: &[(u32, u64)]) -> R<()> {
+    for (colour, amount) in more {
+        match parts.binary_search_by_key(colour, |p| p.0) {
+            Ok(at) => parts[at].1 = grown(parts[at].1, *amount)?,
+            Err(at) => parts.insert(at, (*colour, *amount)),
+        }
+    }
+    Ok(())
+}
+
+pub fn grown(a: u64, b: u64) -> R<u64> {
+    a.checked_add(b).ok_or_else(|| "The amounts held together exceed 64 bits".to_string())
+}
+
+impl Pot {
+    pub fn new() -> Pot { Pot { parts: Vec::new(), total: 0, hole: 0 } }
+
+    pub fn put(&mut self, mut more: Parts) -> R<Parts> {
+        let mut filled = Vec::new();
+        if self.hole > 0 {
+            let size = sum(&more).min(self.hole as u128) as u64;
+            if size > 0 {
+                filled = share(size, &more)?;
+                minus(&mut more, &filled);
+                self.hole -= size;
+            }
+        }
+        for (_, amount) in &more { self.total = grown(self.total, *amount)?; }
+        plus(&mut self.parts, &more)?;
+        Ok(filled)
+    }
+
+    pub fn take(&mut self, amount: u64) -> R<Parts> {
+        if amount == self.total {
+            self.total = 0;
+            return Ok(std::mem::take(&mut self.parts));
+        }
+        let out = share(amount, &self.parts)?;
+        minus(&mut self.parts, &out);
+        self.total -= amount;
+        Ok(out)
+    }
+
+    pub fn first(&mut self, colour: u32, amount: u64) -> u64 {
+        if let Ok(at) = self.parts.binary_search_by_key(&colour, |p| p.0) {
+            let part = self.parts[at].1.min(amount);
+            minus(&mut self.parts, &[(colour, part)]);
+            self.total -= part;
+            return part;
+        }
+        0
+    }
+}

@@ -2,6 +2,12 @@
 
 use wire::R;
 
+pub mod roles;
+pub mod scope;
+pub mod pots;
+pub mod engine;
+pub mod refs;
+
 pub fn cli(args: &[String]) -> R<String> {
     Err(format!("flow is not built yet, {} arguments given", args.len()))
 }
