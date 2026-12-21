@@ -1,3 +1,4 @@
+pub mod Counters
 pub mod Crews
 pub mod Fills
 pub mod Gaps
@@ -10,3 +11,4 @@ pub mod Steps
 pub mod Tales
 pub mod Told
 pub mod Totals
+pub mod Verdicts

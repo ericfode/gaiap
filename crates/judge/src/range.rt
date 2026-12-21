@@ -44,6 +44,12 @@ impl Range {
         Some(Range { low, high })
     }
 
+    pub fn natural() -> Range
+        ensures { result ≡ specs.natural }
+    {
+        Range { low: Some(0), high: None }
+    }
+
     pub fn holds(self, amount: i128) -> bool
         ensures { result ≡ true ↔ specs.Holds self amount }
     {

@@ -5,6 +5,7 @@ pub mod Seats
 pub mod Slots
 pub mod Theorems
 pub mod Verdicts
+pub mod Counters
 
 pub from History use *
 pub from Ranges use *
@@ -12,3 +13,4 @@ pub from Reach use *
 pub from Seats use *
 pub from Slots use *
 pub from Verdicts use *
+pub from Counters use *

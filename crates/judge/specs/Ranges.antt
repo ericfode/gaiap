@@ -1,5 +1,5 @@
 from RattleGenerated.Prelude use
-    Bool, None, Option, Some, false, pos, true, ℤ, ⊤, ◌+ℤ◌, ◌-ℤ◌, ◌<ℤ◌, ◌≡◌, ◌≤ℤ◌
+    Bool, None, Option, Some, false, pos, true, ℕ, ℤ, ⊤, ◌+ℤ◌, ◌-ℤ◌, ◌<ℤ◌, ◌≡◌, ◌≤ℤ◌
 from Rattle.judge.types use LIMIT, Range
 
 abbrev pub AtLeast : Option ℤ → ℤ → Type 0
@@ -21,3 +21,13 @@ Small (Some end) = (pos 0 -ℤ LIMIT ≤ℤ end) × (end ≤ℤ LIMIT)
 
 abbrev pub Holds : Range → ℤ → Type 0
 Holds range amount = AtLeast range.low amount × AtMost range.high amount
+
+abbrev pub natural : Range
+natural = record { low = Some (pos 0); high = None }
+
+abbrev pub lifted : Option ℕ → Option ℤ
+lifted None = None
+lifted (Some amount) = Some (pos amount)
+
+abbrev pub Spans : Range → (low : ℕ) (high : Option ℕ) → Type 0
+Spans range low high = (range.low ≡ Some (pos low)) × (range.high ≡ lifted high)

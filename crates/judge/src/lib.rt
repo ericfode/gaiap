@@ -1,9 +1,12 @@
 #![targets("x86_64-linux")]
 #![total]
 
+mod counter;
 mod range;
 mod reach;
 mod slots;
+
+pub use counter::counter;
 
 pub const LIMIT: i128 = 1 << 120;
 
@@ -50,3 +53,9 @@ pub struct Trouble { pub who: u64, pub at: u64, pub flaw: Flaw }
 
 #[derive(Clone, Copy)]
 pub enum Verdict { Verified, Contradicted, Bounded, Undetermined, Conflict }
+
+#[derive(Drop)]
+pub struct Found { pub verdict: Verdict, pub range: Range, pub agrees: Option<Vec<Act>>, pub differs: Option<Vec<Act>> }
+
+#[derive(Drop)]
+pub enum Outcome { Judged(Found), Clash(Trouble), Refused(Trouble) }

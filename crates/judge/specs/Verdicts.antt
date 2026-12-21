@@ -25,3 +25,8 @@ Means Fits claim before says Contradicted = Differing Fits claim says × ((histo
 Means Fits claim before says Bounded = Agreeing Fits claim says × Differing Fits claim says × Informative Fits claim before
 Means Fits claim before says Undetermined = Agreeing Fits claim says × Differing Fits claim says × Silent Fits claim before
 Means Fits claim before says Conflict = (history : _) → ¬ Fits history
+
+abbrev pub Exact : {H : Type 0} → (Fits : H → Type 0) → (claim : H → ℤ) → Range → Type 0
+Exact {H} Fits claim range =
+    ((history : H) → Fits history → Holds range (claim history))
+      × ((amount : ℤ) → Holds range amount → (history : H) × Fits history × (claim history ≡ amount))

@@ -2,11 +2,16 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.judge.crate.needs use range-impl-Range-judge-returns-in-None-goal
+from Rattle.judge.crate.needs use
+    counter-counter-returns-goal, counter-counter-returns-in-Err-goal, range-impl-Range-judge-returns-in-None-goal
+from Rattle.judge.specs use Settled
+from Rattle.judge.specs.Theorems.Counters use settled-seen
+from Rattle.judge.specs.Theorems.Crews use conflict
 from Rattle.judge.specs.Theorems.Lists use extended-before, extended-extended
 from Rattle.judge.specs.Theorems.Ranges use some-amount
-from RattleGenerated.Prelude use refl
+from RattleGenerated.Prelude use inl, inr, refl, ◌≡◌
 from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
 
 pub ruleset default_tactic = (auto, append-nil, append_assoc, extended-before, extended-extended)
 
@@ -15,3 +20,29 @@ range-impl-Range-judge-returns-in-None known =
   let all = known.differing-differs.ensures.none known.in-None.is in
   let some = some-amount known.args.self known.ranges.self-invariant.some in
   ((some.0, some.1, all some.0 some.1), all)
+
+pub counter-counter-returns-in-Err {𝓁} : counter-counter-returns-in-Err-goal {𝓁}
+counter-counter-returns-in-Err known =
+  let args = known.args in
+  let failed = sym known.slots.ensures.value ∙ known.in-Err.is in
+  elim known.if-is_conflict.branch [
+      inl way ↦
+        subst (Settled args.metric args.period args.trust args.rows.now args.says) (sym way.value-is)
+            (λ history explains.
+              known.is_conflict.ensures.conflict way.if-is_conflict.is
+                (conflict args.metric args.period args.trust args.rows.now known.in-Err.field-0 history failed explains))
+    | inr way ↦
+        subst (Settled args.metric args.period args.trust args.rows.now args.says) (sym way.value-is)
+            (known.is_conflict.ensures.refusal way.if-is_conflict.is)
+  ]
+
+pub counter-counter-returns {𝓁} : counter-counter-returns-goal {𝓁}
+counter-counter-returns known =
+  let args = known.args in
+  settled-seen args.metric args.period args.trust args.rows.now args.says known.in-Ok.field-0 known.deref.result.now
+      known.deref-2.result.now known.deref-3.result.now known.in-Some.field-0 known.natural.result known.judge-verdict.result
+      known.agreeing.result known.differing.result known.story-agrees.result known.story-differs.result
+      (sym known.slots.ensures.value ∙ known.in-Ok.is) known.deref.ensures.value known.deref-2.ensures.value known.deref-3.ensures.value known.natural.ensures.value
+      (known.range-range.ensures.value known.in-Some.field-0 known.in-Some.is) known.judge-verdict.ensures.value
+      known.agreeing.ensures.some known.agreeing.ensures.none known.differing.ensures.some known.differing.ensures.none
+      known.story-agrees.ensures.value known.story-differs.ensures.value

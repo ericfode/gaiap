@@ -1,0 +1,35 @@
+from Rattle.judge.specs.History use Explains, History, claimed
+from Rattle.judge.specs.Ranges use Holds, natural
+from Rattle.judge.specs.Reach use floor, tell
+from Rattle.judge.specs.Seats use seats
+from Rattle.judge.specs.Verdicts use Exact, Means
+from Rattle.judge.types use
+    Act, Clash, Disorder, Flaw, Found, Judged, Outcome, Period, Range, Refused, Row, Slot, TooLarge, Trouble, Trust
+from RattleGenerated.Prelude use List, None, Option, Some, pos, ℕ, ℤ, ◌-◌, ◌≡◌, ◌⊎◌
+from RattleIntegers.Integer use magnitude
+
+abbrev pub Refusal : Flaw → Type 0
+Refusal flaw = (flaw ≡ Disorder) ⊎ (flaw ≡ TooLarge)
+
+abbrev pub story : Trust → (metric : ℕ) → List Slot → Option ℤ → Option (List Act)
+story _ _ _ None = None
+story trust metric slots (Some amount) = Some (tell trust metric slots (magnitude amount - floor trust slots))
+
+abbrev pub told_by : Period → Trust → List Row → List Act → History
+told_by p trust rows acts = record { acts = acts; member = seats p trust 0 rows }
+
+abbrev pub amount : (metric : ℕ) → Period → History → ℤ
+amount metric p history = pos (claimed metric p history)
+
+abbrev pub Settled : (metric : ℕ) → Period → Trust → List Row → (says : Range) → Outcome → Type 0
+Settled metric p trust rows says (Judged found) =
+    Exact (Explains metric p trust rows) (amount metric p) found.range
+      × Means (Explains metric p trust rows) (amount metric p) natural says found.verdict
+      × ((acts : List Act) → found.agrees ≡ Some acts
+          → Explains metric p trust rows (told_by p trust rows acts) × Holds says (amount metric p (told_by p trust rows acts)))
+      × ((acts : List Act) → found.differs ≡ Some acts
+          → Explains metric p trust rows (told_by p trust rows acts) × (¬ Holds says (amount metric p (told_by p trust rows acts))))
+      × (found.agrees ≡ None → (history : History) → Explains metric p trust rows history → ¬ Holds says (amount metric p history))
+      × (found.differs ≡ None → (history : History) → Explains metric p trust rows history → Holds says (amount metric p history))
+Settled metric p trust rows says (Clash _) = (history : History) → ¬ Explains metric p trust rows history
+Settled metric p trust rows says (Refused trouble) = Refusal trouble.flaw
