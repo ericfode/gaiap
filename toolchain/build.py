@@ -36,7 +36,7 @@ def main():
     parser.add_argument("--project", type=Path, default=Path.cwd())
     parser.add_argument("--cache", type=Path, required=True, help="Build directory, reusable between runs")
     parser.add_argument("--threads", type=int, default=min(4, os.cpu_count() or 1))
-    parser.add_argument("--slots", type=int, default=2, help="Proof steps that may run at once over this cache")
+    parser.add_argument("--slots", type=int, default=3, help="Proof steps that may run at once over this cache")
     parser.add_argument("--fresh", action="store_true", help="Refuse a cache that already holds anything")
     steps = parser.add_subparsers(dest="step", required=True)
     quick = steps.add_parser("build", help="Compile and link everything without proofs, in seconds")
