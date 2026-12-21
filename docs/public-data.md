@@ -75,14 +75,14 @@ Amounts of credits in public files are whole credits. Multiply by 100 before you
 | 8 | `resources/*/in/mined` summed over all items | **Between** the bounds of the rise of `ore_mined`, in units | the four counter assumptions | One number for every ore, ice and gas, without place |
 | 9 | `resources/*/in/made` summed over all items | **At least** the lowest rise of `items_crafted`, in units | `counter-counts-only-this`, `short-lag` | What facilities make is not in the counter |
 | 10 | `resources/<item>/out/sold` and `in/bought`, by place | **At least** the sum of `quantity` over posted fills with a member as seller, or as buyer, and an outsider on the other side | `list-names-only-ours`, `names-match`, `sales-went-outside` | As for claim 1 |
-| 11 | `performance/services`, spending of station guests | **Equal** to the change of `tourism_revenue` between two saved station pages | `page-was-kept`, `counter-counts-only-this`, `counter-counts-all-of-this` | Market fees, fuel, repairs, docking and rents are not shown |
+| 11 | `performance/services`, spending of station guests | **Equal** to the change of `tourism_revenue` between station pages that were saved at both ends of the period | `page-was-kept`, `counter-counts-only-this`, `counter-counts-all-of-this` | Market fees, fuel, repairs, docking and rents are not shown |
 | 12 | `performance/casualties`, number of ships destroyed | **Between** the bounds of the rise of `ships_lost` | the four counter assumptions | Self-destruction counts. A ship taken by boarding does not, so take it out of the claim first. The value is not public, except inside a war. |
 | 13 | Ships lost in battles | **At least** the names in both `destroyed_names` and `player_names` that [surely](#who-counts-for-which-stretch) were members. **At most** those that possibly were, if the [battle list is whole](#battles-one-row-per-finished-battle) for the period. | `names-match`. For the upper side also `list-complete` and `roster-complete`. | Losses outside battles and in uncharted systems have no battle row |
 | 14 | `outcomes`: missions, pirates and player ships destroyed, jumps, distance, dockings, wormholes, damage | **Between** the bounds of the rise of the counter of that name | the four counter assumptions | The purpose behind the work is not public |
 | 15 | `cash/operating`, goods bought from a named party, without the sales tax and market fee that a buyer pays on top (docs) | **At least** the posted fills with a member as buyer and the party, then an outsider, as seller. **At most** the highest rise of the party's `exchange_credits_earned`. | `names-match`, and `list-names-only-ours` below. `counter-counts-all-of-this` and `short-lag` above. | The party may have sold through its own faction's orders. Then the floor is above the ceiling: `conflict`. If the statement does not split off tax and fee, there is no ceiling. |
 | 16 | `position/restricted`, credits in members' own buy orders | **At least** the sum of the board `escrow_value` over the members on it, at the hour of the board | `list-names-only-ours`, `short-lag` | The first 100 pilots only. Funds behind contracts and freight are not shown. |
-| 17 | `notes`, members at a moment | **At least** those on the first roster after it whose `joined_at` is not later. **At most** also those on the last roster before it who are missing on the first after it. | `roster-complete` | Departures are dated only to the gap between two builds |
-| 18 | `notes`, stations at a moment | **At least** those on both the last list before it and the first after it. **At most** those on either. | `held-between-lists`, `charted-systems` | A station in an uncharted system is not listed. No row says when a station was won or lost. |
+| 17 | `notes`, members at a moment | Of all whose `joined_at` is not later: **at least** those on the first roster after the moment, **at most** those on any roster from the last one before it to the first one after it | `roster-complete` | Departures are dated only to the gap between two builds |
+| 18 | `notes`, stations at a moment | Of the lists from the last one before the moment to the first one after it: **at least** the stations on all of them, **at most** those on any | `held-between-lists`, `charted-systems` | A station in an uncharted system is not listed. No row says when a station was won or lost. |
 | 19 | `notes`, wars: start, aggressor, kills by each side | **Equal** to `wars` in the row of either side | | Kills since the war began, player ships only |
 | 20 | `position/receivables`, `borrowings`, `payables` under a treaty | **Cannot tell** the balance. The signed terms are **equal** to the clauses `signing_payment` and `tribute` on the treaties page. | `page-was-kept` | A page shows the promise, not each payment. Promises made elsewhere are not public. |
 | 21 | Price of an item at a place and time (`quotes` in the policy) | **At least one** posted fill at that price and station close to that time | | No page keeps the old order book. Best bid and ask are public only while they stand. |
@@ -119,8 +119,8 @@ A claimed event leaves marks on both sides. A mark is missing if the highest ris
 | The same, within seven days | A posted fill with both names, item, quantity and price | nothing: some sales are never posted (cal) |
 | X bought it with an instant order of its own | `trades_completed` of X rises by one | `counter-counts-all-of-this` |
 | A member destroyed X's ship outside the arena | `ships_destroyed` of the member and `ships_lost` of X each rise by one | `counter-counts-all-of-this` |
-| The same, on a charted system | A battle row with X in `destroyed_names` and `player_names`, the member on another side | `list-complete`, `names-match` |
-| The faction founded a station and still holds it | A new id in `stations` of the next build | `charted-systems` |
+| The same, in a charted system | A battle row with X in `destroyed_names` and `player_names`, the member on another side | `list-complete`, `names-match` |
+| The faction founded a station and still holds it | A new id in `stations` of the first build after it | `charted-systems` |
 | Guests spent 500 cr at a station | `tourism_revenue` of that station rises by 500 | `counter-counts-all-of-this`, `page-was-kept` |
 | A war was won 12 to 3 | 12 and 3 in this faction's `wars` row, 3 and 12 in the other's | nothing more |
 | A pilot had crafted 10,000 items by Tuesday | The unlock `artisan` is dated Tuesday or earlier | `unlock-marks-the-crossing` |
@@ -199,7 +199,7 @@ For a claim that says "equal". The first line that fits decides.
 | No ceiling, the floor is above 0 | `bounded` | the floor |
 | No ceiling, the floor is 0 | `undetermined` | none |
 
-Judge first with `quiet-at-edges`, if both ends of the period are builds. Keep that verdict only if it is `verified`. If a file that the rule needs cannot be read, say `unavailable` and give no verdict.
+Judge first with `quiet-at-edges`: a build whose `built` is the start or the end of the period then stands on both sides of it. Keep that verdict only if it is `verified`. Else judge without. If a file that the rule needs cannot be read, say `unavailable` and give no verdict.
 
 ### Who counts for which stretch
 
@@ -417,7 +417,7 @@ Each is a premise of a verdict. A reader who does not believe it should not beli
 | `same-pilot-new-name` | The same `joined_at`, or the only new name with the same `created_at`, is the same pilot | Another pilot created in the same second who also got a new name |
 | `unlock-marks-the-crossing` | An unlock is written when the counter reaches the number (guess, but no pilot is over a number without its unlock) | Accounts older than 17 June 2026. A rule change that lifts a counter at once, as for `systems_explored` on 20 December (log 0.815.2). |
 | `list-complete` | Everything that belongs to the claim is on the list: no battle of the period is missing | The holes above, uncharted systems |
-| `held-between-lists` | A station on both lists was held all the time between | Lost and won back in between |
+| `held-between-lists` | Between two lists no station was lost and won back, and none won and lost | A short siege |
 | `charted-systems` | All stations are in systems on the public map | An uncharted frontier |
 | `board-parts-add-up` | Total wealth is the sum the docs describe | A changed formula |
 | `built-at-list-cost` | The statement carries facilities at the build cost the board uses | Facilities bought from others |

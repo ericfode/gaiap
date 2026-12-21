@@ -533,13 +533,13 @@ def list_range(builds, claim, quiet):
     before, after = edges(builds, end, quiet)
     if before is None or after is None:
         return 0, None
+    around = range(before, after + 1)
     if claim["metric"] == "members":
-        crew = spells(builds, faction)
-        stayed = sum(joined <= end and after in names for joined, names in crew)
-        return stayed, stayed + sum(before in names and after not in names for _, names in crew)
-    old, new = ({s["id"] for row in builds[p]["factions"] if row["name"].lower() == faction for s in row["stations"]}
-                for p in (before, after))
-    return len(old & new), len(old | new)
+        crew = [names for joined, names in spells(builds, faction) if joined <= end]
+        return sum(after in names for names in crew), sum(any(place in names for place in around) for names in crew)
+    lists = [{s["id"] for row in builds[place]["factions"] if row["name"].lower() == faction for s in row["stations"]}
+             for place in around]
+    return len(set.intersection(*lists)), len(set.union(*lists))
 
 
 def crew_range(builds, claim, quiet):
@@ -708,7 +708,8 @@ def random_history(rng):
 
 def told(builds, metric, start, end, truth, calm, fills=()):
     for build in builds:
-        build["factions"] = [{"id": "lantern", "name": "Lantern", "members": build["crew"], "stations": []}]
+        build["factions"] = [{"id": "lantern", "name": "Lantern", "members": build["crew"],
+                              "stations": [{"id": member["joined_at"]} for member in build["crew"]]}]
     claim = {"metric": metric, "subject": "faction:lantern", "fromMs": str(start), "toMs": str(end)}
     return {"builds": builds, "fills": fills, "longestGapMs": day(40) - day(0)}, claim, truth, calm
 
@@ -718,14 +719,18 @@ def random_rows(rng):
     around = [clock(day(1), day(3)), clock(day(11), day(13))]
     reads = sorted(around + [clock(day(3), day(11)) for _ in range(rng.randrange(3))])
     builds, near = random_builds(rng, reads), lambda: rng.choice(reads) + clock(-900_000, 420_000)
-    start, end = sorted(rng.choice([near(), clock(day(2), day(12))]) for _ in range(2))
-    metric, truth, fair, people = rng.choice(("battle_losses", "sales")), 0, start < end, []
+    start, end = sorted(rng.choice([near(), clock(day(2), day(12)), rng.choice(builds)["built"]]) for _ in range(2))
+    metric = rng.choice(("battle_losses", "battle_losses", "sales", "sales", "members", "stations"))
+    truth, fair, calm, people = 0, start < end, True, []
     for number in range(rng.randrange(1, 4)):
         old, new = f"pilot-{number}", f"pilot-{number}-new"
         change = rng.choice([day(20), near(), clock(day(0), day(13))])
         joined = clock(day(-9), day(12))
-        left = rng.choice([day(14), max(joined + 1000, near()), clock(joined + 1000, day(14))])
-        fair &= on_a_roster(reads, start, end, joined, left)
+        left = rng.choice([day(14), max(joined + 1000, rng.choice([near(), end + clock(-900_000, 900_000)])),
+                           clock(joined + 1000, day(14))])
+        fair &= on_a_roster(reads, start, end + 1, joined, left)
+        calm &= all(build["built"] != end or (joined <= end < left) == (joined <= build["read"] < left)
+                    for build in builds)
         people += [(joined, left, change, old, new),
                    (day(30), day(30), rng.choice([change - 60_000, clock(day(-9), change)]), new, f"before-{number}"),
                    (day(30), day(30), rng.choice([change + 60_000, clock(change, day(21))]), f"after-{number}", old)]
@@ -761,7 +766,9 @@ def random_rows(rng):
             if joined <= build["read"] < left:
                 build["crew"].append({"username": name, "joined_at": text(joined)})
     builds[-1]["battles"] = {"2026-11": rows}
-    return told(builds, metric, start, end, truth, True, fills) if fair and apart(builds) else None
+    if metric in ("members", "stations"):
+        truth = sum(joined <= end < left for joined, left, _, _, _ in people)
+    return told(builds, metric, start, end, truth, calm, fills) if fair and apart(builds) else None
 
 
 def check_histories(rule, rounds, make=random_history):
@@ -816,6 +823,9 @@ ROW_MISTAKES = (
     ("posted", "and strangers[1]", "and not crew_at(builds, crew, row[theirs], at)[0]"),
     ("is_outsider", " and not listed", ""),
     ("allowed", "max(counted - inside, named)", "max(counted, named)"),
+    ("list_range", "range(before, after + 1)", "(before, after)"),
+    ("list_range", "if joined <= end]", "]"),
+    ("list_range", "after in names for", "before in names for"),
 )
 
 
