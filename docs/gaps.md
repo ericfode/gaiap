@@ -259,7 +259,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P20 | When did a pilot leave? No file says | Verifier | Between the last roster with them and the first without | [1105] | settled |
 | P21 | What does an order still hold? | Implementer | The cost of everything in its open lots | [607] | settled, needs code |
 | P22 | A corrected entry never equals the entry of the other side | Partners | An entry and its corrections are one deal | [1108] | settled |
-| P23 | Public counters also count sales between members and sales bought back, and leave out the faction's own orders. An honest report looks false | Everybody | The report prints the number that the counter must show, and the bridge to it | [1101], [1106] | settled, needs code |
+| P23 | Public counters also count sales between members, sales bought back and what pilots sell for themselves. They leave out the faction's own orders. An honest report looks false | Everybody | The report prints the number that the counter must show, and the bridge to it | [1101], [1106] | settled, needs code |
 | P24 | What did one member pay another? The transfer has no price | Verifier | The price is kept with the transfer | [317] | settled, needs a format |
 | P25 | Whom does a claim mean, if tags and names change hands? | Verifier | The id in the public file | [1101] | settled |
 
@@ -355,7 +355,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D13 | The lists of the notes, `close` | Sixteen | All sixteen, since 58804d1. Each also names what the books do not keep | [606] | settled |
 | D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, when a goal was set, what a pilot may keep, refund rules, a baseline with nine inputs | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
 | D15 | `replacement` in `gaiap-statement/1` | Surplus with and without support, lowest cash, exposure, cycles left | One surplus | [504], [507], [508] | settled, needs a format |
-| D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, when the books were read | No place for them. `close` prints some of them already | [606], [608], [801], [806], [1009] | settled, needs a format |
+| D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, when the books were read, the bridge to a public counter | No place for them. `close` prints some of them already | [606], [608], [801], [806], [1009], [1101] | settled, needs a format |
 | D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | Seven ends and neither verdict. `flow` already writes them | [607] | settled, needs a format |
 | D18 | `gaiap-verdict/1` | Four verdicts, and the words `unavailable` and `conflict` where there is none. Coverage has six parts and shows what was left out | `unavailable` is a fifth verdict, `conflict` is missing, coverage has five parts | [1102], [1106] | settled, needs a format |
 | D19 | Examples in `docs/formats.md` | One story | Three: closing cash 15,800 and 15,200, sales 6,000 and collections 5,200, `guest-water` as `serve` and as `earn` | [601], [607] | settled, needs a format |

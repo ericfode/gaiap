@@ -1055,28 +1055,30 @@ class Examples(Text):
         self.has("1110", f'"The claim of 60 is contradicted: the files allow {least} to {greatest}"')
 
     def test_1101_the_bridge_to_a_counter(self):
-        sales, elsewhere, inside, undone = 90, 30, 12, 20
+        sales, elsewhere, inside, undone, private = 90, 30, 12, 20, 8
         for row in (("From the line to a counter: what pilots sold on exchanges by their own orders", "cr"), ("Sales in the report", sales),
                     ("Of these by orders of the faction, or not on an exchange. The counter leaves them out", up(-elsewhere)),
                     ("On an exchange from one member to another. The report cancels them ([317])", inside),
                     ("On an exchange and bought back. The report takes them out ([317] (6))", undone),
-                    (f"The counter must rise by {sales} − {elsewhere} + {inside} + {undone}", sales - elsewhere + inside + undone)):
+                    ("On an exchange by the same pilots for themselves. The report leaves them out ([101])", private),
+                    (f"The counters must rise by {sales} − {elsewhere} + {inside} + {undone} + {private}", sales - elsewhere + inside + undone + private)):
             self.row("1101", *row)
         self.has("1101", f"Compared with {sales}, this honest report would look false.")
 
     def test_1101_the_bridge_leads_to_the_counter_in_random_weeks(self):
         pick, fooled = random.Random(1101), 0
         for _ in range(2000):
-            line = counter = elsewhere = inside = undone = 0
+            line = counter = elsewhere = inside = undone = private = 0
             for _ in range(pick.randrange(12)):
                 amount, counted = pick.randrange(1, 100), pick.random() < 0.7
-                deal = pick.choice(("outside", "member", "bought back"))
+                deal = pick.choice(("outside", "member", "bought back", "own account"))
                 counter += amount * counted
                 line += amount * (deal == "outside")
                 elsewhere += amount * (deal == "outside" and not counted)
                 inside += amount * (deal == "member" and counted)
                 undone += amount * (deal == "bought back" and counted)
-            self.assertEqual(line - elsewhere + inside + undone, counter)
+                private += amount * (deal == "own account" and counted)
+            self.assertEqual(line - elsewhere + inside + undone + private, counter)
             fooled += line != counter
         self.assertGreater(fooled, 1000)
 

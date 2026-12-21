@@ -2108,7 +2108,8 @@ sequenceDiagram
 | Of these by orders of the faction, or not on an exchange. The counter leaves them out | −30 |
 | On an exchange from one member to another. The report cancels them ([317]) | 12 |
 | On an exchange and bought back. The report takes them out ([317] (6)) | 20 |
-| The counter must rise by 90 − 30 + 12 + 20 | 92 |
+| On an exchange by the same pilots for themselves. The report leaves them out ([101]) | 8 |
+| The counters must rise by 90 − 30 + 12 + 20 + 8 | 100 |
 
 Compared with 90, this honest report would look false.
 
