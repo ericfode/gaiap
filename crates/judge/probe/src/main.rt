@@ -1,0 +1,219 @@
+#![dialect(Rust)]
+
+use judge::{
+    Act, Claim, Cover, Evidence, Flaw, Item, Kind, Outcome, Part, Period, Post, Posted, Premise, Range, Row, Secret, Sight, Story, Support, Trust,
+    Verdict,
+};
+use wire::{J, R, file, n, obj, parse, s};
+
+const KINDS: [Kind; 7] = [Kind::Profit, Kind::Cash, Kind::Debt, Kind::Custody, Kind::Gaps, Kind::Control, Kind::Unexplained];
+const PREMISES: [Premise; 13] = [
+    Premise::FilesAuthentic, Premise::OnlyGrows, Premise::JoinedDates, Premise::ShortLag, Premise::CountsOnlyThis,
+    Premise::CountsAllOfThis, Premise::RosterComplete, Premise::ListDated, Premise::SameAmount, Premise::ListOnlyOurs,
+    Premise::ListComplete, Premise::PrivateWithin, Premise::AmountPossible,
+];
+const VERDICTS: [Verdict; 5] = [Verdict::Verified, Verdict::Contradicted, Verdict::Bounded, Verdict::Undetermined, Verdict::Conflict];
+const FLAWS: [Flaw; 6] = [Flaw::Disorder, Flaw::TooLarge, Flaw::Backwards, Flaw::JoinedLater, Flaw::JoinedUnseen, Flaw::Disagree];
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    match answers(&args) {
+        Ok(text) => print!("{text}"),
+        Err(told) => {
+            eprintln!("{told}");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn answers(args: &[String]) -> R<String> {
+    if args.len() != 2 { return Err("Usage: probe CALLS".to_string()); }
+    let mut told = String::new();
+    for line in file(&args[1])?.lines() {
+        told.push_str(&answer(parse(line)?.list()?)?.render());
+        told.push('\n');
+    }
+    Ok(told)
+}
+
+fn answer(call: &[J]) -> R<J> {
+    if call.is_empty() { return Err("A call needs a name".to_string()); }
+    let args = &call[1..];
+    match (call[0].text()?, args.len()) {
+        ("judge", 4) => {
+            let it = evidence(&args[0])?;
+            let outcome = it.judge(claim(&args[1])?);
+            ruled(&it, &outcome, &[], args)
+        }
+        ("rule", 4) => {
+            let mut it = evidence(&args[0])?;
+            let ruling = it.rule(claim(&args[1])?);
+            ruled(&it, &ruling.outcome, &ruling.rests, args)
+        }
+        ("merged", 3) => {
+            match judge::merged(word(&args[0])?, &sights(&args[1])?, &sights(&args[2])?) {
+                Ok(all) => Ok(J::Arr(all.iter().map(|it| J::Arr(vec![n(it.at as i128), maybe(it.count), maybe(it.since)])).collect())),
+                Err(it) => Ok(obj(vec![("flaw", s(it.flaw.name())), ("who", n(it.who as i128)), ("at", n(it.at as i128))])),
+            }
+        }
+        ("cover", 2) => covered(args[0].int()?, &args[1]),
+        ("sale", 3) => match Post::sale(7, 9, word(&args[0])?, word(&args[1])?, perhaps(&args[2])?) {
+            Ok(it) => Ok(J::Arr(vec![n(it.who as i128), n(it.at as i128), n(it.amount as i128)])),
+            Err(flaw) => Ok(s(flaw.name())),
+        },
+        ("per", 2) => Ok(shown(range(&args[0])?.per(word(&args[1])?))),
+        ("times", 2) => Ok(shown(range(&args[0])?.times(word(&args[1])?))),
+        ("names", 0) => Ok(names()),
+        (name, _) => Err(format!("No call {name} with {} arguments", args.len())),
+    }
+}
+
+fn ruled(it: &Evidence, outcome: &Outcome, rests: &[Premise], args: &[J]) -> R<J> {
+    let rests = J::Arr(rests.iter().map(|premise| s(premise.name())).collect());
+    let mut fields = match outcome {
+        Outcome::Judged(found) => vec![
+            ("verdict", s(found.verdict.name())), ("range", shown(Some(found.range))),
+            ("agrees", told(&found.agrees)), ("differs", told(&found.differs)),
+        ],
+        Outcome::Clash(it) => vec![("verdict", s("conflict")), ("flaw", s(it.flaw.name())), ("who", n(it.who as i128)), ("at", n(it.at as i128))],
+        Outcome::Refused(it) => vec![("verdict", J::Null), ("flaw", s(it.flaw.name())), ("who", n(it.who as i128)), ("at", n(it.at as i128))],
+    };
+    fields.push(("rests", rests));
+    fields.push(("support", match outcome.support() { Support::Within(range) => shown(Some(range)), Support::Disputed => s("disputed"), Support::Missing => s("missing") }));
+    let mut trusts = vec![trusted(it.trust)];
+    for list in &it.lists { trusts.push(trusted(list.trust)); }
+    fields.push(("trust", J::Arr(trusts)));
+    let mut seats = Vec::new();
+    for who in args[2].list()? {
+        let who = word(who)?;
+        let mut stays = Vec::new();
+        for at in 0..word(&args[3])? { stays.push(maybe(it.since(who, at as u128))); }
+        seats.push(J::Arr(vec![n(who as i128), J::Arr(stays)]));
+    }
+    fields.push(("seats", J::Arr(seats)));
+    Ok(obj(fields))
+}
+
+fn trusted(trust: Trust) -> J {
+    J::Arr(vec![J::Bool(trust.only_this), J::Bool(trust.all_of_this), J::Bool(trust.roster_complete)])
+}
+
+fn told(story: &Option<Story>) -> J {
+    let Some(story) = story else { return J::Null };
+    let secret = match story.secret { None => J::Null, Some(it) => J::Arr(vec![s(it.kind.name()), s(it.fact()), J::Bool(it.adds), n(it.amount as i128)]) };
+    obj(vec![("amount", n(story.amount)), ("acts", J::Arr(story.acts.iter().map(act).collect())), ("secret", secret)])
+}
+
+fn act(it: &Act) -> J {
+    J::Arr(vec![n(it.metric as i128), n(it.who as i128), n(it.at as i128), n(it.booked as i128), n(it.counted as i128), n(it.claimed as i128)])
+}
+
+fn covered(line: i128, items: &J) -> R<J> {
+    let mut all = Vec::new();
+    for item in items.list()? {
+        let item = item.list()?;
+        let support = match &item[1] {
+            J::Str(name) if name.as_str() == "disputed" => Support::Disputed,
+            J::Str(_) => Support::Missing,
+            ends => Support::Within(range(ends)?),
+        };
+        all.push(Item { stated: item[0].int()?, support });
+    }
+    let Some(it) = Cover::of(line, &all) else { return Ok(J::Null) };
+    Ok(obj(vec![
+        ("verified", n(it.verified as i128)), ("contradicted", n(it.contradicted as i128)), ("bounded", n(it.bounded as i128)),
+        ("undetermined", n(it.undetermined as i128)), ("conflict", n(it.conflict as i128)), ("unavailable", n(it.unavailable as i128)),
+        ("leftOut", n(it.left_out as i128)),
+    ]))
+}
+
+fn names() -> J {
+    let secret = |kind: Kind, adds: bool| s(Secret { kind, adds, amount: 1 }.fact());
+    obj(vec![
+        ("verdicts", J::Arr(VERDICTS.iter().map(|it| s(it.name())).collect())),
+        ("premises", J::Arr(PREMISES.iter().map(|it| J::Arr(vec![s(it.name()), s(it.meaning())])).collect())),
+        ("flaws", J::Arr(FLAWS.iter().map(|it| s(it.name())).collect())),
+        ("kinds", J::Arr(KINDS.iter().map(|it| J::Arr(vec![s(it.name()), secret(*it, true), secret(*it, false)])).collect())),
+    ])
+}
+
+fn evidence(value: &J) -> R<Evidence> {
+    let it = value.list()?;
+    let mut rows = Vec::new();
+    for row in it[3].list()? {
+        let row = row.list()?;
+        rows.push(Row { who: word(&row[0])?, sights: sights(&row[1])? });
+    }
+    let mut lists = Vec::new();
+    for list in it[4].list()? {
+        let list = list.list()?;
+        let mut posts = Vec::new();
+        for post in list[2].list()? {
+            let post = post.list()?;
+            posts.push(Post { who: word(&post[0])?, at: word(&post[1])?, amount: word(&post[2])? });
+        }
+        lists.push(Posted { metric: word(&list[0])?, trust: trust(&list[1])?, posts });
+    }
+    let period = it[1].list()?;
+    let period = Period { after: word(&period[0])?, until: word(&period[1])?, slack: word(&period[2])? };
+    Ok(Evidence { metric: word(&it[0])?, period, trust: trust(&it[2])?, rows, lists })
+}
+
+fn sights(value: &J) -> R<Vec<Sight>> {
+    let mut all = Vec::new();
+    for sight in value.list()? {
+        let sight = sight.list()?;
+        all.push(Sight { at: word(&sight[0])?, count: perhaps(&sight[1])?, since: perhaps(&sight[2])? });
+    }
+    Ok(all)
+}
+
+fn trust(value: &J) -> R<Trust> {
+    let it = value.list()?;
+    Ok(Trust { only_this: it[0].flag()?, all_of_this: it[1].flag()?, roster_complete: it[2].flag()? })
+}
+
+fn claim(value: &J) -> R<Claim> {
+    let it = value.list()?;
+    match (it[0].text()?, it.len()) {
+        ("plain", 2) => Ok(Claim::plain(range(&it[1])?)),
+        ("hidden", 3) => Ok(Claim::hidden(kind(&it[1])?, range(&it[2])?)),
+        ("net", 3) => Ok(Claim::net(range(&it[1])?, range(&it[2])?)),
+        ("part", 5) => Ok(Claim { private: Some(Part { kind: kind(&it[1])?, within: range(&it[2])? }), before: range(&it[3])?, says: range(&it[4])? }),
+        ("whole", 3) => Ok(Claim { private: None, before: range(&it[1])?, says: range(&it[2])? }),
+        (name, _) => Err(format!("No claim {name}")),
+    }
+}
+
+fn kind(value: &J) -> R<Kind> {
+    let name = value.text()?;
+    for kind in KINDS {
+        if kind.name() == name { return Ok(kind); }
+    }
+    Err(format!("No kind {name}"))
+}
+
+fn range(value: &J) -> R<Range> {
+    let it = value.list()?;
+    let end = |value: &J| -> R<Option<i128>> { if value.is_null() { Ok(None) } else { Ok(Some(value.int()?)) } };
+    Range::between(end(&it[0])?, end(&it[1])?).ok_or_else(|| "No such range".to_string())
+}
+
+fn shown(range: Option<Range>) -> J {
+    let end = |value: Option<i128>| match value { None => J::Null, Some(value) => n(value) };
+    match range { None => J::Null, Some(range) => J::Arr(vec![end(range.low), end(range.high)]) }
+}
+
+fn maybe(value: Option<u64>) -> J {
+    match value { None => J::Null, Some(value) => n(value as i128) }
+}
+
+fn perhaps(value: &J) -> R<Option<u64>> {
+    if value.is_null() { Ok(None) } else { Ok(Some(word(value)?)) }
+}
+
+fn word(value: &J) -> R<u64> {
+    let value = value.int()?;
+    if value < 0 || value > u64::MAX as i128 { return Err(format!("{value} is no unsigned 64-bit number")); }
+    Ok(value as u64)
+}
