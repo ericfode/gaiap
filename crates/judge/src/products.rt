@@ -1,4 +1,4 @@
-use crate::{Flaw, LIMIT, Post, Range};
+use crate::{Flaw, Post, Range};
 
 impl Post {
     pub fn sale(who: u64, at: u64, quantity: u64, price: u64, total: Option<u64>) -> Result<Post, Flaw>
@@ -53,5 +53,14 @@ impl Range {
             }
         };
         Range::between(Some(low), high)
+    }
+
+    pub fn times(self, price: u64) -> Option<Range>
+        ensures sound { (range : _) → result ≡ Some range → (count : ℕ) → specs.Holds self (pos count) → specs.Holds range (pos (count * price)) }
+        ensures exact { (range : _) → result ≡ Some range → 0 < price → (count : ℕ) → specs.Holds range (pos (count * price)) → specs.Holds self (pos count) }
+    {
+        let low = match self.low { None => None, Some(low) => Some(low.checked_mul(price as i128)?) };
+        let high = match self.high { None => None, Some(high) => Some(high.checked_mul(price as i128)?) };
+        Range::between(low, high)
     }
 }
