@@ -116,6 +116,7 @@ def left_out(export, entity, story):
         "not_recorded": sorted(key for key, total in spent.items() if hours and not total),
         "booked_before_seen": seen,
         "held_back": held,
+        "own_fills": story.inside,
         "price_levels": [{"standing": standing, "levels": str(count)} for standing, count in sorted(standings.items())],
         "unfinished_jobs": [{"lot": id, "cash": str(job.cash), "goods": {unit: str(amount) for unit, amount in sorted(job.inputs.items())}}
                             for id, job in story.jobs.items()],

@@ -16,21 +16,32 @@ class Story:
         self.export, self.now = export, now
         self.events, self.lots, self.jobs, self.gaps, self.joined = {}, {}, collections.OrderedDict(), {}, {}
         self.free, self.ahead, self.marks, self.notes = (collections.Counter() for _ in range(4))
+        self.gifts, self.travels, self.doubted, self.counted = collections.defaultdict(list), [], {}, set()
+        self.heard, self.hears, self.inside = collections.Counter(), 0, []
         self.fleet = Fleet(self)
         self.facts = sorted(export.facts.values(), key=Fact.order)
-        fresh = not any(int(row["before_scaled"]) for row in export.tables["balances"] if row["account_id"].startswith("asset:pilot_wallet:"))
-        self.begin = export.start + HOUR if fresh else export.start
+        self.fresh = not any(int(row["before_scaled"]) for row in export.tables["balances"] if row["account_id"].startswith("asset:pilot_wallet:"))
+        self.begin = export.start + HOUR if self.fresh else export.start
         self.pairs = {}
         for fact in self.facts:
             legs = [leg for known, leg in fact.legs if known is None or known <= now]
             self.pairs[fact.id] = pairs(export.register, fact, legs, self.marks)
         self.open()
         self.between()
+        looks = collections.deque(export.looks)
         for fact in self.facts:
+            while looks and looks[0].at < fact.at:
+                self.count(looks.popleft())
+            for where, unit, amount, received in self.gifts[fact.id]:
+                self.hears = received
+                self.shift(where, unit, amount)
+            self.hears = fact.received
             self.tell(fact)
+        for look in looks:
+            self.count(look)
         self.fleet.expire(min(export.end, export.snapshot))
 
-    def put(self, fact, slot, kind, data, at=None, rests=(), effective=None, observed=None):
+    def put(self, fact, slot, kind, data, at=None, rests=(), effective=None, observed=None, known=0):
         id, number = f"{fact.id}/{slot}", 2
         while id in self.events:
             id, number = f"{fact.id}/{slot}/{number}", number + 1
@@ -39,7 +50,7 @@ class Story:
             "kind": kind, "effectiveMs": fact.at if effective is None else effective,
             "observedMs": (fact.seen_at if observed is None else observed) if evidence else None, "evidence": evidence,
             "at": {key: value for key, value in (at or {}).items() if value is not None}, "data": data,
-            "known": max(one.received for one in (fact, *rests))}
+            "known": max(known, *(one.received for one in (fact, *rests)))}
         return id
 
     def at(self, account, unit, fact, pilot, incoming=True):
@@ -52,6 +63,7 @@ class Story:
             self.lots[where.lot].holds[unit] += amount
         elif where.role in ("cash", "goods"):
             self.free[where.place, unit] += amount
+            self.heard[where.place] = max(self.heard[where.place], self.hears)
 
     def early(self, where, unit, amount):
         self.ahead[where.key, unit] += amount
@@ -63,6 +75,8 @@ class Story:
         return amount - part
 
     def tell(self, fact):
+        if fact.id.startswith("station-storage:"):
+            self.counted.add(fact.id.split(":", 1)[1].rsplit(":", 2)[0])
         left, boarded = self.fleet.board(fact)
         told = [pair._replace(source=self.fleet.fitted(pair.source, boarded), sink=self.fleet.fitted(pair.sink, left)) for pair in self.unloaded(fact)]
         for pair in told:
@@ -83,6 +97,39 @@ class Story:
             if job:
                 Scene(self, fact, job.order, []).call_off(job, job.source, job.purse, True)
 
+    def shown(self, look):
+        return Fact(look.id, look.at, self.export.received.get(look.id, self.export.snapshot), look.id)
+
+    def count(self, look):
+        data, opens = {}, {}
+        for place, seen in look.places.items():
+            first = self.fresh and look.at <= self.begin and place not in self.counted
+            self.counted.add(place)
+            ours = collections.Counter(seen)
+            for lot in self.lots.values():
+                if lot.begins == "custody" and lot.place == place:
+                    ours.subtract(lot.holds)
+            booked = {unit for (where, unit), amount in self.free.items() if where == place and amount}
+            for unit in sorted({*seen, *booked} - {unit for where, unit, start, end in self.travels if where == place and start <= look.at < end}):
+                if ours[unit] < 0:
+                    self.notes["goods of others were not seen where they should be"] += 1
+                units = max(ours[unit], 0)
+                add(data, unit, line(unit, units, {"place": place}))
+                if first and unit != "cr" and units > max(self.free[place, unit], 0):
+                    add(opens, unit, line(unit, units - max(self.free[place, unit], 0), {"place": place}, amount=None))
+                    self.free[place, unit] = units
+        if opens:
+            self.put(self.shown(look), "open", "open", opens, effective=self.export.start)
+        if data:
+            self.put(self.shown(look), "count", "count", data, known=max(self.heard[place] for place in look.places))
+
+    def vouched(self):
+        first = {}
+        for look in self.export.looks:
+            for place in look.places:
+                first.setdefault(place, look)
+        return {place: look for place, look in first.items() if look.at < self.doubted.get(place, look.at + 1)}
+
     def unloaded(self, fact):
         stored = collections.Counter({f"item:{one['item_id']}": int(one["quantity"]) for one in fact.proven("cargo_to_storage") or []})
         for pair in filter(None, self.pairs[fact.id]):
@@ -95,7 +142,7 @@ class Story:
             if pair.amount > part:
                 yield pair._replace(amount=pair.amount - part)
 
-    def stand(self, fact, parts, pilot=None, when=None):
+    def stand(self, fact, parts, pilot=None, when=None, look=None):
         opens, lots = collections.defaultdict(list), collections.OrderedDict()
         for where, unit, amount in parts:
             amount -= self.ahead.pop((where.key, unit), 0)
@@ -119,7 +166,9 @@ class Story:
         if pilot is None:
             asserted = all(where.row.get("basis") == "asserted" for where, _, _ in parts)
             basis = {"basis": "asserted"} if asserted else {}
-            if opens:
+            if opens and look:
+                self.put(fact, f"open/{look.id}", "open", opens, rests=[self.shown(look)], effective=self.export.start, observed=look.at)
+            elif opens:
                 self.put(fact, "open", "open", {**opens, **basis}, effective=self.export.start)
         else:
             who = {"party": pilot, "actor": pilot}
@@ -172,6 +221,7 @@ class Story:
                 self.enter(fact, where, [], at)
             add(data, unit, line(unit, rest, where.hold))
             roots.append((root, where, unit, rest))
+            self.doubted.setdefault(where.place, fact.at)
             self.shift(where, unit, rest if how == "found" else -rest)
         if roots:
             id = self.put(fact, how, "gap", data, at)
@@ -198,9 +248,12 @@ class Story:
             elif where.role not in ("cause", "estimate"):
                 parts.append((where, unit, amount))
         parts, custody = self.lent(self.merged(parts), guests)
-        parts = self.roots(start, parts)
-        if parts:
-            self.stand(start, parts)
+        looks = collections.OrderedDict()
+        for part in self.roots(start, parts):
+            look = None if part[0].lot else export.vouched.get(part[0].place)
+            looks.setdefault(look and look.id, (look, []))[1].append(part)
+        for look, some in looks.values():
+            self.stand(start, some, look=look)
         for place, unit, units in custody:
             self.entrust(start, f"custody:{place}:{unit[5:]}", place, None, [(unit, units)], {}, {})
 
@@ -271,15 +324,19 @@ class Story:
                     break
         for couples in moves.values():
             (giver, _, _, _), (taker, _, first, _) = couples[0]
-            data = {}
+            data, moved, received = {}, self.gifts[min(giver, taker, key=Fact.order).id], max(giver.received, taker.received)
             for (one, i, gave, _), (two, k, got, _) in couples:
                 self.pairs[one.id][i] = self.pairs[two.id][k] = None
                 add(data, gave.unit, line(gave.unit, gave.amount, gave.source.hold))
-                self.shift(gave.source, gave.unit, -gave.amount)
-                self.shift(got.sink, got.unit, got.amount)
+                moved += [(gave.source, gave.unit, -gave.amount, received), (got.sink, got.unit, got.amount, received)]
             data["to"] = first.sink.hold
             clocks = {"effective": min(giver.at, taker.at), "observed": max(giver.seen_at, taker.seen_at)}
-            self.put(giver, f"give/{taker.id}", "move", data, {"actor": giver.pilot}, [taker], **clocks)
+            for (one, _, gave, _), (two, _, got, _) in couples:
+                self.travels += [(gave.source.place, gave.unit, clocks["effective"], one.at), (got.sink.place, got.unit, clocks["effective"], two.at)]
+            id = self.put(giver, f"give/{taker.id}", "move", data, {"actor": giver.pilot}, [taker], **clocks)
+            paid = sum(gave.amount for (_, _, gave, _), _ in couples if gave.unit == "cr" and not gave.sink.held)
+            if paid:
+                self.inside.append({"event": id, "place": giver.place, "amount": str(paid)})
 
     def party(self, fact, trade=False):
         named = fact.other()

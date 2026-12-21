@@ -231,6 +231,7 @@ miner.command(at(3, 2), "spacemolt/sell", (seen) => { seen.credits += cr(39); ga
   args: { id: "module", quantity: 1 }, details: { item_id: "module", quantity_sold: 1, total_earned: 40, sales_tax: 1 },
 })
 miner.mark(at(3, 3))
+books.note(treasuryRead(at(3, 5), cr(5244.55)))
 books.arrive(at(3, 10))
 
 export const world: World = {

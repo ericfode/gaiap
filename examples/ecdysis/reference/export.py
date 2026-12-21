@@ -10,6 +10,8 @@ NAME = re.compile(r"[A-Za-z0-9:_./-]{1,192}")
 CONTROLS = {"prior_cash": "reclassify_prior_cash", "bounty": "reclassify_detention_bounties"}
 FLIGHTS = {"spacemolt_ship/switch_ship", "spacemolt_ship/scrap_ship", "spacemolt_ship/sell_ship_to_order"}
 SUNK, SCUTTLED = {"ship_lost", "player_died"}, {"spacemolt/self_destruct", "spacemolt_battle/self_destruct"}
+TREASURY, STORES = "asset:faction_treasury", {"lockbox": "{base}", "bunker": "bunker:{base}", "personal_storage": "locker:{base}:{owner}"}
+Look = collections.namedtuple("Look", "at id places")
 PEERS = ("counterpartyPilotId", "seller", "partner_id", "target_id", "counterparty_id", "from_player_id", "to_player_id", "player_id", "shipper", "carrier")
 
 
@@ -44,6 +46,7 @@ def read(path):
     for name, count in tables["end"][0].items():
         if not name.endswith("_in_other_epochs"):
             need(len(tables[name]) == int(count), f"{name}: {len(tables[name])} rows, but the end line says {count}")
+    need(not int(tables["end"][0]["postings_in_other_epochs"]), "the export leaves out postings of other epochs, so its balances do not add up. Export every epoch")
     return tables
 
 
@@ -139,6 +142,35 @@ class Export:
         for id, at in self.before.items():
             if id in self.facts:
                 self.facts[id].at = min(at, self.facts[id].at)
+        self.vouched = {}
+        looks = (look for look in (*self.sights(), *self.stores(), *self.treasury()) if self.start < look.at <= min(self.end, self.snapshot))
+        self.looks = sorted(looks, key=lambda look: (look.at, look.id, list(look.places)))
+
+    def sights(self):
+        for row in self.tables["sights"]:
+            pilot = row["pilot_id"]
+            cargo = {f"item:{item}": int(units) for item, units in row["cargo_json"].items()}
+            yield Look(int(row["at_ms"]), row["event_id"], {
+                f"wallet:{pilot}": {"cr": int(row["credits_centi"])}, f"tank:{pilot}": {"item:fuel": int(row["fuel"])}, f"hold:{pilot}": cargo})
+
+    def stores(self):
+        for row in self.tables["storage_observation_latest"]:
+            if row["owner_id"] != "station":
+                place = STORES[row["custody"]].format(base=row["base_id"], owner=row["owner_id"])
+                yield Look(int(row["observed_at_ms"]), row["source_fact_id"], {place: {f"item:{item}": int(units) for item, units in row["quantities_json"].items()}})
+
+    def treasury(self):
+        total = sum(int(row["before_scaled"]) for row in self.tables["balances"] if row["account_id"] == TREASURY)
+        readings = collections.OrderedDict()
+        for leg in self.tables["postings"]:
+            if leg["account_id"] == TREASURY:
+                total += int(leg["delta_scaled"])
+                readings[int(leg["at_ms"])] = leg["event_id"], total
+        last = int(self.tables["export"][0]["treasury_seen_ms"] or 0)
+        named = [id for id, event in self.events.items() if int(event["at_ms"]) == last and event["payload_json"].get("tool") == "spacemolt_faction"]
+        readings.setdefault(last, (min(named, default=f"treasury:{last}"), total))
+        for at, (id, amount) in readings.items():
+            yield Look(at, id, {"treasury": {"cr": amount}})
 
     def tie(self):
         groups = collections.OrderedDict()

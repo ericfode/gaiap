@@ -1,4 +1,4 @@
-{"table":"export","row":{"format":"gaiap-ecdysis/1","epoch":"","from_ms":"1800000000000","until_ms":"1800007200000","snapshot_ms":"1800002410000","last_fact_seq":"234","booked_fact_seq":"234","oldest_posting_ms":"1800000000000","oldest_event_ms":"1800000000000"}}
+{"table":"export","row":{"format":"gaiap-ecdysis/1","epoch":"","from_ms":"1800000000000","until_ms":"1800007200000","snapshot_ms":"1800002410000","last_fact_seq":"234","booked_fact_seq":"234","treasury_seen_ms":"1800000000000","oldest_posting_ms":"1800000000000","oldest_event_ms":"1800000000000"}}
 {"table":"game_epochs","row":{"epoch_id":"epoch:1.0.0:1799996400000","game_version":"1.0.0","started_at_ms":"1799996400000","ended_at_ms":null}}
 {"table":"accounts","row":{"account_id":"asset:escrow:faction","unit":"cr","kind":"asset","owner_scope":"faction","base_id":null,"pilot_id":null,"evidenced_scaled":"2900","reserved_out_scaled":"0","reserved_in_scaled":"0","survival_floor_scaled":"0","capacity_cap_scaled":null,"updated_at_ms":"1800002000000"}}
 {"table":"accounts","row":{"account_id":"asset:faction_mission_escrow","unit":"cr","kind":"asset","owner_scope":"faction","base_id":null,"pilot_id":null,"evidenced_scaled":"-200","reserved_out_scaled":"0","reserved_in_scaled":"0","survival_floor_scaled":"0","capacity_cap_scaled":null,"updated_at_ms":"1800001210000"}}
@@ -354,9 +354,16 @@
 {"table":"balances","row":{"account_id":"stock:ship_tank:pilot-3:fuel","unit":"item:fuel","basis":"starter_capital","epoch_key":"epoch:1.0.0:1799996400000","before_scaled":"0","within_scaled":"20","after_scaled":"0","within_count":"1"}}
 {"table":"balances","row":{"account_id":"stock:shipping_transit:aurora:ore","unit":"item:ore","basis":"internal_transfer","epoch_key":"epoch:1.0.0:1799996400000","before_scaled":"0","within_scaled":"-3","after_scaled":"0","within_count":"1"}}
 {"table":"balances","row":{"account_id":"stock:shipping_transit:aurora:water","unit":"item:water","basis":"internal_transfer","epoch_key":"epoch:1.0.0:1799996400000","before_scaled":"0","within_scaled":"2","after_scaled":"0","within_count":"1"}}
-{"table":"pilot_checkpoints","row":{"pilot_id":"pilot-1","name":"pilot-1","credits_centi":"10028500","fuel":"10","updated_at_ms":"1800002130000"}}
-{"table":"pilot_checkpoints","row":{"pilot_id":"pilot-2","name":"pilot-2","credits_centi":"9999100","fuel":"1000","updated_at_ms":"1800002370000"}}
-{"table":"pilot_checkpoints","row":{"pilot_id":"pilot-3","name":"pilot-3","credits_centi":"10000","fuel":"10","updated_at_ms":"1800002400000"}}
+{"table":"pilot_checkpoints","row":{"pilot_id":"pilot-1","name":"pilot-1"}}
+{"table":"pilot_checkpoints","row":{"pilot_id":"pilot-2","name":"pilot-2"}}
+{"table":"pilot_checkpoints","row":{"pilot_id":"pilot-3","name":"pilot-3"}}
+{"table":"sights","row":{"pilot_id":"pilot-1","event_id":"postgres:1","at_ms":"1800000000000","credits_centi":"10000000","fuel":"1000","cargo_json":{"ore": "100", "water": "1000"}}}
+{"table":"sights","row":{"pilot_id":"pilot-1","event_id":"postgres:211","at_ms":"1800002130000","credits_centi":"10028500","fuel":"10","cargo_json":{}}}
+{"table":"sights","row":{"pilot_id":"pilot-2","event_id":"postgres:2","at_ms":"1800000000000","credits_centi":"10000000","fuel":"1000","cargo_json":{"ore": "100", "water": "1000"}}}
+{"table":"sights","row":{"pilot_id":"pilot-2","event_id":"postgres:231","at_ms":"1800002370000","credits_centi":"9999100","fuel":"1000","cargo_json":{"ore": "110", "water": "1006", "module": "1"}}}
+{"table":"sights","row":{"pilot_id":"pilot-3","event_id":"postgres:3","at_ms":"1800000000000","credits_centi":"5000","fuel":"20","cargo_json":{}}}
+{"table":"sights","row":{"pilot_id":"pilot-3","event_id":"postgres:234","at_ms":"1800002400000","credits_centi":"10000","fuel":"10","cargo_json":{}}}
+{"table":"storage_observation_latest","row":{"epoch_id":"epoch:1.0.0:1799996400000","base_id":"aurora","custody":"bunker","owner_id":"station","observed_at_ms":"1800000030000","source_fact_id":"postgres:9","continuity":"continuous","quantities_json":{"fuel": "400", "max_fuel": "1000"}}}
 {"table":"storage_observation_latest","row":{"epoch_id":"epoch:1.0.0:1799996400000","base_id":"aurora","custody":"lockbox","owner_id":"faction","observed_at_ms":"1800002070000","source_fact_id":"postgres:207","continuity":"continuous","quantities_json":{"ore": "482", "plate": "2", "steel": "52", "water": "403"}}}
 {"table":"storage_observation_latest","row":{"epoch_id":"epoch:1.0.0:1799996400000","base_id":"aurora","custody":"personal_storage","owner_id":"pilot-3","observed_at_ms":"1800002400000","source_fact_id":"postgres:234","continuity":"continuous","quantities_json":{"ore": "4"}}}
 {"table":"station_ops_latest","row":{"base_id":"aurora","base_name":"aurora","system_id":"system-1","owned_by_faction":true,"lifecycle":"active","daily_rent_centi":"0","daily_labor_centi":"0","scheduled_daily_mro_centi":"134400","active_daily_mro_centi":"134400","observed_at_ms":"1800002070000","storage_observed_at_ms":"1800002070000"}}
@@ -1395,6 +1402,7 @@
 {"table":"game_facts","row":{"seq":"6","received_at_ms":"1800000010000"}}
 {"table":"game_facts","row":{"seq":"7","received_at_ms":"1800000010000"}}
 {"table":"game_facts","row":{"seq":"8","received_at_ms":"1800000010000"}}
+{"table":"game_facts","row":{"seq":"9","received_at_ms":"1800000040000"}}
 {"table":"game_facts","row":{"seq":"10","received_at_ms":"1800000040000"}}
 {"table":"game_facts","row":{"seq":"11","received_at_ms":"1800001210000"}}
 {"table":"game_facts","row":{"seq":"12","received_at_ms":"1800001210000"}}
@@ -1638,4 +1646,4 @@
 {"table":"gaiap_cost_pool","row":{"unit":"item:steel","qty":"50","carrying_centi":null,"last_at_ms":"1800001980000"}}
 {"table":"gaiap_cost_pool","row":{"unit":"item:water","qty":"1427","carrying_centi":null,"last_at_ms":"1800002370000"}}
 {"table":"audit_actions","row":{"action_id":"act_1","at_ms":"1800000020000","actor":"lantern-leader","actor_role":"operator","authority":"operator","tool":"config_station","phase":"completed","why":"Lantern founded Aurora before these books","args_json":{"baseId": "aurora", "dryRun": false, "systemId": "system-1", "lifecycle": "active"},"result_summary":"configured owned station aurora (active)"}}
-{"table":"end","row":{"game_epochs":"1","accounts":"156","balances":"198","pilot_checkpoints":"3","storage_observation_latest":"2","station_ops_latest":"1","orders":"1","order_revisions":"1","postings":"570","postings_in_other_epochs":"0","suspense_roots":"7","fact_interpretations":"218","events":"230","events_in_other_epochs":"0","game_facts":"233","rollup_revision_pilot_hourly":"3","order_cycles":"0","rollup_base_hourly":"1","combat_conflicts":"4","market_books":"1","gaiap_cost_pool":"8","audit_actions":"1"}}
+{"table":"end","row":{"game_epochs":"1","accounts":"156","balances":"198","pilot_checkpoints":"3","sights":"6","storage_observation_latest":"3","station_ops_latest":"1","orders":"1","order_revisions":"1","postings":"570","postings_in_other_epochs":"0","suspense_roots":"7","fact_interpretations":"218","events":"230","events_in_other_epochs":"0","game_facts":"234","rollup_revision_pilot_hourly":"3","order_cycles":"0","rollup_base_hourly":"1","combat_conflicts":"4","market_books":"1","gaiap_cost_pool":"8","audit_actions":"1"}}

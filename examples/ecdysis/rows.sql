@@ -24,6 +24,7 @@ FROM (SELECT
     floor(extract(epoch FROM transaction_timestamp()) * 1000)::bigint::text AS snapshot_ms,
     (SELECT last_seq::text FROM game_fact_stream WHERE singleton) AS last_fact_seq,
     (SELECT line_no::text FROM journal_cursors WHERE journal_key = 'holder') AS booked_fact_seq,
+    (SELECT max(treasury_observed_at_ms)::text FROM journal_cursors) AS treasury_seen_ms,
     (SELECT min(at_ms)::text FROM postings) AS oldest_posting_ms,
     (SELECT min(at_ms)::text FROM events) AS oldest_event_ms
   ) r
@@ -90,13 +91,44 @@ SELECT row_to_json(line)::text AS line
 FROM pilot_checkpoints p
 CROSS JOIN LATERAL (SELECT
     p.pilot_id,
-    p.name,
-    p.credits_centi::text AS credits_centi,
-    p.fuel::text AS fuel,
-    p.updated_at_ms::text AS updated_at_ms
+    p.name
   ) r
 CROSS JOIN LATERAL (SELECT 'pilot_checkpoints' AS "table", r AS "row") line
 ORDER BY p.pilot_id COLLATE "C";
+
+WITH seen AS (
+  SELECT
+    e.pilot_id,
+    e.event_id,
+    e.at_ms,
+    substring(e.event_id FROM '[0-9]+$')::bigint AS seq
+  FROM events e
+  WHERE e.at_ms >= current_setting('gaiap.from_ms')::bigint
+    AND e.at_ms < current_setting('gaiap.until_ms')::bigint
+    AND (current_setting('gaiap.epoch') = '' OR e.epoch_id = current_setting('gaiap.epoch'))
+    AND e.pilot_id IS NOT NULL
+    AND jsonb_typeof(e.payload_json->'state') = 'object'
+), ends AS (
+  SELECT
+    s.*,
+    row_number() OVER (PARTITION BY s.pilot_id ORDER BY s.at_ms, s.seq) AS from_first,
+    row_number() OVER (PARTITION BY s.pilot_id ORDER BY s.at_ms DESC, s.seq DESC) AS from_last
+  FROM seen s
+)
+SELECT row_to_json(line)::text AS line
+FROM ends s
+JOIN events e ON e.at_ms = s.at_ms AND e.event_id = s.event_id
+CROSS JOIN LATERAL (SELECT
+    s.pilot_id,
+    s.event_id,
+    s.at_ms::text AS at_ms,
+    e.payload_json->'state'->>'creditsCenti' AS credits_centi,
+    e.payload_json->'state'->>'fuel' AS fuel,
+    e.payload_json->'state'->'cargo' AS cargo_json
+  ) r
+CROSS JOIN LATERAL (SELECT 'sights' AS "table", r AS "row") line
+WHERE s.from_first = 1 OR s.from_last = 1
+ORDER BY s.pilot_id COLLATE "C", s.at_ms, s.seq;
 
 SELECT row_to_json(line)::text AS line
 FROM storage_observation_latest o
@@ -285,6 +317,12 @@ WITH named AS (
   WHERE p.at_ms >= current_setting('gaiap.from_ms')::bigint
     AND p.at_ms < current_setting('gaiap.until_ms')::bigint
     AND (current_setting('gaiap.epoch') = '' OR p.epoch_id = current_setting('gaiap.epoch'))
+  UNION
+  SELECT substring(o.source_fact_id FROM '^postgres:([0-9]+)$')::bigint
+  FROM storage_observation_latest o
+  WHERE o.observed_at_ms >= current_setting('gaiap.from_ms')::bigint
+    AND o.observed_at_ms < current_setting('gaiap.until_ms')::bigint
+    AND (current_setting('gaiap.epoch') = '' OR o.epoch_id = current_setting('gaiap.epoch'))
 )
 SELECT row_to_json(line)::text AS line
 FROM game_facts g
@@ -446,6 +484,10 @@ WITH w AS (
   FROM w, postings p
   CROSS JOIN LATERAL regexp_matches(p.group_id, 'postgres:([0-9]+)', 'g') m
   WHERE p.at_ms >= w.from_ms AND p.at_ms < w.until_ms AND (w.epoch = '' OR p.epoch_id = w.epoch)
+  UNION
+  SELECT substring(o.source_fact_id FROM '^postgres:([0-9]+)$')::bigint
+  FROM w, storage_observation_latest o
+  WHERE o.observed_at_ms >= w.from_ms AND o.observed_at_ms < w.until_ms AND (w.epoch = '' OR o.epoch_id = w.epoch)
 )
 SELECT row_to_json(line)::text AS line
 FROM w
@@ -454,6 +496,11 @@ CROSS JOIN LATERAL (SELECT
     (SELECT count(*) FROM accounts)::text AS accounts,
     (SELECT count(*) FROM (SELECT 1 FROM rollup_posting_hourly GROUP BY account_id, unit, basis, epoch_key) b)::text AS balances,
     (SELECT count(*) FROM pilot_checkpoints)::text AS pilot_checkpoints,
+    (SELECT coalesce(sum(least(sights, 2)), 0) FROM (
+      SELECT count(*) AS sights FROM events
+      WHERE at_ms >= w.from_ms AND at_ms < w.until_ms AND (w.epoch = '' OR epoch_id = w.epoch)
+        AND pilot_id IS NOT NULL AND jsonb_typeof(payload_json->'state') = 'object'
+      GROUP BY pilot_id) p)::text AS sights,
     (SELECT count(*) FROM storage_observation_latest
       WHERE observed_at_ms < w.until_ms AND (w.epoch = '' OR epoch_id = w.epoch))::text AS storage_observation_latest,
     (SELECT count(*) FROM station_ops_latest)::text AS station_ops_latest,

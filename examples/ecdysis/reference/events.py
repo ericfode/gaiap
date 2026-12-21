@@ -1,6 +1,4 @@
 """Tells the story again at every moment something new became known, and turns the differences into revisions."""
-import collections
-
 import policy
 from export import Export, need
 from story import HOUR, Story
@@ -10,6 +8,7 @@ FIELDS = ("kind", "effectiveMs", "observedMs", "evidence", "at", "data")
 
 def told(export):
     chains, out, story = {}, [], None
+    export.vouched = Story(export, 0).vouched()
     for now in [0, *export.times()]:
         story = Story(export, now)
         for id, event in story.events.items():
@@ -38,30 +37,6 @@ def plain(id, kind, at, evidence, dims, data, known=None):
     dims = {key: value for key, value in dims.items() if value is not None}
     return {"id": id, "kind": kind, "effectiveMs": at, "observedMs": at, "admittedMs": max(at, known or at), "revision": 1,
             "corrects": None, "evidence": evidence, "at": dims, "data": data}
-
-
-def counted(export, story):
-    inside = range(export.start + 1, min(export.end, export.snapshot) + 1)
-    seen = collections.defaultdict(list)
-    for id, event in export.events.items():
-        seen[event["pilot_id"]].append((int(event["at_ms"]), export.received.get(id, export.snapshot)))
-    for row in export.tables["pilot_checkpoints"]:
-        at, pilot = int(row["updated_at_ms"]), row["pilot_id"]
-        if at in inside:
-            data = {"cash": [{"place": f"wallet:{pilot}", "amount": row["credits_centi"]}]}
-            if row["fuel"] is not None:
-                data["goods"] = [{"item": "fuel", "units": row["fuel"], "place": f"tank:{pilot}"}]
-            known = max((received for when, received in seen[pilot] if when <= at), default=export.snapshot)
-            yield plain(f"checkpoint:{pilot}", "count", at, [f"checkpoint:{pilot}"], {"actor": pilot}, data, known)
-    for row in export.tables["storage_observation_latest"]:
-        at, base, source = int(row["observed_at_ms"]), row["base_id"], row["source_fact_id"]
-        place = {"lockbox": base, "bunker": f"bunker:{base}", "personal_storage": f"locker:{base}:{row['owner_id']}"}[row["custody"]]
-        if at in inside:
-            known = {unit[5:] for (where, unit), _ in story.free.items() if where == place and unit != "cr"}
-            units = {**dict.fromkeys(known, "0"), **row["quantities_json"]}
-            goods = [{"item": item, "units": str(units[item]), "place": place} for item in sorted(units)]
-            if goods:
-                yield plain(f"count:{place}", "count", at, [source], {}, {"goods": goods}, export.received.get(source, export.snapshot))
 
 
 def worked(export):
@@ -107,7 +82,7 @@ def row(entity, epoch, event):
 def convert(tables, entity):
     export = Export(tables)
     events, story = told(export)
-    events += [*counted(export, story), *worked(export), *fought(export)]
+    events += [*worked(export), *fought(export)]
     events.sort(key=lambda event: (event["admittedMs"], event["effectiveMs"], event["id"]))
     rows = [row(entity, policy.epoch(export), event) for event in events]
     return rows, policy.policy(export, entity, events), policy.left_out(export, entity, story)

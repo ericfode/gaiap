@@ -274,7 +274,7 @@ export const stationRead = (atMs: number, baseId: string, waterPerHour: number, 
   args: {},
   baseId,
   reply: {
-    base: { id: baseId, name: baseId, system_id: "system-1", market_fee_bps: 0 },
+    base: { id: baseId, name: baseId, system_id: "system-1", market_fee_bps: 0, fuel: 400, max_fuel: 1000 },
     condition: { condition: "operational", satisfaction_pct: 90 },
     power: { supply: 100, current_draw: 40, efficiency: 1, battery_stored: 10, fuel_inputs: [] },
     life_support: {

@@ -145,6 +145,20 @@ def held_by_gaiap(journal, left_out):
     return some(cells)
 
 
+def counted(journal):
+    return {entry["id"]: entry for entry in journal if entry["kind"] == "count"}
+
+
+def disagreed(journal):
+    wrong = {}
+    for id, entry in counted(journal).items():
+        for move in entry["moves"]:
+            if move["basis"] == "unexplained" and move["unit"].startswith(("cr", "item:")):
+                sign, end = (1, move["to"]) if move["to"]["account"].startswith(("held:", "asset:")) else (-1, move["from"])
+                wrong[id, move["unit"], {**entry["at"], **end}.get("place")] = sign * int(move["amount"])
+    return wrong
+
+
 def classes(journal):
     sums = Counter()
     for entry in journal:
@@ -353,6 +367,21 @@ class Importer(Books):
             {"account": "stock:lockbox:aurora:water", "reserved": "0", "floor": "40"},
         ])
 
+    def test_an_exchange_trade_between_own_pilots_is_a_move_and_keeps_its_price(self):
+        world = World(["pilot-1", "pilot-2"], 5000)
+        world.fact("pilot-1", "command", world.command("spacemolt", "mine"), [
+            ("stock:pilot_cargo:pilot-1:water", "revenue:extraction_volume:water", "item:water", 5, "cash_realized")])
+        world.fact("pilot-1", "command", world.command("spacemolt", "sell", item_id="water", quantity_sold=2, counterpartyPilotId="pilot-2"), [
+            ("asset:pilot_wallet:pilot-1", "revenue:market_sale", "cr", 1400, "cash_realized"),
+            ("expense:cogs_volume:water", "stock:pilot_cargo:pilot-1:water", "item:water", 2, "cash_realized")])
+        world.fact("pilot-2", "command", world.command("spacemolt", "buy", item_id="water", quantity=2, counterpartyPilotId="pilot-1"), [
+            ("expense:market_purchase", "asset:pilot_wallet:pilot-2", "cr", 1400, "cash_realized"),
+            ("stock:pilot_cargo:pilot-2:water", "revenue:purchase_volume:water", "item:water", 2, "cash_realized")])
+        journal, left_out = self.booked(world.tables())
+        self.assertEqual(held_by_gaiap(journal, left_out), some(world.held))
+        self.assertEqual(classes(journal), {"asset:cash": 10_000, "equity:opening": -10_000})
+        self.assertEqual(left_out["own_fills"], [{"event": "postgres:5/give/postgres:4", "place": "aurora", "amount": "1400"}])
+
     def test_our_own_prices_do_not_count(self):
         _, policy, left_out = convert(read(RULES), "lantern")
         found = [(one["item"], one["side"], one["price"], one["depth"], one["atMs"]) for one in policy["quotes"]]
@@ -372,6 +401,8 @@ class Importer(Books):
             journal, left_out = self.booked(tables)
             with self.subTest(seed=seed):
                 self.assertEqual(held_by_gaiap(journal, left_out), some(world.held))
+                self.assertGreaterEqual(len(counted(journal)), len(world.pilots))
+                self.assertEqual(disagreed(journal), {})
                 sums = classes(journal)
                 for code, amount in world.results.items():
                     self.assertEqual(sums.get(code, 0), amount, code)
@@ -454,6 +485,88 @@ class Ships(Books):
             self.assertEqual({code: amount for code, amount in sums.items() if not code.startswith("asset:") and code != "equity:opening"}, want)
 
 
+class Counts(Books):
+    def events(self, tables, kind):
+        return {event["id"]: event for event in convert(tables, "lantern")[0] if event["kind"] == kind}
+
+    def test_counts_agree_with_the_books_and_find_what_ecdysis_never_books(self):
+        more = {("postgres:207/count/v2", "item:ore", "aurora"): 7, ("postgres:207/count/v2", "item:steel", "aurora"): 2}
+        for path, found in ((STORY, {}), (LATER, {}), (RULES, more)):
+            journal, _ = self.booked(read(path))
+            self.assertGreater(len(counted(journal)), 5, path.name)
+            self.assertEqual(disagreed(journal), found, path.name)
+
+    def test_what_nobody_counted_is_said(self):
+        self.booked(read(STORY))
+        statement = json.loads(needs(self, "close", self.folder / "journal.ndjson", self.folder / "policy.json"))
+        self.assertEqual(sorted((doubt["unit"], doubt["amount"], doubt["place"]) for doubt in statement["doubts"] if doubt["kind"] == "uncounted"),
+                         [("item:steel", "1", "foundry"), ("item:water", "6", "borealis")])
+
+    def test_the_treasury_is_counted_when_somebody_read_it(self):
+        counts = self.events(read(STORY), "count")
+        self.assertEqual({id: event["data"]["cash"][0]["amount"] for id, event in counts.items() if event["data"].get("cash", [{}])[0].get("place") == "treasury"}, {
+            "postgres:7/count": "500000", "postgres:43/count": "541205", "postgres:58/count": "524055", "postgres:68/count": "523355",
+            "postgres:73/count": "524455", "postgres:83/count": "524455"})
+        self.assertEqual(counts["postgres:83/count"]["effectiveMs"], str(START + 3 * HOUR + 5 * 60_000))
+
+    def test_the_tank_of_a_station_is_not_ours(self):
+        tables = read(STORY)
+        tank = [row for row in tables["storage_observation_latest"] if row["owner_id"] == "station"]
+        self.assertEqual([row["quantities_json"] for row in tank], [{"fuel": "400", "max_fuel": "1000"}])
+        bunker = [one for event in self.events(tables, "count").values() for one in event["data"].get("goods", []) if one.get("place") == "bunker:aurora"]
+        self.assertEqual(bunker, [{"item": "fuel", "units": "78", "place": "bunker:aurora"}])
+        self.assertNotIn("max_fuel", json.dumps(convert(tables, "lantern")))
+
+    def test_an_opening_rests_on_the_first_look_and_is_asserted_otherwise(self):
+        found = {}
+        for id, event in self.events(read(LATER), "open").items():
+            places = {one["place"] for one in event["data"].get("balances", []) + event["data"].get("goods", []) if "place" in one}
+            found[id] = event["evidence"], sorted(places)
+        self.assertEqual(found, {
+            "opening/open": ([], ["aurora", "borealis", "bunker:aurora", "elsewhere", "prior-cash", "treasury", "wallet:pilot-2"]),
+            "opening/open/postgres:48": (["postgres:48"], ["tank:pilot-1", "wallet:pilot-1"]),
+            "opening/open/postgres:58": (["postgres:58"], ["treasury"]),
+            "opening/open/postgres:60": (["postgres:60"], ["hold:pilot-3", "tank:pilot-3", "wallet:pilot-3"]),
+            "opening/open/postgres:63": (["postgres:63"], ["hold:pilot-2", "tank:pilot-2"]),
+        })
+
+    def test_a_store_read_in_the_first_hour_opens_the_books_and_a_later_one_does_not(self):
+        for wait, opened, wrong in ((0, {"water": "12"}, {}), (2 * HOUR, {}, {("postgres:2/count", "item:water", "aurora"): 12})):
+            world = World(["pilot-1"], 5000)
+            world.at += wait
+            world.inspect("pilot-1", {"water": "12"})
+            journal, _ = self.booked(world.tables())
+            opens = [one for event in self.events(world.tables(), "open").values() for one in event["data"].get("goods", [])]
+            self.assertEqual({one["item"]: one["units"] for one in opens}, opened)
+            self.assertEqual(disagreed(journal), wrong)
+
+    def test_a_store_that_holds_less_than_the_books_is_a_difference(self):
+        world = World(["pilot-1"], 5000)
+        world.fact("pilot-1", "command", world.command("spacemolt", "mine"), [
+            ("stock:pilot_cargo:pilot-1:ore", "revenue:extraction_volume:ore", "item:ore", 9, "cash_realized")])
+        world.fact("pilot-1", "command", world.command("spacemolt_storage", "faction_deposit"), [
+            ("stock:lockbox:aurora:ore", "stock:pilot_cargo:pilot-1:ore", "item:ore", 9, "internal_transfer")])
+        world.inspect("pilot-1", {"ore": "7"})
+        self.assertEqual(disagreed(self.booked(world.tables())[0]), {("postgres:4/count", "item:ore", "aurora"): -2})
+
+    def test_money_on_its_way_between_two_receipts_is_not_counted(self):
+        world = World(["pilot-1", "pilot-2"], 5000)
+        world.give("pilot-1", "pilot-2", 700)
+        world.drift("pilot-2", 1)
+        world.receive("pilot-1", "pilot-2", 700, seen=False)
+        journal, _ = self.booked(world.tables())
+        self.assertEqual(disagreed(journal), {})
+        self.assertNotIn("postgres:4/count", {id for id, event in self.events(world.tables(), "count").items() if "cash" in event["data"]})
+
+    def test_a_gift_after_a_loss_does_not_hide_the_help(self):
+        world = World(["pilot-1", "pilot-2"], 4800)
+        world.lose("pilot-1", 5200)
+        world.give("pilot-2", "pilot-1", 3000)
+        world.receive("pilot-2", "pilot-1", 3000)
+        sums = classes(self.booked(world.tables())[0])
+        self.assertEqual({code: amount for code, amount in sums.items() if code.startswith("revenue:")}, {"revenue:grant": -5200})
+
+
 class Mistakes(unittest.TestCase):
     def refused(self, change, reason):
         tables = copy.deepcopy(read(STORY))
@@ -471,6 +584,16 @@ class Mistakes(unittest.TestCase):
                 path.write_text("\n".join(keep))
                 with self.assertRaisesRegex(Refused, reason):
                     read(path)
+
+    def test_a_file_that_leaves_out_other_epochs(self):
+        *lines, last = STORY.read_text().splitlines()
+        end = json.loads(last)
+        end["row"]["postings_in_other_epochs"] = "3"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "rows.ndjson"
+            path.write_text("\n".join([*lines, json.dumps(end)]))
+            with self.assertRaisesRegex(Refused, "leaves out postings of other epochs"):
+                read(path)
 
     def test_a_group_that_does_not_add_up(self):
         def change(tables):
@@ -524,15 +647,15 @@ class Mistakes(unittest.TestCase):
 class World:
     def __init__(self, pilots, cash=None):
         self.at, self.seq, self.pilots = START, 0, pilots
-        self.postings, self.events, self.facts, self.reread = [], [], [], []
-        self.held, self.sums = Counter(), Counter()
+        self.postings, self.events, self.facts, self.reread, self.stores = [], [], [], [], []
+        self.held, self.sums, self.sights, self.treasury_seen = Counter(), Counter(), {}, None
         for pilot in pilots if cash is not None else ():
             self.fact(pilot, "command", {}, [(f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", cash, "starter_capital")])
 
     def step(self):
         return 1000, 0
 
-    def fact(self, pilot, kind, payload, moves):
+    def fact(self, pilot, kind, payload, moves, seen=True):
         self.seq += 1
         wait, delay = self.step()
         self.at += wait
@@ -542,6 +665,24 @@ class World:
                             "order_revision_id": None, "procedure_key": None, "pilot_id": pilot, "base_id": "aurora", "system_id": "system-1",
                             "poi_id": None, "payload_json": payload})
         self.post(id, id, self.at, pilot, moves)
+        if seen:
+            self.sights[pilot] = [*self.sights.get(pilot, [])[:1], self.sight(id, pilot)]
+        return id
+
+    def sight(self, id, pilot):
+        return {"pilot_id": pilot, "event_id": id, "at_ms": str(self.at), "credits_centi": str(self.cash(pilot)),
+                "fuel": str(self.held["item:fuel", f"tank:{pilot}"]), "cargo_json": self.inside(f"hold:{pilot}")}
+
+    def inside(self, place):
+        return {unit[5:]: str(amount) for unit, amount in self.stock(place)}
+
+    def stock(self, place):
+        return sorted((unit, amount) for (unit, where), amount in self.held.items() if where == place and amount > 0)
+
+    def inspect(self, pilot, holds=None, custody="lockbox", owner="faction"):
+        id = self.fact(pilot, "command", self.command("spacemolt_storage", "view_faction_storage"), [])
+        self.stores = [{"epoch_id": "epoch:1", "base_id": "aurora", "custody": custody, "owner_id": owner, "observed_at_ms": str(self.at),
+                        "source_fact_id": id, "continuity": "continuous", "quantities_json": self.inside("aurora") if holds is None else holds}]
         return id
 
     def post(self, group, event, at, pilot, moves, corrects=None, root=None):
@@ -582,6 +723,14 @@ class World:
         payload = {} if died is None else {"events": [{"name": "player_died", "detail": died}]}
         self.fact(pilot, "ship_lost", payload, [(*ends, "cr", abs(change), "casualty_writeoff")])
 
+    def give(self, pilot, other, amount):
+        self.fact(pilot, "command", self.command("spacemolt_storage", "deposit", target_id=other), [
+            ("asset:transfer_control_out:fleet", f"asset:pilot_wallet:{pilot}", "cr", amount, "internal_transfer")])
+
+    def receive(self, pilot, other, amount, seen=True):
+        self.fact(other, "gift_received", {"signal": "gift_received", "events": [{"name": "gift_received", "detail": {"senderId": pilot}}]}, [
+            (f"asset:pilot_wallet:{other}", "asset:transfer_control_in:fleet", "cr", amount, "internal_transfer")], seen)
+
     def drift(self, pilot, amount):
         return self.fact(pilot, "observed", {}, [(f"asset:pilot_wallet:{pilot}", "equity:unattributed", "cr", amount, "audit_adjustment")])
 
@@ -589,28 +738,32 @@ class World:
         until = START + HOUR * ((self.at - START) // HOUR + 1)
         tables = {name: [] for name in COLUMNS["tables"]}
         tables["export"] = [{"format": "gaiap-ecdysis/1", "epoch": "", "from_ms": str(START), "until_ms": str(until), "snapshot_ms": str(until),
-                             "last_fact_seq": str(self.seq), "booked_fact_seq": str(self.seq), "oldest_posting_ms": str(START), "oldest_event_ms": str(START)}]
+                             "last_fact_seq": str(self.seq), "booked_fact_seq": str(self.seq), "treasury_seen_ms": self.treasury_seen,
+                             "oldest_posting_ms": str(START), "oldest_event_ms": str(START)}]
         tables["game_epochs"] = [{"epoch_id": "epoch:1", "started_at_ms": str(START - HOUR)}]
         tables["balances"] = [{"account_id": account, "unit": unit, "basis": "", "epoch_key": "epoch:1", "before_scaled": "0", "within_scaled": str(amount),
                                "after_scaled": "0", "within_count": "1"} for (unit, account), amount in self.sums.items()]
-        tables.update(postings=self.postings, events=self.events, game_facts=self.facts, fact_interpretations=self.reread)
-        tables["pilot_checkpoints"] = [
-            {"pilot_id": pilot, "name": pilot, "credits_centi": str(self.cash(pilot)), "fuel": str(self.held["item:fuel", f"tank:{pilot}"]),
-             "updated_at_ms": str(self.at)} for pilot in self.pilots]
+        tables.update(postings=self.postings, events=self.events, game_facts=self.facts, fact_interpretations=self.reread,
+                      storage_observation_latest=self.stores, sights=[one for pilot in sorted(self.sights) for one in self.sights[pilot]],
+                      pilot_checkpoints=[{"pilot_id": pilot, "name": pilot} for pilot in self.pilots])
         return tables
+
 
 class Random(World):
     def __init__(self, seed):
         self.dice = random.Random(seed)
         super().__init__([f"pilot-{number}" for number in range(1, self.dice.randint(2, 5))])
-        self.gaps, self.results, self.spent, self.found = [], Counter(), 0, 0
+        self.gaps, self.results, self.spent, self.found, self.away = [], Counter(), 0, 0, []
         for pilot in self.pilots:
             self.fact(pilot, "command", {}, [
                 (f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", self.dice.randint(50_000, 90_000), "starter_capital"),
                 (f"stock:ship_tank:{pilot}:fuel", "equity:opening_balance:fuel", "item:fuel", self.dice.randint(20, 90), "starter_capital")])
-        acts = (self.buy, self.sell, self.refuel, self.travel, self.mine, self.deposit, self.withdraw, self.stray, self.stray, self.gift, self.bank, self.explain, self.reread_one)
+        acts = (self.buy, self.sell, self.refuel, self.travel, self.mine, self.deposit, self.withdraw, self.stray, self.stray, self.gift, self.gift,
+                self.arrive, self.bank, self.audit, self.inspect, self.explain, self.reread_one)
         for _ in range(self.dice.randint(30, 90)):
             self.dice.choice(acts)(self.dice.choice(self.pilots))
+        while self.away:
+            self.arrive()
 
     def step(self):
         return self.dice.randint(1, 40_000), self.dice.randint(0, 5000)
@@ -622,9 +775,6 @@ class Random(World):
             self.fact(pilot, "command", self.command("spacemolt", "buy", item_id=item, quantity=units), [
                 ("expense:market_purchase", f"asset:pilot_wallet:{pilot}", "cr", units * price, "cash_realized"),
                 (f"stock:pilot_cargo:{pilot}:{item}", f"revenue:purchase_volume:{item}", f"item:{item}", units, "cash_realized")])
-
-    def stock(self, place):
-        return sorted((unit, amount) for (unit, where), amount in self.held.items() if where == place and amount > 0)
 
     def sell(self, pilot):
         if stock := self.stock(f"hold:{pilot}"):
@@ -703,16 +853,27 @@ class Random(World):
         other = self.dice.choice([one for one in self.pilots if one != pilot] or [None])
         amount = self.dice.randint(1, 5000)
         if other and self.cash(pilot) >= amount:
-            self.fact(pilot, "command", self.command("spacemolt_storage", "deposit", target_id=other), [
-                ("asset:transfer_control_out:fleet", f"asset:pilot_wallet:{pilot}", "cr", amount, "internal_transfer")])
-            self.fact(other, "gift_received", {"signal": "gift_received", "events": [{"name": "gift_received", "detail": {"senderId": pilot}}]}, [
-                (f"asset:pilot_wallet:{other}", "asset:transfer_control_in:fleet", "cr", amount, "internal_transfer")])
+            self.give(pilot, other, amount)
+            self.away.append((pilot, other, amount))
+
+    def arrive(self, _=None):
+        if self.away:
+            self.receive(*self.away.pop(self.dice.randrange(len(self.away))), seen=self.dice.random() < 0.5)
 
     def bank(self, pilot):
         amount = self.dice.randint(1, 5000)
         if self.cash(pilot) >= amount:
             self.fact(pilot, "command", self.command("spacemolt_faction", "deposit_credits"), [
                 ("asset:transfer_control_out:treasury", f"asset:pilot_wallet:{pilot}", "cr", amount, "internal_transfer")])
+
+    def audit(self, pilot):
+        unread = self.held["cr", "treasury"] - self.sums["cr", "asset:faction_treasury"]
+        extra = self.dice.choice((0, 0, self.dice.randint(1, 500)))
+        self.found += extra
+        moves = [("asset:faction_treasury", cause, "cr", amount, basis) for cause, amount, basis in (
+            ("asset:transfer_control_in:treasury", unread, "internal_transfer"), ("revenue:faction_treasury_unattributed", extra, "audit_adjustment")) if amount]
+        self.fact(pilot, "command", self.command("spacemolt_faction", "info"), moves)
+        self.treasury_seen = str(self.at)
 
 
 def read_lines(path):

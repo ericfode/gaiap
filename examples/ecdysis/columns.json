@@ -11,6 +11,7 @@
     "mixed": "an id built from other ids: alias each part and keep the shape",
     "plan": "an order, a revision or a procedure: shows what the faction is doing",
     "text": "free text: never leaves the faction",
+    "thing": "an id the game gave to a ship, a wreck, a facility, a job, a shipment, a mission or a commission: others can look it up",
     "time": "milliseconds since 1970 as text",
     "unit": "cr, usd, tokens or item:<id>",
     "where": "a base, a system or a place",
@@ -22,6 +23,7 @@
     "mixed",
     "plan",
     "text",
+    "thing",
     "where",
     "who"
   ],
@@ -44,21 +46,21 @@
         "base_id": "where",
         "wreckPoiId": "where",
         "wreckSystemId": "where",
-        "ship_id": "key",
-        "active_ship_id": "key",
-        "stored_ship_id": "key",
-        "wreck_id": "key",
-        "wreckId": "key",
+        "ship_id": "thing",
+        "active_ship_id": "thing",
+        "stored_ship_id": "thing",
+        "wreck_id": "thing",
+        "wreckId": "thing",
         "id": "mixed",
         "item_id": "unit",
         "itemId": "unit",
         "facility_type": "word",
         "cause": "word",
-        "job_id": "key",
-        "facility_id": "key",
-        "shipment_id": "key",
-        "mission_id": "key",
-        "commission_id": "key",
+        "job_id": "thing",
+        "facility_id": "thing",
+        "shipment_id": "thing",
+        "mission_id": "thing",
+        "commission_id": "thing",
         "target": "who",
         "target_id": "who",
         "partner_id": "who",
@@ -118,8 +120,13 @@
         "atMs": "time"
       }
     },
-    "storage_observation_latest.quantities_json": {
+    "sights.cargo_json": {
       "row": "Units of each item, by item id",
+      "frame": [],
+      "fields": {}
+    },
+    "storage_observation_latest.quantities_json": {
+      "row": "Units of each item, by item id. A station's own tank has fuel and max_fuel",
       "frame": [],
       "fields": {}
     }
@@ -135,6 +142,7 @@
         "snapshot_ms": "time",
         "last_fact_seq": "count?",
         "booked_fact_seq": "count?",
+        "treasury_seen_ms": "time?",
         "oldest_posting_ms": "time?",
         "oldest_event_ms": "time?"
       }
@@ -179,13 +187,21 @@
       }
     },
     "pilot_checkpoints": {
-      "row": "every pilot, with the cash and fuel last seen",
+      "row": "every pilot",
       "columns": {
         "pilot_id": "who",
-        "name": "who",
+        "name": "who"
+      }
+    },
+    "sights": {
+      "row": "the first and the last time in the window that a pilot was seen with cash, fuel and cargo",
+      "columns": {
+        "pilot_id": "who",
+        "event_id": "key",
+        "at_ms": "time",
         "credits_centi": "amount",
         "fuel": "amount",
-        "updated_at_ms": "time"
+        "cargo_json": "document"
       }
     },
     "storage_observation_latest": {
@@ -448,6 +464,7 @@
         "accounts": "count",
         "balances": "count",
         "pilot_checkpoints": "count",
+        "sights": "count",
         "storage_observation_latest": "count",
         "station_ops_latest": "count",
         "orders": "count",
