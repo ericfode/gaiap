@@ -1,0 +1,46 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌≤◌
+from Rattle.digest.crate.given use sha256-padding-given, sha256-rounds-given, sha256-schedule-given, sha256-sha256-given
+from Rattle.digest.specs use constants, digested, extended, initial, padded, padding, rounds, words
+from native.List use drop, length, replicate, take
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+abbrev pub sha256-sha256 {𝓁} : sha256-sha256-given {𝓁, _}
+sha256-sha256 = record {
+  loop-bytes = λ now. now.at ≤ length now.bytes.now
+    × (digested now.state (drop now.at (padded now.bytes.now)) ≡ digested initial (padded now.bytes.now));
+  loop-bytes-measure = λ now. length now.bytes - now.at;
+  loop-last = λ now. now.from ≤ length now.last
+    × (digested now.state (drop now.from now.last) ≡ digested initial (padded now.bytes.now));
+  loop-last-measure = λ now. length now.last - now.from;
+}
+
+abbrev pub sha256-padding {𝓁} : sha256-padding-given {𝓁, _}
+sha256-padding = record {
+  loop-byte = λ now. now.last ++ now.byte-iterator ≡ now.rest.now;
+  loop-added = λ now. now.added ≤ now.filler × (now.last ≡ now.rest.now ++ [ 128 ] ++ replicate now.added 0);
+  loop-added-measure = λ now. now.filler - now.added;
+  loop-byte-2 = λ now. now.last ++ now.byte-iterator ≡ now.rest.now ++ padding now.size;
+}
+
+abbrev pub sha256-schedule {𝓁} : sha256-schedule-given {𝓁, _}
+sha256-schedule = record {
+  loop-i = λ now. now.i ≤ 16
+    × (take now.i now.w ++ words (drop (4 * now.i) now.block.now) ≡ words now.block.now);
+  loop-i-measure = λ now. 16 - now.i;
+  loop-j = λ now. 16 ≤ now.j × now.j ≤ 64
+    × (take now.j now.w ≡ extended (now.j - 16) (words now.block.now));
+  loop-j-measure = λ now. 64 - now.j;
+}
+
+abbrev pub sha256-rounds {𝓁} : sha256-rounds-given {𝓁, _}
+sha256-rounds = record {
+  loop-k = λ now.
+    rounds [ now.a, now.b, now.c, now.d, now.e, now.f, now.g, now.h ]
+      (drop now.k constants) (drop now.k now.words.now)
+    ≡ rounds now.args.state constants now.words.now;
+  loop-k-measure = λ now. 64 - now.k;
+}

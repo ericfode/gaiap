@@ -117,7 +117,8 @@ def arguments(flag, values):
 def project_crates(project):
     crates = {name: Crate(name, Path("library") / name, deps, runtime=True) for name, deps in RUNTIME.items()}
     for name, row in tomllib.loads((project / "crates.toml").read_text())["crate"].items():
-        crates[name] = Crate(name, project / row["path"], row["deps"], binary=row.get("binary", False))
+        folder = Path(row["checkout"]) if "checkout" in row else project / row["path"]
+        crates[name] = Crate(name, folder, row["deps"], binary=row.get("binary", False))
     return crates
 
 
