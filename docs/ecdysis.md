@@ -1,14 +1,396 @@
-# Exporting an Ecdysis journal
+# From ecdysis to a statement
 
-[The PostgreSQL adapter](../examples/ecdysis/export.sql) produces one `gaiap-ledger/1` JSON object per posting group. It reads the journal and its suspense references in one snapshot. It creates three session-local mapping tables and a temporary function. It changes no source balances or postings.
+ecdysis runs a fleet and keeps its books in PostgreSQL. This page shows how its rows become a GAIAP statement, and what changes on the way.
 
-Use a private, authorized reporting copy scoped to one entity. Establish which accounts and counterparties belong to that entity before exporting. A membership list alone cannot establish control. Never filter individual legs out of a group to make it public.
+```mermaid
+flowchart TD
+  DB[("ecdysis<br/>PostgreSQL")] -- "rows.sql<br/>one snapshot" --> R["rows.ndjson<br/>gaiap-ecdysis/1"]
+  R --> I{{"importer<br/>with accounts.json"}}
+  I --> E["events.ndjson<br/>gaiap-event/1"]
+  I --> P["policy.json<br/>gaiap-policy/1"]
+  I --> L["left-out.json<br/>what stays out"]
+  E & P --> B{{"gaiap book"}}
+  B --> J["journal.ndjson<br/>gaiap-ledger/2"]
+  J --> C{{"gaiap close"}} --> S["statement<br/>gaiap-statement/1"]
+  J --> F{{"gaiap flows"}} --> W["flows and outcomes<br/>gaiap-flows/1"]
+```
 
-## Try the synthetic example
+| You want to | Go to |
+|---|---|
+| Try it, or export your own books | [Run it](#run-it) |
+| See why the two results differ | [One story, two books](#one-story-two-books) |
+| Look up an account | [The mapping in short](#the-mapping-in-short) |
+| Find the answer of an ecdysis report | [Where each report went](#where-each-report-went) |
+| Write an importer | [Ten things to get right](#ten-things-to-get-right) |
+| Know what each line of the export names | [The export](#the-export) |
+| Publish single entries as `gaiap-ledger/1` | [One entry per posting group](#one-entry-per-posting-group) |
 
-[Four entries](../examples/ecdysis/export.ndjson) represent a 100 cr purchase of ten units of water, a later reclassification of 1.50 cr as a fee, an unexplained 8 cr receipt, and its subsequent identification as service revenue. The reclassification changes the purchase allocation. Neither correction moves cash a second time. The example shows a 92 cr net cash outflow. It is a slice of a journal with no opening balances.
+## Run it
 
-In a disposable PostgreSQL database, run from the repository root. [The fixture](../examples/ecdysis/fixture.sql) creates temporary stand-ins for both input tables. [The alias list](../examples/ecdysis/aliases.sql) illustrates private publication metadata.
+The invented faction Lantern comes with four hours of rows, made by ecdysis's own code.
+
+```sh
+python3 examples/ecdysis/reference examples/ecdysis/lantern/rows.ndjson out lantern
+gaiap book out/events.ndjson out/policy.json > out/journal.ndjson
+gaiap close out/journal.ndjson out/policy.json > out/statement.json
+gaiap flows out/journal.ndjson out/policy.json > out/flows.json
+```
+
+Your own rows come out of a reporting copy, or out of ecdysis with a login that can only read. The query changes nothing.
+
+```sh
+psql "$ECDYSIS_URL" -X -qAt -v ON_ERROR_STOP=1 -v FETCH_COUNT=10000 \
+  -c "SET gaiap.epoch = ''" \
+  -c "SET gaiap.from_ms = '1800000000000'" \
+  -c "SET gaiap.until_ms = '1800014400000'" \
+  -f examples/ecdysis/rows.sql > rows.ndjson
+```
+
+| Rule | Reason |
+|---|---|
+| Take full hours, from the first up to but not including the last | Older sums are kept by the hour |
+| Leave `gaiap.epoch` empty, which means all | An epoch is a version of the game. Balances run on across it |
+| Export at least once a week and keep every file | ecdysis deletes postings and events after seven days. Only hourly sums stay |
+| Keep the file to yourself | It names pilots, places, partners and plans. [Which columns](#the-export) |
+| Refuse a file without its last line | The last line counts all others, so a cut file is noticed |
+
+## One story, two books
+
+Buying is not a cost. Pilot 2 had 40 fuel in the tank, bought 10 for 20.00 cr and burned 6.
+
+```mermaid
+flowchart LR
+  subgraph GAIAP
+    direction LR
+    B1["paid<br/>20.00"] --> B2["50 units in the tank<br/>20.00"]
+    B2 -- "6 burned" --> B3["cost today<br/>2.40"]
+    B2 -- "44 left" --> B4["still ours<br/>17.60"]
+  end
+  subgraph ecdysis
+    direction LR
+    A1["paid<br/>20.00"] --> A2["cost today<br/>20.00"]
+  end
+```
+
+The same happens to all goods. So the two results of the Lantern story differ, and every step is known.
+
+| From one result to the other | cr |
+|---|---:|
+| Net income in ecdysis | 1,040.73 |
+| Stock is not marked up to what others bid for it | −1,225.68 |
+| Goods bought are stock until they are sold or used | 305.00 |
+| A ship bought is an asset | 150.00 |
+| Fuel bought is stock until it burns | 20.00 |
+| Labor belongs to what the job made | 31.50 |
+| Station upkeep and its variance at a quoted price | 140.00 |
+| A missing box at a quoted price | 34.00 |
+| Cost of the goods that were sold | −58.84 |
+| Cost of the fuel that burned | −2.40 |
+| Cost of the goods the station used up | −22.48 |
+| Cost of the water that was given away | −9.83 |
+| Result in GAIAP | 402.00 |
+
+| What the faction holds | ecdysis, cr | GAIAP, cr | Why |
+|---|---:|---:|---|
+| Cash | 6,063.05 | 6,063.05 | |
+| Money set aside | 20.00 | 20.00 | |
+| Tax paid ahead | 25.00 | 25.00 | |
+| Stock | 1,051.68 | 251.33 | ecdysis: at bids. GAIAP: at cost |
+| Stations, facilities, ships | 20,310.00 | 20,406.00 | The ship counts, materials stand at cost |
+| Together | 27,469.73 | 26,765.38 | |
+
+| What happened | ecdysis | GAIAP |
+|---|---|---|
+| 500.00 cr paid into the treasury, and nobody has read the treasury since | On its way | In the treasury |
+| A pilot with 14.00 cr loses a ship. The clone costs 5.00 and the game lifts the wallet to 100.00 | 86.00 insurance income | 91.00 help, 5.00 lost, and the cargo lost at cost |
+| A store holds seven more ore than the books | Nothing | Seven ore found, unexplained |
+| A new policy for seven days | A cost today | One seventh of it each day |
+| A missing box | A cost at a quoted price | Missing until somebody explains it, outside the result |
+
+## The mapping in short
+
+The importer walks through the rows once for every moment at which something new became known.
+
+```mermaid
+flowchart LR
+  A["tie legs to<br/>their receipt"] --> B["pair legs:<br/>from, to"]
+  B --> C["open<br/>the books"]
+  C --> D["tell each<br/>receipt"]
+  D --> E["count what<br/>was seen"]
+  E --> F["correct<br/>the past"]
+```
+
+A name stands for every account that begins with it. The longer name wins. [accounts.json](../examples/ecdysis/accounts.json) has all of them in full, and an account that is not in it is refused.
+
+**What the faction holds**
+
+| In ecdysis | In GAIAP |
+|---|---|
+| `asset:pilot_wallet` | `asset:cash` at the wallet |
+| `asset:faction_treasury`<br>`asset:treasury_clearing`<br>`asset:transfer_control_in:treasury`<br>`asset:transfer_control_out:treasury` | `asset:cash` at the treasury. Four accounts, one chest |
+| `asset:cash:restricted_reserve` | `asset:cash` at `prior-cash`, money from before the books |
+| `asset:transfer_control_in:fleet`<br>`asset:transfer_control_out:fleet`<br>`stock:gift_transit`<br>`stock:fleet_trade_transit` | No account. The receipts of both pilots become one `move` |
+| `asset:escrow`<br>`asset:ship_buy_order_escrow`<br>`asset:shipping_escrow`<br>`asset:faction_mission_escrow`<br>`asset:ship_commission` | `asset:restricted`, a lot for each offer, shipment, mission or ship |
+| `asset:tax_prepayment`<br>`asset:faction_tax_prepaid` | `asset:advance:tax` |
+| `liability:payable:tax_and_bounty` | `liability:payable` |
+| `asset:ppe:facilities`<br>`asset:ppe:bases`<br>`asset:ppe:owned_bases`<br>`asset:ppe_materials` | `asset:plant`, a lot for each facility and station |
+| `stock:pilot_cargo`<br>`stock:ship_tank`<br>`stock:pilot_storage`<br>`stock:self_transfer`<br>`stock:lockbox`<br>`stock:bunker`<br>`stock:drone_bay` | `held:free` where it is, with its cost in `asset:stock` |
+| `expense:ship_fitting`<br>`stock:drone_field` | `held:service`, with its cost in `asset:plant`. A fitted module and a launched drone are still ours |
+| `stock:market_escrow`<br>`stock:faction_market_escrow`<br>`stock:commission_materials`<br>`stock:faction_mission_escrow` | `held:reserved`, a lot for each offer, ship or mission |
+| `stock:shipping_transit` | `held:away`, a lot for each shipment |
+| `stock:carried_freight` | `held:custody`. Goods of others, without a cost |
+
+**Why it came or went**
+
+| In ecdysis | Event | In GAIAP |
+|---|---|---|
+| `equity:opening_balance` | `open` | `equity:opening`. A pilot who joins later brings `equity:contributed` |
+| `expense:market_purchase`<br>`expense:fuel_purchase`<br>`expense:player_trade`<br>`revenue:purchase_volume`<br>`revenue:player_trade_volume` | `buy` | `asset:stock`. A ship goes to `asset:plant` |
+| `revenue:market_sale`<br>`revenue:player_trade`<br>`expense:cogs_volume`<br>`expense:player_trade_volume` | `sell` | `revenue:goods`, and the cost to `expense:goods` |
+| `expense:exchange_or_service_fee` | `spend` | `expense:fee` |
+| `expense:fuel_burn` | `use` | `expense:fuel` |
+| `expense:combat_ammo`<br>`expense:consumables` | `use` | `expense:supplies` |
+| `expense:hull_repair`<br>`expense:prize_service`<br>`expense:crew_medical` | `spend` for money<br>`use` for goods | `expense:upkeep` |
+| `expense:station_mro_volume` | `use`, estimated | `expense:upkeep:station` |
+| `expense:facility_labor`<br>`expense:craft_input`<br>`revenue:crafting_output`<br>`revenue:consumable_yield` | `begin`, `spend`, `yield` | `asset:wip` while the job runs, then `asset:stock` |
+| `revenue:extraction_volume`<br>`revenue:combat_salvage` | `gain` | Stock without a price. From our own wreck: `revenue:recovery` |
+| `revenue:mission_or_bounty`<br>`revenue:mission_reward`<br>`revenue:passenger_fare`<br>`revenue:salvage_scrap`<br>`revenue:exploration`<br>`revenue:arena_prize` | `earn` for money<br>`gain` for goods | `revenue:service`. Goods come in without a price |
+| `revenue:insurance_payout` | `collect` | `revenue:recovery`. What lifts a wallet to 100 cr is `revenue:grant` |
+| `expense:insurance_premium` | `begin`, then `wear` | `asset:advance`, then `expense:premium` day by day |
+| `expense:casualty_or_disposal`<br>`expense:mission_forfeit` | `lose` | `expense:loss` |
+| `expense:tax_and_bounty`<br>`expense:mission_penalty`<br>`expense:shipping_debt`<br>`expense:passenger_refund` | `spend` | `expense:penalty` |
+| `expense:crew_payroll` | `spend` | `expense:labor` |
+| `expense:ship_license`<br>`expense:faction_creation_fee` | `spend` | `expense:fee` |
+| `expense:combat`<br>`expense:espionage`<br>`expense:personal_quarters` | `spend` | `expense:other` |
+| `expense:citizenship_fee` | `begin` | `asset:restricted` until the empire decides |
+| `equity:unattributed`<br>`revenue:unclassified`<br>`expense:unclassified`<br>`revenue:unclassified_volume`<br>`expense:unclassified_volume`<br>`revenue:faction_treasury_unattributed`<br>`expense:faction_treasury_unattributed`<br>`expense:station_mro_variance_volume`<br>`expense:lockbox_shrinkage_volume` | `gap` | `equity:unidentified`, until a receipt explains it |
+| `expense:station_mro`<br>`expense:station_mro_variance`<br>`expense:lockbox_shrinkage`<br>`asset:inventory_lockbox`<br>`asset:ppe:facilities_materials`<br>`asset:ppe:bases_materials`<br>`equity:ppe_material_capitalization` | None | Units times a quoted price. Listed in `left-out.json` |
+
+**The same account after another command**
+
+| In ecdysis | After | Means |
+|---|---|---|
+| `expense:market_purchase` | `create_buy_order`, `modify_order` | Money set aside for an offer, not spent |
+| `revenue:market_sale` | `cancel_order` | That money comes back. Nothing was sold |
+| `expense:cogs_volume` | `create_sell_order`, `cancel_order`, `modify_order` | Goods offered, or taken back |
+| `revenue:purchase_volume` | `modify_order` | The same |
+| `expense:cogs_volume` | `accept_mission`, `complete_mission` | Goods handed over for the reward |
+| `expense:cogs_volume` | `deliver` | Goods of others leave our hands |
+| `expense:market_purchase` | `buy_listed_ship` | A ship, not stock |
+| `revenue:market_sale` | `sell_ship_to_order`, `sell` | A ship, or wrecks sold to a yard |
+| `revenue:mission_or_bounty` | `attack`, `hunt`, `engage`, `advance`, `stance`, `target`, `reload`, `retreat` | A bounty |
+| `revenue:mission_or_bounty` | `deliver` | Pay for freight |
+| `revenue:mission_reward` | `accept_mission` | Goods in trust. The game takes them back when the mission is dropped |
+| `expense:casualty_or_disposal` | `jettison`, `scrap_ship` | Goods thrown away, or parts of a scrapped ship |
+| `expense:hull_repair` | `install_mod`, `uninstall_mod`, `switch_ship`, `refit_ship` | A fee for fitting |
+
+**What the receipts are worth**
+
+| Basis in ecdysis | Basis in GAIAP |
+|---|---|
+| `cash_realized`, `internal_transfer`, `starter_capital`, `casualty_writeoff` | `observed` |
+| `audit_adjustment`, `physical_variance` | `unexplained` |
+| `station_mro_accrual` | `estimated` for units. Its credits are not booked |
+| `nrv_mark` | Not booked |
+| `v1_shadow_tap`, `v1_shadow_tap_inferred`, `rw_cash_accrual`, `rw_shadow_meter`, `test_balanced` | Refused. They are no books |
+
+## Where each report went
+
+`trial` and the like are parts of the statement. The parts of `gaiap flows` say so.
+
+| You asked ecdysis for | Now read | New |
+|---|---|---|
+| Trial balance | `trial` | Opening, both sides and the entries behind every account |
+| Balance sheet, stock list | `position`, `resources` | At cost. What others bid stands apart, in `values` |
+| Income statement | `performance`, `result` | What can repeat and what cannot. Who paid: friends, strangers or the game |
+| Cash flow, equity | `cash`, `funds`, `equity` | No line called variance. What nobody can explain has a line of its own |
+| Suspense | `open`, `doubts`, `verdicts` | Goods and hours too, and which answers an open item could turn |
+| Order economics, order tree | `purposes`, and `purposes` of the flows | All that went in, what came back, what was lost, and a verdict |
+| Pilot hours, rates | `hours`, and `pilots` of the flows | Hours add up to the period. Time nobody recorded is shown |
+| Supply flows | `edges` and `origins` of the flows | Real moves with their entries, never a rate from the settings |
+| Profit of a station | `places` | Every hold, locker and wallet too |
+| Wealth | `liquidity`, `values`, `members` | Cost, price and debt are never added up |
+| Fights | `outcomes`, and `purposes` with the aim `defend` | A loss in full, insurance on another line |
+| Replay with new rules | Run `gaiap book` again | The old entry stays, and the correction says when it became known |
+| Replacement, days of supply, too much at one place, supply targets | Section 500 of the [standard](../STANDARD.md) | See [not done yet](#not-done-yet) |
+
+## What stays out
+
+`left-out.json` lists it, so that nothing disappears.
+
+| Part | Holds | Why |
+|---|---|---|
+| `estimates` | Credits that ecdysis made from a quoted price | No receipt says them |
+| `stations` | Rent and guest income by station | ecdysis keeps sums by the hour and no receipts |
+| `not_recorded` | Columns that are zero in every row, such as tokens | A zero here means that nobody measured |
+| `booked_before_seen` | Goods that the receipt shows and ecdysis posts later | The two books differ by them at the end |
+| `held_back` | Reserves and floors of an account | A plan. Nothing moved |
+| `own_fills` | The price of each exchange trade between our own pilots | The books show a move. Public counters show a sale |
+| `price_levels` | How many offers were ours, the station's, a stranger's or from a list that was cut short | Our own and cut lists are no price |
+| `unfinished_jobs` | Jobs that go on after the window | Their goods and money are still tied up |
+| `versions`, `books_begin_ms` | The epochs in the file, and where the opening ends | |
+| `notes` | What the importer had to decide, and how often | |
+
+## What ecdysis does not know
+
+| The books need | The postings say | The receipt says | Else |
+|---|---|---|---|
+| What goods cost | Money and goods in one group, each balanced alone | | Goods that were mined, looted or there at the start have no price |
+| Who was on the other side | Nothing | `counterpartyPilotId`, `seller`, `from_player_id` and others | `unknown` |
+| What a job made, and from what | Goods in and goods out, no link | `job_id`, `produces`, `runs` | The oldest open job that expects these goods |
+| Which ship was lost | Its cargo | `switch_ship`, `buy_listed_ship` | A note in `left-out.json` |
+| Payout, clone and help after a loss | One sum | `insurancePayout`, `cloneCost` | What lifts the wallet to 100 cr is help |
+| Whose goods are on board | Freight only | `accept_mission`, `shipment_id` | |
+| What a station cost | A number from management | | The basis stays `asserted` |
+| What an order should reach | Nothing | | Write a goal into the policy, else the verdict is `unknown` |
+
+## Ten things to get right
+
+| | Rule | Else |
+|---:|---|---|
+| 1 | Open from the sums before the window. Check that before, within and after add up to the balance | A week of rows looks like the whole life of the faction |
+| 2 | A group is `(at_ms, group_id)`, and later legs can come from another receipt. Each run of legs that adds up to zero is one deal | Money of one deal pays for the goods of another |
+| 3 | Goods and fuel are stock when they are bought. Selling and burning are the cost | A full shelf looks like a loss |
+| 4 | An offer that is placed, changed or cancelled is no trade. Its fee is | Sales and costs that never happened |
+| 5 | Four treasury accounts are one chest. Two receipts of one gift or trade between our pilots are one move | Cash counted twice, and a profit from ourselves |
+| 6 | A quoted price is never a cost or an income. Our own offers are no price at all | We get rich by asking more |
+| 7 | What nobody can explain stays open, outside the result. The receipt that explains it names the gap | Mistakes hide in other income |
+| 8 | Keep three clocks: happened, seen, booked. A correction points at what it corrects | Old reports change without a trace |
+| 9 | Goods in trust are not ours. Buyers, jobs, ships, policies and losses are in the receipts, not in the postings | Freight becomes a sale, and every buyer a stranger |
+| 10 | A first sight is no income. What a receipt and a count both show is booked once. Count only what somebody saw | Every new store is a profit |
+
+## The export
+
+[rows.sql](../examples/ecdysis/rows.sql) writes `gaiap-ecdysis/1`: one line per row, one snapshot, no accounting. [columns.json](../examples/ecdysis/columns.json) has every column with its kind.
+
+```json
+{"table":"postings","row":{"posting_id":"32","group_id":"postgres:15","at_ms":"1800000120000",
+ "epoch_id":"epoch:1.0.0:1799996400000","unit":"cr","line_no":"1","account_id":"expense:fuel_purchase","delta_scaled":"2000",
+ "order_id":"trade-water","order_revision_id":"trade-water-r1","base_id":"borealis","pilot_id":"pilot-2",
+ "procedure_key":"proc:shuttle-water@1","basis":"cash_realized","event_id":"postgres:15","interpretation_version":"1",
+ "correction_of_group_id":null,"suspense_root_id":null}}
+```
+
+Whole numbers are text. A missing value is `null`. The tables come in the order below, sorted inside.
+
+| Kind of private column | Holds | Before a line leaves the faction |
+|---|---|---|
+| who | A pilot, a player, an officer, a faction | Same name, same alias, in every column and document |
+| where | A base, a system, a place | The same |
+| thing | A ship, wreck, facility, job, shipment, mission or commission. Others can look it up in the game | The same |
+| plan | An order, a revision, a procedure | The same |
+| mixed | An id built from other ids, such as `asset:pilot_wallet:PILOT` | Replace each part, keep the shape |
+| document | JSON that can name anyone and anything | Keep the fields that columns.json lists, drop the rest |
+| text | Free text | Drop it |
+
+| Table | One line is | Private columns |
+|---|---|---|
+| `export` | The first line: what was asked for, and when the snapshot was taken |  |
+| `game_epochs` | One version of the game |  |
+| `accounts` | One account with its balance now, its reserve and its floor | who: `pilot_id`<br>where: `base_id`<br>mixed: `account_id` |
+| `balances` | One account, basis and epoch: the sums before, within and after the window | mixed: `account_id` |
+| `pilot_checkpoints` | One pilot | who: `pilot_id`, `name` |
+| `sights` | The first and the last time in the window that somebody saw a pilot's cash, fuel and cargo | who: `pilot_id`<br>document: `cargo_json` |
+| `storage_observation_latest` | The last count of one store | who: `owner_id`<br>where: `base_id`<br>document: `quantities_json` |
+| `station_ops_latest` | One station with its daily rent, labor and upkeep as planned | where: `base_id`, `base_name`, `system_id` |
+| `orders` | One order | who: `given_by`<br>where: `target_base_id`<br>plan: `order_id`, `parent_order_id`, `root_order_id`<br>text: `title`, `program`, `given_why`<br>document: `continuation_claim_json`, `compounding_claim_json` |
+| `order_revisions` | One revision of an order | who: `created_by`<br>plan: `order_revision_id`, `order_id`, `parent_revision_id`, `procedure_key`<br>text: `created_why` |
+| `postings` | One leg of a posting group in the window | who: `pilot_id`<br>where: `base_id`<br>plan: `order_id`, `order_revision_id`, `procedure_key`<br>mixed: `group_id`, `account_id`, `correction_of_group_id`, `suspense_root_id` |
+| `suspense_roots` | One unexplained amount that was open in the window | who: `scope_key`<br>mixed: `root_id`, `suspense_account_id`, `source_group_id` |
+| `fact_interpretations` | The version of the rules last used on one fact | mixed: `source_group_id` |
+| `events` | One receipt that ecdysis kept | who: `pilot_id`<br>where: `base_id`, `system_id`, `poi_id`<br>plan: `order_id`, `order_revision_id`, `procedure_key`<br>document: `payload_json` |
+| `game_facts` | When one receipt arrived |  |
+| `rollup_revision_pilot_hourly` | One pilot on one order for one hour: time assigned, time connected, tokens | who: `pilot_id`<br>plan: `order_revision_id`, `order_id`, `root_order_id` |
+| `order_cycles` | One round trip that ended in the window | who: `pilot_id`<br>plan: `order_revision_id`, `order_id`, `root_order_id` |
+| `rollup_base_hourly` | One station for one hour: rent and guest income stand only here | where: `base_id` |
+| `combat_conflicts` | One fight | where: `system_id`<br>mixed: `conflict_id` |
+| `market_books` | The last offers seen at one station | where: `base_id`<br>document: `book_json` |
+| `gaiap_cost_pool` | ecdysis's average cost of one item, `null` when a unit had no price |  |
+| `audit_actions` | One change by hand | who: `actor`<br>text: `why`, `result_summary`<br>document: `args_json` |
+| `end` | The last line: how many lines each table has |  |
+
+The words `self` and `station` in an offer are no names. Keep them.
+
+| Document | Names someone | Names a place | Names a thing | Built from ids |
+|---|---|---|---|---|
+| `events.payload_json` | `target`, `target_id`, `partner_id`, `counterparty_id`, `counterpartyPilotId`, `from_player_id`, `to_player_id`, `player_id`, `sender`, `senderId`, `seller`, `shipper`, `carrier`, `formerOwnerId` | `base_id`, `wreckPoiId`, `wreckSystemId` | `ship_id`, `active_ship_id`, `stored_ship_id`, `wreck_id`, `wreckId`, `job_id`, `facility_id`, `shipment_id`, `mission_id`, `commission_id` | `id` |
+| `market_books.book_json` | `ownerTag`, `source` | | | |
+| `audit_actions.args_json` | | | | `sourceGroupId` |
+
+## The oracle
+
+The importer is tested against ecdysis itself. ecdysis's own code books an invented story, and its reports are the second opinion.
+
+```mermaid
+flowchart LR
+  W["invented story<br/>examples/ecdysis/oracle"] --> B["ecdysis's own code<br/>on PGlite"]
+  B -- "rows.sql" --> R["rows.ndjson"]
+  B --> Q["reports.json<br/>ecdysis's reports"]
+  R --> I["importer, book,<br/>close, flows"]
+  I --> T{{"tests/ecdysis.py"}}
+  Q --> T
+  N["amounts worked out<br/>by hand"] --> T
+  X["random stories"] --> I
+```
+
+| Story | Holds | In the repository |
+|---|---|---|
+| `lantern` | Four hours of a small faction: trade, offers, a job, freight, a gift, insurance, a lost ship, upkeep, late receipts, a pilot who joins | [Rows, events, policy and reports](../examples/ecdysis/lantern) |
+| `every-rule` | Every account that ecdysis can write, at least once | [Rows](../examples/ecdysis/every-rule) |
+| `hour` | One busy hour with some 12,000 legs | Made when you run the oracle |
+
+```sh
+examples/ecdysis/oracle.sh ECDYSIS_DIR out
+python3 tests/ecdysis.py PROGRAM
+```
+
+The first command needs a copy of ecdysis with its packages installed. It writes a folder `gaiap-oracle` into that copy and nothing else.
+
+## Not done yet
+
+| Missing | Until then |
+|---|---|
+| The importer in Rattle, `gaiap import` | The Python one in [examples/ecdysis/reference](../examples/ecdysis/reference) shows every rule and refuses what it does not know |
+| A tool that swaps names for aliases | Keep the rows and all that is made from them to yourself |
+| One journal over many exports | Each export opens its own books. The next one opens at the same amounts, not at the same lots |
+| The cost of a trip, and so of mined goods | They come in without a price, and the statement says how many |
+| A price for the goods at the start | The same |
+| Goals in numbers | ecdysis has none. Write them into the policy |
+| Rent and guest income | Only listed in `left-out.json` |
+| Replacement, days of supply, raid risk | Section 500 of the [standard](../STANDARD.md) has the rules |
+
+## One entry per posting group
+
+The older way out. [export.sql](../examples/ecdysis/export.sql) writes one [`gaiap-ledger/1`](ledger.md) entry for each posting group, under names that you choose. Use it to show a slice of the journal. For a statement use the rows above.
+
+```mermaid
+flowchart LR
+  P["postings and<br/>suspense roots"] --> Q{{"export.sql<br/>one snapshot"}}
+  A["your private list<br/>of aliases"] --> Q
+  Q --> E["entries<br/>gaiap-ledger/1"]
+```
+
+| Rule | Reason |
+|---|---|
+| Work on a private reporting copy with one faction in it | A list of members alone does not say who controls an account |
+| Never take single legs out of a group | The rest no longer adds up |
+| Save only a complete output without an error | One failed statement spoils the batch |
+| Give each private key one alias, once, and use it in every report, replay and correction | A reader can follow the entry, and nobody else learns the key |
+
+It creates three mapping tables and a function that vanish with the session. It changes no balance and no posting.
+
+### Try the older export
+
+[Four entries](../examples/ecdysis/export.ndjson) from the middle of a journal. Cash falls by 92.00 cr.
+
+| Entry | Says |
+|---|---|
+| `purchase` | Ten water bought for 100.00 cr |
+| `correction` | 1.50 cr of it was a fee. No cash moves again |
+| `deposit` | 8.00 cr came in, and nobody knew why |
+| `resolution` | It was pay for a service. No cash moves again |
+
+In a PostgreSQL database that you can throw away, from the root of the repository. [fixture.sql](../examples/ecdysis/fixture.sql) stands in for the two input tables, [aliases.sql](../examples/ecdysis/aliases.sql) for your private list.
 
 ```sh
 psql -X -qAt -v ON_ERROR_STOP=1 -d "$DEMO_DATABASE_URL" \
@@ -18,9 +400,7 @@ psql -X -qAt -v ON_ERROR_STOP=1 -d "$DEMO_DATABASE_URL" \
   -c "SELECT * FROM pg_temp.export_ledger('cooperative', 'books', 0, 400)"
 ```
 
-The result is newline-delimited JSON. Compare parsed values with the fixture, since whitespace can differ. A failed statement invalidates the batch. Save only successful, complete output.
-
-For an in-memory test with Node.js 22 and PGlite, run the following. The test compares both exports to the fixture and exercises precision, broken links and malformed groups.
+The same in memory, with Node.js 22 and PGlite. The test also tries broken links, wrong groups and large numbers.
 
 ```sh
 deps=$(mktemp -d)
@@ -28,28 +408,36 @@ npm install --prefix "$deps" --no-save --ignore-scripts @electric-sql/pglite@0.6
 NODE_PATH="$deps/node_modules" node --test examples/ecdysis/check.cjs
 ```
 
-## Mapping a reporting copy
+### Fields of the older export
 
-Keep an issuer-controlled alias register outside the public ledger. Assign an opaque ID to each previously unseen private key once. Reuse those IDs across every report, replay and correction. Load the relevant records into the three temporary tables in the same session as the export. The example assumes one source namespace per session.
-
-| Output | Source and policy |
+| Output | Comes from |
 |---|---|
-| `entity`, `source` | Public reporting entity and journal namespace supplied to the function. |
-| `epoch` | Map `postings.epoch_id` through `publish_names`. A null or unmapped epoch blocks export. |
-| `id`, `effectiveMs` | Map the pair `(at_ms, group_id)` through `publish_groups`. The posting time is the source’s economic timestamp in milliseconds. It does not establish an exact game tick. |
-| `observedMs`, `admittedMs` | Supply independent observation and original admission times in `publish_groups` if available. Use null for missing times. Posting sequence, export time and the last edit of an interpretation cannot reconstruct either clock. |
-| `evidence` | Distinct aliases from `publish_evidence` keyed by the pair `(at_ms, event_id)` for each non-null event reference. One receipt may cover several groups. An alias only identifies a reference. It does not authenticate the event. |
-| `revision`, `corrects` | Group by the original `correction_of_group_id` or original group ID at the same effective time and epoch. Order by `interpretation_version` and number actual posting groups from 1. Link each delta to the preceding exported ID. Keep the source version in the private crosswalk. |
-| `legs[].line`, `unit`, `delta` | Keep `line_no` within each unit and preserve the sign of `delta_scaled` as an exact decimal string. Positive is debit and negative is credit. `cr` counts centi-credits, `usd` becomes `micro_usd`, and `tokens` and `item:<id>` keep native counts. |
-| `legs[].account`, `basis` | Map `account_id` to a public chart alias. Preserve the source’s measurement tag per leg. Separate observed cash, estimates, adjustments, transfers and physical flows before preparing statements. |
-| `legs[].clears` | Resolve `suspense_root_id` through `suspense_roots` to the opening adjustment leg. Split the public reference at its last colon into entry ID and line number within the same entity, source, epoch and unit. Both legs of a clearing pair must cite the same root. Count the settlement once. |
+| `entity`, `source` | What you pass to the function |
+| `epoch` | `postings.epoch_id` through `publish_names`. An epoch without an alias stops the export |
+| `id`, `effectiveMs` | The pair `(at_ms, group_id)` through `publish_groups`. The time is that of the source in milliseconds, not an exact tick of the game |
+| `observedMs`, `admittedMs` | Independent times from `publish_groups`, else `null`. The order of postings, the time of the export and the last edit of a rule cannot stand in for them |
+| `evidence` | Aliases from `publish_evidence` for each pair `(at_ms, event_id)`. One receipt can cover several groups. An alias names a receipt, it does not prove it |
+| `revision`, `corrects` | Groups with the same original, time and epoch, in the order of `interpretation_version`, counted from 1. Each names the one before it. Keep the source version in your private list |
+| `legs[].line`, `unit`, `delta` | `line_no` inside each unit, and `delta_scaled` with its sign as text. Positive is debit. `usd` becomes `micro_usd`, all other units keep their name |
+| `legs[].account`, `basis` | `account_id` through `publish_names`, and the source's own word for how it was measured |
+| `legs[].clears` | The leg that opened the unexplained amount. Both legs of the pair that clears it name the same root. Count it once |
 
-The query selects a half-open effective interval, including the lower bound and excluding the upper bound. It orders groups by effective time and first posting sequence, and legs by unit and line. It rejects unmapped identities, inconsistent group metadata and any nonzero sum per unit. Use the original journal’s unique constraint on `(at_ms, group_id, unit, line_no)` when preparing a reporting copy.
+| Case | What happens |
+|---|---|
+| The interval | The first millisecond is in it, the last is not |
+| The order | Groups by time and first posting, legs by unit and line |
+| A name without an alias, a group with mixed data, a sum other than zero, a version twice, a missing original, two epochs in one chain | The export stops |
+| A new version changed nothing | It gets no number. Versions 1, 2 and 5 become revisions 1, 2 and 3 |
+| A late correction | It changes an old interval. Keep every file you gave out, with its cutoff |
+| An unexplained amount from before the interval | The reader needs the earlier file too |
+| No time of observation or admission | Call the cutoff provisional |
 
-A source revision may have no financial effect. For example, source versions 1, 2 and 5 that reference one original become ledger revisions 1, 2 and 3. A duplicate source version, a missing original or mixed epochs fail export. Preserve the version order on every extraction. A late amendment can change an old interval. Preserve each issued file and its evidence cutoff. Revisit affected groups when new evidence arrives. A receiver needs any referenced roots outside the interval from a prior batch. If an observation or admission clock is missing, disclose the affected cutoff as provisional.
+### What a market may learn
 
-## What a market may infer
+| You show | A reader can | So |
+|---|---|---|
+| Exact amounts, times, items and repeated aliases | See how you trade | Choose the audience before you hand out an entry |
+| An expense account for purchases | See how the source sorted it | Cost still has to be matched with goods. A quoted price is a separate number |
+| A statement in sums, and single trades both sides agreed on | Check what matters to them | This is enough for a market |
 
-An alias for a purchase-expense account records source classification. A GAIAP close still needs to match quantity and payment, carry acquisition cost into inventory and release it on sale or use. A positive stock adjustment alone supplies no purchase price. Cash movements, replacement scenarios and quoted marks belong in separate measures.
-
-Exact quantities, timestamps, item IDs and repeated aliases can reveal trading patterns. Review the intended audience before releasing any entries. Keep account mappings, routes, operators and raw receipts private. A public market can receive an aggregate statement and narrowly scoped, agreed trade references. Readers need the opening schedule, disclosed rights, missing evidence and independent observations to evaluate stronger claims.
+Account names, routes, pilots and raw receipts stay private. For a stronger claim a reader needs the opening, the rights, the missing evidence and independent sources.

@@ -60,7 +60,7 @@ def purposes(export):
                               "status": STATES[row["status"]] if one is ceilings[row["order_id"]][-1] else "active",
                               "officer": one["created_by"], "authority": one["order_revision_id"], "ceiling": row["budget_cr_scaled"]})
         parent = row["parent_order_id"] if row["parent_order_id"] in known else None
-        out.append({"id": row["order_id"], "parent": parent, "title": row["title"], "level": "standing" if row["kind"] == "upkeep" else "order",
+        out.append({"id": row["order_id"], "parent": parent, "title": row["title"] or row["order_id"], "level": "standing" if row["kind"] == "upkeep" else "order",
                     "aim": AIMS[row["kind"]], "goals": [], "revisions": revisions})
     return out
 

@@ -298,6 +298,11 @@ class Accounts(unittest.TestCase):
                 self.assertIn(found["role"], REGISTER["roles"])
                 self.assertNotEqual(found["role"], "unused", row["account_id"])
 
+    def test_every_account_that_ecdysis_writes_is_in_the_invented_rows(self):
+        seen = {(row["account_id"], row["unit"]) for path in WORLDS for row in read(path)["postings"]}
+        found = {(rule(account, unit)["account"], unit == "cr") for account, unit in seen}
+        self.assertEqual({(row["account"], row["unit"] == "cr") for row in REGISTER["accounts"] if row["role"] != "unused"} - found, set())
+
     def test_every_pattern_says_what_its_role_needs(self):
         needs = {"cash": {"place"}, "escrow": {"lot", "begins"}, "claim": {"as", "lot", "party"}, "plant": {"lot"}, "guest": {"lot", "begins"},
                  "cause": {"in", "out"}, "unused": {"like"}}
@@ -565,6 +570,133 @@ class Counts(Books):
         world.receive("pilot-2", "pilot-1", 3000)
         sums = classes(self.booked(world.tables())[0])
         self.assertEqual({code: amount for code, amount in sums.items() if code.startswith("revenue:")}, {"revenue:grant": -5200})
+
+
+class Page(unittest.TestCase):
+    maxDiff = None
+    TEXT = (ROOT / "docs/ecdysis.md").read_text()
+
+    def part(self, start, end):
+        self.assertEqual((self.TEXT.count(f"\n{start}\n"), self.TEXT.count(f"\n{end}\n")), (1, 1), f"{start}, {end}")
+        return self.TEXT.split(f"\n{start}\n")[1].split(f"\n{end}\n")[0]
+
+    @staticmethod
+    def rows(text):
+        cells = [[cell.strip() for cell in line.strip("|").split("|")] for line in text.splitlines() if line.startswith("| ")]
+        return [row for row in cells if not set(row[0]) <= {"-", ":"}]
+
+    @staticmethod
+    def names(cell):
+        return re.findall(r"`([^`]+)`", cell)
+
+    def short(self):
+        text = self.part("**What the faction holds**", "**The same account after another command**")
+        return [(name, row[1:]) for row in self.rows(text) for name in self.names(row[0])]
+
+    @staticmethod
+    def begins(account, name):
+        return f"{account}:".startswith(f"{name}:")
+
+    def test_every_account_is_in_one_row_of_the_short_mapping(self):
+        names = [name for name, _ in self.short()]
+        self.assertEqual(len(names), len(set(names)))
+        used = set()
+        for row in REGISTER["accounts"]:
+            fits = [name for name in names if self.begins(row["account"], name)]
+            if row["role"] == "unused":
+                self.assertEqual(fits, [], row["account"])
+            else:
+                self.assertTrue(fits, f"{row['account']} is not on the page")
+                used.add(max(fits, key=len))
+        self.assertEqual(set(names), used)
+
+    def test_every_row_of_the_short_mapping_says_what_the_register_says(self):
+        cells = {"cash": "asset:cash", "escrow": "asset:restricted", "claim": None, "goods": "held:", "guest": "held:custody", "plant": "asset:plant", "between": "`move`"}
+        kinds = {"open": "open", "found": "gap", "missing": "gap", "sell": "sell", "buy": "buy", "job": "begin", "insure": "begin", "hold": "begin", "forfeit": "lose"}
+        page = dict(self.short())
+        for row in REGISTER["accounts"]:
+            fits = [name for name in page if self.begins(row["account"], name)]
+            if not fits:
+                continue
+            said = " | ".join(page[max(fits, key=len)])
+            if row["role"] in cells:
+                self.assertIn(cells[row["role"]] or row["as"], said, row["account"])
+            elif row["role"] == "estimate":
+                self.assertIn("left-out.json", said, row["account"])
+            else:
+                first, second = (row["out"], row["in"]) if row["account"].startswith("expense") else (row["in"], row["out"])
+                word = (second if first in ("found", "missing") else first).split(":")[0]
+                self.assertIn(f"`{kinds.get(word, word)}`", said, row["account"])
+
+    def test_every_command_that_changes_the_meaning_of_an_account_is_on_the_page(self):
+        text = self.part("**The same account after another command**", "**What the receipts are worth**")
+        said = {(account, command) for row in self.rows(text) for account in self.names(row[0]) for command in self.names(row[1])}
+        have = {(re.sub(r":\{.*", "", row["account"]), cause.split("/")[1]) for row in REGISTER["accounts"] for case in row.get("when", [])
+                for cause in case["causes"] if "/" in cause}
+        self.assertEqual(said, have)
+
+    def test_every_basis_is_on_the_page(self):
+        text = self.part("**What the receipts are worth**", "## Where each report went")
+        said = {name: row[1] for row in self.rows(text)[1:] for name in self.names(row[0])}
+        self.assertEqual(set(said), set(REGISTER["bases"]))
+        for name, basis in REGISTER["bases"].items():
+            self.assertIn(basis or ("Not booked" if name == "nrv_mark" else "Refused"), said[name], name)
+
+    def test_the_two_books_differ_by_the_amounts_on_the_page(self):
+        def centi(text):
+            return int(text.replace(",", "").replace(".", "").replace("\u2212", "-"))
+        text = self.part("## One story, two books", "## The mapping in short")
+        rows = [row for row in self.rows(text) if len(row) == 2][1:]
+        amounts = [centi(row[1]) for row in rows]
+        reports = json.loads((HERE / "lantern/reports.json").read_text())["statements"]
+        self.assertEqual(amounts[0], int(reports["incomeStatement"]["netIncomeCenti"]))
+        self.assertEqual(-amounts[1], int(reports["incomeStatement"]["netNonOperatingCenti"]))
+        self.assertEqual(sum(amounts[:-1]), amounts[-1])
+        self.assertEqual(amounts[-1], -sum(amount for code, amount in GAIAP.items() if code.startswith(("revenue", "expense"))))
+        held = {row[0]: [centi(cell) for cell in row[1:3]] for row in self.rows(text) if len(row) == 4 and row[1] != "ecdysis, cr"}
+        sheet = {name.removesuffix("Centi"): int(amount) for name, amount in reports["balanceSheetDetail"]["lines"].items()}
+        self.assertEqual(held, {
+            "Cash": [sheet["cashAndEscrow"], GAIAP["asset:cash"]], "Money set aside": [sheet["committedFunds"], GAIAP["asset:restricted"]],
+            "Tax paid ahead": [sheet["taxPrepayments"], GAIAP["asset:advance"]], "Stock": [sheet["inventoryNrv"], GAIAP["asset:stock"]],
+            "Stations, facilities, ships": [sheet["ownedBases"] + sheet["facilities"], GAIAP["asset:plant"]],
+            "Together": [int(reports["balanceSheet"]["totalAssetsCenti"]), sum(amount for code, amount in GAIAP.items() if code.startswith("asset"))]})
+
+    def test_every_table_and_every_private_column_is_on_the_page(self):
+        text = self.part("## The export", "## The oracle")
+        said = {row[0].strip("`"): row for row in self.rows(text) if len(row) == 3 and row[0].startswith("`")}
+        self.assertEqual(list(said), list(COLUMNS["tables"]))
+        for name, table in COLUMNS["tables"].items():
+            want = defaultdict(set)
+            for column, kind in table["columns"].items():
+                if kind.rstrip("?") in COLUMNS["private"]:
+                    want[kind.rstrip("?")].add(column)
+            have = {part.split(":")[0]: set(self.names(part)) for part in said[name][2].split("<br>") if part}
+            self.assertEqual(have, want, name)
+
+    def test_every_field_that_names_somebody_is_on_the_page(self):
+        text = self.part("## The export", "## The oracle")
+        said = {row[0].strip("`"): row[1:] for row in self.rows(text) if len(row) == 5 and row[0].startswith("`")}
+        for name, document in COLUMNS["documents"].items():
+            fields = [{field for field, kind in document["fields"].items() if kind == wanted} for wanted in ("who", "where", "thing", "mixed")]
+            self.assertEqual([set(self.names(cell)) for cell in said.get(name, [""] * 4)], fields, name)
+            self.assertFalse({"plan", "text", "document"} & set(document["fields"].values()), name)
+
+    def test_the_line_on_the_page_is_a_line_of_the_export(self):
+        line = json.loads(re.search(r"```json\n(.*?)```", self.part("## The export", "## The oracle"), re.S)[1])
+        self.assertIn(line["row"], read(STORY)[line["table"]])
+
+    def test_every_part_of_the_left_out_list_is_on_the_page(self):
+        said = {name for row in self.rows(self.part("## What stays out", "## What ecdysis does not know")) for name in self.names(row[0])}
+        self.assertEqual(said, set(convert(read(STORY), "lantern")[2]) - {"format"})
+
+    def test_every_link_leads_somewhere(self):
+        def heads(text):
+            return {re.sub(r"[^\w\- ]", "", line.lstrip("#").strip().lower()).replace(" ", "-") for line in text.splitlines() if line.startswith("#")}
+        for link in re.findall(r"\]\(([^)]+)\)", self.TEXT):
+            path, _, head = link.partition("#")
+            target = (ROOT / "docs" / path) if path else ROOT / "docs/ecdysis.md"
+            self.assertTrue(target.exists(), link)
+            self.assertTrue(not head or head in heads(target.read_text()), link)
 
 
 class Mistakes(unittest.TestCase):
