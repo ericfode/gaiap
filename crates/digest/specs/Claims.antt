@@ -1,0 +1,84 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌
+from Rattle.digest.specs.Sha256 use sha256
+from Rattle.digest.specs.Tree use
+    Node, Opened, Shape, all_fit, built, first, fork, growing, is_near, leaf_count, pair_bytes, reading, root, shape, tip
+from native.Bool use eqb, leb
+from native.List use drop, get_elem?, get_or, length, take
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+abbrev pub amount : ℕ → Node → ℕ
+amount i node = get_or node.sums i 0
+
+abbrev pub total : ℕ → List Node → ℕ
+total i [] = 0
+total i (node ∷ rest) = amount i node + total i rest
+
+abbrev pub nodes_of : List Opened → List Node
+nodes_of [] = []
+nodes_of (next ∷ rest) = next.node ∷ nodes_of rest
+
+abbrev pub Sized : Node → Type 0
+Sized node = (length node.hash ≡ 32) × (length node.sums ≡ 5) × (all_fit node.sums ≡ true)
+
+abbrev pub AllSized : List Node → Type 0
+AllSized [] = Unit {0}
+AllSized (node ∷ rest) = Sized node × AllSized rest
+
+abbrev pub Placed : List Node → List Opened → Type 0
+Placed leaves [] = Unit {0}
+Placed leaves (next ∷ rest) = (get_elem? leaves next.at ≡ some next.node) × Placed leaves rest
+
+abbrev pub Joins : Option Node → Option Node → List ℕ → Type 0
+Joins none _ _ = ⊥
+Joins (some _) none _ = ⊥
+Joins (some left) (some right) input = input ≡ pair_bytes left right
+
+abbrev pub HashedBuilding : Shape → List Node → List ℕ → Type 0
+HashedBuilding tip _ _ = ⊥
+HashedBuilding (fork left right) leaves input =
+    HashedBuilding left (take (leaf_count left) leaves) input
+    ⊎ HashedBuilding right (drop (leaf_count left) leaves) input
+    ⊎ Joins (built left (take (leaf_count left) leaves)) (built right (drop (leaf_count left) leaves)) input
+
+abbrev pub Found : Type 0
+Found = Node × List Opened × List Node
+
+abbrev pub After : Option Found → (Found → Type 0) → Type 0
+After none _ = ⊥
+After (some found) Holds = Holds found
+
+abbrev pub HashedReading : Shape → ℕ → List Opened → List Node → List ℕ → Type 0
+HashedReading tip _ _ _ _ = ⊥
+HashedReading (fork left right) from opened shut input =
+    (is_near (from + leaf_count (fork left right)) opened ≡ true) × (HashedReading left from opened shut input
+        ⊎ After (reading left from opened shut) λ l.
+            HashedReading right (from + leaf_count left) l.1 l.2 input
+            ⊎ After (reading right (from + leaf_count left) l.1 l.2) λ r. input ≡ pair_bytes l.0 r.0)
+
+abbrev pub Apart : (one other : List ℕ → Type 0) → Type 0
+Apart one other = (x y : List ℕ) → one x → other y → sha256 x ≡ sha256 y → x ≡ y
+
+abbrev pub Covers : Option Node → List Node → Type 0
+Covers result parts = (node : Node) → result ≡ some node → (i : ℕ) → amount i node ≡ total i parts
+
+abbrev pub Accounts : Option Node → List Opened → List Node → Type 0
+Accounts result opened shut =
+    (node : Node) → result ≡ some node → (i : ℕ) → amount i node ≡ total i (nodes_of opened) + total i shut
+
+abbrev pub Alone : Option Node → List Node → Type 0
+Alone result leaves =
+    (node : Node) → result ≡ some node →
+    (others : List Node) → AllSized others → length others ≡ length leaves → root others ≡ some node →
+    Apart (HashedBuilding (shape (length leaves)) leaves) (HashedBuilding (shape (length leaves)) others) →
+    leaves ≡ others
+
+abbrev pub Members : Option Node → ℕ → List Opened → List Node → Type 0
+Members result count opened shut =
+    (node : Node) → result ≡ some node →
+    (leaves : List Node) → AllSized leaves → length leaves ≡ count → root leaves ≡ some node →
+    Apart (HashedBuilding (shape count) leaves) (HashedReading (shape count) 0 opened shut) →
+    Placed leaves opened

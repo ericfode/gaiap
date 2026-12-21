@@ -1,0 +1,142 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.digest.specs.Claims use Sized
+from Rattle.digest.specs.Sha256 use
+    absorb, added, bytes_of, compress, constants, digested, initial, padded, round, rounds, schedule, sha256
+from Rattle.digest.specs.Tree use Node, all_fit, node_bytes, number_bytes, pair_bytes
+from native.Bits use two-pow-pos
+from native.Bool use ltb
+from native.List use drop, length, length-append, take
+from native.Nat use mod-add-div, mod-eq_of_lt, mod-one, mul-add-mod_self_left
+from std.Bool use false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub split_same : (front other : List ℕ) {back more : List ℕ} → length front ≡ length other →
+    front ++ back ≡ other ++ more → (front ≡ other) × (back ≡ more)
+split_same [] [] _ same = (refl, same)
+split_same [] (_ ∷ _) size _ = absurd omega
+split_same (_ ∷ _) [] size _ = absurd omega
+split_same (x ∷ front) (y ∷ other) {back} {more} size same =
+    let head : x ≡ y = cc in
+    let tail : front ++ back ≡ other ++ more = cc in
+    let rest = split_same front other (omega size) tail in
+    (ap (λ z. z ∷ front) head ∙ ap (λ list. y ∷ list) rest.0, rest.1)
+
+low_part : (x place : ℕ) → 0 < place → x % (place * 256) ≡ place * (x / place % 256) + x % place
+low_part x place some =
+    let high = x / place in
+    let whole : x ≡ place * 256 * (high / 256) + (place * (high % 256) + x % place) = grind (mod-add-div) in
+    let small : place * (high % 256) + x % place < place * 256 = grind in
+    ap (λ n. n % (place * 256)) whole
+    ∙ mul-add-mod_self_left (place * 256) (high / 256) (place * (high % 256) + x % place)
+    ∙ mod-eq_of_lt small
+
+same_low : (count x y : ℕ) → big_endian count x ≡ big_endian count y → x % 2 ^ (8 * count) ≡ y % 2 ^ (8 * count)
+same_low zero x y _ = mod-one x ∙ sym (mod-one y)
+same_low (suc count) x y same =
+    let place = 2 ^ (8 * count) in
+    let above : 0 < place = two-pow-pos (8 * count) in
+    let digit : x / place % 256 ≡ y / place % 256 = cc in
+    let rest : big_endian count x ≡ big_endian count y = cc in
+    let low = same_low count x y rest in
+    let size : 2 ^ (8 * suc count) ≡ place * 256 = grind in
+    ap (λ n. x % n) size ∙ low_part x place above
+    ∙ ap (λ n. place * n + x % place) digit ∙ ap (λ n. place * (y / place % 256) + n) low
+    ∙ sym (ap (λ n. y % n) size ∙ low_part y place above)
+
+pub same_number : (x y : ℕ) → x < 2 ^ 128 → y < 2 ^ 128 → big_endian 16 x ≡ big_endian 16 y → x ≡ y
+same_number x y small other same =
+    sym (mod-eq_of_lt small) ∙ same_low 16 x y same ∙ mod-eq_of_lt other
+
+big_endian_size : (count x : ℕ) → length (big_endian count x) ≡ count
+big_endian_size zero _ = refl
+big_endian_size (suc count) x = omega (big_endian_size count x)
+
+first_fits : (amount : ℕ) (amounts : List ℕ) → all_fit (amount ∷ amounts) ≡ true →
+    (amount < 2 ^ 128) × (all_fit amounts ≡ true)
+first_fits amount amounts fit = (grind_qf, grind_qf)
+
+pub same_numbers : (left right : List ℕ) → length left ≡ length right → all_fit left ≡ true → all_fit right ≡ true →
+    number_bytes left ≡ number_bytes right → left ≡ right
+same_numbers [] [] _ _ _ _ = refl
+same_numbers [] (_ ∷ _) size _ _ _ = absurd omega
+same_numbers (_ ∷ _) [] size _ _ _ = absurd omega
+same_numbers (x ∷ left) (y ∷ right) size fit other same =
+    let one = first_fits x left fit in
+    let two = first_fits y right other in
+    let parts = split_same (big_endian 16 x) (big_endian 16 y)
+        (big_endian_size 16 x ∙ sym (big_endian_size 16 y)) same in
+    ap (λ n. n ∷ left) (same_number x y one.0 two.0 parts.0)
+    ∙ ap (λ list. y ∷ list) (same_numbers left right (omega size) one.1 two.1 parts.1)
+
+numbers_size : (amounts : List ℕ) → length (number_bytes amounts) ≡ 16 * length amounts
+numbers_size [] = refl
+numbers_size (amount ∷ amounts) =
+    length-append (big_endian 16 amount) (number_bytes amounts)
+    ∙ omega (big_endian_size 16 amount, numbers_size amounts)
+
+node_size : (node : Node) → Sized node → length (node_bytes node) ≡ 112
+node_size node sized =
+    length-append node.hash (number_bytes node.sums) ∙ omega (sized.0, sized.1, numbers_size node.sums)
+
+pub same_node : (one other : Node) → Sized one → Sized other → node_bytes one ≡ node_bytes other → one ≡ other
+same_node one other sized settled same =
+    let parts = split_same one.hash other.hash (sized.0 ∙ sym settled.0) same in
+    let sums = same_numbers one.sums other.sums (sized.1 ∙ sym settled.1) sized.2 settled.2 parts.1 in
+    ap (λ hash. record { hash = hash; sums = one.sums }) parts.0
+    ∙ ap (λ sums. record { hash = other.hash; sums = sums }) sums
+
+pub same_pair : (left right other more : Node) → Sized left → Sized right → Sized other → Sized more →
+    pair_bytes left right ≡ pair_bytes other more → (left ≡ other) × (right ≡ more)
+same_pair left right other more sized_left sized_right sized_other sized_more same =
+    let bytes : node_bytes left ++ node_bytes right ≡ node_bytes other ++ node_bytes more = cc in
+    let parts = split_same (node_bytes left) (node_bytes other)
+        (node_size left sized_left ∙ sym (node_size other sized_other)) bytes in
+    (same_node left other sized_left sized_other parts.0, same_node right more sized_right sized_more parts.1)
+
+round_size : (state : List ℕ) (constant word : ℕ) → length (round state constant word) ≡ length state
+round_size [] _ _ = refl
+round_size (_ ∷ []) _ _ = refl
+round_size (_ ∷ _ ∷ []) _ _ = refl
+round_size (_ ∷ _ ∷ _ ∷ []) _ _ = refl
+round_size (_ ∷ _ ∷ _ ∷ _ ∷ []) _ _ = refl
+round_size (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) _ _ = refl
+round_size (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) _ _ = refl
+round_size (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) _ _ = refl
+round_size (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) _ _ = refl
+round_size (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) _ _ = refl
+
+rounds_size : (state constants words : List ℕ) → length (rounds state constants words) ≡ length state
+unfolding rounds
+rounds_size state [] _ = refl
+rounds_size state (_ ∷ _) [] = refl
+rounds_size state (constant ∷ constants) (word ∷ words) =
+    rounds_size (round state constant word) constants words ∙ round_size state constant word
+
+added_size : (one other : List ℕ) → length one ≡ length other → length (added one other) ≡ length one
+unfolding added
+added_size [] [] _ = refl
+added_size [] (_ ∷ _) size = absurd omega
+added_size (_ ∷ _) [] size = absurd omega
+added_size (_ ∷ one) (_ ∷ other) size = omega (added_size one other (omega size))
+
+absorbed_size : (blocks : ℕ) (state message : List ℕ) → length (absorb blocks state message) ≡ length state
+unfolding absorb compress
+absorbed_size zero state _ = refl
+absorbed_size (suc blocks) state message =
+    let block = schedule (take 64 message) in
+    absorbed_size blocks (compress state (take 64 message)) (drop 64 message)
+    ∙ added_size state (rounds state constants block) (sym (rounds_size state constants block))
+
+words_size : (words : List ℕ) → length (bytes_of words) ≡ 4 * length words
+words_size [] = refl
+words_size (word ∷ words) =
+    length-append (big_endian 4 word) (bytes_of words) ∙ omega (big_endian_size 4 word, words_size words)
+
+pub hash_size : (message : List ℕ) → length (sha256 message) ≡ 32
+unfolding sha256
+hash_size message =
+    let state : length (digested initial (padded message)) ≡ 8 =
+        absorbed_size (length (padded message) / 64) initial (padded message) in
+    words_size (digested initial (padded message)) ∙ omega state

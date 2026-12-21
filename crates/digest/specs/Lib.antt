@@ -2,3 +2,5 @@ pub mod Sha256
 pub from Sha256 use *
 pub mod Tree
 pub from Tree use *
+pub mod Claims
+pub from Claims use *

@@ -10,4 +10,9 @@ pub mod Sha256
 pub mod Shapes
 pub mod Readings
 pub mod Tree
+pub mod Encodings
+pub mod Joins
+pub mod Openings
+pub mod Members
+pub mod Claims
 pub ruleset default_tactic = (with_elements, append-nil, append_assoc)

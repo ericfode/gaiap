@@ -14,6 +14,8 @@ pub struct Opened {
 
 pub fn root(leaves: &[Node]) -> Option<Node>
     ensures { result ≡ specs.root leaves.now }
+    ensures sums { specs.Covers result leaves.now }
+    ensures alone { specs.Alone result leaves.now }
 {
     if leaves.len() == 0 {
         return None;
@@ -29,6 +31,8 @@ pub fn root(leaves: &[Node]) -> Option<Node>
 
 pub fn rebuild(count: usize, opened: &[Opened], shut: &[Node]) -> Option<Node>
     ensures { result ≡ specs.rebuilt count opened.now shut.now }
+    ensures sums { specs.Accounts result opened.now shut.now }
+    ensures members { specs.Members result count opened.now shut.now }
 {
     if count == 0 {
         return None;

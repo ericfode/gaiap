@@ -1,0 +1,118 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.digest.crate.proofs.Encodings use hash_size
+from Rattle.digest.specs.Claims use AllSized, Sized, amount, total
+from Rattle.digest.specs.Sha256 use sha256
+from Rattle.digest.specs.Tree use
+    Node, Shape, all_fit, bind, built, fork, hashed_pair, joined, leaf_count, map_some, pair_bytes, plus_each,
+    sums_added, tip
+from native.List use drop, get_or, length, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+mod _ {A B : Type 0} where
+  pub bound_some : (found : Option A) (next : A → Option B) {result : B} → bind found next ≡ some result →
+      (x : A) × (found ≡ some x) × (next x ≡ some result)
+  bound_some none next same = absurd grind_qf
+  bound_some (some x) next same = (x, refl, same)
+
+  pub mapped_some : (found : Option A) (f : A → B) {result : B} → map_some f found ≡ some result →
+      (x : A) × (found ≡ some x) × (f x ≡ result)
+  mapped_some none f same = absurd grind_qf
+  mapped_some (some x) f same = (x, refl, cc)
+
+pub either_way : (test : Bool) → (test ≡ true) ⊎ (test ≡ false)
+either_way true = inl refl
+either_way false = inr refl
+
+kept : (left right : Node) (fit : Bool) {node : Node} → all_fit (plus_each left.sums right.sums) ≡ fit →
+    map_some (hashed_pair left right) (cond fit (some (plus_each left.sums right.sums)) none) ≡ some node →
+    (node ≡ hashed_pair left right (plus_each left.sums right.sums)) × (all_fit (plus_each left.sums right.sums) ≡ true)
+kept left right false fit same = absurd grind_qf
+kept left right true fit same = (cc, fit)
+
+pub joined_parts : (left right : Node) {node : Node} → joined left right ≡ some node →
+    (node ≡ hashed_pair left right (plus_each left.sums right.sums)) × (all_fit (plus_each left.sums right.sums) ≡ true)
+unfolding joined sums_added
+joined_parts left right same = kept left right (all_fit (plus_each left.sums right.sums)) refl same
+
+pub plus_at : (left right : List ℕ) (i : ℕ) → get_or (plus_each left right) i 0 ≡ get_or left i 0 + get_or right i 0
+plus_at [] right i = omega
+plus_at (x ∷ left) [] i = omega
+plus_at (x ∷ left) (y ∷ right) zero = refl
+plus_at (x ∷ left) (y ∷ right) (suc i) = plus_at left right i
+
+plus_size : (left right : List ℕ) → length left ≡ length right → length (plus_each left right) ≡ length left
+plus_size [] [] _ = refl
+plus_size [] (_ ∷ _) size = absurd omega
+plus_size (_ ∷ _) [] size = absurd omega
+plus_size (_ ∷ left) (_ ∷ right) size = omega (plus_size left right (omega size))
+
+pub joined_amount : (left right : Node) (i : ℕ) {node : Node} → joined left right ≡ some node →
+    amount i node ≡ amount i left + amount i right
+joined_amount left right i same =
+    ap (λ node. amount i node) (joined_parts left right same).0 ∙ plus_at left.sums right.sums i
+
+pub joined_hash : (left right : Node) {node : Node} → joined left right ≡ some node →
+    node.hash ≡ sha256 (pair_bytes left right)
+joined_hash left right same = ap (λ (node : Node). node.hash) (joined_parts left right same).0
+
+pub joined_sized : (left right : Node) {node : Node} → Sized left → Sized right → joined left right ≡ some node →
+    Sized node
+joined_sized left right {node} sized_left sized_right same =
+    let parts = joined_parts left right same in
+    let sums : node.sums ≡ plus_each left.sums right.sums = ap (λ (node : Node). node.sums) parts.0 in
+    (ap length (joined_hash left right same) ∙ hash_size (pair_bytes left right),
+        ap length sums ∙ plus_size left.sums right.sums (sized_left.1 ∙ sym sized_right.1) ∙ sized_left.1,
+        ap all_fit sums ∙ parts.1)
+
+pub total_split : (i k : ℕ) (nodes : List Node) → total i (take k nodes) + total i (drop k nodes) ≡ total i nodes
+total_split i zero nodes = omega
+total_split i (suc k) [] = refl
+total_split i (suc k) (node ∷ nodes) = omega (total_split i k nodes)
+
+pub sized_front : (k : ℕ) (nodes : List Node) → AllSized nodes → AllSized (take k nodes)
+sized_front zero nodes _ = tt
+sized_front (suc k) [] _ = tt
+sized_front (suc k) (node ∷ nodes) sized = (sized.0, sized_front k nodes sized.1)
+
+pub sized_back : (k : ℕ) (nodes : List Node) → AllSized nodes → AllSized (drop k nodes)
+sized_back zero nodes sized = sized
+sized_back (suc k) [] _ = tt
+sized_back (suc k) (node ∷ nodes) sized = sized_back k nodes sized.1
+
+pub built_parts : (left right : Shape) (leaves : List Node) {node : Node} → built (fork left right) leaves ≡ some node →
+    (l r : Node) × (built left (take (leaf_count left) leaves) ≡ some l)
+    × (built right (drop (leaf_count left) leaves) ≡ some r) × (joined l r ≡ some node)
+unfolding built
+built_parts left right leaves same =
+    let l = bound_some (built left (take (leaf_count left) leaves)) _ same in
+    let r = bound_some (built right (drop (leaf_count left) leaves)) _ l.2 in
+    (l.0, r.0, l.1, r.1, r.2)
+
+pub built_tip : (leaves : List Node) {node : Node} → built tip leaves ≡ some node → leaves ≡ [ node ]
+unfolding built
+built_tip [] same = absurd grind_qf
+built_tip (leaf ∷ []) same = cc
+built_tip (_ ∷ _ ∷ _) same = absurd grind_qf
+
+pub built_amount : (whole : Shape) (leaves : List Node) (i : ℕ) {node : Node} → built whole leaves ≡ some node →
+    amount i node ≡ total i leaves
+built_amount tip leaves i {node} same = sym (ap (λ list. total i list) (built_tip leaves same) ∙ omega)
+built_amount (fork left right) leaves i same =
+    let size = leaf_count left in
+    let parts = built_parts left right leaves same in
+    joined_amount parts.0 parts.1 i parts.4
+    ∙ omega (built_amount left (take size leaves) i parts.2, built_amount right (drop size leaves) i parts.3,
+        total_split i size leaves)
+
+pub built_sized : (whole : Shape) (leaves : List Node) {node : Node} → AllSized leaves → built whole leaves ≡ some node →
+    Sized node
+built_sized tip leaves sized same = (rw (built_tip leaves same) at sized).0
+built_sized (fork left right) leaves sized same =
+    let size = leaf_count left in
+    let parts = built_parts left right leaves same in
+    joined_sized parts.0 parts.1 (built_sized left (take size leaves) (sized_front size leaves sized) parts.2)
+        (built_sized right (drop size leaves) (sized_back size leaves sized) parts.3) parts.4

@@ -1,0 +1,122 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.digest.crate.proofs.Encodings use same_pair
+from Rattle.digest.crate.proofs.Joins use
+    built_parts, built_sized, built_tip, either_way, joined_hash, sized_back, sized_front
+from Rattle.digest.crate.proofs.Openings use
+    after, joins, reading_far_parts, reading_fork_parts, reading_sized, reading_tip_parts
+from Rattle.digest.specs.Claims use
+    After, AllSized, Apart, Found, HashedBuilding, HashedReading, Joins, Placed, Sized, nodes_of
+from Rattle.digest.specs.Sha256 use sha256
+from Rattle.digest.specs.Tree use
+    Node, Opened, Shape, built, fork, is_near, joined, leaf_count, pair_bytes, reading, tip
+from native.List use drop, get_elem?, length, take, take-append-drop
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+abbrev pub Within : List Node → ℕ → List Node → Type 0
+Within leaves from part = (i : ℕ) (node : Node) → get_elem? part i ≡ some node → get_elem? leaves (from + i) ≡ some node
+
+in_front : (k : ℕ) (nodes : List Node) (i : ℕ) {node : Node} → get_elem? (take k nodes) i ≡ some node →
+    get_elem? nodes i ≡ some node
+in_front zero nodes i same = absurd grind_qf
+in_front (suc k) [] i same = absurd grind_qf
+in_front (suc k) (_ ∷ _) zero same = same
+in_front (suc k) (_ ∷ nodes) (suc i) same = in_front k nodes i same
+
+in_back : (k : ℕ) (nodes : List Node) (i : ℕ) {node : Node} → get_elem? (drop k nodes) i ≡ some node →
+    get_elem? nodes (k + i) ≡ some node
+in_back zero nodes i same = ap (λ n. get_elem? nodes n) omega ∙ same
+in_back (suc k) [] i same = absurd grind_qf
+in_back (suc k) (first ∷ nodes) i same =
+    let step : suc k + i ≡ suc (k + i) = omega in
+    ap (λ n. get_elem? (first ∷ nodes) n) step ∙ in_back k nodes i same
+
+pub within_front : (leaves : List Node) (from k : ℕ) (part : List Node) → Within leaves from part →
+    Within leaves from (take k part)
+within_front leaves from k part inside i node same = inside i node (in_front k part i same)
+
+pub within_back : (leaves : List Node) (from k : ℕ) (part : List Node) → Within leaves from part →
+    Within leaves (from + k) (drop k part)
+within_back leaves from k part inside i node same =
+    ap (λ n. get_elem? leaves n) omega ∙ inside (k + i) node (in_back k part i same)
+
+pub paired : (l r left right : Node) {node : Node} → Sized l → Sized r → Sized left → Sized right →
+    joined l r ≡ some node → joined left right ≡ some node →
+    (sha256 (pair_bytes l r) ≡ sha256 (pair_bytes left right) → pair_bytes l r ≡ pair_bytes left right) →
+    (l ≡ left) × (r ≡ right)
+paired l r left right sized_l sized_r sized_left sized_right one other apart =
+    same_pair l r left right sized_l sized_r sized_left sized_right
+        (apart (sym (joined_hash l r one) ∙ joined_hash left right other))
+
+pub built_same : (whole : Shape) (one other : List Node) {node : Node} → AllSized one → AllSized other →
+    built whole one ≡ some node → built whole other ≡ some node →
+    Apart (HashedBuilding whole one) (HashedBuilding whole other) → one ≡ other
+built_same tip one other sized settled first second apart = built_tip one first ∙ sym (built_tip other second)
+built_same (fork left right) one other sized settled first second apart =
+    let k = leaf_count left in
+    let a = built_parts left right one first in
+    let b = built_parts left right other second in
+    let same = paired a.0 a.1 b.0 b.1
+        (built_sized left (take k one) (sized_front k one sized) a.2)
+        (built_sized right (drop k one) (sized_back k one sized) a.3)
+        (built_sized left (take k other) (sized_front k other settled) b.2)
+        (built_sized right (drop k other) (sized_back k other settled) b.3)
+        a.4 b.4
+        (apart (pair_bytes a.0 a.1) (pair_bytes b.0 b.1)
+            (inr (inr (joins (built left (take k one)) (built right (drop k one)) a.2 a.3)))
+            (inr (inr (joins (built left (take k other)) (built right (drop k other)) b.2 b.3)))) in
+    let front = built_same left (take k one) (take k other) (sized_front k one sized) (sized_front k other settled)
+        a.2 (b.2 ∙ ap some (sym same.0)) (λ x y here there. apart x y (inl here) (inl there)) in
+    let back = built_same right (drop k one) (drop k other) (sized_back k one sized) (sized_back k other settled)
+        a.3 (b.3 ∙ ap some (sym same.1)) (λ x y here there. apart x y (inr (inl here)) (inr (inl there))) in
+    sym (take-append-drop k one) ∙ ap (λ list. list ++ drop k one) front ∙ ap (λ list. take k other ++ list) back
+    ∙ take-append-drop k other
+
+pub reading_placed : (whole : Shape) (from : ℕ) (opened : List Opened) (shut part leaves : List Node) {found : Found} →
+    Within leaves from part → AllSized part → AllSized (nodes_of opened) → AllSized shut →
+    built whole part ≡ some found.0 → reading whole from opened shut ≡ some found →
+    Apart (HashedBuilding whole part) (HashedReading whole from opened shut) →
+    Placed leaves found.1 → Placed leaves opened
+reading_placed tip from opened shut part leaves {found} inside sized seen closed made same apart rest =
+    elim (either_way (is_near (from + 1) opened)) [
+      | inl near ↦
+          let parts = reading_tip_parts from opened shut near same in
+          let next = parts.0 in
+          let leaf : get_elem? part 0 ≡ some found.0 = ap (λ list. get_elem? list 0) (built_tip part made) in
+          let here : get_elem? leaves next.at ≡ some next.node =
+              ap (λ n. get_elem? leaves n) (parts.2 ∙ omega) ∙ inside 0 found.0 leaf ∙ ap some (sym parts.3) in
+          rw parts.1 (here, rest)
+      | inr far ↦ rw (reading_far_parts tip from opened shut far same).0 rest
+    ]
+reading_placed (fork left right) from opened shut part leaves {found} inside sized seen closed made same apart rest =
+    elim (either_way (is_near (from + leaf_count (fork left right)) opened)) [
+      | inl near ↦
+          let k = leaf_count left in
+          let a = built_parts left right part made in
+          let b = reading_fork_parts left right from opened shut near same in
+          let l = b.0 in
+          let r = b.1 in
+          let front = reading_sized left from opened shut seen closed b.2 in
+          let back = reading_sized right (from + k) l.1 l.2 front.1 front.2 b.3 in
+          let pair = paired a.0 a.1 l.0 r.0
+              (built_sized left (take k part) (sized_front k part sized) a.2)
+              (built_sized right (drop k part) (sized_back k part sized) a.3)
+              front.0 back.0 a.4 b.4
+              (apart (pair_bytes a.0 a.1) (pair_bytes l.0 r.0)
+                  (inr (inr (joins (built left (take k part)) (built right (drop k part)) a.2 a.3)))
+                  (near, inr (after (reading left from opened shut) _ b.2
+                      (inr (after (reading right (from + k) l.1 l.2) _ b.3 refl))))) in
+          let after_right = reading_placed right (from + k) l.1 l.2 (drop k part) leaves
+              (within_back leaves from k part inside) (sized_back k part sized) front.1 front.2
+              (a.3 ∙ ap some pair.1) b.3
+              (λ x y here there. apart x y (inr (inl here))
+                  (near, inr (after (reading left from opened shut) _ b.2 (inl there))))
+              (rw b.5 rest) in
+          reading_placed left from opened shut (take k part) leaves
+              (within_front leaves from k part inside) (sized_front k part sized) seen closed
+              (a.2 ∙ ap some pair.0) b.2 (λ x y here there. apart x y (inl here) (near, inl there)) after_right
+      | inr far ↦ rw (reading_far_parts (fork left right) from opened shut far same).0 rest
+    ]
