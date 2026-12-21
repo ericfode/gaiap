@@ -1,0 +1,112 @@
+"""Writes the policy that goes with the events, and the list of what stays out of the books."""
+import collections
+
+from export import NAME, need
+
+AIMS = {"revenue": "earn", "production": "make", "investment": "build", "logistics": "move", "defense": "defend", "upkeep": "support"}
+STATES = {"active": "active", "draft": "paused", "ended": "closed", "withdrawn": "closed"}
+KINDS = {"wallet": "account", "treasury": "account", "prior-cash": "account", "hold": "ship", "tank": "ship", "fitted": "ship", "bay": "ship",
+         "field": "ship", "locker": "storage", "bunker": "storage", "elsewhere": "unknown"}
+
+
+def epoch(export):
+    named = [row for row in export.tables["game_epochs"] if int(row["started_at_ms"]) <= export.start]
+    need(named, "no epoch covers the start of the window")
+    return max(named, key=lambda row: int(row["started_at_ms"]))["epoch_id"]
+
+
+def places(events, export):
+    bases = {row["base_id"] for name in ("events", "postings", "market_books") for row in export.tables[name] if row.get("base_id")}
+    systems = {row["base_id"]: row["system_id"] for row in export.tables["events"] if row.get("base_id") and row.get("system_id")}
+    found = set(bases)
+
+    def walk(value):
+        if isinstance(value, dict):
+            for key, inner in value.items():
+                if key == "place":
+                    found.add(inner)
+                walk(inner)
+        elif isinstance(value, list):
+            for inner in value:
+                walk(inner)
+    for event in events:
+        walk(event["at"])
+        walk(event["data"])
+    found |= {systems[base] for base in found & set(systems)}
+    out = []
+    for place in sorted(found):
+        need(NAME.fullmatch(place), f"{place} is no public name. Replace names by aliases first")
+        head, _, rest = place.partition(":")
+        parent = rest.split(":")[0] if head in ("locker", "bunker") else systems.get(place)
+        kind = KINDS.get(head) or ("station" if place in bases else "space")
+        out.append({"id": place, "parent": parent, "kind": kind})
+    return out
+
+
+def purposes(export):
+    ceilings = collections.defaultdict(list)
+    for row in sorted(export.tables["order_revisions"], key=lambda row: (row["order_id"], int(row["revision_num"]))):
+        ceilings[row["order_id"]].append(row)
+    out = []
+    known = {row["order_id"] for row in export.tables["orders"]}
+    for row in sorted(export.tables["orders"], key=lambda row: row["order_id"]):
+        revisions, last = [], -1
+        for one in ceilings[row["order_id"]]:
+            at = int(one["activated_at_ms"] or one["created_at_ms"])
+            if at <= last:
+                continue
+            last = at
+            revisions.append({"revision": len(revisions) + 1, "effectiveMs": str(at), "admittedMs": str(max(at, int(one["created_at_ms"]))),
+                              "status": STATES[row["status"]] if one is ceilings[row["order_id"]][-1] else "active",
+                              "officer": one["created_by"], "authority": one["order_revision_id"], "ceiling": row["budget_cr_scaled"]})
+        parent = row["parent_order_id"] if row["parent_order_id"] in known else None
+        out.append({"id": row["order_id"], "parent": parent, "title": row["title"], "level": "standing" if row["kind"] == "upkeep" else "order",
+                    "aim": AIMS[row["kind"]], "goals": [], "revisions": revisions})
+    return out
+
+
+def quotes(export):
+    out = []
+    for row in export.tables["market_books"]:
+        for side, name in (("asks", "ask"), ("bids", "bid")):
+            for one in row["book_json"].get(side) or []:
+                out.append({"item": one["itemId"], "place": row["base_id"], "side": name, "price": str(one["priceCenti"]), "depth": str(one["qty"]),
+                            "atMs": row["observed_at_ms"]})
+    return sorted(out, key=lambda one: (one["place"], one["item"], one["side"], int(one["price"]), one["depth"]))
+
+
+def parties(export, events):
+    pilots = {row["pilot_id"] for row in export.tables["pilot_checkpoints"]}
+    named = {event["at"].get("party") for event in events} - {None}
+    exchanges = sorted(name for name in named if name.startswith("exchange:"))
+    fixed = [{"id": "empire", "kind": "authority"}, {"id": "insurer", "kind": "autonomous"}]
+    return fixed + [{"id": name, "kind": "autonomous"} for name in exchanges] + [{"id": pilot, "kind": "member"} for pilot in sorted(pilots)]
+
+
+def policy(export, entity, events):
+    known = max(export.snapshot, export.end, *(event["admittedMs"] for event in events))
+    return {"format": "gaiap-policy/1", "entity": entity, "period": {"fromMs": str(export.start), "toMs": str(export.end), "knownByMs": str(known)},
+            "prior": None, "pools": "place", "materiality": "0", "purposes": purposes(export), "places": places(events, export),
+            "parties": parties(export, events), "uses": [], "quotes": quotes(export), "baseline": None, "public": None}
+
+
+def left_out(export, story):
+    rent = collections.OrderedDict()
+    for row in export.tables["rollup_base_hourly"]:
+        sums = rent.setdefault(row["base_id"], collections.Counter())
+        sums["rent"] += int(row["rent_centi"])
+        sums["guests"] += int(row["tourism_delta_centi"])
+    hours = export.tables["rollup_revision_pilot_hourly"]
+    spent = {key: sum(int(row[key]) for row in hours) for key in ("tokens_total", "direct_cash_usd_micro", "direct_shadow_usd_micro")}
+    seen = [{"place": key[1], "lot": key[2], "unit": unit, "amount": str(amount)} for (key, unit), amount in sorted(story.ahead.items(), key=str) if amount]
+    return {
+        "format": "gaiap-ecdysis-left-out/1",
+        "estimates": [{"account": account, "amount": str(amount)} for account, amount in sorted(story.marks.items()) if amount],
+        "stations": [{"place": base, "rent": str(sums["rent"]), "guests": str(sums["guests"])} for base, sums in rent.items()],
+        "not_recorded": sorted(key for key, total in spent.items() if hours and not total),
+        "booked_before_seen": seen,
+        "unfinished_jobs": [{"lot": id, "cash": str(job.cash), "goods": {unit: str(amount) for unit, amount in sorted(job.inputs.items())}}
+                            for id, job in story.jobs.items()],
+        "versions": [row["epoch_id"] for row in export.tables["game_epochs"]],
+        "books_begin_ms": str(story.begin),
+        "notes": [{"note": note, "times": str(times)} for note, times in sorted(story.notes.items())]}
