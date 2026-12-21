@@ -52,7 +52,7 @@ const fn once(code: &'static str, element: Element, line: &'static str, activity
 use Activity::{Financing, Internal, Investing, Operating, Unidentified};
 use Element::{Asset, Custody, Equity, Expense, Held, In, Liability, Operator, Out, Outcome, Register, Revenue, Time};
 
-pub static CHART: [Class; 87] = [
+pub static CHART: [Class; 89] = [
     row("asset:cash", Asset, "cash", Internal, "p"),
     row("asset:restricted", Asset, "restricted", Internal, "plw"),
     row("asset:receivable", Asset, "receivables", Operating, "lw"),
@@ -140,6 +140,8 @@ pub static CHART: [Class; 87] = [
     row("holder:outstanding", Register, "outstanding", Internal, "l"),
     row("memo:committed", Register, "committed", Internal, "lqw"),
     row("memo:contra", Register, "commitments", Internal, "l"),
+    row("memo:counted", Register, "counted", Internal, "pl"),
+    row("memo:unpriced", Register, "unpriced", Internal, "pl"),
 ];
 
 pub fn code(account: &str) -> &str {

@@ -1,0 +1,144 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::{NONE, Sym};
+use ledger::write::{big, clock, maybe};
+use wire::{J, obj, s};
+use crate::frame::{Frame, Stage, latest};
+use crate::view::View;
+
+pub const COUNTED: &str = "memo:counted";
+pub const UNPRICED: &str = "memo:unpriced";
+
+#[derive(Clone)]
+pub struct Count {
+    pub time: Option<u64>,
+    pub stage: Stage,
+    pub seen: i128,
+    pub before: i128,
+    pub after: i128,
+    pub entry: usize,
+}
+
+pub struct Spot {
+    pub unit: Sym,
+    pub place: Sym,
+    pub cells: Vec<usize>,
+    pub last: Option<Count>,
+    pub late: Option<usize>,
+    pub closing: i128,
+}
+
+pub struct Counts {
+    pub spots: Vec<Spot>,
+    of: Vec<usize>,
+}
+
+impl Counts {
+    pub fn gather(f: &Frame, view: &View) -> Counts {
+        let mut index: BTreeMap<(u32, u32), usize> = BTreeMap::new();
+        let mut spots: Vec<Spot> = Vec::new();
+        let mut of = vec![usize::MAX; f.j.cells.len()];
+        for cell in 0..f.j.cells.len() {
+            if !f.free(cell) && f.class(cell).element != Element::Held { continue; }
+            let c = f.cell(cell);
+            let at = *index.entry((f.rank(c.unit), f.rank(c.at.place))).or_insert(spots.len());
+            if at == spots.len() {
+                spots.push(Spot { unit: c.unit, place: c.at.place, cells: Vec::new(), last: None, late: None, closing: 0 });
+            }
+            spots[at].cells.push(cell);
+            spots[at].closing += view.closing(cell);
+            of[cell] = at;
+        }
+        let mut running = vec![0i128; f.j.cells.len()];
+        for at in 0..f.order.len() {
+            let e = f.entry(at);
+            let visible = view.visible(at);
+            if visible {
+                for m in &e.moves {
+                    running[m.from as usize] -= m.amount as i128;
+                    running[m.to as usize] += m.amount as i128;
+                }
+            }
+            let late = view.stages[at] == Stage::Hidden && latest(e).unwrap_or(u64::MAX) <= view.period.to;
+            if !visible && !late { continue; }
+            for (unit, place, seen) in seen(f, at) {
+                let spot = match index.get(&(f.rank(unit), f.rank(place))) { Some(found) => *found, None => continue };
+                if late {
+                    spots[spot].late = Some(at);
+                    continue;
+                }
+                let after: i128 = spots[spot].cells.iter().map(|c| running[*c]).sum();
+                let mut change = 0;
+                for m in &e.moves {
+                    if of[m.to as usize] == spot { change += m.amount as i128; }
+                    if of[m.from as usize] == spot { change -= m.amount as i128; }
+                }
+                spots[spot].last = Some(Count { time: latest(e), stage: view.stages[at], seen, before: after - change, after, entry: at });
+            }
+        }
+        Counts { spots, of }
+    }
+
+    pub fn spot(&self, cell: usize) -> Option<&Spot> {
+        if self.of[cell] == usize::MAX { None } else { Some(&self.spots[self.of[cell]]) }
+    }
+
+    pub fn brief(&self, cell: usize) -> Vec<(&'static str, J)> {
+        match self.spot(cell) { Some(spot) => spot.brief(), None => blank() }
+    }
+
+    pub fn none(&self) -> Vec<(&'static str, J)> { blank() }
+
+    pub fn show(&self, f: &Frame) -> Vec<J> {
+        let mut order: Vec<usize> = (0..self.spots.len()).collect();
+        order.sort_by_key(|i| (f.rank(self.spots[*i].unit), f.rank(self.spots[*i].place)));
+        let mut rows = Vec::new();
+        for i in order {
+            let spot = &self.spots[i];
+            if spot.closing == 0 && spot.last.is_none() && spot.late.is_none() { continue; }
+            let entry = match (&spot.last, spot.late) { (Some(c), _) => Some(c.entry), (None, late) => late };
+            let mut row = vec![("unit", maybe(f.j, spot.unit)), ("place", maybe(f.j, spot.place)), ("books", big(spot.closing))];
+            row.extend(spot.brief());
+            row.push(("unbooked", match &spot.last { Some(c) => big(c.seen - c.after), None => J::Null }));
+            row.push(("since", match &spot.last { Some(c) => big(spot.closing - c.after), None => J::Null }));
+            row.push(("state", s(spot.state())));
+            row.push(("entries", J::Arr(entry.iter().map(|at| s(f.text(f.entry(*at).id))).collect())));
+            rows.push(obj(row));
+        }
+        rows
+    }
+}
+
+impl Spot {
+    pub fn brief(&self) -> Vec<(&'static str, J)> {
+        match &self.last {
+            None => blank(),
+            Some(c) => vec![("counted", big(c.seen)), ("countedMs", clock(c.time)), ("difference", big(c.seen - c.before))],
+        }
+    }
+
+    pub fn state(&self) -> &'static str {
+        match &self.last {
+            None => if self.late.is_some() { "late" } else { "missing" },
+            Some(c) => if c.seen != c.after { "open" } else if c.stage == Stage::Before {
+                if self.late.is_some() { "late" } else { "old" }
+            } else if c.seen != c.before { "differs" } else { "agrees" },
+        }
+    }
+}
+
+fn blank() -> Vec<(&'static str, J)> { vec![("counted", J::Null), ("countedMs", J::Null), ("difference", J::Null)] }
+
+fn seen(f: &Frame, at: usize) -> Vec<(Sym, Sym, i128)> {
+    let e = f.entry(at);
+    let mut out: Vec<(Sym, Sym, i128)> = Vec::new();
+    for m in &e.moves {
+        let to = f.cell(m.to as usize);
+        if f.class(m.to as usize).code == COUNTED { out.push((to.unit, to.at.place, m.amount as i128)); }
+    }
+    if out.is_empty() && f.text(e.kind) == "count" {
+        let name = if e.at.item.is_none() { "cr".to_string() } else { format!("item:{}", f.text(e.at.item)) };
+        out.push((f.j.names.find(&name).unwrap_or(NONE), e.at.place, 0));
+    }
+    out
+}

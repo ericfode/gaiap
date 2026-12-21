@@ -1,0 +1,198 @@
+use std::cmp::Ordering;
+use ledger::chart::{CHART, Class, Element};
+use ledger::model::{BASES, Basis, Cell, Dims, Entry, Journal, Move, NONE, Sym};
+use ledger::policy::{Period, Policy};
+use ledger::write::{big, maybe};
+use wire::{J, R, obj, s};
+
+pub const ALL: usize = usize::MAX;
+
+pub struct Frame<'a> {
+    pub j: &'a Journal,
+    pub p: &'a Policy,
+    pub refs: usize,
+    pub rows: usize,
+    pub order: Vec<u32>,
+    rank: Vec<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    Hidden,
+    Loose,
+    Before,
+    During,
+}
+
+#[derive(Clone)]
+pub struct Trail {
+    pub count: u64,
+    at: u32,
+    moved: i128,
+    kept: Vec<(u128, u32)>,
+}
+
+#[derive(Clone)]
+pub struct Amount {
+    pub sum: i128,
+    pub basis: [i128; 6],
+    pub evidenced: i128,
+    pub trail: Trail,
+}
+
+impl<'a> Frame<'a> {
+    pub fn new(j: &'a Journal, p: &'a Policy, refs: usize, rows: usize) -> Frame<'a> {
+        let mut order: Vec<u32> = (0..j.entries.len() as u32).collect();
+        order.sort_by(|a, b| {
+            let (x, y) = (&j.entries[*a as usize], &j.entries[*b as usize]);
+            let times = clocks(x).cmp(&clocks(y));
+            if times == Ordering::Equal { j.text(x.id).cmp(j.text(y.id)) } else { times }
+        });
+        Frame { j, p, refs, rows, order, rank: ranks(j) }
+    }
+
+    pub fn entry(&self, at: usize) -> &'a Entry { &self.j.entries[self.order[at] as usize] }
+
+    pub fn cell(&self, cell: usize) -> Cell { self.j.cells[cell] }
+
+    pub fn class(&self, cell: usize) -> &'static Class { &CHART[self.j.classes[cell]] }
+
+    pub fn text(&self, sym: Sym) -> &'a str { self.j.names.text(sym) }
+
+    pub fn rank(&self, sym: Sym) -> u32 {
+        let at = sym.0 as usize;
+        if at < self.rank.len() { self.rank[at] } else { u32::MAX }
+    }
+
+    pub fn key(&self, cell: usize) -> [u32; 9] {
+        let c = self.cell(cell);
+        [self.j.classes[cell] as u32, self.rank(c.unit), self.rank(c.account), self.rank(c.at.place), self.rank(c.at.item),
+            self.rank(c.at.lot), self.rank(c.at.purpose), self.rank(c.at.actor), self.rank(c.at.party)]
+    }
+
+    pub fn sorted(&self, mut cells: Vec<usize>) -> Vec<usize> {
+        cells.sort_by_key(|c| self.key(*c));
+        cells
+    }
+
+    pub fn cash(&self, cell: usize) -> bool { self.free(cell) || self.held(cell) }
+
+    pub fn free(&self, cell: usize) -> bool { self.class(cell).line == "cash" }
+
+    pub fn held(&self, cell: usize) -> bool { self.class(cell).line == "restricted" }
+
+    pub fn open(&self, cell: usize) -> bool { self.class(cell).line == "unidentified" }
+
+    pub fn root(&self, key: Sym) -> R<(&'a Entry, &'a Move)> {
+        let ((entry, _), _) = ledger::legs::root(self.j, key)?;
+        let text = self.text(key);
+        let (_, at) = text.rsplit_once(':').ok_or_else(|| "Malformed clearing reference".to_string())?;
+        let index = at.parse::<usize>().map_err(|_| "Malformed clearing reference".to_string())?;
+        Ok((entry, &entry.moves[index]))
+    }
+}
+
+pub fn latest(e: &Entry) -> Option<u64> { e.effective.or(e.observed).or(e.admitted) }
+
+pub fn stage(e: &Entry, p: &Period) -> Stage {
+    let known = match e.admitted.or(e.observed).or(e.effective) { Some(t) => t <= p.known, None => true };
+    if !known { return Stage::Hidden; }
+    match latest(e) {
+        None => Stage::Loose,
+        Some(t) => if t <= p.from { Stage::Before } else if t <= p.to { Stage::During } else { Stage::Hidden },
+    }
+}
+
+impl Trail {
+    pub fn new() -> Trail { Trail { count: 0, at: u32::MAX, moved: 0, kept: Vec::new() } }
+
+    pub fn add(&mut self, at: usize, amount: i128, limit: usize) {
+        if self.at != at as u32 {
+            self.settle(limit);
+            self.at = at as u32;
+        }
+        self.moved += amount;
+    }
+
+    fn settle(&mut self, limit: usize) {
+        let size = self.moved.unsigned_abs();
+        self.moved = 0;
+        if size == 0 { return; }
+        self.count += 1;
+        if self.kept.len() < limit {
+            self.kept.push((size, self.at));
+            return;
+        }
+        if limit == 0 { return; }
+        let mut least = 0;
+        for i in 1..self.kept.len() {
+            if self.kept[i].0 < self.kept[least].0 { least = i; }
+        }
+        if self.kept[least].0 < size { self.kept[least] = (size, self.at); }
+    }
+
+    pub fn show(&self, f: &Frame) -> [(&'static str, J); 2] {
+        let mut done = self.clone();
+        done.settle(f.refs);
+        done.kept.sort_by_key(|k| k.1);
+        let ids = done.kept.iter().map(|k| s(f.text(f.entry(k.1 as usize).id))).collect();
+        [("count", big(done.count as i128)), ("entries", J::Arr(ids))]
+    }
+}
+
+impl Amount {
+    pub fn new() -> Amount { Amount { sum: 0, basis: [0; 6], evidenced: 0, trail: Trail::new() } }
+
+    pub fn add(&mut self, f: &Frame, at: usize, basis: Basis, signed: i128) {
+        self.sum += signed;
+        self.basis[basis as usize] += signed;
+        if !f.entry(at).evidence.is_empty() { self.evidenced += signed; }
+        self.trail.add(at, signed, f.refs);
+    }
+
+    pub fn shift(&mut self, from: Basis, to: Basis, signed: i128) {
+        self.basis[from as usize] -= signed;
+        self.basis[to as usize] += signed;
+    }
+
+    pub fn show(&self, f: &Frame) -> Vec<(&'static str, J)> {
+        let mut bases = Vec::new();
+        for (name, basis) in BASES { bases.push((name, big(self.basis[basis as usize]))); }
+        let [count, entries] = self.trail.show(f);
+        vec![("basis", obj(bases)), ("evidenced", big(self.evidenced)), count, entries]
+    }
+}
+
+pub fn places(f: &Frame, at: Dims) -> Vec<(&'static str, J)> {
+    vec![("place", maybe(f.j, at.place)), ("item", maybe(f.j, at.item)), ("lot", maybe(f.j, at.lot)),
+        ("purpose", maybe(f.j, at.purpose)), ("actor", maybe(f.j, at.actor)), ("party", maybe(f.j, at.party))]
+}
+
+pub fn natural(element: Element, balance: i128) -> i128 {
+    match element {
+        Element::Liability | Element::Equity | Element::Revenue | Element::In => -balance,
+        _ => balance,
+    }
+}
+
+fn clocks(e: &Entry) -> (u64, u64) {
+    let last = u64::MAX;
+    (latest(e).unwrap_or(last), e.admitted.or(e.observed).or(e.effective).unwrap_or(last))
+}
+
+fn ranks(j: &Journal) -> Vec<u32> {
+    let mut used = vec![NONE];
+    for c in &j.cells {
+        used.extend([c.unit, c.account, c.at.place, c.at.item, c.at.lot, c.at.purpose, c.at.actor, c.at.party]);
+    }
+    for e in &j.entries {
+        used.extend([e.kind, e.at.place, e.at.item, e.at.lot, e.at.purpose, e.at.actor, e.at.party]);
+    }
+    used.sort();
+    used.dedup();
+    let last = used[used.len() - 1].0 as usize;
+    used.sort_by(|a, b| j.text(*a).cmp(j.text(*b)));
+    let mut out = vec![u32::MAX; last + 1];
+    for (place, sym) in used.iter().enumerate() { out[sym.0 as usize] = place as u32; }
+    out
+}

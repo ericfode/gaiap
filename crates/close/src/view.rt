@@ -1,0 +1,116 @@
+use std::collections::BTreeMap;
+use ledger::chart::Activity;
+use ledger::model::{Basis, Move};
+use ledger::policy::Period;
+use wire::R;
+use crate::frame::{Amount, Frame, Stage, stage};
+use crate::lines::first;
+
+pub struct View {
+    pub period: Period,
+    pub stages: Vec<Stage>,
+    pub opening: Vec<i128>,
+    pub debits: Vec<i128>,
+    pub credits: Vec<i128>,
+    pub through: BTreeMap<(usize, Activity), i128>,
+    pub received: BTreeMap<usize, i128>,
+    pub paid: BTreeMap<usize, i128>,
+    pub moved: BTreeMap<usize, i128>,
+    pub by_line: BTreeMap<(Activity, usize), Flow>,
+    pub by_other: BTreeMap<usize, Flow>,
+}
+
+pub struct Flow {
+    pub into: i128,
+    pub out: i128,
+    pub amount: Amount,
+}
+
+struct Leg {
+    own: usize,
+    other: usize,
+    signed: i128,
+    undo: bool,
+    basis: Basis,
+}
+
+impl View {
+    pub fn new(f: &Frame, period: Period) -> R<View> {
+        let size = f.j.cells.len();
+        let mut stages = Vec::new();
+        for at in 0..f.order.len() { stages.push(stage(f.entry(at), &period)); }
+        let mut view = View { period, stages, opening: vec![0; size], debits: vec![0; size], credits: vec![0; size],
+            through: BTreeMap::new(), received: BTreeMap::new(), paid: BTreeMap::new(), moved: BTreeMap::new(),
+            by_line: BTreeMap::new(), by_other: BTreeMap::new() };
+        for at in 0..f.order.len() {
+            for m in &f.entry(at).moves {
+                let (from, to, amount) = (m.from as usize, m.to as usize, m.amount as i128);
+                match view.stages[at] {
+                    Stage::Before => {
+                        view.opening[from] -= amount;
+                        view.opening[to] += amount;
+                    }
+                    Stage::During => {
+                        view.credits[from] += amount;
+                        view.debits[to] += amount;
+                        view.trace_cash(f, at, m)?;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(view)
+    }
+
+    pub fn closing(&self, cell: usize) -> i128 { self.opening[cell] + self.debits[cell] - self.credits[cell] }
+
+    pub fn turnover(&self, cell: usize) -> i128 { self.debits[cell] - self.credits[cell] }
+
+    pub fn visible(&self, at: usize) -> bool { matches!(self.stages[at], Stage::Before | Stage::During) }
+
+    pub fn during(&self, at: usize) -> bool { self.stages[at] == Stage::During }
+
+    fn trace_cash(&mut self, f: &Frame, at: usize, m: &Move) -> R<()> {
+        let (from, to, amount) = (m.from as usize, m.to as usize, m.amount as i128);
+        match (f.cash(from), f.cash(to)) {
+            (true, true) => {
+                bump(&mut self.moved, from, -amount);
+                bump(&mut self.moved, to, amount);
+            }
+            (false, true) => self.book(f, at, Leg { own: to, other: from, signed: amount, undo: false, basis: m.basis }),
+            (true, false) => self.book(f, at, Leg { own: from, other: to, signed: -amount, undo: false, basis: m.basis }),
+            (false, false) => if !m.clears.is_none() { self.reclass(f, at, m)?; }
+        }
+        Ok(())
+    }
+
+    fn reclass(&mut self, f: &Frame, at: usize, m: &Move) -> R<()> {
+        let (entry, root) = f.root(m.clears)?;
+        let (from, to, amount) = (root.from as usize, root.to as usize, m.amount as i128);
+        if stage(entry, &self.period) != Stage::During || f.cash(from) == f.cash(to) { return Ok(()); }
+        let (own, open, end, signed) = if f.cash(to) { (to, from, m.from, amount) } else { (from, to, m.to, -amount) };
+        self.book(f, at, Leg { own, other: open, signed: -signed, undo: true, basis: root.basis });
+        self.book(f, at, Leg { own, other: end as usize, signed, undo: false, basis: m.basis });
+        Ok(())
+    }
+
+    fn book(&mut self, f: &Frame, at: usize, leg: Leg) {
+        let class = f.class(leg.other);
+        *self.through.entry((leg.own, class.activity)).or_insert(0) += leg.signed;
+        let inward = (leg.signed > 0) != leg.undo;
+        bump(if inward { &mut self.received } else { &mut self.paid }, leg.own, if inward { leg.signed } else { -leg.signed });
+        self.by_line.entry((class.activity, first(class))).or_insert_with(Flow::new).add(f, at, &leg, inward);
+        self.by_other.entry(leg.other).or_insert_with(Flow::new).add(f, at, &leg, inward);
+    }
+}
+
+impl Flow {
+    fn new() -> Flow { Flow { into: 0, out: 0, amount: Amount::new() } }
+
+    fn add(&mut self, f: &Frame, at: usize, leg: &Leg, inward: bool) {
+        if inward { self.into += leg.signed; } else { self.out -= leg.signed; }
+        self.amount.add(f, at, leg.basis, leg.signed);
+    }
+}
+
+pub fn bump(map: &mut BTreeMap<usize, i128>, key: usize, amount: i128) { *map.entry(key).or_insert(0) += amount; }

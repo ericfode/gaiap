@@ -1,7 +1,34 @@
 #![dialect(Rust)]
 
-use wire::R;
+mod cash;
+mod counts;
+mod digest;
+mod frame;
+mod goods;
+mod view;
+mod lines;
+use ledger::chart::Element;
+use ledger::policy;
+use ledger::read;
+use wire::{J, R, file, obj, s};
+use crate::counts::Counts;
+use crate::frame::{ALL, Frame};
+use crate::lines::Lines;
+use crate::view::View;
 
 pub fn cli(args: &[String]) -> R<String> {
-    Err(format!("close is not built yet, {} arguments given", args.len()))
+    let text = file(&args[0])?;
+    let j = read::journal(&text)?;
+    let p = policy::read(&file(&args[1])?)?;
+    let f = Frame::new(&j, &p, ALL, ALL);
+    let v = View::new(&f, p.period)?;
+    let position = Lines::gather(&f, &v, &[Element::Asset, Element::Liability, Element::Equity], false)?;
+    let performance = Lines::gather(&f, &v, &[Element::Revenue, Element::Expense], true)?;
+    let counts = Counts::gather(&f, &v);
+    let out = obj(vec![("journal", s(&digest::sha256(text.as_bytes()))), ("position", J::Arr(position.show(&f, &v, None))),
+        ("performance", J::Arr(performance.show(&f, &v, None))), ("cash", J::Arr(cash::lines(&f, &v, None))),
+        ("funds", J::Arr(cash::funds(&f, &v, &position.trails, &counts))), ("liquidity", cash::summary(&f, &v, None)),
+        ("counts", J::Arr(counts.show(&f))), ("resources", J::Arr(goods::Goods::gather(&f, &v).show(&f, &v, None, &counts))),
+        ("custody", J::Arr(goods::custody(&f, &v)))]);
+    Ok(format!("{}\n", out.render()))
 }
