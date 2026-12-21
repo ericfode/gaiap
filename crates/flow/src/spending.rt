@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use ledger::model::NONE;
+use ledger::model::{NONE, Sym};
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::origins::{Origin, Path, Row, line};
@@ -77,7 +77,9 @@ fn print(scope: &Scope, row: &Row, most: usize) -> J {
     obj(out)
 }
 
-pub fn ways(scope: &Scope, paths: &[Path], most: usize) -> J {
+pub fn ways(scope: &Scope, paths: &[Path], most: usize) -> J { J::Arr(ended(scope, paths, most, None)) }
+
+pub fn ended(scope: &Scope, paths: &[Path], most: usize, unit: Option<Sym>) -> Vec<J> {
     let mut merged: BTreeMap<crate::origins::Way, (i128, Refs)> = BTreeMap::new();
     for path in paths {
         let slot = merged.entry(path.way).or_insert_with(|| (0, Refs::new()));
@@ -94,6 +96,7 @@ pub fn ways(scope: &Scope, paths: &[Path], most: usize) -> J {
         let way = path.way;
         let mut row = vec![("end", s(way.end.name())), ("line", words_of(way.class)), ("item", name(scope, way.item)), ("place", name(scope, way.place)),
             ("lot", name(scope, way.lot)), ("purpose", name(scope, way.purpose)), ("amount", big(path.amount))];
+        if let Some(unit) = unit { row.insert(0, ("unit", name(scope, unit))); }
         row.extend(path.refs.shown(scope));
         out.push(obj(row));
     }
@@ -112,7 +115,7 @@ pub fn ways(scope: &Scope, paths: &[Path], most: usize) -> J {
             out.push(obj(row));
         }
     }
-    J::Arr(out)
+    out
 }
 
 fn words_of(class: usize) -> J { words(line(class)) }

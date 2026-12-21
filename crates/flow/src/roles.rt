@@ -1,4 +1,5 @@
 use ledger::chart::{Class, Element};
+use wire::R;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Spot {
@@ -145,7 +146,16 @@ pub fn harmful(class: &Class) -> bool {
     matches!(class.code, "expense:loss" | "expense:impairment" | "expense:credit" | "expense:shrinkage")
 }
 
+pub const ENDS: [End; 19] = [End::Held, End::Sold, End::Used, End::MadeInto, End::Given, End::Taxed, End::PaidOut, End::Settled, End::Returned,
+    End::Wasted, End::Idle, End::Offline, End::Lost, End::Unexplained, End::Overdrawn, End::Imputed, End::Achieved, End::Claimed, End::Pooled];
+
 impl End {
+    pub fn named(text: &str) -> R<End> {
+        for end in ENDS { if end.name() == text { return Ok(end); } }
+        let known: Vec<&str> = ENDS.iter().map(|end| end.name()).collect();
+        Err(format!("Unknown end {text}. Known ends: {}", known.join(", ")))
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             End::Held => "held",

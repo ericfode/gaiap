@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+use ledger::model::Sym;
 use ledger::write::{big, clock};
 use wire::{J, R, n, obj, s};
 use crate::acts;
@@ -11,7 +13,7 @@ use crate::pilots;
 use crate::purposes;
 use crate::scope::{Registry, Scope};
 use crate::spending;
-use crate::totals::{Check, Side, Totals};
+use crate::totals::{Check, Side, Totals, balanced};
 
 pub struct Limits {
     pub refs: usize,
@@ -51,13 +53,13 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
     let finder = Finder { scope, registry: &registry, sums: &sums, totals: &totals, rows: &rows, all: &all, mandates: &mandates, opened: &opened, crew: &crew };
     let findings = finder.rank(finder.find(), limits.findings);
     let mut checks = totals.checks();
-    let mut put = 0;
-    let mut ended = 0;
+    let mut full: BTreeMap<Sym, (i128, i128)> = BTreeMap::new();
     for row in &rows {
-        put += row.opening + row.added;
-        for path in &row.paths { ended += path.amount; }
+        let sum = full.entry(row.origin.unit).or_insert((0, 0));
+        sum.0 += row.opening + row.added;
+        for path in &row.paths { sum.1 += path.amount; }
     }
-    checks.push(Check::new("every-origin-ends-in-full", put, ended));
+    checks.extend(balanced(scope, "every-origin-ends-in-full", &full));
     checks.sort_by(|a, b| a.id.cmp(&b.id));
     let mut out = head(scope, "gaiap-flows/1");
     out.extend([

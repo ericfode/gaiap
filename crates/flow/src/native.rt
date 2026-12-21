@@ -69,8 +69,8 @@ fn earned(scope: &Scope, entry: &Entry, at: usize) -> bool { scope.class(entry.m
 
 fn what(scope: &Scope, entry: &Entry, at: usize) -> Sym {
     let m = &entry.moves[at];
-    if scope.spot(m.to) == Spot::Stock { return scope.own(m.to, 'i'); }
     if scope.spot(m.from) == Spot::Stock { return scope.own(m.from, 'i'); }
+    if scope.spot(m.to) == Spot::Stock { return scope.own(m.to, 'i'); }
     if scope.takes(m.to, 'i') { return scope.own(m.to, 'i'); }
     if scope.takes(m.from, 'i') { return scope.own(m.from, 'i'); }
     NONE
@@ -86,7 +86,7 @@ fn act(scope: &Scope, entry: &Entry, at: usize) -> Act {
     let ending = |cell: u32| if scope.spot(cell) == Spot::Job { End::MadeInto } else { end(scope.class(cell)) };
     let stays = |cell: u32| matches!(scope.spot(cell), Spot::Stock | Spot::Goods);
     match (stays(m.from), stays(m.to)) {
-        (true, true) => Act::Move,
+        (true, true) => if scope.spot(m.to) == Spot::Stock && scope.own(m.from, 'i') != scope.own(m.to, 'i') { Act::Out(End::MadeInto) } else { Act::Move },
         (false, true) => Act::In,
         (true, false) => if matches!(scope.spot(m.to), Spot::End | Spot::Job) { Act::Out(ending(m.to)) } else { Act::Back },
         (false, false) => if matches!(scope.spot(m.to), Spot::End | Spot::Job) { Act::Direct(ending(m.to)) } else { Act::Back },

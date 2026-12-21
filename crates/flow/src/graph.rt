@@ -2,13 +2,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{NONE, Sym};
 use ledger::write::big;
 use wire::{J, obj, s};
-use crate::native::natives;
+use crate::native::{Native, natives};
 use crate::refs::{Tally, name, time};
 use crate::roles::{Spot, role};
 use crate::scope::{Kind, Scope};
 
 pub const LEVELS: [&str; 7] = ["place item lot purpose actor party", "place item lot purpose party", "place item purpose party", "place item purpose",
     "item purpose", "purpose", ""];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Flow {
+    pub rank: usize,
+    pub index: usize,
+    pub amount: u64,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Spotted {
@@ -35,6 +42,7 @@ struct Link {
 #[derive(Debug, Clone)]
 struct Edge {
     tally: Tally,
+    of: i128,
     first: u64,
     last: u64,
     native: Vec<(Sym, i128)>,
@@ -92,6 +100,15 @@ pub fn sums(scope: &Scope) -> Vec<Sums> {
     out
 }
 
+pub fn moves(scope: &Scope) -> Vec<Flow> {
+    let mut out = Vec::new();
+    for rank in scope.start..scope.order.len() {
+        let entry = scope.entry(rank);
+        for index in 0..entry.moves.len() { out.push(Flow { rank, index, amount: entry.moves[index].amount }); }
+    }
+    out
+}
+
 fn places(scope: &Scope, level: usize) -> (Vec<u32>, Vec<Spotted>) {
     let mut seen: BTreeMap<Spotted, u32> = BTreeMap::new();
     let mut keys = Vec::new();
@@ -107,9 +124,9 @@ fn places(scope: &Scope, level: usize) -> (Vec<u32>, Vec<Spotted>) {
     (of, keys)
 }
 
-fn link(scope: &Scope, of: &[u32], rank: usize, index: usize, level: usize) -> Link {
-    let entry = scope.entry(rank);
-    let m = &entry.moves[index];
+fn link(scope: &Scope, of: &[u32], flow: &Flow, level: usize) -> Link {
+    let entry = scope.entry(flow.rank);
+    let m = &entry.moves[flow.index];
     Link { from: of[m.from as usize], to: of[m.to as usize], kind: entry.kind,
         place: kept(level, "place", scope.near(m.from, m.to, entry, 'p')), purpose: kept(level, "purpose", scope.whose(m.from, m.to, entry, 'q')),
         lot: kept(level, "lot", scope.near(m.from, m.to, entry, 'l')), actor: kept(level, "actor", scope.whose(m.from, m.to, entry, 'a')),
@@ -118,12 +135,12 @@ fn link(scope: &Scope, of: &[u32], rank: usize, index: usize, level: usize) -> L
 
 fn kept(level: usize, word: &str, sym: Sym) -> Sym { if LEVELS[level].contains(word) { sym } else { NONE } }
 
-fn level(scope: &Scope, most: usize) -> usize {
+fn level(scope: &Scope, flows: &[Flow], most: usize) -> usize {
     for level in 0..LEVELS.len() - 1 {
         let (of, _) = places(scope, level);
         let mut seen = BTreeSet::new();
-        for rank in scope.start..scope.order.len() {
-            for index in 0..scope.entry(rank).moves.len() { seen.insert(link(scope, &of, rank, index, level)); }
+        for flow in flows {
+            seen.insert(link(scope, &of, flow, level));
             if seen.len() > most { break; }
         }
         if seen.len() <= most { return level; }
@@ -131,43 +148,43 @@ fn level(scope: &Scope, most: usize) -> usize {
     LEVELS.len() - 1
 }
 
-pub fn build(scope: &Scope, sums: &[Sums], most: usize) -> Graph {
-    let level = level(scope, most);
-    let (of, keys) = places(scope, level);
+fn gather(scope: &Scope, flows: &[Flow], of: &[u32], level: usize, whole: bool) -> BTreeMap<Link, Edge> {
     let mut edges: BTreeMap<Link, Edge> = BTreeMap::new();
-    for rank in scope.start..scope.order.len() {
-        let entry = scope.entry(rank);
-        let native = natives(scope, entry);
-        let at = scope.time(rank);
-        for index in 0..entry.moves.len() {
-            let m = &entry.moves[index];
-            let edge = edges.entry(link(scope, &of, rank, index, level))
-                .or_insert_with(|| Edge { tally: Tally::new(), first: at, last: at, native: Vec::new() });
-            edge.tally.add(rank, entry, m.amount as i128, m.basis, scope.most);
-            edge.last = at;
-            if let Some((unit, amount)) = native[index] { amass(&mut edge.native, unit, amount as i128); }
-        }
+    let mut native: (usize, Vec<Native>) = (usize::MAX, Vec::new());
+    for flow in flows {
+        let entry = scope.entry(flow.rank);
+        if whole && native.0 != flow.rank { native = (flow.rank, natives(scope, entry)); }
+        let at = scope.time(flow.rank);
+        let m = &entry.moves[flow.index];
+        let edge = edges.entry(link(scope, of, flow, level))
+            .or_insert_with(|| Edge { tally: Tally::new(), of: 0, first: at, last: at, native: Vec::new() });
+        edge.tally.add(flow.rank, entry, flow.amount as i128, m.basis, scope.most);
+        edge.of += m.amount as i128;
+        edge.first = edge.first.min(at);
+        edge.last = edge.last.max(at);
+        if !whole { continue; }
+        if let Some((unit, amount)) = native.1[flow.index] { amass(&mut edge.native, unit, amount as i128); }
     }
-    let mut nodes: Vec<Node> = Vec::new();
-    for key in &keys { nodes.push(Node { key: *key, cell: 0, sums: Sums::default() }); }
-    for cell in 0..of.len() {
-        let node = &mut nodes[of[cell] as usize];
-        node.cell = cell as u32;
-        node.sums.join(&sums[cell]);
-    }
+    edges
+}
+
+pub fn build(scope: &Scope, sums: &[Sums], most: usize) -> Graph {
+    let flows = moves(scope);
+    let level = level(scope, &flows, most);
+    let (of, keys) = places(scope, level);
+    let edges = gather(scope, &flows, &of, level, true);
+    let mut nodes = gathered(&of, &keys);
+    for cell in 0..of.len() { nodes[of[cell] as usize].sums.join(&sums[cell]); }
     let all = edges.len();
     let mut kept: Vec<(Link, Edge)> = edges.into_iter().collect();
     let mut rest = Vec::new();
     if kept.len() > most { kept = largest(scope, kept, &keys, most, &mut rest); }
-    let mut used = vec![false; nodes.len()];
-    for (link, _) in &kept {
-        used[link.from as usize] = true;
-        used[link.to as usize] = true;
-    }
+    let mut used = touched(&kept, nodes.len());
     let mut spare: Vec<(u128, usize)> = Vec::new();
     let mut whole: BTreeMap<Sym, u128> = BTreeMap::new();
     for at in 0..nodes.len() {
-        let size = standing(scope, &nodes[at]).0.unsigned_abs() + standing(scope, &nodes[at]).1.unsigned_abs();
+        let (opening, closing) = standing(scope, &nodes[at]);
+        let size = opening.unsigned_abs() + closing.unsigned_abs();
         *whole.entry(nodes[at].key.unit).or_insert(0) += size;
         if !used[at] && size > 0 { spare.push((size, at)); }
     }
@@ -175,18 +192,51 @@ pub fn build(scope: &Scope, sums: &[Sums], most: usize) -> Graph {
     spare.sort_by(|a, b| weighed(b.0, nodes[b.1].key.unit).cmp(&weighed(a.0, nodes[a.1].key.unit)).then(a.1.cmp(&b.1)));
     let room = most.saturating_sub(used.iter().filter(|u| **u).count());
     for (_, at) in spare.iter().take(room) { used[*at] = true; }
+    let (ids, rows) = numbered(scope, &nodes, &used, true);
+    let lines = printed(scope, &mut kept, &keys, &ids, true);
+    Graph { nodes: J::Arr(rows), shown: lines.len(), edges: J::Arr(lines), rest: J::Arr(rest), level: LEVELS[level], all }
+}
+
+pub fn path(scope: &Scope, flows: &[Flow], most: usize) -> (J, J) {
+    let level = level(scope, flows, most);
+    let (of, keys) = places(scope, level);
+    let mut kept: Vec<(Link, Edge)> = gather(scope, flows, &of, level, false).into_iter().collect();
+    let mut nodes = gathered(&of, &keys);
+    for (link, edge) in &kept {
+        nodes[link.from as usize].sums.out += edge.tally.amount;
+        nodes[link.to as usize].sums.into += edge.tally.amount;
+    }
+    let used = touched(&kept, nodes.len());
+    let (ids, rows) = numbered(scope, &nodes, &used, false);
+    let lines = printed(scope, &mut kept, &keys, &ids, false);
+    (J::Arr(rows), J::Arr(lines))
+}
+
+fn gathered(of: &[u32], keys: &[Spotted]) -> Vec<Node> {
+    let mut nodes: Vec<Node> = keys.iter().map(|key| Node { key: *key, cell: 0, sums: Sums::default() }).collect();
+    for cell in 0..of.len() { nodes[of[cell] as usize].cell = cell as u32; }
+    nodes
+}
+
+fn touched(kept: &[(Link, Edge)], count: usize) -> Vec<bool> {
+    let mut used = vec![false; count];
+    for (link, _) in kept {
+        used[link.from as usize] = true;
+        used[link.to as usize] = true;
+    }
+    used
+}
+
+fn numbered(scope: &Scope, nodes: &[Node], used: &[bool], whole: bool) -> (Vec<usize>, Vec<J>) {
     let mut order: Vec<usize> = (0..nodes.len()).filter(|at| used[*at]).collect();
     order.sort_by(|a, b| spelled(scope, &nodes[*a]).cmp(&spelled(scope, &nodes[*b])));
     let mut ids = vec![0usize; nodes.len()];
     let mut rows = Vec::new();
     for at in order {
         ids[at] = rows.len() + 1;
-        rows.push(node(scope, &nodes[at], rows.len() + 1));
+        rows.push(node(scope, &nodes[at], rows.len() + 1, whole));
     }
-    kept.sort_by(|a, b| (ids[a.0.from as usize], ids[a.0.to as usize], worded(scope, &a.0)).cmp(&(ids[b.0.from as usize], ids[b.0.to as usize], worded(scope, &b.0))));
-    let mut lines = Vec::new();
-    for (link, edge) in &kept { lines.push(printed(scope, link, edge, keys[link.from as usize].unit, &ids, lines.len() + 1)); }
-    Graph { nodes: J::Arr(rows), shown: lines.len(), edges: J::Arr(lines), rest: J::Arr(rest), level: LEVELS[level], all }
+    (ids, rows)
 }
 
 fn largest(scope: &Scope, all: Vec<(Link, Edge)>, keys: &[Spotted], most: usize, rest: &mut Vec<J>) -> Vec<(Link, Edge)> {
@@ -245,15 +295,18 @@ fn standing(scope: &Scope, node: &Node) -> (i128, i128) {
     (sign * node.sums.opening, sign * node.sums.closing())
 }
 
-fn node(scope: &Scope, node: &Node, id: usize) -> J {
+fn node(scope: &Scope, node: &Node, id: usize, whole: bool) -> J {
     let key = node.key;
     let class = scope.class(node.cell);
-    let (opening, closing) = standing(scope, node);
     let item = if key.item.is_none() && scope.kind(node.cell) == Kind::Goods { scope.item(key.unit) } else { key.item };
-    obj(vec![("id", s(&format!("n{id}"))), ("role", s(role(class))), ("account", name(scope, key.account)), ("line", s(class.line)),
+    let mut out = vec![("id", s(&format!("n{id}"))), ("role", s(role(class))), ("account", name(scope, key.account)), ("line", s(class.line)),
         ("unit", name(scope, key.unit)), ("place", name(scope, key.place)), ("item", name(scope, item)), ("lot", name(scope, key.lot)),
-        ("party", name(scope, key.party)), ("opening", big(opening)), ("in", big(node.sums.into)), ("out", big(node.sums.out)),
-        ("closing", big(closing))])
+        ("party", name(scope, key.party)), ("in", big(node.sums.into)), ("out", big(node.sums.out))];
+    if whole {
+        let (opening, closing) = standing(scope, node);
+        out.extend([("opening", big(opening)), ("closing", big(closing))]);
+    }
+    obj(out)
 }
 
 pub fn paired(scope: &Scope, native: &[(Sym, i128)]) -> J {
@@ -261,13 +314,19 @@ pub fn paired(scope: &Scope, native: &[(Sym, i128)]) -> J {
     obj(vec![("unit", name(scope, native[0].0)), ("amount", big(native[0].1))])
 }
 
-fn printed(scope: &Scope, link: &Link, edge: &Edge, unit: Sym, ids: &[usize], id: usize) -> J {
-    let mut out = vec![("id", s(&format!("f{id}"))), ("from", s(&format!("n{}", ids[link.from as usize]))),
-        ("to", s(&format!("n{}", ids[link.to as usize]))), ("unit", name(scope, unit)), ("amount", big(edge.tally.amount)),
-        ("native", paired(scope, &edge.native)), ("kind", name(scope, link.kind)), ("place", name(scope, link.place)),
-        ("purpose", name(scope, link.purpose)), ("lot", name(scope, link.lot)), ("actor", name(scope, link.actor)),
-        ("party", name(scope, link.party)), ("firstMs", time(Some(edge.first))), ("lastMs", time(Some(edge.last)))];
-    out.extend(edge.tally.refs.shown(scope));
-    out.extend(edge.tally.proof());
-    obj(out)
+fn printed(scope: &Scope, kept: &mut Vec<(Link, Edge)>, keys: &[Spotted], ids: &[usize], whole: bool) -> Vec<J> {
+    kept.sort_by(|a, b| (ids[a.0.from as usize], ids[a.0.to as usize], worded(scope, &a.0)).cmp(&(ids[b.0.from as usize], ids[b.0.to as usize], worded(scope, &b.0))));
+    let mut lines = Vec::new();
+    for (link, edge) in kept.iter() {
+        let mut out = vec![("id", s(&format!("f{}", lines.len() + 1))), ("from", s(&format!("n{}", ids[link.from as usize]))),
+            ("to", s(&format!("n{}", ids[link.to as usize]))), ("unit", name(scope, keys[link.from as usize].unit)), ("amount", big(edge.tally.amount))];
+        out.push(if whole { ("native", paired(scope, &edge.native)) } else { ("of", big(edge.of)) });
+        out.extend([("kind", name(scope, link.kind)), ("place", name(scope, link.place)), ("purpose", name(scope, link.purpose)),
+            ("lot", name(scope, link.lot)), ("actor", name(scope, link.actor)), ("party", name(scope, link.party)),
+            ("firstMs", time(Some(edge.first))), ("lastMs", time(Some(edge.last)))]);
+        out.extend(edge.tally.refs.shown(scope));
+        out.extend(edge.tally.proof());
+        lines.push(obj(out));
+    }
+    lines
 }

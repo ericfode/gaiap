@@ -203,6 +203,26 @@ impl<'a, 'b> Totals<'a, 'b> {
     }
 }
 
+pub fn balanced(scope: &Scope, id: &str, sums: &BTreeMap<Sym, (i128, i128)>) -> Vec<Check> {
+    let mut kinds: BTreeMap<&'static str, (i128, i128)> = BTreeMap::new();
+    let mut out = Vec::new();
+    for (unit, (left, right)) in sums {
+        if left != right { out.push(Check::new(&format!("{id}:{}", scope.text(*unit)), *left, *right)); }
+        let word = match family(scope, *unit) {
+            Kind::Money => "credits",
+            Kind::Goods | Kind::Kept => "goods",
+            Kind::Time => "time",
+            Kind::Operator => "operator",
+            Kind::Metric | Kind::Paper => "results",
+        };
+        let sum = kinds.entry(word).or_insert((0, 0));
+        sum.0 += left;
+        sum.1 += right;
+    }
+    for (word, (left, right)) in kinds { out.push(Check::new(&format!("{id}:{word}"), left, right)); }
+    out
+}
+
 pub fn family(scope: &Scope, unit: Sym) -> Kind {
     let text = scope.text(unit);
     if unit == scope.credits { Kind::Money }
