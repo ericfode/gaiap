@@ -10,9 +10,13 @@ deps = ["core"]
 path = "crates/posting"
 deps = ["core", "std"]
 
+[crate.views]
+path = "crates/views"
+deps = ["core", "std", "posting"]
+
 [crate.tally]
 path = "crates/tally"
-deps = ["core", "std", "posting"]
+deps = ["core", "std", "posting", "views"]
 
 [crate.wire]
 path = "crates/wire"

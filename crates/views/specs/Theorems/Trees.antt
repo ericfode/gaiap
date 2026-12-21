@@ -1,6 +1,6 @@
 from Rattle.posting.specs.Books use total
-from Rattle.posting.specs.Lines use weight
-from Rattle.posting.specs.Trees use picked
+from Rattle.views.specs.Lines use weight
+from Rattle.views.specs.Trees use picked
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
 from RattleGenerated.Prelude use Bool, cond, eqb, false, leb, length, ltb, not, pos, true, ℤ, ◌&&◌, ◌||◌, ◌+ℤ◌
 from RattleIntegers.Integer use magnitude

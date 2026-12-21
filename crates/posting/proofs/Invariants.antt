@@ -1,16 +1,10 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.posting.crate.given use
-    books-period-given, books-settle-given, books-turnover-given, lines-gather-given,
-    trees-raised-given, trees-rollup-given
-from Rattle.posting.specs.Books use PerCell, Placed, between, given, received, settled, total, upto
-from Rattle.posting.specs.Lines use Lined, drawn, weight
-from Rattle.posting.specs.Theorems.Trees use Child, Open, same, size
-from Rattle.posting.specs.Trees use picked
+from Rattle.posting.crate.given use books-period-given, books-settle-given, books-turnover-given
+from Rattle.posting.specs.Books use PerCell, Placed, between, given, received, settled, upto
 from Rattle.core.specs.Numbers.Int use Fits
-from RattleGenerated.Prelude use drop, length, pos, ℕ, ◌++◌, ◌+◌, ◌+ℤ◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌, ◌↔◌
-from RattleIntegers.Integer use magnitude
+from RattleGenerated.Prelude use length, pos, ℕ, ◌++◌, ◌+◌, ◌<◌, ◌≡◌, ◌↔◌
 from native.List use get_or
 
 abbrev pub books-turnover {𝓁} : books-turnover-given {𝓁, _}
@@ -34,39 +28,4 @@ books-period = record {
   loop-m = λ now.
       (now.before ++ upto now.since now.m-iterator ≡ upto now.since now.moves.now)
       × (now.during ++ between now.since now.until now.m-iterator ≡ between now.since now.until now.moves.now);
-}
-
-abbrev pub lines-gather {𝓁} : lines-gather-given {𝓁, _}
-lines-gather = record {
-  loop-i = λ now.
-      let lines = drop now.i now.lines.now in
-      let amounts = drop now.i now.amounts.now in
-      (length now.totals ≡ now.count)
-      × ((line : ℕ) → get_or now.totals line (pos 0) +ℤ drawn line lines amounts ≡ drawn line now.lines.now now.amounts.now)
-      × ((line : ℕ) → magnitude (get_or now.totals line (pos 0)) ≤ now.weight)
-      × (total now.totals +ℤ total amounts ≡ total now.amounts.now)
-      × (now.weight + weight amounts ≡ weight now.amounts.now)
-      × (now.weight < 2 ^ 127)
-      × (Lined now.count lines ↔ Lined now.count now.lines.now);
-}
-
-abbrev pub trees-rollup {𝓁} : trees-rollup-given {𝓁, _}
-trees-rollup = record {
-  loop-i = λ now.
-      ((node : ℕ) → node < now.i → get_or now.parents.now node 0 ≤ node)
-      × (now.weight + weight (drop now.i now.direct.now) ≡ weight now.direct.now)
-      × (now.weight < 2 ^ 127);
-}
-
-abbrev pub trees-raised {𝓁} : trees-raised-given {𝓁, _}
-trees-raised = record {
-  loop-amount = λ now. now.totals ++ now.amount-iterator ≡ now.direct.now;
-  loop-node = λ now.
-      (length now.totals ≡ length now.direct.now)
-      × (now.node ≤ length now.direct.now)
-      × ((node : ℕ) → node < length now.direct.now
-          → get_or now.totals node (pos 0) ≡ get_or now.direct.now node (pos 0) +ℤ picked (Child now.node node) same 0 now.parents.now now.totals)
-      × (picked (Open now.node) same 0 now.parents.now now.totals ≡ total now.direct.now)
-      × ((whole : ℕ) × (picked (Open now.node) size 0 now.parents.now now.totals ≡ pos whole) × (whole < 2 ^ 127));
-  loop-node-measure = λ now. now.node;
 }

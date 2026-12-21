@@ -2,11 +2,11 @@ from RattleGenerated.Prelude use ThisTarget
 mod Lines ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
-from Rattle.posting.crate.needs use
+from Rattle.views.crate.needs use
     lines-gather-loop-i-init-goal, lines-gather-loop-i-preserved-goal,
     lines-gather-overflow_add-deref_mut-goal, lines-gather-returns-then-weight-clause-answered-goal
 from Rattle.posting.specs.Theorems.Cells use valued
-from Rattle.posting.specs.Theorems.Lines use blank-line, line-posted, total-blank, total-posted
+from Rattle.views.specs.Theorems.Lines use blank-line, line-posted, total-blank, total-posted
 from RattleGenerated.Prelude use inl, inr, pos, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≡◌
 from RattleIntegers.Proofs.Integer use integers
 from RattleLanguage.Target use address_space

@@ -2,14 +2,14 @@ from RattleGenerated.Prelude use ThisTarget
 mod Trees ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
-from Rattle.posting.crate.needs use
+from Rattle.views.crate.needs use
     trees-raised-loop-node-init-goal, trees-raised-loop-node-preserved-goal, trees-raised-overflow_add-deref_mut-goal,
     trees-rollup-loop-i-preserved-goal, trees-rollup-returns-then-weight-clause-answered-goal
 from Rattle.posting.specs.Theorems.Cells use valued
-from Rattle.posting.specs.Theorems.Lines use line-posted
+from Rattle.views.specs.Theorems.Lines use line-posted
 from Rattle.posting.specs.Books use total
-from Rattle.posting.specs.Trees use picked
-from Rattle.posting.specs.Theorems.Trees use
+from Rattle.views.specs.Trees use picked
+from Rattle.views.specs.Theorems.Trees use
     Child, Open, all-open, child-rested, child-stepped, found, no-child, open-rested, open-room, open-stepped, same, size, total-same, total-size
 from Prim.Native.Nat use suc
 from RattleGenerated.Prelude use inl, inr, length, pos, ℕ, ℤ, ◌%◌, ◌+◌, ◌+ℤ◌, ◌<◌, ◌^◌, ◌≡◌, ◌⊎◌
