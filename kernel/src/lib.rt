@@ -1,0 +1,50 @@
+#[total]
+pub fn allocated(depth: u64, wanted: u64) -> u64
+    ensures { result ≤ depth }
+    ensures { result ≤ wanted }
+    ensures { depth ≤ wanted → result ≡ depth }
+    ensures { wanted ≤ depth → result ≡ wanted }
+{
+    if depth < wanted { depth } else { wanted }
+}
+
+#[total]
+pub fn count_matches(reported: u64, observed: u64) -> bool
+    ensures { result ≡ true → reported ≡ observed }
+    ensures { reported ≡ observed → result ≡ true }
+{
+    reported == observed
+}
+
+#[total]
+pub fn increase(before: u64, after: u64) -> u64
+    ensures { before ≤ after → before + result ≡ after }
+    ensures { after < before → result ≡ 0 }
+{
+    if after < before { 0 } else { after - before }
+}
+
+#[total]
+pub fn gross(quantity: u64, price: u64) -> u128
+    ensures { result ≡ quantity * price }
+{
+    (quantity as u128) * (price as u128)
+}
+
+#[total]
+pub fn released(basis: u64, stock: u64, n: u64) -> u128
+    ensures { 0 < stock → result ≡ (stock / 2 + n * basis) / stock }
+    ensures { stock ≡ 0 → result ≡ 0 }
+{
+    if stock == 0 { return 0; }
+    let q = stock as u128;
+    (q / 2 + (n as u128) * (basis as u128)) / q
+}
+
+#[total]
+pub fn funded(receipts: u64, other: u64, restoration: u64) -> bool
+    ensures { result ≡ true → other + restoration ≤ receipts }
+    ensures { other + restoration ≤ receipts → result ≡ true }
+{
+    (other as u128) + (restoration as u128) <= (receipts as u128)
+}

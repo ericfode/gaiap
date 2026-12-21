@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GAIAP Capital v1 register",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "issuer",
+    "source",
+    "epoch",
+    "asOfMs",
+    "knowledgeMs",
+    "instruments",
+    "actions"
+  ],
+  "properties": {
+    "format": {
+      "const": "gaiap-capital/1"
+    },
+    "issuer": {
+      "$ref": "#/$defs/alias"
+    },
+    "source": {
+      "$ref": "#/$defs/alias"
+    },
+    "epoch": {
+      "$ref": "#/$defs/alias"
+    },
+    "asOfMs": {
+      "$ref": "#/$defs/clock"
+    },
+    "knowledgeMs": {
+      "$ref": "#/$defs/clock"
+    },
+    "instruments": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/share"
+          },
+          {
+            "$ref": "#/$defs/debt"
+          }
+        ]
+      },
+      "minItems": 1
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/action"
+      }
+    }
+  },
+  "$defs": {
+    "alias": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9:_./-]{1,192}$"
+    },
+    "clock": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,18})$"
+    },
+    "share": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "reference",
+        "authorized",
+        "priority"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_./-]{1,192}$"
+        },
+        "kind": {
+          "const": "share"
+        },
+        "reference": {
+          "$ref": "#/$defs/alias"
+        },
+        "authorized": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,18}$"
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "debt": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "reference",
+        "authorized",
+        "priority",
+        "couponBps",
+        "recordMs",
+        "maturityMs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_./-]{1,192}$"
+        },
+        "kind": {
+          "const": "debt"
+        },
+        "reference": {
+          "$ref": "#/$defs/alias"
+        },
+        "authorized": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,18}$"
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "couponBps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "recordMs": {
+          "$ref": "#/$defs/clock"
+        },
+        "maturityMs": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,18}$"
+        }
+      }
+    },
+    "action": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "entry",
+            "instrument",
+            "kind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "entry": {
+              "$ref": "#/$defs/alias"
+            },
+            "instrument": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_./-]{1,192}$"
+            },
+            "kind": {
+              "enum": [
+                "issue",
+                "retire",
+                "transfer"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "entry",
+            "instrument",
+            "kind",
+            "dueMs"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "entry": {
+              "$ref": "#/$defs/alias"
+            },
+            "instrument": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_./-]{1,192}$"
+            },
+            "kind": {
+              "const": "coupon"
+            },
+            "dueMs": {
+              "$ref": "#/$defs/clock"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "entry",
+            "instrument",
+            "kind",
+            "dueMs",
+            "perShare"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "entry": {
+              "$ref": "#/$defs/alias"
+            },
+            "instrument": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_./-]{1,192}$"
+            },
+            "kind": {
+              "const": "dividend"
+            },
+            "dueMs": {
+              "$ref": "#/$defs/clock"
+            },
+            "perShare": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "entry",
+            "instrument",
+            "kind",
+            "declaration"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "entry": {
+              "$ref": "#/$defs/alias"
+            },
+            "instrument": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_./-]{1,192}$"
+            },
+            "kind": {
+              "const": "pay"
+            },
+            "declaration": {
+              "$ref": "#/$defs/alias"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

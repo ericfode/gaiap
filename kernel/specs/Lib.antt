@@ -1,0 +1,120 @@
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from std.Path use ◌≡◌, sym
+from native.Nat use add-mul
+
+pub gross-determined : (q p a b : ℕ) → a ≡ q * p → b ≡ q * p → a ≡ b
+gross-determined q p a b h k = omega (h, k)
+
+pub change-determined : (start finish a b : ℕ)
+    → start + a ≡ finish → start + b ≡ finish → a ≡ b
+change-determined start finish a b h k = omega (h, k)
+
+pub same-observation : (observe infer : ℕ → ℕ) (x y : ℕ)
+    → observe x ≡ observe y → infer (observe x) ≡ infer (observe y)
+same-observation observe infer x y h = grind h
+
+pub profit-not-determined : (gain loss : ℕ → ℕ → ℕ → ℕ)
+    → gain 4 1500 200 + 4000 + 200 ≡ 6000 + loss 4 1500 200
+    → gain 4 1500 200 + 6000 + 200 ≡ 6000 + loss 4 1500 200
+    → ⊥
+profit-not-determined gain loss h k = omega (h, k)
+
+pub restoration-not-determined : (gain loss : ℕ → ℕ → ℕ)
+    → gain 5200 4000 + 4000 ≡ 5200 + loss 5200 4000
+    → gain 5200 4000 + 4000 + 2000 ≡ 5200 + loss 5200 4000
+    → ⊥
+restoration-not-determined gain loss h k = omega (h, k)
+
+pub private-claim-not-determined : (snapshot a b : ℕ) (f : ℕ → ℕ)
+    → a < b → f snapshot ≡ a → f snapshot ≡ b → ⊥
+private-claim-not-determined snapshot a b f lt h k = omega (lt, h, k)
+
+pub balanced-extension : (deb cred charge : ℕ)
+    → deb ≡ cred → deb + charge ≡ cred + charge
+balanced-extension deb cred charge h = omega h
+
+pub acquisition-preserves-assets : (oldCash newCash basis amount : ℕ)
+    → oldCash ≡ newCash + amount → oldCash + basis ≡ newCash + (basis + amount)
+acquisition-preserves-assets oldCash newCash basis amount h = omega h
+
+pub clearing-once : (opening remaining first second : ℕ)
+    → first + remaining ≡ opening → second ≤ remaining → first + second ≤ opening
+clearing-once opening remaining first second h k = omega (h, k)
+
+pub depth-once : (depth first second remaining : ℕ)
+    → first + remaining ≡ depth → second ≤ remaining → first + second ≤ depth
+depth-once depth first second remaining = clearing-once depth remaining first second
+
+pub identical-turnover : (left right newLeft newRight quantity : ℕ)
+    → newLeft + quantity ≡ left → newRight ≡ right + quantity
+    → newLeft + newRight ≡ left + right
+identical-turnover left right newLeft newRight quantity h k = omega (h, k)
+
+pub principal-not-income : (assets debt principal : ℕ)
+    → (assets + principal) + debt ≡ assets + (debt + principal)
+principal-not-income assets debt principal = omega
+
+pub consolidated-cost : (basis freight transfer income : ℕ)
+    → income + freight + basis ≡ transfer → transfer ≡ basis + freight + income
+consolidated-cost basis freight transfer income h = omega h
+
+pub funded-restoration : (price : ℕ) → 4 * price ≤ 5200 → price ≤ 1300
+funded-restoration price h = omega h
+
+pub restoration-sufficient : (price : ℕ) → price ≤ 1300 → 4 * price ≤ 5200
+restoration-sufficient price h = omega h
+
+pub funded-expansion : (price : ℕ) → 5 * price ≤ 5200 → price ≤ 1040
+funded-expansion price h = omega h
+
+pub expansion-sufficient : (price : ℕ) → price ≤ 1040 → 5 * price ≤ 5200
+expansion-sufficient price h = omega h
+
+pub aggregate-lower-bound : (observed missed total : ℕ) → observed + missed ≡ total → observed ≤ total
+aggregate-lower-bound observed missed total h = omega h
+
+pub counter-telescope : (start midway finish first second increase : ℕ)
+    → start + first ≡ midway → midway + second ≡ finish → start + increase ≡ finish
+    → increase ≡ first + second
+counter-telescope start midway finish first second increase h k m = omega (h, k, m)
+
+pub replacement-bridge : (receipts cost restore other profit loss surplus shortfall : ℕ)
+    → receipts + loss ≡ profit + cost + other
+    → receipts + shortfall ≡ surplus + restore + other
+    → profit + cost + shortfall ≡ surplus + restore + loss
+replacement-bridge receipts cost restore other profit loss surplus shortfall h k = omega (h, k)
+
+pub bridge-minimal : (cash receipts obligations floor gap extra : ℕ)
+    → cash + receipts + gap ≡ obligations + floor
+    → obligations + floor ≤ cash + receipts + extra → gap ≤ extra
+bridge-minimal cash receipts obligations floor gap extra h k = omega (h, k)
+
+pub growth-requires-restoration : (available needed extra : ℕ)
+    → needed + extra ≤ available → needed ≤ available
+growth-requires-restoration available needed extra h = omega h
+
+pub growth-covers-replacement : (receipts restore growth : ℕ)
+    → restore + growth ≤ receipts → restore ≤ receipts
+growth-covers-replacement receipts restore growth h = omega h
+
+pub identified-cash : (opening unidentified identified rest before after : ℕ)
+    → identified + rest ≡ unidentified → opening + unidentified ≡ before
+    → opening + identified + rest ≡ after → before ≡ after
+identified-cash opening unidentified identified rest before after h k m = omega (h, k, m)
+
+pub cleared-in-full : (quantity first second third : ℕ)
+    → first + second ≡ quantity → first + second + third ≤ quantity → third ≡ 0
+cleared-in-full quantity first second third h k = omega (h, k)
+
+pub pro-rata-sum : (first second per total : ℕ)
+    → total ≡ first + second → first * per + second * per ≡ total * per
+pro-rata-sum first second per total h = rw (← h) at (sym (add-mul first second per))
+
+pub arrears-rollforward : (declared paid unpaid next : ℕ)
+    → paid + unpaid ≡ declared → next ≤ unpaid → paid + next ≤ declared
+arrears-rollforward declared paid unpaid next h k = omega (h, k)
+
+pub outstanding-after-redemption : (issued retired oldHeld newHeld amount : ℕ)
+    → retired + oldHeld ≡ issued → newHeld + amount ≡ oldHeld
+    → (retired + amount) + newHeld ≡ issued
+outstanding-after-redemption issued retired oldHeld newHeld amount h k = omega (h, k)

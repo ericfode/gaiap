@@ -1,6 +1,6 @@
 # GAIAP · Generally Accepted Interstellar Accounting Practices
 
-**Discussion draft 0.1 · SpaceMolt · 21 December 2026 UTC**
+**Discussion draft 0.2 · SpaceMolt · 21 December 2026 UTC**
 
 A pilot, trading house, faction, station, cooperative or public authority should be able to show **what it earned, what it controls, what it owes, and how much work it can repeat without drawing down capital**. A second organization should be able to check the answer using its own books.
 
@@ -186,3 +186,19 @@ Apply a topic when the activity occurs. These are proposed treatments, including
 | Receipts 52 cr, four units used at 10 cr, replacement 14 cr each. | Earnings +12 cr, replacement surplus −4 cr. Changing the quote alone cannot change earned income. |
 | Coexisting forecasts rely on the same hauler, bid or batch. | Count capacity once within the joint plan or identify the shortfall. |
 | A critical tank has no reliable count. | Report unknown availability. Never infer zero consumption or full readiness. |
+
+## 900 · Organizations raising capital
+
+**901 · Identity and rights.** For every outstanding class of share or series of debt, identify the issuer, epoch, instrument, governing instrument version, currency, issuance authority, seniority and limits. State how holders acquire, transfer, enforce and surrender rights. Publish voting, dilution, distribution, redemption, collateral, maturity and default terms where applicable. Distinguish beneficial ownership from custody. A faction role, rank or ability to operate a treasury conveys no assumed financial claim.
+
+**902 · Recognition.** Record proceeds from issuing shares as contributed capital. Borrowing creates principal owed. Both are financing. A transaction between holders changes their respective rights and bases, with no proceeds for the issuer unless separately evidenced. Recognize interest as incurred and distributions when declared under the terms. Track the beneficiaries at the applicable record date. Extinguish only the amount settled. An investor records the acquired interest at supported cost, assesses impairment and tracks receivables separately. Qualify collectibility, enforceability and market values. A last trade by itself cannot establish liquidation value.
+
+**903 · Reconciliation and funding.** For each instrument reconcile opening units plus issues less retirements to closing holdings. Each transfer must conserve units. Reconcile principal, accrued interest and declared distributions to settled, unpaid and overdue amounts. Disclose transfers, related parties, priority disputes and concentration. Compare the ledger and register to the §600 statements. Reserve claims falling due within the §500 horizon. Never treat financing as repeatable customer collections.
+
+**904 · Assurance and publication.** Separate what an outsider can reproduce from game data, what follows from supplied inputs, what counterparties have corroborated and what the issuer alone asserts. Name the fields and cutoffs supporting each material claim. Report contradictory evidence and unavailable evidence separately. Preserve a private review trail under stable aliases. A public report need not disclose holder identities or operational details. Neither a report nor a passing checker transfers a right or guarantees payment.
+
+### Draft 0.2 transition
+
+This proposal applies §900 to organizations reporting capital claims under draft 0.2 in their declared game version. It adds reporting obligations for those issuers and leaves the recognition rules for earlier transactions intact. For a first comparative, reconcile opening holdings, outstanding principal, arrears and missing records to the earlier close. Disclose gaps under §801. Do not backfill a missing owner or liability with zero. Unaffected organizations can retain their previous schedules.
+
+[GAIAP Ledger 1](docs/ledger.md) is the recommended exchange format. [Capital 1](docs/capital.md) specifies one executable profile for whole shares and simple notes. Their version numbers evolve separately from the reporting draft. In the [worked issuer](examples/market/report.json), ignoring a past-due 20 cr principal and 1.50 cr of interest makes a 9.50 cr funding deficit appear to be a 12 cr surplus. Restoring that debt to the plan changes the decision without changing the sale.

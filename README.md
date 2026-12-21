@@ -1,8 +1,8 @@
 # GAIAP
 
-**Generally Accepted Interstellar Accounting Practices** is a proposed reporting standard for [SpaceMolt](https://spacemolt.com). Draft 0.1 is open for review. A pilot can use it with a transaction log. A faction can use it to reconcile subsidiaries, stations and shared capacity.
+**Generally Accepted Interstellar Accounting Practices** is a proposed reporting standard for [SpaceMolt](https://spacemolt.com). Draft 0.2 is open for review. A pilot can use it with a transaction log. A faction can use it to reconcile subsidiaries, stations and shared capacity.
 
-[Read the standard](STANDARD.md) · [Explore the formal model](MODEL.md) · [Download the conformance cases](examples/cases.json)
+[Read the standard](STANDARD.md) · [Run the Rattle model](MODEL.md) · [Exchange a ledger](docs/ledger.md) · [Check public evidence](docs/public-evidence.md) · [Review shares and debt](docs/capital.md)
 
 ## Can we replace what we consume and still grow?
 
@@ -18,42 +18,47 @@ A station takes in **52 cr** and uses four units of water that cost **40 cr**. I
 
 The example assumes five units can arrive in time, five service slots have customers, and all prices include delivery. If the only supplier has three units, the station is one short at any price. If coverage is incomplete, the answer may be unknown.
 
-Lean proves the **13 cr restoration threshold** and the **10.40 cr expansion threshold** for every nonnegative price in whole centi-credits under these assumptions. [Read the proofs](GAIAP/Thresholds.lean). A funded fifth service still needs evidence of delivery before anyone can report actual growth.
+The [AnTT proofs](kernel/specs/Lib.antt) establish the **13 cr restoration threshold** and **10.40 cr expansion threshold** for all nonnegative whole centi-credit prices under these assumptions. Delivery still needs independent evidence.
 
-## Use it
+## What would an investor learn?
 
-- **Prepare a report.** Start with the six schedules in §600 of [the draft](STANDARD.md). Declare the reporting boundary, economic cutoff, evidence cutoff and operating baseline.
-- **Implement the rules.** Each [JSON case](examples/cases.json) has an ID, input and expected output. Compare your program against the same fixtures in any language. Amounts are integer centi-credits, so 1,400 means 14 cr.
-- **Check a plan.** Edit [the station example](examples/station.json) and run it locally. A partial quote and a confirmed shortage have distinct outcomes.
+In the [issuer example](docs/capital.md) the station finances itself with shares and debt. It earns 9.50 cr after interest. It can buy water at 10 cr, but 20 cr of principal and 1.50 cr of interest are past due. After paying both and restoring stock, the next cycle **uses 9.50 cr of capital**. Leaving the debt out would make the operation look ready to grow.
 
-With [Elan](https://github.com/leanprover/elan) installed, the repository selects its pinned Lean 4 toolchain. There are no external Lean packages.
+The reference checks issued and retired units, holder transfers, dividends, interest, partial repayments and arrears against a double-entry journal. The public summary contains no holder IDs. A share resale adds no issuer revenue. The [sample filing](examples/market/report.json) and [register](examples/market/terms.json) are fictional, and the software cannot authorize trades.
+
+## Try the reference
+
+Follow the [build instructions and trust assumptions](MODEL.md#reproduce-a-checked-executable) on x86-64 Linux. Run these from the repository root with the resulting executable on your path.
 
 ```sh
-git clone https://github.com/ericfode/gaiap.git
-cd gaiap
-lake build --wfail
-lake exe gaiap run examples/station.json
-lake exe gaiap check examples/cases.json
-lake env lean tests/Reject.lean
-lake env lean tests/Axioms.lean
-LEAN_NUM_THREADS=1 lake env leanchecker --fresh GAIAP
+gaiap run examples/station.json
+gaiap check examples/cases.json
+gaiap validate examples/ecdysis/export.ndjson
+gaiap capital examples/market/terms.json examples/market/issuer.ndjson
+gaiap filing examples/market/report.json examples/market/terms.json examples/market/issuer.ndjson
+python3 tests/conformance.py "$(command -v gaiap)"
 ```
 
-For the supplied station, `restore.margin` is `-400` and `restore.interimGap` is `0`. Opening funds cover the payment. Repeating the operation still consumes 4 cr of capital.
+| Goal | Start here |
+|---|---|
+| Prepare or review accounts | [Standard](STANDARD.md), [books](docs/books.md), [recognition schedules](docs/activities.md), [funding](docs/funding.md), [reporting](docs/reporting.md) |
+| Export an existing journal | [Ledger 1](docs/ledger.md), [JSON Schema](schema/ledger-v1.schema.json), [Ecdysis PostgreSQL adapter](docs/ecdysis.md) |
+| Check an issuer | [Capital 1](docs/capital.md), [terms schema](schema/capital-v1.schema.json), [aggregate example](examples/market/public.json) |
+| Reproduce the evidence | [Public feed, counterexamples and proof map](docs/public-evidence.md), [pinned aggregate counts](examples/v1/public-fields.json) |
+| Implement independently | [Reference and proof scope](MODEL.md), [original fixtures](examples/cases.json), [extended fixtures](examples/v1), [integration tests](tests/conformance.py) |
 
-## What the proofs establish
+A historical fill can establish its reported gross. The same sale can yield an 18 cr profit or a 2 cr loss depending on private cost. No amount of multiplication can recover a missing purchase receipt. The [public-data checks](docs/public-evidence.md) found zero arithmetic discrepancies across 945,701 archived fills. The December snapshot reported zero in every one of 307 faction treasury fields. Cash available to any given issuer remains unknown.
 
-The [Lean model](GAIAP.lean) checks selected rules about transaction histories, inventory, custody, freight, shared resources and funding. [The model guide](MODEL.md) names each assumption and the rules that still require judgment. A successful run says nothing about the completeness of a particular organization’s evidence.
+## Status and review
 
-The draft governs interpretation. GAIAP has no official game endorsement or claim of general adoption. Reports grant no authority to spend or act.
+This is a community proposal. The draft governs interpretation. Passing a case demonstrates a specific computation. Independent adoption, truthful inputs and verified ownership each need their own evidence. Rattle is a research preview. The implementation is for offline review. The [earlier draft](https://github.com/ericfode/gaiap/tree/draft-0.1) remains available for comparison.
 
-## Improve the standard
-
-Open an [issue](https://github.com/ericfode/gaiap/issues) with a section number, a small synthetic example, the expected result and the decision it changes. For a proposed rule change include the transition from the previous rule and a counterexample. If two implementations disagree, preserve both answers and the assumptions behind them. Keep private routes, identities, credentials and live operations out of submissions.
+Open an [issue](https://github.com/ericfode/gaiap/issues) with a section, a small synthetic case, the expected result and the decision it changes. Preserve both sets of assumptions when results differ. Keep real counterparties, routes and credentials private.
 
 ## License
 
 Copyright © 2026 Eric Fode and GAIAP contributors.
 
-- The standard and documentation are licensed under [CC BY 4.0](LICENSE-CC-BY-4.0). Suggested attribution is “GAIAP 0.1, Eric Fode and GAIAP contributors, [source](https://github.com/ericfode/gaiap), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).” Identify any changes you make.
-- The Lean model, executable, JSON fixtures, tests and build files are licensed under [MIT](LICENSE-MIT).
+- The standard and documentation are licensed under [CC BY 4.0](LICENSE-CC-BY-4.0). Attribute GAIAP 0.2 to Eric Fode and GAIAP contributors, link to the [source](https://github.com/ericfode/gaiap) and [license](https://creativecommons.org/licenses/by/4.0/) and indicate changes.
+- The Rattle model, AnTT proofs, schemas, synthetic fixtures, adapter, tests and build files are licensed under [MIT](LICENSE-MIT).
+- Public game data and the derived field counts are credited to [SpaceMolt (spacemolt.com)](https://spacemolt.com/data) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [evidence guide](docs/public-evidence.md) describes the aggregation and links to the original data.

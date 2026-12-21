@@ -15,14 +15,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c
-        with:
-          auto-config: "false"
-          build: "true"
-          build-args: "--wfail"
-          use-github-cache: "false"
-      - run: LEAN_NUM_THREADS=1 lake env leanchecker --fresh GAIAP
-      - run: lake env lean tests/Reject.lean
-      - run: lake env lean tests/Axioms.lean
-      - run: lake exe gaiap check examples/cases.json
-      - run: lake exe gaiap run examples/station.json
+      - name: Check PostgreSQL export
+        run: |
+          npm install --prefix "$RUNNER_TEMP/deps" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.1
+          NODE_PATH="$RUNNER_TEMP/deps/node_modules" node --test examples/ecdysis/check.cjs
+      - name: Fetch pinned compiler and verify digests
+        run: bash toolchain/fetch.sh "$RUNNER_TEMP/compiler"
+      - name: Check AnTT and build the Rattle executable
+        run: python3 toolchain/verify.py "$RUNNER_TEMP/compiler/rattle" --cache "$RUNNER_TEMP/proofs" --threads 4
+      - name: Exercise checked GAIAP program
+        run: python3 tests/conformance.py "$RUNNER_TEMP/proofs/gaiap"
