@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{CHART, Element};
-use ledger::model::{Move, NONE, Sym};
+use ledger::model::{Basis, Entry, Move, NONE, Sym};
+use ledger::policy::Pools;
 use crate::engine::Tanks;
-
+use crate::graph::Sums;
 use crate::native::natives;
 use crate::open::{Open, Opened};
 use crate::origins::{NOTHING, Path, Row};
@@ -15,7 +16,6 @@ use crate::shadows::{Carry, Landed, Shadows, Shop};
 #[derive(Debug, Clone)]
 pub struct Line {
     pub amount: i128,
-    pub total: i128,
     pub native: Vec<(Sym, i128)>,
     pub places: BTreeMap<Sym, (i128, i128)>,
     pub refs: Refs,
@@ -29,6 +29,18 @@ pub struct Input {
     pub purpose: Sym,
 }
 
+#[derive(Debug, Clone)]
+pub struct Told {
+    pub amount: i128,
+    pub total: i128,
+    pub claimed: i128,
+    pub hoped: i128,
+    pub refs: Refs,
+    pub bare: Refs,
+}
+
+type Nets = BTreeMap<(Sym, Sym), i128>;
+
 #[derive(Default)]
 pub struct Deed {
     pub lines: BTreeMap<(usize, Sym, Sym, Sym), Line>,
@@ -37,16 +49,24 @@ pub struct Deed {
     pub landed: Vec<(Nature, Sym, Landed)>,
     pub paths: Vec<Path>,
     pub put: i128,
+    pub added: i128,
     pub paid: BTreeMap<Sym, (i128, Refs)>,
     pub inputs: BTreeMap<Input, (i128, Refs)>,
     pub open: Vec<Open>,
+    pub told: BTreeMap<Sym, Told>,
     pub begun: Option<u64>,
+    pub woke: Option<u64>,
+    sent: bool,
+    brought: Nets,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Whole {
     pub purposes: usize,
     pub revenue: i128,
+    pub goods: i128,
+    pub services: i128,
+    pub recovered: i128,
     pub used: i128,
     pub lost: i128,
     pub unexplained: i128,
@@ -59,13 +79,20 @@ pub struct Whole {
     pub results: BTreeMap<Sym, (i128, i128)>,
     pub claims: BTreeMap<Sym, (i128, i128)>,
     pub capital: i128,
+    pub stock: i128,
+    pub shelf: i128,
     pub jobs: i128,
-    pub waiting: i128,
-    pub unknown_in: i128,
-    pub unknown_out: i128,
     pub went: bool,
     pub stirred: bool,
     pub begun: Option<u64>,
+    pub woke: Option<u64>,
+}
+
+struct Shelves<'a, 'b> {
+    scope: &'b Scope<'a>,
+    jobs: &'b BTreeSet<Sym>,
+    units: Nets,
+    value: BTreeMap<(Sym, Sym), (i128, i128)>,
 }
 
 #[derive(Default)]
@@ -81,7 +108,7 @@ pub struct Purposes {
 }
 
 impl Line {
-    fn new() -> Line { Line { amount: 0, total: 0, native: Vec::new(), places: BTreeMap::new(), refs: Refs::new() } }
+    fn new() -> Line { Line { amount: 0, native: Vec::new(), places: BTreeMap::new(), refs: Refs::new() } }
 
     fn add(&mut self, scope: &Scope, rank: usize, place: Sym, amount: u64, sign: i128, native: Option<(Sym, u64)>) {
         self.amount += sign * amount as i128;
@@ -100,11 +127,14 @@ impl Whole {
 
     pub fn result(&self) -> i128 { self.revenue - self.cost() }
 
-    pub fn holds(&self) -> i128 { self.capital.max(self.jobs) }
+    pub fn holds(&self) -> i128 { self.stock.max(self.jobs).max(self.shelf) }
 
     fn join(&mut self, other: &Whole) {
         self.purposes += other.purposes;
         self.revenue += other.revenue;
+        self.goods += other.goods;
+        self.services += other.services;
+        self.recovered += other.recovered;
         self.used += other.used;
         self.lost += other.lost;
         self.unexplained += other.unexplained;
@@ -113,12 +143,11 @@ impl Whole {
         self.full += other.full;
         self.idle += other.idle;
         self.capital += other.capital;
+        self.stock += other.stock;
         self.jobs += other.jobs;
-        self.waiting += other.waiting;
-        self.unknown_in += other.unknown_in;
-        self.unknown_out += other.unknown_out;
         self.stirred |= other.stirred;
         self.begun = first(self.begun, other.begun);
+        self.woke = first(self.woke, other.woke);
         for (unit, amount) in &other.operator { *self.operator.entry(*unit).or_insert(0) += amount; }
         for (unit, amount) in &other.unpriced { *self.unpriced.entry(*unit).or_insert(0) += amount; }
         for (mine, theirs) in [(&mut self.results, &other.results), (&mut self.claims, &other.claims)] {
@@ -146,6 +175,64 @@ impl Trips {
     }
 }
 
+impl<'a, 'b> Shelves<'a, 'b> {
+    fn new(scope: &'b Scope<'a>, sums: &[Sums], jobs: &'b BTreeSet<Sym>) -> Shelves<'a, 'b> {
+        let mut out = Shelves { scope, jobs, units: BTreeMap::new(), value: BTreeMap::new() };
+        for cell in 0..sums.len() {
+            let closing = sums[cell].closing();
+            let place = if scope.policy.pools == Pools::Entity { NONE } else { scope.own(cell as u32, 'p') };
+            if let Some(key) = out.at(cell as u32) {
+                *out.units.entry(key).or_insert(0) += closing;
+                out.value.entry((place, key.1)).or_insert((0, 0)).1 += closing;
+            } else if scope.spot(cell as u32) == Spot::Stock && !jobs.contains(&scope.own(cell as u32, 'l')) {
+                out.value.entry((place, scope.ware(scope.own(cell as u32, 'i')))).or_insert((0, 0)).0 += closing;
+            }
+        }
+        out
+    }
+
+    fn at(&self, cell: u32) -> Option<(Sym, Sym)> {
+        let place = self.scope.own(cell, 'p');
+        let shelf = matches!(self.scope.class(cell).code, "held:free" | "held:reserved") && self.scope.kind(cell) == Kind::Goods;
+        if shelf && !place.is_none() && !self.jobs.contains(&self.scope.own(cell, 'l')) { Some((place, self.scope.unit(cell))) } else { None }
+    }
+
+    fn passed(&self, m: &Move, nets: &mut Nets) {
+        let (from, to) = (self.at(m.from), self.at(m.to));
+        if from == to { return; }
+        for (key, sign) in [(from, -1i128), (to, 1i128)] { if let Some(key) = key { *nets.entry(key).or_insert(0) += sign * m.amount as i128; } }
+    }
+
+    fn worth(&self, nets: &Nets) -> i128 {
+        let mut total = 0;
+        for ((place, unit), brought) in nets {
+            let left = (*brought).min(self.units.get(&(*place, *unit)).copied().unwrap_or(0));
+            let pool = if self.scope.policy.pools == Pools::Entity { NONE } else { *place };
+            let (cost, units) = self.value.get(&(pool, *unit)).copied().unwrap_or((0, 0));
+            if left <= 0 || cost <= 0 || units < left { continue; }
+            total += tally::release(cost as u64, units as u64, left as u64).unwrap_or(0) as i128;
+        }
+        total
+    }
+}
+
+impl Told {
+    pub fn new() -> Told { Told { amount: 0, total: 0, claimed: 0, hoped: 0, refs: Refs::new(), bare: Refs::new() } }
+
+    fn add(&mut self, scope: &Scope, rank: usize, proven: bool, amount: i128) {
+        let inside = scope.inside(rank);
+        let (now, all) = if proven { (&mut self.amount, &mut self.total) } else { (&mut self.claimed, &mut self.hoped) };
+        *all += amount;
+        if !inside { return; }
+        *now += amount;
+        let size = amount.unsigned_abs().min(u64::MAX as u128) as u64;
+        self.refs.note(rank, size, scope.most);
+        if !proven { self.bare.note(rank, size, scope.most); }
+    }
+}
+
+pub fn proven(entry: &Entry, basis: Basis) -> bool { !entry.evidence.is_empty() && basis != Basis::Asserted }
+
 fn first(a: Option<u64>, b: Option<u64>) -> Option<u64> {
     match (a, b) { (Some(a), Some(b)) => Some(a.min(b)), (a, b) => a.or(b) }
 }
@@ -157,12 +244,13 @@ fn change(now: &Parts, before: &Parts) -> BTreeMap<u32, i128> {
     out
 }
 
-pub fn gather(scope: &Scope, registry: &Registry, tanks: &Tanks, rows: &[Row], shadows: &Shadows, opened: &Opened) -> Purposes {
+pub fn gather(scope: &Scope, registry: &Registry, tanks: &Tanks, sums: &[Sums], rows: &[Row], shadows: &Shadows, opened: &Opened) -> Purposes {
     let count = registry.rows.len() + 1;
     let of = |sym: Sym| registry.find(sym).unwrap_or(count - 1);
     let mut deeds: Vec<Deed> = Vec::new();
     for _ in 0..count { deeds.push(Deed::default()); }
     let mut trips = Trips::default();
+    let shelves = Shelves::new(scope, sums, &opened.jobs.now);
     for rank in 0..scope.order.len() {
         let entry = scope.entry(rank);
         let inside = scope.inside(rank);
@@ -173,7 +261,17 @@ pub fn gather(scope: &Scope, registry: &Registry, tanks: &Tanks, rows: &[Row], s
             let kind = scope.kind(m.to);
             let deed = &mut deeds[of(scope.whose(m.from, m.to, entry, 'q'))];
             deed.begun = first(deed.begun, Some(scope.time(rank)));
-            if !inside && kind != Kind::Metric { continue; }
+            if inside { deed.woke = first(deed.woke, Some(scope.time(rank))); }
+            if kind == Kind::Goods { shelves.passed(m, &mut deed.brought); }
+            if kind == Kind::Metric {
+                for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
+                    if scope.spot(cell) != Spot::End { continue; }
+                    deeds[of(scope.dim(cell, entry, 'q'))].told.entry(scope.unit(cell)).or_insert_with(Told::new)
+                        .add(scope, rank, scope.class(cell).code == "outcome:achieved" && proven(entry, m.basis), sign * m.amount as i128);
+                }
+                continue;
+            }
+            if !inside { continue; }
             for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
                 let class = scope.class(cell);
                 let earned = class.element == Element::Revenue;
@@ -182,8 +280,6 @@ pub fn gather(scope: &Scope, registry: &Registry, tanks: &Tanks, rows: &[Row], s
                 let item = if kind == Kind::Money { scope.dim(cell, entry, 'i') } else { NONE };
                 let line = deeds[of(scope.dim(cell, entry, 'q'))].lines.entry((scope.journal.classes[cell as usize], scope.detail(cell), scope.unit(cell), item))
                     .or_insert_with(Line::new);
-                line.total += sign * m.amount as i128;
-                if !inside { continue; }
                 line.add(scope, rank, scope.dim(cell, entry, 'p'), m.amount, sign, native[index]);
             }
             if kind == Kind::Money && scope.spot(m.to) == Spot::Job && scope.spot(m.from) != Spot::Job {
@@ -193,7 +289,9 @@ pub fn gather(scope: &Scope, registry: &Registry, tanks: &Tanks, rows: &[Row], s
                     .add(scope, rank, scope.dim(m.to, entry, 'p'), m.amount, 1, native[index]);
             }
             if kind == Kind::Goods && trips.arrives(scope, m) {
-                let slot = deeds[of(scope.dim(m.from, entry, 'q'))].moved.entry(scope.unit(m.to)).or_insert_with(|| (0, Refs::new()));
+                let deed = &mut deeds[of(scope.dim(m.from, entry, 'q'))];
+                deed.sent |= !opened.jobs.now.contains(&scope.own(m.to, 'l'));
+                let slot = deed.moved.entry(scope.unit(m.to)).or_insert_with(|| (0, Refs::new()));
                 slot.0 += m.amount as i128;
                 slot.1.note(rank, m.amount, scope.most);
             }
@@ -221,7 +319,8 @@ pub fn gather(scope: &Scope, registry: &Registry, tanks: &Tanks, rows: &[Row], s
         }
         for (mark, amount) in marks {
             let about = shadows.marks[mark as usize];
-            let deed = &mut deeds[of(if shop.lot.is_none() { shop.purpose } else { about.purpose })];
+            let owner = if about.carry == Carry::Unpriced { shadows.owners.get(&shop.lot).copied().unwrap_or(NONE) } else { about.purpose };
+            let deed = &mut deeds[of(if shop.lot.is_none() { shop.purpose } else { owner })];
             let mut refs = Refs::new();
             for ((class, _, unit, _), line) in &deed.lines {
                 let effort = if about.carry == Carry::Time { matches!(CHART[*class].code, "time:work" | "time:travel" | "time:wait") }
@@ -236,11 +335,19 @@ pub fn gather(scope: &Scope, registry: &Registry, tanks: &Tanks, rows: &[Row], s
     }
     for ((purpose, nature, unit), landed) in &shadows.landed { deeds[of(*purpose)].landed.push((*nature, *unit, landed.clone())); }
     for row in &opened.rows { deeds[of(row.purpose)].open.push(row.clone()); }
-    let owns: Vec<Whole> = deeds.iter().map(|deed| sum(scope, deed)).collect();
+    let mut owns: Vec<Whole> = deeds.iter().map(|deed| sum(scope, deed)).collect();
     let mut wholes = vec![Whole::default(); count];
+    let mut nets: Vec<Nets> = vec![Nets::new(); count];
     let above = |at: usize| if at + 1 == count { vec![at] } else { registry.path(at) };
-    for at in 0..count { for up in above(at) { wholes[up].join(&owns[at]); } }
-    for at in 0..count { if !deeds[at].moved.is_empty() { for up in above(at) { wholes[up].went = true; } } }
+    for at in 0..count {
+        owns[at].shelf = shelves.worth(&deeds[at].brought);
+        for up in above(at) {
+            wholes[up].join(&owns[at]);
+            wholes[up].went |= deeds[at].sent;
+            for (key, amount) in &deeds[at].brought { *nets[up].entry(*key).or_insert(0) += amount; }
+        }
+    }
+    for at in 0..count { wholes[at].shelf = shelves.worth(&nets[at]); }
     for row in rows {
         let from = above(of(row.origin.purpose));
         for path in &row.paths {
@@ -278,6 +385,7 @@ fn spending(scope: &Scope, row: &Row, deeds: &mut [Deed], of: &impl Fn(Sym) -> u
     if row.origin.unit != scope.credits { return; }
     let spender = of(row.origin.purpose);
     deeds[spender].put += row.opening + row.added;
+    deeds[spender].added += row.added;
     deeds[spender].paths.extend(row.paths.iter().cloned());
     for path in &row.paths {
         if path.way.class == NOTHING || CHART[path.way.class].element != Element::Expense { continue; }
@@ -288,12 +396,20 @@ fn spending(scope: &Scope, row: &Row, deeds: &mut [Deed], of: &impl Fn(Sym) -> u
 }
 
 pub fn sum(scope: &Scope, deed: &Deed) -> Whole {
-    let mut out = Whole { purposes: 1, begun: deed.begun, ..Whole::default() };
+    let mut out = Whole { purposes: 1, begun: deed.begun, woke: deed.woke, ..Whole::default() };
     for ((class, _, unit, _), line) in &deed.lines {
         let class = &CHART[*class];
         if line.amount != 0 { out.stirred = true; }
         match class.element {
-            Element::Revenue => out.revenue += line.amount,
+            Element::Revenue => {
+                out.revenue += line.amount;
+                match class.code {
+                    "revenue:goods" => out.goods += line.amount,
+                    "revenue:service" => out.services += line.amount,
+                    "revenue:recovery" => out.recovered += line.amount,
+                    _ => {}
+                }
+            }
             Element::Expense => match end(class) {
                 End::Sold => { out.used += line.amount; out.sold += line.amount; }
                 End::Lost | End::Wasted => out.lost += line.amount,
@@ -302,12 +418,6 @@ pub fn sum(scope: &Scope, deed: &Deed) -> Whole {
             },
             Element::Time => if matches!(class.code, "time:idle" | "time:offline") { out.idle += line.amount; } else { out.own += line.amount; },
             Element::Operator => if class.code == "operator:spent" { *out.operator.entry(*unit).or_insert(0) += line.amount; },
-            Element::Outcome => {
-                let kept = if class.code == "outcome:achieved" { &mut out.results } else { &mut out.claims };
-                let slot = kept.entry(*unit).or_insert((0, 0));
-                slot.0 += line.amount;
-                slot.1 += line.total;
-            }
             _ => {}
         }
     }
@@ -315,18 +425,21 @@ pub fn sum(scope: &Scope, deed: &Deed) -> Whole {
         if input.carry == Carry::Time { out.full += amount; }
         if input.carry == Carry::Unpriced && *amount != 0 { *out.unpriced.entry(input.unit).or_insert(0) += amount; }
     }
-    for path in &deed.paths { if path.way.end == End::Held { out.capital += path.amount; } }
-    for row in &deed.open {
-        if row.unit != scope.credits { continue; }
-        if row.what == "work-in-progress" { out.jobs += row.amount; }
-        match row.side {
-            "unknown-in" => out.unknown_in += row.amount,
-            "unknown-out" => out.unknown_out += row.amount,
-            "owed-to-us" => out.waiting += row.amount,
-            _ => {}
-        }
+    for (unit, told) in &deed.told {
+        out.stirred |= told.amount != 0 || told.claimed != 0;
+        out.results.insert(*unit, (told.amount, told.total));
+        out.claims.insert(*unit, (told.claimed, told.hoped));
     }
-    out.stirred |= deed.put != 0 || !deed.moved.is_empty() || !deed.landed.is_empty() || !deed.open.is_empty();
+    for path in &deed.paths {
+        if path.way.end != End::Held { out.stirred |= path.amount != 0; continue; }
+        out.capital += path.amount;
+        if path.way.class != NOTHING && matches!(CHART[path.way.class].code, "asset:stock" | "asset:wip") { out.stock += path.amount; }
+    }
+    for row in &deed.open {
+        if row.unit == scope.credits && row.what == "work-in-progress" { out.jobs += row.amount; }
+        out.stirred |= row.since > scope.policy.period.from;
+    }
+    out.stirred |= deed.added != 0 || !deed.moved.is_empty() || !deed.landed.is_empty() || !deed.into.is_empty();
     out
 }
 

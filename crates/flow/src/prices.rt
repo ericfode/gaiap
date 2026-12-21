@@ -1,0 +1,125 @@
+use std::collections::BTreeMap;
+use ledger::policy::Policy;
+use ledger::write::big;
+use wire::{J, obj, s};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Side {
+    Bid,
+    Ask,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Level<'a> {
+    pub side: Side,
+    pub place: &'a str,
+    pub price: u64,
+    pub depth: u64,
+    pub at: u64,
+}
+
+pub struct Prices<'a> {
+    fresh: u64,
+    levels: Vec<Level<'a>>,
+    left: Vec<u64>,
+    by: BTreeMap<(&'a str, Side), BTreeMap<&'a str, BTreeMap<u64, Vec<usize>>>>,
+}
+
+pub struct Cheaper<'a> {
+    pub units: u64,
+    pub saved: i128,
+    pub best: Level<'a>,
+}
+
+impl Side {
+    fn named(text: &str) -> Option<Side> { match text { "bid" => Some(Side::Bid), "ask" => Some(Side::Ask), _ => None } }
+
+    pub fn name(self) -> &'static str { match self { Side::Bid => "bid", Side::Ask => "ask" } }
+}
+
+impl Level<'_> {
+    pub fn row(&self) -> J {
+        obj(vec![("side", s(self.side.name())), ("place", s(self.place)), ("price", big(self.price as i128)), ("depth", big(self.depth as i128)),
+            ("atMs", big(self.at as i128))])
+    }
+}
+
+impl<'a> Prices<'a> {
+    pub fn new(policy: &'a Policy) -> Prices<'a> {
+        let mut out = Prices { fresh: policy.limits.fresh, levels: Vec::new(), left: Vec::new(), by: BTreeMap::new() };
+        for quote in &policy.quotes {
+            let (Some(side), Some(depth)) = (Side::named(&quote.side), quote.depth) else { continue };
+            if depth == 0 || quote.at > policy.period.known { continue; }
+            out.by.entry((quote.item.as_str(), side)).or_default().entry(quote.place.as_str()).or_default().entry(quote.at).or_default().push(out.levels.len());
+            out.levels.push(Level { side, place: quote.place.as_str(), price: quote.price, depth, at: quote.at });
+            out.left.push(depth);
+        }
+        out
+    }
+
+    fn near(&self, item: &str, side: Side, place: Option<&str>, at: u64) -> Vec<usize> {
+        let mut out = Vec::new();
+        for (spot, times) in self.by.get(&(item, side)).into_iter().flatten() {
+            if place.is_some_and(|wanted| wanted != *spot) { continue; }
+            let before = times.range(..=at).next_back();
+            let after = times.range(at..).next();
+            let nearest = match (before, after) {
+                (Some(old), Some(new)) => if at - old.0 <= new.0 - at { old } else { new },
+                (Some(one), None) | (None, Some(one)) => one,
+                (None, None) => continue,
+            };
+            if nearest.0.abs_diff(at) <= self.fresh { out.extend(nearest.1.iter().copied()); }
+        }
+        let level = |index: &usize| &self.levels[*index];
+        if side == Side::Bid { out.sort_by(|a, b| (level(b).price, level(a).place, *a).cmp(&(level(a).price, level(b).place, *b))); }
+        else { out.sort_by(|a, b| (level(a).price, level(a).place, *a).cmp(&(level(b).price, level(b).place, *b))); }
+        out
+    }
+
+    pub fn best(&self, item: &str, side: Side, at: u64) -> Option<Level<'a>> {
+        self.near(item, side, None, at).first().map(|index| self.levels[*index])
+    }
+
+    pub fn cost(&self, item: &str, at: u64, units: u64) -> Option<i128> {
+        let mut rest = units;
+        let mut total = 0i128;
+        for index in self.near(item, Side::Ask, None, at) {
+            let level = &self.levels[index];
+            let part = level.depth.min(rest);
+            rest -= part;
+            total += part as i128 * level.price as i128;
+        }
+        if rest > 0 { None } else { Some(total) }
+    }
+
+    pub fn sale(&mut self, item: &str, place: &str, at: u64, units: u64) -> Option<i128> {
+        let mut rest = units;
+        let mut total = 0i128;
+        for index in self.near(item, Side::Bid, Some(place), at) {
+            let part = self.left[index].min(rest);
+            self.left[index] -= part;
+            rest -= part;
+            total += part as i128 * self.levels[index].price as i128;
+        }
+        if rest > 0 { None } else { Some(total) }
+    }
+
+    pub fn cheaper(&mut self, item: &str, at: u64, cost: u64, units: u64) -> Option<Cheaper<'a>> {
+        let mut out: Option<Cheaper<'a>> = None;
+        let mut rest = units;
+        for index in self.near(item, Side::Ask, None, at) {
+            let level = self.levels[index];
+            if level.price as u128 * units as u128 >= cost as u128 { break; }
+            let part = self.left[index].min(rest);
+            if part == 0 { continue; }
+            self.left[index] -= part;
+            rest -= part;
+            let found = out.get_or_insert(Cheaper { units: 0, saved: 0, best: level });
+            found.units += part;
+            found.saved -= part as i128 * level.price as i128;
+        }
+        let mut found = out?;
+        found.saved += tally::release(cost, units, found.units)? as i128;
+        if found.saved > 0 { Some(found) } else { None }
+    }
+}

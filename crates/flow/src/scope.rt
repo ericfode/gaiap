@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{CHART, Class, Element};
 use ledger::model::{BASES, Dims, Entry, Journal, Move, NONE, Sym, require};
 use ledger::policy::{Policy, Purpose};
@@ -77,7 +77,16 @@ fn effort(journal: &Journal, entry: &Entry) -> bool {
     entry.moves.iter().all(|m| matches!(journal.class(m.to).element, Element::Time | Element::Operator))
 }
 
-pub fn prepare(journal: &mut Journal) { for (_, own) in SHARED { journal.names.intern(own); } }
+pub fn prepare(journal: &mut Journal) {
+    for (_, own) in SHARED { journal.names.intern(own); }
+    let units: BTreeSet<Sym> = journal.cells.iter().map(|cell| cell.unit).collect();
+    for unit in units {
+        let text = journal.text(unit).to_string();
+        let Some(name) = text.strip_prefix("item:").or_else(|| text.strip_prefix("unpriced:")) else { continue };
+        journal.names.intern(name);
+        journal.names.intern(&format!("item:{name}"));
+    }
+}
 
 pub fn generated(id: &str) -> bool {
     match id.rsplit_once("/r") {
@@ -145,13 +154,13 @@ fn head(journal: &Journal, entry: &Entry, heads: &BTreeMap<Sym, Sym>) -> Sym {
 impl<'a> Scope<'a> {
     pub fn new(journal: &'a Journal, policy: &'a Policy, most: usize) -> R<Scope<'a>> {
         require(journal.entity == policy.entity, "The journal and the policy name different entities")?;
-        let mut timed: Vec<(u64, bool, u32)> = Vec::new();
+        let mut timed: Vec<(u64, bool, &str, u32)> = Vec::new();
         let mut heads: BTreeMap<Sym, Sym> = BTreeMap::new();
         let mut later: BTreeMap<Sym, Vec<u32>> = BTreeMap::new();
         for at in 0..journal.entries.len() {
             let entry = &journal.entries[at];
             if !journal.visible(entry, policy.period.to, policy.period.known)? { continue; }
-            if entry.corrects.is_none() { timed.push((entry.effective.unwrap_or(0), !effort(journal, entry), at as u32)); continue; }
+            if entry.corrects.is_none() { timed.push((entry.effective.unwrap_or(0), !effort(journal, entry), journal.text(entry.id), at as u32)); continue; }
             let first = head(journal, entry, &heads);
             heads.insert(entry.id, first);
             later.entry(first).or_default().push(at as u32);
@@ -160,7 +169,7 @@ impl<'a> Scope<'a> {
         let raw = journal.entries.len();
         let (mut order, mut folded, mut chains) = (Vec::new(), Vec::new(), BTreeMap::new());
         let (mut start, mut corrections) = (0, 0);
-        for (time, _, at) in timed {
+        for (time, _, _, at) in timed {
             let inside = time > policy.period.from;
             if !inside { start += 1; }
             let more = later.remove(&journal.entries[at as usize].id);

@@ -61,6 +61,7 @@ pub struct Shadows<'a, 'b> {
     drawn: BTreeMap<usize, u64>,
     now: u64,
     fresh: BTreeMap<Shop, Balance>,
+    pub owners: BTreeMap<Sym, Sym>,
 }
 
 struct Taker {
@@ -91,7 +92,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
         Shadows { scope, tanks, lots, jobs, shelves, marks: Vec::new(), by: BTreeMap::new(), with: vec![Vec::new(); count],
             early: Vec::new(), shops: BTreeMap::new(), shut: BTreeMap::new(), seen: vec![BTreeMap::new(); count],
             landed: BTreeMap::new(), bases: BTreeMap::new(), opened: BTreeSet::new(), given: BTreeMap::new(), drawn: BTreeMap::new(),
-            now: 0, fresh: BTreeMap::new() }
+            now: 0, fresh: BTreeMap::new(), owners: BTreeMap::new() }
     }
 
     pub fn turn(&mut self) {
@@ -134,8 +135,11 @@ impl<'a, 'b> Shadows<'a, 'b> {
             if right == Spot::Stock && !scope.counted { self.billed(entry, m.to); }
             return Ok(());
         }
-        let mut parts = if goods && left == Spot::End && feeds(scope, m.from) { self.recall(entry, m.from, step.amount) }
-            else if step.from != NO { self.release(step) } else { Vec::new() };
+        let eaten = if goods && left == Spot::End { self.eater(entry, m.from, m.from) } else { None };
+        let mut parts = match eaten {
+            Some(shop) => self.recall(shop, scope.unit(m.from), step.amount),
+            None => if step.from != NO { self.release(step) } else { Vec::new() },
+        };
         if let Some(shop) = self.source(entry, step.index) {
             self.open(entry, shop)?;
             if let Some(more) = self.given.remove(&step.index) { plus(&mut parts, &more)?; }
@@ -143,7 +147,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
         if goods && left == Spot::Outside {
             let nature = nature(scope.class(m.from), right);
             let purpose = scope.whose(m.from, m.to, entry, 'q');
-            let through = nature == Nature::Made && parts.iter().any(|p| self.marks[p.0 as usize].carry == Carry::Unpriced);
+            let through = wins(scope, m.from) && parts.iter().any(|p| self.marks[p.0 as usize].carry == Carry::Unpriced);
             let free = if through { 0 } else if scope.counted { self.blank(entry, step) } else if priced(scope, entry, scope.unit(m.to)) { 0 } else { step.amount };
             if right == Spot::Goods { self.land(step, (purpose, nature, scope.unit(m.to)), 1, free, &parts); }
             if free > 0 {
@@ -165,8 +169,8 @@ impl<'a, 'b> Shadows<'a, 'b> {
         let scope = self.scope;
         let entry = scope.entry(step.rank);
         let m = &entry.moves[step.index];
-        if feeds(scope, m.to) {
-            let shop = self.shop(scope.own(m.to, 'l'), scope.whose(m.to, m.from, entry, 'q'));
+        if let Some(shop) = self.eater(entry, m.to, m.from) {
+            if !shop.lot.is_none() { self.owners.insert(shop.lot, scope.whose(m.to, m.from, entry, 'q')); }
             for (mark, amount) in parts { self.credit(shop, *mark, *amount as i128); }
         } else if step.to == NO {
             let shop = Shop { lot: NONE, purpose: scope.whose(m.to, m.from, entry, 'q') };
@@ -190,6 +194,8 @@ impl<'a, 'b> Shadows<'a, 'b> {
         let (left, right) = (self.scope.spot(m.from), self.scope.spot(m.to));
         if self.tanks.of[m.from as usize] == self.tanks.of[m.to as usize] { return None; }
         if right == Spot::Goods && matches!(left, Spot::Goods | Spot::Outside) {
+            let still = if left == Spot::Goods { matches!(self.scope.class(m.from).code, "held:reserved" | "held:job") } else { !wins(self.scope, m.from) };
+            if still && self.lots.contains(&self.scope.dim(m.from, entry, 'l')) { return None; }
             return Some(self.shop(self.scope.dim(m.from, entry, 'l'), self.scope.dim(m.from, entry, 'q')));
         }
         if left == Spot::Job && matches!(right, Spot::End | Spot::Plant | Spot::Job) {
@@ -212,9 +218,18 @@ impl<'a, 'b> Shadows<'a, 'b> {
         out
     }
 
-    fn recall(&mut self, entry: &Entry, from: u32, amount: u64) -> Parts {
-        let unit = self.scope.unit(from);
-        let shop = self.shop(self.scope.own(from, 'l'), self.scope.whose(from, from, entry, 'q'));
+    fn eater(&self, entry: &Entry, cell: u32, other: u32) -> Option<Shop> {
+        let scope = self.scope;
+        let lot = scope.own(cell, 'l');
+        if feeds(scope, cell) { return Some(self.shop(lot, scope.whose(cell, other, entry, 'q'))); }
+        if scope.class(cell).code != "out:used" || scope.kind(cell) != Kind::Goods || !self.lots.contains(&lot) { return None; }
+        let unit = scope.unit(cell);
+        let spent = entry.moves.iter().any(|m| scope.money(m.to) && scope.spot(m.from) == Spot::Stock && scope.spot(m.to) == Spot::End
+            && scope.ware(scope.own(m.from, 'i')) == unit);
+        if spent { None } else { Some(Shop { lot, purpose: NONE }) }
+    }
+
+    fn recall(&mut self, shop: Shop, unit: Sym, amount: u64) -> Parts {
         let mut out = Vec::new();
         let mut left = amount as i128;
         if let Some(balance) = self.shops.get_mut(&shop) {

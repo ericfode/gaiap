@@ -1,0 +1,268 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::{Entry, Sym};
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::native::natives;
+use crate::prices::Prices;
+use crate::purposes::{Purposes, proven};
+use crate::refs::Refs;
+use crate::scope::{Registry, Scope, item};
+use crate::shadows::Carry;
+use crate::totals::Root;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Doubt {
+    Receipt,
+    Payment,
+    Missing,
+    Unpriced,
+    Unproven,
+    Stranger,
+    Friend,
+}
+
+#[derive(Debug, Clone)]
+pub struct Gap {
+    pub low: Option<i128>,
+    pub high: i128,
+    pub refs: Refs,
+}
+
+pub type Gaps = BTreeMap<Doubt, Gap>;
+
+#[derive(Debug, Clone)]
+pub struct Deals {
+    pub amount: i128,
+    pub cases: usize,
+    pub refs: Refs,
+}
+
+pub struct Found {
+    pub gaps: Vec<Gaps>,
+    pub strangers: BTreeMap<Sym, Deals>,
+    pub bare: Deals,
+}
+
+struct Finder<'a, 'b> {
+    scope: &'b Scope<'a>,
+    registry: &'b Registry<'a>,
+    parties: BTreeMap<&'a str, &'a str>,
+    found: Found,
+}
+
+type Effect = BTreeMap<usize, i128>;
+
+impl Doubt {
+    pub fn name(self) -> &'static str {
+        match self {
+            Doubt::Receipt => "unexplained-receipt",
+            Doubt::Payment => "unexplained-payment",
+            Doubt::Missing => "missing-goods",
+            Doubt::Unpriced => "unpriced-input",
+            Doubt::Unproven => "no-evidence",
+            Doubt::Stranger => "unknown-party",
+            Doubt::Friend => "friend-price",
+        }
+    }
+}
+
+impl Gap {
+    fn new() -> Gap { Gap { low: Some(0), high: 0, refs: Refs::new() } }
+
+    pub fn size(&self) -> i128 { match self.low { None => i128::MAX, Some(low) => low.abs().max(self.high) } }
+
+    pub fn open(&self) -> bool { self.low != Some(0) || self.high != 0 }
+}
+
+impl Deals {
+    fn new() -> Deals { Deals { amount: 0, cases: 0, refs: Refs::new() } }
+
+    fn add(&mut self, scope: &Scope, rank: usize, amount: i128) {
+        self.amount += amount;
+        self.cases += 1;
+        self.refs.note(rank, amount.min(u64::MAX as i128) as u64, scope.most);
+    }
+}
+
+pub fn earns(scope: &Scope, cell: u32) -> bool { matches!(scope.class(cell).element, Element::Revenue | Element::Expense) }
+
+pub fn parties<'a>(scope: &Scope<'a>) -> BTreeMap<&'a str, &'a str> { scope.policy.parties.iter().map(|p| (p.id.as_str(), p.kind.as_str())).collect() }
+
+pub fn range(result: i128, gaps: &Gaps) -> (Option<i128>, i128) {
+    let mut low = Some(result);
+    let mut high = result;
+    for gap in gaps.values() {
+        low = match (low, gap.low) { (Some(sum), Some(part)) => Some(sum + part), _ => None };
+        high += gap.high;
+    }
+    (low, high)
+}
+
+pub fn row(scope: &Scope, result: i128, gaps: &Gaps) -> J {
+    let bound = |amount: Option<i128>| match amount { Some(amount) => big(amount), None => J::Null };
+    let (low, high) = range(result, gaps);
+    let mut open: Vec<(&Doubt, &Gap)> = gaps.iter().filter(|gap| gap.1.open()).collect();
+    open.sort_by(|a, b| b.1.size().cmp(&a.1.size()).then(a.0.cmp(b.0)));
+    obj(vec![("low", bound(low)), ("high", big(high)), ("gaps", J::Arr(open.iter().map(|(doubt, gap)| {
+        let mut out = vec![("what", s(doubt.name())), ("low", bound(gap.low)), ("high", big(gap.high))];
+        out.extend(gap.refs.shown(scope));
+        obj(out)
+    }).collect()))])
+}
+
+pub fn gather<'a>(scope: &Scope<'a>, registry: &Registry<'a>, roots: &[Root], all: &Purposes, prices: &mut Prices<'a>) -> Found {
+    let count = registry.rows.len() + 1;
+    let found = Found { gaps: vec![Gaps::new(); count], strangers: BTreeMap::new(), bare: Deals::new() };
+    let mut finder = Finder { scope, registry, parties: parties(scope), found };
+    finder.roots(roots);
+    for rank in scope.start..scope.order.len() {
+        let entry = scope.entry(rank);
+        if entry.moves.iter().any(|m| scope.money(m.to) && (earns(scope, m.from) || earns(scope, m.to))) { finder.weigh(rank, entry, prices); }
+    }
+    finder.unpriced(all, prices);
+    finder.found
+}
+
+impl<'a> Finder<'a, '_> {
+    fn above(&self, at: usize) -> Vec<usize> { if at + 1 == self.found.gaps.len() { vec![at] } else { self.registry.path(at) } }
+
+    fn of(&self, sym: Sym) -> usize { self.registry.find(sym).unwrap_or(self.registry.rows.len()) }
+
+    fn kind(&self, party: Sym) -> &'a str { self.parties.get(self.scope.text(party)).copied().unwrap_or("unknown") }
+
+    fn push(&mut self, at: usize, doubt: Doubt, low: Option<i128>, high: i128, rank: usize) {
+        let scope = self.scope;
+        let gap = self.found.gaps[at].entry(doubt).or_insert_with(Gap::new);
+        gap.low = match (gap.low, low) { (Some(sum), Some(part)) => Some(sum + part), _ => None };
+        gap.high += high;
+        let size = low.map(|low| low.abs().max(high)).unwrap_or(high).min(u64::MAX as i128) as u64;
+        gap.refs.note(rank, size, scope.most);
+    }
+
+    fn roots(&mut self, roots: &[Root]) {
+        for root in roots {
+            if root.closing == 0 || !self.scope.inside(root.rank) { continue; }
+            let doubt = if !root.outward { Doubt::Receipt } else if root.at.item.is_none() { Doubt::Payment } else { Doubt::Missing };
+            let (low, high) = if root.outward { (-root.closing, 0) } else { (0, root.closing) };
+            for up in self.above(self.of(root.at.purpose)) { self.push(up, doubt, Some(low), high, root.rank); }
+        }
+    }
+
+    fn effect(&self, entry: &Entry, picks: impl Fn(usize) -> bool) -> Effect {
+        let scope = self.scope;
+        let mut out = Effect::new();
+        for index in 0..entry.moves.len() {
+            let m = &entry.moves[index];
+            if !scope.money(m.to) || !picks(index) { continue; }
+            for (cell, sign) in [(m.from, 1i128), (m.to, -1i128)] {
+                if earns(scope, cell) { *out.entry(self.of(scope.dim(cell, entry, 'q'))).or_insert(0) += sign * m.amount as i128; }
+            }
+        }
+        out
+    }
+
+    fn spread(&mut self, doubt: Doubt, effect: &Effect, rank: usize, both: bool) {
+        let mut sums = Effect::new();
+        for (at, amount) in effect { for up in self.above(*at) { *sums.entry(up).or_insert(0) += amount; } }
+        for (up, amount) in sums {
+            let (low, high) = ((-amount).min(0), if both { (-amount).max(0) } else { 0 });
+            if low != 0 || high != 0 { self.push(up, doubt, Some(low), high, rank); }
+        }
+    }
+
+    fn size(&self, entry: &Entry) -> i128 {
+        let scope = self.scope;
+        let (mut earned, mut spent) = (0i128, 0i128);
+        for m in &entry.moves {
+            if !scope.money(m.to) { continue; }
+            for (cell, sign) in [(m.from, 1i128), (m.to, -1i128)] {
+                match scope.class(cell).element {
+                    Element::Revenue => earned += sign * m.amount as i128,
+                    Element::Expense => spent -= sign * m.amount as i128,
+                    _ => {}
+                }
+            }
+        }
+        earned.abs().max(spent.abs())
+    }
+
+    fn weigh(&mut self, rank: usize, entry: &Entry, prices: &mut Prices<'a>) {
+        let scope = self.scope;
+        let bare = entry.evidence.is_empty();
+        if bare || entry.moves.iter().any(|m| !proven(entry, m.basis)) {
+            let effect = self.effect(entry, |index| bare || !proven(entry, entry.moves[index].basis));
+            if effect.values().any(|amount| *amount != 0) {
+                self.found.bare.add(scope, rank, self.size(entry));
+                self.spread(Doubt::Unproven, &effect, rank, true);
+                return;
+            }
+        }
+        let mut stranger = None;
+        let mut friends = Vec::new();
+        for index in 0..entry.moves.len() {
+            let m = &entry.moves[index];
+            if !scope.money(m.to) { continue; }
+            for cell in [m.from, m.to] {
+                if !earns(scope, cell) { continue; }
+                let party = scope.dim(cell, entry, 'w');
+                let earned = scope.class(cell).element == Element::Revenue;
+                if party.is_none() && !earned { continue; }
+                match self.kind(party) {
+                    "unknown" => stranger = stranger.or(Some(party)),
+                    "self" | "member" | "related" => if earned { friends.push(index); },
+                    _ => {}
+                }
+            }
+        }
+        if let Some(party) = stranger {
+            let size = self.size(entry);
+            self.found.strangers.entry(party).or_insert_with(Deals::new).add(scope, rank, size);
+            let effect = self.effect(entry, |_| true);
+            return self.spread(Doubt::Stranger, &effect, rank, true);
+        }
+        if friends.is_empty() { return; }
+        match self.friendly(rank, entry, &friends, prices) {
+            Some(effect) => self.spread(Doubt::Friend, &effect, rank, false),
+            None => {
+                let effect = self.effect(entry, |_| true);
+                self.spread(Doubt::Friend, &effect, rank, false);
+            }
+        }
+    }
+
+    fn friendly(&self, rank: usize, entry: &Entry, friends: &[usize], prices: &mut Prices<'a>) -> Option<Effect> {
+        let scope = self.scope;
+        let native = natives(scope, entry);
+        let mut out = Effect::new();
+        for index in friends {
+            let m = &entry.moves[*index];
+            if scope.class(m.from).code != "revenue:goods" { return None; }
+            let (unit, units) = native[*index]?;
+            let fair = prices.sale(item(scope.text(unit))?, scope.text(scope.dim(m.from, entry, 'p')), scope.time(rank), units)?;
+            *out.entry(self.of(scope.dim(m.from, entry, 'q'))).or_insert(0) += (m.amount as i128 - fair).max(0);
+        }
+        Some(out)
+    }
+
+    fn unpriced(&mut self, all: &Purposes, prices: &Prices) {
+        let scope = self.scope;
+        for at in 0..all.wholes.len() {
+            for (unit, amount) in &all.wholes[at].unpriced {
+                if *amount <= 0 { continue; }
+                let units = (*amount).min(u64::MAX as i128) as u64;
+                let cost = item(scope.text(*unit)).and_then(|item| prices.cost(item, scope.policy.period.to, units));
+                let gap = self.found.gaps[at].entry(Doubt::Unpriced).or_insert_with(Gap::new);
+                gap.low = match (gap.low, cost) { (Some(sum), Some(cost)) => Some(sum - cost), _ => None };
+            }
+        }
+        for at in 0..all.deeds.len() {
+            for (input, (_, refs)) in &all.deeds[at].inputs {
+                if input.carry != Carry::Unpriced { continue; }
+                for up in self.above(at) {
+                    if let Some(gap) = self.found.gaps[up].get_mut(&Doubt::Unpriced) { gap.refs.join(refs, scope.most); }
+                }
+            }
+        }
+    }
+}

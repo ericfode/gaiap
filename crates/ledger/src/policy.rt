@@ -16,6 +16,13 @@ pub enum Pools {
 }
 
 #[derive(Debug, Clone)]
+pub struct Limits {
+    pub fresh: u64,
+    pub idle: u64,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone)]
 pub struct Goal {
     pub metric: String,
     pub amount: u64,
@@ -79,6 +86,7 @@ pub struct Policy {
     pub prior: Option<Period>,
     pub pools: Pools,
     pub materiality: u64,
+    pub limits: Limits,
     pub purposes: Vec<Purpose>,
     pub places: Vec<Place>,
     pub parties: Vec<Party>,
@@ -91,11 +99,12 @@ pub struct Policy {
 pub const AIMS: [&str; 8] = ["earn", "make", "move", "build", "defend", "serve", "explore", "support"];
 pub const LEVELS: [&str; 4] = ["initiative", "project", "order", "standing"];
 pub const STATES: [&str; 3] = ["active", "paused", "closed"];
-pub const PARTIES: [&str; 6] = ["self", "member", "related", "independent", "autonomous", "authority"];
+pub const PARTIES: [&str; 7] = ["self", "member", "related", "independent", "autonomous", "authority", "unknown"];
+pub const DAY: u64 = 86_400_000;
 
 pub fn read(text: &str) -> R<Policy> {
     let row = parse(text)?;
-    row.only(&["format", "entity", "period", "prior", "pools", "materiality", "purposes", "places", "parties", "uses",
+    row.only(&["format", "entity", "period", "prior", "pools", "materiality", "limits", "purposes", "places", "parties", "uses",
         "quotes", "baseline", "public"])?;
     require(row.at("format")?.text()? == "gaiap-policy/1", "Unknown policy version")?;
     let mut purposes = Vec::new();
@@ -148,10 +157,22 @@ pub fn read(text: &str) -> R<Policy> {
     let prior = match row.get("prior") { Some(v) if !v.is_null() => Some(period(v)?), _ => None };
     let materiality = match row.get("materiality") { Some(v) => natural(v)?, None => 0 };
     let policy = Policy { entity: word(&row, "entity")?, period: period(row.at("period")?)?, prior, pools, materiality,
-        purposes, places, parties, uses, quotes,
+        limits: limits(row.get("limits"))?, purposes, places, parties, uses, quotes,
         baseline: row.get("baseline").cloned().unwrap_or(J::Null), public: row.get("public").cloned().unwrap_or(J::Null) };
     policy.acyclic()?;
     Ok(policy)
+}
+
+fn limits(row: Option<&J>) -> R<Limits> {
+    let usual = Limits { fresh: DAY, idle: 7 * DAY, reason: None };
+    let row = match row { Some(v) if !v.is_null() => v, _ => return Ok(usual) };
+    row.only(&["freshMs", "idleMs", "reason"])?;
+    let time = |key: &str, usual: u64| match row.get(key) { Some(v) if !v.is_null() => natural(v), _ => Ok(usual) };
+    let reason = match row.get("reason") { Some(v) if !v.is_null() => Some(v.text()?.to_string()), _ => None };
+    let out = Limits { fresh: time("freshMs", usual.fresh)?, idle: time("idleMs", usual.idle)?, reason };
+    require(out.idle <= 30 * DAY, "An open item may not rest longer than 30 days")?;
+    require(out.idle <= 7 * DAY || out.reason.is_some(), "A rest longer than 7 days needs a reason")?;
+    Ok(out)
 }
 
 fn revisions(p: &J) -> R<Vec<Revision>> {

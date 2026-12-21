@@ -9,9 +9,11 @@ use crate::authority;
 use crate::books::Books;
 use crate::engine::{Tanks, run};
 use crate::findings::{Finder, spending};
+use crate::gaps::{self, parties};
 use crate::graph;
 use crate::open;
 use crate::pilots;
+use crate::prices::Prices;
 use crate::purposes::{self, Purposes};
 use crate::refs::name;
 use crate::scope::{Registry, Scope};
@@ -51,10 +53,13 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
     let (origins, count) = spending::list(scope, &rows, limits.origins, limits.ends);
     let registry = Registry::new(scope)?;
     let opened = open::find(scope, &totals.roots, &sums);
-    let all = purposes::gather(scope, &registry, &tanks, &rows, &books.shadows, &opened);
+    let all = purposes::gather(scope, &registry, &tanks, &sums, &rows, &books.shadows, &opened);
+    let gaps = gaps::gather(scope, &registry, &totals.roots, &all, &mut Prices::new(scope.policy));
+    let verdicts = acts::verdicts(scope, &registry, &all, &gaps.gaps);
     let mandates = authority::review(scope, &registry, &opened.rows);
     let crew = pilots::gather(scope);
-    let finder = Finder { scope, registry: &registry, sums: &sums, totals: &totals, rows: &rows, all: &all, mandates: &mandates, opened: &opened, crew: &crew, spending: spending(scope) };
+    let finder = Finder { scope, registry: &registry, sums: &sums, totals: &totals, rows: &rows, all: &all, mandates: &mandates, opened: &opened, crew: &crew,
+        spending: spending(scope), gaps: &gaps, verdicts: &verdicts };
     let (findings, found) = finder.rank(finder.find(), limits.findings);
     let mut checks = totals.checks();
     let mut full: BTreeMap<Sym, (i128, i128)> = BTreeMap::new();
@@ -71,7 +76,7 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
         ("pools", s(if scope.policy.pools == Pools::Entity { "entity" } else { "place" })),
         ("entries", big((scope.order.len() - scope.start + scope.corrections) as i128)), ("corrections", big(scope.corrections as i128)),
         ("nodes", graph.nodes), ("edges", graph.edges), ("sources", totals.list(Side::Source)), ("ends", totals.list(Side::End)),
-        ("origins", origins), ("purposes", acts::list(scope, &registry, &all, &mandates, limits)), ("pilots", pilots::list(scope, &crew)),
+        ("origins", origins), ("purposes", acts::list(scope, &registry, &all, &gaps.gaps, &verdicts, &mandates, limits)), ("pilots", pilots::list(scope, &crew)),
         ("findings", findings), ("attributed", attributed(scope, &all)),
         ("checks", J::Arr(checks.iter().map(Check::row).collect())),
         ("detail", obj(vec![("refs", limit(limits.refs)), ("edges", obj(vec![("keeps", s(graph.level)), ("shown", n(graph.shown as i128)),
@@ -82,13 +87,15 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
 
 fn attributed(scope: &Scope, all: &Purposes) -> J {
     let (mut sales, mut named) = (0, 0);
+    let parties = parties(scope);
     for rank in scope.start..scope.order.len() {
         let entry = scope.entry(rank);
         for m in &entry.moves {
             for (cell, sign) in [(m.from, 1i128), (m.to, -1i128)] {
                 if !matches!(scope.class(cell).code, "revenue:goods" | "revenue:service") { continue; }
                 sales += sign * m.amount as i128;
-                if !scope.whose(m.from, m.to, entry, 'w').is_none() { named += sign * m.amount as i128; }
+                let known = parties.get(scope.text(scope.whose(m.from, m.to, entry, 'w'))).is_some_and(|kind| *kind != "unknown");
+                if known { named += sign * m.amount as i128; }
             }
         }
     }
