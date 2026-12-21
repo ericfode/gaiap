@@ -1,7 +1,7 @@
 from Rattle.tally.specs.Pools use Allowed, Pool, Runs, Step, final, issue, issued, receive, received, stepped
-from Rattle.tally.specs.Shares use released
+from Rattle.tally.specs.Shares use IsNearest, released
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
-from native.Nat use div-eq_of_lt-le, div-mul-le_self, div-zero, le-div_iff_mul-le, mul-le-mul_right
+from native.Nat use div-add-mod', div-eq_of_lt-le, div-mul-le_self, div-zero, le-div_iff_mul-le, mod-lt, mul-le-mul_right
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, ◌≡◌
@@ -17,6 +17,12 @@ released-whole cost stock some = div-eq_of_lt-le stock omega omega
 pub released-bounded : (cost stock out : ℕ) → 0 < stock → out ≤ stock → released cost stock out ≤ cost
 released-bounded cost stock out some within =
     omega (released-grows cost stock out stock within, released-whole cost stock some)
+
+pub released-near : (cost stock out : ℕ) → 0 < stock → IsNearest (released cost stock out) stock (out * cost)
+released-near cost stock out some =
+    let whole = div-add-mod' (stock / 2 + out * cost) stock in
+    let left = mod-lt (stock / 2 + out * cost) some in
+    (omega, omega)
 
 pub released-turned : (cost stock out : ℕ) → released cost stock out ≡ released out stock cost
 released-turned cost stock out =
