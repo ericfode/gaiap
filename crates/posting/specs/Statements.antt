@@ -1,26 +1,23 @@
 from Rattle.posting.specs.Boundaries use within
-from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use Bool, false, true, ℤ, ◌&&◌
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleGenerated.Prelude use Bool, cond, eqb, pos, true, ℤ, ◌&&◌, ◌+ℤ◌
 from RattleIntegers.Integer use neg_ℤ
-from std.List use List
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
 
-pub data Class : Type 0 where
-  asset : Class
-  liability : Class
-  equity : Class
-  revenue : Class
-  expense : Class
+abbrev pub added : (value : ℕ → ℤ) → List ℕ → ℤ
+added _ [] = pos 0
+added value (line ∷ lines) = value line +ℤ added value lines
 
-abbrev pub is : Class → Class → Bool
-is asset asset = true
-is liability liability = true
-is equity equity = true
-is revenue revenue = true
-is expense expense = true
-is _ _ = false
+abbrev pub times : (line : ℕ) → List ℕ → ℕ
+times _ [] = 0
+times line (one ∷ lines) = cond (eqb line one) 1 0 + times line lines
 
-abbrev pub debit : (Here : ℕ → Bool) (classes : ℕ → Class) → Class → List ℤ → ℤ
-debit Here classes class amounts = within (λ cell. Here cell && is class (classes cell)) amounts
+abbrev pub Once : (Here : ℕ → Bool) (line : ℕ → ℕ) → List ℕ → Type 0
+Once Here line lines = (cell : ℕ) → Here cell ≡ true → times (line cell) lines ≡ 1
 
-abbrev pub credit : (Here : ℕ → Bool) (classes : ℕ → Class) → Class → List ℤ → ℤ
-credit Here classes class amounts = neg_ℤ (debit Here classes class amounts)
+abbrev pub debit : (Here : ℕ → Bool) (line : ℕ → ℕ) (one : ℕ) → List ℤ → ℤ
+debit Here line one amounts = within (λ cell. Here cell && eqb (line cell) one) amounts
+
+abbrev pub credit : (Here : ℕ → Bool) (line : ℕ → ℕ) (one : ℕ) → List ℤ → ℤ
+credit Here line one amounts = neg_ℤ (debit Here line one amounts)

@@ -38,6 +38,7 @@ pub fn period(moves: &[Dated], since: u64, until: u64, cells: &[i128]) -> Option
     ensures out { specs.IfSome result λ it. specs.PerCell 0 it.out (length cells.now) λ cell. specs.given cell (specs.between since until moves.now) }
     ensures rolled { specs.IfSome result λ it. specs.PerCell (pos 0) it.closing (length cells.now) (specs.settled it.opening it.into it.out) }
     ensures closing { specs.IfSome result λ it. specs.Closes (specs.upto until moves.now) cells.now it.closing }
+    ensures during { specs.IfSome result λ it. specs.Closes (specs.between since until moves.now) it.opening it.closing }
 {
     if until < since {
         return None;

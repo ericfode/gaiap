@@ -1,58 +1,93 @@
 from Rattle.posting.specs.Books use Closes, Placed
 from Rattle.posting.specs.Boundaries use Stays, within
-from Rattle.posting.specs.Statements use Class, asset, credit, debit, equity, expense, is, liability, revenue
+from Rattle.posting.specs.Statements use Once, added, credit, debit, times
 from Rattle.posting.specs.Theorems.Conservation use apart
 from Rattle.posting.types use books-Move as Move
 from Prim.Native.Nat use suc, zero, ℕ
-from RattleGenerated.Prelude use Bool, cond, false, length, pos, true, ℤ, ◌&&◌, ◌+ℤ◌, ◌-ℤ◌
+from RattleGenerated.Prelude use Bool, cond, eqb, false, length, pos, true, ℤ, ◌&&◌, ◌+ℤ◌, ◌-ℤ◌
 from RattleIntegers.Integer use neg_ℤ
 from RattleIntegers.Proofs.Integer use integers
 from std.List use List, [], ◌∷◌
-from std.Path use refl, ◌∙◌, ◌≡◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub every : (Class → ℤ) → ℤ
-every value = value asset +ℤ value liability +ℤ value equity +ℤ value revenue +ℤ value expense
+added-nothing : (lines : List ℕ) → added (λ _. pos 0) lines ≡ pos 0
+added-nothing [] = refl
+added-nothing (line ∷ lines) = grind (integers, added-nothing lines)
 
-crossed : (a b c d : ℤ) → (a +ℤ b) +ℤ (c +ℤ d) ≡ (a +ℤ c) +ℤ (b +ℤ d)
-crossed a b c d = omega integers
+added-both : (one other : ℕ → ℤ) (lines : List ℕ)
+    → added (λ line. one line +ℤ other line) lines ≡ added one lines +ℤ added other lines
+added-both one other [] = refl
+added-both one other (line ∷ lines) = grind (integers, added-both one other lines)
 
-every-add : (one other : Class → ℤ) → every (λ class. one class +ℤ other class) ≡ every one +ℤ every other
-every-add one other = rw (
-    crossed (one asset) (other asset) (one liability) (other liability),
-    crossed (one asset +ℤ one liability) (other asset +ℤ other liability) (one equity) (other equity),
-    crossed (one asset +ℤ one liability +ℤ one equity) (other asset +ℤ other liability +ℤ other equity) (one revenue) (other revenue),
-    crossed (one asset +ℤ one liability +ℤ one equity +ℤ one revenue)
-      (other asset +ℤ other liability +ℤ other equity +ℤ other revenue) (one expense) (other expense)) refl
+added-less : (one other : ℕ → ℤ) (lines : List ℕ)
+    → added (λ line. one line -ℤ other line) lines ≡ added one lines -ℤ added other lines
+added-less one other [] = refl
+added-less one other (line ∷ lines) = grind (integers, added-less one other lines)
 
-once : (here : Bool) (class : Class) (amount : ℤ)
-    → every (λ kind. cond (here && is kind class) amount (pos 0)) ≡ cond here amount (pos 0)
-once false class amount = grind integers
-once true asset amount = grind integers
-once true liability amount = grind integers
-once true equity amount = grind integers
-once true revenue amount = grind integers
-once true expense amount = grind integers
+absent : (one : ℕ) (amount : ℤ) (lines : List ℕ)
+    → times one lines ≡ 0
+    → added (λ line. cond (eqb one line) amount (pos 0)) lines ≡ pos 0
+absent one amount [] none = refl
+absent one amount (line ∷ lines) none = grind (integers, absent one amount lines)
 
-pub classed : (Here : ℕ → Bool) (classes : ℕ → Class) (amounts : List ℤ)
-    → every (λ class. debit Here classes class amounts) ≡ within Here amounts
-classed Here classes [] = refl
-classed Here classes (amount ∷ amounts) =
-    every-add (λ class. cond (Here zero && is class (classes zero)) amount (pos 0))
-      (λ class. debit (λ cell. Here (suc cell)) (λ cell. classes (suc cell)) class amounts)
-    ∙ rw (once (Here zero) (classes zero) amount, classed (λ cell. Here (suc cell)) (λ cell. classes (suc cell)) amounts) refl
+present : (one : ℕ) (amount : ℤ) (lines : List ℕ)
+    → times one lines ≡ 1
+    → added (λ line. cond (eqb one line) amount (pos 0)) lines ≡ amount
+present one amount [] once = absurd omega
+present one amount (line ∷ lines) once = grind (integers, absent one amount lines, present one amount lines)
 
-balanced : (a l q r x : ℤ) → a +ℤ l +ℤ q +ℤ r +ℤ x ≡ pos 0 → a ≡ neg_ℤ l +ℤ neg_ℤ q +ℤ neg_ℤ r -ℤ x
+landed : (here : Bool) (one : ℕ) (amount : ℤ) (lines : List ℕ)
+    → (here ≡ true → times one lines ≡ 1)
+    → added (λ line. cond (here && eqb one line) amount (pos 0)) lines ≡ cond here amount (pos 0)
+landed false one amount lines once = added-nothing lines
+landed true one amount lines once = present one amount lines (once refl)
+
+pub lined : (Here : ℕ → Bool) (line : ℕ → ℕ) (lines : List ℕ) (amounts : List ℤ)
+    → Once Here line lines
+    → added (λ one. debit Here line one amounts) lines ≡ within Here amounts
+lined Here line lines [] once = added-nothing lines
+lined Here line lines (amount ∷ amounts) once =
+    added-both (λ one. cond (Here zero && eqb (line zero) one) amount (pos 0))
+      (λ one. debit (λ cell. Here (suc cell)) (λ cell. line (suc cell)) one amounts) lines
+    ∙ rw (landed (Here zero) (line zero) amount lines (once zero),
+        lined (λ cell. Here (suc cell)) (λ cell. line (suc cell)) lines amounts (λ cell. once (suc cell))) refl
+
+balanced : (a l q r x : ℤ) → a +ℤ (l +ℤ (q +ℤ (r +ℤ (x +ℤ pos 0)))) ≡ pos 0 → a ≡ neg_ℤ l +ℤ neg_ℤ q +ℤ neg_ℤ r -ℤ x
 balanced a l q r x level = omega (integers, level)
 
-pub equation : (Here : ℕ → Bool) (classes : ℕ → Class) (moves : List Move) (opening closing : List ℤ)
+pub equation : (Here : ℕ → Bool) (class : ℕ → ℕ) (asset liability equity revenue expense : ℕ)
+    (moves : List Move) (opening closing : List ℤ)
     → Placed (length opening) moves
     → Closes moves opening closing
     → Stays Here moves
+    → Once Here class (asset ∷ liability ∷ equity ∷ revenue ∷ expense ∷ [])
     → within Here opening ≡ pos 0
-    → debit Here classes asset closing
-      ≡ credit Here classes liability closing +ℤ credit Here classes equity closing
-        +ℤ credit Here classes revenue closing -ℤ debit Here classes expense closing
-equation Here classes moves opening closing placed closes stays level =
-    balanced (debit Here classes asset closing) (debit Here classes liability closing) (debit Here classes equity closing)
-      (debit Here classes revenue closing) (debit Here classes expense closing)
-      (classed Here classes closing ∙ apart Here moves opening closing placed closes stays ∙ level)
+    → debit Here class asset closing
+      ≡ credit Here class liability closing +ℤ credit Here class equity closing
+        +ℤ credit Here class revenue closing -ℤ debit Here class expense closing
+equation Here class asset liability equity revenue expense moves opening closing placed closes stays once level =
+    balanced (debit Here class asset closing) (debit Here class liability closing) (debit Here class equity closing)
+      (debit Here class revenue closing) (debit Here class expense closing)
+      (lined Here class (asset ∷ liability ∷ equity ∷ revenue ∷ expense ∷ []) closing once
+        ∙ apart Here moves opening closing placed closes stays ∙ level)
+
+moved : (held source ends before came ended : ℤ)
+    → held +ℤ (source +ℤ ends) ≡ before +ℤ (came +ℤ ended)
+    → before +ℤ (neg_ℤ source -ℤ neg_ℤ came) ≡ (ends -ℤ ended) +ℤ held
+moved held source ends before came ended same = omega (integers, same)
+
+pub ends-once : (Here : ℕ → Bool) (line : ℕ → ℕ) (held source : ℕ) (ends : List ℕ)
+    (moves : List Move) (opening closing : List ℤ)
+    → Placed (length opening) moves
+    → Closes moves opening closing
+    → Stays Here moves
+    → Once Here line (held ∷ source ∷ ends)
+    → debit Here line held opening +ℤ (credit Here line source closing -ℤ credit Here line source opening)
+      ≡ added (λ end. debit Here line end closing -ℤ debit Here line end opening) ends +ℤ debit Here line held closing
+ends-once Here line held source ends moves opening closing placed closes stays once =
+    moved (debit Here line held closing) (debit Here line source closing) (added (λ end. debit Here line end closing) ends)
+      (debit Here line held opening) (debit Here line source opening) (added (λ end. debit Here line end opening) ends)
+      (lined Here line (held ∷ source ∷ ends) closing once
+        ∙ apart Here moves opening closing placed closes stays
+        ∙ sym (lined Here line (held ∷ source ∷ ends) opening once))
+    ∙ rw (added-less (λ end. debit Here line end closing) (λ end. debit Here line end opening) ends) refl

@@ -98,7 +98,7 @@ Every function ends. None stops on an overflow, a division by zero or a wrong in
 
 ## Moves and balances
 
-A cell counts what comes in as plus. Liabilities, equity and revenue are read with the sign turned round.
+A cell counts what comes in as plus. Liabilities, equity, revenue and other sources are read with the sign turned round.
 
 | Promise | Function | Proof | Does not cover |
 |---|---|---|---|
@@ -106,7 +106,8 @@ A cell counts what comes in as plus. Liabilities, equity and revenue are read wi
 | The sum of all cells stays the same. | `balances` | `balances.conserved` | |
 | The sum stays the same in any group of cells that no move enters or leaves. The cells of one unit are such a group. | `balances` | `balances.apart` | That each move keeps its unit. The journal checks it when an entry is added. |
 | Any other group changes by what came in from outside it less what went out. | `balances` | `Conservation.boundary` | |
-| In each unit, assets are liabilities plus equity plus revenue less expense, whichever class each cell has. | `balances` | `Statements.equation` | Opening amounts that do not sum to zero, and the choice of the class |
+| In each unit, what was there plus what came in is what ended plus what is still held. Every amount ends exactly once. | `balances` | `Statements.ends-once` | A cell that is not held, not a source and not one of the ends |
+| In each unit, assets are liabilities plus equity plus revenue less expense, whichever of the five each cell is. | `balances` | `Statements.equation` | A cell that is none of the five, and opening amounts that do not sum to zero |
 | The order of the moves changes no balance. | `balances` | `Journals.ordered` | Pools and queues. There the order counts. |
 | Moves followed by the same moves turned round leave every cell as it was. | `balances` | `Journals.reversed` | |
 | One move and several smaller ones between the same two cells that sum to it give the same balances. | `balances` | `Journals.merged` | |
@@ -124,6 +125,7 @@ A cell counts what comes in as plus. Liabilities, equity and revenue are read wi
 |---|---|---|---|
 | Opening plus in less out is closing, for every cell. | `period` | `period.rolled` | |
 | Opening, in, out and closing hold exactly the moves in the table above. | `period` | `period.opening` `period.into` `period.out` `period.closing` | Whether the times are right |
+| The closing is the opening after exactly the moves of the period. So for cash, net assets or any other group: opening, plus what came in, less what went out, is closing. | `period` | `period.during` `Conservation.boundary` | |
 | Movements of periods that follow each other add up to the movement of the long period. | `period` | `Periods.between-parts` | Periods with a gap or an overlap |
 | The closing of one period is the opening of the next. | `period` | `Periods.closes-once` | Moves added to the list between the two closes |
 
@@ -133,6 +135,7 @@ A cell counts what comes in as plus. Liabilities, equity and revenue are read wi
 |---|---|---|---|
 | Each amount lands on the one line named for it, and a line is the sum of its amounts. | `gather` | `gather.exact` | Which line is right |
 | The lines add up to the amounts. | `gather` | `gather.conserved` | |
+| A line is the group of its cells. What is promised for groups of cells above holds for the printed lines. | `gather` | `Lines.drawn-debit` | |
 | A piece of work shows its own amount plus the totals of the pieces directly under it. | `rollup` | `rollup.exact` | |
 | The totals at the top add up to all direct amounts. Nothing is counted twice. | `rollup` | `rollup.conserved` | Adding a parent and its child together afterwards |
 
@@ -181,7 +184,8 @@ A move is written as its amount, the cell it leaves and the cell it enters. In `
 | A permit for 30 days costs 60 cr. 10 days are over. | `["wear", 6000, 0, 30, 10]` | `2000` |
 | The books say 200 ore. The count says 100. | `["gap", 200, 100]` | `[0, 100]` |
 | 10 go from the first cell to the second, then 4 to the third. | `["balances", [[10, 0, 1], [4, 1, 2]], [100, 0, 0]]` | `[90, 6, 4]` |
-| The same with times 5 and 6, for the period after 5 up to 8. | `["period", [[5, 10, 0, 1], [6, 4, 1, 2]], 5, 8, [100, 0, 0]]` | `[[90, 10, 0], [0, 0, 4], [0, 4, 0], [90, 6, 4]]` |
+| The same moves at times 5 and 6, for the period after 5 up to 8. | `["period", [[5, 10, 0, 1], [6, 4, 1, 2]], 5, 8, [100, 0, 0]]` | `[[90, 10, 0], [0, 0, 4], [0, 4, 0], [90, 6, 4]]` |
+| 300 cr are there. Sales bring 60 and support 5. Then 40 are sold, 57 used and 11 lost. | `["balances", [[6000, 1, 0], [500, 2, 0], [4000, 0, 3], [5700, 0, 4], [1100, 0, 5]], [30000, 0, 0, 0, 0, 0]]` | `[25700, -6000, -500, 4000, 5700, 1100]` |
 | Cells of 5, −3 and 8 go to the lines 0, 1 and 0. | `["gather", [5, -3, 8], [0, 1, 0], 2]` | `[13, -3]` |
 | Two orders cost 150.00 and 82.06 cr. Both belong to one initiative of one programme. | `["rollup", [0, 0, 15000, 8206], [0, 0, 1, 1]]` | `[23206, 23206, 15000, 8206]` |
 
