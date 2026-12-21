@@ -195,6 +195,7 @@ struct Case<'a> {
     strict: bool,
     blind: bool,
     quiet: bool,
+    least: Option<i128>,
     row: &'a J,
 }
 
@@ -235,14 +236,18 @@ fn plus(a: Option<i128>, b: Option<i128>) -> Option<i128> { match (a, b) { (Some
 fn cases(doc: &J) -> R<BTreeMap<&str, Case<'_>>> {
     let mut late: BTreeMap<String, bool> = BTreeMap::new();
     for row in rows(doc, "outcomes")? { if word(row, "state")? == "set-late" { late.insert(format!("reached:{}:{}", word(row, "purpose")?, word(row, "metric")?), true); } }
-    let mut idle: BTreeMap<String, bool> = BTreeMap::new();
-    for row in rows(doc, "purposes")? { if num(row, "count")? == 0 && num(row, "revenue")? == 0 && num(row, "cost")? == 0 { idle.insert(format!("pays:purpose:{}", word(row, "id")?), true); } }
+    let (mut idle, mut poor): (BTreeMap<String, bool>, BTreeMap<String, bool>) = (BTreeMap::new(), BTreeMap::new());
+    for row in rows(doc, "purposes")? {
+        let id = format!("pays:purpose:{}", word(row, "id")?);
+        if num(row, "count")? == 0 && num(row, "revenue")? == 0 && num(row, "cost")? == 0 { idle.insert(id.clone(), true); }
+        if num(row, "revenue")? <= 0 { poor.insert(id, true); }
+    }
     let mut out = BTreeMap::new();
     for row in rows(doc, "verdicts")? {
         let id = word(row, "id")?;
         let quiet = idle.contains_key(id) && word(row, "answer")? == "quiet";
         out.insert(id, Case { value: num(row, "value")?, bar: num(row, "bar")?, credits: word(row, "unit")? == "cr", strict: matches!(id, "earned" | "repeats" | "without-friends"),
-            blind: late.contains_key(id), quiet, row });
+            blind: late.contains_key(id), quiet, least: if id.starts_with("reached:") { None } else { Some(yes(id.starts_with("in-stock:") || poor.contains_key(id))) }, row });
     }
     Ok(out)
 }
@@ -285,6 +290,7 @@ fn doubts(doc: &J) -> R<Check> {
             check.same(&format!("{id}:{key}"), yes(maybe(case.row, key)? == case.reach(bound)), 1);
             check.same(&format!("{id}:{answer}"), yes(word(case.row, answer)? == case.answer(case.reach(bound))), 1);
         }
+        if let Some(least) = case.least { check.same(&format!("{id}:bar"), case.bar, least); }
         check.same(&format!("{id}:answer"), yes(word(case.row, "answer")? == case.answer(Some(case.value))), 1);
         check.same(&format!("{id}:firm"), yes(case.row.at("firm")?.flag()?), yes(!case.blind && !case.turned(&reach)));
         check.same(&format!("{id}:doubts"), num(case.row, "doubts")?, reach.count);
@@ -295,6 +301,14 @@ fn doubts(doc: &J) -> R<Check> {
         check.same(&format!("{id}:worth"), yes(maybe(row, "worth")? == worth), 1);
         check.same(&format!("{id}:turns"), yes(same(rows(row, "turns")?, &turns)), 1);
         check.same(&format!("{id}:over"), yes(same(rows(row, "over")?, &over)), 1);
+        let mut largest = 0;
+        for line in rows(row, "lines")? { largest = largest.max(maybe(line, "amount")?.unwrap_or(0)); }
+        let size = match word(row, "kind")? {
+            "unidentified-receipt" | "unidentified-payment" | "missing-goods" | "impairment-indicated" | "sits-still" => Some(largest),
+            "no-clock" | "asserted" | "no-evidence" | "suspected-repeat" | "unknown-party" if !folded(row) => Some(largest.max(worth.unwrap_or(0))),
+            _ => None,
+        };
+        if let Some(size) = size { check.same(&format!("{id}:amount"), num(row, "amount")?, size); }
         let why = word(row, "why")?;
         let reason = if !turns.is_empty() { "turns" } else if why == "jointly" { why } else if above(worth) { "amount" } else if !over.is_empty() { "sum" } else { "" };
         check.same(&format!("{id}:why"), yes(why == reason), 1);
