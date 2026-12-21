@@ -3,6 +3,7 @@ use ledger::chart::{CHART, class};
 use wire::{J, R, obj, s};
 use crate::canon::{DIMS, Stage, line as filed};
 use crate::check::{Checked, Row};
+use crate::head::Head;
 use crate::words::{hex, place};
 
 const NOTHING: Sums = Sums { opening: 0, into: 0, out: 0 };
@@ -45,7 +46,16 @@ pub fn agree(checked: &Checked, statement: &J, print: &[u8; 32]) -> R<()> {
     Ok(())
 }
 
-pub fn since(now: &Checked, prior: &Checked) -> R<J> {
+pub fn follows(now: &Head, statement: &J, old: &Head) -> R<J> {
+    let named = statement.get("rules").and_then(|x| x.get("prior")).and_then(|x| x.get("statement")).filter(|x| !x.is_null());
+    let (Some(named), Some(sealed)) = (named, old.statement) else { return Ok(J::Null) };
+    let (named, sealed) = (named.text()?, format!("sha256:{}", hex(&sealed)));
+    if named == sealed { return Ok(J::Bool(true)); }
+    if old.to != now.from { return Ok(J::Bool(false)); }
+    Err(format!("The statement names {named} as the one before it, but the last seal was made with {sealed}"))
+}
+
+pub fn since(now: &Checked, prior: &Checked, statement: Option<&J>) -> R<J> {
     let told = |own: &Checked, unit: &String| own.units.contains(unit) || own.units.len() == own.head.units;
     let compared: BTreeSet<&String> = now.units.iter().chain(&prior.units).filter(|x| told(now, x) && told(prior, x)).collect();
     let mut rows: BTreeMap<(&str, &str), (i128, i128)> = BTreeMap::new();
@@ -60,7 +70,8 @@ pub fn since(now: &Checked, prior: &Checked) -> R<J> {
     let restated = rows.into_iter().map(|(at, pair)| obj(vec![("unit", s(at.0)), ("line", s(at.1)), ("closed", J::Str(pair.0.to_string())),
         ("opens", J::Str(pair.1.to_string()))])).collect();
     Ok(obj(vec![("seal", s(&hex(&prior.head.seal()))), ("entries", J::Str(prior.head.entries.to_string())), ("adjoins", J::Bool(adjoins)),
-        ("compared", J::Arr(compared.into_iter().map(|x| s(x)).collect())), ("restated", if adjoins { J::Arr(restated) } else { J::Null })]))
+        ("compared", J::Arr(compared.into_iter().map(|x| s(x)).collect())), ("restated", if adjoins { J::Arr(restated) } else { J::Null }),
+        ("statement", match statement { None => J::Null, Some(own) => follows(&now.head, own, &prior.head)? })]))
 }
 
 fn trial(statement: &J) -> R<BTreeMap<(String, String), Sums>> {

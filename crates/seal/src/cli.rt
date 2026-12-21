@@ -183,7 +183,10 @@ fn issue(given: &Given) -> R<String> {
     let out = format!("{}\n", document(&own, &head, &open, prior.as_ref())?.render());
     let again = check(&out)?;
     if let Some(old) = &prior { again.follows(old)?; }
-    if let Some((told, print)) = &statement { totals::agree(&again, told, print)?; }
+    if let Some((told, print)) = &statement {
+        totals::agree(&again, told, print)?;
+        if let Some(old) = &prior { totals::follows(&again.head, told, &old.head)?; }
+    }
     Ok(out)
 }
 
@@ -307,9 +310,12 @@ fn verify(given: &Given, against: &Against, names: &mut BTreeMap<[u8; 32], Names
     if !own.seen.is_empty() { done.push("entries"); }
     if own.posted { done.push("postings"); }
     if !own.cells.is_empty() { done.push("cells"); }
+    let mut statement = None;
     if let Some(told) = given.one("--statement") {
         let raw = text(told)?;
-        totals::agree(file("--statement")?, &parse(&raw)?, &sha256(raw.as_bytes()))?;
+        let doc = parse(&raw)?;
+        totals::agree(file("--statement")?, &doc, &sha256(raw.as_bytes()))?;
+        statement = Some(doc);
         done.push("statement");
     }
     let mut prior = J::Null;
@@ -317,7 +323,7 @@ fn verify(given: &Given, against: &Against, names: &mut BTreeMap<[u8; 32], Names
         let old = sealed_at(before)?;
         file("--prior")?.follows(&old)?;
         own.names.dated(old.head.entries, old.head.known)?;
-        prior = totals::since(file("--prior")?, &old)?;
+        prior = totals::since(file("--prior")?, &old, statement.as_ref())?;
         done.push("prior");
     }
     let (mut draw, mut found) = (J::Null, Vec::new());

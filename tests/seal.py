@@ -622,6 +622,37 @@ class Chains(Case):
         after = ref.Book([row("a", 10), row("b", 20), row("soon", 70), row("e", 80)], SECRET, (50, 100, 100))
         self.refuse("soon: known at 70, says the entry, but the last seal, cut at 50, holds it already", *seen(after, 2, "--prior", prior))
 
+    def test_a_statement_follows_the_one_under_the_last_seal(self):
+        rows = [row_of(f"e{at}", small_moves(self.rng), (100 * at,) * 3) for at in range(9)]
+        book = lambda period: ref.Book(rows, SECRET, period)
+        week = lambda number: (200 * number - 200, 200 * number, 200 * number + 50)
+        naming = lambda own, last: {**statement_of(own), "rules": {"prior": last and {"statement": "sha256:" + hashlib.sha256(last).hexdigest(), "status": "final"}}}
+        raw = lambda statement: ref.dump(statement).encode()
+        first = raw(statement_of(book(week(1))))
+        invented = raw({**statement_of(book(week(1))), "status": "final"})
+        sealed = self.save("week-1.json", book(week(1)).document(first))
+        journal, secret = self.save("journal.ndjson", text_of(rows)), self.save("secret", SECRET)
+        def outcome(period, last, prior):
+            statement = raw(naming(book(period), last))
+            document = book(period).document(statement, json.loads(Path(prior).read_text()))
+            paths = "--statement", self.save("statement.json", statement), "--prior", prior
+            made = self.tell(journal, self.save("policy.json", policy_of("lantern", period)), "--secret", secret, *paths)
+            done = self.tell("--check", self.save("seal.json", document), *paths)
+            self.assertEqual(made.returncode, done.returncode)
+            if done.returncode:
+                self.assertEqual(made.stderr, done.stderr)
+                return done.stderr.decode()
+            self.assertEqual(made.stdout.decode(), ref.dump(document))
+            return json.loads(done.stdout)["prior"]["statement"]
+        self.assertIs(outcome(week(2), first, sealed), True)
+        self.assertIsNone(outcome(week(2), None, sealed))
+        self.assertIn("as the one before it, but the last seal was made with sha256:" + hashlib.sha256(first).hexdigest(), outcome(week(2), invented, sealed))
+        self.assertIs(outcome(week(3), invented, sealed), False)
+        self.assertIsNone(outcome(week(2), first, self.save("bare.json", book(week(1)).document())))
+        second = self.save("week-2.json", book(week(2)).document(raw(naming(book(week(2)), first)), json.loads(sealed.read_text())))
+        again = (*week(1)[:2], week(2)[2] + 100)
+        self.assertIs(outcome(again, first, second), False)
+
     def test_what_a_closed_period_says_now(self):
         changed = 0
         for turn in range(40):
@@ -643,7 +674,7 @@ class Chains(Case):
                         sums[row["unit"], f"{row['element']}/{row['line']}"] += int(row[key])
             restated = [{"unit": at[0], "line": at[1], "closed": str(closed[at]), "opens": str(opens[at])} for at in sorted({*closed, *opens}) if closed[at] != opens[at]]
             told = json.loads(self.ask("--check", files[1], "--prior", files[0]))["prior"]
-            self.assertEqual(told, {"seal": prior["seal"], "entries": prior["entries"], "adjoins": not apart, "compared": compared, "restated": None if apart else restated})
+            self.assertEqual(told, {"seal": prior["seal"], "entries": prior["entries"], "adjoins": not apart, "compared": compared, "restated": None if apart else restated, "statement": None})
             changed += bool(restated)
         self.assertGreater(changed, 10)
 

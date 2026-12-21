@@ -971,7 +971,8 @@
         "entries",
         "adjoins",
         "compared",
-        "restated"
+        "restated",
+        "statement"
       ],
       "properties": {
         "seal": {
@@ -1023,6 +1024,13 @@
               }
             }
           ]
+        },
+        "statement": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Does the statement name the one under the prior seal as the one before it? null if nothing could be compared"
         }
       }
     },

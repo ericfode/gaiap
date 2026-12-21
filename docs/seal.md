@@ -49,7 +49,7 @@ gaiap seal --check seal.json --statement statement.json --prior week-1.seal.json
 |---|---|
 | `--secret FILE` | At least 32 characters. It hides everything that stays closed. Use the same secret for the whole life of a journal. |
 | `--statement FILE` | Puts the hash of the statement into the seal, opens the lines of every unit, and refuses if one total in the statement's `trial` differs. |
-| `--prior SEAL` | Names the seal before and proves that its entries still stand unchanged at the front. |
+| `--prior SEAL` | Names the seal before and proves that its entries still stand unchanged at the front. If the statement names the one before it (`gaiap close --prior`), it must be the one under that seal. |
 | `--open UNIT` | For a seal without a statement: opens the lines of one more unit, or of `all` units. The lines of `cr` are always open. |
 
 | A statement holds | Checked by |
@@ -311,7 +311,7 @@ One line of JSON. If anything is wrong it prints the reason instead, nothing els
 |---|---|
 | `checked` | What was compared. `statement`, `prior` and `draw` are only in it if you gave them. `chart` is missing if the seal was made with another [chart of accounts](../crates/ledger/src/chart.rt) than this program has: a line may then mean something else. |
 | `seal` | The head of the seal. Its `seal` must be the number that the issuer published. |
-| `prior` | The last seal and how many `entries` it holds. `adjoins`: this period starts where that one ends. `compared`: the units that both seals open. `restated`: openings that differ from the last closing, or `null` if the periods do not touch. |
+| `prior` | The last seal and how many `entries` it holds. `adjoins`: this period starts where that one ends. `compared`: the units that both seals open. `restated`: openings that differ from the last closing, or `null` if the periods do not touch. `statement`: the statement names the one under that seal as the one before it. `false` is right only for a report that replaces an older one. `null`: one of them names none. |
 | `units` | How many are `sealed`, which are `opened` in full by this file, how many are `closed` in it, and `closedPostings`, how many postings those have |
 | `lines`, `cells` | Every opened line and balance: `count` of postings, `opening`, `in`, `out`, `closing` |
 | `entries` | Every opened entry: its place `at`, where it `belongs`, and the whole `entry`, or how many `moves` it has, what is `known` of it and what stays `hidden` |
@@ -443,9 +443,11 @@ flowchart LR
 | After week 1 is sealed, Lantern wants to | |
 |---|---|
 | Correct an entry | Yes. The correction is a new entry at the end. |
+| Give an undated entry its time | Yes. Take it back and book it again with its time, both at the end. |
 | Add a late entry for week 1 | Yes, at the end. `--check --prior` lists every opening that no longer equals the last closing, under `restated`. |
 | Change, drop, insert or reorder an old entry | Refused |
 | Show another "week 1" to somebody else | The next seal can name only one of them |
+| Compare week 2 with another "week 1" than the published one | Refused, if the statement names the one before it |
 
 A seal has no clock. It is as old as the first moment when others saw its number. Publish it where everyone sees the same page.
 
@@ -465,6 +467,7 @@ Lantern stands for the issuer here. The right column names the test in [tests/se
 | Answer a draw with other entries | The numbers follow from the seal and the public value | `test_the_drawn_entries_must_all_be_shown` |
 | Bury one large false sale among small ones | Drawn by amounts, a large sale is hit as often as it is large | `test_a_large_amount_cannot_hide_among_small_entries` |
 | Rewrite the past | The new seal carries the proof about the old one | `test_the_past_cannot_change` |
+| Compare this week with a last week that was never published | The statement names the one before it, and the last seal names its own. They must be the same. | `test_a_statement_follows_the_one_under_the_last_seal` |
 
 | Not refused, but everyone sees it | Where | Test |
 |---|---|---|
