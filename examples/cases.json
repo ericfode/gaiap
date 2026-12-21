@@ -1,0 +1,617 @@
+[
+  {
+    "id": "01-buy-and-mark",
+    "input": {
+      "ledger": {
+        "events": [{"capital": {"amount": 10000}}, {"buy": {"units": 10, "landed": 10000}}],
+        "estimatedValue": 14000
+      }
+    },
+    "expected": {
+      "books": {
+        "cash": 0,
+        "restricted": 0,
+        "debt": 0,
+        "units": 10,
+        "basis": 10000,
+        "netAssets": 10000,
+        "contributions": 10000,
+        "earnings": 0,
+        "revenue": 0,
+        "costOfSales": 0,
+        "used": 0,
+        "fees": 0,
+        "pendingIn": 0,
+        "pendingOut": 0,
+        "openItems": 0,
+        "grossUnexplained": 0,
+        "unexplained": 0
+      },
+      "estimatedValue": 14000
+    }
+  },
+  {
+    "id": "02-settled-sale",
+    "input": {
+      "ledger": {
+        "events": [
+          {"capital": {"amount": 10000}},
+          {"buy": {"units": 10, "landed": 10000}},
+          {"sale": {"units": 4, "gross": 6000, "fee": 200}}
+        ],
+        "estimatedValue": null
+      }
+    },
+    "expected": {
+      "books": {
+        "cash": 5800,
+        "restricted": 0,
+        "debt": 0,
+        "units": 6,
+        "basis": 6000,
+        "netAssets": 11800,
+        "contributions": 10000,
+        "earnings": 1800,
+        "revenue": 6000,
+        "costOfSales": 4000,
+        "used": 0,
+        "fees": 200,
+        "pendingIn": 0,
+        "pendingOut": 0,
+        "openItems": 0,
+        "grossUnexplained": 0,
+        "unexplained": 0
+      },
+      "estimatedValue": null
+    }
+  },
+  {
+    "id": "03-shared-bid",
+    "input": {"bid": {"depth": 10, "price": 200, "lots": [10, 10]}},
+    "expected": {"fills": [10, 0], "gross": 2000, "unmatched": 10}
+  },
+  {
+    "id": "04-gross-suspense",
+    "input": {
+      "ledger": {
+        "events": [{"unidentifiedIn": {"amount": 10000}}, {"unidentifiedOut": {"amount": 10000}}],
+        "estimatedValue": null
+      }
+    },
+    "expected": {
+      "books": {
+        "cash": 0,
+        "restricted": 0,
+        "debt": 0,
+        "units": 0,
+        "basis": 0,
+        "netAssets": 0,
+        "contributions": 0,
+        "earnings": 0,
+        "revenue": 0,
+        "costOfSales": 0,
+        "used": 0,
+        "fees": 0,
+        "pendingIn": 10000,
+        "pendingOut": 10000,
+        "openItems": 2,
+        "grossUnexplained": 20000,
+        "unexplained": 0
+      },
+      "estimatedValue": null
+    }
+  },
+  {
+    "id": "05-custody",
+    "input": {"handoff": {"lot": {"owner": "seller", "custodian": "seller", "units": 1}, "carrier": "courier"}},
+    "expected": {
+      "contract": {"owner": "seller", "custodian": "courier", "units": 1},
+      "ownerUnits": 1,
+      "carrierOwnedUnits": 0
+    }
+  },
+  {
+    "id": "06-late-evidence",
+    "input": {
+      "journal": {
+        "entries": [
+          {
+            "key": {"source": "port", "epoch": 7, "eventId": "deposit"},
+            "effective": 8,
+            "observed": 8,
+            "admitted": 9,
+            "event": {"unidentifiedIn": {"amount": 10000}}
+          },
+          {
+            "key": {"source": "port", "epoch": 7, "eventId": "receipt"},
+            "effective": 8,
+            "observed": 14,
+            "admitted": 15,
+            "event": {
+              "identifyRevenue": {"original": {"source": "port", "epoch": 7, "eventId": "deposit"}, "amount": 10000}
+            }
+          },
+          {
+            "key": {"source": "port", "epoch": 7, "eventId": "receipt"},
+            "effective": 8,
+            "observed": 16,
+            "admitted": 16,
+            "event": {
+              "identifyRevenue": {"original": {"source": "port", "epoch": 7, "eventId": "deposit"}, "amount": 10000}
+            }
+          }
+        ],
+        "cutoffs": [{"economic": 10, "knowledge": 10}, {"economic": 10, "knowledge": 16}]
+      }
+    },
+    "expected": {
+      "uniqueEntries": 2,
+      "statements": [
+        {
+          "cash": 10000,
+          "restricted": 0,
+          "debt": 0,
+          "units": 0,
+          "basis": 0,
+          "netAssets": 10000,
+          "contributions": 0,
+          "earnings": 0,
+          "revenue": 0,
+          "costOfSales": 0,
+          "used": 0,
+          "fees": 0,
+          "pendingIn": 10000,
+          "pendingOut": 0,
+          "openItems": 1,
+          "grossUnexplained": 10000,
+          "unexplained": 10000
+        },
+        {
+          "cash": 10000,
+          "restricted": 0,
+          "debt": 0,
+          "units": 0,
+          "basis": 0,
+          "netAssets": 10000,
+          "contributions": 0,
+          "earnings": 10000,
+          "revenue": 10000,
+          "costOfSales": 0,
+          "used": 0,
+          "fees": 0,
+          "pendingIn": 0,
+          "pendingOut": 0,
+          "openItems": 0,
+          "grossUnexplained": 0,
+          "unexplained": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "07-open-job",
+    "input": {"endAssignment": {"job": {"accountable": "cooperative", "reserved": 3, "operator": "operator"}}},
+    "expected": {"accountable": "cooperative", "reserved": 3, "operator": null}
+  },
+  {
+    "id": "08a-service-earnings",
+    "input": {
+      "ledger": {
+        "events": [
+          {"capital": {"amount": 20000}},
+          {"buy": {"units": 10, "landed": 10000}},
+          {"service": {"units": 4, "collected": 5200}}
+        ],
+        "estimatedValue": null
+      }
+    },
+    "expected": {
+      "books": {
+        "cash": 15200,
+        "restricted": 0,
+        "debt": 0,
+        "units": 6,
+        "basis": 6000,
+        "netAssets": 21200,
+        "contributions": 20000,
+        "earnings": 1200,
+        "revenue": 5200,
+        "costOfSales": 0,
+        "used": 4000,
+        "fees": 0,
+        "pendingIn": 0,
+        "pendingOut": 0,
+        "openItems": 0,
+        "grossUnexplained": 0,
+        "unexplained": 0
+      },
+      "estimatedValue": null
+    }
+  },
+  {
+    "id": "08b-replacement-deficit",
+    "input": {
+      "station": {
+        "terms": {
+          "free": 10000,
+          "receipts": 5200,
+          "required": 4,
+          "offers": {"delivered": [1400, 1400, 1400, 1400, 1400], "complete": true},
+          "slots": {"exactCount": {"quantity": 5}}
+        }
+      }
+    },
+    "expected": {
+      "restore": {"verdict": "drawsCapital", "margin": -400, "interimGap": 0},
+      "expand": {"verdict": "drawsCapital", "margin": -1800, "interimGap": 0},
+      "incrementFunded": false
+    }
+  },
+  {
+    "id": "09-shared-hauler",
+    "input": {
+      "plan": {
+        "limits": [{"resource": "haul", "supply": {"exactCount": {"quantity": 1}}}],
+        "claims": [{"resource": "haul", "units": 1}, {"resource": "haul", "units": 1}],
+        "free": 0,
+        "cash": [
+          {
+            "collections": 8000,
+            "recurring": 0,
+            "replacement": 0,
+            "mandatory": 0,
+            "reserveIncrease": 0,
+            "support": 0
+          }
+        ]
+      }
+    },
+    "expected": {"report": {"verdict": "physicallyShort", "margin": null, "interimGap": null}, "includingSupport": null}
+  },
+  {
+    "id": "10-uncounted-tank",
+    "input": {
+      "station": {
+        "terms": {
+          "free": 10000,
+          "receipts": 5200,
+          "required": null,
+          "offers": {"delivered": [1200, 1200, 1200, 1200, 1200], "complete": true},
+          "slots": {"exactCount": {"quantity": 5}}
+        }
+      }
+    },
+    "expected": {
+      "restore": {"verdict": "unknown", "margin": null, "interimGap": null},
+      "expand": {"verdict": "unknown", "margin": null, "interimGap": null},
+      "incrementFunded": false
+    }
+  },
+  {
+    "id": "11-break-even",
+    "input": {
+      "station": {
+        "terms": {
+          "free": 10000,
+          "receipts": 5200,
+          "required": 4,
+          "offers": {"delivered": [1300, 1300, 1300, 1300, 1300], "complete": true},
+          "slots": {"exactCount": {"quantity": 5}}
+        }
+      }
+    },
+    "expected": {
+      "restore": {"verdict": "selfMaintaining", "margin": 0, "interimGap": 0},
+      "expand": {"verdict": "drawsCapital", "margin": -1300, "interimGap": 0},
+      "incrementFunded": false
+    }
+  },
+  {
+    "id": "12-surplus-only",
+    "input": {
+      "station": {
+        "terms": {
+          "free": 10000,
+          "receipts": 5200,
+          "required": 4,
+          "offers": {"delivered": [1200, 1200, 1200, 1200, 1200], "complete": true},
+          "slots": {"exactCount": {"quantity": 5}}
+        }
+      }
+    },
+    "expected": {
+      "restore": {"verdict": "selfMaintaining", "margin": 400, "interimGap": 0},
+      "expand": {"verdict": "drawsCapital", "margin": -800, "interimGap": 0},
+      "incrementFunded": false
+    }
+  },
+  {
+    "id": "13-funded-increment",
+    "input": {
+      "station": {
+        "terms": {
+          "free": 10000,
+          "receipts": 5200,
+          "required": 4,
+          "offers": {"delivered": [1000, 1000, 1000, 1000, 1000], "complete": true},
+          "slots": {"exactCount": {"quantity": 5}}
+        }
+      }
+    },
+    "expected": {
+      "restore": {"verdict": "selfMaintaining", "margin": 1200, "interimGap": 0},
+      "expand": {"verdict": "selfMaintaining", "margin": 200, "interimGap": 0},
+      "incrementFunded": true
+    }
+  },
+  {
+    "id": "14-thin-complete-book",
+    "input": {
+      "station": {
+        "terms": {
+          "free": 10000,
+          "receipts": 5200,
+          "required": 4,
+          "offers": {"delivered": [800, 800, 800], "complete": true},
+          "slots": {"exactCount": {"quantity": 5}}
+        }
+      }
+    },
+    "expected": {
+      "restore": {"verdict": "physicallyShort", "margin": null, "interimGap": null},
+      "expand": {"verdict": "physicallyShort", "margin": null, "interimGap": null},
+      "incrementFunded": false
+    }
+  },
+  {
+    "id": "15-thin-partial-book",
+    "input": {
+      "station": {
+        "terms": {
+          "free": 10000,
+          "receipts": 5200,
+          "required": 4,
+          "offers": {"delivered": [800, 800, 800], "complete": false},
+          "slots": {"exactCount": {"quantity": 5}}
+        }
+      }
+    },
+    "expected": {
+      "restore": {"verdict": "unknown", "margin": null, "interimGap": null},
+      "expand": {"verdict": "unknown", "margin": null, "interimGap": null},
+      "incrementFunded": false
+    }
+  },
+  {
+    "id": "16-marginal-depth",
+    "input": {
+      "station": {
+        "terms": {
+          "free": 10000,
+          "receipts": 5200,
+          "required": 4,
+          "offers": {"delivered": [1000, 1000, 1000, 1000, 1500], "complete": true},
+          "slots": {"exactCount": {"quantity": 5}}
+        }
+      }
+    },
+    "expected": {
+      "restore": {"verdict": "selfMaintaining", "margin": 1200, "interimGap": 0},
+      "expand": {"verdict": "drawsCapital", "margin": -300, "interimGap": 0},
+      "incrementFunded": false
+    }
+  },
+  {
+    "id": "17-missing-demand",
+    "input": {
+      "station": {
+        "terms": {
+          "free": 10000,
+          "receipts": 5200,
+          "required": 4,
+          "offers": {"delivered": [1000, 1000, 1000, 1000, 1000], "complete": true},
+          "slots": "unknown"
+        }
+      }
+    },
+    "expected": {
+      "restore": {"verdict": "unknown", "margin": null, "interimGap": null},
+      "expand": {"verdict": "unknown", "margin": null, "interimGap": null},
+      "incrementFunded": false
+    }
+  },
+  {
+    "id": "18-no-spare-slot",
+    "input": {
+      "station": {
+        "terms": {
+          "free": 10000,
+          "receipts": 5200,
+          "required": 4,
+          "offers": {"delivered": [1000, 1000, 1000, 1000, 1000], "complete": true},
+          "slots": {"exactCount": {"quantity": 4}}
+        }
+      }
+    },
+    "expected": {
+      "restore": {"verdict": "selfMaintaining", "margin": 1200, "interimGap": 0},
+      "expand": {"verdict": "physicallyShort", "margin": null, "interimGap": null},
+      "incrementFunded": false
+    }
+  },
+  {
+    "id": "19-interim-breach",
+    "input": {
+      "plan": {
+        "limits": [],
+        "claims": [],
+        "free": 1000,
+        "cash": [
+          {
+            "collections": 0,
+            "recurring": 0,
+            "replacement": 4000,
+            "mandatory": 0,
+            "reserveIncrease": 0,
+            "support": 0
+          },
+          {
+            "collections": 5200,
+            "recurring": 0,
+            "replacement": 0,
+            "mandatory": 0,
+            "reserveIncrease": 0,
+            "support": 0
+          }
+        ]
+      }
+    },
+    "expected": {"report": {"verdict": "drawsCapital", "margin": 1200, "interimGap": 3000}, "includingSupport": 1200}
+  },
+  {
+    "id": "20-rescue-appropriation",
+    "input": {
+      "plan": {
+        "limits": [],
+        "claims": [],
+        "free": 0,
+        "cash": [
+          {
+            "collections": 0,
+            "recurring": 0,
+            "replacement": 9000,
+            "mandatory": 0,
+            "reserveIncrease": 0,
+            "support": 10000
+          }
+        ]
+      }
+    },
+    "expected": {"report": {"verdict": "drawsCapital", "margin": -9000, "interimGap": 9000}, "includingSupport": 1000}
+  },
+  {
+    "id": "21-unpriced-inputs",
+    "input": {
+      "plan": {
+        "limits": [{"resource": "ice", "supply": {"exactCount": {"quantity": 4}}}],
+        "claims": [{"resource": "ice", "units": 4}],
+        "free": 0,
+        "cash": null
+      }
+    },
+    "expected": {"report": {"verdict": "unknown", "margin": null, "interimGap": null}, "includingSupport": null}
+  },
+  {
+    "id": "22-protected-cash",
+    "input": {
+      "plan": {
+        "limits": [],
+        "claims": [],
+        "free": 0,
+        "cash": [
+          {
+            "collections": 5200,
+            "recurring": 500,
+            "replacement": 4000,
+            "mandatory": 200,
+            "reserveIncrease": 500,
+            "support": 0
+          }
+        ]
+      }
+    },
+    "expected": {"report": {"verdict": "selfMaintaining", "margin": 0, "interimGap": 0}, "includingSupport": 0}
+  },
+  {
+    "id": "23-rounding-residual",
+    "input": {
+      "ledger": {
+        "events": [
+          {"capital": {"amount": 5}},
+          {"buy": {"units": 2, "landed": 5}},
+          {"sale": {"units": 1, "gross": 4, "fee": 0}},
+          {"service": {"units": 1, "collected": 4}}
+        ],
+        "estimatedValue": null
+      }
+    },
+    "expected": {
+      "books": {
+        "cash": 8,
+        "restricted": 0,
+        "debt": 0,
+        "units": 0,
+        "basis": 0,
+        "netAssets": 8,
+        "contributions": 5,
+        "earnings": 3,
+        "revenue": 8,
+        "costOfSales": 3,
+        "used": 2,
+        "fees": 0,
+        "pendingIn": 0,
+        "pendingOut": 0,
+        "openItems": 0,
+        "grossUnexplained": 0,
+        "unexplained": 0
+      },
+      "estimatedValue": null
+    }
+  },
+  {
+    "id": "24-financing-and-escrow",
+    "input": {
+      "ledger": {
+        "events": [{"loan": {"principal": 8000}}, {"restrictCash": {"amount": 6000}}, {"freeCash": {"amount": 2000}}],
+        "estimatedValue": null
+      }
+    },
+    "expected": {
+      "books": {
+        "cash": 4000,
+        "restricted": 4000,
+        "debt": 8000,
+        "units": 0,
+        "basis": 0,
+        "netAssets": 0,
+        "contributions": 0,
+        "earnings": 0,
+        "revenue": 0,
+        "costOfSales": 0,
+        "used": 0,
+        "fees": 0,
+        "pendingIn": 0,
+        "pendingOut": 0,
+        "openItems": 0,
+        "grossUnexplained": 0,
+        "unexplained": 0
+      },
+      "estimatedValue": null
+    }
+  },
+  {
+    "id": "25-freight-and-consolidation",
+    "input": {"freight": {"terms": {"basis": 6000, "price": 9000, "freight": 800}}},
+    "expected": {
+      "delivery": {
+        "sellerCashChange": -800,
+        "sellerClaim": 9000,
+        "sellerEarnings": 2200,
+        "buyerCashChange": 0,
+        "buyerDuty": 9000,
+        "buyerInventory": 9000,
+        "carrierReceipt": 800
+      },
+      "payment": {
+        "sellerCashChange": 8200,
+        "sellerClaim": 0,
+        "sellerEarnings": 2200,
+        "buyerCashChange": -9000,
+        "buyerDuty": 0,
+        "buyerInventory": 9000,
+        "carrierReceipt": 800
+      },
+      "ifConsolidated": {"cashChange": -800, "inventory": 6800, "earnings": 0}
+    }
+  }
+]

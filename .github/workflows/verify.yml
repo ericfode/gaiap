@@ -1,0 +1,28 @@
+name: Verify GAIAP
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  formal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c
+        with:
+          auto-config: "false"
+          build: "true"
+          build-args: "--wfail"
+          use-github-cache: "false"
+      - run: lake env leanchecker GAIAP
+      - run: lake env lean tests/Reject.lean
+      - run: lake env lean tests/Axioms.lean
+      - run: lake exe gaiap check examples/cases.json
+      - run: lake exe gaiap run examples/station.json

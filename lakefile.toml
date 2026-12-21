@@ -1,0 +1,10 @@
+name = "gaiap"
+version = "0.1.0"
+defaultTargets = ["GAIAP", "gaiap"]
+
+[[lean_lib]]
+name = "GAIAP"
+
+[[lean_exe]]
+name = "gaiap"
+root = "Main"
