@@ -315,7 +315,7 @@ def battle_fact(row, home, found):
     pilots, destroyed = set(row.get("player_names", [])), row.get("destroyed_names", [])
     need(row["status"] == "completed" and row["system_id"], "battle field missing")
     need(row["participant_count"] == sum(map(len, sides.values())), "participants miscounted")
-    need(row["winning_side"] == -1 or row["winning_side"] in sides, "unknown winner")
+    need(row["winning_side"] in sides if row["outcome"] == "victory" else row["winning_side"] == -1, "unknown winner")
     need(pilots <= {name for names in sides.values() for name in names}, "a pilot on no side")
     lost = [name for name in destroyed if name in pilots]
     need(len(lost) == len(set(lost)), "a pilot lost two ships in one battle")
@@ -439,11 +439,10 @@ def counter_range(builds, joined, names, claim, quiet):
     before_end, after_end = edges(builds, end, quiet)
     last = max((p for p in names if before_end is not None and p <= before_end), default=None)
     upper = min((p for p in (gone, after_end) if p is not None), default=None)
-    places = (early, late, last, upper)
-    rows = [None if p is None else pilot_at(builds, p, names) for p in places]
+    rows = [None if p is None else pilot_at(builds, p, names) for p in (early, late, last, upper)]
     counts = [row and amount_in(row, claim["metric"]) for row in rows]
     leaves = gone is not None and gone == upper
-    marks, dated = crossings(builds, places, rows, claim["metric"])
+    marks, dated = crossings(builds, names, claim["metric"])
     low, high = span(counts, marks, start, end, not leaves, dated)
     leans = {"unlock-marks-the-crossing"} if (low, high) != span(counts, [], start, end, True, True) else set()
     if high != 0:
@@ -453,12 +452,10 @@ def counter_range(builds, joined, names, claim, quiet):
     return low, high, leans
 
 
-def crossings(builds, places, rows, metric):
-    place, row = max(((p, r) for p, r in zip(places, rows) if r and r["username"]), key=lambda pair: pair[0],
-                     default=(None, None))
-    if row is None:
-        return [], False
-    held = builds[place]["held"].get(row["username"], {})
+def crossings(builds, names, metric):
+    shown = [(build, pilot_at(builds, place, names)) for place, build in enumerate(builds)]
+    build, row = [(build, row) for build, row in shown if row and row["username"]][-1]
+    held = build["held"].get(row["username"], {})
     marks = [(clock_ms(held[goal]), reach) for goal, (counter, reach) in REACH.items()
              if counter == metric and goal in held]
     return marks, row["created_at"] >= UNLOCKS_DATED_FROM

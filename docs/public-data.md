@@ -79,7 +79,7 @@ Amounts of credits in public files are whole credits. Multiply by 100 before you
 | 12 | `performance/casualties`, number of ships | **Between** the bounds of the rise of `ships_lost` | the four counter assumptions | Counts self-destruction too, not ships taken by boarding. The value is not public, except inside a war. |
 | 13 | Ships lost in battles | **At least** the names in both `destroyed_names` and `player_names` that [surely](#who-counts-for-which-stretch) were members. **At most** those that possibly were, if the [battle list is whole](#battles-one-row-per-finished-battle) for the period. | `battle-list-complete` for the upper side | Losses outside battles and in uncharted systems have no battle row |
 | 14 | `outcomes`: missions, pirates and player ships destroyed, jumps, distance, dockings, wormholes, damage | **Between** the bounds of the rise of the counter of that name | the four counter assumptions | The purpose behind the work is not public |
-| 15 | `cash/operating`, goods bought from a named party | **At least** the posted fills that name both. **At most** the highest rise of the party's `exchange_credits_earned`. | `books-cover-members` below. `counter-counts-all-of-this` and `short-lag` above. | The party may have sold through its own faction's orders |
+| 15 | `cash/operating`, goods bought from a named party | **At least** the posted fills that name both. **At most** the highest rise of the party's `exchange_credits_earned`. | `books-cover-members` below. `counter-counts-all-of-this` and `short-lag` above. | The party may have sold through its own faction's orders. Then the floor is above the ceiling: `conflict`. |
 | 16 | `position/restricted`, credits in members' own buy orders | **At least** the sum of the board `escrow_value` over the members on it, at the hour of the board | `books-cover-members`, `short-lag` | The first 100 pilots only. Funds behind contracts and freight are not shown. |
 | 17 | `notes`, members at a moment | **At least** those on the first roster after it whose `joined_at` is not later. **At most** also those on the last roster before it who are missing on the first after it. | `roster-complete` | Departures are dated only to the gap between two builds |
 | 18 | `notes`, stations at a moment | **At least** those on both the last list before it and the first after it. **At most** those on either. | `held-between-lists`, `charted-systems` | A station in an uncharted system is not listed. No row says when a station was won or lost. |
@@ -152,6 +152,8 @@ Rules for one pilot, from start `s` (included) to end `e` (not included):
 5. Highest rise = D − A. If A does not exist, use 0 for A: no counter starts below zero. If D does not exist, there is no upper bound: `null`, never a number.
 6. A build that was made before the pilot was created counts as 0. A pilot that should be in a build and is not makes that reading missing.
 7. The bounds of a faction are the sums over every pilot that any of its rosters shows inside the period. One `null` makes the sum `null`.
+8. A counter that is lower in a later build, or lower than a number whose [unlock](#unlocks) the pilot holds, was corrected by the makers, as in log 0.473.1 and 0.484.1. It gives no number for that pilot: floor 0, no ceiling.
+9. If a floor is above a ceiling, two facts disagree or a premise is false. The verdict is `conflict`: print both numbers and decide nothing.
 
 **Unlocks are extra readings.** 19 achievements unlock when one counter reaches a number N ([table](#unlocks)).
 
@@ -162,7 +164,7 @@ Rules for one pilot, from start `s` (included) to end `e` (not included):
 | before the end | It had reached N at the end | Raise C to N, but not for a pilot who left: that may have come first |
 | after the end | It stood at N − 1 or lower at the end | Lower D to N − 1 |
 
-The second and the fourth line hold only for accounts created on or after 17 June 2026, 02:00 UTC. Older accounts got many unlocks late, so theirs only say "by then".
+If that build does not exist, the number takes its place. The second and the fourth line hold only for accounts created on or after 17 June 2026, 02:00 UTC. Older accounts got many unlocks late, so theirs only say "by then".
 
 **Builds on the edges.** If the statement's period starts and ends exactly at `built` of two builds, and nothing happened between `built` and the reading, the rise is one number: the difference of the two builds. That is the assumption `quiet-at-edges`. It may confirm a claim. It must never contradict one: a sale in those minutes falls on the wrong side, and an honest claim would look false. If the one number does not match, fall back to the bounds.
 
@@ -217,7 +219,7 @@ Counts are of the build of 2026-12-21T04:13:45Z. Missing keys are absent, not `n
 
 | Field | Form | Notes |
 |---|---|---|
-| `username` | text | Unique (sum). There is no player id. A pilot can change name every seven days (log 0.743.0). |
+| `username` | text | Unique, and there is no player id (sum). A pilot can change name every seven days (log 0.743.0). |
 | `created_at` | clock, whole seconds | Never changes for a pilot (guess). 1,901 rows share theirs with another row (sum), so it is not an id. |
 | `empire` | text | `pirates` for 9 rows, empty for 58 (sum) |
 | `faction` | `{tag, name, role}` | Only for members: 7,459 rows. Agrees with the rosters except for one pilot who moved while the build ran (sum). |
@@ -233,34 +235,34 @@ A pilot with a hidden profile disappears from web profiles, boards and web roste
 
 | Field | Form | Notes |
 |---|---|---|
-| `id` | 32 hex digits | The name to pin. Tag and name are for people. |
+| `id` | 32 hex digits | Unique (sum). The name to pin. Tag and name are for people. |
 | `tag`, `name`, `leader`, `founder`, `created_at`, `charter`, `description` | text, clock | Exactly one member has the role `leader`, and it is `leader` (sum) |
 | `members` | `[{username, role, joined_at, last_seen}]` | `joined_at` has nanoseconds and is unique in the faction (sum), so it names the membership. `role` is `leader`, `officer`, `member`, `recruit` or the id of a role the faction made (sum). `last_seen` repeats `joined_at` and is useless (sum, log 0.502.2). Leavers are dropped without a trace. |
 | `member_count` | whole number | Equals the length of `members` (sum) |
-| `stations` | `[{id, name, system_id, system_name}]` | 126 in 27 factions. Only systems on the public map (docs). No founding date. |
+| `stations` | `[{id, name, system_id, system_name}]` | 126 in 27 factions, without a founding date (sum). Only systems on the public map (docs). |
 | `wars` | `[{target_tag, target_name, aggressor, our_kills, their_kills, started_at, reason?}]` | Written in both factions' rows. The kills mirror each other in all 16 rows, one side is the aggressor, and the start is the same to the millisecond (sum). |
 | `treasury` | 0 | **Not published.** Zero for every faction, while the economy page shows large holdings (sum). Read it as missing. |
 | `allies`, `enemies` | `[]` | Empty for every faction (sum). Use the treaties page. |
 
 ### player_achievements, one row per unlock (104,759)
 
-`username`, `achievement_id`, and `earned_at` with up to nanoseconds. An unlock is never taken back (guess: `--between` tests it on two saved builds). Achievements began on 17 June 2026: 20,645 unlocks were written between 01:39 and 02:00 UTC that day (sum), for deeds of the months before.
+`username`, `achievement_id`, and `earned_at` with up to nanoseconds (sum). An unlock is never taken back (guess: `--between` tests it on two saved builds). Achievements began on 17 June 2026: 20,645 unlocks were written between 01:39 and 02:00 UTC that day (sum), for deeds of the months before.
 
 ### achievements_catalog (85)
 
-`id`, `category`, `points`, `rarity_pct`, `hidden`, and unless hidden `name` and `description`. `rarity_pct` is the only number in the feed with a fraction. Do not use it in accounts.
+`id`, `category`, `points`, `rarity_pct`, `hidden`, and unless hidden `name` and `description`. `rarity_pct` is the only number in the feed with a fraction (sum). Do not use it in accounts.
 
 ### battles, one row per finished battle
 
 | Field | Form | Notes |
 |---|---|---|
-| `battle_id`, `ended_at`, `system_id`, `system_name` | hex, clock, text | Sorted by `ended_at`, whole seconds. Only systems on the public map (docs). |
+| `battle_id`, `ended_at`, `system_id`, `system_name` | hex, clock, text | Sorted by `ended_at`, whole seconds (sum). Only systems on the public map (docs). |
 | `category` | `wildlife` `pirate` `pvp` `npc` `police` `arena` `pve` `robbery` | **Leave out `arena`:** ships come back and no counter moves (log 0.586.0) |
 | `sides` | `[{side_id, participants, faction_id?, faction_tag?}]` | The faction is the one the pilots were in when they fought: it equals today's for 99 % of the members who fought alone in December, and for 69 % in September and October (sum). So a battle dates a membership. |
-| `player_names` | names of real pilots | A drone is a participant but not in this list |
-| `destroyed_names` | names, may be absent | **Holds names of game crews too, and some equal a pilot's name.** A pilot lost a ship only if the name is also in `player_names`. No pilot is listed twice in one battle (sum). |
-| `outcome`, `winning_side` | text, number | `winning_side` is `-1` when nobody won |
-| `start_tick`, `duration_ticks`, `participant_count`, `total_damage`, `top_damage`, `ships_destroyed`, `has_station`, `status` | numbers and others | A tick is ten seconds. `ships_destroyed` counts all sides. It equals the number of `destroyed_names` in all but 670 of 5,541,506 rows (sum). |
+| `player_names` | names of real pilots | Drones, pirates, police and creatures take part but are not in this list (sum). A drone is called `<pilot>'s combat drone`. |
+| `destroyed_names` | names, may be absent | **Holds names of game crews too, and some equal a pilot's name (sum).** A pilot lost a ship only if the name is also in `player_names`. No pilot is listed twice in one battle (sum). |
+| `outcome`, `winning_side` | text, number | `victory`, `stalemate`, `interrupted` or `mutual_destruction`. `winning_side` is `-1` unless it is a victory (sum). |
+| `start_tick`, `duration_ticks`, `participant_count`, `total_damage`, `top_damage`, `ships_destroyed`, `has_station`, `status` | numbers and others | A tick is ten seconds (docs). `ships_destroyed` counts all sides. It equals the number of `destroyed_names` in all but 670 of 5,541,506 rows (sum). |
 
 The list has holes, although the makers write that "the feed keeps every month it has ever published". On 21 December these stretches were there (sum):
 
@@ -277,7 +279,7 @@ The list has holes, although the makers write that "the feed keeps every month i
 
 ## Counters
 
-All 16 in `stats` cover the life of the account and only grow, except `systems_explored`. "Only this": does nothing else raise it? "All of this": does everything of that kind raise it?
+All 16 in `stats` cover the life of the account (docs) and only grow, except `systems_explored` (guess: `--between` tests it on two saved builds). "Only this": does nothing else raise it? "All of this": does everything of that kind raise it?
 
 | Counter | Unit | Counts | Only this | All of this | Known by |
 |---|---|---|---|---|---|
@@ -326,10 +328,10 @@ All answer without an account. None is archived by the makers, so a verdict that
 | Page | Amounts for a named faction, pilot or station | Limits |
 |---|---|---|
 | `/api/factions/{tag}` | `treasury` in whole credits, roster with a true `last_seen`, stations | Now only |
-| `/api/players/{name}` | The 16 counters without the nightly delay, `passengers_delivered`, arena results | Now only. Hidden profiles answer 404. |
-| `/api/leaderboard` | 26 pilot boards, 11 faction boards, exchange and tourism boards. Adds `credits_spent`, `total_wealth`, `storage_value`, `facility_investment`, `ship_value`, `facility_items_produced`, `escrow_value` | Once an hour, first 100 rows (30 before 18 December, log 0.803.0) |
+| `/api/players/{name}` | The 16 counters without the nightly delay, `passengers_delivered`, arena results | Now only. Hidden profiles are not shown (log 0.554.18). |
+| `/api/leaderboard` | 26 pilot boards, 11 faction boards, exchange and tourism boards. Adds `credits_spent`, `total_wealth`, `storage_value`, `facility_investment`, `ship_value`, `facility_items_produced`, `escrow_value` | Once an hour (docs), first 100 rows (30 before 18 December, log 0.803.0) |
 | `/api/market/fills?item=…&station=…&hours=…&limit=…` | Every posted sale: item, station, quantity, price, `total`, both names | Seven days back, 500 rows a request (page). `quantity` × `price_each` = `total` in every row (sum). |
-| `/api/stations`, `/api/stations/{id}` | `tourism_revenue` per station since it was founded, facilities, condition | The key is absent while it is 0 |
+| `/api/stations`, `/api/stations/{id}` | `tourism_revenue` per station since it was founded, facilities, condition | The key is absent while it is 0 (page) |
 | `/api/battle/log?battle_id=…` | Ship class, hull, modules, killer, victim and cause of every loss | About 14 days (page) |
 | `/api/wars` | Ships lost and their value in credits, per side and per member faction | Since the war began |
 | `/treaties` | Parties, clauses, `signing_payment`, `tribute` | Text of the promise |
@@ -352,10 +354,13 @@ All answer without an account. None is archived by the makers, so a verdict that
 
 ## Assumptions
 
-Each is a premise of a verdict. A reader who does not believe it should not believe the verdict.
+Each is a premise of a verdict. A reader who does not believe it should not believe the verdict. The first two stand behind every verdict, so print them once. The others go next to the claim.
 
 | Name | It says | What breaks it |
 |---|---|---|
+| `file-authentic` | The file is the one the makers published | A changed copy. The sha256 of a manifest that somebody else kept shows it. |
+| `counter-only-grows` | The makers did not lower the counter between two builds | A correction. A fall shows it. One that is smaller than the growth stays hidden, so read the changelog of the period. |
+| `names-match` | The party in the statement is the public row | A tag that changed hands. Not needed if the statement names the `id`. |
 | `counter-counts-only-this` | Nothing else raises the counter | See the counter's row |
 | `counter-counts-all-of-this` | Everything of that kind raises it | See the counter's row. For sales: orders placed for a faction. |
 | `roster-complete` | Every member of the period is on some roster that was read | Joining and leaving between two builds |
