@@ -110,4 +110,4 @@ def convert(tables, entity):
     events += [*counted(export, story), *worked(export), *fought(export)]
     events.sort(key=lambda event: (event["admittedMs"], event["effectiveMs"], event["id"]))
     rows = [row(entity, policy.epoch(export), event) for event in events]
-    return rows, policy.policy(export, entity, events), policy.left_out(export, story)
+    return rows, policy.policy(export, entity, events), policy.left_out(export, entity, story)

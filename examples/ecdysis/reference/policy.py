@@ -65,14 +65,24 @@ def purposes(export):
     return out
 
 
-def quotes(export):
-    out = []
+def levels(export, entity):
+    ours = {"self", entity, *export.pilots}
     for row in export.tables["market_books"]:
+        book = row["book_json"]
+        earlier = {one["itemId"]: one["atMs"] for one in book.get("observedAtByItem") or []}
         for side, name in (("asks", "ask"), ("bids", "bid")):
-            for one in row["book_json"].get(side) or []:
-                out.append({"item": one["itemId"], "place": row["base_id"], "side": name, "price": str(one["priceCenti"]), "depth": str(one["qty"]),
-                            "atMs": row["observed_at_ms"]})
-    return sorted(out, key=lambda one: (one["place"], one["item"], one["side"], int(one["price"]), one["depth"]))
+            for one in book.get(side) or []:
+                standing = ("ours" if ours & {one.get("ownerTag"), one.get("source")} else "cut-short" if one.get("truncated") else
+                            "station" if one.get("source") == "station" else "named" if one.get("ownerTag") else "unnamed")
+                yield standing, {"item": one["itemId"], "place": row["base_id"], "side": name, "price": str(one["priceCenti"]), "depth": str(one["qty"]),
+                                 "atMs": str(earlier.get(one["itemId"], row["observed_at_ms"]))}
+
+
+def quotes(export, entity):
+    def best_last(one):
+        price = int(one["price"])
+        return one["place"], one["item"], one["side"], price if one["side"] == "bid" else -price, int(one["depth"])
+    return sorted((one for standing, one in levels(export, entity) if standing not in ("ours", "cut-short")), key=best_last)
 
 
 def parties(export, events):
@@ -87,10 +97,10 @@ def policy(export, entity, events):
     known = max(export.snapshot, export.end, *(event["admittedMs"] for event in events))
     return {"format": "gaiap-policy/1", "entity": entity, "period": {"fromMs": str(export.start), "toMs": str(export.end), "knownByMs": str(known)},
             "prior": None, "pools": "place", "materiality": "0", "purposes": purposes(export), "places": places(events, export),
-            "parties": parties(export, events), "uses": [], "quotes": quotes(export), "baseline": None, "public": None}
+            "parties": parties(export, events), "uses": [], "quotes": quotes(export, entity), "baseline": None, "public": None}
 
 
-def left_out(export, story):
+def left_out(export, entity, story):
     rent = collections.OrderedDict()
     for row in export.tables["rollup_base_hourly"]:
         sums = rent.setdefault(row["base_id"], collections.Counter())
@@ -99,6 +109,7 @@ def left_out(export, story):
     hours = export.tables["rollup_revision_pilot_hourly"]
     spent = {key: sum(int(row[key]) for row in hours) for key in ("tokens_total", "direct_cash_usd_micro", "direct_shadow_usd_micro")}
     seen = [{"place": key[1], "lot": key[2], "unit": unit, "amount": str(amount)} for (key, unit), amount in sorted(story.ahead.items(), key=str) if amount]
+    standings = collections.Counter(standing for standing, _ in levels(export, entity))
     held = [{"account": row["account_id"], "reserved": row["reserved_out_scaled"], "floor": row["survival_floor_scaled"]}
             for row in export.tables["accounts"] if int(row["reserved_out_scaled"]) or int(row["survival_floor_scaled"])]
     return {
@@ -108,6 +119,7 @@ def left_out(export, story):
         "not_recorded": sorted(key for key, total in spent.items() if hours and not total),
         "booked_before_seen": seen,
         "held_back": held,
+        "price_levels": [{"standing": standing, "levels": str(count)} for standing, count in sorted(standings.items())],
         "unfinished_jobs": [{"lot": id, "cash": str(job.cash), "goods": {unit: str(amount) for unit, amount in sorted(job.inputs.items())}}
                             for id, job in story.jobs.items()],
         "versions": [row["epoch_id"] for row in export.tables["game_epochs"]],

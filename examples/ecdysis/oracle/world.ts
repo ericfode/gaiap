@@ -289,20 +289,22 @@ export const stationRead = (atMs: number, baseId: string, waterPerHour: number, 
   },
 })
 
-export type Quote = { readonly item: string; readonly bids: readonly (readonly [number, number])[]; readonly asks: readonly (readonly [number, number])[] }
+type Level = readonly [price: number, quantity: number, standing?: Json]
 
-export const marketRead = (atMs: number, baseId: string, quotes: readonly Quote[]): Fact => ({
+export type Quote = { readonly item: string; readonly bids: readonly Level[]; readonly asks: readonly Level[] }
+
+export const marketRead = (atMs: number, baseId: string, quotes: readonly Quote[], args: Json = {}): Fact => ({
   kind: "read",
   atMs,
   tool: "spacemolt_market",
   action: "view_market",
-  args: {},
+  args,
   baseId,
   reply: {
     items: quotes.map((quote) => ({
       item_id: quote.item,
-      buy_orders: quote.bids.map(([price, quantity]) => ({ price_each: price, quantity })),
-      sell_orders: quote.asks.map(([price, quantity]) => ({ price_each: price, quantity })),
+      buy_orders: quote.bids.map(([price, quantity, standing]) => ({ price_each: price, quantity, ...standing })),
+      sell_orders: quote.asks.map(([price, quantity, standing]) => ({ price_each: price, quantity, ...standing })),
     })),
   },
 })

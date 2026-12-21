@@ -87,15 +87,20 @@
       }
     },
     "market_books.book_json": {
-      "row": "The last quotes seen at a base",
+      "row": "The last quotes seen at a base. A step that hides names keeps the words self and station",
       "frame": [
         "asks",
-        "bids"
+        "bids",
+        "observedAtByItem"
       ],
       "fields": {
         "itemId": "unit",
         "qty": "count",
-        "priceCenti": "amount"
+        "priceCenti": "amount",
+        "ownerTag": "who",
+        "source": "who",
+        "truncated": "flag",
+        "atMs": "time"
       }
     },
     "storage_observation_latest.quantities_json": {

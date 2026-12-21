@@ -40,6 +40,12 @@
  ],
  "booked_before_seen": [],
  "held_back": [],
+ "price_levels": [
+  {
+   "standing": "unnamed",
+   "levels": "8"
+  }
+ ],
  "unfinished_jobs": [],
  "versions": [
   "epoch:1.0.0:1799996400000",

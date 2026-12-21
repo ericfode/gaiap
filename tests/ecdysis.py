@@ -346,6 +346,18 @@ class Importer(Books):
             {"account": "stock:lockbox:aurora:water", "reserved": "0", "floor": "40"},
         ])
 
+    def test_our_own_prices_do_not_count(self):
+        _, policy, left_out = convert(read(RULES), "lantern")
+        found = [(one["item"], one["side"], one["price"], one["depth"], one["atMs"]) for one in policy["quotes"]]
+        self.assertEqual(found, [
+            ("ore", "ask", "300", "100", "1800000000000"), ("ore", "bid", "200", "100", "1800000000000"),
+            ("steel", "ask", "3400", "100", "1800000000000"), ("steel", "bid", "3000", "100", "1800000000000"),
+            ("water", "ask", "1800", "40", "1800002150000"), ("water", "ask", "1500", "300", "1800002150000"),
+            ("water", "bid", "1400", "200", "1800002150000"), ("water", "bid", "1500", "5", "1800002150000"),
+        ])
+        self.assertEqual({one["standing"]: one["levels"] for one in left_out["price_levels"]},
+                         {"ours": "1", "cut-short": "1", "station": "1", "named": "1", "unnamed": "6"})
+
     def test_random_worlds_hold_the_same_money_and_goods(self):
         for seed in range(60):
             world = Random(seed)
