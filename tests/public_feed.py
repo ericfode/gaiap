@@ -381,23 +381,40 @@ def counter_range(builds, joined, names, claim, quiet):
     return low, high, leans
 
 
-def loss_range(builds, claim, largest_gap):
+def crew_at(builds, claim, named, at):
+    sure = maybe = 0
+    for joined, names in spells(builds, claim["subject"].partition(":")[2]):
+        if joined <= at and named & set(names.values()):
+            last = max(names)
+            sure += at <= builds[last]["newest"]
+            maybe += last + 1 == len(builds) or at < builds[last + 1]["built"]
+    return sure, maybe
+
+
+def loss_range(seen, claim):
     start, end = int(claim["fromMs"]), int(claim["toMs"])
-    rows = {r["battle_id"]: r for build in builds for shard in build["battles"].values() for r in shard}
+    rows = {r["battle_id"]: r for build in seen["builds"] for shard in build["battles"].values() for r in shard}
     clocks = sorted(second_ms(r["ended_at"]) for r in rows.values())
     low = high = 0
     for row in rows.values():
         at = second_ms(row["ended_at"])
-        lost = set(row.get("destroyed_names", [])) & set(row.get("player_names", []))
-        if not start <= at < end or row["category"] == "arena":
-            continue
-        for joined, names in spells(builds, claim["subject"].partition(":")[2]):
-            ours = joined <= at and len(lost & set(names.values()))
-            low += ours if at <= builds[max(names)]["newest"] else 0
-            high += ours if max(names) + 1 == len(builds) or at < builds[max(names) + 1]["built"] else 0
+        if start <= at < end and row["category"] != "arena":
+            for name in set(row.get("destroyed_names", [])) & set(row.get("player_names", [])):
+                sure, maybe = crew_at(seen["builds"], claim, {name}, at)
+                low, high = low + sure, high + maybe
     near = [c for c in clocks if c <= start][-1:] + [c for c in clocks if start < c < end] + [c for c in clocks if c >= end][:1]
-    whole = near and near[0] <= start and near[-1] >= end and all(b - a <= largest_gap for a, b in zip(near, near[1:]))
+    gaps = [later - earlier for earlier, later in zip(near, near[1:])]
+    whole = near and near[0] <= start and near[-1] >= end and max(gaps) <= seen["longestGapMs"]
     return low, high if whole else None
+
+
+def posted_sales(seen, claim):
+    total = 0
+    for row in seen["fills"]:
+        at = second_ms(row["timestamp"])
+        if int(claim["fromMs"]) <= at < int(claim["toMs"]):
+            total += 100 * row["total"] * crew_at(seen["builds"], claim, {row["seller_name"]}, at)[0]
+    return total
 
 
 def list_range(builds, claim, quiet):
@@ -414,28 +431,36 @@ def list_range(builds, claim, quiet):
     return len(old & new), len(old | new)
 
 
-def allowed(builds, claim, largest_gap, quiet):
-    metric, _, other = claim["metric"].partition(":")
+def crew_range(builds, claim, quiet):
+    parts = [counter_range(builds, joined, names, claim, quiet)
+             for joined, names in spells(builds, claim["subject"].partition(":")[2])]
+    lows, highs, leans = zip((0, 0, set()), *parts)
+    shared = set().union(*leans) | {"quiet-at-edges" if quiet else "short-lag"}
+    return (sum(lows), None if None in highs else sum(highs), shared | {"counter-counts-only-this"},
+            shared | {"counter-counts-all-of-this", "roster-complete"})
+
+
+def allowed(seen, claim, quiet):
+    builds, (metric, _, other) = seen["builds"], claim["metric"].partition(":")
     edge = "quiet-at-edges" if quiet else "short-lag"
     if metric in ("stations", "members"):
         rests = {"stations": {"charted-systems", "held-between-lists"}, "members": {"roster-complete"}}[metric]
         rests = rests - {"held-between-lists"} | {edge} if quiet else rests
         return *list_range(builds, claim, quiet), rests, rests
     if metric == "battle_losses":
-        return *loss_range(builds, claim, largest_gap), set(), {"battle-list-complete"}
+        return *loss_range(seen, claim), set(), {"battle-list-complete"}
     if metric == "bought":
         names = {place: other for place, build in enumerate(builds) if other in build["players"]}
         sold = claim | {"metric": "exchange_credits_earned"}
         _, high, leans = counter_range(builds, 0, names, sold, quiet)
         return 0, high, set(), leans | {"counter-counts-all-of-this", edge}
-    if metric not in STATS and metric not in WEIGHTS:
-        return 0, None, set(), set()
-    parts = [counter_range(builds, joined, names, claim, quiet)
-             for joined, names in spells(builds, claim["subject"].partition(":")[2])]
-    lows, highs, leans = zip((0, 0, set()), *parts)
-    shared = set().union(*leans) | {edge}
-    return (sum(lows), None if None in highs else sum(highs), shared | {"counter-counts-only-this"},
-            shared | {"counter-counts-all-of-this", "roster-complete"})
+    if metric == "sales":
+        counted, _, floor, _ = crew_range(builds, claim | {"metric": "exchange_credits_earned"}, quiet)
+        named = posted_sales(seen, claim)
+        return max(counted, named), None, {"books-cover-members"} | (floor if counted > named else set()), set()
+    if metric in STATS or metric in WEIGHTS:
+        return crew_range(builds, claim, quiet)
+    return 0, None, set(), set()
 
 
 def weigh(says, low, high, floor, ceiling):
@@ -448,16 +473,14 @@ def weigh(says, low, high, floor, ceiling):
     return "verified" if low == high else "bounded", low, high, (floor if low or low == high else set()) | ceiling
 
 
-def verdict(builds, claim, largest_gap):
-    says = int(claim["amount"])
-    strict = weigh(says, *allowed(builds, claim, largest_gap, False))
-    quiet = weigh(says, *allowed(builds, claim, largest_gap, True))
+def verdict(seen, claim):
+    strict, quiet = (weigh(int(claim["amount"]), *allowed(seen, claim, trust)) for trust in (False, True))
     return quiet if quiet[0] == "verified" and strict[0] != "verified" else strict
 
 
-def check_claims(builds, book):
-    for claim in book["claims"]:
-        word, low, high, leans = verdict(builds, claim, int(book["battleGapMs"]))
+def check_claims(seen, claims):
+    for claim in claims:
+        word, low, high, leans = verdict(seen, claim)
         found = {"verdict": word, "low": str(low), "high": None if high is None else str(high), "assumes": sorted(leans)}
         wanted = {key: claim[key] for key in found}
         need(found == wanted, f"{claim['id']}: expected {wanted}, found {found}")
@@ -499,7 +522,7 @@ def random_history(rng):
         build["factions"] = [{"id": "lantern", "name": "Lantern", "members": build["crew"], "stations": []}]
     fair &= all(a["built"] < b["newest"] for a, b in zip(builds, builds[1:]))
     claim = {"metric": "ore_mined", "subject": "faction:lantern", "fromMs": str(start), "toMs": str(end)}
-    return (builds, claim, truth, calm) if fair else None
+    return ({"builds": builds, "fills": [], "longestGapMs": 0}, claim, truth, calm) if fair else None
 
 
 def check_histories(rule, rounds):
@@ -508,27 +531,28 @@ def check_histories(rule, rounds):
         case = random_history(rng)
         if case is None:
             continue
-        builds, claim, truth, calm = case
+        history, claim, truth, calm = case
         seen["histories"] += 1
         for says in {truth, truth + rng.randrange(1, 60), max(0, truth - rng.randrange(1, 60))}:
-            word = rule(builds, claim | {"amount": str(says)}, 0)[0]
+            word = rule(history, claim | {"amount": str(says)})[0]
             need(says != truth or word != "contradicted", "a true claim was contradicted")
             need(says == truth or not calm or word != "verified", "a false claim was verified")
             seen[("true " if says == truth else "false ") + word] += 1
     return dict(sorted(seen.items()))
 
 
-def hasty_rule(builds, claim, largest_gap):
-    return weigh(int(claim["amount"]), *allowed(builds, claim, largest_gap, True))
+def hasty_rule(seen, claim):
+    return weigh(int(claim["amount"]), *allowed(seen, claim, True))
 
 
-def eager_rule(builds, claim, largest_gap):
-    return verdict([build | {"newest": build["newest"] + LAG_MS} for build in builds], claim, largest_gap)
+def eager_rule(seen, claim):
+    return verdict(seen | {"builds": [b | {"newest": b["newest"] + LAG_MS} for b in seen["builds"]]}, claim)
 
 
-def board_rule(builds, claim, _):
+def board_rule(seen, claim):
     first, last = (sum(build["players"][member["username"]]["stats"][claim["metric"]]
-                       for row in build["factions"] for member in row["members"]) for build in (builds[0], builds[-1]))
+                       for row in build["factions"] for member in row["members"])
+                   for build in (seen["builds"][0], seen["builds"][-1]))
     return weigh(int(claim["amount"]), 0, max(0, last - first), set(), set())
 
 
@@ -540,7 +564,8 @@ def refused(check, words):
     raise Mismatch(f"a planted mistake passed: {words}")
 
 
-def check_planted(builds, book):
+def check_planted(seen, claims):
+    builds = seen["builds"]
     stats = lambda build, name: build["players"][name]["stats"]
     lantern = lambda build: next(f for f in build["factions"] if f["name"] == "Lantern")
     battles = lambda build: build["battles"]["2026-11"]
@@ -575,23 +600,27 @@ def check_planted(builds, book):
         refused(lambda: check_histories(rule, 4000), "a true claim was contradicted")
     holed = [build | {"battles": {m: [r for r in rows if r["ended_at"][:10] not in ("2026-11-03", "2026-11-06")]
                                   for m, rows in build["battles"].items()}} for build in builds]
-    claim = next(c for c in book["claims"] if c["metric"] == "battle_losses")
-    need(verdict(holed, claim | {"amount": "0"}, int(book["battleGapMs"]))[0] == "undetermined", "a hole proved a zero")
+    claim = next(c for c in claims if c["metric"] == "battle_losses") | {"amount": "0"}
+    need(verdict(seen, claim)[0] == "contradicted", "a hidden loss passed")
+    sales = next(c for c in claims if c["metric"] == "sales") | {"amount": "1420000"}
+    need(verdict(seen, sales)[0] == "contradicted", "a hidden sale passed")
+    need(verdict(seen | {"builds": holed}, claim)[0] == "undetermined", "a hole in the battle list proved a zero")
 
 
 def check_invented():
-    folders = sorted(p for p in INVENTED.iterdir() if p.is_dir() and not p.name.startswith("_"))
-    builds = [saved_build(folder) for folder in folders]
+    folders = sorted(p for p in INVENTED.glob("2026-*") if p.is_dir())
     book = json.loads((INVENTED / "claims.json").read_text(encoding="utf-8"))
-    for build in builds:
+    seen = {"builds": [saved_build(folder) for folder in folders], "longestGapMs": int(book["longestGapMs"]),
+            "fills": json.loads((INVENTED / "saved/fills.json").read_text(encoding="utf-8"))["fills"]}
+    for build in seen["builds"]:
         facts(build)
-    for old, new in zip(builds, builds[1:]):
+    for old, new in zip(seen["builds"], seen["builds"][1:]):
         between(old, new)
-    check_claims(builds, book)
-    seen = check_histories(verdict, 4000)
-    need(all(seen.get(kind, 0) > 100 for kind in ("true verified", "true bounded", "false contradicted")), "weak test")
-    check_planted(builds, book)
-    print(f"{len(builds)} invented builds, {len(book['claims'])} claims, {seen['histories']} random histories "
+    check_claims(seen, book["claims"])
+    tried = check_histories(verdict, 4000)
+    need(all(tried.get(kind, 0) > 100 for kind in ("true verified", "true bounded", "false contradicted")), "weak test")
+    check_planted(seen, book["claims"])
+    print(f"{len(folders)} invented builds, {len(book['claims'])} claims, {tried['histories']} random histories "
           "and every planted mistake behave as described.")
 
 

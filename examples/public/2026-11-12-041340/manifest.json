@@ -7,22 +7,22 @@
       "name": "achievements_catalog",
       "url": "https://feed.example/public/v1/2026-11-12-041340/achievements_catalog.ndjson.gz",
       "rows": 4,
-      "bytes": 270,
-      "sha256": "187d9b389a85d2f93a41f90501f590bf3ecaca56e6c0d564892ae13b02d77756"
+      "bytes": 273,
+      "sha256": "ed2b0d5e2b05042e14b8c63868ff264501fcbe53c85d1f127c9b1b1c2c48e852"
     },
     {
       "name": "player_achievements",
       "url": "https://feed.example/public/v1/2026-11-12-041340/player_achievements.ndjson.gz",
-      "rows": 5,
-      "bytes": 230,
-      "sha256": "117b33a6dbe768d25c97455c5c7720f70b21a005a7a37aa35ff509318db29514"
+      "rows": 4,
+      "bytes": 214,
+      "sha256": "d75509f8293879687b67eb57fa8c523205c6a0daec40a022934225a257942ea5"
     },
     {
       "name": "players",
       "url": "https://feed.example/public/v1/2026-11-12-041340/players.ndjson.gz",
       "rows": 13,
-      "bytes": 1158,
-      "sha256": "d6b1d8d6cb68bfa348a0d3bdd4f4641351fc504482c40c4553c773913fde7abe"
+      "bytes": 1161,
+      "sha256": "1b74184f67e3bd63786a5909251499d67462ab359ab2be5f1eaf7008da9d480c"
     },
     {
       "name": "factions",

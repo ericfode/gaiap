@@ -3,6 +3,7 @@
   "tickSeconds": 10,
   "firstTick": 2280000,
   "firstTickAt": "2026-11-01T00:00:00Z",
+  "fillsSaved": "2026-11-10T00:20:00Z",
   "builds": [
     {"counters": "2026-11-02T04:10:11Z", "built": "2026-11-02T04:13:45Z", "battles": "2026-11-02T04:23:40Z"},
     {"counters": "2026-11-04T04:10:09Z", "built": "2026-11-04T04:12:58Z", "battles": "2026-11-04T04:23:02Z"},
