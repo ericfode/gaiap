@@ -48,9 +48,9 @@ pub fn last(b: &mut Books, lot: Sym, life: Option<Life>) -> R<()> {
 
 fn known(b: &Books, p: &Plant) -> R<Dims> {
     let lot = b.live(p.lot)?;
-    for (stated, own) in [(p.goods.own.item, lot.at.item), (p.goods.own.place, lot.at.place)] {
+    for (stated, own, word) in [(p.goods.own.item, lot.at.item, ""), (p.goods.own.place, lot.at.place, "at ")] {
         require(stated.is_none() || stated == own, "")
-            .map_err(|_| format!("{} is {}, not {}", b.j.text(p.lot), b.j.text(own), b.j.text(stated)))?;
+            .map_err(|_| format!("{} is {word}{}, not {word}{}", b.j.text(p.lot), b.j.text(own), b.j.text(stated)))?;
     }
     Ok(Dims { item: lot.at.item, lot: p.lot, place: lot.at.place, ..b.fill(p.goods.own) })
 }

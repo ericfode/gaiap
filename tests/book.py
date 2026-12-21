@@ -365,6 +365,62 @@ class Kinds(Case):
             "cr equity:opening": -100000, "cr asset:cash treasury": 98800, "cr expense:wear aurora ship-1": 250,
             "cr expense:impairment:disposal aurora hauler ship-1": 150, "cr expense:loss:piracy aurora hauler ship-2 pilot-1": 800})
 
+    def test_reserves_keep_cash_and_stock_apart(self):
+        rows = [
+            START, event("b", "buy", 1, {"goods": [goods("fuel", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
+            event("r", "begin", 2, {"as": "reserve", "cash": [{"place": "treasury", "amount": "10000"}], "goods": [goods("fuel", 4)], "from": {"place": "aurora"}},
+                  {"lot": "storm-1", "place": "aurora", "purpose": "safety"}),
+            event("s", "spend", 3, {"by": [{"as": "escrow", "lot": "storm-1", "amount": "600"}], "into": [{"as": "upkeep"}]}, {"place": "aurora"}),
+            event("m", "move", 4, {"cash": [{"amount": "250"}], "from": {"place": "treasury"}, "to": {"lot": "storm-1"}}),
+            event("u", "use", 5, {"goods": [goods("fuel", 1, lot="storm-1")], "into": [{"as": "fuel"}]}, {"place": "aurora"})]
+        entries = self.book(rows)
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 88750, "cr asset:restricted aurora storm-1": 9650, "cr expense:upkeep aurora": 600,
+            "cr asset:stock aurora fuel": 600, "cr asset:stock aurora fuel storm-1": 300, "cr expense:fuel aurora fuel": 100})
+        self.expect(entries, {"item:fuel in:bought aurora": -10, "item:fuel held:free aurora": 6, "item:fuel held:reserved aurora storm-1": 3,
+                              "item:fuel out:used aurora": 1})
+        rows.append(event("c", "close", 6, {"to": {"place": "aurora"}, "cash": [{"place": "treasury"}]}, {"lot": "storm-1"}))
+        self.expect(self.book(rows), {"cr equity:opening": -100000, "cr asset:cash treasury": 98400, "cr expense:upkeep aurora": 600,
+                                      "cr asset:stock aurora fuel": 900, "cr expense:fuel aurora fuel": 100})
+
+    def test_a_ship_wears_improves_and_loses_value_by_the_jump(self):
+        at = {"lot": "ship-1", "purpose": "patrol"}
+        jumps = lambda name, time, units: event(name, "wear", time, {"units": str(units), "into": [{"as": "wear"}]}, at)
+        entries = self.book([
+            START,
+            event("b", "buy", 1, {"plant": [{"lot": "ship-1", "item": "scout", "amount": "15000", "residual": "1000", "life": {"in": "jumps", "units": "14"}}],
+                                  "by": [CASH]}, {"place": "aurora"}),
+            jumps("w1", 2, 3),
+            event("r", "spend", 3, {"by": [{**CASH, "amount": "500"}], "into": [{"as": "upkeep"}]}, at),
+            event("i", "spend", 4, {"by": [{**CASH, "amount": "2000"}], "into": [{"to": "ship-1"}]}, at),
+            event("a", "amend", 4, {"life": {"in": "jumps", "units": "13"}}, at),
+            jumps("w2", 5, 2),
+            event("d", "impair", 6, {"cause": "damage", "plant": [{"lot": "ship-1", "amount": "1100"}]}),
+            jumps("w3", 7, 1)])
+        worn = [sum(int(m["amount"]) for m in e["moves"] if m["from"]["account"] == "asset:wear") for e in entries if e["kind"] in ("wear", "impair")]
+        self.assertEqual(worn, [3000, 2000, 1100, 900])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 82500, "cr asset:plant aurora scout ship-1": 17000,
+            "cr asset:wear aurora scout ship-1": -7000, "cr expense:wear aurora ship-1 patrol": 5900, "cr expense:upkeep aurora ship-1 patrol": 500,
+            "cr expense:impairment:damage aurora scout ship-1": 1100})
+        self.expect(entries, {"life:jumps memo:life ship-1": 10, "life:jumps memo:contra ship-1": -10})
+
+    def test_a_ship_moves_between_own_places_at_its_carrying_value(self):
+        rows = [
+            START,
+            event("b", "buy", 1, {"plant": [{"lot": "ship-1", "item": "scout", "amount": "900", "life": {"in": "jumps", "units": "9"}}], "by": [CASH]}, {"place": "aurora"}),
+            event("w", "wear", 2, {"units": "2", "into": [{"as": "wear"}]}, {"lot": "ship-1"}),
+            event("m", "move", 3, {"plant": [{"lot": "ship-1"}], "to": {"place": "borealis"}})]
+        entries = self.book(rows)
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99100, "cr asset:plant borealis scout ship-1": 900,
+            "cr asset:wear borealis scout ship-1": -200, "cr expense:wear aurora ship-1": 200})
+        self.expect(entries, {"item:scout in:bought aurora ship-1": -1, "item:scout held:service borealis ship-1": 1})
+        sold = self.book(rows + [event("s", "sell", 4, {"plant": [{"lot": "ship-1", "amount": "650"}], "by": [CASH]}, {"party": "vega"})])
+        self.expect(sold, {"cr equity:opening": -100000, "cr asset:cash treasury": 99750, "cr expense:wear aurora ship-1": 200,
+                           "cr expense:impairment:disposal borealis scout ship-1 vega": 50})
+        self.expect(sold, {"item:scout in:bought aurora ship-1": -1, "item:scout out:sold borealis ship-1 vega": 1})
+
     def test_loss_and_recovery_stay_apart(self):
         base = [
             START,
@@ -811,6 +867,219 @@ class Time(Case):
         self.refuse(rows + [other], "Line 5: s: the same identity tells two stories")
 
 
+class Refused(Case):
+    def refuses(self, table, before=(), **policy):
+        for name, (row, *words) in table.items():
+            with self.subTest(mistake=name):
+                rows = row if isinstance(row, list) else [row]
+                self.refuse([START, *before, *rows], rows[-1]["id"], *words, **policy)
+
+    def spend(self, by=None, into=None, at=None, **rest):
+        return event("x", "spend", 5, {"by": [by or {**CASH, "amount": "9"}], "into": [into or {"as": "fee"}]}, at, **rest)
+
+    def test_words_the_language_does_not_have(self):
+        ore = goods("ore", 1, 5)
+        self.refuses({
+            "kind": (event("x", "teleport", 5, {}), "Unknown kind of event teleport"),
+            "field": (event("x", "use", 5, {"goods": [goods("ore", 1)], "colour": "red"}), "colour"),
+            "missing field": (event("x", "gain", 5, {"goods": [ore]}), "how"),
+            "line field": (self.spend({**CASH, "amount": "9", "colour": "red"}), "by: ", "colour"),
+            "money word": (self.spend({"as": "wallet", "amount": "9"}), "by: Unknown word wallet"),
+            "cost word": (self.spend(into={"as": "fun"}), "into: Unknown word fun"),
+            "shell": (event("x", "begin", 5, {"as": "raft"}, {"lot": "raft-1"}), "Nothing can begin as raft"),
+            "plant shell": (event("x", "begin", 5, {"as": "plant"}, {"lot": "raft-1"}), "Nothing can begin as plant"),
+            "gain": (event("x", "gain", 5, {"how": "wished", "goods": [ore]}), "Nothing is gained as wished"),
+            "gap": (event("x", "gap", 5, {"how": "odd", "cash": [{"place": "treasury", "amount": "9"}]}), "A gap is found or missing"),
+            "activity": (event("x", "work", 5, {"time": [{"as": "daydream", "amount": "9"}]}, {"actor": "pilot-1"}), "Unknown activity of a pilot"),
+            "basis": (event("x", "spend", 5, {"by": [{**CASH, "amount": "9"}], "into": [{"as": "fee"}], "basis": "unexplained"}),
+                      "Only the books can call something unexplained"),
+            "account": (event("x", "post", 5, {"moves": [{"unit": "cr", "amount": "1", "from": {"account": "asset:gold"},
+                                                          "to": {"account": "asset:cash"}}]}), "outside the standard chart")})
+
+    def test_amounts_that_cannot_be(self):
+        sale = {"goods": [goods("ore", 2, 9)], "by": [{**CASH, "amount": "10"}]}
+        self.refuses({
+            "null money": (self.spend({**CASH, "amount": None}), "Money needs a known positive amount"),
+            "zero money": (self.spend({**CASH, "amount": "0"}), "Money needs a known positive amount"),
+            "number": (self.spend({**CASH, "amount": 9}), "by: "),
+            "fraction": (self.spend({**CASH, "amount": "9.5"}), "Expected a decimal string"),
+            "negative": (self.spend({**CASH, "amount": "-9"}), "Expected a decimal string"),
+            "leading zero": (self.spend({**CASH, "amount": "09"}), "Noncanonical decimal string"),
+            "zero units": (event("x", "buy", 5, {"goods": [goods("ore", 0, 5)], "by": [CASH]}), "Goods need at least one unit"),
+            "null units": (event("x", "buy", 5, {"goods": [goods("ore", None, 5)], "by": [CASH]}), "Goods need at least one unit"),
+            "sums": (event("x", "sell", 5, sale, {"place": "aurora"}), "The lines add up to 9, not to 10"),
+            "total": (event("x", "sell", 5, {**sale, "total": "11"}, {"place": "aurora"}), "The lines add up to 9, not to 11"),
+            "silent": (event("x", "spend", 5, {"by": [CASH], "into": [{"as": "fee"}]}), "Neither side says how much"),
+            "two silent": (event("x", "spend", 5, {"by": [{**CASH, "amount": "9"}], "into": [{"as": "fee"}, {"as": "fuel"}]}), "need weights"),
+            "zero weights": (self.spend(into={"as": "fee", "weight": "0"}), "The weights add up to zero"),
+            "change": (event("x", "spend", 5, {"by": [{**CASH, "amount": "9"}], "back": [{**CASH, "amount": "9"}], "into": [{"as": "fee"}]}),
+                       "More comes back than was paid"),
+            "measure": (event("x", "achieve", 5, {"results": [{"metric": "guests", "amount": "0"}]}), "A measure needs a positive amount"),
+            "due": (self.spend({"as": "payable", "lot": "bill-1", "amount": "9", "dueMs": "0"}), "A due time is after zero"),
+            "due without a lot": (self.spend({"as": "payable", "amount": "9", "dueMs": "50"}), "A claim with a due time needs a lot"),
+            "empty list": (event("x", "use", 5, {"goods": []}), "goods: an empty list says nothing"),
+            "nothing": (event("x", "move", 5, {}), "The event says nothing")})
+
+    def test_costs_only_the_books_can_know(self):
+        at = {"place": "quarry"}
+        self.refuses({
+            "mined with a price": (event("x", "gain", 5, {"how": "mined", "goods": [goods("ore", 2, 9)]}, at), "only from the run that spent it"),
+            "gift without a word on price": (event("x", "gain", 5, {"how": "given", "goods": [goods("ore", 2)]}, at), "Write null when it is not known"),
+            "opening without a word on price": (event("x", "open", 5, {"goods": [goods("ore", 2)]}, at), "Write null when it is not known"),
+            "gap with a price": (event("x", "gap", 5, {"how": "found", "goods": [goods("ore", 2, 9)]}, at), "nobody can explain have no known cost"),
+            "used at a price": (event("x", "use", 5, {"goods": [goods("ore", 2, 9)], "into": [{"as": "fuel"}]}, at), "The books work out this cost"),
+            "moved at a price": (event("x", "move", 5, {"goods": [goods("ore", 2, 9)], "to": {"place": "aurora"}}, at), "The books work out this cost"),
+            "sold at no price": (event("x", "sell", 5, {"goods": [goods("ore", 2, None)], "by": [{**CASH, "amount": "9"}]}, at), "needs a known amount"),
+            "shared by amounts": (event("x", "use", 5, {"goods": [goods("ore", 2)], "into": [{"as": "fuel", "amount": "9"}]}, at), "shared by weights")})
+
+    def test_clocks_and_scope(self):
+        other = {**self.spend(), "entity": "vega"}
+        old = {**self.spend(), "format": "gaiap-event/9"}
+        self.refuses({
+            "seen before it happened": (self.spend(seen=4, known=9), "Impossible clocks"),
+            "known before it was seen": (self.spend(seen=9, known=8), "Impossible clocks"),
+            "reserved identity": ({**self.spend(), "id": "x/r2"}, "cannot end like a generated correction"),
+            "other entity": (other, "Mixed scope"),
+            "other version": (old, "Unknown event version")})
+        self.refuse("", "No events")
+        self.refuse([START], "The policy is for another entity", entity="vega")
+        self.refuse([event("x", "void", 5, {}, revision=1)], "x: ", "names it in corrects")
+
+    def test_names_the_policy_does_not_know(self):
+        policy = {"places": [{"id": "treasury", "parent": None, "kind": "account"}],
+                  "purposes": [{"id": "haul", "parent": None, "title": "Haul", "level": "order", "aim": "move", "goals": [], "revisions": []}],
+                  "parties": [{"id": "pilot-1", "kind": "member"}]}
+        self.refuses({
+            "place": (self.spend(at={"place": "atlantis"}), "Place atlantis is not in the policy"),
+            "place of a line": (self.spend({"as": "cash", "place": "atlantis", "amount": "9"}), "Place atlantis is not in the policy"),
+            "purpose": (self.spend(into={"as": "fee", "purpose": "fun"}), "Purpose fun is not in the policy"),
+            "own pilot": (event("x", "sell", 5, {"goods": [goods("ore", 1, 9)], "by": [CASH]}, {"place": "treasury", "party": "pilot-1"}),
+                          "pilot-1 belongs to the same books"),
+            "own pilot who pays": (event("x", "earn", 5, {"services": [{"as": "fare"}], "by": [{**CASH, "party": "pilot-1", "amount": "9"}]}),
+                                   "pilot-1 belongs to the same books")}, **policy)
+
+    def test_money_that_moves_the_wrong_way(self):
+        cash, debt = {**CASH, "amount": "9"}, {"as": "payable", "lot": "bill-1", "amount": "9"}
+        self.refuses({
+            "pay without cash": (event("x", "pay", 5, {"from": [debt], "to": [{"as": "advance", "lot": "a-1"}]}), "A payment takes cash"),
+            "pay into cash": (event("x", "pay", 5, {"from": [cash], "to": [{"as": "cash", "place": "aurora"}]}), "A payment takes cash"),
+            "collect from cash": (event("x", "collect", 5, {"from": [cash], "to": [{"as": "cash", "place": "aurora"}]}), "A collection brings cash in"),
+            "apply cash": (event("x", "apply", 5, {"from": [cash], "to": [debt]}), "Use pay or collect when cash moves"),
+            "cash without a place": (self.spend({"as": "cash", "amount": "9"}), "Cash needs a place"),
+            "escrow without a lot": (self.spend({"as": "escrow", "amount": "9"}), "Escrow needs the lot it belongs to"),
+            "allowance never made": ([event("l", "pay", 1, {"from": [cash], "to": [{"as": "lent", "lot": "n-1"}]}),
+                                      event("x", "apply", 5, {"from": [{"as": "lent", "lot": "n-1"}], "to": [{"as": "allowance", "lot": "n-1", "amount": "9"}]})],
+                                     "The allowance holds only 0"),
+            "impaired twice over": ([event("l", "pay", 1, {"from": [cash], "to": [{"as": "lent", "lot": "n-1"}]}),
+                                     event("x", "impair", 5, {"claims": [{"as": "lent", "lot": "n-1", "amount": "10"}]})], "Only 9 is left to impair"),
+            "impaired debt": (event("x", "impair", 5, {"claims": [debt]}), "Only a claim can be impaired this way"),
+            "opened a result": (event("x", "open", 5, {"balances": [{"as": "grant", "amount": "9"}]}), "Only money, claims and debts open")})
+
+    def test_lots_used_against_their_nature(self):
+        ore = event("b", "buy", 1, {"goods": [goods("ore", 9, 90)], "by": [CASH]}, {"place": "foundry"})
+        job = event("j", "begin", 2, {"as": "job", "goods": [goods("ore", 5)], "from": {"place": "foundry"}}, {"lot": "job-1", "place": "foundry"})
+        bid = event("q", "begin", 2, {"as": "bid", "cash": [{"place": "treasury", "amount": "50"}]}, {"lot": "bid-1"})
+        run = event("r", "begin", 2, {"as": "run"}, {"lot": "run-1"})
+        guest = event("g", "begin", 2, {"as": "custody", "goods": [goods("glass", 5)]}, {"lot": "crate-1", "place": "aurora", "party": "vega"})
+        feed = event("f", "spend", 3, {"by": [{**CASH, "amount": "9"}]}, {"lot": "job-1"})
+        shut = event("c", "close", 3, {"to": {"place": "foundry"}}, {"lot": "job-1"})
+        at = {"lot": "job-1"}
+        plates = {"goods": [goods("plate", 1)]}
+        self.refuses({
+            "no lot": (event("x", "yield", 5, {**plates, "final": True}, {"place": "foundry"}), "A yield event names its lot in at"),
+            "never begun": (event("x", "yield", 5, {**plates, "final": True}, {"lot": "job-9"}), "job-9 has not begun"),
+            "begun twice": (event("x", "begin", 5, {"as": "run"}, at), "job-1 has begun already"),
+            "closed": ([shut, event("x", "spend", 5, {"by": [{**CASH, "amount": "9"}]}, at)], "job-1 is closed"),
+            "final and left": (event("x", "yield", 5, {**plates, "final": True, "left": "2"}, at), "Say either final or how much is left"),
+            "neither final nor left": (event("x", "yield", 5, plates, at), "Say either final or how much is left"),
+            "nothing left": (event("x", "yield", 5, {**plates, "left": "0"}, at), "Nothing left to come means final"),
+            "no weights": (event("x", "yield", 5, {"goods": [goods("plate", 1), goods("slag", 1)], "left": "2"}, at), "Several outputs need weights"),
+            "final with goods inside": (event("x", "yield", 5, {**plates, "final": True}, at), "job-1 still holds 5 of item:ore"),
+            "outcome": (event("x", "yield", 5, {"how": "wished", **plates, "left": "2"}, at), "Goods cannot be wished"),
+            "vague source": (event("x", "use", 5, {"goods": [goods("ore", 1)], "into": [{"as": "fuel"}]}, at), "Say in from whether the ore comes out of job-1"),
+            "close with goods inside": (event("x", "close", 5, {}, at), "Say in to where the ore goes"),
+            "close with cost inside": ([feed, event("x", "close", 5, {"to": {"place": "foundry"}}, at)], "job-1 has collected cost"),
+            "close with escrow inside": (event("x", "close", 5, {}, {"lot": "bid-1"}), "Say in cash where the escrow returns to"),
+            "run lands nowhere": (event("x", "yield", 5, {"goods": [goods("ore", 1)], "final": True}, {"lot": "run-1"}), "Say in to where the goods land"),
+            "bid makes nothing": (event("x", "yield", 5, {**plates, "final": True}, {"lot": "bid-1"}), "bid-1 makes nothing"),
+            "bid takes no cost": (event("x", "spend", 5, {"by": [{**CASH, "amount": "9"}]}, {"lot": "bid-1"}), "Say in into what this was for"),
+            "bid takes no cost by name": (self.spend(into={"to": "bid-1"}), "bid-1 collects no cost"),
+            "guest goods sold": (event("x", "sell", 5, {"goods": [goods("glass", 1, 9)], "from": {"lot": "crate-1"}, "by": [CASH]}), "Goods of others are not yours to use"),
+            "guest goods made": (event("x", "buy", 5, {"goods": [goods("glass", 1, 9)], "to": {"lot": "crate-1"}, "by": [CASH]}), "Goods of others cannot become your own"),
+            "guest goods overdrawn": (event("x", "move", 5, {"goods": [goods("glass", 6)], "from": {"lot": "crate-1"}, "to": {"place": "aurora"}}), "Nobody entrusted that many"),
+            "same place": (event("x", "move", 5, {"goods": [goods("ore", 1)], "from": {"place": "foundry"}, "to": {"place": "foundry"}}), "two different holdings"),
+            "several uses": (event("x", "use", 5, {"goods": [goods("ore", 1)], "into": [{"as": "fuel"}, {"as": "aid"}]}, {"place": "foundry"}), "several uses need weights"),
+            "no stock to carry it": (self.spend(into={"as": "stock", "item": "gas", "place": "foundry"}), "No gas is left there to carry this cost")},
+            [ore, job, bid, run, guest])
+
+    def test_plant_used_against_its_nature(self):
+        ship = event("b", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "90"}], "by": [CASH]}, {"place": "aurora"})
+        dock = event("d", "buy", 1, {"plant": [{"lot": "dock-1", "item": "dock", "amount": "90", "life": {"in": "days", "units": "9"}}], "by": [CASH]}, {"place": "aurora"})
+        at = {"lot": "ship-1"}
+        self.refuses({
+            "no lot": (event("x", "buy", 5, {"plant": [{"item": "hauler", "amount": "90"}], "by": [CASH]}), "A plant asset needs its own lot"),
+            "no item": (event("x", "buy", 5, {"plant": [{"lot": "ship-2", "amount": "90"}], "by": [CASH]}), "Say which item ship-2 is"),
+            "bought twice": ({**ship, "id": "x", "effectiveMs": "5", "observedMs": "5", "admittedMs": "5"}, "ship-1 exists already"),
+            "other item": (event("x", "lose", 5, {"cause": "raid", "plant": [{"lot": "ship-1", "item": "dock"}]}), "ship-1 is hauler, not dock"),
+            "other place": (event("x", "lose", 5, {"cause": "raid", "plant": [{"lot": "ship-1", "place": "quarry"}]}), "ship-1 is at aurora, not at quarry"),
+            "never owned": (event("x", "sell", 5, {"plant": [{"lot": "ship-9", "amount": "9"}], "by": [CASH]}), "ship-9 has not begun"),
+            "not plant": ([event("r", "begin", 2, {"as": "run"}, {"lot": "run-1"}), event("x", "wear", 5, {"units": "1", "into": [{"as": "wear"}]}, {"lot": "run-1"})],
+                          "run-1 is not a plant asset"),
+            "no life": (event("x", "wear", 5, {"units": "1", "into": [{"as": "wear"}]}, at), "ship-1 has no stated life"),
+            "wear into itself": (event("x", "wear", 5, {"units": "1"}, {"lot": "dock-1"}), "Wear goes to what the asset was used for"),
+            "impaired twice over": (event("x", "impair", 5, {"plant": [{"lot": "ship-1", "amount": "91"}]}), "Only 90 is left to impair"),
+            "closed": (event("x", "close", 5, {}, at), "A plant asset ends by a sale or a loss"),
+            "nowhere": (event("x", "move", 5, {"plant": [{"lot": "ship-1"}]}), "Say in to where the asset goes"),
+            "life of a run": ([event("r", "begin", 2, {"as": "run"}, {"lot": "run-1"}), event("x", "amend", 5, {"life": {"in": "days", "units": "9"}}, {"lot": "run-1"})],
+                              "Only a plant asset has a life")}, [ship, dock])
+
+    def test_gaps_explained_too_well(self):
+        up = event("up", "gap", 1, {"how": "found", "cash": [{"place": "treasury", "amount": "50"}]})
+        bill = {"services": [{"as": "berth"}], "by": [{"as": "gap", "of": "up", "place": "treasury", "amount": "51"}]}
+        half = {**bill, "by": [{**bill["by"][0], "amount": "30"}]}
+        self.refuses({
+            "more than was open": (event("x", "earn", 1, bill, known=5), "up leaves 50 unexplained that way here"),
+            "twice": ([event("h", "earn", 1, half, known=5), event("x", "earn", 1, half, known=6)], "up leaves 20 unexplained that way here"),
+            "wrong way": (event("x", "spend", 1, {"by": [{"as": "gap", "of": "up", "place": "treasury", "amount": "5"}], "into": [{"as": "fee"}]}, known=5), "up leaves 0"),
+            "nameless": (event("x", "earn", 1, {**bill, "by": [{"as": "gap", "place": "treasury", "amount": "5"}]}), "names in of the event that left the gap"),
+            "not a gap": (self.spend({**CASH, "amount": "9", "of": "up"}), "Only a gap names another event"),
+            "wrong kind": (event("x", "open", 5, {"goods": [goods("ore", 1, 9, of="up")]}), "These goods cannot explain a gap"),
+            "goods never missing": (event("x", "use", 5, {"goods": [goods("ore", 1, of="up")], "into": [{"as": "fuel"}]}, {"place": "aurora"}), "up leaves only 0 missing here"),
+            "goods never found": (event("x", "buy", 5, {"goods": [goods("ore", 1, 9, of="up")], "by": [CASH]}, {"place": "aurora"}), "up found only 0 here")}, [up])
+
+    def test_corrections_that_do_not_fit(self):
+        first = self.spend()
+        again = lambda name, corrects, revision, time=5, known=9, kind="spend": \
+            event(name, kind, time, first["data"] if kind == "spend" else {}, known=known, revision=revision, corrects=corrects)
+        table = {
+            "missing": ([again("y", "w", 2)], "y: The corrected event is missing"),
+            "number": ([again("y", "x", 3)], "y: Correction out of order"),
+            "time": ([again("y", "x", 2, time=6)], "y: A correction keeps the time of its event"),
+            "kind": ([event("y", "work", 5, {"time": [{"as": "work", "amount": "9"}]}, {"actor": "pilot-1"}, known=9, revision=2, corrects="x")],
+                     "y: A correction keeps the kind of its event"),
+            "fork": ([again("y", "x", 2), again("z", "x", 2)], "z: Two corrections of one event"),
+            "void is final": ([again("y", "x", 2, kind="void"), again("z", "y", 3)], "z: "),
+            "backwards": ([again("y", "x", 2, known=9), again("z", "y", 3, known=8)], "z: Correction out of order"),
+            "first of its name": ([event("y", "spend", 5, first["data"], corrects="x")], "y: Invalid revision link"),
+            "says something": ([event("y", "void", 5, {"goods": [goods("ore", 1)]}, known=9, revision=2, corrects="x")], "y: ", "goods")}
+        for name, (rows, *words) in table.items():
+            with self.subTest(mistake=name):
+                self.refuse([START, first, *rows], *words)
+
+    def test_free_moves_keep_to_their_family(self):
+        move = lambda unit, a, b: event("x", "post", 5, {"moves": [{"unit": unit, "amount": "5", "from": a, "to": b}]}, {"place": "treasury"})
+        cash = {"account": "asset:cash"}
+        self.refuses({
+            "money into a promise": (move("cr", cash, {"account": "memo:contra"}), "cannot turn one kind of thing into another"),
+            "money into goods": (move("cr", cash, {"account": "held:free"}), "Account cannot hold this unit"),
+            "time into tokens": (move("ms", {"account": "time:available"}, {"account": "operator:spent"}), "cannot turn one kind of thing into another"),
+            "own goods into custody": (move("item:ore", {"account": "held:free"}, {"account": "held:custody"}), "cannot turn one kind of thing into another"),
+            "nowhere": (move("cr", cash, cash), "A move needs two different cells"),
+            "more than there is": (move("item:ore", {"account": "held:free"}, {"account": "out:used"}), "Takes more than held:free holds"),
+            "nameless gap": (event("x", "post", 5, {"moves": [{"unit": "cr", "amount": "5", "from": cash, "to": {"account": "expense:fee"}, "of": "up"}]},
+                                   {"place": "treasury"}), "Only an unexplained amount names another event")})
+
+
 class Short(Exception):
     pass
 
@@ -819,8 +1088,6 @@ PHASES = {"open": 0, "begin": 1, "gap": 1, "buy": 2, "gain": 2, "move": 3, "use"
 
 
 class Oracle:
-    """A second set of books, written from the rules in docs/events.md."""
-
     def __init__(self, entity):
         self.entity, self.cells, self.lots, self.gaps, self.force = entity, defaultdict(int), {}, defaultdict(int), False
 
