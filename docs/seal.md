@@ -56,6 +56,7 @@ gaiap seal --check seal.json --statement statement.json --prior week-1.seal.json
 |---|---|
 | Its `trial`: opening, in and out of every line in every unit | `gaiap seal --check seal.json --statement statement.json`, against the sealed totals |
 | The other tables, such as position, result and cash | `gaiap close --check statement.json`, against the `trial` |
+| What the `trial` cannot give, such as the lowest cash within the period, open doubts and notes | Closing the whole journal again |
 
 | The secret is | Then |
 |---|---|
@@ -299,6 +300,27 @@ An entry and its corrections are always shown together.
 
 An auditor who may also have the secret needs no such file. Make the seal again from the journal, the policy, the secret, the statement and the last seal. It must be the published one, byte for byte. Whoever has the secret can also test guesses about later entries.
 
+### What `--check` prints
+
+One line of JSON. If anything is wrong it prints the reason instead, nothing else, and ends with exit code 1.
+
+<details>
+<summary>The fields of the result</summary>
+
+| Field | Holds |
+|---|---|
+| `checked` | What was compared. `statement`, `prior` and `draw` are only in it if you gave them. |
+| `seal` | The head of the seal. Its `seal` must be the number that the issuer published. |
+| `prior` | The last seal and how many `entries` it holds. `adjoins`: this period starts where that one ends. `compared`: the units that both seals open. `restated`: openings that differ from the last closing, or `null` if the periods do not touch. |
+| `units` | How many are `sealed`, which are `opened` in full by this file, how many are `closed` in it, and `closedPostings`, how many postings those have |
+| `lines`, `cells` | Every opened line and balance: `count` of postings, `opening`, `in`, `out`, `closing` |
+| `entries` | Every opened entry: its place `at`, where it `belongs`, and the whole `entry`, or how many `moves` it has, what is `known` of it and what stays `hidden` |
+| `draw`, `found` | What was drawn, and for each drawn number the entry that holds it. In a draw of amounts also the move and its side. |
+
+Several files at once give a list, one result for each file.
+
+</details>
+
 ## Compare two books
 
 ```mermaid
@@ -335,6 +357,9 @@ Kestrel's file agrees on `ship-7`: 20 plate out, 20 back, 800 freight. The last 
 |---|---|
 | `a.seal`, `b.seal` | Must be the numbers that the two sides published. A file made under another seal proves nothing. |
 | `closedEntries` | How many entries a side leaves closed: here 5 of Lantern's 12 and 1 of Vega's 6 |
+| `otherEntries` | Entries that a side shows although nothing changed hands in them |
+| `matchedBy` | `reference`, or `likeness` for a pair that step 2 found |
+| `paysFee` | Which side booked an exchange fee for this deal |
 | `not-shown` | A field that one side keeps back. It never counts as agreed. |
 | `agrees` | Two parties say the same. That does not make it true. |
 
@@ -460,6 +485,7 @@ Lantern stands for the issuer here. The right column names the test in [tests/se
 | Not stopped by a seal | What helps |
 |---|---|
 | Print a profit that does not follow from the `trial` | `gaiap close --check` works out the tables again |
+| Print a false number that the `trial` cannot give, such as the lowest cash within the period | Only the whole journal shows it: close it again. The seal names the statement, so the false number stays on record. |
 | Show a partner only some of their deals | A deal that only the partner knows comes out as `missing`. `closedEntries` counts what stays closed. |
 | Leave something out before sealing | Counts, partners' books, public files |
 | Seal an invented deal | Drawn entries compared with the partner and with public files |
@@ -701,6 +727,7 @@ flowchart LR
 | A draw | At most 20000 numbers, from fewer than 2^64 |
 | An unpacked file | At most 4 GiB. Journals, seals and statements may be `.gz` files. |
 | 100,000 entries with 4 moves each, 105 MB | The seal has 2 kB with the lines of `cr` open. Two entries with their postings have 30 kB. |
+| A seal with a statement opens every unit | 45 kB for `cr` and 120 goods with two lines each, 14 kB as a `.gz` |
 | The whole journal in one file, with postings | About 2 kB for each entry. Making the file takes 40 kB of memory for each entry. |
 
 | Also in this command | |

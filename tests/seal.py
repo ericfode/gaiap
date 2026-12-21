@@ -1514,6 +1514,13 @@ class Guide(Case):
             text = "".join(line + (own[line[:-1]] or "") + "\n" if line.endswith("=") else line + "\n" for line in head.splitlines())
             self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), own["seal"])
 
+    def test_printed_fields(self):
+        parts = json.loads(SCHEMA.read_text())["$defs"]
+        result = parts["check"]["properties"]
+        printed = set(result).union(result["units"]["properties"], *(parts[name]["properties"] for name in ("kept", "read", "glimpsed")))
+        told = {name for row in table("| Field | Holds |") for name in re.findall(r"`(\w+)`", " ".join(row))}
+        self.assertEqual(printed - told, {"format"})
+
     def test_names(self):
         tests = set(re.findall(r"def (test_\w+)", Path(__file__).read_text()))
         self.assertEqual(set(re.findall(r"`(test_\w+)`", GUIDE.read_text())) - tests, set())
