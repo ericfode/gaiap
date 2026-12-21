@@ -24,13 +24,13 @@ pub fn agree(checked: &Checked, statement: &J, print: &[u8; 32]) -> R<()> {
     for (key, own) in [("fromMs", head.from), ("toMs", head.to), ("knownByMs", head.known)] {
         if place(period, key)? as u64 != own { return Err(format!("The statement and the seal differ in {key}")); }
     }
-    let told = trial(statement)?;
-    if let Some((unit, _)) = told.keys().find(|key| !checked.units.contains(&key.0)) {
-        return Err(format!("{unit}: the statement shows this unit and the seal does not open it"));
+    if checked.units.len() < head.units {
+        return Err(format!("{} of {} units stay closed. A seal with a statement opens them all, or an amount could hide there", head.units - checked.units.len(), head.units));
     }
+    let told = trial(statement)?;
     let mut kept: BTreeMap<(String, String), Sums> = BTreeMap::new();
     for row in &checked.lines {
-        if !checked.units.contains(&row.unit) || aside(&row.line) { continue; }
+        if aside(&row.line) { continue; }
         kept.insert((row.unit.clone(), row.line.clone()), sums(row)?);
     }
     kept.retain(|_, sums| *sums != NOTHING);
@@ -61,8 +61,6 @@ pub fn since(now: &Checked, prior: &Checked) -> R<J> {
     Ok(obj(vec![("seal", s(&hex(&prior.head.seal()))), ("entries", J::Str(prior.head.entries.to_string())), ("adjoins", J::Bool(adjoins)),
         ("compared", J::Arr(compared.into_iter().map(|x| s(x)).collect())), ("restated", if adjoins { J::Arr(restated) } else { J::Null })]))
 }
-
-pub fn units(statement: &J) -> R<BTreeSet<String>> { Ok(trial(statement)?.into_keys().map(|key| key.0).collect()) }
 
 fn trial(statement: &J) -> R<BTreeMap<(String, String), Sums>> {
     let mut told: BTreeMap<(String, String), Sums> = BTreeMap::new();

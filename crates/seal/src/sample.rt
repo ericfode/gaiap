@@ -42,7 +42,7 @@ pub fn drawn(head: &Head, terms: &Terms, line: Option<&Node>) -> R<Draw> {
     let among = match &terms.line {
         None => (head.entries as u64).saturating_sub(first),
         Some(path) => {
-            let node = line.ok_or_else(|| format!("{path}: this file does not open that line. A line is unit|element/line"))?;
+            let node = line.ok_or_else(|| format!("{path}: the seal does not open that line. A line is unit|element/line"))?;
             u64::try_from(moved(&node.sums)?).map_err(|_| format!("{path}: 2^64 or more moved, too much to draw from"))?
         }
     };

@@ -48,9 +48,9 @@ gaiap seal --check seal.json --statement statement.json --prior week-1.seal.json
 | Option | What it does |
 |---|---|
 | `--secret FILE` | At least 32 characters. It hides everything that stays closed. Use the same secret for the whole life of a journal. |
-| `--statement FILE` | Puts the hash of the statement into the seal, opens the lines of every unit in the statement, and refuses if one total differs. |
+| `--statement FILE` | Puts the hash of the statement into the seal, opens the lines of every unit, and refuses if one total differs. |
 | `--prior SEAL` | Names the seal before and proves that its entries still stand unchanged at the front. |
-| `--open UNIT` | Opens the lines of one more unit, or of `all` units. The lines of `cr` are always open. |
+| `--open UNIT` | For a seal without a statement: opens the lines of one more unit, or of `all` units. The lines of `cr` are always open. |
 
 | The secret is | Then |
 |---|---|
@@ -81,7 +81,7 @@ flowchart TB
   classDef shut fill:#e7e7ec,stroke:#8b8b96,color:#33333b
 ```
 
-Green is open to everyone. Grey is closed until Lantern opens it. A closed part is not hidden: its hash and its sums stay in the file, so nothing can vanish in it.
+Green is open to everyone. Grey is closed until Lantern opens it. A closed part is not hidden: its hash and its sums stay in the file, so nothing can vanish in it. Only a closed unit shows no sums, just its number of postings. That is why a seal with a statement opens them all.
 
 | | Everyone | Vega, buyer | Kestrel, carrier | Lender | Auditor |
 |---|---|---|---|---|---|
@@ -192,8 +192,10 @@ Kestrel knows who received the goods, so both sides use `--parties` and open the
 
 ```sh
 gaiap seal --disclose --line "cr|asset/cash" --line "cr|asset/loans" --from journal.ndjson --seal seal.json --secret lantern.secret > lender-sees.json
-gaiap seal --check lender-sees.json --seal seal.json
+gaiap seal --check lender-sees.json --seal seal.json --statement statement.json --prior week-1.seal.json
 ```
+
+One command checks the balances, the seal, the statement and the last seal.
 
 ```mermaid
 flowchart TB
@@ -220,6 +222,8 @@ flowchart TB
 | The whole journal, to an auditor | `--all --postings` |
 
 Closed neighbours of an opened balance show their sums. If two balances stand in one line and you open one, the sum of the other is visible.
+
+A lender asks for the whole line. A single balance does not show whether the same name stands in the line a second time.
 
 ### An auditor, who draws a sample
 
@@ -371,7 +375,7 @@ This is Floyd's method. No number comes twice, and every set of `k` numbers is e
 
 With `--since` the numbers are drawn from the new entries alone. The draw then lists their places in the whole journal.
 
-A line's amounts are numbered through its cells and postings in sealed order. An amount of 300 takes 300 numbers. `--check` works out which numbers a shown posting holds.
+A line's amounts are numbered through its cells and postings in sealed order. An amount of 300 takes 300 numbers. `--check` takes the total of the line from the seal, never from the answer, and works out which numbers a shown posting holds.
 
 </details>
 
@@ -406,6 +410,8 @@ Lantern stands for the issuer here. The right column names the test in [tests/se
 | Change, drop, add or swap an entry | The journal gets another number | `test_a_swapped_order`, `test_an_entry_dropped_from_the_journal` |
 | Change one bit of a disclosure, or add a word | Nothing in the file is without effect | `test_a_disclosed_entry_with_its_postings`, `test_words_that_are_not_sealed` |
 | Publish other totals than the journal's | The seal names the statement and opens the same lines | `test_a_statement_with_other_totals` |
+| Keep a loss in a unit that stays closed | It could be `cr` a second time. A seal with a statement opens every unit. | `test_the_seal_carries_the_statement` |
+| Answer a lender or a draw from a second `cr` | The seal and all files under it are read together. One name has one place. | `test_a_second_unit_under_one_name` |
 | Hide a loss as a negative amount in a closed part | In and out are two sums, never below zero, each at most 2^128 − 1, and a larger sum is refused | `test_a_negative_amount_hidden_in_a_sibling` |
 | Leave postings out of the books, or count them twice | The books and the journal must hold the same number of postings, and what moved in must have moved out | `test_a_posting_that_is_missing_or_counted_twice` |
 | Answer a draw with other entries | The numbers follow from the seal and the public value | `test_the_drawn_entries_must_all_be_shown` |
@@ -415,6 +421,7 @@ Lantern stands for the issuer here. The right column names the test in [tests/se
 | Found when that part is opened or drawn | How | Test |
 |---|---|---|
 | Book an amount in the wrong line or at the wrong place | The entry says where both ends belong | `test_a_posting_booked_elsewhere` |
+| Show one balance and keep a second one with the same name | All balances of the line are open, and one name comes twice | `test_a_second_balance_under_one_name` |
 | Seal two entries under one name | Both names are read | `test_two_entries_with_one_name` |
 | Put an amount aside as undated | The line `undated` shows it to everyone | `test_random_journals` |
 | Move a cost out of its period with a false time | Compare the time with the partner or the public file | `test_random_deals_with_planted_differences` |
@@ -570,6 +577,11 @@ To check `paid-1` the file brings four grey nodes, each a hash and five sums. Wh
 
 An undated posting puts its amount into the last two sums. A later one has only its count. A unit passes on only its count, because amounts of two units cannot be added.
 
+| Rule for names | Why |
+|---|---|
+| Names rise with their places, in one file and in all files under one seal together | No unit, line or balance can stand there twice |
+| A seal that names a statement opens every unit | A closed one could be `cr` a second time |
+
 </details>
 
 <details>
@@ -638,6 +650,7 @@ flowchart LR
 | Not proven, only tested | How |
 |---|---|
 | Reading files and JSON, calling the checks in the right order, and handing the root of each level of the books to the level above | Every single-bit change of three files, planted lies, random journals against the second reading in Python |
+| Reading several files together | Books with units, lines and balances doubled at random, against the second reading |
 | The comparison with the statement, and between two books | Weeks worked out by hand, random deals with planted differences |
 | The frame of a gzip file | Python's own packer. The unpacking itself is proven by its authors. |
 | That a hash hides its input | Nobody can prove this today. Salts have 32 bytes. |
@@ -655,11 +668,11 @@ flowchart LR
 |---|---|
 | `gaiap seal --hash FILE...` | SHA-256 of files |
 | `gaiap seal --unpack FILE.gz` | The text in a gzip file |
-| `gaiap seal --check FILE... ` | Several files at once |
+| `gaiap seal --check FILE...` | Several files at once. Files under one seal must fit together. |
 
 | For other crates | |
 |---|---|
-| `seal::agrees(seal, statement)` | Checks both and gives the seal's number, the prior and how many units stay closed |
+| `seal::agrees(seal, statement)` | Checks both and gives the number of the seal and of the one before |
 | `seal::unpack(bytes)`, `seal::sha256(bytes)` | The same as the commands above |
 
 Unpacking uses the proven inflate from the examples of Rattle, Copyright 2026 Anthropic PBC, Apache License 2.0. Its [notice](../crates/seal/NOTICE) goes with the program.

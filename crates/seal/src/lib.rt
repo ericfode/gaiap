@@ -8,6 +8,7 @@ mod face;
 mod gzip;
 mod head;
 mod make;
+mod names;
 mod pair;
 mod paths;
 mod sample;
@@ -26,12 +27,11 @@ pub fn sha256(bytes: &[u8]) -> String { hex(&digest::sha256::sha256(bytes)) }
 pub struct Agreed {
     pub seal: String,
     pub prior: Option<String>,
-    pub closed_units: usize,
 }
 
 pub fn agrees(seal: &str, statement: &[u8]) -> R<Agreed> {
     let text = std::str::from_utf8(statement).map_err(|_| "The statement is not text".to_string())?;
     let own = check::check(seal)?;
     totals::agree(&own, &parse(text)?, &digest::sha256::sha256(statement))?;
-    Ok(Agreed { seal: hex(&own.head.seal()), prior: own.head.prior.as_ref().map(|x| hex(x)), closed_units: own.head.units - own.units.len() })
+    Ok(Agreed { seal: hex(&own.head.seal()), prior: own.head.prior.as_ref().map(|x| hex(x)) })
 }

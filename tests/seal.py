@@ -244,8 +244,7 @@ def example_files():
     first = example_book("journal.ndjson", "week-1.policy.json", "lantern.secret").document()
     lantern = example_book("journal.ndjson", "policy.json", "lantern.secret")
     statement = (EXAMPLES / "statement.json").read_bytes()
-    units = {row["unit"] for row in json.loads(statement)["trial"]}
-    seal = lantern.document(statement, first, units)
+    seal = lantern.document(statement, first)
     head = {key: seal[key] for key in lantern.head(statement, first)}
     out = {"week-1.seal.json": first, "seal.json": seal}
     facing = lambda book, party: [at for at, entry in enumerate(book.entries) if party in {entry.at[5], *(end[6] for move in entry.moves for end in move[4:])}]
@@ -475,12 +474,18 @@ class Totals(Case):
             statement = statement_of(book)
             raw = ref.dump(statement).encode()
             path = self.save("statement.json", raw)
-            units = {"cr", *(row["unit"] for row in statement["trial"])}
             seal = self.seal(rows, period, "--statement", path)
-            self.assertEqual(seal, ref.dump(book.document(raw, opened=units)))
+            self.assertEqual(seal, ref.dump(book.document(raw)))
             checked = json.loads(self.ask("--check", self.save("seal.json", seal), "--statement", path))
             self.assertIn("statement", checked["checked"])
-            self.assertEqual(checked["units"]["opened"], sorted(units & {unit.name for unit in book.units}))
+            self.assertEqual(checked["units"], {"sealed": str(len(book.units)), "opened": [unit.name for unit in book.units], "closed": "0", "closedPostings": "0"})
+            for unit in book.units:
+                fewer = book.document(raw)
+                fewer["books"] = ref.books(book.units, {at: {line: {} for line in range(len(other.below))} for at, other in enumerate(book.units) if other is not unit})
+                path_of_fewer = self.save("fewer.json", fewer)
+                self.refuse(f"1 of {len(book.units)} units stay closed", "--check", path_of_fewer, "--statement", path)
+                told = json.loads(self.ask("--check", path_of_fewer))["units"]
+                self.assertEqual((told["closed"], told["closedPostings"]), ("1", str(unit.inner[1][0])))
             lines = defaultdict(lambda: [0, 0, 0])
             for row in statement["trial"]:
                 for at, key in enumerate(("opening", "debits", "credits")):
@@ -493,7 +498,7 @@ class Totals(Case):
         good = statement_of(book)
         variants = [("another period", {**good, "period": {**good["period"], "toMs": "701"}}, "differ in toMs"),
                     ("another epoch", {**good, "epoch": "s2"}, "differ in epoch"),
-                    ("a unit the books lack", {**good, "trial": good["trial"] + [{**good["trial"][0], "unit": "item:gold"}]}, "the seal does not open it")]
+                    ("a unit the books lack", {**good, "trial": good["trial"] + [{**good["trial"][0], "unit": "item:gold"}]}, "item:gold asset/cash: the statement says opening")]
         for at, row in enumerate(good["trial"]):
             variants.append((f"without row {at}", {**good, "trial": good["trial"][:at] + good["trial"][at + 1:]}, "the statement says opening"))
             for key in ("opening", "debits", "credits"):
@@ -758,7 +763,7 @@ class Forgeries(Case):
         rows = [row_of(f"e{at}", [move_of("cr", 10 + at, "revenue:goods", {"account": "asset:cash", "place": "aurora"})], (at, at, at)) for at in range(4)]
         forged = Split(rows, SECRET, (0, 3, 9))
         self.assertEqual([line.name for line in forged.units[0].below], ["asset/cash", "asset/cash", "revenue/sales"])
-        self.refuse("asset/cash is not in the sealed order after asset/cash", "--check", self.save("seal.json", forged.document()))
+        self.refuse("Two sealed parts are named asset/cash", "--check", self.save("seal.json", forged.document()))
 
     def test_a_correction_needs_the_entry_it_corrects(self):
         rows = [entry.row for entry in small_book(self.rng).entries]
@@ -790,6 +795,111 @@ class Forgeries(Case):
         rows = [entry.row for entry in small_book(self.rng).entries]
         twin = Twin(rows, SECRET, (300, 700, 1000))
         self.refuse("Two sealed entries are named e3", "--check", self.save("faces.json", twin.disclose(twin.head(), [3, 4], face="vega")))
+
+
+    def test_a_second_unit_under_one_name(self):
+        sale = lambda at, amount: row_of(f"sale-{at:02}", [move_of("cr", amount, "revenue:goods", CASH)], (1001 + at,) * 3)
+        rows, period, path = [sale(at, 10) for at in range(40)] + [sale(40, 50_000)], (1000, 2000, 2000), "cr|revenue/sales"
+        book = Doubled(rows, SECRET, period, unit=lambda entry: int(entry.id != "sale-40"))
+        self.assertEqual([(unit.name, unit.inner[1]) for unit in book.units], [("cr", (2, 0, 0, 50_000, 50_000)), ("cr", (80, 0, 0, 400, 400))])
+        seal = self.save("seal.json", book.opening({0}))
+        checked = json.loads(self.ask("--check", seal))
+        self.assertEqual(checked["units"], {"sealed": "2", "opened": ["cr"], "closed": "1", "closedPostings": "80"})
+        lie = statement_of(ref.Book(rows[40:], SECRET, period))
+        raw = ref.dump(lie).encode()
+        self.refuse("1 of 2 units stay closed", "--check", self.save("stated.json", book.opening({0}, raw)), "--statement", self.save("statement.json", raw))
+        self.refuse("Two sealed parts are named cr", "--check", self.save("both.json", book.opening({0, 1}, raw)), "--statement", self.folder / "statement.json")
+        terms = ["--beacon", BEACON, "--share", "1/2", "--confidence", "19/20", "--by", path]
+        among = json.loads(self.ask("--draw", seal, *terms))["among"]
+        self.assertEqual(among, "50000")
+        numbers = ref.draw(book.head()["seal"], BEACON, 400, ref.smallest_sample(400, (1, 2), (19, 20)))
+        self.assertGreater(len(numbers), 3)
+        lines = [spot for spot, _ in book.cells() if spot[0] == 1]
+        for name, answer in (("small sales instead of the large one", book.disclose(book.head(), sorted({number // 10 for number in numbers}), postings=True)),
+                             ("other balances", book.showing(book.head(), [], lines)), ("a small sale", book.disclose(book.head(), [5], postings=True))):
+            with self.subTest(name):
+                shown = self.save("shown.json", answer)
+                self.ask("--check", shown)
+                self.refuse("Two sealed parts are named cr, here and in the seal or another file", "--check", shown, "--seal", seal)
+                self.refuse("Two sealed parts are named cr, here and in the seal or another file", "--check", shown, "--seal", seal, *terms)
+                self.refuse("--by needs the file of the seal", "--check", shown, "--seal", book.head()["seal"], *terms)
+        honest = self.save("large.json", book.disclose(book.head(), [40], postings=True))
+        self.assertEqual({row["entry"] for row in json.loads(self.ask("--check", honest, "--seal", seal, *terms))["found"]}, {"sale-40"})
+
+    def test_a_second_balance_under_one_name(self):
+        loan, period = {"account": "asset:lent", "lot": "loan-1", "party": "vega"}, (0, 9, 9)
+        rows = [row_of("lend", [move_of("cr", 50_000, CASH, loan)], (1, 1, 1)), row_of("repaid", [move_of("cr", 50_000, loan, CASH)], (2, 2, 2))]
+        book = Doubled(rows, SECRET, period, cell=lambda entry, step, side: int(entry.id == "repaid"))
+        spots = [spot for spot, _ in book.cells() if book.named(*spot)[1] == "asset/loans"]
+        self.assertEqual([book.named(*spot)[2] for spot in spots], ["asset:lent|||loan-1|||vega"] * 2)
+        seal = self.save("seal.json", book.opening({0}))
+        first, second = (self.save(f"{name}.json", book.showing(book.head(), [], [spot])) for name, spot in zip(("owed", "repaid"), spots))
+        told = json.loads(self.ask("--check", first, "--seal", seal))
+        self.assertEqual((told["cells"][0]["closing"], told["checked"]), ("50000", ["seal", "names", "cells"]))
+        self.assertEqual(json.loads(first.read_text())["books"]["opened"][0]["opened"][0]["shut"], [ref.show(book.units[0].below[1].below[1].node)])
+        self.refuse("Two sealed parts are named asset:lent|||loan-1|||vega, here and in the seal or another file", "--check", first, second, "--seal", seal)
+        self.refuse("Two sealed parts are named asset:lent|||loan-1|||vega", "--check", self.save("line.json", book.showing(book.head(), [], spots)))
+
+    def test_files_of_one_seal_fit_together(self):
+        verdicts = defaultdict(int)
+        for turn in range(200):
+            rows = random_rows(self.rng, self.rng.randint(3, 14))
+            period = random_period(self.rng, rows)
+            chances = self.rng.choice([(0, 0, 0), (0.5, 0, 0), (0, 0, 0.5), (0.1, 0.1, 0.1)])
+            book = Doubled(rows, SECRET, period, *(lambda *_, chance=chance: int(self.rng.random() < chance) for chance in chances))
+            opened = set(self.rng.sample(range(len(book.units)), self.rng.randint(1, min(2, len(book.units)))))
+            seal = book.opening(opened)
+            spots = [spot for spot, _ in book.cells()]
+            files = [book.disclose(book.head(), self.rng.sample(range(len(book.entries)), 1), postings=self.rng.random() < 0.7) if self.rng.random() < 0.6
+                     else book.showing(book.head(), [], self.rng.sample(spots, self.rng.randint(1, min(3, len(spots))))) for _ in range(3)]
+            paths = [self.save(f"{at}.json", file) for at, file in enumerate(files)]
+            sealed = self.save("seal.json", seal)
+            alone = [self.fits([file]) for file in [seal, *files]]
+            self.assertEqual([self.tell("--check", path).returncode == 0 for path in (sealed, *paths)], alone)
+            if not alone[0]:
+                verdicts["a seal with twins"] += 1
+                self.refuse("Two sealed parts are named", "--check", *paths, "--seal", sealed)
+                continue
+            each = [fine and self.fits([seal, file]) for fine, file in zip(alone[1:], files)]
+            self.assertEqual([self.tell("--check", path, "--seal", sealed).returncode == 0 for path in paths], each)
+            together = all(alone) and self.fits([seal, *files])
+            self.assertEqual(self.tell("--check", *paths, "--seal", sealed).returncode == 0, together)
+            if together:
+                self.assertTrue(all("names" in row["check"]["checked"] for row in json.loads(self.ask("--check", *paths, "--seal", sealed))["files"]))
+            verdicts["together" if together else "only one by one" if all(each) else "refused beside the seal" if all(alone) else "refused alone"] += 1
+        self.assertEqual(len(verdicts), 5, verdicts)
+        self.assertGreater(min(verdicts.values()), 5, verdicts)
+
+    def fits(self, documents):
+        try:
+            ref.beside(documents)
+            return True
+        except ref.Refused:
+            return False
+
+
+class Doubled(ref.Book):
+    def __init__(self, rows, secret, period, unit=None, line=None, cell=None):
+        self.second = [choose or (lambda *_: 0) for choose in (unit, line, cell)]
+        super().__init__(rows, secret, period)
+
+    def gather(self):
+        of_unit, of_line, of_cell = self.second
+        aside = [of_unit(entry) for entry in self.entries]
+        held = {}
+        for place, step, side in self.listing():
+            unit, line, cell = self.path(place, step, side)
+            own = (self.entries[place], step, side)
+            lines = held.setdefault((unit, aside[place]), {})
+            lines.setdefault((line, of_line(*own)), {}).setdefault((cell, of_cell(*own)), []).append((self.posting(place, step, side), place, step, side))
+        return [ref.Group(ref.UNIT, unit[0], [ref.Group(ref.LINE, line[0], [ref.Group(ref.CELL, cell[0], posts) for cell, posts in sorted(cells.items())])
+                for line, cells in sorted(lines.items())]) for unit, lines in sorted(held.items())]
+
+    def opening(self, units, statement=None):
+        own = self.head(statement)
+        own["books"] = ref.books(self.units, {at: {line: {} for line in range(len(self.units[at].below))} for at in units})
+        own["growth"] = None
+        return own
 
 
 class Wrapped(ref.Book):
@@ -1004,12 +1114,17 @@ class Sampling(Case):
         numbers = [int(at) for at in json.loads(self.ask("--draw", seal, *terms))["drawn"]]
         places = sorted({at for at, _, _ in book.holders(path, numbers)})
         self.assertGreater(len(places), 2)
-        self.ask("--check", self.save("all.json", book.disclose(book.head(), places, postings=True)), *terms)
+        whole = self.save("all.json", book.disclose(book.head(), places, postings=True))
+        self.ask("--check", whole, "--seal", seal, *terms)
+        self.refuse("--by needs the file of the seal", "--check", whole, *terms)
+        self.refuse("--by needs the file of the seal", "--check", whole, "--seal", book.head()["seal"], *terms)
+        self.refuse("a disclosure. The file of the seal is needed here", "--check", whole, "--seal", whole, *terms)
+        self.refuse("a disclosure. The file of the seal is needed here", "--draw", whole, *terms)
         for left_out in places:
             fewer = book.disclose(book.head(), [at for at in places if at != left_out], postings=True)
-            self.refuse(f"of {path} is not disclosed", "--check", self.save("fewer.json", fewer), *terms)
-        self.refuse("this file does not open that line", "--check", self.save("bare.json", book.disclose(book.head(), places)), *terms)
-        self.refuse("this file does not open that line", "--draw", seal, *terms[:-1], "cr|asset/nothing")
+            self.refuse(f"of {path} is not disclosed", "--check", self.save("fewer.json", fewer), "--seal", seal, *terms)
+        self.refuse(f"of {path} is not disclosed", "--check", self.save("bare.json", book.disclose(book.head(), places)), "--seal", seal, *terms)
+        self.refuse("the seal does not open that line", "--draw", seal, *terms[:-1], "cr|asset/nothing")
         self.refuse("The sealed books hold no", "--disclose", *terms[:-1], "cr|asset/nothing", "--from", journal, "--seal", seal, *secret)
 
 
@@ -1178,6 +1293,16 @@ class Examples(Case):
         self.assertEqual(checked["checked"], ["seal", "lines", "statement", "prior"])
         lines = [f"{row['unit']} {row['line']} {row['opening']} {row['in']} {row['out']}" for row in checked["lines"]]
         self.assertEqual(lines, WEEK_2.split("\n")[1:-1])
+
+    def test_one_command_for_a_lender(self):
+        given = ["--seal", "seal.json", "--statement", "statement.json", "--prior", "week-1.seal.json"]
+        checked = json.loads(self.ask("--check", "lender-sees.json", *given, folder=EXAMPLES))
+        self.assertEqual(checked["checked"], ["seal", "names", "cells", "statement", "prior"])
+        self.assertEqual({row["account"]: row["closing"] for row in checked["cells"]}, {"asset:cash": "175880", "asset:lent": "50000"})
+        self.assertEqual(checked["prior"], json.loads(self.ask("--check", "seal.json", *given[2:], folder=EXAMPLES))["prior"])
+        for option in (given[2:4], given[4:]):
+            done = self.tell("--check", "lender-sees.json", *option, folder=EXAMPLES)
+            self.assertEqual((done.returncode, done.stderr.decode()), (1, f"GAIAP: {option[0]} needs the file of the seal\n"))
 
     def test_hand_worked_matches(self):
         for name, expected in (("vega", VEGA_MATCH), ("kestrel", KESTREL_MATCH)):

@@ -10,6 +10,7 @@ use crate::books::{CELL, LINE, UNIT};
 use crate::canon::{Canon, HEAD, STEP, Stage, canon, cell, chart, end, known, line, named, salt, stage, sums};
 use crate::face::Seen;
 use crate::head::{self, Head};
+use crate::names::Names;
 use crate::sample::moved;
 use crate::show;
 use crate::words::{hash, node, nodes, place};
@@ -48,6 +49,7 @@ pub struct Checked {
     pub seen: BTreeMap<usize, Seen>,
     pub posted: bool,
     pub spans: Vec<Span>,
+    pub names: Names,
     growth: Option<Vec<Node>>,
 }
 
@@ -63,6 +65,7 @@ struct Walk<'a> {
     cells: Vec<Row>,
     units: Vec<String>,
     spans: Vec<Span>,
+    names: Names,
 }
 
 pub fn check(text: &str) -> R<Checked> {
@@ -75,15 +78,15 @@ pub fn check(text: &str) -> R<Checked> {
     own.only(&head::FIELDS)?;
     let head = Head::read(own)?;
     let mut journal = Journal::new(&head.entity, &head.source, &head.epoch);
-    let (mut full, mut seen) = (BTreeMap::new(), BTreeMap::new());
-    if !doc.at("journal")?.is_null() { entries(doc.at("journal")?, &head, &mut journal, &mut full, &mut seen)?; }
+    let (mut full, mut seen, mut names) = (BTreeMap::new(), BTreeMap::new(), Names::default());
+    if !doc.at("journal")?.is_null() { entries(doc.at("journal")?, &head, &mut journal, &mut full, &mut seen, &mut names)?; }
     let books = doc.at("books")?;
-    let mut walk = Walk::new(&journal, &full);
+    let mut walk = Walk::new(&journal, &full, names);
     if !books.is_null() { walk.books(books, &head)?; }
     let posted = !walk.used.is_empty();
     if posted { walk.complete()?; }
-    let (lines, cells, units, spans) = (walk.lines, walk.cells, walk.units, walk.spans);
-    Ok(Checked { head, alone: false, lines, cells, units, journal, full, seen, posted, spans, growth: None })
+    let (lines, cells, units, spans, names) = (walk.lines, walk.cells, walk.units, walk.spans, walk.names);
+    Ok(Checked { head, alone: false, lines, cells, units, journal, full, seen, posted, spans, names, growth: None })
 }
 
 fn sealed(doc: &J) -> R<Checked> {
@@ -93,12 +96,12 @@ fn sealed(doc: &J) -> R<Checked> {
     let head = Head::read(doc)?;
     let journal = Journal::new(&head.entity, &head.source, &head.epoch);
     let full = BTreeMap::new();
-    let mut walk = Walk::new(&journal, &full);
+    let mut walk = Walk::new(&journal, &full, Names::default());
     walk.books(doc.at("books")?, &head)?;
     let growth = if doc.at("growth")?.is_null() { None } else { Some(nodes(doc, "growth")?) };
     if growth.is_some() != head.prior.is_some() { return Err("A seal names a prior seal exactly when it carries growth nodes".to_string()); }
-    let (lines, cells, units) = (walk.lines, walk.cells, walk.units);
-    Ok(Checked { head, alone: true, lines, cells, units, journal, full, seen: BTreeMap::new(), posted: false, spans: Vec::new(), growth })
+    let (lines, cells, units, names) = (walk.lines, walk.cells, walk.units, walk.names);
+    Ok(Checked { head, alone: true, lines, cells, units, journal, full, seen: BTreeMap::new(), posted: false, spans: Vec::new(), names, growth })
 }
 
 impl Checked {
@@ -107,8 +110,13 @@ impl Checked {
         self.lines.iter().find(|x| x.unit == unit && x.line == line).map(|x| &x.node)
     }
 
+    pub fn closed_postings(&self) -> u128 {
+        let mut left = self.head.postings as u128;
+        for row in &self.lines { if self.units.contains(&row.unit) { left -= row.node.sums[0]; } }
+        left
+    }
+
     pub fn follows(&self, prior: &Checked) -> R<()> {
-        if !self.alone || !prior.alone { return Err("The chain of seals is checked on two gaiap-seal/1 files".to_string()); }
         let (now, old) = (&self.head, &prior.head);
         if now.prior != Some(old.seal()) { return Err("The seal names another prior seal".to_string()); }
         if now.entity != old.entity || now.source != old.source || now.epoch != old.epoch { return Err("The prior seal is about other books".to_string()); }
@@ -121,11 +129,10 @@ impl Checked {
     }
 }
 
-fn entries(row: &J, head: &Head, j: &mut Journal, full: &mut BTreeMap<usize, Full>, seen: &mut BTreeMap<usize, Seen>) -> R<()> {
+fn entries(row: &J, head: &Head, j: &mut Journal, full: &mut BTreeMap<usize, Full>, seen: &mut BTreeMap<usize, Seen>, names: &mut Names) -> R<()> {
     row.only(&["entries", "shut"])?;
     let shut = nodes(row, "shut")?;
     let mut opened = Vec::new();
-    let mut last: Option<(u64, String)> = None;
     for item in row.at("entries")?.list()? {
         let at = place(item, "at")?;
         if item.get("entry").is_some() {
@@ -133,14 +140,13 @@ fn entries(row: &J, head: &Head, j: &mut Journal, full: &mut BTreeMap<usize, Ful
             let form = canon(j, &one.entry);
             let time = known(&one.entry).ok_or_else(|| format!("{}: no time says when it was known", form.slots[0]))?;
             if time > head.known { return Err(format!("{}: known after the seal", form.slots[0])); }
-            let now = (time, form.slots[0].clone());
-            if let Some(before) = &last { if *before >= now { return Err(format!("{} and {} are not in the sealed order", before.1, now.1)); } }
-            last = Some(now);
+            names.entry(at, &form.slots[0], Some(time))?;
             opened.push(Shown { at, moves: form.moves as u32, evidence: form.evidence as u32, slots: form.open(&one.key) });
             seen.insert(at, Seen::of(at, &form));
             full.insert(at, one);
         } else {
             let (one, view) = part(item, at)?;
+            names.entry(at, &view.id(), view.known())?;
             opened.push(one);
             seen.insert(at, view);
         }
@@ -149,11 +155,9 @@ fn entries(row: &J, head: &Head, j: &mut Journal, full: &mut BTreeMap<usize, Ful
         let other = if head.chart == chart() { "" } else { ". The seal was made with another chart of accounts" };
         return Err(format!("The disclosed entries are not under the seal at the stated places{other}"));
     }
-    let mut ids: BTreeSet<String> = BTreeSet::new();
-    for one in seen.values() { if !ids.insert(one.id()) { return Err(format!("Two sealed entries are named {}", one.id())); } }
     for one in seen.values() {
         if let Some(first) = one.corrects() {
-            if !first.is_empty() && !ids.contains(first) { return Err(format!("{} corrects {first}, which is not disclosed", one.id())); }
+            if !first.is_empty() && !names.holds(first) { return Err(format!("{} corrects {first}, which is not disclosed", one.id())); }
         }
     }
     Ok(())
@@ -218,8 +222,8 @@ fn proper(index: usize, moves: usize, value: &str) -> bool {
 }
 
 impl<'a> Walk<'a> {
-    fn new(journal: &'a Journal, full: &'a BTreeMap<usize, Full>) -> Walk<'a> {
-        Walk { journal, full, used: BTreeSet::new(), lines: Vec::new(), cells: Vec::new(), units: Vec::new(), spans: Vec::new() }
+    fn new(journal: &'a Journal, full: &'a BTreeMap<usize, Full>, names: Names) -> Walk<'a> {
+        Walk { journal, full, used: BTreeSet::new(), lines: Vec::new(), cells: Vec::new(), units: Vec::new(), spans: Vec::new(), names }
     }
 
     fn books(&mut self, row: &J, head: &Head) -> R<()> {
@@ -230,11 +234,10 @@ impl<'a> Walk<'a> {
 
     fn level(&mut self, row: &J, kind: u8, unit: &str, line: &str, count: usize) -> R<Node> {
         let (mut opened, mut starts) = (Vec::new(), Vec::new());
-        let mut last = String::new();
+        let within = match kind { UNIT => String::new(), LINE => unit.to_string(), _ => format!("{unit}|{line}") };
         for child in row.at("opened")?.list()? {
             let name = child.at("name")?.text()?;
-            if !opened.is_empty() && last.as_str() >= name { return Err(format!("{name} is not in the sealed order after {last}")); }
-            last = name.to_string();
+            self.names.part(&within, place(child, "at")?, name)?;
             starts.push(self.spans.len());
             opened.push(self.group(child, kind, unit, line, name)?);
         }

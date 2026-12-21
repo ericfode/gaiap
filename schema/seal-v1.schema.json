@@ -697,6 +697,7 @@
           "items": {
             "enum": [
               "seal",
+              "names",
               "lines",
               "entries",
               "postings",
@@ -727,7 +728,9 @@
           "additionalProperties": false,
           "required": [
             "sealed",
-            "opened"
+            "opened",
+            "closed",
+            "closedPostings"
           ],
           "properties": {
             "sealed": {
@@ -739,6 +742,12 @@
                 "$ref": "#/$defs/name"
               },
               "uniqueItems": true
+            },
+            "closed": {
+              "$ref": "#/$defs/count"
+            },
+            "closedPostings": {
+              "$ref": "#/$defs/count"
             }
           }
         },

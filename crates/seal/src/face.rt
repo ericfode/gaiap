@@ -101,6 +101,8 @@ impl Seen {
 
     pub fn corrects(&self) -> Option<&str> { self.get(CORRECTS) }
 
+    pub fn known(&self) -> Option<u64> { self.get(ADMITTED)?.parse::<u64>().ok() }
+
     pub fn stage(&self, from: u64, to: u64) -> Option<Stage> {
         let clock = |at: usize| self.get(at).map(|text| text.parse::<u64>().ok());
         Some(stage(clock(TIME)?, clock(ADMITTED)?, from, to))

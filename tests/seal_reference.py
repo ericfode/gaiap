@@ -254,6 +254,17 @@ class Book:
         self.leaves = [leaf(e, key) for e, key in zip(self.entries, self.keys)]
         self.stages = [e.stage(period[0], period[1]) for e in self.entries]
         self.units = self.gather()
+        self.spots = {}
+        for spot, cell in self.cells():
+            for at, post in enumerate(cell.below):
+                self.spots.setdefault(post[1:], (*spot, at))
+
+    def cells(self):
+        return [((u, l, c), cell) for u, unit in enumerate(self.units) for l, line in enumerate(unit.below) for c, cell in enumerate(line.below)]
+
+    def named(self, u, l, c):
+        unit = self.units[u]
+        return unit.name, unit.below[l].name, unit.below[l].below[c].name
 
     def path(self, place, step, side):
         return path_of(self.entries[place], step, side, self.stages[place])
@@ -282,40 +293,29 @@ class Book:
         return own
 
     def document(self, statement=None, prior=None, opened=("cr",)):
+        opened = ("all",) if statement else opened
         picks = {at: {line: {} for line in range(len(unit.below))} for at, unit in enumerate(self.units) if unit.name in opened or "all" in opened}
         own = self.head(statement, prior)
         own["books"] = books(self.units, picks)
         own["growth"] = [show(x) for x in growth(int(prior["entries"]), self.leaves)] if prior else None
         return own
 
-    def pick(self, picks, unit, line, cell):
-        u = [x.name for x in self.units].index(unit)
-        lines = self.units[u].below
-        l = [x.name for x in lines].index(line)
-        c = [x.name for x in lines[l].below].index(cell)
-        return lines[l].below[c], picks.setdefault(u, {}).setdefault(l, {}).setdefault(c, {})
-
     def disclose(self, head, places=(), postings=False, cells=(), lines=(), face=None, names=False):
         places = sorted(self.with_corrections(places))
-        picks = {}
+        spots = [spot for spot, _ in self.cells() if self.wanted(*self.named(*spot), cells, lines)]
         if postings:
-            for place in places:
-                for step in range(len(self.entries[place].moves)):
-                    for side in (0, 1):
-                        found, pick = self.pick(picks, *self.path(place, step, side))
-                        pick[[post[1:] for post in found.below].index((place, step, side))] = {}
-        for path in cells:
-            unit, cell = path.split("|", 1)
-            for own in self.units:
-                for line in own.below if own.name == unit else []:
-                    if cell in [x.name for x in line.below]:
-                        self.pick(picks, unit, line.name, cell)
-        for path in lines:
-            unit, name = path.split("|", 1)
-            for own in self.units:
-                for line in own.below if own.name == unit else []:
-                    for cell in line.below if line.name == name else []:
-                        self.pick(picks, unit, name, cell.name)
+            spots += [self.spots[place, step, side] for place in places for step in range(len(self.entries[place].moves)) for side in (0, 1)]
+        return self.showing(head, places, spots, face, names)
+
+    def wanted(self, unit, line, cell, cells, lines):
+        return f"{unit}|{cell}" in cells or f"{unit}|{line}" in lines
+
+    def showing(self, head, places, spots, face=None, names=False):
+        picks = {}
+        for spot in spots:
+            below = picks
+            for at in spot:
+                below = below.setdefault(at, {})
         rows = [self.whole(place) for place in places] if face is None else self.faced(places, face, names)
         journal = {"entries": rows, "shut": [show(x) for x in gaps(self.leaves, places)]} if places else None
         return {"format": SHOWN, "seal": head, "journal": journal, "books": books(self.units, picks) if picks else None}
@@ -368,6 +368,29 @@ class Book:
             shown = [{"salt": salt(key, at).hex(), "value": value} if at in opened else field(salt(key, at), value).hex() for at, value in enumerate(slots)]
             rows.append({"at": str(place), "moves": str(len(entry.moves)), "evidence": str(len(entry.evidence)), "slots": shown})
         return rows
+
+
+def beside(documents):
+    shelves = {}
+    def put(within, at, name):
+        shelf = shelves.setdefault(within, {})
+        need(shelf.setdefault(at, name) == name, "One place with two names")
+    def walk(level, within):
+        for child in level["opened"]:
+            if "name" in child:
+                put(within, int(child["at"]), child["name"])
+                walk({"opened": [], **child}, (*within, child["name"]))
+    for document in documents:
+        walk(document["books"] or {"opened": []}, ("books",))
+        for item in document["journal"]["entries"] if document["format"] == SHOWN and document["journal"] else []:
+            slots = item["entry"] if "entry" in item else {key: item["slots"][at]["value"] or None for key, at in (("id", 0), ("admittedMs", 4))}
+            known = Entry(slots).known() if "entry" in item else slots["admittedMs"] and int(slots["admittedMs"])
+            put(("ids",), int(item["at"]), slots["id"])
+            if known is not None:
+                put(("order",), int(item["at"]), (known, slots["id"]))
+    for within, shelf in shelves.items():
+        names = [shelf[at] for at in sorted(shelf)]
+        need(len(set(names)) == len(names) and (within == ("ids",) or names == sorted(names)), "Names out of order")
 
 
 def books(groups, picks):

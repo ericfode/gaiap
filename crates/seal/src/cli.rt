@@ -8,6 +8,7 @@ use crate::face::touches;
 use crate::gzip::unpack;
 use crate::head::Head;
 use crate::make::{Made, made, order};
+use crate::names::Names;
 use crate::pair::{self, pair};
 use crate::paths::growth;
 use crate::sample::{self, Terms, drawn, terms};
@@ -76,7 +77,7 @@ impl Given {
         let since = match self.one("--since") {
             None => None,
             Some(path) => {
-                let old = checked(path)?;
+                let old = sealed_at(path)?;
                 sealed.ok_or("--since needs the file of the seal")?.follows(&old)?;
                 Some(old.head)
             }
@@ -101,7 +102,7 @@ pub fn cli(args: &[String]) -> R<String> {
         "--entries" => {
             given.only(&["--seal"], &[])?;
             plain(1, 1)?;
-            let (own, _) = belonging(&given, &given.plain[0])?;
+            let own = Against::read(&given)?.belonging(&given.plain[0])?;
             if own.full.is_empty() || own.full.len() < own.seen.len() { return Err(format!("{}: only entries shown in full can be written as a journal", given.plain[0])); }
             Ok(ledger::write::journal(&own.journal))
         }
@@ -114,7 +115,7 @@ pub fn cli(args: &[String]) -> R<String> {
             given.only(&["--beacon", "--share", "--confidence", "--by", "--since"], &[])?;
             plain(1, 1)?;
             given.must("--beacon")?;
-            let own = checked(&given.plain[0])?;
+            let own = sealed_at(&given.plain[0])?;
             let terms = given.terms(Some(&own))?.ok_or(USAGE)?;
             page(sample::show(&own.head, &terms, &drawn(&own.head, &terms, own.line(&terms.line))?))
         }
@@ -153,19 +154,24 @@ fn text(path: &str) -> R<String> {
 
 fn checked(path: &str) -> R<Checked> { check(&text(path)?).map_err(|e| format!("{path}: {e}")) }
 
+fn sealed_at(path: &str) -> R<Checked> {
+    let own = checked(path)?;
+    if own.alone { Ok(own) } else { Err(format!("{path}: a disclosure. The file of the seal is needed here")) }
+}
+
 fn issue(given: &Given) -> R<J> {
     let j = ledger::read::journal(&text(&given.plain[0])?)?;
     let policy = ledger::policy::read(&text(&given.plain[1])?)?;
     if j.entity != policy.entity { return Err(format!("The journal is about {} and the policy about {}", j.entity, policy.entity)); }
     let own = made(&j, &secret(&text(given.must("--secret")?)?)?, policy.period.from, policy.period.to, policy.period.known)?;
-    let prior = match given.one("--prior") { None => None, Some(path) => Some(checked(path)?) };
+    let prior = match given.one("--prior") { None => None, Some(path) => Some(sealed_at(path)?) };
     let mut open: BTreeSet<String> = given.many("--open").into_iter().collect();
     let statement = match given.one("--statement") {
         None => None,
         Some(path) => {
             let own = text(path)?;
             let doc = parse(&own).map_err(|e| format!("{path}: {e}"))?;
-            open.extend(totals::units(&doc)?);
+            open.insert("all".to_string());
             Some((doc, sha256(own.as_bytes())))
         }
     };
@@ -204,7 +210,7 @@ fn disclose(given: &Given) -> R<J> {
     if wide { given.only(&["--from", "--seal", "--secret", "--cell", "--line", "--beacon", "--share", "--confidence", "--by", "--since"], &["--all", "--postings"])?; }
     else { given.only(&["--from", "--seal", "--secret", "--face"], &["--parties"])?; }
     let j = ledger::read::journal(&text(given.must("--from")?)?)?;
-    let sealed = checked(given.must("--seal")?)?;
+    let sealed = sealed_at(given.must("--seal")?)?;
     let head = sealed.head.clone();
     let own = made(&j, &secret(&text(given.must("--secret")?)?)?, head.from, head.to, head.known)?;
     if own.journal != head.journal_root() || own.ledger != head.ledger_root() || j.entity != head.entity || j.source != head.source || j.epoch != head.epoch {
@@ -222,7 +228,7 @@ fn disclose(given: &Given) -> R<J> {
     let terms = given.terms(Some(&sealed))?;
     if let Some(terms) = &terms {
         let line = match &terms.line { None => None, Some(path) => Some(line_of(&own.units, path)?) };
-        let draw = drawn(&head, terms, line.map(|x| &x.inner))?;
+        let draw = drawn(&head, terms, sealed.line(&terms.line))?;
         match line { None => places.extend(draw.numbers.iter().map(|x| *x as usize)), Some(line) => places.extend(holders(line, &draw.numbers)?) }
     }
     with_corrections(&j, &own, &mut places);
@@ -250,11 +256,37 @@ fn find(j: &Journal, own: &Made, id: &str) -> R<usize> {
     own.order.iter().position(|at| j.text(j.entries[*at].id) == id).ok_or_else(|| format!("The seal holds no entry {id}"))
 }
 
+struct Against {
+    number: Option<[u8; 32]>,
+    file: Option<Checked>,
+}
+
+impl Against {
+    fn read(given: &Given) -> R<Against> {
+        let Some(named) = given.one("--seal") else { return Ok(Against { number: None, file: None }); };
+        if let Ok(number) = hash(named) { return Ok(Against { number: Some(number), file: None }); }
+        let file = sealed_at(named)?;
+        Ok(Against { number: Some(file.head.seal()), file: Some(file) })
+    }
+
+    fn belonging(&self, path: &str) -> R<Checked> {
+        let own = checked(path)?;
+        let number = own.head.seal();
+        match self.number {
+            Some(wanted) if wanted != number => Err(format!("{path}: belongs to seal {}, not to {}", hex(&number), hex(&wanted))),
+            _ => Ok(own),
+        }
+    }
+}
+
 fn verify_all(given: &Given) -> R<J> {
-    if given.plain.len() == 1 { return verify(given, &given.plain[0]); }
+    let against = Against::read(given)?;
+    let mut names: BTreeMap<[u8; 32], Names> = BTreeMap::new();
+    if let Some(own) = &against.file { names.insert(own.head.seal(), own.names.clone()); }
+    if given.plain.len() == 1 { return verify(given, &against, &mut names, &given.plain[0]); }
     let (mut right, mut wrong) = (Vec::new(), Vec::new());
     for path in &given.plain {
-        match verify(given, path) {
+        match verify(given, &against, &mut names, path) {
             Ok(doc) => right.push(obj(vec![("file", s(path)), ("check", doc)])),
             Err(e) => wrong.push(if e.starts_with(path.as_str()) { e } else { format!("{path}: {e}") }),
         }
@@ -263,39 +295,32 @@ fn verify_all(given: &Given) -> R<J> {
     Err(format!("{} of {} files are refused\n{}", wrong.len(), given.plain.len(), wrong.join("\n")))
 }
 
-fn belonging(given: &Given, path: &str) -> R<(Checked, Option<Checked>)> {
-    let own = checked(path)?;
-    let mut sealed = None;
-    if let Some(named) = given.one("--seal") {
-        let wanted = match hash(named) { Ok(h) => h, Err(_) => sealed.insert(checked(named)?).head.seal() };
-        if wanted != own.head.seal() { return Err(format!("{path}: belongs to seal {}, not to {}", hex(&own.head.seal()), hex(&wanted))); }
-    }
-    Ok((own, sealed))
-}
-
-fn verify(given: &Given, path: &str) -> R<J> {
-    let (own, sealed) = belonging(given, path)?;
+fn verify(given: &Given, against: &Against, names: &mut BTreeMap<[u8; 32], Names>, path: &str) -> R<J> {
+    let own = against.belonging(path)?;
     let head = &own.head;
+    names.entry(head.seal()).or_default().join(&own.names).map_err(|e| format!("{path}: {e}, here and in the seal or another file"))?;
+    let seal = if own.alone { Some(&own) } else { against.file.as_ref() };
+    let file = |key: &str| seal.ok_or_else(|| format!("{key} needs the file of the seal"));
     let mut done = vec!["seal"];
-    if own.alone { done.push("lines"); }
+    if own.alone { done.push("lines"); } else if seal.is_some() { done.push("names"); }
     if !own.seen.is_empty() { done.push("entries"); }
     if own.posted { done.push("postings"); }
     if !own.cells.is_empty() { done.push("cells"); }
-    if let Some(file) = given.one("--statement") {
-        let raw = text(file)?;
-        totals::agree(&own, &parse(&raw)?, &sha256(raw.as_bytes()))?;
+    if let Some(told) = given.one("--statement") {
+        let raw = text(told)?;
+        totals::agree(file("--statement")?, &parse(&raw)?, &sha256(raw.as_bytes()))?;
         done.push("statement");
     }
     let mut prior = J::Null;
-    if let Some(file) = given.one("--prior") {
-        let old = checked(file)?;
-        own.follows(&old)?;
-        prior = totals::since(&own, &old)?;
+    if let Some(before) = given.one("--prior") {
+        let old = sealed_at(before)?;
+        file("--prior")?.follows(&old)?;
+        prior = totals::since(file("--prior")?, &old)?;
         done.push("prior");
     }
     let (mut draw, mut found) = (J::Null, Vec::new());
-    if let Some(terms) = given.terms(if own.alone { Some(&own) } else { sealed.as_ref() })? {
-        let numbers = drawn(head, &terms, own.line(&terms.line))?;
+    if let Some(terms) = given.terms(seal)? {
+        let numbers = drawn(head, &terms, if terms.line.is_some() { file("--by")?.line(&terms.line) } else { None })?;
         found = sample::found(&own, &terms, &numbers)?;
         draw = sample::show(head, &terms, &numbers);
         done.push("draw");
@@ -303,7 +328,8 @@ fn verify(given: &Given, path: &str) -> R<J> {
     let mut out = vec![("format", s("gaiap-check/1")), ("checked", J::Arr(done.into_iter().map(s).collect()))];
     out.push(("seal", obj(head.show())));
     out.push(("prior", prior));
-    out.push(("units", obj(vec![("sealed", count(head.units)), ("opened", J::Arr(own.units.iter().map(|x| s(x)).collect()))])));
+    out.push(("units", obj(vec![("sealed", count(head.units)), ("opened", J::Arr(own.units.iter().map(|x| s(x)).collect())),
+        ("closed", count(head.units - own.units.len())), ("closedPostings", J::Str(own.closed_postings().to_string()))])));
     let rows = |list: &Vec<crate::check::Row>| -> R<J> { Ok(J::Arr(list.iter().map(totals::show).collect::<R<Vec<J>>>()?)) };
     out.extend([("lines", rows(&own.lines)?), ("cells", rows(&own.cells)?), ("entries", J::Arr(entries(&own))), ("draw", draw), ("found", J::Arr(found))]);
     Ok(obj(out))
