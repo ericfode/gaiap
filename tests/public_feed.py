@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 import copy
 from datetime import datetime, timezone
+from functools import partial
 import gzip
 import hashlib
 import inspect
@@ -41,7 +42,8 @@ REACH = {
     "first_steps": ("times_docked", 1),
 }
 AT_MOST = (("wormholes_traversed", "jumps_completed"), ("jumps_completed", "distance_traveled"))
-GAME_RUN = re.compile(r"station_mgr_|\[(Station Manager|Citizen Pool|Empire Treasury): |\[Pirate Fleet]|\[System Prize Escrow]")
+GAME_RUN = re.compile(r"station_mgr_|\[(Station Manager|Citizen Pool|Empire Treasury): "
+                      r"|\[Pirate Fleet]|\[System Prize Escrow]")
 SECOND = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 MOMENT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?Z")
 HEX = re.compile(r"[0-9a-f]{32}")
@@ -239,7 +241,8 @@ def player_facts(build, found):
     held, known = build["held"], {goal["id"] for goal in build["catalog"]}
     need(len(build["players"]) == build["rows"]["players"], "a pilot name appears twice")
     need(sum(map(len, held.values())) == build["rows"]["player_achievements"], "an unlock appears twice")
-    need(set(held) <= set(build["players"]) and set().union(*held.values()) <= known, "unlock of an unknown name or goal")
+    need(set(held) <= set(build["players"]) and set().union(*held.values()) <= known,
+         "unlock of an unknown name or goal")
     clocks = [at for mine in held.values() for at in mine.values()]
     need(all(map(MOMENT.fullmatch, clocks)), "unlock without a clock")
     found["unlocks"] = len(clocks)
@@ -254,7 +257,8 @@ def player_facts(build, found):
         need(all(stats[small] <= stats[large] for small, large in AT_MOST), "a counter exceeds one it is part of")
         need((stats["systems_explored"] == 0) == bool(GAME_RUN.match(name)), "a pilot without a system")
         if GAME_RUN.match(name):
-            need(not name.startswith("station_mgr_") or not stats["exchange_credits_earned"], "a manager with own sales")
+            need(not name.startswith("station_mgr_") or not stats["exchange_credits_earned"],
+                 "a manager with own sales")
             found["game_run_accounts"] += 1
             continue
         found["pilots"] += 1
@@ -557,7 +561,8 @@ def allowed(seen, claim, quiet):
     if metric == "sales":
         counted, _, floor, _ = crew_range(builds, claim | {"metric": "exchange_credits_earned"}, quiet)
         named = posted(seen, claim, "seller_name")
-        return max(counted, named), None, {"books-cover-members"} | (floor if counted > named else {"names-match"}), set()
+        rests = floor if counted > named else {"names-match"}
+        return max(counted, named), None, rests | {"books-cover-members"}, set()
     if metric in STATS or metric in WEIGHTS:
         return crew_range(builds, claim, quiet)
     return 0, None, set(), set()
@@ -583,16 +588,19 @@ def verdict(seen, claim):
 def check_claims(seen, claims):
     for claim in claims:
         word, low, high, leans = verdict(seen, claim)
-        found = {"verdict": word, "low": str(low), "high": None if high is None else str(high), "assumes": sorted(leans)}
+        found = {"verdict": word, "low": str(low), "high": None if high is None else str(high),
+                 "assumes": sorted(leans)}
         wanted = {key: claim[key] for key in found}
         need(found == wanted, f"{claim['id']}: expected {wanted}, found {found}")
-        need((word == "contradicted") == (claim["truth"] not in (None, claim["amount"])), f"{claim['id']}: wrong verdict")
+        lies = claim["truth"] not in (None, claim["amount"])
+        need((word == "contradicted") == lies, f"{claim['id']}: wrong verdict")
 
 
 def stats_at(acts, opening, counted, sold):
     rose = lambda until, *kinds: sum(n for at, n, kind in acts if at <= until and kind in kinds)
     return UNBORN | {"ore_mined": opening + rose(counted, "reward", "sale", "half"),
-                     "credits_earned": rose(counted, "reward", "sale"), "exchange_credits_earned": rose(sold, "sale", "half")}
+                     "credits_earned": rose(counted, "reward", "sale"),
+                     "exchange_credits_earned": rose(sold, "sale", "half")}
 
 
 def correct(rng, shown, counter):
@@ -615,8 +623,12 @@ def text(ms):
     return datetime.fromtimestamp(ms // 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def second_between(rng, low, high):
+    return rng.randrange(low // 1000, high // 1000) * 1000
+
+
 def random_builds(rng, reads):
-    clock = lambda low, high: rng.randrange(low // 1000, high // 1000) * 1000
+    clock = partial(second_between, rng)
     return [{"newest": read - clock(0, 120_000), "built": read - clock(-240_000, 780_000), "read": read,
              "players": {}, "crew": [], "held": {}, "battles": {}} for read in reads]
 
@@ -631,14 +643,15 @@ def on_a_roster(reads, start, end, joined, left):
 
 
 def random_history(rng):
-    clock = lambda low, high: rng.randrange(low // 1000, high // 1000) * 1000
+    clock = partial(second_between, rng)
     around = [clock(day(1), day(3))] * (rng.random() < 0.9) + [clock(day(13), day(14))] * (rng.random() < 0.9)
     reads = sorted(around + [clock(day(3), day(13)) for _ in range(rng.randrange(1, 5))])
     builds = random_builds(rng, reads)
     near = lambda: rng.choice(reads) + rng.choice([clock(-120_000, 240_000), clock(-900_000, 420_000)])
     start, end = sorted(rng.choice([rng.choice(builds)["built"], near(), clock(day(3), day(13))]) for _ in range(2))
     born = [clock(day(0), day(9)), clock(day(0), day(9)), clock(day(-240), day(-200))]
-    metric, kinds = rng.choice(("ore_mined", "other_income")), rng.choice((("reward", "sale"), ("reward", "sale", "half")))
+    metric = rng.choice(("ore_mined", "other_income"))
+    kinds = rng.choice((("reward", "sale"), ("reward", "sale", "half")))
     truth, calm, fair, twins, fallen = 0, metric == "ore_mined" or "half" not in kinds, start < end, Counter(), set()
     for number in range(rng.randrange(1, 5)):
         created = rng.choice(born)
@@ -674,7 +687,8 @@ def random_history(rng):
                 (at < build["built"]) == (at <= first) == (at <= last) for at, _, _ in acts)
             calm &= metric == "ore_mined" or all(at <= first or at > last for at, _, _ in acts)
         fair &= not lowered or any(stats["ore_mined"] < 10_000 for stats in shown)
-        fallen |= {created} if correct(rng, shown, rng.choice(list(WEIGHTS.get(metric, {metric: 1})))) or lowered else set()
+        cut = correct(rng, shown, rng.choice(list(WEIGHTS.get(metric, {metric: 1}))))
+        fallen |= {created} if cut or lowered else set()
         twins[created] += 1
     fair &= all(twins[created] == 1 for created in fallen)
     return told(builds, metric, start, end, truth, calm) if fair and apart(builds) else None
@@ -688,13 +702,15 @@ def told(builds, metric, start, end, truth, calm, fills=()):
 
 
 def random_rows(rng):
-    clock = lambda low, high: rng.randrange(low // 1000, high // 1000) * 1000
-    reads = sorted([clock(day(1), day(3)), clock(day(11), day(13))] + [clock(day(3), day(11)) for _ in range(rng.randrange(3))])
+    clock = partial(second_between, rng)
+    around = [clock(day(1), day(3)), clock(day(11), day(13))]
+    reads = sorted(around + [clock(day(3), day(11)) for _ in range(rng.randrange(3))])
     builds, near = random_builds(rng, reads), lambda: rng.choice(reads) + clock(-900_000, 420_000)
     start, end = sorted(rng.choice([near(), clock(day(2), day(12))]) for _ in range(2))
     metric, truth, fair, people = rng.choice(("battle_losses", "sales")), 0, start < end, []
     for number in range(rng.randrange(1, 4)):
-        old, new, change = f"pilot-{number}", f"pilot-{number}-new", rng.choice([day(20), near(), clock(day(0), day(13))])
+        old, new = f"pilot-{number}", f"pilot-{number}-new"
+        change = rng.choice([day(20), near(), clock(day(0), day(13))])
         joined = clock(day(-9), day(12))
         left = rng.choice([day(14), max(joined + 1000, near()), clock(joined + 1000, day(14))])
         fair &= on_a_roster(reads, start, end, joined, left)
@@ -710,7 +726,8 @@ def random_rows(rng):
             truth += worth * (100 if metric == "sales" else 1) * (max(start, joined) <= at < min(end, left))
             fills.append({"timestamp": text(at), "seller_name": name, "buyer_name": "stranger", "total": int(worth)})
             battles.append((at, kind, [name] * (kind != "crew"), [name]))
-    rows = [{"battle_id": place, "ended_at": text(at), "category": kind, "player_names": pilots, "destroyed_names": gone}
+    rows = [{"battle_id": place, "ended_at": text(at), "category": kind,
+             "player_names": pilots, "destroyed_names": gone}
             for place, (at, kind, pilots, gone) in enumerate(sorted(battles, key=lambda battle: battle[0]))]
     for build in builds:
         for place, (joined, left, change, first, second) in enumerate(people):
@@ -854,7 +871,8 @@ def check_invented():
     check_claims(seen, book["claims"])
     for make in (random_history, random_rows):
         tried = check_histories(verdict, 4000, make)
-        need(all(tried.get(kind, 0) > 100 for kind in ("true verified", "true bounded", "false contradicted")), "weak test")
+        need(min(tried.get(kind, 0) for kind in ("true verified", "true bounded", "false contradicted")) > 100,
+             "weak test")
     check_planted(seen, book["claims"])
     print(f"{len(folders)} invented builds, {len(book['claims'])} claims, 8000 random histories "
           "and every planted mistake behave as described.")
@@ -868,7 +886,8 @@ def main():
     choice.add_argument("--fills", action="store_true", help="verify historical fill arithmetic")
     choice.add_argument("--invented", action="store_true", help="check the invented files and claims, offline")
     choice.add_argument("--facts", metavar="BUILD", help="check every field fact on a saved build, or on 'live'")
-    choice.add_argument("--between", nargs=2, metavar=("OLD", "NEW"), help="check what may change between two saved builds")
+    choice.add_argument("--between", nargs=2, metavar=("OLD", "NEW"),
+                        help="check what may change between two saved builds")
     choice.add_argument("--save", type=Path, metavar="FOLDER", help="keep the current build with its manifest")
     parser.add_argument("--months", nargs="*", default=[], help="battle months to read or save, such as 2026-12")
     parser.add_argument("--triples", type=Path, help="write only the three anonymous numeric fields for gaiap fills")

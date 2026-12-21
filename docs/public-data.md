@@ -168,7 +168,7 @@ If that build does not exist, the number takes its place. The second and the fou
 
 **Builds on the edges.** If the statement's period starts and ends exactly at `built` of two builds, and nothing happened between `built` and the reading, the rise is one number: the difference of the two builds. That is the assumption `quiet-at-edges`. It may confirm a claim. It must never contradict one: a sale in those minutes falls on the wrong side, and an honest claim would look false. If the one number does not match, fall back to the bounds.
 
-> Example, from the [invented feed](../examples/public/README.md). Lantern really sold goods for 400 cr between build 2 and build 4. Water for 3,000 cr was sold ninety seconds before `built` of build 2, but after its counters were read. The counters rise by 3,400 cr. "3,400 is not 400, so the claim is false" would be wrong. The bounds are 0 to 16,900 cr, and the claim fits.
+> Example, from the [invented feed](../examples/public/README.md). Lantern really sold goods for 400 cr between build 2 and build 4. Water for 3,000 cr was sold 88 seconds before `built` of build 2, but after its counters were read. The counters rise by 3,400 cr. "3,400 is not 400, so the claim is false" would be wrong. The bounds are 0 to 16,900 cr, and the claim fits.
 
 **A period that ends on a build tells an outsider the most.** Close at `built_at` of a nightly build, and counters become equalities instead of ranges. A faction can make `quiet-at-edges` true itself: no deed of its members from `fresh` to `stored`, about 04:00 to 04:30 UTC.
 

@@ -201,12 +201,16 @@ class Galaxy:
             yield row | {"rarity_pct": holders * 100 / people, "hidden": goal["hidden"]}
 
 
+def shown(name):
+    return f"[Station Manager: {name.removeprefix(MANAGER).title()}]" if name.startswith(MANAGER) else name
+
+
 def posted(world, events):
     until = clock(world["fillsSaved"])
-    shown = lambda name: f"[Station Manager: {name.removeprefix(MANAGER).title()}]" if name.startswith(MANAGER) else name
     rows = [{"id": ident(e["at"] + e["seller"]), "timestamp": instant(e["at"], e["seller"])[:26] + "Z",
-             "item_id": e["item"], "item_name": e["item"].replace("_", " ").title(), "station_id": ident(e["place"].title()),
-             "station_name": e["place"].title(), "quantity": e["quantity"], "price_each": e["price"],
+             "item_id": e["item"], "item_name": e["item"].replace("_", " ").title(),
+             "station_id": ident(e["place"].title()), "station_name": e["place"].title(),
+             "quantity": e["quantity"], "price_each": e["price"],
              "total": e["quantity"] * e["price"], "buyer_name": shown(e["buyer"]), "seller_name": shown(e["seller"]),
              "is_npc": False, "order_type": e["waiting"]}
             for e in reversed(events) if e["kind"] == "fill" and until - WEEK <= clock(e["at"]) <= until]
@@ -260,9 +264,10 @@ def true_amount(claim, world, events):
         if at >= end:
             break
         if at >= start:
-            if metric in ("bought", "sales") and event["kind"] == "fill":
-                named = ours(event["seller"]) if metric == "sales" else ours(event["buyer"]) and event["seller"] == other
-                total += 100 * event["quantity"] * event["price"] * named
+            if metric == "sales" and event["kind"] == "fill":
+                total += 100 * event["quantity"] * event["price"] * ours(event["seller"])
+            elif metric == "bought" and event["kind"] == "fill":
+                total += 100 * event["quantity"] * event["price"] * (ours(event["buyer"]) and event["seller"] == other)
             elif metric == "battle_losses" and event["kind"] == "battle":
                 total += sum(ours(name) for name in event["players"] if name in event["destroyed"])
             elif metric == "other_income":
@@ -276,7 +281,8 @@ def true_amount(claim, world, events):
 
 
 def check(files, folder):
-    kept = {str(p.relative_to(folder)) for top in ("2026-*", "saved") for p in folder.glob(top + "/**/*") if p.is_file()}
+    kept = {str(path.relative_to(folder)) for top in ("2026-*", "saved")
+            for path in folder.glob(top + "/**/*") if path.is_file()}
     if kept != set(files):
         raise ValueError(f"file list differs: {sorted(kept ^ set(files))}")
     for name, content in files.items():
