@@ -1,22 +1,6 @@
-#![dialect(Rust)]
+#![targets("x86_64-linux")]
 
-pub fn release(cost: u64, stock: u64, out: u64) -> Option<u64> {
-    if out > stock || stock == 0 { return None; }
-    Some(((stock as u128 / 2 + out as u128 * cost as u128) / stock as u128) as u64)
-}
+pub mod shares;
 
-pub fn split(total: u64, weights: &[u64]) -> Option<Vec<u64>> {
-    let mut all = 0u128;
-    for w in weights { all += *w as u128; }
-    if all == 0 { return None; }
-    let mut parts = Vec::new();
-    let mut seen = 0u128;
-    let mut given = 0u128;
-    for w in weights {
-        seen += *w as u128;
-        let upto = total as u128 * seen / all;
-        parts.push((upto - given) as u64);
-        given = upto;
-    }
-    Some(parts)
-}
+pub use shares::release;
+pub use shares::split;

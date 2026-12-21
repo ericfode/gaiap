@@ -1,0 +1,67 @@
+from Rattle.tally.specs.Lists use Each, sum
+from Rattle.tally.specs.Shares use IsWithinOne, left_over, shared, shares
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from native.List use length
+from native.Nat use div-add-mod', div-eq_of_lt, div-lt_iff_lt-mul, mod-lt, mul-le-mul_right
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+next : (total all rest weight : ℕ) → rest < all → (total * weight + rest) % all < all
+next total all rest weight small = mod-lt (total * weight + rest) omega
+
+pub shares-length : (total all : ℕ) (weights : List ℕ) (rest : ℕ)
+    → length (shares total all rest weights) ≡ length weights
+shares-length total all [] rest = refl
+shares-length total all (weight ∷ weights) rest = ap suc (shares-length total all weights _)
+
+pub shares-sum : (total all : ℕ) (weights : List ℕ) (rest : ℕ)
+    → sum (shares total all rest weights) * all + left_over total all rest weights ≡ total * sum weights + rest
+shares-sum total all [] rest = omega
+shares-sum total all (weight ∷ weights) rest =
+    omega (div-add-mod' (total * weight + rest) all, shares-sum total all weights ((total * weight + rest) % all))
+
+pub left_over-small : (total all : ℕ) (weights : List ℕ) (rest : ℕ) → rest < all → left_over total all rest weights < all
+left_over-small total all [] rest small = small
+left_over-small total all (weight ∷ weights) rest small = left_over-small total all weights _ (next total all rest weight small)
+
+pub shares-idle : (total all : ℕ) (weights : List ℕ) (rest : ℕ)
+    → rest < all
+    → Each (λ part weight. weight ≡ 0 → part ≡ 0) (shares total all rest weights) weights
+shares-idle total all [] rest small = tt
+shares-idle total all (weight ∷ weights) rest small =
+    (λ none. ap (λ n. (total * n + rest) / all) none ∙ div-eq_of_lt omega,
+      shares-idle total all weights _ (next total all rest weight small))
+
+pub shares-near : (total all : ℕ) (weights : List ℕ) (rest : ℕ)
+    → rest < all
+    → Each (λ part weight. IsWithinOne part all (total * weight)) (shares total all rest weights) weights
+shares-near total all [] rest small = tt
+shares-near total all (weight ∷ weights) rest small =
+    let whole = div-add-mod' (total * weight + rest) all in
+    let left = next total all rest weight small in
+    ((omega, omega), shares-near total all weights _ left)
+
+pub shares-capped : (total all : ℕ) (weights : List ℕ) (rest : ℕ)
+    → rest < all
+    → total ≤ all
+    → Each (λ part weight. part ≤ weight) (shares total all rest weights) weights
+shares-capped total all [] rest small few = tt
+shares-capped total all (weight ∷ weights) rest small few =
+    let short : total * weight + rest < suc weight * all = omega (mul-le-mul_right weight few) in
+    (omega ((div-lt_iff_lt-mul omega).1 short), shares-capped total all weights _ (next total all rest weight small) few)
+
+same_quotient : (one other all left : ℕ) → left < all → one * all + left ≡ other * all → one ≡ other
+same_quotient one other all left small same =
+    let cases : (suc one ≤ other) ⊎ (one ≡ other) ⊎ (suc other ≤ one) = omega in
+    elim cases [
+      | inl below ↦ absurd (omega (mul-le-mul_right all below))
+      | inr (inl equal) ↦ equal
+      | inr (inr above) ↦ absurd (omega (mul-le-mul_right all above))
+    ]
+
+pub shared-sum : (total : ℕ) (weights : List ℕ) → 0 < sum weights → sum (shared total weights) ≡ total
+shared-sum total weights some =
+    same_quotient _ total (sum weights) (left_over total (sum weights) 0 weights)
+      (left_over-small total (sum weights) weights 0 some)
+      (omega (shares-sum total (sum weights) weights 0))
