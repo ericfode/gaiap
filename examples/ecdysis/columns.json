@@ -3,8 +3,10 @@
   "kinds": {
     "amount": "a whole number as text: centi-credits, units, milliseconds, tokens or micro-dollars",
     "count": "a whole number as text",
+    "credits": "credits as a JSON number with up to two decimals: read it as text and round half up to centi-credits",
     "document": "JSON whose fields may name anyone, anywhere or anything: keep only the fields the importer reads",
     "flag": "true or false",
+    "items": "a list of {item_id, quantity}",
     "key": "a technical id that names nobody",
     "mixed": "an id built from other ids: alias each part and keep the shape",
     "plan": "an order, a revision or a procedure: shows what the faction is doing",
@@ -23,6 +25,81 @@
     "where",
     "who"
   ],
+  "documents": {
+    "events.payload_json": {
+      "row": "The importer reads only these fields, wherever they stand in the payload. A step that hides names keeps these and drops the rest",
+      "frame": [
+        "tool",
+        "action",
+        "signal",
+        "args",
+        "details",
+        "detail",
+        "events",
+        "name",
+        "results"
+      ],
+      "fields": {
+        "base_id": "where",
+        "ship_id": "key",
+        "item_id": "unit",
+        "itemId": "unit",
+        "facility_type": "word",
+        "job_id": "key",
+        "facility_id": "key",
+        "shipment_id": "key",
+        "mission_id": "key",
+        "commission_id": "key",
+        "target": "who",
+        "target_id": "who",
+        "partner_id": "who",
+        "counterpartyPilotId": "who",
+        "sender": "who",
+        "senderId": "who",
+        "seller": "who",
+        "shipper": "who",
+        "carrier": "who",
+        "quantity": "count",
+        "quantity_sold": "count",
+        "quantity_listed": "count",
+        "quantity_filled": "count",
+        "fuel": "count",
+        "runs": "count",
+        "ticks": "count",
+        "price_each": "credits",
+        "listing_fee": "credits",
+        "cost": "credits",
+        "reward": "credits",
+        "produces": "items",
+        "produced": "items",
+        "outputs": "items"
+      }
+    },
+    "audit_actions.args_json": {
+      "row": "Only to date a correction by hand",
+      "frame": [],
+      "fields": {
+        "sourceGroupId": "mixed"
+      }
+    },
+    "market_books.book_json": {
+      "row": "The last quotes seen at a base",
+      "frame": [
+        "asks",
+        "bids"
+      ],
+      "fields": {
+        "itemId": "unit",
+        "qty": "count",
+        "priceCenti": "amount"
+      }
+    },
+    "storage_observation_latest.quantities_json": {
+      "row": "Units of each item, by item id",
+      "frame": [],
+      "fields": {}
+    }
+  },
   "tables": {
     "export": {
       "row": "one line, always first: what was asked for and when the snapshot was taken",

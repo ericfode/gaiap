@@ -147,6 +147,12 @@ def classes(journal):
     return {code: amount for code, amount in sums.items() if amount and not code.startswith("memo:")}
 
 
+def kept(value, names):
+    if isinstance(value, dict):
+        return {name: kept(inner, names) for name, inner in value.items() if name in names}
+    return [kept(inner, names) for inner in value] if isinstance(value, list) else value
+
+
 class Books(unittest.TestCase):
     maxDiff = None
 
@@ -297,6 +303,16 @@ class Importer(Books):
         for name in ("events", "game_facts", "accounts", "balances", "orders", "audit_actions"):
             random.Random(7).shuffle(shuffled[name])
         self.assertEqual(convert(shuffled, "lantern"), convert(tables, "lantern"))
+
+    def test_the_importer_reads_only_the_documented_fields_of_a_document(self):
+        for path in WORLDS:
+            tables = read(path)
+            bare = copy.deepcopy(tables)
+            for where, listed in COLUMNS["documents"].items():
+                table, column = where.split(".")
+                for row in bare[table]:
+                    row[column] = kept(row[column], {*listed["frame"], *listed["fields"]} or row[column])
+            self.assertEqual(convert(bare, "lantern"), convert(tables, "lantern"), path.name)
 
     def test_the_story_books_to_the_amounts_worked_out_by_hand(self):
         journal, _ = self.booked(read(STORY))
