@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 184 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 36 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 39 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 40 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
@@ -123,6 +123,7 @@ flowchart LR
 | R65 | Is a sale to somebody unknown worse than one to a known friend? | Everybody who trades on an exchange | At its worst an unknown party is a friend, never less. At the independent price its deals count | [101], [607], [805] | settled, needs code |
 | R66 | A group ends, or two become one | Members, lender | A last report. What people take over is a distribution, what nobody takes over is a loss, and what the leader was handed for the others stays a debt. Joining works as for one pilot | [101] | settled |
 | R67 | A shop spent 50 cr to take in 20 cr. Its goods have no price, so one reader calls the loss open | Leader | Without a limit on one side, take the answer that holds beyond every number. A sure "no" stays "no" | [805] | settled, needs code |
+| R68 | A lamp is made of wire at a known cost and a crystal without a price. At worst, does it cost the ask of the crystal, or of a lamp? | Reader of a margin | The ask of the input that had no price. The known part of the cost stays | [805], [305] | settled, needs code |
 
 ## The game does it, the standard did not
 
@@ -367,6 +368,8 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D25 | `examples/book`: its event finder and its example of three packages | 125 rows. A lost package costs its cover and at least 100 cr more | 116 rows, nine of them under an older title. `tests/worked.py` runs the nine new ones. The example owes 110 for a cover of 100 | Annex A, [316] | settled, needs code |
 | D26 | `public` in `close` | The number that the counter must show, with the bridge. None if something was never recorded | The line of the report under the counter's name. A sale that was bought back is missing in `exchange_credits_earned`. What a facility made is in `items_crafted`. A ship that was taken and not destroyed is in `ships_lost`, and a lost ship whose name does not start with `ship:` is not | [1101] | settled, needs code |
 | D27 | A sure loss with unpriced goods, `close` | "No" stays "no", whatever the goods cost | Where the cost has no limit it answers `unknown`, so the loss is not firm. `flow` says `costs`, as the text does | [805] | settled, needs code |
+| D28 | An insurance claim past its due date, `flow` | A leak: it waits too long | Only claims that stand in the balance are asked about. `examples/lantern` has one of 1,250 cr, due on day 9 and unpaid | [607] | settled, needs code |
+| D29 | The worst cost of a product with an unpriced input, `close` | The known part and the ask of the input | The known part and the ask of the whole product, so the known part counts twice. `flow` follows the text | [805] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

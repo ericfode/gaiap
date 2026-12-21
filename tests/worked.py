@@ -524,6 +524,18 @@ class Reports(Books):
         self.assertEqual([row["about"] for row in self.statement["lists"]], [name.lower().replace(" ", "-") for name in lists])
         self.assertEqual({row["about"]: row["says"] for row in self.statement["lists"]}["withheld"], "none")
 
+    def test_607_an_insurance_claim_past_its_date(self):
+        self.says(607, "A claim that is only noted counts too, such as one against an insurer ([309]).")
+        ship = {"lot": "ship-1", "item": "hauler", "amount": str(cr(80))}
+        lost = [event("start", "open", 0, {"balances": [cash(1000)], "plant": [ship]}), event("x", "lose", DAY, {"cause": "raid", "plant": [{"lot": "ship-1"}]})]
+        claim = lambda day: event("c", "begin", DAY + HOUR, {"as": "claim", "claimed": str(cr(60)), "dueMs": str(day * DAY)}, lot="claim-1", party="insurer")
+        waits = []
+        for day in (9, 3):
+            self.close(*lost, claim(day))
+            waits.append("claim-1" in [row["lot"] for row in self.flows["findings"]])
+        self.assertFalse(waits[0])
+        self.settles("D28", waits[1], True)
+
     def test_607_where_everything_went(self):
         self.says(607, "300 + 60 + 5 = 365. Ended: 40 + 57 + 11 = 108. Held: 365 − 108 = 257.", "| 42 + 35 + 20 + 11 = 108 | 60 + 5 = 65 cr | 19 | |")
         stock = [goods("water", 4, 40, place="aurora"), goods("fuel", 35, 35, place="borealis"), goods("fuel", 20, 20, place="quarry"), goods("ore", 11, 11, place="aurora")]
@@ -640,6 +652,18 @@ class Reports(Books):
             found = [event(f"g{day}", "gap", day * DAY, {"how": "found", "cash": [{"place": "treasury", "amount": str(cr("0.80"))}]}) for day in range(1, gaps + 1)]
             self.close(begins(188), earn("s", DAY, 12), *found, event("c", "count", 7 * DAY, {"cash": [{"place": "treasury", "amount": str(cr(200) + gaps * cr("0.80"))}]}), materiality=str(cr(2)))
             self.assertEqual(self.statement["status"], status)
+
+    def test_805_an_input_without_a_price(self):
+        self.says(805, "At worst the lamps cost 20 + 10 × 3 = 50 cr, and 60 − 50 = +10 cr still pays.")
+        used, end = [goods("wire", 10), goods("crystal", 10)], 7 * DAY - HOUR
+        rows = [begins(1000, goods("wire", 10, 20, place="foundry"), goods("crystal", 10, None, place="foundry")),
+                begin("j", HOUR, "job", "job-1", "foundry", *used, purpose="lamps"),
+                event("w", "use", 2 * HOUR, {"goods": used, "from": {"lot": "job-1"}}, lot="job-1", purpose="lamps"),
+                lands("y", DAY, "job-1", "foundry", goods("lamp", 10), purpose="lamps"), sell("s", 2 * DAY, "lamp", 10, 60, place="foundry", purpose="lamps")]
+        self.close(*rows, purposes=[purpose("lamps", "standing", "earn")], quotes=[quote("crystal", "ask", 3, 100, end, "foundry"), quote("lamp", "ask", 9, 100, end, "foundry")])
+        said = self.answer("pays:purpose:lamps")
+        self.assertEqual([self.verdict("lamps"), said["value"]], ["pays", str(cr(60 - 20))])
+        self.settles("D29", [said["low"], said["firm"]], [str(cr(60 - 50)), True])
 
     def test_805_a_sure_loss_stays_sure(self):
         self.says(805, 'With 50 cr of upkeep the best it can have made is 20 − 50 = −30 cr, so "no" is certain.')

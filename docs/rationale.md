@@ -30,7 +30,7 @@ flowchart TD
 | Unknown is an answer | [101], [203], [206], [303], [607] | K16, K24, R31, R51, M36, P11, C18, C25, C38, C39, L11 |
 | Say it before you see the result | [303], [306], [501], [806], [1001] | C07, C08, C09, C13, C24, C26, P01, P03 |
 | Only an outsider can set a price or keep an item alive | [317], [318], [403] | C01, C03, C04, C05, C16, C29, C32, P06 |
-| A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103] | K05, K22, R67, C11, C30, C35, P14, P16, P18, P19, P23 |
+| A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103] | K05, K22, R67, R68, C11, C30, C35, P14, P16, P18, P19, P23 |
 
 ## What it costs the smallest operator
 
@@ -137,7 +137,7 @@ Everything else in the tables below is work for a program, or for a group that s
 | [801] | The status follows from checks | *The issuer declares it*: "closed" would mean "finished typing".<br/>*Accept a sum that is off by a little*: one cent shows that a program is wrong | All sums, open items | Four words |
 | [803] | Three kinds of switch | *Work out all history again*: old evidence is gone.<br/>*Switch when you like*: the switch would come in a good week | The date of adoption | Start with a count |
 | [804] | Two separate programs must agree on 22 cases | *One reference program decides*: its faults would become rules | The cases | Nothing |
-| [805] | Material means: a verdict depends on it | *A fixed share*: 1 % can turn a verdict, 10 % may not.<br/>*The largest gap only*: many small ones add up.<br/>*Judgment*: two readers, two answers.<br/>*Leave an unknown buyer out of every answer*: the credits are there, whoever paid them.<br/>*"Unknown" as soon as one cost is*: a loss that is certain would look like an open question | Worst and best value of each open item | One comparison |
+| [805] | Material means: a verdict depends on it | *A fixed share*: 1 % can turn a verdict, 10 % may not.<br/>*The largest gap only*: many small ones add up.<br/>*Judgment*: two readers, two answers.<br/>*Leave an unknown buyer out of every answer*: the credits are there, whoever paid them.<br/>*"Unknown" as soon as one cost is*: a loss that is certain would look like an open question.<br/>*The price of the finished product as its worst cost*: what is known would count twice | Worst and best value of each open item | One comparison |
 | [806] | Fixed periods, lowest cash, what happened after | *Average cash*: hides the day it ran out.<br/>*A free choice of the closing day*: it would be the best day.<br/>*Any hour will do*: at two moments of the day somebody else counts for you | Balance after every moment | Two numbers |
 | [1001] | Aim, goal, officer and limit before the work | *Goals written later*: they are always met.<br/>*A purpose guessed from the route*: two orders fly the same route | The register of work, with dates | Optional |
 | [1009] | Each member sees paid in, taken out, holds, is owed | *A ranking by profit*: a scout brings none.<br/>*Nothing*: the first to leave decides what is theirs | Entries by pilot, goods by holder | Nothing |

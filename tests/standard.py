@@ -996,6 +996,13 @@ class Examples(Text):
         self.row("806", "At 00:00 UTC", "The balance of every wallet, in the game's own log ([201] (7))")
         self.has("609", "At 00:00 UTC the log has the wallet ([201] (7))")
 
+    def test_805_an_input_without_a_price(self):
+        units, wire, crystal, lamp, sold = 10, 20, 3, 9, 60
+        worst = wire + units * crystal
+        self.has("805", f"{units} lamps took wire for {wire} cr and {units} crystals that nobody priced. They are sold for {sold} cr. Crystals are offered at {crystal} cr, lamps at {lamp} cr. "
+                 f"At worst the lamps cost {wire} + {units} × {crystal} = {worst} cr, and {sold} − {worst} = +{sold - worst} cr still pays. "
+                 f"To put the price of a lamp on top would count the wire twice: {sold} − {wire} − {units} × {lamp} = {up(sold - wire - units * lamp)} cr.")
+
     def test_805_a_sure_loss(self):
         price, dear, cheap = 20, 50, 5
         self.assertTrue(price - dear < 0 < price - cheap)

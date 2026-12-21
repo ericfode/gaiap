@@ -1601,7 +1601,7 @@ flowchart TD
 | Against each other | Members bought an item at a place for more than other members sold it there ([317]) | Do they know of each other? |
 | Idle pilots | A quarter or more of the recorded hours online are idle ([108]) | What are they waiting for? |
 | Stock that never moves | None of it left since the middle of the period, and it is not declared for use ([306]) | Who is it for? |
-| Waits too long | A job, claim, shipment or debt is past its due date. Without a date: it is open longer than every one of its kind that ended in the period. If fewer than three ended: longer than half its limit ([318]) | What does it still need? |
+| Waits too long | A job, claim, shipment or debt is past its due date. A claim that is only noted counts too, such as one against an insurer ([309]). Without a date: it is open longer than every one of its kind that ended in the period. If fewer than three ended: longer than half its limit ([318]) | What does it still need? |
 | Past its authority | Spending above the ceiling, after the end or before the approval ([1003]) | Who agreed? |
 
 | A leader asks | Look at |
@@ -1813,7 +1813,7 @@ flowchart TD
 |---|---|---|
 | Unexplained receipt, or more counted than booked | It must go back | It was a sale |
 | Unexplained payment, missing goods, or less counted than booked | It was a cost of this period | It comes back |
-| Unpriced units used or sold | They cost the independent ask. Without one their cost has no limit | They cost nothing |
+| Unpriced units used or sold | They cost the independent ask of what came in without a price. For a product that is the input, and the known part of its cost stays. Without an ask their cost has no limit | They cost nothing |
 | Missing or stale count | 0 units are there | The last count and all that came in since are there |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [607] (10) tests its price | It is independent |
 | Entry or result without a record, or that somebody only asserts | It did not happen | It happened |
@@ -1836,6 +1836,8 @@ flowchart TD
 The verdict changes, so 5 cr are material here.
 
 > **Example, a sure loss.** A shop sells crates for 20 cr. Nobody knows what they cost, and no ask is known. With 50 cr of upkeep the best it can have made is 20 − 50 = −30 cr, so "no" is certain. With 5 cr of upkeep it is 20 − 5 = +15 cr at best, and the answer is open.
+
+> **Example, an input without a price.** 10 lamps took wire for 20 cr and 10 crystals that nobody priced. They are sold for 60 cr. Crystals are offered at 3 cr, lamps at 9 cr. At worst the lamps cost 20 + 10 × 3 = 50 cr, and 60 − 50 = +10 cr still pays. To put the price of a lamp on top would count the wire twice: 60 − 20 − 10 × 9 = −50 cr.
 
 > **Example, many small gaps.** Opening net assets are 200 cr and the limit is 1 %, 200 × 1 ÷ 100 = 2 cr. Three gaps of 0.80 cr on one line are 3 × 0.80 = 2.40 cr. Each is small. Together they are material.
 
