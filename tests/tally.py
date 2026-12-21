@@ -255,6 +255,35 @@ def answers(calls):
     return json.loads(run.stdout)
 
 
+def promised():
+    clauses, theorems = set(), set()
+    for crate in ("tally", "posting", "views"):
+        for source in (ROOT / "crates" / crate / "src").glob("*.rt"):
+            for found in re.finditer(r"^pub fn (\w+)\((.*?)^\{$", source.read_text(), re.M | re.S):
+                clauses |= {f"{found[1]}.{clause}" for clause in re.findall(r"^    ensures (\w+) ", found[2], re.M)}
+        for source in (ROOT / "crates" / crate / "specs/Theorems").glob("*.antt"):
+            theorems |= {f"{source.stem}.{name}" for name in re.findall(r"^pub ([\w-]+) :", source.read_text(), re.M)}
+    return clauses, theorems
+
+
+class Page(unittest.TestCase):
+    text = (ROOT / "docs/proofs/tally.md").read_text()
+
+    def test_every_proof_named_exists_and_every_clause_is_told(self):
+        named = set(re.findall(r"`(\w+\.[\w-]+)`", self.text))
+        clauses, theorems = promised()
+        self.assertEqual(named - clauses - theorems, set())
+        self.assertEqual(clauses - named, set())
+
+    def test_every_number_shown_is_right(self):
+        rows = [(json.loads(call), json.loads(told)) for call, told in re.findall(r"\| `(\[\".*?\])` \| `(.*?)` \|", self.text)]
+        self.assertEqual({call[0] for call, _ in rows}, set(KNOWN))
+        for (call, told), answer in zip(rows, answers([call for call, _ in rows]), strict=True):
+            with self.subTest(call=call):
+                self.assertEqual(told, KNOWN[call[0]](*call[1:]))
+                self.assertEqual(answer, told)
+
+
 class Arithmetic(unittest.TestCase):
     def test_worked_examples(self):
         for (call, expected), answer in zip(WORKED, answers([call for call, _ in WORKED]), strict=True):
