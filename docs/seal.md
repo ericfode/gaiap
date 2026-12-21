@@ -296,6 +296,8 @@ An entry and its corrections are always shown together.
 | Check that it is the sealed one, entry by entry and line by line | `gaiap seal --check whole.json --seal seal.json` |
 | Write it out as a journal and close it again. The statement must be the same, except for the hash of the journal file. | `gaiap seal --entries whole.json --seal seal.json > journal.ndjson` |
 
+An auditor who may also have the secret needs no such file. Make the seal again from the journal, the policy, the secret, the statement and the last seal. It must be the published one, byte for byte. Whoever has the secret can also test guesses about later entries.
+
 ## Compare two books
 
 ```mermaid
@@ -693,6 +695,7 @@ flowchart LR
 | A draw | At most 20000 numbers, from fewer than 2^64 |
 | An unpacked file | At most 4 GiB. Journals, seals and statements may be `.gz` files. |
 | 100,000 entries with 4 moves each, 105 MB | The seal has 2 kB with the lines of `cr` open. Two entries with their postings have 30 kB. |
+| The whole journal in one file, with postings | About 2 kB for each entry. Making the file takes 40 kB of memory for each entry. |
 
 | Also in this command | |
 |---|---|

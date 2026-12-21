@@ -93,7 +93,7 @@ pub fn cli(args: &[String]) -> R<String> {
     let page = |doc: J| Ok(format!("{}\n", doc.render()));
     let plain = |few: usize, many: usize| if (few..=many).contains(&given.plain.len()) { Ok(()) } else { Err(USAGE.to_string()) };
     match first {
-        "--disclose" => page(disclose(&given)?),
+        "--disclose" => disclose(&given),
         "--check" => {
             given.only(&["--seal", "--statement", "--prior", "--beacon", "--share", "--confidence", "--by", "--since"], &[])?;
             plain(1, usize::MAX)?;
@@ -140,7 +140,7 @@ pub fn cli(args: &[String]) -> R<String> {
         _ => {
             given.only(&["--secret", "--statement", "--prior", "--open"], &[])?;
             plain(2, 2)?;
-            page(issue(&given)?)
+            issue(&given)
         }
     }
 }
@@ -160,7 +160,7 @@ fn sealed_at(path: &str) -> R<Checked> {
     if own.alone { Ok(own) } else { Err(format!("{path}: a disclosure. The file of the seal is needed here")) }
 }
 
-fn issue(given: &Given) -> R<J> {
+fn issue(given: &Given) -> R<String> {
     let j = ledger::read::journal(&text(&given.plain[0])?)?;
     let policy = ledger::policy::read(&text(&given.plain[1])?)?;
     if j.entity != policy.entity { return Err(format!("The journal is about {} and the policy about {}", j.entity, policy.entity)); }
@@ -180,11 +180,11 @@ fn issue(given: &Given) -> R<J> {
         from: policy.period.from, to: policy.period.to, known: policy.period.known, entries: own.leaves.len(), postings: own.journal.sums[1] as usize,
         journal: own.journal.hash, units: own.units.len(), ledger: own.ledger.hash, chart: chart(),
         statement: statement.as_ref().map(|own| own.1), prior: prior.as_ref().map(|p| p.head.seal()) };
-    let doc = document(&own, &head, &open, prior.as_ref())?;
-    let again = check(&doc.render())?;
+    let out = format!("{}\n", document(&own, &head, &open, prior.as_ref())?.render());
+    let again = check(&out)?;
     if let Some(old) = &prior { again.follows(old)?; }
     if let Some((told, print)) = &statement { totals::agree(&again, told, print)?; }
-    Ok(doc)
+    Ok(out)
 }
 
 fn document(own: &Made, head: &Head, open: &BTreeSet<String>, prior: Option<&Checked>) -> R<J> {
@@ -206,7 +206,7 @@ fn document(own: &Made, head: &Head, open: &BTreeSet<String>, prior: Option<&Che
     Ok(obj(fields))
 }
 
-fn disclose(given: &Given) -> R<J> {
+fn disclose(given: &Given) -> R<String> {
     let wide = given.one("--face").is_none();
     if wide { given.only(&["--from", "--seal", "--secret", "--cell", "--line", "--beacon", "--share", "--confidence", "--by", "--since"], &["--all", "--postings"])?; }
     else { given.only(&["--from", "--seal", "--secret", "--face"], &["--parties"])?; }
@@ -236,9 +236,9 @@ fn disclose(given: &Given) -> R<J> {
     let wish = Wish { places: places.into_iter().collect(), face: party, names: given.marks.contains("--parties"),
         postings: given.marks.contains("--postings") || terms.is_some(), cells: given.many("--cell"), lines: given.many("--line") };
     if wish.places.is_empty() && wish.cells.is_empty() && wish.lines.is_empty() { return Err(USAGE.to_string()); }
-    let doc = disclosure(&j, &own, &head, &wish)?;
-    check(&doc.render())?;
-    Ok(doc)
+    let out = format!("{}\n", disclosure(&j, &own, &head, &wish)?.render());
+    check(&out)?;
+    Ok(out)
 }
 
 fn with_corrections(j: &Journal, own: &Made, places: &mut BTreeSet<usize>) {
