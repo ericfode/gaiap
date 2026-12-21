@@ -1,0 +1,45 @@
+use ledger::write::big;
+use wire::{J, obj};
+use crate::frame::{Frame, ends};
+use crate::view::View;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Low {
+    pub amount: i128,
+    pub at: u64,
+}
+
+impl Low {
+    pub fn show(&self) -> J { obj(vec![("amount", big(self.amount)), ("atMs", big(self.at as i128))]) }
+}
+
+pub fn lows(f: &Frame, view: &View, of: &[usize], size: usize) -> Vec<Low> {
+    let mut running = vec![0i128; size];
+    for cell in 0..of.len() { if of[cell] < size { running[of[cell]] += view.opening[cell]; } }
+    let mut out: Vec<Low> = running.iter().map(|amount| Low { amount: *amount, at: view.period.from }).collect();
+    let mut touched: Vec<usize> = Vec::new();
+    let mut moment = view.period.from;
+    for at in 0..f.order.len() {
+        if !view.during(at) { continue; }
+        let e = f.entry(at);
+        let time = e.effective.unwrap_or(moment);
+        if time != moment {
+            settle(&mut out, &running, &mut touched, moment);
+            moment = time;
+        }
+        for m in &e.moves {
+            for (cell, delta) in ends(m) {
+                if of[cell] >= size { continue; }
+                running[of[cell]] += delta;
+                touched.push(of[cell]);
+            }
+        }
+    }
+    settle(&mut out, &running, &mut touched, moment);
+    out
+}
+
+fn settle(out: &mut Vec<Low>, running: &[i128], touched: &mut Vec<usize>, moment: u64) {
+    for slot in touched.iter() { if running[*slot] < out[*slot].amount { out[*slot] = Low { amount: running[*slot], at: moment }; } }
+    touched.clear();
+}

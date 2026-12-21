@@ -49,11 +49,7 @@ fn balanced(f: &Frame, now: &View) -> Check {
     check
 }
 
-fn counts(e: &Entry, end: u64, known: u64) -> bool {
-    let time = e.effective.or(e.observed).or(e.admitted);
-    let told = e.admitted.or(e.observed).or(e.effective);
-    match (time, told) { (Some(t), Some(k)) => t <= end && k <= known, _ => false }
-}
+fn counts(e: &Entry, end: u64, known: u64) -> bool { matches!((e.effective, e.admitted), (Some(time), Some(told)) if time <= end && told <= known) }
 
 fn recounted(f: &Frame, now: &View) -> R<Check> {
     let mut check = Check::new("every-move-counted-once");

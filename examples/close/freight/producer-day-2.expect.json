@@ -9,6 +9,8 @@
   "resources/plate|hold:kestrel/states/transit": "6",
   "resources/plate|foundry/moved": "-6",
   "resources/plate|hold:kestrel/moved": "6",
-  "open/tied-up|in-transit|ship-1|-/amount": "6"
+  "open/tied-up|in-transit|ship-1|-/amount": "6",
+  "open/tied-up|stock|ship-1|-/amount": "6000",
+  "open/tied-up|restricted|ship-1|kestrel/amount": "800"
  }
 }

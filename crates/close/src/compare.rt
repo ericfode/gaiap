@@ -5,7 +5,7 @@ use crate::audit::{Check, maybe, num, rows, word};
 use crate::cash::ACTIVITIES;
 use crate::statement::FORMAT;
 
-pub const ORDER: [&str; 10] = ["altered", "restated", "method", "quantity", "mix", "place", "price", "cost", "new", "other"];
+pub const ORDER: [&str; 11] = ["altered", "restated", "method", "started", "stopped", "quantity", "mix", "place", "price", "cost", "other"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Relation {
@@ -134,7 +134,10 @@ fn opening(relation: Relation, sums: &BTreeMap<(String, String), Step>, signed: 
 fn piles(a: &J, b: &J, relation: Relation, view: &str) -> R<Piles> {
     let mut out: Piles = BTreeMap::new();
     let read = |row: &J, fresh: bool| -> R<Flow> {
-        if view == "stock" { return Ok(Flow { units: num(row, "closing")?, earned: 0, cost: num(row, "cost")? }); }
+        if view == "stock" {
+            let service = if fresh { num(row.at("states")?, "service")? } else { num(row, "service")? };
+            return Ok(Flow { units: num(row, "closing")? - service, earned: 0, cost: num(row, "cost")? });
+        }
         let units = if fresh { num(row.at("out")?, "sold")? } else { num(row, "sold")? };
         Ok(Flow { units, earned: num(row, "earned")?, cost: num(row, "released")? })
     };
@@ -159,13 +162,16 @@ pub fn scaled(value: i128, times: i128, over: i128) -> i128 {
 
 #[derive(Clone, Copy)]
 struct Margin {
+    started: i128,
+    stopped: i128,
     quantity: i128,
     mix: i128,
     place: i128,
     price: i128,
     cost: i128,
-    new: i128,
 }
+
+const LEVEL: Margin = Margin { started: 0, stopped: 0, quantity: 0, mix: 0, place: 0, price: 0, cost: 0 };
 
 fn totals(places: &BTreeMap<String, (Flow, Flow)>) -> (Flow, Flow) {
     let (mut old, mut new) = (NOTHING, NOTHING);
@@ -187,15 +193,15 @@ fn at_old_rates(places: &BTreeMap<String, (Flow, Flow)>, old: Flow) -> (i128, i1
 }
 
 fn margin(goods: &Piles) -> (Margin, Vec<J>) {
-    let mut sum = Margin { quantity: 0, mix: 0, place: 0, price: 0, cost: 0, new: 0 };
+    let mut sum = LEVEL;
     let mut out = Vec::new();
     let (mut base, mut value, mut gained, mut shifted) = (0, 0, 0, 0);
     for (item, places) in goods {
         let (old, new) = totals(places);
         if old == NOTHING && new == NOTHING { continue; }
         let (from, to) = (old.earned - old.cost, new.earned - new.cost);
-        let mut row = Margin { quantity: 0, mix: 0, place: 0, price: 0, cost: 0, new: 0 };
-        if old.units <= 0 { row.new = to - from; } else {
+        let mut row = LEVEL;
+        if old.units <= 0 { row.started = to - from; } else if new.units <= 0 { row.stopped = to - from; } else {
             let resized = scaled(old.earned, new.units, old.units);
             let level = resized - scaled(old.cost, new.units, old.units);
             let (earned, cost) = at_old_rates(places, old);
@@ -208,12 +214,12 @@ fn margin(goods: &Piles) -> (Margin, Vec<J>) {
             gained += from;
             shifted += row.quantity;
         }
-        out.push(obj(vec![("item", if item.is_empty() { J::Null } else { s(item) }), ("unitsFrom", big(old.units)), ("unitsTo", big(new.units)), ("from", big(from)), ("to", big(to)),
-            ("quantity", big(row.quantity)), ("place", big(row.place)), ("price", big(row.price)), ("cost", big(row.cost)), ("new", big(row.new))]));
+        out.push(row.show(item, old, new, [from, to]));
+        sum.started += row.started;
+        sum.stopped += row.stopped;
         sum.place += row.place;
         sum.price += row.price;
         sum.cost += row.cost;
-        sum.new += row.new;
     }
     sum.quantity = if base > 0 { scaled(gained, value - base, base) } else { shifted };
     sum.mix = shifted - sum.quantity;
@@ -221,27 +227,40 @@ fn margin(goods: &Piles) -> (Margin, Vec<J>) {
 }
 
 fn holding(stock: &Piles) -> (Margin, Vec<J>) {
-    let mut sum = Margin { quantity: 0, mix: 0, place: 0, price: 0, cost: 0, new: 0 };
+    let mut sum = LEVEL;
     let mut out = Vec::new();
     for (item, places) in stock {
         let (old, new) = totals(places);
         if old == NOTHING && new == NOTHING { continue; }
-        let mut row = Margin { quantity: 0, mix: 0, place: 0, price: 0, cost: 0, new: 0 };
-        if old.units <= 0 { row.new = new.cost - old.cost; } else {
+        let mut row = LEVEL;
+        if old.units <= 0 { row.started = new.cost - old.cost; } else if new.units <= 0 { row.stopped = new.cost - old.cost; } else {
             let level = scaled(old.cost, new.units, old.units);
             let (_, cost) = at_old_rates(places, old);
             row.quantity = level - old.cost;
             row.place = cost - level;
             row.cost = new.cost - cost;
         }
-        out.push(obj(vec![("item", if item.is_empty() { J::Null } else { s(item) }), ("unitsFrom", big(old.units)), ("unitsTo", big(new.units)), ("from", big(old.cost)), ("to", big(new.cost)),
-            ("quantity", big(row.quantity)), ("place", big(row.place)), ("cost", big(row.cost)), ("new", big(row.new))]));
+        out.push(row.show(item, old, new, [old.cost, new.cost]));
+        sum.started += row.started;
+        sum.stopped += row.stopped;
         sum.quantity += row.quantity;
         sum.place += row.place;
         sum.cost += row.cost;
-        sum.new += row.new;
     }
     (sum, out)
+}
+
+impl Margin {
+    fn show(&self, item: &str, old: Flow, new: Flow, ends: [i128; 2]) -> J {
+        let mut row = vec![("item", if item.is_empty() { J::Null } else { s(item) }), ("unitsFrom", big(old.units)), ("unitsTo", big(new.units)),
+            ("from", big(ends[0])), ("to", big(ends[1]))];
+        for (name, amount) in self.all() { row.push((name, big(amount))); }
+        obj(row)
+    }
+
+    fn all(&self) -> [(&'static str, i128); 7] {
+        [("started", self.started), ("stopped", self.stopped), ("quantity", self.quantity), ("mix", self.mix), ("place", self.place), ("price", self.price), ("cost", self.cost)]
+    }
 }
 
 impl Measure {
@@ -257,7 +276,7 @@ fn income(element: &str, _: &str) -> i128 { match element { "revenue" => 1, "exp
 
 fn net_result(a: &J, b: &J, relation: Relation, sums: &BTreeMap<(String, String), Step>, margin: &Margin) -> R<Measure> {
     let mut m = Measure { name: "net-result", from: num(a.at("result")?, "net")?, to: num(b.at("result")?, "net")?, parts: opening(relation, sums, &income) };
-    for (name, amount) in [("quantity", margin.quantity), ("mix", margin.mix), ("place", margin.place), ("price", margin.price), ("cost", margin.cost), ("new", margin.new)] { m.push(name, amount); }
+    for (name, amount) in margin.all() { m.push(name, amount); }
     for ((element, line), step) in sums {
         if income(element, line) == 0 || line == "sales" || line == "cost-of-sales" { continue; }
         let moved = income(element, line) * (step.to - step.now);
@@ -274,7 +293,7 @@ fn stocked(a: &J, b: &J, relation: Relation, sums: &BTreeMap<(String, String), S
         Ok(total)
     };
     let mut m = Measure { name: "stock", from: value(a)?, to: value(b)?, parts: opening(relation, sums, &of) };
-    for (name, amount) in [("quantity", held.quantity), ("place", held.place), ("cost", held.cost), ("new", held.new)] { m.push(name, amount); }
+    for (name, amount) in held.all() { if name != "mix" && name != "price" { m.push(name, amount); } }
     Ok(m)
 }
 
@@ -304,7 +323,7 @@ fn net_assets(a: &J, b: &J, relation: Relation, sums: &BTreeMap<(String, String)
         return Ok(m);
     }
     for row in rows(b, "equity")? {
-        if !matches!(word(row, "line")?, "opening" | "corrections" | "closing") { m.push(word(row, "line")?, maybe(row, "amount")?.unwrap_or(0)); }
+        if !matches!(word(row, "line")?, "opening" | "corrections" | "change-of-rules" | "closing") { m.push(word(row, "line")?, maybe(row, "amount")?.unwrap_or(0)); }
     }
     Ok(m)
 }

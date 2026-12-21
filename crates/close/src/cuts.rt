@@ -2,9 +2,8 @@ use std::collections::BTreeMap;
 use ledger::chart::{CHART, Element};
 use ledger::write::big;
 use wire::{J, R, obj, s};
-use crate::equity::earning;
-use crate::frame::{Frame, Trail, ends, natural};
-use crate::lines::{Past, first, pair};
+use crate::frame::{Frame, Trail, UNKNOWN, earning, ends, natural};
+use crate::lines::{Past, pair};
 use crate::open::{OURS, THEIRS, kind};
 use crate::tree::{Axis, ROOT, Tree};
 use crate::view::View;
@@ -60,11 +59,12 @@ impl Cut {
             let direct = all[0];
             let signed = -now.turnover(cell);
             let closing = now.closing(cell);
-            for at in &all {
+            let side = kind(f, cell);
+            for at in all {
                 let part = &mut parts[*at];
                 if earning(class) {
                     if now.debits[cell] != 0 || now.credits[cell] != 0 { part.used = true; }
-                    *part.lines.entry(first(class)).or_insert(0) += signed;
+                    *part.lines.entry(f.head(cell)).or_insert(0) += signed;
                     if class.element == Element::Revenue { part.revenue += signed; } else { part.cost -= signed; }
                     if let Some(p) = past {
                         part.then -= p.then.turnover(cell);
@@ -79,7 +79,7 @@ impl Cut {
                     if *at == direct { part.direct_holds += closing; }
                     if f.held(cell) { part.tied += closing; }
                 }
-                match kind(class) {
+                match side {
                     Some(OURS) => part.ours += closing,
                     Some(THEIRS) => part.theirs += natural(class.element, closing),
                     _ => {}
@@ -91,7 +91,7 @@ impl Cut {
             for m in &f.entry(at).moves {
                 for (cell, delta) in ends(m) {
                     if !earning(f.class(cell)) { continue; }
-                    for node in tree.reach(cell) { parts[node].trail.add(at, delta, f.refs); }
+                    for node in tree.reach(cell) { parts[*node].trail.add(at, delta, f.refs); }
                 }
             }
         }
@@ -134,7 +134,7 @@ impl Cut {
                 row.extend([("title", told(&|p| s(&p.title))), ("level", told(&|p| s(&p.level))), ("aim", told(&|p| s(&p.aim)))]);
             }
             Axis::Place => row.extend([("parent", up), ("kind", if listed { s(&f.p.places[i].kind) } else { J::Null })]),
-            Axis::Party => row.push(("kind", if listed { s(&f.p.parties[i].kind) } else { J::Null })),
+            Axis::Party => row.push(("kind", if nobody { J::Null } else { s(if listed { f.p.parties[i].kind.as_str() } else { UNKNOWN }) })),
         }
         row.push(("listed", J::Bool(listed)));
         row

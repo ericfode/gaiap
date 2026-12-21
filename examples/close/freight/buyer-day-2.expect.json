@@ -2,8 +2,8 @@
  "journal": "buyer.journal.ndjson",
  "values": {
   "position/stock/closing": null,
-  "open/promised|committed|ship-1|foundry/amount": "9000",
-  "notes/commitments|-|-|memo:committed/amount": "9000",
-  "notes/commitments|-|-|memo:committed/oldestMs": "86400000"
+  "open/promised-to-pay|committed|ship-1|foundry/amount": "9000",
+  "notes/commitments|to-pay|-|memo:committed/amount": "9000",
+  "notes/commitments|to-pay|-|memo:committed/oldestMs": "86400000"
  }
 }

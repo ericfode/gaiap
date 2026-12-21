@@ -1,25 +1,26 @@
 use std::collections::BTreeMap;
-use ledger::chart::CHART;
-use ledger::policy::Quote;
+use ledger::policy::{Pools, Quote};
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::frame::Frame;
 use crate::goods::Goods;
 use crate::view::View;
 
-pub struct Bid<'a> {
+pub const SUPPLY: &str = "supply";
+
+pub struct Offer<'a> {
     pub quote: &'a Quote,
-    pub used: u64,
+    pub stale: bool,
+    pub used: i128,
 }
 
 pub struct Worth<'a> {
-    pub item: String,
+    pub item: &'a str,
     pub units: i128,
     pub free: i128,
     pub cost: i128,
-    pub bids: Vec<Bid<'a>>,
-    pub asks: Vec<&'a Quote>,
-    pub vague: usize,
+    pub bids: Vec<Offer<'a>>,
+    pub asks: Vec<Offer<'a>>,
     pub reachable: i128,
     pub proceeds: i128,
     pub sale: i128,
@@ -29,86 +30,103 @@ pub struct Worth<'a> {
     pub matched_proceeds: i128,
 }
 
-pub fn quoted<'a>(f: &Frame<'a>, end: u64, side: &str) -> BTreeMap<(&'a str, &'a str), &'a Quote> {
-    let mut last: BTreeMap<(&'a str, &'a str), &'a Quote> = BTreeMap::new();
-    for q in &f.p.quotes {
-        if q.side != side || q.at > end { continue; }
-        let key = (q.item.as_str(), q.place.as_str());
-        match last.get(&key) {
-            Some(old) if old.at > q.at => {}
-            _ => { last.insert(key, q); }
-        }
+pub fn share(cost: i128, units: i128, all: i128) -> i128 {
+    if cost <= 0 || units <= 0 || all <= 0 { return 0; }
+    tally::release(cost as u64, all as u64, units.min(all) as u64).unwrap_or(0) as i128
+}
+
+pub fn quoted<'a>(f: &Frame<'a>, end: u64, side: &str) -> BTreeMap<(&'a str, &'a str), Offer<'a>> {
+    let mut last: BTreeMap<(&'a str, &'a str), Offer<'a>> = BTreeMap::new();
+    for quote in &f.p.quotes {
+        if quote.side != side || quote.at > end { continue; }
+        let key = (quote.item.as_str(), quote.place.as_str());
+        if matches!(last.get(&key), Some(old) if old.quote.at > quote.at) { continue; }
+        last.insert(key, Offer { quote, stale: end - quote.at > f.p.limits.fresh, used: 0 });
     }
     last
 }
 
-pub fn dearest(f: &Frame, end: u64, item: &str) -> Option<u64> {
-    let mut best = None;
-    for ((name, _), q) in quoted(f, end, "ask") {
-        if name == item && best.unwrap_or(0) <= q.price { best = Some(q.price); }
+pub fn dearest(worths: &[Worth], item: &str, units: i128) -> Option<i128> {
+    let worth = worths.iter().find(|w| w.item == item)?;
+    let (mut rest, mut cost) = (units, 0);
+    for ask in &worth.asks {
+        let taken = ask.depth().min(rest);
+        cost += taken * ask.quote.price as i128;
+        rest -= taken;
     }
-    best
+    if rest > 0 { None } else { Some(cost) }
 }
 
-pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods) -> Vec<Worth<'a>> {
-    let mut items: BTreeMap<String, Worth<'a>> = BTreeMap::new();
+pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Vec<Worth<'a>> {
+    let mut items: BTreeMap<&'a str, Worth<'a>> = BTreeMap::new();
     for at in &goods.order {
         let pile = &goods.piles[*at];
-        let name = pile.name(f);
-        if pile.closing == 0 && pile.cost.closing == 0 || name.is_empty() { continue; }
-        let row = items.entry(name.to_string()).or_insert_with(|| Worth::new(name));
-        row.units += pile.closing;
+        if pile.name.is_empty() { continue; }
+        let row = items.entry(pile.name).or_insert_with(|| Worth::new(pile.name));
+        row.units += pile.stocked();
         row.cost += pile.cost.closing;
-        for (class, units) in &pile.states { if CHART[*class].code == "held:free" { row.free += units; } }
-        if f.usage(name, f.text(pile.place)) == Some("sale") {
-            row.sale += pile.closing;
+        row.free += pile.state("held:free");
+        if f.usage(pile.name, f.text(pile.place)) != Some(SUPPLY) {
+            row.sale += pile.stocked();
             row.sale_cost += pile.cost.closing;
         }
     }
-    let (bids, asks) = (quoted(f, now.period.to, "bid"), quoted(f, now.period.to, "ask"));
-    let mut out = Vec::new();
-    for (name, mut row) in items {
-        for ((item, _), q) in &bids {
-            if *item != name.as_str() { continue; }
-            if q.depth.is_none() { row.vague += 1; }
-            row.bids.push(Bid { quote: *q, used: 0 });
+    for (bid, side) in [(true, "bid"), (false, "ask")] {
+        for ((item, _), offer) in quoted(f, now.period.to, side) {
+            let row = items.entry(item).or_insert_with(|| Worth::new(item));
+            if bid { row.bids.push(offer); } else { row.asks.push(offer); }
         }
-        for ((item, _), q) in &asks { if *item == name.as_str() { row.asks.push(*q); } }
+    }
+    let mut out = Vec::new();
+    for (_, mut row) in items {
+        if f.p.pools == Pools::Entity { row.sale_cost = share(row.cost, row.sale, row.units); }
         row.walk();
         out.push(row);
     }
     out
 }
 
+impl<'a> Offer<'a> {
+    pub fn depth(&self) -> i128 { if self.stale { 0 } else { self.quote.depth.unwrap_or(0) as i128 } }
+
+    fn show(&self, end: u64, bid: bool) -> J {
+        let depth = match self.quote.depth { Some(d) => big(d as i128), None => J::Null };
+        let mut row = vec![("place", s(&self.quote.place)), ("price", big(self.quote.price as i128)), ("depth", depth)];
+        if bid { row.push(("used", big(self.used))); }
+        row.extend([("atMs", big(self.quote.at as i128)), ("ageMs", big((end - self.quote.at) as i128)), ("stale", J::Bool(self.stale))]);
+        obj(row)
+    }
+}
+
 impl<'a> Worth<'a> {
-    fn new(item: &str) -> Worth<'a> {
-        Worth { item: item.to_string(), units: 0, free: 0, cost: 0, bids: Vec::new(), asks: Vec::new(), vague: 0, reachable: 0, proceeds: 0,
+    fn new(item: &'a str) -> Worth<'a> {
+        Worth { item, units: 0, free: 0, cost: 0, bids: Vec::new(), asks: Vec::new(), reachable: 0, proceeds: 0,
             sale: 0, sale_cost: 0, matched: 0, matched_cost: None, matched_proceeds: 0 }
     }
 
     fn walk(&mut self) {
         self.bids.sort_by(|a, b| (b.quote.price, &a.quote.place).cmp(&(a.quote.price, &b.quote.place)));
+        self.asks.sort_by(|a, b| (a.quote.price, &a.quote.place).cmp(&(b.quote.price, &b.quote.place)));
         let (mut rest, mut sale) = (self.free.max(0), self.sale.max(0));
         for bid in self.bids.iter_mut() {
-            let depth = bid.quote.depth.unwrap_or(0) as i128;
-            let taken = depth.min(rest);
-            rest -= taken;
-            bid.used = taken as u64;
-            self.reachable += taken;
-            self.proceeds += taken * bid.quote.price as i128;
-            let sold = depth.min(sale);
+            let price = bid.quote.price as i128;
+            bid.used = bid.depth().min(rest);
+            rest -= bid.used;
+            self.reachable += bid.used;
+            self.proceeds += bid.used * price;
+            let sold = bid.depth().min(sale);
             sale -= sold;
             self.matched += sold;
-            self.matched_proceeds += sold * bid.quote.price as i128;
+            self.matched_proceeds += sold * price;
         }
-        if self.matched > 0 && self.sale_cost >= 0 {
-            self.matched_cost = tally::release(self.sale_cost as u64, self.sale as u64, self.matched as u64).map(|c| c as i128);
-        }
+        if self.matched > 0 && self.sale_cost >= 0 { self.matched_cost = Some(share(self.sale_cost, self.matched, self.sale)); }
     }
 
     pub fn shortfall(&self) -> i128 {
         match self.matched_cost { Some(cost) => (cost - self.matched_proceeds).max(0), None => 0 }
     }
+
+    pub fn untested(&self) -> i128 { (self.sale - self.matched).max(0) }
 }
 
 pub fn rows(now: &View, worths: &[Worth]) -> Vec<J> {
@@ -116,14 +134,10 @@ pub fn rows(now: &View, worths: &[Worth]) -> Vec<J> {
     let mut out = Vec::new();
     for w in worths {
         if w.bids.is_empty() && w.asks.is_empty() { continue; }
-        let depth = |q: &Quote| match q.depth { Some(d) => big(d as i128), None => J::Null };
-        let bids = w.bids.iter().map(|b| obj(vec![("place", s(&b.quote.place)), ("price", big(b.quote.price as i128)), ("depth", depth(b.quote)),
-            ("used", big(b.used as i128)), ("atMs", big(b.quote.at as i128)), ("ageMs", big((end - b.quote.at) as i128))])).collect();
-        let asks = w.asks.iter().map(|q| obj(vec![("place", s(&q.place)), ("price", big(q.price as i128)), ("depth", depth(*q)),
-            ("atMs", big(q.at as i128)), ("ageMs", big((end - q.at) as i128))])).collect();
-        out.push(obj(vec![("item", s(&w.item)), ("units", big(w.units)), ("free", big(w.free)), ("cost", big(w.cost)), ("reachable", big(w.reachable)),
+        out.push(obj(vec![("item", s(w.item)), ("units", big(w.units)), ("free", big(w.free)), ("cost", big(w.cost)), ("reachable", big(w.reachable)),
             ("proceeds", big(w.proceeds)), ("unmatched", big(w.free - w.reachable)), ("forSale", big(w.sale)), ("forSaleCost", big(w.sale_cost)),
-            ("impairment", if w.matched_cost.is_none() { J::Null } else { big(w.shortfall()) }), ("bids", J::Arr(bids)), ("asks", J::Arr(asks))]));
+            ("covered", big(w.matched)), ("untested", big(w.untested())), ("impairment", if w.matched_cost.is_none() { J::Null } else { big(w.shortfall()) }),
+            ("bids", J::Arr(w.bids.iter().map(|b| b.show(end, true)).collect())), ("asks", J::Arr(w.asks.iter().map(|a| a.show(end, false)).collect()))]));
     }
     out
 }

@@ -1,25 +1,36 @@
 use std::collections::BTreeMap;
 use ledger::chart::{CHART, Element};
-use ledger::model::{Entry, Move, NONE, Sym};
+use ledger::model::{Entry, Sym};
+use ledger::policy::Pools;
 use ledger::write::{big, maybe};
 use wire::{J, obj, s};
-use crate::counts::{Counts, UNPRICED};
-use crate::frame::{Amount, Frame, ends, natural};
+use crate::counts::Counts;
+use crate::frame::{Amount, Frame, Trail, ends, good, natural};
 use crate::lines::Past;
+use crate::low::{Low, lows};
+use crate::values::share;
 use crate::view::View;
 
-pub struct Pile {
-    pub unit: Sym,
-    pub item: Sym,
-    pub place: Sym,
+pub const SERVICE: &str = "held:service";
+pub const LEFT: [&str; 4] = ["out:sold", "out:used", "out:lost", "out:given"];
+
+pub struct Roll {
     pub opening: i128,
-    pub closing: i128,
-    pub moved: i128,
     pub ways: BTreeMap<usize, i128>,
     pub states: BTreeMap<usize, i128>,
+    pub moved: i128,
+    pub closing: i128,
+}
+
+pub struct Pile<'a> {
+    pub name: &'a str,
+    pub place: Sym,
+    pub units: Roll,
+    pub blank: Roll,
+    pub bare: i128,
     pub cost: Cost,
     pub amount: Amount,
-    pub held: usize,
+    pub low: Low,
 }
 
 #[derive(Clone, Copy)]
@@ -34,6 +45,7 @@ pub struct Cost {
 #[derive(Clone, Copy)]
 pub struct Figures {
     pub closing: i128,
+    pub service: i128,
     pub cost: i128,
     pub sold: i128,
     pub earned: i128,
@@ -41,115 +53,129 @@ pub struct Figures {
     pub unpriced: i128,
 }
 
-pub struct Goods {
-    pub piles: Vec<Pile>,
+pub struct Goods<'a> {
+    pub piles: Vec<Pile<'a>>,
     pub order: Vec<usize>,
     pub of: Vec<usize>,
-    pub registered: bool,
+    index: BTreeMap<(&'a str, &'a str), usize>,
+    marked: BTreeMap<&'a str, bool>,
+    whole: BTreeMap<&'a str, (i128, i128)>,
 }
-
-pub fn commodity(f: &Frame, cell: usize) -> bool { f.text(f.cell(cell).unit).starts_with("item:") }
 
 pub fn physical(f: &Frame, cell: usize) -> bool { matches!(f.class(cell).element, Element::Held | Element::In | Element::Out) }
 
 pub fn stock(f: &Frame, cell: usize) -> bool { f.class(cell).line == "stock" }
 
+pub fn blank(f: &Frame, cell: usize) -> bool { matches!(good(f.text(f.cell(cell).unit)), Some((_, true))) }
+
 pub fn way(class: usize) -> &'static str { CHART[class].code.rsplit_once(':').map(|p| p.1).unwrap_or("") }
 
 fn ways(element: Element) -> Vec<usize> { (0..CHART.len()).filter(|c| CHART[*c].element == element).collect() }
 
-impl Goods {
-    pub fn gather(f: &Frame, view: &View) -> Goods {
-        let mut index: BTreeMap<(&str, &str), usize> = BTreeMap::new();
-        let mut piles: Vec<Pile> = Vec::new();
+fn subject<'a>(f: &Frame<'a>, cell: usize) -> Option<&'a str> {
+    if physical(f, cell) { return good(f.text(f.cell(cell).unit)).map(|g| g.0); }
+    let traded = stock(f, cell) || matches!(f.class(cell).code, "revenue:goods" | "expense:goods");
+    if traded { Some(f.text(f.cell(cell).at.item)) } else { None }
+}
+
+impl<'a> Goods<'a> {
+    pub fn gather(f: &Frame<'a>, view: &View) -> Goods<'a> {
+        let mut index: BTreeMap<(&'a str, &'a str), usize> = BTreeMap::new();
+        let mut marked = BTreeMap::new();
+        let mut piles: Vec<Pile<'a>> = Vec::new();
         let mut of = vec![usize::MAX; f.j.cells.len()];
+        let mut shelf = vec![usize::MAX; f.j.cells.len()];
         for cell in 0..f.j.cells.len() {
-            let c = f.cell(cell);
-            let class = f.class(cell);
-            let native = physical(f, cell) || class.code == UNPRICED && commodity(f, cell);
-            if !native && !stock(f, cell) && class.code != "revenue:goods" && class.code != "expense:goods" { continue; }
-            let name = if native { &f.text(c.unit)[5..] } else { f.text(c.at.item) };
-            let at = *index.entry((name, f.text(c.at.place))).or_insert(piles.len());
-            if at == piles.len() { piles.push(Pile::new(c.at.place)); }
-            let pile = &mut piles[at];
-            if native { pile.unit = c.unit; } else { pile.item = c.at.item; }
+            let name = match subject(f, cell) { Some(name) => name, None => continue };
+            let place = f.cell(cell).at.place;
+            let at = *index.entry((name, f.text(place))).or_insert(piles.len());
+            if at == piles.len() { piles.push(Pile::new(name, place, view.period.from)); }
             of[cell] = at;
-            if class.element == Element::Held {
-                pile.held = cell;
-                pile.opening += view.opening[cell];
-                pile.closing += view.closing(cell);
-                *pile.states.entry(f.j.classes[cell]).or_insert(0) += view.closing(cell);
-            } else if physical(f, cell) {
-                *pile.ways.entry(f.j.classes[cell]).or_insert(0) += natural(class.element, view.turnover(cell));
-            } else if stock(f, cell) {
+            let pile = &mut piles[at];
+            if stock(f, cell) {
                 pile.cost.opening += view.opening[cell];
                 pile.cost.closing += view.closing(cell);
+            } else if physical(f, cell) {
+                if blank(f, cell) { marked.insert(name, true); }
+                if f.class(cell).element == Element::Held && !blank(f, cell) { shelf[cell] = at; }
+                pile.roll(blank(f, cell)).add(f, view, cell);
             }
         }
-        let order = index.into_iter().map(|(_, at)| at).collect();
-        let registered = f.j.cells.iter().any(|c| f.text(c.account).starts_with(UNPRICED));
-        let mut goods = Goods { piles, order, of, registered };
+        for (at, low) in lows(f, view, &shelf, piles.len()).into_iter().enumerate() { piles[at].low = low; }
+        let order = index.values().copied().collect();
+        let mut whole = BTreeMap::new();
+        if f.p.pools == Pools::Entity {
+            for pile in &piles {
+                let sums = whole.entry(pile.name).or_insert((0, 0));
+                sums.0 += pile.cost.closing;
+                sums.1 += pile.stocked();
+            }
+        }
+        let mut goods = Goods { piles, order, of, index, marked, whole };
         for at in 0..f.order.len() {
             if !view.visible(at) { continue; }
-            for m in &f.entry(at).moves {
-                for (cell, delta) in ends(m) {
-                    if f.class(cell).element == Element::Held { goods.piles[goods.of[cell]].amount.add(f, at, m.basis, delta); }
-                }
-                if view.during(at) { goods.roll(f, m.from as usize, m.to as usize, m.amount as i128); }
+            let e = f.entry(at);
+            for m in &e.moves {
+                for (cell, delta) in ends(m) { if shelf[cell] != usize::MAX { goods.piles[shelf[cell]].amount.add(f, at, m.basis, delta); } }
+                if view.during(at) { goods.shift(f, m.from as usize, m.to as usize, m.amount as i128); }
             }
+            if !view.during(at) { continue; }
+            for (cell, units) in goods.unsupported(f, e) { goods.piles[goods.of[cell]].bare += units; }
         }
         goods
     }
 
-    fn roll(&mut self, f: &Frame, from: usize, to: usize, amount: i128) {
+    pub fn find(&self, name: &str, place: &str) -> Option<usize> { self.index.get(&(name, place)).copied() }
+
+    pub fn cost(&self, at: usize, units: i128) -> i128 {
+        let pile = &self.piles[at];
+        let (cost, all) = self.whole.get(pile.name).copied().unwrap_or((pile.cost.closing, pile.stocked()));
+        share(cost, units, all)
+    }
+
+    fn shift(&mut self, f: &Frame, from: usize, to: usize, amount: i128) {
+        let (a, b) = (self.of[from], self.of[to]);
         if stock(f, from) || stock(f, to) {
-            let (a, b) = (self.of[from], self.of[to]);
             if stock(f, from) && stock(f, to) {
                 if a != b {
                     self.piles[a].cost.moved -= amount;
                     self.piles[b].cost.moved += amount;
                 }
             } else if stock(f, to) { self.piles[b].cost.added += amount; } else { self.piles[a].cost.released += amount; }
-            return;
+        } else if physical(f, from) && physical(f, to) && a != b {
+            self.piles[a].roll(blank(f, from)).moved -= amount;
+            self.piles[b].roll(blank(f, to)).moved += amount;
         }
-        if physical(f, from) && physical(f, to) { self.shift(self.of[from], self.of[to], amount); }
     }
 
-    pub fn unsupported(&self, f: &Frame, e: &Entry, m: &Move) -> i128 {
-        let (from, to) = (m.from as usize, m.to as usize);
-        if self.registered {
-            return if f.class(from).code == UNPRICED && f.class(to).code != UNPRICED { m.amount as i128 } else { 0 };
+    pub fn unsupported(&self, f: &Frame, e: &Entry) -> Vec<(usize, i128)> {
+        let leaves = |cell: u32| LEFT.contains(&f.class(cell as usize).code);
+        let mut costed: Option<BTreeMap<&str, bool>> = None;
+        let mut out = Vec::new();
+        for m in &e.moves {
+            let sign = leaves(m.to) as i128 - leaves(m.from) as i128;
+            if sign == 0 { continue; }
+            let cell = if leaves(m.to) { m.to as usize } else { m.from as usize };
+            let (name, blank) = match good(f.text(f.cell(cell).unit)) { Some(found) => found, None => continue };
+            let bare = if self.marked.contains_key(name) { blank } else { !costed.get_or_insert_with(|| priced(f, e)).contains_key(name) };
+            if bare { out.push((cell, sign * m.amount as i128)); }
         }
-        if !matches!(f.class(to).code, "out:sold" | "out:used" | "out:lost" | "out:given") || f.class(from).element != Element::Held { return 0; }
-        let item = &f.text(f.cell(to).unit)[5..];
-        let costed = e.moves.iter().any(|x| stock(f, x.from as usize) && f.text(f.cell(x.from as usize).at.item) == item);
-        if costed { 0 } else { m.amount as i128 }
-    }
-
-    fn shift(&mut self, a: usize, b: usize, amount: i128) {
-        if a == b { return; }
-        self.piles[a].moved -= amount;
-        self.piles[b].moved += amount;
+        out
     }
 
     pub fn figures(&self, f: &Frame, view: &View) -> Vec<Figures> {
-        let mut out = vec![Figures { closing: 0, cost: 0, sold: 0, earned: 0, released: 0, unpriced: 0 }; self.piles.len()];
+        let mut out = vec![Figures::new(); self.piles.len()];
+        let mut worth: BTreeMap<&str, i128> = BTreeMap::new();
         for cell in 0..self.of.len() {
             if self.of[cell] == usize::MAX { continue; }
-            let row = &mut out[self.of[cell]];
-            let class = f.class(cell);
-            if class.element == Element::Held { row.closing += view.closing(cell); }
-            if stock(f, cell) { row.cost += view.closing(cell); }
-            match class.code {
-                "out:sold" => row.sold += view.turnover(cell),
-                "revenue:goods" => row.earned -= view.turnover(cell),
-                "expense:goods" => row.released += view.turnover(cell),
-                UNPRICED => row.unpriced += view.closing(cell),
-                _ => {}
-            }
+            out[self.of[cell]].add(f, view, cell);
+            if stock(f, cell) { *worth.entry(self.piles[self.of[cell]].name).or_insert(0) += view.closing(cell); }
         }
-        if !self.registered {
-            for row in out.iter_mut() { if row.cost == 0 && row.closing > 0 { row.unpriced = row.closing; } }
+        for (at, row) in out.iter_mut().enumerate() {
+            let name = self.piles[at].name;
+            if self.marked.contains_key(name) { continue; }
+            let cost = if f.p.pools == Pools::Entity { worth.get(name).copied().unwrap_or(0) } else { row.cost };
+            row.unpriced = if cost == 0 { (row.closing - row.service).max(0) } else { 0 };
         }
         out
     }
@@ -157,22 +183,19 @@ impl Goods {
     pub fn show(&self, f: &Frame, view: &View, past: Option<&Past>, counts: &Counts) -> Vec<J> {
         let now = self.figures(f, view);
         let before = past.map(|p| (self.figures(f, &p.then), self.figures(f, &p.now)));
+        let none = Figures::new().show();
         let mut rows = Vec::new();
         for at in &self.order {
-            let pile = &self.piles[*at];
+            let (pile, figures) = (&self.piles[*at], &now[*at]);
             let prior = match &before { None => J::Null, Some((a, b)) => obj(vec![("then", a[*at].show()), ("now", b[*at].show())]) };
-            if pile.idle() && now[*at].blank() && (past.is_none() || prior.same(&none())) { continue; }
-            let named = |element: Element, map: &BTreeMap<usize, i128>| {
-                obj(ways(element).into_iter().map(|c| (way(c), big(map.get(&c).copied().unwrap_or(0)))).collect())
-            };
-            let name = pile.name(f);
-            let mut row = vec![("item", if name.is_empty() { J::Null } else { s(name) }), ("place", maybe(f.j, pile.place)),
-                ("use", match f.usage(name, f.text(pile.place)) { Some(text) => s(text), None => J::Null }),
-                ("opening", big(pile.opening)), ("in", named(Element::In, &pile.ways)), ("out", named(Element::Out, &pile.ways)),
-                ("moved", big(pile.moved)), ("closing", big(pile.closing)), ("states", named(Element::Held, &pile.states))];
-            row.extend(if pile.held == usize::MAX { counts.none() } else { counts.brief(pile.held) });
-            row.extend([("cost", big(pile.cost.closing)), ("value", pile.cost.show()), ("earned", big(now[*at].earned)),
-                ("released", big(now[*at].released)), ("unpriced", big(now[*at].unpriced)), ("prior", prior)]);
+            if pile.idle() && figures.blank() && (past.is_none() || prior.same(&obj(vec![("then", none.clone()), ("now", none.clone())]))) { continue; }
+            let mut row = vec![("item", if pile.name.is_empty() { J::Null } else { s(pile.name) }), ("place", maybe(f.j, pile.place)),
+                ("use", match f.usage(pile.name, f.text(pile.place)) { Some(text) => s(text), None => J::Null }),
+                ("opening", big(pile.units.opening)), ("in", pile.units.named(Element::In)), ("out", pile.units.named(Element::Out)),
+                ("moved", big(pile.units.moved)), ("closing", big(pile.units.closing)), ("states", pile.units.named(Element::Held)), ("lowest", pile.low.show())];
+            row.extend(counts.brief(f, pile.name, pile.place));
+            row.extend([("cost", big(pile.cost.closing)), ("value", pile.cost.show()), ("earned", big(figures.earned)), ("released", big(figures.released)),
+                ("unpriced", big(figures.unpriced)), ("unpricedOut", big(pile.bare)), ("prior", prior)]);
             row.extend(pile.amount.show(f));
             rows.push(obj(row));
         }
@@ -180,18 +203,53 @@ impl Goods {
     }
 }
 
-impl Pile {
-    fn new(place: Sym) -> Pile {
-        Pile { unit: NONE, item: NONE, place, opening: 0, closing: 0, moved: 0, ways: BTreeMap::new(), states: BTreeMap::new(),
-            cost: Cost { opening: 0, added: 0, released: 0, moved: 0, closing: 0 }, amount: Amount::new(), held: usize::MAX }
+fn priced<'a>(f: &Frame<'a>, e: &Entry) -> BTreeMap<&'a str, bool> {
+    let mut out = BTreeMap::new();
+    for m in &e.moves {
+        for (cell, _) in ends(m) { if matches!(f.class(cell).line, "stock" | "plant") { out.insert(f.text(f.cell(cell).at.item), true); } }
+    }
+    out
+}
+
+impl Roll {
+    fn new() -> Roll { Roll { opening: 0, ways: BTreeMap::new(), states: BTreeMap::new(), moved: 0, closing: 0 } }
+
+    fn add(&mut self, f: &Frame, view: &View, cell: usize) {
+        let class = f.j.classes[cell];
+        if f.class(cell).element == Element::Held {
+            self.opening += view.opening[cell];
+            self.closing += view.closing(cell);
+            *self.states.entry(class).or_insert(0) += view.closing(cell);
+        } else { *self.ways.entry(class).or_insert(0) += natural(f.class(cell).element, view.turnover(cell)); }
     }
 
-    pub fn name<'a>(&self, f: &Frame<'a>) -> &'a str { if self.unit != NONE { &f.text(self.unit)[5..] } else { f.text(self.item) } }
+    fn named(&self, element: Element) -> J {
+        let map = if element == Element::Held { &self.states } else { &self.ways };
+        obj(ways(element).into_iter().map(|c| (way(c), big(map.get(&c).copied().unwrap_or(0)))).collect())
+    }
+
+    fn idle(&self) -> bool { self.opening == 0 && self.closing == 0 && self.moved == 0 && self.ways.values().all(|v| *v == 0) }
+}
+
+impl<'a> Pile<'a> {
+    fn new(name: &'a str, place: Sym, start: u64) -> Pile<'a> {
+        Pile { name, place, units: Roll::new(), blank: Roll::new(), bare: 0, cost: Cost { opening: 0, added: 0, released: 0, moved: 0, closing: 0 },
+            amount: Amount::new(), low: Low { amount: 0, at: start } }
+    }
+
+    fn roll(&mut self, blank: bool) -> &mut Roll { if blank { &mut self.blank } else { &mut self.units } }
+
+    pub fn state(&self, code: &str) -> i128 {
+        let mut sum = 0;
+        for (class, units) in &self.units.states { if CHART[*class].code == code { sum += *units; } }
+        sum
+    }
+
+    pub fn stocked(&self) -> i128 { self.units.closing - self.state(SERVICE) }
 
     fn idle(&self) -> bool {
         let c = &self.cost;
-        self.opening == 0 && self.closing == 0 && self.moved == 0 && self.ways.values().all(|v| *v == 0)
-            && c.opening == 0 && c.added == 0 && c.released == 0 && c.moved == 0 && c.closing == 0
+        self.units.idle() && self.blank.idle() && c.opening == 0 && c.added == 0 && c.released == 0 && c.moved == 0 && c.closing == 0
     }
 }
 
@@ -203,41 +261,51 @@ impl Cost {
 }
 
 impl Figures {
-    fn show(&self) -> J {
-        obj(vec![("closing", big(self.closing)), ("cost", big(self.cost)), ("sold", big(self.sold)), ("earned", big(self.earned)),
-            ("released", big(self.released)), ("unpriced", big(self.unpriced))])
+    fn new() -> Figures { Figures { closing: 0, service: 0, cost: 0, sold: 0, earned: 0, released: 0, unpriced: 0 } }
+
+    fn add(&mut self, f: &Frame, view: &View, cell: usize) {
+        let class = f.class(cell);
+        if stock(f, cell) { self.cost += view.closing(cell); }
+        match (class.element, blank(f, cell)) {
+            (Element::Held, true) => self.unpriced += view.closing(cell),
+            (Element::Held, false) => {
+                self.closing += view.closing(cell);
+                if class.code == SERVICE { self.service += view.closing(cell); }
+            }
+            _ => {}
+        }
+        match class.code {
+            "out:sold" => if !blank(f, cell) { self.sold += view.turnover(cell); },
+            "revenue:goods" => self.earned -= view.turnover(cell),
+            "expense:goods" => self.released += view.turnover(cell),
+            _ => {}
+        }
     }
 
-    fn blank(&self) -> bool { self.sold == 0 && self.earned == 0 && self.released == 0 }
-}
+    fn show(&self) -> J {
+        obj(vec![("closing", big(self.closing)), ("service", big(self.service)), ("cost", big(self.cost)), ("sold", big(self.sold)),
+            ("earned", big(self.earned)), ("released", big(self.released)), ("unpriced", big(self.unpriced))])
+    }
 
-fn none() -> J {
-    let zero = Figures { closing: 0, cost: 0, sold: 0, earned: 0, released: 0, unpriced: 0 };
-    obj(vec![("then", zero.show()), ("now", zero.show())])
+    fn blank(&self) -> bool { self.sold == 0 && self.earned == 0 && self.released == 0 && self.unpriced == 0 }
 }
 
 pub fn custody(f: &Frame, view: &View) -> Vec<J> {
     let mut cells = Vec::new();
-    let mut trails = BTreeMap::new();
-    for cell in 0..f.j.cells.len() {
-        if f.class(cell).code == "held:custody" { cells.push(cell); }
-    }
+    let mut trails: BTreeMap<usize, Trail> = BTreeMap::new();
+    for cell in 0..f.j.cells.len() { if f.class(cell).code == "held:custody" { cells.push(cell); } }
     for at in 0..f.order.len() {
         if !view.visible(at) { continue; }
         for m in &f.entry(at).moves {
-            for (cell, delta) in ends(m) {
-                if f.class(cell).code == "held:custody" {
-                    trails.entry(cell).or_insert_with(crate::frame::Trail::new).add(at, delta, f.refs);
-                }
-            }
+            for (cell, delta) in ends(m) { if f.class(cell).code == "held:custody" { trails.entry(cell).or_insert_with(Trail::new).add(at, delta, f.refs); } }
         }
     }
     let mut rows = Vec::new();
     for cell in f.sorted(cells) {
-        let at = f.cell(cell).at;
+        let (at, unit) = (f.cell(cell).at, f.text(f.cell(cell).unit));
         if view.opening[cell] == 0 && view.debits[cell] == 0 && view.credits[cell] == 0 { continue; }
-        let mut row = vec![("item", s(&f.text(f.cell(cell).unit)[5..])), ("place", maybe(f.j, at.place)), ("lot", maybe(f.j, at.lot)),
-            ("party", maybe(f.j, at.party)), ("opening", big(view.opening[cell])), ("received", big(view.debits[cell])),
+        let mut row = vec![("item", match good(unit) { Some((name, _)) => s(name), None => J::Null }), ("place", maybe(f.j, at.place)),
+            ("lot", maybe(f.j, at.lot)), ("party", maybe(f.j, at.party)), ("opening", big(view.opening[cell])), ("received", big(view.debits[cell])),
             ("returned", big(view.credits[cell])), ("closing", big(view.closing(cell)))];
         if let Some(trail) = trails.get(&cell) { row.extend(trail.show(f)); }
         rows.push(obj(row));

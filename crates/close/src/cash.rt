@@ -5,6 +5,7 @@ use wire::{J, obj, s};
 use crate::counts::Counts;
 use crate::frame::{Frame, Trail, places};
 use crate::lines::{Past, element, keep, pair};
+use crate::low::{Low, lows};
 use crate::view::View;
 
 pub const ACTIVITIES: [(Activity, &str); 5] = [
@@ -48,7 +49,7 @@ fn detail(f: &Frame, now: &View, key: (Activity, usize)) -> Vec<J> {
     let mut cells = Vec::new();
     for (cell, flow) in &now.by_other {
         let class = f.class(*cell);
-        if class.activity == key.0 && crate::lines::first(class) == key.1 && (flow.into != 0 || flow.out != 0) { cells.push(*cell); }
+        if class.activity == key.0 && f.head(*cell) == key.1 && (flow.into != 0 || flow.out != 0) { cells.push(*cell); }
     }
     let weigh = |c: usize| match now.by_other.get(&c) { Some(flow) => flow.into + flow.out, None => 0 };
     let (kept, merged) = keep(f, cells, weigh);
@@ -81,7 +82,11 @@ fn detail(f: &Frame, now: &View, key: (Activity, usize)) -> Vec<J> {
 
 pub fn funds(f: &Frame, now: &View, trails: &[Trail], counts: &Counts) -> Vec<J> {
     let mut rows = Vec::new();
-    for cell in own(f) {
+    let cells = own(f);
+    let mut slot = vec![usize::MAX; f.j.cells.len()];
+    for (i, cell) in cells.iter().enumerate() { slot[*cell] = i; }
+    let lowest = lows(f, now, &slot, cells.len());
+    for cell in cells {
         let part = |map: &std::collections::BTreeMap<usize, i128>| map.get(&cell).copied().unwrap_or(0);
         let (received, paid, moved) = (part(&now.received), part(&now.paid), part(&now.moved));
         let (opening, closing) = (now.opening[cell], now.closing(cell));
@@ -89,16 +94,22 @@ pub fn funds(f: &Frame, now: &View, trails: &[Trail], counts: &Counts) -> Vec<J>
         let at = f.cell(cell).at;
         let mut row = vec![("fund", s(if f.free(cell) { "free" } else { "restricted" })), ("place", maybe(f.j, at.place)),
             ("lot", maybe(f.j, at.lot)), ("party", maybe(f.j, at.party)), ("opening", big(opening)), ("received", big(received)),
-            ("paid", big(paid)), ("moved", big(moved)), ("closing", big(closing))];
-        row.extend(counts.brief(cell));
+            ("paid", big(paid)), ("moved", big(moved)), ("closing", big(closing)), ("lowest", lowest[slot[cell]].show())];
+        row.extend(counts.fund(f, cell));
         row.extend(trails[cell].show(f));
         rows.push(obj(row));
     }
     rows
 }
 
+pub fn lowest(f: &Frame, now: &View) -> Low {
+    let slot: Vec<usize> = (0..f.j.cells.len()).map(|cell| if f.free(cell) { 0 } else { usize::MAX }).collect();
+    lows(f, now, &slot, 1)[0]
+}
+
 pub fn summary(f: &Frame, now: &View, past: Option<&Past>) -> J {
     let mut row = figures(f, now);
+    row.push(("lowest", lowest(f, now).show()));
     row.push(("prior", match past {
         None => J::Null,
         Some(p) => obj(vec![("then", obj(figures(f, &p.then))), ("now", obj(figures(f, &p.now)))]),

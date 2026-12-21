@@ -13,8 +13,8 @@ KEYS = {
     "position": ("line",), "performance": ("line",), "cash": ("activity", "line"), "equity": ("line",), "funds": ("fund", "place", "lot"),
     "resources": ("item", "place"), "custody": ("item", "place", "lot", "party"), "values": ("item",), "outcomes": ("purpose", "metric"),
     "purposes": ("id",), "places": ("id",), "parties": ("id",), "effort": ("line", "unit"), "instruments": ("unit",),
-    "open": ("kind", "line", "lot", "party"), "ageing": ("kind", "line", "unit"), "counts": ("unit", "place"), "public": ("metric", "subject"),
-    "verdicts": ("id",), "doubts": ("kind", "place", "item", "purpose"), "notes": ("kind", "side", "line", "subject"), "trial": ("account", "unit"),
+    "open": ("kind", "line", "lot", "party"), "ageing": ("kind", "line", "unit"), "counts": ("unit", "place", "lot", "kept"), "public": ("metric", "subject"),
+    "verdicts": ("id",), "doubts": ("kind", "place", "item", "purpose", "party"), "hours": ("pilot",), "notes": ("kind", "side", "line", "subject"), "trial": ("account", "unit"),
     "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "sold": ("item",), "stock": ("item",)}
 
 
@@ -33,7 +33,8 @@ def find(doc, path):
     here = doc.get(section)
     if section in KEYS and isinstance(here, list):
         wanted = rest.pop(0)
-        rows = [row for row in here if "|".join("-" if row[k] is None else row[k] for k in KEYS[section]) == wanted]
+        parts = wanted.split("|")
+        rows = [row for row in here if ["-" if row[k] is None else row[k] for k in KEYS[section]][:len(parts)] == parts]
         if not rows:
             return None
         assert len(rows) == 1, f"{path} names {len(rows)} rows"

@@ -10,12 +10,15 @@
   "position/cash/prior/then": "142000",
   "position/cash/prior/now": "141900",
   "equity/opening/amount": "228000",
-  "equity/corrections/amount": "-300",
+  "equity/corrections/amount": "-100",
+  "equity/change-of-rules/amount": "-200",
   "equity/result/amount": "23000",
   "equity/closing/amount": "250700",
   "notes/correction|expense|fees|-/amount": "100",
   "notes/correction|expense|depreciation|-/amount": "200",
   "notes/correction|expense|depreciation|-/method": "200",
-  "notes/correction|expense|fees|-/method": "0"
+  "notes/correction|expense|fees|-/method": "0",
+  "notes/correction|equity|result|-/amount": "-300",
+  "notes/correction|equity|result|-/method": "-200"
  }
 }

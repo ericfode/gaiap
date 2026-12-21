@@ -20,6 +20,7 @@ pub struct Tree {
     pub known: usize,
     index: BTreeMap<String, usize>,
     of: Vec<usize>,
+    chains: Vec<Vec<usize>>,
 }
 
 impl Axis {
@@ -84,18 +85,25 @@ impl Tree {
             let sym = axis.pick(c.at);
             of.push(if sym.is_none() { ROOT } else { index.get(f.text(sym)).copied().unwrap_or(ROOT) });
         }
-        let tree = Tree { axis, ids, parents, known, index, of };
-        tree.acyclic()?;
+        let mut tree = Tree { axis, ids, parents, known, index, of, chains: Vec::new() };
+        for start in 0..tree.ids.len() {
+            let chain = tree.climb(start);
+            if chain.len() > tree.ids.len() { return Err(format!("The {} {} contains itself", tree.axis.name(), tree.ids[start])); }
+            tree.chains.push(chain);
+        }
+        tree.chains.push(vec![tree.ids.len()]);
         Ok(tree)
     }
 
     pub fn of(&self, cell: usize) -> usize { self.of[cell] }
 
-    pub fn reach(&self, cell: usize) -> Vec<usize> { if self.of[cell] == ROOT { vec![self.ids.len()] } else { self.up(self.of[cell]) } }
+    pub fn reach(&self, cell: usize) -> &[usize] { &self.chains[if self.of[cell] == ROOT { self.ids.len() } else { self.of[cell] }] }
 
     pub fn find(&self, id: &str) -> usize { self.index.get(id).copied().unwrap_or(ROOT) }
 
-    pub fn up(&self, start: usize) -> Vec<usize> {
+    pub fn up(&self, start: usize) -> &[usize] { if start == ROOT { &[] } else { &self.chains[start] } }
+
+    fn climb(&self, start: usize) -> Vec<usize> {
         let mut out = Vec::new();
         let mut at = start;
         while at != ROOT && out.len() <= self.ids.len() {
@@ -103,12 +111,5 @@ impl Tree {
             at = self.parents[at];
         }
         out
-    }
-
-    fn acyclic(&self) -> R<()> {
-        for start in 0..self.ids.len() {
-            if self.up(start).len() > self.ids.len() { return Err(format!("The {} {} contains itself", self.axis.name(), self.ids[start])); }
-        }
-        Ok(())
     }
 }

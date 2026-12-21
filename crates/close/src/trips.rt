@@ -1,0 +1,58 @@
+use std::collections::BTreeMap;
+use ledger::model::Sym;
+use crate::frame::{Frame, ends, good};
+use crate::view::View;
+
+pub struct Trip<'a> {
+    pub item: &'a str,
+    pub party: Sym,
+    pub units: i128,
+    pub since: u64,
+    pub entries: Vec<usize>,
+}
+
+struct Sale {
+    time: u64,
+    at: usize,
+    left: i128,
+}
+
+pub fn round<'a>(f: &Frame<'a>, now: &View) -> Vec<Trip<'a>> {
+    let mut lanes: BTreeMap<(&'a str, u32), (Sym, Vec<Sale>, usize)> = BTreeMap::new();
+    let mut trips: BTreeMap<(&'a str, u32), Trip<'a>> = BTreeMap::new();
+    for at in 0..f.order.len() {
+        let e = f.entry(at);
+        let time = match (e.effective, e.admitted) { (Some(time), Some(told)) if told <= now.period.known => time, _ => continue };
+        for m in &e.moves {
+            for (cell, delta) in ends(m) {
+                let code = f.class(cell).code;
+                let party = f.cell(cell).at.party;
+                if party.is_none() || code != "out:sold" && code != "in:bought" { continue; }
+                let item = match good(f.text(f.cell(cell).unit)) { Some((item, false)) => item, _ => continue };
+                let key = (item, f.rank(party));
+                if code == "out:sold" {
+                    if delta > 0 && now.during(at) { lanes.entry(key).or_insert_with(|| (party, Vec::new(), 0)).1.push(Sale { time, at, left: delta }); }
+                    continue;
+                }
+                let (_, sales, head) = match lanes.get_mut(&key) { Some(lane) => lane, None => continue };
+                let mut back = -delta;
+                while back > 0 && *head < sales.len() {
+                    let sale = &mut sales[*head];
+                    if time - sale.time > f.p.limits.idle || sale.left == 0 {
+                        *head += 1;
+                        continue;
+                    }
+                    let units = back.min(sale.left);
+                    sale.left -= units;
+                    back -= units;
+                    let trip = trips.entry(key).or_insert_with(|| Trip { item, party, units: 0, since: sale.time, entries: Vec::new() });
+                    trip.units += units;
+                    for one in [sale.at, at] { if !trip.entries.contains(&one) { trip.entries.push(one); } }
+                }
+            }
+        }
+    }
+    let mut out: Vec<Trip<'a>> = trips.into_values().collect();
+    for trip in out.iter_mut() { trip.entries.sort(); }
+    out
+}

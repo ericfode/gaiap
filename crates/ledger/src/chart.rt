@@ -52,7 +52,7 @@ const fn once(code: &'static str, element: Element, line: &'static str, activity
 use Activity::{Financing, Internal, Investing, Operating, Unidentified};
 use Element::{Asset, Custody, Equity, Expense, Held, In, Liability, Operator, Out, Outcome, Register, Revenue, Time};
 
-pub static CHART: [Class; 89] = [
+pub static CHART: [Class; 97] = [
     row("asset:cash", Asset, "cash", Internal, "p"),
     row("asset:restricted", Asset, "restricted", Internal, "plw"),
     row("asset:receivable", Asset, "receivables", Operating, "lw"),
@@ -80,6 +80,7 @@ pub static CHART: [Class; 89] = [
     row("revenue:goods", Revenue, "sales", Operating, "pilqaw"),
     row("revenue:service", Revenue, "services", Operating, "pilqaw"),
     row("revenue:interest", Revenue, "finance-income", Operating, "lqw"),
+    once("revenue:support", Revenue, "support", Operating),
     once("revenue:grant", Revenue, "grants", Operating),
     once("revenue:recovery", Revenue, "recoveries", Operating),
     once("revenue:gain", Revenue, "disposal-gains", Investing),
@@ -107,6 +108,7 @@ pub static CHART: [Class; 89] = [
     row("held:reserved", Held, "reserved", Internal, "pl"),
     row("held:transit", Held, "in-transit", Internal, "pl"),
     row("held:job", Held, "in-job", Internal, "pl"),
+    row("held:service", Held, "in-service", Internal, "pl"),
     row("held:away", Held, "with-others", Internal, "plw"),
     row("held:custody", Custody, "held-for-others", Internal, "plw"),
     row("custody:owner", Custody, "owed-to-owners", Internal, "plw"),
@@ -138,10 +140,16 @@ pub static CHART: [Class; 89] = [
     row("outcome:claimed", Outcome, "claimed", Internal, "plqaw"),
     row("holder:register", Register, "holders", Internal, "lw"),
     row("holder:outstanding", Register, "outstanding", Internal, "l"),
+    row("memo:open", Register, "open-work", Internal, "plqw"),
     row("memo:committed", Register, "committed", Internal, "lqw"),
+    row("memo:promised", Register, "promised", Internal, "lqw"),
+    row("memo:claimed", Register, "claimed", Internal, "lqw"),
+    row("memo:exposed", Register, "exposed", Internal, "lqw"),
+    row("memo:due", Register, "due", Internal, "lw"),
+    row("memo:life", Register, "service-left", Internal, "l"),
+    row("memo:counted", Register, "counted", Internal, "pil"),
+    row("memo:unknown", Register, "not-counted", Internal, "pil"),
     row("memo:contra", Register, "commitments", Internal, "l"),
-    row("memo:counted", Register, "counted", Internal, "pl"),
-    row("memo:unpriced", Register, "unpriced", Internal, "pl"),
 ];
 
 pub fn code(account: &str) -> &str {
@@ -166,10 +174,11 @@ pub fn class(account: &str) -> R<usize> {
 pub fn fits(element: Element, unit: &str) -> bool {
     match element {
         Element::Asset | Element::Liability | Element::Equity | Element::Revenue | Element::Expense => unit == "cr",
-        Element::Held | Element::In | Element::Out | Element::Custody => unit.starts_with("item:"),
+        Element::Held | Element::In | Element::Out | Element::Custody => unit.starts_with("item:") || unit.starts_with("unpriced:"),
         Element::Time => unit == "ms",
-        Element::Operator => unit == "tokens" || unit == "micro_usd" || unit == "ms",
+        Element::Operator => unit == "tokens" || unit == "micro_usd" || unit == "ms" || unit == "cr",
         Element::Outcome => unit.starts_with("metric:"),
-        Element::Register => unit == "cr" || unit.starts_with("share:") || unit.starts_with("debt:") || unit.starts_with("item:"),
+        Element::Register => ["cr", "count", "clock"].contains(&unit)
+            || ["share:", "debt:", "item:", "life:"].iter().any(|kind| unit.starts_with(kind)),
     }
 }

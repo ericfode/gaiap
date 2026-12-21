@@ -7,6 +7,8 @@ use ledger::write::{big, maybe};
 use wire::{J, R, obj, s};
 
 pub const ALL: usize = usize::MAX;
+pub const UNKNOWN: &str = "unknown";
+pub const METHOD: &str = "method";
 
 pub struct Frame<'a> {
     pub j: &'a Journal,
@@ -16,6 +18,8 @@ pub struct Frame<'a> {
     pub order: Vec<u32>,
     rank: Vec<u32>,
     uses: BTreeMap<(&'a str, &'a str), &'a str>,
+    parties: BTreeMap<&'a str, &'a str>,
+    heads: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,8 +62,20 @@ impl<'a> Frame<'a> {
             let place = match &u.place { Some(place) => place.as_str(), None => "" };
             uses.entry((u.item.as_str(), place)).or_insert(u.designation.as_str());
         }
-        Frame { j, p, refs, rows, order, rank: ranks(j), uses }
+        let parties = p.parties.iter().map(|x| (x.id.as_str(), x.kind.as_str())).collect();
+        Frame { j, p, refs, rows, order, rank: ranks(j), uses, parties, heads: CHART.iter().map(|c| first(c)).collect() }
     }
+
+    pub fn party(&self, id: Sym) -> &'a str { self.parties.get(self.text(id)).copied().unwrap_or(UNKNOWN) }
+
+    pub fn dealing(&self, cell: usize) -> &'a str {
+        let party = self.cell(cell).at.party;
+        if !party.is_none() { self.party(party) } else if self.class(cell).element == Element::Revenue { UNKNOWN } else { "" }
+    }
+
+    pub fn head(&self, cell: usize) -> usize { self.heads[self.j.classes[cell]] }
+
+    pub fn method(&self, at: usize) -> bool { self.text(self.entry(at).kind) == METHOD }
 
     pub fn usage(&self, item: &str, place: &str) -> Option<&'a str> {
         self.uses.get(&(item, place)).or_else(|| self.uses.get(&(item, ""))).copied()
@@ -87,6 +103,16 @@ impl<'a> Frame<'a> {
     pub fn sorted(&self, mut cells: Vec<usize>) -> Vec<usize> {
         cells.sort_by_key(|c| self.key(*c));
         cells
+    }
+
+    pub fn money(&self, cell: usize) -> bool {
+        matches!(self.class(cell).element, Element::Asset | Element::Liability | Element::Equity | Element::Revenue | Element::Expense)
+    }
+
+    pub fn credits(&self, at: usize) -> i128 {
+        let mut sum = 0;
+        for m in &self.entry(at).moves { if self.money(m.from as usize) { sum += m.amount as i128; } }
+        sum
     }
 
     pub fn cash(&self, cell: usize) -> bool { self.free(cell) || self.held(cell) }
@@ -117,11 +143,19 @@ impl<'a> Frame<'a> {
 pub fn latest(e: &Entry) -> Option<u64> { e.effective.or(e.observed).or(e.admitted) }
 
 pub fn stage(e: &Entry, p: &Period) -> Stage {
-    let known = match e.admitted.or(e.observed).or(e.effective) { Some(t) => t <= p.known, None => true };
-    if !known { return Stage::Hidden; }
-    match latest(e) {
-        None => Stage::Loose,
-        Some(t) => if t <= p.from { Stage::Before } else if t <= p.to { Stage::During } else { Stage::Hidden },
+    let past = |time: Option<u64>, end: u64| matches!(time, Some(t) if t > end);
+    if past(e.admitted, p.known) || past(e.effective, p.to) { return Stage::Hidden; }
+    match (e.effective, e.admitted) {
+        (Some(t), Some(_)) => if t <= p.from { Stage::Before } else { Stage::During },
+        _ => Stage::Loose,
+    }
+}
+
+pub fn good(unit: &str) -> Option<(&str, bool)> {
+    match unit.split_once(':') {
+        Some(("item", name)) => Some((name, false)),
+        Some(("unpriced", name)) => Some((name, true)),
+        _ => None,
     }
 }
 
@@ -208,6 +242,15 @@ pub fn places(f: &Frame, at: Dims) -> Vec<(&'static str, J)> {
 }
 
 pub fn ends(m: &Move) -> [(usize, i128); 2] { [(m.from as usize, -(m.amount as i128)), (m.to as usize, m.amount as i128)] }
+
+pub fn first(class: &Class) -> usize {
+    for i in 0..CHART.len() {
+        if CHART[i].line == class.line && CHART[i].element == class.element { return i; }
+    }
+    CHART.len()
+}
+
+pub fn earning(class: &Class) -> bool { matches!(class.element, Element::Revenue | Element::Expense) }
 
 pub fn natural(element: Element, balance: i128) -> i128 {
     match element {

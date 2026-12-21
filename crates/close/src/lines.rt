@@ -4,8 +4,7 @@ use ledger::chart::{CHART, Class, Element};
 use ledger::model::{NOWHERE, Sym};
 use ledger::write::{big, maybe};
 use wire::{J, R, obj, s};
-use crate::equity::earning;
-use crate::frame::{Amount, Frame, Trail, ends, natural, places};
+use crate::frame::{Amount, Frame, Trail, UNKNOWN, earning, ends, first, natural, places};
 use crate::view::View;
 
 pub struct Past {
@@ -28,15 +27,16 @@ pub struct Lines {
     flows: bool,
 }
 
-pub const GROUPS: [(&str, &[&str]); 9] = [
+pub const GROUPS: [(&str, &[&str]); 10] = [
     ("revenue", &["sales", "services"]),
+    ("support", &["support", "grants"]),
     ("related-cost", &["cost-of-sales"]),
     ("operating-cost", &["fuel", "supplies", "upkeep", "labor", "fees", "freight", "insurance", "depreciation", "idle-capacity",
         "waste", "uncollectible", "penalties", "aid-given", "other-costs"]),
     ("impairment", &["impairment"]),
     ("loss", &["casualties", "shrinkage"]),
     ("recovery", &["recoveries"]),
-    ("windfall", &["grants", "disposal-gains"]),
+    ("windfall", &["disposal-gains"]),
     ("finance", &["finance-income", "finance-cost"]),
     ("tax", &["tax"]),
 ];
@@ -57,8 +57,8 @@ impl Lines {
             let class = f.class(cell);
             if !elements.contains(&class.element) { continue; }
             let unit = f.cell(cell).unit;
-            let at = *index.entry((first(class), f.rank(unit))).or_insert(lines.len());
-            if at == lines.len() { lines.push(Line { unit, class: &CHART[first(class)], cells: Vec::new(), amount: Amount::new() }); }
+            let at = *index.entry((f.head(cell), f.rank(unit))).or_insert(lines.len());
+            if at == lines.len() { lines.push(Line { unit, class: &CHART[f.head(cell)], cells: Vec::new(), amount: Amount::new() }); }
             lines[at].cells.push(cell);
             of[cell] = at;
         }
@@ -106,8 +106,9 @@ impl Lines {
             if !used && detail.is_empty() { continue; }
             let mut row = vec![("line", s(line.class.line)), ("element", s(element(line.class.element))), ("unit", maybe(f.j, line.unit))];
             if self.flows {
-                if earning(line.class) { row.extend([("group", s(group(line.class.line))), ("repeats", J::Bool(line.class.repeats))]); }
+                if earning(line.class) { row.extend(line.label(view)); }
                 row.push(("amount", big(line.sum(view, false))));
+                if earning(line.class) { row.extend([("related", big(line.with(f, view, "related"))), ("unknown", big(line.with(f, view, UNKNOWN)))]); }
             } else {
                 row.push(("opening", big(line.opening(view))));
                 row.push(("closing", big(line.sum(view, true))));
@@ -177,6 +178,20 @@ impl Line {
         natural(self.class.element, sum)
     }
 
+    fn label(&self, view: &View) -> Vec<(&'static str, J)> {
+        let head = first(self.class);
+        let before = view.habits.before(head);
+        vec![("group", s(group(self.class.line))), ("repeats", J::Bool(view.habits.repeats(head))),
+            ("repeatsBy", s(if before.is_some() { "history" } else { "chart" })),
+            ("before", match before { Some(three) => J::Arr(three.iter().map(|amount| big(*amount)).collect()), None => J::Null })]
+    }
+
+    fn with(&self, f: &Frame, view: &View, kind: &str) -> i128 {
+        let mut sum = 0;
+        for cell in &self.cells { if f.dealing(*cell) == kind { sum += view.turnover(*cell); } }
+        natural(self.class.element, sum)
+    }
+
     fn contra(&self, f: &Frame, view: &View) -> Option<i128> {
         if !CHART.iter().any(|c| c.contra && c.line == self.class.line) { return None; }
         let mut sum = 0;
@@ -197,13 +212,6 @@ impl Line {
 }
 
 pub fn pair(then: i128, now: i128) -> J { obj(vec![("then", big(then)), ("now", big(now))]) }
-
-pub fn first(class: &Class) -> usize {
-    for i in 0..CHART.len() {
-        if CHART[i].line == class.line && CHART[i].element == class.element { return i; }
-    }
-    CHART.len()
-}
 
 pub fn element(e: Element) -> &'static str {
     match e {

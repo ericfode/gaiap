@@ -4,7 +4,7 @@ use ledger::model::{Basis, Move};
 use ledger::policy::Period;
 use wire::R;
 use crate::frame::{Amount, Frame, Stage, stage};
-use crate::lines::first;
+use crate::habit::Habits;
 
 pub struct View {
     pub period: Period,
@@ -18,6 +18,7 @@ pub struct View {
     pub moved: BTreeMap<usize, i128>,
     pub by_line: BTreeMap<(Activity, usize), Flow>,
     pub by_other: BTreeMap<usize, Flow>,
+    pub habits: Habits,
 }
 
 pub struct Flow {
@@ -41,8 +42,9 @@ impl View {
         for at in 0..f.order.len() { stages.push(stage(f.entry(at), &period)); }
         let mut view = View { period, stages, opening: vec![0; size], debits: vec![0; size], credits: vec![0; size],
             through: BTreeMap::new(), received: BTreeMap::new(), paid: BTreeMap::new(), moved: BTreeMap::new(),
-            by_line: BTreeMap::new(), by_other: BTreeMap::new() };
+            by_line: BTreeMap::new(), by_other: BTreeMap::new(), habits: Habits::new(&period) };
         for at in 0..f.order.len() {
+            if view.visible(at) { view.habits.note(f, at); }
             for m in &f.entry(at).moves {
                 let (from, to, amount) = (m.from as usize, m.to as usize, m.amount as i128);
                 match view.stages[at] {
@@ -99,7 +101,7 @@ impl View {
         *self.through.entry((leg.own, class.activity)).or_insert(0) += leg.signed;
         let inward = (leg.signed > 0) != leg.undo;
         bump(if inward { &mut self.received } else { &mut self.paid }, leg.own, if inward { leg.signed } else { -leg.signed });
-        self.by_line.entry((class.activity, first(class))).or_insert_with(Flow::new).add(f, at, &leg, inward);
+        self.by_line.entry((class.activity, f.head(leg.other))).or_insert_with(Flow::new).add(f, at, &leg, inward);
         self.by_other.entry(leg.other).or_insert_with(Flow::new).add(f, at, &leg, inward);
     }
 }

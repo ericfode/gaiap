@@ -16,6 +16,8 @@
   "liquidity/closing": "13000",
   "notes/correction|revenue|services|-/amount": "3000",
   "notes/correction|equity|unidentified|-/amount": "-3000",
-  "equity/corrections/amount": null
+  "notes/correction|equity|result|-/amount": "3000",
+  "equity/corrections/amount": null,
+  "equity/change-of-rules/amount": null
  }
 }

@@ -3,10 +3,12 @@ use ledger::chart::Element;
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::cuts::Cut;
-use crate::equity::{earning, net};
-use crate::frame::Frame;
-use crate::goods::Goods;
+use crate::equity::net;
+use crate::frame::{Frame, earning};
+use crate::goods::{Goods, blank};
+use crate::open::Root;
 use crate::outcomes::{ACHIEVED, Outcomes};
+use crate::values::SUPPLY;
 use crate::view::View;
 
 pub const NOWHERE: usize = usize::MAX;
@@ -20,6 +22,8 @@ pub struct Verdict {
     pub bar: i128,
     pub strict: bool,
     pub timed: bool,
+    pub quiet: bool,
+    pub blind: bool,
     pub down: Option<i128>,
     pub up: Option<i128>,
     pub doubts: usize,
@@ -43,16 +47,17 @@ pub struct Scene<'a, 'b> {
     pub purposes: &'b Cut,
     pub places: &'b Cut,
     pub outcomes: &'b Outcomes,
-    pub goods: &'b Goods,
+    pub goods: &'b Goods<'a>,
+    pub roots: &'b [Root],
 }
 
 impl Verdict {
     fn new(id: String, asks: &'static str, unit: &str, value: i128) -> Verdict {
-        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, timed: true, down: Some(0), up: Some(0), doubts: 0 }
+        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, timed: true, quiet: false, blind: false, down: Some(0), up: Some(0), doubts: 0 }
     }
 
     fn about(mut self, subject: &str) -> Verdict {
-        self.subject = Some(subject.to_string());
+        if !subject.is_empty() { self.subject = Some(subject.to_string()); }
         self
     }
 
@@ -69,8 +74,9 @@ impl Verdict {
 
     pub fn answer(&self, value: Option<i128>) -> &'static str {
         match value {
+            _ if self.blind => "unknown",
             None => "unknown",
-            Some(v) => if v > self.bar || v == self.bar && !self.strict { "yes" } else if v == self.bar { "even" } else { "no" },
+            Some(v) => if self.quiet && v == 0 { "quiet" } else if v > self.bar || v == self.bar && !self.strict { "yes" } else if v == self.bar { "even" } else { "no" },
         }
     }
 
@@ -93,9 +99,24 @@ impl Verdict {
         let (low, high) = (reach(self.down), reach(self.up));
         obj(vec![("id", s(&self.id)), ("asks", s(self.asks)), ("subject", match &self.subject { Some(x) => s(x), None => J::Null }), ("unit", s(&self.unit)),
             ("value", big(self.value)), ("low", bound(low)), ("high", bound(high)), ("bar", big(self.bar)), ("answer", s(self.now())),
-            ("atLow", s(self.answer(low))), ("atHigh", s(self.answer(high))), ("firm", J::Bool(!self.turned(self.down, self.up))),
+            ("atLow", s(self.answer(low))), ("atHigh", s(self.answer(high))), ("firm", J::Bool(!self.blind && !self.turned(self.down, self.up))),
             ("doubts", big(self.doubts as i128))])
     }
+}
+
+pub fn basics(f: &Frame, view: &View) -> [i128; 4] {
+    let sums = net(f, view);
+    let (mut assets, mut debts, mut free) = (0, 0, 0);
+    for cell in 0..f.j.cells.len() {
+        let closing = view.closing(cell);
+        match f.class(cell).element {
+            Element::Asset => assets += closing,
+            Element::Liability => debts -= closing,
+            _ => {}
+        }
+        if f.free(cell) { free += closing; }
+    }
+    [sums.total(), sums.repeatable, assets - debts, free - debts]
 }
 
 pub fn plus(a: Option<i128>, b: Option<i128>) -> Option<i128> { match (a, b) { (Some(x), Some(y)) => Some(x + y), _ => None } }
@@ -103,22 +124,12 @@ pub fn plus(a: Option<i128>, b: Option<i128>) -> Option<i128> { match (a, b) { (
 impl Board {
     pub fn new(scene: &Scene) -> Board {
         let (f, now) = (scene.f, scene.now);
-        let sums = net(f, now);
-        let (mut assets, mut debts, mut free) = (0, 0, 0);
-        for cell in 0..f.j.cells.len() {
-            let closing = now.closing(cell);
-            match f.class(cell).element {
-                Element::Asset => assets += closing,
-                Element::Liability => debts -= closing,
-                _ => {}
-            }
-            if f.free(cell) { free += closing; }
-        }
+        let [earned, repeatable, worth, spare] = basics(f, now);
         let mut verdicts = vec![
-            Verdict::new("earned".to_string(), "Did the period add to net assets?", "cr", sums.total()),
-            Verdict::new("repeats".to_string(), "Would it without the one-time items?", "cr", sums.repeatable),
-            Verdict::new("solvent".to_string(), "Are the assets worth at least the debts?", "cr", assets - debts).at_least(0).standing(),
-            Verdict::new("pays-debts".to_string(), "Does free cash cover every debt?", "cr", free - debts).at_least(0).standing(),
+            Verdict::new("earned".to_string(), "Did the period add to net assets?", "cr", earned),
+            Verdict::new("repeats".to_string(), "Would it without the one-time items?", "cr", repeatable),
+            Verdict::new("solvent".to_string(), "Are the assets worth at least the debts?", "cr", worth).at_least(0).standing(),
+            Verdict::new("pays-debts".to_string(), "Does free cash cover every debt?", "cr", spare).at_least(0).standing(),
         ];
         let mut board = Board { verdicts: Vec::new(), earned: 0, repeats: 1, solvent: 2, debts: 3, purposes: vec![NOWHERE; scene.purposes.parts.len()],
             places: vec![NOWHERE; scene.places.parts.len()], goals: BTreeMap::new(), supplies: BTreeMap::new() };
@@ -126,13 +137,15 @@ impl Board {
             if f.p.purposes[i].aim != "earn" { continue; }
             board.purposes[i] = verdicts.len();
             let id = &scene.purposes.tree.ids[i];
-            verdicts.push(Verdict::new(format!("pays:purpose:{id}"), "Does this purpose earn more than it costs?", "cr", scene.purposes.parts[i].net()).about(id));
+            let mut verdict = Verdict::new(format!("pays:purpose:{id}"), "Does this purpose bring back what it uses?", "cr", scene.purposes.parts[i].net()).about(id).at_least(0);
+            verdict.quiet = !scene.purposes.parts[i].used;
+            verdicts.push(verdict);
         }
         for i in 0..scene.places.tree.known {
             if scene.places.parts[i].revenue == 0 { continue; }
             board.places[i] = verdicts.len();
             let id = &scene.places.tree.ids[i];
-            verdicts.push(Verdict::new(format!("pays:place:{id}"), "Does this place earn more than it costs?", "cr", scene.places.parts[i].net()).about(id));
+            verdicts.push(Verdict::new(format!("pays:place:{id}"), "Does this place bring back what it uses?", "cr", scene.places.parts[i].net()).about(id).at_least(0));
         }
         for i in scene.outcomes.order() {
             let row = &scene.outcomes.rows[i];
@@ -142,14 +155,14 @@ impl Board {
             let mut verdict = Verdict::new(format!("reached:{id}:{}", row.metric), "Is the goal reached?", &format!("metric:{}", row.metric), row.measure())
                 .about(id).at_least(goal as i128);
             verdict.timed = row.standing;
+            verdict.blind = row.afterwards();
             verdicts.push(verdict);
         }
-        for at in &scene.goods.order {
-            let pile = &scene.goods.piles[*at];
-            let (item, place) = (pile.name(f), f.text(pile.place));
-            if f.usage(item, place) != Some("supply") || item.is_empty() { continue; }
-            board.supplies.insert(*at, verdicts.len());
-            verdicts.push(Verdict::new(format!("in-stock:{item}:{place}"), "Is any of this supply left?", &format!("item:{item}"), pile.closing).about(place).at_least(1).standing());
+        for ((item, place), at) in supplies(scene) {
+            if let Some(at) = at { board.supplies.insert(at, verdicts.len()); }
+            let left = match at { Some(at) => scene.goods.piles[at].state("held:free"), None => 0 };
+            let id = if place.is_empty() { format!("in-stock:{item}") } else { format!("in-stock:{item}:{place}") };
+            verdicts.push(Verdict::new(id, "Is any of this supply left?", &format!("item:{item}"), left).about(place).at_least(1).standing());
         }
         board.verdicts = verdicts;
         board
@@ -162,18 +175,18 @@ impl Board {
         if earning(class) {
             if !during { return; }
             hit(self.earned, -delta);
-            if class.repeats { hit(self.repeats, -delta); }
-            for node in scene.purposes.tree.reach(cell) { hit(self.purposes[node], -delta); }
-            for node in scene.places.tree.reach(cell) { hit(self.places[node], -delta); }
+            if scene.now.habits.repeats(f.head(cell)) { hit(self.repeats, -delta); }
+            for node in scene.purposes.tree.reach(cell) { hit(self.purposes[*node], -delta); }
+            for node in scene.places.tree.reach(cell) { hit(self.places[*node], -delta); }
         } else if matches!(class.element, Element::Asset | Element::Liability) {
             hit(self.solvent, delta);
             if f.free(cell) || class.element == Element::Liability { hit(self.debts, delta); }
-        } else if class.element == Element::Held {
+        } else if class.code == "held:free" && !blank(f, cell) {
             hit(self.supplies.get(&scene.goods.of[cell]).copied().unwrap_or(NOWHERE), delta);
         } else if class.code == ACHIEVED {
             let metric = &f.text(f.cell(cell).unit)[7..];
             for node in scene.purposes.tree.reach(cell) {
-                if let Some(i) = scene.outcomes.find(node, metric) {
+                if let Some(i) = scene.outcomes.find(*node, metric) {
                     if during || !scene.outcomes.rows[i].standing { hit(self.goals.get(&i).copied().unwrap_or(NOWHERE), delta); }
                 }
             }
@@ -183,8 +196,24 @@ impl Board {
     pub fn named(&self, scene: &Scene, purpose: &str, place: &str) -> Vec<usize> {
         let mut out = vec![self.earned, self.repeats];
         for (cut, verdicts, name) in [(scene.purposes, &self.purposes, purpose), (scene.places, &self.places, place)] {
-            for node in cut.tree.up(cut.tree.find(name)) { if verdicts[node] != NOWHERE { out.push(verdicts[node]); } }
+            for node in cut.tree.up(cut.tree.find(name)) { if verdicts[*node] != NOWHERE { out.push(verdicts[*node]); } }
         }
         out
     }
+}
+
+fn supplies<'a>(scene: &Scene<'a, '_>) -> BTreeMap<(&'a str, &'a str), Option<usize>> {
+    let f = scene.f;
+    let mut out = BTreeMap::new();
+    for at in &scene.goods.order {
+        let pile = &scene.goods.piles[*at];
+        let (item, place) = (pile.name, f.text(pile.place));
+        if !item.is_empty() && !place.is_empty() && f.usage(item, place) == Some(SUPPLY) { out.insert((item, place), Some(*at)); }
+    }
+    for u in &f.p.uses {
+        let (item, place) = (u.item.as_str(), match &u.place { Some(place) => place.as_str(), None => "" });
+        if f.usage(item, place) != Some(SUPPLY) || place.is_empty() && out.keys().any(|key| key.0 == item) { continue; }
+        out.entry((item, place)).or_insert(None);
+    }
+    out
 }

@@ -14,6 +14,7 @@ use crate::equity;
 use crate::frame::{ALL, Frame};
 use crate::goods::{Goods, custody};
 use crate::holders;
+use crate::hours;
 use crate::lines::{Lines, Past};
 use crate::notes;
 use crate::open;
@@ -44,19 +45,19 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let effort = Lines::gather(f, &now, &[Element::Time, Element::Operator], true)?;
     let counts = Counts::gather(f, &now);
     let goods = Goods::gather(f, &now);
-    let opens = open::gather(f, &now);
+    let roots = open::roots(f, &now);
+    let opens = open::gather(f, &now, &roots);
     let purposes = Cut::new(f, &now, before, Axis::Purpose)?;
     let places = Cut::new(f, &now, before, Axis::Place)?;
     let parties = Cut::new(f, &now, before, Axis::Party)?;
     let outcomes = Outcomes::gather(f, &now, before, &purposes.tree);
     let worths = values::gather(f, &now, &goods);
-    let scene = Scene { f, now: &now, purposes: &purposes, places: &places, outcomes: &outcomes, goods: &goods };
+    let scene = Scene { f, now: &now, purposes: &purposes, places: &places, outcomes: &outcomes, goods: &goods, roots: &roots };
     let mut board = Board::new(&scene);
-    let items = doubts::gather(&scene, &mut board, &counts, &worths)?;
-    let papers = notes::Papers { lines: vec![&position, &performance, &effort], counts: &counts, opens: &opens, parties: &parties, worths: &worths, past: before };
+    let items = doubts::gather(&scene, &mut board, &counts, &worths, &opens);
     let mut lines = position.show(f, &now, before);
     lines.push(equity::accumulated(f, &now, before)?);
-    let body = obj(vec![
+    let mut body = vec![
         ("period", stamp(&p.period)), ("prior", match &p.prior { None => J::Null, Some(q) => stamp(q) }), ("rules", rules(f, source)),
         ("position", J::Arr(lines)), ("performance", J::Arr(performance.show(f, &now, before))), ("result", equity::result(f, &now, before)),
         ("cash", J::Arr(cash::lines(f, &now, before))), ("liquidity", cash::summary(f, &now, before)),
@@ -64,12 +65,16 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
         ("resources", J::Arr(goods.show(f, &now, before, &counts))), ("custody", J::Arr(custody(f, &now))), ("values", J::Arr(values::rows(&now, &worths))),
         ("replacement", restore::schedule(j, p)?), ("outcomes", J::Arr(outcomes.show(f, before, &purposes.tree))),
         ("purposes", J::Arr(purposes.show(f, before))), ("places", J::Arr(places.show(f, before))), ("parties", J::Arr(parties.show(f, before))),
-        ("effort", J::Arr(effort.show(f, &now, before))), ("instruments", J::Arr(holders::rows(f, &now))),
+        ("effort", J::Arr(effort.show(f, &now, before))), ("hours", J::Arr(hours::rows(f, &now))), ("instruments", J::Arr(holders::rows(f, &now))),
         ("open", J::Arr(open::rows(f, &now, &opens))), ("ageing", J::Arr(open::ageing(f, &opens))), ("counts", J::Arr(counts.show(f))),
         ("public", J::Arr(public::rows(f, &now)?)), ("verdicts", J::Arr(board.verdicts.iter().map(|v| v.show()).collect())),
         ("doubts", J::Arr(items.iter().enumerate().map(|(i, d)| d.show(&scene, &board, i)).collect())),
-        ("notes", J::Arr(notes::rows(&scene, &papers)?)), ("trial", J::Arr(trial::rows(f, &now))),
-    ]);
+    ];
+    let empty = body.iter().filter(|part| matches!(&part.1, J::Arr(list) if list.is_empty())).map(|part| part.0).collect();
+    let papers = notes::Papers { lines: vec![&position, &performance, &effort], counts: &counts, opens: &opens, parties: &parties, worths: &worths, past: before, empty };
+    body.push(("notes", J::Arr(notes::rows(&scene, &papers)?)));
+    body.push(("trial", J::Arr(trial::rows(f, &now))));
+    let body = obj(body);
     let mut checks = books::run(f, &now)?;
     checks.extend(audit::run(&body)?);
     let shown = J::Arr(checks.iter().map(|c| c.show(refs)).collect());
@@ -88,7 +93,9 @@ fn limit(value: usize) -> J { if value == ALL { s("all") } else { big(value as i
 fn rules(f: &Frame, source: &Source) -> J {
     obj(vec![("standard", s(STANDARD)), ("policy", s(&source.policy)), ("journal", s(&source.journal)), ("entries", big(f.j.entries.len() as i128)),
         ("repeats", big(f.j.repeats as i128)), ("refs", limit(f.refs)), ("rows", limit(f.rows)),
-        ("pools", s(if f.p.pools == Pools::Place { "place" } else { "entity" })), ("materiality", big(f.p.materiality as i128))])
+        ("pools", s(if f.p.pools == Pools::Place { "place" } else { "entity" })), ("materiality", big(f.p.materiality as i128)),
+        ("limits", obj(vec![("freshMs", big(f.p.limits.fresh as i128)), ("idleMs", big(f.p.limits.idle as i128)),
+            ("reason", match &f.p.limits.reason { Some(text) => s(text), None => J::Null })]))])
 }
 
 fn history(f: &Frame) -> R<Option<Past>> {
