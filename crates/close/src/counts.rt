@@ -134,7 +134,11 @@ fn seen(f: &Frame, at: usize) -> Vec<(Sym, Sym, i128)> {
     let mut out: Vec<(Sym, Sym, i128)> = Vec::new();
     for m in &e.moves {
         let to = f.cell(m.to as usize);
-        if f.class(m.to as usize).code == COUNTED { out.push((to.unit, to.at.place, m.amount as i128)); }
+        if f.class(m.to as usize).code != COUNTED { continue; }
+        match out.iter_mut().find(|x| x.0 == to.unit && x.1 == to.at.place) {
+            Some(found) => found.2 += m.amount as i128,
+            None => out.push((to.unit, to.at.place, m.amount as i128)),
+        }
     }
     if out.is_empty() && f.text(e.kind) == "count" {
         let name = if e.at.item.is_none() { "cr".to_string() } else { format!("item:{}", f.text(e.at.item)) };

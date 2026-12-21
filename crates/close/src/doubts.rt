@@ -110,9 +110,17 @@ impl Doubt {
         obj(vec![("id", s(&format!("d{}", at + 1))), ("kind", s(self.kind.name())), ("unit", s(&self.unit)), ("amount", big(self.amount)),
             ("place", maybe(f.j, self.place)), ("item", maybe(f.j, self.item)), ("lot", maybe(f.j, self.lot)), ("purpose", maybe(f.j, self.purpose)),
             ("party", maybe(f.j, self.party)), ("sinceMs", clock(self.since)), ("material", J::Bool(self.material())),
-            ("why", if self.material() { s(self.why()) } else { J::Null }), ("turns", J::Arr(turns)), ("shifts", J::Arr(shifts)), ("needs", s(self.kind.needs())),
+            ("why", if self.material() { s(self.why()) } else { J::Null }), ("turns", J::Arr(turns)), ("shifts", J::Arr(shifts)), ("needs", s(self.kind.needs())), ("owner", owner(scene, f.text(self.purpose))),
             ("count", big(self.count as i128)), ("entries", J::Arr(ids))])
     }
+}
+
+fn owner(scene: &Scene, purpose: &str) -> J {
+    let tree = &scene.purposes.tree;
+    for node in tree.up(tree.find(purpose)) {
+        if let Some(r) = scene.f.p.in_force(&tree.ids[node], scene.now.period.to, scene.now.period.known) { return s(&r.officer); }
+    }
+    J::Null
 }
 
 pub fn gather(scene: &Scene, board: &mut Board, counts: &Counts, worths: &[Worth]) -> R<Vec<Doubt>> {

@@ -1,0 +1,30 @@
+{
+ "journal": "journal.ndjson",
+ "values": {
+  "status": "closed",
+  "position/cash/closing": "25800",
+  "position/stock/closing": "6000",
+  "performance/sales/amount": "6000",
+  "performance/cost-of-sales/amount": "4000",
+  "performance/fees/amount": "200",
+  "result/net": "1800",
+  "cash/operating|stock/amount": "-10000",
+  "cash/operating|sales/amount": "6000",
+  "cash/operating|fees/amount": "-200",
+  "liquidity/operating": "-4200",
+  "resources/meal|aurora/in/bought": "10",
+  "resources/meal|aurora/out/sold": "4",
+  "resources/meal|aurora/closing": "6",
+  "resources/meal|aurora/earned": "6000",
+  "resources/meal|aurora/released": "4000",
+  "resources/meal|aurora/value/added": "10000",
+  "resources/meal|aurora/value/released": "4000",
+  "values/meal/asks/0/price": "1400",
+  "values/meal/reachable": "6",
+  "values/meal/proceeds": "8700",
+  "values/meal/impairment": "0",
+  "public/trades_completed|faction:lantern/amount": "2",
+  "public/exchange_credits_earned|faction:lantern/amount": "6000",
+  "public/credits_spent|faction:lantern/amount": "10200"
+ }
+}

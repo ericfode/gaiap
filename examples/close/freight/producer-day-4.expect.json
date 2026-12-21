@@ -1,0 +1,13 @@
+{
+ "journal": "producer.journal.ndjson",
+ "values": {
+  "result/net": "2200",
+  "position/receivables/closing": "9000",
+  "position/cash/closing": "1200",
+  "verdicts/pays-debts/answer": "yes",
+  "open/owed-to-us|receivables|ship-1|vega/amount": "9000",
+  "open/owed-to-us|receivables|ship-1|vega/sinceMs": "259200000",
+  "open/owed-to-us|receivables|ship-1|vega/ageMs": "86400000",
+  "ageing/owed-to-us|receivables|cr/ages/three-days": "9000"
+ }
+}

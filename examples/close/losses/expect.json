@@ -1,0 +1,33 @@
+{
+ "journal": "journal.ndjson",
+ "values": {
+  "status": "closed",
+  "position/plant/closing": "0",
+  "position/plant/opening": "30000",
+  "position/receivables/closing": "2400",
+  "position/receivables/gross": "3000",
+  "position/receivables/contra": "-600",
+  "position/stock/closing": "600",
+  "position/stock/gross": "900",
+  "position/stock/contra": "-300",
+  "performance/services/amount": "3000",
+  "performance/depreciation/amount": "2000",
+  "performance/casualties/amount": "28500",
+  "performance/casualties/repeats": false,
+  "performance/impairment/amount": "300",
+  "performance/uncollectible/amount": "600",
+  "performance/insurance/amount": "700",
+  "result/net": "-29100",
+  "result/repeatable": "-300",
+  "result/once": "-28800",
+  "notes/insurance-claims|-|-|memo:committed:claim/amount": "25000",
+  "open/promised|committed|ship:lamp-1|kestrel/sinceMs": "345600000",
+  "open/allowance|receivables|job-3|vega/amount": "600",
+  "open/owed-to-us|receivables|job-3|vega/amount": "3000",
+  "public/ships_lost|faction:lantern/amount": "1",
+  "resources/plate|hold:lamp-1/out/lost": "5",
+  "resources/relic|aurora/cost": "600",
+  "equity/closing/amount": "10300",
+  "notes/estimated|expense|depreciation|-/amount": "2000"
+ }
+}

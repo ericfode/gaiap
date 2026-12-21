@@ -70,7 +70,7 @@ fn of(doc: &J, elements: &[&str], key: &str) -> R<i128> {
 
 pub fn run(doc: &J) -> R<Vec<Check>> {
     Ok(vec![claims(doc)?, position(doc)?, contra(doc)?, below(doc)?, performance(doc)?, cash(doc)?, basis(doc)?, result(doc)?, liquidity(doc)?,
-        funds(doc)?, equity(doc)?, items(doc)?, transfers(doc)?, stock(doc)?, goods(doc)?, trial(doc)?, controls(doc)?, cuts(doc)?, identified(doc)?, prior(doc)?,
+        funds(doc)?, equity(doc)?, items(doc)?, transfers(doc)?, stock(doc)?, goods(doc)?, trial(doc)?, controls(doc)?, cuts(doc)?, identified(doc)?, prior(doc)?, corrections(doc)?,
         contracts(doc)?, custody(doc)?, registers(doc)?, effort(doc)?, counts(doc)?, verdicts(doc)?, dealings(doc)?])
 }
 
@@ -386,6 +386,21 @@ fn prior(doc: &J) -> R<Check> {
         if word(row, "line")? == "opening" { check.same("issued-net-assets", num(row, "amount")?, net_then(doc)?); }
     }
     check.main("net-assets", issued, of(doc, &["asset"], "opening")? - of(doc, &["liability"], "opening")?);
+    Ok(check)
+}
+
+fn corrections(doc: &J) -> R<Check> {
+    let mut check = Check::new("corrections-explain-the-prior");
+    if doc.at("prior")?.is_null() { return Ok(check); }
+    let mut told: BTreeMap<(&str, &str), i128> = BTreeMap::new();
+    for row in rows(doc, "notes")? { if word(row, "kind")? == "correction" { told.insert((word(row, "side")?, word(row, "line")?), num(row, "amount")?); } }
+    for part in ["position", "performance"] {
+        for row in rows(doc, part)? {
+            let (element, line, last) = (word(row, "element")?, word(row, "line")?, row.at("prior")?);
+            check.same(&format!("{element}:{line}"), num(last, "now")? - num(last, "then")?, told.remove(&(element, line)).unwrap_or(0));
+        }
+    }
+    for ((element, line), amount) in told { check.same(&format!("{element}:{line}"), 0, amount); }
     Ok(check)
 }
 

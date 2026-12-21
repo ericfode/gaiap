@@ -24,7 +24,7 @@ pub struct Note {
     unit: String,
     amount: Option<i128>,
     of: Option<i128>,
-    count: i128,
+    count: Option<i128>,
     oldest: Option<u64>,
     needs: Option<&'static str>,
     entries: Vec<usize>,
@@ -42,7 +42,7 @@ pub struct Papers<'c, 'd> {
 
 impl Note {
     fn new(kind: &'static str) -> Note {
-        Note { kind, side: None, line: None, subject: None, unit: "cr".to_string(), amount: None, of: None, count: 0, oldest: None, needs: None,
+        Note { kind, side: None, line: None, subject: None, unit: "cr".to_string(), amount: None, of: None, count: None, oldest: None, needs: None,
             entries: Vec::new(), more: Vec::new() }
     }
 
@@ -58,14 +58,16 @@ impl Note {
 
     fn of(mut self, of: i128) -> Note { self.of = Some(of); self }
 
-    fn count(mut self, count: i128) -> Note { self.count = count; self }
+    fn count(mut self, count: i128) -> Note { self.count = Some(count); self }
+
+    fn total(&self) -> i128 { self.count.unwrap_or(0) }
 
     fn needs(mut self, needs: &'static str) -> Note { self.needs = Some(needs); self }
 
     fn with(mut self, key: &'static str, value: J) -> Note { self.more.push((key, value)); self }
 
     fn seen(&mut self, f: &Frame, at: usize) {
-        self.count += 1;
+        self.count = Some(self.total() + 1);
         self.entries.push(at);
         let time = latest(f.entry(at));
         if self.oldest.is_none() || time.is_some() && time < self.oldest { self.oldest = time; }
@@ -77,7 +79,7 @@ impl Note {
         let ids = self.entries.iter().take(f.refs).map(|at| s(f.text(f.entry(*at).id))).collect();
         let mut row = vec![("kind", s(self.kind)), ("side", word(self.side)), ("line", word(self.line)),
             ("subject", match &self.subject { Some(t) => s(t), None => J::Null }), ("unit", if self.amount.is_none() { J::Null } else { s(&self.unit) }), ("amount", number(self.amount)),
-            ("of", number(self.of)), ("count", big(self.count)), ("oldestMs", clock(self.oldest)), ("needs", word(self.needs)), ("entries", J::Arr(ids))];
+            ("of", number(self.of)), ("count", number(self.count)), ("oldestMs", clock(self.oldest)), ("needs", word(self.needs)), ("entries", J::Arr(ids))];
         row.extend(self.more);
         obj(row)
     }
@@ -169,10 +171,10 @@ fn counted(scene: &Scene, counts: &Counts) -> Vec<Note> {
             match (&spot.last, spot.late) {
                 (Some(c), _) => note.seen(f, c.entry),
                 (None, Some(at)) => note.seen(f, at),
-                _ => note.count += 1,
+                _ => note.count = Some(note.total() + 1),
             }
         }
-        if note.count > 0 { out.push(note); }
+        if note.total() > 0 { out.push(note); }
     }
     out
 }
@@ -208,7 +210,7 @@ fn promised(scene: &Scene, opens: &[Open]) -> Vec<Note> {
         if o.wrong {
             let note = wrong.entry(f.rank(c.unit)).or_insert_with(|| Note::new("wrong-side").unit(f.text(c.unit)).amount(0).needs("a claim or a debt on its own side"));
             note.amount = Some(note.amount.unwrap_or(0) + o.amount);
-            note.count += 1;
+            note.count = Some(note.total() + 1);
             note.entries.extend(o.pieces.iter().copied());
         }
         if o.kind != PROMISED { continue; }
@@ -217,7 +219,7 @@ fn promised(scene: &Scene, opens: &[Open]) -> Vec<Note> {
         let note = sums.entry((f.rank(c.account), f.rank(c.unit))).or_insert_with(|| Note::new(if claim { "insurance-claims" } else { "commitments" })
             .about(account).unit(f.text(c.unit)).amount(0).needs(if claim { "payment or refusal" } else { "delivery, payment or cancellation" }));
         note.amount = Some(note.amount.unwrap_or(0) + if o.wrong { -o.amount } else { o.amount });
-        note.count += 1;
+        note.count = Some(note.total() + 1);
         note.entries.extend(o.pieces.iter().copied());
         if note.oldest.is_none() || o.since.is_some() && o.since < note.oldest { note.oldest = o.since; }
     }
@@ -276,27 +278,31 @@ fn tax_line() -> usize { CHART.iter().position(|c| c.line == "tax").unwrap_or(CH
 fn corrected(scene: &Scene, past: Option<&Past>) -> Vec<Note> {
     let f = scene.f;
     let p = match past { Some(p) => p, None => return Vec::new() };
-    let mut sums: BTreeMap<(usize, u32), (Amount, i128)> = BTreeMap::new();
+    let gained = CHART.len();
+    let mut sums: BTreeMap<usize, (Amount, i128)> = BTreeMap::new();
     for at in 0..f.order.len() {
         if !p.now.visible(at) || p.then.visible(at) { continue; }
         let method = f.text(f.entry(at).kind) == METHOD;
         for m in &f.entry(at).moves {
             for (cell, delta) in ends(m) {
                 let class = f.class(cell);
-                let financial = matches!(class.element, Element::Asset | Element::Liability | Element::Equity) || earning(class) && p.now.during(at);
-                if !financial { continue; }
-                let amount = natural(class.element, delta);
-                let row = sums.entry((first(class), f.rank(f.cell(cell).unit))).or_insert_with(|| (Amount::new(), 0));
-                row.0.add(f, at, m.basis, amount);
-                if method { row.1 += amount; }
+                let mut add = |line: usize, amount: i128| {
+                    let row = sums.entry(line).or_insert_with(|| (Amount::new(), 0));
+                    row.0.add(f, at, m.basis, amount);
+                    if method { row.1 += amount; }
+                };
+                if earning(class) {
+                    add(gained, -delta);
+                    if p.now.during(at) { add(first(class), natural(class.element, delta)); }
+                } else if matches!(class.element, Element::Asset | Element::Liability | Element::Equity) { add(first(class), natural(class.element, delta)); }
             }
         }
     }
     let mut out = Vec::new();
-    for ((class, _), (amount, method)) in sums {
-        let class = &CHART[class];
+    for (line, (amount, method)) in sums {
         if amount.sum == 0 && amount.trail.total() == 0 { continue; }
-        let mut note = Note::new("correction").side(element(class.element)).line(class.line).amount(amount.sum).count(amount.trail.total())
+        let (side, line) = if line == gained { ("equity", "result") } else { (element(CHART[line].element), CHART[line].line) };
+        let mut note = Note::new("correction").side(side).line(line).amount(amount.sum).count(amount.trail.total())
             .needs("a word on why it was late").with("method", big(method));
         note.entries = amount.trail.kept(f.refs);
         out.push(note);
@@ -316,7 +322,7 @@ fn clocks(scene: &Scene) -> Vec<Note> {
             let hit = match side { "all" => blank, "effective" => !blank && e.effective.is_none(), "observed" => !blank && e.observed.is_none(), _ => !blank && e.admitted.is_none() };
             if hit && (blank || now.visible(at)) { note.seen(f, at); }
         }
-        if note.count > 0 { out.push(note); }
+        if note.total() > 0 { out.push(note); }
     }
     out
 }
@@ -332,7 +338,7 @@ fn outside(scene: &Scene) -> Vec<Note> {
         if latest(f.entry(at)).unwrap_or(0) > now.period.to { after.seen(f, at); } else { unseen.seen(f, at); }
     }
     let same = Note::new("repeated-lines").count(f.j.repeats as i128).needs("nothing, each was read once");
-    [twice, after, unseen, same].into_iter().filter(|n| n.count > 0).collect()
+    [twice, after, unseen, same].into_iter().filter(|n| n.total() > 0).collect()
 }
 
 fn gaps(scene: &Scene, papers: &Papers) -> Vec<Note> {

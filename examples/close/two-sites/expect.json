@@ -1,0 +1,21 @@
+{
+ "journal": "journal.ndjson",
+ "values": {
+  "status": "provisional",
+  "values/plate/units": "20",
+  "values/plate/reachable": "10",
+  "values/plate/proceeds": "2000",
+  "values/plate/unmatched": "10",
+  "values/plate/impairment": "0",
+  "values/relic/proceeds": "1200",
+  "values/relic/impairment": "400",
+  "result/net": "0",
+  "position/stock/closing": "3600",
+  "doubts/impairment-indicated|-|relic|-/amount": "400",
+  "doubts/impairment-indicated|-|relic|-/material": true,
+  "verdicts/earned/low": "-400",
+  "verdicts/earned/high": "0",
+  "verdicts/earned/answer": "even",
+  "verdicts/earned/atLow": "no"
+ }
+}

@@ -1,0 +1,122 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "0",
+  "toMs": "432000000",
+  "knownByMs": "432000000"
+ },
+ "prior": null,
+ "pools": "place",
+ "materiality": "10000",
+ "purposes": [
+  {
+   "id": "aurora-station",
+   "parent": null,
+   "title": "aurora-station",
+   "level": "initiative",
+   "aim": "earn",
+   "goals": [
+    {
+     "metric": "guests",
+     "amount": "6"
+    },
+    {
+     "metric": "friends",
+     "amount": "2"
+    }
+   ],
+   "revisions": []
+  },
+  {
+   "id": "guest-water",
+   "parent": "aurora-station",
+   "title": "guest-water",
+   "level": "standing",
+   "aim": "serve",
+   "goals": [
+    {
+     "metric": "guests",
+     "amount": "4"
+    }
+   ],
+   "revisions": []
+  },
+  {
+   "id": "borealis-run",
+   "parent": "aurora-station",
+   "title": "borealis-run",
+   "level": "order",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  }
+ ],
+ "places": [
+  {
+   "id": "aurora",
+   "parent": "system-1",
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": "system-1",
+   "kind": "station"
+  },
+  {
+   "id": "system-1",
+   "parent": null,
+   "kind": "system"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  },
+  {
+   "id": "lane",
+   "parent": null,
+   "kind": "lane"
+  }
+ ],
+ "parties": [
+  {
+   "id": "guests",
+   "kind": "autonomous"
+  },
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "pilot-1",
+   "kind": "member"
+  }
+ ],
+ "uses": [],
+ "quotes": [],
+ "baseline": null,
+ "public": {
+  "subjects": [
+   {
+    "id": "faction:lantern"
+   },
+   {
+    "id": "player:pilot-2",
+    "actor": "pilot-2"
+   },
+   {
+    "id": "station:aurora",
+    "place": "aurora"
+   },
+   {
+    "id": "player:pilot-9",
+    "actor": "pilot-9"
+   }
+  ]
+ }
+}

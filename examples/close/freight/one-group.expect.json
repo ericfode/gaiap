@@ -1,0 +1,19 @@
+{
+ "journal": "one-group.journal.ndjson",
+ "values": {
+  "position/stock/closing": "6800",
+  "result/net": "0",
+  "position/cash/closing": "21200",
+  "position/receivables/closing": null,
+  "cash/operating|stock/amount": "-800",
+  "liquidity/operating": "-800",
+  "funds/free|treasury-foundry|-/moved": "8200",
+  "funds/free|treasury-aurora|-/moved": "-9000",
+  "resources/plate|aurora/cost": "6800",
+  "resources/plate|aurora/value/added": "800",
+  "resources/plate|aurora/value/moved": "6000",
+  "resources/plate|foundry/moved": "-6",
+  "resources/plate|aurora/moved": "6",
+  "public/trades_completed|faction:lantern/amount": "0"
+ }
+}

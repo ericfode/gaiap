@@ -139,8 +139,10 @@ impl Board {
             let goal = match row.goal { Some(goal) if row.recorded() || row.told() != 0 => goal, _ => continue };
             board.goals.insert(i, verdicts.len());
             let id = &scene.purposes.tree.ids[row.node];
-            verdicts.push(Verdict::new(format!("reached:{id}:{}", row.metric), "Is the goal reached?", &format!("metric:{}", row.metric), row.measure())
-                .about(id).at_least(goal as i128));
+            let mut verdict = Verdict::new(format!("reached:{id}:{}", row.metric), "Is the goal reached?", &format!("metric:{}", row.metric), row.measure())
+                .about(id).at_least(goal as i128);
+            verdict.timed = row.standing;
+            verdicts.push(verdict);
         }
         for at in &scene.goods.order {
             let pile = &scene.goods.piles[*at];
