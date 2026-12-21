@@ -1,0 +1,363 @@
+use std::collections::BTreeMap;
+use ledger::chart::{CHART, Element};
+use ledger::model::Basis;
+use ledger::write::{big, clock};
+use wire::{J, R, obj, s};
+use crate::board::Scene;
+use crate::counts::Counts;
+use crate::cuts::Cut;
+use crate::doubts::{repeats, roots};
+use crate::equity::earning;
+use crate::frame::{Amount, BARE, Frame, Stage, Trail, ends, latest, natural, weak};
+use crate::lines::{Lines, Past, element, first};
+use crate::open::{Open, PROMISED};
+use crate::values::Worth;
+
+pub const CLAIMS: &str = "memo:committed:claim";
+
+pub struct Note {
+    kind: &'static str,
+    side: Option<&'static str>,
+    line: Option<&'static str>,
+    subject: Option<String>,
+    unit: String,
+    amount: Option<i128>,
+    of: Option<i128>,
+    count: i128,
+    oldest: Option<u64>,
+    needs: Option<&'static str>,
+    entries: Vec<usize>,
+    more: Vec<(&'static str, J)>,
+}
+
+pub struct Papers<'c, 'd> {
+    pub lines: Vec<&'c Lines>,
+    pub counts: &'c Counts,
+    pub opens: &'c [Open],
+    pub parties: &'c Cut,
+    pub worths: &'c [Worth<'d>],
+    pub past: Option<&'c Past>,
+}
+
+impl Note {
+    fn new(kind: &'static str) -> Note {
+        Note { kind, side: None, line: None, subject: None, unit: "cr".to_string(), amount: None, of: None, count: 0, oldest: None, needs: None,
+            entries: Vec::new(), more: Vec::new() }
+    }
+
+    fn side(mut self, side: &'static str) -> Note { self.side = Some(side); self }
+
+    fn line(mut self, line: &'static str) -> Note { self.line = Some(line); self }
+
+    fn about(mut self, subject: &str) -> Note { self.subject = Some(subject.to_string()); self }
+
+    fn unit(mut self, unit: &str) -> Note { self.unit = unit.to_string(); self }
+
+    fn amount(mut self, amount: i128) -> Note { self.amount = Some(amount); self }
+
+    fn of(mut self, of: i128) -> Note { self.of = Some(of); self }
+
+    fn count(mut self, count: i128) -> Note { self.count = count; self }
+
+    fn needs(mut self, needs: &'static str) -> Note { self.needs = Some(needs); self }
+
+    fn with(mut self, key: &'static str, value: J) -> Note { self.more.push((key, value)); self }
+
+    fn seen(&mut self, f: &Frame, at: usize) {
+        self.count += 1;
+        self.entries.push(at);
+        let time = latest(f.entry(at));
+        if self.oldest.is_none() || time.is_some() && time < self.oldest { self.oldest = time; }
+    }
+
+    fn show(self, f: &Frame) -> J {
+        let word = |text: Option<&str>| match text { Some(t) => s(t), None => J::Null };
+        let number = |v: Option<i128>| match v { Some(v) => big(v), None => J::Null };
+        let ids = self.entries.iter().take(f.refs).map(|at| s(f.text(f.entry(*at).id))).collect();
+        let mut row = vec![("kind", s(self.kind)), ("side", word(self.side)), ("line", word(self.line)),
+            ("subject", match &self.subject { Some(t) => s(t), None => J::Null }), ("unit", if self.amount.is_none() { J::Null } else { s(&self.unit) }), ("amount", number(self.amount)),
+            ("of", number(self.of)), ("count", big(self.count)), ("oldestMs", clock(self.oldest)), ("needs", word(self.needs)), ("entries", J::Arr(ids))];
+        row.extend(self.more);
+        obj(row)
+    }
+}
+
+pub fn rows(scene: &Scene, papers: &Papers) -> R<Vec<J>> {
+    let f = scene.f;
+    let mut notes = Vec::new();
+    notes.extend(unidentified(scene)?);
+    notes.extend(unexplained(scene));
+    notes.extend(counted(scene, papers.counts));
+    notes.extend(soft(f, papers));
+    notes.extend(promised(scene, papers.opens));
+    notes.extend(concentrated(scene, papers.parties));
+    notes.extend(related(f, papers.parties));
+    notes.push(tax(scene));
+    notes.extend(corrected(scene, papers.past));
+    notes.extend(clocks(scene));
+    notes.extend(outside(scene));
+    notes.extend(gaps(scene, papers));
+    notes.push(Note::new("not-reported").line("replacement").count(1).needs("the replacement and growth schedule"));
+    Ok(notes.into_iter().map(|n| n.show(f)).collect())
+}
+
+fn unidentified(scene: &Scene) -> R<Vec<Note>> {
+    let (f, now) = (scene.f, scene.now);
+    let mut sums = [[0i128; 3]; 2];
+    for at in 0..f.order.len() {
+        if !now.visible(at) { continue; }
+        for m in &f.entry(at).moves {
+            let root = f.cleared(m)?;
+            let first = root.unwrap_or(m);
+            if f.open(first.from as usize) == f.open(first.to as usize) { continue; }
+            let side = &mut sums[if f.open(first.from as usize) { 0 } else { 1 }];
+            let amount = m.amount as i128;
+            match (root.is_some(), now.during(at)) {
+                (false, false) => side[0] += amount,
+                (true, false) => side[0] -= amount,
+                (false, true) => side[1] += amount,
+                (true, true) => side[2] += amount,
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (i, side) in ["in", "out"].iter().enumerate() {
+        let [opening, arisen, identified] = sums[i];
+        if opening == 0 && arisen == 0 && identified == 0 { continue; }
+        let mut note = Note::new("unidentified").side(side).line("unidentified").amount(opening + arisen - identified)
+            .needs("the receipt, or who was on the other side and why")
+            .with("opening", big(opening)).with("arisen", big(arisen)).with("identified", big(identified));
+        for root in roots(scene) {
+            if f.open(f.entry(root.at).moves[root.index].from as usize) == (i == 0) { note.seen(f, root.at); }
+        }
+        out.push(note);
+    }
+    Ok(out)
+}
+
+fn unexplained(scene: &Scene) -> Vec<Note> {
+    let (f, now) = (scene.f, scene.now);
+    let mut sums: BTreeMap<(u32, bool), Note> = BTreeMap::new();
+    for at in 0..f.order.len() {
+        if !now.during(at) { continue; }
+        for m in &f.entry(at).moves {
+            for (cell, delta) in ends(m) {
+                let gained = f.class(cell).code == "in:found";
+                if !gained && f.class(cell).code != "out:missing" { continue; }
+                let unit = f.text(f.cell(cell).unit);
+                let note = sums.entry((f.rank(f.cell(cell).unit), !gained)).or_insert_with(|| Note::new("unexplained-goods")
+                    .side(if gained { "in" } else { "out" }).about(&unit[5..]).unit(unit).amount(0).needs("what happened to the goods"));
+                note.amount = Some(note.amount.unwrap_or(0) + if gained { -delta } else { delta });
+                if note.entries.last() != Some(&at) { note.seen(f, at); }
+            }
+        }
+    }
+    sums.into_values().collect()
+}
+
+fn counted(scene: &Scene, counts: &Counts) -> Vec<Note> {
+    let f = scene.f;
+    let mut out = Vec::new();
+    for (state, needs) in [("missing", "a first count"), ("late", "a count that was known by the cutoff"), ("old", "a count inside the period"),
+        ("open", "an entry for the difference"), ("differs", "the cause of the difference")] {
+        let mut note = Note::new("count").side(state).amount(0).needs(needs);
+        for spot in &counts.spots {
+            if spot.state() != state || spot.closing == 0 && spot.last.is_none() && spot.late.is_none() { continue; }
+            let cost = if f.free(spot.cells[0]) { spot.closing } else { scene.goods.piles[scene.goods.of[spot.cells[0]]].cost.closing };
+            note.amount = Some(note.amount.unwrap_or(0) + cost.abs());
+            match (&spot.last, spot.late) {
+                (Some(c), _) => note.seen(f, c.entry),
+                (None, Some(at)) => note.seen(f, at),
+                _ => note.count += 1,
+            }
+        }
+        if note.count > 0 { out.push(note); }
+    }
+    out
+}
+
+fn soft(f: &Frame, papers: &Papers) -> Vec<Note> {
+    let mut out = Vec::new();
+    for lines in &papers.lines {
+        for line in &lines.lines {
+            let a = &line.amount;
+            let mut add = |kind: &'static str, trail: &Trail, amount: i128, needs: &'static str| {
+                if trail.total() == 0 { return; }
+                let mut note = Note::new(kind).side(element(line.class.element)).line(line.class.line).unit(f.text(line.unit)).amount(amount).of(a.sum)
+                    .count(trail.total()).needs(needs);
+                note.entries = trail.kept(f.refs);
+                out.push(note);
+            };
+            for (basis, kind, needs) in [(Basis::Estimated, "estimated", "the method behind the estimate"),
+                (Basis::Asserted, "asserted", "a game record in place of the statement"), (Basis::Unexplained, "unexplained", "the cause")] {
+                if let Some(i) = weak(basis) { add(kind, &a.soft[i], a.basis[basis as usize], needs); }
+            }
+            add("no-evidence", &a.soft[BARE], a.sum - a.evidenced, "a record for each entry");
+        }
+    }
+    out
+}
+
+fn promised(scene: &Scene, opens: &[Open]) -> Vec<Note> {
+    let f = scene.f;
+    let mut sums: BTreeMap<(u32, u32), Note> = BTreeMap::new();
+    let mut wrong: BTreeMap<u32, Note> = BTreeMap::new();
+    for o in opens {
+        let c = f.cell(o.cell);
+        if o.wrong {
+            let note = wrong.entry(f.rank(c.unit)).or_insert_with(|| Note::new("wrong-side").unit(f.text(c.unit)).amount(0).needs("a claim or a debt on its own side"));
+            note.amount = Some(note.amount.unwrap_or(0) + o.amount);
+            note.count += 1;
+            note.entries.extend(o.pieces.iter().copied());
+        }
+        if o.kind != PROMISED { continue; }
+        let account = f.text(c.account);
+        let claim = account == CLAIMS || account.starts_with(CLAIMS) && account[CLAIMS.len()..].starts_with(':');
+        let note = sums.entry((f.rank(c.account), f.rank(c.unit))).or_insert_with(|| Note::new(if claim { "insurance-claims" } else { "commitments" })
+            .about(account).unit(f.text(c.unit)).amount(0).needs(if claim { "payment or refusal" } else { "delivery, payment or cancellation" }));
+        note.amount = Some(note.amount.unwrap_or(0) + if o.wrong { -o.amount } else { o.amount });
+        note.count += 1;
+        note.entries.extend(o.pieces.iter().copied());
+        if note.oldest.is_none() || o.since.is_some() && o.since < note.oldest { note.oldest = o.since; }
+    }
+    sums.into_values().chain(wrong.into_values()).collect()
+}
+
+fn concentrated(scene: &Scene, parties: &Cut) -> Vec<Note> {
+    let mut out = Vec::new();
+    let mut heavy = |side: &'static str, cut: &Cut, weigh: &dyn Fn(usize) -> i128| {
+        let total: i128 = (0..cut.parts.len()).map(|i| weigh(i)).filter(|v| *v > 0).sum();
+        for i in 0..cut.tree.ids.len() {
+            let own = weigh(i);
+            if own > 0 && own * 10 >= total { out.push(Note::new("concentration").side(side).about(&cut.tree.ids[i]).amount(own).of(total)); }
+        }
+    };
+    heavy("revenue-by-party", parties, &|i| parties.parts[i].revenue);
+    heavy("owed-to-us-by-party", parties, &|i| parties.parts[i].ours);
+    heavy("owed-by-us-by-party", parties, &|i| parties.parts[i].theirs);
+    heavy("revenue-by-place", scene.places, &|i| scene.places.parts[i].direct_revenue);
+    heavy("held-by-place", scene.places, &|i| scene.places.parts[i].direct_holds);
+    out
+}
+
+fn related(f: &Frame, parties: &Cut) -> Vec<Note> {
+    let mut out = Vec::new();
+    for i in 0..parties.tree.known {
+        let part = &parties.parts[i];
+        let side = match f.p.parties[i].kind.as_str() { "self" => "self", "member" => "member", "related" => "related", "authority" => "authority", _ => continue };
+        if part.revenue == 0 && part.cost == 0 && part.ours == 0 && part.theirs == 0 && part.tied == 0 { continue; }
+        out.push(Note::new("related-party").side(side).about(&parties.tree.ids[i]).amount(part.net()).count(part.trail.total())
+            .with("revenue", big(part.revenue)).with("cost", big(part.cost)).with("owedToUs", big(part.ours)).with("owedByUs", big(part.theirs))
+            .with("tied", big(part.tied)));
+    }
+    out
+}
+
+fn tax(scene: &Scene) -> Note {
+    let (f, now) = (scene.f, scene.now);
+    let (mut charged, mut net, mut opening, mut closing) = (0, 0, 0, 0);
+    for cell in 0..f.j.cells.len() {
+        let class = f.class(cell);
+        if earning(class) { net -= now.turnover(cell); }
+        if class.line == "tax" { charged += now.turnover(cell); }
+        if class.line == "tax-due" {
+            opening -= now.opening[cell];
+            closing -= now.closing(cell);
+        }
+    }
+    let paid = match now.by_line.get(&(ledger::chart::Activity::Operating, tax_line())) { Some(flow) => -flow.amount.sum, None => 0 };
+    Note::new("tax").line("tax").amount(charged).of(net + charged).needs("the taxable result by authority")
+        .with("bookResult", big(net + charged)).with("taxable", J::Null).with("paidDirect", big(paid)).with("dueOpening", big(opening)).with("dueClosing", big(closing))
+}
+
+fn tax_line() -> usize { CHART.iter().position(|c| c.line == "tax").unwrap_or(CHART.len()) }
+
+fn corrected(scene: &Scene, past: Option<&Past>) -> Vec<Note> {
+    let f = scene.f;
+    let p = match past { Some(p) => p, None => return Vec::new() };
+    let mut sums: BTreeMap<(usize, u32), Amount> = BTreeMap::new();
+    for at in 0..f.order.len() {
+        if !p.now.visible(at) || p.then.visible(at) { continue; }
+        for m in &f.entry(at).moves {
+            for (cell, delta) in ends(m) {
+                let class = f.class(cell);
+                let financial = matches!(class.element, Element::Asset | Element::Liability | Element::Equity) || earning(class) && p.now.during(at);
+                if !financial { continue; }
+                sums.entry((first(class), f.rank(f.cell(cell).unit))).or_insert_with(Amount::new).add(f, at, m.basis, natural(class.element, delta));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for ((class, _), amount) in sums {
+        let class = &CHART[class];
+        if amount.sum == 0 && amount.trail.total() == 0 { continue; }
+        let mut note = Note::new("correction").side(element(class.element)).line(class.line).amount(amount.sum).count(amount.trail.total())
+            .needs("a word on why it was late");
+        note.entries = amount.trail.kept(f.refs);
+        out.push(note);
+    }
+    out
+}
+
+fn clocks(scene: &Scene) -> Vec<Note> {
+    let (f, now) = (scene.f, scene.now);
+    let mut out = Vec::new();
+    for (side, needs) in [("all", "any clock at all, these entries are left out"), ("effective", "the time it took effect"),
+        ("observed", "the time it was seen"), ("admitted", "the time it entered the books")] {
+        let mut note = Note::new("clock-missing").side(side).needs(needs);
+        for at in 0..f.order.len() {
+            let e = f.entry(at);
+            let blank = latest(e).is_none();
+            let hit = match side { "all" => blank, "effective" => !blank && e.effective.is_none(), "observed" => !blank && e.observed.is_none(), _ => !blank && e.admitted.is_none() };
+            if hit && (blank || now.visible(at)) { note.seen(f, at); }
+        }
+        if note.count > 0 { out.push(note); }
+    }
+    out
+}
+
+fn outside(scene: &Scene) -> Vec<Note> {
+    let (f, now) = (scene.f, scene.now);
+    let mut twice = Note::new("suspected-repeat").needs("proof that these are two events and not one");
+    for (later, _) in repeats(scene) { twice.seen(f, later); }
+    let mut after = Note::new("after-the-period").needs("nothing, the next report holds these");
+    let mut unseen = Note::new("known-later").needs("a later report, these arrived after the cutoff");
+    for at in 0..f.order.len() {
+        if now.stages[at] != Stage::Hidden { continue; }
+        if latest(f.entry(at)).unwrap_or(0) > now.period.to { after.seen(f, at); } else { unseen.seen(f, at); }
+    }
+    let same = Note::new("repeated-lines").count(f.j.repeats as i128).needs("nothing, each was read once");
+    [twice, after, unseen, same].into_iter().filter(|n| n.count > 0).collect()
+}
+
+fn gaps(scene: &Scene, papers: &Papers) -> Vec<Note> {
+    let f = scene.f;
+    let mut out = Vec::new();
+    let mut gap = |side: &'static str, names: Vec<String>, needs: &'static str| {
+        if names.is_empty() { return; }
+        let shown = names.iter().take(f.refs).map(|n| s(n)).collect();
+        out.push(Note::new("policy-gap").side(side).count(names.len() as i128).needs(needs).with("names", J::Arr(shown)));
+    };
+    for (side, cut) in [("purpose-not-listed", scene.purposes), ("place-not-listed", scene.places), ("party-not-listed", papers.parties)] {
+        gap(side, cut.tree.ids[cut.tree.known..].to_vec(), "a row in the policy");
+    }
+    gap("purpose-without-goal", (0..scene.purposes.tree.known).filter(|i| f.p.purposes[*i].goals.is_empty() && f.p.purposes[*i].aim != "earn")
+        .map(|i| scene.purposes.tree.ids[i].clone()).collect(), "a goal in native units");
+    gap("goal-without-result", scene.outcomes.order().into_iter().map(|i| &scene.outcomes.rows[i]).filter(|r| r.state() == "unknown")
+        .map(|r| format!("{}:{}", scene.purposes.tree.ids[r.node], r.metric)).collect(), "a recorded result");
+    let mut unused = Vec::new();
+    for at in &scene.goods.order {
+        let pile = &scene.goods.piles[*at];
+        let name = pile.name(f);
+        if pile.closing > 0 && f.usage(name, f.text(pile.place)).is_none() { unused.push(format!("{name}:{}", f.text(pile.place))); }
+    }
+    gap("stock-without-use", unused, "a designation, supply or sale");
+    gap("sale-stock-without-bid", papers.worths.iter().filter(|w| w.sale > 0 && w.bids.is_empty()).map(|w| w.item.clone()).collect(), "a quote, no write-down was tested");
+    gap("bid-without-depth", papers.worths.iter().filter(|w| w.vague > 0).map(|w| w.item.clone()).collect(), "the units each bid takes");
+    let mut missing = |absent: bool, side: &'static str, needs: &'static str| if absent { gap(side, vec!["policy".to_string()], needs); };
+    missing(f.p.materiality == 0, "no-materiality", "an amount, until then every open item is material");
+    missing(f.p.baseline.is_null(), "no-baseline", "the service to maintain");
+    missing(f.p.public.is_null(), "no-public-subjects", "who the public counters belong to");
+    missing(f.p.prior.is_none(), "no-prior", "the period and cutoff of the report before");
+    out
+}

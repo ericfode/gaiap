@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use ledger::chart::{CHART, Class, Element};
 use ledger::model::{BASES, Basis, Cell, Dims, Entry, Journal, Move, NONE, Sym};
 use ledger::policy::{Period, Policy};
@@ -14,6 +15,7 @@ pub struct Frame<'a> {
     pub rows: usize,
     pub order: Vec<u32>,
     rank: Vec<u32>,
+    uses: BTreeMap<(&'a str, &'a str), &'a str>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,7 +28,7 @@ pub enum Stage {
 
 #[derive(Clone)]
 pub struct Trail {
-    pub count: u64,
+    count: u64,
     at: u32,
     moved: i128,
     kept: Vec<(u128, u32)>,
@@ -38,7 +40,10 @@ pub struct Amount {
     pub basis: [i128; 6],
     pub evidenced: i128,
     pub trail: Trail,
+    pub soft: [Trail; 4],
 }
+
+pub const BARE: usize = 3;
 
 impl<'a> Frame<'a> {
     pub fn new(j: &'a Journal, p: &'a Policy, refs: usize, rows: usize) -> Frame<'a> {
@@ -48,7 +53,16 @@ impl<'a> Frame<'a> {
             let times = clocks(x).cmp(&clocks(y));
             if times == Ordering::Equal { j.text(x.id).cmp(j.text(y.id)) } else { times }
         });
-        Frame { j, p, refs, rows, order, rank: ranks(j) }
+        let mut uses = BTreeMap::new();
+        for u in &p.uses {
+            let place = match &u.place { Some(place) => place.as_str(), None => "" };
+            uses.entry((u.item.as_str(), place)).or_insert(u.designation.as_str());
+        }
+        Frame { j, p, refs, rows, order, rank: ranks(j), uses }
+    }
+
+    pub fn usage(&self, item: &str, place: &str) -> Option<&'a str> {
+        self.uses.get(&(item, place)).or_else(|| self.uses.get(&(item, ""))).copied()
     }
 
     pub fn entry(&self, at: usize) -> &'a Entry { &self.j.entries[self.order[at] as usize] }
@@ -139,28 +153,41 @@ impl Trail {
         if self.kept[least].0 < size { self.kept[least] = (size, self.at); }
     }
 
-    pub fn show(&self, f: &Frame) -> [(&'static str, J); 2] {
+    pub fn total(&self) -> i128 { self.count as i128 + (self.moved != 0) as i128 }
+
+    pub fn kept(&self, limit: usize) -> Vec<usize> {
         let mut done = self.clone();
-        done.settle(f.refs);
+        done.settle(limit);
         done.kept.sort_by_key(|k| k.1);
-        let ids = done.kept.iter().map(|k| s(f.text(f.entry(k.1 as usize).id))).collect();
-        [("count", big(done.count as i128)), ("entries", J::Arr(ids))]
+        done.kept.iter().map(|k| k.1 as usize).collect()
+    }
+
+    pub fn show(&self, f: &Frame) -> [(&'static str, J); 2] {
+        let ids = self.kept(f.refs).into_iter().map(|at| s(f.text(f.entry(at).id))).collect();
+        [("count", big(self.total())), ("entries", J::Arr(ids))]
     }
 }
 
 impl Amount {
-    pub fn new() -> Amount { Amount { sum: 0, basis: [0; 6], evidenced: 0, trail: Trail::new() } }
+    pub fn new() -> Amount {
+        Amount { sum: 0, basis: [0; 6], evidenced: 0, trail: Trail::new(), soft: [Trail::new(), Trail::new(), Trail::new(), Trail::new()] }
+    }
 
     pub fn add(&mut self, f: &Frame, at: usize, basis: Basis, signed: i128) {
         self.sum += signed;
-        self.basis[basis as usize] += signed;
-        if !f.entry(at).evidence.is_empty() { self.evidenced += signed; }
+        self.measure(f, at, basis, signed);
+        if f.entry(at).evidence.is_empty() { self.soft[BARE].add(at, signed, f.refs); } else { self.evidenced += signed; }
         self.trail.add(at, signed, f.refs);
     }
 
-    pub fn shift(&mut self, from: Basis, to: Basis, signed: i128) {
-        self.basis[from as usize] -= signed;
-        self.basis[to as usize] += signed;
+    pub fn shift(&mut self, f: &Frame, at: usize, from: Basis, to: Basis, signed: i128) {
+        self.measure(f, at, from, -signed);
+        self.measure(f, at, to, signed);
+    }
+
+    fn measure(&mut self, f: &Frame, at: usize, basis: Basis, signed: i128) {
+        self.basis[basis as usize] += signed;
+        if let Some(i) = weak(basis) { self.soft[i].add(at, signed, f.refs); }
     }
 
     pub fn show(&self, f: &Frame) -> Vec<(&'static str, J)> {
@@ -169,6 +196,10 @@ impl Amount {
         let [count, entries] = self.trail.show(f);
         vec![("basis", obj(bases)), ("evidenced", big(self.evidenced)), count, entries]
     }
+}
+
+pub fn weak(basis: Basis) -> Option<usize> {
+    match basis { Basis::Estimated => Some(0), Basis::Asserted => Some(1), Basis::Unexplained => Some(2), _ => None }
 }
 
 pub fn places(f: &Frame, at: Dims) -> Vec<(&'static str, J)> {

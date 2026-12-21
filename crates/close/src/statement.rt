@@ -1,0 +1,104 @@
+use ledger::chart::Element;
+use ledger::model::Journal;
+use ledger::policy::{Period, Policy, Pools};
+use ledger::write::big;
+use wire::{J, R, obj, s};
+use crate::audit;
+use crate::board::{Board, Scene};
+use crate::books;
+use crate::cash;
+use crate::counts::Counts;
+use crate::cuts::Cut;
+use crate::doubts;
+use crate::equity;
+use crate::frame::{ALL, Frame};
+use crate::goods::{Goods, custody};
+use crate::holders;
+use crate::lines::{Lines, Past};
+use crate::notes;
+use crate::open;
+use crate::outcomes::Outcomes;
+use crate::public;
+use crate::trial;
+use crate::tree::Axis;
+use crate::values;
+use crate::view::View;
+
+pub const FORMAT: &str = "gaiap-statement/1";
+pub const STANDARD: &str = "0.3";
+
+pub struct Source {
+    pub journal: String,
+    pub policy: String,
+}
+
+pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source) -> R<J> {
+    if j.entity != p.entity { return Err(format!("The journal is about {} and the policy about {}", j.entity, p.entity)); }
+    let frame = Frame::new(j, p, refs, rows);
+    let f = &frame;
+    let now = View::new(f, p.period)?;
+    let past = history(f)?;
+    let before = past.as_ref();
+    let position = Lines::gather(f, &now, &[Element::Asset, Element::Liability, Element::Equity], false)?;
+    let performance = Lines::gather(f, &now, &[Element::Revenue, Element::Expense], true)?;
+    let effort = Lines::gather(f, &now, &[Element::Time, Element::Operator], true)?;
+    let counts = Counts::gather(f, &now);
+    let goods = Goods::gather(f, &now);
+    let opens = open::gather(f, &now);
+    let purposes = Cut::new(f, &now, before, Axis::Purpose)?;
+    let places = Cut::new(f, &now, before, Axis::Place)?;
+    let parties = Cut::new(f, &now, before, Axis::Party)?;
+    let outcomes = Outcomes::gather(f, &now, before, &purposes.tree);
+    let worths = values::gather(f, &now, &goods);
+    let scene = Scene { f, now: &now, purposes: &purposes, places: &places, outcomes: &outcomes, goods: &goods };
+    let mut board = Board::new(&scene);
+    let items = doubts::gather(&scene, &mut board, &counts, &worths)?;
+    let papers = notes::Papers { lines: vec![&position, &performance, &effort], counts: &counts, opens: &opens, parties: &parties, worths: &worths, past: before };
+    let mut lines = position.show(f, &now, before);
+    lines.push(equity::accumulated(f, &now, before)?);
+    let body = obj(vec![
+        ("period", stamp(&p.period)), ("prior", match &p.prior { None => J::Null, Some(q) => stamp(q) }), ("rules", rules(f, source)),
+        ("position", J::Arr(lines)), ("performance", J::Arr(performance.show(f, &now, before))), ("result", equity::result(f, &now, before)),
+        ("cash", J::Arr(cash::lines(f, &now, before))), ("liquidity", cash::summary(f, &now, before)),
+        ("funds", J::Arr(cash::funds(f, &now, &position.trails, &counts))), ("equity", J::Arr(equity::rows(f, &now, before)?)),
+        ("resources", J::Arr(goods.show(f, &now, before, &counts))), ("custody", J::Arr(custody(f, &now))), ("values", J::Arr(values::rows(&now, &worths))),
+        ("replacement", restore::schedule(j, p)?), ("outcomes", J::Arr(outcomes.show(f, before, &purposes.tree))),
+        ("purposes", J::Arr(purposes.show(f, before))), ("places", J::Arr(places.show(f, before))), ("parties", J::Arr(parties.show(f, before))),
+        ("effort", J::Arr(effort.show(f, &now, before))), ("instruments", J::Arr(holders::rows(f, &now))),
+        ("open", J::Arr(open::rows(f, &now, &opens))), ("ageing", J::Arr(open::ageing(f, &opens))), ("counts", J::Arr(counts.show(f))),
+        ("public", J::Arr(public::rows(f, &now)?)), ("verdicts", J::Arr(board.verdicts.iter().map(|v| v.show()).collect())),
+        ("doubts", J::Arr(items.iter().enumerate().map(|(i, d)| d.show(&scene, &board, i)).collect())),
+        ("notes", J::Arr(notes::rows(&scene, &papers)?)), ("trial", J::Arr(trial::rows(f, &now))),
+    ]);
+    let mut checks = books::run(f, &now)?;
+    checks.extend(audit::run(&body)?);
+    let shown = J::Arr(checks.iter().map(|c| c.show(refs)).collect());
+    let (status, reasons) = audit::status(&body, &shown)?;
+    let mut out = vec![("format".to_string(), s(FORMAT)), ("entity".to_string(), s(&j.entity)), ("source".to_string(), s(&j.source)), ("epoch".to_string(), s(&j.epoch)),
+        ("status".to_string(), s(status)), ("reasons".to_string(), reasons)];
+    if let J::Obj(rest) = body { out.extend(rest); }
+    out.push(("checks".to_string(), shown));
+    Ok(J::Obj(out))
+}
+
+fn stamp(p: &Period) -> J { obj(vec![("fromMs", big(p.from as i128)), ("toMs", big(p.to as i128)), ("knownByMs", big(p.known as i128))]) }
+
+fn limit(value: usize) -> J { if value == ALL { s("all") } else { big(value as i128) } }
+
+fn rules(f: &Frame, source: &Source) -> J {
+    obj(vec![("standard", s(STANDARD)), ("policy", s(&source.policy)), ("journal", s(&source.journal)), ("entries", big(f.j.entries.len() as i128)),
+        ("repeats", big(f.j.repeats as i128)), ("refs", limit(f.refs)), ("rows", limit(f.rows)),
+        ("pools", s(if f.p.pools == Pools::Place { "place" } else { "entity" })), ("materiality", big(f.p.materiality as i128))])
+}
+
+fn history(f: &Frame) -> R<Option<Past>> {
+    let now = f.p.period;
+    let last = match f.p.prior { None => return Ok(None), Some(q) => q };
+    let same = last.from == now.from && last.to == now.to;
+    if last.known > now.known { return Err("The prior report knew more than this one".to_string()); }
+    if same && last.known == now.known { return Err("The prior report is this report".to_string()); }
+    if !same && last.to > now.from { return Err("The prior period overlaps this period".to_string()); }
+    let then = View::new(f, last)?;
+    let again = View::new(f, Period { from: last.from, to: last.to, known: now.known })?;
+    Ok(Some(Past { then, now: again, same, meets: last.to == now.from }))
+}

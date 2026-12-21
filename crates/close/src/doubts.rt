@@ -1,4 +1,3 @@
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use ledger::model::{Basis, Entry, Move, NONE, Sym};
 use ledger::write::{big, clock, maybe};
@@ -102,13 +101,6 @@ impl Doubt {
         self.shifts.push(Shift { verdict, down, up });
     }
 
-    fn size(&self, verdict: usize) -> Option<i128> {
-        for shift in &self.shifts {
-            if shift.verdict == verdict { return match (shift.down, shift.up) { (Some(a), Some(b)) => Some(a.abs().max(b.abs())), _ => None }; }
-        }
-        Some(0)
-    }
-
     pub fn show(&self, scene: &Scene, board: &Board, at: usize) -> J {
         let f = scene.f;
         let bound = |v: Option<i128>| match v { Some(v) => big(v), None => J::Null };
@@ -141,43 +133,59 @@ pub fn gather(scene: &Scene, board: &mut Board, counts: &Counts, worths: &[Worth
 fn judge(scene: &Scene, board: &Board, doubts: &mut Vec<Doubt>) {
     let floor = scene.f.p.materiality as i128;
     for doubt in doubts.iter_mut() { doubt.large = floor == 0 || doubt.unit == "cr" && doubt.amount >= floor; }
+    let mut touching: Vec<Vec<(usize, usize)>> = board.verdicts.iter().map(|_| Vec::new()).collect();
+    for (i, doubt) in doubts.iter().enumerate() {
+        for (k, shift) in doubt.shifts.iter().enumerate() { touching[shift.verdict].push((i, k)); }
+    }
     for (v, verdict) in board.verdicts.iter().enumerate() {
-        let mut rest: Vec<usize> = Vec::new();
-        for i in 0..doubts.len() {
-            let mut turned = false;
-            let mut touches = false;
-            for shift in &doubts[i].shifts {
-                if shift.verdict != v { continue; }
-                touches = true;
-                turned = verdict.turned(shift.down, shift.up);
+        let mut rest: Vec<(i128, usize, usize)> = Vec::new();
+        let mut total = Reach::new();
+        for (i, k) in &touching[v] {
+            let shift = &doubts[*i].shifts[*k];
+            if verdict.turned(shift.down, shift.up) {
+                doubts[*i].turns.push(v);
+                continue;
             }
-            if turned { doubts[i].turns.push(v); } else if touches { rest.push(i); }
+            total.add(shift, 1);
+            rest.push((shift.size(), *i, *k));
         }
-        rest.sort_by(|a, b| {
-            let by = doubts[*b].size(v).unwrap_or(i128::MAX).cmp(&doubts[*a].size(v).unwrap_or(i128::MAX));
-            if by == Ordering::Equal { a.cmp(b) } else { by }
-        });
-        let mut first = 0;
-        while first < rest.len() {
-            let sums = |items: &[usize]| {
-                let (mut down, mut up) = (Some(0), Some(0));
-                for i in items {
-                    for shift in &doubts[*i].shifts { if shift.verdict == v { (down, up) = (plus(down, shift.down), plus(up, shift.up)); } }
-                }
-                (down, up)
-            };
-            let (down, up) = sums(&rest[first..]);
-            if !verdict.turned(down, up) { break; }
-            let mut last = first + 1;
-            loop {
-                let (down, up) = sums(&rest[first..last]);
-                if last == rest.len() || verdict.turned(down, up) { break; }
-                last += 1;
+        rest.sort_by(|a, b| (b.0, a.1).cmp(&(a.0, b.1)));
+        let mut at = 0;
+        while at < rest.len() && verdict.turned(total.low(), total.high()) {
+            let mut taken = Reach::new();
+            while at < rest.len() && !verdict.turned(taken.low(), taken.high()) {
+                let (_, i, k) = rest[at];
+                total.add(&doubts[i].shifts[k], -1);
+                taken.add(&doubts[i].shifts[k], 1);
+                doubts[i].joint = true;
+                at += 1;
             }
-            for i in &rest[first..last] { doubts[*i].joint = true; }
-            first = last;
         }
     }
+}
+
+struct Reach {
+    down: i128,
+    up: i128,
+    bottomless: i128,
+    topless: i128,
+}
+
+impl Reach {
+    fn new() -> Reach { Reach { down: 0, up: 0, bottomless: 0, topless: 0 } }
+
+    fn add(&mut self, shift: &Shift, sign: i128) {
+        match shift.down { Some(d) => self.down += sign * d, None => self.bottomless += sign }
+        match shift.up { Some(u) => self.up += sign * u, None => self.topless += sign }
+    }
+
+    fn low(&self) -> Option<i128> { if self.bottomless > 0 { None } else { Some(self.down) } }
+
+    fn high(&self) -> Option<i128> { if self.topless > 0 { None } else { Some(self.up) } }
+}
+
+impl Shift {
+    fn size(&self) -> i128 { match (self.down, self.up) { (Some(a), Some(b)) => a.abs().max(b.abs()), _ => i128::MAX } }
 }
 
 fn unidentified(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
@@ -289,7 +297,7 @@ fn unsupported(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
                 if !kind.picks(m) { continue; }
                 for (cell, delta) in ends(m) { board.effect(scene, cell, sign * delta, during, &mut effects); }
             }
-            if kind == Kind::Uncertain { effects.retain(|v, _| board.of_the_period(*v)); }
+            if kind == Kind::Uncertain { effects.retain(|v, _| board.verdicts[*v].timed); }
             let row = groups.entry((kind, f.rank(e.at.purpose))).or_insert_with(|| (e.at.purpose, Group::new()));
             row.1.add(at, latest(e), f.refs, &effects);
         }

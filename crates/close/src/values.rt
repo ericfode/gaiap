@@ -4,7 +4,7 @@ use ledger::policy::Quote;
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::frame::Frame;
-use crate::goods::{Goods, purpose_of_stock};
+use crate::goods::Goods;
 use crate::view::View;
 
 pub struct Bid<'a> {
@@ -60,7 +60,7 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods) -> Vec<Worth<'a>> {
         row.units += pile.closing;
         row.cost += pile.cost.closing;
         for (class, units) in &pile.states { if CHART[*class].code == "held:free" { row.free += units; } }
-        if purpose_of_stock(f, name, f.text(pile.place)) == Some("sale") {
+        if f.usage(name, f.text(pile.place)) == Some("sale") {
             row.sale += pile.closing;
             row.sale_cost += pile.cost.closing;
         }
@@ -111,7 +111,7 @@ impl<'a> Worth<'a> {
     }
 }
 
-pub fn rows(f: &Frame, now: &View, worths: &[Worth]) -> Vec<J> {
+pub fn rows(now: &View, worths: &[Worth]) -> Vec<J> {
     let end = now.period.to;
     let mut out = Vec::new();
     for w in worths {
@@ -125,6 +125,5 @@ pub fn rows(f: &Frame, now: &View, worths: &[Worth]) -> Vec<J> {
             ("proceeds", big(w.proceeds)), ("unmatched", big(w.free - w.reachable)), ("forSale", big(w.sale)), ("forSaleCost", big(w.sale_cost)),
             ("impairment", if w.matched_cost.is_none() { J::Null } else { big(w.shortfall()) }), ("bids", J::Arr(bids)), ("asks", J::Arr(asks))]));
     }
-    let _ = f;
     out
 }

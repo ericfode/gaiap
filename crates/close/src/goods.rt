@@ -182,7 +182,7 @@ impl Goods {
             };
             let name = pile.name(f);
             let mut row = vec![("item", if name.is_empty() { J::Null } else { s(name) }), ("place", maybe(f.j, pile.place)),
-                ("use", designation(f, name, f.text(pile.place))),
+                ("use", match f.usage(name, f.text(pile.place)) { Some(text) => s(text), None => J::Null }),
                 ("opening", big(pile.opening)), ("in", named(Element::In, &pile.ways)), ("out", named(Element::Out, &pile.ways)),
                 ("moved", big(pile.moved)), ("closing", big(pile.closing)), ("states", named(Element::Held, &pile.states))];
             row.extend(if pile.held == usize::MAX { counts.none() } else { counts.brief(pile.held) });
@@ -229,22 +229,6 @@ impl Figures {
 fn none() -> J {
     let zero = Figures { closing: 0, cost: 0, sold: 0, earned: 0, released: 0, unpriced: 0 };
     obj(vec![("then", zero.show()), ("now", zero.show())])
-}
-
-pub fn designation(f: &Frame, item: &str, place: &str) -> J {
-    match purpose_of_stock(f, item, place) { Some(text) => s(text), None => J::Null }
-}
-
-pub fn purpose_of_stock<'a>(f: &Frame<'a>, item: &str, place: &str) -> Option<&'a str> {
-    let mut general = None;
-    for u in &f.p.uses {
-        if u.item != item { continue; }
-        match &u.place {
-            Some(p) => if p.as_str() == place { return Some(u.designation.as_str()); },
-            None => general = Some(u.designation.as_str()),
-        }
-    }
-    general
 }
 
 pub fn custody(f: &Frame, view: &View) -> Vec<J> {

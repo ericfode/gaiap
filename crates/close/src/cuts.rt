@@ -19,6 +19,7 @@ pub struct Part {
     pub now: i128,
     pub holds: i128,
     pub direct_holds: i128,
+    pub direct_revenue: i128,
     pub ours: i128,
     pub theirs: i128,
     pub tied: i128,
@@ -33,7 +34,7 @@ pub struct Cut {
 
 impl Part {
     fn new() -> Part {
-        Part { lines: BTreeMap::new(), revenue: 0, cost: 0, direct: 0, then: 0, now: 0, holds: 0, direct_holds: 0, ours: 0, theirs: 0, tied: 0,
+        Part { lines: BTreeMap::new(), revenue: 0, cost: 0, direct: 0, then: 0, now: 0, holds: 0, direct_holds: 0, direct_revenue: 0, ours: 0, theirs: 0, tied: 0,
             trail: Trail::new(), used: false }
     }
 
@@ -69,7 +70,10 @@ impl Cut {
                         part.then -= p.then.turnover(cell);
                         part.now -= p.now.turnover(cell);
                     }
-                    if *at == direct { part.direct += signed; }
+                    if *at == direct {
+                        part.direct += signed;
+                        if class.element == Element::Revenue { part.direct_revenue += signed; }
+                    }
                 } else if class.element == Element::Asset {
                     part.holds += closing;
                     if *at == direct { part.direct_holds += closing; }

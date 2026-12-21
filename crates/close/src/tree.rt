@@ -18,6 +18,7 @@ pub struct Tree {
     pub ids: Vec<String>,
     pub parents: Vec<usize>,
     pub known: usize,
+    index: BTreeMap<String, usize>,
     of: Vec<usize>,
 }
 
@@ -83,7 +84,7 @@ impl Tree {
             let sym = axis.pick(c.at);
             of.push(if sym.is_none() { ROOT } else { index.get(f.text(sym)).copied().unwrap_or(ROOT) });
         }
-        let tree = Tree { axis, ids, parents, known, of };
+        let tree = Tree { axis, ids, parents, known, index, of };
         tree.acyclic()?;
         Ok(tree)
     }
@@ -92,7 +93,7 @@ impl Tree {
 
     pub fn reach(&self, cell: usize) -> Vec<usize> { if self.of[cell] == ROOT { vec![self.ids.len()] } else { self.up(self.of[cell]) } }
 
-    pub fn find(&self, id: &str) -> usize { self.ids.iter().position(|x| x.as_str() == id).unwrap_or(ROOT) }
+    pub fn find(&self, id: &str) -> usize { self.index.get(id).copied().unwrap_or(ROOT) }
 
     pub fn up(&self, start: usize) -> Vec<usize> {
         let mut out = Vec::new();

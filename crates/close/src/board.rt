@@ -5,7 +5,7 @@ use wire::{J, obj, s};
 use crate::cuts::Cut;
 use crate::equity::{earning, net};
 use crate::frame::Frame;
-use crate::goods::{Goods, purpose_of_stock};
+use crate::goods::Goods;
 use crate::outcomes::{ACHIEVED, Outcomes};
 use crate::view::View;
 
@@ -19,6 +19,7 @@ pub struct Verdict {
     pub value: i128,
     pub bar: i128,
     pub strict: bool,
+    pub timed: bool,
     pub down: Option<i128>,
     pub up: Option<i128>,
     pub doubts: usize,
@@ -47,7 +48,7 @@ pub struct Scene<'a, 'b> {
 
 impl Verdict {
     fn new(id: String, asks: &'static str, unit: &str, value: i128) -> Verdict {
-        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, down: Some(0), up: Some(0), doubts: 0 }
+        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, timed: true, down: Some(0), up: Some(0), doubts: 0 }
     }
 
     fn about(mut self, subject: &str) -> Verdict {
@@ -58,6 +59,11 @@ impl Verdict {
     fn at_least(mut self, bar: i128) -> Verdict {
         self.bar = bar;
         self.strict = false;
+        self
+    }
+
+    fn standing(mut self) -> Verdict {
+        self.timed = false;
         self
     }
 
@@ -111,8 +117,8 @@ impl Board {
         let mut verdicts = vec![
             Verdict::new("earned".to_string(), "Did the period add to net assets?", "cr", sums.total()),
             Verdict::new("repeats".to_string(), "Would it without the one-time items?", "cr", sums.repeatable),
-            Verdict::new("solvent".to_string(), "Are the assets worth at least the debts?", "cr", assets - debts).at_least(0),
-            Verdict::new("pays-debts".to_string(), "Does free cash cover every debt?", "cr", free - debts).at_least(0),
+            Verdict::new("solvent".to_string(), "Are the assets worth at least the debts?", "cr", assets - debts).at_least(0).standing(),
+            Verdict::new("pays-debts".to_string(), "Does free cash cover every debt?", "cr", free - debts).at_least(0).standing(),
         ];
         let mut board = Board { verdicts: Vec::new(), earned: 0, repeats: 1, solvent: 2, debts: 3, purposes: vec![NOWHERE; scene.purposes.parts.len()],
             places: vec![NOWHERE; scene.places.parts.len()], goals: BTreeMap::new(), supplies: BTreeMap::new() };
@@ -139,9 +145,9 @@ impl Board {
         for at in &scene.goods.order {
             let pile = &scene.goods.piles[*at];
             let (item, place) = (pile.name(f), f.text(pile.place));
-            if purpose_of_stock(f, item, place) != Some("supply") || item.is_empty() { continue; }
+            if f.usage(item, place) != Some("supply") || item.is_empty() { continue; }
             board.supplies.insert(*at, verdicts.len());
-            verdicts.push(Verdict::new(format!("in-stock:{item}:{place}"), "Is any of this supply left?", &format!("item:{item}"), pile.closing).about(place).at_least(1));
+            verdicts.push(Verdict::new(format!("in-stock:{item}:{place}"), "Is any of this supply left?", &format!("item:{item}"), pile.closing).about(place).at_least(1).standing());
         }
         board.verdicts = verdicts;
         board
@@ -171,8 +177,6 @@ impl Board {
             }
         }
     }
-
-    pub fn of_the_period(&self, v: usize) -> bool { v != self.solvent && v != self.debts && !self.supplies.values().any(|x| *x == v) }
 
     pub fn named(&self, scene: &Scene, purpose: &str, place: &str) -> Vec<usize> {
         let mut out = vec![self.earned, self.repeats];

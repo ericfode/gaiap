@@ -77,7 +77,7 @@ impl Lines {
                     let (end, signed) = if f.open(r.from as usize) { (r.to as usize, m.amount as i128) } else { (r.from as usize, -(m.amount as i128)) };
                     if of[end] != usize::MAX && !flows {
                         let line = &mut lines[of[end]];
-                        line.amount.shift(r.basis, m.basis, natural(line.class.element, signed));
+                        line.amount.shift(f, at, r.basis, m.basis, natural(line.class.element, signed));
                     }
                 }
             }
