@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 use ledger::chart::{CHART, Element};
-use ledger::model::{NONE, Sym};
+use ledger::model::{Entry, Move, NONE, Sym};
 use ledger::write::{big, maybe};
 use wire::{J, obj, s};
 use crate::counts::{Counts, UNPRICED};
-use crate::frame::{Amount, Frame};
+use crate::frame::{Amount, Frame, ends};
 use crate::lines::Past;
 use crate::view::View;
 
@@ -89,11 +89,10 @@ impl Goods {
         for at in 0..f.order.len() {
             if !view.visible(at) { continue; }
             for m in &f.entry(at).moves {
-                let (from, to, amount) = (m.from as usize, m.to as usize, m.amount as i128);
-                for (cell, delta) in [(from, -amount), (to, amount)] {
+                for (cell, delta) in ends(m) {
                     if f.class(cell).element == Element::Held { goods.piles[goods.of[cell]].amount.add(f, at, m.basis, delta); }
                 }
-                if view.during(at) { goods.roll(f, from, to, amount); }
+                if view.during(at) { goods.roll(f, m.from as usize, m.to as usize, m.amount as i128); }
             }
         }
         goods
@@ -124,6 +123,17 @@ impl Goods {
             self.turn(f, self.of[to], to, amount);
             self.shift(self.of[from], self.of[to], amount);
         }
+    }
+
+    pub fn unsupported(&self, f: &Frame, e: &Entry, m: &Move) -> i128 {
+        let (from, to) = (m.from as usize, m.to as usize);
+        if self.registered {
+            return if f.class(from).code == UNPRICED && f.class(to).code != UNPRICED { m.amount as i128 } else { 0 };
+        }
+        if !matches!(f.class(to).code, "out:sold" | "out:used" | "out:lost" | "out:given") || f.class(from).element != Element::Held { return 0; }
+        let item = &f.text(f.cell(to).unit)[5..];
+        let costed = e.moves.iter().any(|x| stock(f, x.from as usize) && f.text(f.cell(x.from as usize).at.item) == item);
+        if costed { 0 } else { m.amount as i128 }
     }
 
     fn turn(&mut self, f: &Frame, pile: usize, cell: usize, delta: i128) {
@@ -170,9 +180,9 @@ impl Goods {
             let named = |element: Element, map: &BTreeMap<usize, i128>| {
                 obj(ways(element).into_iter().map(|c| (way(c), big(map.get(&c).copied().unwrap_or(0)))).collect())
             };
-            let name = if pile.unit != NONE { s(&f.text(pile.unit)[5..]) } else { maybe(f.j, pile.item) };
-            let used = if pile.unit != NONE { &f.text(pile.unit)[5..] } else { f.text(pile.item) };
-            let mut row = vec![("item", name), ("place", maybe(f.j, pile.place)), ("use", designation(f, used, f.text(pile.place))),
+            let name = pile.name(f);
+            let mut row = vec![("item", if name.is_empty() { J::Null } else { s(name) }), ("place", maybe(f.j, pile.place)),
+                ("use", designation(f, name, f.text(pile.place))),
                 ("opening", big(pile.opening)), ("in", named(Element::In, &pile.ways)), ("out", named(Element::Out, &pile.ways)),
                 ("moved", big(pile.moved)), ("closing", big(pile.closing)), ("states", named(Element::Held, &pile.states))];
             row.extend(if pile.held == usize::MAX { counts.none() } else { counts.brief(pile.held) });
@@ -190,6 +200,8 @@ impl Pile {
         Pile { unit: NONE, item: NONE, place, opening: 0, closing: 0, moved: 0, ways: BTreeMap::new(), states: BTreeMap::new(),
             cost: Cost { opening: 0, added: 0, released: 0, moved: 0, closing: 0 }, amount: Amount::new(), held: usize::MAX }
     }
+
+    pub fn name<'a>(&self, f: &Frame<'a>) -> &'a str { if self.unit != NONE { &f.text(self.unit)[5..] } else { f.text(self.item) } }
 
     fn idle(&self) -> bool {
         let c = &self.cost;
@@ -244,7 +256,7 @@ pub fn custody(f: &Frame, view: &View) -> Vec<J> {
     for at in 0..f.order.len() {
         if !view.visible(at) { continue; }
         for m in &f.entry(at).moves {
-            for (cell, delta) in [(m.from as usize, -(m.amount as i128)), (m.to as usize, m.amount as i128)] {
+            for (cell, delta) in ends(m) {
                 if f.class(cell).code == "held:custody" {
                     trails.entry(cell).or_insert_with(crate::frame::Trail::new).add(at, delta, f.refs);
                 }

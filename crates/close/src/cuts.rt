@@ -1,0 +1,138 @@
+use std::collections::BTreeMap;
+use ledger::chart::{CHART, Element};
+use ledger::write::big;
+use wire::{J, R, obj, s};
+use crate::equity::earning;
+use crate::frame::{Frame, Trail, ends, natural};
+use crate::lines::{Past, first, pair};
+use crate::open::{OURS, THEIRS, kind};
+use crate::tree::{Axis, ROOT, Tree};
+use crate::view::View;
+
+#[derive(Clone)]
+pub struct Part {
+    pub lines: BTreeMap<usize, i128>,
+    pub revenue: i128,
+    pub cost: i128,
+    pub direct: i128,
+    pub then: i128,
+    pub now: i128,
+    pub holds: i128,
+    pub direct_holds: i128,
+    pub ours: i128,
+    pub theirs: i128,
+    pub tied: i128,
+    pub trail: Trail,
+    pub used: bool,
+}
+
+pub struct Cut {
+    pub tree: Tree,
+    pub parts: Vec<Part>,
+}
+
+impl Part {
+    fn new() -> Part {
+        Part { lines: BTreeMap::new(), revenue: 0, cost: 0, direct: 0, then: 0, now: 0, holds: 0, direct_holds: 0, ours: 0, theirs: 0, tied: 0,
+            trail: Trail::new(), used: false }
+    }
+
+    pub fn net(&self) -> i128 { self.revenue - self.cost }
+
+    fn live(&self, axis: Axis) -> bool {
+        self.used || self.then != 0 || self.now != 0 || match axis {
+            Axis::Purpose => false,
+            Axis::Place => self.holds != 0,
+            Axis::Party => self.ours != 0 || self.theirs != 0 || self.tied != 0,
+        }
+    }
+}
+
+impl Cut {
+    pub fn new(f: &Frame, now: &View, past: Option<&Past>, axis: Axis) -> R<Cut> {
+        let tree = Tree::new(f, axis)?;
+        let nobody = tree.ids.len();
+        let mut parts = vec![Part::new(); nobody + 1];
+        for cell in 0..f.j.cells.len() {
+            let class = f.class(cell);
+            let all = tree.reach(cell);
+            let direct = all[0];
+            let signed = -now.turnover(cell);
+            let closing = now.closing(cell);
+            for at in &all {
+                let part = &mut parts[*at];
+                if earning(class) {
+                    if now.debits[cell] != 0 || now.credits[cell] != 0 { part.used = true; }
+                    *part.lines.entry(first(class)).or_insert(0) += signed;
+                    if class.element == Element::Revenue { part.revenue += signed; } else { part.cost -= signed; }
+                    if let Some(p) = past {
+                        part.then -= p.then.turnover(cell);
+                        part.now -= p.now.turnover(cell);
+                    }
+                    if *at == direct { part.direct += signed; }
+                } else if class.element == Element::Asset {
+                    part.holds += closing;
+                    if *at == direct { part.direct_holds += closing; }
+                    if f.held(cell) { part.tied += closing; }
+                }
+                match kind(class) {
+                    Some(OURS) => part.ours += closing,
+                    Some(THEIRS) => part.theirs += natural(class.element, closing),
+                    _ => {}
+                }
+            }
+        }
+        for at in 0..f.order.len() {
+            if !now.during(at) { continue; }
+            for m in &f.entry(at).moves {
+                for (cell, delta) in ends(m) {
+                    if !earning(f.class(cell)) { continue; }
+                    for node in tree.reach(cell) { parts[node].trail.add(at, delta, f.refs); }
+                }
+            }
+        }
+        Ok(Cut { tree, parts })
+    }
+
+    pub fn show(&self, f: &Frame, past: Option<&Past>) -> Vec<J> {
+        let mut out = Vec::new();
+        for (i, part) in self.parts.iter().enumerate() {
+            if i >= self.tree.known && !part.live(self.tree.axis) { continue; }
+            let mut row = self.head(f, i);
+            let mut lines = Vec::new();
+            for (class, amount) in &part.lines {
+                if *amount != 0 { lines.push(obj(vec![("line", s(CHART[*class].line)), ("amount", big(*amount))])); }
+            }
+            row.extend([("lines", J::Arr(lines)), ("revenue", big(part.revenue)), ("cost", big(part.cost)), ("net", big(part.net())),
+                ("direct", big(part.direct))]);
+            match self.tree.axis {
+                Axis::Place => row.extend([("holds", big(part.holds)), ("directHolds", big(part.direct_holds))]),
+                Axis::Party => row.extend([("owedToUs", big(part.ours)), ("owedByUs", big(part.theirs)), ("tied", big(part.tied))]),
+                Axis::Purpose => {}
+            }
+            row.push(("prior", if past.is_none() { J::Null } else { pair(part.then, part.now) }));
+            row.extend(part.trail.show(f));
+            out.push(obj(row));
+        }
+        out
+    }
+
+    fn head(&self, f: &Frame, i: usize) -> Vec<(&'static str, J)> {
+        let nobody = i == self.tree.ids.len();
+        let listed = i < self.tree.known;
+        let id = if nobody { J::Null } else { s(&self.tree.ids[i]) };
+        let up = if nobody || self.tree.parents[i] == ROOT { J::Null } else { s(&self.tree.ids[self.tree.parents[i]]) };
+        let mut row = vec![("id", id)];
+        match self.tree.axis {
+            Axis::Purpose => {
+                row.push(("parent", up));
+                let told = |pick: &dyn Fn(&ledger::policy::Purpose) -> J| if listed { pick(&f.p.purposes[i]) } else { J::Null };
+                row.extend([("title", told(&|p| s(&p.title))), ("level", told(&|p| s(&p.level))), ("aim", told(&|p| s(&p.aim)))]);
+            }
+            Axis::Place => row.extend([("parent", up), ("kind", if listed { s(&f.p.places[i].kind) } else { J::Null })]),
+            Axis::Party => row.push(("kind", if listed { s(&f.p.parties[i].kind) } else { J::Null })),
+        }
+        row.push(("listed", J::Bool(listed)));
+        row
+    }
+}

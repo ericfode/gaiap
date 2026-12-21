@@ -1,0 +1,152 @@
+use std::collections::BTreeMap;
+use ledger::chart::{Class, Element};
+use ledger::model::{NOWHERE, Sym};
+use ledger::write::{big, clock, maybe};
+use wire::{J, obj, s};
+use crate::frame::{Frame, ends, latest, places};
+use crate::lines::top;
+use crate::view::View;
+
+pub const DAY: u64 = 86_400_000;
+
+pub const AGES: [(&str, u64); 5] = [("day", DAY), ("three-days", 3 * DAY), ("week", 7 * DAY), ("month", 30 * DAY), ("older", u64::MAX)];
+
+pub const OURS: &str = "owed-to-us";
+pub const THEIRS: &str = "owed-by-us";
+pub const TIED: &str = "tied-up";
+pub const PROMISED: &str = "promised";
+pub const KEPT: &str = "held-for-others";
+pub const ALLOWED: &str = "allowance";
+
+pub struct Open {
+    pub kind: &'static str,
+    pub cell: usize,
+    pub amount: i128,
+    pub wrong: bool,
+    pub since: Option<u64>,
+    pub ages: [i128; 5],
+    pub pieces: Vec<usize>,
+}
+
+pub fn kind(class: &Class) -> Option<&'static str> {
+    match class.code {
+        "asset:receivable" | "asset:advance" | "asset:lent" => Some(OURS),
+        "asset:allowance" => Some(ALLOWED),
+        "asset:restricted" | "asset:wip" | "held:reserved" | "held:transit" | "held:job" | "held:away" => Some(TIED),
+        "memo:committed" => Some(PROMISED),
+        "held:custody" => Some(KEPT),
+        _ => if class.element == Element::Liability { Some(THEIRS) } else { None },
+    }
+}
+
+fn flip(kind: &'static str) -> &'static str { if kind == OURS { THEIRS } else if kind == THEIRS { OURS } else { kind } }
+
+pub fn gather(f: &Frame, now: &View) -> Vec<Open> {
+    let mut lanes: BTreeMap<usize, Vec<(u32, i128)>> = BTreeMap::new();
+    for at in 0..f.order.len() {
+        if !now.visible(at) { continue; }
+        for m in &f.entry(at).moves {
+            for (cell, delta) in ends(m) {
+                if kind(f.class(cell)).is_none() || now.closing(cell) == 0 { continue; }
+                let lane = lanes.entry(cell).or_insert_with(Vec::new);
+                match lane.last_mut() {
+                    Some(last) if last.0 == at as u32 => last.1 += delta,
+                    _ => lane.push((at as u32, delta)),
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for cell in f.sorted(lanes.keys().copied().collect()) {
+        let normal = match kind(f.class(cell)) { Some(name) => name, None => continue };
+        let closing = now.closing(cell);
+        let wrong = if f.class(cell).element == Element::Liability || normal == ALLOWED { closing > 0 } else { closing < 0 };
+        let mut row = Open { kind: if wrong { flip(normal) } else { normal }, cell, amount: closing.abs(), wrong, since: None,
+            ages: [0; 5], pieces: Vec::new() };
+        let mut rest = closing.abs();
+        if let Some(lane) = lanes.get(&cell) {
+            for (at, delta) in lane.iter().rev() {
+                let added = if closing > 0 { *delta } else { -*delta };
+                if rest == 0 { break; }
+                if added <= 0 { continue; }
+                let part = added.min(rest);
+                rest -= part;
+                row.pieces.push(*at as usize);
+                let time = latest(f.entry(*at as usize));
+                row.since = time;
+                row.ages[bucket(now.period.to, time)] += part;
+            }
+        }
+        row.pieces.reverse();
+        out.push(row);
+    }
+    out
+}
+
+pub fn bucket(end: u64, time: Option<u64>) -> usize {
+    let age = end.saturating_sub(time.unwrap_or(0));
+    for (i, (_, limit)) in AGES.iter().enumerate() { if age < *limit { return i; } }
+    AGES.len() - 1
+}
+
+pub fn age(end: u64, time: Option<u64>) -> J {
+    match time { None => J::Null, Some(t) => big(end.saturating_sub(t) as i128) }
+}
+
+pub fn ids(f: &Frame, pieces: &[usize]) -> [(&'static str, J); 2] {
+    let shown = pieces.iter().take(f.refs).map(|at| s(f.text(f.entry(*at).id))).collect();
+    [("count", big(pieces.len() as i128)), ("entries", J::Arr(shown))]
+}
+
+pub fn rows(f: &Frame, now: &View, opens: &[Open]) -> Vec<J> {
+    let mut groups: BTreeMap<(&str, usize, u32), Vec<usize>> = BTreeMap::new();
+    for (i, o) in opens.iter().enumerate() {
+        groups.entry((o.kind, f.j.classes[o.cell], f.rank(f.cell(o.cell).unit))).or_insert_with(Vec::new).push(i);
+    }
+    let mut out = Vec::new();
+    for ((kind, _, _), members) in groups {
+        let (kept, merged) = top(members, f.rows, |i| opens[i].amount);
+        for i in kept { out.push(show(f, now, &opens[i])); }
+        if merged.is_empty() { continue; }
+        let first = &opens[merged[0]];
+        let mut row = vec![("kind", s(kind)), ("line", s(f.class(first.cell).line)), ("account", J::Null), ("unit", maybe(f.j, f.cell(first.cell).unit))];
+        row.extend(places(f, NOWHERE));
+        for wrong in [false, true] {
+            let part: Vec<usize> = merged.iter().copied().filter(|i| opens[*i].wrong == wrong).collect();
+            if part.is_empty() { continue; }
+            let since = part.iter().filter_map(|i| opens[*i].since).min();
+            let mut row = row.clone();
+            row.extend([("amount", big(part.iter().map(|i| opens[*i].amount).sum::<i128>())), ("wrongSide", J::Bool(wrong)), ("sinceMs", clock(since)),
+                ("ageMs", age(now.period.to, since)), ("count", J::Null), ("entries", J::Arr(Vec::new())), ("merged", big(part.len() as i128))]);
+            out.push(obj(row));
+        }
+    }
+    out
+}
+
+fn show(f: &Frame, now: &View, o: &Open) -> J {
+    let c = f.cell(o.cell);
+    let mut row = vec![("kind", s(o.kind)), ("line", s(f.class(o.cell).line)), ("account", maybe(f.j, c.account)), ("unit", maybe(f.j, c.unit))];
+    row.extend(places(f, c.at));
+    row.extend([("amount", big(o.amount)), ("wrongSide", J::Bool(o.wrong)), ("sinceMs", clock(o.since)), ("ageMs", age(now.period.to, o.since))]);
+    row.extend(ids(f, &o.pieces));
+    obj(row)
+}
+
+pub fn ageing(f: &Frame, opens: &[Open]) -> Vec<J> {
+    let mut sums: BTreeMap<(&str, usize, u32), (Sym, usize, [i128; 5])> = BTreeMap::new();
+    for o in opens {
+        let unit = f.cell(o.cell).unit;
+        let row = sums.entry((o.kind, f.j.classes[o.cell], f.rank(unit))).or_insert((unit, 0, [0; 5]));
+        row.1 += 1;
+        for i in 0..5 { row.2[i] += o.ages[i]; }
+    }
+    let mut out = Vec::new();
+    for ((kind, class, _), (unit, count, ages)) in sums {
+        let line = ledger::chart::CHART[class].line;
+        let spread = AGES.iter().enumerate().map(|(i, (name, _))| (*name, big(ages[i]))).collect();
+        out.push(obj(vec![("kind", s(kind)), ("line", s(line)), ("unit", maybe(f.j, unit)), ("amount", big(ages.iter().sum::<i128>())),
+            ("contracts", big(count as i128)), ("ages", obj(spread))]));
+    }
+    out
+}

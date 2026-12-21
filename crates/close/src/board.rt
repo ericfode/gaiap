@@ -1,0 +1,184 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::cuts::Cut;
+use crate::equity::{earning, net};
+use crate::frame::Frame;
+use crate::goods::{Goods, purpose_of_stock};
+use crate::outcomes::{ACHIEVED, Outcomes};
+use crate::view::View;
+
+pub const NOWHERE: usize = usize::MAX;
+
+pub struct Verdict {
+    pub id: String,
+    pub asks: &'static str,
+    pub subject: Option<String>,
+    pub unit: String,
+    pub value: i128,
+    pub bar: i128,
+    pub strict: bool,
+    pub down: Option<i128>,
+    pub up: Option<i128>,
+    pub doubts: usize,
+}
+
+pub struct Board {
+    pub verdicts: Vec<Verdict>,
+    pub earned: usize,
+    pub repeats: usize,
+    pub solvent: usize,
+    pub debts: usize,
+    pub purposes: Vec<usize>,
+    pub places: Vec<usize>,
+    pub goals: BTreeMap<usize, usize>,
+    pub supplies: BTreeMap<usize, usize>,
+}
+
+pub struct Scene<'a, 'b> {
+    pub f: &'b Frame<'a>,
+    pub now: &'b View,
+    pub purposes: &'b Cut,
+    pub places: &'b Cut,
+    pub outcomes: &'b Outcomes,
+    pub goods: &'b Goods,
+}
+
+impl Verdict {
+    fn new(id: String, asks: &'static str, unit: &str, value: i128) -> Verdict {
+        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, down: Some(0), up: Some(0), doubts: 0 }
+    }
+
+    fn about(mut self, subject: &str) -> Verdict {
+        self.subject = Some(subject.to_string());
+        self
+    }
+
+    fn at_least(mut self, bar: i128) -> Verdict {
+        self.bar = bar;
+        self.strict = false;
+        self
+    }
+
+    pub fn answer(&self, value: Option<i128>) -> &'static str {
+        match value {
+            None => "unknown",
+            Some(v) => if v > self.bar || v == self.bar && !self.strict { "yes" } else if v == self.bar { "even" } else { "no" },
+        }
+    }
+
+    pub fn now(&self) -> &'static str { self.answer(Some(self.value)) }
+
+    pub fn turned(&self, down: Option<i128>, up: Option<i128>) -> bool {
+        let reach = |shift: Option<i128>| shift.map(|d| self.value + d);
+        self.answer(reach(down)) != self.now() || self.answer(reach(up)) != self.now()
+    }
+
+    pub fn shift(&mut self, down: Option<i128>, up: Option<i128>) {
+        self.down = plus(self.down, down);
+        self.up = plus(self.up, up);
+        self.doubts += 1;
+    }
+
+    pub fn show(&self) -> J {
+        let reach = |shift: Option<i128>| shift.map(|d| self.value + d);
+        let bound = |v: Option<i128>| match v { Some(v) => big(v), None => J::Null };
+        let (low, high) = (reach(self.down), reach(self.up));
+        obj(vec![("id", s(&self.id)), ("asks", s(self.asks)), ("subject", match &self.subject { Some(x) => s(x), None => J::Null }), ("unit", s(&self.unit)),
+            ("value", big(self.value)), ("low", bound(low)), ("high", bound(high)), ("bar", big(self.bar)), ("answer", s(self.now())),
+            ("atLow", s(self.answer(low))), ("atHigh", s(self.answer(high))), ("firm", J::Bool(!self.turned(self.down, self.up))),
+            ("doubts", big(self.doubts as i128))])
+    }
+}
+
+pub fn plus(a: Option<i128>, b: Option<i128>) -> Option<i128> { match (a, b) { (Some(x), Some(y)) => Some(x + y), _ => None } }
+
+impl Board {
+    pub fn new(scene: &Scene) -> Board {
+        let (f, now) = (scene.f, scene.now);
+        let sums = net(f, now);
+        let (mut assets, mut debts, mut free) = (0, 0, 0);
+        for cell in 0..f.j.cells.len() {
+            let closing = now.closing(cell);
+            match f.class(cell).element {
+                Element::Asset => assets += closing,
+                Element::Liability => debts -= closing,
+                _ => {}
+            }
+            if f.free(cell) { free += closing; }
+        }
+        let mut verdicts = vec![
+            Verdict::new("earned".to_string(), "Did the period add to net assets?", "cr", sums.total()),
+            Verdict::new("repeats".to_string(), "Would it without the one-time items?", "cr", sums.repeatable),
+            Verdict::new("solvent".to_string(), "Are the assets worth at least the debts?", "cr", assets - debts).at_least(0),
+            Verdict::new("pays-debts".to_string(), "Does free cash cover every debt?", "cr", free - debts).at_least(0),
+        ];
+        let mut board = Board { verdicts: Vec::new(), earned: 0, repeats: 1, solvent: 2, debts: 3, purposes: vec![NOWHERE; scene.purposes.parts.len()],
+            places: vec![NOWHERE; scene.places.parts.len()], goals: BTreeMap::new(), supplies: BTreeMap::new() };
+        for i in 0..scene.purposes.tree.known {
+            if f.p.purposes[i].aim != "earn" { continue; }
+            board.purposes[i] = verdicts.len();
+            let id = &scene.purposes.tree.ids[i];
+            verdicts.push(Verdict::new(format!("pays:purpose:{id}"), "Does this purpose earn more than it costs?", "cr", scene.purposes.parts[i].net()).about(id));
+        }
+        for i in 0..scene.places.tree.known {
+            if scene.places.parts[i].revenue == 0 { continue; }
+            board.places[i] = verdicts.len();
+            let id = &scene.places.tree.ids[i];
+            verdicts.push(Verdict::new(format!("pays:place:{id}"), "Does this place earn more than it costs?", "cr", scene.places.parts[i].net()).about(id));
+        }
+        for i in scene.outcomes.order() {
+            let row = &scene.outcomes.rows[i];
+            let goal = match row.goal { Some(goal) if row.recorded() || row.told() != 0 => goal, _ => continue };
+            board.goals.insert(i, verdicts.len());
+            let id = &scene.purposes.tree.ids[row.node];
+            verdicts.push(Verdict::new(format!("reached:{id}:{}", row.metric), "Is the goal reached?", &format!("metric:{}", row.metric), row.measure())
+                .about(id).at_least(goal as i128));
+        }
+        for at in &scene.goods.order {
+            let pile = &scene.goods.piles[*at];
+            let (item, place) = (pile.name(f), f.text(pile.place));
+            if purpose_of_stock(f, item, place) != Some("supply") || item.is_empty() { continue; }
+            board.supplies.insert(*at, verdicts.len());
+            verdicts.push(Verdict::new(format!("in-stock:{item}:{place}"), "Is any of this supply left?", &format!("item:{item}"), pile.closing).about(place).at_least(1));
+        }
+        board.verdicts = verdicts;
+        board
+    }
+
+    pub fn effect(&self, scene: &Scene, cell: usize, delta: i128, during: bool, out: &mut BTreeMap<usize, i128>) {
+        let f = scene.f;
+        let class = f.class(cell);
+        let mut hit = |verdict: usize, amount: i128| if verdict != NOWHERE { *out.entry(verdict).or_insert(0) += amount; };
+        if earning(class) {
+            if !during { return; }
+            hit(self.earned, -delta);
+            if class.repeats { hit(self.repeats, -delta); }
+            for node in scene.purposes.tree.reach(cell) { hit(self.purposes[node], -delta); }
+            for node in scene.places.tree.reach(cell) { hit(self.places[node], -delta); }
+        } else if matches!(class.element, Element::Asset | Element::Liability) {
+            hit(self.solvent, delta);
+            if f.free(cell) || class.element == Element::Liability { hit(self.debts, delta); }
+        } else if class.element == Element::Held {
+            hit(self.supplies.get(&scene.goods.of[cell]).copied().unwrap_or(NOWHERE), delta);
+        } else if class.code == ACHIEVED {
+            let metric = &f.text(f.cell(cell).unit)[7..];
+            for node in scene.purposes.tree.reach(cell) {
+                if let Some(i) = scene.outcomes.find(node, metric) {
+                    if during || !scene.outcomes.rows[i].standing { hit(self.goals.get(&i).copied().unwrap_or(NOWHERE), delta); }
+                }
+            }
+        }
+    }
+
+    pub fn of_the_period(&self, v: usize) -> bool { v != self.solvent && v != self.debts && !self.supplies.values().any(|x| *x == v) }
+
+    pub fn named(&self, scene: &Scene, purpose: &str, place: &str) -> Vec<usize> {
+        let mut out = vec![self.earned, self.repeats];
+        for (cut, verdicts, name) in [(scene.purposes, &self.purposes, purpose), (scene.places, &self.places, place)] {
+            for node in cut.tree.up(cut.tree.find(name)) { if verdicts[node] != NOWHERE { out.push(verdicts[node]); } }
+        }
+        out
+    }
+}

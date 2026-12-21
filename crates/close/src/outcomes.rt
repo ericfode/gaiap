@@ -1,0 +1,148 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::frame::{Frame, Trail, ends};
+use crate::lines::{Past, pair};
+use crate::tree::Tree;
+use crate::view::View;
+
+pub const ACHIEVED: &str = "outcome:achieved";
+pub const CLAIMED: &str = "outcome:claimed";
+
+pub struct Outcome {
+    pub node: usize,
+    pub metric: String,
+    pub goal: Option<u64>,
+    pub standing: bool,
+    pub direct: i128,
+    pub achieved: i128,
+    pub claimed: i128,
+    pub to_date: i128,
+    pub claimed_to_date: i128,
+    pub then: i128,
+    pub now: i128,
+    pub cost: i128,
+    pub cost_to_date: i128,
+    pub seen: bool,
+    pub ever: bool,
+    trail: Trail,
+}
+
+pub struct Outcomes {
+    pub rows: Vec<Outcome>,
+    index: BTreeMap<(usize, String), usize>,
+}
+
+impl Outcomes {
+    pub fn gather(f: &Frame, now: &View, past: Option<&Past>, tree: &Tree) -> Outcomes {
+        let nobody = tree.ids.len();
+        let mut index: BTreeMap<(usize, String), usize> = BTreeMap::new();
+        let mut rows: Vec<Outcome> = Vec::new();
+        for i in 0..tree.known {
+            for goal in &f.p.purposes[i].goals {
+                index.insert((i, goal.metric.clone()), rows.len());
+                rows.push(Outcome::new(i, &goal.metric, Some(goal.amount), f.p.purposes[i].level == "standing"));
+            }
+        }
+        for cell in 0..f.j.cells.len() {
+            let code = f.class(cell).code;
+            if code != ACHIEVED && code != CLAIMED { continue; }
+            let metric = &f.text(f.cell(cell).unit)[7..];
+            for (depth, node) in tree.reach(cell).iter().enumerate() {
+                let at = *index.entry((*node, metric.to_string())).or_insert(rows.len());
+                if at == rows.len() {
+                    rows.push(Outcome::new(*node, metric, None, *node >= tree.known || f.p.purposes[*node].level == "standing"));
+                }
+                let row = &mut rows[at];
+                let touched = now.debits[cell] != 0 || now.credits[cell] != 0;
+                if code == CLAIMED {
+                    row.claimed += now.turnover(cell);
+                    row.claimed_to_date += now.closing(cell);
+                    continue;
+                }
+                if depth == 0 { row.direct += now.turnover(cell); }
+                row.achieved += now.turnover(cell);
+                row.to_date += now.closing(cell);
+                row.seen = row.seen || touched;
+                row.ever = row.ever || touched || now.opening[cell] != 0;
+                if let Some(p) = past {
+                    row.then += p.then.turnover(cell);
+                    row.now += p.now.turnover(cell);
+                }
+            }
+        }
+        let mut costs = vec![(0i128, 0i128); nobody + 1];
+        for cell in 0..f.j.cells.len() {
+            if f.class(cell).element != Element::Expense { continue; }
+            for node in tree.reach(cell) {
+                costs[node].0 += now.turnover(cell);
+                costs[node].1 += now.closing(cell);
+            }
+        }
+        for row in rows.iter_mut() { (row.cost, row.cost_to_date) = costs[row.node]; }
+        let mut out = Outcomes { rows, index };
+        out.follow(f, now, tree);
+        out
+    }
+
+    fn follow(&mut self, f: &Frame, now: &View, tree: &Tree) {
+        for at in 0..f.order.len() {
+            if !now.visible(at) { continue; }
+            for m in &f.entry(at).moves {
+                for (cell, delta) in ends(m) {
+                    if f.class(cell).code != ACHIEVED { continue; }
+                    for node in tree.reach(cell) {
+                        let metric = f.text(f.cell(cell).unit)[7..].to_string();
+                        if let Some(i) = self.index.get(&(node, metric)) {
+                            let row = &mut self.rows[*i];
+                            if !row.standing || now.during(at) { row.trail.add(at, delta, f.refs); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn show(&self, f: &Frame, past: Option<&Past>, tree: &Tree) -> Vec<J> {
+        let mut out = Vec::new();
+        for i in self.order() {
+            let row = &self.rows[i];
+            let known = |amount: i128, seen: bool| if seen { big(amount) } else { J::Null };
+            let mut fields = vec![("purpose", if row.node < tree.ids.len() { s(&tree.ids[row.node]) } else { J::Null }), ("metric", s(&row.metric)),
+                ("goal", match row.goal { Some(g) => big(g as i128), None => J::Null }), ("span", s(if row.standing { "period" } else { "start" })),
+                ("achieved", known(row.achieved, row.seen)), ("direct", known(row.direct, row.seen)), ("claimed", big(row.claimed)),
+                ("toDate", known(row.to_date, row.ever)), ("claimedToDate", big(row.claimed_to_date)),
+                ("missing", match (row.goal, row.recorded()) { (Some(g), true) => big((g as i128 - row.measure()).max(0)), _ => J::Null }),
+                ("state", s(row.state())), ("cost", big(row.cost)), ("costToDate", big(row.cost_to_date)),
+                ("prior", if past.is_none() { J::Null } else { pair(row.then, row.now) })];
+            fields.extend(row.trail.show(f));
+            out.push(obj(fields));
+        }
+        out
+    }
+
+    pub fn order(&self) -> Vec<usize> { self.index.values().copied().collect() }
+
+    pub fn find(&self, node: usize, metric: &str) -> Option<usize> { self.index.get(&(node, metric.to_string())).copied() }
+}
+
+impl Outcome {
+    fn new(node: usize, metric: &str, goal: Option<u64>, standing: bool) -> Outcome {
+        Outcome { node, metric: metric.to_string(), goal, standing, direct: 0, achieved: 0, claimed: 0, to_date: 0, claimed_to_date: 0,
+            then: 0, now: 0, cost: 0, cost_to_date: 0, seen: false, ever: false, trail: Trail::new() }
+    }
+
+    pub fn measure(&self) -> i128 { if self.standing { self.achieved } else { self.to_date } }
+
+    pub fn told(&self) -> i128 { if self.standing { self.claimed } else { self.claimed_to_date } }
+
+    pub fn recorded(&self) -> bool { if self.standing { self.seen } else { self.ever } }
+
+    pub fn state(&self) -> &'static str {
+        match self.goal {
+            None => "no-goal",
+            Some(goal) => if !self.recorded() { "unknown" } else if self.measure() >= goal as i128 { "reached" } else { "short" },
+        }
+    }
+}

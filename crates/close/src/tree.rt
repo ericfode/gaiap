@@ -1,0 +1,113 @@
+use std::collections::BTreeMap;
+use ledger::model::{Dims, Sym};
+use ledger::policy::Policy;
+use wire::R;
+use crate::frame::Frame;
+
+pub const ROOT: usize = usize::MAX;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Axis {
+    Purpose,
+    Place,
+    Party,
+}
+
+pub struct Tree {
+    pub axis: Axis,
+    pub ids: Vec<String>,
+    pub parents: Vec<usize>,
+    pub known: usize,
+    of: Vec<usize>,
+}
+
+impl Axis {
+    pub fn pick(self, at: Dims) -> Sym {
+        match self { Axis::Purpose => at.purpose, Axis::Place => at.place, Axis::Party => at.party }
+    }
+
+    pub fn name(self) -> &'static str { match self { Axis::Purpose => "purpose", Axis::Place => "place", Axis::Party => "party" } }
+
+    fn listed(self, p: &Policy) -> Vec<(String, Option<String>)> {
+        match self {
+            Axis::Purpose => p.purposes.iter().map(|x| (x.id.clone(), x.parent.clone())).collect(),
+            Axis::Place => p.places.iter().map(|x| (x.id.clone(), x.parent.clone())).collect(),
+            Axis::Party => p.parties.iter().map(|x| (x.id.clone(), None)).collect(),
+        }
+    }
+}
+
+impl Tree {
+    pub fn new(f: &Frame, axis: Axis) -> R<Tree> {
+        let mut index: BTreeMap<String, usize> = BTreeMap::new();
+        let mut ids = Vec::new();
+        let listed = axis.listed(f.p);
+        for (id, _) in &listed {
+            if index.insert(id.clone(), ids.len()).is_some() { return Err(format!("The policy lists the {} {id} twice", axis.name())); }
+            ids.push(id.clone());
+        }
+        let mut parents = Vec::new();
+        for (id, parent) in &listed {
+            parents.push(match parent {
+                None => ROOT,
+                Some(up) => match index.get(up) {
+                    Some(at) => *at,
+                    None => {
+                        let at = ids.len();
+                        ids.push(up.clone());
+                        index.insert(up.clone(), at);
+                        at
+                    }
+                }
+            });
+            if parents[parents.len() - 1] == index.get(id).copied().unwrap_or(ROOT) { return Err(format!("The {} {id} contains itself", axis.name())); }
+        }
+        let known = listed.len();
+        let mut named: Vec<(u32, Sym)> = Vec::new();
+        for c in &f.j.cells {
+            let sym = axis.pick(c.at);
+            if !sym.is_none() { named.push((f.rank(sym), sym)); }
+        }
+        named.sort();
+        named.dedup();
+        let mut of = Vec::new();
+        for (_, sym) in &named {
+            let text = f.text(*sym);
+            if !index.contains_key(text) {
+                index.insert(text.to_string(), ids.len());
+                ids.push(text.to_string());
+            }
+        }
+        while parents.len() < ids.len() { parents.push(ROOT); }
+        for c in &f.j.cells {
+            let sym = axis.pick(c.at);
+            of.push(if sym.is_none() { ROOT } else { index.get(f.text(sym)).copied().unwrap_or(ROOT) });
+        }
+        let tree = Tree { axis, ids, parents, known, of };
+        tree.acyclic()?;
+        Ok(tree)
+    }
+
+    pub fn of(&self, cell: usize) -> usize { self.of[cell] }
+
+    pub fn reach(&self, cell: usize) -> Vec<usize> { if self.of[cell] == ROOT { vec![self.ids.len()] } else { self.up(self.of[cell]) } }
+
+    pub fn find(&self, id: &str) -> usize { self.ids.iter().position(|x| x.as_str() == id).unwrap_or(ROOT) }
+
+    pub fn up(&self, start: usize) -> Vec<usize> {
+        let mut out = Vec::new();
+        let mut at = start;
+        while at != ROOT && out.len() <= self.ids.len() {
+            out.push(at);
+            at = self.parents[at];
+        }
+        out
+    }
+
+    fn acyclic(&self) -> R<()> {
+        for start in 0..self.ids.len() {
+            if self.up(start).len() > self.ids.len() { return Err(format!("The {} {} contains itself", self.axis.name(), self.ids[start])); }
+        }
+        Ok(())
+    }
+}

@@ -90,6 +90,14 @@ impl<'a> Frame<'a> {
         let index = at.parse::<usize>().map_err(|_| "Malformed clearing reference".to_string())?;
         Ok((entry, &entry.moves[index]))
     }
+
+    pub fn cleared(&self, m: &Move) -> R<Option<&'a Move>> {
+        if m.clears.is_none() { Ok(None) } else { Ok(Some(self.root(m.clears)?.1)) }
+    }
+
+    pub fn basis(&self, m: &Move, root: Option<&Move>, cell: usize) -> Basis {
+        match root { Some(r) if self.open(cell) => r.basis, _ => m.basis }
+    }
 }
 
 pub fn latest(e: &Entry) -> Option<u64> { e.effective.or(e.observed).or(e.admitted) }
@@ -167,6 +175,8 @@ pub fn places(f: &Frame, at: Dims) -> Vec<(&'static str, J)> {
     vec![("place", maybe(f.j, at.place)), ("item", maybe(f.j, at.item)), ("lot", maybe(f.j, at.lot)),
         ("purpose", maybe(f.j, at.purpose)), ("actor", maybe(f.j, at.actor)), ("party", maybe(f.j, at.party))]
 }
+
+pub fn ends(m: &Move) -> [(usize, i128); 2] { [(m.from as usize, -(m.amount as i128)), (m.to as usize, m.amount as i128)] }
 
 pub fn natural(element: Element, balance: i128) -> i128 {
     match element {

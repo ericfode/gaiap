@@ -1,0 +1,141 @@
+use std::collections::BTreeMap;
+use ledger::model::{Entry, Move, Sym};
+use ledger::write::big;
+use wire::{J, R, obj, s};
+use crate::frame::{Frame, Trail};
+use crate::view::View;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sum {
+    Entries,
+    Amounts,
+    Lots,
+}
+
+pub struct Metric {
+    pub name: &'static str,
+    pub unit: &'static str,
+    pub from: &'static [&'static str],
+    pub to: &'static [&'static str],
+    pub lot: &'static str,
+    pub sum: Sum,
+}
+
+pub const METRICS: [Metric; 7] = [
+    Metric { name: "credits_earned", unit: "cr", from: &["revenue:goods", "revenue:service"], to: &[], lot: "", sum: Sum::Amounts },
+    Metric { name: "credits_spent", unit: "cr", from: &["asset:cash", "asset:restricted"], to: &["asset:stock", "asset:wip", "asset:plant", "expense"], lot: "", sum: Sum::Amounts },
+    Metric { name: "exchange_credits_earned", unit: "cr", from: &["revenue:goods"], to: &[], lot: "", sum: Sum::Amounts },
+    Metric { name: "items_crafted", unit: "item", from: &["in:made"], to: &[], lot: "", sum: Sum::Amounts },
+    Metric { name: "ore_mined", unit: "item", from: &["in:mined"], to: &[], lot: "", sum: Sum::Amounts },
+    Metric { name: "ships_lost", unit: "lot", from: &["asset:plant"], to: &["expense:loss"], lot: "ship:", sum: Sum::Lots },
+    Metric { name: "trades_completed", unit: "entry", from: &["in:bought"], to: &["out:sold"], lot: "", sum: Sum::Entries },
+];
+
+struct Subject {
+    id: String,
+    actor: Option<Sym>,
+    place: Option<Sym>,
+    known: bool,
+}
+
+struct Tally {
+    amount: i128,
+    trail: Trail,
+    lots: BTreeMap<Sym, i128>,
+}
+
+fn matches(codes: &[&str], code: &str) -> bool { codes.iter().any(|c| *c == code || code.starts_with(*c) && code[c.len()..].starts_with(':')) }
+
+fn subjects(f: &Frame) -> R<Vec<Subject>> {
+    if f.p.public.is_null() { return Ok(vec![Subject { id: format!("faction:{}", f.j.entity), actor: None, place: None, known: true }]); }
+    f.p.public.only(&["subjects"])?;
+    let mut out: Vec<Subject> = Vec::new();
+    for row in f.p.public.at("subjects")?.list()? {
+        row.only(&["id", "actor", "place"])?;
+        let id = ledger::read::name(row, "id")?.to_string();
+        if out.iter().any(|x| x.id == id) { return Err(format!("The public subject {id} is listed twice")); }
+        let mut known = true;
+        let mut pick = |key: &str| -> R<Option<Sym>> {
+            match row.get(key) {
+                Some(v) if !v.is_null() => {
+                    let found = f.j.names.find(v.text()?);
+                    if found.is_none() { known = false; }
+                    Ok(found)
+                }
+                _ => Ok(None),
+            }
+        };
+        let (actor, place) = (pick("actor")?, pick("place")?);
+        out.push(Subject { id, actor, place, known });
+    }
+    Ok(out)
+}
+
+impl Metric {
+    fn fits(&self, f: &Frame, m: &Move) -> bool {
+        let (from, to) = (f.class(m.from as usize).code, f.class(m.to as usize).code);
+        if self.sum == Sum::Entries { return matches(self.from, from) || matches(self.to, to); }
+        matches(self.from, from) && (self.to.is_empty() || matches(self.to, to))
+    }
+
+    fn undone(&self, f: &Frame, m: &Move) -> bool {
+        let (from, to) = (f.class(m.from as usize).code, f.class(m.to as usize).code);
+        if self.sum == Sum::Entries { return matches(self.from, to) || matches(self.to, from); }
+        matches(self.from, to) && (self.to.is_empty() || matches(self.to, from))
+    }
+}
+
+impl Subject {
+    fn owns(&self, f: &Frame, e: &Entry, m: &Move) -> bool {
+        let (a, b) = (f.cell(m.from as usize).at, f.cell(m.to as usize).at);
+        let hit = |wanted: Option<Sym>, one: Sym, two: Sym, rest: Sym| match wanted { None => true, Some(w) => w == one || w == two || one.is_none() && two.is_none() && w == rest };
+        self.known && hit(self.actor, a.actor, b.actor, e.at.actor) && hit(self.place, a.place, b.place, e.at.place)
+    }
+}
+
+pub fn rows(f: &Frame, now: &View) -> R<Vec<J>> {
+    let subjects = subjects(f)?;
+    let mut tallies: Vec<Tally> = Vec::new();
+    for _ in 0..METRICS.len() * subjects.len() { tallies.push(Tally { amount: 0, trail: Trail::new(), lots: BTreeMap::new() }); }
+    for at in 0..f.order.len() {
+        if !now.during(at) { continue; }
+        let e = f.entry(at);
+        for (i, metric) in METRICS.iter().enumerate() {
+            for (k, subject) in subjects.iter().enumerate() {
+                let row = &mut tallies[i * subjects.len() + k];
+                let mut change = 0i128;
+                let mut counted = 0i128;
+                for m in &e.moves {
+                    let sign = if metric.fits(f, m) { 1 } else if metric.undone(f, m) { -1 } else { continue };
+                    if !subject.owns(f, e, m) { continue; }
+                    match metric.sum {
+                        Sum::Entries => counted = sign,
+                        Sum::Amounts => change += sign * m.amount as i128,
+                        Sum::Lots => {
+                            let lot = f.cell(m.from as usize).at.lot.or(f.cell(m.to as usize).at.lot);
+                            if !f.text(lot).starts_with(metric.lot) { continue; }
+                            let had = row.lots.get(&lot).copied().unwrap_or(0);
+                            let next = had + sign * m.amount as i128;
+                            counted += (next > 0) as i128 - (had > 0) as i128;
+                            row.lots.insert(lot, next);
+                        }
+                    }
+                }
+                row.amount += change + counted;
+                row.trail.add(at, change + counted, f.refs);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (i, metric) in METRICS.iter().enumerate() {
+        for (k, subject) in subjects.iter().enumerate() {
+            let row = &tallies[i * subjects.len() + k];
+            let mut fields = vec![("metric", s(metric.name)), ("subject", s(&subject.id)), ("unit", s(metric.unit)),
+                ("fromMs", big(now.period.from as i128)), ("toMs", big(now.period.to as i128)),
+                ("amount", if subject.known { big(row.amount) } else { J::Null })];
+            fields.extend(row.trail.show(f));
+            out.push(obj(fields));
+        }
+    }
+    Ok(out)
+}

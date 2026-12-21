@@ -1,12 +1,23 @@
 #![dialect(Rust)]
 
+mod board;
 mod cash;
 mod counts;
+mod cuts;
 mod digest;
+mod doubts;
+mod equity;
 mod frame;
 mod goods;
+mod holders;
 mod view;
 mod lines;
+mod open;
+mod outcomes;
+mod public;
+mod trial;
+mod tree;
+mod values;
 use ledger::chart::Element;
 use ledger::policy;
 use ledger::read;
@@ -25,10 +36,28 @@ pub fn cli(args: &[String]) -> R<String> {
     let position = Lines::gather(&f, &v, &[Element::Asset, Element::Liability, Element::Equity], false)?;
     let performance = Lines::gather(&f, &v, &[Element::Revenue, Element::Expense], true)?;
     let counts = Counts::gather(&f, &v);
+    let opens = open::gather(&f, &v);
+    let work = cuts::Cut::new(&f, &v, None, tree::Axis::Purpose)?;
+    let places = cuts::Cut::new(&f, &v, None, tree::Axis::Place)?;
+    let parties = cuts::Cut::new(&f, &v, None, tree::Axis::Party)?;
+    let gains = outcomes::Outcomes::gather(&f, &v, None, &work.tree);
+    let stock = goods::Goods::gather(&f, &v);
+    let worths = values::gather(&f, &v, &stock);
+    let scene = board::Scene { f: &f, now: &v, purposes: &work, places: &places, outcomes: &gains, goods: &stock };
+    let mut verdicts = board::Board::new(&scene);
+    let open_items = doubts::gather(&scene, &mut verdicts, &counts, &worths)?;
     let out = obj(vec![("journal", s(&digest::sha256(text.as_bytes()))), ("position", J::Arr(position.show(&f, &v, None))),
         ("performance", J::Arr(performance.show(&f, &v, None))), ("cash", J::Arr(cash::lines(&f, &v, None))),
         ("funds", J::Arr(cash::funds(&f, &v, &position.trails, &counts))), ("liquidity", cash::summary(&f, &v, None)),
-        ("counts", J::Arr(counts.show(&f))), ("resources", J::Arr(goods::Goods::gather(&f, &v).show(&f, &v, None, &counts))),
-        ("custody", J::Arr(goods::custody(&f, &v)))]);
+        ("counts", J::Arr(counts.show(&f))), ("resources", J::Arr(stock.show(&f, &v, None, &counts))),
+        ("custody", J::Arr(goods::custody(&f, &v))), ("equity", J::Arr(equity::rows(&f, &v, None)?)),
+        ("accumulated", equity::accumulated(&f, &v, None)?), ("result", equity::result(&f, &v, None)),
+        ("trial", J::Arr(trial::rows(&f, &v))), ("open", J::Arr(open::rows(&f, &v, &opens))), ("ageing", J::Arr(open::ageing(&f, &opens))),
+        ("outcomes", J::Arr(gains.show(&f, None, &work.tree))), ("purposes", J::Arr(work.show(&f, None))),
+        ("places", J::Arr(places.show(&f, None))), ("parties", J::Arr(parties.show(&f, None))),
+        ("instruments", J::Arr(holders::rows(&f, &v))), ("values", J::Arr(values::rows(&f, &v, &worths))),
+        ("public", J::Arr(public::rows(&f, &v)?)), ("effort", J::Arr(Lines::gather(&f, &v, &[Element::Time, Element::Operator], true)?.show(&f, &v, None))),
+        ("verdicts", J::Arr(verdicts.verdicts.iter().map(|x| x.show()).collect())),
+        ("doubts", J::Arr(open_items.iter().enumerate().map(|(i, d)| d.show(&scene, &verdicts, i)).collect()))]);
     Ok(format!("{}\n", out.render()))
 }

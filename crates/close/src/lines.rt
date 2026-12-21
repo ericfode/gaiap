@@ -1,9 +1,11 @@
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use ledger::chart::{CHART, Class, Element};
 use ledger::model::{NOWHERE, Sym};
 use ledger::write::{big, maybe};
 use wire::{J, R, obj, s};
-use crate::frame::{Amount, Frame, Trail, natural, places};
+use crate::equity::earning;
+use crate::frame::{Amount, Frame, Trail, ends, natural, places};
 use crate::view::View;
 
 pub struct Past {
@@ -64,12 +66,11 @@ impl Lines {
         for at in 0..f.order.len() {
             if !(view.during(at) || !flows && view.visible(at)) { continue; }
             for m in &f.entry(at).moves {
-                let root = if m.clears.is_none() { None } else { Some(f.root(m.clears)?.1) };
-                for (cell, delta) in [(m.from as usize, -(m.amount as i128)), (m.to as usize, m.amount as i128)] {
+                let root = f.cleared(m)?;
+                for (cell, delta) in ends(m) {
                     if of[cell] == usize::MAX { continue; }
                     let line = &mut lines[of[cell]];
-                    let basis = match root { Some(r) if f.open(cell) => r.basis, _ => m.basis };
-                    line.amount.add(f, at, basis, natural(line.class.element, delta));
+                    line.amount.add(f, at, f.basis(m, root, cell), natural(line.class.element, delta));
                     trails[cell].add(at, delta, f.refs);
                 }
                 if let Some(r) = root {
@@ -103,10 +104,9 @@ impl Lines {
             let used = line.amount.trail.show(f)[0].1.text().unwrap_or("0") != "0" || line.moved(past);
             let detail = self.detail(f, view, line);
             if !used && detail.is_empty() { continue; }
-            let mut row = vec![("line", s(line.class.line)), ("element", s(element(line.class.element)))];
+            let mut row = vec![("line", s(line.class.line)), ("element", s(element(line.class.element))), ("unit", maybe(f.j, line.unit))];
             if self.flows {
-                row.push(("group", s(group(line.class.line))));
-                row.push(("repeats", J::Bool(line.class.repeats)));
+                if earning(line.class) { row.extend([("group", s(group(line.class.line))), ("repeats", J::Bool(line.class.repeats))]); }
                 row.push(("amount", big(line.sum(view, false))));
             } else {
                 row.push(("opening", big(line.opening(view))));
@@ -227,9 +227,19 @@ pub fn element(e: Element) -> &'static str {
 }
 
 pub fn keep(f: &Frame, cells: Vec<usize>, weigh: impl Fn(usize) -> i128) -> (Vec<usize>, Vec<usize>) {
-    let mut kept = f.sorted(cells);
-    if kept.len() <= f.rows { return (kept, Vec::new()); }
-    kept.sort_by(|a, b| weigh(*b).unsigned_abs().cmp(&weigh(*a).unsigned_abs()));
-    let merged = kept.split_off(f.rows);
+    let (kept, merged) = top(f.sorted(cells), f.rows, weigh);
     (f.sorted(kept), merged)
+}
+
+pub fn top(items: Vec<usize>, limit: usize, weigh: impl Fn(usize) -> i128) -> (Vec<usize>, Vec<usize>) {
+    if items.len() <= limit { return (items, Vec::new()); }
+    let mut ranked: Vec<(usize, usize)> = items.into_iter().enumerate().collect();
+    ranked.sort_by(|a, b| {
+        let by = weigh(b.1).unsigned_abs().cmp(&weigh(a.1).unsigned_abs());
+        if by == Ordering::Equal { a.0.cmp(&b.0) } else { by }
+    });
+    let mut rest = ranked.split_off(limit);
+    ranked.sort();
+    rest.sort();
+    (ranked.into_iter().map(|p| p.1).collect(), rest.into_iter().map(|p| p.1).collect())
 }
