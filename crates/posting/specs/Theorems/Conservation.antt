@@ -1,6 +1,6 @@
-from Rattle.tally.specs.Books use Closes, Placed, difference, tallied, total
-from Rattle.tally.specs.Boundaries use entering, leaving, within
-from Rattle.tally.types use books-Move as Move
+from Rattle.posting.specs.Books use Closes, Placed, difference, tallied, total
+from Rattle.posting.specs.Boundaries use entering, leaving, within
+from Rattle.posting.types use books-Move as Move
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
 from RattleGenerated.Prelude use Bool, cond, eqb, false, length, not, pos, true, ℤ, ◌&&◌, ◌+ℤ◌
 from RattleIntegers.Proofs.Integer use integers

@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Books ⦃this_target : ThisTarget⦄ where
 
-from Rattle.tally.crate.needs use
+from Rattle.posting.crate.needs use
     books-balances-returns-clause-conserved-goal, books-period-returns-clause-answered-goal,
     books-period-returns-clause-closing-goal, books-period-returns-in_err-closing-clause-answered-goal,
     books-period-returns-in_err-into-clause-answered-goal, books-period-returns-in_err-opening-clause-answered-goal,
@@ -9,11 +9,11 @@ from Rattle.tally.crate.needs use
     books-settle-loop-i-preserved-goal,
     books-turnover-loop-m-init-goal, books-turnover-loop-m-preserved-goal,
     books-turnover-overflow_add-deref_mut-2-goal, books-turnover-overflow_add-deref_mut-goal
-from Rattle.tally.specs.Books use between, settled, upto
-from Rattle.tally.specs.Theorems.Cells use blank, posted, pushed, settled-at, tallied-bounded, valued
-from Rattle.tally.specs.Theorems.Conservation use conserved
-from Rattle.tally.specs.Theorems.Periods use rolled, upto-placed
-from Rattle.tally.specs.Theorems.Sums use if-some
+from Rattle.posting.specs.Books use between, settled, upto
+from Rattle.posting.specs.Theorems.Cells use blank, posted, pushed, settled-at, tallied-bounded, valued
+from Rattle.posting.specs.Theorems.Conservation use conserved
+from Rattle.posting.specs.Theorems.Periods use rolled, upto-placed
+from Rattle.posting.specs.Options use if-some
 from Prim.Native.Nat use suc
 from RattleGenerated.Prelude use inl, inr, length, pos, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≡◌, ◌⊎◌
 from RattleLanguage.Target use address_space

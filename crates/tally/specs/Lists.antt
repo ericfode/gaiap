@@ -1,10 +1,5 @@
 from Prim.Native.Nat use ℕ, ◌+◌
 from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some
-
-abbrev pub IfSome : {A : Type 0} → Option A → (A → Type 0) → Type 0
-IfSome none _ = Unit
-IfSome (some it) Holds = Holds it
 
 abbrev pub Each : (ℕ → ℕ → Type 0) → List ℕ → List ℕ → Type 0
 Each _ [] [] = Unit

@@ -1,16 +1,9 @@
-from Rattle.tally.specs.Lists use IfSome, sum
+from Rattle.tally.specs.Lists use sum
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
 from native.List use get_elem?, length
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option, none, some
+from std.Option use some
 from std.Path use refl, ◌≡◌
-
-pub if-some : {A : Type 0} {One Other : A → Type 0} (option : Option A)
-    → ((it : A) → One it → Other it)
-    → IfSome option One
-    → IfSome option Other
-if-some none implies holds = tt
-if-some (some it) implies holds = implies it holds
 
 pub sum-append : (left right : List ℕ) → sum (left ++ right) ≡ sum left + sum right
 sum-append [] right = omega

@@ -1,6 +1,6 @@
-from Rattle.tally.specs.Books use
+from Rattle.posting.specs.Books use
     Closes, PerCell, Placed, between, closed, given, received, settled, tallied, upto
-from Rattle.tally.types use books-Dated as Dated, books-Move as Move
+from Rattle.posting.types use books-Dated as Dated, books-Move as Move
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from RattleGenerated.Prelude use length, ℤ, ◌↔◌
 from RattleIntegers.Proofs.Integer use integers

@@ -1,4 +1,4 @@
-from Rattle.tally.types use books-Move as Move
+from Rattle.posting.types use books-Move as Move
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
 from RattleGenerated.Prelude use Bool, cond, not, pos, ℤ, ◌&&◌, ◌+ℤ◌
 from std.List use List, [], ◌∷◌
