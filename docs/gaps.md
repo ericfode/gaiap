@@ -15,9 +15,9 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 203 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 41 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 44 |
+| settled | The text decides, and nothing else is missing | 210 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 53 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 47 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
 
@@ -137,6 +137,8 @@ flowchart LR
 | R79 | What are "usual losses" in a plan? | Implementer | Losses in at least two of the last three periods: at least their average, also in a quiet one | [503], [602] | settled |
 | R80 | The largest step of growth that can be paid needs a search | Implementer | One declared step is tested like the baseline | [505], [501] | settled |
 | R81 | How long is a cycle, and how much does one use? | Implementer | The baseline says it, else it is the period. Observed use is scaled to it and rounded up | [501], [508] | settled |
+| R82 | Two trades without a name: a round trip? | Implementer | Not matched. Both stand among the unknown parties already | [317] | settled |
+| R83 | Which text says who was a friend and what the goals were? | Verifier | The policy. The seal fixes it together with the report | [1107] | settled |
 
 ## The game does it, the standard did not
 
@@ -220,7 +222,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C20 | An old report is quietly replaced | Lender | Seals name the one before | [1107] | settled |
 | C21 | The issuer picks the entries the auditor sees | Lender | Drawn from the seal and a later public value | [1107] | settled |
 | C22 | Two friends confirm each other | Lender | Agreement of related parties shows nothing | [1108] | settled |
-| C23 | Weights chosen to move cost to a by-product | Buyer of shares | Independent prices, else units. No free choice | [304], [403] | settled, needs code |
+| C23 | Weights chosen to move cost to a by-product | Buyer of shares | Independent prices first, what they leave by units. No free choice | [403.1] | settled, needs code |
 | C24 | The baseline is lowered until the verdict is good | Lender | Set before the period. Changes are printed and earn nothing | [501] | settled, needs a format |
 | C25 | A purpose looks good because its input was free | Leader | Unpriced input can support "costs", never "pays" | [607] | settled |
 | C26 | Normal capacity set low to push rent into goods | Reader | Dated, with a reason, and never below the runs done | [305] | settled, needs a format |
@@ -251,6 +253,21 @@ Every command of the public API description of 21 December 2026 was held against
 | C51 | Supplies are bought an hour before the close. Nothing is missing, so replacing them seems free | Lender | Purchases of the period are steps of the plan that are already done, at the price paid | [503] | settled |
 | C52 | A low floor lets the stock above it pay for the service | Lender | The plan brings every stock back to where it stood. If it cannot, the group draws on its capital | [503], [505] | settled |
 | C53 | An advance for next month makes this week look self-maintaining | Lender | Only what was paid for finished work is a repeatable collection | [504] | settled |
+| C54 | A cent of insurance in two earlier weeks makes 100 cr of this week "repeat" | Buyer of shares | Only a period with at least a tenth of the amount counts | [602] | settled, needs code |
+| C55 | A loan to a friend is due in ten years, so nobody ever looks at it | Lender | A date counts for at most 30 days without evidence | [318] | settled, needs code |
+| C56 | A friend pays back a cent a week, and the claim stays fresh | Lender | A payment is evidence only if it was all that was due | [318] | settled, needs code |
+| C57 | The end of an order moves every week, so it is never late | Leader | The date set before the work counts. Without one, 30 days | [1001], [607] | settled, needs a format |
+| C58 | Everything is declared "for use", so no price is ever tested | Lender | The word covers three periods of use, or the floor. The rest is printed as not tested | [306], [607] | settled, needs code |
+| C59 | A station that already sells stays "under construction" and swallows running costs | Buyer of shares | It is ready when it first works | [307] | settled |
+| C60 | Repairs are called improvements | Buyer of shares | An improvement raises a number that the game shows | [307] | settled |
+| C61 | The issuer says that the operation needs no other cash | Lender | At least what the period paid for it | [504], [501] | settled |
+| C62 | A loss is seen on day 8 and booked on day 10, after the report | Lender | The next report prints which corrections had been seen before the cutoff | [806], [202] | settled, needs code |
+| C63 | Two groups sell each other different goods at twice their price, and both show a profit | Buyer of shares | Whoever both buys and sells is listed with both sums | [317], [606] | settled, needs code |
+| C64 | Stock is sold to a friend over the close, with an agreement to take it back later | Lender | It was not sold. The money is a loan | [317], [310] | settled |
+| C65 | A group leaves its debts behind and starts again under a new name | Lender | If most of its pilots came from one other group, the report names it, its last report and its debts | [101] | settled, needs a format |
+| C66 | 40 gravel in the hold take most of the cost of a trip, and the crystals look cheap | Buyer of shares | Known prices come first. What has no price takes only what they leave | [403.1], [304] | settled, needs code |
+| C67 | A badge without a price in a bundle changes how the rest is shared | Buyer of shares | The same rule | [403.1], [301] | settled |
+| C68 | Three friends trade one unit each, then one of them bids for a thousand | Lender | Their orders count only for as many units as they traded | [403] | settled, needs a format |
 
 ## The standard asks, no program can answer
 
@@ -335,7 +352,7 @@ Every command of the public API description of 21 December 2026 was held against
 | O04 | How does a real reset look? | Everybody | None has been announced. The rule for it was never used | [207] | open |
 | O05 | Do the public counters count what their names say? | Verifier | Each verdict names the premise. The counter of exchange sales rose by exactly the posted fills in 58 of 65 cases. For most others there is only the word of the makers | [1104] | open |
 | O06 | Are 7 days, one day and 1 % the right limits? | Everybody | They are judgment. Real books should tune them | [318], [206], [805] | open |
-| O07 | Sharing by units treats a crate of ore like a crate of gas | Reader of a margin | Fair only when nothing has a price. Volume or time may be better | [304] | open |
+| O07 | Sharing by units treats a crate of ore like a crate of gas | Reader of a margin | Used only when nothing has a price, or for what the known prices leave. Volume or time may be better | [403.1] | open |
 
 ## Where the text and the programs differ
 
@@ -374,7 +391,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D11 | Hours of work and no sale, `flow` | `costs`, and a leak | The same, since 1209302 | [607] | settled |
 | D12 | Small leaks, `flow` | One row with their number and sum | The same, since d3f7932 | [607] | settled |
 | D13 | The lists of the notes, `close` | Sixteen | All sixteen, since 58804d1. Each also names what the books do not keep | [606] | settled |
-| D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, when a goal was set, what a pilot may keep, refund rules, a baseline with eleven inputs, the plan among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
+| D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, how many units its pairs traded, when a goal was set, the end date of an order, how late evidence is let in, what a pilot may keep, refund rules, a baseline with eleven inputs, the plan among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
 | D15 | `replacement` in `gaiap-statement/1` | Surplus with and without support, lowest cash, exposure, cycles left | One surplus | [504], [507], [508] | settled, needs a format |
 | D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, when the books were read, the bridge to a public counter | No place for them. `close` prints some of them already | [606], [608], [801], [806], [1009], [1101] | settled, needs a format |
 | D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | Seven ends and neither verdict. `flow` already writes them | [607] | settled, needs a format |
@@ -395,6 +412,11 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D32 | `gaiap-event/1` and `gaiap-seal/1` in `docs/formats.md` | A reader finds every format where the standard points | Both stand in its first diagram and are described nowhere in it. `docs/events.md` and `docs/seal.md` of the work copies describe them | Annex A, [1107] | settled, needs a format |
 | D33 | A package of others whose worst cost nobody stated, `close` | Named beside the sum of exposures | The sum leaves it out without a word. Only the list of goods held for others shows the package | [316] | settled, needs code |
 | D34 | Goods that come back to a place, `book` | At most what they cost when they left. The rest is freight | They keep the cost of both ways: 20.20 cr instead of 12 in the example | [308] | settled, needs code |
+| D35 | What repeats, `close` | At least a tenth of the amount in two of three earlier periods | Anything above zero. After one cent in two weeks, 100 cr of insurance repeat | [602] | settled, needs code |
+| D36 | The age of a claim, `close` | A far date counts for 30 days, and a cent is no evidence | A loan due on day 300 never ages. A cent a week keeps a claim of 100 cr fresh | [318] | settled, needs code |
+| D37 | Stock declared for use, `close` and `flow` | What three periods of use or the floor do not cover is "not tested", and a leak if it never moves | The word ends every question. 1,000 plates that cost 3,000 cr, with a bid at 1 cr, have no note and no leak | [306], [607] | settled, needs code |
+| D38 | The weights of a shared cost, `book` | Independent prices first, what they leave by units | The event states them, and nobody compares them with a price | [403.1] | settled, needs code |
+| D39 | Two lists of the notes, `close` | Corrections that had been seen before the last cutoff. Parties that both bought and sold | Neither is there | [806], [317], [606] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
@@ -433,6 +455,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 [400]: ../STANDARD.md#400--what-a-resource-is-worth
 [402]: ../STANDARD.md#402--explaining-a-change
 [403]: ../STANDARD.md#403--independent-price
+[403.1]: ../STANDARD.md#4031--sharing-by-price
 [500]: ../STANDARD.md#500--statement-of-replacement-and-growth
 [501]: ../STANDARD.md#501--declare-the-baseline-before-scoring-it
 [503]: ../STANDARD.md#503--price-a-feasible-plan

@@ -262,6 +262,25 @@ class Shelves:
         self.held[target] = [self.held[target][0] + units, self.held[target][1] + kept + new]
 
 
+def by_price(amount, worth, rest):
+    whole = sum(worth.values())
+    if whole and (not rest or amount <= whole):
+        return {**dict(zip(worth, share(amount, list(worth.values())))), **dict.fromkeys(rest)}
+    return {**worth, **dict(zip(rest, share(amount - whole, list(rest.values()))))}
+
+
+def repeats(past, now):
+    return sum(before * now > 0 and 10 * abs(before) >= abs(now) for before in past) > 1
+
+
+def runs_from(last, due=None):
+    return last if due is None else min(due, last + 30)
+
+
+def last_word(began, payments):
+    return max([began, *(day for day, paid, due in payments if paid >= due)])
+
+
 class Text(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -505,13 +524,19 @@ class Examples(Text):
         self.has("108", f"Of {cost} cr of cost, {named} cr have a purpose. {named} ÷ {cost} = {100 * named // cost} %. "
                  f"The report prints the {cost - named} cr that have none: {named} + {cost - named} = {cost}.")
 
+    def test_101_a_new_name(self):
+        came, new, owed = 10, 12, 500
+        self.assertGreater(2 * came, new)
+        self.has("101", f"Vega ends and still owes {owed} cr. A week later {came} of its pilots are inside a new group of {new}. "
+                 f"That is more than half, 2 × {came} > {new}. The new group's report names Vega, its last report and the {owed} cr.")
+
     def test_202_three_clocks(self):
         start, end, known = 0, 7 * 24, 8 * 24
         filled, noticed, booked, late = (6 * 24 + 23, 7 * 24 + 2, 7 * 24 + 3, 8 * 24 + 3)
         self.row("202", "A fill, in game time", "Clock", f"In the report for days 1 to {end // 24}, known by day {known // 24}?")
         self.assertTrue(start < filled <= end and booked <= known < late)
         self.row("202", f"Filled on day {day(filled)} at {clock(filled)}", "Effective", "Yes, this is its period")
-        self.row("202", f"Noticed on day {day(noticed)} at {clock(noticed)}", "Observed", "Does not matter")
+        self.row("202", f"Noticed on day {day(noticed)} at {clock(noticed)}", "Observed", "It does not decide. It shows since when you knew ([806] (5))")
         self.row("202", f"Booked on day {day(booked)} at {clock(booked)}", "Admitted", "Yes, before the cutoff")
         self.row("202", f"Had it been booked on day {day(late)}", "Admitted", "No. It becomes a correction ([204])")
 
@@ -619,6 +644,12 @@ class Examples(Text):
         self.row("305", "Input without a cost", f"{blind} of {ore} ore are unpriced. Of the {made} plates {made} × {blind} ÷ {ore}, "
                  f"so {-(-made * blind // ore)} are unpriced")
 
+    def test_306_what_a_word_covers(self):
+        units, price, used, floor = 1000, 3, (20, 30, 10), 0
+        covered = min(units, max(sum(used), floor))
+        self.has("306", f"{units:,} plates that cost {units * price:,} cr are declared for use. The last three periods used {used[0]}, {used[1]} and {used[2]}, and there is no floor. "
+                 f"So {used[0]} + {used[1]} + {used[2]} = {covered} plates are for use. The other {units - covered}, {units - covered} × {price} = {(units - covered) * price:,} cr, are printed")
+
     def test_306_write_down(self):
         units, cost, wanted, bids = 10, 80, 6, 36
         covered, rest = (p // 100 for p in share(cost * 100, [wanted, units - wanted]))
@@ -630,6 +661,9 @@ class Examples(Text):
 
     def test_307_plant(self):
         price, days, gone = 60, 30, 10
+        tank, repair, small, large = 40, 12, 100, 150
+        self.assertGreater(large, small)
+        self.row("307", f"A tank for {tank} cr raises storage from {small} to {large}. A repair costs {repair} cr", f"The station carries {tank} more. The {repair} are upkeep of the period")
         self.row("307", f"Permit for {days} days, cost {price} cr",
                  f"{price} ÷ {days} = {price // days} a day. After {gone} days {price} − {price // days * gone} = {price - price // days * gone} is left")
         whole, core = 160, 60
@@ -788,6 +822,28 @@ class Examples(Text):
         self.row("317", "Profit", f"{sold} − {cost} = {sold - cost}", f"{sold} − {back} = {up(sold - back)}")
         self.row("317", "Stock", back, cost)
 
+    def test_317_agreed_to_come_back(self):
+        cost, paid, back = 80, 100, 101
+        self.has("317", f"10 plates that cost {cost} cr go to a friend for {paid} cr. Ten days later they come back for {back} cr, as agreed. "
+                 f"Stock stays {cost} cr, and the group owes {paid} cr. Nothing is earned, and {back} − {paid} = {back - paid} cr is interest.")
+
+    def test_317_two_good_deals(self):
+        cost, sold, bought = 100, 200, 200
+        self.assertEqual(sold - bought, 0)
+        self.has("317", f"Lantern sells Vega plates that cost {cost} cr for {sold} cr, and buys crates from Vega for {bought} cr. "
+                 f"Its cash is as before, and its profit is {sold} − {cost} = {up(sold - cost)} cr. The report prints Vega with both sums, {sold} and {bought},")
+
+    def test_318_what_keeps_a_claim_alive(self):
+        lent, amount, due, week, month = 1, 100, 300, 7, 30
+        starts = runs_from(lent, due)
+        self.has("318", f"On day {lent} Lantern lends a friend {amount} cr until day {due}.",
+                 f"The age runs from day {lent} + {month} = {starts}. After day {starts} + {week} = {starts + week} the limit is past, and the {amount} cr become a cost.")
+        self.assertEqual([runs_from(1, 20), runs_from(1, 31), runs_from(1, 32), runs_from(1)], [20, 31, 31, 1])
+        self.has("318", "A payment is evidence only if it was all that was due by then.")
+        cents = [(when, 1, amount * 100) for when in range(8, 60, 7)]
+        instalments = [(when, 1000, 1000) for when in range(8, 60, 7)]
+        self.assertEqual([last_word(1, cents), last_word(1, instalments)], [1, 57])
+
     def test_318_idle_job(self):
         cost, back = 70, 25
         self.has("318", f"A job took in {cost} cr nine days ago and has not run since. Cancelling it would return goods that cost {back} cr. Carry {back}. "
@@ -836,6 +892,43 @@ class Examples(Text):
                  "and 50 at 9 cr from a pilot on Lantern's roster.",
                  f"The price of five is {took[0]} × {asks[0][1]} + {took[1]} × {asks[1][1]} = {cost} cr.")
 
+    def test_403_three_small_trades(self):
+        trades, bid = [1, 1, 1], 1000
+        self.has("403", f"Three pairs of unknown parties traded one plate each this week. One of these parties now bids for {bid:,} plates. The bid counts for {min(bid, sum(trades))}.")
+
+    def test_4031_known_prices_come_first(self):
+        trip = by_price(5000, {}, {"ore": 24, "gas": 16})
+        self.row("403.1", "A trip, and nothing has a price", 50, "", "24 ore, 16 gas", f"50 × 24 ÷ 40 = {cr(trip['ore'])} and 50 × 16 ÷ 40 = {cr(trip['gas'])}")
+        gravel = by_price(5000, {"crystals": 10000}, {"gravel": 40})
+        self.assertIsNone(gravel["gravel"])
+        self.row("403.1", "A trip that also brings gravel", 50, "10 crystals worth 100", "40 gravel", f"Crystals {cr(gravel['crystals'])}. The gravel is unpriced")
+        self.row("304", "Mining, a price for one kind only", 50, "10 crystals worth 100 cr, 40 gravel", f"{cr(gravel['crystals'])} to the crystals. The gravel is unpriced")
+        job = by_price(4800, {"scrap": 400}, {"plates": 10})
+        self.row("403.1", "A job whose plates have no bid", 48, "Scrap worth 4", "10 plates", f"Scrap {cr(job['scrap'])} and plates 48 − 4 = {cr(job['plates'])}")
+        bundle = by_price(15000, {"meal": 2000, "trip": 8000}, {"advice": 1})
+        self.row("403.1", "A bundle with advice in it", 150, "Meal 20, trip 80", "Advice", f"{cr(bundle['meal'])}, {cr(bundle['trip'])} and 150 − 20 − 80 = {cr(bundle['advice'])}")
+        taken = share(5000, [40, 10])
+        self.has("403.1", f"40 gravel would take 50 × 40 ÷ 50 = {cr(taken[0])} cr of the trip. Sold for 100 cr, the crystals would seem to earn "
+                 f"100 − {cr(taken[1])} = {100 - taken[1] // 100} cr instead of 100 − 50 = {100 - 50} cr.")
+
+    def test_4031_is_the_rule_of_every_split(self):
+        self.assertEqual(by_price(4600, {"credits": 20000, "ore": 3000}, {}), {"credits": 4000, "ore": 600})
+        self.assertEqual(by_price(4800, {"plates": 6000, "scrap": 400}, {}), {"plates": 4500, "scrap": 300})
+        self.assertEqual(by_price(9000, {"trip": 8000, "meal": 2000}, {}), {"trip": 7200, "meal": 1800})
+        self.assertEqual(by_price(84000, {"facilities": 50000, "stock": 10000, "ship": 10000}, {}), {"facilities": 60000, "stock": 12000, "ship": 12000})
+        chance = random.Random(4031)
+        for _ in range(500):
+            amount = chance.randint(0, 9999)
+            worth = {f"known-{n}": chance.randint(1, 4000) for n in range(chance.randint(0, 4))}
+            rest = {f"blind-{n}": chance.randint(1, 60) for n in range(chance.randint(0 if worth else 1, 3))}
+            parts = by_price(amount, worth, rest)
+            self.assertEqual(sum(part or 0 for part in parts.values()), amount)
+            self.assertEqual(set(parts), {*worth, *rest})
+            if rest:
+                self.assertTrue(all(parts[name] <= worth[name] for name in worth))
+            if amount <= sum(worth.values()):
+                self.assertEqual([parts[name] for name in worth], [by_price(amount, worth, {**rest, "gravel": 10 ** 6})[name] for name in worth])
+
     def test_501_and_502_use_the_station(self):
         opening, used = 10, 4
         self.row("501", "Service or output to keep up per cycle, and how long a cycle is", "Before the period", f"{used} water services at Aurora, one cycle per period",
@@ -845,8 +938,8 @@ class Examples(Text):
         self.row("501", "Stock counted now", "At the close", f"{opening - used} water", "Unknown")
         self.row("501", "Sellers, prices, depth, time of quote", "At the close", "5 at 14 cr", "Unknown, unless known limits already prove a shortage")
         self.row("501", "Capacity: pilots, holds, runs, by date", "At the close", "1 hauler, 10 units", "Unknown")
-        self.row("501", "Other cash the operation needs each cycle", "At the close", "0 cr", "Unknown")
-        self.row("501", "Payments due before the horizon", "At the close", "0 cr", "Unknown")
+        self.row("501", "Other cash the operation needs each cycle", "At the close", "0 cr", "What the period paid for it ([504] (9))")
+        self.row("501", "Payments due before the horizon", "At the close", "0 cr", "Every debt in the books counts as due")
         self.row("501", "The plan ([503])", "At the close", f"Buy {used} water at Aurora", "Buy what is missing at the place itself")
         for name, units in (("Opening", opening), ("Bought", 0), ("Used for guests", up(-used)), ("Closing by the books", opening - used), ("Counted", opening - used), ("Unexplained", 0)):
             self.row("502", name, units)
@@ -992,6 +1085,12 @@ class Examples(Text):
         self.row("504", "Cash at the close", cash)
         self.row("504", f"Lowest cash on the way, replacement paid before the guests pay: {cash} − {cost}", cash - cost)
 
+    def test_504_the_books_set_the_least(self):
+        sales, units, price, stated, paid = 52, 4, 12, 0, 30
+        cost, other = units * price, max(stated, paid)
+        self.has("504", f"Water costs {price} cr, so four cost {cost} cr. The issuer states no other cash, but the period paid {paid} cr of rent. "
+                 f"The surplus is {sales} − {other} − {cost} = {up(sales - other - cost)} cr, and not {sales} − {stated} − {cost} = {up(sales - stated - cost)} cr.")
+
     def test_505_break_even_and_the_rescue_service(self):
         sales = 5200
         self.has("505", f"four units break even at 52 ÷ 4 = {cr(sales // 4)} cr. Funding a fifth unit from the same receipts needs 52 ÷ 5 = {exact(sales // 5)} cr or less")
@@ -1057,10 +1156,12 @@ class Examples(Text):
         self.assertEqual([observed(4, 7, 7), observed(4, 1, 7), observed(15, 1, 7), observed(0, 1, 7)], [4, 1, 3, 0])
 
     def test_602_labels_are_earned(self):
-        kinds = {"Ships lost": ([40, 0, 35], 55), "Insurance received": ([0, 0, 30], 25)}
+        kinds = {"Ships lost": ([4000, 0, 3500], 5500), "Insurance received": ([0, 0, 3000], 2500), "Support": ([1, 1, 0], 10000)}
+        short = lambda cents: exact(cents) if cents % 100 else str(cents // 100)
         for name, (past, now) in kinds.items():
-            seen = sum(1 for n in past if n)
-            self.row("602", name, ", ".join(map(str, past)), now, f"{'Repeats' if seen >= 2 else 'One-time'}: {seen} of 3")
+            seen = sum(10 * before >= now for before in past)
+            self.row("602", name, ", ".join(map(short, past)), short(now), short(now // 10), f"{'Repeats' if repeats(past, now) else 'One-time'}: {seen} of 3")
+        self.assertEqual([repeats([1000, 2000, 4000], 8000), repeats([500, 500, 500], 10000), repeats([-3000, -3000, 0], 5000)], [True, False, False])
 
     def test_602_three_answers(self):
         result, grant, friend, cost = 12, 5, 20, 6
@@ -1306,6 +1407,12 @@ class Examples(Text):
         self.row("806", "Closing", cash[7])
         self.has("806", f"A reader who sees only {cash[0]} and {cash[7]} misses that the station nearly ran dry.")
 
+    def test_806_seen_and_not_said(self):
+        end, seen, cutoff, booked, lost = 7, 8, 9, 10, 40
+        self.assertTrue(end < seen <= cutoff < booked)
+        self.has("806", f"The report for days 1 to {end} let evidence in until day {cutoff}. A loss of {lost} cr was seen on day {seen} and booked on day {booked}. "
+                 f"The next report prints it as a correction that had been seen {cutoff} − {seen} = {cutoff - seen} day before the cutoff.")
+
     def test_904_forgotten_debt(self):
         shows, principal, interest = 1200, 2000, 150
         self.has("904", f"a schedule that forgets {cr(principal)} cr of overdue principal and {exact(interest)} cr of interest shows a surplus of {cr(shows)} cr. "
@@ -1501,6 +1608,15 @@ class Examples(Text):
         self.assertGreater(finds(added, 45), Fraction(95, 100))
         self.row("1107", f"From the {added} new ones", 45, "Above 95 %")
 
+    def test_1001_an_order_runs_until_its_first_date(self):
+        first, moved, today = 5, 9, 7
+        self.has("1001", f"An order was set for {first} days and is moved to day {moved}. It ran until day {first}. "
+                 f"If its goal is not reached on day {today}, it is late by {today} − {first} = {today - first} days")
+        until = lambda began, first=None: first if first is not None else began + 30
+        self.assertEqual([until(1, 5), until(1), until(1, 90)], [5, 31, 90])
+        self.has("1001", "or for 30 days if none was set.")
+        self.has("607", "while it still runs ([1001] (8)) is unfinished only if", "For any other aim it is unfinished as long as it runs.")
+
     def test_1108_two_books(self):
         ours, theirs = 90, 88
         self.row("1108", "Fill", "fill-42", "fill-42", "agrees")
@@ -1670,7 +1786,7 @@ class Shape(Text):
             "Count": {"203": "Say that the amount was not checked."},
             "Fresh evidence": {"206": "Old evidence is shown, but it decides nothing."},
             "Agreed term: interest, due date, life": {"310": "Without agreed terms there is none.", "318": "The age runs from the last outside evidence", "307": "Where the life is not known, charge no wear."},
-            "Limit in the policy": {"206": "If it sets none, the limit is one day.", "318": "The limit is 7 days.", "805": "A policy without a limit has a limit of zero."},
+            "Limit in the policy": {"206": "If it sets none, the limit is one day.", "318": "The limit is 7 days.", "1001": "or for 30 days if none was set.", "805": "A policy without a limit has a limit of zero."},
             "Goal or baseline": {"607": "No goal where one is needed: unknown, with the results.", "501": "The verdict is unknown"},
             "Public file": {"1102": "The file that would decide is missing, late or unreadable"},
             "Account, item or amount of an entry": {"107": "An account outside the chart is an error", "108": "The entry is refused"},

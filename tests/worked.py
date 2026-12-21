@@ -491,6 +491,40 @@ class Reports(Books):
         self.assertEqual(self.pile("crate", "borealis")["cost"], str(cr("22.80")))
         self.settles("D34", [self.pile("crate")["cost"], self.earned("freight")], [str(cr(12)), cr("8.20")])
 
+    def test_306_a_word_covers_what_was_used(self):
+        self.says(306, 'The other 940, 940 × 3 = 2,820 cr, are printed as "price not tested".')
+        week = 7 * DAY
+        rows = [begins(1000, goods("plate", 1060, 3180, place="aurora"))]
+        rows += [use(f"u{number}", number * week + DAY, "plate", units, "supplies") for number, units in enumerate((20, 30, 10))]
+        self.close(*rows, uses=[{"item": "plate", "place": "aurora", "designation": "supply"}], quotes=[quote("plate", "bid", 1, 50, 3 * week - HOUR)],
+                   period={"fromMs": str(2 * week), "toMs": str(3 * week), "knownByMs": str(3 * week + DAY)})
+        [row] = [row for row in self.statement["values"] if row["item"] == "plate"]
+        self.assertEqual([row["units"], row["cost"]], ["1000", str(cr(3000))])
+        self.settles("D37", row["untested"], "940")
+
+    def test_317_who_buys_and_sells(self):
+        self.says(317, "The report prints Vega with both sums, 200 and 200, and the independent prices beside them.")
+        deals = [begins(1000, goods("plate", 10, 100, place="aurora")), sell("s", DAY, "plate", 10, 200)]
+        told = []
+        for party in ("vega", "kestrel"):
+            self.close(*deals, buy("b", 2 * DAY, "crate", 10, 200, party=party))
+            self.assertEqual([self.holds("cash"), self.net()], [cr(1000), cr(100)])
+            told.append([(note["kind"], note["side"]) for note in self.statement["notes"]])
+        self.settles("D39", told[0] != told[1], True)
+
+    def test_318_a_far_date_and_a_cent_a_week(self):
+        self.says(318, "After day 31 + 7 = 38 the limit is past, and the 100 cr become a cost.", "A cent a week keeps no claim alive.")
+        past = []
+        for due, paid in ((None, ()), (300, ()), (None, range(8, 60, 7))):
+            terms = {"as": "lent", **({"dueMs": str(due * DAY)} if due else {})}
+            rows = [begins(1000), event("lend", "pay", DAY, {"from": [cash(100)], "to": [terms]}, lot="loan-1", party="pilot-5")]
+            rows += [event(f"p{day}", "collect", day * DAY, {"from": [{"as": "lent", "lot": "loan-1"}], "to": [cash("0.01")]}, party="pilot-5") for day in paid]
+            self.close(*rows, days=60)
+            [row] = [row for row in self.statement["open"] if row["lot"] == "loan-1"]
+            past.append(row["past"])
+        self.assertTrue(past.pop(0))
+        self.settles("D36", past, [True, True])
+
     def test_310_the_owner_of_a_station_insures_its_freight(self):
         self.says(310, "| Result: 25 + 6 − 200 | −169 |", "| Later Kestrel pays its debt: 200 + 100 | 300 |")
         posted = [begins(1000), earn("fee", DAY, 25), event("cover", "begin", DAY, {"as": "contract", "exposed": str(cr(200))}, lot="freight-1", party="vega")]
@@ -503,7 +537,7 @@ class Reports(Books):
         self.assertEqual(found, [(cr(200), cr(25)), (0, -cr(169)), (0, cr(131))])
 
     def test_602_what_repeats(self):
-        self.says(602, "| Ships lost | 40, 0, 35 | 55 | Repeats: 2 of 3 |", "| Insurance received | 0, 0, 30 | 25 | One-time: 1 of 3 |")
+        self.says(602, "| Ships lost | 40, 0, 35 | 55 | 5.50 | Repeats: 2 of 3 |", "| Insurance received | 0, 0, 30 | 25 | 2.50 | One-time: 1 of 3 |")
         rows, week = [begins(1000, goods("crate", 130, 130, place="aurora"))], 7 * DAY
         for number, units in enumerate((40, 0, 35, 55)):
             rows += [event(f"l{number}", "lose", number * week + DAY, {"cause": "raid", "goods": [goods("crate", units)]}, place="aurora")] if units else []
@@ -521,6 +555,23 @@ class Reports(Books):
         rows = [note for note in self.statement["notes"] if note["kind"] == "exposure"]
         self.assertEqual([(row["amount"], row["entries"]) for row in rows if row["amount"]], [(str(cr(500)), ["covered"])])
         self.settles("D33", any("open" in row["entries"] for row in rows), True)
+
+    def test_602_a_cent_makes_nothing_repeat(self):
+        self.says(602, "| Support | 0.01, 0.01, 0 | 100 | 10 | One-time: 0 of 3 |")
+        rows, week = [begins(1000)], 7 * DAY
+        for number, amount in ((0, "0.01"), (1, "0.01"), (3, 100)):
+            rows.append(event(f"g{number}", "collect", number * week + DAY, {"from": [{"as": "support"}], "to": [cash(amount)]}, party="reserve"))
+        self.close(*rows, period={"fromMs": str(3 * week), "toMs": str(4 * week), "knownByMs": str(4 * week + DAY)})
+        [row] = self.statement["performance"]
+        self.assertEqual([row["line"], row["amount"], row["repeatsBy"]], ["support", str(cr(100)), "history"])
+        self.settles("D35", row["repeats"], False)
+
+    def test_403_gravel_takes_no_cost(self):
+        self.says("403.1", "| A trip that also brings gravel | 50 | 10 crystals worth 100 | 40 gravel | Crystals 50. The gravel is unpriced |")
+        landed = [goods("crystal", 10, weight="10"), goods("gravel", 40, weight="40")]
+        self.close(begins(1000, goods("fuel", 50, 50, place="aurora")), begin("go", HOUR, "run", "trip-1", "aurora"), fuel("burn", HOUR, 50, "trip-1"),
+                   lands("land", 2 * HOUR, "trip-1", "aurora", *landed), quotes=[quote("crystal", "bid", 10, 10, 7 * DAY - HOUR)])
+        self.settles("D38", [self.pile(item)["cost"] for item in ("crystal", "gravel")], [str(cr(50)), "0"])
 
     def test_602_three_answers(self):
         self.says(602, "it is 12 − 5 = 7 cr", "it is 12 − 20 + 6 = −2 cr. The three answers are yes, yes, no.")
@@ -714,6 +765,17 @@ class Reports(Books):
         self.close(begins(100), spend("p", 4 * DAY + HOUR, "upkeep", 96), earn("s", 5 * DAY + HOUR, 148))
         lowest = self.statement["liquidity"]["lowest"]
         self.assertEqual([self.holds("cash"), lowest["amount"], int(lowest["atMs"]) // DAY + 1], [cr(152), str(cr(4)), 5])
+
+    def test_806_seen_and_not_said(self):
+        self.says(806, "The next report prints it as a correction that had been seen 9 − 8 = 1 day before the cutoff.")
+        periods = [{"fromMs": str(first * DAY), "toMs": str((first + 7) * DAY), "knownByMs": str((first + 9) * DAY)} for first in (0, 7)]
+        told = []
+        for seen in (8, 10):
+            lost = {**spend("late", 6 * DAY, "fuel", 40, known=10 * DAY), "observedMs": str(seen * DAY)}
+            self.close(begins(1000), lost, prior=periods[0], period=periods[1])
+            self.assertEqual(self.change("corrections"), -cr(40))
+            told.append([(note["kind"], note["side"], note["amount"]) for note in self.statement["notes"]])
+        self.settles("D39", told[0] != told[1], True)
 
     def test_806_periods_that_do_not_touch(self):
         self.says(806, "Periods touch each other and leave no gap. A change of length is a change of a choice ([803]).")
