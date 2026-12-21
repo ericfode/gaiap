@@ -33,7 +33,7 @@ impl Premise {
 
     pub fn meaning(self) -> &'static str {
         match self {
-            Premise::FilesAuthentic => "The public files show what happened, unchanged.",
+            Premise::FilesAuthentic => "The public files show, unchanged, what was true at the times they give.",
             Premise::OnlyGrows => "The counter never falls and is never reset.",
             Premise::JoinedDates => "A roster's joined date is the start of an unbroken stay.",
             Premise::ShortLag => "The books and the counter date the same activity within the stated slack.",

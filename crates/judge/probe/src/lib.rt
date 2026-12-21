@@ -51,6 +51,7 @@ fn answer(call: &[J]) -> R<J> {
             Ok(all) => Ok(J::Arr(all.iter().map(|it| s(it.name())).collect())),
             Err(it) => Ok(trouble(it)),
         },
+        ("roster_premises", 1) => Ok(J::Arr(evidence(&args[0])?.roster_premises().iter().map(|it| s(it.name())).collect())),
         ("by_members", 3) => match evidence(&args[0])?.by_members(&posts(&args[1])?, args[2].flag()?) {
             Ok(all) => Ok(J::Arr(all.iter().map(listed).collect())),
             Err(it) => Ok(trouble(it)),

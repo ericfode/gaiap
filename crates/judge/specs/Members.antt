@@ -1,5 +1,8 @@
-from Rattle.judge.specs.History use Explains, History, in_period, is_some, total
-from Rattle.judge.types use Always, Evidence, Never, Period, Post, Posted, Presence, Row, Sight, Sometimes, Trust
+from Rattle.judge.specs.History use Asked, Coherent, Explains, History, Listed, in_period, is_some, observe, total
+from Rattle.judge.specs.Premises use chosen, some
+from Rattle.judge.types use
+    Always, Evidence, FilesAuthentic, JoinedDates, Never, Period, Post, Posted, Premise, Presence, RosterComplete, Row, Sight,
+    Sometimes, Trust
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, leb, not, true, ℕ, ⊤, ◌&&◌, ◌++◌, ◌∷◌, ◌≡◌, ◌≤◌
 
@@ -41,11 +44,24 @@ is_never Never = true
 abbrev pub Showing : Evidence → History → Type 0
 Showing evidence history = Explains evidence.metric evidence.period evidence.trust evidence.rows history
 
+pub record Rosters (evidence : Evidence) (history : History) : Type 0 where
+  pub shown : observe evidence.metric history evidence.rows ≡ evidence.rows
+  pub stays : Asked evidence.rows → (who : ℕ) → Coherent (history.member who)
+  pub roster_complete : evidence.trust.roster_complete ≡ true
+    → (who at since : ℕ) → history.member who at ≡ Some since → Listed who since evidence.rows
+
+abbrev pub roster_used : Evidence → List (Bool × Premise)
+roster_used evidence =
+    (some evidence.rows, FilesAuthentic) ∷ (some evidence.rows, JoinedDates) ∷ (evidence.trust.roster_complete, RosterComplete) ∷ []
+
+abbrev pub roster_premises : Evidence → List Premise
+roster_premises evidence = chosen (roster_used evidence)
+
 abbrev pub member_at : (who at : ℕ) → History → Bool
 member_at who at history = is_some (history.member who at)
 
 abbrev pub Everyone : Evidence → (who at : ℕ) → Bool → Type 0
-Everyone evidence who at whether = (history : History) → Showing evidence history → member_at who at history ≡ whether
+Everyone evidence who at whether = (history : History) → Rosters evidence history → member_at who at history ≡ whether
 
 abbrev pub Someone : Evidence → (who at : ℕ) → Bool → Type 0
 Someone evidence who at whether = (history : History) × Showing evidence history × (member_at who at history ≡ whether)
@@ -85,7 +101,7 @@ Reaches_ours evidence posts ours =
 
 abbrev pub Shares_out : Evidence → (posts surely maybe : List Post) → Type 0
 Shares_out evidence posts surely maybe =
-    ((history : History) → Showing evidence history
+    ((history : History) → Rosters evidence history
         → (amount_in evidence.period surely ≤ amount_by evidence.period history posts)
           × (amount_by evidence.period history posts ≤ amount_in evidence.period maybe))
       × Reaches_ours evidence posts surely × Reaches_ours evidence posts maybe

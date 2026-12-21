@@ -80,6 +80,17 @@ impl Evidence {
         out
     }
 
+    pub fn roster_premises(&self) -> Vec<Premise>
+        ensures { result ≡ specs.roster_premises self.now }
+    {
+        let mut out = Vec::new();
+        let rows = 0 < self.rows.len();
+        keep(&mut out, rows, Premise::FilesAuthentic);
+        keep(&mut out, rows, Premise::JoinedDates);
+        keep(&mut out, self.trust.roster_complete, Premise::RosterComplete);
+        out
+    }
+
     fn rests(&self, claim: Claim, outcome: &Outcome) -> Vec<Premise>
         ensures { result ≡ specs.rests self.now claim outcome.now }
     {

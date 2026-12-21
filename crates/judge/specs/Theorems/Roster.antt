@@ -1,8 +1,9 @@
 from Rattle.judge.specs.History use
     Asked, Coherent, Every, Explains, History, Joined, Listed, in_period, is_some, observe, total
 from Rattle.judge.specs.Members use
-    Attended, Attends, Everyone, Reaches_ours, Shares_out, Showing, Someone, amount_by, amount_in, attending, filtered,
-    is_always, is_never, maybe_ours, member_at, present, presences, sights_of, surely_ours
+    Attended, Attends, Everyone, Reaches_ours, Rosters, Shares_out, Showing, Someone, amount_by, amount_in, attending, filtered,
+    is_always, is_never, maybe_ours, member_at, present, presences, roster_premises, roster_used, sights_of, surely_ours
+from Rattle.judge.specs.Premises use Under, some
 from Rattle.judge.specs.Reach use floor, told
 from Rattle.judge.specs.Seats use seats
 from Rattle.judge.specs.Slots use crew
@@ -10,12 +11,13 @@ from Rattle.judge.specs.Theorems.Crews use joins, listed-from
 from Rattle.judge.specs.Theorems.Members use
     Means, Sits, absent, always-surely, attending-means, before_at, never-possibly, possibly, possibly-coherent, possibly-joined,
     possibly-sits, surely, surely-coherent, surely-forced, surely-joined, surely-sits
+from Rattle.judge.specs.Theorems.Premises use asks, each-chosen
 from Rattle.judge.specs.Theorems.Seats use Sane, row-sane
 from Rattle.judge.specs.Theorems.Shown use Shown, Shows, observed, shown-observed
 from Rattle.judge.specs.Theorems.Tales use floor-ceiling
 from Rattle.judge.specs.Theorems.Told use crew-after, crew-kept, reached
 from Rattle.judge.specs.Theorems.Totals use every-any, every-both, every-map, total-le, total-same
-from Rattle.judge.types use Always, Evidence, Never, Period, Post, Presence, Row, Sight, Slot, Sometimes, Trust
+from Rattle.judge.types use Always, Claim, Evidence, Never, Period, Post, Presence, Row, Sight, Slot, Sometimes, Trust
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Ok, Option, Some, [], cond, eqb, false, inl, inr, not, refl, true, ℕ, ⊤,
@@ -141,7 +143,7 @@ everyone-always evidence who at since is history explains =
           (every-map sights shows (λ _ both. both.0)) is)
 
 pub nobody-there : (evidence : Evidence) (slots : List Slot) (who at : ℕ) → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots
-    → (history : History) → Showing evidence history → evidence.trust.roster_complete ≡ true
+    → (history : History) → Rosters evidence history → evidence.trust.roster_complete ≡ true
     → surely (sights_of evidence.rows who) at ≡ None → before_at None (sights_of evidence.rows who) at ≡ None
     → history.member who at ≡ None
 nobody-there evidence slots who at fine history explains whole away before = go evidence.rows refl
@@ -264,7 +266,7 @@ filtered-amount wanted evidence (post ∷ posts) =
     go false rest = grind rest
 
 pub surely-in : (evidence : Evidence) (slots : List Slot) (history : History) (who at : ℕ)
-    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → Showing evidence history
+    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → Rosters evidence history
     → (is_always (present evidence who at) ≡ true → member_at who at history ≡ true)
       × (is_never (present evidence who at) ≡ true → member_at who at history ≡ false)
 surely-in evidence slots history who at fine explains = go (present evidence who at) (attends evidence slots fine who at)
@@ -283,7 +285,7 @@ if_member evidence history post =
     cond (in_period evidence.period post.at && member_at post.who post.at history) post.amount 0
 
 pub not-below : (evidence : Evidence) (slots : List Slot) (history : History)
-    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → Showing evidence history → (post : Post)
+    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → Rosters evidence history → (post : Post)
     → if_wanted is_always evidence post ≤ if_member evidence history post
 not-below evidence slots history fine explains post =
     go (is_always (present evidence post.who post.at)) (surely-in evidence slots history post.who post.at fine explains).0
@@ -294,7 +296,7 @@ not-below evidence slots history fine explains post =
     go false _ = grind
 
 pub not-above : (evidence : Evidence) (slots : List Slot) (history : History)
-    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → Showing evidence history → (post : Post)
+    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → Rosters evidence history → (post : Post)
     → if_member evidence history post ≤ if_wanted is_open evidence post
 not-above evidence slots history fine explains post =
     go (is_never (present evidence post.who post.at)) (surely-in evidence slots history post.who post.at fine explains).1
@@ -326,3 +328,22 @@ shares_out evidence slots fine posts =
     total-same (if_member evidence many) (if_wanted is_open evidence) posts (every-any posts)
         (λ post _. ap (λ there. cond (in_period evidence.period post.at && there) post.amount 0)
             (widest-is evidence any post.who post.at)) ∙ sym high))
+
+pub explains-rosters : (evidence : Evidence) (history : History) → Showing evidence history → Rosters evidence history
+explains-rosters evidence history explains =
+    record { shown = explains.shown; stays = explains.stays; roster_complete = explains.roster_complete }
+
+pub roster-named : (evidence : Evidence) (claim : Claim) (history : History)
+    → Every (λ premise. Under premise evidence claim history) (roster_premises evidence) → Rosters evidence history
+roster-named evidence claim history named =
+  let (files, (dates, (roster, _))) = each-chosen (roster_used evidence) named in
+  record {
+    shown = shown_rows evidence.rows (λ is. (files is).0);
+    stays = λ has_rows. dates (asks evidence.rows has_rows);
+    roster_complete = roster
+  }
+  where
+    shown_rows : (rows : List Row) → (some rows ≡ true → observe evidence.metric history rows ≡ rows)
+        → observe evidence.metric history rows ≡ rows
+    shown_rows [] _ = refl
+    shown_rows (_ ∷ _) shows = shows refl

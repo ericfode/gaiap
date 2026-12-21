@@ -550,11 +550,13 @@ class Members(unittest.TestCase):
             posts = [[draw.choice([draw.randrange(9), *(who for who, _ in rows)]), draw.randrange(HORIZON + 1), draw.randrange(1, 5)] for _ in range(5)]
             cases.append(([1, period, trust, rows, []], posts, draw.random() < 0.5))
         said = answers(call for evidence, posts, complete in cases for call in (
-            ["members", evidence, posts], ["by_members", evidence, posts, complete], ["judge", evidence, ["plain", [0, 0]], [], 0]))
+            ["members", evidence, posts], ["by_members", evidence, posts, complete], ["roster_premises", evidence],
+            ["judge", evidence, ["plain", [0, 0]], [], 0]))
         later, seen, refused = [], Counter(), 0
         for number, (evidence, posts, complete) in enumerate(cases):
-            present, lists, judged = said[3 * number:3 * number + 3]
+            present, lists, rests, judged = said[4 * number:4 * number + 4]
             _, period, trust, rows, _ = evidence
+            self.assertEqual(rests, ["files-authentic", "joined-dates-true"] * bool(rows) + ["roster-complete"] * trust[2])
             stays = {who: fitting(dict(rows).get(who, []), trust[2]) for who in (*(who for who, _ in rows), *(who for who, _, _ in posts))}
             with self.subTest(evidence=evidence, posts=posts):
                 if not all(stays.values()):
@@ -709,7 +711,10 @@ BUGS = [
      "the least cost gives the least profit"),
     ("lean", "Evidence-ease", "if !first.alike(&self.judge(claim))", "if first.alike(&self.judge(claim))", "a premise that is needed is dropped"),
     ("lean", "Outcome-alike", "(!one.verdict.same(Verdict::Bounded) || one.range.same(other.range))", "true", "a bound widens unseen"),
-    ("premises", "Evidence-premises", "        keep(&mut out, self.trust.roster_complete, Premise::RosterComplete);\n", "", "a premise in use is not printed"),
+    ("premises", "Evidence-premises", "        keep(&mut out, lists, Premise::SameAmount);\n", "", "a premise in use is not printed"),
+    ("premises", "Evidence-roster_premises",
+     "Premise::JoinedDates);\n        keep(&mut out, self.trust.roster_complete, Premise::RosterComplete);\n", "Premise::JoinedDates);\n",
+     "an answer about members hides that the rosters are complete"),
     ("premises", "Evidence-rests", "Verdict::Undetermined => Vec::new()", "Verdict::Bounded => Vec::new()", "a bound rests on nothing"),
     ("coverage", "Cover-split", "contradicted: size - possible", "contradicted: 0", "a share that never holds is dropped"),
     ("coverage", "Cover-add_up", "        cover.undetermined += left;\n", "", "the part of a line that no claim covers is dropped"),
@@ -734,7 +739,7 @@ def sample():
         calls.append([draw.choice(["judge", "rule"]), evidence, some_claim(draw), whos(evidence), HORIZON + 1])
         calls.append(["merged", 7, some_sights(draw, life, 0.2), some_sights(draw, life, 0.2)])
         posts = [[draw.randrange(9), draw.randrange(HORIZON + 1), 1] for _ in range(4)]
-        calls += [["members", evidence, posts], ["by_members", evidence, posts, True]]
+        calls += [["members", evidence, posts], ["by_members", evidence, posts, True], ["roster_premises", evidence]]
         items = [[draw.randrange(-2, 9), draw.choice([some_ends(draw), "disputed", "missing"])] for _ in range(draw.randrange(3))]
         calls.append(["cover", sum(stated for stated, _ in items) + draw.randrange(3), items])
         calls.append(["per", some_ends(draw), draw.randrange(4)])
