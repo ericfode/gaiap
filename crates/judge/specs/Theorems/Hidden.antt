@@ -1,0 +1,84 @@
+from Rattle.judge.specs.Evidence use stated
+from Rattle.judge.specs.Hidden use faded, shadow, shadow_of
+from Rattle.judge.specs.History use Every, History, claimed, counter, glance, glances, grown, if_asked, observe, total
+from Rattle.judge.specs.Posts use entry_for, listed
+from Rattle.judge.specs.Secrets use bearing, kept, private, secret_of
+from Rattle.judge.specs.Theorems.Settled use bearing-own
+from Rattle.judge.specs.Theorems.Totals use total-append
+from Rattle.judge.types use About, Act, Evidence, Row, Secret, Sight
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, ltb, pos, refl, true, ℕ, ℤ,
+    ◌&&◌, ◌++◌, ◌+◌, ◌+ℤ◌, ◌-ℤ◌, ◌<◌, ◌∷◌, ◌≡◌
+from RattleIntegers.Proofs.Integer use integers
+from std.Path use ap, sym, ◌∙◌
+
+pub grown-shadow : (metric who until : ℕ) (acts : List Act) → total (grown metric who until) (shadow acts) ≡ total (grown metric who until) acts
+grown-shadow _ _ _ [] = refl
+grown-shadow metric who until (act ∷ acts) = go (grown-shadow metric who until acts) (ltb 0 act.counted) refl
+  where
+    go : total (grown metric who until) (shadow acts) ≡ total (grown metric who until) acts
+        → (shows : Bool) → ltb 0 act.counted ≡ shows
+        → total (grown metric who until) (cond shows [ faded act ] [] ++ shadow acts) ≡ total (grown metric who until) (act ∷ acts)
+    go more true _ = omega more
+    go more false nothing = let none : grown metric who until act ≡ 0 = grind nothing in omega (more, none)
+
+pub glance-shadow : (metric who : ℕ) (history : History) (sight : Sight) → glance metric who (shadow_of history) sight ≡ glance metric who history sight
+glance-shadow metric who history sight =
+    ap (λ now. record { at = sight.at; count = if_asked sight.count now; since = history.member who sight.at })
+        (grown-shadow metric who sight.at history.acts)
+
+pub glances-shadow : (metric who : ℕ) (history : History) (sights : List Sight)
+    → glances metric who (shadow_of history) sights ≡ glances metric who history sights
+glances-shadow _ _ _ [] = refl
+glances-shadow metric who history (sight ∷ sights) =
+  let one = glance-shadow metric who history sight in
+  let rest = glances-shadow metric who history sights in
+  grind (one, rest)
+
+pub rows-hide : (metric : ℕ) (history : History) (rows : List Row) → observe metric (shadow_of history) rows ≡ observe metric history rows
+rows-hide _ _ [] = refl
+rows-hide metric history (row ∷ rows) =
+  let one = glances-shadow metric row.who history row.sights in
+  let rest = rows-hide metric history rows in
+  grind (one, rest)
+
+pub posts-hide : (metric : ℕ) (acts : List Act) → listed metric (shadow acts) ≡ listed metric acts
+posts-hide _ [] = refl
+posts-hide metric (act ∷ acts) = go (posts-hide metric acts) (ltb 0 act.counted) refl
+  where
+    go : listed metric (shadow acts) ≡ listed metric acts → (shows : Bool) → ltb 0 act.counted ≡ shows
+        → listed metric (cond shows [ faded act ] [] ++ shadow acts) ≡ entry_for metric act ++ listed metric acts
+    go more true _ = ap (λ rest. entry_for metric act ++ rest) more
+    go more false nothing = more ∙ grind nothing
+
+pub same-shadow : (metric : ℕ) (one other : History) (rows : List Row) → shadow one.acts ≡ shadow other.acts → one.member ≡ other.member
+    → observe metric one rows ≡ observe metric other rows
+same-shadow metric one other rows acts member =
+  let equal : shadow_of one ≡ shadow_of other = grind (acts, member) in
+  sym (rows-hide metric one rows) ∙ ap (λ history. observe metric history rows) equal ∙ rows-hide metric other rows
+
+pub only-builds : (metric who : ℕ) (one other : History) (sights : List Sight)
+    → Every (λ sight. (counter metric who sight.at one ≡ counter metric who sight.at other) × (one.member who sight.at ≡ other.member who sight.at)) sights
+    → glances metric who one sights ≡ glances metric who other sights
+only-builds _ _ _ _ [] _ = refl
+only-builds metric who one other (sight ∷ sights) ((same, stays), rest) =
+  let here : glance metric who one sight ≡ glance metric who other sight = grind (same, stays) in
+  let more = only-builds metric who one other sights rest in
+  grind (here, more)
+
+pub private-append : (about : About) (one other : List Secret) → private about (one ++ other) ≡ private about one +ℤ private about other
+private-append _ [] _ = omega integers
+private-append about (secret ∷ one) other =
+    ap (λ rest. bearing about secret +ℤ rest) (private-append about one other) ∙ omega integers
+
+pub no-file-settles : (evidence : Evidence) (about : About) (history : History) (amount : ℤ)
+    → (other : History) × (other.acts ≡ history.acts) × (other.member ≡ history.member) × (stated evidence about other ≡ amount)
+no-file-settles evidence about history amount =
+  let rest = amount -ℤ stated evidence about history in
+  let one = kept (secret_of about rest) in
+  let part = private-append about one history.secrets in
+  let worth = bearing-own about rest in
+  (record { acts = history.acts; member = history.member; secrets = one ++ history.secrets }, refl, refl,
+   ap (λ whole. pos (claimed evidence.metric evidence.period history) +ℤ whole)
+       (part ∙ ap (λ first. first +ℤ private about history.secrets) worth) ∙ omega integers)
