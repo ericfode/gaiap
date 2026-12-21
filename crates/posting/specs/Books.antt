@@ -1,6 +1,6 @@
 pub from Rattle.core.specs.Numbers.Int use Fits, SomeIf
 from Rattle.posting.types use books-Dated as Dated, books-Move as Move
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
 from RattleGenerated.Prelude use ℤ, eqb, leb, length, ltb, pos, ◌&&◌, ◌+ℤ◌
 pub from RattleIntegers.Integer use difference
 from native.List use get_or

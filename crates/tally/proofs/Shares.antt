@@ -12,7 +12,7 @@ from Rattle.tally.specs.Shares use shared
 from Rattle.tally.specs.Theorems.Releases use released-fitting
 from Rattle.tally.specs.Theorems.Splits use shared-running, shared-sum, shares-capped, shares-idle, shares-length, shares-near
 from Rattle.tally.specs.Theorems.Sums use sum-bounded
-from RattleGenerated.Prelude use inl, inr, length, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌, ◌≡◌
+from RattleGenerated.Prelude use inl, inr, length, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≡◌
 from native.List use get_elem?
 from std.List use List, append-nil
 from std.Option use some

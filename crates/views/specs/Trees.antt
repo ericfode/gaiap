@@ -1,5 +1,5 @@
 from Rattle.posting.specs.Books use PerCell
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
 from RattleGenerated.Prelude use Bool, cond, eqb, length, not, pos, ℤ, ◌&&◌, ◌+ℤ◌
 from native.List use get_or
 from std.List use List, [], ◌∷◌

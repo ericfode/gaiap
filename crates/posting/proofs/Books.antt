@@ -15,7 +15,7 @@ from Rattle.posting.specs.Theorems.Conservation use conserved
 from Rattle.posting.specs.Theorems.Periods use rolled, upto-placed
 from Rattle.posting.specs.Options use if-some
 from Prim.Native.Nat use suc
-from RattleGenerated.Prelude use inl, inr, length, pos, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≡◌, ◌⊎◌
+from RattleGenerated.Prelude use inl, inr, length, pos, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≡◌, ◌⊎◌
 from RattleLanguage.Target use address_space
 from std.List use append-nil
 from std.Path use refl, ◌∙◌

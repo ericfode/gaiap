@@ -1,6 +1,6 @@
 from Rattle.tally.specs.Lists use Each, sum
 from Rattle.tally.specs.Queues use InOrder, Nothing, filled
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
 from std.List use List, [], ◌∷◌
 from std.Path use refl, ◌≡◌
 

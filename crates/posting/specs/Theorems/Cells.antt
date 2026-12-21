@@ -5,7 +5,7 @@ from RattleGenerated.Prelude use cond, eqb, inl, inr, length, pos, ℤ, ◌+ℤ�
 from native.List use elements, get_elem?, get_or, get_or-append, get_or-append_right, lengths, replicate, set
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use refl, ◌∙◌, ◌≡◌
 
 pub valued : {A : Type 0} (none : A) (amounts : List A) (at : ℕ) {value : A}
     → get_elem? amounts at ≡ some value

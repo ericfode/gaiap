@@ -1,12 +1,11 @@
 from Rattle.tally.specs.Limits use carried, charges, worn, written
 from Rattle.tally.specs.Lists use sum
-from Rattle.tally.specs.Shares use released
 from Rattle.tally.specs.Theorems.Releases use released-bounded, released-grows, released-whole
-from Prim.Native.Nat use zero, ℕ, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from RattleGenerated.Prelude use min
 from native.Nat use div-eq_of_lt
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ◌≡◌
 
 pub tests-whole : (nets : List ℕ) (cost : ℕ) → carried cost nets + written cost nets ≡ cost
 tests-whole [] cost = omega

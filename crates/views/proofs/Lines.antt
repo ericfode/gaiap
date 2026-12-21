@@ -7,7 +7,7 @@ from Rattle.views.crate.needs use
     lines-gather-overflow_add-deref_mut-goal, lines-gather-returns-then-weight-clause-answered-goal
 from Rattle.posting.specs.Theorems.Cells use valued
 from Rattle.views.specs.Theorems.Lines use blank-line, line-posted, total-blank, total-posted
-from RattleGenerated.Prelude use inl, inr, pos, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≡◌
+from RattleGenerated.Prelude use pos, ◌%◌, ◌+◌, ◌≡◌
 from RattleIntegers.Proofs.Integer use integers
 from RattleLanguage.Target use address_space
 from std.Path use refl

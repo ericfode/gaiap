@@ -1,6 +1,6 @@
 from Rattle.posting.specs.Books use total
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from RattleGenerated.Prelude use cond, eqb, length, pos, ℤ, ◌+ℤ◌
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleGenerated.Prelude use cond, eqb, pos, ℤ, ◌+ℤ◌
 from RattleIntegers.Proofs.Integer use integers
 from native.List use get_elem?, get_or, replicate, set
 from std.List use List, [], ◌∷◌

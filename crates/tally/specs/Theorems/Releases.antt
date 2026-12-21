@@ -1,4 +1,4 @@
-from Rattle.tally.specs.Pools use Allowed, Pool, Runs, Step, final, issue, issued, receive, received, stepped
+from Rattle.tally.specs.Pools use Pool, Runs, Step, final, issue, issued, receive, received, stepped
 from Rattle.tally.specs.Shares use IsNearest, released
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
 from native.Nat use div-add-mod', div-eq_of_lt-le, div-mul-le_self, div-zero, le-div_iff_mul-le, mod-lt, mul-le-mul_right
