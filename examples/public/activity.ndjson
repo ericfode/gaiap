@@ -22,6 +22,7 @@
 {"at":"2026-11-07T04:16:00Z","kind":"craft","by":"pilot-3","item":"steel_plate","units":15,"place":"foundry"}
 {"at":"2026-11-07T11:00:00Z","kind":"craft","by":"pilot-3","item":"steel_plate","units":120,"place":"foundry"}
 {"at":"2026-11-07T15:00:00Z","kind":"fill","seller":"kestrel","buyer":"pilot-1","item":"fuel_cell","quantity":50,"price":20,"place":"aurora","waiting":"sell"}
+{"at":"2026-11-07T18:00:00Z","kind":"fill","seller":"vega","buyer":"pilot-3","item":"coolant","quantity":4,"price":125,"place":"borealis","waiting":"sell","for":"faction"}
 {"at":"2026-11-08T08:00:00Z","kind":"mine","by":"pilot-2","item":"iron_ore","units":70,"place":"quarry"}
 {"at":"2026-11-08T09:00:00Z","kind":"leave","by":"pilot-2","faction":"lantern"}
 {"at":"2026-11-08T10:00:00Z","kind":"mine","by":"pilot-2","item":"iron_ore","units":500,"place":"quarry"}

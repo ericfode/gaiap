@@ -1,5 +1,5 @@
 {
-  "count": 8,
+  "count": 9,
   "fills": [
     {
       "id": "4b1b33054cd1808cfd99c26d175ad616",
@@ -28,6 +28,21 @@
       "total": 2100,
       "buyer_name": "vega",
       "seller_name": "pilot-3",
+      "is_npc": false,
+      "order_type": "sell"
+    },
+    {
+      "id": "a40d15b50d9ee30c7a569aa86a092eed",
+      "timestamp": "2026-11-07T18:00:00.826075Z",
+      "item_id": "coolant",
+      "item_name": "Coolant",
+      "station_id": "2124c4a695f8e455a7bd41a84bc81c5c",
+      "station_name": "Borealis",
+      "quantity": 4,
+      "price_each": 125,
+      "total": 500,
+      "buyer_name": "pilot-3",
+      "seller_name": "vega",
       "is_npc": false,
       "order_type": "sell"
     },
