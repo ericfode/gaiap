@@ -113,6 +113,9 @@ pub fn nature(from: &Class, to: Spot) -> Nature {
         "in:salvaged" => Nature::Salvaged,
         "in:looted" => Nature::Looted,
         "in:given" => Nature::Received,
+        "time:available" => Nature::Available,
+        "operator:budget" => Nature::Budget,
+        "outcome:measured" => Nature::Measured,
         _ => match from.element {
             Element::Revenue => Nature::Earned,
             Element::Custody => Nature::Custody,
@@ -124,9 +127,6 @@ pub fn nature(from: &Class, to: Spot) -> Nature {
 pub fn funding(class: &Class) -> Nature {
     match class.code {
         "liability:borrowed" => Nature::Lent,
-        "time:available" => Nature::Available,
-        "operator:budget" => Nature::Budget,
-        "outcome:measured" => Nature::Measured,
         _ => if class.element == Element::Liability { Nature::Owed } else { nature(class, Spot::Purse) },
     }
 }

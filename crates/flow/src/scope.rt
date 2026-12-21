@@ -1,9 +1,20 @@
 use std::collections::BTreeMap;
-use ledger::chart::Class;
+use ledger::chart::{Class, Element};
 use ledger::model::{Dims, Entry, Journal, NONE, Sym, require};
 use ledger::policy::{Policy, Purpose};
 use wire::R;
 use crate::roles::{Spot, spot};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    Money,
+    Goods,
+    Time,
+    Operator,
+    Metric,
+    Kept,
+    Paper,
+}
 
 pub struct Scope<'a> {
     pub journal: &'a Journal,
@@ -13,6 +24,8 @@ pub struct Scope<'a> {
     pub most: usize,
     pub credits: Sym,
     spots: Vec<Spot>,
+    wares: BTreeMap<Sym, Sym>,
+    items: BTreeMap<Sym, Sym>,
 }
 
 pub struct Registry<'a> {
@@ -52,9 +65,20 @@ impl<'a> Scope<'a> {
         let mut start = 0;
         while start < timed.len() && timed[start].0 <= policy.period.from { start += 1; }
         let mut spots = Vec::new();
-        for cell in 0..journal.cells.len() { spots.push(spot(journal.class(cell as u32))); }
+        let mut wares = BTreeMap::new();
+        let mut items = BTreeMap::new();
+        for cell in 0..journal.cells.len() {
+            spots.push(spot(journal.class(cell as u32)));
+            let unit = journal.cells[cell].unit;
+            if items.contains_key(&unit) { continue; }
+            if let Some(name) = item(journal.text(unit)) {
+                let what = journal.names.find(name).unwrap_or(NONE);
+                items.insert(unit, what);
+                if !what.is_none() { wares.insert(what, unit); }
+            }
+        }
         Ok(Scope { journal, policy, order: timed.iter().map(|t| t.1).collect(), start, most,
-            credits: journal.names.find("cr").unwrap_or(NONE), spots })
+            credits: journal.names.find("cr").unwrap_or(NONE), spots, wares, items })
     }
 
     pub fn entry(&self, rank: usize) -> &'a Entry { &self.journal.entries[self.order[rank] as usize] }
@@ -73,7 +97,19 @@ impl<'a> Scope<'a> {
 
     pub fn text(&self, sym: Sym) -> &'a str { self.journal.text(sym) }
 
-    pub fn money(&self, cell: u32) -> bool { self.unit(cell) == self.credits && self.spot(cell) != Spot::Beside }
+    pub fn kind(&self, cell: u32) -> Kind {
+        match self.class(cell).element {
+            Element::Asset | Element::Liability | Element::Equity | Element::Revenue | Element::Expense => Kind::Money,
+            Element::Held | Element::In | Element::Out => Kind::Goods,
+            Element::Time => Kind::Time,
+            Element::Operator => Kind::Operator,
+            Element::Outcome => Kind::Metric,
+            Element::Custody => Kind::Kept,
+            Element::Register => Kind::Paper,
+        }
+    }
+
+    pub fn money(&self, cell: u32) -> bool { self.kind(cell) == Kind::Money }
 
     pub fn takes(&self, cell: u32, mark: char) -> bool { self.class(cell).takes.contains(mark) }
 
@@ -93,10 +129,9 @@ impl<'a> Scope<'a> {
         else { pick(entry.at, mark) }
     }
 
-    pub fn goods(&self, item: Sym) -> Sym {
-        if item.is_none() { return NONE; }
-        self.journal.names.find(&format!("item:{}", self.text(item))).unwrap_or(NONE)
-    }
+    pub fn ware(&self, item: Sym) -> Sym { self.wares.get(&item).copied().unwrap_or(NONE) }
+
+    pub fn item(&self, unit: Sym) -> Sym { self.items.get(&unit).copied().unwrap_or(NONE) }
 
     pub fn length(&self) -> u64 { self.policy.period.to - self.policy.period.from }
 }

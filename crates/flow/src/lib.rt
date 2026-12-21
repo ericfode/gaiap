@@ -1,13 +1,29 @@
 #![dialect(Rust)]
 
-use wire::R;
+use ledger::{policy, read};
+use wire::{R, file};
+use report::Limits;
+use scope::Scope;
 
 pub mod roles;
 pub mod scope;
 pub mod pots;
 pub mod engine;
 pub mod refs;
+pub mod origins;
+pub mod shadows;
+pub mod native;
+pub mod graph;
+pub mod totals;
+pub mod books;
+pub mod spending;
+pub mod report;
 
 pub fn cli(args: &[String]) -> R<String> {
-    Err(format!("flow is not built yet, {} arguments given", args.len()))
+    if args.len() < 2 { return Err("Usage: gaiap flows JOURNAL.ndjson POLICY.json".to_string()); }
+    let journal = read::journal(&file(&args[0])?)?;
+    let policy = policy::read(&file(&args[1])?)?;
+    let limits = Limits { refs: 12, edges: 3000, origins: 200, ends: 12, findings: 40, apart: 1000 };
+    let scope = Scope::new(&journal, &policy, limits.refs)?;
+    Ok(report::document(&scope, &limits)?.render())
 }

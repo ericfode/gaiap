@@ -39,8 +39,7 @@ pub struct Step {
 
 pub trait Painter {
     fn turn(&mut self, pots: &[Pot]) -> R<()>;
-    fn begin(&mut self, rank: usize) -> R<()>;
-    fn settle(&mut self, rank: usize, pots: &[Pot]) -> R<()>;
+    fn begin(&mut self, rank: usize, pots: &[Pot]) -> R<()>;
     fn own(&mut self, step: &Step) -> Option<u32>;
     fn missing(&mut self, step: &Step, short: u64) -> R<u32>;
     fn paint(&mut self, step: &Step, parts: Parts) -> R<Parts>;
@@ -65,6 +64,10 @@ impl<'a> Tanks<'a> {
         }
         Tanks { of, keys }
     }
+
+    pub fn enters(&self, from: u32, to: u32) -> bool { self.of[from as usize] == NO && self.of[to as usize] != NO }
+
+    pub fn class(&self, cell: u32) -> usize { self.keys[self.of[cell as usize] as usize].class }
 
     pub fn holds(&self, tank: usize) -> bool { self.keys[tank].spot != Spot::End }
 
@@ -181,9 +184,8 @@ fn apply<P: Painter>(scope: &Scope, tanks: &Tanks, painter: &mut P, pots: &mut V
     }
     let [mut early, inputs, late] = phases;
     early.extend(inputs);
-    painter.begin(rank).map_err(named)?;
+    painter.begin(rank, pots).map_err(named)?;
     let mut rest = work(scope, tanks, painter, pots, rank, early, false).map_err(named)?;
-    painter.settle(rank, pots).map_err(named)?;
     rest.extend(late);
     work(scope, tanks, painter, pots, rank, rest, true).map_err(named)?;
     Ok(())

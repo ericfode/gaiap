@@ -1,0 +1,59 @@
+use ledger::write::{big, clock};
+use wire::{J, R, n, obj, s};
+use crate::books::Books;
+use crate::engine::{Tanks, run};
+use crate::graph;
+use crate::scope::Scope;
+use crate::spending;
+use crate::totals::{Check, Side, Totals};
+
+pub struct Limits {
+    pub refs: usize,
+    pub edges: usize,
+    pub origins: usize,
+    pub ends: usize,
+    pub findings: usize,
+    pub apart: usize,
+}
+
+pub fn period(scope: &Scope) -> J {
+    let period = scope.policy.period;
+    obj(vec![("fromMs", clock(Some(period.from))), ("toMs", clock(Some(period.to))), ("knownByMs", clock(Some(period.known)))])
+}
+
+pub fn head(scope: &Scope, format: &str) -> Vec<(&'static str, J)> {
+    let journal = scope.journal;
+    vec![("format", s(format)), ("entity", s(&journal.entity)), ("source", s(&journal.source)), ("epoch", s(&journal.epoch)),
+        ("period", period(scope))]
+}
+
+pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
+    let sums = graph::sums(scope);
+    let totals = Totals::new(scope, &sums)?;
+    let tanks = Tanks::new(scope);
+    let mut books = Books::new(scope, &tanks, limits.apart);
+    let pots = run(scope, &tanks, &mut books)?;
+    let rows = books.origins.finish(&pots);
+    let graph = graph::build(scope, &sums, limits.edges);
+    let (origins, count) = spending::list(scope, &rows, limits.origins, limits.ends);
+    let mut checks = totals.checks();
+    let mut put = 0;
+    let mut ended = 0;
+    for row in &rows {
+        put += row.opening + row.added;
+        for path in &row.paths { ended += path.amount; }
+    }
+    checks.push(Check::new("every-origin-ends-in-full", put, ended));
+    checks.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut out = head(scope, "gaiap-flows/1");
+    out.extend([
+        ("entries", big((scope.order.len() - scope.start) as i128)),
+        ("nodes", graph.nodes), ("edges", graph.edges), ("sources", totals.list(Side::Source)), ("ends", totals.list(Side::End)),
+        ("origins", origins), ("checks", J::Arr(checks.iter().map(Check::row).collect())),
+        ("detail", obj(vec![("refs", limit(limits.refs)), ("edges", obj(vec![("keeps", s(graph.level)), ("shown", n(graph.shown as i128)),
+            ("all", n(graph.all as i128)), ("rest", graph.rest)])), ("origins", n(count as i128))])),
+    ]);
+    Ok(obj(out))
+}
+
+pub fn limit(most: usize) -> J { if most == usize::MAX { s("all") } else { big(most as i128) } }
