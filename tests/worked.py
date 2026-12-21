@@ -536,6 +536,12 @@ class Reports(Books):
         self.assertFalse(waits[0])
         self.settles("D28", waits[1], True)
 
+    def test_607_a_sale_without_a_time_is_not_quiet(self):
+        self.says(607, 'A{{"Could a gap change<br/>the answer below? 805"}}\n  A -- yes --> U["unknown"]\n  A -- no --> Q{{"Did anything happen')
+        self.close(begins(1000), {**earn("undated", DAY, 7, purpose="shop"), "effectiveMs": None}, purposes=[purpose("shop", "standing", "earn"), purpose("still", "standing", "earn")])
+        self.assertEqual(self.verdict("still"), "quiet")
+        self.settles("D30", self.verdict("shop"), "unknown")
+
     def test_607_where_everything_went(self):
         self.says(607, "300 + 60 + 5 = 365. Ended: 40 + 57 + 11 = 108. Held: 365 − 108 = 257.", "| 42 + 35 + 20 + 11 = 108 | 60 + 5 = 65 cr | 19 | |")
         stock = [goods("water", 4, 40, place="aurora"), goods("fuel", 35, 35, place="borealis"), goods("fuel", 20, 20, place="quarry"), goods("ore", 11, 11, place="aurora")]

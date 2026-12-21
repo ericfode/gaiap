@@ -823,10 +823,10 @@ class Examples(Text):
 
     def test_607_the_tree_and_the_sentences_agree(self):
         def by_sentences(p):
-            if not p["stirred"]:
-                return "quiet"
             if p["gap"]:
                 return "unknown"
+            if not p["stirred"]:
+                return "quiet"
             sold, used, back = p["back"] > 0, p["used"], p["back"]
             if not sold and p["goal"] is None and p["went"]:
                 return "feeds"
@@ -861,6 +861,7 @@ class Examples(Text):
         names = dict(re.findall(r'\b([A-Z])\["([a-z]+)"\]', tree))
         edges = {(a, label.strip('" ')): b for a, label, b in re.findall(r'^  ([A-Z]) -- ("?[a-z ]+"?) -{2,3}> ([A-Z])', tree, re.M)}
         self.assertEqual({a for a, _ in edges}, set(answers))
+        first, = re.findall(r'^  P\(\[".*?"\]\) --> ([A-Z])', tree, re.M)
         seen = collections.Counter()
         fields = {"stirred": [False, True], "gap": [False, True], "goal": [None, False, True], "went": [False, True], "earn": [False, True], "running": [False, True],
                   "used": [0, 10, 15, 20, 45], "back": [0, 15, 30], "holds": [0, 5, 20, 40], "hours": [0, 3]}
@@ -868,7 +869,7 @@ class Examples(Text):
             purpose = dict(zip(fields, values))
             if purpose["back"] and purpose["used"] < 10 or purpose["earn"] and purpose["goal"] is not None:
                 continue
-            node = "Q"
+            node = first
             while node not in names:
                 node = edges[node, answers[node](purpose)]
             self.assertEqual(names[node], by_sentences(purpose), purpose)

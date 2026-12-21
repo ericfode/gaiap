@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 184 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 39 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 40 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 40 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
@@ -370,6 +370,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D27 | A sure loss with unpriced goods, `close` | "No" stays "no", whatever the goods cost | Where the cost has no limit it answers `unknown`, so the loss is not firm. `flow` says `costs`, as the text does | [805] | settled, needs code |
 | D28 | An insurance claim past its due date, `flow` | A leak: it waits too long | Only claims that stand in the balance are asked about. `examples/lantern` has one of 1,250 cr, due on day 9 and unpaid | [607] | settled, needs code |
 | D29 | The worst cost of a product with an unpriced input, `close` | The known part and the ask of the input | The known part and the ask of the whole product, so the known part counts twice. `flow` follows the text | [805] | settled, needs code |
+| D30 | A purpose with nothing but a sale without a time, `flow` | A gap could change the answer: `unknown` | It asks first whether anything happened, and answers `quiet` | [607], [805] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

@@ -1550,11 +1550,11 @@ flowchart LR
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
 flowchart TD
-  P(["One purpose with<br/>all that is below it"]) --> Q{{"Did anything happen<br/>for it in the period?"}}
-  Q -- no --> I["quiet"]
-  Q -- yes --> A{{"Could a gap change<br/>the answer? 805"}}
+  P(["One purpose with<br/>all that is below it"]) --> A{{"Could a gap change<br/>the answer below? 805"}}
   A -- yes --> U["unknown"]
-  A -- no --> Z{{"No sale, no goal, and all its<br/>cost went on with its goods?"}}
+  A -- no --> Q{{"Did anything happen<br/>for it in the period?"}}
+  Q -- no --> I["quiet"]
+  Q -- yes --> Z{{"No sale, no goal, and all its<br/>cost went on with its goods?"}}
   Z -- yes ---> F["feeds"]
   Z -- no --> C{{"Is its aim<br/>to earn?"}}
   C -- yes --> D{{"Did it sell, and came back<br/>at least as much as it used?"}}
@@ -1579,7 +1579,7 @@ flowchart TD
 | Together | | 42 + 35 + 20 + 11 = 108 | 60 + 5 = 65 cr | 19 | |
 
 7. An order or project that misses its aim while it still runs is `unfinished` only if what it holds could close the gap. It holds the cost of everything in its open lots: jobs, trips, shipments, assets under construction and goods set aside for it. For `earn` the test is the margin made so far. With nothing sold yet it is enough that it holds something or has used no credits. For any other aim it is `unfinished` as long as the end date has not passed.
-8. A standing purpose is judged per period, against the goal of that period. It is never `unfinished`. A purpose that brought nothing and used neither credits nor hours is `quiet`. One that used only hours is not.
+8. A standing purpose is judged per period, against the goal of that period. It is never `unfinished`. A purpose that brought nothing and used neither credits nor hours is `quiet`, if no gap could change that. One that used only hours is not.
 9. An aim other than `earn` needs a goal set before the work. Without one, print the results and answer `unknown`. A result that nobody can show is a gap ([805]).
 10. A margin is "at most" when it rests on unpriced goods, or on a sale to a related or unknown party above the independent price ([403]). Work it out again with the unpriced goods as in [805], and with such a sale at the independent price, or at nothing where there is none. If the purpose then no longer pays, the verdict is `unknown`.
 
