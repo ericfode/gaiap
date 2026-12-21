@@ -187,6 +187,7 @@ pub fn document(scope: &Scope, limits: &Limits, ask: &Ask) -> R<J> {
     let mut checks = Vec::new();
     let (forward, backward) = if let Some(key) = &ask.origin { (Some(along(scope, &tanks, limits, key)?), None) }
         else if let Some(id) = &ask.entry {
+            if scope.loose(id) { return Err(format!("Entry {id} has no time, so it is left out of every total")); }
             let rank = scope.rank(id).ok_or_else(|| format!("No entry {id} in these books and this period"))?;
             (Some(ahead(scope, &tanks, Some(rank), None)?), Some(behind(scope, &tanks, Some(rank), None, None)?))
         } else {

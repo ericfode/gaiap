@@ -4,6 +4,7 @@ use ledger::model::{Entry, Move, NONE, Sym};
 use wire::R;
 use crate::engine::{NO, Step, Tanks, feeds};
 use crate::pots::{Parts, Pot, minus, plus};
+use crate::prices::{Prices, tied};
 use crate::refs::Refs;
 use crate::roles::{End, Nature, Spot, end, nature};
 use crate::scope::{Kind, Scope};
@@ -13,6 +14,8 @@ pub enum Carry {
     Time,
     Operator,
     Unpriced,
+    Cheap,
+    Friendly,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -30,6 +33,12 @@ pub struct Shop {
 }
 
 pub type Balance = BTreeMap<u32, i128>;
+
+impl Carry {
+    pub fn effort(self) -> bool { matches!(self, Carry::Time | Carry::Operator) }
+
+    fn units(self) -> bool { matches!(self, Carry::Unpriced | Carry::Friendly) }
+}
 
 #[derive(Debug, Clone)]
 pub struct Landed {
@@ -62,6 +71,8 @@ pub struct Shadows<'a, 'b> {
     now: u64,
     fresh: BTreeMap<Shop, Balance>,
     pub owners: BTreeMap<Sym, Sym>,
+    friends: BTreeSet<Sym>,
+    prices: Prices<'a>,
 }
 
 struct Taker {
@@ -92,7 +103,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
         Shadows { scope, tanks, lots, jobs, shelves, marks: Vec::new(), by: BTreeMap::new(), with: vec![Vec::new(); count],
             early: Vec::new(), shops: BTreeMap::new(), shut: BTreeMap::new(), seen: vec![BTreeMap::new(); count],
             landed: BTreeMap::new(), bases: BTreeMap::new(), opened: BTreeSet::new(), given: BTreeMap::new(), drawn: BTreeMap::new(),
-            now: 0, fresh: BTreeMap::new(), owners: BTreeMap::new() }
+            now: 0, fresh: BTreeMap::new(), owners: BTreeMap::new(), friends: friends(scope), prices: Prices::new(scope.policy) }
     }
 
     pub fn turn(&mut self) {
@@ -153,6 +164,8 @@ impl<'a, 'b> Shadows<'a, 'b> {
             if free > 0 {
                 let mark = self.mark(Mark { carry: Carry::Unpriced, nature, unit: scope.unit(m.to), purpose });
                 plus(&mut parts, &[(mark, free)])?;
+            } else if nature == Nature::Bought && self.friends.contains(&scope.whose(m.from, m.to, entry, 'w')) {
+                if let Some(favour) = self.favour(entry, step, purpose) { plus(&mut parts, &[favour])?; }
             }
         }
         if goods && left == Spot::Goods && right == Spot::Outside {
@@ -176,7 +189,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
             let shop = Shop { lot: NONE, purpose: scope.whose(m.to, m.from, entry, 'q') };
             for (mark, amount) in parts {
                 let about = self.marks[*mark as usize];
-                if about.carry == Carry::Unpriced && about.unit == scope.unit(m.from) { continue; }
+                if about.carry == Carry::Cheap || about.carry.units() && about.unit == scope.unit(m.from) { continue; }
                 self.credit(shop, *mark, *amount as i128);
             }
         } else {
@@ -235,7 +248,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
         if let Some(balance) = self.shops.get_mut(&shop) {
             for (mark, held) in balance.iter_mut() {
                 let about = self.marks[*mark as usize];
-                if about.carry != Carry::Unpriced || about.unit != unit || *held <= 0 || left <= 0 { continue; }
+                if !about.carry.units() || about.unit != unit || *held <= 0 || left <= 0 { continue; }
                 let part = left.min(*held);
                 *held -= part;
                 left -= part;
@@ -279,6 +292,17 @@ impl<'a, 'b> Shadows<'a, 'b> {
             self.credit(shop, mark, -(gone as i128));
         }
         Ok(())
+    }
+
+    fn favour(&mut self, entry: &Entry, step: &Step, purpose: Sym) -> Option<(u32, u64)> {
+        let scope = self.scope;
+        let unit = scope.unit(entry.moves[step.index].to);
+        let mark = |carry: Carry, unit: Sym| Mark { carry, nature: Nature::Bought, unit, purpose };
+        let Some(fair) = self.prices.cost(scope.text(scope.item(unit)), scope.time(step.rank), step.amount) else {
+            return Some((self.mark(mark(Carry::Friendly, unit)), step.amount));
+        };
+        let short = (fair - cost(scope, entry, step.index, NONE) as i128).clamp(0, u64::MAX as i128) as u64;
+        if short == 0 { None } else { Some((self.mark(mark(Carry::Cheap, scope.credits)), short)) }
     }
 
     fn blank(&mut self, entry: &Entry, step: &Step) -> u64 {
@@ -380,6 +404,10 @@ impl<'a, 'b> Shadows<'a, 'b> {
         self.by.insert(mark, at);
         at
     }
+}
+
+fn friends(scope: &Scope) -> BTreeSet<Sym> {
+    scope.policy.parties.iter().filter(|party| tied(&party.kind)).filter_map(|party| scope.journal.names.find(&party.id)).collect()
 }
 
 fn works(scope: &Scope, cell: u32) -> bool {

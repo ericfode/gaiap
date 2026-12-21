@@ -43,14 +43,14 @@ class Books:
     def __init__(self):
         self.rows = []
 
-    def add(self, name, hour, kind, at, data, known=None, corrects=None, evidence=True):
-        ms = int(hour * HOUR)
+    def add(self, name, hour, kind, at, data, known=None, corrects=None, evidence=True, receipt=None):
+        ms = None if hour is None else int(hour * HOUR)
         seen = ms if known is None else int(known * HOUR)
         earlier = next((row for row in self.rows if row["id"] == corrects), {"revision": 0})
         self.rows.append({
             "format": "gaiap-event/1", "entity": "lantern", "source": "books", "epoch": "s1", "id": name, "kind": kind,
-            "effectiveMs": str(ms), "observedMs": str(seen), "admittedMs": str(seen), "revision": earlier["revision"] + 1,
-            "corrects": corrects, "evidence": [f"receipt-{name}"] if evidence else [], "at": dims(at), "data": data})
+            "effectiveMs": text(ms), "observedMs": text(seen), "admittedMs": text(seen), "revision": earlier["revision"] + 1,
+            "corrects": corrects, "evidence": [receipt or f"receipt-{name}"] if evidence else [], "at": dims(at), "data": data})
 
     def work(self, name, hour, at, activity, hours, tokens=0, **rest):
         spent = [{"unit": "tokens", "amount": str(tokens)}] if tokens else []
@@ -68,16 +68,16 @@ def purpose(name, parent=None, aim="make", level="standing", title=None, goals=(
                           for at, (start, known, status, ceiling) in enumerate(revisions)]}
 
 
-def policy(purposes, start=0, stop=168, known=None, uses=(), quotes=()):
+def policy(purposes, start=0, stop=168, known=None, uses=(), quotes=(), parties=()):
     return {"format": "gaiap-policy/1", "entity": "lantern",
             "period": {"fromMs": text(start * HOUR), "toMs": text(stop * HOUR), "knownByMs": text((known or stop) * HOUR)},
             "prior": None, "pools": "place", "materiality": "0", "purposes": purposes,
             "places": [{"id": name, "parent": None, "kind": kind} for name, kind in
                        (("quarry", "mine"), ("foundry", "refinery"), ("aurora", "station"), ("borealis", "station"), ("treasury", "account"))],
-            "parties": [{"id": name, "kind": "independent"} for name in ("vega", "kestrel", "guest", "insurer")],
+            "parties": [{"id": name, "kind": "independent"} for name in ("vega", "kestrel", "guest", "insurer")] + [{"id": name, "kind": kind} for name, kind in parties],
             "uses": [{"item": item, "place": place, "designation": what} for item, place, what in uses],
-            "quotes": [{"item": item, "place": place, "side": side, "price": str(price), "depth": None, "atMs": text(hour * HOUR)}
-                       for item, place, side, price, hour in quotes],
+            "quotes": [{"item": item, "place": place, "side": side, "price": str(price), "depth": text(depth), "atMs": text(hour * HOUR)}
+                       for item, place, side, price, depth, hour in quotes],
             "baseline": None, "public": None}
 
 
@@ -163,7 +163,195 @@ def weeks():
     return books, {"week-1": policy(purposes), "week-1-again": policy(purposes, known=336), "week-2": policy(purposes, 168, 336)}
 
 
-WORLD = {"plates": plates, "fuel": fuel, "weeks": weeks}
+def week(right):
+    books = Books()
+
+    def spend(name, hour, where, amount, word, party="kestrel", **rest):
+        books.add(name, hour, "spend", f"{where} party={party}", {"by": [cash(amount)], "into": [{"as": word}]}, **rest)
+
+    def buy(name, hour, where, item, units, paid, party="vega"):
+        books.add(name, hour, "buy", f"{where} party={party}", {"goods": [goods(item, units, paid)], "by": [CASH]})
+
+    def sell(name, hour, where, item, units, earned, party="vega", sure=True, **rest):
+        books.add(name, hour, "sell", f"{where} party={party}", {"goods": [goods(item, units, earned)], "by": [CASH], **({} if sure else {"basis": "uncertain"})}, **rest)
+
+    def reach(name, hour, where, metric, amount, **rest):
+        books.add(name, hour, "achieve", where, {"results": [{"metric": metric, "amount": str(amount)}]}, **rest)
+
+    def place(name, where="aurora"):
+        return f"place={where} purpose={name}"
+
+    books.add("open", 0, "open", "", {"balances": [cash(100000)]})
+
+    border = place("border-run", "borealis")
+    buy("plates", 5, border, "plates", 50, 5000)
+    books.work("border-hours", 50, f"{border} actor=pilot-1", "work", 28)
+    books.work("border-rest", 52, "place=borealis actor=pilot-1", "idle", 2)
+    if not right:
+        books.add("raid", 20, "lose", f"{border} actor=pilot-1", {"cause": "piracy", "goods": [goods("plates", 40)]})
+        books.add("claim", 21, "begin", f"{border} lot=claim-9 party=insurer", {"as": "claim", "claimed": "4000"})
+        books.add("claim-paid", 40, "collect", f"{border} lot=claim-9 party=insurer", {"from": [money("recovery", 1500)], "to": [cash(1500)]})
+    sell("plates-sold", 60, border, "plates", 50 if right else 10, 8000 if right else 1600)
+
+    water = place("guest-water")
+    buy("water", 30, water, "water", 100, 2000)
+    sell("water-1", 50, water, "water", 40, 1600, "guest")
+    sell("water-2", 120, water, "water", 20, 800, "guest")
+    books.add("water-count", 150, "count", water, {"goods": [goods("water", 40 if right else 33)]})
+    books.work("water-hours", 100, f"{water} actor=pilot-7", "work", 36 if right else 12)
+    books.work("water-idle", 130, "place=aurora actor=pilot-7", "idle", 4 if right else 28)
+
+    upkeep = place("station-upkeep")
+    books.add("bill", 60, "spend", f"{upkeep} party=kestrel", {"by": [money("payable", 640, lot="bill-9", dueMs=text(100 * HOUR))], "into": [{"as": "upkeep"}]})
+    if right:
+        books.add("bill-paid", 98, "pay", f"{upkeep} party=kestrel", {"from": [cash(640)], "to": [money("payable", 640, lot="bill-9")]})
+    spend("patch", 130 if right else None, upkeep, 55, "upkeep", known=140)
+    spend("stray", 44, upkeep if right else "place=aurora", 260, "other")
+    books.work("stray-hours", 90, f"{upkeep if right else 'place=aurora'} actor=pilot-9", "work", 10)
+    reach("station-open", 166, upkeep, "station-days", 7)
+    if not right:
+        books.add("till-short", 160, "gap", "place=aurora", {"how": "missing", "cash": [{"place": "treasury", "amount": text(300)}]})
+        books.add("ore-found", 160, "gap", "place=quarry", {"how": "found", "goods": [goods("ore", 5)]})
+
+    cold = place("cold-store")
+    buy("coolant", 8, cold, "coolant", 500, 2500)
+    if right:
+        books.add("coolant-used", 110, "use", cold, {"goods": [goods("coolant", 200)], "into": [{"as": "supplies"}]})
+    reach("cold-days", 166, cold, "cold-days", 7)
+
+    smelt = place("smelting", "foundry")
+    buy("iron", 9, smelt, "iron", 90, 900)
+    books.add("smelt-start", 10, "begin", f"{smelt} lot=smelt-1", {"as": "job", "goods": [goods("iron", 90)], "from": spot("foundry")})
+    if right:
+        books.add("smelt-done", 14, "yield", f"{smelt} lot=smelt-1", {"used": [goods("iron", 90)], "goods": [goods("bars", 30)], "final": True})
+        sell("bars-sold", 100, smelt, "bars", 30, 1500)
+
+    post = place("crate-post")
+    buy("crates", 11, post, "crates", 10, 400)
+    books.add("crates-sent", 12, "begin", f"{post} lot=parcel-3 party=kestrel", {"as": "parcel", "goods": [goods("crates", 10)], "from": spot("aurora"), "dueMs": text(60 * HOUR)})
+    if right:
+        books.add("crates-landed", 50, "yield", f"{post} lot=parcel-3 party=kestrel", {"how": "landed", "goods": [goods("crates", 10)], "to": spot("borealis"), "final": True})
+        sell("crates-sold", 100, place("crate-post", "borealis"), "crates", 10, 700)
+
+    berth = f"{place('berth-service')} lot=inv-4 party=vega"
+    books.add("berths", 20, "earn", berth, {"services": [money("berth", 1200)], "by": [money("receivable", 1200, lot="inv-4", dueMs=text(72 * HOUR))]})
+    if right:
+        books.add("berths-paid", 70, "collect", berth, {"from": [money("receivable", 1200, lot="inv-4")], "to": [cash(1200)]})
+
+    far = place("far-run")
+    buy("spice", 11, far, "spice", 10, 200)
+    buy("fuel", 11, far, "fuel", 90, 900)
+    books.add("far-start", 12, "begin", f"{far} lot=run-4", {"as": "run", "goods": [goods("spice", 10)], "from": spot("aurora")})
+    books.add("far-fuel", 12, "use", f"{far} lot=run-4", {"goods": [goods("fuel", 90)], "from": spot("aurora"), "into": [cost("run-4", "fuel")]})
+    books.add("far-land", 18, "yield", f"{far} lot=run-4", {"how": "landed", "goods": [goods("spice", 10)], "to": spot("borealis"), "final": True})
+    sell("spice-sold", 19, place("far-run", "borealis"), "spice", 10, 1500 if right else 500)
+
+    guests = place("guest-berths")
+    spend("rent", 25, guests, 800, "other:rent")
+    books.add("guest-nights", 90, "earn", f"{guests} party=guest", {"services": [money("berth", 1000 if right else 300)], "by": [CASH]})
+
+    ice = place("ice-sales")
+    if right:
+        buy("ice", 26, ice, "ice", 50, 350)
+    else:
+        books.add("ice", 26, "gain", ice, {"how": "salvaged", "goods": [goods("ice", 50, None)]})
+    sell("ice-sold", 27, ice, "ice", 50, 700, "guest")
+
+    survey = place("survey")
+    spend("charts", 15, survey, 450, "other:charts")
+    gate = place("guard-gate", "borealis")
+    reach("watches", 100, gate, "watches", 5 if right else 3)
+    ferry = place("ferry")
+    spend("ferry-fuel", 24, ferry, 150, "fuel")
+    reach("ferried", 130, ferry, "passengers", 20 if right else 12)
+    if right:
+        reach("mapped", 40, survey, "systems-mapped", 3)
+    else:
+        reach("watches-told", 101, gate, "watches", 2, evidence=False)
+
+    panels, dock = place("panel-shop", "borealis"), place("dock")
+    buy("panels", 30, panels, "panels", 10, 700)
+    books.add("panels-carried", 35, "move", place("panel-shop"), {"goods": [goods("panels", 10)], "from": spot("borealis"), "to": spot("aurora")})
+    sell("panels-sold", 40, place("panel-shop"), "panels", 10, 900)
+    where = "borealis" if right else "aurora"
+    buy("dock-panels", 42, place("dock", where), "panels", 10, 700 if right else 1100, "kestrel")
+    books.add("dock-start", 43, "begin", f"{dock} lot=dock-build", {"as": "build"})
+    books.add("dock-frame", 43, "use", f"{dock} lot=dock-build", {"goods": [goods("panels", 10)], "from": spot(where), "into": [{"to": "dock-build"}]})
+    books.add("dock-crew", 44, "spend", f"{dock} lot=dock-build party=kestrel", {"by": [cash(4000 if right else 4500)], "into": [{"to": "dock-build"}]})
+    books.add("dock-done", 120, "yield", f"{dock} lot=dock-build", {"plant": [{"lot": "dock-1", "item": "dock"}], "final": True})
+    reach("dock-open", 121, dock, "docks-open", 1)
+
+    gears = place("gear-shop", "foundry")
+    buy("blanks", 95, gears, "blanks", 8, 720 if right else 1040)
+    books.add("gears-start", 96, "begin", f"{gears} lot=gears-1", {"as": "job", "goods": [goods("blanks", 8)], "from": spot("foundry")})
+    books.add("gears-done", 100, "yield", f"{gears} lot=gears-1", {"used": [goods("blanks", 8)], "goods": [goods("gears", 8)], "final": True})
+    sell("gears-sold", 110, gears, "gears", 8, 1600)
+
+    shop = place("workshop")
+    buy("resin", 31, shop, "resin", 100, 400)
+    if not right:
+        books.add("resin-spilt", 32, "use", shop, {"goods": [goods("resin", 20)], "into": [{"as": "waste"}]})
+    books.add("resin-used", 101, "use", shop, {"goods": [goods("resin", 100 if right else 80)], "into": [{"as": "supplies"}]})
+    reach("hulls", 102, shop, "hulls-mended", 2)
+
+    pals, scrap, tools, snacks, maps = (place(name) for name in ("pal-trade", "scrap-sales", "tool-shop", "snack-bar", "map-sales"))
+    buy("oxygen", 45, pals, "oxygen", 20, 100)
+    sell("oxygen-sold", 46, pals, "oxygen", 20, 400, "vega" if right else "pal")
+    buy("scrap", 45, scrap, "scrap", 10, 50)
+    sell("scrap-sold", 46, scrap, "scrap", 10, 300, "vega" if right else "drifter")
+    buy("tools", 45, tools, "tools", 5, 60)
+    sell("tools-sold", 46, tools, "tools", 5, 200, evidence=right)
+    buy("snacks", 45, snacks, "snacks", 10, 80)
+    sell("snacks-1", 47, snacks, "snacks", 5, 100, "guest", receipt="receipt-till-1")
+    sell("snacks-2", 48 if right else 47, snacks, "snacks", 5, 100, "guest", receipt="receipt-till-2" if right else "receipt-till-1")
+    buy("map", 90, maps, "map", 1, 30)
+    sell("map-sold", 91, maps, "map", 1, 90, sure=right)
+
+    spend("plan-a", 50, place("wing-a"), 100, "fee")
+    spend("plan-b", 51, place("wing-b"), 100, "fee")
+    spend("old-dock-bill", 45 if right else 90, place("old-dock"), 120, "upkeep")
+    reach("old-dock-ships", 40, place("old-dock"), "ships-docked", 2)
+    spend("outpost-bill", 35 if right else 60, place("outpost", "borealis"), 75, "upkeep")
+    spend("new-wing-bill", 85 if right else 70, place("new-wing"), 90, "fee")
+    reach("new-wing-rooms", 90, place("new-wing"), "rooms", 1)
+    lease = place("old-lease")
+    books.add("lease-bill", 20, "spend", f"{lease} party=kestrel", {"by": [money("payable", 330, lot="lease-1", dueMs=text(400 * HOUR))], "into": [{"as": "other:rent"}]})
+    reach("lease-days", 48, lease, "lease-days", 2)
+    if right:
+        books.add("lease-paid", 55, "pay", f"{lease} party=kestrel", {"from": [cash(330)], "to": [money("payable", 330, lot="lease-1")]})
+
+    active, earn = [(0, None, "active", 5000)], "earn"
+    return books, policy([
+        purpose("trading", None, earn, "initiative", "Everything Lantern sells"),
+        *(purpose(name, "trading", earn) for name in ("border-run", "guest-water", "berth-service", "far-run", "guest-berths", "ice-sales", "panel-shop", "gear-shop",
+                                                      "pal-trade", "scrap-sales", "tool-shop", "snack-bar", "map-sales")),
+        purpose("smelting", "trading", earn, "order"), purpose("crate-post", "trading", earn, "order"),
+        purpose("home", None, "support", "initiative", "Keeping Aurora open", [("station-days", 7)]),
+        purpose("station-upkeep", "home", "support", goals=[("station-days", 7)]), purpose("cold-store", "home", "support", goals=[("cold-days", 7)]),
+        purpose("workshop", "home", "make", goals=[("hulls-mended", 2)]), purpose("ferry", "home", "move", goals=[("passengers", 20)]),
+        purpose("survey", None, "explore", goals=[("systems-mapped", 3)]), purpose("guard-gate", None, "defend", goals=[("watches", 5)]),
+        purpose("dock", None, "build", "project", goals=[("docks-open", 1)], revisions=active),
+        purpose("expansion", None, "build", "initiative", goals=[("rooms", 8)], revisions=[(0, None, "active", 10000)]),
+        purpose("wing-a", "expansion", "build", "project", goals=[("rooms", 4)], revisions=active),
+        purpose("wing-b", "expansion", "build", "project", goals=[("rooms", 4)], revisions=[(0, None, "active", 4000 if right else 7000)]),
+        purpose("old-dock", None, "serve", "project", goals=[("ships-docked", 2)], revisions=[(0, None, "active", 1000), (50, None, "closed", 1000)]),
+        purpose("outpost", None, "defend", "project", goals=[("watch-days", 7)], revisions=[(0, None, "active", 1000), (40, None, "paused", 1000)]),
+        purpose("new-wing", None, "build", "project", goals=[("rooms", 2)], revisions=[(80, None, "active", 1000)]),
+        purpose("old-lease", None, "support", "project", goals=[("lease-days", 2)], revisions=[(0, None, "active", 1000), (60, None, "closed", 1000)])],
+        quotes=[("gears", "foundry", "ask", 100, 50, 100), ("oxygen", "aurora", "bid", 3, 100, 46)], parties=[("pal", "related")])
+
+
+def leaks():
+    books, rules = week(False)
+    return books, {"leaks": rules}
+
+
+def clean():
+    books, rules = week(True)
+    return books, {"clean": rules}
+
+
+WORLD = {"plates": plates, "fuel": fuel, "weeks": weeks, "leaks": leaks, "clean": clean}
 
 
 def main(program):

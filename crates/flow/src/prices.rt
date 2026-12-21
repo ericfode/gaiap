@@ -31,6 +31,8 @@ pub struct Cheaper<'a> {
     pub best: Level<'a>,
 }
 
+pub fn tied(kind: &str) -> bool { matches!(kind, "self" | "member" | "related") }
+
 impl Side {
     fn named(text: &str) -> Option<Side> { match text { "bid" => Some(Side::Bid), "ask" => Some(Side::Ask), _ => None } }
 

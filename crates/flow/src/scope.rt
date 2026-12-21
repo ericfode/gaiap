@@ -24,8 +24,10 @@ pub struct Scope<'a> {
     pub most: usize,
     pub credits: Sym,
     pub hours: Sym,
+    pub each: Sym,
     pub counted: bool,
     pub corrections: usize,
+    pub undated: Vec<Entry>,
     folded: Vec<Entry>,
     chains: BTreeMap<u32, Vec<u32>>,
     spots: Vec<Spot>,
@@ -77,8 +79,10 @@ fn effort(journal: &Journal, entry: &Entry) -> bool {
     entry.moves.iter().all(|m| matches!(journal.class(m.to).element, Element::Time | Element::Operator))
 }
 
-pub fn prepare(journal: &mut Journal) {
+pub fn prepare(journal: &mut Journal, policy: &Policy) {
     for (_, own) in SHARED { journal.names.intern(own); }
+    journal.names.intern("count");
+    for purpose in &policy.purposes { journal.names.intern(&purpose.id); }
     let units: BTreeSet<Sym> = journal.cells.iter().map(|cell| cell.unit).collect();
     for unit in units {
         let text = journal.text(unit).to_string();
@@ -157,14 +161,28 @@ impl<'a> Scope<'a> {
         let mut timed: Vec<(u64, bool, &str, u32)> = Vec::new();
         let mut heads: BTreeMap<Sym, Sym> = BTreeMap::new();
         let mut later: BTreeMap<Sym, Vec<u32>> = BTreeMap::new();
+        let mut loose: BTreeMap<Sym, Vec<u32>> = BTreeMap::new();
+        let period = policy.period;
+        let beyond = |entry: &Entry| entry.effective.is_some_and(|time| time > period.to) || entry.admitted.is_some_and(|time| time > period.known);
+        for entry in &journal.entries {
+            let first = if entry.corrects.is_none() { entry.id } else { head(journal, entry, &heads) };
+            if !entry.corrects.is_none() { heads.insert(entry.id, first); }
+            if (entry.effective.is_none() || entry.admitted.is_none()) && !beyond(entry) { loose.insert(first, Vec::new()); }
+        }
         for at in 0..journal.entries.len() {
             let entry = &journal.entries[at];
-            if !journal.visible(entry, policy.period.to, policy.period.known)? { continue; }
-            if entry.corrects.is_none() { timed.push((entry.effective.unwrap_or(0), !effort(journal, entry), journal.text(entry.id), at as u32)); continue; }
-            let first = head(journal, entry, &heads);
-            heads.insert(entry.id, first);
-            later.entry(first).or_default().push(at as u32);
+            if beyond(entry) { continue; }
+            let first = heads.get(&entry.id).copied().unwrap_or(entry.id);
+            if let Some(chain) = loose.get_mut(&first) { chain.push(at as u32); }
+            else if entry.corrects.is_none() { timed.push((entry.effective.unwrap_or(0), !effort(journal, entry), journal.text(entry.id), at as u32)); }
+            else { later.entry(first).or_default().push(at as u32); }
         }
+        let mut undated = Vec::new();
+        for (_, mut chain) in loose {
+            chain.sort_by_key(|index| journal.entries[*index as usize].revision);
+            undated.push(fold(journal, &chain)?);
+        }
+        undated.sort_by(|a, b| journal.text(a.id).cmp(journal.text(b.id)));
         timed.sort();
         let raw = journal.entries.len();
         let (mut order, mut folded, mut chains) = (Vec::new(), Vec::new(), BTreeMap::new());
@@ -182,7 +200,7 @@ impl<'a> Scope<'a> {
             folded.push(fold(journal, &chain)?);
         }
         let none = |text: &str| journal.names.find(text).unwrap_or(NONE);
-        let mut scope = Scope { journal, policy, order, start, most, credits: none("cr"), hours: none("ms"), counted: false, corrections, folded, chains,
+        let mut scope = Scope { journal, policy, order, start, most, credits: none("cr"), hours: none("ms"), each: none("count"), counted: false, corrections, undated, folded, chains,
             spots: Vec::new(), kinds: Vec::new(), units: Vec::new(), blanks: Vec::new(), wares: BTreeMap::new(), items: BTreeMap::new() };
         for cell in 0..journal.cells.len() { scope.settle(cell as u32); }
         Ok(scope)
@@ -212,6 +230,7 @@ impl<'a> Scope<'a> {
     }
 
     pub fn entry(&self, rank: usize) -> &Entry {
+        if rank >= self.order.len() { return &self.undated[rank - self.order.len()]; }
         let at = self.order[rank] as usize;
         let raw = self.journal.entries.len();
         if at < raw { &self.journal.entries[at] } else { &self.folded[at - raw] }
@@ -227,6 +246,11 @@ impl<'a> Scope<'a> {
     pub fn rank(&self, id: &str) -> Option<usize> {
         let sym = self.journal.names.find(id)?;
         (0..self.order.len()).find(|rank| self.raws(*rank).iter().any(|entry| entry.id == sym))
+    }
+
+    pub fn loose(&self, id: &str) -> bool {
+        let found = self.journal.names.find(id).and_then(|sym| self.journal.find(sym));
+        found.is_some_and(|entry| entry.effective.is_none() || entry.admitted.is_none())
     }
 
     pub fn time(&self, rank: usize) -> u64 { self.entry(rank).effective.unwrap_or(0) }
@@ -297,7 +321,7 @@ impl<'a> Registry<'a> {
             let sym = scope.journal.names.find(id).unwrap_or(NONE);
             require(ids.insert(id, (sym, Some(purpose))).is_none(), "").map_err(|_| format!("Purpose {id} is listed twice"))?;
         }
-        for rank in 0..scope.order.len() {
+        for rank in 0..scope.order.len() + scope.undated.len() {
             let entry = scope.entry(rank);
             Registry::meet(scope, &mut ids, entry.at.purpose);
             for m in &entry.moves {
@@ -310,7 +334,7 @@ impl<'a> Registry<'a> {
         let mut by = BTreeMap::new();
         let mut places = BTreeMap::new();
         for (id, (sym, known)) in &ids {
-            if !sym.is_none() { by.insert(*sym, rows.len()); }
+            by.insert(*sym, rows.len());
             places.insert(*id, rows.len());
             rows.push(Listed { id: *id, sym: *sym, known: *known, parent: None });
         }

@@ -76,6 +76,8 @@ pub struct Whole {
     pub idle: i128,
     pub operator: BTreeMap<Sym, i128>,
     pub unpriced: BTreeMap<Sym, i128>,
+    pub friendly: BTreeMap<Sym, i128>,
+    pub cheap: i128,
     pub results: BTreeMap<Sym, (i128, i128)>,
     pub claims: BTreeMap<Sym, (i128, i128)>,
     pub capital: i128,
@@ -107,8 +109,15 @@ pub struct Purposes {
     pub carried: BTreeMap<Sym, (i128, i128)>,
 }
 
+impl Deed {
+    pub fn empty(&self) -> bool {
+        self.lines.values().all(|line| line.amount == 0) && self.into.is_empty() && self.moved.is_empty() && self.landed.is_empty() && self.told.is_empty() && self.open.is_empty()
+            && self.added == 0
+    }
+}
+
 impl Line {
-    fn new() -> Line { Line { amount: 0, native: Vec::new(), places: BTreeMap::new(), refs: Refs::new() } }
+    pub fn new() -> Line { Line { amount: 0, native: Vec::new(), places: BTreeMap::new(), refs: Refs::new() } }
 
     fn add(&mut self, scope: &Scope, rank: usize, place: Sym, amount: u64, sign: i128, native: Option<(Sym, u64)>) {
         self.amount += sign * amount as i128;
@@ -128,6 +137,10 @@ impl Whole {
     pub fn result(&self) -> i128 { self.revenue - self.cost() }
 
     pub fn holds(&self) -> i128 { self.stock.max(self.jobs).max(self.shelf) }
+
+    pub fn sales(&self) -> i128 { self.goods + self.services }
+
+    pub fn worked(&self) -> bool { self.cost() != 0 || self.own != 0 || self.unpriced.values().any(|amount| *amount != 0) }
 
     fn join(&mut self, other: &Whole) {
         self.purposes += other.purposes;
@@ -150,6 +163,8 @@ impl Whole {
         self.woke = first(self.woke, other.woke);
         for (unit, amount) in &other.operator { *self.operator.entry(*unit).or_insert(0) += amount; }
         for (unit, amount) in &other.unpriced { *self.unpriced.entry(*unit).or_insert(0) += amount; }
+        for (unit, amount) in &other.friendly { *self.friendly.entry(*unit).or_insert(0) += amount; }
+        self.cheap += other.cheap;
         for (mine, theirs) in [(&mut self.results, &other.results), (&mut self.claims, &other.claims)] {
             for (unit, amount) in theirs {
                 let slot = mine.entry(*unit).or_insert((0, 0));
@@ -319,13 +334,13 @@ pub fn gather(scope: &Scope, registry: &Registry, tanks: &Tanks, sums: &[Sums], 
         }
         for (mark, amount) in marks {
             let about = shadows.marks[mark as usize];
-            let owner = if about.carry == Carry::Unpriced { shadows.owners.get(&shop.lot).copied().unwrap_or(NONE) } else { about.purpose };
+            let owner = if about.carry.effort() { about.purpose } else { shadows.owners.get(&shop.lot).copied().unwrap_or(NONE) };
             let deed = &mut deeds[of(if shop.lot.is_none() { shop.purpose } else { owner })];
             let mut refs = Refs::new();
             for ((class, _, unit, _), line) in &deed.lines {
                 let effort = if about.carry == Carry::Time { matches!(CHART[*class].code, "time:work" | "time:travel" | "time:wait") }
                     else { CHART[*class].code == "operator:spent" };
-                if effort && *unit == about.unit && amount != 0 && about.carry != Carry::Unpriced { refs.join(&line.refs, scope.most); }
+                if effort && *unit == about.unit && amount != 0 && about.carry.effort() { refs.join(&line.refs, scope.most); }
             }
             let slot = deed.inputs.entry(Input { carry: about.carry, nature: about.nature, unit: about.unit, purpose: about.purpose })
                 .or_insert_with(|| (0, Refs::new()));
@@ -336,6 +351,7 @@ pub fn gather(scope: &Scope, registry: &Registry, tanks: &Tanks, sums: &[Sums], 
     for ((purpose, nature, unit), landed) in &shadows.landed { deeds[of(*purpose)].landed.push((*nature, *unit, landed.clone())); }
     for row in &opened.rows { deeds[of(row.purpose)].open.push(row.clone()); }
     let mut owns: Vec<Whole> = deeds.iter().map(|deed| sum(scope, deed)).collect();
+    for (purpose, amount) in &opened.aside { owns[of(*purpose)].jobs += amount; }
     let mut wholes = vec![Whole::default(); count];
     let mut nets: Vec<Nets> = vec![Nets::new(); count];
     let above = |at: usize| if at + 1 == count { vec![at] } else { registry.path(at) };
@@ -363,7 +379,7 @@ fn carried(tanks: &Tanks, shadows: &Shadows, opened: &Opened) -> BTreeMap<Sym, (
     let mut out: BTreeMap<Sym, (i128, i128)> = BTreeMap::new();
     let mut add = |mark: u32, early: bool, amount: i128| {
         let about = shadows.marks[mark as usize];
-        if about.carry == Carry::Unpriced { return; }
+        if !about.carry.effort() { return; }
         let slot = out.entry(about.unit).or_insert((0, 0));
         if early { slot.0 += amount; } else { slot.1 += amount; }
     };
@@ -405,7 +421,7 @@ pub fn sum(scope: &Scope, deed: &Deed) -> Whole {
                 out.revenue += line.amount;
                 match class.code {
                     "revenue:goods" => out.goods += line.amount,
-                    "revenue:service" => out.services += line.amount,
+                    "revenue:service" | "revenue:interest" => out.services += line.amount,
                     "revenue:recovery" => out.recovered += line.amount,
                     _ => {}
                 }
@@ -424,6 +440,8 @@ pub fn sum(scope: &Scope, deed: &Deed) -> Whole {
     for (input, (amount, _)) in &deed.inputs {
         if input.carry == Carry::Time { out.full += amount; }
         if input.carry == Carry::Unpriced && *amount != 0 { *out.unpriced.entry(input.unit).or_insert(0) += amount; }
+        if input.carry == Carry::Friendly && *amount != 0 { *out.friendly.entry(input.unit).or_insert(0) += amount; }
+        if input.carry == Carry::Cheap { out.cheap += amount; }
     }
     for (unit, told) in &deed.told {
         out.stirred |= told.amount != 0 || told.claimed != 0;

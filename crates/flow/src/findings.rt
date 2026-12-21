@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use ledger::chart::{CHART, Element};
+use ledger::chart::{CHART, Class, Element};
 use ledger::model::{NONE, NOWHERE, Dims, Entry, Sym};
 use ledger::write::big;
 use wire::{J, obj, s};
@@ -8,7 +8,7 @@ use crate::authority::{Mandate, charge};
 use crate::gaps::{Doubt, Found};
 use crate::graph::Sums;
 use crate::native::natives;
-use crate::open::{Open, Opened, longest};
+use crate::open::{Open, Opened, late, longest};
 use crate::origins::Row;
 use crate::pilots::Pilot;
 use crate::prices::{Level, Prices, Side as Way};
@@ -21,7 +21,7 @@ use crate::totals::{Side, Totals};
 
 const EACH: usize = 5;
 
-pub const ASKS: [(&str, &str); 27] = [
+pub const ASKS: [(&str, &str); 31] = [
     ("loss", "What happened here, and is anything still to be recovered?"),
     ("waste", "What was wasted, and what was different when it was not?"),
     ("unexplained", "Which receipt, count or counterparty explains this amount?"),
@@ -29,6 +29,7 @@ pub const ASKS: [(&str, &str); 27] = [
     ("idle-time", "What were these pilots waiting for?"),
     ("still-stock", "Who is this stock for, and by when?"),
     ("unfinished-job", "What does this job still need before it can finish?"),
+    ("late-shipment", "Where are these goods, and who has them?"),
     ("old-claim", "Why has this not come back yet?"),
     ("overdue-debt", "Why is this still not settled?"),
     ("unproven-result", "Who can show that this was done?"),
@@ -38,6 +39,9 @@ pub const ASKS: [(&str, &str); 27] = [
     ("friend-price", "What would this margin be at a stranger's price?"),
     ("unknown-party", "Who are these parties: strangers, friends or our own?"),
     ("no-evidence", "Where are the receipts for these entries?"),
+    ("same-receipt", "Is this one event or two?"),
+    ("no-time", "When did these happen?"),
+    ("uncertain", "Did these happen after all?"),
     ("dear-make", "What does making it ourselves give that the market does not?"),
     ("crossed-trades", "Did the buyers know that others of us were selling the same goods here for less?"),
     ("no-result", "What came of this spending? Nobody recorded a result."),
@@ -88,6 +92,19 @@ struct Shelf {
     refs: Refs,
 }
 
+#[derive(Debug, Clone, Default)]
+struct Told {
+    credits: i128,
+    hours: i128,
+    goods: BTreeMap<Sym, i128>,
+}
+
+struct Below {
+    refs: Refs,
+    worked: Refs,
+    fuel: i128,
+}
+
 #[derive(Default)]
 struct Trade {
     bought: i128,
@@ -136,12 +153,12 @@ impl<'a, 'b> Finder<'a, 'b> {
                 }
                 for (cell, other, sign) in [(m.from, m.to, -1i128), (m.to, m.from, 1i128)] {
                     if scope.spot(cell) != Spot::End { continue; }
-                    let end = end(scope.class(cell));
-                    if !matches!(end, End::Lost | End::Wasted) { continue; }
-                    if scope.kind(cell) == Kind::Goods && valued(scope, entry, scope.unit(cell)) { continue; }
+                    let gone = end(scope.class(cell));
+                    if !matches!(gone, End::Lost | End::Wasted) { continue; }
+                    if scope.kind(cell) == Kind::Goods && valued(scope, entry, scope.unit(cell), |class| matches!(end(class), End::Lost | End::Wasted)) { continue; }
                     let at = Dims { place: scope.near(cell, other, entry, 'p'), lot: scope.near(cell, other, entry, 'l'),
                         purpose: scope.dim(cell, entry, 'q'), item: scope.near(cell, other, entry, 'i'), ..NOWHERE };
-                    let slot = lost.entry((end == End::Wasted, at, scope.unit(cell), scope.word(scope.detail(cell), scope.journal.classes[cell as usize]))).or_insert_with(|| (0, Refs::new()));
+                    let slot = lost.entry((gone == End::Wasted, at, scope.unit(cell), scope.word(scope.detail(cell), scope.journal.classes[cell as usize]))).or_insert_with(|| (0, Refs::new()));
                     slot.0 += sign * m.amount as i128;
                     slot.1.note(rank, m.amount, scope.most);
                 }
@@ -166,8 +183,9 @@ impl<'a, 'b> Finder<'a, 'b> {
                 for (cell, other, sign) in [(m.from, m.to, -1i128), (m.to, m.from, 1i128)] {
                     let class = scope.class(cell);
                     let found = class.code == "in:found";
+                    if scope.kind(cell) == Kind::Paper || class.code == "equity:unidentified" { continue; }
                     if !found && (scope.spot(cell) != Spot::End || end(class) != End::Unexplained) { continue; }
-                    if scope.kind(cell) == Kind::Goods && valued(scope, entry, scope.unit(cell)) { continue; }
+                    if scope.kind(cell) == Kind::Goods && valued(scope, entry, scope.unit(cell), |class| end(class) == End::Unexplained) { continue; }
                     let at = Dims { place: scope.near(cell, other, entry, 'p'), item: scope.near(cell, other, entry, 'i'), ..NOWHERE };
                     let slot = gone.entry((at, scope.unit(cell), if found { "in" } else { "out" })).or_insert_with(|| (0, Refs::new()));
                     slot.0 += if found { -sign } else { sign } * m.amount as i128;
@@ -182,7 +200,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         }
         for row in &self.opened.rows {
             if row.what != "unidentified" { continue; }
-            let at = Dims { place: row.place, party: row.party, purpose: row.purpose, ..NOWHERE };
+            let at = Dims { place: row.place, item: row.item, party: row.party, purpose: row.purpose, ..NOWHERE };
             let mut found = self.new("unexplained", at, row.unit, row.amount, "everything-put-in", self.totals.sum(row.unit, Side::Source), row.refs.clone());
             found.since = Some(row.since);
             found.more.push(("way", s(if row.side == "unknown-in" { "in" } else { "out" })));
@@ -224,9 +242,11 @@ impl<'a, 'b> Finder<'a, 'b> {
         for cell in 0..self.sums.len() as u32 {
             if matches!(scope.class(cell).code, "held:transit" | "held:job" | "held:away" | "held:service") { away.insert(scope.own(cell, 'l')); }
         }
+        away.extend(self.opened.jobs.now.iter().copied());
         away.remove(&NONE);
         let shelf = |cell: u32| match scope.spot(cell) {
-            Spot::Goods if matches!(scope.class(cell).code, "held:free" | "held:reserved") => Some((scope.own(cell, 'p'), scope.item(scope.unit(cell)))),
+            Spot::Goods if matches!(scope.class(cell).code, "held:free" | "held:reserved") && !self.opened.jobs.now.contains(&scope.own(cell, 'l')) =>
+                Some((scope.own(cell, 'p'), scope.item(scope.unit(cell)))),
             Spot::Stock if !away.contains(&scope.own(cell, 'l')) => Some((scope.own(cell, 'p'), scope.own(cell, 'i'))),
             _ => None,
         };
@@ -292,38 +312,50 @@ impl<'a, 'b> Finder<'a, 'b> {
         let scope = self.scope;
         let end = scope.policy.period.to;
         let rows = &self.opened.rows;
-        let seen = self.evidenced();
+        let away = |row: &Open| row.life == "parcel" || matches!(row.what, "in-transit" | "with-others");
         for row in rows {
             let (kind, of) = match row.what {
-                "work-in-progress" | "in-job" | "in-transit" => ("unfinished-job", "all-open-jobs"),
-                "receivables" | "advances" | "loans" | "with-others" if row.side == "owed-to-us" => ("old-claim", "all-open-claims"),
-                _ => if row.side == "owed-by-us" && row.due.is_some() { ("overdue-debt", "all-we-owe") } else { continue },
+                "work-in-progress" | "in-job" | "in-transit" | "with-others" => if away(row) { ("late-shipment", "all-goods-away") } else { ("unfinished-job", "all-open-jobs") },
+                "receivables" | "advances" | "loans" if row.side == "owed-to-us" => ("old-claim", "all-open-claims"),
+                _ => if row.side == "owed-by-us" { ("overdue-debt", "all-we-owe") } else { continue },
             };
-            let shown = seen.get(&row.lot).copied().unwrap_or(row.since).max(row.since);
-            let late = match row.due { Some(due) => due < end, None => end - shown > scope.policy.limits.idle / 2 };
-            if !late { continue; }
+            let longest = longest(&self.opened.lives, row.life);
+            let waits = match (row.due, longest) {
+                (Some(due), _) => due < end,
+                (None, Some(most)) => end - row.since > most,
+                (None, None) => end - row.seen > scope.policy.limits.idle / 2,
+            };
+            if !waits { continue; }
             let valued = |r: &Open| r.what == "work-in-progress" && r.lot == row.lot && r.purpose == row.purpose;
-            if kind == "unfinished-job" && row.what != "work-in-progress" && rows.iter().any(valued) { continue; }
-            let at = Dims { place: row.place, lot: row.lot, party: row.party, purpose: row.purpose, item: scope.item(row.unit), ..NOWHERE };
-            let like = |r: &&Open| r.unit == row.unit && r.side == row.side && (kind == "overdue-debt" || r.what == row.what);
+            if row.unit != scope.credits && rows.iter().any(valued) { continue; }
+            let at = Dims { place: row.place, lot: row.lot, party: row.party, purpose: row.purpose, item: row.item, ..NOWHERE };
+            let like = |r: &&Open| r.unit == row.unit && r.side == row.side && (kind == "overdue-debt" || r.what == row.what && away(r) == away(row));
             let mut found = self.new(kind, at, row.unit, row.amount, of, rows.iter().filter(like).map(|r| r.amount).sum(), row.refs.clone());
             found.since = Some(row.since);
-            found.more.push(("seenMs", time(Some(shown))));
+            found.more.push(("seenMs", time(Some(row.seen))));
             found.more.push(("dueMs", time(row.due)));
-            found.more.push(("longestMs", time(longest(&self.opened.lives, row.life))));
+            found.more.push(("longestMs", time(longest)));
+            found.more.push(("pastLimit", J::Bool(late(scope, row))));
             out.push(found);
         }
     }
 
-    fn evidenced(&self) -> BTreeMap<Sym, u64> {
-        let scope = self.scope;
-        let mut out: BTreeMap<Sym, u64> = self.opened.rows.iter().filter(|row| !row.lot.is_none()).map(|row| (row.lot, row.since)).collect();
-        for rank in 0..scope.order.len() {
-            let entry = scope.entry(rank);
-            if entry.evidence.is_empty() { continue; }
-            let mut touch = |lot: Sym| if let Some(seen) = out.get_mut(&lot) { *seen = (*seen).max(scope.time(rank)); };
-            touch(entry.at.lot);
-            for m in &entry.moves { for cell in [m.from, m.to] { touch(scope.own(cell, 'l')); } }
+    fn below(&self, at: usize) -> Below {
+        let most = self.scope.most;
+        let mut out = Below { refs: Refs::new(), worked: Refs::new(), fuel: 0 };
+        for below in 0..self.registry.rows.len() {
+            if !self.registry.path(below).contains(&at) { continue; }
+            let deed = &self.all.deeds[below];
+            for ((class, _, _, _), line) in &deed.lines {
+                let class = &CHART[*class];
+                if matches!(class.code, "time:work" | "time:travel" | "time:wait") { out.worked.join(&line.refs, most); }
+                if class.element != Element::Expense || line.amount <= 0 { continue; }
+                out.refs.join(&line.refs, most);
+                if matches!(class.code, "expense:fuel" | "expense:freight") { out.fuel += line.amount; }
+            }
+            for ((account, _), line) in &deed.into {
+                if matches!(self.scope.text(*account), "asset:wip:fuel" | "asset:wip:freight") { out.fuel += line.amount; }
+            }
         }
         out
     }
@@ -331,49 +363,49 @@ impl<'a, 'b> Finder<'a, 'b> {
     fn results(&self, out: &mut Vec<Finding>) {
         let scope = self.scope;
         let count = self.registry.rows.len();
-        let mut told = vec![0i128; count];
+        let worked: i128 = self.all.owns.iter().map(|own| own.own).sum();
+        let mut told = vec![Told::default(); count];
         let mut order: Vec<usize> = (0..count).collect();
         order.sort_by_key(|at| std::cmp::Reverse(self.registry.path(*at).len()));
         for at in order {
-            let row = &self.registry.rows[at];
             let whole = &self.all.wholes[at];
             let verdict = self.verdicts[at];
             let bare = whole.results.values().chain(whole.claims.values()).all(|told| told.1 == 0);
             let silent = bare && matches!(verdict.because, "no-goal-set" | "no-result-recorded");
             let missed = verdict.because == "goal-missed";
             if verdict.word != "costs" && !silent { continue; }
-            let place = Dims { purpose: row.sym, ..NOWHERE };
-            let mut refs = Refs::new();
-            let mut fuel = 0;
-            for below in 0..count {
-                if !self.registry.path(below).contains(&at) { continue; }
-                for ((class, _, _, _), line) in &self.all.deeds[below].lines {
-                    let class = &CHART[*class];
-                    if class.element != Element::Expense || line.amount <= 0 { continue; }
-                    refs.join(&line.refs, scope.most);
-                    if matches!(class.code, "expense:fuel" | "expense:freight") { fuel += line.amount; }
-                }
-                for ((account, _), line) in &self.all.deeds[below].into {
-                    if matches!(scope.text(*account), "asset:wip:fuel" | "asset:wip:freight") { fuel += line.amount; }
-                }
-            }
-            if silent || missed {
-                if row.known.is_some_and(|p| p.aim == "support") || self.first(at) { continue; }
-                let spent = whole.used;
-                if spent > told[at] {
-                    self.tell(at, spent, &mut told);
-                    let mut found = self.new(if missed { "goal-missed" } else { "no-result" }, place, scope.credits, spent, "all-that-was-used", self.used(), refs);
-                    if missed { found.more.push(("goals", self.short(at))); }
-                    out.push(found);
-                }
-                continue;
-            }
+            let place = Dims { purpose: self.registry.rows[at].sym, ..NOWHERE };
+            let below = self.below(at);
+            let before = told[at].clone();
             let known = (whole.lost + whole.unexplained - whole.recovered).max(0);
-            let loss = -whole.result() - known - told[at];
-            if loss <= 0 { continue; }
-            self.tell(at, loss, &mut told);
-            if whole.revenue > 0 && fuel >= -whole.result() - known { out.push(self.new("route-loss", place, scope.credits, loss, "fuel", fuel, refs)); }
-            else { out.push(self.new("losing", place, scope.credits, loss, "cost-of-the-purpose", whole.cost(), refs)); }
+            let spent = if silent || missed { whole.used } else { -whole.result() - known } - before.credits;
+            let hours = whole.own - before.hours;
+            let kind = if missed { "goal-missed" } else if silent { "no-result" }
+                else if whole.sales() > 0 && below.fuel >= -whole.result() - known { "route-loss" } else { "losing" };
+            let mut rows = Vec::new();
+            if spent > 0 {
+                let (of, all) = match kind { "route-loss" => ("fuel", below.fuel), "losing" => ("cost-of-the-purpose", whole.cost()), _ => ("all-that-was-used", self.used()) };
+                rows.push(self.new(kind, place, scope.credits, spent, of, all, below.refs));
+            } else if hours > 0 && (silent || missed || whole.cost() == 0) {
+                rows.push(self.new(kind, place, scope.hours, hours, "time-worked", worked, below.worked));
+            } else if silent || missed {
+                for (unit, amount) in &whole.unpriced {
+                    let left = *amount - before.goods.get(unit).copied().unwrap_or(0);
+                    let refs = self.gaps.gaps[at].get(&Doubt::Unpriced).map(|gap| gap.refs.clone()).unwrap_or_else(Refs::new);
+                    if left > 0 { rows.push(self.new(kind, place, *unit, left, "everything-put-in", self.totals.sum(*unit, Side::Source), refs)); }
+                }
+            }
+            for mut found in rows {
+                for up in self.registry.path(at) {
+                    let sum = &mut told[up];
+                    if found.unit == scope.credits { sum.credits += found.amount; } else if found.unit != scope.hours { *sum.goods.entry(found.unit).or_insert(0) += found.amount; }
+                    if found.unit == scope.credits || found.unit == scope.hours { sum.hours += hours.max(0); }
+                }
+                found.since = whole.woke;
+                if found.unit == scope.credits { found.more.push(("timeMs", big(hours.max(0)))); }
+                if missed { found.more.push(("goals", self.short(at))); }
+                out.push(found);
+            }
         }
         let bare = &self.all.deeds[count];
         let mut spent = 0;
@@ -390,7 +422,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         if spent > 0 { out.push(self.new("no-purpose", NOWHERE, scope.credits, spent, "all-spending", self.spending, refs)); }
         let hours: i128 = self.all.wholes.last().map(|w| w.own).unwrap_or(0);
         let online: i128 = self.all.owns.iter().map(|own| own.own).sum();
-        if hours > 0 && hours * 20 >= online {
+        if hours > 0 {
             let mut refs = Refs::new();
             for ((class, _, _, _), line) in &bare.lines { if CHART[*class].element == Element::Time { refs.join(&line.refs, scope.most); } }
             out.push(self.new("no-purpose", NOWHERE, scope.hours, hours, "time-worked", online, refs));
@@ -402,21 +434,6 @@ impl<'a, 'b> Finder<'a, 'b> {
         let goals = known.map(|p| p.goals.as_slice()).unwrap_or(&[]);
         J::Arr(aims(self.scope, known, &self.all.wholes[at]).iter().zip(goals).filter(|(aim, _)| aim.total < aim.goal)
             .map(|(aim, goal)| obj(vec![("metric", s(&goal.metric)), ("amount", big(aim.total)), ("claimed", big(aim.claimed)), ("goal", big(aim.goal))])).collect())
-    }
-
-    fn tell(&self, at: usize, amount: i128, told: &mut [i128]) { for up in self.registry.path(at) { told[up] += amount; } }
-
-    fn first(&self, at: usize) -> bool {
-        let scope = self.scope;
-        for rank in scope.start..scope.order.len() {
-            if scope.time(rank) > scope.middle() { break; }
-            let entry = scope.entry(rank);
-            for m in &entry.moves {
-                let Some(found) = self.registry.find(scope.whose(m.from, m.to, entry, 'q')) else { continue };
-                if self.registry.path(found).contains(&at) { return false; }
-            }
-        }
-        true
     }
 
     fn used(&self) -> i128 { self.all.owns.iter().map(|own| own.used).sum() }
@@ -451,13 +468,17 @@ impl<'a, 'b> Finder<'a, 'b> {
     }
 
     fn friendly(&self, out: &mut Vec<Finding>) {
+        let scope = self.scope;
         for at in self.lowest(Doubt::Friend.name()) {
             let Some(gap) = self.gaps.gaps[at].get(&Doubt::Friend) else { continue };
             let whole = &self.all.wholes[at];
-            let low = gap.low.unwrap_or(0);
-            let mut found = self.new("friend-price", Dims { purpose: self.registry.rows[at].sym, ..NOWHERE }, self.scope.credits, -low, "sales", whole.revenue, gap.refs.clone());
+            let amount = match gap.low { Some(low) => -low, None => whole.result() };
+            let mut found = self.new("friend-price", Dims { purpose: self.registry.rows[at].sym, ..NOWHERE }, scope.credits, amount, "sales", whole.revenue, gap.refs.clone());
             found.more.push(("result", big(whole.result())));
-            found.more.push(("withoutIt", big(whole.result() + low)));
+            found.more.push(("withoutIt", match gap.low { Some(low) => big(whole.result() + low), None => J::Null }));
+            let mut units: Vec<(&str, i128)> = whole.friendly.iter().filter(|u| *u.1 > 0).map(|(unit, amount)| (scope.text(*unit), *amount)).collect();
+            units.sort();
+            found.more.push(("noAsk", J::Arr(units.iter().map(|(unit, amount)| obj(vec![("unit", s(unit)), ("amount", big(*amount))])).collect())));
             out.push(found);
         }
     }
@@ -482,11 +503,29 @@ impl<'a, 'b> Finder<'a, 'b> {
             found.more.push(named(&strange));
             out.push(found);
         }
-        let bare = self.lowest(Doubt::Unproven.name());
-        if !bare.is_empty() {
-            let mut found = self.new("no-evidence", NOWHERE, scope.credits, self.gaps.bare.amount, "sales-and-costs", gross, self.gaps.bare.refs.clone());
-            found.cases = self.gaps.bare.cases;
-            found.more.push(named(&bare));
+        for (kind, doubt, deals) in [("no-evidence", Doubt::Unproven, &self.gaps.bare), ("same-receipt", Doubt::Twice, &self.gaps.twice), ("no-time", Doubt::Timeless, &self.gaps.timeless)] {
+            let turned = self.lowest(doubt.name());
+            if deals.cases == 0 || turned.is_empty() && doubt == Doubt::Unproven { continue; }
+            let entries = (scope.order.len() - scope.start) as i128;
+            let mut found = if deals.amount > 0 { self.new(kind, NOWHERE, scope.credits, deals.amount, "sales-and-costs", gross, deals.refs.clone()) }
+                else { self.new(kind, NOWHERE, scope.each, deals.cases as i128, "all-entries", entries, deals.refs.clone()) };
+            found.cases = deals.cases;
+            found.more.push(named(&turned));
+            out.push(found);
+        }
+        let mut open: Option<Finding> = None;
+        let mut names: Vec<&str> = Vec::new();
+        for row in self.opened.rows.iter().filter(|row| row.what == "uncertain") {
+            let sum = open.get_or_insert_with(|| self.new("uncertain", NOWHERE, row.unit, 0, "all-entries", (scope.order.len() - scope.start) as i128, Refs::new()));
+            sum.amount += row.amount;
+            sum.cases = sum.amount as usize;
+            sum.since = Some(sum.since.unwrap_or(row.since).min(row.since));
+            sum.refs.join(&row.refs, scope.most);
+            if !row.purpose.is_none() && !names.contains(&scope.text(row.purpose)) { names.push(scope.text(row.purpose)); }
+        }
+        if let Some(mut found) = open {
+            names.sort();
+            found.more.push(("purposes", J::Arr(names.iter().take(EACH * 2).map(|id| s(id)).collect())));
             out.push(found);
         }
     }
@@ -643,7 +682,8 @@ pub fn spending(scope: &Scope) -> i128 {
     (scope.start..scope.order.len()).flat_map(|rank| scope.entry(rank).moves.iter()).map(|m| charge(scope, m.from, m.to, m.amount)).sum()
 }
 
-fn valued(scope: &Scope, entry: &Entry, unit: Sym) -> bool {
+fn valued(scope: &Scope, entry: &Entry, unit: Sym, ends: impl Fn(&Class) -> bool) -> bool {
     let carries = |cell: u32| matches!(scope.spot(cell), Spot::Stock | Spot::Plant) && scope.ware(scope.own(cell, 'i')) == unit;
-    entry.moves.iter().any(|m| scope.money(m.to) && (carries(m.from) || carries(m.to)))
+    let gone = |cell: u32| !carries(cell) && ends(scope.class(cell));
+    entry.moves.iter().any(|m| scope.money(m.to) && (carries(m.from) && gone(m.to) || carries(m.to) && gone(m.from)))
 }
