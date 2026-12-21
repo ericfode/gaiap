@@ -1,0 +1,13 @@
+from Rattle.judge.specs.Ranges use AtLeast, AtMost, Holds, Ordered
+from Rattle.judge.types use Range
+from RattleGenerated.Prelude use None, Option, Some, pos, refl, ℤ, ◌≤ℤ◌, ◌≡◌
+from RattleIntegers.Proofs.Integer use integers
+
+pub some-amount : (range : Range) → Ordered range.low range.high → (amount : ℤ) × Holds range amount
+some-amount range ordered = go range.low range.high ordered
+  where
+    go : (low high : Option ℤ) → Ordered low high → (amount : ℤ) × (AtLeast low amount × AtMost high amount)
+    go None None _ = (pos 0, (tt, tt))
+    go None (Some high) _ = (high, (tt, omega integers))
+    go (Some low) None _ = (low, (omega integers, tt))
+    go (Some low) (Some high) order = (low, (omega integers, order))

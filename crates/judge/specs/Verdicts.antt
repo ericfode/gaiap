@@ -1,0 +1,27 @@
+from RattleGenerated.Prelude use None, Option, Some, pos, ℤ, ⊤, ◌≡◌
+from Rattle.judge.specs.Ranges use Holds
+from Rattle.judge.types use Bounded, Conflict, Contradicted, Range, Undetermined, Verdict, Verified
+
+abbrev pub Forced : {H : Type 0} → (Fits : H → Type 0) → (claim : H → ℤ) → (says : Range) → Type 0
+Forced {H} Fits claim says = (history : H) → Fits history → Holds says (claim history)
+
+abbrev pub Agreeing : {H : Type 0} → (Fits : H → Type 0) → (claim : H → ℤ) → (says : Range) → Type 0
+Agreeing {H} Fits claim says = (history : H) × Fits history × Holds says (claim history)
+
+abbrev pub Differing : {H : Type 0} → (Fits : H → Type 0) → (claim : H → ℤ) → (says : Range) → Type 0
+Differing {H} Fits claim says = (history : H) × Fits history × (¬ Holds says (claim history))
+
+abbrev pub Informative : {H : Type 0} → (Fits : H → Type 0) → (claim : H → ℤ) → (before : Range) → Type 0
+Informative {H} Fits claim before =
+    (amount : ℤ) × Holds before amount × ((history : H) → Fits history → claim history ≡ amount → ⊥)
+
+abbrev pub Silent : {H : Type 0} → (Fits : H → Type 0) → (claim : H → ℤ) → (before : Range) → Type 0
+Silent {H} Fits claim before =
+    (amount : ℤ) → Holds before amount → (history : H) × Fits history × (claim history ≡ amount)
+
+abbrev pub Means : {H : Type 0} → (Fits : H → Type 0) → (claim : H → ℤ) → (before says : Range) → Verdict → Type 0
+Means Fits claim before says Verified = Agreeing Fits claim says × Forced Fits claim says
+Means Fits claim before says Contradicted = Differing Fits claim says × ((history : _) → Fits history → ¬ Holds says (claim history))
+Means Fits claim before says Bounded = Agreeing Fits claim says × Differing Fits claim says × Informative Fits claim before
+Means Fits claim before says Undetermined = Agreeing Fits claim says × Differing Fits claim says × Silent Fits claim before
+Means Fits claim before says Conflict = (history : _) → ¬ Fits history

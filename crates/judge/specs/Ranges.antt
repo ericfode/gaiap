@@ -1,0 +1,23 @@
+from RattleGenerated.Prelude use
+    Bool, None, Option, Some, false, pos, true, ℤ, ⊤, ◌+ℤ◌, ◌-ℤ◌, ◌<ℤ◌, ◌≡◌, ◌≤ℤ◌
+from Rattle.judge.types use LIMIT, Range
+
+abbrev pub AtLeast : Option ℤ → ℤ → Type 0
+AtLeast None _ = ⊤
+AtLeast (Some low) amount = low ≤ℤ amount
+
+abbrev pub AtMost : Option ℤ → ℤ → Type 0
+AtMost None _ = ⊤
+AtMost (Some high) amount = amount ≤ℤ high
+
+abbrev pub Ordered : Option ℤ → Option ℤ → Type 0
+Ordered None _ = ⊤
+Ordered (Some _) None = ⊤
+Ordered (Some low) (Some high) = low ≤ℤ high
+
+abbrev pub Small : Option ℤ → Type 0
+Small None = ⊤
+Small (Some end) = (pos 0 -ℤ LIMIT ≤ℤ end) × (end ≤ℤ LIMIT)
+
+abbrev pub Holds : Range → ℤ → Type 0
+Holds range amount = AtLeast range.low amount × AtMost range.high amount

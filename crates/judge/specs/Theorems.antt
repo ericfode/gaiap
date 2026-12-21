@@ -2,6 +2,7 @@ pub mod Crews
 pub mod Fills
 pub mod Gaps
 pub mod Lists
+pub mod Ranges
 pub mod Regions
 pub mod Rows
 pub mod Seats

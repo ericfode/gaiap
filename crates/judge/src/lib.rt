@@ -1,8 +1,19 @@
 #![targets("x86_64-linux")]
 #![total]
 
+mod range;
 mod reach;
 mod slots;
+
+pub const LIMIT: i128 = 1 << 120;
+
+#[derive(Clone, Copy)]
+pub struct Range {
+    pub low: Option<i128>,
+    pub high: Option<i128>,
+    ghost some: { specs.Ordered low high },
+    ghost small: { specs.Small low × specs.Small high },
+}
 
 #[derive(Clone, Copy)]
 pub struct Period { pub after: u64, pub until: u64, pub slack: u64 }
@@ -36,3 +47,6 @@ pub enum Flaw { Disorder, TooLarge, Backwards, JoinedLater, JoinedUnseen }
 
 #[derive(Clone, Copy)]
 pub struct Trouble { pub who: u64, pub at: u64, pub flaw: Flaw }
+
+#[derive(Clone, Copy)]
+pub enum Verdict { Verified, Contradicted, Bounded, Undetermined, Conflict }

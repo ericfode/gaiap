@@ -1,0 +1,106 @@
+use crate::{LIMIT, Range, Verdict};
+
+fn highest(one: Option<i128>, other: Option<i128>) -> Option<i128>
+    ensures { (amount : ℤ) → specs.AtLeast result amount ↔ (specs.AtLeast one amount × specs.AtLeast other amount) }
+    ensures { (end : ℤ) → result ≡ Some end → (one ≡ Some end) ⊎ (other ≡ Some end) }
+{
+    match (one, other) {
+        (Some(one), Some(other)) => Some(if one < other { other } else { one }),
+        (Some(one), None) => Some(one),
+        (None, other) => other,
+    }
+}
+
+fn lowest(one: Option<i128>, other: Option<i128>) -> Option<i128>
+    ensures { (amount : ℤ) → specs.AtMost result amount ↔ (specs.AtMost one amount × specs.AtMost other amount) }
+    ensures { (end : ℤ) → result ≡ Some end → (one ≡ Some end) ⊎ (other ≡ Some end) }
+{
+    match (one, other) {
+        (Some(one), Some(other)) => Some(if one < other { one } else { other }),
+        (Some(one), None) => Some(one),
+        (None, other) => other,
+    }
+}
+
+fn small(end: Option<i128>) -> bool
+    ensures { result ≡ true ↔ specs.Small end }
+{
+    match end { None => true, Some(end) => -LIMIT <= end && end <= LIMIT }
+}
+
+impl Range {
+    pub fn between(low: Option<i128>, high: Option<i128>) -> Option<Range>
+        ensures some { (range : _) → result ≡ Some range → (range.low ≡ low) × (range.high ≡ high) }
+        ensures none { result ≡ None ↔ ¬ (specs.Ordered low high × specs.Small low × specs.Small high) }
+    {
+        if !small(low) || !small(high) {
+            return None;
+        }
+        if let (Some(low), Some(high)) = (low, high) {
+            if high < low {
+                return None;
+            }
+        }
+        Some(Range { low, high })
+    }
+
+    pub fn holds(self, amount: i128) -> bool
+        ensures { result ≡ true ↔ specs.Holds self amount }
+    {
+        let above = match self.low { None => true, Some(low) => low <= amount };
+        let below = match self.high { None => true, Some(high) => amount <= high };
+        above && below
+    }
+
+    pub fn agreeing(self, other: Range) -> Option<i128>
+        ensures some { (amount : ℤ) → result ≡ Some amount → specs.Holds self amount × specs.Holds other amount }
+        ensures none { result ≡ None → (amount : ℤ) → specs.Holds self amount → specs.Holds other amount → ⊥ }
+    {
+        let low = highest(self.low, other.low);
+        let high = lowest(self.high, other.high);
+        match (low, high) {
+            (Some(low), Some(high)) => if low <= high { Some(low) } else { None },
+            (Some(low), None) => Some(low),
+            (None, Some(high)) => Some(high),
+            (None, None) => Some(0),
+        }
+    }
+
+    pub fn differing(self, other: Range) -> Option<i128>
+        ensures some { (amount : ℤ) → result ≡ Some amount → specs.Holds self amount × ¬ specs.Holds other amount }
+        ensures none { result ≡ None → (amount : ℤ) → specs.Holds self amount → specs.Holds other amount }
+    {
+        if let Some(edge) = other.low {
+            match (self.low, self.high) {
+                (Some(low), _) => if low < edge { return Some(low); },
+                (None, Some(high)) => return Some(if high < edge { high } else { edge - 1 }),
+                (None, None) => return Some(edge - 1),
+            }
+        }
+        if let Some(edge) = other.high {
+            match (self.high, self.low) {
+                (Some(high), _) => if edge < high { return Some(high); },
+                (None, Some(low)) => return Some(if edge < low { low } else { edge + 1 }),
+                (None, None) => return Some(edge + 1),
+            }
+        }
+        None
+    }
+
+    pub fn judge(self, before: Range, says: Range) -> Verdict
+        ensures { specs.Means (specs.Holds self) (λ amount. amount) before says result }
+    {
+        let agrees = self.agreeing(says);
+        let differs = self.differing(says);
+        if let None = differs {
+            return Verdict::Verified;
+        }
+        if let None = agrees {
+            return Verdict::Contradicted;
+        }
+        if let Some(_) = before.differing(self) {
+            return Verdict::Bounded;
+        }
+        Verdict::Undetermined
+    }
+}
