@@ -1,0 +1,84 @@
+use ledger::model::{Dims, Journal, require};
+use wire::R;
+use crate::event::Event;
+use crate::shape::{Goods, Line, Price, Scope};
+use crate::words::{GAINS, KINDS};
+
+pub fn sound(j: &Journal, scope: &Scope, e: &Event) -> R<()> {
+    let d = &e.deed;
+    let kind = KINDS[e.kind].name;
+    explained(e)?;
+    match kind {
+        "sell" | "earn" | "buy" => outside(j, scope, e.at, &d.by)?,
+        "gain" => gained(j.text(d.word), e)?,
+        "gap" => {
+            require(["found", "missing"].contains(&j.text(d.word)), "A gap is found or missing")?;
+            require(d.goods.iter().all(|g| g.price == Price::Silent), "Goods nobody can explain have no known cost")?;
+        }
+        "pay" => require(cash(j, &d.by) && !cash(j, &d.back), "A payment takes cash and gives it for something else")?,
+        "collect" => require(cash(j, &d.back) && !cash(j, &d.by), "A collection brings cash in from something else")?,
+        "apply" => require(d.by.iter().chain(&d.back).all(|l| j.text(l.account) != "asset:cash"), "Use pay or collect when cash moves")?,
+        "yield" => require(d.last != d.left.is_some(), "Say either final or how much is left to come")?,
+        "open" => require(d.balances.iter().all(|l| stands(j.text(l.account))), "Only money, claims and debts open")?,
+        "impair" => require(d.claims.iter().all(|l| claim(j.text(l.account))), "Only a claim can be impaired this way")?,
+        _ => {}
+    }
+    require(kind != "yield" || d.left != Some(0), "Nothing left to come means final")?;
+    priced(kind, d.goods.iter().chain(&d.used).chain(d.plant.iter().map(|p| &p.goods)))?;
+    require(kind == "count" || d.goods.iter().chain(&d.used).all(|g| g.units.is_some()), "Goods need a number of units")?;
+    require(kind == "void" || says(e), "The event says nothing")
+}
+
+fn explained(e: &Event) -> R<()> {
+    let kind = KINDS[e.kind].name;
+    let goods = e.deed.goods.iter().chain(&e.deed.used).any(|g| !g.of.is_none());
+    let may = ["buy", "gain", "use", "lose", "sell", "move"].contains(&kind);
+    require(!goods || may, "These goods cannot explain a gap")
+}
+
+fn outside(j: &Journal, scope: &Scope, at: Dims, by: &[Line]) -> R<()> {
+    for party in by.iter().map(|l| l.at.party).chain([at.party]) {
+        require(!scope.inside.contains(&party), "")
+            .map_err(|_| format!("{} belongs to the same books. Move goods instead of trading them", j.text(party)))?;
+    }
+    Ok(())
+}
+
+fn gained(how: &str, e: &Event) -> R<()> {
+    require(GAINS.contains(&how), "").map_err(|_| format!("Nothing is gained as {how}"))?;
+    let free = ["mined", "salvaged", "looted"].contains(&how);
+    let unknown = e.deed.goods.iter().chain(e.deed.plant.iter().map(|p| &p.goods)).all(|g| g.price == Price::Unknown);
+    require(!free || unknown, "Mined, salvaged or looted goods get a cost only from the run that spent it. Write null")
+}
+
+fn cash(j: &Journal, lines: &[Line]) -> bool {
+    lines.iter().all(|l| ["asset:cash", "asset:restricted"].contains(&j.text(l.account)))
+}
+
+fn stands(account: &str) -> bool {
+    account != "asset:restricted" && (account.starts_with("asset:") || account.starts_with("liability:"))
+}
+
+fn claim(account: &str) -> bool {
+    ["asset:receivable", "asset:lent", "asset:advance"].iter().any(|base| account.starts_with(base))
+}
+
+fn priced<'a>(kind: &str, lines: impl Iterator<Item = &'a Goods>) -> R<()> {
+    let must = ["open", "gain", "impair"].contains(&kind);
+    let may = must || kind == "buy" || kind == "sell";
+    for g in lines {
+        require(!must || g.price != Price::Silent, "Goods need an amount. Write null when it is not known")?;
+        require(may || g.price == Price::Silent, "The books work out this cost. Leave the amount out")?;
+        require(kind != "sell" && kind != "impair" || g.price != Price::Unknown, "This needs a known amount")?;
+    }
+    Ok(())
+}
+
+fn says(e: &Event) -> bool {
+    let (d, t) = (&e.deed, &e.deed.terms);
+    let terms = [t.committed, t.promised, t.claimed, t.exposed, t.due, t.residual].iter().any(|v| v.is_some()) || t.life.is_some();
+    let lists = d.goods.len() + d.used.len() + d.plant.len() + d.services.len() + d.balances.len() + d.claims.len() + d.by.len()
+        + d.into.len() + d.cash.len() + d.raws.len();
+    lists > 0 || terms || d.units.is_some() || ["begin", "close", "yield"].contains(&KINDS[e.kind].name)
+}
+

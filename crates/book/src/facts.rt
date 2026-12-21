@@ -1,0 +1,104 @@
+use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
+use wire::R;
+use crate::books::{Books, Pool};
+use crate::event::Event;
+use crate::shape::{Goods, Price};
+use crate::trade::{source, till};
+
+pub fn gap(b: &mut Books, e: &Event) -> R<()> {
+    let found = b.j.text(e.deed.word) == "found";
+    for g in &e.deed.goods {
+        let pool = source(b, g, None)?;
+        if found { b.find(&pool, g.units.unwrap_or(0))?; } else { vanish(b, &pool, g, g.units.unwrap_or(0))?; }
+    }
+    for line in &e.deed.cash {
+        let cell = till(b, Some(line), None)?;
+        drift(b, cell, line.price.known(), found)?;
+    }
+    Ok(())
+}
+
+pub fn count(b: &mut Books, e: &Event) -> R<()> {
+    for g in &e.deed.goods {
+        let pool = source(b, g, None)?;
+        let at = Dims { item: g.item, ..b.j.cells[pool.units as usize].at };
+        if let Some(units) = g.units {
+            let has = b.has(pool.units);
+            if units > has { b.find(&pool, units - has)?; }
+            if units < has { vanish(b, &pool, g, has - units)?; }
+        }
+        mark(b, at, g.unit, g.units)?;
+    }
+    for line in &e.deed.cash {
+        let cell = till(b, Some(line), None)?;
+        let at = b.j.cells[cell as usize].at;
+        let units = match line.price { Price::Is(v) => Some(v), _ => None };
+        if let Some(now) = units {
+            let has = b.has(cell);
+            drift(b, cell, now.abs_diff(has), now > has)?;
+        }
+        mark(b, at, b.cr, units)?;
+    }
+    Ok(())
+}
+
+pub fn record(b: &mut Books, e: &Event) -> R<()> {
+    for raw in &e.deed.raws {
+        let basis = raw.basis.unwrap_or(b.basis);
+        require(b.loose(raw.from) || b.loose(raw.to) || raw.of.is_none(), "Only an unexplained amount names another event")?;
+        b.step(raw.amount, raw.from, raw.to, basis, raw.of);
+        for cell in [raw.from, raw.to] {
+            let held = b.j.element(cell) == ledger::chart::Element::Held || b.code(cell) == "asset:cash";
+            require(!held || b.balance(cell) >= 0, "").map_err(|_| format!("Takes more than {} holds", b.code(cell)))?;
+        }
+    }
+    Ok(())
+}
+
+fn vanish(b: &mut Books, pool: &Pool, g: &Goods, units: u64) -> R<()> {
+    let load = b.lift(pool, units)?;
+    let at = Dims { item: g.item, ..b.j.cells[pool.units as usize].at };
+    let cost = b.money("equity:unidentified", at)?;
+    b.step(load.cost - load.written, pool.cost, cost, Basis::Unexplained, NONE);
+    b.step(load.written, pool.cost, pool.written, Basis::Allocated, NONE);
+    for (unit, cell, amount) in [(g.unit, pool.units, load.units), (g.blank, pool.blank, load.blank)] {
+        let to = b.cell(unit, "out:missing", at)?;
+        b.step(amount, cell, to, Basis::Unexplained, NONE);
+    }
+    Ok(())
+}
+
+fn drift(b: &mut Books, cell: u32, amount: u64, found: bool) -> R<()> {
+    let at = b.j.cells[cell as usize].at;
+    let gap = b.money("equity:unidentified", at)?;
+    if found {
+        b.step(amount, gap, cell, Basis::Unexplained, NONE);
+        return Ok(());
+    }
+    if b.has(cell) < amount {
+        b.short()?;
+        b.step(amount - b.has(cell), gap, cell, Basis::Unexplained, NONE);
+    }
+    b.step(amount, cell, gap, Basis::Unexplained, NONE);
+    Ok(())
+}
+
+fn mark(b: &mut Books, at: Dims, unit: Sym, units: Option<u64>) -> R<()> {
+    let count = b.j.names.intern("count");
+    let contra = b.cell(count, "memo:contra", at)?;
+    let unknown = b.cell(count, "memo:unknown", at)?;
+    let counted = b.cell(count, "memo:counted", at)?;
+    let now = match units {
+        None => {
+            b.note(1, contra, unknown);
+            return Ok(());
+        }
+        Some(now) => now,
+    };
+    b.note(b.has(unknown), unknown, contra);
+    b.note(1, contra, counted);
+    let (seen, against) = (b.cell(unit, "memo:counted", at)?, b.cell(unit, "memo:contra", Dims { lot: at.lot, ..NOWHERE })?);
+    let has = b.has(seen);
+    if now >= has { b.note(now - has, against, seen); } else { b.note(has - now, seen, against); }
+    Ok(())
+}

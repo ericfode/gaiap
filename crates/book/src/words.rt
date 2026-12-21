@@ -1,0 +1,135 @@
+use ledger::model::require;
+use wire::R;
+
+pub struct Kind {
+    pub name: &'static str,
+    pub phase: u8,
+    pub takes: &'static [&'static str],
+    pub needs: &'static [&'static str],
+    pub about: bool,
+}
+
+const fn kind(name: &'static str, phase: u8, about: bool, needs: &'static [&'static str], takes: &'static [&'static str]) -> Kind {
+    Kind { name, phase, takes, needs, about }
+}
+
+pub static KINDS: [Kind; 24] = [
+    kind("open", 0, false, &[], &["balances", "goods", "plant", "into"]),
+    kind("begin", 1, true, &["as"], &["goods", "cash", "from", "committed", "promised", "claimed", "exposed", "dueMs"]),
+    kind("amend", 1, true, &[], &["committed", "promised", "claimed", "exposed", "dueMs", "life", "residual"]),
+    kind("gap", 1, false, &["how"], &["goods", "cash"]),
+    kind("buy", 2, false, &[], &["goods", "plant", "charges", "by", "back", "to", "total"]),
+    kind("gain", 2, false, &["how"], &["goods", "plant", "to"]),
+    kind("collect", 2, false, &["from", "to"], &[]),
+    kind("move", 3, false, &[], &["goods", "cash", "from", "to"]),
+    kind("use", 4, false, &["goods"], &["from", "into"]),
+    kind("spend", 4, false, &["by"], &["into", "back"]),
+    kind("wear", 4, true, &["units"], &["into"]),
+    kind("work", 4, false, &[], &["time", "spent", "imputed"]),
+    kind("yield", 5, true, &[], &["how", "goods", "plant", "used", "into", "left", "final", "to"]),
+    kind("close", 6, true, &[], &["to", "cash", "into"]),
+    kind("sell", 7, false, &["by"], &["goods", "plant", "services", "charges", "from", "total"]),
+    kind("earn", 7, false, &["services", "by"], &["charges", "total"]),
+    kind("pay", 7, false, &["from", "to"], &[]),
+    kind("apply", 7, false, &["from", "to"], &[]),
+    kind("lose", 7, false, &["cause"], &["goods", "plant", "cash", "from"]),
+    kind("impair", 7, false, &[], &["goods", "plant", "claims", "cause"]),
+    kind("achieve", 8, false, &["results"], &[]),
+    kind("post", 8, false, &["moves"], &[]),
+    kind("count", 9, false, &[], &["goods", "cash"]),
+    kind("void", 9, false, &[], &[]),
+];
+
+pub const LAST: u8 = 9;
+
+pub struct Shell {
+    pub name: &'static str,
+    pub held: &'static str,
+    pub cost: &'static str,
+    pub made: &'static str,
+}
+
+pub static SHELLS: [Shell; 10] = [
+    Shell { name: "job", held: "held:job", cost: "asset:wip", made: "made" },
+    Shell { name: "run", held: "held:transit", cost: "asset:wip", made: "mined" },
+    Shell { name: "build", held: "held:job", cost: "asset:plant:building", made: "made" },
+    Shell { name: "parcel", held: "held:away", cost: "asset:wip", made: "landed" },
+    Shell { name: "bid", held: "held:reserved", cost: "", made: "" },
+    Shell { name: "ask", held: "held:reserved", cost: "", made: "" },
+    Shell { name: "contract", held: "held:reserved", cost: "", made: "" },
+    Shell { name: "claim", held: "held:reserved", cost: "", made: "" },
+    Shell { name: "custody", held: "held:custody", cost: "", made: "" },
+    Shell { name: "plant", held: "held:service", cost: "asset:plant", made: "" },
+];
+
+pub const CUSTODY: usize = 8;
+pub const PLANT: usize = 9;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Table {
+    Money,
+    Cost,
+    Income,
+}
+
+const MONEY: [(&str, &str); 20] = [
+    ("cash", "asset:cash"), ("escrow", "asset:restricted"), ("receivable", "asset:receivable"),
+    ("allowance", "asset:allowance"), ("advance", "asset:advance"), ("lent", "asset:lent"), ("right", "asset:right"),
+    ("payable", "liability:payable"), ("deposit", "liability:deposit"), ("unearned", "liability:unearned"),
+    ("tax", "liability:tax"), ("borrowed", "liability:borrowed"), ("interest", "liability:interest"),
+    ("declared", "liability:declared"), ("provision", "liability:provision"), ("contributed", "equity:contributed"),
+    ("distributed", "equity:distributed"), ("grant", "revenue:grant"), ("recovery", "revenue:recovery"),
+    ("gap", "equity:unidentified"),
+];
+
+const COST: [&str; 19] = [
+    "goods", "fuel", "supplies", "upkeep", "labor", "fee", "freight", "premium", "wear", "idle", "waste", "loss",
+    "shrinkage", "credit", "interest", "tax", "penalty", "aid", "other",
+];
+
+const INCOME: [(&str, &str); 4] = [
+    ("interest", "revenue:interest"), ("grant", "revenue:grant"), ("unearned", "liability:unearned"),
+    ("deposit", "liability:deposit"),
+];
+
+pub const GAINS: [&str; 5] = ["mined", "salvaged", "looted", "given", "contributed"];
+pub const YIELDS: [&str; 5] = ["made", "mined", "salvaged", "looted", "landed"];
+pub const ACTIVITIES: [&str; 5] = ["work", "travel", "wait", "idle", "offline"];
+
+pub fn find(name: &str) -> R<usize> {
+    for i in 0..KINDS.len() {
+        if KINDS[i].name == name { return Ok(i); }
+    }
+    Err(format!("Unknown kind of event {name}"))
+}
+
+pub fn shell(name: &str) -> R<usize> {
+    for i in 0..SHELLS.len() {
+        if SHELLS[i].name == name && i != PLANT { return Ok(i); }
+    }
+    Err(format!("Nothing can begin as {name}"))
+}
+
+pub fn account(table: Table, word: &str) -> R<String> {
+    let (head, tail) = match word.split_once(':') { Some((a, b)) => (a, Some(b)), None => (word, None) };
+    let base = match table {
+        Table::Money => named(&MONEY, head),
+        Table::Income => named(&INCOME, head),
+        Table::Cost => if COST.contains(&head) { Some(format!("expense:{head}")) } else { None },
+    };
+    let base = match base {
+        Some(found) => found,
+        None => {
+            require(table == Table::Income, "").map_err(|_| format!("Unknown word {word}"))?;
+            return Ok(format!("revenue:service:{word}"));
+        }
+    };
+    Ok(match tail { Some(rest) => format!("{base}:{rest}"), None => base })
+}
+
+fn named(table: &[(&str, &str)], word: &str) -> Option<String> {
+    for (name, account) in table {
+        if *name == word { return Some(account.to_string()); }
+    }
+    None
+}

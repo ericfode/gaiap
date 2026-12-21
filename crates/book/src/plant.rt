@@ -1,0 +1,148 @@
+use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
+use wire::R;
+use crate::books::{Books, Lot, share, whole};
+use crate::event::Event;
+use crate::money::{End, aims, costs, purse_of};
+use crate::shape::{Life, Plant, Price};
+use crate::trade::{carry, from_place, held, pay, source, till};
+use crate::words::PLANT;
+
+pub fn install(b: &mut Books, p: &Plant, source: &str) -> R<(u32, u32)> {
+    require(b.lot(p.lot).is_none(), "").map_err(|_| format!("{} exists already", b.j.text(p.lot)))?;
+    let g = &p.goods;
+    let at = Dims { place: g.at.place, item: g.item, lot: p.lot, ..NOWHERE };
+    let lot = Lot { shell: PLANT, open: true, fed: true, at, life: p.life.map(|l| l.unit).unwrap_or(NONE), residual: p.residual };
+    b.put(p.lot, lot);
+    let from = b.cell(g.unit, source, Dims { lot: p.lot, ..g.at })?;
+    let to = b.cell(g.unit, "held:service", at)?;
+    b.step(1, from, to, b.basis, NONE);
+    if g.price == Price::Unknown { blank(b, p, source)?; }
+    if let Some(life) = p.life { last(b, p.lot, Some(life))?; }
+    Ok((b.money("asset:plant", at)?, b.money("asset:wear", at)?))
+}
+
+pub fn blank(b: &mut Books, p: &Plant, source: &str) -> R<()> {
+    let from = b.cell(p.goods.blank, source, Dims { lot: p.lot, ..p.goods.at })?;
+    let to = b.cell(p.goods.blank, "held:service", Dims { place: p.goods.at.place, lot: p.lot, ..NOWHERE })?;
+    b.step(1, from, to, b.basis, NONE);
+    Ok(())
+}
+
+pub fn last(b: &mut Books, lot: Sym, life: Option<Life>) -> R<()> {
+    let old = b.live(lot)?.life;
+    let at = Dims { lot, ..NOWHERE };
+    let unit = life.map(|l| l.unit).unwrap_or(NONE);
+    if !old.is_none() && old != unit {
+        let (left, contra) = (b.cell(old, "memo:life", at)?, b.cell(old, "memo:contra", at)?);
+        b.step(b.has(left), left, contra, Basis::Estimated, NONE);
+    }
+    if let Some(now) = life {
+        let (left, contra) = (b.cell(now.unit, "memo:life", at)?, b.cell(now.unit, "memo:contra", at)?);
+        let has = b.has(left);
+        if now.left >= has { b.step(now.left - has, contra, left, Basis::Estimated, NONE); }
+        else { b.step(has - now.left, left, contra, Basis::Estimated, NONE); }
+    }
+    Ok(())
+}
+
+fn asset(b: &mut Books, id: Sym) -> R<(Lot, u32, u32)> {
+    let lot = b.live(id)?;
+    require(lot.shell == PLANT, "").map_err(|_| format!("{} is not a plant asset", b.j.text(id)))?;
+    let (cost, wear) = (b.money("asset:plant", lot.at)?, b.money("asset:wear", lot.at)?);
+    Ok((lot, cost, wear))
+}
+
+pub fn retire(b: &mut Books, id: Sym, price: u64, out: &str, at: Dims) -> R<Vec<End>> {
+    let (cost, net) = remove(b, id, out, at)?;
+    let gain = b.money("revenue:gain", at)?;
+    let loss = b.money("expense:impairment:disposal", at)?;
+    b.step(net - net.min(price), cost, loss, b.basis, NONE);
+    let basis = b.basis;
+    Ok(vec![End { cell: cost, amount: net.min(price), basis, gap: NONE }, End { cell: gain, amount: price - net.min(price), basis, gap: NONE }])
+}
+
+fn remove(b: &mut Books, id: Sym, out: &str, at: Dims) -> R<(u32, u64)> {
+    let (lot, cost, wear) = asset(b, id)?;
+    let worn = b.owes(wear);
+    b.step(worn, cost, wear, Basis::Allocated, NONE);
+    for cell in b.cells(id) {
+        let unit = b.j.cells[cell as usize].unit;
+        if b.code(cell) == "held:service" {
+            let to = b.cell(unit, out, Dims { lot: id, place: lot.at.place, ..at })?;
+            b.step(b.has(cell), cell, to, b.basis, NONE);
+        }
+    }
+    last(b, id, None)?;
+    b.put(id, Lot { open: false, ..lot });
+    Ok((cost, b.has(cost)))
+}
+
+pub fn wear(b: &mut Books, e: &Event) -> R<()> {
+    let (lot, cost, wear) = asset(b, b.at.lot)?;
+    require(!lot.life.is_none(), "").map_err(|_| format!("{} has no stated life", b.j.text(b.at.lot)))?;
+    let into = aims(b, &e.deed.into)?;
+    require(into.iter().all(|line| line.to != b.at.lot), "Wear goes to what the asset was used for")?;
+    let left = b.cell(lot.life, "memo:life", Dims { lot: b.at.lot, ..NOWHERE })?;
+    let contra = b.cell(lot.life, "memo:contra", Dims { lot: b.at.lot, ..NOWHERE })?;
+    let used = e.deed.units.unwrap_or(0).min(b.has(left));
+    let rest = whole(b.balance(cost) + b.balance(wear) - lot.residual as i128);
+    let charge = share(rest, b.has(left), used);
+    for end in costs(b, &into, charge)? { b.step(end.amount, wear, end.cell, Basis::Estimated, NONE); }
+    b.step(used, left, contra, b.basis, NONE);
+    Ok(())
+}
+
+pub fn impair(b: &mut Books, e: &Event) -> R<()> {
+    let cause = if e.deed.word.is_none() { String::new() } else { format!(":{}", b.j.text(e.deed.word)) };
+    let expense = format!("expense:impairment{cause}");
+    for g in &e.deed.goods {
+        let pool = source(b, g, None)?;
+        let net = whole(b.balance(pool.cost) + b.balance(pool.written));
+        fits(net, g.price.known())?;
+        let to = b.money(&expense, g.at)?;
+        b.step(g.price.known(), pool.written, to, Basis::Estimated, NONE);
+    }
+    for p in &e.deed.plant {
+        let (_, cost, wear) = asset(b, p.lot)?;
+        fits(whole(b.balance(cost) + b.balance(wear)), p.goods.price.known())?;
+        let to = b.money(&expense, p.goods.at)?;
+        b.step(p.goods.price.known(), wear, to, Basis::Estimated, NONE);
+    }
+    for line in &e.deed.claims {
+        let end = purse_of(b, line)?;
+        let allowance = b.money("asset:allowance", line.at)?;
+        fits(whole(b.balance(end) + b.balance(allowance)), line.price.known())?;
+        let to = b.money("expense:credit", line.at)?;
+        b.step(line.price.known(), allowance, to, Basis::Estimated, NONE);
+    }
+    Ok(())
+}
+
+fn fits(net: u64, amount: u64) -> R<()> { require(amount <= net, "").map_err(|_| format!("Only {net} is left to impair")) }
+
+pub fn lose(b: &mut Books, e: &Event) -> R<()> {
+    let cause = b.j.text(e.deed.word).to_string();
+    let account = if cause == "shrinkage" { "expense:shrinkage".to_string() } else { format!("expense:loss:{cause}") };
+    for g in &e.deed.goods {
+        let hold = held(b, g, e.deed.from);
+        if b.guest(hold) {
+            carry(b, g, Some(hold), None)?;
+            continue;
+        }
+        let pool = source(b, g, e.deed.from)?;
+        let load = b.lift(&pool, g.units.unwrap_or(0))?;
+        let cost = b.money(&account, g.at)?;
+        b.spend(&pool, load, cost, "out:lost", from_place(g.at, &pool))?;
+    }
+    for p in &e.deed.plant {
+        let (cost, net) = remove(b, p.lot, "out:lost", p.goods.at)?;
+        let to = b.money(&account, p.goods.at)?;
+        b.step(net, cost, to, Basis::Allocated, NONE);
+    }
+    for line in &e.deed.cash {
+        let from = till(b, Some(line), e.deed.from)?;
+        let to = b.money(&account, line.at)?;
+        pay(b, from, to, line.price.known())?;
+    }
+    Ok(())
+}

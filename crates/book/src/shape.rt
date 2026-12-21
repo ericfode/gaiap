@@ -1,0 +1,253 @@
+use std::collections::BTreeSet;
+use ledger::model::{Basis, Dims, Journal, NONE, Sym, require, valid};
+use ledger::policy::Policy;
+use ledger::read::{name, natural, optional};
+use wire::{J, R};
+use crate::words::{Table, account};
+
+pub struct Scope {
+    pub purposes: BTreeSet<Sym>,
+    pub places: BTreeSet<Sym>,
+    pub inside: BTreeSet<Sym>,
+}
+
+pub struct Desk<'a> {
+    pub j: &'a mut Journal,
+    pub scope: &'a Scope,
+    pub at: Dims,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Price {
+    Silent,
+    Unknown,
+    Is(u64),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Hold {
+    pub place: Sym,
+    pub lot: Sym,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Life {
+    pub unit: Sym,
+    pub left: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Goods {
+    pub item: Sym,
+    pub unit: Sym,
+    pub blank: Sym,
+    pub units: Option<u64>,
+    pub price: Price,
+    pub weight: Option<u64>,
+    pub hold: Option<Hold>,
+    pub how: Sym,
+    pub of: Sym,
+    pub at: Dims,
+}
+
+#[derive(Debug, Clone)]
+pub struct Plant {
+    pub lot: Sym,
+    pub goods: Goods,
+    pub wear: u64,
+    pub life: Option<Life>,
+    pub residual: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Line {
+    pub account: Sym,
+    pub word: Sym,
+    pub to: Sym,
+    pub price: Price,
+    pub weight: Option<u64>,
+    pub at: Dims,
+    pub own: Dims,
+    pub due: Option<u64>,
+    pub of: Sym,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Raw {
+    pub amount: u64,
+    pub from: u32,
+    pub to: u32,
+    pub basis: Option<Basis>,
+    pub of: Sym,
+}
+
+impl Scope {
+    pub fn new(j: &mut Journal, policy: &Policy) -> Scope {
+        let mut scope = Scope { purposes: BTreeSet::new(), places: BTreeSet::new(), inside: BTreeSet::new() };
+        for p in &policy.purposes { scope.purposes.insert(j.names.intern(&p.id)); }
+        for p in &policy.places { scope.places.insert(j.names.intern(&p.id)); }
+        for p in &policy.parties {
+            if policy.inside(&p.id) { scope.inside.insert(j.names.intern(&p.id)); }
+        }
+        scope
+    }
+}
+
+impl Price {
+    pub fn read(row: &J, key: &str) -> R<Price> {
+        match row.get(key) {
+            None => Ok(Price::Silent),
+            Some(v) => if v.is_null() { Ok(Price::Unknown) } else { Ok(Price::Is(natural(v)?)) },
+        }
+    }
+
+    pub fn known(self) -> u64 { if let Price::Is(amount) = self { amount } else { 0 } }
+}
+
+pub fn amount(row: &J, key: &str) -> R<Option<u64>> {
+    match row.get(key) { None => Ok(None), Some(v) => Ok(Some(natural(v)?)) }
+}
+
+const DIMS: [&str; 6] = ["place", "item", "lot", "purpose", "actor", "party"];
+
+fn only(row: &J, own: &[&str], with: &[&str]) -> R<()> {
+    let mut keys: Vec<&str> = own.to_vec();
+    for key in with { keys.push(*key); }
+    row.only(&keys)
+}
+
+impl Desk<'_> {
+    pub fn sym(&mut self, row: &J, key: &str) -> R<Sym> { optional(self.j, row, key) }
+
+    pub fn word(&mut self, row: &J, key: &str) -> R<Sym> { Ok(self.j.names.intern(name(row, key)?)) }
+
+    pub fn dims(&mut self, row: &J) -> R<Dims> {
+        let dims = ledger::read::dims(self.j, row)?;
+        self.known(&dims)?;
+        Ok(dims)
+    }
+
+    fn known(&self, dims: &Dims) -> R<()> {
+        let places = &self.scope.places;
+        require(dims.place.is_none() || places.is_empty() || places.contains(&dims.place), "")
+            .map_err(|_| format!("Place {} is not in the policy", self.j.text(dims.place)))?;
+        let purposes = &self.scope.purposes;
+        require(dims.purpose.is_none() || purposes.is_empty() || purposes.contains(&dims.purpose), "")
+            .map_err(|_| format!("Purpose {} is not in the policy", self.j.text(dims.purpose)))
+    }
+
+    pub fn hold(&mut self, row: &J) -> R<Hold> {
+        row.only(&["place", "lot"])?;
+        let dims = self.dims(row)?;
+        require(!dims.place.is_none() || !dims.lot.is_none(), "A holding names a place or a lot")?;
+        Ok(Hold { place: dims.place, lot: dims.lot })
+    }
+
+    pub fn goods(&mut self, row: &J) -> R<Goods> {
+        only(row, &DIMS, &["units", "amount", "weight", "how", "of"])?;
+        let units = match row.at("units")? { J::Null => None, v => Some(natural(v)?) };
+        require(units != Some(0), "Goods need at least one unit")?;
+        self.stuff(row, units)
+    }
+
+    fn stuff(&mut self, row: &J, units: Option<u64>) -> R<Goods> {
+        let own = self.dims(row)?;
+        let named = name(row, "item")?.to_string();
+        require(named.len() <= 180, "The name of an item is too long")?;
+        let hold = if own.place.is_none() && own.lot.is_none() { None } else { Some(Hold { place: own.place, lot: own.lot }) };
+        Ok(Goods {
+            item: own.item, unit: self.j.names.intern(&format!("item:{named}")),
+            blank: self.j.names.intern(&format!("unpriced:{named}")), units, price: Price::read(row, "amount")?,
+            weight: amount(row, "weight")?, hold, how: self.sym(row, "how")?, of: self.sym(row, "of")?, at: own.or(self.at),
+        })
+    }
+
+    pub fn plant(&mut self, row: &J) -> R<Plant> {
+        only(row, &DIMS, &["amount", "weight", "wear", "life", "residual"])?;
+        let mut goods = self.stuff(row, Some(1))?;
+        let lot = goods.at.lot;
+        require(!lot.is_none(), "A plant asset needs its own lot")?;
+        goods.hold = None;
+        let life = match row.get("life") { None => None, Some(v) => self.life(v)? };
+        Ok(Plant { lot, goods, wear: amount(row, "wear")?.unwrap_or(0), life, residual: amount(row, "residual")?.unwrap_or(0) })
+    }
+
+    pub fn life(&mut self, row: &J) -> R<Option<Life>> {
+        if row.is_null() { return Ok(None); }
+        row.only(&["in", "units"])?;
+        let unit = self.j.names.intern(&format!("life:{}", name(row, "in")?));
+        Ok(Some(Life { unit, left: natural(row.at("units")?)? }))
+    }
+
+    pub fn line(&mut self, row: &J, table: Table) -> R<Line> {
+        only(row, &DIMS, &["as", "to", "amount", "weight", "dueMs", "of"])?;
+        let own = self.dims(row)?;
+        let to = self.sym(row, "to")?;
+        require(to.is_none() || table == Table::Cost, "Only a cost goes to a lot")?;
+        let word = if to.is_none() { self.word(row, "as")? } else { self.sym(row, "as")? };
+        let text = self.j.text(word).to_string();
+        let account = if word.is_none() || text == "stock" { NONE } else {
+            let found = account(table, &text)?;
+            self.j.names.intern(&found)
+        };
+        let price = Price::read(row, "amount")?;
+        require(price != Price::Unknown && price != Price::Is(0), "Money needs a known positive amount")?;
+        let due = amount(row, "dueMs")?;
+        require(due != Some(0), "A due time is after zero")?;
+        Ok(Line { account, word, to, price, weight: amount(row, "weight")?, at: own.or(self.at), own, due, of: self.sym(row, "of")? })
+    }
+
+    pub fn cash(&mut self, row: &J, open: bool) -> R<Line> {
+        row.only(&["place", "lot", "amount"])?;
+        let own = self.dims(row)?;
+        let price = Price::read(row, "amount")?;
+        require(open || matches!(price, Price::Is(v) if v > 0), "Cash needs a known positive amount")?;
+        let word = self.j.names.intern("cash");
+        let account = self.j.names.intern("asset:cash");
+        Ok(Line { account, word, to: NONE, price, weight: None, at: own.or(self.at), own, due: None, of: NONE })
+    }
+
+    pub fn measure(&mut self, row: &J, unit: &str, from: &str, to: &str) -> R<Raw> {
+        let at = self.dims(row)?.or(self.at);
+        let amount = natural(row.at("amount")?)?;
+        require(amount > 0, "A measure needs a positive amount")?;
+        require(valid(unit), "Invalid public identifier")?;
+        let unit = self.j.names.intern(unit);
+        let from = self.j.names.intern(from);
+        let to = self.j.names.intern(to);
+        Ok(Raw { amount, from: self.j.cell(unit, from, at)?, to: self.j.cell(unit, to, at)?, basis: None, of: NONE })
+    }
+
+    pub fn raw(&mut self, row: &J) -> R<Raw> {
+        row.only(&["unit", "amount", "from", "to", "basis", "of"])?;
+        let unit = self.word(row, "unit")?;
+        let amount = natural(row.at("amount")?)?;
+        require(amount > 0, "A move needs a positive amount")?;
+        let from = self.end(unit, row.at("from")?)?;
+        let to = self.end(unit, row.at("to")?)?;
+        require(from != to, "A move needs two different cells")?;
+        require(family(self.j, from) == family(self.j, to), "A move cannot turn one kind of thing into another")?;
+        let basis = match row.get("basis") { None => None, Some(v) => Some(Basis::named(v.text()?)?) };
+        Ok(Raw { amount, from, to, basis, of: self.sym(row, "of")? })
+    }
+
+    fn end(&mut self, unit: Sym, row: &J) -> R<u32> {
+        only(row, &DIMS, &["account"])?;
+        let at = self.dims(row)?.or(self.at);
+        let account = self.word(row, "account")?;
+        self.j.cell(unit, account, at)
+    }
+}
+
+fn family(j: &Journal, cell: u32) -> u8 {
+    use ledger::chart::Element::{Asset, Custody, Equity, Expense, Held, In, Liability, Operator, Out, Outcome, Register, Revenue, Time};
+    match j.element(cell) {
+        Asset | Liability | Equity | Revenue | Expense => 0,
+        Held | In | Out => 1,
+        Custody => 2,
+        Time => 3,
+        Operator => 4,
+        Outcome => 5,
+        Register => 6,
+    }
+}

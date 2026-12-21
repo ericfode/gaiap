@@ -1,7 +1,69 @@
 #![dialect(Rust)]
 
-use wire::R;
+mod books;
+mod check;
+mod event;
+mod facts;
+mod fold;
+mod issue;
+mod making;
+mod money;
+mod plant;
+mod shape;
+mod trade;
+mod words;
+
+use ledger::model::{Journal, require};
+use ledger::policy::Policy;
+use wire::{R, file};
 
 pub fn cli(args: &[String]) -> R<String> {
-    Err(format!("book is not built yet, {} arguments given", args.len()))
+    let given: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
+    match given.as_slice() {
+        [events, policy] => {
+            let j = book(&file(events)?, &ledger::policy::read(&file(policy)?)?)?;
+            Ok(ledger::write::journal(&j))
+        }
+        ["--prior", prior, events, policy] => {
+            let j = book(&file(events)?, &ledger::policy::read(&file(policy)?)?)?;
+            later(&ledger::read::journal(&file(prior)?)?, &j)
+        }
+        _ => Err("Usage: gaiap book [--prior JOURNAL.ndjson] EVENTS.ndjson POLICY.json".to_string()),
+    }
+}
+
+pub fn book(text: &str, policy: &Policy) -> R<Journal> {
+    let head = event::header(text)?;
+    require(head.entity == policy.entity, "The policy is for another entity")?;
+    let mut j = Journal::new(&head.entity, &head.source, &head.epoch);
+    let scope = shape::Scope::new(&mut j, policy);
+    let events = event::events(text, &mut j, &scope)?;
+    for e in &events { check::sound(&j, &scope, e).map_err(|why| format!("{}: {why}", j.text(e.id)))?; }
+    let j = fold::run(books::Books::new(j, policy.pools), &events)?.j;
+    require(!j.entries.is_empty(), "These events change nothing")?;
+    ledger::read::links(&j)?;
+    Ok(j)
+}
+
+pub fn later(prior: &Journal, now: &Journal) -> R<String> {
+    require(prior.entity == now.entity && prior.source == now.source && prior.epoch == now.epoch, "The prior journal has another scope")?;
+    let known = prior.entries.iter().map(|e| e.admitted.unwrap_or(0)).max().unwrap_or(0);
+    let mut out = String::new();
+    for (at, entry) in now.entries.iter().enumerate() {
+        let row = ledger::write::row(now, entry).render();
+        if entry.admitted.unwrap_or(0) > known {
+            require(at >= prior.entries.len(), "").map_err(|_| strange(prior, at))?;
+            out.push_str(&row);
+            out.push('\n');
+            continue;
+        }
+        let same = at < prior.entries.len() && ledger::write::row(prior, &prior.entries[at]).render() == row;
+        require(same, "").map_err(|_| format!("The prior journal covers {known} but tells another story at {}", now.text(entry.id)))?;
+    }
+    require(now.entries.len() >= prior.entries.len(), "").map_err(|_| strange(prior, now.entries.len()))?;
+    Ok(out)
+}
+
+fn strange(prior: &Journal, at: usize) -> String {
+    format!("These events do not lead to {} of the prior journal", prior.text(prior.entries[at].id))
 }

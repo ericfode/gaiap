@@ -1,0 +1,293 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::{Basis, Dims, Journal, NONE, NOWHERE, Sym, require};
+use ledger::policy::Pools;
+use tally::release;
+use wire::R;
+use crate::shape::{Goods, Hold};
+use crate::words::{CUSTODY, SHELLS};
+
+pub const SHORT: &str = "The books hold less than this takes";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Step {
+    pub amount: u64,
+    pub from: u32,
+    pub to: u32,
+    pub basis: Basis,
+    pub gap: Sym,
+}
+
+#[derive(Debug, Clone)]
+pub struct Lot {
+    pub shell: usize,
+    pub open: bool,
+    pub fed: bool,
+    pub at: Dims,
+    pub life: Sym,
+    pub residual: u64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Pool {
+    pub units: u32,
+    pub blank: u32,
+    pub cost: u32,
+    pub written: u32,
+    pub place: Sym,
+    pub gap: Sym,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Load {
+    pub units: u64,
+    pub blank: u64,
+    pub cost: u64,
+    pub written: u64,
+}
+
+pub struct Books {
+    pub j: Journal,
+    pub scope: Pools,
+    pub id: Sym,
+    pub at: Dims,
+    pub basis: Basis,
+    pub strict: bool,
+    pub steps: Vec<Step>,
+    pub saved: Vec<(Sym, Option<Lot>)>,
+    pub cr: Sym,
+    sums: Vec<i128>,
+    lots: BTreeMap<Sym, Lot>,
+    gaps: BTreeMap<(Sym, u32), i128>,
+    cells: BTreeMap<Sym, Vec<u32>>,
+    pools: BTreeMap<(Sym, Sym), i128>,
+}
+
+impl Books {
+    pub fn new(mut j: Journal, scope: Pools) -> Books {
+        let cr = j.names.intern("cr");
+        Books {
+            j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, steps: Vec::new(), saved: Vec::new(), cr,
+            sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(),
+        }
+    }
+
+    pub fn cell(&mut self, unit: Sym, account: &str, at: Dims) -> R<u32> {
+        let account = self.j.names.intern(account);
+        let cell = self.j.cell(unit, account, at)?;
+        self.grow();
+        Ok(cell)
+    }
+
+    pub fn money(&mut self, account: &str, at: Dims) -> R<u32> { self.cell(self.cr, account, at) }
+
+    pub fn grow(&mut self) {
+        while self.sums.len() < self.j.cells.len() {
+            let made = self.sums.len();
+            self.sums.push(0);
+            let lot = self.j.cells[made].at.lot;
+            if !lot.is_none() { self.cells.entry(lot).or_insert_with(Vec::new).push(made as u32); }
+        }
+    }
+
+    pub fn balance(&self, cell: u32) -> i128 { self.sums[cell as usize] }
+
+    pub fn has(&self, cell: u32) -> u64 { whole(self.balance(cell)) }
+
+    pub fn owes(&self, cell: u32) -> u64 { whole(-self.balance(cell)) }
+
+    pub fn open(&self, gap: Sym, cell: u32) -> i128 { self.gaps.get(&(gap, cell)).copied().unwrap_or(0) }
+
+    pub fn code(&self, cell: u32) -> &'static str { self.j.class(cell).code }
+
+    pub fn start(&mut self, id: Sym, at: Dims, basis: Basis, strict: bool) {
+        self.id = id;
+        self.at = at;
+        self.basis = basis;
+        self.strict = strict;
+        self.steps = Vec::new();
+        self.saved = Vec::new();
+        self.grow();
+    }
+
+    pub fn step(&mut self, amount: u64, from: u32, to: u32, basis: Basis, gap: Sym) {
+        if amount == 0 || from == to { return; }
+        let gap = if self.loose(from) || self.loose(to) { gap.or(self.id) } else { NONE };
+        self.shift(amount as i128, from, to, gap);
+        if let Some(last) = self.steps.last_mut() {
+            if last.from == from && last.to == to && last.basis == basis && last.gap == gap {
+                last.amount += amount;
+                return;
+            }
+        }
+        self.steps.push(Step { amount, from, to, basis, gap });
+    }
+
+    pub fn note(&mut self, amount: u64, from: u32, to: u32) {
+        let basis = if self.basis == Basis::Asserted { Basis::Asserted } else { Basis::Agreed };
+        self.step(amount, from, to, basis, NONE);
+    }
+
+    pub fn undo(&mut self, steps: &[Step], saved: &[(Sym, Option<Lot>)]) {
+        for step in steps.iter().rev() { self.shift(-(step.amount as i128), step.from, step.to, step.gap); }
+        for (id, old) in saved.iter().rev() {
+            match old {
+                None => { self.lots.remove(id); }
+                Some(lot) => { self.lots.insert(*id, lot.clone()); }
+            }
+        }
+    }
+
+    fn shift(&mut self, amount: i128, from: u32, to: u32, gap: Sym) {
+        self.add(from, -amount, gap);
+        self.add(to, amount, gap);
+    }
+
+    fn add(&mut self, cell: u32, delta: i128, gap: Sym) {
+        self.sums[cell as usize] += delta;
+        if !gap.is_none() && self.loose(cell) { *self.gaps.entry((gap, cell)).or_insert(0) += delta; }
+        if self.scope == Pools::Entity && self.j.element(cell) == Element::Held {
+            let c = self.j.cells[cell as usize];
+            *self.pools.entry((c.unit, c.at.lot)).or_insert(0) += delta;
+        }
+    }
+
+    pub fn loose(&self, cell: u32) -> bool {
+        ["equity:unidentified", "in:found", "out:missing"].contains(&self.code(cell))
+    }
+
+    pub fn lot(&self, id: Sym) -> Option<&Lot> { self.lots.get(&id) }
+
+    pub fn live(&self, id: Sym) -> R<Lot> {
+        match self.lots.get(&id) {
+            None => Err(format!("{} has not begun", self.j.text(id))),
+            Some(lot) => if lot.open { Ok(lot.clone()) } else { Err(format!("{} is closed", self.j.text(id))) },
+        }
+    }
+
+    pub fn put(&mut self, id: Sym, lot: Lot) {
+        let old = self.lots.insert(id, lot);
+        self.saved.push((id, old));
+    }
+
+    pub fn cells(&self, lot: Sym) -> Vec<u32> {
+        let mut found = match self.cells.get(&lot) { None => Vec::new(), Some(cells) => cells.clone() };
+        found.sort_by_key(|c| self.key(*c));
+        found
+    }
+
+    fn key(&self, cell: u32) -> (String, String, String, String) {
+        let c = self.j.cells[cell as usize];
+        let text = |sym: Sym| self.j.text(sym).to_string();
+        (text(c.account), text(c.unit), text(c.at.place), text(c.at.party))
+    }
+
+    pub fn shelf(&self, hold: Hold) -> R<(&'static str, Dims)> {
+        if self.lots.contains_key(&hold.lot) {
+            let lot = self.live(hold.lot)?;
+            return Ok((SHELLS[lot.shell].held, Dims { lot: hold.lot, ..lot.at }));
+        }
+        require(!hold.place.is_none(), "").map_err(|_| format!("{} has not begun", self.j.text(hold.lot)))?;
+        Ok(("held:free", Dims { place: hold.place, lot: hold.lot, ..NOWHERE }))
+    }
+
+    pub fn guest(&self, hold: Hold) -> bool { matches!(self.lots.get(&hold.lot), Some(lot) if lot.shell == CUSTODY) }
+
+    pub fn pool(&mut self, hold: Hold, item: Sym, unit: Sym, blank: Sym) -> R<Pool> {
+        let (account, at) = self.shelf(hold)?;
+        let wide = Dims { place: if self.scope == Pools::Entity { NONE } else { at.place }, item, ..at };
+        Ok(Pool {
+            units: self.cell(unit, account, at)?, blank: self.cell(blank, account, wide)?,
+            cost: self.money("asset:stock", wide)?, written: self.money("asset:writedown", wide)?, place: at.place, gap: NONE,
+        })
+    }
+
+    pub fn missing(&mut self, gap: Sym, hold: Hold, g: &Goods) -> R<Pool> {
+        let at = Dims { place: hold.place, item: g.item, lot: hold.lot, ..NOWHERE };
+        let cost = self.money("equity:unidentified", at)?;
+        Ok(Pool { units: self.cell(g.unit, "out:missing", at)?, blank: self.cell(g.blank, "out:missing", at)?, cost, written: cost,
+            place: at.place, gap })
+    }
+
+    pub fn stock(&self, pool: &Pool) -> u64 {
+        if !pool.gap.is_none() { return whole(self.open(pool.gap, pool.units)); }
+        let c = self.j.cells[pool.units as usize];
+        if self.scope == Pools::Place { return self.has(pool.units); }
+        whole(self.pools.get(&(c.unit, c.at.lot)).copied().unwrap_or(0))
+    }
+
+    pub fn lift(&mut self, pool: &Pool, units: u64) -> R<Load> {
+        if !pool.gap.is_none() { return self.reclaim(pool, units); }
+        let here = self.has(pool.units);
+        if here < units {
+            self.short()?;
+            self.find(pool, units - here)?;
+        }
+        let all = self.stock(pool);
+        Ok(Load {
+            units, blank: share(self.has(pool.blank), all, units), cost: share(self.has(pool.cost), all, units),
+            written: share(self.owes(pool.written), all, units),
+        })
+    }
+
+    fn reclaim(&mut self, pool: &Pool, units: u64) -> R<Load> {
+        let all = self.stock(pool);
+        require(units <= all, "").map_err(|_| format!("{} leaves only {all} missing here", self.j.text(pool.gap)))?;
+        let blank = whole(self.open(pool.gap, pool.blank));
+        let cost = whole(self.open(pool.gap, pool.cost));
+        Ok(Load { units, blank: share(blank, all, units), cost: share(cost, all, units), written: 0 })
+    }
+
+    pub fn find(&mut self, pool: &Pool, units: u64) -> R<()> {
+        for cell in [pool.units, pool.blank] {
+            let c = self.j.cells[cell as usize];
+            let from = self.cell(c.unit, "in:found", Dims { place: pool.place, ..c.at })?;
+            self.step(units, from, cell, Basis::Unexplained, self.id);
+        }
+        Ok(())
+    }
+
+    pub fn short(&self) -> R<()> { require(!self.strict, SHORT) }
+
+    pub fn carry(&mut self, from: &Pool, to: &Pool, load: Load) {
+        self.step(load.cost, from.cost, to.cost, Basis::Allocated, NONE);
+        self.step(load.written, to.written, from.written, Basis::Allocated, NONE);
+        self.step(load.units, from.units, to.units, self.basis, NONE);
+        self.step(load.blank, from.blank, to.blank, Basis::Allocated, NONE);
+    }
+
+    pub fn spend(&mut self, from: &Pool, load: Load, cost: u32, out: &str, at: Dims) -> R<()> {
+        self.step(load.cost - load.written, from.cost, cost, Basis::Allocated, from.gap);
+        self.step(load.written, from.cost, from.written, Basis::Allocated, from.gap);
+        let unit = self.j.cells[from.units as usize].unit;
+        let blank = self.j.cells[from.blank as usize].unit;
+        let to = self.cell(unit, out, at)?;
+        self.step(load.units, from.units, to, self.basis, from.gap);
+        let to = self.cell(blank, out, at)?;
+        self.step(load.blank, from.blank, to, Basis::Allocated, from.gap);
+        Ok(())
+    }
+
+    pub fn land(&mut self, to: &Pool, source: &str, at: Dims, units: u64, blank: u64) -> R<()> {
+        let unit = self.j.cells[to.units as usize].unit;
+        let from = self.cell(unit, source, at)?;
+        self.step(units, from, to.units, self.basis, NONE);
+        let unit = self.j.cells[to.blank as usize].unit;
+        let from = self.cell(unit, source, at)?;
+        self.step(blank, from, to.blank, self.basis, NONE);
+        Ok(())
+    }
+
+    pub fn holds(&self, lot: Sym) -> Vec<u32> {
+        let mut found = Vec::new();
+        for cell in self.cells(lot) {
+            let kept = self.j.element(cell) == Element::Held || self.code(cell) == "held:custody";
+            if kept && self.balance(cell) != 0 && self.j.text(self.j.cells[cell as usize].unit).starts_with("item:") { found.push(cell); }
+        }
+        found
+    }
+}
+
+pub fn whole(value: i128) -> u64 { if value < 0 { 0 } else { value as u64 } }
+
+pub fn share(amount: u64, all: u64, part: u64) -> u64 { release(amount, all, part).unwrap_or(0) }
