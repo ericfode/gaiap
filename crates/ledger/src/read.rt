@@ -90,7 +90,7 @@ fn inherited(j: &mut Journal, row: &J, key: &str, base: Sym) -> R<Sym> {
     if row.get(key).is_none() { Ok(base) } else { optional(j, row, key) }
 }
 
-fn entry(j: &mut Journal, id: Sym, row: &J) -> R<Entry> {
+pub fn entry(j: &mut Journal, id: Sym, row: &J) -> R<Entry> {
     let format = row.at("format")?.text()?;
     let old = format == "gaiap-ledger/1";
     require(old || format == "gaiap-ledger/2", "Unknown ledger version")?;

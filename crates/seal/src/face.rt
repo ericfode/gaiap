@@ -1,0 +1,209 @@
+use std::collections::BTreeMap;
+use ledger::chart::{CHART, class, code};
+use wire::{J, R, s};
+use crate::canon::{Canon, STEP, of_move};
+use crate::words::count;
+
+const UNIT: usize = 0;
+const AMOUNT: usize = 1;
+const BASIS: usize = 2;
+const FROM: usize = 4;
+const TO: usize = 11;
+const NAMES_PARTY: usize = 6;
+const TIME: usize = 2;
+const CORRECTS: usize = 6;
+const PLACE: usize = 7;
+const PARTY: usize = 12;
+const ALWAYS: [usize; 7] = [0, 1, TIME, 4, 5, CORRECTS, PLACE];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    Goods,
+    Custody,
+    Money,
+    Claims,
+}
+
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self { Kind::Goods => "goods", Kind::Custody => "custody", Kind::Money => "money", Kind::Claims => "claims" }
+    }
+}
+
+pub type Sums = BTreeMap<(Kind, String), i128>;
+
+pub struct Seen {
+    pub place: usize,
+    pub moves: usize,
+    pub values: Vec<Option<String>>,
+}
+
+#[derive(Clone)]
+pub struct Unshown {
+    entry: String,
+    step: Option<usize>,
+    from: Option<String>,
+    to: Option<String>,
+}
+
+#[derive(Clone)]
+pub struct Side {
+    pub ids: Vec<String>,
+    pub corrects: String,
+    pub time: Option<u64>,
+    pub place: String,
+    pub refs: Vec<String>,
+    pub sums: Sums,
+    pub fee: bool,
+    pub unshown: Vec<Unshown>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Faces {
+    Yes,
+    No,
+    Unknown,
+}
+
+fn weight(account: &str) -> Option<(Kind, i128)> {
+    match code(account) {
+        "asset:cash" | "asset:restricted" => Some((Kind::Money, 1)),
+        "asset:receivable" | "asset:advance" | "asset:lent" | "liability:payable" | "liability:deposit" | "liability:unearned"
+            | "liability:tax" | "liability:borrowed" | "liability:interest" | "liability:declared" => Some((Kind::Claims, 1)),
+        "in:bought" | "in:given" | "out:sold" | "out:given" => Some((Kind::Goods, -1)),
+        "held:custody" => Some((Kind::Custody, 1)),
+        "held:away" => Some((Kind::Custody, -1)),
+        _ => None,
+    }
+}
+
+fn is_fee(from: &str, to: &str) -> bool { [from, to].iter().any(|a| matches!(code(a), "expense:fee" | "expense:tax")) }
+
+fn takes_party(account: &str) -> bool { class(account).map(|at| CHART[at].takes.contains('w')).unwrap_or(true) }
+
+impl Seen {
+    pub fn of(place: usize, form: &Canon) -> Seen {
+        Seen { place, moves: form.moves, values: form.slots.iter().map(|v| Some(v.clone())).collect() }
+    }
+
+    fn get(&self, at: usize) -> Option<&str> { self.values[at].as_deref() }
+
+    fn part(&self, step: usize, part: usize) -> Option<&str> { self.get(of_move(step, part)) }
+
+    pub fn id(&self) -> String { self.get(0).map(|x| x.to_string()).unwrap_or_else(|| format!("entry at {}", self.place)) }
+
+    pub fn corrects(&self) -> Option<&str> { self.get(CORRECTS) }
+
+    fn named(&self, step: usize, end: usize) -> Option<&str> {
+        match self.part(step, end) { Some(account) if !takes_party(account) => Some(""), _ => self.part(step, end + NAMES_PARTY) }
+    }
+
+    fn faces(&self, step: usize, own: usize, party: &str) -> Faces {
+        for name in [self.named(step, own), self.named(step, FROM + TO - own), self.get(PARTY)] {
+            match name { None => return Faces::Unknown, Some("") => {} Some(p) => return if p == party { Faces::Yes } else { Faces::No } }
+        }
+        Faces::No
+    }
+
+    fn stakes(&self, step: usize, from: &str, to: &str, party: &str, wanted: Faces) -> BTreeMap<Kind, i128> {
+        let mut out = BTreeMap::new();
+        for (end, account, turn) in [(FROM, from, -1), (TO, to, 1)] {
+            if let Some((kind, sign)) = weight(account) { if self.faces(step, end, party) == wanted { *out.entry(kind).or_insert(0) += turn * sign; } }
+        }
+        out.retain(|_, sign| *sign != 0);
+        out
+    }
+
+    pub fn side(&self, party: &str) -> R<Side> {
+        let id = self.id();
+        let mut side = Side { ids: vec![id.clone()], corrects: self.corrects().unwrap_or("").to_string(), time: None, place: self.get(PLACE).unwrap_or("").to_string(),
+            refs: Vec::new(), sums: BTreeMap::new(), fee: false, unshown: Vec::new() };
+        if self.get(0).is_none() || self.corrects().is_none() || self.get(TIME).is_none() { side.miss(None, None, None); }
+        if let Some(time) = self.get(TIME) { if !time.is_empty() { side.time = Some(time.parse::<u64>().map_err(|_| format!("{id}: malformed time"))?); } }
+        for at in of_move(self.moves, 0)..self.values.len() { if let Some(text) = self.get(at) { side.refs.push(text.to_string()); } }
+        let mut fees = Vec::new();
+        for step in 0..self.moves {
+            let (from, to) = match (self.part(step, FROM), self.part(step, TO)) {
+                (Some(from), Some(to)) => (from, to),
+                (from, to) => { side.miss(Some(step), from, to); continue; }
+            };
+            if is_fee(from, to) { fees.push(step); continue; }
+            self.add(step, from, to, party, &mut side)?;
+        }
+        side.fee = !fees.is_empty();
+        if side.sums.is_empty() && side.unshown.is_empty() {
+            for step in fees { self.add(step, self.part(step, FROM).unwrap_or(""), self.part(step, TO).unwrap_or(""), party, &mut side)?; }
+        }
+        Ok(side)
+    }
+
+    fn add(&self, step: usize, from: &str, to: &str, party: &str, side: &mut Side) -> R<()> {
+        let facing = self.stakes(step, from, to, party, Faces::Yes);
+        let mut hidden = !self.stakes(step, from, to, party, Faces::Unknown).is_empty();
+        if !facing.is_empty() {
+            match (self.part(step, UNIT), self.part(step, AMOUNT)) {
+                (Some(unit), Some(amount)) => {
+                    let size = amount.parse::<i128>().map_err(|_| format!("{}: malformed amount", side.ids[0]))?;
+                    for (kind, sign) in facing { *side.sums.entry((kind, unit.to_string())).or_insert(0) += sign * size; }
+                }
+                _ => hidden = true,
+            }
+        }
+        if hidden { side.miss(Some(step), Some(from), Some(to)); }
+        side.sums.retain(|_, sum| *sum != 0);
+        Ok(())
+    }
+}
+
+impl Side {
+    fn miss(&mut self, step: Option<usize>, from: Option<&str>, to: Option<&str>) {
+        self.unshown.push(Unshown { entry: self.ids[0].clone(), step, from: from.map(|x| x.to_string()), to: to.map(|x| x.to_string()) });
+    }
+
+    pub fn join(&mut self, other: Side) {
+        self.ids.extend(other.ids);
+        for one in other.refs { if !self.refs.contains(&one) { self.refs.push(one); } }
+        for (key, sum) in other.sums { *self.sums.entry(key).or_insert(0) += sum; }
+        self.sums.retain(|_, sum| *sum != 0);
+        self.fee = self.fee || other.fee;
+        self.unshown.extend(other.unshown);
+    }
+}
+
+impl Unshown {
+    pub fn show(&self) -> Vec<(&'static str, J)> {
+        let text = |x: &Option<String>| match x { None => J::Null, Some(t) => s(t) };
+        vec![("entry", s(&self.entry)), ("move", match self.step { None => J::Null, Some(at) => count(at) }), ("from", text(&self.from)), ("to", text(&self.to))]
+    }
+}
+
+pub fn facing(form: &Canon, party: &str, names: bool) -> Vec<bool> {
+    let seen = Seen::of(0, form);
+    let mut open = vec![false; form.slots.len()];
+    let near = |at: usize| names || form.slots[at].is_empty() || form.slots[at] == party;
+    for at in ALWAYS { open[at] = true; }
+    open[PARTY] = near(PARTY);
+    for at in of_move(form.moves, 0)..form.slots.len() { open[at] = true; }
+    let (mut dealt, mut fees) = (false, Vec::new());
+    for step in 0..form.moves {
+        let base = of_move(step, 0);
+        for end in [FROM, TO] {
+            open[base + end] = true;
+            open[base + end + NAMES_PARTY] = near(base + end + NAMES_PARTY);
+        }
+        let (from, to) = (&form.slots[base + FROM], &form.slots[base + TO]);
+        if seen.stakes(step, from, to, party, Faces::Yes).is_empty() { continue; }
+        if is_fee(from, to) { fees.push(step); continue; }
+        show(&mut open[base..base + STEP]);
+        dealt = true;
+    }
+    if !dealt { for step in fees { show(&mut open[of_move(step, 0)..of_move(step + 1, 0)]); } }
+    open
+}
+
+fn show(open: &mut [bool]) { for part in [UNIT, AMOUNT, BASIS] { open[part] = true; } }
+
+pub fn touches(form: &Canon, party: &str) -> bool {
+    form.slots[PARTY] == party
+        || (0..form.moves).any(|step| [FROM, TO].iter().any(|end| form.slots[of_move(step, end + NAMES_PARTY)] == party))
+}

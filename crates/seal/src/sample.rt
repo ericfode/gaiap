@@ -1,0 +1,42 @@
+use digest::draw::{draw, sample};
+use wire::{J, R, obj, s};
+use crate::head::Head;
+use crate::words::{count, hash, hex};
+
+const MOST: u64 = 20_000;
+
+pub struct Terms {
+    pub beacon: [u8; 32],
+    pub share: (u64, u64),
+    pub confidence: (u64, u64),
+}
+
+pub fn ratio(text: &str) -> R<(u64, u64)> {
+    let wrong = || format!("{text}: expected a fraction such as 1/20, above 0 and below 1");
+    let (a, b) = text.split_once('/').ok_or_else(wrong)?;
+    let part = |x: &str| x.parse::<u32>().ok().filter(|n| n.to_string() == x).map(|n| n as u64).ok_or_else(wrong);
+    let (a, b) = (part(a)?, part(b)?);
+    if a == 0 || a >= b { Err(wrong()) } else { Ok((a, b)) }
+}
+
+pub fn terms(beacon: &str, share: &str, confidence: &str) -> R<Terms> {
+    Ok(Terms { beacon: hash(beacon).map_err(|e| format!("--beacon: {e}"))?, share: ratio(share)?, confidence: ratio(confidence)? })
+}
+
+pub fn drawn(head: &Head, terms: &Terms) -> R<Vec<usize>> {
+    let entries = head.entries as u64;
+    let (sure, of) = terms.confidence;
+    let size = sample(entries, terms.share.0, terms.share.1, of - sure, of).ok_or("The seal holds no entries")?;
+    if size > MOST { return Err(format!("{size} entries are needed, more than {MOST}: ask for the whole journal")); }
+    let mut places: Vec<usize> = draw(&head.seal(), &terms.beacon, entries, size).ok_or("The draw is larger than the journal")?.into_iter().map(|x| x as usize).collect();
+    places.sort();
+    Ok(places)
+}
+
+pub fn show(head: &Head, terms: &Terms, places: &[usize]) -> J {
+    let part = |x: (u64, u64)| J::Str(format!("{}/{}", x.0, x.1));
+    let many = (head.entries as u128 * terms.share.0 as u128).div_ceil(terms.share.1 as u128);
+    obj(vec![("format", s("gaiap-draw/1")), ("seal", s(&hex(&head.seal()))), ("beacon", s(&hex(&terms.beacon))), ("entries", count(head.entries)),
+        ("share", part(terms.share)), ("atLeastFalse", count(many as usize)), ("confidence", part(terms.confidence)),
+        ("size", count(places.len())), ("places", J::Arr(places.iter().map(|x| count(*x)).collect()))])
+}

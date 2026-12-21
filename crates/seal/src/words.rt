@@ -1,0 +1,79 @@
+use digest::tree::Node;
+use wire::{J, R, s};
+
+const DIGITS: &[u8; 16] = b"0123456789abcdef";
+
+pub fn hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(2 * bytes.len());
+    for b in bytes {
+        out.push(DIGITS[(*b >> 4) as usize] as char);
+        out.push(DIGITS[(*b & 15) as usize] as char);
+    }
+    out
+}
+
+pub fn hash(text: &str) -> R<[u8; 32]> {
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&decoded(text, 32)?);
+    Ok(out)
+}
+
+pub fn salt(text: &str) -> R<[u8; 16]> {
+    let mut out = [0u8; 16];
+    out.copy_from_slice(&decoded(text, 16)?);
+    Ok(out)
+}
+
+fn decoded(text: &str, size: usize) -> R<Vec<u8>> {
+    let raw = text.as_bytes();
+    let wrong = || format!("Expected {} lower-case hex digits", 2 * size);
+    if raw.len() != 2 * size { return Err(wrong()); }
+    let mut out = Vec::with_capacity(size);
+    for i in 0..size {
+        match (digit(raw[2 * i]), digit(raw[2 * i + 1])) {
+            (Some(high), Some(low)) => out.push(16 * high + low),
+            _ => return Err(wrong()),
+        }
+    }
+    Ok(out)
+}
+
+fn digit(c: u8) -> Option<u8> {
+    match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        _ => None,
+    }
+}
+
+pub fn place(row: &J, key: &str) -> R<usize> { Ok(ledger::read::natural(row.at(key)?).map_err(|e| format!("{key}: {e}"))? as usize) }
+
+pub fn wide(v: &J) -> R<u128> {
+    let text = v.text()?;
+    let value = text.parse::<u128>().map_err(|_| "Expected an unsigned decimal string below 2^128".to_string())?;
+    if value.to_string() == text { Ok(value) } else { Err("Noncanonical decimal string".to_string()) }
+}
+
+pub fn node(v: &J) -> R<Node> {
+    let row = v.list()?;
+    if row.len() != 6 { return Err("A node is a hash and five sums".to_string()); }
+    let mut sums = [0u128; 5];
+    for i in 0..5 { sums[i] = wide(&row[i + 1])?; }
+    Ok(Node { hash: hash(row[0].text()?)?, sums })
+}
+
+pub fn nodes(row: &J, key: &str) -> R<Vec<Node>> {
+    let mut out = Vec::new();
+    for v in row.at(key)?.list()? { out.push(node(v)?); }
+    Ok(out)
+}
+
+pub fn show(node: &Node) -> J {
+    let mut row = vec![s(&hex(&node.hash))];
+    for sum in node.sums { row.push(J::Str(sum.to_string())); }
+    J::Arr(row)
+}
+
+pub fn show_all(nodes: &[Node]) -> J { J::Arr(nodes.iter().map(show).collect()) }
+
+pub fn count(value: usize) -> J { J::Str(value.to_string()) }

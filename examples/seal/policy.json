@@ -1,0 +1,63 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "604800000",
+  "toMs": "1209600000",
+  "knownByMs": "1252800000"
+ },
+ "prior": {
+  "fromMs": "0",
+  "toMs": "604800000",
+  "knownByMs": "648000000"
+ },
+ "pools": "place",
+ "materiality": "0",
+ "purposes": [],
+ "places": [
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  }
+ ],
+ "parties": [
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "guests",
+   "kind": "autonomous"
+  }
+ ],
+ "uses": [
+  {
+   "item": "plate",
+   "place": null,
+   "designation": "sale"
+  },
+  {
+   "item": "water",
+   "place": null,
+   "designation": "supply"
+  }
+ ],
+ "quotes": [],
+ "baseline": null,
+ "public": null
+}

@@ -1,0 +1,82 @@
+use std::collections::BTreeMap;
+use wire::{J, R, obj, s};
+use crate::canon::{DIMS, Stage};
+use crate::check::{Checked, Row};
+use crate::words::{hex, place};
+
+const NOTHING: Sums = Sums { opening: 0, into: 0, out: 0 };
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Sums {
+    opening: i128,
+    into: i128,
+    out: i128,
+}
+
+pub fn agree(checked: &Checked, statement: &J, print: &[u8; 32]) -> R<()> {
+    let head = &checked.head;
+    if statement.at("format")?.text()? != "gaiap-statement/1" { return Err("Expected a gaiap-statement/1".to_string()); }
+    if head.statement != Some(*print) { return Err(format!("The seal does not name this statement, whose number is {}", hex(print))); }
+    for (key, own) in [("entity", &head.entity), ("source", &head.source), ("epoch", &head.epoch)] {
+        if statement.at(key)?.text()? != own { return Err(format!("The statement and the seal differ in {key}")); }
+    }
+    let period = statement.at("period")?;
+    for (key, own) in [("fromMs", head.from), ("toMs", head.to), ("knownByMs", head.known)] {
+        if place(period, key)? as u64 != own { return Err(format!("The statement and the seal differ in {key}")); }
+    }
+    let mut told: BTreeMap<(String, String), Sums> = BTreeMap::new();
+    for row in statement.at("trial")?.list()? {
+        let unit = row.at("unit")?.text()?;
+        if !checked.units.iter().any(|u| u == unit) { continue; }
+        let line = format!("{}/{}", row.at("element")?.text()?, row.at("line")?.text()?);
+        let sums = told.entry((unit.to_string(), line)).or_insert(NOTHING);
+        sums.opening += signed(row.at("opening")?)?;
+        sums.into += signed(row.at("debits")?)?;
+        sums.out += signed(row.at("credits")?)?;
+    }
+    let mut kept: BTreeMap<(String, String), Sums> = BTreeMap::new();
+    for row in &checked.lines {
+        if !checked.units.contains(&row.unit) || aside(&row.line) { continue; }
+        kept.insert((row.unit.clone(), row.line.clone()), sums(row)?);
+    }
+    told.retain(|_, sums| *sums != NOTHING);
+    kept.retain(|_, sums| *sums != NOTHING);
+    for key in told.keys().chain(kept.keys()) {
+        let (a, b) = (told.get(key).copied().unwrap_or(NOTHING), kept.get(key).copied().unwrap_or(NOTHING));
+        if a != b {
+            return Err(format!("{} {}: the statement says opening {}, in {}, out {}, and the seal opening {}, in {}, out {}",
+                key.0, key.1, a.opening, a.into, a.out, b.opening, b.into, b.out));
+        }
+    }
+    Ok(())
+}
+
+fn aside(line: &str) -> bool { line == Stage::Undated.name() || line == Stage::Later.name() }
+
+fn signed(v: &J) -> R<i128> {
+    let text = v.text()?;
+    let value = text.parse::<i64>().map_err(|_| "Expected a signed decimal string".to_string())?;
+    if value.to_string() == text { Ok(value as i128) } else { Err("Noncanonical decimal string".to_string()) }
+}
+
+fn small(value: u128) -> R<i128> { if value <= i128::MAX as u128 { Ok(value as i128) } else { Err("A sum passes 2^127".to_string()) } }
+
+fn sums(row: &Row) -> R<Sums> {
+    let own = row.node.sums;
+    Ok(Sums { opening: small(own[1])? - small(own[2])?, into: small(own[3])?, out: small(own[4])? })
+}
+
+pub fn show(row: &Row) -> R<J> {
+    let own = sums(row)?;
+    let text = |value: i128| J::Str(value.to_string());
+    let mut out = vec![("unit", s(&row.unit)), ("line", s(&row.line))];
+    if !row.cell.is_empty() {
+        for (key, part) in ["account"].iter().chain(DIMS.iter()).zip(row.cell.split('|')) {
+            out.push((key, if part.is_empty() { J::Null } else { s(part) }));
+        }
+    }
+    let closing = own.opening.checked_add(own.into).and_then(|x| x.checked_sub(own.out)).ok_or("A sum passes 2^127")?;
+    out.extend([("count", J::Str(row.node.sums[0].to_string())), ("opening", text(own.opening)), ("in", text(own.into)), ("out", text(own.out)),
+        ("closing", text(closing))]);
+    Ok(obj(out))
+}
