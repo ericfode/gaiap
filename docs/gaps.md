@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 200 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 42 |
+| settled | The text decides, and nothing else is missing | 202 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 41 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 44 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
@@ -387,12 +387,13 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D25 | `examples/book`: its event finder and its example of three packages | 125 rows. A lost package costs its cover and at least 100 cr more | The same, since 3b92d92. Its tests compare every title with Annex A | Annex A, [316] | settled |
 | D26 | `public` in `close` | The number that the counter must show, with the bridge. None if something was never recorded | The line of the report under the counter's name. A sale that was bought back is missing in `exchange_credits_earned`. What a facility made is in `items_crafted`. A ship that was taken and not destroyed is in `ships_lost`, and a lost ship whose name does not start with `ship:` is not | [1101] | settled, needs code |
 | D27 | A sure loss with unpriced goods, `close` | "No" stays "no", whatever the goods cost | Where the cost has no limit it answers `unknown`, so the loss is not firm. `flow` says `costs`, as the text does | [805] | settled, needs code |
-| D28 | An insurance claim past its due date, `flow` | A leak: it waits too long | Only claims that stand in the balance are asked about. `examples/lantern` has one of 1,250 cr, due on day 9 and unpaid | [607] | settled, needs code |
+| D28 | An insurance claim past its due date, `flow` | A leak: it waits too long | The same, since ad9e0f0 | [607] | settled |
 | D29 | The worst cost of a product with an unpriced input, `close` | The known part and the ask of the input | The known part and the ask of the whole product, so the known part counts twice. `flow` follows the text | [805] | settled, needs code |
-| D30 | A purpose with nothing but a sale without a time, `flow` | A gap could change the answer: `unknown` | It asks first whether anything happened, and answers `quiet` | [607], [805] | settled, needs code |
+| D30 | A purpose with nothing but a sale without a time, `flow` | A gap could change the answer: `unknown` | The same, since 487ee58 | [607], [805] | settled |
 | D31 | An order that has begun and sold nothing yet, `close` | `unfinished`: something happened, and it can still earn | A firm `quiet`, as if nothing had happened. `flow` follows the text | [607] | settled, needs code |
 | D32 | `gaiap-event/1` and `gaiap-seal/1` in `docs/formats.md` | A reader finds every format where the standard points | Both stand in its first diagram and are described nowhere in it. `docs/events.md` and `docs/seal.md` of the work copies describe them | Annex A, [1107] | settled, needs a format |
 | D33 | A package of others whose worst cost nobody stated, `close` | Named beside the sum of exposures | The sum leaves it out without a word. Only the list of goods held for others shows the package | [316] | settled, needs code |
+| D34 | Goods that come back to a place, `book` | At most what they cost when they left. The rest is freight | They keep the cost of both ways: 20.20 cr instead of 12 in the example | [308] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

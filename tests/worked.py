@@ -479,6 +479,18 @@ class Reports(Books):
         self.close(begins(1000), *package)
         self.assertEqual([sum(int(row["amount"]) for row in self.notes("exposure", side="at-most")), self.net(), self.holds("provisions")], [cr(4100), 0, 0])
 
+    def test_308_goods_that_come_back(self):
+        self.says(308, "They arrive with 15.20 + 5 = 20.20. They had left with 4 × 3 = 12 | 12 | 22.80 | 8.20 |")
+        trips = [("haul-1", DAY, "aurora", "borealis", 10, 8), ("haul-2", 2 * DAY, "borealis", "aurora", 4, 5)]
+        rows = [begins(1000, goods("crate", 10, 30, place="aurora"), goods("fuel", 13, 13, place="aurora"))]
+        for lot, start, source, target, units, burnt in trips:
+            landed = {"how": "landed", "goods": [goods("crate", units)], "to": {"place": target}, "final": True}
+            rows += [begin(f"{lot}-leaves", start, "run", lot, source, goods("crate", units)), fuel(f"{lot}-burns", start, burnt, lot), event(f"{lot}-lands", "yield", start + HOUR, landed, lot=lot)]
+        self.close(*rows)
+        self.assertEqual([self.pile("crate", place)["closing"] for place in ("aurora", "borealis")], ["4", "6"])
+        self.assertEqual(self.pile("crate", "borealis")["cost"], str(cr("22.80")))
+        self.settles("D34", [self.pile("crate")["cost"], self.earned("freight")], [str(cr(12)), cr("8.20")])
+
     def test_310_the_owner_of_a_station_insures_its_freight(self):
         self.says(310, "| Result: 25 + 6 − 200 | −169 |", "| Later Kestrel pays its debt: 200 + 100 | 300 |")
         posted = [begins(1000), earn("fee", DAY, 25), event("cover", "begin", DAY, {"as": "contract", "exposed": str(cr(200))}, lot="freight-1", party="vega")]
