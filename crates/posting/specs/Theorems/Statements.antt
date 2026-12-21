@@ -1,0 +1,52 @@
+from Rattle.posting.specs.Books use Closes, Placed, total
+from Rattle.posting.specs.Statements use Class, asset, credit, debit, equity, expense, is, liability, revenue
+from Rattle.posting.specs.Theorems.Conservation use conserved
+from Rattle.posting.types use books-Move as Move
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleGenerated.Prelude use cond, length, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
+from RattleIntegers.Integer use neg_ℤ
+from RattleIntegers.Proofs.Integer use integers
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌∙◌, ◌≡◌
+
+abbrev pub every : (Class → ℤ) → ℤ
+every value = value asset +ℤ value liability +ℤ value equity +ℤ value revenue +ℤ value expense
+
+crossed : (a b c d : ℤ) → (a +ℤ b) +ℤ (c +ℤ d) ≡ (a +ℤ c) +ℤ (b +ℤ d)
+crossed a b c d = omega integers
+
+every-add : (one other : Class → ℤ) → every (λ class. one class +ℤ other class) ≡ every one +ℤ every other
+every-add one other = rw (
+    crossed (one asset) (other asset) (one liability) (other liability),
+    crossed (one asset +ℤ one liability) (other asset +ℤ other liability) (one equity) (other equity),
+    crossed (one asset +ℤ one liability +ℤ one equity) (other asset +ℤ other liability +ℤ other equity) (one revenue) (other revenue),
+    crossed (one asset +ℤ one liability +ℤ one equity +ℤ one revenue)
+      (other asset +ℤ other liability +ℤ other equity +ℤ other revenue) (one expense) (other expense)) refl
+
+once : (class : Class) (amount : ℤ) → every (λ kind. cond (is kind class) amount (pos 0)) ≡ amount
+once asset amount = grind integers
+once liability amount = grind integers
+once equity amount = grind integers
+once revenue amount = grind integers
+once expense amount = grind integers
+
+pub classed : (classes : ℕ → Class) (amounts : List ℤ) → every (λ class. debit classes class amounts) ≡ total amounts
+classed classes [] = refl
+classed classes (amount ∷ amounts) =
+    every-add (λ class. cond (is class (classes zero)) amount (pos 0)) (λ class. debit (λ cell. classes (suc cell)) class amounts)
+    ∙ rw (once (classes zero) amount, classed (λ cell. classes (suc cell)) amounts) refl
+
+balanced : (a l q r x : ℤ) → a +ℤ l +ℤ q +ℤ r +ℤ x ≡ pos 0 → a ≡ neg_ℤ l +ℤ neg_ℤ q +ℤ neg_ℤ r -ℤ x
+balanced a l q r x level = omega (integers, level)
+
+pub equation : (classes : ℕ → Class) (moves : List Move) (opening closing : List ℤ)
+    → Placed (length opening) moves
+    → Closes moves opening closing
+    → total opening ≡ pos 0
+    → debit classes asset closing
+      ≡ credit classes liability closing +ℤ credit classes equity closing
+        +ℤ credit classes revenue closing -ℤ debit classes expense closing
+equation classes moves opening closing placed closes level =
+    balanced (debit classes asset closing) (debit classes liability closing) (debit classes equity closing)
+      (debit classes revenue closing) (debit classes expense closing)
+      (classed classes closing ∙ conserved moves opening closing placed closes ∙ level)

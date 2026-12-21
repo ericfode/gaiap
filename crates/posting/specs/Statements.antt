@@ -1,0 +1,26 @@
+from Rattle.posting.specs.Boundaries use within
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Bool, false, true, ℤ
+from RattleIntegers.Integer use neg_ℤ
+from std.List use List
+
+pub data Class : Type 0 where
+  asset : Class
+  liability : Class
+  equity : Class
+  revenue : Class
+  expense : Class
+
+abbrev pub is : Class → Class → Bool
+is asset asset = true
+is liability liability = true
+is equity equity = true
+is revenue revenue = true
+is expense expense = true
+is _ _ = false
+
+abbrev pub debit : (classes : ℕ → Class) → Class → List ℤ → ℤ
+debit classes class amounts = within (λ cell. is class (classes cell)) amounts
+
+abbrev pub credit : (classes : ℕ → Class) → Class → List ℤ → ℤ
+credit classes class amounts = neg_ℤ (debit classes class amounts)

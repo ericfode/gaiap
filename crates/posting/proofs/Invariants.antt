@@ -1,10 +1,13 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.posting.crate.given use books-period-given, books-settle-given, books-turnover-given
-from Rattle.posting.specs.Books use PerCell, Placed, between, given, received, settled, upto
+from Rattle.posting.crate.given use
+    books-period-given, books-settle-given, books-turnover-given, lines-gather-given
+from Rattle.posting.specs.Books use PerCell, Placed, between, given, received, settled, total, upto
+from Rattle.posting.specs.Lines use Lined, drawn, weight
 from Rattle.core.specs.Numbers.Int use Fits
-from RattleGenerated.Prelude use length, pos, ℕ, ◌++◌, ◌+◌, ◌<◌, ◌≡◌, ◌↔◌
+from RattleGenerated.Prelude use drop, length, pos, ℕ, ◌++◌, ◌+◌, ◌+ℤ◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌, ◌↔◌
+from RattleIntegers.Integer use magnitude
 from native.List use get_or
 
 abbrev pub books-turnover {𝓁} : books-turnover-given {𝓁, _}
@@ -28,4 +31,18 @@ books-period = record {
   loop-m = λ now.
       (now.before ++ upto now.since now.m-iterator ≡ upto now.since now.moves.now)
       × (now.during ++ between now.since now.until now.m-iterator ≡ between now.since now.until now.moves.now);
+}
+
+abbrev pub lines-gather {𝓁} : lines-gather-given {𝓁, _}
+lines-gather = record {
+  loop-i = λ now.
+      let lines = drop now.i now.lines.now in
+      let amounts = drop now.i now.amounts.now in
+      (length now.totals ≡ now.count)
+      × ((line : ℕ) → get_or now.totals line (pos 0) +ℤ drawn line lines amounts ≡ drawn line now.lines.now now.amounts.now)
+      × ((line : ℕ) → magnitude (get_or now.totals line (pos 0)) ≤ now.weight)
+      × (total now.totals +ℤ total amounts ≡ total now.amounts.now)
+      × (now.weight + weight amounts ≡ weight now.amounts.now)
+      × (now.weight < 2 ^ 127)
+      × (Lined now.count lines ↔ Lined now.count now.lines.now);
 }
