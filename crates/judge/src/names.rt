@@ -41,7 +41,7 @@ impl Premise {
             Premise::CountsAllOfThis => "Everything that belongs to the claim is counted by the counter.",
             Premise::RosterComplete => "Every stay of every member shows on some roster that was read.",
             Premise::ListDated => "The list dates each entry as the books do.",
-            Premise::SameAmount => "The list and the counter speak of the same amount.",
+            Premise::SameAmount => "Every source speaks of the amount in the claim.",
             Premise::ListOnlyOurs => "Everything on the list belongs to the claim.",
             Premise::ListComplete => "Everything that belongs to the claim is on the list.",
             Premise::PrivateWithin => "The private part lies in the stated range.",

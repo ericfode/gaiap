@@ -689,6 +689,194 @@ class Sums(unittest.TestCase):
         self.assertTrue(200 < clashes < 2000, clashes)
 
 
+PAGE = ROOT / "docs/proofs/judge.md"
+FLAGS = {"counter-counts-only-this": 0, "counter-counts-all-of-this": 1, "roster-complete": 2, "list-names-only-ours": 0, "list-complete": 1}
+
+
+def cell(text):
+    return text.replace("`", "").strip()
+
+
+def amounts_of(text):
+    fixed = {"anything": (None, None), "nothing": None, "none": None}
+    low, high = r"(?:at least )?(-?\d+)", r"(-?\d+)"
+    if text in fixed:
+        return fixed[text]
+    if found := re.fullmatch(rf"at most {high}", text):
+        return None, int(found[1])
+    if found := re.fullmatch(rf"{high} to {high}", text):
+        return int(found[1]), int(found[2])
+    found = int(re.fullmatch(low, text)[1])
+    return found, None if text.startswith("at least") else found
+
+
+def readings(text):
+    found = [re.fullmatch(r"(\d+) at (\d+)(?: (away)| joined (\d+))?", part) for part in text.split(", ")]
+    return [[int(one[2]), int(one[1]), None if one[3] else int(one[4] or 0)] for one in found]
+
+
+def entries(text):
+    return [[1, int(at), int(amount)] for amount, at in (part.split(" at ") for part in text.split(", "))]
+
+
+def spans(text):
+    return re.findall("`([^`]+)`", text)
+
+
+def granted(names):
+    flags = [False, False, False]
+    for name in names:
+        flags[FLAGS[name]] = True
+    return flags
+
+
+def offered():
+    found = {}
+    for path in (ROOT / "crates/judge/src").glob("*.rt"):
+        owner = ""
+        for line in re.findall(r"^(?:impl .*|(?:    )?pub fn (?:(?!\{$|    \{$).*\n)*)", path.read_text(), re.M):
+            if line.startswith("impl"):
+                owner = line.split()[1] + "::"
+                continue
+            name, words = re.search(r"fn (\w+)\((.*?)\)(?: ->|\n)", line).groups()
+            found[(owner if line.startswith(" ") else "") + name] = re.findall(r"(\w+):", words), "requires" in line
+    return found
+
+
+class Page(unittest.TestCase):
+    text = PAGE.read_text() if PAGE.exists() else ""
+
+    def rows(self, *head):
+        for block in re.findall(r"(?:^\|.*\n)+", self.text, re.M):
+            first, _, *rest = [[part.strip() for part in line.strip("|\n").split("|")] for line in block.splitlines()]
+            if tuple(map(cell, first)) == head:
+                return rest
+        raise AssertionError(f"The page has no table {head}")
+
+    def check(self, cases):
+        given = answers(["judge", evidence, claim, [], 0] for evidence, claim, _, _ in cases)
+        for (evidence, claim, name, allowed), answer in zip(cases, given, strict=True):
+            with self.subTest(evidence=evidence, claim=claim):
+                self.assertEqual(answer["verdict"], cell(name))
+                self.assertEqual(answer.get("range"), None if amounts_of(allowed) is None else list(amounts_of(allowed)))
+        return given
+
+    def test_counters(self):
+        whole = [True, True, True]
+        cases = [([1, [10, 20, int(slack)], whole, [[1, readings(cell(row))]], []], ["plain", amounts_of(says)], name, allowed)
+                 for row, slack, says, name, allowed, _ in self.rows("Readings", "Slack", "Says", "Verdict", "The files allow", "Why")]
+        cases += [([1, [10, 20, 0], whole, [[who, readings(row)] for who, row in enumerate(spans(rows))], []], ["plain", amounts_of(says)], name, allowed)
+                  for rows, says, name, allowed in self.rows("Pilots", "Says", "Verdict", "The files allow")]
+        cases += [([1, [10, 20, 0], [name not in spans(missing) for name in list(FLAGS)[:3]], [[1, readings("100 at 10, 150 at 20")]], []],
+                   ["plain", [50, 50]], name, allowed)
+                  for missing, name, allowed in self.rows("Not granted", "Verdict", "The files allow")]
+        self.assertGreater(len(cases), 20)
+        self.check(cases)
+
+    def test_lists_and_derived_amounts(self):
+        bare, period = [False, False, False], [10, 20, 0]
+        cases = [([1, period, bare, [], [[2, granted(spans(names)), entries(cell(shown))]]], ["plain", amounts_of(says)], name, allowed)
+                 for shown, names, says, name, allowed in self.rows("The list shows", "Granted", "Says", "Verdict", "The files allow")]
+        cases += [([1, period, [True, True, True], [[1, readings(cell(row))]], [[2, [False, True, False], entries(cell(shown))]]],
+                   ["plain", amounts_of(says)], name, allowed)
+                  for row, shown, says, name, allowed in self.rows("Counter", "A list that is complete", "Says", "Verdict", "The files allow")]
+        cases += [([1, period, bare, [], [[2, [True, True, False], [[1, 12, int(income)]]]]], ["net", amounts_of(costs), amounts_of(says)], name, allowed)
+                  for income, costs, says, name, allowed in self.rows("Public income", "Private costs", "Says", "Verdict", "The files allow")]
+        cases += [([1, period, bare, [], [[name, trust, [[1, 20, int(amount)]]] for name, trust, amount in (
+                       (2, [True, False, False], treasury), (3, [False, True, False], wealth)) if amount]], ["plain", amounts_of(says)], verdict, allowed)
+                  for treasury, wealth, says, verdict, allowed in self.rows(
+                      "Treasury", "Wealth less goods, facilities and ships", "All cash", "Verdict", "The files allow")]
+        self.assertGreater(len(cases), 14)
+        self.check(cases)
+        priced = [("times", *row[:3]) for row in self.rows("Quantity", "Price", "Value", "Proof")]
+        priced += [("per", *row[:3]) for row in self.rows("Value", "Price", "Whole units", "Proof")]
+        for (call, one, price, other), answer in zip(priced, answers([call, amounts_of(one), int(price)] for call, one, price, _ in priced), strict=True):
+            self.assertEqual(answer, None if amounts_of(other) is None else list(amounts_of(other)))
+
+    def test_members(self):
+        moments, deals, shown = [5, 15, 22], [], {True: [], False: []}
+        for who, *rosters, at_five, at_fifteen, at_last, deal in self.rows("Pilot", "Roster at 8", "Roster at 22", "At 5", "At 15", "At 22", "A deal at 15"):
+            complete = "without" not in who
+            number = int(re.search(r"pilot-(\d)", who)[1])
+            sights = [[at, None, None if told == "away" else int(told.removeprefix("joined "))] for at, told in zip((8, 22), rosters)]
+            shown[complete].append((number, sights, [cell(told) for told in (at_five, at_fifteen, at_last)]))
+            if complete:
+                deals.append([number, 15, int(deal)])
+        for complete, rows in shown.items():
+            evidence = [1, [10, 20, 0], [False, False, complete], [[number, sights] for number, sights, _ in shown[True]], []]
+            for (number, _, told), answer in zip(rows, answers(["members", evidence, [[number, at, 1] for at in moments]] for number, _, _ in rows), strict=True):
+                self.assertEqual(answer, told)
+            lists = answers([["by_members", evidence, deals, True]])[0]
+            found = answers([["judge", [0, [10, 20, 0], [False, False, False], [], lists], ["plain", [0, 0]], [], 0]])[0]["range"]
+            low, high, _ = next(row[1:] for row in self.rows("Rosters", "Members dealt at least", "At most", "Proof") if row[0] == ("complete" if complete else "not complete"))
+            self.assertEqual(found, [int(low), int(high)])
+
+    def test_claims_that_no_file_settles(self):
+        def secret(text):
+            return None if text == "nothing private" else text.rsplit(" ", 1)
+
+        rows = self.rows("Claim", "Kind", "The files show", "Says", "It holds with", "It fails with")
+        self.assertEqual([cell(kind) for _, kind, *_ in rows], list(POSSIBLE))
+        calls = [["rule", [1, [10, 20, 0], [False, False, False], [], [[2, [True, True, False], [[1, 12, int(shown)]]]] if shown else []],
+                  ["hidden", cell(kind), amounts_of(says)], [], 0] for _, kind, shown, says, _, _ in rows]
+        for (_, kind, shown, says, first, second), answer in zip(rows, answers(calls), strict=True):
+            with self.subTest(kind=kind):
+                self.assertEqual((answer["verdict"], answer["rests"]), ("undetermined", []))
+                self.assertEqual(answer["agrees"]["amount"], int(says))
+                self.assertNotEqual(answer["differs"]["amount"], int(says))
+                for story, told in (("agrees", first), ("differs", second)):
+                    found = answer[story]["secret"]
+                    self.assertEqual(found and [found[1], str(found[3])], secret(told))
+
+    def test_shares_of_a_line(self):
+        head = ("Line of 100", "The files allow", "verified", "bounded", "undetermined", "contradicted")
+        *parts, rest, total = self.rows(*head)
+        items = [[int(stated), amounts_of(allowed)] for stated, allowed, *_ in parts]
+        answer = answers([["cover", 100, items]])[0]
+        self.assertEqual([str(answer[name]) for name in head[2:]], total[2:])
+        for part in parts:
+            alone = answers([["cover", int(part[0]), [[int(part[0]), amounts_of(part[1])]]]])[0]
+            self.assertEqual([str(alone[name]) for name in head[2:]], part[2:])
+        self.assertEqual(rest[2:], ["0", "0", str(100 - sum(stated for stated, _ in items)), "0"])
+
+    def test_every_name_is_the_printed_one(self):
+        names = answers([["names"]])[0]
+        self.assertEqual([cell(row[0]) for row in self.rows("Verdict", "Among the histories that show exactly these files, the claim")], names["verdicts"])
+        self.assertEqual([[cell(name), told] for name, told, _ in self.rows("Name", "It says", "Needed for")], names["premises"])
+        self.assertEqual([cell(row[0]) for row in self.rows("Printed", "It says", "Then")], names["flaws"])
+        self.assertEqual([cell(row[0]) for row in self.rows("Answer", "When", "Proven")], ["always", "never", "sometimes"])
+        known = {name for name, _ in names["premises"]} | set(names["flaws"]) | {"pilot-1", "pilot-2", "pilot-3"}
+        self.assertEqual(set(re.findall("`([a-z]+(?:-[a-z0-9]+)+)`", self.text)) - known, set())
+
+    def test_every_proof_named_exists(self):
+        theorems = set(re.findall(r"`([A-Z]\w+)\.([\w-]+)`", self.text))
+        self.assertGreater(len(theorems), 30)
+        for module, theorem in theorems:
+            with self.subTest(theorem=f"{module}.{theorem}"):
+                self.assertRegex((ROOT / f"crates/judge/specs/Theorems/{module}.antt").read_text(), rf"(?m)^pub {re.escape(theorem)} :")
+        source = "\n".join(path.read_text() for path in (ROOT / "crates/judge/src").glob("*.rt"))
+        for function, clause in set(re.findall(r"`([a-z]\w*)\.([a-z]\w*)`", self.text)):
+            with self.subTest(clause=f"{function}.{clause}"):
+                contracts = re.findall(rf"pub fn {function}\(.*\n((?:(?!\s*\{{\n).*\n)*)", source)
+                self.assertTrue(any(re.search(rf"ensures {clause} \{{", contract) for contract in contracts))
+
+    def test_every_function_named_is_offered(self):
+        functions = offered()
+        self.assertEqual([name for name, (_, asks) in functions.items() if asks], [])
+        for call, _ in self.rows("Call", "Answer"):
+            name, words = re.fullmatch(r"`([\w:]+)\((.*)\)`", call).groups()
+            self.assertEqual(functions[name][0], [word for word in words.split(", ") if word], name)
+
+    def test_every_link_lands(self):
+        headings = {re.sub(r"[^\w\s-]", "", title.lower()).replace(" ", "-") for title in re.findall(r"^#+ (.+)$", self.text, re.M)}
+        links = re.findall(r"\]\(([^)#]*)(?:#([^)]*))?\)", self.text)
+        self.assertGreater(len(links), 5)
+        for file, anchor in links:
+            with self.subTest(file=file, anchor=anchor):
+                self.assertTrue((ROOT / "docs/proofs" / file).exists())
+                self.assertTrue(file or anchor in headings)
+
+
 BUGS = [
     ("slots", "Period-touch", "end + slack <= after + 1", "end + slack <= after", "a gap that ends where the period starts is counted"),
     ("slots", "Period-touch", "until + slack < first", "until + slack <= first", "the last moment that the slack allows is lost"),
