@@ -10,6 +10,7 @@ import hashlib
 import inspect
 import io
 import json
+from operator import itemgetter
 from pathlib import Path
 import random
 import re
@@ -49,6 +50,7 @@ MOMENT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?Z")
 HEX = re.compile(r"[0-9a-f]{32}")
 LAG_MS = 600_000
 STORED_MS = 900_000
+BEGAN_MS = 60_000
 UNBORN = dict.fromkeys(STATS, 0)
 UNLOCKS_DATED_FROM = "2026-06-17T02:00:00Z"
 WEIGHTS = {"credits_earned": {"credits_earned": 100}, "exchange_credits_earned": {"exchange_credits_earned": 100},
@@ -490,16 +492,17 @@ def income_range(builds, joined, names, claim, quiet):
     return 0 if sold[1] is None else max(0, earned[0] - sold[1]), earned[1], earned[2] | sold[2]
 
 
-def crew_at(builds, crew, name, at):
-    around = [place for place in edges(builds, at, False) if place is not None]
+def crew_at(builds, crew, name, since, until):
+    before, after = edges(builds, since, False)[0], edges(builds, until, False)[1]
+    around = range(before or 0, len(builds) if after is None else after + 1)
     sure = maybe = False
     for joined, names in crew:
         rows = [pilot_at(builds, place, names) for place in around]
         mine = [row is not None and row["username"] == name for row in rows]
-        if joined <= at and any(mine):
+        if joined <= until and any(mine):
             alone = all(own or name not in builds[place]["players"] for own, place in zip(mine, around))
-            sure |= len(around) == 2 and alone and around[1] in names
-            maybe |= around[0] <= max(names)
+            sure |= None not in (before, after) and joined <= since and alone and after in names
+            maybe |= before is None or before <= max(names)
     return sure, maybe
 
 
@@ -512,23 +515,30 @@ def is_outsider(builds, crew, name, at):
     return None not in rows and rows[0]["created_at"] == rows[1]["created_at"] and not listed
 
 
+def began(closed, row):
+    earlier = [at for tick, at in closed if tick <= row["start_tick"]]
+    return max(earlier) - BEGAN_MS if earlier else 0
+
+
 def loss_range(seen, claim):
     builds, start, end = seen["builds"], int(claim["fromMs"]), int(claim["toMs"])
     crew = spells(builds, claim["subject"].partition(":")[2])
-    first, last = edges(builds, start, False)[0], edges(builds, end, False)[1]
     rows = {r["battle_id"]: r for build in builds for shard in build["battles"].values() for r in shard}
-    clocks = sorted(clock_ms(r["ended_at"]) for r in rows.values())
-    low = high = 0
+    closed = [(r["start_tick"] + r["duration_ticks"], clock_ms(r["ended_at"])) for r in rows.values()]
+    low, high, earliest, latest = 0, 0, start, end
     for row in rows.values():
-        at = clock_ms(row["ended_at"])
-        if start <= at < end and row["category"] != "arena":
+        since, until = began(closed, row), clock_ms(row["ended_at"])
+        if since < end and start <= until and row["category"] != "arena":
             for name in set(row.get("destroyed_names", [])) & set(row.get("player_names", [])):
-                sure, maybe = crew_at(builds, crew, name, at)
-                low, high = low + sure, high + maybe
+                sure, maybe = crew_at(builds, crew, name, since, until)
+                low, high = low + (sure and start <= since and until < end), high + maybe
+                earliest, latest = min(earliest, since), max(latest, until)
+    clocks = sorted(at for _, at in closed)
     inside = [c for c in clocks if start < c < end]
     near = [c for c in clocks if c <= start][-1:] + inside + [c for c in clocks if c >= end][:1]
     gaps = [later - earlier for earlier, later in zip(near, near[1:])]
     whole = near and near[0] <= start and near[-1] >= end and max(gaps) <= seen["longestGapMs"]
+    first, last = edges(builds, earliest, False)[0], edges(builds, latest, False)[1]
     known = None not in (first, last) and all(
         pilot_at(builds, place, names) for joined, names in crew if joined < end for place in range(first, last + 1))
     return low, high if whole and known else None
@@ -541,7 +551,7 @@ def posted(seen, claim, ours, other=None):
         at = clock_ms(row["timestamp"])
         if int(claim["fromMs"]) <= at < int(claim["toMs"]) and other in (None, row[theirs]):
             strangers = [is_outsider(builds, crew, row[side], at) for side in (ours, theirs)]
-            outside += 100 * row["total"] * (crew_at(builds, crew, row[ours], at)[0] and strangers[1])
+            outside += 100 * row["total"] * (crew_at(builds, crew, row[ours], at, at)[0] and strangers[1])
             inside += 100 * row["total"] * (not any(strangers))
     return outside, inside
 
@@ -598,21 +608,31 @@ def allowed(seen, claim, quiet):
     return 0, None, set(), set()
 
 
-def weigh(says, low, high, floor, ceiling):
+def weigh(least, most, low, high, floor, ceiling):
     if high is not None and high < low:
         return "conflict", low, high, floor | ceiling
-    if says < low:
+    if most is not None and low > most:
         return "contradicted", low, high, floor
+    if None not in (least, high) and high < least:
+        return "contradicted", low, high, ceiling
+    if (least is None or low >= least) and (most is None or high is not None and high <= most):
+        return "verified", low, high, (set() if least is None else floor) | (set() if most is None else ceiling)
     if high is None:
         return ("bounded", low, high, floor) if low else ("undetermined", low, high, set())
-    if says > high:
-        return "contradicted", low, high, ceiling
-    return "verified" if low == high else "bounded", low, high, (floor if low or low == high else set()) | ceiling
+    return "bounded", low, high, (floor if low else set()) | ceiling
+
+
+def careful_rule(seen, claim):
+    strict, quiet = (allowed(seen, claim, trust) for trust in (False, True))
+
+    def answer(least, most):
+        plain, exact = weigh(least, most, *strict), weigh(least, most, *quiet)
+        return exact if exact[0] == "verified" and plain[0] != "verified" else plain
+    return answer
 
 
 def verdict(seen, claim):
-    strict, quiet = (weigh(int(claim["amount"]), *allowed(seen, claim, trust)) for trust in (False, True))
-    return quiet if quiet[0] == "verified" and strict[0] != "verified" else strict
+    return careful_rule(seen, claim)(int(claim["amount"]), int(claim["amount"]))
 
 
 def check_claims(seen, claims):
@@ -752,15 +772,23 @@ def random_rows(rng):
         people += [(joined, left, change, old, new),
                    (day(30), day(30), rng.choice([change - 60_000, clock(day(-9), change)]), new, f"before-{number}"),
                    (day(30), day(30), rng.choice([change + 60_000, clock(change, day(21))]), f"after-{number}", old)]
-    fills, own, battles = [], [], [(day(0), "wildlife", [], []), (day(14), "wildlife", [], [])]
+    fills, own, battles = [], [], [(at, at, "wildlife", [], []) for at in (day(0), day(14))]
     outside = ["vega", "[Station Manager: Quarry]"]
     named = lambda place, at: people[place][3 if at < people[place][2] else 4]
+    pause = rng.choice([start, end, clock(day(0), day(14))]) - clock(0, 1_200_000)
+    resumed = pause + rng.choice([0, clock(60_000, 9_000_000)])
+    awake = lambda at: resumed if pause < at < resumed else at
+    tick = lambda at: (at - sorted((0, at - pause, resumed - pause))[1]) // 10_000
     for place, (joined, left, change, _, _) in enumerate(people):
         for _ in range(rng.choice((1, 4))):
             other = rng.choice([place, rng.randrange(len(people))])
-            at = rng.choice([clock(day(0), day(14)), near(), change + clock(-3_600_000, 3_600_000),
-                             min(people[other][1], day(14)) - clock(1000, 900_000)])
+            at = awake(rng.choice([clock(day(0), day(14)), near(), change + clock(-3_600_000, 3_600_000),
+                                   rng.choice([start, end, max(joined, day(0))]) + clock(-600_000, 600_000),
+                                   min(people[other][1], day(14)) - clock(1000, 900_000)]))
             name, kind = named(place, at), rng.choice(("pvp", "pvp", "pvp", "arena", "crew"))
+            reach = rng.choice((20_000, 600_000, 7_200_000))
+            opened, closed = awake(at - clock(0, reach)), awake(at + clock(0, reach))
+            fighter, earlier = named(place, rng.choice((opened, closed))), awake(opened - clock(0, 120_000))
             friend = other != place and people[other][0] <= at < people[other][1]
             worth = 100 * rng.randrange(1, 40) * (not friend) if metric == "sales" else kind == "pvp"
             truth += worth * (max(start, joined) <= at < min(end, left))
@@ -769,16 +797,20 @@ def random_rows(rng):
                        "buyer_name": rng.choice(outside) if other == place else named(other, at)}
                       ] * (friend or rng.random() < 0.6)
             own.append((place, at, total * (rng.random() < 0.7)))
-            battles.append((at, kind, [name] * (kind != "crew"), [name]))
-    rows = [{"battle_id": place, "ended_at": text(at), "category": kind,
-             "player_names": pilots, "destroyed_names": gone}
-            for place, (at, kind, pilots, gone) in enumerate(sorted(battles, key=lambda battle: battle[0]))]
+            battles += [(opened, closed, kind, [fighter] * (kind != "crew"), [fighter])]
+            battles += [(earlier, earlier, "wildlife", [], [])] * (rng.random() < 0.8)
+    rows = [{"battle_id": place, "ended_at": text(closed), "category": kind, "start_tick": tick(opened),
+             "duration_ticks": tick(closed) - tick(opened), "player_names": pilots, "destroyed_names": gone}
+            for place, (opened, closed, kind, pilots, gone) in enumerate(sorted(battles, key=itemgetter(1)))]
     for build in builds:
         build["players"]["vega"] = {"username": "vega", "created_at": text(day(-100)), "stats": UNBORN}
         for place, (joined, left, _, _, _) in enumerate(people):
             name = named(place, build["read"])
             read = rng.choice([build["read"], clock(build["newest"] - LAG_MS + 1000, build["read"] + 1000)])
-            sold = sum(total for who, at, total in own if who == place and at <= read)
+            mine = [(at, total) for who, at, total in own if who == place]
+            sold = sum(total for at, total in mine if at <= read)
+            calm &= metric != "sales" or build["built"] not in (start, end) or all(
+                (at < build["built"]) == (at <= read) for at, _ in mine)
             build["players"][name] = {"username": name, "created_at": text(day(-90) + place * 1000),
                                       "stats": UNBORN | {"exchange_credits_earned": sold}}
             if joined <= build["read"] < left:
@@ -797,23 +829,26 @@ def check_histories(rule, rounds, make=random_history):
             continue
         history, claim, truth, calm = case
         seen["histories"] += 1
+        answer = rule(history, claim)
         for says in {truth, truth + rng.choice((1, rng.randrange(1, 60))), max(0, truth - rng.randrange(1, 60))}:
-            word = rule(history, claim | {"amount": str(says)})[0]
-            need(says != truth or word != "contradicted", "a true claim was contradicted")
-            need(says == truth or not calm or word != "verified", "a false claim was verified")
-            seen[("true " if says == truth else "false ") + word] += 1
+            for least, most in ((says, says), (says, None), (None, says)):
+                word, holds = answer(least, most)[0], (least or 0) <= truth <= (truth if most is None else most)
+                need(not holds or word != "contradicted", "a true claim was contradicted")
+                need(holds or not calm or word != "verified", "a false claim was verified")
+                seen[("true " if holds else "false ") + word] += least == most
     return dict(sorted(seen.items()))
 
 
 def hasty_rule(seen, claim):
-    return weigh(int(claim["amount"]), *allowed(seen, claim, True))
+    found = allowed(seen, claim, True)
+    return lambda least, most: weigh(least, most, *found)
 
 
 def board_rule(seen, claim):
     first, last = (sum(amount_in(build["players"][member["username"]], claim["metric"])
                        for row in build["factions"] for member in row["members"])
                    for build in (seen["builds"][0], seen["builds"][-1]))
-    return weigh(int(claim["amount"]), 0, max(0, last - first), set(), set())
+    return lambda least, most: weigh(least, most, 0, max(0, last - first), set(), set())
 
 
 MISTAKES = (
@@ -832,18 +867,29 @@ MISTAKES = (
 )
 ROW_MISTAKES = (
     ("crew_at", "and alone and", "and"),
-    ("crew_at", " and around[1] in names", ""),
-    ("crew_at", "around[0] <= max(names)", "around[-1] <= max(names)"),
+    ("crew_at", " and after in names", ""),
+    ("crew_at", " and joined <= since", ""),
+    ("crew_at", "joined <= until", "joined <= since"),
+    ("crew_at", "before <= max(names)", "around[-1] <= max(names)"),
     ("crew_at", "pilot_at(builds, place, names)", "builds[place]['players'].get(names.get(place))"),
     ("loss_range", 'row["category"] != "arena"', "True"),
+    ("loss_range", "start <= since and until < end", "start <= until < end"),
+    ("loss_range", "since < end and start <= until", "start <= until < end"),
     ("loss_range", 'set(row.get("player_names", []))', 'set(row["destroyed_names"])'),
     ("posted", "[0] and strangers[1]", "[0]"),
-    ("posted", "and strangers[1]", "and not crew_at(builds, crew, row[theirs], at)[0]"),
+    ("posted", "and strangers[1]", "and not crew_at(builds, crew, row[theirs], at, at)[0]"),
     ("is_outsider", " and not listed", ""),
     ("allowed", "max(counted - inside, named)", "max(counted, named)"),
     ("list_range", "range(before, after + 1)", "(before, after)"),
     ("list_range", "if joined <= end]", "]"),
     ("list_range", "after in names for", "before in names for"),
+)
+BATTLE_MISTAKES = (
+    ("loss_range", "edges(builds, latest, False)", "edges(builds, end, False)"),
+    ("loss_range", "edges(builds, earliest, False)", "edges(builds, start, False)"),
+    ("loss_range", "since < end and", "until < end and"),
+    ("loss_range", "began(closed, row)", 'clock_ms(row["ended_at"]) - 10_000 * row["duration_ticks"]'),
+    ("began", " - BEGAN_MS", ""),
 )
 
 
@@ -873,6 +919,27 @@ def check_one_night(seen, claim):
     fill = {"timestamp": "2026-11-07T04:20:00Z", "seller_name": "pilot-1", "buyer_name": "kestrel", "total": 10}
     outside, _ = posted(seen | {"builds": builds, "fills": seen["fills"] + [fill]}, claim, "seller_name")
     need(outside == posted(seen, claim, "seller_name")[0], "a member for one night counted as an outsider")
+
+
+def check_long_battles(seen, claim):
+    *builds, last = seen["builds"]
+    rows, start, end = last["battles"]["2026-11"], int(claim["fromMs"]), int(claim["toMs"])
+    fight = next(row for row in rows if row["category"] == "pvp")
+    tick = lambda at: fight["start_tick"] + fight["duration_ticks"] + (at - clock_ms(fight["ended_at"])) // 10_000
+    for name, since, until, late, still, expected in (
+        ("pilot-1", end - 600_000, end + 600_000, 0, 0, (1, 2)),
+        ("pilot-1", start - 600_000, start + 600_000, 0, 0, (1, 2)),
+        ("pilot-1", start - 600_000, start + 600_000, 0, 900_000, (1, 2)),
+        ("pilot-1", start - 10_000, start + 600_000, 30_000, 0, (1, 2)),
+        ("pilot-6", end - 600_000, clock_ms("2026-11-12T09:00:00Z"), 0, 0, (1, None)),
+        ("pilot-1", clock_ms("2026-11-02T03:00:00Z"), start + 600_000, 0, 0, (1, None)),
+    ):
+        calm = fight | {"battle_id": "calm", "category": "wildlife", "player_names": [], "destroyed_names": [],
+                        "start_tick": tick(since), "duration_ticks": 0, "ended_at": text(since + late)}
+        long = fight | {"battle_id": "long", "player_names": [name], "destroyed_names": [name], "ended_at": text(until),
+                        "start_tick": tick(since), "duration_ticks": tick(until - still) - tick(since)}
+        history = seen | {"builds": builds + [last | {"battles": {"2026-11": rows + [calm, long]}}]}
+        need(loss_range(history, claim) == expected, "a long battle was misjudged")
 
 
 def check_planted(seen, claims):
@@ -914,11 +981,14 @@ def check_planted(seen, claims):
         refused(lambda: check_histories(rule, 20_000), "claim was")
     for make, mistakes in ((random_history, MISTAKES), (random_rows, ROW_MISTAKES)):
         for mistake in mistakes:
-            refused(lambda: with_mistake(*mistake, lambda: check_histories(verdict, 20_000, make)), "claim was")
+            refused(lambda: with_mistake(*mistake, lambda: check_histories(careful_rule, 20_000, make)), "claim was")
     holed = [build | {"battles": {m: [r for r in rows if r["ended_at"][:10] not in ("2026-11-03", "2026-11-06")]
                                   for m, rows in build["battles"].items()}} for build in builds]
     claim = next(c for c in claims if c["metric"] == "battle_losses") | {"amount": "0"}
     need(verdict(seen, claim)[0] == "contradicted", "a hidden loss passed")
+    check_long_battles(seen, claim)
+    for mistake in BATTLE_MISTAKES:
+        refused(lambda: with_mistake(*mistake, lambda: check_long_battles(seen, claim)), "long battle")
     sales = next(c for c in claims if c["metric"] == "sales") | {"amount": "1420000"}
     need(verdict(seen, sales)[0] == "contradicted", "a hidden sale passed")
     check_one_night(seen, sales)
@@ -939,7 +1009,7 @@ def check_invented():
         between(old, new)
     check_claims(seen, book["claims"])
     for make in (random_history, random_rows):
-        tried = check_histories(verdict, 4000, make)
+        tried = check_histories(careful_rule, 4000, make)
         need(min(tried.get(kind, 0) for kind in ("true verified", "true bounded", "false contradicted")) > 100,
              "weak test")
     check_planted(seen, book["claims"])

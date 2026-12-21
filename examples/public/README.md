@@ -28,7 +28,7 @@ gantt
 | `activity.ndjson` | What really happened, 36 events. The only source of every number. |
 | `2026-11-*/` | One folder per build: manifest, players, factions, achievements, battles |
 | `saved/fills.json` | The live page of posted fills as saved on 10 November at 00:20 |
-| `claims.json` | Nineteen claims of a careless statement, with the truth and the verdict to reach. `assumes` leaves out `files-authentic` and `counter-only-grows`, which stand behind every verdict, and `joined-dates-true`, which stands behind every one about members. |
+| `claims.json` | Nineteen claims of a careless statement, with the truth and the verdict to reach. `assumes` leaves out what the page says to print once: `files-authentic`, `counter-only-grows`, `joined-dates-true` and `list-dated-right`. |
 | `make.py` | Writes the files from the log. `--check` compares the committed ones with it. |
 
 ## The claims
