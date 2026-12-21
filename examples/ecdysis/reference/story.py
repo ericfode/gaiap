@@ -118,6 +118,8 @@ class Story:
                 if first and unit != "cr" and units > max(self.free[place, unit], 0):
                     add(opens, unit, line(unit, units - max(self.free[place, unit], 0), {"place": place}, amount=None))
                     self.free[place, unit] = units
+                if units != self.free[place, unit]:
+                    self.doubted.setdefault(place, look.at)
         if opens:
             self.put(self.shown(look), "open", "open", opens, effective=self.export.start)
         if data:

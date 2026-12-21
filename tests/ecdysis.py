@@ -522,18 +522,30 @@ class Counts(Books):
         self.assertEqual(bunker, [{"item": "fuel", "units": "78", "place": "bunker:aurora"}])
         self.assertNotIn("max_fuel", json.dumps(convert(tables, "lantern")))
 
-    def test_an_opening_rests_on_the_first_look_and_is_asserted_otherwise(self):
+    def opened(self, tables):
         found = {}
-        for id, event in self.events(read(LATER), "open").items():
+        for id, event in self.events(tables, "open").items():
             places = {one["place"] for one in event["data"].get("balances", []) + event["data"].get("goods", []) if "place" in one}
             found[id] = event["evidence"], sorted(places)
-        self.assertEqual(found, {
+        return found
+
+    def test_an_opening_rests_on_the_first_look_and_is_asserted_otherwise(self):
+        self.assertEqual(self.opened(read(LATER)), {
             "opening/open": ([], ["aurora", "borealis", "bunker:aurora", "elsewhere", "prior-cash", "treasury", "wallet:pilot-2"]),
             "opening/open/postgres:48": (["postgres:48"], ["tank:pilot-1", "wallet:pilot-1"]),
             "opening/open/postgres:58": (["postgres:58"], ["treasury"]),
             "opening/open/postgres:60": (["postgres:60"], ["hold:pilot-3", "tank:pilot-3", "wallet:pilot-3"]),
             "opening/open/postgres:63": (["postgres:63"], ["hold:pilot-2", "tank:pilot-2"]),
         })
+
+    def test_a_first_look_that_saw_something_else_does_not_vouch_for_the_opening(self):
+        tables = read(LATER)
+        first = next(row for row in tables["sights"] if row["event_id"] == "postgres:48")
+        first["credits_centi"] = str(int(first["credits_centi"]) + 1)
+        found = self.opened(tables)
+        self.assertIn("wallet:pilot-1", found["opening/open"][1])
+        self.assertEqual(found["opening/open/postgres:48"], (["postgres:48"], ["tank:pilot-1"]))
+        self.assertEqual(disagreed(self.booked(tables)[0]), {("postgres:48/count", "cr", "wallet:pilot-1"): 1, ("postgres:79/count", "cr", "wallet:pilot-1"): -1})
 
     def test_a_store_read_in_the_first_hour_opens_the_books_and_a_later_one_does_not(self):
         for wait, opened, wrong in ((0, {"water": "12"}, {}), (2 * HOUR, {}, {("postgres:2/count", "item:water", "aurora"): 12})):
