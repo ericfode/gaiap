@@ -1,11 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use digest::shown::Slot;
 use digest::tree::Node;
-use ledger::model::Journal;
+use ledger::model::{Entry, Journal, Sym};
 use wire::{J, R, obj, s};
 use crate::books::{Below, Group, nodes};
 use crate::canon::{Stage, TO, cell, end, line, salt, stage};
-use crate::face::facing;
+use crate::face::{deals, facing};
 use crate::head::Head;
 use crate::make::Made;
 use crate::paths::gaps;
@@ -63,8 +63,13 @@ pub struct Wish {
 
 pub fn disclosure(j: &Journal, made: &Made, head: &Head, wish: &Wish) -> R<J> {
     let mut entries = Vec::new();
-    for place in &wish.places {
-        entries.push(match &wish.face { None => whole(j, made, *place), Some(party) => faced(j, made, *place, party, wish.names) });
+    match &wish.face {
+        None => for place in &wish.places { entries.push(whole(j, made, *place)); }
+        Some(party) => {
+            let roots: BTreeMap<usize, Sym> = wish.places.iter().map(|at| (*at, root(j, made.entry(j, *at)))).collect();
+            let dealt: BTreeSet<Sym> = roots.iter().filter(|x| deals(&made.canon(j, *x.0), party)).map(|x| *x.1).collect();
+            for place in &wish.places { entries.push(faced(j, made, *place, party, wish.names, !dealt.contains(&roots[place]))); }
+        }
     }
     let mut picks: BTreeMap<usize, Pick> = BTreeMap::new();
     if wish.postings {
@@ -89,10 +94,16 @@ fn whole(j: &Journal, made: &Made, place: usize) -> J {
     obj(vec![("at", count(place)), ("key", s(&hex(&made.keys[place]))), ("entry", ledger::write::row(j, made.entry(j, place)))])
 }
 
-fn faced(j: &Journal, made: &Made, place: usize, party: &str, names: bool) -> J {
+fn root(j: &Journal, e: &Entry) -> Sym {
+    let mut own = e;
+    while let Some(first) = j.find(own.corrects) { own = first; }
+    own.id
+}
+
+fn faced(j: &Journal, made: &Made, place: usize, party: &str, names: bool, fees: bool) -> J {
     let form = made.canon(j, place);
     let key = &made.keys[place];
-    let open = facing(&form, party, names);
+    let open = facing(&form, party, names, fees);
     let mut slots = Vec::new();
     for (i, slot) in form.open(key).iter().enumerate() {
         slots.push(match slot {
