@@ -81,7 +81,7 @@ Amounts of credits in public files are whole credits. Multiply by 100 before you
 | 14 | `outcomes`: missions, pirates and player ships destroyed, jumps, distance, dockings, wormholes, damage | **Between** the bounds of the rise of the counter of that name | the four counter assumptions | The purpose behind the work is not public |
 | 15 | `cash/operating`, goods bought from a named party, without the sales tax and market fee that a buyer pays on top (docs) | **At least** the posted fills with a member as buyer and the party, then an outsider, as seller. **At most** the highest rise of the party's `exchange_credits_earned`. | `names-match`, and `list-names-only-ours` below. `counter-counts-all-of-this` and `short-lag` above. | The party may have sold through its own faction's orders. Then the floor is above the ceiling: `conflict`. If the statement does not split off tax and fee, there is no ceiling. |
 | 16 | `position/restricted`, credits in members' own buy orders | **At least** the sum of the board `escrow_value` over the members on it, at the hour of the board | `list-names-only-ours`, `short-lag` | The first 100 pilots only. Funds behind contracts and freight are not shown. |
-| 17 | `notes`, members at a moment | Of all whose `joined_at` is not later: **at least** those on the first roster after the moment, **at most** those on any roster from the last one before it to the first one after it | `roster-complete` | Departures are dated only to the gap between two builds |
+| 17 | `notes`, members at a moment, inside and left out together | Of all whose `joined_at` is not later: **at least** those on the first roster after the moment, **at most** those on any roster from the last one before it to the first one after it | `roster-complete` | Departures are dated only to the gap between two builds |
 | 18 | `notes`, stations at a moment | Of the lists from the last one before the moment to the first one after it: **at least** the stations on all of them, **at most** those on any | `held-between-lists`, `charted-systems` | A station in an uncharted system is not listed. No row says when a station was won or lost. |
 | 19 | `notes`, wars between a declarer and a target: start, aggressor, kills | Start and aggressor are **equal** to `wars` in the row of either. Kills are **between** those in the last build before the moment and those in the first one after it. | `short-lag` | Kills of the whole side, player ships only. A war that has ended, and a faction that came in through a pact, have no row. The page `/api/wars` has both. |
 | 20 | `position/receivables`, `borrowings`, `payables` under a treaty | **Cannot tell** the balance. The signed terms are **equal** to the clauses `signing_payment` and `tribute` on the treaties page. | `page-was-kept` | A page shows the promise, not each payment. Promises made elsewhere are not public. |
@@ -91,7 +91,7 @@ Amounts of credits in public files are whole credits. Multiply by 100 before you
 
 "The four counter assumptions" are `counter-counts-only-this`, `counter-counts-all-of-this`, `roster-complete` and `short-lag`.
 
-**A page or board shows one moment** (claims 4 to 6, 11 and 16). The boards print it as `generated_at`. For a faction or station page it lies in the two minutes before you fetched it, because caches may keep the page for one (page). If the statement closes at another moment, the page may confirm a claim under `quiet-at-edges`. It never contradicts one.
+**A page or board shows one moment** (claims 4 to 6, 11 and 16). The boards print it as `generated_at`. A faction or station page can be a minute old when you fetch it (page: its `cache-control` header), so allow two. If the statement closes at another moment, the page may confirm a claim under `quiet-at-edges`. It never contradicts one.
 
 **How the order was found (sum, live boards and nightly file of 21 December).** For the 51 factions on all four boards, goods in storage are 52 % of total wealth (median 31 %), cash and exchange escrow 24 % (28 %), ships 13 % (5 %), facilities 11 % (11 %). Exchange sales are 80 % of all credits earned by faction members (median faction 70 %).
 
@@ -155,7 +155,7 @@ Rules for one pilot, from start `s` (included) to end `e` (not included):
 4. Lowest rise = C − B, never below 0. If B or C does not exist, it is 0.
 5. Highest rise = D − A. If A does not exist, use 0 for A: no counter starts below zero. If D does not exist, there is no upper bound: `null`, never a number.
 6. A build that was made before the pilot was created counts as 0. A pilot that should be in a build and is not makes that reading missing.
-7. The bounds of a faction are the sums over every pilot that any of its rosters shows inside the period. One `null` makes the sum `null`. Without a build before the start and one after the end there is no ceiling: a member who left before the first build is on no roster.
+7. The bounds of a faction are the sums over every pilot on any of its rosters from the last build before the start to the first one after the end. One `null` makes the sum `null`. Without a build before the start and one after the end there is no ceiling: a member who left before the first build is on no roster.
 8. A counter that is lower in a later build, or lower than a number whose [unlock](#unlocks) the pilot holds, was corrected by the makers, as in log 0.473.1 and 0.484.1. It gives no number for that pilot: floor 0, no ceiling.
 9. If a floor is above a ceiling, two facts disagree or a premise is false. The verdict is `conflict`: print both numbers and decide nothing.
 
@@ -221,7 +221,14 @@ Judge first with `quiet-at-edges`: a build whose `built` is the start or the end
 | Renamed | one stretch | The same `joined_at` under another name. Before joining or after leaving, the only row with the same `created_at` whose name did not have it in the other build. Rests on `same-pilot-new-name`. |
 | Joined and left between two builds | not visible | `roster-complete` says there was none |
 
-For a fill or a battle you need the pilot behind a name at one moment. Take the builds from the last one before the moment to the first one after it (rule 1). Usually these are two. If one side is missing, nobody is surely anything, and there is no ceiling.
+**Not everybody on the roster is in the statement.** By the [standard](../STANDARD.md), 101, each pilot on it is either inside or on the list of those left out.
+
+| The list of those left out gives | Then |
+|---|---|
+| public names | Leave these pilots out of every sum. In a sale they are neither surely members nor surely outsiders. |
+| aliases, or there is no list | Sum over the whole roster. That all of it works for the group is `counter-counts-only-this` for a counter and `list-names-only-ours` for a list. |
+
+For a fill or a battle you need the pilot behind a name at one moment. Take the builds from the last one before the moment to the first one after it (rule 1). Usually these are two. If one side is missing, no pilot is surely anything, and there is no ceiling.
 
 | The row is | When all of this holds | Use for |
 |---|---|---|
@@ -433,9 +440,9 @@ Each is a premise of a verdict. A reader who does not believe it should not beli
 | `joined-dates-true` | A stay begins at `joined_at` and has no break | A pilot who leaves, comes back and keeps the old date (guess: they get a new one) |
 | `list-dated-right` | The clock on a fill is the time of the deal in the books, and the clocks on a battle enclose it (cal: posted sales and one faction's books agree for a whole hour) | A fill posted late |
 | `names-match` | A name in a fill or battle is the pilot who has it in the builds around that moment. A party in the statement is the public row of that name. | Somebody who held a freed name only between two builds. A new faction under the tag of a disbanded one: a statement that names the `id` avoids it. |
-| `counter-counts-only-this` | Everything that raises the counter belongs to the claim | See the counter's row. A member who works for themselves. |
+| `counter-counts-only-this` | Everything that raises the counter belongs to the claim | See the counter's row. A member who works for themselves, or who came into the group on another day than onto the roster. |
 | `counter-counts-all-of-this` | Everything that belongs to the claim raises the counter | See the counter's row. For sales: orders placed for a faction. |
-| `roster-complete` | Every stay of every member shows on some roster that was read | Joining and leaving between two builds |
+| `roster-complete` | Every stay of every member shows on some roster that was read | Joining and leaving between two builds. A pilot who works for the group and is not on the faction's roster. |
 | `list-names-only-ours` | Everything a list shows of a member belongs to the claim: the books cover what members sell, buy and order | Members who trade for themselves |
 | `sales-went-outside` | Members sold each other nothing that the posted fills do not show, and bought nothing back from the same party | A Company Store, whose orders only members see. Goods sold and bought back, which the standard does not count as sold. |
 | `private-part-within` | What only the issuer states, such as a row of the bridge, is within the limits it states | The issuer. Nothing public shows it. |
