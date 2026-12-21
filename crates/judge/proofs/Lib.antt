@@ -6,22 +6,27 @@ from Rattle.judge.crate.needs use
     coverage-impl-Cover-of-returns-clause-none-goal, coverage-impl-Cover-of-returns-clause-some-goal,
     evidence-impl-Evidence-judge-returns-else-meet-goal, evidence-impl-Evidence-judge-returns-goal,
     evidence-impl-Evidence-range-returns-else-meet-clause-err-goal,
-    evidence-impl-Evidence-range-returns-in_err-slots-clause-err-goal, range-impl-Range-judge-returns-in-None-goal,
+    evidence-impl-Evidence-range-returns-in_err-slots-clause-err-goal, lean-impl-Evidence-ease-returns-clause-eased-goal,
+    lean-impl-Evidence-ease-returns-clause-stands-goal, lean-impl-Evidence-ease-returns-then-not-flag-clause-eased-goal,
+    lean-impl-Evidence-ease_lists-loop-place-init-goal, lean-impl-Evidence-ease_lists-loop-place-preserved-goal,
+    lean-impl-Evidence-lean-returns-clause-eased-goal, range-impl-Range-judge-returns-in-None-goal,
     range-impl-Range-plus-returns-goal
-from Rattle.judge.specs use Ordered, downward, Refusal, Spans, ceiling, crew, entries, floor
+from Rattle.judge.specs use Stands, Ordered, downward, Refusal, Spans, ceiling, crew, entries, floor
 from Rattle.judge.specs.Theorems.Coverage use covers, misfits
 from Rattle.judge.specs.Theorems.Covers use blank-covered, if_beside-beside
 from Rattle.judge.specs.Theorems.Crews use conflict
 from Rattle.judge.specs.Theorems.Joint use disagree
+from Rattle.judge.specs.Theorems.Lean use eases-off, eases-refl, eases-same, eases-trans, restored
 from Rattle.judge.specs.Theorems.Lists use extended-before, extended-extended
 from Rattle.judge.specs.Theorems.Ranges use joined-adds, some-amount
 from Rattle.judge.specs.Theorems.Settled use Sums, no-room, settled
-from RattleGenerated.Prelude use Err, Some, ◌∷◌, ◌≡◌
+from RattleGenerated.Prelude use Err, Some, inl, inr, ◌∷◌, ◌≡◌
 from RattleIntegers.Integer use magnitude
+from native.List use get_elem?-eq-none
 from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
 
-pub ruleset default_tactic = (auto, append-nil, append_assoc, blank-covered, extended-before, extended-extended, if_beside-beside)
+pub ruleset default_tactic = (auto, append-nil, append_assoc, blank-covered, extended-before, extended-extended, get_elem?-eq-none, if_beside-beside)
 
 pub range-impl-Range-judge-returns-in-None {𝓁} : range-impl-Range-judge-returns-in-None-goal {𝓁}
 range-impl-Range-judge-returns-in-None known =
@@ -83,3 +88,42 @@ coverage-impl-Cover-of-returns-clause-some known cover is =
 pub coverage-impl-Cover-of-returns-clause-none {𝓁} : coverage-impl-Cover-of-returns-clause-none-goal {𝓁}
 coverage-impl-Cover-of-returns-clause-none known is =
     misfits (downward known.args.line) (magnitude known.args.line) known.args.items.now (sym known.add_up.ensures.value ∙ is)
+
+pub lean-impl-Evidence-ease-returns-then-not-flag-clause-eased {𝓁} : lean-impl-Evidence-ease-returns-then-not-flag-clause-eased-goal {𝓁}
+lean-impl-Evidence-ease-returns-then-not-flag-clause-eased known = eases-same known.args.self.old known.args.self.new known.end-self
+
+pub lean-impl-Evidence-ease-returns-clause-stands {𝓁} : lean-impl-Evidence-ease-returns-clause-stands-goal {𝓁}
+lean-impl-Evidence-ease-returns-clause-stands known = elim known.if-not-alike.branch [
+    inl way ↦
+      let same = restored known.args.self.old known.borrow-mark.new known.args.self.new known.args.place
+            (sym known.flag.ensures.value ∙ known.if-not-flag.is) known.mark.ensures.value way.mark-then-not-alike.ensures.value in
+      subst (λ now. Stands now known.args.claim known.args.first.now) (sym same) known.requires
+  | inr way ↦
+      subst (λ now. Stands now known.args.claim known.args.first.now) (sym way.end-self)
+          (known.judge.result, known.judge.ensures.value, known.alike.ensures.value way.if-not-alike.is)
+]
+
+pub lean-impl-Evidence-ease-returns-clause-eased {𝓁} : lean-impl-Evidence-ease-returns-clause-eased-goal {𝓁}
+lean-impl-Evidence-ease-returns-clause-eased known = elim known.if-not-alike.branch [
+    inl way ↦
+      eases-same known.args.self.old known.args.self.new
+          (restored known.args.self.old known.borrow-mark.new known.args.self.new known.args.place
+              (sym known.flag.ensures.value ∙ known.if-not-flag.is) known.mark.ensures.value way.mark-then-not-alike.ensures.value)
+  | inr way ↦ eases-off known.args.self.old known.args.self.new known.args.place (way.end-self ∙ known.mark.ensures.value)
+]
+
+pub lean-impl-Evidence-ease_lists-loop-place-init {𝓁} : lean-impl-Evidence-ease_lists-loop-place-init-goal {𝓁}
+lean-impl-Evidence-ease_lists-loop-place-init known = (eases-refl known.args.self.old, known.requires)
+
+pub lean-impl-Evidence-ease_lists-loop-place-preserved {𝓁} : lean-impl-Evidence-ease_lists-loop-place-preserved-goal {𝓁}
+lean-impl-Evidence-ease_lists-loop-place-preserved known =
+    (eases-trans known.args.self.old known.loop-place.self known.borrow-ease.new known.loop-place.invariant.0 known.ease.ensures.eased,
+     known.ease.ensures.stands)
+
+pub lean-impl-Evidence-lean-returns-clause-eased {𝓁} : lean-impl-Evidence-lean-returns-clause-eased-goal {𝓁}
+lean-impl-Evidence-lean-returns-clause-eased known =
+  let old = known.args.self.old in
+  let one = eases-trans old known.borrow-ease_lists.new known.borrow-ease.new known.ease_lists.ensures.eased known.ease.ensures.eased in
+  let two = eases-trans old known.borrow-ease.new known.borrow-ease-2.new one known.ease-2.ensures.eased in
+  let three = eases-trans old known.borrow-ease-2.new known.borrow-ease-3.new two known.ease-3.ensures.eased in
+  eases-trans old known.borrow-ease-3.new known.args.self.new three known.ease_lists-2.ensures.eased

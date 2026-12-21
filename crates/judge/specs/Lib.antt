@@ -2,6 +2,7 @@ pub mod Claims
 pub mod Coverage
 pub mod Hidden
 pub mod History
+pub mod Lean
 pub mod Posts
 pub mod Premises
 pub mod Products
@@ -18,6 +19,7 @@ pub from Claims use *
 pub from Coverage use *
 pub from Hidden use *
 pub from History use *
+pub from Lean use *
 pub from Posts use *
 pub from Premises use *
 pub from Products use *

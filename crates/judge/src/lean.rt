@@ -1,0 +1,121 @@
+use crate::{Claim, Evidence, Outcome, Place, Posted, Range, Trust, Verdict};
+
+fn same_end(one: Option<i128>, other: Option<i128>) -> bool
+    ensures { result ≡ true ↔ (one ≡ other) }
+{
+    match (one, other) { (Some(one), Some(other)) => one == other, (None, None) => true, _ => false }
+}
+
+impl Verdict {
+    fn same(self, other: Verdict) -> bool
+        ensures { result ≡ true ↔ (self ≡ other) }
+    {
+        match (self, other) {
+            (Verdict::Verified, Verdict::Verified) => true,
+            (Verdict::Contradicted, Verdict::Contradicted) => true,
+            (Verdict::Bounded, Verdict::Bounded) => true,
+            (Verdict::Undetermined, Verdict::Undetermined) => true,
+            (Verdict::Conflict, Verdict::Conflict) => true,
+            _ => false,
+        }
+    }
+}
+
+impl Range {
+    fn same(self, other: Range) -> bool
+        ensures { result ≡ true ↔ ((self.low ≡ other.low) × (self.high ≡ other.high)) }
+    {
+        same_end(self.low, other.low) && same_end(self.high, other.high)
+    }
+}
+
+impl Outcome {
+    fn alike(&self, other: &Outcome) -> bool
+        ensures { result ≡ true → specs.Alike self.now other.now }
+    {
+        match (self, other) {
+            (Outcome::Judged(one), Outcome::Judged(other)) => {
+                one.verdict.same(other.verdict) && (!one.verdict.same(Verdict::Bounded) || one.range.same(other.range))
+            }
+            (Outcome::Clash(_), Outcome::Clash(_)) => true,
+            (Outcome::Refused(_), Outcome::Refused(_)) => true,
+            _ => false,
+        }
+    }
+}
+
+fn trust_at(lists: &[Posted], place: usize) -> Option<Trust>
+    ensures { result ≡ specs.trust_at lists.now place }
+{
+    if place < lists.len() { Some(lists[place].trust) } else { None }
+}
+
+fn retrust(lists: &mut [Posted], place: usize, trust: Trust)
+    ensures { lists.new ≡ specs.retrusted lists.old place trust }
+{
+    if place < lists.len() {
+        lists[place].trust = trust;
+    }
+}
+
+impl Evidence {
+    fn flag(&self, place: Place) -> bool
+        ensures { result ≡ specs.flag self.now place }
+    {
+        match place {
+            Place::Roster => self.trust.roster_complete,
+            Place::OnlyThis => self.trust.only_this,
+            Place::AllOfThis => self.trust.all_of_this,
+            Place::ListOnly(place) => match trust_at(&self.lists, place) { Some(trust) => trust.only_this, None => false },
+            Place::ListAll(place) => match trust_at(&self.lists, place) { Some(trust) => trust.all_of_this, None => false },
+        }
+    }
+
+    fn mark(&mut self, place: Place, value: bool)
+        ensures { self.new ≡ specs.marked self.old place value }
+    {
+        match place {
+            Place::Roster => self.trust.roster_complete = value,
+            Place::OnlyThis => self.trust.only_this = value,
+            Place::AllOfThis => self.trust.all_of_this = value,
+            Place::ListOnly(place) => if let Some(trust) = trust_at(&self.lists, place) { retrust(&mut self.lists, place, Trust { only_this: value, ..trust }); },
+            Place::ListAll(place) => if let Some(trust) = trust_at(&self.lists, place) { retrust(&mut self.lists, place, Trust { all_of_this: value, ..trust }); },
+        }
+    }
+
+    fn ease(&mut self, place: Place, claim: Claim, first: &Outcome)
+        requires { specs.Stands self.old claim first.now }
+        ensures stands { specs.Stands self.new claim first.now }
+        ensures eased { specs.Eases self.old self.new }
+    {
+        if !self.flag(place) {
+            return;
+        }
+        self.mark(place, false);
+        if !first.alike(&self.judge(claim)) {
+            self.mark(place, true);
+        }
+    }
+
+    fn ease_lists(&mut self, all: bool, claim: Claim, first: &Outcome)
+        requires { specs.Stands self.old claim first.now }
+        ensures stands { specs.Stands self.new claim first.now }
+        ensures eased { specs.Eases self.old self.new }
+    {
+        for place in 0..self.lists.len() {
+            self.ease(if all { Place::ListAll(place) } else { Place::ListOnly(place) }, claim, first);
+        }
+    }
+
+    pub fn lean(&mut self, claim: Claim)
+        ensures eased { specs.Eases self.old self.new }
+        ensures same { specs.StillSo self.old self.new claim }
+    {
+        let first = self.judge(claim);
+        self.ease_lists(true, claim, &first);
+        self.ease(Place::Roster, claim, &first);
+        self.ease(Place::AllOfThis, claim, &first);
+        self.ease(Place::OnlyThis, claim, &first);
+        self.ease_lists(false, claim, &first);
+    }
+}

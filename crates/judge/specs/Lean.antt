@@ -1,0 +1,87 @@
+from Rattle.judge.specs.Evidence use Settled
+from Rattle.judge.types use
+    Bounded, Claim, Clash, Evidence, Judged, ListAll, ListOnly, OnlyThis, AllOfThis, Outcome, Place, Posted, Range, Refused, Roster, Trust
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], false, true, ℕ, ⊤, ◌∷◌, ◌≡◌
+from native.List use get_elem?, set
+
+abbrev pub Weaker : (old new : Trust) → Type 0
+Weaker old new =
+    (new.only_this ≡ true → old.only_this ≡ true) × (new.all_of_this ≡ true → old.all_of_this ≡ true)
+      × (new.roster_complete ≡ true → old.roster_complete ≡ true)
+
+abbrev pub Eased : (old new : Posted) → Type 0
+Eased old new = (new.metric ≡ old.metric) × (new.posts ≡ old.posts) × Weaker old.trust new.trust
+
+abbrev pub EasedAll : (olds news : List Posted) → Type 0
+EasedAll [] [] = ⊤
+EasedAll [] (_ ∷ _) = ⊥
+EasedAll (_ ∷ _) [] = ⊥
+EasedAll (old ∷ olds) (new ∷ news) = Eased old new × EasedAll olds news
+
+pub record Eases (old new : Evidence) : Type 0 where
+  pub metric : new.metric ≡ old.metric
+  pub period : new.period ≡ old.period
+  pub rows : new.rows ≡ old.rows
+  pub trust : Weaker old.trust new.trust
+  pub lists : EasedAll old.lists new.lists
+
+abbrev pub Alike : (one other : Outcome) → Type 0
+Alike (Judged one) (Judged other) =
+    (one.verdict ≡ other.verdict)
+      × (one.verdict ≡ Bounded → (one.range.low ≡ other.range.low) × (one.range.high ≡ other.range.high))
+Alike (Clash _) (Clash _) = ⊤
+Alike (Refused _) (Refused _) = ⊤
+Alike _ _ = ⊥
+
+abbrev pub Stands : Evidence → Claim → (first : Outcome) → Type 0
+Stands evidence claim first = (last : Outcome) × Settled evidence claim last × Alike first last
+
+abbrev pub StillSo : (old new : Evidence) → Claim → Type 0
+StillSo old new claim = (first : Outcome) × Settled old claim first × Stands new claim first
+
+abbrev pub only_marked : Bool → Trust → Trust
+only_marked value trust = record trust { only_this = value }
+
+abbrev pub all_marked : Bool → Trust → Trust
+all_marked value trust = record trust { all_of_this = value }
+
+abbrev pub roster_marked : Bool → Trust → Trust
+roster_marked value trust = record trust { roster_complete = value }
+
+abbrev pub trust_of : Option Posted → Option Trust
+trust_of None = None
+trust_of (Some list) = Some list.trust
+
+abbrev pub trust_at : List Posted → ℕ → Option Trust
+trust_at lists place = trust_of (get_elem? lists place)
+
+abbrev pub if_there : List Posted → ℕ → Trust → Option Posted → List Posted
+if_there lists _ _ None = lists
+if_there lists place trust (Some list) = set lists place (record list { trust = trust })
+
+abbrev pub retrusted : List Posted → ℕ → Trust → List Posted
+retrusted lists place trust = if_there lists place trust (get_elem? lists place)
+
+abbrev pub if_listed : (Trust → Bool) → Option Trust → Bool
+if_listed _ None = false
+if_listed test (Some trust) = test trust
+
+abbrev pub if_marked : List Posted → ℕ → (Trust → Trust) → Option Trust → List Posted
+if_marked lists _ _ None = lists
+if_marked lists place change (Some trust) = retrusted lists place (change trust)
+
+abbrev pub flag : Evidence → Place → Bool
+flag evidence Roster = evidence.trust.roster_complete
+flag evidence OnlyThis = evidence.trust.only_this
+flag evidence AllOfThis = evidence.trust.all_of_this
+flag evidence (ListOnly place) = if_listed (λ trust. trust.only_this) (trust_at evidence.lists place)
+flag evidence (ListAll place) = if_listed (λ trust. trust.all_of_this) (trust_at evidence.lists place)
+
+abbrev pub marked : Evidence → Place → Bool → Evidence
+marked evidence Roster value = record evidence { trust = roster_marked value evidence.trust }
+marked evidence OnlyThis value = record evidence { trust = only_marked value evidence.trust }
+marked evidence AllOfThis value = record evidence { trust = all_marked value evidence.trust }
+marked evidence (ListOnly place) value =
+    record evidence { lists = if_marked evidence.lists place (only_marked value) (trust_at evidence.lists place) }
+marked evidence (ListAll place) value =
+    record evidence { lists = if_marked evidence.lists place (all_marked value) (trust_at evidence.lists place) }

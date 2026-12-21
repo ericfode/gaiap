@@ -4,6 +4,7 @@
 mod claims;
 mod coverage;
 mod evidence;
+mod lean;
 mod names;
 mod posts;
 mod premises;
@@ -79,6 +80,9 @@ pub enum Premise {
     FilesAuthentic, OnlyGrows, JoinedDates, ShortLag, CountsOnlyThis, CountsAllOfThis, RosterComplete, ListDated,
     SameAmount, ListOnlyOurs, ListComplete, PrivateWithin, AmountPossible,
 }
+
+#[derive(Clone, Copy)]
+pub enum Place { Roster, OnlyThis, AllOfThis, ListOnly(usize), ListAll(usize) }
 
 #[derive(Clone, Copy)]
 pub enum Flaw { Disorder, TooLarge, Backwards, JoinedLater, JoinedUnseen, Disagree }

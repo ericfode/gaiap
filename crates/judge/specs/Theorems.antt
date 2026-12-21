@@ -5,6 +5,7 @@ pub mod Fills
 pub mod Gaps
 pub mod Hidden
 pub mod Joint
+pub mod Lean
 pub mod Lists
 pub mod Posts
 pub mod Premises
