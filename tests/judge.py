@@ -6,6 +6,7 @@ from itertools import combinations, product
 import json
 from pathlib import Path
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -342,14 +343,17 @@ def run(folder, *command):
     return done.returncode == 0, done.stdout, done.stderr
 
 
-def answers(calls):
-    calls = list(calls)
-    path = PLACE / "calls.ndjson"
+def given(folder, calls, program=("gaiap",)):
+    path = folder / "calls.ndjson"
     path.write_text("".join(json.dumps(call, separators=(",", ":")) + "\n" for call in calls))
-    fine, told, wrong = run(PLACE, *PROGRAM, "judge", str(path))
+    fine, told, wrong = run(folder, *program, "judge", str(path))
     if not fine:
         raise AssertionError(wrong)
     return [json.loads(line) for line in told.splitlines()]
+
+
+def answers(calls):
+    return given(PLACE, calls, PROGRAM)
 
 
 def whos(evidence):
@@ -496,7 +500,36 @@ class Verdicts(unittest.TestCase):
                             fewer[place][flag] = False
                             self.assertNotEqual(outcome(fewer), outcome(trusts))
                 seen[judged["verdict"]] += 1
-        print(seen)
+        self.assertEqual(len(seen), 5)
+        self.assertGreater(min(seen.values()), 300)
+
+    def test_files_that_no_rule_can_read(self):
+        whole, sure = [10, 20, 0], [True, True, True]
+        sights = [[8, 100, 0], [22, 150, 0]]
+        large = [["part", "cash", [LIMIT, LIMIT], [None, None], [0, 0]], [[2, [True, True, False], [[1, 12, 5]]]]]
+        cases = [
+            ([1, whole, sure, [[3, sights], [1, sights]], []], ["plain", [0, 0]], "out-of-order", 1, 0),
+            ([1, whole, sure, [[3, sights], [3, sights]], []], ["plain", [0, 0]], "out-of-order", 3, 0),
+            ([1, whole, sure, [[3, sights[::-1]]], []], ["plain", [0, 0]], "out-of-order", 3, 8),
+            ([1, whole, sure, [[3, sights[:1] * 2]], []], ["plain", [0, 0]], "out-of-order", 3, 8),
+            ([1, whole, sure, [[WORD - 1, sights]], []], ["plain", [0, 0]], "too-large", WORD - 1, 0),
+            ([1, whole, sure, [], [[2, sure, []], [2, sure, []]]], ["plain", [0, 0]], "out-of-order", 0, 0),
+            ([1, whole, sure, [], [[1, sure, []]]], ["plain", [0, 0]], "out-of-order", 0, 0),
+            ([1, whole, TRUSTS[0], [], large[1]], large[0], "too-large", 0, 0),
+        ]
+        for (evidence, claim, flaw, who, at), answer in zip(cases, answers(["rule", *case[:2], [], 0] for case in cases), strict=True):
+            with self.subTest(evidence=evidence, claim=claim):
+                self.assertEqual([answer[key] for key in ("verdict", "flaw", "who", "at", "rests", "support")], [None, flaw, who, at, [], "missing"])
+
+    def test_names_are_told_apart(self):
+        names = answers([["names"]])[0]
+        self.assertEqual(names["verdicts"], ["verified", "contradicted", "bounded", "undetermined", "conflict"])
+        self.assertEqual([kind for kind, _, _ in names["kinds"]], list(POSSIBLE))
+        words = [name for name, _ in names["premises"]] + names["flaws"]
+        for group in (words, [meaning for _, meaning in names["premises"]], [fact for _, *facts in names["kinds"] for fact in facts]):
+            self.assertEqual(len(group), len(set(group)))
+        self.assertEqual((len(names["premises"]), len(names["flaws"])), (13, 6))
+        self.assertTrue(all(re.fullmatch("[a-z]+(-[a-z]+)+", word) for word in words))
 
 
 SHARES = ("verified", "contradicted", "bounded", "undetermined", "conflict", "unavailable")
@@ -586,7 +619,144 @@ class Sums(unittest.TestCase):
         self.assertTrue(200 < clashes < 2000, clashes)
 
 
+BUGS = [
+    ("slots", "Period-touch", "end + slack <= after + 1", "end + slack <= after", "a gap that ends where the period starts is counted"),
+    ("slots", "Period-touch", "until + slack < first", "until + slack <= first", "the last moment that the slack allows is lost"),
+    ("slots", "Period-miss", "first <= after + slack", "first < after + slack", "work before the period is surely inside it"),
+    ("slots", "Period-miss", "end + slack <= until + 1", "end + slack <= until + 2", "work after the period is surely inside it"),
+    ("slots", "Period-inside", "first_of(self.touch(from, at + 1), self.stayed(was, first, joined))", "self.touch(from, at + 1)",
+     "the stay before a new one is forgotten"),
+    ("slots", "Period-outside", "if joined <= first {\n                    self.miss", "if joined < first {\n                    self.miss",
+     "a stay that starts at a build is never surely a stay"),
+    ("slots", "Period-row", "rise: Some(count - base)", "rise: Some(if from == 0 { 0 } else { count - base })",
+     "a missing build before the period is ignored"),
+    ("slots", "Period-row", "        out.push(Slot { who, from, rise: None, inside, outside });\n", "", "a missing build after the period is ignored"),
+    ("slots", "Period-row", "            outside = first_of(outside, self.outside(first, sight));\n",
+     "            if sight.count.is_some() {\n                outside = first_of(outside, self.outside(first, sight));\n            }\n",
+     "a build without a count is ignored"),
+    ("slots", "Period-slots", "if !trust.roster_complete {", "if false {", "pilots missing from the rosters are ignored"),
+    ("slots", "flaw", "if count < base", "if count <= base", "a counter that stands still is called fallen"),
+    ("slots", "flaw", " && !same(was, sight.since)", "", "a member since before the last build is a conflict"),
+    ("reach", "Trust-least", "if self.only_this { rise } else { 0 }", "rise", "a counter that counts more than this still proves a least amount"),
+    ("reach", "Trust-most", "if self.all_of_this { slot.rise } else { None }", "slot.rise", "a counter that counts less than this still proves a most"),
+    ("reach", "Trust-floor", "sum += self.least(slot) as u128;", "sum = self.least(slot) as u128;", "only the last gap counts"),
+    ("reach", "Trust-ceiling", "Some(most) => sum += most as u128", "Some(most) => sum = most as u128", "only the last gap can count"),
+    ("reach", "fill", "Some(_) => if claimed <= rise { claimed } else { rise }", "Some(_) => rise", "a history that is printed breaks its own premise"),
+    ("posts", "Period-covers", "self.after < at", "self.after <= at", "a deal at the edge counts in two periods"),
+    ("posts", "Period-covers", "at <= self.until", "at < self.until", "a deal at the edge counts in no period"),
+    ("seats", "Period-seated", "if joined <= at {", "if joined < at {", "a member is missing on the first day"),
+    ("range", "Range-judge", "return Verdict::Verified;", "return Verdict::Contradicted;", "a claim that always holds is contradicted"),
+    ("range", "Range-judge", "return Verdict::Contradicted;", "return Verdict::Verified;", "a claim that never holds is verified"),
+    ("range", "Range-judge", "if let Some(_) = before.differing(self)", "if let None = before.differing(self)", "bounded and undetermined are exchanged"),
+    ("range", "Range-differing", "if high < edge { high } else { edge - 1 }", "if high < edge { high } else { edge }", "the amount below a bound is the bound"),
+    ("range", "Range-differing", "return Some(if edge < low { low } else { edge + 1 }),", "return Some(if edge < low { low } else { edge }),",
+     "the amount above a bound is the bound"),
+    ("range", "Range-agreeing", "if low <= high { Some(low) }", "if low < high { Some(low) }", "a range of one amount agrees with nothing"),
+    ("range", "Range-plus", "joined(self.high, other.high)", "joined(self.high, other.low)", "the highest sum takes the lowest private part"),
+    ("range", "Range-meet", "between(highest(self.low, other.low)", "between(lowest(self.low, other.low)", "two sources give the wider range"),
+    ("evidence", "Evidence-judge", "Found { verdict, range, agrees, differs }", "Found { verdict, range, agrees: differs, differs: agrees }",
+     "the two histories are exchanged"),
+    ("evidence", "Evidence-judge", "if trouble.flaw.is_conflict() { Outcome::Clash(trouble) } else { Outcome::Refused(trouble) }",
+     "Outcome::Refused(trouble)", "a conflict looks like a bad file"),
+    ("evidence", "Claim-secret", "adds: 0 < amount", "adds: amount < 0", "income and cost are exchanged"),
+    ("claims", "Range-negated", "low: flipped(self.high), high: flipped(self.low)", "low: flipped(self.low), high: flipped(self.high)",
+     "the least cost gives the least profit"),
+    ("lean", "Evidence-ease", "if !first.alike(&self.judge(claim))", "if first.alike(&self.judge(claim))", "a premise that is needed is dropped"),
+    ("lean", "Outcome-alike", "(!one.verdict.same(Verdict::Bounded) || one.range.same(other.range))", "true", "a bound widens unseen"),
+    ("premises", "Evidence-premises", "        keep(&mut out, self.trust.roster_complete, Premise::RosterComplete);\n", "", "a premise in use is not printed"),
+    ("premises", "Evidence-rests", "Verdict::Undetermined => Vec::new()", "Verdict::Bounded => Vec::new()", "a bound rests on nothing"),
+    ("coverage", "Cover-split", "contradicted: size - possible", "contradicted: 0", "a share that never holds is dropped"),
+    ("coverage", "Cover-add_up", "        cover.undetermined += left;\n", "", "the part of a line that no claim covers is dropped"),
+    ("coverage", "Cover-add_up", "0 < sized(!down, item.stated) || left < size", "left < size", "a part against the line is taken as nothing"),
+    ("merge", "Sight-fused", " || !agree(self.count, other.count)", "", "two counts for one moment pass"),
+    ("merge", "merged", "if x.at < y.at {", "if x.at <= y.at {", "one moment stands in the row twice"),
+    ("products", "fewest", "((low as u128 - 1) / price as u128 + 1) as i128", "(low as u128 / price as u128) as i128", "the least quantity is rounded down"),
+    ("products", "Post-sale", "if total as u128 != amount {", "if (total as u128) < amount {", "a total above quantity times price passes"),
+]
+
+
+def sample():
+    draw = random.Random("sample")
+    calls = []
+    for _ in range(3000):
+        evidence, life = some_evidence(draw), some_life(draw)
+        calls.append([draw.choice(["judge", "rule"]), evidence, some_claim(draw), whos(evidence), HORIZON + 1])
+        calls.append(["merged", 7, some_sights(draw, life, 0.2), some_sights(draw, life, 0.2)])
+        items = [[draw.randrange(-2, 9), draw.choice([some_ends(draw), "disputed", "missing"])] for _ in range(draw.randrange(3))]
+        calls.append(["cover", sum(stated for stated, _ in items) + draw.randrange(3), items])
+        calls.append(["per", some_ends(draw), draw.randrange(4)])
+        calls.append(["sale", draw.randrange(3), draw.randrange(3), draw.choice([None, 0, 1, 2, 4])])
+    return calls
+
+
+def refusals(folder, text):
+    found = defaultdict(set)
+    for error in re.split(r"^(?=error: )", text, flags=re.M)[1:]:
+        if open_goals := re.match(r"error: `([\w-]+)` has goals", error):
+            found[open_goals[1]] |= set(re.findall(r"^    goal ([\w-]+), line", error, re.M))
+        for file, line in re.findall(r"^ +--> \S*/proofs/(\w+)\.antt:(\d+)", error, re.M):
+            above = (folder / f"crates/judge/proofs/{file}.antt").read_text().splitlines()[:int(line)]
+            answer = next(row[1] for text in reversed(above) if (row := re.match(r"pub ([\w-]+-(?:returns|loop|call)[\w-]*) ", text)))
+            function, goal = re.match(r"(.*?)-((?:returns|loop|call).*)", answer).groups()
+            found[function].add(goal)
+    return found
+
+
+def rounds(bugs):
+    turns = []
+    for bug in bugs:
+        free = next((turn for turn in turns if all(bug[:2] != other[:2] for other in turn)), None)
+        turns.append([bug]) if free is None else free.append(bug)
+    return turns
+
+
+def planted(only):
+    failed = 0
+    bugs = [bug for bug in BUGS if f"{bug[0]}-{bug[1]}".startswith(only)]
+    with tempfile.TemporaryDirectory() as home:
+        folder = workshop(home, "judge-planted")
+        source = folder / "crates/judge/src"
+        clean = {path: path.read_text() for path in source.glob("*.rt")}
+
+        def plant(bugs):
+            for path, text in clean.items():
+                path.write_text(text)
+            for module, function, right, wrong, _ in bugs:
+                text = (source / f"{module}.rt").read_text()
+                if text.count(right) != 1:
+                    sys.exit(f"{module}-{function} does not hold {right!r} once")
+                (source / f"{module}.rt").write_text(text.replace(right, wrong))
+
+        def told():
+            fine, _, wrong = run(folder, "tc", "build")
+            return given(folder, sample()) if fine else sys.exit(wrong)
+
+        fine, *text = run(folder, "tc", "trial", "judge")
+        if not fine:
+            sys.exit("The crate is not proven as it stands\n" + "".join(text))
+        right = told()
+        for turn in rounds(bugs):
+            plant(turn)
+            _, *text = run(folder, "tc", "trial", "judge")
+            found = refusals(folder, "".join(text))
+            for bug in turn:
+                name = f"{bug[0]}-impl-{bug[1]}" if "-" in bug[1] else f"{bug[0]}-{bug[1]}"
+                goals = found.pop(name, set())
+                plant([bug])
+                changed = sum(one != other for one, other in zip(right, told(), strict=True))
+                good = goals and changed
+                failed += not good
+                print(f"{'refused' if goals else 'NOT REFUSED'}, changes {changed} answers  {name}: {bug[4]}  [{', '.join(sorted(goals))}]", flush=True)
+            if found:
+                failed += 1
+                print(f"Also refused: {dict(found)}")
+    print(f"{len(bugs)} bugs planted, {failed} not refused or not seen")
+    return failed
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--planted"]:
+        sys.exit(bool(planted("".join(sys.argv[2:]).removeprefix("--only="))))
     with tempfile.TemporaryDirectory() as home:
         PLACE, PROGRAM = workshop(home, "judge-probe"), ["gaiap"]
         fine, told, wrong = run(PLACE, "tc", "build")
