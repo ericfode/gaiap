@@ -1,0 +1,181 @@
+use crate::faction::{Tx, amount, id, require};
+use crate::json::{J, R, n, obj, s};
+use std::collections::BTreeMap;
+
+pub struct Assignments {
+    records: BTreeMap<String, Duty>,
+    active: BTreeMap<String, String>,
+    through: u64,
+}
+
+#[derive(Clone)]
+struct Duty {
+    pilot: String,
+    work: String,
+    revision: u64,
+    began: u64,
+    checkpoint: u64,
+    released: Option<u64>,
+    productive: i128,
+    idle: i128,
+    tokens: i128,
+    micro_usd: i128,
+    imputed: i128,
+    earned: i128,
+    paid: i128,
+    advanced: i128,
+    spent: i128,
+    returned: i128,
+}
+
+impl Assignments {
+    pub fn new() -> Assignments {
+        Assignments { records: BTreeMap::new(), active: BTreeMap::new(), through: 0 }
+    }
+
+    pub fn apply(&mut self, kind: &str, x: &J, tx: &mut Tx) -> R<()> {
+        let key = id(x, "assignment")?;
+        let work = tx.work_id()?;
+        let pilot = tx.pilot.clone().ok_or_else(|| "Missing pilot".to_string())?;
+        let revision = tx.revision.ok_or_else(|| "Missing order revision".to_string())?;
+        require(!pilot.is_empty() && revision > 0, "Invalid pilot or revision")?;
+        require(tx.at >= self.through, "Assignment events must follow economic time")?;
+        let slot = format!("usage:assignment:{pilot}");
+        let order = format!("contra:assignment:{key}");
+        if kind == "assignPilot" {
+            x.only(&["assignment"])?;
+            require(!self.records.contains_key(&key), "Reused assignment identifier")?;
+            require(!self.active.contains_key(&pilot), "Pilot already assigned")?;
+            tx.pair("assignment", &slot, &order, 1, "quantity")?;
+            self.active.insert(pilot.clone(), key.clone());
+            self.records.insert(key, Duty {
+                pilot, work, revision, began: tx.at, checkpoint: tx.at, released: None,
+                productive: 0, idle: 0, tokens: 0, micro_usd: 0, imputed: 0,
+                earned: 0, paid: 0, advanced: 0, spent: 0, returned: 0,
+            });
+        } else {
+            let mut duty = self.records.get(&key).ok_or_else(|| "Unknown assignment".to_string())?.clone();
+            require(duty.pilot == pilot && duty.work == work, "Wrong pilot or order for assignment")?;
+            require(revision >= duty.revision, "Order revision predates the assignment")?;
+            if kind != "settleStipend" && kind != "returnWallet" {
+                require(duty.released.is_none(), "Assignment already released")?;
+                require(kind == "releasePilot" || revision == duty.revision,
+                    "Reassign before charging a new order revision")?;
+            }
+            let payable = format!("liability:stipend:{key}");
+            match kind {
+                "releasePilot" => {
+                    x.only(&["assignment"])?;
+                    tx.pair("assignment", &order, &slot, 1, "quantity")?;
+                    duty.released = Some(tx.at);
+                    self.active.remove(&pilot);
+                }
+                "recordDuty" => duty.record(x, tx, &payable)?,
+                "settleStipend" => {
+                    x.only(&["assignment", "amount"])?;
+                    let paid = amount(x, "amount")?;
+                    require(paid > 0 && paid <= duty.earned - duty.paid, "No matching stipend due")?;
+                    tx.cost(&payable, "asset:treasury", paid)?;
+                    duty.paid += paid;
+                }
+                "advanceWallet" | "spendWallet" | "returnWallet" => duty.wallet_event(kind, x, tx)?,
+                _ => return Err("Unknown assignment action".to_string()),
+            }
+            self.records.insert(key, duty);
+        }
+        self.through = tx.at;
+        Ok(())
+    }
+
+    pub fn summary(&self, end: u64) -> R<J> {
+        require(end >= self.through, "Assignment summary precedes an event")?;
+        let mut rows = Vec::new();
+        let mut unmeasured = 0;
+        let mut wallets = 0;
+        let mut stipends = 0;
+        let mut pending = 0;
+        for (key, d) in &self.records {
+            let elapsed = (d.released.unwrap_or(end) - d.began) as i128;
+            let gap = elapsed - d.productive - d.idle;
+            let due = d.earned - d.paid;
+            let wallet = d.wallet();
+            let open = d.released.is_some() && (due > 0 || wallet > 0);
+            if open { pending += 1; }
+            unmeasured += gap;
+            stipends += due;
+            wallets += wallet;
+            rows.push(obj(vec![
+                ("assignment", s(key)), ("pilot", s(&d.pilot)), ("work", s(&d.work)),
+                ("revision", n(d.revision as i128)), ("beganMs", n(d.began as i128)),
+                ("releasedMs", match d.released { Some(t) => n(t as i128), None => J::Null }),
+                ("assignedMs", n(elapsed)), ("productiveMs", n(d.productive)), ("idleMs", n(d.idle)),
+                ("unmeasuredMs", n(gap)), ("tokens", n(d.tokens)), ("microUsd", n(d.micro_usd)),
+                ("imputedCenti", n(d.imputed)), ("stipendCenti", n(d.earned)), ("paidCenti", n(d.paid)),
+                ("stipendDueCenti", n(due)), ("advancedCenti", n(d.advanced)), ("spentCenti", n(d.spent)),
+                ("returnedCenti", n(d.returned)), ("walletCenti", n(wallet)), ("openAfterRelease", J::Bool(open)),
+            ]));
+        }
+        Ok(obj(vec![
+            ("asOfMs", n(end as i128)), ("activePilots", n(self.active.len() as i128)),
+            ("unmeasuredMs", n(unmeasured)), ("walletCenti", n(wallets)), ("stipendDueCenti", n(stipends)),
+            ("openAfterRelease", n(pending)), ("assignments", J::Arr(rows)),
+        ]))
+    }
+}
+
+impl Duty {
+    fn record(&mut self, x: &J, tx: &mut Tx, payable: &str) -> R<()> {
+        x.only(&["assignment", "productiveMs", "idleMs", "tokens", "microUsd", "imputedCenti", "stipendCenti"])?;
+        let productive = amount(x, "productiveMs")?;
+        let idle = amount(x, "idleMs")?;
+        let tokens = amount(x, "tokens")?;
+        let micro_usd = amount(x, "microUsd")?;
+        let imputed = amount(x, "imputedCenti")?;
+        let earned = amount(x, "stipendCenti")?;
+        let duration = productive + idle;
+        require(duration > 0 && duration <= (tx.at - self.checkpoint) as i128,
+            "Reported duty must fit its unreported interval")?;
+        tx.pair("ms", "usage:productive", "contra:productive", productive, "quantity")?;
+        tx.pair("ms", "usage:idle", "contra:idle", idle, "quantity")?;
+        tx.pair("tokens", "usage:tokens", "contra:tokens", tokens, "quantity")?;
+        tx.pair("micro_usd", "expense:operator", "contra:operator", micro_usd, "quantity")?;
+        tx.pair("memo:cr", "expense:imputed", "contra:imputed", imputed, "quantity")?;
+        tx.cost("expense:stipend", payable, earned)?;
+        self.checkpoint = tx.at;
+        self.productive += productive;
+        self.idle += idle;
+        self.tokens += tokens;
+        self.micro_usd += micro_usd;
+        self.imputed += imputed;
+        self.earned += earned;
+        Ok(())
+    }
+
+    fn wallet(&self) -> i128 { self.advanced - self.spent - self.returned }
+
+    fn wallet_event(&mut self, kind: &str, x: &J, tx: &mut Tx) -> R<()> {
+        let cash = format!("asset:wallet:{}", self.pilot);
+        let a = amount(x, "amount")?;
+        require(a > 0, "Empty wallet movement")?;
+        if kind == "advanceWallet" {
+            x.only(&["assignment", "amount"])?;
+            tx.pair("cr", &cash, "asset:treasury", a, "internal_transfer")?;
+            self.advanced += a;
+        } else {
+            require(a <= self.wallet(), "Payment exceeds this assignment's advance")?;
+            if kind == "returnWallet" {
+                x.only(&["assignment", "amount"])?;
+                tx.pair("cr", "asset:treasury", &cash, a, "internal_transfer")?;
+                self.returned += a;
+            } else {
+                x.only(&["assignment", "amount", "purpose"])?;
+                let purpose = id(x, "purpose")?;
+                require(matches!(purpose.as_str(), "fee" | "repair" | "rent" | "service" | "fuel"),
+                    "Unrecognized direct wallet expense")?;
+                tx.cost(&format!("expense:pilot:{purpose}"), &cash, a)?;
+                self.spent += a;
+            }
+        }
+        Ok(())
+    }
+}

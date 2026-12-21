@@ -1,0 +1,85 @@
+{
+  "format": "gaiap-capital/1",
+  "issuer": "aurora",
+  "source": "capital",
+  "epoch": "season1",
+  "asOfMs": "110",
+  "knowledgeMs": "120",
+  "instruments": [
+    {
+      "id": "common",
+      "kind": "share",
+      "reference": "charter-1",
+      "authorized": "120",
+      "priority": 2
+    },
+    {
+      "id": "note",
+      "kind": "debt",
+      "reference": "contract-1",
+      "authorized": "5000",
+      "priority": 1,
+      "couponBps": 500,
+      "recordMs": "70",
+      "maturityMs": "100"
+    }
+  ],
+  "actions": [
+    {
+      "entry": "raise",
+      "instrument": "common",
+      "kind": "issue"
+    },
+    {
+      "entry": "loan",
+      "instrument": "note",
+      "kind": "issue"
+    },
+    {
+      "entry": "resale",
+      "instrument": "common",
+      "kind": "transfer"
+    },
+    {
+      "entry": "div",
+      "instrument": "common",
+      "kind": "dividend",
+      "perShare": "2",
+      "dueMs": "70"
+    },
+    {
+      "entry": "resale2",
+      "instrument": "common",
+      "kind": "transfer"
+    },
+    {
+      "entry": "payB",
+      "instrument": "common",
+      "kind": "pay",
+      "declaration": "div"
+    },
+    {
+      "entry": "payA",
+      "instrument": "common",
+      "kind": "pay",
+      "declaration": "div"
+    },
+    {
+      "entry": "accrue",
+      "instrument": "note",
+      "kind": "coupon",
+      "dueMs": "100"
+    },
+    {
+      "entry": "interest",
+      "instrument": "note",
+      "kind": "pay",
+      "declaration": "accrue"
+    },
+    {
+      "entry": "redeem",
+      "instrument": "note",
+      "kind": "retire"
+    }
+  ]
+}

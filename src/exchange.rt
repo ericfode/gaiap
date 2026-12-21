@@ -1,0 +1,253 @@
+use crate::json::{J, R, n, obj, parse, s};
+use std::collections::BTreeMap;
+
+pub struct Leg {
+    pub unit: String,
+    pub line: u64,
+    pub account: String,
+    pub delta: i128,
+    pub basis: String,
+    clears: Option<String>,
+}
+
+pub struct Entry {
+    pub id: String,
+    pub effective: Option<u64>,
+    pub observed: Option<u64>,
+    pub admitted: Option<u64>,
+    revision: u64,
+    pub corrects: Option<String>,
+    evidenced: bool,
+    pub legs: Vec<Leg>,
+}
+
+pub struct Journal {
+    pub entity: String,
+    pub source: String,
+    pub epoch: String,
+    pub rows: Vec<Entry>,
+    pub index: BTreeMap<String,usize>,
+    repeats: usize,
+}
+
+pub fn require(ok: bool, message: &str) -> R<()> {
+    if !ok { return Err(message.to_string()); }
+    Ok(())
+}
+
+pub fn alias(v: &J) -> R<String> {
+    let text = v.text()?;
+    require(!text.is_empty() && text.len() <= 192 && text.bytes().all(|c|
+        c.is_ascii_alphanumeric() || b":_./-".contains(&c)), "Invalid public identifier")?;
+    Ok(text.to_string())
+}
+
+fn reference(v: &J) -> R<Option<String>> {
+    if v.is_null() { Ok(None) } else { Ok(Some(alias(v)?)) }
+}
+
+pub fn decimal(v: &J) -> R<i128> {
+    let text = v.text()?;
+    let amount = text.parse::<i64>().map_err(|_| "Expected signed 64-bit decimal string".to_string())?;
+    require(amount.to_string() == text, "Noncanonical decimal string")?;
+    Ok(amount as i128)
+}
+
+fn clock(v: &J) -> R<Option<u64>> {
+    if v.is_null() { return Ok(None); }
+    let time = decimal(v)?;
+    require(time >= 0, "Negative clock")?;
+    Ok(Some(time as u64))
+}
+
+fn before(a: Option<u64>, b: Option<u64>) -> bool {
+    match (a,b) { (Some(x),Some(y)) => x <= y, _ => true }
+}
+
+fn leg(input: &J) -> R<Leg> {
+    input.only(&["unit","line","account","delta","basis","clears"])?;
+    let delta = decimal(input.at("delta")?)?;
+    require(delta != 0, "Zero posting")?;
+    Ok(Leg { unit: alias(input.at("unit")?)?, line: input.at("line")?.nat()?,
+        account: alias(input.at("account")?)?, delta, basis: alias(input.at("basis")?)?,
+        clears: reference(input.at("clears")?)? })
+}
+
+fn entry(input: &J, id: String) -> R<Entry> {
+    input.only(&["format","entity","source","epoch","id","effectiveMs","observedMs",
+        "admittedMs","revision","corrects","evidence","legs"])?;
+    require(input.at("format")?.text()? == "gaiap-ledger/1", "Unknown ledger version")?;
+    let effective = clock(input.at("effectiveMs")?)?;
+    let observed = clock(input.at("observedMs")?)?;
+    let admitted = clock(input.at("admittedMs")?)?;
+    require(before(effective,observed) && before(observed,admitted) && before(effective,admitted),
+        "Impossible event clocks")?;
+    let revision = input.at("revision")?.nat()?;
+    let corrects = reference(input.at("corrects")?)?;
+    require(revision > 0 && (revision == 1) == corrects.is_none(), "Invalid revision link")?;
+    let mut evidence = Vec::new();
+    for raw in input.at("evidence")?.list()? {
+        let key = alias(raw)?;
+        require(!evidence.contains(&key), "Repeated evidence reference")?;
+        evidence.push(key);
+    }
+    let mut totals: BTreeMap<String,i128> = BTreeMap::new();
+    let mut lines = BTreeMap::new();
+    let mut legs = Vec::new();
+    for raw in input.at("legs")?.list()? {
+        let item = leg(raw)?;
+        let key = format!("{}:{}", item.unit, item.line);
+        require(lines.insert(key,true).is_none(), "Duplicate line within unit")?;
+        let total = totals.get(&item.unit).copied().unwrap_or(0);
+        totals.insert(item.unit.clone(), total + item.delta);
+        legs.push(item);
+    }
+    require(!legs.is_empty() && totals.values().all(|sum| *sum == 0), "Entry must balance per unit")?;
+    Ok(Entry { id, effective, observed, admitted, revision, corrects, evidenced: !evidence.is_empty(), legs })
+}
+
+pub fn stream(text: &str) -> R<Vec<J>> {
+    let mut rows = Vec::new();
+    for (idx,line) in text.lines().enumerate() {
+        require(!line.is_empty(), "Blank ledger line")?;
+        rows.push(parse(line).map_err(|e| format!("Line {}: {}",idx + 1,e))?);
+    }
+    Ok(rows)
+}
+
+impl Journal {
+    pub fn load(data: &[J]) -> R<Journal> {
+        require(!data.is_empty(), "Empty ledger")?;
+        let entity = alias(data[0].at("entity")?)?;
+        let source = alias(data[0].at("source")?)?;
+        let epoch = alias(data[0].at("epoch")?)?;
+        let mut rows = Vec::new();
+        let mut index = BTreeMap::new();
+        let mut original: BTreeMap<String,usize> = BTreeMap::new();
+        for (pos,raw) in data.iter().enumerate() {
+            require(raw.at("entity")?.text()? == entity.as_str() && raw.at("source")?.text()? == source.as_str()
+                && raw.at("epoch")?.text()? == epoch.as_str(), "Mixed journal scope")?;
+            let id = alias(raw.at("id")?)?;
+            if let Some(prev) = original.get(&id) {
+                require(data[*prev].same(raw), "Conflicting event identity")?;
+                continue;
+            }
+            original.insert(id.clone(),pos);
+            index.insert(id.clone(),rows.len());
+            rows.push(entry(raw,id.clone()).map_err(|e| format!("{id}: {e}"))?);
+        }
+        let journal = Journal { entity, source, epoch, repeats: data.len() - rows.len(), rows, index };
+        journal.links()?;
+        Ok(journal)
+    }
+
+    pub fn find(&self, id: &String) -> R<&Entry> {
+        let pos = self.index.get(id).ok_or_else(|| format!("Missing entry {id}"))?;
+        Ok(&self.rows[*pos])
+    }
+
+    fn links(&self) -> R<()> {
+        let mut revisions = BTreeMap::new();
+        let mut clears: BTreeMap<String,i128> = BTreeMap::new();
+        for row in &self.rows {
+            if let Some(id) = &row.corrects {
+                let previous = self.find(id)?;
+                require(previous.revision + 1 == row.revision && previous.effective == row.effective &&
+                    before(previous.admitted,row.admitted), "Correction order or period mismatch")?;
+                require(revisions.insert(id.clone(), true).is_none(), "Forked correction")?;
+            }
+            let mut matched = Vec::new();
+            let mut referenced: BTreeMap<String,i128> = BTreeMap::new();
+            for item in &row.legs {
+                if let Some(key) = &item.clears {
+                    let (event,line) = key.rsplit_once(':').ok_or_else(|| "Malformed clearing reference".to_string())?;
+                    let root = self.find(&event.to_string())?;
+                    require(root.id != row.id && before(root.effective,row.effective) && before(root.admitted,row.admitted),
+                        "Clearing precedes original")?;
+                    let original = root.legs.iter().find(|p| p.line.to_string() == line && p.unit == item.unit)
+                        .ok_or_else(|| "Missing clearing leg".to_string())?;
+                    require(original.clears.is_none() && original.account == "equity:unidentified" && item.unit == "cr",
+                        "Clearing needs an unidentified credit leg")?;
+                    require(item.account != "asset:cash","Reclassification moves cash twice")?;
+                    let sum = referenced.get(key).copied().unwrap_or(0) + item.delta;
+                    referenced.insert(key.clone(),sum);
+                    if item.account == original.account {
+                        require((item.delta > 0) != (original.delta > 0), "Wrong clearing direction")?;
+                        let used = clears.get(key).copied().unwrap_or(0) + item.delta.abs();
+                        require(used <= original.delta.abs(), "Over-cleared amount")?;
+                        clears.insert(key.clone(), used);
+                        matched.push(key.clone());
+                    }
+                }
+            }
+            require(referenced.iter().all(|(k,v)| *v == 0 && matched.contains(k)), "Clearing lacks a matched offset")?;
+        }
+        Ok(())
+    }
+
+    pub fn summary(&self, cutoff: Option<(u64,u64)>) -> R<J> {
+        let mut totals = BTreeMap::new();
+        let mut residuals: BTreeMap<String,i128> = BTreeMap::new();
+        let mut missing_times = 0;
+        let mut missing_evidence = 0;
+        let mut included = 0;
+        for row in &self.rows {
+            if let Some((economic,knowledge)) = cutoff {
+                let effective = row.effective.ok_or_else(|| "Unknown economic cutoff".to_string())?;
+                let admitted = row.admitted.ok_or_else(|| "Unknown admission cutoff".to_string())?;
+                if effective > economic || admitted > knowledge { continue; }
+            }
+            if row.observed.is_none() || row.effective.is_none() || row.admitted.is_none() { missing_times += 1; }
+            if !row.evidenced { missing_evidence += 1; }
+            included += 1;
+            for item in &row.legs {
+                let key = (item.unit.clone(), item.account.clone(), item.basis.clone());
+                let balance = totals.get(&key).copied().unwrap_or(0i128);
+                totals.insert(key, balance + item.delta);
+                if item.unit == "cr" && item.account == "equity:unidentified" {
+                    let root = item.clears.clone().unwrap_or_else(|| format!("{}:{}",row.id,item.line));
+                    let prev = residuals.get(&root).copied().unwrap_or(0);
+                    residuals.insert(root, prev - item.delta);
+                }
+            }
+        }
+        let mut trial = Vec::new();
+        for ((unit,account,basis),amount) in &totals {
+            trial.push(obj(vec![("unit",s(unit)),("account",s(account)),("basis",s(basis)),
+                ("delta",s(&amount.to_string()))]));
+        }
+        let mut incoming = 0i128;
+        let mut outgoing = 0i128;
+        let mut count = 0;
+        for amount in residuals.values() {
+            if *amount == 0 { continue; }
+            count += 1;
+            if *amount > 0 { incoming += *amount; } else { outgoing -= *amount; }
+        }
+        Ok(obj(vec![("entity",s(&self.entity)),("source",s(&self.source)),("epoch",s(&self.epoch)),
+            ("entries",n(included)),("duplicates",n(self.repeats as i128)),("missingClocks",n(missing_times)),
+            ("entriesWithoutReferences",n(missing_evidence)),("openItems",n(count)),
+            ("unidentifiedIn",s(&incoming.to_string())),("unidentifiedOut",s(&outgoing.to_string())),
+            ("movements",J::Arr(trial)),("status",s("provisional"))]))
+    }
+}
+
+pub fn evaluate(x: &J) -> R<J> {
+    x.only(&["entries","cutoff"])?;
+    let book = Journal::load(x.at("entries")?.list()?)?;
+    let cutoff = match x.get("cutoff") {
+        None => None,
+        Some(v) => {
+            v.only(&["economicMs","knowledgeMs"])?;
+            Some((v.at("economicMs")?.nat()?, v.at("knowledgeMs")?.nat()?))
+        }
+    };
+    book.summary(cutoff)
+}
+
+impl Entry {
+    pub fn verified_fields(&self) -> bool {
+        self.evidenced && self.observed.is_some() && self.corrects.is_none()
+            && self.legs.iter().all(|leg| leg.clears.is_none())
+    }
+}

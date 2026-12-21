@@ -1,0 +1,934 @@
+[
+  {
+    "id": "funding-frozen-opening",
+    "input": {
+      "valuation": {
+        "item": "water",
+        "site": "station",
+        "opening": {"source": "old", "at": 1, "units": 8, "available": 6, "unitPrice": 100, "discount": 10},
+        "closing": {"source": "new", "at": 10, "units": 10, "available": 7, "unitPrice": 120, "discount": 25},
+        "carrying": 800,
+        "ordinary": {"proceeds": 125, "costs": 15},
+        "deadline": 12,
+        "maxAge": 2,
+        "bids": [
+          {
+            "id": "local",
+            "at": 9,
+            "own": true,
+            "accessible": true,
+            "arrives": 11,
+            "depth": 4,
+            "price": 150,
+            "fee": 5,
+            "haul": 10
+          },
+          {
+            "id": "old",
+            "at": 5,
+            "own": false,
+            "accessible": true,
+            "arrives": 11,
+            "depth": 4,
+            "price": 150,
+            "fee": 5,
+            "haul": 10
+          },
+          {
+            "id": "late",
+            "at": 9,
+            "own": false,
+            "accessible": true,
+            "arrives": 13,
+            "depth": 4,
+            "price": 150,
+            "fee": 5,
+            "haul": 10
+          },
+          {
+            "id": "external",
+            "at": 9,
+            "own": false,
+            "accessible": true,
+            "arrives": 11,
+            "depth": 4,
+            "price": 150,
+            "fee": 5,
+            "haul": 10
+          }
+        ],
+        "deliveredUnitCost": 160,
+        "strategic": {"objective": "restored services", "with": 5, "without": 3}
+      }
+    },
+    "expected": {
+      "item": "water",
+      "site": "station",
+      "carrying": 800,
+      "ordinary": 1100,
+      "liquidity": {
+        "net": 540,
+        "unmatched": 3,
+        "bids": [
+          {"id": "local", "age": 1, "eligibility": "own", "filled": 0},
+          {"id": "old", "age": 5, "eligibility": "stale", "filled": 0},
+          {"id": "late", "age": 1, "eligibility": "outsideWindow", "filled": 0},
+          {"id": "external", "age": 1, "eligibility": "eligible", "filled": 4}
+        ]
+      },
+      "replacement": 1600,
+      "strategic": {"objective": "restored services", "delta": 2},
+      "markBridge": {"opening": 590, "quantity": 200, "restrictions": -100, "price": 140, "method": -15, "closing": 815}
+    }
+  },
+  {
+    "id": "funding-bid-twice",
+    "input": {
+      "valuation": {
+        "item": "water",
+        "site": "station",
+        "opening": {"source": "old", "at": 1, "units": 8, "available": 6, "unitPrice": 100, "discount": 10},
+        "closing": {"source": "new", "at": 10, "units": 10, "available": 7, "unitPrice": 120, "discount": 25},
+        "carrying": 800,
+        "ordinary": {"proceeds": 125, "costs": 15},
+        "deadline": 12,
+        "maxAge": 2,
+        "bids": [
+          {
+            "id": "a",
+            "at": 9,
+            "own": false,
+            "accessible": true,
+            "arrives": 11,
+            "depth": 4,
+            "price": 150,
+            "fee": 5,
+            "haul": 10
+          },
+          {
+            "id": "a",
+            "at": 9,
+            "own": false,
+            "accessible": true,
+            "arrives": 11,
+            "depth": 4,
+            "price": 150,
+            "fee": 5,
+            "haul": 10
+          }
+        ],
+        "deliveredUnitCost": 160,
+        "strategic": {"objective": "restored services", "with": 5, "without": 3}
+      }
+    },
+    "reject": true
+  },
+  {
+    "id": "funding-observed-growth",
+    "input": {
+      "continuity": {
+        "service": "refuel",
+        "deadline": 5,
+        "baseline": 1,
+        "increment": 1,
+        "free": 750,
+        "stock": [
+          {"id": "ore", "unit": "ore", "opening": 0, "floor": 0, "target": 0},
+          {"id": "fuel", "unit": "fuel", "opening": 0, "floor": 0, "target": 0}
+        ],
+        "limits": [
+          {"resource": "crew", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "demand", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "ask", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "power", "supply": {"exactCount": {"quantity": 1}}}
+        ],
+        "steps": [
+          {
+            "id": "invoice",
+            "at": 1,
+            "action": {"buy": {"ready": 2, "outputs": [{"id": "ore", "units": 2}]}},
+            "claims": [{"resource": "ask", "units": 2}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 700, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "refinery",
+            "at": 2,
+            "action": {"make": {"inputs": [{"id": "ore", "units": 2}], "outputs": [{"id": "fuel", "units": 2}], "ready": 3}},
+            "claims": [{"resource": "power", "units": 1}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 50, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "customers",
+            "at": 4,
+            "action": {"serve": {"units": 2, "inputs": [{"id": "fuel", "units": 2}]}},
+            "claims": [],
+            "cash": {"collections": 1000, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          }
+        ],
+        "observed": {
+          "source": "count-A",
+          "asOf": 6,
+          "delivered": 2,
+          "capacity": 2,
+          "minimumFree": 0,
+          "closingFree": 1000,
+          "checkpointsMet": true,
+          "ownFunds": true,
+          "counts": [{"id": "ore", "closing": 0, "minimum": 0, "used": 2}, {"id": "fuel", "closing": 0, "minimum": 0, "used": 2}]
+        }
+      }
+    },
+    "expected": {
+      "report": {"verdict": "selfMaintaining", "margin": 250, "interimGap": 0},
+      "includingSupport": 250,
+      "supportedGap": 0,
+      "service": "refuel",
+      "served": 2,
+      "growth": "achieved",
+      "issues": [],
+      "stock": [
+        {
+          "id": "ore",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 2,
+          "countDifference": 0,
+          "useDifference": 0
+        },
+        {
+          "id": "fuel",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 2,
+          "countDifference": 0,
+          "useDifference": 0
+        }
+      ],
+      "frontier": {"largestFunded": 1, "upperBound": 1, "maximum": true, "alternatives": []}
+    }
+  },
+  {
+    "id": "funding-unexplained-count",
+    "input": {
+      "continuity": {
+        "service": "refuel",
+        "deadline": 5,
+        "baseline": 1,
+        "increment": 1,
+        "free": 750,
+        "stock": [
+          {"id": "ore", "unit": "ore", "opening": 0, "floor": 0, "target": 0},
+          {"id": "fuel", "unit": "fuel", "opening": 0, "floor": 0, "target": 0}
+        ],
+        "limits": [
+          {"resource": "crew", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "demand", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "ask", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "power", "supply": {"exactCount": {"quantity": 1}}}
+        ],
+        "steps": [
+          {
+            "id": "invoice",
+            "at": 1,
+            "action": {"buy": {"ready": 2, "outputs": [{"id": "ore", "units": 2}]}},
+            "claims": [{"resource": "ask", "units": 2}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 700, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "refinery",
+            "at": 2,
+            "action": {"make": {"inputs": [{"id": "ore", "units": 2}], "outputs": [{"id": "fuel", "units": 2}], "ready": 3}},
+            "claims": [{"resource": "power", "units": 1}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 50, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "customers",
+            "at": 4,
+            "action": {"serve": {"units": 2, "inputs": [{"id": "fuel", "units": 2}]}},
+            "claims": [],
+            "cash": {"collections": 1000, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          }
+        ],
+        "observed": {
+          "source": "count-A",
+          "asOf": 6,
+          "delivered": 2,
+          "capacity": 2,
+          "minimumFree": 0,
+          "closingFree": 1000,
+          "checkpointsMet": true,
+          "ownFunds": true,
+          "counts": [{"id": "ore", "closing": 0, "minimum": 0, "used": 2}, {"id": "fuel", "closing": 1, "minimum": 0, "used": 2}]
+        }
+      }
+    },
+    "expected": {
+      "report": {"verdict": "selfMaintaining", "margin": 250, "interimGap": 0},
+      "includingSupport": 250,
+      "supportedGap": 0,
+      "service": "refuel",
+      "served": 2,
+      "growth": "funded",
+      "issues": [],
+      "stock": [
+        {
+          "id": "ore",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 2,
+          "countDifference": 0,
+          "useDifference": 0
+        },
+        {
+          "id": "fuel",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 2,
+          "countDifference": 1,
+          "useDifference": 0
+        }
+      ],
+      "frontier": {"largestFunded": 1, "upperBound": 1, "maximum": true, "alternatives": []}
+    }
+  },
+  {
+    "id": "funding-future-input",
+    "input": {
+      "continuity": {
+        "service": "refuel",
+        "deadline": 5,
+        "baseline": 1,
+        "increment": 1,
+        "free": 750,
+        "stock": [
+          {"id": "ore", "unit": "ore", "opening": 0, "floor": 0, "target": 0},
+          {"id": "fuel", "unit": "fuel", "opening": 0, "floor": 0, "target": 0}
+        ],
+        "limits": [
+          {"resource": "crew", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "demand", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "ask", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "power", "supply": {"exactCount": {"quantity": 1}}}
+        ],
+        "steps": [
+          {
+            "id": "invoice",
+            "at": 1,
+            "action": {"buy": {"ready": 4, "outputs": [{"id": "ore", "units": 2}]}},
+            "claims": [{"resource": "ask", "units": 2}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 700, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "refinery",
+            "at": 2,
+            "action": {"make": {"inputs": [{"id": "ore", "units": 2}], "outputs": [{"id": "fuel", "units": 2}], "ready": 3}},
+            "claims": [{"resource": "power", "units": 1}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 50, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "customers",
+            "at": 4,
+            "action": {"serve": {"units": 2, "inputs": [{"id": "fuel", "units": 2}]}},
+            "claims": [],
+            "cash": {"collections": 1000, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          }
+        ],
+        "observed": null
+      }
+    },
+    "expected": {
+      "report": {"verdict": "physicallyShort", "margin": null, "interimGap": null},
+      "includingSupport": null,
+      "supportedGap": null,
+      "service": "refuel",
+      "served": 2,
+      "growth": "unfunded",
+      "issues": [{"resource": "ore", "reason": "floor", "at": 2, "short": 2}],
+      "stock": [
+        {
+          "id": "ore",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 2,
+          "countDifference": null,
+          "useDifference": null
+        },
+        {
+          "id": "fuel",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 2,
+          "countDifference": null,
+          "useDifference": null
+        }
+      ],
+      "frontier": {"largestFunded": null, "upperBound": 1, "maximum": false, "alternatives": []}
+    }
+  },
+  {
+    "id": "funding-constructive-bound",
+    "input": {
+      "continuity": {
+        "service": "refuel",
+        "deadline": 5,
+        "baseline": 1,
+        "increment": 1,
+        "free": 750,
+        "stock": [
+          {"id": "ore", "unit": "ore", "opening": 0, "floor": 0, "target": 0},
+          {"id": "fuel", "unit": "fuel", "opening": 0, "floor": 0, "target": 0}
+        ],
+        "limits": [
+          {"resource": "crew", "supply": {"atLeast": {"quantity": 2}}},
+          {"resource": "demand", "supply": {"atLeast": {"quantity": 2}}},
+          {"resource": "ask", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "power", "supply": {"exactCount": {"quantity": 1}}}
+        ],
+        "steps": [
+          {
+            "id": "invoice",
+            "at": 1,
+            "action": {"buy": {"ready": 2, "outputs": [{"id": "ore", "units": 2}]}},
+            "claims": [{"resource": "ask", "units": 2}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 700, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "refinery",
+            "at": 2,
+            "action": {"make": {"inputs": [{"id": "ore", "units": 2}], "outputs": [{"id": "fuel", "units": 2}], "ready": 3}},
+            "claims": [{"resource": "power", "units": 1}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 50, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "customers",
+            "at": 4,
+            "action": {"serve": {"units": 2, "inputs": [{"id": "fuel", "units": 2}]}},
+            "claims": [],
+            "cash": {"collections": 1000, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          }
+        ],
+        "observed": null
+      }
+    },
+    "expected": {
+      "report": {"verdict": "selfMaintaining", "margin": 250, "interimGap": 0},
+      "includingSupport": 250,
+      "supportedGap": 0,
+      "service": "refuel",
+      "served": 2,
+      "growth": "funded",
+      "issues": [],
+      "stock": [
+        {
+          "id": "ore",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 2,
+          "countDifference": null,
+          "useDifference": null
+        },
+        {
+          "id": "fuel",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 2,
+          "countDifference": null,
+          "useDifference": null
+        }
+      ],
+      "frontier": {"largestFunded": 1, "upperBound": null, "maximum": false, "alternatives": []}
+    }
+  },
+  {
+    "id": "funding-partial-demand",
+    "input": {
+      "continuity": {
+        "service": "refuel",
+        "deadline": 5,
+        "baseline": 1,
+        "increment": 1,
+        "free": 750,
+        "stock": [
+          {"id": "ore", "unit": "ore", "opening": 0, "floor": 0, "target": 0},
+          {"id": "fuel", "unit": "fuel", "opening": 0, "floor": 0, "target": 0}
+        ],
+        "limits": [
+          {"resource": "crew", "supply": {"atLeast": {"quantity": 2}}},
+          {"resource": "demand", "supply": {"atLeast": {"quantity": 1}}},
+          {"resource": "ask", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "power", "supply": {"exactCount": {"quantity": 1}}}
+        ],
+        "steps": [
+          {
+            "id": "invoice",
+            "at": 1,
+            "action": {"buy": {"ready": 2, "outputs": [{"id": "ore", "units": 2}]}},
+            "claims": [{"resource": "ask", "units": 2}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 700, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "refinery",
+            "at": 2,
+            "action": {"make": {"inputs": [{"id": "ore", "units": 2}], "outputs": [{"id": "fuel", "units": 2}], "ready": 3}},
+            "claims": [{"resource": "power", "units": 1}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 50, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "customers",
+            "at": 4,
+            "action": {"serve": {"units": 2, "inputs": [{"id": "fuel", "units": 2}]}},
+            "claims": [],
+            "cash": {"collections": 1000, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          }
+        ],
+        "observed": null
+      }
+    },
+    "expected": {
+      "report": {"verdict": "unknown", "margin": null, "interimGap": null},
+      "includingSupport": null,
+      "supportedGap": null,
+      "service": "refuel",
+      "served": 2,
+      "growth": "unknown",
+      "issues": [{"resource": "demand", "reason": "uncertainCapacity", "at": 5, "short": null}],
+      "stock": [
+        {
+          "id": "ore",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 2,
+          "countDifference": null,
+          "useDifference": null
+        },
+        {
+          "id": "fuel",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 2,
+          "countDifference": null,
+          "useDifference": null
+        }
+      ],
+      "frontier": {"largestFunded": null, "upperBound": null, "maximum": false, "alternatives": []}
+    }
+  },
+  {
+    "id": "funding-independent-shortage",
+    "input": {
+      "continuity": {
+        "service": "refuel",
+        "deadline": 5,
+        "baseline": 1,
+        "increment": 1,
+        "free": 750,
+        "stock": [
+          {"id": "ore", "unit": "ore", "opening": 0, "floor": 0, "target": 0},
+          {"id": "fuel", "unit": "fuel", "opening": 0, "floor": 0, "target": 0}
+        ],
+        "limits": [
+          {"resource": "crew", "supply": {"exactCount": {"quantity": 1}}},
+          {"resource": "demand", "supply": {"atLeast": {"quantity": 1}}},
+          {"resource": "ask", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "power", "supply": {"exactCount": {"quantity": 1}}}
+        ],
+        "steps": [
+          {
+            "id": "invoice",
+            "at": 1,
+            "action": {"buy": {"ready": 2, "outputs": [{"id": "ore", "units": 2}]}},
+            "claims": [{"resource": "ask", "units": 2}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 700, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "refinery",
+            "at": 2,
+            "action": {"make": {"inputs": [{"id": "ore", "units": 2}], "outputs": [{"id": "fuel", "units": 2}], "ready": 3}},
+            "claims": [{"resource": "power", "units": 1}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 50, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "customers",
+            "at": 4,
+            "action": {"serve": {"units": 2, "inputs": [{"id": "fuel", "units": 2}]}},
+            "claims": [],
+            "cash": {"collections": 1000, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          }
+        ],
+        "observed": null
+      }
+    },
+    "expected": {
+      "report": {"verdict": "physicallyShort", "margin": null, "interimGap": null},
+      "includingSupport": null,
+      "supportedGap": null,
+      "service": "refuel",
+      "served": 2,
+      "growth": "unfunded",
+      "issues": [
+        {"resource": "crew", "reason": "capacity", "at": 5, "short": 1},
+        {"resource": "demand", "reason": "uncertainCapacity", "at": 5, "short": null}
+      ],
+      "stock": [
+        {
+          "id": "ore",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 2,
+          "countDifference": null,
+          "useDifference": null
+        },
+        {
+          "id": "fuel",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 2,
+          "countDifference": null,
+          "useDifference": null
+        }
+      ],
+      "frontier": {"largestFunded": null, "upperBound": 0, "maximum": false, "alternatives": []}
+    }
+  },
+  {
+    "id": "funding-bound-attained",
+    "input": {
+      "continuity": {
+        "service": "refuel",
+        "deadline": 5,
+        "baseline": 1,
+        "increment": 0,
+        "free": 200,
+        "stock": [{"id": "fuel", "unit": "fuel", "opening": 0, "floor": 0, "target": 0}],
+        "limits": [
+          {"resource": "crew", "supply": {"exactCount": {"quantity": 3}}},
+          {"resource": "demand", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "ask", "supply": {"exactCount": {"quantity": 2}}}
+        ],
+        "steps": [
+          {
+            "id": "invoice",
+            "at": 1,
+            "action": {"buy": {"ready": 2, "outputs": [{"id": "fuel", "units": 1}]}},
+            "claims": [{"resource": "ask", "units": 1}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 100, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "customers",
+            "at": 4,
+            "action": {"serve": {"units": 1, "inputs": [{"id": "fuel", "units": 1}]}},
+            "claims": [],
+            "cash": {"collections": 200, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          }
+        ],
+        "observed": null,
+        "alternatives": [
+          {
+            "id": "second",
+            "increment": 1,
+            "steps": [
+              {
+                "id": "invoice",
+                "at": 1,
+                "action": {"buy": {"ready": 2, "outputs": [{"id": "fuel", "units": 2}]}},
+                "claims": [{"resource": "ask", "units": 2}],
+                "cash": {"collections": 0, "recurring": 0, "replacement": 200, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+              },
+              {
+                "id": "customers",
+                "at": 4,
+                "action": {"serve": {"units": 2, "inputs": [{"id": "fuel", "units": 2}]}},
+                "claims": [],
+                "cash": {"collections": 200, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "expected": {
+      "report": {"verdict": "selfMaintaining", "margin": 100, "interimGap": 0},
+      "includingSupport": 100,
+      "supportedGap": 0,
+      "service": "refuel",
+      "served": 1,
+      "growth": "notRequested",
+      "issues": [],
+      "stock": [
+        {
+          "id": "fuel",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 1,
+          "countDifference": null,
+          "useDifference": null
+        }
+      ],
+      "frontier": {
+        "largestFunded": 1,
+        "upperBound": 1,
+        "maximum": true,
+        "alternatives": [
+          {
+            "id": "second",
+            "increment": 1,
+            "report": {"verdict": "selfMaintaining", "margin": 0, "interimGap": 0},
+            "issues": []
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "funding-moving-deadline",
+    "input": {
+      "continuity": {
+        "service": "refuel",
+        "deadline": 5,
+        "baseline": 1,
+        "increment": 0,
+        "free": 200,
+        "stock": [{"id": "fuel", "unit": "fuel", "opening": 0, "floor": 0, "target": 0}],
+        "limits": [
+          {"resource": "crew", "supply": {"exactCount": {"quantity": 3}}},
+          {"resource": "demand", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "ask", "supply": {"exactCount": {"quantity": 2}}}
+        ],
+        "steps": [
+          {
+            "id": "invoice",
+            "at": 1,
+            "action": {"buy": {"ready": 2, "outputs": [{"id": "fuel", "units": 1}]}},
+            "claims": [{"resource": "ask", "units": 1}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 100, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "customers",
+            "at": 4,
+            "action": {"serve": {"units": 1, "inputs": [{"id": "fuel", "units": 1}]}},
+            "claims": [],
+            "cash": {"collections": 200, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "cutoff",
+            "at": 4,
+            "action": {"due": 1},
+            "claims": [],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          }
+        ],
+        "observed": null,
+        "alternatives": [
+          {
+            "id": "second",
+            "increment": 1,
+            "steps": [
+              {
+                "id": "invoice",
+                "at": 1,
+                "action": {"buy": {"ready": 2, "outputs": [{"id": "fuel", "units": 2}]}},
+                "claims": [{"resource": "ask", "units": 2}],
+                "cash": {"collections": 0, "recurring": 0, "replacement": 200, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+              },
+              {
+                "id": "customers",
+                "at": 4,
+                "action": {"serve": {"units": 2, "inputs": [{"id": "fuel", "units": 2}]}},
+                "claims": [],
+                "cash": {"collections": 200, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "reject": true
+  },
+  {
+    "id": "funding-late-support",
+    "input": {
+      "continuity": {
+        "service": "refuel",
+        "deadline": 5,
+        "baseline": 1,
+        "increment": 0,
+        "free": 0,
+        "stock": [{"id": "fuel", "unit": "fuel", "opening": 0, "floor": 0, "target": 0}],
+        "limits": [
+          {"resource": "crew", "supply": {"exactCount": {"quantity": 3}}},
+          {"resource": "demand", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "ask", "supply": {"exactCount": {"quantity": 2}}}
+        ],
+        "steps": [
+          {
+            "id": "invoice",
+            "at": 1,
+            "action": {"buy": {"ready": 2, "outputs": [{"id": "fuel", "units": 1}]}},
+            "claims": [{"resource": "ask", "units": 1}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 9000, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "customers",
+            "at": 4,
+            "action": {"serve": {"units": 1, "inputs": [{"id": "fuel", "units": 1}]}},
+            "claims": [],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "rescue",
+            "at": 5,
+            "action": {"cash": null},
+            "claims": [],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 10000}
+          }
+        ],
+        "observed": null
+      }
+    },
+    "expected": {
+      "report": {"verdict": "drawsCapital", "margin": -9000, "interimGap": 9000},
+      "includingSupport": 1000,
+      "supportedGap": 9000,
+      "service": "refuel",
+      "served": 1,
+      "growth": "notRequested",
+      "issues": [],
+      "stock": [
+        {
+          "id": "fuel",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 1,
+          "countDifference": null,
+          "useDifference": null
+        }
+      ],
+      "frontier": {"largestFunded": null, "upperBound": 1, "maximum": false, "alternatives": []}
+    }
+  },
+  {
+    "id": "funding-in-transit",
+    "input": {
+      "continuity": {
+        "service": "refuel",
+        "deadline": 5,
+        "baseline": 1,
+        "increment": 0,
+        "free": 0,
+        "stock": [
+          {"id": "depot", "unit": "fuel", "opening": 1, "floor": 0, "target": 1},
+          {"id": "tank", "unit": "fuel", "opening": 0, "floor": 0, "target": 0}
+        ],
+        "limits": [
+          {"resource": "crew", "supply": {"exactCount": {"quantity": 3}}},
+          {"resource": "demand", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "hauler", "supply": {"exactCount": {"quantity": 1}}}
+        ],
+        "steps": [
+          {
+            "id": "shuttle",
+            "at": 1,
+            "action": {"move": {"from": "depot", "to": "tank", "units": 1, "ready": 6}},
+            "claims": [{"resource": "hauler", "units": 1}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "customers",
+            "at": 4,
+            "action": {"serve": {"units": 1, "inputs": [{"id": "tank", "units": 1}]}},
+            "claims": [],
+            "cash": {"collections": 1000, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          }
+        ],
+        "observed": null
+      }
+    },
+    "expected": {
+      "report": {"verdict": "physicallyShort", "margin": null, "interimGap": null},
+      "includingSupport": null,
+      "supportedGap": null,
+      "service": "refuel",
+      "served": 1,
+      "growth": "notRequested",
+      "issues": [
+        {"resource": "depot", "reason": "target", "at": 5, "short": 1},
+        {"resource": "tank", "reason": "floor", "at": 4, "short": 1},
+        {"resource": "tank", "reason": "target", "at": 5, "short": 1}
+      ],
+      "stock": [
+        {
+          "id": "depot",
+          "scheduledClosing": 0,
+          "pending": 0,
+          "inTransit": 0,
+          "scheduledUse": 0,
+          "countDifference": null,
+          "useDifference": null
+        },
+        {
+          "id": "tank",
+          "scheduledClosing": -1,
+          "pending": 1,
+          "inTransit": 1,
+          "scheduledUse": 1,
+          "countDifference": null,
+          "useDifference": null
+        }
+      ],
+      "frontier": {"largestFunded": null, "upperBound": 1, "maximum": false, "alternatives": []}
+    }
+  },
+  {
+    "id": "funding-changed-unit",
+    "input": {
+      "continuity": {
+        "service": "refuel",
+        "deadline": 5,
+        "baseline": 1,
+        "increment": 0,
+        "free": 0,
+        "stock": [
+          {"id": "depot", "unit": "fuel", "opening": 1, "floor": 0, "target": 1},
+          {"id": "tank", "unit": "water", "opening": 0, "floor": 0, "target": 0}
+        ],
+        "limits": [
+          {"resource": "crew", "supply": {"exactCount": {"quantity": 3}}},
+          {"resource": "demand", "supply": {"exactCount": {"quantity": 2}}},
+          {"resource": "hauler", "supply": {"exactCount": {"quantity": 1}}}
+        ],
+        "steps": [
+          {
+            "id": "shuttle",
+            "at": 1,
+            "action": {"move": {"from": "depot", "to": "tank", "units": 1, "ready": 6}},
+            "claims": [{"resource": "hauler", "units": 1}],
+            "cash": {"collections": 0, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          },
+          {
+            "id": "customers",
+            "at": 4,
+            "action": {"serve": {"units": 1, "inputs": [{"id": "tank", "units": 1}]}},
+            "claims": [],
+            "cash": {"collections": 1000, "recurring": 0, "replacement": 0, "mandatory": 0, "reserveIncrease": 0, "support": 0}
+          }
+        ],
+        "observed": null
+      }
+    },
+    "reject": true
+  }
+]

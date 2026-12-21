@@ -1,0 +1,10 @@
+[
+  {"id":"assignments-1","at":10,"observed":10,"admitted":11,"ref":"assignments-receipt-1","work":"haul","revision":1,"pilot":"ace","site":"port","action":{"assignPilot":{"assignment":"haul-ace-1"}}},
+  {"id":"assignments-2","at":11,"observed":11,"admitted":12,"ref":"assignments-receipt-2","work":"haul","revision":1,"pilot":"ace","site":"port","action":{"advanceWallet":{"assignment":"haul-ace-1","amount":1000}}},
+  {"id":"assignments-3","at":20,"observed":20,"admitted":21,"ref":"assignments-receipt-3","work":"haul","revision":1,"pilot":"ace","site":"port","action":{"recordDuty":{"assignment":"haul-ace-1","productiveMs":7,"idleMs":3,"tokens":900,"microUsd":120,"imputedCenti":23,"stipendCenti":40}}},
+  {"id":"assignments-4","at":22,"observed":22,"admitted":23,"ref":"assignments-receipt-4","work":"haul","revision":1,"pilot":"ace","site":"port","action":{"spendWallet":{"assignment":"haul-ace-1","amount":600,"purpose":"fee"}}},
+  {"id":"assignments-5","at":30,"observed":30,"admitted":31,"ref":"assignments-receipt-5","work":"haul","revision":1,"pilot":"ace","site":"port","action":{"recordDuty":{"assignment":"haul-ace-1","productiveMs":8,"idleMs":2,"tokens":500,"microUsd":80,"imputedCenti":12,"stipendCenti":60}}},
+  {"id":"assignments-6","at":30,"observed":30,"admitted":31,"ref":"assignments-receipt-6","work":"haul","revision":1,"pilot":"ace","site":"port","action":{"releasePilot":{"assignment":"haul-ace-1"}}},
+  {"id":"assignments-7","at":32,"observed":32,"admitted":33,"ref":"assignments-receipt-7","work":"haul","revision":1,"pilot":"ace","site":"port","action":{"settleStipend":{"assignment":"haul-ace-1","amount":60}}},
+  {"id":"assignments-8","at":33,"observed":33,"admitted":34,"ref":"assignments-receipt-8","work":"haul","revision":1,"pilot":"ace","site":"port","action":{"returnWallet":{"assignment":"haul-ace-1","amount":250}}}
+]
