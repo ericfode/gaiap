@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 202 |
+| settled | The text decides, and nothing else is missing | 203 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 41 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 44 |
 | refused | No rule, on purpose | 13 |
@@ -136,6 +136,7 @@ flowchart LR
 | R78 | How much does one service use up? | Implementer | An input of its own. Without it, the use that was observed | [501], [508] | settled, needs a format |
 | R79 | What are "usual losses" in a plan? | Implementer | Losses in at least two of the last three periods: at least their average, also in a quiet one | [503], [602] | settled |
 | R80 | The largest step of growth that can be paid needs a search | Implementer | One declared step is tested like the baseline | [505], [501] | settled |
+| R81 | How long is a cycle, and how much does one use? | Implementer | The baseline says it, else it is the period. Observed use is scaled to it and rounded up | [501], [508] | settled |
 
 ## The game does it, the standard did not
 
@@ -332,7 +333,7 @@ Every command of the public API description of 21 December 2026 was held against
 | O02 | Is everything written down? | Lender | Sums, counts and partners make holes harder, never impossible | [1109] | open |
 | O03 | Private payments and debts | Lender | No public file shows them | [1109] | open |
 | O04 | How does a real reset look? | Everybody | None has been announced. The rule for it was never used | [207] | open |
-| O05 | Do the public counters count what their names say? | Verifier | Each verdict names the premise. It needs calibration against known books | [1104] | open |
+| O05 | Do the public counters count what their names say? | Verifier | Each verdict names the premise. The counter of exchange sales rose by exactly the posted fills in 58 of 65 cases. For most others there is only the word of the makers | [1104] | open |
 | O06 | Are 7 days, one day and 1 % the right limits? | Everybody | They are judgment. Real books should tune them | [318], [206], [805] | open |
 | O07 | Sharing by units treats a crate of ore like a crate of gas | Reader of a margin | Fair only when nothing has a price. Volume or time may be better | [304] | open |
 

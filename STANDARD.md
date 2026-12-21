@@ -1244,7 +1244,7 @@ flowchart TD
 
 | Input | Fixed | Station example | If missing |
 |---|---|---|---|
-| Service or output to keep up per cycle | Before the period | 4 water services at Aurora | No schedule. The verdict is unknown |
+| Service or output to keep up per cycle, and how long a cycle is | Before the period | 4 water services at Aurora, one cycle per period | No schedule. The verdict is unknown. If only the length is missing, a cycle is the period |
 | What one service uses up | Before the period | 1 water | The use that was observed ([508]) |
 | Places and deadlines | Before the period | Aurora, before the next run | Unknown |
 | Floors for stock and cash | Before the period | 10 water, 100 cr | The opening amounts are the floors |
@@ -1425,7 +1425,7 @@ In the station example, four units break even at 52 ÷ 4 = **13 cr**. Funding a 
 **With no new supply, which stock runs out first, and when?**
 
 1. Full cycles left = usable stock ÷ use per cycle, rounded down.
-2. Use the higher of scheduled and observed use.
+2. Use the higher of scheduled and observed use. Observed use per cycle is units used × length of a cycle ÷ length of the period, rounded up.
 3. The smallest number decides. Name its item and place.
 4. A stock without a fresh count ([206]) or without a known use is unknown. It is never "enough".
 

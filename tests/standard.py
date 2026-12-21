@@ -838,7 +838,8 @@ class Examples(Text):
 
     def test_501_and_502_use_the_station(self):
         opening, used = 10, 4
-        self.row("501", "Service or output to keep up per cycle", "Before the period", f"{used} water services at Aurora", "No schedule. The verdict is unknown")
+        self.row("501", "Service or output to keep up per cycle, and how long a cycle is", "Before the period", f"{used} water services at Aurora, one cycle per period",
+                 "No schedule. The verdict is unknown. If only the length is missing, a cycle is the period")
         self.row("501", "What one service uses up", "Before the period", f"{used // used} water", "The use that was observed ([508])")
         self.row("501", "Floors for stock and cash", "Before the period", f"{opening} water, 100 cr", "The opening amounts are the floors")
         self.row("501", "Stock counted now", "At the close", f"{opening - used} water", "Unknown")
@@ -1051,6 +1052,9 @@ class Examples(Text):
         for name, units, use in (("Water", 6, 4), ("Fuel", 90, 20)):
             self.row("508", name, units, use, units // use)
         self.row("508", "Oxygen", "not counted", 5, "unknown")
+        self.has("508", "Observed use per cycle is units used × length of a cycle ÷ length of the period, rounded up.")
+        observed = lambda used, cycle, period: -(-used * cycle // period)
+        self.assertEqual([observed(4, 7, 7), observed(4, 1, 7), observed(15, 1, 7), observed(0, 1, 7)], [4, 1, 3, 0])
 
     def test_602_labels_are_earned(self):
         kinds = {"Ships lost": ([40, 0, 35], 55), "Insurance received": ([0, 0, 30], 25)}
