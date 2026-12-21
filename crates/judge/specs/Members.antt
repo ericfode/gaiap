@@ -1,0 +1,45 @@
+from Rattle.judge.specs.History use Explains, History, is_some
+from Rattle.judge.types use Always, Evidence, Never, Post, Presence, Row, Sight, Sometimes
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], cond, eqb, false, leb, true, ℕ, ◌∷◌, ◌≡◌
+
+abbrev pub sights_of : List Row → (who : ℕ) → List Sight
+sights_of [] _ = []
+sights_of (row ∷ rows) who = cond (eqb row.who who) row.sights (sights_of rows who)
+
+abbrev pub if_unseen : (was : Option ℕ) (complete : Bool) → Presence
+if_unseen None true = Never
+if_unseen None false = Sometimes
+if_unseen (Some _) _ = Sometimes
+
+abbrev pub if_seen : (last at : ℕ) (since was : Option ℕ) (complete : Bool) → Presence
+if_seen last at None was complete = cond (eqb at last) Never (if_unseen was complete)
+if_seen _ at (Some since) was complete = cond (leb since at) Always (if_unseen was complete)
+
+abbrev pub attending : (was : Option ℕ) → List Sight → (complete : Bool) (at : ℕ) → Presence
+attending was [] complete _ = if_unseen was complete
+attending was (sight ∷ sights) complete at =
+    cond (leb at sight.at) (if_seen sight.at at sight.since was complete) (attending sight.since sights complete at)
+
+abbrev pub present : Evidence → (who at : ℕ) → Presence
+present evidence who at = attending None (sights_of evidence.rows who) evidence.trust.roster_complete at
+
+abbrev pub presences : Evidence → List Post → List Presence
+presences _ [] = []
+presences evidence (post ∷ posts) = present evidence post.who post.at ∷ presences evidence posts
+
+abbrev pub Showing : Evidence → History → Type 0
+Showing evidence history = Explains evidence.metric evidence.period evidence.trust evidence.rows history
+
+abbrev pub member_at : (who at : ℕ) → History → Bool
+member_at who at history = is_some (history.member who at)
+
+abbrev pub Someone : Evidence → (who at : ℕ) → Bool → Type 0
+Someone evidence who at whether = (history : History) × Showing evidence history × (member_at who at history ≡ whether)
+
+abbrev pub Everyone : Evidence → (who at : ℕ) → Bool → Type 0
+Everyone evidence who at whether = (history : History) → Showing evidence history → member_at who at history ≡ whether
+
+abbrev pub Attends : Evidence → (who at : ℕ) → Presence → Type 0
+Attends evidence who at Always = Someone evidence who at true × Everyone evidence who at true
+Attends evidence who at Never = Someone evidence who at false × Everyone evidence who at false
+Attends evidence who at Sometimes = Someone evidence who at true × Someone evidence who at false

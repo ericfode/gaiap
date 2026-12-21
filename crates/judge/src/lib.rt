@@ -96,6 +96,9 @@ pub struct Trouble { pub who: u64, pub at: u64, pub flaw: Flaw }
 #[derive(Clone, Copy)]
 pub enum Verdict { Verified, Contradicted, Bounded, Undetermined, Conflict }
 
+#[derive(Clone, Copy)]
+pub enum Presence { Always, Sometimes, Never }
+
 #[derive(Drop)]
 pub struct Found { pub verdict: Verdict, pub range: Range, pub agrees: Option<Story>, pub differs: Option<Story> }
 
