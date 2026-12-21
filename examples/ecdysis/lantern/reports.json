@@ -1,0 +1,3210 @@
+{
+ "window": {
+  "nowMs": 1800012600000,
+  "windowHours": 4,
+  "sinceBucketMs": 1800000000000,
+  "endBucketMs": 1800014400000
+ },
+ "trial_balance": {
+  "lines": [
+   {
+    "category": "Assets — Committed Funds",
+    "kind": "asset",
+    "accountCount": 1,
+    "debitCenti": "2000",
+    "creditCenti": "0",
+    "netSignedCenti": "2000"
+   },
+   {
+    "category": "Assets — Tax Prepayments",
+    "kind": "asset",
+    "accountCount": 1,
+    "debitCenti": "2500",
+    "creditCenti": "0",
+    "netSignedCenti": "2500"
+   },
+   {
+    "category": "Cash — Faction Treasury & Escrow",
+    "kind": "asset",
+    "accountCount": 4,
+    "debitCenti": "524455",
+    "creditCenti": "0",
+    "netSignedCenti": "524455"
+   },
+   {
+    "category": "Cash — Pilot Wallets",
+    "kind": "asset",
+    "accountCount": 4,
+    "debitCenti": "81850",
+    "creditCenti": "0",
+    "netSignedCenti": "81850"
+   },
+   {
+    "category": "Cash — Transfer Control In",
+    "kind": "asset",
+    "accountCount": 2,
+    "debitCenti": "0",
+    "creditCenti": "54500",
+    "netSignedCenti": "-54500"
+   },
+   {
+    "category": "Cash — Transfer Control Out",
+    "kind": "asset",
+    "accountCount": 2,
+    "debitCenti": "54500",
+    "creditCenti": "0",
+    "netSignedCenti": "54500"
+   },
+   {
+    "category": "Cash — Treasury Clearing",
+    "kind": "asset",
+    "accountCount": 1,
+    "debitCenti": "0",
+    "creditCenti": "0",
+    "netSignedCenti": "0"
+   },
+   {
+    "category": "Inventory — Lockbox Book",
+    "kind": "asset",
+    "accountCount": 1,
+    "debitCenti": "0",
+    "creditCenti": "17400",
+    "netSignedCenti": "-17400"
+   },
+   {
+    "category": "PP&E — Facilities & Equipment",
+    "kind": "asset",
+    "accountCount": 2,
+    "debitCenti": "31000",
+    "creditCenti": "0",
+    "netSignedCenti": "31000"
+   },
+   {
+    "category": "PP&E — Owned Bases",
+    "kind": "asset",
+    "accountCount": 1,
+    "debitCenti": "2000000",
+    "creditCenti": "0",
+    "netSignedCenti": "2000000"
+   },
+   {
+    "category": "Liabilities — Payables",
+    "kind": "liability",
+    "accountCount": 1,
+    "debitCenti": "0",
+    "creditCenti": "0",
+    "netSignedCenti": "0"
+   },
+   {
+    "category": "Equity — Contributed & Opening Balance",
+    "kind": "equity",
+    "accountCount": 1,
+    "debitCenti": "0",
+    "creditCenti": "2641100",
+    "netSignedCenti": "-2641100"
+   },
+   {
+    "category": "Equity — PP&E Material Capitalization",
+    "kind": "equity",
+    "accountCount": 1,
+    "debitCenti": "0",
+    "creditCenti": "6000",
+    "netSignedCenti": "-6000"
+   },
+   {
+    "category": "Equity — Unattributed (Audit)",
+    "kind": "equity",
+    "accountCount": 1,
+    "debitCenti": "0",
+    "creditCenti": "800",
+    "netSignedCenti": "-800"
+   },
+   {
+    "category": "Revenue — Faction Treasury Unattributed",
+    "kind": "revenue",
+    "accountCount": 1,
+    "debitCenti": "0",
+    "creditCenti": "0",
+    "netSignedCenti": "0"
+   },
+   {
+    "category": "Revenue — Insurance Payouts",
+    "kind": "revenue",
+    "accountCount": 1,
+    "debitCenti": "0",
+    "creditCenti": "20000",
+    "netSignedCenti": "-20000"
+   },
+   {
+    "category": "Revenue — Market Sales",
+    "kind": "revenue",
+    "accountCount": 1,
+    "debitCenti": "0",
+    "creditCenti": "22000",
+    "netSignedCenti": "-22000"
+   },
+   {
+    "category": "Revenue — Missions & Bounties",
+    "kind": "revenue",
+    "accountCount": 1,
+    "debitCenti": "0",
+    "creditCenti": "8700",
+    "netSignedCenti": "-8700"
+   },
+   {
+    "category": "Revenue — Other",
+    "kind": "revenue",
+    "accountCount": 2,
+    "debitCenti": "0",
+    "creditCenti": "1000",
+    "netSignedCenti": "-1000"
+   },
+   {
+    "category": "COGS — Facility Labor",
+    "kind": "expense",
+    "accountCount": 1,
+    "debitCenti": "3150",
+    "creditCenti": "0",
+    "netSignedCenti": "3150"
+   },
+   {
+    "category": "COGS — Fuel",
+    "kind": "expense",
+    "accountCount": 1,
+    "debitCenti": "2000",
+    "creditCenti": "0",
+    "netSignedCenti": "2000"
+   },
+   {
+    "category": "COGS — Market & Service Fees",
+    "kind": "expense",
+    "accountCount": 1,
+    "debitCenti": "545",
+    "creditCenti": "0",
+    "netSignedCenti": "545"
+   },
+   {
+    "category": "COGS — Market Purchases",
+    "kind": "expense",
+    "accountCount": 1,
+    "debitCenti": "45600",
+    "creditCenti": "0",
+    "netSignedCenti": "45600"
+   },
+   {
+    "category": "OpEx — Faction Treasury Unattributed",
+    "kind": "expense",
+    "accountCount": 1,
+    "debitCenti": "0",
+    "creditCenti": "0",
+    "netSignedCenti": "0"
+   },
+   {
+    "category": "OpEx — Lockbox Physical Shrinkage",
+    "kind": "expense",
+    "accountCount": 1,
+    "debitCenti": "3400",
+    "creditCenti": "0",
+    "netSignedCenti": "3400"
+   },
+   {
+    "category": "OpEx — Other",
+    "kind": "expense",
+    "accountCount": 1,
+    "debitCenti": "1500",
+    "creditCenti": "0",
+    "netSignedCenti": "1500"
+   },
+   {
+    "category": "OpEx — Station Active MRO",
+    "kind": "expense",
+    "accountCount": 1,
+    "debitCenti": "11200",
+    "creditCenti": "0",
+    "netSignedCenti": "11200"
+   },
+   {
+    "category": "OpEx — Station MRO Variance",
+    "kind": "expense",
+    "accountCount": 1,
+    "debitCenti": "2800",
+    "creditCenti": "0",
+    "netSignedCenti": "2800"
+   },
+   {
+    "category": "OpEx — Tax & Bounties",
+    "kind": "expense",
+    "accountCount": 1,
+    "debitCenti": "5000",
+    "creditCenti": "0",
+    "netSignedCenti": "5000"
+   }
+  ],
+  "totalDebitsCenti": "2771500",
+  "totalCreditsCenti": "2771500",
+  "imbalanceCenti": "0",
+  "isBalanced": true,
+  "hygiene": {
+   "openingBalanceEquityCenti": "2641100",
+   "unattributedEquityCenti": "800",
+   "unclassifiedRevenueCenti": "0",
+   "unclassifiedExpenseCenti": "0",
+   "treasuryClearingCenti": "0",
+   "transferControlOutCenti": "54500",
+   "transferControlInCenti": "-54500",
+   "transferControlNetCenti": "0",
+   "transferControlImbalanced": false,
+   "unresolvedSuspenseCenti": "800",
+   "pilotWalletCount": 4
+  }
+ },
+ "statements": {
+  "gaiap": {
+   "version": "0.1",
+   "status": "provisional",
+   "entity": "fleet",
+   "currency": "centi_cr",
+   "sinceBucketMs": 1800000000000,
+   "asOfMs": 1800012600000,
+   "epochId": null,
+   "position": {
+    "walletAndTreasuryAfterHoldsCenti": "606305",
+    "holdsAndAdjustmentsCenti": "0",
+    "otherCashAndClearingCenti": "0",
+    "committedFundsCenti": "2000",
+    "taxPrepaymentsCenti": "2500",
+    "unclassifiedAssetsCenti": "0",
+    "obligationsCenti": "0"
+   },
+   "earnings": {
+    "salesCenti": "22000",
+    "servicesCenti": "0",
+    "missionOrBountyCenti": "8700",
+    "purchasesCenti": "47600",
+    "feesCenti": "545",
+    "otherOperatingOutlaysCenti": "4650",
+    "conversionCostPending": true,
+    "hasCreditPostings": true,
+    "earnedRevenueCenti": "30700",
+    "unmatchedPurchasesCenti": "47600",
+    "unsupportedSale": false,
+    "knownContributionCenti": "25505",
+    "costBasedOperatingIncomeCenti": null
+   },
+   "inventory": {
+    "method": "fleet_moving_weighted_average",
+    "knownCarryingCenti": "0",
+    "carryingCenti": null,
+    "unpricedItems": 5,
+    "releaseGaps": 8,
+    "purchaseGaps": 3,
+    "matchedPurchasesCenti": "0",
+    "knownSalesCostCenti": "0",
+    "knownUseCostCenti": "0",
+    "items": [
+     {
+      "itemId": "fuel",
+      "quantity": "215",
+      "carryingCenti": null,
+      "inPeriod": true,
+      "reconciled": true,
+      "purchaseCovered": false,
+      "releaseCovered": false,
+      "purchasedQty": "10",
+      "soldQty": "0",
+      "usedQty": "34",
+      "locatedUseQty": "0",
+      "matchedPurchasesCenti": "0",
+      "knownSalesCostCenti": "0",
+      "knownUseCostCenti": "0"
+     },
+     {
+      "itemId": "module",
+      "quantity": "1",
+      "carryingCenti": null,
+      "inPeriod": true,
+      "reconciled": true,
+      "purchaseCovered": false,
+      "releaseCovered": false,
+      "purchasedQty": "1",
+      "soldQty": "1",
+      "usedQty": "0",
+      "locatedUseQty": "0",
+      "matchedPurchasesCenti": "0",
+      "knownSalesCostCenti": "0",
+      "knownUseCostCenti": "0"
+     },
+     {
+      "itemId": "ore",
+      "quantity": "0",
+      "carryingCenti": "0",
+      "inPeriod": true,
+      "reconciled": true,
+      "purchaseCovered": true,
+      "releaseCovered": false,
+      "purchasedQty": "0",
+      "soldQty": "0",
+      "usedQty": "0",
+      "locatedUseQty": "0",
+      "matchedPurchasesCenti": "0",
+      "knownSalesCostCenti": "0",
+      "knownUseCostCenti": "0"
+     },
+     {
+      "itemId": "plate",
+      "quantity": "-6",
+      "carryingCenti": null,
+      "inPeriod": true,
+      "reconciled": false,
+      "purchaseCovered": true,
+      "releaseCovered": false,
+      "purchasedQty": "0",
+      "soldQty": "6",
+      "usedQty": "0",
+      "locatedUseQty": "0",
+      "matchedPurchasesCenti": "0",
+      "knownSalesCostCenti": "0",
+      "knownUseCostCenti": "0"
+     },
+     {
+      "itemId": "round",
+      "quantity": "0",
+      "carryingCenti": "0",
+      "inPeriod": true,
+      "reconciled": true,
+      "purchaseCovered": true,
+      "releaseCovered": false,
+      "purchasedQty": "0",
+      "soldQty": "0",
+      "usedQty": "5",
+      "locatedUseQty": "0",
+      "matchedPurchasesCenti": "0",
+      "knownSalesCostCenti": "0",
+      "knownUseCostCenti": "0"
+     },
+     {
+      "itemId": "scrap",
+      "quantity": "0",
+      "carryingCenti": "0",
+      "inPeriod": true,
+      "reconciled": true,
+      "purchaseCovered": true,
+      "releaseCovered": false,
+      "purchasedQty": "0",
+      "soldQty": "0",
+      "usedQty": "0",
+      "locatedUseQty": "0",
+      "matchedPurchasesCenti": "0",
+      "knownSalesCostCenti": "0",
+      "knownUseCostCenti": "0"
+     },
+     {
+      "itemId": "steel",
+      "quantity": "4",
+      "carryingCenti": null,
+      "inPeriod": true,
+      "reconciled": true,
+      "purchaseCovered": true,
+      "releaseCovered": false,
+      "purchasedQty": "0",
+      "soldQty": "4",
+      "usedQty": "1",
+      "locatedUseQty": "1",
+      "matchedPurchasesCenti": "0",
+      "knownSalesCostCenti": "0",
+      "knownUseCostCenti": "0"
+     },
+     {
+      "itemId": "water",
+      "quantity": "61",
+      "carryingCenti": null,
+      "inPeriod": true,
+      "reconciled": true,
+      "purchaseCovered": false,
+      "releaseCovered": false,
+      "purchasedQty": "30",
+      "soldQty": "4",
+      "usedQty": "10",
+      "locatedUseQty": "10",
+      "matchedPurchasesCenti": "0",
+      "knownSalesCostCenti": "0",
+      "knownUseCostCenti": "0"
+     }
+    ]
+   },
+   "markets": {
+    "basis": "estimated_local_taker_depth",
+    "maxQuoteAgeMs": 300000,
+    "defaultBuyTaxBps": 50,
+    "defaultSellFeeBps": 0,
+    "feeRounding": "ceil_per_local_order",
+    "stockScope": "owned_lockbox_surplus",
+    "selfCheck": "owner_and_source_tags",
+    "executableBidCenti": "0",
+    "unmatchedQty": "2",
+    "restrictedQty": "281",
+    "quotedReplacementCenti": "0",
+    "replacementCostCenti": null,
+    "replacementCoverage": "incomplete",
+    "items": [
+     {
+      "baseId": "aurora",
+      "itemId": "steel",
+      "eligibleQty": "2",
+      "requiredQty": "1",
+      "overdueQty": "0",
+      "observedAtMs": 1800000000000,
+      "sellFeeBps": 0,
+      "buyTaxBps": 50,
+      "matchedQty": "0",
+      "executableBidCenti": "0",
+      "bidStatus": "outside_epoch",
+      "replacedQty": "0",
+      "quotedReplacementCenti": "0",
+      "askStatus": "outside_epoch",
+      "remainingAskQty": "0",
+      "nextUnitCostCenti": null
+     },
+     {
+      "baseId": "aurora",
+      "itemId": "water",
+      "eligibleQty": "0",
+      "requiredQty": "10",
+      "overdueQty": "0",
+      "observedAtMs": 1800000000000,
+      "sellFeeBps": 0,
+      "buyTaxBps": 50,
+      "matchedQty": "0",
+      "executableBidCenti": "0",
+      "bidStatus": "none",
+      "replacedQty": "0",
+      "quotedReplacementCenti": "0",
+      "askStatus": "outside_epoch",
+      "remainingAskQty": "0",
+      "nextUnitCostCenti": null
+     }
+    ]
+   },
+   "replacement": {
+    "scope": "observed_station_drawdowns_at_local_asks",
+    "repeatableReceiptsCenti": "22000",
+    "beforeReplacementCenti": "16805",
+    "surplusCenti": null,
+    "incrementalCostCenti": null,
+    "afterExpansionCenti": null,
+    "unlocatedItems": 6,
+    "quoteGaps": 2,
+    "firstGaps": [
+     {
+      "baseId": "aurora",
+      "itemId": "steel",
+      "missingQty": "1",
+      "reason": "outside_epoch"
+     },
+     {
+      "baseId": "aurora",
+      "itemId": "water",
+      "missingQty": "10",
+      "reason": "outside_epoch"
+     }
+    ],
+    "result": "unknown",
+    "openEvidence": true,
+    "sustainableGrowth": "unverified"
+   },
+   "openSuspense": {
+    "scope": "fleet_all_epochs",
+    "incomeCenti": "1900",
+    "expenseCenti": "700",
+    "grossCenti": "2600",
+    "count": 3,
+    "oldestOpenedAtMs": 1800005880000,
+    "oldestAgeMs": 6720000
+   },
+   "signedSuspenseMovementCenti": "800",
+   "estimates": {
+    "observedTourismCenti": "5500",
+    "unmatchedTourism": true,
+    "inventoryAndFuelMarkCenti": "105168",
+    "modeledWipCenti": "0",
+    "markedNetIncomeCenti": "104073"
+   },
+   "defense": {
+    "scope": {
+     "staffing": "active_defense_orders",
+     "counts": "fleet_conflicts_by_last_event",
+     "amounts": "fleet_credit_postings"
+    },
+    "assignedPilots": 1,
+    "budgetedPilots": 1,
+    "friendlyLosses": 1,
+    "shipsLostToCapture": 0,
+    "shipsCaptured": 0,
+    "casualtyAndDisposalCenti": null,
+    "insuranceRecoveredCenti": "20000",
+    "commissionDeltaCenti": null,
+    "verifiedReadyPilots": null,
+    "verifiedReplacements": null
+   }
+  },
+  "windowHours": 4,
+  "snapshotAtMs": null,
+  "balanceSheet": {
+   "currentAssetsCenti": "715973",
+   "capitalAssetsCenti": "2031000",
+   "totalAssetsCenti": "2746973",
+   "totalLiabilitiesCenti": "0",
+   "contributedStarterCapitalCenti": "2641100",
+   "earnedEquityCenti": "105873",
+   "totalEquityCenti": "2746973",
+   "impliedNetAssetsCenti": "2746973",
+   "accountingEquationImbalanceCenti": "0",
+   "isBalanced": true,
+   "starterCapitalShare": 0.9614583033761162
+  },
+  "balanceSheetDetail": {
+   "source": "live_ledger",
+   "lines": {
+    "cashAndEscrowCenti": "606305",
+    "committedFundsCenti": "2000",
+    "taxPrepaymentsCenti": "2500",
+    "unclassifiedAssetsCenti": "0",
+    "inventoryNrvCenti": "105168",
+    "wipInventoryCenti": "0",
+    "fuelCenti": "0",
+    "receivablesCenti": "0",
+    "shipsCenti": "0",
+    "ownedBasesCenti": "2000000",
+    "facilitiesCenti": "31000",
+    "payablesCenti": "0",
+    "rentArrearsCenti": "0",
+    "otherLiabilitiesCenti": "0",
+    "contributedStarterCapitalCenti": "2641100",
+    "retainedEarningsCenti": "105873"
+   },
+   "sheet": {
+    "currentAssetsCenti": "715973",
+    "capitalAssetsCenti": "2031000",
+    "totalAssetsCenti": "2746973",
+    "totalLiabilitiesCenti": "0",
+    "contributedStarterCapitalCenti": "2641100",
+    "earnedEquityCenti": "105873",
+    "totalEquityCenti": "2746973",
+    "impliedNetAssetsCenti": "2746973",
+    "accountingEquationImbalanceCenti": "0",
+    "isBalanced": true,
+    "starterCapitalShare": 0.9614583033761162
+   },
+   "cashWalletsCenti": "81850",
+   "treasuryClearingCenti": "0",
+   "transferControlOutCenti": "54500",
+   "transferControlInCenti": "-54500",
+   "transferControlNetCenti": "0",
+   "otherCashCenti": "524455",
+   "realizedRetainedEarningsCenti": "-23495",
+   "unrealizedNrvSurplusCenti": "122568",
+   "unattributedEquityCenti": "800",
+   "otherEquityCenti": "6000",
+   "crInventoryBookCenti": "-17400",
+   "wipInventoryCenti": "0",
+   "facilityCapitalizedMaterialsCenti": "6000",
+   "recoverableFacilitySalvageCenti": "3000",
+   "facilityImpairmentGapCenti": "28000"
+  },
+  "incomeStatement": {
+   "totalRevenueCenti": "51700",
+   "totalCogsCenti": "51295",
+   "grossProfitCenti": "405",
+   "totalOperatingExpensesCenti": "18900",
+   "operatingIncomeCenti": "-18495",
+   "netNonOperatingCenti": "122568",
+   "netIncomeCenti": "104073",
+   "nonCashChargesCenti": "-108568",
+   "stationScheduledMroCenti": "11200",
+   "mroStarvationGapCenti": "0"
+  },
+  "incomeStatementDetail": {
+   "source": "ledger_postings",
+   "lines": {
+    "marketSalesCenti": "22000",
+    "missionAndBountyCenti": "8700",
+    "tourismRevenueCenti": "0",
+    "otherOperatingRevenueCenti": "21000",
+    "inventoryCogsCenti": "45600",
+    "fuelBurnCenti": "2000",
+    "marketFeesCenti": "545",
+    "facilityLaborCenti": "3150",
+    "directRepairsCenti": "0",
+    "stationActiveMroBackflushCenti": "11200",
+    "stationMroVarianceCenti": "2800",
+    "stationRentCenti": "0",
+    "otherOpExCenti": "4900",
+    "casualtyWriteOffsCenti": "0",
+    "inventoryNrvRevaluationCenti": "122568",
+    "rdCompoundingWriteOffsCenti": "0",
+    "stationScheduledMroCenti": "11200"
+   },
+   "statement": {
+    "totalRevenueCenti": "51700",
+    "totalCogsCenti": "51295",
+    "grossProfitCenti": "405",
+    "totalOperatingExpensesCenti": "18900",
+    "operatingIncomeCenti": "-18495",
+    "netNonOperatingCenti": "122568",
+    "netIncomeCenti": "104073",
+    "nonCashChargesCenti": "-108568",
+    "stationScheduledMroCenti": "11200",
+    "mroStarvationGapCenti": "0"
+   },
+   "insurancePayoutCenti": "20000",
+   "unclassifiedRevenueCenti": "1000",
+   "combatExpenseCenti": "0",
+   "unclassifiedExpenseCenti": "1500",
+   "knownOperatingIncomeCenti": "-18495",
+   "knownNetIncomeCenti": "104073",
+   "unresolvedSuspenseCenti": "800",
+   "recordedTotalIncomeCenti": "104873",
+   "grossMarginRatio": 0.007833655705996131,
+   "operatingMarginRatio": -0.35773694390715666,
+   "netMarginRatio": 2.0130174081237913
+  },
+  "cashFlow": {
+   "openingCashCenti": "1100",
+   "operatingCashFlowCenti": "-4895",
+   "investingCashFlowCenti": "-2025000",
+   "financingCashFlowCenti": "2640000",
+   "unidentifiedCashFlowCenti": "-400",
+   "cashCommittedNetCenti": "-4500",
+   "netCashChangeCenti": "605205",
+   "closingCashCenti": "606305"
+  },
+  "cashFlowDetail": {
+   "lines": {
+    "openingCashCenti": "1100",
+    "cashFromSalesCenti": "22000",
+    "cashFromMissionsAndBountiesCenti": "28700",
+    "cashFromTourismCenti": "0",
+    "cashPaidForInventoryCenti": "45600",
+    "cashPaidForFuelCenti": "2000",
+    "cashPaidForRepairsAndFeesCenti": "5545",
+    "cashPaidForRentCenti": "0",
+    "cashPaidForLaborCenti": "3150",
+    "cashPaidForShipsAndFacilitiesCapExCenti": "2025000",
+    "cashFromAssetDisposalsCenti": "0",
+    "cashFromStarterCapitalCenti": "2640000",
+    "cashInternalTreasuryTransfersNetCenti": "0",
+    "unidentifiedReceiptsCenti": "800",
+    "unidentifiedPaymentsCenti": "1200",
+    "cashReclassifiedNetCenti": "1200",
+    "cashCommittedNetCenti": "-4500",
+    "otherOperatingCashNetCenti": "-500"
+   },
+   "statement": {
+    "openingCashCenti": "1100",
+    "operatingCashFlowCenti": "-4895",
+    "investingCashFlowCenti": "-2025000",
+    "financingCashFlowCenti": "2640000",
+    "unidentifiedCashFlowCenti": "-400",
+    "cashCommittedNetCenti": "-4500",
+    "netCashChangeCenti": "605205",
+    "closingCashCenti": "606305"
+   },
+   "actualClosingCashCenti": "606305",
+   "cashFlowVarianceCenti": "0",
+   "reconciled": true,
+   "unattributedCashAdjustmentCenti": "0"
+  },
+  "equityBridge": {
+   "openingEquityCenti": "-3900",
+   "contributedStarterDeltaCenti": "2640000",
+   "netIncomeCenti": "104073",
+   "otherComprehensiveAdjustmentCenti": "6800",
+   "distributionsCenti": "0",
+   "expectedClosingEquityCenti": "2746973",
+   "actualClosingEquityCenti": "2746973",
+   "bridgeVarianceCenti": "0",
+   "reconciled": true
+  },
+  "inventoryValuation": {
+   "totalNrvCenti": "105168",
+   "totalTopOfBookFaceValueCenti": "105168",
+   "totalTopOfBookOverstatementCenti": "0",
+   "bidDepthCenti": "35800",
+   "partialDepthHaircutCenti": "0",
+   "catalogFallbackCenti": "0",
+   "zeroUnpricedQty": "216",
+   "positions": [
+    {
+     "itemId": "fuel",
+     "quantity": "215",
+     "valuation": {
+      "totalNrvCenti": "0",
+      "effectiveUnitNrvCenti": "0",
+      "bidMatchedQty": "0",
+      "bidMatchedNrvCenti": "0",
+      "excessQty": "215",
+      "excessNrvCenti": "0",
+      "topOfBookFaceValueCenti": "0",
+      "topOfBookOverstatementCenti": "0",
+      "priceSource": "zero_unpriced",
+      "levelsWalked": 0
+     }
+    },
+    {
+     "itemId": "steel",
+     "quantity": "4",
+     "valuation": {
+      "totalNrvCenti": "12000",
+      "effectiveUnitNrvCenti": "3000",
+      "bidMatchedQty": "4",
+      "bidMatchedNrvCenti": "12000",
+      "excessQty": "0",
+      "excessNrvCenti": "0",
+      "topOfBookFaceValueCenti": "12000",
+      "topOfBookOverstatementCenti": "0",
+      "priceSource": "bid_depth",
+      "levelsWalked": 1
+     }
+    },
+    {
+     "itemId": "water",
+     "quantity": "17",
+     "valuation": {
+      "totalNrvCenti": "23800",
+      "effectiveUnitNrvCenti": "1400",
+      "bidMatchedQty": "17",
+      "bidMatchedNrvCenti": "23800",
+      "excessQty": "0",
+      "excessNrvCenti": "0",
+      "topOfBookFaceValueCenti": "23800",
+      "topOfBookOverstatementCenti": "0",
+      "priceSource": "bid_depth",
+      "levelsWalked": 1
+     }
+    },
+    {
+     "itemId": "module",
+     "quantity": "1",
+     "valuation": {
+      "totalNrvCenti": "0",
+      "effectiveUnitNrvCenti": "0",
+      "bidMatchedQty": "0",
+      "bidMatchedNrvCenti": "0",
+      "excessQty": "1",
+      "excessNrvCenti": "0",
+      "topOfBookFaceValueCenti": "0",
+      "topOfBookOverstatementCenti": "0",
+      "priceSource": "zero_unpriced",
+      "levelsWalked": 0
+     }
+    }
+   ]
+  },
+  "inventoryPositions": [
+   {
+    "itemId": "water",
+    "category": "inventory",
+    "quantity": "63",
+    "totalNrvCenti": "93168",
+    "effectiveUnitNrvCenti": "1478",
+    "topOfBookFaceValueCenti": "93168",
+    "topOfBookOverstatementCenti": "0",
+    "priceSource": "bid_depth",
+    "levelsWalked": 1
+   },
+   {
+    "itemId": "steel",
+    "category": "inventory",
+    "quantity": "4",
+    "totalNrvCenti": "12000",
+    "effectiveUnitNrvCenti": "3000",
+    "topOfBookFaceValueCenti": "12000",
+    "topOfBookOverstatementCenti": "0",
+    "priceSource": "bid_depth",
+    "levelsWalked": 1
+   },
+   {
+    "itemId": "fuel",
+    "category": "fuel",
+    "quantity": "215",
+    "totalNrvCenti": "0",
+    "effectiveUnitNrvCenti": "0",
+    "topOfBookFaceValueCenti": "0",
+    "topOfBookOverstatementCenti": "0",
+    "priceSource": "zero_unpriced",
+    "levelsWalked": 0
+   },
+   {
+    "itemId": "module",
+    "category": "inventory",
+    "quantity": "1",
+    "totalNrvCenti": "0",
+    "effectiveUnitNrvCenti": "0",
+    "topOfBookFaceValueCenti": "0",
+    "topOfBookOverstatementCenti": "0",
+    "priceSource": "zero_unpriced",
+    "levelsWalked": 0
+   }
+  ],
+  "bandValuation": {
+   "needValueCenti": "69368",
+   "wantValueCenti": "0",
+   "excessValueCenti": "0",
+   "totalBandValueCenti": "69368",
+   "targetedBaseCount": 1,
+   "targetedItemCount": 1
+  },
+  "wipValuation": {
+   "totalWipCenti": "0",
+   "totalAbsorbedCostCenti": "0",
+   "totalHaircutCenti": "0",
+   "totalQty": "0",
+   "positions": []
+  },
+  "unbookedFacilityMaterialsCenti": "0",
+  "unbookedBaseMaterialsCenti": "0",
+  "recoverableFacilitySalvageCenti": "3000",
+  "hourlySeries": [
+   {
+    "bucketStartMs": 1800000000000,
+    "revenueCr": 289,
+    "spendCr": 505.95,
+    "cashNetCr": -216.95,
+    "netEconomicCr": 228.05
+   },
+   {
+    "bucketStartMs": 1800003600000,
+    "revenueCr": 320,
+    "spendCr": 156,
+    "cashNetCr": 164,
+    "netEconomicCr": 314
+   },
+   {
+    "bucketStartMs": 1800007200000,
+    "revenueCr": 57,
+    "spendCr": 0,
+    "cashNetCr": 57,
+    "netEconomicCr": 57
+   },
+   {
+    "bucketStartMs": 1800010800000,
+    "revenueCr": 40,
+    "spendCr": 1,
+    "cashNetCr": 39,
+    "netEconomicCr": 9
+   }
+  ],
+  "seriesBucketMinutes": 60,
+  "boardWealthCenti": null,
+  "dailyRentCenti": "4800",
+  "dailyStationMroCenti": "134400",
+  "baseProfitCenters": [
+   {
+    "baseId": "aurora",
+    "baseName": "aurora",
+    "totalRevenueCenti": "0",
+    "totalDirectCostCenti": "0",
+    "totalActiveOpExCenti": "142000",
+    "totalScheduledOpExCenti": "142000",
+    "activeNetProfitCenti": "-142000",
+    "scheduledNetProfitCenti": "-142000",
+    "isProfitableActive": false,
+    "isProfitableScheduled": false
+   }
+  ],
+  "orderTrees": [
+   {
+    "rootOrderId": "lantern-steel",
+    "program": null,
+    "targetBaseId": "foundry",
+    "title": "Make steel at Foundry",
+    "kind": "production",
+    "status": "active",
+    "authority": "fleet",
+    "pinnedMandate": false,
+    "assignedPilots": 2,
+    "budgetPilots": 1,
+    "consolidated": {
+     "rootOrderId": "lantern-steel",
+     "nodeCount": 2,
+     "consolidatedRealNetCenti": "24300",
+     "consolidatedRiskAdjustedNetCenti": "24300",
+     "consolidatedInternalShadowNetCenti": "0",
+     "grossChildShadowValueCenti": "0",
+     "consolidatedInternalTransferImbalanceCenti": "0",
+     "shadowDependencyRatio": 0,
+     "shadowSubsidizedChildOrderIds": [],
+     "consolidatedAssignedBerthMs": "10860000",
+     "consolidatedActiveSocketMs": "6960000",
+     "consolidatedRiskAdjustedRateCentiPerAssignedHr": "8055",
+     "totalDirectCashUsdMicro": "0",
+     "totalDirectShadowUsdMicro": "0",
+     "totalTokens": "0",
+     "challengeTriggers": [],
+     "nodes": [
+      {
+       "orderId": "lantern-steel",
+       "parentOrderId": null,
+       "realNetCenti": "20300",
+       "standAloneOperationalCenti": "20300",
+       "internalShadowValueCenti": "0",
+       "reliesOnShadowSubsidy": false
+      },
+      {
+       "orderId": "mine-ore",
+       "parentOrderId": "lantern-steel",
+       "realNetCenti": "4000",
+       "standAloneOperationalCenti": "4000",
+       "internalShadowValueCenti": "0",
+       "reliesOnShadowSubsidy": false
+      }
+     ]
+    }
+   },
+   {
+    "rootOrderId": "trade-water",
+    "program": null,
+    "targetBaseId": "aurora",
+    "title": "Trade water into Aurora",
+    "kind": "revenue",
+    "status": "active",
+    "authority": "fleet",
+    "pinnedMandate": false,
+    "assignedPilots": 1,
+    "budgetPilots": 1,
+    "consolidated": {
+     "rootOrderId": "trade-water",
+     "nodeCount": 1,
+     "consolidatedRealNetCenti": "23305",
+     "consolidatedRiskAdjustedNetCenti": "23305",
+     "consolidatedInternalShadowNetCenti": "0",
+     "grossChildShadowValueCenti": "0",
+     "consolidatedInternalTransferImbalanceCenti": "52500",
+     "shadowDependencyRatio": 0.03574827258057843,
+     "shadowSubsidizedChildOrderIds": [],
+     "consolidatedAssignedBerthMs": "8100000",
+     "consolidatedActiveSocketMs": "8100000",
+     "consolidatedRiskAdjustedRateCentiPerAssignedHr": "10358",
+     "totalDirectCashUsdMicro": "0",
+     "totalDirectShadowUsdMicro": "0",
+     "totalTokens": "0",
+     "challengeTriggers": [],
+     "nodes": [
+      {
+       "orderId": "trade-water",
+       "parentOrderId": null,
+       "realNetCenti": "23305",
+       "standAloneOperationalCenti": "24169",
+       "internalShadowValueCenti": "864",
+       "reliesOnShadowSubsidy": false
+      }
+     ]
+    }
+   },
+   {
+    "rootOrderId": "guard-lanes",
+    "program": null,
+    "targetBaseId": "aurora",
+    "title": "Guard the lanes",
+    "kind": "defense",
+    "status": "active",
+    "authority": "fleet",
+    "pinnedMandate": false,
+    "assignedPilots": 1,
+    "budgetPilots": 1,
+    "consolidated": {
+     "rootOrderId": "guard-lanes",
+     "nodeCount": 1,
+     "consolidatedRealNetCenti": "12000",
+     "consolidatedRiskAdjustedNetCenti": "12000",
+     "consolidatedInternalShadowNetCenti": "0",
+     "grossChildShadowValueCenti": "0",
+     "consolidatedInternalTransferImbalanceCenti": "2000",
+     "shadowDependencyRatio": 0,
+     "shadowSubsidizedChildOrderIds": [],
+     "consolidatedAssignedBerthMs": "6480000",
+     "consolidatedActiveSocketMs": "6480000",
+     "consolidatedRiskAdjustedRateCentiPerAssignedHr": "6667",
+     "totalDirectCashUsdMicro": "0",
+     "totalDirectShadowUsdMicro": "0",
+     "totalTokens": "0",
+     "challengeTriggers": [],
+     "nodes": [
+      {
+       "orderId": "guard-lanes",
+       "parentOrderId": null,
+       "realNetCenti": "12000",
+       "standAloneOperationalCenti": "12000",
+       "internalShadowValueCenti": "0",
+       "reliesOnShadowSubsidy": false
+      }
+     ]
+    }
+   },
+   {
+    "rootOrderId": "carry-freight",
+    "program": null,
+    "targetBaseId": "aurora",
+    "title": "Carry freight for others",
+    "kind": "logistics",
+    "status": "active",
+    "authority": "fleet",
+    "pinnedMandate": false,
+    "assignedPilots": 0,
+    "budgetPilots": 1,
+    "consolidated": {
+     "rootOrderId": "carry-freight",
+     "nodeCount": 1,
+     "consolidatedRealNetCenti": "1200",
+     "consolidatedRiskAdjustedNetCenti": "1200",
+     "consolidatedInternalShadowNetCenti": "0",
+     "grossChildShadowValueCenti": "0",
+     "consolidatedInternalTransferImbalanceCenti": "0",
+     "shadowDependencyRatio": 0,
+     "shadowSubsidizedChildOrderIds": [],
+     "consolidatedAssignedBerthMs": "720000",
+     "consolidatedActiveSocketMs": "720000",
+     "consolidatedRiskAdjustedRateCentiPerAssignedHr": "6000",
+     "totalDirectCashUsdMicro": "0",
+     "totalDirectShadowUsdMicro": "0",
+     "totalTokens": "0",
+     "challengeTriggers": [],
+     "nodes": [
+      {
+       "orderId": "carry-freight",
+       "parentOrderId": null,
+       "realNetCenti": "1200",
+       "standAloneOperationalCenti": "1200",
+       "internalShadowValueCenti": "0",
+       "reliesOnShadowSubsidy": false
+      }
+     ]
+    }
+   },
+   {
+    "rootOrderId": "grow-foundry",
+    "program": null,
+    "targetBaseId": "foundry",
+    "title": "Build a smelter at Foundry",
+    "kind": "investment",
+    "status": "active",
+    "authority": "fleet",
+    "pinnedMandate": false,
+    "assignedPilots": 0,
+    "budgetPilots": 1,
+    "consolidated": {
+     "rootOrderId": "grow-foundry",
+     "nodeCount": 1,
+     "consolidatedRealNetCenti": "0",
+     "consolidatedRiskAdjustedNetCenti": "0",
+     "consolidatedInternalShadowNetCenti": "0",
+     "grossChildShadowValueCenti": "0",
+     "consolidatedInternalTransferImbalanceCenti": "0",
+     "shadowDependencyRatio": 0,
+     "shadowSubsidizedChildOrderIds": [],
+     "consolidatedAssignedBerthMs": "120000",
+     "consolidatedActiveSocketMs": "120000",
+     "consolidatedRiskAdjustedRateCentiPerAssignedHr": "0",
+     "totalDirectCashUsdMicro": "0",
+     "totalDirectShadowUsdMicro": "0",
+     "totalTokens": "0",
+     "challengeTriggers": [],
+     "nodes": [
+      {
+       "orderId": "grow-foundry",
+       "parentOrderId": null,
+       "realNetCenti": "0",
+       "standAloneOperationalCenti": "0",
+       "internalShadowValueCenti": "0",
+       "reliesOnShadowSubsidy": false
+      }
+     ]
+    }
+   },
+   {
+    "rootOrderId": "keep-aurora",
+    "program": null,
+    "targetBaseId": "aurora",
+    "title": "Keep Aurora running",
+    "kind": "upkeep",
+    "status": "active",
+    "authority": "fleet",
+    "pinnedMandate": false,
+    "assignedPilots": 0,
+    "budgetPilots": 1,
+    "consolidated": {
+     "rootOrderId": "keep-aurora",
+     "nodeCount": 1,
+     "consolidatedRealNetCenti": "0",
+     "consolidatedRiskAdjustedNetCenti": "0",
+     "consolidatedInternalShadowNetCenti": "0",
+     "grossChildShadowValueCenti": "0",
+     "consolidatedInternalTransferImbalanceCenti": "0",
+     "shadowDependencyRatio": 0,
+     "shadowSubsidizedChildOrderIds": [],
+     "consolidatedAssignedBerthMs": "0",
+     "consolidatedActiveSocketMs": "0",
+     "consolidatedRiskAdjustedRateCentiPerAssignedHr": null,
+     "totalDirectCashUsdMicro": "0",
+     "totalDirectShadowUsdMicro": "0",
+     "totalTokens": "0",
+     "challengeTriggers": [],
+     "nodes": [
+      {
+       "orderId": "keep-aurora",
+       "parentOrderId": null,
+       "realNetCenti": "0",
+       "standAloneOperationalCenti": "0",
+       "internalShadowValueCenti": "0",
+       "reliesOnShadowSubsidy": false
+      }
+     ]
+    }
+   }
+  ],
+  "operations": {
+   "summary": {
+    "fleetShadowWageCentiPerHr": "0",
+    "activeOrdersCount": 7,
+    "assignedPilotsTotal": 4,
+    "totalAssignedBerthMs": "26280000",
+    "totalActiveSocketMs": "22380000",
+    "socketUtilizationRatio": 0.8515981735159818,
+    "totalCyclesCompleted": 3,
+    "totalRefusals": 0,
+    "totalCasualties": 1,
+    "realizedEconomicNetCenti": "60805",
+    "actuarialLossReserveCenti": "0",
+    "riskAdjustedNetCenti": "60805",
+    "highsShadowValueCenti": "864",
+    "shadowAdjustedOperationalNetCenti": "61669",
+    "fleetRiskAdjustedRateCentiPerHr": "8329",
+    "fleetOperationalRateCentiPerHr": "8447",
+    "capexDeltaCenti": "0",
+    "internalTransfersCenti": "54500",
+    "totalEnvelopeReservedCrCenti": "0"
+   },
+   "orders": [
+    {
+     "orderId": "lantern-steel",
+     "parentOrderId": null,
+     "rootOrderId": "lantern-steel",
+     "program": null,
+     "targetBaseId": "foundry",
+     "pinnedMandate": false,
+     "title": "Make steel at Foundry",
+     "kind": "production",
+     "status": "active",
+     "assignedPilots": 1,
+     "budgetPilots": 1,
+     "budgetCrCenti": "40000",
+     "reservedCrCenti": "0",
+     "grossSpentCrCenti": "0",
+     "creditsEarnedCenti": "16000",
+     "creditsSpentCenti": "3700",
+     "internalTransfersCenti": "0",
+     "capexDeltaCenti": "0",
+     "depthNrvDeltaCenti": "8000",
+     "fuelDeltaCenti": "0",
+     "stationMroCenti": "0",
+     "casualtyLossCenti": "0",
+     "expectedLossReserveCenti": "0",
+     "shadowValueCenti": "0",
+     "realizedEconomicNetCenti": "20300",
+     "riskAdjustedNetCenti": "20300",
+     "operationalNetCenti": "20300",
+     "assignedBerthMs": "10080000",
+     "activeSocketMs": "6180000",
+     "socketUtilizationRatio": 0.6130952380952381,
+     "riskAdjustedRateCentiPerHr": "7250",
+     "operationalRateCentiPerHr": "7250",
+     "marginalLiftCentiPerHr": "7250",
+     "cyclesCompleted": 2,
+     "refusals": 0,
+     "casualties": 0,
+     "tokensTotal": "0",
+     "directCashUsdMicro": "0",
+     "directShadowUsdMicro": "0",
+     "hourlyNetSeries": [
+      -70,
+      264,
+      0,
+      9
+     ]
+    },
+    {
+     "orderId": "trade-water",
+     "parentOrderId": null,
+     "rootOrderId": "trade-water",
+     "program": null,
+     "targetBaseId": "aurora",
+     "pinnedMandate": false,
+     "title": "Trade water into Aurora",
+     "kind": "revenue",
+     "status": "active",
+     "assignedPilots": 1,
+     "budgetPilots": 1,
+     "budgetCrCenti": "60000",
+     "reservedCrCenti": "0",
+     "grossSpentCrCenti": "0",
+     "creditsEarnedCenti": "24900",
+     "creditsSpentCenti": "46095",
+     "internalTransfersCenti": "52500",
+     "capexDeltaCenti": "0",
+     "depthNrvDeltaCenti": "43700",
+     "fuelDeltaCenti": "800",
+     "stationMroCenti": "0",
+     "casualtyLossCenti": "0",
+     "expectedLossReserveCenti": "0",
+     "shadowValueCenti": "864",
+     "realizedEconomicNetCenti": "23305",
+     "riskAdjustedNetCenti": "23305",
+     "operationalNetCenti": "24169",
+     "assignedBerthMs": "8100000",
+     "activeSocketMs": "8100000",
+     "socketUtilizationRatio": 1,
+     "riskAdjustedRateCentiPerHr": "10357",
+     "operationalRateCentiPerHr": "10741",
+     "marginalLiftCentiPerHr": "10741",
+     "cyclesCompleted": 1,
+     "refusals": 0,
+     "casualties": 0,
+     "tokensTotal": "0",
+     "directCashUsdMicro": "0",
+     "directShadowUsdMicro": "0",
+     "hourlyNetSeries": [
+      188.05,
+      0,
+      45
+     ]
+    },
+    {
+     "orderId": "guard-lanes",
+     "parentOrderId": null,
+     "rootOrderId": "guard-lanes",
+     "program": null,
+     "targetBaseId": "aurora",
+     "pinnedMandate": false,
+     "title": "Guard the lanes",
+     "kind": "defense",
+     "status": "active",
+     "assignedPilots": 1,
+     "budgetPilots": 1,
+     "budgetCrCenti": null,
+     "reservedCrCenti": "0",
+     "grossSpentCrCenti": "0",
+     "creditsEarnedCenti": "28500",
+     "creditsSpentCenti": "16500",
+     "internalTransfersCenti": "2000",
+     "capexDeltaCenti": "0",
+     "depthNrvDeltaCenti": "3000",
+     "fuelDeltaCenti": "0",
+     "stationMroCenti": "0",
+     "casualtyLossCenti": "3000",
+     "expectedLossReserveCenti": "0",
+     "shadowValueCenti": "0",
+     "realizedEconomicNetCenti": "12000",
+     "riskAdjustedNetCenti": "12000",
+     "operationalNetCenti": "12000",
+     "assignedBerthMs": "6480000",
+     "activeSocketMs": "6480000",
+     "socketUtilizationRatio": 1,
+     "riskAdjustedRateCentiPerHr": "6666",
+     "operationalRateCentiPerHr": "6666",
+     "marginalLiftCentiPerHr": "6666",
+     "cyclesCompleted": 0,
+     "refusals": 0,
+     "casualties": 1,
+     "tokensTotal": "0",
+     "directCashUsdMicro": "0",
+     "directShadowUsdMicro": "0",
+     "hourlyNetSeries": [
+      70,
+      50
+     ]
+    },
+    {
+     "orderId": "mine-ore",
+     "parentOrderId": "lantern-steel",
+     "rootOrderId": "lantern-steel",
+     "program": null,
+     "targetBaseId": "foundry",
+     "pinnedMandate": false,
+     "title": "Mine ore at Quarry",
+     "kind": "production",
+     "status": "active",
+     "assignedPilots": 1,
+     "budgetPilots": 1,
+     "budgetCrCenti": null,
+     "reservedCrCenti": "0",
+     "grossSpentCrCenti": "0",
+     "creditsEarnedCenti": "0",
+     "creditsSpentCenti": "0",
+     "internalTransfersCenti": "0",
+     "capexDeltaCenti": "0",
+     "depthNrvDeltaCenti": "4000",
+     "fuelDeltaCenti": "0",
+     "stationMroCenti": "0",
+     "casualtyLossCenti": "0",
+     "expectedLossReserveCenti": "0",
+     "shadowValueCenti": "0",
+     "realizedEconomicNetCenti": "4000",
+     "riskAdjustedNetCenti": "4000",
+     "operationalNetCenti": "4000",
+     "assignedBerthMs": "780000",
+     "activeSocketMs": "780000",
+     "socketUtilizationRatio": 1,
+     "riskAdjustedRateCentiPerHr": "18461",
+     "operationalRateCentiPerHr": "18461",
+     "marginalLiftCentiPerHr": "18461",
+     "cyclesCompleted": 0,
+     "refusals": 0,
+     "casualties": 0,
+     "tokensTotal": "0",
+     "directCashUsdMicro": "0",
+     "directShadowUsdMicro": "0",
+     "hourlyNetSeries": [
+      40
+     ]
+    },
+    {
+     "orderId": "carry-freight",
+     "parentOrderId": null,
+     "rootOrderId": "carry-freight",
+     "program": null,
+     "targetBaseId": "aurora",
+     "pinnedMandate": false,
+     "title": "Carry freight for others",
+     "kind": "logistics",
+     "status": "active",
+     "assignedPilots": 0,
+     "budgetPilots": 1,
+     "budgetCrCenti": null,
+     "reservedCrCenti": "0",
+     "grossSpentCrCenti": "0",
+     "creditsEarnedCenti": "1200",
+     "creditsSpentCenti": "0",
+     "internalTransfersCenti": "0",
+     "capexDeltaCenti": "0",
+     "depthNrvDeltaCenti": "0",
+     "fuelDeltaCenti": "0",
+     "stationMroCenti": "0",
+     "casualtyLossCenti": "0",
+     "expectedLossReserveCenti": "0",
+     "shadowValueCenti": "0",
+     "realizedEconomicNetCenti": "1200",
+     "riskAdjustedNetCenti": "1200",
+     "operationalNetCenti": "1200",
+     "assignedBerthMs": "720000",
+     "activeSocketMs": "720000",
+     "socketUtilizationRatio": 1,
+     "riskAdjustedRateCentiPerHr": "6000",
+     "operationalRateCentiPerHr": "6000",
+     "marginalLiftCentiPerHr": "6000",
+     "cyclesCompleted": 0,
+     "refusals": 0,
+     "casualties": 0,
+     "tokensTotal": "0",
+     "directCashUsdMicro": "0",
+     "directShadowUsdMicro": "0",
+     "hourlyNetSeries": [
+      0,
+      12
+     ]
+    },
+    {
+     "orderId": "grow-foundry",
+     "parentOrderId": null,
+     "rootOrderId": "grow-foundry",
+     "program": null,
+     "targetBaseId": "foundry",
+     "pinnedMandate": false,
+     "title": "Build a smelter at Foundry",
+     "kind": "investment",
+     "status": "active",
+     "assignedPilots": 0,
+     "budgetPilots": 1,
+     "budgetCrCenti": null,
+     "reservedCrCenti": "0",
+     "grossSpentCrCenti": "0",
+     "creditsEarnedCenti": "0",
+     "creditsSpentCenti": "0",
+     "internalTransfersCenti": "0",
+     "capexDeltaCenti": "0",
+     "depthNrvDeltaCenti": "0",
+     "fuelDeltaCenti": "0",
+     "stationMroCenti": "0",
+     "casualtyLossCenti": "0",
+     "expectedLossReserveCenti": "0",
+     "shadowValueCenti": "0",
+     "realizedEconomicNetCenti": "0",
+     "riskAdjustedNetCenti": "0",
+     "operationalNetCenti": "0",
+     "assignedBerthMs": "120000",
+     "activeSocketMs": "120000",
+     "socketUtilizationRatio": 1,
+     "riskAdjustedRateCentiPerHr": "0",
+     "operationalRateCentiPerHr": "0",
+     "marginalLiftCentiPerHr": "0",
+     "cyclesCompleted": 0,
+     "refusals": 0,
+     "casualties": 0,
+     "tokensTotal": "0",
+     "directCashUsdMicro": "0",
+     "directShadowUsdMicro": "0",
+     "hourlyNetSeries": [
+      0
+     ]
+    },
+    {
+     "orderId": "keep-aurora",
+     "parentOrderId": null,
+     "rootOrderId": "keep-aurora",
+     "program": null,
+     "targetBaseId": "aurora",
+     "pinnedMandate": false,
+     "title": "Keep Aurora running",
+     "kind": "upkeep",
+     "status": "active",
+     "assignedPilots": 0,
+     "budgetPilots": 1,
+     "budgetCrCenti": null,
+     "reservedCrCenti": "0",
+     "grossSpentCrCenti": "0",
+     "creditsEarnedCenti": "0",
+     "creditsSpentCenti": "0",
+     "internalTransfersCenti": "0",
+     "capexDeltaCenti": "0",
+     "depthNrvDeltaCenti": "0",
+     "fuelDeltaCenti": "0",
+     "stationMroCenti": "0",
+     "casualtyLossCenti": "0",
+     "expectedLossReserveCenti": "0",
+     "shadowValueCenti": "0",
+     "realizedEconomicNetCenti": "0",
+     "riskAdjustedNetCenti": "0",
+     "operationalNetCenti": "0",
+     "assignedBerthMs": "0",
+     "activeSocketMs": "0",
+     "socketUtilizationRatio": null,
+     "riskAdjustedRateCentiPerHr": null,
+     "operationalRateCentiPerHr": null,
+     "marginalLiftCentiPerHr": null,
+     "cyclesCompleted": 0,
+     "refusals": 0,
+     "casualties": 0,
+     "tokensTotal": "0",
+     "directCashUsdMicro": "0",
+     "directShadowUsdMicro": "0",
+     "hourlyNetSeries": []
+    }
+   ],
+   "baseOperations": [
+    {
+     "baseId": "aurora",
+     "baseName": "aurora",
+     "totalRevenueCenti": "0",
+     "totalDirectCostCenti": "0",
+     "totalActiveOpExCenti": "142000",
+     "totalScheduledOpExCenti": "142000",
+     "activeNetProfitCenti": "-142000",
+     "scheduledNetProfitCenti": "-142000",
+     "isProfitableActive": false,
+     "isProfitableScheduled": false,
+     "lifecycle": "active",
+     "upkeepProtected": true,
+     "minDaysOfSupply": 0.4791666666666667,
+     "starved": false,
+     "mroStarvationGapCenti": "0",
+     "windowStarvedMinutes": 0,
+     "supplyDeliveredBandValueCenti": "864",
+     "health": {
+      "status": "degraded",
+      "conditionLabel": "operational",
+      "observedAtMs": 1800007500000,
+      "observedAgeMs": 5100000,
+      "isStale": false,
+      "satisfactionPct": 90,
+      "powerStarved": false,
+      "lifeSupportStarved": false,
+      "minDaysOfSupply": 0.4791666666666667,
+      "totalFacilities": 0,
+      "damagedFacilityCount": 0,
+      "damagedFacilities": [],
+      "lowConsumables": [
+       {
+        "itemId": "water",
+        "stock": 46,
+        "dailyBurn": 96,
+        "daysOfSupply": 0.4791666666666667,
+        "starved": false
+       }
+      ],
+      "bunkerFuel": null,
+      "alerts": [
+       "low_days_of_supply"
+      ]
+     }
+    }
+   ]
+  },
+  "nrvDisclosure": "Inventory estimates use station targets, pooled bids, fees and liquidity discounts. GAIAP reports local bids separately.",
+  "disclosures": 7
+ },
+ "order_economics": {
+  "carry-freight": {
+   "cashCenti": "1200",
+   "realizedCenti": "1200",
+   "riskAdjustedCenti": "1200",
+   "operationalCenti": "1200",
+   "riskAdjustedRateCentiPerHr": "6000",
+   "operationalRateCentiPerHr": "6000",
+   "socketUtilizationRatio": 1
+  },
+  "grow-foundry": {
+   "cashCenti": "0",
+   "realizedCenti": "0",
+   "riskAdjustedCenti": "0",
+   "operationalCenti": "0",
+   "riskAdjustedRateCentiPerHr": "0",
+   "operationalRateCentiPerHr": "0",
+   "socketUtilizationRatio": 1
+  },
+  "guard-lanes": {
+   "cashCenti": "12000",
+   "realizedCenti": "12000",
+   "riskAdjustedCenti": "12000",
+   "operationalCenti": "12000",
+   "riskAdjustedRateCentiPerHr": "6666",
+   "operationalRateCentiPerHr": "6666",
+   "socketUtilizationRatio": 1
+  },
+  "lantern-steel": {
+   "cashCenti": "12300",
+   "realizedCenti": "20300",
+   "riskAdjustedCenti": "20300",
+   "operationalCenti": "20300",
+   "riskAdjustedRateCentiPerHr": "7250",
+   "operationalRateCentiPerHr": "7250",
+   "socketUtilizationRatio": 0.6130952380952381
+  },
+  "mine-ore": {
+   "cashCenti": "0",
+   "realizedCenti": "4000",
+   "riskAdjustedCenti": "4000",
+   "operationalCenti": "4000",
+   "riskAdjustedRateCentiPerHr": "18461",
+   "operationalRateCentiPerHr": "18461",
+   "socketUtilizationRatio": 1
+  },
+  "trade-water": {
+   "cashCenti": "-21195",
+   "realizedCenti": "23305",
+   "riskAdjustedCenti": "23305",
+   "operationalCenti": "24169",
+   "riskAdjustedRateCentiPerHr": "10357",
+   "operationalRateCentiPerHr": "10741",
+   "socketUtilizationRatio": 1
+  }
+ },
+ "order_accounts": {
+  "lantern-steel": {
+   "summary": {
+    "budgetCrCenti": "40000",
+    "reservedCrCenti": "0",
+    "grossSpentCrCenti": "0",
+    "netOutflowCrCenti": "0",
+    "remainingBudgetCrCenti": "40000",
+    "heldCargoNrvCenti": "5800",
+    "heldFuelNrvCenti": "0",
+    "capitalAtRiskCenti": "5800",
+    "revenueCenti": "16000",
+    "cogsCenti": "3400",
+    "opExCenti": "0",
+    "nonOpCenti": "0",
+    "gaapNetCenti": "12600",
+    "supplyBandValueCenti": "0",
+    "capexOutflowCenti": "0",
+    "fleetShadowWageCentiPerHr": "0"
+   },
+   "accountBreakdown": [
+    {
+     "accountId": "revenue:market_sale",
+     "section": "revenue",
+     "basis": "cash_realized",
+     "postingCount": 3,
+     "signedImpactCenti": "16000"
+    },
+    {
+     "accountId": "asset:treasury_clearing",
+     "section": "transfer",
+     "basis": "cash_realized",
+     "postingCount": 4,
+     "signedImpactCenti": "8850"
+    },
+    {
+     "accountId": "liability:payable:tax_and_bounty",
+     "section": "other",
+     "basis": "cash_realized",
+     "postingCount": 2,
+     "signedImpactCenti": "4300"
+    },
+    {
+     "accountId": "asset:faction_treasury",
+     "section": "transfer",
+     "basis": "cash_realized",
+     "postingCount": 1,
+     "signedImpactCenti": "-4000"
+    },
+    {
+     "accountId": "asset:pilot_wallet:pilot-1",
+     "section": "transfer",
+     "basis": "cash_realized",
+     "postingCount": 3,
+     "signedImpactCenti": "3450"
+    },
+    {
+     "accountId": "expense:facility_labor:foundry",
+     "section": "cogs",
+     "basis": "cash_realized",
+     "postingCount": 2,
+     "signedImpactCenti": "-3150"
+    },
+    {
+     "accountId": "expense:exchange_or_service_fee",
+     "section": "cogs",
+     "basis": "cash_realized",
+     "postingCount": 2,
+     "signedImpactCenti": "-250"
+    },
+    {
+     "accountId": "expense:tax_and_bounty",
+     "section": "opex",
+     "basis": "cash_realized",
+     "postingCount": 4,
+     "signedImpactCenti": "0"
+    }
+   ],
+   "hourlySeries": [
+    {
+     "bucketStartMs": 1800000000000,
+     "netEconomicCenti": "-3000",
+     "cashNetCenti": "-3000",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": "-3000",
+     "operationalRateCentiPerHr": "-3000",
+     "berthMs": "3600000",
+     "socketMs": "3600000"
+    },
+    {
+     "bucketStartMs": 1800003600000,
+     "netEconomicCenti": "26400",
+     "cashNetCenti": "11400",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": "27310",
+     "operationalRateCentiPerHr": "27310",
+     "berthMs": "3480000",
+     "socketMs": "3180000"
+    },
+    {
+     "bucketStartMs": 1800007200000,
+     "netEconomicCenti": "0",
+     "cashNetCenti": "0",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": "0",
+     "operationalRateCentiPerHr": "0",
+     "berthMs": "3600000",
+     "socketMs": "0"
+    },
+    {
+     "bucketStartMs": 1800010800000,
+     "netEconomicCenti": "900",
+     "cashNetCenti": "3900",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": "18000",
+     "operationalRateCentiPerHr": "18000",
+     "berthMs": "180000",
+     "socketMs": "180000"
+    }
+   ],
+   "seriesBucketMinutes": 60,
+   "cycles": [
+    {
+     "cycleId": "postgres:82",
+     "orderId": "lantern-steel",
+     "pilotId": "pilot-1",
+     "endedAtMs": 1800010980000,
+     "isWashout": true,
+     "assignedBerthMs": "6720000",
+     "activeSocketMs": "2820000",
+     "netCrCenti": "6600",
+     "depthNrvDeltaCenti": "-3000",
+     "supplyBandValueCenti": "0",
+     "expectedLossReserveCenti": "0",
+     "riskAdjustedRateCentiPerHr": "1928",
+     "operationalRateCentiPerHr": "1928",
+     "refusals": 0,
+     "casualties": 0
+    },
+    {
+     "cycleId": "postgres:24",
+     "orderId": "lantern-steel",
+     "pilotId": "pilot-1",
+     "endedAtMs": 1800000900000,
+     "isWashout": true,
+     "assignedBerthMs": "120000",
+     "activeSocketMs": "120000",
+     "netCrCenti": "-3000",
+     "depthNrvDeltaCenti": "-4000",
+     "supplyBandValueCenti": "0",
+     "expectedLossReserveCenti": "0",
+     "riskAdjustedRateCentiPerHr": "-210000",
+     "operationalRateCentiPerHr": "-210000",
+     "refusals": 0,
+     "casualties": 0
+    }
+   ],
+   "recent_postings": 35
+  },
+  "mine-ore": {
+   "summary": {
+    "budgetCrCenti": null,
+    "reservedCrCenti": "0",
+    "grossSpentCrCenti": "0",
+    "netOutflowCrCenti": "0",
+    "remainingBudgetCrCenti": null,
+    "heldCargoNrvCenti": "5800",
+    "heldFuelNrvCenti": "0",
+    "capitalAtRiskCenti": "5800",
+    "revenueCenti": "16000",
+    "cogsCenti": "3400",
+    "opExCenti": "0",
+    "nonOpCenti": "0",
+    "gaapNetCenti": "12600",
+    "supplyBandValueCenti": "0",
+    "capexOutflowCenti": "0",
+    "fleetShadowWageCentiPerHr": "0"
+   },
+   "accountBreakdown": [
+    {
+     "accountId": "revenue:market_sale",
+     "section": "revenue",
+     "basis": "cash_realized",
+     "postingCount": 3,
+     "signedImpactCenti": "16000"
+    },
+    {
+     "accountId": "asset:treasury_clearing",
+     "section": "transfer",
+     "basis": "cash_realized",
+     "postingCount": 4,
+     "signedImpactCenti": "8850"
+    },
+    {
+     "accountId": "liability:payable:tax_and_bounty",
+     "section": "other",
+     "basis": "cash_realized",
+     "postingCount": 2,
+     "signedImpactCenti": "4300"
+    },
+    {
+     "accountId": "asset:faction_treasury",
+     "section": "transfer",
+     "basis": "cash_realized",
+     "postingCount": 1,
+     "signedImpactCenti": "-4000"
+    },
+    {
+     "accountId": "asset:pilot_wallet:pilot-1",
+     "section": "transfer",
+     "basis": "cash_realized",
+     "postingCount": 3,
+     "signedImpactCenti": "3450"
+    },
+    {
+     "accountId": "expense:facility_labor:foundry",
+     "section": "cogs",
+     "basis": "cash_realized",
+     "postingCount": 2,
+     "signedImpactCenti": "-3150"
+    },
+    {
+     "accountId": "expense:exchange_or_service_fee",
+     "section": "cogs",
+     "basis": "cash_realized",
+     "postingCount": 2,
+     "signedImpactCenti": "-250"
+    },
+    {
+     "accountId": "expense:tax_and_bounty",
+     "section": "opex",
+     "basis": "cash_realized",
+     "postingCount": 4,
+     "signedImpactCenti": "0"
+    }
+   ],
+   "hourlySeries": [
+    {
+     "bucketStartMs": 1800000000000,
+     "netEconomicCenti": "-3000",
+     "cashNetCenti": "-3000",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": "-3000",
+     "operationalRateCentiPerHr": "-3000",
+     "berthMs": "3600000",
+     "socketMs": "3600000"
+    },
+    {
+     "bucketStartMs": 1800003600000,
+     "netEconomicCenti": "26400",
+     "cashNetCenti": "11400",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": "27310",
+     "operationalRateCentiPerHr": "27310",
+     "berthMs": "3480000",
+     "socketMs": "3180000"
+    },
+    {
+     "bucketStartMs": 1800007200000,
+     "netEconomicCenti": "0",
+     "cashNetCenti": "0",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": "0",
+     "operationalRateCentiPerHr": "0",
+     "berthMs": "3600000",
+     "socketMs": "0"
+    },
+    {
+     "bucketStartMs": 1800010800000,
+     "netEconomicCenti": "900",
+     "cashNetCenti": "3900",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": "18000",
+     "operationalRateCentiPerHr": "18000",
+     "berthMs": "180000",
+     "socketMs": "180000"
+    }
+   ],
+   "seriesBucketMinutes": 60,
+   "cycles": [
+    {
+     "cycleId": "postgres:82",
+     "orderId": "lantern-steel",
+     "pilotId": "pilot-1",
+     "endedAtMs": 1800010980000,
+     "isWashout": true,
+     "assignedBerthMs": "6720000",
+     "activeSocketMs": "2820000",
+     "netCrCenti": "6600",
+     "depthNrvDeltaCenti": "-3000",
+     "supplyBandValueCenti": "0",
+     "expectedLossReserveCenti": "0",
+     "riskAdjustedRateCentiPerHr": "1928",
+     "operationalRateCentiPerHr": "1928",
+     "refusals": 0,
+     "casualties": 0
+    },
+    {
+     "cycleId": "postgres:24",
+     "orderId": "lantern-steel",
+     "pilotId": "pilot-1",
+     "endedAtMs": 1800000900000,
+     "isWashout": true,
+     "assignedBerthMs": "120000",
+     "activeSocketMs": "120000",
+     "netCrCenti": "-3000",
+     "depthNrvDeltaCenti": "-4000",
+     "supplyBandValueCenti": "0",
+     "expectedLossReserveCenti": "0",
+     "riskAdjustedRateCentiPerHr": "-210000",
+     "operationalRateCentiPerHr": "-210000",
+     "refusals": 0,
+     "casualties": 0
+    }
+   ],
+   "recent_postings": 35
+  },
+  "trade-water": {
+   "summary": {
+    "budgetCrCenti": "60000",
+    "reservedCrCenti": "0",
+    "grossSpentCrCenti": "0",
+    "netOutflowCrCenti": "0",
+    "remainingBudgetCrCenti": "60000",
+    "heldCargoNrvCenti": "1400",
+    "heldFuelNrvCenti": "0",
+    "capitalAtRiskCenti": "1400",
+    "revenueCenti": "6000",
+    "cogsCenti": "32895",
+    "opExCenti": "-700",
+    "nonOpCenti": "0",
+    "gaapNetCenti": "-26195",
+    "supplyBandValueCenti": "864",
+    "capexOutflowCenti": "0",
+    "fleetShadowWageCentiPerHr": "0"
+   },
+   "accountBreakdown": [
+    {
+     "accountId": "asset:transfer_control_out:treasury",
+     "section": "transfer",
+     "basis": "internal_transfer",
+     "postingCount": 1,
+     "signedImpactCenti": "50000"
+    },
+    {
+     "accountId": "asset:pilot_wallet:pilot-2",
+     "section": "transfer",
+     "basis": "internal_transfer",
+     "postingCount": 3,
+     "signedImpactCenti": "-48000"
+    },
+    {
+     "accountId": "expense:market_purchase",
+     "section": "cogs",
+     "basis": "cash_realized",
+     "postingCount": 6,
+     "signedImpactCenti": "-30600"
+    },
+    {
+     "accountId": "asset:pilot_wallet:pilot-2",
+     "section": "transfer",
+     "basis": "cash_realized",
+     "postingCount": 7,
+     "signedImpactCenti": "-19900"
+    },
+    {
+     "accountId": "revenue:market_sale",
+     "section": "revenue",
+     "basis": "cash_realized",
+     "postingCount": 3,
+     "signedImpactCenti": "6000"
+    },
+    {
+     "accountId": "asset:escrow:faction",
+     "section": "other",
+     "basis": "cash_realized",
+     "postingCount": 1,
+     "signedImpactCenti": "-5700"
+    },
+    {
+     "accountId": "asset:escrow:faction",
+     "section": "other",
+     "basis": "internal_transfer",
+     "postingCount": 2,
+     "signedImpactCenti": "5700"
+    },
+    {
+     "accountId": "asset:treasury_clearing",
+     "section": "transfer",
+     "basis": "internal_transfer",
+     "postingCount": 2,
+     "signedImpactCenti": "-5700"
+    },
+    {
+     "accountId": "asset:transfer_control_in:fleet",
+     "section": "transfer",
+     "basis": "internal_transfer",
+     "postingCount": 1,
+     "signedImpactCenti": "-4500"
+    },
+    {
+     "accountId": "asset:tax_prepayment",
+     "section": "other",
+     "basis": "internal_transfer",
+     "postingCount": 1,
+     "signedImpactCenti": "2500"
+    },
+    {
+     "accountId": "expense:fuel_purchase",
+     "section": "cogs",
+     "basis": "cash_realized",
+     "postingCount": 1,
+     "signedImpactCenti": "-2000"
+    },
+    {
+     "accountId": "equity:unattributed",
+     "section": "other",
+     "basis": "cash_realized",
+     "postingCount": 1,
+     "signedImpactCenti": "-1200"
+    },
+    {
+     "accountId": "liability:payable:tax_and_bounty",
+     "section": "other",
+     "basis": "audit_adjustment",
+     "postingCount": 1,
+     "signedImpactCenti": "700"
+    },
+    {
+     "accountId": "expense:faction_treasury_unattributed",
+     "section": "opex",
+     "basis": "audit_adjustment",
+     "postingCount": 1,
+     "signedImpactCenti": "700"
+    },
+    {
+     "accountId": "asset:pilot_wallet:pilot-2",
+     "section": "transfer",
+     "basis": "audit_adjustment",
+     "postingCount": 2,
+     "signedImpactCenti": "-400"
+    },
+    {
+     "accountId": "equity:unattributed",
+     "section": "other",
+     "basis": "audit_adjustment",
+     "postingCount": 2,
+     "signedImpactCenti": "400"
+    },
+    {
+     "accountId": "expense:exchange_or_service_fee",
+     "section": "cogs",
+     "basis": "cash_realized",
+     "postingCount": 2,
+     "signedImpactCenti": "-295"
+    },
+    {
+     "accountId": "asset:treasury_clearing",
+     "section": "transfer",
+     "basis": "cash_realized",
+     "postingCount": 1,
+     "signedImpactCenti": "-95"
+    },
+    {
+     "accountId": "asset:escrow:pilot:pilot-2",
+     "section": "other",
+     "basis": "cash_realized",
+     "postingCount": 3,
+     "signedImpactCenti": "0"
+    },
+    {
+     "accountId": "revenue:player_trade",
+     "section": "revenue",
+     "basis": "cash_realized",
+     "postingCount": 2,
+     "signedImpactCenti": "0"
+    }
+   ],
+   "hourlySeries": [
+    {
+     "bucketStartMs": 1800000000000,
+     "netEconomicCenti": "18805",
+     "cashNetCenti": "-25695",
+     "supplyBandValueCenti": "864",
+     "riskRateCentiPerHr": "18805",
+     "operationalRateCentiPerHr": "19669",
+     "berthMs": "3600000",
+     "socketMs": "3600000"
+    },
+    {
+     "bucketStartMs": 1800003600000,
+     "netEconomicCenti": "0",
+     "cashNetCenti": "0",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": "0",
+     "operationalRateCentiPerHr": "0",
+     "berthMs": "3600000",
+     "socketMs": "3600000"
+    },
+    {
+     "bucketStartMs": 1800007200000,
+     "netEconomicCenti": "4500",
+     "cashNetCenti": "4500",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": "18000",
+     "operationalRateCentiPerHr": "18000",
+     "berthMs": "900000",
+     "socketMs": "900000"
+    }
+   ],
+   "seriesBucketMinutes": 60,
+   "cycles": [
+    {
+     "cycleId": "postgres:45",
+     "orderId": "trade-water",
+     "pilotId": "pilot-2",
+     "endedAtMs": 1800003420000,
+     "isWashout": true,
+     "assignedBerthMs": "3420000",
+     "activeSocketMs": "3420000",
+     "netCrCenti": "-25695",
+     "depthNrvDeltaCenti": "44500",
+     "supplyBandValueCenti": "864",
+     "expectedLossReserveCenti": "0",
+     "riskAdjustedRateCentiPerHr": "19794",
+     "operationalRateCentiPerHr": "20704",
+     "refusals": 0,
+     "casualties": 0
+    }
+   ],
+   "recent_postings": 35
+  },
+  "keep-aurora": {
+   "summary": {
+    "budgetCrCenti": null,
+    "reservedCrCenti": "0",
+    "grossSpentCrCenti": "0",
+    "netOutflowCrCenti": "0",
+    "remainingBudgetCrCenti": null,
+    "heldCargoNrvCenti": "0",
+    "heldFuelNrvCenti": "0",
+    "capitalAtRiskCenti": "0",
+    "revenueCenti": "0",
+    "cogsCenti": "0",
+    "opExCenti": "0",
+    "nonOpCenti": "0",
+    "gaapNetCenti": "0",
+    "supplyBandValueCenti": "0",
+    "capexOutflowCenti": "0",
+    "fleetShadowWageCentiPerHr": "0"
+   },
+   "accountBreakdown": [],
+   "hourlySeries": [],
+   "seriesBucketMinutes": 60,
+   "cycles": [],
+   "recent_postings": 0
+  },
+  "guard-lanes": {
+   "summary": {
+    "budgetCrCenti": null,
+    "reservedCrCenti": "0",
+    "grossSpentCrCenti": "0",
+    "netOutflowCrCenti": "0",
+    "remainingBudgetCrCenti": null,
+    "heldCargoNrvCenti": "0",
+    "heldFuelNrvCenti": "0",
+    "capitalAtRiskCenti": "0",
+    "revenueCenti": "28500",
+    "cogsCenti": "15000",
+    "opExCenti": "1500",
+    "nonOpCenti": "0",
+    "gaapNetCenti": "12000",
+    "supplyBandValueCenti": "0",
+    "capexOutflowCenti": "0",
+    "fleetShadowWageCentiPerHr": "0"
+   },
+   "accountBreakdown": [
+    {
+     "accountId": "revenue:insurance_payout",
+     "section": "revenue",
+     "basis": "casualty_writeoff",
+     "postingCount": 1,
+     "signedImpactCenti": "20000"
+    },
+    {
+     "accountId": "asset:pilot_wallet:pilot-3",
+     "section": "transfer",
+     "basis": "casualty_writeoff",
+     "postingCount": 1,
+     "signedImpactCenti": "20000"
+    },
+    {
+     "accountId": "expense:market_purchase",
+     "section": "cogs",
+     "basis": "cash_realized",
+     "postingCount": 1,
+     "signedImpactCenti": "-15000"
+    },
+    {
+     "accountId": "asset:pilot_wallet:pilot-3",
+     "section": "transfer",
+     "basis": "cash_realized",
+     "postingCount": 4,
+     "signedImpactCenti": "-8000"
+    },
+    {
+     "accountId": "revenue:mission_or_bounty",
+     "section": "revenue",
+     "basis": "cash_realized",
+     "postingCount": 1,
+     "signedImpactCenti": "7500"
+    },
+    {
+     "accountId": "asset:shipping_escrow",
+     "section": "other",
+     "basis": "internal_transfer",
+     "postingCount": 1,
+     "signedImpactCenti": "2000"
+    },
+    {
+     "accountId": "asset:pilot_wallet:pilot-3",
+     "section": "transfer",
+     "basis": "internal_transfer",
+     "postingCount": 1,
+     "signedImpactCenti": "-2000"
+    },
+    {
+     "accountId": "expense:insurance_premium",
+     "section": "opex",
+     "basis": "cash_realized",
+     "postingCount": 1,
+     "signedImpactCenti": "-1500"
+    },
+    {
+     "accountId": "revenue:salvage_scrap",
+     "section": "revenue",
+     "basis": "cash_realized",
+     "postingCount": 1,
+     "signedImpactCenti": "1000"
+    }
+   ],
+   "hourlySeries": [
+    {
+     "bucketStartMs": 1800000000000,
+     "netEconomicCenti": "7000",
+     "cashNetCenti": "7000",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": "7000",
+     "operationalRateCentiPerHr": "7000",
+     "berthMs": "3600000",
+     "socketMs": "3600000"
+    },
+    {
+     "bucketStartMs": 1800003600000,
+     "netEconomicCenti": "5000",
+     "cashNetCenti": "5000",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": "6250",
+     "operationalRateCentiPerHr": "6250",
+     "berthMs": "2880000",
+     "socketMs": "2880000"
+    }
+   ],
+   "seriesBucketMinutes": 60,
+   "cycles": [],
+   "recent_postings": 30
+  },
+  "grow-foundry": {
+   "summary": {
+    "budgetCrCenti": null,
+    "reservedCrCenti": "0",
+    "grossSpentCrCenti": "0",
+    "netOutflowCrCenti": "0",
+    "remainingBudgetCrCenti": null,
+    "heldCargoNrvCenti": "0",
+    "heldFuelNrvCenti": "0",
+    "capitalAtRiskCenti": "0",
+    "revenueCenti": "0",
+    "cogsCenti": "0",
+    "opExCenti": "0",
+    "nonOpCenti": "0",
+    "gaapNetCenti": "0",
+    "supplyBandValueCenti": "0",
+    "capexOutflowCenti": "31000",
+    "fleetShadowWageCentiPerHr": "0"
+   },
+   "accountBreakdown": [
+    {
+     "accountId": "asset:ppe:facilities:foundry",
+     "section": "capex",
+     "basis": "internal_transfer",
+     "postingCount": 1,
+     "signedImpactCenti": "25000"
+    },
+    {
+     "accountId": "asset:treasury_clearing",
+     "section": "transfer",
+     "basis": "internal_transfer",
+     "postingCount": 1,
+     "signedImpactCenti": "-25000"
+    },
+    {
+     "accountId": "asset:ppe:facilities_materials:foundry",
+     "section": "capex",
+     "basis": "nrv_mark",
+     "postingCount": 1,
+     "signedImpactCenti": "6000"
+    },
+    {
+     "accountId": "equity:ppe_material_capitalization",
+     "section": "other",
+     "basis": "nrv_mark",
+     "postingCount": 1,
+     "signedImpactCenti": "-6000"
+    }
+   ],
+   "hourlySeries": [
+    {
+     "bucketStartMs": 1800003600000,
+     "netEconomicCenti": "0",
+     "cashNetCenti": "0",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": "0",
+     "operationalRateCentiPerHr": "0",
+     "berthMs": "120000",
+     "socketMs": "120000"
+    }
+   ],
+   "seriesBucketMinutes": 60,
+   "cycles": [],
+   "recent_postings": 6
+  },
+  "carry-freight": {
+   "summary": {
+    "budgetCrCenti": null,
+    "reservedCrCenti": "0",
+    "grossSpentCrCenti": "0",
+    "netOutflowCrCenti": "0",
+    "remainingBudgetCrCenti": null,
+    "heldCargoNrvCenti": "0",
+    "heldFuelNrvCenti": "0",
+    "capitalAtRiskCenti": "0",
+    "revenueCenti": "1200",
+    "cogsCenti": "0",
+    "opExCenti": "0",
+    "nonOpCenti": "0",
+    "gaapNetCenti": "1200",
+    "supplyBandValueCenti": "0",
+    "capexOutflowCenti": "0",
+    "fleetShadowWageCentiPerHr": "0"
+   },
+   "accountBreakdown": [
+    {
+     "accountId": "asset:pilot_wallet:pilot-3",
+     "section": "transfer",
+     "basis": "cash_realized",
+     "postingCount": 1,
+     "signedImpactCenti": "1200"
+    },
+    {
+     "accountId": "revenue:mission_or_bounty",
+     "section": "revenue",
+     "basis": "cash_realized",
+     "postingCount": 1,
+     "signedImpactCenti": "1200"
+    }
+   ],
+   "hourlySeries": [
+    {
+     "bucketStartMs": 1800003600000,
+     "netEconomicCenti": "0",
+     "cashNetCenti": "0",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": "0",
+     "operationalRateCentiPerHr": "0",
+     "berthMs": "720000",
+     "socketMs": "720000"
+    },
+    {
+     "bucketStartMs": 1800007200000,
+     "netEconomicCenti": "1200",
+     "cashNetCenti": "1200",
+     "supplyBandValueCenti": "0",
+     "riskRateCentiPerHr": null,
+     "operationalRateCentiPerHr": null,
+     "berthMs": "0",
+     "socketMs": "0"
+    }
+   ],
+   "seriesBucketMinutes": 60,
+   "cycles": [],
+   "recent_postings": 7
+  }
+ },
+ "supply_flows": [
+  {
+   "orderId": "guard-lanes",
+   "orderTitle": "Guard the lanes",
+   "procedureKey": "proc:guard-lanes@1",
+   "assignedPilots": 1,
+   "avgCycleHrs": null,
+   "rateBasis": "fallback",
+   "flows": []
+  },
+  {
+   "orderId": "grow-foundry",
+   "orderTitle": "Build a smelter at Foundry",
+   "procedureKey": "proc:build-foundry@1",
+   "assignedPilots": 0,
+   "avgCycleHrs": null,
+   "rateBasis": "fallback",
+   "flows": []
+  },
+  {
+   "orderId": "carry-freight",
+   "orderTitle": "Carry freight for others",
+   "procedureKey": "proc:shuttle-freight@1",
+   "assignedPilots": 0,
+   "avgCycleHrs": null,
+   "rateBasis": "fallback",
+   "flows": []
+  },
+  {
+   "orderId": "lantern-steel",
+   "orderTitle": "Make steel at Foundry",
+   "procedureKey": "proc:station-craft@1",
+   "assignedPilots": 1,
+   "avgCycleHrs": null,
+   "rateBasis": "fallback",
+   "flows": [
+    {
+     "baseId": "foundry",
+     "itemId": "steel",
+     "unitsPerHr": 20
+    },
+    {
+     "baseId": "foundry",
+     "itemId": "ore",
+     "unitsPerHr": -40
+    }
+   ]
+  },
+  {
+   "orderId": "mine-ore",
+   "orderTitle": "Mine ore at Quarry",
+   "procedureKey": "proc:mine-haul@1",
+   "assignedPilots": 1,
+   "avgCycleHrs": null,
+   "rateBasis": "fallback",
+   "flows": [
+    {
+     "baseId": "foundry",
+     "itemId": "ore",
+     "unitsPerHr": 40
+    },
+    {
+     "baseId": "foundry",
+     "itemId": "bunker_fuel",
+     "unitsPerHr": -4
+    }
+   ]
+  },
+  {
+   "orderId": "trade-water",
+   "orderTitle": "Trade water into Aurora",
+   "procedureKey": "proc:shuttle-water@1",
+   "assignedPilots": 1,
+   "avgCycleHrs": null,
+   "rateBasis": "fallback",
+   "flows": [
+    {
+     "baseId": "aurora",
+     "itemId": "water",
+     "unitsPerHr": 32
+    },
+    {
+     "baseId": "borealis",
+     "itemId": "water",
+     "unitsPerHr": -32
+    },
+    {
+     "baseId": "borealis",
+     "itemId": "bunker_fuel",
+     "unitsPerHr": -4
+    }
+   ]
+  },
+  {
+   "orderId": "keep-aurora",
+   "orderTitle": "Keep Aurora running",
+   "procedureKey": "proc:station-keeping@1",
+   "assignedPilots": 0,
+   "avgCycleHrs": null,
+   "rateBasis": "fallback",
+   "flows": []
+  }
+ ],
+ "supply_targets": [
+  {
+   "targetId": "target:aurora:bunker_fuel",
+   "baseId": "aurora",
+   "baseName": "aurora",
+   "systemId": "system-1",
+   "itemId": "bunker_fuel",
+   "itemName": "Bunker Fuel",
+   "kind": "bunker_fuel",
+   "currentStock": null,
+   "lastObservedStock": null,
+   "capacity": null,
+   "observedAtMs": null,
+   "isStale": false,
+   "stockFactId": null,
+   "privateReserve": null,
+   "portableCells": null,
+   "dashboardDefault": 5000,
+   "dailyBurn": 0,
+   "daysOfSupply": null,
+   "starved": false,
+   "minimumStock": null,
+   "targetStock": 5000,
+   "targetBasis": "default_bunker",
+   "targetOrderIds": [],
+   "stationProduction": {
+    "recipeId": null,
+    "candidateOnly": false,
+    "assignments": [],
+    "power": "unverified",
+    "observedAtMs": null
+   },
+   "observedRate": null,
+   "runwayRegenMultiplier": 2,
+   "rateBasis": "unverified",
+   "burnPerHr": 0,
+   "grossInflowPerHr": null,
+   "netRatePerHr": null,
+   "assignedPilots": 0,
+   "contributingOrderIds": [],
+   "modeledPilots": 0,
+   "loopIds": [],
+   "inLoop": false,
+   "rateState": "unknown",
+   "rateSource": "unknown",
+   "rateBalanceRatio": null,
+   "effectiveNetRatePerHr": null,
+   "effectiveInflowPerHr": null,
+   "effectiveOutflowPerHr": null,
+   "status": "unmeasured",
+   "riskState": "unknown",
+   "incompleteEvidence": true,
+   "shortfallQty": null,
+   "fillRatio": null,
+   "rawFillRatio": null,
+   "noDeliveryCoverHrs": null,
+   "projectedDepletionHrs": null,
+   "reserveBreachHrs": null,
+   "additionalToHoldPerHr": null,
+   "additionalToRecover24hPerHr": null,
+   "catalogCapableReplenishHrs": null,
+   "directReplenishHrs": null,
+   "netReplenishHrs": null,
+   "endToEndReplenishHrs": null,
+   "pilotHoursRequired": null,
+   "bottleneck": null,
+   "primaryCauseId": null,
+   "primaryCause": null,
+   "causeIds": [],
+   "timeBreakdown": null,
+   "criticalPath": [],
+   "criticalNodeKeys": []
+  },
+  {
+   "targetId": "target:aurora:water",
+   "baseId": "aurora",
+   "baseName": "aurora",
+   "systemId": "system-1",
+   "itemId": "water",
+   "itemName": "water",
+   "kind": "station_consumable",
+   "currentStock": 46,
+   "targetStock": 672,
+   "dailyBurn": 96,
+   "daysOfSupply": 0.4791666666666667,
+   "starved": false,
+   "observedAtMs": 1800007500000,
+   "targetBasis": "consumable_days",
+   "targetOrderIds": [],
+   "isStale": false,
+   "observedRate": {
+    "inflowPerHr": 4.682926829268293,
+    "outflowPerHr": 2.926829268292683,
+    "netRatePerHr": 1.7560975609756098,
+    "inflowUnits": 16,
+    "outflowUnits": 10,
+    "netDeltaUnits": 6,
+    "windowHrs": 3.4166666666666665,
+    "postingCount": 4,
+    "firstAtMs": 1800003000000,
+    "lastAtMs": 1800007500000
+   },
+   "runwayRegenMultiplier": 2,
+   "rateBasis": "fallback",
+   "burnPerHr": 4,
+   "grossInflowPerHr": 32,
+   "netRatePerHr": 28,
+   "assignedPilots": 1,
+   "contributingOrderIds": [
+    "trade-water"
+   ],
+   "loopIds": [],
+   "inLoop": false,
+   "rateState": "building",
+   "rateSource": "observed",
+   "rateBalanceRatio": 1.6000000000000003,
+   "effectiveNetRatePerHr": 1.7560975609756104,
+   "shortfallQty": 626,
+   "fillRatio": 0.06845238095238096,
+   "rawFillRatio": 0.06845238095238096,
+   "catalogCapableReplenishHrs": null,
+   "noDeliveryCoverHrs": 11.5,
+   "projectedDepletionHrs": null,
+   "reserveBreachHrs": null,
+   "additionalToHoldPerHr": null,
+   "additionalToRecover24hPerHr": 24.32723577235772,
+   "status": "replenishing",
+   "riskState": "on_track",
+   "directReplenishHrs": 133.67708333333331,
+   "netReplenishHrs": 356.47222222222206,
+   "endToEndReplenishHrs": 356.47222222222206,
+   "pilotHoursRequired": null,
+   "bottleneck": "water direct rate (4.7/h · 1p)",
+   "primaryCauseId": "direct_rate|aurora|water|trade-water",
+   "primaryCause": {
+    "causeId": "direct_rate|aurora|water|trade-water",
+    "kind": "direct_rate",
+    "nodeKey": "aurora:water",
+    "baseId": "aurora",
+    "itemId": "water",
+    "processId": null,
+    "orderIds": [
+     "trade-water"
+    ],
+    "loopId": null,
+    "assignedPilots": 1,
+    "stockQty": 46,
+    "requiredQty": 626,
+    "supplyPerHr": 4.682926829268293,
+    "demandPerHr": 2.926829268292683,
+    "rateDeficitPerHr": null,
+    "rateBasis": "observed",
+    "observedAtMs": 1800007500000,
+    "evidence": "fresh",
+    "summary": "water direct rate (4.7/h · 1p)"
+   },
+   "causeIds": [
+    "direct_rate|aurora|water|trade-water"
+   ],
+   "timeBreakdown": null,
+   "criticalPath": [
+    "water"
+   ],
+   "criticalNodeKeys": [
+    "aurora:water"
+   ],
+   "incompleteEvidence": false
+  }
+ ],
+ "supply_summary": {
+  "targetCount": 2,
+  "replenishingCount": 1,
+  "atTargetCount": 0,
+  "equilibriumCount": 0,
+  "divergentCount": 0,
+  "unstaffedCount": 0,
+  "blockedCount": 0,
+  "unmeasuredCount": 1,
+  "unverifiedCount": 0,
+  "starvedTargetCount": 0,
+  "atRiskCount": 0,
+  "noEtaCount": 0,
+  "openShortfallCount": 1,
+  "pilotHoursCoveredCount": 0,
+  "averageFillRatio": 0.06845238095238096,
+  "slowestEndToEndHrs": 356.47222222222206,
+  "totalPilotHoursToTarget": 0,
+  "resourceCount": 19,
+  "activeResourceCount": 2,
+  "loopCount": 0,
+  "criticalLoopCount": 0
+ },
+ "wealth": {
+  "generatedAtMs": 1800012600000,
+  "windowHours": 4,
+  "activePilots": 4,
+  "assignedPilots": 3,
+  "treasuryCenti": "524455",
+  "walletsCenti": "81850",
+  "escrowCenti": "0",
+  "inventoryCenti": "70300",
+  "totalLiquidCenti": "676605",
+  "treasuryCr": 5244.55,
+  "walletsCr": 818.5,
+  "escrowCr": 0,
+  "liquidCashCr": 6063.05,
+  "inventoryCr": 703,
+  "totalLiquidCr": 6766.05,
+  "netWorthCr": 6766.05,
+  "totalEarnedCr": 706,
+  "totalSpentCr": 662.95,
+  "totalCashflowNetCr": 43.05,
+  "totalCashflowCrPerHr": 10.7625,
+  "orders": [
+   {
+    "orderId": "trade-water",
+    "title": "Trade water into Aurora",
+    "kind": "revenue",
+    "status": "active",
+    "assignedPilots": 1,
+    "earnedCenti": "24900",
+    "spentCenti": "46095",
+    "cashflowNetCenti": "-21195",
+    "earnedCr": 249,
+    "spentCr": 460.95,
+    "cashflowNetCr": -211.95,
+    "cashflowCrPerHr": -52.9875,
+    "berthHours": 2.25,
+    "cashflowPerPilotHr": -94.19999999999999
+   },
+   {
+    "orderId": "lantern-steel",
+    "title": "Make steel at Foundry",
+    "kind": "production",
+    "status": "active",
+    "assignedPilots": 1,
+    "earnedCenti": "16000",
+    "spentCenti": "3700",
+    "cashflowNetCenti": "12300",
+    "earnedCr": 160,
+    "spentCr": 37,
+    "cashflowNetCr": 123,
+    "cashflowCrPerHr": 30.75,
+    "berthHours": 2.8,
+    "cashflowPerPilotHr": 43.92857142857143
+   },
+   {
+    "orderId": "guard-lanes",
+    "title": "Guard the lanes",
+    "kind": "defense",
+    "status": "active",
+    "assignedPilots": 0,
+    "earnedCenti": "28500",
+    "spentCenti": "16500",
+    "cashflowNetCenti": "12000",
+    "earnedCr": 285,
+    "spentCr": 165,
+    "cashflowNetCr": 120,
+    "cashflowCrPerHr": 30,
+    "berthHours": 1.8,
+    "cashflowPerPilotHr": 66.66666666666667
+   },
+   {
+    "orderId": "carry-freight",
+    "title": "Carry freight for others",
+    "kind": "logistics",
+    "status": "active",
+    "assignedPilots": 1,
+    "earnedCenti": "1200",
+    "spentCenti": "0",
+    "cashflowNetCenti": "1200",
+    "earnedCr": 12,
+    "spentCr": 0,
+    "cashflowNetCr": 12,
+    "cashflowCrPerHr": 3,
+    "berthHours": 0.2,
+    "cashflowPerPilotHr": 60
+   },
+   {
+    "orderId": "grow-foundry",
+    "title": "Build a smelter at Foundry",
+    "kind": "investment",
+    "status": "active",
+    "assignedPilots": 0,
+    "earnedCenti": "0",
+    "spentCenti": "0",
+    "cashflowNetCenti": "0",
+    "earnedCr": 0,
+    "spentCr": 0,
+    "cashflowNetCr": 0,
+    "cashflowCrPerHr": 0,
+    "berthHours": 0.03333333333333333,
+    "cashflowPerPilotHr": 0
+   },
+   {
+    "orderId": "keep-aurora",
+    "title": "Keep Aurora running",
+    "kind": "upkeep",
+    "status": "active",
+    "assignedPilots": 0,
+    "earnedCenti": "0",
+    "spentCenti": "0",
+    "cashflowNetCenti": "0",
+    "earnedCr": 0,
+    "spentCr": 0,
+    "cashflowNetCr": 0,
+    "cashflowCrPerHr": 0,
+    "berthHours": 0,
+    "cashflowPerPilotHr": 0
+   },
+   {
+    "orderId": "mine-ore",
+    "title": "Mine ore at Quarry",
+    "kind": "production",
+    "status": "active",
+    "assignedPilots": 0,
+    "earnedCenti": "0",
+    "spentCenti": "0",
+    "cashflowNetCenti": "0",
+    "earnedCr": 0,
+    "spentCr": 0,
+    "cashflowNetCr": 0,
+    "cashflowCrPerHr": 0,
+    "berthHours": 0.21666666666666667,
+    "cashflowPerPilotHr": 0
+   }
+  ],
+  "makingMoney": true
+ },
+ "history": {
+  "sinceBucketMs": 1800000000000,
+  "endBucketMs": 1800014400000,
+  "epochId": null,
+  "source": "live_only",
+  "refreshStates": {
+   "orderEconomics": {
+    "viewName": "mv_order_economics_daily",
+    "coveredBeforeMs": null,
+    "refreshedAtMs": null,
+    "rowCount": 0,
+    "isPopulated": true,
+    "currentUtcDayStartMs": 1797811200000,
+    "isStale": true
+   },
+   "baseOps": {
+    "viewName": "mv_base_ops_daily",
+    "coveredBeforeMs": null,
+    "refreshedAtMs": null,
+    "rowCount": 0,
+    "isPopulated": true,
+    "currentUtcDayStartMs": 1797811200000,
+    "isStale": true
+   },
+   "orderCycles": {
+    "viewName": "mv_order_cycles_daily",
+    "coveredBeforeMs": null,
+    "refreshedAtMs": null,
+    "rowCount": 0,
+    "isPopulated": true,
+    "currentUtcDayStartMs": 1797811200000,
+    "isStale": true
+   }
+  },
+  "partitions": {
+   "orderEconomics": {
+    "materializedRange": null,
+    "liveRanges": [
+     {
+      "startMs": 1800000000000,
+      "endMs": 1800014400000
+     }
+    ]
+   },
+   "baseOps": {
+    "materializedRange": null,
+    "liveRanges": [
+     {
+      "startMs": 1800000000000,
+      "endMs": 1800014400000
+     }
+    ]
+   },
+   "orderCycles": {
+    "materializedRange": null,
+    "liveRanges": [
+     {
+      "startMs": 1800000000000,
+      "endMs": 1800014400000
+     }
+    ]
+   }
+  },
+  "orderDaily": [
+   {
+    "dayStartMs": 1799971200000,
+    "epochId": "epoch:1.0.0:1799996400000",
+    "orderRevisionId": "carry-freight-r1",
+    "orderId": "carry-freight",
+    "rootOrderId": "carry-freight",
+    "source": "live",
+    "creditsEarnedCenti": "1200",
+    "creditsSpentCenti": "0",
+    "internalTransfersCenti": "0",
+    "itemNrvDeltaCenti": "0",
+    "fuelDeltaCenti": "0",
+    "capexDeltaCenti": "0",
+    "stationMroCenti": "0",
+    "casualtyLossCenti": "0",
+    "shadowValueCenti": "0",
+    "expectedLossReserveCenti": "0",
+    "activeSocketMs": "720000",
+    "assignedBerthMs": "720000",
+    "actionsCount": "3",
+    "tier0Decisions": "3",
+    "tier2Decisions": "0",
+    "tier3Decisions": "0",
+    "tokensTotal": "0",
+    "defectTokens": "0",
+    "directCashUsdMicro": "0",
+    "directShadowUsdMicro": "0",
+    "cyclesCompleted": "0",
+    "refusals": "0",
+    "casualties": "0",
+    "hoursObserved": 2
+   },
+   {
+    "dayStartMs": 1799971200000,
+    "epochId": "epoch:1.0.0:1799996400000",
+    "orderRevisionId": "grow-foundry-r1",
+    "orderId": "grow-foundry",
+    "rootOrderId": "grow-foundry",
+    "source": "live",
+    "creditsEarnedCenti": "0",
+    "creditsSpentCenti": "0",
+    "internalTransfersCenti": "0",
+    "itemNrvDeltaCenti": "0",
+    "fuelDeltaCenti": "0",
+    "capexDeltaCenti": "0",
+    "stationMroCenti": "0",
+    "casualtyLossCenti": "0",
+    "shadowValueCenti": "0",
+    "expectedLossReserveCenti": "0",
+    "activeSocketMs": "120000",
+    "assignedBerthMs": "120000",
+    "actionsCount": "1",
+    "tier0Decisions": "1",
+    "tier2Decisions": "0",
+    "tier3Decisions": "0",
+    "tokensTotal": "0",
+    "defectTokens": "0",
+    "directCashUsdMicro": "0",
+    "directShadowUsdMicro": "0",
+    "cyclesCompleted": "0",
+    "refusals": "0",
+    "casualties": "0",
+    "hoursObserved": 1
+   },
+   {
+    "dayStartMs": 1799971200000,
+    "epochId": "epoch:1.0.0:1799996400000",
+    "orderRevisionId": "guard-lanes-r1",
+    "orderId": "guard-lanes",
+    "rootOrderId": "guard-lanes",
+    "source": "live",
+    "creditsEarnedCenti": "28500",
+    "creditsSpentCenti": "16500",
+    "internalTransfersCenti": "2000",
+    "itemNrvDeltaCenti": "3000",
+    "fuelDeltaCenti": "0",
+    "capexDeltaCenti": "0",
+    "stationMroCenti": "0",
+    "casualtyLossCenti": "3000",
+    "shadowValueCenti": "0",
+    "expectedLossReserveCenti": "0",
+    "activeSocketMs": "6480000",
+    "assignedBerthMs": "6480000",
+    "actionsCount": "9",
+    "tier0Decisions": "9",
+    "tier2Decisions": "0",
+    "tier3Decisions": "0",
+    "tokensTotal": "0",
+    "defectTokens": "0",
+    "directCashUsdMicro": "0",
+    "directShadowUsdMicro": "0",
+    "cyclesCompleted": "0",
+    "refusals": "0",
+    "casualties": "1",
+    "hoursObserved": 2
+   },
+   {
+    "dayStartMs": 1799971200000,
+    "epochId": "epoch:1.0.0:1799996400000",
+    "orderRevisionId": "lantern-steel-r2",
+    "orderId": "lantern-steel",
+    "rootOrderId": "lantern-steel",
+    "source": "live",
+    "creditsEarnedCenti": "12000",
+    "creditsSpentCenti": "3600",
+    "internalTransfersCenti": "0",
+    "itemNrvDeltaCenti": "11000",
+    "fuelDeltaCenti": "0",
+    "capexDeltaCenti": "0",
+    "stationMroCenti": "0",
+    "casualtyLossCenti": "0",
+    "shadowValueCenti": "0",
+    "expectedLossReserveCenti": "0",
+    "activeSocketMs": "6000000",
+    "assignedBerthMs": "6300000",
+    "actionsCount": "9",
+    "tier0Decisions": "9",
+    "tier2Decisions": "0",
+    "tier3Decisions": "0",
+    "tokensTotal": "0",
+    "defectTokens": "0",
+    "directCashUsdMicro": "0",
+    "directShadowUsdMicro": "0",
+    "cyclesCompleted": "1",
+    "refusals": "0",
+    "casualties": "0",
+    "hoursObserved": 2
+   },
+   {
+    "dayStartMs": 1799971200000,
+    "epochId": "epoch:1.0.1:1800010800000",
+    "orderRevisionId": "lantern-steel-r2",
+    "orderId": "lantern-steel",
+    "rootOrderId": "lantern-steel",
+    "source": "live",
+    "creditsEarnedCenti": "4000",
+    "creditsSpentCenti": "100",
+    "internalTransfersCenti": "0",
+    "itemNrvDeltaCenti": "-3000",
+    "fuelDeltaCenti": "0",
+    "capexDeltaCenti": "0",
+    "stationMroCenti": "0",
+    "casualtyLossCenti": "0",
+    "shadowValueCenti": "0",
+    "expectedLossReserveCenti": "0",
+    "activeSocketMs": "180000",
+    "assignedBerthMs": "3780000",
+    "actionsCount": "1",
+    "tier0Decisions": "1",
+    "tier2Decisions": "0",
+    "tier3Decisions": "0",
+    "tokensTotal": "0",
+    "defectTokens": "0",
+    "directCashUsdMicro": "0",
+    "directShadowUsdMicro": "0",
+    "cyclesCompleted": "1",
+    "refusals": "0",
+    "casualties": "0",
+    "hoursObserved": 2
+   },
+   {
+    "dayStartMs": 1799971200000,
+    "epochId": "epoch:1.0.0:1799996400000",
+    "orderRevisionId": "mine-ore-r1",
+    "orderId": "mine-ore",
+    "rootOrderId": "lantern-steel",
+    "source": "live",
+    "creditsEarnedCenti": "0",
+    "creditsSpentCenti": "0",
+    "internalTransfersCenti": "0",
+    "itemNrvDeltaCenti": "4000",
+    "fuelDeltaCenti": "0",
+    "capexDeltaCenti": "0",
+    "stationMroCenti": "0",
+    "casualtyLossCenti": "0",
+    "shadowValueCenti": "0",
+    "expectedLossReserveCenti": "0",
+    "activeSocketMs": "780000",
+    "assignedBerthMs": "780000",
+    "actionsCount": "5",
+    "tier0Decisions": "5",
+    "tier2Decisions": "0",
+    "tier3Decisions": "0",
+    "tokensTotal": "0",
+    "defectTokens": "0",
+    "directCashUsdMicro": "0",
+    "directShadowUsdMicro": "0",
+    "cyclesCompleted": "0",
+    "refusals": "0",
+    "casualties": "0",
+    "hoursObserved": 1
+   },
+   {
+    "dayStartMs": 1799971200000,
+    "epochId": "epoch:1.0.0:1799996400000",
+    "orderRevisionId": "trade-water-r1",
+    "orderId": "trade-water",
+    "rootOrderId": "trade-water",
+    "source": "live",
+    "creditsEarnedCenti": "24900",
+    "creditsSpentCenti": "46095",
+    "internalTransfersCenti": "52500",
+    "itemNrvDeltaCenti": "43700",
+    "fuelDeltaCenti": "800",
+    "capexDeltaCenti": "0",
+    "stationMroCenti": "0",
+    "casualtyLossCenti": "0",
+    "shadowValueCenti": "864",
+    "expectedLossReserveCenti": "0",
+    "activeSocketMs": "8100000",
+    "assignedBerthMs": "8100000",
+    "actionsCount": "17",
+    "tier0Decisions": "17",
+    "tier2Decisions": "0",
+    "tier3Decisions": "0",
+    "tokensTotal": "0",
+    "defectTokens": "0",
+    "directCashUsdMicro": "0",
+    "directShadowUsdMicro": "0",
+    "cyclesCompleted": "1",
+    "refusals": "0",
+    "casualties": "0",
+    "hoursObserved": 3
+   }
+  ],
+  "baseDaily": [
+   {
+    "dayStartMs": 1799971200000,
+    "baseId": "aurora",
+    "source": "live",
+    "rentCenti": "407",
+    "activeMroCenti": "11200",
+    "scheduledMroCenti": "11197",
+    "mroVarianceCenti": "2800",
+    "laborCenti": "0",
+    "tourismDeltaCenti": "5500",
+    "minDos": 0.4166666666666667,
+    "starvedMinutes": 0,
+    "hoursObserved": 3
+   }
+  ],
+  "cycleDaily": [
+   {
+    "dayStartMs": 1799971200000,
+    "epochId": "epoch:1.0.0:1799996400000",
+    "orderRevisionId": "lantern-steel-r2",
+    "isWashout": true,
+    "orderId": "lantern-steel",
+    "rootOrderId": "lantern-steel",
+    "source": "live",
+    "cyclesCount": 1,
+    "assignedBerthMs": "120000",
+    "activeSocketMs": "120000",
+    "netCrCenti": "-3000",
+    "depthNrvDeltaCenti": "-4000",
+    "shadowValueCenti": "0",
+    "expectedLossReserveCenti": "0",
+    "tokensTotal": "0",
+    "defectTokens": "0",
+    "directCashUsdMicro": "0",
+    "directShadowUsdMicro": "0",
+    "refusals": "0",
+    "casualties": "0"
+   },
+   {
+    "dayStartMs": 1799971200000,
+    "epochId": "epoch:1.0.1:1800010800000",
+    "orderRevisionId": "lantern-steel-r2",
+    "isWashout": true,
+    "orderId": "lantern-steel",
+    "rootOrderId": "lantern-steel",
+    "source": "live",
+    "cyclesCount": 1,
+    "assignedBerthMs": "6720000",
+    "activeSocketMs": "2820000",
+    "netCrCenti": "6600",
+    "depthNrvDeltaCenti": "-3000",
+    "shadowValueCenti": "0",
+    "expectedLossReserveCenti": "0",
+    "tokensTotal": "0",
+    "defectTokens": "0",
+    "directCashUsdMicro": "0",
+    "directShadowUsdMicro": "0",
+    "refusals": "0",
+    "casualties": "0"
+   },
+   {
+    "dayStartMs": 1799971200000,
+    "epochId": "epoch:1.0.0:1799996400000",
+    "orderRevisionId": "trade-water-r1",
+    "isWashout": true,
+    "orderId": "trade-water",
+    "rootOrderId": "trade-water",
+    "source": "live",
+    "cyclesCount": 1,
+    "assignedBerthMs": "3420000",
+    "activeSocketMs": "3420000",
+    "netCrCenti": "-25695",
+    "depthNrvDeltaCenti": "44500",
+    "shadowValueCenti": "864",
+    "expectedLossReserveCenti": "0",
+    "tokensTotal": "0",
+    "defectTokens": "0",
+    "directCashUsdMicro": "0",
+    "directShadowUsdMicro": "0",
+    "refusals": "0",
+    "casualties": "0"
+   }
+  ]
+ }
+}
