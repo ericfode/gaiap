@@ -3,7 +3,7 @@ use digest::shown::Slot;
 use digest::tree::Node;
 use ledger::model::{Entry, Journal, Sym};
 use wire::{J, R, obj, s};
-use crate::books::{Below, Group, nodes};
+use crate::books::{Below, Group, Post, nodes};
 use crate::canon::{Stage, TO, cell, end, line, salt, stage};
 use crate::face::{deals, facing};
 use crate::head::Head;
@@ -39,7 +39,7 @@ pub fn books(groups: &[Group], picks: &BTreeMap<usize, Pick>) -> R<Vec<(&'static
                     row.push(("root", show(&g.inner)));
                 } else {
                     let wanted: Vec<usize> = pick.below.keys().copied().collect();
-                    let leaves: Vec<Node> = list.iter().map(|p| p.node).collect();
+                    let leaves: Vec<Node> = list.iter().map(Post::node).collect();
                     let posts = wanted.iter().map(|at| obj(vec![("at", count(*at)), ("entry", count(list[*at].entry as usize)),
                         ("move", count(list[*at].step as usize)), ("side", s(if list[*at].side == TO { "to" } else { "from" }))])).collect();
                     row.extend([("opened", J::Arr(posts)), ("shut", show_all(&gaps(&leaves, &wanted)?))]);

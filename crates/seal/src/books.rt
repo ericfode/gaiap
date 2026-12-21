@@ -11,10 +11,16 @@ pub const UNIT: u8 = 7;
 
 #[derive(Clone, Copy)]
 pub struct Post {
-    pub node: Node,
+    hash: [u8; 32],
+    amount: u64,
     pub entry: u32,
     pub step: u32,
     pub side: u8,
+    stage: Stage,
+}
+
+impl Post {
+    pub fn node(&self) -> Node { Node { hash: self.hash, sums: sums(self.stage, self.side, self.amount) } }
 }
 
 pub struct Group {
@@ -58,7 +64,7 @@ impl Books {
             for (line, cells) in lines {
                 let mut held = Vec::new();
                 for (cell, posts) in cells {
-                    let leaves: Vec<Node> = posts.iter().map(|p| p.node).collect();
+                    let leaves: Vec<Node> = posts.iter().map(Post::node).collect();
                     held.push(grouped(CELL, cell, &leaves, Below::Posts(posts))?);
                 }
                 let leaves = nodes(&held);
@@ -72,9 +78,8 @@ impl Books {
 }
 
 pub fn post(place: usize, step: usize, side: u8, canon: &Canon, key: &[u8; 32], stage: Stage, amount: u64) -> Post {
-    let sums = sums(stage, side, amount);
-    let hash = posting(&salt(key, canon.posting(step, side)), place as u64, step as u32, side, &sums);
-    Post { node: Node { hash, sums }, entry: place as u32, step: step as u32, side }
+    let hash = posting(&salt(key, canon.posting(step, side)), place as u64, step as u32, side, &sums(stage, side, amount));
+    Post { hash, amount, entry: place as u32, step: step as u32, side, stage }
 }
 
 pub fn nodes(groups: &[Group]) -> Vec<Node> { groups.iter().map(|g| g.node).collect() }

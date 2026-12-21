@@ -253,7 +253,7 @@ impl<'a> Walk<'a> {
                 && group == line(self.journal.class(held), own.stage);
             if !right { return Err(format!("{}: move {step} is booked under {unit} {group} {name}, not where the entry says", own.form.slots[0])); }
             if !self.used.insert((entry, step, side)) { return Err(format!("{}: move {step} is booked twice", own.form.slots[0])); }
-            opened.push(Opened { at, node: post(entry, step, side, &own.form, &own.key, own.stage, m.amount).node });
+            opened.push(Opened { at, node: post(entry, step, side, &own.form, &own.key, own.stage, m.amount).node() });
         }
         fill(parts, &opened, &nodes(row, "shut")?, name)
     }
