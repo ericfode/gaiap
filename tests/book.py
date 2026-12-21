@@ -15,6 +15,7 @@ CHART = (ROOT / "crates/ledger/src/chart.rt").read_text()
 TAKES = dict(re.findall(r'(?:row|contra)\("([^"]+)".*, "([a-z]*)"\)', CHART))
 TAKES.update({code: "pilqaw" for code in re.findall(r'once\("([^"]+)"', CHART)})
 DIMS = {"p": "place", "i": "item", "l": "lot", "q": "purpose", "a": "actor", "w": "party"}
+KINDS = re.findall(r'^    kind\("([a-z]+)"', (ROOT / "crates/book/src/words.rt").read_text(), re.M)
 CASH = {"as": "cash", "place": "treasury"}
 POLICY = {"format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": "0", "toMs": "1000", "knownByMs": "2000"},
           "prior": None, "pools": "place", "materiality": "0", "purposes": [], "places": [], "parties": [], "uses": [],
@@ -789,6 +790,22 @@ class Time(Case):
             random.Random(seed).shuffle(rows)
             self.assertEqual(self.raw(rows), text)
 
+    def test_the_end_of_a_lot_comes_after_everything_that_needs_it(self):
+        rows = [
+            START,
+            event("b", "buy", 1, {"goods": [goods("plate", 10, 1000)], "plant": [{"lot": "ship-1", "item": "scout", "amount": "900", "life": {"in": "jumps", "units": "9"}}],
+                                  "by": [CASH]}, {"place": "aurora"}),
+            event("o", "begin", 2, {"as": "ask", "goods": [goods("plate", 6)], "from": {"place": "aurora"}}, {"lot": "ask-1", "place": "aurora"}),
+            event("a-close", "close", 5, {"to": {"place": "aurora"}}, {"lot": "ask-1"}),
+            event("z-sell", "sell", 5, {"goods": [goods("plate", 2, 300)], "from": {"lot": "ask-1"}, "by": [CASH]}, {"lot": "ask-1"}),
+            event("a-lose", "lose", 6, {"cause": "raid", "plant": [{"lot": "ship-1"}]}),
+            event("z-wear", "wear", 6, {"units": "3", "into": [{"as": "wear"}]}, {"lot": "ship-1"})]
+        entries = self.book(rows)
+        self.assertEqual([e["id"] for e in entries], ["start", "b", "o", "z-sell", "a-close", "z-wear", "a-lose"])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 98400, "cr asset:stock aurora plate": 800, "cr expense:goods aurora plate ask-1": 200,
+            "cr revenue:goods aurora plate ask-1": -300, "cr expense:wear aurora ship-1": 300, "cr expense:loss:raid aurora scout ship-1": 600})
+
     def late(self):
         return [START, event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
                 event("s", "sell", 5, {"goods": [goods("ore", 5, 900)], "by": [CASH]}, {"place": "aurora"}),
@@ -1319,6 +1336,153 @@ def world(pick, size):
     return rows
 
 
+class Bazaar:
+    def __init__(self, pick):
+        self.pick, self.rows, self.serial = pick, [event("start", "open", 0, {
+            "balances": [{**CASH, "amount": "50000"}, {"as": "receivable", "lot": "old-1", "party": "vega", "amount": "70"}],
+            "goods": [goods(item, 600, 600 * price, place=place) for place in ("aurora", "foundry", "quarry") for item, price in (("ore", 9), ("fuel", 21), ("kit", 40))]})], 0
+
+    def add(self, kind, time, data, at=None, solid=False):
+        self.serial += 1
+        known = time + self.pick.choice([0, 0, 0, 1, 3, self.pick.randint(0, 70)])
+        row = event(f"n{self.serial:03}", kind, time, data, at, known=known, evidence=self.pick.random() < 0.8)
+        self.rows.append(row)
+        if self.pick.random() < 0.06 and not solid and kind not in ("begin", "yield", "close", "buy"):
+            self.rows.append(event(row["id"] + "v", "void", time, {}, known=known + self.pick.randint(0, 40), revision=2, corrects=row["id"]))
+        return row["id"]
+
+    def name(self, kind):
+        self.serial += 1
+        return f"{kind}-{self.serial}"
+
+    def some(self, top):
+        return str(self.pick.randint(1, top))
+
+    def place(self):
+        return self.pick.choice(["aurora", "foundry", "quarry"])
+
+    def order(self, t):
+        lot, at = self.name("bid"), {"place": self.place(), "purpose": "stock"}
+        self.add("begin", t(), {"as": "bid", "cash": [{"place": "treasury", "amount": "900"}], "committed": "900"}, {"lot": lot, **at})
+        self.add("buy", t(), {"goods": [goods("ore", self.pick.randint(1, 30), 380)], "charges": [{"as": "fee", "amount": "8"}],
+                              "by": [{"as": "escrow", "amount": "400"}], "back": [CASH | {"amount": "12"}]}, {"lot": lot, "party": "vega"})
+        self.add("close", t(), {"cash": [{"place": "treasury"}]}, {"lot": lot})
+
+    def offer(self, t):
+        lot, place = self.name("ask"), self.place()
+        self.add("begin", t(), {"as": "ask", "goods": [goods("ore", 10)], "from": {"place": place}}, {"lot": lot, "place": place})
+        self.add("sell", t(), {"goods": [goods("ore", self.pick.randint(1, 10), self.some(500))], "from": {"lot": lot},
+                               "charges": [{"as": "fee", "amount": "1"}], "by": [CASH]}, {"lot": lot, "party": "vega"})
+        self.add("close", t(), {"to": {"place": place}}, {"lot": lot})
+
+    def parcel(self, t):
+        lot, place = self.name("crate"), self.place()
+        self.add("begin", t(), {"as": "parcel", "goods": [goods("kit", 5)], "from": {"place": place}, "cash": [{"place": "treasury", "amount": "80"}]},
+                 {"lot": lot, "party": "kestrel"})
+        self.add("spend", t(), {"by": [{"as": "escrow", "amount": "80"}], "into": [{"to": lot, "as": "freight"}]}, {"lot": lot}, solid=True)
+        units = self.pick.choice([3, 5])
+        if units < 5:
+            self.add("lose", t(), {"cause": "raid", "goods": [goods("kit", 5 - units)], "from": {"lot": lot}}, {"lot": lot, "place": place}, solid=True)
+        self.add("yield", t(), {"goods": [goods("kit", units)], "final": True, "to": {"place": "borealis"}}, {"lot": lot})
+
+    def guest(self, t):
+        lot = self.name("custody")
+        self.add("begin", t(), {"as": "custody", "goods": [goods("glass", 6)], "exposed": "900"}, {"lot": lot, "place": "borealis", "party": "vega"})
+        self.add("amend", t(), {"exposed": self.some(2000)}, {"lot": lot})
+        self.add("close", t(), {}, {"lot": lot})
+
+    def ship(self, t):
+        lot, at = self.name("ship"), {"purpose": "haul", "actor": "pilot-1"}
+        self.add("buy", t(), {"plant": [{"lot": lot, "item": "hauler", "amount": self.some(3000), "residual": "50",
+                                         "life": {"in": "jumps", "units": "20"}}], "by": [CASH]}, {"place": "aurora"})
+        self.add("wear", t(), {"units": self.some(6), "into": [{"as": "wear", "weight": "3"}, {"as": "idle", "weight": "2"}]}, {"lot": lot, **at})
+        self.add("spend", t(), {"by": [{"as": "payable", "lot": self.name("bill"), "amount": self.some(300)}], "into": [{"to": lot}]}, at)
+        self.add("use", t(), {"goods": [goods("kit", 1)], "from": {"place": "aurora"}, "into": [{"to": lot}]}, at)
+        self.add("amend", t(), {"life": {"in": "jumps", "units": "15"}, "residual": "10"}, {"lot": lot})
+        self.add("wear", t(), {"units": self.some(9), "into": [{"as": "wear"}]}, {"lot": lot, **at})
+        self.add("move", t(), {"plant": [{"lot": lot}], "to": {"place": "borealis"}})
+        end = self.pick.choice(["sell", "lose", "keep"])
+        if end == "sell":
+            self.add("sell", t(), {"plant": [{"lot": lot, "amount": self.some(3000)}], "by": [CASH]}, {"party": "vega"})
+        if end == "lose":
+            self.add("lose", t(), {"cause": "raid", "plant": [{"lot": lot}]}, at)
+
+    def trip(self, t):
+        lot, at = self.name("run"), {"purpose": "mine", "actor": "pilot-2"}
+        self.add("begin", t(), {"as": "run"}, {"lot": lot, "place": "quarry", **at})
+        self.add("use", t(), {"goods": [goods("fuel", self.pick.randint(1, 8))], "from": {"place": "aurora"}}, {"lot": lot, **at})
+        self.add("spend", t(), {"by": [{"as": "payable:stipend", "lot": self.name("pay"), "party": "pilot-2", "amount": self.some(90)}],
+                                "into": [{"to": lot, "as": "labor"}]}, at)
+        self.add("yield", t(), {"goods": [goods("ore", 7, weight="7"), goods("gas", 3, weight="1")], "left": "4", "to": {"place": "quarry"}}, {"lot": lot, **at})
+        self.add("yield", t(), {"goods": [goods("ore", 5)], "final": True, "to": {"place": "quarry"}}, {"lot": lot, **at})
+
+    def job(self, t):
+        lot = self.name("job")
+        self.add("begin", t(), {"as": "job", "goods": [goods("ore", 12), goods("fuel", 2)], "from": {"place": "foundry"}}, {"lot": lot, "place": "foundry", "purpose": "plates"})
+        self.add("yield", t(), {"used": [goods("ore", 6), goods("fuel", 1)], "goods": [goods("plate", 2, weight="5"), goods("slag", 1, weight="0")],
+                                "into": [{"as": "waste", "weight": "1"}], "left": "6"}, {"lot": lot})
+        if self.pick.random() < 0.7:
+            self.add("close", t(), {"to": {"place": "foundry"}, "into": [{"as": "waste", "weight": "1"}, {"as": "idle", "weight": "2"}]}, {"lot": lot})
+
+    def claim(self, t):
+        lot, at = self.name("claim"), {"party": "insurer", "purpose": "haul"}
+        self.add("lose", t(), {"cause": "raid", "goods": [goods("kit", 2)]}, {"place": self.place(), "purpose": "haul"})
+        self.add("begin", t(), {"as": "claim", "claimed": "300", "dueMs": "99"}, {"lot": lot, **at})
+        self.add("apply", t(), {"from": [{"as": "recovery"}], "to": [{"as": "receivable", "amount": self.some(290), "dueMs": "80"}]}, {"lot": lot, **at})
+        self.add("collect", t(), {"from": [{"as": "receivable"}], "to": [CASH | {"amount": self.some(300)}]}, {"lot": lot, **at})
+
+    def deal(self, t):
+        lot, at = self.name("deal"), {"party": "vega", "purpose": "water"}
+        self.add("begin", t(), {"as": "contract", "promised": "4000", "committed": "500"}, {"lot": lot, **at})
+        self.add("collect", t(), {"from": [{"as": "unearned"}], "to": [CASH | {"amount": "900"}]}, {"lot": lot, **at})
+        self.add("earn", t(), {"services": [{"as": "water", "weight": "2"}, {"as": "berth", "weight": "1"}], "total": "1000",
+                               "by": [{"as": "unearned", "amount": "600"}, {"as": "receivable", "dueMs": "70"}]}, {"lot": lot, **at}, solid=True)
+        self.add("spend", t(), {"by": [{"as": "payable", "amount": "200"}, {"as": "payable:retained", "amount": "20"}],
+                                "into": [{"as": "upkeep", "purpose": "water", "weight": "2"}, {"as": "upkeep", "purpose": "haul", "weight": "1"}]}, {"lot": lot, **at})
+        self.add("impair", t(), {"claims": [{"as": "receivable", "amount": "10"}]}, {"lot": lot, **at}, solid=True)
+        self.add("apply", t(), {"from": [{"as": "receivable", "amount": "10"}], "to": [{"as": "allowance"}]}, {"lot": lot, **at})
+
+    def loan(self, t):
+        lot, at = self.name("loan"), {"party": "bank"}
+        self.add("collect", t(), {"from": [{"as": "borrowed", "lot": lot, "dueMs": "95"}], "to": [CASH | {"amount": "1000"}]}, at)
+        self.add("spend", t(), {"by": [{"as": "interest", "lot": lot, "amount": "20"}], "into": [{"as": "interest"}]}, at)
+        self.add("pay", t(), {"from": [CASH], "to": [{"as": "interest", "lot": lot, "amount": "20"}, {"as": "borrowed", "lot": lot, "amount": self.some(1000)}]}, at)
+
+    def doubt(self, t):
+        when, place, at = t(), self.place(), {"party": "guest-1"}
+        gap = self.add("gap", when, {"how": "found", "cash": [{"place": "treasury", "amount": "500"}]}, solid=True)
+        self.add("earn", when, {"services": [{"as": "berth"}], "by": [{"as": "gap", "of": gap, "place": "treasury", "amount": self.some(500)}]}, at)
+        when = t()
+        gone = self.add("gap", when, {"how": "missing", "goods": [goods("kit", 3)]}, {"place": place}, solid=True)
+        self.add("use", when, {"goods": [goods("kit", 2, of=gone)], "into": [{"as": "upkeep"}]}, {"place": place})
+        self.add("count", t(), {"goods": [goods("fuel", self.pick.choice([None, 0, 550, 700])), goods("kit", 590)]}, {"place": self.place()})
+        self.add("count", t(), {"cash": [{"place": "treasury", "amount": self.some(60000)}]})
+
+    def pool(self, t):
+        place = self.place()
+        self.add("impair", t(), {"goods": [goods("ore", 5, 20)], "cause": "price"}, {"place": place})
+        self.add("move", t(), {"goods": [goods("ore", 9)], "from": {"place": place}, "to": {"place": "borealis"}})
+        self.add("use", t(), {"goods": [goods("ore", 7)], "into": [{"as": "supplies", "purpose": "water", "weight": "2"}, {"as": "aid", "purpose": "haul", "weight": "1"}]},
+                 {"place": "borealis"})
+        self.add("spend", t(), {"by": [CASH | {"amount": self.some(99)}], "into": [{"as": "stock", "item": "ore"}]}, {"place": place})
+
+    def effort(self, t):
+        at = {"actor": "pilot-1", "purpose": "haul"}
+        self.add("work", t(), {"time": [{"as": "work", "amount": self.some(99)}, {"as": "idle", "amount": "5"}], "spent": [{"unit": "tokens", "amount": self.some(999)}]}, at)
+        self.add("achieve", t(), {"results": [{"metric": "loads", "amount": "1"}]}, at)
+
+    def tell(self, size):
+        stories = [self.order, self.offer, self.parcel, self.guest, self.ship, self.trip, self.job, self.claim, self.deal, self.loan, self.doubt, self.pool, self.effort]
+        for _ in range(size):
+            clock = [self.pick.randint(1, 30)]
+
+            def later():
+                clock[0] += self.pick.choice([0, 0, 1, 2, 5])
+                return clock[0]
+            self.pick.choice(stories)(later)
+        return self.rows
+
+
 def standing(rows):
     replaced = {row["corrects"] for row in rows}
     return [row for row in rows if row["id"] not in replaced and row["kind"] != "void"]
@@ -1373,6 +1537,30 @@ class Random(Case):
                 fresh = self.book(at_once, pools=pools)
                 self.assertEqual(balances(fresh), balances(full))
                 self.assertEqual(gross(fresh), gross(full))
+
+    def test_every_kind_replays_to_the_same_books(self):
+        seen, tried = set(), 0
+        for seed in range(150):
+            pick = random.Random(7000 + seed)
+            pools = pick.choice(["place", "entity"])
+            rows = Bazaar(pick).tell(pick.randint(1, 9))
+            with self.subTest(seed=seed, pools=pools):
+                full = self.book(rows, pools=pools)
+                text = lines(full).replace(" ", "")
+                seen |= {row["kind"] for row in rows}
+                moments = sorted({int(row["admittedMs"]) for row in rows})
+                for until in pick.sample(moments, min(3, len(moments))):
+                    first = self.run_book(self.known(rows, until), pools=pools)
+                    if first.returncode == 0:
+                        self.assertEqual(first.stdout + self.raw(rows, prior=first.stdout, pools=pools), text)
+                        tried += 1
+                at_once = [{**row, "admittedMs": str(moments[-1])} for row in rows]
+                pick.shuffle(at_once)
+                fresh = self.book(at_once, pools=pools)
+                self.assertEqual(balances(fresh), balances(full))
+                self.assertEqual(gross(fresh), gross(full))
+        self.assertGreater(tried, 200)
+        self.assertEqual(seen, set(KINDS) - {"gain", "post"})
 
 
 if __name__ == "__main__":

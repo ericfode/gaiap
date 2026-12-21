@@ -23,10 +23,17 @@ struct Applied {
     saved: Vec<(Sym, Option<Lot>)>,
 }
 
+struct Ties {
+    needs: Vec<Sym>,
+    feeds: bool,
+    ends: Vec<Sym>,
+}
+
 pub struct Fold<'a> {
     pub books: Books,
     pub chains: Vec<Chain>,
     events: &'a [Event],
+    ties: Vec<Ties>,
     issue: Issue,
     times: BTreeMap<u64, Vec<usize>>,
     owner: BTreeMap<Sym, usize>,
@@ -37,7 +44,8 @@ pub struct Fold<'a> {
 pub fn run(books: Books, events: &[Event]) -> R<Books> {
     let mut order: Vec<usize> = (0..events.len()).collect();
     order.sort_by_key(|i| (events[*i].admitted, events[*i].effective, events[*i].revision, books.j.text(events[*i].id).to_string()));
-    let mut fold = Fold { books, chains: Vec::new(), events, issue: Issue::new(), times: BTreeMap::new(), owner: BTreeMap::new(),
+    let ties = events.iter().map(|e| ties(&books, e)).collect();
+    let mut fold = Fold { books, chains: Vec::new(), events, ties, issue: Issue::new(), times: BTreeMap::new(), owner: BTreeMap::new(),
         applied: Vec::new(), held: BTreeMap::new() };
     let mut at = 0;
     while at < order.len() {
@@ -117,18 +125,27 @@ impl Fold<'_> {
             *waiting = left;
             if waiting.is_empty() { return; }
             if waiting.len() < before { continue; }
-            let forced = (0..waiting.len()).find(|i| self.attempt(waiting[*i], false).is_ok());
-            match forced { Some(i) => { waiting.remove(i); } None => return }
+            match self.forced(waiting) { Some(i) => { waiting.remove(i); } None => return }
         }
     }
 
+    fn forced(&mut self, waiting: &[usize]) -> Option<usize> {
+        for patient in [false, true] {
+            for i in 0..waiting.len() {
+                if self.awaits(waiting[i], &waiting[..i], &waiting[i + 1..]) == patient && self.attempt(waiting[i], false).is_ok() { return Some(i); }
+            }
+        }
+        None
+    }
+
     fn awaits(&self, chain: usize, left: &[usize], next: &[usize]) -> bool {
-        let e = &self.events[self.chains[chain].event];
-        let phase = KINDS[e.kind].phase;
-        if phase != 5 && phase != 6 { return false; }
+        let at = self.chains[chain].event;
+        let (lot, mine) = (self.events[at].at.lot, &self.ties[at]);
+        let shares = KINDS[self.events[at].kind].name == "yield";
+        if mine.ends.is_empty() && !shares { return false; }
         left.iter().chain(next).any(|other| {
-            let o = &self.events[self.chains[*other].event];
-            KINDS[o.kind].phase < phase && names(o, e.at.lot)
+            let other = &self.ties[self.chains[*other].event];
+            mine.ends.iter().any(|lot| other.needs.contains(lot) && !other.ends.contains(lot)) || shares && other.feeds && other.needs.contains(&lot)
         })
     }
 
@@ -175,11 +192,32 @@ impl Fold<'_> {
     }
 }
 
-fn names(e: &Event, lot: Sym) -> bool {
+fn ties(b: &Books, e: &Event) -> Ties {
     let d = &e.deed;
-    e.at.lot == lot || d.into.iter().chain(&d.by).chain(&d.back).chain(&d.cash).any(|l| l.to == lot || l.own.lot == lot)
-        || d.goods.iter().any(|g| matches!(g.hold, Some(h) if h.lot == lot))
-        || [d.from, d.to].iter().any(|h| matches!(h, Some(h) if h.lot == lot))
+    let kind = &KINDS[e.kind];
+    let purse = b.j.names.find("asset:restricted").unwrap_or(NONE);
+    let always = ["begin", "amend", "wear", "yield", "close"].contains(&kind.name);
+    let unsaid = ["use", "spend"].contains(&kind.name) && d.into.is_empty();
+    let mut needs = Vec::new();
+    if always || unsaid { needs.push(e.at.lot); }
+    for line in d.into.iter().chain(&d.charges) { needs.extend([line.to, line.own.lot]); }
+    for line in d.by.iter().chain(&d.back) {
+        if line.account == purse { needs.push(line.own.lot.or(e.at.lot)); }
+    }
+    needs.extend(d.cash.iter().map(|line| line.own.lot));
+    for hold in d.goods.iter().map(|g| &g.hold).chain([&d.from, &d.to]) {
+        if let Some(hold) = hold { needs.push(hold.lot); }
+    }
+    needs.extend(d.plant.iter().map(|p| p.lot));
+    for raw in &d.raws { needs.extend([raw.from.1.lot, raw.to.1.lot]); }
+    needs.retain(|lot| !lot.is_none());
+    let ends = match kind.name {
+        "close" => vec![e.at.lot],
+        "yield" => if d.last { vec![e.at.lot] } else { Vec::new() },
+        "sell" | "lose" => d.plant.iter().map(|p| p.lot).collect(),
+        _ => Vec::new(),
+    };
+    Ties { needs, feeds: kind.phase < 5, ends }
 }
 
 fn act(b: &mut Books, e: &Event) -> R<()> {
