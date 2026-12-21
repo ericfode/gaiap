@@ -171,10 +171,10 @@ def need(truth, words):
         raise Mismatch(words)
 
 
-def second_ms(text):
+def clock_ms(text):
     need(MOMENT.fullmatch(text), "unexpected clock")
     whole = datetime.strptime(text[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
-    return int(whole.timestamp()) * 1000
+    return int(whole.timestamp()) * 1000 + int((text[20:-1] + "000")[:3])
 
 
 def unpack(entry, data):
@@ -192,10 +192,12 @@ def assemble(manifest, read, months):
               for b in manifest["battles"] if months is None or b["month"] in months}
     clocks = ([p["created_at"] for p in rows["players"]] + [u["earned_at"] for u in rows["player_achievements"]]
               + [m["joined_at"] for f in rows["factions"] for m in f["members"]])
-    return {"built": second_ms(manifest["built_at"]), "newest": second_ms(max(c[:19] for c in clocks) + "Z"),
-            "players": {p["username"]: p for p in rows["players"]}, "player_rows": len(rows["players"]),
-            "factions": rows["factions"], "unlocks": rows["player_achievements"],
-            "catalog": rows["achievements_catalog"], "battles": shards}
+    held = {}
+    for unlock in rows["player_achievements"]:
+        held.setdefault(unlock["username"], {})[unlock["achievement_id"]] = unlock["earned_at"]
+    return {"built": clock_ms(manifest["built_at"]), "newest": clock_ms(max(c[:19] for c in clocks) + "Z"),
+            "players": {p["username"]: p for p in rows["players"]}, "factions": rows["factions"], "held": held,
+            "catalog": rows["achievements_catalog"], "battles": shards, "rows": {k: len(v) for k, v in rows.items()}}
 
 
 def saved_build(folder, months=None):
@@ -224,16 +226,13 @@ def save(target, months):
 
 
 def player_facts(build, found):
-    held = {}
-    for unlock in build["unlocks"]:
-        held.setdefault(unlock["username"], set()).add(unlock["achievement_id"])
-        need(MOMENT.fullmatch(unlock["earned_at"]), "unlock without a clock")
-    known = {goal["id"] for goal in build["catalog"]}
-    need(len(build["players"]) == build["player_rows"], "a pilot name appears twice")
-    need(sum(map(len, held.values())) == len(build["unlocks"]), "an unlock appears twice")
+    held, known = build["held"], {goal["id"] for goal in build["catalog"]}
+    need(len(build["players"]) == build["rows"]["players"], "a pilot name appears twice")
+    need(sum(map(len, held.values())) == build["rows"]["player_achievements"], "an unlock appears twice")
     need(set(held) <= set(build["players"]) and set().union(*held.values()) <= known, "unlock of an unknown name or goal")
+    need(all(MOMENT.fullmatch(at) for mine in held.values() for at in mine.values()), "unlock without a clock")
     for name, row in build["players"].items():
-        stats, mine = row["stats"], held.get(name, set())
+        stats, mine = row["stats"], held.get(name, {})
         need(name and SECOND.fullmatch(row["created_at"]) and type(row["empire"]) is str, "player field missing")
         need(sorted(stats) == list(STATS) and all(type(v) is int and v >= 0 for v in stats.values()), "bad counter")
         need(row["achievements_earned"] == len(mine), "unlock count differs from the unlock rows")
@@ -313,10 +312,8 @@ def between(old, new):
             fell = later["stats"][counter] < row["stats"][counter]
             need(not fell or counter in CAN_FALL, f"{counter} fell")
             found["fell." + counter] += fell
-    kept = {(u["username"], u["achievement_id"]): u["earned_at"] for u in new["unlocks"]}
-    for unlock in old["unlocks"]:
-        if unlock["username"] in new["players"]:
-            need(kept.get((unlock["username"], unlock["achievement_id"])) == unlock["earned_at"], "an unlock changed")
+    for name, mine in old["held"].items():
+        need(name not in new["players"] or mine.items() <= new["held"].get(name, {}).items(), "an unlock changed")
     before, after = ({(f["id"], m["joined_at"]): m["username"] for f in b["factions"] for m in f["members"]}
                      for b in (old, new))
     found["left"] = len(set(before) - set(after))
@@ -344,7 +341,7 @@ def spells(builds, faction):
         for row in build["factions"]:
             for member in row["members"] if row["name"].lower() == faction else ():
                 found.setdefault(member["joined_at"], {})[place] = member["username"]
-    return [(second_ms(joined), names) for joined, names in sorted(found.items())]
+    return [(clock_ms(joined), names) for joined, names in sorted(found.items())]
 
 
 def pilot_at(builds, place, names):
@@ -357,27 +354,41 @@ def pilot_at(builds, place, names):
     heirs = [row for name, row in people.items() if row["created_at"] == created and name not in known]
     if len(heirs) == 1:
         return heirs[0]
-    return {"username": None, "stats": UNBORN} if second_ms(created) > builds[place]["newest"] else None
+    return {"username": None, "stats": UNBORN} if clock_ms(created) > builds[place]["newest"] else None
+
+
+def span(counts, marks, start, end, stays):
+    bottom, first, final, top = counts
+    bottom = max([bottom or 0] + [reach for at, reach in marks if at < start])
+    first = min([first] * (first is not None) + [reach - 1 for at, reach in marks if at > start], default=None)
+    final = max([final] * (final is not None) + [reach for at, reach in marks if at < end and stays], default=None)
+    top = min([top] * (top is not None) + [reach - 1 for at, reach in marks if at > end], default=None)
+    return 0 if None in (first, final) else max(0, final - first), None if top is None else top - bottom
 
 
 def counter_range(builds, joined, names, claim, quiet):
-    start, end = int(claim["fromMs"]), int(claim["toMs"])
+    start, end = max(joined, int(claim["fromMs"])), int(claim["toMs"])
     gone = max(names) + 1 if max(names) + 1 < len(builds) else None
-    if joined >= end or gone is not None and builds[gone]["built"] <= start:
+    if start >= end or gone is not None and builds[gone]["built"] <= start:
         return 0, 0, set()
-    early, late = edges(builds, max(start, joined), quiet and joined <= start)
+    early, late = edges(builds, start, quiet and start > joined)
     before_end, after_end = edges(builds, end, quiet)
     last = max((p for p in names if before_end is not None and p <= before_end), default=None)
     upper = min((p for p in (gone, after_end) if p is not None), default=None)
-    rows = [None if p is None else pilot_at(builds, p, names) for p in (early, late, last, upper)]
+    places = (early, late, last, upper)
+    rows = [None if p is None else pilot_at(builds, p, names) for p in places]
     weights = WEIGHTS.get(claim["metric"], {claim["metric"]: 1})
-    bottom, first, final, top = (r and sum(n * r["stats"][c] for c, n in weights.items()) for r in rows)
-    low = 0 if first is None or final is None else max(0, final - first)
-    high = None if top is None else top - (bottom or 0)
-    leans = set()
+    counts = [row and sum(n * row["stats"][c] for c, n in weights.items()) for row in rows]
+    newest = max((p for p, row in zip(places, rows) if row and row["username"]), default=None)
+    held = {} if newest is None else builds[newest]["held"].get(rows[places.index(newest)]["username"], {})
+    marks = [(clock_ms(held[goal]), reach) for goal, (counter, reach) in REACH.items()
+             if counter == claim["metric"] and goal in held]
+    leaves = gone is not None and gone == upper
+    low, high = span(counts, marks, start, end, not leaves)
+    leans = {"unlock-marks-the-crossing"} if (low, high) != span(counts, [], start, end, not leaves) else set()
     if high != 0:
-        leans |= {"one-moment"} if gone is not None and gone == upper else set()
-        leans |= {"same-pilot-new-name"} if len({r["username"] for r in rows if r} - {None}) > 1 else set()
+        leans |= {"one-moment"} if leaves else set()
+        leans |= {"same-pilot-new-name"} if len({row["username"] for row in rows if row} - {None}) > 1 else set()
     return low, high, leans
 
 
@@ -394,10 +405,10 @@ def crew_at(builds, claim, named, at):
 def loss_range(seen, claim):
     start, end = int(claim["fromMs"]), int(claim["toMs"])
     rows = {r["battle_id"]: r for build in seen["builds"] for shard in build["battles"].values() for r in shard}
-    clocks = sorted(second_ms(r["ended_at"]) for r in rows.values())
+    clocks = sorted(clock_ms(r["ended_at"]) for r in rows.values())
     low = high = 0
     for row in rows.values():
-        at = second_ms(row["ended_at"])
+        at = clock_ms(row["ended_at"])
         if start <= at < end and row["category"] != "arena":
             for name in set(row.get("destroyed_names", [])) & set(row.get("player_names", [])):
                 sure, maybe = crew_at(seen["builds"], claim, {name}, at)
@@ -411,7 +422,7 @@ def loss_range(seen, claim):
 def posted_sales(seen, claim):
     total = 0
     for row in seen["fills"]:
-        at = second_ms(row["timestamp"])
+        at = clock_ms(row["timestamp"])
         if int(claim["fromMs"]) <= at < int(claim["toMs"]):
             total += 100 * row["total"] * crew_at(seen["builds"], claim, {row["seller_name"]}, at)[0]
     return total
@@ -491,7 +502,7 @@ def random_history(rng):
     day, clock = 86_400_000, lambda low, high: rng.randrange(low // 1000, high // 1000) * 1000
     text = lambda ms: datetime.fromtimestamp(ms // 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     reads = sorted(clock(3 * day, 13 * day) for _ in range(rng.randrange(1, 6)))
-    builds = [{"newest": r - clock(0, 120_000), "built": r + clock(0, 240_000), "read": r, "players": {}, "crew": []}
+    builds = [{"newest": r - clock(0, 120_000), "built": r + clock(0, 240_000), "read": r, "players": {}, "crew": [], "held": {}}
               for r in reads]
     near = lambda: rng.choice(reads) + clock(-900_000, 420_000)
     start, end = sorted(rng.choice([rng.choice(builds)["built"], near(), clock(3 * day, 13 * day)]) for _ in range(2))
@@ -503,7 +514,9 @@ def random_history(rng):
         left = rng.choice([14 * day, clock(joined + 1000, 13 * day + 1000)])
         renamed = rng.choice([14 * day, clock(created + 1000, 13 * day)])
         times = [rng.choice([clock(0, 13 * day), near()]) for _ in range(9)]
-        acts = [(max(created, at), rng.randrange(1, 40)) for at in times]
+        acts = sorted((max(created, at), rng.randrange(1, 40)) for at in times)
+        opening = 0 if created > builds[0]["newest"] else 10_000 - rng.randrange(1, 150)
+        crossed = [at for place, (at, _) in enumerate(acts) if opening + sum(n for _, n in acts[:place + 1]) >= 10_000]
         truth += sum(n for at, n in acts if max(start, joined) <= at < min(end, left))
         overlaps = max(start, joined) < min(end, left)
         fair &= not overlaps or any(joined <= b["read"] < left for b in builds)
@@ -512,7 +525,9 @@ def random_history(rng):
                 continue
             name = f"pilot-{number}" + "-new" * (build["read"] >= renamed)
             counted = rng.choice([build["read"], clock(build["newest"] - LAG_MS + 1000, build["built"] + 1000)])
-            amount = sum(n for at, n in acts if at <= counted)
+            amount = opening + sum(n for at, n in acts if at <= counted)
+            if crossed and crossed[0] <= build["read"]:
+                build["held"][name] = {"prospector_i": text(crossed[0])}
             build["players"][name] = {"username": name, "created_at": text(created), "stats": UNBORN | {"ore_mined": amount}}
             if joined <= build["read"] < left:
                 build["crew"].append({"username": name, "joined_at": text(joined)})
@@ -588,7 +603,7 @@ def check_planted(seen, claims):
     refused(lambda: between(builds[1], builds[0]), "not later")
     for words, spoil in (
         ("ore_mined fell", lambda b: stats(b, "pilot-2").update(ore_mined=5)),
-        ("an unlock changed", lambda b: b["unlocks"].pop(0)),
+        ("an unlock changed", lambda b: b["held"]["vega"].popitem()),
         ("a battle left its month", lambda b: battles(b).pop(0)),
     ):
         spoiled = copy.deepcopy(builds[-1])
