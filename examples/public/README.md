@@ -1,0 +1,73 @@
+# An invented public feed
+
+Five nightly builds of a made-up galaxy in the exact form of the real files, with the true history beside them. Use it to test a verifier: every verdict below was worked out by hand from the log. The rules are in [Public data](../../docs/public-data.md).
+
+```mermaid
+gantt
+  dateFormat YYYY-MM-DD HH:mm
+  axisFormat %e %b
+  section Builds
+  build 1 :milestone, 2026-11-02 04:13, 0m
+  build 2 :milestone, 2026-11-04 04:12, 0m
+  build 3 :milestone, 2026-11-07 04:14, 0m
+  build 4 :milestone, 2026-11-09 04:13, 0m
+  build 5 :milestone, 2026-11-12 04:13, 0m
+  section Periods
+  the week :2026-11-03 00:00, 2026-11-10 00:00
+  on builds 2 and 4 :2026-11-04 04:12, 2026-11-09 04:13
+  section Lantern
+  pilot-1, pilot-3, pilot-5 :2026-11-01 12:00, 2026-11-12 12:00
+  pilot-2 until 8 Nov 09.00 :2026-11-01 12:00, 2026-11-08 09:00
+  pilot-4 from 5 Nov 12.00 :2026-11-05 12:00, 2026-11-12 12:00
+```
+
+| File | What it is |
+|---|---|
+| `world.json` | Opening counters, factions, stations, build times |
+| `activity.ndjson` | What really happened, 33 events. The only source of every number. |
+| `2026-11-*/` | One folder per build: manifest, players, factions, achievements, battles |
+| `saved/fills.json` | The live page of posted fills as saved on 10 November at 00:20 |
+| `claims.json` | Fifteen claims of a careless statement, with the truth and the verdict to reach |
+| `make.py` | Writes the files from the log. `--check` compares the committed ones with it. |
+
+## The claims
+
+Amounts of credits are centi-credits. "Allowed" is what the files leave possible.
+
+| Claim | Period | Says | True | Allowed | Verdict |
+|---|---|---:|---:|---|---|
+| Items crafted | on builds | 320 | 320 | 320 | verified |
+| Missions | on builds | 1 | 1 | 1 | verified |
+| Income besides the exchange | on builds | 90,000 | 90,000 | 90,000 | verified |
+| Members' own exchange sales | on builds | 40,000 | 40,000 | 0 to 1,040,000 | bounded |
+| **Items crafted** | week | **700** | **470** | **320 to 530** | **contradicted** |
+| Ore mined | week | 370 | 370 | 120 to 910 | bounded |
+| Members' own exchange sales | week | 1,420,000 | 1,420,000 | 300,000 to 1,690,000 | bounded |
+| All sales | week | 1,630,000 | 1,630,000 | 1,630,000 or more | bounded |
+| Trades | week | 3 | 3 | 1 to 5 | bounded |
+| Ships lost | week | 2 | 2 | 2 | verified |
+| Ships lost in battles | week | 1 | 1 | 1 | verified |
+| Bought from Kestrel | week | 100,000 | 100,000 | 0 to 100,000 | bounded |
+| Stations at the end | week | 3 | 3 | 3 | verified |
+| Members at the end | week | 4 | 4 | 4 | verified |
+| Closing cash | week | 1,520,000 | not in the log | 0 or more | undetermined |
+
+## Traps in the log
+
+| Event | A careless verifier says |
+|---|---|
+| Water sold on 4 November at 04:11:30, after the counters were read and before `built_at` | The counters rose by at least 300,000, so the true 40,000 is a lie |
+| `pilot-2` leaves on 8 November and mines 500 more the next hour | Lantern mined those too |
+| `pilot-4` sold plates two hours before joining | Lantern sold them |
+| `pilot-5` is called `pilot-6` from 10 November | One member left and a stranger with five lost ships came |
+| A pirate crew member named `kestrel` is destroyed on 9 November | The carrier Kestrel lost a ship |
+| `pilot-5` loses a second ship in an uncharted system on 6 November | The battle list shows one loss, so the claim of two is a lie |
+| `pilot-3` sells plates for the faction on 8 November | The counters show less than the statement, so the statement is a lie |
+| Seven deals name a member, but only three were that member's instant order | Four trades are missing from the counter |
+
+## Run it
+
+```sh
+python3 examples/public/make.py --check
+python3 tests/public_feed.py --invented
+```
