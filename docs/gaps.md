@@ -15,9 +15,9 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 126 |
-| settled, needs code | The text decides. No program does it yet, or one does it differently | 50 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 36 |
+| settled | The text decides, and nothing else is missing | 132 |
+| settled, needs code | The text decides. No program does it yet, or one does it differently | 57 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 37 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
 
@@ -112,6 +112,14 @@ flowchart LR
 | R54 | Events at one moment feed each other in a circle | Implementer | In the order of entry ids, and listed | [205] | settled, needs code |
 | R55 | A ship is bought. Does the count of hulls end there? | Leader | No. It is counted as "in service" and carried at cost | [307], Annex B | settled |
 | R56 | A profit changes. Is it the price or the cost? | Reader | Price first, unit cost after it | [402] | settled |
+| R57 | Money that a pilot inside may keep: a cost or an own transfer? | Members | Pay. A cost when earned, a debt until they take it | [314] | settled, needs a format |
+| R58 | A mine whose ore goes to another purpose: does it pay? | Leader | It `feeds`. Judge the purposes it fed | [607] | settled |
+| R59 | Goods handed to somebody who may never pay | Buyer of shares | Not sold. With others until the money comes | [301], [102] | settled |
+| R60 | Which surplus decides, with or without support? | Lender | The one without | [504], [505] | settled |
+| R61 | No independent price: may a rule use something else? | Implementer | Only where the rule names it, and printed | [403] | settled |
+| R62 | How many entries of a short journal must a verifier see? | Verifier | Drawn without repeats: 19 of 20, 45 of 100, never more than 59 | [1107] | settled |
+| R63 | Summing like events can hide their order | Implementer | Only if nothing else touched those cells in between | [201] | settled, needs code |
+| R64 | A trip brings credits, and goods of which some have no price | Implementer | The goods without a price take no cost and are unpriced | [304] | settled, needs code |
 
 ## The game does it, the standard did not
 
@@ -196,6 +204,9 @@ flowchart LR
 | C35 | A loss is called "unfinished" for ever | Leader | Only while what is held could close the gap. Standing work never | [607] | settled |
 | C36 | A purpose without a goal says that it serves | Leader | `unknown`, with its results | [607] | settled, needs code |
 | C37 | Many small leaks are left out | Leader | One row with their number and sum | [607] | settled, needs code |
+| C38 | A declared friend pays far too much, and the purpose "pays" | Buyer of shares | "At most", so `unknown`. The report also says what is left without friends | [607], [602] | settled, needs code |
+| C39 | A goal is reached by results that nobody can show | Leader | A gap. If the goal needs them, the verdict is `unknown` | [607], [805] | settled |
+| C40 | A list is missing from the notes, and nobody notices | Reader | Sixteen lists, each with its rule. An empty one says "none" | [606] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -278,7 +289,7 @@ The text decides. Each row is a change for the owner of the program or the forma
 |---|---|---|---|---|---|
 | D01 | `Policy::party` in `ledger` | A party nobody classified is `unknown` | It is `independent`, and `unknown` is not a kind | [101] | settled, needs code |
 | D02 | `repeats` in the chart, read by `close` | Computed from three earlier periods | A fixed mark per account | [602] | settled, needs code |
-| D03 | The chart in `ledger` | 97 codes | 87. `book` adds nine of the ten new ones, `close` adds two of its own. Nobody has `revenue:support`, so support falls among sales or grants | [107], [312], Annex B | settled, needs code |
+| D03 | The chart in `ledger` | 97 codes | 87. `book` and `flow` add nine of the ten new ones, `close` adds two of its own. Nobody has `revenue:support`, so support falls among sales or grants | [107], [312], Annex B | settled, needs code |
 | D04 | Unpriced goods in `book` and `close` | A unit of their own, `unpriced:` and the item | `book` writes that unit. `close` reads an account `memo:unpriced`, which no program writes, and takes every goods unit for an `item:`. Merged as they are, `unpriced:water` would show up as an item called `ced:water` | [107], [303] | settled, needs code |
 | D05 | `visible` and `balances` in `ledger` | An entry without a time is listed and left out | It stops everything that calls them. `close` has its own way around it | [202] | settled, needs code |
 | D06 | Order inside one moment in `book` | One average for everything that leaves a pool | Goods used take the average before what is made at that moment, goods sold the one after it | [205] | settled, needs code |
@@ -288,17 +299,20 @@ The text decides. Each row is a change for the owner of the program or the forma
 | D10 | Materiality in `close` | Also the sums per line, party and kind | Each item by itself, and all together | [805] | settled, needs code |
 | D11 | Write-down in `close` | Only fresh bids of parties who may set a price | Every bid in the policy, whoever made it and however old | [306], [403], [206] | settled, needs code |
 | D12 | `--compare` in `close` | Items that stopped are "started and stopped" | They are part of the quantity | [402] | settled, needs code |
-| D13 | No goal set, in `flow` | `unknown` | `serves` as soon as any result is recorded | [607] | settled, needs code |
+| D13 | No goal set, in `flow` | `unknown` | `costs` when no result is recorded, `unfinished` while it holds something | [607] | settled, needs code |
 | D14 | Standing work that misses its goal, in `flow` | `costs` | `unfinished` until the purpose is closed | [607] | settled, needs code |
 | D15 | Small leaks in `flow` | One row with their number and sum | Left out when their sum is below the limit | [607] | settled, needs code |
 | D16 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, when a goal was set, what a pilot may keep, a baseline with nine inputs | None of these fields. `baseline` has no shape | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
 | D17 | `replacement` in `gaiap-statement/1` | Surplus with and without support, lowest cash, exposure, cycles left | One surplus | [504], [507], [508] | settled, needs a format |
 | D18 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members | No place for them. `close` prints some of them already | [606], [608], [806], [1009] | settled, needs a format |
-| D19 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and `quiet` | Seven ends and no `quiet`. `flow` already writes more | [607] | settled, needs a format |
+| D19 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | Seven ends and neither verdict. `flow` already writes them | [607] | settled, needs a format |
 | D20 | Examples in `docs/formats.md` | One story | Three: closing cash 15,800 and 15,200, sales 6,000 and collections 5,200, `guest-water` as `serve` and as `earn` | [601], [607] | settled, needs a format |
 | D21 | `unavailable` in `gaiap-verdict/1` | The reason why there is no verdict | A fifth verdict | [1102] | settled, needs a format |
 | D22 | `access` in `docs/activities.md` | A right that the other side can end is a cost | It records the condition and still makes an asset | [313] | settled, needs code |
 | D23 | The ship in `docs/fleet.md` | No wear without a rule others can check | It wears over an estimated number of jumps | [307] | settled, needs code |
+| D24 | A supplier with aim `earn` in `flow` | `feeds` when it sold nothing and its goods went on | Only if no cost is left. Else `costs` or `unfinished` | [607] | settled, needs code |
+| D25 | A margin on a friend's price in `flow` | "At most". It cannot support `pays` | `pays` | [607], [403] | settled, needs code |
+| D26 | A job or claim that waits, in `flow` | Past its due date, or past half its limit | Past its due date, past twice the usual time, or past half the period up to a week | [607], [318] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
@@ -339,6 +353,7 @@ The text decides. Each row is a change for the owner of the program or the forma
 [403]: ../STANDARD.md#403--independent-price
 [501]: ../STANDARD.md#501--declare-the-baseline-before-scoring-it
 [504]: ../STANDARD.md#504--test-funding
+[505]: ../STANDARD.md#505--test-expansion
 [506]: ../STANDARD.md#506--what-the-replacements-use-up
 [507]: ../STANDARD.md#507--exposure-to-one-raid
 [508]: ../STANDARD.md#508--how-long-it-lasts

@@ -156,6 +156,26 @@ def share(amount, weights):
     return parts
 
 
+def round_alone(amount, whole):
+    return (2 * amount + whole) // (2 * whole)
+
+
+def up(amount):
+    return f"+{amount:,}" if amount > 0 else f"−{-amount:,}" if amount < 0 else "0"
+
+
+def raised(number):
+    return str(number).translate(str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹"))
+
+
+def day(hours):
+    return (hours - 1) // 24 + 1
+
+
+def clock(hours):
+    return f"{hours % 24:02d}:00"
+
+
 def cr(cents):
     sign = "−" if cents < 0 else ""
     whole, rest = divmod(abs(cents), 100)
@@ -192,14 +212,25 @@ class Text(unittest.TestCase):
                 if re.match(r"\*(New in 0\.3|Changed in 0\.3|As in 0\.2)", line):
                     cls.states[current] = line.strip("*")
         cls.rules = {k: "\n".join(v) for k, v in cls.rules.items()}
+        cls.front = cls.text[:cls.text.index("\n## 100 ")]
 
     def numbered(self, rule):
         return [int(n) for n in re.findall(r"^(\d+)\. ", self.rules[rule], flags=re.M)]
 
+    def words(self, rule):
+        return plain(self.front if rule == "front" else self.rules[rule])
+
     def has(self, rule, *fragments):
-        text = plain(self.rules[rule]) if rule in self.rules else plain(rule)
         for fragment in fragments:
-            self.assertIn(fragment, text, f"{rule}: {fragment}")
+            self.assertIn(fragment, self.words(rule), f"{rule}: {fragment}")
+
+    def row(self, rule, *parts):
+        wanted = "| " + " | ".join(str(p) for p in parts) + " |"
+        self.assertIn(wanted.replace("|  |", "| |").replace("|  |", "| |"), self.words(rule), rule)
+
+    def drawn(self, *fragments):
+        for fragment in fragments:
+            self.assertIn(fragment, self.raw)
 
 
 class Numbers(Text):
@@ -249,29 +280,78 @@ class Numbers(Text):
                     self.assertEqual(sum(parts), total, head)
         self.assertGreaterEqual(seen, 4)
 
-    def test_opening_and_activity_give_closing(self):
-        rows = next(rows for head, rows in tables(self.text) if head[1:] == ["Opening", "Activity", "Closing"])
-        for row in rows:
-            self.assertEqual(number(row[1]) + number(row[2]), number(row[3]), row)
+    def test_first_columns_count_up(self):
+        seen = 0
+        for path in (STANDARD, GAPS, RATIONALE):
+            for head, rows in tables(body(path)):
+                if head[0] in ("", "Step") and rows[0][0] == "1":
+                    seen += 1
+                    self.assertEqual([r[0] for r in rows], [str(n + 1) for n in range(len(rows))], head)
+        self.assertGreaterEqual(seen, 3)
+        for anchor, label in re.findall(r'<a id="r(\d+)"></a>(\d+)', self.text):
+            self.assertEqual(anchor, label)
 
+
+class Examples(Text):
     def test_the_first_decision(self):
-        cash, stock, used, sales = 15200, 6, 4, 5200
-        for price, spare in ((14, "Even four use 4"), (13, "stand still"), (12, "Retain 4"), (10, "retain 2")):
-            cost = used * price * 100
-            row = f"| Five at {price} cr | {cr(cost)} | {cr(cash - cost)} | "
-            self.assertIn(row, self.text)
-            self.assertIn(spare, self.text)
-        surplus = sales - used * 1400
-        self.assertIn(f"12 cr profit + 40 cr historical cost − 56 cr replacement = {cr(surplus)} cr", plain(self.text))
-        self.assertIn(f"{cr(cash - 5600)} + {cr(stock * 1000 + 5600)} = 212", self.text)
+        cash, stock, each, used, sales = 100, 10, 10, 4, 52
+        cost, left = used * each, cash + sales
+        gain, worth = sales - cost, cash + stock * each
+        self.has("front", f"A station begins with {cash} cr of unrestricted cash and ten units of water carried at {each} cr each. "
+                 f"Four paid services bring in {sales} cr and use four units.")
+        self.row("front", "Unrestricted cash, cr", cash, up(sales), left)
+        self.row("front", "Water, units", stock, up(-used), stock - used)
+        self.row("front", "Water at cost, cr", stock * each, up(-cost), stock * each - cost)
+        self.row("front", "Net assets, cr", worth, up(gain), worth + gain)
+        self.has("front", f"Move {sales} from service revenue to cash. Move {cost} from the stock of water to supplies used. "
+                 f"Profit is {sales} − {cost} = {gain} cr.")
+        answers = {
+            14: f"No. Even four use {used * 14 - sales} cr of opening cash.", 13: "No. The station can stand still.",
+            12: f"No. Retain {sales - used * 12} cr.", 10: f"Yes. Pay 10 more and retain {sales - used * 10 - 10} cr.",
+        }
+        for price, answer in answers.items():
+            spare = sales - used * price
+            self.assertEqual("Yes" in answer, spare >= price)
+            self.row("front", f"Five at {price} cr", used * price, left - used * price, up(spare), answer)
+        self.row("front", "Three at 8 cr, no other source", "Not possible", "n/a", "n/a", "One unit short even with ample cash.")
+        paid, kept = used * 14, left - used * 14
+        self.has("front", f"At 14 cr the bridge is {gain} cr profit + {cost} cr historical cost − {paid} cr replacement = {up(sales - paid)} cr.",
+                 f"{kept} of cash and {stock * each - cost + paid} of stock are still {kept} + {stock * each - cost + paid} = {worth + gain} of net assets",
+                 "At 10 cr, the fifth service is funded.")
 
+    def test_101_leaving(self):
+        ship, cash = 80, 12
+        self.has("101", f"a ship carried at {ship} cr and {cash} cr of cash. The distribution is {ship} + {cash} = {ship + cash} cr.")
 
-class Rules(Text):
-    def test_103_rounding(self):
-        parts = share(1005, [6, 1, 1, 2])
-        self.has("103.2", "| Part | " + " | ".join(str(p) for p in parts) + " | 1,005 |")
+    def test_102_goods_with_a_friend(self):
+        cost = 30
+        self.has("102", f"Lantern leaves 20 plates that cost {cost} cr", f"Stock stays {cost} cr: 0 free and {cost} with others.")
+
+    def test_103_side_by_side(self):
+        guests, result, hours, spent, dollars = 4, 1800, Fraction(2), 40000, 60
+        self.assertEqual(result, 6000 - 4200)
+        self.row("103", "guest-water, one week, 4 guests", "Total", "Per guest")
+        self.row("103", "Result", f"{cr(result)} cr", f"{exact(result // guests)} cr")
+        self.row("103", "Pilot time", f"{hours} h", f"{float(hours / guests)} h")
+        self.row("103", "Tokens", f"{spent:,}", f"{spent // guests:,}")
+        self.row("103", "Operator cost", f"{exact(dollars)} USD", f"{exact(dollars // guests)} USD")
+
+    def test_103_1_a_recipe(self):
+        ore, fuel = 30, 6
+        self.row("103.1", "Ore", "In the job", "Made into something", "3 ore")
+        self.row("103.1", "Plate", "Made", "Shelf at Foundry", "1 plate")
+        self.row("103.1", "Cost of ore and of fuel", "Work in progress", "Stock of plates", f"{ore} + {fuel} = {ore + fuel} cr")
+
+    def test_103_2_rounding(self):
+        amount, weights = 1005, [6, 1, 1, 2]
+        parts = share(amount, weights)
+        reached = [Fraction(amount * sum(weights[:i + 1]), sum(weights)) for i in range(4)]
+        self.row("103.2", f"Share {amount:,} centi-cr over", *weights, "Sum")
+        self.row("103.2", "Running total, exact", *[f"{float(r):,g}" for r in reached], "")
+        self.row("103.2", "Running total, rounded", *[f"{sum(parts[:i + 1]):,}" for i in range(4)], "")
+        self.row("103.2", "Part", *parts, f"{amount:,}")
         first, second = share(5, [1, 1])
-        self.has("103.2", f"The first to leave takes {first} and the second takes {second}.")
+        self.has("103.2", f"Two units cost 5 centi-cr. The first to leave takes {first} and the second takes {second}. {first} + {second} = 5.")
 
     def test_103_rounding_loses_nothing(self):
         draw = random.Random(103)
@@ -292,7 +372,7 @@ class Rules(Text):
     def test_103_withdrawals_empty_a_pool_exactly(self):
         draw = random.Random(303)
         for _ in range(1000):
-            units, cost, unpriced = draw.randrange(1, 500), draw.randrange(0, 10**6), 0
+            units, cost = draw.randrange(1, 500), draw.randrange(0, 10**6)
             unpriced = draw.randrange(0, units + 1)
             first, carried = cost, unpriced
             while units:
@@ -304,212 +384,630 @@ class Rules(Text):
             self.assertEqual((cost, unpriced, first, carried), (0, 0, 0, 0))
 
     def test_105_income_is_not_every_receipt(self):
-        sale, bonus, loan, own, unknown = 52, 5, 20, 15, 8
-        self.has("105", f"Income with support: {sale} + {bonus} = {sale + bonus}")
-        self.has("105", f"100 − {own} = {sale + bonus + loan + unknown}")
+        sale, bonus, loan, own, dark = 52, 5, 20, 15, 8
+        total = sale + bonus + loan + own + dark
+        self.row("105", f"{total} cr reach the treasury", "cr", "What it is")
+        for name, amount, kind in (("Guests pay for water served", sale, "Revenue"), ("The Galactic Reserve adds a supply bonus", bonus, "Support"),
+                                   ("Vega lends", loan, "Debt"), ("Moved from the wallet of pilot-1", own, "Own transfer"), ("Nobody knows", dark, "Unexplained")):
+            self.row("105", name, amount, kind)
+        self.row("105", "Total", total, "")
+        self.has("105", f"Earned: {sale}. Income with support: {sale} + {bonus} = {sale + bonus}. New money for the group: {total} − {own} = {total - own}.")
+
+    def test_106_a_sale(self):
+        units, cost, price, fee = 4, 10, 15, 2
+        sales, released = units * price, units * cost
+        self.has("106", f"Four units that cost {cost} cr each are sold at {price} cr each with a fee of {fee} cr. "
+                 f"Profit is {sales} − {released} − {fee} = {sales - released - fee} cr. Cash rises by {sales} − {fee} = {sales - fee} cr.")
+        self.drawn(f'-- "{sales} cr" -->', f'-- "{fee} cr" -->', f'-- "{released} cr" -->', f'-- "{units} water" -->')
+
+    def test_108_hours_and_coverage(self):
+        hours = {"Working": 150, "Travelling": 40, "Waiting": 20, "Idle": 10, "Not recorded": 20}
+        self.row("108", "One pilot, ten days", "Hours")
+        for name, amount in hours.items():
+            self.row("108", name, amount)
+        self.row("108", "Total", 10 * 24)
+        self.assertEqual(sum(hours.values()), 10 * 24)
+        cost, named = 108, 81
+        self.has("108", f"Of {cost} cr of cost, {named} cr have a purpose. {named} ÷ {cost} = {100 * named // cost} %. "
+                 f"The report prints the {cost - named} cr that have none: {named} + {cost - named} = {cost}.")
+
+    def test_202_three_clocks(self):
+        start, end, known = 0, 7 * 24, 8 * 24
+        filled, noticed, booked, late = (6 * 24 + 23, 7 * 24 + 2, 7 * 24 + 3, 8 * 24 + 3)
+        self.row("202", "A fill, in game time", "Clock", f"In the report for days 1 to {end // 24}, known by day {known // 24}?")
+        self.assertTrue(start < filled <= end and booked <= known < late)
+        self.row("202", f"Filled on day {day(filled)} at {clock(filled)}", "Effective", "Yes, this is its period")
+        self.row("202", f"Noticed on day {day(noticed)} at {clock(noticed)}", "Observed", "Does not matter")
+        self.row("202", f"Booked on day {day(booked)} at {clock(booked)}", "Admitted", "Yes, before the cutoff")
+        self.row("202", f"Had it been booked on day {day(late)}", "Admitted", "No. It becomes a correction ([204])")
+
+    def test_203_clearing(self):
+        gap, sale, seen, proven = 100, 62, 2, 5
+        self.has("203", f"On day {seen} the treasury is {gap} cr higher than the books. On day {proven} a fill of {sale} cr from day {seen} turns up. "
+                 f"{sale} becomes a sale and {gap} − {sale} = {gap - sale} stays open, aged from day {seen}.")
+        self.has("203", f"The treasury rises {gap} cr and later falls {gap} cr without explanation. The net is zero. "
+                 f"The report shows {gap} found and {gap} missing, {gap} + {gap} = {2 * gap} cr of open lines.")
+
+    def test_204_a_late_receipt(self):
+        profit, fuel = 12, 3
+        self.has("204", f"reported a profit of {profit} cr. A fuel receipt of {fuel} cr for that week arrives. This week shows −{fuel} cr as a correction. "
+                 f"The old week now reads {profit} as known then and {profit} − {fuel} = {profit - fuel} as known now.")
 
     def test_205_one_tick(self):
-        units, cost = 10 + 10, 10000 + 14000
-        gone, left = share(cost, [4, units - 4])
-        self.has("205", f"= {cr(cost // units)} each", f"4 × 12 = {cr(gone)}", f"240 − 48 = {cr(left)}")
+        units, cost, more, paid, gone = 10, 100, 10, 140, 4
+        each = (cost + paid) // (units + more)
+        out, left = share((cost + paid) * 100, [gone, units + more - gone])
+        self.row("205", "Before", units, cost)
+        self.row("205", "Bought", up(more), up(paid))
+        self.row("205", "Average", units + more, f"{cost + paid} ÷ {units + more} = {each} each")
+        self.row("205", "Sold", up(-gone), f"{gone} × {each} = {cr(out)}")
+        self.row("205", "After", units + more - gone, f"{cost + paid} − {cr(out)} = {cr(left)}")
 
-    def test_207_swap(self):
-        left = 90000 - 60000
-        self.has("207", f"= {cr(left)} cr, or 300 ÷ 40 = {exact(left // 40)} cr each")
+    def test_206_age(self):
+        end, count, price = 7 * 24, 6 * 24 + 12, 5 * 24
+        self.assertTrue(end - count <= 24 < end - price)
+        self.has("206", "The period ends on day 7 at 24:00. The tank was counted on day 7 at 12:00. "
+                 f"Its age is 24 − 12 = {end - count} hours, so it counts. A price from day 5 at 24:00 is {end - price} hours old, so it is stale.")
+
+    def test_207_bridge_and_swap(self):
+        closing, wiped, granted = 212, 150, 30
+        self.row("207", "Closing net assets, old epoch", closing)
+        self.row("207", "Wiped by the reset", up(-wiped))
+        self.row("207", "Granted by the reset", up(granted))
+        self.row("207", "Opening net assets, new epoch", closing - wiped + granted)
+        self.has("207", f"{closing} − {wiped} + {granted} = {closing - wiped + granted}.")
+        office, cash, plates = 900, 600, 40
+        self.has("207", f"an office carried at {office} cr for {cash} cr of cash and {plates} plates. The plates cost {office} − {cash} = {office - cash} cr, "
+                 f"or {office - cash} ÷ {plates} = {exact((office - cash) * 100 // plates)} cr each.")
 
     def test_301_bundle(self):
-        trip, meal = share(9000, [80, 20])
-        self.has("301", f"= {cr(trip)} | On arrival", f"= {cr(meal)} | When served", f"revenue {cr(meal)}, unearned {cr(trip)}")
+        price, trip, meal = 90, 80, 20
+        first, second = (p // 100 for p in share(price * 100, [trip, meal]))
+        self.row("301", f"Bundle for {price} cr", "Independent price", "Share", "Earned")
+        self.row("301", "Trip to Borealis", trip, f"{price} × {trip} ÷ {trip + meal} = {first}", "On arrival")
+        self.row("301", "Meal at Aurora", meal, f"{price} × {meal} ÷ {trip + meal} = {second}", "When served")
+        self.has("301", f"After the meal and before the trip: revenue {second}, unearned {first}, together {second} + {first} = {price}.")
 
     def test_302_escrow(self):
-        aside, paid, two = 4 * 1000 * 101 // 100, 2 * 900 * 101 // 100, 2 * 1000 * 101 // 100
-        self.has("302", f"= {exact(aside)}", f"= {exact(paid)}", f"= {exact(two - paid)}", f"| Still set aside for two | {exact(aside - two)} |")
-        self.assertEqual(paid + (two - paid) + (aside - two), aside)
+        units, limit, filled, price = 4, 1000, 2, 900
+        aside, paid, two = (n * p * 101 // 100 for n, p in ((units, limit), (filled, price), (filled, limit)))
+        self.row("302", f"Buy order: {units} water at {cr(limit)} cr, fee 1 %", "cr")
+        self.row("302", "Set aside", f"{units} × {cr(limit)} × 1.01 = {exact(aside)}")
+        self.row("302", "Two filled at 9 cr", f"{filled} × {cr(price)} × 1.01 = {exact(paid)}")
+        self.row("302", "Comes back: set aside for two, less paid", f"{exact(two)} − {exact(paid)} = {exact(two - paid)}")
+        self.row("302", "Still set aside for two", exact(aside - two))
+        self.has("302", f"{exact(paid)} + {exact(two - paid)} + {exact(aside - two)} = {exact(aside)}.")
+
+    def test_303_cost_of_a_purchase(self):
+        parts = {"Price": 100, "Market fee": 1, "Sales tax": 3, "Freight inward": 6}
+        self.row("303", "10 units bought", "cr")
+        for name, amount in parts.items():
+            self.row("303", name, amount)
+        self.row("303", "Cost: " + " + ".join(map(str, parts.values())), sum(parts.values()))
 
     def test_303_pool_with_unpriced_units(self):
-        gone, left = share(6000, [5, 5])
-        blind, rest = share(4, [5, 5])
-        self.has("303", f"| 5 sold | −5 | −{cr(gone)} | −{blind} |", f"| Left | 5 | {cr(left)} | {rest} |")
-        self.has("303", f"= {cr(4000 + 1000)} cr, or 50 ÷ 8 = {exact(5000 // 8)} cr each")
+        units, cost, blind, sold = 10, 60, 4, 5
+        gone, left = share(cost * 100, [sold, units - sold])
+        dark, rest = share(blind, [sold, units - sold])
+        self.row("303", "Held", units, cost, blind)
+        self.row("303", f"{sold} sold", up(-sold), f"−{cr(gone)}", up(-dark))
+        self.row("303", "Left", units - sold, cr(left), rest)
+        self.has("303", f"The sale has a known cost of {cr(gone)} cr, and {dark} of its {sold} units rest on no cost at all.")
+
+    def test_303_barter(self):
+        ore, cash, plates = 40, 10, 8
+        self.has("303", f"10 ore that cost {ore} cr and {cash} cr of cash go for {plates} plates. The plates cost {ore} + {cash} = {ore + cash} cr, "
+                 f"or {ore + cash} ÷ {plates} = {exact((ore + cash) * 100 // plates)} cr each.")
 
     def test_304_trips(self):
-        ore, gas = share(5000, [24, 16])
-        pay, found = share(4600, [200, 30])
-        self.has("304", f"50 × 24 ÷ 40 = {cr(ore)} and 50 × 16 ÷ 40 = {cr(gas)}", f"46 × 200 ÷ 230 = {cr(pay)} and 46 × 30 ÷ 230 = {cr(found)}")
+        cost, ore, gas = 50, 24, 16
+        first, second = (p // 100 for p in share(cost * 100, [ore, gas]))
+        both = f"{cost} × {ore} ÷ {ore + gas} = {first} and {cost} × {gas} ÷ {ore + gas} = {second}"
+        self.row("304", "Mining, no independent price", cost, f"{ore} ore, {gas} gas", both)
+        cost, pay, worth = 46, 200, 30
+        first, second = (p // 100 for p in share(cost * 100, [pay, worth]))
+        both = f"{cost} × {pay} ÷ {pay + worth} = {first} and {cost} × {worth} ÷ {pay + worth} = {second}"
+        self.row("304", "Mission that also finds ore", cost, f"{pay} cr reward, ore worth {worth} cr", both)
+        self.row("304", "Search that finds nothing", 12, "nothing", "12 to fuel and supplies")
 
     def test_305_jobs(self):
-        plates, scrap = share(4800, [60, 4])
-        into, idle = share(6000, [8, 12 - 8])
-        self.has("305", f"48 × 60 ÷ 64 = {cr(plates)} and 48 × 4 ÷ 64 = {cr(scrap)}", f"60 × 8 ÷ 12 = {cr(into)}. Idle 60 − 40 = {cr(idle)}")
-        self.has("305", f"(33 − 30) × 2 = {(33 - 30) * 2}")
-
-    def test_305_products_are_as_unknown_as_their_worst_input(self):
-        unpriced, ore, plates = 10, 30, 10
-        self.has("305", f"10 × 10 ÷ 30, so {-(-plates * unpriced // ore)} are unpriced")
+        cost, plates, scrap = 48, 60, 4
+        first, second = (p // 100 for p in share(cost * 100, [plates, scrap]))
+        self.row("305", "Plates and scrap", f"Cost {cost} cr. Independent value {plates} and {scrap}. "
+                 f"Shares {cost} × {plates} ÷ {plates + scrap} = {first} and {cost} × {scrap} ÷ {plates + scrap} = {second}")
+        rent, normal, done = 60, 12, 8
+        into, idle = (p // 100 for p in share(rent * 100, [done, normal - done]))
+        self.row("305", "Idle capacity", f"Rent {rent} cr a day for {normal} normal runs, {done} done. "
+                 f"Into goods {rent} × {done} ÷ {normal} = {into}. Idle {rent} − {into} = {idle}")
+        says, used, each = 30, 33, 2
+        self.row("305", "Waste", f"The recipe says {says} ore for 10 plates. {used} were used at {each} cr. Waste ({used} − {says}) × {each} = {(used - says) * each}")
+        blind, ore, made = 10, 30, 10
+        self.row("305", "Input without a cost", f"{blind} of {ore} ore are unpriced. Of the {made} plates {made} × {blind} ÷ {ore}, "
+                 f"so {-(-made * blind // ore)} are unpriced")
 
     def test_306_write_down(self):
-        covered, open_part = share(8000, [6, 4])
-        off = covered - 3600
-        self.has("306", f"| Covered by bids | 6 | {cr(covered)} | 36 |", f"| No bid | 4 | {cr(open_part)} | not tested |")
-        self.has("306", f"Write off 48 − 36 = {cr(off)}. Carry 80 − 12 = {cr(8000 - off)}")
+        units, cost, wanted, bids = 10, 80, 6, 36
+        covered, rest = (p // 100 for p in share(cost * 100, [wanted, units - wanted]))
+        off = covered - bids
+        self.row("306", f"{units} plates for sale, cost {cost} cr", "Units", "Cost, cr", "Would bring, cr")
+        self.row("306", "Covered by bids", wanted, covered, bids)
+        self.row("306", "No bid", units - wanted, rest, "not tested")
+        self.has("306", f"Write off {covered} − {bids} = {off}. Carry {cost} − {off} = {cost - off}, of which {rest} are not tested.")
 
     def test_307_plant(self):
-        plant, stock, ship = share(84000, [500, 100, 100])
-        self.has("307", f"840 × 5 ÷ 7 = {cr(plant)}, then {cr(stock)} and {cr(ship)}", f"Gain 840 − 700 − 40 = {840 - 700 - 40}")
+        price, days, gone = 60, 30, 10
+        self.row("307", f"Permit for {days} days, cost {price} cr",
+                 f"{price} ÷ {days} = {price // days} a day. After {gone} days {price} − {price // days * gone} = {price - price // days * gone} is left")
+        whole, core = 160, 60
+        self.row("307", f"Station of {whole} cr (core {core}, founding fee {whole - core}) is dismantled, the core comes back",
+                 f"Core returns at {core}. Loss {whole} − {core} = {whole - core}")
+        price, held, fee = 840, 700, 40
+        self.row("307", f"Station sold for {price} cr, carried at {held}, fees {fee}", f"Gain {price} − {held} − {fee} = {price - held - fee}")
+        worth = [500, 100, 100]
+        parts = [p // 100 for p in share(price * 100, worth)]
+        self.row("307", f"The buyer shares {price} cr over facilities, stock and a ship worth {worth[0]}, {worth[1]} and {worth[2]}",
+                 f"{price} × 5 ÷ 7 = {parts[0]}, then {parts[1]} and {parts[2]}")
 
     def test_308_freight(self):
         price, cost, freight = 90, 60, 8
-        self.has("308", f"{price} − {cost} − {freight} = {price - cost - freight}", f"{cost} + {freight} = {cost + freight} cr")
+        self.has("308", f"A producer sends a sealed lot costing {cost} cr to an independent buyer for {price} cr", f"A carrier earns {freight} cr from the producer on delivery.")
+        self.row("308", "Revenue", price, "", freight)
+        self.row("308", "Cost", f"{cost} + {freight}", "", "own costs")
+        self.row("308", "Profit", f"{price} − {cost} − {freight} = {price - cost - freight}", 0, f"{freight} less own costs")
+        self.row("308", "Stock after delivery", 0, price, 0)
+        self.has("308", f"The stock costs {cost} + {freight} = {cost + freight} cr and there is no profit.")
+        self.drawn(f"sets {freight} cr aside", f"own goods on the way {cost}", f"sales {price}, cost {cost}, freight {freight}",
+                   f"service revenue {freight}", f"stock {price}, owes {price}", f"pays {price}")
 
     def test_309_loss_and_recovery_stay_apart(self):
-        lost, back = 8000 + 3000, share(3000, [4, 6])[0]
-        self.has("309", f"| Loss: 80 + 30 | {cr(lost)} |", f"| {cr(back)} |", f"| Recoveries: 60 + 12 | {cr(6000 + back)} |")
+        ship, crates, each, paid, back = 80, 10, 30, 60, 4
+        lost, found = ship + each, share(each * 100, [back, crates - back])[0] // 100
+        self.row("309", f"pilot-2 loses a ship carried at {ship} cr with {crates} crates that cost {each} cr", "cr")
+        self.row("309", f"Loss: {ship} + {each}", lost)
+        self.row("309", "Insurance pays", paid)
+        self.row("309", f"pilot-1 picks up {back} of the {crates} crates: {each} × {back} ÷ {crates}", found)
+        self.row("309", f"Recoveries: {paid} + {found}", paid + found)
+        self.row("309", f"Net, shown beside and never instead: {lost} − {paid + found}", lost - paid - found)
+
+    def test_310_interest(self):
+        lent, days, interest, passed = 100, 10, 10, 4
+        due = share(interest * 100, [passed, days - passed])[0] // 100
+        self.has("310", f"Lantern lends Vega {lent} cr for {days} days at {interest} cr of interest. After {passed} days Lantern has a claim of {lent} "
+                 f"and interest of {interest} × {passed} ÷ {days} = {due}. Vega's books show the same {due} as a cost.")
 
     def test_311_tax(self):
-        self.has("311", f"(110 − 60) × 10 ÷ 100 = {(110 - 60) * 10 // 100}", f"14 × 3 ÷ 7 = {share(1400, [3, 4])[0] // 100}")
+        result, before, rate = 110, 60, 10
+        self.row("311", f"Taxable result {result} cr, loss from before {before} cr, rate {rate} %",
+                 f"({result} − {before}) × {rate} ÷ 100 = {(result - before) * rate // 100}")
+        week, inside = 14, 3
+        self.row("311", f"Property tax of {week} cr for a week, {inside} of its 7 days in the period", f"{week} × {inside} ÷ 7 = {share(week * 100, [inside, 7 - inside])[0] // 100}")
 
-    def test_313_and_310_run_with_time(self):
-        self.has("313", f"60 × 10 ÷ 30 = {cr(share(6000, [10, 20])[0])}")
-        self.has("310", f"10 × 4 ÷ 10 = {cr(share(1000, [4, 6])[0])}")
+    def test_312_support(self):
+        paid, bonus = 840, 40
+        self.has("312", f"Kestrel is paid {exact(paid)} cr for a delivery. The receipt shows a Reserve bonus of {exact(bonus)} cr. "
+                 f"Services are {exact(paid)} − {exact(bonus)} = {exact(paid - bonus)} cr and support is {exact(bonus)} cr.")
 
-    def test_314_and_316(self):
-        self.has("314", f"| 86 finished cycles: 86 × 3 | {86 * 3} |", f"| Still owed: 258 − 200 | {86 * 3 - 200} |")
-        owed = [100 * 110 // 100, 200 * 110 // 100, 500]
-        self.has("316", *[f"| {o} |" for o in owed], f"| {sum(owed)} |")
+    def test_313_rights(self):
+        treaty, berth, days, passed = 50, 60, 30, 10
+        used = share(berth * 100, [passed, days - passed])[0] // 100
+        self.has("313", f"Lantern pays {treaty} cr to sign a treaty and {berth} cr for a berth that is fixed for {days} days. After {passed} days the treaty has cost {treaty}. "
+                 f"The berth has cost {berth} × {passed} ÷ {days} = {used} and {berth - used} are left.")
+
+    def test_314_rent(self):
+        rate, cycle, paid = 3, 100 * 10, 200
+        cycles = 24 * 60 * 60 // cycle
+        self.row("314", f"Rent of {rate} cr a cycle, one day", "cr")
+        self.row("314", f"{cycles} finished cycles: {cycles} × {rate}", cycles * rate)
+        self.row("314", "Paid", paid)
+        self.row("314", f"Still owed: {cycles * rate} − {paid}", cycles * rate - paid)
+
+    def test_314_pay(self):
+        sales, tenth = 60, 10
+        pay = sales // tenth
+        self.has("314", f"pilot-2 sells goods of the group for {sales} cr and may keep one tenth. Sales are {sales} cr and pay is {sales} ÷ {tenth} = {pay} cr. "
+                 f"Of the {sales} cr in the wallet, {pay} are owed to pilot-2 and {sales} − {pay} = {sales - pay} belong to the group.")
+
+    def test_315_customs(self):
+        assessed, wallet, goods = 50, 30, 12
+        self.has("315", f"Customs assess {assessed} cr, collect the {wallet} cr in the wallet and seize goods that cost {goods} cr. "
+                 f"The cost is {wallet} + {goods} = {wallet + goods} cr. The note shows {assessed} − {wallet} = {assessed - wallet} cr that were never collected.")
+
+    def test_316_exposure(self):
+        covers, bare = [100, 200], 500
+        owed = [c * 110 // 100 for c in covers]
+        for cover, most in zip(covers, owed):
+            self.row("316", f"A package covered for {cover} cr: cover + 10 %", most)
+        self.row("316", "A package without cover: the game's fixed debt", bare)
+        self.row("316", "Together: " + " + ".join(map(str, owed + [bare])), sum(owed) + bare)
 
     def test_317_round_trip(self):
-        self.has("317", f"| Sales | 200 | 0 |", f"200 − 210 = {cr(20000 - 21000)}", "| Stock | 210 | 100 |")
+        cost, sold, back = 100, 200, 210
+        self.has("317", f"Ten units that cost {cost} cr are sold to Vega for {sold} cr and bought back for {back} cr.")
+        self.row("317", "Sales", sold, 0)
+        self.row("317", "Profit", f"{sold} − {cost} = {sold - cost}", f"{sold} − {back} = {up(sold - back)}")
+        self.row("317", "Stock", back, cost)
 
     def test_318_idle_job(self):
-        self.has("318", f"70 − 25 = {70 - 25} cr")
+        cost, back = 70, 25
+        self.has("318", f"A job took in {cost} cr nine days ago and has not run since. Cancelling it would return goods that cost {back} cr. Carry {back}. "
+                 f"The cost is {cost} − {back} = {cost - back} cr, as waste.", "3. The limit is 7 days.")
+
+    def test_401_one_bid(self):
+        depth, price, spare = 10, 2, [10, 10]
+        assigned, left = [], depth
+        for units in spare:
+            assigned.append(min(units, left))
+            left -= assigned[-1]
+        self.row("401", f"Two sites, one bid for {depth} units at {price} cr", "Aurora", "Borealis", "Together")
+        self.row("401", "Spare units", *spare, sum(spare))
+        self.row("401", "Assigned to the bid", *assigned, sum(assigned))
+        self.row("401", "Can bring", *[f"{a * price} cr" for a in assigned], f"{sum(assigned) * price} cr")
+        self.row("401", "Unmatched", *[s - a for s, a in zip(spare, assigned)], sum(spare) - sum(assigned))
 
     def test_402_parts_sum_to_the_change(self):
-        old = {"Aurora": (10, 500), "Borealis": (10, 700)}
-        new = {"Aurora": (18, 550), "Borealis": (6, 800)}
-        reported = 11800
-        known = sum(u * p for u, p in old.values())
-        now = sum(u * p for u, p in new.values())
-        before, after = sum(u for u, _ in old.values()), sum(u for u, _ in new.values())
-        at_old_place = sum(new[place][0] * old[place][1] for place in new)
-        at_old_average = known * after // before
-        steps = [known - reported, 0, 0, at_old_average - known, at_old_place - at_old_average, now - at_old_place]
+        old, new, reported = {"Aurora": (10, 500), "Borealis": (10, 700)}, {"Aurora": (18, 550), "Borealis": (6, 800)}, 118
+        for place in old:
+            self.row("402", place, old[place][0], exact(old[place][1]), new[place][0], exact(new[place][1]))
+        known, now = (sum(u * p for u, p in side.values()) // 100 for side in (old, new))
+        before, after = (sum(u for u, _ in side.values()) for side in (old, new))
+        placed = sum(new[p][0] * old[p][1] for p in new) // 100
+        average = known // before
+        was, then = (" + ".join(f"{side[p][0]} × {cr(old[p][1])}" for p in side) for side in (old, new))
+        steps = [known - reported, 0, 0, (after - before) * average, placed - after * average, now - placed]
         self.assertEqual(sum(steps), now - reported)
-        signs = ["+2", "0", "0", "+24", "−12", "+15"]
-        self.assertEqual([number(s) * 100 for s in signs], steps)
-        for name, sign in zip(("Restated history", "Method", "Started and stopped", "Quantity", "Place or restriction", "Price"), signs):
-            self.assertRegex(plain(self.rules["402"]), rf"\| {name} \| [^|]+ \| {re.escape(sign)} \|")
+        self.row("402", f"Why sales rose from {reported} to {now}", "Working", "cr")
+        self.row("402", "Restated history", f"({was}) − {reported}", up(steps[0]))
+        self.row("402", "Method", "no change", 0)
+        self.row("402", "Started and stopped", "none", 0)
+        self.row("402", "Quantity", f"({after} − {before}) × {average}", up(steps[3]))
+        self.row("402", "Place or restriction", f"({then}) − {after} × {average}", up(steps[4]))
+        self.row("402", "Price", f"{now} − ({then})", up(steps[5]))
+        self.row("402", "Change", f"{now} − {reported}", up(now - reported))
+        self.has("402", f"{steps[0]} + 0 + 0 + {steps[3]} − {-steps[4]} + {steps[5]} = {sum(steps)}.")
 
     def test_403_walks_the_book(self):
-        asks, need, cost = [(3, 12), (10, 14)], 5, 0
+        asks, need, cost, took = [(3, 12), (10, 14)], 5, 0, []
+        left = need
         for depth, price in asks:
-            took = min(depth, need)
-            cost, need = cost + took * price, need - took
-        self.has("403", f"3 × 12 + 2 × 14 = {cost} cr")
+            took.append(min(depth, left))
+            cost, left = cost + took[-1] * price, left - took[-1]
+        self.has("403", f"Lantern needs {need} water. The asks are {asks[0][0]} at {asks[0][1]} cr from a game station, {asks[1][0]} at {asks[1][1]} cr from Vega "
+                 "and 50 at 9 cr from a pilot on Lantern's roster.",
+                 f"The price of five is {took[0]} × {asks[0][1]} + {took[1]} × {asks[1][1]} = {cost} cr.")
+
+    def test_501_and_502_use_the_station(self):
+        opening, used = 10, 4
+        self.row("501", "Service or output to keep up per cycle", f"{used} water services at Aurora", "No schedule. The verdict is unknown")
+        self.row("501", "Floors for stock and cash", f"{opening} water, 100 cr", "The opening amounts are the floors")
+        self.row("501", "Stock counted now", f"{opening - used} water", "Unknown")
+        self.row("501", "Sellers, prices, depth, time of quote", "5 at 14 cr", "Unknown, unless known limits already prove a shortage")
+        self.row("501", "Capacity: pilots, holds, runs, by date", "1 hauler, 10 units", "Unknown")
+        self.row("501", "Other cash the operation needs each cycle", "0 cr", "Unknown")
+        self.row("501", "Payments due before the horizon", "0 cr", "Unknown")
+        for name, units in (("Opening", opening), ("Bought", 0), ("Used for guests", up(-used)), ("Closing by the books", opening - used), ("Counted", opening - used), ("Unexplained", 0)):
+            self.row("502", name, units)
 
     def test_504_surplus(self):
-        self.has("504", f"52 − 0 − 56 | {cr(5200 - 5600)} |", f"| {cr(5200 - 5600 + 500)} |", f"152 − 56 | {152 - 56} |")
+        sales, other, units, price, bonus, cash = 52, 0, 4, 14, 5, 152
+        cost = units * price
+        bare = sales - other - cost
+        self.row("504", f"Station, four replacements at {price} cr", "cr")
+        self.row("504", "Repeatable collections", sales)
+        self.row("504", "Other cash needs", other)
+        self.row("504", f"Cash needed for replacement: {units} × {price}", cost)
+        self.row("504", f"Surplus without support: {sales} − {other} − {cost}", up(bare))
+        self.row("504", "Reserve bonus", bonus)
+        self.row("504", f"Surplus with support: {up(bare)} + {bonus}", bare + bonus)
+        self.row("504", "Cash at the close", cash)
+        self.row("504", f"Lowest cash on the way, replacement paid before the guests pay: {cash} − {cost}", cash - cost)
+
+    def test_505_break_even_and_the_rescue_service(self):
+        sales = 5200
+        self.has("505", f"four units break even at 52 ÷ 4 = {cr(sales // 4)} cr. Funding a fifth unit from the same receipts needs 52 ÷ 5 = {exact(sales // 5)} cr or less")
+        support, spent = 100, 90
+        self.has("505", f"receives {support} cr of support again and again and spends {spent} cr restoring readiness.",
+                 f"it reports a gap of 0 − {spent} = {up(-spent)} cr without support and {support} − {spent} = {support - spent} cr with it.",
+                 f"Whether it may spend the {support - spent} cr on growth")
 
     def test_506_runs_cover_the_chain(self):
         need, trip, makes, uses = 40, 6, 25, 5
-        runs = 0
+        runs, naive = 0, -(-need // makes)
         while runs * (makes - uses) - trip < need:
             runs += 1
-        naive = -(-need // makes)
-        self.has("506", f"so {naive} |", f"so {runs} |")
-        self.has("506", f"34 − 40 = {cr((naive * (makes - uses) - trip - need) * 100)}", f"54 − 40 = {runs * (makes - uses) - trip - need}")
+        net = makes - uses
+        self.row("506", f"Fuel for Aurora: {need} units needed", "Wrong: count the output only", "Right: count the chain")
+        self.row("506", "The tanker burns on the trip", "forgotten", trip)
+        self.row("506", f"One run makes {makes} and uses {uses} of them", makes, f"{makes} − {uses} = {net}")
+        self.row("506", "Runs", f"{need} ÷ {makes}, so {naive}", f"({need} + {trip}) ÷ {net}, so {runs}")
+        self.row("506", "Made, less own use", f"{naive} × {net} = {naive * net}", f"{runs} × {net} = {runs * net}")
+        self.row("506", "Delivered after the trip", *[f"{n * net} − {trip} = {n * net - trip}" for n in (naive, runs)])
+        self.row("506", "Against the need", *[f"{n * net - trip} − {need} = {up(n * net - trip - need).lstrip('+')}" for n in (naive, runs)])
 
-    def test_507_and_508(self):
-        gone = 120 + 800 + 160
-        self.has("507", f"| {gone:,} |", f"| {gone - 100 - 152} |")
-        self.has("508", f"| Water | 6 | 4 | {6 // 4} |", f"| Fuel | 90 | 20 | {90 // 20} |")
+    def test_507_one_raid(self):
+        parts, insured, cash = [120, 800, 160], 100, 152
+        whole = sum(parts)
+        self.row("507", "Stock, facilities, docked ships: " + " + ".join(map(str, parts)), f"{whole:,}")
+        self.row("507", "Insured", up(-insured))
+        self.row("507", f"Uninsured: {whole:,} − {insured}", whole - insured)
+        self.row("507", "Free cash elsewhere", up(-cash))
+        self.row("507", f"Could not be replaced: {whole - insured} − {cash}", whole - insured - cash)
+
+    def test_508_cycles_left(self):
+        for name, units, use in (("Water", 6, 4), ("Fuel", 90, 20)):
+            self.row("508", name, units, use, units // use)
+        self.row("508", "Oxygen", "not counted", 5, "unknown")
 
     def test_602_labels_are_earned(self):
-        for head, rows in tables(self.rules["602"]):
-            for row in rows:
-                nonzero = sum(1 for n in row[1].split(", ") if n != "0")
-                self.assertTrue(row[3].startswith("Repeats" if nonzero >= 2 else "One-time"), row)
-                self.assertIn(f"{nonzero} of 3", row[3])
+        kinds = {"Ships lost": ([40, 0, 35], 50), "Insurance received": ([0, 0, 30], 25)}
+        for name, (past, now) in kinds.items():
+            seen = sum(1 for n in past if n)
+            self.row("602", name, ", ".join(map(str, past)), now, f"{'Repeats' if seen >= 2 else 'One-time'}: {seen} of 3")
+
+    def test_602_three_answers(self):
+        result, grant, friend, cost = 12, 5, 20, 6
+        left = [result, result - grant, result - friend + cost]
+        answers = ["yes" if amount > 0 else "no" for amount in left]
+        self.has("602", f"The result is {result} cr. Without a one-time grant of {grant} cr it is {result} − {grant} = {left[1]} cr. "
+                 f"Without the sale to a friend, {friend} cr for goods that cost {cost} cr, it is {result} − {friend} + {cost} = {up(left[2])} cr. "
+                 f"The three answers are {', '.join(answers)}.")
+
+    def test_604_nothing_left_out(self):
+        opening, result, correction, gap = 200, 12, -3, -2
+        self.row("604", "Station of the first section, with a late fuel receipt of 3 cr and 2 cr missing", "cr")
+        for name, amount in (("Opening", opening), ("Contributions", 0), ("Distributions", 0), ("Result of this period", result),
+                             ("Corrections of earlier periods ([204])", up(correction)), ("Unexplained, found less missing ([203])", up(gap))):
+            self.row("604", name, amount)
+        self.row("604", f"Closing: {opening} + {result} − {-correction} − {-gap}", opening + result + correction + gap)
 
     def test_607_everything_ends_once(self):
-        came = 300 + 60 + 5
-        ended = {"Sold": 40, "Used": 57, "Lost": 11}
-        flat = self.raw
-        for name, amount in ended.items():
-            self.assertIn(f'"{name} {amount}"', flat)
-        self.assertIn(f'"Still held {came - sum(ended.values())}"', flat)
-        purposes = next(rows for head, rows in tables(self.rules["607"]) if head[0] == "Purpose")
-        used = [value(re.split("=", r[2])[-1]) for r in purposes[:-1]]
-        self.assertEqual(sum(used), sum(ended.values()))
+        came, ended = {"At the start": 300, "Sales": 60, "Support": 5}, {"Sold": 40, "Used": 57, "Lost": 11}
+        total, gone = sum(came.values()), sum(ended.values())
+        self.drawn(f'T(("{total}"))', f'["Still held {total - gone}"]', *[f'["{name} {amount}"]' for name, amount in {**came, **ended}.items()])
+        self.has("607", " + ".join(map(str, came.values())) + f" = {total}. Ended: " + " + ".join(map(str, ended.values()))
+                 + f" = {gone}. Held: {total} − {gone} = {total - gone}.")
 
     def test_607_purposes_get_the_verdict_of_the_rule(self):
-        purposes = next(rows for head, rows in tables(self.rules["607"]) if head[0] == "Purpose")
-        for name, aim, used, back, _, verdict in purposes[:-1]:
-            spent = value(used.split("=")[-1])
-            result = re.search(r"(\d+) of (\d+)", back)
-            if aim == "earn":
-                word = "pays" if Fraction(back.split(" cr")[0]) >= spent else "costs"
-            elif result:
-                word = "serves" if int(result.group(1)) >= int(result.group(2)) else "costs"
-            else:
-                word = "unknown"
-            self.assertEqual(verdict.split(":")[0], word, name)
+        cost, fee, sales, bonus = 40, 2, 60, 5
+        crates, run, watch, loose = 20, 35, 20, 11
+        used = cost + fee
+        self.assertGreaterEqual(sales, used)
+        self.row("607", "guest-water", "earn", f"{cost} + {fee} = {used}", f"{sales} cr, 4 of 4 guests", 2, f"pays: {sales} − {used} = {up(sales - used)}")
+        self.row("607", "borealis-run", "move", run, f"{crates} of {crates} crates, {run} ÷ {crates} = {exact(run * 100 // crates)} cr each", 5, "serves")
+        self.row("607", "quarry-watch", "defend", watch, "3 of 7 days of watch", 12, "costs")
+        self.row("607", "No purpose recorded", "n/a", loose, f"{bonus} cr of support", 0, "unknown")
+        self.row("607", "Together", "", f"{used} + {run} + {watch} + {loose} = {used + run + watch + loose}", f"{sales} + {bonus} = {sales + bonus} cr", 2 + 5 + 12, "")
+        self.assertEqual(used + run + watch + loose, 40 + 57 + 11)
 
     def test_607_unfinished_needs_enough_in_hand(self):
         sold, cost, fuel, held = 30, 20, 25, 40
         gap = sold - cost - fuel
-        for left, word in ((held, "unfinished"), (held // 2, "costs")):
-            brings = Fraction(left * (sold - cost), cost)
-            self.assertEqual("unfinished" if gap + brings >= 0 else "costs", word)
-            self.has("607", f"{left} × (30 − 20) ÷ 20 = {brings} cr")
-        self.has("607", f"30 − 20 − 25 = {cr(gap * 100)} cr")
+        self.has("607", f"It sold goods that cost {cost} cr for {sold} cr, burned {fuel} cr of fuel and holds goods that cost {held} cr. "
+                 f"So far {sold} − {cost} − {fuel} = {up(gap)} cr.")
+        brings = [Fraction(left * (sold - cost), cost) for left in (held, held // 2)]
+        self.assertTrue(gap + brings[0] >= 0 > gap + brings[1])
+        self.has("607", f"At the same margin the rest brings {held} × ({sold} − {cost}) ÷ {cost} = {brings[0]} cr. That covers the {-gap}, so it is unfinished. "
+                 f"With {held // 2} cr of goods left it would bring {held // 2} × ({sold} − {cost}) ÷ {cost} = {brings[1]} cr, and the verdict is costs.")
+
+    def test_607_a_price_of_a_friend(self):
+        cost, friend, stranger = 40, 60, 35
+        self.assertTrue(friend >= cost > stranger)
+        self.has("607", f"Water that cost {cost} cr goes to a friend for {friend} cr. Strangers bid {stranger} cr for it. {friend} − {cost} = {up(friend - cost)} cr "
+                 f'is "at most", because at a stranger\'s price it is {stranger} − {cost} = {up(stranger - cost)} cr. The verdict is unknown.')
 
     def test_607_every_cost_line_has_one_end(self):
         ends = next(rows for head, rows in tables(self.rules["607"]) if head[0] == "End")
-        listed = [w.strip().lower() for r in ends for w in re.split(r",|\bor\b", r[2]) if not w.startswith("None")]
+        listed = [w.strip().lower() for r in ends for w in r[2].split(",") if not w.startswith("None")]
         lines = {name for code, name, *_ in chart() if code.startswith("expense:")}
         self.assertEqual(len(listed), len(set(listed)))
+        words = {"cost-of-sales": "cost of sales", "aid-given": "aid given", "finance-cost": "finance cost", "idle-capacity": "idle capacity", "other-costs": "other costs"}
         for line in lines:
-            words = {"cost-of-sales": "cost of sales", "aid-given": "aid given", "finance-cost": "finance cost",
-                     "idle-capacity": "idle capacity", "other-costs": "other costs"}.get(line, line)
-            self.assertEqual(listed.count(words), 1, line)
+            self.assertEqual(listed.count(words.get(line, line)), 1, line)
+
+    def test_608_withheld(self):
+        shown, hidden = 45, 15
+        self.has("608", f'Sales are {shown + hidden} cr. The report shows {shown} cr by party and one row "withheld, 2 parties, {hidden} cr". {shown} + {hidden} = {shown + hidden}.')
 
     def test_609_one_day_of_one_pilot(self):
-        cash, tank, fuel = 15000, 40, 8000
-        burned, fuel = share(fuel, [10, 30])
-        fuel += 2500
-        result = 7500 + 3000 - burned - share(700, [1, 6])[0]
-        expected = cash + 7500 + 3000 - 2500 - 700
-        gap = 22100 - expected
-        closing = 15000 + 8000 + result + gap
-        self.assertEqual(closing, 22100 + fuel + share(700, [1, 6])[1])
-        self.has("609", f"| {cr(result)} | |", f"= {cr(expected)} | {cr(gap)} |", f"| Closing: 230 + 84 − 2 | {cr(closing)} | |")
-        self.assertLessEqual(-gap, 23000 // 100)
+        cash, tank, each, ore, burned, sold, sales, reward, bought, paid, policy, counted = 150, 40, 2, 20, 10, 15, 75, 30, 10, 25, 7, 221
+        fuel, cost = tank * each, burned * each
+        premium = policy // 7
+        result = sales + reward - cost - premium
+        expected = cash + sales + reward - paid - policy
+        gap = counted - expected
+        kept, unused = fuel - cost + paid, policy - premium
+        closing = cash + fuel + result + gap
+        self.assertEqual(closing, counted + kept + unused)
+        self.assertEqual(tank - burned + bought, tank)
+        self.row("609", f"Opening: cash {cash}, {tank} fuel at {each} cr", f"{cash} + {fuel} = {cash + fuel}", "Count at the start")
+        self.row("609", f"Sold {sold} of {ore} ore", sales, "Market receipt")
+        self.row("609", f"Mission reward for delivering the other {ore - sold} ore", reward, "Mission receipt")
+        self.row("609", f"Cost of {ore} ore: {burned} fuel burned on the trip", up(-cost), f"Fuel log, {burned} × {each}")
+        self.row("609", f"Insurance: 1 of 7 days of a {policy} cr policy", up(-premium), f"Policy, {policy} ÷ 7")
+        self.row("609", f"Result: {sales} + {reward} − {cost} − {premium}", result, "")
+        self.row("609", f"Cash counted {counted}, expected {cash} + {sales} + {reward} − {paid} − {policy} = {expected}", up(gap), "Count at the end, unexplained")
+        self.row("609", f"Closing: {cash + fuel} + {result} − {-gap}", closing, "")
+        self.row("609", f"Made up of cash {counted}, {tank} fuel at {fuel - cost} + {paid} = {kept}, insurance left {policy} − {premium} = {unused}",
+                 f"{counted} + {kept} + {unused} = {closing}", "")
+        self.row("609", "Runs out first", f"Fuel: {tank} ÷ {burned} = {tank // burned} more trips")
+        self.row("609", "Not known", f"Where {-gap} cr went")
+        limit = cash + fuel
+        self.assertLessEqual(-gap * 100, limit)
+        self.row("609", "Status", f"closed. The open {-gap} cr are below the limit of {limit} × 1 ÷ 100 = {exact(limit)} cr ([805])")
+        self.has("609", f"The other cash moves of the day were {bought} fuel bought for {paid} cr and the policy of {policy} cr.")
+
+    def test_801_sums_of_the_station(self):
+        cash, stock, sales, cost = 100, 100, 52, 40
+        self.row("801", "Assets = debts + net assets", f"{cash + sales} + {stock - cost} = 0 + {cash + stock + sales - cost}")
+        self.row("801", "Opening + changes = closing net assets", f"{cash + stock} + {sales - cost} = {cash + stock + sales - cost}")
+        self.row("801", "Opening cash + flows = closing cash", f"{cash} + {sales} = {cash + sales}")
+        self.row("801", "For each item: opening + in − out = closing", "10 + 0 − 4 = 6")
+        self.row("801", "For each line: detail rows = the line", f"{sales} = {sales}")
+        self.row("801", "Own transfers net to zero over all places", "0 = 0")
+        self.row("801", "What was there + came in = ended + held ([607])", f"{cash + stock} + {sales} = {cost} + {cash + stock + sales - cost}")
+
+    def test_804_cases(self):
+        def case(number, given, wanted):
+            self.row("804", number, given, wanted)
+        case(1, "Buy ten service units for 100 cr. Own storage values them at 140 cr", "Cash −100, stock +100, earnings 0. The 140 is shown apart")
+        price, cost, fee = 15, 10, 2
+        case(2, f"Sell four of ten at {price} cr each, cost {cost} each, {fee} cr of selling fee",
+             f"Cash {4 * price} − {fee} = +{4 * price - fee} if settled, revenue {4 * price}, cost of sales {4 * cost}, fees {fee}, "
+             f"profit {4 * price} − {4 * cost} − {fee} = {4 * price - 4 * cost - fee}, stock left {6 * cost}")
+        case(3, "Two sites each hold ten spare units. One reachable outside bid for ten at 2 cr", "At most 10 × 2 = 20 cr across both. Ten units unmatched")
+        gap = 100
+        case(4, f"The treasury rises {gap} cr, then falls {gap} cr, without explanation", f"Net zero. Two open lines, {gap} + {gap} = {2 * gap} cr gross. No sale or repair is guessed")
+        sales, replace = 52, 14
+        case(8, f"Receipts {sales} cr, four units used at {cost} cr, replacement at {replace} cr each",
+             f"Earnings {sales} − {4 * cost} = {up(sales - 4 * cost)} cr, surplus {sales} − {4 * replace} = {up(sales - 4 * replace)} cr. A new quote alone cannot change earned income")
+        known, blind = share(60, [5, 5])[0], share(4, [5, 5])[0]
+        case(11, "5 of 10 units are sold. The pool cost 60 cr and 4 of its units are unpriced", f'Known cost 60 × 5 ÷ 10 = {known} cr, {blind} unpriced units sold, profit "at most" ([303])')
+        case(12, "100 cr appear on day 2. On day 5 a sale of 62 cr from day 2 is proven", f"62 cr of sales on day 2, 100 − 62 = {100 - 62} cr still open since day 2 ([203])")
+        case(13, "In one tick 10 units are bought for 140 cr and 4 are sold from a pool that held 10 for 100 cr", f"Cost of sales 4 × 240 ÷ 20 = {share(240, [4, 16])[0]} cr ([205])")
+        ore, gas = share(50, [24, 16])
+        case(14, "A trip that cost 50 cr lands 24 ore and 16 gas, without prices", f"Ore {ore} cr, gas {gas} cr ([304])")
+        into, idle = share(60, [8, 4])
+        case(15, "A facility costs 60 cr a day for 12 normal runs and does 8", f"{into} cr into goods, {idle} cr idle ([305])")
+        paid, aside = 2 * 900 * 101 // 100, 2 * 1000 * 101 // 100
+        case(16, "A buy order for 4 at 10 cr with 1 % fee fills 2 at 9 cr", f"{exact(paid)} cr paid, {exact(aside - paid)} cr back, {exact(aside)} cr still set aside ([302])")
+        case(17, "A ship at 80 cr and cargo at 30 cr are lost. Insurance pays 60 cr", f"Loss 80 + 30 = {80 + 30} cr and recovery 60 cr, on two lines ([309])")
+        case(18, "10 units that cost 100 cr are sold to a party for 200 cr and bought back for 210 cr within the week", f"Sales 0, other cost 210 − 200 = {210 - 200} cr, stock 100 cr ([317])")
+        case(19, "A job took in 70 cr and has not moved for nine days. Cancelling returns goods of 25 cr", f"Carry 25 cr, cost 70 − 25 = {70 - 25} cr ([318])")
+        case(20, "A party that nobody classified buys for 90 cr", "Sales 90 cr, party unknown, on its own line ([101])")
+        case(21, "Purpose is missing on 11 of 108 cr of cost", f'{108 - 11} cr by purpose, 11 cr under "no purpose", {108 - 11} + 11 = 108 ([108])')
+        worst, best = 52 - 5 - 48, 52 - 48
+        case(22, "Collections 52 cr, of which 5 cr are unexplained. Replacement costs 48 cr",
+             f"The verdict could be {up(worst)} or {up(best)}, so the 5 cr are material and the report stays provisional ([805])")
 
     def test_805_gap_changes_the_verdict(self):
-        worst, best = 52 - 5 - 48, 52 - 48
+        units, price, sales, dark = 4, 12, 52, 5
+        cost = units * price
+        worst, best = sales - dark - cost, sales - cost
         self.assertTrue(worst < 0 <= best)
-        self.has("805", f"| {cr(worst * 100)} | Draws on capital |", f"| +{best} | Self-maintaining |")
-        limit = 20000 // 100
-        self.assertTrue(80 < limit < 3 * 80)
+        self.row("805", f"Station: replacement costs {units} × {price} = {cost} cr, collections {sales} cr, {dark} of them unexplained", "cr", "Verdict")
+        self.row("805", f"At its worst: {sales} − {dark} − {cost}", up(worst), "Draws on capital")
+        self.row("805", f"At its best: {sales} − {cost}", up(best), "Self-maintaining")
+        self.has("805", f"The verdict changes, so {dark} cr are material here.")
+        opening, each = 200, 80
+        self.assertTrue(each < opening < 3 * each)
+        self.has("805", f"Opening net assets are {opening} cr and the limit is 1 %, {opening} × 1 ÷ 100 = {cr(opening)} cr. "
+                 f"Three gaps of {exact(each)} cr on one line are 3 × {exact(each)} = {exact(3 * each)} cr.")
 
-    def test_1105_edges(self):
+    def test_806_lowest_cash(self):
+        cash = {0: 100, 5: 4, 7: 152}
+        low = min(cash, key=cash.get)
+        self.row("806", "Opening", cash[0])
+        self.row("806", f"Lowest, on day {low}", cash[low])
+        self.row("806", "Closing", cash[7])
+        self.has("806", f"A reader who sees only {cash[0]} and {cash[7]} misses that the station nearly ran dry.")
+
+    def test_904_forgotten_debt(self):
+        shows, principal, interest = 1200, 2000, 150
+        self.has("904", f"a schedule that forgets {cr(principal)} cr of overdue principal and {exact(interest)} cr of interest shows a surplus of {cr(shows)} cr. "
+                 f"With them it is {cr(shows)} − {cr(principal)} − {exact(interest)} = {cr(shows - principal - interest)} cr.")
+
+    def test_1003_authority(self):
+        authority, open_, charged, paid = 100, 30, 45, 40
+        self.has("1003", f"Authority {authority} cr, committed {open_} cr, charged {charged} cr. Remaining: {authority} − {open_} − {charged} = {authority - open_ - charged} cr. "
+                 f"Paid {paid} cr of what was charged, so {charged} − {paid} = {charged - paid} cr are owed.")
+        self.drawn(f'["Authority<br/>{authority}"]', f'["Committed<br/>{open_}"]', f'["Charged<br/>{charged}"]', f'["Paid<br/>{paid}"]', f'["Remaining<br/>{authority - open_ - charged}"]')
+
+    def test_1008_the_worked_close(self):
+        worked = (ROOT / "docs/faction.md").read_text()
+        spent, groups = 23206, 50
+        self.assertIn(f"**{exact(spent)}**", worked)
+        self.assertIn(f"{groups} balanced groups", worked)
+        self.has("1008", f"spends {exact(spent)} cr across two orders has spent {exact(spent)} cr at each level.",
+                 f"would report 3 × {exact(spent)} = {exact(3 * spent)} cr.", f"reconciles {groups} posting groups")
+
+    def test_1009_members(self):
+        self.row("1009", "pilot-1", 40, 10, f"40 − 10 = {up(40 - 10).lstrip('+')}", 12, 40, "Ship, 80 cr")
+        self.row("1009", "pilot-2", 0, 25, f"0 − 25 = {up(0 - 25)}", 0, 6, "Nothing")
+
+    def test_1100_one_claim_through_the_section(self):
         before, inside, last, after = 40, 46, 88, 95
-        self.has("1105", f"= {last - inside}.", f"= {after - before}.")
         least, greatest = last - inside, after - before
+        self.has("1105", f"1. At least: last inside less first inside, {last} − {inside} = {least}.",
+                 f"2. At most: first after the end less last before the start, {after} − {before} = {greatest}.")
+        self.drawn(f"the start: {before}", f"the start: {inside}", f"the end: {last}", f"the end: {after}")
         [(head, rows)] = tables(self.rules["1103"])
         self.assertEqual(head[3], f"The files allow {least} to {greatest}")
         meets = {"equal to c": lambda x, c: x == c, "at least c": lambda x, c: x >= c, "at most c": lambda x, c: x <= c}
-        for row in rows:
-            for says, verdict in re.findall(r"(\d+) is (\w+)", row[3]):
-                found = {meets[row[0]](x, int(says)) for x in range(least, greatest + 1)}
-                word = "bounded" if len(found) == 2 else "verified" if found == {True} else "contradicted"
-                self.assertEqual(verdict, word, row)
+        spoken = [("equal to c", 50, 60), ("at least c", 40, 50), ("at most c", 60, 40)]
+        for (sense, *claims), row in zip(spoken, rows):
+            words = []
+            for claim in claims:
+                found = {meets[sense](x, claim) for x in range(least, greatest + 1)}
+                words.append(f"{claim} is {'bounded' if len(found) == 2 else 'verified' if found == {True} else 'contradicted'}")
+            self.assertEqual((row[0], row[3]), (sense, ", ".join(words)))
+        self.has("1110", f'"The claim of 60 is contradicted: the files allow {least} to {greatest}"')
+
+    def test_1106_coverage(self):
+        line, parts = 60, {"Verified": 41, "Bounded": 14, "Undetermined": 5, "Contradicted": 0, "Unavailable": 0}
+        self.assertEqual(sum(parts.values()), line)
+        self.row("1106", f"Sales, {line} cr", "cr")
+        for name, amount in parts.items():
+            self.row("1106", name, amount)
+        self.row("1106", "Total", line)
+        self.has("1106", f"1. The parts sum to the line: {' + '.join(map(str, parts.values()))} = {line}.")
+        self.has("1110", f'"{parts["Verified"]} of {line} cr of sales are verified')
 
     def test_1107_sample(self):
-        size = 1
-        while not 19**size * 20 <= 20**size:
-            size += 1
-        self.has("1107", f"{size} entries are enough", f"{size - 1} are not")
+        part, miss = Fraction(5, 100), Fraction(5, 100)
+
+        def enough(entries):
+            false, drawn, good = math.ceil(entries * part), 0, Fraction(1)
+            while good > miss:
+                good *= Fraction(entries - false - drawn, entries - drawn)
+                drawn += 1
+            return false, drawn, good
+
+        self.row("1107", "To catch 5 % false entries with 95 % confidence", "False", "Drawn", "Chance that all are good")
+        for entries in (20, 100, 1000):
+            false, drawn, good = enough(entries)
+            self.row("1107", f"{entries:,} entries", false, drawn, f"({entries} − {drawn}) ÷ {entries} = 5 %" if good == miss else "Below 5 %")
+        size = next(n for n in range(1, 1000) if (1 - part) ** n <= miss)
+        self.assertEqual((1 - part, miss), (Fraction(19, 20), Fraction(1, 20)))
+        self.row("1107", "Any number", "5 %", f"{size}, or all", f"Below 5 %, because 19{raised(size)} × 20 ≤ 20{raised(size)}")
+        self.assertEqual(max(enough(entries)[1] for entries in [*range(1, 600), 5000, 50000]), size)
+        self.has("1107", f"With 5 false among 100 it begins {', '.join(f'{95 - i} ÷ {100 - i}' for i in range(3))}.")
+
+    def test_1108_two_books(self):
+        ours, theirs = 90, 88
+        self.row("1108", "Fill", "fill-42", "fill-42", "agrees")
+        self.row("1108", "10 plates", "sold", "bought", "agrees")
+        self.row("1108", "Amount", f"{ours} cr", f"{theirs} cr", f"differs by {ours} − {theirs} = {ours - theirs} cr")
+
+    def test_annex_c_repeats_the_numbers_of_the_rules(self):
+        rows = {re.sub(r"[\[\]]", "", r[0]): r[4] for _, rows in tables(self.rules["Annex C"]) for r in rows if len(r) == 5}
+        parts = [round_alone(1005 * w, 10) for w in (6, 1, 1, 2)]
+        cycles = 24 * 60 * 60 // 1000
+        wanted = {
+            "102": "30 cr of plates in a friend's locker", "103": "A result of 18 cr for 4 guests hides 2 h of pilot time",
+            "103.2": f"Rounding each part of 1,005 over 6, 1, 1, 2 by itself gives {' + '.join(map(str, parts))} = {sum(parts):,}",
+            "104": "A claim of 90 and a debt of 90 shown as 90 − 90 = 0", "105": "100 cr came in and only 52 cr were earned",
+            "108": f"{108 - 81} of 108 cr without a purpose", "201": "A log entry from 31 days ago is gone",
+            "203": f"100 cr appear, 62 are explained. {100 - 62} stay open", "205": f"4 × 10 = {4 * 10} or 4 × 12 = {4 * 240 // 20} cr",
+            "207": "An office of 900 cr becomes 600 cr and 40 plates, and somebody books a profit of 600",
+            "301": f"A meal today and a trip next week for 90 cr: all 90 count today instead of {90 * 20 // 100}",
+            "302": f"{exact(2 * 1000 * 101 // 100 - 2 * 900 * 101 // 100)} cr of returned escrow", "303": "5 units are sold, 2 of them without a cost",
+            "304": 'Ore that "cost nothing" makes a trip of 50 cr look like profit', "305": f"With 8 of 12 runs done, {60 - 60 * 8 // 12} of 60 cr of idle rent hide",
+            "306": "6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested", "308": "adds 8 cr to them each time",
+            "309": f"110 cr lost and 60 cr paid read as a loss of 110 − 60 = {110 - 60} cr", "310": f"After 4 of 10 days nobody has booked the {10 * 4 // 10} of 10 cr",
+            "311": f"A good week looks {(110 - 60) * 10 // 100} cr better", "313": "A treaty of 50 cr is an asset",
+            "314": f"200 of {cycles * 3} cr are paid, and net assets are {cycles * 3 - 200} cr too high", "315": "50 cr are assessed, 30 collected",
+            "316": f"Three packages for 8 cr of pay carry {110 + 220 + 500} cr of risk", "317": f"Sold for 200 and bought back for 210 cr shows a profit of {200 - 100}",
+            "318": "A job of 70 cr that never runs", "402": f"The same +{147 - 118} cr", "504": f"{up(52 - 56)} without and +{52 - 56 + 5} with support",
+            "506": f"Two runs deliver {2 * 20 - 6} of 40 units", "507": f"{120 + 800 + 160 - 100 - 152} cr could not be replaced", "508": "212 cr of net assets hide that water lasts one cycle",
+            "601": "30 cr with a friend count as ready", "604": f"{200 + 12 - 3 - 2} is not 212", "607": "11 of 108 cr have no purpose",
+            "805": f"5 unexplained cr of 52 turn {up(52 - 5 - 48)} into +{52 - 48}", "806": "100 at the start, 152 at the end, 4 in between",
+        }
+        for rule, text in wanted.items():
+            self.assertIn(text, rows[rule], rule)
+        self.assertIn("A friend buys for 90 cr", rows["101"])
+        self.assertIn("A closed week", self.rules["204"])
+        self.assertIn("A late receipt of 3 cr", rows["204"])
+        self.assertIn("One undated entry of 3 cr", rows["202"])
+        self.assertIn("50 cr from a friend", rows["312"])
 
 
 def chart():
@@ -573,6 +1071,9 @@ class Shape(Text):
         for path in (STANDARD, GAPS, RATIONALE):
             for rule, sentence in re.findall(r"\[(\d+)\](?:\([^)]*\))? \((\d+)\)", body(path)):
                 self.assertIn(int(sentence), self.numbered(rule), f"{rule} ({sentence}) in {path.name}")
+        for rule, text in self.rules.items():
+            for sentence in re.findall(r"\b[Ss]entence (\d+)", text):
+                self.assertIn(int(sentence), self.numbered(rule), f"sentence {sentence} in {rule}")
 
     def test_annex_b_is_the_chart_of_the_code(self):
         rows = [r for head, rows in tables(self.rules["Annex B"]) for r in rows]
@@ -610,6 +1111,31 @@ class Shape(Text):
                         self.assertNotIn(left.split(":")[0], ("expense", "out"), row[0])
                         self.assertNotIn(right.split(":")[0], ("revenue", "in"), row[0])
         self.assertGreater(seen, 120)
+
+    def test_every_code_has_an_event(self):
+        for code in re.findall(r"^\| `([a-z]+:[a-z]+)`", self.rules["Annex B"], flags=re.M):
+            self.assertIn(f"`{code}`", re.sub(r"`([^`→]+) → ([^`]+)`", r"`\1` `\2`", self.rules["Annex A"]), code)
+
+    def test_every_note_that_a_rule_asks_for_has_a_place_in_the_report(self):
+        report = "".join(text for rule, text in self.rules.items() if re.fullmatch(r"60\d", rule))
+        seen = 0
+        for rule, text in self.rules.items():
+            if not re.fullmatch(r"\d+", rule) or re.fullmatch(r"(60|7|80[0-4]|11)\d+", rule) or rule in ("803", "804"):
+                continue
+            sentences = " ".join(re.findall(r"(?m)^\d+\. (.*)$", text))
+            if re.search(r"(?:^|[.:] )(?:Print|List|Name|Show|Say|Publish|State|Disclose)\b|\b(?:say so|say there is none|and list them|print that you did)\b", sentences):
+                seen += 1
+                self.assertIn(f"[{rule}]", report, f"{rule} asks for a note that no part of the report names")
+        self.assertGreater(seen, 25)
+
+    def test_every_list_of_the_notes_has_a_rule(self):
+        [(head, rows)] = tables(self.rules["606"])
+        self.assertEqual(head, ["About", "What to list", "Rule"])
+        self.assertEqual(len({row[0] for row in rows}), len(rows))
+        spelled = {16: "Sixteen"}
+        self.assertIn(f"{spelled[len(rows)]} lists", self.rules["Annex C"])
+        for row in rows:
+            self.assertRegex(row[2], r"^\[\d+\](, \[\d+\])*$")
 
     def test_annex_c_covers_every_new_and_changed_rule(self):
         wanted = {r for r, s in self.states.items() if s.startswith(("New", "Changed"))}

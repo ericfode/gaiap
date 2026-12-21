@@ -27,7 +27,7 @@ flowchart TD
 |---|---|---|
 | Every amount moves from one place to another | [104], [106], [107], [203], [607] | K01, K03, K04, K06, C17, R55, L01, L02 |
 | Cost follows the thing until the thing ends | [303], [304], [305], [307], [308] | K08, K09, K12, R03, R06, R12, R47, M18, M19, M24 |
-| Unknown is an answer | [101], [203], [206], [303] | K16, K24, R31, R51, M36, P11, C18, C25, L11 |
+| Unknown is an answer | [101], [203], [206], [303], [607] | K16, K24, R31, R51, M36, P11, C18, C25, C38, C39, L11 |
 | Say it before you see the result | [303], [306], [501], [806], [1001] | C07, C08, C09, C13, C24, C26, P01, P03 |
 | Only an outsider can set a price or keep an item alive | [317], [318], [403] | C01, C03, C04, C05, C16, C29, C32, P06 |
 | A verdict is what every possible history agrees on | [505], [607], [805], [1102], [1103] | K05, K22, C11, C30, C35, P14, P16 |
@@ -68,7 +68,7 @@ Everything else in the tables below is work for a program, or for a group that s
 
 | Rule | Chosen | Rejected, and why | A program needs | One ship |
 |---|---|---|---|---|
-| [201] | A record proves what it proves and no more. Like events may be summed inside 100 ticks | *Trust the request*: the server may refuse, or not know.<br/>*Sum by day*: hides a bad trade in an average.<br/>*Never sum*: a large fleet has too many like events to read | Source, id and time per event | Save the log |
+| [201] | A record proves what it proves and no more. Like events may be summed inside 100 ticks | *Trust the request*: the server may refuse, or not know.<br/>*Sum by day*: hides a bad trade in an average.<br/>*Never sum*: a large fleet has too many like events to read.<br/>*Sum across other events*: a sale in the middle would find an empty shelf | Source, id and time per event | Save the log |
 | [202] | After the start, up to and including the end. Undated entries are listed | *Start included, end not*: a count at the end would fall into the next period.<br/>*Undated entries stop the close*: one bad row would stop everybody.<br/>*The middle of an interval*: a moment nobody saw | Three clocks per entry | The log has the time |
 | [203] | Book the gap at once, keep it open, clear it only with evidence | *Set the books to the count, call it "other"*: nobody looks again.<br/>*Book the likely cause*: a guess becomes a fact in the next report.<br/>*Net found and missing*: two errors look like none.<br/>*Clear the newest first*: an old gap lives for ever | Counts, and which line an entry clears | Two counts |
 | [204] | A correction is a new entry. An issued report stays | *Change the old report*: then no report can be relied on.<br/>*Issue again for every cent*: no report would be final | When each entry was admitted, and what it corrects | One line |
@@ -95,9 +95,9 @@ Everything else in the tables below is work for a program, or for a group that s
 | [311] | Tax in the period that earned it, from the game's estimate | *When paid*: a good week looks better until the bill comes | The estimate, the rate, past losses | One number per close |
 | [312] | Own circle: capital. Others: support | *All gifts as income*: a friend could buy a good result.<br/>*All gifts as capital*: a station that lives on the Reserve would never say so | The kind of the giver | A label |
 | [313] | Four tests, then an asset with an end date | *Treaty fees as assets*: the partner can leave tomorrow.<br/>*All rights as costs*: a berth fixed for 30 days does last 30 days | End date, and who can end it | Rare |
-| [314] | Finished cycles times rate, paid or not | *When paid*: arrears would be invisible.<br/>*By the hour*: the game charges per cycle, and an unfinished cycle is not charged | Rate, finished cycles | Only with facilities |
+| [314] | Finished cycles times rate, paid or not. What a pilot may keep is pay | *When paid*: arrears would be invisible.<br/>*By the hour*: the game charges per cycle, and an unfinished cycle is not charged.<br/>*Every credit sent to a pilot is pay*: most of it buys fuel for the group | Rate, finished cycles, what each pilot may keep | Only with facilities |
 | [315] | From the deed, as far as it can be collected | *What was assessed*: the game lets the rest go.<br/>*When paid*: a bounty would be hidden until the police come | Notice, amount collected | Rare |
-| [316] | A list with the most each promise could cost | *Promises as debts*: the other side has not done its part.<br/>*Nothing at all*: 8 cr of pay can carry 830 cr of risk | Terms of open promises | A short list |
+| [316] | A list with the most each promise could cost. A debt only once it has gone wrong | *Promises as debts*: the other side has not done its part.<br/>*"Probable" losses as debts*: two readers, two answers.<br/>*Nothing at all*: 8 cr of pay can carry 830 cr of risk | Terms of open promises | A short list |
 | [317] | Inside cancels. Friends and unknown parties get their own line | *Cancel friends too*: they are outside, the credits are gone.<br/>*Let the issuer swear it was a fair price*: nobody can check it.<br/>*Forbid it*: alliances live on it | The name on the other side of each fill | "None" is an answer |
 | [318] | One limit for everything open, then only what evidence supports | *A limit per kind in this text*: twenty numbers nobody can defend.<br/>*The manager's view*: that is what the rule is for.<br/>*Everything to zero*: a right to a refund is worth something | The last outside evidence per open item | A look at the list |
 
@@ -109,11 +109,11 @@ Everything else in the tables below is work for a program, or for a group that s
 |---|---|---|---|---|
 | [400] | One measure per question | *One fair value for all*: it would mix what was paid with what is hoped for | A label on each number | Nothing |
 | [402] | Six steps in one order | *The issuer picks the order*: one change, two stories.<br/>*The average of all orders*: fair, and nobody can redo it by hand.<br/>*Quantity and price only*: hides sales that moved to a worse place | Units, amount and place in both periods | Only when comparing |
-| [403] | A price needs somebody without a tie behind it, and depth | *The game's market value*: with few trades it is a cost, not a price.<br/>*The last trade*: two friends can set it.<br/>*The best bid for all units*: it covers only a few.<br/>*More than three pairs*: small markets would have no price at all | Who posted it, depth, time, place | The market page |
+| [403] | A price needs somebody without a tie behind it, and depth | *The game's market value*: with few trades it is a cost, not a price.<br/>*The last trade*: two friends can set it.<br/>*The best bid for all units*: it covers only a few.<br/>*More than three pairs*: small markets would have no price at all.<br/>*Three pairs anywhere in the galaxy*: they say nothing about an offer at this station | Who posted it, depth, time, place, the last 7 days of fills | The market page |
 | [500] | A path of questions to one of six words | *A score*: nobody can act on 7 out of 10 | All of [501] | "How many more trips?" |
 | [501] | Nine inputs, each with an answer when it is missing | *Missing means zero*: a floor nobody named would be met by everybody.<br/>*Last period as the baseline*: a worse service would pass | The baseline, dated before the period | Fuel for the next trip |
 | [503] | A plan that can happen on time, with usual losses | *Replacement at old cost*: the market has moved.<br/>*The cheapest quote*: it may be shallow or far away | Quotes with depth, lead times, losses so far | One look at prices |
-| [504] | Surplus without and with support | *Support as a collection*: a station that needs a patron does not keep itself.<br/>*No line for support*: nobody would see that it survives | Support on its own code | One subtraction |
+| [504] | Surplus without and with support. The first one decides | *Support as a collection*: a station that needs a patron does not keep itself.<br/>*No line for support*: nobody would see that it survives | Support on its own code | One subtraction |
 | [505] | Funded only when a named larger service passes, achieved only when counted | *Growth when cash rises*: a loan would be growth.<br/>*The best plan as proof of a limit*: another plan may do better | One declared step | Optional |
 | [506] | Runs from net output and the chain's own use, whole runs only | *Count the last step*: 34 of 40 units arrive.<br/>*Fractions of runs*: half a run does not exist | Recipes, fuel per route | Fuel there and back |
 | [507] | What one bad day costs at each place | *How likely it is*: nobody has the data.<br/>*Insurance value*: it is not what a new one costs | Stock and assets per place, cover, prices | The ship itself |
@@ -127,11 +127,11 @@ Everything else in the tables below is work for a program, or for a group that s
 |---|---|---|---|---|
 | [600] | A seventh statement for destinations and outcomes | *A note about it*: notes are not added up, so nobody sees what is missing | Purposes | One page is enough |
 | [601] | Own lines for what is away, unfinished or unpriced. Only credits are cash | *Bonds and tokens as cash*: somebody has to buy them first | States of goods, basis per line | One line each |
-| [602] | "Repeats" is counted from three periods | *The issuer's label*: losses are always "one-time".<br/>*A longer history*: a new group would wait too long | Three earlier periods, or the chart's default | The default |
+| [602] | "Repeats" is counted from three periods. What is left without one-time lines and without friends | *The issuer's label*: losses are always "one-time".<br/>*Friends only in a note*: the word "profit" would still rest on them.<br/>*A longer history*: a new group would wait too long | Three earlier periods, or the chart's default | The default |
 | [604] | Corrections and gaps on their own lines | *Inside the result*: a good week would hide a bad one before it | Which entries correct which | One line |
 | [605] | Verdict, limit, cash, exposure, cycles left on one page | *Only the verdict*: nobody can act on a word without its limit | Results of 500 | "4 more trips" |
-| [606] | A table of lists, each with its rule | *Free text*: nobody can see what is left out | Ages, bases, parties | Four lines |
-| [607] | Every amount ends once. Verdict per purpose. A list of leaks | *Follow a sale's cash into a purchase*: cash has no name.<br/>*Spread costs without a purpose by hours*: hides them.<br/>*One score per pilot*: a guard earns nothing and may be worth most.<br/>*Leave leaks to the reader*: they sit in 600 pilots' entries | Purposes, goals dated before the work, results | Optional |
+| [606] | One table of lists, each with its rule. "None" is an answer | *Free text*: nobody can see what is left out.<br/>*Only lists that hold something*: an empty one looks like a forgotten one | Ages, bases, parties | Five lines |
+| [607] | Every amount ends once. Verdict per purpose. A list of leaks | *Follow a sale's cash into a purchase*: cash has no name.<br/>*Spread costs without a purpose by hours*: hides them.<br/>*One score per pilot*: a guard earns nothing and may be worth most.<br/>*`pays` for a mine that sold nothing*: its ore went on to others, who should be judged.<br/>*`pays` on a friend's price*: no stranger has offered it.<br/>*Leave leaks to the reader*: they sit in 600 pilots' entries | Purposes, goals dated before the work, results | Optional |
 | [608] | Hide names, never amounts | *Hide whole lines*: the bad one would be the hidden one.<br/>*Hide nothing*: routes and stock levels invite raids | An alias table, a row for what is withheld | Nothing to hide |
 | [609] | One complete page | *The same report for all*: a single pilot would not make it | Log, two counts, promises | The page |
 | [801] | The status follows from checks | *The issuer declares it*: "closed" would mean "finished typing".<br/>*Accept a sum that is off by a little*: one cent shows that a program is wrong | All sums, open items | Four words |
@@ -144,7 +144,7 @@ Everything else in the tables below is work for a program, or for a group that s
 | [1100] | Four verdicts, each true in every history that fits the files | *"Verified" as one word*: it could mean one number or all.<br/>*A probability*: nobody knows the odds of a hidden sale.<br/>*Trust in the issuer's data*: then there is nothing to check | The public files around both ends of the period | Two saved files |
 | [1104] | Every assumption has a name | *Assume silently*: a reader could not say which verdict falls with it | The list of premises | Nothing |
 | [1105] | The file before and the file after each end | *The nearest file*: up to a day of trades would be missing or too much | Files on each side | Close when the file is built |
-| [1107] | One seal for the whole journal, samples drawn later | *Publish the journal*: it shows every route.<br/>*The issuer picks the sample*: it would pick the good ones | A hash tree with sums | Optional |
+| [1107] | One seal for the whole journal, samples drawn later | *Publish the journal*: it shows every route.<br/>*The issuer picks the sample*: it would pick the good ones.<br/>*A fixed share of all entries*: too few of a short journal, too many of a long one | A hash tree with sums | Optional |
 | [1108] | Compare by the game's own ids | *Compare totals*: two errors can cancel.<br/>*Show each other the books*: costs would leak | Fill, shipment and loan ids | One message |
 
 </details>
