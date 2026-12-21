@@ -103,7 +103,8 @@ pub fn cli(args: &[String]) -> R<String> {
             given.only(&["--seal"], &[])?;
             plain(1, 1)?;
             let own = Against::read(&given)?.belonging(&given.plain[0])?;
-            if own.full.is_empty() || own.full.len() < own.seen.len() { return Err(format!("{}: only entries shown in full can be written as a journal", given.plain[0])); }
+            let (shown, all) = (own.full.len(), own.head.entries);
+            if shown < all { return Err(format!("{}: shows {shown} of {all} entries in full. A journal needs them all", given.plain[0])); }
             Ok(ledger::write::journal(&own.journal))
         }
         "--match" => {

@@ -1161,7 +1161,11 @@ class Sampling(Case):
             self.assertEqual(told, "".join(ref.dump(ref.canonical_row(entry)) for entry in book.entries))
             self.assertEqual([row["entry"] for row in json.loads(self.ask("--check", path, "--seal", seal))["entries"]], list(map(json.loads, told.splitlines())))
             self.assertEqual(self.ask(self.save("again.ndjson", told), policy, *secret), seal.read_text())
-            self.refuse("only entries shown in full", "--entries", seal)
+            self.refuse(f"shows 0 of {len(book.entries)} entries in full. A journal needs them all", "--entries", seal)
+            fewer = book.disclose(book.head(), range(len(book.entries) - 1))
+            count = len(fewer["journal"]["entries"]) if fewer["journal"] else 0
+            if 0 < count < len(book.entries):
+                self.refuse(f"shows {count} of {len(book.entries)} entries in full. A journal needs them all", "--entries", self.save("fewer.json", fewer))
             self.refuse("belongs to seal", "--entries", path, "--seal", "00" * 32)
 
     def test_amounts_of_a_line(self):
@@ -1322,7 +1326,7 @@ class Matching(Case):
             told = json.loads(self.ask("--check", self.save("face.json", shown)))["entries"]
             self.assertEqual([(row["at"], row["belongs"]) for row in told], [(str(at), book.stages[at]) for at in places])
             if places:
-                self.refuse("only entries shown in full", "--entries", self.folder / "face.json")
+                self.refuse("shows 0 of", "--entries", self.folder / "face.json")
             for hidden in ("9999991", "expense-plan", f"{name}-plan", "treasury", *(move["amount"] for row in books[name] for move in row["moves"] if move["to"]["account"] == "expense:goods")):
                 self.assertNotIn(f'"{hidden}"', shown)
             sides.append(self.save(f"{name}-shows.json", shown))
