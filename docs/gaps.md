@@ -15,9 +15,9 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 185 |
+| settled | The text decides, and nothing else is missing | 187 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 40 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 40 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 41 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
 
@@ -233,6 +233,8 @@ Every command of the public API description of 21 December 2026 was held against
 | C46 | One false sale of 5,000 cr hides among 1,000 honest entries | Lender | Draw credits as well as entries. Then it is found as often as it is large | [1107] | settled |
 | C47 | Two readers get two different seals for the same week | Lender | One place for the seal that everybody can see | [1107] | settled |
 | C48 | An entry is shown, and its correction is kept back | Verifier | An entry is shown with its corrections | [1107] | settled |
+| C49 | Five new lies hide behind 900 old entries that were checked before | Lender | Draw from what became known since the last seal | [1107] | settled |
+| C50 | One side picks the public value after it has seen what it would draw | Lender | Name the value before it exists | [1107] | settled |
 
 ## The standard asks, no program can answer
 
@@ -372,6 +374,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D29 | The worst cost of a product with an unpriced input, `close` | The known part and the ask of the input | The known part and the ask of the whole product, so the known part counts twice. `flow` follows the text | [805] | settled, needs code |
 | D30 | A purpose with nothing but a sale without a time, `flow` | A gap could change the answer: `unknown` | It asks first whether anything happened, and answers `quiet` | [607], [805] | settled, needs code |
 | D31 | An order that has begun and sold nothing yet, `close` | `unfinished`: something happened, and it can still earn | A firm `quiet`, as if nothing had happened. `flow` follows the text | [607] | settled, needs code |
+| D32 | `gaiap-event/1` and `gaiap-seal/1` in `docs/formats.md` | A reader finds every format where the standard points | Both stand in its first diagram and are described nowhere in it. `docs/events.md` and `docs/seal.md` of the work copies describe them | Annex A, [1107] | settled, needs a format |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

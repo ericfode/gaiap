@@ -1203,6 +1203,17 @@ class Examples(Text):
         self.row("1107", "Entries", drawn, f"{drawn} ÷ {entries:,} = {drawn * 100 / entries} %")
         self.row("1107", "Credits", size, f"Above 95 %, because {lie:,} ÷ {total:,} = {lie * 100 // total} % of them are false")
 
+    def test_1107_old_entries_water_a_sample_down(self):
+        added, false, old = 100, 5, 900
+        finds = lambda entries, drawn: 1 - Fraction(math.comb(entries - false, drawn), math.comb(entries, drawn))
+        both = added + old
+        self.row("1107", f"{added} new entries, {false} of them false, behind {old} old ones", "Drawn", "Chance to find one")
+        self.row("1107", f"{both:,} entries", both * 5 // 100, 57, "Below 5 %")
+        self.row("1107", f"From all {both:,}", 57, f"About {round(finds(both, 57) * 100)} %")
+        self.row("1107", f"{added} entries", false, 45, "Below 5 %")
+        self.assertGreater(finds(added, 45), Fraction(95, 100))
+        self.row("1107", f"From the {added} new ones", 45, "Above 95 %")
+
     def test_1108_two_books(self):
         ours, theirs = 90, 88
         self.row("1108", "Fill", "fill-42", "fill-42", "agrees")

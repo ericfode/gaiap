@@ -2221,14 +2221,15 @@ flowchart LR
 
 **The issuer fixes the whole journal with one short number, and can later open single entries without showing the rest.**
 
-1. With each report publish the seal of the journal behind it, in one place that everybody can see. Its totals must equal those of the statement.
+1. With each report publish the seal of the journal behind it, in one place that everybody can see. Its totals must equal those of the statement, in every unit and on every line.
 2. Each seal names the one before it and comes with proof that every entry of the old journal is still in the new one. Nothing is erased ([204]), so no old report can be swapped quietly.
-3. A disclosed entry comes with its corrections and with proof that they are under the seal. The format is in [Formats](docs/formats.md).
-4. The entries of a sample are drawn from the seal and a public value that appears only after the seal. The issuer cannot choose them.
+3. A disclosed entry comes with its corrections and with proof that they are under the seal.
+4. The seal and one public value decide the sample. Name that value before it exists, such as the hash of the next nightly file. Then neither side can choose what is drawn.
 5. The size of a sample follows from two numbers that the verifier states: the share of false entries it wants to catch and the confidence.
-6. No entry is drawn twice. Enough are drawn when the chance that all of them are good is at most 1 − confidence, computed in whole numbers.
-7. A draw of entries finds many small lies. For one large lie draw credits of the line: every credit has the same chance, so an entry is drawn as often as it is large.
-8. A seal proves that nothing was changed later. It does not prove that the entries are true or that none is missing.
+6. Nothing is drawn twice. Enough is drawn when the chance that all of it is good is at most 1 − confidence, computed in whole numbers.
+7. A draw of entries finds many small lies. For one large lie draw credits of the line: every credit has the same chance, so a large entry is found sooner than a small one.
+8. Draw from the entries that became known since the last seal. Old ones water the sample down.
+9. A seal proves that nothing was changed later. It does not prove that the entries are true or that none is missing.
 
 | To catch 5 % false entries with 95 % confidence | False | Drawn | Chance that all are good |
 |---|---:|---:|---|
@@ -2243,6 +2244,11 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 |---|---:|---|
 | Entries | 57 | 57 ÷ 1,000 = 5.7 % |
 | Credits | 59 | Above 95 %, because 5,000 ÷ 100,000 = 5 % of them are false |
+
+| 100 new entries, 5 of them false, behind 900 old ones | Drawn | Chance to find one |
+|---|---:|---|
+| From all 1,000 | 57 | About 25 % |
+| From the 100 new ones | 45 | Above 95 % |
 
 ### 1108 · Two parties compare their books
 
