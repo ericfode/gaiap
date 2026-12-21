@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here=$(dirname "$(realpath "$0")")
+project=$(dirname "$here")
+home=${GAIAP_BUILD:-$project/build}
+program=$home/out/gaiap
+step=${1:-build}
+shift || true
+files=()
+
+jailed() {
+  "$here/sandbox.sh" --ro "$project" --ro "$compiler" --rw "$home/proofs" --rw "$home/out" "${files[@]}" -- "$@"
+}
+
+build() {
+  jailed python3 -I "$here/build.py" "$compiler" --project "$project" --cache "$home/proofs" "$@"
+}
+
+if [ "$step" = guard ]; then
+  exec python3 "$here/guard.py" --project "$project" "$@"
+fi
+if [ ! -d "$home/compiler" ]; then
+  mkdir -p "$home"
+  rm -rf "$home/arriving"
+  "$here/fetch.sh" "$home/arriving"
+  mv "$home/arriving" "$home/compiler"
+fi
+compiler=$(realpath "$home/compiler/rattle")
+
+case $step in
+  build | verdict) build "$step" --output "$program" "$@";;
+  run)
+    for word in "$@"; do [ ! -e "$word" ] || files+=(--ro "$word"); done
+    jailed "$program" "$@"
+    ;;
+  check) build check "${1:-$program}";;
+  rust)
+    build build --output "$home/out/quick"
+    python3 "$here/rust.py" "$home/out/rust" --project "$project" --checkout "$compiler"
+    jailed python3 -I "$here/rust.py" "$home/out/rust" --project "$project" --built --against "$home/out/quick"
+    ;;
+  *) build "$step" "$@";;
+esac

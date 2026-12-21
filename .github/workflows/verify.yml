@@ -2,28 +2,84 @@ name: Verify GAIAP
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/project-thread-qw7y1f]
   pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  formal:
+  guard:
+    name: Comments, names, formats and exports
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Check PostgreSQL export
+      - name: Refuse comments, private names and code that no proof covers
+        env:
+          PRIVATE_NAMES: ${{ secrets.PRIVATE_NAMES }}
+        run: toolchain/tc guard
+      - name: Check the examples against their schemas
         run: |
-          npm install --prefix "$RUNNER_TEMP/deps" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.1
-          NODE_PATH="$RUNNER_TEMP/deps/node_modules" node --test examples/ecdysis/check.cjs examples/ecdysis/dimensions-check.cjs
-      - name: Fetch pinned compiler and verify digests
-        run: bash toolchain/fetch.sh "$RUNNER_TEMP/compiler"
-      - name: Check AnTT and build the Rattle executable
-        run: python3 toolchain/verify.py "$RUNNER_TEMP/compiler/rattle" --cache "$RUNNER_TEMP/proofs" --threads 4
-      - name: Exercise checked GAIAP program
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/pip" install --quiet --only-binary :all: jsonschema==4.26.0
+          "$RUNNER_TEMP/python/bin/python" tests/schema.py
+      - name: Check the PostgreSQL exports
         run: |
-          python3 tests/conformance.py "$RUNNER_TEMP/proofs/gaiap"
-          python3 tests/operations.py "$RUNNER_TEMP/proofs/gaiap"
+          npm install --prefix "$RUNNER_TEMP/node" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.4
+          NODE_PATH="$RUNNER_TEMP/node/node_modules" node --test examples/**/*check.cjs
+
+  prove:
+    name: Prove, link and test (${{ matrix.library }} library)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        library: ${{ fromJSON(github.event_name == 'pull_request' && '["kept"]' || '["kept", "fresh"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Allow the jail
+        run: toolchain/jail.sh
+      - id: library
+        if: matrix.library == 'kept'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: build/proofs
+          key: library-${{ hashFiles('toolchain/fetch.sh', 'toolchain/build.py') }}
+      - name: Prove the standard library
+        if: steps.library.outputs.cache-hit != 'true'
+        run: toolchain/tc --fresh prove std
+      - if: matrix.library == 'kept' && steps.library.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: build/proofs
+          key: library-${{ hashFiles('toolchain/fetch.sh', 'toolchain/build.py') }}
+      - name: Prove every crate and link the checked program
+        run: toolchain/tc verdict
+      - name: Run every test on the checked program
+        run: toolchain/tc check
+
+  rust:
+    name: Compare with the program that rustc builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Allow the jail
+        run: toolchain/jail.sh
+      - name: Build with both compilers and run every test on both programs
+        run: toolchain/tc rust
