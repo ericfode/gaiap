@@ -180,6 +180,8 @@ sweeper.command(next(), "spacemolt_transfer/trade_offer", (seen) => { seen.credi
 helper.command(next(), "spacemolt_transfer/trade_accept", (seen) => { seen.credits -= cr(9); gain(seen.cargo, "water", 1n) }, { args: { from_player_id: "pilot-1" } })
 sweeper.lose(next(), (seen) => { seen.credits += cr(100); seen.cargo = {}; seen.fuel = 10n })
 books.arrive(next())
+books.act({ kind: "hold_back", atMs: next(), account: "asset:faction_treasury", reserved: cr(200), floor: cr(1_000) })
+books.act({ kind: "hold_back", atMs: next(), account: "stock:lockbox:aurora:water", reserved: 0n, floor: 40n })
 
 export const world: World = {
   name: "every-rule",

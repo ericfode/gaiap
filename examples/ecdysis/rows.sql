@@ -52,6 +52,8 @@ CROSS JOIN LATERAL (SELECT
     a.evidenced_scaled::text AS evidenced_scaled,
     a.reserved_out_scaled::text AS reserved_out_scaled,
     a.reserved_in_scaled::text AS reserved_in_scaled,
+    a.survival_floor_scaled::text AS survival_floor_scaled,
+    a.capacity_cap_scaled::text AS capacity_cap_scaled,
     a.updated_at_ms::text AS updated_at_ms
   ) r
 CROSS JOIN LATERAL (SELECT 'accounts' AS "table", r AS "row") line

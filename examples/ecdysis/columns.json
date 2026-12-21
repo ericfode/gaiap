@@ -140,6 +140,8 @@
         "evidenced_scaled": "amount",
         "reserved_out_scaled": "amount",
         "reserved_in_scaled": "amount",
+        "survival_floor_scaled": "amount",
+        "capacity_cap_scaled": "amount?",
         "updated_at_ms": "time"
       }
     },

@@ -99,12 +99,15 @@ def left_out(export, story):
     hours = export.tables["rollup_revision_pilot_hourly"]
     spent = {key: sum(int(row[key]) for row in hours) for key in ("tokens_total", "direct_cash_usd_micro", "direct_shadow_usd_micro")}
     seen = [{"place": key[1], "lot": key[2], "unit": unit, "amount": str(amount)} for (key, unit), amount in sorted(story.ahead.items(), key=str) if amount]
+    held = [{"account": row["account_id"], "reserved": row["reserved_out_scaled"], "floor": row["survival_floor_scaled"]}
+            for row in export.tables["accounts"] if int(row["reserved_out_scaled"]) or int(row["survival_floor_scaled"])]
     return {
         "format": "gaiap-ecdysis-left-out/1",
         "estimates": [{"account": account, "amount": str(amount)} for account, amount in sorted(story.marks.items()) if amount],
         "stations": [{"place": base, "rent": str(sums["rent"]), "guests": str(sums["guests"])} for base, sums in rent.items()],
         "not_recorded": sorted(key for key, total in spent.items() if hours and not total),
         "booked_before_seen": seen,
+        "held_back": held,
         "unfinished_jobs": [{"lot": id, "cash": str(job.cash), "goods": {unit: str(amount) for unit, amount in sorted(job.inputs.items())}}
                             for id, job in story.jobs.items()],
         "versions": [row["epoch_id"] for row in export.tables["game_epochs"]],

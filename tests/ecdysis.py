@@ -339,6 +339,13 @@ class Importer(Books):
             self.assertEqual({key: amount for key, amount in have.items() if key[1].startswith(kind)},
                              {key: amount for key, amount in want.items() if key[1].startswith(kind)}, kind)
 
+    def test_what_ecdysis_holds_back_is_listed(self):
+        self.assertEqual(convert(read(STORY), "lantern")[2]["held_back"], [])
+        self.assertEqual(convert(read(RULES), "lantern")[2]["held_back"], [
+            {"account": "asset:faction_treasury", "reserved": "20000", "floor": "100000"},
+            {"account": "stock:lockbox:aurora:water", "reserved": "0", "floor": "40"},
+        ])
+
     def test_random_worlds_hold_the_same_money_and_goods(self):
         for seed in range(60):
             world = Random(seed)

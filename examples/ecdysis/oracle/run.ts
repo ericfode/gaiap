@@ -150,7 +150,11 @@ const applyControl = async (
   if (action.kind === "declare_station") accepted(await upsertOwnedStationConfig(ctx, LEADER, accepted(decodeUpsertOwnedStationInput(action.station))))
   else if (action.kind === "release_prior_cash") accepted(await reclassifyPriorCashConfig(ctx, LEADER, accepted(decodeReclassifyPriorCashInput(action.request))))
   else if (action.kind === "reclassify_bounties") accepted(await reclassifyDetentionBounties(ctx, LEADER, { recognizeAtMs: action.recognizeAtMs, why: action.why }))
-  else {
+  else if (action.kind === "hold_back") {
+    await store.query("UPDATE accounts SET survival_floor_scaled = $2, reserved_out_scaled = $3 WHERE account_id = $1", [
+      action.account, action.floor.toString(), action.reserved.toString(),
+    ])
+  } else {
     const pricing = await createGameFactPricing(store, { facilityBuildSpec })(action.atMs)
     await replayFactInterpretations(store, { pricing, targetVersion: action.targetVersion, nowMs: action.atMs })
   }

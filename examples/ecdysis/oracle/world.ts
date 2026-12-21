@@ -30,6 +30,7 @@ export type Action =
   | { readonly kind: "declare_station"; readonly atMs: number; readonly station: Readonly<Record<string, FactJson>> }
   | { readonly kind: "release_prior_cash"; readonly atMs: number; readonly request: Readonly<Record<string, FactJson>> }
   | { readonly kind: "reclassify_bounties"; readonly atMs: number; readonly recognizeAtMs: number; readonly why: string }
+  | { readonly kind: "hold_back"; readonly atMs: number; readonly account: string; readonly reserved: bigint; readonly floor: bigint }
 
 export type Slice = { readonly name: string; readonly fromMs: number; readonly untilMs: number; readonly epoch: string }
 
