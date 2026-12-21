@@ -742,8 +742,9 @@ def random_rows(rng):
             worth = 100 * rng.randrange(1, 40) * (not friend) if metric == "sales" else kind == "pvp"
             truth += worth * (max(start, joined) <= at < min(end, left))
             total = worth // 100 or rng.randrange(1, 40)
-            fills.append({"timestamp": text(at), "seller_name": name, "total": total,
-                          "buyer_name": rng.choice(outside) if other == place else named(other, at)})
+            fills += [{"timestamp": text(at), "seller_name": name, "total": total,
+                       "buyer_name": rng.choice(outside) if other == place else named(other, at)}
+                      ] * (friend or rng.random() < 0.6)
             own.append((place, at, total * (rng.random() < 0.7)))
             battles.append((at, kind, [name] * (kind != "crew"), [name]))
     rows = [{"battle_id": place, "ended_at": text(at), "category": kind,
@@ -882,10 +883,10 @@ def check_planted(seen, claims):
     entry = {"rows": 3, "bytes": len(packed), "sha256": hashlib.sha256(packed).hexdigest()}
     refused(lambda: list(Rows(entry, packed)), "row count differs")
     for rule in (hasty_rule, board_rule):
-        refused(lambda: check_histories(rule, 8000), "claim was")
+        refused(lambda: check_histories(rule, 20_000), "claim was")
     for make, mistakes in ((random_history, MISTAKES), (random_rows, ROW_MISTAKES)):
         for mistake in mistakes:
-            refused(lambda: with_mistake(*mistake, lambda: check_histories(verdict, 8000, make)), "claim was")
+            refused(lambda: with_mistake(*mistake, lambda: check_histories(verdict, 20_000, make)), "claim was")
     holed = [build | {"battles": {m: [r for r in rows if r["ended_at"][:10] not in ("2026-11-03", "2026-11-06")]
                                   for m, rows in build["battles"].items()}} for build in builds]
     claim = next(c for c in claims if c["metric"] == "battle_losses") | {"amount": "0"}
