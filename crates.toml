@@ -56,5 +56,5 @@ deps = ["core", "std", "witness", "wire"]
 
 [crate.gaiap]
 path = "crates/gaiap"
-deps = ["core", "std", "wire", "ledger", "topics", "book", "close", "flow", "restore", "seal", "attest", "intake"]
+deps = ["core", "std", "wire", "ledger", "tally", "topics", "book", "close", "flow", "restore", "seal", "attest", "intake"]
 binary = true
