@@ -3,21 +3,25 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.judge.crate.needs use
+    coverage-impl-Cover-of-returns-clause-none-goal, coverage-impl-Cover-of-returns-clause-some-goal,
     evidence-impl-Evidence-judge-returns-else-meet-goal, evidence-impl-Evidence-judge-returns-goal,
     evidence-impl-Evidence-range-returns-else-meet-clause-err-goal,
     evidence-impl-Evidence-range-returns-in_err-slots-clause-err-goal, range-impl-Range-judge-returns-in-None-goal,
     range-impl-Range-plus-returns-goal
-from Rattle.judge.specs use Ordered, Refusal, Spans, ceiling, crew, entries, floor
+from Rattle.judge.specs use Ordered, downward, Refusal, Spans, ceiling, crew, entries, floor
+from Rattle.judge.specs.Theorems.Coverage use covers, misfits
+from Rattle.judge.specs.Theorems.Covers use blank-covered, if_beside-beside
 from Rattle.judge.specs.Theorems.Crews use conflict
 from Rattle.judge.specs.Theorems.Joint use disagree
 from Rattle.judge.specs.Theorems.Lists use extended-before, extended-extended
 from Rattle.judge.specs.Theorems.Ranges use joined-adds, some-amount
 from Rattle.judge.specs.Theorems.Settled use Sums, no-room, settled
 from RattleGenerated.Prelude use Err, Some, ◌∷◌, ◌≡◌
+from RattleIntegers.Integer use magnitude
 from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
 
-pub ruleset default_tactic = (auto, append-nil, append_assoc, extended-before, extended-extended)
+pub ruleset default_tactic = (auto, append-nil, append_assoc, blank-covered, extended-before, extended-extended, if_beside-beside)
 
 pub range-impl-Range-judge-returns-in-None {𝓁} : range-impl-Range-judge-returns-in-None-goal {𝓁}
 range-impl-Range-judge-returns-in-None known =
@@ -70,3 +74,12 @@ evidence-impl-Evidence-judge-returns known =
         (known.meet-range.ensures.some known.in-Some-meet.field-0 known.in-Some-meet.is) known.judge-verdict.ensures.value
         known.agreeing.ensures.some known.agreeing.ensures.none known.differing.ensures.some known.differing.ensures.none
         known.story-agrees.ensures.value known.story-differs.ensures.value
+
+pub coverage-impl-Cover-of-returns-clause-some {𝓁} : coverage-impl-Cover-of-returns-clause-some-goal {𝓁}
+coverage-impl-Cover-of-returns-clause-some known cover is =
+    covers (downward known.args.line) (magnitude known.args.line) known.args.items.now cover
+        (known.add_up.ensures.fine cover is) (sym known.add_up.ensures.value ∙ is)
+
+pub coverage-impl-Cover-of-returns-clause-none {𝓁} : coverage-impl-Cover-of-returns-clause-none-goal {𝓁}
+coverage-impl-Cover-of-returns-clause-none known is =
+    misfits (downward known.args.line) (magnitude known.args.line) known.args.items.now (sym known.add_up.ensures.value ∙ is)

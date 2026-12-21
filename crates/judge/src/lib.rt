@@ -2,6 +2,7 @@
 #![total]
 
 mod claims;
+mod coverage;
 mod evidence;
 mod names;
 mod posts;
@@ -93,3 +94,20 @@ pub struct Found { pub verdict: Verdict, pub range: Range, pub agrees: Option<St
 
 #[derive(Drop)]
 pub enum Outcome { Judged(Found), Clash(Trouble), Refused(Trouble) }
+
+#[derive(Clone, Copy)]
+pub enum Support { Within(Range), Disputed, Missing }
+
+#[derive(Clone, Copy)]
+pub struct Item { pub stated: i128, pub support: Support }
+
+#[derive(Clone, Copy)]
+pub struct Cover {
+    pub verified: u128,
+    pub contradicted: u128,
+    pub bounded: u128,
+    pub undetermined: u128,
+    pub conflict: u128,
+    pub unavailable: u128,
+    pub left_out: u128,
+}

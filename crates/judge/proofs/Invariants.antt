@@ -2,15 +2,17 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.judge.crate.given use
+    coverage-impl-Cover-add_up-given,
     evidence-impl-Evidence-range-given, evidence-impl-Evidence-tale-given, posts-impl-Period-entries-given,
     premises-complete-given, premises-only_ours-given, reach-impl-Trust-ceiling-given, reach-impl-Trust-floor-given, reach-impl-Trust-tell-given,
     seats-impl-Evidence-since-given, seats-impl-Period-seat-given, slots-impl-Period-row-given, slots-impl-Period-slots-given
 from Rattle.judge.specs use
-    Allows, Backed, Every, Holds, any, ceiling, crew, entries, extended, floor, plus, rising, row, seat, seats, tale,
+    Allows, Backed, Every, Fine, Holds, any, ceiling, covered, covered_line, crew, entries, extended, if_beside, parts, floor, plus, rising, row, seat, seats, tale,
     tales, tell
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     None, Ok, Some, length, true, ℕ, ℤ, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌, ◌↔◌
+from RattleIntegers.Integer use magnitude
 
 abbrev pub slots-impl-Period-row {𝓁} : slots-impl-Period-row-given {𝓁, _}
 slots-impl-Period-row = record {
@@ -90,4 +92,12 @@ seats-impl-Evidence-since = record {
   loop-row = λ now.
     seats now.self.now.period now.self.now.trust now.least now.row-iterator now.who now.at
       ≡ seats now.self.now.period now.self.now.trust 0 now.self.now.rows now.who now.at;
+}
+
+abbrev pub coverage-impl-Cover-add_up {𝓁} : coverage-impl-Cover-add_up-given {𝓁, _}
+coverage-impl-Cover-add_up = record {
+  loop-item = λ now.
+    (parts now.cover + now.left ≡ magnitude now.line)
+      × (if_beside now.cover (covered now.down now.left now.item-iterator) ≡ covered_line now.line now.items.now)
+      × (Every Fine now.item-iterator → Every Fine now.items.now);
 }
