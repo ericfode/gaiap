@@ -3,7 +3,7 @@ use ledger::chart::{Activity, CHART, Element};
 use ledger::model::Basis;
 use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
-use crate::board::{Scene, basics};
+use crate::board::{BASICS, Scene, basics};
 use crate::counts::Counts;
 use crate::cuts::Cut;
 use crate::doubts::repeats;
@@ -522,8 +522,8 @@ fn reissue(scene: &Scene, past: Option<&Past>) -> Option<Note> {
     let f = scene.f;
     let (then, now) = (basics(f, &p.then), basics(f, &p.now));
     let mut names = Vec::new();
-    for (i, name) in ["earned", "repeats", "solvent", "pays-debts"].iter().enumerate() {
-        let answer = |v: i128| if i < 2 { v.signum() } else { (v >= 0) as i128 };
+    for (i, name) in BASICS.iter().enumerate() {
+        let answer = |v: i128| if i < 3 { v.signum() } else { (v >= 0) as i128 };
         if answer(then[i]) != answer(now[i]) { names.push(name.to_string()); }
     }
     let limit = f.p.materiality as i128;

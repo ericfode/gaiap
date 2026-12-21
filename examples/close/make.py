@@ -513,7 +513,7 @@ def strangers():
     odd = "doubts/unknown-party|-|-|-|"
     expect = {
         "status": "provisional", "result/net": 1800, "performance/sales/unknown": 2000, "performance/services/unknown": 300,
-        odd + "vega/amount": 1500, odd + "vega/why": "jointly", odd + "-/amount": 300, odd + "-/why": "jointly", "verdicts/earned/low": 0, "verdicts/earned/atLow": "even",
+        odd + "vega/amount": 2000, odd + "vega/worth": 2000 - 500, odd + "vega/why": "jointly", odd + "-/amount": 300, odd + "-/why": "jointly", "verdicts/earned/low": 0, "verdicts/earned/atLow": "even",
         "verdicts/pays:place:aurora/firm": True, "notes/round-trip|sold-and-bought-back|-|vega/amount": 2, "notes/round-trip|sold-and-bought-back|-|vega/unit": "item:relic",
         "notes/round-trip|sold-and-bought-back|-|vega/count": 2, "notes/round-trip|sold-and-bought-back|-|vega/oldestMs": DAY,
         "notes/related-party|unknown/revenue": 2300, "notes/related-party|unknown/cost": 500, "notes/related-party|unknown/parties": 1,
@@ -698,7 +698,7 @@ def gaps():
         "notes/clock-missing|observed|-|-/count": 1, "notes/after-the-period|-|-|-/count": 1,
         "notes/suspected-repeat|-|-|-/count": 1, "notes/asserted|revenue|services|-/amount": 900, "notes/no-evidence|revenue|services|-/amount": 400,
         "notes/policy-gap|place-not-listed|-|-/names/0": "quarry",
-        "doubts/no-clock|-|-|-/amount": 300, "doubts/asserted|-|-|-/amount": 900,
+        "doubts/no-clock|-|-|-/amount": 300 + 250, "doubts/asserted|-|-|-/amount": 900,
         "doubts/no-evidence|-|-|-/amount": 400, "doubts/suspected-repeat|-|-|-/amount": 700, "doubts/unpriced-cost|quarry|ore|-/amount": 4,
         "doubts/uncounted|treasury|-|-/amount": 13900, "resources/ore|quarry/unpriced": 2, "resources/ore|quarry/unpricedOut": 4,
         "notes/unpriced|held|-|ore/amount": 2, "notes/unpriced|used|-|ore/amount": 4,

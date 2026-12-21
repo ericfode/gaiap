@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use ledger::model::{Entry, Move, Sym};
+use ledger::model::{Dims, Entry, Move, Sym};
 use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::frame::{Frame, Trail};
@@ -46,26 +46,37 @@ struct Tally {
 
 fn matches(codes: &[&str], code: &str) -> bool { codes.iter().any(|c| *c == code || code.starts_with(*c) && code[c.len()..].starts_with(':')) }
 
-fn subjects(f: &Frame) -> R<Vec<Subject>> {
+fn heard(f: &Frame, now: &View, pick: fn(Dims) -> Sym) -> BTreeMap<Sym, bool> {
+    let mut out = BTreeMap::new();
+    for at in 0..f.order.len() {
+        if !now.visible(at) { continue; }
+        out.insert(pick(f.entry(at).at), true);
+        for m in &f.entry(at).moves { for cell in [m.from, m.to] { out.insert(pick(f.cell(cell as usize).at), true); } }
+    }
+    out
+}
+
+fn subjects(f: &Frame, now: &View) -> R<Vec<Subject>> {
     if f.p.public.is_null() { return Ok(vec![Subject { id: format!("faction:{}", f.j.entity), actor: None, place: None, known: true }]); }
     f.p.public.only(&["subjects"])?;
+    let (actors, places) = (heard(f, now, |at| at.actor), heard(f, now, |at| at.place));
     let mut out: Vec<Subject> = Vec::new();
     for row in f.p.public.at("subjects")?.list()? {
         row.only(&["id", "actor", "place"])?;
         let id = ledger::read::name(row, "id")?.to_string();
         if out.iter().any(|x| x.id == id) { return Err(format!("The public subject {id} is listed twice")); }
         let mut known = true;
-        let mut pick = |key: &str| -> R<Option<Sym>> {
+        let mut pick = |key: &str, heard: &BTreeMap<Sym, bool>| -> R<Option<Sym>> {
             match row.get(key) {
                 Some(v) if !v.is_null() => {
                     let found = f.j.names.find(v.text()?);
-                    if found.is_none() { known = false; }
+                    if !found.is_some_and(|name| heard.contains_key(&name)) { known = false; }
                     Ok(found)
                 }
                 _ => Ok(None),
             }
         };
-        let (actor, place) = (pick("actor")?, pick("place")?);
+        let (actor, place) = (pick("actor", &actors)?, pick("place", &places)?);
         out.push(Subject { id, actor, place, known });
     }
     Ok(out)
@@ -94,7 +105,7 @@ impl Subject {
 }
 
 pub fn rows(f: &Frame, now: &View) -> R<Vec<J>> {
-    let subjects = subjects(f)?;
+    let subjects = subjects(f, now)?;
     let mut tallies: Vec<Tally> = Vec::new();
     for _ in 0..METRICS.len() * subjects.len() { tallies.push(Tally { amount: 0, trail: Trail::new(), lots: BTreeMap::new() }); }
     for at in 0..f.order.len() {

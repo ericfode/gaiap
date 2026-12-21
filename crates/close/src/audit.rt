@@ -183,6 +183,9 @@ fn result(doc: &J) -> R<Check> {
         check.same(name, num(row, "amount")?, groups.remove(name).unwrap_or(0));
     }
     for (name, amount) in groups { check.same(name, 0, amount); }
+    let mut earned = 0;
+    for row in rows(doc, "performance")? { if word(row, "element")? == "revenue" { earned += num(row, "amount")?; } }
+    check.same("paid-by", fields(total, "paidBy")?, earned);
     Ok(check)
 }
 
@@ -568,6 +571,7 @@ fn verdicts(doc: &J) -> R<Check> {
                 continue;
             }
             "repeats" => num(doc.at("result")?, "repeatable")?,
+            "without-friends" => num(doc.at("result")?, "withoutFriends")?,
             "solvent" => of(doc, &["asset"], "closing")? - owed,
             "pays-debts" => num(doc.at("liquidity")?, "free")? - owed,
             _ => if id.starts_with("pays:purpose:") { cut(doc, "purposes", subject)? } else if id.starts_with("pays:place:") { cut(doc, "places", subject)? }

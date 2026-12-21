@@ -3,7 +3,7 @@ use ledger::chart::Activity;
 use ledger::model::{Basis, Move};
 use ledger::policy::Period;
 use wire::R;
-use crate::frame::{Amount, Frame, Stage, stage};
+use crate::frame::{Amount, Frame, Stage, earning, stage};
 use crate::habit::Habits;
 
 pub struct View {
@@ -19,6 +19,7 @@ pub struct View {
     pub by_line: BTreeMap<(Activity, usize), Flow>,
     pub by_other: BTreeMap<usize, Flow>,
     pub habits: Habits,
+    pub aided: i128,
 }
 
 pub struct Flow {
@@ -42,7 +43,7 @@ impl View {
         for at in 0..f.order.len() { stages.push(stage(f.entry(at), &period)); }
         let mut view = View { period, stages, opening: vec![0; size], debits: vec![0; size], credits: vec![0; size],
             through: BTreeMap::new(), received: BTreeMap::new(), paid: BTreeMap::new(), moved: BTreeMap::new(),
-            by_line: BTreeMap::new(), by_other: BTreeMap::new(), habits: Habits::new(&period) };
+            by_line: BTreeMap::new(), by_other: BTreeMap::new(), habits: Habits::new(&period), aided: 0 };
         for at in 0..f.order.len() {
             if view.visible(at) { view.habits.note(f, at); }
             for m in &f.entry(at).moves {
@@ -55,6 +56,7 @@ impl View {
                     Stage::During => {
                         view.credits[from] += amount;
                         view.debits[to] += amount;
+                        if f.friendly(at) { view.aided += earned(f, from) * amount - earned(f, to) * amount; }
                         view.trace_cash(f, at, m)?;
                     }
                     _ => {}
@@ -114,5 +116,7 @@ impl Flow {
         self.amount.add(f, at, leg.basis, leg.signed);
     }
 }
+
+fn earned(f: &Frame, cell: usize) -> i128 { earning(f.class(cell)) as i128 }
 
 pub fn bump(map: &mut BTreeMap<usize, i128>, key: usize, amount: i128) { *map.entry(key).or_insert(0) += amount; }

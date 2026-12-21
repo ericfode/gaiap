@@ -8,6 +8,7 @@ use wire::{J, R, obj, s};
 
 pub const ALL: usize = usize::MAX;
 pub const UNKNOWN: &str = "unknown";
+pub const RELATED: &str = "related";
 pub const METHOD: &str = "method";
 
 pub struct Frame<'a> {
@@ -20,6 +21,10 @@ pub struct Frame<'a> {
     uses: BTreeMap<(&'a str, &'a str), &'a str>,
     parties: BTreeMap<&'a str, &'a str>,
     heads: Vec<usize>,
+    chains: Vec<u32>,
+    later: BTreeMap<u32, Vec<u32>>,
+    proven: Vec<bool>,
+    friendly: Vec<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,7 +68,51 @@ impl<'a> Frame<'a> {
             uses.entry((u.item.as_str(), place)).or_insert(u.designation.as_str());
         }
         let parties = p.parties.iter().map(|x| (x.id.as_str(), x.kind.as_str())).collect();
-        Frame { j, p, refs, rows, order, rank: ranks(j), uses, parties, heads: CHART.iter().map(|c| first(c)).collect() }
+        let heads = CHART.iter().map(|c| first(c)).collect();
+        let mut frame = Frame { j, p, refs, rows, order, rank: ranks(j), uses, parties, heads, chains: Vec::new(), later: BTreeMap::new(), proven: Vec::new(), friendly: Vec::new() };
+        frame.link();
+        frame
+    }
+
+    fn link(&mut self) {
+        let mut spots = vec![u32::MAX; self.j.entries.iter().map(|e| e.id.0 as usize + 1).max().unwrap_or(0)];
+        for at in 0..self.order.len() { spots[self.entry(at).id.0 as usize] = at as u32; }
+        let mut revised: Vec<usize> = (0..self.order.len()).filter(|at| !self.entry(*at).corrects.is_none()).collect();
+        revised.sort_by_key(|at| self.entry(*at).revision);
+        let mut chains: Vec<u32> = (0..self.order.len() as u32).collect();
+        for at in &revised { chains[*at] = chains[spots[self.entry(*at).corrects.0 as usize] as usize]; }
+        for at in revised { self.later.entry(chains[at]).or_insert_with(Vec::new).push(at as u32); }
+        let record = |sym: Sym| spots.get(sym.0 as usize).copied().unwrap_or(u32::MAX) == u32::MAX;
+        let mut proven = vec![false; self.order.len()];
+        for at in 0..self.order.len() {
+            let e = self.entry(at);
+            if stage(e, &self.p.period) != Stage::Hidden && e.evidence.iter().any(|x| record(*x)) { proven[chains[at] as usize] = true; }
+        }
+        let aided: Vec<bool> = (0..self.j.cells.len()).map(|cell| earning(self.class(cell)) && self.dealing(cell) == RELATED).collect();
+        self.friendly = (0..self.order.len()).map(|at| self.entry(at).moves.iter().any(|m| aided[m.from as usize] || aided[m.to as usize])).collect();
+        self.proven = proven;
+        self.chains = chains;
+    }
+
+    pub fn chain(&self, at: usize) -> usize { self.chains[at] as usize }
+
+    pub fn alone(&self, at: usize) -> bool { !self.later.contains_key(&self.chains[at]) }
+
+    pub fn bare(&self, at: usize) -> bool { !self.proven[self.chain(at)] }
+
+    pub fn friendly(&self, at: usize) -> bool { self.friendly[at] }
+
+    pub fn undone(&self, start: usize, seen: impl Fn(usize) -> bool) -> bool {
+        let rest = match self.later.get(&(start as u32)) { Some(rest) => rest, None => return false };
+        let mut left: BTreeMap<u32, i128> = BTreeMap::new();
+        for at in std::iter::once(start).chain(rest.iter().map(|x| *x as usize)) {
+            if !seen(at) { continue; }
+            for m in &self.entry(at).moves {
+                *left.entry(m.from).or_insert(0) -= m.amount as i128;
+                *left.entry(m.to).or_insert(0) += m.amount as i128;
+            }
+        }
+        left.values().all(|v| *v == 0)
     }
 
     pub fn party(&self, id: Sym) -> &'a str { self.parties.get(self.text(id)).copied().unwrap_or(UNKNOWN) }
@@ -210,7 +259,7 @@ impl Amount {
     pub fn add(&mut self, f: &Frame, at: usize, basis: Basis, signed: i128) {
         self.sum += signed;
         self.measure(f, at, basis, signed);
-        if f.entry(at).evidence.is_empty() { self.soft[BARE].add(at, signed, f.refs); } else { self.evidenced += signed; }
+        if f.bare(at) { self.soft[BARE].add(at, signed, f.refs); } else { self.evidenced += signed; }
         self.trail.add(at, signed, f.refs);
     }
 

@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use ledger::chart::{Class, Element};
 use ledger::model::{NOWHERE, Sym};
+use ledger::policy::PARTIES;
 use ledger::write::{big, maybe};
 use wire::{J, R, obj, s};
 use crate::frame::{Amount, Frame, Trail, earning, ends, places};
@@ -152,22 +153,29 @@ fn slot(line: &str) -> usize {
 impl Net {
     pub fn total(&self) -> i128 { self.repeatable + self.once }
 
-    fn brief(&self) -> Vec<(&'static str, J)> {
-        vec![("repeatable", big(self.repeatable)), ("once", big(self.once)), ("net", big(self.total()))]
+    fn brief(&self, view: &View) -> Vec<(&'static str, J)> {
+        vec![("repeatable", big(self.repeatable)), ("once", big(self.once)), ("net", big(self.total())), ("withoutFriends", big(self.total() - view.aided))]
     }
+}
+
+fn paid(f: &Frame, now: &View, kind: &str) -> i128 {
+    let mut sum = 0;
+    for cell in 0..f.j.cells.len() { if f.class(cell).element == Element::Revenue && f.dealing(cell) == kind { sum -= now.turnover(cell); } }
+    sum
 }
 
 pub fn result(f: &Frame, now: &View, past: Option<&Past>) -> J {
     let sums = net(f, now);
-    let mut row = sums.brief();
+    let mut row = sums.brief(now);
     let mut groups = Vec::new();
     for (i, (name, _)) in GROUPS.iter().enumerate() {
         groups.push(obj(vec![("group", s(name)), ("amount", big(sums.groups[i]))]));
     }
     row.push(("groups", J::Arr(groups)));
+    row.push(("paidBy", obj(PARTIES.iter().map(|kind| (*kind, big(paid(f, now, kind)))).collect())));
     row.push(("prior", match past {
         None => J::Null,
-        Some(p) => obj(vec![("then", obj(net(f, &p.then).brief())), ("now", obj(net(f, &p.now).brief()))]),
+        Some(p) => obj(vec![("then", obj(net(f, &p.then).brief(&p.then))), ("now", obj(net(f, &p.now).brief(&p.now)))]),
     }));
     obj(row)
 }

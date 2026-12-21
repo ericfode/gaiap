@@ -6,7 +6,9 @@ import itertools
 from close_reference import (ACTS, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, Close, big, earning, ends, first, good, head, is_open, line_at, natural, of, pair, real,
                              share, sort_key, word)
 
-ASKS = {"earned": "Did the period add to net assets?", "repeats": "Would it without the one-time items?", "solvent": "Are the assets worth at least the debts?",
+BASICS = ("earned", "repeats", "without-friends", "solvent", "pays-debts")
+ASKS = {"earned": "Did the period add to net assets?", "repeats": "Would it without the one-time items?",
+        "without-friends": "Would it without the deals with related parties?", "solvent": "Are the assets worth at least the debts?",
         "pays-debts": "Does free cash cover every debt?", "pays:purpose": "Does this purpose bring back what it uses?",
         "pays:place": "Does this place bring back what it uses?", "reached": "Is the goal reached?", "in-stock": "Is any of this supply left?"}
 ORDER = tuple(NEEDS)
@@ -66,9 +68,8 @@ class Doubt:
         if amount != 0:
             self.lines[at] = plus(self.lines.get(at, 0), None if amount is None else abs(amount))
 
-    def saw(self, entry):
-        if not self.entries or self.entries[-1] is not entry:
-            self.entries.append(entry)
+    def saw(self, *entries):
+        self.entries = sorted({e.id: e for e in [*self.entries, *entries]}.values(), key=lambda e: e.key())
 
 
 class Judged(Close):
@@ -79,11 +80,12 @@ class Judged(Close):
 
     def weigh(self, posts):
         out = collections.Counter()
-        for cell, delta, during in posts:
+        for cell, delta, during, friendly in posts:
             c = of(cell)
             if earning(cell) and during:
                 out["earned"] -= delta
                 out["repeats"] -= delta if self.now.repeats(head(cell)) else 0
+                out["without-friends"] -= 0 if friendly else delta
                 for axis in ("purpose", "place"):
                     for name in self.up(axis, getattr(cell, axis)):
                         out[f"pays:{axis}:{name}"] -= delta
@@ -102,12 +104,11 @@ class Judged(Close):
         return f"in-stock:{item}:{place}" if place else f"in-stock:{item}"
 
     def posts_of(self, entries):
-        return [(c, d, e.effective > self.now.start) for e in entries for m in e.moves for c, d in ends(m)]
+        return [(c, d, e.effective > self.now.start, self.friendly(e)) for e in entries for m in e.moves for c, d in ends(m)]
 
     def build_board(self):
         now, value = self.now, self.weigh(self.posts_of(self.now.all))
-        board = [Verdict("earned", "cr", value["earned"]), Verdict("repeats", "cr", value["repeats"]), Verdict("solvent", "cr", value["solvent"], strict=False),
-                 Verdict("pays-debts", "cr", value["pays-debts"], strict=False)]
+        board = [Verdict(name, "cr", value[name], strict=name not in ("solvent", "pays-debts")) for name in BASICS]
         cuts = {axis: {p["id"]: p for p in self.parts(axis) if p["known"]} for axis in ("purpose", "place")}
         for name, part in cuts["purpose"].items():
             if part["known"]["aim"] == "earn":
@@ -130,18 +131,27 @@ class Judged(Close):
         return {v.name: v for v in board}
 
     def named(self, purpose, place):
-        return ["earned", "repeats"] + [f"pays:{axis}:{name}" for axis, start in (("purpose", purpose), ("place", place)) for name in self.up(axis, start) if name]
+        return ["earned", "repeats", "without-friends"] + [f"pays:{axis}:{name}" for axis, start in (("purpose", purpose), ("place", place)) for name in self.up(axis, start) if name]
+
+    def undone(self, entry):
+        left = collections.Counter()
+        for e in self.chains[self.book.starts[entry.id]]:
+            for m in e.moves:
+                for c, d in ends(m):
+                    left[c] += d
+        return entry.corrects is None and not any(left.values())
 
     def twins(self):
         shape = lambda e: (e.effective, e.kind, e.corrects, e.moves)
-        return [e for i, e in enumerate(self.now.all) if any(set(e.evidence) & set(x.evidence) and shape(e) == shape(x) for x in self.now.all[:i])]
+        seen = [e for e in self.now.all if not self.undone(e)]
+        return [e for i, e in enumerate(seen) if any(set(e.evidence) & set(x.evidence) and shape(e) == shape(x) for x in seen[:i])]
 
     def gather(self):
         out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(), *self.stranger_doubts(), *self.unpriced_doubts(), *self.price_doubts(),
                *self.still_doubts(), *self.claim_doubts()]
         for d in out:
             d.shifts = {v: s for v, s in d.shifts.items() if v in self.board}
-        out = [d for d in out if d.shifts]
+        out = [d for d in out if d.shifts or d.lines]
         for d in out:
             for name, (low, high) in d.shifts.items():
                 v = self.board[name]
@@ -231,40 +241,60 @@ class Judged(Close):
             out.append(d)
         return out
 
-    def reweigh(self, groups, key, kind, about, entry, moves, sign, during, only=lambda cell: True):
-        posts = [(c, d) for m in moves for c, d in ends(m) if only(c)]
-        effect = {v: sign * d for v, d in self.weigh([(c, d, during) for c, d in posts]).items() if v in self.board and d}
-        if not effect:
-            return
-        d = groups.setdefault(key, Doubt(kind, **about))
-        for v, delta in effect.items():
+    def effects(self, posts, sign):
+        verdicts = {v: sign * d for v, d in self.weigh(posts).items() if v in self.board and d}
+        lines = collections.Counter()
+        for c, delta, _, _ in posts:
+            if of(c).element in MONEY:
+                lines[head(c)] += delta
+        return verdicts, {at: delta for at, delta in lines.items() if delta}
+
+    def spread(self, d, posts, sign, entries):
+        verdicts, lines = self.effects(posts, sign)
+        for v, delta in verdicts.items():
             d.push(v, min(delta, 0), max(delta, 0))
-        for at in {head(c) for c, _ in posts if of(c).element in MONEY}:
-            d.touch(at, sum(delta for c, delta in posts if of(c).element in MONEY and head(c) == at))
-        d.saw(entry)
+        for at, delta in lines.items():
+            d.touch(at, delta)
+        d.saw(*entries)
+
+    def changes(self, posts):
+        return any(self.effects(posts, 1))
 
     def weak_doubts(self):
-        groups, twins = {}, self.twins()
-        for e in self.now.loose + self.now.all:
-            loose, during = e in self.now.loose, e.effective is None or e.effective > self.now.start
-            told = [m for m in e.moves if m.basis == "asserted"]
-            rest = [m for m in e.moves if m.basis != "asserted"]
-            picks = [("no-clock", e.moves)] if loose else [("asserted", told), ("no-evidence", [] if e.evidence else rest), ("suspected-repeat", e.moves if e in twins else [])]
-            for kind, moves in picks:
-                self.reweigh(groups, (ORDER.index(kind), e.at["purpose"]), kind, {"purpose": e.at["purpose"]}, e, moves, 1 if loose else -1, loose or during)
+        groups, twins = {}, {e.id for e in self.twins()}
+        for start, chain in self.chains.items():
+            loose = [e for e in chain if e in self.now.loose]
+            clear = [e for e in chain if e in self.now.all]
+            posts = lambda entries, wanted: [(c, d, e in self.now.loose or e.effective > self.now.start, self.friendly(e)) for e in entries for m in e.moves if wanted(m) for c, d in ends(m)]
+            told, rest = (lambda m: m.basis == "asserted"), (lambda m: m.basis != "asserted")
+            for kind, entries, wanted, sign in (("no-clock", loose, lambda m: True, 1), ("asserted", [e for e in clear if any(map(told, e.moves))], told, -1),
+                                                ("no-evidence", [e for e in clear if not e.proven and any(map(rest, e.moves))], rest, -1),
+                                                ("suspected-repeat", clear if start in twins else [], lambda m: True, -1)):
+                if self.changes(posts(entries, wanted)):
+                    purpose = max(entries, key=lambda e: e.revision).at["purpose"]
+                    d = groups.setdefault((ORDER.index(kind), purpose), Doubt(kind, purpose=purpose))
+                    self.spread(d, posts(entries, wanted), sign, entries)
         return self.valued(groups)
 
     def valued(self, groups):
         out = [groups[k] for k in sorted(groups)]
         for d in out:
-            d.amount = self.worth(d) or 0
+            d.amount = max(self.worth(d) or 0, *(amount or 0 for amount in d.lines.values()), 0)
         return out
 
     def stranger_doubts(self):
         groups = {}
-        for e in self.now.during:
-            for party in sorted({c.party for m in e.moves for c in (m.a, m.b) if earning(c) and self.dealing(c) == "unknown"}):
-                self.reweigh(groups, party, "unknown-party", {"party": party}, e, e.moves, -1, True, earning)
+        names = {c.party for e in self.now.during for m in e.moves for c in (m.a, m.b) if earning(c) and self.dealing(c) == "unknown"}
+        for party in names:
+            kept = []
+            for chain in self.chains.values():
+                deals = [e for e in chain if e in self.now.during and e.touches(lambda c: earning(c) and c.party == party and self.dealing(c) == "unknown")]
+                if self.changes([p for p in self.posts_of(deals) if earning(p[0])]):
+                    kept += deals
+            posts = [p for p in self.posts_of(kept) if earning(p[0])]
+            if self.changes(posts):
+                groups[party] = Doubt("unknown-party", party=party)
+                self.spread(groups[party], posts, -1, kept)
         return self.valued(groups)
 
     def dearest(self, item, units):
@@ -305,7 +335,7 @@ class Judged(Close):
             if w["impairment"]:
                 d = Doubt("impairment-indicated", "cr", w["impairment"], item=item)
                 d.touch(line_at("stock"), w["impairment"])
-                for v in ("earned", "solvent", *(["repeats"] if self.now.repeats(line_at("impairment")) else [])):
+                for v in ("earned", "without-friends", "solvent", *(["repeats"] if self.now.repeats(line_at("impairment")) else [])):
                     d.push(v, -w["impairment"], 0)
                 out.append(d)
         return out
@@ -462,7 +492,7 @@ class Judged(Close):
                     parts = [(p.entry, sign * p.delta) for p in posts if p.basis == basis]
                     parts += [(e, -amount) for e, old, _, amount in shifts if old == basis] + [(e, amount) for e, _, new, amount in shifts if new == basis]
                     out += self.weak_note(basis, at, unit, parts, total, needs)
-                out += self.weak_note("no-evidence", at, unit, [(p.entry, sign * p.delta) for p in posts if not p.entry.evidence], total, BARE)
+                out += self.weak_note("no-evidence", at, unit, [(p.entry, sign * p.delta) for p in posts if not p.entry.proven], total, BARE)
         return out
 
     def weak_note(self, kind, at, unit, parts, total, needs):
@@ -628,10 +658,11 @@ class Judged(Close):
             sums = self.net(look)
             total = lambda wanted: sum(look.last[c] for c in self.book.cells if wanted(of(c)))
             debts = total(lambda k: k.element == "liability")
-            return sums["repeatable"] + sums["once"], sums["repeatable"], total(lambda k: k.element == "asset") + debts, total(lambda k: k.line == "cash") + debts
+            net = sums["repeatable"] + sums["once"]
+            return net, sums["repeatable"], net - self.aided(look), total(lambda k: k.element == "asset") + debts, total(lambda k: k.line == "cash") + debts
         sign = lambda v: (v > 0) - (v < 0)
-        answers = lambda look: [sign(v) if i < 2 else v >= 0 for i, v in enumerate(basics(look))]
-        names = [n for n, a, b in zip(("earned", "repeats", "solvent", "pays-debts"), answers(self.then), answers(self.again)) if a != b]
+        answers = lambda look: [sign(v) if i < 3 else v >= 0 for i, v in enumerate(basics(look))]
+        names = [n for n, a, b in zip(BASICS, answers(self.then), answers(self.again)) if a != b]
         changes = collections.Counter()
         for c in self.book.cells:
             if of(c).element in MONEY:

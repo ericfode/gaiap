@@ -15,6 +15,7 @@ BASES = ("observed", "agreed", "allocated", "estimated", "asserted", "unexplaine
 CREDIT = ("liability", "equity", "revenue", "in")
 MONEY = ("asset", "liability", "equity", "revenue", "expense")
 DAY = 86_400_000
+PARTIES = ("self", "member", "related", "independent", "autonomous", "authority", "unknown")
 Class = collections.namedtuple("Class", "at code element line activity contra repeats takes")
 Cell = collections.namedtuple("Cell", ("unit", "account") + DIMS)
 Move = collections.namedtuple("Move", "amount a b basis clears")
@@ -144,7 +145,7 @@ class Entry:
     def __init__(self, row):
         at = row.get("at") or {}
         num = lambda key: None if row[key] is None else int(row[key])
-        self.id, self.kind, self.corrects = row["id"], row["kind"], row["corrects"]
+        self.id, self.kind, self.corrects, self.revision = row["id"], row["kind"], row["corrects"], row["revision"]
         self.effective, self.observed, self.admitted = num("effectiveMs"), num("observedMs"), num("admittedMs")
         self.evidence, self.at = row["evidence"], {d: at.get(d) or "" for d in DIMS}
         self.moves = [Move(int(m["amount"]), cell_of(at, m["unit"], m["from"]), cell_of(at, m["unit"], m["to"]), m["basis"], m.get("clears")) for m in row["moves"]]
@@ -233,7 +234,9 @@ class Book:
         self.entries = sorted((Entry(r) for r in rows.values()), key=Entry.key)
         self.by_id = {e.id: e for e in self.entries}
         self.cells = sorted({c for e in self.entries for m in e.moves for c in (m.a, m.b)}, key=sort_key)
-        self.names = {n for e in self.entries for n in [*e.at.values(), e.kind, e.id, *e.evidence, *(x for m in e.moves for c in (m.a, m.b) for x in c)]}
+        self.starts = {}
+        for e in sorted(self.entries, key=lambda e: e.revision):
+            self.starts[e.id] = self.starts[e.corrects] if e.corrects else e.id
 
     def root(self, m):
         name, at = m.clears.rsplit(":", 1)
@@ -256,7 +259,7 @@ def measured(posts, sign=1, shifts=()):
     for _, old, new, amount in shifts:
         basis[old] -= amount
         basis[new] += amount
-    out = {"basis": {b: str(basis[b]) for b in BASES}, "evidenced": str(sum(sign * p.delta for p in posts if p.entry.evidence))}
+    out = {"basis": {b: str(basis[b]) for b in BASES}, "evidenced": str(sum(sign * p.delta for p in posts if p.entry.proven))}
     out.update(followed((p.entry, p.delta) for p in posts))
     return out
 
@@ -291,12 +294,23 @@ class Close:
         self.limit = int(self.p.get("materiality", "0"))
         self.wide = self.p.get("pools", "place") == "entity"
         self.kinds = {x["id"]: x["kind"] for x in self.p.get("parties", [])}
+        self.chains = collections.defaultdict(list)
+        for e in self.now.loose + self.now.all:
+            self.chains[self.book.starts[e.id]].append(e)
+        for e in self.book.entries:
+            e.proven = any(proof not in self.book.by_id for x in self.chains[self.book.starts[e.id]] for proof in x.evidence)
 
     def prior(self, measure):
         return pair(measure(self.then), measure(self.again)) if self.then else None
 
     def looks(self):
         return [look for look in (self.then, self.again) if look]
+
+    def friendly(self, entry):
+        return entry.touches(lambda c: earning(c) and self.dealing(c) == "related")
+
+    def aided(self, look):
+        return -sum(d for e in look.during if self.friendly(e) for m in e.moves for c, d in ends(m) if earning(c))
 
     def dealing(self, cell):
         return self.kinds.get(cell.party, "unknown") if cell.party else "unknown" if of(cell).element == "revenue" else ""
@@ -390,8 +404,13 @@ class Close:
     def result(self):
         def brief(look):
             sums = self.net(look)
-            return {"repeatable": str(sums["repeatable"]), "once": str(sums["once"]), "net": str(sums["repeatable"] + sums["once"])}
-        return {**brief(self.now), "groups": [{"group": g, "amount": str(self.net(self.now)[g])} for g in GROUPS],
+            net = sums["repeatable"] + sums["once"]
+            return {"repeatable": str(sums["repeatable"]), "once": str(sums["once"]), "net": str(net), "withoutFriends": str(net - self.aided(look))}
+        paid = collections.Counter({kind: 0 for kind in PARTIES})
+        for c in self.book.cells:
+            if of(c).element == "revenue":
+                paid[self.dealing(c)] -= self.now.turn(c)
+        return {**brief(self.now), "groups": [{"group": g, "amount": str(self.net(self.now)[g])} for g in GROUPS], "paidBy": {kind: str(paid[kind]) for kind in PARTIES},
                 "prior": {"then": brief(self.then), "now": brief(self.again)} if self.then else None}
 
     def flows(self, look):
@@ -964,7 +983,8 @@ class Close:
                  "ships_lost": ("lot", ("asset:plant",), ("expense:loss",)), "trades_completed": ("entry", ("in:bought",), ("out:sold",))}
         for metric, (unit, source, target) in table.items():
             for s in subjects:
-                known = all(s.get(k) in self.book.names for k in ("actor", "place") if s.get(k))
+                heard = lambda k: {e.at[k] for e in self.now.all} | {getattr(c, k) for e in self.now.all for m in e.moves for c in (m.a, m.b)}
+                known = all(s[k] in heard(k) for k in ("actor", "place") if s.get(k))
                 total, touched, lots = 0, [], collections.Counter()
                 for e in self.now.during:
                     change, trades = 0, 0

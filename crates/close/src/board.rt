@@ -33,6 +33,7 @@ pub struct Board {
     pub verdicts: Vec<Verdict>,
     pub earned: usize,
     pub repeats: usize,
+    pub apart: usize,
     pub solvent: usize,
     pub debts: usize,
     pub purposes: Vec<usize>,
@@ -105,7 +106,9 @@ impl Verdict {
     }
 }
 
-pub fn basics(f: &Frame, view: &View) -> [i128; 4] {
+pub const BASICS: [&str; 5] = ["earned", "repeats", "without-friends", "solvent", "pays-debts"];
+
+pub fn basics(f: &Frame, view: &View) -> [i128; 5] {
     let sums = net(f, view);
     let (mut assets, mut debts, mut free) = (0, 0, 0);
     for cell in 0..f.j.cells.len() {
@@ -117,7 +120,7 @@ pub fn basics(f: &Frame, view: &View) -> [i128; 4] {
         }
         if f.free(cell) { free += closing; }
     }
-    [sums.total(), sums.repeatable, assets - debts, free - debts]
+    [sums.total(), sums.repeatable, sums.total() - view.aided, assets - debts, free - debts]
 }
 
 pub fn plus(a: Option<i128>, b: Option<i128>) -> Option<i128> { match (a, b) { (Some(x), Some(y)) => Some(x + y), _ => None } }
@@ -125,14 +128,15 @@ pub fn plus(a: Option<i128>, b: Option<i128>) -> Option<i128> { match (a, b) { (
 impl Board {
     pub fn new(scene: &Scene) -> Board {
         let (f, now) = (scene.f, scene.now);
-        let [earned, repeatable, worth, spare] = basics(f, now);
-        let mut verdicts = vec![
-            Verdict::new("earned".to_string(), "Did the period add to net assets?", "cr", earned),
-            Verdict::new("repeats".to_string(), "Would it without the one-time items?", "cr", repeatable),
-            Verdict::new("solvent".to_string(), "Are the assets worth at least the debts?", "cr", worth).at_least(0).standing(),
-            Verdict::new("pays-debts".to_string(), "Does free cash cover every debt?", "cr", spare).at_least(0).standing(),
-        ];
-        let mut board = Board { verdicts: Vec::new(), earned: 0, repeats: 1, solvent: 2, debts: 3, purposes: vec![NOWHERE; scene.purposes.parts.len()],
+        let sums = basics(f, now);
+        let asks = ["Did the period add to net assets?", "Would it without the one-time items?", "Would it without the deals with related parties?",
+            "Are the assets worth at least the debts?", "Does free cash cover every debt?"];
+        let mut verdicts = Vec::new();
+        for (i, name) in BASICS.iter().enumerate() {
+            let verdict = Verdict::new(name.to_string(), asks[i], "cr", sums[i]);
+            verdicts.push(if i < 3 { verdict } else { verdict.at_least(0).standing() });
+        }
+        let mut board = Board { verdicts: Vec::new(), earned: 0, repeats: 1, apart: 2, solvent: 3, debts: 4, purposes: vec![NOWHERE; scene.purposes.parts.len()],
             places: vec![NOWHERE; scene.places.parts.len()], goals: BTreeMap::new(), supplies: BTreeMap::new(), shelves: BTreeMap::new() };
         for i in 0..scene.purposes.tree.known {
             if f.p.purposes[i].aim != "earn" { continue; }
@@ -172,7 +176,7 @@ impl Board {
 
     pub fn shelf(&self, item: &str, place: &str) -> usize { self.shelves.get(&(item.to_string(), place.to_string())).copied().unwrap_or(NOWHERE) }
 
-    pub fn effect(&self, scene: &Scene, cell: usize, delta: i128, during: bool, out: &mut BTreeMap<usize, i128>) {
+    pub fn effect(&self, scene: &Scene, cell: usize, delta: i128, during: bool, friendly: bool, out: &mut BTreeMap<usize, i128>) {
         let f = scene.f;
         let class = f.class(cell);
         let mut hit = |verdict: usize, amount: i128| if verdict != NOWHERE { *out.entry(verdict).or_insert(0) += amount; };
@@ -180,6 +184,7 @@ impl Board {
             if !during { return; }
             hit(self.earned, -delta);
             if scene.now.habits.repeats(f.head(cell)) { hit(self.repeats, -delta); }
+            if !friendly { hit(self.apart, -delta); }
             for node in scene.purposes.tree.reach(cell) { hit(self.purposes[*node], -delta); }
             for node in scene.places.tree.reach(cell) { hit(self.places[*node], -delta); }
         } else if matches!(class.element, Element::Asset | Element::Liability) {
@@ -198,7 +203,7 @@ impl Board {
     }
 
     pub fn named(&self, scene: &Scene, purpose: &str, place: &str) -> Vec<usize> {
-        let mut out = vec![self.earned, self.repeats];
+        let mut out = vec![self.earned, self.repeats, self.apart];
         for (cut, verdicts, name) in [(scene.purposes, &self.purposes, purpose), (scene.places, &self.places, place)] {
             for node in cut.tree.up(cut.tree.find(name)) { if verdicts[*node] != NOWHERE { out.push(verdicts[*node]); } }
         }
