@@ -1207,13 +1207,14 @@ flowchart TD
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
 flowchart TD
-  S(["Baseline, 501"]) --> A{{"Can it be restored in time<br/>with known supply and capacity?"}}
-  A -- "no, known limits prove it" --> P["Physically short"]
-  A -- "cannot tell" --> U["Unknown"]
-  A -- yes --> F{{"Cash surplus after<br/>replacement, 504"}}
-  F -- "could be on either side of zero" --> U
+  S(["Baseline and plan, 501"]) --> A{{"Does the plan keep<br/>every floor? 503"}}
+  A -- "no, or cannot tell" --> B{{"Could all known sources<br/>together keep them?"}}
+  B -- no --> P["Physically short"]
+  B -- "yes, or cannot tell" --> U["Unknown"]
+  A -- yes --> F{{"What is left after<br/>replacing all that<br/>was used up? 504"}}
+  F -- "either side of zero" --> U
   F -- "below zero" --> D["Draws on capital"]
-  F -- "zero or more" --> M{{"Does one declared step<br/>of growth pass too? 505"}}
+  F -- "zero or more" --> M{{"Does it pass with<br/>one declared step<br/>of growth too? 505"}}
   M -- "no, or not known" --> K["Self-maintaining"]
   M -- yes --> G["Growth funded"]
   G -- "later counts show<br/>it was delivered" --> H["Growth achieved"]
@@ -1225,19 +1226,21 @@ flowchart TD
 
 **Write down what you promise to keep up, before you know the answer.**
 
-| Input | Station example | If missing |
-|---|---|---|
-| Service or output to keep up per cycle | 4 water services at Aurora | No schedule. The verdict is unknown |
-| Places and deadlines | Aurora, before the next run | Unknown |
-| Floors for stock and cash | 10 water, 100 cr | The opening amounts are the floors |
-| Stock counted now | 6 water | Unknown |
-| Sellers, prices, depth, time of quote | 5 at 14 cr | Unknown, unless known limits already prove a shortage |
-| Capacity: pilots, holds, runs, by date | 1 hauler, 10 units | Unknown |
-| Other cash the operation needs each cycle | 0 cr | Unknown |
-| Payments due before the horizon | 0 cr | Unknown |
-| One step of growth that can be measured | A fifth service | Growth is not tested |
+| Input | Fixed | Station example | If missing |
+|---|---|---|---|
+| Service or output to keep up per cycle | Before the period | 4 water services at Aurora | No schedule. The verdict is unknown |
+| What one service uses up | Before the period | 1 water | The use that was observed ([508]) |
+| Places and deadlines | Before the period | Aurora, before the next run | Unknown |
+| Floors for stock and cash | Before the period | 10 water, 100 cr | The opening amounts are the floors |
+| One step of growth that can be measured | Before the period | A fifth service | Growth is not tested |
+| Stock counted now | At the close | 6 water | Unknown |
+| Sellers, prices, depth, time of quote | At the close | 5 at 14 cr | Unknown, unless known limits already prove a shortage |
+| Capacity: pilots, holds, runs, by date | At the close | 1 hauler, 10 units | Unknown |
+| Other cash the operation needs each cycle | At the close | 0 cr | Unknown |
+| Payments due before the horizon | At the close | 0 cr | Unknown |
+| The plan ([503]) | At the close | Buy 4 water at Aurora | Buy what is missing at the place itself |
 
-1. Set the baseline before the period starts, with its date. The report prints that date.
+1. Set the baseline, the first five inputs, before the period starts, with its date. The report prints that date.
 2. Report shortages that were there before, and every change of target.
 3. Lowering a safety stock is a change of policy. It earns no supply credit.
 
@@ -1265,14 +1268,37 @@ flowchart TD
 
 *Changed in 0.3.*
 
-**Price a plan that can really happen by the deadline, with everything it uses up on the way.**
+**Price a plan that can really happen by the deadline and replaces everything that was used up.**
 
-1. Restore the inputs and the productive capacity on time. Include repairs, usual losses of ships, route fuel, taxes, fees, lead times of jobs and commitments that cannot be avoided.
-2. Include what the replacements themselves use up ([506]).
-3. Count only usable stock and sources that can be reached. Goods with others count only if they can be called back in time.
-4. A chain that depends on its own future output needs a starting supply that is on hand.
-5. Compare making and buying side by side. A refinery without power cannot supply tomorrow's fuel.
-6. Use independent prices ([403]). One bid, ship or slot serves one use ([401]).
+1. A plan is one list of steps for all services of the group: buy, make, move, repair. Each step says where, when it starts and ends, what it takes, what it gives, and which ship, slot or offer it needs.
+2. Follow the steps in the order of time, from the stock that was counted. The plan fails at the first step that takes what is not there, or a ship, slot or offer that another step is using ([401]). Name that step.
+3. What a step gives is there when the step ends. A chain that needs its own output needs a first supply on hand. Goods with others count only if they can be called back in time.
+4. By the deadline the plan brings every stock and every ship back to where it stood at the start of the period, or to its floor if that is higher. So it replaces what was sold, used and lost, and what the replacements use up themselves ([506]).
+5. Goods bought during the period are steps already done, at the average price that was paid. What was bought beyond the units that left and the units that were missing to the floor is new stock. It is no part of the plan.
+6. The cost of the plan is the cash of all its steps, at independent prices ([403]), with taxes, fees and repairs. Too little cash does not make a plan fail. It shows in [504].
+7. If losses came in at least two of the last three periods, this one included, the plan pays at least their average, also when nothing was lost this time.
+8. Without a plan, buy what is missing at the place itself, the cheapest independent offers first.
+9. The verdict speaks about the plan that is printed. Compare buying, making and fetching before you choose one. Anybody may hand in a better one.
+10. A plan that fails says nothing about other plans. The service is physically short only if all known sources together cannot keep its floors in time. If the floors hold and the old stock does not come back, the group draws on its capital.
+
+| The station fetches 4 water from Borealis | Done at | Water | Fuel | Cash, cr |
+|---|---|---:|---:|---:|
+| Counted at the close | 0 h | 6 | 20 | 152 |
+| Fly to Borealis with 4 fuel | 2 h | 6 | 16 | 152 |
+| Buy 4 water at 9 cr | 2 h | 6 | 16 | 152 − 36 = 116 |
+| Fly back with 4 fuel | 4 h | 10 | 12 | 116 |
+| Buy 8 fuel at 2 cr | 4 h | 10 | 20 | 116 − 16 = 100 |
+| Floors, before the next run | 5 h | 10 | 20 | 100 |
+
+| Same station, same day | Buy at Aurora | Fetch from Borealis |
+|---|---:|---:|
+| Cost of the plan, cr | 4 × 14 = 56 | 4 × 9 + 8 × 2 = 52 |
+| Surplus from 52 cr of receipts | 52 − 56 = −4 | 52 − 52 = 0 |
+| Verdict | `draws-on-capital` | `self-maintaining` |
+
+> **Example, bought before the close.** The station buys its 4 water at 14 cr an hour before the close. The count shows 10 water, and nothing is missing. The step is done, and it still costs 56 cr: 52 − 56 = −4 cr, as if it had waited an hour.
+
+> **Example, usual losses.** Ships of 35 and 55 cr were lost in the last two periods and none in this one. The plan still pays (35 + 55 + 0) ÷ 3 = 30 cr for ships.
 
 ### 504 · Test funding
 
@@ -1285,7 +1311,7 @@ flowchart TD
 1. Use one horizon and one cash boundary for all parts of a plan. Keep each cash floor at its due date.
 2. If restoration is physically impossible, name the blocking limit instead of printing a surplus.
 3. The parts must not overlap. Count collections only if they can be used within the period.
-4. Repeatable collections exclude new contributions, loans, sale of reserves, starter payouts and one-time recoveries ([602]).
+4. Repeatable collections are what customers paid for work that is finished. They exclude advances ([302]), new contributions, loans, sale of reserves, starter payouts and one-time recoveries ([602]).
 5. Print the surplus without support and with support, side by side. The one without support decides the verdict ([505]).
 6. Print the lowest cash on the way, and any bridge loan that covers it.
 7. Bridge from the result to this amount: timing of collection and payment, one-time flows, historical cost that replacement supersedes, replacement outlays, cash commitments outside the result. Coming from operating cash flow, adjust only for what is still different.
@@ -1308,7 +1334,7 @@ flowchart TD
 
 **Growth is funded when a declared larger service passes every test. It is achieved when later counts show it.**
 
-1. Among the plans that keep the baseline at every date, look for the largest supported increase of repeatable output.
+1. Add the declared step of [501] to the service and to its floors, and test a plan for it as in [503] and [504].
 2. Test the added demand, inputs, start-up cost, later upkeep and the ability to restore the larger operation.
 3. If only one more cycle is supported, report one funded step and leave lasting growth open.
 4. A plan that works proves at least that much. Only a bound on all other plans proves a maximum.
@@ -1320,9 +1346,9 @@ In the station example, four units break even at 52 ÷ 4 = **13 cr**. Funding a 
 
 | Result | Code | Required evidence |
 |---|---|---|
-| Unknown | `unknown` | A missing or stale cost, right, count, deadline or capacity could change the verdict. Show it, with bounds |
-| Physically short | `physically-short` | A documented limit prevents restoration even with cash. Name item, place, shortage and deadline |
-| Draws on capital | `draws-on-capital` | Restoration is possible, but uses opening cash, support or new financing. Print the gap |
+| Unknown | `unknown` | A missing or stale cost, right, count, deadline or capacity could change the verdict, or the plan fails and another could work. Show it, with bounds |
+| Physically short | `physically-short` | All known sources together cannot keep a floor in time, whatever the cash. Name item, place, shortage and deadline |
+| Draws on capital | `draws-on-capital` | The floors hold, but only with opening cash or stock, support or new financing. Print the gap |
 | Self-maintaining | `self-maintaining` | Repeatable operations restore the baseline on time and keep the cash. Print the surplus |
 | Growth funded | `growth-funded` | A named larger service passes both tests for the horizon. Print the tightest limit and what is left |
 | Growth achieved | `growth-achieved` | Later independent counts show the larger service delivered, with floors and capacity kept |
@@ -1345,7 +1371,7 @@ In the station example, four units break even at 52 ÷ 4 = **13 cr**. Funding a 
 1. The net output of a run is what it makes less what it uses of the same good.
 2. The number of runs is the smallest whole number whose net output covers the need, plus everything the chain itself uses, such as fuel for the delivery.
 3. If a longer chain uses more, repeat the sum until nothing changes.
-4. If one run gives no net output, or the sum never settles, the plan is physically short.
+4. If one run gives no net output, or the sum never settles, the plan fails ([503]).
 5. The first run needs its own inputs on hand. Name any that are missing.
 
 | Fuel for Aurora: 40 units needed | Wrong: count the output only | Right: count the chain |
@@ -1447,7 +1473,7 @@ flowchart LR
 
 | Line | Three periods before | This period | Label |
 |---|---|---:|---|
-| Ships lost | 40, 0, 35 | 50 | Repeats: 2 of 3 |
+| Ships lost | 40, 0, 35 | 55 | Repeats: 2 of 3 |
 | Insurance received | 0, 0, 30 | 25 | One-time: 1 of 3 |
 
 > **Example.** The result is 12 cr. Without a one-time grant of 5 cr it is 12 − 5 = 7 cr. Without the sale to a friend, 20 cr for goods that cost 6 cr, it is 12 − 20 + 6 = −2 cr. The three answers are yes, yes, no.
@@ -1497,6 +1523,7 @@ flowchart LR
 | The verdict, and every limit that binds | [505] |
 | The baseline and the date it was set | [501] |
 | Dated quantities against a count | [502] |
+| The plan step by step, and the step that fails if one does | [503] |
 | Offers and stock that found no match | [401] |
 | What the first run still lacks | [506] |
 | Surplus without and with support, lowest cash on the way | [504] |
@@ -2742,10 +2769,10 @@ A group without earlier books starts the same way. Its first report has no compa
 | [402] | Declare an order | One fixed order of six steps | Shown only | The same +29 cr is mostly price in one report and mostly quantity in the next |
 | [403] | Reachable demand | Who may set a price, and how many pairs it takes | Forward | A friend's high bid keeps a stock from being written down |
 | [500](#500--statement-of-replacement-and-growth) | Verdicts in a table | The path to each verdict | Shown only | Two readers give "unknown" and "draws on capital" to the same plan |
-| [501] | Declare it | A list of nine inputs, and what happens without each | Forward | A floor that nobody named reads as zero |
-| [503] | Include what replacements use | How: [506]. Usual losses of ships are part of the plan | Shown only | Two ships a week are lost, and no plan pays for them |
+| [501] | Declare it | A list of eleven inputs: when each is fixed, and what happens without it | Forward | A floor that nobody named reads as zero |
+| [503] | Include what replacements use | The plan is a list of dated steps that a program follows. Without one: buy at the place. What was bought before the close is part of it, and so are losses that repeat | Shown only | One station is −4 with one plan and 0 with another, and no report says which it used |
 | [504] | Show support in a separate column | Surplus with and without support, and the lowest cash | Shown only | −4 without and +1 with support are different answers |
-| [505] | Six results | The same, with codes | Shown only | Programs need one spelling |
+| [505] | The largest step that can be paid. Six results | One declared step. The same six results, with codes | Shown only | Two programs look for the largest step and find two |
 | [506] | none | Runs from net output and the chain's own use | Shown only | Two runs deliver 34 of 40 units |
 | [507] | none | One bad day at each place | Shown only | 828 cr could not be replaced, and no report says so |
 | [508] | none | Cycles left | Shown only | 212 cr of net assets hide that water lasts one cycle |

@@ -491,15 +491,15 @@ class Reports(Books):
         self.assertEqual(found, [(cr(200), cr(25)), (0, -cr(169)), (0, cr(131))])
 
     def test_602_what_repeats(self):
-        self.says(602, "| Ships lost | 40, 0, 35 | 50 | Repeats: 2 of 3 |", "| Insurance received | 0, 0, 30 | 25 | One-time: 1 of 3 |")
-        rows, week = [begins(1000, goods("crate", 125, 125, place="aurora"))], 7 * DAY
-        for number, units in enumerate((40, 0, 35, 50)):
+        self.says(602, "| Ships lost | 40, 0, 35 | 55 | Repeats: 2 of 3 |", "| Insurance received | 0, 0, 30 | 25 | One-time: 1 of 3 |")
+        rows, week = [begins(1000, goods("crate", 130, 130, place="aurora"))], 7 * DAY
+        for number, units in enumerate((40, 0, 35, 55)):
             rows += [event(f"l{number}", "lose", number * week + DAY, {"cause": "raid", "goods": [goods("crate", units)]}, place="aurora")] if units else []
         for number, amount in ((2, 30), (3, 25)):
             rows.append(event(f"i{number}", "collect", number * week + 2 * DAY, {"from": [{"as": "recovery"}], "to": [cash(amount)]}, party="insurer"))
         self.close(*rows, period={"fromMs": str(3 * week), "toMs": str(4 * week), "knownByMs": str(4 * week + DAY)})
         lines = {row["line"]: (row["amount"], row["repeats"]) for row in self.statement["performance"]}
-        self.assertEqual(lines, {"casualties": (str(cr(50)), True), "recoveries": (str(cr(25)), False)})
+        self.assertEqual(lines, {"casualties": (str(cr(55)), True), "recoveries": (str(cr(25)), False)})
 
     def test_316_a_promise_whose_worst_cost_nobody_stated(self):
         self.says(316, "Where nothing limits it, or nobody stated it, say so beside the sum.")

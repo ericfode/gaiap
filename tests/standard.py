@@ -188,6 +188,58 @@ def exact(cents):
     return f"{cents // 100:,}.{cents % 100:02d}"
 
 
+Step = collections.namedtuple("Step", "name start end takes gives pays needs", defaults=({}, {}, 0, ()))
+Outcome = collections.namedtuple("Outcome", "works failed stock cash lowest")
+
+
+def follow(stock, cash, steps, floors=None, deadline=math.inf):
+    left, busy, lowest = collections.Counter(stock), {}, cash
+    waiting, running = sorted(steps, key=lambda s: (s.start, s.name)), []
+    for moment in sorted({t for s in steps for t in (s.start, s.end)}):
+        for step in [s for s in running if s.end == moment]:
+            left.update(step.gives)
+            running.remove(step)
+        starting = [s for s in waiting if s.start == moment]
+        while starting:
+            ready = next((s for s in starting if all(left[k] >= n for k, n in s.takes.items()) and all(busy.get(r, -math.inf) <= moment for r in s.needs)), None)
+            if ready is None:
+                return Outcome(False, starting[0].name, left, cash, lowest)
+            starting.remove(ready)
+            waiting.remove(ready)
+            left.subtract(ready.takes)
+            cash -= ready.pays
+            lowest = min(lowest, cash)
+            busy.update({r: ready.end for r in ready.needs})
+            if ready.end == moment:
+                left.update(ready.gives)
+            else:
+                running.append(ready)
+    late = [s.name for s in steps if s.end > deadline]
+    short = [k for k, n in (floors or {}).items() if left[k] < n]
+    return Outcome(not late and not short, (late or short or [None])[0], left, cash, lowest)
+
+
+def buy_here(stock, floors, asks):
+    steps, offers = [], {}
+    for (place, item), floor in floors.items():
+        need = floor - stock.get((place, item), 0)
+        for n, (price, depth) in enumerate(sorted(asks.get((place, item), []))):
+            units = max(0, min(need, depth))
+            offers[f"offer-{n}", item] = depth
+            if units:
+                steps.append(Step(f"buy {item} at {price}", 0, 0, {(f"offer-{n}", item): units}, {(place, item): units}, units * price))
+            need -= units
+    return steps, offers
+
+
+def restored(works, could_all_sources, surplus, step_passes):
+    if not works:
+        return "unknown" if could_all_sources else "physically-short"
+    if surplus < 0:
+        return "draws-on-capital"
+    return "growth-funded" if step_passes else "self-maintaining"
+
+
 class Text(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -715,15 +767,144 @@ class Examples(Text):
 
     def test_501_and_502_use_the_station(self):
         opening, used = 10, 4
-        self.row("501", "Service or output to keep up per cycle", f"{used} water services at Aurora", "No schedule. The verdict is unknown")
-        self.row("501", "Floors for stock and cash", f"{opening} water, 100 cr", "The opening amounts are the floors")
-        self.row("501", "Stock counted now", f"{opening - used} water", "Unknown")
-        self.row("501", "Sellers, prices, depth, time of quote", "5 at 14 cr", "Unknown, unless known limits already prove a shortage")
-        self.row("501", "Capacity: pilots, holds, runs, by date", "1 hauler, 10 units", "Unknown")
-        self.row("501", "Other cash the operation needs each cycle", "0 cr", "Unknown")
-        self.row("501", "Payments due before the horizon", "0 cr", "Unknown")
+        self.row("501", "Service or output to keep up per cycle", "Before the period", f"{used} water services at Aurora", "No schedule. The verdict is unknown")
+        self.row("501", "What one service uses up", "Before the period", f"{used // used} water", "The use that was observed ([508])")
+        self.row("501", "Floors for stock and cash", "Before the period", f"{opening} water, 100 cr", "The opening amounts are the floors")
+        self.row("501", "Stock counted now", "At the close", f"{opening - used} water", "Unknown")
+        self.row("501", "Sellers, prices, depth, time of quote", "At the close", "5 at 14 cr", "Unknown, unless known limits already prove a shortage")
+        self.row("501", "Capacity: pilots, holds, runs, by date", "At the close", "1 hauler, 10 units", "Unknown")
+        self.row("501", "Other cash the operation needs each cycle", "At the close", "0 cr", "Unknown")
+        self.row("501", "Payments due before the horizon", "At the close", "0 cr", "Unknown")
+        self.row("501", "The plan ([503])", "At the close", f"Buy {used} water at Aurora", "Buy what is missing at the place itself")
         for name, units in (("Opening", opening), ("Bought", 0), ("Used for guests", up(-used)), ("Closing by the books", opening - used), ("Counted", opening - used), ("Unexplained", 0)):
             self.row("502", name, units)
+
+    def test_501_what_is_fixed_when(self):
+        [(head, rows)] = [(h, r) for h, r in tables(self.rules["501"]) if h[0] == "Input"]
+        self.assertEqual(head, ["Input", "Fixed", "Station example", "If missing"])
+        when = [row[1] for row in rows]
+        self.assertEqual(when, sorted(when, key=["Before the period", "At the close"].index))
+        spelled = {5: "five", 11: "eleven"}
+        self.has("501", f"Set the baseline, the first {spelled[when.count('Before the period')]} inputs, before the period starts")
+        self.has("Annex C", f"A list of {spelled[len(rows)]} inputs")
+        self.assertIn(f"a baseline with {spelled[len(rows)]} inputs", GAPS.read_text())
+
+    def test_503_two_plans_for_one_station(self):
+        water, fuel, there = ("aurora", "water"), ("aurora", "fuel"), ("hold", "water")
+        stock, floors, cash, sales = {water: 6, fuel: 20, ("borealis", "ask"): 5}, {water: 10, fuel: 20}, 152, 52
+        fetch = [Step("Fly to Borealis with 4 fuel", 0, 2, {fuel: 4}, {}, 0, ("hauler",)), Step("Buy 4 water at 9 cr", 2, 2, {("borealis", "ask"): 4}, {there: 4}, 4 * 9),
+                 Step("Fly back with 4 fuel", 2, 4, {fuel: 4, there: 4}, {water: 4}, 0, ("hauler",)), Step("Buy 8 fuel at 2 cr", 4, 4, {}, {fuel: 8}, 8 * 2)]
+        self.row("503", "The station fetches 4 water from Borealis", "Done at", "Water", "Fuel", "Cash, cr")
+        self.row("503", "Counted at the close", "0 h", stock[water], stock[fuel], cash)
+        before = cash
+        for n, step in enumerate(fetch, 1):
+            so_far = follow(stock, cash, fetch[:n])
+            self.row("503", step.name, f"{step.end} h", so_far.stock[water], so_far.stock[fuel], f"{before} − {step.pays} = {so_far.cash}" if step.pays else so_far.cash)
+            before = so_far.cash
+        done = follow(stock, cash, fetch, floors, 5)
+        self.assertEqual((done.works, done.lowest), (True, 100))
+        self.row("503", "Floors, before the next run", "5 h", floors[water], floors[fuel], done.cash)
+        steps, offers = buy_here(stock, floors, {water: [(14, 5)]})
+        near = follow({**stock, **offers}, cash, steps, floors, 5)
+        self.assertTrue(near.works)
+        costs = [cash - near.cash, cash - done.cash]
+        self.row("503", "Cost of the plan, cr", f"4 × 14 = {costs[0]}", f"4 × 9 + 8 × 2 = {costs[1]}")
+        self.row("503", f"Surplus from {sales} cr of receipts", *[f"{sales} − {cost} = {up(sales - cost).lstrip('+')}" for cost in costs])
+        self.row("503", "Verdict", *[restored(True, True, sales - cost, False) for cost in costs])
+
+    def test_503_a_plan_fails_at_the_first_step_that_cannot_happen(self):
+        ore, plate = ("foundry", "ore"), ("foundry", "plate")
+        run = lambda name, start: Step(name, start, start + 1, {ore: 3}, {plate: 1, ore: 0}, 0, ("smelter",))
+        self.assertEqual(follow({ore: 6}, 0, [run("first", 0), run("second", 1)], {plate: 2}, 2)[:2], (True, None))
+        self.assertEqual(follow({ore: 6}, 0, [run("first", 0), run("second", 0)], {plate: 2}, 2)[:2], (False, "second"))
+        self.assertEqual(follow({ore: 5}, 0, [run("first", 0), run("second", 1)], {plate: 2}, 2)[:2], (False, "second"))
+        self.assertEqual(follow({ore: 6}, 0, [run("first", 0), run("second", 1)], {plate: 2}, 1)[:2], (False, "second"))
+        eager = [Step("fly", 0, 2, {plate: 1}, {}), run("first", 0)]
+        self.assertEqual(follow({ore: 6}, 0, eager, {}, 2)[:2], (False, "fly"))
+        self.has("503", "What a step gives is there when the step ends.", "a ship, slot or offer that another step is using")
+
+    def test_503_usual_losses(self):
+        before, now = [35, 55], 0
+        self.assertGreaterEqual(sum(1 for n in [*before, now] if n), 2)
+        average = (sum(before) + now) // 3
+        self.assertGreater(average, now)
+        self.has("503", f"Ships of {before[0]} and {before[1]} cr were lost in the last two periods and none in this one.",
+                 f"The plan still pays ({before[0]} + {before[1]} + {now}) ÷ 3 = {average} cr for ships.")
+
+    def test_503_buying_before_the_close_changes_nothing(self):
+        def cost(opening, floor, used, bought, price):
+            level = max(opening, floor)
+            at_close = opening - used + bought
+            done = min(bought, used + max(0, floor - opening)) * price
+            steps, offers = buy_here({("aurora", "water"): at_close}, {("aurora", "water"): level}, {("aurora", "water"): [(price, 99)]})
+            got = follow({("aurora", "water"): at_close, **offers}, 0, steps, {("aurora", "water"): level}, 1)
+            self.assertTrue(got.works)
+            return done - got.cash
+
+        sales, price = 52, 14
+        early, late = cost(10, 10, 4, 4, price), cost(10, 10, 4, 0, price)
+        self.assertEqual(early, late)
+        self.has("503", f"The station buys its 4 water at {price} cr an hour before the close.", f"The step is done, and it still costs {early} cr: {sales} − {early} = {up(sales - early)} cr, as if it had waited an hour.")
+        for opening, floor, used, bought in itertools.product(range(6), range(8), range(6), range(9)):
+            if used > opening + bought:
+                continue
+            self.assertEqual(cost(opening, floor, used, bought, 3), 3 * (used + max(0, floor - opening)))
+        self.assertEqual(cost(10, 4, 4, 0, price), late)
+
+    def test_503_without_a_plan_nothing_cheaper_can_be_bought_there(self):
+        dice, seen = random.Random(503), collections.Counter()
+        spot = ("aurora", "water")
+        for _ in range(400):
+            asks = [(dice.randint(1, 9), dice.randint(1, 3)) for _ in range(dice.randint(0, 3))]
+            stock, floor = dice.randint(0, 6), dice.randint(0, 9)
+            steps, offers = buy_here({spot: stock}, {spot: floor}, {spot: asks})
+            got = follow({spot: stock, **offers}, 100, steps, {spot: floor}, 1)
+            ways = [sum(n * price for n, (price, _) in zip(units, asks)) for units in itertools.product(*[range(depth + 1) for _, depth in asks]) if stock + sum(units) >= floor]
+            self.assertEqual(got.works, bool(ways))
+            self.assertEqual(got.works, stock + sum(depth for _, depth in asks) >= floor)
+            if got.works:
+                self.assertEqual(100 - got.cash, min(ways))
+            seen[got.works] += 1
+        self.assertGreater(min(seen.values()), 50)
+
+    def test_505_the_station_gets_the_verdict_of_each_offer(self):
+        spot, cash, sales, stock, floor = ("aurora", "water"), 152, 52, 6, 10
+        words = {14: "draws-on-capital", 13: "self-maintaining", 12: "self-maintaining", 10: "growth-funded", 8: "physically-short"}
+        front = next(rows for head, rows in tables(self.front) if head[0] == "Available before the deadline")
+        for (price, depth), row in zip(((14, 5), (13, 5), (12, 5), (10, 5), (8, 3)), front):
+            def plan(floor):
+                steps, offers = buy_here({spot: stock}, {spot: floor}, {spot: [(price, depth)]})
+                return follow({spot: stock, **offers}, cash, steps, {spot: floor}, 1)
+
+            now, more = plan(floor), plan(floor + 1)
+            surplus, wider = sales - (cash - now.cash), sales - (cash - more.cash)
+            self.assertEqual(restored(now.works, stock + depth >= floor, surplus, more.works and wider >= 0), words[price])
+            if now.works:
+                self.assertEqual(row[1:4], [str(cash - now.cash), str(now.cash), up(surplus)])
+                self.assertEqual(row[4].startswith("Yes"), wider >= 0)
+            else:
+                self.assertEqual((row[1], floor - stock - depth), ("Not possible", 1))
+
+    def test_500_the_tree_and_the_procedure_agree(self):
+        tree = next(d for d in re.findall(r"```mermaid\n(.*?)```", self.raw, re.S) if "Growth achieved" in d)
+        names = {a: b.lower().replace(" ", "-") for a, b in re.findall(r'\b([A-Z])\["([A-Za-z -]+)"\]', tree)}
+        edges = {(a, label.strip('" ')): b for a, label, b in re.findall(r'^  ([A-Z]) -- ("?[a-z ,]+"?) --> ([A-Z])', tree, re.M)}
+        first, = re.findall(r'^  S\(\[".*?"\]\) --> ([A-Z])', tree, re.M)
+        seen = set()
+        for works, enough, low, high, step in itertools.product((True, False, None), (True, False, None), (-1, 0), (-1, 0), (True, False, None)):
+            if low > high:
+                continue
+            answers = {"A": "yes" if works else "no, or cannot tell", "B": "no" if enough is False else "yes, or cannot tell",
+                       "F": "below zero" if high < 0 else "zero or more" if low >= 0 else "either side of zero", "M": "yes" if step else "no, or not known"}
+            node = first
+            while node not in names:
+                node = edges[node, answers[node]]
+            wanted = "unknown" if works and low < 0 <= high else restored(bool(works), enough is not False, low, bool(step))
+            self.assertEqual(names[node], wanted)
+            seen.add(names[node])
+        self.assertEqual(seen, {"unknown", "physically-short", "draws-on-capital", "self-maintaining", "growth-funded"})
+        codes = [row[1] for head, rows in tables(self.rules["505"]) if head[0] == "Result" for row in rows]
+        self.assertEqual(set(codes), seen | {"growth-achieved"})
 
     def test_504_surplus(self):
         sales, other, units, price, bonus, cash = 52, 0, 4, 14, 5, 152
@@ -761,6 +942,31 @@ class Examples(Text):
         self.row("506", "Delivered after the trip", *[f"{n * net} − {trip} = {n * net - trip}" for n in (naive, runs)])
         self.row("506", "Against the need", *[f"{n * net - trip} − {need} = {up(n * net - trip - need).lstrip('+')}" for n in (naive, runs)])
 
+    def test_506_the_chain_is_a_plan_like_any_other(self):
+        mine, tank = ("foundry", "fuel"), ("aurora", "fuel")
+        need, trip, makes, uses = 40, 6, 25, 5
+
+        def chain(runs, on_hand):
+            steps = [Step(f"run {n}", n, n + 1, {mine: uses}, {mine: makes}, 0, ("refinery",)) for n in range(runs)]
+            return follow({mine: on_hand}, 0, [*steps, Step("trip", runs, runs + 1, {mine: need + trip}, {tank: need}, 0, ("tanker",))], {tank: need, mine: on_hand}, runs + 1)
+
+        self.assertEqual([chain(2, uses)[:2], chain(3, uses)[:2], chain(3, 0)[:2]], [(False, "trip"), (True, None), (False, "run 0")])
+        self.has("506", "The first run needs its own inputs on hand.", "the plan fails ([503])")
+
+    def test_505_the_mine_is_short_by_one_batch(self):
+        batch, needed = ("refinery", "batch"), 2
+
+        def plan(*pilots):
+            steps = [Step(f"batch {n}", 0, 1, {}, {batch: 1}, 0, (pilot,)) for n, pilot in enumerate(pilots)]
+            return follow({}, 0, steps, {batch: needed}, 1)
+
+        alone = plan("pilot-1", "pilot-1")
+        self.assertEqual(alone[:2], (False, "batch 1"))
+        self.assertEqual(restored(alone.works, 1 >= needed, 0, False), "physically-short")
+        self.assertTrue(plan("pilot-1", "pilot-2").works)
+        self.has("505", "The only pilot can bring one in time", "physically-short by one batch. A forecast is no supply", "A second hauler, or a separate seller with a delivery plan")
+        self.assertEqual(restored(True, True, 0 - 90, False), "draws-on-capital")
+
     def test_507_one_raid(self):
         parts, insured, cash = [120, 800, 160], 100, 152
         whole = sum(parts)
@@ -776,7 +982,7 @@ class Examples(Text):
         self.row("508", "Oxygen", "not counted", 5, "unknown")
 
     def test_602_labels_are_earned(self):
-        kinds = {"Ships lost": ([40, 0, 35], 50), "Insurance received": ([0, 0, 30], 25)}
+        kinds = {"Ships lost": ([40, 0, 35], 55), "Insurance received": ([0, 0, 30], 25)}
         for name, (past, now) in kinds.items():
             seen = sum(1 for n in past if n)
             self.row("602", name, ", ".join(map(str, past)), now, f"{'Repeats' if seen >= 2 else 'One-time'}: {seen} of 3")

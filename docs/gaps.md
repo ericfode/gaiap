@@ -15,9 +15,9 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 193 |
+| settled | The text decides, and nothing else is missing | 200 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 42 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 42 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 44 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
 
@@ -130,6 +130,12 @@ flowchart LR
 | R72 | A facility may have been paused, and nobody wrote it down | Lender | A pause that no record shows did not happen. The rent is owed | [314] | settled |
 | R73 | Nobody stated what a promise could cost at worst | Lender | Say so beside the sum | [316] | settled, needs code |
 | R74 | What does one raid cost where a thing has neither a price nor a cost? | Leader | It is named beside the sum | [507] | settled |
+| R75 | Two programs find two plans for one station and give two verdicts | Lender, implementer | The plan stands in the report. A program follows and prices it. Without one: buy at the place itself | [503], [501] | settled, needs a format |
+| R76 | A plan fails. Is the group physically short? | Lender | Only if all known sources together cannot keep the floors in time. Else unknown | [503], [505] | settled |
+| R77 | Which inputs must be fixed before the period? | Implementer | Service, its use, deadlines, floors and step. Stock, offers, capacity, payments and plan are known at the close | [501] | settled |
+| R78 | How much does one service use up? | Implementer | An input of its own. Without it, the use that was observed | [501], [508] | settled, needs a format |
+| R79 | What are "usual losses" in a plan? | Implementer | Losses in at least two of the last three periods: at least their average, also in a quiet one | [503], [602] | settled |
+| R80 | The largest step of growth that can be paid needs a search | Implementer | One declared step is tested like the baseline | [505], [501] | settled |
 
 ## The game does it, the standard did not
 
@@ -241,6 +247,9 @@ Every command of the public API description of 21 December 2026 was held against
 | C48 | An entry is shown, and its correction is kept back | Verifier | An entry is shown with its corrections | [1107] | settled |
 | C49 | Five new lies hide behind 900 old entries that were checked before | Lender | Draw from what became known since the last seal | [1107] | settled |
 | C50 | One side picks the public value after it has seen what it would draw | Lender | Name the value before it exists | [1107] | settled |
+| C51 | Supplies are bought an hour before the close. Nothing is missing, so replacing them seems free | Lender | Purchases of the period are steps of the plan that are already done, at the price paid | [503] | settled |
+| C52 | A low floor lets the stock above it pay for the service | Lender | The plan brings every stock back to where it stood. If it cannot, the group draws on its capital | [503], [505] | settled |
+| C53 | An advance for next month makes this week look self-maintaining | Lender | Only what was paid for finished work is a repeatable collection | [504] | settled |
 
 ## The standard asks, no program can answer
 
@@ -248,7 +257,7 @@ Every command of the public API description of 21 December 2026 was held against
 |---|---|---|---|---|---|
 | P01 | Normal runs of a facility | Implementer | Policy, dated, with a reason | [305] | settled, needs a format |
 | P02 | Age limit for evidence, idle limit for open items | Implementer | Policy. Without them one day and seven days | [206], [318] | settled, needs a format |
-| P03 | Shape of the baseline | Implementer | Nine inputs, each with an answer when missing | [501] | settled, needs a format |
+| P03 | Shape of the baseline | Implementer | Eleven inputs, each with an answer when missing | [501] | settled, needs a format |
 | P04 | From when until when a pilot is inside | Implementer | Dated membership, and the list of who is left out | [101] | settled, needs a format |
 | P05 | Who posted a quote, and how many pairs traded | Implementer | A field on each quote. The public list of fills names both sides | [403] | settled, needs a format |
 | P06 | When did outsiders last confirm an open item? | Implementer | Observed entries that touch its lot | [318] | settled |
@@ -364,7 +373,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D11 | Hours of work and no sale, `flow` | `costs`, and a leak | The same, since 1209302 | [607] | settled |
 | D12 | Small leaks, `flow` | One row with their number and sum | The same, since d3f7932 | [607] | settled |
 | D13 | The lists of the notes, `close` | Sixteen | All sixteen, since 58804d1. Each also names what the books do not keep | [606] | settled |
-| D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, when a goal was set, what a pilot may keep, refund rules, a baseline with nine inputs | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
+| D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, when a goal was set, what a pilot may keep, refund rules, a baseline with eleven inputs, the plan among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
 | D15 | `replacement` in `gaiap-statement/1` | Surplus with and without support, lowest cash, exposure, cycles left | One surplus | [504], [507], [508] | settled, needs a format |
 | D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, when the books were read, the bridge to a public counter | No place for them. `close` prints some of them already | [606], [608], [801], [806], [1009], [1101] | settled, needs a format |
 | D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | Seven ends and neither verdict. `flow` already writes them | [607] | settled, needs a format |
@@ -424,6 +433,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 [403]: ../STANDARD.md#403--independent-price
 [500]: ../STANDARD.md#500--statement-of-replacement-and-growth
 [501]: ../STANDARD.md#501--declare-the-baseline-before-scoring-it
+[503]: ../STANDARD.md#503--price-a-feasible-plan
 [504]: ../STANDARD.md#504--test-funding
 [505]: ../STANDARD.md#505--test-expansion
 [506]: ../STANDARD.md#506--what-the-replacements-use-up
