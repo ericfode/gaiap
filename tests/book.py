@@ -1,5 +1,6 @@
 """Book events and compare the journal with hand-worked balances, random replays and planted mistakes."""
 
+import gzip
 import json
 import random
 import re
@@ -8,6 +9,8 @@ import sys
 import tempfile
 import unittest
 from collections import defaultdict
+from datetime import datetime, timezone
+from fractions import Fraction
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -1715,6 +1718,159 @@ class Examples(Case):
                 wanted = set(row["moves"])
                 self.assertEqual(wanted - seen, set())
                 self.assertEqual(told - wanted, set())
+
+
+class Lantern(Case):
+    @classmethod
+    def setUpClass(cls):
+        cls.home = ROOT / "examples/lantern"
+        sys.path.insert(0, str(cls.home))
+        import world
+        cls.world, cls.told = world, world.told()
+        cls.rows = [json.loads(row) for row in (cls.home / "events.ndjson").read_text().splitlines()]
+        cls.policy, cls.day_three = (json.loads((cls.home / name).read_text()) for name in ("policy.json", "day-3.policy.json"))
+        cls.expected = json.loads((cls.home / "expected.json").read_text())
+
+    def journal(self):
+        return self.book(self.rows, **self.policy)
+
+    def ends(self, entries, until=None):
+        total = defaultdict(int)
+        for entry in dated(entries):
+            for move in entry["moves"] if until is None or int(entry["effectiveMs"]) <= until else []:
+                for sign, end in ((-1, move["from"]), (1, move["to"])):
+                    dims = {**entry["at"], **{key: value for key, value in end.items() if key != "account"}}
+                    where = [f"{DIMS[mark]}={dims[DIMS[mark]]}" for mark in "pilqaw" if mark in TAKES[code(end)] and dims.get(DIMS[mark])]
+                    total[" ".join([move["unit"], end["account"], *where])] += sign * int(move["amount"])
+        return {cell: amount for cell, amount in total.items() if amount}
+
+    def report(self, command, policy):
+        (self.folder / "journal.ndjson").write_text(self.raw(self.rows, **self.policy))
+        (self.folder / "report.json").write_text(json.dumps(policy))
+        result = subprocess.run([BINARY, command, self.folder / "journal.ndjson", self.folder / "report.json"], text=True, capture_output=True)
+        if "is not built yet" in result.stderr:
+            self.skipTest(f"This program has no {command}")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_the_files_are_what_the_generator_writes(self):
+        for name, text in self.world.files().items():
+            self.assertEqual((self.home / name).read_text(), text, name)
+
+    def test_the_public_files_are_what_the_log_gives(self):
+        if not self.world.feed.BUILDER.is_file():
+            self.skipTest("examples/public/make.py is not here")
+        fresh = self.world.feed.files(self.world.feed.BUILDER)
+        top = {name.split("/")[0] for name in fresh}
+        self.assertEqual({str(path.relative_to(self.home / "public")) for name in top for path in (self.home / "public" / name).rglob("*") if path.is_file()}, set(fresh))
+        for name, content in fresh.items():
+            kept = (self.home / "public" / name).read_bytes()
+            if name.endswith(".gz"):
+                self.assertEqual(gzip.decompress(kept), gzip.decompress(content), name)
+            elif name.startswith("saved/"):
+                self.assertEqual(kept, content, name)
+
+    def test_the_world_uses_the_whole_language(self):
+        self.assertTrue(150 <= len({row["id"] for row in self.rows}) <= 300)
+        self.assertEqual(set(KINDS) - {row["kind"] for row in self.rows}, {"post"})
+        self.assertEqual({row["data"]["as"] for row in self.rows if row["kind"] == "begin"}, set(re.findall(r'Shell { name: "(\w+)"', WORDS)))
+
+    def test_every_closing_amount_is_the_one_worked_out_by_hand(self):
+        entries = self.journal()
+        ends = self.ends(entries)
+        self.assertEqual({cell: str(amount) for cell, amount in ends.items() if cell.startswith("cr ") and not cell.startswith("cr memo:contra")}, self.expected["closing"])
+        held = {re.sub(r"item:(\S+) held:free place=(\S+)", r"\2 \1", cell): str(units) for cell, units in ends.items() if " held:free " in cell}
+        self.assertEqual(held, self.expected["held"])
+        for cell, amount in self.expected["closing"].items():
+            self.assertEqual(int(amount) < 0, cell.split(" ")[1].startswith(("asset:wear", "asset:writedown", "liability:", "equity:opening", "equity:contributed", "equity:unidentified", "revenue:")), cell)
+
+    def test_the_books_say_what_was_there_every_night_but_for_one_sale(self):
+        entries, spots, wrong = self.journal(), {spot for _, spot, _ in self.told.changes}, {}
+        for day in range(2, 12):
+            moment = self.world.moment(f"{day} 00:00")
+            ends = self.ends(entries, moment)
+            for spot in spots:
+                place, _, item = spot.partition(" ")
+                booked = ends.get(f"item:{item} held:free place={place}" if item else f"cr asset:cash place={place}", 0)
+                if booked != self.told.there(spot, f"{day} 00:00"):
+                    wrong[day, spot] = booked - self.told.there(spot, f"{day} 00:00")
+        self.assertEqual(wrong, {(day, "wallet:pilot-4"): 3900 for day in (9, 10, 11)})
+
+    def test_the_public_log_tells_the_same_days_but_for_one_sale(self):
+        voided = {row["corrects"] for row in self.rows if row["corrects"]}
+        rows = {row["id"]: row for row in self.rows if row["id"] not in voided}.values()
+        clock = lambda ms: datetime.fromtimestamp(int(ms) // 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        ours = lambda name: name.startswith("pilot-")
+        jobs = {row["at"]["lot"] for row in rows if row["kind"] == "begin" and row["data"]["as"] == "job"}
+        fills = lambda kind: {(clock(row["effectiveMs"]), row["at"]["party"], line["item"], int(line["units"]), int(line["amount"])): row["id"]
+                              for row in rows if row["kind"] == kind and row["data"].get("goods") for line in row["data"]["goods"]}
+        seen = lambda mine, other: {(row["at"], row[other], row["item"], row["quantity"], 100 * row["quantity"] * row["price"]) for row in self.told.public if row["kind"] == "fill" and ours(row[mine])}
+        self.assertEqual(set(fills("buy")), seen("buyer", "seller"))
+        sold, posted = fills("sell"), seen("seller", "buyer")
+        self.assertEqual({sold[fill] for fill in set(sold) - posted}, {"plates-sold-3"})
+        self.assertEqual(posted - set(sold), {("2026-12-08T20:00:00Z", "vega", "plate", 20, 20000)})
+        landed = [(clock(row["effectiveMs"]), row["at"].get("actor"), line["item"], int(line["units"]), row["data"].get("how"), row["at"].get("lot"))
+                  for row in rows if row["kind"] in ("yield", "gain") for line in row["data"].get("goods", [])]
+        public = lambda kind: {(row["at"], row["by"], row["item"], row["units"]) for row in self.told.public if row["kind"] == kind}
+        self.assertEqual({row[:4] for row in landed if row[5] in jobs}, public("craft"))
+        self.assertEqual({row[:4] for row in landed if row[4] == "mined" or row[2] == "ore" and row[1] == "pilot-2"}, public("mine"))
+        missions = {(clock(row["effectiveMs"]), int(line["amount"])) for row in rows if row["kind"] == "earn" for line in row["data"]["services"] if line["as"] == "mission"}
+        self.assertEqual(missions, {(row["at"], 100 * row["reward"]) for row in self.told.public if row["kind"] == "mission"})
+        hours = defaultdict(int)
+        for row in rows:
+            for line in row["data"].get("time", []):
+                hours[row["at"]["actor"], clock(row["effectiveMs"])] += int(line["amount"])
+        self.assertEqual(dict(hours), {(row["by"], row["at"]): 1000 * row["seconds"] for row in self.told.public if row["kind"] == "fly"})
+
+    def test_booking_every_evening_gives_the_journal_of_one_run(self):
+        whole, text = self.raw(self.rows, **self.policy), ""
+        policy = {key: value for key, value in self.policy.items() if key != "prior"}
+        for day in range(2, 13):
+            known = [row for row in self.rows if int(row["admittedMs"]) < self.world.moment(f"{day} 00:00")]
+            text += self.raw(known, prior=text or None, **policy)
+        self.assertEqual(text, whole)
+
+    def test_every_story_names_events_that_happened(self):
+        used = [name for story in self.world.stories.STORIES for pattern in story["events"] for name in self.world.stories.names(self.rows, pattern) or [f"{pattern} is missing"]]
+        self.assertEqual(set(used) - {row["id"] for row in self.rows}, set())
+
+    def test_the_sums_of_the_guide_are_right(self):
+        text, checked = re.sub(r"(?<=\d)(?: [a-z]+(?:-\d+)?)+(?= [×+−=])", "", (self.home / "README.md").read_text()), 0
+        for left, right in re.findall(r"((?:[−(]|\d)[\d,. ×÷+−()]*[\d)])\s*(?:<br/>)?= (−?[\d,]+(?:\.\d+)?)", text):
+            sums = re.sub(r"[\d,]*\d(?:\.\d+)?", lambda number: f"Fraction('{number[0].replace(',', '')}')", left)
+            value = eval(sums.replace("×", "*").replace("÷", "/").replace("−", "-"), {"Fraction": Fraction})
+            self.assertEqual(value, Fraction(right.replace(",", "").replace("−", "-")), f"{left} = {right}")
+            checked += 1
+        self.assertGreater(checked, 20)
+
+    def test_the_flows_show_every_leak(self):
+        flows = self.report("flows", self.policy)
+        self.assertEqual({row["id"]: row["verdict"] for row in flows["purposes"]}, self.expected["verdicts"])
+        found = [row for row in flows["findings"]]
+        wanted = [{key: value for key, value in leak.items() if key != "story"} for leak in self.expected["leaks"]]
+        for leak in wanted:
+            match = next((row for row in found if row["kind"] == leak["kind"] and row["amount"] == leak["amount"]), None)
+            self.assertIsNotNone(match, leak)
+            self.assertEqual({key: match.get(key) or value for key, value in leak.items()}, leak)
+            found.remove(match)
+        self.assertEqual(found, [])
+
+    def test_the_close_shows_every_story(self):
+        close = self.report("close", self.policy)
+        self.assertEqual([row["id"] for row in close["checks"] if not row["holds"]], [])
+        self.assertEqual(close["result"]["net"], self.expected["net"])
+        paid = {row["subject"]: (row["value"], row["firm"]) for row in close["verdicts"] if row["id"].startswith("pays:purpose:")}
+        for name, (value, firm) in paid.items():
+            if name in self.expected["results"]:
+                self.assertEqual((value, firm), (self.expected["results"][name], name != "lamps"), name)
+        exchange = {row["subject"]: row["amount"] for row in close["public"] if row["metric"] == "exchange_credits_earned"}
+        self.assertEqual((exchange["faction:lantern"], exchange["player:pilot-4"]), ("176000", "144000"))
+
+    def test_day_three_is_restated(self):
+        close = self.report("close", self.day_three)
+        lines = {row["line"]: row for row in [*close["position"], *close["performance"]]}
+        lines["result"] = {"prior": {side: close["result"]["prior"][side]["net"] for side in ("then", "now")}}
+        self.assertEqual({name: lines[name]["prior"] for name in self.expected["dayThree"]}, self.expected["dayThree"])
 
 
 class Page(Case):

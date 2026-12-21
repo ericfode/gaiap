@@ -1,4 +1,4 @@
-"""Write ten days of the invented faction Lantern: what happened, its policy, what the public saw and where the stories are."""
+"""Write ten days of the invented faction Lantern: what happened, what the public saw of it, the policy, the public files and the guide."""
 
 import json
 import sys
@@ -6,22 +6,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "book"))
+sys.path[:0] = [str(HERE), str(HERE.parent / "book")]
 
+import feed
+import plan
+import stories
+from plan import CR, HOUR, moment
 from say import asset, cash, good, into, life, line, till
 
-CR, HOUR, DAY = 100, 3_600_000, 86_400_000
 AURORA, BOREALIS, FOUNDRY, QUARRY, TREASURY = ({"place": name} for name in ("aurora", "borealis", "foundry", "quarry", "treasury"))
 GUESTS = {1: 12, 2: 12, 3: 12, 4: 14, 5: 10, 6: 12, 7: 12, 8: 12, 9: 10, 10: 14}
-
-
-def moment(text):
-    day, clock = text.split()
-    hour, minute = clock.split(":")
-    return int(datetime(2026, 12, int(day), int(hour), int(minute), tzinfo=timezone.utc).timestamp()) * 1000
-
-
-START, END, KNOWN = moment("1 04:13"), moment("11 04:13"), moment("11 12:00")
 
 
 def words(text):
@@ -47,8 +41,8 @@ class Lantern:
     def see(self, when, kind, **what):
         self.public.append({"at": datetime.fromtimestamp(moment(when) // 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "kind": kind, **what})
 
-    def fill(self, when, seller, buyer, item, units, price, place, waiting, faction=False):
-        self.see(when, "fill", seller=seller, buyer=buyer, item=item, quantity=units, price=price, place=place, waiting=waiting, **({"for": "faction"} if faction else {}))
+    def fill(self, when, seller, buyer, item, units, price, place, waiting):
+        self.see(when, "fill", seller=seller, buyer=buyer, item=item, quantity=units, price=price, place=place, waiting=waiting)
 
     def fuel(self, lot, when, units, place, at):
         self.tell(f"{lot}-fuel", when, "use", {"goods": [good("fuel", units)], "from": {"place": place}, "into": [into(lot, "fuel")]}, at, {f"{place} fuel": -units})
@@ -181,10 +175,10 @@ def water(world):
     world.tell("bid", "1 14:00", "begin", {"as": "bid", "cash": [till(600 * CR)], "committed": str(600 * CR), "note": "60 water at 10 cr"}, f"{at} lot=bid-1", {"treasury": -600 * CR})
     for number, when, units, seller in ((1, "1 18:00", 20, "vega"), (2, "2 09:00", 30, "kestrel")):
         world.tell(f"bid-fill-{number}", when, "buy", {"goods": [good("water", units, units * 10 * CR)], "by": [line("escrow")]}, f"{at} lot=bid-1 party={seller}", {"aurora water": units})
-        world.fill(when, seller, "pilot-1", "water", units, 10, "aurora", "buy", faction=True)
+        world.fill(when, seller, "pilot-1", "water", units, 10, "aurora", "buy")
     world.tell("bid-cancel", "2 20:00", "close", {"cash": [till()]}, f"{at} lot=bid-1", {"treasury": 100 * CR})
     world.tell("water-day-3", "3 08:00", "buy", {"goods": [good("water", 36, 360 * CR)], "by": [cash()]}, f"{at} party=vega", {"treasury": -360 * CR, "aurora water": 36})
-    world.fill("3 08:00", "vega", "pilot-1", "water", 36, 10, "aurora", "sell", faction=True)
+    world.fill("3 08:00", "vega", "pilot-1", "water", 36, 10, "aurora", "sell")
 
 
 def late_receipt(world):
@@ -192,7 +186,7 @@ def late_receipt(world):
                "place=aurora purpose=guest-water actor=pilot-1 party=kestrel", {"treasury": -36 * CR}, known="6 09:00")
     world.tell("water-day-6", "6 15:00", "buy", {"goods": [good("water", 60, 600 * CR)], "charges": [line("freight", 30 * CR)], "by": [cash()]},
                "place=aurora purpose=guest-water actor=pilot-1 party=vega", {"treasury": -630 * CR, "aurora water": 60})
-    world.fill("6 15:00", "vega", "pilot-1", "water", 60, 10, "aurora", "sell", faction=True)
+    world.fill("6 15:00", "vega", "pilot-1", "water", 60, 10, "aurora", "sell")
 
 
 def own_transfer(world):
@@ -211,7 +205,7 @@ def fuel_stores(world):
     for place, when, units in (("quarry", "4 09:00", 100), ("foundry", "5 09:00", 40), ("aurora", "7 09:00", 50)):
         world.tell(f"fuel-{place}", when, "buy", {"goods": [good("fuel", units, units * 4 * CR)], "by": [cash()]}, f"place={place} purpose=fuel-stores actor=pilot-1 party=kestrel",
                    {"treasury": -units * 4 * CR, f"{place} fuel": units})
-        world.fill(when, "kestrel", "pilot-1", "fuel", units, 4, place, "sell", faction=True)
+        world.fill(when, "kestrel", "pilot-1", "fuel", units, 4, place, "sell")
     world.tell("fuel-quarry-again", "4 09:05", "buy", {"goods": [good("fuel", 100, 400 * CR)], "by": [cash()]}, "place=quarry purpose=fuel-stores actor=pilot-1 party=kestrel", known="4 22:00")
     world.tell("fuel-quarry-void", "4 09:05", "void", {"note": "The same purchase, entered twice"}, "actor=pilot-1", known="5 10:00", corrects="fuel-quarry-again")
 
@@ -377,9 +371,15 @@ def shifts(world):
             world.shift("pilot-6", day, *([("travel", 2, search), ("idle", 6, search)] if day == 7 else [("work", 1, search), ("idle", 5 if day == 6 else 7, search)]))
 
 
+def strangers(world):
+    for when, name in (("0 21:00", "kestrel"), ("3 02:00", "vega"), ("5 06:00", "kestrel"), ("9 01:00", "vega"), ("11 12:00", "kestrel")):
+        world.see(when, "battle", place="system-5", category="wildlife", sides=[{"names": [name]}, {"names": ["Drift Grazer"]}], players=[name], destroyed=["Drift Grazer"], winner=1, damage={name: 80}, seconds=40)
+    world.fill("3 10:00", "kestrel", "vega", "glass", 50, 6, "aurora", "sell")
+
+
 def told():
     world = Lantern()
-    for story in (opening, water, late_receipt, own_transfer, unknown_money, fuel_stores, unfinished_job, raid, kestrel_hauls, errands, newcomer, tank, aurora, office, upkeep, trips, results, shifts):
+    for story in (opening, water, late_receipt, own_transfer, unknown_money, fuel_stores, unfinished_job, raid, kestrel_hauls, errands, newcomer, tank, aurora, office, upkeep, trips, results, shifts, strangers):
         story(world)
     for number, day in enumerate((1, 3, 5, 7, 9), 1):
         world.mine(number, day)
@@ -402,74 +402,20 @@ def told():
     return world
 
 
-def purpose(name, title, aim, parent=None, level="standing", goals=(), begins=START, ceiling=None, closes=None):
-    revisions = [{"revision": 1, "effectiveMs": str(begins), "admittedMs": str(begins), "status": "active", "officer": "pilot-1", "authority": f"vote-{name}", "ceiling": ceiling and str(ceiling)}]
-    if closes:
-        revisions.append({**revisions[0], "revision": 2, "effectiveMs": str(closes), "admittedMs": str(closes), "status": "closed", "authority": f"vote-{name}-end"})
-    return {"id": name, "parent": parent, "title": title, "level": level, "aim": aim, "goals": [{"metric": metric, "amount": str(amount)} for metric, amount in goals], "revisions": revisions}
-
-
-PURPOSES = [
-    purpose("aurora", "Keep Aurora open", "earn", level="initiative"),
-    purpose("guest-water", "Water for guests", "earn", "aurora", goals=[("guests", 120)]),
-    purpose("aurora-upkeep", "Hall and berths of Aurora", "support", "aurora", goals=[("open-days", 10)]),
-    purpose("aurora-tank", "A second water tank", "build", "aurora", "project", [("tanks", 1)], ceiling=150 * CR),
-    purpose("borealis-upkeep", "Keep Borealis open", "support", goals=[("open-days", 10)]),
-    purpose("plates", "Plates from our own ore", "earn", level="initiative"),
-    purpose("mine-ore", "Mine ore at Quarry", "make", "plates"),
-    purpose("haul-ore", "Haul ore to Foundry", "move", "plates"),
-    purpose("make-plates", "Smelt plates", "make", "plates"),
-    purpose("sell-plates", "Bring plates to Borealis and sell them", "earn", "plates", goals=[("plates-sold", 100)]),
-    purpose("lamps", "Lamps with crystal light", "earn", level="order", goals=[("lamps-sold", 20)]),
-    purpose("night-route", "Tea to Borealis by night", "earn", closes=moment("9 12:00")),
-    purpose("errands", "Missions and freight for others", "earn"),
-    purpose("quarry-watch", "Guard Quarry", "defend", goals=[("days-watched", 10)]),
-    purpose("fuel-stores", "Keep the fuel stores full", "support"),
-    purpose("fleet", "Keep four ships ready", "support", goals=[("ships-ready", 4)]),
-    purpose("new-hauler", "Build a hauler ourselves", "build", level="project", goals=[("ships", 1)], begins=moment("4 08:00"), ceiling=40 * CR),
-    purpose("deep-search", "Search the deep field for ore", "explore", level="project", goals=[("sites", 1)], begins=moment("6 12:00"), ceiling=300 * CR),
-    purpose("office", "Money, tax and reports", "support", goals=[("reports", 2)]),
-]
-PLACES = [("aurora", "station"), ("borealis", "station"), ("foundry", "refinery"), ("quarry", "mine"), ("treasury", "account"), ("borealis-till", "account"), ("wallet:pilot-4", "account"), ("wallet:pilot-5", "account")]
-PARTIES = [("vega", "independent"), ("kestrel", "independent"), ("guests", "independent"), ("bank", "independent"), ("yard", "autonomous"), ("insurer", "autonomous"), ("reserve", "autonomous"), ("empire", "authority")]
-USES = [("water", "supply"), ("filter", "supply"), ("fuel", "supply"), ("ammo", "supply"), ("ore", "supply"), ("crystal", "supply"), ("plate", "sale"), ("lamp", "sale"), ("tea", "sale"), ("relic", "sale")]
-SEEN = [1, 2, 4, 6, 8, 10]
-QUOTES = [("water", "aurora", "ask", 10, 60), ("water", "aurora", "ask", 11, 200), ("fuel", "aurora", "ask", 4, 500), ("tea", "aurora", "ask", 5, 40), ("fuel", "quarry", "ask", 4, 200),
-          ("ore", "quarry", "ask", 2, 400), ("plate", "foundry", "bid", 9, 40), ("crystal", "borealis", "ask", 15, 30), ("plate", "borealis", "bid", 10, 60), ("plate", "borealis", "ask", 11, 40),
-          ("lamp", "borealis", "bid", 20, 10), ("lamp", "borealis", "ask", 23, 12), ("tea", "borealis", "bid", 8, 20), ("relic", "borealis", "bid", 10, 60)]
-BASELINE = {
-    "purpose": "guest-water", "place": "aurora", "declaredMs": str(START), "cycleMs": str(DAY), "cycles": "1", "service": {"metric": "guests", "amount": "12"},
-    "needs": [{"item": "water", "units": "12"}, {"item": "filter", "units": "1"}],
-    "floors": {"goods": [{"item": "water", "place": "aurora", "units": "24"}, {"item": "filter", "place": "aurora", "units": "2"}], "cash": [{"place": "treasury", "amount": str(500 * CR)}]},
-    "capacity": [{"what": "tank", "units": "14"}], "otherCash": "0", "duePayments": "0", "growth": {"metric": "guests", "amount": "2"}}
-
-
-def policy(period, prior=None):
-    span = lambda row: {"fromMs": str(row[0]), "toMs": str(row[1]), "knownByMs": str(row[2])}
-    return {
-        "format": "gaiap-policy/1", "entity": "lantern", "period": span(period), "prior": prior and span(prior), "pools": "place", "materiality": str(50 * CR), "purposes": PURPOSES,
-        "places": [{"id": name, "parent": None, "kind": kind} for name, kind in PLACES],
-        "parties": [{"id": f"pilot-{number}", "kind": "member"} for number in range(1, 7)] + [{"id": name, "kind": kind} for name, kind in PARTIES],
-        "uses": [{"item": item, "place": None, "designation": what} for item, what in USES],
-        "quotes": [{"item": item, "place": place, "side": side, "price": str(price * CR), "depth": str(depth), "atMs": str(moment(f"{day} 20:00"))} for day in SEEN for item, place, side, price, depth in QUOTES],
-        "baseline": BASELINE,
-        "public": {"subjects": [{"id": "faction:lantern", "actor": None, "place": None}] + [{"id": f"player:pilot-{number}", "actor": f"pilot-{number}", "place": None} for number in range(1, 7)]}}
-
-
 def lines(rows):
     return "".join(json.dumps(row) + "\n" for row in rows)
 
 
 def files():
     world = told()
-    day_three = (moment("3 04:13"), moment("4 04:13"))
-    return {
-        "events.ndjson": lines(world.events), "policy.json": json.dumps(policy((START, END, KNOWN)), indent=1) + "\n",
-        "day-3.policy.json": json.dumps(policy((*day_three, KNOWN), (*day_three, moment("4 05:00"))), indent=1) + "\n",
-        "public/activity.ndjson": lines(world.public)}
+    return {"events.ndjson": lines(world.events), "public/activity.ndjson": lines(world.public), **plan.files(), **stories.files(world.events)}
+
+
+def main():
+    for name, text in files().items():
+        (HERE / name).write_text(text)
+    feed.main(sys.argv[1:])
 
 
 if __name__ == "__main__":
-    (HERE / "public").mkdir(exist_ok=True)
-    for name, text in files().items():
-        (HERE / name).write_text(text)
+    main()

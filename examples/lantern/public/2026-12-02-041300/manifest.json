@@ -1,0 +1,50 @@
+{
+  "version": "v1",
+  "built_at": "2026-12-02T04:13:00Z",
+  "date": "2026-12-02",
+  "files": [
+    {
+      "name": "achievements_catalog",
+      "url": "https://feed.example/public/v1/2026-12-02-041300/achievements_catalog.ndjson.gz",
+      "rows": 4,
+      "bytes": 258,
+      "sha256": "63e6013a96287680b658c10d556c628118f32f57485160412dd12ce2b5887cd0"
+    },
+    {
+      "name": "player_achievements",
+      "url": "https://feed.example/public/v1/2026-12-02-041300/player_achievements.ndjson.gz",
+      "rows": 2,
+      "bytes": 152,
+      "sha256": "69cf27501cfd1fb0e3fa37d3538e56bc1df0cb00d3b11b31b28d6cd951ceade0"
+    },
+    {
+      "name": "players",
+      "url": "https://feed.example/public/v1/2026-12-02-041300/players.ndjson.gz",
+      "rows": 11,
+      "bytes": 1052,
+      "sha256": "0bec4c8c4a08671282a5a474da8d91419e435c50e65e8b808cacf71ce155271d"
+    },
+    {
+      "name": "factions",
+      "url": "https://feed.example/public/v1/2026-12-02-041300/factions.ndjson.gz",
+      "rows": 2,
+      "bytes": 638,
+      "sha256": "4d49c183892ea37f29c213c67d878fe75fca73796899c5f9830db8b20675cdd5"
+    }
+  ],
+  "battles": [
+    {
+      "month": "2026-11",
+      "url": "https://feed.example/public/v1/battles/2026-11.ndjson.gz",
+      "rows": 1,
+      "bytes": 325,
+      "sha256": "89cf9e908ab4ae36103137ba67b05a186dfff9f5a223b7057f5af60afbe7b94d"
+    }
+  ],
+  "format": "gzipped newline-delimited JSON (one object per line)",
+  "license": "Invented data for tests. Free to use.",
+  "contact": "https://feed.example/data",
+  "notes": [
+    "Nothing in these files is real."
+  ]
+}
