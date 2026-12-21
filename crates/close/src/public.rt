@@ -2,13 +2,13 @@ use std::collections::BTreeMap;
 use ledger::model::{Dims, Entry, Move, Sym};
 use ledger::write::big;
 use wire::{J, R, obj, s};
-use crate::frame::{Frame, Trail};
+use crate::frame::{Frame, Trail, ends, natural};
 use crate::goods::blank;
 use crate::view::View;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sum {
-    Entries,
+    Trades,
     Amounts,
     Lots,
 }
@@ -29,7 +29,7 @@ pub const METRICS: [Metric; 7] = [
     Metric { name: "items_crafted", unit: "item", from: &["in:made"], to: &[], lot: "", sum: Sum::Amounts },
     Metric { name: "ore_mined", unit: "item", from: &["in:mined"], to: &[], lot: "", sum: Sum::Amounts },
     Metric { name: "ships_lost", unit: "lot", from: &["asset:plant"], to: &["expense:loss"], lot: "ship:", sum: Sum::Lots },
-    Metric { name: "trades_completed", unit: "entry", from: &["in:bought"], to: &["out:sold"], lot: "", sum: Sum::Entries },
+    Metric { name: "trades_completed", unit: "trade", from: &["in:bought"], to: &["out:sold"], lot: "", sum: Sum::Trades },
 ];
 
 struct Subject {
@@ -88,16 +88,12 @@ fn subjects(f: &Frame, now: &View) -> R<Vec<Subject>> {
 impl Metric {
     fn fits(&self, f: &Frame, m: &Move) -> bool {
         let (from, to) = (f.class(m.from as usize).code, f.class(m.to as usize).code);
-        if blank(f, m.from as usize) { return false; }
-        if self.sum == Sum::Entries { return matches(self.from, from) || matches(self.to, to); }
-        matches(self.from, from) && (self.to.is_empty() || matches(self.to, to))
+        !blank(f, m.from as usize) && matches(self.from, from) && (self.to.is_empty() || matches(self.to, to))
     }
 
     fn undone(&self, f: &Frame, m: &Move) -> bool {
         let (from, to) = (f.class(m.from as usize).code, f.class(m.to as usize).code);
-        if blank(f, m.from as usize) { return false; }
-        if self.sum == Sum::Entries { return matches(self.from, to) || matches(self.to, from); }
-        matches(self.from, to) && (self.to.is_empty() || matches(self.to, from))
+        !blank(f, m.from as usize) && matches(self.from, to) && (self.to.is_empty() || matches(self.to, from))
     }
 }
 
@@ -109,36 +105,61 @@ impl Subject {
     }
 }
 
+impl Tally {
+    fn new() -> Tally { Tally { amount: 0, trail: Trail::new(), lots: BTreeMap::new() } }
+
+    fn trades(f: &Frame, now: &View, metric: &Metric, subject: &Subject) -> Tally {
+        let mut out = Tally::new();
+        let traded: Vec<bool> = (0..f.j.cells.len()).map(|cell| !blank(f, cell) && (matches(metric.from, f.class(cell).code) || matches(metric.to, f.class(cell).code))).collect();
+        let mut read: BTreeMap<usize, bool> = BTreeMap::new();
+        for at in 0..f.order.len() {
+            if !now.during(at) || !f.entry(at).moves.iter().any(|m| traded[m.from as usize] || traded[m.to as usize]) { continue; }
+            if !f.alone(at) && read.insert(f.chain(at), true).is_some() { continue; }
+            let mut left: BTreeMap<usize, i128> = BTreeMap::new();
+            for link in f.links(at) {
+                if !now.during(link) { continue; }
+                let e = f.entry(link);
+                for m in &e.moves {
+                    if !subject.owns(f, e, m) { continue; }
+                    for (cell, delta) in ends(m) { if traded[cell] { *left.entry(cell).or_insert(0) += natural(f.class(cell).element, delta); } }
+                }
+            }
+            if !left.values().any(|units| *units > 0) { continue; }
+            out.amount += 1;
+            out.trail.add(at, 1, f.refs);
+        }
+        out
+    }
+}
+
 pub fn rows(f: &Frame, now: &View) -> R<Vec<J>> {
     let subjects = subjects(f, now)?;
     let mut tallies: Vec<Tally> = Vec::new();
-    for _ in 0..METRICS.len() * subjects.len() { tallies.push(Tally { amount: 0, trail: Trail::new(), lots: BTreeMap::new() }); }
+    for metric in &METRICS { for subject in &subjects { tallies.push(if metric.sum == Sum::Trades { Tally::trades(f, now, metric, subject) } else { Tally::new() }); } }
     for at in 0..f.order.len() {
         if !now.during(at) { continue; }
         let e = f.entry(at);
         for (i, metric) in METRICS.iter().enumerate() {
+            if metric.sum == Sum::Trades { continue; }
             for (k, subject) in subjects.iter().enumerate() {
                 let row = &mut tallies[i * subjects.len() + k];
                 let mut change = 0i128;
-                let mut counted = 0i128;
                 for m in &e.moves {
                     let sign = metric.fits(f, m) as i128 - metric.undone(f, m) as i128;
                     if sign == 0 || !subject.owns(f, e, m) { continue; }
-                    match metric.sum {
-                        Sum::Entries => counted = sign,
-                        Sum::Amounts => change += sign * m.amount as i128,
-                        Sum::Lots => {
-                            let lot = f.cell(m.from as usize).at.lot.or(f.cell(m.to as usize).at.lot);
-                            if !f.text(lot).starts_with(metric.lot) { continue; }
-                            let had = row.lots.get(&lot).copied().unwrap_or(0);
-                            let next = had + sign * m.amount as i128;
-                            counted += (next > 0) as i128 - (had > 0) as i128;
-                            row.lots.insert(lot, next);
-                        }
+                    if metric.sum == Sum::Amounts {
+                        change += sign * m.amount as i128;
+                        continue;
                     }
+                    let lot = f.cell(m.from as usize).at.lot.or(f.cell(m.to as usize).at.lot);
+                    if !f.text(lot).starts_with(metric.lot) { continue; }
+                    let had = row.lots.get(&lot).copied().unwrap_or(0);
+                    let next = had + sign * m.amount as i128;
+                    change += (next > 0) as i128 - (had > 0) as i128;
+                    row.lots.insert(lot, next);
                 }
-                row.amount += change + counted;
-                row.trail.add(at, change + counted, f.refs);
+                row.amount += change;
+                row.trail.add(at, change, f.refs);
             }
         }
     }

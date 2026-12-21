@@ -24,7 +24,7 @@ pub struct Frame<'a> {
     chains: Vec<u32>,
     later: BTreeMap<u32, Vec<u32>>,
     proven: Vec<bool>,
-    friendly: Vec<bool>,
+    related: Vec<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,7 +69,7 @@ impl<'a> Frame<'a> {
         }
         let parties = p.parties.iter().map(|x| (x.id.as_str(), x.kind.as_str())).collect();
         let heads = CHART.iter().map(|c| first(c)).collect();
-        let mut frame = Frame { j, p, refs, rows, order, rank: ranks(j), uses, parties, heads, chains: Vec::new(), later: BTreeMap::new(), proven: Vec::new(), friendly: Vec::new() };
+        let mut frame = Frame { j, p, refs, rows, order, rank: ranks(j), uses, parties, heads, chains: Vec::new(), later: BTreeMap::new(), proven: Vec::new(), related: Vec::new() };
         frame.link();
         frame
     }
@@ -88,8 +88,8 @@ impl<'a> Frame<'a> {
             let e = self.entry(at);
             if stage(e, &self.p.period) != Stage::Hidden && e.evidence.iter().any(|x| record(*x)) { proven[chains[at] as usize] = true; }
         }
-        let aided: Vec<bool> = (0..self.j.cells.len()).map(|cell| earning(self.class(cell)) && self.dealing(cell) == RELATED).collect();
-        self.friendly = (0..self.order.len()).map(|at| self.entry(at).moves.iter().any(|m| aided[m.from as usize] || aided[m.to as usize])).collect();
+        let tied: Vec<bool> = (0..self.j.cells.len()).map(|cell| earning(self.class(cell)) && self.dealing(cell) == RELATED).collect();
+        self.related = (0..self.order.len()).map(|at| self.entry(at).moves.iter().any(|m| tied[m.from as usize] || tied[m.to as usize])).collect();
         self.proven = proven;
         self.chains = chains;
     }
@@ -100,7 +100,26 @@ impl<'a> Frame<'a> {
 
     pub fn bare(&self, at: usize) -> bool { !self.proven[self.chain(at)] }
 
-    pub fn friendly(&self, at: usize) -> bool { self.friendly[at] }
+    pub fn related(&self, at: usize) -> bool { self.related[at] }
+
+    pub fn links(&self, at: usize) -> Vec<usize> {
+        let start = self.chains[at];
+        let rest = match self.later.get(&start) { Some(rest) => rest.as_slice(), None => &[] };
+        std::iter::once(start).chain(rest.iter().copied()).map(|x| x as usize).collect()
+    }
+
+    pub fn dealt(&self, links: &[usize], kind: &str) -> Vec<Sym> {
+        let mut left: BTreeMap<usize, i128> = BTreeMap::new();
+        for at in links {
+            for m in &self.entry(*at).moves {
+                for (cell, delta) in ends(m) { if earning(self.class(cell)) && self.dealing(cell) == kind { *left.entry(cell).or_insert(0) += delta; } }
+            }
+        }
+        let mut parties: Vec<Sym> = left.into_iter().filter(|x| x.1 != 0).map(|x| self.cell(x.0).at.party).collect();
+        parties.sort_by_key(|party| self.rank(*party));
+        parties.dedup();
+        parties
+    }
 
     pub fn undone(&self, start: usize, seen: impl Fn(usize) -> bool) -> bool {
         let rest = match self.later.get(&(start as u32)) { Some(rest) => rest, None => return false };

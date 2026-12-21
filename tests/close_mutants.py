@@ -1,0 +1,110 @@
+"""Plant one mistake at a time in gaiap close and see it caught: python3 tests/close_mutants.py --build COMMAND --run COMMAND [--folder DIR] [--only WORDS]"""
+
+import argparse
+import json
+import pathlib
+import shlex
+import shutil
+import subprocess
+import sys
+
+from close import CASES, ROOT, find, holds, policy_of, told
+
+HAND = "a number worked out by hand"
+MUTANTS = (
+    ("a contra account with the wrong sign", "lines", "if f.class(*cell).contra { sum += view.closing(*cell); }", "if f.class(*cell).contra { sum -= view.closing(*cell); }",
+     "losses", "contra-reduces-its-line"),
+    ("a cell dropped from the detail", "lines", "if live { cells.push(*cell); }", "if live && cell % 3 != 0 { cells.push(*cell); }", "station", "position-equals-detail"),
+    ("a cell dropped from its line", "lines", "if !elements.contains(&class.element) { continue; }", "if !elements.contains(&class.element) || cell == 1 { continue; }", "station", "lines-equal-trial"),
+    ("a move counted twice", "view", "view.credits[from] += amount;\n                        view.debits[to] += amount;",
+     "view.credits[from] += 2 * amount;\n                        view.debits[to] += 2 * amount;", "station", "every-move-counted-once"),
+    ("an entry nobody knew yet", "frame", "if past(e.admitted, p.known) || past(e.effective, p.to) { return Stage::Hidden; }", "if past(e.effective, p.to) { return Stage::Hidden; }",
+     "late-receipt", "every-move-counted-once"),
+    ("the opening moment counted in the period", "frame", "if t <= p.from { Stage::Before }", "if t < p.from { Stage::Before }", "station", "every-move-counted-once"),
+    ("cash between own places called a receipt", "view", "bump(&mut self.moved, to, amount);",
+     "self.book(f, at, Leg { own: to, other: from, signed: amount, undo: false, basis: m.basis });", "promises", "own-transfers-cancel"),
+    ("unexplained cash called earnings", "equity", "(Element::Equity, _) => Some(7),", "(Element::Equity, _) => Some(RESULT),", "late-receipt", "result-explains-net-assets"),
+    ("receipts and payments nobody can explain netted", "notes", "sums[if f.open(first.from as usize) { 0 } else { 1 }];\n            let amount = m.amount as i128;",
+     "sums[0];\n            let amount = if f.open(first.from as usize) { m.amount as i128 } else { -(m.amount as i128) };", "rise-and-fall", "open-items-equal-unidentified"),
+    ("a cost sent to no purpose", "cuts", "for at in all {", "for at in all.iter().take(1) {", "faction", "parts-add-up-to-their-parents"),
+    ("a friend counted among the independent", "frame", "self.parties.get(self.text(id)).copied().unwrap_or(UNKNOWN) }",
+     "self.parties.get(self.text(id)).copied().map(|kind| if kind == RELATED { \"independent\" } else { kind }).unwrap_or(UNKNOWN) }", "friends", "payers-equal-detail"),
+    ("doubts judged one by one only", "doubts", "while at < rest.len() && verdict.turned(total.low(), total.high()) {", "while at > rest.len() && verdict.turned(total.low(), total.high()) {",
+     "strangers", "small-doubts-turn-nothing"),
+    ("an amount equal to the limit called large", "doubts", "Some(a) => a > limit, None => true", "Some(a) => a >= limit, None => true", "rise-and-fall", "doubts-explain-verdicts"),
+    ("a stale price used", "values", "if self.stale { 0 } else { self.quote.depth.unwrap_or(0) as i128 }", "self.quote.depth.unwrap_or(0) as i128", "losses", "prices-face-the-stock"),
+    ("a transfer of shares called an issue", "holders", "{ issues[i].transferred += amount; }", "{ issues[i].issued += amount; }", "capital", "registers-agree"),
+    ("the prior report read with later knowledge", "statement", "let then = View::new(f, last)?;", "let then = View::new(f, Period { from: last.from, to: last.to, known: now.known })?;",
+     "better-week", HAND),
+    ("goods held for others called returned twice", "goods", "(\"returned\", big(view.credits[cell]))", "(\"returned\", big(2 * view.credits[cell]))", "freight", "custody-rolls-forward"),
+    ("goods moved between own places called used", "goods", "self.piles[a].roll(blank(f, from)).moved -= amount;", "", "faction", "own-transfers-cancel"),
+    ("a sale counted again when its buyer is corrected", "public", "metric.fits(f, m) as i128 - metric.undone(f, m) as i128", "metric.fits(f, m) as i128", "friends", "public-totals-equal-trial"),
+    ("a deal read without its correction", "view", "f.links(at).into_iter().filter(|x| self.visible(*x)).collect()", "vec![at]", "friends", HAND),
+    ("the largest entries left out of the list", "frame", "[(\"count\", big(self.total())), (\"entries\", J::Arr(ids))]", "[(\"count\", big(self.total() + 1)), (\"entries\", J::Arr(ids))]",
+     "station", "listed-entries-match-counts"),
+    ("a count taken from the books", "counts", "row.last = Some(Count { time: now.time, seen,", "row.last = Some(Count { time: now.time, seen: after,", "stocktake", HAND),
+    ("a one-time item that repeats", "habit", "filter(|amount| **amount != 0).count() > 1", "filter(|amount| **amount != 0).count() > 0", "month", HAND),
+    ("an identified receipt that keeps its old basis", "lines", "line.amount.shift(f, at, r.basis, m.basis, natural(line.class.element, signed));", "", "late-receipt", HAND),
+    ("an age counted from the first move", "open", "for (at, delta) in lane.iter().rev() {", "for (at, delta) in lane.iter() {", "promises", HAND))
+
+
+def arrange(folder):
+    if folder.exists():
+        shutil.rmtree(folder)
+    shutil.copytree(ROOT, folder, ignore=shutil.ignore_patterns(".git", "__pycache__", "build"))
+    subprocess.run(["git", "init", "-q", folder], check=True)
+
+
+def statements(run, folder, example):
+    for path, expect in told(False):
+        if path.parent.name == example:
+            inside = folder / path.parent.relative_to(ROOT)
+            done = subprocess.run([*run, "close", inside / expect["journal"], inside / policy_of(path).name], capture_output=True, text=True, cwd=folder)
+            assert done.returncode == 0, done.stderr
+            yield json.loads(done.stdout), expect["values"]
+
+
+def caught(run, folder, example, by):
+    for doc, values in statements(run, folder, example):
+        if by == HAND and any(find(doc, key) != value for key, value in values.items()):
+            return True
+        if by != HAND and not holds(doc)[by] and doc["status"] == "provisional":
+            return True
+    return False
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", required=True)
+    parser.add_argument("--run", required=True)
+    parser.add_argument("--folder", type=pathlib.Path, default=ROOT / "build" / "close-mutants")
+    parser.add_argument("--only", default="")
+    args = parser.parse_args()
+    folder, run = args.folder.resolve(), shlex.split(args.run)
+    arrange(folder)
+    build = lambda: subprocess.run(shlex.split(args.build), cwd=folder, capture_output=True, text=True)
+    done = build()
+    assert done.returncode == 0, done.stderr
+    missed = []
+    for name, module, old, new, example, by in MUTANTS:
+        if args.only not in name:
+            continue
+        path = folder / "crates" / "close" / "src" / f"{module}.rt"
+        text = path.read_text()
+        assert text.count(old) == 1, f"{name}: {module}.rt holds the text {text.count(old)} times"
+        path.write_text(text.replace(old, new))
+        done = build()
+        assert done.returncode == 0, f"{name}: {(done.stdout + done.stderr)[-1500:]}"
+        found = caught(run, folder, example, by)
+        print(f"{'caught' if found else 'MISSED'}: {name}, by {by} in {example}", flush=True)
+        path.write_text(text)
+        missed += [] if found else [name]
+    done = build()
+    assert done.returncode == 0, done.stderr
+    clean = [name for name, _, _, _, example, by in MUTANTS if args.only in name and caught(run, folder, example, by)]
+    assert not clean, f"caught without a mistake: {clean}"
+    sys.exit(f"{len(missed)} mistakes were missed" if missed else 0)
+
+
+if __name__ == "__main__":
+    main()

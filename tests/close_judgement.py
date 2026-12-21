@@ -285,18 +285,17 @@ class Judged(Lists, Close):
         return out
 
     def stranger_doubts(self):
-        groups = {}
-        names = {c.party for e in self.now.during for m in e.moves for c in (m.a, m.b) if earning(c) and self.dealing(c) == "unknown"}
-        for party in names:
-            kept = []
-            for chain in self.chains.values():
-                deals = [e for e in chain if e in self.now.during and e.touches(lambda c: earning(c) and c.party == party and self.dealing(c) == "unknown")]
-                if self.changes([p for p in self.posts_of(deals) if earning(p[0])]):
-                    kept += deals
-            posts = [p for p in self.posts_of(kept) if earning(p[0])]
+        groups, kept = {}, collections.defaultdict(list)
+        for deal in self.deals(self.now).values():
+            mine = [e for e in deal if e in self.now.during]
+            if self.changes([p for p in self.posts_of(mine) if earning(p[0])]):
+                for party in self.dealt(mine, "unknown"):
+                    kept[party] += mine
+        for party, entries in kept.items():
+            posts = [p for p in self.posts_of(entries) if earning(p[0])]
             if self.changes(posts):
                 groups[party] = Doubt("unknown-party", party=party)
-                self.spread(groups[party], posts, -1, kept)
+                self.spread(groups[party], posts, -1, entries)
         return self.valued(groups)
 
     def dearest(self, item, units):

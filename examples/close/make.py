@@ -397,21 +397,23 @@ def month():
     books = [
         entry("open", "open", 0, cash(20000)),
         simple("grant-1", "grant", 3, 1000, grant, purse, party="vega"), simple("fuel-1", "burn", 4, 500, purse, fuel),
-        simple("theft-2", "lose", 10, 300, purse, "expense:loss"),
+        simple("theft-2", "lose", 10, 300, purse, "expense:loss"), simple("pump-2", "repair", 11, 200, purse, "expense:upkeep"),
         simple("grant-3", "grant", 17, 1000, grant, purse, party="vega"), simple("fuel-3", "burn", 18, 700, purse, fuel),
         simple("order-4", "order", 22, 15000, purse, "asset:advance", lot="order-1", party="kestrel"), simple("fuel-4", "burn", 23, 800, purse, fuel),
         simple("grant-4", "grant", 24, 1000, grant, purse, party="vega"),
         simple("back-4", "cancel", 25, 15000, "asset:advance", purse, lot="order-1", party="kestrel"),
-        simple("visit-4", "serve", 26, 6000, "revenue:service", purse, party="guests"), count("count-cash", 28, 26700, "cr", "treasury")]
+        simple("visit-4", "serve", 26, 6000, "revenue:service", purse, party="guests"), simple("pump-4", "repair", 27, 400, purse, "expense:upkeep"),
+        count("count-cash", 28, 26100, "cr", "treasury")]
     rules = policy(28 * DAY, start=21 * DAY, materiality="200", places=PLACES, parties=PARTIES)
     expect = {
         "status": "closed",
         "performance/grants/repeats": True, "performance/grants/repeatsBy": "history", "performance/grants/before/0": 1000, "performance/grants/before/1": 0,
         "performance/grants/before/2": 1000, "performance/services/repeats": False, "performance/services/before/2": 0, "performance/fuel/repeats": True,
         "performance/fuel/before/0": 500, "performance/fuel/before/2": 700, "performance/casualties/amount": None,
-        "result/net": 6200, "result/repeatable": 200, "result/once": 6000, "verdicts/repeats/value": 200, "verdicts/repeats/answer": "yes",
-        "position/cash/opening": 20500, "position/cash/closing": 26700, "liquidity/lowest/amount": 4700, "liquidity/lowest/atMs": 23 * DAY,
-        "funds/free|treasury|-/lowest/amount": 4700, "cash/operating|advances/amount": 0, "cash/operating|advances/in": 15000, "cash/operating|advances/out": 15000}
+        "performance/upkeep/before/0": 0, "performance/upkeep/before/1": 200, "performance/upkeep/before/2": 0, "performance/upkeep/repeats": False,
+        "result/net": 5800, "result/repeatable": 200, "result/once": 5600, "verdicts/repeats/value": 200, "verdicts/repeats/answer": "yes",
+        "position/cash/opening": 20300, "position/cash/closing": 26100, "liquidity/lowest/amount": 4500, "liquidity/lowest/atMs": 23 * DAY,
+        "funds/free|treasury|-/lowest/amount": 4500, "cash/operating|advances/amount": 0, "cash/operating|advances/in": 15000, "cash/operating|advances/out": 15000}
     return [("", books, rules, expect)]
 
 
@@ -465,6 +467,7 @@ def promises():
         entry("lend", "lend", DAY, [mv(8000, "cr", purse, "asset:lent"), mv(9 * DAY, "clock", "memo:contra", "memo:due")], lot="loan-9", party="vega"),
         entry("done", "serve", 2 * DAY, [mv(3000, "cr", "revenue:service", "asset:receivable", "agreed")], place="aurora", lot="job-3", party="vega"),
         entry("order", "order", 3 * DAY, [mv(2000, "cr", purse, "asset:advance")], lot="order-7", party="kestrel"),
+        entry("done-more", "serve", 4 * DAY, [mv(1500, "cr", "revenue:service", "asset:receivable", "agreed")], place="aurora", lot="job-3", party="vega"),
         entry("build", "build", 4 * DAY, [mv(4000, "cr", purse, "asset:wip"), mv(1, "count", "memo:contra", "memo:open:build")], place="aurora", lot="build-2", purpose="dock"),
         entry("forward", "promise", 5 * DAY, [mv(900, "cr", "memo:contra", "memo:promised", "agreed")], lot="sale-5", party="vega"),
         entry("claim", "claim", 5 * DAY, [mv(2500, "cr", "memo:contra", "memo:claimed", "agreed")], lot="ship:lamp-1", party="kestrel"),
@@ -477,10 +480,10 @@ def promises():
     rules = policy(20 * DAY, start=10 * DAY, places=PLACES, parties=PARTIES, purposes=[purpose("dock", level="project", aim="build")])
     ours, still = "open/owed-to-us|", "doubts/sits-still|"
     expect = {
-        "status": "provisional", "result/net": -500, "equity/opening/amount": 51800, "equity/closing/amount": 51300,
+        "status": "provisional", "result/net": -500, "equity/opening/amount": 53300, "equity/closing/amount": 52800,
         ours + "loans|loan-9|vega/amount": 8000, ours + "loans|loan-9|vega/sinceMs": DAY, ours + "loans|loan-9|vega/dueMs": 9 * DAY,
         ours + "loans|loan-9|vega/idleMs": 11 * DAY, ours + "loans|loan-9|vega/past": True,
-        ours + "receivables|job-3|vega/amount": 2000, ours + "receivables|job-3|vega/sinceMs": 2 * DAY, ours + "receivables|job-3|vega/evidenceMs": 15 * DAY,
+        ours + "receivables|job-3|vega/amount": 3500, "ageing/owed-to-us|receivables|cr/ages/month": 3500, ours + "receivables|job-3|vega/sinceMs": 2 * DAY, ours + "receivables|job-3|vega/evidenceMs": 15 * DAY,
         ours + "receivables|job-3|vega/idleMs": 5 * DAY, ours + "receivables|job-3|vega/past": False,
         ours + "advances|order-7|kestrel/evidenceMs": 3 * DAY, ours + "advances|order-7|kestrel/idleMs": 17 * DAY, ours + "advances|order-7|kestrel/past": True,
         "open/allowance|receivables|order-7|kestrel/amount": 500, "open/tied-up|restricted|bid-1|vega/past": False,
@@ -613,9 +616,13 @@ def losses():
         entry("write-down", "judge", 5 * DAY, [mv(300, "cr", "asset:writedown item=relic", "expense:impairment item=relic", "estimated")], place="aurora"),
         count("count-cash", 6, 7300, "cr", "treasury"), count("count-relic", 6, 3, "item:relic", "aurora")]
     rules = policy(7 * DAY, places=PLACES, parties=PARTIES, purposes=[purpose("borealis-run", level="order", aim="move")],
-                   uses=[{"item": "relic", "place": None, "designation": "sale"}])
+                   uses=[{"item": "relic", "place": None, "designation": "sale"}],
+                   quotes=[quote("relic", "aurora", "bid", 200, 5, 7), quote("relic", "borealis", "bid", 320, 5, 5)])
     expect = {
         "status": "closed",
+        "values/relic/bids/0/place": "borealis", "values/relic/bids/0/stale": True, "values/relic/bids/0/used": 0, "values/relic/bids/1/used": 3,
+        "values/relic/proceeds": 600, "values/relic/forSaleCost": 600, "values/relic/covered": 3, "values/relic/untested": 0, "values/relic/impairment": 0,
+        "notes/stale-price|bid/count": 1,
         "position/plant/closing": 0, "position/plant/opening": 30000, "position/receivables/closing": 2400, "position/receivables/gross": 3000,
         "position/receivables/contra": -600, "position/stock/closing": 600, "position/stock/gross": 900, "position/stock/contra": -300,
         "performance/services/amount": 3000, "performance/depreciation/amount": 2000, "performance/casualties/amount": 28500,
@@ -766,7 +773,11 @@ def friends():
     books = [entry("open", "open", 0, cash(10000) + stock("water", 10, 2000, "aurora")),
              entry("favour", "sell", DAY, [mv(2000, "cr", "revenue:goods item=water", "asset:cash place=treasury"),
                                            mv(600, "cr", "asset:stock item=water", "expense:goods item=water", "allocated"), mv(3, "item:water", "held:free", "out:sold")],
-                   place="aurora", party="lantern-works"),
+                   place="aurora", party="vega"),
+             entry("favour/r2", "sell", DAY, [
+                 mv(2000, "cr", "revenue:goods item=water party=lantern-works", "revenue:goods item=water party=vega"),
+                 mv(600, "cr", "expense:goods item=water party=vega", "expense:goods item=water party=lantern-works", "allocated"),
+                 mv(3, "item:water", "out:sold party=vega", "out:sold party=lantern-works")], known=2 * DAY, corrects="favour", revision=2, place="aurora"),
              entry("grant", "grant", 2 * DAY, [mv(500, "cr", "revenue:grant party=reserve", "asset:cash place=treasury")]),
              entry("burn", "burn", 3 * DAY, [mv(700, "cr", "asset:cash place=treasury", "expense:fuel")]),
              count("count-cash", 4, 11800, "cr", "treasury"), count("count-water", 4, 7, "item:water", "aurora")]
@@ -776,7 +787,9 @@ def friends():
         "status": "closed", "result/net": 2000 - 600 + 500 - 700, "result/repeatable": 1200 - 500, "result/once": 500, "result/withoutFriends": 1200 - 2000 + 600,
         "result/paidBy/related": 2000, "result/paidBy/authority": 500, "result/paidBy/independent": 0, "performance/sales/related": 2000,
         "verdicts/earned/answer": "yes", "verdicts/repeats/answer": "yes", "verdicts/without-friends/value": -200, "verdicts/without-friends/answer": "no",
-        "notes/related-party|related|-|lantern-works/revenue": 2000, "parties/lantern-works/revenue": 2000, "parties/lantern-works/net": 2000 - 600, "parties/lantern-works/kind": "related"}
+        "notes/related-party|related|-|lantern-works/revenue": 2000, "parties/lantern-works/revenue": 2000, "parties/lantern-works/net": 2000 - 600, "parties/lantern-works/kind": "related",
+        "parties/vega/revenue": 0, "parties/vega/net": 0, "resources/water|aurora/out/sold": 3, "public/credits_earned|faction:lantern/amount": 2000,
+        "public/exchange_credits_earned|faction:lantern/amount": 2000, "public/trades_completed|faction:lantern/amount": 1}
     return [("", books, rules, expect)]
 
 

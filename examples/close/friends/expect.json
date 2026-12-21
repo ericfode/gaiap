@@ -17,6 +17,12 @@
   "notes/related-party|related|-|lantern-works/revenue": "2000",
   "parties/lantern-works/revenue": "2000",
   "parties/lantern-works/net": "1400",
-  "parties/lantern-works/kind": "related"
+  "parties/lantern-works/kind": "related",
+  "parties/vega/revenue": "0",
+  "parties/vega/net": "0",
+  "resources/water|aurora/out/sold": "3",
+  "public/credits_earned|faction:lantern/amount": "2000",
+  "public/exchange_credits_earned|faction:lantern/amount": "2000",
+  "public/trades_completed|faction:lantern/amount": "1"
  }
 }

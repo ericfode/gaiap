@@ -3,7 +3,7 @@ use ledger::chart::Activity;
 use ledger::model::{Basis, Move};
 use ledger::policy::Period;
 use wire::R;
-use crate::frame::{Amount, Frame, Stage, earning, stage};
+use crate::frame::{Amount, Frame, RELATED, Stage, earning, stage};
 use crate::habit::Habits;
 
 pub struct View {
@@ -20,6 +20,7 @@ pub struct View {
     pub by_other: BTreeMap<usize, Flow>,
     pub habits: Habits,
     pub aided: i128,
+    friendly: Vec<bool>,
 }
 
 pub struct Flow {
@@ -43,7 +44,8 @@ impl View {
         for at in 0..f.order.len() { stages.push(stage(f.entry(at), &period)); }
         let mut view = View { period, stages, opening: vec![0; size], debits: vec![0; size], credits: vec![0; size],
             through: BTreeMap::new(), received: BTreeMap::new(), paid: BTreeMap::new(), moved: BTreeMap::new(),
-            by_line: BTreeMap::new(), by_other: BTreeMap::new(), habits: Habits::new(&period), aided: 0 };
+            by_line: BTreeMap::new(), by_other: BTreeMap::new(), habits: Habits::new(&period), aided: 0, friendly: vec![false; f.order.len()] };
+        view.befriend(f);
         for at in 0..f.order.len() {
             if view.visible(at) { view.habits.note(f, at); }
             for m in &f.entry(at).moves {
@@ -56,7 +58,7 @@ impl View {
                     Stage::During => {
                         view.credits[from] += amount;
                         view.debits[to] += amount;
-                        if f.friendly(at) { view.aided += earned(f, from) * amount - earned(f, to) * amount; }
+                        if view.friendly(at) { view.aided += earned(f, from) * amount - earned(f, to) * amount; }
                         view.trace_cash(f, at, m)?;
                     }
                     _ => {}
@@ -65,6 +67,17 @@ impl View {
         }
         Ok(view)
     }
+
+    fn befriend(&mut self, f: &Frame) {
+        for at in 0..f.order.len() {
+            if !f.related(at) || self.stages[at] == Stage::Hidden { continue; }
+            let links: Vec<usize> = if self.visible(at) { f.links(at).into_iter().filter(|x| self.visible(*x)).collect() } else { vec![at] };
+            if f.dealt(&links, RELATED).is_empty() { continue; }
+            for x in links { self.friendly[x] = true; }
+        }
+    }
+
+    pub fn friendly(&self, at: usize) -> bool { self.friendly[at] }
 
     pub fn closing(&self, cell: usize) -> i128 { self.opening[cell] + self.debits[cell] - self.credits[cell] }
 
