@@ -6,7 +6,8 @@ use Rattle.digest.crate.given as given
 from Rattle.digest.crate.given use
     sha256-padding-given, sha256-rounds-given, sha256-schedule-given, sha256-sha256-given
 from Rattle.digest.specs use
-    constants, digested, entry_bytes, extended, initial, joined_up, number_bytes, padded, padding, rounds, words
+    ShownSized, SlotsSized, constants, digested, entry_bytes, extended, hashes_of, initial, joined_up, number_bytes,
+    opened_of, padded, padding, rounds, words
 from native.List use drop, length, replicate, take
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
@@ -66,4 +67,16 @@ abbrev pub record-entry {𝓁} : given.record-entry-given {𝓁, _}
 record-entry = record {
   loop-slot = λ now. now.input ++ joined_up now.slot-iterator
     ≡ entry_bytes now.args.moves now.args.evidence now.slots.now;
+}
+
+abbrev pub shown-leaf {𝓁} : given.shown-leaf-given {𝓁, _}
+shown-leaf = record {
+  loop-slot = λ now. (now.hashes ++ hashes_of now.slot-iterator ≡ hashes_of now.slots.now)
+    × (SlotsSized now.slot-iterator → SlotsSized now.slots.now);
+}
+
+abbrev pub shown-shown {𝓁} : given.shown-shown-given {𝓁, _}
+shown-shown = record {
+  loop-one = λ now. (now.opened ++ opened_of now.one-iterator ≡ opened_of now.entries.now)
+    × (ShownSized now.one-iterator → ShownSized now.entries.now);
 }

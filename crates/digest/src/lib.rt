@@ -3,4 +3,5 @@
 
 pub mod record;
 pub mod sha256;
+pub mod shown;
 pub mod tree;

@@ -20,7 +20,7 @@ from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
 from std.Option use some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-tail_same : {x y : ℕ} {one other : List ℕ} → x ∷ one ≡ y ∷ other → (x ≡ y) × (one ≡ other)
+pub tail_same : {x y : ℕ} {one other : List ℕ} → x ∷ one ≡ y ∷ other → (x ≡ y) × (one ≡ other)
 tail_same same = (cc, cc)
 
 field_only : (result salt value : List ℕ) → length salt ≡ 16 → result ≡ sha256 (field_bytes salt value) →
@@ -39,15 +39,22 @@ same_slots (slot ∷ slots) (other ∷ others) sized settled same =
     let parts = split_same slot other (sized.0 ∙ sym settled.0) same in
     ap (λ list. list ∷ slots) parts.0 ∙ ap (λ list. other ∷ list) (same_slots slots others sized.1 settled.1 parts.1)
 
-entry_only : (result : List ℕ) (moves evidence : ℕ) (slots : List (List ℕ)) → moves < 2 ^ 32 → evidence < 2 ^ 32 →
-    HashSized slots → result ≡ sha256 (entry_bytes moves evidence slots) → OnlyEntry result moves evidence slots
-entry_only result moves evidence slots few known sized is steps notes others small other settled same clear =
+pub entry_parts : (moves evidence : ℕ) (slots : List (List ℕ)) (steps notes : ℕ) (others : List (List ℕ)) →
+    moves < 2 ^ 32 → evidence < 2 ^ 32 → HashSized slots → steps < 2 ^ 32 → notes < 2 ^ 32 → HashSized others →
+    entry_bytes moves evidence slots ≡ entry_bytes steps notes others →
+    (moves ≡ steps) × (evidence ≡ notes) × (slots ≡ others)
+entry_parts moves evidence slots steps notes others few known sized small other settled same =
     let front = split_same (big_endian 4 moves) (big_endian 4 steps)
-        (big_endian_size 4 moves ∙ sym (big_endian_size 4 steps)) (tail_same (clear (sym is ∙ same))).1 in
+        (big_endian_size 4 moves ∙ sym (big_endian_size 4 steps)) (tail_same same).1 in
     let back = split_same (big_endian 4 evidence) (big_endian 4 notes)
         (big_endian_size 4 evidence ∙ sym (big_endian_size 4 notes)) front.1 in
     (same_number 4 moves steps few small front.0, same_number 4 evidence notes known other back.0,
         same_slots slots others sized settled back.1)
+
+entry_only : (result : List ℕ) (moves evidence : ℕ) (slots : List (List ℕ)) → moves < 2 ^ 32 → evidence < 2 ^ 32 →
+    HashSized slots → result ≡ sha256 (entry_bytes moves evidence slots) → OnlyEntry result moves evidence slots
+entry_only result moves evidence slots few known sized is steps notes others small other settled same clear =
+    entry_parts moves evidence slots steps notes others few known sized small other settled (clear (sym is ∙ same))
 
 posting_only : (result salt : List ℕ) (entry step side : ℕ) (sums : List ℕ) →
     length salt ≡ 16 → entry < 2 ^ 64 → step < 2 ^ 32 → length sums ≡ 5 → all_fit sums ≡ true →

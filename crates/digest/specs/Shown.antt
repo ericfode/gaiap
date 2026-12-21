@@ -1,0 +1,118 @@
+from Prim.Native.Nat use ℕ, ◌*◌, ◌<◌, ◌^◌
+from Rattle.digest.specs.Claims use Apart, HashedBuilding, HashedReading
+from Rattle.digest.specs.Records use entry_bytes, field_bytes
+from Rattle.digest.specs.Sha256 use sha256
+from Rattle.digest.specs.Tree use Node, Opened, root, shape
+from Rattle.digest.types use Open, Shut, shown-Shown, shown-Slot
+from native.List use get_elem?, length
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use some
+from std.Path use ◌≡◌
+
+abbrev pub Slot : Type 0
+Slot = shown-Slot
+
+abbrev pub Shown : Type 0
+Shown = shown-Shown
+
+abbrev pub Field : Type 0
+Field = List ℕ × List ℕ
+
+pub record Kept : Type 0 where
+  pub moves : ℕ
+  pub evidence : ℕ
+  pub fields : List Field
+
+abbrev pub slot_hash : Slot → List ℕ
+slot_hash (Shut hash) = hash
+slot_hash (Open salt value) = sha256 (field_bytes salt value)
+
+abbrev pub hashes_of : List Slot → List (List ℕ)
+hashes_of [] = []
+hashes_of (slot ∷ slots) = slot_hash slot ∷ hashes_of slots
+
+abbrev pub kept_hashes : List Field → List (List ℕ)
+kept_hashes [] = []
+kept_hashes ((salt, value) ∷ fields) = sha256 (field_bytes salt value) ∷ kept_hashes fields
+
+abbrev pub leaf_of : (moves evidence : ℕ) → List (List ℕ) → Node
+leaf_of moves evidence hashes =
+    record { hash = sha256 (entry_bytes moves evidence hashes); sums = [ 1, 2 * moves, 0, 0, 0 ] }
+
+abbrev pub opened_of : List Shown → List Opened
+opened_of [] = []
+opened_of (one ∷ rest) =
+    record { at = one.at; node = leaf_of one.moves one.evidence (hashes_of one.slots) } ∷ opened_of rest
+
+abbrev pub leaves_of : List Kept → List Node
+leaves_of [] = []
+leaves_of (one ∷ rest) = leaf_of one.moves one.evidence (kept_hashes one.fields) ∷ leaves_of rest
+
+abbrev pub SlotSized : Slot → Type 0
+SlotSized (Shut hash) = length hash ≡ 32
+SlotSized (Open salt _) = length salt ≡ 16
+
+abbrev pub SlotsSized : List Slot → Type 0
+SlotsSized [] = Unit {0}
+SlotsSized (slot ∷ slots) = SlotSized slot × SlotsSized slots
+
+abbrev pub ShownSized : List Shown → Type 0
+ShownSized [] = Unit {0}
+ShownSized (one ∷ rest) = SlotsSized one.slots × ShownSized rest
+
+abbrev pub Salted : List Field → Type 0
+Salted [] = Unit {0}
+Salted (field ∷ fields) = (length field.0 ≡ 16) × Salted fields
+
+abbrev pub Proper : List Kept → Type 0
+Proper [] = Unit {0}
+Proper (one ∷ rest) = ((one.moves < 2 ^ 32) × (one.evidence < 2 ^ 32) × Salted one.fields) × Proper rest
+
+abbrev pub HashedFields : List Field → List ℕ → Type 0
+HashedFields [] _ = ⊥
+HashedFields (field ∷ fields) input = (input ≡ field_bytes field.0 field.1) ⊎ HashedFields fields input
+
+abbrev pub HashedKeeping : List Kept → List ℕ → Type 0
+HashedKeeping [] _ = ⊥
+HashedKeeping (one ∷ rest) input =
+    (input ≡ entry_bytes one.moves one.evidence (kept_hashes one.fields)) ⊎ HashedFields one.fields input
+    ⊎ HashedKeeping rest input
+
+abbrev pub HashedSealing : List Kept → List ℕ → Type 0
+HashedSealing book input = HashedBuilding (shape (length book)) (leaves_of book) input ⊎ HashedKeeping book input
+
+abbrev pub HashedSlots : List Slot → List ℕ → Type 0
+HashedSlots [] _ = ⊥
+HashedSlots (Shut _ ∷ slots) input = HashedSlots slots input
+HashedSlots (Open salt value ∷ slots) input = (input ≡ field_bytes salt value) ⊎ HashedSlots slots input
+
+abbrev pub HashedShowing : List Shown → List ℕ → Type 0
+HashedShowing [] _ = ⊥
+HashedShowing (one ∷ rest) input =
+    (input ≡ entry_bytes one.moves one.evidence (hashes_of one.slots)) ⊎ HashedSlots one.slots input
+    ⊎ HashedShowing rest input
+
+abbrev pub HashedChecking : ℕ → List Shown → List Node → List ℕ → Type 0
+HashedChecking count entries shut input =
+    HashedReading (shape count) 0 (opened_of entries) shut input ⊎ HashedShowing entries input
+
+abbrev pub Matches : List Slot → List Field → Type 0
+Matches [] [] = Unit {0}
+Matches [] (_ ∷ _) = ⊥
+Matches (_ ∷ _) [] = ⊥
+Matches (Shut _ ∷ slots) (_ ∷ fields) = Matches slots fields
+Matches (Open salt value ∷ slots) (field ∷ fields) = (salt ≡ field.0) × (value ≡ field.1) × Matches slots fields
+
+abbrev pub InBook : List Kept → List Shown → Type 0
+InBook book [] = Unit {0}
+InBook book (one ∷ rest) =
+    ((kept : Kept) × (get_elem? book one.at ≡ some kept) × (one.moves ≡ kept.moves) × (one.evidence ≡ kept.evidence)
+        × Matches one.slots kept.fields)
+    × InBook book rest
+
+abbrev pub TrueTo : Bool → ℕ → Node → List Shown → List Node → Type 0
+TrueTo result count sealed entries shut =
+    result ≡ true → (book : List Kept) → Proper book → length book ≡ count → root (leaves_of book) ≡ some sealed →
+    Apart (HashedSealing book) (HashedChecking count entries shut) → InBook book entries

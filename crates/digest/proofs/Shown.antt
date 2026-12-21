@@ -1,0 +1,141 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Shown ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌<◌, ◌^◌
+from Rattle.core.specs.Lemmas.Auto use with_elements
+use Rattle.digest.crate.needs as needs
+from Rattle.digest.crate.proofs.Claims use fits_every
+from Rattle.digest.crate.proofs.Encodings use hash_size, split_same
+from Rattle.digest.crate.proofs.Records use entry_parts, tail_same
+from Rattle.digest.specs.Claims use AllSized, Apart, Placed, Sized
+from Rattle.digest.specs.Records use HashSized, entry_bytes, field_bytes
+from Rattle.digest.specs.Sha256 use sha256
+from Rattle.digest.specs.Shown use
+    Field, HashedChecking, HashedFields, HashedKeeping, HashedSealing, HashedShowing, HashedSlots, InBook, Kept, Matches,
+    Proper, Salted, Shown, ShownSized, Slot, SlotSized, SlotsSized, hashes_of, kept_hashes, leaf_of, leaves_of, opened_of
+from Rattle.digest.specs.Tree use Node, all_fit, root
+from Rattle.digest.types use Open, Shut
+from native.Bool use ltb
+from native.List use get_elem?, length
+from std.Bool use true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+kept_at : (book : List Kept) (at : ℕ) {node : Node} → get_elem? (leaves_of book) at ≡ some node →
+    (kept : Kept) × (get_elem? book at ≡ some kept) × (node ≡ leaf_of kept.moves kept.evidence (kept_hashes kept.fields))
+kept_at [] at same = absurd grind_qf
+kept_at (one ∷ book) zero same = (one, refl, cc)
+kept_at (one ∷ book) (suc at) same = kept_at book at same
+
+abbrev KeptWell : Kept → Type 0
+KeptWell one = (one.moves < 2 ^ 32) × (one.evidence < 2 ^ 32) × Salted one.fields
+
+proper_at : (book : List Kept) (at : ℕ) {kept : Kept} → Proper book → get_elem? book at ≡ some kept → KeptWell kept
+proper_at [] at proper same = absurd grind_qf
+proper_at (one ∷ book) zero {kept} proper same =
+    let is : one ≡ kept = cc in
+    rw is at proper.0
+proper_at (one ∷ book) (suc at) proper same = proper_at book at proper.1 same
+
+keeping_at : (book : List Kept) (at : ℕ) {kept : Kept} (input : List ℕ) → get_elem? book at ≡ some kept →
+    (input ≡ entry_bytes kept.moves kept.evidence (kept_hashes kept.fields)) ⊎ HashedFields kept.fields input →
+    HashedKeeping book input
+keeping_at [] at input same hashed = absurd grind_qf
+keeping_at (one ∷ book) zero {kept} input same hashed =
+    let is : one ≡ kept = cc in
+    elim (rw (sym is) at hashed) [
+      | inl whole ↦ inl whole
+      | inr field ↦ inr (inl field)
+    ]
+keeping_at (one ∷ book) (suc at) input same hashed = inr (inr (keeping_at book at input same hashed))
+
+kept_sized : (fields : List Field) → HashSized (kept_hashes fields)
+kept_sized [] = tt
+kept_sized ((salt, value) ∷ fields) = (hash_size (field_bytes salt value), kept_sized fields)
+
+hashes_sized : (slots : List Slot) → SlotsSized slots → HashSized (hashes_of slots)
+hashes_sized [] _ = tt
+hashes_sized (Shut hash ∷ slots) sized = (sized.0, hashes_sized slots sized.1)
+hashes_sized (Open salt value ∷ slots) sized = (hash_size (field_bytes salt value), hashes_sized slots sized.1)
+
+matched : (slots : List Slot) (fields : List Field) {Sealed Checked : List ℕ → Type 0} →
+    hashes_of slots ≡ kept_hashes fields → SlotsSized slots → Salted fields → Apart Sealed Checked →
+    ((x : List ℕ) → HashedFields fields x → Sealed x) → ((x : List ℕ) → HashedSlots slots x → Checked x) →
+    Matches slots fields
+matched [] [] _ _ _ _ _ _ = tt
+matched [] (_ ∷ _) same _ _ _ _ _ = absurd grind_qf
+matched (_ ∷ _) [] same _ _ _ _ _ = absurd grind_qf
+matched (Shut hash ∷ slots) ((salt, value) ∷ fields) same sized salted apart sealed checked =
+    let rest : hashes_of slots ≡ kept_hashes fields = cc in
+    matched slots fields rest sized.1 salted.1 apart (λ x here. sealed x (inr here)) checked
+matched (Open salted_with shown ∷ slots) ((salt, value) ∷ fields) same sized salted apart sealed checked =
+    let head : sha256 (field_bytes salted_with shown) ≡ sha256 (field_bytes salt value) = cc in
+    let rest : hashes_of slots ≡ kept_hashes fields = cc in
+    let bytes = apart (field_bytes salt value) (field_bytes salted_with shown) (sealed _ (inl refl)) (checked _ (inl refl))
+        (sym head) in
+    let parts = split_same salted_with salt (sized.0 ∙ sym salted.0) (sym (tail_same bytes).1) in
+    (parts.0, parts.1,
+        matched slots fields rest sized.1 salted.1 apart (λ x here. sealed x (inr here)) (λ x here. checked x (inr here)))
+
+abbrev Small : List Shown → Type 0
+Small [] = Unit {0}
+Small (one ∷ rest) = ((one.moves < 2 ^ 32) × (one.evidence < 2 ^ 32)) × Small rest
+
+small_every : (entries : List Shown) →
+    ((i : ℕ) (one : Shown) → get_elem? entries i ≡ some one → one.moves < 2 ^ 32) →
+    ((i : ℕ) (one : Shown) → get_elem? entries i ≡ some one → one.evidence < 2 ^ 32) → Small entries
+small_every [] _ _ = tt
+small_every (one ∷ rest) moves evidence =
+    ((moves 0 one refl, evidence 0 one refl),
+        small_every rest (λ i one same. moves (suc i) one same) (λ i one same. evidence (suc i) one same))
+
+in_book : (book : List Kept) (entries : List Shown) {Sealed Checked : List ℕ → Type 0} → Proper book → ShownSized entries →
+    Small entries → Apart Sealed Checked → ((x : List ℕ) → HashedKeeping book x → Sealed x) →
+    ((x : List ℕ) → HashedShowing entries x → Checked x) → Placed (leaves_of book) (opened_of entries) → InBook book entries
+in_book book [] _ _ _ _ _ _ _ = tt
+in_book book (one ∷ rest) proper sized small apart sealed checked placed =
+    let found = kept_at book one.at placed.0 in
+    let kept = found.0 in
+    let well = proper_at book one.at proper found.1 in
+    let hash : sha256 (entry_bytes one.moves one.evidence (hashes_of one.slots))
+            ≡ sha256 (entry_bytes kept.moves kept.evidence (kept_hashes kept.fields)) =
+        ap (λ (node : Node). node.hash) found.2 in
+    let bytes = apart (entry_bytes kept.moves kept.evidence (kept_hashes kept.fields))
+        (entry_bytes one.moves one.evidence (hashes_of one.slots))
+        (sealed _ (keeping_at book one.at _ found.1 (inl refl))) (checked _ (inl refl)) (sym hash) in
+    let parts = entry_parts one.moves one.evidence (hashes_of one.slots) kept.moves kept.evidence (kept_hashes kept.fields)
+        small.0.0 small.0.1 (hashes_sized one.slots sized.0) well.0 well.1 (kept_sized kept.fields) (sym bytes) in
+    ((kept, found.1, parts.0, parts.1,
+            matched one.slots kept.fields parts.2 sized.0 well.2 apart
+                (λ x here. sealed x (keeping_at book one.at x found.1 (inr here))) (λ x here. checked x (inr (inl here)))),
+        in_book book rest proper sized.1 small.1 apart sealed (λ x here. checked x (inr (inr here))) placed.1)
+
+leaves_length : (book : List Kept) → length (leaves_of book) ≡ length book
+leaves_length [] = refl
+leaves_length (_ ∷ book) = ap suc (leaves_length book)
+
+leaves_sized : (book : List Kept) → Proper book → AllSized (leaves_of book)
+leaves_sized [] _ = tt
+leaves_sized (one ∷ book) proper =
+    let low : 2 * one.moves < 2 ^ 128 = omega proper.0.0 in
+    let test : ltb (2 * one.moves) (2 ^ 128) ≡ true = grind in
+    ((hash_size (entry_bytes one.moves one.evidence (kept_hashes one.fields)), refl, rw test refl), leaves_sized book proper.1)
+
+pub shown-shown-returns {𝓁} : needs.shown-shown-returns-goal {𝓁}
+shown-shown-returns known accepted book proper size made apart =
+    let entries = known.args.entries.now in
+    let opened = known.deref-2.result.now in
+    let over : known.loop-one.one-iterator ≡ [] = grind only (with_elements, known.next.ensures.value, known.in-None.is) in
+    let given : opened ≡ opened_of entries =
+        grind only (with_elements, append-nil, over, known.deref-2.ensures.value, known.loop-one.invariant.0) in
+    let sized : ShownSized entries = known.loop-one.invariant.1 (rw over tt) in
+    let found : known.rebuild.result ≡ some known.args.root.now = grind (with_elements, accepted) in
+    let placed : Placed (leaves_of book) opened =
+        known.rebuild.ensures.members known.args.root.now found (leaves_of book) (leaves_sized book proper)
+            (leaves_length book ∙ size) made
+            (λ x y here there. apart x y (inl (rw size here)) (inl (rw (← given) there))) in
+    in_book book entries proper sized
+        (small_every entries known.ranges.entries-items-moves known.ranges.entries-items-evidence) apart
+        (λ x here. inr here) (λ x here. inr here) (rw given at placed)
