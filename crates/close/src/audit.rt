@@ -422,7 +422,7 @@ fn contracts(doc: &J) -> R<Check> {
     for row in rows(doc, "open")? {
         let amount = num(row, "amount")?;
         totals.entry((word(row, "kind")?, word(row, "line")?, word(row, "unit")?)).or_insert((0, 0)).0 += amount;
-        let less = row.at("wrongSide")?.flag()? || matches!(word(row, "kind")?, "allowance" | "missing");
+        let less = row.at("wrongSide")?.flag()? != matches!(word(row, "kind")?, "allowance" | "missing");
         if word(row, "unit")? == "cr" { *lines.entry(word(row, "line")?).or_insert(0) += if less { -amount } else { amount }; }
     }
     for row in rows(doc, "ageing")? {

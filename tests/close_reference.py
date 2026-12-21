@@ -134,21 +134,22 @@ def sort_key(cell):
     return (of(cell).at,) + tuple(cell)
 
 
+def cell_of(at, unit, end):
+    takes = BY_CODE[":".join(end["account"].split(":")[:2])].takes
+    dims = {d: (end[d] if d in end else at.get(d)) or "" for d in DIMS}
+    return Cell(unit, end["account"], *(dims[d] if any(MARKS[m] == d for m in takes) else "" for d in DIMS))
+
+
 class Entry:
     def __init__(self, row):
-        at = {k: v for k, v in (row.get("at") or {}).items() if v}
+        at = row.get("at") or {}
         num = lambda key: None if row[key] is None else int(row[key])
         self.id, self.kind, self.corrects = row["id"], row["kind"], row["corrects"]
         self.effective, self.observed, self.admitted = num("effectiveMs"), num("observedMs"), num("admittedMs")
-        self.evidence, self.at = row["evidence"], {d: at.get(d, "") for d in DIMS}
-        self.moves = [Move(int(m["amount"]), self.cell(m["unit"], m["from"]), self.cell(m["unit"], m["to"]), m["basis"], m.get("clears")) for m in row["moves"]]
+        self.evidence, self.at = row["evidence"], {d: at.get(d) or "" for d in DIMS}
+        self.moves = [Move(int(m["amount"]), cell_of(at, m["unit"], m["from"]), cell_of(at, m["unit"], m["to"]), m["basis"], m.get("clears")) for m in row["moves"]]
         self.time = first(self.effective, self.observed, self.admitted)
         self.told = first(self.admitted, self.observed, self.effective)
-
-    def cell(self, unit, end):
-        takes = BY_CODE[":".join(end["account"].split(":")[:2])].takes
-        dims = {d: (end[d] or "") if d in end else self.at[d] for d in DIMS}
-        return Cell(unit, end["account"], *(dims[d] if any(MARKS[m] == d for m in takes) else "" for d in DIMS))
 
     def key(self):
         late = float("inf")
