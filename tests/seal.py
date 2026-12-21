@@ -740,6 +740,8 @@ class Forgeries(Case):
         self.refuse("do not give its number", "--check", self.save("number.json", {**seal, "entries": "8"}))
         self.refuse("do not give the sealed ledger", "--check", forged(postings=str(int(seal["postings"]) + 2)))
         self.refuse("do not make one tree of 2", "--check", forged(units="2"))
+        self.refuse("Impossible period", "--check", forged(fromMs="701"))
+        self.refuse("Impossible period", "--check", forged(toMs="1001"))
         self.refuse("Unexpected field note", "--check", forged(note="nothing to see"))
         self.refuse("Expected a gaiap-seal/1", "--check", forged(format="gaiap-seal/2"))
         head = {**book.head(), "entries": "10"}

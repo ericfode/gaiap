@@ -275,7 +275,7 @@ An entry and its corrections are always shown together.
 | An auditor who gets the whole journal can | With |
 |---|---|
 | Check that it is the sealed one, entry by entry and line by line | `gaiap seal --check whole.json --seal seal.json` |
-| Write it out as a journal again and close it once more | `gaiap seal --entries whole.json --seal seal.json > journal.ndjson` |
+| Write it out as a journal and close it again. The statement must be the same, except for the hash of the journal file. | `gaiap seal --entries whole.json --seal seal.json > journal.ndjson` |
 
 ## Compare two books
 
@@ -622,7 +622,7 @@ The proofs are in [crates/digest](../crates/digest). They hold for the functions
 | The draw is a function of seal, public value and size | `draw::draw` | result |
 | Drawn numbers are in range and none comes twice | `draw::draw` | `fair` |
 | Enough are drawn | `draw::sample` | result |
-| The checksum of gzip is a division by its polynomial | `crc::crc32` | result |
+| The checksum of gzip, made with a table, is CRC-32 worked out bit by bit | `crc::crc32` | result |
 
 ✱ Unless two different inputs with the same SHA-256 stand among those that were hashed. This is a hypothesis of the theorem. Nobody has ever shown such a pair.
 

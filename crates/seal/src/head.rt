@@ -61,6 +61,7 @@ impl Head {
             statement: maybe("statement")?, prior: maybe("prior")?,
         };
         if print("seal")? != head.seal() { return Err("The seal's fields do not give its number".to_string()); }
+        if head.from > head.to || head.to > head.known { return Err("Impossible period".to_string()); }
         Ok(head)
     }
 
