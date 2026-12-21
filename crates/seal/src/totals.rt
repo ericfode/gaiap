@@ -44,6 +44,24 @@ pub fn agree(checked: &Checked, statement: &J, print: &[u8; 32]) -> R<()> {
     Ok(())
 }
 
+pub fn since(now: &Checked, prior: &Checked) -> R<J> {
+    let told = |own: &Checked, unit: &String| own.units.contains(unit) || own.units.len() == own.head.units;
+    let compared: BTreeSet<&String> = now.units.iter().chain(&prior.units).filter(|x| told(now, x) && told(prior, x)).collect();
+    let mut rows: BTreeMap<(&str, &str), (i128, i128)> = BTreeMap::new();
+    for row in prior.lines.iter().filter(|x| compared.contains(&x.unit) && !aside(&x.line)) {
+        rows.entry((&row.unit, &row.line)).or_insert((0, 0)).0 = closing(&sums(row)?)?;
+    }
+    for row in now.lines.iter().filter(|x| compared.contains(&x.unit) && !aside(&x.line)) {
+        rows.entry((&row.unit, &row.line)).or_insert((0, 0)).1 = sums(row)?.opening;
+    }
+    rows.retain(|_, pair| pair.0 != pair.1);
+    let adjoins = prior.head.to == now.head.from;
+    let restated = rows.into_iter().map(|(at, pair)| obj(vec![("unit", s(at.0)), ("line", s(at.1)), ("closed", J::Str(pair.0.to_string())),
+        ("opens", J::Str(pair.1.to_string()))])).collect();
+    Ok(obj(vec![("seal", s(&hex(&prior.head.seal()))), ("entries", J::Str(prior.head.entries.to_string())), ("adjoins", J::Bool(adjoins)),
+        ("compared", J::Arr(compared.into_iter().map(|x| s(x)).collect())), ("restated", if adjoins { J::Arr(restated) } else { J::Null })]))
+}
+
 pub fn units(statement: &J) -> R<BTreeSet<String>> { Ok(trial(statement)?.into_keys().map(|key| key.0).collect()) }
 
 fn trial(statement: &J) -> R<BTreeMap<(String, String), Sums>> {
@@ -84,8 +102,11 @@ pub fn show(row: &Row) -> R<J> {
             out.push((key, if part.is_empty() { J::Null } else { s(part) }));
         }
     }
-    let closing = own.opening.checked_add(own.into).and_then(|x| x.checked_sub(own.out)).ok_or("A sum passes 2^127")?;
     out.extend([("count", J::Str(row.node.sums[0].to_string())), ("opening", text(own.opening)), ("in", text(own.into)), ("out", text(own.out)),
-        ("closing", text(closing))]);
+        ("closing", text(closing(&own)?))]);
     Ok(obj(out))
+}
+
+fn closing(own: &Sums) -> R<i128> {
+    own.opening.checked_add(own.into).and_then(|x| x.checked_sub(own.out)).ok_or_else(|| "A sum passes 2^127".to_string())
 }

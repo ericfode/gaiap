@@ -680,6 +680,7 @@
         "format",
         "checked",
         "seal",
+        "prior",
         "units",
         "lines",
         "cells",
@@ -710,6 +711,16 @@
         },
         "seal": {
           "$ref": "#/$defs/head"
+        },
+        "prior": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/kept"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "units": {
           "type": "object",
@@ -939,6 +950,69 @@
               }
             }
           }
+        }
+      }
+    },
+    "kept": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seal",
+        "entries",
+        "adjoins",
+        "compared",
+        "restated"
+      ],
+      "properties": {
+        "seal": {
+          "$ref": "#/$defs/hash"
+        },
+        "entries": {
+          "$ref": "#/$defs/positive"
+        },
+        "adjoins": {
+          "type": "boolean"
+        },
+        "compared": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/name"
+          },
+          "uniqueItems": true
+        },
+        "restated": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "unit",
+                  "line",
+                  "closed",
+                  "opens"
+                ],
+                "properties": {
+                  "unit": {
+                    "$ref": "#/$defs/name"
+                  },
+                  "line": {
+                    "$ref": "#/$defs/name"
+                  },
+                  "closed": {
+                    "$ref": "#/$defs/signed"
+                  },
+                  "opens": {
+                    "$ref": "#/$defs/signed"
+                  }
+                }
+              }
+            }
+          ]
         }
       }
     },

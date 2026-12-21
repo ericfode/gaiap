@@ -259,8 +259,11 @@ fn verify(given: &Given, path: &str) -> R<J> {
         totals::agree(&own, &parse(&text(file)?)?, &sha256(&raw))?;
         done.push("statement");
     }
+    let mut prior = J::Null;
     if let Some(file) = given.one("--prior") {
-        own.follows(&checked(file)?)?;
+        let old = checked(file)?;
+        own.follows(&old)?;
+        prior = totals::since(&own, &old)?;
         done.push("prior");
     }
     let (mut draw, mut found) = (J::Null, Vec::new());
@@ -272,6 +275,7 @@ fn verify(given: &Given, path: &str) -> R<J> {
     }
     let mut out = vec![("format", s("gaiap-check/1")), ("checked", J::Arr(done.into_iter().map(s).collect()))];
     out.push(("seal", obj(head.show())));
+    out.push(("prior", prior));
     out.push(("units", obj(vec![("sealed", count(head.units)), ("opened", J::Arr(own.units.iter().map(|x| s(x)).collect()))])));
     let rows = |list: &Vec<crate::check::Row>| -> R<J> { Ok(J::Arr(list.iter().map(totals::show).collect::<R<Vec<J>>>()?)) };
     out.extend([("lines", rows(&own.lines)?), ("cells", rows(&own.cells)?), ("entries", J::Arr(entries(&own))), ("draw", draw), ("found", J::Arr(found))]);

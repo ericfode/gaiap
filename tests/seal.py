@@ -2,6 +2,7 @@
 
 import gzip
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -211,6 +212,22 @@ def commands():
             if words[:2] == ["gaiap", "seal"]:
                 place = words.index(">") if ">" in words else len(words)
                 yield words[1:place], words[place + 1] if place < len(words) else None
+
+
+def table(start):
+    lines = GUIDE.read_text().splitlines()
+    first = next(at for at, line in enumerate(lines) if line.startswith(start))
+    rows = itertools.takewhile(lambda line: line.startswith("|"), lines[first + 2:])
+    return [[cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", row)[1:-1]] for row in rows]
+
+
+def drawn_rows():
+    rows = []
+    for draw, view, what in (("draw.json", "auditor-sees.json", "entries"), ("draw-sales.json", "auditor-sales.json", "centi-credits of sales")):
+        own = json.loads((EXAMPLES / draw).read_text())
+        shown = json.loads((EXAMPLES / view).read_text())["journal"]["entries"]
+        rows.append([f"{own['size']} of {own['among']} {what}", ", ".join(own["drawn"]), ", ".join(f"`{row['entry']['id']}`" for row in shown)])
+    return rows
 
 
 def example_period(name):
@@ -547,6 +564,31 @@ class Chains(Case):
         self.refuse("knew more", "--check", self.save("back.json", ref.Book(rows, SECRET, (0, 850, 850)).document(prior=later)), "--prior", self.folder / "later.json")
         strange = [{**row, "epoch": "s2"} for row in rows]
         self.refuse("about other books", *self.books(strange, (0, 900, 900)), "--prior", path)
+
+    def test_what_a_closed_period_says_now(self):
+        changed = 0
+        for turn in range(40):
+            rows = random_rows(self.rng, self.rng.randint(5, 40))
+            earliest = min(ref.Entry(row).known() for row in rows)
+            first, second = sorted(self.rng.randint(earliest, 2000) for _ in range(2))
+            middle, end = sorted((self.rng.randint(0, first), self.rng.randint(0, second)))
+            apart = self.rng.random() < 0.2
+            books = [ref.Book(rows, SECRET, period) for period in ((0, middle, first), (middle + apart, end + apart, second))]
+            opened = [tuple(self.rng.sample([unit.name for unit in book.units], self.rng.randint(1, len(book.units)))) for book in books]
+            prior = books[0].document(opened=opened[0])
+            files = [self.save("prior.json", prior), self.save("now.json", books[1].document(prior=prior, opened=opened[1]))]
+            known = [set(names) if len(names) < len(book.units) else None for names, book in zip(opened, books)]
+            compared = sorted(unit for unit in {*opened[0], *opened[1]} if all(names is None or unit in names for names in known))
+            closed, opens = defaultdict(int), defaultdict(int)
+            for book, sums, key in ((books[0], closed, "closing"), (books[1], opens, "opening")):
+                for row in trial_of(book):
+                    if row["unit"] in compared:
+                        sums[row["unit"], f"{row['element']}/{row['line']}"] += int(row[key])
+            restated = [{"unit": at[0], "line": at[1], "closed": str(closed[at]), "opens": str(opens[at])} for at in sorted({*closed, *opens}) if closed[at] != opens[at]]
+            told = json.loads(self.ask("--check", files[1], "--prior", files[0]))["prior"]
+            self.assertEqual(told, {"seal": prior["seal"], "entries": prior["entries"], "adjoins": not apart, "compared": compared, "restated": None if apart else restated})
+            changed += bool(restated)
+        self.assertGreater(changed, 10)
 
 
 class EveryBit(Case):
@@ -1095,8 +1137,58 @@ class Examples(Case):
                 continue
             validator.validate(document)
             self.assertFalse(validator.is_valid({**document, "extra": 1}), path.name)
-        validator.validate(json.loads(self.ask("--check", "auditor-sees.json", folder=EXAMPLES)))
+        for words, _ in commands():
+            validator.validate(json.loads(self.ask(*words[1:], folder=EXAMPLES)))
         validator.validate(json.loads(self.ask("--check", "vega-sees.json", "seal.json", folder=EXAMPLES)))
+
+
+class Guide(Case):
+    def test_lines(self):
+        told = json.loads(self.ask("--check", "seal.json", folder=EXAMPLES))["lines"]
+        lines = [[f"`{row['unit']}`", f"`{row['line']}`", row["opening"], row["in"], row["out"], row["closing"]] for row in told]
+        self.assertEqual([row for row in table("| Unit | Line |") if row not in lines], [])
+        self.assertIn(f"Some of the {len(lines)} lines", GUIDE.read_text())
+
+    def test_sample_sizes(self):
+        book = small_book(self.rng)
+        for among, share, confidence, false, size in table("| Drawn from |"):
+            seal = {**book.document(), "entries": among}
+            seal["seal"] = ref.seal_number(seal)
+            draw = json.loads(self.ask("--draw", self.save("seal.json", seal), "--beacon", BEACON, "--share", share, "--confidence", confidence))
+            self.assertEqual((draw["atLeastFalse"], draw["size"]), (false, size), among)
+            self.assertEqual(ref.smallest_sample(int(among), *[tuple(map(int, part.split("/"))) for part in (share, confidence)]), int(size))
+
+    def test_drawn_numbers(self):
+        self.assertEqual(table("| Drawn | Numbers |"), drawn_rows())
+
+    def test_deals(self):
+        told = {deal["refs"][0]: deal for deal in json.loads((EXAMPLES / "vega.match.json").read_text())["deals"]}
+        rows = table("| Deal | Lantern says |")
+        self.assertEqual({row[0].strip("`") for row in rows}, set(told))
+        for reference, _, _, verdict in rows:
+            deal = told[reference.strip("`")]
+            wrong = [field["difference"] for field in deal["fields"] if not field["agrees"] and field["unit"] == "cr"]
+            self.assertEqual(verdict.split(":")[0], f"differs by {wrong[0]}" if wrong else deal["verdict"], reference)
+
+    def test_texts(self):
+        blocks = re.findall(r"```text\n(.*?)```", GUIDE.read_text(), re.S)
+        entry = next(block for block in blocks if block.startswith("gaiap-entry/1\n"))
+        self.assertEqual(self.ask("--canon", "journal.ndjson", "interest-1", folder=EXAMPLES), entry)
+        self.assertIn(hashlib.sha256(entry.encode()).hexdigest(), GUIDE.read_text())
+        head = next(block for block in blocks if block.startswith("gaiap-seal/1\n"))
+        for name in ("seal.json", "week-1.seal.json"):
+            own = json.loads((EXAMPLES / name).read_text())
+            text = "".join(line + (own[line[:-1]] or "") + "\n" if line.endswith("=") else line + "\n" for line in head.splitlines())
+            self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), own["seal"])
+
+    def test_names(self):
+        tests = set(re.findall(r"def (test_\w+)", Path(__file__).read_text()))
+        self.assertEqual(set(re.findall(r"`(test_\w+)`", GUIDE.read_text())) - tests, set())
+        for _, functions, clause in table("| In words | Function |"):
+            for module, name in re.findall(r"`(\w+)::(\w+)`", functions):
+                source = (ref.ROOT / f"crates/digest/src/{module}.rt").read_text()
+                promises = re.search(rf"^pub fn {name}\(.*?^{{$", source, re.S | re.M).group()
+                self.assertIn("ensures {" if clause == "result" else f"ensures {clause.strip('`')} {{", promises, name)
 
 
 def write_examples():
@@ -1108,6 +1200,10 @@ def write_examples():
     for words, name in commands():
         if words[1] == "--match":
             (EXAMPLES / name).write_text(subprocess.run([BIN, *words], capture_output=True, text=True, check=True, cwd=EXAMPLES).stdout)
+    guide = GUIDE.read_text()
+    for old, new in zip(table("| Drawn | Numbers |"), drawn_rows()):
+        guide = guide.replace("| " + " | ".join(old) + " |", "| " + " | ".join(new) + " |")
+    GUIDE.write_text(guide)
 
 
 if __name__ == "__main__":
