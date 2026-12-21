@@ -1030,14 +1030,14 @@
       "additionalProperties": false,
       "required": [
         "at",
-        "counts",
+        "belongs",
         "entry"
       ],
       "properties": {
         "at": {
           "$ref": "#/$defs/count"
         },
-        "counts": {
+        "belongs": {
           "enum": [
             "before",
             "during",
@@ -1055,7 +1055,7 @@
       "additionalProperties": false,
       "required": [
         "at",
-        "counts",
+        "belongs",
         "moves",
         "known",
         "hidden"
@@ -1064,7 +1064,7 @@
         "at": {
           "$ref": "#/$defs/count"
         },
-        "counts": {
+        "belongs": {
           "enum": [
             "before",
             "during",

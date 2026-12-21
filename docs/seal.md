@@ -1,6 +1,6 @@
 # Seal a journal, then show parts of it
 
-**A seal is one small file that fixes a whole journal.** Publish it with the statement and keep the journal. Later you can show one deal, one balance or a random sample. Anyone can check that what you show was in the journal all along, and that the statement's totals are the journal's totals.
+**A seal is one small file that fixes a whole journal.** Publish it with the statement and keep the journal. Later you can show one deal, one balance or a random sample. Anyone can check that what you show was in the journal all along, and that the statement shows the sealed totals. A random sample tells whether those totals are made of the entries.
 
 ```mermaid
 flowchart LR
@@ -54,7 +54,7 @@ gaiap seal --check seal.json --statement statement.json --prior week-1.seal.json
 
 | A statement holds | Checked by |
 |---|---|
-| Its `trial`: opening, in and out of every line in every unit | `gaiap seal --check seal.json --statement statement.json`, against the journal under the seal |
+| Its `trial`: opening, in and out of every line in every unit | `gaiap seal --check seal.json --statement statement.json`, against the sealed totals |
 | The other tables, such as position, result and cash | `gaiap close --check statement.json`, against the `trial` |
 
 | The secret is | Then |
@@ -88,6 +88,15 @@ flowchart TB
 
 Green is open to everyone. Grey is closed until Lantern opens it. A closed part is not hidden: its hash and its sums stay in the file, so nothing can vanish in it. Only a closed unit shows no sums, just its number of postings. That is why a seal with a statement opens them all.
 
+Every amount stands under the seal twice: in its entry and in the books, which make the totals.
+
+| `--check` compares | For all entries | For entries shown with their postings |
+|---|---|---|
+| How many amounts there are | yes | yes |
+| Each amount, its line and its balance | no, so draw a sample | yes |
+
+A sample and the whole journal come with postings. A partner's file does not.
+
 | | Everyone | Vega, buyer | Kestrel, carrier | Lender | Auditor |
 |---|---|---|---|---|---|
 | How many entries, postings and units there are | yes | yes | yes | yes | yes |
@@ -95,6 +104,7 @@ Green is open to everyone. Grey is closed until Lantern opens it. A closed part 
 | Deals: item, quantity, amount, time | | with Vega | with Kestrel | | drawn |
 | Costs, fees, pilots, purposes | | | | | in drawn entries |
 | Balances by place, item, loan or party | | | | cash and loans | where drawn entries stand |
+| That the totals hold an entry with its own amounts | | | | | for drawn entries |
 | Names of other parties | | | yes, by `--parties` | in opened balances | in drawn entries |
 
 ### Everyone
@@ -166,7 +176,7 @@ flowchart TB
 | Cost of the goods | 10,000 | closed, but marked as a cost |
 | Pilot and purpose | `pilot-1`, `plate-trade` | closed |
 
-The accounts of every move are open. That is how Vega knows that the amounts kept back are Lantern's own business and not part of the deal. `--check` also says where each entry counts in the statement: `before` the period, `during` it, `undated` or `later`.
+The accounts of every move are open. That is how Vega knows that the amounts kept back are Lantern's own business and not part of the deal. `--check` also says under `belongs` where each entry belongs by its times: `before` the period, `during` it, `undated` or `later`. Whether the totals hold it there is shown to an auditor, with its postings.
 
 ### Kestrel, who carried the plates
 
@@ -318,7 +328,12 @@ Kestrel's file agrees on `ship-7`: 20 plate out, 20 back, 800 freight. The last 
 | `--within MS` | Largest gap between two times. The default is 10000, one tick. |
 | `--names B_IN_A,A_IN_B` | The books call each other by other names than their own. |
 
-A field that one side keeps back never counts as agreed. `closedEntries` says how many entries each side leaves closed: here 5 of Lantern's 12 and 1 of Vega's 6. Agreement shows that two parties say the same, not that it is true.
+| In the result | |
+|---|---|
+| `a.seal`, `b.seal` | Must be the numbers that the two sides published. A file made under another seal proves nothing. |
+| `closedEntries` | How many entries a side leaves closed: here 5 of Lantern's 12 and 1 of Vega's 6 |
+| `not-shown` | A field that one side keeps back. It never counts as agreed. |
+| `agrees` | Two parties say the same. That does not make it true. |
 
 ## Draw a sample
 
@@ -414,7 +429,7 @@ Lantern stands for the issuer here. The right column names the test in [tests/se
 |---|---|---|
 | Change, drop, add or swap an entry | The journal gets another number | `test_a_swapped_order`, `test_an_entry_dropped_from_the_journal` |
 | Change one bit of a disclosure, or add a word | Nothing in the file is without effect | `test_a_disclosed_entry_with_its_postings`, `test_words_that_are_not_sealed` |
-| Publish other totals than the journal's | The seal names the statement and opens the same lines | `test_a_statement_with_other_totals` |
+| Publish other totals than the sealed ones | The seal names the statement and opens the same lines | `test_a_statement_with_other_totals` |
 | Keep a loss in a unit that stays closed | It could be `cr` a second time. A seal with a statement opens every unit. | `test_the_seal_carries_the_statement` |
 | Answer a lender or a draw from a second `cr` | The seal and all files under it are read together. One name has one place. | `test_a_second_unit_under_one_name` |
 | Hide a loss as a negative amount in a closed part | In and out are two sums, never below zero, each at most 2^128 − 1, and a larger sum is refused | `test_a_negative_amount_hidden_in_a_sibling` |
@@ -425,6 +440,7 @@ Lantern stands for the issuer here. The right column names the test in [tests/se
 
 | Found when that part is opened or drawn | How | Test |
 |---|---|---|
+| Put another amount into the totals than the entry says | A drawn entry comes with both ends of every move, and the amounts must be the same | `test_another_amount_than_the_entry_says` |
 | Book an amount in the wrong line or at the wrong place | The entry says where both ends belong | `test_a_posting_booked_elsewhere` |
 | Show one balance and keep a second one with the same name | All balances of the line are open, and one name comes twice | `test_a_second_balance_under_one_name` |
 | Seal two entries under one name | Both names are read | `test_two_entries_with_one_name` |
@@ -448,13 +464,19 @@ Lantern stands for the issuer here. The right column names the test in [tests/se
 
 ```mermaid
 flowchart LR
-  A["The journal did not change<br/>after the seal"]:::open --- B["The totals are<br/>the journal's totals"]:::open --- C["What is shown<br/>is in the journal"]:::open
+  A["The journal did not change<br/>after the seal"]:::open --- B["The statement shows<br/>the sealed totals"]:::open --- C["What is shown<br/>is in the journal"]:::open
+  G["The totals are made<br/>of the entries"]:::part
   D["The entries are true"]:::bad --- E["Nothing is missing"]:::bad --- F["Estimates and lines<br/>are chosen well"]:::bad
   classDef open fill:#d9f2e0,stroke:#2f7d4f,color:#12331f
+  classDef part fill:#fdf0cc,stroke:#a67c13,color:#3d2d05
   classDef bad fill:#fbdcd6,stroke:#b0452f,color:#4a160c
 ```
 
-Green is proven by the seal. Red needs other evidence: a sample, partners, counts and the public files.
+| Colour | |
+|---|---|
+| Green | Proven by the seal |
+| Yellow | Proven for every entry that is shown with its postings. A sample makes it likely for the rest. |
+| Red | Needs other evidence: partners, counts and the public files |
 
 ## The exact format
 

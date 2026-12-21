@@ -341,7 +341,7 @@ fn entries(own: &Checked) -> Vec<J> {
     let mut out = Vec::new();
     for (at, seen) in &own.seen {
         if let Some(full) = own.full.get(at) {
-            out.push(obj(vec![("at", count(*at)), ("counts", s(full.stage())), ("entry", ledger::write::row(&own.journal, &full.entry))]));
+            out.push(obj(vec![("at", count(*at)), ("belongs", s(full.stage())), ("entry", ledger::write::row(&own.journal, &full.entry))]));
             continue;
         }
         let mut known = Vec::new();
@@ -350,8 +350,8 @@ fn entries(own: &Checked) -> Vec<J> {
             let name = crate::canon::named(i, seen.moves);
             match value { None => hidden.push(s(&name)), Some(v) => known.push((name, if v.is_empty() { J::Null } else { s(v) })) }
         }
-        let counts = match seen.stage(own.head.from, own.head.to) { None => J::Null, Some(stage) => s(stage.name()) };
-        out.push(obj(vec![("at", count(*at)), ("counts", counts), ("moves", count(seen.moves)), ("known", J::Obj(known)), ("hidden", J::Arr(hidden))]));
+        let belongs = match seen.stage(own.head.from, own.head.to) { None => J::Null, Some(stage) => s(stage.name()) };
+        out.push(obj(vec![("at", count(*at)), ("belongs", belongs), ("moves", count(seen.moves)), ("known", J::Obj(known)), ("hidden", J::Arr(hidden))]));
     }
     out
 }

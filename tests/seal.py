@@ -1,5 +1,6 @@
 """Seal, disclose, check, match and sample with the program, against a second reading of the format in plain Python."""
 
+import copy
 import gzip
 import hashlib
 import itertools
@@ -659,6 +660,14 @@ class Misfiled(ref.Book):
         return unit, line, cell
 
 
+class Inflated(ref.Book):
+    def posting(self, place, step, side):
+        entry = copy.copy(self.entries[place])
+        if entry.id == "e4":
+            entry.moves = [(unit, 10 * amount, *rest) for unit, amount, *rest in entry.moves]
+        return ref.posting(entry, self.keys[place], place, step, side, self.stages[place])
+
+
 class Unlisted(ref.Book):
     def listing(self):
         return [(5, 0, side) if place == 4 else (place, step, side) for place, step, side in super().listing()]
@@ -741,6 +750,21 @@ class Forgeries(Case):
         honest = small_book(random.Random(self.id()))
         document["books"] = honest.disclose(honest.head(), [4], postings=True)["books"]
         self.refuse("The books do not give the sealed ledger", "--check", self.save("mixed.json", document))
+
+    def test_another_amount_than_the_entry_says(self):
+        rows, period = [entry.row for entry in small_book(self.rng).entries], (300, 700, 1000)
+        louder = [{**row, "moves": [{**move, "amount": move["amount"] + "0"} for move in row["moves"]]} if row["id"] == "e4" else row for row in rows]
+        raw = ref.dump(statement_of(ref.Book(louder, SECRET, period))).encode()
+        book = Inflated(rows, SECRET, period)
+        head = book.head(raw)
+        seal, *told = self.save("seal.json", book.document(raw)), "--statement", self.save("statement.json", raw)
+        self.ask("--check", seal, *told)
+        for name, how in (("the entry alone", {}), ("a partner's view", {"face": "vega"}), ("another entry", {"postings": True})):
+            with self.subTest(name):
+                shown = book.disclose(head, [3 if "postings" in how else 4], **how)
+                checked = json.loads(self.ask("--check", self.save("shown.json", shown), "--seal", seal, *told))
+                self.assertEqual((checked["entries"][0]["belongs"], "postings" in checked["checked"]), ("before", True) if "postings" in how else ("during", False))
+        self.refuse("The books do not give the sealed ledger", "--check", self.save("full.json", book.disclose(head, [4], postings=True)), "--seal", seal, *told)
 
     def test_a_posting_that_is_missing_or_counted_twice(self):
         forged = small_book(self.rng, kind=Unlisted)
@@ -1235,7 +1259,7 @@ class Matching(Case):
             places = [at for at, entry in enumerate(book.entries) if entry.at[5] == other]
             self.assertEqual(shown, ref.dump(book.disclose(book.head(), places, face=other)))
             told = json.loads(self.ask("--check", self.save("face.json", shown)))["entries"]
-            self.assertEqual([(row["at"], row["counts"]) for row in told], [(str(at), book.stages[at]) for at in places])
+            self.assertEqual([(row["at"], row["belongs"]) for row in told], [(str(at), book.stages[at]) for at in places])
             if places:
                 self.refuse("only entries shown in full", "--entries", self.folder / "face.json")
             for hidden in ("9999991", "expense-plan", f"{name}-plan", "treasury", *(move["amount"] for row in books[name] for move in row["moves"] if move["to"]["account"] == "expense:goods")):
