@@ -1,4 +1,4 @@
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.digest.specs.Sha256 use sha256
 from Rattle.digest.specs.Tree use
     Node, Opened, Shape, all_fit, built, first, fork, growing, is_near, leaf_count, pair_bytes, reading, root, shape, tip
@@ -47,7 +47,7 @@ HashedBuilding (fork left right) leaves input =
 abbrev pub Found : Type 0
 Found = Node × List Opened × List Node
 
-abbrev pub After : Option Found → (Found → Type 0) → Type 0
+abbrev pub After : {A : Type 0} → Option A → (A → Type 0) → Type 0
 After none _ = ⊥
 After (some found) Holds = Holds found
 
@@ -58,6 +58,15 @@ HashedReading (fork left right) from opened shut input =
         ⊎ After (reading left from opened shut) λ l.
             HashedReading right (from + leaf_count left) l.1 l.2 input
             ⊎ After (reading right (from + leaf_count left) l.1 l.2) λ r. input ≡ pair_bytes l.0 r.0)
+
+abbrev pub HashedGrowing : Shape → ℕ → List Node → List ℕ → Type 0
+HashedGrowing tip _ _ _ = ⊥
+HashedGrowing (fork left right) old nodes input =
+    (old < leaf_count (fork left right)) × (((old ≤ leaf_count left) × (HashedGrowing left old nodes input
+        ⊎ After (growing left old nodes) λ l. After (first l.1) λ r. input ≡ pair_bytes l.0.1 r.0))
+    ⊎ ((leaf_count left < old) × After (first nodes) λ l. HashedGrowing right (old - leaf_count left) l.1 input
+        ⊎ After (growing right (old - leaf_count left) l.1) λ r.
+            (input ≡ pair_bytes l.0 r.0.0) ⊎ (input ≡ pair_bytes l.0 r.0.1)))
 
 abbrev pub Apart : (one other : List ℕ → Type 0) → Type 0
 Apart one other = (x y : List ℕ) → one x → other y → sha256 x ≡ sha256 y → x ≡ y
@@ -82,3 +91,16 @@ Members result count opened shut =
     (leaves : List Node) → AllSized leaves → length leaves ≡ count → root leaves ≡ some node →
     Apart (HashedBuilding (shape count) leaves) (HashedReading (shape count) 0 opened shut) →
     Placed leaves opened
+
+abbrev pub HashedInAll : (old count : ℕ) → (before now nodes : List Node) → List ℕ → Type 0
+HashedInAll old count before now nodes input =
+    HashedBuilding (shape old) before input ⊎ HashedBuilding (shape count) now input
+    ⊎ HashedGrowing (shape count) old nodes input
+
+abbrev pub Extends : Option (Node × Node) → (old count : ℕ) → List Node → Type 0
+Extends result old count nodes =
+    (roots : Node × Node) → result ≡ some roots →
+    (before now : List Node) → AllSized before → AllSized now → length before ≡ old → length now ≡ count →
+    root before ≡ some roots.0 → root now ≡ some roots.1 →
+    Apart (HashedInAll old count before now nodes) (HashedInAll old count before now nodes) →
+    take old now ≡ before

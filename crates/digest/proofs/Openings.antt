@@ -121,7 +121,8 @@ reading_sized (fork left right) from opened shut {found} seen closed same =
           (all.0, rw parts.0 at seen, all.1)
     ]
 
-pub after : (found : Option Found) (Holds : Found → Type 0) {at : Found} → found ≡ some at → Holds at → After found Holds
+pub after : {A : Type 0} (found : Option A) (Holds : A → Type 0) {at : A} → found ≡ some at → Holds at →
+    After found Holds
 after found Holds same holds = rw same holds
 
 pub joins : (one other : Option Node) {left right : Node} → one ≡ some left → other ≡ some right →

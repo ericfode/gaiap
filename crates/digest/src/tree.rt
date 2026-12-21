@@ -45,6 +45,7 @@ pub fn rebuild(count: usize, opened: &[Opened], shut: &[Node]) -> Option<Node>
 
 pub fn grow(old: usize, count: usize, nodes: &[Node]) -> Option<(Node, Node)>
     ensures { result ≡ specs.grown old count nodes.now }
+    ensures extends { specs.Extends result old count nodes.now }
 {
     if old == 0 || count < old {
         return None;
