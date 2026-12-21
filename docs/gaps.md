@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 183 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 34 |
+| settled | The text decides, and nothing else is missing | 184 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 36 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 40 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
@@ -122,6 +122,7 @@ flowchart LR
 | R64 | A trip brings credits, and goods of which some have no price | Implementer | The goods without a price take no cost and are unpriced | [304] | settled |
 | R65 | Is a sale to somebody unknown worse than one to a known friend? | Everybody who trades on an exchange | At its worst an unknown party is a friend, never less. At the independent price its deals count | [101], [607], [805] | settled, needs code |
 | R66 | A group ends, or two become one | Members, lender | A last report. What people take over is a distribution, what nobody takes over is a loss, and what the leader was handed for the others stays a debt. Joining works as for one pilot | [101] | settled |
+| R67 | A shop spent 50 cr to take in 20 cr. Its goods have no price, so one reader calls the loss open | Leader | Without a limit on one side, take the answer that holds beyond every number. A sure "no" stays "no" | [805] | settled, needs code |
 
 ## The game does it, the standard did not
 
@@ -283,6 +284,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L15 | Would buying be cheaper than making? | Leader | A leak of its own, against independent asks | [607], [403] | settled |
 | L16 | Which purposes stood still? | Leader | `quiet` | [607] | settled |
 | L17 | Which station, pilot or good brings it in, and which uses it up? | Leader | Every line cut by place, pilot, item, party or purpose. Each cut has the same total | [602] | settled |
+| L18 | Water shows only costs in a cut by item, although paying guests drank it. Should we stop? | Leader | A cut shows where a result stands. Whether work pays is judged by purpose | [602], [607] | settled |
 
 ## Refused
 
@@ -364,6 +366,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D24 | The exchange in `examples/ecdysis/reference/policy.py` | A place. The other side is unknown until a record names it | The same, since ee532bb | [317], [101] | settled |
 | D25 | `examples/book`: its event finder and its example of three packages | 125 rows. A lost package costs its cover and at least 100 cr more | 116 rows, nine of them under an older title. `tests/worked.py` runs the nine new ones. The example owes 110 for a cover of 100 | Annex A, [316] | settled, needs code |
 | D26 | `public` in `close` | The number that the counter must show, with the bridge. None if something was never recorded | The line of the report under the counter's name. A sale that was bought back is missing in `exchange_credits_earned`. What a facility made is in `items_crafted`. A ship that was taken and not destroyed is in `ships_lost`, and a lost ship whose name does not start with `ship:` is not | [1101] | settled, needs code |
+| D27 | A sure loss with unpriced goods, `close` | "No" stays "no", whatever the goods cost | Where the cost has no limit it answers `unknown`, so the loss is not firm. `flow` says `costs`, as the text does | [805] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

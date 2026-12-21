@@ -996,6 +996,13 @@ class Examples(Text):
         self.row("806", "At 00:00 UTC", "The balance of every wallet, in the game's own log ([201] (7))")
         self.has("609", "At 00:00 UTC the log has the wallet ([201] (7))")
 
+    def test_805_a_sure_loss(self):
+        price, dear, cheap = 20, 50, 5
+        self.assertTrue(price - dear < 0 < price - cheap)
+        self.has("805", f"A shop sells crates for {price} cr. Nobody knows what they cost, and no ask is known. "
+                 f"With {dear} cr of upkeep the best it can have made is {price} − {dear} = {up(price - dear)} cr, so \"no\" is certain. "
+                 f"With {cheap} cr of upkeep it is {price} − {cheap} = +{price - cheap} cr at best, and the answer is open.")
+
     def test_806_lowest_cash(self):
         cash = {0: 100, 5: 4, 7: 152}
         low = min(cash, key=cash.get)

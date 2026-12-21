@@ -1419,6 +1419,7 @@ flowchart LR
 6. Say how much of the revenue the game itself paid, and how much came from players ([105]).
 7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties?
 8. Every line can be cut by place, pilot, item, party or purpose ([108]). Each cut has the same total and a row for what names none. A mine or a pilot who only passes goods on at cost shows no result: the result stands where the goods were sold or used up.
+9. A cut shows where a result stands, not what caused it. Water that paying guests drank is a cost of the item water, and their payment names no item. Whether work pays is judged by purpose ([607]).
 
 | Line | Three periods before | This period | Label |
 |---|---|---:|---|
@@ -1802,9 +1803,9 @@ flowchart TD
 
 1. Everything is booked and shown, whatever its size. Materiality only decides the status of the report ([801]) and which verdicts are blocked.
 2. For each open item find the worst and the best value it could have for the group (table below).
-3. Recompute every verdict of the report (second table) with the worst value, then with the best. If one verdict differs, the item is material.
+3. Recompute every verdict of the report (second table) with the worst value, then with the best. If one verdict differs, the item is material. Where a side has no limit, take the answer that holds beyond every number: a cost without a limit turns each "yes" and leaves each "no".
 4. Do the same with all open items together, once all at their worst and once all at their best.
-5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material. A policy without a limit has a limit of zero.
+5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
 
@@ -1812,7 +1813,7 @@ flowchart TD
 |---|---|---|
 | Unexplained receipt, or more counted than booked | It must go back | It was a sale |
 | Unexplained payment, missing goods, or less counted than booked | It was a cost of this period | It comes back |
-| Unpriced units used or sold | They cost the independent ask. Without one there is no limit, so they are material wherever a margin uses them | They cost nothing |
+| Unpriced units used or sold | They cost the independent ask. Without one their cost has no limit | They cost nothing |
 | Missing or stale count | 0 units are there | The last count and all that came in since are there |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [607] (10) tests its price | It is independent |
 | Entry or result without a record, or that somebody only asserts | It did not happen | It happened |
@@ -1833,6 +1834,8 @@ flowchart TD
 | At its best: 52 − 48 | +4 | Self-maintaining |
 
 The verdict changes, so 5 cr are material here.
+
+> **Example, a sure loss.** A shop sells crates for 20 cr. Nobody knows what they cost, and no ask is known. With 50 cr of upkeep the best it can have made is 20 − 50 = −30 cr, so "no" is certain. With 5 cr of upkeep it is 20 − 5 = +15 cr at best, and the answer is open.
 
 > **Example, many small gaps.** Opening net assets are 200 cr and the limit is 1 %, 200 × 1 ÷ 100 = 2 cr. Three gaps of 0.80 cr on one line are 3 × 0.80 = 2.40 cr. Each is small. Together they are material.
 

@@ -641,6 +641,16 @@ class Reports(Books):
             self.close(begins(188), earn("s", DAY, 12), *found, event("c", "count", 7 * DAY, {"cash": [{"place": "treasury", "amount": str(cr(200) + gaps * cr("0.80"))}]}), materiality=str(cr(2)))
             self.assertEqual(self.statement["status"], status)
 
+    def test_805_a_sure_loss_stays_sure(self):
+        self.says(805, 'With 50 cr of upkeep the best it can have made is 20 − 50 = −30 cr, so "no" is certain.')
+        rows = lambda upkeep: [begins(1000, goods("crate", 10, None, place="aurora")), spend("u", HOUR, "upkeep", upkeep, purpose="shop"), sell("s", DAY, "crate", 10, 20, purpose="shop")]
+        self.close(*rows(5), purposes=[purpose("shop", "standing", "earn")])
+        self.assertEqual([self.verdict("shop"), self.answer("pays:purpose:shop")["firm"]], ["unknown", False])
+        self.close(*rows(50), purposes=[purpose("shop", "standing", "earn")])
+        said = self.answer("pays:purpose:shop")
+        self.assertEqual([self.verdict("shop"), said["high"], said["answer"]], ["costs", str(-cr(50 - 20)), "no"])
+        self.settles("D27", said["firm"], True)
+
     def test_806_the_lowest_cash(self):
         self.says(806, "| Lowest, on day 5 | 4 |", "| Closing | 152 |")
         self.close(begins(100), spend("p", 4 * DAY + HOUR, "upkeep", 96), earn("s", 5 * DAY + HOUR, 148))
