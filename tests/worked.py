@@ -543,6 +543,13 @@ class Reports(Books):
         self.says(602, "| Aurora | 60 | 42 + 11 = 53 | 60 − 53 = 7 |", "| Together | 65 | 108 | 65 − 108 = −43 |")
         self.assertEqual(self.cut("place"), {"aurora": cr(7), "borealis": -cr(35), "quarry": -cr(20), None: cr(5)})
         self.assertEqual([sum(self.cut(name).values()) for name in ("place", "item", "purpose", "actor", "party")], [self.net()] * 5)
+        cuts = {cut["by"]: cut["rows"] for cut in self.flows["cuts"]}
+        for name, title in (("aurora", "Aurora"), ("borealis", "Borealis"), ("quarry", "Quarry"), (None, "No place recorded")):
+            [row] = [row for row in cuts["place"] if row["id"] == name]
+            back, used, left = (int(row["back"]), int(row["used"]) + int(row["lost"]), int(row["result"]))
+            [cells] = re.findall(rf"^\| {title} \| (.*) \|$", section(602), re.M)
+            self.assertEqual([cr(re.split(" = ", cell)[-1].replace("−", "-")) for cell in cells.split(" | ")], [back, used, left])
+        self.assertEqual({by: sum(int(row["result"]) for row in rows) for by, rows in cuts.items()}, dict.fromkeys(("place", "pilot", "item", "party"), self.net()))
 
     def order(self, left, hold):
         water = (20 + left) // 10
@@ -574,13 +581,14 @@ class Reports(Books):
         self.says(607, "or at nothing where there is none")
         got = self.shop("pilot-5")
         self.shop("pilot-5", "8.75")
-        self.settles("D10", [got, self.answer("pays:purpose:guest-water")["firm"]], ["unknown", False])
+        self.assertEqual(got, "unknown")
+        self.settles("D10", self.answer("pays:purpose:guest-water")["firm"], False)
 
     def test_607_an_unknown_buyer_is_at_worst_a_friend(self):
         self.says(607, "a sale to a related or unknown party above the independent price")
         self.says(805, "| Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [607] (10) tests its price | It is independent |")
-        got = [self.shop("stranger-1", "8.75"), self.shop("stranger-1", "11.25"), self.shop("stranger-1")]
-        self.settles("D23", [*got, self.answer("earned")["low"], self.answer("without-friends")["low"]], ["unknown", "pays", "unknown", str(cr(20)), "0"])
+        self.assertEqual([self.shop("stranger-1", "8.75"), self.shop("stranger-1", "11.25"), self.shop("stranger-1")], ["unknown", "pays", "unknown"])
+        self.settles("D23", [self.answer("earned")["low"], self.answer("without-friends")["low"]], [str(cr(20)), "0"])
 
     def mine(self, *waste):
         rows = [begins(1000), buy("b", HOUR, "fuel", 9, 90), event("r", "begin", 2 * HOUR, {"as": "run"}, lot="run-1", place="quarry", purpose="mining"),

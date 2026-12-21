@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 179 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 31 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 32 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 39 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
@@ -310,7 +310,18 @@ Every command of the public API description of 21 December 2026 was held against
 
 ## Where the text and the programs differ
 
-The text decides. Each row is a change for the owner of the program, the page or the format. On 21 December 2026 the work copies were joined in a trial copy and run: `tally` 6a80125, `judge` e681c93, `seal` 5a1b8f6, `public` 7d20b1b, `ecdysis` 9b1f049, `book` 1c61f76, `flow` dfd1b37, `close` 94bcc36. No copy had changed `docs/formats.md`.
+The text decides. Each row is a change for the owner of the program, the page or the format.
+
+```mermaid
+flowchart LR
+  T["The rule and its example"] --> W["python3 tests/worked.py PROGRAM"]
+  P["The program"] --> W
+  W -->|same numbers| S["passes"]
+  W -->|other numbers,<br/>and the row needs code| K["skipped, with<br/>both answers"]
+  W -->|same numbers,<br/>but the row needs code| F["fails: set the row<br/>to settled"]
+```
+
+On 21 December 2026 the work copies were joined in a trial copy and run: `tally` 6a80125, `judge` 39b9604, `seal` 49b1ede, `public` 1cfb9b7, `ecdysis` ee532bb, `book` 6643b8e, `flow` 950cc97, `close` e7d0ebb. No copy had changed `docs/formats.md`.
 
 | The 22 minimum cases ([804]) in that program | Cases |
 |---|---|
@@ -330,7 +341,7 @@ The text decides. Each row is a change for the owner of the program, the page or
 | D07 | A running order without a goal, `flow` | `unknown` | The same, since d3f7932 | [607] | settled |
 | D08 | What a purpose holds, `flow` | The cost of everything in its open lots | The same, since 1209302. Goods set aside for a purpose count too | [607] | settled |
 | D09 | A supplier that wastes part of its cost, `flow` | Not `feeds`: some of its cost did not go on with its goods | The same, since d3f7932 | [607] | settled |
-| D10 | A margin on a friend's price, `flow` and `close` | "At most", so `unknown` | `flow` is right where an independent price exists and says `pays` where there is none. `close` gives a firm "yes" in both cases | [607], [403] | settled, needs code |
+| D10 | A margin on a friend's price, `close` | "At most", so `unknown` | `flow` says so, since 950cc97. `close` asks the same question again and answers a firm "yes" | [607], [403] | settled, needs code |
 | D11 | Hours of work and no sale, `flow` | `costs`, and a leak | The same, since 1209302 | [607] | settled |
 | D12 | Small leaks, `flow` | One row with their number and sum | The same, since d3f7932 | [607] | settled |
 | D13 | The lists of the notes, `close` | Sixteen | All sixteen, since 58804d1. Each also names what the books do not keep | [606] | settled |
@@ -343,8 +354,9 @@ The text decides. Each row is a change for the owner of the program, the page or
 | D20 | `access` in `docs/activities.md` | A right that the other side can end is a cost | It records the condition and still makes an asset | [313] | settled, needs code |
 | D21 | The ship in `docs/fleet.md` | No wear without a rule others can check | It wears over an estimated number of jumps | [307] | settled, needs code |
 | D22 | `docs/reporting.md`, `MODEL.md` | Seven statements | Six schedules | [600] | settled, needs code |
-| D23 | A buyer nobody classified, `flow` and `close` | At worst a friend: out of the third answer of [602], and counted at the independent price | Out of every answer, also at the market price. So naming nobody is worse than naming a friend | [805], [607] | settled, needs code |
+| D23 | A buyer nobody classified, `close` | At worst a friend: only out of the third answer of [602] | Out of every answer. So naming nobody is worse than naming a friend. `flow` follows the text, since 950cc97 | [805], [602] | settled, needs code |
 | D24 | The exchange in `examples/ecdysis/reference/policy.py` | A place. The other side is unknown until a record names it | The same, since ee532bb | [317], [101] | settled |
+| D25 | `examples/book`: its event finder and its example of three packages | 125 rows. A lost package costs its cover and at least 100 cr more | 116 rows, nine of them under an older title. `tests/worked.py` runs the nine new ones. The example owes 110 for a cover of 100 | Annex A, [316] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
