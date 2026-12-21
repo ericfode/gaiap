@@ -848,7 +848,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 
 **A loss counts in full, when it happens, with its cause. Help comes on another line.**
 
-1. Book the carrying amount of everything lost: ship, modules, cargo, crew cost. Name the cause: fight, robbery, accident, seizure, decay, theft by a member.
+1. Book the carrying amount of everything lost: ship, modules, cargo, crew cost, what is in the jobs on board. Name the cause: fight, robbery, accident, seizure, decay, theft by a member.
 2. A payout is a recovery. Never set it off against the loss. It counts when it is paid, or when a policy in force makes it certain. The game pays by itself, the lower of cover and value.
 3. A premium is an advance that is used up day by day over the days of the policy. An unused part that is refunded is your own money.
 4. What drifts in your own wreck is lost, because [anyone may loot it](https://spacemolt.com/docs/wrecks). What you get back is a recovery, at the cost at which it was lost. The trip that fetched it is a cost.
@@ -876,8 +876,18 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 4. A claim that is past due is tested by [318]. What evidence does not show to return is written off as uncollectible. If it is paid after all, that is a recovery.
 5. Show collateral, due dates and what is overdue.
 6. A guarantee is a debt once the borrower has stopped paying. Until then show the most it could cost ([316]).
+7. Whoever owns a station with a mission service insures the freight posted there, [since version 0.611.0](https://spacemolt.com/changelog). That cover is a guarantee. Fee and premium are revenue when the game pays them. A cover paid out is a cost. What the carrier pays back is a recovery.
 
 > **Example.** Lantern lends Vega 100 cr for 10 days at 10 cr of interest. After 4 days Lantern has a claim of 100 and interest of 10 × 4 ÷ 10 = 4. Vega's books show the same 4 as a cost.
+
+| Vega posts a package at Aurora, covered for 200 cr | Books of Aurora's owner, cr |
+|---|---:|
+| Posted: the fee | 25 |
+| On its way: the most it could cost, shown and not booked | 200 |
+| Lost by Kestrel: the premium is earned | 6 |
+| The cover is paid to Vega | −200 |
+| Result: 25 + 6 − 200 | −169 |
+| Later Kestrel pays its debt: 200 + 100 | 300 |
 
 ### 311 · Tax
 
@@ -985,13 +995,14 @@ flowchart LR
 2. For each, show the most it could cost if all goes wrong.
 3. When the bad thing has already happened, such as a package that is lost or a borrower who stopped paying, and the amount can be measured, it is a debt ([309], [310]).
 4. A promise that will only turn out dear is no debt. The plan in [504] pays for it.
+5. For a lost package a carrier owes the cover and 10 % more, at least 100 cr more. Without cover the debt is fixed.
 
 | Kestrel carries | Most it could owe, cr |
 |---|---:|
-| A package covered for 100 cr: cover + 10 % | 110 |
-| A package covered for 200 cr: cover + 10 % | 220 |
+| A package covered for 3,000 cr: cover + 10 % | 3,300 |
+| A package covered for 200 cr: cover + 100 | 300 |
 | A package without cover: the game's fixed debt | 500 |
-| Together: 110 + 220 + 500 | 830 |
+| Together: 3,300 + 300 + 500 | 4,100 |
 
 ### 317 · Dealings inside the group and with friends
 
@@ -1673,7 +1684,7 @@ The other cash moves of the day were 10 fuel bought for 25 cr and the policy of 
 | <a id="r703"></a>703 | Carrier or passenger line | Freight in custody, payment conditions, penalties, refunds, service supplied and waiting capacity. Fares apart from station receipts |
 | <a id="r704"></a>704 | Joint venture or alliance | Either the directly held shares of rights and duties, or the interest in a separate venture. Never both. Contributions and distributions. Dependence on treaties that can be ended |
 | <a id="r705"></a>705 | Lender or deposit taker | Assets pledged, age of loans, chance of collection, concentration, and whether withdrawals due can be met under stress. Loans outstanding cannot pay a withdrawal today |
-| <a id="r706"></a>706 | Insurer or mutual aid pool | Premiums not yet earned, claims incurred and unpaid, supported estimates of losses not yet reported, common exposure to one raid ([507]). All claims at once against cash within reach |
+| <a id="r706"></a>706 | Insurer or mutual aid pool | Premiums not yet earned, claims incurred and unpaid, supported estimates of losses not yet reported, common exposure to one raid ([507]). All claims at once against cash within reach. The owner of a station is one too ([310] (7)) |
 | <a id="r707"></a>707 | Defense or public authority | Support and its restrictions, readiness, lead time of replacements, assets lost, service coverage. A loss that was prevented is an estimate, never revenue |
 | <a id="r708"></a>708 | Agent operator | Orders reconciled to entity totals, idle assigned time, actual and modeled costs apart ([103]), observed gains from automation apart from modeled savings |
 
@@ -2309,11 +2320,13 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | It arrives at an own place | `asset:restricted → asset:stock`, `asset:wip → asset:stock` | `held:away → held:free` | [308] |
 | It arrives at the buyer | `revenue:goods → asset:receivable`, `asset:stock → expense:goods`, `asset:restricted → expense:freight`, `asset:wip → expense:freight` | `held:away → out:sold` | [308] |
 | It fails or comes back | Reward returned `asset:restricted → asset:cash`, service fee `asset:wip → expense:freight` | `held:away → held:free` | [308] |
-| A mobile base prepares a jump, then jumps | At the jump `asset:stock → expense:fuel` | `held:free → held:reserved`, at the jump `held:reserved → out:used` | [302], [306] |
+| Prepare to move a mobile base or a station, then move it | When it moves `asset:stock → expense:fuel` | `held:free → held:reserved`, when it moves `held:reserved → out:used` | [302], [306] |
 | Carry a package for others and deliver it | `revenue:service → asset:cash` | `custody:owner → held:custody`, `held:custody → custody:owner` | [308] |
 | Lose a package of others | `liability:payable → expense:penalty` | `held:custody → custody:owner` | [308], [316] |
 | Deliver late | `asset:cash → expense:penalty` | | [308] |
 | A hired carrier loses your goods | `asset:stock → expense:loss`. A sure claim is `revenue:recovery → asset:receivable` | `held:away → out:lost` | [308], [309] |
+| Others post freight at an own station | The fee when it is posted, the premium when the contract ends `revenue:service → asset:cash` | | [310] |
+| A package insured at an own station is lost | `asset:cash → expense:credit`. What the carrier pays back `revenue:recovery → asset:cash` | | [310] |
 | Passengers arrive | `revenue:service → asset:cash`, meals `asset:stock → expense:supplies` | `held:free → out:used` | [301] |
 | A guest pays the station | `revenue:service → asset:cash`, supplies `asset:stock → expense:supplies` | `held:free → out:used` | [301] |
 | Outsiders pay market fees, tolls, repairs or rent at an own station | `revenue:service → asset:cash`. From own pilots: own transfer | | [301], [317] |
@@ -2340,7 +2353,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | Sell a ship, facility or station | `asset:plant → asset:cash` up to the carrying amount, `revenue:gain → asset:cash` above it, fees `asset:cash → expense:fee` | `held:service → out:sold` | [307] |
 | Buy a station with everything in it | One price shared over what came with it | | [307] |
 | Deliver a captured ship | `asset:wip → asset:plant` | `in:looted → held:service` | [307] |
-| Launch a drone or set a beacon | `asset:stock → asset:plant` | `held:free → held:service` | [307] |
+| Launch a drone or set a beacon | `asset:stock → asset:plant`. Recalled, it goes back | `held:free → held:service`. Recalled, it goes back | [307] |
 | Lay a mine, fire ammunition | `asset:stock → expense:supplies` | `held:free → out:used` | [306] |
 | Fight in the arena | `asset:stock → expense:supplies` for what was fired and burned. The ship comes back whole | `held:free → out:used` | [306] |
 | A ship's generator feeds a station | Own station `asset:stock → expense:upkeep`, any other `asset:stock → expense:aid` | Own `held:free → out:used`, any other `held:free → out:given` | [314], [312] |
@@ -2350,7 +2363,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 
 | What happened | Credits | Goods and other units | Rule |
 |---|---|---|---|
-| Lose a ship with its cargo | `asset:plant → expense:loss`, `asset:stock → expense:loss` | `held:service → out:lost`, `held:free → out:lost` | [309] |
+| Lose a ship with its cargo and the jobs on board | `asset:plant → expense:loss`, `asset:stock → expense:loss`, `asset:wip → expense:loss` | `held:service → out:lost`, `held:free → out:lost`, `held:job → out:lost` | [309] |
 | Robbed, boarded, jettisoned, decayed, starved | As a loss, with its cause | `held:free → out:lost` | [309] |
 | An empire or a station takes a facility | `asset:plant → expense:loss` | `held:service → out:lost` | [315], [309] |
 | Buy insurance | `asset:cash → asset:advance`, day by day `asset:advance → expense:premium` | | [309] |
@@ -2654,13 +2667,13 @@ A group without earlier books starts the same way. Its first report has no compa
 | [307] | Wear by a supported life | Only by a rule others can check. No life, no wear | Forward. Stop wear without a rule, keep what was charged | A hull written off over an invented 30 days shows a cost nobody has |
 | [308] | Custody apart from ownership | Freight in is cost, freight out is expense, both ways once | Forward | Shipping the same crates to and fro adds 8 cr to them each time |
 | [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |
-| [310] | Principal and interest | Interest by time passed, bad claims by the idle test | Forward | After 4 of 10 days nobody has booked the 4 of 10 cr that are earned |
+| [310] | Principal and interest | Interest by time passed, bad claims by the idle test, cover for freight as a guarantee | Forward | After 4 of 10 days nobody has booked the 4 of 10 cr that are earned |
 | [311] | Accrue what is assessed or estimable | The game's estimate at each close, days for property tax | Opening. Book tax earned but not assessed | A good week looks 5 cr better until the tax bill comes |
 | [312] | By terms | Friends give capital, others give support | Forward. Reclassify gifts in the comparison if known | 50 cr from a friend make a loss look like a profit |
 | [313] | Capitalize identifiable rights | Four tests. What the other side can end is a cost | Opening. Write off rights that fail | A treaty of 50 cr is an asset until the partner leaves the next day |
 | [314] | none | Per finished cycle, paid or not. What a pilot may keep is pay | Opening. Book arrears | 200 of 258 cr are paid, and net assets are 58 cr too high |
 | [315] | none | From the deed, as far as it can be collected | Forward | 50 cr are assessed, 30 collected, and two readers book two costs |
-| [316] | Disclose exposures | A list with the most each could cost | Shown only | Three packages for 8 cr of pay carry 830 cr of risk |
+| [316] | Disclose exposures | A list with the most each could cost | Shown only | Three packages for 8 cr of pay carry 4,100 cr of risk |
 | [317] | Eliminate internal dealings | Also own orders, friends, unknown parties, round trips | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |
 | [318] | none | 7 days without outside evidence, then write down | Opening. Test all open items | A job of 70 cr that never runs stays an asset for ever |
 

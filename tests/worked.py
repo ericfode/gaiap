@@ -349,8 +349,8 @@ class EventFinder(Books):
     def gives(self, title, *rows, owned=()):
         plant = [{"lot": lot, "item": "hull", "place": "aurora", "amount": str(cr(amount))} for lot, amount in owned]
         start = {"balances": [cash(5000)], "goods": [goods("fuel", 100, 500, place="aurora"), goods("charge", 20, 60, place="aurora")], "plant": plant}
-        self.state(event("start", "open", 0, start), *rows)
-        pairs = {tuple(":".join(move[end]["account"].split(":")[:2]) for end in ("from", "to")) for entry in self.journal if entry["id"] != "start" for move in entry["moves"]}
+        self.state(event("before", "open", 0, start), *rows)
+        pairs = {tuple(":".join(move[end]["account"].split(":")[:2]) for end in ("from", "to")) for entry in self.journal if not entry["id"].startswith("before") for move in entry["moves"]}
         [row] = re.findall(rf"^\| {re.escape(title)} \|.*$", STANDARD, re.M)
         self.assertEqual({(left, right) for left, right in pairs if left != right and "memo:contra" not in (left, right)}, set(re.findall(r"`([a-z]+:[a-z]+) → ([a-z]+:[a-z]+)`", row)))
 
@@ -361,8 +361,8 @@ class EventFinder(Books):
         paid = lambda name, *into: event(name, "spend", DAY, {"by": [CASH], "into": list(into)}, party="vega")
         self.gives("Pay a toll, a tow or safe passage on the way", begin("t", HOUR, "run", "trip-1", "aurora"), paid("a", {**line("fee", 5), "to": "trip-1"}), paid("b", line("fee", 5)))
 
-    def test_a_mobile_base_prepares_a_jump_then_jumps(self):
-        self.gives("A mobile base prepares a jump, then jumps", begin("p", HOUR, "reserve", "jump-1", "aurora", goods("fuel", 50)),
+    def test_prepare_to_move_a_mobile_base_or_a_station_then_move_it(self):
+        self.gives("Prepare to move a mobile base or a station, then move it", begin("p", HOUR, "reserve", "jump-1", "aurora", goods("fuel", 50)),
                    event("j", "use", DAY, {"goods": [goods("fuel", 50)], "from": {"lot": "jump-1"}, "into": [{"as": "fuel"}]}, lot="jump-1"))
 
     def test_buy_a_licence_for_a_ship_design(self):
@@ -386,6 +386,19 @@ class EventFinder(Books):
 
     def test_fine_another_player_or_be_fined_by_another_faction(self):
         self.gives("Fine another player, or be fined by another faction", event("in", "collect", DAY, {"from": [{"as": "support"}], "to": [cash(5)]}, party="vega"), spend("out", DAY, "penalty", 5, party="vega"))
+
+    def test_others_post_freight_at_an_own_station(self):
+        self.gives("Others post freight at an own station", earn("fee", DAY, 25), earn("premium", 2 * DAY, 6))
+
+    def test_a_package_insured_at_an_own_station_is_lost(self):
+        self.gives("A package insured at an own station is lost", spend("cover", DAY, "credit", 200, party="vega"),
+                   event("debt", "collect", 2 * DAY, {"from": [{"as": "recovery"}], "to": [cash(300)]}, party="kestrel"))
+
+    def test_lose_a_ship_with_its_cargo_and_the_jobs_on_board(self):
+        self.gives("Lose a ship with its cargo and the jobs on board", begin("before-1", HOUR, "job", "job-1", "aurora", goods("fuel", 10)),
+                   event("before-2", "use", 2 * HOUR, {"goods": [goods("fuel", 10)], "from": {"lot": "job-1"}}, lot="job-1"),
+                   event("x", "lose", DAY, {"cause": "raid", "plant": [{"lot": "ship-1"}], "goods": [goods("charge", 5)]}, place="aurora"),
+                   event("y", "close", DAY, {"into": [{"as": "loss"}]}, lot="job-1"), owned=[("ship-1", 80)])
 
     def test_the_group_ends(self):
         self.gives("The group ends", event("share", "pay", DAY, {"from": [CASH], "to": [line("distributed", 90)]}, party="pilot-5"),
@@ -452,10 +465,21 @@ class Reports(Books):
         self.assertEqual([tank["ageMs"], tank["state"], bid["ageMs"], bid["stale"]], [str(12 * HOUR), "agrees", str(48 * HOUR), True])
 
     def test_316_the_most_that_promises_could_cost(self):
-        self.says(316, "| Together: 110 + 220 + 500 | 830 |")
-        package = [event(f"p{most}", "begin", DAY, {"as": "custody", "goods": [goods("glass", 5)], "exposed": str(cr(most))}, lot=f"package-{most}", place="hold", party="vega") for most in (110, 220, 500)]
+        self.says(316, "| Together: 3,300 + 300 + 500 | 4,100 |")
+        package = [event(f"p{most}", "begin", DAY, {"as": "custody", "goods": [goods("glass", 5)], "exposed": str(cr(most))}, lot=f"package-{most}", place="hold", party="vega") for most in (3300, 300, 500)]
         self.close(begins(1000), *package)
-        self.assertEqual([sum(int(row["amount"]) for row in self.notes("exposure", side="at-most")), self.net(), self.holds("provisions")], [cr(830), 0, 0])
+        self.assertEqual([sum(int(row["amount"]) for row in self.notes("exposure", side="at-most")), self.net(), self.holds("provisions")], [cr(4100), 0, 0])
+
+    def test_310_the_owner_of_a_station_insures_its_freight(self):
+        self.says(310, "| Result: 25 + 6 − 200 | −169 |", "| Later Kestrel pays its debt: 200 + 100 | 300 |")
+        posted = [begins(1000), earn("fee", DAY, 25), event("cover", "begin", DAY, {"as": "contract", "exposed": str(cr(200))}, lot="freight-1", party="vega")]
+        lost = [event("done", "close", 3 * DAY, {}, lot="freight-1"), earn("premium", 3 * DAY, 6), spend("paid", 3 * DAY, "credit", 200, party="vega")]
+        back = event("debt", "collect", 5 * DAY, {"from": [{"as": "recovery"}], "to": [cash(300)]}, party="kestrel")
+        found = []
+        for rows in (posted, posted + lost, posted + lost + [back]):
+            self.close(*rows)
+            found.append((sum(int(row["amount"]) for row in self.notes("exposure", side="at-most")), self.net()))
+        self.assertEqual(found, [(cr(200), cr(25)), (0, -cr(169)), (0, cr(131))])
 
     def test_602_what_repeats(self):
         self.says(602, "| Ships lost | 40, 0, 35 | 50 | Repeats: 2 of 3 |", "| Insurance received | 0, 0, 30 | 25 | One-time: 1 of 3 |")

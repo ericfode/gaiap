@@ -632,13 +632,23 @@ class Examples(Text):
         self.has("315", f"Customs assess {assessed} cr, collect the {wallet} cr in the wallet and seize goods that cost {goods} cr. "
                  f"The cost is {wallet} + {goods} = {wallet + goods} cr. The note shows {assessed} − {wallet} = {assessed - wallet} cr that were never collected.")
 
+    def test_310_cover_for_freight(self):
+        cover, fee, premium = 200, 25, 6
+        debt = self.debt(cover)
+        for row in (("Vega posts a package at Aurora, covered for 200 cr", "Books of Aurora's owner, cr"), ("Posted: the fee", fee), ("On its way: the most it could cost, shown and not booked", cover),
+                    ("Lost by Kestrel: the premium is earned", premium), ("The cover is paid to Vega", up(-cover)), (f"Result: {fee} + {premium} − {cover}", up(fee + premium - cover)),
+                    (f"Later Kestrel pays its debt: {cover} + {debt - cover}", debt)):
+            self.row("310", *row)
+
+    def debt(self, cover):
+        return cover + max(cover * 10 // 100, 100)
+
     def test_316_exposure(self):
-        covers, bare = [100, 200], 500
-        owed = [c * 110 // 100 for c in covers]
-        for cover, most in zip(covers, owed):
-            self.row("316", f"A package covered for {cover} cr: cover + 10 %", most)
+        dear, cheap, bare = 3000, 200, 500
+        self.row("316", f"A package covered for {dear:,} cr: cover + 10 %", f"{self.debt(dear):,}")
+        self.row("316", f"A package covered for {cheap} cr: cover + {self.debt(cheap) - cheap}", self.debt(cheap))
         self.row("316", "A package without cover: the game's fixed debt", bare)
-        self.row("316", "Together: " + " + ".join(map(str, owed + [bare])), sum(owed) + bare)
+        self.row("316", f"Together: {self.debt(dear):,} + {self.debt(cheap)} + {bare}", f"{self.debt(dear) + self.debt(cheap) + bare:,}")
 
     def test_317_round_trip(self):
         cost, sold, back = 100, 200, 210
@@ -1153,7 +1163,7 @@ class Examples(Text):
             "309": f"110 cr lost and 60 cr paid read as a loss of 110 − 60 = {110 - 60} cr", "310": f"After 4 of 10 days nobody has booked the {10 * 4 // 10} of 10 cr",
             "311": f"A good week looks {(110 - 60) * 10 // 100} cr better", "313": "A treaty of 50 cr is an asset",
             "314": f"200 of {cycles * 3} cr are paid, and net assets are {cycles * 3 - 200} cr too high", "315": "50 cr are assessed, 30 collected",
-            "316": f"Three packages for 8 cr of pay carry {110 + 220 + 500} cr of risk", "317": f"Sold for 200 and bought back for 210 cr shows a profit of {200 - 100}",
+            "316": f"Three packages for 8 cr of pay carry {3300 + 300 + 500:,} cr of risk", "317": f"Sold for 200 and bought back for 210 cr shows a profit of {200 - 100}",
             "318": "A job of 70 cr that never runs", "402": f"The same +{147 - 118} cr", "504": f"{up(52 - 56)} without and +{52 - 56 + 5} with support",
             "506": f"Two runs deliver {2 * 20 - 6} of 40 units", "507": f"{120 + 800 + 160 - 100 - 152} cr could not be replaced", "508": "212 cr of net assets hide that water lasts one cycle",
             "601": "30 cr with a friend count as ready", "604": f"{200 + 12 - 3 - 2} is not 212", "607": "11 of 108 cr have no purpose",

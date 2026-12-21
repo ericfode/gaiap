@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 173 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 34 |
+| settled | The text decides, and nothing else is missing | 174 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 35 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 39 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
@@ -135,7 +135,7 @@ Every command of the public API description of 21 December 2026 was held against
 | M04 | Paused, damaged or unfinished facilities pay no rent | Implementer | No charge by the game, no cost | [314] | settled |
 | M05 | Shipping to yourself through the freight market | Reader | Own transfer. Outside fees stay | [308] | settled |
 | M06 | Lost freight comes back after insurance paid | Partners | The payment becomes a debt | [308] | settled |
-| M07 | A carrier owes cover + 10 %, or a fixed sum without cover | Lender | Print the most it could cost | [316] | settled |
+| M07 | A carrier owes cover + 10 %, at least 100 cr more, or a fixed sum without cover | Lender | Print the most it could cost | [316] | settled |
 | M08 | An onboard refinery leaves no record | Implementer | A job from two counts and the recipe | [305] | settled, needs code |
 | M09 | One carrier ship is lost with the ships of five owners | Partners | Each owner books its own loss. The carrier books its ship and what it owes | [102], [309] | settled |
 | M10 | Circuit boards burned for every active member | Leader | Upkeep per cycle | [314] | settled |
@@ -173,8 +173,10 @@ Every command of the public API description of 21 December 2026 was held against
 | M42 | Another faction fines you, and nobody can collect it | Lender | Nothing until you pay. Then a penalty | [315] | settled |
 | M43 | A mission pays less than it promised | Reader | The revenue is what was paid. The rest is no claim | [301] | settled |
 | M44 | The game counts every wallet at the start of each UTC day, and nobody used it | Everybody | That is a count, and it is free | [201], [609], [806] | settled, needs code |
-| M45 | A mobile base sets fuel aside before it jumps | Implementer | Set aside until the jump, then used | [302], [306] | settled |
+| M45 | A mobile base sets fuel aside before it jumps, and an engine burns fuel to move a station | Implementer | Set aside until it moves, then used | [302], [306] | settled |
 | M46 | An empire or a landlord takes a facility away | Lender | A loss, with the cause "seizure" | [315] | settled |
+| M47 | Whoever owns a station insures the freight posted there, and nobody told the treasury | Leader, lender | The cover is a guarantee: shown while the package is on its way, a cost when paid, a recovery when the carrier pays back | [310], [316] | settled, needs code |
+| M48 | A job that runs on board is lost with its ship | Implementer | What is in it is lost like the cargo | [309] | settled |
 
 ## A cheat with a clean report
 
