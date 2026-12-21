@@ -1,10 +1,8 @@
 use std::collections::{BTreeMap, VecDeque};
 use ledger::chart::{Class, Element};
 use ledger::model::{NONE, Sym};
-use ledger::write::big;
-use wire::{J, obj, s};
 use crate::engine::feeds;
-use crate::refs::{Refs, name, time};
+use crate::refs::Refs;
 use crate::roles::Spot;
 use crate::scope::{Kind, Scope};
 use crate::totals::Root;
@@ -176,11 +174,4 @@ fn jobs(scope: &Scope, rows: &mut Vec<Open>, lives: &mut BTreeMap<&'static str, 
 pub fn typical(lives: &BTreeMap<&'static str, Vec<u64>>, line: &str) -> Option<u64> {
     let all = lives.get(line)?;
     if all.len() < 3 { None } else { Some(all[all.len() / 2]) }
-}
-
-pub fn row(scope: &Scope, open: &Open) -> J {
-    let mut out = vec![("what", s(open.what)), ("side", s(open.side)), ("lot", name(scope, open.lot)), ("party", name(scope, open.party)),
-        ("place", name(scope, open.place)), ("unit", name(scope, open.unit)), ("amount", big(open.amount)), ("sinceMs", time(Some(open.since)))];
-    out.extend(open.refs.shown(scope));
-    obj(out)
 }

@@ -29,7 +29,7 @@ pub fn cli(args: &[String]) -> R<String> {
     if args.len() < 2 { return Err("Usage: gaiap flows JOURNAL.ndjson POLICY.json".to_string()); }
     let journal = read::journal(&file(&args[0])?)?;
     let policy = policy::read(&file(&args[1])?)?;
-    let limits = Limits { refs: 12, edges: 3000, origins: 200, ends: 12, findings: 40, apart: 1000 };
+    let limits = Limits { refs: 8, edges: 4000, origins: 120, ends: 10, rows: 20, findings: 40, apart: 1000 };
     let scope = Scope::new(&journal, &policy, limits.refs)?;
     Ok(report::document(&scope, &limits)?.render())
 }

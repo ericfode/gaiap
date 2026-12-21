@@ -7,7 +7,8 @@ use crate::refs::{Tally, name, time};
 use crate::roles::{Spot, role};
 use crate::scope::{Kind, Scope};
 
-pub const LEVELS: [&str; 4] = ["place item lot purpose actor party", "place item lot purpose party", "place item purpose party", "place item purpose"];
+pub const LEVELS: [&str; 7] = ["place item lot purpose actor party", "place item lot purpose party", "place item purpose party", "place item purpose",
+    "item purpose", "purpose", ""];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Spotted {
@@ -96,8 +97,8 @@ fn places(scope: &Scope, level: usize) -> (Vec<u32>, Vec<Spotted>) {
     let mut keys = Vec::new();
     let mut of = Vec::new();
     for c in &scope.journal.cells {
-        let key = Spotted { account: c.account, unit: c.unit, place: c.at.place, item: c.at.item,
-            lot: if level >= 2 { NONE } else { c.at.lot }, party: if level >= 3 { NONE } else { c.at.party } };
+        let key = Spotted { account: c.account, unit: c.unit, place: kept(level, "place", c.at.place), item: kept(level, "item", c.at.item),
+            lot: kept(level, "lot", c.at.lot), party: kept(level, "party", c.at.party) };
         let next = keys.len() as u32;
         let at = *seen.entry(key).or_insert(next);
         if at == next { keys.push(key); }
@@ -109,12 +110,13 @@ fn places(scope: &Scope, level: usize) -> (Vec<u32>, Vec<Spotted>) {
 fn link(scope: &Scope, of: &[u32], rank: usize, index: usize, level: usize) -> Link {
     let entry = scope.entry(rank);
     let m = &entry.moves[index];
-    Link { from: of[m.from as usize], to: of[m.to as usize], kind: entry.kind, place: scope.near(m.from, m.to, entry, 'p'),
-        purpose: scope.whose(m.from, m.to, entry, 'q'),
-        lot: if level >= 2 { NONE } else { scope.near(m.from, m.to, entry, 'l') },
-        actor: if level >= 1 { NONE } else { scope.whose(m.from, m.to, entry, 'a') },
-        party: if level >= 3 { NONE } else { scope.near(m.from, m.to, entry, 'w') } }
+    Link { from: of[m.from as usize], to: of[m.to as usize], kind: entry.kind,
+        place: kept(level, "place", scope.near(m.from, m.to, entry, 'p')), purpose: kept(level, "purpose", scope.whose(m.from, m.to, entry, 'q')),
+        lot: kept(level, "lot", scope.near(m.from, m.to, entry, 'l')), actor: kept(level, "actor", scope.whose(m.from, m.to, entry, 'a')),
+        party: kept(level, "party", scope.near(m.from, m.to, entry, 'w')) }
 }
+
+fn kept(level: usize, word: &str, sym: Sym) -> Sym { if LEVELS[level].contains(word) { sym } else { NONE } }
 
 fn level(scope: &Scope, most: usize) -> usize {
     for level in 0..LEVELS.len() - 1 {
@@ -171,7 +173,8 @@ pub fn build(scope: &Scope, sums: &[Sums], most: usize) -> Graph {
     }
     let weighed = |size: u128, unit: Sym| size.saturating_mul(1_000_000) / whole.get(&unit).copied().unwrap_or(1).max(1);
     spare.sort_by(|a, b| weighed(b.0, nodes[b.1].key.unit).cmp(&weighed(a.0, nodes[a.1].key.unit)).then(a.1.cmp(&b.1)));
-    for (_, at) in spare.iter().take(most) { used[*at] = true; }
+    let room = most.saturating_sub(used.iter().filter(|u| **u).count());
+    for (_, at) in spare.iter().take(room) { used[*at] = true; }
     let mut order: Vec<usize> = (0..nodes.len()).filter(|at| used[*at]).collect();
     order.sort_by(|a, b| spelled(scope, &nodes[*a]).cmp(&spelled(scope, &nodes[*b])));
     let mut ids = vec![0usize; nodes.len()];
