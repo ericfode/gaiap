@@ -137,3 +137,18 @@ seat-coherent p sights sane at since here =
       inl (_, bound, holds) ↦ (bound, holds)
     | inr (never, _) ↦ absurd (grind never)
   ]
+
+pub seated-from : (p : Period) (was : Option ℕ) (last : ℕ) (joined : Option ℕ) (at since : ℕ)
+    → seated p was last joined at ≡ Some since → (was ≡ Some since) ⊎ (joined ≡ Some since)
+seated-from p was last None at since here = inl (go (ltb at last) here)
+  where
+    go : (test : Bool) → cond test was None ≡ Some since → was ≡ Some since
+    go true is = is
+    go false is = absurd (grind is)
+seated-from p was last (Some from) at since here = go (leb from at) (touch p from (last + 1)) here
+  where
+    go : (test : Bool) (found : Option Moment) → cond test (Some from) (unless_touched found was) ≡ Some since
+        → (was ≡ Some since) ⊎ (Some from ≡ Some since)
+    go true _ is = inr is
+    go false None is = inl is
+    go false (Some _) is = absurd (grind is)

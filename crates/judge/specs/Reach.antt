@@ -2,7 +2,9 @@ from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, max, min, not, true, ℕ, ⊤,
     ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
-from Rattle.judge.types use Act, Moment, Slot, Trust
+from Rattle.judge.specs.History use History
+from Rattle.judge.specs.Seats use seats
+from Rattle.judge.types use Act, Moment, Period, Row, Slot, Trust
 
 abbrev pub least_from : Bool → (rise : Option ℕ) → (outside : Option Moment) → ℕ
 least_from only (Some rise) None = cond only rise 0
@@ -76,3 +78,7 @@ Below (Some most) amount = amount ≤ most
 abbrev pub left_over : Trust → List Slot → (spare : ℕ) → ℕ
 left_over _ [] spare = spare
 left_over trust (slot ∷ slots) spare = left_over trust slots (spare - extra trust slot spare)
+
+abbrev pub told : Period → Trust → (metric : ℕ) → List Row → List Slot → (amount : ℕ) → History
+told p trust metric rows slots amount =
+    record { acts = tell trust metric slots (amount - floor trust slots); member = seats p trust 0 rows }

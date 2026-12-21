@@ -1,5 +1,6 @@
 from Rattle.judge.specs.History use Every, Near, grown, in_period, is_some, share, total
-from Rattle.judge.specs.Reach use Below, extra, extra_in, fill, floor, least, least_from, left_over, most, most_from, tell
+from Rattle.judge.specs.Reach use
+    Below, ceiling, extra, extra_in, fill, floor, least, least_from, left_over, most, most_from, plus, tell
 from Rattle.judge.specs.Seats use seat, seated
 from Rattle.judge.specs.Slots use first_of, flaw, inside, inside_from, miss, outside, outside_from, row, stayed, touch
 from Rattle.judge.specs.Theorems.Fills use
@@ -15,6 +16,7 @@ from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Ok, Option, Some, [], cond, eqb, false, inl, inr, leb, ltb, min, refl, true, ℕ, ⊤,
     ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from std.List use append_assoc
 from std.Path use ap, sym, ◌∙◌
 
 pub never-both : (p : Period) (first : ℕ) (was : Option ℕ) (last : ℕ) (since : Option ℕ) → first ≤ last
@@ -253,3 +255,52 @@ row-counts metric p trust member who (sight ∷ sights) first was base from here
                   omega (total-append (grown metric who later.at) (fill metric slot amount) (tell trust metric rest left),
                       filled later.at (omega facts.1), facts.0 other same, rising)))
   ]
+
+pub tell-append : (trust : Trust) (metric : ℕ) (one two : List Slot) (spare : ℕ)
+    → tell trust metric (one ++ two) spare ≡ tell trust metric one spare ++ tell trust metric two (left_over trust one spare)
+tell-append _ _ [] _ _ = refl
+tell-append trust metric (slot ∷ one) two spare =
+  let given = extra trust slot spare in
+  let here = fill metric slot (least trust slot + given) in
+  ap (λ more. here ++ more) (tell-append trust metric one two (spare - given))
+    ∙ sym (append_assoc here (tell trust metric one (spare - given)) (tell trust metric two (left_over trust one (spare - given))))
+
+pub left_over-none : (p : Period) (trust : Trust) (member : (who at : ℕ) → Option ℕ) (slots : List Slot)
+    → Every (Fair p member) slots → left_over trust slots 0 ≡ 0
+left_over-none _ _ _ [] _ = refl
+left_over-none p trust member (slot ∷ slots) (good, rest) =
+  let bound = extra-spare p trust member slot.who 0 slot 0 good in
+  ap (left_over trust slots) (omega bound) ∙ left_over-none p trust member slots rest
+
+pub floor-ceiling : (p : Period) (trust : Trust) (member : (who at : ℕ) → Option ℕ) (slots : List Slot)
+    → Every (Fair p member) slots → Below (ceiling trust slots) (floor trust slots)
+floor-ceiling _ _ _ [] _ = omega
+floor-ceiling p trust member (slot ∷ slots) (good, rest) =
+    join (most trust slot) (ceiling trust slots) refl (floor-ceiling p trust member slots rest)
+  where
+    join : (room more : Option ℕ) → most trust slot ≡ room → Below more (floor trust slots)
+        → Below (plus room more) (least trust slot + floor trust slots)
+    join None _ _ _ = tt
+    join (Some _) None _ _ = tt
+    join (Some room) (Some _) is below = omega (least-most p trust member slot.who 0 slot room good is, below)
+
+pub nothing-left : (p : Period) (trust : Trust) (member : (who at : ℕ) → Option ℕ) (slots : List Slot) (spare : ℕ)
+    → Every (Fair p member) slots → Below (ceiling trust slots) (floor trust slots + spare) → left_over trust slots spare ≡ 0
+nothing-left _ _ _ [] _ _ below = omega below
+nothing-left p trust member (slot ∷ slots) spare (good, rest) below =
+    go (nothing-left p trust member slots (spare - extra trust slot spare) rest) (most trust slot) (ceiling trust slots) refl refl
+        (floor-ceiling p trust member slots rest) below
+  where
+    go : (Below (ceiling trust slots) (floor trust slots + (spare - extra trust slot spare))
+            → left_over trust slots (spare - extra trust slot spare) ≡ 0)
+        → (room more : Option ℕ) → most trust slot ≡ room → ceiling trust slots ≡ more → Below more (floor trust slots)
+        → Below (plus room more) (least trust slot + floor trust slots + spare) → left_over trust (slot ∷ slots) spare ≡ 0
+    go _ None _ is _ _ _ =
+      let given : extra trust slot spare ≡ spare = ap (λ room. extra_in room (least trust slot) spare) is in
+      ap (left_over trust slots) (omega given) ∙ left_over-none p trust member slots rest
+    go again (Some room) None is free _ _ = again (rw free tt)
+    go again (Some room) (Some limit) is bounded fits within =
+      let given : extra trust slot spare ≡ min spare (room - least trust slot) =
+            ap (λ room. extra_in room (least trust slot) spare) is in
+      let order = least-most p trust member slot.who 0 slot room good is in
+      again (rw bounded (grind (given, order, fits, within)))
