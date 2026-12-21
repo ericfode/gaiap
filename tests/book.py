@@ -2511,9 +2511,17 @@ class Bazaar:
                 sure = self.pick.random() < 0.5
                 self.rows.append(event(row["id"] + "b", "sell" if sure else "void", time, sale if sure else {}, row["at"], **later))
 
+    def raw(self, t):
+        place, friend = self.place(), {"account": "equity:contributed", "party": "pilot-9"}
+        move = lambda unit, top, start, end: {"unit": unit, "amount": self.some(top), "from": start, "to": end}
+        self.add("post", t(), {"moves": [move("share:common", 90, {"account": "holder:outstanding", "lot": "common"}, {"account": "holder:register", "lot": "common", "party": "vega"})]})
+        self.add("post", t(), {"moves": [move("cr", 900, friend, {"account": "asset:cash", "place": "treasury"}), move("cr", 300, friend, {"account": "asset:stock", "item": "ore"}),
+                                         move("item:ore", 20, {"account": "in:given"}, {"account": "held:free"})]}, {"place": place})
+        self.add("use", t(), {"goods": [goods("ore", 6)], "into": [{"as": "supplies"}]}, {"place": place})
+
     def tell(self, size):
         stories = [self.order, self.offer, self.parcel, self.guest, self.ship, self.trip, self.job, self.claim, self.deal, self.loan, self.doubt, self.pool, self.effort,
-                   self.swap, self.wreck, self.outfit, self.drone, self.search, self.lease, self.haze]
+                   self.swap, self.wreck, self.outfit, self.drone, self.search, self.lease, self.haze, self.raw]
         for _ in range(size):
             clock = [self.pick.randint(1, 30)]
 
@@ -2604,7 +2612,7 @@ class Random(Case):
                 self.assertEqual(balances(fresh), balances(full))
                 self.assertEqual(gross(fresh), gross(full))
         self.assertGreater(tried, 200)
-        self.assertEqual(seen, set(KINDS) - {"post"})
+        self.assertEqual(seen, set(KINDS))
 
 
 if __name__ == "__main__":
