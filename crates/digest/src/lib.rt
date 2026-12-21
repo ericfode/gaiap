@@ -1,6 +1,7 @@
 #![targets("x86_64-linux")]
 #![total]
 
+pub mod books;
 pub mod crc;
 pub mod draw;
 pub mod record;

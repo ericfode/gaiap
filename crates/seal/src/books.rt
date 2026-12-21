@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use digest::record::{group, posting};
+use digest::books::{end as booked, outer};
 use digest::tree::{Node, root};
 use ledger::model::{Entry, Journal};
 use wire::R;
@@ -77,9 +77,9 @@ impl Books {
     }
 }
 
-pub fn post(place: usize, step: usize, side: u8, canon: &Canon, key: &[u8; 32], stage: Stage, amount: u64) -> Post {
-    let hash = posting(&salt(key, canon.posting(step, side)), place as u64, step as u32, side, &sums(stage, side, amount));
-    Post { hash, amount, entry: place as u32, step: step as u32, side, stage }
+fn post(place: usize, step: usize, side: u8, canon: &Canon, key: &[u8; 32], stage: Stage, amount: u64) -> Post {
+    let node = booked(&salt(key, canon.posting(step, side)), place as u64, step as u32, side, &sums(stage, side, amount));
+    Post { hash: node.hash, amount, entry: place as u32, step: step as u32, side, stage }
 }
 
 pub fn nodes(groups: &[Group]) -> Vec<Node> { groups.iter().map(|g| g.node).collect() }
@@ -88,11 +88,6 @@ pub fn total(leaves: &[Node]) -> R<Node> { root(leaves).ok_or_else(|| "The sums 
 
 fn grouped(kind: u8, name: String, leaves: &[Node], below: Below) -> R<Group> {
     let inner = total(leaves)?;
-    let node = outer(kind, &name, leaves.len(), &inner);
+    let node = outer(kind, leaves.len() as u64, name.as_bytes(), &inner);
     Ok(Group { name, inner, node, below })
-}
-
-pub fn outer(kind: u8, name: &str, parts: usize, inner: &Node) -> Node {
-    let sums = if kind == UNIT { [inner.sums[0], 0, 0, 0, 0] } else { inner.sums };
-    Node { hash: group(kind, parts as u64, inner, name.as_bytes()), sums }
 }

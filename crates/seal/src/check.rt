@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
+use digest::books::{Part, Post, booked, groups, laid, postings};
 use digest::shown::{Shown, Slot, shown};
-use digest::tree::{Node, Opened, ahead, grow, rebuild};
+use digest::tree::{Node, Opened, ahead, grow};
 use ledger::chart::{CHART, class, fits};
 use ledger::model::{BASES, Entry, Journal, valid};
 use ledger::read::natural;
 use wire::{J, R, parse, s};
-use crate::books::{CELL, LINE, UNIT, outer, post};
-use crate::canon::{Canon, HEAD, STEP, Stage, canon, cell, chart, end, known, line, named, stage};
+use crate::books::{CELL, LINE, UNIT};
+use crate::canon::{Canon, HEAD, STEP, Stage, canon, cell, chart, end, known, line, named, salt, stage, sums};
 use crate::face::Seen;
 use crate::head::{self, Head};
 use crate::sample::moved;
@@ -231,18 +232,17 @@ impl<'a> Walk<'a> {
         let (mut opened, mut starts) = (Vec::new(), Vec::new());
         let mut last = String::new();
         for child in row.at("opened")?.list()? {
-            let at = place(child, "at")?;
             let name = child.at("name")?.text()?;
             if !opened.is_empty() && last.as_str() >= name { return Err(format!("{name} is not in the sealed order after {last}")); }
             last = name.to_string();
             starts.push(self.spans.len());
-            opened.push(Opened { at, node: self.group(child, kind, unit, line, name)? });
+            opened.push(self.group(child, kind, unit, line, name)?);
         }
         let shut = nodes(row, "shut")?;
-        let whole = fill(count, &opened, &shut, if kind == UNIT { "the units" } else { unit })?;
+        let whole = groups(kind, count, &opened, &shut).ok_or_else(|| torn(if kind == UNIT { "the units" } else { unit }, count))?;
         if kind == CELL {
             starts.push(self.spans.len());
-            for (i, sums) in before(count, &opened, &shut)?.iter().enumerate() {
+            for (i, sums) in before(count, &laid(kind, &opened), &shut)?.iter().enumerate() {
                 let more = moved(sums)?;
                 for span in &mut self.spans[starts[i]..starts[i + 1]] { (span.from, span.to) = (plus(span.from, more)?, plus(span.to, more)?); }
             }
@@ -250,10 +250,10 @@ impl<'a> Walk<'a> {
         Ok(whole)
     }
 
-    fn group(&mut self, row: &J, kind: u8, unit: &str, line: &str, name: &str) -> R<Node> {
+    fn group(&mut self, row: &J, kind: u8, unit: &str, line: &str, name: &str) -> R<Part> {
         let (unit, line) = match kind { UNIT => (name, ""), LINE => (unit, name), _ => (unit, line) };
         titled(kind, unit, line, name)?;
-        let parts = place(row, "parts")?;
+        let (at, parts) = (place(row, "at")?, place(row, "parts")?);
         let inner = if row.get("root").is_some() {
             row.only(&["at", "name", "parts", "root"])?;
             node(row.at("root")?)?
@@ -269,11 +269,11 @@ impl<'a> Walk<'a> {
             let kept = Row { unit: unit.to_string(), line: line.to_string(), cell: if kind == CELL { name.to_string() } else { String::new() }, node: inner };
             if kind == LINE { self.lines.push(kept); } else { self.cells.push(kept); }
         }
-        Ok(outer(kind, name, parts, &inner))
+        Ok(Part { at, parts: parts as u64, name: name.as_bytes().to_vec(), inner })
     }
 
     fn posts(&mut self, row: &J, unit: &str, group: &str, name: &str, parts: usize) -> R<Node> {
-        let (mut opened, mut ends) = (Vec::new(), Vec::new());
+        let mut opened = Vec::new();
         for child in row.at("opened")?.list()? {
             child.only(&["at", "entry", "move", "side"])?;
             let (at, entry, step) = (place(child, "at")?, place(child, "entry")?, place(child, "move")?);
@@ -285,15 +285,15 @@ impl<'a> Walk<'a> {
                 && group == line(self.journal.class(held), own.stage);
             if !right { return Err(format!("{}: move {step} is booked under {unit} {group} {name}, not where the entry says", own.form.slots[0])); }
             if !self.used.insert((entry, step, side)) { return Err(format!("{}: move {step} is booked twice", own.form.slots[0])); }
-            opened.push(Opened { at, node: post(entry, step, side, &own.form, &own.key, own.stage, m.amount).node() });
-            ends.push((entry, step, side));
+            opened.push(Post { at, salt: salt(&own.key, own.form.posting(step, side)), entry: entry as u64, step: step as u32, side,
+                sums: sums(own.stage, side, m.amount) });
         }
         let shut = nodes(row, "shut")?;
-        let whole = fill(parts, &opened, &shut, name)?;
-        for (i, sums) in before(parts, &opened, &shut)?.iter().enumerate() {
-            let from = moved(sums)?;
-            let (entry, step, side) = ends[i];
-            self.spans.push(Span { path: format!("{unit}|{group}"), from, to: plus(from, moved(&opened[i].node.sums)?)?, entry, step, side });
+        let whole = postings(parts, &opened, &shut).ok_or_else(|| torn(name, parts))?;
+        for (one, sums) in opened.iter().zip(before(parts, &booked(&opened), &shut)?) {
+            let from = moved(&sums)?;
+            self.spans.push(Span { path: format!("{unit}|{group}"), from, to: plus(from, moved(&one.sums)?)?,
+                entry: one.entry as usize, step: one.step as usize, side: one.side });
         }
         Ok(whole)
     }
@@ -312,8 +312,8 @@ impl<'a> Walk<'a> {
     }
 }
 
-fn fill(count: usize, opened: &[Opened], shut: &[Node], what: &str) -> R<Node> {
-    rebuild(count, opened, shut).ok_or_else(|| format!("{what}: the opened and closed parts do not make one tree of {count}, or their sums pass 2^128"))
+fn torn(what: &str, count: usize) -> String {
+    format!("{what}: the opened and closed parts do not make one tree of {count}, or their sums pass 2^128")
 }
 
 fn before(count: usize, opened: &[Opened], shut: &[Node]) -> R<Vec<[u128; 5]>> {

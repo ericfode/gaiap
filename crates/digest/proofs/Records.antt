@@ -56,7 +56,7 @@ entry_only : (result : List ℕ) (moves evidence : ℕ) (slots : List (List ℕ)
 entry_only result moves evidence slots few known sized is steps notes others small other settled same clear =
     entry_parts moves evidence slots steps notes others few known sized small other settled (clear (sym is ∙ same))
 
-posting_only : (result salt : List ℕ) (entry step side : ℕ) (sums : List ℕ) →
+pub posting_only : (result salt : List ℕ) (entry step side : ℕ) (sums : List ℕ) →
     length salt ≡ 32 → entry < 2 ^ 64 → step < 2 ^ 32 → length sums ≡ 5 → all_fit sums ≡ true →
     result ≡ sha256 (posting_bytes salt entry step side sums) → OnlyPosting result salt entry step side sums
 posting_only result salt entry step side sums size fits small five fit is
@@ -70,7 +70,7 @@ posting_only result salt entry step side sums size fits small five fit is
     (salts.0, same_number 8 entry place fits placed places.0, same_number 4 step move small moved steps.0, last.0,
         same_numbers sums amounts (five ∙ sym five_too) fit fit_too last.1)
 
-group_only : (result : List ℕ) (kind parts : ℕ) (node : Node) (name : List ℕ) → parts < 2 ^ 64 → Sized node →
+pub group_only : (result : List ℕ) (kind parts : ℕ) (node : Node) (name : List ℕ) → parts < 2 ^ 64 → Sized node →
     result ≡ sha256 (group_bytes kind parts node name) → OnlyGroup result kind parts node name
 group_only result kind parts node name fits sized is sort count inner label placed settled same clear =
     let first = tail_same (clear (sym is ∙ same)) in

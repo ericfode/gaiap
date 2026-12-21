@@ -1,0 +1,129 @@
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from Rattle.digest.specs.Claims use Apart, HashedBuilding, HashedReading, Sized
+from Rattle.digest.specs.Records use group_bytes, posting_bytes
+from Rattle.digest.specs.Sha256 use sha256
+from Rattle.digest.specs.Tree use Node, Opened, all_fit, root, shape
+from Rattle.digest.types use books-Part, books-Post
+from native.Bool use eqb
+from native.List use get_elem?, get_or, length
+from std.Bool use cond, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, some
+from std.Path use ◌≡◌
+
+abbrev pub Part : Type 0
+Part = books-Part
+
+abbrev pub Post : Type 0
+Post = books-Post
+
+pub record Group : Type 0 where
+  pub parts : ℕ
+  pub name : List ℕ
+  pub inner : Node
+
+pub record Booking : Type 0 where
+  pub salt : List ℕ
+  pub entry : ℕ
+  pub step : ℕ
+  pub side : ℕ
+  pub sums : List ℕ
+
+abbrev pub group_in : Part → Group
+group_in one = record { parts = one.parts; name = one.name; inner = one.inner }
+
+abbrev pub booking_in : Post → Booking
+booking_in one = record { salt = one.salt; entry = one.entry; step = one.step; side = one.side; sums = one.sums }
+
+abbrev pub outer_sums : ℕ → List ℕ → List ℕ
+outer_sums kind sums = cond (eqb kind 7) [ get_or sums 0 0, 0, 0, 0, 0 ] sums
+
+abbrev pub outer_of : (kind parts : ℕ) → List ℕ → Node → Node
+outer_of kind parts name inner =
+    record { hash = sha256 (group_bytes kind parts inner name); sums = outer_sums kind inner.sums }
+
+abbrev pub end_of : List ℕ → (entry step side : ℕ) → List ℕ → Node
+end_of salt entry step side sums = record { hash = sha256 (posting_bytes salt entry step side sums); sums = sums }
+
+abbrev pub laid_out : ℕ → List Part → List Opened
+laid_out kind [] = []
+laid_out kind (one ∷ rest) =
+    record { at = one.at; node = outer_of kind one.parts one.name one.inner } ∷ laid_out kind rest
+
+abbrev pub booked_out : List Post → List Opened
+booked_out [] = []
+booked_out (one ∷ rest) =
+    record { at = one.at; node = end_of one.salt one.entry one.step one.side one.sums } ∷ booked_out rest
+
+abbrev pub outers_of : ℕ → List Group → List Node
+outers_of kind [] = []
+outers_of kind (one ∷ rest) = outer_of kind one.parts one.name one.inner ∷ outers_of kind rest
+
+abbrev pub ends_of : List Booking → List Node
+ends_of [] = []
+ends_of (one ∷ rest) = end_of one.salt one.entry one.step one.side one.sums ∷ ends_of rest
+
+abbrev pub ProperGroups : List Group → Type 0
+ProperGroups [] = Unit {0}
+ProperGroups (one ∷ rest) = ((one.parts < 2 ^ 64) × Sized one.inner) × ProperGroups rest
+
+abbrev pub ProperBookings : List Booking → Type 0
+ProperBookings [] = Unit {0}
+ProperBookings (one ∷ rest) =
+    ((length one.salt ≡ 32) × (one.entry < 2 ^ 64) × (one.step < 2 ^ 32) × (length one.sums ≡ 5) × (all_fit one.sums ≡ true))
+    × ProperBookings rest
+
+abbrev pub HashedGroups : ℕ → List Group → List ℕ → Type 0
+HashedGroups kind [] _ = ⊥
+HashedGroups kind (one ∷ rest) input =
+    (input ≡ group_bytes kind one.parts one.inner one.name) ⊎ HashedGroups kind rest input
+
+abbrev pub HashedBookings : List Booking → List ℕ → Type 0
+HashedBookings [] _ = ⊥
+HashedBookings (one ∷ rest) input =
+    (input ≡ posting_bytes one.salt one.entry one.step one.side one.sums) ⊎ HashedBookings rest input
+
+abbrev pub HashedParts : ℕ → List Part → List ℕ → Type 0
+HashedParts kind [] _ = ⊥
+HashedParts kind (one ∷ rest) input =
+    (input ≡ group_bytes kind one.parts one.inner one.name) ⊎ HashedParts kind rest input
+
+abbrev pub HashedPosts : List Post → List ℕ → Type 0
+HashedPosts [] _ = ⊥
+HashedPosts (one ∷ rest) input =
+    (input ≡ posting_bytes one.salt one.entry one.step one.side one.sums) ⊎ HashedPosts rest input
+
+abbrev pub HashedLevel : ℕ → List Group → List ℕ → Type 0
+HashedLevel kind book input =
+    HashedBuilding (shape (length book)) (outers_of kind book) input ⊎ HashedGroups kind book input
+
+abbrev pub HashedCell : List Booking → List ℕ → Type 0
+HashedCell book input = HashedBuilding (shape (length book)) (ends_of book) input ⊎ HashedBookings book input
+
+abbrev pub HashedOpening : (kind count : ℕ) → List Part → List Node → List ℕ → Type 0
+HashedOpening kind count opened shut input =
+    HashedReading (shape count) 0 (laid_out kind opened) shut input ⊎ HashedParts kind opened input
+
+abbrev pub HashedPosting : ℕ → List Post → List Node → List ℕ → Type 0
+HashedPosting count opened shut input =
+    HashedReading (shape count) 0 (booked_out opened) shut input ⊎ HashedPosts opened input
+
+abbrev pub GroupsIn : List Group → List Part → Type 0
+GroupsIn book [] = Unit {0}
+GroupsIn book (one ∷ rest) = (get_elem? book one.at ≡ some (group_in one)) × GroupsIn book rest
+
+abbrev pub BookingsIn : List Booking → List Post → Type 0
+BookingsIn book [] = Unit {0}
+BookingsIn book (one ∷ rest) = (get_elem? book one.at ≡ some (booking_in one)) × BookingsIn book rest
+
+abbrev pub GroupsTrue : Option Node → (kind count : ℕ) → List Part → List Node → Type 0
+GroupsTrue result kind count opened shut =
+    (node : Node) → result ≡ some node → (book : List Group) → ProperGroups book → length book ≡ count →
+    root (outers_of kind book) ≡ some node → Apart (HashedLevel kind book) (HashedOpening kind count opened shut) →
+    GroupsIn book opened
+
+abbrev pub PostingsTrue : Option Node → ℕ → List Post → List Node → Type 0
+PostingsTrue result count opened shut =
+    (node : Node) → result ≡ some node → (book : List Booking) → ProperBookings book → length book ≡ count →
+    root (ends_of book) ≡ some node → Apart (HashedCell book) (HashedPosting count opened shut) → BookingsIn book opened

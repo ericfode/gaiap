@@ -1,0 +1,68 @@
+use crate::record::{group, posting};
+use crate::tree::{Node, Opened, rebuild};
+
+pub static UNIT: u8 = 7;
+
+#[derive(Drop)]
+pub struct Part {
+    pub at: usize,
+    pub parts: u64,
+    pub name: Vec<u8>,
+    pub inner: Node,
+}
+
+#[derive(Clone, Copy)]
+pub struct Post {
+    pub at: usize,
+    pub salt: [u8; 32],
+    pub entry: u64,
+    pub step: u32,
+    pub side: u8,
+    pub sums: [u128; 5],
+}
+
+pub fn groups(kind: u8, count: usize, opened: &[Part], shut: &[Node]) -> Option<Node>
+    ensures { specs.GroupsTrue result kind count opened.now shut.now }
+{
+    rebuild(count, &laid(kind, opened), shut)
+}
+
+pub fn postings(count: usize, opened: &[Post], shut: &[Node]) -> Option<Node>
+    ensures { specs.PostingsTrue result count opened.now shut.now }
+{
+    rebuild(count, &booked(opened), shut)
+}
+
+pub fn laid(kind: u8, opened: &[Part]) -> Vec<Opened>
+    ensures { result ≡ specs.laid_out kind opened.now }
+{
+    let mut nodes = Vec::with_capacity(opened.len());
+    for one in opened {
+        nodes.push(Opened { at: one.at, node: outer(kind, one.parts, &one.name, &one.inner) });
+    }
+    nodes
+}
+
+pub fn booked(opened: &[Post]) -> Vec<Opened>
+    ensures { result ≡ specs.booked_out opened.now }
+{
+    let mut nodes = Vec::with_capacity(opened.len());
+    for one in opened {
+        nodes.push(Opened { at: one.at, node: end(&one.salt, one.entry, one.step, one.side, &one.sums) });
+    }
+    nodes
+}
+
+pub fn outer(kind: u8, parts: u64, name: &[u8], inner: &Node) -> Node
+    ensures { result ≡ specs.outer_of kind parts name.now inner.now }
+{
+    let [count, _, _, _, _] = inner.sums;
+    let sums = if kind == UNIT { [count, 0, 0, 0, 0] } else { inner.sums };
+    Node { hash: group(kind, parts, inner, name), sums }
+}
+
+pub fn end(salt: &[u8; 32], entry: u64, step: u32, side: u8, sums: &[u128; 5]) -> Node
+    ensures { result ≡ specs.end_of salt.now entry step side sums.now }
+{
+    Node { hash: posting(salt, entry, step, side, sums), sums: *sums }
+}

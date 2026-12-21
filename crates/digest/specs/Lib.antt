@@ -12,3 +12,5 @@ pub mod Draws
 pub from Draws use *
 pub mod Crc
 pub from Crc use *
+pub mod Books
+pub from Books use *
