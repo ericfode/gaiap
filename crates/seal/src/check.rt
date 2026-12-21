@@ -81,6 +81,7 @@ pub fn check(text: &str) -> R<Checked> {
     let (mut full, mut seen, mut names) = (BTreeMap::new(), BTreeMap::new(), Names::default());
     if !doc.at("journal")?.is_null() { entries(doc.at("journal")?, &head, &mut journal, &mut full, &mut seen, &mut names)?; }
     let books = doc.at("books")?;
+    if books.is_null() && seen.is_empty() { return Err("The file shows nothing that is under the seal".to_string()); }
     let mut walk = Walk::new(&journal, &full, names);
     if !books.is_null() { walk.books(books, &head)?; }
     let posted = !walk.used.is_empty();

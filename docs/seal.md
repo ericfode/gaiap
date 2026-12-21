@@ -343,7 +343,7 @@ sequenceDiagram
   participant P as Nightly public file
   participant A as Auditor
   L->>A: seal.json
-  Note over L,A: agree that the next file decides
+  Note over L,A: agree on share and confidence,<br/>and that the next file decides
   P-->>L: its SHA-256
   P-->>A: its SHA-256
   A->>A: seal --draw: these entries
@@ -352,7 +352,7 @@ sequenceDiagram
   A->>A: compare each with receipts, partners and public files
 ```
 
-`gaiap seal --hash FILE` prints the SHA-256 of any file. Name the file before it exists. Then nobody can choose the sample, neither Lantern nor the auditor.
+`gaiap seal --hash FILE` prints the SHA-256 of any file. Agree on the file, the share and the confidence before that file exists. Then nobody can choose the sample, neither Lantern nor the auditor.
 
 | Draw by | What is drawn | Finds | Does not find |
 |---|---|---|---|
@@ -679,7 +679,7 @@ flowchart LR
 
 | Not proven, only tested | How |
 |---|---|
-| Reading files and JSON, calling the checks in the right order, and handing the root of each level of the books to the level above | Every single-bit change of three files, planted lies, random journals against the second reading in Python |
+| Reading files and JSON, calling the checks in the right order, and handing the root of each level of the books to the level above | Every single-bit change of three files, random edits of whole parts, planted lies, random journals against the second reading in Python |
 | Reading several files together | Books with units, lines and balances doubled at random, against the second reading |
 | The comparison with the statement, and between two books | Weeks worked out by hand, random deals with planted differences |
 | The frame of a gzip file | Python's own packer. The unpacking itself is proven by its authors. |

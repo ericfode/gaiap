@@ -499,6 +499,7 @@ def check(document):
         check_head(document)
         return {"lines": check_books(document["books"], document, {}), "entries": {}}
     need(document["format"] == SHOWN, "Unknown format")
+    need(document["journal"] or document["books"], "Nothing is shown")
     head = document["seal"]
     check_head(head)
     shown = {}
@@ -508,6 +509,7 @@ def check(document):
             at = decimal(item["at"], 2 ** 63)
             if "entry" in item:
                 entry = Entry(item["entry"])
+                need(canonical_row(entry) == item["entry"], "The entry is not written as it was sealed")
                 need([entry.row[key] for key in ("entity", "source", "epoch")] == [head[key] for key in ("entity", "source", "epoch")], "Another ledger")
                 need(entry.known() <= int(head["knownByMs"]), "Known after the seal")
                 shown[at] = (entry, digits(item["key"], 32))

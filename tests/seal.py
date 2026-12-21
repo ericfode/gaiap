@@ -1,6 +1,8 @@
 """Seal, disclose, check, match and sample with the program, against a second reading of the format in plain Python."""
 
+import contextlib
 import copy
+import functools
 import gzip
 import hashlib
 import itertools
@@ -658,6 +660,65 @@ class Misfiled(ref.Book):
         if (self.entries[place].id, step, side) == ("e4", 0, 1):
             return unit, "expense/other-costs", "expense:other" + cell[cell.index("|"):]
         return unit, line, cell
+
+
+class Edited(Case):
+    def spots(self, value, at=()):
+        yield at, value
+        inside = value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ()
+        for key, own in inside:
+            yield from self.spots(own, (*at, key))
+
+    def edit(self, document):
+        document = copy.deepcopy(document)
+        reach = lambda at: functools.reduce(lambda own, key: own[key], at, document)
+        spots = [(at, own) for at, own in self.spots(document) if at]
+        way = self.rng.choice(["swap", "drop", "double", "step", "copy", "exchange", "null"])
+        if way in ("swap", "drop", "double"):
+            rows = self.rng.choice([own for _, own in spots if isinstance(own, list) and own])
+            first, second = self.rng.randrange(len(rows)), self.rng.randrange(len(rows))
+            if way == "swap":
+                rows[first], rows[second] = rows[second], rows[first]
+            else:
+                rows[first:first + 1] = [rows[first], copy.deepcopy(rows[first])] if way == "double" else []
+            return document
+        (*into, key), own = self.rng.choice([(at, own) for at, own in spots if way != "step" or isinstance(own, str) and own.isdigit()])
+        if way in ("null", "step"):
+            reach(into)[key] = None if way == "null" else str(abs(int(own) + self.rng.choice([-1, 1])))
+            return document
+        (*other_into, other_key), other = self.rng.choice([(at, value) for at, value in spots if type(value) is type(own) and type(at[-1]) is type(key)])
+        own, other = copy.deepcopy(own), copy.deepcopy(other)
+        reach(into)[key] = other
+        with contextlib.suppress(KeyError, IndexError, TypeError):
+            if way == "exchange":
+                reach(other_into)[other_key] = own
+        return document
+
+    def reading(self, document):
+        try:
+            ref.check(document)
+            ref.beside([document])
+            return True
+        except (ref.Refused, KeyError, IndexError, TypeError, ValueError, AttributeError):
+            return False
+
+    def test_random_edits_of_whole_parts(self):
+        verdicts = defaultdict(int)
+        for turn in range(150):
+            rows = random_rows(self.rng, self.rng.randint(2, 9))
+            book = ref.Book(rows, SECRET, random_period(self.rng, rows))
+            some = lambda most: self.rng.sample(range(len(book.entries)), self.rng.randint(1, most))
+            files = [book.document(opened=("all",)), book.document(), book.disclose(book.head(), some(len(book.entries)), postings=True),
+                     book.disclose(book.head(), some(1), face="vega"), book.showing(book.head(), [], [self.rng.choice([spot for spot, _ in book.cells()])])]
+            for file in files * 6:
+                edited = self.edit(file)
+                if edited == file:
+                    continue
+                done = self.tell("--check", self.save("edited.json", edited))
+                self.assertEqual((done.returncode, done.stderr[:7]), (0, b"") if self.reading(edited) else (1, b"GAIAP: "), (done.stderr, edited))
+                verdicts[done.returncode] += 1
+        self.assertGreater(verdicts[1], 3000)
+        self.assertGreater(verdicts[0], 3)
 
 
 class Inflated(ref.Book):
