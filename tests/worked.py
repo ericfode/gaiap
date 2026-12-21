@@ -501,6 +501,15 @@ class Reports(Books):
         lines = {row["line"]: (row["amount"], row["repeats"]) for row in self.statement["performance"]}
         self.assertEqual(lines, {"casualties": (str(cr(50)), True), "recoveries": (str(cr(25)), False)})
 
+    def test_316_a_promise_whose_worst_cost_nobody_stated(self):
+        self.says(316, "Where nothing limits it, or nobody stated it, say so beside the sum.")
+        glass = {"as": "custody", "goods": [goods("glass", 5)]}
+        self.close(begins(1000), event("open", "begin", HOUR, glass, place="aurora", lot="package-1", party="vega"),
+                   event("covered", "begin", HOUR, {**glass, "exposed": str(cr(500))}, place="aurora", lot="package-2", party="vega"))
+        rows = [note for note in self.statement["notes"] if note["kind"] == "exposure"]
+        self.assertEqual([(row["amount"], row["entries"]) for row in rows if row["amount"]], [(str(cr(500)), ["covered"])])
+        self.settles("D33", any("open" in row["entries"] for row in rows), True)
+
     def test_602_three_answers(self):
         self.says(602, "it is 12 − 5 = 7 cr", "it is 12 − 20 + 6 = −2 cr. The three answers are yes, yes, no.")
         grant = event("g", "collect", DAY, {"from": [{"as": "grant"}], "to": [cash(5)]}, party="reserve")

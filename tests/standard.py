@@ -1371,6 +1371,33 @@ class Shape(Text):
                 self.assertIn(f"[{rule}]", report, f"{rule} asks for a note that no part of the report names")
         self.assertGreater(seen, 25)
 
+    def test_a_missing_input_has_the_answer_of_its_rule(self):
+        [rows] = [rows for head, rows in tables(self.front) if head == ["There is no", "Then", "Rule"]]
+        words = {
+            "Time": {"202": "is not in the totals. List it"},
+            "Record": {"201": "No record: asserted, and it clears nothing"},
+            "Name or kind of the other side": {"101": "No kind: unknown", "805": "| Unknown party | It is a friend."},
+            "Purpose, pilot or place": {"108": "Show what is missing as missing. Never spread it"},
+            "Cost of goods": {"303": "Unknown cost is never zero cost.", "607": 'Not priced: "at most"'},
+            "Independent price": {"403": "Use something else only where a rule names it"},
+            "Count": {"203": "Say that the amount was not checked."},
+            "Fresh evidence": {"206": "Old evidence is shown, but it decides nothing."},
+            "Agreed term: interest, due date, life": {"310": "Without agreed terms there is none.", "318": "The age runs from the last outside evidence", "307": "Where the life is not known, charge no wear."},
+            "Limit in the policy": {"206": "If it sets none, the limit is one day.", "318": "The limit is 7 days.", "805": "A policy without a limit has a limit of zero."},
+            "Goal or baseline": {"607": "No goal where one is needed: unknown, with the results.", "501": "The verdict is unknown"},
+            "Public file": {"1102": "The file that would decide is missing, late or unreadable"},
+            "Account, item or amount of an entry": {"107": "An account outside the chart is an error", "108": "The entry is refused"},
+            "Anything else": {"606": "| Gaps |"}}
+        self.assertEqual([row[0] for row in rows], list(words))
+        for name, _, rules in rows:
+            self.assertEqual(re.findall(RULE, rules), list(words[name]), name)
+            for rule, phrase in words[name].items():
+                self.has(rule, phrase)
+        self.has("316", "Where nothing limits it, or nobody stated it, say so beside the sum.")
+        self.has("313", "A test that nobody can show is failed.")
+        self.has("314", "A pause that no record shows did not happen.")
+        self.has("507", "Name what has neither.")
+
     def test_every_list_of_the_notes_has_a_rule(self):
         [(head, rows)] = tables(self.rules["606"])
         self.assertEqual(head, ["About", "What to list", "Rule"])

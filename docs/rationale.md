@@ -27,7 +27,7 @@ flowchart TD
 |---|---|---|
 | Every amount moves from one place to another | [104], [106], [107], [203], [607] | K01, K03, K04, K06, C17, R55, L01, L02 |
 | Cost follows the thing until the thing ends | [303], [304], [305], [307], [308] | K08, K09, K12, R03, R06, R12, R47, M18, M19, M24 |
-| Unknown is an answer | [101], [203], [206], [303], [607] | K16, K24, R31, R51, M36, P11, C18, C25, C38, C39, L11 |
+| Unknown is an answer | [101], [203], [206], [303], [607] | K16, K24, R31, R51, R69, R73, M36, P11, C18, C25, C38, C39, L11 |
 | Say it before you see the result | [303], [306], [501], [806], [1001] | C07, C08, C09, C13, C24, C26, P01, P03 |
 | Only an outsider can set a price or keep an item alive | [317], [318], [403] | C01, C03, C04, C05, C16, C29, C32, P06 |
 | A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103] | K05, K22, R67, R68, C11, C30, C35, P14, P16, P18, P19, P23 |

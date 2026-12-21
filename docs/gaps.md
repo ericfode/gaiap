@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 187 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 40 |
+| settled | The text decides, and nothing else is missing | 192 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 42 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 41 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
@@ -124,6 +124,12 @@ flowchart LR
 | R66 | A group ends, or two become one | Members, lender | A last report. What people take over is a distribution, what nobody takes over is a loss, and what the leader was handed for the others stays a debt. Joining works as for one pilot | [101] | settled |
 | R67 | A shop spent 50 cr to take in 20 cr. Its goods have no price, so one reader calls the loss open | Leader | Without a limit on one side, take the answer that holds beyond every number. A sure "no" stays "no" | [805] | settled, needs code |
 | R68 | A lamp is made of wire at a known cost and a crystal without a price. At worst, does it cost the ask of the crystal, or of a lamp? | Reader of a margin | The ask of the input that had no price. The known part of the cost stays | [805], [305] | settled, needs code |
+| R69 | A rule needs an input that nobody has, and does not say what then | Implementer | One table for every rule: shown, left open or refused, never zero | Front page, [606] | settled |
+| R70 | A loan without written terms | Lender | No interest and no due date. Its age runs from the last outside evidence | [310], [318] | settled |
+| R71 | Nobody can show who may end a right | Reader | A test that nobody can show is failed | [313] | settled |
+| R72 | A facility may have been paused, and nobody wrote it down | Lender | A pause that no record shows did not happen. The rent is owed | [314] | settled |
+| R73 | Nobody stated what a promise could cost at worst | Lender | Say so beside the sum | [316] | settled, needs code |
+| R74 | What does one raid cost where a thing has neither a price nor a cost? | Leader | It is named beside the sum | [507] | settled |
 
 ## The game does it, the standard did not
 
@@ -375,6 +381,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D30 | A purpose with nothing but a sale without a time, `flow` | A gap could change the answer: `unknown` | It asks first whether anything happened, and answers `quiet` | [607], [805] | settled, needs code |
 | D31 | An order that has begun and sold nothing yet, `close` | `unfinished`: something happened, and it can still earn | A firm `quiet`, as if nothing had happened. `flow` follows the text | [607] | settled, needs code |
 | D32 | `gaiap-event/1` and `gaiap-seal/1` in `docs/formats.md` | A reader finds every format where the standard points | Both stand in its first diagram and are described nowhere in it. `docs/events.md` and `docs/seal.md` of the work copies describe them | Annex A, [1107] | settled, needs a format |
+| D33 | A package of others whose worst cost nobody stated, `close` | Named beside the sum of exposures | The sum leaves it out without a word. Only the list of goods held for others shows the package | [316] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

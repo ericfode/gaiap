@@ -70,6 +70,27 @@ Use the faction profile as soon as people share the result, outside money is rai
 | Unknown | Nobody can say. Never zero |
 | Lantern, Aurora, Borealis, Foundry, Quarry, Kestrel, Vega, `pilot-1` | An invented faction, its stations, refinery and mine, an independent carrier, an outside buyer, a pilot |
 
+### When an input is missing
+
+**Never zero, never a guess.** Where a rule has no "If missing" of its own, this table decides.
+
+| There is no | Then | Rule |
+|---|---|---|
+| Time | The entry is listed and stays out of the totals | [202] |
+| Record | The entry is `asserted` and clears no open line | [201] |
+| Name or kind of the other side | It is `unknown`, and at its worst a friend | [101], [805] |
+| Purpose, pilot or place | It has a row of its own and is never spread | [108] |
+| Cost of goods | The units are unpriced, and margins say "at most" | [303], [607] |
+| Independent price | There is none. Only a rule may name something else | [403] |
+| Count | The amount was not checked | [203] |
+| Fresh evidence | Old evidence is shown and decides nothing | [206] |
+| Agreed term: interest, due date, life | No interest, no due date, no wear | [310], [318], [307] |
+| Limit in the policy | One day for evidence, 7 days for open items, zero for gaps | [206], [318], [805] |
+| Goal or baseline | The results are printed, and the verdict is `unknown` | [607], [501] |
+| Public file | `unavailable`, and no verdict | [1102] |
+| Account, item or amount of an entry | The program refuses it and names the entry | [107], [108] |
+| Anything else | The figure stays open and stands among the gaps | [606] |
+
 ### Words used
 
 | Word | Meaning here |
@@ -871,7 +892,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 **What must go back is never income. What was lent is never a cost, until it is clear that it will not return.**
 
 1. The amount lent is a claim of the lender and a debt of the borrower.
-2. Interest builds up with time, by the terms: the amount for the whole term × time passed ÷ term.
+2. Interest builds up with time, by the terms: the amount for the whole term × time passed ÷ term. Without agreed terms there is none.
 3. Money that others may take back on demand is a deposit. Show it apart from other debts and compare it with free cash at every close ([705]).
 4. A claim that is past due is tested by [318]. What evidence does not show to return is written off as uncollectible. If it is paid after all, that is a recovery.
 5. Show collateral, due dates and what is overdue.
@@ -944,6 +965,7 @@ flowchart LR
 2. Name every right that matters: what it gives, who can end it, and what stops working if it ends.
 3. Scouting, maps, reputation and standing are results in their own unit ([607]), never assets.
 4. A right without an end date keeps its cost until it can no longer serve ([307] (4), (5)). [A licence to build one ship design](https://spacemolt.com/docs/shipyard) is such a right. What the empire takes for each ship built with it is part of the cost of that ship.
+5. A test that nobody can show is failed.
 
 > **Example.** Lantern pays 50 cr to sign a treaty and 60 cr for a berth that is fixed for 30 days. After 10 days the treaty has cost 50. The berth has cost 60 × 10 ÷ 30 = 20 and 40 are left.
 
@@ -957,7 +979,7 @@ flowchart LR
 
 1. What is owed for the period = finished cycles × rate. A cycle belongs to the period in which it ends. It is a cost of the period, except the part that goes into goods ([305]).
 2. What is not paid is a debt.
-3. No cost for cycles in which the game charges nothing, such as a paused, damaged or unfinished facility.
+3. No cost for cycles in which the game charges nothing, such as a paused, damaged or unfinished facility. A pause that no record shows did not happen.
 4. If the game forgives the debt or it ends without payment, that is a one-time gain. It does not lower the cost.
 5. Compare upkeep goods used with upkeep goods required. What was not delivered is service not given, never a saving.
 6. What a pilot inside may keep for their work is pay: a cost when it is earned, and a debt until they take it or spend it on themselves. What is shared out without work is a distribution ([902]). Money that stays the group's is an own transfer ([317]).
@@ -992,7 +1014,7 @@ flowchart LR
 **A promise is not a debt until the other side has done its part. It is never hidden.**
 
 1. List open orders, contracts, guarantees and freight in custody: what is promised, to whom, until when.
-2. For each, show the most it could cost if all goes wrong.
+2. For each, show the most it could cost if all goes wrong. Where nothing limits it, or nobody stated it, say so beside the sum.
 3. When the bad thing has already happened, such as a package that is lost or a borrower who stopped paying, and the amount can be measured, it is a debt ([309], [310]).
 4. A promise that will only turn out dear is no debt. The plan in [504] pays for it.
 5. For a lost package a carrier owes the cover and 10 % more, at least 100 cr more. Without cover the debt is fixed.
@@ -1339,7 +1361,7 @@ In the station example, four units break even at 52 ÷ 4 = **13 cr**. Funding a 
 
 **For each place: what would it cost to replace everything there, and could the group pay?**
 
-1. Add the cost to replace the stock, facilities and ships at one place. Without an independent price, use the carrying amount and say so.
+1. Add the cost to replace the stock, facilities and ships at one place. Without an independent price, use the carrying amount and say so. Name what has neither.
 2. Take off insurance that is in force. Then take off free cash held elsewhere.
 3. Print the place with the largest rest, and the share of all assets that stands there.
 4. This is not a forecast. It says what one bad day costs, not how likely it is.
@@ -2827,6 +2849,7 @@ A group without earlier books starts the same way. Its first report has no compa
 [1008]: #1008--rolling-up-without-counting-twice
 [1009]: #1009--members
 [1101]: #1101--claims
+[1102]: #1102--four-verdicts
 [1104]: #1104--premises-have-names
 [1105]: #1105--the-edges-of-a-period
 [1106]: #1106--coverage
