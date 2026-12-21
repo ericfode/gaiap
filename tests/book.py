@@ -10,6 +10,8 @@ import unittest
 from collections import defaultdict
 from pathlib import Path
 
+from jsonschema import Draft202012Validator
+
 ROOT = Path(__file__).resolve().parents[1]
 CHART = (ROOT / "crates/ledger/src/chart.rt").read_text()
 TAKES = dict(re.findall(r'(?:row|contra)\("([^"]+)".*, "([a-z]*)"\)', CHART))
@@ -17,7 +19,10 @@ TAKES.update({code: "pilqaw" for code in re.findall(r'once\("([^"]+)"', CHART)})
 DIMS = {"p": "place", "i": "item", "l": "lot", "q": "purpose", "a": "actor", "w": "party"}
 HEARD = set()
 GUARDS = {"The books hold less than this takes", "Unhandled kind of event", "{} still carries cost", "One side comes to {left}, the other to {right}"}
-KINDS = re.findall(r'^    kind\("([a-z]+)"', (ROOT / "crates/book/src/words.rt").read_text(), re.M)
+SCHEMA = json.loads((ROOT / "schema/event-v1.schema.json").read_text())
+SHAPE = Draft202012Validator(SCHEMA)
+WORDS = (ROOT / "crates/book/src/words.rt").read_text()
+KINDS = re.findall(r'^    kind\("([a-z]+)"', WORDS, re.M)
 CASH = {"as": "cash", "place": "treasury"}
 POLICY = {"format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": "0", "toMs": "1000", "knownByMs": "2000"},
           "prior": None, "pools": "place", "materiality": "0", "purposes": [], "places": [], "parties": [], "uses": [],
@@ -76,7 +81,7 @@ def open_items(entries):
 
 
 class Case(unittest.TestCase):
-    maxDiff = None
+    maxDiff, shaped = None, True
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -96,6 +101,8 @@ class Case(unittest.TestCase):
     def raw(self, rows, prior=None, **policy):
         result = self.run_book(rows, prior, **policy)
         self.assertEqual(result.returncode, 0, result.stderr)
+        for row in rows if self.shaped else []:
+            SHAPE.validate(row)
         return result.stdout
 
     def book(self, rows, **policy):
@@ -1549,6 +1556,35 @@ class Refused(Case):
                                    {"place": "treasury"}), "Only an unexplained amount names another event")})
 
 
+class Schema(Case):
+    def test_the_schema_says_what_the_engine_reads(self):
+        Draft202012Validator.check_schema(SCHEMA)
+        self.assertEqual(SCHEMA["properties"]["kind"]["enum"], KINDS)
+        for name, about, needs, takes in re.findall(r'kind\("([a-z]+)", (true|false), &\[(.*?)\], &\[(.*?)\]\)', WORDS):
+            shape, needs, takes = SCHEMA["$defs"][name], re.findall(r'"(\w+)"', needs), re.findall(r'"(\w+)"', takes)
+            self.assertEqual((shape.get("required", []), set(shape["properties"])), (needs, {*needs, *takes, "note", "basis"}), name)
+            rule = next(rule["then"] for rule in SCHEMA["allOf"] if rule["if"]["properties"]["kind"]["const"] == name)
+            self.assertEqual("at" in rule.get("required", []), about == "true", name)
+        body = lambda name: re.search(rf"const {name}: .*?= \[(.*?)\];", WORDS, re.S)[1]
+        table = lambda name: re.findall(r'\("(\w+)", "', body(name))
+        words = lambda name: re.match(r"\^\((.*?)\)", SCHEMA["$defs"][name]["properties"]["as"]["pattern"])[1].split("|")
+        listed = lambda name: re.findall(r'"(\w+)"', body(name))
+        self.assertEqual((words("money"), words("cost")), (table("MONEY"), table("COST") + ["stock", "kind"]))
+        self.assertEqual(SCHEMA["$defs"]["begin"]["properties"]["as"]["enum"], re.findall(r'Shell \{ name: "(\w+)"', WORDS))
+        self.assertEqual(SCHEMA["$defs"]["gain"]["properties"]["how"]["enum"], listed("GAINS"))
+        self.assertEqual(SCHEMA["$defs"]["yield"]["properties"]["how"]["enum"], listed("YIELDS"))
+        self.assertEqual(SCHEMA["$defs"]["time"]["properties"]["as"]["enum"], listed("ACTIVITIES"))
+
+    def test_the_schema_refuses_what_the_engine_does_not_read(self):
+        good = event("x", "spend", 5, {"by": [{**CASH, "amount": "9"}], "into": [{"as": "fee"}]})
+        SHAPE.validate(good)
+        for wrong in ({**good, "colour": "red"}, {**good, "kind": "teleport"}, {**good, "data": {"into": [{"as": "fee"}]}},
+                      {**good, "data": {**good["data"], "colour": "red"}}, {**good, "data": {"by": []}}, {**good, "effectiveMs": 5},
+                      {**good, "data": {"by": [{"as": "wallet"}]}}, {**good, "data": {"by": [{**CASH, "amount": "0"}]}},
+                      {**good, "kind": "yield", "data": {"final": True}}):
+            self.assertFalse(SHAPE.is_valid(wrong), wrong)
+
+
 class Heard(Case):
     def test_every_refusal_has_a_planted_mistake(self):
         HEARD.clear()
@@ -2075,6 +2111,8 @@ def gross(entries):
 
 
 class Random(Case):
+    shaped = False
+
     def known(self, rows, until):
         return [row for row in rows if int(row["admittedMs"]) <= until]
 
