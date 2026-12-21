@@ -668,6 +668,7 @@ Nothing is guessed. The message names the line or the event.
 | A sale to an own pilot | `pilot-1 belongs to the same books. Move goods instead of trading them` |
 | An explanation larger than the gap | `count-1 leaves 800 unexplained that way here` |
 | An event booked into the past of `--prior` | `The prior journal covers 5 but tells another story at x` |
+| A holding above 2<sup>63</sup> − 1 | `asset:cash would pass the largest number the books can keep` |
 
 | Field of the policy | What `book` does with it |
 |---|---|

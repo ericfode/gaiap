@@ -8,6 +8,7 @@ use crate::shape::{Goods, Hold};
 use crate::words::{CUSTODY, SHELLS};
 
 const SHORT: &str = "The books hold less than this takes";
+pub const MOST: u128 = i64::MAX as u128;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Step {
@@ -87,6 +88,7 @@ pub struct Books {
     pub saved: Vec<Old>,
     pub cr: Sym,
     pub watched: BTreeSet<u32>,
+    full: Option<u32>,
     asked: BTreeSet<Sym>,
     gone: BTreeMap<(Sym, Sym), Vec<Gone>>,
     sums: Vec<i128>,
@@ -118,7 +120,7 @@ impl Books {
         let cr = j.names.intern("cr");
         Books {
             j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, steps: Vec::new(), saved: Vec::new(), cr,
-            watched: BTreeSet::new(), asked, gone: BTreeMap::new(), sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(),
+            watched: BTreeSet::new(), full: None, asked, gone: BTreeMap::new(), sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(),
         }
     }
 
@@ -183,7 +185,15 @@ impl Books {
         self.strict = strict;
         self.steps = Vec::new();
         self.saved = Vec::new();
+        self.full = None;
         self.grow();
+    }
+
+    pub fn room(&self) -> R<()> {
+        match self.full {
+            None => Ok(()),
+            Some(cell) => Err(format!("{} would pass the largest number the books can keep", self.code(cell))),
+        }
     }
 
     pub fn step(&mut self, amount: u64, from: u32, to: u32, basis: Basis, gap: Sym) {
@@ -224,11 +234,15 @@ impl Books {
 
     fn add(&mut self, cell: u32, delta: i128, step: &Step) {
         self.sums[cell as usize] += delta;
+        let mut now = self.sums[cell as usize].unsigned_abs();
         if !step.gap.is_none() && self.loose(cell) { *self.gaps.entry((step.gap, cell, step.found)).or_insert(0) += delta; }
         if self.scope == Pools::Entity && self.j.element(cell) == Element::Held {
             let c = self.j.cells[cell as usize];
-            *self.pools.entry((c.unit, c.at.lot)).or_insert(0) += delta;
+            let pool = self.pools.entry((c.unit, c.at.lot)).or_insert(0);
+            *pool += delta;
+            now = now.max(pool.unsigned_abs());
         }
+        if now > MOST { self.full = Some(cell); }
     }
 
     pub fn loose(&self, cell: u32) -> bool {

@@ -1638,6 +1638,17 @@ class Refused(Case):
             "nameless gap": (event("x", "post", 5, {"moves": [{"unit": "cr", "amount": "5", "from": cash, "to": {"account": "expense:fee"}, "of": "up"}]},
                                    {"place": "treasury"}), "Only an unexplained amount names another event")})
 
+    def test_numbers_that_no_book_can_keep(self):
+        top = 2 ** 63 - 1
+        given = lambda name, time, place: event(name, "gain", time, {"how": "given", "goods": [goods("glass", top, None)]}, {"place": place})
+        both = [given("a", 2, "aurora"), given("x", 3, "foundry")]
+        self.refuses({
+            "one event": (self.spend({**CASH, "amount": str(top)}, {"as": "fee", "amount": str(top)}), "These numbers add up to more than the books can keep"),
+            "one till": (event("x", "collect", 3, {"from": [{"as": "contributed"}], "to": [{**CASH, "amount": str(top)}]}, {"party": "pilot-9"}),
+                         "asset:cash would pass the largest number the books can keep")})
+        self.refuses({"one pool": (both, "held:free would pass the largest number the books can keep")}, pools="entity")
+        self.assertEqual(balances(self.book([START, *both]))["item:glass held:free foundry"], top)
+
 
 class Schema(Case):
     def test_the_schema_says_what_the_engine_reads(self):

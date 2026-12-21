@@ -1,12 +1,14 @@
 use ledger::model::{Dims, Journal, require};
 use wire::R;
-use crate::event::Event;
+use crate::books::MOST;
+use crate::event::{Deed, Event};
 use crate::shape::{Goods, Line, Price, Scope};
 use crate::words::{GAINS, KINDS, TIMED};
 
 pub fn sound(j: &Journal, scope: &Scope, e: &Event) -> R<()> {
     let d = &e.deed;
     let kind = KINDS[e.kind].name;
+    require(stated(d) <= MOST, "These numbers add up to more than the books can keep")?;
     explained(e)?;
     require(e.effective.is_some() || !TIMED.contains(&kind), "").map_err(|_| format!("A {kind} event needs the time it happened"))?;
     match kind {
@@ -32,6 +34,15 @@ pub fn sound(j: &Journal, scope: &Scope, e: &Event) -> R<()> {
     let some = d.goods.iter().chain(&d.used).all(|g| matches!(g.units, Some(units) if units > 0));
     require(kind == "count" || some, "Goods need at least one unit")?;
     require(kind == "void" || says(e), "The event says nothing")
+}
+
+fn stated(d: &Deed) -> u128 {
+    let goods = d.goods.iter().chain(&d.used).chain(d.plant.iter().chain(&d.traded).map(|p| &p.goods));
+    let lines = d.services.iter().chain(&d.charges).chain(&d.balances).chain(&d.claims).chain(&d.by).chain(&d.back).chain(&d.into).chain(&d.cash);
+    let goods: u128 = goods.map(|g| g.units.unwrap_or(0) as u128 + g.price.known() as u128 + g.weight.unwrap_or(0) as u128).sum();
+    let lines: u128 = lines.map(|l| l.price.known() as u128 + l.weight.unwrap_or(0) as u128).sum();
+    let raws: u128 = d.raws.iter().map(|r| r.amount as u128).sum();
+    goods + lines + raws + d.total.unwrap_or(0) as u128 + d.left.unwrap_or(0) as u128
 }
 
 fn fitting(kind: &str, e: &Event) -> R<()> {

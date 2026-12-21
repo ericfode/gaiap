@@ -179,7 +179,7 @@ impl<'a> Fold<'a> {
         let basis = e.deed.basis.unwrap_or(if e.evidence.is_empty() { Basis::Asserted } else { Basis::Observed });
         self.books.start(e.root, e.at, basis, strict);
         self.books.looped = looped;
-        let done = act(&mut self.books, e);
+        let done = act(&mut self.books, e).and_then(|_| self.books.room());
         let steps = std::mem::take(&mut self.books.steps);
         let saved = std::mem::take(&mut self.books.saved);
         if let Err(why) = done {
