@@ -405,6 +405,19 @@ def amount_in(row, metric):
     return sum(n * row["stats"][counter] for counter, n in WEIGHTS.get(metric, {metric: 1}).items())
 
 
+def corrected(builds, names, metric):
+    for counter in WEIGHTS.get(metric, {metric: 1}):
+        last = 0
+        for place, build in enumerate(builds):
+            row = pilot_at(builds, place, names)
+            held = build["held"].get(row and row["username"], {})
+            reached = [reach for goal, (kind, reach) in REACH.items() if kind == counter and goal in held]
+            if row and row["stats"][counter] < max([last] + reached):
+                return True
+            last = row["stats"][counter] if row else last
+    return False
+
+
 def span(counts, marks, start, end, stays, dated):
     bottom, first, final, top = counts
     ahead = marks if dated else []
@@ -420,6 +433,8 @@ def counter_range(builds, joined, names, claim, quiet):
     gone = max(names) + 1 if max(names) + 1 < len(builds) else None
     if start >= end or gone is not None and builds[gone]["built"] + STORED_MS <= start:
         return 0, 0, set()
+    if corrected(builds, names, claim["metric"]):
+        return 0, None, set()
     early, late = edges(builds, start, quiet and start > joined)
     before_end, after_end = edges(builds, end, quiet)
     last = max((p for p in names if before_end is not None and p <= before_end), default=None)
@@ -542,6 +557,8 @@ def allowed(seen, claim, quiet):
 
 
 def weigh(says, low, high, floor, ceiling):
+    if high is not None and high < low:
+        return "conflict", low, high, floor | ceiling
     if says < low:
         return "contradicted", low, high, floor
     if high is None:
@@ -571,6 +588,16 @@ def stats_at(acts, opening, counted, sold):
                      "credits_earned": rose(counted, "reward", "sale"), "exchange_credits_earned": rose(sold, "sale", "half")}
 
 
+def correct(rng, shown, counter):
+    counts = [stats[counter] for stats in shown]
+    places = [place for place, before in enumerate(counts[:-1], 1) if before]
+    if places and rng.random() < 0.1:
+        place = rng.choice(places)
+        less = rng.randrange(counts[place] - counts[place - 1] + 1, counts[place] + 1)
+        for stats in shown[place:]:
+            stats[counter] -= less
+
+
 def random_history(rng):
     clock = lambda low, high: rng.randrange(low // 1000, high // 1000) * 1000
     day = lambda number: 1_793_491_200_000 + number * 86_400_000
@@ -588,14 +615,17 @@ def random_history(rng):
         joined = clock(max(created, day(-9)), day(12))
         left = rng.choice([day(14), clock(joined + 1000, day(13) + 1000)])
         renamed = rng.choice([day(14), clock(max(created, day(0)) + 1000, day(13))])
-        times = [rng.choice([clock(day(0), day(13)), near()]) for _ in range(9)]
+        times = [rng.choice([clock(day(0), day(13)), near()]) for _ in range(rng.choice((2, 9)))]
         acts = sorted((max(created, at), rng.randrange(1, 40), rng.choice(kinds)) for at in times)
-        opening = 0 if created > builds[0]["newest"] else 10_000 - rng.randrange(1, 150)
+        opening = 0 if created > builds[0]["newest"] else 10_000 - rng.choice([1, rng.randrange(1, 150)])
         crossed = [at for at, _, _ in acts if stats_at(acts, opening, at, at)["ore_mined"] >= 10_000]
         unlocked = [at + clock(0, 90_000_000) * (created < day(-1)) for at in crossed[:1]]
+        lowered = opening and rng.random() < 0.05
+        unlocked = [created] if lowered else unlocked
         worth = {"reward": 100, "sale": 0, "half": 0} if metric == "other_income" else dict.fromkeys(kinds, 1)
         truth += sum(n * worth[kind] for at, n, kind in acts if max(start, joined) <= at < min(end, left))
         fair &= max(start, joined) >= min(end, left) or any(joined <= b["read"] < left for b in builds)
+        shown = []
         for build in builds:
             if created > build["newest"]:
                 continue
@@ -605,14 +635,16 @@ def random_history(rng):
             first, last = min(counted, sold), max(counted, sold)
             if unlocked and unlocked[0] <= build["read"]:
                 build["held"][name] = {"prospector_i": text(unlocked[0])}
-            build["players"][name] = {"username": name, "created_at": text(created),
-                                      "stats": stats_at(acts, opening, counted, sold)}
+            shown.append(stats_at(acts, opening, counted, sold))
+            build["players"][name] = {"username": name, "created_at": text(created), "stats": shown[-1]}
             if joined <= build["read"] < left:
                 build["crew"].append({"username": name, "joined_at": text(joined)})
             fair &= not min(first, build["read"]) <= left <= max(last, build["read"])
             calm &= build["built"] not in (start, end) or all(
                 (at < build["built"]) == (at <= first) == (at <= last) for at, _, _ in acts)
             calm &= metric == "ore_mined" or all(at <= first or at > last for at, _, _ in acts)
+        fair &= not lowered or any(stats["ore_mined"] < 10_000 for stats in shown)
+        correct(rng, shown, rng.choice(list(WEIGHTS.get(metric, {metric: 1}))))
     for build in builds:
         build["factions"] = [{"id": "lantern", "name": "Lantern", "members": build["crew"], "stations": []}]
     fair &= all(a["built"] + STORED_MS < b["newest"] - LAG_MS for a, b in zip(builds, builds[1:]))
@@ -657,6 +689,8 @@ MISTAKES = (
     ("span", "marks if dated else []", "marks"),
     ("income_range", "sold[1]), earned[1]", "sold[1]), earned[1] and earned[1] - sold[0]"),
     ("income_range", "earned[0] - sold[1]", "earned[0] - sold[0]"),
+    ("corrected", "max([last] + reached)", "max([0] + reached)"),
+    ("corrected", "max([last] + reached)", "last"),
 )
 
 
