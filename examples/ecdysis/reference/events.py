@@ -83,6 +83,20 @@ def worked(export):
                     {"results": [{"metric": name, "amount": "1"}]}, known)
 
 
+def fought(export):
+    counts = {"enemy_kills": "enemy-kills", "friendly_losses": "ships-lost", "ships_captured": "ships-taken", "ships_lost_to_capture": "ships-taken-from-us"}
+    for row in export.tables["combat_conflicts"]:
+        if row["status"] != "ended":
+            continue
+        at, pilot = int(row["ended_at_ms"] or row["last_event_at_ms"]), row["conflict_id"].split(":")[1]
+        orders = [(int(event["at_ms"]), event["order_id"]) for event in export.tables["events"]
+                  if event["pilot_id"] == pilot and event["order_id"] and int(event["at_ms"]) <= at]
+        results = [{"metric": f"fight-{row['outcome']}", "amount": "1"}]
+        results += [{"metric": metric, "amount": row[key]} for key, metric in counts.items() if int(row[key])]
+        dims = {"place": row["system_id"], "purpose": max(orders)[1] if orders else None, "actor": pilot}
+        yield plain(f"{row['conflict_id']}/fight", "achieve", at, [row["conflict_id"]], dims, {"results": results}, export.snapshot)
+
+
 def row(entity, epoch, event):
     clocks = {key: None if event[key] is None else str(event[key]) for key in ("effectiveMs", "observedMs", "admittedMs")}
     return {"format": "gaiap-event/1", "entity": entity, "source": "ecdysis", "epoch": epoch, "id": event["id"], "kind": event["kind"], **clocks,
@@ -92,7 +106,7 @@ def row(entity, epoch, event):
 def convert(tables, entity):
     export = Export(tables)
     events, story = told(export)
-    events += [*counted(export, story), *worked(export)]
+    events += [*counted(export, story), *worked(export), *fought(export)]
     events.sort(key=lambda event: (event["admittedMs"], event["effectiveMs"], event["id"]))
     rows = [row(entity, policy.epoch(export), event) for event in events]
     return rows, policy.policy(export, entity, events), policy.left_out(export, story)
