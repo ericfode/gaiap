@@ -1,0 +1,139 @@
+from Rattle.judge.specs.History use Coherent, Every
+from Rattle.judge.specs.Seats use seat, seated, unless_touched
+from Rattle.judge.specs.Slots use first_of, flaw, inside, outside, row, touch
+from Rattle.judge.specs.Theorems.Gaps use flawless, seated-last
+from Rattle.judge.specs.Theorems.Steps use passes
+from Rattle.judge.specs.Theorems.Totals use every-both, every-map
+from Rattle.judge.types use Moment, Period, Sight, Slot, Trouble
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Ok, Option, Some, [], cond, eqb, false, inl, inr, leb, ltb, refl, true, ℕ, ⊤,
+    ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from std.Path use ap, sym, ◌∙◌
+
+abbrev pub Sane : (first : ℕ) (was : Option ℕ) → List Sight → Type 0
+Sane _ _ [] = ⊤
+Sane first was (sight ∷ sights) =
+    (first ≤ sight.at)
+      × ((since : ℕ) → sight.since ≡ Some since → (since ≤ sight.at) × (since < first → was ≡ Some since))
+      × Sane (sight.at + 1) sight.since sights
+
+pub row-sane : (p : Period) (who : ℕ) (sights : List Sight) (first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment)
+    (slots : List Slot) → row p who first was base from here away sights ≡ Ok slots → Sane first was sights
+row-sane _ _ [] _ _ _ _ _ _ _ _ = tt
+row-sane p who (sight ∷ sights) first was base from here away slots fine =
+  let split = passes p who first was base from here away sight sights slots fine in
+  let facts = flawless first was base sight split.0 in
+  (facts.0, facts.1, elim split.1 [
+      inl skip ↦ row-sane p who sights (sight.at + 1) sight.since base from
+          (first_of here (inside p first was sight)) (first_of away (outside p first sight)) slots skip.1
+    | inr (count, rest, _, _, fine_rest) ↦
+        row-sane p who sights (sight.at + 1) sight.since count (sight.at + 1) None None rest fine_rest
+  ])
+
+pub sane-after : (sights : List Sight) (first : ℕ) (was : Option ℕ) → Sane first was sights → Every (λ sight. first ≤ sight.at) sights
+sane-after [] _ _ _ = tt
+sane-after (sight ∷ sights) first was (order, _, rest) =
+    (order, every-map sights (sane-after sights (sight.at + 1) sight.since rest) (λ _ after. omega (order, after)))
+
+pub seat-later : (p : Period) (was : Option ℕ) (sight : Sight) (sights : List Sight) (at : ℕ) → sight.at < at
+    → seat p was (sight ∷ sights) at ≡ seat p sight.since sights at
+seat-later p was sight sights at after = grind after
+
+pub seat-now : (p : Period) (was : Option ℕ) (sight : Sight) (sights : List Sight) (at : ℕ) → at ≤ sight.at
+    → seat p was (sight ∷ sights) at ≡ seated p was sight.at sight.since at
+seat-now p was sight sights at upper = grind upper
+
+pub seat-shows : (p : Period) (sights : List Sight) (first : ℕ) (was : Option ℕ) → Sane first was sights
+    → Every (λ sight. seat p was sights sight.at ≡ sight.since) sights
+seat-shows _ [] _ _ _ = tt
+seat-shows p (sight ∷ sights) first was (order, joined, rest) =
+  (seat-now p was sight sights sight.at omega ∙ seated-last p was sight.at sight.since (λ since is. (joined since is).0),
+   every-map sights (every-both sights (seat-shows p sights (sight.at + 1) sight.since rest) (sane-after sights (sight.at + 1) sight.since rest))
+       (λ other both. seat-later p was sight sights other.at (omega both.1) ∙ both.0))
+
+abbrev pub Stretch : (first : ℕ) (was : Option ℕ) → (stay : ℕ → Option ℕ) → (at since : ℕ) → Type 0
+Stretch first was stay at since =
+    ((first ≤ since) × (since ≤ at) × ((then : ℕ) → since ≤ then → then ≤ at → stay then ≡ Some since))
+      ⊎ ((was ≡ Some since) × ((then : ℕ) → first ≤ then → then ≤ at → stay then ≡ Some since))
+
+pub stretch-moved : (first : ℕ) (was : Option ℕ) (one other : ℕ → Option ℕ) (at since : ℕ) → Stretch first was one at since
+    → ((then : ℕ) → first ≤ then → then ≤ at → other then ≡ one then) → Stretch first was other at since
+stretch-moved first was one other at since stretch same =
+  elim stretch [
+      inl (start, bound, holds) ↦ inl (start, bound, λ then lower upper. same then (omega (start, lower)) upper ∙ holds then lower upper)
+    | inr (is, holds) ↦ inr (is, λ then lower upper. same then lower upper ∙ holds then lower upper)
+  ]
+
+pub seated-joined : (p : Period) (was : Option ℕ) (last : ℕ) (joined : Option ℕ) (since then : ℕ) → joined ≡ Some since → since ≤ then
+    → seated p was last joined then ≡ Some since
+seated-joined p was last joined since then is lower = rw is (grind lower)
+
+pub seated-stretch : (p : Period) (was : Option ℕ) (last : ℕ) (joined : Option ℕ) (first at since : ℕ)
+    → ((from : ℕ) → joined ≡ Some from → (from ≤ last) × (from < first → was ≡ Some from))
+    → first ≤ at → at ≤ last → seated p was last joined at ≡ Some since → Stretch first was (seated p was last joined) at since
+seated-stretch p was last None first at since _ lower upper here =
+  let cases : (at < last) ⊎ (last ≤ at) = omega in
+  elim cases [
+      inl before ↦
+        let still : was ≡ Some since = grind (here, before) in
+        inr (still, λ then low high. grind (still, before, high))
+    | inr after ↦ absurd (grind (here, after))
+  ]
+seated-stretch p was last (Some from) first at since joined lower upper here =
+  let cases : (from ≤ at) ⊎ (at < from) = omega in
+  elim cases [
+      inl long ↦
+        let same : from ≡ since = grind (here, long) in
+        let starts : (first ≤ from) ⊎ (from < first) = omega in
+        elim starts [
+            inl inside ↦ inl (omega (same, inside), omega (same, long), λ then low _. grind (same, low))
+          | inr old ↦ inr ((joined from refl).1 old ∙ ap Some same, λ then low _. grind (same, low, old))
+        ]
+    | inr short ↦ apart short (touch p from (last + 1)) refl
+  ]
+  where
+    apart : at < from → (found : Option Moment) → touch p from (last + 1) ≡ found
+        → Stretch first was (seated p was last (Some from)) at since
+    apart short (Some _) is = absurd (grind (here, short, is))
+    apart short None is =
+      let still : was ≡ Some since = grind (here, short, is) in
+      inr (still, λ then low high. grind (still, is, short, high))
+
+pub seat-stretch : (p : Period) (sights : List Sight) (first : ℕ) (was : Option ℕ) → Sane first was sights
+    → (at since : ℕ) → first ≤ at → seat p was sights at ≡ Some since → Stretch first was (seat p was sights) at since
+seat-stretch p [] first was _ at since lower here = inr (here, λ _ _ _. here)
+seat-stretch p (sight ∷ sights) first was (order, joined, rest) at since lower here =
+  let cases : (at ≤ sight.at) ⊎ (sight.at < at) = omega in
+  elim cases [
+      inl now ↦
+        stretch-moved first was (seated p was sight.at sight.since) (seat p was (sight ∷ sights)) at since
+            (seated-stretch p was sight.at sight.since first at since joined lower now (sym (seat-now p was sight sights at now) ∙ here))
+            (λ then _ high. seat-now p was sight sights then (omega (high, now)))
+    | inr later ↦
+        elim (seat-stretch p sights (sight.at + 1) sight.since rest at since (omega later)
+            (sym (seat-later p was sight sights at later) ∙ here)) [
+            inl (start, bound, holds) ↦
+              inl (omega (order, start), bound,
+                λ then low high. seat-later p was sight sights then (omega (start, low)) ∙ holds then low high)
+          | inr (is, holds) ↦
+              let through : (then : ℕ) → since ≤ then → then ≤ at → seat p was (sight ∷ sights) then ≡ Some since = λ then low high.
+                    let sides : (then ≤ sight.at) ⊎ (sight.at < then) = omega in
+                    elim sides [
+                        inl before ↦ seat-now p was sight sights then before ∙ seated-joined p was sight.at sight.since since then is low
+                      | inr after ↦ seat-later p was sight sights then after ∙ holds then (omega after) high
+                    ] in
+              let starts : (first ≤ since) ⊎ (since < first) = omega in
+              elim starts [
+                  inl inside ↦ inl (inside, omega ((joined since is).0, later), through)
+                | inr old ↦ inr ((joined since is).1 old, λ then low high. through then (omega (low, old)) high)
+              ]
+        ]
+  ]
+
+pub seat-coherent : (p : Period) (sights : List Sight) → Sane 0 None sights → Coherent (seat p None sights)
+seat-coherent p sights sane at since here =
+  elim (seat-stretch p sights 0 None sane at since omega here) [
+      inl (_, bound, holds) ↦ (bound, holds)
+    | inr (never, _) ↦ absurd (grind never)
+  ]

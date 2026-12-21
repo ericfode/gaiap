@@ -1,0 +1,255 @@
+from Rattle.judge.specs.History use Every, Near, grown, in_period, is_some, share, total
+from Rattle.judge.specs.Reach use Below, extra, extra_in, fill, floor, least, least_from, left_over, most, most_from, tell
+from Rattle.judge.specs.Seats use seat, seated
+from Rattle.judge.specs.Slots use first_of, flaw, inside, inside_from, miss, outside, outside_from, row, stayed, touch
+from Rattle.judge.specs.Theorems.Fills use
+    Allowed, Good, Stands, Within, fill-allowed, fill-grown, fill-share, fill-unseen
+from Rattle.judge.specs.Theorems.Gaps use
+    Counts, first_of-none, first_of-some, flawless, inside-counts, miss-none, outside-misses, outside-none, stayed-some,
+    touch-none, touch-some
+from Rattle.judge.specs.Theorems.Seats use Sane, row-sane, sane-after, seat-later, seat-now
+from Rattle.judge.specs.Theorems.Steps use Passes, closed, passes, tail, tail-is
+from Rattle.judge.specs.Theorems.Totals use every-append, every-both, every-map, total-append, total-none
+from Rattle.judge.types use Act, Moment, Period, Sight, Slot, Trouble, Trust
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Ok, Option, Some, [], cond, eqb, false, inl, inr, leb, ltb, min, refl, true, ℕ, ⊤,
+    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from std.Path use ap, sym, ◌∙◌
+
+pub never-both : (p : Period) (first : ℕ) (was : Option ℕ) (last : ℕ) (since : Option ℕ) → first ≤ last
+    → inside_from p first was last since ≡ None → outside_from p first last since ≡ None → ⊥
+never-both _ _ _ _ None _ _ none = absurd (grind none)
+never-both p first was last (Some since) order no_inside no_outside =
+  let split = outside-none p first last since no_outside in
+  let closed = (first_of-none (touch p (cond (leb since first) first since) (last + 1)) (stayed p was first since) no_inside).0 in
+  let start : cond (leb since first) first since ≡ first = grind split.0 in
+  touch-none p (cond (leb since first) first since) (last + 1) last last closed (omega (start, order)) omega (omega, omega)
+      (miss-none p first (last + 1) last last split.1 order omega (omega, omega))
+
+abbrev pub Follows : Period → (first : ℕ) (was : Option ℕ) → (stay : ℕ → Option ℕ) → List Sight → Type 0
+Follows p first was stay sights = (at : ℕ) → first ≤ at → stay at ≡ seat p was sights at
+
+abbrev pub Waits : Period → (stay : ℕ → Option ℕ) → (from first : ℕ) → Option Moment → Bool → Type 0
+Waits p stay from first found whether =
+    (moment : Moment) → found ≡ Some moment → Stands p stay from moment whether × (moment.at < first)
+
+pub counts-stand : (p : Period) (was : Option ℕ) (sight : Sight) (sights : List Sight) (stay : ℕ → Option ℕ) (first from : ℕ)
+    (moment : Moment) (whether : Bool) → from ≤ first → Follows p first was stay (sight ∷ sights)
+    → Counts p (seated p was sight.at sight.since) first sight.at moment whether
+    → Stands p stay from moment whether × (moment.at < sight.at + 1)
+counts-stand p was sight sights stay first from moment whether ordered follows counts =
+  let same = follows moment.at counts.0 ∙ seat-now p was sight sights moment.at counts.1 in
+  ((omega (ordered, counts.0), counts.2, ap (λ seen. in_period p moment.booked && is_some seen) same ∙ counts.3), omega counts.1)
+
+pub wait-inside : (p : Period) (was : Option ℕ) (sight : Sight) (sights : List Sight) (stay : ℕ → Option ℕ) (first from : ℕ)
+    (here : Option Moment) → from ≤ first → Sane first was (sight ∷ sights) → Follows p first was stay (sight ∷ sights)
+    → Waits p stay from first here true → Waits p stay from (sight.at + 1) (first_of here (inside p first was sight)) true
+wait-inside p was sight sights stay first from here ordered sane follows waits moment found =
+  elim (first_of-some here (inside p first was sight) moment found) [
+      inl old ↦ let known = waits moment old in (known.0, omega (known.1, sane.0))
+    | inr (_, new) ↦
+        counts-stand p was sight sights stay first from moment true ordered follows
+            (inside-counts p first was sight.at sight.since moment (λ since is. (sane.1 since is).0) new)
+  ]
+
+pub wait-outside : (p : Period) (was : Option ℕ) (sight : Sight) (sights : List Sight) (stay : ℕ → Option ℕ) (first from : ℕ)
+    (away : Option Moment) → from ≤ first → Sane first was (sight ∷ sights) → Follows p first was stay (sight ∷ sights)
+    → Waits p stay from first away false → Waits p stay from (sight.at + 1) (first_of away (outside p first sight)) false
+wait-outside p was sight sights stay first from away ordered sane follows waits moment found =
+  elim (first_of-some away (outside p first sight) moment found) [
+      inl old ↦ let known = waits moment old in (known.0, omega (known.1, sane.0))
+    | inr (_, new) ↦
+        counts-stand p was sight sights stay first from moment false ordered follows
+            (outside-misses p first was sight.at sight.since moment sane.0 (λ since is. (sane.1 since is).0) new)
+  ]
+
+pub follows-next : (p : Period) (was : Option ℕ) (sight : Sight) (sights : List Sight) (stay : ℕ → Option ℕ) (first : ℕ)
+    → first ≤ sight.at → Follows p first was stay (sight ∷ sights) → Follows p (sight.at + 1) sight.since stay sights
+follows-next p was sight sights stay first order follows at lower =
+    follows at (omega (order, lower)) ∙ seat-later p was sight sights at (omega lower)
+
+pub waits-none : (p : Period) (stay : ℕ → Option ℕ) (from first : ℕ) (whether : Bool) → Waits p stay from first None whether
+waits-none _ _ _ _ _ _ found = absurd (grind found)
+
+pub closed-good : (p : Period) (member : (who at : ℕ) → Option ℕ) (who : ℕ) (was : Option ℕ) (sight : Sight) (sights : List Sight)
+    (first from base count : ℕ) (here away : Option Moment)
+    → from ≤ first → Sane first was (sight ∷ sights) → Follows p first was (member who) (sight ∷ sights)
+    → Waits p (member who) from first here true → Waits p (member who) from first away false
+    → Good p member who from (closed who base from (first_of here (inside p first was sight)) (first_of away (outside p first sight)) count)
+closed-good p member who was sight sights first from base count here away ordered sane follows waits_in waits_out =
+  (refl,
+   λ moment found. (wait-inside p was sight sights (member who) first from here ordered sane follows waits_in moment found).0,
+   λ moment found. (wait-outside p was sight sights (member who) first from away ordered sane follows waits_out moment found).0,
+   λ _ _ no_inside no_outside.
+     never-both p first was sight.at sight.since sane.0
+         (first_of-none here (inside p first was sight) no_inside).1
+         (first_of-none away (outside p first sight) no_outside).1)
+
+pub good-weaker : (p : Period) (member : (who at : ℕ) → Option ℕ) (who from next : ℕ) (slot : Slot) → from ≤ next
+    → Good p member who next slot → Good p member who from slot
+good-weaker p member who from next slot order good =
+  (good.0,
+   λ moment is. let stands = good.1 moment is in (omega (order, stands.0), stands.1, stands.2),
+   λ moment is. let stands = good.2 moment is in (omega (order, stands.0), stands.1, stands.2),
+   good.3)
+
+pub tail-good : (p : Period) (member : (who at : ℕ) → Option ℕ) (who : ℕ) (was : Option ℕ) (first from : ℕ) (here away : Option Moment)
+    → from ≤ first → Follows p first was (member who) []
+    → Waits p (member who) from first here true → Waits p (member who) from first away false
+    → Good p member who from (tail p who first was from here away)
+tail-good p member who was first from here away ordered follows waits_in waits_out =
+  (refl, stands, λ moment found. (waits_out moment found).0, λ rise some. absurd (grind some))
+  where
+    stands : (moment : Moment) → first_of here (stayed p was first (p.until + p.slack + 1)) ≡ Some moment
+        → Stands p (member who) from moment true
+    stands moment found =
+      elim (first_of-some here (stayed p was first (p.until + p.slack + 1)) moment found) [
+          inl old ↦ (waits_in moment old).0
+        | inr (_, new) ↦
+            let split = stayed-some p was first (p.until + p.slack + 1) moment new in
+            let there = touch-some p first (p.until + p.slack + 1) moment split.2 in
+            let same = follows moment.at there.0 ∙ split.1 in
+            (omega (ordered, there.0), there.2, grind (same, there.3))
+      ]
+
+pub row-good : (p : Period) (member : (who at : ℕ) → Option ℕ) (who : ℕ) (sights : List Sight) (first : ℕ) (was : Option ℕ)
+    (base from : ℕ) (here away : Option Moment) (slots : List Slot)
+    → row p who first was base from here away sights ≡ Ok slots
+    → from ≤ first → Follows p first was (member who) sights
+    → Waits p (member who) from first here true → Waits p (member who) from first away false
+    → Every (Good p member who from) slots
+row-good p member who [] first was base from here away slots fine ordered follows waits_in waits_out =
+  rw (tail-is p who first was base from here away slots fine)
+      (tail-good p member who was first from here away ordered follows waits_in waits_out, tt)
+row-good p member who (sight ∷ sights) first was base from here away slots fine ordered follows waits_in waits_out =
+  let split = passes p who first was base from here away sight sights slots fine in
+  let sane = row-sane p who (sight ∷ sights) first was base from here away slots fine in
+  let follows_now = follows-next p was sight sights (member who) first sane.0 follows in
+  elim split.1 [
+      inl skip ↦
+        row-good p member who sights (sight.at + 1) sight.since base from
+            (first_of here (inside p first was sight)) (first_of away (outside p first sight)) slots skip.1
+            (omega (ordered, sane.0)) follows_now
+            (wait-inside p was sight sights (member who) first from here ordered sane follows waits_in)
+            (wait-outside p was sight sights (member who) first from away ordered sane follows waits_out)
+    | inr (count, rest, _, is, fine_rest) ↦
+        let more = row-good p member who sights (sight.at + 1) sight.since count (sight.at + 1) None None rest fine_rest omega follows_now
+              (waits-none p (member who) (sight.at + 1) (sight.at + 1) true) (waits-none p (member who) (sight.at + 1) (sight.at + 1) false) in
+        rw is
+            (closed-good p member who was sight sights first from base count here away ordered sane follows waits_in waits_out,
+             every-map rest more (λ slot good. good-weaker p member who from (sight.at + 1) slot (omega (ordered, sane.0)) good))
+  ]
+
+pub extra-within : (room : Option ℕ) (least spare : ℕ) → ((most : ℕ) → room ≡ Some most → least ≤ most)
+    → Below room (least + extra_in room least spare) × (extra_in room least spare ≤ spare)
+extra-within None least spare _ = (tt, omega)
+extra-within (Some most) least spare fits = let order = fits most refl in (grind order, grind)
+
+pub least-most : (p : Period) (trust : Trust) (member : (who at : ℕ) → Option ℕ) (who from : ℕ) (slot : Slot) (most_here : ℕ)
+    → Good p member who from slot → most trust slot ≡ Some most_here → least trust slot ≤ most_here
+least-most p trust member who from slot room good is =
+    go trust.only_this trust.all_of_this slot.rise slot.inside slot.outside refl refl refl is
+  where
+    go : (only every : Bool) (rise : Option ℕ) (here away : Option Moment)
+        → slot.rise ≡ rise → slot.inside ≡ here → slot.outside ≡ away
+        → most_from every rise here ≡ Some room → least_from only rise away ≤ room
+    go _ _ None _ _ _ _ _ _ = omega
+    go _ _ (Some _) _ (Some _) _ _ _ _ = omega
+    go _ _ (Some rise) None None one two three _ = absurd (good.3 rise one two three)
+    go true true (Some rise) (Some _) None _ _ _ is = grind is
+    go false true (Some rise) (Some _) None _ _ _ is = omega
+    go _ false (Some rise) (Some _) None _ _ _ is = absurd (grind is)
+
+pub within-extra : (p : Period) (trust : Trust) (member : (who at : ℕ) → Option ℕ) (who from : ℕ) (slot : Slot) (spare : ℕ)
+    → Good p member who from slot → Within trust slot (least trust slot + extra trust slot spare)
+within-extra p trust member who from slot spare good =
+  (omega, (extra-within (most trust slot) (least trust slot) spare
+      (λ room is. least-most p trust member who from slot room good is)).0)
+
+pub extra-spare : (p : Period) (trust : Trust) (member : (who at : ℕ) → Option ℕ) (who from : ℕ) (slot : Slot) (spare : ℕ)
+    → Good p member who from slot → extra trust slot spare ≤ spare
+extra-spare p trust member who from slot spare good =
+  (extra-within (most trust slot) (least trust slot) spare (λ room is. least-most p trust member who from slot room good is)).1
+
+abbrev pub Fair : Period → (member : (who at : ℕ) → Option ℕ) → Slot → Type 0
+Fair p member slot = Good p member slot.who 0 slot
+
+pub tell-share : (metric : ℕ) (p : Period) (trust : Trust) (member : (who at : ℕ) → Option ℕ) (slots : List Slot) (spare : ℕ)
+    → Every (Fair p member) slots
+    → total (share metric p member) (tell trust metric slots spare) + left_over trust slots spare ≡ floor trust slots + spare
+tell-share metric p trust member [] spare _ = refl
+tell-share metric p trust member (slot ∷ slots) spare (good, rest) =
+  let given = extra trust slot spare in
+  let here = fill-share metric p trust member slot.who 0 slot (least trust slot + given) good
+        (within-extra p trust member slot.who 0 slot spare good) in
+  let more = tell-share metric p trust member slots (spare - given) rest in
+  let bound = extra-spare p trust member slot.who 0 slot spare good in
+  omega (total-append (share metric p member) (fill metric slot (least trust slot + given)) (tell trust metric slots (spare - given)),
+      here, more, bound)
+
+pub tell-allowed : (metric : ℕ) (p : Period) (trust : Trust) (member : (who at : ℕ) → Option ℕ) (who from : ℕ) (slots : List Slot)
+    (spare : ℕ) → Every (Good p member who from) slots → Every (Allowed metric p trust who from) (tell trust metric slots spare)
+tell-allowed _ _ _ _ _ _ [] _ _ = tt
+tell-allowed metric p trust member who from (slot ∷ slots) spare (good, rest) =
+  let given = extra trust slot spare in
+  every-append (fill metric slot (least trust slot + given)) (tell trust metric slots (spare - given))
+      (fill-allowed metric p trust member who from slot (least trust slot + given) good
+          (within-extra p trust member who from slot spare good))
+      (tell-allowed metric p trust member who from slots (spare - given) rest)
+
+abbrev pub Reaches : (metric who base : ℕ) → List Act → Sight → Type 0
+Reaches metric who base acts sight =
+    (count : ℕ) → sight.count ≡ Some count → base + total (grown metric who sight.at) acts ≡ count
+
+pub grown-unseen : (metric : ℕ) (p : Period) (trust : Trust) (who from until : ℕ) (acts : List Act)
+    → Every (Allowed metric p trust who from) acts → until < from → total (grown metric who until) acts ≡ 0
+grown-unseen metric p trust who from until acts allowed early =
+    total-none (grown metric who until) acts allowed (λ act facts. grind (facts.2, early))
+
+pub row-counts : (metric : ℕ) (p : Period) (trust : Trust) (member : (who at : ℕ) → Option ℕ) (who : ℕ) (sights : List Sight)
+    (first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment) (slots : List Slot) (spare : ℕ)
+    → row p who first was base from here away sights ≡ Ok slots
+    → from ≤ first → Follows p first was (member who) sights
+    → Waits p (member who) from first here true → Waits p (member who) from first away false
+    → Every (Reaches metric who base (tell trust metric slots spare)) sights
+row-counts _ _ _ _ _ [] _ _ _ _ _ _ _ _ _ _ _ _ _ = tt
+row-counts metric p trust member who (sight ∷ sights) first was base from here away slots spare fine ordered follows waits_in waits_out =
+  let split = passes p who first was base from here away sight sights slots fine in
+  let sane = row-sane p who (sight ∷ sights) first was base from here away slots fine in
+  let follows_now = follows-next p was sight sights (member who) first sane.0 follows in
+  let in_now = wait-inside p was sight sights (member who) first from here ordered sane follows waits_in in
+  let out_now = wait-outside p was sight sights (member who) first from away ordered sane follows waits_out in
+  elim split.1 [
+      inl skip ↦
+        (λ count seen. absurd (grind (skip.0, seen)),
+         row-counts metric p trust member who sights (sight.at + 1) sight.since base from
+            (first_of here (inside p first was sight)) (first_of away (outside p first sight)) slots spare skip.1
+            (omega (ordered, sane.0)) follows_now in_now out_now)
+    | inr (count, rest, seen, is, fine_rest) ↦
+        let slot = closed who base from (first_of here (inside p first was sight)) (first_of away (outside p first sight)) count in
+        let amount = least trust slot + extra trust slot spare in
+        let good = closed-good p member who was sight sights first from base count here away ordered sane follows waits_in waits_out in
+        let within = within-extra p trust member who from slot spare good in
+        let rising = (flawless first was base sight split.0).2 count seen in
+        let filled : (until : ℕ) → sight.at ≤ until → total (grown metric who until) (fill metric slot amount) ≡ count - base = λ until reached.
+              fill-grown metric p trust member who from sight.at until slot amount (count - base) good within refl
+                  (λ moment found. let bound = (in_now moment found).1 in omega bound)
+                  (λ moment found. let bound = (out_now moment found).1 in omega bound) reached in
+        let left = spare - extra trust slot spare in
+        let rest_good = row-good p member who sights (sight.at + 1) sight.since count (sight.at + 1) None None rest fine_rest omega follows_now
+              (waits-none p (member who) (sight.at + 1) (sight.at + 1) true) (waits-none p (member who) (sight.at + 1) (sight.at + 1) false) in
+        let rest_none = grown-unseen metric p trust who (sight.at + 1) sight.at (tell trust metric rest left)
+              (tell-allowed metric p trust member who (sight.at + 1) rest left rest_good) omega in
+        let more = row-counts metric p trust member who sights (sight.at + 1) sight.since count (sight.at + 1) None None rest left fine_rest omega follows_now
+              (waits-none p (member who) (sight.at + 1) (sight.at + 1) true) (waits-none p (member who) (sight.at + 1) (sight.at + 1) false) in
+        rw is
+            (λ other same.
+               let equal : count ≡ other = grind (seen, same) in
+               omega (total-append (grown metric who sight.at) (fill metric slot amount) (tell trust metric rest left),
+                   filled sight.at omega, rest_none, rising, equal),
+             every-map sights (every-both sights more (sane-after sights (sight.at + 1) sight.since sane.2))
+                (λ later facts other same.
+                  omega (total-append (grown metric who later.at) (fill metric slot amount) (tell trust metric rest left),
+                      filled later.at (omega facts.1), facts.0 other same, rising)))
+  ]

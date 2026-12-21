@@ -72,3 +72,7 @@ tell trust metric (slot ∷ slots) spare =
 abbrev pub Below : Option ℕ → ℕ → Type 0
 Below None _ = ⊤
 Below (Some most) amount = amount ≤ most
+
+abbrev pub left_over : Trust → List Slot → (spare : ℕ) → ℕ
+left_over _ [] spare = spare
+left_over trust (slot ∷ slots) spare = left_over trust slots (spare - extra trust slot spare)
