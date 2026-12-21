@@ -1,0 +1,320 @@
+from Rattle.judge.specs.History use
+    Coherent, Every, Explains, History, Joined, Listed, Near, Shows, claimed, in_period, is_some, share, total
+from Rattle.judge.specs.Reach use Below, ceiling, floor, least, most, most_from, plus
+from Rattle.judge.specs.Slots use crew, crew-end, extended, row, stranger, together, touch
+from Rattle.judge.specs.Theorems.Gaps use touch-none
+from Rattle.judge.specs.Theorems.Regions use Region, grown_before, later, region-empty
+from Rattle.judge.specs.Theorems.Rows use
+    Clocks, Covers, Exhausts, Past, Remembered, below-plus, row-ceiling, row-floor, row-honest
+from Rattle.judge.specs.Theorems.Totals use every-any, every-both, every-map, total-le, total-none, total-pair-le, total-same
+from Rattle.judge.types use Act, Disorder, Flaw, Moment, Period, Row, Sight, Slot, TooLarge, Trouble, Trust
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, false, inl, inr, leb, ltb, refl, true, ℕ, ⊤,
+    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from std.Path use ap, sym, ◌∙◌
+
+pub extended-fine : (one : List Slot) (result : Result (List Slot) Trouble) (slots : List Slot) → extended one result ≡ Ok slots
+    → (two : List Slot) × (result ≡ Ok two) × (slots ≡ one ++ two)
+extended-fine one (Ok two) slots fine = (two, refl, grind fine)
+extended-fine _ (Err _) _ fine = absurd (grind fine)
+
+pub together-fine : (one two : Result (List Slot) Trouble) (slots : List Slot) → together one two ≡ Ok slots
+    → (first second : List Slot) × (one ≡ Ok first) × (two ≡ Ok second) × (slots ≡ first ++ second)
+together-fine (Ok first) two slots fine =
+  let split = extended-fine first two slots fine in (first, split.0, refl, split.1, split.2)
+together-fine (Err _) _ _ fine = absurd (grind fine)
+
+abbrev pub Joins : Period → Trust → (least : ℕ) → Row → List Row → List Slot → Type 0
+Joins p trust least r rows slots =
+    (one two : List Slot) × (least ≤ r.who) × (row p r.who 0 None 0 0 None None r.sights ≡ Ok one)
+      × (crew p trust (r.who + 1) rows ≡ Ok two) × (slots ≡ one ++ two)
+
+pub joins : (p : Period) (trust : Trust) (least : ℕ) (r : Row) (rows : List Row) (slots : List Slot)
+    → crew p trust least (r ∷ rows) ≡ Ok slots → Joins p trust least r rows slots
+joins p trust least r rows slots fine =
+  let cases : (r.who < least) ⊎ (least ≤ r.who) = omega in
+  let ids : (r.who ≡ 2 ^ 64 - 1) ⊎ ((r.who < 2 ^ 64 - 1) ⊎ (2 ^ 64 - 1 < r.who)) = omega in
+  elim cases [
+      inl low ↦ absurd (grind (fine, low))
+    | inr order ↦ elim ids [
+          inl last ↦ absurd (grind (fine, order, last))
+        | inr other ↦
+            let split = together-fine (row p r.who 0 None 0 0 None None r.sights) (crew p trust (r.who + 1) rows) slots
+                  (grind (fine, order, other)) in
+            (split.0, split.1, order, split.2, split.3, split.4)
+      ]
+  ]
+
+pub floor-append : (trust : Trust) (one two : List Slot) → floor trust (one ++ two) ≡ floor trust one + floor trust two
+floor-append trust [] two = omega
+floor-append trust (slot ∷ one) two = omega (floor-append trust one two)
+
+pub plus-assoc : (one two three : Option ℕ) → plus (plus one two) three ≡ plus one (plus two three)
+plus-assoc None _ _ = refl
+plus-assoc (Some _) None _ = refl
+plus-assoc (Some _) (Some _) None = refl
+plus-assoc (Some one) (Some two) (Some three) = ap Some omega
+
+pub plus-nothing : (one : Option ℕ) → plus (Some 0) one ≡ one
+plus-nothing None = refl
+plus-nothing (Some _) = ap Some omega
+
+pub ceiling-append : (trust : Trust) (one two : List Slot) → ceiling trust (one ++ two) ≡ plus (ceiling trust one) (ceiling trust two)
+ceiling-append trust [] two = sym (plus-nothing (ceiling trust two))
+ceiling-append trust (slot ∷ one) two =
+    ap (plus (most trust slot)) (ceiling-append trust one two) ∙ sym (plus-assoc (most trust slot) (ceiling trust one) (ceiling trust two))
+
+pub plus-free : (one : Option ℕ) → plus one None ≡ None
+plus-free None = refl
+plus-free (Some _) = refl
+
+pub below-both : (one two : Option ℕ) (first second amount : ℕ) → Below one first → Below two second → amount ≤ first + second
+    → Below (plus one two) amount
+below-both None _ _ _ _ _ _ _ = tt
+below-both (Some one) two first second amount under below within = below-plus one two amount second below (omega (under, within))
+
+abbrev pub many : (metric : ℕ) → Period → (member : (who at : ℕ) → Option ℕ) → (least : ℕ) → Act → ℕ
+many metric p member least act = cond (leb least act.who) (share metric p member act) 0
+
+pub many-splits : (metric : ℕ) (p : Period) (member : (who at : ℕ) → Option ℕ) (least who : ℕ) → least ≤ who → (act : Act)
+    → later metric p member who 0 act + many metric p member (who + 1) act ≤ many metric p member least act + 0
+many-splits metric p member least who order act = grind
+
+pub total-nil : {A : Type 0} (xs : List A) → total (λ _. 0) xs ≡ 0
+total-nil xs = total-none (λ _. 0) xs (every-any xs) (λ _ _. refl)
+
+pub nothing-before : (metric who : ℕ) (history : History) → 0 ≡ total (grown_before metric who 0) history.acts
+nothing-before metric who history =
+    sym (total-none (grown_before metric who 0) history.acts (every-any history.acts) (λ act _. grind))
+
+pub many-split : (metric : ℕ) (p : Period) (least who : ℕ) (history : History) → least ≤ who
+    → total (later metric p history.member who 0) history.acts + total (many metric p history.member (who + 1)) history.acts
+        ≤ total (many metric p history.member least) history.acts
+many-split metric p least who history order =
+  let both = total-pair-le (later metric p history.member who 0) (many metric p history.member (who + 1))
+        (many metric p history.member least) (λ _. 0) history.acts (every-any history.acts)
+        (λ act _. many-splits metric p history.member least who order act) in
+  omega (both, total-nil history.acts)
+
+pub stranger-floor : (trust : Trust) (p : Period) (least : ℕ) (complete : Bool) (slots : List Slot)
+    → crew-end complete p least ≡ slots → floor trust slots ≡ 0
+stranger-floor trust p least true slots is = rw (← is) refl
+stranger-floor trust p least false slots is = rw (← is) refl
+
+pub crew-floor : (metric : ℕ) (p : Period) (trust : Trust) (history : History)
+    → Clocks p history.acts → (trust.only_this ≡ true → Covers metric history.acts) → ((who : ℕ) → Coherent (history.member who))
+    → (rows : List Row) (least : ℕ) (slots : List Slot) → crew p trust least rows ≡ Ok slots
+    → Every (λ r. Every (Shows metric r.who history) r.sights) rows
+    → floor trust slots ≤ total (many metric p history.member least) history.acts
+crew-floor metric p trust history clocks covers stays [] least slots fine _ =
+  let nothing = stranger-floor trust p least trust.roster_complete slots (grind fine) in omega nothing
+crew-floor metric p trust history clocks covers stays (r ∷ rows) least slots fine (show, shows) =
+  let split = joins p trust least r rows slots fine in
+  let one = split.0 in
+  let two = split.1 in
+  let here = row-floor metric p trust r.who history clocks covers (stays r.who) r.sights 0 None 0 0 None None one split.3 show
+        omega (nothing-before metric r.who history) (λ _. region-empty p (history.member r.who) 0 true) in
+  let more = crew-floor metric p trust history clocks covers stays rows (r.who + 1) two split.4 shows in
+  rw split.5 (omega (floor-append trust one two, here, more, many-split metric p least r.who history split.2))
+
+abbrev pub Enrolled : (least : ℕ) → List Row → History → Type 0
+Enrolled least rows history =
+    (who at since : ℕ) → least ≤ who → history.member who at ≡ Some since → Listed who since rows
+
+pub listed-from : (p : Period) (trust : Trust) (rows : List Row) (least : ℕ) (slots : List Slot) (who since : ℕ)
+    → crew p trust least rows ≡ Ok slots → Listed who since rows → least ≤ who
+listed-from _ _ [] _ _ _ _ _ listed = absurd listed
+listed-from p trust (r ∷ rows) least slots who since fine listed =
+  let split = joins p trust least r rows slots fine in
+  elim listed [
+      inl here ↦ omega (split.2, here.0)
+    | inr there ↦ omega (split.2, listed-from p trust rows (r.who + 1) split.1 who since split.4 there)
+  ]
+
+pub enrolled-next : (p : Period) (trust : Trust) (history : History) (r : Row) (rows : List Row) (least : ℕ) (slots : List Slot)
+    → crew p trust least (r ∷ rows) ≡ Ok slots → Enrolled least (r ∷ rows) history → Enrolled (r.who + 1) rows history
+enrolled-next p trust history r rows least slots fine enrolled who at since lower here =
+  let split = joins p trust least r rows slots fine in
+  elim (enrolled who at since (omega (lower, split.2)) here) [
+      inl same ↦ absurd (omega (lower, same.0))
+    | inr there ↦ there
+  ]
+
+pub remembered-all : (p : Period) (trust : Trust) (history : History) (r : Row) (rows : List Row) (least : ℕ) (slots : List Slot)
+    → crew p trust least (r ∷ rows) ≡ Ok slots → Enrolled least (r ∷ rows) history
+    → Remembered 0 None (history.member r.who) r.sights
+remembered-all p trust history r rows least slots fine enrolled at since _ here =
+  let split = joins p trust least r rows slots fine in
+  elim (enrolled r.who at since split.2 here) [
+      inl same ↦ inr same.1
+    | inr there ↦ absurd (omega (listed-from p trust rows (r.who + 1) split.1 r.who since split.4 there))
+  ]
+
+pub nobody-between : (p : Period) (trust : Trust) (history : History) (r : Row) (rows : List Row) (least : ℕ) (slots : List Slot)
+    → crew p trust least (r ∷ rows) ≡ Ok slots → Enrolled least (r ∷ rows) history
+    → (who at : ℕ) → least ≤ who → who < r.who → is_some (history.member who at) ≡ false
+nobody-between p trust history r rows least slots fine enrolled who at lower upper = go (history.member who at) refl
+  where
+    go : (seen : Option ℕ) → history.member who at ≡ seen → is_some seen ≡ false
+    go None _ = refl
+    go (Some since) here =
+      let split = joins p trust least r rows slots fine in
+      elim (enrolled who at since lower here) [
+          inl same ↦ absurd (omega (upper, same.0))
+        | inr there ↦ absurd (omega (upper, listed-from p trust rows (r.who + 1) split.1 who since split.4 there))
+      ]
+
+pub nobody-after : (history : History) (least : ℕ) → Enrolled least [] history
+    → (who at : ℕ) → least ≤ who → is_some (history.member who at) ≡ false
+nobody-after history least enrolled who at lower = go (history.member who at) refl
+  where
+    go : (seen : Option ℕ) → history.member who at ≡ seen → is_some seen ≡ false
+    go None _ = refl
+    go (Some since) here = absurd (enrolled who at since lower here)
+
+pub many-joined : (metric : ℕ) (p : Period) (member : (who at : ℕ) → Option ℕ) (least who : ℕ) (act : Act)
+    → (least ≤ act.who → act.who < who → is_some (member act.who act.at) ≡ false)
+    → many metric p member least act + 0 ≤ later metric p member who 0 act + many metric p member (who + 1) act
+many-joined metric p member least who act nobody = grind nobody
+
+pub many-join : (metric : ℕ) (p : Period) (least who : ℕ) (history : History)
+    → ((other at : ℕ) → least ≤ other → other < who → is_some (history.member other at) ≡ false)
+    → total (many metric p history.member least) history.acts
+        ≤ total (later metric p history.member who 0) history.acts + total (many metric p history.member (who + 1)) history.acts
+many-join metric p least who history nobody =
+  let both = total-pair-le (many metric p history.member least) (λ _. 0)
+        (later metric p history.member who 0) (many metric p history.member (who + 1)) history.acts (every-any history.acts)
+        (λ act _. many-joined metric p history.member least who act (nobody act.who act.at)) in
+  omega (both, total-nil history.acts)
+
+pub many-none : (metric : ℕ) (p : Period) (least : ℕ) (history : History)
+    → ((act : Act) → least ≤ act.who → (in_period p act.booked && is_some (history.member act.who act.at)) ≡ false)
+    → total (many metric p history.member least) history.acts ≡ 0
+many-none metric p least history never =
+    total-none (many metric p history.member least) history.acts (every-any history.acts) (λ act _. grind (never act))
+
+pub crew-ceiling : (metric : ℕ) (p : Period) (trust : Trust) (history : History)
+    → Clocks p history.acts → (trust.all_of_this ≡ true → Exhausts metric history.acts) → ((who : ℕ) → Coherent (history.member who))
+    → trust.roster_complete ≡ true
+    → (rows : List Row) (least : ℕ) (slots : List Slot) → crew p trust least rows ≡ Ok slots
+    → Every (λ r. Every (Shows metric r.who history) r.sights) rows → Enrolled least rows history
+    → Below (ceiling trust slots) (total (many metric p history.member least) history.acts)
+crew-ceiling metric p trust history clocks exhausts stays complete [] least slots fine _ enrolled =
+  let is : slots ≡ [] = grind (fine, complete) in
+  let nothing = many-none metric p least history
+        (λ act lower. let nobody = nobody-after history least enrolled act.who act.at lower in grind nobody) in
+  rw is (omega nothing)
+crew-ceiling metric p trust history clocks exhausts stays complete (r ∷ rows) least slots fine (show, shows) enrolled =
+  let split = joins p trust least r rows slots fine in
+  let one = split.0 in
+  let two = split.1 in
+  let here = row-ceiling metric p trust r.who history clocks exhausts (stays r.who) r.sights 0 None 0 0 None None one split.3 show
+        omega (nothing-before metric r.who history) (λ _. refl, λ at next. absurd (omega next))
+        (remembered-all p trust history r rows least slots fine enrolled) (λ _. region-empty p (history.member r.who) 0 false) in
+  let more = crew-ceiling metric p trust history clocks exhausts stays complete rows (r.who + 1) two split.4 shows
+        (enrolled-next p trust history r rows least slots fine enrolled) in
+  let joined = many-join metric p least r.who history (nobody-between p trust history r rows least slots fine enrolled) in
+  rw (split.5, ceiling-append trust one two)
+      (below-both (ceiling trust one) (ceiling trust two)
+          (total (later metric p history.member r.who 0) history.acts)
+          (total (many metric p history.member (r.who + 1)) history.acts)
+          (total (many metric p history.member least) history.acts) here more joined)
+
+pub stranger-free : (p : Period) (every : Bool) (found : Option Moment) → touch p (p.after + 1) (p.after + 1 + 1) ≡ found
+    → (most_from every None found ≡ None) ⊎ (p.until ≤ p.after)
+stranger-free p every None none =
+  let cases : (p.until ≤ p.after) ⊎ (p.after < p.until) = omega in
+  elim cases [
+      inl empty ↦ inr empty
+    | inr some ↦ absurd (touch-none p (p.after + 1) (p.after + 1 + 1) (p.after + 1) (p.after + 1) none omega omega (omega, omega) (grind some))
+  ]
+stranger-free _ true (Some _) _ = inl refl
+stranger-free _ false (Some _) _ = inl refl
+
+pub open-ended : (p : Period) (trust : Trust) (rows : List Row) (least : ℕ) (slots : List Slot) → trust.roster_complete ≡ false
+    → crew p trust least rows ≡ Ok slots → (ceiling trust slots ≡ None) ⊎ (p.until ≤ p.after)
+open-ended p trust [] least slots incomplete fine =
+  let is : slots ≡ [ stranger p least ] = grind (fine, incomplete) in
+  elim (stranger-free p trust.all_of_this (touch p (p.after + 1) (p.after + 1 + 1)) refl) [
+      inl free ↦ inl (rw (is, free) refl)
+    | inr empty ↦ inr empty
+  ]
+open-ended p trust (r ∷ rows) least slots incomplete fine =
+  let split = joins p trust least r rows slots fine in
+  elim (open-ended p trust rows (r.who + 1) split.1 incomplete split.4) [
+      inl free ↦ inl (rw (split.5, ceiling-append trust split.0 split.1, free) (plus-free (ceiling trust split.0)))
+    | inr empty ↦ inr empty
+  ]
+
+pub below-nothing : (room : Option ℕ) (amount : ℕ) → amount ≡ 0 → Below room amount
+below-nothing None _ _ = tt
+below-nothing (Some _) _ nothing = omega nothing
+
+pub claimed-is : (metric : ℕ) (p : Period) (history : History)
+    → claimed metric p history ≡ total (many metric p history.member 0) history.acts
+claimed-is metric p history =
+    total-same (share metric p history.member) (many metric p history.member 0) history.acts (every-any history.acts) (λ act _. grind)
+
+pub at_least : (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (slots : List Slot) (history : History)
+    → crew p trust 0 rows ≡ Ok slots → Explains metric p trust rows history → floor trust slots ≤ claimed metric p history
+at_least metric p trust rows slots history fine explains =
+    rw (claimed-is metric p history)
+        (crew-floor metric p trust history explains.clocks explains.only_this explains.stays rows 0 slots fine explains.shown)
+
+pub at_most : (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (slots : List Slot) (history : History)
+    → crew p trust 0 rows ≡ Ok slots → Explains metric p trust rows history → Below (ceiling trust slots) (claimed metric p history)
+at_most metric p trust rows slots history fine explains = go trust.roster_complete refl
+  where
+    go : (complete : Bool) → trust.roster_complete ≡ complete → Below (ceiling trust slots) (claimed metric p history)
+    go true complete =
+      rw (claimed-is metric p history)
+          (crew-ceiling metric p trust history explains.clocks explains.all_of_this explains.stays complete rows 0 slots fine explains.shown
+              (λ who at since _ here. explains.roster_complete complete who at since here))
+    go false incomplete =
+      elim (open-ended p trust rows 0 slots incomplete fine) [
+          inl free ↦ rw free tt
+        | inr empty ↦
+            below-nothing (ceiling trust slots) (claimed metric p history)
+                (claimed-is metric p history ∙ many-none metric p 0 history (λ act _. grind empty))
+      ]
+
+pub extended-fails : (one : List Slot) (result : Result (List Slot) Trouble) (trouble : Trouble) → extended one result ≡ Err trouble
+    → result ≡ Err trouble
+extended-fails _ (Ok _) _ fails = absurd (grind fails)
+extended-fails _ (Err _) _ fails = fails
+
+pub together-fails : (one two : Result (List Slot) Trouble) (trouble : Trouble) → together one two ≡ Err trouble
+    → (one ≡ Err trouble) ⊎ (two ≡ Err trouble)
+together-fails (Ok first) two trouble fails = inr (extended-fails first two trouble fails)
+together-fails (Err _) _ _ fails = inl fails
+
+abbrev pub Refused : Trouble → Type 0
+Refused trouble = (trouble.flaw ≡ Disorder) ⊎ (trouble.flaw ≡ TooLarge)
+
+pub crew-honest : (metric : ℕ) (p : Period) (trust : Trust) (history : History) → ((who : ℕ) → Coherent (history.member who))
+    → (rows : List Row) (least : ℕ) (trouble : Trouble) → crew p trust least rows ≡ Err trouble
+    → Every (λ r. Every (Shows metric r.who history) r.sights) rows → Refused trouble
+crew-honest _ _ _ _ _ [] _ _ fails _ = absurd (grind fails)
+crew-honest metric p trust history stays (r ∷ rows) least trouble fails (show, shows) =
+  let cases : (r.who < least) ⊎ (least ≤ r.who) = omega in
+  let ids : (r.who ≡ 2 ^ 64 - 1) ⊎ ((r.who < 2 ^ 64 - 1) ⊎ (2 ^ 64 - 1 < r.who)) = omega in
+  elim cases [
+      inl low ↦ inl (grind (fails, low))
+    | inr order ↦ elim ids [
+          inl last ↦ inr (grind (fails, order, last))
+        | inr other ↦
+            elim (together-fails (row p r.who 0 None 0 0 None None r.sights) (crew p trust (r.who + 1) rows) trouble
+                (grind (fails, order, other))) [
+                inl here ↦
+                  inl (row-honest metric p r.who history (stays r.who) r.sights 0 None 0 0 None None trouble here show
+                      (λ _. refl, λ at next. absurd (omega next)) omega (nothing-before metric r.who history))
+              | inr there ↦ crew-honest metric p trust history stays rows (r.who + 1) trouble there shows
+            ]
+      ]
+  ]
+
+pub conflict : (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (trouble : Trouble) (history : History)
+    → crew p trust 0 rows ≡ Err trouble → Explains metric p trust rows history → Refused trouble
+conflict metric p trust rows trouble history fails explains =
+    crew-honest metric p trust history explains.stays rows 0 trouble fails explains.shown

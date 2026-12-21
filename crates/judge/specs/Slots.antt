@@ -118,8 +118,12 @@ abbrev pub stranger : Period → (who : ℕ) → Slot
 stranger p who =
     record { who = who; from = 0; rise = None; inside = touch p (p.after + 1) (p.after + 1 + 1); outside = None }
 
+abbrev pub crew-end : (complete : Bool) → Period → (least : ℕ) → List Slot
+crew-end true _ _ = []
+crew-end false p least = [ stranger p least ]
+
 abbrev pub crew : Period → Trust → (least : ℕ) → List Row → Result (List Slot) Trouble
-crew p trust least [] = Ok (cond trust.roster_complete [] [ stranger p least ])
+crew p trust least [] = Ok (crew-end trust.roster_complete p least)
 crew p trust least (r ∷ rows) =
     cond (ltb r.who least) (Err (record { who = r.who; at = 0; flaw = Disorder }))
         (cond (eqb r.who (2 ^ 64 - 1)) (Err (record { who = r.who; at = 0; flaw = TooLarge }))
