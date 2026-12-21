@@ -96,8 +96,8 @@ guard.command(at(0, 10), "spacemolt/travel", (seen) => { seen.fuel -= 5n; seen.b
 guard.command(at(0, 20), "spacemolt/attack", (seen) => { seen.fuel -= 1n; seen.credits += cr(75); gain(seen.cargo, "round", -5n) }, {
   args: { target: "raider-1" }, details: { bounty: 75 },
 })
-guard.command(at(0, 25), "spacemolt_salvage/loot", (seen) => { gain(seen.cargo, "scrap", 3n) }, { args: { wreck_id: "wreck-1" } })
-guard.command(at(0, 26), "spacemolt_salvage/scrap", (seen) => { seen.credits += cr(10); gain(seen.cargo, "steel", 1n) }, { args: { wreck_id: "wreck-1" } })
+guard.command(at(0, 25), "spacemolt_salvage/loot", (seen) => { gain(seen.cargo, "scrap", 3n) }, { args: { id: "wreck-1" } })
+guard.command(at(0, 26), "spacemolt_salvage/scrap", (seen) => { seen.credits += cr(10); gain(seen.cargo, "steel", 1n) }, { args: { id: "wreck-1", mode: "field" } })
 trader.observe(at(0, 30), (seen) => { seen.buyEscrow = cr(54); seen.storage = { borealis: { water: 4n } } }, [
   { name: "exchange_fill", detail: { side: "buy", itemId: "water", quantity: 4, priceEach: 9, baseId: "borealis", orderId: "bid-1", counterpartyPilotId: "vega-trader" } },
 ])
@@ -112,7 +112,7 @@ guard.command(at(0, 35), "spacemolt/travel", (seen) => { seen.fuel -= 5n; seen.b
 trader.command(at(0, 36), "spacemolt_market/cancel_order", () => {}, {
   args: { order_id: "bid-2" }, details: { order_id: "bid-2", faction_order: true, returned_credits: 38 },
 })
-guard.command(at(0, 38), "spacemolt_salvage/insure", (seen) => { seen.credits -= cr(15) }, { args: { ticks: 1000 }, details: { premium: 15 } })
+guard.command(at(0, 38), "spacemolt_salvage/insure", (seen) => { seen.credits -= cr(15) }, { details: { premium: 15, policy_id: "policy-1", coverage: 200 } })
 trader.command(at(0, 40), "spacemolt_market/cancel_order", (seen) => { seen.credits += cr(54); seen.buyEscrow = 0n }, {
   args: { order_id: "bid-1" }, details: { order_id: "bid-1", returned_credits: 54 },
 })
@@ -178,7 +178,10 @@ miner.command(at(1, 16), "spacemolt/pay_bounty", (seen) => { seen.storage = unde
 miner.command(at(1, 17), "spacemolt/pay_bounty", (seen) => { seen.credits -= cr(3) }, { args: { source: "self" }, details: { paid_from: "self", amount_paid: 3 } })
 books.arrive(at(1, 20))
 
-guard.lose(at(1, 20), (seen) => { seen.cargo = {}; seen.fuel = 0n; seen.credits += cr(200); seen.hull = 100 })
+guard.lose(at(1, 20), (seen) => { seen.cargo = {}; seen.fuel = 0n; seen.credits += cr(200); seen.hull = 100 }, {
+  cause: "pirate", killerId: "raider-2", killerName: "raider-2", shipLost: "hauler", respawnBase: "aurora", cloneCost: 0, insurancePayout: 200,
+  wreckId: "wreck-9", wreckSystemId: "system-1", wreckPoiId: "lane-1",
+})
 guard.command(at(1, 22), "spacemolt_ship/buy_listed_ship", (seen) => { seen.credits -= cr(150) }, {
   args: { listing_id: "listing-1" }, details: { price: 150, ship_id: "ship-9", seller: "vega-trader" },
 })

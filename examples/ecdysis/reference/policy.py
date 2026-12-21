@@ -85,19 +85,16 @@ def quotes(export, entity):
     return sorted((one for standing, one in levels(export, entity) if standing not in ("ours", "cut-short")), key=best_last)
 
 
-def parties(export, events):
-    pilots = {row["pilot_id"] for row in export.tables["pilot_checkpoints"]}
-    named = {event["at"].get("party") for event in events} - {None}
-    exchanges = sorted(name for name in named if name.startswith("exchange:"))
-    fixed = [{"id": "empire", "kind": "authority"}, {"id": "insurer", "kind": "autonomous"}]
-    return fixed + [{"id": name, "kind": "autonomous"} for name in exchanges] + [{"id": pilot, "kind": "member"} for pilot in sorted(pilots)]
+def parties(export):
+    members = dict.fromkeys(sorted({row["pilot_id"] for row in export.tables["pilot_checkpoints"]}), "member")
+    return [{"id": name, "kind": kind} for name, kind in {**export.register.parties, **members}.items()]
 
 
 def policy(export, entity, events):
     known = max(export.snapshot, export.end, *(event["admittedMs"] for event in events))
     return {"format": "gaiap-policy/1", "entity": entity, "period": {"fromMs": str(export.start), "toMs": str(export.end), "knownByMs": str(known)},
             "prior": None, "pools": "place", "materiality": "0", "purposes": purposes(export), "places": places(events, export),
-            "parties": parties(export, events), "uses": [], "quotes": quotes(export, entity), "baseline": None, "public": None}
+            "parties": parties(export), "uses": [], "quotes": quotes(export, entity), "baseline": None, "public": None}
 
 
 def left_out(export, entity, story):

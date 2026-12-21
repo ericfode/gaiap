@@ -132,7 +132,7 @@ sweeper.command(next(), "spacemolt_market/modify_order", (seen) => { gain(seen.c
 sweeper.command(next(), "spacemolt_market/cancel_order", (seen) => { seen.sellEscrow = { aurora: {} }; gain(seen.cargo, "water", 7n) }, { args: { order_id: "ask-2" }, details: { order_id: "ask-2" } })
 sweeper.command(next(), "spacemolt/hunt", (seen) => { seen.credits += cr(12) }, { args: { target: "raider-2" }, details: { bounty: 12 } })
 sweeper.command(next(), "spacemolt_storage/jettison", (seen) => { gain(seen.cargo, "water", -1n) }, { args: { item_id: "water", quantity: 1 } })
-sweeper.command(next(), "spacemolt_salvage/sell", (seen) => { seen.credits += cr(13) }, { args: { wreck_id: "wreck-2" }, details: { wreck_id: "wreck-2" } })
+sweeper.command(next(), "spacemolt_salvage/sell", (seen) => { seen.credits += cr(13) }, { details: { wreck_id: "wreck-2" } })
 sweeper.command(next(), "spacemolt_ship/buy_listed_ship", (seen) => { seen.credits -= cr(90) }, { args: { listing_id: "listing-2" }, details: { price: 90, ship_id: "ship-2", seller: "vega-trader" } })
 sweeper.command(next(), "spacemolt_ship/sell_ship_to_order", (seen) => { seen.credits += cr(97) }, { args: { id: "ship-bid-1", ship_id: "ship-2" }, details: { ship_id: "ship-2", tax: 3 } })
 sweeper.command(next(), "spacemolt_ship/sell_ship_to_order", (seen) => { seen.credits += cr(40) }, { args: { id: "ship-bid-2", ship_id: "ship-3" }, details: { ship_id: "ship-3" } })
@@ -188,6 +188,45 @@ books.note(marketRead(next(), "aurora", [{
 books.arrive(next())
 books.act({ kind: "hold_back", atMs: next(), account: "asset:faction_treasury", reserved: cr(200), floor: cr(1_000) })
 books.act({ kind: "hold_back", atMs: next(), account: "stock:lockbox:aurora:water", reserved: 0n, floor: 40n })
+
+drifter.command(next(), "spacemolt/mine", (seen) => { gain(seen.cargo, "ore", 6n) })
+drifter.command(next(), "spacemolt/dock", (seen) => { seen.base = "aurora"; seen.poi = "aurora" })
+drifter.command(next(), "spacemolt/accept_mission", (seen) => { gain(seen.cargo, "plate", 5n) }, {
+  args: { template_id: "courier-1" }, details: { mission_id: "mission-1", template_id: "courier-1", replacement_cost: 40 },
+})
+drifter.command(next(), "spacemolt/abandon_mission", (seen) => { gain(seen.cargo, "plate", -5n) }, { args: { id: "mission-1" }, details: { mission_id: "mission-1" } })
+drifter.command(next(), "spacemolt/accept_mission", (seen) => { gain(seen.cargo, "plate", 4n) }, {
+  args: { template_id: "courier-2" }, details: { mission_id: "mission-2", template_id: "courier-2", replacement_cost: 32 },
+})
+drifter.command(next(), "spacemolt/complete_mission", (seen) => { gain(seen.cargo, "plate", -4n); seen.credits += cr(30) }, {
+  args: { id: "mission-2" }, details: { mission_id: "mission-2", credits_earned: 30 },
+})
+drifter.command(next(), "spacemolt/buy", (seen) => { seen.credits -= cr(20); gain(seen.cargo, "module", 2n) }, { args: { id: "module", quantity: 2 }, details: { item_id: "module", quantity: 2, total_cost: 20 } })
+drifter.command(next(), "spacemolt/install_mod", (seen) => { gain(seen.cargo, "module", -1n) }, { args: { id: "module" }, details: { module_id: "module-1" } })
+drifter.command(next(), "spacemolt/install_mod", (seen) => { gain(seen.cargo, "module", -1n) }, { args: { id: "module" }, details: { module_id: "module-2" } })
+drifter.command(next(), "spacemolt_salvage/insure", (seen) => { seen.credits -= cr(14) }, { details: { policy_id: "policy-1", premium: 14 } })
+drifter.command(next(), "spacemolt_salvage/insure", (seen) => { seen.credits -= cr(8) }, { details: { policy_id: "policy-2", premium: 21, refunded: 13 } })
+drifter.command(next(), "spacemolt_ship/switch_ship", (seen) => { gain(seen.cargo, "ore", -6n) }, {
+  args: { id: "ship-7" }, details: { active_ship_id: "ship-7", stored_ship_id: "ship-6", cargo_to_storage: [{ item_id: "ore", quantity: 6 }] },
+})
+drifter.observe(next(), (seen) => { seen.storage = { aurora: { ore: 6n } } })
+drifter.command(next(), "spacemolt/buy", (seen) => { seen.credits -= cr(10); gain(seen.cargo, "module", 1n) }, { args: { id: "module", quantity: 1 }, details: { item_id: "module", quantity: 1, total_cost: 10 } })
+drifter.command(next(), "spacemolt/install_mod", (seen) => { gain(seen.cargo, "module", -1n) }, { args: { id: "module" }, details: { module_id: "module-3" } })
+drifter.command(next(), "spacemolt/buy", (seen) => { seen.credits -= cr(12); gain(seen.cargo, "water", 8n) }, { args: { id: "water", quantity: 8 }, details: { item_id: "water", quantity: 8, total_cost: 12 } })
+drifter.command(next(), "spacemolt/undock", (seen) => { seen.base = null; seen.poi = "lane-1" })
+drifter.lose(next(), (seen) => { seen.cargo = {}; seen.fuel = 10n; seen.credits += cr(86); seen.base = "aurora"; seen.poi = "aurora" }, {
+  cause: "pirate", killerId: "raider-3", killerName: "raider-3", shipLost: "hauler", respawnBase: "aurora", cloneCost: 5, insurancePayout: 0,
+  wreckId: "wreck-7", wreckSystemId: "system-1", wreckPoiId: "lane-1",
+})
+helper.command(next(), "spacemolt_salvage/loot", (seen) => { gain(seen.cargo, "water", 5n); gain(seen.cargo, "module", 1n) }, {
+  args: { id: "wreck-7" }, details: { looted: [{ item_id: "water", quantity: 5 }], looted_modules: [{ id: "module-3", type_id: "module" }] },
+})
+drifter.command(next(), "spacemolt_ship/switch_ship", () => {}, { args: { id: "ship-6" }, details: { active_ship_id: "ship-6", stored_ship_id: "ship-8" } })
+drifter.command(next(), "spacemolt_storage/withdraw", (seen) => { gain(seen.cargo, "ore", 2n); seen.storage = { aurora: { ore: 4n } } }, { args: { target: "self", item_id: "ore", quantity: 2 } })
+drifter.observe(next(), (seen) => { seen.cargo = {}; seen.poi = "lane-1"; seen.base = null }, [
+  { name: "ship_captured", detail: { battleId: "battle-1", captorId: "raider-4", captorKind: "pirate", formerOwnerId: "pilot-3", formerOwnerUsername: "pilot-3", shipClass: "hauler", shipId: "ship-6" } },
+])
+books.arrive(next())
 
 export const world: World = {
   name: "every-rule",

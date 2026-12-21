@@ -2,6 +2,7 @@
 import collections
 
 from export import Fact, centi, need
+from fleet import Fleet
 from pairs import add, cell, line, pairs
 from scene import Gap, Lot, Scene
 
@@ -15,6 +16,7 @@ class Story:
         self.export, self.now = export, now
         self.events, self.lots, self.jobs, self.gaps, self.joined = {}, {}, collections.OrderedDict(), {}, {}
         self.free, self.ahead, self.marks, self.notes = (collections.Counter() for _ in range(4))
+        self.fleet = Fleet(self)
         self.facts = sorted(export.facts.values(), key=Fact.order)
         fresh = not any(int(row["before_scaled"]) for row in export.tables["balances"] if row["account_id"].startswith("asset:pilot_wallet:"))
         self.begin = export.start + HOUR if fresh else export.start
@@ -26,6 +28,7 @@ class Story:
         self.between()
         for fact in self.facts:
             self.tell(fact)
+        self.fleet.expire(min(export.end, export.snapshot))
 
     def put(self, fact, slot, kind, data, at=None, rests=(), effective=None, observed=None):
         id, number = f"{fact.id}/{slot}", 2
@@ -60,7 +63,8 @@ class Story:
         return amount - part
 
     def tell(self, fact):
-        told = [pair for pair in self.pairs[fact.id] if pair]
+        left, boarded = self.fleet.board(fact)
+        told = [pair._replace(source=self.fleet.fitted(pair.source, boarded), sink=self.fleet.fitted(pair.sink, left)) for pair in self.unloaded(fact)]
         for pair in told:
             for where, way in ((pair.sink, 1), (pair.source, -1)):
                 if where.early:
@@ -70,12 +74,26 @@ class Story:
         scenes = collections.OrderedDict()
         for pair in told:
             scenes.setdefault(pair.order or (orders[0] if len(orders) == 1 else None), []).append(pair)
+        if fact.sunk and not scenes:
+            scenes[fact.event.get("order_id")] = []
         for order, part in scenes.items():
             Scene(self, fact, order, part).tell()
         if not told and "spacemolt_facility/job_cancel" in fact.causes:
             job = self.jobs.get(f"job:{fact.named('job_id')}")
             if job:
                 Scene(self, fact, job.order, []).call_off(job, job.source, job.purse, True)
+
+    def unloaded(self, fact):
+        stored = collections.Counter({f"item:{one['item_id']}": int(one["quantity"]) for one in fact.proven("cargo_to_storage") or []})
+        for pair in filter(None, self.pairs[fact.id]):
+            part = min(pair.amount, stored[pair.unit]) if (pair.sink.lot or "").startswith("fitted:") else 0
+            if part:
+                stored[pair.unit] -= part
+                locker = self.at(f"stock:pilot_storage:{fact.pilot}:{fact.place}:{pair.unit[5:]}", pair.unit, fact, fact.pilot)
+                locker.early = True
+                yield pair._replace(amount=part, sink=locker)
+            if pair.amount > part:
+                yield pair._replace(amount=pair.amount - part)
 
     def stand(self, fact, parts, pilot=None, when=None):
         opens, lots = collections.defaultdict(list), collections.OrderedDict()
@@ -114,22 +132,32 @@ class Story:
             self.enter(fact, where, held, {}, effective=self.export.start if pilot is None else when)
 
     def enter(self, fact, where, held, at, party=None, **clocks):
-        data = {}
-        for place, unit, amount in held:
-            add(data, unit, line(unit, amount, {"place": place}))
-        if where.lot in self.lots:
-            self.put(fact, f"into/{where.lot}", "move", {**data, "to": {"lot": where.lot}}, at, **clocks)
-        else:
-            self.lots[where.lot] = Lot(where.row["begins"], where.place, party)
-            self.put(fact, f"begin/{where.lot}", "begin", {"as": where.row["begins"], **data},
-                     {**at, "lot": where.lot, "place": where.place, "party": party}, **clocks)
+        lot, begins, rest = where.lot, where.row["begins"], held
+        if lot not in self.lots:
+            need(held or begins != "plant", f"{fact.id}: something leaves {lot}, and nobody put it there")
+            first, rest = self.launched(*held) if begins == "plant" else (held, [])
+            self.lots[lot] = Lot(begins, where.place, party)
+            self.put(fact, f"begin/{lot}", "begin", {"as": begins, **self.lines(first)}, {**at, "lot": lot, "place": where.place, "party": party}, **clocks)
+        if rest:
+            self.put(fact, f"into/{lot}", "move", {**self.lines(rest), "to": {"lot": lot}}, at, **clocks)
         for _, unit, amount in held:
             self.shift(where, unit, amount)
 
-    def entrust(self, fact, lot, place, party, goods, promised, at):
+    @staticmethod
+    def launched(first, *others):
+        place, unit, amount = first
+        return [(place, unit, 1)], [*([(place, unit, amount - 1)] if amount > 1 else []), *others]
+
+    @staticmethod
+    def lines(held):
+        data = {}
+        for place, unit, amount in held:
+            add(data, unit, line(unit, amount, {"place": place}))
+        return data
+
+    def entrust(self, fact, lot, place, party, goods, terms, at):
         data = {"as": "custody", "goods": [{"item": unit[5:], "units": str(units)} for unit, units in goods]}
-        if promised:
-            data["promised"] = str(promised)
+        data |= {name: str(amount) for name, amount in terms.items() if amount}
         self.lots[lot] = Lot("custody", place, party)
         self.lots[lot].holds.update(dict(goods))
         self.put(fact, f"begin/{lot}", "begin", data, {**at, "lot": lot, "place": place, "party": party})
@@ -161,7 +189,7 @@ class Story:
             where = cell(export.register, start, leg)
             if where.role == "guest":
                 guests[unit] -= amount
-            elif where.role == "between" or (where.role == "plant" and unit != "cr"):
+            elif where.role == "between" or (where.role == "plant" and unit != "cr") or (amount < 0 and where.row.get("begins") == "plant"):
                 self.notes[f"{row['account_id']} held {amount} before the books"] += 1
             elif where.role == "plant":
                 where.place = row["account_id"].split(":")[3] if row["account_id"].count(":") > 2 else "elsewhere"
@@ -174,7 +202,7 @@ class Story:
         if parts:
             self.stand(start, parts)
         for place, unit, units in custody:
-            self.entrust(start, f"custody:{place}:{unit[5:]}", place, None, [(unit, units)], 0, {})
+            self.entrust(start, f"custody:{place}:{unit[5:]}", place, None, [(unit, units)], {}, {})
 
     @staticmethod
     def merged(parts):
@@ -253,12 +281,12 @@ class Story:
             clocks = {"effective": min(giver.at, taker.at), "observed": max(giver.seen_at, taker.seen_at)}
             self.put(giver, f"give/{taker.id}", "move", data, {"actor": giver.pilot}, [taker], **clocks)
 
-    def party(self, fact, base):
+    def party(self, fact, trade=False):
         named = fact.other()
         if named is None:
-            return f"exchange:{base}" if base else None
+            return "unknown" if trade else None
         return None if named in self.export.pilots else named
 
-    def promised(self, fact):
-        reward = fact.named("reward")
-        return centi(reward) if reward is not None else 0
+    @staticmethod
+    def stated(fact, name):
+        return centi(fact.named(name) or 0)

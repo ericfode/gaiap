@@ -122,9 +122,9 @@ export class Pilot {
     this.facts.push({ kind: "observed", ...this.common(atMs), ...(events === undefined ? {} : { events }) })
   }
 
-  lose(atMs: number, change: (seen: Seen) => void): void {
+  lose(atMs: number, change: (seen: Seen) => void, died?: Json): void {
     change(this.seen)
-    this.facts.push({ kind: "ship_lost", ...this.common(atMs) })
+    this.facts.push({ kind: "ship_lost", ...this.common(atMs), ...(died === undefined ? {} : { events: [{ name: "player_died", detail: died }] }) })
   }
 
   mark(atMs: number): void {

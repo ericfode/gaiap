@@ -280,15 +280,15 @@
    "kind": "autonomous"
   },
   {
-   "id": "exchange:aurora",
+   "id": "reserve",
    "kind": "autonomous"
   },
   {
-   "id": "exchange:borealis",
+   "id": "citizens",
    "kind": "autonomous"
   },
   {
-   "id": "exchange:foundry",
+   "id": "salvage-yard",
    "kind": "autonomous"
   },
   {

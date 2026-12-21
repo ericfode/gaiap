@@ -2,12 +2,11 @@
 import collections
 
 from export import centi, need
+from losses import Losses
 from pairs import Pair, add, line
 
-TICK = 10_000
-SHIP_LOST = {"ship_lost", "spacemolt/self_destruct", "spacemolt_battle/self_destruct"}
-ON_BOARD = ("fitted", "bay", "field")
-STAYS = ("bid", "ask", "reserve")
+STAYS = ("bid", "ask", "reserve", "plant")
+PAYERS = {"grant": "reserve", "recovery:insurance": "insurer"}
 
 
 class Lot:
@@ -26,7 +25,7 @@ class Job:
         self.source, self.purse = source, purse
 
 
-class Scene:
+class Scene(Losses):
     def __init__(self, story, fact, order, told):
         self.story, self.fact, self.order = story, fact, order
         self.pilot = next((pair.pilot for pair in told if pair.pilot), None)
@@ -52,16 +51,26 @@ class Scene:
                 self.words["charge"].append((pair, sink))
 
     @staticmethod
-    def word(fact, cause, way):
-        for case in cause.row.get("when", []):
-            if fact.causes & set(case["causes"]):
-                return case[way]
-        return cause.row[way]
+    def reading(fact, cause):
+        case = next((case for case in cause.row.get("when", []) if fact.causes & set(case["causes"])), {})
+        return {**cause.row, **case}
+
+    @classmethod
+    def word(cls, fact, cause, way):
+        return cls.reading(fact, cause)[way]
+
+    def payer(self, parts):
+        causes = [cause for pair, _ in parts for cause in (pair.source, pair.sink) if cause.role == "cause"]
+        named = (self.reading(self.fact, cause).get("party") for cause in causes)
+        return next(filter(None, named), None) or self.story.party(self.fact)
 
     def tell(self):
         self.first()
         self.orders()
         self.custody()
+        self.entrusted()
+        self.casualty()
+        self.insure()
         self.work()
         self.trades()
         self.gifts()
@@ -176,21 +185,8 @@ class Scene:
         if taken:
             lot, where = taken[0][0].source.lot, taken[0][1]
             goods = [(pair.unit, pair.amount) for pair, _ in taken]
-            story.entrust(fact, lot, where.place, story.party(fact, None), goods, story.promised(fact), self.dims())
-        for pair, where in self.words.pop("guest", []):
-            left = pair.amount
-            named = f"shipment:{fact.named('shipment_id')}"
-            for id, lot in sorted(story.lots.items(), key=lambda one: one[0] != named):
-                part = min(left, lot.holds[pair.unit]) if lot.begins == "custody" else 0
-                if part:
-                    lot.holds[pair.unit] -= part
-                    left -= part
-                    if any(lot.holds.values()):
-                        self.put(f"hand/{id}", "move", {"goods": [{"item": pair.unit[5:], "units": str(part), "lot": id}]})
-                    else:
-                        self.put(f"close/{id}", "close", {}, lot=id)
-            if left:
-                self.words["missing"].append((pair._replace(amount=left), where))
+            story.entrust(fact, lot, where.place, story.party(fact), goods, {"promised": story.stated(fact, "reward")}, self.dims())
+        self.words["missing"] += self.returned(self.words.pop("guest", []), ("shipment", "custody"), f"shipment:{fact.named('shipment_id')}")
 
     def work(self):
         used, labor, made, back = [], [], [], []
@@ -305,7 +301,7 @@ class Scene:
         self.put(f"close/{id}", "close", data, lot=id, purpose=job.order)
 
     def trades(self):
-        party = self.story.party(self.fact, self.base)
+        party = self.story.party(self.fact, True)
         _, ships = self.split("ship")
         for pair, where in ships:
             id = f"ship:{self.fact.named('ship_id') or self.fact.id}"
@@ -439,7 +435,11 @@ class Scene:
     def drawn(self, pair):
         lots, unit, left = self.story.lots, pair.unit, pair.amount
         named = pair.source.lot
-        same = [named] if not named.endswith("?") else [id for id in lots if id.startswith(named[:-1])]
+        if pair.source.row["begins"] == "plant":
+            kind, pilot = named.split(":")[:2]
+            same = [named, *(id for id in lots if id != named and f"{id}:".startswith(f"{kind}:{pilot}:")), f"{kind}:before"]
+        else:
+            same = [named] if not named.endswith("?") else [id for id in lots if id.startswith(named[:-1])]
         for id in same:
             part = min(left, lots[id].holds[unit]) if id in lots and lots[id].begins == pair.source.row["begins"] else 0
             if part:
@@ -466,7 +466,7 @@ class Scene:
             for pair in part:
                 self.story.shift(pair.source, pair.unit, -pair.amount)
             sink = part[0].sink
-            party = self.story.party(self.fact, self.base if sink.row["begins"] in STAYS else None)
+            party = None if sink.row["begins"] in STAYS else self.story.party(self.fact)
             self.story.enter(self.fact, sink, held, self.dims(), party=party)
         for pair in rest:
             if pair.source.lot:
@@ -511,7 +511,7 @@ class Scene:
                 if goods:
                     self.put("use/plant", "use", {"goods": self.goods(goods, -1), "into": [{"to": lot}]})
             elif not goods and "spacemolt_facility/buy_listing" in fact.causes:
-                self.put("buy/plant", "buy", {"plant": [{"lot": lot, "item": item}], "by": self.money(cash, -1)}, party=story.party(fact, self.base))
+                self.put("buy/plant", "buy", {"plant": [{"lot": lot, "item": item}], "by": self.money(cash, -1)}, party=story.party(fact, True))
             else:
                 work = f"build:{lot}"
                 self.put("begin", "begin", {"as": "build"}, lot=work)
@@ -538,15 +538,10 @@ class Scene:
         story.lots.pop(lot, None)
 
     def plain(self):
-        fact, story, lost = self.fact, self.story, []
-        if fact.causes & SHIP_LOST:
-            aboard = {f"{kind}:{fact.pilot}" for kind in ON_BOARD}
-            lost = [(place, unit, amount) for (place, unit), amount in sorted(story.free.items()) if amount > 0 and place in aboard]
-            story.notes["a ship was lost, and nobody says whether it is one that we bought"] += 1
         for word in sorted(word for word in self.words if ":" in word):
+            party = self.payer(self.words[word])
             goods, cash = self.split(word)
             head, _, tail = word.partition(":")
-            party = story.party(fact, None)
             basis = next(({"basis": pair.sink.row["basis"]} for pair, _ in goods if pair.sink.row.get("basis")), {})
             if head == "spend" and cash:
                 self.put(f"spend/{tail}", "spend", {"by": self.money(cash, -1), "into": [{"as": tail}]}, party=party)
@@ -555,50 +550,24 @@ class Scene:
             elif head == "earn" and cash:
                 self.put(f"earn/{tail}", "earn", {"services": [{"as": tail}], "by": self.money(cash, 1)}, party=party)
             elif head == "gain" and goods:
-                self.put("gain", "gain", {"how": tail, "goods": self.goods(goods, 1, amount=None)})
+                rest = self.recovered(goods)
+                if rest:
+                    self.put("gain", "gain", {"how": tail, "goods": self.goods(rest, 1, amount=None)})
             elif head == "lose":
-                self.lose(tail, goods, cash, lost)
-                lost = []
+                self.lose(tail, goods, cash)
             elif head == "collect" and cash:
-                self.put("collect", "collect", {"from": [{"as": tail, "party": "insurer"}], "to": self.money(cash, 1)})
-            elif head == "advance" and cash:
-                due = {"dueMs": str(fact.at + int(fact.named("ticks")) * TICK)} if fact.named("ticks") else {}
-                self.put("advance", "pay", {"from": self.money(cash, -1), "to": [{"as": "advance", "lot": f"{tail}:{fact.id}", "party": "insurer", **due}]})
+                self.put(f"collect/{tail}", "collect", {"from": [{"as": tail, "party": PAYERS[tail]}], "to": self.money(cash, 1)})
             elif head == "hold":
-                self.reserve(tail, cash)
-        if lost:
-            self.lose("casualty", [], [], lost)
+                self.reserve(tail, cash, party)
 
-    def lose(self, cause, goods, cash, lost):
-        story, lines = self.story, []
-        for pair, where in goods:
-            own = min(pair.amount, max(story.free[where.place, pair.unit], 0)) if where.role == "goods" and not where.lot else pair.amount
-            left = pair.amount - own
-            for id, lot in story.lots.items():
-                part = min(left, lot.holds[pair.unit]) if lot.begins == "custody" and lot.place == where.place else 0
-                if part:
-                    lot.holds[pair.unit] -= part
-                    left -= part
-                    story.notes["goods of others were lost, and nobody says what we owe for them"] += 1
-                    lines.append({"item": pair.unit[5:], "units": str(part), "lot": id})
-            if own + left:
-                lines += self.goods([(pair._replace(amount=own + left), where)], -1)
-        for place, unit, amount in lost:
-            story.free[place, unit] -= amount
-            lines.append({"item": unit[5:], "units": str(amount), "place": place})
-        data = {"goods": lines} if lines else {}
-        if cash:
-            data["cash"] = self.cash(cash)
-        self.put(f"lose/{cause}", "lose", {"cause": cause, **data})
-
-    def reserve(self, name, cash):
+    def reserve(self, name, cash, party):
         lot = f"{name}:{self.pilot or self.fact.pilot}"
         for pair, where in cash:
             held = self.story.lots.get(lot)
             if pair.source is where:
                 if held is None:
                     self.story.lots[lot] = held = Lot("reserve")
-                    self.put(f"begin/{lot}", "begin", {"as": "contract", "cash": [{"place": where.place, "amount": str(pair.amount)}]}, lot=lot, party="empire")
+                    self.put(f"begin/{lot}", "begin", {"as": "contract", "cash": [{"place": where.place, "amount": str(pair.amount)}]}, lot=lot, party=party)
                 else:
                     self.put(f"into/{lot}", "move", {"cash": [{"place": where.place, "amount": str(pair.amount)}], "to": {"lot": lot}})
                 held.holds["cr"] += pair.amount

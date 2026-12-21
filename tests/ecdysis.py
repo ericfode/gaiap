@@ -25,6 +25,7 @@ LATER = HERE / "lantern/second-hour.ndjson"
 RULES = HERE / "every-rule/rows.ndjson"
 WORLDS = (STORY, LATER, RULES)
 HOUR = 3_600_000
+DAY = 24 * HOUR
 START = 1_800_000_000_000
 
 FORMS = {"amount": r"-?\d+", "count": r"-?\d+", "time": r"\d+", "unit": r"cr|usd|tokens|item:.+"}
@@ -65,10 +66,16 @@ cr asset:inventory_lockbox:aurora -17400
 """
 
 GAIAP = {
-    "asset:cash": 606305, "asset:restricted": 2000, "asset:advance": 4000, "asset:stock": 25133, "asset:plant": 2040600,
+    "asset:cash": 606305, "asset:restricted": 2000, "asset:advance": 2500, "asset:stock": 25133, "asset:plant": 2040600,
     "equity:opening": -2626100, "equity:contributed": -10000, "equity:unidentified": -238,
     "revenue:goods": -22000, "revenue:service": -9700, "revenue:recovery": -20000,
-    "expense:goods": 5884, "expense:fuel": 240, "expense:upkeep": 2248, "expense:fee": 645, "expense:aid": 983,
+    "expense:goods": 5884, "expense:fuel": 240, "expense:upkeep": 2248, "expense:fee": 645, "expense:aid": 983, "expense:premium": 1500,
+}
+
+SHIPS = {
+    "asset:cash": 5200, "asset:stock": 1750,
+    "revenue:service": -3000, "revenue:grant": -9100, "revenue:recovery": -1750,
+    "expense:loss": 4700, "expense:premium": 2200,
 }
 
 
@@ -127,7 +134,8 @@ def held_by_gaiap(journal, left_out):
             for sign, end in ((-1, move["from"]), (1, move["to"])):
                 here = {**entry["at"], **end}
                 known = move["unit"] == "cr" and end["account"].startswith(("asset:cash", "asset:restricted", "asset:advance", "liability:payable"))
-                goods = move["unit"].startswith("item:") and end["account"].startswith("held:") and end["account"] != "held:service"
+                goods = move["unit"].startswith("item:") and end["account"].startswith("held:")
+                goods = goods and (end["account"] != "held:service" or (here.get("lot") or "").startswith(("fitted:", "drones:")))
                 if (known or goods) and not counted:
                     place = here.get("place")
                     lot = None if end["account"] in ("asset:cash", "held:custody") else here.get("lot")
@@ -322,20 +330,19 @@ class Importer(Books):
         self.booked(read(STORY))
         statement = json.loads(needs(self, "close", self.folder / "journal.ndjson", self.folder / "policy.json"))
         self.assertEqual([check["id"] for check in statement["checks"] if not check["holds"]], [])
-        self.assertEqual(statement["result"]["net"], "41700")
+        self.assertEqual(statement["result"]["net"], "40200")
 
     def test_gaiap_holds_what_ecdysis_holds(self):
-        premium = {("cr", "policy"): 1500}
-        for path, beyond in ((STORY, premium), (LATER, {})):
+        for path in (STORY, LATER):
             tables = read(path)
             journal, left_out = self.booked(tables)
-            self.assertEqual(held_by_gaiap(journal, left_out), {**held_by_ecdysis(tables), **beyond}, path.name)
+            self.assertEqual(held_by_gaiap(journal, left_out), held_by_ecdysis(tables), path.name)
 
     def test_money_and_goods_agree_for_every_rule(self):
         tables = read(RULES)
         journal, left_out = self.booked(tables)
         have, want = held_by_gaiap(journal, left_out), held_by_ecdysis(tables)
-        for kind in ("wallet:", "treasury", "prior-cash", "hold:", "tank:", "bunker:", "aurora", "bids:", "asks:", "tax"):
+        for kind in ("wallet:", "treasury", "prior-cash", "hold:", "tank:", "locker:", "bunker:", "aurora", "bids:", "asks:", "tax"):
             self.assertEqual({key: amount for key, amount in have.items() if key[1].startswith(kind)},
                              {key: amount for key, amount in want.items() if key[1].startswith(kind)}, kind)
 
@@ -370,6 +377,81 @@ class Importer(Books):
                     self.assertEqual(sums.get(code, 0), amount, code)
                 costs = sum(sums.get(code, 0) for code in ("asset:stock", "expense:goods", "expense:fuel", "expense:loss"))
                 self.assertEqual(costs - world.spent, -sums.get("equity:unidentified", 0) - world.found)
+
+
+class Ships(Books):
+    def after(self, world):
+        have = held_by_gaiap(*self.booked(world.tables()))
+        self.assertEqual({key: amount for key, amount in have.items() if key != ("cr", "policy")}, some(world.held))
+        return classes(read_lines(self.folder / "journal.ndjson"))
+
+    def test_the_last_chapter_of_the_rules_books_to_the_amounts_worked_out_by_hand(self):
+        journal, _ = self.booked(read(RULES))
+        chapter = [entry for entry in journal if (found := re.match(r"postgres:(\d+)/", entry["id"])) and int(found[1]) >= 213]
+        self.assertEqual(classes(chapter), SHIPS)
+        causes = {end["account"] for entry in chapter for move in entry["moves"] for end in (move["from"], move["to"])}
+        self.assertLessEqual({"expense:loss:pirate", "expense:loss:capture"}, causes)
+
+    def test_ecdysis_keeps_the_modules_of_lost_ships_and_gaiap_does_not(self):
+        tables = read(RULES)
+        fitted = {unit: amount for (unit, account), amount in closing(tables).items() if account == "expense:ship_fitting:module"}
+        self.assertEqual(fitted, {"item:module": 3})
+        self.assertNotIn(("item:module", "fitted"), held_by_gaiap(*self.booked(tables)))
+
+    def test_a_policy_is_used_up_day_by_day(self):
+        for days, used in ((3, 429), (6, 857), (8, 1000)):
+            world = World(["pilot-1"], 5000)
+            world.insure("pilot-1", 1000)
+            world.at += days * DAY
+            world.drift("pilot-1", 1)
+            sums = self.after(world)
+            self.assertEqual((sums["expense:premium"], sums.get("asset:advance", 0)), (used, 1000 - used))
+
+    def test_a_new_policy_takes_over_what_is_left_of_the_old_one(self):
+        for refunded, used in ((None, 286 + 188), ("7", 286 + 14 + 186)):
+            world = World(["pilot-1"], 5000)
+            world.insure("pilot-1", 1000)
+            world.at += 2 * DAY
+            world.insure("pilot-1", 600, **({} if refunded is None else {"refunded": int(refunded)}))
+            world.at += DAY + HOUR
+            world.drift("pilot-1", 1)
+            sums = self.after(world)
+            self.assertEqual((sums["expense:premium"], sums["asset:advance"]), (used, 1600 - used))
+
+    def test_a_loss_ends_the_policy_of_that_ship_only(self):
+        for switched, used in ((False, 1000), (True, 143)):
+            world = World(["pilot-1"], 50_000)
+            world.insure("pilot-1", 1000)
+            if switched:
+                world.fact("pilot-1", "command", world.command("spacemolt_ship", "switch_ship", active_ship_id="ship-2", stored_ship_id="ship-1"), [])
+            world.at += DAY
+            world.lose("pilot-1", 300)
+            self.assertEqual(self.after(world)["expense:premium"], used)
+
+    def test_a_bought_ship_is_lost_at_its_cost_when_its_pilot_flew_it(self):
+        for flown, lost in (("ship-2", 9000), ("ship-3", 0)):
+            world = World(["pilot-1"], 50_000)
+            world.fact("pilot-1", "command", world.command("spacemolt_ship", "buy_listed_ship", ship_id="ship-2", seller="vega-trader"), [
+                ("expense:market_purchase", "asset:pilot_wallet:pilot-1", "cr", 9000, "cash_realized")])
+            world.fact("pilot-1", "command", world.command("spacemolt_ship", "switch_ship", active_ship_id=flown), [])
+            world.lose("pilot-1", 300)
+            sums = self.after(world)
+            self.assertEqual((sums.get("expense:loss", 0), sums.get("asset:plant", 0)), (lost, 9000 - lost))
+
+    def test_a_wallet_lifted_to_the_floor_is_help_and_not_insurance(self):
+        for cash, change, died, want in (
+            (4800, 5200, None, {"revenue:grant": -5200}),
+            (4800, 6000, None, {"revenue:recovery": -6000}),
+            (4800, 5200, {"insurancePayout": 30, "cloneCost": 0}, {"revenue:recovery": -3000, "revenue:grant": -2200}),
+            (4800, 5200, {"insurancePayout": 0, "cloneCost": 5}, {"revenue:grant": -5700, "expense:loss": 500}),
+            (20_000, 25_000, {"insurancePayout": 250, "cloneCost": 0}, {"revenue:recovery": -25_000}),
+            (20_000, 24_000, {"insurancePayout": 250, "cloneCost": 0}, {"revenue:recovery": -25_000, "equity:unidentified": 1000}),
+            (20_000, -700, {"insurancePayout": 0, "cloneCost": 5, "selfDestructFee": 2}, {"expense:loss": 700}),
+        ):
+            world = World(["pilot-1"], cash)
+            world.lose("pilot-1", change, died)
+            sums = self.after(world)
+            self.assertEqual({code: amount for code, amount in sums.items() if not code.startswith("asset:") and code != "equity:opening"}, want)
 
 
 class Mistakes(unittest.TestCase):
@@ -439,26 +521,23 @@ class Mistakes(unittest.TestCase):
         self.refused(change, "is no public name")
 
 
-class Random:
-    def __init__(self, seed):
-        self.dice, self.at, self.seq = random.Random(seed), START, 0
-        self.postings, self.events, self.facts, self.reread, self.gaps = [], [], [], [], []
-        self.held, self.sums, self.results = Counter(), Counter(), Counter()
-        self.spent = self.found = 0
-        self.pilots = [f"pilot-{number}" for number in range(1, self.dice.randint(2, 5))]
-        for pilot in self.pilots:
-            self.fact(pilot, "command", {}, [
-                (f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", self.dice.randint(50_000, 90_000), "starter_capital"),
-                (f"stock:ship_tank:{pilot}:fuel", "equity:opening_balance:fuel", "item:fuel", self.dice.randint(20, 90), "starter_capital")])
-        acts = (self.buy, self.sell, self.refuel, self.travel, self.mine, self.deposit, self.withdraw, self.drift, self.drift, self.gift, self.bank, self.explain, self.reread_one)
-        for _ in range(self.dice.randint(30, 90)):
-            self.dice.choice(acts)(self.dice.choice(self.pilots))
+class World:
+    def __init__(self, pilots, cash=None):
+        self.at, self.seq, self.pilots = START, 0, pilots
+        self.postings, self.events, self.facts, self.reread = [], [], [], []
+        self.held, self.sums = Counter(), Counter()
+        for pilot in pilots if cash is not None else ():
+            self.fact(pilot, "command", {}, [(f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", cash, "starter_capital")])
+
+    def step(self):
+        return 1000, 0
 
     def fact(self, pilot, kind, payload, moves):
         self.seq += 1
-        self.at += self.dice.randint(1, 40_000)
+        wait, delay = self.step()
+        self.at += wait
         id = f"postgres:{self.seq}"
-        self.facts.append({"seq": str(self.seq), "received_at_ms": str(self.at + self.dice.randint(0, 5000))})
+        self.facts.append({"seq": str(self.seq), "received_at_ms": str(self.at + delay)})
         self.events.append({"event_id": id, "at_ms": str(self.at), "epoch_id": "epoch:1", "source": "holder_journal", "kind": kind, "order_id": None,
                             "order_revision_id": None, "procedure_key": None, "pilot_id": pilot, "base_id": "aurora", "system_id": "system-1",
                             "poi_id": None, "payload_json": payload})
@@ -493,6 +572,48 @@ class Random:
 
     def cash(self, pilot):
         return self.held["cr", f"wallet:{pilot}"]
+
+    def insure(self, pilot, premium, **details):
+        self.fact(pilot, "command", self.command("spacemolt_salvage", "insure", **details), [
+            ("expense:insurance_premium", f"asset:pilot_wallet:{pilot}", "cr", premium, "cash_realized")])
+
+    def lose(self, pilot, change, died=None):
+        ends = [f"asset:pilot_wallet:{pilot}", "revenue:insurance_payout"] if change > 0 else ["expense:casualty_or_disposal", f"asset:pilot_wallet:{pilot}"]
+        payload = {} if died is None else {"events": [{"name": "player_died", "detail": died}]}
+        self.fact(pilot, "ship_lost", payload, [(*ends, "cr", abs(change), "casualty_writeoff")])
+
+    def drift(self, pilot, amount):
+        return self.fact(pilot, "observed", {}, [(f"asset:pilot_wallet:{pilot}", "equity:unattributed", "cr", amount, "audit_adjustment")])
+
+    def tables(self):
+        until = START + HOUR * ((self.at - START) // HOUR + 1)
+        tables = {name: [] for name in COLUMNS["tables"]}
+        tables["export"] = [{"format": "gaiap-ecdysis/1", "epoch": "", "from_ms": str(START), "until_ms": str(until), "snapshot_ms": str(until),
+                             "last_fact_seq": str(self.seq), "booked_fact_seq": str(self.seq), "oldest_posting_ms": str(START), "oldest_event_ms": str(START)}]
+        tables["game_epochs"] = [{"epoch_id": "epoch:1", "started_at_ms": str(START - HOUR)}]
+        tables["balances"] = [{"account_id": account, "unit": unit, "basis": "", "epoch_key": "epoch:1", "before_scaled": "0", "within_scaled": str(amount),
+                               "after_scaled": "0", "within_count": "1"} for (unit, account), amount in self.sums.items()]
+        tables.update(postings=self.postings, events=self.events, game_facts=self.facts, fact_interpretations=self.reread)
+        tables["pilot_checkpoints"] = [
+            {"pilot_id": pilot, "name": pilot, "credits_centi": str(self.cash(pilot)), "fuel": str(self.held["item:fuel", f"tank:{pilot}"]),
+             "updated_at_ms": str(self.at)} for pilot in self.pilots]
+        return tables
+
+class Random(World):
+    def __init__(self, seed):
+        self.dice = random.Random(seed)
+        super().__init__([f"pilot-{number}" for number in range(1, self.dice.randint(2, 5))])
+        self.gaps, self.results, self.spent, self.found = [], Counter(), 0, 0
+        for pilot in self.pilots:
+            self.fact(pilot, "command", {}, [
+                (f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", self.dice.randint(50_000, 90_000), "starter_capital"),
+                (f"stock:ship_tank:{pilot}:fuel", "equity:opening_balance:fuel", "item:fuel", self.dice.randint(20, 90), "starter_capital")])
+        acts = (self.buy, self.sell, self.refuel, self.travel, self.mine, self.deposit, self.withdraw, self.stray, self.stray, self.gift, self.bank, self.explain, self.reread_one)
+        for _ in range(self.dice.randint(30, 90)):
+            self.dice.choice(acts)(self.dice.choice(self.pilots))
+
+    def step(self):
+        return self.dice.randint(1, 40_000), self.dice.randint(0, 5000)
 
     def buy(self, pilot):
         item, units, price = self.dice.choice(("water", "ore", "steel")), self.dice.randint(1, 20), self.dice.randint(1, 900)
@@ -551,12 +672,11 @@ class Random:
             sink, source = ends if place != "aurora" else reversed(ends)
             self.fact(pilot, "command", self.command("spacemolt_storage", action), [(sink, source, unit, self.dice.randint(1, has), "internal_transfer")])
 
-    def drift(self, pilot):
+    def stray(self, pilot):
         amount = self.dice.randint(1, 500)
         if self.dice.random() < 0.7:
             self.found += amount
-            id = self.fact(pilot, "observed", {}, [(f"asset:pilot_wallet:{pilot}", "equity:unattributed", "cr", amount, "audit_adjustment")])
-            self.gaps.append((id, pilot, amount, self.at))
+            self.gaps.append((self.drift(pilot, amount), pilot, amount, self.at))
         elif self.cash(pilot) >= amount:
             self.found -= amount
             self.fact(pilot, "observed", {}, [("equity:unattributed", f"asset:pilot_wallet:{pilot}", "cr", amount, "audit_adjustment")])
@@ -593,20 +713,6 @@ class Random:
         if self.cash(pilot) >= amount:
             self.fact(pilot, "command", self.command("spacemolt_faction", "deposit_credits"), [
                 ("asset:transfer_control_out:treasury", f"asset:pilot_wallet:{pilot}", "cr", amount, "internal_transfer")])
-
-    def tables(self):
-        until = START + HOUR * ((self.at - START) // HOUR + 1)
-        tables = {name: [] for name in COLUMNS["tables"]}
-        tables["export"] = [{"format": "gaiap-ecdysis/1", "epoch": "", "from_ms": str(START), "until_ms": str(until), "snapshot_ms": str(until),
-                             "last_fact_seq": str(self.seq), "booked_fact_seq": str(self.seq), "oldest_posting_ms": str(START), "oldest_event_ms": str(START)}]
-        tables["game_epochs"] = [{"epoch_id": "epoch:1", "started_at_ms": str(START - HOUR)}]
-        tables["balances"] = [{"account_id": account, "unit": unit, "basis": "", "epoch_key": "epoch:1", "before_scaled": "0", "within_scaled": str(amount),
-                               "after_scaled": "0", "within_count": "1"} for (unit, account), amount in self.sums.items()]
-        tables.update(postings=self.postings, events=self.events, game_facts=self.facts, fact_interpretations=self.reread)
-        tables["pilot_checkpoints"] = [
-            {"pilot_id": pilot, "name": pilot, "credits_centi": str(self.cash(pilot)), "fuel": str(self.held["item:fuel", f"tank:{pilot}"]),
-             "updated_at_ms": str(self.at)} for pilot in self.pilots]
-        return tables
 
 
 def read_lines(path):

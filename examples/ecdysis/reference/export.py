@@ -8,6 +8,8 @@ from pathlib import Path
 REGISTER = Path(__file__).resolve().parent.parent / "accounts.json"
 NAME = re.compile(r"[A-Za-z0-9:_./-]{1,192}")
 CONTROLS = {"prior_cash": "reclassify_prior_cash", "bounty": "reclassify_detention_bounties"}
+FLIGHTS = {"spacemolt_ship/switch_ship", "spacemolt_ship/scrap_ship", "spacemolt_ship/sell_ship_to_order"}
+SUNK, SCUTTLED = {"ship_lost", "player_died"}, {"spacemolt/self_destruct", "spacemolt_battle/self_destruct"}
 PEERS = ("counterpartyPilotId", "seller", "partner_id", "target_id", "counterparty_id", "from_player_id", "to_player_id", "player_id", "shipper", "carrier")
 
 
@@ -48,7 +50,7 @@ def read(path):
 class Register:
     def __init__(self):
         book = json.loads(REGISTER.read_text())
-        self.bases, self.rows, self.known = book["bases"], [], {}
+        self.bases, self.parties, self.rows, self.known = book["bases"], book["parties"], [], {}
         for row in book["accounts"]:
             pattern = re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>[^:]+)", re.escape(row["account"]))
             fixed = sum(not part.startswith("{") for part in row["account"].split(":"))
@@ -82,6 +84,13 @@ class Fact:
         self.pilot = self.event.get("pilot_id")
         self.place = self.event.get("base_id") or self.event.get("poi_id") or self.event.get("system_id")
         self.causes = {self.event.get("kind"), *self.seen, f"{asked.get('tool')}/{asked.get('action')}"}
+        self.done = asked.get("outcome") in (None, "ok", "acknowledged")
+
+    @property
+    def sunk(self):
+        if self.causes & SUNK or self.done and self.causes & SCUTTLED:
+            return "casualty"
+        return "capture" if self.pilot and (self.seen.get("ship_captured") or {}).get("formerOwnerId") == self.pilot else None
 
     def results(self):
         return [one for one in self.details.get("results") or [self.details] if isinstance(one, dict)]
@@ -122,6 +131,11 @@ class Export:
             self.pilots[row["name"]] = self.pilots[row["pilot_id"]] = row["pilot_id"]
         self.facts, self.owner, self.before = {}, {}, {}
         self.tie()
+        for id, event in self.events.items():
+            if id in self.received and id not in self.facts:
+                fact = Fact(id, int(event["at_ms"]), self.received[id], id, event)
+                if fact.sunk or fact.causes & FLIGHTS:
+                    self.facts[id] = fact
         for id, at in self.before.items():
             if id in self.facts:
                 self.facts[id].at = min(at, self.facts[id].at)
