@@ -143,7 +143,7 @@ impl Period {
         Ok(())
     }
 
-    pub fn slots(self, trust: Trust, rows: &[Row]) -> Result<Vec<Slot>, Trouble>
+    pub(crate) fn slots(self, trust: Trust, rows: &[Row]) -> Result<Vec<Slot>, Trouble>
         ensures { result ≡ specs.crew self trust 0 rows.now }
     {
         let mut out = Vec::new();

@@ -70,12 +70,12 @@ impl Range {
     }
 
     pub fn plus(self, other: Range) -> Option<Range>
-        ensures { (range : _) → result ≡ Some range → (amount : ℤ) → specs.Holds range amount ↔ specs.Adds self other amount }
+        ensures exact { (range : _) → result ≡ Some range → (amount : ℤ) → specs.Holds range amount ↔ specs.Adds self other amount }
     {
         Range::between(joined(self.low, other.low), joined(self.high, other.high))
     }
 
-    pub fn part(self, other: Range, amount: i128) -> i128
+    pub(crate) fn part(self, other: Range, amount: i128) -> i128
         requires { specs.Close amount }
         ensures value { result ≡ specs.share_of self other amount }
         ensures wide { specs.Wide result }
@@ -146,7 +146,7 @@ impl Range {
     }
 
     pub fn judge(self, before: Range, says: Range) -> Verdict
-        ensures { specs.Means (specs.Holds self) (λ amount. amount) before says result }
+        ensures means { specs.Means (specs.Holds self) (λ amount. amount) before says result }
     {
         let agrees = self.agreeing(says);
         let differs = self.differing(says);

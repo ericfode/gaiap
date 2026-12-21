@@ -102,7 +102,7 @@ impl Evidence {
     }
 
     pub fn judge(&self, claim: Claim) -> Outcome
-        ensures { specs.Settled self.now claim result }
+        ensures settled { specs.Settled self.now claim result }
     {
         let backed = match self.range() {
             Ok(range) => range,

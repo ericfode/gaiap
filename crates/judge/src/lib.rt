@@ -65,10 +65,10 @@ pub struct Part { pub kind: Kind, pub within: Range }
 pub struct Trust { pub only_this: bool, pub all_of_this: bool, pub roster_complete: bool }
 
 #[derive(Clone, Copy)]
-pub struct Moment { pub at: u128, pub booked: u128 }
+pub(crate) struct Moment { pub at: u128, pub booked: u128 }
 
 #[derive(Clone, Copy)]
-pub struct Slot {
+pub(crate) struct Slot {
     pub who: u64,
     pub from: u128,
     pub rise: Option<u64>,
@@ -86,7 +86,7 @@ pub enum Premise {
 }
 
 #[derive(Clone, Copy)]
-pub enum Place { Roster, OnlyThis, AllOfThis, ListOnly(usize), ListAll(usize) }
+pub(crate) enum Place { Roster, OnlyThis, AllOfThis, ListOnly(usize), ListAll(usize) }
 
 #[derive(Clone, Copy)]
 pub enum Flaw { Disorder, TooLarge, Backwards, JoinedLater, JoinedUnseen, Disagree }

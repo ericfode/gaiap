@@ -9,7 +9,7 @@ fn flipped(end: Option<i128>) -> Option<i128>
 
 impl Range {
     pub fn exactly(amount: i128) -> Option<Range>
-        ensures { (range : _) → result ≡ Some range → (found : ℤ) → specs.Holds range found ↔ (found ≡ amount) }
+        ensures some { (range : _) → result ≡ Some range → (found : ℤ) → specs.Holds range found ↔ (found ≡ amount) }
     {
         Range::between(Some(amount), Some(amount))
     }

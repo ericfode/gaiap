@@ -28,7 +28,7 @@ impl Period {
         Slot { who: 0, from: 0, rise: Some(0), inside, outside: Some(instant(0)) }
     }
 
-    pub fn entries(self, posts: &[Post]) -> Vec<Slot>
+    pub(crate) fn entries(self, posts: &[Post]) -> Vec<Slot>
         ensures { result ≡ specs.entries self posts.now }
     {
         let mut out = Vec::new();

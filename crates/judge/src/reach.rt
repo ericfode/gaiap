@@ -50,7 +50,7 @@ impl Trust {
         }
     }
 
-    pub fn floor(self, slots: &[Slot]) -> u128
+    pub(crate) fn floor(self, slots: &[Slot]) -> u128
         ensures { result ≡ specs.floor self slots.now }
     {
         let mut sum = 0;
@@ -60,7 +60,7 @@ impl Trust {
         sum
     }
 
-    pub fn ceiling(self, slots: &[Slot]) -> Option<u128>
+    pub(crate) fn ceiling(self, slots: &[Slot]) -> Option<u128>
         ensures { result ≡ specs.ceiling self slots.now }
     {
         let mut sum = 0;
@@ -73,7 +73,7 @@ impl Trust {
         Some(sum)
     }
 
-    pub fn tell(self, metric: u64, slots: &[Slot], amount: u128, out: &mut Vec<Act>)
+    pub(crate) fn tell(self, metric: u64, slots: &[Slot], amount: u128, out: &mut Vec<Act>)
         ensures { out.new ≡ out.old ++ specs.tell self metric slots.now (amount - specs.floor self slots.now) }
     {
         let mut spare = amount.saturating_sub(self.floor(slots));

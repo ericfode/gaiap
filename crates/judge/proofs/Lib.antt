@@ -4,13 +4,13 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.judge.crate.needs use
     coverage-impl-Cover-of-returns-clause-none-goal, coverage-impl-Cover-of-returns-clause-some-goal,
-    evidence-impl-Evidence-crew-returns-clause-err-goal, evidence-impl-Evidence-judge-returns-else-meet-goal,
-    evidence-impl-Evidence-judge-returns-goal, evidence-impl-Evidence-range-returns-else-meet-clause-err-goal, lean-impl-Evidence-ease-returns-clause-eased-goal,
+    evidence-impl-Evidence-crew-returns-clause-err-goal, evidence-impl-Evidence-judge-returns-else-meet-clause-settled-goal,
+    evidence-impl-Evidence-judge-returns-clause-settled-goal, evidence-impl-Evidence-range-returns-else-meet-clause-err-goal, lean-impl-Evidence-ease-returns-clause-eased-goal,
     lean-impl-Evidence-ease-returns-clause-stands-goal, lean-impl-Evidence-ease-returns-then-not-flag-clause-eased-goal,
     lean-impl-Evidence-ease_lists-loop-place-init-goal, lean-impl-Evidence-ease_lists-loop-place-preserved-goal,
     lean-impl-Evidence-lean-returns-clause-eased-goal, members-impl-Evidence-by_members-returns-clause-ok-goal,
-    members-impl-Evidence-members-returns-clause-ok-goal, range-impl-Range-judge-returns-in-None-goal,
-    range-impl-Range-plus-returns-goal
+    members-impl-Evidence-members-returns-clause-ok-goal, range-impl-Range-judge-returns-in-None-clause-means-goal,
+    range-impl-Range-plus-returns-clause-exact-goal
 from Rattle.judge.specs use
     Attended, Ordered, Spans, Stands, ceiling, crew, downward, entries, floor, maybe_ours, presences, surely_ours, two_lists
 from Rattle.judge.specs.Theorems.Coverage use covers, misfits
@@ -31,8 +31,8 @@ from std.Path use ap, subst, sym, ◌∙◌
 
 pub ruleset default_tactic = (auto, append-nil, append_assoc, blank-covered, extended-before, extended-extended, get_elem?-eq-none, if_beside-beside, merged-nil, onto-nil, onto-onto)
 
-pub range-impl-Range-judge-returns-in-None {𝓁} : range-impl-Range-judge-returns-in-None-goal {𝓁}
-range-impl-Range-judge-returns-in-None known =
+pub range-impl-Range-judge-returns-in-None-clause-means {𝓁} : range-impl-Range-judge-returns-in-None-clause-means-goal {𝓁}
+range-impl-Range-judge-returns-in-None-clause-means known =
   let all = known.differing-differs.ensures.none known.in-None.is in
   let some = some-amount known.args.self known.ranges.self-invariant.some in
   ((some.0, some.1, all some.0 some.1), all)
@@ -78,28 +78,28 @@ evidence-impl-Evidence-range-returns-else-meet-clause-err known _ _ history fits
       (subst (λ found. Spans known.in-Some-range.field-0 (floor list.trust found) (ceiling list.trust found)) slots spans)
       (known.meet-both.ensures.none known.in-None-meet.is))
 
-pub range-impl-Range-plus-returns {𝓁} : range-impl-Range-plus-returns-goal {𝓁}
-range-impl-Range-plus-returns known range is amount =
+pub range-impl-Range-plus-returns-clause-exact {𝓁} : range-impl-Range-plus-returns-clause-exact-goal {𝓁}
+range-impl-Range-plus-returns-clause-exact known range is amount =
   let ends = known.between.ensures.some range is in
   joined-adds known.args.self known.args.other range amount known.ranges.self-invariant.some known.ranges.other-invariant.some
       (ends.0 ∙ known.joined.ensures.value) (ends.1 ∙ known.joined-2.ensures.value)
 
-pub evidence-impl-Evidence-judge-returns-else-meet {𝓁} : evidence-impl-Evidence-judge-returns-else-meet-goal {𝓁}
-evidence-impl-Evidence-judge-returns-else-meet known =
+pub evidence-impl-Evidence-judge-returns-else-meet-clause-settled {𝓁} : evidence-impl-Evidence-judge-returns-else-meet-clause-settled-goal {𝓁}
+evidence-impl-Evidence-judge-returns-else-meet-clause-settled known =
     no-room known.args.self.now known.args.claim known.in-Ok.field-0 known.in-Some.field-0
         (known.range.ensures.ok known.in-Ok.field-0 known.in-Ok.is) (subst (λ part. Sums known.in-Ok.field-0 part known.in-Some.field-0) known.within-within.ensures.value
-            (known.plus-sum.ensures.value known.in-Some.field-0 known.in-Some.is))
+            (known.plus-sum.ensures.exact known.in-Some.field-0 known.in-Some.is))
         (known.meet-range.ensures.none known.in-None-meet.is)
 
-pub evidence-impl-Evidence-judge-returns {𝓁} : evidence-impl-Evidence-judge-returns-goal {𝓁}
-evidence-impl-Evidence-judge-returns known =
+pub evidence-impl-Evidence-judge-returns-clause-settled {𝓁} : evidence-impl-Evidence-judge-returns-clause-settled-goal {𝓁}
+evidence-impl-Evidence-judge-returns-clause-settled known =
     settled known.args.self.now known.args.claim known.in-Ok.field-0 known.in-Some.field-0 known.in-Some-meet.field-0
         known.judge-verdict.result known.agreeing.result known.differing.result known.story-agrees.result known.story-differs.result
         known.ranges-range.range-invariant.some 
         (subst (λ part. Ordered part.low part.high) known.within-within.ensures.value known.within-within.range-invariant.some)
         (known.range.ensures.ok known.in-Ok.field-0 known.in-Ok.is) (subst (λ part. Sums known.in-Ok.field-0 part known.in-Some.field-0) known.within-within.ensures.value
-            (known.plus-sum.ensures.value known.in-Some.field-0 known.in-Some.is))
-        (known.meet-range.ensures.some known.in-Some-meet.field-0 known.in-Some-meet.is) known.judge-verdict.ensures.value
+            (known.plus-sum.ensures.exact known.in-Some.field-0 known.in-Some.is))
+        (known.meet-range.ensures.some known.in-Some-meet.field-0 known.in-Some-meet.is) known.judge-verdict.ensures.means
         known.agreeing.ensures.some known.agreeing.ensures.none known.differing.ensures.some known.differing.ensures.none
         known.story-agrees.ensures.value known.story-differs.ensures.value
 
@@ -123,7 +123,7 @@ lean-impl-Evidence-ease-returns-clause-stands known = elim known.if-not-alike.br
       subst (λ now. Stands now known.args.claim known.args.first.now) (sym same) known.requires
   | inr way ↦
       subst (λ now. Stands now known.args.claim known.args.first.now) (sym way.end-self)
-          (known.judge.result, known.judge.ensures.value, known.alike.ensures.value way.if-not-alike.is)
+          (known.judge.result, known.judge.ensures.settled, known.alike.ensures.value way.if-not-alike.is)
 ]
 
 pub lean-impl-Evidence-ease-returns-clause-eased {𝓁} : lean-impl-Evidence-ease-returns-clause-eased-goal {𝓁}
