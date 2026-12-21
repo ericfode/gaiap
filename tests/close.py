@@ -16,7 +16,8 @@ KEYS = {
     "purposes": ("id",), "places": ("id",), "parties": ("id",), "effort": ("line", "unit"), "instruments": ("unit",),
     "open": ("kind", "line", "lot", "party"), "ageing": ("kind", "line", "unit"), "counts": ("unit", "place", "lot", "kept"), "public": ("metric", "subject"),
     "verdicts": ("id",), "doubts": ("kind", "place", "item", "purpose", "party"), "hours": ("pilot",), "notes": ("kind", "side", "line", "subject"), "trial": ("account", "unit"),
-    "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "parts": ("part",), "sales": ("item",), "margin": ("item",), "stock": ("item",)}
+    "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "parts": ("part",), "sales": ("item",), "margin": ("item",), "stock": ("item",),
+    "within": ("part",), "members": ("member",), "lists": ("about",)}
 
 
 def run(gaiap, *args):

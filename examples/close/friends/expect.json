@@ -1,0 +1,22 @@
+{
+ "journal": "journal.ndjson",
+ "values": {
+  "status": "closed",
+  "result/net": "1200",
+  "result/repeatable": "700",
+  "result/once": "500",
+  "result/withoutFriends": "-200",
+  "result/paidBy/related": "2000",
+  "result/paidBy/authority": "500",
+  "result/paidBy/independent": "0",
+  "performance/sales/related": "2000",
+  "verdicts/earned/answer": "yes",
+  "verdicts/repeats/answer": "yes",
+  "verdicts/without-friends/value": "-200",
+  "verdicts/without-friends/answer": "no",
+  "notes/related-party|related|-|lantern-works/revenue": "2000",
+  "parties/lantern-works/revenue": "2000",
+  "parties/lantern-works/net": "1400",
+  "parties/lantern-works/kind": "related"
+ }
+}

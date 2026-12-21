@@ -1,0 +1,21 @@
+{
+ "journal": "journal.ndjson",
+ "values": {
+  "status": "closed",
+  "result/net": "0",
+  "verdicts/earned/answer": "even",
+  "resources/water|aurora/value/released": "4000",
+  "resources/water|aurora/value/moved": "0",
+  "resources/water|aurora/cost": "1000",
+  "resources/plate|aurora/value/added": "4000",
+  "resources/plate|aurora/value/moved": "0",
+  "resources/plate|aurora/cost": "4000",
+  "position/stock/closing": "5000",
+  "position/stock/within/supply/amount": "4000",
+  "position/stock/within/undesignated/amount": "1000",
+  "position/stock/within/sale/amount": "0",
+  "resources/water|aurora/out/sold": "8",
+  "resources/plate|aurora/in/bought": "4",
+  "public/trades_completed|faction:lantern/amount": "1"
+ }
+}

@@ -706,6 +706,115 @@ def gaps():
     return [("", books, rules, expect)]
 
 
+HOUR = DAY // 24
+
+
+@case
+def one_pilot():
+    fuel, ore = "asset:stock item=fuel place=hold:lamp", "asset:stock item=ore place=hold:lamp"
+    purse, trip = "asset:cash place=wallet", "asset:wip lot=trip-1"
+    step = lambda key, kind, hour, moves, **at: entry(key, kind, hour * HOUR, moves, entity="pilot-1", **at)
+    books = [
+        step("open", "open", 0, [mv(15000, "cr", "equity:opening", purse), mv(8000, "cr", "equity:opening", fuel), mv(40, "item:fuel", "in:opening", "held:free")], place="hold:lamp"),
+        step("insure", "pay", 1, [mv(700, "cr", purse, "asset:advance lot=policy-1 party=insurer")]),
+        step("burn", "burn", 2, [mv(2000, "cr", fuel, trip, "allocated"), mv(10, "item:fuel", "held:free", "out:spent")], place="hold:lamp"),
+        step("land", "mine", 4, [mv(2000, "cr", trip, ore, "allocated"), mv(20, "item:ore", "in:mined", "held:free")], place="hold:lamp"),
+        step("sell", "sell", 5, [mv(7500, "cr", "revenue:goods item=ore", purse), mv(1500, "cr", ore, "expense:goods item=ore", "allocated"),
+                                 mv(15, "item:ore", "held:free", "out:sold")], place="hold:lamp", party="aurora-market"),
+        step("mission", "serve", 6, [mv(3000, "cr", "revenue:service", purse), mv(500, "cr", ore, "expense:supplies item=ore", "allocated"),
+                                     mv(5, "item:ore", "held:free", "out:used")], place="hold:lamp", party="aurora-market"),
+        step("refuel", "buy", 7, [mv(2500, "cr", purse, fuel), mv(10, "item:fuel", "in:bought", "held:free")], place="hold:lamp", party="aurora-market"),
+        step("cover", "use", 24, [mv(100, "cr", "asset:advance lot=policy-1 party=insurer", "expense:premium", "allocated")]),
+        step("count-cash", "count", 24, [mv(1, "count", "memo:contra", "memo:counted"), mv(22100, "cr", "memo:contra", "memo:counted"),
+                                         mv(200, "cr", "asset:cash", "equity:unidentified", "unexplained")], place="wallet"),
+        step("count-fuel", "count", 24, [mv(1, "count", "memo:contra", "memo:counted"), mv(40, "item:fuel", "memo:contra", "memo:counted")], place="hold:lamp", item="fuel")]
+    rules = policy(DAY, entity="pilot-1", materiality="230", parties=[{"id": "aurora-market", "kind": "autonomous"}, {"id": "insurer", "kind": "autonomous"}],
+                   uses=[{"item": "fuel", "place": "hold:lamp", "designation": "supply"}])
+    expect = {
+        "status": "closed", "equity/opening/amount": 23000, "equity/result/amount": 7500 + 3000 - 2000 - 100, "equity/unidentified/amount": -200, "equity/closing/amount": 31200,
+        "position/cash/opening": 15000, "position/cash/closing": 22100, "position/stock/closing": 6000 + 2500, "position/advances/closing": 600,
+        "performance/sales/amount": 7500, "performance/services/amount": 3000, "performance/cost-of-sales/amount": 1500, "performance/supplies/amount": 500,
+        "performance/insurance/amount": 100, "result/net": 8400, "result/paidBy/autonomous": 10500, "result/withoutFriends": 8400,
+        "liquidity/opening": 15000, "liquidity/operating": 7500 + 3000 - 2500 - 700, "liquidity/unidentified": -200, "liquidity/closing": 22100,
+        "liquidity/lowest/amount": 15000 - 700, "liquidity/lowest/atMs": HOUR, "cash/unidentified|unidentified/out": 200,
+        "resources/fuel|hold:lamp/closing": 40, "resources/fuel|hold:lamp/out/spent": 10, "resources/fuel|hold:lamp/in/bought": 10, "resources/fuel|hold:lamp/counted": 40,
+        "resources/fuel|hold:lamp/cost": 8500, "resources/ore|hold:lamp/in/mined": 20, "resources/ore|hold:lamp/out/sold": 15, "resources/ore|hold:lamp/out/used": 5,
+        "resources/ore|hold:lamp/closing": 0, "doubts/unidentified-payment|wallet|-|-|-/amount": 200, "doubts/unidentified-payment|wallet|-|-|-/material": False,
+        "verdicts/earned/low": 8200, "verdicts/earned/high": 8400, "verdicts/earned/firm": True, "lists/open-items/says": "listed", "lists/friends/says": "listed",
+        "lists/free-help/says": "none", "lists/capital/says": "none", "notes/unidentified|out|unidentified|-/oldestMs": DAY}
+    return [("", books, rules, expect)]
+
+
+@case
+def barter():
+    water, plate = "asset:stock item=water place=aurora", "asset:stock item=plate place=aurora"
+    books = [entry("open", "open", 0, cash(1000) + stock("water", 10, 5000, "aurora")),
+             entry("swap", "trade", DAY, [mv(4000, "cr", water, plate, "allocated"), mv(8, "item:water", "held:free", "out:sold"), mv(4, "item:plate", "in:bought", "held:free")],
+                   place="aurora", party="vega"),
+             count("count-cash", 2, 1000, "cr", "treasury"), count("count-water", 2, 2, "item:water", "aurora"), count("count-plate", 2, 4, "item:plate", "aurora")]
+    rules = policy(2 * DAY, materiality="60", places=PLACES, parties=PARTIES, uses=[{"item": "plate", "place": "aurora", "designation": "supply"}])
+    expect = {
+        "status": "closed", "result/net": 0, "verdicts/earned/answer": "even", "resources/water|aurora/value/released": 4000, "resources/water|aurora/value/moved": 0,
+        "resources/water|aurora/cost": 1000, "resources/plate|aurora/value/added": 4000, "resources/plate|aurora/value/moved": 0, "resources/plate|aurora/cost": 4000,
+        "position/stock/closing": 5000, "position/stock/within/supply/amount": 4000, "position/stock/within/undesignated/amount": 1000,
+        "position/stock/within/sale/amount": 0, "resources/water|aurora/out/sold": 8, "resources/plate|aurora/in/bought": 4, "public/trades_completed|faction:lantern/amount": 1}
+    return [("", books, rules, expect)]
+
+
+@case
+def friends():
+    books = [entry("open", "open", 0, cash(10000) + stock("water", 10, 2000, "aurora")),
+             entry("favour", "sell", DAY, [mv(2000, "cr", "revenue:goods item=water", "asset:cash place=treasury"),
+                                           mv(600, "cr", "asset:stock item=water", "expense:goods item=water", "allocated"), mv(3, "item:water", "held:free", "out:sold")],
+                   place="aurora", party="lantern-works"),
+             entry("grant", "grant", 2 * DAY, [mv(500, "cr", "revenue:grant party=reserve", "asset:cash place=treasury")]),
+             entry("burn", "burn", 3 * DAY, [mv(700, "cr", "asset:cash place=treasury", "expense:fuel")]),
+             count("count-cash", 4, 11800, "cr", "treasury"), count("count-water", 4, 7, "item:water", "aurora")]
+    rules = policy(4 * DAY, materiality="100", places=PLACES, parties=[*PARTIES, {"id": "lantern-works", "kind": "related"}, {"id": "reserve", "kind": "authority"}],
+                   uses=[{"item": "water", "place": "aurora", "designation": "supply"}])
+    expect = {
+        "status": "closed", "result/net": 2000 - 600 + 500 - 700, "result/repeatable": 1200 - 500, "result/once": 500, "result/withoutFriends": 1200 - 2000 + 600,
+        "result/paidBy/related": 2000, "result/paidBy/authority": 500, "result/paidBy/independent": 0, "performance/sales/related": 2000,
+        "verdicts/earned/answer": "yes", "verdicts/repeats/answer": "yes", "verdicts/without-friends/value": -200, "verdicts/without-friends/answer": "no",
+        "notes/related-party|related|-|lantern-works/revenue": 2000, "parties/lantern-works/revenue": 2000, "parties/lantern-works/net": 2000 - 600, "parties/lantern-works/kind": "related"}
+    return [("", books, rules, expect)]
+
+
+@case
+def members():
+    purse, plate = "asset:cash place=treasury", "asset:stock item=plate place=borealis"
+    act = lambda key, hours, pilot, aim: entry(key, "work", 6 * DAY, [mv(hours * HOUR, "ms", "time:available", "time:work")], actor=pilot, purpose=aim)
+    books = [
+        entry("open", "open", 0, cash(10000) + stock("plate", 20, 3000, "borealis")),
+        entry("pay-in", "receive", DAY, [mv(4000, "cr", "equity:contributed party=pilot-1", purse)]),
+        entry("draw-1", "pay", DAY, [mv(1000, "cr", purse, "equity:distributed party=pilot-1")]),
+        entry("draw-2", "pay", DAY, [mv(2500, "cr", purse, "equity:distributed party=pilot-2")]),
+        entry("wage", "pay", 2 * DAY, [mv(1200, "cr", "liability:payable party=pilot-1", "expense:labor party=pilot-1", "agreed"),
+                                       mv(1200, "cr", purse, "liability:payable party=pilot-1")]),
+        entry("ship", "buy", 2 * DAY, [mv(8000, "cr", purse, "asset:plant item=lamp lot=ship:lamp-1 place=hold:lamp"),
+                                       mv(1, "item:lamp", "in:bought place=hold:lamp lot=ship:lamp-1", "held:service place=hold:lamp lot=ship:lamp-1")]),
+        entry("tenth", "sell", 3 * DAY, [mv(6000, "cr", "revenue:service party=vega", "asset:cash place=pilot-2"),
+                                         mv(600, "cr", "liability:payable party=pilot-2", "expense:labor party=pilot-2", "agreed")], actor="pilot-2", purpose="escort"),
+        entry("leave", "move", 3 * DAY, [mv(20, "item:plate", "held:free", "held:away party=pilot-5")], place="borealis"),
+        act("work-1", 40, "pilot-1", "guard"), act("work-2", 6, "pilot-2", "escort"),
+        count("count-treasury", 7, 1300, "cr", "treasury"), count("count-wallet", 7, 6000, "cr", "pilot-2")]
+    places = [*PLACES, {"id": "pilot-1", "parent": None, "kind": "wallet"}, {"id": "hold:lamp", "parent": "pilot-1", "kind": "ship"}, {"id": "pilot-2", "parent": None, "kind": "wallet"}]
+    parties = [*PARTIES, {"id": "pilot-1", "kind": "member"}, {"id": "pilot-2", "kind": "member"}, {"id": "pilot-5", "kind": "related"}]
+    rules = policy(7 * DAY, materiality="200", places=places, parties=parties, purposes=[purpose("guard", aim="earn"), purpose("escort", aim="earn")])
+    expect = {
+        "status": "closed", "members/pilot-1/paidIn": 4000, "members/pilot-1/takenOut": 1000, "members/pilot-1/net": 3000, "members/pilot-1/paidForWork": 1200,
+        "members/pilot-1/owed": 0, "members/pilot-1/holds": 8000, "members/pilot-1/purposes/0": "guard", "members/pilot-2/paidIn": 0, "members/pilot-2/takenOut": 2500,
+        "members/pilot-2/net": -2500, "members/pilot-2/paidForWork": 600, "members/pilot-2/owed": 600, "members/pilot-2/holds": 6000, "members/pilot-2/purposes/0": "escort",
+        "hours/pilot-1/working": 40 * HOUR, "hours/pilot-2/working": 6 * HOUR, "hours/pilot-1/notRecorded": 128 * HOUR, "performance/labor/amount": 1800, "result/net": 4200,
+        "position/payables/closing": 600, "position/stock/closing": 3000, "position/stock/within/with-others/amount": 3000,
+        "position/stock/within/undesignated/amount": 0, "resources/plate|borealis/states/free": 0, "resources/plate|borealis/states/away": 20,
+        "resources/plate|borealis/aside/units": 20, "notes/with-others|-|-|pilot-5/amount": 20, "notes/with-others|-|-|pilot-5/oldestMs": 3 * DAY,
+        "position/plant/within/in-service/amount": 8000, "notes/without-wear|-|plant|-/amount": 8000, "notes/without-wear|-|plant|-/names/0": "ship:lamp-1",
+        "notes/without-wear|-|plant|-/oldestMs": 2 * DAY, "notes/falls-due|no-date|-|-/amount": 600, "verdicts/pays:purpose:guard/answer": "no", "verdicts/pays:purpose:guard/bar": 1,
+        "verdicts/pays:purpose:escort/answer": "yes", "verdicts/pays:purpose:escort/value": 5400, "lists/equipment/says": "listed", "lists/boundary/notes": 0}
+    return [("", books, rules, expect)]
+
+
 def files():
     out = {}
     for name, make in CASES.items():

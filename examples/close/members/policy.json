@@ -1,0 +1,99 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "0",
+  "toMs": "604800000",
+  "knownByMs": "604800000"
+ },
+ "prior": null,
+ "pools": "place",
+ "materiality": "200",
+ "purposes": [
+  {
+   "id": "guard",
+   "parent": null,
+   "title": "guard",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "escort",
+   "parent": null,
+   "title": "escort",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  }
+ ],
+ "places": [
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "refinery"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  },
+  {
+   "id": "pilot-1",
+   "parent": null,
+   "kind": "wallet"
+  },
+  {
+   "id": "hold:lamp",
+   "parent": "pilot-1",
+   "kind": "ship"
+  },
+  {
+   "id": "pilot-2",
+   "parent": null,
+   "kind": "wallet"
+  }
+ ],
+ "parties": [
+  {
+   "id": "guests",
+   "kind": "autonomous"
+  },
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "pilot-1",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-2",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-5",
+   "kind": "related"
+  }
+ ],
+ "uses": [],
+ "quotes": [],
+ "baseline": null,
+ "public": null
+}
