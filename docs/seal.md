@@ -54,7 +54,7 @@ gaiap seal --check seal.json --statement statement.json --prior week-1.seal.json
 
 | A statement holds | Checked by |
 |---|---|
-| Its `trial`: opening, in and out of every line in every unit | `gaiap seal --check seal.json --statement statement.json`, against the sealed totals |
+| Its `trial`: opening, in, out and closing of every line in every unit, and the line of every account | `gaiap seal --check seal.json --statement statement.json`, against the sealed totals |
 | The other tables, such as position, result and cash | `gaiap close --check statement.json`, against the `trial` |
 | What the `trial` cannot give, such as the lowest cash within the period, open doubts and notes | Closing the whole journal again |
 

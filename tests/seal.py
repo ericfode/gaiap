@@ -78,15 +78,11 @@ KESTREL_MATCH = """
 ship-7 agrees ship-1,deliver-1 k-take,k-give | custody item:plate kestrel 20 20 | custody item:plate lantern 20 20 | money cr kestrel 800 800
 """
 
-ENDS = {
-    "cr": ["asset:cash", "asset:cash:reserve", "asset:stock", "asset:writedown", "asset:receivable", "liability:borrowed", "equity:opening",
-           "revenue:goods", "expense:goods", "expense:fee", "expense:loss"],
-    "item:plate": ["held:free", "held:away", "held:custody", "custody:owner", "in:bought", "out:sold"],
-    "item:water": ["held:free", "in:mined", "out:used", "held:job"],
-    "ms": ["time:available", "time:work", "time:idle"],
-    "tokens": ["operator:budget", "operator:spent"],
-    "metric:visits": ["outcome:measured", "outcome:achieved"],
-}
+FEW = ["asset:cash", "asset:cash:reserve", "asset:stock", "asset:writedown", "asset:receivable", "liability:borrowed", "equity:opening",
+       "revenue:goods", "expense:goods", "expense:fee", "expense:loss"]
+KINDS = {"cr": ("asset", "liability", "equity", "revenue", "expense"), "item:plate": ("held", "custody", "in", "out"), "item:water": ("held", "in", "out"),
+         "ms": ("time",), "tokens": ("operator",), "metric:visits": ("outcome",), "share:lantern": ("register",)}
+ENDS = {unit: [code for code, element, _, _ in ref.CHART if element in kinds] for unit, kinds in KINDS.items()}
 NAMES = {"place": ["aurora", "borealis", "treasury"], "item": ["plate", "water"], "lot": ["lot-1", "lot-2", "lot-3"],
          "purpose": ["trade", "guest-water"], "actor": ["pilot-1", "pilot-2"], "party": ["vega", "kestrel", "foundry"]}
 BASES = ["observed", "agreed", "allocated", "estimated", "asserted", "unexplained"]
@@ -116,11 +112,11 @@ def random_dims(rng, chance):
     return {dim: rng.choice(names + [None]) for dim, names in NAMES.items() if rng.random() < chance}
 
 
-def random_moves(rng):
+def random_moves(rng, ends):
     moves = []
     for _ in range(rng.choice([1, 1, 2, 3, 5])):
-        unit = rng.choice(list(ENDS))
-        start, end = rng.sample(ENDS[unit], 2)
+        unit = rng.choice(list(ends))
+        start, end = rng.sample(ends[unit], 2)
         amount = rng.choice([rng.randint(1, 9), rng.randint(1, 10 ** 6), rng.randint(1, 2 ** 63 - 1)])
         moves.append(move_of(unit, amount, {"account": start, **random_dims(rng, 0.2)}, {"account": end, **random_dims(rng, 0.2)}, rng.choice(BASES)))
     return moves
@@ -134,6 +130,8 @@ def random_clocks(rng, latest):
 
 def random_rows(rng, count, latest=1000):
     rows, open_ids = [], []
+    ends = {unit: rng.sample(codes, min(len(codes), rng.choice([2, 4, 9]))) for unit, codes in ENDS.items()}
+    ends["cr"].append("asset:cash:reserve")
     for at in range(count):
         first = rng.choice(open_ids) if open_ids and rng.random() < 0.2 else None
         clocks = random_clocks(rng, latest)
@@ -141,7 +139,7 @@ def random_rows(rng, count, latest=1000):
             open_ids.remove(first)
             floor = max([int(first[key]) for key in CLOCKS if first[key] is not None])
             clocks = [None if first["effectiveMs"] is None else int(first["effectiveMs"]), None, rng.randint(floor, floor + latest)]
-        rows.append(row_of(f"{rng.choice('abcxyz')}-{at}", random_moves(rng), clocks, kind=rng.choice(["buy", "sell", "move"]),
+        rows.append(row_of(f"{rng.choice('abcxyz')}-{at}", random_moves(rng, ends), clocks, kind=rng.choice(["buy", "sell", "move"]),
                            evidence=rng.sample([f"ref-{n}" for n in range(9)], rng.randint(0, 3)), at=random_dims(rng, 0.5),
                            corrects=first and first["id"], revision=first["revision"] + 1 if first else 1))
         open_ids.append(rows[-1])
@@ -199,7 +197,7 @@ def statement_of(book):
 
 
 def small_moves(rng):
-    return [move_of("cr", rng.randint(1, 9999), *rng.sample(ENDS["cr"], 2)) for _ in range(rng.randint(1, 3))]
+    return [move_of("cr", rng.randint(1, 9999), *rng.sample(FEW, 2)) for _ in range(rng.randint(1, 3))]
 
 
 def small_book(rng, count=9, period=(300, 700, 1000), **changes):
@@ -503,10 +501,15 @@ class Totals(Case):
                     ("another epoch", {**good, "epoch": "s2"}, "differ in epoch"),
                     ("a unit the books lack", {**good, "trial": good["trial"] + [{**good["trial"][0], "unit": "item:gold"}]}, "item:gold asset/cash: the statement says opening")]
         for at, row in enumerate(good["trial"]):
+            put = lambda **new: {**good, "trial": [{**row, **new} if other is row else other for other in good["trial"]]}
+            up = lambda key, by=1: str(int(row[key]) + by)
             variants.append((f"without row {at}", {**good, "trial": good["trial"][:at] + good["trial"][at + 1:]}, "the statement says opening"))
-            for key in ("opening", "debits", "credits"):
-                changed = {**row, key: str(int(row[key]) + 1)}
-                variants.append((f"row {at} {key}", {**good, "trial": [changed if other is row else other for other in good["trial"]]}, "the statement says opening"))
+            for key, turn in (("opening", 1), ("debits", 1), ("credits", -1)):
+                variants.append((f"row {at} {key}", put(**{key: up(key), "closing": up("closing", turn)}), "the statement says opening"))
+                variants.append((f"row {at} {key} alone", put(**{key: up(key)}), "is not its opening + in - out"))
+            variants.append((f"row {at} closing", put(closing=up("closing")), "is not its opening + in - out"))
+            variants.append((f"row {at} another account", put(account=next(code for code, element, line, _ in ref.CHART if (element, line) != (row["element"], row["line"]))), "the statement puts it in"))
+            variants.append((f"row {at} no such account", put(account="x" + row["account"]), "outside the standard chart"))
         for name, statement, why in variants:
             with self.subTest(name):
                 raw = ref.dump(statement).encode()
@@ -675,11 +678,12 @@ class Edited(Case):
         spots = [(at, own) for at, own in self.spots(document) if at]
         way = self.rng.choice(["swap", "drop", "double", "step", "copy", "exchange", "null"])
         if way in ("swap", "drop", "double"):
-            rows = self.rng.choice([own for _, own in spots if isinstance(own, list) and own])
-            first, second = self.rng.randrange(len(rows)), self.rng.randrange(len(rows))
+            rows = self.rng.choice([own for _, own in spots if isinstance(own, list) and len(own) > (way == "swap")])
             if way == "swap":
+                first, second = self.rng.sample(range(len(rows)), 2)
                 rows[first], rows[second] = rows[second], rows[first]
             else:
+                first = self.rng.randrange(len(rows))
                 rows[first:first + 1] = [rows[first], copy.deepcopy(rows[first])] if way == "double" else []
             return document
         (*into, key), own = self.rng.choice([(at, own) for at, own in spots if way != "step" or isinstance(own, str) and own.isdigit()])
@@ -950,7 +954,7 @@ class Forgeries(Case):
 
     def test_files_of_one_seal_fit_together(self):
         verdicts = defaultdict(int)
-        for turn in range(200):
+        for turn in range(320):
             rows = random_rows(self.rng, self.rng.randint(3, 14))
             period = random_period(self.rng, rows)
             chances = self.rng.choice([(0, 0, 0), (0.5, 0, 0), (0, 0, 0.5), (0.1, 0.1, 0.1)])
