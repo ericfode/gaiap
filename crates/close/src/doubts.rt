@@ -5,7 +5,7 @@ use ledger::write::{big, clock, maybe};
 use wire::{J, obj, s};
 use crate::board::{Board, NOWHERE, Scene, plus};
 use crate::counts::Counts;
-use crate::frame::{Frame, Stage, UNKNOWN, earning, ends, natural};
+use crate::frame::{Frame, Stage, UNKNOWN, earning, ends, good, natural};
 use crate::lines::top;
 use crate::open::{Open, OURS, TIED};
 use crate::values::{Worth, dearest, share};
@@ -70,7 +70,7 @@ pub struct Doubt {
     pub item: String,
     pub place: Sym,
     pub lot: Sym,
-    pub purpose: Sym,
+    pub purpose: String,
     pub party: Sym,
     pub since: Option<u64>,
     pub count: usize,
@@ -86,7 +86,7 @@ pub struct Doubt {
 
 impl Doubt {
     fn new(kind: Kind, unit: &str, amount: i128) -> Doubt {
-        Doubt { kind, unit: unit.to_string(), amount, item: String::new(), place: NONE, lot: NONE, purpose: NONE, party: NONE, since: None, count: 0, merged: 0,
+        Doubt { kind, unit: unit.to_string(), amount, item: String::new(), place: NONE, lot: NONE, purpose: String::new(), party: NONE, since: None, count: 0, merged: 0,
             entries: Vec::new(), lines: BTreeMap::new(), shifts: Vec::new(), turns: Vec::new(), over: Vec::new(), joint: false, large: false }
     }
 
@@ -139,9 +139,9 @@ impl Doubt {
         let ids = self.entries.iter().take(f.refs).map(|e| s(f.text(f.entry(*e).id))).collect();
         obj(vec![("id", s(&format!("d{}", at + 1))), ("kind", s(self.kind.name())), ("unit", s(&self.unit)), ("amount", big(self.amount)),
             ("worth", bound(self.worth(board))), ("place", maybe(f.j, self.place)), ("item", if self.item.is_empty() { J::Null } else { s(&self.item) }),
-            ("lot", maybe(f.j, self.lot)), ("purpose", maybe(f.j, self.purpose)), ("party", maybe(f.j, self.party)), ("sinceMs", clock(self.since)),
+            ("lot", maybe(f.j, self.lot)), ("purpose", if self.purpose.is_empty() { J::Null } else { s(&self.purpose) }), ("party", maybe(f.j, self.party)), ("sinceMs", clock(self.since)),
             ("material", J::Bool(self.material())), ("why", self.why()), ("turns", J::Arr(turns)), ("over", J::Arr(self.over.iter().map(|x| s(x)).collect())),
-            ("shifts", J::Arr(shifts)), ("lines", J::Arr(lines)), ("needs", s(self.kind.needs())), ("owner", owner(scene, f.text(self.purpose))),
+            ("shifts", J::Arr(shifts)), ("lines", J::Arr(lines)), ("needs", s(self.kind.needs())), ("owner", owner(scene, &self.purpose)),
             ("count", big(self.count as i128)), ("merged", big(self.merged as i128)), ("entries", J::Arr(ids))])
     }
 }
@@ -264,7 +264,7 @@ fn unidentified(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
         let doubt = groups.entry((kind, key)).or_insert_with(|| {
             let mut fresh = Doubt::new(kind, "cr", 0);
             fresh.item = f.text(own.item).to_string();
-            (fresh.place, fresh.lot, fresh.purpose, fresh.party) = (place, own.lot, e.at.purpose, e.at.party);
+            (fresh.place, fresh.lot, fresh.purpose, fresh.party) = (place, own.lot, f.text(e.at.purpose).to_string(), e.at.party);
             fresh
         });
         doubt.amount += root.rest;
@@ -292,15 +292,15 @@ fn uncounted(scene: &Scene, board: &Board, counts: &Counts, out: &mut Vec<Doubt>
         let (low, high) = (low.min(high).min(0), high.max(low).max(0));
         let mut doubt = Doubt::new(kind, &spot.unit, match gap { Some(d) => d.abs(), None => spot.closing.abs() });
         (doubt.place, doubt.lot) = (spot.place, spot.lot);
-        let (mut down, mut up) = (low, high);
+        let mut worth = (low, high);
         if spot.money() { doubt.touch(line("cash"), Some(low.abs().max(high))); } else {
-            doubt.item = spot.unit[5..].to_string();
-            if let Some(at) = scene.goods.find(&doubt.item, f.text(spot.place)) {
-                (down, up) = (-scene.goods.cost(at, -low), 0);
-                doubt.touch(line("stock"), Some(down));
-                doubt.push(board.supplies.get(&at).copied().unwrap_or(NOWHERE), Some(low), Some(high));
-            }
+            let place = f.text(spot.place);
+            doubt.item = good(&spot.unit).map(|g| g.0).unwrap_or("").to_string();
+            worth = (scene.goods.find(&doubt.item, place).map(|at| -scene.goods.cost(at, -low)).unwrap_or(0), 0);
+            doubt.touch(line("stock"), Some(worth.0));
+            doubt.push(board.shelf(&doubt.item, place), Some(low), Some(high));
         }
+        let (down, up) = worth;
         if let Some(c) = &spot.last { doubt.seen(f, c.entry); }
         for v in board.named(scene, "", f.text(spot.place)) { doubt.push(v, Some(down), Some(up)); }
         doubt.push(board.solvent, Some(down), Some(up));
@@ -328,7 +328,7 @@ fn unsupported(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
             if effect.verdicts.values().all(|d| *d == 0) { continue; }
             let doubt = groups.entry((kind, f.rank(e.at.purpose))).or_insert_with(|| {
                 let mut fresh = Doubt::new(kind, "cr", 0);
-                fresh.purpose = e.at.purpose;
+                fresh.purpose = f.text(e.at.purpose).to_string();
                 fresh
             });
             effect.spread(doubt);
@@ -383,8 +383,7 @@ pub fn repeats(scene: &Scene) -> BTreeMap<usize, usize> {
         while end < shown.len() && shown[end].0 == shown[start].0 { end += 1; }
         if end - start > 1 {
             let mut group: Vec<usize> = shown[start..end].iter().map(|x| x.1 as usize).collect();
-            let key = |at: usize| (f.entry(at).effective, f.entry(at).kind, f.entry(at).moves[0].amount, f.entry(at).moves[0].from, f.entry(at).moves[0].to, at);
-            group.sort_by_key(|at| key(*at));
+            group.sort_by_key(|at| (print(f.entry(*at)), *at));
             for i in 1..group.len() {
                 if twins(f.entry(group[i - 1]), f.entry(group[i])) { out.insert(group[i], group[i - 1]); }
             }
@@ -394,9 +393,11 @@ pub fn repeats(scene: &Scene) -> BTreeMap<usize, usize> {
     out
 }
 
-fn twins(a: &Entry, b: &Entry) -> bool {
-    a.kind == b.kind && a.effective == b.effective && a.moves == b.moves && a.corrects != b.id && b.corrects != a.id && a.corrects == b.corrects
+fn print(e: &Entry) -> (Option<u64>, Sym, Sym, Vec<(u64, u32, u32, Basis, Sym)>) {
+    (e.effective, e.kind, e.corrects, e.moves.iter().map(|m| (m.amount, m.from, m.to, m.basis, m.clears)).collect())
 }
+
+fn twins(a: &Entry, b: &Entry) -> bool { a.kind == b.kind && a.effective == b.effective && a.corrects == b.corrects && a.moves == b.moves }
 
 fn strangers(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
     let (f, now) = (scene.f, scene.now);
@@ -455,7 +456,7 @@ fn unpriced(scene: &Scene, board: &Board, worths: &[Worth], out: &mut Vec<Doubt>
             let (doubt, ways) = groups.entry((item.to_string(), f.rank(purpose), f.rank(place))).or_insert_with(|| {
                 let mut fresh = Doubt::new(Kind::Unpriced, &format!("item:{item}"), 0);
                 fresh.item = item.to_string();
-                (fresh.purpose, fresh.place) = (purpose, place);
+                (fresh.purpose, fresh.place) = (f.text(purpose).to_string(), place);
                 (fresh, BTreeMap::new())
             });
             doubt.amount += units;
@@ -475,7 +476,7 @@ fn unpriced(scene: &Scene, board: &Board, worths: &[Worth], out: &mut Vec<Doubt>
             let name = match CHART[class].code { "out:sold" => "cost-of-sales", "out:lost" => "casualties", "out:given" => "aid-given", _ => continue };
             doubt.touch(line(name), part);
         }
-        for v in board.named(scene, f.text(doubt.purpose), f.text(doubt.place)) { doubt.push(v, cost.map(|c| -c), Some(0)); }
+        for v in board.named(scene, &doubt.purpose, f.text(doubt.place)) { doubt.push(v, cost.map(|c| -c), Some(0)); }
         out.push(doubt);
     }
 }
@@ -521,7 +522,7 @@ fn still(scene: &Scene, board: &Board, opens: &[Open], out: &mut Vec<Doubt>) {
         let purpose = if at.lot.is_none() { NONE } else { work.get(&at.lot).copied().unwrap_or(NONE) };
         let doubt = groups.entry((f.head(o.cell), [f.rank(at.party), f.rank(at.place), f.rank(purpose)])).or_insert_with(|| {
             let mut fresh = Doubt::new(Kind::Still, "cr", 0);
-            (fresh.party, fresh.place, fresh.purpose, fresh.lot) = (at.party, at.place, purpose, at.lot);
+            (fresh.party, fresh.place, fresh.purpose, fresh.lot) = (at.party, at.place, f.text(purpose).to_string(), at.lot);
             fresh
         });
         if doubt.lot != at.lot { doubt.lot = NONE; }
@@ -539,7 +540,7 @@ fn claimed(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
         let row = &scene.outcomes.rows[*i];
         if row.told() == 0 { continue; }
         let mut doubt = Doubt::new(Kind::Claimed, &format!("metric:{}", row.metric), row.told());
-        doubt.purpose = scene.f.j.names.find(&scene.purposes.tree.ids[row.node]).unwrap_or(NONE);
+        doubt.purpose = scene.purposes.tree.ids[row.node].clone();
         doubt.push(*v, Some(row.told().min(0)), Some(row.told().max(0)));
         out.push(doubt);
     }

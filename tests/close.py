@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-import close_reference
+import close_judgement
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CASES = ROOT / "examples" / "close"
@@ -96,14 +96,20 @@ def compared_by_hand(gaiap):
 
 
 def second_close(journal, policy):
-    c = close_reference.Close(journal, json.loads(policy))
-    position = c.lines(("asset", "liability", "equity"), False) + [c.accumulated()]
-    return {
-        "rules": c.rules(journal, policy), "position": position, "performance": c.lines(("revenue", "expense"), True), "result": c.result(), "cash": c.cash(),
-        "liquidity": c.liquidity(), "funds": c.funds(), "equity": c.equity(), "resources": c.resources(), "custody": c.custody(), "values": c.values(),
-        "outcomes": [row for row, *_ in c.outcomes()], "purposes": c.cut("purpose"), "places": c.cut("place"), "parties": c.cut("party"),
-        "effort": c.lines(("time", "operator"), True), "instruments": c.instruments(), "open": c.open(), "ageing": c.ageing(), "counts": c.counts(),
-        "public": c.public(), "trial": c.trial()}
+    c = close_judgement.Judged(journal, policy)
+    mine = {name: getattr(c, name)() for name in ("rules", "result", "liquidity", *close_judgement.SECTIONS, "verdicts", "doubts", "notes", "trial")}
+    mine["status"], mine["reasons"] = c.status()
+    return mine, c.failing()
+
+
+def agrees(doc, journal, policy):
+    mine, failing = second_close(journal, policy)
+    theirs = {k: doc[k] for k in mine}
+    theirs["reasons"] = [{**r, "names": sorted(r["names"])} if r["reason"] == "a-check-fails" else r for r in doc["reasons"]]
+    wrong = list(differences(mine, theirs))
+    checks = {row["id"]: row["holds"] for row in doc["checks"]}
+    assert set(close_judgement.IDENTITIES) <= set(checks) and len(checks) == len(doc["checks"])
+    return wrong + [f"/checks/{name}: holds is {holds}" for name, holds in checks.items() if holds == (name in failing)]
 
 
 def differences(mine, theirs, path=""):
@@ -121,9 +127,7 @@ def agrees_with_second_close(gaiap):
     checked = 0
     for path, expect in told(False):
         journal, policy = path.parent / expect["journal"], policy_of(path)
-        doc = close(gaiap, journal, policy, "--refs", "all")
-        mine = second_close(journal.read_text(), policy.read_text())
-        wrong = list(differences(mine, {k: doc[k] for k in mine}))
+        wrong = agrees(close(gaiap, journal, policy, "--refs", "all"), journal.read_text(), policy.read_text())
         assert not wrong, f"{path.relative_to(CASES)}\n" + "\n".join(wrong[:12])
         checked += 1
     return f"{checked} statements equal in full"

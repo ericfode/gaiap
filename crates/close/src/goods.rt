@@ -295,7 +295,9 @@ impl Figures {
 
     fn apart(&self) -> J { obj(vec![("units", big(self.aside)), ("cost", big(self.aside_cost))]) }
 
-    fn blank(&self) -> bool { self.sold == 0 && self.earned == 0 && self.released == 0 && self.unpriced == 0 && self.aside == 0 && self.aside_cost == 0 }
+    fn blank(&self) -> bool {
+        self.service == 0 && self.aside == 0 && self.aside_cost == 0 && self.sold == 0 && self.earned == 0 && self.released == 0 && self.unpriced == 0
+    }
 }
 
 pub fn custody(f: &Frame, view: &View) -> Vec<J> {

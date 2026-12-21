@@ -29,7 +29,6 @@ pub struct Spot {
     pub failed: Option<usize>,
     pub closing: i128,
     pub gained: i128,
-    register: usize,
     end: u64,
     fresh: u64,
 }
@@ -39,10 +38,16 @@ pub struct Counts {
     index: BTreeMap<Key, usize>,
 }
 
+struct Marked {
+    of: Vec<usize>,
+    mark: Vec<usize>,
+    register: Vec<usize>,
+}
+
 struct Moment {
     time: u64,
     books: Vec<i128>,
-    running: Vec<i128>,
+    seen: Vec<i128>,
     booked: BTreeMap<usize, i128>,
     told: BTreeMap<(usize, bool), usize>,
 }
@@ -77,23 +82,24 @@ impl Counts {
         for cell in 0..size { if let Some(key) = marked(f, cell, &found) { marks.push((cell, key)); } }
         for (cell, key) in &marks { found.entry(key.clone()).or_insert_with(|| fresh(*cell)); }
         let mut counts = Counts { spots: Vec::new(), index: BTreeMap::new() };
-        let (mut of, mut mark) = (vec![usize::MAX; size], vec![usize::MAX; size]);
-        for (key, (place, lot, cells)) in found {
-            for cell in &cells { of[*cell] = counts.spots.len(); }
+        let mut cells = Marked { of: vec![usize::MAX; size], mark: vec![usize::MAX; size], register: vec![usize::MAX; size] };
+        for (key, (place, lot, own)) in found {
+            for cell in &own { cells.of[*cell] = counts.spots.len(); }
             counts.index.insert(key.clone(), counts.spots.len());
-            counts.spots.push(Spot { unit: key.0, place, lot, tied: key.3, last: None, late: None, failed: None, gained: 0, register: usize::MAX,
-                closing: cells.iter().map(|cell| view.closing(*cell)).sum(), end: view.period.to, fresh: f.p.limits.fresh });
+            counts.spots.push(Spot { unit: key.0, place, lot, tied: key.3, last: None, late: None, failed: None, gained: 0,
+                closing: own.iter().map(|cell| view.closing(*cell)).sum(), end: view.period.to, fresh: f.p.limits.fresh });
         }
         for (cell, key) in marks {
-            mark[cell] = counts.index.get(&key).copied().unwrap_or(usize::MAX);
-            if f.class(cell).code == COUNTED && f.text(f.cell(cell).unit) != "count" { counts.spots[mark[cell]].register = cell; }
+            cells.mark[cell] = counts.index.get(&key).copied().unwrap_or(usize::MAX);
+            if f.class(cell).code == COUNTED && f.text(f.cell(cell).unit) != "count" { cells.register[cell] = cells.mark[cell]; }
         }
-        counts.follow(f, view, &of, &mark);
+        counts.follow(f, view, &cells);
         counts
     }
 
-    fn follow(&mut self, f: &Frame, view: &View, of: &[usize], mark: &[usize]) {
-        let mut now = Moment { time: 0, books: vec![0; self.spots.len()], running: vec![0; f.j.cells.len()], booked: BTreeMap::new(), told: BTreeMap::new() };
+    fn follow(&mut self, f: &Frame, view: &View, cells: &Marked) {
+        let size = self.spots.len();
+        let mut now = Moment { time: 0, books: vec![0; size], seen: vec![0; size], booked: BTreeMap::new(), told: BTreeMap::new() };
         for at in 0..f.order.len() {
             let e = f.entry(at);
             let time = e.effective.unwrap_or(u64::MAX);
@@ -104,7 +110,7 @@ impl Counts {
             for m in &e.moves {
                 for (cell, delta) in ends(m) {
                     let failed = f.class(cell).code == UNKNOWN;
-                    if mark[cell] != usize::MAX && (!failed || delta > 0) { told.insert((mark[cell], failed), true); }
+                    if cells.mark[cell] != usize::MAX && (!failed || delta > 0) { told.insert((cells.mark[cell], failed), true); }
                 }
             }
             for ((spot, failed), _) in &told {
@@ -114,9 +120,9 @@ impl Counts {
             for m in &e.moves {
                 let ends = ends(m);
                 for (i, (cell, delta)) in ends.iter().enumerate() {
-                    now.running[*cell] += *delta;
-                    if of[*cell] == usize::MAX { continue; }
-                    let spot = of[*cell];
+                    if cells.register[*cell] != usize::MAX { now.seen[cells.register[*cell]] += *delta; }
+                    if cells.of[*cell] == usize::MAX { continue; }
+                    let spot = cells.of[*cell];
                     now.books[spot] += *delta;
                     self.spots[spot].gained += (*delta).max(0);
                     if told.contains_key(&(spot, false)) || unexplained(f, ends[1 - i].0) { *now.booked.entry(spot).or_insert(0) += *delta; }
@@ -133,7 +139,7 @@ impl Counts {
                 row.failed = Some(*at);
                 continue;
             }
-            let (seen, after) = (if row.register == usize::MAX { 0 } else { now.running[row.register] }, now.books[*spot]);
+            let (seen, after) = (now.seen[*spot], now.books[*spot]);
             row.last = Some(Count { time: now.time, seen, before: after - now.booked.get(spot).copied().unwrap_or(0), after, entry: *at });
             row.gained = 0;
         }

@@ -39,6 +39,7 @@ pub struct Board {
     pub places: Vec<usize>,
     pub goals: BTreeMap<usize, usize>,
     pub supplies: BTreeMap<usize, usize>,
+    shelves: BTreeMap<(String, String), usize>,
 }
 
 pub struct Scene<'a, 'b> {
@@ -132,7 +133,7 @@ impl Board {
             Verdict::new("pays-debts".to_string(), "Does free cash cover every debt?", "cr", spare).at_least(0).standing(),
         ];
         let mut board = Board { verdicts: Vec::new(), earned: 0, repeats: 1, solvent: 2, debts: 3, purposes: vec![NOWHERE; scene.purposes.parts.len()],
-            places: vec![NOWHERE; scene.places.parts.len()], goals: BTreeMap::new(), supplies: BTreeMap::new() };
+            places: vec![NOWHERE; scene.places.parts.len()], goals: BTreeMap::new(), supplies: BTreeMap::new(), shelves: BTreeMap::new() };
         for i in 0..scene.purposes.tree.known {
             if f.p.purposes[i].aim != "earn" { continue; }
             board.purposes[i] = verdicts.len();
@@ -160,6 +161,7 @@ impl Board {
         }
         for ((item, place), at) in supplies(scene) {
             if let Some(at) = at { board.supplies.insert(at, verdicts.len()); }
+            board.shelves.insert((item.to_string(), place.to_string()), verdicts.len());
             let left = match at { Some(at) => scene.goods.piles[at].state("held:free"), None => 0 };
             let id = if place.is_empty() { format!("in-stock:{item}") } else { format!("in-stock:{item}:{place}") };
             verdicts.push(Verdict::new(id, "Is any of this supply left?", &format!("item:{item}"), left).about(place).at_least(1).standing());
@@ -167,6 +169,8 @@ impl Board {
         board.verdicts = verdicts;
         board
     }
+
+    pub fn shelf(&self, item: &str, place: &str) -> usize { self.shelves.get(&(item.to_string(), place.to_string())).copied().unwrap_or(NOWHERE) }
 
     pub fn effect(&self, scene: &Scene, cell: usize, delta: i128, during: bool, out: &mut BTreeMap<usize, i128>) {
         let f = scene.f;
@@ -208,7 +212,7 @@ fn supplies<'a>(scene: &Scene<'a, '_>) -> BTreeMap<(&'a str, &'a str), Option<us
     for at in &scene.goods.order {
         let pile = &scene.goods.piles[*at];
         let (item, place) = (pile.name, f.text(pile.place));
-        if !item.is_empty() && !place.is_empty() && f.usage(item, place) == Some(SUPPLY) { out.insert((item, place), Some(*at)); }
+        if !item.is_empty() && f.usage(item, place) == Some(SUPPLY) { out.insert((item, place), Some(*at)); }
     }
     for u in &f.p.uses {
         let (item, place) = (u.item.as_str(), match &u.place { Some(place) => place.as_str(), None => "" });

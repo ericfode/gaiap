@@ -1,7 +1,9 @@
 """A second close in plain Python, written from docs/statement.md, to compare with gaiap close"""
 
 import collections
+import functools
 import hashlib
+import itertools
 import json
 import pathlib
 import re
@@ -11,20 +13,36 @@ DIMS = ("place", "item", "lot", "purpose", "actor", "party")
 MARKS = dict(zip("pilqaw", DIMS))
 BASES = ("observed", "agreed", "allocated", "estimated", "asserted", "unexplained")
 CREDIT = ("liability", "equity", "revenue", "in")
+MONEY = ("asset", "liability", "equity", "revenue", "expense")
 DAY = 86_400_000
 Class = collections.namedtuple("Class", "at code element line activity contra repeats takes")
 Cell = collections.namedtuple("Cell", ("unit", "account") + DIMS)
 Move = collections.namedtuple("Move", "amount a b basis clears")
 Post = collections.namedtuple("Post", "entry move cell delta basis")
-GROUPS = {"revenue": "sales services", "related-cost": "cost-of-sales",
+Root = collections.namedtuple("Root", "entry index rest inward open end")
+Count = collections.namedtuple("Count", "entry time seen before after")
+Open = collections.namedtuple("Open", "kind cell amount wrong since due evidence idle past ages pieces")
+GROUPS = {"revenue": "sales services", "support": "support grants", "related-cost": "cost-of-sales",
           "operating-cost": "fuel supplies upkeep labor fees freight insurance depreciation idle-capacity waste uncollectible penalties aid-given other-costs",
-          "impairment": "impairment", "loss": "casualties shrinkage", "recovery": "recoveries", "windfall": "grants disposal-gains",
+          "impairment": "impairment", "loss": "casualties shrinkage", "recovery": "recoveries", "windfall": "disposal-gains",
           "finance": "finance-income finance-cost", "tax": "tax"}
 GROUP = {line: name for name, lines in GROUPS.items() for line in lines.split()}
 ACTIVITIES = {"Operating": "operating", "Investing": "investing", "Financing": "financing", "Unidentified": "unidentified", "Internal": "brought-in"}
 AGES = (("day", DAY), ("three-days", 3 * DAY), ("week", 7 * DAY), ("month", 30 * DAY), ("older", None))
-TIED = ("asset:restricted", "asset:wip", "held:reserved", "held:transit", "held:job", "held:away")
-OURS = ("asset:receivable", "asset:advance", "asset:lent")
+KINDS = {"asset:receivable": "owed-to-us", "asset:advance": "owed-to-us", "asset:lent": "owed-to-us", "asset:allowance": "allowance", "asset:restricted": "tied-up",
+         "asset:wip": "tied-up", "held:reserved": "tied-up", "held:transit": "tied-up", "held:job": "tied-up", "held:away": "tied-up", "held:custody": "held-for-others",
+         "in:found": "found", "out:missing": "missing", "memo:committed": "promised-to-pay", "memo:promised": "promised-to-deliver", "memo:claimed": "claimed",
+         "memo:exposed": "exposed", "memo:open": "work"}
+RESTING = ("owed-to-us", "tied-up", "claimed", "work", "found", "missing")
+LEAVES = ("out:sold", "out:used", "out:lost", "out:given")
+ACTS = ("working", "travelling", "waiting", "idle", "offline")
+NEEDS = {"unidentified-receipt": "the receipt, or who paid and why", "unidentified-payment": "the receipt, or who was paid and why",
+         "missing-goods": "a record that shows where the goods went", "uncounted": "a first count", "stale-count": "a count younger than the age limit",
+         "count-not-booked": "an entry for the difference between the count and the books", "no-clock": "the time it happened and the time it entered the books",
+         "asserted": "a game record in place of the statement", "no-evidence": "a record for the entry", "suspected-repeat": "proof that these are two events and not one",
+         "unknown-party": "the kind of this party, in the policy", "unpriced-cost": "what the goods cost",
+         "impairment-indicated": "a write-down, or a better price that can be reached", "sits-still": "outside evidence that it will come back, or a write-down",
+         "claimed-result": "a record of the result"}
 
 
 def read_chart():
@@ -49,12 +67,22 @@ BY_CODE = {c.code: c for c in CHART}
 ORDER = list(ACTIVITIES.values())
 
 
+@functools.lru_cache(None)
 def of(cell):
     return BY_CODE[":".join(cell.account.split(":")[:2])]
 
 
-def head(c):
-    return next(x.at for x in CHART if x.line == c.line and x.element == c.element)
+@functools.lru_cache(None)
+def head_of(line, element):
+    return next(x.at for x in CHART if x.line == line and x.element == element)
+
+
+def head(cell):
+    return head_of(of(cell).line, of(cell).element)
+
+
+def line_at(line):
+    return next(x.at for x in CHART if x.line == line)
 
 
 def natural(element, amount):
@@ -69,26 +97,21 @@ def word(text):
     return text or None
 
 
-class Entry:
-    def __init__(self, row):
-        at = {k: v for k, v in (row.get("at") or {}).items() if v}
-        num = lambda key: None if row[key] is None else int(row[key])
-        self.id, self.kind, self.corrects = row["id"], row["kind"], row["corrects"]
-        self.effective, self.observed, self.admitted = num("effectiveMs"), num("observedMs"), num("admittedMs")
-        self.evidence, self.at = row["evidence"], {d: at.get(d, "") for d in DIMS}
-        self.moves = [Move(int(m["amount"]), self.cell(m["unit"], m["from"]), self.cell(m["unit"], m["to"]), m["basis"], m.get("clears")) for m in row["moves"]]
-        first = lambda *times: next((t for t in times if t is not None), None)
-        self.time = first(self.effective, self.observed, self.admitted)
-        self.told = first(self.admitted, self.observed, self.effective)
+def first(*values):
+    return next((v for v in values if v is not None), None)
 
-    def cell(self, unit, end):
-        takes = BY_CODE[":".join(end["account"].split(":")[:2])].takes
-        dims = {d: (end[d] or "") if d in end else self.at[d] for d in DIMS}
-        return Cell(unit, end["account"], *(dims[d] if any(MARKS[m] == d for m in takes) else "" for d in DIMS))
 
-    def key(self):
-        late = float("inf")
-        return (late if self.time is None else self.time, late if self.told is None else self.told, self.id)
+def good(unit):
+    kind, colon, name = unit.partition(":")
+    return (name, kind == "unpriced") if colon and kind in ("item", "unpriced") else None
+
+
+def real(cell):
+    return good(cell.unit) is not None and not good(cell.unit)[1]
+
+
+def share(cost, units, whole):
+    return 0 if min(cost, units, whole) <= 0 else (2 * cost * min(units, whole) + whole) // (2 * whole)
 
 
 def ends(m):
@@ -111,21 +134,53 @@ def sort_key(cell):
     return (of(cell).at,) + tuple(cell)
 
 
+class Entry:
+    def __init__(self, row):
+        at = {k: v for k, v in (row.get("at") or {}).items() if v}
+        num = lambda key: None if row[key] is None else int(row[key])
+        self.id, self.kind, self.corrects = row["id"], row["kind"], row["corrects"]
+        self.effective, self.observed, self.admitted = num("effectiveMs"), num("observedMs"), num("admittedMs")
+        self.evidence, self.at = row["evidence"], {d: at.get(d, "") for d in DIMS}
+        self.moves = [Move(int(m["amount"]), self.cell(m["unit"], m["from"]), self.cell(m["unit"], m["to"]), m["basis"], m.get("clears")) for m in row["moves"]]
+        self.time = first(self.effective, self.observed, self.admitted)
+        self.told = first(self.admitted, self.observed, self.effective)
+
+    def cell(self, unit, end):
+        takes = BY_CODE[":".join(end["account"].split(":")[:2])].takes
+        dims = {d: (end[d] or "") if d in end else self.at[d] for d in DIMS}
+        return Cell(unit, end["account"], *(dims[d] if any(MARKS[m] == d for m in takes) else "" for d in DIMS))
+
+    def key(self):
+        late = float("inf")
+        return (late if self.time is None else self.time, late if self.told is None else self.told, self.id)
+
+    def credits(self):
+        return sum(m.amount for m in self.moves if of(m.a).element in MONEY)
+
+    def touches(self, wanted):
+        return any(wanted(c) for m in self.moves for c in (m.a, m.b))
+
+
 class Look:
     def __init__(self, book, period):
-        self.start, self.end, self.known = (int(period[k]) for k in ("fromMs", "toMs", "knownByMs"))
-        seen = [e for e in book.entries if e.time is not None and e.told <= self.known and e.time <= self.end]
-        self.before = [e for e in seen if e.time <= self.start]
-        self.during = [e for e in seen if e.time > self.start]
-        self.all = self.before + self.during
         self.book = book
+        self.start, self.end, self.known = (int(period[k]) for k in ("fromMs", "toMs", "knownByMs"))
+        after = lambda time, limit: time is not None and time > limit
+        hidden = lambda e: after(e.admitted, self.known) or after(e.effective, self.end)
+        self.hidden = [e for e in book.entries if hidden(e)]
+        clocked = lambda e: e.effective is not None and e.admitted is not None
+        self.loose = [e for e in book.entries if not hidden(e) and not clocked(e)]
+        self.all = [e for e in book.entries if not hidden(e) and clocked(e)]
+        self.before = [e for e in self.all if e.effective <= self.start]
+        self.during = [e for e in self.all if e.effective > self.start]
+        self.ids = {e.id for e in self.all}
         self.first, self.last = collections.Counter(), collections.Counter()
         self.debit, self.credit = collections.Counter(), collections.Counter()
         for e in self.all:
             for m in e.moves:
                 for cell, delta in ends(m):
                     self.last[cell] += delta
-                    if e in self.before:
+                    if e.effective <= self.start:
                         self.first[cell] += delta
                     elif delta > 0:
                         self.debit[cell] += delta
@@ -134,6 +189,9 @@ class Look:
 
     def turn(self, cell):
         return self.debit[cell] - self.credit[cell]
+
+    def moved(self, cell):
+        return self.debit[cell] != 0 or self.credit[cell] != 0
 
     def posts(self, entries, wanted):
         out = []
@@ -145,9 +203,25 @@ class Look:
                         out.append(Post(e, m, cell, delta, basis))
         return out
 
+    @functools.lru_cache(None)
+    def before_this(self, at):
+        span = self.end - self.start
+        if not span or not self.all or self.start - self.all[0].effective < 3 * span:
+            return None
+        sums = [0, 0, 0]
+        for e in self.all:
+            back = self.start - e.effective
+            if 0 <= back < 3 * span:
+                sums[2 - back // span] += sum(natural(of(c).element, d) for m in e.moves for c, d in ends(m) if earning(c) and head(c) == at)
+        return sums
+
+    def repeats(self, at):
+        past = self.before_this(at)
+        return CHART[at].repeats if past is None else sum(1 for amount in past if amount) >= 2
+
 
 class Book:
-    def __init__(self, text, policy):
+    def __init__(self, text):
         rows, self.repeats = {}, 0
         for line in text.splitlines():
             row = json.loads(line)
@@ -157,8 +231,8 @@ class Book:
         self.entity, self.source, self.epoch = (next(iter(rows.values()))[k] for k in ("entity", "source", "epoch"))
         self.entries = sorted((Entry(r) for r in rows.values()), key=Entry.key)
         self.by_id = {e.id: e for e in self.entries}
-        self.policy = policy
         self.cells = sorted({c for e in self.entries for m in e.moves for c in (m.a, m.b)}, key=sort_key)
+        self.names = {n for e in self.entries for n in [*e.at.values(), e.kind, e.id, *e.evidence, *(x for m in e.moves for c in (m.a, m.b) for x in c)]}
 
     def root(self, m):
         name, at = m.clears.rsplit(":", 1)
@@ -178,7 +252,7 @@ def measured(posts, sign=1, shifts=()):
     basis = collections.Counter()
     for p in posts:
         basis[p.basis] += sign * p.delta
-    for old, new, amount in shifts:
+    for _, old, new, amount in shifts:
         basis[old] -= amount
         basis[new] += amount
     out = {"basis": {b: str(basis[b]) for b in BASES}, "evidenced": str(sum(sign * p.delta for p in posts if p.entry.evidence))}
@@ -194,52 +268,76 @@ def pair(then, now):
     return {"then": str(then), "now": str(now)}
 
 
+def shown(table):
+    return {k: str(v) if isinstance(v, int) else v for k, v in table.items()}
+
+
 class Close:
     def __init__(self, journal, policy):
-        self.book, self.p = Book(journal, policy), policy
-        self.now = Look(self.book, policy["period"])
+        self.text, self.source = journal, policy
+        self.book, self.p = Book(journal), json.loads(policy)
+        self.now = Look(self.book, self.p["period"])
         self.then = self.again = None
-        if policy.get("prior"):
-            q = policy["prior"]
+        if self.p.get("prior"):
+            q = self.p["prior"]
             self.then = Look(self.book, q)
-            self.again = Look(self.book, {**q, "knownByMs": policy["period"]["knownByMs"]})
+            self.again = Look(self.book, {**q, "knownByMs": self.p["period"]["knownByMs"]})
         self.meets = bool(self.then) and self.then.end == self.now.start
         self.same = bool(self.then) and (self.then.start, self.then.end) == (self.now.start, self.now.end)
+        limits = self.p.get("limits") or {}
+        self.fresh, self.idle = (int(first(limits.get(k), usual)) for k, usual in (("freshMs", DAY), ("idleMs", 7 * DAY)))
+        self.reason = limits.get("reason")
+        self.limit = int(self.p.get("materiality", "0"))
+        self.wide = self.p.get("pools", "place") == "entity"
+        self.kinds = {x["id"]: x["kind"] for x in self.p.get("parties", [])}
 
     def prior(self, measure):
         return pair(measure(self.then), measure(self.again)) if self.then else None
 
-    def lines(self, elements, flows):
-        now, out = self.now, []
+    def looks(self):
+        return [look for look in (self.then, self.again) if look]
+
+    def dealing(self, cell):
+        return self.kinds.get(cell.party, "unknown") if cell.party else "unknown" if of(cell).element == "revenue" else ""
+
+    def line_groups(self, elements):
         groups = collections.defaultdict(list)
         for c in self.book.cells:
             if of(c).element in elements:
-                groups[(head(of(c)), c.unit)].append(c)
-        for (at, unit), cells in sorted(groups.items()):
-            c = CHART[at]
+                groups[(head(c), c.unit)].append(c)
+        return sorted(groups.items())
+
+    def shifts(self, cells, sign):
+        out = []
+        for e in self.now.all:
+            for m in e.moves:
+                if m.clears:
+                    root = self.book.root(m)[1]
+                    end, signed = (root.b, m.amount) if is_open(root.a) else (root.a, -m.amount)
+                    if end in cells:
+                        out.append((e, root.basis, m.basis, sign * signed))
+        return out
+
+    def lines(self, elements, flows):
+        now, out = self.now, []
+        for (at, unit), cells in self.line_groups(elements):
+            c, inside = CHART[at], set(cells)
             sign = natural(c.element, 1)
             total = (lambda look: sign * sum(look.turn(x) for x in cells)) if flows else (lambda look: sign * sum(look.last[x] for x in cells))
-            posts = now.posts(now.during if flows else now.all, lambda x: x in cells)
-            shifts = []
-            if not flows:
-                for e in now.all:
-                    for m in e.moves:
-                        if m.clears:
-                            root = self.book.root(m)[1]
-                            end, signed = (root.b, m.amount) if is_open(root.a) else (root.a, -m.amount)
-                            if end in cells:
-                                shifts.append((root.basis, m.basis, sign * signed))
+            posts = now.posts(now.during if flows else now.all, lambda x: x in inside)
             live = (lambda look, x: look.turn(x) != 0) if flows else (lambda look, x: look.first[x] != 0 or look.last[x] != 0)
             detail = [x for x in cells if live(now, x)]
-            stats = measured(posts, sign, shifts)
-            moved = self.then and any(live(look, x) for look in (self.then, self.again) for x in cells)
-            if stats["count"] == "0" and not detail and not moved:
+            stats = measured(posts, sign, [] if flows else self.shifts(inside, sign))
+            if stats["count"] == "0" and not detail and not any(live(look, x) for look in self.looks() for x in cells):
                 continue
             row = {"line": c.line, "element": c.element, "unit": unit}
             if flows:
-                if c.element in ("revenue", "expense"):
-                    row.update(group=GROUP[c.line], repeats=c.repeats)
                 row["amount"] = str(total(now))
+                if c.element in ("revenue", "expense"):
+                    past = now.before_this(at)
+                    part = lambda kind: str(sign * sum(now.turn(x) for x in cells if self.dealing(x) == kind))
+                    row.update(group=GROUP[c.line], repeats=now.repeats(at), repeatsBy="chart" if past is None else "history",
+                               before=None if past is None else [str(v) for v in past], related=part("related"), unknown=part("unknown"))
             else:
                 contra = sum(now.last[x] for x in cells if of(x).contra) if any(x.contra and x.line == c.line for x in CHART) else None
                 row.update(opening=str(sign * sum(now.first[x] for x in cells)), closing=str(total(now)), gross=str(total(now) - (contra or 0)), contra=big(contra))
@@ -257,6 +355,15 @@ class Close:
             out.append(row)
         return out
 
+    def position(self):
+        return self.lines(("asset", "liability", "equity"), False) + [self.accumulated()]
+
+    def performance(self):
+        return self.lines(("revenue", "expense"), True)
+
+    def effort(self):
+        return self.lines(("time", "operator"), True)
+
     def accumulated(self):
         now = self.now
         posts = now.posts(now.all, earning)
@@ -265,23 +372,24 @@ class Close:
                "gross": str(total(now)), "contra": None, "prior": self.prior(total), **measured(posts, -1), "detail": []}
         for account in sorted({c.account for c in self.book.cells if earning(c)}):
             mine = [c for c in self.book.cells if c.account == account]
-            first, debit, credit = (sum(m[c] for c in mine) for m in (now.first, now.debit, now.credit))
-            if first or debit or credit:
-                row["detail"].append({"account": account, **{d: None for d in DIMS}, "opening": str(-first), "debits": str(debit), "credits": str(credit),
-                                      "closing": str(-(first + debit - credit)), **followed((p.entry, p.delta) for p in posts if p.cell.account == account)})
+            opening, debit, credit = (sum(m[c] for c in mine) for m in (now.first, now.debit, now.credit))
+            if opening or debit or credit:
+                row["detail"].append({"account": account, **{d: None for d in DIMS}, "opening": str(-opening), "debits": str(debit), "credits": str(credit),
+                                      "closing": str(-(opening + debit - credit)), **followed((p.entry, p.delta) for p in posts if p.cell.account == account)})
         return row
 
     def net(self, look):
         sums = collections.Counter()
         for c in self.book.cells:
             if earning(c):
-                sums["repeatable" if of(c).repeats else "once"] -= look.turn(c)
+                sums["repeatable" if look.repeats(head(c)) else "once"] -= look.turn(c)
                 sums[GROUP[of(c).line]] -= look.turn(c)
         return sums
 
     def result(self):
-        brief = lambda look: {"repeatable": str(self.net(look)["repeatable"]), "once": str(self.net(look)["once"]),
-                              "net": str(self.net(look)["repeatable"] + self.net(look)["once"])}
+        def brief(look):
+            sums = self.net(look)
+            return {"repeatable": str(sums["repeatable"]), "once": str(sums["once"]), "net": str(sums["repeatable"] + sums["once"])}
         return {**brief(self.now), "groups": [{"group": g, "amount": str(self.net(self.now)[g])} for g in GROUPS],
                 "prior": {"then": brief(self.then), "now": brief(self.again)} if self.then else None}
 
@@ -301,16 +409,15 @@ class Close:
         return out
 
     def cash(self):
-        key = lambda f: (ORDER.index(of(f[2]).activity), head(of(f[2])))
+        key = lambda f: (ORDER.index(of(f[2]).activity), head(f[2]))
         sides = lambda flows: {"amount": str(sum(f[3] for f in flows)), "in": str(sum(f[3] for f in flows if f[5])), "out": str(-sum(f[3] for f in flows if not f[5]))}
-        looks = [self.now] + ([self.then, self.again] if self.then else [])
-        flows = {look: self.flows(look) for look in looks}
+        flows = {look: self.flows(look) for look in [self.now] + self.looks()}
         out = []
-        for k in sorted({key(f) for look in looks for f in flows[look]}):
+        for k in sorted({key(f) for part in flows.values() for f in part}):
             mine = [f for f in flows[self.now] if key(f) == k]
             sums = sides(mine)
             prior = self.prior(lambda look: sum(f[3] for f in flows[look] if key(f) == k))
-            if sums["in"] == sums["out"] == "0" and (prior is None or prior == pair(0, 0)):
+            if sums["in"] == sums["out"] == "0" and prior in (None, pair(0, 0)):
                 continue
             c = CHART[k[1]]
             posts = [Post(f[0], None, f[2], f[3], f[4]) for f in mine]
@@ -322,16 +429,29 @@ class Close:
             out.append(row)
         return out
 
+    def lowest(self, cells):
+        now = self.now
+        level = sum(now.first[c] for c in cells)
+        low, at = level, now.start
+        for time, moment in itertools.groupby(now.during, key=lambda e: e.effective):
+            level += sum(d for e in moment for m in e.moves for c, d in ends(m) if c in cells)
+            if level < low:
+                low, at = level, time
+        return {"amount": str(low), "atMs": str(at)}
+
     def liquidity(self):
+        own = [c for c in self.book.cells if is_cash(c)]
+
         def figures(look):
-            flows, own = self.flows(look), [c for c in self.book.cells if is_cash(c)]
-            out = {"opening": str(sum(look.first[c] for c in own))}
-            out.update({a: str(sum(f[3] for f in flows if of(f[2]).activity == a)) for a in ORDER})
-            out["closing"] = str(sum(look.last[c] for c in own))
-            out["free"] = str(sum(look.last[c] for c in own if of(c).line == "cash"))
-            out["restricted"] = str(sum(look.last[c] for c in own if of(c).line == "restricted"))
-            return out
-        return {**figures(self.now), "prior": {"then": figures(self.then), "now": figures(self.again)} if self.then else None}
+            flows = self.flows(look)
+            out = {"opening": sum(look.first[c] for c in own)}
+            out.update({a: sum(f[3] for f in flows if of(f[2]).activity == a) for a in ORDER})
+            out["closing"] = sum(look.last[c] for c in own)
+            out["free"] = sum(look.last[c] for c in own if of(c).line == "cash")
+            out["restricted"] = sum(look.last[c] for c in own if of(c).line == "restricted")
+            return shown(out)
+        return {**figures(self.now), "lowest": self.lowest({c for c in own if of(c).line == "cash"}),
+                "prior": {"then": figures(self.then), "now": figures(self.again)} if self.then else None}
 
     def funds(self):
         now, flows, out = self.now, self.flows(self.now), []
@@ -343,7 +463,7 @@ class Close:
                 free = of(c).line == "cash"
                 out.append({"fund": "free" if free else "restricted", "place": word(c.place), "lot": word(c.lot), "party": word(c.party),
                             "opening": str(now.first[c]), "received": str(received), "paid": str(paid), "moved": str(moved), "closing": str(now.last[c]),
-                            **(self.brief("cr", c.place) if free else self.brief(None, None)),
+                            "lowest": self.lowest({c}), **self.brief(("cr", c.place, c.lot, not free)),
                             **followed((p.entry, p.delta) for p in now.posts(now.all, lambda x: x == c))})
         return out
 
@@ -353,139 +473,183 @@ class Close:
         part = lambda c: "result" if earning(c) else {"opening": "brought-in"}.get(of(c).line, of(c).line)
         inside = lambda c: earning(c) or of(c).element == "equity"
         opening = now.posts(now.before, inside)
-        issued = [p for p in opening if not self.meets or p.entry in self.then.all]
-        closing = lambda look, when: -sum(v for c, v in when.items() if inside(c))
-        flow = lambda look, name: -sum(look.turn(c) for c in self.book.cells if inside(c) and part(c) == name)
-        rows = [("opening", issued, lambda look: closing(look, look.first)), ("corrections", [p for p in opening if p not in issued], None)]
-        rows += [(name, [p for p in now.posts(now.during, inside) if part(p.cell) == name], lambda look, name=name: flow(look, name)) for name in parts]
-        rows += [("closing", now.posts(now.all, inside), lambda look: closing(look, look.last))]
+        known = lambda p: not self.meets or p.entry.id in self.then.ids
+        late = [p for p in opening if not known(p)]
+        rows = [("opening", [p for p in opening if known(p)], lambda look: -sum(v for c, v in look.first.items() if inside(c))),
+                ("corrections", [p for p in late if p.entry.kind != "method"], None), ("change-of-rules", [p for p in late if p.entry.kind == "method"], None)]
+        for name in parts:
+            rows.append((name, [p for p in now.posts(now.during, inside) if part(p.cell) == name],
+                         lambda look, name=name: -sum(look.turn(c) for c in self.book.cells if inside(c) and part(c) == name)))
+        rows.append(("closing", now.posts(now.all, inside), lambda look: -sum(v for c, v in look.last.items() if inside(c))))
         for name, posts, measure in rows:
-            amount = None if name == "corrections" and not self.meets else str(-sum(p.delta for p in posts))
+            amount = None if measure is None and not self.meets else str(-sum(p.delta for p in posts))
             out.append({"line": name, "amount": amount, "prior": self.prior(measure) if measure else None, **measured(posts, -1)})
         return out
 
+    @functools.lru_cache(None)
     def spots(self):
-        out = {}
+        kept = collections.defaultdict(lambda: ([], []))
         for c in self.book.cells:
-            if of(c).line == "cash" or of(c).element == "held":
-                out.setdefault((c.unit, c.place), []).append(c)
-        return out
+            if is_cash(c) or of(c).element == "held" and real(c):
+                kept[(c.unit, c.place, c.lot, of(c).code not in ("asset:cash", "held:free"))][0].append(c)
+        plain = set(kept)
+        for c in self.book.cells:
+            if of(c).code in ("memo:counted", "memo:unknown"):
+                unit = c.unit if c.unit != "count" else f"item:{c.item}" if c.item else "cr"
+                loose = (unit, c.place, c.lot, False)
+                kept[loose if not c.lot or loose in plain else (unit, c.place, c.lot, True)][1].append(c)
+        return dict(sorted(kept.items()))
 
-    def told(self, e):
-        out = collections.Counter()
-        for m in e.moves:
-            if m.b.account.startswith("memo:counted"):
-                out[(m.b.unit, m.b.place)] += m.amount
-        if not out and e.kind == "count":
-            out[("item:" + e.at["item"] if e.at["item"] else "cr", e.at["place"])] = 0
-        return out
+    @functools.lru_cache(None)
+    def count_of(self, key):
+        now, (cells, marks) = self.now, self.spots()[key]
+        tells = lambda e: e.touches(lambda c: c in marks and of(c).code == "memo:counted")
+        fails = lambda e: any(m.b in marks and of(m.b).code == "memo:unknown" for m in e.moves)
+        level = lambda entries, wanted: sum(d for e in entries for m in e.moves for c, d in ends(m) if c in wanted)
+        last = failed = None
+        for time, moment in itertools.groupby(now.all, key=lambda e: e.effective):
+            moment = list(moment)
+            failed = next((e for e in reversed(moment) if fails(e)), failed)
+            told = [e for e in moment if tells(e)]
+            if told:
+                upto = [e for e in now.all if e.effective <= time]
+                strange = lambda c: of(c).code in ("in:found", "out:missing", "equity:unidentified")
+                booked = sum(d for e in moment for m in e.moves for (c, d), other in zip(ends(m), (m.b, m.a)) if c in cells and (e in told or strange(other)))
+                after = level(upto, cells)
+                last = Count(told[-1], time, level(upto, [c for c in marks if of(c).code == "memo:counted" and c.unit != "count"]), after - booked, after)
+        late = next((e for e in reversed(now.hidden) if e.effective is not None and e.effective <= now.end and tells(e)), None)
+        since = [e for e in now.all if last is None or e.effective > last.time]
+        gained = sum(max(d, 0) for e in since for m in e.moves for c, d in ends(m) if c in cells)
+        return last, late, failed, sum(now.last[c] for c in cells), gained
 
-    def last_count(self, unit, place):
-        now, last, late = self.now, None, None
-        cells = self.spots().get((unit, place), [])
-        for e in self.book.entries:
-            seen = self.told(e)
-            if (unit, place) not in seen or not cells:
-                continue
-            if e in now.all:
-                upto = now.all[:now.all.index(e) + 1]
-                after = sum(d for x in upto for m in x.moves for c, d in ends(m) if c in cells)
-                own = sum(d for m in e.moves for c, d in ends(m) if c in cells)
-                last = (e, seen[(unit, place)], after - own, after)
-            elif e.time is not None and e.time <= now.end:
-                late = e
-        return last, late
-
-    def state(self, last, late):
+    def state(self, key):
+        last, late, failed, closing, gained = self.count_of(key)
         if last is None:
             return "late" if late else "missing"
-        e, seen, before, after = last
-        if seen != after:
+        if last.seen != last.after:
             return "open"
-        if e in self.now.before:
-            return "late" if late else "old"
-        return "agrees" if seen == before else "differs"
+        if self.now.end - last.time > self.fresh:
+            return "late" if late else "stale"
+        return "agrees" if last.seen == last.before else "differs"
 
-    def brief(self, unit, place):
-        last = self.last_count(unit, place)[0] if unit else None
+    def reported(self):
+        return [key for key in self.spots() if any(self.count_of(key)[:3]) or not key[3] and self.count_of(key)[3]]
+
+    def brief(self, key):
+        last = self.count_of(key)[0] if key in self.spots() else None
         if last is None:
             return {"counted": None, "countedMs": None, "difference": None}
-        return {"counted": str(last[1]), "countedMs": big(last[0].time), "difference": str(last[1] - last[2])}
+        return {"counted": str(last.seen), "countedMs": str(last.time), "difference": str(last.seen - last.before)}
 
     def counts(self):
         out = []
-        for (unit, place), cells in sorted(self.spots().items()):
-            last, late = self.last_count(unit, place)
-            books = sum(self.now.last[c] for c in cells)
-            if not books and not last and not late:
-                continue
-            shown = last[0] if last else late
-            out.append({"unit": unit, "place": word(place), "books": str(books), **self.brief(unit, place),
-                        "unbooked": str(last[1] - last[3]) if last else None, "since": str(books - last[3]) if last else None,
-                        "state": self.state(last, late), "entries": [shown.id] if shown else []})
+        for key in self.reported():
+            unit, place, lot, tied = key
+            last, late, failed, closing, _ = self.count_of(key)
+            told = last.entry if last else late or failed
+            out.append({"unit": unit, "place": word(place), "lot": word(lot), "kept": "set-aside" if tied else "free", "books": str(closing), **self.brief(key),
+                        "ageMs": str(self.now.end - last.time) if last else None, "unbooked": str(last.seen - last.after) if last else None,
+                        "since": str(closing - last.after) if last else None, "state": self.state(key), "entries": [told.id] if told else []})
         return out
 
     def usage(self, item, place):
         uses = {}
         for u in self.p.get("uses", []):
             uses.setdefault((u["item"], u.get("place") or ""), u["designation"])
-        return uses.get((item, place)) or uses.get((item, ""))
+        return first(uses.get((item, place)), uses.get((item, "")))
 
+    @functools.lru_cache(None)
     def piles(self):
         out = {}
         for c in self.book.cells:
-            k = of(c)
-            if c.unit.startswith("item:") and k.element in ("held", "in", "out") or k.code == "memo:unpriced" and c.unit.startswith("item:"):
-                out.setdefault((c.unit[5:], c.place), []).append(c)
-            elif k.line == "stock" or k.code in ("revenue:goods", "expense:goods"):
+            if of(c).element in ("held", "in", "out") and good(c.unit):
+                out.setdefault((good(c.unit)[0], c.place), []).append(c)
+            elif of(c).line == "stock" or of(c).code in ("revenue:goods", "expense:goods"):
                 out.setdefault((c.item, c.place), []).append(c)
         return dict(sorted(out.items()))
 
-    def registered(self):
-        return any(c.account.startswith("memo:unpriced") for c in self.book.cells)
+    @functools.lru_cache(None)
+    def marked(self, name):
+        return any(of(c).element in ("held", "in", "out") and good(c.unit) == (name, True) for c in self.book.cells)
 
-    def figures(self, look, cells):
-        total = lambda table, pick: sum(table[c] for c in cells if pick(of(c)))
-        turn = lambda code: sum(look.turn(c) for c in cells if of(c).code == code)
-        out = {"closing": total(look.last, lambda k: k.element == "held"), "cost": total(look.last, lambda k: k.line == "stock"), "sold": turn("out:sold"),
-               "earned": -turn("revenue:goods"), "released": turn("expense:goods"), "unpriced": total(look.last, lambda k: k.code == "memo:unpriced")}
-        if not self.registered() and out["cost"] == 0 and out["closing"] > 0:
-            out["unpriced"] = out["closing"]
+    def unsupported(self, e):
+        priced = {c.item for m in e.moves for c in (m.a, m.b) if of(c).line in ("stock", "plant")}
+        out = []
+        for m in e.moves:
+            gone, back = of(m.b).code in LEAVES, of(m.a).code in LEAVES
+            if gone == back or not good(m.a.unit):
+                continue
+            cell, sign = (m.b, 1) if gone else (m.a, -1)
+            name, blank = good(cell.unit)
+            if blank if self.marked(name) else name not in priced:
+                out.append((cell, sign * m.amount))
         return out
+
+    def stocked(self, cells):
+        return sum(self.now.last[c] for c in cells if of(c).element == "held" and real(c) and of(c).code != "held:service")
+
+    def cost_of(self, name, place, units):
+        pools = [cells for (item, at), cells in self.piles().items() if item == name and (self.wide or at == place)]
+        cost = sum(self.now.last[c] for cells in pools for c in cells if of(c).line == "stock")
+        return share(cost, units, sum(self.stocked(cells) for cells in pools))
+
+    def figures(self, look, item, cells):
+        held = [c for c in cells if of(c).element == "held"]
+        total = lambda wanted: sum(look.last[c] for c in wanted)
+        turn = lambda code: sum(look.turn(c) for c in cells if of(c).code == code and (code != "out:sold" or real(c)))
+        stock = [c for c in cells if of(c).line == "stock"]
+        out = {"closing": total(c for c in held if real(c)), "service": total(c for c in held if real(c) and of(c).code == "held:service"),
+               "aside": {"units": str(total(c for c in held if real(c) and of(c).code not in ("held:service", "held:free"))), "cost": str(total(c for c in stock if c.lot))},
+               "cost": total(stock), "sold": turn("out:sold"), "earned": -turn("revenue:goods"), "released": turn("expense:goods")}
+        if self.marked(item):
+            out["unpriced"] = total(c for c in held if not real(c))
+        else:
+            cost = sum(look.last[c] for (name, _), own in self.piles().items() if name == item for c in own if of(c).line == "stock") if self.wide else out["cost"]
+            out["unpriced"] = 0 if cost else max(out["closing"] - out["service"], 0)
+        return out
+
+    def roll(self, cells):
+        now, held = self.now, [c for c in cells if of(c).element == "held"]
+        ways = {side: {k.code.split(":")[1]: natural(side, sum(now.turn(c) for c in cells if of(c) == k)) for k in CHART if k.element == side} for side in ("in", "out")}
+        opening, closing = sum(now.first[c] for c in held), sum(now.last[c] for c in held)
+        return opening, ways, closing - opening - sum(ways["in"].values()) + sum(ways["out"].values()), closing
 
     def resources(self):
         now, out = self.now, []
+        lost = collections.Counter()
+        for e in now.during:
+            for cell, units in self.unsupported(e):
+                lost[(good(cell.unit)[0], cell.place)] += units
         for (item, place), cells in self.piles().items():
-            total = lambda table, pick: sum(table[c] for c in cells if pick(of(c)))
-            held, cost = (lambda k: k.element == "held"), (lambda k: k.line == "stock")
-            ways = {side: {k.code.split(":")[1]: str(natural(side, sum(now.turn(c) for c in cells if of(c) == k))) for k in CHART if k.element == side} for side in ("in", "out")}
-            opening, closing = total(now.first, held), total(now.last, held)
-            moved = closing - opening - sum(map(int, ways["in"].values())) + sum(map(int, ways["out"].values()))
+            units = [c for c in cells if of(c).element in ("held", "in", "out") and real(c)]
+            shelf, stock = [c for c in units if of(c).element == "held"], [c for c in cells if of(c).line == "stock"]
+            total = lambda table, wanted: sum(table[c] for c in wanted)
+            opening, ways, moved, closing = self.roll(units)
+            blanks = self.roll([c for c in cells if of(c).element in ("held", "in", "out") and not real(c)])
             is_stock = lambda c: of(c).line == "stock"
-            added = sum(m.amount for e in now.during for m in e.moves if m.b in cells and is_stock(m.b) and not is_stock(m.a))
-            released = sum(m.amount for e in now.during for m in e.moves if m.a in cells and is_stock(m.a) and not is_stock(m.b))
-            value = {"opening": total(now.first, cost), "added": added, "released": released, "closing": total(now.last, cost)}
-            value["moved"] = value["closing"] - value["opening"] - added + released
-            f = self.figures(now, cells)
-            show = lambda table: {k: str(v) for k, v in table.items()}
-            prior = {"then": show(self.figures(self.then, cells)), "now": show(self.figures(self.again, cells))} if self.then else None
-            idle = not any((opening, closing, moved, *map(int, ways["in"].values()), *map(int, ways["out"].values()), *value.values(), f["sold"], f["earned"], f["released"]))
-            if idle and (prior is None or not any(int(v) for side in prior.values() for v in side.values())):
+            value = {"opening": total(now.first, stock), "added": sum(m.amount for e in now.during for m in e.moves if m.b in stock and not is_stock(m.a)),
+                     "released": sum(m.amount for e in now.during for m in e.moves if m.a in stock and not is_stock(m.b)), "closing": total(now.last, stock)}
+            value["moved"] = value["closing"] - value["opening"] - value["added"] + value["released"]
+            f = self.figures(now, item, cells)
+            prior = {"then": shown(self.figures(self.then, item, cells)), "now": shown(self.figures(self.again, item, cells))} if self.then else None
+            numbers = lambda table: [v for v in table.values() if not isinstance(v, dict)] + list(table["aside"].values())
+            flat = lambda first, ways, moved, last: (first, last, moved, *ways["in"].values(), *ways["out"].values())
+            quiet = not any((*flat(opening, ways, moved, closing), *flat(*blanks), *value.values(), *(int(v) for v in numbers(f))))
+            if quiet and not (prior and any(int(v) for side in prior.values() for v in numbers(side))):
                 continue
-            physical = [c for c in cells if held(of(c))]
-            out.append({"item": word(item), "place": word(place), "use": self.usage(item, place), "opening": str(opening), "in": ways["in"], "out": ways["out"],
+            out.append({"item": word(item), "place": word(place), "use": self.usage(item, place), "opening": str(opening), "in": shown(ways["in"]), "out": shown(ways["out"]),
                         "moved": str(moved), "closing": str(closing),
-                        "states": {k.code.split(":")[1]: str(sum(now.last[c] for c in cells if of(c) == k)) for k in CHART if k.element == "held"},
-                        **(self.brief("item:" + item, place) if physical else self.brief(None, None)), "cost": str(value["closing"]), "value": show(value),
-                        "earned": str(f["earned"]), "released": str(f["released"]), "unpriced": str(f["unpriced"]), "prior": prior,
-                        **measured(now.posts(now.all, lambda c: c in physical))})
+                        "states": {k.code.split(":")[1]: str(sum(now.last[c] for c in shelf if of(c) == k)) for k in CHART if k.element == "held"},
+                        "lowest": self.lowest(set(shelf)), **self.brief((f"item:{item}", place, "", False)), "aside": f["aside"], "cost": str(value["closing"]), "value": shown(value),
+                        "earned": str(f["earned"]), "released": str(f["released"]), "unpriced": str(f["unpriced"]), "unpricedOut": str(lost[(item, place)]), "prior": prior,
+                        **measured(now.posts(now.all, lambda c: c in shelf))})
         return out
 
     def custody(self):
         now, out = self.now, []
         for c in self.book.cells:
-            if of(c).code == "held:custody" and (now.first[c] or now.debit[c] or now.credit[c]):
-                out.append({"item": c.unit[5:], "place": word(c.place), "lot": word(c.lot), "party": word(c.party), "opening": str(now.first[c]),
+            if of(c).code == "held:custody" and (now.first[c] or now.moved(c)):
+                out.append({"item": good(c.unit)[0], "place": word(c.place), "lot": word(c.lot), "party": word(c.party), "opening": str(now.first[c]),
                             "received": str(now.debit[c]), "returned": str(now.credit[c]), "closing": str(now.last[c]),
                             **followed((p.entry, p.delta) for p in now.posts(now.all, lambda x: x == c))})
         return out
@@ -496,225 +660,301 @@ class Close:
             key = (q["item"], q["place"])
             if q["side"] == side and int(q["atMs"]) <= self.now.end and (key not in last or int(last[key]["atMs"]) <= int(q["atMs"])):
                 last[key] = q
-        return last
+        return list(last.values())
 
+    def depth(self, q):
+        return 0 if self.now.end - int(q["atMs"]) > self.fresh else int(q.get("depth") or 0)
+
+    @functools.lru_cache(None)
     def worths(self):
         items = {}
+        fresh = lambda: collections.Counter(bids=[], asks=[], used=[])
         for (item, place), cells in self.piles().items():
-            f = self.figures(self.now, cells)
-            if not item or not f["closing"] and not f["cost"]:
+            if not item:
                 continue
-            w = items.setdefault(item, collections.Counter())
-            w["units"] += f["closing"]
-            w["cost"] += f["cost"]
-            w["free"] += sum(self.now.last[c] for c in cells if of(c).code == "held:free")
-            if self.usage(item, place) == "sale":
-                w["sale"] += f["closing"]
-                w["sale_cost"] += f["cost"]
-        for item, w in items.items():
-            bids = sorted((q for (i, _), q in self.quotes("bid").items() if i == item), key=lambda q: (-int(q["price"]), q["place"]))
-            w["bids"], w["asks"] = bids, [q for (i, _), q in sorted(self.quotes("ask").items()) if i == item]
-            w["used"] = []
+            w = items.setdefault(item, fresh())
+            units, cost = self.stocked(cells), sum(self.now.last[c] for c in cells if of(c).line == "stock")
+            w["units"] += units
+            w["cost"] += cost
+            w["free"] += sum(self.now.last[c] for c in cells if of(c).code == "held:free" and real(c))
+            if self.usage(item, place) != "supply":
+                w["sale"] += units
+                w["sale_cost"] += cost
+        for side, way in (("bid", -1), ("ask", 1)):
+            for q in sorted(self.quotes(side), key=lambda q: (way * int(q["price"]), q["place"])):
+                items.setdefault(q["item"], fresh())[side + "s"].append(q)
+        for w in items.values():
+            if self.wide:
+                w["sale_cost"] = share(w["cost"], w["sale"], w["units"])
             free, sale = max(w["free"], 0), max(w["sale"], 0)
-            for q in bids:
-                depth = int(q["depth"] or 0) if q.get("depth") else 0
-                take, sell = min(depth, free), min(depth, sale)
+            for q in w["bids"]:
+                take, sell = min(self.depth(q), free), min(self.depth(q), sale)
                 free, sale = free - take, sale - sell
                 w["used"].append(take)
                 w["reachable"] += take
                 w["proceeds"] += take * int(q["price"])
-                w["matched"] += sell
-                w["matched_proceeds"] += sell * int(q["price"])
-            w["impairment"] = None
-            if w["matched"] > 0 and w["sale_cost"] >= 0:
-                w["impairment"] = max(0, (2 * w["matched"] * w["sale_cost"] + w["sale"]) // (2 * w["sale"]) - w["matched_proceeds"])
-        return items
+                w["covered"] += sell
+                w["brings"] += sell * int(q["price"])
+            w["untested"] = max(w["sale"] - w["covered"], 0)
+            w["impairment"] = max(0, share(w["sale_cost"], w["covered"], w["sale"]) - w["brings"]) if w["covered"] > 0 and w["sale_cost"] >= 0 else None
+        return dict(sorted(items.items()))
 
     def values(self):
-        age = lambda q: {"atMs": q["atMs"], "ageMs": str(self.now.end - int(q["atMs"]))}
-        out = []
-        for item, w in sorted(self.worths().items()):
-            if w["bids"] or w["asks"]:
-                out.append({"item": item, "units": str(w["units"]), "free": str(w["free"]), "cost": str(w["cost"]), "reachable": str(w["reachable"]),
-                            "proceeds": str(w["proceeds"]), "unmatched": str(w["free"] - w["reachable"]), "forSale": str(w["sale"]), "forSaleCost": str(w["sale_cost"]),
-                            "impairment": big(w["impairment"]),
-                            "bids": [{"place": q["place"], "price": q["price"], "depth": q.get("depth"), "used": str(u), **age(q)} for q, u in zip(w["bids"], w["used"])],
-                            "asks": [{"place": q["place"], "price": q["price"], "depth": q.get("depth"), **age(q)} for q in w["asks"]]})
-        return out
+        def offer(q, **more):
+            age = self.now.end - int(q["atMs"])
+            return {"place": q["place"], "price": q["price"], "depth": q.get("depth"), **more, "atMs": q["atMs"], "ageMs": str(age), "stale": age > self.fresh}
+        return [{"item": item, "units": str(w["units"]), "free": str(w["free"]), "cost": str(w["cost"]), "reachable": str(w["reachable"]), "proceeds": str(w["proceeds"]),
+                 "unmatched": str(w["free"] - w["reachable"]), "forSale": str(w["sale"]), "forSaleCost": str(w["sale_cost"]), "covered": str(w["covered"]),
+                 "untested": str(w["untested"]), "impairment": big(w["impairment"]), "bids": [offer(q, used=str(u)) for q, u in zip(w["bids"], w["used"])],
+                 "asks": [offer(q) for q in w["asks"]]} for item, w in self.worths().items() if w["bids"] or w["asks"]]
 
+    def listed(self, axis):
+        return self.p.get({"purpose": "purposes", "place": "places", "party": "parties"}[axis], [])
+
+    @functools.lru_cache(None)
     def tree(self, axis):
-        listed = [(x["id"], x.get("parent")) for x in self.p.get({"purpose": "purposes", "place": "places", "party": "parties"}[axis], [])]
-        parents = dict(listed)
-        for _, up in listed:
+        rows = [(x["id"], x.get("parent")) for x in self.listed(axis)]
+        parents = dict(rows)
+        for _, up in rows:
             if up:
                 parents.setdefault(up, None)
         for name in sorted({getattr(c, axis) for c in self.book.cells} - {""}):
             parents.setdefault(name, None)
-        return [i for i, _ in listed], parents
+        return parents
 
+    @functools.lru_cache(None)
     def up(self, axis, name):
-        parents, out = self.tree(axis)[1], []
-        while name:
+        parents, out = self.tree(axis), []
+        while name and name in parents:
             out.append(name)
             name = parents[name]
         return out or [None]
 
-    def cut(self, axis):
-        now, out = self.now, []
-        listed, parents = self.tree(axis)
-        rows = {x["id"]: x for x in self.p.get({"purpose": "purposes", "place": "places", "party": "parties"}[axis], [])}
-        for name in [*parents, None]:
+    def parts(self, axis):
+        now = self.now
+        rows = {x["id"]: x for x in self.listed(axis)}
+        for name in [*self.tree(axis), None]:
             under = [c for c in self.book.cells if name in self.up(axis, getattr(c, axis))]
             own = [c for c in under if (getattr(c, axis) or None) == name]
-            net = lambda look, cells: -sum(look.turn(c) for c in cells if earning(c))
-            side = lambda element: natural(element, sum(now.turn(c) for c in under if of(c).element == element))
-            assets = lambda cells: sum(now.last[c] for c in cells if of(c).element == "asset")
-            ours = sum(now.last[c] for c in under if of(c).code in OURS)
-            theirs = -sum(now.last[c] for c in under if of(c).element == "liability")
-            tied = sum(now.last[c] for c in under if of(c).line == "restricted")
-            live = any(now.debit[c] or now.credit[c] for c in under if earning(c)) or self.then and (net(self.then, under) or net(self.again, under))
-            live = live or {"purpose": False, "place": assets(under) != 0, "party": bool(ours or theirs or tied)}[axis]
-            if name not in listed and not live:
+            side = lambda cells, element: natural(element, sum(now.turn(c) for c in cells if of(c).element == element))
+            yield {"id": name, "known": rows.get(name), "under": under, "own": own, "revenue": side(under, "revenue"), "cost": side(under, "expense"),
+                   "directRevenue": side(own, "revenue"), "holds": sum(now.last[c] for c in under if of(c).element == "asset"),
+                   "directHolds": sum(now.last[c] for c in own if of(c).element == "asset"), "owedToUs": sum(now.last[c] for c in under if KINDS.get(of(c).code) == "owed-to-us"),
+                   "owedByUs": -sum(now.last[c] for c in under if of(c).element == "liability"), "tied": sum(now.last[c] for c in under if of(c).line == "restricted")}
+
+    def net_of(self, look, cells):
+        return -sum(look.turn(c) for c in cells if earning(c))
+
+    def cut(self, axis):
+        now, out = self.now, []
+        for part in self.parts(axis):
+            under, known, name = part["under"], part["known"], part["id"]
+            live = any(now.moved(c) for c in under if earning(c)) or any(self.net_of(look, under) for look in self.looks())
+            live = live or {"purpose": False, "place": part["holds"] != 0, "party": any(part[k] for k in ("owedToUs", "owedByUs", "tied"))}[axis]
+            if known is None and not live:
                 continue
-            row, known = {"id": name}, rows.get(name)
+            row = {"id": name}
             if axis != "party":
-                row["parent"] = parents.get(name)
+                row["parent"] = self.tree(axis).get(name)
             if axis == "purpose":
                 row.update({k: known[k] if known else None for k in ("title", "level", "aim")})
             else:
-                row["kind"] = known["kind"] if known else None
-            row["listed"] = known is not None
+                row["kind"] = known["kind"] if known else "unknown" if axis == "party" and name else None
             sums = collections.Counter()
             for c in under:
                 if earning(c):
-                    sums[head(of(c))] -= now.turn(c)
-            row["lines"] = [{"line": CHART[at].line, "amount": str(v)} for at, v in sorted(sums.items()) if v]
-            row.update(revenue=str(side("revenue")), cost=str(side("expense")), net=str(net(now, under)), direct=str(net(now, own)))
-            if axis == "place":
-                row.update(holds=str(assets(under)), directHolds=str(assets(own)))
-            if axis == "party":
-                row.update(owedToUs=str(ours), owedByUs=str(theirs), tied=str(tied))
-            row["prior"] = self.prior(lambda look: net(look, under))
+                    sums[head(c)] -= now.turn(c)
+            row.update(listed=known is not None, lines=[{"line": CHART[at].line, "amount": str(v)} for at, v in sorted(sums.items()) if v], revenue=str(part["revenue"]),
+                       cost=str(part["cost"]), net=str(self.net_of(now, under)), direct=str(self.net_of(now, part["own"])))
+            row.update({k: str(part[k]) for k in {"purpose": (), "place": ("holds", "directHolds"), "party": ("owedToUs", "owedByUs", "tied")}[axis]})
+            row["prior"] = self.prior(lambda look: self.net_of(look, under))
             row.update(followed((p.entry, p.delta) for p in now.posts(now.during, lambda c: earning(c) and c in under)))
             out.append(row)
         return out
 
-    def goals(self):
-        out = {}
-        for p in self.p.get("purposes", []):
-            for g in p["goals"]:
-                out[(p["id"], g["metric"])] = int(g["amount"])
-        return out
+    def purposes(self):
+        return self.cut("purpose")
 
-    def outcomes(self):
-        now, out = self.now, []
-        listed, parents = self.tree("purpose")
-        level = {p["id"]: p["level"] for p in self.p.get("purposes", [])}
-        goals = self.goals()
+    def places(self):
+        return self.cut("place")
+
+    def parties(self):
+        return self.cut("party")
+
+    def standing(self, name):
+        return next((p["level"] for p in self.listed("purpose") if p["id"] == name), "standing") == "standing"
+
+    @functools.lru_cache(None)
+    def goals(self):
+        now, out = self.now, {}
+        goals = {(p["id"], g["metric"]): int(g["amount"]) for p in self.listed("purpose") for g in p["goals"]}
+        sets = {p["id"]: int(p["revisions"][0]["admittedMs"]) for p in self.listed("purpose") if p["revisions"]}
         results = [c for c in self.book.cells if of(c).code in ("outcome:achieved", "outcome:claimed")]
         keys = set(goals) | {(name, c.unit[7:]) for c in results for name in self.up("purpose", c.purpose)}
-        place = [*parents, None]
-        for name, metric in sorted(keys, key=lambda k: (place.index(k[0]), k[1])):
+        order = [*self.tree("purpose"), None]
+        for name, metric in sorted(keys, key=lambda k: (order.index(k[0]), k[1])):
             under = [c for c in results if c.unit[7:] == metric and name in self.up("purpose", c.purpose)]
             done, said = ([c for c in under if of(c).code == code] for code in ("outcome:achieved", "outcome:claimed"))
-            standing = level.get(name, "standing") == "standing"
-            turn = lambda look, cells: sum(look.turn(c) for c in cells)
-            last = lambda cells: sum(now.last[c] for c in cells)
-            seen = any(now.debit[c] or now.credit[c] for c in done)
+            turn, last = (lambda look, cells: sum(look.turn(c) for c in cells)), (lambda cells: sum(now.last[c] for c in cells))
+            standing, seen = self.standing(name), any(now.moved(c) for c in done)
             ever = seen or any(now.first[c] for c in done)
             goal, recorded = goals.get((name, metric)), seen if standing else ever
-            measure = turn(now, done) if standing else last(done)
+            measure, told = (turn(now, done), turn(now, said)) if standing else (last(done), last(said))
             costs = [c for c in self.book.cells if of(c).element == "expense" and name in self.up("purpose", c.purpose)]
-            state = "no-goal" if goal is None else "unknown" if not recorded else "reached" if measure >= goal else "short"
+            about = lambda purpose: purpose and name in self.up("purpose", purpose)
+            begun = next((e.effective for e in now.all if about(e.at["purpose"]) or e.touches(lambda c: about(c.purpose))), None) if name else None
+            late = goal is not None and name in sets and begun is not None and sets[name] > begun
+            state = "no-goal" if goal is None else "set-late" if late else "unknown" if not recorded else "reached" if measure >= goal else "short"
             own = [c for c in done if (c.purpose or None) == name]
             row = {"purpose": name, "metric": metric, "goal": big(goal), "span": "period" if standing else "start",
                    "achieved": str(turn(now, done)) if seen else None, "direct": str(turn(now, own)) if seen else None, "claimed": str(turn(now, said)),
                    "toDate": str(last(done)) if ever else None, "claimedToDate": str(last(said)),
-                   "missing": str(max(goal - measure, 0)) if goal is not None and recorded else None, "state": state,
-                   "cost": str(turn(now, costs)), "costToDate": str(last(costs)), "prior": self.prior(lambda look: turn(look, done))}
+                   "missing": str(max(goal - measure, 0)) if goal is not None and recorded else None, "state": state, "cost": str(turn(now, costs)),
+                   "costToDate": str(last(costs)), "setMs": big(sets.get(name)), "begunMs": big(begun), "prior": self.prior(lambda look: turn(look, done))}
             row.update(followed((p.entry, p.delta) for p in now.posts(now.during if standing else now.all, lambda c: c in done)))
-            out.append((row, measure, turn(now, said) if standing else last(said), recorded, standing, goal))
+            out[(name, metric)] = {"row": row, "measure": measure, "told": told, "recorded": recorded, "goal": goal, "late": late}
+        return out
+
+    def outcomes(self):
+        return [g["row"] for g in self.goals().values()]
+
+    def hours(self):
+        now, span = self.now, self.now.end - self.now.start
+        busy = lambda c: of(c).element == "time" and of(c).line in ACTS
+        pilots = {name for name, kind in self.kinds.items() if kind == "member"} | {c.actor for c in self.book.cells if busy(c) and now.moved(c)}
+        out = []
+        for name in sorted(pilots):
+            posts = now.posts(now.during, lambda c: busy(c) and c.actor == name)
+            acts = {act: sum(p.delta for p in posts if of(p.cell).line == act) for act in ACTS}
+            told = sum(acts.values())
+            out.append({"pilot": word(name), "span": str(span) if name else None, **shown(acts), "recorded": str(told), "notRecorded": str(span - told) if name else None,
+                        **followed((p.entry, p.delta) for p in posts)})
         return out
 
     def instruments(self):
         now, out = self.now, []
-        books = [c for c in self.book.cells if c.account.startswith("holder:")]
+        books = [c for c in self.book.cells if of(c).code in ("holder:register", "holder:outstanding")]
         for unit, lot in sorted({(c.unit, c.lot) for c in books}):
             held, issue = ([c for c in books if (c.unit, c.lot) == (unit, lot) and of(c).code == code] for code in ("holder:register", "holder:outstanding"))
             sums = collections.Counter()
             for e in now.during:
                 for m in e.moves:
                     a, b = m.a in held, m.b in held
-                    if a and b:
+                    if a and of(m.b).code == "holder:register":
                         sums["transferred"] += m.amount
-                    elif b:
-                        sums["issued" if m.a in issue else "other"] += m.amount
-                    elif a and m.b in issue:
+                    elif b and of(m.a).code != "holder:register":
+                        sums["issued" if of(m.a).code == "holder:outstanding" else "other"] += m.amount
+                    elif a and of(m.b).code == "holder:outstanding":
                         sums["retired"] += m.amount
                     elif a:
                         sums["other"] -= m.amount
-            touched = sorted({e.id: e for e in now.all for m in e.moves if m.a in held or m.b in held}.values(), key=Entry.key)
-            live = [c for c in held if now.first[c] or now.debit[c] or now.credit[c]]
+            touched = [e.id for e in now.all if e.touches(lambda c: c in held)]
+            live = [c for c in held if now.first[c] or now.moved(c)]
             out.append({"unit": unit, "lot": word(lot), "opening": str(sum(now.first[c] for c in held)), **{k: str(sums[k]) for k in ("issued", "retired", "transferred", "other")},
                         "closing": str(sum(now.last[c] for c in held)), "outstanding": str(-sum(now.last[c] for c in issue)),
-                        "holders": str(sum(1 for c in live if now.last[c])), "count": str(len(touched)), "entries": [e.id for e in touched],
+                        "holders": str(sum(1 for c in live if now.last[c])), "count": str(len(touched)), "entries": touched,
                         "detail": [{"party": word(c.party), "opening": str(now.first[c]), "in": str(now.debit[c]), "out": str(now.credit[c]), "closing": str(now.last[c]),
                                     **followed((p.entry, p.delta) for p in now.posts(now.all, lambda x: x == c))} for c in live]})
         return out
 
-    def contracts(self):
+    @functools.lru_cache(None)
+    def roots(self):
+        cleared = collections.Counter()
+        for e in self.now.all:
+            for m in e.moves:
+                if m.clears:
+                    cleared[m.clears] += m.amount
+        out = []
+        for e in self.now.all:
+            for i, m in enumerate(e.moves):
+                if not m.clears and is_open(m.a) != is_open(m.b):
+                    rest = m.amount - cleared[f"{e.id}:{i}"]
+                    if rest > 0:
+                        out.append(Root(e, i, rest, is_open(m.a), *((m.a, m.b) if is_open(m.a) else (m.b, m.a))))
+        return out
+
+    def kind(self, c):
+        code = of(c).code
+        if code == "asset:plant":
+            return "tied-up" if c.account.split(":")[2:3] == ["building"] else None
+        if code == "asset:stock":
+            return "tied-up" if c.lot else None
+        if code in KINDS:
+            return KINDS[code] if of(c).element not in ("held", "custody", "in", "out") or real(c) else None
+        return "owed-by-us" if of(c).element == "liability" else None
+
+    @functools.lru_cache(None)
+    def opens(self):
         now, out = self.now, []
+        dues = {(c.lot, c.party): now.last[c] for c in self.book.cells if of(c).code == "memo:due" and now.last[c] > 0}
+        proofs = {}
+        for e in now.all:
+            if e.evidence and any(m.basis in ("observed", "agreed", "unexplained") and of(m.a) != of(m.b) for m in e.moves):
+                for m in e.moves:
+                    for c in (m.a, m.b):
+                        proofs[c.lot or c] = e.effective
+
+        def finish(kind, c, amount, wrong, pieces):
+            due = None
+            if c.lot:
+                due = dues.get((c.lot, c.party)) or min((time for (lot, _), time in dues.items() if lot == c.lot), default=None)
+            since, evidence = pieces[0][0].effective if pieces else None, proofs.get(c.lot or c)
+            idle = max(now.end - first(due, evidence, since, now.end), 0)
+            ages = collections.Counter()
+            for e, part in pieces:
+                ages[next(name for name, limit in AGES if limit is None or now.end - e.effective < limit)] += part
+            out.append(Open(kind, c, amount, wrong, since, due, evidence, idle, kind in RESTING and not wrong and idle > self.idle, ages, [e for e, _ in pieces]))
         for c in self.book.cells:
-            k = of(c)
-            kind = ("owed-to-us" if k.code in OURS else "allowance" if k.code == "asset:allowance" else "tied-up" if k.code in TIED else "promised" if k.code == "memo:committed"
-                    else "held-for-others" if k.code == "held:custody" else "owed-by-us" if k.element == "liability" else None)
-            closing = now.last[c]
+            kind, closing = self.kind(c), now.last[c]
             if not kind or not closing:
                 continue
-            wrong = closing > 0 if k.element == "liability" or kind == "allowance" else closing < 0
+            wrong = closing > 0 if of(c).element in ("liability", "in") or kind == "allowance" else closing < 0
             if wrong:
                 kind = {"owed-to-us": "owed-by-us", "owed-by-us": "owed-to-us"}.get(kind, kind)
-            sums, order = collections.Counter(), {}
+            sums = {}
             for p in now.posts(now.all, lambda x: x == c):
-                sums[p.entry.id] += p.delta if closing > 0 else -p.delta
-                order[p.entry.id] = p.entry
+                sums.setdefault(p.entry.id, [p.entry, 0])[1] += p.delta if closing > 0 else -p.delta
             rest, pieces = abs(closing), []
-            for e in sorted(order.values(), key=Entry.key, reverse=True):
-                if rest and sums[e.id] > 0:
-                    pieces.append((e, min(rest, sums[e.id])))
-                    rest -= pieces[-1][1]
-            out.append((kind, c, abs(closing), wrong, pieces[::-1]))
-        return sorted(out, key=lambda o: (o[0], of(o[1]).at, o[1].unit, sort_key(o[1])))
+            for e, amount in reversed(list(sums.values())):
+                if rest and amount > 0:
+                    pieces.insert(0, (e, min(rest, amount)))
+                    rest -= pieces[0][1]
+            finish(kind, c, abs(closing), wrong, pieces)
+        for c, outward in sorted({(r.open, not r.inward) for r in self.roots()}, key=lambda k: (sort_key(k[0]), k[1])):
+            mine = [r for r in self.roots() if (r.open, not r.inward) == (c, outward)]
+            sums = {}
+            for r in mine:
+                sums.setdefault(r.entry.id, [r.entry, 0])[1] += r.rest
+            finish("missing" if outward else "found", c, sum(r.rest for r in mine), False, [tuple(v) for v in sums.values()])
+        return sorted(out, key=lambda o: (o.kind, of(o.cell).at, o.cell.unit))
 
     def open(self):
-        return [{"kind": kind, "line": of(c).line, "account": c.account, "unit": c.unit, **dims(c), "amount": str(amount), "wrongSide": wrong,
-                 "sinceMs": str(pieces[0][0].time), "ageMs": str(self.now.end - pieces[0][0].time), "count": str(len(pieces)), "entries": [e.id for e, _ in pieces]}
-                for kind, c, amount, wrong, pieces in self.contracts()]
+        return [{"kind": o.kind, "line": of(o.cell).line, "account": o.cell.account, "unit": o.cell.unit, **dims(o.cell), "amount": str(o.amount), "wrongSide": o.wrong,
+                 "sinceMs": big(o.since), "ageMs": big(None if o.since is None else self.now.end - o.since), "dueMs": big(o.due), "evidenceMs": big(o.evidence),
+                 "idleMs": str(o.idle), "past": o.past, "count": str(len(o.pieces)), "entries": [e.id for e in o.pieces]} for o in self.opens()]
 
     def ageing(self):
-        sums = {}
-        for kind, c, amount, wrong, pieces in self.contracts():
-            row = sums.setdefault((kind, of(c).at, c.unit), [0, collections.Counter()])
-            row[0] += 1
-            for e, part in pieces:
-                row[1][next(name for name, limit in AGES if limit is None or self.now.end - e.time < limit)] += part
-        return [{"kind": kind, "line": CHART[at].line, "unit": unit, "amount": str(sum(ages.values())), "contracts": str(n), "ages": {name: str(ages[name]) for name, _ in AGES}}
-                for (kind, at, unit), (n, ages) in sorted(sums.items())]
+        out = []
+        for (kind, at, unit), group in itertools.groupby(self.opens(), key=lambda o: (o.kind, of(o.cell).at, o.cell.unit)):
+            group = list(group)
+            ages = {name: sum(o.ages[name] for o in group) for name, _ in AGES}
+            out.append({"kind": kind, "line": CHART[at].line, "unit": unit, "amount": str(sum(ages.values())), "contracts": str(len(group)), "ages": shown(ages),
+                        "past": str(sum(o.amount for o in group if o.past))})
+        return out
 
     def trial(self):
         now, out = self.now, []
         for at, account, unit in sorted({(of(c).at, c.account, c.unit) for c in self.book.cells}):
             mine = [c for c in self.book.cells if (c.account, c.unit) == (account, unit)]
-            first, debit, credit = (sum(t[c] for c in mine) for t in (now.first, now.debit, now.credit))
-            if first or debit or credit:
-                ids = [e.id for e in now.during if any(c in mine for m in e.moves for c in (m.a, m.b))]
-                out.append({"account": account, "unit": unit, "element": CHART[at].element, "line": CHART[at].line, "opening": str(first), "debits": str(debit),
-                            "credits": str(credit), "closing": str(first + debit - credit), "count": str(len(ids)), "entries": ids})
+            opening, debit, credit = (sum(t[c] for c in mine) for t in (now.first, now.debit, now.credit))
+            if opening or debit or credit:
+                ids = [e.id for e in now.during if e.touches(lambda c: c in mine)]
+                out.append({"account": account, "unit": unit, "element": CHART[at].element, "line": CHART[at].line, "opening": str(opening), "debits": str(debit),
+                            "credits": str(credit), "closing": str(opening + debit - credit), "count": str(len(ids)), "entries": ids})
         return out
 
     def public(self):
         subjects = [{"id": f"faction:{self.book.entity}"}] if not self.p.get("public") else self.p["public"]["subjects"]
-        names = {n for e in self.book.entries for n in [*e.at.values(), *(x for m in e.moves for c in (m.a, m.b) for x in c)]}
         out = []
         paid = ("asset:stock", "asset:wip", "asset:plant", "expense")
         starts = lambda cell, codes: any(of(cell).code == code or of(cell).code.startswith(code + ":") for code in codes)
@@ -723,7 +963,7 @@ class Close:
                  "ships_lost": ("lot", ("asset:plant",), ("expense:loss",)), "trades_completed": ("entry", ("in:bought",), ("out:sold",))}
         for metric, (unit, source, target) in table.items():
             for s in subjects:
-                known = all(s.get(k) in names for k in ("actor", "place") if s.get(k))
+                known = all(s.get(k) in self.book.names for k in ("actor", "place") if s.get(k))
                 total, touched, lots = 0, [], collections.Counter()
                 for e in self.now.during:
                     change, trades = 0, 0
@@ -756,7 +996,8 @@ class Close:
                             "amount": str(total) if known else None, "count": str(len(touched)), "entries": touched})
         return out
 
-    def rules(self, journal, policy):
+    def rules(self):
         digest = lambda text: "sha256:" + hashlib.sha256(text.encode()).hexdigest()
-        return {"standard": "0.3", "policy": digest(policy), "journal": digest(journal), "entries": str(len(self.book.entries)), "repeats": str(self.book.repeats),
-                "refs": "all", "rows": "all", "pools": self.p.get("pools", "place"), "materiality": self.p.get("materiality", "0")}
+        return {"standard": "0.3", "policy": digest(self.source), "journal": digest(self.text), "entries": str(len(self.book.entries)), "repeats": str(self.book.repeats),
+                "refs": "all", "rows": "all", "pools": self.p.get("pools", "place"), "materiality": str(self.limit),
+                "limits": {"freshMs": str(self.fresh), "idleMs": str(self.idle), "reason": self.reason}}
