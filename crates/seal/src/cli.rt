@@ -215,8 +215,7 @@ fn disclose(given: &Given) -> R<String> {
     let head = sealed.head.clone();
     let own = made(&j, &secret(&text(given.must("--secret")?)?)?, head.from, head.to, head.known)?;
     if own.journal != head.journal_root() || own.ledger != head.ledger_root() || j.entity != head.entity || j.source != head.source || j.epoch != head.epoch {
-        let other = if head.chart == chart() { "" } else { ". The seal was made with another chart of accounts" };
-        return Err(format!("This journal and secret do not give that seal{other}"));
+        return Err(head.doubt("This journal and secret do not give that seal".to_string()));
     }
     let mut places: BTreeSet<usize> = BTreeSet::new();
     if given.marks.contains("--all") { places.extend(0..own.order.len()); }
@@ -303,6 +302,7 @@ fn verify(given: &Given, against: &Against, names: &mut BTreeMap<[u8; 32], Names
     let seal = if own.alone { Some(&own) } else { against.file.as_ref() };
     let file = |key: &str| seal.ok_or_else(|| format!("{key} needs the file of the seal"));
     let mut done = vec!["seal"];
+    if head.charted() { done.push("chart"); }
     if own.alone { done.push("lines"); } else if seal.is_some() { done.push("names"); }
     if !own.seen.is_empty() { done.push("entries"); }
     if own.posted { done.push("postings"); }

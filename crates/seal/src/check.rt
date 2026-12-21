@@ -7,7 +7,7 @@ use ledger::model::{BASES, Entry, Journal, valid};
 use ledger::read::natural;
 use wire::{J, R, parse, s};
 use crate::books::{CELL, LINE, UNIT};
-use crate::canon::{Canon, HEAD, STEP, Stage, canon, cell, chart, end, known, line, named, salt, stage, sums};
+use crate::canon::{Canon, HEAD, STEP, Stage, canon, cell, end, known, line, named, salt, stage, sums};
 use crate::face::Seen;
 use crate::head::{self, Head};
 use crate::names::Names;
@@ -83,7 +83,7 @@ pub fn check(text: &str) -> R<Checked> {
     let books = doc.at("books")?;
     if books.is_null() && seen.is_empty() { return Err("The file shows nothing that is under the seal".to_string()); }
     let mut walk = Walk::new(&journal, &full, names);
-    if !books.is_null() { walk.books(books, &head)?; }
+    if !books.is_null() { walk.books(books, &head).map_err(|e| head.doubt(e))?; }
     let posted = !walk.used.is_empty();
     if posted { walk.complete()?; }
     let (lines, cells, units, spans, names) = (walk.lines, walk.cells, walk.units, walk.spans, walk.names);
@@ -98,7 +98,7 @@ fn sealed(doc: &J) -> R<Checked> {
     let journal = Journal::new(&head.entity, &head.source, &head.epoch);
     let full = BTreeMap::new();
     let mut walk = Walk::new(&journal, &full, Names::default());
-    walk.books(doc.at("books")?, &head)?;
+    walk.books(doc.at("books")?, &head).map_err(|e| head.doubt(e))?;
     let growth = if doc.at("growth")?.is_null() { None } else { Some(nodes(doc, "growth")?) };
     if growth.is_some() != head.prior.is_some() { return Err("A seal names a prior seal exactly when it carries growth nodes".to_string()); }
     let (lines, cells, units, names) = (walk.lines, walk.cells, walk.units, walk.names);
@@ -153,8 +153,7 @@ fn entries(row: &J, head: &Head, j: &mut Journal, full: &mut BTreeMap<usize, Ful
         }
     }
     if !shown(head.entries, &head.journal_root(), &opened, &shut) {
-        let other = if head.chart == chart() { "" } else { ". The seal was made with another chart of accounts" };
-        return Err(format!("The disclosed entries are not under the seal at the stated places{other}"));
+        return Err(head.doubt("The disclosed entries are not under the seal at the stated places".to_string()));
     }
     for one in seen.values() {
         if let Some(first) = one.corrects() {

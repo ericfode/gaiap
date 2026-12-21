@@ -28,7 +28,7 @@ pub fn agree(checked: &Checked, statement: &J, print: &[u8; 32]) -> R<()> {
     if checked.units.len() < head.units {
         return Err(format!("{} of {} units stay closed. A seal with a statement opens them all, or an amount could hide there", head.units - checked.units.len(), head.units));
     }
-    let told = trial(statement)?;
+    let told = trial(statement).map_err(|e| head.doubt(e))?;
     let mut kept: BTreeMap<(String, String), Sums> = BTreeMap::new();
     for row in &checked.lines {
         if aside(&row.line) { continue; }

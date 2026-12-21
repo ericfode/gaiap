@@ -309,7 +309,7 @@ One line of JSON. If anything is wrong it prints the reason instead, nothing els
 
 | Field | Holds |
 |---|---|
-| `checked` | What was compared. `statement`, `prior` and `draw` are only in it if you gave them. |
+| `checked` | What was compared. `statement`, `prior` and `draw` are only in it if you gave them. `chart` is missing if the seal was made with another [chart of accounts](../crates/ledger/src/chart.rt) than this program has: a line may then mean something else. |
 | `seal` | The head of the seal. Its `seal` must be the number that the issuer published. |
 | `prior` | The last seal and how many `entries` it holds. `adjoins`: this period starts where that one ends. `compared`: the units that both seals open. `restated`: openings that differ from the last closing, or `null` if the periods do not touch. |
 | `units` | How many are `sealed`, which are `opened` in full by this file, how many are `closed` in it, and `closedPostings`, how many postings those have |
@@ -359,7 +359,7 @@ Kestrel's file agrees on `ship-7`: 20 plate out, 20 back, 800 freight. The last 
 | `closedEntries` | How many entries a side leaves closed: here 5 of Lantern's 12 and 1 of Vega's 6 |
 | `otherEntries` | Entries that a side shows although nothing changed hands in them |
 | `matchedBy` | `reference`, or `likeness` for a pair that step 2 found |
-| `paysFee` | Which side booked an exchange fee for this deal |
+| `paysFee` | Which side booked a fee or a tax for this deal |
 | `not-shown` | A field that one side keeps back. It never counts as agreed. |
 | `agrees` | Two parties say the same. That does not make it true. |
 

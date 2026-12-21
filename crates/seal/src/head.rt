@@ -2,6 +2,7 @@ use digest::sha256::sha256;
 use digest::tree::Node;
 use ledger::model::valid;
 use wire::{J, R, s};
+use crate::canon::chart;
 use crate::words::{count, hash, hex, place};
 
 pub const FORMAT: &str = "gaiap-seal/1";
@@ -35,6 +36,12 @@ impl Head {
     }
 
     pub fn seal(&self) -> [u8; 32] { sha256(self.text().as_bytes()) }
+
+    pub fn charted(&self) -> bool { self.chart == chart() }
+
+    pub fn doubt(&self, wrong: String) -> String {
+        if self.charted() { wrong } else { format!("{wrong}. The seal was made with another chart of accounts") }
+    }
 
     pub fn show(&self) -> Vec<(&'static str, J)> {
         let other = |hash: &Option<[u8; 32]>| match hash { None => J::Null, Some(h) => s(&hex(h)) };

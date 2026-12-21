@@ -521,6 +521,26 @@ class Totals(Case):
         self.assertEqual(self.seal([entry.row for entry in book.entries], book.period, "--statement", packed), (self.folder / "seal.json").read_text())
         self.refuse("does not name this statement", "--check", self.folder / "seal.json", "--statement", self.save("spaced.json", json.dumps(good)))
 
+    def test_a_seal_made_with_another_chart(self):
+        book = small_book(self.rng)
+        good = statement_of(book)
+        rows = good["trial"]
+        misplaced = {**good, "trial": [{**rows[0], "line": "sundries"}, *rows[1:]]}
+        shown = book.disclose(book.head(), [3])
+        shown["journal"]["entries"][0]["entry"]["kind"] = "gift"
+        for chart in (ref.CHART_PRINT.hex(), hashlib.sha256(b"another chart").hexdigest()):
+            hint = "" if chart == ref.CHART_PRINT.hex() else ". The seal was made with another chart of accounts"
+            under = lambda own: {**own, "seal": ref.seal_number(own)}
+            for statement in (good, misplaced):
+                raw = ref.dump(statement).encode()
+                done = self.tell("--check", self.save("seal.json", under({**book.document(raw), "chart": chart})), "--statement", self.save("statement.json", raw))
+                if statement is good:
+                    self.assertEqual("chart" in json.loads(done.stdout)["checked"], not hint)
+                else:
+                    self.assertTrue(done.stderr.decode().endswith(f"in asset/sundries, the chart in {rows[0]['element']}/{rows[0]['line']}{hint}\n"), done.stderr)
+            done = self.tell("--check", self.save("shown.json", {**shown, "seal": under({**shown["seal"], "chart": chart})}))
+            self.assertTrue(done.stderr.decode().endswith(f"not under the seal at the stated places{hint}\n"), done.stderr)
+
     def test_the_program_closes_and_seals_the_same_books(self):
         journal, policy = EXAMPLES / "journal.ndjson", EXAMPLES / "policy.json"
         done = subprocess.run([BIN, "close", journal, policy], capture_output=True)
@@ -947,7 +967,7 @@ class Forgeries(Case):
         seal = self.save("seal.json", book.opening({0}))
         first, second = (self.save(f"{name}.json", book.showing(book.head(), [], [spot])) for name, spot in zip(("owed", "repaid"), spots))
         told = json.loads(self.ask("--check", first, "--seal", seal))
-        self.assertEqual((told["cells"][0]["closing"], told["checked"]), ("50000", ["seal", "names", "cells"]))
+        self.assertEqual((told["cells"][0]["closing"], told["checked"]), ("50000", ["seal", "chart", "names", "cells"]))
         self.assertEqual(json.loads(first.read_text())["books"]["opened"][0]["opened"][0]["shut"], [ref.show(book.units[0].below[1].below[1].node)])
         self.refuse("Two sealed parts are named asset:lent|||loan-1|||vega, here and in the seal or another file", "--check", first, second, "--seal", seal)
         self.refuse("Two sealed parts are named asset:lent|||loan-1|||vega", "--check", self.save("line.json", book.showing(book.head(), [], spots)))
@@ -1407,14 +1427,14 @@ class Examples(Case):
 
     def test_hand_worked_week(self):
         checked = json.loads(self.ask("--check", "seal.json", "--statement", "statement.json", "--prior", "week-1.seal.json", folder=EXAMPLES))
-        self.assertEqual(checked["checked"], ["seal", "lines", "statement", "prior"])
+        self.assertEqual(checked["checked"], ["seal", "chart", "lines", "statement", "prior"])
         lines = [f"{row['unit']} {row['line']} {row['opening']} {row['in']} {row['out']}" for row in checked["lines"]]
         self.assertEqual(lines, WEEK_2.split("\n")[1:-1])
 
     def test_one_command_for_a_lender(self):
         given = ["--seal", "seal.json", "--statement", "statement.json", "--prior", "week-1.seal.json"]
         checked = json.loads(self.ask("--check", "lender-sees.json", *given, folder=EXAMPLES))
-        self.assertEqual(checked["checked"], ["seal", "names", "cells", "statement", "prior"])
+        self.assertEqual(checked["checked"], ["seal", "chart", "names", "cells", "statement", "prior"])
         self.assertEqual({row["account"]: row["closing"] for row in checked["cells"]}, {"asset:cash": "175880", "asset:lent": "50000"})
         self.assertEqual(checked["prior"], json.loads(self.ask("--check", "seal.json", *given[2:], folder=EXAMPLES))["prior"])
         for option in (given[2:4], given[4:]):

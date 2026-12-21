@@ -697,6 +697,7 @@
           "items": {
             "enum": [
               "seal",
+              "chart",
               "names",
               "lines",
               "entries",
