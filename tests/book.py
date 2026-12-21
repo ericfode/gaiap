@@ -2030,12 +2030,25 @@ class Bazaar:
         self.add("begin", t(), {"as": "run"}, {"lot": lot, "place": "aurora", "purpose": "search"})
         self.add("use", t(), {"goods": [goods("fuel", 3)], "from": {"place": "aurora"}, "into": [{"to": lot, "as": "fuel"}]}, solid=True)
         self.add("spend", t(), {"by": [CASH | {"amount": self.some(99)}], "into": [{"to": lot, "as": "supplies"}]})
-        self.add("yield", t(), {"how": "given", "goods": [goods("glass", 2, weight="3")], "into": [{"as": "kind", "weight": "9"}], "left": "4", "to": {"place": "aurora"}}, {"lot": lot})
+        found = self.pick.choice([goods("glass", 2, weight="3"), goods("glass", 2, None)])
+        self.add("yield", t(), {"how": "given", "goods": [found], "into": [{"as": "kind", "weight": "9"}], "left": "4", "to": {"place": "aurora"}}, {"lot": lot})
         self.add("close", t(), {"into": [{"as": "kind"}]}, {"lot": lot})
+
+    def lease(self, t):
+        lot, at = self.name("permit"), {"place": self.place(), "party": "guild", "purpose": "water"}
+        self.add("begin", t(), {"as": self.pick.choice(["right", "prepaid"]), "cash": [{"place": "treasury", "amount": self.some(900)}],
+                                "life": {"in": "days", "units": "30"}}, {"lot": lot, **at})
+        self.add("wear", t(), {"units": self.some(12), "into": [{"as": "upkeep"}]}, {"lot": lot})
+        self.add("spend", t(), {"by": [{"as": "payable", "lot": self.name("bill"), "amount": self.some(60)}]}, {"lot": lot}, solid=True)
+        self.add("amend", t(), {"life": {"in": "days", "units": "15"}}, {"lot": lot})
+        self.add("wear", t(), {"units": self.some(20), "into": [{"as": "premium"}]}, {"lot": lot})
+        self.add("use", t(), {"goods": [goods("kit", 1)], "into": [{"as": "labor"}]}, at)
+        if self.pick.random() < 0.6:
+            self.add("close", t(), {"into": [{"as": "other"}]}, {"lot": lot})
 
     def tell(self, size):
         stories = [self.order, self.offer, self.parcel, self.guest, self.ship, self.trip, self.job, self.claim, self.deal, self.loan, self.doubt, self.pool, self.effort,
-                   self.swap, self.wreck, self.outfit, self.drone, self.search]
+                   self.swap, self.wreck, self.outfit, self.drone, self.search, self.lease]
         for _ in range(size):
             clock = [self.pick.randint(1, 30)]
 
