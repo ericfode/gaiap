@@ -98,12 +98,7 @@ pub fn secret(text: &str) -> R<[u8; 32]> {
 
 pub fn key(secret: &[u8; 32], text: &str) -> [u8; 32] { derived(secret, &sha256(text.as_bytes())) }
 
-pub fn salt(key: &[u8; 32], index: usize) -> [u8; 16] {
-    let long = derived(key, &(index as u32).to_be_bytes());
-    let mut out = [0u8; 16];
-    out.copy_from_slice(&long[..16]);
-    out
-}
+pub fn salt(key: &[u8; 32], index: usize) -> [u8; 32] { derived(key, &(index as u32).to_be_bytes()) }
 
 pub fn named(index: usize, moves: usize) -> String {
     if index < FIRST.len() { return FIRST[index].to_string(); }

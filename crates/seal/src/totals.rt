@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use wire::{J, R, obj, s};
 use crate::canon::{DIMS, Stage};
 use crate::check::{Checked, Row};
@@ -24,22 +24,15 @@ pub fn agree(checked: &Checked, statement: &J, print: &[u8; 32]) -> R<()> {
     for (key, own) in [("fromMs", head.from), ("toMs", head.to), ("knownByMs", head.known)] {
         if place(period, key)? as u64 != own { return Err(format!("The statement and the seal differ in {key}")); }
     }
-    let mut told: BTreeMap<(String, String), Sums> = BTreeMap::new();
-    for row in statement.at("trial")?.list()? {
-        let unit = row.at("unit")?.text()?;
-        if !checked.units.iter().any(|u| u == unit) { continue; }
-        let line = format!("{}/{}", row.at("element")?.text()?, row.at("line")?.text()?);
-        let sums = told.entry((unit.to_string(), line)).or_insert(NOTHING);
-        sums.opening += signed(row.at("opening")?)?;
-        sums.into += signed(row.at("debits")?)?;
-        sums.out += signed(row.at("credits")?)?;
+    let told = trial(statement)?;
+    if let Some((unit, _)) = told.keys().find(|key| !checked.units.contains(&key.0)) {
+        return Err(format!("{unit}: the statement shows this unit and the seal does not open it"));
     }
     let mut kept: BTreeMap<(String, String), Sums> = BTreeMap::new();
     for row in &checked.lines {
         if !checked.units.contains(&row.unit) || aside(&row.line) { continue; }
         kept.insert((row.unit.clone(), row.line.clone()), sums(row)?);
     }
-    told.retain(|_, sums| *sums != NOTHING);
     kept.retain(|_, sums| *sums != NOTHING);
     for key in told.keys().chain(kept.keys()) {
         let (a, b) = (told.get(key).copied().unwrap_or(NOTHING), kept.get(key).copied().unwrap_or(NOTHING));
@@ -51,12 +44,28 @@ pub fn agree(checked: &Checked, statement: &J, print: &[u8; 32]) -> R<()> {
     Ok(())
 }
 
+pub fn units(statement: &J) -> R<BTreeSet<String>> { Ok(trial(statement)?.into_keys().map(|key| key.0).collect()) }
+
+fn trial(statement: &J) -> R<BTreeMap<(String, String), Sums>> {
+    let mut told: BTreeMap<(String, String), Sums> = BTreeMap::new();
+    for row in statement.at("trial")?.list()? {
+        let line = format!("{}/{}", row.at("element")?.text()?, row.at("line")?.text()?);
+        let sums = told.entry((row.at("unit")?.text()?.to_string(), line)).or_insert(NOTHING);
+        sums.opening = more(sums.opening, row.at("opening")?)?;
+        sums.into = more(sums.into, row.at("debits")?)?;
+        sums.out = more(sums.out, row.at("credits")?)?;
+    }
+    told.retain(|_, sums| *sums != NOTHING);
+    Ok(told)
+}
+
 fn aside(line: &str) -> bool { line == Stage::Undated.name() || line == Stage::Later.name() }
 
-fn signed(v: &J) -> R<i128> {
+fn more(sum: i128, v: &J) -> R<i128> {
     let text = v.text()?;
-    let value = text.parse::<i64>().map_err(|_| "Expected a signed decimal string".to_string())?;
-    if value.to_string() == text { Ok(value as i128) } else { Err("Noncanonical decimal string".to_string()) }
+    let value = text.parse::<i128>().map_err(|_| "Expected a signed decimal string".to_string())?;
+    if value.to_string() != text { return Err("Noncanonical decimal string".to_string()); }
+    sum.checked_add(value).ok_or_else(|| "A sum in the statement passes 2^127".to_string())
 }
 
 fn small(value: u128) -> R<i128> { if value <= i128::MAX as u128 { Ok(value as i128) } else { Err("A sum passes 2^127".to_string()) } }

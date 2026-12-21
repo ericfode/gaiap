@@ -4,7 +4,7 @@ use crate::tree::{Node, Opened, rebuild};
 #[derive(Drop)]
 pub enum Slot {
     Shut([u8; 32]),
-    Open([u8; 16], Vec<u8>),
+    Open([u8; 32], Vec<u8>),
 }
 
 #[derive(Drop)]

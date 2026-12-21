@@ -52,7 +52,7 @@ leaves_of (one ∷ rest) = leaf_of one.moves one.evidence (kept_hashes one.field
 
 abbrev pub SlotSized : Slot → Type 0
 SlotSized (Shut hash) = length hash ≡ 32
-SlotSized (Open salt _) = length salt ≡ 16
+SlotSized (Open salt _) = length salt ≡ 32
 
 abbrev pub SlotsSized : List Slot → Type 0
 SlotsSized [] = Unit {0}
@@ -64,7 +64,7 @@ ShownSized (one ∷ rest) = SlotsSized one.slots × ShownSized rest
 
 abbrev pub Salted : List Field → Type 0
 Salted [] = Unit {0}
-Salted (field ∷ fields) = (length field.0 ≡ 16) × Salted fields
+Salted (field ∷ fields) = (length field.0 ≡ 32) × Salted fields
 
 abbrev pub Proper : List Kept → Type 0
 Proper [] = Unit {0}

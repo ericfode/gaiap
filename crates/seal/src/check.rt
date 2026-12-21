@@ -10,7 +10,7 @@ use crate::canon::{Canon, HEAD, STEP, Stage, canon, cell, chart, end, known, lin
 use crate::face::Seen;
 use crate::head::{self, Head};
 use crate::show;
-use crate::words::{hash, node, nodes, place, salt};
+use crate::words::{hash, node, nodes, place};
 
 pub struct Row {
     pub unit: String,
@@ -98,7 +98,7 @@ impl Checked {
         let nodes = self.growth.as_ref().ok_or("The seal carries no growth nodes")?;
         match grow(old.entries, now.entries, nodes) {
             Some((before, after)) if before == old.journal_root() && after == now.journal_root() => Ok(()),
-            _ => Err("The journal under the seal does not start with the journal under the prior seal".to_string()),
+            _ => Err("The journal under the seal does not start with the journal under the prior seal. Compare seal --canon of both journals".to_string()),
         }
     }
 }
@@ -131,7 +131,8 @@ fn entries(row: &J, head: &Head, j: &mut Journal, full: &mut BTreeMap<usize, Ful
         let other = if head.chart == chart() { "" } else { ". The seal was made with another chart of accounts" };
         return Err(format!("The disclosed entries are not under the seal at the stated places{other}"));
     }
-    let ids: BTreeSet<String> = seen.values().map(|one| one.id()).collect();
+    let mut ids: BTreeSet<String> = BTreeSet::new();
+    for one in seen.values() { if !ids.insert(one.id()) { return Err(format!("Two sealed entries are named {}", one.id())); } }
     for one in seen.values() {
         if let Some(first) = one.corrects() {
             if !first.is_empty() && !ids.contains(first) { return Err(format!("{} corrects {first}, which is not disclosed", one.id())); }
@@ -172,7 +173,7 @@ fn part(item: &J, at: usize) -> R<(Shown, Seen)> {
         row.only(&["salt", "value"])?;
         let value = row.at("value")?.text()?;
         if !proper(i, moves, value) { return Err(format!("Entry at {at}: {} cannot be {value}", named(i, moves))); }
-        slots.push(Slot::Open(salt(row.at("salt")?.text()?)?, value.as_bytes().to_vec()));
+        slots.push(Slot::Open(hash(row.at("salt")?.text()?)?, value.as_bytes().to_vec()));
         values.push(Some(value.to_string()));
     }
     Ok((Shown { at, moves: moves as u32, evidence: evidence as u32, slots }, Seen { place: at, moves, values }))

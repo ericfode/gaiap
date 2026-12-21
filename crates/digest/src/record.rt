@@ -1,7 +1,7 @@
 use crate::sha256::sha256;
 use crate::tree::{Node, write, write_sums};
 
-pub fn field(salt: &[u8; 16], value: &[u8]) -> [u8; 32]
+pub fn field(salt: &[u8; 32], value: &[u8]) -> [u8; 32]
     ensures { result ≡ specs.sha256 (specs.field_bytes salt.now value.now) }
     ensures only { specs.OnlyField result salt.now value.now }
 {
@@ -36,7 +36,7 @@ pub fn derived(key: &[u8; 32], part: &[u8]) -> [u8; 32]
     sha256(&input)
 }
 
-pub fn posting(salt: &[u8; 16], entry: u64, step: u32, side: u8, sums: &[u128; 5]) -> [u8; 32]
+pub fn posting(salt: &[u8; 32], entry: u64, step: u32, side: u8, sums: &[u128; 5]) -> [u8; 32]
     ensures { result ≡ specs.sha256 (specs.posting_bytes salt.now entry step side sums.now) }
     ensures only { specs.OnlyPosting result salt.now entry step side sums.now }
 {

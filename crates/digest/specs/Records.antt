@@ -37,7 +37,7 @@ HashSized (slot ∷ slots) = (length slot ≡ 32) × HashSized slots
 
 abbrev pub OnlyField : (result salt value : List ℕ) → Type 0
 OnlyField result salt value =
-    (salted other : List ℕ) → length salted ≡ 16 → result ≡ sha256 (field_bytes salted other) →
+    (salted other : List ℕ) → length salted ≡ 32 → result ≡ sha256 (field_bytes salted other) →
     Unmistaken (field_bytes salt value) (field_bytes salted other) → (salt ≡ salted) × (value ≡ other)
 
 abbrev pub OnlyEntry : List ℕ → (moves evidence : ℕ) → List (List ℕ) → Type 0
@@ -50,7 +50,7 @@ OnlyEntry result moves evidence slots =
 abbrev pub OnlyPosting : (result salt : List ℕ) → (entry step side : ℕ) → List ℕ → Type 0
 OnlyPosting result salt entry step side sums =
     (salted : List ℕ) (place move end : ℕ) (amounts : List ℕ) →
-    length salted ≡ 16 → place < 2 ^ 64 → move < 2 ^ 32 → length amounts ≡ 5 → all_fit amounts ≡ true →
+    length salted ≡ 32 → place < 2 ^ 64 → move < 2 ^ 32 → length amounts ≡ 5 → all_fit amounts ≡ true →
     result ≡ sha256 (posting_bytes salted place move end amounts) →
     Unmistaken (posting_bytes salt entry step side sums) (posting_bytes salted place move end amounts) →
     (salt ≡ salted) × (entry ≡ place) × (step ≡ move) × (side ≡ end) × (sums ≡ amounts)

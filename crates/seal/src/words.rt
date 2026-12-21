@@ -13,25 +13,13 @@ pub fn hex(bytes: &[u8]) -> String {
 }
 
 pub fn hash(text: &str) -> R<[u8; 32]> {
-    let mut out = [0u8; 32];
-    out.copy_from_slice(&decoded(text, 32)?);
-    Ok(out)
-}
-
-pub fn salt(text: &str) -> R<[u8; 16]> {
-    let mut out = [0u8; 16];
-    out.copy_from_slice(&decoded(text, 16)?);
-    Ok(out)
-}
-
-fn decoded(text: &str, size: usize) -> R<Vec<u8>> {
     let raw = text.as_bytes();
-    let wrong = || format!("Expected {} lower-case hex digits", 2 * size);
-    if raw.len() != 2 * size { return Err(wrong()); }
-    let mut out = Vec::with_capacity(size);
-    for i in 0..size {
+    let wrong = || "Expected 64 lower-case hex digits".to_string();
+    if raw.len() != 64 { return Err(wrong()); }
+    let mut out = [0u8; 32];
+    for i in 0..32 {
         match (digit(raw[2 * i]), digit(raw[2 * i + 1])) {
-            (Some(high), Some(low)) => out.push(16 * high + low),
+            (Some(high), Some(low)) => out[i] = 16 * high + low,
             _ => return Err(wrong()),
         }
     }

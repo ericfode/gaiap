@@ -20,11 +20,11 @@ const USAGE: &str = "Use one of
   seal --disclose [ENTRY]... --from JOURNAL --seal SEAL --secret FILE [--postings] [--cell CELL]... [--line LINE]...
   seal --disclose [ENTRY]... --face PARTY --from JOURNAL --seal SEAL --secret FILE [--parties]
   seal --disclose --beacon HEX --share 1/20 --confidence 19/20 --from JOURNAL --seal SEAL --secret FILE
-  seal --check FILE [--seal SEAL|HEX] [--statement FILE] [--prior SEAL] [--beacon HEX --share 1/20 --confidence 19/20]
+  seal --check FILE... [--seal SEAL|HEX] [--statement FILE] [--prior SEAL] [--beacon HEX --share 1/20 --confidence 19/20]
   seal --match A B [--within MS] [--names B_IN_A,A_IN_B]
   seal --draw SEAL --beacon HEX --share 1/20 --confidence 19/20
   seal --canon JOURNAL [ENTRY]
-  seal --hash FILE
+  seal --hash FILE...
   seal --unpack FILE.gz";
 const VALUED: [&str; 14] = ["--secret", "--statement", "--prior", "--open", "--from", "--seal", "--face", "--cell", "--line", "--beacon", "--share",
     "--confidence", "--within", "--names"];
@@ -85,8 +85,8 @@ pub fn cli(args: &[String]) -> R<String> {
         "--disclose" => page(disclose(&given)?),
         "--check" => {
             given.only(&["--seal", "--statement", "--prior", "--beacon", "--share", "--confidence"], "")?;
-            plain(1, 1)?;
-            page(verify(&given)?)
+            plain(1, usize::MAX)?;
+            page(verify_all(&given)?)
         }
         "--match" => {
             given.only(&["--within", "--names"], "")?;
@@ -107,13 +107,15 @@ pub fn cli(args: &[String]) -> R<String> {
         }
         "--hash" => {
             given.only(&[], "")?;
-            plain(1, 1)?;
-            Ok(format!("{}\n", hex(&sha256(&bytes(&given.plain[0])?))))
+            plain(1, usize::MAX)?;
+            let mut out = String::new();
+            for path in &given.plain { out.push_str(&format!("{}  {path}\n", hex(&sha256(&bytes(path)?)))); }
+            Ok(out)
         }
         "--unpack" => {
             given.only(&[], "")?;
             plain(1, 1)?;
-            String::from_utf8(unpack(&bytes(&given.plain[0])?)?).map_err(|_| format!("{} does not hold text", given.plain[0]))
+            String::from_utf8(unpack(&bytes(&given.plain[0])?)?).map_err(|_| format!("{}: not a text file", given.plain[0]))
         }
         _ => {
             given.only(&["--secret", "--statement", "--prior", "--open"], "")?;
@@ -123,12 +125,12 @@ pub fn cli(args: &[String]) -> R<String> {
     }
 }
 
-fn bytes(path: &str) -> R<Vec<u8>> { std::fs::read(path).map_err(|_| format!("Cannot read {path}")) }
+fn bytes(path: &str) -> R<Vec<u8>> { std::fs::read(path).map_err(|_| format!("{path}: cannot be read")) }
 
 fn text(path: &str) -> R<String> {
     let mut raw = bytes(path)?;
     if raw.starts_with(&[0x1f, 0x8b]) { raw = unpack(&raw).map_err(|e| format!("{path}: {e}"))?; }
-    String::from_utf8(raw).map_err(|_| format!("{path} does not hold text"))
+    String::from_utf8(raw).map_err(|_| format!("{path}: not a text file"))
 }
 
 fn checked(path: &str) -> R<Checked> { check(&text(path)?).map_err(|e| format!("{path}: {e}")) }
@@ -139,19 +141,27 @@ fn issue(given: &Given) -> R<J> {
     if j.entity != policy.entity { return Err(format!("The journal is about {} and the policy about {}", j.entity, policy.entity)); }
     let own = made(&j, &secret(&text(given.must("--secret")?)?)?, policy.period.from, policy.period.to, policy.period.known)?;
     let prior = match given.one("--prior") { None => None, Some(path) => Some(checked(path)?) };
-    let statement = match given.one("--statement") { None => None, Some(path) => Some(bytes(path)?) };
+    let mut open: BTreeSet<String> = given.many("--open").into_iter().collect();
+    let statement = match given.one("--statement") {
+        None => None,
+        Some(path) => {
+            let doc = parse(&text(path)?).map_err(|e| format!("{path}: {e}"))?;
+            open.extend(totals::units(&doc)?);
+            Some((doc, sha256(&bytes(path)?)))
+        }
+    };
     let head = Head { entity: j.entity.clone(), source: j.source.clone(), epoch: j.epoch.clone(),
         from: policy.period.from, to: policy.period.to, known: policy.period.known, entries: own.leaves.len(), postings: own.journal.sums[1] as usize,
         journal: own.journal.hash, units: own.units.len(), ledger: own.ledger.hash, chart: chart(),
-        statement: statement.as_ref().map(|raw| sha256(raw)), prior: prior.as_ref().map(|p| p.head.seal()) };
-    let doc = document(&own, &head, &given.many("--open"), prior.as_ref())?;
+        statement: statement.as_ref().map(|own| own.1), prior: prior.as_ref().map(|p| p.head.seal()) };
+    let doc = document(&own, &head, &open, prior.as_ref())?;
     let again = check(&doc.render())?;
     if let Some(old) = &prior { again.follows(old)?; }
-    if let Some(raw) = &statement { totals::agree(&again, &parse(&String::from_utf8_lossy(raw))?, &sha256(raw))?; }
+    if let Some((told, print)) = &statement { totals::agree(&again, told, print)?; }
     Ok(doc)
 }
 
-fn document(own: &Made, head: &Head, open: &[String], prior: Option<&Checked>) -> R<J> {
+fn document(own: &Made, head: &Head, open: &BTreeSet<String>, prior: Option<&Checked>) -> R<J> {
     let mut wanted: BTreeSet<&str> = open.iter().map(|x| x.as_str()).collect();
     let all = wanted.remove("all");
     let mut picks: BTreeMap<usize, Pick> = BTreeMap::new();
@@ -215,13 +225,25 @@ fn find(j: &Journal, own: &Made, id: &str) -> R<usize> {
     own.order.iter().position(|at| j.text(j.entries[*at].id) == id).ok_or_else(|| format!("The seal holds no entry {id}"))
 }
 
-fn verify(given: &Given) -> R<J> {
-    let path = &given.plain[0];
+fn verify_all(given: &Given) -> R<J> {
+    if given.plain.len() == 1 { return verify(given, &given.plain[0]); }
+    let (mut right, mut wrong) = (Vec::new(), Vec::new());
+    for path in &given.plain {
+        match verify(given, path) {
+            Ok(doc) => right.push(obj(vec![("file", s(path)), ("check", doc)])),
+            Err(e) => wrong.push(if e.starts_with(path.as_str()) { e } else { format!("{path}: {e}") }),
+        }
+    }
+    if wrong.is_empty() { return Ok(obj(vec![("format", s("gaiap-checks/1")), ("files", J::Arr(right))])); }
+    Err(format!("{} of {} files are refused\n{}", wrong.len(), given.plain.len(), wrong.join("\n")))
+}
+
+fn verify(given: &Given, path: &str) -> R<J> {
     let own = checked(path)?;
     let head = &own.head;
     if let Some(named) = given.one("--seal") {
         let wanted = match hash(named) { Ok(h) => h, Err(_) => checked(named)?.head.seal() };
-        if wanted != head.seal() { return Err(format!("{path} belongs to seal {}, not to {}", hex(&head.seal()), hex(&wanted))); }
+        if wanted != head.seal() { return Err(format!("{path}: belongs to seal {}, not to {}", hex(&head.seal()), hex(&wanted))); }
     }
     let mut done = vec!["seal"];
     if own.alone { done.push("lines"); }
@@ -246,6 +268,7 @@ fn verify(given: &Given) -> R<J> {
     }
     let mut out = vec![("format", s("gaiap-check/1")), ("checked", J::Arr(done.into_iter().map(s).collect()))];
     out.push(("seal", obj(head.show())));
+    out.push(("units", obj(vec![("sealed", count(head.units)), ("opened", J::Arr(own.units.iter().map(|x| s(x)).collect()))])));
     let rows = |list: &Vec<crate::check::Row>| -> R<J> { Ok(J::Arr(list.iter().map(totals::show).collect::<R<Vec<J>>>()?)) };
     out.extend([("lines", rows(&own.lines)?), ("cells", rows(&own.cells)?), ("entries", J::Arr(entries(&own))), ("draw", draw)]);
     Ok(obj(out))

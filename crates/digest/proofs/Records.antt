@@ -23,7 +23,7 @@ from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 pub tail_same : {x y : ℕ} {one other : List ℕ} → x ∷ one ≡ y ∷ other → (x ≡ y) × (one ≡ other)
 tail_same same = (cc, cc)
 
-field_only : (result salt value : List ℕ) → length salt ≡ 16 → result ≡ sha256 (field_bytes salt value) →
+field_only : (result salt value : List ℕ) → length salt ≡ 32 → result ≡ sha256 (field_bytes salt value) →
     OnlyField result salt value
 field_only result salt value size is salted other sized same clear =
     split_same salt salted (size ∙ sym sized) (tail_same (clear (sym is ∙ same))).1
@@ -57,7 +57,7 @@ entry_only result moves evidence slots few known sized is steps notes others sma
     entry_parts moves evidence slots steps notes others few known sized small other settled (clear (sym is ∙ same))
 
 posting_only : (result salt : List ℕ) (entry step side : ℕ) (sums : List ℕ) →
-    length salt ≡ 16 → entry < 2 ^ 64 → step < 2 ^ 32 → length sums ≡ 5 → all_fit sums ≡ true →
+    length salt ≡ 32 → entry < 2 ^ 64 → step < 2 ^ 32 → length sums ≡ 5 → all_fit sums ≡ true →
     result ≡ sha256 (posting_bytes salt entry step side sums) → OnlyPosting result salt entry step side sums
 posting_only result salt entry step side sums size fits small five fit is
         salted place move end amounts sized placed moved five_too fit_too same clear =

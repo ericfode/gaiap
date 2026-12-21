@@ -103,7 +103,7 @@ class Entry:
 
 
 def salt(key, index):
-    return sha(b"\x03" + key + number(index, 4))[:16]
+    return sha(b"\x03" + key + number(index, 4))
 
 
 def field(own, value):
@@ -261,13 +261,14 @@ class Book:
     def posting(self, place, step, side):
         return posting(self.entries[place], self.keys[place], place, step, side, self.stages[place])
 
+    def listing(self):
+        return [(place, step, side) for place, entry in enumerate(self.entries) for step in range(len(entry.moves)) for side in (0, 1)]
+
     def gather(self):
         held = {}
-        for place, entry in enumerate(self.entries):
-            for step in range(len(entry.moves)):
-                for side in (0, 1):
-                    unit, line, cell = self.path(place, step, side)
-                    held.setdefault(unit, {}).setdefault(line, {}).setdefault(cell, []).append((self.posting(place, step, side), place, step, side))
+        for place, step, side in self.listing():
+            unit, line, cell = self.path(place, step, side)
+            held.setdefault(unit, {}).setdefault(line, {}).setdefault(cell, []).append((self.posting(place, step, side), place, step, side))
         return [Group(UNIT, unit, [Group(LINE, line, [Group(CELL, cell, posts) for cell, posts in sorted(cells.items(), key=lambda x: x[0].encode())])
                 for line, cells in sorted(lines.items())]) for unit, lines in sorted(held.items())]
 
@@ -471,7 +472,7 @@ def check(document):
                 shown[at] = (entry, digits(item["key"], 32))
                 opened.append((at, leaf(*shown[at])))
             else:
-                hashes = [digits(x, 32) if isinstance(x, str) else field(digits(x["salt"], 16), x["value"]) for x in item["slots"]]
+                hashes = [digits(x, 32) if isinstance(x, str) else field(digits(x["salt"], 32), x["value"]) for x in item["slots"]]
                 need(len(hashes) == HEAD + STEP * int(item["moves"]) + int(item["evidence"]), "Slots do not fit")
                 opened.append((at, entry_leaf(int(item["moves"]), int(item["evidence"]), hashes)))
         whole = rebuild(int(head["entries"]), opened, [read_node(x) for x in document["journal"]["shut"]])
