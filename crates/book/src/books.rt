@@ -82,6 +82,7 @@ pub struct Books {
     pub at: Dims,
     pub basis: Basis,
     pub strict: bool,
+    pub looped: bool,
     pub steps: Vec<Step>,
     pub saved: Vec<Old>,
     pub cr: Sym,
@@ -116,7 +117,7 @@ impl Books {
     pub fn new(mut j: Journal, scope: Pools, asked: BTreeSet<Sym>) -> Books {
         let cr = j.names.intern("cr");
         Books {
-            j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, steps: Vec::new(), saved: Vec::new(), cr,
+            j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, steps: Vec::new(), saved: Vec::new(), cr,
             watched: BTreeSet::new(), asked, gone: BTreeMap::new(), sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(),
         }
     }
@@ -187,6 +188,7 @@ impl Books {
 
     pub fn step(&mut self, amount: u64, from: u32, to: u32, basis: Basis, gap: Sym) {
         if amount == 0 || from == to { return; }
+        let basis = if self.looped && basis == Basis::Allocated { Basis::Estimated } else { basis };
         let gap = if self.loose(from) || self.loose(to) { gap.or(self.id) } else { NONE };
         let found = !gap.is_none() && (gap == self.id) == self.loose(from);
         self.shift(amount as i128, &Step { amount, from, to, basis, gap, found });

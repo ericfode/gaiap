@@ -50,6 +50,18 @@
   "cr expense:goods place=aurora item=water party=vega": "4000",
   "cr revenue:goods place=aurora item=water party=vega": "-6000"
  },
+ "201-uncertain": {
+  "count memo:contra lot=sale": "-1",
+  "count memo:open:uncertain place=aurora lot=sale purpose=trade party=vega": "1",
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:stock place=aurora item=water": "10000",
+  "cr equity:opening": "-20000"
+ },
+ "202-no-time": {
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:stock place=aurora item=water": "10000",
+  "cr equity:opening": "-20000"
+ },
  "203-explained-in-part": {
   "cr asset:cash place=treasury": "20000",
   "cr equity:opening": "-11000",
@@ -219,6 +231,13 @@
   "cr asset:stock place=borealis item=glass": "6800",
   "cr equity:opening": "-16000"
  },
+ "308-both-ways": {
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:stock place=aurora item=water": "60160",
+  "cr asset:stock place=borealis item=water": "40640",
+  "cr equity:opening": "-111100",
+  "cr expense:freight place=borealis lot=haul-2 purpose=haul": "300"
+ },
  "309-wreck": {
   "cr asset:cash place=treasury": "16000",
   "cr asset:stock place=borealis item=crate": "1200",
@@ -296,5 +315,26 @@
   "cr asset:stock place=foundry item=ore lot=job-1": "2500",
   "cr equity:opening": "-17000",
   "cr expense:waste place=foundry lot=job-1 purpose=refining": "4500"
+ },
+ "804-unknown-party": {
+  "cr asset:cash place=treasury": "19000",
+  "cr asset:stock place=aurora item=water": "1000",
+  "cr equity:opening": "-20000",
+  "cr expense:goods place=aurora item=water purpose=trade party=stranger": "9000",
+  "cr revenue:goods place=aurora item=water purpose=trade party=stranger": "-9000"
+ },
+ "804-no-purpose": {
+  "cr asset:cash place=treasury": "9200",
+  "cr equity:opening": "-20000",
+  "cr expense:upkeep": "1100",
+  "cr expense:upkeep purpose=haul": "2000",
+  "cr expense:upkeep purpose=search": "3500",
+  "cr expense:upkeep purpose=trade": "4200"
+ },
+ "804-open-receipt": {
+  "cr asset:cash place=treasury": "15200",
+  "cr equity:opening": "-10000",
+  "cr equity:unidentified place=treasury": "-500",
+  "cr revenue:service:guest place=aurora purpose=guest-water party=guests": "-4700"
  }
 }

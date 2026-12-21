@@ -56,31 +56,48 @@ pub fn run(books: Books, events: &[Event]) -> R<Books> {
 impl<'a> Fold<'a> {
     fn batch(&mut self, new: &[usize], now: u64) -> R<()> {
         let mut since = u64::MAX;
+        let mut timeless = BTreeMap::new();
         for i in new {
             let e = &self.events[*i];
-            since = since.min(e.effective);
+            let mut chain = self.chains.len();
             if e.corrects.is_none() {
-                self.owner.insert(e.id, self.chains.len());
-                self.times.entry(e.effective).or_insert_with(Vec::new).push(self.chains.len());
+                if let Some(time) = e.effective { self.times.entry(time).or_insert_with(Vec::new).push(chain); }
                 self.chains.push(Chain { event: *i, fresh: true, booked: Vec::new(), at: NOWHERE, entry: NONE, revision: 0 });
             } else {
-                let chain = self.owner.get(&e.corrects).copied().ok_or_else(|| "The corrected event is missing".to_string())?;
-                self.owner.insert(e.id, chain);
+                chain = self.owner.get(&e.corrects).copied().ok_or_else(|| "The corrected event is missing".to_string())?;
                 self.chains[chain].event = *i;
                 self.chains[chain].fresh = true;
+            }
+            self.owner.insert(e.id, chain);
+            match e.effective {
+                Some(time) => since = since.min(time),
+                None => { timeless.insert(self.books.j.text(e.root).to_string(), chain); }
             }
         }
         let known = self.rewind(since);
         let first = self.applied.len();
         let times: Vec<u64> = self.times.range(since..).map(|(time, _)| *time).collect();
         for time in times { self.instant(time)?; }
-        self.publish(first, known, new, now)
+        self.publish(first, known, new, now)?;
+        for chain in timeless.values() { self.aside(*chain)?; }
+        Ok(())
+    }
+
+    fn aside(&mut self, chain: usize) -> R<()> {
+        let e = self.event(chain);
+        self.attempt(chain, false, false).map_err(|why| format!("{}: {why}", self.books.j.text(e.id)))?;
+        self.books.watched.clear();
+        if let Some(last) = self.applied.pop() {
+            self.books.undo(&last.steps, &last.saved);
+            self.issue.entry(&mut self.books.j, e, &mut self.chains[chain], last.at, last.steps)?;
+        }
+        Ok(())
     }
 
     fn rewind(&mut self, since: u64) -> Vec<usize> {
         let mut known = Vec::new();
         while let Some(last) = self.applied.last() {
-            if self.events[self.chains[last.chain].event].effective < since { break; }
+            if self.event(last.chain).effective.unwrap_or(0) < since { break; }
             if let Some(last) = self.applied.pop() {
                 self.books.undo(&last.steps, &last.saved);
                 known.push(last.chain);
@@ -127,8 +144,8 @@ impl<'a> Fold<'a> {
 
     fn alone(&mut self, chain: usize) {
         self.held.remove(&chain);
-        if self.attempt(chain, true).is_ok() { return; }
-        if let Err(why) = self.attempt(chain, false) { self.held.insert(chain, why); }
+        if self.attempt(chain, true, false).is_ok() { return; }
+        if let Err(why) = self.attempt(chain, false, false) { self.held.insert(chain, why); }
     }
 
     fn together(&mut self, group: Vec<usize>) {
@@ -140,27 +157,28 @@ impl<'a> Fold<'a> {
         loop {
             let now = match queue.next() { Some(i) => vec![i], None => if moved && queue.retry() { moved = false; continue; } else { queue.circle() } };
             for i in &now {
-                if self.attempt(queue.chains[*i], true).is_ok() { queue.done(*i); moved = true; } else { queue.defer(*i); }
+                if self.attempt(queue.chains[*i], true, queue.looped.contains(i)).is_ok() { queue.done(*i); moved = true; } else { queue.defer(*i); }
             }
             if !now.is_empty() { continue; }
             let short = queue.deferred();
             if short.is_empty() { return; }
-            if let Some(i) = short.iter().copied().find(|i| self.attempt(queue.chains[*i], false).is_ok()) {
+            if let Some(i) = short.iter().copied().find(|i| self.attempt(queue.chains[*i], false, queue.looped.contains(i)).is_ok()) {
                 queue.done(i);
                 moved = true;
                 continue;
             }
             for i in short {
-                if let Err(why) = self.attempt(queue.chains[i], false) { self.held.insert(queue.chains[i], why); }
+                if let Err(why) = self.attempt(queue.chains[i], false, false) { self.held.insert(queue.chains[i], why); }
                 queue.done(i);
             }
         }
     }
 
-    fn attempt(&mut self, chain: usize, strict: bool) -> R<()> {
+    fn attempt(&mut self, chain: usize, strict: bool, looped: bool) -> R<()> {
         let e = self.event(chain);
         let basis = e.deed.basis.unwrap_or(if e.evidence.is_empty() { Basis::Asserted } else { Basis::Observed });
         self.books.start(e.root, e.at, basis, strict);
+        self.books.looped = looped;
         let done = act(&mut self.books, e);
         let steps = std::mem::take(&mut self.books.steps);
         let saved = std::mem::take(&mut self.books.saved);
@@ -173,7 +191,7 @@ impl<'a> Fold<'a> {
     }
 
     fn publish(&mut self, first: usize, known: Vec<usize>, new: &[usize], now: u64) -> R<()> {
-        self.issue.open(new.first().map(|i| self.events[*i].id).unwrap_or(NONE), now);
+        self.issue.open(new.iter().map(|i| &self.events[*i]).find(|e| e.effective.is_some()).map(|e| e.id).unwrap_or(NONE), now);
         let mut done: BTreeMap<usize, bool> = BTreeMap::new();
         for at in first..self.applied.len() {
             let chain = self.applied[at].chain;
@@ -199,6 +217,7 @@ impl<'a> Fold<'a> {
 }
 
 fn act(b: &mut Books, e: &Event) -> R<()> {
+    if e.deed.doubt { return facts::doubt(b, e.root); }
     match KINDS[e.kind].name {
         "open" => trade::open(b, e)?,
         "begin" => making::begin(b, e)?,

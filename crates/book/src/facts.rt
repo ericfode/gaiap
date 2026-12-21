@@ -73,6 +73,14 @@ pub fn record(b: &mut Books, e: &Event) -> R<()> {
     Ok(())
 }
 
+pub fn doubt(b: &mut Books, event: Sym) -> R<()> {
+    let at = Dims { lot: event, ..b.at };
+    let count = b.j.names.intern("count");
+    let (contra, open) = (b.cell(count, "memo:contra", at)?, b.cell(count, "memo:open:uncertain", at)?);
+    b.note(1, contra, open);
+    Ok(())
+}
+
 fn asset(b: &Books, g: &Goods) -> Option<Sym> {
     match b.lot(g.own.lot) { Some(lot) if lot.shell == PLANT && lot.at.item == g.item => Some(g.own.lot), _ => None }
 }

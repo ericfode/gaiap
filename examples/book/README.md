@@ -33,6 +33,8 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 103.2 | Two units cost 5 centi-cr and leave one after the other | 3 leave first, then 2 | [103-two-units](cases/103-two-units.ndjson) |
 | 105 | 100 cr reach the treasury from five sources | Revenue 52, support 5, debt 20, own transfer 15, unexplained 8 | [105-hundred-credits](cases/105-hundred-credits.ndjson) |
 | 106 | Four units that cost 10 cr each are sold at 15 cr with a fee of 2 cr | Profit 60 − 40 − 2 = 18 cr, cash +58 | [106-sale](cases/106-sale.ndjson) |
+| 201 | The server does not say whether Vega bought 4 water for 60 cr | Nothing booked, one open line until a record settles it | [201-uncertain](cases/201-uncertain.ndjson) |
+| 202 | A receipt says that Vega paid 60 cr for 4 water. It does not say when | An entry without a time, listed and in no total | [202-no-time](cases/202-no-time.ndjson) |
 | 203 | On day 2 the treasury is 100 cr too high. On day 5 a sale of 62 cr from day 2 turns up | 62 cr of sales on day 2, 100 − 62 = 38 cr still open | [203-explained-in-part](cases/203-explained-in-part.ndjson) |
 | 203 | The treasury rises 100 cr and later falls 100 cr, without explanation | Net 0, and two open lines: 100 + 100 = 200 cr | [203-up-and-down](cases/203-up-and-down.ndjson) |
 | 203 | The books hold 3 ore and 5 are sold for 10 cr | 2 ore found, unpriced, at that moment. The sale goes on | [203-shortage](cases/203-shortage.ndjson) |
@@ -58,6 +60,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 307 | One price of 840 cr buys a facility, a stock and a ship worth 500, 100 and 100 cr | 840 × 5 ÷ 7 = 600, then 120 and 120 | [307-station-bought](cases/307-station-bought.ndjson) |
 | 308 | A lot that cost 60 cr goes to Vega for 90 cr. Kestrel carries it for 8 cr | Profit 90 − 60 − 8 = 22, no second sale at payment | [308-freight-to-a-buyer](cases/308-freight-to-a-buyer.ndjson) |
 | 308 | The same lot goes to an own station | The goods cost 60 + 8 = 68, no profit | [308-freight-inside](cases/308-freight-inside.ndjson) |
+| 308 | 50 water go to Borealis for 8 cr of fuel. In the same period 10 come back for 3 cr | The smaller way is freight: 3. The 50 cost 500 + 8 = 508 | [308-both-ways](cases/308-both-ways.ndjson) |
 | 309 | `pilot-2` loses a ship of 80 cr with 10 crates of 30 cr. Insurance pays 60 cr. `pilot-1` picks up 4 crates | Loss 110. Recoveries 60 + 30 × 4 ÷ 10 = 72 | [309-wreck](cases/309-wreck.ndjson) |
 | 310 | Lantern lends Vega 100 cr for 10 days at 10 cr of interest. 4 days pass | Claim 100, interest 10 × 4 ÷ 10 = 4 | [310-loan](cases/310-loan.ndjson) |
 | 311 | Property tax of 14 cr for a week, 3 of its 7 days in the period | 14 × 3 ÷ 7 = 6 owed | [311-property-tax](cases/311-property-tax.ndjson) |
@@ -69,6 +72,9 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 316 | Kestrel's side: three packages covered for 100 and 200 cr and not at all | At the worst 110 + 220 + 500 = 830 | [316-packages-in-custody](cases/316-packages-in-custody.ndjson) |
 | 317 | 10 units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 cr | Sales 0, other cost 210 − 200 = 10, stock 100 | [317-round-trip](cases/317-round-trip.ndjson) |
 | 318 | A job took in 70 cr nine days ago. Cancelling would return goods of 25 cr | Carry 25, waste 70 − 25 = 45 | [318-stuck-job](cases/318-stuck-job.ndjson) |
+| 804 | Somebody nobody classified buys 9 water for 90 cr | Sales 90, the buyer named as `stranger`, which the policy does not know | [804-unknown-party](cases/804-unknown-party.ndjson) |
+| 804 | Upkeep of 108 cr, and nobody knows what 11 cr of it were for | 42 + 35 + 20 = 97 by purpose, 11 without one | [804-no-purpose](cases/804-no-purpose.ndjson) |
+| 804 | Of 52 cr that came in, 5 cr have no explanation | Services 47, unexplained 5, never revenue 52 | [804-open-receipt](cases/804-open-receipt.ndjson) |
 
 ## Event finder
 

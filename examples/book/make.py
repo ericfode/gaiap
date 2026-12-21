@@ -35,7 +35,7 @@ def written(rows, prefix):
         known = own.get("known", time)
         out.append({
             "format": "gaiap-event/1", "entity": "lantern", "source": "books", "epoch": "s1", "id": own.get("id", f"{prefix}{number}"), "kind": kind,
-            "effectiveMs": str(time), "observedMs": str(known), "admittedMs": str(known), "revision": own.get("revision", 1), "corrects": own.get("corrects"),
+            "effectiveMs": None if own.get("timeless") else str(time), "observedMs": str(known), "admittedMs": str(known), "revision": own.get("revision", 1), "corrects": own.get("corrects"),
             "evidence": [] if own.get("asserted") else [f"receipt-{own.get('id', prefix + str(number))}"], "at": at, "data": data})
     return out
 

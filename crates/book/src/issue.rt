@@ -67,7 +67,7 @@ impl Issue {
         for step in steps { self.moves(j, id, step, &mut moves); }
         let kind = j.names.intern(KINDS[e.kind].name);
         let kind = match j.find(chain.entry) { Some(old) => old.kind, None => kind };
-        j.add(Entry { id, kind, effective: Some(e.effective), observed: e.observed, admitted: Some(self.now), revision,
+        j.add(Entry { id, kind, effective: e.effective, observed: e.observed, admitted: Some(self.now), revision,
             corrects: chain.entry, evidence, at, moves })?;
         chain.entry = id;
         chain.revision = revision;

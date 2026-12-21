@@ -31,6 +31,7 @@ pub struct Queue {
     ready: BTreeSet<usize>,
     short: BTreeSet<usize>,
     blocked: BTreeSet<usize>,
+    pub looped: BTreeSet<usize>,
 }
 
 struct Berth {
@@ -53,7 +54,7 @@ impl Queue {
             }
             for well in &tie.draws { drawers.entry(*well).or_insert_with(Vec::new).push(i); }
         }
-        let mut queue = Queue { chains, ties, pending, feeders, drawers, ready: BTreeSet::new(), short: BTreeSet::new(), blocked: BTreeSet::new() };
+        let mut queue = Queue { chains, ties, pending, feeders, drawers, ready: BTreeSet::new(), short: BTreeSet::new(), blocked: BTreeSet::new(), looped: BTreeSet::new() };
         for i in 0..queue.chains.len() {
             if queue.waits(i, false) { queue.blocked.insert(i); } else { queue.ready.insert(i); }
         }
@@ -103,6 +104,7 @@ impl Queue {
     }
 
     fn untie(&mut self, circle: BTreeSet<usize>) -> Vec<usize> {
+        self.looped.extend(circle.iter().copied());
         let free: Vec<usize> = circle.iter().copied().filter(|i| !self.waits(*i, true)).collect();
         let chosen = if free.is_empty() { circle.into_iter().collect() } else { free };
         for i in &chosen { self.blocked.remove(i); }
@@ -162,6 +164,7 @@ impl<'a> Moment<'a> {
         let (kind, d) = (KINDS[e.kind].name, &e.deed);
         let place = if e.at.place.is_none() { self.berth(e.at.lot).0 } else { e.at.place };
         let mut tie = Ties { feeds: vec![Well::Event(e.root)], draws: Vec::new() };
+        if d.doubt { return tie; }
         let ends = kind == "close" || kind == "yield" && d.last;
         if kind == "begin" { tie.opens(e.at.lot); } else if ends { tie.ends(e.at.lot); } else { tie.needs(e.at.lot); }
         if kind == "amend" { tie.amends(e.at.lot); }

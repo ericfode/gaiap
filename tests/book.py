@@ -33,8 +33,9 @@ def event(identity, kind, time, data, at=None, seen=None, known=None, evidence=T
     seen = time if seen is None else seen
     known = seen if known is None else known
     proof = [f"receipt-{identity}"] if evidence is True else list(evidence or [])
+    clock = lambda moment: None if moment is None else str(moment)
     return {"format": "gaiap-event/1", "entity": "lantern", "source": "books", "epoch": "s1", "id": identity, "kind": kind,
-            "effectiveMs": str(time), "observedMs": str(seen), "admittedMs": str(known), "revision": revision,
+            "effectiveMs": clock(time), "observedMs": clock(seen), "admittedMs": clock(known), "revision": revision,
             "corrects": corrects, "evidence": proof, "at": at or {}, "data": data}
 
 
@@ -57,7 +58,7 @@ def cell(entry, end):
 
 def balances(entries, units=None):
     total = defaultdict(int)
-    for entry in entries:
+    for entry in dated(entries):
         for move in entry["moves"]:
             amount = int(move["amount"])
             total[f"{move['unit']} {cell(entry, move['from'])}"] -= amount
@@ -65,9 +66,13 @@ def balances(entries, units=None):
     return {key: value for key, value in total.items() if value and (units is None or key.split(" ")[0] in units)}
 
 
+def dated(entries):
+    return [entry for entry in entries if entry["effectiveMs"] is not None]
+
+
 def open_items(entries):
     size, used, side = {}, defaultdict(int), {}
-    for entry in entries:
+    for entry in dated(entries):
         for index, move in enumerate(entry["moves"]):
             ends = [move["from"]["account"], move["to"]["account"]]
             if "equity:unidentified" not in ends:
@@ -1127,6 +1132,57 @@ class Time(Case):
         self.assertEqual({key: value for key, value in balances(self.book(named), ["cr"]).items() if "stock" in key},
                          {"cr asset:stock aurora ore": 1333, "cr asset:stock borealis ore": 1000 + 667})
 
+    def test_costs_that_rest_on_the_order_of_a_circle_are_marked_as_estimated(self):
+        stock = event("s", "buy", 1, {"goods": [goods("ore", 10, 1000, place="aurora"), goods("ore", 10, 2000, place="borealis")], "by": [CASH]})
+        there = event("a", "move", 5, {"goods": [goods("ore", 5)], "from": {"place": "aurora"}, "to": {"place": "borealis"}})
+        back = event("b", "move", 5, {"goods": [goods("ore", 5)], "from": {"place": "borealis"}, "to": {"place": "aurora"}})
+        sold = event("c", "sell", 5, {"goods": [goods("ore", 1, 900)], "by": [CASH]}, {"place": "aurora"})
+        cost = lambda rows: {(e["id"], m["basis"]) for e in self.book(rows) for m in e["moves"] if m["from"]["account"] == "asset:stock"}
+        self.assertEqual(cost([START, stock, there, back, sold]), {("a", "estimated"), ("b", "estimated"), ("c", "allocated")})
+        self.assertEqual(cost([START, stock, there, {**back, "effectiveMs": "6", "observedMs": "6", "admittedMs": "6"}]), {("a", "allocated"), ("b", "allocated")})
+
+    def test_an_event_without_a_time_is_listed_and_counts_nowhere(self):
+        sale = {"goods": [goods("water", 4, 600)], "by": [CASH]}
+        rows = [
+            START, event("b", "buy", 1, {"goods": [goods("water", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
+            event("lost", "sell", None, sale, {"place": "aurora", "party": "vega"}, known=5),
+            event("c", "buy", 3, {"goods": [goods("water", 10, 3000)], "by": [CASH]}, {"place": "aurora"}, known=8),
+            event("gone", "void", None, {}, known=9, revision=2, corrects="lost"),
+            event("sale", "sell", 4, sale, {"place": "aurora", "party": "vega"}, known=9)]
+        entries = self.book(rows[:4])
+        self.assertEqual([e["id"] for e in entries], ["start", "b", "lost", "c"])
+        self.assertEqual((entries[2]["effectiveMs"], entries[2]["observedMs"], entries[2]["admittedMs"]), (None, None, "5"))
+        self.assertEqual({(m["unit"], m["amount"], cell(entries[2], m["from"]), cell(entries[2], m["to"])) for m in entries[2]["moves"]}, {
+            ("cr", "600", "revenue:goods aurora water vega", "asset:cash treasury"), ("cr", "400", "asset:stock aurora water", "expense:goods aurora water vega"),
+            ("item:water", "4", "held:free aurora", "out:sold aurora vega")})
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 96000, "cr asset:stock aurora water": 4000})
+        entries = self.book(rows)
+        self.assertEqual([(e["id"], e["corrects"], e["effectiveMs"]) for e in entries[4:]], [("sale", None, "4"), ("gone", "lost", None)])
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 96600, "cr asset:stock aurora water": 3200,
+                              "cr expense:goods aurora water vega": 800, "cr revenue:goods aurora water vega": -600})
+        undone = [{**e, "effectiveMs": "0"} for e in entries if e["effectiveMs"] is None]
+        self.assertEqual(balances(undone), {})
+        first = self.raw(rows[:3])
+        self.assertEqual(first + self.raw(rows, prior=first), self.raw(rows))
+
+    def test_an_uncertain_result_books_nothing_until_it_is_settled(self):
+        at, sale = {"place": "aurora", "party": "vega", "purpose": "trade"}, {"goods": [goods("water", 4, 600)], "by": [CASH]}
+        rows = [
+            START, event("b", "buy", 1, {"goods": [goods("water", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
+            event("s", "sell", 5, {**sale, "basis": "uncertain"}, at),
+            event("n", "count", 6, {"goods": [goods("water", 6)]}, {"place": "aurora"})]
+        entries = self.book(rows)
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99000, "cr asset:stock aurora water": 600,
+                              "cr equity:unidentified aurora water": 400})
+        self.assertEqual(balances(entries)["count memo:open:uncertain aurora s trade vega"], 1)
+        settled = self.book(rows + [event("yes", "sell", 5, sale, at, known=20, revision=2, corrects="s")])
+        self.expect(settled, {"cr equity:opening": -100000, "cr asset:cash treasury": 99600, "cr asset:stock aurora water": 600,
+                              "cr expense:goods aurora water trade vega": 400, "cr revenue:goods aurora water trade vega": -600})
+        denied = self.book(rows + [event("no", "void", 5, {}, known=20, revision=2, corrects="s")])
+        self.assertEqual({key: value for key, value in balances(denied).items() if "uncertain" in key}, {})
+        self.assertEqual(open_items(denied), {"n:0": ("missing", 400)})
+        self.assertEqual(open_items(settled), {})
+
     def test_a_circle_does_not_invent_a_shortage(self):
         rows = [
             event("o", "open", 0, {"goods": [goods("ore", 5, 500, place="aurora")]}),
@@ -1328,6 +1384,11 @@ class Refused(Case):
             "seen before it happened": (self.spend(seen=4, known=9), "Impossible clocks"),
             "known before it was seen": (self.spend(seen=9, known=8), "Impossible clocks"),
             "reserved identity": ({**self.spend(), "id": "x/r2"}, "cannot end like a generated correction"),
+            "a count without a time": (event("x", "count", None, {"cash": [{"place": "treasury", "amount": "5"}]}, known=5), "A count event needs the time it happened"),
+            "a beginning without a time": (event("x", "begin", None, {"as": "job"}, {"lot": "job-1"}, known=5), "A begin event needs the time it happened"),
+            "an explanation without a time": (event("x", "earn", None, {"services": [{"as": "berth"}], "by": [{"as": "gap", "of": "start", "place": "treasury", "amount": "5"}]}, known=5),
+                                              "An event without a time explains nothing"),
+            "about nothing that is there": (event("x", "spend", None, {"by": [{**CASH, "amount": "5"}], "into": [{"to": "job-9"}]}, known=5), "x: job-9 has not begun"),
             "other entity": (other, "Mixed scope"),
             "other version": (old, "Unknown event version")})
         self.refuse("", "No events")
@@ -1565,6 +1626,7 @@ class Schema(Case):
             self.assertEqual((shape.get("required", []), set(shape["properties"])), (needs, {*needs, *takes, "note", "basis"}), name)
             rule = next(rule["then"] for rule in SCHEMA["allOf"] if rule["if"]["properties"]["kind"]["const"] == name)
             self.assertEqual("at" in rule.get("required", []), about == "true", name)
+            self.assertEqual("effectiveMs" in rule["properties"], name in re.findall(r'"(\w+)"', re.search(r"const TIMED: .*? = \[(.*?)\];", WORDS)[1]), name)
         body = lambda name: re.search(rf"const {name}: .*?= \[(.*?)\];", WORDS, re.S)[1]
         table = lambda name: re.findall(r'\("(\w+)", "', body(name))
         words = lambda name: re.match(r"\^\((.*?)\)", SCHEMA["$defs"][name]["properties"]["as"]["pattern"])[1].split("|")
@@ -1598,7 +1660,7 @@ class Examples(Case):
 
     def named(self, entries):
         total = defaultdict(int)
-        for entry in entries:
+        for entry in dated(entries):
             for move in entry["moves"]:
                 for sign, end in ((-1, move["from"]), (1, move["to"])):
                     dims = {**entry["at"], **{key: value for key, value in end.items() if key != "account"}}
@@ -1932,9 +1994,12 @@ def world(pick, size):
                               {"lot": lot}, known=end + pick.randint(0, 40)))
             kind, at = "begin", {"lot": lot, "place": "foundry"}
             data = {"as": "job", "goods": [goods(item, units)], "from": {"place": place}}
+        if kind in ("buy", "sell", "spend"):
+            haze = pick.random()
+            time, data = None if haze < 0.05 else time, {**data, "basis": "uncertain"} if haze > 0.9 else data
         rows.append(event(name, kind, time, data, at if kind != "gap" or "goods" in data else {}, known=known))
         if kind in ("buy", "sell", "spend") and pick.random() < 0.3:
-            text = json.dumps(data).replace(f'"{amount}"', f'"{pick.randint(1, 3000)}"')
+            text = json.dumps({key: value for key, value in data.items() if key != "basis"}).replace(f'"{amount}"', f'"{pick.randint(1, 3000)}"')
             void = pick.random() < 0.3
             rows.append(event(name + "v", "void" if void else kind, time, {} if void else json.loads(text), {} if void else at,
                               known=known + pick.randint(0, 50), revision=2, corrects=name))
@@ -2135,9 +2200,19 @@ class Bazaar:
         if self.pick.random() < 0.6:
             self.add("close", t(), {"into": [{"as": "other"}]}, {"lot": lot})
 
+    def haze(self, t):
+        for time in (None, t()):
+            known, sale = t() + 60, {"goods": [goods("ore", self.pick.randint(1, 30), 500)], "by": [CASH]}
+            row = event(self.name("maybe"), "sell", time, {**sale, "basis": "asserted" if time is None else "uncertain"}, {"place": self.place()}, known=known)
+            self.rows.append(row)
+            if self.pick.random() < 0.6:
+                later = {"revision": 2, "corrects": row["id"], "known": known + self.pick.randint(0, 30)}
+                sure = self.pick.random() < 0.5
+                self.rows.append(event(row["id"] + "b", "sell" if sure else "void", time, sale if sure else {}, row["at"], **later))
+
     def tell(self, size):
         stories = [self.order, self.offer, self.parcel, self.guest, self.ship, self.trip, self.job, self.claim, self.deal, self.loan, self.doubt, self.pool, self.effort,
-                   self.swap, self.wreck, self.outfit, self.drone, self.search, self.lease]
+                   self.swap, self.wreck, self.outfit, self.drone, self.search, self.lease, self.haze]
         for _ in range(size):
             clock = [self.pick.randint(1, 30)]
 
@@ -2150,7 +2225,8 @@ class Bazaar:
 
 def standing(rows):
     replaced = {row["corrects"] for row in rows}
-    return [row for row in rows if row["id"] not in replaced and row["kind"] != "void"]
+    sure = lambda row: row["effectiveMs"] is not None and row["data"].get("basis") != "uncertain"
+    return [row for row in rows if row["id"] not in replaced and row["kind"] != "void" and sure(row)]
 
 
 def gross(entries):

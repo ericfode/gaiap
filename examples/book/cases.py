@@ -65,6 +65,17 @@ case("106", "106-sale", "Four units that cost 10 cr each are sold at 15 cr with 
      start(goods=[good("water", 10, 100_00, **AURORA)]),
      ("sell", {"goods": [good("water", 4, 60_00)], "charges": [line("fee", 2_00)], "by": [cash()]}, {**AURORA, "party": "vega"}))
 
+case("201", "201-uncertain", "The server does not say whether Vega bought 4 water for 60 cr", "Nothing booked, one open line until a record settles it",
+     {"cr equity:opening": -200_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=aurora item=water": 100_00,
+      "count memo:open:uncertain place=aurora lot=sale purpose=trade party=vega": 1, "count memo:contra lot=sale": -1},
+     start(goods=[good("water", 10, 100_00, **AURORA)]),
+     ("sell", {"goods": [good("water", 4, 60_00)], "by": [cash()], "basis": "uncertain"}, {**AURORA, "purpose": "trade", "party": "vega"}, {"id": "sale"}))
+
+case("202", "202-no-time", "A receipt says that Vega paid 60 cr for 4 water. It does not say when", "An entry without a time, listed and in no total",
+     {"cr equity:opening": -200_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=aurora item=water": 100_00},
+     start(goods=[good("water", 10, 100_00, **AURORA)]),
+     ("sell", {"goods": [good("water", 4, 60_00)], "by": [cash()]}, {**AURORA, "purpose": "trade", "party": "vega"}, {"timeless": True}))
+
 case("203", "203-explained-in-part", "On day 2 the treasury is 100 cr too high. On day 5 a sale of 62 cr from day 2 turns up", "62 cr of sales on day 2, 100 − 62 = 38 cr still open",
      {"cr equity:opening": -110_00, "cr asset:cash place=treasury": 200_00, "cr equity:unidentified place=treasury": -38_00,
       "cr revenue:goods place=aurora item=water party=vega": -62_00, "cr expense:goods place=aurora item=water party=vega": 10_00},
@@ -230,6 +241,17 @@ case("308", "308-freight-inside", "The same lot goes to an own station", "The go
      ("spend", {"by": [line("escrow", 8_00)], "into": [into("crate-1", "freight")]}, {"lot": "crate-1"}),
      ("yield", {"goods": [good("glass", 5)], "to": {"place": "borealis"}, "final": True}, {"lot": "crate-1"}))
 
+case("308", "308-both-ways", "50 water go to Borealis for 8 cr of fuel. In the same period 10 come back for 3 cr", "The smaller way is freight: 3. The 50 cost 500 + 8 = 508",
+     {"cr equity:opening": -1111_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=aurora item=water": 601_60,
+      "cr asset:stock place=borealis item=water": 406_40, "cr expense:freight place=borealis lot=haul-2 purpose=haul": 3_00},
+     start(goods=[good("water", 100, 1000_00, **AURORA), good("fuel", 8, 8_00, **AURORA), good("fuel", 3, 3_00, place="borealis")]),
+     ("begin", {"as": "run", "goods": [good("water", 50)], "from": AURORA}, {**AURORA, "lot": "haul-1", "purpose": "haul"}),
+     ("use", {"goods": [good("fuel", 8)], "from": AURORA}, {"lot": "haul-1"}),
+     ("yield", {"how": "landed", "goods": [good("water", 50)], "to": {"place": "borealis"}, "final": True}, {"lot": "haul-1"}),
+     ("begin", {"as": "run", "goods": [good("water", 10)], "from": {"place": "borealis"}}, {"place": "borealis", "lot": "haul-2", "purpose": "haul"}),
+     ("use", {"goods": [good("fuel", 3)], "from": {"place": "borealis"}}, {"lot": "haul-2"}),
+     ("yield", {"how": "landed", "goods": [good("water", 10, weight="0")], "into": [line("freight", weight="1")], "to": AURORA, "final": True}, {"lot": "haul-2"}))
+
 case("309", "309-wreck", "`pilot-2` loses a ship of 80 cr with 10 crates of 30 cr. Insurance pays 60 cr. `pilot-1` picks up 4 crates", "Loss 110. Recoveries 60 + 30 × 4 ÷ 10 = 72",
      {"cr equity:opening": -210_00, "cr asset:cash place=treasury": 160_00, "cr expense:loss:raid place=aurora item=hauler lot=ship-2 purpose=haul actor=pilot-2": 80_00,
       "cr expense:loss:raid place=aurora item=crate purpose=haul actor=pilot-2": 30_00, "cr revenue:recovery purpose=haul actor=pilot-2 party=insurer": -60_00,
@@ -299,3 +321,21 @@ case("318", "318-stuck-job", "A job took in 70 cr nine days ago. Cancelling woul
      ("begin", {"as": "job", "goods": [good("ore", 10)], "from": FOUNDRY}, {**FOUNDRY, "lot": "job-1", "purpose": "refining"}),
      ("spend", {"by": [cash(45_00)], "into": [into("job-1", "fee")]}, {}),
      ("yield", {"into": [line("waste", 45_00)], "left": "1"}, {"lot": "job-1"}, {"t": 777_600_000}))
+
+case("804", "804-unknown-party", "Somebody nobody classified buys 9 water for 90 cr", "Sales 90, the buyer named as `stranger`, which the policy does not know",
+     {"cr equity:opening": -200_00, "cr asset:cash place=treasury": 190_00, "cr asset:stock place=aurora item=water": 10_00,
+      "cr revenue:goods place=aurora item=water purpose=trade party=stranger": -90_00, "cr expense:goods place=aurora item=water purpose=trade party=stranger": 90_00},
+     start(goods=[good("water", 10, 100_00, **AURORA)]),
+     ("sell", {"goods": [good("water", 9, 90_00)], "by": [cash()]}, {**AURORA, "purpose": "trade", "party": "stranger"}))
+
+case("804", "804-no-purpose", "Upkeep of 108 cr, and nobody knows what 11 cr of it were for", "42 + 35 + 20 = 97 by purpose, 11 without one",
+     {"cr equity:opening": -200_00, "cr asset:cash place=treasury": 92_00, "cr expense:upkeep purpose=trade": 42_00, "cr expense:upkeep purpose=search": 35_00,
+      "cr expense:upkeep purpose=haul": 20_00, "cr expense:upkeep": 11_00},
+     start(200_00), ("spend", {"by": [cash()], "into": [line("upkeep", 42_00, purpose="trade"), line("upkeep", 35_00, purpose="search"),
+                                                     line("upkeep", 20_00, purpose="haul"), line("upkeep", 11_00)]}))
+
+case("804", "804-open-receipt", "Of 52 cr that came in, 5 cr have no explanation", "Services 47, unexplained 5, never revenue 52",
+     {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 152_00, "cr revenue:service:guest place=aurora purpose=guest-water party=guests": -47_00,
+      "cr equity:unidentified place=treasury": -5_00},
+     start(), ("earn", {"services": [line("guest")], "by": [cash(47_00)]}, {**AURORA, "purpose": "guest-water", "party": "guests"}),
+     ("count", {"cash": [till(152_00)]}))

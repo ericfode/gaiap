@@ -2,12 +2,13 @@ use ledger::model::{Dims, Journal, require};
 use wire::R;
 use crate::event::Event;
 use crate::shape::{Goods, Line, Price, Scope};
-use crate::words::{GAINS, KINDS};
+use crate::words::{GAINS, KINDS, TIMED};
 
 pub fn sound(j: &Journal, scope: &Scope, e: &Event) -> R<()> {
     let d = &e.deed;
     let kind = KINDS[e.kind].name;
     explained(e)?;
+    require(e.effective.is_some() || !TIMED.contains(&kind), "").map_err(|_| format!("A {kind} event needs the time it happened"))?;
     match kind {
         "sell" | "earn" | "buy" => outside(j, scope, e.at, &d.by)?,
         "gain" => gained(j.text(d.word), e)?,
@@ -48,10 +49,12 @@ fn fitting(kind: &str, e: &Event) -> R<()> {
 }
 
 fn explained(e: &Event) -> R<()> {
-    let kind = KINDS[e.kind].name;
-    let goods = e.deed.goods.iter().chain(&e.deed.used).any(|g| !g.of.is_none());
+    let (kind, d) = (KINDS[e.kind].name, &e.deed);
+    let goods = d.goods.iter().chain(&d.used).any(|g| !g.of.is_none());
+    let rest = d.by.iter().chain(&d.back).map(|l| l.of).chain(d.raws.iter().map(|r| r.of)).any(|of| !of.is_none());
     let may = ["buy", "gain", "use", "lose", "sell", "move"].contains(&kind);
-    require(!goods || may, "These goods cannot explain a gap")
+    require(!goods || may, "These goods cannot explain a gap")?;
+    require(e.effective.is_some() || !goods && !rest, "An event without a time explains nothing")
 }
 
 fn outside(j: &Journal, scope: &Scope, at: Dims, by: &[Line]) -> R<()> {

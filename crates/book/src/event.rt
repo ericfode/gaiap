@@ -9,7 +9,7 @@ pub struct Event {
     pub id: Sym,
     pub root: Sym,
     pub kind: usize,
-    pub effective: u64,
+    pub effective: Option<u64>,
     pub observed: Option<u64>,
     pub admitted: u64,
     pub revision: u64,
@@ -21,6 +21,7 @@ pub struct Event {
 
 pub struct Deed {
     pub word: Sym,
+    pub doubt: bool,
     pub basis: Option<Basis>,
     pub goods: Vec<Goods>,
     pub used: Vec<Goods>,
@@ -113,10 +114,10 @@ fn event(j: &mut Journal, scope: &Scope, id: Sym, row: &J) -> R<Event> {
     require(row.at("format")?.text()? == "gaiap-event/1", "Unknown event version")?;
     require(name(row, "entity")? == j.entity && name(row, "source")? == j.source && name(row, "epoch")? == j.epoch, "Mixed scope")?;
     require(!generated(j.text(id)), "An identity cannot end like a generated correction")?;
-    let effective = natural(row.at("effectiveMs")?)?;
+    let effective = clock(row, "effectiveMs")?;
     let observed = clock(row, "observedMs")?;
     let admitted = natural(row.at("admittedMs")?)?;
-    require(before(Some(effective), observed) && before(observed, Some(admitted)) && effective <= admitted, "Impossible clocks")?;
+    require(before(effective, observed) && before(observed, Some(admitted)) && before(effective, Some(admitted)), "Impossible clocks")?;
     let revision = row.at("revision")?.nat()?;
     let corrects = optional(j, row, "corrects")?;
     require(revision > 0 && (revision == 1) == corrects.is_none(), "Invalid revision link")?;
@@ -181,9 +182,11 @@ fn deed(desk: &mut Desk, kind: &Kind, proven: bool, data: &J) -> R<Deed> {
     require(!kind.about || !desk.at.lot.is_none(), "").map_err(|_| format!("A {} event names its lot in at", kind.name))?;
     let settles = ["pay", "collect", "apply"].contains(&kind.name);
     let whole = |v: &J| v.get("units").is_none();
+    let sure = match data.get("basis") { None => None, Some(v) => Some(v.text()?) };
     let mut d = Deed {
         word: word(desk, data)?,
-        basis: match data.get("basis") { None => None, Some(v) => Some(Basis::named(v.text()?)?) },
+        doubt: sure == Some("uncertain"),
+        basis: match sure { None | Some("uncertain") => None, Some(text) => Some(Basis::named(text)?) },
         goods: list(desk, data, "goods", |d, v| d.goods(v))?,
         used: some(desk, data, if kind.name == "buy" { "give" } else { "used" }, |v| kind.name != "buy" || !whole(v), |d, v| d.goods(v))?,
         plant: list(desk, data, "plant", |d, v| d.plant(v))?,
