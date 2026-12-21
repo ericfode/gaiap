@@ -422,6 +422,33 @@ class Kinds(Case):
                            "cr expense:impairment:disposal borealis scout ship-1 vega": 50})
         self.expect(sold, {"item:scout in:bought aurora ship-1": -1, "item:scout out:sold borealis ship-1 vega": 1})
 
+    def test_an_asset_is_scrapped_taken_apart_or_not_found(self):
+        scouts = [{"lot": f"ship-{i}", "item": "scout", "amount": amount, **({"life": {"in": "jumps", "units": "9"}} if i == 1 else {})}
+                  for i, amount in ((1, "900"), (2, "500"), (3, "400"), (4, "300"))]
+        rows = [
+            START, event("b", "buy", 1, {"plant": scouts, "by": [CASH]}, {"place": "aurora"}),
+            event("w", "wear", 2, {"units": "2", "into": [{"as": "wear"}]}, {"lot": "ship-1"}),
+            event("x", "close", 3, {"into": [{"as": "disposal"}]}, {"lot": "ship-1"}),
+            event("j", "begin", 3, {"as": "job"}, {"lot": "scrap-1", "place": "aurora"}),
+            event("y", "close", 4, {"into": [{"to": "scrap-1"}]}, {"lot": "ship-2"}),
+            event("z", "yield", 4, {"goods": [goods("steel", 20)], "final": True}, {"lot": "scrap-1"}),
+            event("c", "count", 5, {"goods": [goods("scout", 0, lot="ship-3"), goods("scout", 1, lot="ship-4")]})]
+        entries = self.book(rows)
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 97900, "cr expense:wear aurora ship-1": 200,
+            "cr expense:impairment:disposal aurora scout ship-1": 700, "cr asset:stock aurora steel": 500,
+            "cr equity:unidentified aurora scout ship-3": 400, "cr asset:plant aurora scout ship-4": 300})
+        self.expect(entries, {
+            "item:scout in:bought aurora ship-1": -1, "item:scout in:bought aurora ship-2": -1, "item:scout in:bought aurora ship-3": -1,
+            "item:scout in:bought aurora ship-4": -1, "item:scout out:used aurora ship-1": 1, "item:scout out:spent aurora scrap-1": 1,
+            "item:scout out:missing aurora ship-3": 1, "item:scout held:service aurora ship-4": 1, "item:scout memo:counted aurora scout ship-4": 1,
+            "item:scout memo:contra ship-4": -1, "count memo:counted aurora scout ship-3": 1, "count memo:contra ship-3": -1,
+            "count memo:counted aurora scout ship-4": 1, "count memo:contra ship-4": -1})
+        self.assertEqual(open_items(entries), {"c:1": ("missing", 400)})
+        learned = event("l", "spend", 5, {"by": [{"as": "gap", "of": "c", "place": "aurora", "item": "scout", "lot": "ship-3", "amount": "400"}],
+                                          "into": [{"as": "loss:raid", "place": "aurora", "item": "scout", "lot": "ship-3"}]}, known=9)
+        self.assertEqual(open_items(self.book(rows + [learned])), {})
+
     def test_loss_and_recovery_stay_apart(self):
         base = [
             START,
@@ -1045,7 +1072,11 @@ class Refused(Case):
             "no life": (event("x", "wear", 5, {"units": "1", "into": [{"as": "wear"}]}, at), "ship-1 has no stated life"),
             "wear into itself": (event("x", "wear", 5, {"units": "1"}, {"lot": "dock-1"}), "Wear goes to what the asset was used for"),
             "impaired twice over": (event("x", "impair", 5, {"plant": [{"lot": "ship-1", "amount": "91"}]}), "Only 90 is left to impair"),
-            "closed": (event("x", "close", 5, {}, at), "A plant asset ends by a sale or a loss"),
+            "ends nowhere": (event("x", "close", 5, {"to": {"place": "aurora"}}, at), "Say in into where the cost of ship-1 goes"),
+            "ends in itself": (event("x", "close", 5, {"into": [{"to": "ship-1"}]}, at), "ship-1 is closed"),
+            "counted twice": (event("x", "count", 5, {"goods": [goods("hauler", 2, lot="ship-1")]}), "ship-1 is one asset that is here or missing"),
+            "counted as another": (event("x", "count", 5, {"goods": [goods("dock", 1, lot="ship-1")]}), "ship-1 is hauler, not dock"),
+            "found again": (event("x", "gap", 5, {"how": "found", "goods": [goods("hauler", 1, lot="ship-1")]}), "ship-1 is one asset that is here or missing"),
             "nowhere": (event("x", "move", 5, {"plant": [{"lot": "ship-1"}]}), "Say in to where the asset goes"),
             "life of a run": ([event("r", "begin", 2, {"as": "run"}, {"lot": "run-1"}), event("x", "amend", 5, {"life": {"in": "days", "units": "9"}}, {"lot": "run-1"})],
                               "Only a plant asset has a life")}, [ship, dock])

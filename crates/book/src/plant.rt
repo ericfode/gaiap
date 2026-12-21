@@ -2,7 +2,7 @@ use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
 use crate::books::{Books, Lot, share, whole};
 use crate::event::Event;
-use crate::money::{End, aims, costs, purse_of};
+use crate::money::{End, aim, aims, amounts, costs, purse_of};
 use crate::shape::{Life, Plant, Price};
 use crate::trade::{carry, held, pay, source, till};
 use crate::words::PLANT;
@@ -47,12 +47,17 @@ pub fn last(b: &mut Books, lot: Sym, life: Option<Life>) -> R<()> {
 }
 
 fn known(b: &Books, p: &Plant) -> R<Dims> {
-    let lot = b.live(p.lot)?;
-    for (stated, own, word) in [(p.goods.own.item, lot.at.item, ""), (p.goods.own.place, lot.at.place, "at ")] {
-        require(stated.is_none() || stated == own, "")
-            .map_err(|_| format!("{} is {word}{}, not {word}{}", b.j.text(p.lot), b.j.text(own), b.j.text(stated)))?;
-    }
+    let lot = same(b, p.lot, p.goods.own)?;
     Ok(Dims { item: lot.at.item, lot: p.lot, place: lot.at.place, ..b.fill(p.goods.own) })
+}
+
+pub fn same(b: &Books, id: Sym, stated: Dims) -> R<Lot> {
+    let lot = b.live(id)?;
+    for (said, own, word) in [(stated.item, lot.at.item, ""), (stated.place, lot.at.place, "at ")] {
+        require(said.is_none() || said == own, "")
+            .map_err(|_| format!("{} is {word}{}, not {word}{}", b.j.text(id), b.j.text(own), b.j.text(said)))?;
+    }
+    Ok(lot)
 }
 
 fn asset(b: &mut Books, id: Sym) -> R<(Lot, u32, u32)> {
@@ -72,15 +77,37 @@ pub fn retire(b: &mut Books, p: &Plant, price: u64, out: &str) -> R<Vec<End>> {
     Ok(vec![End { cell: cost, amount: net.min(price), basis, gap: NONE }, End { cell: gain, amount: price - net.min(price), basis, gap: NONE }])
 }
 
+pub fn scrap(b: &mut Books, e: &Event) -> R<()> {
+    let id = b.at.lot;
+    let first = e.deed.into.first().ok_or_else(|| format!("Say in into where the cost of {} goes", b.j.text(id)))?;
+    let item = b.live(id)?.at.item;
+    let (_, out, at) = aim(b, first, item)?;
+    let (cost, net) = remove(b, id, out, at)?;
+    for (line, part) in e.deed.into.iter().zip(amounts(&e.deed.into, Some(net))?) {
+        let to = aim(b, line, item)?.0;
+        b.step(part, cost, to, Basis::Allocated, NONE);
+    }
+    Ok(())
+}
+
+pub fn absent(b: &mut Books, id: Sym) -> R<()> {
+    let at = Dims { lot: id, ..b.live(id)?.at };
+    let (cost, net) = remove(b, id, "out:missing", at)?;
+    let gap = b.money("equity:unidentified", at)?;
+    b.step(net, cost, gap, Basis::Unexplained, NONE);
+    Ok(())
+}
+
 fn remove(b: &mut Books, id: Sym, out: &str, at: Dims) -> R<(u32, u64)> {
     let (lot, cost, wear) = asset(b, id)?;
+    let basis = if out == "out:missing" { Basis::Unexplained } else { b.basis };
     let worn = b.owes(wear);
     b.step(worn, cost, wear, Basis::Allocated, NONE);
     for cell in b.cells(id) {
         let unit = b.j.cells[cell as usize].unit;
         if b.code(cell) == "held:service" {
-            let to = b.cell(unit, out, Dims { lot: id, place: lot.at.place, ..at })?;
-            b.step(b.has(cell), cell, to, b.basis, NONE);
+            let to = b.cell(unit, out, at)?;
+            b.step(b.has(cell), cell, to, basis, NONE);
         }
     }
     last(b, id, None)?;

@@ -86,9 +86,13 @@ const MONEY: [(&str, &str); 20] = [
     ("gap", "equity:unidentified"),
 ];
 
-const COST: [&str; 19] = [
-    "goods", "fuel", "supplies", "upkeep", "labor", "fee", "freight", "premium", "wear", "idle", "waste", "loss",
-    "shrinkage", "credit", "interest", "tax", "penalty", "aid", "other",
+const COST: [(&str, &str); 20] = [
+    ("goods", "expense:goods"), ("fuel", "expense:fuel"), ("supplies", "expense:supplies"), ("upkeep", "expense:upkeep"),
+    ("labor", "expense:labor"), ("fee", "expense:fee"), ("freight", "expense:freight"), ("premium", "expense:premium"),
+    ("wear", "expense:wear"), ("idle", "expense:idle"), ("waste", "expense:waste"), ("loss", "expense:loss"),
+    ("shrinkage", "expense:shrinkage"), ("disposal", "expense:impairment:disposal"), ("credit", "expense:credit"),
+    ("interest", "expense:interest"), ("tax", "expense:tax"), ("penalty", "expense:penalty"), ("aid", "expense:aid"),
+    ("other", "expense:other"),
 ];
 
 const INCOME: [(&str, &str); 4] = [
@@ -119,7 +123,7 @@ pub fn account(table: Table, word: &str) -> R<String> {
     let base = match table {
         Table::Money => named(&MONEY, head),
         Table::Income => named(&INCOME, head),
-        Table::Cost => if COST.contains(&head) { Some(format!("expense:{head}")) } else { None },
+        Table::Cost => named(&COST, head),
     };
     let base = match base {
         Some(found) => found,

@@ -2,12 +2,20 @@ use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
 use crate::books::{Books, Pool};
 use crate::event::Event;
+use crate::plant::{absent, same};
 use crate::shape::{Goods, Price};
 use crate::trade::{source, till};
+use crate::words::PLANT;
 
 pub fn gap(b: &mut Books, e: &Event) -> R<()> {
     let found = b.j.text(e.deed.word) == "found";
     for g in &e.deed.goods {
+        if let Some(id) = asset(b, g) {
+            require(!found && g.units == Some(1), "").map_err(|_| format!("{} is one asset that is here or missing", b.j.text(id)))?;
+            same(b, id, g.own)?;
+            absent(b, id)?;
+            continue;
+        }
         let pool = source(b, g, None)?;
         if found { b.find(&pool, g.units.unwrap_or(0))?; } else { vanish(b, &pool, g, g.units.unwrap_or(0))?; }
     }
@@ -20,6 +28,13 @@ pub fn gap(b: &mut Books, e: &Event) -> R<()> {
 
 pub fn count(b: &mut Books, e: &Event) -> R<()> {
     for g in &e.deed.goods {
+        if let Some(id) = asset(b, g) {
+            require(g.units.unwrap_or(0) <= 1, "").map_err(|_| format!("{} is one asset that is here or missing", b.j.text(id)))?;
+            let at = Dims { lot: id, ..same(b, id, g.own)?.at };
+            if g.units == Some(0) { absent(b, id)?; }
+            mark(b, at, g.unit, g.units)?;
+            continue;
+        }
         let pool = source(b, g, None)?;
         let at = Dims { item: g.item, ..b.j.cells[pool.units as usize].at };
         if let Some(units) = g.units {
@@ -56,6 +71,10 @@ pub fn record(b: &mut Books, e: &Event) -> R<()> {
         }
     }
     Ok(())
+}
+
+fn asset(b: &Books, g: &Goods) -> Option<Sym> {
+    match b.lot(g.own.lot) { Some(lot) if lot.shell == PLANT => Some(g.own.lot), _ => None }
 }
 
 fn vanish(b: &mut Books, pool: &Pool, g: &Goods, units: u64) -> R<()> {

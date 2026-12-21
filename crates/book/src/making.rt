@@ -4,7 +4,7 @@ use wire::R;
 use crate::books::{Books, Load, Lot, Pool, share};
 use crate::event::Event;
 use crate::money::{aim, aims, costs, escrow, feed};
-use crate::plant::{blank, install, last};
+use crate::plant::{blank, install, last, scrap};
 use crate::shape::{Goods, Hold, Line, Price};
 use crate::trade::{carry, held, pay, place, source, till};
 use crate::words::{CUSTODY, PARCEL, PLANT, RUN, SHELLS, YIELDS, shell};
@@ -188,7 +188,7 @@ fn pots(b: &Books, id: Sym) -> Vec<u32> {
 pub fn close(b: &mut Books, e: &Event) -> R<()> {
     let (id, d) = (b.at.lot, &e.deed);
     let lot = b.live(id)?;
-    require(lot.shell != PLANT, "A plant asset ends by a sale or a loss")?;
+    if lot.shell == PLANT { return scrap(b, e); }
     let inside = Hold { place: NONE, lot: id };
     for cell in b.holds(id) {
         let unit = b.j.cells[cell as usize].unit;
