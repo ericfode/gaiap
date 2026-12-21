@@ -3,6 +3,7 @@ use ledger::model::{Dims, Entry, Move, Sym};
 use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::frame::{Frame, Trail};
+use crate::goods::blank;
 use crate::view::View;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +36,7 @@ struct Subject {
     id: String,
     actor: Option<Sym>,
     place: Option<Sym>,
+    named: [J; 2],
     known: bool,
 }
 
@@ -57,7 +59,7 @@ fn heard(f: &Frame, now: &View, pick: fn(Dims) -> Sym) -> BTreeMap<Sym, bool> {
 }
 
 fn subjects(f: &Frame, now: &View) -> R<Vec<Subject>> {
-    if f.p.public.is_null() { return Ok(vec![Subject { id: format!("faction:{}", f.j.entity), actor: None, place: None, known: true }]); }
+    if f.p.public.is_null() { return Ok(vec![Subject { id: format!("faction:{}", f.j.entity), actor: None, place: None, named: [J::Null, J::Null], known: true }]); }
     f.p.public.only(&["subjects"])?;
     let (actors, places) = (heard(f, now, |at| at.actor), heard(f, now, |at| at.place));
     let mut out: Vec<Subject> = Vec::new();
@@ -77,7 +79,8 @@ fn subjects(f: &Frame, now: &View) -> R<Vec<Subject>> {
             }
         };
         let (actor, place) = (pick("actor", &actors)?, pick("place", &places)?);
-        out.push(Subject { id, actor, place, known });
+        let named = ["actor", "place"].map(|key| row.get(key).cloned().unwrap_or(J::Null));
+        out.push(Subject { id, actor, place, named, known });
     }
     Ok(out)
 }
@@ -85,12 +88,14 @@ fn subjects(f: &Frame, now: &View) -> R<Vec<Subject>> {
 impl Metric {
     fn fits(&self, f: &Frame, m: &Move) -> bool {
         let (from, to) = (f.class(m.from as usize).code, f.class(m.to as usize).code);
+        if blank(f, m.from as usize) { return false; }
         if self.sum == Sum::Entries { return matches(self.from, from) || matches(self.to, to); }
         matches(self.from, from) && (self.to.is_empty() || matches(self.to, to))
     }
 
     fn undone(&self, f: &Frame, m: &Move) -> bool {
         let (from, to) = (f.class(m.from as usize).code, f.class(m.to as usize).code);
+        if blank(f, m.from as usize) { return false; }
         if self.sum == Sum::Entries { return matches(self.from, to) || matches(self.to, from); }
         matches(self.from, to) && (self.to.is_empty() || matches(self.to, from))
     }
@@ -117,8 +122,8 @@ pub fn rows(f: &Frame, now: &View) -> R<Vec<J>> {
                 let mut change = 0i128;
                 let mut counted = 0i128;
                 for m in &e.moves {
-                    let sign = if metric.fits(f, m) { 1 } else if metric.undone(f, m) { -1 } else { continue };
-                    if !subject.owns(f, e, m) { continue; }
+                    let sign = metric.fits(f, m) as i128 - metric.undone(f, m) as i128;
+                    if sign == 0 || !subject.owns(f, e, m) { continue; }
                     match metric.sum {
                         Sum::Entries => counted = sign,
                         Sum::Amounts => change += sign * m.amount as i128,
@@ -141,7 +146,7 @@ pub fn rows(f: &Frame, now: &View) -> R<Vec<J>> {
     for (i, metric) in METRICS.iter().enumerate() {
         for (k, subject) in subjects.iter().enumerate() {
             let row = &tallies[i * subjects.len() + k];
-            let mut fields = vec![("metric", s(metric.name)), ("subject", s(&subject.id)), ("unit", s(metric.unit)),
+            let mut fields = vec![("metric", s(metric.name)), ("subject", s(&subject.id)), ("actor", subject.named[0].clone()), ("place", subject.named[1].clone()), ("unit", s(metric.unit)),
                 ("fromMs", big(now.period.from as i128)), ("toMs", big(now.period.to as i128)),
                 ("amount", if subject.known { big(row.amount) } else { J::Null })];
             fields.extend(row.trail.show(f));

@@ -101,7 +101,7 @@ impl Lines {
     pub fn show(&self, f: &Frame, view: &View, past: Option<&Past>) -> Vec<J> {
         let mut out = Vec::new();
         for line in &self.lines {
-            let used = line.amount.trail.total() > 0 || line.moved(past, self.flows);
+            let used = line.amount.told() || line.moved(past, self.flows);
             let detail = self.detail(f, view, line);
             if !used && detail.is_empty() { continue; }
             let mut row = vec![("line", s(line.class.line)), ("element", s(element(line.class.element))), ("unit", maybe(f.j, line.unit))];

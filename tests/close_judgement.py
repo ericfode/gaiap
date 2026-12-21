@@ -4,8 +4,8 @@ import collections
 import itertools
 
 from close_lists import Lists, about
-from close_reference import (ACTS, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, Close, big, earning, ends, first, good, head, is_open, line_at, natural, of, pair, real,
-                             share, sort_key, word)
+from close_reference import (ACTS, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, Close, big, earning, ends, first, good, head, is_open, line_at, natural, of, netted, pair, real,
+                             share, sort_key, weak_parts, word)
 
 BASICS = ("earned", "repeats", "without-friends", "solvent", "pays-debts")
 ASKS = {"earned": "Did the period add to net assets?", "repeats": "Would it without the one-time items?",
@@ -16,13 +16,14 @@ ORDER = tuple(NEEDS)
 SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "outcomes", "purposes", "places", "parties", "members", "effort", "hours",
             "instruments", "open", "ageing", "counts", "public")
 TRADES = {"in:bought": "bought", "out:sold": "sold", "in:given": "received", "out:given": "given"}
-BARE = "a record for each entry"
-SOFT = (("estimated", "the method behind the estimate"), ("asserted", "a game record in place of the statement"), ("unexplained", "the cause"))
+SOFT = {"estimated": "the method behind the estimate", "asserted": "a game record in place of the statement", "unexplained": "the cause", "no-evidence": "a record for each entry"}
 IDENTITIES = ("every-entry-balances", "every-move-counted-once", "books-stay-apart", "assets-equal-claims", "position-equals-detail", "performance-equals-detail",
               "cash-flows-equal-detail", "basis-equals-line", "result-equals-performance", "cash-flow-explains-cash", "funds-roll-forward", "result-explains-net-assets",
               "items-roll-forward", "own-transfers-cancel", "stock-cost-equals-line", "goods-results-equal-lines", "trial-balances", "lines-equal-trial", "cuts-sum-to-result",
               "open-items-equal-unidentified", "opening-equals-prior-closing", "corrections-explain-the-prior", "contracts-equal-lines", "custody-rolls-forward",
-              "effort-sums-to-zero", "counts-face-the-books", "lowest-is-lowest", "what-came-in-ended-or-is-held", "verdicts-match-statement")
+              "effort-sums-to-zero", "counts-face-the-books", "lowest-is-lowest", "what-came-in-ended-or-is-held", "verdicts-match-statement", "listed-entries-match-counts", "weak-parts-equal-their-notes",
+              "parts-add-up-to-their-parents", "payers-equal-detail", "ages-fit-the-period", "doubts-explain-verdicts", "small-doubts-turn-nothing", "members-equal-lines",
+              "outcomes-face-their-goals", "notes-equal-lines", "lists-cover-the-notes", "public-totals-equal-trial")
 
 
 def plus(a, b):
@@ -490,18 +491,13 @@ class Judged(Lists, Close):
                 posts = now.posts(now.during if flows else now.all, lambda c: c in inside)
                 shifts = [] if flows else self.shifts(inside, sign)
                 total = sum(sign * p.delta for p in posts)
-                for basis, needs in SOFT:
-                    parts = [(p.entry, sign * p.delta) for p in posts if p.basis == basis]
-                    parts += [(e, -amount) for e, old, _, amount in shifts if old == basis] + [(e, amount) for e, _, new, amount in shifts if new == basis]
-                    out += self.weak_note(basis, at, unit, parts, total, needs)
-                out += self.weak_note("no-evidence", at, unit, [(p.entry, sign * p.delta) for p in posts if not p.entry.proven], total, BARE)
+                for kind, parts in weak_parts(posts, sign, shifts).items():
+                    out += self.weak_note(kind, at, unit, parts, total, SOFT[kind])
         return out
 
     def weak_note(self, kind, at, unit, parts, total, needs):
-        sums, order = collections.Counter(), {e.id: e for e, _ in parts}
-        for e, amount in parts:
-            sums[e.id] += amount
-        seen = [e for e in self.now.all if e.id in order and sums[e.id]]
+        sums = netted(parts)
+        seen = [e for e in self.now.all if e.id in sums]
         if seen:
             yield self.note(kind, CHART[at].element, CHART[at].line, None, unit, sum(sums.values()), total, len(seen), needs=needs, entries=seen)
 

@@ -273,6 +273,8 @@ impl Amount {
         if let Some(i) = weak(basis) { self.soft[i].add(at, signed, f.refs); }
     }
 
+    pub fn told(&self) -> bool { self.trail.total() > 0 || self.soft.iter().any(|trail| trail.total() > 0) }
+
     pub fn show(&self, f: &Frame) -> Vec<(&'static str, J)> {
         let mut bases = Vec::new();
         for (name, basis) in BASES { bases.push((name, big(self.basis[basis as usize]))); }

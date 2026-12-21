@@ -264,6 +264,22 @@ def measured(posts, sign=1, shifts=()):
     return out
 
 
+def weak_parts(posts, sign, shifts):
+    out = {}
+    for basis in ("estimated", "asserted", "unexplained"):
+        out[basis] = [(p.entry, sign * p.delta) for p in posts if p.basis == basis]
+        out[basis] += [(e, -amount) for e, old, _, amount in shifts if old == basis] + [(e, amount) for e, _, new, amount in shifts if new == basis]
+    out["no-evidence"] = [(p.entry, sign * p.delta) for p in posts if not p.entry.proven]
+    return out
+
+
+def netted(parts):
+    sums = collections.Counter()
+    for e, amount in parts:
+        sums[e.id] += amount
+    return {name: amount for name, amount in sums.items() if amount}
+
+
 def dims(cell):
     return {d: word(getattr(cell, d)) for d in DIMS}
 
@@ -342,8 +358,10 @@ class Close:
             posts = now.posts(now.during if flows else now.all, lambda x: x in inside)
             live = (lambda look, x: look.turn(x) != 0) if flows else (lambda look, x: look.first[x] != 0 or look.last[x] != 0)
             detail = [x for x in cells if live(now, x)]
-            stats = measured(posts, sign, [] if flows else self.shifts(inside, sign))
-            if stats["count"] == "0" and not detail and not any(live(look, x) for look in self.looks() for x in cells):
+            shifts = [] if flows else self.shifts(inside, sign)
+            stats = measured(posts, sign, shifts)
+            told = stats["count"] != "0" or any(netted(parts) for parts in weak_parts(posts, sign, shifts).values())
+            if not told and not detail and not any(live(look, x) for look in self.looks() for x in cells):
                 continue
             row = {"line": c.line, "element": c.element, "unit": unit}
             if flows:
@@ -655,12 +673,13 @@ class Close:
             prior = {"then": shown(self.figures(self.then, item, cells)), "now": shown(self.figures(self.again, item, cells))} if self.then else None
             numbers = lambda table: [v for v in table.values() if not isinstance(v, dict)] + list(table["aside"].values())
             flat = lambda first, ways, moved, last: (first, last, moved, *ways["in"].values(), *ways["out"].values())
-            quiet = not any((*flat(opening, ways, moved, closing), *flat(*blanks), *value.values(), *(int(v) for v in numbers(f))))
+            states = {k.code.split(":")[1]: sum(now.last[c] for c in shelf if of(c) == k) for k in CHART if k.element == "held"}
+            quiet = not any((*states.values(), *flat(opening, ways, moved, closing), *flat(*blanks), *value.values(), *(int(v) for v in numbers(f))))
             if quiet and not (prior and any(int(v) for side in prior.values() for v in numbers(side))):
                 continue
             out.append({"item": word(item), "place": word(place), "use": self.usage(item, place), "opening": str(opening), "in": shown(ways["in"]), "out": shown(ways["out"]),
                         "moved": str(moved), "closing": str(closing),
-                        "states": {k.code.split(":")[1]: str(sum(now.last[c] for c in shelf if of(c) == k)) for k in CHART if k.element == "held"},
+                        "states": shown(states),
                         "lowest": self.lowest(set(shelf)), **self.brief((f"item:{item}", place, "", False)), "aside": f["aside"], "cost": str(value["closing"]), "value": shown(value),
                         "earned": str(f["earned"]), "released": str(f["released"]), "unpriced": str(f["unpriced"]), "unpricedOut": str(lost[(item, place)]), "prior": prior,
                         **measured(now.posts(now.all, lambda c: c in shelf))})
@@ -1004,10 +1023,10 @@ class Close:
                     change, trades = 0, 0
                     for m in e.moves:
                         if metric == "trades_completed":
-                            sign = 1 if starts(m.a, source) or starts(m.b, target) else -1 if starts(m.b, source) or starts(m.a, target) else 0
+                            fits = lambda a, b: starts(a, source) or starts(b, target)
                         else:
                             fits = lambda a, b: starts(a, source) and (not target or starts(b, target))
-                            sign = 1 if fits(m.a, m.b) else -1 if fits(m.b, m.a) else 0
+                        sign = fits(m.a, m.b) - fits(m.b, m.a) if not m.a.unit.startswith("unpriced:") else 0
                         for k in ("actor", "place"):
                             here = {getattr(m.a, k), getattr(m.b, k)} - {""} or {e.at[k]}
                             if s.get(k) and s[k] not in here:
@@ -1027,7 +1046,7 @@ class Close:
                     total += change + trades
                     if change + trades:
                         touched.append(e.id)
-                out.append({"metric": metric, "subject": s["id"], "unit": unit, "fromMs": self.p["period"]["fromMs"], "toMs": self.p["period"]["toMs"],
+                out.append({"metric": metric, "subject": s["id"], "actor": s.get("actor"), "place": s.get("place"), "unit": unit, "fromMs": self.p["period"]["fromMs"], "toMs": self.p["period"]["toMs"],
                             "amount": str(total) if known else None, "count": str(len(touched)), "entries": touched})
         return out
 

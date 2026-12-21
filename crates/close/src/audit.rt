@@ -4,6 +4,7 @@ use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::cash::ACTIVITIES;
 use crate::hours::ACTS;
+use crate::ties;
 
 pub struct Check {
     pub id: &'static str,
@@ -51,7 +52,7 @@ pub fn rows<'a>(doc: &'a J, key: &str) -> R<&'a [J]> { doc.at(key)?.list() }
 
 fn sign(element: &str) -> i128 { if matches!(element, "liability" | "equity" | "revenue" | "in") { -1 } else { 1 } }
 
-fn sum(list: &[J], key: &str) -> R<i128> {
+pub fn sum(list: &[J], key: &str) -> R<i128> {
     let mut total = 0;
     for row in list { total += num(row, key)?; }
     Ok(total)
@@ -70,9 +71,11 @@ fn of(doc: &J, elements: &[&str], key: &str) -> R<i128> {
 }
 
 pub fn run(doc: &J) -> R<Vec<Check>> {
-    Ok(vec![claims(doc)?, position(doc)?, contra(doc)?, below(doc)?, performance(doc)?, cash(doc)?, basis(doc)?, result(doc)?, liquidity(doc)?,
+    let mut checks = vec![claims(doc)?, position(doc)?, contra(doc)?, below(doc)?, performance(doc)?, cash(doc)?, basis(doc)?, result(doc)?, liquidity(doc)?,
         funds(doc)?, equity(doc)?, items(doc)?, transfers(doc)?, stock(doc)?, goods(doc)?, trial(doc)?, controls(doc)?, cuts(doc)?, identified(doc)?, prior(doc)?, corrections(doc)?,
-        contracts(doc)?, custody(doc)?, registers(doc)?, effort(doc)?, hours(doc)?, counts(doc)?, blanks(doc)?, lowest(doc)?, ends(doc)?, verdicts(doc)?, dealings(doc)?])
+        contracts(doc)?, custody(doc)?, registers(doc)?, effort(doc)?, hours(doc)?, counts(doc)?, blanks(doc)?, lowest(doc)?, ends(doc)?, verdicts(doc)?, dealings(doc)?];
+    checks.extend(ties::run(doc)?);
+    Ok(checks)
 }
 
 fn claims(doc: &J) -> R<Check> {
@@ -175,6 +178,12 @@ fn result(doc: &J) -> R<Check> {
         let signed = -sign(word(row, "element")?) * num(row, "amount")?;
         if row.at("repeats")?.flag()? { repeatable += signed; } else { once += signed; }
         *groups.entry(word(row, "group")?).or_insert(0) += signed;
+        let line = word(row, "line")?;
+        let habit = match word(row, "repeatsBy")? {
+            "history" => rows(row, "before")?.iter().filter(|x| !x.same(&s("0"))).count() > 1,
+            _ => CHART.iter().any(|c| c.line == line && c.repeats),
+        };
+        check.same(&format!("{line}:repeats"), row.at("repeats")?.flag()? as i128, habit as i128);
     }
     let total = doc.at("result")?;
     check.same("repeatable", num(total, "repeatable")?, repeatable);
@@ -207,7 +216,7 @@ fn liquidity(doc: &J) -> R<Check> {
     Ok(check)
 }
 
-fn line_of(doc: &J, element: &str, line: &str, key: &str) -> R<i128> {
+pub fn line_of(doc: &J, element: &str, line: &str, key: &str) -> R<i128> {
     let mut total = 0;
     for row in rows(doc, "position")? { if word(row, "element")? == element && word(row, "line")? == line { total += num(row, key)?; } }
     Ok(total)
@@ -235,6 +244,13 @@ fn equity(doc: &J) -> R<Check> {
     check.main("closing", closing, rolled);
     check.same("net-assets", closing, of(doc, &["asset"], "closing")? - of(doc, &["liability"], "closing")?);
     check.same("result", gained, num(doc.at("result")?, "net")?);
+    let mut kept: BTreeMap<&str, i128> = BTreeMap::new();
+    for row in rows(doc, "equity")? {
+        let side = if word(row, "line")? == "closing" { -1 } else { 1 };
+        for (name, _) in ledger::model::BASES { *kept.entry(name).or_insert(0) += side * num(row.at("basis")?, name)?; }
+        *kept.entry("evidenced").or_insert(0) += side * num(row, "evidenced")?;
+    }
+    for (name, rest) in kept { check.same(name, rest, 0); }
     Ok(check)
 }
 
@@ -251,6 +267,8 @@ fn items(doc: &J) -> R<Check> {
         let rolled = num(row, "opening")? + fields(row, "in")? - fields(row, "out")? + num(row, "moved")?;
         check.same(&name, num(row, "closing")?, rolled);
         check.same(&format!("{name}:states"), num(row, "closing")?, fields(row, "states")?);
+        let states = row.at("states")?;
+        check.same(&format!("{name}:aside"), num(row.at("aside")?, "units")?, fields(row, "states")? - num(states, "free")? - num(states, "service")?);
     }
     Ok(check)
 }
@@ -423,18 +441,22 @@ fn net_then(doc: &J) -> R<i128> {
 fn contracts(doc: &J) -> R<Check> {
     let mut check = Check::new("contracts-equal-lines");
     let mut lines: BTreeMap<&str, i128> = BTreeMap::new();
-    let mut totals: BTreeMap<(&str, &str, &str), (i128, i128)> = BTreeMap::new();
+    let mut totals: BTreeMap<(&str, &str, &str), [i128; 6]> = BTreeMap::new();
     for row in rows(doc, "open")? {
         let amount = num(row, "amount")?;
-        totals.entry((word(row, "kind")?, word(row, "line")?, word(row, "unit")?)).or_insert((0, 0)).0 += amount;
+        let sums = totals.entry((word(row, "kind")?, word(row, "line")?, word(row, "unit")?)).or_insert([0; 6]);
+        sums[0] += amount;
+        sums[1] += match row.get("merged") { Some(_) => num(row, "merged")?, None => 1 };
+        if row.at("past")?.flag()? { sums[2] += amount; }
         let less = row.at("wrongSide")?.flag()? != matches!(word(row, "kind")?, "allowance" | "missing");
         if word(row, "unit")? == "cr" { *lines.entry(word(row, "line")?).or_insert(0) += if less { -amount } else { amount }; }
     }
     for row in rows(doc, "ageing")? {
-        totals.entry((word(row, "kind")?, word(row, "line")?, word(row, "unit")?)).or_insert((0, 0)).1 += num(row, "amount")?;
+        let sums = totals.entry((word(row, "kind")?, word(row, "line")?, word(row, "unit")?)).or_insert([0; 6]);
+        for (i, key) in ["amount", "contracts", "past"].iter().enumerate() { sums[i + 3] += num(row, key)?; }
         check.same(&format!("{}:ages", word(row, "line")?), num(row, "amount")?, fields(row, "ages")?);
     }
-    for ((kind, line, unit), (left, right)) in totals { check.same(&format!("{kind}:{line}:{unit}"), left, right); }
+    for ((kind, line, unit), sums) in totals { for (i, key) in ["amount", "contracts", "past"].iter().enumerate() { check.same(&format!("{kind}:{line}:{unit}:{key}"), sums[i], sums[i + 3]); } }
     for row in rows(doc, "position")? {
         let line = word(row, "line")?;
         let open = word(row, "element")? == "liability" || matches!(line, "receivables" | "advances" | "loans" | "restricted" | "work-in-progress" | "unidentified");
@@ -501,6 +523,36 @@ fn counts(doc: &J) -> R<Check> {
     for row in rows(doc, "resources")? { books.entry(format!("item:{}", word(row, "item")?)).or_insert((0, 0)).1 += num(row.at("states")?, "free")?; }
     books.entry("cr".to_string()).or_insert((0, 0)).1 += num(doc.at("liquidity")?, "free")?;
     for (unit, (left, right)) in books { check.same(&unit, left, right); }
+    let fresh = num(doc.at("rules")?.at("limits")?, "freshMs")?;
+    let mut told: BTreeMap<(String, &str, &str, bool), &J> = BTreeMap::new();
+    for row in rows(doc, "counts")? {
+        let (unit, state) = (word(row, "unit")?, word(row, "state")?);
+        let name = format!("{unit}:{}:{}", word(row, "place")?, word(row, "lot")?);
+        told.insert((unit.to_string(), word(row, "place")?, word(row, "lot")?, word(row, "kept")? == "free"), row);
+        let fits = match maybe(row, "counted")? {
+            None => matches!(state, "missing" | "late"),
+            Some(_) => {
+                check.same(&format!("{name}:books"), num(row, "books")?, num(row, "counted")? - num(row, "unbooked")? + num(row, "since")?);
+                if num(row, "unbooked")? != 0 { state == "open" } else if num(row, "ageMs")? > fresh { matches!(state, "stale" | "late") } else { state == if num(row, "difference")? == 0 { "agrees" } else { "differs" } }
+            }
+        };
+        check.same(&format!("{name}:state"), fits as i128, 1);
+    }
+    let mut repeated = |name: String, row: &J, found: Option<&&J>| -> R<()> {
+        for key in ["counted", "countedMs", "difference"] {
+            let wanted = match found { Some(count) => maybe(count, key)?, None => None };
+            check.same(&format!("{name}:{key}"), (maybe(row, key)? == wanted) as i128, 1);
+        }
+        Ok(())
+    };
+    for row in rows(doc, "resources")? {
+        let (unit, place) = (format!("item:{}", word(row, "item")?), word(row, "place")?);
+        repeated(format!("{unit}:{place}"), row, told.get(&(unit.clone(), place, "", true)))?;
+    }
+    for row in rows(doc, "funds")? {
+        let (fund, place, lot) = (word(row, "fund")?, word(row, "place")?, word(row, "lot")?);
+        repeated(format!("{fund}:{place}:{lot}"), row, told.get(&("cr".to_string(), place, lot, fund == "free")))?;
+    }
     Ok(check)
 }
 
@@ -654,7 +706,7 @@ pub fn again(doc: &J, print: &str) -> R<J> {
     let shown = J::Arr(shown);
     let (status, reasons) = status(doc, &shown)?;
     let says = doc.at("status")?.text()?;
-    Ok(obj(vec![("format", s("gaiap-check/1")), ("statement", s(print)), ("entity", doc.at("entity")?.clone()), ("holds", J::Bool(holds && status == says)),
+    Ok(obj(vec![("format", s("gaiap-check/1")), ("statement", s(print)), ("entity", doc.at("entity")?.clone()), ("holds", J::Bool(holds && status == says && reasons.same(doc.at("reasons")?))),
         ("says", s(says)), ("status", s(status)), ("reasons", reasons), ("checks", shown)]))
 }
 

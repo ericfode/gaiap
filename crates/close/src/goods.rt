@@ -298,7 +298,7 @@ impl<'a> Pile<'a> {
 
     fn idle(&self) -> bool {
         let c = &self.cost;
-        self.units.idle() && self.blank.idle() && c.opening == 0 && c.added == 0 && c.released == 0 && c.moved == 0 && c.closing == 0
+        self.units.idle() && self.units.states.values().all(|v| *v == 0) && self.blank.idle() && c.opening == 0 && c.added == 0 && c.released == 0 && c.moved == 0 && c.closing == 0
     }
 }
 
