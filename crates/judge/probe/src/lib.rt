@@ -15,21 +15,10 @@ const PREMISES: [Premise; 13] = [
 const VERDICTS: [Verdict; 5] = [Verdict::Verified, Verdict::Contradicted, Verdict::Bounded, Verdict::Undetermined, Verdict::Conflict];
 const FLAWS: [Flaw; 6] = [Flaw::Disorder, Flaw::TooLarge, Flaw::Backwards, Flaw::JoinedLater, Flaw::JoinedUnseen, Flaw::Disagree];
 
-fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    match answers(&args) {
-        Ok(text) => print!("{text}"),
-        Err(told) => {
-            eprintln!("{told}");
-            std::process::exit(1);
-        }
-    }
-}
-
-fn answers(args: &[String]) -> R<String> {
-    if args.len() != 2 { return Err("Usage: probe CALLS".to_string()); }
+pub fn cli(args: &[String]) -> R<String> {
+    if args.len() != 1 { return Err("Usage: gaiap judge CALLS".to_string()); }
     let mut told = String::new();
-    for line in file(&args[1])?.lines() {
+    for line in file(&args[0])?.lines() {
         told.push_str(&answer(parse(line)?.list()?)?.render());
         told.push('\n');
     }
@@ -40,6 +29,7 @@ fn answer(call: &[J]) -> R<J> {
     if call.is_empty() { return Err("A call needs a name".to_string()); }
     let args = &call[1..];
     match (call[0].text()?, args.len()) {
+        ("ranges", 1) => ranges(evidence(&args[0])?),
         ("judge", 4) => {
             let it = evidence(&args[0])?;
             let outcome = it.judge(claim(&args[1])?);
@@ -66,6 +56,18 @@ fn answer(call: &[J]) -> R<J> {
         ("names", 0) => Ok(names()),
         (name, _) => Err(format!("No call {name} with {} arguments", args.len())),
     }
+}
+
+fn ranges(mut it: Evidence) -> R<J> {
+    let mut all = Vec::new();
+    for code in 0..8 {
+        it.trust = Trust { only_this: code & 1 > 0, all_of_this: code & 2 > 0, roster_complete: code & 4 > 0 };
+        all.push(match it.judge(Claim::plain(Range::natural())) {
+            Outcome::Judged(found) => shown(Some(found.range)),
+            Outcome::Clash(it) | Outcome::Refused(it) => J::Arr(vec![s(it.flaw.name()), n(it.at as i128)]),
+        });
+    }
+    Ok(J::Arr(all))
 }
 
 fn ruled(it: &Evidence, outcome: &Outcome, rests: &[Premise], args: &[J]) -> R<J> {
