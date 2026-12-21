@@ -92,7 +92,7 @@ fn priced<'a>(kind: &str, lines: impl Iterator<Item = &'a Goods>) -> R<()> {
     for g in lines {
         require(!must || g.price != Price::Silent, "Goods need an amount. Write null when it is not known")?;
         require(may || g.price == Price::Silent, "The books work out this cost. Leave the amount out")?;
-        let known = !["sell", "impair", "yield"].contains(&kind) || g.price != Price::Unknown;
+        let known = !["sell", "impair"].contains(&kind) || g.price != Price::Unknown;
         require(known, "This needs a known amount")?;
     }
     Ok(())

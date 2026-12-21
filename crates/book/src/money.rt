@@ -115,7 +115,8 @@ pub fn ends(b: &mut Books, lines: &[Line], total: Option<u64>) -> R<Vec<End>> {
 fn purse(b: &mut Books, line: &Line, amount: u64, basis: Basis) -> R<End> {
     let account = b.j.text(line.account).to_string();
     let own = b.fill(line.own);
-    let at = if account == "asset:restricted" { escrow(b, own.lot)? } else { own };
+    let party = match b.lot(own.lot) { Some(lot) => own.party.or(lot.at.party), None => own.party };
+    let at = if account == "asset:restricted" { escrow(b, own.lot)? } else { Dims { party, ..own } };
     require(account != "asset:cash" || !at.place.is_none(), "Cash needs a place")?;
     if account == "equity:unidentified" {
         require(!line.of.is_none(), "A gap line names in of the event that left the gap")?;
@@ -132,7 +133,9 @@ pub fn purse_of(b: &mut Books, line: &Line) -> R<u32> { Ok(purse(b, line, 1, Bas
 
 pub fn escrow(b: &Books, lot: Sym) -> R<Dims> {
     require(!lot.is_none(), "Escrow needs the lot it belongs to")?;
-    Ok(Dims { lot, ..b.live(lot)?.at })
+    let own = b.live(lot)?;
+    require(own.shell < PLANT, "").map_err(|_| format!("{} is an asset and holds no escrow", b.j.text(lot)))?;
+    Ok(Dims { lot, ..own.at })
 }
 
 pub fn pair(b: &mut Books, mut from: Vec<End>, mut to: Vec<End>) -> R<()> {
@@ -230,7 +233,11 @@ pub fn aim(b: &mut Books, line: &Line, item: Sym) -> R<(u32, &'static str, Dims)
     let at = Dims { item: line.own.item.or(item).or(own.item), ..own };
     let account = b.j.text(line.account).to_string();
     let head = ledger::chart::code(&account);
-    let out = match head { "expense:aid" | "equity:distributed" => "out:given", "expense:waste" | "expense:loss" => "out:lost", _ => "out:used" };
+    let out = match head {
+        "expense:aid" | "expense:labor" | "equity:distributed" => "out:given",
+        "expense:waste" | "expense:loss" => "out:lost",
+        _ => "out:used",
+    };
     Ok((b.money(&account, at)?, out, at))
 }
 
@@ -276,7 +283,7 @@ pub fn feed(b: &mut Books, id: Sym, word: Sym) -> R<u32> {
     let lot = b.live(id)?;
     let base = SHELLS[lot.shell].cost;
     require(!base.is_empty(), "").map_err(|_| format!("{} collects no cost", b.j.text(id)))?;
-    let plain = word.is_none() || lot.shell == PLANT;
+    let plain = word.is_none() || lot.shell >= PLANT;
     let account = if plain { base.to_string() } else { format!("{base}:{}", b.j.text(word)) };
     if !lot.fed { b.put(id, Lot { fed: true, ..lot.clone() }); }
     b.money(&account, Dims { lot: id, ..lot.at })

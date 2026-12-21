@@ -6,7 +6,7 @@ use crate::making::{pots, whole_of};
 use crate::money::{End, aim, aims, amounts, costs, deal, purse_of, sinks};
 use crate::shape::{Hold, Life, Plant, Price};
 use crate::trade::{carry, held, pay, source, till};
-use crate::words::PLANT;
+use crate::words::{PLANT, SHELLS};
 
 pub fn install(b: &mut Books, p: &Plant, source: &str) -> R<(u32, u32)> {
     require(b.lot(p.lot).is_none(), "").map_err(|_| format!("{} exists already", b.j.text(p.lot)))?;
@@ -63,10 +63,13 @@ pub fn same(b: &Books, id: Sym, stated: Dims) -> R<Lot> {
 
 fn asset(b: &mut Books, id: Sym) -> R<(Lot, u32, u32)> {
     let lot = b.live(id)?;
-    require(lot.shell == PLANT, "").map_err(|_| format!("{} is not a plant asset", b.j.text(id)))?;
-    let (cost, wear) = (b.money("asset:plant", lot.at)?, b.money("asset:wear", lot.at)?);
+    require(lot.shell >= PLANT, "").map_err(|_| format!("{} is no asset", b.j.text(id)))?;
+    let cost = b.money(SHELLS[lot.shell].cost, lot.at)?;
+    let wear = if lot.shell == PLANT { b.money("asset:wear", lot.at)? } else { cost };
     Ok((lot, cost, wear))
 }
+
+fn net(b: &Books, cost: u32, wear: u32) -> u64 { whole(b.balance(cost) + if wear == cost { 0 } else { b.balance(wear) }) }
 
 pub fn retire(b: &mut Books, p: &Plant, price: u64, out: &str) -> R<Vec<End>> {
     let at = known(b, p)?;
@@ -162,7 +165,7 @@ pub fn wear(b: &mut Books, e: &Event) -> R<()> {
     let left = b.cell(lot.life, "memo:life", Dims { lot: b.at.lot, ..NOWHERE })?;
     let contra = b.cell(lot.life, "memo:contra", Dims { lot: b.at.lot, ..NOWHERE })?;
     let used = e.deed.units.unwrap_or(0).min(b.has(left));
-    let net = whole(b.balance(cost) + b.balance(wear));
+    let net = net(b, cost, wear);
     let old = lot.worn;
     let same = old.base == net + old.charged && old.residual == lot.residual && old.span == b.has(left) + old.used;
     let from = if same { old } else { Worn { base: net, residual: lot.residual, span: b.has(left), used: 0, charged: 0 } };
@@ -186,7 +189,7 @@ pub fn impair(b: &mut Books, e: &Event) -> R<()> {
     for p in &e.deed.plant {
         let at = known(b, p)?;
         let (_, cost, wear) = asset(b, p.lot)?;
-        fits(whole(b.balance(cost) + b.balance(wear)), p.goods.price.known())?;
+        fits(net(b, cost, wear), p.goods.price.known())?;
         let to = b.money(&expense, at)?;
         b.step(p.goods.price.known(), wear, to, Basis::Estimated, NONE);
     }

@@ -289,7 +289,9 @@ impl Books {
     pub fn shelf(&self, hold: Hold) -> R<(&'static str, Dims)> {
         if self.lots.contains_key(&hold.lot) {
             let lot = self.live(hold.lot)?;
-            return Ok((SHELLS[lot.shell].held, Dims { lot: hold.lot, ..lot.at }));
+            let held = SHELLS[lot.shell].held;
+            require(!held.is_empty(), "").map_err(|_| format!("{} holds no goods", self.j.text(hold.lot)))?;
+            return Ok((held, Dims { lot: hold.lot, ..lot.at }));
         }
         require(!hold.place.is_none(), "").map_err(|_| format!("{} has not begun", self.j.text(hold.lot)))?;
         Ok(("held:free", Dims { place: hold.place, lot: hold.lot, ..NOWHERE }))

@@ -620,6 +620,56 @@ class Kinds(Case):
             "cr expense:fuel aurora trip-1 search": 782, "cr expense:supplies aurora trip-1 search": 261,
             "cr revenue:service:mission aurora trip-1 search": -20000})
 
+    def test_a_trip_paid_by_a_mission_brings_goods_without_a_price(self):
+        rows = [
+            START, event("r", "begin", 2, {"as": "run"}, {"lot": "trip-1", "place": "aurora", "purpose": "search"}),
+            event("l", "spend", 3, {"by": [{**CASH, "amount": "300"}], "into": [{"to": "trip-1", "as": "supplies"}]}),
+            event("y", "yield", 4, {"goods": [goods("ore", 6, None)], "into": [{"as": "kind"}], "final": True, "to": {"place": "aurora"}}, {"lot": "trip-1"})]
+        self.expect(self.book(rows), {"cr equity:opening": -100000, "cr asset:cash treasury": 99700, "cr expense:supplies aurora trip-1 search": 300})
+        self.expect(self.book(rows), {
+            "item:ore held:free aurora": 6, "item:ore in:mined aurora trip-1 search": -6,
+            "unpriced:ore held:free aurora": 6, "unpriced:ore in:mined aurora trip-1 search": -6})
+
+    def test_a_permit_and_a_policy_are_used_up_day_by_day(self):
+        rows = [
+            START,
+            event("p", "begin", 1, {"as": "right", "cash": [{"place": "treasury", "amount": "6000"}], "life": {"in": "days", "units": "30"}},
+                  {"lot": "permit-1", "place": "aurora", "party": "guild", "purpose": "trade"}),
+            event("i", "begin", 1, {"as": "prepaid", "life": {"in": "days", "units": "7"}}, {"lot": "policy-1", "party": "insurer"}),
+            event("j", "spend", 1, {"by": [{"as": "payable", "lot": "bill-1", "party": "insurer", "amount": "1000"}]}, {"lot": "policy-1"}),
+            event("r", "begin", 2, {"as": "run"}, {"lot": "run-1", "place": "quarry", "purpose": "ore"}),
+            event("w", "wear", 11, {"units": "10", "into": [{"as": "upkeep"}]}, {"lot": "permit-1"}),
+            event("v", "wear", 11, {"units": "3", "into": [{"to": "run-1", "as": "premium"}]}, {"lot": "policy-1"})]
+        entries = self.book(rows)
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 94000, "cr asset:right permit-1 guild": 4000, "cr expense:upkeep aurora permit-1 trade guild": 2000,
+            "cr liability:payable bill-1 insurer": -1000, "cr asset:advance policy-1 insurer": 571, "cr asset:wip:premium quarry run-1": 429})
+        self.expect(entries, {"life:days memo:life permit-1": 20, "life:days memo:contra permit-1": -20, "life:days memo:life policy-1": 4,
+                              "life:days memo:contra policy-1": -4}, "life:days")
+        self.expect(entries, {"count memo:open:run quarry run-1 ore": 1, "count memo:contra run-1": -1}, "count")
+        ended = self.book(rows + [
+            event("x", "wear", 12, {"units": "2", "into": [{"as": "premium"}]}, {"lot": "policy-1"}),
+            event("y", "collect", 13, {"from": [{"as": "advance", "lot": "policy-1", "amount": "286"}], "to": [CASH]}),
+            event("z", "close", 13, {}, {"lot": "policy-1"}),
+            event("t", "close", 13, {"into": [{"as": "other"}]}, {"lot": "permit-1"})])
+        self.expect(ended, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 94286, "cr expense:upkeep aurora permit-1 trade guild": 2000,
+            "cr liability:payable bill-1 insurer": -1000, "cr expense:premium policy-1 insurer": 285, "cr asset:wip:premium quarry run-1": 429,
+            "cr expense:other aurora permit-1 trade guild": 4000})
+        self.expect(ended, {}, "life:days")
+
+    def test_goods_can_be_pay(self):
+        entries = self.book([
+            START, event("b", "buy", 1, {"goods": [goods("plate", 10, 500)], "by": [CASH]}, {"place": "aurora"}),
+            event("o", "begin", 2, {"as": "contract", "goods": [goods("plate", 4)], "cash": [{"place": "treasury", "amount": "900"}], "from": {"place": "aurora"}},
+                  {"lot": "mission-1", "place": "aurora", "purpose": "scout"}),
+            event("d", "use", 3, {"goods": [goods("plate", 4)], "from": {"lot": "mission-1"}, "into": [{"as": "labor"}]}, {"lot": "mission-1", "party": "pilot-9"}),
+            event("e", "spend", 3, {"by": [{"as": "escrow", "lot": "mission-1", "amount": "900"}], "into": [{"as": "labor"}]}, {"lot": "mission-1", "party": "pilot-9"}),
+            event("c", "close", 3, {}, {"lot": "mission-1"})])
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 98600, "cr asset:stock aurora plate": 300,
+                              "cr expense:labor aurora plate mission-1 scout pilot-9": 200, "cr expense:labor aurora mission-1 scout pilot-9": 900})
+        self.expect(entries, {"item:plate in:bought aurora": -10, "item:plate held:free aurora": 6, "item:plate out:given aurora mission-1 scout pilot-9": 4})
+
     def test_a_job_shows_what_waits_what_runs_and_what_is_done(self):
         rows = [
             START, event("b", "buy", 1, {"goods": [goods("ore", 30, 3000)], "by": [CASH]}, {"place": "foundry"}),
@@ -1359,7 +1409,7 @@ class Refused(Case):
             "other place": (event("x", "lose", 5, {"cause": "raid", "plant": [{"lot": "ship-1", "place": "quarry"}]}), "ship-1 is at aurora, not at quarry"),
             "never owned": (event("x", "sell", 5, {"plant": [{"lot": "ship-9", "amount": "9"}], "by": [CASH]}), "ship-9 has not begun"),
             "not plant": ([event("r", "begin", 2, {"as": "run"}, {"lot": "run-1"}), event("x", "wear", 5, {"units": "1", "into": [{"as": "wear"}]}, {"lot": "run-1"})],
-                          "run-1 is not a plant asset"),
+                          "run-1 is no asset"),
             "no life": (event("x", "wear", 5, {"units": "1", "into": [{"as": "wear"}]}, at), "ship-1 has no stated life"),
             "wear into itself": (event("x", "wear", 5, {"units": "1"}, {"lot": "dock-1"}), "Wear goes to what the asset was used for"),
             "impaired twice over": (event("x", "impair", 5, {"plant": [{"lot": "ship-1", "amount": "91"}]}), "Only 90 is left to impair"),
@@ -1368,8 +1418,11 @@ class Refused(Case):
             "counted twice": (event("x", "count", 5, {"goods": [goods("hauler", 2, lot="ship-1")]}), "ship-1 is one asset that is here or missing"),
             "found again": (event("x", "gap", 5, {"how": "found", "goods": [goods("hauler", 1, lot="ship-1")]}), "ship-1 is one asset that is here or missing"),
             "nowhere": (event("x", "move", 5, {"plant": [{"lot": "ship-1"}]}), "Say in to where the asset goes"),
+            "a purse": (event("x", "move", 5, {"cash": [{**{"place": "treasury"}, "amount": "9"}], "to": {"lot": "ship-1"}}), "ship-1 is an asset and holds no escrow"),
+            "a hold": ([event("r", "begin", 2, {"as": "right"}, {"lot": "permit-1"}), event("x", "move", 5, {"goods": [goods("ore", 1)], "to": {"lot": "permit-1"}}, {"place": "aurora"})],
+                       "permit-1 holds no goods"),
             "life of a run": ([event("r", "begin", 2, {"as": "run"}, {"lot": "run-1"}), event("x", "amend", 5, {"life": {"in": "days", "units": "9"}}, {"lot": "run-1"})],
-                              "Only a plant asset has a life")}, [ship, dock])
+                              "Only an asset, a right or something prepaid has a life")}, [ship, dock])
 
     def test_goods_that_come_back(self):
         at = {"place": "aurora"}

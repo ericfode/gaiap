@@ -4,7 +4,7 @@ use tally::split;
 use wire::R;
 use crate::books::{Books, Load, Lot, Pool, share};
 use crate::event::Event;
-use crate::money::{Sink, aim, aims, amounts, deal, escrow, feed, shares, sinks};
+use crate::money::{Sink, aim, aims, amounts, deal, feed, shares, sinks};
 use crate::plant::{blank, install, last, level, scrap, stow, vacate};
 use crate::shape::{Goods, Hold, Line, Price, Sort};
 use crate::trade::{carry, held, pay, place, source, till};
@@ -17,10 +17,12 @@ pub fn begin(b: &mut Books, e: &Event) -> R<()> {
     if shell == PLANT { return launch(b, e); }
     let at = Dims { item: NONE, ..b.at };
     b.put(id, Lot::new(shell, at));
-    let count = b.j.names.intern("count");
-    let mark = b.cell(count, &format!("memo:open:{}", SHELLS[shell].name), at)?;
-    let contra = b.cell(count, "memo:contra", at)?;
-    b.note(1, contra, mark);
+    if shell < PLANT {
+        let count = b.j.names.intern("count");
+        let mark = b.cell(count, &format!("memo:open:{}", SHELLS[shell].name), at)?;
+        let contra = b.cell(count, "memo:contra", at)?;
+        b.note(1, contra, mark);
+    }
     amend(b, e)?;
     let into = Some(Hold { place: NONE, lot: id });
     for g in &e.deed.goods {
@@ -28,7 +30,8 @@ pub fn begin(b: &mut Books, e: &Event) -> R<()> {
         carry(b, g, from, into)?;
     }
     for line in &e.deed.cash {
-        let (from, to) = (till(b, Some(line), e.deed.from)?, till(b, None, into)?);
+        let from = till(b, Some(line), e.deed.from)?;
+        let to = if shell > PLANT { feed(b, id, NONE)? } else { till(b, None, into)? };
         pay(b, from, to, line.price.known())?;
     }
     Ok(())
@@ -58,7 +61,7 @@ pub fn amend(b: &mut Books, e: &Event) -> R<()> {
         register(b, "memo:due", clock, lot, now)?;
     }
     if let Some(life) = terms.life {
-        require(b.live(id)?.shell == PLANT, "Only a plant asset has a life")?;
+        require(b.live(id)?.shell >= PLANT, "Only an asset, a right or something prepaid has a life")?;
         last(b, id, life)?;
         let old = b.live(id)?;
         b.put(id, Lot { life: life.map(|l| l.unit).unwrap_or(NONE), ..old });
@@ -114,7 +117,7 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
     let shell = &SHELLS[lot.shell];
     require(!shell.made.is_empty(), "").map_err(|_| format!("{} makes nothing", b.j.text(id)))?;
     require(lot.shell != PLANT || d.last, "").map_err(|_| format!("{} is one asset. Taking it apart is final", b.j.text(id)))?;
-    let priced = d.goods.iter().any(|g| g.price != Price::Silent);
+    let priced = d.goods.iter().any(|g| matches!(g.price, Price::Is(_)));
     require(lot.shell == PLANT || !priced, "The books work out this cost. Leave the amount out")?;
     let inside = Hold { place: NONE, lot: id };
     let away = [RUN, PARCEL].contains(&lot.shell) && d.to.is_none() && d.goods.iter().any(|g| g.hold.is_none());
@@ -151,7 +154,7 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
         }
         let to = place(b, g, d.to)?;
         let units = g.units.unwrap_or(0);
-        let blank = if asks[i].1 == Some(0) { 0 } else if !fed { units } else { worst(units, doubt) };
+        let blank = if g.price == Price::Unknown { units } else if asks[i].1 == Some(0) { 0 } else if !fed { units } else { worst(units, doubt) };
         b.land(&to, &format!("in:{how}"), Dims { lot: id, ..b.fill(g.own) }, units, blank)?;
     }
     for p in &d.plant {
@@ -219,7 +222,8 @@ fn unknown(b: &Books, id: Sym, state: &str) -> (u64, u64) {
 }
 
 pub fn pots(b: &Books, id: Sym) -> Vec<u32> {
-    b.cells(id).into_iter().filter(|cell| ["asset:wip", "asset:plant"].contains(&b.code(*cell)) && b.balance(*cell) > 0).collect()
+    let own = match b.lot(id) { None => "", Some(lot) => ledger::chart::code(SHELLS[lot.shell].cost) };
+    b.cells(id).into_iter().filter(|cell| b.code(*cell) == own && b.balance(*cell) > 0).collect()
 }
 
 pub fn close(b: &mut Books, e: &Event) -> R<()> {
@@ -238,8 +242,7 @@ pub fn close(b: &mut Books, e: &Event) -> R<()> {
         if !b.guest(inside) { require(d.to.is_some(), "").map_err(|_| format!("Say in to where the {} goes", b.j.text(g.item)))?; }
         carry(b, &g, Some(inside), d.to)?;
     }
-    let at = escrow(b, id)?;
-    let purse = b.money("asset:restricted", at)?;
+    let purse = b.money("asset:restricted", Dims { lot: id, ..lot.at })?;
     let rest = b.has(purse);
     if rest > 0 {
         require(d.cash.len() == 1 && d.cash[0].price == Price::Silent, "Say in cash where the escrow returns to")?;

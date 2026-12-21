@@ -48,7 +48,7 @@ pub struct Shell {
     pub made: &'static str,
 }
 
-pub static SHELLS: [Shell; 11] = [
+pub static SHELLS: [Shell; 13] = [
     Shell { name: "job", stores: true, held: "held:reserved", used: "held:job", cost: "asset:wip", made: "made" },
     Shell { name: "run", stores: true, held: "held:transit", used: "out:used", cost: "asset:wip", made: "mined" },
     Shell { name: "build", stores: true, held: "held:reserved", used: "out:spent", cost: "asset:plant:building", made: "made" },
@@ -60,6 +60,8 @@ pub static SHELLS: [Shell; 11] = [
     Shell { name: "claim", stores: false, held: "held:reserved", used: "", cost: "", made: "" },
     Shell { name: "custody", stores: true, held: "held:custody", used: "", cost: "", made: "" },
     Shell { name: "plant", stores: false, held: "held:service", used: "out:spent", cost: "asset:plant", made: "salvaged" },
+    Shell { name: "right", stores: false, held: "", used: "", cost: "asset:right", made: "" },
+    Shell { name: "prepaid", stores: false, held: "", used: "", cost: "asset:advance", made: "" },
 ];
 
 pub const RUN: usize = 1;
