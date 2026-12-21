@@ -11,6 +11,7 @@ pub mod Merge
 pub mod Posts
 pub mod Premises
 pub mod Private
+pub mod Products
 pub mod Ranges
 pub mod Regions
 pub mod Rows
