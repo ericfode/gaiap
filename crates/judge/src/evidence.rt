@@ -30,7 +30,7 @@ impl Trust {
 
 impl About {
     fn secret(self, part: i128) -> Option<Secret>
-        ensures { specs.private self (specs.kept result) ≡ part }
+        ensures { result ≡ specs.secret_of self part }
     {
         if part == 0 {
             return None;
@@ -76,5 +76,33 @@ impl Evidence {
             list.trust.tell(list.metric, &self.period.entries(&list.posts), amount, &mut out);
         }
         out
+    }
+
+    fn story(&self, claim: Claim, backed: Range, amount: Option<i128>) -> Option<Story>
+        requires { (found : ℤ) → amount ≡ Some found → specs.Close found }
+        ensures { result ≡ specs.narrate self.now claim backed amount }
+    {
+        let found = amount?;
+        let share = backed.part(claim.apart, found);
+        Some(Story { acts: self.tale(share.unsigned_abs()), secret: claim.about.secret(found - share) })
+    }
+
+    pub fn judge(&self, claim: Claim) -> Outcome
+        ensures { specs.Settled self.now claim result }
+    {
+        let backed = match self.range() {
+            Ok(range) => range,
+            Err(trouble) => return if trouble.flaw.is_conflict() { Outcome::Clash(trouble) } else { Outcome::Refused(trouble) },
+        };
+        let Some(sum) = backed.plus(claim.apart) else {
+            return Outcome::Refused(Trouble { who: 0, at: 0, flaw: Flaw::TooLarge });
+        };
+        let Some(range) = sum.meet(claim.before) else {
+            return Outcome::Clash(Trouble { who: 0, at: 0, flaw: Flaw::Disagree });
+        };
+        let verdict = range.judge(claim.before, claim.says);
+        let agrees = self.story(claim, backed, range.agreeing(claim.says));
+        let differs = self.story(claim, backed, range.differing(claim.says));
+        Outcome::Judged(Found { verdict, range, agrees, differs })
     }
 }

@@ -1,0 +1,120 @@
+from Rattle.judge.specs.Evidence use
+    Backed, Fits, Gathers, Inside, Meets, Settled, narrate, rising, stated, story_by, story_for, tale, told_by
+from Rattle.judge.specs.History use History, claimed
+from Rattle.judge.specs.Ranges use Adds, Holds, Ordered, share_of
+from Rattle.judge.specs.Reach use ceiling, floor
+from Rattle.judge.specs.Secrets use bearing, code, kept, private, secret_of
+from Rattle.judge.specs.Theorems.Joint use fits-backed, tale-fits
+from Rattle.judge.specs.Theorems.Ranges use picked
+from Rattle.judge.specs.Theorems.Verdicts use means-moved
+from Rattle.judge.specs.Verdicts use Exact, Means
+from Rattle.judge.types use About, Claim, Evidence, Found, Judged, Range, Slot, Story, Trust, Verdict
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    List, None, Option, Some, eqb, pos, refl, true, ℕ, ℤ, ◌+ℤ◌, ◌-ℤ◌, ◌≡◌, ◌≤ℤ◌, ◌↔◌
+from RattleIntegers.Integer use magnitude, negsuc
+from RattleIntegers.Proofs.Integer use integers
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub bearing-own : (about : About) (part : ℤ) → private about (kept (secret_of about part)) ≡ part
+bearing-own about (pos zero) = refl
+bearing-own about (pos (suc more)) = grind (integers)
+bearing-own about (negsuc more) = grind (integers)
+
+pub counted-share : (trust : Trust) (slots : List Slot) (share : ℤ) → Inside trust slots share → pos (magnitude share) ≡ share
+counted-share _ _ (pos _) _ = refl
+counted-share _ _ (negsuc _) inside = absurd (omega (inside.0, integers))
+
+pub story-meets : (evidence : Evidence) (claim : Claim) (backed : Range) (share found : ℤ) → Gathers evidence backed
+    → Holds backed share → Holds claim.apart (found -ℤ share) → Holds claim.before found
+    → Meets evidence claim (told_by evidence (story_for evidence claim.about share (found -ℤ share)))
+      × (stated evidence claim.about (told_by evidence (story_for evidence claim.about share (found -ℤ share))) ≡ found)
+story-meets evidence claim backed share found (rises, slots, fine, gathers) inside apart before =
+  let there = (gathers share).0 inside in
+  let whole = counted-share evidence.trust slots share there.0 in
+  let secret = secret_of claim.about (found -ℤ share) in
+  let told = tale-fits evidence (magnitude share) slots secret rises fine (rw whole there) in
+  let part = bearing-own claim.about (found -ℤ share) in
+  let same : stated evidence claim.about (told_by evidence (story_for evidence claim.about share (found -ℤ share))) ≡ found =
+        ap (λ counted. pos counted +ℤ private claim.about (kept secret)) told.1
+          ∙ ap (λ other. pos (magnitude share) +ℤ other) part ∙ ap (λ first. first +ℤ (found -ℤ share)) whole ∙ omega integers in
+  (record { fits = told.0; apart = rw part apart; before = rw same before }, same)
+
+pub meets-adds : (evidence : Evidence) (claim : Claim) (backed : Range) (history : History) → Gathers evidence backed
+    → Meets evidence claim history → Adds backed claim.apart (stated evidence claim.about history)
+meets-adds evidence claim backed history (rises, slots, fine, gathers) meets =
+  let amount = pos (claimed evidence.metric evidence.period history) in
+  (amount, private claim.about history.secrets, (gathers amount).1 (fits-backed evidence history slots meets.fits fine), meets.apart, refl)
+
+abbrev pub Sums : (backed apart sum : Range) → Type 0
+Sums backed apart sum = (amount : ℤ) → Holds sum amount ↔ Adds backed apart amount
+
+abbrev pub Meeting : (sum before range : Range) → Type 0
+Meeting sum before range = (amount : ℤ) → Holds range amount ↔ (Holds sum amount × Holds before amount)
+
+pub evidence-exact : (evidence : Evidence) (claim : Claim) (backed sum range : Range) → Gathers evidence backed
+    → Sums backed claim.apart sum → Meeting sum claim.before range
+    → Exact (Meets evidence claim) (stated evidence claim.about) range
+evidence-exact evidence claim backed sum range gathers sums meeting =
+  (λ history meets.
+     let amount = stated evidence claim.about history in
+     (meeting amount).1 ((sums amount).1 (meets-adds evidence claim backed history gathers meets), meets.before),
+   λ found inside.
+     let both = (meeting found).0 inside in
+     let (first, second, in_backed, in_apart, is) = (sums found).0 both.0 in
+     let rest : second ≡ found -ℤ first = omega (is, integers) in
+     let told = story-meets evidence claim backed first found gathers in_backed (rw (ap (Holds claim.apart) (sym rest)) in_apart) both.1 in
+     (told_by evidence (story_for evidence claim.about first (found -ℤ first)), told.0, told.1))
+
+pub narrated : (evidence : Evidence) (claim : Claim) (backed sum range : Range) (amount : Option ℤ) (told : Option Story) (story : Story)
+    → Ordered backed.low backed.high → Ordered claim.apart.low claim.apart.high
+    → Gathers evidence backed → Sums backed claim.apart sum → Meeting sum claim.before range
+    → ((found : ℤ) → amount ≡ Some found → Holds range found) → told ≡ narrate evidence claim backed amount → told ≡ Some story
+    → (found : ℤ) × (amount ≡ Some found) × Meets evidence claim (told_by evidence story)
+      × (stated evidence claim.about (told_by evidence story) ≡ found)
+narrated _ _ _ _ _ None _ _ _ _ _ _ _ _ none some = absurd (grind (none, some))
+narrated evidence claim backed sum range (Some found) told story one two gathers sums meeting inside narrates some =
+  let both = (meeting found).0 (inside found refl) in
+  let share = share_of backed claim.apart found in
+  let split = picked backed claim.apart found one two ((sums found).0 both.0) in
+  let meets = story-meets evidence claim backed share found gathers split.0 split.1 both.1 in
+  let same : story_by evidence claim.about share found ≡ story = grind (narrates, some) in
+  let moved = subst (λ one. Meets evidence claim (told_by evidence one) × (stated evidence claim.about (told_by evidence one) ≡ found)) same meets in
+  (found, refl, moved.0, moved.1)
+
+pub unspoken : (evidence : Evidence) (claim : Claim) (backed : Range) (amount : Option ℤ) (told : Option Story)
+    → told ≡ narrate evidence claim backed amount → told ≡ None → amount ≡ None
+unspoken _ _ _ None _ _ _ = refl
+unspoken _ _ _ (Some _) _ narrates none = absurd (grind (narrates, none))
+
+pub settled : (evidence : Evidence) (claim : Claim) (backed sum range : Range) (verdict : Verdict) (agrees differs : Option ℤ)
+    (agreed differed : Option Story) → Ordered backed.low backed.high → Ordered claim.apart.low claim.apart.high → Gathers evidence backed → Sums backed claim.apart sum → Meeting sum claim.before range
+    → Means (Holds range) (λ number. number) claim.before claim.says verdict
+    → ((number : ℤ) → agrees ≡ Some number → Holds range number × Holds claim.says number)
+    → (agrees ≡ None → (number : ℤ) → Holds range number → Holds claim.says number → ⊥)
+    → ((number : ℤ) → differs ≡ Some number → Holds range number × (¬ Holds claim.says number))
+    → (differs ≡ None → (number : ℤ) → Holds range number → Holds claim.says number)
+    → agreed ≡ narrate evidence claim backed agrees → differed ≡ narrate evidence claim backed differs
+    → Settled evidence claim (Judged (record { verdict = verdict; range = range; agrees = agreed; differs = differed }))
+settled evidence claim backed sum range verdict agrees differs agreed differed ordered_one ordered_two gathers sums meeting means one none_one two none_two first second =
+  let exact = evidence-exact evidence claim backed sum range gathers sums meeting in
+  (exact,
+   means-moved (Meets evidence claim) (stated evidence claim.about) range claim.before claim.says verdict exact means,
+   λ story is.
+     let there = narrated evidence claim backed sum range agrees agreed story ordered_one ordered_two gathers sums meeting (λ found some. (one found some).0) first is in
+     (there.2, rw there.3 (one there.0 there.1).1),
+   λ story is.
+     let there = narrated evidence claim backed sum range differs differed story ordered_one ordered_two gathers sums meeting (λ found some. (two found some).0) second is in
+     (there.2, rw there.3 (two there.0 there.1).1),
+   λ is history meets.
+     none_one (unspoken evidence claim backed agrees agreed first is)
+         (stated evidence claim.about history) (exact.0 history meets),
+   λ is history meets.
+     none_two (unspoken evidence claim backed differs differed second is)
+         (stated evidence claim.about history) (exact.0 history meets))
+
+pub no-room : (evidence : Evidence) (claim : Claim) (backed sum : Range) → Gathers evidence backed → Sums backed claim.apart sum
+    → ((amount : ℤ) → Holds sum amount → Holds claim.before amount → ⊥) → (history : History) → ¬ Meets evidence claim history
+no-room evidence claim backed sum gathers sums never history meets =
+  let amount = stated evidence claim.about history in
+  never amount ((sums amount).1 (meets-adds evidence claim backed history gathers meets)) meets.before

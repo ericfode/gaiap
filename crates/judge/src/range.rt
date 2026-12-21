@@ -22,6 +22,13 @@ fn lowest(one: Option<i128>, other: Option<i128>) -> Option<i128>
     }
 }
 
+fn joined(one: Option<i128>, other: Option<i128>) -> Option<i128>
+    requires { specs.Small one × specs.Small other }
+    ensures { result ≡ specs.joined one other }
+{
+    match (one, other) { (Some(one), Some(other)) => Some(one + other), _ => None }
+}
+
 fn small(end: Option<i128>) -> bool
     ensures { result ≡ true ↔ specs.Small end }
 {
@@ -50,6 +57,36 @@ impl Range {
         Range { low: Some(0), high: None }
     }
 
+    pub fn anything() -> Range
+        ensures { result ≡ specs.anything }
+    {
+        Range { low: None, high: None }
+    }
+
+    pub fn plus(self, other: Range) -> Option<Range>
+        ensures { (range : _) → result ≡ Some range → (amount : ℤ) → specs.Holds range amount ↔ specs.Adds self other amount }
+    {
+        Range::between(joined(self.low, other.low), joined(self.high, other.high))
+    }
+
+    pub fn part(self, other: Range, amount: i128) -> i128
+        requires { specs.Close amount }
+        ensures value { result ≡ specs.share_of self other amount }
+        ensures wide { specs.Wide result }
+    {
+        match (self.low, other.high) {
+            (Some(low), Some(high)) => if amount - high <= low { low } else { amount - high },
+            (Some(low), None) => low,
+            (None, Some(high)) => amount - high,
+            (None, None) => match (self.high, other.low) {
+                (Some(high), Some(low)) => if high <= amount - low { high } else { amount - low },
+                (Some(high), None) => high,
+                (None, Some(low)) => amount - low,
+                (None, None) => 0,
+            },
+        }
+    }
+
     pub fn holds(self, amount: i128) -> bool
         ensures { result ≡ true ↔ specs.Holds self amount }
     {
@@ -68,6 +105,7 @@ impl Range {
     pub fn agreeing(self, other: Range) -> Option<i128>
         ensures some { (amount : ℤ) → result ≡ Some amount → specs.Holds self amount × specs.Holds other amount }
         ensures none { result ≡ None → (amount : ℤ) → specs.Holds self amount → specs.Holds other amount → ⊥ }
+        ensures close { (amount : ℤ) → result ≡ Some amount → specs.Close amount }
     {
         let low = highest(self.low, other.low);
         let high = lowest(self.high, other.high);
@@ -82,6 +120,7 @@ impl Range {
     pub fn differing(self, other: Range) -> Option<i128>
         ensures some { (amount : ℤ) → result ≡ Some amount → specs.Holds self amount × ¬ specs.Holds other amount }
         ensures none { result ≡ None → (amount : ℤ) → specs.Holds self amount → specs.Holds other amount }
+        ensures close { (amount : ℤ) → result ≡ Some amount → specs.Close amount }
     {
         if let Some(edge) = other.low {
             match (self.low, self.high) {

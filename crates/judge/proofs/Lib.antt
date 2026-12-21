@@ -3,13 +3,16 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.judge.crate.needs use
+    evidence-impl-Evidence-judge-returns-else-meet-goal, evidence-impl-Evidence-judge-returns-goal,
     evidence-impl-Evidence-range-returns-else-meet-clause-err-goal,
-    evidence-impl-Evidence-range-returns-in_err-slots-clause-err-goal, range-impl-Range-judge-returns-in-None-goal
+    evidence-impl-Evidence-range-returns-in_err-slots-clause-err-goal, range-impl-Range-judge-returns-in-None-goal,
+    range-impl-Range-plus-returns-goal
 from Rattle.judge.specs use Refusal, Spans, ceiling, crew, entries, floor
 from Rattle.judge.specs.Theorems.Crews use conflict
 from Rattle.judge.specs.Theorems.Joint use disagree
 from Rattle.judge.specs.Theorems.Lists use extended-before, extended-extended
-from Rattle.judge.specs.Theorems.Ranges use some-amount
+from Rattle.judge.specs.Theorems.Ranges use joined-adds, some-amount
+from Rattle.judge.specs.Theorems.Settled use no-room, settled
 from RattleGenerated.Prelude use Err, Some, ◌∷◌, ◌≡◌
 from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
@@ -42,3 +45,25 @@ evidence-impl-Evidence-range-returns-else-meet-clause-err known _ _ history fits
       known.loop-list.list-iterator known.borrow-next.new fits invariant.1 (grind (known.next.ensures.value, known.in-Some-next.is)) invariant.2
       (subst (λ found. Spans known.in-Some-range.field-0 (floor list.trust found) (ceiling list.trust found)) slots spans)
       (known.meet-both.ensures.none known.in-None-meet.is))
+
+pub range-impl-Range-plus-returns {𝓁} : range-impl-Range-plus-returns-goal {𝓁}
+range-impl-Range-plus-returns known range is amount =
+  let ends = known.between.ensures.some range is in
+  joined-adds known.args.self known.args.other range amount known.ranges.self-invariant.some known.ranges.other-invariant.some
+      (ends.0 ∙ known.joined.ensures.value) (ends.1 ∙ known.joined-2.ensures.value)
+
+pub evidence-impl-Evidence-judge-returns-else-meet {𝓁} : evidence-impl-Evidence-judge-returns-else-meet-goal {𝓁}
+evidence-impl-Evidence-judge-returns-else-meet known =
+    no-room known.args.self.now known.args.claim known.in-Ok.field-0 known.in-Some.field-0
+        (known.range.ensures.ok known.in-Ok.field-0 known.in-Ok.is) (known.plus-sum.ensures.value known.in-Some.field-0 known.in-Some.is)
+        (known.meet-range.ensures.none known.in-None-meet.is)
+
+pub evidence-impl-Evidence-judge-returns {𝓁} : evidence-impl-Evidence-judge-returns-goal {𝓁}
+evidence-impl-Evidence-judge-returns known =
+    settled known.args.self.now known.args.claim known.in-Ok.field-0 known.in-Some.field-0 known.in-Some-meet.field-0
+        known.judge-verdict.result known.agreeing.result known.differing.result known.story-agrees.result known.story-differs.result
+        known.ranges-range.range-invariant.some known.ranges.claim-apart-invariant.some
+        (known.range.ensures.ok known.in-Ok.field-0 known.in-Ok.is) (known.plus-sum.ensures.value known.in-Some.field-0 known.in-Some.is)
+        (known.meet-range.ensures.some known.in-Some-meet.field-0 known.in-Some-meet.is) known.judge-verdict.ensures.value
+        known.agreeing.ensures.some known.agreeing.ensures.none known.differing.ensures.some known.differing.ensures.none
+        known.story-agrees.ensures.value known.story-differs.ensures.value

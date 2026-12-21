@@ -1,8 +1,8 @@
-from Rattle.judge.specs.Ranges use Adds, AtLeast, AtMost, Holds, Ordered, joined
+from Rattle.judge.specs.Ranges use Adds, AtLeast, AtMost, Holds, Ordered, joined, pick, share_of
 from Rattle.judge.types use Range
 from RattleGenerated.Prelude use
-    None, Option, Some, inl, inr, pos, refl, ℕ, ℤ, ◌+◌, ◌+ℤ◌, ◌-ℤ◌, ◌<◌, ◌≤◌, ◌≤ℤ◌, ◌≡◌, ◌↔◌, ◌⊎◌
-from RattleIntegers.Integer use negative_part, positive_part
+    Bool, None, Option, Some, cond, false, pos, refl, true, ℕ, ℤ, ◌+◌, ◌+ℤ◌, ◌-ℤ◌, ◌<◌, ◌≤◌, ◌≤ℤ◌, ◌≡◌, ◌↔◌
+from RattleIntegers.Integer use leb_ℤ, negative_part, positive_part
 from RattleIntegers.Proofs.Integer use integers
 from std.Path use ap
 
@@ -15,23 +15,19 @@ some-amount range ordered = go range.low range.high ordered
     go (Some low) None _ = (low, (omega integers, tt))
     go (Some low) (Some high) order = (low, (omega integers, order))
 
-pub either-way : (one other : ℤ) → (one ≤ℤ other) ⊎ (other ≤ℤ one)
-either-way one other = go order
-  where
-    left : ℕ
-    left = positive_part one + negative_part other
-    right : ℕ
-    right = positive_part other + negative_part one
-    order : (left ≤ right) ⊎ (right < left)
-    order = omega
-    go : (left ≤ right) ⊎ (right < left) → (one ≤ℤ other) ⊎ (other ≤ℤ one)
-    go (inl is) = inl (omega (is, integers))
-    go (inr is) = inr (omega (is, integers))
+pub leb-yes : (one other : ℤ) → leb_ℤ one other ≡ true → one ≤ℤ other
+leb-yes one other is =
+  let parts : positive_part one + negative_part other ≤ positive_part other + negative_part one = grind is in
+  omega (parts, integers)
 
-abbrev pub Halves : (low_one high_one low_two high_two : Option ℤ) → ℤ → Type 0
-Halves low_one high_one low_two high_two amount =
-    (first second : ℤ) × (AtLeast low_one first × AtMost high_one first) × (AtLeast low_two second × AtMost high_two second)
-      × (amount ≡ first +ℤ second)
+pub leb-no : (one other : ℤ) → leb_ℤ one other ≡ false → other ≤ℤ one
+leb-no one other is =
+  let parts : positive_part other + negative_part one ≤ positive_part one + negative_part other = grind is in
+  omega (parts, integers)
+
+abbrev pub Halves : (low_one high_one low_two high_two : Option ℤ) → (amount first : ℤ) → Type 0
+Halves low_one high_one low_two high_two amount first =
+    (AtLeast low_one first × AtMost high_one first) × (AtLeast low_two (amount -ℤ first) × AtMost high_two (amount -ℤ first))
 
 pub from-start : (low : ℤ) (high : Option ℤ) → Ordered (Some low) high → AtMost high low
 from-start _ None _ = tt
@@ -51,28 +47,32 @@ rest-most (Some _) _ _ over = omega (over, integers)
 
 pub halves : (low_one high_one low_two high_two : Option ℤ) (amount : ℤ) → Ordered low_one high_one → Ordered low_two high_two
     → AtLeast (joined low_one low_two) amount → AtMost (joined high_one high_two) amount
-    → Halves low_one high_one low_two high_two amount
-halves (Some low) high_one low_two (Some high) amount one two under over =
-  elim (either-way (amount -ℤ high) low) [
-      inl below ↦
-        (low, amount -ℤ low, (omega integers, from-start low high_one one),
-         (rest-least low low_two amount under, omega (below, integers)), omega integers)
-    | inr above ↦
-        (amount -ℤ high, high, (above, rest-most high_one high amount over), (from-end low_two high two, omega integers), omega integers)
-  ]
+    → Halves low_one high_one low_two high_two amount (pick low_one high_one low_two high_two amount)
+halves (Some low) high_one low_two (Some high) amount one two under over = go (leb_ℤ (amount -ℤ high) low) refl
+  where
+    go : (test : Bool) → leb_ℤ (amount -ℤ high) low ≡ test
+        → Halves (Some low) high_one low_two (Some high) amount (cond test low (amount -ℤ high))
+    go true is =
+      ((omega integers, from-start low high_one one),
+       (rest-least low low_two amount under, omega (leb-yes (amount -ℤ high) low is, integers)))
+    go false is =
+      let back : amount -ℤ (amount -ℤ high) ≡ high = omega integers in
+      ((leb-no (amount -ℤ high) low is, rest-most high_one high amount over),
+       (rw back (from-end low_two high two), omega integers))
 halves (Some low) high_one low_two None amount one two under over =
-    (low, amount -ℤ low, (omega integers, from-start low high_one one), (rest-least low low_two amount under, tt), omega integers)
+    ((omega integers, from-start low high_one one), (rest-least low low_two amount under, tt))
 halves None high_one low_two (Some high) amount one two under over =
-    (amount -ℤ high, high, (tt, rest-most high_one high amount over), (from-end low_two high two, omega integers), omega integers)
-halves None (Some high) (Some low) None amount one two under over =
-  elim (either-way high (amount -ℤ low)) [
-      inl below ↦ (high, amount -ℤ high, (tt, omega integers), (omega (below, integers), tt), omega integers)
-    | inr above ↦ (amount -ℤ low, low, (tt, above), (omega integers, tt), omega integers)
-  ]
-halves None (Some high) None None amount one two under over =
-    (high, amount -ℤ high, (tt, omega integers), (tt, tt), omega integers)
-halves None None (Some low) None amount one two under over = (amount -ℤ low, low, (tt, tt), (omega integers, tt), omega integers)
-halves None None None None amount one two under over = (amount, pos 0, (tt, tt), (tt, tt), omega integers)
+  let back : amount -ℤ (amount -ℤ high) ≡ high = omega integers in
+  ((tt, rest-most high_one high amount over), (rw back (from-end low_two high two), omega integers))
+halves None (Some high) (Some low) None amount one two under over = go (leb_ℤ high (amount -ℤ low)) refl
+  where
+    go : (test : Bool) → leb_ℤ high (amount -ℤ low) ≡ test
+        → Halves None (Some high) (Some low) None amount (cond test high (amount -ℤ low))
+    go true is = ((tt, omega integers), (omega (leb-yes high (amount -ℤ low) is, integers), tt))
+    go false is = ((tt, leb-no high (amount -ℤ low) is), (omega integers, tt))
+halves None (Some high) None None amount one two under over = ((tt, omega integers), (tt, tt))
+halves None None (Some low) None amount one two under over = ((tt, tt), (omega integers, tt))
+halves None None None None amount one two under over = ((tt, tt), (tt, tt))
 
 pub joined-least : (one other : Option ℤ) (first second : ℤ) → AtLeast one first → AtLeast other second
     → AtLeast (joined one other) (first +ℤ second)
@@ -86,14 +86,27 @@ joined-most None _ _ _ _ _ = tt
 joined-most (Some _) None _ _ _ _ = tt
 joined-most (Some _) (Some _) _ _ one two = omega (one, two, integers)
 
+pub adds-ends : (one other : Range) (amount : ℤ) → Adds one other amount
+    → AtLeast (joined one.low other.low) amount × AtMost (joined one.high other.high) amount
+adds-ends one other amount (left, right, in_one, in_other, is) =
+    (rw is (joined-least one.low other.low left right in_one.0 in_other.0),
+     rw is (joined-most one.high other.high left right in_one.1 in_other.1))
+
+pub picked : (one other : Range) (amount : ℤ) → Ordered one.low one.high → Ordered other.low other.high → Adds one other amount
+    → Holds one (share_of one other amount) × Holds other (amount -ℤ share_of one other amount)
+picked one other amount first second adds =
+  let ends = adds-ends one other amount adds in
+  halves one.low one.high other.low other.high amount first second ends.0 ends.1
+
 pub joined-adds : (one other range : Range) (amount : ℤ) → Ordered one.low one.high → Ordered other.low other.high
     → range.low ≡ joined one.low other.low → range.high ≡ joined one.high other.high
     → Holds range amount ↔ Adds one other amount
 joined-adds one other range amount first second starts ends =
-    ((λ holds.
-        let half = halves one.low one.high other.low other.high amount first second
-              (rw (← ap (λ end. AtLeast end amount) starts) holds.0) (rw (← ap (λ end. AtMost end amount) ends) holds.1) in
-        (half.0, half.1, half.2, half.3, half.4)),
-     λ (left, right, in_one, in_other, is).
-       (rw (ap (λ end. AtLeast end amount) starts) (rw is (joined-least one.low other.low left right in_one.0 in_other.0)),
-        rw (ap (λ end. AtMost end amount) ends) (rw is (joined-most one.high other.high left right in_one.1 in_other.1))))
+  let share = share_of one other amount in
+  ((λ holds.
+      let half = halves one.low one.high other.low other.high amount first second
+            (rw (← ap (λ end. AtLeast end amount) starts) holds.0) (rw (← ap (λ end. AtMost end amount) ends) holds.1) in
+      (share, amount -ℤ share, half.0, half.1, omega integers)),
+   λ adds.
+     let both = adds-ends one other amount adds in
+     (rw (ap (λ end. AtLeast end amount) starts) both.0, rw (ap (λ end. AtMost end amount) ends) both.1))

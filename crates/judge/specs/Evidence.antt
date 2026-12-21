@@ -1,16 +1,17 @@
 from Rattle.judge.specs.History use Every, Explains, History, claimed
 from Rattle.judge.specs.Posts use Lists, entries, posted
-from Rattle.judge.specs.Ranges use AtMost, Holds, lifted
+from Rattle.judge.specs.Ranges use AtMost, Holds, lifted, share_of
 from Rattle.judge.specs.Reach use ceiling, floor, tell
 from Rattle.judge.specs.Seats use seats
-from Rattle.judge.specs.Secrets use kept, private
+from Rattle.judge.specs.Secrets use kept, private, secret_of
 from Rattle.judge.specs.Slots use crew
 from Rattle.judge.specs.Verdicts use Exact, Means
 from Rattle.judge.types use
     About, Act, Claim, Clash, Disorder, Evidence, Flaw, Found, Judged, Outcome, Period, Posted, Range, Refused, Row,
     Slot, Story, TooLarge, Trouble, Trust
 from RattleGenerated.Prelude use
-    Bool, Err, List, None, Ok, Option, Result, Some, [], ltb, pos, true, ℕ, ℤ, ◌&&◌, ◌++◌, ◌+ℤ◌, ◌-◌, ◌∷◌, ◌≡◌, ◌≤ℤ◌, ◌↔◌, ◌⊎◌
+    Bool, Err, List, None, Ok, Option, Result, Some, [], ltb, pos, true, ℕ, ℤ, ◌&&◌, ◌++◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌∷◌, ◌≡◌, ◌≤ℤ◌, ◌↔◌, ◌⊎◌
+from RattleIntegers.Integer use magnitude
 
 abbrev pub Refusal : Flaw → Type 0
 Refusal flaw = (flaw ≡ Disorder) ⊎ (flaw ≡ TooLarge)
@@ -72,6 +73,18 @@ told_by evidence story =
     record {
       acts = story.acts; member = seats evidence.period evidence.trust 0 evidence.rows; secrets = kept story.secret
     }
+
+abbrev pub story_for : Evidence → About → (share part : ℤ) → Story
+story_for evidence about share part =
+    record { acts = tale evidence (magnitude share); secret = secret_of about part }
+
+abbrev pub story_by : Evidence → About → (share amount : ℤ) → Story
+story_by evidence about share amount = story_for evidence about share (amount -ℤ share)
+
+abbrev pub narrate : Evidence → Claim → (backed : Range) → Option ℤ → Option Story
+narrate _ _ _ None = None
+narrate evidence claim backed (Some amount) =
+    Some (story_by evidence claim.about (share_of backed claim.apart amount) amount)
 
 abbrev pub Settled : Evidence → Claim → Outcome → Type 0
 Settled evidence claim (Judged found) =
