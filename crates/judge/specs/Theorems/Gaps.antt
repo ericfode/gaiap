@@ -1,0 +1,151 @@
+from Rattle.judge.specs.History use Coherent, Near, in_period, is_some
+from Rattle.judge.specs.Seats use seated, unless_touched
+from Rattle.judge.specs.Slots use first_of, flaw, if_some, inside, inside_from, instant, miss, outside, outside_from, stayed, touch, touched
+from Rattle.judge.types use Moment, Period, Sight
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, None, Option, Some, cond, false, inl, inr, leb, ltb, refl, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌≡◌, ◌≤◌, ◌⊎◌
+
+pub touch-none : (p : Period) (first end at booked : ℕ) → touch p first end ≡ None
+    → first ≤ at → at < end → Near p.slack at booked → in_period p booked ≡ true → ⊥
+touch-none p first end at booked none lower upper near counts = grind (none, lower, upper, near, counts)
+
+pub touch-some : (p : Period) (first end : ℕ) (moment : Moment) → touch p first end ≡ Some moment
+    → (first ≤ moment.at) × (moment.at < end) × Near p.slack moment.at moment.booked × (in_period p moment.booked ≡ true)
+touch-some p first end moment some = grind some
+
+pub miss-none : (p : Period) (first end at booked : ℕ) → miss p first end ≡ None
+    → first ≤ at → at < end → Near p.slack at booked → in_period p booked ≡ true
+miss-none p first end at booked none lower upper near = grind (none, lower, upper, near)
+
+pub miss-some : (p : Period) (first end : ℕ) (moment : Moment) → miss p first end ≡ Some moment
+    → (first ≤ moment.at) × (moment.at < end) × Near p.slack moment.at moment.booked × (in_period p moment.booked ≡ false)
+miss-some p first end moment some = grind some
+
+abbrev pub Known : (first last : ℕ) (was since : Option ℕ) → (stay : ℕ → Option ℕ) → Type 0
+Known first last was since stay =
+    (at from : ℕ) → first ≤ at → at ≤ last → stay at ≡ Some from → (was ≡ Some from) ⊎ (since ≡ Some from)
+
+pub flawless : (first : ℕ) (was : Option ℕ) (base : ℕ) (sight : Sight) → flaw first was base sight ≡ None
+    → (first ≤ sight.at)
+      × ((since : ℕ) → sight.since ≡ Some since → (since ≤ sight.at) × (since < first → was ≡ Some since))
+      × ((count : ℕ) → sight.count ≡ Some count → base ≤ count)
+flawless first was base sight none = (grind none, λ since here. grind (none, here), λ count here. grind (none, here))
+
+pub first_of-none : (one other : Option Moment) → first_of one other ≡ None → (one ≡ None) × (other ≡ None)
+first_of-none None _ none = (refl, none)
+first_of-none (Some _) _ none = absurd (grind none)
+
+pub first_of-some : (one other : Option Moment) (moment : Moment) → first_of one other ≡ Some moment
+    → (one ≡ Some moment) ⊎ ((one ≡ None) × (other ≡ Some moment))
+first_of-some None _ _ some = inr (refl, some)
+first_of-some (Some _) _ _ some = inl some
+
+pub stayed-none : (p : Period) (was : Option ℕ) (first end at booked from : ℕ) → stayed p was first end ≡ None → was ≡ Some from
+    → first ≤ at → at < end → Near p.slack at booked → in_period p booked ≡ true → ⊥
+stayed-none _ None _ _ _ _ _ _ here = absurd (grind here)
+stayed-none p (Some _) first end at booked _ none _ = touch-none p first end at booked none
+
+pub no-inside : (p : Period) (first : ℕ) (was : Option ℕ) (last : ℕ) (since : Option ℕ) (stay : ℕ → Option ℕ)
+    → inside_from p first was last since ≡ None → stay last ≡ since → Coherent stay → Known first last was since stay
+    → (at booked from : ℕ) → first ≤ at → at ≤ last → Near p.slack at booked → stay at ≡ Some from
+    → in_period p booked ≡ true → ⊥
+no-inside p first was last None stay none ends _ known at booked from lower upper near here counts =
+  let cases : (at < last) ⊎ (at ≡ last) = omega
+  in elim cases [
+      inr same ↦ grind (same, here, ends)
+    | inl less ↦ elim (known at from lower upper here) [
+          inl still ↦ stayed-none p was first last at booked from none still lower less near counts
+        | inr now ↦ grind now
+      ]
+  ]
+no-inside p first was last (Some since) stay none ends coherent known at booked from lower upper near here counts =
+  let both = first_of-none (touch p (cond (leb since first) first since) (last + 1)) (stayed p was first since) none in
+  let cases : (at < since) ⊎ (since ≤ at) = omega in
+  elim cases [
+      inr joined ↦ touch-none p (cond (leb since first) first since) (last + 1) at booked both.0 grind omega near counts
+    | inl before ↦ elim (known at from lower upper here) [
+          inl still ↦ stayed-none p was first since at booked from both.1 still lower before near counts
+        | inr now ↦ let bound = (coherent at from here).0 in grind (now, before, bound)
+      ]
+  ]
+
+pub outside-none : (p : Period) (first last since : ℕ) → outside_from p first last (Some since) ≡ None
+    → (since ≤ first) × (miss p first (last + 1) ≡ None)
+outside-none p first last since none = (grind none, grind none)
+
+pub no-outside : (p : Period) (first last : ℕ) (since : Option ℕ) (stay : ℕ → Option ℕ)
+    → outside_from p first last since ≡ None → stay last ≡ since → Coherent stay
+    → (at booked : ℕ) → first ≤ at → at ≤ last → Near p.slack at booked
+    → (in_period p booked ≡ true) × (is_some (stay at) ≡ true)
+no-outside _ _ _ None _ none _ _ _ _ _ _ _ = absurd (grind none)
+no-outside p first last (Some since) stay none ends coherent at booked lower upper near =
+  let split = outside-none p first last since none in
+  let here = (coherent last since ends).1 at omega upper in
+  (miss-none p first (last + 1) at booked split.1 lower omega near, grind here)
+
+pub seated-last : (p : Period) (was : Option ℕ) (last : ℕ) (since : Option ℕ)
+    → ((from : ℕ) → since ≡ Some from → from ≤ last) → seated p was last since last ≡ since
+seated-last p was last None _ = grind
+seated-last p was last (Some since) within = let bound = within since refl in grind bound
+
+abbrev pub Counts : Period → (stay : ℕ → Option ℕ) → (first last : ℕ) → Moment → Bool → Type 0
+Counts p stay first last moment whether =
+    (first ≤ moment.at) × (moment.at ≤ last) × Near p.slack moment.at moment.booked
+      × ((in_period p moment.booked && is_some (stay moment.at)) ≡ whether)
+
+pub stayed-some : (p : Period) (was : Option ℕ) (first end : ℕ) (moment : Moment) → stayed p was first end ≡ Some moment
+    → (from : ℕ) × (was ≡ Some from) × (touch p first end ≡ Some moment)
+stayed-some _ None _ _ _ some = absurd (grind some)
+stayed-some _ (Some from) _ _ _ some = (from, refl, some)
+
+pub inside-counts : (p : Period) (first : ℕ) (was : Option ℕ) (last : ℕ) (since : Option ℕ) (moment : Moment)
+    → ((from : ℕ) → since ≡ Some from → from ≤ last)
+    → inside_from p first was last since ≡ Some moment → Counts p (seated p was last since) first last moment true
+inside-counts p first was last None moment _ some =
+  let split = stayed-some p was first last moment some in
+  let there = touch-some p first last moment split.2 in
+  (there.0, omega there.1, there.2, grind (there.1, there.3, split.1))
+inside-counts p first was last (Some since) moment within some =
+  elim (first_of-some (touch p (cond (leb since first) first since) (last + 1)) (stayed p was first since) moment some) [
+      inl joined ↦
+        let there = touch-some p (cond (leb since first) first since) (last + 1) moment joined in
+        (grind there.0, omega there.1, there.2, grind (there.0, there.3))
+    | inr before ↦
+        let split = stayed-some p was first since moment before.1 in
+        let there = touch-some p first since moment split.2 in
+        let alone : touch p since (last + 1) ≡ None = grind (before.0, there.0, there.1) in
+        let bound = within since refl in
+        (there.0, omega (there.1, bound), there.2, grind (there.1, there.3, split.1, alone))
+  ]
+
+pub refuted : (test : Bool) → (test ≡ true → ⊥) → test ≡ false
+refuted true never = absurd (never refl)
+refuted false _ = refl
+
+pub outside-late : (p : Period) (first : ℕ) (was : Option ℕ) (last since : ℕ) (moment : Moment) (found : Option Moment)
+    → touch p since (last + 1) ≡ found → first < since → since ≤ last
+    → if_some found (instant first) (instant last) ≡ moment → Counts p (seated p was last (Some since)) first last moment false
+outside-late p first was last since moment None none late within is =
+  let same : (moment.at ≡ last) × (moment.booked ≡ last) = (grind is, grind is) in
+  let away = refuted (in_period p last) (touch-none p since (last + 1) last last none within omega (omega, omega)) in
+  (omega (same.0, late, within), omega same.0, (omega same, omega same), grind (same, away))
+outside-late p first was last since moment (Some found) some late within is =
+  let same : (moment.at ≡ first) × (moment.booked ≡ first) = (grind is, grind is) in
+  (omega same.0, omega (same.0, late, within), (omega same, omega same), grind (same, some, late))
+
+pub outside-misses : (p : Period) (first : ℕ) (was : Option ℕ) (last : ℕ) (since : Option ℕ) (moment : Moment)
+    → first ≤ last → ((from : ℕ) → since ≡ Some from → from ≤ last)
+    → outside_from p first last since ≡ Some moment → Counts p (seated p was last since) first last moment false
+outside-misses p first was last None moment ordered _ some =
+  let same : (moment.at ≡ last) × (moment.booked ≡ last) = (grind some, grind some) in
+  (omega (same.0, ordered), omega same.0, (omega same, omega same), grind same)
+outside-misses p first was last (Some since) moment ordered within some =
+  let cases : (since ≤ first) ⊎ (first < since) = omega in
+  elim cases [
+      inl long ↦
+        let there = miss-some p first (last + 1) moment (grind (some, long)) in
+        (there.0, omega there.1, there.2, grind there.3)
+    | inr late ↦
+        outside-late p first was last since moment (touch p since (last + 1)) refl late (within since refl) (grind (some, late))
+  ]

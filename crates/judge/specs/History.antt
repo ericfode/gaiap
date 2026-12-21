@@ -1,0 +1,66 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, not, true, ℕ, ⊤,
+    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from Rattle.judge.types use Act, Moment, Period, Row, Sight, Trust
+
+pub record History : Type 0 where
+  pub acts : List Act
+  pub member : (who at : ℕ) → Option ℕ
+
+abbrev pub total : {A : Type 0} → (A → ℕ) → List A → ℕ
+total _ [] = 0
+total amount (x ∷ xs) = amount x + total amount xs
+
+abbrev pub Every : {A : Type 0} → (A → Type 0) → List A → Type 0
+Every _ [] = ⊤
+Every Holds (x ∷ xs) = Holds x × Every Holds xs
+
+abbrev pub is_some : {A : Type 0} → Option A → Bool
+is_some None = false
+is_some (Some _) = true
+
+abbrev pub grown : (metric who until : ℕ) → Act → ℕ
+grown metric who until act = cond (eqb act.metric metric && (eqb act.who who && leb act.at until)) act.counted 0
+
+abbrev pub counter : (metric who until : ℕ) → History → ℕ
+counter metric who until history = total (grown metric who until) history.acts
+
+abbrev pub in_period : Period → ℕ → Bool
+in_period p booked = ltb p.after booked && leb booked p.until
+
+abbrev pub share : (metric : ℕ) → Period → (member : (who at : ℕ) → Option ℕ) → Act → ℕ
+share metric p member act =
+    cond (eqb act.metric metric && (in_period p act.booked && is_some (member act.who act.at))) act.claimed 0
+
+abbrev pub claimed : (metric : ℕ) → Period → History → ℕ
+claimed metric p history = total (share metric p history.member) history.acts
+
+abbrev pub Near : (slack : ℕ) → (at booked : ℕ) → Type 0
+Near slack at booked = (at ≤ booked + slack) × (booked ≤ at + slack)
+
+abbrev pub Coherent : ((at : ℕ) → Option ℕ) → Type 0
+Coherent stay = (at since : ℕ) → stay at ≡ Some since
+    → (since ≤ at) × ((then : ℕ) → since ≤ then → then ≤ at → stay then ≡ Some since)
+
+abbrev pub Joined : (since : ℕ) → List Sight → Type 0
+Joined _ [] = ⊥
+Joined since (sight ∷ sights) = (sight.since ≡ Some since) ⊎ Joined since sights
+
+abbrev pub Listed : (who since : ℕ) → List Row → Type 0
+Listed _ _ [] = ⊥
+Listed who since (row ∷ rows) = ((row.who ≡ who) × Joined since row.sights) ⊎ Listed who since rows
+
+abbrev pub Shows : (metric who : ℕ) → History → Sight → Type 0
+Shows metric who history sight =
+    (history.member who sight.at ≡ sight.since)
+      × ((count : ℕ) → sight.count ≡ Some count → counter metric who sight.at history ≡ count)
+
+pub record Explains (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (history : History) : Type 0 where
+  pub shown : Every (λ row. Every (Shows metric row.who history) row.sights) rows
+  pub stays : (who : ℕ) → Coherent (history.member who)
+  pub clocks : Every (λ act. Near p.slack act.at act.booked) history.acts
+  pub only_this : trust.only_this ≡ true → Every (λ act. act.metric ≡ metric → act.counted ≤ act.claimed) history.acts
+  pub all_of_this : trust.all_of_this ≡ true → Every (λ act. act.metric ≡ metric → act.claimed ≤ act.counted) history.acts
+  pub roster_complete : trust.roster_complete ≡ true
+    → (who at since : ℕ) → history.member who at ≡ Some since → Listed who since rows

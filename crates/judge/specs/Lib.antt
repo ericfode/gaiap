@@ -1,6 +1,10 @@
+pub mod History
 pub mod Reach
+pub mod Seats
 pub mod Slots
 pub mod Theorems
 
+pub from History use *
 pub from Reach use *
+pub from Seats use *
 pub from Slots use *

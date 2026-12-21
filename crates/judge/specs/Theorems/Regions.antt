@@ -1,0 +1,56 @@
+from Rattle.judge.specs.History use Every, Near, grown, in_period, is_some, share, total
+from Rattle.judge.specs.Theorems.Totals use every-both, every-map, total-le, total-split
+from Rattle.judge.types use Act, Period
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, cond, eqb, false, inl, inr, leb, ltb, refl, true, ℕ,
+    ◌&&◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+
+abbrev pub grown_before : (metric who from : ℕ) → Act → ℕ
+grown_before metric who from act =
+    cond (eqb act.metric metric && (eqb act.who who && ltb act.at from)) act.counted 0
+
+abbrev pub later : (metric : ℕ) → Period → (member : (who at : ℕ) → Option ℕ) → (who from : ℕ) → Act → ℕ
+later metric p member who from act = cond (eqb act.who who && leb from act.at) (share metric p member act) 0
+
+abbrev pub Region : Period → (stay : ℕ → Option ℕ) → (from next : ℕ) → Bool → Type 0
+Region p stay from next whether =
+    (at booked : ℕ) → from ≤ at → at < next → Near p.slack at booked → (in_period p booked && is_some (stay at)) ≡ whether
+
+pub region-joined : (p : Period) (stay : ℕ → Option ℕ) (from first next : ℕ) (whether : Bool)
+    → Region p stay from first whether → Region p stay first next whether → Region p stay from next whether
+region-joined p stay from first next whether one other at booked lower upper near =
+  let cases : (at < first) ⊎ (first ≤ at) = omega in
+  elim cases [ inl before ↦ one at booked lower before near | inr after ↦ other at booked after upper near ]
+
+pub region-empty : (p : Period) (stay : ℕ → Option ℕ) (from : ℕ) (whether : Bool) → Region p stay from from whether
+region-empty _ _ _ _ _ _ lower upper _ = absurd omega
+
+pub counted-claimed : (metric : ℕ) (p : Period) (member : (who at : ℕ) → Option ℕ) (who from next : ℕ)
+    → from ≤ next → Region p (member who) from next true
+    → (act : Act) → Near p.slack act.at act.booked → (act.metric ≡ metric → act.counted ≤ act.claimed)
+    → grown_before metric who next act + later metric p member who next act
+        ≤ grown_before metric who from act + later metric p member who from act
+counted-claimed metric p member who from next ordered counts act near only = grind (counts act.at act.booked, near, only)
+
+pub claimed-counted : (metric : ℕ) (p : Period) (member : (who at : ℕ) → Option ℕ) (who from next : ℕ)
+    → from ≤ next → (act : Act) → (act.metric ≡ metric → act.claimed ≤ act.counted)
+    → grown_before metric who from act + later metric p member who from act
+        ≤ grown_before metric who next act + later metric p member who next act
+claimed-counted metric p member who from next ordered act all = grind all
+
+pub later-less : (metric : ℕ) (p : Period) (member : (who at : ℕ) → Option ℕ) (who from next : ℕ)
+    → from ≤ next → (act : Act) → later metric p member who next act ≤ later metric p member who from act
+later-less metric p member who from next ordered act = grind
+
+pub later-same : (metric : ℕ) (p : Period) (member : (who at : ℕ) → Option ℕ) (who from next : ℕ)
+    → Region p (member who) from next false → (act : Act) → Near p.slack act.at act.booked
+    → later metric p member who from act ≤ later metric p member who next act
+later-same metric p member who from next never act near = grind (never act.at act.booked, near)
+
+pub grown-until : (metric who last : ℕ) (act : Act) → grown metric who last act ≡ grown_before metric who (last + 1) act
+grown-until metric who last act = grind
+
+pub grown-more : (metric who from next : ℕ) → from ≤ next → (act : Act)
+    → grown_before metric who from act ≤ grown_before metric who next act
+grown-more metric who from next ordered act = grind

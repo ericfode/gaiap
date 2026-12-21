@@ -40,14 +40,14 @@ abbrev pub backwards : (base : ℕ) → Option ℕ → Option Flaw
 backwards _ None = None
 backwards base (Some count) = cond (ltb count base) (Some Backwards) None
 
-abbrev pub later : Option ℕ → ℕ → Bool
-later None _ = false
-later (Some since) at = ltb at since
+abbrev pub later_than : Option ℕ → ℕ → Bool
+later_than None _ = false
+later_than (Some since) at = ltb at since
 
 abbrev pub flaw : (first : ℕ) (was : Option ℕ) (base : ℕ) → Sight → Option Flaw
 flaw first was base sight =
     cond (ltb sight.at first) (Some Disorder)
-        (cond (later sight.since sight.at) (Some JoinedLater)
+        (cond (later_than sight.since sight.at) (Some JoinedLater)
             (cond (earlier sight.since first && not (same was sight.since)) (Some JoinedUnseen)
                 (backwards base sight.count)))
 
@@ -63,18 +63,18 @@ inside_from p first was at (Some since) =
 abbrev pub inside : Period → (first : ℕ) (was : Option ℕ) → Sight → Option Moment
 inside p first was sight = inside_from p first was sight.at sight.since
 
-abbrev pub moment : ℕ → Moment
-moment at = record { at = at; booked = at }
+abbrev pub instant : ℕ → Moment
+instant at = record { at = at; booked = at }
 
 abbrev pub if_some : Option Moment → Moment → Moment → Moment
 if_some None _ other = other
 if_some (Some _) one _ = one
 
 abbrev pub outside_from : Period → (first at : ℕ) → (since : Option ℕ) → Option Moment
-outside_from _ _ at None = Some (moment at)
+outside_from _ _ at None = Some (instant at)
 outside_from p first at (Some since) =
     cond (leb since first) (miss p first (at + 1))
-        (Some (if_some (touch p since (at + 1)) (moment first) (moment at)))
+        (Some (if_some (touch p since (at + 1)) (instant first) (instant at)))
 
 abbrev pub outside : Period → (first : ℕ) → Sight → Option Moment
 outside p first sight = outside_from p first sight.at sight.since

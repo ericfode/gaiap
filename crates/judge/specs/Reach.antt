@@ -1,6 +1,6 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, max, min, not, true, ℕ,
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, max, min, not, true, ℕ, ⊤,
     ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
 from Rattle.judge.types use Act, Moment, Slot, Trust
 
@@ -68,3 +68,7 @@ tell _ _ [] _ = []
 tell trust metric (slot ∷ slots) spare =
     fill metric slot (least trust slot + extra trust slot spare)
       ++ tell trust metric slots (spare - extra trust slot spare)
+
+abbrev pub Below : Option ℕ → ℕ → Type 0
+Below None _ = ⊤
+Below (Some most) amount = amount ≤ most
