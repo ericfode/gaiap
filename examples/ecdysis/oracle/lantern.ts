@@ -99,7 +99,7 @@ guard.command(at(0, 20), "spacemolt/attack", (seen) => { seen.fuel -= 1n; seen.c
 guard.command(at(0, 25), "spacemolt_salvage/loot", (seen) => { gain(seen.cargo, "scrap", 3n) }, { args: { wreck_id: "wreck-1" } })
 guard.command(at(0, 26), "spacemolt_salvage/scrap", (seen) => { seen.credits += cr(10); gain(seen.cargo, "steel", 1n) }, { args: { wreck_id: "wreck-1" } })
 trader.observe(at(0, 30), (seen) => { seen.buyEscrow = cr(54); seen.storage = { borealis: { water: 4n } } }, [
-  { name: "exchange_fill", detail: { side: "buy", itemId: "water", quantity: 4, priceEach: 9, baseId: "borealis", orderId: "bid-1", counterparty: "vega-trader" } },
+  { name: "exchange_fill", detail: { side: "buy", itemId: "water", quantity: 4, priceEach: 9, baseId: "borealis", orderId: "bid-1", counterpartyPilotId: "vega-trader" } },
 ])
 trader.command(at(0, 32), "spacemolt_faction_commerce/create_buy_order", () => {}, {
   args: { item_id: "water", quantity: 10, price_each: 9.5 },
@@ -170,7 +170,7 @@ miner.command(at(1, 14), "spacemolt_market/cancel_order", () => {}, {
   args: { order_id: "ask-2" }, details: { order_id: "ask-2", faction_order: true, returned_items: { item_id: "steel", quantity: 1 } },
 })
 miner.observe(at(1, 15), (seen) => { seen.storage = { aurora: { water: 2n } } }, [
-  { name: "gift_received", detail: { from: "pilot-2", item_id: "water", quantity: 2 } },
+  { name: "gift_received", detail: { senderId: "pilot-2", sender: "pilot-2", baseId: "aurora", itemCount: 1, shipCount: 0 } },
 ])
 miner.command(at(1, 16), "spacemolt/pay_bounty", (seen) => { seen.storage = undefined }, {
   args: { source: "faction" }, details: { paid_from: "faction", amount_paid: 40, treasury_credits: 5240.55 },

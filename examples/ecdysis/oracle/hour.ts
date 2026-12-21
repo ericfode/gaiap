@@ -60,7 +60,7 @@ const smelting: Role = {
         details: { job_id: id, facility_id: "furnace-1", runs, produces: [{ item_id: "steel", quantity: 2 }], escrowed: { inputs: [{ item_id: "ore", quantity: runs * 4 }], labor: runs * 6 } },
       })
       yield (atMs) => pilot.command(atMs, "spacemolt/get_status")
-      yield (atMs) => pilot.observe(atMs, () => {}, [{ name: "crafting_update", detail: { storage: "faction", job_id: id, outputs: [{ item_id: "steel", quantity: runs * 2 }] } }])
+      yield (atMs) => pilot.observe(atMs, () => {}, [{ name: "crafting_update", detail: { storage: "faction", outputs: [{ itemId: "steel", quantity: runs * 2 }] } }])
       yield (atMs) => pilot.mark(atMs)
     }
   },
