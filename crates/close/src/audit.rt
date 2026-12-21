@@ -302,6 +302,23 @@ fn stock(doc: &J) -> R<Check> {
     }
     check.same("opening", opening, line_of(doc, "asset", "stock", "opening")?);
     check.main("closing", closing, line_of(doc, "asset", "stock", "closing")?);
+    let mut found: BTreeMap<(&str, &str), (i128, i128)> = BTreeMap::new();
+    for row in rows(doc, "position")? {
+        if word(row, "line")? != "stock" { continue; }
+        for part in rows(row, "detail")? {
+            if part.get("merged").is_some() { return Ok(check); }
+            let slot = found.entry((word(part, "item")?, word(part, "place")?)).or_insert((0, 0));
+            slot.0 += num(part, "closing")?;
+            if !part.at("lot")?.is_null() { slot.1 += num(part, "closing")?; }
+        }
+    }
+    for row in rows(doc, "resources")? {
+        let (item, place) = (word(row, "item")?, word(row, "place")?);
+        let (all, aside) = found.remove(&(item, place)).unwrap_or((0, 0));
+        check.same(&format!("{item}:{place}:detail"), num(row, "cost")?, all);
+        check.same(&format!("{item}:{place}:aside"), num(row.at("aside")?, "cost")?, aside);
+    }
+    for ((item, place), (all, _)) in found { check.same(&format!("{item}:{place}:detail"), 0, all); }
     Ok(check)
 }
 
@@ -480,7 +497,15 @@ fn registers(doc: &J) -> R<Check> {
         let unit = word(row, "unit")?;
         let rolled = num(row, "opening")? + num(row, "issued")? - num(row, "retired")? + num(row, "other")?;
         check.same(&format!("{unit}:rolls"), num(row, "closing")?, rolled);
-        check.same(&format!("{unit}:holders"), sum(rows(row, "detail")?, "closing")?, num(row, "closing")?);
+        let detail = rows(row, "detail")?;
+        check.same(&format!("{unit}:holders"), sum(detail, "closing")?, num(row, "closing")?);
+        check.same(&format!("{unit}:turnover"), sum(detail, "in")? - sum(detail, "out")?, num(row, "issued")? - num(row, "retired")? + num(row, "other")?);
+        let rest = sum(detail, "in")? - num(row, "issued")? - num(row, "transferred")?;
+        check.same(&format!("{unit}:transferred"), rest.min(num(row, "other")?.max(0)), num(row, "other")?.max(0));
+        for held in detail { check.same(&format!("{unit}:{}", word(held, "party")?), num(held, "closing")?, num(held, "opening")? + num(held, "in")? - num(held, "out")?); }
+        if !detail.iter().any(|held| held.get("merged").is_some()) {
+            check.same(&format!("{unit}:number"), num(row, "holders")?, detail.iter().filter(|held| held.at("closing").is_ok_and(|x| !x.same(&s("0")))).count() as i128);
+        }
         check.same(&format!("{unit}:outstanding"), num(row, "outstanding")?, num(row, "closing")?);
     }
     Ok(check)

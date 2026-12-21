@@ -23,7 +23,7 @@ IDENTITIES = ("every-entry-balances", "every-move-counted-once", "books-stay-apa
               "open-items-equal-unidentified", "opening-equals-prior-closing", "corrections-explain-the-prior", "contracts-equal-lines", "custody-rolls-forward",
               "effort-sums-to-zero", "counts-face-the-books", "lowest-is-lowest", "what-came-in-ended-or-is-held", "verdicts-match-statement", "listed-entries-match-counts", "weak-parts-equal-their-notes",
               "parts-add-up-to-their-parents", "payers-equal-detail", "ages-fit-the-period", "doubts-explain-verdicts", "small-doubts-turn-nothing", "members-equal-lines",
-              "outcomes-face-their-goals", "notes-equal-lines", "lists-cover-the-notes", "public-totals-equal-trial")
+              "outcomes-face-their-goals", "prices-face-the-stock", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes", "public-totals-equal-trial")
 
 
 def plus(a, b):
