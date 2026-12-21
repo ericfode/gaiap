@@ -14,6 +14,7 @@ use crate::open::{Open, PROMISED};
 use crate::values::Worth;
 
 pub const CLAIMS: &str = "memo:committed:claim";
+pub const METHOD: &str = "method";
 
 pub struct Note {
     kind: &'static str,
@@ -275,24 +276,28 @@ fn tax_line() -> usize { CHART.iter().position(|c| c.line == "tax").unwrap_or(CH
 fn corrected(scene: &Scene, past: Option<&Past>) -> Vec<Note> {
     let f = scene.f;
     let p = match past { Some(p) => p, None => return Vec::new() };
-    let mut sums: BTreeMap<(usize, u32), Amount> = BTreeMap::new();
+    let mut sums: BTreeMap<(usize, u32), (Amount, i128)> = BTreeMap::new();
     for at in 0..f.order.len() {
         if !p.now.visible(at) || p.then.visible(at) { continue; }
+        let method = f.text(f.entry(at).kind) == METHOD;
         for m in &f.entry(at).moves {
             for (cell, delta) in ends(m) {
                 let class = f.class(cell);
                 let financial = matches!(class.element, Element::Asset | Element::Liability | Element::Equity) || earning(class) && p.now.during(at);
                 if !financial { continue; }
-                sums.entry((first(class), f.rank(f.cell(cell).unit))).or_insert_with(Amount::new).add(f, at, m.basis, natural(class.element, delta));
+                let amount = natural(class.element, delta);
+                let row = sums.entry((first(class), f.rank(f.cell(cell).unit))).or_insert_with(|| (Amount::new(), 0));
+                row.0.add(f, at, m.basis, amount);
+                if method { row.1 += amount; }
             }
         }
     }
     let mut out = Vec::new();
-    for ((class, _), amount) in sums {
+    for ((class, _), (amount, method)) in sums {
         let class = &CHART[class];
         if amount.sum == 0 && amount.trail.total() == 0 { continue; }
         let mut note = Note::new("correction").side(element(class.element)).line(class.line).amount(amount.sum).count(amount.trail.total())
-            .needs("a word on why it was late");
+            .needs("a word on why it was late").with("method", big(method));
         note.entries = amount.trail.kept(f.refs);
         out.push(note);
     }

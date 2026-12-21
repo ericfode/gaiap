@@ -70,7 +70,7 @@ fn of(doc: &J, elements: &[&str], key: &str) -> R<i128> {
 
 pub fn run(doc: &J) -> R<Vec<Check>> {
     Ok(vec![claims(doc)?, position(doc)?, contra(doc)?, below(doc)?, performance(doc)?, cash(doc)?, basis(doc)?, result(doc)?, liquidity(doc)?,
-        funds(doc)?, equity(doc)?, items(doc)?, transfers(doc)?, stock(doc)?, trial(doc)?, controls(doc)?, cuts(doc)?, identified(doc)?, prior(doc)?,
+        funds(doc)?, equity(doc)?, items(doc)?, transfers(doc)?, stock(doc)?, goods(doc)?, trial(doc)?, controls(doc)?, cuts(doc)?, identified(doc)?, prior(doc)?,
         contracts(doc)?, custody(doc)?, registers(doc)?, effort(doc)?, counts(doc)?, verdicts(doc)?, dealings(doc)?])
 }
 
@@ -278,6 +278,16 @@ fn stock(doc: &J) -> R<Check> {
     }
     check.same("opening", opening, line_of(doc, "asset", "stock", "opening")?);
     check.main("closing", closing, line_of(doc, "asset", "stock", "closing")?);
+    Ok(check)
+}
+
+fn goods(doc: &J) -> R<Check> {
+    let mut check = Check::new("goods-results-equal-lines");
+    for (key, line) in [("released", "cost-of-sales"), ("earned", "sales")] {
+        let mut total = 0;
+        for row in rows(doc, "performance")? { if word(row, "line")? == line { total += num(row, "amount")?; } }
+        check.main(key, sum(rows(doc, "resources")?, key)?, total);
+    }
     Ok(check)
 }
 
@@ -497,4 +507,34 @@ pub fn status(doc: &J, checks: &J) -> R<(&'static str, J)> {
     why("restates-the-prior-report", changed, restated);
     let status = if broken + open > 0 { "provisional" } else if changed > 0 { "restated" } else { "closed" };
     Ok((status, J::Arr(reasons)))
+}
+
+pub fn again(doc: &J, print: &str) -> R<J> {
+    if doc.at("format")?.text()? != crate::statement::FORMAT { return Err("Expected a gaiap-statement/1".to_string()); }
+    let fresh = run(doc)?;
+    let printed = rows(doc, "checks")?;
+    let mut shown = Vec::new();
+    let mut holds = true;
+    for row in printed {
+        let id = row.at("id")?.text()?;
+        match fresh.iter().find(|c| c.id == id) {
+            Some(c) => shown.push(with(c.show(usize::MAX), "from", "statement")),
+            None => shown.push(with(row.clone(), "from", "journal")),
+        }
+    }
+    for c in &fresh { if !printed.iter().any(|row| row.at("id").is_ok_and(|x| x.same(&s(c.id)))) { shown.push(with(c.show(usize::MAX), "from", "statement")); } }
+    for row in &shown { holds = holds && row.at("holds")?.flag()?; }
+    let shown = J::Arr(shown);
+    let (status, reasons) = status(doc, &shown)?;
+    let says = doc.at("status")?.text()?;
+    Ok(obj(vec![("format", s("gaiap-check/1")), ("statement", s(print)), ("entity", doc.at("entity")?.clone()), ("holds", J::Bool(holds && status == says)),
+        ("says", s(says)), ("status", s(status)), ("reasons", reasons), ("checks", shown)]))
+}
+
+fn with(row: J, key: &str, value: &str) -> J {
+    if let J::Obj(mut list) = row {
+        list.push((key.to_string(), s(value)));
+        return J::Obj(list);
+    }
+    J::Null
 }

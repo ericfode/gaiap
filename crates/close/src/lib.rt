@@ -4,6 +4,7 @@ mod audit;
 mod board;
 mod books;
 mod cash;
+mod compare;
 mod counts;
 mod cuts;
 mod digest;
@@ -22,15 +23,26 @@ mod tree;
 mod trial;
 mod values;
 mod view;
-use wire::{R, file};
+use wire::{J, R, file, parse};
 use crate::digest::sha256;
 use crate::frame::ALL;
 use crate::statement::Source;
 
-const USAGE: &str = "Use close JOURNAL.ndjson POLICY.json [--refs N|all] [--rows N|all]";
+const USAGE: &str = "Use close JOURNAL.ndjson POLICY.json [--refs N|all] [--rows N|all], close --compare A.json B.json, or close --check STATEMENT.json";
 
 pub fn cli(args: &[String]) -> R<String> {
     if args.len() < 2 { return Err(USAGE.to_string()); }
+    let page = |doc: J| Ok(format!("{}\n", doc.render()));
+    if args[0] == "--compare" {
+        if args.len() != 3 { return Err(USAGE.to_string()); }
+        let (a, b) = (file(&args[1])?, file(&args[2])?);
+        return page(compare::compare(&parse(&a)?, &parse(&b)?, [sha256(a.as_bytes()), sha256(b.as_bytes())])?);
+    }
+    if args[0] == "--check" {
+        if args.len() != 2 { return Err(USAGE.to_string()); }
+        let text = file(&args[1])?;
+        return page(audit::again(&parse(&text)?, &sha256(text.as_bytes()))?);
+    }
     let (mut refs, mut rows) = (20, ALL);
     let mut at = 2;
     while at < args.len() {
@@ -40,8 +52,7 @@ pub fn cli(args: &[String]) -> R<String> {
     }
     let (journal, policy) = (file(&args[0])?, file(&args[1])?);
     let source = Source { journal: sha256(journal.as_bytes()), policy: sha256(policy.as_bytes()) };
-    let doc = statement::close(&ledger::read::journal(&journal)?, &ledger::policy::read(&policy)?, refs, rows, &source)?;
-    Ok(format!("{}\n", doc.render()))
+    page(statement::close(&ledger::read::journal(&journal)?, &ledger::policy::read(&policy)?, refs, rows, &source)?)
 }
 
 fn limit(text: &str) -> R<usize> {
