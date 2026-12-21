@@ -7,4 +7,7 @@ from std.List use append-nil, append_assoc
 pub mod Vectors
 pub mod Blocks
 pub mod Sha256
+pub mod Shapes
+pub mod Readings
+pub mod Tree
 pub ruleset default_tactic = (with_elements, append-nil, append_assoc)

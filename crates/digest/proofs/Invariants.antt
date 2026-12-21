@@ -2,8 +2,11 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌≤◌
-from Rattle.digest.crate.given use sha256-padding-given, sha256-rounds-given, sha256-schedule-given, sha256-sha256-given
-from Rattle.digest.specs use constants, digested, extended, initial, padded, padding, rounds, words
+use Rattle.digest.crate.given as given
+from Rattle.digest.crate.given use
+    sha256-padding-given, sha256-rounds-given, sha256-schedule-given, sha256-sha256-given
+from Rattle.digest.specs use
+    constants, digested, extended, initial, node_bytes, number_bytes, padded, padding, rounds, words
 from native.List use drop, length, replicate, take
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
@@ -43,4 +46,21 @@ sha256-rounds = record {
       (drop now.k constants) (drop now.k now.words.now)
     ≡ rounds now.args.state constants now.words.now;
   loop-k-measure = λ now. 64 - now.k;
+}
+
+abbrev pub tree-root-size {𝓁} : given.tree-root-size-type {𝓁}
+tree-root-size leaves = length leaves.now
+
+abbrev pub tree-read-size {𝓁} : given.tree-read-size-type {𝓁}
+tree-read-size from count opened shut = count
+
+abbrev pub tree-lengthen-size {𝓁} : given.tree-lengthen-size-type {𝓁}
+tree-lengthen-size old count nodes = count
+
+abbrev pub tree-write {𝓁} : given.tree-write-given {𝓁, _}
+tree-write = record {
+  loop-byte = λ now. now.out.old ++ now.byte-iterator ≡ now.args.out.old ++ now.node.now.hash;
+  loop-sum = λ now. now.out.old ++ number_bytes now.sum-iterator ≡ now.args.out.old ++ node_bytes now.node.now;
+  loop-byte-2 = λ now. now.out.old ++ now.byte-iterator ++ number_bytes now.sum-iterator
+    ≡ now.args.out.old ++ node_bytes now.node.now;
 }

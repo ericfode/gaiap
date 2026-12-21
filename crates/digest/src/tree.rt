@@ -1,0 +1,167 @@
+use crate::sha256::sha256;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Node {
+    pub hash: [u8; 32],
+    pub sums: [u128; 5],
+}
+
+#[derive(Clone, Copy)]
+pub struct Opened {
+    pub at: usize,
+    pub node: Node,
+}
+
+pub fn root(leaves: &[Node]) -> Option<Node>
+    ensures { result ≡ specs.root leaves.now }
+{
+    if leaves.len() == 0 {
+        return None;
+    }
+    if leaves.len() == 1 {
+        return Some(leaves[0]);
+    }
+    let size = half(leaves.len());
+    let left = root(&leaves[..size])?;
+    let right = root(&leaves[size..])?;
+    join(&left, &right)
+}
+
+pub fn rebuild(count: usize, opened: &[Opened], shut: &[Node]) -> Option<Node>
+    ensures { result ≡ specs.rebuilt count opened.now shut.now }
+{
+    if count == 0 {
+        return None;
+    }
+    let mut opened = opened;
+    let mut shut = shut;
+    let node = read(0, count, &mut opened, &mut shut)?;
+    if opened.len() == 0 && shut.len() == 0 { Some(node) } else { None }
+}
+
+pub fn grow(old: usize, count: usize, nodes: &[Node]) -> Option<(Node, Node)>
+    ensures { result ≡ specs.grown old count nodes.now }
+{
+    if old == 0 || count < old {
+        return None;
+    }
+    let mut nodes = nodes;
+    let both = lengthen(old, count, &mut nodes)?;
+    if nodes.len() == 0 { Some(both) } else { None }
+}
+
+pub fn join(left: &Node, right: &Node) -> Option<Node>
+    ensures { result ≡ specs.joined left.now right.now }
+{
+    let sums = added(&left.sums, &right.sums)?;
+    let mut input = Vec::with_capacity(225);
+    input.push(1);
+    write(&mut input, left);
+    write(&mut input, right);
+    Some(Node { hash: sha256(&input), sums })
+}
+
+fn read(from: usize, count: usize, opened: &mut &[Opened], shut: &mut &[Node]) -> Option<Node>
+    requires { 1 ≤ count × from + count < 2 ^ 64 }
+    ensures {
+        specs.leaving result opened.new.now shut.new.now ≡ specs.reading (specs.shape count) from opened.old.now shut.old.now
+    }
+{
+    if !near(from + count, *opened) {
+        return first(shut);
+    }
+    if count == 1 {
+        return seen(from, opened);
+    }
+    let size = half(count);
+    let left = read(from, size, opened, shut)?;
+    let right = read(from + size, count - size, opened, shut)?;
+    join(&left, &right)
+}
+
+fn near(limit: usize, opened: &[Opened]) -> bool
+    ensures { result ≡ specs.is_near limit opened.now }
+{
+    match opened {
+        [next, ..] => next.at < limit,
+        [] => false,
+    }
+}
+
+fn seen(from: usize, opened: &mut &[Opened]) -> Option<Node>
+    ensures { specs.leaving_one result opened.new.now ≡ specs.first_at from opened.old.now }
+{
+    match *opened {
+        [next, rest @ ..] => {
+            if next.at != from {
+                return None;
+            }
+            *opened = rest;
+            Some(next.node)
+        }
+        [] => None,
+    }
+}
+
+fn first(nodes: &mut &[Node]) -> Option<Node>
+    ensures { specs.leaving_one result nodes.new.now ≡ specs.first nodes.old.now }
+{
+    match *nodes {
+        [next, rest @ ..] => {
+            *nodes = rest;
+            Some(*next)
+        }
+        [] => None,
+    }
+}
+
+fn lengthen(old: usize, count: usize, nodes: &mut &[Node]) -> Option<(Node, Node)>
+    requires { 1 ≤ old × old ≤ count }
+    ensures { specs.leaving_one result nodes.new.now ≡ specs.growing (specs.shape count) old nodes.old.now }
+{
+    if old == count {
+        let node = first(nodes)?;
+        return Some((node, node));
+    }
+    let size = half(count);
+    if old <= size {
+        let (before, now) = lengthen(old, size, nodes)?;
+        let right = first(nodes)?;
+        let whole = join(&now, &right)?;
+        return Some((before, whole));
+    }
+    let left = first(nodes)?;
+    let (before, now) = lengthen(old - size, count - size, nodes)?;
+    let kept = join(&left, &before)?;
+    let whole = join(&left, &now)?;
+    Some((kept, whole))
+}
+
+fn write(out: &mut Vec<u8>, node: &Node)
+    ensures { out.new ≡ out.old ++ specs.node_bytes node.now }
+{
+    for byte in node.hash {
+        out.push(byte);
+    }
+    for sum in node.sums {
+        for byte in sum.to_be_bytes() {
+            out.push(byte);
+        }
+    }
+}
+
+fn added(left: &[u128; 5], right: &[u128; 5]) -> Option<[u128; 5]>
+    ensures { result ≡ specs.sums_added left.now right.now }
+{
+    let &[a, b, c, d, e] = left;
+    let &[p, q, r, s, t] = right;
+    Some([a.checked_add(p)?, b.checked_add(q)?, c.checked_add(r)?, d.checked_add(s)?, e.checked_add(t)?])
+}
+
+fn half(count: usize) -> usize
+    requires { 2 ≤ count }
+    ensures { result ≡ specs.half count }
+    ensures within { 1 ≤ result × result < count }
+{
+    1 << (63 - ((count - 1) as u64).leading_zeros())
+}

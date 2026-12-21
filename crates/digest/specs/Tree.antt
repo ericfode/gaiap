@@ -1,0 +1,147 @@
+from Prim.Native.Nat use log2, suc, zero, ℕ, ◌+◌, ◌-◌, ◌^◌
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.digest.specs.Sha256 use sha256
+from Rattle.digest.types use tree-Node, tree-Opened
+from native.Bool use eqb, leb, ltb
+from native.List use drop, length, take
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+
+abbrev pub Node : Type 0
+Node = tree-Node
+
+abbrev pub Opened : Type 0
+Opened = tree-Opened
+
+pub data Shape : Type 0 where
+  tip : Shape
+  fork : Shape → Shape → Shape
+
+abbrev pub leaf_count : Shape → ℕ
+leaf_count tip = 1
+leaf_count (fork left right) = leaf_count left + leaf_count right
+
+unfoldable pub half : ℕ → ℕ
+half count = 2 ^ log2 (count - 1)
+
+unfoldable pub shape_within : (depth count : ℕ) → Shape
+shape_within zero _ = tip
+shape_within (suc depth) count =
+    cond (leb count 1) tip (fork (shape_within depth (half count)) (shape_within depth (count - half count)))
+
+abbrev pub shape : ℕ → Shape
+shape count = shape_within count count
+
+abbrev pub map_some {ℓ κ} : {A : Type ℓ} {B : Type κ} → (A → B) → Option A → Option B
+map_some f none = none
+map_some f (some x) = some (f x)
+
+abbrev pub bind {ℓ κ} : {A : Type ℓ} {B : Type κ} → Option A → (A → Option B) → Option B
+bind none _ = none
+bind (some x) next = next x
+
+abbrev pub leaving_one {ℓ κ} : {A : Type ℓ} {B : Type κ} → Option A → B → Option (A × B)
+leaving_one none _ = none
+leaving_one (some x) rest = some (x, rest)
+
+abbrev pub leaving {ℓ κ μ} : {A : Type ℓ} {B : Type κ} {C : Type μ} → Option A → B → C → Option (A × B × C)
+leaving none _ _ = none
+leaving (some x) rest others = some (x, rest, others)
+
+abbrev pub number_bytes : List ℕ → List ℕ
+number_bytes [] = []
+number_bytes (amount ∷ amounts) = big_endian 16 amount ++ number_bytes amounts
+
+abbrev pub node_bytes : Node → List ℕ
+node_bytes node = node.hash ++ number_bytes node.sums
+
+abbrev pub pair_bytes : Node → Node → List ℕ
+pair_bytes left right = 1 ∷ node_bytes left ++ node_bytes right
+
+abbrev pub plus_each : List ℕ → List ℕ → List ℕ
+plus_each [] ys = ys
+plus_each (x ∷ xs) [] = x ∷ xs
+plus_each (x ∷ xs) (y ∷ ys) = (x + y) ∷ plus_each xs ys
+
+abbrev pub all_fit : List ℕ → Bool
+all_fit [] = true
+all_fit (amount ∷ amounts) = ltb amount (2 ^ 128) && all_fit amounts
+
+unfoldable pub sums_added : List ℕ → List ℕ → Option (List ℕ)
+sums_added left right = cond (all_fit (plus_each left right)) (some (plus_each left right)) none
+
+abbrev pub hashed_pair : Node → Node → List ℕ → Node
+hashed_pair left right sums = record { hash = sha256 (pair_bytes left right); sums = sums }
+
+unfoldable pub joined : Node → Node → Option Node
+joined left right = map_some (hashed_pair left right) (sums_added left.sums right.sums)
+
+unfoldable pub built : Shape → List Node → Option Node
+built tip [] = none
+built tip (leaf ∷ []) = some leaf
+built tip (_ ∷ _ ∷ _) = none
+built (fork left right) leaves =
+    bind (built left (take (leaf_count left) leaves)) λ l.
+    bind (built right (drop (leaf_count left) leaves)) λ r.
+    joined l r
+
+abbrev pub root : List Node → Option Node
+root leaves = built (shape (length leaves)) leaves
+
+abbrev pub is_near : ℕ → List Opened → Bool
+is_near limit [] = false
+is_near limit (next ∷ _) = ltb next.at limit
+
+abbrev pub first : List Node → Option (Node × List Node)
+first [] = none
+first (next ∷ rest) = some (next, rest)
+
+abbrev pub first_at : ℕ → List Opened → Option (Node × List Opened)
+first_at from [] = none
+first_at from (next ∷ rest) = cond (eqb next.at from) (some (next.node, rest)) none
+
+unfoldable pub reading : Shape → ℕ → List Opened → List Node → Option (Node × List Opened × List Node)
+reading tip from opened shut =
+    cond (is_near (from + 1) opened)
+        (map_some (λ found. (found.0, found.1, shut)) (first_at from opened))
+        (map_some (λ found. (found.0, opened, found.1)) (first shut))
+reading (fork left right) from opened shut =
+    cond (is_near (from + leaf_count (fork left right)) opened)
+        (bind (reading left from opened shut) λ l.
+            bind (reading right (from + leaf_count left) l.1 l.2) λ r.
+            map_some (λ node. (node, r.1, r.2)) (joined l.0 r.0))
+        (map_some (λ found. (found.0, opened, found.1)) (first shut))
+
+abbrev pub when_done : Option (Node × List Opened × List Node) → Option Node
+when_done none = none
+when_done (some (node, [], [])) = some node
+when_done (some (_, [], _ ∷ _)) = none
+when_done (some (_, _ ∷ _, _)) = none
+
+abbrev pub rebuilt : ℕ → List Opened → List Node → Option Node
+rebuilt zero _ _ = none
+rebuilt (suc count) opened shut = when_done (reading (shape (suc count)) 0 opened shut)
+
+unfoldable pub growing : Shape → ℕ → List Node → Option ((Node × Node) × List Node)
+growing tip old nodes = map_some (λ found. ((found.0, found.0), found.1)) (first nodes)
+growing (fork left right) old nodes =
+    cond (eqb old (leaf_count (fork left right)))
+        (map_some (λ found. ((found.0, found.0), found.1)) (first nodes))
+        (cond (leb old (leaf_count left))
+            (bind (growing left old nodes) λ l.
+                bind (first l.1) λ r.
+                map_some (λ whole. ((l.0.0, whole), r.1)) (joined l.0.1 r.0))
+            (bind (first nodes) λ l.
+                bind (growing right (old - leaf_count left) l.1) λ r.
+                bind (joined l.0 r.0.0) λ kept.
+                map_some (λ whole. ((kept, whole), r.1)) (joined l.0 r.0.1)))
+
+abbrev pub when_empty : Option ((Node × Node) × List Node) → Option (Node × Node)
+when_empty none = none
+when_empty (some (both, [])) = some both
+when_empty (some (_, _ ∷ _)) = none
+
+abbrev pub grown : (old count : ℕ) → List Node → Option (Node × Node)
+grown zero _ _ = none
+grown (suc old) count nodes = cond (ltb count (suc old)) none (when_empty (growing (shape count) (suc old) nodes))

@@ -97,3 +97,13 @@ next_from w j {a} {b} {c} {d} late room two seven fifteen sixteen =
     let last_but_one = looked_back w j 15 room omega omega fifteen in
     let last = looked_back w j 16 room omega omega sixteen in
     rw (second, seventh, last_but_one, last) refl
+
+pub five_listed : (list : List ℕ) {a b c d e : ℕ} → length list ≡ 5 →
+    get_elem? list 0 ≡ some a → get_elem? list 1 ≡ some b → get_elem? list 2 ≡ some c → get_elem? list 3 ≡ some d →
+    get_elem? list 4 ≡ some e → list ≡ [ a, b, c, d, e ]
+five_listed list {a} {b} {c} {d} {e} size zeroth first second third fourth =
+    let front : list ≡ a ∷ b ∷ c ∷ d ∷ drop 4 list = four_dropped list 0 zeroth first second third in
+    let back : drop 4 list ≡ e ∷ drop 5 list = drop_next list 4 fourth in
+    let short : length list ≤ 5 = omega in
+    let nothing : drop 5 list ≡ [] = drop_of_length-le list short in
+    front ∙ ap (λ rest. a ∷ b ∷ c ∷ d ∷ rest) (back ∙ ap (λ rest. e ∷ rest) nothing)

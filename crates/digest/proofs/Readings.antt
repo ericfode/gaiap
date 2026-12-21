@@ -1,0 +1,168 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.digest.crate.proofs.Shapes use half_bounds, leaves_of_shape, shape_fork, shape_tip
+from Rattle.digest.specs.Tree use
+    Node, Opened, Shape, bind, first, first_at, fork, growing, half, is_near, joined, leaf_count, leaving, leaving_one,
+    map_some, reading, shape, tip
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+mod _ {A B : Type 0} where
+  pub gave_one : {result : Option A} {found : A} {rest : B} {made : Option (A × B)} →
+      leaving_one result rest ≡ made → result ≡ some found → made ≡ some (found, rest)
+  gave_one {result} {found} {rest} same is = sym same ∙ ap (λ r. leaving_one r rest) is
+
+  pub failed_one : {result : Option A} {rest : B} {made : Option (A × B)} →
+      leaving_one result rest ≡ made → result ≡ none → made ≡ none
+  failed_one {result} {rest} same is = sym same ∙ ap (λ r. leaving_one r rest) is
+
+mod _ {A B C : Type 0} where
+  pub gave : {result : Option A} {found : A} {rest : B} {others : C} {made : Option (A × B × C)} →
+      leaving result rest others ≡ made → result ≡ some found → made ≡ some (found, rest, others)
+  gave {result} {found} {rest} {others} same is = sym same ∙ ap (λ r. leaving r rest others) is
+
+  pub failed : {result : Option A} {rest : B} {others : C} {made : Option (A × B × C)} →
+      leaving result rest others ≡ made → result ≡ none → made ≡ none
+  failed {result} {rest} {others} same is = sym same ∙ ap (λ r. leaving r rest others) is
+
+  pub leaving_mapped : (result : Option A) (rest : B) (others : C) →
+      leaving result rest others ≡ map_some (λ found. (found, rest, others)) result
+  leaving_mapped none _ _ = refl
+  leaving_mapped (some _) _ _ = refl
+
+  pub leaving_moved : (result : Option A) (rest : B) (others : C) →
+      leaving result rest others ≡ map_some (λ (found : A × B). (found.0, found.1, others)) (leaving_one result rest)
+  leaving_moved none _ _ = refl
+  leaving_moved (some _) _ _ = refl
+
+  pub leaving_after : (result : Option A) (rest : B) (others : C) →
+      leaving result others rest ≡ map_some (λ (found : A × B). (found.0, others, found.1)) (leaving_one result rest)
+  leaving_after none _ _ = refl
+  leaving_after (some _) _ _ = refl
+
+pub reading_shut : (shape : Shape) (from : ℕ) (opened : List Opened) (shut : List Node) →
+    is_near (from + leaf_count shape) opened ≡ false →
+    reading shape from opened shut ≡ map_some (λ (found : Node × List Node). (found.0, opened, found.1)) (first shut)
+unfolding reading
+reading_shut tip from opened shut far =
+    ap (λ is. cond is (map_some (λ (found : Node × List Opened). (found.0, found.1, shut)) (first_at from opened))
+        (map_some (λ (found : Node × List Node). (found.0, opened, found.1)) (first shut))) far
+reading_shut (fork left right) from opened shut far =
+    ap (λ is. cond is
+        (bind (reading left from opened shut) λ l.
+            bind (reading right (from + leaf_count left) l.1 l.2) λ r.
+            map_some (λ (node : Node). (node, r.1, r.2)) (joined l.0 r.0))
+        (map_some (λ (found : Node × List Node). (found.0, opened, found.1)) (first shut))) far
+
+pub reading_tip : (from : ℕ) (opened : List Opened) (shut : List Node) → is_near (from + 1) opened ≡ true →
+    reading tip from opened shut ≡ map_some (λ (found : Node × List Opened). (found.0, found.1, shut)) (first_at from opened)
+unfolding reading
+reading_tip from opened shut near =
+    ap (λ is. cond is (map_some (λ (found : Node × List Opened). (found.0, found.1, shut)) (first_at from opened))
+        (map_some (λ (found : Node × List Node). (found.0, opened, found.1)) (first shut))) near
+
+pub reading_fork : (left right : Shape) (from : ℕ) (opened : List Opened) (shut : List Node) →
+    is_near (from + leaf_count (fork left right)) opened ≡ true →
+    reading (fork left right) from opened shut ≡ bind (reading left from opened shut) λ l.
+        bind (reading right (from + leaf_count left) l.1 l.2) λ r.
+        map_some (λ (node : Node). (node, r.1, r.2)) (joined l.0 r.0)
+unfolding reading
+reading_fork left right from opened shut near =
+    ap (λ is. cond is
+        (bind (reading left from opened shut) λ l.
+            bind (reading right (from + leaf_count left) l.1 l.2) λ r.
+            map_some (λ (node : Node). (node, r.1, r.2)) (joined l.0 r.0))
+        (map_some (λ (found : Node × List Node). (found.0, opened, found.1)) (first shut))) near
+
+pub reading_half : (count from : ℕ) (opened : List Opened) (shut : List Node) → 2 ≤ count →
+    is_near (from + count) opened ≡ true →
+    reading (shape count) from opened shut ≡ bind (reading (shape (half count)) from opened shut) λ l.
+        bind (reading (shape (count - half count)) (from + half count) l.1 l.2) λ r.
+        map_some (λ (node : Node). (node, r.1, r.2)) (joined l.0 r.0)
+reading_half count from opened shut large near =
+    let bounds = half_bounds count large in
+    let left = shape (half count) in
+    let right = shape (count - half count) in
+    let left_size : leaf_count left ≡ half count = leaves_of_shape (half count) bounds.0 in
+    let right_size : leaf_count right ≡ count - half count = leaves_of_shape (count - half count) (omega bounds) in
+    let size : from + (leaf_count left + leaf_count right) ≡ from + count = omega (left_size, right_size, bounds) in
+    ap (λ whole. reading whole from opened shut) (shape_fork count large)
+    ∙ reading_fork left right from opened shut (ap (λ n. is_near n opened) size ∙ near)
+    ∙ ap (λ n. bind (reading left from opened shut) λ l.
+        bind (reading right (from + n) l.1 l.2) λ r.
+        map_some (λ (node : Node). (node, r.1, r.2)) (joined l.0 r.0)) left_size
+
+pub reading_sized : (count size from : ℕ) (opened : List Opened) (shut : List Node) → 2 ≤ count → size ≡ half count →
+    is_near (from + count) opened ≡ true →
+    reading (shape count) from opened shut ≡ bind (reading (shape size) from opened shut) λ l.
+        bind (reading (shape (count - size)) (from + size) l.1 l.2) λ r.
+        map_some (λ (node : Node). (node, r.1, r.2)) (joined l.0 r.0)
+reading_sized count size from opened shut large same near =
+    reading_half count from opened shut large near
+    ∙ ap (λ n. bind (reading (shape n) from opened shut) λ l.
+        bind (reading (shape (count - n)) (from + n) l.1 l.2) λ r.
+        map_some (λ (node : Node). (node, r.1, r.2)) (joined l.0 r.0)) (sym same)
+
+pub growing_whole : (shape : Shape) (old : ℕ) (nodes : List Node) → old ≡ leaf_count shape →
+    growing shape old nodes ≡ map_some (λ (found : Node × List Node). ((found.0, found.0), found.1)) (first nodes)
+unfolding growing
+growing_whole tip old nodes _ = refl
+growing_whole (fork left right) old nodes same =
+    let test : eqb old (leaf_count (fork left right)) ≡ true = grind in
+    rw test refl
+
+pub growing_front : (left right : Shape) (old : ℕ) (nodes : List Node) → old < leaf_count (fork left right) →
+    old ≤ leaf_count left →
+    growing (fork left right) old nodes ≡ bind (growing left old nodes) λ l.
+        bind (first l.1) λ r. map_some (λ (whole : Node). ((l.0.0, whole), r.1)) (joined l.0.1 r.0)
+unfolding growing
+growing_front left right old nodes less within =
+    let other : eqb old (leaf_count (fork left right)) ≡ false = grind in
+    let test : leb old (leaf_count left) ≡ true = grind in
+    rw (other, test) refl
+
+pub growing_back : (left right : Shape) (old : ℕ) (nodes : List Node) → old < leaf_count (fork left right) →
+    leaf_count left < old →
+    growing (fork left right) old nodes ≡ bind (first nodes) λ l.
+        bind (growing right (old - leaf_count left) l.1) λ r.
+        bind (joined l.0 r.0.0) λ kept. map_some (λ (whole : Node). ((kept, whole), r.1)) (joined l.0 r.0.1)
+unfolding growing
+growing_back left right old nodes less beyond =
+    let other : eqb old (leaf_count (fork left right)) ≡ false = grind in
+    let test : leb old (leaf_count left) ≡ false = grind in
+    rw (other, test) refl
+
+halves : (count size : ℕ) → 2 ≤ count → size ≡ half count →
+    (shape count ≡ fork (shape size) (shape (count - size))) × (leaf_count (shape size) ≡ size)
+    × (leaf_count (shape (count - size)) ≡ count - size) × (1 ≤ size) × (size < count)
+halves count size large same =
+    let bounds = half_bounds count large in
+    let some : 1 ≤ size = omega (bounds, same) in
+    let less : size < count = omega (bounds, same) in
+    (shape_fork count large ∙ ap (λ n. fork (shape n) (shape (count - n))) (sym same),
+        leaves_of_shape size some, leaves_of_shape (count - size) omega, some, less)
+
+pub growing_early : (count size old : ℕ) (nodes : List Node) → 2 ≤ count → size ≡ half count → old < count → old ≤ size →
+    growing (shape count) old nodes ≡ bind (growing (shape size) old nodes) λ l.
+        bind (first l.1) λ r. map_some (λ (whole : Node). ((l.0.0, whole), r.1)) (joined l.0.1 r.0)
+growing_early count size old nodes large same less within =
+    let parts = halves count size large same in
+    ap (λ whole. growing whole old nodes) parts.0
+    ∙ growing_front (shape size) (shape (count - size)) old nodes (omega (less, parts.1, parts.2, parts.4))
+        (omega (within, parts.1))
+
+pub growing_late : (count size old : ℕ) (nodes : List Node) → 2 ≤ count → size ≡ half count → old < count → size < old →
+    growing (shape count) old nodes ≡ bind (first nodes) λ l.
+        bind (growing (shape (count - size)) (old - size) l.1) λ r.
+        bind (joined l.0 r.0.0) λ kept. map_some (λ (whole : Node). ((kept, whole), r.1)) (joined l.0 r.0.1)
+growing_late count size old nodes large same less beyond =
+    let parts = halves count size large same in
+    ap (λ whole. growing whole old nodes) parts.0
+    ∙ growing_back (shape size) (shape (count - size)) old nodes (omega (less, parts.1, parts.2, parts.4))
+        (omega (beyond, parts.1))
+    ∙ ap (λ n. bind (first nodes) λ l.
+        bind (growing (shape (count - size)) (old - n) l.1) λ r.
+        bind (joined l.0 r.0.0) λ kept. map_some (λ (whole : Node). ((kept, whole), r.1)) (joined l.0 r.0.1)) parts.1
