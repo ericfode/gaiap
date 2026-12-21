@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 184 |
+| settled | The text decides, and nothing else is missing | 185 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 40 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 40 |
 | refused | No rule, on purpose | 13 |
@@ -330,7 +330,7 @@ flowchart LR
   W -->|same numbers,<br/>but the row needs code| F["fails: set the row<br/>to settled"]
 ```
 
-On 21 December 2026 the work copies were joined in a trial copy and run: `tally` 6a80125, `judge` 39b9604, `seal` 49b1ede, `public` 1cfb9b7, `ecdysis` ee532bb, `book` 6643b8e, `flow` 950cc97, `close` e7d0ebb. No copy had changed `docs/formats.md`.
+On 21 December 2026 the work copies were joined in a trial copy and run: `tally` 6a80125, `judge` fa8f492, `seal` 18b77b9, `public` dc9375c, `ecdysis` aa19bd7, `book` 3b92d92, `flow` efd756e, `close` 857a4ab. No copy had changed `docs/formats.md`.
 
 | The 22 minimum cases ([804]) in that program | Cases |
 |---|---|
@@ -365,12 +365,13 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D22 | `docs/reporting.md`, `MODEL.md` | Seven statements | Six schedules | [600] | settled, needs code |
 | D23 | A buyer nobody classified, `close` | At worst a friend: only out of the third answer of [602] | Out of every answer. So naming nobody is worse than naming a friend. `flow` follows the text, since 950cc97 | [805], [602] | settled, needs code |
 | D24 | The exchange in `examples/ecdysis/reference/policy.py` | A place. The other side is unknown until a record names it | The same, since ee532bb | [317], [101] | settled |
-| D25 | `examples/book`: its event finder and its example of three packages | 125 rows. A lost package costs its cover and at least 100 cr more | 116 rows, nine of them under an older title. `tests/worked.py` runs the nine new ones. The example owes 110 for a cover of 100 | Annex A, [316] | settled, needs code |
+| D25 | `examples/book`: its event finder and its example of three packages | 125 rows. A lost package costs its cover and at least 100 cr more | The same, since 3b92d92. Its tests compare every title with Annex A | Annex A, [316] | settled |
 | D26 | `public` in `close` | The number that the counter must show, with the bridge. None if something was never recorded | The line of the report under the counter's name. A sale that was bought back is missing in `exchange_credits_earned`. What a facility made is in `items_crafted`. A ship that was taken and not destroyed is in `ships_lost`, and a lost ship whose name does not start with `ship:` is not | [1101] | settled, needs code |
 | D27 | A sure loss with unpriced goods, `close` | "No" stays "no", whatever the goods cost | Where the cost has no limit it answers `unknown`, so the loss is not firm. `flow` says `costs`, as the text does | [805] | settled, needs code |
 | D28 | An insurance claim past its due date, `flow` | A leak: it waits too long | Only claims that stand in the balance are asked about. `examples/lantern` has one of 1,250 cr, due on day 9 and unpaid | [607] | settled, needs code |
 | D29 | The worst cost of a product with an unpriced input, `close` | The known part and the ask of the input | The known part and the ask of the whole product, so the known part counts twice. `flow` follows the text | [805] | settled, needs code |
 | D30 | A purpose with nothing but a sale without a time, `flow` | A gap could change the answer: `unknown` | It asks first whether anything happened, and answers `quiet` | [607], [805] | settled, needs code |
+| D31 | An order that has begun and sold nothing yet, `close` | `unfinished`: something happened, and it can still earn | A firm `quiet`, as if nothing had happened. `flow` follows the text | [607] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

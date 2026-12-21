@@ -581,6 +581,13 @@ class Reports(Books):
         job = lambda stock: begin("o", 3 * HOUR, "job", "job-1", "aurora", stock, purpose="water-order")
         self.assertEqual([self.order(left, job) for left in (40, 20)], ["unfinished", "costs"])
 
+    def test_607_an_order_that_has_only_begun(self):
+        self.says(607, "With nothing sold yet it is enough that it holds something or has used no credits.")
+        self.close(begins(1000), buy("b", HOUR, "ore", 10, 40, place="foundry"), begin("o", DAY, "job", "job-1", "foundry", goods("ore", 10), purpose="crate-order"),
+                   purposes=[purpose("crate-order", "order", "earn"), purpose("still", "standing", "earn")])
+        self.assertEqual([self.verdict("crate-order"), self.verdict("still")], ["unfinished", "quiet"])
+        self.settles("D31", [self.answer(f"pays:purpose:{name}")["answer"] == "quiet" for name in ("crate-order", "still")], [False, True])
+
     def test_607_goods_set_aside_count_as_held(self):
         self.says(607, "jobs, trips, shipments, assets under construction and goods set aside for it")
         aside = lambda stock: begin("o", 3 * HOUR, "reserve", "aside-1", "aurora", stock, purpose="water-order")
