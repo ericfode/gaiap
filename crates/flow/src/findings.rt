@@ -4,7 +4,7 @@ use ledger::model::{NONE, NOWHERE, Dims, Entry, Sym};
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::acts::{Verdict, aims};
-use crate::authority::{Mandate, charge};
+use crate::authority::{Mandate, charge, duty};
 use crate::gaps::{Doubt, Found};
 use crate::graph::Sums;
 use crate::native::natives;
@@ -37,7 +37,7 @@ pub const ASKS: [(&str, &str); 31] = [
     ("losing", "What does this purpose bring that its credits do not show?"),
     ("unpriced-input", "What would this margin be if the input had a price?"),
     ("friend-price", "What would this margin be at a stranger's price?"),
-    ("unknown-party", "Who are these parties: strangers, friends or our own?"),
+    ("unknown-party", "Who are these buyers: strangers, friends or our own?"),
     ("no-evidence", "Where are the receipts for these entries?"),
     ("same-receipt", "Is this one event or two?"),
     ("no-time", "When did these happen?"),
@@ -348,7 +348,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             let deed = &self.all.deeds[below];
             for ((class, _, _, _), line) in &deed.lines {
                 let class = &CHART[*class];
-                if matches!(class.code, "time:work" | "time:travel" | "time:wait") { out.worked.join(&line.refs, most); }
+                if toil(class.code) { out.worked.join(&line.refs, most); }
                 if class.element != Element::Expense || line.amount <= 0 { continue; }
                 out.refs.join(&line.refs, most);
                 if matches!(class.code, "expense:fuel" | "expense:freight") { out.fuel += line.amount; }
@@ -371,7 +371,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             let whole = &self.all.wholes[at];
             let verdict = self.verdicts[at];
             let bare = whole.results.values().chain(whole.claims.values()).all(|told| told.1 == 0);
-            let silent = bare && matches!(verdict.because, "no-goal-set" | "no-result-recorded");
+            let silent = bare && matches!(verdict.because, "no-goal-set" | "goal-set-late" | "no-result-recorded");
             let missed = verdict.because == "goal-missed";
             if verdict.word != "costs" && !silent { continue; }
             let place = Dims { purpose: self.registry.rows[at].sym, ..NOWHERE };
@@ -424,7 +424,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         let online: i128 = self.all.owns.iter().map(|own| own.own).sum();
         if hours > 0 {
             let mut refs = Refs::new();
-            for ((class, _, _, _), line) in &bare.lines { if CHART[*class].element == Element::Time { refs.join(&line.refs, scope.most); } }
+            for ((class, _, _, _), line) in &bare.lines { if toil(CHART[*class].code) { refs.join(&line.refs, scope.most); } }
             out.push(self.new("no-purpose", NOWHERE, scope.hours, hours, "time-worked", online, refs));
         }
     }
@@ -486,17 +486,21 @@ impl<'a, 'b> Finder<'a, 'b> {
     fn unsure(&self, out: &mut Vec<Finding>) {
         let scope = self.scope;
         let gross: i128 = self.all.owns.iter().map(|own| own.revenue + own.cost()).sum();
-        let named = |all: &[usize]| ("purposes", J::Arr(all.iter().take(EACH * 2).map(|at| s(self.registry.rows[*at].id)).collect()));
+        let named = |all: &[usize]| ("unjudged", J::Arr(all.iter().take(EACH * 2).map(|at| s(self.registry.rows[*at].id)).collect()));
         let strange = self.lowest(Doubt::Stranger.name());
         if !strange.is_empty() {
             let mut refs = Refs::new();
-            let mut parties: Vec<(i128, &str, u64)> = Vec::new();
-            for (party, deals) in &self.gaps.strangers {
+            let mut sums: BTreeMap<Sym, (i128, usize)> = BTreeMap::new();
+            for ((at, party), deals) in &self.gaps.strangers {
+                if *at == self.registry.rows.len() || !self.registry.path(*at).iter().any(|up| strange.contains(up)) { continue; }
                 refs.join(&deals.refs, scope.most);
-                parties.push((deals.amount, scope.text(*party), deals.cases as u64));
+                let sum = sums.entry(*party).or_insert((0, 0));
+                sum.0 += deals.amount;
+                sum.1 += deals.cases;
             }
+            let mut parties: Vec<(i128, &str, usize)> = sums.iter().map(|(party, sum)| (sum.0, scope.text(*party), sum.1)).collect();
             parties.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
-            let mut found = self.new("unknown-party", NOWHERE, scope.credits, parties.iter().map(|p| p.0).sum(), "sales-and-costs", gross, refs);
+            let mut found = self.new("unknown-party", NOWHERE, scope.credits, parties.iter().map(|p| p.0).sum(), "sales", self.all.owns.iter().map(|own| own.sales()).sum(), refs);
             found.cases = parties.len();
             found.more.push(("parties", J::Arr(parties.iter().take(EACH * 2).map(|(amount, party, count)| obj(vec![("party", if party.is_empty() { J::Null } else { s(party) }),
                 ("amount", big(*amount)), ("count", big(*count as i128))])).collect())));
@@ -607,11 +611,13 @@ impl<'a, 'b> Finder<'a, 'b> {
     }
 
     fn breaches(&self, out: &mut Vec<Finding>) {
+        let owed = self.opened.rows.iter().filter(|row| duty(self.scope, row)).map(|row| row.amount).sum();
         for at in 0..self.mandates.len() {
             let row = &self.registry.rows[at];
             for breach in &self.mandates[at].breaches {
                 if matches!(breach.kind, "late-revision" | "closed-parent") { continue; }
-                let mut found = self.new(breach.kind, Dims { purpose: row.sym, ..NOWHERE }, self.scope.credits, breach.amount, "all-spending", self.spending, breach.refs.clone());
+                let (of, whole) = if breach.kind == "closed-with-duties" { ("all-we-owe", owed) } else { ("all-spending", self.spending) };
+                let mut found = self.new(breach.kind, Dims { purpose: row.sym, ..NOWHERE }, self.scope.credits, breach.amount, of, whole, breach.refs.clone());
                 found.since = Some(breach.at);
                 out.push(found);
             }
@@ -677,6 +683,8 @@ impl<'a, 'b> Finder<'a, 'b> {
         obj(out)
     }
 }
+
+fn toil(code: &str) -> bool { matches!(code, "time:work" | "time:travel" | "time:wait") }
 
 pub fn spending(scope: &Scope) -> i128 {
     (scope.start..scope.order.len()).flat_map(|rank| scope.entry(rank).moves.iter()).map(|m| charge(scope, m.from, m.to, m.amount)).sum()

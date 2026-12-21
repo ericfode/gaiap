@@ -7,6 +7,7 @@ use wire::{J, R, n, obj, s};
 use crate::acts;
 use crate::authority;
 use crate::books::Books;
+use crate::cuts;
 use crate::engine::{Tanks, run};
 use crate::findings::{Finder, spending};
 use crate::gaps::{self, parties};
@@ -69,6 +70,8 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
     }
     checks.extend(balanced(scope, "every-origin-ends-in-full", &full));
     checks.extend(balanced(scope, "goods-carry-their-work", &worked(&all)));
+    let cuts = cuts::gather(scope);
+    checks.extend(cuts.checks(all.owns.iter().map(|own| own.result()).sum()));
     checks.sort_by(|a, b| a.id.cmp(&b.id));
     let mut out = head(scope, "gaiap-flows/1");
     out.extend([
@@ -76,7 +79,7 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
         ("entries", big((scope.order.len() - scope.start + scope.corrections) as i128)), ("corrections", big(scope.corrections as i128)),
         ("undated", undated(scope)), ("nodes", graph.nodes), ("edges", graph.edges), ("sources", totals.list(Side::Source)), ("ends", totals.list(Side::End)),
         ("origins", origins), ("purposes", acts::list(scope, &registry, &all, &gaps.gaps, &verdicts, &mandates, limits)), ("pilots", pilots::list(scope, &crew)),
-        ("findings", findings), ("attributed", attributed(scope, &all)),
+        ("cuts", cuts.list(scope, limits.rows)), ("findings", findings), ("attributed", attributed(scope, &all)),
         ("checks", J::Arr(checks.iter().map(Check::row).collect())),
         ("detail", obj(vec![("refs", limit(limits.refs)), ("edges", obj(vec![("keeps", s(graph.level)), ("shown", n(graph.shown as i128)),
             ("all", n(graph.all as i128)), ("rest", graph.rest)])), ("origins", n(count as i128)), ("findings", n(found as i128))])),

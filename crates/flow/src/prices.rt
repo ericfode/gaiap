@@ -94,16 +94,17 @@ impl<'a> Prices<'a> {
         if rest > 0 { None } else { Some(total) }
     }
 
-    pub fn sale(&mut self, item: &str, place: &str, at: u64, units: u64) -> Option<i128> {
+    pub fn sale(&mut self, item: &str, place: &str, at: u64, units: u64, back: bool) -> i128 {
         let mut rest = units;
         let mut total = 0i128;
         for index in self.near(item, Side::Bid, Some(place), at) {
-            let part = self.left[index].min(rest);
-            self.left[index] -= part;
+            let open = self.left[index];
+            let part = if back { self.levels[index].depth - open } else { open }.min(rest);
+            self.left[index] = if back { open + part } else { open - part };
             rest -= part;
             total += part as i128 * self.levels[index].price as i128;
         }
-        if rest > 0 { None } else { Some(total) }
+        total
     }
 
     pub fn cheaper(&mut self, item: &str, at: u64, cost: u64, units: u64) -> Option<Cheaper<'a>> {

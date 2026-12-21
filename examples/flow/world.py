@@ -128,7 +128,7 @@ def fuel():
     books.add("run-lost", 70, "close", f"{far} lot=run-2 actor=pilot-2", {"into": [{"as": "loss:storm"}]})
     return books, {"fuel": policy([
         purpose("fuel-store", None, "support", title="Fuel store at Aurora"), purpose("ore-run", None, "earn"),
-        purpose("smelting", None, "make", "order"), purpose("far-run", None, "explore")], uses=[("fuel", "aurora", "supply")])}
+        purpose("smelting", None, "make", "order", goals=[("bars", 30)]), purpose("far-run", None, "explore")], uses=[("fuel", "aurora", "supply")])}
 
 
 def weeks():

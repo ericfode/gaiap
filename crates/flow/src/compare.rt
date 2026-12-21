@@ -126,7 +126,7 @@ pub fn document(first: &str, second: &str) -> R<J> {
         ("result", obj(vec![("unit", s("cr")), ("before", big(before)), ("after", big(after)), ("change", big(after - before)), ("parts", all.show())])),
         ("sources", totals(&a, &b, "sources", "nature")?), ("ends", totals(&a, &b, "ends", "end")?),
         ("restated", if relation == Relation::Next { reopened(&a, &b)? } else { J::Arr(Vec::new()) }),
-        ("purposes", J::Arr(rows)), ("findings", findings(&a, &b)?), ("checks", J::Arr(checks.iter().map(Check::row).collect()))]))
+        ("purposes", J::Arr(rows)), ("cuts", cuts(&a, &b)?), ("findings", findings(&a, &b)?), ("checks", J::Arr(checks.iter().map(Check::row).collect()))]))
 }
 
 fn page(doc: &J) -> R<Page<'_>> {
@@ -176,10 +176,10 @@ fn lines<'a>(row: &'a J) -> R<Lines<'a>> {
     let mut result = 0;
     for side in 0..SIDES.len() {
         for line in row.at(SIDES[side])?.list()? {
-            if word(line, "unit")? != "cr" { continue; }
+            let nature = word(line, "nature")?;
+            if word(line, "unit")? != "cr" || nature == "unidentified" { continue; }
             let amount = num(line, "amount")?;
             result += effect(side) * amount;
-            let nature = word(line, "nature")?;
             if nature == "rest" { out.folded[side] = true; }
             let mut sum = Sum { amount, unit: "", units: 0, places: BTreeMap::new() };
             if nature != "rest" { pair(line, &mut sum)?; }
@@ -366,6 +366,7 @@ fn made(x: Option<&J>, y: Option<&J>) -> R<J> {
     }
     let mut out = Vec::new();
     for ((nature, unit), [old, new]) in sums {
+        if old == new { continue; }
         let mut parts = Parts::default();
         if old.0 > 0 && new.0 > 0 {
             let quantity = scaled(old.1, new.0 - old.0, old.0)?;
@@ -403,6 +404,36 @@ fn reopened(a: &Page, b: &Page) -> R<J> {
     }
     Ok(J::Arr(sums.iter().filter(|row| row.1.0 != row.1.1).map(|((unit, line), (closed, opened))| obj(vec![("unit", s(unit)), ("line", s(line)),
         ("before", big(*closed)), ("after", big(*opened)), ("change", big(opened - closed))])).collect()))
+}
+
+fn cut<'a>(page: &Page<'a>, by: &str) -> R<(BTreeMap<&'a str, i128>, bool)> {
+    let mut out = BTreeMap::new();
+    let mut folded = false;
+    for side in page.doc.at("cuts")?.list()? {
+        if word(side, "by")? != by { continue; }
+        for row in side.at("rows")?.list()? {
+            if row.get("merged").is_some() { folded = true; continue; }
+            let id = word(row, "id")?;
+            if out.insert(id, num(row, "result")?).is_some() { return Err(format!("{by} {id} is listed twice")); }
+        }
+    }
+    Ok((out, folded))
+}
+
+fn cuts(a: &Page, b: &Page) -> R<J> {
+    let mut out = Vec::new();
+    for by in ["place", "pilot", "item", "party"] {
+        let ((old, less), (new, more)) = (cut(a, by)?, cut(b, by)?);
+        let ids: BTreeSet<&str> = old.keys().chain(new.keys()).copied().collect();
+        let known = |side: &BTreeMap<&str, i128>, folded: bool, id: &str| side.get(id).copied().or(if folded { None } else { Some(0) });
+        let mut rows: Vec<(&str, Option<i128>, Option<i128>)> = ids.iter().map(|id| (*id, known(&old, less, id), known(&new, more, id))).filter(|row| row.1 != row.2).collect();
+        let size = |row: &(&str, Option<i128>, Option<i128>)| row.1.zip(row.2).map(|(before, after)| (after - before).abs());
+        rows.sort_by(|x, y| (size(y).is_some(), size(y), x.0).cmp(&(size(x).is_some(), size(x), y.0)));
+        let show = |amount: Option<i128>| match amount { Some(value) => big(value), None => J::Null };
+        out.push(obj(vec![("by", s(by)), ("rows", J::Arr(rows.iter().map(|(id, before, after)| obj(vec![("id", or(id)), ("before", show(*before)), ("after", show(*after)),
+            ("change", show(before.zip(*after).map(|(before, after)| after - before)))])).collect()))]));
+    }
+    Ok(J::Arr(out))
 }
 
 fn findings(a: &Page, b: &Page) -> R<J> {

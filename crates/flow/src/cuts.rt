@@ -1,0 +1,101 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::Sym;
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::refs::{Refs, name};
+use crate::roles::{End, end};
+use crate::scope::Scope;
+use crate::totals::Check;
+
+const SIDES: [(&str, &str, char); 4] = [("place", "cut-by-place", 'p'), ("pilot", "cut-by-pilot", 'a'), ("item", "cut-by-item", 'i'), ("party", "cut-by-party", 'w')];
+
+#[derive(Debug, Clone)]
+struct Slice {
+    back: i128,
+    used: i128,
+    lost: i128,
+    unexplained: i128,
+    worked: i128,
+    refs: Refs,
+}
+
+pub struct Cuts {
+    sides: Vec<BTreeMap<Sym, Slice>>,
+}
+
+impl Slice {
+    fn new() -> Slice { Slice { back: 0, used: 0, lost: 0, unexplained: 0, worked: 0, refs: Refs::new() } }
+
+    fn result(&self) -> i128 { self.back - self.used - self.lost - self.unexplained }
+
+    fn join(&mut self, other: &Slice, most: usize) {
+        self.back += other.back;
+        self.used += other.used;
+        self.lost += other.lost;
+        self.unexplained += other.unexplained;
+        self.worked += other.worked;
+        self.refs.join(&other.refs, most);
+    }
+
+    fn row(&self, scope: &Scope, id: J, merged: usize) -> J {
+        let mut out = vec![("id", id), ("back", big(self.back)), ("used", big(self.used)), ("lost", big(self.lost)), ("unexplained", big(self.unexplained)),
+            ("result", big(self.result())), ("workMs", big(self.worked))];
+        if merged > 0 { out.push(("merged", big(merged as i128))); }
+        out.extend(self.refs.shown(scope));
+        obj(out)
+    }
+}
+
+pub fn gather(scope: &Scope) -> Cuts {
+    let mut sides: Vec<BTreeMap<Sym, Slice>> = SIDES.iter().map(|_| BTreeMap::new()).collect();
+    for rank in scope.start..scope.order.len() {
+        let entry = scope.entry(rank);
+        for m in &entry.moves {
+            for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
+                let class = scope.class(cell);
+                let toil = matches!(class.code, "time:work" | "time:travel" | "time:wait");
+                if !toil && !matches!(class.element, Element::Revenue | Element::Expense) { continue; }
+                let amount = sign * m.amount as i128;
+                for at in 0..SIDES.len() {
+                    let slice = sides[at].entry(scope.dim(cell, entry, SIDES[at].2)).or_insert_with(Slice::new);
+                    if toil { slice.worked += amount; }
+                    else if class.element == Element::Revenue { slice.back -= amount; }
+                    else {
+                        match end(class) {
+                            End::Lost | End::Wasted => slice.lost += amount,
+                            End::Unexplained => slice.unexplained += amount,
+                            _ => slice.used += amount,
+                        }
+                    }
+                    slice.refs.note(rank, m.amount, scope.most);
+                }
+            }
+        }
+    }
+    Cuts { sides }
+}
+
+impl Cuts {
+    pub fn checks(&self, result: i128) -> Vec<Check> {
+        (0..SIDES.len()).map(|at| Check::new(SIDES[at].1, result, self.sides[at].values().map(Slice::result).sum())).collect()
+    }
+
+    pub fn list(&self, scope: &Scope, most: usize) -> J {
+        J::Arr((0..SIDES.len()).map(|at| obj(vec![("by", s(SIDES[at].0)), ("rows", J::Arr(self.rows(scope, at, most)))])).collect())
+    }
+
+    fn rows(&self, scope: &Scope, at: usize, most: usize) -> Vec<J> {
+        let mut all: Vec<(&str, Sym, &Slice)> = self.sides[at].iter().map(|(sym, slice)| (scope.text(*sym), *sym, slice)).collect();
+        all.sort_by(|a, b| (a.1.is_none(), b.2.result().abs(), b.2.worked, a.0).cmp(&(b.1.is_none(), a.2.result().abs(), a.2.worked, b.0)));
+        let room = if all.len() > most { most.saturating_sub(1) } else { all.len() };
+        let rest = all.split_off(room);
+        let mut out: Vec<J> = all.iter().map(|(_, sym, slice)| slice.row(scope, name(scope, *sym), 0)).collect();
+        if !rest.is_empty() {
+            let mut sum = Slice::new();
+            for (_, _, slice) in &rest { sum.join(slice, scope.most); }
+            out.push(sum.row(scope, J::Null, rest.len()));
+        }
+        out
+    }
+}

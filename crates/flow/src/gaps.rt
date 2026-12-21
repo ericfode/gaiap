@@ -54,7 +54,7 @@ pub struct Deals {
 
 pub struct Found {
     pub gaps: Vec<Gaps>,
-    pub strangers: BTreeMap<Sym, Deals>,
+    pub strangers: BTreeMap<(usize, Sym), Deals>,
     pub bare: Deals,
     pub twice: Deals,
     pub timeless: Deals,
@@ -100,7 +100,7 @@ impl Deals {
     fn add(&mut self, scope: &Scope, rank: usize, amount: i128) {
         self.amount += amount;
         self.cases += 1;
-        self.refs.note(rank, amount.min(u64::MAX as i128) as u64, scope.most);
+        self.refs.note(rank, amount.unsigned_abs().min(u64::MAX as u128) as u64, scope.most);
     }
 }
 
@@ -143,6 +143,7 @@ pub fn gather<'a>(scope: &Scope<'a>, registry: &Registry<'a>, roots: &[Root], al
         if entry.moves.iter().any(|m| scope.money(m.to) && (earns(scope, m.from) || earns(scope, m.to))) { finder.weigh(rank, entry, &twins, prices); }
     }
     for rank in scope.order.len()..scope.order.len() + scope.undated.len() { finder.timeless(rank); }
+    finder.capped();
     finder.unpriced(all, prices);
     finder.still(open, sums);
     finder.found
@@ -308,50 +309,41 @@ impl<'a> Finder<'a, '_> {
                 return;
             }
         }
-        let mut stranger = None;
-        let mut friends = Vec::new();
+        let mut native = None;
         for index in 0..entry.moves.len() {
             let m = &entry.moves[index];
-            if !scope.money(m.to) { continue; }
-            for cell in [m.from, m.to] {
-                if !earns(scope, cell) { continue; }
-                let party = scope.dim(cell, entry, 'w');
-                let earned = scope.class(cell).element == Element::Revenue;
-                if party.is_none() && !earned { continue; }
-                match self.kind(party) {
-                    "unknown" => stranger = stranger.or(Some(party)),
-                    kind => if earned && tied(kind) { friends.push(index); },
+            let back = sells(scope.class(m.to).code);
+            let cell = if back { m.to } else { m.from };
+            if back == sells(scope.class(m.from).code) { continue; }
+            let party = scope.dim(cell, entry, 'w');
+            let doubt = match self.kind(party) { "unknown" => Doubt::Stranger, kind => if tied(kind) { Doubt::Friend } else { continue } };
+            let mut fair = 0;
+            if scope.class(cell).code == "revenue:goods" {
+                if let Some((unit, units)) = native.get_or_insert_with(|| natives(scope, entry))[index] {
+                    let place = scope.text(scope.dim(cell, entry, 'p'));
+                    if let Some(item) = item(scope.text(unit)) { fair = prices.sale(item, place, scope.time(rank), units, back); }
                 }
             }
-        }
-        if let Some(party) = stranger {
-            let size = self.size(entry);
-            self.found.strangers.entry(party).or_insert_with(Deals::new).add(scope, rank, size);
-            let effect = self.without(entry, |_| true);
-            return self.spread(Doubt::Stranger, &effect, rank, true);
-        }
-        if friends.is_empty() { return; }
-        match self.friendly(rank, entry, &friends, prices) {
-            Some(effect) => self.spread(Doubt::Friend, &effect, rank, false),
-            None => {
-                let effect = self.without(entry, |_| true);
-                self.spread(Doubt::Friend, &effect, rank, false);
-            }
+            let above = (m.amount as i128 - fair).max(0);
+            if above > 0 { self.dearer(self.of(scope.dim(cell, entry, 'q')), doubt, party, if back { -above } else { above }, rank); }
         }
     }
 
-    fn friendly(&self, rank: usize, entry: &Entry, friends: &[usize], prices: &mut Prices<'a>) -> Option<Effect> {
-        let scope = self.scope;
-        let native = natives(scope, entry);
-        let mut out = Effect::new();
-        for index in friends {
-            let m = &entry.moves[*index];
-            if scope.class(m.from).code != "revenue:goods" { return None; }
-            let (unit, units) = native[*index]?;
-            let fair = prices.sale(item(scope.text(unit))?, scope.text(scope.dim(m.from, entry, 'p')), scope.time(rank), units)?;
-            out.entry(self.of(scope.dim(m.from, entry, 'q'))).or_default().result -= (m.amount as i128 - fair).max(0);
+    fn dearer(&mut self, at: usize, doubt: Doubt, party: Sym, above: i128, rank: usize) {
+        for up in self.above(at) { self.push(up, doubt, -above, 0, -above, rank); }
+        if doubt != Doubt::Stranger { return; }
+        self.found.strangers.entry((at, party)).or_insert_with(Deals::new).add(self.scope, rank, above);
+    }
+
+    fn capped(&mut self) {
+        for gaps in &mut self.found.gaps {
+            for doubt in [Doubt::Stranger, Doubt::Friend] {
+                let Some(gap) = gaps.get_mut(&doubt) else { continue };
+                gap.low = gap.low.map(|low| low.min(0));
+                gap.fewer = (gap.fewer - gap.more).max(0);
+                gap.more = 0;
+            }
         }
-        Some(out)
     }
 
     fn unpriced(&mut self, all: &Purposes, prices: &Prices) {

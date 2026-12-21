@@ -34,7 +34,12 @@
    "title": "Smelting",
    "level": "order",
    "aim": "make",
-   "goals": [],
+   "goals": [
+    {
+     "metric": "bars",
+     "amount": "30"
+    }
+   ],
    "revisions": []
   },
   {
