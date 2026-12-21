@@ -7,6 +7,7 @@ import math
 import os
 import random
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -70,7 +71,7 @@ pay-9 agrees paid-1 v-pay-1 | money cr lantern 32000 32000 | claims cr vega 3200
 """
 
 KESTREL_MATCH = """
-ship-7 agrees ship-1,deliver-1 k-take,k-give | custody item:plate lantern 20 20 | custody item:plate kestrel 20 20 | money cr kestrel 800 800
+ship-7 agrees ship-1,deliver-1 k-take,k-give | custody item:plate kestrel 20 20 | custody item:plate lantern 20 20 | money cr kestrel 800 800
 """
 
 ENDS = {
@@ -206,7 +207,7 @@ def small_book(rng, count=9, period=(300, 700, 1000), **changes):
 def commands():
     for block in re.findall(r"```sh\n(.*?)```", GUIDE.read_text(), re.S):
         for line in block.replace("\\\n", " ").splitlines():
-            words = line.split()
+            words = shlex.split(line)
             if words[:2] == ["gaiap", "seal"]:
                 place = words.index(">") if ">" in words else len(words)
                 yield words[1:place], words[place + 1] if place < len(words) else None

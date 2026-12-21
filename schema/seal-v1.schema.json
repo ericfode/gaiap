@@ -1,0 +1,1363 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GAIAP seal 1: seals, disclosures and what the program says about them",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/seal"
+    },
+    {
+      "$ref": "#/$defs/disclosure"
+    },
+    {
+      "$ref": "#/$defs/check"
+    },
+    {
+      "$ref": "#/$defs/checks"
+    },
+    {
+      "$ref": "#/$defs/match"
+    },
+    {
+      "$ref": "#/$defs/draw"
+    }
+  ],
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9:_./-]{1,192}$"
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "count": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,18})$"
+    },
+    "positive": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,18}$"
+    },
+    "sum": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,38})$"
+    },
+    "signed": {
+      "type": "string",
+      "pattern": "^(0|-?[1-9][0-9]{0,38})$"
+    },
+    "share": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,9}/[1-9][0-9]{0,9}$"
+    },
+    "node": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/hash"
+        },
+        {
+          "$ref": "#/$defs/sum"
+        },
+        {
+          "$ref": "#/$defs/sum"
+        },
+        {
+          "$ref": "#/$defs/sum"
+        },
+        {
+          "$ref": "#/$defs/sum"
+        },
+        {
+          "$ref": "#/$defs/sum"
+        }
+      ],
+      "items": false,
+      "minItems": 6
+    },
+    "head": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "seal",
+        "entity",
+        "source",
+        "epoch",
+        "fromMs",
+        "toMs",
+        "knownByMs",
+        "entries",
+        "postings",
+        "journal",
+        "units",
+        "ledger",
+        "chart",
+        "statement",
+        "prior"
+      ],
+      "properties": {
+        "format": {
+          "const": "gaiap-seal/1"
+        },
+        "seal": {
+          "$ref": "#/$defs/hash"
+        },
+        "entity": {
+          "$ref": "#/$defs/name"
+        },
+        "source": {
+          "$ref": "#/$defs/name"
+        },
+        "epoch": {
+          "$ref": "#/$defs/name"
+        },
+        "fromMs": {
+          "$ref": "#/$defs/count"
+        },
+        "toMs": {
+          "$ref": "#/$defs/count"
+        },
+        "knownByMs": {
+          "$ref": "#/$defs/count"
+        },
+        "entries": {
+          "$ref": "#/$defs/positive"
+        },
+        "postings": {
+          "$ref": "#/$defs/positive"
+        },
+        "journal": {
+          "$ref": "#/$defs/hash"
+        },
+        "units": {
+          "$ref": "#/$defs/positive"
+        },
+        "ledger": {
+          "$ref": "#/$defs/hash"
+        },
+        "chart": {
+          "$ref": "#/$defs/hash"
+        },
+        "statement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prior": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "seal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "seal",
+        "entity",
+        "source",
+        "epoch",
+        "fromMs",
+        "toMs",
+        "knownByMs",
+        "entries",
+        "postings",
+        "journal",
+        "units",
+        "ledger",
+        "chart",
+        "statement",
+        "prior",
+        "books",
+        "growth"
+      ],
+      "properties": {
+        "format": {
+          "const": "gaiap-seal/1"
+        },
+        "seal": {
+          "$ref": "#/$defs/hash"
+        },
+        "entity": {
+          "$ref": "#/$defs/name"
+        },
+        "source": {
+          "$ref": "#/$defs/name"
+        },
+        "epoch": {
+          "$ref": "#/$defs/name"
+        },
+        "fromMs": {
+          "$ref": "#/$defs/count"
+        },
+        "toMs": {
+          "$ref": "#/$defs/count"
+        },
+        "knownByMs": {
+          "$ref": "#/$defs/count"
+        },
+        "entries": {
+          "$ref": "#/$defs/positive"
+        },
+        "postings": {
+          "$ref": "#/$defs/positive"
+        },
+        "journal": {
+          "$ref": "#/$defs/hash"
+        },
+        "units": {
+          "$ref": "#/$defs/positive"
+        },
+        "ledger": {
+          "$ref": "#/$defs/hash"
+        },
+        "chart": {
+          "$ref": "#/$defs/hash"
+        },
+        "statement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prior": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "books": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "opened",
+            "shut"
+          ],
+          "properties": {
+            "opened": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/unit"
+              }
+            },
+            "shut": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/node"
+              }
+            }
+          }
+        },
+        "growth": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/node"
+              },
+              "minItems": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "disclosure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "seal",
+        "journal",
+        "books"
+      ],
+      "properties": {
+        "format": {
+          "const": "gaiap-disclosure/1"
+        },
+        "seal": {
+          "$ref": "#/$defs/head"
+        },
+        "journal": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "entries",
+                "shut"
+              ],
+              "properties": {
+                "entries": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/$defs/whole"
+                      },
+                      {
+                        "$ref": "#/$defs/partial"
+                      }
+                    ]
+                  },
+                  "minItems": 1
+                },
+                "shut": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/node"
+                  }
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "books": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "opened",
+                "shut"
+              ],
+              "properties": {
+                "opened": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/unit"
+                  }
+                },
+                "shut": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/node"
+                  }
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "whole": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at",
+        "key",
+        "entry"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/count"
+        },
+        "key": {
+          "$ref": "#/$defs/hash"
+        },
+        "entry": {
+          "type": "object",
+          "required": [
+            "format",
+            "id",
+            "moves"
+          ],
+          "properties": {
+            "format": {
+              "const": "gaiap-ledger/2"
+            }
+          }
+        }
+      }
+    },
+    "partial": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at",
+        "moves",
+        "evidence",
+        "slots"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/count"
+        },
+        "moves": {
+          "$ref": "#/$defs/positive"
+        },
+        "evidence": {
+          "$ref": "#/$defs/count"
+        },
+        "slots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/slot"
+          },
+          "minItems": 31
+        }
+      }
+    },
+    "slot": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/hash"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "salt",
+            "value"
+          ],
+          "properties": {
+            "salt": {
+              "$ref": "#/$defs/hash"
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9:_./-]{0,192}$"
+            }
+          }
+        }
+      ]
+    },
+    "unit": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "name",
+            "parts",
+            "root"
+          ],
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/count"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parts": {
+              "$ref": "#/$defs/positive"
+            },
+            "root": {
+              "$ref": "#/$defs/node"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "name",
+            "parts",
+            "opened",
+            "shut"
+          ],
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/count"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parts": {
+              "$ref": "#/$defs/positive"
+            },
+            "opened": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/line"
+              },
+              "minItems": 1
+            },
+            "shut": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/node"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "line": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "name",
+            "parts",
+            "root"
+          ],
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/count"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parts": {
+              "$ref": "#/$defs/positive"
+            },
+            "root": {
+              "$ref": "#/$defs/node"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "name",
+            "parts",
+            "opened",
+            "shut"
+          ],
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/count"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parts": {
+              "$ref": "#/$defs/positive"
+            },
+            "opened": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/cell"
+              },
+              "minItems": 1
+            },
+            "shut": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/node"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "cell": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "name",
+            "parts",
+            "root"
+          ],
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/count"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parts": {
+              "$ref": "#/$defs/positive"
+            },
+            "root": {
+              "$ref": "#/$defs/node"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "name",
+            "parts",
+            "opened",
+            "shut"
+          ],
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/count"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parts": {
+              "$ref": "#/$defs/positive"
+            },
+            "opened": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/posting"
+              },
+              "minItems": 1
+            },
+            "shut": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/node"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "posting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at",
+        "entry",
+        "move",
+        "side"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/count"
+        },
+        "entry": {
+          "$ref": "#/$defs/count"
+        },
+        "move": {
+          "$ref": "#/$defs/count"
+        },
+        "side": {
+          "enum": [
+            "from",
+            "to"
+          ]
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "checked",
+        "seal",
+        "units",
+        "lines",
+        "cells",
+        "entries",
+        "draw"
+      ],
+      "properties": {
+        "format": {
+          "const": "gaiap-check/1"
+        },
+        "checked": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "seal",
+              "lines",
+              "entries",
+              "postings",
+              "cells",
+              "statement",
+              "prior",
+              "draw"
+            ]
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "seal": {
+          "$ref": "#/$defs/head"
+        },
+        "units": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sealed",
+            "opened"
+          ],
+          "properties": {
+            "sealed": {
+              "$ref": "#/$defs/positive"
+            },
+            "opened": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/name"
+              },
+              "uniqueItems": true
+            }
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unit",
+              "line",
+              "count",
+              "opening",
+              "in",
+              "out",
+              "closing"
+            ],
+            "properties": {
+              "unit": {
+                "$ref": "#/$defs/name"
+              },
+              "line": {
+                "$ref": "#/$defs/name"
+              },
+              "count": {
+                "$ref": "#/$defs/sum"
+              },
+              "opening": {
+                "$ref": "#/$defs/signed"
+              },
+              "in": {
+                "$ref": "#/$defs/sum"
+              },
+              "out": {
+                "$ref": "#/$defs/sum"
+              },
+              "closing": {
+                "$ref": "#/$defs/signed"
+              }
+            }
+          }
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unit",
+              "line",
+              "account",
+              "place",
+              "item",
+              "lot",
+              "purpose",
+              "actor",
+              "party",
+              "count",
+              "opening",
+              "in",
+              "out",
+              "closing"
+            ],
+            "properties": {
+              "unit": {
+                "$ref": "#/$defs/name"
+              },
+              "line": {
+                "$ref": "#/$defs/name"
+              },
+              "account": {
+                "$ref": "#/$defs/name"
+              },
+              "place": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/name"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "item": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/name"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lot": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/name"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "purpose": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/name"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "actor": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/name"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "party": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/name"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "count": {
+                "$ref": "#/$defs/sum"
+              },
+              "opening": {
+                "$ref": "#/$defs/signed"
+              },
+              "in": {
+                "$ref": "#/$defs/sum"
+              },
+              "out": {
+                "$ref": "#/$defs/sum"
+              },
+              "closing": {
+                "$ref": "#/$defs/signed"
+              }
+            }
+          }
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/read"
+              },
+              {
+                "$ref": "#/$defs/glimpsed"
+              }
+            ]
+          }
+        },
+        "draw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/draw"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at",
+        "counts",
+        "entry"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/count"
+        },
+        "counts": {
+          "enum": [
+            "before",
+            "during",
+            "undated",
+            "later"
+          ]
+        },
+        "entry": {
+          "type": "object"
+        }
+      }
+    },
+    "glimpsed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at",
+        "moves",
+        "known",
+        "hidden"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/count"
+        },
+        "moves": {
+          "$ref": "#/$defs/positive"
+        },
+        "known": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "hidden": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "files"
+      ],
+      "properties": {
+        "format": {
+          "const": "gaiap-checks/1"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "file",
+              "check"
+            ],
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "check": {
+                "$ref": "#/$defs/check"
+              }
+            }
+          },
+          "minItems": 2
+        }
+      }
+    },
+    "draw": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "seal",
+        "beacon",
+        "entries",
+        "share",
+        "atLeastFalse",
+        "confidence",
+        "size",
+        "places"
+      ],
+      "properties": {
+        "format": {
+          "const": "gaiap-draw/1"
+        },
+        "seal": {
+          "$ref": "#/$defs/hash"
+        },
+        "beacon": {
+          "$ref": "#/$defs/hash"
+        },
+        "entries": {
+          "$ref": "#/$defs/positive"
+        },
+        "share": {
+          "$ref": "#/$defs/share"
+        },
+        "atLeastFalse": {
+          "$ref": "#/$defs/positive"
+        },
+        "confidence": {
+          "$ref": "#/$defs/share"
+        },
+        "size": {
+          "$ref": "#/$defs/positive"
+        },
+        "places": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        }
+      }
+    },
+    "match": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "a",
+        "b",
+        "withinMs",
+        "verdict",
+        "agrees",
+        "differs",
+        "missing",
+        "notShown",
+        "deals"
+      ],
+      "properties": {
+        "format": {
+          "const": "gaiap-match/1"
+        },
+        "a": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "entity",
+            "seal",
+            "callsTheOther",
+            "otherEntries"
+          ],
+          "properties": {
+            "entity": {
+              "$ref": "#/$defs/name"
+            },
+            "seal": {
+              "$ref": "#/$defs/hash"
+            },
+            "callsTheOther": {
+              "$ref": "#/$defs/name"
+            },
+            "otherEntries": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "b": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "entity",
+            "seal",
+            "callsTheOther",
+            "otherEntries"
+          ],
+          "properties": {
+            "entity": {
+              "$ref": "#/$defs/name"
+            },
+            "seal": {
+              "$ref": "#/$defs/hash"
+            },
+            "callsTheOther": {
+              "$ref": "#/$defs/name"
+            },
+            "otherEntries": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "withinMs": {
+          "$ref": "#/$defs/count"
+        },
+        "verdict": {
+          "enum": [
+            "agrees",
+            "differs",
+            "missing",
+            "not-shown",
+            "nothing-to-compare"
+          ]
+        },
+        "agrees": {
+          "$ref": "#/$defs/count"
+        },
+        "differs": {
+          "$ref": "#/$defs/count"
+        },
+        "missing": {
+          "$ref": "#/$defs/count"
+        },
+        "notShown": {
+          "$ref": "#/$defs/count"
+        },
+        "deals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/deal"
+          }
+        }
+      }
+    },
+    "deal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "matchedBy",
+        "refs",
+        "a",
+        "b",
+        "fields",
+        "paysFee",
+        "notShown"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": [
+            "agrees",
+            "differs",
+            "missing",
+            "not-shown"
+          ]
+        },
+        "matchedBy": {
+          "enum": [
+            "reference",
+            "likeness",
+            null
+          ]
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/name"
+          },
+          "uniqueItems": true
+        },
+        "a": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "b": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "paysFee": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "a",
+            "b"
+          ],
+          "properties": {
+            "a": {
+              "type": "boolean"
+            },
+            "b": {
+              "type": "boolean"
+            }
+          }
+        },
+        "notShown": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "side",
+              "entry",
+              "move",
+              "from",
+              "to"
+            ],
+            "properties": {
+              "side": {
+                "enum": [
+                  "a",
+                  "b"
+                ]
+              },
+              "entry": {
+                "type": "string"
+              },
+              "move": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/count"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "from": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/name"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "to": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/name"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "unit",
+        "to",
+        "a",
+        "b",
+        "difference",
+        "agrees"
+      ],
+      "properties": {
+        "field": {
+          "enum": [
+            "goods",
+            "custody",
+            "money",
+            "claims",
+            "time",
+            "first-time",
+            "last-time"
+          ]
+        },
+        "unit": {
+          "$ref": "#/$defs/name"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "a": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sum"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "b": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sum"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "difference": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/signed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agrees": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
