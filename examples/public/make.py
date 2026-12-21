@@ -263,11 +263,12 @@ def true_amount(claim, world, events):
         at = clock(event["at"])
         if at >= end:
             break
+        value = 100 * event.get("quantity", 0) * event.get("price", 0)
         if at >= start:
             if metric == "sales" and event["kind"] == "fill":
-                total += 100 * event["quantity"] * event["price"] * ours(event["seller"])
+                total += value * (ours(event["seller"]) and not ours(event["buyer"]))
             elif metric == "bought" and event["kind"] == "fill":
-                total += 100 * event["quantity"] * event["price"] * (ours(event["buyer"]) and event["seller"] == other)
+                total += value * (ours(event["buyer"]) and event["seller"] == other)
             elif metric == "battle_losses" and event["kind"] == "battle":
                 total += sum(ours(name) for name in event["players"] if name in event["destroyed"])
             elif metric == "other_income":

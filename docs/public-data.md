@@ -65,22 +65,22 @@ Amounts of credits in public files are whole credits. Multiply by 100 before you
 
 | # | Claim in the statement | Public fact and rule | Rests on | Why it is not more |
 |---:|---|---|---|---|
-| 1 | `performance/sales` | **At least** the larger of: the sum of `total` over [posted fills](#live-pages) whose seller [surely](#who-counts-for-which-stretch) was a member at that moment, or the lowest rise of claim 2 | `books-cover-members`. For the fills `names-match`, for the rise `counter-counts-only-this` and `short-lag`. | Orders placed for the faction move no counter. Fills are served for seven days. Contracts, direct trades and uncharted stations are in neither. |
-| 2 | `public/exchange_credits_earned`: goods members sold on an exchange with their own orders | **Between** the bounds of the rise of `stats.exchange_credits_earned` | the four counter assumptions | What happened between a reading and the period's edge stays open |
+| 1 | `performance/sales` | **At least** the larger of: the sum of `total` over [posted fills](#live-pages) with a member as seller and an outsider as buyer, or the lowest rise of claim 2 less the posted fills [between members](#deals-between-members) | `list-names-only-ours`, `sales-went-outside`. For the fills `names-match`, for the rise `counter-counts-only-this` and `short-lag`. | Orders placed for the faction move no counter. Fills are served for seven days. Contracts, direct trades and uncharted stations are in neither. |
+| 2 | `public/exchange_credits_earned`: goods members sold on an exchange with their own orders, to anybody, other members included | **Between** the bounds of the rise of `stats.exchange_credits_earned` | the four counter assumptions | What happened between a reading and the period's edge stays open |
 | 3 | `public/other_income`: missions, salvage, ships and facilities sold, rescues, passenger fares | **At least**, pilot by pilot, the lowest rise of `credits_earned` less the highest rise of `exchange_credits_earned`, never below 0. **At most** the highest rise of `credits_earned`. | the four counter assumptions. `sales-in-both` and `one-moment` allow the difference inside each row, to confirm only. | Some sales reach one counter and not the other, so do not take them off the ceiling. One number for all kinds. Gifts, refunds and insurance are not in it. |
 | 4 | `position/cash/closing`, treasury part | **Equal** to `treasury` on the faction's live page, at the moment you save it | `page-was-kept` | The nightly file says 0 for every faction. Nobody can fetch the page of a past day. |
-| 5 | `position/cash/closing`, treasury and all wallets | **At most** the faction boards' total wealth less storage, facilities and ships | `board-parts-add-up`, `short-lag` | Credits and goods in the faction's own orders are in the remainder too. Only factions on the wealth and the ship board have it, 75 of 307. |
-| 6 | `position/plant`, facilities before wear | **Equal** to the board `facility_investment`, at the hour of the board | `built-at-list-cost` | Wear, damage and resale value are not shown |
-| 7 | `position/stock`, `position/plant` for ships | **Cannot tell.** The boards `storage_value` and `ship_value` are market values. | | Neither cost nor quantity by item is public |
+| 5 | `position/cash/closing`, treasury and all wallets | **At most** the faction boards' total wealth less storage, facilities and ships | `board-parts-add-up`, `roster-complete`, `short-lag` | Credits and goods in the faction's own orders are in the remainder too. Only factions on the wealth and the ship board have it, 75 of 307. |
+| 6 | `position/plant`, facilities before wear | **Equal** to the board `facility_investment`, at the hour of the board | `built-at-list-cost` | Wear, damage and resale value are not shown: one faction's books carry its facilities and ships far below the two boards (cal). Members' own facilities are not in the board (sum). |
+| 7 | `position/stock`, `position/plant` for ships | **Cannot tell.** The boards `storage_value` and `ship_value` are market values. | | Neither cost nor quantity by item is public. What members keep in their own storage is not in the board (sum). |
 | 8 | `resources/*/in/mined` summed over all items | **Between** the bounds of the rise of `ore_mined`, in units | the four counter assumptions | One number for every ore, ice and gas, without place |
 | 9 | `resources/*/in/made` summed over all items | **At least** the lowest rise of `items_crafted`, in units | `counter-counts-only-this`, `short-lag` | What facilities make is not in the counter |
-| 10 | `resources/<item>/out/sold` and `in/bought`, by place | **At least** the sum of `quantity` over posted fills with a member as seller or buyer | `books-cover-members`, `names-match` | As for claim 1 |
+| 10 | `resources/<item>/out/sold` and `in/bought`, by place | **At least** the sum of `quantity` over posted fills with a member as seller, or as buyer, and an outsider on the other side | `list-names-only-ours`, `names-match`, `sales-went-outside` | As for claim 1 |
 | 11 | `performance/services`, spending of station guests | **Equal** to the change of `tourism_revenue` between two saved station pages | `page-was-kept`, `counter-counts-only-this`, `counter-counts-all-of-this` | Market fees, fuel, repairs, docking and rents are not shown |
 | 12 | `performance/casualties`, number of ships | **Between** the bounds of the rise of `ships_lost` | the four counter assumptions | Counts self-destruction too, not ships taken by boarding. The value is not public, except inside a war. |
-| 13 | Ships lost in battles | **At least** the names in both `destroyed_names` and `player_names` that [surely](#who-counts-for-which-stretch) were members. **At most** those that possibly were, if the [battle list is whole](#battles-one-row-per-finished-battle) for the period. | `names-match`. For the upper side also `battle-list-complete` and `roster-complete`. | Losses outside battles and in uncharted systems have no battle row |
+| 13 | Ships lost in battles | **At least** the names in both `destroyed_names` and `player_names` that [surely](#who-counts-for-which-stretch) were members. **At most** those that possibly were, if the [battle list is whole](#battles-one-row-per-finished-battle) for the period. | `names-match`. For the upper side also `list-complete` and `roster-complete`. | Losses outside battles and in uncharted systems have no battle row |
 | 14 | `outcomes`: missions, pirates and player ships destroyed, jumps, distance, dockings, wormholes, damage | **Between** the bounds of the rise of the counter of that name | the four counter assumptions | The purpose behind the work is not public |
-| 15 | `cash/operating`, goods bought from a named party | **At least** the posted fills that name both. **At most** the highest rise of the party's `exchange_credits_earned`. | `names-match`, and `books-cover-members` below. `counter-counts-all-of-this` and `short-lag` above. | The party may have sold through its own faction's orders. Then the floor is above the ceiling: `conflict`. |
-| 16 | `position/restricted`, credits in members' own buy orders | **At least** the sum of the board `escrow_value` over the members on it, at the hour of the board | `books-cover-members`, `short-lag` | The first 100 pilots only. Funds behind contracts and freight are not shown. |
+| 15 | `cash/operating`, goods bought from a named party, without the sales tax and market fee that a buyer pays on top (docs) | **At least** the posted fills with a member as buyer and the party, then an outsider, as seller. **At most** the highest rise of the party's `exchange_credits_earned`. | `names-match`, and `list-names-only-ours` below. `counter-counts-all-of-this` and `short-lag` above. | The party may have sold through its own faction's orders. Then the floor is above the ceiling: `conflict`. If the statement does not split off tax and fee, there is no ceiling. |
+| 16 | `position/restricted`, credits in members' own buy orders | **At least** the sum of the board `escrow_value` over the members on it, at the hour of the board | `list-names-only-ours`, `short-lag` | The first 100 pilots only. Funds behind contracts and freight are not shown. |
 | 17 | `notes`, members at a moment | **At least** those on the first roster after it whose `joined_at` is not later. **At most** also those on the last roster before it who are missing on the first after it. | `roster-complete` | Departures are dated only to the gap between two builds |
 | 18 | `notes`, stations at a moment | **At least** those on both the last list before it and the first after it. **At most** those on either. | `held-between-lists`, `charted-systems` | A station in an uncharted system is not listed. No row says when a station was won or lost. |
 | 19 | `notes`, wars: start, aggressor, kills by each side | **Equal** to `wars` in the row of either side | | Kills since the war began, player ships only |
@@ -111,17 +111,19 @@ A line that stays open is not suspicious. Say which one it is and why.
 
 ### What the other side must show
 
-A claimed event leaves marks on both sides. If a mark is missing and the assumption holds, the claim is false.
+A claimed event leaves marks on both sides. A mark is missing if the highest rise is smaller than the claim, or if the row is not there. Then the claim is false, as far as the assumption in the last column holds.
 
-| Claim | Marks |
-|---|---|
-| A member sold to X on an exchange within seven days | A posted fill with both names, the item, the quantity and the price. `exchange_credits_earned` of the seller rises by quantity times price, unless the order was the faction's. |
-| X bought it with an instant order | `trades_completed` of X rises by one, unless the order was for X's faction |
-| A member destroyed X's ship | `ships_destroyed` of the member and `ships_lost` of X each rise by one, and a battle row holds both names |
-| The faction founded a station | A new id in `stations` of the next build |
-| Guests spent 500 cr at a station | `tourism_revenue` of that station rises by 500 |
-| A war was won 12 to 3 | 12 and 3 in this faction's `wars` row, 3 and 12 in the other's |
-| A pilot had crafted 10,000 items by Tuesday | The unlock `artisan` is dated Tuesday or earlier |
+| Claim | Mark | A missing mark refutes it under |
+|---|---|---|
+| A member sold goods for 90 cr to X with an own order | `exchange_credits_earned` of the member rises by 90 | `counter-counts-all-of-this` |
+| The same, within seven days | A posted fill with both names, item, quantity and price | nothing: some sales are never posted (cal) |
+| X bought it with an instant order of its own | `trades_completed` of X rises by one | `counter-counts-all-of-this` |
+| A member destroyed X's ship outside the arena | `ships_destroyed` of the member and `ships_lost` of X each rise by one | `counter-counts-all-of-this` |
+| The same, on a charted system | A battle row with X in `destroyed_names` and `player_names`, the member on another side | `list-complete`, `names-match` |
+| The faction founded a station and still holds it | A new id in `stations` of the next build | `charted-systems` |
+| Guests spent 500 cr at a station | `tourism_revenue` of that station rises by 500 | `counter-counts-all-of-this`, `page-was-kept` |
+| A war was won 12 to 3 | 12 and 3 in this faction's `wars` row, 3 and 12 in the other's | nothing more |
+| A pilot had crafted 10,000 items by Tuesday | The unlock `artisan` is dated Tuesday or earlier | `unlock-marks-the-crossing` |
 
 ## From readings to a bound
 
@@ -166,9 +168,9 @@ Rules for one pilot, from start `s` (included) to end `e` (not included):
 
 If that build does not exist, the number takes its place. The second and the fourth line hold only for accounts created on or after 17 June 2026, 02:00 UTC. Older accounts got many unlocks late, so theirs only say "by then".
 
-**Builds on the edges.** If the statement's period starts and ends exactly at `built` of two builds, and nothing happened between `built` and the reading, the rise is one number: the difference of the two builds. That is the assumption `quiet-at-edges`. It may confirm a claim. It must never contradict one: a sale in those minutes falls on the wrong side, and an honest claim would look false. If the one number does not match, fall back to the bounds.
+**Builds on the edges.** If the statement's period starts and ends exactly at `built` of two builds, and nothing happened between `built` and the reading, the rise is one number: the difference of the two builds. That is the assumption `quiet-at-edges`. It may confirm a claim. It must never contradict one: a sale in those minutes falls on the wrong side, and an honest claim would look false. If the one number does not match, fall back to the bounds. For members and stations the one number is the list of that build.
 
-> Example, from the [invented feed](../examples/public/README.md). Lantern really sold goods for 400 cr between build 2 and build 4. Water for 3,000 cr was sold 88 seconds before `built` of build 2, but after its counters were read. The counters rise by 3,400 cr. "3,400 is not 400, so the claim is false" would be wrong. The bounds are 0 to 16,900 cr, and the claim fits.
+> Example, from the [invented feed](../examples/public/README.md). Lantern really sold goods for 400 cr between build 2 and build 4. Water for 3,000 cr was sold 88 seconds before `built` of build 2, but after its counters were read. The counters rise by 3,400 cr. "3,400 is not 400, so the claim is false" would be wrong. The bounds are 0 to 17,100 cr, and the claim fits.
 
 **A period that ends on a build tells an outsider the most.** Close at `built_at` of a nightly build, and counters become equalities instead of ranges. A faction can make `quiet-at-edges` true itself: no deed of its members from `fresh` to `stored`, about 04:00 to 04:30 UTC.
 
@@ -183,15 +185,31 @@ If that build does not exist, the number takes its place. The second and the fou
 | `roster-complete` | Only with a build before the start and one after the end |
 | For `quiet-at-edges` | The time `built` and the allowance 0 |
 
+### From a bound to a verdict
+
+For a claim that says "equal". The first line that fits decides.
+
+| Floor, ceiling and claim | Verdict | It rests on the assumptions of |
+|---|---|---|
+| The floor is above the ceiling | `conflict` | both |
+| The claim is below the floor | `contradicted` | the floor |
+| The claim is above the ceiling | `contradicted` | the ceiling |
+| Floor and ceiling are equal | `verified` | both |
+| There is a ceiling | `bounded` | both, or only the ceiling if the floor is 0 |
+| No ceiling, the floor is above 0 | `bounded` | the floor |
+| No ceiling, the floor is 0 | `undetermined` | none |
+
+Judge first with `quiet-at-edges`, if both ends of the period are builds. Keep that verdict only if it is `verified`. If a file that the rule needs cannot be read, say `unavailable` and give no verdict.
+
 ### Who counts for which stretch
 
 | Pilot | Stretch | How the files show it |
 |---|---|---|
 | Member all the time | whole period | Same `joined_at` in every build |
-| Joined | from `joined_at` | The clock is exact |
+| Joined | from `joined_at` | The clock has nanoseconds (sum). `joined-dates-true`: the stay began then. |
 | Left | until some moment between two builds | Missing from the next roster. `one-moment`: roster and counters of a build show the same moment. |
 | Left and joined again | two stretches | A new `joined_at` (guess) |
-| Renamed | one stretch | The same `joined_at` under another name. Before joining or after leaving, the only new name with the same `created_at`. |
+| Renamed | one stretch | The same `joined_at` under another name. Before joining or after leaving, the only row with the same `created_at` whose name did not have it in the other build. |
 | Joined and left between two builds | not visible | `roster-complete` says there was none |
 
 For a fill or a battle you need the pilot behind a name at one moment. Take the last build before the moment and the first one after it (rule 1).
@@ -200,12 +218,26 @@ For a fill or a battle you need the pilot behind a name at one moment. Take the 
 |---|---|---|
 | surely a member's | `joined_at` is not later. The build after still lists the pilot. The pilot has the name in one of the two builds, and nobody else has it in the other. | floors |
 | possibly a member's | `joined_at` is not later. No build before the moment has dropped the pilot. The pilot has the name in one of the two builds. | ceilings |
+| surely an outsider's | Both builds show the name with the same `created_at`, and no roster from the one to the other lists it. Or the name is one of the [game's own](#players-one-row-per-account-21095). | the other side of a sale |
 
 - A pilot can change name once in seven days (log 0.743.0), so with closer builds no name is missed. Follow a pilot who left through `created_at`, as in the line "Renamed".
 - A freed name can go to somebody else at once (guess). That is why the other build matters.
 - If a member is missing from the players file of a build in between, there is no ceiling.
 
 Do not subtract two faction totals. The faction boards add up the current members (log 0.448.0), so a pilot who leaves takes the work of a whole life out of the sum.
+
+### Deals between members
+
+Public files know pilots, not groups. A sale from one member to another raises the seller's counter and stands in the posted fills. The statement cancels it, because the group sold nothing ([standard](../STANDARD.md), 317).
+
+| The claim is about | Then |
+|---|---|
+| The group: `performance/sales`, goods sold and bought | Count a fill only if one side surely is a member and the other surely an outsider. From the rise of a counter take off every posted fill of which neither side surely is an outsider. |
+| The counter: every `public` total | Count these deals. A total without them is smaller than the counter, and an honest statement looks false. |
+
+Some of these deals are never posted. The orders of a Company Store are "completely hidden from everyone else" (log 0.437.0), and their sales probably too (guess): two pilots of one faction had more sales in the counter than in the fills, in both hours we compared (cal). `sales-went-outside` says that there were none.
+
+> Example, from the [invented feed](../examples/public/README.md). `pilot-1` sells coolant for 200 cr to `pilot-3`. The fills with a member as seller add up to 16,500 cr. The statement shows sales of 16,300 cr, and it is right.
 
 ## Where the files are
 
@@ -311,7 +343,7 @@ All 16 in `stats` cover the life of the account (docs) and only grow, except `sy
 | `time_played` | seconds | Connected time, idle or not | yes | yes | docs, sum: 60,420 in 60,653 seconds for a pilot who stayed on |
 | `times_docked` | dockings | | yes | yes | docs |
 
-**Use differences, not totals.** Rules changed on 11 April, 6 May and 9 July 2026, and old totals were mostly left as they were.
+**Use differences, not totals.** Rules changed on 11 April, 6 May and 9 July 2026 (log 0.268.12, 0.273.9, 0.483.5), and old totals were mostly left as they were.
 
 **Do not take one counter off the other without care.** `exchange_credits_earned` should be a part of `credits_earned`. It is larger for 342 pilots, and seven of them were created in July or later (sum). So some resting sales still reach only the first counter. Which ones is not known.
 
@@ -330,18 +362,18 @@ The holder has at least the number and nobody without it does, for every pilot o
 | `systems_explored` | `wanderer` 10 · `voyager_i` 25 · `cartographer` 100 · `voyager_ii` 250 |
 | `pirates_destroyed`, `ships_lost`, `times_docked` | `bounty_hunter` 100 · `pirate_slayer` 500 · `nine_lives` 9 · `first_steps` 1 |
 
-`first_blood` and `warrior` have holders below the number, because `ships_destroyed` was recounted on 10 July. `millionaire` marks a pilot who held 1,000,000 cr at one moment. That is a dated floor for one wallet, and the only public one.
+`first_blood` and `warrior` have holders below the number (sum), because `ships_destroyed` was recounted on 10 July (log 0.484.1). `millionaire` marks a pilot who held 1,000,000 cr at one moment (docs, its text in the catalogue). That is a dated floor for one wallet, and the only public one.
 
 ## Live pages
 
-All answer without an account. None is archived by the makers, so a verdict that uses one must carry the saved bytes.
+All answer without an account. None is archived by the makers, so a verdict that uses one must carry the saved bytes. What a page holds was read on the page itself (page), unless another word follows.
 
 | Page | Amounts for a named faction, pilot or station | Limits |
 |---|---|---|
 | `/api/factions/{tag}` | `treasury` in whole credits, roster with a true `last_seen`, stations | Now only |
 | `/api/players/{name}` | The 16 counters without the nightly delay, `passengers_delivered`, arena results | Now only. Hidden profiles are not shown (log 0.554.18). |
 | `/api/leaderboard` | 26 pilot boards, 11 faction boards, exchange and tourism boards. Adds `credits_spent`, `total_wealth`, `storage_value`, `facility_investment`, `ship_value`, `facility_items_produced`, `escrow_value` | Once an hour (docs), first 100 rows (30 before 18 December, log 0.803.0) |
-| `/api/market/fills?item=…&station=…&hours=…&limit=…` | Every posted sale: item, station, quantity, price, `total`, both names | Seven days back, 500 rows a request (page). `quantity` × `price_each` = `total` in every row (sum). |
+| `/api/market/fills?item=…&station=…&hours=…&limit=…` | Every posted sale: item, station, quantity, price, `total`, both names | Seven days back, 500 rows a request (page). `quantity` × `price_each` = `total` in every row (sum), without the tax and fee that the buyer pays on top (docs). |
 | `/api/stations`, `/api/stations/{id}` | `tourism_revenue` per station since it was founded, facilities, condition | The key is absent while it is 0 (page) |
 | `/api/battle/log?battle_id=…` | Ship class, hull, modules, killer, victim and cause of every loss | About 14 days (page) |
 | `/api/wars` | Ships lost and their value in credits, per side and per member faction | Since the war began |
@@ -350,7 +382,7 @@ All answer without an account. None is archived by the makers, so a verdict that
 | `/api/economy` | Galaxy totals by day since 1 September | No names |
 
 - **Names in fills.** A station manager appears as `[Station Manager: <station name>]`. A pilot appears also when the order was the faction's, so a fill shows who placed the order, not who was paid (cal).
-- **Fills are not all there is.** The sales counter rose by more than the fills show in 4 of 65 cases, the trades counter in 5 of 66 (cal). No fill came from a station that is missing on the public list, so trades on uncharted stations are probably not posted (guess). Members-only faction orders are hidden from others (log 0.437.0).
+- **Fills are nearly all there is.** The posted sales of one faction's members were equal to the sales in its books for one whole hour and 0.2 % lower for another (cal). But the sales counter rose by more than the fills show in 4 of 65 cases, all of them two pilots of one faction, and the trades counter in 5 of 66 (cal). No fill came from a station that is missing on the public list, so trades on uncharted stations are probably not posted (guess). Members-only faction orders are hidden from others (log 0.437.0).
 - **`order_type`** is the side that was waiting. The other side was the instant order (cal: with this reading the trades counters fit). `is_npc` was false in all 1,978 fills we saved, also with a station manager on one side (sum), so it says nothing.
 - **A board with fewer than 100 rows is whole.** On 21 December these faction boards were: storage 79 rows, facilities 81, ships destroyed 39, pirates destroyed 51. A faction that is missing there has 0 (sum: no row shows 0).
 - **`tourism_revenue`** is what visitors, connecting passengers and residents have spent at the station's dining and leisure venues (docs). It is paid straight into the treasury of the faction that runs them (docs, log 0.482.0). Residents count since 11 October (log 0.616.0). The public number is the one the owner sees in the game (cal). That the treasury received exactly that much was not checked.
@@ -365,24 +397,26 @@ All answer without an account. None is archived by the makers, so a verdict that
 
 ## Assumptions
 
-Each is a premise of a verdict. A reader who does not believe it should not believe the verdict. The first two stand behind every verdict, so print them once. The others go next to the claim.
+Each is a premise of a verdict. A reader who does not believe it should not believe the verdict. The first two stand behind every verdict and the third behind every one about members, so print them once. The others go next to the claim. Names that the [standard](../STANDARD.md) and the verdict proofs use too mean the same there.
 
 | Name | It says | What breaks it |
 |---|---|---|
-| `file-authentic` | The file is the one the makers published | A changed copy. The sha256 of a manifest that somebody else kept shows it. |
+| `files-authentic` | The files are the ones the makers published | A changed copy. The sha256 of a manifest that somebody else kept shows it. |
 | `counter-only-grows` | The makers did not lower the counter between two builds | A correction. A fall shows it. One that is smaller than the growth stays hidden, so read the changelog of the period. |
+| `joined-dates-true` | A stay begins at `joined_at` and has no break | A pilot who leaves, comes back and keeps the old date (guess: they get a new one) |
 | `names-match` | A name in a fill or battle is the pilot who has it in the builds around that moment. A party in the statement is the public row of that name. | Somebody who held a freed name for less than a day. A tag that changed hands: a statement that names the `id` avoids it. |
-| `counter-counts-only-this` | Nothing else raises the counter | See the counter's row |
-| `counter-counts-all-of-this` | Everything of that kind raises it | See the counter's row. For sales: orders placed for a faction. |
-| `roster-complete` | Every member of the period is on some roster that was read | Joining and leaving between two builds |
-| `books-cover-members` | The statement books what its members sell and buy | Members who trade for themselves |
+| `counter-counts-only-this` | Everything that raises the counter belongs to the claim | See the counter's row. A member who works for themselves. |
+| `counter-counts-all-of-this` | Everything that belongs to the claim raises the counter | See the counter's row. For sales: orders placed for a faction. |
+| `roster-complete` | Every stay of every member shows on some roster that was read | Joining and leaving between two builds |
+| `list-names-only-ours` | Everything a list shows of a member belongs to the claim: the books cover what members sell, buy and order | Members who trade for themselves |
+| `sales-went-outside` | Members sold each other nothing that the posted fills do not show, and bought nothing back from the same party | A Company Store, whose orders only members see. Goods sold and bought back, which the standard does not count as sold. |
 | `short-lag` | A build has counted everything older than ten minutes before its newest row | A slow save after an outage |
 | `quiet-at-edges` | Nothing happened between `built_at` and the reading of the two edge builds, whichever came first | One sale in those minutes. May confirm, never contradict. |
 | `one-moment` | The roster and all counters of one build show the same moment | Leaving while the build runs. One pilot did on 21 December (sum). |
 | `sales-in-both` | Every own exchange sale raises `credits_earned` too | Known to fail for some resting sales. May confirm, never contradict. |
 | `same-pilot-new-name` | The same `joined_at`, or the only new name with the same `created_at`, is the same pilot | Another pilot created in the same second who also got a new name |
 | `unlock-marks-the-crossing` | An unlock is written when the counter reaches the number (guess, but no pilot is over a number without its unlock) | Accounts older than 17 June 2026. A rule change that lifts a counter at once, as for `systems_explored` on 20 December (log 0.815.2). |
-| `battle-list-complete` | No battle of the period is missing | The holes above, uncharted systems |
+| `list-complete` | Everything that belongs to the claim is on the list: no battle of the period is missing | The holes above, uncharted systems |
 | `held-between-lists` | A station on both lists was held all the time between | Lost and won back in between |
 | `charted-systems` | All stations are in systems on the public map | An uncharted frontier |
 | `board-parts-add-up` | Total wealth is the sum the docs describe | A changed formula |

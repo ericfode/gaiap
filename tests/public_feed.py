@@ -399,7 +399,8 @@ def pilot_at(builds, place, names):
     same = people.get(names.get(place, names[near]))
     if same is not None and same["created_at"] == created:
         return same
-    heirs = [row for name, row in people.items() if row["created_at"] == created and name not in known]
+    heirs = [row for name, row in people.items()
+             if row["created_at"] == created and known.get(name, {}).get("created_at") != created]
     if len(heirs) == 1:
         return heirs[0]
     return {"username": None, "stats": UNBORN} if clock_ms(created) > builds[place]["newest"] else None
@@ -484,6 +485,15 @@ def crew_at(builds, crew, name, at):
     return sure, maybe
 
 
+def is_outsider(builds, crew, name, at):
+    first, last = edges(builds, at, False)
+    if GAME_RUN.match(name) or None in (first, last):
+        return bool(GAME_RUN.match(name))
+    rows = [builds[place]["players"].get(name) for place in (first, last)]
+    listed = any(names.get(place) == name for _, names in crew for place in range(first, last + 1))
+    return None not in rows and rows[0]["created_at"] == rows[1]["created_at"] and not listed
+
+
 def loss_range(seen, claim):
     builds, start, end = seen["builds"], int(claim["fromMs"]), int(claim["toMs"])
     crew = spells(builds, claim["subject"].partition(":")[2])
@@ -507,13 +517,15 @@ def loss_range(seen, claim):
 
 
 def posted(seen, claim, ours, other=None):
-    total, theirs = 0, {"seller_name": "buyer_name", "buyer_name": "seller_name"}[ours]
-    crew = spells(seen["builds"], claim["subject"].partition(":")[2])
+    outside, inside, theirs = 0, 0, {"seller_name": "buyer_name", "buyer_name": "seller_name"}[ours]
+    builds, crew = seen["builds"], spells(seen["builds"], claim["subject"].partition(":")[2])
     for row in seen["fills"]:
         at = clock_ms(row["timestamp"])
         if int(claim["fromMs"]) <= at < int(claim["toMs"]) and other in (None, row[theirs]):
-            total += 100 * row["total"] * crew_at(seen["builds"], crew, row[ours], at)[0]
-    return total
+            strangers = [is_outsider(builds, crew, row[side], at) for side in (ours, theirs)]
+            outside += 100 * row["total"] * (crew_at(builds, crew, row[ours], at)[0] and strangers[1])
+            inside += 100 * row["total"] * (not any(strangers))
+    return outside, inside
 
 
 def list_range(builds, claim, quiet):
@@ -551,18 +563,18 @@ def allowed(seen, claim, quiet):
         rests = rests - {"held-between-lists"} | {edge} if quiet else rests
         return *list_range(builds, claim, quiet), rests, rests
     if metric == "battle_losses":
-        return *loss_range(seen, claim), {"names-match"}, {"names-match", "battle-list-complete", "roster-complete"}
+        return *loss_range(seen, claim), {"names-match"}, {"names-match", "list-complete", "roster-complete"}
     if metric == "bought":
         names = {place: other for place, build in enumerate(builds) if other in build["players"]}
         sold = claim | {"metric": "exchange_credits_earned"}
         _, high, leans = counter_range(builds, 0, names, sold, quiet)
-        named = posted(seen, claim, "buyer_name", other)
-        return named, high, {"books-cover-members", "names-match"}, leans | {"counter-counts-all-of-this", edge}
+        named, _ = posted(seen, claim, "buyer_name", other)
+        return named, high, {"list-names-only-ours", "names-match"}, leans | {"counter-counts-all-of-this", edge}
     if metric == "sales":
         counted, _, floor, _ = crew_range(builds, claim | {"metric": "exchange_credits_earned"}, quiet)
-        named = posted(seen, claim, "seller_name")
-        rests = floor if counted > named else {"names-match"}
-        return max(counted, named), None, rests | {"books-cover-members"}, set()
+        named, inside = posted(seen, claim, "seller_name")
+        rests = floor if counted - inside > named else {"names-match"}
+        return max(counted - inside, named), None, rests | {"list-names-only-ours", "sales-went-outside"}, set()
     if metric in STATS or metric in WEIGHTS:
         return crew_range(builds, claim, quiet)
     return 0, None, set(), set()
@@ -717,22 +729,34 @@ def random_rows(rng):
         people += [(joined, left, change, old, new),
                    (day(30), day(30), rng.choice([change - 60_000, clock(day(-9), change)]), new, f"before-{number}"),
                    (day(30), day(30), rng.choice([change + 60_000, clock(change, day(21))]), f"after-{number}", old)]
-    fills, battles = [], [(day(0), "wildlife", [], []), (day(14), "wildlife", [], [])]
-    for joined, left, change, first, second in people:
+    fills, own, battles = [], [], [(day(0), "wildlife", [], []), (day(14), "wildlife", [], [])]
+    outside = ["vega", "[Station Manager: Quarry]"]
+    named = lambda place, at: people[place][3 if at < people[place][2] else 4]
+    for place, (joined, left, change, _, _) in enumerate(people):
         for _ in range(rng.choice((1, 4))):
-            at = rng.choice([clock(day(0), day(14)), near(), change + clock(-3_600_000, 3_600_000)])
-            name, kind = first if at < change else second, rng.choice(("pvp", "pvp", "pvp", "arena", "crew"))
-            worth = rng.randrange(1, 40) if metric == "sales" else kind == "pvp"
-            truth += worth * (100 if metric == "sales" else 1) * (max(start, joined) <= at < min(end, left))
-            fills.append({"timestamp": text(at), "seller_name": name, "buyer_name": "stranger", "total": int(worth)})
+            other = rng.choice([place, rng.randrange(len(people))])
+            at = rng.choice([clock(day(0), day(14)), near(), change + clock(-3_600_000, 3_600_000),
+                             min(people[other][1], day(14)) - clock(1000, 900_000)])
+            name, kind = named(place, at), rng.choice(("pvp", "pvp", "pvp", "arena", "crew"))
+            friend = other != place and people[other][0] <= at < people[other][1]
+            worth = 100 * rng.randrange(1, 40) * (not friend) if metric == "sales" else kind == "pvp"
+            truth += worth * (max(start, joined) <= at < min(end, left))
+            total = worth // 100 or rng.randrange(1, 40)
+            fills.append({"timestamp": text(at), "seller_name": name, "total": total,
+                          "buyer_name": rng.choice(outside) if other == place else named(other, at)})
+            own.append((place, at, total * (rng.random() < 0.7)))
             battles.append((at, kind, [name] * (kind != "crew"), [name]))
     rows = [{"battle_id": place, "ended_at": text(at), "category": kind,
              "player_names": pilots, "destroyed_names": gone}
             for place, (at, kind, pilots, gone) in enumerate(sorted(battles, key=lambda battle: battle[0]))]
     for build in builds:
-        for place, (joined, left, change, first, second) in enumerate(people):
-            name = first if build["read"] < change else second
-            build["players"][name] = {"username": name, "created_at": text(day(-90) + place * 1000), "stats": UNBORN}
+        build["players"]["vega"] = {"username": "vega", "created_at": text(day(-100)), "stats": UNBORN}
+        for place, (joined, left, _, _, _) in enumerate(people):
+            name = named(place, build["read"])
+            read = rng.choice([build["read"], clock(build["newest"] - LAG_MS + 1000, build["read"] + 1000)])
+            sold = sum(total for who, at, total in own if who == place and at <= read)
+            build["players"][name] = {"username": name, "created_at": text(day(-90) + place * 1000),
+                                      "stats": UNBORN | {"exchange_credits_earned": sold}}
             if joined <= build["read"] < left:
                 build["crew"].append({"username": name, "joined_at": text(joined)})
     builds[-1]["battles"] = {"2026-11": rows}
@@ -787,6 +811,10 @@ ROW_MISTAKES = (
     ("crew_at", "pilot_at(builds, place, names)", "builds[place]['players'].get(names.get(place))"),
     ("loss_range", 'row["category"] != "arena"', "True"),
     ("loss_range", 'set(row.get("player_names", []))', 'set(row["destroyed_names"])'),
+    ("posted", "[0] and strangers[1]", "[0]"),
+    ("posted", "and strangers[1]", "and not crew_at(builds, crew, row[theirs], at)[0]"),
+    ("is_outsider", " and not listed", ""),
+    ("allowed", "max(counted - inside, named)", "max(counted, named)"),
 )
 
 
@@ -807,6 +835,15 @@ def refused(check, words):
     except Mismatch as error:
         return need(words in str(error), f"refused for another reason: {error}")
     raise Mismatch(f"a planted mistake passed: {words}")
+
+
+def check_one_night(seen, claim):
+    builds = copy.deepcopy(seen["builds"])
+    lantern = next(f for f in builds[2]["factions"] if f["name"] == "Lantern")
+    lantern["members"].append({"username": "kestrel", "joined_at": "2026-11-06T12:00:00Z"})
+    fill = {"timestamp": "2026-11-07T04:20:00Z", "seller_name": "pilot-1", "buyer_name": "kestrel", "total": 10}
+    outside, _ = posted(seen | {"builds": builds, "fills": seen["fills"] + [fill]}, claim, "seller_name")
+    need(outside == posted(seen, claim, "seller_name")[0], "a member for one night counted as an outsider")
 
 
 def check_planted(seen, claims):
@@ -855,6 +892,9 @@ def check_planted(seen, claims):
     need(verdict(seen, claim)[0] == "contradicted", "a hidden loss passed")
     sales = next(c for c in claims if c["metric"] == "sales") | {"amount": "1420000"}
     need(verdict(seen, sales)[0] == "contradicted", "a hidden sale passed")
+    check_one_night(seen, sales)
+    hasty = "is_outsider", "range(first, last + 1)", "(first, last)"
+    refused(lambda: with_mistake(*hasty, lambda: check_one_night(seen, sales)), "one night")
     need(verdict(seen | {"builds": holed}, claim)[0] == "undetermined", "a hole in the battle list proved a zero")
 
 
