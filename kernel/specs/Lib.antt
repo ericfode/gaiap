@@ -118,3 +118,30 @@ pub outstanding-after-redemption : (issued retired oldHeld newHeld amount : ℕ)
     → retired + oldHeld ≡ issued → newHeld + amount ≡ oldHeld
     → (retired + amount) + newHeld ≡ issued
 outstanding-after-redemption issued retired oldHeld newHeld amount h k = omega (h, k)
+
+pub project-partition : (a b direct overhead combined branch faction : ℕ)
+    → branch ≡ a + b + direct → faction ≡ branch + overhead
+    → combined ≡ a + b + direct + overhead → combined ≡ faction
+project-partition a b direct overhead combined branch faction h k m = omega (h, k, m)
+
+pub double-rollup-overstates : (branch overhead children : ℕ)
+    → 0 < children → branch + overhead < branch + children + overhead
+double-rollup-overstates branch overhead children h = omega h
+
+pub commitment-to-invoice : (spent promised remaining billed : ℕ)
+    → promised ≡ billed + remaining → spent + promised ≡ spent + billed + remaining
+commitment-to-invoice spent promised remaining billed h = omega h
+
+pub custody-not-income : (treasury wallet sent retained : ℕ)
+    → retained + sent ≡ treasury → treasury + wallet ≡ retained + (wallet + sent)
+custody-not-income treasury wallet sent retained h = omega h
+
+pub completion-preserves-cost : (material conversion work finished retained : ℕ)
+    → work ≡ material + conversion → work ≡ finished + retained
+    → finished + retained ≡ material + conversion
+completion-preserves-cost material conversion work finished retained h k = omega (h, k)
+
+pub escrow-return : (reserved filled canceled limit : ℕ)
+    → reserved ≡ filled + canceled
+    → reserved * limit ≡ filled * limit + canceled * limit
+escrow-return reserved filled canceled limit h = rw (← h) at (add-mul filled canceled limit)

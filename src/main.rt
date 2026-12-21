@@ -11,6 +11,16 @@ mod capital;
 mod reporting;
 mod observations;
 mod filing;
+mod faction;
+mod projects;
+mod contracts;
+mod assignments;
+mod stores;
+mod fleet;
+mod close;
+mod orders;
+mod cash_gaps;
+mod controls;
 
 fn evaluate(input: &J) -> R<J> {
     let (kind, x) = input.tag()?;
@@ -22,6 +32,7 @@ fn evaluate(input: &J) -> R<J> {
         "bid" | "plan" | "station" | "valuation" | "continuity" => funding::evaluate(kind, x),
         "report" | "disclosure" | "compareReports" => reporting::evaluate(kind, x),
         "witness" => observations::evaluate(x),
+        "faction" => faction::process(x,"faction"),
         "capital" => capital::evaluate(x),
         "exchange" => exchange::evaluate(x),
         _ => Err(format!("Unknown GAIAP request {kind}")),
@@ -58,6 +69,13 @@ fn read(path: &str) -> R<String> {
 }
 
 fn cli(args: &[String]) -> R<()> {
+    if args.len() == 5 && args[1] == "allocate" {
+        let scope = parse(&read(&args[2])?)?;
+        let rows = exchange::stream(&read(&args[3])?)?;
+        let dims = exchange::stream(&read(&args[4])?)?;
+        println!("{}",faction::allocate(&scope,&exchange::Journal::load(&rows)?,&dims)?.render());
+        return Ok(());
+    }
     if args.len() == 5 && args[1] == "filing" {
         let report = parse(&read(&args[2])?)?;
         let manifest = parse(&read(&args[3])?)?;
@@ -74,6 +92,12 @@ fn cli(args: &[String]) -> R<()> {
     if args.len() == 3 {
         let text = read(&args[2])?;
         match args[1].as_str() {
+            "faction" => return Ok(println!("{}",faction::process(&parse(&text)?,"faction")?.render())),
+            "post" | "dimensions" => {
+                let output = faction::process(&parse(&text)?,&args[1])?;
+                for row in output.list()? { println!("{}",row.render()); }
+                return Ok(());
+            }
             "fills" => return Ok(println!("{}", observations::archive(&text)?.render())),
             "run" => return Ok(println!("{}", evaluate(&parse(&text)?)?.render())),
             "validate" => {
@@ -86,7 +110,7 @@ fn cli(args: &[String]) -> R<()> {
             _ => {}
         }
     }
-    Err("Usage: gaiap run FILE.json | check CASES.json | fills NUMBERS.csv | validate FILE.ndjson | capital TERMS.json FILE.ndjson | filing REPORT.json TERMS.json FILE.ndjson".to_string())
+    Err("Usage: gaiap run FILE.json | check CASES.json | fills NUMBERS.csv | validate FILE.ndjson | capital TERMS.json FILE.ndjson | filing REPORT.json TERMS.json FILE.ndjson | faction FILE | post FILE | dimensions FILE | allocate SCOPE LEDGER DIMENSIONS".to_string())
 }
 
 fn main() {

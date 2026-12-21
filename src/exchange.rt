@@ -13,7 +13,7 @@ pub struct Leg {
 pub struct Entry {
     pub id: String,
     pub effective: Option<u64>,
-    observed: Option<u64>,
+    pub observed: Option<u64>,
     pub admitted: Option<u64>,
     revision: u64,
     pub corrects: Option<String>,

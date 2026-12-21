@@ -1,0 +1,316 @@
+use crate::faction::{Tx, require, id, amount};
+use crate::json::{J, R, n, obj, s};
+use std::collections::BTreeMap;
+
+pub struct Contracts {
+    orders: BTreeMap<String, Order>,
+    bills: BTreeMap<String, Bill>,
+    deliveries: BTreeMap<String, Delivery>,
+    through: u64,
+}
+
+struct Order {
+    contract: String,
+    work: String,
+    revision: u64,
+    party: String,
+    purchase: bool,
+    limit: i128,
+    deadline: u64,
+    cancelled: i128,
+    recognized: i128,
+    prepaid: i128,
+    cash: i128,
+}
+
+struct Bill {
+    contract: String,
+    issued: u64,
+    due: u64,
+    outstanding: i128,
+    retained: i128,
+    paid: i128,
+}
+
+struct Delivery {
+    contract: String,
+    at: u64,
+    unbilled: i128,
+}
+
+fn positive(x: &J) -> R<i128> {
+    let value = amount(x, "amount")?;
+    require(value > 0, "Contract amount must be positive")?;
+    Ok(value)
+}
+
+fn memo(tx: &mut Tx, purchase: bool, key: &str, value: i128, open: bool) -> R<()> {
+    let prefix = if purchase { "commitment:purchase" } else { "service:remaining" };
+    let side = if purchase { "purchase" } else { "service" };
+    let main = format!("{prefix}:{key}");
+    let contra = format!("contra:{side}:{key}");
+    if open { tx.pair("memo:cr", &main, &contra, value, "commitment") }
+    else { tx.pair("memo:cr", &contra, &main, value, "release") }
+}
+
+impl Contracts {
+    pub fn new() -> Contracts {
+        Contracts { orders: BTreeMap::new(), bills: BTreeMap::new(), deliveries: BTreeMap::new(), through: 0 }
+    }
+
+    pub fn apply(&mut self, kind: &str, x: &J, tx: &mut Tx) -> R<()> {
+        require(tx.at >= self.through, "Contracts must be processed in effective order")?;
+        self.record(kind, x, tx)?;
+        self.through = tx.at;
+        Ok(())
+    }
+
+    fn record(&mut self, kind: &str, x: &J, tx: &mut Tx) -> R<()> {
+        let key = id(x, "contract")?;
+        let work = tx.work_id()?;
+        let revision = tx.revision.ok_or_else(|| "Contract needs a work revision".to_string())?;
+        if kind == "purchaseCommit" || kind == "serviceContract" {
+            x.only(&["contract", "party", "amount", "deadline"])?;
+            require(!self.orders.contains_key(&key), "Duplicate contract")?;
+            let purchase = kind == "purchaseCommit";
+            let deadline = x.at("deadline")?.nat()?;
+            require(deadline >= tx.at, "Contract deadline predates agreement")?;
+            let order = Order {
+                contract: key.clone(), work, revision, party: id(x, "party")?, purchase,
+                limit: positive(x)?, deadline, cancelled: 0, recognized: 0, prepaid: 0, cash: 0,
+            };
+            memo(tx, purchase, &key, order.limit, true)?;
+            self.orders.insert(key, order);
+            return Ok(());
+        }
+        let order = self.orders.get_mut(&key).ok_or_else(|| "Unknown contract".to_string())?;
+        require(order.work == work && revision >= order.revision, "Contract belongs to another work item or later revision")?;
+        let purchase = matches!(kind, "vendorAdvance" | "vendorRefund" | "vendorInvoice" |
+            "vendorPayment" | "releaseRetention" | "releaseCommitment");
+        require(order.purchase == purchase, "Wrong contract side")?;
+        match kind {
+            "vendorAdvance" | "vendorRefund" | "customerDeposit" | "customerRefund" =>
+                order.advance(x, tx, kind == "vendorRefund" || kind == "customerRefund"),
+            "releaseCommitment" | "releaseService" => order.cancel(x, tx),
+            "vendorInvoice" | "performService" => {
+                let delivery = id(x, "delivery")?;
+                require(!self.deliveries.contains_key(&delivery), "Duplicate delivery")?;
+                let unbilled = if purchase {
+                    let invoice = id(x, "invoice")?;
+                    require(!self.bills.contains_key(&invoice), "Duplicate invoice")?;
+                    let bill = order.accept(x, tx)?;
+                    self.bills.insert(invoice, bill);
+                    0
+                } else {
+                    order.perform(x, tx)?
+                };
+                self.deliveries.insert(delivery, Delivery { contract: key, at: tx.at, unbilled });
+                Ok(())
+            }
+            "billCustomer" => {
+                x.only(&["contract", "delivery", "invoice", "amount", "due"])?;
+                let invoice = id(x, "invoice")?;
+                require(!self.bills.contains_key(&invoice), "Duplicate invoice")?;
+                let delivery = id(x, "delivery")?;
+                let done = self.deliveries.get_mut(&delivery).ok_or_else(|| "No service evidence".to_string())?;
+                let value = positive(x)?;
+                require(done.contract == key && value <= done.unbilled, "Invoice exceeds unbilled service")?;
+                let bill = Bill::new(x, tx.at, key.clone(), value, 0)?;
+                tx.cost(&format!("asset:receivable:{invoice}"), &format!("asset:unbilled:{key}"), value)?;
+                done.unbilled -= value;
+                self.bills.insert(invoice, bill);
+                Ok(())
+            }
+            "vendorPayment" | "collectInvoice" | "releaseRetention" => {
+                x.only(&["contract", "invoice", "amount"])?;
+                let invoice = id(x, "invoice")?;
+                let bill = self.bills.get_mut(&invoice).ok_or_else(|| "Unknown invoice".to_string())?;
+                require(bill.contract == key, "Invoice belongs to another contract")?;
+                let value = positive(x)?;
+                if kind == "releaseRetention" {
+                    require(value <= bill.retained, "Release exceeds retained amount")?;
+                    tx.cost(&format!("liability:retention:{invoice}"), &format!("liability:vendor:{invoice}"), value)?;
+                    bill.retained -= value;
+                    bill.outstanding += value;
+                } else {
+                    require(value <= bill.outstanding, "Payment exceeds open invoice")?;
+                    if purchase {
+                        tx.cost(&format!("liability:vendor:{invoice}"), "asset:treasury", value)?;
+                    } else {
+                        tx.cost("asset:treasury", &format!("asset:receivable:{invoice}"), value)?;
+                    }
+                    bill.outstanding -= value;
+                    bill.paid += value;
+                    order.cash += value;
+                }
+                Ok(())
+            }
+            _ => Err("Unknown contract action".to_string()),
+        }
+    }
+
+    pub fn summary(&self, end: u64) -> R<J> {
+        require(end >= self.through, "Contract summary precedes an event")?;
+        let mut orders = Vec::new();
+        let mut bills = Vec::new();
+        let mut unbilled = Vec::new();
+        let mut totals: BTreeMap<String, i128> = BTreeMap::new();
+        let mut payable = 0;
+        let mut receivable = 0;
+        let mut vendor_due = 0;
+        let mut customer_due = 0;
+        let mut retained = 0;
+        let mut earned_unbilled = 0;
+        for (key, bill) in &self.bills {
+            let order = self.orders.get(&bill.contract).ok_or_else(|| "Invoice missing contract".to_string())?;
+            let open = bill.outstanding;
+            let overdue = if end > bill.due { open } else { 0 };
+            if order.purchase {
+                payable += open;
+                vendor_due += overdue;
+                retained += bill.retained;
+            } else {
+                receivable += open;
+                customer_due += overdue;
+            }
+            let total = totals.get(&bill.contract).copied().unwrap_or(0);
+            totals.insert(bill.contract.clone(), total + open + bill.retained);
+            if open + bill.retained > 0 {
+                let late = if overdue > 0 { end - bill.due } else { 0 };
+                bills.push(obj(vec![
+                    ("invoice", s(key)), ("contract", s(&bill.contract)), ("work", s(&order.work)),
+                    ("side", s(if order.purchase { "payable" } else { "receivable" })),
+                    ("issued", n(bill.issued as i128)), ("due", n(bill.due as i128)),
+                    ("age", n((end - bill.issued) as i128)), ("overdueBy", n(late as i128)),
+                    ("paid", n(bill.paid)), ("outstanding", n(open)), ("retained", n(bill.retained)),
+                ]));
+            }
+        }
+        for (key, done) in &self.deliveries {
+            if done.unbilled > 0 {
+                let total = totals.get(&done.contract).copied().unwrap_or(0);
+                totals.insert(done.contract.clone(), total + done.unbilled);
+                earned_unbilled += done.unbilled;
+                unbilled.push(obj(vec![
+                    ("delivery", s(key)), ("contract", s(&done.contract)), ("amount", n(done.unbilled)),
+                    ("age", n((end - done.at) as i128)),
+                ]));
+            }
+        }
+        let mut committed = 0;
+        let mut promised = 0;
+        let mut advances = 0;
+        let mut deposits = 0;
+        for (key, order) in &self.orders {
+            let open = totals.get(key).copied().unwrap_or(0);
+            require(order.cash + open == order.recognized + order.prepaid, "Contract does not reconcile")?;
+            let remaining = order.remaining();
+            if order.purchase {
+                committed += remaining;
+                advances += order.prepaid;
+            } else {
+                promised += remaining;
+                deposits += order.prepaid;
+            }
+            orders.push(obj(vec![
+                ("contract", s(key)), ("work", s(&order.work)), ("originRevision", n(order.revision as i128)),
+                ("party", s(&order.party)), ("side", s(if order.purchase { "purchase" } else { "sale" })),
+                ("agreed", n(order.limit)), ("deadline", n(order.deadline as i128)),
+                ("late", J::Bool(remaining > 0 && end > order.deadline)),
+                ("remaining", n(remaining)), ("cancelled", n(order.cancelled)), ("recognized", n(order.recognized)),
+                ("prepaid", n(order.prepaid)), ("cashSettled", n(order.cash)), ("unsettled", n(open)),
+            ]));
+        }
+        Ok(obj(vec![
+            ("committed", n(committed)), ("promised", n(promised)),
+            ("advances", n(advances)), ("deposits", n(deposits)), ("retained", n(retained)),
+            ("payable", n(payable)), ("receivable", n(receivable)), ("earnedUnbilled", n(earned_unbilled)),
+            ("overduePayable", n(vendor_due)), ("overdueReceivable", n(customer_due)),
+            ("orders", J::Arr(orders)), ("openInvoices", J::Arr(bills)), ("unbilled", J::Arr(unbilled)),
+        ]))
+    }
+}
+
+impl Order {
+    fn remaining(&self) -> i128 {
+        self.limit - self.cancelled - self.recognized
+    }
+
+    fn advance(&mut self, x: &J, tx: &mut Tx, refund: bool) -> R<()> {
+        x.only(&["contract", "amount"])?;
+        let value = positive(x)?;
+        if refund {
+            require(value <= self.prepaid, "Refund exceeds unapplied advance")?;
+        } else {
+            require(value <= self.remaining() - self.prepaid, "Prepayment exceeds remaining contract")?;
+        }
+        let account = if self.purchase { format!("asset:vendor_advance:{}", self.contract) }
+            else { format!("liability:customer_deposit:{}", self.contract) };
+        if self.purchase == refund {
+            tx.cost("asset:treasury", &account, value)?;
+        } else {
+            tx.cost(&account, "asset:treasury", value)?;
+        }
+        let change = if refund { -value } else { value };
+        self.cash += change;
+        self.prepaid += change;
+        Ok(())
+    }
+
+    fn cancel(&mut self, x: &J, tx: &mut Tx) -> R<()> {
+        x.only(&["contract", "amount"])?;
+        let value = positive(x)?;
+        require(value <= self.remaining() - self.prepaid, "Cannot cancel delivered or prepaid obligations")?;
+        memo(tx, self.purchase, &self.contract, value, false)?;
+        self.cancelled += value;
+        Ok(())
+    }
+
+    fn recognize(&mut self, tx: &mut Tx, value: i128, applied: i128) -> R<()> {
+        require(value > 0 && value <= self.remaining(), "Delivery exceeds contract remainder")?;
+        require(applied <= value && applied <= self.prepaid, "Cannot apply unsupported prepayment")?;
+        require(self.prepaid - applied <= self.remaining() - value, "Unallocated prepayment exceeds remaining work")?;
+        memo(tx, self.purchase, &self.contract, value, false)?;
+        self.recognized += value;
+        self.prepaid -= applied;
+        Ok(())
+    }
+
+    fn accept(&mut self, x: &J, tx: &mut Tx) -> R<Bill> {
+        x.only(&["contract", "delivery", "invoice", "expense", "tax", "applyAdvance", "retained", "due"])?;
+        let invoice = id(x, "invoice")?;
+        let expense = amount(x, "expense")?;
+        let tax = amount(x, "tax")?;
+        let applied = amount(x, "applyAdvance")?;
+        let retained = amount(x, "retained")?;
+        let outstanding = expense + tax - applied - retained;
+        require(expense > 0 && outstanding >= 0, "Unsupported expense or retention")?;
+        let bill = Bill::new(x, tx.at, self.contract.clone(), outstanding, retained)?;
+        self.recognize(tx, expense + tax, applied)?;
+        tx.cr("expense:contract_service", expense)?;
+        tx.cr("expense:contract_tax", tax)?;
+        tx.cr(&format!("asset:vendor_advance:{}", self.contract), -applied)?;
+        tx.cr(&format!("liability:retention:{invoice}"), -retained)?;
+        tx.cr(&format!("liability:vendor:{invoice}"), -outstanding)?;
+        Ok(bill)
+    }
+
+    fn perform(&mut self, x: &J, tx: &mut Tx) -> R<i128> {
+        x.only(&["contract", "delivery", "amount", "applyDeposit"])?;
+        let value = positive(x)?;
+        let applied = amount(x, "applyDeposit")?;
+        self.recognize(tx, value, applied)?;
+        tx.cr(&format!("liability:customer_deposit:{}", self.contract), applied)?;
+        tx.cr(&format!("asset:unbilled:{}", self.contract), value - applied)?;
+        tx.cr("revenue:contract_service", -value)?;
+        Ok(value - applied)
+    }
+}
+
+impl Bill {
+    fn new(x: &J, issued: u64, contract: String, outstanding: i128, retained: i128) -> R<Bill> {
+        let due = x.at("due")?.nat()?;
+        require(due >= issued, "Invoice due before issue")?;
+        Ok(Bill { contract, issued, due, outstanding, retained, paid: 0 })
+    }
+}
