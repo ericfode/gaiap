@@ -1,6 +1,7 @@
 pub mod Hidden
 pub mod History
 pub mod Posts
+pub mod Premises
 pub mod Ranges
 pub mod Reach
 pub mod Seats
@@ -13,6 +14,7 @@ pub mod Secrets
 pub from Hidden use *
 pub from History use *
 pub from Posts use *
+pub from Premises use *
 pub from Ranges use *
 pub from Reach use *
 pub from Seats use *

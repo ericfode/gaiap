@@ -3,6 +3,7 @@
 
 mod evidence;
 mod posts;
+mod premises;
 mod range;
 mod reach;
 mod slots;
@@ -67,6 +68,12 @@ pub struct Slot {
 
 #[derive(Clone, Copy)]
 pub struct Act { pub metric: u64, pub who: u64, pub at: u128, pub booked: u128, pub counted: u128, pub claimed: u128 }
+
+#[derive(Clone, Copy)]
+pub enum Premise {
+    FilesAuthentic, OnlyGrows, JoinedDates, ShortLag, CountsOnlyThis, CountsAllOfThis, RosterComplete, ListDated,
+    SameAmount, ListOnlyOurs, ListComplete, PrivateWithin, AmountPossible,
+}
 
 #[derive(Clone, Copy)]
 pub enum Flaw { Disorder, TooLarge, Backwards, JoinedLater, JoinedUnseen, Disagree }

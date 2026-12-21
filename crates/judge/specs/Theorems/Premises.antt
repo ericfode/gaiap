@@ -1,0 +1,170 @@
+from Rattle.judge.specs.Evidence use Fits, Meets, stated
+from Rattle.judge.specs.History use Asked, Every, Explains, History, claimed, counter, grown, is_some, observe, total
+from Rattle.judge.specs.Posts use Lists, listed, solid
+from Rattle.judge.specs.Premises use Under, any, chosen, free, not_above, premises, some, sure, unbounded, used, when
+from Rattle.judge.specs.Ranges use AtLeast, AtMost, Holds, nothing
+from Rattle.judge.specs.Secrets use part_of, within
+from Rattle.judge.specs.Theorems.Ranges use leb-yes
+from Rattle.judge.specs.Theorems.Totals use every-any, every-append, every-both, every-map, total-le
+from Rattle.judge.types use
+    AmountPossible, Claim, CountsAllOfThis, CountsOnlyThis, Evidence, FilesAuthentic, JoinedDates, ListComplete, ListDated,
+    ListOnlyOurs, OnlyGrows, Part, Posted, Premise, PrivateWithin, Range, RosterComplete, Row, SameAmount, ShortLag
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], false, not, pos, refl, true, ℕ, ℤ, ◌&&◌, ◌++◌, ◌+ℤ◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌≤ℤ◌, ◌↔◌
+from RattleIntegers.Integer use leb_ℤ
+from RattleIntegers.Proofs.Integer use integers
+
+pub every-split : {A : Type 0} {Holds : A → Type 0} (xs ys : List A) → Every Holds (xs ++ ys) → Every Holds xs × Every Holds ys
+every-split [] _ rest = (tt, rest)
+every-split (x ∷ xs) ys (here, rest) = let more = every-split xs ys rest in ((here, more.0), more.1)
+
+pub said : {Holds : Premise → Type 0} (test : Bool) (premise : Premise) → (test ≡ true → Holds premise) → Every Holds (when test [ premise ])
+said true _ holds = (holds refl, tt)
+said false _ _ = tt
+
+pub heard : {Holds : Premise → Type 0} (test : Bool) (premise : Premise) → Every Holds (when test [ premise ]) → test ≡ true → Holds premise
+heard true _ (here, _) _ = here
+heard false _ _ is = absurd (grind is)
+
+pub asked : {A : Type 0} (xs : List A) → some xs ≡ true → Asked xs
+asked [] is = absurd (grind is)
+asked (_ ∷ _) _ = tt
+
+pub asks : {A : Type 0} (xs : List A) → Asked xs → some xs ≡ true
+asks [] none = absurd none
+asks (_ ∷ _) _ = refl
+
+pub counter-grows : (metric : ℕ) (history : History) (who from until : ℕ) → from ≤ until
+    → counter metric who from history ≤ counter metric who until history
+counter-grows metric history who from until ordered =
+    total-le (grown metric who from) (grown metric who until) history.acts (every-any history.acts) (λ act _. grind ordered)
+
+pub flagged : {Holds : Posted → Type 0} (test : Posted → Bool) (lists : List Posted)
+    → (any test lists ≡ true → Every (λ list. test list ≡ true → Holds list) lists) → Every (λ list. test list ≡ true → Holds list) lists
+flagged {Holds} test lists holds = go (any test lists) refl
+  where
+    none : (rest : List Posted) → any test rest ≡ false → Every (λ list. test list ≡ true → Holds list) rest
+    none [] _ = tt
+    none (list ∷ rest) isnt = (λ is. absurd (grind (isnt, is)), none rest (grind isnt))
+    go : (found : Bool) → any test lists ≡ found → Every (λ list. test list ≡ true → Holds list) lists
+    go true is = holds is
+    go false isnt = none lists isnt
+
+pub private-free : (private : Option Part) (history : History) → free private ≡ true → Holds (within private) (part_of private history.secrets)
+private-free None _ _ = (omega integers, omega integers)
+private-free (Some part) history is = go part.within.low part.within.high is
+  where
+    go : (low high : Option ℤ) → (not (is_some low) && not (is_some high)) ≡ true
+        → AtLeast low (part_of (Some part) history.secrets) × AtMost high (part_of (Some part) history.secrets)
+    go None None _ = (tt, tt)
+    go (Some _) _ is = absurd (grind is)
+    go None (Some _) is = absurd (grind is)
+
+pub amount-sure : (evidence : Evidence) (claim : Claim) (history : History) → sure claim.private claim.before ≡ true
+    → Holds claim.before (stated evidence claim.private history)
+amount-sure evidence claim history is = go claim.private claim.before.low claim.before.high is
+  where
+    amount : ℕ
+    amount = claimed evidence.metric evidence.period history
+    go : (private : Option Part) (low high : Option ℤ) → sure private (record { low = low; high = high }) ≡ true
+        → AtLeast low (pos amount +ℤ part_of private history.secrets) × AtMost high (pos amount +ℤ part_of private history.secrets)
+    go None None None _ = (tt, tt)
+    go None (Some low) None is = (omega (leb-yes low (pos 0) (grind is), integers), tt)
+    go None _ (Some _) is = absurd (grind is)
+    go (Some _) None None _ = (tt, tt)
+    go (Some _) (Some _) _ is = absurd (grind is)
+    go (Some _) None (Some _) is = absurd (grind is)
+
+pub chosen-each : {Holds : Premise → Type 0} (pairs : List (Bool × Premise)) → Every (λ pair. pair.0 ≡ true → Holds pair.1) pairs
+    → Every Holds (chosen pairs)
+chosen-each [] _ = tt
+chosen-each ((test, premise) ∷ rest) (here, more) =
+    every-append (when test [ premise ]) (chosen rest) (said test premise here) (chosen-each rest more)
+
+pub each-chosen : {Holds : Premise → Type 0} (pairs : List (Bool × Premise)) → Every Holds (chosen pairs)
+    → Every (λ pair. pair.0 ≡ true → Holds pair.1) pairs
+each-chosen [] _ = tt
+each-chosen ((test, premise) ∷ rest) all_hold =
+    let parts = every-split (when test [ premise ]) (chosen rest) all_hold in
+    (heard test premise parts.0, each-chosen rest parts.1)
+
+abbrev pub Said : Evidence → Claim → History → Type 0
+Said evidence claim history = Every (λ premise. Under premise evidence claim history) (premises evidence claim)
+
+abbrev pub Needed : Evidence → Claim → History → Type 0
+Needed evidence claim history = Every (λ pair. pair.0 ≡ true → Under pair.1 evidence claim history) (used evidence claim)
+
+pub meets-needed : (evidence : Evidence) (claim : Claim) (history : History) → Meets evidence claim history → Needed evidence claim history
+meets-needed evidence claim history meets =
+  let counter = meets.fits.counter in
+  let lists = meets.fits.lists in
+  let rows = evidence.rows in
+  ((λ _. (counter.shown, every-map evidence.lists lists (λ _ one. one.shown))),
+  ((λ _. counter-grows evidence.metric history),
+  ((λ is. counter.stays (asked rows is)),
+  ((λ is. counter.clocks (asked rows is)),
+  ((λ is. counter.only_this (asked rows (grind is)) (grind is)),
+  ((λ is. counter.all_of_this (asked rows (grind is)) (grind is)),
+  (counter.roster_complete,
+  ((λ _. every-map evidence.lists lists (λ _ one. one.dated)),
+  ((λ _. meets.fits.same),
+  ((λ _. every-map evidence.lists lists (λ _ one. one.only_this)),
+  ((λ _. every-map evidence.lists lists (λ _ one. one.all_of_this)),
+  ((λ _. meets.private),
+  ((λ _. meets.before),
+  tt)))))))))))))
+
+pub meets-said : (evidence : Evidence) (claim : Claim) (history : History) → Meets evidence claim history → Said evidence claim history
+meets-said evidence claim history meets = chosen-each (used evidence claim) (meets-needed evidence claim history meets)
+
+pub lists-from : (evidence : Evidence) (history : History) (lists : List Posted)
+    → Every (λ list. (listed list.metric history.acts ≡ solid list.posts) × Every (λ act. act.metric ≡ list.metric → 0 < act.counted → act.booked ≡ act.at) history.acts) lists
+    → Every (λ list. list.trust.only_this ≡ true → Every (λ act. act.metric ≡ list.metric → act.counted ≤ act.claimed) history.acts) lists
+    → Every (λ list. list.trust.all_of_this ≡ true → Every (λ act. act.metric ≡ list.metric → act.claimed ≤ act.counted) history.acts) lists
+    → Every (λ list. Lists evidence.period list history.acts) lists
+lists-from _ _ [] _ _ _ = tt
+lists-from evidence history (list ∷ lists) (seen, seens) (only, onlys) (all, alls) =
+    (record { shown = seen.0; dated = seen.1; only_this = only; all_of_this = all }, lists-from evidence history lists seens onlys alls)
+
+pub everyday : {Holds : Posted → Type 0} (lists : List Posted) → (some lists ≡ true → Every Holds lists) → Every Holds lists
+everyday [] _ = tt
+everyday (_ ∷ _) holds = holds refl
+
+pub needed-meets : (evidence : Evidence) (claim : Claim) (history : History) → Needed evidence claim history → Meets evidence claim history
+needed-meets evidence claim history
+    (authentic, (_, (joined, (lag, (only, (all, (roster, (dated, (same, (only_lists, (all_lists, (private, (before, _))))))))))))) =
+  let rows = evidence.rows in
+  let shown_lists = everyday evidence.lists (λ is. (authentic (grind is)).1) in
+  record {
+    fits = record {
+      counter = record {
+        shown = shown_rows rows (λ is. (authentic (grind is)).0);
+        stays = λ has_rows. joined (asks rows has_rows);
+        clocks = λ has_rows. lag (asks rows has_rows);
+        only_this = λ has_rows is. only (grind (asks rows has_rows, is));
+        all_of_this = λ has_rows is. all (grind (asks rows has_rows, is));
+        roster_complete = roster
+      };
+      lists = lists-from evidence history evidence.lists (every-both evidence.lists shown_lists (everyday evidence.lists dated))
+          (flagged (λ list. list.trust.only_this) evidence.lists only_lists)
+          (flagged (λ list. list.trust.all_of_this) evidence.lists all_lists);
+      same = everyday evidence.lists same
+    };
+    private = either (free claim.private) (private-free claim.private history) (λ isnt. private (grind isnt));
+    before = either (sure claim.private claim.before) (amount-sure evidence claim history) (λ isnt. before (grind isnt))
+  }
+  where
+    shown_rows : (rows : List Row) → (some rows ≡ true → observe evidence.metric history rows ≡ rows)
+        → observe evidence.metric history rows ≡ rows
+    shown_rows [] _ = refl
+    shown_rows (_ ∷ _) shows = shows refl
+    either : {Goal : Type 0} (test : Bool) → (test ≡ true → Goal) → (test ≡ false → Goal) → Goal
+    either true is _ = is refl
+    either false _ isnt = isnt refl
+
+pub said-meets : (evidence : Evidence) (claim : Claim) (history : History) → Said evidence claim history → Meets evidence claim history
+said-meets evidence claim history all_said = needed-meets evidence claim history (each-chosen (used evidence claim) all_said)
+
+pub named : (evidence : Evidence) (claim : Claim) (history : History) → Meets evidence claim history ↔ Said evidence claim history
+named evidence claim history = (meets-said evidence claim history, said-meets evidence claim history)

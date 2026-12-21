@@ -1,0 +1,95 @@
+from Rattle.judge.specs.Evidence use stated
+from Rattle.judge.specs.History use Coherent, Every, History, Listed, Near, claimed, counter, is_some, observe
+from Rattle.judge.specs.Posts use listed, posted, solid
+from Rattle.judge.specs.Ranges use Holds
+from Rattle.judge.specs.Secrets use part_of, within
+from Rattle.judge.types use
+    AmountPossible, Claim, CountsAllOfThis, CountsOnlyThis, Evidence, FilesAuthentic, JoinedDates, ListComplete, ListDated,
+    ListOnlyOurs, OnlyGrows, Part, Posted, Premise, PrivateWithin, Range, RosterComplete, SameAmount, ShortLag
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, false, not, pos, true, ℕ, ℤ, ◌&&◌, ◌++◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
+from RattleIntegers.Integer use leb_ℤ
+
+abbrev pub Under : Premise → Evidence → Claim → History → Type 0
+Under FilesAuthentic evidence _ history =
+    (observe evidence.metric history evidence.rows ≡ evidence.rows)
+      × Every (λ list. listed list.metric history.acts ≡ solid list.posts) evidence.lists
+Under OnlyGrows evidence _ history =
+    (who from until : ℕ) → from ≤ until → counter evidence.metric who from history ≤ counter evidence.metric who until history
+Under JoinedDates _ _ history = (who : ℕ) → Coherent (history.member who)
+Under ShortLag evidence _ history = Every (λ act. Near evidence.period.slack act.at act.booked) history.acts
+Under CountsOnlyThis evidence _ history =
+    Every (λ act. act.metric ≡ evidence.metric → act.counted ≤ act.claimed) history.acts
+Under CountsAllOfThis evidence _ history =
+    Every (λ act. act.metric ≡ evidence.metric → act.claimed ≤ act.counted) history.acts
+Under RosterComplete evidence _ history =
+    (who at since : ℕ) → history.member who at ≡ Some since → Listed who since evidence.rows
+Under ListDated evidence _ history =
+    Every (λ list. Every (λ act. act.metric ≡ list.metric → 0 < act.counted → act.booked ≡ act.at) history.acts) evidence.lists
+Under SameAmount evidence _ history =
+    Every
+      (λ list. posted list.metric evidence.period history.acts ≡ claimed evidence.metric evidence.period history)
+      evidence.lists
+Under ListOnlyOurs evidence _ history =
+    Every
+      (λ list. list.trust.only_this ≡ true
+          → Every (λ act. act.metric ≡ list.metric → act.counted ≤ act.claimed) history.acts)
+      evidence.lists
+Under ListComplete evidence _ history =
+    Every
+      (λ list. list.trust.all_of_this ≡ true
+          → Every (λ act. act.metric ≡ list.metric → act.claimed ≤ act.counted) history.acts)
+      evidence.lists
+Under PrivateWithin _ claim history = Holds (within claim.private) (part_of claim.private history.secrets)
+Under AmountPossible evidence claim history = Holds claim.before (stated evidence claim.private history)
+
+abbrev pub some : {A : Type 0} → List A → Bool
+some [] = false
+some (_ ∷ _) = true
+
+abbrev pub any : {A : Type 0} → (A → Bool) → List A → Bool
+any _ [] = false
+any test (x ∷ xs) = test x || any test xs
+
+abbrev pub unbounded : Range → Bool
+unbounded range = not (is_some range.low) && not (is_some range.high)
+
+abbrev pub free : Option Part → Bool
+free None = true
+free (Some part) = unbounded part.within
+
+abbrev pub not_above : Option ℤ → Bool
+not_above None = true
+not_above (Some low) = leb_ℤ low (pos 0)
+
+abbrev pub sure : Option Part → Range → Bool
+sure None before = not_above before.low && not (is_some before.high)
+sure (Some _) before = unbounded before
+
+abbrev pub when : Bool → List Premise → List Premise
+when true premises = premises
+when false _ = []
+
+abbrev pub used : Evidence → Claim → List (Bool × Premise)
+used evidence claim =
+    (some evidence.rows || some evidence.lists, FilesAuthentic)
+      ∷ (some evidence.rows, OnlyGrows)
+      ∷ (some evidence.rows, JoinedDates)
+      ∷ (some evidence.rows, ShortLag)
+      ∷ (some evidence.rows && evidence.trust.only_this, CountsOnlyThis)
+      ∷ (some evidence.rows && evidence.trust.all_of_this, CountsAllOfThis)
+      ∷ (evidence.trust.roster_complete, RosterComplete)
+      ∷ (some evidence.lists, ListDated)
+      ∷ (some evidence.lists, SameAmount)
+      ∷ (any (λ list. list.trust.only_this) evidence.lists, ListOnlyOurs)
+      ∷ (any (λ list. list.trust.all_of_this) evidence.lists, ListComplete)
+      ∷ (not (free claim.private), PrivateWithin)
+      ∷ (not (sure claim.private claim.before), AmountPossible)
+      ∷ []
+
+abbrev pub chosen : List (Bool × Premise) → List Premise
+chosen [] = []
+chosen ((test, premise) ∷ rest) = when test [ premise ] ++ chosen rest
+
+abbrev pub premises : Evidence → Claim → List Premise
+premises evidence claim = chosen (used evidence claim)

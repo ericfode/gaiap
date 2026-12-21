@@ -1,0 +1,82 @@
+use crate::{Claim, Evidence, Posted, Premise, Range};
+
+impl Range {
+    fn is_open(self) -> bool
+        ensures { result ≡ specs.unbounded self }
+    {
+        match (self.low, self.high) { (None, None) => true, _ => false }
+    }
+}
+
+impl Claim {
+    fn is_free(self) -> bool
+        ensures { result ≡ specs.free self.private }
+    {
+        match self.private { None => true, Some(part) => part.within.is_open() }
+    }
+
+    fn is_sure(self) -> bool
+        ensures { result ≡ specs.sure self.private self.before }
+    {
+        if let Some(_) = self.private {
+            return self.before.is_open();
+        }
+        let below = match self.before.low { None => true, Some(low) => low <= 0 };
+        let endless = match self.before.high { None => true, Some(_) => false };
+        below && endless
+    }
+}
+
+fn keep(out: &mut Vec<Premise>, test: bool, premise: Premise)
+    ensures { out.new ≡ out.old ++ specs.when test [ premise ] }
+{
+    if test {
+        out.push(premise);
+    }
+}
+
+fn only_ours(lists: &[Posted]) -> bool
+    ensures { result ≡ specs.any (λ list. list.trust.only_this) lists.now }
+{
+    for list in lists {
+        if list.trust.only_this {
+            return true;
+        }
+    }
+    false
+}
+
+fn complete(lists: &[Posted]) -> bool
+    ensures { result ≡ specs.any (λ list. list.trust.all_of_this) lists.now }
+{
+    for list in lists {
+        if list.trust.all_of_this {
+            return true;
+        }
+    }
+    false
+}
+
+impl Evidence {
+    pub fn premises(&self, claim: Claim) -> Vec<Premise>
+        ensures { result ≡ specs.premises self.now claim }
+    {
+        let mut out = Vec::new();
+        let rows = 0 < self.rows.len();
+        let lists = 0 < self.lists.len();
+        keep(&mut out, rows || lists, Premise::FilesAuthentic);
+        keep(&mut out, rows, Premise::OnlyGrows);
+        keep(&mut out, rows, Premise::JoinedDates);
+        keep(&mut out, rows, Premise::ShortLag);
+        keep(&mut out, rows && self.trust.only_this, Premise::CountsOnlyThis);
+        keep(&mut out, rows && self.trust.all_of_this, Premise::CountsAllOfThis);
+        keep(&mut out, self.trust.roster_complete, Premise::RosterComplete);
+        keep(&mut out, lists, Premise::ListDated);
+        keep(&mut out, lists, Premise::SameAmount);
+        keep(&mut out, only_ours(&self.lists), Premise::ListOnlyOurs);
+        keep(&mut out, complete(&self.lists), Premise::ListComplete);
+        keep(&mut out, !claim.is_free(), Premise::PrivateWithin);
+        keep(&mut out, !claim.is_sure(), Premise::AmountPossible);
+        out
+    }
+}
