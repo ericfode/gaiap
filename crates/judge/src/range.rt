@@ -57,6 +57,12 @@ impl Range {
         Range { low: Some(0), high: None }
     }
 
+    pub fn nothing() -> Range
+        ensures { result ≡ specs.nothing }
+    {
+        Range { low: Some(0), high: Some(0) }
+    }
+
     pub fn anything() -> Range
         ensures { result ≡ specs.anything }
     {

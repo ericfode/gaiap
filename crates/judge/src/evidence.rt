@@ -1,4 +1,4 @@
-use crate::{About, Act, Claim, Evidence, Flaw, Found, LIMIT, Outcome, Range, Secret, Slot, Story, Trouble, Trust};
+use crate::{Act, Claim, Evidence, Flaw, Found, LIMIT, Outcome, Range, Secret, Slot, Story, Trouble, Trust};
 
 fn whole(amount: u128) -> Option<i128>
     ensures some { (end : ℤ) → result ≡ Some end → end ≡ pos amount }
@@ -28,14 +28,21 @@ impl Trust {
     }
 }
 
-impl About {
-    fn secret(self, part: i128) -> Option<Secret>
-        ensures { result ≡ specs.secret_of self part }
+impl Claim {
+    fn within(self) -> Range
+        ensures { result ≡ specs.within self.private }
     {
-        if part == 0 {
+        match self.private { None => Range::nothing(), Some(part) => part.within }
+    }
+
+    fn secret(self, amount: i128) -> Option<Secret>
+        ensures { result ≡ specs.secret_for self.private amount }
+    {
+        let kind = self.private?.kind;
+        if amount == 0 {
             return None;
         }
-        Some(Secret { about: self, adds: 0 < part, amount: part.unsigned_abs() })
+        Some(Secret { kind, adds: 0 < amount, amount: amount.unsigned_abs() })
     }
 }
 
@@ -83,8 +90,8 @@ impl Evidence {
         ensures { result ≡ specs.narrate self.now claim backed amount }
     {
         let found = amount?;
-        let share = backed.part(claim.apart, found);
-        Some(Story { acts: self.tale(share.unsigned_abs()), secret: claim.about.secret(found - share) })
+        let share = backed.part(claim.within(), found);
+        Some(Story { acts: self.tale(share.unsigned_abs()), secret: claim.secret(found - share) })
     }
 
     pub fn judge(&self, claim: Claim) -> Outcome
@@ -94,7 +101,8 @@ impl Evidence {
             Ok(range) => range,
             Err(trouble) => return if trouble.flaw.is_conflict() { Outcome::Clash(trouble) } else { Outcome::Refused(trouble) },
         };
-        let Some(sum) = backed.plus(claim.apart) else {
+        let within = claim.within();
+        let Some(sum) = backed.plus(within) else {
             return Outcome::Refused(Trouble { who: 0, at: 0, flaw: Flaw::TooLarge });
         };
         let Some(range) = sum.meet(claim.before) else {

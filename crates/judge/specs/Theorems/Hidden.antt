@@ -5,7 +5,7 @@ from Rattle.judge.specs.Posts use entry_for, listed
 from Rattle.judge.specs.Secrets use bearing, kept, private, secret_of
 from Rattle.judge.specs.Theorems.Settled use bearing-own
 from Rattle.judge.specs.Theorems.Totals use total-append
-from Rattle.judge.types use About, Act, Evidence, Row, Secret, Sight
+from Rattle.judge.types use Act, Evidence, Kind, Part, Row, Secret, Sight
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, ltb, pos, refl, true, ℕ, ℤ,
@@ -67,18 +67,21 @@ only-builds metric who one other (sight ∷ sights) ((same, stays), rest) =
   let more = only-builds metric who one other sights rest in
   grind (here, more)
 
-pub private-append : (about : About) (one other : List Secret) → private about (one ++ other) ≡ private about one +ℤ private about other
+pub private-append : (kind : Kind) (one other : List Secret) → private kind (one ++ other) ≡ private kind one +ℤ private kind other
 private-append _ [] _ = omega integers
-private-append about (secret ∷ one) other =
-    ap (λ rest. bearing about secret +ℤ rest) (private-append about one other) ∙ omega integers
+private-append kind (secret ∷ one) other =
+    ap (λ rest. bearing kind secret +ℤ rest) (private-append kind one other) ∙ omega integers
 
-pub no-file-settles : (evidence : Evidence) (about : About) (history : History) (amount : ℤ)
-    → (other : History) × (other.acts ≡ history.acts) × (other.member ≡ history.member) × (stated evidence about other ≡ amount)
-no-file-settles evidence about history amount =
-  let rest = amount -ℤ stated evidence about history in
-  let one = kept (secret_of about rest) in
-  let part = private-append about one history.secrets in
-  let worth = bearing-own about rest in
+pub no-file-settles : (evidence : Evidence) (part : Part) (history : History) (amount : ℤ)
+    → (other : History) × (other.acts ≡ history.acts) × (other.member ≡ history.member) × (stated evidence (Some part) other ≡ amount)
+no-file-settles evidence part history amount =
+  let rest = amount -ℤ stated evidence (Some part) history in
+  let one = kept (secret_of part.kind rest) in
+  let joined = private-append part.kind one history.secrets in
+  let worth = bearing-own part.kind rest in
   (record { acts = history.acts; member = history.member; secrets = one ++ history.secrets }, refl, refl,
    ap (λ whole. pos (claimed evidence.metric evidence.period history) +ℤ whole)
-       (part ∙ ap (λ first. first +ℤ private about history.secrets) worth) ∙ omega integers)
+       (joined ∙ ap (λ first. first +ℤ private part.kind history.secrets) worth) ∙ omega integers)
+
+pub left-out : (act : Act) (acts : List Act) → act.counted ≡ 0 → shadow (act ∷ acts) ≡ shadow acts
+left-out act acts nothing = grind nothing

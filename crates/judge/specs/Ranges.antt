@@ -33,6 +33,9 @@ lifted (Some amount) = Some (pos amount)
 abbrev pub Spans : Range → (low : ℕ) (high : Option ℕ) → Type 0
 Spans range low high = (range.low ≡ Some (pos low)) × (range.high ≡ lifted high)
 
+abbrev pub nothing : Range
+nothing = record { low = Some (pos 0); high = Some (pos 0) }
+
 abbrev pub anything : Range
 anything = record { low = None; high = None }
 

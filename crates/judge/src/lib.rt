@@ -30,7 +30,7 @@ pub struct Row { pub who: u64, pub sights: Vec<Sight> }
 pub struct Evidence { pub metric: u64, pub period: Period, pub trust: Trust, pub rows: Vec<Row>, pub lists: Vec<Posted> }
 
 #[derive(Clone, Copy)]
-pub struct Claim { pub about: About, pub apart: Range, pub before: Range, pub says: Range }
+pub struct Claim { pub private: Option<Part>, pub before: Range, pub says: Range }
 
 #[derive(Drop)]
 pub struct Story { pub acts: Vec<Act>, pub secret: Option<Secret> }
@@ -42,10 +42,13 @@ pub struct Post { pub who: u64, pub at: u64, pub amount: u64 }
 pub struct Posted { pub metric: u64, pub trust: Trust, pub posts: Vec<Post> }
 
 #[derive(Clone, Copy)]
-pub enum About { Amount, Profit, Cash, Debt, Custody, Gaps, Control, Unexplained }
+pub enum Kind { Profit, Cash, Debt, Custody, Gaps, Control, Unexplained }
 
 #[derive(Clone, Copy)]
-pub struct Secret { pub about: About, pub adds: bool, pub amount: u128 }
+pub struct Secret { pub kind: Kind, pub adds: bool, pub amount: u128 }
+
+#[derive(Clone, Copy)]
+pub struct Part { pub kind: Kind, pub within: Range }
 
 #[derive(Clone, Copy)]
 pub struct Trust { pub only_this: bool, pub all_of_this: bool, pub roster_complete: bool }
