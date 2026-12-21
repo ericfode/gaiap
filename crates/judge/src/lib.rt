@@ -8,6 +8,7 @@ mod posts;
 mod premises;
 mod range;
 mod reach;
+mod seats;
 mod slots;
 
 pub const LIMIT: i128 = 1 << 120;

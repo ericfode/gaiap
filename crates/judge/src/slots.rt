@@ -39,7 +39,7 @@ fn flaw(from: u128, was: Option<u64>, base: u64, sight: Sight) -> Option<Flaw>
 }
 
 impl Period {
-    fn touch(self, first: u128, end: u128) -> Option<Moment>
+    pub(crate) fn touch(self, first: u128, end: u128) -> Option<Moment>
         requires { (first ≤ 2 ^ 64) × (end ≤ 2 ^ 65) }
         ensures { result ≡ specs.touch self first end }
     {

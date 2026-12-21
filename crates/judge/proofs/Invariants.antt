@@ -4,9 +4,10 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Rattle.judge.crate.given use
     evidence-impl-Evidence-range-given, evidence-impl-Evidence-tale-given, posts-impl-Period-entries-given,
     premises-complete-given, premises-only_ours-given, reach-impl-Trust-ceiling-given, reach-impl-Trust-floor-given, reach-impl-Trust-tell-given,
-    slots-impl-Period-row-given, slots-impl-Period-slots-given
+    seats-impl-Evidence-since-given, seats-impl-Period-seat-given, slots-impl-Period-row-given, slots-impl-Period-slots-given
 from Rattle.judge.specs use
-    Allows, Backed, Every, Holds, any, ceiling, crew, entries, extended, floor, plus, rising, row, tale, tales, tell
+    Allows, Backed, Every, Holds, any, ceiling, crew, entries, extended, floor, plus, rising, row, seat, seats, tale,
+    tales, tell
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     None, Ok, Some, length, true, ℕ, ℤ, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌, ◌↔◌
@@ -77,4 +78,16 @@ abbrev pub premises-complete {𝓁} : premises-complete-given {𝓁, _}
 premises-complete = record {
   loop-list = λ now.
     any (λ list. list.trust.all_of_this) now.list-iterator ≡ any (λ list. list.trust.all_of_this) now.lists.now;
+}
+
+abbrev pub seats-impl-Period-seat {𝓁} : seats-impl-Period-seat-given {𝓁, _}
+seats-impl-Period-seat = record {
+  loop-sight = λ now. seat now.self now.was now.sight-iterator now.at ≡ seat now.self None now.sights.now now.at;
+}
+
+abbrev pub seats-impl-Evidence-since {𝓁} : seats-impl-Evidence-since-given {𝓁, _}
+seats-impl-Evidence-since = record {
+  loop-row = λ now.
+    seats now.self.now.period now.self.now.trust now.least now.row-iterator now.who now.at
+      ≡ seats now.self.now.period now.self.now.trust 0 now.self.now.rows now.who now.at;
 }
