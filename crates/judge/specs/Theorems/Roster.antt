@@ -1,6 +1,8 @@
-from Rattle.judge.specs.History use Asked, Coherent, Every, Explains, History, Joined, Listed, is_some, observe
+from Rattle.judge.specs.History use
+    Asked, Coherent, Every, Explains, History, Joined, Listed, in_period, is_some, observe, total
 from Rattle.judge.specs.Members use
-    Attended, Attends, Everyone, Showing, Someone, attending, is_always, is_never, member_at, present, sights_of
+    Attended, Attends, Everyone, Reaches_ours, Shares_out, Showing, Someone, amount_by, amount_in, attending, filtered,
+    is_always, is_never, maybe_ours, member_at, present, presences, sights_of, surely_ours
 from Rattle.judge.specs.Reach use floor, told
 from Rattle.judge.specs.Seats use seats
 from Rattle.judge.specs.Slots use crew
@@ -12,12 +14,12 @@ from Rattle.judge.specs.Theorems.Seats use Sane, row-sane
 from Rattle.judge.specs.Theorems.Shown use Shown, Shows, observed, shown-observed
 from Rattle.judge.specs.Theorems.Tales use floor-ceiling
 from Rattle.judge.specs.Theorems.Told use crew-after, crew-kept, reached
-from Rattle.judge.specs.Theorems.Totals use every-both, every-map
+from Rattle.judge.specs.Theorems.Totals use every-any, every-both, every-map, total-le, total-same
 from Rattle.judge.types use Always, Evidence, Never, Period, Post, Presence, Row, Sight, Slot, Sometimes, Trust
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Ok, Option, Some, [], cond, eqb, false, inl, inr, not, refl, true, ℕ, ⊤,
-    ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+    ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
 from std.Path use ap, subst, sym, ◌∙◌
 
 pub sane-of : (p : Period) (trust : Trust) (rows : List Row) (least : ℕ) (slots : List Slot) → crew p trust least rows ≡ Ok slots
@@ -240,3 +242,87 @@ attends evidence slots fine who at =
     go Always is (since, sure) = (few true (ap is_always is), everyone-always evidence who at since sure)
     go Never is means = (few false (ap is_always is), everyone-never evidence slots who at fine means)
     go Sometimes is _ = (many true (ap (λ presence. not (is_never presence)) is), few false (ap is_always is))
+
+pub attended : (evidence : Evidence) (slots : List Slot) → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots
+    → (posts : List Post) → Attended evidence posts (presences evidence posts)
+attended evidence slots fine [] = tt
+attended evidence slots fine (post ∷ posts) = (attends evidence slots fine post.who post.at, attended evidence slots fine posts)
+
+abbrev pub if_wanted : (wanted : Presence → Bool) → Evidence → Post → ℕ
+if_wanted wanted evidence post = cond (in_period evidence.period post.at && wanted (present evidence post.who post.at)) post.amount 0
+
+pub filtered-amount : (wanted : Presence → Bool) (evidence : Evidence) (posts : List Post)
+    → amount_in evidence.period (filtered wanted evidence posts) ≡ total (if_wanted wanted evidence) posts
+filtered-amount _ _ [] = refl
+filtered-amount wanted evidence (post ∷ posts) =
+    go (wanted (present evidence post.who post.at)) (filtered-amount wanted evidence posts)
+  where
+    go : (test : Bool) → amount_in evidence.period (filtered wanted evidence posts) ≡ total (if_wanted wanted evidence) posts
+        → amount_in evidence.period (cond test [ post ] [] ++ filtered wanted evidence posts)
+          ≡ cond (in_period evidence.period post.at && test) post.amount 0 + total (if_wanted wanted evidence) posts
+    go true rest = grind rest
+    go false rest = grind rest
+
+pub surely-in : (evidence : Evidence) (slots : List Slot) (history : History) (who at : ℕ)
+    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → Showing evidence history
+    → (is_always (present evidence who at) ≡ true → member_at who at history ≡ true)
+      × (is_never (present evidence who at) ≡ true → member_at who at history ≡ false)
+surely-in evidence slots history who at fine explains = go (present evidence who at) (attends evidence slots fine who at)
+  where
+    go : (presence : Presence) → Attends evidence who at presence
+        → (is_always presence ≡ true → member_at who at history ≡ true) × (is_never presence ≡ true → member_at who at history ≡ false)
+    go Always (_, every) = (λ _. every history explains, λ never. absurd (grind never))
+    go Never (_, every) = (λ always. absurd (grind always), λ _. every history explains)
+    go Sometimes _ = (λ always. absurd (grind always), λ never. absurd (grind never))
+
+abbrev pub is_open : Presence → Bool
+is_open presence = not (is_never presence)
+
+abbrev pub if_member : Evidence → History → Post → ℕ
+if_member evidence history post =
+    cond (in_period evidence.period post.at && member_at post.who post.at history) post.amount 0
+
+pub not-below : (evidence : Evidence) (slots : List Slot) (history : History)
+    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → Showing evidence history → (post : Post)
+    → if_wanted is_always evidence post ≤ if_member evidence history post
+not-below evidence slots history fine explains post =
+    go (is_always (present evidence post.who post.at)) (surely-in evidence slots history post.who post.at fine explains).0
+  where
+    go : (sure : Bool) → (sure ≡ true → member_at post.who post.at history ≡ true)
+        → cond (in_period evidence.period post.at && sure) post.amount 0 ≤ if_member evidence history post
+    go true there = let is = there refl in grind is
+    go false _ = grind
+
+pub not-above : (evidence : Evidence) (slots : List Slot) (history : History)
+    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → Showing evidence history → (post : Post)
+    → if_member evidence history post ≤ if_wanted is_open evidence post
+not-above evidence slots history fine explains post =
+    go (is_never (present evidence post.who post.at)) (surely-in evidence slots history post.who post.at fine explains).1
+  where
+    go : (never : Bool) → (never ≡ true → member_at post.who post.at history ≡ false)
+        → if_member evidence history post ≤ cond (in_period evidence.period post.at && not never) post.amount 0
+    go true away = let is = away refl in grind is
+    go false _ = grind
+
+pub shares_out : (evidence : Evidence) (slots : List Slot) → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots
+    → (posts : List Post) → Shares_out evidence posts (surely_ours evidence posts) (maybe_ours evidence posts)
+shares_out evidence slots fine posts =
+  let any = told evidence.period evidence.trust evidence.metric evidence.rows slots (floor evidence.trust slots) in
+  let shows = someone evidence slots fine in
+  let few = cast any (narrowest evidence) in
+  let many = cast any (widest evidence) in
+  let low = filtered-amount is_always evidence posts in
+  let high = filtered-amount is_open evidence posts in
+  (λ history explains.
+     (omega (low, total-le (if_wanted is_always evidence) (if_member evidence history) posts (every-any posts)
+          (λ post _. not-below evidence slots history fine explains post)),
+      omega (high, total-le (if_member evidence history) (if_wanted is_open evidence) posts (every-any posts)
+          (λ post _. not-above evidence slots history fine explains post))),
+   (few, narrowest-shows evidence slots any fine shows,
+    total-same (if_member evidence few) (if_wanted is_always evidence) posts (every-any posts)
+        (λ post _. ap (λ there. cond (in_period evidence.period post.at && there) post.amount 0)
+            (narrowest-is evidence slots any post.who post.at fine)) ∙ sym low),
+   (many, widest-shows evidence slots any fine shows,
+    total-same (if_member evidence many) (if_wanted is_open evidence) posts (every-any posts)
+        (λ post _. ap (λ there. cond (in_period evidence.period post.at && there) post.amount 0)
+            (widest-is evidence any post.who post.at)) ∙ sym high))

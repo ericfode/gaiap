@@ -24,6 +24,10 @@ attending was (sight ∷ sights) complete at =
 abbrev pub present : Evidence → (who at : ℕ) → Presence
 present evidence who at = attending None (sights_of evidence.rows who) evidence.trust.roster_complete at
 
+abbrev pub presences : Evidence → List Post → List Presence
+presences _ [] = []
+presences evidence (post ∷ posts) = present evidence post.who post.at ∷ presences evidence posts
+
 abbrev pub is_always : Presence → Bool
 is_always Always = true
 is_always Sometimes = false
