@@ -26,6 +26,7 @@ SCHEMA = json.loads((ROOT / "schema/event-v1.schema.json").read_text())
 SHAPE = Draft202012Validator(SCHEMA)
 WORDS = (ROOT / "crates/book/src/words.rt").read_text()
 KINDS = re.findall(r'^    kind\("([a-z]+)"', WORDS, re.M)
+STANDARD = (ROOT / "STANDARD.md").read_text()
 CASH = {"as": "cash", "place": "treasury"}
 POLICY = {"format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": "0", "toMs": "1000", "knownByMs": "2000"},
           "prior": None, "pools": "place", "materiality": "0", "purposes": [], "places": [], "parties": [], "uses": [],
@@ -1718,6 +1719,20 @@ class Examples(Case):
                 wanted = set(row["moves"])
                 self.assertEqual(wanted - seen, set())
                 self.assertEqual(told - wanted, set())
+
+    @unittest.skipUnless("## Annex A" in STANDARD, "this copy of the standard has no event finder")
+    def test_the_event_finder_is_the_one_of_the_standard(self):
+        theirs, section = {}, None
+        for text in STANDARD.split("## Annex A", 1)[1].split("## Annex B", 1)[0].splitlines():
+            if text.startswith("### "):
+                section = text[4:]
+            elif text.startswith("| ") and not text.startswith("| What happened"):
+                title, credits, goods, _ = (cell.strip() for cell in text.strip("|").split("|"))
+                theirs[section, title] = {f"{a} → {b}" for a, b in re.findall(r"`([a-z]+:[a-z]+) → ([a-z]+:[a-z]+)`", credits + goods)}
+        mine = {(row["section"], row["title"]): set(row["moves"]) for row in self.make.FINDER}
+        self.assertEqual(set(mine), set(theirs))
+        roundabout = {("It arrives at an own place", "asset:restricted → asset:stock"), ("Sell a wreck to a yard, keep its modules", "asset:wip → expense:goods")}
+        self.assertEqual({(name[1], move) for name, moves in theirs.items() for move in moves - mine[name]}, roundabout)
 
 
 class Lantern(Case):

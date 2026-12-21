@@ -4,6 +4,13 @@
   "cr equity:distributed party=pilot-3": "9200",
   "cr equity:opening": "-18000"
  },
+ "101-the-end": {
+  "cr equity:distributed party=pilot-1": "3000",
+  "cr equity:distributed party=pilot-2": "3000",
+  "cr equity:distributed party=pilot-3": "3000",
+  "cr equity:opening": "-13000",
+  "cr expense:loss:given-up place=aurora item=workshop lot=workshop-1": "4000"
+ },
  "102-locker": {
   "cr asset:cash place=treasury": "10000",
   "cr asset:stock place=borealis item=plate lot=locker-5": "3000",
@@ -253,6 +260,14 @@
   "cr equity:opening": "-10000",
   "cr revenue:interest party=vega": "-400"
  },
+ "310-freight-insured": {
+  "cr asset:cash place=treasury": "63100",
+  "cr equity:opening": "-50000",
+  "cr expense:credit place=aurora purpose=trade party=vega": "20000",
+  "cr revenue:recovery place=aurora purpose=trade party=kestrel": "-30000",
+  "cr revenue:service:freight place=aurora purpose=trade party=vega": "-2500",
+  "cr revenue:service:premium place=aurora purpose=trade party=vega": "-600"
+ },
  "311-property-tax": {
   "cr asset:cash place=treasury": "10000",
   "cr equity:opening": "-10000",
@@ -271,6 +286,12 @@
   "cr equity:opening": "-20000",
   "cr expense:other party=vega": "5000",
   "cr expense:upkeep place=borealis lot=berth-1 party=empire": "2000"
+ },
+ "313-licence": {
+  "cr asset:cash place=treasury": "43000",
+  "cr asset:plant place=aurora item=scout lot=ship-1": "37000",
+  "cr asset:right lot=hull-licence party=empire": "50000",
+  "cr equity:opening": "-130000"
  },
  "314-rent": {
   "cr asset:cash place=treasury": "10000",
@@ -296,11 +317,11 @@
  "316-packages-in-custody": {
   "cr asset:cash place=treasury": "10000",
   "cr equity:opening": "-10000",
-  "cr memo:contra lot=package-1": "-11000",
-  "cr memo:contra lot=package-2": "-22000",
+  "cr memo:contra lot=package-1": "-330000",
+  "cr memo:contra lot=package-2": "-30000",
   "cr memo:contra lot=package-3": "-50000",
-  "cr memo:exposed lot=package-1 party=vega": "11000",
-  "cr memo:exposed lot=package-2 party=vega": "22000",
+  "cr memo:exposed lot=package-1 party=vega": "330000",
+  "cr memo:exposed lot=package-2 party=vega": "30000",
   "cr memo:exposed lot=package-3 party=vega": "50000"
  },
  "317-round-trip": {

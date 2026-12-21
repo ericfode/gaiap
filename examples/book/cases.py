@@ -20,6 +20,13 @@ case("101", "101-leaver", "`pilot-3` leaves with a ship carried at 80 cr and 12 
      ("close", {"into": [line("distributed")]}, {"lot": "ship-3", "party": "pilot-3"}),
      ("pay", {"from": [cash()], "to": [line("distributed", 12_00)]}, {"party": "pilot-3"}))
 
+case("101", "101-the-end", "Lantern ends with 90 cr and a workshop carried at 40 cr. The station takes the workshop, three members share the cash", "Loss 40, distributed 3 × 30 = 90, left 130 − 40 − 90 = 0",
+     {"cr equity:opening": -130_00, "cr expense:loss:given-up place=aurora item=workshop lot=workshop-1": 40_00,
+      "cr equity:distributed party=pilot-1": 30_00, "cr equity:distributed party=pilot-2": 30_00, "cr equity:distributed party=pilot-3": 30_00},
+     start(90_00, plant=[asset("workshop-1", 40_00, item="workshop", **AURORA)]),
+     ("lose", {"cause": "given-up", "plant": [asset("workshop-1")]}, AURORA),
+     ("pay", {"from": [cash()], "to": [line("distributed", 30_00, party=f"pilot-{n}") for n in (1, 2, 3)]}))
+
 case("102", "102-locker", "20 plates that cost 30 cr lie in the locker of `pilot-5`, who is outside", "Stock 30 cr: 0 free, 30 with others",
      {"cr equity:opening": -130_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=borealis item=plate lot=locker-5": 30_00,
       "item:plate in:opening place=borealis": -20, "item:plate held:away place=borealis lot=locker-5 party=pilot-5": 20},
@@ -266,6 +273,17 @@ case("310", "310-loan", "Lantern lends Vega 100 cr for 10 days at 10 cr of inter
      start(), ("pay", {"from": [cash()], "to": [line("lent", 100_00, lot="note-1", dueMs="864010000")]}, {"party": "vega"}),
      ("earn", {"services": [line("interest")], "by": [line("receivable", 4_00, lot="note-1")]}, {"party": "vega"}, {"t": 345_610_000}))
 
+case("310", "310-freight-insured", "Vega posts a package at Aurora, covered for 200 cr. Kestrel loses it, and later pays its debt", "25 + 6 − 200 = −169, then 200 + 100 = 300 come back",
+     {"cr equity:opening": -500_00, "cr asset:cash place=treasury": 631_00, "cr revenue:service:freight place=aurora purpose=trade party=vega": -25_00,
+      "cr revenue:service:premium place=aurora purpose=trade party=vega": -6_00, "cr expense:credit place=aurora purpose=trade party=vega": 200_00,
+      "cr revenue:recovery place=aurora purpose=trade party=kestrel": -300_00},
+     start(500_00), ("earn", {"services": [line("freight")], "by": [cash(25_00)]}, {**AURORA, "purpose": "trade", "party": "vega"}),
+     ("begin", {"as": "contract", "exposed": "20000"}, {**AURORA, "lot": "cover-1", "purpose": "trade", "party": "vega"}),
+     ("close", {}, {"lot": "cover-1"}),
+     ("earn", {"services": [line("premium")], "by": [cash(6_00)]}, {**AURORA, "purpose": "trade", "party": "vega"}),
+     ("spend", {"by": [cash(200_00)], "into": [line("credit")]}, {**AURORA, "purpose": "trade", "party": "vega"}),
+     ("collect", {"from": [line("recovery")], "to": [cash(300_00)]}, {**AURORA, "purpose": "trade", "party": "kestrel"}))
+
 case("311", "311-property-tax", "Property tax of 14 cr for a week, 3 of its 7 days in the period", "14 × 3 ÷ 7 = 6 owed",
      {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 100_00, "cr expense:tax party=empire": 6_00, "cr liability:tax lot=week-1 party=empire": -6_00},
      start(), ("spend", {"by": [line("tax", 6_00, lot="week-1")], "into": [line("tax")]}, {"party": "empire"}))
@@ -280,6 +298,17 @@ case("313", "313-treaty-and-berth", "A treaty costs 50 cr, a berth fixed for 30 
      start(200_00), ("spend", {"by": [cash(50_00)], "into": [line("other")]}, {"party": "vega"}),
      ("begin", {"as": "right", "cash": [till(60_00)], "life": life("days", 30)}, {"place": "borealis", "lot": "berth-1", "party": "empire"}),
      ("wear", {"units": "10", "into": [line("upkeep")]}, {"lot": "berth-1"}, {"t": 864_000_000}))
+
+case("313", "313-licence", "The right to build one kind of hull costs 500 cr and has no end date. The first ship takes materials of 300 cr, work of 40 cr and the empire's share of 30 cr", "The right stays 500. The ship costs 300 + 40 + 30 = 370",
+     {"cr equity:opening": -1300_00, "cr asset:cash place=treasury": 430_00, "cr asset:right lot=hull-licence party=empire": 500_00,
+      "cr asset:plant place=aurora item=scout lot=ship-1": 370_00},
+     start(1000_00, goods=[good("plate", 30, 300_00, **AURORA)]),
+     ("begin", {"as": "right", "cash": [till(500_00)]}, {"lot": "hull-licence", "party": "empire"}),
+     ("begin", {"as": "build"}, {**AURORA, "lot": "slip-1", "purpose": "fleet"}),
+     ("use", {"goods": [good("plate", 30)], "from": AURORA, "into": [into("slip-1")]}),
+     ("spend", {"by": [cash(40_00)], "into": [into("slip-1", "labor")]}, {"party": "yard"}),
+     ("spend", {"by": [cash(30_00)], "into": [into("slip-1", "fee")]}, {"party": "empire"}),
+     ("yield", {"plant": [asset("ship-1", item="scout")], "final": True}, {"lot": "slip-1"}))
 
 case("314", "314-rent", "86 cycles of rent at 3 cr end in the period. 200 cr are paid", "Cost 258, still owed 58",
      {"cr equity:opening": -300_00, "cr asset:cash place=treasury": 100_00, "cr expense:upkeep place=foundry purpose=refining party=yard": 258_00,
@@ -301,12 +330,12 @@ case("315", "315-customs", "Customs assess 50 cr, collect 30 cr and seize goods 
      ("spend", {"by": [cash(30_00)], "into": [line("penalty")], "note": "50 cr assessed, 20 cr never collected"}, {"party": "empire"}),
      ("lose", {"cause": "seizure", "goods": [good("water", 3)]}, {**AURORA, "party": "empire"}))
 
-case("316", "316-packages-in-custody", "Kestrel's side: three packages covered for 100 and 200 cr and not at all", "At the worst 110 + 220 + 500 = 830",
-     {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 100_00, "cr memo:exposed lot=package-1 party=vega": 110_00, "cr memo:contra lot=package-1": -110_00,
-      "cr memo:exposed lot=package-2 party=vega": 220_00, "cr memo:contra lot=package-2": -220_00, "cr memo:exposed lot=package-3 party=vega": 500_00,
+case("316", "316-packages-in-custody", "Kestrel's side: a package covered for 3,000 cr, one covered for 200 cr and one without cover", "At the worst 3,300 + 300 + 500 = 4,100",
+     {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 100_00, "cr memo:exposed lot=package-1 party=vega": 3300_00, "cr memo:contra lot=package-1": -3300_00,
+      "cr memo:exposed lot=package-2 party=vega": 300_00, "cr memo:contra lot=package-2": -300_00, "cr memo:exposed lot=package-3 party=vega": 500_00,
       "cr memo:contra lot=package-3": -500_00},
      start(), *(("begin", {"as": "custody", "goods": [good("glass", 5)], "exposed": str(most)}, {"place": "hold:pilot-1", "lot": f"package-{n}", "party": "vega"})
-                for n, most in ((1, 110_00), (2, 220_00), (3, 500_00))))
+                for n, most in ((1, 3300_00), (2, 300_00), (3, 500_00))))
 
 case("317", "317-round-trip", "10 units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 cr", "Sales 0, other cost 210 − 200 = 10, stock 100",
      {"cr equity:opening": -400_00, "cr asset:cash place=treasury": 290_00, "cr asset:stock place=aurora item=water": 100_00, "cr expense:other place=aurora item=water party=vega": 10_00},
