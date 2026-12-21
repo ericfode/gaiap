@@ -1,11 +1,12 @@
 from Rattle.posting.specs.Books use
     Closes, PerCell, Placed, between, closed, given, received, settled, tallied, upto
 from Rattle.posting.types use books-Dated as Dated, books-Move as Move
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from RattleGenerated.Prelude use length, ℤ, ◌↔◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use length, pos, ℤ, ◌↔◌
 from RattleIntegers.Proofs.Integer use integers
+from native.List use get_or
 from std.List use List, [], ◌∷◌
-from std.Path use refl, ◌≡◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
 pub upto-parts : (end : Move → ℕ) (cell since until : ℕ) (moves : List Dated)
     → since ≤ until
@@ -38,3 +39,20 @@ rolled moves cells opening into out since until later opened gains losses cell i
     grind (integers, opened.1 cell inside, gains.1 cell inside, losses.1 cell inside,
       upto-parts (λ move. move.to) cell since until moves later,
       upto-parts (λ move. move.from) cell since until moves later)
+
+alike : (one other : List ℤ)
+    → length one ≡ length other
+    → ((cell : ℕ) → cell < length one → get_or one cell (pos 0) ≡ get_or other cell (pos 0))
+    → one ≡ other
+alike [] [] sized same = refl
+alike [] (after ∷ other) sized same = absurd omega
+alike (before ∷ one) [] sized same = absurd omega
+alike (before ∷ one) (after ∷ other) sized same =
+    rw (same zero omega, alike one other omega (λ cell inside. same (suc cell) omega)) refl
+
+pub closes-once : (moves : List Move) (cells one other : List ℤ)
+    → Closes moves cells one
+    → Closes moves cells other
+    → one ≡ other
+closes-once moves cells one other (sized, held) (fits, holds) =
+    alike one other omega (λ cell inside. held cell omega ∙ sym (holds cell omega))
