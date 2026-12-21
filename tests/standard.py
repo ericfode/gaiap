@@ -1,6 +1,8 @@
 """Check the standard: every number in its examples, its links, its chart, its diagrams and its registers."""
 
+import collections
 from fractions import Fraction
+import itertools
 import math
 from pathlib import Path
 import random
@@ -783,6 +785,60 @@ class Examples(Text):
         self.row("607", "Together", "", f"{used} + {run} + {watch} + {loose} = {used + run + watch + loose}", f"{sales} + {bonus} = {sales + bonus} cr", 2 + 5 + 12, "")
         self.assertEqual(used + run + watch + loose, 40 + 57 + 11)
 
+    def test_607_the_tree_and_the_sentences_agree(self):
+        def by_sentences(p):
+            if not p["stirred"]:
+                return "quiet"
+            if p["gap"]:
+                return "unknown"
+            sold, used, back = p["back"] > 0, p["used"], p["back"]
+            if not sold and p["goal"] is None and p["went"]:
+                return "feeds"
+            late = p["running"]
+            if p["earn"]:
+                if sold and back >= used:
+                    return "pays"
+                late = late and (p["holds"] * (back - 10) >= (used - back) * 10 if sold else p["holds"] > 0 or used == 0)
+            elif p["goal"] is None:
+                return "unknown"
+            elif p["goal"]:
+                return "serves"
+            if late:
+                return "unfinished"
+            return "costs" if used or p["hours"] else "quiet"
+
+        def closes(p):
+            if not p["running"]:
+                return "no"
+            if not p["earn"]:
+                return "yes"
+            gap = p["used"] - p["back"]
+            brings = Fraction(p["holds"] * (p["back"] - 10), 10) if p["back"] else math.inf if p["holds"] else 0
+            return "yes" if brings >= gap else "no"
+
+        say = lambda test: "yes" if test else "no"
+        answers = {
+            "Q": lambda p: say(p["stirred"]), "A": lambda p: say(p["gap"]), "Z": lambda p: say(p["back"] == 0 and p["goal"] is None and p["went"]),
+            "C": lambda p: say(p["earn"]), "D": lambda p: say(p["back"] > 0 and p["back"] >= p["used"]),
+            "G": lambda p: "no goal" if p["goal"] is None else say(p["goal"]), "B": closes, "E": lambda p: say(p["used"] or p["hours"])}
+        tree = next(d for d in re.findall(r"```mermaid\n(.*?)```", self.raw, re.S) if '["feeds"]' in d)
+        names = dict(re.findall(r'\b([A-Z])\["([a-z]+)"\]', tree))
+        edges = {(a, label.strip('" ')): b for a, label, b in re.findall(r'^  ([A-Z]) -- ("?[a-z ]+"?) -{2,3}> ([A-Z])', tree, re.M)}
+        self.assertEqual({a for a, _ in edges}, set(answers))
+        seen = collections.Counter()
+        fields = {"stirred": [False, True], "gap": [False, True], "goal": [None, False, True], "went": [False, True], "earn": [False, True], "running": [False, True],
+                  "used": [0, 10, 15, 20, 45], "back": [0, 15, 30], "holds": [0, 5, 20, 40], "hours": [0, 3]}
+        for values in itertools.product(*fields.values()):
+            purpose = dict(zip(fields, values))
+            if purpose["back"] and purpose["used"] < 10 or purpose["earn"] and purpose["goal"] is not None:
+                continue
+            node = "Q"
+            while node not in names:
+                node = edges[node, answers[node](purpose)]
+            self.assertEqual(names[node], by_sentences(purpose), purpose)
+            seen[names[node]] += 1
+        self.assertEqual(set(seen), {"quiet", "unknown", "feeds", "pays", "serves", "unfinished", "costs"})
+
     def test_607_unfinished_needs_enough_in_hand(self):
         sold, cost, fuel, held = 30, 20, 25, 40
         gap = sold - cost - fuel
@@ -948,15 +1004,85 @@ class Examples(Text):
             self.assertEqual((row[0], row[3]), (sense, ", ".join(words)))
         self.has("1110", f'"The claim of 60 is contradicted: the files allow {least} to {greatest}"')
 
+    def test_1105_a_file_near_an_edge(self):
+        clock = lambda text: int(text[:2]) * 60 + int(text[3:])
+        stated, holds, ends, edge = "04:14", "04:00", "04:29", "04:20"
+        self.assertTrue(clock(holds) < clock(stated) < clock(ends) and clock(holds) < clock(edge) < clock(ends))
+        self.has("1105", f"A file is stated at {stated}. It holds everything until {holds} and nothing after {ends}. "
+                 f"For a period that starts at {edge} it stands on neither side.")
+
+    def test_1105_limits_hold_in_random_histories(self):
+        early, late = 14, 15
+        pick, tried, fooled, exact_ones = random.Random(1105), 0, 0, 0
+        while tried < 3000:
+            start, end = sorted(pick.sample(range(150, 900), 2))
+            joined, left = pick.choice([0, pick.randrange(60, end)]), pick.choice([2000, pick.randrange(start, 1200)])
+            deeds = [(pick.randrange(0, 1100), pick.randrange(1, 9)) for _ in range(pick.randrange(12))]
+            files = []
+            for night in range(0, 1100, 100):
+                stated = night + pick.randrange(-20, 20)
+                read = stated + pick.randrange(-early, late)
+                if pick.random() < 0.85:
+                    files.append((stated, sum(size for at, size in deeds if at < read), joined <= read < left))
+            shown = [i for i, (_, _, listed) in enumerate(files) if listed]
+            if left <= joined or not shown:
+                continue
+            tried += 1
+            inside = max(start, joined)
+            truth = sum(size for at, size in deeds if inside <= at < min(end, left))
+            gone = [i for i in range(len(files)) if i > shown[-1]]
+            stands_before = lambda moment: [i for i, (stated, _, _) in enumerate(files) if stated + late <= moment]
+            stands_after = lambda moment: [i for i, (stated, _, _) in enumerate(files) if stated - early >= moment]
+            count = lambda i: files[i][1]
+            first, second = stands_before(inside)[-1:], stands_after(inside)[:1]
+            third = [i for i in stands_before(end) if files[i][2]][-1:]
+            fourth = sorted(stands_after(end)[:1] + gone[:1])[:1]
+            if second and third:
+                self.assertLessEqual(count(third[0]) - count(second[0]), truth)
+            if fourth:
+                self.assertGreaterEqual(count(fourth[0]) - (count(first[0]) if first else 0), truth)
+            near = lambda moment: min(range(len(files)), key=lambda i: abs(files[i][0] - moment))
+            fooled += count(near(end)) - count(near(inside)) != truth
+            calm = [size for at, size in deeds if all(not stated - early <= at < stated + late for stated, _, _ in files)]
+            if joined == 0 and left == 2000 and sum(calm) == sum(size for _, size in deeds) and len(files) > 1:
+                one, other = sorted(pick.sample(range(len(files)), 2))
+                held = sum(size for at, size in deeds if files[one][0] <= at < files[other][0])
+                self.assertEqual(count(other) - count(one), held)
+                exact_ones += 1
+        self.assertGreater(fooled, 300)
+        self.assertGreater(exact_ones, 100)
+
     def test_1106_coverage(self):
-        line, parts = 60, {"Verified": 41, "Bounded": 14, "Undetermined": 5, "Contradicted": 0, "Unavailable": 0}
-        self.assertEqual(sum(parts.values()), line)
-        self.row("1106", f"Sales, {line} cr", "cr")
-        for name, amount in parts.items():
-            self.row("1106", name, amount)
-        self.row("1106", "Total", line)
-        self.has("1106", f"1. The parts sum to the line: {' + '.join(map(str, parts.values()))} = {line}.")
+        def split(stated, least, greatest):
+            possible = stated if greatest is None else min(stated, greatest)
+            sure = min(stated, least)
+            between = possible - sure
+            return {"Verified": sure, "Bounded": 0 if greatest is None else between, "Undetermined": between if greatest is None else 0,
+                    "Contradicted": stated - possible}
+
+        line, exchange, elsewhere, least, greatest = 60, 55, 5, 41, 70
+        self.assertEqual(exchange + elsewhere, line)
+        parts = {name: amount + split(elsewhere, 0, None)[name] for name, amount in split(exchange, least, greatest).items()}
+        self.row("1106", "Part of a line", "It is the amount", f"Sales, {line} cr")
+        meaning = {"Verified": "Up to the least that the files allow", "Bounded": "From there up to the greatest", "Contradicted": "Above the greatest",
+                   "Undetermined": "Above the least where there is no greatest, or where no file says anything"}
+        for name, words in meaning.items():
+            self.row("1106", name, words, parts[name])
+        self.row("1106", "Conflict", "Whose sources cannot both be true", 0)
+        self.row("1106", "Unavailable", "Whose file is missing", 0)
+        self.row("1106", "Total", "", line)
+        self.has("1106", f"Of the {line} cr, {exchange} cr were sold on the exchange and {elsewhere} cr elsewhere. The files allow {least} to {greatest} cr on the exchange",
+                 f"Verified {least}, bounded {exchange} − {least} = {parts['Bounded']}, undetermined {elsewhere}.",
+                 f"1. The parts sum to the line: {' + '.join(str(v) for v in parts.values() if v)} = {line}.",
+                 f"The claim of {exchange} cr is bounded, and {least} cr of it are verified.", "With 42 to 55 and a line of 40 that is 42 − 40 = 2 cr.")
         self.has("1110", f'"{parts["Verified"]} of {line} cr of sales are verified')
+        for stated in range(0, 12):
+            for low in range(0, 12):
+                for high in [None, *range(low, 14)]:
+                    found = split(stated, low, high)
+                    real = [min(stated, amount) for amount in range(low, 40 if high is None else high + 1)]
+                    self.assertEqual(sum(found.values()), stated)
+                    self.assertEqual((min(real), max(real)), (found["Verified"], stated - found["Contradicted"]))
 
     def test_1107_sample(self):
         part, miss = Fraction(5, 100), Fraction(5, 100)
@@ -1235,9 +1361,8 @@ class Registers(Text):
         for life in (4, 3, 2, 1):
             part, left = share(left, [1, life - 1])
             again.append(part)
-        [row] = [r for r in self.register() if r[1] == "Wear in book"]
-        self.assertIn(" + ".join(map(str, whole)) + " = 5", row[2])
-        self.assertIn(" + ".join(map(str, again)) + " = 5", row[3])
+        [row] = [r for head, rows in tables(body(RATIONALE)) for r in rows if r[0] == "[307]"]
+        self.assertIn(f"5 centi-cr over 4 uses would be {' + '.join(map(str, again))} = 5 instead of {' + '.join(map(str, whole))} = 5", row[2])
 
 
 if __name__ == "__main__":

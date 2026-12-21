@@ -30,7 +30,7 @@ flowchart TD
 | Unknown is an answer | [101], [203], [206], [303], [607] | K16, K24, R31, R51, M36, P11, C18, C25, C38, C39, L11 |
 | Say it before you see the result | [303], [306], [501], [806], [1001] | C07, C08, C09, C13, C24, C26, P01, P03 |
 | Only an outsider can set a price or keep an item alive | [317], [318], [403] | C01, C03, C04, C05, C16, C29, C32, P06 |
-| A verdict is what every possible history agrees on | [505], [607], [805], [1102], [1103] | K05, K22, C11, C30, C35, P14, P16 |
+| A verdict is what every possible history agrees on | [505], [607], [805], [1102], [1103] | K05, K22, C11, C30, C35, P14, P16, P18, P19 |
 
 ## What it costs the smallest operator
 
@@ -88,7 +88,7 @@ Everything else in the tables below is work for a program, or for a group that s
 | [304] | The trip is one lot. Its cost is shared by independent price, else by units | *Ore at market price*: profit before a sale.<br/>*Fuel as a cost at once*: ore on the shelf would look free.<br/>*Pilot time as a cost*: nobody paid it, and any rate is invented | Trip id on fuel and landings, prices | Fuel beside what it brought |
 | [305] | Normal runs carry the fixed cost, the rest is idle. Products are as well known as their least known input | *All rent into goods*: an empty facility makes a fat stock.<br/>*No rent into goods*: making always looks cheaper than buying.<br/>*By-products at zero*: the main product pays for them.<br/>*The average unpriced share*: a plate is only known if ore and fuel both are | Recipe, units per run, normal runs | Nothing without jobs |
 | [306] | Sale stock never above what bids would pay, and never written up again | *Everything at market*: quotes create profit.<br/>*Write supplies down too*: water in the tank is worth its use.<br/>*Take a write-down back*: a good week could be saved for later | "For sale" or "for use" per item, fresh bids with depth | A look at the bids |
-| [307] | Wear only by a rule others can check | *A guessed life*: hulls do not wear, so the number would be an opinion.<br/>*A cost on the day of purchase*: the day the ship is lost would show nothing | Cost per lot, an end date or a number of uses | One line per ship |
+| [307] | Wear only by a rule others can check | *A guessed life*: hulls do not wear, so the number would be an opinion.<br/>*A cost on the day of purchase*: the day the ship is lost would show nothing.<br/>*What is left over the life that is left*: 5 centi-cr over 4 uses would be 1 + 1 + 2 + 1 = 5 instead of 1 + 2 + 1 + 1 = 5, and would change with how often somebody books | Cost per lot, an end date or a number of uses | One line per ship |
 | [308] | Freight to your own place is cost, to a buyer it is expense | *The carrier's stock*: the carrier never owns it.<br/>*All freight into goods*: flying in circles would raise stock.<br/>*All freight as expense*: ore at the refinery would look too cheap | Shipment id, both places, fee, reward | Only when hiring carriers |
 | [309] | The loss in full, the help on another line | *Loss after insurance*: hides what was destroyed.<br/>*An own wreck as an asset*: anyone may take it.<br/>*Insurance when asked for*: it may not be paid | What each lost lot was carried at, the cause | One entry |
 | [310] | Interest by time passed, bad claims by [318] | *Interest when paid*: a loan across the close would look free.<br/>*A percentage for bad loans*: there is no history to take it from | Terms, due dates, payments | Only with loans |
@@ -131,7 +131,7 @@ Everything else in the tables below is work for a program, or for a group that s
 | [604] | Corrections and gaps on their own lines | *Inside the result*: a good week would hide a bad one before it | Which entries correct which | One line |
 | [605] | Verdict, limit, cash, exposure, cycles left on one page | *Only the verdict*: nobody can act on a word without its limit | Results of 500 | "4 more trips" |
 | [606] | One table of lists, each with its rule. "None" is an answer | *Free text*: nobody can see what is left out.<br/>*Only lists that hold something*: an empty one looks like a forgotten one | Ages, bases, parties | Five lines |
-| [607] | Every amount ends once. Verdict per purpose. A list of leaks | *Follow a sale's cash into a purchase*: cash has no name.<br/>*Spread costs without a purpose by hours*: hides them.<br/>*One score per pilot*: a guard earns nothing and may be worth most.<br/>*`pays` for a mine that sold nothing*: its ore went on to others, who should be judged.<br/>*`pays` on a friend's price*: no stranger has offered it.<br/>*Leave leaks to the reader*: they sit in 600 pilots' entries | Purposes, goals dated before the work, results | Optional |
+| [607] | Every amount ends once. Verdict per purpose. A list of leaks | *Follow a sale's cash into a purchase*: cash has no name.<br/>*Spread costs without a purpose by hours*: hides them.<br/>*One score per pilot*: a guard earns nothing and may be worth most.<br/>*`pays` for a mine that sold nothing*: its ore went on to others, who should be judged.<br/>*`pays` on a friend's price*: no stranger has offered it.<br/>*`quiet` whenever nothing was sold*: 40 hours of work would vanish.<br/>*An order holds what the group holds*: other people's stock could save any order.<br/>*Leave leaks to the reader*: they sit in 600 pilots' entries | Purposes, goals dated before the work, results | Optional |
 | [608] | Hide names, never amounts | *Hide whole lines*: the bad one would be the hidden one.<br/>*Hide nothing*: routes and stock levels invite raids | An alias table, a row for what is withheld | Nothing to hide |
 | [609] | One complete page | *The same report for all*: a single pilot would not make it | Log, two counts, promises | The page |
 | [801] | The status follows from checks | *The issuer declares it*: "closed" would mean "finished typing".<br/>*Accept a sum that is off by a little*: one cent shows that a program is wrong | All sums, open items | Four words |
@@ -143,9 +143,10 @@ Everything else in the tables below is work for a program, or for a group that s
 | [1009] | Each member sees paid in, taken out, holds, is owed | *A ranking by profit*: a scout brings none.<br/>*Nothing*: the first to leave decides what is theirs | Entries by pilot, goods by holder | Nothing |
 | [1100] | Four verdicts, each true in every history that fits the files | *"Verified" as one word*: it could mean one number or all.<br/>*A probability*: nobody knows the odds of a hidden sale.<br/>*Trust in the issuer's data*: then there is nothing to check | The public files around both ends of the period | Two saved files |
 | [1104] | Every assumption has a name | *Assume silently*: a reader could not say which verdict falls with it | The list of premises | Nothing |
-| [1105] | The file before and the file after each end | *The nearest file*: up to a day of trades would be missing or too much | Files on each side | Close when the file is built |
+| [1105] | The file before and the file after each end, with some slack around the stated time | *The nearest file*: up to a day of trades would be missing or too much.<br/>*The stated time as exact*: a sale two minutes earlier would make an honest claim look false | Files on each side, and how wrong their time can be | Close when the file is built |
+| [1106] | Split each amount at the limits the files give | *One verdict for the whole amount*: 55 cr with 41 proven would count as nothing checked.<br/>*Print only what is verified*: nobody sees what could never be checked | The limits of each claim | Nothing |
 | [1107] | One seal for the whole journal, samples drawn later | *Publish the journal*: it shows every route.<br/>*The issuer picks the sample*: it would pick the good ones.<br/>*A fixed share of all entries*: too few of a short journal, too many of a long one | A hash tree with sums | Optional |
-| [1108] | Compare by the game's own ids | *Compare totals*: two errors can cancel.<br/>*Show each other the books*: costs would leak | Fill, shipment and loan ids | One message |
+| [1108] | Compare by the game's own ids, corrections included | *Compare totals*: two errors can cancel.<br/>*Show each other the books*: costs would leak.<br/>*Count a hidden field as agreed*: the one that differs would be the hidden one | Fill, shipment and loan ids | One message |
 
 </details>
 
@@ -249,5 +250,6 @@ Some choices are judgment. This evidence would move them.
 [1103]: ../STANDARD.md#1103--from-files-to-a-verdict
 [1104]: ../STANDARD.md#1104--premises-have-names
 [1105]: ../STANDARD.md#1105--the-edges-of-a-period
+[1106]: ../STANDARD.md#1106--coverage
 [1107]: ../STANDARD.md#1107--seal-and-samples
 [1108]: ../STANDARD.md#1108--two-parties-compare-their-books

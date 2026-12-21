@@ -179,7 +179,7 @@ Whoever stands on the faction's public roster is `member` or `related`, never `i
 3. Goods of others in your hands are held for others. They are never your stock.
 4. Goods that leave the group were sold, lent, used as pay, given, distributed or lost. Say which. Putting them in a friend's name is none of these.
 5. A sale of a station needs a list of the rights that pass. [Third-party property can stay with its owners](https://spacemolt.com/docs/guides/base-builder).
-6. What the group owns but cannot reach, such as goods in a confiscated store, stays in the books on a line of its own, "out of reach" ([318]).
+6. What the group owns but cannot reach, such as goods in a confiscated store, is shown the same way: same cost, goods with others, the holder named. Its age decides when it is written down ([318]).
 
 > **Example.** Lantern leaves 20 plates that cost 30 cr in the locker of `pilot-5`, who is outside. Stock stays 30 cr: 0 free and 30 with others.
 
@@ -1383,7 +1383,7 @@ flowchart LR
 **What the group owns and owes at one moment.**
 
 1. Show free and restricted money, claims less allowances, supplies, sale stock, work in progress, ships and facilities, rights, debts, and what belongs to outsiders, each in full ([104]). Only credits are cash. A thing that can be exchanged for credits, such as a trade authenticator, is stock.
-2. Show on lines of their own: goods with others and assets out of reach ([102]), assets under construction, unexplained amounts.
+2. Show on lines of their own: goods with others or out of reach ([102]), assets under construction, unexplained amounts.
 3. For stock, print the number of unpriced units beside the cost.
 
 ### 602 · Performance
@@ -1528,7 +1528,7 @@ flowchart TD
   A -- no --> Z{{"No sale, no goal, and all its<br/>cost went on with its goods?"}}
   Z -- yes ---> F["feeds"]
   Z -- no --> C{{"Is its aim<br/>to earn?"}}
-  C -- yes --> D{{"Came back at least<br/>as much as it used?"}}
+  C -- yes --> D{{"Did it sell, and came back<br/>at least as much as it used?"}}
   C -- no --> G{{"Goals set before the work:<br/>reached in their own unit?"}}
   D -- yes --> Y["pays"]
   D -- no --> B{{"Still running, and can what<br/>it holds close the gap?"}}
@@ -1536,7 +1536,9 @@ flowchart TD
   G -- yes --> S["serves"]
   G -- "no goal" --> W["unknown"]
   B -- yes --> N["unfinished"]
-  B -- no --> K["costs"]
+  B -- no --> E{{"Did it use anything,<br/>credits or hours?"}}
+  E -- yes --> K["costs"]
+  E -- no --> J["quiet"]
 ```
 
 | Purpose | Aim | Used, cr | Came back | Hours | Verdict |
@@ -1547,8 +1549,8 @@ flowchart TD
 | No purpose recorded | n/a | 11 | 5 cr of support | 0 | unknown |
 | Together | | 42 + 35 + 20 + 11 = 108 | 60 + 5 = 65 cr | 19 | |
 
-7. An order or project that misses its aim while it still runs is `unfinished` only if what it holds could close the gap. For `earn` that is at the margin made so far, and with nothing sold yet it is enough that it holds something. For any other aim it is as long as the end date has not passed.
-8. A standing purpose is judged per period, against the goal of that period. It is never `unfinished`.
+7. An order or project that misses its aim while it still runs is `unfinished` only if what it holds could close the gap. It holds the cost of everything in its open lots: jobs, trips, shipments, assets under construction and goods set aside for it. For `earn` the test is the margin made so far. With nothing sold yet it is enough that it holds something or has used no credits. For any other aim it is `unfinished` as long as the end date has not passed.
+8. A standing purpose is judged per period, against the goal of that period. It is never `unfinished`. A purpose that brought nothing and used neither credits nor hours is `quiet`. One that used only hours is not.
 9. An aim other than `earn` needs a goal set before the work. Without one, print the results and answer `unknown`. A result that nobody can show is a gap ([805]).
 10. A margin is "at most" when it rests on unpriced goods, or on a price of a related party that no independent price supports ([403]). It can support `costs`. It cannot support `pays`. The verdict is then `unknown`.
 
@@ -1556,21 +1558,21 @@ flowchart TD
 
 > **Example, a friend's price.** Water that cost 40 cr goes to a friend for 60 cr. Strangers bid 35 cr for it. 60 − 40 = +20 cr is "at most", because at a stranger's price it is 35 − 40 = −5 cr. The verdict is `unknown`.
 
-11. List the leaks below with amount and entries. A leak is a question to the leader, never an instruction ([802]). Leaks below the limit of [805] may stand in one row, with their number and sum.
+11. List the leaks below with amount and entries. A leak is a question to the leader, never an instruction ([802]). Leaks below the limit of [805] may stand in one row, with their number and sum. A program may split a row into finer kinds. It leaves none out.
 
 | Leak | Found when | Question |
 |---|---|---|
 | Loss or waste | Something ended as `lost` or `wasted` | What happened? Can any of it come back? |
 | Unexplained | A line of [203] is open | Which receipt or count explains it? |
 | No purpose | Costs or hours name none ([108]) | What was it for? |
-| No result | A purpose used something and reached no goal, or nobody can show that it did | What came of it? Who can show it? |
+| No result | A purpose with the verdict `costs` missed its goal, or nobody can show what came of what it used | What came of it? Who can show it? |
 | Uses more than it brings | An `earn` purpose has the verdict `costs` | Is it the route, the price or the input? |
 | Looks good | A purpose would pay only because an input is unpriced ([303]) or a friend set the price ([403]) | What would the margin be at a stranger's price? |
 | Dear to make | A product cost more than the lowest independent ask ([403]) | What does making it give that buying does not? |
 | Against each other | Members bought an item at a place for more than other members sold it there ([317]) | Do they know of each other? |
 | Idle pilots | A quarter or more of the recorded hours online are idle ([108]) | What are they waiting for? |
 | Stock that never moves | None of it left since the middle of the period, and it is not declared for use ([306]) | Who is it for? |
-| Waits too long | A job, claim, shipment or debt is past its due date, or past half its limit ([318]) | What does it still need? |
+| Waits too long | A job, claim, shipment or debt is past its due date. Without a date: it is open longer than every one of its kind that ended in the period. If fewer than three ended: longer than half its limit ([318]) | What does it still need? |
 | Past its authority | Spending above the ceiling, after the end or before the approval ([1003]) | Who agreed? |
 
 | A leader asks | Look at |
@@ -1779,12 +1781,12 @@ flowchart TD
 
 | Open item | At its worst | At its best |
 |---|---|---|
-| Unexplained receipt | It must go back | It was a sale |
-| Unexplained payment, or missing goods | It was a cost of this period | It comes back |
+| Unexplained receipt, or more counted than booked | It must go back | It was a sale |
+| Unexplained payment, missing goods, or less counted than booked | It was a cost of this period | It comes back |
 | Unpriced units used or sold | They cost the independent ask. Without one there is no limit, so they are material wherever a margin uses them | They cost nothing |
 | Missing or stale count | 0 units are there | The last count and all that came in since are there |
 | Unknown party | It is a friend and the deal was arranged. Leave it out | It is independent. Count it |
-| Entry or result that somebody only asserts | It did not happen | It happened |
+| Entry or result without a record, or that somebody only asserts | It did not happen | It happened |
 | Two entries with the same receipt | One event, booked twice | Two events |
 | Write-down that [306] or [318] asks for and nobody booked | It is booked in full | It is not needed |
 | Entry without time | In the period where it hurts more | In the period where it hurts less |
@@ -2069,9 +2071,12 @@ sequenceDiagram
 | `bounded` | It is true in some, false in others, and the files give at least one limit. Print it |
 | `undetermined` | It is true in some, false in others, and the files give no limit. Print one example of each |
 
-`unavailable` is not a verdict. It says that the file which would decide is missing, late or unreadable.
+Where there is no verdict, one of two words says why.
 
-If two public sources cannot both be true, print the conflict. No verdict may rest on either of them.
+| Word | Says |
+|---|---|
+| `unavailable` | The file that would decide is missing, late or unreadable |
+| `conflict` | Two public sources cannot both be true. Print both. No verdict rests on either of them |
 
 ### 1103 · From files to a verdict
 
@@ -2094,13 +2099,17 @@ If two public sources cannot both be true, print the conflict. No verdict may re
 
 | Name | It assumes | Needed for |
 |---|---|---|
-| `file-authentic` | The file is the one SpaceMolt published: its hash matches the manifest, or a second party saved the same copy | Everything |
-| `counter-counts-only-this` | Nothing else raises the counter | At least |
-| `counter-counts-all-of-this` | Nothing of this kind escapes the counter | At most |
+| `files-authentic` | The files show what happened, unchanged. Their hash matches the manifest, or a second party saved the same copy | Everything |
+| `counter-counts-only-this` | Everything that raises the counter belongs to the claim | At least |
+| `counter-counts-all-of-this` | Everything that belongs to the claim raises the counter | At most |
 | `counter-only-grows` | The counter is never lowered or reset between two files | Both |
-| `roster-complete` | The public roster lists everybody who is inside, with their dates | At most |
+| `list-names-only-ours` | Everything on a list, such as fills, belongs to the claim | At least |
+| `list-complete` | Everything that belongs to the claim is on the list | At most |
+| `roster-complete` | Every stay of every member shows on a roster that was read | At most |
+| `joined-dates-true` | A date of joining starts a stay without a break | Both |
 | `names-match` | The public name and the party in the report are the same | Both |
-| `short-lag` | A file holds everything that happened until a stated time before it was built | Both |
+| `short-lag` | The time stated for a file is right within a stated slack ([1105]) | Both |
+| `quiet-at-edges` | Nothing that belongs to the claim happened around the ends of the period | One exact amount |
 
 A verifier may add premises of its own. Each gets a name, one sentence and the limits it carries.
 
@@ -2115,27 +2124,41 @@ flowchart LR
 
 1. At least: last inside less first inside, 88 − 46 = 42.
 2. At most: first after the end less last before the start, 95 − 40 = 55.
-3. If there is no file on one side, that limit is missing.
-4. If the counter went down, the premise `counter-only-grows` is false and there is no verdict from it.
-5. For a pilot who joined or left in the period, that moment is the edge.
-6. An issuer who ends periods at the time a file is built gets the narrowest limits.
+3. A file stands before a moment if nothing later can be in it. It stands after a moment if everything up to it must be in it. Within the slack around its stated time it is neither: take the next one.
+4. If a file is missing, use the table below.
+5. If the counter went down, the premise `counter-only-grows` is false and there is no verdict from it.
+6. For a pilot who joined in the period, the date of joining is its start. No file dates a departure. For at least, stop at the last file that still lists the pilot. For at most, stop at the first one that does not.
+7. An issuer who ends periods while a file is built, and lets nothing that counts happen in those minutes, gets one exact amount instead of two limits. It rests on `quiet-at-edges`. It may confirm a claim. It never refutes one.
+
+| Missing | Then |
+|---|---|
+| The last file before the start | Count from zero. No counter starts lower |
+| The first file after the start, or the last one before the end | There is no "at least" |
+| The first file after the end | There is no "at most" |
+
+> **Example.** A file is stated at 04:14. It holds everything until 04:00 and nothing after 04:29. For a period that starts at 04:20 it stands on neither side. Take the files of the night before and the night after.
 
 ### 1106 · Coverage
 
 **Say how much of each line was checked, in credits.**
 
-| Sales, 60 cr | cr |
-|---|---:|
-| Verified | 41 |
-| Bounded | 14 |
-| Undetermined | 5 |
-| Contradicted | 0 |
-| Unavailable | 0 |
-| Total | 60 |
+| Part of a line | It is the amount | Sales, 60 cr |
+|---|---|---:|
+| Verified | Up to the least that the files allow | 41 |
+| Bounded | From there up to the greatest | 14 |
+| Contradicted | Above the greatest | 0 |
+| Undetermined | Above the least where there is no greatest, or where no file says anything | 5 |
+| Conflict | Whose sources cannot both be true | 0 |
+| Unavailable | Whose file is missing | 0 |
+| Total | | 60 |
 
-1. The parts sum to the line: 41 + 14 + 5 + 0 + 0 = 60.
-2. Print the coverage of every line, also where it is zero.
-3. Say for each figure who stands behind it: anyone with the public files, the issuer's sealed entries, a counterparty, or only the issuer.
+> **Example.** Of the 60 cr, 55 cr were sold on the exchange and 5 cr elsewhere. The files allow 41 to 70 cr on the exchange and say nothing about the rest. Verified 41, bounded 55 − 41 = 14, undetermined 5.
+
+1. The parts sum to the line: 41 + 14 + 5 = 60.
+2. A verdict speaks of a whole number, coverage splits it. The claim of 55 cr is `bounded`, and 41 cr of it are verified.
+3. If the files show more than the line, print how much at least was left out. With 42 to 55 and a line of 40 that is 42 − 40 = 2 cr.
+4. Print the coverage of every line, also where it is zero.
+5. Say for each figure who stands behind it: anyone with the public files, the issuer's sealed entries, a counterparty, or only the issuer.
 
 ### 1107 · Seal and samples
 
@@ -2163,8 +2186,8 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 **Each side shows its entries for the deal, and nothing about its costs.**
 
 1. Compare the id of the fill, shipment or loan, the item, quantity, amount, direction, fee payer, time and open claim.
-2. Match by the id from the game. Without one, match by item, quantity, place and time within one tick.
-3. The answer is one of three: agrees, differs in a named field, or is missing on one side.
+2. Match by the id from the game. Without one, match by item, quantity, place and time within one tick. An entry and its corrections ([204]) are one deal.
+3. There are four answers: agrees, differs in a named field, missing on one side, not shown. A field that one side keeps back never counts as agreed.
 4. A claim of one side equals the debt of the other. What differs is a dated dispute and an open item ([805]).
 5. Agreement shows that two parties say the same. If they are related, it shows nothing more than one of them saying it.
 
@@ -2290,7 +2313,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | Deliver a captured ship | `asset:wip → asset:plant` | `in:looted → held:service` | [307] |
 | Launch a drone or set a beacon | `asset:stock → asset:plant` | `held:free → held:service` | [307] |
 | Lay a mine, fire ammunition | `asset:stock → expense:supplies` | `held:free → out:used` | [306] |
-| A store is confiscated or cannot be reached | Same cost, line "out of reach" | `held:free → held:away` | [102], [318] |
+| A store is confiscated or cannot be reached | Same cost, goods with others, the holder named | `held:free → held:away` | [102], [318] |
 
 ### Loss and rescue
 
@@ -2563,7 +2586,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
 | [101] | Name who controls. A roster does not decide | Two tests with dates, seven kinds of party, `unknown` by default, joining and leaving at carrying amount | Forward. Classify old parties once | A friend buys for 90 cr and it reads like any other sale. Now it stands on the line of related parties |
-| [102] | Keep roles apart | Book by who gains. Goods with others and assets out of reach have own lines | Shown only | 30 cr of plates in a friend's locker look sold or lost. They are still 30 cr of stock |
+| [102] | Keep roles apart | Book by who gains. Goods with others or out of reach have their own line | Shown only | 30 cr of plates in a friend's locker look sold or lost. They are still 30 cr of stock |
 | [103] | Tokens and time in schedules of their own | The same, with one table per purpose and actual apart from modeled | Shown only | A result of 18 cr for 4 guests hides 2 h of pilot time |
 | [103.1](#1031--double-entry) | Debits equal credits | Each amount moves from one cell to one other cell | Forward | Four debits against three credits do not say what paid for what. Moves do |
 | [103.2](#1032--rounding) | Use a stated rule | One rule for all | Forward | Rounding each part of 1,005 over 6, 1, 1, 2 by itself gives 603 + 101 + 101 + 201 = 1,006 |
@@ -2724,6 +2747,7 @@ A group without earlier books starts the same way. Its first report has no compa
 [1007]: #1007--completion-and-close
 [1008]: #1008--rolling-up-without-counting-twice
 [1009]: #1009--members
+[1105]: #1105--the-edges-of-a-period
 [1106]: #1106--coverage
 [1107]: #1107--seal-and-samples
 [1108]: #1108--two-parties-compare-their-books
