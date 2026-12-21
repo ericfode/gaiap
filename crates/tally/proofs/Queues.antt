@@ -1,0 +1,31 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Queues ⦃this_target : ThisTarget⦄ where
+
+from Rattle.tally.crate.needs use
+    queues-fill-at-returns-clause-capped, queues-fill-returns-clause-capped-goal,
+    queues-fill-returns-clause-full-goal, queues-fill-returns-clause-ordered-goal,
+    queues-fill-returns-clause-whole-goal
+from Rattle.tally.specs.Queues use filled
+from Rattle.tally.specs.Theorems.Queues use filled-capped, filled-ordered, filled-sum, filled-whole
+from RattleGenerated.Prelude use ◌≡◌
+from std.List use append-nil
+
+fill-parts {𝓁} : (known : queues-fill-at-returns-clause-capped {𝓁})
+    → known.loop-item.parts ≡ filled known.args.amount known.args.items.now
+fill-parts known = grind append-nil
+
+pub queues-fill-returns-clause-whole {𝓁} : queues-fill-returns-clause-whole-goal {𝓁}
+queues-fill-returns-clause-whole known =
+    rw (fill-parts known) (grind (filled-sum known.args.items.now known.args.amount))
+
+pub queues-fill-returns-clause-capped {𝓁} : queues-fill-returns-clause-capped-goal {𝓁}
+queues-fill-returns-clause-capped known =
+    rw (fill-parts known) (filled-capped known.args.items.now known.args.amount)
+
+pub queues-fill-returns-clause-full {𝓁} : queues-fill-returns-clause-full-goal {𝓁}
+queues-fill-returns-clause-full known enough =
+    rw (fill-parts known) (filled-whole known.args.items.now known.args.amount enough)
+
+pub queues-fill-returns-clause-ordered {𝓁} : queues-fill-returns-clause-ordered-goal {𝓁}
+queues-fill-returns-clause-ordered known =
+    rw (fill-parts known) (filled-ordered known.args.items.now known.args.amount)

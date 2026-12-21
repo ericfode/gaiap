@@ -1,0 +1,26 @@
+from Rattle.tally.specs.Lists use Each, sum
+from Rattle.tally.specs.Queues use InOrder, Nothing, filled
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+pub filled-sum : (items : List ℕ) (left : ℕ) → sum (filled left items) + (left - sum items) ≡ left
+filled-sum [] left = omega
+filled-sum (item ∷ items) left = grind (filled-sum items (left - item))
+
+pub filled-capped : (items : List ℕ) (left : ℕ) → Each (λ part item. part ≤ item) (filled left items) items
+filled-capped [] left = tt
+filled-capped (item ∷ items) left = (grind, filled-capped items (left - item))
+
+pub filled-whole : (items : List ℕ) (left : ℕ) → sum items ≤ left → filled left items ≡ items
+filled-whole [] left enough = refl
+filled-whole (item ∷ items) left enough = grind (filled-whole items (left - item) omega)
+
+filled-none : (items : List ℕ) (left : ℕ) → left ≡ 0 → Nothing (filled left items)
+filled-none [] left none = tt
+filled-none (item ∷ items) left none = (grind, filled-none items (left - item) omega)
+
+pub filled-ordered : (items : List ℕ) (left : ℕ) → InOrder (filled left items) items
+filled-ordered [] left = tt
+filled-ordered (item ∷ items) left =
+    (λ short. filled-none items (left - item) grind, filled-ordered items (left - item))

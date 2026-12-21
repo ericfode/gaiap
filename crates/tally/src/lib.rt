@@ -1,6 +1,9 @@
 #![targets("x86_64-linux")]
 
+pub mod queues;
 pub mod shares;
 
+pub use queues::clear;
+pub use queues::cover;
 pub use shares::release;
 pub use shares::split;

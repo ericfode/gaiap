@@ -1,0 +1,88 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Shares ⦃this_target : ThisTarget⦄ where
+
+from Rattle.tally.crate.needs use
+    shares-portion-loop-times-preserved-goal, shares-portion-overflow_add-parts-then-step-all-goal,
+    shares-split-at-returns-clause-aligned, shares-split-overflow_add-all-goal, shares-split-portion-part-requires-clause-fits-goal,
+    shares-split-returns-clause-aligned-goal, shares-split-returns-clause-capped-goal,
+    shares-split-returns-clause-conserved-goal, shares-split-returns-clause-idle-goal,
+    shares-split-returns-clause-near-goal
+from Rattle.tally.specs.Lists use sum
+from Rattle.tally.specs.Shares use shared
+from Rattle.tally.specs.Theorems.Splits use shared-sum, shares-capped, shares-idle, shares-length, shares-near
+from Rattle.tally.specs.Theorems.Sums use sum-bounded
+from RattleGenerated.Prelude use inl, inr, length, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌, ◌≡◌
+from native.List use get_elem?
+from std.List use List, append-nil
+from std.Option use some
+from std.Path use ap, refl
+
+sum-fits : (amounts : List ℕ) {space : ℕ}
+    → 2 * length amounts < space
+    → space ≡ 2 ^ 64
+    → ((index amount : ℕ) → get_elem? amounts index ≡ some amount → amount < 2 ^ 64)
+    → sum amounts < 2 ^ 127
+sum-fits amounts few wide small = omega (sum-bounded (2 ^ 64) amounts small)
+
+pub shares-split-overflow_add-all {𝓁} : shares-split-overflow_add-all-goal {𝓁}
+shares-split-overflow_add-all known = grind (sum-fits known.args.weights.now known.ranges.weights-length known.wide_words.address_space known.ranges.weights-items)
+
+pub shares-split-portion-part-requires-clause-fits {𝓁} : shares-split-portion-part-requires-clause-fits-goal {𝓁}
+shares-split-portion-part-requires-clause-fits known = grind (sum-fits known.args.weights.now known.ranges.weights-length known.wide_words.address_space known.ranges.weights-items)
+
+halves : (times step : ℕ) → times * step ≡ times / 2 * (step + step) + times % 2 * step
+halves times step = let whole : times ≡ times / 2 * 2 + times % 2 = omega in omega (ap (λ n. n * step) whole)
+
+pub shares-portion-overflow_add-parts-then-step-all {𝓁} : shares-portion-overflow_add-parts-then-step-all-goal {𝓁}
+shares-portion-overflow_add-parts-then-step-all known = grind (halves known.loop-times.times known.loop-times.step)
+
+carried : (parts half all step parts-2 step-2 : ℕ)
+    → parts-2 ≡ parts + half
+    → step-2 + all ≡ step + step
+    → parts-2 * all + half * step-2 ≡ parts * all + half * (step + step)
+carried parts half all step parts-2 step-2 raised lowered =
+    omega (ap (λ n. n * all) raised, ap (λ n. half * n) lowered)
+
+pub shares-portion-loop-times-preserved {𝓁} : shares-portion-loop-times-preserved-goal {𝓁}
+shares-portion-loop-times-preserved known = (whole, below, short)
+  where
+    below : known.if-times-eq1.left < known.args.all
+    below = grind
+    short : known.if-step-all.step < known.args.all
+    short = grind
+    added : known.if-times-eq1.parts * known.args.all + known.if-times-eq1.left
+        ≡ known.loop-times.parts * known.args.all + known.loop-times.left + known.loop-times.times % 2 * known.loop-times.step
+    added = grind
+    doubled : known.if-step-all.parts * known.args.all + known.loop-times.times / 2 * known.if-step-all.step
+        ≡ known.if-times-eq1.parts * known.args.all + known.loop-times.times / 2 * (known.loop-times.step + known.loop-times.step)
+    doubled = elim known.if-step-all.branch [
+      | inl over ↦ carried _ _ _ _ _ _ grind grind
+      | inr under ↦ rw (under.step-is, under.parts-is, known.step-2.is) refl
+    ]
+    whole : known.args.total * known.args.weight + known.args.rest
+        ≡ known.if-step-all.parts * known.args.all + known.if-times-eq1.left + known.times.result * known.if-step-all.step
+    whole = rw known.times.is (omega (added, doubled, halves known.loop-times.times known.loop-times.step))
+
+split-parts {𝓁} : (known : shares-split-at-returns-clause-aligned {𝓁})
+    → known.loop-weight-2.parts ≡ shared known.args.total known.args.weights.now
+split-parts known = grind append-nil
+
+pub shares-split-returns-clause-aligned {𝓁} : shares-split-returns-clause-aligned-goal {𝓁}
+shares-split-returns-clause-aligned known =
+    rw (split-parts known) (shares-length known.args.total _ known.args.weights.now 0)
+
+pub shares-split-returns-clause-conserved {𝓁} : shares-split-returns-clause-conserved-goal {𝓁}
+shares-split-returns-clause-conserved known =
+    rw (split-parts known) (shared-sum known.args.total known.args.weights.now grind)
+
+pub shares-split-returns-clause-idle {𝓁} : shares-split-returns-clause-idle-goal {𝓁}
+shares-split-returns-clause-idle known =
+    rw (split-parts known) (shares-idle known.args.total _ known.args.weights.now 0 grind)
+
+pub shares-split-returns-clause-near {𝓁} : shares-split-returns-clause-near-goal {𝓁}
+shares-split-returns-clause-near known =
+    rw (split-parts known) (shares-near known.args.total _ known.args.weights.now 0 grind)
+
+pub shares-split-returns-clause-capped {𝓁} : shares-split-returns-clause-capped-goal {𝓁}
+shares-split-returns-clause-capped known few =
+    rw (split-parts known) (shares-capped known.args.total _ known.args.weights.now 0 grind few)

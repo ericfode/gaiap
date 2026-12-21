@@ -1,2 +1,3 @@
-pub mod Sums
+pub mod Queues
 pub mod Splits
+pub mod Sums
