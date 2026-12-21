@@ -136,7 +136,7 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 1. Name the reporting entity, its purpose, the period, the opening position and who controls it. To decide means to have the power over the work and to be able to use it.
 2. Record from when until when each pilot, ship and station is inside, and on what evidence.
 3. One of the two tests alone is not enough. A roster, a treaty, an access permission or shared automation does not decide it either.
-4. Give every party one kind from the table. A party that nobody has classified is `unknown`.
+4. Give every party one kind from the table. A party that nobody has classified is `unknown`. In doubt it is a friend ([805]).
 5. List who is left out although the group directs them or shares their results: name or alias, reason, and what passed between you in the period.
 6. When a pilot joins, what they bring is a contribution at its supported cost. When they leave, what they may keep is a distribution at its carrying amount. Neither is a gain or a loss. What they take without a right to it is a loss ([309]).
 7. When someone outside pays a bill of the group, the group owes them if repayment was agreed before. If not, it is a contribution.
@@ -993,7 +993,7 @@ flowchart LR
 
 1. Transfers, sales, fees and rent between members cancel. Goods keep the cost the group paid. Only what outsiders took stays as a cost.
 2. An own order filled by an own pilot is a transfer.
-3. Save the name of the other side with every fill. The answer to a trade and the notice of a fill give it. The public list of fills shows both names for about 7 days. The action log does not keep it. Without a name the party is `unknown` ([101]).
+3. Save the name of the other side with every fill. The answer to a trade and the notice of a fill give it. The public list of fills shows both names for about 7 days. The action log does not keep it. Without a name the party is `unknown` ([101]). An exchange is a place, never a party.
 4. For each related party print sales, purchases, loans, balances and goods held. Beside each price print the independent price, or say there is none.
 5. Do the same for all unknown parties together.
 6. Goods sold and bought back from the same party within the idle limit ([318]) were not sold. The matched units keep their cost. Only the credits lost or gained between the two trades count, as other cost or as a one-time gain.
@@ -1552,11 +1552,11 @@ flowchart TD
 7. An order or project that misses its aim while it still runs is `unfinished` only if what it holds could close the gap. It holds the cost of everything in its open lots: jobs, trips, shipments, assets under construction and goods set aside for it. For `earn` the test is the margin made so far. With nothing sold yet it is enough that it holds something or has used no credits. For any other aim it is `unfinished` as long as the end date has not passed.
 8. A standing purpose is judged per period, against the goal of that period. It is never `unfinished`. A purpose that brought nothing and used neither credits nor hours is `quiet`. One that used only hours is not.
 9. An aim other than `earn` needs a goal set before the work. Without one, print the results and answer `unknown`. A result that nobody can show is a gap ([805]).
-10. A margin is "at most" when it rests on unpriced goods, or on a price of a related party that no independent price supports ([403]). It can support `costs`. It cannot support `pays`. The verdict is then `unknown`.
+10. A margin is "at most" when it rests on unpriced goods, or on a sale to a related or unknown party above the independent price ([403]). Work it out again with the unpriced goods as in [805], and with such a sale at the independent price, or at nothing where there is none. If the purpose then no longer pays, the verdict is `unknown`.
 
 > **Example.** An order still runs. It sold goods that cost 20 cr for 30 cr, burned 25 cr of fuel and holds goods that cost 40 cr. So far 30 − 20 − 25 = −15 cr. At the same margin the rest brings 40 × (30 − 20) ÷ 20 = 20 cr. That covers the 15, so it is `unfinished`. With 20 cr of goods left it would bring 20 × (30 − 20) ÷ 20 = 10 cr, and the verdict is `costs`.
 
-> **Example, a friend's price.** Water that cost 40 cr goes to a friend for 60 cr. Strangers bid 35 cr for it. 60 − 40 = +20 cr is "at most", because at a stranger's price it is 35 − 40 = −5 cr. The verdict is `unknown`.
+> **Example, a friend's price.** Water that cost 40 cr goes to a friend for 60 cr. Vega bids 35 cr for it. 60 − 40 = +20 cr is "at most", because at Vega's price it is 35 − 40 = −5 cr. The verdict is `unknown`. If Vega had bid 45 cr, 45 − 40 = +5 cr would still pay.
 
 11. List the leaks below with amount and entries. A leak is a question to the leader, never an instruction ([802]). Leaks below the limit of [805] may stand in one row, with their number and sum. A program may split a row into finer kinds. It leaves none out.
 
@@ -1567,7 +1567,7 @@ flowchart TD
 | No purpose | Costs or hours name none ([108]) | What was it for? |
 | No result | A purpose with the verdict `costs` missed its goal, or nobody can show what came of what it used | What came of it? Who can show it? |
 | Uses more than it brings | An `earn` purpose has the verdict `costs` | Is it the route, the price or the input? |
-| Looks good | A purpose would pay only because an input is unpriced ([303]) or a friend set the price ([403]) | What would the margin be at a stranger's price? |
+| Looks good | A purpose would pay only because an input is unpriced ([303]), or because a related or unknown party paid more than the independent price ([403]) | What would the margin be at an independent price? |
 | Dear to make | A product cost more than the lowest independent ask ([403]) | What does making it give that buying does not? |
 | Against each other | Members bought an item at a place for more than other members sold it there ([317]) | Do they know of each other? |
 | Idle pilots | A quarter or more of the recorded hours online are idle ([108]) | What are they waiting for? |
@@ -1785,7 +1785,7 @@ flowchart TD
 | Unexplained payment, missing goods, or less counted than booked | It was a cost of this period | It comes back |
 | Unpriced units used or sold | They cost the independent ask. Without one there is no limit, so they are material wherever a margin uses them | They cost nothing |
 | Missing or stale count | 0 units are there | The last count and all that came in since are there |
-| Unknown party | It is a friend and the deal was arranged. Leave it out | It is independent. Count it |
+| Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [607] (10) tests its price | It is independent |
 | Entry or result without a record, or that somebody only asserts | It did not happen | It happened |
 | Two entries with the same receipt | One event, booked twice | Two events |
 | Write-down that [306] or [318] asks for and nobody booked | It is booked in full | It is not needed |

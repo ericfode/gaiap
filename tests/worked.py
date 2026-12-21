@@ -1,0 +1,573 @@
+"""Send the minimum cases and the report examples of the standard through book, close and flows. A difference passes only while its row in docs/gaps.md still needs code."""
+
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+STANDARD = (ROOT / "STANDARD.md").read_text()
+REGISTER = (ROOT / "docs/gaps.md").read_text()
+HOUR = 3_600_000
+DAY = 24 * HOUR
+CASH = {"as": "cash", "place": "treasury"}
+PARTIES = {"lantern": "self", "pilot-1": "member", "pilot-2": "member", "pilot-5": "related", "vega": "independent", "kestrel": "independent",
+           "insurer": "authority", "reserve": "autonomous", "yard": "autonomous"}
+
+
+def section(number):
+    return re.search(rf"^#+ {number} · .*?(?=^#{{2,3}} )", STANDARD, re.M | re.S)[0]
+
+
+def needs_code(row):
+    return "needs code" in re.search(rf"^\| {row} \|.*$", REGISTER, re.M)[0]
+
+
+def cr(amount):
+    whole, _, part = str(amount).partition(".")
+    return int(whole) * 100 + int((part + "00")[:2])
+
+
+def policy(**rest):
+    entity, days = rest.pop("entity", "lantern"), rest.pop("days", 7)
+    return {"format": "gaiap-policy/1", "entity": entity, "period": {"fromMs": "0", "toMs": str(days * DAY), "knownByMs": str((days + 1) * DAY)}, "prior": None,
+            "pools": "place", "materiality": str(cr(1)), "purposes": [], "places": [], "parties": [{"id": name, "kind": kind} for name, kind in PARTIES.items()],
+            "uses": [], "quotes": [], "baseline": None, "public": None, **rest}
+
+
+def purpose(name, level, aim, **goals):
+    return {"id": name, "parent": None, "title": name, "level": level, "aim": aim, "goals": [{"metric": metric, "amount": str(amount)} for metric, amount in goals.items()],
+            "revisions": [{"revision": 1, "effectiveMs": "0", "admittedMs": "0", "status": "active", "officer": "pilot-2", "authority": "vote-1", "ceiling": str(cr(100))}]}
+
+
+def quote(item, side, price, depth, time, place="aurora"):
+    return {"item": item, "place": place, "side": side, "price": str(cr(price)), "depth": str(depth), "atMs": str(time)}
+
+
+def event(name, kind, time, data, known=None, corrects=None, revision=1, entity="lantern", **at):
+    return {"format": "gaiap-event/1", "entity": entity, "source": "worked", "epoch": "s1", "id": name, "kind": kind, "effectiveMs": str(time), "observedMs": str(time),
+            "admittedMs": str(time if known is None else known), "revision": revision, "corrects": corrects, "evidence": [f"receipt-{name}"], "at": at,
+            "data": {key: value for key, value in data.items() if value != []}}
+
+
+def goods(item, units, amount=False, **rest):
+    line = {"item": item, "units": str(units), **rest}
+    return line if amount is False else {**line, "amount": None if amount is None else str(cr(amount))}
+
+
+def line(word, amount, **rest):
+    return {"as": word, "amount": str(cr(amount)), **rest}
+
+
+def cash(amount):
+    return line("cash", amount, place="treasury")
+
+
+def begins(amount, *stock, **rest):
+    return event("start", "open", 0, {"balances": [cash(amount)], "goods": list(stock)}, **rest)
+
+
+def buy(name, time, item, units, amount, **at):
+    return event(name, "buy", time, {"goods": [goods(item, units, amount)], "by": [CASH]}, **{"place": "aurora", "party": "vega", **at})
+
+
+def sell(name, time, item, units, amount, *charges, **at):
+    return event(name, "sell", time, {"goods": [goods(item, units, amount)], "charges": list(charges), "by": [CASH]}, **{"place": "aurora", "party": "vega", **at})
+
+
+def use(name, time, item, units, word, place="aurora", **at):
+    return event(name, "use", time, {"goods": [goods(item, units)], "from": {"place": place}, "into": [{"as": word}]}, place=place, **at)
+
+
+def fuel(name, time, units, lot, **at):
+    return event(name, "use", time, {"goods": [goods("fuel", units)], "from": {"place": "aurora"}, "into": [{"to": lot, "as": "fuel"}]}, **at)
+
+
+def earn(name, time, amount, **at):
+    return event(name, "earn", time, {"services": [{"as": "water"}], "by": [cash(amount)]}, **{"place": "aurora", "party": "vega", **at})
+
+
+def spend(name, time, word, amount, **at):
+    return event(name, "spend", time, {"by": [CASH], "into": [line(word, amount)]}, **at)
+
+
+def count(name, time, amount):
+    return event(name, "count", time, {"cash": [{"place": "treasury", "amount": str(cr(amount))}]})
+
+
+def begin(name, time, kind, lot, place, *stock, **at):
+    return event(name, "begin", time, {"as": kind, "goods": list(stock), "from": {"place": place}}, lot=lot, place=place, **at)
+
+
+def lands(name, time, lot, place, *stock, **at):
+    return event(name, "yield", time, {"goods": list(stock), "final": True, "to": {"place": place}}, lot=lot, **at)
+
+
+def result(name, time, metric, amount):
+    return event(f"{name}-{metric}", "achieve", time, {"results": [{"metric": metric, "amount": str(amount)}]}, purpose=name)
+
+
+def hours(name, time, purpose=None, **amounts):
+    at = {"purpose": purpose} if purpose else {}
+    return event(name, "work", time, {"time": [{"as": word, "amount": str(amount * HOUR)} for word, amount in amounts.items()]}, actor="pilot-1", **at)
+
+
+class Books(unittest.TestCase):
+    maxDiff = None
+
+    def close(self, *rows, **choices):
+        self.state(*rows, **choices)
+        self.flows = json.loads(self.passes("flows", "journal", "policy", "--all"))
+
+    def state(self, *rows, **choices):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (self.home / "events").write_text("".join(json.dumps(row) + "\n" for row in rows))
+        (self.home / "policy").write_text(json.dumps(policy(**choices)))
+        (self.home / "journal").write_text(self.passes("book", "events", "policy"))
+        self.journal = [json.loads(row) for row in (self.home / "journal").read_text().splitlines()]
+        self.statement = json.loads(self.passes("close", "journal", "policy", "--refs", "all"))
+        self.assertEqual([check["id"] for check in self.statement["checks"] if not check["holds"]], [])
+
+    def passes(self, *words):
+        run = self.gaiap(*words)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        return run.stdout
+
+    def gaiap(self, *words):
+        run = subprocess.run([PROGRAM, *words], text=True, capture_output=True, cwd=self.home)
+        if "not built yet" in run.stderr:
+            self.skipTest(f"This program has no {words[0]} yet")
+        return run
+
+    def says(self, number, *texts):
+        for text in texts:
+            self.assertIn(text, section(number))
+
+    def settles(self, row, got, want):
+        if not needs_code(row):
+            return self.assertEqual(got, want, f"{row} in docs/gaps.md is settled")
+        self.assertNotEqual(got, want, f"The program now follows the text: set {row} in docs/gaps.md to settled")
+        self.skipTest(f"{row} in docs/gaps.md: the program says {got}, the standard {want}")
+
+    def holds(self, name, key="closing"):
+        return sum(int(row[key]) for row in self.statement["position"] if row["line"] == name)
+
+    def earned(self, name):
+        return sum(int(row["amount"]) for row in self.statement["performance"] if row["line"] == name)
+
+    def net(self, key="net"):
+        return int(self.statement["result"][key])
+
+    def change(self, name):
+        return int(next(row["amount"] for row in self.statement["equity"] if row["line"] == name) or 0)
+
+    def pile(self, item, place="aurora"):
+        return next(row for row in self.statement["resources"] if (row["item"], row["place"]) == (item, place))
+
+    def notes(self, kind, **wanted):
+        return [row for row in self.statement["notes"] if row["kind"] == kind and all(row.get(key) == value for key, value in wanted.items())]
+
+    def answer(self, name):
+        return next(row for row in self.statement["verdicts"] if row["id"].startswith(name))
+
+    def verdict(self, name):
+        return next(row["verdict"] for row in self.flows["purposes"] if row["id"] == name)
+
+    def ends(self, unit="cr"):
+        sums = {}
+        for row in self.flows["ends"]:
+            if row["unit"] == unit:
+                sums[row["end"]] = sums.get(row["end"], 0) + int(row["amount"])
+        return sums
+
+
+class MinimumCases(Books):
+    def requires(self, number, text):
+        self.assertEqual(re.search(rf"^\| {number} \| .* \| (.*) \|$", section(804), re.M)[1], text)
+
+    def test_01_own_storage_sets_no_price(self):
+        self.requires(1, "Cash −100, stock +100, earnings 0. The 140 is shown apart")
+        self.close(begins(1000), buy("b", HOUR, "water", 10, 100), quotes=[quote("water", "bid", 14, 10, 7 * DAY)])
+        self.assertEqual([self.holds("cash"), self.holds("stock"), self.net()], [cr(1000 - 100), cr(100), 0])
+        self.assertEqual([row["proceeds"] for row in self.statement["values"] if row["item"] == "water"], [str(cr(140))])
+
+    def test_02_a_sale_with_a_fee(self):
+        self.requires(2, "Cash 60 − 2 = +58 if settled, revenue 60, cost of sales 40, fees 2, profit 60 − 40 − 2 = 18, stock left 60")
+        self.close(begins(1000), buy("b", HOUR, "water", 10, 100), sell("s", DAY, "water", 4, 60, line("fee", 2)))
+        self.assertEqual(self.holds("cash"), cr(1000 - 100 + 58))
+        self.assertEqual([self.earned(name) for name in ("sales", "cost-of-sales", "fees")] + [self.net(), self.holds("stock")], [cr(60), cr(40), cr(2), cr(18), cr(60)])
+
+    def test_03_one_bid_serves_one_place(self):
+        self.requires(3, "At most 10 × 2 = 20 cr across both. Ten units unmatched")
+        self.close(begins(1000), buy("a", HOUR, "ore", 10, 10), buy("b", HOUR, "ore", 10, 10, place="borealis"), quotes=[quote("ore", "bid", 2, 10, 7 * DAY)])
+        self.assertEqual([(row["proceeds"], row["unmatched"]) for row in self.statement["values"] if row["item"] == "ore"], [(str(cr(20)), "10")])
+
+    def test_04_up_and_down_stay_two_lines(self):
+        self.requires(4, "Net zero. Two open lines, 100 + 100 = 200 cr gross. No sale or repair is guessed")
+        self.close(begins(500), count("up", 2 * DAY, 600), count("down", 4 * DAY, 500))
+        self.assertEqual([self.net(), self.statement["performance"], self.change("unidentified")], [0, [], 0])
+        self.assertEqual(sorted((row["side"], row["amount"]) for row in self.notes("unidentified")), [("in", str(cr(100))), ("out", str(cr(100)))])
+
+    def test_05_a_package_is_owned_once(self):
+        self.requires(5, "The owner tracks one lot, the carrier tracks custody and exposure. It is owned once")
+        crates = goods("crate", 20)
+        self.close(begins(1000), buy("b", HOUR, "crate", 20, 40), begin("p", DAY, "parcel", "parcel-1", "aurora", crates, party="kestrel"))
+        self.assertEqual([self.pile("crate")["states"]["away"], self.holds("stock")], ["20", cr(40)])
+        carries = event("p", "begin", DAY, {"as": "custody", "goods": [crates], "exposed": str(cr(50))}, entity="kestrel", lot="parcel-1", place="hold", party="lantern")
+        self.close(begins(10, entity="kestrel"), carries, entity="kestrel", parties=[{"id": "kestrel", "kind": "self"}, {"id": "lantern", "kind": "independent"}])
+        self.assertEqual([[row["closing"] for row in self.statement["custody"]], self.holds("stock")], [["20"], 0])
+        self.assertEqual([row["amount"] for row in self.notes("exposure", side="at-most")], [str(cr(50))])
+
+    def test_06_a_late_receipt_that_comes_twice(self):
+        self.requires(6, "The issued view is kept, one correction is added, no cash moves twice")
+        late = event("b2", "buy", HOUR, {"goods": [goods("water", 10, 90)], "by": [CASH]}, known=9 * DAY, corrects="b", revision=2, place="aurora", party="vega")
+        week = {"fromMs": "0", "toMs": str(7 * DAY), "knownByMs": str(8 * DAY)}
+        self.close(begins(1000), buy("b", HOUR, "water", 10, 100), late, late, period={**week, "knownByMs": str(10 * DAY)}, prior=week)
+        row = next(row for row in self.statement["position"] if row["line"] == "cash")
+        self.assertEqual([row["prior"]["then"], row["prior"]["now"], row["closing"]], [str(cr(900)), str(cr(910)), str(cr(910))])
+        self.assertEqual([entry["id"] for entry in self.journal], ["start", "b", "b2"])
+
+    def test_07_a_job_outlives_its_assignment(self):
+        self.requires(7, "It stays restricted, with an accountable officer, until cancelled, finished or handed over in writing")
+        order = event("o", "begin", HOUR, {"as": "bid", "cash": [{"place": "treasury", "amount": str(cr("40.40"))}]}, lot="bid-1", place="aurora", purpose="guest-water", actor="pilot-1")
+        self.close(begins(1000), order, hours("gone", 2 * DAY, offline=1), purposes=[purpose("guest-water", "standing", "earn")])
+        self.assertEqual([self.holds("restricted"), self.holds("cash", "opening")], [cr("40.40"), cr(1000)])
+        work = next(row for row in self.flows["purposes"] if row["id"] == "guest-water")
+        self.assertEqual([(row["lot"], row["amount"]) for row in work["waiting"] if row["what"] == "restricted"], [("bid-1", str(cr("40.40")))])
+        self.assertEqual(work["authority"]["officer"], "pilot-2")
+
+    def test_08_a_quote_changes_no_earned_income(self):
+        self.requires(8, "Earnings 52 − 40 = +12 cr, surplus 52 − 56 = −4 cr. A new quote alone cannot change earned income")
+        for asks in ([], [quote("water", "ask", 14, 10, 7 * DAY)]):
+            self.close(begins(1000), buy("b", HOUR, "water", 4, 40), sell("s", DAY, "water", 4, 52), quotes=asks)
+            self.assertEqual(self.net(), cr(12))
+
+    def test_09_one_hauler_serves_one_plan(self):
+        self.requires(9, "Capacity counts once in the joint plan, or the shortage is named")
+        self.skipTest("Waits for the program of section 500 and a shape for the baseline, D14")
+
+    def test_10_a_tank_nobody_counted(self):
+        self.requires(10, "Availability is unknown. Never zero use, never full readiness")
+        self.close(begins(1000), buy("b", HOUR, "fuel", 5, 10), uses=[{"item": "fuel", "place": "aurora", "designation": "supply"}])
+        left = self.answer("in-stock:fuel")
+        self.assertEqual([left["low"], left["high"], left["firm"]], ["0", "5", False])
+
+    def test_11_units_without_a_cost(self):
+        self.requires(11, "Known cost 60 × 5 ÷ 10 = 30 cr, 2 unpriced units sold, profit \"at most\" ([303])")
+        gift = event("g", "gain", HOUR, {"how": "given", "goods": [goods("water", 4, None)]}, place="aurora", party="vega")
+        self.close(begins(1000), buy("b", HOUR, "water", 6, 60), gift, sell("s", DAY, "water", 5, 75, purpose="guest-water"), purposes=[purpose("guest-water", "standing", "earn")])
+        self.assertEqual([self.earned("cost-of-sales"), [row["amount"] for row in self.notes("unpriced", side="used")]], [cr(30), ["2"]])
+        self.assertEqual(self.verdict("guest-water"), "unknown")
+
+    def test_12_a_gap_explained_in_part(self):
+        self.requires(12, "62 cr of sales on day 2, 100 − 62 = 38 cr still open since day 2 ([203])")
+        proof = event("s", "earn", 2 * DAY, {"services": [{"as": "water"}], "by": [line("gap", 62, of="up", place="treasury")]}, known=5 * DAY, place="aurora", party="vega")
+        self.close(begins(500), count("up", 2 * DAY, 600), proof)
+        self.assertEqual([self.earned("services"), [(row["amount"], row["oldestMs"]) for row in self.notes("unidentified")]], [cr(62), [(str(cr(38)), str(2 * DAY))]])
+
+    def test_13_in_one_tick_arrivals_come_first(self):
+        self.requires(13, "Cost of sales 4 × 240 ÷ 20 = 48 cr ([205])")
+        self.close(begins(1000), buy("a", HOUR, "water", 10, 100), sell("before", DAY, "water", 4, 80), buy("then", DAY, "water", 10, 140))
+        self.assertEqual([self.earned("cost-of-sales"), self.holds("stock")], [cr(48), cr(240 - 48)])
+
+    def test_14_a_trip_without_prices(self):
+        self.requires(14, "Ore 30 cr, gas 20 cr ([304])")
+        ore, gas = goods("ore", 24, weight="24"), goods("gas", 16, weight="16")
+        self.close(begins(1000), buy("b", HOUR, "fuel", 5, 50), event("r", "begin", DAY, {"as": "run"}, lot="run-1", place="quarry"), fuel("f", DAY, 5, "run-1"),
+                   lands("y", 2 * DAY, "run-1", "foundry", ore, gas))
+        self.assertEqual([self.pile(item, "foundry")["cost"] for item in ("ore", "gas")], [str(cr(30)), str(cr(20))])
+
+    def test_15_idle_capacity(self):
+        self.requires(15, "40 cr into goods, 20 cr idle ([305])")
+        rent = event("r", "spend", DAY, {"by": [line("payable", 60, lot="rent-1")], "into": [{"to": "job-1", "as": "upkeep", "weight": "8"}, {"as": "idle", "weight": "4"}]}, party="yard")
+        made = event("y", "yield", 2 * DAY, {"used": [goods("ore", 8)], "goods": [goods("plate", 8)], "final": True}, lot="job-1")
+        self.close(begins(1000), buy("b", HOUR, "ore", 8, 16, place="foundry"), begin("j", DAY, "job", "job-1", "foundry", goods("ore", 8)), rent, made)
+        self.assertEqual([self.pile("plate", "foundry")["cost"], self.earned("idle-capacity")], [str(cr(16 + 40)), cr(20)])
+
+    def test_16_a_buy_order_filled_in_part(self):
+        self.requires(16, "18.18 cr paid, 2.02 cr back, 20.20 cr still set aside ([302])")
+        order = event("o", "begin", HOUR, {"as": "bid", "cash": [{"place": "treasury", "amount": str(cr("40.40"))}]}, lot="bid-1", place="aurora")
+        fill = event("f", "buy", DAY, {"goods": [goods("water", 2, 18)], "charges": [line("fee", "0.18")], "by": [line("escrow", "20.20")], "back": [cash("2.02")]}, lot="bid-1", party="vega")
+        self.close(begins(1000), order, fill)
+        self.assertEqual([self.holds("stock"), self.holds("restricted"), self.holds("cash")], [cr("18.18"), cr("20.20"), cr(1000) - cr("40.40") + cr("2.02")])
+
+    def test_17_a_loss_and_its_insurance(self):
+        self.requires(17, "Loss 80 + 30 = 110 cr and recovery 60 cr, on two lines ([309])")
+        bought = event("b", "buy", HOUR, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": str(cr(80))}], "goods": [goods("crate", 10, 30)], "by": [CASH]}, place="aurora", party="vega")
+        lost = event("l", "lose", DAY, {"cause": "raid", "plant": [{"lot": "ship-1"}], "goods": [goods("crate", 10)]}, place="aurora")
+        self.close(begins(1000), bought, lost, event("i", "collect", 2 * DAY, {"from": [{"as": "recovery"}], "to": [cash(60)]}, party="insurer"))
+        self.assertEqual([self.earned("casualties"), self.earned("recoveries")], [cr(80 + 30), cr(60)])
+
+    def test_18_sold_and_bought_back(self):
+        self.requires(18, "Sales 0, other cost 210 − 200 = 10 cr, stock 100 cr ([317])")
+        sold = [begins(1000), buy("a", HOUR, "plate", 10, 100), sell("s", DAY, "plate", 10, 200)]
+        self.close(*sold, event("b", "buy", 3 * DAY, {"goods": [goods("plate", 10, 210, of="s")], "by": [CASH]}, place="aurora", party="vega"))
+        want = [0, cr(210 - 200), cr(100)]
+        self.assertEqual([self.earned("sales"), self.earned("other-costs"), self.holds("stock")], want)
+        self.close(*sold, buy("b", 3 * DAY, "plate", 10, 210))
+        self.settles("D04", [self.earned("sales"), self.earned("other-costs"), self.holds("stock")], want)
+
+    def test_19_a_job_that_does_not_move(self):
+        self.requires(19, "Carry 25 cr, cost 70 − 25 = 45 cr ([318])")
+        rows = [begins(1000), buy("b", HOUR, "ore", 28, 70, place="foundry"), begin("j", DAY, "job", "job-1", "foundry", goods("ore", 28))]
+        self.close(*rows, days=10)
+        self.assertEqual([row["amount"] for row in self.notes("sits-still", unit="cr")], [str(cr(70))])
+        spent = event("w", "use", DAY, {"goods": [goods("ore", 18)], "from": {"lot": "job-1"}}, lot="job-1")
+        written = event("k", "close", 10 * DAY, {"to": {"place": "foundry"}, "into": [{"as": "waste"}]}, lot="job-1")
+        self.close(*rows, spent, written, days=10)
+        self.assertEqual([self.holds("stock"), self.earned("waste")], [cr(25), cr(70 - 25)])
+
+    def test_20_nobody_classified_the_buyer(self):
+        self.requires(20, "Sales 90 cr, party `unknown`, on its own line ([101])")
+        self.close(begins(1000), earn("s", DAY, 90, party="stranger-1"))
+        self.assertEqual([self.earned("services"), self.net()], [cr(90), cr(90)])
+        self.assertEqual([row["unknown"] for row in self.statement["performance"] if row["line"] == "services"], [str(cr(90))])
+
+    def test_21_a_cost_without_a_purpose(self):
+        self.requires(21, "97 cr by purpose, 11 cr under \"no purpose\", 97 + 11 = 108 ([108])")
+        self.close(begins(1000), spend("a", HOUR, "fuel", 97, purpose="guest-water"), spend("b", DAY, "upkeep", 11), purposes=[purpose("guest-water", "standing", "earn")])
+        self.assertEqual([(row["amount"], row["of"]) for row in self.notes("attribution", side="cost-with-a-purpose")], [(str(cr(97)), str(cr(97 + 11)))])
+        self.assertEqual({row["id"]: row["cost"] for row in self.statement["purposes"]}, {"guest-water": str(cr(97)), None: str(cr(11))})
+
+    def test_22_a_gap_that_turns_the_verdict(self):
+        self.requires(22, "The verdict could be −1 or +4, so the 5 cr are material and the report stays provisional ([805])")
+        self.skipTest("Waits for the program of section 500 and a shape for the baseline, D14")
+
+
+class Reports(Books):
+    def test_the_first_decision(self):
+        self.assertIn("**Profit is 52 − 40 = 12 cr.**", STANDARD)
+        self.says(801, "| 152 + 60 = 0 + 212 |", "| 200 + 52 = 40 + 212 |")
+        self.close(begins(100, goods("water", 10, 100, place="aurora")), earn("guests", DAY, 52), use("water", DAY, "water", 4, "supplies"))
+        self.assertEqual([self.holds("cash"), self.holds("stock"), self.pile("water")["closing"], self.net(), self.change("closing")], [cr(152), cr(60), "6", cr(12), cr(212)])
+        self.assertEqual(self.ends(), {"held": cr(212), "used": cr(40)})
+
+    def test_102_goods_in_the_locker_of_a_friend(self):
+        self.says(102, "20 plates that cost 30 cr", "Stock stays 30 cr: 0 free and 30 with others")
+        self.close(begins(1000), buy("b", HOUR, "plate", 20, 30), begin("p", DAY, "parcel", "locker-5", "aurora", goods("plate", 20), party="pilot-5"))
+        self.assertEqual([self.holds("stock"), self.pile("plate")["states"]["free"], self.pile("plate")["states"]["away"]], [cr(30), "0", "20"])
+
+    def test_105_what_a_receipt_was_for(self):
+        self.says(105, "Earned: 52. Income with support: 52 + 5 = 57. New money for the group: 100 − 15 = 85.")
+        rows = [event("start", "open", 0, {"balances": [line("cash", 15, place="wallet:pilot-1")]}), earn("guests", HOUR, 52),
+                event("bonus", "collect", HOUR, {"from": [{"as": "support"}], "to": [cash(5)]}, party="reserve"),
+                event("loan", "collect", HOUR, {"from": [{"as": "borrowed", "lot": "note-1"}], "to": [cash(20)]}, party="vega"),
+                event("own", "move", HOUR, {"cash": [{"place": "wallet:pilot-1", "amount": str(cr(15))}], "to": {"place": "treasury"}}, actor="pilot-1"),
+                event("found", "gap", HOUR, {"how": "found", "cash": [{"place": "treasury", "amount": str(cr(8))}]})]
+        self.close(*rows)
+        self.assertEqual([self.earned("services"), self.net(), sum(int(row["in"]) for row in self.statement["cash"])], [cr(52), cr(57), cr(85)])
+        self.assertEqual([self.holds("borrowings"), self.change("unidentified")], [cr(20), cr(8)])
+
+    def test_108_hours_that_nobody_recorded(self):
+        self.says(108, "| Not recorded | 20 |", "| Total | 240 |", "They are not idle time")
+        self.close(begins(1000), hours("h", 5 * DAY, work=150, travel=40, wait=20, idle=10), days=10)
+        row = next(row for row in self.statement["hours"] if row["pilot"] == "pilot-1")
+        self.assertEqual([int(row[key]) // HOUR for key in ("working", "travelling", "waiting", "idle", "notRecorded", "span")], [150, 40, 20, 10, 20, 240])
+
+    def test_202_the_knowledge_cutoff(self):
+        self.says(202, "| Booked on day 8 at 03:00 | Admitted | Yes, before the cutoff |", "| Had it been booked on day 9 | Admitted | No. It becomes a correction ([204]) |")
+        filled = 6 * DAY + 23 * HOUR
+        for booked, sales in ((7 * DAY + 3 * HOUR, 60), (8 * DAY + HOUR, 0)):
+            self.close(begins(1000), earn("fill", filled, 60, known=booked))
+            self.assertEqual(self.earned("services"), cr(sales))
+
+    def test_202_an_entry_without_a_time(self):
+        self.says(202, "An entry without an effective or an admitted time is not in the totals. List it with its amount. It does not stop the close.")
+        self.state(begins(1000), {**earn("undated", DAY, 7), "effectiveMs": None})
+        self.assertEqual([self.net(), [row["amount"] for row in self.notes("clock-missing")]], [0, [str(cr(7))]])
+        self.settles("D02", self.gaiap("flows", "journal", "policy").stderr, "")
+
+    def test_204_a_receipt_for_a_closed_week(self):
+        self.says(204, "This week shows −3 cr as a correction. The old week now reads 12 as known then and 12 − 3 = 9 as known now.")
+        periods = [{"fromMs": str(first * DAY), "toMs": str((first + 7) * DAY), "knownByMs": str((first + 8) * DAY)} for first in (0, 7)]
+        self.close(begins(1000), earn("s", DAY, 12), spend("late", 2 * DAY, "fuel", 3, known=9 * DAY), prior=periods[0], period=periods[1])
+        prior = self.statement["result"]["prior"]
+        self.assertEqual([self.change("corrections"), self.net(), prior["then"]["net"], prior["now"]["net"]], [-cr(3), 0, str(cr(12)), str(cr(9))])
+
+    def test_206_what_is_too_old(self):
+        self.says(206, "Its age is 24 − 12 = 12 hours, so it counts. A price from day 5 at 24:00 is 48 hours old, so it is stale.")
+        counted = event("c", "count", 6 * DAY + 12 * HOUR, {"goods": [goods("water", 5)]}, place="aurora")
+        self.close(begins(1000), buy("b", HOUR, "water", 5, 50), counted, quotes=[quote("water", "bid", 9, 5, 5 * DAY)])
+        tank = next(row for row in self.statement["counts"] if row["unit"] == "item:water")
+        bid = next(row for row in self.statement["values"] if row["item"] == "water")["bids"][0]
+        self.assertEqual([tank["ageMs"], tank["state"], bid["ageMs"], bid["stale"]], [str(12 * HOUR), "agrees", str(48 * HOUR), True])
+
+    def test_316_the_most_that_promises_could_cost(self):
+        self.says(316, "| Together: 110 + 220 + 500 | 830 |")
+        package = [event(f"p{most}", "begin", DAY, {"as": "custody", "goods": [goods("glass", 5)], "exposed": str(cr(most))}, lot=f"package-{most}", place="hold", party="vega") for most in (110, 220, 500)]
+        self.close(begins(1000), *package)
+        self.assertEqual([sum(int(row["amount"]) for row in self.notes("exposure", side="at-most")), self.net(), self.holds("provisions")], [cr(830), 0, 0])
+
+    def test_602_what_repeats(self):
+        self.says(602, "| Ships lost | 40, 0, 35 | 50 | Repeats: 2 of 3 |", "| Insurance received | 0, 0, 30 | 25 | One-time: 1 of 3 |")
+        rows, week = [begins(1000, goods("crate", 125, 125, place="aurora"))], 7 * DAY
+        for number, units in enumerate((40, 0, 35, 50)):
+            rows += [event(f"l{number}", "lose", number * week + DAY, {"cause": "raid", "goods": [goods("crate", units)]}, place="aurora")] if units else []
+        for number, amount in ((2, 30), (3, 25)):
+            rows.append(event(f"i{number}", "collect", number * week + 2 * DAY, {"from": [{"as": "recovery"}], "to": [cash(amount)]}, party="insurer"))
+        self.close(*rows, period={"fromMs": str(3 * week), "toMs": str(4 * week), "knownByMs": str(4 * week + DAY)})
+        lines = {row["line"]: (row["amount"], row["repeats"]) for row in self.statement["performance"]}
+        self.assertEqual(lines, {"casualties": (str(cr(50)), True), "recoveries": (str(cr(25)), False)})
+
+    def test_602_three_answers(self):
+        self.says(602, "it is 12 − 5 = 7 cr", "it is 12 − 20 + 6 = −2 cr. The three answers are yes, yes, no.")
+        grant = event("g", "collect", DAY, {"from": [{"as": "grant"}], "to": [cash(5)]}, party="reserve")
+        self.close(begins(1000), buy("b", HOUR, "plate", 4, 6), sell("s", DAY, "plate", 4, 20, party="pilot-5"), grant, spend("f", DAY, "fuel", 7))
+        self.assertEqual([self.net(), self.net("repeatable"), self.net("withoutFriends")], [cr(12), cr(7), -cr(2)])
+        self.assertEqual([self.answer(name)["answer"] for name in ("earned", "repeats", "without-friends")], ["yes", "yes", "no"])
+
+    def test_604_changes_in_net_assets(self):
+        self.says(604, "| Closing: 200 + 12 − 3 − 2 | 207 |")
+        periods = [{"fromMs": str(first * DAY), "toMs": str((first + 7) * DAY), "knownByMs": str((first + 8) * DAY)} for first in (0, 7)]
+        gone = event("gone", "gap", 10 * DAY, {"how": "missing", "cash": [{"place": "treasury", "amount": str(cr(2))}]})
+        self.close(begins(100, goods("water", 10, 100, place="aurora")), spend("late", DAY, "fuel", 3, known=9 * DAY), earn("guests", 9 * DAY, 52), use("water", 9 * DAY, "water", 4, "supplies"), gone,
+                   prior=periods[0], period=periods[1])
+        names = ("opening", "contributed", "distributed", "result", "corrections", "unidentified", "closing")
+        self.assertEqual([self.change(name) for name in names], [cr(200), 0, 0, cr(12), -cr(3), -cr(2), cr(207)])
+
+    def test_606_sixteen_lists(self):
+        self.says(606, "A list with nothing in it says \"none\", so that a reader can tell empty from forgotten.")
+        self.close(begins(1000))
+        lists = re.findall(r"^\| ([A-Z][a-z ]+) \| .* \| \[", section(606), re.M)
+        self.assertEqual([row["about"] for row in self.statement["lists"]], [name.lower().replace(" ", "-") for name in lists])
+        self.assertEqual({row["about"]: row["says"] for row in self.statement["lists"]}["withheld"], "none")
+
+    def test_607_where_everything_went(self):
+        self.says(607, "300 + 60 + 5 = 365. Ended: 40 + 57 + 11 = 108. Held: 365 − 108 = 257.", "| 42 + 35 + 20 + 11 = 108 | 60 + 5 = 65 cr | 19 | |")
+        stock = [goods("water", 4, 40, place="aurora"), goods("fuel", 55, 55, place="aurora"), goods("ore", 11, 11, place="aurora")]
+        rows = [begins(300 - 40 - 55 - 11, *stock), sell("s", DAY, "water", 4, 60, line("fee", 2), purpose="guest-water"),
+                use("f1", 2 * DAY, "fuel", 35, "fuel", purpose="borealis-run"), use("f2", 3 * DAY, "fuel", 20, "fuel", purpose="quarry-watch"),
+                event("x", "lose", 4 * DAY, {"cause": "decay", "goods": [goods("ore", 11)]}, place="aurora"),
+                event("g", "collect", 4 * DAY, {"from": [{"as": "support"}], "to": [cash(5)]}, party="reserve"),
+                result("guest-water", DAY, "guests", 4), result("borealis-run", 2 * DAY, "crates", 20), result("quarry-watch", 3 * DAY, "days", 3),
+                *(hours(f"h{name}", 5 * DAY, purpose=name, work=amount) for name, amount in (("guest-water", 2), ("borealis-run", 5), ("quarry-watch", 12)))]
+        self.close(*rows, purposes=[purpose("guest-water", "standing", "earn", guests=4), purpose("borealis-run", "order", "move", crates=20), purpose("quarry-watch", "standing", "defend", days=7)])
+        self.assertEqual(self.ends(), {"held": cr(257), "sold": cr(40), "used": cr(57), "lost": cr(11)})
+        self.assertEqual({row["id"]: (row["cost"], row["revenue"]) for row in self.statement["purposes"]},
+                         {"guest-water": (str(cr(42)), str(cr(60))), "borealis-run": (str(cr(35)), "0"), "quarry-watch": (str(cr(20)), "0"), None: (str(cr(11)), str(cr(5)))})
+        self.assertEqual([self.verdict(name) for name in ("guest-water", "borealis-run", "quarry-watch", "unassigned")], ["pays", "serves", "costs", "unknown"])
+        self.assertEqual(sum(int(row["fullMs"]) for row in self.flows["purposes"]), 19 * HOUR)
+        self.assertEqual({(row["purpose"], row["amount"]) for row in self.flows["findings"]}, {("quarry-watch", str(cr(20))), (None, str(cr(11)))})
+
+    def order(self, left, hold):
+        water = (20 + left) // 10
+        rows = [begins(1000), buy("b", HOUR, "water", water, 20 + left), buy("fuel", HOUR, "fuel", 25, 25), hold(goods("water", water - 2)),
+                sell("s", DAY, "water", 2, 30, purpose="water-order"), use("f", 2 * DAY, "fuel", 25, "fuel", purpose="water-order")]
+        self.close(*rows, purposes=[purpose("water-order", "order", "earn")])
+        return self.verdict("water-order")
+
+    def test_607_an_order_that_can_still_pay(self):
+        self.says(607, "20 × (30 − 20) ÷ 20 = 10 cr, and the verdict is `costs`", "That covers the 15, so it is `unfinished`")
+        job = lambda stock: begin("o", 3 * HOUR, "job", "job-1", "aurora", stock, purpose="water-order")
+        self.assertEqual([self.order(left, job) for left in (40, 20)], ["unfinished", "costs"])
+
+    def test_607_goods_set_aside_count_as_held(self):
+        self.says(607, "jobs, trips, shipments, assets under construction and goods set aside for it")
+        aside = lambda stock: begin("o", 3 * HOUR, "reserve", "aside-1", "aurora", stock, purpose="water-order")
+        self.settles("D08", [self.order(left, aside) for left in (40, 20)], ["unfinished", "costs"])
+
+    def shop(self, party, *bids):
+        self.close(begins(1000), buy("b", HOUR, "water", 4, 40), sell("s", DAY, "water", 4, 60, party=party, purpose="guest-water"), count("c", 7 * DAY, 1000 - 40 + 60),
+                   purposes=[purpose("guest-water", "standing", "earn")], quotes=[quote("water", "bid", bid, 4, DAY) for bid in bids])
+        return self.verdict("guest-water")
+
+    def test_607_a_friends_price(self):
+        self.says(607, "at Vega's price it is 35 − 40 = −5 cr. The verdict is `unknown`. If Vega had bid 45 cr, 45 − 40 = +5 cr would still pay.")
+        self.assertEqual([self.shop("pilot-5", "8.75"), self.shop("pilot-5", "11.25"), self.shop("vega")], ["unknown", "pays", "pays"])
+
+    def test_607_a_friends_price_beside_no_other(self):
+        self.says(607, "or at nothing where there is none")
+        got = self.shop("pilot-5")
+        self.shop("pilot-5", "8.75")
+        self.settles("D10", [got, self.answer("pays:purpose:guest-water")["firm"]], ["unknown", False])
+
+    def test_607_an_unknown_buyer_is_at_worst_a_friend(self):
+        self.says(607, "a sale to a related or unknown party above the independent price")
+        self.says(805, "| Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [607] (10) tests its price | It is independent |")
+        got = [self.shop("stranger-1", "8.75"), self.shop("stranger-1", "11.25"), self.shop("stranger-1")]
+        self.settles("D23", [*got, self.answer("earned")["low"], self.answer("without-friends")["low"]], ["unknown", "pays", "unknown", str(cr(20)), "0"])
+
+    def mine(self, *waste):
+        rows = [begins(1000), buy("b", HOUR, "fuel", 9, 90), event("r", "begin", 2 * HOUR, {"as": "run"}, lot="run-1", place="quarry", purpose="mining"),
+                fuel("f", 3 * HOUR, 5, "run-1", purpose="mining"), *waste, lands("y", 4 * HOUR, "run-1", "aurora", goods("ore", 25), purpose="mining"),
+                sell("s", DAY, "ore", 25, 80, purpose="ore-sales")]
+        self.close(*rows, purposes=[purpose("mining", "standing", "make"), purpose("ore-sales", "standing", "earn")])
+        return [self.verdict("mining"), self.verdict("ore-sales")]
+
+    def test_607_a_mine_feeds_a_shop(self):
+        self.says(607, "its verdict is `feeds`: judge the purposes it fed")
+        self.assertEqual(self.mine(), ["feeds", "pays"])
+
+    def test_607_a_mine_that_wastes_does_not_only_feed(self):
+        self.says(607, "all its cost went on with its goods")
+        self.settles("D09", self.mine(use("w", 3 * HOUR, "fuel", 4, "waste", purpose="mining")), ["unknown", "pays"])
+
+    def test_607_work_without_a_goal(self):
+        self.says(607, "Without one, print the results and answer `unknown`")
+        self.close(begins(1000), buy("b", HOUR, "ore", 10, 40, place="foundry"), begin("j", DAY, "job", "job-1", "foundry", goods("ore", 10), purpose="spare-parts"), purposes=[purpose("spare-parts", "order", "make")])
+        self.settles("D07", self.verdict("spare-parts"), "unknown")
+
+    def test_607_hours_without_a_sale(self):
+        self.says(607, "One that used only hours is not.")
+        self.close(begins(1000), hours("h", 5 * DAY, purpose="shop", work=40), purposes=[purpose("shop", "standing", "earn")])
+        self.settles("D11", [self.verdict("shop"), len(self.flows["findings"])], ["costs", 1])
+
+    def test_607_small_leaks_share_a_row(self):
+        self.says(607, "Leaks below the limit of [805] may stand in one row, with their number and sum.")
+        self.close(begins(1000), *(spend(f"g{day}", day * DAY, "upkeep", "0.80") for day in (1, 2, 3)), materiality=str(cr(3)))
+        self.settles("D12", [(row["kind"], row["amount"], row["count"]) for row in self.flows["findings"]], [("no-purpose", str(cr("2.40")), "3")])
+
+    def test_609_one_page_for_one_pilot(self):
+        self.says(609, "| **Result:** 75 + 30 − 20 − 1 | 84 | |", "| **Closing:** 230 + 84 − 2 | 312 | |", "| Status | `closed`.")
+        who = {"entity": "pilot-1", "party": "aurora-exchange"}
+        rows = [begins(150, goods("fuel", 40, 80, place="tank"), entity="pilot-1"), event("trip", "begin", HOUR, {"as": "run"}, lot="run-1", place="quarry", entity="pilot-1"),
+                event("burn", "use", HOUR, {"goods": [goods("fuel", 10)], "from": {"place": "tank"}, "into": [{"to": "run-1", "as": "fuel"}]}, entity="pilot-1"),
+                event("cover", "begin", HOUR, {"as": "prepaid", "cash": [{"place": "treasury", "amount": str(cr(7))}], "life": {"in": "days", "units": "7"}}, lot="policy-1", **{**who, "party": "insurer"}),
+                lands("ore", 3 * HOUR, "run-1", "aurora", goods("ore", 20), entity="pilot-1"), sell("s", 4 * HOUR, "ore", 15, 75, **who),
+                sell("mission", 5 * HOUR, "ore", 5, 30, **who), buy("tank", 6 * HOUR, "fuel", 10, 25, **{**who, "place": "tank"}),
+                event("day", "wear", DAY, {"units": "1", "into": [{"as": "premium"}]}, lot="policy-1", entity="pilot-1"),
+                event("end", "count", DAY, {"cash": [{"place": "treasury", "amount": str(cr(221))}], "goods": [goods("fuel", 40, place="tank")]}, entity="pilot-1")]
+        self.close(*rows, entity="pilot-1", days=1, materiality=str(cr("2.30")), parties=[{"id": "pilot-1", "kind": "self"}, {"id": "aurora-exchange", "kind": "autonomous"}, {"id": "insurer", "kind": "autonomous"}])
+        self.assertEqual([self.change(name) for name in ("opening", "result", "unidentified", "closing")], [cr(230), cr(84), -cr(2), cr(312)])
+        self.assertEqual([self.holds("cash"), self.holds("stock"), self.holds("advances"), self.statement["status"]], [cr(221), cr(85), cr(6), "closed"])
+
+    def test_805_many_small_gaps(self):
+        self.says(805, "Three gaps of 0.80 cr on one line are 3 × 0.80 = 2.40 cr. Each is small. Together they are material.")
+        for gaps, status in ((2, "closed"), (3, "provisional")):
+            found = [event(f"g{day}", "gap", day * DAY, {"how": "found", "cash": [{"place": "treasury", "amount": str(cr("0.80"))}]}) for day in range(1, gaps + 1)]
+            self.close(begins(188), earn("s", DAY, 12), *found, event("c", "count", 7 * DAY, {"cash": [{"place": "treasury", "amount": str(cr(200) + gaps * cr("0.80"))}]}), materiality=str(cr(2)))
+            self.assertEqual(self.statement["status"], status)
+
+    def test_806_the_lowest_cash(self):
+        self.says(806, "| Lowest, on day 5 | 4 |", "| Closing | 152 |")
+        self.close(begins(100), spend("p", 4 * DAY + HOUR, "upkeep", 96), earn("s", 5 * DAY + HOUR, 148))
+        lowest = self.statement["liquidity"]["lowest"]
+        self.assertEqual([self.holds("cash"), lowest["amount"], int(lowest["atMs"]) // DAY + 1], [cr(152), str(cr(4)), 5])
+
+    def test_806_periods_that_do_not_touch(self):
+        self.says(806, "Periods touch each other and leave no gap. A change of length is a change of a choice ([803]).")
+        week, said = {"fromMs": str(7 * DAY), "toMs": str(14 * DAY), "knownByMs": str(15 * DAY)}, []
+        for first, last in ((0, 7), (0, 5), (4, 7)):
+            self.close(begins(1000), buy("b", 8 * DAY, "water", 1, 10), period=week, prior={"fromMs": str(first * DAY), "toMs": str(last * DAY), "knownByMs": str((last + 1) * DAY)})
+            said.append([(row["kind"], row["side"]) for row in self.statement["notes"]] + [row["reason"] for row in self.statement["reasons"]])
+        self.settles("D06", [said[0] != other for other in said[1:]], [True, True])
+
+
+    def test_1003_what_is_left_to_spend(self):
+        self.says(1003, "Remaining: 100 − 30 − 45 = 25 cr. Paid 40 cr of what was charged, so 45 − 40 = 5 cr are owed.")
+        accepted = event("c", "begin", HOUR, {"as": "contract", "committed": str(cr(30))}, lot="crane-1", party="vega", purpose="second-tank")
+        billed = event("b", "spend", DAY, {"by": [line("payable", 45, lot="bill-1")], "into": [line("upkeep", 45)]}, party="vega", purpose="second-tank")
+        paid = event("p", "pay", 2 * DAY, {"from": [CASH], "to": [line("payable", 40, lot="bill-1")]}, party="vega")
+        self.close(begins(1000), accepted, billed, paid, purposes=[purpose("second-tank", "project", "build")])
+        limits = next(row for row in self.flows["purposes"] if row["id"] == "second-tank")["authority"]
+        self.assertEqual([limits[key] for key in ("ceiling", "committed", "charged", "remaining")], [str(cr(amount)) for amount in (100, 30, 45, 25)])
+        self.assertEqual(self.holds("payables"), cr(5))
+
+
+if __name__ == "__main__":
+    PROGRAM = str(Path(sys.argv.pop(1)).resolve())
+    unittest.main(verbosity=2)

@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 157 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 34 |
+| settled | The text decides, and nothing else is missing | 162 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 33 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 39 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
@@ -120,6 +120,7 @@ flowchart LR
 | R62 | How many entries of a short journal must a verifier see? | Verifier | Drawn without repeats: 19 of 20, 45 of 100, never more than 59 | [1107] | settled |
 | R63 | Summing like events can hide their order | Implementer | Only if nothing else touched those cells in between | [201] | settled, needs code |
 | R64 | A trip brings credits, and goods of which some have no price | Implementer | The goods without a price take no cost and are unpriced | [304] | settled |
+| R65 | Is a sale to somebody unknown worse than one to a known friend? | Everybody who trades on an exchange | At its worst an unknown party is a friend, never less. At the independent price its deals count | [101], [607], [805] | settled, needs code |
 
 ## The game does it, the standard did not
 
@@ -210,6 +211,7 @@ flowchart LR
 | C41 | The other side shows the deal and hides the amount | Partners | "Not shown" is an answer of its own. It never counts as agreed | [1108] | settled |
 | C42 | The report leaves out sales that the public files show | Buyer of shares | The least that was left out is printed | [1106] | settled, needs a format |
 | C43 | Forty hours of work and no sale are called "quiet" | Leader | Whatever used hours is not quiet. It is a leak | [607] | settled, needs code |
+| C44 | The exchange is named as the buyer, so nobody looks unknown | Reader | An exchange is a place. Without a name the other side is unknown | [317] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -302,20 +304,20 @@ The text decides. Each row is a change for the owner of the program, the page or
 
 | Id | Where | The text says | The program or page says | Section | Status |
 |---|---|---|---|---|---|
-| D01 | A party nobody classified, `ledger` | `unknown` | `independent`, and `unknown` is not a kind. `close` has its own way around it | [101] | settled, needs code |
-| D02 | An event without a time, `book` | Listed and left out of the totals | The whole file is refused | [202] | settled, needs code |
+| D01 | A party nobody classified, `ledger` | `unknown` | The shared policy reader answers `independent`. `close` and `flow` ask their own table and say `unknown` | [101] | settled, needs code |
+| D02 | An entry without a time, `flow` | Listed and left out of the totals | `book` and `close` do so. `flow` refuses the whole journal | [202] | settled, needs code |
 | D03 | A failing sum, `close` | Do not issue the report | `provisional`, with the reason | [801] | settled, needs code |
 | D04 | A round trip nobody named, `close` | No sale. The difference in price is another cost | A note, and the sale stays with its profit. Right only if the repurchase names the sale | [317] | settled, needs code |
-| D05 | The result without friends, `close` | Three answers | Two. This one is missing | [602] | settled, needs code |
+| D05 | The result without friends, `close` | Three answers | All three, since 87d3d5a | [602] | settled |
 | D06 | A hole between two periods, or another length, `close` | A change of a choice, shown | Nothing is said | [806], [803] | settled, needs code |
-| D07 | A running order without a goal, `flow` | `unknown` | `unfinished` while it holds something | [607] | settled, needs code |
-| D08 | What a purpose holds, `flow` | The cost of everything in its open lots | Goods set aside for it do not count, so an order that could still pay gets `costs`. The printed `capital` is 0 while a job holds 40 cr | [607] | settled, needs code |
-| D09 | A supplier that wastes part of its cost, `flow` | Not `feeds`: some of its cost did not go on with its goods | `feeds` | [607] | settled, needs code |
-| D10 | A margin on a friend's price, `flow` and `close` | "At most", so `unknown` | `pays`, and a firm "yes" | [607], [403] | settled, needs code |
+| D07 | A running order without a goal, `flow` | `unknown` | The same, since d3f7932 | [607] | settled |
+| D08 | What a purpose holds, `flow` | The cost of everything in its open lots | Right for a job. Goods set aside for it do not count, so an order that could still pay gets `costs` | [607] | settled, needs code |
+| D09 | A supplier that wastes part of its cost, `flow` | Not `feeds`: some of its cost did not go on with its goods | The same, since d3f7932 | [607] | settled |
+| D10 | A margin on a friend's price, `flow` and `close` | "At most", so `unknown` | `flow` is right where an independent price exists and says `pays` where there is none. `close` gives a firm "yes" in both cases | [607], [403] | settled, needs code |
 | D11 | Hours of work and no sale, `flow` | `costs`, and a leak | `quiet`, and no leak | [607] | settled, needs code |
-| D12 | Small leaks, `flow` | One row with their number and sum | Left out when their sum is below the limit, when fewer than 5 % of the hours lack a purpose, or when work without a result began in the second half of the period | [607] | settled, needs code |
-| D13 | The lists of the notes, `close` | Sixteen | None yet for equipment, joint work, and what is withheld | [606] | settled, needs code |
-| D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, when a goal was set, what a pilot may keep, refund rules, a baseline with nine inputs | None of these fields, and `baseline` has no shape. `close` reads `limits` already | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
+| D12 | Small leaks, `flow` | One row with their number and sum | The same, since d3f7932 | [607] | settled |
+| D13 | The lists of the notes, `close` | Sixteen | All sixteen, since 58804d1. Each also names what the books do not keep | [606] | settled |
+| D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, when a goal was set, what a pilot may keep, refund rules, a baseline with nine inputs | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
 | D15 | `replacement` in `gaiap-statement/1` | Surplus with and without support, lowest cash, exposure, cycles left | One surplus | [504], [507], [508] | settled, needs a format |
 | D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, when the books were read | No place for them. `close` prints some of them already | [606], [608], [801], [806], [1009] | settled, needs a format |
 | D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | Seven ends and neither verdict. `flow` already writes them | [607] | settled, needs a format |
@@ -324,6 +326,8 @@ The text decides. Each row is a change for the owner of the program, the page or
 | D20 | `access` in `docs/activities.md` | A right that the other side can end is a cost | It records the condition and still makes an asset | [313] | settled, needs code |
 | D21 | The ship in `docs/fleet.md` | No wear without a rule others can check | It wears over an estimated number of jumps | [307] | settled, needs code |
 | D22 | `docs/reporting.md`, `MODEL.md` | Seven statements | Six schedules | [600] | settled, needs code |
+| D23 | A buyer nobody classified, `flow` and `close` | At worst a friend: out of the third answer of [602], and counted at the independent price | Out of every answer, also at the market price. So naming nobody is worse than naming a friend | [805], [607] | settled, needs code |
+| D24 | The exchange in `examples/ecdysis/reference/policy.py` | A place. The other side is unknown until a record names it | A party of the kind `autonomous`, so every nameless buyer counts as run by the game | [317], [101] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

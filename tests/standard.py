@@ -850,10 +850,11 @@ class Examples(Text):
                  f"With {held // 2} cr of goods left it would bring {held // 2} × ({sold} − {cost}) ÷ {cost} = {brings[1]} cr, and the verdict is costs.")
 
     def test_607_a_price_of_a_friend(self):
-        cost, friend, stranger = 40, 60, 35
-        self.assertTrue(friend >= cost > stranger)
-        self.has("607", f"Water that cost {cost} cr goes to a friend for {friend} cr. Strangers bid {stranger} cr for it. {friend} − {cost} = {up(friend - cost)} cr "
-                 f'is "at most", because at a stranger\'s price it is {stranger} − {cost} = {up(stranger - cost)} cr. The verdict is unknown.')
+        cost, friend, bid, better = 40, 60, 35, 45
+        self.assertTrue(friend >= better >= cost > bid)
+        self.has("607", f"Water that cost {cost} cr goes to a friend for {friend} cr. Vega bids {bid} cr for it. {friend} − {cost} = {up(friend - cost)} cr "
+                 f'is "at most", because at Vega\'s price it is {bid} − {cost} = {up(bid - cost)} cr. The verdict is unknown. '
+                 f"If Vega had bid {better} cr, {better} − {cost} = {up(better - cost)} cr would still pay.")
 
     def test_607_every_cost_line_has_one_end(self):
         ends = next(rows for head, rows in tables(self.rules["607"]) if head[0] == "End")
