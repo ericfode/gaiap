@@ -1,5 +1,5 @@
 use crate::exchange::{Entry, Journal, Leg, alias, decimal, require};
-use crate::json::{J, R, obj, s};
+use wire::{J, R, obj, s};
 use std::collections::BTreeMap;
 
 struct Terms {

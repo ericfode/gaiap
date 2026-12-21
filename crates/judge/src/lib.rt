@@ -1,0 +1,7 @@
+#[total]
+pub fn within(low: u64, value: u64, high: u64) -> bool
+    ensures { result ≡ true → low ≤ value }
+    ensures { result ≡ true → value ≤ high }
+{
+    low <= value && value <= high
+}

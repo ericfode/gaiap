@@ -1,0 +1,190 @@
+use wire::{J, R, parse};
+use crate::model::{require, valid};
+use crate::read::natural;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Period {
+    pub from: u64,
+    pub to: u64,
+    pub known: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pools {
+    Place,
+    Entity,
+}
+
+#[derive(Debug, Clone)]
+pub struct Goal {
+    pub metric: String,
+    pub amount: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Purpose {
+    pub id: String,
+    pub parent: Option<String>,
+    pub title: String,
+    pub kind: String,
+    pub goals: Vec<Goal>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Place {
+    pub id: String,
+    pub parent: Option<String>,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Party {
+    pub id: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Quote {
+    pub item: String,
+    pub place: String,
+    pub side: String,
+    pub price: u64,
+    pub depth: Option<u64>,
+    pub at: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Use {
+    pub item: String,
+    pub place: Option<String>,
+    pub designation: String,
+}
+
+pub struct Policy {
+    pub entity: String,
+    pub period: Period,
+    pub prior: Option<Period>,
+    pub pools: Pools,
+    pub materiality: u64,
+    pub purposes: Vec<Purpose>,
+    pub places: Vec<Place>,
+    pub parties: Vec<Party>,
+    pub uses: Vec<Use>,
+    pub quotes: Vec<Quote>,
+    pub baseline: J,
+    pub public: J,
+}
+
+pub const KINDS: [&str; 8] = ["earn", "make", "move", "build", "defend", "serve", "explore", "support"];
+pub const PARTIES: [&str; 6] = ["self", "member", "related", "independent", "autonomous", "authority"];
+
+pub fn read(text: &str) -> R<Policy> {
+    let row = parse(text)?;
+    row.only(&["format", "entity", "period", "prior", "pools", "materiality", "purposes", "places", "parties", "uses",
+        "quotes", "baseline", "public"])?;
+    require(row.at("format")?.text()? == "gaiap-policy/1", "Unknown policy version")?;
+    let mut purposes = Vec::new();
+    for p in list(&row, "purposes")? {
+        p.only(&["id", "parent", "title", "kind", "goals"])?;
+        let mut goals = Vec::new();
+        for g in list(p, "goals")? {
+            g.only(&["metric", "amount"])?;
+            goals.push(Goal { metric: word(g, "metric")?, amount: natural(g.at("amount")?)? });
+        }
+        let kind = word(p, "kind")?;
+        require(KINDS.contains(&kind.as_str()), "Unknown purpose kind")?;
+        purposes.push(Purpose { id: word(p, "id")?, parent: maybe(p, "parent")?, title: p.at("title")?.text()?.to_string(),
+            kind, goals });
+    }
+    let mut places = Vec::new();
+    for p in list(&row, "places")? {
+        p.only(&["id", "parent", "kind"])?;
+        places.push(Place { id: word(p, "id")?, parent: maybe(p, "parent")?, kind: word(p, "kind")? });
+    }
+    let mut parties = Vec::new();
+    for p in list(&row, "parties")? {
+        p.only(&["id", "kind"])?;
+        let kind = word(p, "kind")?;
+        require(PARTIES.contains(&kind.as_str()), "Unknown party kind")?;
+        parties.push(Party { id: word(p, "id")?, kind });
+    }
+    let mut uses = Vec::new();
+    for u in list(&row, "uses")? {
+        u.only(&["item", "place", "designation"])?;
+        uses.push(Use { item: word(u, "item")?, place: maybe(u, "place")?, designation: word(u, "designation")? });
+    }
+    let mut quotes = Vec::new();
+    for q in list(&row, "quotes")? {
+        q.only(&["item", "place", "side", "price", "depth", "atMs"])?;
+        let depth = match q.get("depth") { Some(v) if !v.is_null() => Some(natural(v)?), _ => None };
+        quotes.push(Quote { item: word(q, "item")?, place: word(q, "place")?, side: word(q, "side")?,
+            price: natural(q.at("price")?)?, depth, at: natural(q.at("atMs")?)? });
+    }
+    let pools = match row.get("pools") {
+        None => Pools::Place,
+        Some(v) => match v.text()? {
+            "place" => Pools::Place,
+            "entity" => Pools::Entity,
+            _ => return Err("Unknown pool scope".to_string()),
+        }
+    };
+    let prior = match row.get("prior") { Some(v) if !v.is_null() => Some(period(v)?), _ => None };
+    let materiality = match row.get("materiality") { Some(v) => natural(v)?, None => 0 };
+    let policy = Policy { entity: word(&row, "entity")?, period: period(row.at("period")?)?, prior, pools, materiality,
+        purposes, places, parties, uses, quotes,
+        baseline: row.get("baseline").cloned().unwrap_or(J::Null), public: row.get("public").cloned().unwrap_or(J::Null) };
+    policy.acyclic()?;
+    Ok(policy)
+}
+
+pub fn period(v: &J) -> R<Period> {
+    v.only(&["fromMs", "toMs", "knownByMs"])?;
+    let p = Period { from: natural(v.at("fromMs")?)?, to: natural(v.at("toMs")?)?, known: natural(v.at("knownByMs")?)? };
+    require(p.from <= p.to && p.to <= p.known, "Impossible period")?;
+    Ok(p)
+}
+
+fn list<'a>(row: &'a J, key: &str) -> R<&'a [J]> {
+    match row.get(key) { None => Ok(&[]), Some(v) => v.list() }
+}
+
+fn word(row: &J, key: &str) -> R<String> {
+    let text = row.at(key)?.text()?;
+    require(valid(text), "Invalid public identifier")?;
+    Ok(text.to_string())
+}
+
+fn maybe(row: &J, key: &str) -> R<Option<String>> {
+    match row.get(key) { Some(v) if !v.is_null() => Ok(Some(word(row, key)?)), _ => Ok(None) }
+}
+
+impl Policy {
+    pub fn purpose(&self, id: &str) -> Option<&Purpose> { self.purposes.iter().find(|p| p.id == id) }
+
+    pub fn party(&self, id: &str) -> &str {
+        for p in &self.parties { if p.id == id { return p.kind.as_str(); } }
+        "independent"
+    }
+
+    pub fn inside(&self, party: &str) -> bool {
+        let kind = self.party(party);
+        kind == "self" || kind == "member"
+    }
+
+    fn acyclic(&self) -> R<()> {
+        for start in &self.purposes {
+            let mut at = start.parent.clone();
+            for _ in 0..self.purposes.len() + 1 {
+                match at {
+                    None => break,
+                    Some(id) => {
+                        require(id != start.id, "A purpose cannot contain itself")?;
+                        let next = self.purpose(&id).ok_or_else(|| format!("Unknown parent purpose {id}"))?;
+                        at = next.parent.clone();
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}

@@ -1,5 +1,5 @@
 use crate::exchange::{alias, require};
-use crate::json::{J, R, obj, n, s};
+use wire::{J, R, obj, n, s};
 use crate::witness::{count_matches, funded, gross, increase};
 
 pub fn evaluate(x: &J) -> R<J> {

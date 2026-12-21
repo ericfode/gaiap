@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 pub type R<T> = Result<T, String>;
 
 #[derive(Debug, Clone)]
@@ -16,6 +18,10 @@ pub fn obj(fields: Vec<(&str, J)>) -> J {
         pairs.push((key.to_string(), value));
     }
     J::Obj(pairs)
+}
+
+pub fn file(path: &str) -> R<String> {
+    std::fs::read_to_string(path).map_err(|_| format!("Cannot read {path}"))
 }
 
 pub fn s(text: &str) -> J { J::Str(text.to_string()) }

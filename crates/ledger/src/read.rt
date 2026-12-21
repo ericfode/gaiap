@@ -1,0 +1,166 @@
+use std::collections::BTreeMap;
+use wire::{J, R, parse};
+use crate::legs;
+use crate::model::{Basis, Dims, Entry, Journal, Move, NONE, NOWHERE, Sym, require, valid};
+
+pub fn journal(text: &str) -> R<Journal> {
+    let mut book: Option<Journal> = None;
+    let mut lines: BTreeMap<Sym, usize> = BTreeMap::new();
+    let mut kept: Vec<J> = Vec::new();
+    for (at, line) in text.lines().enumerate() {
+        let place = |e: String| format!("Line {}: {}", at + 1, e);
+        let row = parse(line).map_err(place)?;
+        let entity = name(&row, "entity").map_err(place)?.to_string();
+        let source = name(&row, "source").map_err(place)?.to_string();
+        let epoch = name(&row, "epoch").map_err(place)?.to_string();
+        let mut j = match book.take() {
+            Some(j) => j,
+            None => Journal::new(&entity, &source, &epoch),
+        };
+        require(j.entity == entity && j.source == source && j.epoch == epoch, "Mixed journal scope").map_err(place)?;
+        let id = j.names.intern(name(&row, "id").map_err(place)?);
+        if let Some(first) = lines.get(&id) {
+            require(kept[*first].same(&row), "Conflicting entry identity").map_err(place)?;
+            j.repeats += 1;
+        } else {
+            let entry = entry(&mut j, id, &row).map_err(place)?;
+            j.add(entry).map_err(place)?;
+            lines.insert(id, kept.len());
+            kept.push(row);
+        }
+        book = Some(j);
+    }
+    let j = book.ok_or_else(|| "Empty journal".to_string())?;
+    links(&j)?;
+    Ok(j)
+}
+
+pub fn name<'a>(row: &'a J, key: &str) -> R<&'a str> {
+    let text = row.at(key)?.text()?;
+    require(valid(text), "Invalid public identifier")?;
+    Ok(text)
+}
+
+pub fn optional(j: &mut Journal, row: &J, key: &str) -> R<Sym> {
+    match row.get(key) {
+        None => Ok(NONE),
+        Some(v) => if v.is_null() { Ok(NONE) } else {
+            let text = v.text()?;
+            require(valid(text), "Invalid public identifier")?;
+            Ok(j.names.intern(text))
+        }
+    }
+}
+
+pub fn natural(v: &J) -> R<u64> {
+    let text = v.text()?;
+    let amount = text.parse::<u64>().map_err(|_| "Expected a decimal string".to_string())?;
+    require(amount <= i64::MAX as u64 && amount.to_string() == text, "Noncanonical decimal string")?;
+    Ok(amount)
+}
+
+pub fn clock(row: &J, key: &str) -> R<Option<u64>> {
+    let v = row.at(key)?;
+    if v.is_null() { Ok(None) } else { Ok(Some(natural(v)?)) }
+}
+
+pub fn dims(j: &mut Journal, row: &J) -> R<Dims> {
+    Ok(Dims {
+        place: optional(j, row, "place")?, item: optional(j, row, "item")?, lot: optional(j, row, "lot")?,
+        purpose: optional(j, row, "purpose")?, actor: optional(j, row, "actor")?, party: optional(j, row, "party")?,
+    })
+}
+
+pub fn before(a: Option<u64>, b: Option<u64>) -> bool {
+    match (a, b) { (Some(x), Some(y)) => x <= y, _ => true }
+}
+
+fn end(j: &mut Journal, unit: Sym, row: &J, base: Dims) -> R<u32> {
+    row.only(&["account", "place", "item", "lot", "purpose", "actor", "party"])?;
+    let account = j.names.intern(name(row, "account")?);
+    let at = Dims {
+        place: inherited(j, row, "place", base.place)?, item: inherited(j, row, "item", base.item)?,
+        lot: inherited(j, row, "lot", base.lot)?, purpose: inherited(j, row, "purpose", base.purpose)?,
+        actor: inherited(j, row, "actor", base.actor)?, party: inherited(j, row, "party", base.party)?,
+    };
+    j.cell(unit, account, at)
+}
+
+fn inherited(j: &mut Journal, row: &J, key: &str, base: Sym) -> R<Sym> {
+    if row.get(key).is_none() { Ok(base) } else { optional(j, row, key) }
+}
+
+fn entry(j: &mut Journal, id: Sym, row: &J) -> R<Entry> {
+    let format = row.at("format")?.text()?;
+    let old = format == "gaiap-ledger/1";
+    require(old || format == "gaiap-ledger/2", "Unknown ledger version")?;
+    if old {
+        row.only(&["format", "entity", "source", "epoch", "id", "effectiveMs", "observedMs", "admittedMs",
+            "revision", "corrects", "evidence", "legs"])?;
+    } else {
+        row.only(&["format", "entity", "source", "epoch", "id", "kind", "effectiveMs", "observedMs", "admittedMs",
+            "revision", "corrects", "evidence", "at", "moves"])?;
+    }
+    let (effective, observed, admitted) = (clock(row, "effectiveMs")?, clock(row, "observedMs")?, clock(row, "admittedMs")?);
+    require(before(effective, observed) && before(observed, admitted) && before(effective, admitted), "Impossible clocks")?;
+    let revision = row.at("revision")?.nat()?;
+    let corrects = optional(j, row, "corrects")?;
+    require(revision > 0 && (revision == 1) == corrects.is_none(), "Invalid revision link")?;
+    let mut evidence = Vec::new();
+    for item in row.at("evidence")?.list()? {
+        let text = item.text()?;
+        require(valid(text), "Invalid public identifier")?;
+        let sym = j.names.intern(text);
+        require(!evidence.contains(&sym), "Repeated evidence reference")?;
+        evidence.push(sym);
+    }
+    if old {
+        let kind = j.names.intern("post");
+        let moves = legs::moves(j, row.at("legs")?)?;
+        return Ok(Entry { id, kind, effective, observed, admitted, revision, corrects, evidence, at: NOWHERE, moves });
+    }
+    let kind = j.names.intern(name(row, "kind")?);
+    let at = match row.get("at") {
+        None => NOWHERE,
+        Some(v) => {
+            v.only(&["place", "item", "lot", "purpose", "actor", "party"])?;
+            dims(j, v)?
+        }
+    };
+    let mut moves = Vec::new();
+    for item in row.at("moves")?.list()? {
+        item.only(&["unit", "amount", "from", "to", "basis", "clears"])?;
+        let unit = j.names.intern(name(item, "unit")?);
+        let from = end(j, unit, item.at("from")?, at)?;
+        let to = end(j, unit, item.at("to")?, at)?;
+        moves.push(Move { amount: natural(item.at("amount")?)?, from, to,
+            basis: Basis::named(item.at("basis")?.text()?)?, clears: optional(j, item, "clears")? });
+    }
+    Ok(Entry { id, kind, effective, observed, admitted, revision, corrects, evidence, at, moves })
+}
+
+pub fn links(j: &Journal) -> R<()> {
+    let mut revised: BTreeMap<Sym, bool> = BTreeMap::new();
+    let mut cleared: BTreeMap<Sym, u64> = BTreeMap::new();
+    for entry in &j.entries {
+        let fail = |message: &str| format!("{}: {}", j.text(entry.id), message);
+        if !entry.corrects.is_none() {
+            let prior = j.find(entry.corrects).ok_or_else(|| fail("Missing corrected entry"))?;
+            require(prior.revision + 1 == entry.revision && prior.effective == entry.effective
+                && before(prior.admitted, entry.admitted), "").map_err(|_| fail("Correction order or period mismatch"))?;
+            require(revised.insert(entry.corrects, true).is_none(), "").map_err(|_| fail("Forked correction"))?;
+        }
+        for m in &entry.moves {
+            if m.clears.is_none() { continue; }
+            let (root, side) = legs::root(j, m.clears)?;
+            let open = j.text(j.cells[if side { m.from } else { m.to } as usize].account) == "equity:unidentified";
+            require(open, "").map_err(|_| fail("A clearing move returns to the unidentified amount"))?;
+            require(before(root.0.effective, entry.effective) && before(root.0.admitted, entry.admitted) && root.0.id != entry.id, "")
+                .map_err(|_| fail("Clearing precedes the original"))?;
+            let used = cleared.get(&m.clears).copied().unwrap_or(0) + m.amount;
+            require(used <= root.1, "").map_err(|_| fail("Cleared more than was open"))?;
+            cleared.insert(m.clears, used);
+        }
+    }
+    Ok(())
+}

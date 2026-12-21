@@ -1,6 +1,6 @@
 use crate::capital;
 use crate::exchange::{decimal, require, Journal};
-use crate::json::{J, R, obj, n, s};
+use wire::{J, R, obj, n, s};
 use crate::reporting;
 use std::collections::BTreeMap;
 

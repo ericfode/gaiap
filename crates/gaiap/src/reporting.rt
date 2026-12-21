@@ -1,4 +1,4 @@
-use crate::json::{J, R, n, obj, s};
+use wire::{J, R, n, obj, s};
 use crate::funding;
 
 pub fn evaluate(kind: &str, x: &J) -> R<J> {
