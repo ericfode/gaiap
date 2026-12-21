@@ -1,0 +1,45 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.judge.crate.given use
+    reach-impl-Trust-ceiling-given, reach-impl-Trust-floor-given, reach-impl-Trust-tell-given,
+    slots-impl-Period-row-given, slots-impl-Period-slots-given
+from Rattle.judge.specs use ceiling, crew, extended, floor, plus, row, tell
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use None, Some, length, ℕ, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
+
+abbrev pub slots-impl-Period-row {𝓁} : slots-impl-Period-row-given {𝓁, _}
+slots-impl-Period-row = record {
+  loop-sight = λ now.
+    (now.first ≤ 2 ^ 64)
+      × (extended now.out.old (row now.self now.who now.first now.was now.base now.from now.inside now.outside now.sight-iterator)
+          ≡ extended now.args.out.old (row now.self now.who 0 None 0 0 None None now.sights.now));
+}
+
+abbrev pub slots-impl-Period-slots {𝓁} : slots-impl-Period-slots-given {𝓁, _}
+slots-impl-Period-slots = record {
+  loop-row = λ now.
+    extended now.out (crew now.self now.trust now.least now.row-iterator) ≡ crew now.self now.trust 0 now.rows.now;
+}
+
+abbrev pub reach-impl-Trust-floor {𝓁} : reach-impl-Trust-floor-given {𝓁, _}
+reach-impl-Trust-floor = record {
+  loop-slot = λ now.
+    (now.sum + length now.slot-iterator * 2 ^ 64 < 2 ^ 128)
+      × (now.sum + floor now.self now.slot-iterator ≡ floor now.self now.slots.now);
+}
+
+abbrev pub reach-impl-Trust-ceiling {𝓁} : reach-impl-Trust-ceiling-given {𝓁, _}
+reach-impl-Trust-ceiling = record {
+  loop-slot = λ now.
+    (now.sum + length now.slot-iterator * 2 ^ 64 < 2 ^ 128)
+      × (plus (Some now.sum) (ceiling now.self now.slot-iterator) ≡ ceiling now.self now.slots.now);
+}
+
+abbrev pub reach-impl-Trust-tell {𝓁} : reach-impl-Trust-tell-given {𝓁, _}
+reach-impl-Trust-tell = record {
+  loop-slot = λ now.
+    (now.spare + floor now.self now.slot-iterator < 2 ^ 128)
+      × (now.out ++ tell now.self now.metric now.slot-iterator now.spare
+          ≡ tell now.self now.metric now.slots.now (now.amount - floor now.self now.slots.now));
+}

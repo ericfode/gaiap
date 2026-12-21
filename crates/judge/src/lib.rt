@@ -1,7 +1,38 @@
-#[total]
-pub fn within(low: u64, value: u64, high: u64) -> bool
-    ensures { result ≡ true → low ≤ value }
-    ensures { result ≡ true → value ≤ high }
-{
-    low <= value && value <= high
+#![targets("x86_64-linux")]
+#![total]
+
+mod reach;
+mod slots;
+
+#[derive(Clone, Copy)]
+pub struct Period { pub after: u64, pub until: u64, pub slack: u64 }
+
+#[derive(Clone, Copy)]
+pub struct Sight { pub at: u64, pub count: Option<u64>, pub since: Option<u64> }
+
+#[derive(Drop)]
+pub struct Row { pub who: u64, pub sights: Vec<Sight> }
+
+#[derive(Clone, Copy)]
+pub struct Trust { pub only_this: bool, pub all_of_this: bool, pub roster_complete: bool }
+
+#[derive(Clone, Copy)]
+pub struct Moment { pub at: u128, pub booked: u128 }
+
+#[derive(Clone, Copy)]
+pub struct Slot {
+    pub who: u64,
+    pub from: u128,
+    pub rise: Option<u64>,
+    pub inside: Option<Moment>,
+    pub outside: Option<Moment>,
 }
+
+#[derive(Clone, Copy)]
+pub struct Act { pub metric: u64, pub who: u64, pub at: u128, pub booked: u128, pub counted: u128, pub claimed: u128 }
+
+#[derive(Clone, Copy)]
+pub enum Flaw { Disorder, TooLarge, Backwards, JoinedLater, JoinedUnseen }
+
+#[derive(Clone, Copy)]
+pub struct Trouble { pub who: u64, pub at: u64, pub flaw: Flaw }

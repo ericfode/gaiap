@@ -4,7 +4,7 @@ deps = ["core"]
 
 [crate.judge]
 path = "crates/judge"
-deps = ["core"]
+deps = ["core", "std"]
 
 [crate.tally]
 path = "crates/tally"
