@@ -44,24 +44,27 @@ pub const LAST: u8 = 9;
 
 pub struct Shell {
     pub name: &'static str,
+    pub stores: bool,
     pub held: &'static str,
     pub cost: &'static str,
     pub made: &'static str,
 }
 
 pub static SHELLS: [Shell; 10] = [
-    Shell { name: "job", held: "held:job", cost: "asset:wip", made: "made" },
-    Shell { name: "run", held: "held:transit", cost: "asset:wip", made: "mined" },
-    Shell { name: "build", held: "held:job", cost: "asset:plant:building", made: "made" },
-    Shell { name: "parcel", held: "held:away", cost: "asset:wip", made: "landed" },
-    Shell { name: "bid", held: "held:reserved", cost: "", made: "" },
-    Shell { name: "ask", held: "held:reserved", cost: "", made: "" },
-    Shell { name: "contract", held: "held:reserved", cost: "", made: "" },
-    Shell { name: "claim", held: "held:reserved", cost: "", made: "" },
-    Shell { name: "custody", held: "held:custody", cost: "", made: "" },
-    Shell { name: "plant", held: "held:service", cost: "asset:plant", made: "" },
+    Shell { name: "job", stores: true, held: "held:job", cost: "asset:wip", made: "made" },
+    Shell { name: "run", stores: true, held: "held:transit", cost: "asset:wip", made: "mined" },
+    Shell { name: "build", stores: true, held: "held:job", cost: "asset:plant:building", made: "made" },
+    Shell { name: "parcel", stores: true, held: "held:away", cost: "asset:wip", made: "landed" },
+    Shell { name: "bid", stores: false, held: "held:reserved", cost: "", made: "" },
+    Shell { name: "ask", stores: true, held: "held:reserved", cost: "", made: "" },
+    Shell { name: "contract", stores: false, held: "held:reserved", cost: "", made: "" },
+    Shell { name: "claim", stores: false, held: "held:reserved", cost: "", made: "" },
+    Shell { name: "custody", stores: true, held: "held:custody", cost: "", made: "" },
+    Shell { name: "plant", stores: false, held: "held:service", cost: "asset:plant", made: "" },
 ];
 
+pub const RUN: usize = 1;
+pub const PARCEL: usize = 3;
 pub const CUSTODY: usize = 8;
 pub const PLANT: usize = 9;
 

@@ -18,6 +18,7 @@ pub struct Chain {
 
 struct Applied {
     chain: usize,
+    at: Dims,
     steps: Vec<Step>,
     saved: Vec<(Sym, Option<Lot>)>,
 }
@@ -35,7 +36,7 @@ pub struct Fold<'a> {
 
 pub fn run(books: Books, events: &[Event]) -> R<Books> {
     let mut order: Vec<usize> = (0..events.len()).collect();
-    order.sort_by_key(|i| (events[*i].admitted, events[*i].effective, events[*i].revision));
+    order.sort_by_key(|i| (events[*i].admitted, events[*i].effective, events[*i].revision, books.j.text(events[*i].id).to_string()));
     let mut fold = Fold { books, chains: Vec::new(), events, issue: Issue::new(), times: BTreeMap::new(), owner: BTreeMap::new(),
         applied: Vec::new(), held: BTreeMap::new() };
     let mut at = 0;
@@ -142,7 +143,7 @@ impl Fold<'_> {
             self.books.undo(&steps, &saved);
             return Err(why);
         }
-        self.applied.push(Applied { chain, steps, saved });
+        self.applied.push(Applied { chain, at: self.books.at, steps, saved });
         Ok(())
     }
 
@@ -152,13 +153,14 @@ impl Fold<'_> {
         for at in first..self.applied.len() {
             let chain = self.applied[at].chain;
             done.insert(chain, true);
-            let steps = self.applied[at].steps.clone();
-            self.issue.entry(&mut self.books.j, &self.events[self.chains[chain].event], &mut self.chains[chain], steps)?;
+            let (place, steps) = (self.applied[at].at, self.applied[at].steps.clone());
+            self.issue.entry(&mut self.books.j, &self.events[self.chains[chain].event], &mut self.chains[chain], place, steps)?;
         }
         let mut gone: Vec<usize> = known.into_iter().filter(|c| !done.contains_key(c)).collect();
         gone.sort();
         for chain in gone {
-            self.issue.entry(&mut self.books.j, &self.events[self.chains[chain].event], &mut self.chains[chain], Vec::new())?;
+            let at = self.chains[chain].at;
+            self.issue.entry(&mut self.books.j, &self.events[self.chains[chain].event], &mut self.chains[chain], at, Vec::new())?;
         }
         Ok(())
     }
@@ -175,7 +177,7 @@ impl Fold<'_> {
 
 fn names(e: &Event, lot: Sym) -> bool {
     let d = &e.deed;
-    e.at.lot == lot || d.into.iter().chain(&d.by).chain(&d.back).chain(&d.cash).any(|l| l.to == lot || l.at.lot == lot)
+    e.at.lot == lot || d.into.iter().chain(&d.by).chain(&d.back).chain(&d.cash).any(|l| l.to == lot || l.own.lot == lot)
         || d.goods.iter().any(|g| matches!(g.hold, Some(h) if h.lot == lot))
         || [d.from, d.to].iter().any(|h| matches!(h, Some(h) if h.lot == lot))
 }

@@ -63,6 +63,10 @@ pub struct Books {
     pools: BTreeMap<(Sym, Sym), i128>,
 }
 
+impl Pool {
+    pub fn near(&self, at: Dims) -> Dims { Dims { place: self.place.or(at.place), ..at } }
+}
+
 impl Books {
     pub fn new(mut j: Journal, scope: Pools) -> Books {
         let cr = j.names.intern("cr");
@@ -90,6 +94,8 @@ impl Books {
         }
     }
 
+    pub fn fill(&self, own: Dims) -> Dims { own.or(self.at) }
+
     pub fn balance(&self, cell: u32) -> i128 { self.sums[cell as usize] }
 
     pub fn has(&self, cell: u32) -> u64 { whole(self.balance(cell)) }
@@ -102,7 +108,10 @@ impl Books {
 
     pub fn start(&mut self, id: Sym, at: Dims, basis: Basis, strict: bool) {
         self.id = id;
-        self.at = at;
+        self.at = match self.lots.get(&at.lot) {
+            None => at,
+            Some(Lot { at: own, .. }) => Dims { place: at.place.or(own.place), purpose: at.purpose.or(own.purpose), party: at.party.or(own.party), ..at },
+        };
         self.basis = basis;
         self.strict = strict;
         self.steps = Vec::new();
@@ -269,6 +278,7 @@ impl Books {
     }
 
     pub fn land(&mut self, to: &Pool, source: &str, at: Dims, units: u64, blank: u64) -> R<()> {
+        let at = to.near(at);
         let unit = self.j.cells[to.units as usize].unit;
         let from = self.cell(unit, source, at)?;
         self.step(units, from, to.units, self.basis, NONE);

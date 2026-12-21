@@ -108,11 +108,12 @@ pub fn ends(b: &mut Books, lines: &[Line], total: Option<u64>) -> R<Vec<End>> {
 
 fn purse(b: &mut Books, line: &Line, amount: u64, basis: Basis) -> R<End> {
     let account = b.j.text(line.account).to_string();
-    let at = if account == "asset:restricted" { escrow(b, line.at.lot)? } else { line.at };
+    let own = b.fill(line.own);
+    let at = if account == "asset:restricted" { escrow(b, own.lot)? } else { own };
     require(account != "asset:cash" || !at.place.is_none(), "Cash needs a place")?;
     if account == "equity:unidentified" {
         require(!line.of.is_none(), "A gap line names in of the event that left the gap")?;
-        let at = Dims { place: line.at.place, item: line.own.item, lot: line.own.lot, ..NOWHERE };
+        let at = Dims { place: own.place, item: line.own.item, lot: line.own.lot, ..NOWHERE };
         return Ok(End { cell: b.money(&account, at)?, amount, basis, gap: line.of });
     }
     require(line.of.is_none(), "Only a gap names another event")?;
@@ -146,7 +147,7 @@ pub fn pair(b: &mut Books, mut from: Vec<End>, mut to: Vec<End>) -> R<()> {
 
 fn pass(b: &mut Books, from: End, to: End, amount: u64) -> R<()> {
     if amount == 0 { return Ok(()); }
-    let basis = from.basis.max(to.basis);
+    let basis = strength(b, from, to);
     cover(b, from, amount)?;
     if !from.gap.is_none() && !to.gap.is_none() {
         let way = b.money("asset:cash", NOWHERE)?;
@@ -158,6 +159,12 @@ fn pass(b: &mut Books, from: End, to: End, amount: u64) -> R<()> {
     relieve(b, to, amount)?;
     b.step(amount, from.cell, to.cell, basis, from.gap.or(to.gap));
     Ok(())
+}
+
+fn strength(b: &Books, from: End, to: End) -> Basis {
+    let paid = [from, to].iter().any(|end| ["asset:cash", "asset:restricted"].contains(&b.code(end.cell)));
+    let basis = from.basis.max(to.basis);
+    if paid && basis == Basis::Agreed { b.basis } else { basis }
 }
 
 pub fn cover(b: &mut Books, from: End, amount: u64) -> R<()> {
@@ -198,7 +205,7 @@ pub fn aims(b: &Books, into: &[Line]) -> R<Vec<Line>> {
     require(!b.at.lot.is_none(), "Say in into what this was for")?;
     let lot = b.live(b.at.lot)?;
     require(!SHELLS[lot.shell].cost.is_empty(), "Say in into what this was for")?;
-    Ok(vec![Line { account: NONE, word: NONE, to: b.at.lot, price: Price::Silent, weight: None, at: b.at, own: NOWHERE, due: None, of: NONE }])
+    Ok(vec![Line { account: NONE, word: NONE, to: b.at.lot, price: Price::Silent, weight: None, own: NOWHERE, due: None, of: NONE }])
 }
 
 pub fn costs(b: &mut Books, into: &[Line], total: u64) -> R<Vec<End>> {
@@ -212,14 +219,15 @@ pub fn costs(b: &mut Books, into: &[Line], total: u64) -> R<Vec<End>> {
 }
 
 pub fn aim(b: &mut Books, line: &Line, item: Sym) -> R<(u32, &'static str, Dims)> {
+    let own = b.fill(line.own);
     if !line.to.is_none() {
         let cell = feed(b, line.to, line.word)?;
-        return Ok((cell, "out:spent", Dims { lot: line.to, ..line.at }));
+        return Ok((cell, "out:spent", Dims { lot: line.to, ..own }));
     }
-    let at = Dims { item: line.own.item.or(item).or(line.at.item), ..line.at };
+    let at = Dims { item: line.own.item.or(item).or(own.item), ..own };
     if line.account.is_none() {
         let pool = stocked(b, line)?;
-        return Ok((pool.cost, "out:spent", Dims { lot: line.own.lot, ..line.at }));
+        return Ok((pool.cost, "out:spent", Dims { lot: line.own.lot, ..own }));
     }
     let account = b.j.text(line.account).to_string();
     let head = ledger::chart::code(&account);
@@ -233,7 +241,7 @@ fn stocked(b: &mut Books, line: &Line) -> R<Pool> {
     let named = b.j.text(item).to_string();
     let unit = b.j.names.intern(&format!("item:{named}"));
     let blank = b.j.names.intern(&format!("unpriced:{named}"));
-    let pool = b.pool(Hold { place: line.at.place, lot: line.own.lot }, item, unit, blank)?;
+    let pool = b.pool(Hold { place: b.fill(line.own).place, lot: line.own.lot }, item, unit, blank)?;
     require(b.stock(&pool) > 0, "").map_err(|_| format!("No {named} is left there to carry this cost"))?;
     Ok(pool)
 }
@@ -259,10 +267,11 @@ pub fn lower(b: &mut Books, account: &str, amount: u64) -> R<()> {
 pub fn due(b: &mut Books, lines: &[Line]) -> R<()> {
     for line in lines {
         if let Some(time) = line.due {
-            require(!line.at.lot.is_none(), "A claim with a due time needs a lot")?;
+            let at = b.fill(line.own);
+            require(!at.lot.is_none(), "A claim with a due time needs a lot")?;
             let clock = b.j.names.intern("clock");
-            let mark = b.cell(clock, "memo:due", line.at)?;
-            let contra = b.cell(clock, "memo:contra", line.at)?;
+            let mark = b.cell(clock, "memo:due", at)?;
+            let contra = b.cell(clock, "memo:contra", at)?;
             let old = b.has(mark);
             if old == 0 || time < old {
                 b.note(old, mark, contra);

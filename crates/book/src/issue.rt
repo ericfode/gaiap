@@ -29,17 +29,18 @@ impl Issue {
         self.now = now;
     }
 
-    pub fn entry(&mut self, j: &mut Journal, e: &Event, chain: &mut Chain, steps: Vec<Step>) -> R<()> {
+    pub fn entry(&mut self, j: &mut Journal, e: &Event, chain: &mut Chain, at: Dims, steps: Vec<Step>) -> R<()> {
         let (less, more) = change(&chain.booked, &steps);
         if less.is_empty() && more.is_empty() {
             chain.booked = steps;
             return Ok(());
         }
-        let moved = !chain.booked.is_empty() && chain.at != e.at;
+        let at = if steps.is_empty() { chain.at } else { at };
+        let moved = !chain.booked.is_empty() && chain.at != at;
         let evidence = if chain.fresh { e.evidence.clone() } else { self.causes(&less, &more) };
-        let parts = if moved { vec![(chain.at, flip(&chain.booked)), (e.at, steps.clone())] }
-            else if crossed(&less, &more) { vec![(e.at, less.clone()), (e.at, more.clone())] }
-            else { vec![(e.at, less.iter().chain(&more).copied().collect())] };
+        let parts = if moved { vec![(chain.at, flip(&chain.booked)), (at, steps.clone())] }
+            else if crossed(&less, &more) { vec![(at, less.clone()), (at, more.clone())] }
+            else { vec![(at, less.iter().chain(&more).copied().collect())] };
         let parts: Vec<(Dims, Vec<Step>)> = parts.into_iter().filter(|part| !part.1.is_empty()).collect();
         let last = parts.len();
         for (i, (at, part)) in parts.into_iter().enumerate() {
@@ -52,7 +53,7 @@ impl Issue {
         }
         chain.fresh = false;
         chain.booked = steps;
-        chain.at = e.at;
+        chain.at = at;
         Ok(())
     }
 

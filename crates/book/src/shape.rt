@@ -47,7 +47,7 @@ pub struct Goods {
     pub hold: Option<Hold>,
     pub how: Sym,
     pub of: Sym,
-    pub at: Dims,
+    pub own: Dims,
 }
 
 #[derive(Debug, Clone)]
@@ -66,7 +66,6 @@ pub struct Line {
     pub to: Sym,
     pub price: Price,
     pub weight: Option<u64>,
-    pub at: Dims,
     pub own: Dims,
     pub due: Option<u64>,
     pub of: Sym,
@@ -75,8 +74,9 @@ pub struct Line {
 #[derive(Debug, Clone, Copy)]
 pub struct Raw {
     pub amount: u64,
-    pub from: u32,
-    pub to: u32,
+    pub unit: Sym,
+    pub from: (Sym, Dims),
+    pub to: (Sym, Dims),
     pub basis: Option<Basis>,
     pub of: Sym,
 }
@@ -158,14 +158,14 @@ impl Desk<'_> {
         Ok(Goods {
             item: own.item, unit: self.j.names.intern(&format!("item:{named}")),
             blank: self.j.names.intern(&format!("unpriced:{named}")), units, price: Price::read(row, "amount")?,
-            weight: amount(row, "weight")?, hold, how: self.sym(row, "how")?, of: self.sym(row, "of")?, at: own.or(self.at),
+            weight: amount(row, "weight")?, hold, how: self.sym(row, "how")?, of: self.sym(row, "of")?, own,
         })
     }
 
     pub fn plant(&mut self, row: &J) -> R<Plant> {
         only(row, &DIMS, &["amount", "weight", "wear", "life", "residual"])?;
         let mut goods = self.stuff(row, Some(1))?;
-        let lot = goods.at.lot;
+        let lot = goods.own.or(self.at).lot;
         require(!lot.is_none(), "A plant asset needs its own lot")?;
         goods.hold = None;
         let life = match row.get("life") { None => None, Some(v) => self.life(v)? };
@@ -194,7 +194,7 @@ impl Desk<'_> {
         require(price != Price::Unknown && price != Price::Is(0), "Money needs a known positive amount")?;
         let due = amount(row, "dueMs")?;
         require(due != Some(0), "A due time is after zero")?;
-        Ok(Line { account, word, to, price, weight: amount(row, "weight")?, at: own.or(self.at), own, due, of: self.sym(row, "of")? })
+        Ok(Line { account, word, to, price, weight: amount(row, "weight")?, own, due, of: self.sym(row, "of")? })
     }
 
     pub fn cash(&mut self, row: &J, open: bool) -> R<Line> {
@@ -204,18 +204,18 @@ impl Desk<'_> {
         require(open || matches!(price, Price::Is(v) if v > 0), "Cash needs a known positive amount")?;
         let word = self.j.names.intern("cash");
         let account = self.j.names.intern("asset:cash");
-        Ok(Line { account, word, to: NONE, price, weight: None, at: own.or(self.at), own, due: None, of: NONE })
+        Ok(Line { account, word, to: NONE, price, weight: None, own, due: None, of: NONE })
     }
 
     pub fn measure(&mut self, row: &J, unit: &str, from: &str, to: &str) -> R<Raw> {
-        let at = self.dims(row)?.or(self.at);
+        let own = self.dims(row)?;
         let amount = natural(row.at("amount")?)?;
         require(amount > 0, "A measure needs a positive amount")?;
         require(valid(unit), "Invalid public identifier")?;
         let unit = self.j.names.intern(unit);
-        let from = self.j.names.intern(from);
-        let to = self.j.names.intern(to);
-        Ok(Raw { amount, from: self.j.cell(unit, from, at)?, to: self.j.cell(unit, to, at)?, basis: None, of: NONE })
+        let (from, to) = ((self.j.names.intern(from), own), (self.j.names.intern(to), own));
+        self.apart(unit, from, to)?;
+        Ok(Raw { amount, unit, from, to, basis: None, of: NONE })
     }
 
     pub fn raw(&mut self, row: &J) -> R<Raw> {
@@ -223,19 +223,23 @@ impl Desk<'_> {
         let unit = self.word(row, "unit")?;
         let amount = natural(row.at("amount")?)?;
         require(amount > 0, "A move needs a positive amount")?;
-        let from = self.end(unit, row.at("from")?)?;
-        let to = self.end(unit, row.at("to")?)?;
-        require(from != to, "A move needs two different cells")?;
-        require(family(self.j, from) == family(self.j, to), "A move cannot turn one kind of thing into another")?;
+        let from = self.end(row.at("from")?)?;
+        let to = self.end(row.at("to")?)?;
+        self.apart(unit, from, to)?;
         let basis = match row.get("basis") { None => None, Some(v) => Some(Basis::named(v.text()?)?) };
-        Ok(Raw { amount, from, to, basis, of: self.sym(row, "of")? })
+        Ok(Raw { amount, unit, from, to, basis, of: self.sym(row, "of")? })
     }
 
-    fn end(&mut self, unit: Sym, row: &J) -> R<u32> {
+    fn end(&mut self, row: &J) -> R<(Sym, Dims)> {
         only(row, &DIMS, &["account"])?;
-        let at = self.dims(row)?.or(self.at);
-        let account = self.word(row, "account")?;
-        self.j.cell(unit, account, at)
+        Ok((self.word(row, "account")?, self.dims(row)?))
+    }
+
+    fn apart(&mut self, unit: Sym, from: (Sym, Dims), to: (Sym, Dims)) -> R<()> {
+        let from = self.j.cell(unit, from.0, from.1.or(self.at))?;
+        let to = self.j.cell(unit, to.0, to.1.or(self.at))?;
+        require(from != to, "A move needs two different cells")?;
+        require(family(self.j, from) == family(self.j, to), "A move cannot turn one kind of thing into another")
     }
 }
 

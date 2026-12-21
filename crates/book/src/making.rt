@@ -6,8 +6,8 @@ use crate::event::Event;
 use crate::money::{aim, aims, costs, escrow, feed};
 use crate::plant::{blank, install, last};
 use crate::shape::{Goods, Hold, Line, Price};
-use crate::trade::{carry, from_place, held, pay, place, source, till};
-use crate::words::{CUSTODY, PLANT, SHELLS, YIELDS, shell};
+use crate::trade::{carry, held, pay, place, source, till};
+use crate::words::{CUSTODY, PARCEL, PLANT, RUN, SHELLS, YIELDS, shell};
 
 pub fn begin(b: &mut Books, e: &Event) -> R<()> {
     let id = b.at.lot;
@@ -92,7 +92,7 @@ fn apply(b: &mut Books, pool: &Pool, load: Load, into: &[Line], g: &Goods) -> R<
         unknown -= blank;
         let (cost, out, at) = aim(b, line, g.item)?;
         let part = Load { units: units[i], blank, cost: nets[i] + written[i], written: written[i] };
-        b.spend(pool, part, cost, out, from_place(at, pool))?;
+        b.spend(pool, part, cost, out, pool.near(at))?;
     }
     Ok(())
 }
@@ -102,11 +102,13 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
     let lot = b.live(id)?;
     require(!SHELLS[lot.shell].made.is_empty(), "").map_err(|_| format!("{} makes nothing", b.j.text(id)))?;
     let inside = Hold { place: NONE, lot: id };
+    let away = [RUN, PARCEL].contains(&lot.shell) && d.to.is_none() && d.goods.iter().any(|g| g.hold.is_none());
+    require(!away, "Say in to where the goods land")?;
     for g in &d.used {
         let pool = source(b, g, Some(inside))?;
         let load = b.lift(&pool, g.units.unwrap_or(0))?;
         let cost = feed(b, id, NONE)?;
-        b.spend(&pool, load, cost, "out:spent", from_place(Dims { lot: id, ..g.at }, &pool))?;
+        b.spend(&pool, load, cost, "out:spent", pool.near(Dims { lot: id, ..b.fill(g.own) }))?;
     }
     let doubt = unknown(b, id);
     let pots = pots(b, id);
@@ -131,7 +133,7 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
         let to = place(b, g, d.to)?;
         let units = g.units.unwrap_or(0);
         let blank = if weights[i] == 0 { 0 } else if !fed { units } else { part(units, doubt) };
-        b.land(&to, &format!("in:{how}"), Dims { lot: id, ..g.at }, units, blank)?;
+        b.land(&to, &format!("in:{how}"), Dims { lot: id, ..b.fill(g.own) }, units, blank)?;
     }
     for p in &d.plant {
         if !fed || doubt.0 > 0 { blank(b, p, "in:made")?; }
@@ -206,7 +208,7 @@ pub fn close(b: &mut Books, e: &Event) -> R<()> {
     if !pots.is_empty() {
         require(!d.into.is_empty(), "").map_err(|_| format!("{} has collected cost. Say in into where it goes", b.j.text(id)))?;
         for pot in pots {
-            for end in costs(b, &d.into, b.has(pot))? { b.step(end.amount, pot, end.cell, end.basis, NONE); }
+            for end in costs(b, &d.into, b.has(pot))? { b.step(end.amount, pot, end.cell, Basis::Allocated, NONE); }
         }
     }
     end(b, id)
@@ -215,7 +217,7 @@ pub fn close(b: &mut Books, e: &Event) -> R<()> {
 fn whole_of(b: &mut Books, unit: Sym, units: u64) -> Goods {
     let named = b.j.text(unit)[5..].to_string();
     let (item, blank) = (b.j.names.intern(&named), b.j.names.intern(&format!("unpriced:{named}")));
-    Goods { item, unit, blank, units: Some(units), price: Price::Silent, weight: None, hold: None, how: NONE, of: NONE, at: Dims { item, ..b.at } }
+    Goods { item, unit, blank, units: Some(units), price: Price::Silent, weight: None, hold: None, how: NONE, of: NONE, own: Dims { item, ..NOWHERE } }
 }
 
 fn end(b: &mut Books, id: Sym) -> R<()> {

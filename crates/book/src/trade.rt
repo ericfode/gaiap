@@ -4,9 +4,10 @@ use tally::split;
 use wire::R;
 use crate::books::{Books, Pool};
 use crate::event::Event;
-use crate::money::{End, aim, amounts, due, ends, escrow, lower, pair, shares};
+use crate::money::{End, aim, amounts, due, ends, escrow, lower, pair, shares, sum};
 use crate::plant::{install, retire};
 use crate::shape::{Goods, Hold, Line, Price};
+use crate::words::SHELLS;
 
 pub fn open(b: &mut Books, e: &Event) -> R<()> {
     let opening = b.money("equity:opening", NOWHERE)?;
@@ -38,8 +39,8 @@ pub fn buy(b: &mut Books, e: &Event) -> R<()> {
     let d = &e.deed;
     let mut lines: Vec<&Goods> = d.goods.iter().collect();
     lines.extend(d.plant.iter().map(|p| &p.goods));
-    let prices = priced(&lines, d.total)?;
     let extras: u64 = amounts(&d.charges, None)?.iter().sum();
+    let prices = priced(&lines, d.total.or(rest(&d.by, &d.back, extras)))?;
     let added = spread(&lines, &prices, extras)?;
     let mut to = Vec::new();
     for (i, g) in d.goods.iter().enumerate() {
@@ -70,13 +71,13 @@ fn landed(b: &Books, cell: u32, price: u64, extra: u64, lines: usize) -> [End; 2
     [End { cell, amount: price, basis: b.basis, gap: NONE }, End { cell, amount: extra, basis: shared, gap: NONE }]
 }
 
+fn rest(by: &[Line], back: &[Line], extras: u64) -> Option<u64> {
+    let returned = if back.is_empty() { 0 } else { sum(back)? };
+    sum(by)?.checked_sub(returned)?.checked_sub(extras)
+}
+
 fn priced(lines: &[&Goods], total: Option<u64>) -> R<Vec<u64>> {
-    let mut asks = Vec::new();
-    for g in lines {
-        require(g.price != Price::Silent || total.is_some(), "Goods need an amount. Write null when it is not known")?;
-        asks.push((g.price, g.weight));
-    }
-    if total.is_none() { return Ok(asks.iter().map(|a| a.0.known()).collect()); }
+    let asks: Vec<(Price, Option<u64>)> = lines.iter().map(|g| (g.price, g.weight)).collect();
     shares(&asks, total)
 }
 
@@ -99,12 +100,12 @@ pub fn gain(b: &mut Books, e: &Event) -> R<()> {
     for g in &d.goods {
         let to = place(b, g, d.to)?;
         arrive(b, &to, g, &source)?;
-        let from = b.money(credit, g.at)?;
+        let from = b.money(credit, b.fill(g.own))?;
         b.step(g.price.known(), from, to.cost, b.basis, NONE);
     }
     for p in &d.plant {
         let cost = install(b, p, &source)?.0;
-        let from = b.money(credit, p.goods.at)?;
+        let from = b.money(credit, b.fill(p.goods.own))?;
         b.step(p.goods.price.known(), from, cost, b.basis, NONE);
     }
     Ok(())
@@ -113,15 +114,15 @@ pub fn gain(b: &mut Books, e: &Event) -> R<()> {
 pub fn arrive(b: &mut Books, to: &Pool, g: &Goods, source: &str) -> R<()> {
     let units = g.units.unwrap_or(0);
     let blank = if g.price == Price::Unknown { units } else { 0 };
-    if g.of.is_none() { return b.land(to, source, g.at, units, blank); }
+    if g.of.is_none() { return b.land(to, source, b.fill(g.own), units, blank); }
     let at = b.j.cells[to.units as usize].at;
     let found = b.cell(g.unit, "in:found", at)?;
     let open = -b.open(g.of, found);
     require(open >= units as i128, "").map_err(|_| format!("{} found only {} here", b.j.text(g.of), open.max(0)))?;
-    let from = b.cell(g.unit, source, g.at)?;
+    let from = b.cell(g.unit, source, b.fill(g.own))?;
     b.step(units, from, found, b.basis, g.of);
     let empty = b.cell(g.blank, "in:found", at)?;
-    let from = b.cell(g.blank, source, g.at)?;
+    let from = b.cell(g.blank, source, b.fill(g.own))?;
     b.step(blank, from, empty, b.basis, g.of);
     b.step((units - blank).min(b.has(to.blank)), to.blank, empty, b.basis, g.of);
     Ok(())
@@ -132,19 +133,20 @@ pub fn sell(b: &mut Books, e: &Event) -> R<()> {
     let mut asks: Vec<(Price, Option<u64>)> = d.goods.iter().map(|g| (g.price, g.weight)).collect();
     asks.extend(d.plant.iter().map(|p| (p.goods.price, p.goods.weight)));
     asks.extend(d.services.iter().map(|l| (l.price, l.weight)));
-    let prices = shares(&asks, d.total)?;
+    let prices = shares(&asks, d.total.or(sum(&d.by)))?;
     let gross: u64 = prices.iter().sum();
-    let basis = if d.total.is_some() && asks.len() > 1 { Basis::Allocated } else { b.basis };
+    let shared = asks.len() > 1 && asks.iter().any(|a| a.0 == Price::Silent);
+    let basis = if shared { Basis::Allocated } else { b.basis };
     let mut from = Vec::new();
     let mut next = prices.iter().copied();
     for g in &d.goods {
-        let cell = b.money("revenue:goods", g.at)?;
+        let cell = b.money("revenue:goods", b.fill(g.own))?;
         from.push(End { cell, amount: next.next().unwrap_or(0), basis, gap: NONE });
     }
-    for p in &d.plant { from.extend(retire(b, p.lot, next.next().unwrap_or(0), "out:sold", p.goods.at)?); }
+    for p in &d.plant { from.extend(retire(b, p.lot, next.next().unwrap_or(0), "out:sold", b.fill(p.goods.own))?); }
     for (line, amount) in d.services.iter().zip(next) {
         let account = b.j.text(line.account).to_string();
-        from.push(End { cell: b.money(&account, line.at)?, amount, basis, gap: NONE });
+        from.push(End { cell: b.money(&account, b.fill(line.own))?, amount, basis, gap: NONE });
     }
     let to = ends(b, &d.by, Some(gross))?;
     let first = to[0];
@@ -156,8 +158,8 @@ pub fn sell(b: &mut Books, e: &Event) -> R<()> {
     for g in &d.goods {
         let pool = source(b, g, d.from)?;
         let load = b.lift(&pool, g.units.unwrap_or(0))?;
-        let cost = b.money("expense:goods", g.at)?;
-        b.spend(&pool, load, cost, "out:sold", from_place(g.at, &pool))?;
+        let cost = b.money("expense:goods", b.fill(g.own))?;
+        b.spend(&pool, load, cost, "out:sold", pool.near(b.fill(g.own)))?;
     }
     lower(b, "memo:promised", gross)?;
     due(b, &d.by)
@@ -233,9 +235,10 @@ pub fn place(b: &mut Books, g: &Goods, to: Option<Hold>) -> R<Pool> {
 }
 
 pub fn source(b: &mut Books, g: &Goods, from: Option<Hold>) -> R<Pool> {
+    let vague = from.is_none() && g.hold.is_none() && g.of.is_none() && matches!(b.lot(b.at.lot), Some(lot) if SHELLS[lot.shell].stores);
+    require(!vague, "").map_err(|_| format!("Say in from whether the {} comes out of {}", b.j.text(g.item), b.j.text(b.at.lot)))?;
     let hold = held(b, g, from);
     require(!b.guest(hold), "Goods of others are not yours to use")?;
     if g.of.is_none() { b.pool(hold, g.item, g.unit, g.blank) } else { b.missing(g.of, hold, g) }
 }
 
-pub fn from_place(at: Dims, pool: &Pool) -> Dims { Dims { place: pool.place.or(at.place), ..at } }

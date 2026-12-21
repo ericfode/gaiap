@@ -1,0 +1,575 @@
+"""Book events and compare the journal with hand-worked balances, random replays and planted mistakes."""
+
+import json
+import random
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CHART = (ROOT / "crates/ledger/src/chart.rt").read_text()
+TAKES = dict(re.findall(r'(?:row|contra)\("([^"]+)".*, "([a-z]*)"\)', CHART))
+TAKES.update({code: "pilqaw" for code in re.findall(r'once\("([^"]+)"', CHART)})
+DIMS = {"p": "place", "i": "item", "l": "lot", "q": "purpose", "a": "actor", "w": "party"}
+CASH = {"as": "cash", "place": "treasury"}
+POLICY = {"format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": "0", "toMs": "1000", "knownByMs": "2000"},
+          "prior": None, "pools": "place", "materiality": "0", "purposes": [], "places": [], "parties": [], "uses": [],
+          "quotes": [], "baseline": None, "public": None}
+
+
+def event(identity, kind, time, data, at=None, seen=None, known=None, evidence=True, revision=1, corrects=None):
+    seen = time if seen is None else seen
+    known = seen if known is None else known
+    proof = [f"receipt-{identity}"] if evidence is True else list(evidence or [])
+    return {"format": "gaiap-event/1", "entity": "lantern", "source": "books", "epoch": "s1", "id": identity, "kind": kind,
+            "effectiveMs": str(time), "observedMs": str(seen), "admittedMs": str(known), "revision": revision,
+            "corrects": corrects, "evidence": proof, "at": at or {}, "data": data}
+
+
+def goods(item, units, amount=False, **rest):
+    line = {"item": item, "units": None if units is None else str(units)}
+    if amount is not False:
+        line["amount"] = None if amount is None else str(amount)
+    return {**line, **rest}
+
+
+def lines(rows):
+    return "".join(json.dumps(row) + "\n" for row in rows)
+
+
+def cell(entry, end):
+    code = ":".join(end["account"].split(":")[:2])
+    dims = {**entry["at"], **{key: value for key, value in end.items() if key != "account"}}
+    return " ".join([end["account"]] + [dims[DIMS[mark]] for mark in "pilqaw" if mark in TAKES[code] and dims.get(DIMS[mark])])
+
+
+def balances(entries, units=None):
+    total = defaultdict(int)
+    for entry in entries:
+        for move in entry["moves"]:
+            amount = int(move["amount"])
+            total[f"{move['unit']} {cell(entry, move['from'])}"] -= amount
+            total[f"{move['unit']} {cell(entry, move['to'])}"] += amount
+    return {key: value for key, value in total.items() if value and (units is None or key.split(" ")[0] in units)}
+
+
+def open_items(entries):
+    size, used, side = {}, defaultdict(int), {}
+    for entry in entries:
+        for index, move in enumerate(entry["moves"]):
+            ends = [move["from"]["account"], move["to"]["account"]]
+            if "equity:unidentified" not in ends:
+                continue
+            if move["clears"]:
+                used[move["clears"]] += int(move["amount"])
+            else:
+                size[f"{entry['id']}:{index}"] = int(move["amount"])
+                side[f"{entry['id']}:{index}"] = "missing" if ends[1] == "equity:unidentified" else "found"
+    return {key: (side[key], size[key] - used[key]) for key in size if size[key] > used[key]}
+
+
+class Case(unittest.TestCase):
+    maxDiff = None
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def run_book(self, rows, prior=None, **policy):
+        (self.folder / "events.ndjson").write_text(rows if isinstance(rows, str) else lines(rows))
+        (self.folder / "policy.json").write_text(json.dumps({**POLICY, **policy}))
+        flags = []
+        if prior is not None:
+            (self.folder / "prior.ndjson").write_text(prior)
+            flags = ["--prior", self.folder / "prior.ndjson"]
+        return subprocess.run([BINARY, "book", *flags, self.folder / "events.ndjson", self.folder / "policy.json"],
+                              text=True, capture_output=True)
+
+    def raw(self, rows, prior=None, **policy):
+        result = self.run_book(rows, prior, **policy)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def book(self, rows, **policy):
+        text = self.raw(rows, **policy)
+        (self.folder / "journal.ndjson").write_text(text)
+        again = subprocess.run([BINARY, "journal", self.folder / "journal.ndjson"], text=True, capture_output=True)
+        self.assertEqual((again.returncode, again.stdout), (0, text), again.stderr)
+        return [json.loads(row) for row in text.splitlines()]
+
+    def refuse(self, rows, *words, **policy):
+        result = self.run_book(rows, **policy)
+        self.assertEqual((result.returncode, result.stdout), (1, ""), result)
+        for word in words:
+            self.assertIn(word, result.stderr)
+
+    def expect(self, entries, wanted, *units):
+        chosen = units or {key.split(" ")[0] for key in wanted}
+        self.assertEqual(balances(entries, chosen), wanted)
+
+
+START = event("start", "open", 0, {"balances": [{**CASH, "amount": "100000"}]})
+
+
+class Kinds(Case):
+    def test_open_states_every_position(self):
+        entries = self.book([
+            event("a", "begin", 0, {"as": "job"}, {"lot": "job-0", "place": "foundry", "purpose": "plates"}),
+            event("b", "open", 0, {
+                "balances": [{**CASH, "amount": "1000"}, {"as": "receivable", "lot": "old-1", "party": "vega", "amount": "300", "dueMs": "50"},
+                             {"as": "borrowed", "lot": "loan-1", "party": "bank", "amount": "400"}],
+                "goods": [goods("ore", 10, 100, place="quarry"), goods("gas", 7, None, place="quarry")],
+                "plant": [{"lot": "mill-1", "item": "mill", "place": "foundry", "amount": "900", "wear": "100", "residual": "100",
+                           "life": {"in": "cycles", "units": "8"}}],
+                "into": [{"to": "job-0", "amount": "50"}]}),
+        ])
+        self.expect(entries, {
+            "cr asset:cash treasury": 1000, "cr asset:receivable old-1 vega": 300, "cr liability:borrowed loan-1 bank": -400,
+            "cr asset:stock quarry ore": 100, "cr asset:plant foundry mill mill-1": 900, "cr asset:wear foundry mill mill-1": -100,
+            "cr asset:wip foundry job-0": 50, "cr equity:opening": -1850})
+        self.expect(entries, {
+            "item:ore held:free quarry": 10, "item:ore in:opening quarry": -10, "item:gas held:free quarry": 7,
+            "item:gas in:opening quarry": -7, "unpriced:gas held:free quarry": 7, "unpriced:gas in:opening quarry": -7,
+            "item:mill held:service foundry mill-1": 1, "item:mill in:opening foundry": -1, "life:cycles memo:life mill-1": 8,
+            "life:cycles memo:contra mill-1": -8, "clock memo:due old-1 vega": 50, "clock memo:contra old-1": -50,
+            "count memo:open:job foundry job-0 plates": 1, "count memo:contra job-0": -1})
+
+    def test_buy_lands_charges_in_the_cost(self):
+        data = {"goods": [goods("ore", 10, 600), goods("gas", 5, 300)],
+                "charges": [{"as": "fee", "amount": "30"}, {"as": "freight", "party": "kestrel", "amount": "60"}],
+                "by": [{**CASH, "amount": "400"}, {"as": "payable", "lot": "bill-1", "amount": "500", "dueMs": "900"},
+                       {"as": "payable:retained", "lot": "bill-1", "amount": "90"}]}
+        entries = self.book([START, event("b", "buy", 10, data, {"place": "aurora", "party": "vega"})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99600, "cr liability:payable bill-1 vega": -500,
+            "cr liability:payable:retained bill-1 vega": -90, "cr asset:stock aurora ore": 660, "cr asset:stock aurora gas": 330})
+        self.expect(entries, {"item:ore held:free aurora": 10, "item:ore in:bought aurora vega": -10,
+                              "item:gas held:free aurora": 5, "item:gas in:bought aurora vega": -5})
+        heavy = {**data, "goods": [goods("ore", 10, 600, weight="1"), goods("gas", 5, 300, weight="2")]}
+        entries = self.book([START, event("b", "buy", 10, heavy, {"place": "aurora", "party": "vega"})])
+        self.assertEqual(balances(entries)["cr asset:stock aurora ore"], 630)
+        self.assertEqual(balances(entries)["cr asset:stock aurora gas"], 360)
+
+    def test_buy_a_bundle_split_on_stated_weights(self):
+        entries = self.book([START, event("b", "buy", 10, {
+            "goods": [goods("ore", 1, weight="1"), goods("gas", 1, weight="1")], "total": "101", "by": [CASH]}, {"place": "aurora"})])
+        self.assertEqual(balances(entries)["cr asset:stock aurora ore"], 50)
+        self.assertEqual(balances(entries)["cr asset:stock aurora gas"], 51)
+
+    def test_buy_from_a_prepayment(self):
+        entries = self.book([
+            START,
+            event("a", "pay", 5, {"from": [CASH], "to": [{"as": "advance", "lot": "po-1", "party": "vega", "amount": "700"}]}),
+            event("b", "buy", 10, {"goods": [goods("ore", 10, 1000)], "by": [{"as": "advance", "lot": "po-1", "amount": "700"},
+                                                                           {"as": "payable", "lot": "po-1"}]},
+                  {"place": "aurora", "party": "vega"})])
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99300, "cr asset:stock aurora ore": 1000,
+                              "cr liability:payable po-1 vega": -300})
+
+    def test_gain_is_priced_only_when_someone_gave_a_value(self):
+        entries = self.book([
+            event("a", "gain", 1, {"how": "mined", "goods": [goods("ore", 10, None)]}, {"place": "quarry", "actor": "pilot-1"}),
+            event("b", "gain", 2, {"how": "given", "goods": [goods("ore", 5, 50)]}, {"place": "quarry", "party": "vega"}),
+            event("c", "gain", 3, {"how": "contributed", "goods": [goods("ore", 5, 40)]}, {"place": "quarry", "party": "pilot-2"}),
+            event("d", "gain", 4, {"how": "looted", "goods": [goods("scrap", 3, None)]}, {"place": "aurora", "party": "raider"})])
+        self.expect(entries, {"cr asset:stock quarry ore": 90, "cr revenue:grant quarry ore vega": -50,
+                              "cr equity:contributed pilot-2": -40})
+        self.expect(entries, {
+            "item:ore held:free quarry": 20, "item:ore in:mined quarry pilot-1": -10, "item:ore in:given quarry vega": -5,
+            "item:ore in:given quarry pilot-2": -5, "unpriced:ore held:free quarry": 10, "unpriced:ore in:mined quarry pilot-1": -10,
+            "item:scrap held:free aurora": 3, "item:scrap in:looted aurora raider": -3, "unpriced:scrap held:free aurora": 3,
+            "unpriced:scrap in:looted aurora raider": -3})
+
+    def test_sell_reproduces_the_published_entry(self):
+        entries = self.book([
+            START,
+            event("b", "buy", 100, {"goods": [goods("water", 10, 10000)], "by": [CASH]}, {"place": "aurora"}),
+            event("e42", "sell", 900, {"goods": [goods("water", 4, 6000)], "charges": [{"as": "fee", "amount": "200"}], "by": [CASH]},
+                  {"place": "aurora", "purpose": "guest-water", "actor": "pilot-3", "party": "vega"}, 901, 905, ["fill-42"])])
+        page = (ROOT / "docs/formats.md").read_text()
+        published = json.loads(re.search(r"```json\n(\{\"format\":\"gaiap-ledger/2\".*?)\n```", page, re.S)[1])
+        self.assertEqual(entries[-1], published)
+
+    def test_sell_a_bundle_on_credit(self):
+        entries = self.book([
+            START,
+            event("b", "buy", 1, {"goods": [goods("water", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
+            event("s", "sell", 2, {"goods": [goods("water", 2, weight="1")],
+                                   "services": [{"as": "berth", "weight": "2"}, {"as": "unearned", "lot": "stay-1", "weight": "1"}],
+                                   "total": "802", "by": [{"as": "receivable", "lot": "inv-1", "dueMs": "99"}]},
+                  {"place": "aurora", "party": "guest-1"}),
+            event("e", "earn", 3, {"services": [{"as": "berth"}], "by": [{"as": "unearned", "lot": "stay-1", "amount": "201"}]},
+                  {"place": "aurora", "party": "guest-1"}),
+            event("c", "collect", 4, {"from": [{"as": "receivable", "lot": "inv-1"}], "to": [{**CASH, "amount": "802"}]}, {"party": "guest-1"})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99802, "cr asset:stock aurora water": 800,
+            "cr expense:goods aurora water guest-1": 200, "cr revenue:goods aurora water guest-1": -200,
+            "cr revenue:service:berth aurora guest-1": -602})
+        self.expect(entries, {}, "clock")
+
+    def test_move_keeps_cost_and_makes_no_profit(self):
+        entries = self.book([
+            START,
+            event("b", "buy", 1, {"goods": [goods("ore", 3, 100)], "by": [CASH]}, {"place": "quarry"}),
+            event("m", "move", 2, {"goods": [goods("ore", 2)], "from": {"place": "quarry"}, "to": {"place": "foundry"}}),
+            event("c", "move", 3, {"cash": [{"amount": "500"}], "from": {"place": "treasury"}, "to": {"place": "aurora"}})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99400, "cr asset:cash aurora": 500,
+            "cr asset:stock quarry ore": 33, "cr asset:stock foundry ore": 67})
+        self.expect(entries, {"item:ore held:free quarry": 1, "item:ore held:free foundry": 2, "item:ore in:bought quarry": -3})
+
+    def test_resting_orders_fill_in_part_and_return_the_rest(self):
+        entries = self.book([
+            START,
+            event("s", "gain", 0, {"how": "given", "goods": [goods("plate", 10, 1000)]}, {"place": "aurora"}),
+            event("bid", "begin", 1, {"as": "bid", "cash": [{"place": "treasury", "amount": "1000"}], "committed": "1000"},
+                  {"lot": "bid-7", "place": "aurora", "purpose": "fuel"}),
+            event("fill", "buy", 2, {"goods": [goods("fuel", 4, 380)], "by": [{"as": "escrow", "amount": "400"}],
+                                     "back": [{**CASH, "amount": "20"}]}, {"lot": "bid-7", "party": "vega"}),
+            event("ask", "begin", 3, {"as": "ask", "goods": [goods("plate", 6)], "from": {"place": "aurora"}},
+                  {"lot": "ask-1", "place": "aurora"}),
+            event("sold", "sell", 4, {"goods": [goods("plate", 2, 300)], "from": {"lot": "ask-1"}, "by": [CASH]},
+                  {"lot": "ask-1", "party": "vega"}),
+        ])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99320, "cr asset:restricted aurora bid-7": 600,
+            "cr asset:stock aurora fuel": 380, "cr asset:stock aurora plate": 400, "cr asset:stock aurora plate ask-1": 400,
+            "cr expense:goods aurora plate ask-1 vega": 200, "cr revenue:goods aurora plate ask-1 vega": -300,
+            "cr revenue:grant aurora plate": -1000, "cr memo:committed bid-7 fuel": 600, "cr memo:contra bid-7": -600})
+        ended = self.book([json.loads(row) for row in lines([
+            START,
+            event("s", "gain", 0, {"how": "given", "goods": [goods("plate", 10, 1000)]}, {"place": "aurora"}),
+            event("bid", "begin", 1, {"as": "bid", "cash": [{"place": "treasury", "amount": "1000"}], "committed": "1000"},
+                  {"lot": "bid-7", "place": "aurora", "purpose": "fuel"}),
+            event("ask", "begin", 3, {"as": "ask", "goods": [goods("plate", 6)], "from": {"place": "aurora"}},
+                  {"lot": "ask-1", "place": "aurora"}),
+            event("off", "close", 5, {"cash": [{"place": "treasury"}]}, {"lot": "bid-7"}),
+            event("out", "close", 5, {"to": {"place": "aurora"}}, {"lot": "ask-1"})]).splitlines()])
+        self.expect(ended, {"cr equity:opening": -100000, "cr asset:cash treasury": 100000, "cr asset:stock aurora plate": 1000,
+                            "cr revenue:grant aurora plate": -1000})
+        self.expect(ended, {}, "count")
+
+    def test_job_takes_inputs_and_shares_cost_by_weights(self):
+        entries = self.book([
+            START,
+            event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, {"place": "foundry"}),
+            event("o", "begin", 2, {"as": "job", "goods": [goods("ore", 8)], "from": {"place": "foundry"}},
+                  {"lot": "job-1", "place": "foundry", "purpose": "plates", "actor": "pilot-1"}),
+            event("w", "spend", 3, {"by": [{"as": "payable:stipend", "lot": "pay-1", "party": "pilot-1", "amount": "200"}],
+                                    "into": [{"to": "job-1", "as": "labor"}]}),
+            event("y", "yield", 4, {"used": [goods("ore", 5)], "goods": [goods("plate", 4, weight="9"), goods("slag", 1, weight="1")],
+                                    "left": "4"}, {"lot": "job-1", "actor": "pilot-1"}),
+            event("z", "yield", 5, {"used": [goods("ore", 2)], "goods": [goods("plate", 1, weight="3")],
+                                    "into": [{"as": "waste", "weight": "1"}], "left": "1"}, {"lot": "job-1"}),
+            event("c", "close", 6, {"to": {"place": "foundry"}, "into": [{"as": "idle"}]}, {"lot": "job-1"}),
+        ])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99000, "cr liability:payable:stipend pay-1 pilot-1": -200,
+            "cr asset:stock foundry ore": 300, "cr asset:stock foundry plate": 321 + 128 + 205 + 34, "cr asset:stock foundry slag": 36 + 14,
+            "cr expense:waste foundry job-1 plates": 69 + 12, "cr expense:idle foundry job-1 plates": 69 + 12})
+        self.expect(entries, {
+            "item:ore held:free foundry": 3, "item:ore in:bought foundry": -10, "item:ore out:spent foundry job-1 plates": 2,
+            "item:ore out:spent foundry job-1 plates pilot-1": 5, "item:plate held:free foundry": 5,
+            "item:plate in:made foundry job-1 plates pilot-1": -4, "item:plate in:made foundry job-1 plates": -1,
+            "item:slag held:free foundry": 1, "item:slag in:made foundry job-1 plates pilot-1": -1})
+
+    def test_run_gives_its_fuel_wear_and_labour_to_what_it_lands(self):
+        entries = self.book([
+            START,
+            event("b", "buy", 1, {"goods": [goods("fuel", 10, 500)], "plant": [{"lot": "ship-1", "item": "hauler", "amount": "1100",
+                   "life": {"in": "hours", "units": "10"}, "residual": "100"}], "by": [CASH]}, {"place": "aurora"}),
+            event("r", "begin", 2, {"as": "run"}, {"lot": "run-1", "place": "quarry", "purpose": "ore"}),
+            event("f", "use", 3, {"goods": [goods("fuel", 4)], "from": {"place": "aurora"}, "into": [{"to": "run-1", "as": "fuel"}]}),
+            event("w", "wear", 3, {"units": "2", "into": [{"to": "run-1", "as": "wear"}]}, {"lot": "ship-1"}),
+            event("y", "yield", 4, {"goods": [goods("ore", 40)], "final": True, "to": {"place": "foundry"}}, {"lot": "run-1", "actor": "pilot-1"})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 98400, "cr asset:stock aurora fuel": 300,
+            "cr asset:plant aurora hauler ship-1": 1100, "cr asset:wear aurora hauler ship-1": -200, "cr asset:stock foundry ore": 400})
+        self.expect(entries, {"item:ore held:free foundry": 40, "item:ore in:mined foundry run-1 ore pilot-1": -40}, "item:ore", "unpriced:ore")
+        self.expect(entries, {"life:hours memo:life ship-1": 8, "life:hours memo:contra ship-1": -8})
+
+    def test_run_carries_goods_and_adds_its_cost(self):
+        entries = self.book([
+            START,
+            event("b", "buy", 1, {"goods": [goods("ore", 10, 600), goods("fuel", 1, 80)], "by": [CASH]}, {"place": "quarry"}),
+            event("r", "begin", 2, {"as": "run", "goods": [goods("ore", 10)], "from": {"place": "quarry"}}, {"lot": "run-1"}),
+            event("f", "use", 3, {"goods": [goods("fuel", 1)], "from": {"place": "quarry"}}, {"lot": "run-1"}),
+            event("y", "yield", 4, {"how": "landed", "goods": [goods("ore", 10)], "final": True, "to": {"place": "foundry"}}, {"lot": "run-1"})])
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99320, "cr asset:stock foundry ore": 680})
+        self.expect(entries, {"item:ore held:free foundry": 10, "item:ore in:bought quarry": -10}, "item:ore")
+
+    def test_use_goes_to_expense_lots_and_assets(self):
+        entries = self.book([
+            START,
+            event("b", "buy", 1, {"goods": [goods("fuel", 10, 1000), goods("kit", 3, 90)], "plant": [{"lot": "ship-1", "item": "hauler", "amount": "500"}],
+                                  "by": [CASH]}, {"place": "aurora"}),
+            event("u", "use", 2, {"goods": [goods("fuel", 3)], "into": [{"as": "fuel", "purpose": "haul", "weight": "2"},
+                                                                       {"as": "aid", "purpose": "rescue", "weight": "1"}]}, {"place": "aurora"}),
+            event("r", "use", 3, {"goods": [goods("kit", 1)], "into": [{"as": "upkeep"}]}, {"place": "aurora", "lot": "ship-1"}),
+            event("i", "use", 4, {"goods": [goods("kit", 2)]}, {"place": "aurora", "lot": "ship-1"})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 98410, "cr asset:stock aurora fuel": 700,
+            "cr expense:fuel aurora fuel haul": 200, "cr expense:aid aurora fuel rescue": 100, "cr expense:upkeep aurora kit ship-1": 30,
+            "cr asset:plant aurora hauler ship-1": 560})
+        self.expect(entries, {
+            "item:fuel held:free aurora": 7, "item:fuel in:bought aurora": -10, "item:fuel out:used aurora haul": 2,
+            "item:fuel out:given aurora rescue": 1, "item:kit in:bought aurora": -3, "item:kit out:used aurora ship-1": 1,
+            "item:kit out:spent aurora ship-1": 2})
+
+    def test_spend_paid_accrued_prepaid_and_shared(self):
+        entries = self.book([
+            START,
+            event("p", "pay", 1, {"from": [CASH], "to": [{"as": "advance", "lot": "policy-1", "party": "insurer", "amount": "700"}]}),
+            event("a", "spend", 2, {"by": [{"as": "advance", "lot": "policy-1", "amount": "100"}], "into": [{"as": "premium"}]}, {"party": "insurer"}),
+            event("b", "spend", 3, {"by": [{"as": "payable", "lot": "bill-9", "amount": "1001"}],
+                                    "into": [{"as": "upkeep", "purpose": "aurora", "weight": "2"}, {"as": "upkeep", "purpose": "borealis", "weight": "1"}]},
+                  {"party": "kestrel"}),
+            event("c", "spend", 4, {"by": [CASH], "into": [{"as": "fee", "amount": "25"}]})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99275, "cr asset:advance policy-1 insurer": 600,
+            "cr expense:premium insurer": 100, "cr liability:payable bill-9 kestrel": -1001, "cr expense:upkeep aurora kestrel": 667,
+            "cr expense:upkeep borealis kestrel": 334, "cr expense:fee": 25})
+
+    def test_build_improve_wear_impair_and_sell_plant(self):
+        entries = self.book([
+            START,
+            event("o", "begin", 1, {"as": "build"}, {"lot": "dock-build", "place": "aurora", "purpose": "docks"}),
+            event("s", "spend", 2, {"by": [CASH], "into": [{"to": "dock-build", "amount": "900"}]}),
+            event("y", "yield", 3, {"plant": [{"lot": "dock-1", "item": "dock", "life": {"in": "days", "units": "10"}}], "final": True}, {"lot": "dock-build"}),
+            event("w", "wear", 4, {"units": "4", "into": [{"as": "wear", "weight": "3"}, {"as": "idle", "weight": "1"}]}, {"lot": "dock-1", "purpose": "docks"}),
+            event("i", "spend", 5, {"by": [CASH], "into": [{"to": "dock-1", "amount": "60"}]}),
+            event("a", "amend", 6, {"life": {"in": "days", "units": "20"}, "residual": "100"}, {"lot": "dock-1"}),
+            event("x", "wear", 7, {"units": "5", "into": [{"as": "wear"}]}, {"lot": "dock-1"}),
+            event("m", "impair", 8, {"plant": [{"lot": "dock-1", "item": "dock", "amount": "75"}], "cause": "storm"}, {"place": "aurora"}),
+            event("z", "sell", 9, {"plant": [{"lot": "dock-1", "item": "dock", "amount": "500"}], "by": [CASH]}, {"place": "aurora", "party": "vega"})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99540, "cr expense:wear aurora dock-1 docks": 270,
+            "cr expense:idle aurora dock-1 docks": 90, "cr expense:wear aurora dock-1": 125,
+            "cr expense:impairment:storm aurora dock dock-1": 75, "cr revenue:gain aurora dock dock-1 vega": -100})
+        self.expect(entries, {"item:dock in:made aurora dock-1 docks": -1, "item:dock out:sold aurora dock-1 vega": 1}, "item:dock", "life:days")
+
+    def test_plant_sold_at_a_loss_and_destroyed(self):
+        entries = self.book([
+            START,
+            event("b", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "1000", "life": {"in": "trips", "units": "4"}},
+                                            {"lot": "ship-2", "item": "hauler", "amount": "800"}], "by": [CASH]}, {"place": "aurora"}),
+            event("w", "wear", 2, {"units": "1", "into": [{"as": "wear"}]}, {"lot": "ship-1"}),
+            event("s", "sell", 3, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "600"}], "by": [CASH]}, {"place": "aurora"}),
+            event("l", "lose", 4, {"cause": "piracy", "plant": [{"lot": "ship-2", "item": "hauler"}]}, {"place": "aurora", "actor": "pilot-1"})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 98800, "cr expense:wear aurora ship-1": 250,
+            "cr expense:impairment:disposal aurora hauler ship-1": 150, "cr expense:loss:piracy aurora hauler ship-2 pilot-1": 800})
+
+    def test_loss_and_recovery_stay_apart(self):
+        base = [
+            START,
+            event("b", "buy", 1, {"goods": [goods("plate", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
+            event("l", "lose", 2, {"cause": "piracy", "goods": [goods("plate", 4)], "cash": [{"place": "treasury", "amount": "50"}]},
+                  {"place": "aurora", "purpose": "haul"}),
+            event("k", "begin", 3, {"as": "claim", "claimed": "400"}, {"lot": "claim-1", "party": "insurer", "purpose": "haul"})]
+        entries = self.book(base)
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 98950, "cr asset:stock aurora plate": 600,
+            "cr expense:loss:piracy aurora plate haul": 400, "cr expense:loss:piracy treasury haul": 50,
+            "cr memo:claimed claim-1 haul insurer": 400, "cr memo:contra claim-1": -400})
+        agreed = event("g", "apply", 4, {"from": [{"as": "recovery"}], "to": [{"as": "receivable", "amount": "300"}]}, {"lot": "claim-1"})
+        paid = event("p", "collect", 5, {"from": [{"as": "receivable"}], "to": [{**CASH, "amount": "300"}]}, {"lot": "claim-1"})
+        done = event("c", "close", 6, {}, {"lot": "claim-1"})
+        entries = self.book(base + [agreed, paid])
+        self.assertEqual(balances(entries)["cr memo:claimed claim-1 haul insurer"], 100)
+        entries = self.book(base + [agreed, paid, done])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99250, "cr asset:stock aurora plate": 600,
+            "cr expense:loss:piracy aurora plate haul": 400, "cr expense:loss:piracy treasury haul": 50,
+            "cr revenue:recovery claim-1 haul insurer": -300})
+        refused = self.book(base + [done])
+        self.expect(refused, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 98950, "cr asset:stock aurora plate": 600,
+            "cr expense:loss:piracy aurora plate haul": 400, "cr expense:loss:piracy treasury haul": 50})
+
+    def test_owners_lenders_and_the_tax_office(self):
+        at = {"party": "pilot-9"}
+        entries = self.book([
+            event("a", "collect", 1, {"from": [{"as": "contributed"}], "to": [{**CASH, "amount": "1000"}]}, at),
+            event("b", "collect", 2, {"from": [{"as": "borrowed", "lot": "loan-1"}], "to": [{**CASH, "amount": "500"}]}, {"party": "bank"}),
+            event("c", "spend", 3, {"by": [{"as": "interest", "lot": "loan-1", "amount": "20"}], "into": [{"as": "interest"}]}, {"party": "bank"}),
+            event("d", "pay", 4, {"from": [CASH], "to": [{"as": "interest", "lot": "loan-1", "amount": "20"}, {"as": "borrowed", "lot": "loan-1", "amount": "200"}]},
+                  {"party": "bank"}),
+            event("e", "apply", 5, {"from": [{"as": "declared", "lot": "div-1"}], "to": [{"as": "distributed", "amount": "90"}]}, at),
+            event("f", "pay", 6, {"from": [CASH], "to": [{"as": "declared", "lot": "div-1", "amount": "40"}]}, at),
+            event("g", "collect", 7, {"from": [{"as": "grant"}], "to": [{**CASH, "amount": "70"}]}, {"party": "league"}),
+            event("h", "collect", 8, {"from": [{"as": "deposit", "lot": "berth-3"}], "to": [{**CASH, "amount": "30"}]}, {"party": "guest-1"}),
+            event("i", "pay", 9, {"from": [CASH], "to": [{"as": "lent", "lot": "note-1", "amount": "100"}]}, {"party": "vega"}),
+            event("j", "earn", 10, {"services": [{"as": "interest"}], "by": [{"as": "receivable", "lot": "note-1", "amount": "5"}]}, {"party": "vega"}),
+            event("k", "impair", 11, {"claims": [{"as": "lent", "lot": "note-1", "amount": "60"}]}, {"party": "vega"}),
+            event("l", "apply", 12, {"from": [{"as": "lent", "lot": "note-1", "amount": "60"}], "to": [{"as": "allowance", "lot": "note-1"}]}, {"party": "vega"}),
+            event("m", "pay", 13, {"from": [CASH], "to": [{"as": "advance:tax", "lot": "tax-1", "amount": "50"}]}, {"party": "empire"}),
+            event("n", "spend", 14, {"by": [{"as": "tax", "lot": "tax-1", "amount": "35"}], "into": [{"as": "tax"}]}, {"party": "empire"}),
+            event("o", "apply", 15, {"from": [{"as": "advance:tax", "lot": "tax-1", "amount": "35"}], "to": [{"as": "tax", "lot": "tax-1"}]}, {"party": "empire"}),
+            event("p", "collect", 16, {"from": [{"as": "advance:tax", "lot": "tax-1"}], "to": [{**CASH, "amount": "15"}]}, {"party": "empire"})])
+        self.expect(entries, {
+            "cr asset:cash treasury": 1000 + 500 - 220 - 40 + 70 + 30 - 100 - 50 + 15, "cr equity:contributed pilot-9": -1000,
+            "cr liability:borrowed loan-1 bank": -300, "cr expense:interest bank": 20, "cr liability:declared div-1 pilot-9": -50,
+            "cr equity:distributed pilot-9": 90, "cr revenue:grant league": -70, "cr liability:deposit berth-3 guest-1": -30,
+            "cr asset:lent note-1 vega": 40, "cr asset:receivable note-1 vega": 5, "cr revenue:interest vega": -5,
+            "cr expense:credit note-1 vega": 60, "cr expense:tax empire": 35})
+
+    def test_time_tokens_results_and_free_moves(self):
+        at = {"actor": "pilot-1", "purpose": "guest-water", "place": "aurora"}
+        entries = self.book([
+            event("w", "work", 1, {"time": [{"as": "work", "amount": "50"}, {"as": "travel", "amount": "20", "purpose": "haul"}, {"as": "idle", "amount": "30"}],
+                                   "spent": [{"unit": "tokens", "amount": "2000"}, {"unit": "micro_usd", "amount": "3200"}],
+                                   "imputed": [{"unit": "cr", "amount": "230"}]}, at),
+            event("r", "achieve", 2, {"results": [{"metric": "guests", "amount": "4"}]}, at),
+            event("s", "achieve", 3, {"results": [{"metric": "guests", "amount": "1"}]}, at, evidence=False),
+            event("p", "post", 4, {"moves": [{"unit": "share:common", "amount": "10", "from": {"account": "holder:outstanding", "lot": "common"},
+                                              "to": {"account": "holder:register", "lot": "common", "party": "pilot-9"}}]})])
+        self.expect(entries, {
+            "ms time:available pilot-1": -100, "ms time:work aurora guest-water pilot-1": 50, "ms time:travel aurora haul pilot-1": 20,
+            "ms time:idle aurora guest-water pilot-1": 30, "tokens operator:budget guest-water": -2000,
+            "tokens operator:spent guest-water pilot-1": 2000, "micro_usd operator:budget guest-water": -3200,
+            "micro_usd operator:spent guest-water pilot-1": 3200, "cr operator:budget guest-water": -230,
+            "cr operator:imputed guest-water pilot-1": 230, "metric:guests outcome:measured": -5,
+            "metric:guests outcome:achieved aurora guest-water pilot-1": 4, "metric:guests outcome:claimed aurora guest-water pilot-1": 1,
+            "share:common holder:outstanding common": -10, "share:common holder:register common pilot-9": 10})
+
+    def test_contract_commitments_fall_as_work_is_billed(self):
+        entries = self.book([
+            START,
+            event("o", "begin", 1, {"as": "contract", "committed": "6200", "dueMs": "500"}, {"lot": "po-7", "party": "vega", "purpose": "design"}),
+            event("s", "spend", 2, {"by": [{"as": "payable", "amount": "900"}, {"as": "payable:retained", "amount": "100"}], "into": [{"as": "other"}]}, {"lot": "po-7"}),
+            event("a", "amend", 3, {"committed": "4000"}, {"lot": "po-7"}),
+            event("r", "apply", 4, {"from": [{"as": "payable"}], "to": [{"as": "payable:retained", "amount": "100"}]}, {"lot": "po-7"}),
+            event("q", "begin", 5, {"as": "contract", "promised": "9000"}, {"lot": "so-1", "party": "vega", "purpose": "water"}),
+            event("e", "earn", 6, {"services": [{"as": "water"}], "by": [{"as": "receivable", "amount": "2500"}]}, {"lot": "so-1"})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 100000, "cr liability:payable po-7 vega": -1000,
+            "cr expense:other po-7 design vega": 1000, "cr memo:committed po-7 design vega": 4000, "cr memo:contra po-7": -4000,
+            "cr memo:promised so-1 water vega": 6500, "cr memo:contra so-1": -6500, "cr asset:receivable so-1 vega": 2500,
+            "cr revenue:service:water so-1 water vega": -2500})
+
+
+class MinimumCases(Case):
+    def test_1_own_storage_value_changes_nothing(self):
+        quote = {"item": "water", "place": "aurora", "side": "bid", "price": "1400", "depth": "10", "atMs": "5"}
+        rows = [START, event("b", "buy", 1, {"goods": [goods("water", 10, 10000)], "by": [CASH]}, {"place": "aurora"})]
+        plain, quoted = self.raw(rows), self.raw(rows, quotes=[quote])
+        self.assertEqual(plain, quoted)
+        self.expect(self.book(rows), {"cr equity:opening": -100000, "cr asset:cash treasury": 90000, "cr asset:stock aurora water": 10000})
+
+    def test_2_sale_with_a_fee(self):
+        entries = self.book([
+            START, event("b", "buy", 1, {"goods": [goods("water", 10, 10000)], "by": [CASH]}, {"place": "aurora"}),
+            event("s", "sell", 2, {"goods": [goods("water", 4, 6000)], "charges": [{"as": "fee", "amount": "200"}], "by": [CASH]}, {"place": "aurora"})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 90000 + 5800, "cr revenue:goods aurora water": -6000,
+            "cr expense:goods aurora water": 4000, "cr expense:fee aurora": 200, "cr asset:stock aurora water": 6000})
+        self.assertEqual(6000 - 4000 - 200, 1800)
+
+    def test_3_one_bid_fills_once_across_two_sites(self):
+        rows = [START] + [event(f"b{i}", "buy", 1, {"goods": [goods("ore", 10, 100)], "by": [CASH]}, {"place": place})
+                          for i, place in enumerate(["aurora", "borealis"])]
+        rows.append(event("s", "sell", 2, {"goods": [goods("ore", 10, 2000)], "by": [CASH]}, {"place": "aurora", "party": "vega"}))
+        entries = self.book(rows)
+        self.expect(entries, {"item:ore in:bought aurora": -10, "item:ore in:bought borealis": -10, "item:ore held:free borealis": 10,
+                              "item:ore out:sold aurora vega": 10})
+        self.assertEqual(sum(-v for k, v in balances(entries).items() if k.startswith("cr revenue")), 2000)
+
+    def test_4_unexplained_rise_and_fall_stay_two_open_items(self):
+        entries = self.book([START, event("up", "gap", 1, {"how": "found", "cash": [{"place": "treasury", "amount": "10000"}]}),
+                             event("down", "gap", 2, {"how": "missing", "cash": [{"place": "treasury", "amount": "10000"}]})])
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 100000})
+        self.assertEqual(open_items(entries), {"up:0": ("found", 10000), "down:0": ("missing", 10000)})
+
+    def test_5_a_package_is_owned_once(self):
+        shipper = self.book([
+            START, event("b", "buy", 1, {"goods": [goods("glass", 5, 6000)], "by": [CASH]}, {"place": "aurora"}),
+            event("p", "begin", 2, {"as": "parcel", "goods": [goods("glass", 5)], "from": {"place": "aurora"}, "cash": [{"place": "treasury", "amount": "800"}]},
+                  {"lot": "crate-9", "party": "kestrel"})])
+        self.expect(shipper, {"cr equity:opening": -100000, "cr asset:cash treasury": 93200, "cr asset:restricted crate-9 kestrel": 800,
+                              "cr asset:stock glass crate-9": 6000})
+        self.expect(shipper, {"item:glass in:bought aurora": -5, "item:glass held:away crate-9 kestrel": 5})
+        carrier = [event("c", "begin", 2, {"as": "custody", "goods": [goods("glass", 5)], "exposed": "9000"},
+                         {"lot": "crate-9", "place": "hold:kestrel-1", "party": "lantern"})]
+        self.expect(self.book(carrier), {
+            "item:glass held:custody hold:kestrel-1 crate-9 lantern": 5, "item:glass custody:owner hold:kestrel-1 crate-9 lantern": -5,
+            "cr memo:exposed crate-9 lantern": 9000, "cr memo:contra crate-9": -9000})
+        done = self.book(carrier + [event("d", "close", 3, {}, {"lot": "crate-9"}),
+                                    event("f", "earn", 3, {"services": [{"as": "freight"}], "by": [{**CASH, "amount": "800"}]}, {"party": "lantern"})])
+        self.expect(done, {"cr asset:cash treasury": 800, "cr revenue:service:freight lantern": -800}, "cr", "item:glass", "count")
+
+    def test_6_a_late_receipt_restates_once(self):
+        first = event("p", "spend", 10, {"by": [{**CASH, "amount": "300"}], "into": [{"as": "other"}]}, {"purpose": "haul"}, evidence=False)
+        late = event("p2", "spend", 10, {"by": [{**CASH, "amount": "300"}], "into": [{"as": "fuel"}]}, {"purpose": "haul"}, known=90, revision=2, corrects="p")
+        issued = self.raw([START, first])
+        entries = self.book([START, first, late, late])
+        self.assertEqual(lines(entries[:2]).replace(" ", ""), issued)
+        self.assertEqual([(e["id"], e["revision"], e["corrects"], e["effectiveMs"], e["admittedMs"]) for e in entries],
+                         [("start", 1, None, "0", "0"), ("p", 1, None, "10", "10"), ("p2", 2, "p", "10", "90")])
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99700, "cr expense:fuel haul": 300})
+
+    def test_7_an_open_job_keeps_its_goods_and_its_keeper(self):
+        entries = self.book([
+            START, event("b", "buy", 1, {"goods": [goods("ore", 4, 400)], "by": [CASH]}, {"place": "foundry"}),
+            event("o", "begin", 2, {"as": "job", "goods": [goods("ore", 4)], "from": {"place": "foundry"}},
+                  {"lot": "job-1", "place": "foundry", "purpose": "plates", "actor": "pilot-1", "party": "steward"})])
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99600, "cr asset:stock foundry ore job-1": 400})
+        self.expect(entries, {"item:ore in:bought foundry": -4, "item:ore held:job foundry job-1": 4, "count memo:contra job-1": -1,
+                              "count memo:open:job foundry job-1 plates steward": 1})
+
+    def test_8_a_quote_never_changes_what_was_earned(self):
+        rows = [START, event("b", "buy", 1, {"goods": [goods("water", 10, 10000)], "by": [CASH]}, {"place": "aurora"}),
+                event("s", "earn", 2, {"services": [{"as": "guest"}], "by": [{**CASH, "amount": "5200"}]}, {"place": "aurora"}),
+                event("u", "use", 2, {"goods": [goods("water", 4)], "into": [{"as": "supplies"}]}, {"place": "aurora"})]
+        self.assertEqual(sum(v for k, v in balances(self.book(rows)).items() if "revenue" in k or "expense" in k), -1200)
+        quote = {"item": "water", "place": "aurora", "side": "ask", "price": "1400", "depth": "4", "atMs": "5"}
+        self.assertEqual(self.raw(rows), self.raw(rows, quotes=[quote]))
+
+    def test_9_one_hauler_serves_one_trip_at_a_time(self):
+        rows = [START, event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, {"place": "quarry"})]
+        rows += [event(f"r{i}", "begin", 2, {"as": "run", "goods": [goods("ore", 10)], "from": {"place": "quarry"}}, {"lot": f"run-{i}"}) for i in (1, 2)]
+        entries = self.book(rows)
+        self.assertEqual(balances(entries)["item:ore in:found quarry"], -10)
+        self.assertEqual(balances(entries)["unpriced:ore held:transit run-2"], 10)
+        self.assertEqual(balances(entries)["cr asset:stock ore run-1"], 1000)
+
+    def test_10_a_tank_nobody_could_count_is_unknown(self):
+        entries = self.book([
+            START, event("b", "buy", 1, {"goods": [goods("oxygen", 8, 80)], "by": [CASH]}, {"place": "aurora"}),
+            event("c", "count", 2, {"goods": [goods("oxygen", None)]}, {"place": "aurora"})])
+        self.expect(entries, {"item:oxygen in:bought aurora": -8, "item:oxygen held:free aurora": 8, "count memo:unknown aurora oxygen": 1,
+                              "count memo:contra": -1})
+
+    def test_freight_with_an_outside_buyer(self):
+        entries = self.book([
+            START, event("b", "gain", 1, {"how": "given", "goods": [goods("lot", 1, 6000)]}, {"place": "aurora"}),
+            event("p", "begin", 2, {"as": "parcel", "goods": [goods("lot", 1)], "from": {"place": "aurora"}, "cash": [{"place": "treasury", "amount": "800"}]},
+                  {"lot": "crate-1", "party": "kestrel"}),
+            event("s", "sell", 3, {"goods": [goods("lot", 1, 9000)], "from": {"lot": "crate-1"}, "by": [{"as": "receivable", "lot": "inv-1", "party": "vega"}]}, {"party": "vega"}),
+            event("f", "spend", 3, {"by": [{"as": "escrow", "amount": "800"}], "into": [{"as": "freight"}]}, {"lot": "crate-1"}),
+            event("e", "close", 3, {}, {"lot": "crate-1"}),
+            event("c", "collect", 4, {"from": [{"as": "receivable", "lot": "inv-1"}], "to": [{**CASH, "amount": "9000"}]}, {"party": "vega"})])
+        cells = balances(entries)
+        self.assertEqual(sum(v for k, v in cells.items() if k.startswith(("cr revenue:goods", "cr expense"))), -2200)
+        self.assertEqual(cells["cr asset:cash treasury"], 100000 - 800 + 9000)
+        self.assertFalse([k for k in cells if "crate-1" in k and k.startswith(("cr asset", "count", "item:lot held"))])
+
+    def test_freight_inside_one_group(self):
+        entries = self.book([
+            START, event("b", "gain", 1, {"how": "given", "goods": [goods("lot", 1, 6000)]}, {"place": "aurora"}),
+            event("p", "begin", 2, {"as": "parcel", "goods": [goods("lot", 1)], "from": {"place": "aurora"}, "cash": [{"place": "treasury", "amount": "800"}]},
+                  {"lot": "crate-1", "party": "kestrel"}),
+            event("f", "spend", 3, {"by": [{"as": "escrow", "amount": "800"}]}, {"lot": "crate-1"}),
+            event("y", "yield", 3, {"goods": [goods("lot", 1)], "final": True, "to": {"place": "borealis"}}, {"lot": "crate-1"})])
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99200, "cr revenue:grant aurora lot": -6000,
+                              "cr asset:stock borealis lot": 6800})
+
+
+if __name__ == "__main__":
+    BINARY = str(Path(sys.argv.pop(1)).resolve())
+    unittest.main()

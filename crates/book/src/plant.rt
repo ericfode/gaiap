@@ -4,16 +4,16 @@ use crate::books::{Books, Lot, share, whole};
 use crate::event::Event;
 use crate::money::{End, aims, costs, purse_of};
 use crate::shape::{Life, Plant, Price};
-use crate::trade::{carry, from_place, held, pay, source, till};
+use crate::trade::{carry, held, pay, source, till};
 use crate::words::PLANT;
 
 pub fn install(b: &mut Books, p: &Plant, source: &str) -> R<(u32, u32)> {
     require(b.lot(p.lot).is_none(), "").map_err(|_| format!("{} exists already", b.j.text(p.lot)))?;
     let g = &p.goods;
-    let at = Dims { place: g.at.place, item: g.item, lot: p.lot, ..NOWHERE };
+    let at = Dims { place: b.fill(g.own).place, item: g.item, lot: p.lot, ..NOWHERE };
     let lot = Lot { shell: PLANT, open: true, fed: true, at, life: p.life.map(|l| l.unit).unwrap_or(NONE), residual: p.residual };
     b.put(p.lot, lot);
-    let from = b.cell(g.unit, source, Dims { lot: p.lot, ..g.at })?;
+    let from = b.cell(g.unit, source, Dims { lot: p.lot, ..b.fill(g.own) })?;
     let to = b.cell(g.unit, "held:service", at)?;
     b.step(1, from, to, b.basis, NONE);
     if g.price == Price::Unknown { blank(b, p, source)?; }
@@ -22,8 +22,8 @@ pub fn install(b: &mut Books, p: &Plant, source: &str) -> R<(u32, u32)> {
 }
 
 pub fn blank(b: &mut Books, p: &Plant, source: &str) -> R<()> {
-    let from = b.cell(p.goods.blank, source, Dims { lot: p.lot, ..p.goods.at })?;
-    let to = b.cell(p.goods.blank, "held:service", Dims { place: p.goods.at.place, lot: p.lot, ..NOWHERE })?;
+    let from = b.cell(p.goods.blank, source, Dims { lot: p.lot, ..b.fill(p.goods.own) })?;
+    let to = b.cell(p.goods.blank, "held:service", Dims { place: b.fill(p.goods.own).place, lot: p.lot, ..NOWHERE })?;
     b.step(1, from, to, b.basis, NONE);
     Ok(())
 }
@@ -99,20 +99,20 @@ pub fn impair(b: &mut Books, e: &Event) -> R<()> {
         let pool = source(b, g, None)?;
         let net = whole(b.balance(pool.cost) + b.balance(pool.written));
         fits(net, g.price.known())?;
-        let to = b.money(&expense, g.at)?;
+        let to = b.money(&expense, b.fill(g.own))?;
         b.step(g.price.known(), pool.written, to, Basis::Estimated, NONE);
     }
     for p in &e.deed.plant {
         let (_, cost, wear) = asset(b, p.lot)?;
         fits(whole(b.balance(cost) + b.balance(wear)), p.goods.price.known())?;
-        let to = b.money(&expense, p.goods.at)?;
+        let to = b.money(&expense, b.fill(p.goods.own))?;
         b.step(p.goods.price.known(), wear, to, Basis::Estimated, NONE);
     }
     for line in &e.deed.claims {
         let end = purse_of(b, line)?;
-        let allowance = b.money("asset:allowance", line.at)?;
+        let allowance = b.money("asset:allowance", b.fill(line.own))?;
         fits(whole(b.balance(end) + b.balance(allowance)), line.price.known())?;
-        let to = b.money("expense:credit", line.at)?;
+        let to = b.money("expense:credit", b.fill(line.own))?;
         b.step(line.price.known(), allowance, to, Basis::Estimated, NONE);
     }
     Ok(())
@@ -131,17 +131,17 @@ pub fn lose(b: &mut Books, e: &Event) -> R<()> {
         }
         let pool = source(b, g, e.deed.from)?;
         let load = b.lift(&pool, g.units.unwrap_or(0))?;
-        let cost = b.money(&account, g.at)?;
-        b.spend(&pool, load, cost, "out:lost", from_place(g.at, &pool))?;
+        let cost = b.money(&account, b.fill(g.own))?;
+        b.spend(&pool, load, cost, "out:lost", pool.near(b.fill(g.own)))?;
     }
     for p in &e.deed.plant {
-        let (cost, net) = remove(b, p.lot, "out:lost", p.goods.at)?;
-        let to = b.money(&account, p.goods.at)?;
+        let (cost, net) = remove(b, p.lot, "out:lost", b.fill(p.goods.own))?;
+        let to = b.money(&account, b.fill(p.goods.own))?;
         b.step(net, cost, to, Basis::Allocated, NONE);
     }
     for line in &e.deed.cash {
         let from = till(b, Some(line), e.deed.from)?;
-        let to = b.money(&account, line.at)?;
+        let to = b.money(&account, b.fill(line.own))?;
         pay(b, from, to, line.price.known())?;
     }
     Ok(())

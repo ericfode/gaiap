@@ -37,7 +37,7 @@ fn explained(e: &Event) -> R<()> {
 }
 
 fn outside(j: &Journal, scope: &Scope, at: Dims, by: &[Line]) -> R<()> {
-    for party in by.iter().map(|l| l.at.party).chain([at.party]) {
+    for party in by.iter().map(|l| l.own.party).chain([at.party]) {
         require(!scope.inside.contains(&party), "")
             .map_err(|_| format!("{} belongs to the same books. Move goods instead of trading them", j.text(party)))?;
     }
