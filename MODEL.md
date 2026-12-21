@@ -20,8 +20,11 @@ Each row gives a way to exercise the topic. A report can contain estimates or pr
 | 700 | `disclosure` for merchant, producer, carrier, venture, lender, insurer, defense or operator | Evidence specific to the activity. Defense counts need dated operational evidence. Present readiness cannot be read from historical battle totals. |
 | 801–804 | `report`, `compareReports` | Exceptions, materiality, rule transitions and comparison between claimed implementations. Reviewers decide independence, policy and adoption. |
 | 901–904 | [Capital register and filing](docs/capital.md), [witnesses](docs/public-evidence.md) | Issuance terms, record dates, holder movements, settlement and public observations. A first filing uses a restricted chart from inception. |
+| 1001–1008 | [Faction close](docs/faction.md), `faction`, `post`, `dimensions`, `allocate` | Initiative, project and order revisions, balanced journals, budgets, open claims, fleet, jobs, operator costs, delivery and counts |
 
 [Original cases](examples/cases.json) preserve all 26 previous examples. [Additional cases](examples/v1) cover recognition, books, dated plans, reporting and public observation. `gaiap check` evaluates an array of `{id,input,expected}` or `{id,input,reject:true}` records. Copy one `input` object to its own file for `gaiap run`. The ledger, register and filing also have [integration cases](tests/conformance.py), including balanced but misleading entries. `public-fields.json` is a data manifest.
+
+The [operating tests](tests/operations.py) exercise the full initiative, independent subledgers, ten period partitions, authority changes, missing counts, adverse inputs and a round trip into a privately attributed journal. The public operating example is synthetic. Keep real work attribution private.
 
 ## What has a functional proof
 
@@ -36,12 +39,13 @@ Each of the six total functions in the [kernel](kernel/src/lib.rt) has a checked
 | `released` | Weighted average basis released as floor of (floor(stock / 2) + quantity × basis) / stock. Zero stock returns zero. The caller rejects invalid releases. |
 | `funded` | True exactly when receipts cover other commitments plus restoration, including sums beyond 64 bits. |
 
-The [28 AnTT statements](kernel/specs/Lib.antt) additionally prove relations over mathematical natural numbers. Gains and losses are separate sides of a signed equation.
+The [34 AnTT statements](kernel/specs/Lib.antt) additionally prove relations over mathematical natural numbers. Gains and losses are separate sides of a signed equation.
 
 - **Public observability.** Equal observations have equal deterministic outputs. Gross and counter change are unique given their defining equations. Two continuous changes telescope. A nonnegative omitted amount leaves the observed sum as a lower bound. Identical public inputs with different private costs, commitments or scalar claims contradict a universal estimator. See [projections and counterexamples](docs/public-evidence.md).
 - **Books and transfers.** Equal extensions preserve balance. Acquisition swaps resources at cost. Identification preserves cash. Clearing cannot exceed a residual. Turnover conserves total holdings. Equal principal inflow and debt leave the residual unchanged. The freight identity relates cost, margin and transfer price.
 - **Funding.** The reconciliation connects recognized income and replacement. A cash shortfall defines the minimum bridge at a binding prefix. Allocations respect shared capacity. An affordable expansion covers its baseline. Both implications for the 13 cr and 10.40 cr thresholds hold for all whole centi-credit prices under the example's assumptions.
 - **Investor claims.** Proportional entitlements add over two holdings. Partial settlement cannot exceed declared claims. Retirement reconciles the remaining holding to cumulative issues and retirements.
+- **Initiatives.** A two-order partition conserves the faction total. Adding the same positive child total again overstates it. Invoice recognition converts commitments without a second charge. Wallet custody, job completion and escrow returns conserve the relevant amount.
 
 These are conditional lemmas. For example, the bridge lemma assumes a specified binding prefix. The cash forecast loop and its selection of that prefix are tested. The public proof assumes the stated observation model. It cannot certify an archive's completeness, a hidden contract's existence or the provenance of supplied bytes.
 
@@ -56,6 +60,7 @@ work=$(mktemp -d)
 bash toolchain/fetch.sh "$work/compiler"
 python3 toolchain/verify.py "$work/compiler/rattle" --cache "$work/checked" --threads 4
 python3 tests/conformance.py "$work/checked/gaiap"
+python3 tests/operations.py "$work/checked/gaiap"
 export PATH="$work/checked:$PATH"
 gaiap run examples/station.json
 ```

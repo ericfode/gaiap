@@ -1,0 +1,278 @@
+use crate::faction::{Tx, require, id, amount};
+use wire::{J, R, obj, s, n};
+use std::collections::BTreeMap;
+
+pub struct Stores {
+    stock: BTreeMap<(String, String), Pool>,
+    jobs: BTreeMap<String, Job>,
+}
+
+#[derive(Default, Clone)]
+struct Pool {
+    units: i128,
+    basis: i128,
+}
+
+#[derive(Default, Clone)]
+struct Job {
+    work: String,
+    job: String,
+    state: String,
+    held: BTreeMap<String, Pool>,
+    consumed: BTreeMap<String, Pool>,
+    conversion: i128,
+}
+
+impl Stores {
+    pub fn new() -> Stores {
+        Stores { stock: BTreeMap::new(), jobs: BTreeMap::new() }
+    }
+
+    pub fn apply(&mut self, kind: &str, x: &J, tx: &mut Tx) -> R<()> {
+        match kind {
+            "purchase" | "mine" => {
+                let key = if kind == "mine" { "cost" } else { "landed" };
+                x.only(&["place", "item", "units", key])?;
+                self.receive(tx, &id(x,"place")?, &id(x,"item")?, amount(x,"units")?,
+                    amount(x,key)?, "asset:treasury")
+            }
+            "transferStock" => {
+                x.only(&["from", "to", "item", "units"])?;
+                self.transfer(tx, &id(x,"from")?, &id(x,"to")?, &id(x,"item")?, amount(x,"units")?)
+            }
+            "useStock" | "loseStock" | "sellStock" => {
+                let debit = match kind {
+                    "sellStock" => {
+                        x.only(&["place", "item", "units", "gross", "fee"])?;
+                        tx.cost("asset:treasury", "revenue:market_sale", amount(x,"gross")?)?;
+                        tx.cost("expense:selling_fees", "asset:treasury", amount(x,"fee")?)?;
+                        "expense:cost_of_sales"
+                    }
+                    _ => {
+                        x.only(&["place", "item", "units"])?;
+                        if kind == "loseStock" { "expense:loss" } else { "expense:consumables" }
+                    }
+                };
+                self.issue(tx, &id(x,"place")?, &id(x,"item")?, amount(x,"units")?, debit)?;
+                Ok(())
+            }
+            "issueStock" | "returnStock" | "convertJob" | "cancelJob" | "completeJob" =>
+                self.process(kind,x,tx),
+            _ => Err("Unknown inventory action".to_string()),
+        }
+    }
+
+    pub fn receive(&mut self, tx: &mut Tx, place: &str, item: &str, units: i128, cost: i128,
+        credit: &str) -> R<()> {
+        let account = stock(place,item);
+        let mut pool = self.balance(place,item);
+        pool.add(units,cost)?;
+        tx.pair(&unit(item), &account, "contra:received", units, "accrual")?;
+        tx.cost(&format!("asset:{account}"), credit, cost)?;
+        self.save(place,item,pool);
+        Ok(())
+    }
+
+    pub fn issue(&mut self, tx: &mut Tx, place: &str, item: &str, units: i128, debit: &str) -> R<i128> {
+        let account = stock(place,item);
+        let mut pool = self.balance(place,item);
+        let cost = pool.take(units)?;
+        tx.pair(&unit(item), "contra:issued", &account, units, "accrual")?;
+        tx.cost(debit, &format!("asset:{account}"), cost)?;
+        self.save(place,item,pool);
+        Ok(cost)
+    }
+
+    pub fn transfer(&mut self, tx: &mut Tx, from: &str, to: &str, item: &str, units: i128) -> R<()> {
+        require(from != to, "Choose distinct stock locations")?;
+        let mut source = self.balance(from,item);
+        let mut destination = self.balance(to,item);
+        let cost = source.take(units)?;
+        destination.add(units,cost)?;
+        let debit = stock(to,item);
+        let credit = stock(from,item);
+        tx.pair(&unit(item), &debit, &credit, units, "internal_transfer")?;
+        tx.cost(&format!("asset:{debit}"), &format!("asset:{credit}"), cost)?;
+        self.save(from,item,source);
+        self.save(to,item,destination);
+        Ok(())
+    }
+
+    pub fn summary(&self) -> R<J> {
+        let mut stock = Vec::new();
+        let mut jobs = Vec::new();
+        let mut inventory = 0;
+        let mut wip = 0;
+        for ((place,item), pool) in &self.stock {
+            inventory += pool.basis;
+            stock.push(obj(vec![("place",s(place)), ("item",s(item)),
+                ("units",n(pool.units)), ("basis",n(pool.basis))]));
+        }
+        for job in self.jobs.values() {
+            wip += job.carrying();
+            jobs.push(job.summary());
+        }
+        require(inventory + wip <= i64::MAX as i128, "Inventory total out of range")?;
+        Ok(obj(vec![("inventoryBasis",n(inventory)), ("wipBasis",n(wip)),
+            ("stock",J::Arr(stock)), ("jobs",J::Arr(jobs))]))
+    }
+
+    fn balance(&self, place: &str, item: &str) -> Pool {
+        self.stock.get(&(place.to_string(),item.to_string())).cloned().unwrap_or_default()
+    }
+
+    fn save(&mut self, place: &str, item: &str, pool: Pool) {
+        let key = (place.to_string(),item.to_string());
+        if pool.units == 0 { self.stock.remove(&key); }
+        else { self.stock.insert(key,pool); }
+    }
+
+    fn process(&mut self, kind: &str, x: &J, tx: &mut Tx) -> R<()> {
+        let work = tx.work_id()?;
+        let job = id(x,"job")?;
+        let key = format!("{work}:{job}");
+        let mut batch = match self.jobs.get(&key) {
+            Some(previous) => previous.clone(),
+            None if kind == "issueStock" => Job {
+                work, job, state: "open".to_string(), ..Job::default()
+            },
+            None => return Err("Issue stock to this work and job first".to_string()),
+        };
+        let awaiting = batch.state == "cancelled" && kind == "returnStock";
+        require(batch.state == "open" || awaiting, "Job already closed")?;
+        let account = format!("asset:wip:{key}");
+        match kind {
+            "issueStock" | "returnStock" => {
+                x.only(&["job", "place", "item", "units"])?;
+                let place = id(x,"place")?;
+                let item = id(x,"item")?;
+                let units = amount(x,"units")?;
+                let mut pool = self.balance(&place,&item);
+                let location = stock(&place,&item);
+                let held = format!("stock:wip:{key}:{item}");
+                let input = batch.held.entry(item.clone()).or_default();
+                if kind == "issueStock" {
+                    let cost = pool.take(units)?;
+                    input.add(units,cost)?;
+                    tx.pair(&unit(&item), &held, &location, units, "internal_transfer")?;
+                    tx.cost(&account, &format!("asset:{location}"), cost)?;
+                } else {
+                    let cost = input.take(units)?;
+                    pool.add(units,cost)?;
+                    tx.pair(&unit(&item), &location, &held, units, "internal_transfer")?;
+                    tx.cost(&format!("asset:{location}"), &account, cost)?;
+                }
+                batch.check()?;
+                self.save(&place,&item,pool);
+            }
+            "convertJob" => {
+                x.only(&["job", "inputs", "cost"])?;
+                let cost = amount(x,"cost")?;
+                let mut seen = Vec::new();
+                if let Some(inputs) = x.get("inputs") {
+                    for row in inputs.list()? {
+                        row.only(&["item", "units"])?;
+                        let item = id(row,"item")?;
+                        require(!seen.contains(&item), "Duplicate conversion input")?;
+                        batch.consume(tx,&key,&item,amount(row,"units")?)?;
+                        seen.push(item);
+                    }
+                }
+                require(cost > 0 || !seen.is_empty(), "Empty conversion")?;
+                require(!batch.consumed.is_empty() || batch.held.values().any(|p| p.units > 0),
+                    "Cannot convert an empty job")?;
+                batch.conversion += cost;
+                batch.check()?;
+                tx.cost(&account, "asset:treasury", cost)?;
+            }
+            "cancelJob" => {
+                x.only(&["job", "writeOff"])?;
+                let sunk = batch.sunk();
+                if !batch.consumed.is_empty() || sunk > 0 || x.get("writeOff").is_some() {
+                    require(amount(x,"writeOff")? == sunk, "Confirm only the irreversible job loss")?;
+                }
+                tx.cost("expense:loss", &account, sunk)?;
+                tx.pair("memo:jobs", &format!("memo:cancelled:{key}"), "contra:cancelled",
+                    1, "internal_transfer")?;
+                batch.state = "cancelled".to_string();
+            }
+            "completeJob" => {
+                x.only(&["job", "place", "item", "units"])?;
+                let remaining: Vec<(String,i128)> = batch.held.iter()
+                    .filter(|(_,p)| p.units > 0).map(|(i,p)| (i.clone(),p.units)).collect();
+                for (item,units) in remaining { batch.consume(tx,&key,&item,units)?; }
+                require(!batch.consumed.is_empty(), "No material consumed for this output")?;
+                self.receive(tx,&id(x,"place")?,&id(x,"item")?,amount(x,"units")?,batch.sunk(),&account)?;
+                batch.state = "completed".to_string();
+            }
+            _ => return Err("Unknown job action".to_string()),
+        }
+        self.jobs.insert(key,batch);
+        Ok(())
+    }
+}
+
+impl Pool {
+    fn add(&mut self, units: i128, cost: i128) -> R<()> {
+        require(units > 0 && cost >= 0, "Expected stock and explicit nonnegative cost")?;
+        require(units <= i64::MAX as i128 - self.units && cost <= i64::MAX as i128 - self.basis,
+            "Stock balance out of range")?;
+        self.units += units;
+        self.basis += cost;
+        Ok(())
+    }
+
+    fn take(&mut self, units: i128) -> R<i128> {
+        require(units > 0 && units <= self.units, "Invalid quantity or insufficient stock")?;
+        let cost = crate::witness::released(self.basis as u64, self.units as u64, units as u64) as i128;
+        self.units -= units;
+        self.basis -= cost;
+        Ok(cost)
+    }
+}
+
+impl Job {
+    fn consume(&mut self, tx: &mut Tx, key: &str, item: &str, units: i128) -> R<()> {
+        let pool = self.held.get_mut(item).ok_or_else(|| "No such job input".to_string())?;
+        let cost = pool.take(units)?;
+        self.consumed.entry(item.to_string()).or_default().add(units,cost)?;
+        tx.pair(&unit(item), "contra:consumed", &format!("stock:wip:{key}:{item}"), units, "accrual")
+    }
+
+    fn sunk(&self) -> i128 {
+        self.conversion + self.consumed.values().map(|p| p.basis).sum::<i128>()
+    }
+
+    fn carrying(&self) -> i128 {
+        let held: i128 = self.held.values().map(|p| p.basis).sum();
+        if self.state == "open" { held + self.sunk() } else { held }
+    }
+
+    fn check(&self) -> R<()> {
+        require(self.carrying() <= i64::MAX as i128, "Work in process out of range")
+    }
+
+    fn summary(&self) -> J {
+        let sunk = self.sunk();
+        let awaiting = self.state == "cancelled" && self.held.values().any(|p| p.units > 0);
+        obj(vec![("work",s(&self.work)), ("job",s(&self.job)), ("state",s(&self.state)),
+            ("awaitingReturn",J::Bool(awaiting)), ("held",materials(&self.held)),
+            ("consumed",materials(&self.consumed)), ("materialsUsed",n(sunk-self.conversion)),
+            ("conversion",n(self.conversion)), ("carrying",n(self.carrying())),
+            ("writtenOff",n(if self.state == "cancelled" { sunk } else { 0 })),
+            ("released",n(if self.state == "completed" { sunk } else { 0 }))])
+    }
+}
+
+fn materials(pools: &BTreeMap<String,Pool>) -> J {
+    let mut rows = Vec::new();
+    for (item,pool) in pools {
+        if pool.units > 0 {
+            rows.push(obj(vec![("item",s(item)), ("units",n(pool.units)), ("basis",n(pool.basis))]));
+        }
+    }
+    J::Arr(rows)
+}
+
+fn stock(place: &str, item: &str) -> String { format!("stock:{place}:{item}") }
+fn unit(item: &str) -> String { format!("item:{item}") }

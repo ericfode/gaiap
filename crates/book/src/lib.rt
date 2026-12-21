@@ -3,5 +3,5 @@
 use wire::R;
 
 pub fn cli(args: &[String]) -> R<String> {
-    Err(format!("post is not built yet, {} arguments given", args.len()))
+    Err(format!("book is not built yet, {} arguments given", args.len()))
 }

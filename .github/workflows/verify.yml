@@ -18,10 +18,12 @@ jobs:
       - name: Check PostgreSQL export
         run: |
           npm install --prefix "$RUNNER_TEMP/deps" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.1
-          NODE_PATH="$RUNNER_TEMP/deps/node_modules" node --test examples/ecdysis/check.cjs
+          NODE_PATH="$RUNNER_TEMP/deps/node_modules" node --test examples/ecdysis/check.cjs examples/ecdysis/dimensions-check.cjs
       - name: Fetch pinned compiler and verify digests
         run: bash toolchain/fetch.sh "$RUNNER_TEMP/compiler"
       - name: Check AnTT and build the Rattle executable
         run: python3 toolchain/verify.py "$RUNNER_TEMP/compiler/rattle" --cache "$RUNNER_TEMP/proofs" --threads 4
       - name: Exercise checked GAIAP program
-        run: python3 tests/conformance.py "$RUNNER_TEMP/proofs/gaiap"
+        run: |
+          python3 tests/conformance.py "$RUNNER_TEMP/proofs/gaiap"
+          python3 tests/operations.py "$RUNNER_TEMP/proofs/gaiap"

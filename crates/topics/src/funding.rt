@@ -1,5 +1,5 @@
 use wire::{J, R, n, obj, s};
-use crate::witness::allocated;
+use witness::allocated;
 
 pub fn evaluate(kind: &str, x: &J) -> R<J> {
     match kind {

@@ -91,6 +91,8 @@ The table distinguishes checks on disclosed records from judgments about the rep
 | §600 | Check the six schedules against the ledger an issuer actually discloses. | Coverage of all controlled rights, debts and material exceptions. Arithmetic agreement cannot recover omitted transactions. |
 | §700 | Completed battle counts and `ships_destroyed` support scoped observations of past events. Macro snapshots can contextualize trade, production or public finance. | Present readiness, resupply, continuing appropriations, private commitments, risk concentrations, loan seniority, coverage, guarantees, joint interests and operator costs. |
 | §§801–804 | Compare published versions, rules, fixture results, disclosed exceptions and independent reviews. | An unqualified close requires adequate evidence for each material claim. Passing examples neither establishes general acceptance nor authorizes action. |
+| §§901–904 | Compare disclosed issuance, transfers, redemptions and returns against a supplied register. | Charter, beneficial ownership, omitted claims and payment finality cannot be inferred from public game fields. |
+| §§1001–1008 | Recompute a disclosed aggregation or challenge a claim about a published count. | No public field supplies the private work hierarchy, authority, WIP cost, assignments, receipt coverage or remaining budget. |
 
 ## Rules for comparison
 

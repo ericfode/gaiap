@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GAIAP Faction 1 work register",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": [
+      "id",
+      "kind",
+      "parent",
+      "revision",
+      "effective",
+      "admitted",
+      "status",
+      "officer",
+      "authority",
+      "ceiling",
+      "unit",
+      "planned"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.-]{1,48}$"
+      },
+      "kind": {
+        "enum": [
+          "initiative",
+          "project",
+          "order"
+        ]
+      },
+      "parent": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,48}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "revision": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "effective": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "admitted": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "status": {
+        "enum": [
+          "active",
+          "paused",
+          "closed"
+        ]
+      },
+      "officer": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.-]{1,48}$"
+      },
+      "authority": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.-]{1,48}$"
+      },
+      "ceiling": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "unit": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.-]{1,48}$"
+      },
+      "planned": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,375 @@
+use crate::faction::{amount, id, require, Tx};
+use wire::{n, obj, s, J, R};
+use std::collections::BTreeMap;
+
+pub struct Fleet {
+    assets: BTreeMap<String, Asset>,
+    through: u64,
+}
+
+#[derive(Clone)]
+struct Asset {
+    serial: String,
+    class: String,
+    stage: String,
+    site: String,
+    host: Option<String>,
+    work: Option<String>,
+    revision: Option<u64>,
+    pilot: Option<String>,
+    terminal: Option<String>,
+    terminal_work: Option<String>,
+    cost: i128,
+    materials: i128,
+    improvements: i128,
+    depreciation: i128,
+    impairment: i128,
+    repairs: i128,
+    retired: i128,
+    proceeds: i128,
+    recovery: i128,
+    measure: Option<String>,
+    meter: i128,
+    residual: i128,
+    start: i128,
+    end: i128,
+    allocable: i128,
+}
+
+impl Fleet {
+    pub fn new() -> Fleet {
+        Fleet { assets: BTreeMap::new(), through: 0 }
+    }
+
+    pub fn materials(&mut self, tx: &Tx, serial: &str, value: i128) -> R<()> {
+        require(tx.at >= self.through, "construction materials out of sequence")?;
+        let a = self.assets.get_mut(serial).ok_or("unknown construction serial")?;
+        let account = a.account();
+        let posted: i128 = tx.legs.iter().filter(|p| p.unit == "cr" && p.account == account)
+            .map(|p| p.delta).sum();
+        require(posted == value, "material value differs from the construction debit")?;
+        a.building(tx)?;
+        a.add_cost(value)?;
+        a.materials += value;
+        self.through = tx.at;
+        Ok(())
+    }
+
+    pub fn apply(&mut self, kind: &str, x: &J, tx: &mut Tx) -> R<()> {
+        require(tx.at >= self.through, "asset events out of sequence")?;
+        self.record(kind, x, tx)?;
+        self.through = tx.at;
+        Ok(())
+    }
+
+    fn record(&mut self, kind: &str, x: &J, tx: &mut Tx) -> R<()> {
+        let serial = id(x, "serial")?;
+        if kind == "acquireAsset" || kind == "constructAsset" {
+            return self.invest(kind, x, tx, &serial);
+        }
+        let mut a = self.asset(&serial)?.clone();
+        if kind == "recoverAsset" {
+            x.only(&["serial", "loss", "amount"])?;
+            require(a.stage == "lost" && a.terminal == Some(id(x, "loss")?), "recovery needs the actual loss event")?;
+            let value = positive(x)?;
+            require(tx.work == a.terminal_work, "recovery belongs to the work that bore the loss")?;
+            tx.cost("asset:treasury", &format!("revenue:recovery:{}", serial), value)?;
+            a.recovery += value;
+            self.assets.insert(serial, a);
+            return Ok(());
+        }
+        require(a.terminal.is_none(), "asset has left the register")?;
+        if a.stage == "deployed" {
+            require(a.work == tx.work && a.pilot == tx.pilot && tx.revision >= a.revision,
+                    "wrong assignment, revision or pilot")?;
+            require(tx.revision == a.revision || kind == "returnAsset" || kind == "loseAsset",
+                    "return and redeploy before charging a new work revision")?;
+        } else if a.stage == "construction" {
+            a.building(tx)?;
+        }
+        if kind != "returnAsset" || a.class != "ship" {
+            require(tx.site.as_ref() == Some(&a.site), "asset at a different site")?;
+        }
+        let before = a.stock();
+        let account = a.account();
+        match kind {
+            "commissionAsset" => {
+                x.only(&["serial", "life"])?;
+                require(a.cost > 0, "commissioning requires supported construction cost")?;
+                a.release();
+                a.estimate(x)?;
+                tx.cost(&a.account(), &account, a.carrying())?;
+            }
+            "fitModule" | "unfitModule" => {
+                x.only(&["serial", "host"])?;
+                require(a.class == "module" && a.stage == "ready", "expected an idle module")?;
+                let host = id(x, "host")?;
+                let h = self.asset(&host)?;
+                require(h.class != "module" && h.stage == "ready" && h.site == a.site,
+                        "host unavailable at fitting site")?;
+                if kind == "fitModule" {
+                    require(a.host.is_none(), "already fitted")?;
+                    a.host = Some(host);
+                } else {
+                    require(a.host == Some(host), "module is not on that host")?;
+                    a.host = None;
+                }
+            }
+            "deployAsset" | "returnAsset" => {
+                x.only(&["serial"])?;
+                require(a.host.is_none(), "fitted modules follow the host")?;
+                let site = tx.site.clone().ok_or("missing assignment site")?;
+                if kind == "deployAsset" {
+                    require(a.stage == "ready", "asset unavailable for deployment")?;
+                    if a.class == "ship" && tx.pilot.is_some() {
+                        require(!self.assets.values().any(|v| v.class == "ship" &&
+                                v.stage == "deployed" && v.pilot == tx.pilot),
+                                "pilot already has a deployed ship")?;
+                    }
+                    a.stage = "deployed".to_string();
+                    a.work = Some(tx.work_id()?);
+                    a.revision = tx.revision;
+                    a.pilot = tx.pilot.clone();
+                } else {
+                    require(a.stage == "deployed", "asset is not deployed")?;
+                    a.site = site;
+                    a.release();
+                }
+                for module in self.assets.values_mut() {
+                    if module.host.as_ref() == Some(&serial) {
+                        let old = module.stock();
+                        module.stage = a.stage.clone();
+                        module.work = a.work.clone();
+                        module.revision = a.revision;
+                        module.pilot = a.pilot.clone();
+                        module.site = a.site.clone();
+                        module.transfer(tx, &old)?;
+                    }
+                }
+            }
+            "useAsset" => {
+                x.only(&["serial", "meter"])?;
+                require(a.stage == "deployed", "usage requires a deployment")?;
+                let meter = amount(x, "meter")?;
+                require(meter > a.meter, "meter must advance")?;
+                let charge = a.allocated(meter) - a.allocated(a.meter);
+                let work = tx.work_id()?;
+                tx.pair(&format!("usage:{}", serial), &format!("stock:service:{}", work),
+                        "contra:meter", meter - a.meter, "quantity")?;
+                tx.cost(&format!("expense:depreciation:{}", serial), &account, charge)?;
+                a.depreciation += charge;
+                a.meter = meter;
+            }
+            "improveAsset" => {
+                x.only(&["serial", "amount", "life"])?;
+                require(a.stage == "ready", "improvement requires an idle asset")?;
+                let value = positive(x)?;
+                a.improvements += value;
+                a.estimate(x)?;
+                tx.cost(&account, "asset:treasury", value)?;
+            }
+            "repairAsset" => {
+                x.only(&["serial", "amount"])?;
+                require(a.stage != "construction", "maintenance before commissioning")?;
+                let value = positive(x)?;
+                tx.cost(&format!("expense:repairs:{}", serial), "asset:treasury", value)?;
+                a.repairs += value;
+            }
+            "impairAsset" => {
+                x.only(&["serial", "amount"])?;
+                let loss = positive(x)?;
+                require(loss <= a.carrying(), "impairment exceeds remaining basis")?;
+                tx.cost(&format!("expense:impairment:{}", serial), &account, loss)?;
+                a.impairment += loss;
+                a.residual = a.residual.min(a.carrying());
+                a.rebase();
+            }
+            "loseAsset" | "retireAsset" | "sellAsset" => {
+                require(!self.assets.values().any(|m| m.host.as_ref() == Some(&serial)),
+                        "account for each fitted module before closing the host")?;
+                let basis = a.carrying();
+                if kind == "loseAsset" {
+                    x.only(&["serial"])?;
+                    tx.cost(&format!("expense:loss:{}", serial), &account, basis)?;
+                    a.stage = "lost".to_string();
+                } else {
+                    require(a.stage != "deployed" && a.host.is_none(), "release or unfit before disposal")?;
+                    if kind == "sellAsset" {
+                        x.only(&["serial", "proceeds"])?;
+                        a.proceeds = amount(x, "proceeds")?;
+                        require(a.proceeds > 0, "use retirement for a zero-proceeds exit")?;
+                        a.stage = "sold".to_string();
+                    } else {
+                        x.only(&["serial"])?;
+                        a.stage = "retired".to_string();
+                    }
+                    tx.cr(&account, -basis)?;
+                    tx.cr("asset:treasury", a.proceeds)?;
+                    if a.proceeds > basis {
+                        tx.cr(&format!("revenue:disposal:{}", serial), basis - a.proceeds)?;
+                    } else {
+                        tx.cr(&format!("expense:disposal:{}", serial), basis - a.proceeds)?;
+                    }
+                }
+                a.retired = basis;
+                a.terminal = Some(tx.id.clone());
+                a.terminal_work = tx.work.clone();
+                a.host = None;
+                a.work = None;
+                a.revision = None;
+                a.pilot = None;
+            }
+            _ => return Err("unknown fleet action".to_string()),
+        }
+        a.transfer(tx, &before)?;
+        self.assets.insert(serial, a);
+        Ok(())
+    }
+
+    pub fn summary(&self) -> R<J> {
+        let mut rows = Vec::new();
+        for a in self.assets.values() {
+            require(a.carrying() >= 0 && (a.terminal.is_none() || a.carrying() == 0),
+                    "asset roll-forward failed")?;
+            let active = a.terminal.is_none() && a.measure.is_some();
+            let stage = if a.host.is_some() && a.stage == "ready" { "fitted" } else { &a.stage };
+            rows.push(obj(vec![
+                ("serial", s(&a.serial)), ("class", s(&a.class)), ("stage", s(stage)),
+                ("site", s(&a.site)), ("fittedTo", label(&a.host)), ("work", label(&a.work)),
+                ("revision", match a.revision { Some(v) => n(v as i128), None => J::Null }),
+                ("pilot", label(&a.pilot)), ("terminalEvent", label(&a.terminal)),
+                ("terminalWork", label(&a.terminal_work)),
+                ("cost", n(a.cost)), ("materialsInCost", n(a.materials)), ("improvements", n(a.improvements)),
+                ("depreciation", n(a.depreciation)), ("impairment", n(a.impairment)),
+                ("retiredBasis", n(a.retired)), ("carrying", n(a.carrying())),
+                ("repairs", n(a.repairs)), ("proceeds", n(a.proceeds)), ("recovery", n(a.recovery)),
+                ("measure", label(&a.measure)), ("meter", n(a.meter)),
+                ("estimatedRemaining", if active { n((a.end - a.meter).max(0)) } else { J::Null }),
+                ("residualEstimate", if active { n(a.residual) } else { J::Null }),
+                ("pastEstimate", J::Bool(a.meter > a.end)),
+            ]));
+        }
+        Ok(J::Arr(rows))
+    }
+
+    fn asset(&self, serial: &str) -> R<&Asset> {
+        self.assets.get(serial).ok_or("unknown asset serial".to_string())
+    }
+
+    fn invest(&mut self, kind: &str, x: &J, tx: &mut Tx, serial: &str) -> R<()> {
+        let build = kind == "constructAsset";
+        if build { x.only(&["serial", "class", "amount"])?; }
+        else { x.only(&["serial", "class", "amount", "life"])?; }
+        let class = id(x, "class")?;
+        require(class == "ship" || class == "module" || class == "station" || class == "facility",
+                "unknown fixed asset class")?;
+        let value = amount(x, "amount")?;
+        if let Some(a) = self.assets.get_mut(serial) {
+            require(build && a.class == class && value > 0, "duplicate serial or invalid construction addition")?;
+            a.building(tx)?;
+            a.add_cost(value)?;
+            return tx.cost(&a.account(), "asset:treasury", value);
+        }
+        let mut a = Asset {
+            serial: serial.to_string(), class, stage: "construction".to_string(),
+            site: tx.site.clone().ok_or("asset needs a site")?, host: None,
+            work: tx.work.clone(), revision: tx.revision, pilot: None, terminal: None, terminal_work: None,
+            cost: value, materials: 0, improvements: 0, depreciation: 0,
+            impairment: 0, repairs: 0, retired: 0, proceeds: 0, recovery: 0,
+            measure: None, meter: 0, residual: 0, start: 0, end: 0, allocable: 0,
+        };
+        if !build {
+            require(value > 0, "cash acquisition needs supported cost")?;
+            a.release();
+            a.estimate(x)?;
+        }
+        tx.cost(&a.account(), "asset:treasury", value)?;
+        a.transfer(tx, "contra:register")?;
+        self.assets.insert(serial.to_string(), a);
+        Ok(())
+    }
+}
+
+impl Asset {
+    fn building(&self, tx: &Tx) -> R<()> {
+        require(self.stage == "construction" && tx.site.as_ref() == Some(&self.site)
+                && self.work == tx.work && tx.revision >= self.revision,
+                "expected open construction for this site, work and revision")
+    }
+
+    fn add_cost(&mut self, value: i128) -> R<()> {
+        require(value >= 0 && value <= i64::MAX as i128 - self.cost, "invalid construction cost")?;
+        self.cost += value;
+        Ok(())
+    }
+
+    fn release(&mut self) {
+        self.stage = "ready".to_string();
+        self.work = None;
+        self.revision = None;
+        self.pilot = None;
+    }
+
+    fn account(&self) -> String {
+        let group = if self.stage == "construction" { "construction" } else { "fixed" };
+        format!("asset:{}:{}", group, self.serial)
+    }
+
+    fn stock(&self) -> String {
+        if self.terminal.is_some() { return "contra:register".to_string(); }
+        if self.stage == "deployed" {
+            if let Some(w) = &self.work { return format!("stock:deployed:{}", w); }
+        }
+        if let Some(h) = &self.host { return format!("stock:fitted:{}:{}", h, self.site); }
+        format!("stock:{}:{}", self.stage, self.site)
+    }
+
+    fn transfer(&self, tx: &mut Tx, before: &str) -> R<()> {
+        let after = self.stock();
+        if after != before {
+            tx.pair(&format!("serial:{}", self.serial), &after, before, 1, "internal_transfer")?;
+        }
+        Ok(())
+    }
+
+    fn carrying(&self) -> i128 {
+        self.cost + self.improvements - self.depreciation - self.impairment - self.retired
+    }
+
+    fn estimate(&mut self, x: &J) -> R<()> {
+        let life = x.at("life")?;
+        life.only(&["measure", "remaining", "residual"])?;
+        let measure = id(life, "measure")?;
+        if let Some(unit) = &self.measure { require(*unit == measure, "meter unit changed")?; }
+        self.measure = Some(measure);
+        let remaining = amount(life, "remaining")?;
+        self.end = self.meter + remaining;
+        self.residual = amount(life, "residual")?;
+        require(remaining > 0 && self.end <= i64::MAX as i128 &&
+                self.residual <= self.carrying() && self.carrying() <= i64::MAX as i128,
+                "invalid useful life, residual or carrying amount")?;
+        self.rebase();
+        Ok(())
+    }
+
+    fn rebase(&mut self) {
+        self.start = self.meter;
+        self.allocable = self.carrying() - self.residual;
+    }
+
+    fn allocated(&self, meter: i128) -> i128 {
+        if self.end <= self.start { return 0; }
+        crate::witness::released(self.allocable as u64, (self.end - self.start) as u64,
+                                 (meter.min(self.end) - self.start) as u64) as i128
+    }
+}
+
+fn positive(x: &J) -> R<i128> {
+    let value = amount(x, "amount")?;
+    require(value > 0, "positive amount required")?;
+    Ok(value)
+}
+
+fn label(v: &Option<String>) -> J {
+    match v { Some(value) => s(value), None => J::Null }
+}

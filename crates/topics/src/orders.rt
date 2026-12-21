@@ -1,0 +1,110 @@
+use crate::faction::{Tx, require, id, amount};
+use wire::{J, R, n, s, obj};
+use crate::stores::Stores;
+use std::collections::BTreeMap;
+
+pub struct Orders {
+    orders:BTreeMap<String,Order>,
+}
+
+struct Order {
+    work:String,
+    place:String,
+    site:String,
+    item:String,
+    buy:bool,
+    limit:i128,
+    remaining:i128,
+    filled:i128,
+    canceled:i128,
+    fees:i128,
+    gross:i128,
+}
+
+impl Orders {
+    pub fn new()->Orders { Orders { orders:BTreeMap::new() } }
+
+    pub fn apply(&mut self,kind:&str,x:&J,tx:&mut Tx,stores:&mut Stores)->R<()> {
+        let key = id(x,"order")?;
+        let work = tx.work_id()?;
+        let site = tx.site.clone().ok_or_else(|| "Missing order venue".to_string())?;
+        let cash = format!("asset:escrow:{key}");
+        let goods = format!("escrow.{key}");
+        let commitment = format!("commitment:order:{key}");
+        let contra = format!("contra:order:{key}");
+        if kind == "placeOrder" {
+            x.only(&["order","side","place","item","units","limit"])?;
+            let place = id(x,"place")?;
+            let item = id(x,"item")?;
+            let side = x.at("side")?.text()?;
+            let buy = side == "buy";
+            let limit = amount(x,"limit")?;
+            let units = amount(x,"units")?;
+            require(!self.orders.contains_key(&key) && !place.starts_with("escrow.") && key.len() <= 40
+                && (buy || side == "sell") && units > 0 && limit > 0, "Invalid or duplicate order")?;
+            if buy {
+                tx.pair("cr",&cash,"asset:treasury",limit*units,"internal_transfer")?;
+                tx.pair("memo:cr",&commitment,&contra,limit*units,"commitment")?;
+            } else {
+                stores.transfer(tx,&place,&goods,&item,units)?;
+            }
+            self.orders.insert(key,Order {work,site,place,item,buy,limit,remaining:units,
+                filled:0,canceled:0,fees:0,gross:0});
+            return Ok(());
+        }
+        let order = self.orders.get_mut(&key).ok_or_else(|| "Unknown market order".to_string())?;
+        require(order.remaining > 0 && order.work == work && order.site == site,
+            "Order closed or different work or venue")?;
+        if kind == "cancelOrder" {
+            x.only(&["order"])?;
+            if order.buy {
+                let refund = order.limit * order.remaining;
+                tx.pair("cr","asset:treasury",&cash,refund,"internal_transfer")?;
+                tx.pair("memo:cr",&contra,&commitment,refund,"commitment")?;
+            } else {
+                stores.transfer(tx,&goods,&order.place,&order.item,order.remaining)?;
+            }
+            order.canceled = order.remaining;
+            order.remaining = 0;
+            return Ok(());
+        }
+        x.only(&["order","units","price","fee"])?;
+        let qty = amount(x,"units")?;
+        let price = amount(x,"price")?;
+        let fee = amount(x,"fee")?;
+        require(qty > 0 && qty <= order.remaining && price > 0, "Invalid market fill")?;
+        let gross = qty * price;
+        require(gross <= i64::MAX as i128 && gross + fee <= i64::MAX as i128,"Fill amount out of range")?;
+        if order.buy {
+            require(price <= order.limit,"Buy above limit")?;
+            let held = qty*order.limit;
+            stores.receive(tx,&order.place,&order.item,qty,gross+fee,&cash)?;
+            tx.pair("cr","asset:treasury",&cash,held-gross,"internal_transfer")?;
+            tx.pair("cr",&cash,"asset:treasury",fee,"internal_transfer")?;
+            tx.pair("memo:cr",&contra,&commitment,held,"commitment")?;
+        } else {
+            require(price >= order.limit,"Sale below limit")?;
+            let fill = obj(vec![("place",s(&goods)),("item",s(&order.item)),("units",n(qty)),
+                ("gross",n(gross)),("fee",n(fee))]);
+            stores.apply("sellStock",&fill,tx)?;
+        }
+        order.remaining -= qty;
+        order.filled += qty;
+        order.fees += fee;
+        order.gross += gross;
+        Ok(())
+    }
+
+    pub fn summary(&self)->J {
+        let mut rows = Vec::new();
+        for (key,order) in &self.orders {
+            rows.push(obj(vec![("order",s(key)),("work",s(&order.work)),("item",s(&order.item)),
+                ("site",s(&order.site)),("place",s(&order.place)),
+                ("side",s(if order.buy { "buy" } else { "sell" })),("limit",n(order.limit)),
+                ("remaining",n(order.remaining)),("filled",n(order.filled)),("canceled",n(order.canceled)),
+                ("cashHeld",n(if order.buy { order.limit * order.remaining } else { 0 })),
+                ("gross",n(order.gross)),("fees",n(order.fees))]));
+        }
+        J::Arr(rows)
+    }
+}

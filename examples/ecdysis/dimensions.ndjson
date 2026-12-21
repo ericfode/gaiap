@@ -1,0 +1,10 @@
+{"entry":"purchase","unit":"cr","line":0,"work":"haul","revision":1,"pilot":"ace","site":"port","procedure":"deliver"}
+{"entry":"purchase","unit":"cr","line":1,"work":"haul","revision":1,"pilot":"ace","site":"port","procedure":"deliver"}
+{"entry":"purchase","unit":"item:water","line":0,"work":"haul","revision":1,"pilot":"ace","site":"port","procedure":"deliver"}
+{"entry":"purchase","unit":"item:water","line":1,"work":"haul","revision":1,"pilot":"ace","site":"port","procedure":"deliver"}
+{"entry":"correction","unit":"cr","line":0,"work":"haul","revision":1,"pilot":"ace","site":"port","procedure":"deliver"}
+{"entry":"correction","unit":"cr","line":1,"work":"haul","revision":1,"pilot":"ace","site":"port","procedure":"deliver"}
+{"entry":"deposit","unit":"cr","line":0,"work":null,"revision":null,"pilot":null,"site":null,"procedure":null}
+{"entry":"deposit","unit":"cr","line":1,"work":null,"revision":null,"pilot":null,"site":null,"procedure":null}
+{"entry":"resolution","unit":"cr","line":0,"work":"build","revision":1,"pilot":"ace","site":"port","procedure":"assemble"}
+{"entry":"resolution","unit":"cr","line":1,"work":"build","revision":1,"pilot":"ace","site":"port","procedure":"assemble"}

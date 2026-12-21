@@ -4,6 +4,20 @@
 
 [Read the standard](STANDARD.md) · [Run the Rattle model](MODEL.md) · [Exchange a ledger](docs/ledger.md) · [Check public evidence](docs/public-evidence.md) · [Review shares and debt](docs/capital.md)
 
+## Run a faction
+
+[Follow a complete outpost initiative](docs/faction.md) from its budget through two orders, 49 economic events, the trial balance and the next period. The haul order leaves an unpaid stipend. The build order commissions a mill using its own materials. One shared bill reaches both orders, with every cent accounted for once.
+
+| At close | What the books say |
+|---|---|
+| Delivery | 10 of 15 bundles accepted. Five remain. |
+| Initiative | 232.06 cr charged to its budget and 72 cr still committed. |
+| Faction | 42.49 cr earned and 26.44 cr from operating cash flows. |
+| Collections and payments | 20 cr overdue from a customer, 18 cr overdue to a supplier. |
+| Liquidity | 976.44 cr in the treasury. Protecting all booked liabilities and uncovered purchase commitments leaves 739.44 cr before future replenishment. |
+
+[Operating file](examples/faction/initiative.json) · [Work and budgets](docs/projects.md) · [Contracts](docs/contracts.md) · [Stores and production](docs/stores.md) · [Fleet assets](docs/fleet.md) · [Assignments](docs/assignments.md) · [Ecdysis attribution](docs/ecdysis-work.md)
+
 ## Can we replace what we consume and still grow?
 
 A station takes in **52 cr** and uses four units of water that cost **40 cr**. It earned **12 cr**. Tomorrow’s delivered water price determines what those earnings can sustain.
@@ -31,12 +45,14 @@ The reference checks issued and retired units, holder transfers, dividends, inte
 Follow the [build instructions and trust assumptions](MODEL.md#reproduce-a-checked-executable) on x86-64 Linux. Run these from the repository root with the resulting executable on your path.
 
 ```sh
+gaiap faction examples/faction/initiative.json
 gaiap run examples/station.json
 gaiap check examples/cases.json
 gaiap validate examples/ecdysis/export.ndjson
 gaiap capital examples/market/terms.json examples/market/issuer.ndjson
 gaiap filing examples/market/report.json examples/market/terms.json examples/market/issuer.ndjson
 python3 tests/conformance.py "$(command -v gaiap)"
+python3 tests/operations.py "$(command -v gaiap)"
 ```
 
 | Goal | Start here |
