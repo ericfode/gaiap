@@ -33,7 +33,7 @@ gantt
 
 ## The claims
 
-Amounts of credits are centi-credits. "Allowed" is what the files leave possible. The floor of 186 comes from an unlock: `pilot-3` reached 10,000 items on 5 November, so the counter stood at 9,999 or less when that day began. Without it the floor would be 120. The purchase from Kestrel is pinned from two sides: the posted fill is the floor, and the rise of Kestrel's own counter is the ceiling.
+Amounts of credits are centi-credits. "Allowed" is what the files leave possible. This galaxy is quiet, so its battle list counts as whole up to gaps of three days (`longestGapMs`) instead of three hours. The floor of 186 comes from an unlock: `pilot-3` reached 10,000 items on 5 November, so the counter stood at 9,999 or less when that day began. Without it the floor would be 120. The purchase from Kestrel is pinned from two sides: the posted fill is the floor, and the rise of Kestrel's own counter is the ceiling.
 
 | Claim | Period | Says | True | Allowed | Verdict |
 |---|---|---:|---:|---|---|

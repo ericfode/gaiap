@@ -280,7 +280,8 @@ def faction_facts(build, found):
         found["treasury_allies_or_enemies_filled_in"] += any(row[field] for field in ("treasury", "allies", "enemies"))
         found["last_seen_is_joined"] += sum(m["last_seen"][:19] == m["joined_at"][:19] for m in members)
     need(len({f["id"] for f in build["factions"]}) == len(build["factions"]), "a faction appears twice")
-    wars = {(f["tag"], w["target_tag"]): (w["our_kills"], w["their_kills"], w["aggressor"]) for f in build["factions"] for w in f["wars"]}
+    wars = {(f["tag"], w["target_tag"]): (w["our_kills"], w["their_kills"], w["aggressor"])
+            for f in build["factions"] for w in f["wars"]}
     need(all(wars.get((b, a)) == (theirs, ours, not first) for (a, b), (ours, theirs, first) in wars.items()),
          "the two rows of a war disagree")
     need(len(set(listed)) == len(listed) and len(set(stations)) == len(stations), "a member or station appears twice")
@@ -431,7 +432,8 @@ def counter_range(builds, joined, names, claim, quiet):
     low, high = span(counts, marks, start, end, not leaves, dated)
     leans = {"unlock-marks-the-crossing"} if (low, high) != span(counts, [], start, end, True, True) else set()
     if high != 0:
-        leans |= {"one-moment", "sales-in-both"} if claim["metric"] == "other_income" else {"one-moment"} if leaves else set()
+        leans |= {"one-moment", "sales-in-both"} if claim["metric"] == "other_income" else set()
+        leans |= {"one-moment"} if leaves else set()
         leans |= {"same-pilot-new-name"} if len({row["username"] for row in rows if row} - {None}) > 1 else set()
     return low, high, leans
 
@@ -442,7 +444,8 @@ def crossings(builds, places, rows, metric):
     if row is None:
         return [], False
     held = builds[place]["held"].get(row["username"], {})
-    marks = [(clock_ms(held[goal]), reach) for goal, (counter, reach) in REACH.items() if counter == metric and goal in held]
+    marks = [(clock_ms(held[goal]), reach) for goal, (counter, reach) in REACH.items()
+             if counter == metric and goal in held]
     return marks, row["created_at"] >= UNLOCKS_DATED_FROM
 
 
@@ -473,7 +476,8 @@ def loss_range(seen, claim):
             for name in set(row.get("destroyed_names", [])) & set(row.get("player_names", [])):
                 sure, maybe = crew_at(seen["builds"], claim, {name}, at)
                 low, high = low + sure, high + maybe
-    near = [c for c in clocks if c <= start][-1:] + [c for c in clocks if start < c < end] + [c for c in clocks if c >= end][:1]
+    inside = [c for c in clocks if start < c < end]
+    near = [c for c in clocks if c <= start][-1:] + inside + [c for c in clocks if c >= end][:1]
     gaps = [later - earlier for earlier, later in zip(near, near[1:])]
     whole = near and near[0] <= start and near[-1] >= end and max(gaps) <= seen["longestGapMs"]
     return low, high if whole else None
@@ -606,7 +610,8 @@ def random_history(rng):
             if joined <= build["read"] < left:
                 build["crew"].append({"username": name, "joined_at": text(joined)})
             fair &= not min(first, build["read"]) <= left <= max(last, build["read"])
-            calm &= build["built"] not in (start, end) or all((at < build["built"]) == (at <= first) == (at <= last) for at, _, _ in acts)
+            calm &= build["built"] not in (start, end) or all(
+                (at < build["built"]) == (at <= first) == (at <= last) for at, _, _ in acts)
             calm &= metric == "ore_mined" or all(at <= first or at > last for at, _, _ in acts)
     for build in builds:
         build["factions"] = [{"id": "lantern", "name": "Lantern", "members": build["crew"], "stations": []}]

@@ -65,7 +65,7 @@ Amounts of credits in public files are whole credits. Multiply by 100 before you
 
 | # | Claim in the statement | Public fact and rule | Rests on | Why it is not more |
 |---:|---|---|---|---|
-| 1 | `performance/sales` | **At least** the larger of: the sum of `total` over [posted fills](#live-pages) whose seller was a member at that moment, or the lowest rise of claim 2 | `books-cover-members`, and for the rise also `counter-counts-only-this` and `short-lag` | Orders placed for the faction move no counter. Fills are served for seven days. Contracts, direct trades and uncharted stations are in neither. |
+| 1 | `performance/sales` | **At least** the larger of: the sum of `total` over [posted fills](#live-pages) whose seller [surely](#who-counts-for-which-stretch) was a member at that moment, or the lowest rise of claim 2 | `books-cover-members`, and for the rise also `counter-counts-only-this` and `short-lag` | Orders placed for the faction move no counter. Fills are served for seven days. Contracts, direct trades and uncharted stations are in neither. |
 | 2 | `public/exchange_credits_earned`: goods members sold on an exchange with their own orders | **Between** the bounds of the rise of `stats.exchange_credits_earned` | the four counter assumptions | What happened between a reading and the period's edge stays open |
 | 3 | `public/other_income`: missions, salvage, ships and facilities sold, rescues, passenger fares | **At least**, pilot by pilot, the lowest rise of `credits_earned` less the highest rise of `exchange_credits_earned`, never below 0. **At most** the highest rise of `credits_earned`. | the four counter assumptions. `sales-in-both` and `one-moment` allow the difference inside each row, to confirm only. | Some sales reach one counter and not the other, so do not take them off the ceiling. One number for all kinds. Gifts, refunds and insurance are not in it. |
 | 4 | `position/cash/closing`, treasury part | **Equal** to `treasury` on the faction's live page, at the moment you save it | `page-was-kept` | The nightly file says 0 for every faction. Nobody can fetch the page of a past day. |
@@ -77,12 +77,12 @@ Amounts of credits in public files are whole credits. Multiply by 100 before you
 | 10 | `resources/<item>/out/sold` and `in/bought`, by place | **At least** the sum of `quantity` over posted fills with a member as seller or buyer | `books-cover-members` | As for claim 1 |
 | 11 | `performance/services`, spending of station guests | **Equal** to the change of `tourism_revenue` between two saved station pages | `page-was-kept`, `counter-counts-only-this`, `counter-counts-all-of-this` | Market fees, fuel, repairs, docking and rents are not shown |
 | 12 | `performance/casualties`, number of ships | **Between** the bounds of the rise of `ships_lost` | the four counter assumptions | Counts self-destruction too, not ships taken by boarding. The value is not public, except inside a war. |
-| 13 | Ships lost in battles | **At least** the members in both `destroyed_names` and `player_names`. **Equal** when the list has no hole. | `battle-list-complete` for the upper side | Losses outside battles and in uncharted systems have no battle row |
+| 13 | Ships lost in battles | **At least** the names in both `destroyed_names` and `player_names` that [surely](#who-counts-for-which-stretch) were members. **At most** those that possibly were, if the [battle list is whole](#battles-one-row-per-finished-battle) for the period. | `battle-list-complete` for the upper side | Losses outside battles and in uncharted systems have no battle row |
 | 14 | `outcomes`: missions, pirates and player ships destroyed, jumps, distance, dockings, wormholes, damage | **Between** the bounds of the rise of the counter of that name | the four counter assumptions | The purpose behind the work is not public |
 | 15 | `cash/operating`, goods bought from a named party | **At least** the posted fills that name both. **At most** the highest rise of the party's `exchange_credits_earned`. | `books-cover-members` below. `counter-counts-all-of-this` and `short-lag` above. | The party may have sold through its own faction's orders |
 | 16 | `position/restricted`, credits in members' own buy orders | **At least** the sum of the board `escrow_value` over the members on it, at the hour of the board | `books-cover-members`, `short-lag` | The first 100 pilots only. Funds behind contracts and freight are not shown. |
-| 17 | `notes`, members on a day | **Equal** to the roster. `joined_at` dates every arrival. | `roster-complete` | Departures are dated only to the gap between two builds |
-| 18 | `notes`, stations on a day | **Equal** when the lists before and after agree. Otherwise between what both show and what either shows. | `held-between-lists`, `charted-systems` | A station in an uncharted system is not listed. No row says when a station was won or lost. |
+| 17 | `notes`, members at a moment | **At least** those on the first roster after it whose `joined_at` is not later. **At most** also those on the last roster before it who are missing on the first after it. | `roster-complete` | Departures are dated only to the gap between two builds |
+| 18 | `notes`, stations at a moment | **At least** those on both the last list before it and the first after it. **At most** those on either. | `held-between-lists`, `charted-systems` | A station in an uncharted system is not listed. No row says when a station was won or lost. |
 | 19 | `notes`, wars: start, aggressor, kills by each side | **Equal** to `wars` in the row of either side | | Kills since the war began, player ships only |
 | 20 | `position/receivables`, `borrowings`, `payables` under a treaty | **Cannot tell** the balance. The signed terms are **equal** to the clauses `signing_payment` and `tribute` on the treaties page. | `page-was-kept` | A page shows the promise, not each payment. Promises made elsewhere are not public. |
 | 21 | Price of an item at a place and time (`quotes` in the policy) | **At least one** posted fill at that price and station close to that time | | No page keeps the old order book. Best bid and ask are public only while they stand. |
@@ -182,6 +182,15 @@ The second and the fourth line hold only for accounts created on or after 17 Jun
 | Left and joined again | two stretches | A new `joined_at` (guess) |
 | Renamed | one stretch | The same `joined_at` under another name. Before joining or after leaving, the only new name with the same `created_at`. |
 | Joined and left between two builds | not visible | `roster-complete` says there was none |
+
+For a fill or a battle you need membership at one moment:
+
+| Member at the moment | When | Use for |
+|---|---|---|
+| surely | `joined_at` is not later, and a build with `fresh` at or after the moment still lists the pilot | floors |
+| possibly | `joined_at` is not later, and no build with `stored` at or before the moment has already dropped the pilot | ceilings |
+
+Look a pilot up by every name that the rosters show for the same `joined_at`: fills and battles keep the name of their day.
 
 Do not subtract two faction totals. The faction boards add up the current members (log 0.448.0), so a pilot who leaves takes the work of a whole life out of the sum.
 
