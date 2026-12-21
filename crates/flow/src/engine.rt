@@ -3,7 +3,7 @@ use ledger::chart::CHART;
 use ledger::model::{Entry, NONE, Sym};
 use ledger::policy::Pools;
 use wire::R;
-use crate::pots::{Parts, Pot, grown, plus};
+use crate::pots::{Parts, Pot, grown, plus, sum};
 use crate::roles::{End, Spot, end};
 use crate::scope::Scope;
 
@@ -46,10 +46,11 @@ struct Turn {
 pub trait Painter {
     fn turn(&mut self, pots: &[Pot]) -> R<()>;
     fn begin(&mut self, rank: usize, pots: &[Pot]) -> R<()>;
-    fn own(&mut self, step: &Step) -> Option<u32>;
+    fn own(&mut self, step: &Step) -> Option<(u32, u32)>;
     fn missing(&mut self, step: &Step, short: u64) -> R<u32>;
     fn paint(&mut self, step: &Step, parts: Parts) -> R<Parts>;
     fn filled(&mut self, step: &Step, parts: &[(u32, u64)]) -> R<()>;
+    fn after(&mut self, _step: &Step, _pot: Option<&Pot>) {}
 }
 
 impl<'a> Tanks<'a> {
@@ -310,10 +311,9 @@ fn step<P: Painter>(scope: &Scope, tanks: &Tanks, painter: &mut P, pots: &mut Ve
         let mut held = pot.total.min(m.amount);
         let short = m.amount - held;
         if to == NO {
-            if let Some(colour) = painter.own(&step) {
-                let part = pot.first(colour, held);
-                if part > 0 { parts.push((colour, part)); }
-                held -= part;
+            if let Some((low, high)) = painter.own(&step) {
+                parts = pot.first(low, high, held)?;
+                held -= sum(&parts) as u64;
             }
         }
         if held > 0 { let more = pot.take(held)?; plus(&mut parts, &more)?; }
@@ -328,5 +328,6 @@ fn step<P: Painter>(scope: &Scope, tanks: &Tanks, painter: &mut P, pots: &mut Ve
         let filled = pots[to as usize].put(parts)?;
         if !filled.is_empty() { painter.filled(&step, &filled)?; }
     }
+    painter.after(&step, if to == NO { None } else { Some(&pots[to as usize]) });
     Ok(())
 }

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{NONE, Sym};
 use ledger::write::big;
-use wire::{J, obj, s};
+use wire::{J, n, obj, s};
 use crate::native::{Native, natives};
 use crate::refs::{Tally, name, time};
 use crate::roles::{Spot, role};
@@ -65,10 +65,7 @@ struct Node {
 pub struct Graph {
     pub nodes: J,
     pub edges: J,
-    pub rest: J,
-    pub level: &'static str,
-    pub shown: usize,
-    pub all: usize,
+    pub detail: Vec<(&'static str, J)>,
 }
 
 impl Sums {
@@ -198,7 +195,26 @@ pub fn build(scope: &Scope, sums: &[Sums], most: usize) -> Graph {
     for (_, at) in spare.iter().take(room) { used[*at] = true; }
     let (ids, rows) = numbered(scope, &nodes, &used, true);
     let lines = printed(scope, &mut kept, &keys, &ids, true);
-    Graph { nodes: J::Arr(rows), shown: lines.len(), edges: J::Arr(lines), rest: J::Arr(rest), level: LEVELS[level], all }
+    let detail = vec![("edges", obj(vec![("keeps", s(LEVELS[level])), ("shown", n(lines.len() as i128)), ("all", n(all as i128)), ("rest", J::Arr(rest))])),
+        ("nodes", unseen(scope, &nodes, &used))];
+    Graph { nodes: J::Arr(rows), edges: J::Arr(lines), detail }
+}
+
+fn unseen(scope: &Scope, nodes: &[Node], used: &[bool]) -> J {
+    let mut sums: BTreeMap<(&str, &str), (u64, [i128; 4])> = BTreeMap::new();
+    for at in 0..nodes.len() {
+        let (opening, closing) = standing(scope, &nodes[at]);
+        let row = [nodes[at].sums.into, nodes[at].sums.out, opening, closing];
+        if used[at] || row == [0; 4] || scope.kind(nodes[at].cell) == Kind::Paper { continue; }
+        let sum = sums.entry((scope.text(nodes[at].key.unit), part(scope, nodes[at].cell))).or_insert((0, [0; 4]));
+        sum.0 += 1;
+        for side in 0..4 { sum.1[side] += row[side]; }
+    }
+    let shown = used.iter().filter(|u| **u).count();
+    let cut: u64 = sums.values().map(|sum| sum.0).sum();
+    let rest = sums.iter().map(|((unit, role), (count, row))| obj(vec![("unit", s(unit)), ("role", s(role)), ("nodes", big(*count as i128)),
+        ("in", big(row[0])), ("out", big(row[1])), ("opening", big(row[2])), ("closing", big(row[3]))])).collect();
+    obj(vec![("shown", n(shown as i128)), ("all", n(shown as i128 + cut as i128)), ("rest", J::Arr(rest))])
 }
 
 pub fn path(scope: &Scope, flows: &[Flow], most: usize) -> (J, J) {

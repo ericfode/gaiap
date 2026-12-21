@@ -75,13 +75,19 @@ impl Pot {
         Ok(out)
     }
 
-    pub fn first(&mut self, colour: u32, amount: u64) -> u64 {
-        if let Ok(at) = self.parts.binary_search_by_key(&colour, |p| p.0) {
-            let part = self.parts[at].1.min(amount);
-            minus(&mut self.parts, &[(colour, part)]);
-            self.total -= part;
-            return part;
-        }
-        0
+    pub fn first(&mut self, low: u32, high: u32, amount: u64) -> R<Parts> {
+        let start = self.parts.partition_point(|p| p.0 < low);
+        let stop = self.parts.partition_point(|p| p.0 < high);
+        let own = self.parts[start..stop].to_vec();
+        let size = sum(&own).min(amount as u128) as u64;
+        if size == 0 { return Ok(Vec::new()); }
+        let part = share(size, &own)?;
+        minus(&mut self.parts, &part);
+        self.total -= size;
+        Ok(part)
+    }
+
+    pub fn level(&self, colour: u32) -> u64 {
+        match self.parts.binary_search_by_key(&colour, |p| p.0) { Ok(at) => self.parts[at].1, Err(_) => 0 }
     }
 }

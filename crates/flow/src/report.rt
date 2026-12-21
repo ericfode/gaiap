@@ -81,8 +81,7 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
         ("origins", origins), ("purposes", acts::list(scope, &registry, &all, &gaps.gaps, &verdicts, &mandates, limits)), ("pilots", pilots::list(scope, &crew)),
         ("cuts", cuts.list(scope, limits.rows)), ("findings", findings), ("attributed", attributed(scope, &all)),
         ("checks", J::Arr(checks.iter().map(Check::row).collect())),
-        ("detail", obj(vec![("refs", limit(limits.refs)), ("edges", obj(vec![("keeps", s(graph.level)), ("shown", n(graph.shown as i128)),
-            ("all", n(graph.all as i128)), ("rest", graph.rest)])), ("origins", n(count as i128)), ("findings", n(found as i128))])),
+        ("detail", obj([vec![("refs", limit(limits.refs))], graph.detail, vec![("origins", n(count as i128)), ("findings", n(found as i128))]].concat())),
     ]);
     Ok(obj(out))
 }

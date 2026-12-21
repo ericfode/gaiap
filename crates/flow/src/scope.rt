@@ -157,7 +157,7 @@ fn head(journal: &Journal, entry: &Entry, heads: &BTreeMap<Sym, Sym>) -> Sym {
 
 impl<'a> Scope<'a> {
     pub fn new(journal: &'a Journal, policy: &'a Policy, most: usize) -> R<Scope<'a>> {
-        require(journal.entity == policy.entity, "The journal and the policy name different entities")?;
+        if journal.entity != policy.entity { return Err(format!("The journal is about {}, the policy about {}", journal.entity, policy.entity)); }
         let mut timed: Vec<(u64, bool, &str, u32)> = Vec::new();
         let mut heads: BTreeMap<Sym, Sym> = BTreeMap::new();
         let mut later: BTreeMap<Sym, Vec<u32>> = BTreeMap::new();

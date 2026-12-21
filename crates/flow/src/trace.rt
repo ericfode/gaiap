@@ -4,16 +4,14 @@ use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::engine::{NO, Painter, Step, Tanks, run};
 use crate::graph::{Flow, path};
-use crate::origins::{Origin, Origins, Path, Way, born};
-use crate::pots::{Parts, Pot, sum};
+use crate::origins::{Origin, Origins, Path, Row, Way, filling, leaving, rest, resting};
+use crate::pots::{Parts, Pot, minus, plus, sum};
 use crate::refs::Refs;
 use crate::report::{Limits, head};
 use crate::roles::{End, Nature, Spot, nature};
-use crate::scope::Scope;
+use crate::scope::{Kind, Scope};
 use crate::spending;
 use crate::totals::{Check, balanced};
-
-const OURS: u32 = 1;
 
 #[derive(Debug, Clone, Default)]
 pub struct Ask {
@@ -24,15 +22,22 @@ pub struct Ask {
 }
 
 #[derive(Debug, Clone, Copy)]
+struct Want {
+    entry: Option<usize>,
+    end: Option<End>,
+    purpose: Option<Sym>,
+}
+
+#[derive(Debug, Clone, Copy)]
 struct Beat {
     rank: usize,
     index: usize,
     from: u32,
     to: u32,
-    amount: u64,
     held: u64,
+    fresh: u64,
     after: u64,
-    filled: u64,
+    filled: bool,
 }
 
 struct Tape {
@@ -43,8 +48,8 @@ struct Tape {
 struct Ahead<'a, 'b> {
     scope: &'b Scope<'a>,
     tanks: &'b Tanks<'a>,
-    entry: Option<usize>,
-    purpose: Option<Sym>,
+    want: Want,
+    origins: Origins<'a, 'b>,
     flows: Vec<Flow>,
     put: BTreeMap<Sym, i128>,
     ways: Ways,
@@ -56,7 +61,45 @@ struct Along<'a, 'b> {
     flows: Vec<Flow>,
 }
 
-type Sources = BTreeMap<Origin, (i128, Refs)>;
+#[derive(Debug, Clone, Copy)]
+struct Strand {
+    colour: u32,
+    amount: u64,
+    filled: u64,
+    after: u64,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Knot {
+    rank: usize,
+    index: usize,
+    from: u32,
+    to: u32,
+    short: (u32, u64),
+    start: usize,
+    stop: usize,
+}
+
+struct Trail<'a, 'b> {
+    origins: Origins<'a, 'b>,
+    kept: Vec<bool>,
+    number: usize,
+    short: (u32, u64),
+    knots: Vec<Knot>,
+    strands: Vec<Strand>,
+}
+
+struct Thirst {
+    ended: Vec<Parts>,
+    drawn: Vec<Parts>,
+}
+
+struct Source {
+    origin: Origin,
+    merged: usize,
+    amount: i128,
+    refs: Refs,
+}
 
 type Ways = BTreeMap<(Sym, Way), (i128, Refs)>;
 
@@ -68,8 +111,28 @@ struct Forward {
 
 struct Backward {
     flows: Vec<Flow>,
-    sources: Sources,
+    sources: Vec<Source>,
     asked: BTreeMap<Sym, i128>,
+    checks: Vec<Check>,
+}
+
+impl Want {
+    fn takes(&self, way: &Way, spender: Sym) -> bool {
+        let whose = if matches!(way.end, End::Held | End::Overdrawn) { spender } else { way.purpose };
+        let fits = match self.end { Some(end) => end == way.end, None => !matches!(way.end, End::Held | End::Overdrawn | End::Returned) };
+        self.entry.is_none() && fits && self.purpose.is_none_or(|purpose| purpose == whose)
+    }
+
+    fn rests(&self, tanks: &Tanks, tank: usize) -> bool {
+        let way = resting(tanks, tank);
+        if way.end == End::Held { self.end == Some(End::Held) } else { self.takes(&way, NONE) }
+    }
+
+    fn drains(&self, scope: &Scope, rank: usize, index: usize, to: u32) -> bool {
+        self.entry == Some(rank) || (to == NO && scope.inside(rank) && self.takes(&leaving(scope, rank, index), NONE))
+    }
+
+    fn fills(&self, scope: &Scope, rank: usize) -> bool { self.end == Some(End::Overdrawn) && scope.inside(rank) }
 }
 
 impl Painter for Tape {
@@ -77,35 +140,38 @@ impl Painter for Tape {
 
     fn begin(&mut self, _rank: usize, _pots: &[Pot]) -> R<()> { Ok(()) }
 
-    fn own(&mut self, _step: &Step) -> Option<u32> { None }
+    fn own(&mut self, _step: &Step) -> Option<(u32, u32)> { None }
 
     fn missing(&mut self, _step: &Step, _short: u64) -> R<u32> { Ok(0) }
 
     fn paint(&mut self, step: &Step, _parts: Parts) -> R<Parts> {
-        let mut beat = Beat { rank: step.rank, index: step.index, from: step.from, to: step.to, amount: step.amount, held: 0, after: 0, filled: 0 };
+        let mut beat = Beat { rank: step.rank, index: step.index, from: step.from, to: step.to, held: 0, fresh: step.amount, after: 0, filled: false };
         if step.from != NO {
             beat.held = step.amount.min(step.before);
             self.level[step.from as usize] = step.before - beat.held;
-        }
-        if step.to != NO {
-            let level = &mut self.level[step.to as usize];
-            *level += step.amount;
-            beat.after = *level;
         }
         self.beats.push(beat);
         Ok(vec![(0, step.amount)])
     }
 
-    fn filled(&mut self, step: &Step, parts: &[(u32, u64)]) -> R<()> {
-        let size = sum(parts) as u64;
-        self.level[step.to as usize] -= size;
+    fn filled(&mut self, _step: &Step, parts: &[(u32, u64)]) -> R<()> {
         if let Some(beat) = self.beats.last_mut() {
-            beat.filled = size;
-            beat.after -= size;
+            beat.fresh -= sum(parts) as u64;
+            beat.filled = true;
         }
         Ok(())
     }
+
+    fn after(&mut self, step: &Step, pot: Option<&Pot>) {
+        let Some(pot) = pot else { return };
+        self.level[step.to as usize] = pot.total;
+        if let Some(beat) = self.beats.last_mut() { beat.after = pot.total; }
+    }
 }
+
+fn paired(colour: u32, ours: bool) -> u32 { colour * 2 + ours as u32 }
+
+fn ours(parts: &[(u32, u64)]) -> u64 { parts.iter().filter(|part| part.0 % 2 == 1).map(|part| part.1).sum() }
 
 impl Ahead<'_, '_> {
     fn end(&mut self, unit: Sym, way: Way, amount: u64, rank: usize) {
@@ -113,46 +179,70 @@ impl Ahead<'_, '_> {
         slot.0 += amount as i128;
         slot.1.note(rank, amount, self.scope.most);
     }
+
+    fn counts(&self, rank: usize) -> bool { self.want.entry.is_some() || self.scope.inside(rank) }
+
+    fn spends(&self, colour: u32, step: &Step) -> bool {
+        let Some(purpose) = self.want.purpose else { return false };
+        let entry = self.scope.entry(step.rank);
+        let m = &entry.moves[step.index];
+        let bare = !matches!(self.scope.kind(m.to), Kind::Money | Kind::Goods) && self.scope.inside(step.rank);
+        self.origins.rows[colour as usize].origin.purpose == purpose || (bare && self.scope.whose(m.from, m.to, entry, 'q') == purpose)
+    }
+
+    fn mark(&mut self, colour: u32, amount: u64, step: &Step) -> u32 {
+        let ours = self.spends(colour, step);
+        if ours && self.counts(step.rank) {
+            let unit = self.scope.unit(self.scope.entry(step.rank).moves[step.index].to);
+            *self.put.entry(unit).or_insert(0) += amount as i128;
+        }
+        paired(colour, ours)
+    }
 }
 
 impl Painter for Ahead<'_, '_> {
-    fn turn(&mut self, _pots: &[Pot]) -> R<()> { Ok(()) }
+    fn turn(&mut self, pots: &[Pot]) -> R<()> {
+        if self.want.entry.is_some() { return Ok(()); }
+        for tank in 0..pots.len() {
+            let ours = ours(&pots[tank].parts) as i128;
+            if ours == 0 { continue; }
+            let unit = self.tanks.keys[tank].unit;
+            if self.tanks.holds(tank) { *self.put.entry(unit).or_insert(0) += ours; }
+            else { self.ways.entry((unit, resting(self.tanks, tank))).or_insert_with(|| (0, Refs::new())).0 -= ours; }
+        }
+        Ok(())
+    }
 
     fn begin(&mut self, _rank: usize, _pots: &[Pot]) -> R<()> { Ok(()) }
 
-    fn own(&mut self, _step: &Step) -> Option<u32> { None }
+    fn own(&mut self, step: &Step) -> Option<(u32, u32)> { self.origins.back(step).map(|(low, high)| (paired(low, false), paired(high, false))) }
 
-    fn missing(&mut self, _step: &Step, _short: u64) -> R<u32> { Ok(0) }
+    fn missing(&mut self, step: &Step, short: u64) -> R<u32> {
+        let colour = self.origins.missing(step, short);
+        Ok(self.mark(colour, short, step))
+    }
 
     fn paint(&mut self, step: &Step, parts: Parts) -> R<Parts> {
-        let entry = self.scope.entry(step.rank);
-        let m = &entry.moves[step.index];
-        let marked = self.entry == Some(step.rank) || (step.from == NO && self.scope.inside(step.rank) && self.purpose.is_some_and(|p|
-            born(self.scope, entry, m.from, m.to, self.tanks.class(m.to)).purpose == p || (!self.scope.money(m.to) && self.scope.whose(m.from, m.to, entry, 'q') == p)));
-        let held = parts.iter().find(|p| p.0 == OURS).map(|p| p.1).unwrap_or(0);
-        let ours = if marked { step.amount } else { held };
-        *self.put.entry(self.scope.unit(m.to)).or_insert(0) += (ours - held) as i128;
-        if ours == 0 { return Ok(vec![(0, step.amount)]); }
-        self.flows.push(Flow { rank: step.rank, index: step.index, amount: ours });
-        if step.to == NO {
-            let end = if self.scope.class(m.to).code == "equity:unidentified" { End::Unexplained } else { End::Returned };
-            let way = Way { end, class: self.scope.journal.classes[m.to as usize], detail: self.scope.detail(m.to), item: self.scope.dim(m.from, entry, 'i'), place: NONE,
-                lot: NONE, purpose: self.scope.whose(m.from, m.to, entry, 'q') };
-            self.end(self.scope.unit(m.to), way, ours, step.rank);
+        let mut parts = parts;
+        if step.from == NO { for (colour, amount) in self.origins.birth(step)? { parts.push((self.mark(colour, amount, step), amount)); } }
+        let unit = self.scope.unit(self.scope.entry(step.rank).moves[step.index].to);
+        if self.want.entry == Some(step.rank) {
+            *self.put.entry(unit).or_insert(0) += (step.amount - ours(&parts)) as i128;
+            let mut all = Vec::new();
+            for (colour, amount) in parts { plus(&mut all, &[(colour | 1, amount)])?; }
+            parts = all;
         }
-        let mut out = Vec::new();
-        if step.amount > ours { out.push((0, step.amount - ours)); }
-        out.push((OURS, ours));
-        Ok(out)
+        let ours = ours(&parts);
+        if ours > 0 && self.counts(step.rank) {
+            self.flows.push(Flow { rank: step.rank, index: step.index, amount: ours });
+            if step.to == NO { self.end(unit, leaving(self.scope, step.rank, step.index), ours, step.rank); }
+        }
+        Ok(parts)
     }
 
     fn filled(&mut self, step: &Step, parts: &[(u32, u64)]) -> R<()> {
-        let key = self.tanks.keys[step.to as usize];
-        for (colour, amount) in parts {
-            if *colour != OURS { continue; }
-            let way = Way { end: End::Overdrawn, class: key.class, detail: key.detail, item: key.item, place: key.place, lot: NONE, purpose: NONE };
-            self.end(key.unit, way, *amount, step.rank);
-        }
+        let ours = ours(parts);
+        if ours > 0 && self.counts(step.rank) { self.end(self.tanks.keys[step.to as usize].unit, filling(self.tanks, step.to), ours, step.rank); }
         Ok(())
     }
 }
@@ -162,19 +252,61 @@ impl Painter for Along<'_, '_> {
 
     fn begin(&mut self, _rank: usize, _pots: &[Pot]) -> R<()> { Ok(()) }
 
-    fn own(&mut self, step: &Step) -> Option<u32> { self.origins.back(step) }
+    fn own(&mut self, step: &Step) -> Option<(u32, u32)> { self.origins.back(step) }
 
     fn missing(&mut self, step: &Step, short: u64) -> R<u32> { Ok(self.origins.missing(step, short)) }
 
     fn paint(&mut self, step: &Step, parts: Parts) -> R<Parts> {
         let parts = if step.from == NO { self.origins.birth(step)? } else { parts };
-        if step.to == NO { self.origins.leave(step, &parts); } else { self.origins.arrive(step, &parts); }
+        self.origins.pass(step, &parts);
         if let Some(part) = parts.iter().find(|p| p.0 == self.colour) { self.flows.push(Flow { rank: step.rank, index: step.index, amount: part.1 }); }
         Ok(parts)
     }
 
     fn filled(&mut self, step: &Step, parts: &[(u32, u64)]) -> R<()> { self.origins.filled(step, parts); Ok(()) }
 }
+
+impl Painter for Trail<'_, '_> {
+    fn turn(&mut self, pots: &[Pot]) -> R<()> { self.origins.turn(pots); Ok(()) }
+
+    fn begin(&mut self, _rank: usize, _pots: &[Pot]) -> R<()> { Ok(()) }
+
+    fn own(&mut self, step: &Step) -> Option<(u32, u32)> { self.origins.back(step) }
+
+    fn missing(&mut self, step: &Step, short: u64) -> R<u32> {
+        self.short = (self.origins.missing(step, short), short);
+        Ok(self.short.0)
+    }
+
+    fn paint(&mut self, step: &Step, parts: Parts) -> R<Parts> {
+        let parts = if step.from == NO { self.origins.birth(step)? } else { parts };
+        self.origins.pass(step, &parts);
+        if self.kept[self.number] {
+            let start = self.strands.len();
+            for (colour, amount) in &parts { self.strands.push(Strand { colour: *colour, amount: *amount, filled: 0, after: 0 }); }
+            self.knots.push(Knot { rank: step.rank, index: step.index, from: step.from, to: step.to, short: self.short, start, stop: self.strands.len() });
+        }
+        self.short = (0, 0);
+        Ok(parts)
+    }
+
+    fn filled(&mut self, step: &Step, parts: &[(u32, u64)]) -> R<()> {
+        self.origins.filled(step, parts);
+        let start = if self.kept[self.number] { self.knots.last().map(|knot| knot.start) } else { None };
+        let Some(start) = start else { return Ok(()) };
+        for strand in &mut self.strands[start..] { strand.filled = level(parts, strand.colour); }
+        Ok(())
+    }
+
+    fn after(&mut self, _step: &Step, pot: Option<&Pot>) {
+        let start = if self.kept[self.number] { self.knots.last().map(|knot| knot.start) } else { None };
+        self.number += 1;
+        let (Some(start), Some(pot)) = (start, pot) else { return };
+        for strand in &mut self.strands[start..] { strand.after = level(&pot.parts, strand.colour); }
+    }
+}
+
+fn level(parts: &[(u32, u64)], colour: u32) -> u64 { match parts.binary_search_by_key(&colour, |part| part.0) { Ok(at) => parts[at].1, Err(_) => 0 } }
 
 pub fn document(scope: &Scope, limits: &Limits, ask: &Ask) -> R<J> {
     let tanks = Tanks::new(scope);
@@ -189,12 +321,15 @@ pub fn document(scope: &Scope, limits: &Limits, ask: &Ask) -> R<J> {
         else if let Some(id) = &ask.entry {
             if scope.loose(id) { return Err(format!("Entry {id} has no time, so it is left out of every total")); }
             let rank = scope.rank(id).ok_or_else(|| format!("No entry {id} in these books and this period"))?;
-            (Some(ahead(scope, &tanks, Some(rank), None)?), Some(behind(scope, &tanks, Some(rank), None, None)?))
+            let want = Want { entry: Some(rank), end: None, purpose: None };
+            (Some(ahead(scope, &tanks, limits, want)?), Some(behind(scope, &tanks, limits, want)?))
         } else {
             let purpose = match &ask.purpose { None => None, Some(id) => Some(scope.journal.names.find(id).ok_or_else(|| format!("No purpose {id} in these books"))?) };
             let end = match &ask.end { None => None, Some(word) => Some(End::named(word)?) };
-            let ahead = if end.is_none() { Some(ahead(scope, &tanks, None, purpose)?) } else { None };
-            (ahead, Some(behind(scope, &tanks, None, end, purpose)?))
+            if matches!(end, Some(End::Settled | End::Pooled)) { return Err("Debts are paid from the common purse, so nobody can say from which money. The ends of the report name the entries".to_string()); }
+            let want = Want { entry: None, end, purpose };
+            let ahead = if end.is_none() { Some(ahead(scope, &tanks, limits, want)?) } else { None };
+            (ahead, Some(behind(scope, &tanks, limits, want)?))
         };
     out.push(("forward", match forward {
         None => J::Null,
@@ -216,8 +351,9 @@ pub fn document(scope: &Scope, limits: &Limits, ask: &Ask) -> R<J> {
         Some(found) => {
             let (nodes, edges) = path(scope, &found.flows, limits.edges);
             let mut sums: BTreeMap<Sym, (i128, i128)> = found.asked.iter().map(|(unit, amount)| (*unit, (0, *amount))).collect();
-            for (origin, (amount, _)) in &found.sources { sums.entry(origin.unit).or_insert((0, 0)).0 += amount; }
+            for source in &found.sources { sums.entry(source.origin.unit).or_insert((0, 0)).0 += source.amount; }
             checks.extend(balanced(scope, "what-ended-came-from-somewhere", &sums));
+            checks.extend(found.checks);
             obj(vec![("nodes", nodes), ("edges", edges), ("origins", list(scope, &found.sources))])
         }
     }));
@@ -225,18 +361,20 @@ pub fn document(scope: &Scope, limits: &Limits, ask: &Ask) -> R<J> {
     Ok(obj(out))
 }
 
-fn list(scope: &Scope, sources: &Sources) -> J {
-    let mut rows: Vec<(&str, String, &Origin, &(i128, Refs))> = sources.iter().filter(|row| row.1.0 != 0)
-        .map(|(origin, row)| (scope.text(origin.unit), spending::key(scope, origin), origin, row)).collect();
-    rows.sort_by(|a, b| a.0.cmp(b.0).then(b.3.0.cmp(&a.3.0)).then_with(|| a.1.cmp(&b.1)));
-    J::Arr(rows.iter().map(|(unit, key, origin, row)| {
-        let mut out = vec![("id", s(key)), ("unit", s(unit)), ("origin", obj(spending::source(scope, origin))), ("amount", big(row.0))];
-        out.extend(row.1.shown(scope));
+fn list(scope: &Scope, sources: &[Source]) -> J {
+    let mut rows: Vec<(&str, String, &Source)> = sources.iter().map(|row| (scope.text(row.origin.unit), spending::key(scope, &row.origin), row)).collect();
+    rows.sort_by(|a, b| a.0.cmp(b.0).then(b.2.amount.cmp(&a.2.amount)).then_with(|| a.1.cmp(&b.1)));
+    J::Arr(rows.iter().map(|(unit, key, row)| {
+        let mut out = vec![("id", s(key)), ("unit", s(unit)), ("origin", obj(spending::source(scope, &row.origin)))];
+        if row.merged > 0 { out.push(("merged", big(row.merged as i128))); }
+        out.push(("amount", big(row.amount)));
+        out.extend(row.refs.shown(scope));
         obj(out)
     }).collect())
 }
 
 fn along(scope: &Scope, tanks: &Tanks, limits: &Limits, wanted: &str) -> R<Forward> {
+    if wanted.split(',').nth(1) == Some(Nature::Rest.name()) { return Err(format!("{wanted} is many origins in one row. A larger --apart and --origins show them one by one")); }
     let mut colour = NO;
     for _ in 0..2 {
         let mut painter = Along { origins: Origins::new(scope, tanks, limits.apart), colour, flows: Vec::new() };
@@ -255,25 +393,25 @@ fn along(scope: &Scope, tanks: &Tanks, limits: &Limits, wanted: &str) -> R<Forwa
     Err(format!("No origin {wanted} in these books"))
 }
 
-fn ahead(scope: &Scope, tanks: &Tanks, entry: Option<usize>, purpose: Option<Sym>) -> R<Forward> {
-    let mut painter = Ahead { scope, tanks, entry, purpose, flows: Vec::new(), put: BTreeMap::new(), ways: BTreeMap::new() };
+fn ahead(scope: &Scope, tanks: &Tanks, limits: &Limits, want: Want) -> R<Forward> {
+    let mut painter = Ahead { scope, tanks, want, origins: Origins::new(scope, tanks, limits.apart), flows: Vec::new(), put: BTreeMap::new(), ways: BTreeMap::new() };
     let pots = run(scope, tanks, &mut painter)?;
     let mut reach: BTreeMap<u32, Refs> = BTreeMap::new();
     for flow in &painter.flows {
-        let tank = tanks.of[scope.entry(flow.rank).moves[flow.index].to as usize];
-        if tank != NO { reach.entry(tank).or_insert_with(Refs::new).note(flow.rank, flow.amount, scope.most); }
+        let m = &scope.entry(flow.rank).moves[flow.index];
+        for tank in [tanks.of[m.from as usize], tanks.of[m.to as usize]] {
+            if tank == NO || (tank == tanks.of[m.from as usize] && tanks.holds(tank as usize)) { continue; }
+            reach.entry(tank).or_insert_with(Refs::new).note(flow.rank, flow.amount, scope.most);
+        }
     }
     for tank in 0..pots.len() {
-        let key = tanks.keys[tank];
-        let ours: u64 = pots[tank].parts.iter().filter(|p| p.0 == OURS).map(|p| p.1).sum();
+        let ours = ours(&pots[tank].parts);
         if ours == 0 { continue; }
-        let holds = tanks.holds(tank);
-        let way = Way { end: if holds { End::Held } else { tanks.end(tank) }, class: key.class, detail: key.detail, item: key.item, place: key.place, lot: key.lot, purpose: key.purpose };
-        let slot = painter.ways.entry((key.unit, way)).or_insert_with(|| (0, Refs::new()));
+        let slot = painter.ways.entry((tanks.keys[tank].unit, resting(tanks, tank))).or_insert_with(|| (0, Refs::new()));
         slot.0 += ours as i128;
         if let Some(refs) = reach.get(&(tank as u32)) { slot.1.join(refs, scope.most); }
     }
-    if let Some(rank) = entry {
+    if let Some(rank) = want.entry {
         for (index, m) in pooled(scope, tanks, rank) {
             let unit = scope.unit(m.to);
             painter.flows.push(Flow { rank, index, amount: m.amount });
@@ -291,83 +429,157 @@ fn pooled<'s>(scope: &'s Scope, tanks: &Tanks, rank: usize) -> Vec<(usize, &'s M
         && scope.spot(m.from) != Spot::Beside && scope.spot(m.to) != Spot::Beside).collect()
 }
 
-fn behind(scope: &Scope, tanks: &Tanks, entry: Option<usize>, end: Option<End>, purpose: Option<Sym>) -> R<Backward> {
+fn reaching(scope: &Scope, tanks: &Tanks, want: Want) -> R<Vec<bool>> {
     let mut tape = Tape { level: vec![0; tanks.keys.len()], beats: Vec::new() };
     run(scope, tanks, &mut tape)?;
-    let mut need = vec![0u64; tanks.keys.len()];
-    let mut asked: BTreeMap<Sym, i128> = BTreeMap::new();
-    let wanted: Vec<bool> = (0..tanks.keys.len()).map(|tank| {
-        if entry.is_some() { return false; }
-        let kind = if tanks.holds(tank) { End::Held } else { tanks.end(tank) };
-        match end { Some(end) => end == kind && (end == End::Held || purpose.is_none_or(|p| p == tanks.keys[tank].purpose)),
-            None => kind != End::Held && purpose == Some(tanks.keys[tank].purpose) }
-    }).collect();
-    for tank in 0..need.len() {
-        if !wanted[tank] { continue; }
-        need[tank] = tape.level[tank];
-        *asked.entry(tanks.keys[tank].unit).or_insert(0) += need[tank] as i128;
-    }
-    let mut flows = Vec::new();
-    let mut sources: Sources = BTreeMap::new();
-    let mut turned = false;
-    for beat in tape.beats.iter().rev() {
-        if !turned && !scope.inside(beat.rank) {
-            turned = true;
-            for tank in 0..need.len() {
-                if !wanted[tank] || tanks.holds(tank) { continue; }
-                *asked.entry(tanks.keys[tank].unit).or_insert(0) -= need[tank] as i128;
-                need[tank] = 0;
-            }
-        }
-        let row = scope.entry(beat.rank);
-        let m = &row.moves[beat.index];
-        let mut part = 0;
+    let ends: Vec<bool> = (0..tanks.keys.len()).map(|tank| want.rests(tanks, tank)).collect();
+    let mut live: Vec<bool> = (0..tanks.keys.len()).map(|tank| ends[tank] && tanks.holds(tank) && tape.level[tank] > 0).collect();
+    let mut out = vec![false; tape.beats.len()];
+    for at in (0..tape.beats.len()).rev() {
+        let beat = tape.beats[at];
+        let mut kept = want.drains(scope, beat.rank, beat.index, beat.to) || (beat.filled && want.fills(scope, beat.rank));
         if beat.to != NO {
-            let slot = &mut need[beat.to as usize];
-            let fresh = beat.amount - beat.filled;
-            if *slot > 0 && fresh > 0 {
-                let cut = tally::split(*slot, &[beat.after - fresh, fresh]).ok_or_else(|| "Nothing to share a trace over".to_string())?;
-                part = cut[1];
-                *slot -= part;
-            }
+            let to = beat.to as usize;
+            kept |= live[to] || (ends[to] && !tanks.holds(to) && scope.inside(beat.rank));
+            if beat.after == beat.fresh { live[to] = false; }
         }
-        if entry == Some(beat.rank) {
-            *asked.entry(scope.unit(m.to)).or_insert(0) += (beat.amount - part) as i128;
-            part = beat.amount;
-        }
-        if part == 0 { continue; }
-        flows.push(Flow { rank: beat.rank, index: beat.index, amount: part });
-        if beat.from == NO {
-            let origin = born(scope, row, m.from, m.to, tanks.class(m.to));
-            note(&mut sources, origin, part, beat.rank, scope.most);
-            continue;
-        }
-        let cut = tally::split(part, &[beat.held, beat.amount - beat.held]).ok_or_else(|| "Nothing to share a trace over".to_string())?;
-        need[beat.from as usize] += cut[0];
-        if cut[1] > 0 {
-            let key = tanks.keys[beat.from as usize];
-            let origin = Origin { unit: key.unit, nature: Nature::Overdrawn, class: key.class, detail: key.detail, item: key.item, place: key.place,
-                purpose: scope.whose(m.from, m.to, row, 'q'), party: NONE };
-            note(&mut sources, origin, cut[1], beat.rank, scope.most);
-        }
+        if kept && beat.from != NO && beat.held > 0 { live[beat.from as usize] = true; }
+        out[at] = kept;
     }
-    if let Some(rank) = entry {
-        let row = scope.entry(rank);
-        for (index, m) in pooled(scope, tanks, rank) {
-            flows.push(Flow { rank, index, amount: m.amount });
-            let origin = Origin { unit: scope.unit(m.to), nature: nature(scope.class(m.from), scope.spot(m.to)), class: scope.journal.classes[m.from as usize],
-                detail: scope.detail(m.from), item: scope.dim(m.from, row, 'i'), place: scope.dim(m.from, row, 'p'), purpose: scope.whose(m.from, m.to, row, 'q'),
-                party: scope.whose(m.from, m.to, row, 'w') };
-            note(&mut sources, origin, m.amount, rank, scope.most);
-            *asked.entry(scope.unit(m.to)).or_insert(0) += m.amount as i128;
-        }
-    }
-    flows.reverse();
-    Ok(Backward { flows, sources, asked })
+    Ok(out)
 }
 
-fn note(sources: &mut Sources, origin: Origin, amount: u64, rank: usize, most: usize) {
-    let slot = sources.entry(origin).or_insert_with(|| (0, Refs::new()));
-    slot.0 += amount as i128;
-    slot.1.note(rank, amount, most);
+impl Thirst {
+    fn draw(&mut self, tank: u32, strand: &Strand) -> R<u64> {
+        let fresh = strand.amount - strand.filled;
+        let (ended, drawn) = (&mut self.ended[tank as usize], &mut self.drawn[tank as usize]);
+        let (wanted, needed) = (level(ended, strand.colour), level(drawn, strand.colour));
+        if fresh == 0 || wanted + needed == 0 { return Ok(0); }
+        let part = divide(wanted + needed, strand.after - fresh, fresh)?;
+        if part == 0 { return Ok(0); }
+        let share = divide(part, wanted, needed)?;
+        minus(ended, &[(strand.colour, part - share)]);
+        minus(drawn, &[(strand.colour, share)]);
+        Ok(part)
+    }
+}
+
+fn divide(total: u64, first: u64, second: u64) -> R<u64> {
+    let cut = tally::split(total, &[first, second]).ok_or_else(|| "Nothing to share a trace over".to_string())?;
+    Ok(cut[1])
+}
+
+fn behind(scope: &Scope, tanks: &Tanks, limits: &Limits, want: Want) -> R<Backward> {
+    let kept = reaching(scope, tanks, want)?;
+    let mut trail = Trail { origins: Origins::new(scope, tanks, limits.apart), kept, number: 0, short: (0, 0), knots: Vec::new(), strands: Vec::new() };
+    let pots = run(scope, tanks, &mut trail)?;
+    let count = tanks.keys.len();
+    let mut thirst = Thirst { ended: vec![Vec::new(); count], drawn: vec![Vec::new(); count] };
+    let mut asked: BTreeMap<Sym, i128> = BTreeMap::new();
+    let mut sources: BTreeMap<u32, (i128, Refs)> = BTreeMap::new();
+    let ends: Vec<usize> = (0..count).filter(|tank| want.rests(tanks, *tank)).collect();
+    for tank in &ends {
+        let unit = tanks.keys[*tank].unit;
+        if tanks.holds(*tank) {
+            thirst.drawn[*tank] = pots[*tank].parts.iter().filter(|part| want.takes(&resting(tanks, *tank), trail.origins.rows[part.0 as usize].origin.purpose)).copied().collect();
+            *asked.entry(unit).or_insert(0) += sum(&thirst.drawn[*tank]) as i128;
+        } else {
+            thirst.ended[*tank] = pots[*tank].parts.clone();
+            for (_, amount) in trail.origins.ended(&pots, *tank) { *asked.entry(unit).or_insert(0) += amount; }
+        }
+    }
+    let (knots, strands) = (std::mem::take(&mut trail.knots), std::mem::take(&mut trail.strands));
+    let mut flows = Vec::new();
+    let mut turned = false;
+    for knot in knots.iter().rev() {
+        if !turned && !scope.inside(knot.rank) {
+            turned = true;
+            given(scope, &trail.origins, &ends, &mut thirst, &mut sources);
+        }
+        let unit = scope.unit(scope.entry(knot.rank).moves[knot.index].to);
+        let whole = want.drains(scope, knot.rank, knot.index, knot.to);
+        let mut through: Parts = Vec::new();
+        for strand in &strands[knot.start..knot.stop] {
+            let mut part = if knot.to == NO { 0 } else { thirst.draw(knot.to, strand)? };
+            let spender = trail.origins.rows[strand.colour as usize].origin.purpose;
+            let more = if whole { strand.amount - part }
+                else if strand.filled > 0 && want.fills(scope, knot.rank) && want.takes(&filling(tanks, knot.to), spender) { strand.filled }
+                else { 0 };
+            if more > 0 { *asked.entry(unit).or_insert(0) += more as i128; }
+            part += more;
+            if part > 0 { through.push((strand.colour, part)); }
+        }
+        if through.is_empty() { continue; }
+        flows.push(Flow { rank: knot.rank, index: knot.index, amount: sum(&through) as u64 });
+        for (colour, part) in through {
+            let mut fresh = if knot.from == NO { part } else { 0 };
+            if knot.short.1 > 0 && knot.short.0 == colour {
+                let all = strands[knot.start..knot.stop].iter().find(|strand| strand.colour == colour).map(|strand| strand.amount).unwrap_or(0);
+                fresh = divide(part, all - knot.short.1, knot.short.1)?;
+            }
+            if fresh > 0 {
+                let slot = sources.entry(colour).or_insert_with(|| (0, Refs::new()));
+                slot.0 += fresh as i128;
+                slot.1.note(knot.rank, fresh, scope.most);
+            }
+            if part > fresh { plus(&mut thirst.drawn[knot.from as usize], &[(colour, part - fresh)])?; }
+        }
+    }
+    if !turned { given(scope, &trail.origins, &ends, &mut thirst, &mut sources); }
+    flows.reverse();
+    let rows = trail.origins.finish(&pots);
+    let checks = if want.entry.is_some() { Vec::new() } else { vec![agreed(&want, &rows, &sources)] };
+    let mut found: BTreeMap<Origin, Source> = BTreeMap::new();
+    for (colour, (amount, refs)) in sources {
+        let row = &rows[colour as usize];
+        let origin = if row.origin.nature == Nature::Rest { rest(row.origin.unit, Nature::Rest, NONE) } else { row.origin };
+        let slot = found.entry(origin).or_insert_with(|| Source { origin, merged: 0, amount: 0, refs: Refs::new() });
+        slot.merged += row.merged;
+        slot.amount += amount;
+        slot.refs.join(&refs, scope.most);
+    }
+    let mut found: Vec<Source> = found.into_values().filter(|source| source.amount != 0).collect();
+    if let Some(rank) = want.entry { common(scope, tanks, rank, &mut flows, &mut found, &mut asked); }
+    Ok(Backward { flows, sources: found, asked, checks })
+}
+
+fn given(scope: &Scope, origins: &Origins, ends: &[usize], thirst: &mut Thirst, sources: &mut BTreeMap<u32, (i128, Refs)>) {
+    for tank in ends {
+        let left = std::mem::take(&mut thirst.ended[*tank]);
+        for (colour, amount) in origins.opened(*tank) {
+            let back = *amount - level(&left, *colour);
+            if back == 0 { continue; }
+            let slot = sources.entry(*colour).or_insert_with(|| (0, Refs::new()));
+            slot.0 -= back as i128;
+            if let Some(refs) = origins.touched(*tank, *colour) { slot.1.join(refs, scope.most); }
+        }
+    }
+}
+
+fn agreed(want: &Want, rows: &[Row], sources: &BTreeMap<u32, (i128, Refs)>) -> Check {
+    let (mut same, mut all) = (0, 0);
+    for at in 0..rows.len() {
+        let told: i128 = rows[at].paths.iter().filter(|path| want.takes(&path.way, rows[at].origin.purpose)).map(|path| path.amount).sum();
+        let found = sources.get(&(at as u32)).map(|source| source.0).unwrap_or(0);
+        if told == 0 && found == 0 { continue; }
+        all += 1;
+        if told == found { same += 1; }
+    }
+    Check::new("each-origin-gives-what-its-ends-say", same, all)
+}
+
+fn common(scope: &Scope, tanks: &Tanks, rank: usize, flows: &mut Vec<Flow>, found: &mut Vec<Source>, asked: &mut BTreeMap<Sym, i128>) {
+    let entry = scope.entry(rank);
+    let mut sums: BTreeMap<Origin, (i128, Refs)> = BTreeMap::new();
+    for (index, m) in pooled(scope, tanks, rank) {
+        flows.push(Flow { rank, index, amount: m.amount });
+        let origin = Origin { unit: scope.unit(m.to), nature: nature(scope.class(m.from), scope.spot(m.to)), class: scope.journal.classes[m.from as usize],
+            detail: scope.detail(m.from), item: scope.dim(m.from, entry, 'i'), place: scope.dim(m.from, entry, 'p'), purpose: scope.whose(m.from, m.to, entry, 'q'),
+            party: scope.whose(m.from, m.to, entry, 'w') };
+        let slot = sums.entry(origin).or_insert_with(|| (0, Refs::new()));
+        slot.0 += m.amount as i128;
+        slot.1.note(rank, m.amount, scope.most);
+        *asked.entry(scope.unit(m.to)).or_insert(0) += m.amount as i128;
+    }
+    found.extend(sums.into_iter().map(|(origin, (amount, refs))| Source { origin, merged: 0, amount, refs }));
 }

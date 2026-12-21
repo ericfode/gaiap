@@ -553,6 +553,9 @@ class Twin:
                 self.number(origin)
                 self.grow(entry, origin, short)
                 parts[origin] += short
+        if source and source.spot == "end" and self.inside(entry):
+            for origin in parts:
+                self.reach[source, origin].add(entry.id)
         self.arrive(entry, move, target, parts)
         self.shadow(entry, at, source, target, before)
 

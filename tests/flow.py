@@ -53,6 +53,10 @@ def amounts(rows, *keys, amount="amount"):
     return sums
 
 
+def settled(sums):
+    return {key: amount for key, amount in sums.items() if amount}
+
+
 class Case(unittest.TestCase):
     maxDiff = None
 
@@ -355,6 +359,40 @@ class Rules(Case):
         self.assertEqual(self.origin(page, "cr,bought,stock,fuel,aurora,store,kestrel"), {("held", "stock"): 100})
         self.assertEqual(self.origin(page, "item:fuel,bought,free,fuel,aurora,store,vega"), {("returned", "bought"): 100})
 
+    def test_a_trace_after_a_refund_says_what_the_report_says(self):
+        books = Desk()
+        books.buy("cheap", 1, "fuel", 100, 100, party="kestrel")
+        books.buy("dear", 1, "fuel", 100, 300)
+        books.add("back", 2, "refund", "place=aurora purpose=store party=vega", """
+            cr 200 asset:stock item=fuel > asset:cash place=treasury allocated
+            item:fuel 100 held:free > in:bought""")
+        books.sell("sold", 3, "fuel", 100, 200, 350)
+        ends = lambda name: amounts(of(self.trace(books, RULES, "--trace", name)["forward"]["ends"], unit="cr"), "end")
+        self.assertEqual((ends("cheap"), ends("dear")), ({"sold": 100}, {"returned": 200, "sold": 100}))
+        came = lambda *asked: amounts(of(self.trace(books, RULES, *asked)["backward"]["origins"], unit="cr"), "id")
+        vega, kestrel = (f"cr,bought,stock,fuel,aurora,store,{party}" for party in ("vega", "kestrel"))
+        self.assertEqual([came("--end", "sold"), came("--trace", "sold")], [{kestrel: 100, vega: 100}, {kestrel: 100, vega: 100, "cr,earned,sales,fuel,aurora,store,guest": 350}])
+        self.assertEqual(came("--end", "returned"), {vega: 200})
+
+    def test_what_comes_back_from_an_end_is_taken_off_where_it_came_from(self):
+        books = Desk()
+        books.buy("early", 1, "fuel", 200, 200)
+        for name, hour, amount in (("burnt-before", 2, 100), ("burnt", 31, 50)):
+            books.add(name, hour, "use", "place=aurora purpose=shop", f"""
+                cr {amount} asset:stock item=fuel > expense:supplies item=fuel allocated
+                item:fuel {amount} held:free > out:used""")
+            if hour == 2:
+                books.buy("late", 30, "fuel", 100, 100, party="kestrel")
+        books.add("unburnt", 32, "use", "place=aurora purpose=shop", """
+            cr 20 expense:supplies item=fuel > asset:stock item=fuel allocated
+            item:fuel 20 out:used > held:free""")
+        rules = {**RULES, "period": {**RULES["period"], "fromMs": str(24 * HOURS)}}
+        page = self.flows(books, rules)
+        vega, kestrel = (f"cr,bought,stock,fuel,aurora,store,{party}" for party in ("vega", "kestrel"))
+        self.assertEqual([self.origin(page, key)["used", "supplies"] for key in (vega, kestrel)], [8, 22])
+        self.assertEqual([row["entries"] for row in of(self.trace(books, rules, "--end", "used")["backward"]["origins"], unit="cr")], [["late"], ["early", "burnt", "unburnt"]])
+        self.assertEqual(amounts(of(self.trace(books, rules, "--end", "used")["backward"]["origins"], unit="cr"), "id"), {vega: 8, kestrel: 22})
+
     def test_more_sold_than_was_there_is_an_overdraft_that_the_next_purchase_fills(self):
         books = Desk()
         books.buy("first", 1, "water", 6, 600)
@@ -632,6 +670,248 @@ class Verdicts(Case):
         for goal, level, wanted in ((3, "standing", ("unknown", "result-not-proven")), (3, "order", ("unknown", "result-not-proven")), (4, "standing", ("costs", "goal-missed")), (4, "order", ("unfinished", "goal-not-reached"))):
             page = self.flows(journal, policy([purpose("watch", None, "defend", level, goals=[("watches", goal)])]))
             self.assertEqual(self.judged(page, "watch"), wanted)
+
+
+class Standard(Case):
+    def week(self):
+        books = Desk(26000)
+        books.add("water", 0, "open", "place=aurora", "cr 4000 equity:opening > asset:stock item=water\nitem:water 4 in:opening > held:free")
+        books.add("guests", 20, "sell", "place=aurora purpose=guest-water party=guest", """
+            cr 6000 revenue:service item=water > asset:cash place=treasury
+            cr 4000 asset:stock item=water > expense:goods item=water allocated
+            item:water 4 held:free > out:sold""")
+        books.add("upkeep", 21, "spend", "place=aurora purpose=guest-water", "cr 200 asset:cash place=treasury > expense:upkeep")
+        books.add("serve", 22, "work", "place=aurora purpose=guest-water actor=pilot-1", f"ms {2 * HOURS} time:available > time:work")
+        books.add("trip", 30, "spend", "place=borealis purpose=borealis-run", "cr 3500 asset:cash place=treasury > expense:fuel")
+        books.add("fly", 35, "work", "place=borealis purpose=borealis-run actor=pilot-1", f"ms {5 * HOURS} time:available > time:travel")
+        books.add("crates", 35, "achieve", "place=borealis purpose=borealis-run", "metric:crates 20 outcome:measured > outcome:achieved")
+        books.add("guards", 50, "spend", "place=quarry purpose=quarry-watch", "cr 2000 asset:cash place=treasury > expense:labor")
+        books.add("stand", 62, "work", "place=quarry purpose=quarry-watch actor=pilot-2", f"ms {12 * HOURS} time:available > time:work")
+        books.add("days", 62, "achieve", "place=quarry purpose=quarry-watch", "metric:watch-days 3 outcome:measured > outcome:achieved")
+        books.add("theft", 70, "lose", "place=aurora", "cr 1100 asset:cash place=treasury > expense:loss:theft")
+        books.add("support", 80, "earn", "", "cr 500 revenue:support > asset:cash place=treasury")
+        return books, policy([purpose("guest-water", None, "earn"), purpose("borealis-run", None, "move", "order", goals=[("crates", 20)]),
+            purpose("quarry-watch", None, "defend", goals=[("watch-days", 7)])], uses=[("water", None, "supply")])
+
+    def test_the_week_of_section_607(self):
+        page = self.flows(*self.week())
+        self.assertEqual(amounts(of(page["sources"], unit="cr"), "nature"), {"opening": 30000, "earned": 6500})
+        self.assertEqual(amounts(of(page["ends"], unit="cr"), "end"), {"sold": 4000, "used": 5700, "lost": 1100, "held": 25700})
+        self.assertEqual({row["id"]: (row["verdict"], int(row["result"]), int(row["ownMs"])) for row in page["purposes"]}, {
+            "guest-water": ("pays", 1800, 2 * HOURS), "borealis-run": ("serves", -3500, 5 * HOURS), "quarry-watch": ("costs", -2000, 12 * HOURS), "unassigned": ("unknown", -600, 0)})
+        self.assertEqual(self.purpose(page, "borealis-run")["perUnit"], [{"metric": "crates", "cost": "175", "result": "-175"}])
+
+    def test_the_week_of_section_607_cut_by_place(self):
+        [cut] = of(self.flows(*self.week())["cuts"], by="place")
+        rows = {row["id"]: tuple(int(row[key]) for key in ("back", "used", "lost", "result")) for row in cut["rows"]}
+        self.assertEqual(rows, {"aurora": (6000, 4200, 1100, 700), "borealis": (0, 3500, 0, -3500), "quarry": (0, 2000, 0, -2000), None: (500, 0, 0, 500)})
+
+    def test_the_leaks_of_the_week_of_section_607(self):
+        page = self.flows(*self.week())
+        self.assertEqual([(row["kind"], row["purpose"], row["unit"], row["amount"]) for row in page["findings"]], [
+            ("goal-missed", "quarry-watch", "cr", "2000"), ("loss", None, "cr", "1100")])
+
+
+class Authority(Case):
+    def reviewed(self, books, rules, name="store"):
+        page = self.flows(books, rules)
+        return self.purpose(page, name)["authority"], [(row["kind"], row["amount"], row["entries"]) for row in page["findings"] if row["purpose"] == name]
+
+    def test_open_bids_charges_and_what_remains(self):
+        books = Desk()
+        for number in (1, 2):
+            books.add(f"bid-{number}", 1, "begin", f"place=aurora purpose=store lot=bid-{number}", "cr 50 memo:contra > memo:committed agreed")
+        books.add("filled", 30, "buy", "place=aurora purpose=store lot=bid-1 party=vega", """
+            cr 43 asset:cash place=treasury lot=- > asset:stock item=water lot=-
+            cr 1 asset:cash place=treasury lot=- > expense:fee
+            item:water 1 in:bought > held:free lot=-
+            cr 50 memo:committed > memo:contra agreed""")
+        rules = policy([purpose("all", None, "earn", revisions=[(0, None, "active", 400000)]), purpose("store", "all", "earn", revisions=[(0, None, "active", 300000)])], start=24)
+        for name, ceiling, delegated in (("store", 300000, 0), ("all", 400000, 300000)):
+            row, _ = self.reviewed(books, rules, name)
+            self.assertEqual([int(row[key]) for key in ("ceiling", "delegated", "charged", "committed", "remaining")], [ceiling, delegated, 44, 50, ceiling - 94], name)
+            self.assertEqual(row["inPeriod"], {"charged": "44", "committed": "-50"})
+            self.assertEqual(row["direct"], {"charged": "44", "committed": "50"} if name == "store" else {"charged": "0", "committed": "0"})
+            self.assertEqual(row["exceptions"], [])
+
+    def test_what_counts_as_a_charge(self):
+        for moves, charged in (
+                ("cr 80 asset:cash place=treasury > expense:upkeep", 80), ("cr 80 liability:payable lot=bill-1 party=vega > expense:upkeep", 80), ("cr 80 asset:cash place=treasury > asset:plant lot=ship-1 item=hauler", 80),
+                ("cr 80 equity:unidentified > expense:upkeep clears=lost-cash:0", 0), ("cr 80 asset:cash place=treasury > expense:credit", 80), ("cr 80 asset:receivable lot=bill-2 party=vega > expense:credit", 0),
+                ("cr 80 asset:cash place=treasury > expense:loss:theft", 0), ("cr 80 asset:cash place=treasury > liability:payable lot=bill-1 party=vega", 0), ("cr 80 expense:upkeep > asset:cash place=treasury", -80)):
+            books = Desk()
+            if "clears" in moves:
+                books.add("lost-cash", 1, "gap", "place=aurora purpose=store", "cr 80 asset:cash place=treasury > equity:unidentified")
+                charged = 80
+            books.add("act", 2, "act", "place=aurora purpose=store", moves)
+            row, _ = self.reviewed(books, policy([purpose("store", None, "support", revisions=[(0, None, "active", 1000)])]))
+            self.assertEqual((int(row["charged"]), int(row["remaining"])), (charged, 1000 - charged), moves)
+
+    def test_spending_past_the_ceiling_names_the_entry_that_crossed_it(self):
+        books = Desk()
+        for name, hour, amount in (("first", 5, 90), ("second", 6, 20), ("third", 7, 5)):
+            books.add(name, hour, "spend", "place=aurora purpose=store", f"cr {amount} asset:cash place=treasury > expense:upkeep")
+        row, found = self.reviewed(books, policy([purpose("store", None, "support", revisions=[(0, None, "active", 100)])]))
+        self.assertEqual([(gone["kind"], int(gone["atMs"]), gone["amount"], gone["entries"]) for gone in row["exceptions"]], [("over-budget", 6 * HOURS, "15", ["second", "third"])])
+        self.assertIn(("over-budget", "15", ["second", "third"]), found)
+        self.assertEqual(row["remaining"], "-15")
+
+    def test_each_time_without_authority_has_its_own_name(self):
+        spends = (("before", 1), ("active", 11), ("paused", 21), ("closed", 31))
+        books = Desk()
+        for name, hour in spends:
+            books.add(name, hour, "spend", "place=aurora purpose=store", f"cr {hour} asset:cash place=treasury > expense:upkeep")
+        rules = policy([purpose("store", None, "support", "project", revisions=[(10, None, "active", 1000), (20, None, "paused", 1000), (30, None, "closed", 1000)])])
+        row, found = self.reviewed(books, rules)
+        wanted = [("without-authority", "1", ["before"]), ("while-paused", "21", ["paused"]), ("after-close", "31", ["closed"])]
+        self.assertEqual([(gone["kind"], gone["amount"], gone["entries"]) for gone in row["exceptions"]], wanted)
+        self.assertEqual(sorted(one for one in found if one[0] != "no-result"), sorted(wanted))
+
+    def test_a_ceiling_that_became_known_late_is_named_and_not_applied_backwards(self):
+        books = Desk()
+        books.add("spent", 20, "spend", "place=aurora purpose=store", "cr 50 asset:cash place=treasury > expense:upkeep")
+        row, _ = self.reviewed(books, policy([purpose("store", None, "support", revisions=[(0, None, "active", 100), (10, 30, "active", 40)])]))
+        self.assertEqual([(gone["kind"], gone["amount"]) for gone in row["exceptions"]], [("late-revision", "50"), ("over-budget", "10")])
+        self.assertEqual((row["revision"], row["ceiling"], row["first"]["ceiling"], row["remaining"]), ("2", "40", "100", "-10"))
+
+    def test_a_closed_purpose_with_a_debt_and_a_closed_parent(self):
+        books = Desk()
+        books.add("bill", 5, "spend", "place=aurora purpose=store party=vega", "cr 30 liability:payable lot=bill-1 > expense:upkeep")
+        rules = policy([purpose("all", None, "support", "project", revisions=[(0, None, "active", 100), (10, None, "closed", 100)]),
+            purpose("store", "all", "support", "project", revisions=[(0, None, "active", 100)])])
+        self.assertEqual([(gone["kind"], gone["amount"]) for gone in self.reviewed(books, rules, "all")[0]["exceptions"]], [("closed-with-duties", "30")])
+        self.assertEqual([gone["kind"] for gone in self.reviewed(books, rules)[0]["exceptions"]], ["closed-parent"])
+
+
+class Sizes(Case):
+    LIMITS = ("--edges", "--origins", "--ends", "--rows", "--findings", "--refs", "--apart")
+
+    def test_what_a_limit_cuts_stands_in_an_exact_rest(self):
+        full = story("leaks", "--all", "--apart", "all")
+        for most in ("1", "2", "3", "7", "20"):
+            page = audit(story("leaks", *(word for limit in self.LIMITS for word in (limit, most))))
+            shown, rest = amounts(page["edges"], "unit"), amounts(page["detail"]["edges"]["rest"], "unit")
+            self.assertEqual({unit: shown.get(unit, 0) + rest.get(unit, 0) for unit in {*shown, *rest}}, amounts(full["edges"], "unit"))
+            self.assertLessEqual(max(len(page["edges"]), len(page["findings"])), int(most))
+            self.assertEqual((page["detail"]["findings"], page["detail"]["refs"]), (len(full["findings"]), most))
+            self.assertEqual(amounts(page["origins"], "unit"), amounts(full["origins"], "unit"))
+            self.assertLessEqual(max(len(row["entries"]) for row in page["edges"] + page["origins"] + page["ends"] + page["findings"]), int(most))
+            for key in ("sources", "ends"):
+                self.assertEqual(amounts(page[key], "unit", *(("end",) if key == "ends" else ("nature",))), amounts(full[key], "unit", *(("end",) if key == "ends" else ("nature",))))
+            for small, large in zip(page["purposes"], full["purposes"]):
+                self.assertEqual([small[key] for key in ("id", "result", "verdict", "because", "holds", "fullMs", "whole")], [large[key] for key in ("id", "result", "verdict", "because", "holds", "fullMs", "whole")])
+                for side in ("in", "lost", "back", "into", "full", "unpriced"):
+                    self.assertLessEqual(len([row for row in small[side] if row.get("nature") != "rest"]), int(most), (small["id"], side))
+
+    def test_a_merged_count_is_the_number_of_entries(self):
+        for row in story("leaks", "--refs", "1")["ends"]:
+            [same] = of(story("leaks", "--all")["ends"], unit=row["unit"], end=row["end"], line=row["line"])
+            self.assertEqual((row["amount"], row["count"], len(row["entries"])), (same["amount"], str(len(same["entries"])), 1))
+
+
+class Refusals(Case):
+    def refused(self, *options, books=None, rules=None):
+        done = run(*(self.files(books, rules) if books else (STORIES / "leaks.ndjson", STORIES / "leaks.policy.json")), *options)
+        self.assertNotEqual(done.returncode, 0, options)
+        self.assertEqual(done.stdout, "")
+        return done.stderr
+
+    def test_a_question_it_cannot_answer_is_refused_by_name(self):
+        for options, words in ((("--what", "7"), "Unknown option --what"), (("--edges", "0"), "positive count or all, not 0"), (("--rows", "-1"), "not -1"), (("--refs", "07"), "not 07"),
+                (("--ends",), "--ends needs a value"), (("--trace", "nobody"), "No entry nobody"), (("--trace", "timeless"), "timeless"), (("--origin", "cr,bought"), "No origin cr,bought"),
+                (("--end", "gone"), "Unknown end gone"), (("--purpose", "nobody"), "No purpose nobody"), (("--end", "settled"), "common purse"), (("--origin", "cr,rest,,,,,"), "many origins in one row"), (("--trace", "raid", "--end", "lost"), "Ask for one entry"), (("extra.json",), "Usage")):
+            self.assertIn(words, self.refused(*options))
+
+    def test_books_of_somebody_else_are_refused(self):
+        books = Desk()
+        self.assertIn("The journal is about lantern, the policy about vega", self.refused(books=books, rules={**RULES, "entity": "vega"}))
+        self.assertIn("No purpose", self.refused("--purpose", "store-2", books=books, rules=RULES))
+
+    def test_a_purpose_below_itself_is_refused(self):
+        self.refused(books=Desk(), rules=policy([purpose("a", "b", "earn"), purpose("b", "a", "earn")]))
+        self.refused(books=Desk(), rules=policy([purpose("a", "missing", "earn")]))
+
+
+class Tampered(Case):
+    def compared(self, first, second):
+        done = run("--compare", self.write("first.json", json.dumps(first)), self.write("second.json", json.dumps(second)))
+        return done.stderr if done.returncode else done.stdout
+
+    def test_reports_that_do_not_belong_together_are_refused(self):
+        one, two = story("week-1"), story("week-2")
+        self.assertIn("older than the first", self.compared(two, one))
+        self.assertIn("knows less than the first", self.compared(story("week-1-again"), one))
+        self.assertIn("share time", self.compared(one, {**two, "period": {**two["period"], "fromMs": "1"}}))
+        for key in ("entity", "source", "epoch", "pools"):
+            self.assertIn(f"differ in {key}", self.compared(one, {**two, key: "other"}))
+        for page in (story("fuel", "--trace", "fuel-day-2"), {"format": "gaiap-policy/1"}):
+            self.assertIn("The first report: Expected a gaiap-flows/1", self.compared(page, two))
+
+    def test_a_report_with_a_changed_number_is_refused(self):
+        one = story("week-1")
+        for path, value, words in (
+                (("purposes", 0, "result"), "9361", "its lines give 9360, not its result 9361"), (("purposes", 0, "back", 0, "amount"), "1", "do not add up"),
+                (("purposes", 0, "result"), "007", "canonical"), (("purposes", 0, "result"), 9360, "decimal string"), (("purposes", 1), story("week-2")["purposes"][0], "listed twice")):
+            page = json.loads(json.dumps(story("week-2")))
+            *way, last = path
+            spot = page
+            for step in way:
+                spot = spot[step]
+            spot[last] = value
+            self.assertIn(words, self.compared(one, page), path)
+
+
+class Random(Case):
+    def test_random_books_agree_with_the_second_calculation(self):
+        for seed in range(140):
+            with self.subTest(seed):
+                self.flows(*book(seed), "--edges", "9", "--origins", "4", "--ends", "3", "--rows", "4", "--findings", "5", "--apart", "6")
+
+    def test_what_is_followed_in_random_books_is_what_the_report_says(self):
+        for seed in range(500, 520):
+            with self.subTest(seed):
+                journal, rules = book(seed)
+                files = self.files(journal, rules)
+                wide = ("--all", "--apart", ("all", "5")[seed % 2])
+                full = json.loads(answer(*files, *wide))
+                self.origins_followed(full, seed, lambda *asked: json.loads(answer(*files, *wide, *asked)))
+
+    def origins_followed(self, full, seed, follow):
+        keys = ("unit", "end", "line", "word", "item", "place", "lot", "purpose")
+        for row in [row for row in full["origins"] if "merged" not in row][seed % 5::9]:
+            page = follow("--origin", row["id"])
+            self.assertEqual(settled(amounts(page["forward"]["ends"], *keys)), settled(amounts([{"unit": row["unit"], **end} for end in row["ends"]], *keys)), row["id"])
+        ended = lambda takes: settled({row["id"]: sum(int(one["amount"]) for one in row["ends"] if takes(row, one)) for row in full["origins"]})
+        for end in sorted({one["end"] for row in full["origins"] for one in row["ends"]}):
+            page = follow("--end", end)
+            self.assertEqual(amounts(page["backward"]["origins"], "id"), ended(lambda row, one: one["end"] == end), end)
+            self.assertEqual(of(page["checks"], holds=False), [], end)
+        named = {name for row in full["edges"] for name in row["entries"]}
+        for name in sorted(named)[seed % 7::11]:
+            self.assertEqual(of(follow("--trace", name)["checks"], holds=False), [], name)
+        for purpose in full["purposes"]:
+            name = purpose["id"]
+            if name == "unassigned":
+                continue
+            page = follow("--purpose", name)
+            self.assertEqual(of(page["checks"], holds=False), [], name)
+            self.assertEqual(settled(amounts(of(page["forward"]["ends"], unit="cr"), *keys)), settled(amounts([{"unit": "cr", **end} for end in purpose["spent"]["ends"]], *keys)), name)
+            self.assertEqual(amounts(page["backward"]["origins"], "id"), ended(lambda row, one: one["purpose"] == name and one["end"] not in ("held", "overdrawn", "returned")), name)
+            self.assertEqual(amounts(follow("--end", "sold", "--purpose", name)["backward"]["origins"], "id"), ended(lambda row, one: one["end"] == "sold" and one["purpose"] == name), name)
+            held = amounts([row for row in follow("--end", "held", "--purpose", name)["backward"]["origins"] if "merged" not in row], "id")
+            self.assertEqual(held, ended(lambda row, one: one["end"] == "held" and row["origin"]["purpose"] == name), name)
+
+    def test_two_halves_of_random_books_can_be_compared(self):
+        for seed in range(700, 725):
+            with self.subTest(seed):
+                journal, rules = book(seed)
+                period = lambda start, stop: {**rules, "period": {"fromMs": str(start * HOURS), "toMs": str(stop * HOURS), "knownByMs": str(200 * HOURS)}}
+                pages = [json.loads(answer(*self.files(journal, period(start, stop)))) for start, stop in ((0, 40), (40, 100))]
+                page = json.loads(answer("--compare", *(self.write("page.json", json.dumps(one)) for one in pages)))
+                self.assertEqual(of(page["checks"], holds=False), [])
+                results = [sum(int(row["result"]) for row in one["purposes"]) for one in pages]
+                self.assertEqual([int(page["result"][key]) for key in ("before", "after", "change")], [*results, results[1] - results[0]])
+                self.assertEqual(sum(int(part["amount"]) for part in page["result"]["parts"]), results[1] - results[0])
 
 
 if __name__ == "__main__":

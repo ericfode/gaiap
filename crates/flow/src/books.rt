@@ -28,13 +28,13 @@ impl Painter for Books<'_, '_> {
         Ok(())
     }
 
-    fn own(&mut self, step: &Step) -> Option<u32> { self.origins.back(step) }
+    fn own(&mut self, step: &Step) -> Option<(u32, u32)> { self.origins.back(step) }
 
     fn missing(&mut self, step: &Step, short: u64) -> R<u32> { Ok(self.origins.missing(step, short)) }
 
     fn paint(&mut self, step: &Step, parts: Parts) -> R<Parts> {
         let parts = if step.from == NO { self.origins.birth(step)? } else { parts };
-        if step.to == NO { self.origins.leave(step, &parts); } else { self.origins.arrive(step, &parts); }
+        self.origins.pass(step, &parts);
         self.shadows.follow(step)?;
         Ok(parts)
     }
