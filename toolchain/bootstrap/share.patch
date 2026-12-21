@@ -1,0 +1,42 @@
+--- a/bootstrap/modules.sh
++++ b/bootstrap/modules.sh
+@@ -35,0 +36,5 @@
++  if [ "${HOLD:-}" = "$1" ]; then
++    [ "${SHARE:-}" ] || exit 75
++    awk -v share="$SHARE" 'BEGIN { split(share, part, "/") } NR % part[2] == part[1] % part[2]' calls > own
++    mv own calls
++  fi
+@@ -41,0 +47 @@
++  [ "${HOLD:-}" != "$1" ] || exit 75
+--- a/bootstrap/assemble.sh
++++ b/bootstrap/assemble.sh
+@@ -25,2 +24,0 @@
+-rm -f _* Survey* Entries* Piece* Count src/{StepSurvey,StepPiece,Entries}*
+-sed -Ei '/Survey|Piece|Entries|Compiled/d' src/Lib.antt
+@@ -32,7 +30,11 @@
+-  sed -n 's/^needs //p' Survey*.lines | sort -u | comm -23 - seen > new
+-  [ -s new ] || break
+-  count=$(wc -l < new)
+-  echo "survey: $count items" >&2
+-  sort -o seen seen new
+-  lines=$(((count + JOBS - 1) / JOBS))
+-  split --lines=$((lines < 40 ? 40 : lines > ${BATCH:=300} ? BATCH : lines)) new "_${round}_"
++  : "${BATCH:=300}"
++  if [ ! -e "split.$round" ]; then
++    sed -n 's/^needs //p' Survey*.lines | sort -u | comm -23 - seen > new
++    [ -s new ] || break
++    count=$(wc -l < new)
++    echo "survey: $count items" >&2
++    lines=$(((count + JOBS - 1) / JOBS))
++    split --lines=$((lines < 40 ? 40 : lines > BATCH ? BATCH : lines)) new "_${round}_"
++    touch "split.$round"
++  fi
++  sort -o seen seen "_${round}_"*
+@@ -99 +101 @@
+-"$ANTT" check --step-limit 400000000000 --memory-limit 256GiB src/Target.antt > target.log 2>&1 || { cat target.log >&2; exit 1; }
++"$ANTT" check --step-limit 400000000000 --memory-limit 256GiB ${room:+--process-memory $room} src/Target.antt > target.log 2>&1 || { cat target.log >&2; exit 1; }
+@@ -103,2 +105,2 @@
+-echo 'pub mod Compiled' >> src/Lib.antt
+-"$ANTT" check --step-limit 400000000000 --memory-limit 256GiB src/Compiled.antt > proof.log 2>&1 || { cat proof.log >&2; exit 1; }
++grep -qx 'pub mod Compiled' src/Lib.antt || echo 'pub mod Compiled' >> src/Lib.antt
++"$ANTT" check --step-limit 400000000000 --memory-limit 256GiB ${room:+--process-memory $room} src/Compiled.antt > proof.log 2>&1 || { cat proof.log >&2; exit 1; }

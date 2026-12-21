@@ -3,84 +3,148 @@ name: Compiler from source
 on:
   push:
     branches: [claude/project-thread-qw7y1f]
-    paths: [.github/workflows/compiler.yml, toolchain/bootstrap/**]
+    paths: [.github/workflows/compiler.yml, .github/workflows/stages.yml, toolchain/bootstrap/**, toolchain/sandbox.sh]
 
 permissions:
+  actions: read
   contents: read
 
-env:
-  RATTLE: 3237c1496bb7566637d2bacf51c67d8c984d4e56
+concurrency:
+  group: compiler
 
 jobs:
   antt:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./toolchain/bootstrap
         with:
-          repository: anthropics/rattle
-          ref: ${{ env.RATTLE }}
-          path: rattle
-          persist-credentials: false
-      - run: mkdir packs && toolchain/bootstrap/job.sh rattle packs antt
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: antt
-          path: packs/antt.tar.zst
-          compression-level: 0
-          if-no-files-found: error
+          name: source-antt
+          job: antt
 
-  first:
+  syntax:
     needs: antt
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./toolchain/bootstrap
         with:
-          repository: anthropics/rattle
-          ref: ${{ env.RATTLE }}
-          path: rattle
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: antt
-          path: packs
-      - run: toolchain/bootstrap/job.sh rattle packs relay first 40m
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: first
-          path: packs/first.tar.zst
-          compression-level: 0
+          name: source-syntax-${{ matrix.share }}
+          from: "source-antt"
+          job: advance parse ${{ matrix.share }}/${{ strategy.job-total }}
 
-  second:
-    needs: first
+  names:
+    needs: syntax
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: source-names
+          from: "{source-antt,source-syntax-*}"
+          job: advance translate
+
+  mir:
+    needs: names
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: anthropics/rattle
-          ref: ${{ env.RATTLE }}
-          path: rattle
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./toolchain/bootstrap
         with:
-          name: first
-          path: packs
-      - run: toolchain/bootstrap/job.sh rattle packs relay second 310m
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
+          name: source-mir-${{ matrix.share }}
+          from: "source-names"
+          job: advance translate ${{ matrix.share }}/${{ strategy.job-total }}
+
+  survey:
+    needs: mir
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          name: second
-          path: packs/second.tar.zst
-          compression-level: 0
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: source-survey
+          from: "{source-names,source-mir-*}"
+          job: advance piece
+
+  pieces:
+    needs: survey
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: source-pieces-${{ matrix.share }}
+          from: "source-survey"
+          job: advance piece ${{ matrix.share }}/${{ strategy.job-total }}
+
+  first:
+    needs: pieces
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: source-first
+          from: "{source-survey,source-pieces-*}"
+          job: first
+
+  source:
+    needs: first
+    uses: ./.github/workflows/stages.yml
+    with:
+      path: source
+      shares: "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]"
+
+  prebuilt:
+    needs: antt
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: prebuilt-first
+          from: "source-antt"
+          job: given
+
+  again:
+    needs: prebuilt
+    uses: ./.github/workflows/stages.yml
+    with:
+      path: prebuilt
+      shares: "[1, 2, 3, 4]"
