@@ -21,7 +21,7 @@ jobs:
           build: "true"
           build-args: "--wfail"
           use-github-cache: "false"
-      - run: lake env leanchecker GAIAP
+      - run: LEAN_NUM_THREADS=1 lake env leanchecker --fresh GAIAP
       - run: lake env lean tests/Reject.lean
       - run: lake env lean tests/Axioms.lean
       - run: lake exe gaiap check examples/cases.json

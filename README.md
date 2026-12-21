@@ -36,7 +36,7 @@ lake exe gaiap run examples/station.json
 lake exe gaiap check examples/cases.json
 lake env lean tests/Reject.lean
 lake env lean tests/Axioms.lean
-lake env leanchecker GAIAP
+LEAN_NUM_THREADS=1 lake env leanchecker --fresh GAIAP
 ```
 
 For the supplied station, `restore.margin` is `-400` and `restore.interimGap` is `0`. Opening funds cover the payment. Repeating the operation still consumes 4 cr of capital.
