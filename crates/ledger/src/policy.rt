@@ -100,6 +100,8 @@ pub const AIMS: [&str; 8] = ["earn", "make", "move", "build", "defend", "serve",
 pub const LEVELS: [&str; 4] = ["initiative", "project", "order", "standing"];
 pub const STATES: [&str; 3] = ["active", "paused", "closed"];
 pub const PARTIES: [&str; 7] = ["self", "member", "related", "independent", "autonomous", "authority", "unknown"];
+pub const DESIGNATIONS: [&str; 2] = ["supply", "sale"];
+pub const SIDES: [&str; 2] = ["bid", "ask"];
 pub const DAY: u64 = 86_400_000;
 
 pub fn read(text: &str) -> R<Policy> {
@@ -137,13 +139,17 @@ pub fn read(text: &str) -> R<Policy> {
     let mut uses = Vec::new();
     for u in list(&row, "uses")? {
         u.only(&["item", "place", "designation"])?;
-        uses.push(Use { item: word(u, "item")?, place: maybe(u, "place")?, designation: word(u, "designation")? });
+        let designation = word(u, "designation")?;
+        require(DESIGNATIONS.contains(&designation.as_str()), "Goods are for supply or for sale")?;
+        uses.push(Use { item: word(u, "item")?, place: maybe(u, "place")?, designation });
     }
     let mut quotes = Vec::new();
     for q in list(&row, "quotes")? {
         q.only(&["item", "place", "side", "price", "depth", "atMs"])?;
         let depth = match q.get("depth") { Some(v) if !v.is_null() => Some(natural(v)?), _ => None };
-        quotes.push(Quote { item: word(q, "item")?, place: word(q, "place")?, side: word(q, "side")?,
+        let side = word(q, "side")?;
+        require(SIDES.contains(&side.as_str()), "A quote is a bid or an ask")?;
+        quotes.push(Quote { item: word(q, "item")?, place: word(q, "place")?, side,
             price: natural(q.at("price")?)?, depth, at: natural(q.at("atMs")?)? });
     }
     let pools = match row.get("pools") {

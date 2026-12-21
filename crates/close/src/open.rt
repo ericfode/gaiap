@@ -78,7 +78,7 @@ pub fn kind(f: &Frame, cell: usize) -> Option<&'static str> {
     }
 }
 
-fn building(account: &str) -> bool { account == "asset:plant:building" || account.starts_with("asset:plant:building:") }
+pub fn building(account: &str) -> bool { account == "asset:plant:building" || account.starts_with("asset:plant:building:") }
 
 fn flip(kind: &'static str) -> &'static str { if kind == OURS { THEIRS } else if kind == THEIRS { OURS } else { kind } }
 

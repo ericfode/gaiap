@@ -367,7 +367,7 @@ class Close:
                     part.update(opening=str(sign * now.first[x]), debits=str(now.debit[x]), credits=str(now.credit[x]), closing=str(sign * now.last[x]))
                 part.update(followed((p.entry, p.delta) for p in posts if p.cell == x))
                 row["detail"].append(part)
-            out.append(row)
+            out.append(row if flows else {**row, "within": self.within(c.line)})
         return out
 
     def position(self):
@@ -384,7 +384,7 @@ class Close:
         posts = now.posts(now.all, earning)
         total = lambda look: -sum(v for c, v in look.last.items() if earning(c))
         row = {"line": "result", "element": "equity", "opening": str(-sum(v for c, v in now.first.items() if earning(c))), "closing": str(total(now)),
-               "gross": str(total(now)), "contra": None, "prior": self.prior(total), **measured(posts, -1), "detail": []}
+               "gross": str(total(now)), "contra": None, "prior": self.prior(total), **measured(posts, -1), "detail": [], "within": []}
         for account in sorted({c.account for c in self.book.cells if earning(c)}):
             mine = [c for c in self.book.cells if c.account == account]
             opening, debit, credit = (sum(m[c] for c in mine) for m in (now.first, now.debit, now.credit))
@@ -647,8 +647,9 @@ class Close:
             opening, ways, moved, closing = self.roll(units)
             blanks = self.roll([c for c in cells if of(c).element in ("held", "in", "out") and not real(c)])
             is_stock = lambda c: of(c).line == "stock"
-            value = {"opening": total(now.first, stock), "added": sum(m.amount for e in now.during for m in e.moves if m.b in stock and not is_stock(m.a)),
-                     "released": sum(m.amount for e in now.during for m in e.moves if m.a in stock and not is_stock(m.b)), "closing": total(now.last, stock)}
+            other = lambda end, own: not is_stock(end) or end.item != own.item
+            value = {"opening": total(now.first, stock), "added": sum(m.amount for e in now.during for m in e.moves if m.b in stock and other(m.a, m.b)),
+                     "released": sum(m.amount for e in now.during for m in e.moves if m.a in stock and other(m.b, m.a)), "closing": total(now.last, stock)}
             value["moved"] = value["closing"] - value["opening"] - value["added"] + value["released"]
             f = self.figures(now, item, cells)
             prior = {"then": shown(self.figures(self.then, item, cells)), "now": shown(self.figures(self.again, item, cells))} if self.then else None
@@ -762,6 +763,13 @@ class Close:
                    "directHolds": sum(now.last[c] for c in own if of(c).element == "asset"), "owedToUs": sum(now.last[c] for c in under if KINDS.get(of(c).code) == "owed-to-us"),
                    "owedByUs": -sum(now.last[c] for c in under if of(c).element == "liability"), "tied": sum(now.last[c] for c in under if of(c).line == "restricted")}
 
+    def in_force(self, known):
+        rows = [r for r in known["revisions"] if int(r["effectiveMs"]) <= self.now.end and int(r["admittedMs"]) <= self.now.known]
+        return rows[-1] if rows else None
+
+    def trail_of(self, entries, cells):
+        return followed((e, d) for e in entries for m in e.moves for c, d in ends(m) if c in cells)
+
     def net_of(self, look, cells):
         return -sum(look.turn(c) for c in cells if earning(c))
 
@@ -770,7 +778,9 @@ class Close:
         for part in self.parts(axis):
             under, known, name = part["under"], part["known"], part["id"]
             live = any(now.moved(c) for c in under if earning(c)) or any(self.net_of(look, under) for look in self.looks())
-            live = live or {"purpose": False, "place": part["holds"] != 0, "party": any(part[k] for k in ("owedToUs", "owedByUs", "tied"))}[axis]
+            busy = any(now.turn(c) for c in under if of(c).element == "time")
+            committed = sum(now.last[c] for c in under if of(c).code == "memo:committed" and c.unit == "cr")
+            live = live or {"purpose": busy or committed != 0, "place": part["holds"] != 0, "party": any(part[k] for k in ("owedToUs", "owedByUs", "tied"))}[axis]
             if known is None and not live:
                 continue
             row = {"id": name}
@@ -778,6 +788,8 @@ class Close:
                 row["parent"] = self.tree(axis).get(name)
             if axis == "purpose":
                 row.update({k: known[k] if known else None for k in ("title", "level", "aim")})
+                rule = self.in_force(known) if known else None
+                row.update({mine: rule[theirs] if rule else None for mine, theirs in (("standing", "status"), ("officer", "officer"), ("authority", "authority"), ("ceiling", "ceiling"))})
             else:
                 row["kind"] = known["kind"] if known else "unknown" if axis == "party" and name else None
             sums = collections.Counter()
@@ -787,6 +799,8 @@ class Close:
             row.update(listed=known is not None, lines=[{"line": CHART[at].line, "amount": str(v)} for at, v in sorted(sums.items()) if v], revenue=str(part["revenue"]),
                        cost=str(part["cost"]), net=str(self.net_of(now, under)), direct=str(self.net_of(now, part["own"])))
             row.update({k: str(part[k]) for k in {"purpose": (), "place": ("holds", "directHolds"), "party": ("owedToUs", "owedByUs", "tied")}[axis]})
+            if axis == "purpose":
+                row["committed"] = str(committed)
             row["prior"] = self.prior(lambda look: self.net_of(look, under))
             row.update(followed((p.entry, p.delta) for p in now.posts(now.during, lambda c: earning(c) and c in under)))
             out.append(row)
@@ -1019,6 +1033,6 @@ class Close:
 
     def rules(self):
         digest = lambda text: "sha256:" + hashlib.sha256(text.encode()).hexdigest()
-        return {"standard": "0.3", "policy": digest(self.source), "journal": digest(self.text), "entries": str(len(self.book.entries)), "repeats": str(self.book.repeats),
+        return {"issuedMs": None, "prior": None, "standard": "0.3", "policy": digest(self.source), "journal": digest(self.text), "entries": str(len(self.book.entries)), "repeats": str(self.book.repeats),
                 "refs": "all", "rows": "all", "pools": self.p.get("pools", "place"), "materiality": str(self.limit),
                 "limits": {"freshMs": str(self.fresh), "idleMs": str(self.idle), "reason": self.reason}}

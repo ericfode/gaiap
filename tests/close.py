@@ -97,7 +97,7 @@ def compared_by_hand(gaiap):
 
 def second_close(journal, policy):
     c = close_judgement.Judged(journal, policy)
-    mine = {name: getattr(c, name)() for name in ("rules", "result", "liquidity", *close_judgement.SECTIONS, "verdicts", "doubts", "notes", "trial")}
+    mine = {name: getattr(c, name)() for name in ("rules", "result", "liquidity", *close_judgement.SECTIONS, "verdicts", "doubts", "lists", "notes", "trial")}
     mine["status"], mine["reasons"] = c.status()
     return mine, c.failing()
 

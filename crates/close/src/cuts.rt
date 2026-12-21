@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use ledger::chart::{CHART, Element};
+use ledger::policy::Revision;
 use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::frame::{Frame, Trail, UNKNOWN, earning, ends, natural};
@@ -24,6 +25,8 @@ pub struct Part {
     pub tied: i128,
     pub trail: Trail,
     pub used: bool,
+    pub busy: bool,
+    pub committed: i128,
 }
 
 pub struct Cut {
@@ -34,14 +37,14 @@ pub struct Cut {
 impl Part {
     fn new() -> Part {
         Part { lines: BTreeMap::new(), revenue: 0, cost: 0, direct: 0, then: 0, now: 0, holds: 0, direct_holds: 0, direct_revenue: 0, ours: 0, theirs: 0, tied: 0,
-            trail: Trail::new(), used: false }
+            trail: Trail::new(), used: false, busy: false, committed: 0 }
     }
 
     pub fn net(&self) -> i128 { self.revenue - self.cost }
 
     fn live(&self, axis: Axis) -> bool {
         self.used || self.then != 0 || self.now != 0 || match axis {
-            Axis::Purpose => false,
+            Axis::Purpose => self.busy || self.committed != 0,
             Axis::Place => self.holds != 0,
             Axis::Party => self.ours != 0 || self.theirs != 0 || self.tied != 0,
         }
@@ -62,6 +65,8 @@ impl Cut {
             let side = kind(f, cell);
             for at in all {
                 let part = &mut parts[*at];
+                if class.element == Element::Time && now.turnover(cell) != 0 { part.busy = true; }
+                if class.code == "memo:committed" && f.text(f.cell(cell).unit) == "cr" { part.committed += closing; }
                 if earning(class) {
                     if now.debits[cell] != 0 || now.credits[cell] != 0 { part.used = true; }
                     *part.lines.entry(f.head(cell)).or_insert(0) += signed;
@@ -112,7 +117,7 @@ impl Cut {
             match self.tree.axis {
                 Axis::Place => row.extend([("holds", big(part.holds)), ("directHolds", big(part.direct_holds))]),
                 Axis::Party => row.extend([("owedToUs", big(part.ours)), ("owedByUs", big(part.theirs)), ("tied", big(part.tied))]),
-                Axis::Purpose => {}
+                Axis::Purpose => row.push(("committed", big(part.committed))),
             }
             row.push(("prior", if past.is_none() { J::Null } else { pair(part.then, part.now) }));
             row.extend(part.trail.show(f));
@@ -132,6 +137,10 @@ impl Cut {
                 row.push(("parent", up));
                 let told = |pick: &dyn Fn(&ledger::policy::Purpose) -> J| if listed { pick(&f.p.purposes[i]) } else { J::Null };
                 row.extend([("title", told(&|p| s(&p.title))), ("level", told(&|p| s(&p.level))), ("aim", told(&|p| s(&p.aim)))]);
+                let rule = if listed { f.p.in_force(&self.tree.ids[i], f.p.period.to, f.p.period.known) } else { None };
+                let word = |pick: fn(&Revision) -> &String| match rule { Some(r) => s(pick(r)), None => J::Null };
+                row.extend([("standing", word(|r| &r.status)), ("officer", word(|r| &r.officer)), ("authority", word(|r| &r.authority)),
+                    ("ceiling", match rule { Some(Revision { ceiling: Some(limit), .. }) => big(*limit as i128), _ => J::Null })]);
             }
             Axis::Place => row.extend([("parent", up), ("kind", if listed { s(&f.p.places[i].kind) } else { J::Null })]),
             Axis::Party => row.push(("kind", if nobody { J::Null } else { s(if listed { f.p.parties[i].kind.as_str() } else { UNKNOWN }) })),

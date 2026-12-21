@@ -3,6 +3,7 @@
 import collections
 import itertools
 
+from close_lists import Lists, about
 from close_reference import (ACTS, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, Close, big, earning, ends, first, good, head, is_open, line_at, natural, of, pair, real,
                              share, sort_key, word)
 
@@ -12,7 +13,7 @@ ASKS = {"earned": "Did the period add to net assets?", "repeats": "Would it with
         "pays-debts": "Does free cash cover every debt?", "pays:purpose": "Does this purpose bring back what it uses?",
         "pays:place": "Does this place bring back what it uses?", "reached": "Is the goal reached?", "in-stock": "Is any of this supply left?"}
 ORDER = tuple(NEEDS)
-SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "outcomes", "purposes", "places", "parties", "effort", "hours",
+SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "outcomes", "purposes", "places", "parties", "members", "effort", "hours",
             "instruments", "open", "ageing", "counts", "public")
 TRADES = {"in:bought": "bought", "out:sold": "sold", "in:given": "received", "out:given": "given"}
 BARE = "a record for each entry"
@@ -72,7 +73,7 @@ class Doubt:
         self.entries = sorted({e.id: e for e in [*self.entries, *entries]}.values(), key=lambda e: e.key())
 
 
-class Judged(Close):
+class Judged(Lists, Close):
     def __init__(self, journal, policy):
         super().__init__(journal, policy)
         self.board = self.build_board()
@@ -112,8 +113,8 @@ class Judged(Close):
         cuts = {axis: {p["id"]: p for p in self.parts(axis) if p["known"]} for axis in ("purpose", "place")}
         for name, part in cuts["purpose"].items():
             if part["known"]["aim"] == "earn":
-                quiet = not any(now.moved(c) for c in part["under"] if earning(c))
-                board.append(Verdict(f"pays:purpose:{name}", "cr", value[f"pays:purpose:{name}"], name, strict=False, quiet=quiet))
+                quiet = not any(now.moved(c) if earning(c) else now.turn(c) if of(c).element == "time" else False for c in part["under"])
+                board.append(Verdict(f"pays:purpose:{name}", "cr", value[f"pays:purpose:{name}"], name, bar=0 if part["revenue"] > 0 else 1, strict=False, quiet=quiet))
         for name, part in cuts["place"].items():
             if part["revenue"]:
                 board.append(Verdict(f"pays:place:{name}", "cr", value[f"pays:place:{name}"], name, strict=False))
@@ -406,12 +407,13 @@ class Judged(Close):
         return out
 
     def note(self, kind, side=None, line=None, subject=None, unit="cr", amount=None, of=None, count=None, oldest=None, needs=None, entries=(), **more):
-        return {"kind": kind, "side": side, "line": line, "subject": subject, "unit": None if amount is None else unit, "amount": big(amount), "of": big(of), "count": big(count),
-                "oldestMs": big(oldest), "needs": needs, "entries": [e.id for e in entries], **more}
+        return {"about": about(kind, side), "kind": kind, "side": side, "line": line, "subject": subject, "unit": None if amount is None else unit, "amount": big(amount), "of": big(of), "count": big(count),
+                "oldestMs": big(oldest), "needs": needs, "entries": [e.id for e in sorted({e.id: e for e in entries}.values(), key=lambda e: e.key())], **more}
 
     def notes(self):
         return [*self.unidentified_notes(), *self.goods_notes(), *self.count_notes(), *self.price_notes(), *self.soft_notes(), *self.promise_notes(), *self.weight_notes(),
-                *self.related_notes(), *self.trip_notes(), *self.known_notes(), self.tax_note(), *self.correction_notes(), *self.clock_notes(), *self.outside_notes(),
+                *self.related_notes(), *self.trip_notes(), *self.lent_notes(), *self.known_notes(), *self.handed_notes(), *self.deposit_notes(), *self.due_notes(),
+                *self.wear_notes(), *self.help_notes(), self.tax_note(), *self.correction_notes(), *self.clock_notes(), *self.outside_notes(),
                 *self.limit_notes(), *self.gap_notes()]
 
     def unidentified_notes(self):

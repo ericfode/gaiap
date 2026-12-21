@@ -142,8 +142,9 @@ impl Board {
             if f.p.purposes[i].aim != "earn" { continue; }
             board.purposes[i] = verdicts.len();
             let id = &scene.purposes.tree.ids[i];
-            let mut verdict = Verdict::new(format!("pays:purpose:{id}"), "Does this purpose bring back what it uses?", "cr", scene.purposes.parts[i].net()).about(id).at_least(0);
-            verdict.quiet = !scene.purposes.parts[i].used;
+            let mut verdict = Verdict::new(format!("pays:purpose:{id}"), "Does this purpose bring back what it uses?", "cr", scene.purposes.parts[i].net()).about(id)
+                .at_least(if scene.purposes.parts[i].revenue > 0 { 0 } else { 1 });
+            verdict.quiet = !scene.purposes.parts[i].used && !scene.purposes.parts[i].busy;
             verdicts.push(verdict);
         }
         for i in 0..scene.places.tree.known {

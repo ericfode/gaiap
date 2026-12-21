@@ -87,6 +87,8 @@ fn position(doc: &J) -> R<Check> {
         let (line, detail) = (word(row, "line")?, rows(row, "detail")?);
         let side = sign(word(row, "element")?);
         for key in ["opening", "closing"] { check.same(&format!("{line}:{key}"), num(row, key)?, sum(detail, key)?); }
+        let within = rows(row, "within")?;
+        if !within.is_empty() { check.same(&format!("{line}:within"), num(row, "closing")?, sum(within, "amount")?); }
         for part in detail {
             let rolled = num(part, "opening")? + side * (num(part, "debits")? - num(part, "credits")?);
             check.same(&format!("{line}:{}", word(part, "account")?), num(part, "closing")?, rolled);
@@ -619,6 +621,8 @@ pub fn status(doc: &J, checks: &J) -> R<(&'static str, J)> {
     let (broken, open) = (failing.len() as i128, material.len() as i128);
     why("a-check-fails", broken, failing);
     why("an-open-item-could-change-a-decision", open, material);
+    let early = match maybe(doc.at("rules")?, "issuedMs")? { Some(issued) => issued < num(doc.at("period")?, "knownByMs")?, None => false };
+    why("the-cutoff-is-not-past", early as i128, vec![s("knownByMs")]);
     let last = doc.at("prior")?;
     let mut restated = Vec::new();
     if !last.is_null() && ["fromMs", "toMs"].iter().all(|k| last.at(k).is_ok_and(|a| doc.at("period").is_ok_and(|p| p.at(k).is_ok_and(|b| a.same(b))))) {
@@ -628,7 +632,7 @@ pub fn status(doc: &J, checks: &J) -> R<(&'static str, J)> {
     }
     let changed = restated.len() as i128;
     why("restates-the-prior-report", changed, restated);
-    let status = if broken + open > 0 { "provisional" } else if changed > 0 { "restated" } else { "closed" };
+    let status = if early || broken + open > 0 { "provisional" } else if changed > 0 { "restated" } else { "closed" };
     Ok((status, J::Arr(reasons)))
 }
 

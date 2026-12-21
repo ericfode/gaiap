@@ -1,15 +1,16 @@
 use std::collections::BTreeMap;
 use ledger::chart::{Activity, CHART, Element};
-use ledger::model::Basis;
+use ledger::model::{Basis, NONE, Sym};
 use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
 use crate::board::{BASICS, Scene, basics};
 use crate::counts::Counts;
 use crate::cuts::Cut;
 use crate::doubts::repeats;
-use crate::frame::{Amount, BARE, Frame, Stage, Trail, UNKNOWN, earning, ends, good, natural, weak};
+use crate::frame::{ALL, Amount, BARE, Frame, Stage, Trail, UNKNOWN, earning, ends, good, natural, weak};
 use crate::lines::{Lines, Past, element};
-use crate::open::{CLAIMED, DELIVER, EXPOSED, FOUND, MISSING, Open, PAY};
+use crate::goods::AWAY;
+use crate::open::{CLAIMED, DELIVER, EXPOSED, FOUND, MISSING, Open, PAY, building};
 use crate::trips::round;
 use crate::values::{Offer, Worth};
 use crate::view::View;
@@ -92,11 +93,13 @@ impl Note {
         self.older(o.since);
     }
 
-    fn show(self, f: &Frame) -> J {
+    fn show(mut self, f: &Frame) -> J {
+        self.entries.sort();
+        self.entries.dedup();
         let word = |text: Option<&str>| match text { Some(t) => s(t), None => J::Null };
         let number = |v: Option<i128>| match v { Some(v) => big(v), None => J::Null };
         let ids = self.entries.iter().take(f.refs).map(|at| s(f.text(f.entry(*at).id))).collect();
-        let mut row = vec![("kind", s(self.kind)), ("side", word(self.side)), ("line", word(self.line)),
+        let mut row = vec![("about", word(list_of(self.kind, self.side))), ("kind", s(self.kind)), ("side", word(self.side)), ("line", word(self.line)),
             ("subject", match &self.subject { Some(t) => s(t), None => J::Null }), ("unit", if self.amount.is_none() { J::Null } else { s(&self.unit) }), ("amount", number(self.amount)),
             ("of", number(self.of)), ("count", number(self.count)), ("oldestMs", clock(self.oldest)), ("needs", word(self.needs)), ("entries", J::Arr(ids))];
         row.extend(self.more);
@@ -125,6 +128,66 @@ impl Batch {
     }
 }
 
+pub struct Topic {
+    pub name: &'static str,
+    pub rules: &'static [&'static str],
+    pub sections: &'static [&'static str],
+    pub unkept: &'static [&'static str],
+}
+
+pub const TOPICS: [Topic; 16] = [
+    Topic { name: "boundary", rules: &["101", "1009"], sections: &["parties", "members", "hours"], unkept: &["the dates of membership"] },
+    Topic { name: "choices", rules: &["303", "318", "803"], sections: &["rules"], unkept: &[] },
+    Topic { name: "purposes", rules: &["108", "501", "1001", "1002"], sections: &["purposes", "outcomes"], unkept: &[] },
+    Topic { name: "gaps", rules: &["203", "303", "306"], sections: &["values"], unkept: &[] },
+    Topic { name: "evidence", rules: &["201", "202", "205", "206"], sections: &["counts"], unkept: &["uncertain results", "records that disagree", "items at the edge of the period", "circles in one tick"] },
+    Topic { name: "judgment", rules: &["106", "403", "803"], sections: &["values"], unkept: &["the method behind each estimate"] },
+    Topic { name: "friends", rules: &["102", "317"], sections: &["parties"], unkept: &[] },
+    Topic { name: "open-items", rules: &["302", "308", "310", "318"], sections: &["open", "ageing"], unkept: &["collateral"] },
+    Topic { name: "exposure", rules: &["310", "313", "316", "507"], sections: &["custody"], unkept: &["dependence on rights and treaties"] },
+    Topic { name: "equipment", rules: &["307", "314"], sections: &[], unkept: &["repair bills", "upkeep that was needed and not delivered"] },
+    Topic { name: "tax-and-penalties", rules: &["311", "315"], sections: &[], unkept: &["the taxable result", "fines that nobody collected"] },
+    Topic { name: "free-help", rules: &["312"], sections: &[], unkept: &[] },
+    Topic { name: "calendar", rules: &["204", "806"], sections: &["liquidity", "resources"], unkept: &[] },
+    Topic { name: "capital", rules: &["901", "902", "903", "904"], sections: &["instruments"], unkept: &["terms", "disputes"] },
+    Topic { name: "joint-work", rules: &["1003", "1005", "1007"], sections: &["purposes", "outcomes"], unkept: &["shared charges"] },
+    Topic { name: "withheld", rules: &["608"], sections: &[], unkept: &[] },
+];
+
+fn list_of(kind: &str, side: Option<&str>) -> Option<&'static str> {
+    Some(match (kind, side.unwrap_or("")) {
+        ("unidentified" | "unexplained-goods" | "unpriced", _) | ("policy-gap", "price-not-tested" | "bid-without-depth") => "gaps",
+        ("count" | "stale-price" | "clock-missing" | "no-evidence" | "suspected-repeat" | "repeated-lines", _) => "evidence",
+        ("estimated" | "asserted" | "unexplained", _) => "judgment",
+        ("related-party" | "round-trip" | "with-others", _) => "friends",
+        ("sits-still" | "wrong-side" | "insurance-claims", _) => "open-items",
+        ("commitments" | "exposure" | "concentration" | "deposits", _) => "exposure",
+        ("attribution" | "other-purpose", _) => "purposes",
+        ("policy-gap", side) => if side.starts_with("purpose-") || side.starts_with("goal-") { "purposes" } else if side == "party-not-listed" { "boundary" } else { "choices" },
+        ("high-limit", _) => "choices",
+        ("without-wear", _) => "equipment",
+        ("tax", _) => "tax-and-penalties",
+        ("help", _) => "free-help",
+        ("correction" | "prior-needs-restating" | "admitted-late" | "after-the-period" | "known-later", _) => "calendar",
+        ("falls-due", _) => "capital",
+        ("folded", _) => "withheld",
+        _ => return None,
+    })
+}
+
+pub fn topics(body: &[(&'static str, J)], notes: &[J]) -> Vec<J> {
+    let size = |name: &str| body.iter().find(|part| part.0 == name).map(|part| match &part.1 { J::Arr(list) => list.len(), _ => 1 }).unwrap_or(0);
+    TOPICS.iter().map(|topic| {
+        let told = notes.iter().filter(|note| note.get("about").is_some_and(|x| x.same(&s(topic.name)))).count();
+        let shown = topic.sections.iter().map(|name| (name, size(name))).collect::<Vec<(&&str, usize)>>();
+        let empty = told == 0 && shown.iter().all(|x| x.1 == 0);
+        obj(vec![("about", s(topic.name)), ("rules", words(topic.rules)), ("says", s(if empty { "none" } else { "listed" })), ("notes", big(told as i128)),
+            ("sections", J::Arr(shown.iter().map(|x| obj(vec![("section", s(x.0)), ("rows", big(x.1 as i128))])).collect())), ("notKept", words(topic.unkept))])
+    }).collect()
+}
+
+fn words(list: &[&str]) -> J { J::Arr(list.iter().map(|x| s(x)).collect()) }
+
 pub fn rows(scene: &Scene, papers: &Papers) -> R<Vec<J>> {
     let f = scene.f;
     let mut notes = Vec::new();
@@ -145,7 +208,13 @@ pub fn rows(scene: &Scene, papers: &Papers) -> R<Vec<J>> {
         note.entries = trip.entries;
         note
     }));
+    notes.extend(lent(f, papers.opens));
     notes.extend(attributed(scene));
+    notes.extend(handed(scene));
+    notes.extend(deposits(scene, papers.opens));
+    notes.extend(due(scene, papers.opens));
+    notes.extend(unworn(scene));
+    notes.extend(helped(scene));
     notes.push(tax(scene));
     notes.extend(corrected(scene, papers.past));
     notes.extend(reissue(scene, papers.past));
@@ -153,6 +222,7 @@ pub fn rows(scene: &Scene, papers: &Papers) -> R<Vec<J>> {
     notes.extend(outside(scene));
     notes.extend(limits(scene));
     notes.extend(gaps(scene, papers));
+    if f.rows != ALL { notes.push(Note::new("folded").count(f.rows as i128).needs("a run with --rows all, each longer list ends in one row for the rest")); }
     if !papers.empty.is_empty() { notes.push(Note::new("not-applicable").named(f, papers.empty.iter().map(|x| x.to_string()).collect())); }
     notes.push(Note::new("not-reported").line("replacement").count(1).needs("the replacement and growth schedule"));
     Ok(notes.into_iter().map(|n| n.show(f)).collect())
@@ -438,6 +508,96 @@ impl<'a> Tie<'a> {
         Note::new("related-party").side(side).amount(revenue - cost).count(self.entries).with("revenue", big(revenue)).with("cost", big(cost))
             .with("owedToUs", big(ours)).with("owedByUs", big(theirs)).with("tied", big(tied)).with("goods", J::Arr(goods))
     }
+}
+
+fn lent(f: &Frame, opens: &[Open]) -> Vec<Note> {
+    let mut sums: BTreeMap<(u32, u32), Note> = BTreeMap::new();
+    for o in opens {
+        let c = f.cell(o.cell);
+        if f.class(o.cell).code != AWAY { continue; }
+        sums.entry((f.rank(c.at.party), f.rank(c.unit))).or_insert_with(|| {
+            let fresh = Note::new("with-others").unit(f.text(c.unit)).needs(if c.at.party.is_none() { "who holds them" } else { "their return, or what became of them" });
+            if c.at.party.is_none() { fresh } else { fresh.about(f.text(c.at.party)) }
+        }).open(o);
+    }
+    sums.into_values().collect()
+}
+
+fn handed(scene: &Scene) -> Option<Note> {
+    let (f, now) = (scene.f, scene.now);
+    let mut note = Note::new("other-purpose").amount(0).needs("the reason, the first purpose stays readable");
+    for at in 0..f.order.len() {
+        if !now.during(at) { continue; }
+        for m in &f.entry(at).moves {
+            let (a, b) = (f.cell(m.from as usize), f.cell(m.to as usize));
+            if f.text(a.unit) != "cr" || a.account != b.account || a.at.purpose == b.at.purpose { continue; }
+            note.amount = Some(note.amount.unwrap_or(0) + m.amount as i128);
+            if note.entries.last() != Some(&at) { note.seen(f, at); }
+        }
+    }
+    if note.entries.is_empty() { None } else { Some(note) }
+}
+
+fn deposits(scene: &Scene, opens: &[Open]) -> Option<Note> {
+    let f = scene.f;
+    let mut note = Note::new("deposits").line("deposits").of((0..f.j.cells.len()).filter(|cell| f.free(*cell)).map(|cell| scene.now.closing(cell)).sum()).needs("free cash to give them back");
+    for o in opens { if f.class(o.cell).code == "liability:deposit" { note.open(o); } }
+    if note.count.is_none() { None } else { Some(note) }
+}
+
+fn due(scene: &Scene, opens: &[Open]) -> Vec<Note> {
+    let f = scene.f;
+    let sides = [("past-due", "payment, or a new date"), ("not-yet-due", "payment on its date"), ("no-date", "a date")];
+    let mut notes: Vec<Note> = sides.iter().map(|(side, needs)| Note::new("falls-due").side(side).needs(needs)).collect();
+    for o in opens {
+        if f.class(o.cell).element != Element::Liability || o.wrong { continue; }
+        notes[match o.due { Some(time) => (time > scene.now.period.to) as usize, None => 2 }].open(o);
+    }
+    notes.into_iter().filter(|note| note.count.is_some()).collect()
+}
+
+fn unworn(scene: &Scene) -> Option<Note> {
+    let (f, now) = (scene.f, scene.now);
+    let key = |cell: usize| { let at = f.cell(cell).at; if at.lot.is_none() { (at.place, at.item, at.lot) } else { (NONE, NONE, at.lot) } };
+    let mut worn: BTreeMap<(Sym, Sym, Sym), bool> = BTreeMap::new();
+    for cell in 0..f.j.cells.len() { if f.class(cell).code == "asset:wear" && now.closing(cell) != 0 { worn.insert(key(cell), true); } }
+    let mut kept: BTreeMap<usize, bool> = BTreeMap::new();
+    let mut names: BTreeMap<String, bool> = BTreeMap::new();
+    let mut cost = 0;
+    for cell in 0..f.j.cells.len() {
+        if f.class(cell).code != "asset:plant" || now.closing(cell) == 0 || worn.contains_key(&key(cell)) || building(f.text(f.cell(cell).account)) { continue; }
+        let at = f.cell(cell).at;
+        kept.insert(cell, true);
+        names.insert(f.text(at.lot.or(at.item).or(at.place)).to_string(), true);
+        cost += now.closing(cell);
+    }
+    if kept.is_empty() { return None; }
+    let mut note = Note::new("without-wear").line("plant").amount(cost).needs("its age, a repair bill and the losses of its kind, or a rule for wear");
+    for at in 0..f.order.len() {
+        if now.visible(at) && f.entry(at).moves.iter().any(|m| kept.contains_key(&(m.to as usize))) { note.older(f.entry(at).effective); }
+    }
+    Some(note.named(f, names.into_keys().collect()))
+}
+
+fn helped(scene: &Scene) -> Vec<Note> {
+    let (f, now) = (scene.f, scene.now);
+    let mut sums: BTreeMap<(u32, u32), Note> = BTreeMap::new();
+    for at in 0..f.order.len() {
+        if !now.during(at) { continue; }
+        for m in &f.entry(at).moves {
+            for (cell, delta) in ends(m) {
+                let c = f.cell(cell);
+                if f.class(cell).code != "in:given" || !matches!(good(f.text(c.unit)), Some((_, false))) { continue; }
+                let note = sums.entry((f.rank(c.at.party), f.rank(c.unit))).or_insert_with(|| {
+                    let fresh = Note::new("help").unit(f.text(c.unit)).amount(0);
+                    if c.at.party.is_none() { fresh } else { fresh.about(f.text(c.at.party)) }
+                });
+                note.amount = Some(note.amount.unwrap_or(0) - delta);
+                if note.entries.last() != Some(&at) { note.seen(f, at); }
+            }
+        }
+    }
+    sums.into_values().filter(|note| note.amount != Some(0)).collect()
 }
 
 fn attributed(scene: &Scene) -> Vec<Note> {

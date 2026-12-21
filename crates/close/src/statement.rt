@@ -1,7 +1,7 @@
 use ledger::chart::Element;
 use ledger::model::Journal;
 use ledger::policy::{Period, Policy, Pools};
-use ledger::write::big;
+use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
 use crate::audit;
 use crate::board::{Board, Scene};
@@ -12,10 +12,12 @@ use crate::cuts::Cut;
 use crate::doubts;
 use crate::equity;
 use crate::frame::{ALL, Frame};
-use crate::goods::{Goods, custody};
+use crate::goods::{Goods, custody, plant};
 use crate::holders;
 use crate::hours;
+use crate::issued;
 use crate::lines::{Lines, Past};
+use crate::members;
 use crate::notes;
 use crate::open;
 use crate::outcomes::Outcomes;
@@ -31,12 +33,15 @@ pub const STANDARD: &str = "0.3";
 pub struct Source {
     pub journal: String,
     pub policy: String,
+    pub issued: Option<u64>,
+    pub prior: Option<(J, String)>,
 }
 
 pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source) -> R<J> {
     if j.entity != p.entity { return Err(format!("The journal is about {} and the policy about {}", j.entity, p.entity)); }
     let frame = Frame::new(j, p, refs, rows);
     let f = &frame;
+    if let Some((last, _)) = &source.prior { issued::fits(f, last)?; }
     let now = View::new(f, p.period)?;
     let past = history(f)?;
     let before = past.as_ref();
@@ -57,26 +62,33 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let items = doubts::gather(&scene, &mut board, &counts, &worths, &opens);
     let mut lines = position.show(f, &now, before);
     lines.push(equity::accumulated(f, &now, before)?);
+    for row in lines.iter_mut() {
+        let parts = match row.at("line")?.text()? { "stock" => goods.within(f, &now), "plant" => plant(f, &now), _ => J::Arr(Vec::new()) };
+        if let J::Obj(fields) = row { fields.push(("within".to_string(), parts)); }
+    }
     let mut body = vec![
-        ("period", stamp(&p.period)), ("prior", match &p.prior { None => J::Null, Some(q) => stamp(q) }), ("rules", rules(f, source)),
+        ("period", stamp(&p.period)), ("prior", match &p.prior { None => J::Null, Some(q) => stamp(q) }), ("rules", rules(f, source)?),
         ("position", J::Arr(lines)), ("performance", J::Arr(performance.show(f, &now, before))), ("result", equity::result(f, &now, before)),
         ("cash", J::Arr(cash::lines(f, &now, before))), ("liquidity", cash::summary(f, &now, before)),
         ("funds", J::Arr(cash::funds(f, &now, &position.trails, &counts))), ("equity", J::Arr(equity::rows(f, &now, before)?)),
         ("resources", J::Arr(goods.show(f, &now, before, &counts))), ("custody", J::Arr(custody(f, &now))), ("values", J::Arr(values::rows(&now, &worths))),
         ("replacement", restore::schedule(j, p)?), ("outcomes", J::Arr(outcomes.show(f, before, &purposes.tree))),
         ("purposes", J::Arr(purposes.show(f, before))), ("places", J::Arr(places.show(f, before))), ("parties", J::Arr(parties.show(f, before))),
-        ("effort", J::Arr(effort.show(f, &now, before))), ("hours", J::Arr(hours::rows(f, &now))), ("instruments", J::Arr(holders::rows(f, &now))),
+        ("members", J::Arr(members::rows(f, &now, &places))), ("effort", J::Arr(effort.show(f, &now, before))), ("hours", J::Arr(hours::rows(f, &now))), ("instruments", J::Arr(holders::rows(f, &now))),
         ("open", J::Arr(open::rows(f, &now, &opens))), ("ageing", J::Arr(open::ageing(f, &opens))), ("counts", J::Arr(counts.show(f))),
         ("public", J::Arr(public::rows(f, &now)?)), ("verdicts", J::Arr(board.verdicts.iter().map(|v| v.show()).collect())),
         ("doubts", J::Arr(items.iter().enumerate().map(|(i, d)| d.show(&scene, &board, i)).collect())),
     ];
     let empty = body.iter().filter(|part| matches!(&part.1, J::Arr(list) if list.is_empty())).map(|part| part.0).collect();
     let papers = notes::Papers { lines: vec![&position, &performance, &effort], counts: &counts, opens: &opens, parties: &parties, worths: &worths, past: before, empty };
-    body.push(("notes", J::Arr(notes::rows(&scene, &papers)?)));
+    let told = notes::rows(&scene, &papers)?;
+    body.push(("lists", J::Arr(notes::topics(&body, &told))));
+    body.push(("notes", J::Arr(told)));
     body.push(("trial", J::Arr(trial::rows(f, &now))));
     let body = obj(body);
     let mut checks = books::run(f, &now)?;
     checks.extend(audit::run(&body)?);
+    if let Some((last, _)) = &source.prior { checks.push(issued::check(&body, last)?); }
     let shown = J::Arr(checks.iter().map(|c| c.show(refs)).collect());
     let (status, reasons) = audit::status(&body, &shown)?;
     let mut out = vec![("format".to_string(), s(FORMAT)), ("entity".to_string(), s(&j.entity)), ("source".to_string(), s(&j.source)), ("epoch".to_string(), s(&j.epoch)),
@@ -90,12 +102,13 @@ fn stamp(p: &Period) -> J { obj(vec![("fromMs", big(p.from as i128)), ("toMs", b
 
 fn limit(value: usize) -> J { if value == ALL { s("all") } else { big(value as i128) } }
 
-fn rules(f: &Frame, source: &Source) -> J {
-    obj(vec![("standard", s(STANDARD)), ("policy", s(&source.policy)), ("journal", s(&source.journal)), ("entries", big(f.j.entries.len() as i128)),
+fn rules(f: &Frame, source: &Source) -> R<J> {
+    let prior = match &source.prior { Some((last, hash)) => obj(vec![("statement", s(hash)), ("status", last.at("status")?.clone())]), None => J::Null };
+    Ok(obj(vec![("issuedMs", clock(source.issued)), ("prior", prior), ("standard", s(STANDARD)), ("policy", s(&source.policy)), ("journal", s(&source.journal)), ("entries", big(f.j.entries.len() as i128)),
         ("repeats", big(f.j.repeats as i128)), ("refs", limit(f.refs)), ("rows", limit(f.rows)),
         ("pools", s(if f.p.pools == Pools::Place { "place" } else { "entity" })), ("materiality", big(f.p.materiality as i128)),
         ("limits", obj(vec![("freshMs", big(f.p.limits.fresh as i128)), ("idleMs", big(f.p.limits.idle as i128)),
-            ("reason", match &f.p.limits.reason { Some(text) => s(text), None => J::Null })]))])
+            ("reason", match &f.p.limits.reason { Some(text) => s(text), None => J::Null })]))]))
 }
 
 fn history(f: &Frame) -> R<Option<Past>> {

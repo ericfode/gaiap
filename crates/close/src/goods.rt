@@ -8,11 +8,13 @@ use crate::counts::Counts;
 use crate::frame::{Amount, Frame, Trail, ends, good, natural};
 use crate::lines::Past;
 use crate::low::{Low, lows};
+use crate::open::building;
 use crate::values::share;
 use crate::view::View;
 
 pub const SERVICE: &str = "held:service";
 pub const FREE: &str = "held:free";
+pub const AWAY: &str = "held:away";
 pub const LEFT: [&str; 4] = ["out:sold", "out:used", "out:lost", "out:given"];
 
 pub struct Roll {
@@ -138,13 +140,13 @@ impl<'a> Goods<'a> {
 
     fn shift(&mut self, f: &Frame, from: usize, to: usize, amount: i128) {
         let (a, b) = (self.of[from], self.of[to]);
-        if stock(f, from) || stock(f, to) {
-            if stock(f, from) && stock(f, to) {
-                if a != b {
-                    self.piles[a].cost.moved -= amount;
-                    self.piles[b].cost.moved += amount;
-                }
-            } else if stock(f, to) { self.piles[b].cost.added += amount; } else { self.piles[a].cost.released += amount; }
+        let (gives, takes) = (stock(f, from), stock(f, to));
+        if gives && takes && self.piles[a].name == self.piles[b].name {
+            self.piles[a].cost.moved -= amount;
+            self.piles[b].cost.moved += amount;
+        } else if gives || takes {
+            if gives { self.piles[a].cost.released += amount; }
+            if takes { self.piles[b].cost.added += amount; }
         } else if physical(f, from) && physical(f, to) && a != b {
             self.piles[a].roll(blank(f, from)).moved -= amount;
             self.piles[b].roll(blank(f, to)).moved += amount;
@@ -183,6 +185,37 @@ impl<'a> Goods<'a> {
         out
     }
 
+    pub fn within(&self, f: &Frame, view: &View) -> J {
+        let whole = f.p.pools == Pools::Entity;
+        let scope = |at: usize| (self.piles[at].name, if whole { "" } else { f.text(self.piles[at].place) });
+        let mut parts = [0i128; 4];
+        let mut gone: BTreeMap<(&str, Sym), bool> = BTreeMap::new();
+        let mut pools: BTreeMap<(&str, &str), [i128; 3]> = BTreeMap::new();
+        for cell in 0..self.of.len() {
+            if f.class(cell).element != Element::Held || self.of[cell] == usize::MAX || blank(f, cell) || f.class(cell).code == SERVICE { continue; }
+            let (away, lot, units) = (f.class(cell).code == AWAY, f.cell(cell).at.lot, view.closing(cell));
+            if lot.is_none() {
+                let pool = pools.entry(scope(self.of[cell])).or_insert([0; 3]);
+                pool[0] += units;
+                if away { pool[1] += units; }
+            } else if away && units != 0 { gone.insert((self.piles[self.of[cell]].name, lot), true); }
+        }
+        for cell in 0..self.of.len() {
+            if !stock(f, cell) { continue; }
+            let (at, lot) = (self.of[cell], f.cell(cell).at.lot);
+            if gone.contains_key(&(self.piles[at].name, lot)) { parts[3] += view.closing(cell); continue; }
+            let (name, place) = (self.piles[at].name, f.text(self.piles[at].place));
+            parts[part(f, name, place)] += view.closing(cell);
+            if lot.is_none() { if let Some(pool) = pools.get_mut(&scope(at)) { pool[2] += view.closing(cell); } }
+        }
+        for ((name, place), [units, away, cost]) in pools {
+            let lent = share(cost, away, units);
+            parts[3] += lent;
+            parts[part(f, name, place)] -= lent;
+        }
+        pieces(&["supply", "sale", "undesignated", "with-others"], &parts)
+    }
+
     pub fn show(&self, f: &Frame, view: &View, past: Option<&Past>, counts: &Counts) -> Vec<J> {
         let now = self.figures(f, view);
         let before = past.map(|p| (self.figures(f, &p.then), self.figures(f, &p.now)));
@@ -205,6 +238,19 @@ impl<'a> Goods<'a> {
         rows
     }
 }
+
+pub fn plant(f: &Frame, view: &View) -> J {
+    let mut parts = [0i128; 3];
+    for cell in 0..f.j.cells.len() {
+        if f.class(cell).line != "plant" { continue; }
+        parts[if f.class(cell).contra { 2 } else { building(f.text(f.cell(cell).account)) as usize }] += view.closing(cell);
+    }
+    pieces(&["in-service", "under-construction", "wear"], &parts)
+}
+
+fn part(f: &Frame, name: &str, place: &str) -> usize { match f.usage(name, place) { Some("supply") => 0, Some("sale") => 1, _ => 2 } }
+
+fn pieces(names: &[&'static str], parts: &[i128]) -> J { J::Arr(names.iter().zip(parts).map(|(name, amount)| obj(vec![("part", s(name)), ("amount", big(*amount))])).collect()) }
 
 fn priced<'a>(f: &Frame<'a>, e: &Entry) -> BTreeMap<&'a str, bool> {
     let mut out = BTreeMap::new();
