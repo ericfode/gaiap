@@ -5,7 +5,7 @@ Every hole found in [the standard](../STANDARD.md) while writing draft 0.3, who 
 ```mermaid
 flowchart LR
   A["Read the standard as<br/>accountant, player,<br/>implementer, cheat"] --> H["A hole"]
-  B["Read every public<br/>game guide"] --> H
+  B["Read every public<br/>game guide and command"] --> H
   C["Read the formats,<br/>the code, the cases"] --> H
   H --> S["settled:<br/>a rule in the text"]
   H --> R["refused:<br/>no rule, with a reason"]
@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 162 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 33 |
+| settled | The text decides, and nothing else is missing | 173 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 34 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 39 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
@@ -121,8 +121,11 @@ flowchart LR
 | R63 | Summing like events can hide their order | Implementer | Only if nothing else touched those cells in between | [201] | settled, needs code |
 | R64 | A trip brings credits, and goods of which some have no price | Implementer | The goods without a price take no cost and are unpriced | [304] | settled |
 | R65 | Is a sale to somebody unknown worse than one to a known friend? | Everybody who trades on an exchange | At its worst an unknown party is a friend, never less. At the independent price its deals count | [101], [607], [805] | settled, needs code |
+| R66 | A group ends, or two become one | Members, lender | A last report. What people take over is a distribution, what nobody takes over is a loss, and what the leader was handed for the others stays a debt. Joining works as for one pilot | [101] | settled |
 
 ## The game does it, the standard did not
+
+Every command of the public API description of 21 December 2026 was held against the event finder: 236 commands, of which 115 change something. M38 to M46 came out of that.
 
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -163,6 +166,15 @@ flowchart LR
 | M35 | Reputation, skill and standing are earned | Leader | Results in their own unit | [313], [607] | settled |
 | M36 | The action log does not name the other side of a fill | Reader | The answer, the notice and the public list do. Save the name. Without one the party is `unknown` | [317], [201] | settled, needs code |
 | M37 | Distress calls are paid by private agreement | Partner | By what was agreed: service or gift | [301], [312] | settled |
+| M38 | Tolls, tows and payments for safe passage | Reader of a margin | A fee of the trip they belong to. For whoever is paid it is a service | [304], [301] | settled |
+| M39 | A licence to build one ship design has no end date | Lender | An asset by the four tests, without wear. The empire's share of each ship is part of the cost of that ship | [313] | settled |
+| M40 | The arena gives a beaten ship back | Implementer | No loss. What was fired and burned is used | [306], Annex A | settled |
+| M41 | A ship's generator feeds a station, and nobody pays | Leader | Upkeep at an own station, aid at any other | [314], [312] | settled |
+| M42 | Another faction fines you, and nobody can collect it | Lender | Nothing until you pay. Then a penalty | [315] | settled |
+| M43 | A mission pays less than it promised | Reader | The revenue is what was paid. The rest is no claim | [301] | settled |
+| M44 | The game counts every wallet at the start of each UTC day, and nobody used it | Everybody | That is a count, and it is free | [201], [609], [806] | settled, needs code |
+| M45 | A mobile base sets fuel aside before it jumps | Implementer | Set aside until the jump, then used | [302], [306] | settled |
+| M46 | An empire or a landlord takes a facility away | Lender | A loss, with the cause "seizure" | [315] | settled |
 
 ## A cheat with a clean report
 
@@ -212,6 +224,7 @@ flowchart LR
 | C42 | The report leaves out sales that the public files show | Buyer of shares | The least that was left out is printed | [1106] | settled, needs a format |
 | C43 | Forty hours of work and no sale are called "quiet" | Leader | Whatever used hours is not quiet. It is a leak | [607] | settled, needs code |
 | C44 | The exchange is named as the buyer, so nobody looks unknown | Reader | An exchange is a place. Without a name the other side is unknown | [317] | settled, needs code |
+| C45 | A friend sells the inputs cheaply, so the purpose pays | Buyer of shares | Cost stays what was paid. The independent price stands beside it | [317], [303] | settled |
 
 ## The standard asks, no program can answer
 
@@ -260,6 +273,7 @@ flowchart LR
 | L14 | Do our own pilots trade against each other? | Leader | A leak of its own | [607] | settled |
 | L15 | Would buying be cheaper than making? | Leader | A leak of its own, against independent asks | [607], [403] | settled |
 | L16 | Which purposes stood still? | Leader | `quiet` | [607] | settled |
+| L17 | Which station, pilot or good brings it in, and which uses it up? | Leader | Every line cut by place, pilot, item, party or purpose. Each cut has the same total | [602] | settled |
 
 ## Refused
 
@@ -379,6 +393,7 @@ The text decides. Each row is a change for the owner of the program, the page or
 [606]: ../STANDARD.md#606--notes-and-exceptions
 [607]: ../STANDARD.md#607--destinations-and-outcomes
 [608]: ../STANDARD.md#608--what-may-be-withheld
+[609]: ../STANDARD.md#609--one-page-for-one-pilot
 [801]: ../STANDARD.md#801--closing
 [803]: ../STANDARD.md#803--rule-changes
 [804]: ../STANDARD.md#804--adoption-proposal

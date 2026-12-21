@@ -141,6 +141,8 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 6. When a pilot joins, what they bring is a contribution at its supported cost. When they leave, what they may keep is a distribution at its carrying amount. Neither is a gain or a loss. What they take without a right to it is a loss ([309]).
 7. When someone outside pays a bill of the group, the group owes them if repayment was agreed before. If not, it is a contribution.
 8. Show how much of the net assets belongs to people outside the group.
+9. When the group ends, make a last report. What its people take over is a distribution. What nobody takes over is a loss ([309]). The game hands the rest of the treasury to the leader, so the shares of the others stay a debt to them.
+10. When two groups become one, sentence 6 holds for everyone who joins.
 
 | Kind | Who | Dealings with them |
 |---|---|---|
@@ -155,6 +157,8 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 Whoever stands on the faction's public roster is `member` or `related`, never `independent`.
 
 > **Example.** `pilot-3` leaves with a ship carried at 80 cr and 12 cr of cash. The distribution is 80 + 12 = 92 cr. The result does not change.
+
+> **Example, the end.** Lantern ends with 90 cr of cash and a workshop carried at 40 cr. The station takes the workshop back: a loss of 40 cr. Three members share the cash, 3 × 30 = 90 cr. Net assets were 90 + 40 = 130 cr, and 130 − 40 − 90 = 0 are left.
 
 | Needs | Gives | If missing |
 |---|---|---|
@@ -408,6 +412,7 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 4. When two records of the same event disagree, book what both support. The rest is unexplained ([203]), and the conflict is listed.
 5. Save the game's receipts before they expire. The action log keeps 30 days, the [public list of fills](https://spacemolt.com/api/market/fills) about 7. An entry whose receipt is gone and was never saved is `asserted`.
 6. Like events may be one entry when they share every cell, the pilot, the purpose and the price, fall inside one facility cycle (100 ticks) of the same period, and nothing else touched those cells in between. The entry takes the time of the last one. Give their number and keep the receipts.
+7. The action log also writes down the balance of every wallet at the start of each UTC day, [since version 0.551.0](https://spacemolt.com/changelog). That is a count ([203]), and it is free.
 
 | Needs | Gives | If missing |
 |---|---|---|
@@ -693,7 +698,7 @@ The sale has a known cost of 30 cr, and 2 of its 5 units rest on no cost at all.
 
 **Mined, salvaged, hunted and looted goods cost what the trip cost.**
 
-1. Collect the cost of the trip in one lot: fuel, supplies, ammunition, wear ([307]), paid labor, the used part of insurance, fees. Until it lands, the trip is work in progress.
+1. Collect the cost of the trip in one lot: fuel, supplies, ammunition, wear ([307]), paid labor, the used part of insurance, fees, tolls and tows. Until it lands, the trip is work in progress.
 2. Pilot time is a cost only if someone is paid or owed for it. Show the hours beside the cost.
 3. When the trip lands, share its cost over what it brought: independent price ([403]) × units for each kind. If any kind has no independent price, share by units.
 4. Credits earned on the same trip take part in the sharing with their own amount. Goods without an independent price then take no cost and are unpriced.
@@ -791,7 +796,7 @@ Write off 48 − 36 = 12. Carry 80 − 12 = 68, of which 32 are not tested.
 |---|---|
 | Permit for 30 days, cost 60 cr | 60 ÷ 30 = 2 a day. After 10 days 60 − 20 = 40 is left |
 | Station of 160 cr (core 60, founding fee 100) is dismantled, the core comes back | Core returns at 60. Loss 160 − 60 = 100 |
-| Station sold for 840 cr, carried at 700, fees 40 | Gain 840 − 700 − 40 = 100 |
+| Station sold for 840 cr, carried at 700, fees 40 | Gain 840 − 700 = 140 and fees 40, on two lines. Together 140 − 40 = 100 |
 | The buyer shares 840 cr over facilities, stock and a ship worth 500, 100 and 100 | 840 × 5 ÷ 7 = 600, then 120 and 120 |
 
 ### 308 · Goods on the way, and freight
@@ -928,8 +933,11 @@ flowchart LR
 1. [Treaties in SpaceMolt](https://spacemolt.com/docs/guides/treaties) can be ended by any party at any time. A signing fee is therefore a cost at once.
 2. Name every right that matters: what it gives, who can end it, and what stops working if it ends.
 3. Scouting, maps, reputation and standing are results in their own unit ([607]), never assets.
+4. A right without an end date keeps its cost until it can no longer serve ([307] (4), (5)). [A licence to build one ship design](https://spacemolt.com/docs/shipyard) is such a right. What the empire takes for each ship built with it is part of the cost of that ship.
 
 > **Example.** Lantern pays 50 cr to sign a treaty and 60 cr for a berth that is fixed for 30 days. After 10 days the treaty has cost 50. The berth has cost 60 × 10 ÷ 30 = 20 and 40 are left.
+
+> **Example, a licence.** Lantern pays 500 cr for the right to build one kind of hull. It has no end date and stays 500 cr. The first ship takes materials of 300 cr, work of 40 cr and the empire's share of 30 cr. It costs 300 + 40 + 30 = 370 cr.
 
 ### 314 · Duties that run with time
 
@@ -960,8 +968,8 @@ flowchart LR
 
 1. A bounty on your own pilot is a debt from the deed until it is paid or the police collect it.
 2. At customs only what is collected is a cost, because the game does not turn the rest into a debt. Print the amount assessed beside it.
-3. Goods that are seized are a loss at their carrying amount, with the cause "seizure".
-4. A fine that the group issues to others is nothing until it is paid. Then it is support.
+3. Goods or facilities that are seized are a loss at their carrying amount, with the cause "seizure".
+4. [Fines between factions](https://spacemolt.com/docs/guides/laws) are voluntary. Until somebody pays, they are nothing. A fine paid to the group is support. A fine the group pays is a penalty.
 5. Time in detention is pilot time, waiting, with its cause.
 6. Unpaid tax that the empire turns into a bounty stays one debt. It moves from tax to penalties owed.
 
@@ -1399,6 +1407,7 @@ flowchart LR
 5. The same test holds for good news and bad news. Losses every week are a repeating cost. Support every week is repeating support, and still not a sale.
 6. Say how much of the revenue the game itself paid, and how much came from players ([105]).
 7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties?
+8. Every line can be cut by place, pilot, item, party or purpose ([108]). Each cut has the same total and a row for what names none. A mine or a pilot who only passes goods on at cost shows no result: the result stands where the goods were sold or used up.
 
 | Line | Three periods before | This period | Label |
 |---|---|---:|---|
@@ -1406,6 +1415,14 @@ flowchart LR
 | Insurance received | 0, 0, 30 | 25 | One-time: 1 of 3 |
 
 > **Example.** The result is 12 cr. Without a one-time grant of 5 cr it is 12 − 5 = 7 cr. Without the sale to a friend, 20 cr for goods that cost 6 cr, it is 12 − 20 + 6 = −2 cr. The three answers are yes, yes, no.
+
+| The week of [607], cut by place | Came back, cr | Used, cr | Result, cr |
+|---|---:|---:|---:|
+| Aurora | 60 | 42 + 11 = 53 | 60 − 53 = 7 |
+| Borealis | 0 | 35 | −35 |
+| Quarry | 0 | 20 | −20 |
+| No place recorded | 5 | 0 | 5 |
+| Together | 65 | 108 | 65 − 108 = −43 |
 
 ### 603 · Cash flows
 
@@ -1579,6 +1596,7 @@ flowchart TD
 |---|---|
 | Where did every credit, unit, hour and token go? | The ends, sentence 2 |
 | What came of it? | The purposes, sentence 6 |
+| Which station, pilot or good brings it in, and which uses it up? | [602] (8) |
 | What became of the fuel we bought on day 2? | Its origin, sentence 3 |
 | Where does it leak? | The leaks, sentence 11 |
 | Why is this month different? | [402] |
@@ -1622,7 +1640,7 @@ flowchart TD
 
 | `pilot-1`, one day | cr | Where it comes from |
 |---|---:|---|
-| **Opening:** cash 150, 40 fuel at 2 cr | 150 + 80 = 230 | Count at the start |
+| **Opening:** cash 150, 40 fuel at 2 cr | 150 + 80 = 230 | Count at the start. At 00:00 UTC the log has the wallet ([201] (7)) |
 | Sold 15 of 20 ore | 75 | Market receipt |
 | Mission reward for delivering the other 5 ore | 30 | Mission receipt |
 | Cost of 20 ore: 10 fuel burned on the trip | −20 | Fuel log, 10 × 2 |
@@ -1818,6 +1836,14 @@ The verdict changes, so 5 cr are material here.
 3. List what happened between the end of the period and the knowledge cutoff and matters for it: large sales that were undone, loans repaid, goods that came back, ships lost.
 4. A deal that is undone after the end is taken out of the period if it was undone before the knowledge cutoff ([317] (6)).
 5. Print how many entries, and how many credits, were admitted after the end of the period.
+6. Choose an end at which somebody else counts for you.
+
+| The period ends | What you get for nothing |
+|---|---|
+| At 00:00 UTC | The balance of every wallet, in the game's own log ([201] (7)) |
+| While the nightly public file is built | One exact public amount instead of two limits ([1105] (7)) |
+
+Goods, tanks and the treasury need a count of your own either way.
 
 | Free cash of a week | cr |
 |---|---:|
@@ -2243,7 +2269,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | Sell now, be paid later | `revenue:goods → asset:receivable`, later `asset:receivable → asset:cash` | `held:free → out:sold` | [301] |
 | Receive an advance, then finish the work | `liability:unearned → asset:cash`, later `revenue:service → liability:unearned` | | [302] |
 | Barter | `asset:stock → asset:stock`, from the goods given to the goods received | `held:free → out:sold`, `in:bought → held:free` | [303] |
-| Sell intel, maps or advice | `revenue:service → asset:cash` | | [301] |
+| Sell intel, maps, advice or safe passage | `revenue:service → asset:cash` | | [301] |
 | Sell to a member at cost in the company store | Inside: own transfer. Outside: a sale to a related party | | [317] |
 | Sell and buy back from the same party | Only the difference | | [317] |
 | Sale stock would bring less than it cost | `asset:writedown → expense:impairment` | | [306] |
@@ -2253,6 +2279,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | What happened | Credits | Goods and other units | Rule |
 |---|---|---|---|
 | A trip starts and burns fuel | `asset:stock → asset:wip`, lot = the trip | `held:free → out:used` | [304], [306] |
+| Pay a toll, a tow or safe passage on the way | `asset:cash → asset:wip`, lot = the trip. Without a trip `asset:cash → expense:fee` | | [304] |
 | Mined or hunted goods land | `asset:wip → asset:stock` | `in:mined → held:free` | [304] |
 | Loot or salvage lands | `asset:wip → asset:stock` | `in:looted → held:free`, `in:salvaged → held:free` | [304] |
 | Sell a wreck to a yard, keep its modules | `revenue:goods → asset:cash`, `asset:wip → expense:goods`, `asset:wip → asset:stock` | `in:salvaged → held:free` | [304] |
@@ -2282,6 +2309,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | It arrives at an own place | `asset:restricted → asset:stock`, `asset:wip → asset:stock` | `held:away → held:free` | [308] |
 | It arrives at the buyer | `revenue:goods → asset:receivable`, `asset:stock → expense:goods`, `asset:restricted → expense:freight`, `asset:wip → expense:freight` | `held:away → out:sold` | [308] |
 | It fails or comes back | Reward returned `asset:restricted → asset:cash`, service fee `asset:wip → expense:freight` | `held:away → held:free` | [308] |
+| A mobile base prepares a jump, then jumps | At the jump `asset:stock → expense:fuel` | `held:free → held:reserved`, at the jump `held:reserved → out:used` | [302], [306] |
 | Carry a package for others and deliver it | `revenue:service → asset:cash` | `custody:owner → held:custody`, `held:custody → custody:owner` | [308] |
 | Lose a package of others | `liability:payable → expense:penalty` | `held:custody → custody:owner` | [308], [316] |
 | Deliver late | `asset:cash → expense:penalty` | | [308] |
@@ -2298,21 +2326,24 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | Buy a ship or facility | `asset:cash → asset:plant`, one lot each | `in:bought → held:service` | [307] |
 | Commission a ship | `asset:cash → asset:restricted`, as it is built `asset:restricted → asset:plant` | When ready `in:made → held:service` | [302], [307] |
 | Cancel a commission | Returned `asset:restricted → asset:cash`. Not returned `asset:plant → expense:waste` | | [302] |
-| Found a station or outpost | Fee `asset:cash → asset:plant`, core `asset:stock → asset:plant` | `held:free → out:spent`, `in:made → held:service` | [307] |
+| Found a station, outpost or gate | Fee `asset:cash → asset:plant`, core `asset:stock → asset:plant` | `held:free → out:spent`, `in:made → held:service` | [307] |
 | Build or improve | `asset:stock → asset:plant`, `asset:cash → asset:plant` | `held:free → out:spent` | [307] |
 | Fit a module | `asset:stock → asset:plant`. Taken off, it goes back | `held:free → held:service`. Taken off, it goes back | [307] |
-| Repair, hire replacement crew | `asset:cash → expense:upkeep`, `asset:stock → expense:upkeep` | `held:free → out:used` | [307] |
+| Repair, hire replacement crew, treat the injured | `asset:cash → expense:upkeep`, `asset:stock → expense:upkeep` | `held:free → out:used` | [307] |
 | Station upkeep of a cycle | `asset:stock → expense:upkeep` | `held:free → out:used` | [314] |
 | Rent of a finished cycle | `liability:payable → expense:upkeep`, paid `asset:cash → liability:payable` | | [314] |
 | Rent a facility out | Prepaid `liability:unearned → asset:cash`, per run `revenue:service → liability:unearned` | | [302] |
 | Buy a berth or a permit with an end date | `asset:cash → asset:right` | `memo:contra → memo:life` | [313], [307] |
+| Buy a licence for a ship design | `asset:cash → asset:right`. No end date, no wear | | [313] |
 | Wear, by a rule others can check | `asset:wear → expense:wear` | `memo:life → memo:contra` | [307] |
-| Dismantle | Parts `asset:plant → asset:stock`, the rest `asset:plant → expense:impairment` | `held:service → out:spent`, `in:salvaged → held:free` | [307] |
-| Sell a ship or station | `asset:plant → asset:cash` up to the carrying amount, `revenue:gain → asset:cash` above it | `held:service → out:sold` | [307] |
+| Dismantle, or scrap a ship | Parts `asset:plant → asset:stock`, the rest `asset:plant → expense:impairment` | `held:service → out:spent`, `in:salvaged → held:free` | [307] |
+| Sell a ship, facility or station | `asset:plant → asset:cash` up to the carrying amount, `revenue:gain → asset:cash` above it, fees `asset:cash → expense:fee` | `held:service → out:sold` | [307] |
 | Buy a station with everything in it | One price shared over what came with it | | [307] |
 | Deliver a captured ship | `asset:wip → asset:plant` | `in:looted → held:service` | [307] |
 | Launch a drone or set a beacon | `asset:stock → asset:plant` | `held:free → held:service` | [307] |
 | Lay a mine, fire ammunition | `asset:stock → expense:supplies` | `held:free → out:used` | [306] |
+| Fight in the arena | `asset:stock → expense:supplies` for what was fired and burned. The ship comes back whole | `held:free → out:used` | [306] |
+| A ship's generator feeds a station | Own station `asset:stock → expense:upkeep`, any other `asset:stock → expense:aid` | Own `held:free → out:used`, any other `held:free → out:given` | [314], [312] |
 | A store is confiscated or cannot be reached | Same cost, goods with others, the holder named | `held:free → held:away` | [102], [318] |
 
 ### Loss and rescue
@@ -2321,6 +2352,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 |---|---|---|---|
 | Lose a ship with its cargo | `asset:plant → expense:loss`, `asset:stock → expense:loss` | `held:service → out:lost`, `held:free → out:lost` | [309] |
 | Robbed, boarded, jettisoned, decayed, starved | As a loss, with its cause | `held:free → out:lost` | [309] |
+| An empire or a station takes a facility | `asset:plant → expense:loss` | `held:service → out:lost` | [315], [309] |
 | Buy insurance | `asset:cash → asset:advance`, day by day `asset:advance → expense:premium` | | [309] |
 | Insurance pays | `revenue:recovery → asset:cash`. Asked for and not certain: only a note, `memo:contra → memo:claimed` | | [309] |
 | Get cargo back from an own wreck | `revenue:recovery → asset:stock`. The trip `asset:wip → expense:fuel` | `in:salvaged → held:free` | [309] |
@@ -2331,7 +2363,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | What happened | Credits | Goods and other units | Rule |
 |---|---|---|---|
 | Receive goods to carry or use | | `custody:owner → held:custody` | [304] |
-| Complete a mission | `revenue:service → asset:cash`. Goods received share the cost | `in:given → held:free` | [301], [304] |
+| Complete a mission | `revenue:service → asset:cash` for what was paid, also when more was promised. Goods received share the cost | `in:given → held:free` | [301], [304] |
 | Lose what was handed out | `liability:payable → expense:penalty`, or `asset:cash → expense:penalty` | `held:custody → custody:owner` | [315] |
 | Work off a debt | `revenue:service → liability:payable` | | [301] |
 | Post a mission of the faction | `asset:cash → asset:restricted` | `held:free → held:reserved` | [302] |
@@ -2347,12 +2379,12 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | Customs fine and seizure | `asset:cash → expense:penalty`, `asset:stock → expense:loss` | `held:free → out:lost` | [315] |
 | Bounty on an own pilot | `liability:payable → expense:penalty`, paid `asset:cash → liability:payable` | | [315] |
 | Collect a bounty on someone else | `revenue:service → asset:cash` | | [301] |
-| Fine another player | Nothing. When paid `revenue:support → asset:cash` | | [315] |
+| Fine another player, or be fined by another faction | Nothing. When paid `revenue:support → asset:cash`, or `asset:cash → expense:penalty` | | [315] |
 | Apply for citizenship | `asset:cash → asset:restricted`. Granted `asset:restricted → expense:fee`. Refused, it goes back | | [302] |
 | Sign a treaty, pay tribute | `asset:cash → expense:other` | | [313], [314] |
 | Receive tribute | `revenue:support → asset:cash` | | [312] |
 | A pilot declares war and pays the fee | Inside `asset:cash → expense:other`. Outside `equity:contributed → expense:other` | | [101] |
-| Give to an empire or to station repairs | `asset:cash → expense:aid`, `asset:stock → expense:aid` | `held:free → out:given` | [312] |
+| Give to an empire, a pirate crew or station repairs | `asset:cash → expense:aid`, `asset:stock → expense:aid` | `held:free → out:given` | [312] |
 
 ### Money and people
 
@@ -2365,8 +2397,9 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | Hold a deposit | `liability:deposit → asset:cash` | | [310] |
 | Issue shares or notes | `equity:contributed → asset:cash`, `liability:borrowed → asset:cash` | `holder:outstanding → holder:register` | [902], [903] |
 | A borrower you guaranteed stops paying | `liability:provision → expense:credit`, paid `asset:cash → liability:provision` | | [310], [316] |
+| The group ends | Shared out `asset:cash → equity:distributed`. Left behind `asset:plant → expense:loss` | Left behind `held:service → out:lost` | [101] |
 | Pay a pilot | What they may keep `liability:payable → expense:labor`, taken or spent `asset:cash → liability:payable`. The rest is an own transfer | | [314] |
-| Give a ship to a pilot | Inside: own transfer. To a related pilot `asset:plant → equity:distributed`, to any other `asset:plant → expense:aid` | Outside: `held:service → out:given` | [101], [312] |
+| Give a ship or facility to a pilot | Inside: own transfer. To a related pilot `asset:plant → equity:distributed`, to any other `asset:plant → expense:aid` | Outside: `held:service → out:given` | [101], [312] |
 | Pilots inside refuel from the faction tank | Own transfer | Between own places | [317] |
 | Allies refuel for free | `asset:stock → expense:aid` | `held:free → out:given` | [312] |
 | Refuel for free at an ally | None. The fuel is unpriced | `in:given → held:free` | [312] |
@@ -2585,7 +2618,7 @@ A group without earlier books starts the same way. Its first report has no compa
 
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
-| [101] | Name who controls. A roster does not decide | Two tests with dates, seven kinds of party, `unknown` by default, joining and leaving at carrying amount | Forward. Classify old parties once | A friend buys for 90 cr and it reads like any other sale. Now it stands on the line of related parties |
+| [101] | Name who controls. A roster does not decide | Two tests with dates, seven kinds of party, `unknown` by default. How pilots join and leave, and how a group ends | Forward. Classify old parties once | A friend buys for 90 cr and it reads like any other sale. Now it stands on the line of related parties |
 | [102] | Keep roles apart | Book by who gains. Goods with others or out of reach have their own line | Shown only | 30 cr of plates in a friend's locker look sold or lost. They are still 30 cr of stock |
 | [103] | Tokens and time in schedules of their own | The same, with one table per purpose and actual apart from modeled | Shown only | A result of 18 cr for 4 guests hides 2 h of pilot time |
 | [103.1](#1031--double-entry) | Debits equal credits | Each amount moves from one cell to one other cell | Forward | Four debits against three credits do not say what paid for what. Moves do |
@@ -2653,7 +2686,7 @@ A group without earlier books starts the same way. Its first report has no compa
 |---|---|---|---|---|
 | [600](#600--what-to-publish) | Six statements | Seven, with numbers | Shown only | "What came of it" has no place |
 | [601] | Position | Own lines for what is away, out of reach, unfinished or unpriced | Shown only | 30 cr with a friend count as ready |
-| [602] | Extraordinary apart | "Repeats" is computed from three earlier periods. The result without one-time lines and without friends | Forward. Use the chart default until there is history | Ships lost every week are called one-time |
+| [602] | Extraordinary apart | "Repeats" is computed from three earlier periods. The result without one-time lines and without friends. Any line cut by place, pilot, item or party | Forward. Use the chart default until there is history | Ships lost every week are called one-time |
 | [604] | Net assets | Lines for corrections and unexplained amounts | Shown only | 207 is not 212, and no line says why |
 | [605] | Section 500 | Also exposure and cycles left | Shown only | See [507] |
 | [606] | A list of topics | Sixteen lists, each with its rule. An empty one says "none" | Shown only | Nobody can tell an empty list from a forgotten one |

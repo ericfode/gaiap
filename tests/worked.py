@@ -174,6 +174,13 @@ class Books(unittest.TestCase):
     def answer(self, name):
         return next(row for row in self.statement["verdicts"] if row["id"].startswith(name))
 
+    def cut(self, dimension):
+        sums = {}
+        for row in self.statement["performance"]:
+            for part in row["detail"]:
+                sums[part[dimension]] = sums.get(part[dimension], 0) + int(part["amount"]) * (1 if row["element"] == "revenue" else -1)
+        return sums
+
     def verdict(self, name):
         return next(row["verdict"] for row in self.flows["purposes"] if row["id"] == name)
 
@@ -338,6 +345,54 @@ class MinimumCases(Books):
         self.skipTest("Waits for the program of section 500 and a shape for the baseline, D14")
 
 
+class EventFinder(Books):
+    def gives(self, title, *rows, owned=()):
+        plant = [{"lot": lot, "item": "hull", "place": "aurora", "amount": str(cr(amount))} for lot, amount in owned]
+        start = {"balances": [cash(5000)], "goods": [goods("fuel", 100, 500, place="aurora"), goods("charge", 20, 60, place="aurora")], "plant": plant}
+        self.state(event("start", "open", 0, start), *rows)
+        pairs = {tuple(":".join(move[end]["account"].split(":")[:2]) for end in ("from", "to")) for entry in self.journal if entry["id"] != "start" for move in entry["moves"]}
+        [row] = re.findall(rf"^\| {re.escape(title)} \|.*$", STANDARD, re.M)
+        self.assertEqual({(left, right) for left, right in pairs if left != right and "memo:contra" not in (left, right)}, set(re.findall(r"`([a-z]+:[a-z]+) → ([a-z]+:[a-z]+)`", row)))
+
+    def test_sell_intel_maps_advice_or_safe_passage(self):
+        self.gives("Sell intel, maps, advice or safe passage", earn("e", DAY, 9))
+
+    def test_pay_a_toll_a_tow_or_safe_passage_on_the_way(self):
+        paid = lambda name, *into: event(name, "spend", DAY, {"by": [CASH], "into": list(into)}, party="vega")
+        self.gives("Pay a toll, a tow or safe passage on the way", begin("t", HOUR, "run", "trip-1", "aurora"), paid("a", {**line("fee", 5), "to": "trip-1"}), paid("b", line("fee", 5)))
+
+    def test_a_mobile_base_prepares_a_jump_then_jumps(self):
+        self.gives("A mobile base prepares a jump, then jumps", begin("p", HOUR, "reserve", "jump-1", "aurora", goods("fuel", 50)),
+                   event("j", "use", DAY, {"goods": [goods("fuel", 50)], "from": {"lot": "jump-1"}, "into": [{"as": "fuel"}]}, lot="jump-1"))
+
+    def test_buy_a_licence_for_a_ship_design(self):
+        self.gives("Buy a licence for a ship design", event("l", "begin", HOUR, {"as": "right", "cash": [{"place": "treasury", "amount": str(cr(500))}]}, lot="hull-licence", party="empire"))
+        self.assertEqual(self.holds("rights"), cr(500))
+
+    def test_sell_a_ship_facility_or_station(self):
+        self.gives("Sell a ship, facility or station", event("s", "sell", DAY, {"plant": [{"lot": "station-1", "amount": str(cr(840))}], "charges": [line("fee", 40)], "by": [CASH]}, party="vega"),
+                   owned=[("station-1", 700)])
+        self.says(307, "Gain 840 − 700 = 140 and fees 40, on two lines. Together 140 − 40 = 100")
+        self.assertEqual([self.earned(name) for name in ("disposal-gains", "fees")] + [self.net()], [cr(140), cr(40), cr(100)])
+
+    def test_fight_in_the_arena(self):
+        self.gives("Fight in the arena", use("a", DAY, "charge", 3, "supplies"))
+
+    def test_a_ships_generator_feeds_a_station(self):
+        self.gives("A ship's generator feeds a station", use("own", DAY, "fuel", 6, "upkeep"), use("other", DAY, "fuel", 6, "aid", party="kestrel"))
+
+    def test_an_empire_or_a_station_takes_a_facility(self):
+        self.gives("An empire or a station takes a facility", event("x", "lose", DAY, {"cause": "seizure", "plant": [{"lot": "mill-1"}]}, party="empire"), owned=[("mill-1", 40)])
+
+    def test_fine_another_player_or_be_fined_by_another_faction(self):
+        self.gives("Fine another player, or be fined by another faction", event("in", "collect", DAY, {"from": [{"as": "support"}], "to": [cash(5)]}, party="vega"), spend("out", DAY, "penalty", 5, party="vega"))
+
+    def test_the_group_ends(self):
+        self.gives("The group ends", event("share", "pay", DAY, {"from": [CASH], "to": [line("distributed", 90)]}, party="pilot-5"),
+                   event("left", "lose", DAY, {"cause": "given-up", "plant": [{"lot": "workshop-1"}]}), owned=[("workshop-1", 40)])
+        self.assertEqual([self.change("distributed"), self.net()], [-cr(90), -cr(40)])
+
+
 class Reports(Books):
     def test_the_first_decision(self):
         self.assertIn("**Profit is 52 − 40 = 12 cr.**", STANDARD)
@@ -438,9 +493,9 @@ class Reports(Books):
 
     def test_607_where_everything_went(self):
         self.says(607, "300 + 60 + 5 = 365. Ended: 40 + 57 + 11 = 108. Held: 365 − 108 = 257.", "| 42 + 35 + 20 + 11 = 108 | 60 + 5 = 65 cr | 19 | |")
-        stock = [goods("water", 4, 40, place="aurora"), goods("fuel", 55, 55, place="aurora"), goods("ore", 11, 11, place="aurora")]
+        stock = [goods("water", 4, 40, place="aurora"), goods("fuel", 35, 35, place="borealis"), goods("fuel", 20, 20, place="quarry"), goods("ore", 11, 11, place="aurora")]
         rows = [begins(300 - 40 - 55 - 11, *stock), sell("s", DAY, "water", 4, 60, line("fee", 2), purpose="guest-water"),
-                use("f1", 2 * DAY, "fuel", 35, "fuel", purpose="borealis-run"), use("f2", 3 * DAY, "fuel", 20, "fuel", purpose="quarry-watch"),
+                use("f1", 2 * DAY, "fuel", 35, "fuel", place="borealis", purpose="borealis-run"), use("f2", 3 * DAY, "fuel", 20, "fuel", place="quarry", purpose="quarry-watch"),
                 event("x", "lose", 4 * DAY, {"cause": "decay", "goods": [goods("ore", 11)]}, place="aurora"),
                 event("g", "collect", 4 * DAY, {"from": [{"as": "support"}], "to": [cash(5)]}, party="reserve"),
                 result("guest-water", DAY, "guests", 4), result("borealis-run", 2 * DAY, "crates", 20), result("quarry-watch", 3 * DAY, "days", 3),
@@ -452,6 +507,9 @@ class Reports(Books):
         self.assertEqual([self.verdict(name) for name in ("guest-water", "borealis-run", "quarry-watch", "unassigned")], ["pays", "serves", "costs", "unknown"])
         self.assertEqual(sum(int(row["fullMs"]) for row in self.flows["purposes"]), 19 * HOUR)
         self.assertEqual({(row["purpose"], row["amount"]) for row in self.flows["findings"]}, {("quarry-watch", str(cr(20))), (None, str(cr(11)))})
+        self.says(602, "| Aurora | 60 | 42 + 11 = 53 | 60 − 53 = 7 |", "| Together | 65 | 108 | 65 − 108 = −43 |")
+        self.assertEqual(self.cut("place"), {"aurora": cr(7), "borealis": -cr(35), "quarry": -cr(20), None: cr(5)})
+        self.assertEqual([sum(self.cut(name).values()) for name in ("place", "item", "purpose", "actor", "party")], [self.net()] * 5)
 
     def order(self, left, hold):
         water = (20 + left) // 10

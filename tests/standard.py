@@ -330,6 +330,13 @@ class Examples(Text):
         ship, cash = 80, 12
         self.has("101", f"a ship carried at {ship} cr and {cash} cr of cash. The distribution is {ship} + {cash} = {ship + cash} cr.")
 
+    def test_101_the_end_of_a_group(self):
+        workshop, people, each = 40, 3, 30
+        cash = people * each
+        self.has("101", f"Lantern ends with {cash} cr of cash and a workshop carried at {workshop} cr. The station takes the workshop back: a loss of {workshop} cr. "
+                 f"Three members share the cash, {people} × {each} = {cash} cr. Net assets were {cash} + {workshop} = {cash + workshop} cr, "
+                 f"and {cash + workshop} − {workshop} − {cash} = {cash + workshop - workshop - cash} are left.")
+
     def test_102_goods_with_a_friend(self):
         cost = 30
         self.has("102", f"Lantern leaves 20 plates that cost {cost} cr", f"Stock stays {cost} cr: 0 free and {cost} with others.")
@@ -549,7 +556,7 @@ class Examples(Text):
         self.row("307", f"Station of {whole} cr (core {core}, founding fee {whole - core}) is dismantled, the core comes back",
                  f"Core returns at {core}. Loss {whole} − {core} = {whole - core}")
         price, held, fee = 840, 700, 40
-        self.row("307", f"Station sold for {price} cr, carried at {held}, fees {fee}", f"Gain {price} − {held} − {fee} = {price - held - fee}")
+        self.row("307", f"Station sold for {price} cr, carried at {held}, fees {fee}", f"Gain {price} − {held} = {price - held} and fees {fee}, on two lines. Together {price - held} − {fee} = {price - held - fee}")
         worth = [500, 100, 100]
         parts = [p // 100 for p in share(price * 100, worth)]
         self.row("307", f"The buyer shares {price} cr over facilities, stock and a ship worth {worth[0]}, {worth[1]} and {worth[2]}",
@@ -599,6 +606,12 @@ class Examples(Text):
         used = share(berth * 100, [passed, days - passed])[0] // 100
         self.has("313", f"Lantern pays {treaty} cr to sign a treaty and {berth} cr for a berth that is fixed for {days} days. After {passed} days the treaty has cost {treaty}. "
                  f"The berth has cost {berth} × {passed} ÷ {days} = {used} and {berth - used} are left.")
+
+    def test_313_a_licence_without_an_end(self):
+        licence, materials, work, empire = 500, 300, 40, 30
+        self.has("313", f"Lantern pays {licence} cr for the right to build one kind of hull. It has no end date and stays {licence} cr. "
+                 f"The first ship takes materials of {materials} cr, work of {work} cr and the empire's share of {empire} cr. "
+                 f"It costs {materials} + {work} + {empire} = {materials + work + empire} cr.")
 
     def test_314_rent(self):
         rate, cycle, paid = 3, 100 * 10, 200
@@ -758,6 +771,17 @@ class Examples(Text):
                  f"Without the sale to a friend, {friend} cr for goods that cost {cost} cr, it is {result} − {friend} + {cost} = {up(left[2])} cr. "
                  f"The three answers are {', '.join(answers)}.")
 
+    def test_602_a_cut_by_place_has_the_total_of_the_purposes(self):
+        water, run, watch, loose, sales, bonus = 42, 35, 20, 11, 60, 5
+        self.row("602", "Aurora", sales, f"{water} + {loose} = {water + loose}", f"{sales} − {water + loose} = {sales - water - loose}")
+        self.row("602", "Borealis", 0, run, up(-run))
+        self.row("602", "Quarry", 0, watch, up(-watch))
+        self.row("602", "No place recorded", bonus, 0, bonus)
+        used = water + loose + run + watch
+        self.assertEqual(sales - water - loose - run - watch + bonus, sales + bonus - used)
+        self.row("602", "Together", sales + bonus, used, f"{sales + bonus} − {used} = {up(sales + bonus - used)}")
+        self.row("607", "Together", "", f"{water} + {run} + {watch} + {loose} = {used}", f"{sales} + {bonus} = {sales + bonus} cr", 19, "")
+
     def test_604_nothing_left_out(self):
         opening, result, correction, gap = 200, 12, -3, -2
         self.row("604", "Station of the first section, with a late fuel receipt of 3 cr and 2 cr missing", "cr")
@@ -880,7 +904,7 @@ class Examples(Text):
         closing = cash + fuel + result + gap
         self.assertEqual(closing, counted + kept + unused)
         self.assertEqual(tank - burned + bought, tank)
-        self.row("609", f"Opening: cash {cash}, {tank} fuel at {each} cr", f"{cash} + {fuel} = {cash + fuel}", "Count at the start")
+        self.row("609", f"Opening: cash {cash}, {tank} fuel at {each} cr", f"{cash} + {fuel} = {cash + fuel}", "Count at the start. At 00:00 UTC the log has the wallet ([201] (7))")
         self.row("609", f"Sold {sold} of {ore} ore", sales, "Market receipt")
         self.row("609", f"Mission reward for delivering the other {ore - sold} ore", reward, "Mission receipt")
         self.row("609", f"Cost of {ore} ore: {burned} fuel burned on the trip", up(-cost), f"Fuel log, {burned} × {each}")
