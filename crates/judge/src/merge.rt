@@ -1,4 +1,4 @@
-use crate::{Flaw, Sight, Trouble};
+use crate::{Flaw, Sight, Spot, Trouble};
 
 fn same(one: Option<u64>, other: Option<u64>) -> bool
     ensures { result ≡ specs.same one other }
@@ -38,7 +38,7 @@ pub fn merged(who: u64, one: &[Sight], other: &[Sight]) -> Result<Vec<Sight>, Tr
             right = beyond;
         } else {
             let Some(both) = x.fused(*y) else {
-                return Err(Trouble { who, at: x.at, flaw: Flaw::Disagree });
+                return Err(Trouble { spot: Spot::Reading(who, x.at), flaw: Flaw::Disagree });
             };
             out.push(both);
             left = after;

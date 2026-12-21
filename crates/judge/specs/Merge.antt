@@ -1,6 +1,6 @@
 from Rattle.judge.specs.History use History, glances
 from Rattle.judge.specs.Slots use same
-from Rattle.judge.types use Disagree, Sight, Trouble
+from Rattle.judge.types use Disagree, Reading, Sight, Trouble
 from RattleGenerated.Prelude use
     Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, ltb, true, ℕ, ◌&&◌, ◌++◌, ◌∷◌, ◌≡◌
 
@@ -23,7 +23,7 @@ onto seen (Ok more) = Ok (seen ++ more)
 onto _ (Err trouble) = Err trouble
 
 abbrev pub if_fused : (who at : ℕ) → Option Sight → Result (List Sight) Trouble → Result (List Sight) Trouble
-if_fused who at None _ = Err (record { who = who; at = at; flaw = Disagree })
+if_fused who at None _ = Err (record { spot = Reading who at; flaw = Disagree })
 if_fused _ _ (Some sight) rest = onto [ sight ] rest
 
 abbrev pub merged : (who : ℕ) → (one other : List Sight) → Result (List Sight) Trouble

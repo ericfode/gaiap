@@ -1,4 +1,4 @@
-use crate::{Flaw, Moment, Period, Row, Sight, Slot, Trouble, Trust};
+use crate::{Flaw, Moment, Period, Row, Sight, Slot, Spot, Trouble, Trust};
 
 fn first_of(one: Option<Moment>, other: Option<Moment>) -> Option<Moment>
     ensures { result ≡ specs.first_of one other }
@@ -123,7 +123,7 @@ impl Period {
         let mut outside = None;
         for &sight in sights {
             if let Some(flaw) = flaw(first, was, base, sight) {
-                return Err(Trouble { who, at: sight.at, flaw });
+                return Err(Trouble { spot: Spot::Reading(who, sight.at), flaw });
             }
             inside = first_of(inside, self.inside(first, was, sight));
             outside = first_of(outside, self.outside(first, sight));
@@ -151,10 +151,10 @@ impl Period {
         for row in rows {
             let who = row.who;
             if who < least {
-                return Err(Trouble { who, at: 0, flaw: Flaw::Disorder });
+                return Err(Trouble { spot: Spot::Pilot(who), flaw: Flaw::Disorder });
             }
             if who == u64::MAX {
-                return Err(Trouble { who, at: 0, flaw: Flaw::TooLarge });
+                return Err(Trouble { spot: Spot::Pilot(who), flaw: Flaw::TooLarge });
             }
             if let Err(trouble) = self.row(who, &row.sights, &mut out) {
                 return Err(trouble);

@@ -1,8 +1,8 @@
 #![dialect(Rust)]
 
 use judge::{
-    Act, Claim, Cover, Evidence, Flaw, Item, Kind, Outcome, Part, Period, Post, Posted, Premise, Presence, Range, Row, Secret, Sight, Story,
-    Support, Trouble, Trust, Verdict,
+    Act, Claim, Cover, Evidence, Flaw, Item, Kind, Outcome, Part, Period, Post, Posted, Premise, Presence, Range, Row, Secret, Sight, Spot,
+    Story, Support, Trouble, Trust, Verdict,
 };
 use wire::{J, R, file, n, obj, parse, s};
 
@@ -74,7 +74,7 @@ fn ranges(mut it: Evidence) -> R<J> {
         it.trust = Trust { only_this: code & 1 > 0, all_of_this: code & 2 > 0, roster_complete: code & 4 > 0 };
         all.push(match it.judge(Claim::plain(Range::natural())) {
             Outcome::Judged(found) => shown(Some(found.range)),
-            Outcome::Clash(it) | Outcome::Refused(it) => J::Arr(vec![s(it.flaw.name()), n(it.at as i128)]),
+            Outcome::Clash(it) | Outcome::Refused(it) => J::Arr(vec![s(it.flaw.name()), spot(it.spot)]),
         });
     }
     Ok(J::Arr(all))
@@ -87,8 +87,8 @@ fn ruled(it: &Evidence, outcome: &Outcome, rests: &[Premise], args: &[J]) -> R<J
             ("verdict", s(found.verdict.name())), ("range", shown(Some(found.range))),
             ("agrees", told(&found.agrees)), ("differs", told(&found.differs)),
         ],
-        Outcome::Clash(it) => vec![("verdict", s("conflict")), ("flaw", s(it.flaw.name())), ("who", n(it.who as i128)), ("at", n(it.at as i128))],
-        Outcome::Refused(it) => vec![("verdict", J::Null), ("flaw", s(it.flaw.name())), ("who", n(it.who as i128)), ("at", n(it.at as i128))],
+        Outcome::Clash(it) => vec![("verdict", s(Verdict::Conflict.name())), ("flaw", s(it.flaw.name())), ("spot", spot(it.spot))],
+        Outcome::Refused(it) => vec![("verdict", J::Null), ("flaw", s(it.flaw.name())), ("spot", spot(it.spot))],
     };
     fields.push(("rests", rests));
     fields.push(("support", match outcome.support() { Support::Within(range) => shown(Some(range)), Support::Disputed => s("disputed"), Support::Missing => s("missing") }));
@@ -107,7 +107,16 @@ fn ruled(it: &Evidence, outcome: &Outcome, rests: &[Premise], args: &[J]) -> R<J
 }
 
 fn trouble(it: Trouble) -> J {
-    obj(vec![("flaw", s(it.flaw.name())), ("who", n(it.who as i128)), ("at", n(it.at as i128))])
+    obj(vec![("flaw", s(it.flaw.name())), ("spot", spot(it.spot))])
+}
+
+fn spot(it: Spot) -> J {
+    J::Arr(match it {
+        Spot::Whole => vec![s("whole")],
+        Spot::Pilot(who) => vec![s("pilot"), n(who as i128)],
+        Spot::Reading(who, at) => vec![s("reading"), n(who as i128), n(at as i128)],
+        Spot::Listing(metric) => vec![s("list"), n(metric as i128)],
+    })
 }
 
 fn listed(it: &Posted) -> J {

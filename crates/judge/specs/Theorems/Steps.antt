@@ -1,5 +1,5 @@
 from Rattle.judge.specs.Slots use before, first_of, flaw, inside, outside, row, stayed
-from Rattle.judge.types use Flaw, Moment, Period, Sight, Slot, Trouble
+from Rattle.judge.types use Flaw, Moment, Period, Reading, Sight, Slot, Trouble
 from RattleGenerated.Prelude use
     Err, List, None, Ok, Option, Result, Some, [], inl, inr, refl, ℕ, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌, ◌⊎◌
 
@@ -42,7 +42,7 @@ pub passes : (p : Period) (who first : ℕ) (was : Option ℕ) (base from : ℕ)
     → row p who first was base from here away (sight ∷ sights) ≡ Ok slots
     → (flaw first was base sight ≡ None) × Passes p who first was base from here away sight sights slots
 passes p who first was base from here away sight sights slots fine =
-  step-fine (flaw first was base sight) sight.count (λ wrong. record { who = who; at = sight.at; flaw = wrong })
+  step-fine (flaw first was base sight) sight.count (λ wrong. record { spot = Reading who sight.at; flaw = wrong })
       (row p who (sight.at + 1) sight.since base from
           (first_of here (inside p first was sight)) (first_of away (outside p first sight)) sights)
       (closed who base from (first_of here (inside p first was sight)) (first_of away (outside p first sight)))
@@ -91,7 +91,7 @@ pub stops : (p : Period) (who first : ℕ) (was : Option ℕ) (base from : ℕ) 
     → row p who first was base from here away (sight ∷ sights) ≡ Err trouble
     → Stops p who first was base from here away sight sights trouble
 stops p who first was base from here away sight sights trouble fails =
-  elim (step-fails (flaw first was base sight) sight.count (λ wrong. record { who = who; at = sight.at; flaw = wrong })
+  elim (step-fails (flaw first was base sight) sight.count (λ wrong. record { spot = Reading who sight.at; flaw = wrong })
       (row p who (sight.at + 1) sight.since base from
           (first_of here (inside p first was sight)) (first_of away (outside p first sight)) sights)
       (closed who base from (first_of here (inside p first was sight)) (first_of away (outside p first sight)))

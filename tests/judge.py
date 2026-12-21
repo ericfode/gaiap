@@ -126,8 +126,16 @@ class Search:
     def reason(self, states, sight):
         at, _, since = sight
         if since is not None and at < since:
-            return ["joined-after-the-roster", at]
-        return ["counter-fell" if self.moment(states, at, [(at, None, since)]) else "joined-but-not-shown-earlier", at]
+            return "joined-after-the-roster"
+        return "counter-fell" if self.moment(states, at, [(at, None, since)]) else "joined-but-not-shown-earlier"
+
+    def first_wrong(self, sights):
+        states = self.start
+        for at in range(self.horizon + 1):
+            here = [sight for sight in sights if sight[0] == at]
+            if not self.moment(states, at, here):
+                return self.reason(states, *here), at
+            states = self.moment(states, at, here)
 
 
 @lru_cache(None)
@@ -165,6 +173,18 @@ def claimed_under(evidence):
             total &= on_list(period, code_of(one[:2]), posts, found.lane)
         return total
     return amounts
+
+
+def blamed(evidence):
+    _, period, trust, rows, lists = evidence
+    shown = max((count for _, sights in rows for _, count, _ in sights if count is not None), default=0)
+    for who, sights in rows:
+        if wrong := search(tuple(period), HORIZON, shown, CAP).first_wrong(sights):
+            return [wrong[0], ["reading", who, wrong[1]]]
+    for size, (name, _, _) in enumerate(lists, 1):
+        if not claimed_under([*evidence[:4], lists[:size]])(trust, [one for _, one, _ in lists[:size]]):
+            return ["sources-disagree", ["list", name]]
+    return ["sources-disagree", ["whole"]]
 
 
 def flipped(end):
@@ -409,7 +429,7 @@ class Counters(unittest.TestCase):
                     known[mask] = [ends(here.amounts(mask, code) if code & ROSTER else added(
                         here.amounts(stranger, code), here.amounts(mask, code), here.lane), 5) for code in range(8)] if mask else None
                 calls.append(["ranges", [1, period, TRUSTS[0], [[7, row]], []]])
-                expected.append(known[mask] or [reason] * 8)
+                expected.append(known[mask] or [[reason, ["reading", 7, row[-1][0]]]] * 8)
             for call, answer, right in zip(calls, answers(calls), expected, strict=True):
                 if answer != right:
                     self.fail(f"{call} gives {answer} and not {right}")
@@ -443,7 +463,7 @@ class Verdicts(unittest.TestCase):
         private, before, _ = meaning(claim)
         self.assertEqual(answer["verdict"], verdict(found, claim))
         if not found:
-            self.assertEqual(answer["support"], "disputed")
+            self.assertEqual([answer["support"], answer["flaw"], answer["spot"]], ["disputed", *blamed(evidence)])
             return
         ends = answer["range"]
         self.assertEqual({total for total in WINDOW if holds(ends, total)}, found)
@@ -518,18 +538,18 @@ class Verdicts(unittest.TestCase):
         sights = [[8, 100, 0], [22, 150, 0]]
         large = [["part", "cash", [LIMIT, LIMIT], [None, None], [0, 0]], [[2, [True, True, False], [[1, 12, 5]]]]]
         cases = [
-            ([1, whole, sure, [[3, sights], [1, sights]], []], ["plain", [0, 0]], "out-of-order", 1, 0),
-            ([1, whole, sure, [[3, sights], [3, sights]], []], ["plain", [0, 0]], "out-of-order", 3, 0),
-            ([1, whole, sure, [[3, sights[::-1]]], []], ["plain", [0, 0]], "out-of-order", 3, 8),
-            ([1, whole, sure, [[3, sights[:1] * 2]], []], ["plain", [0, 0]], "out-of-order", 3, 8),
-            ([1, whole, sure, [[WORD - 1, sights]], []], ["plain", [0, 0]], "too-large", WORD - 1, 0),
-            ([1, whole, sure, [], [[2, sure, []], [2, sure, []]]], ["plain", [0, 0]], "out-of-order", 0, 0),
-            ([1, whole, sure, [], [[1, sure, []]]], ["plain", [0, 0]], "out-of-order", 0, 0),
-            ([1, whole, TRUSTS[0], [], large[1]], large[0], "too-large", 0, 0),
+            ([1, whole, sure, [[3, sights], [1, sights]], []], ["plain", [0, 0]], "out-of-order", ["pilot", 1]),
+            ([1, whole, sure, [[3, sights], [3, sights]], []], ["plain", [0, 0]], "out-of-order", ["pilot", 3]),
+            ([1, whole, sure, [[3, sights[::-1]]], []], ["plain", [0, 0]], "out-of-order", ["reading", 3, 8]),
+            ([1, whole, sure, [[3, sights[:1] * 2]], []], ["plain", [0, 0]], "out-of-order", ["reading", 3, 8]),
+            ([1, whole, sure, [[WORD - 1, sights]], []], ["plain", [0, 0]], "too-large", ["pilot", WORD - 1]),
+            ([1, whole, sure, [], [[2, sure, []], [2, sure, []]]], ["plain", [0, 0]], "out-of-order", ["list", 2]),
+            ([1, whole, sure, [], [[1, sure, []]]], ["plain", [0, 0]], "out-of-order", ["list", 1]),
+            ([1, whole, TRUSTS[0], [], large[1]], large[0], "too-large", ["whole"]),
         ]
-        for (evidence, claim, flaw, who, at), answer in zip(cases, answers(["rule", *case[:2], [], 0] for case in cases), strict=True):
+        for (evidence, claim, flaw, spot), answer in zip(cases, answers(["rule", *case[:2], [], 0] for case in cases), strict=True):
             with self.subTest(evidence=evidence, claim=claim):
-                self.assertEqual([answer[key] for key in ("verdict", "flaw", "who", "at", "rests", "support")], [None, flaw, who, at, [], "missing"])
+                self.assertEqual([answer[key] for key in ("verdict", "flaw", "spot", "rests", "support")], [None, flaw, spot, [], "missing"])
 
     def test_names_are_told_apart(self):
         names = answers([["names"]])[0]
@@ -563,7 +583,7 @@ class Members(unittest.TestCase):
             with self.subTest(evidence=evidence, posts=posts):
                 if not all(stays.values()):
                     refused += 1
-                    self.assertEqual(present, {key: judged[key] for key in ("flaw", "who", "at")})
+                    self.assertEqual(present, {key: judged[key] for key in ("flaw", "spot")})
                     self.assertEqual(lists, present)
                     continue
                 known = [{stay[at] is not None for stay in stays[who]} for who, at, _ in posts]
@@ -661,7 +681,7 @@ class Sums(unittest.TestCase):
             with self.subTest(one=one, other=other):
                 if wrong:
                     clashes += 1
-                    self.assertEqual(answer, {"flaw": "sources-disagree", "who": 7, "at": wrong[0]})
+                    self.assertEqual(answer, {"flaw": "sources-disagree", "spot": ["reading", 7, wrong[0]]})
                     self.assertEqual(both, 0)
                 else:
                     self.assertEqual([at for at, _, _ in answer], sorted(first.keys() | second.keys()))
@@ -708,6 +728,12 @@ BUGS = [
      "the two histories are exchanged"),
     ("evidence", "Evidence-judge", "if trouble.flaw.is_conflict() { Outcome::Clash(trouble) } else { Outcome::Refused(trouble) }",
      "Outcome::Refused(trouble)", "a conflict looks like a bad file"),
+    ("evidence", "Evidence-judge", "        let within = claim.within();\n",
+     "        let within = claim.within();\n        if within.holds(0) {\n"
+     "            return Outcome::Refused(Trouble { spot: Spot::Whole, flaw: Flaw::TooLarge });\n        }\n",
+     "good files are refused as too large"),
+    ("evidence", "Evidence-range", "if list.metric <= last {", "if list.metric <= last || list.posts.is_empty() {",
+     "a list without entries is out of order"),
     ("evidence", "Claim-secret", "adds: 0 < amount", "adds: amount < 0", "income and cost are exchanged"),
     ("claims", "Range-negated", "low: flipped(self.high), high: flipped(self.low)", "low: flipped(self.low), high: flipped(self.high)",
      "the least cost gives the least profit"),
@@ -729,6 +755,8 @@ BUGS = [
     ("merge", "Sight-fused", " || !agree(self.count, other.count)", "", "two counts for one moment pass"),
     ("merge", "merged", "if x.at < y.at {", "if x.at <= y.at {", "one moment stands in the row twice"),
     ("products", "fewest", "((low as u128 - 1) / price as u128 + 1) as i128", "(low as u128 / price as u128) as i128", "the least quantity is rounded down"),
+    ("products", "Range-times", "let low = match self.low { None => None,", "if price == 0 {\n            return None;\n        }\n        let low = match self.low { None => None,",
+     "a price of nothing has no value"),
     ("products", "Post-sale", "if total as u128 != amount {", "if (total as u128) < amount {", "a total above quantity times price passes"),
 ]
 
@@ -744,7 +772,7 @@ def sample():
         calls += [["members", evidence, posts], ["by_members", evidence, posts, True], ["roster_premises", evidence]]
         items = [[draw.randrange(-2, 9), draw.choice([some_ends(draw), "disputed", "missing"])] for _ in range(draw.randrange(3))]
         calls.append(["cover", sum(stated for stated, _ in items) + draw.randrange(3), items])
-        calls.append(["per", some_ends(draw), draw.randrange(4)])
+        calls += [["per", some_ends(draw), draw.randrange(4)], ["times", some_ends(draw), draw.randrange(4)]]
         calls.append(["sale", draw.randrange(3), draw.randrange(3), draw.choice([None, 0, 1, 2, 4])])
     return calls
 

@@ -1,4 +1,4 @@
-use crate::{Act, Claim, Evidence, Flaw, Found, LIMIT, Outcome, Range, Secret, Slot, Story, Trouble, Trust};
+use crate::{Act, Claim, Evidence, Flaw, Found, LIMIT, Outcome, Range, Secret, Slot, Spot, Story, Trouble, Trust};
 
 fn whole(amount: u128) -> Option<i128>
     ensures some { (end : ℤ) → result ≡ Some end → end ≡ pos amount }
@@ -62,18 +62,19 @@ impl Evidence {
     {
         let slots = self.crew()?;
         let Some(mut range) = self.trust.range(&slots) else {
-            return Err(Trouble { who: 0, at: 0, flaw: Flaw::TooLarge });
+            return Err(Trouble { spot: Spot::Whole, flaw: Flaw::TooLarge });
         };
         let mut last = self.metric;
         for list in &self.lists {
+            let spot = Spot::Listing(list.metric);
             if list.metric <= last {
-                return Err(Trouble { who: 0, at: 0, flaw: Flaw::Disorder });
+                return Err(Trouble { spot, flaw: Flaw::Disorder });
             }
             let Some(here) = list.trust.range(&self.period.entries(&list.posts)) else {
-                return Err(Trouble { who: 0, at: 0, flaw: Flaw::TooLarge });
+                return Err(Trouble { spot, flaw: Flaw::TooLarge });
             };
             let Some(both) = range.meet(here) else {
-                return Err(Trouble { who: 0, at: 0, flaw: Flaw::Disagree });
+                return Err(Trouble { spot, flaw: Flaw::Disagree });
             };
             range = both;
             last = list.metric;
@@ -112,10 +113,10 @@ impl Evidence {
         };
         let within = claim.within();
         let Some(sum) = backed.plus(within) else {
-            return Outcome::Refused(Trouble { who: 0, at: 0, flaw: Flaw::TooLarge });
+            return Outcome::Refused(Trouble { spot: Spot::Whole, flaw: Flaw::TooLarge });
         };
         let Some(range) = sum.meet(claim.before) else {
-            return Outcome::Clash(Trouble { who: 0, at: 0, flaw: Flaw::Disagree });
+            return Outcome::Clash(Trouble { spot: Spot::Whole, flaw: Flaw::Disagree });
         };
         let verdict = range.judge(claim.before, claim.says);
         let agrees = self.story(claim, backed, range.agreeing(claim.says));

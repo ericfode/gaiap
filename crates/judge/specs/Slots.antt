@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use
     Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, false, leb, ltb, not, true, ℕ, ◌&&◌, ◌++◌, ◌+◌,
     ◌-◌, ◌^◌, ◌||◌, ◌∷◌
 from Rattle.judge.types use
-    Backwards, Disorder, Flaw, JoinedLater, JoinedUnseen, Moment, Period, Row, Sight, Slot, TooLarge, Trouble, Trust
+    Backwards, Disorder, Flaw, JoinedLater, JoinedUnseen, Moment, Period, Pilot, Reading, Row, Sight, Slot, TooLarge, Trouble, Trust
 
 abbrev pub touched : Period → ℕ → Moment
 touched p at =
@@ -88,7 +88,7 @@ row p who first was base from here away [] =
     Ok [ record { who = who; from = from; rise = None; inside = first_of here (stayed p was first (p.until + p.slack + 1)); outside = away } ]
 row p who first was base from here away (sight ∷ sights) =
     elim (flaw first was base sight) [
-        Some wrong ↦ Err (record { who = who; at = sight.at; flaw = wrong })
+        Some wrong ↦ Err (record { spot = Reading who sight.at; flaw = wrong })
       | None ↦ elim sight.count [
             None ↦ row p who (sight.at + 1) sight.since base from
                 (first_of here (inside p first was sight)) (first_of away (outside p first sight)) sights
@@ -124,6 +124,6 @@ crew-end false p least = [ stranger p least ]
 abbrev pub crew : Period → Trust → (least : ℕ) → List Row → Result (List Slot) Trouble
 crew p trust least [] = Ok (crew-end trust.roster_complete p least)
 crew p trust least (r ∷ rows) =
-    cond (ltb r.who least) (Err (record { who = r.who; at = 0; flaw = Disorder }))
-        (cond (eqb r.who (2 ^ 64 - 1)) (Err (record { who = r.who; at = 0; flaw = TooLarge }))
+    cond (ltb r.who least) (Err (record { spot = Pilot r.who; flaw = Disorder }))
+        (cond (eqb r.who (2 ^ 64 - 1)) (Err (record { spot = Pilot r.who; flaw = TooLarge }))
             (together (row p r.who 0 None 0 0 None None r.sights) (crew p trust (r.who + 1) rows)))

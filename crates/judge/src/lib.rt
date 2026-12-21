@@ -92,7 +92,10 @@ pub(crate) enum Place { Roster, OnlyThis, AllOfThis, ListOnly(usize), ListAll(us
 pub enum Flaw { Disorder, TooLarge, Backwards, JoinedLater, JoinedUnseen, Disagree }
 
 #[derive(Clone, Copy)]
-pub struct Trouble { pub who: u64, pub at: u64, pub flaw: Flaw }
+pub enum Spot { Whole, Pilot(u64), Reading(u64, u64), Listing(u64) }
+
+#[derive(Clone, Copy)]
+pub struct Trouble { pub spot: Spot, pub flaw: Flaw }
 
 #[derive(Clone, Copy)]
 pub enum Verdict { Verified, Contradicted, Bounded, Undetermined, Conflict }
