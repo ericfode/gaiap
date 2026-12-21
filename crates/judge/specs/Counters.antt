@@ -5,7 +5,7 @@ from Rattle.judge.specs.Seats use seats
 from Rattle.judge.specs.Verdicts use Exact, Means
 from Rattle.judge.types use
     Act, Clash, Disorder, Flaw, Found, Judged, Outcome, Period, Range, Refused, Row, Slot, TooLarge, Trouble, Trust
-from RattleGenerated.Prelude use List, None, Option, Some, pos, ℕ, ℤ, ◌-◌, ◌≡◌, ◌⊎◌
+from RattleGenerated.Prelude use List, None, Option, Some, [], pos, ℕ, ℤ, ◌-◌, ◌≡◌, ◌⊎◌
 from RattleIntegers.Integer use magnitude
 
 abbrev pub Refusal : Flaw → Type 0
@@ -16,7 +16,7 @@ story _ _ _ None = None
 story trust metric slots (Some amount) = Some (tell trust metric slots (magnitude amount - floor trust slots))
 
 abbrev pub told_by : Period → Trust → List Row → List Act → History
-told_by p trust rows acts = record { acts = acts; member = seats p trust 0 rows }
+told_by p trust rows acts = record { acts = acts; member = seats p trust 0 rows; secrets = [] }
 
 abbrev pub amount : (metric : ℕ) → Period → History → ℤ
 amount metric p history = pos (claimed metric p history)

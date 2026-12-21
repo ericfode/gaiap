@@ -7,6 +7,7 @@ pub mod Ranges
 pub mod Regions
 pub mod Rows
 pub mod Seats
+pub mod Shown
 pub mod Steps
 pub mod Tales
 pub mod Told

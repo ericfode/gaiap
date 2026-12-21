@@ -1,5 +1,5 @@
 from Rattle.judge.specs.History use
-    Coherent, Every, Explains, History, Joined, Listed, Near, Shows, claimed, counter, grown, in_period, is_some, share, total
+    Coherent, Every, Explains, History, Joined, Listed, Near, claimed, counter, grown, in_period, is_some, share, total
 from Rattle.judge.specs.Reach use Below, ceiling, extra, fill, floor, least, left_over, most, tell, told
 from Rattle.judge.specs.Seats use seat, seated, seats
 from Rattle.judge.specs.Slots use crew, crew-end, row, stranger, touch
@@ -9,6 +9,7 @@ from Rattle.judge.specs.Theorems.Gaps use touch-some
 from Rattle.judge.specs.Theorems.Rows use Clocks, Covers, Exhausts
 from Rattle.judge.specs.Theorems.Seats use
     Sane, row-sane, sane-after, seat-coherent, seat-later, seat-now, seat-shows, seat-stretch, seated-from, seated-joined
+from Rattle.judge.specs.Theorems.Shown use shown-observed
 from Rattle.judge.specs.Theorems.Tales use
     Fair, Follows, Reaches, Waits, good-weaker, nothing-left, row-counts, row-good, tell-append, tell-share, waits-none, within-extra
 from Rattle.judge.specs.Theorems.Totals use every-any, every-append, every-both, every-map, total-append, total-none, total-same
@@ -199,10 +200,11 @@ reached metric p trust rows slots amount fine lower upper =
   let agrees : Agrees p trust 0 rows member = λ _ _ _. refl in
   let kept = crew-kept p trust member rows 0 slots fine agrees in
   (record {
-      shown = every-map rows (every-both rows (seats-shown p trust member rows 0 slots fine agrees)
-            (crew-counts metric p trust member rows 0 slots spare fine agrees))
-          (λ r facts. every-map r.sights (every-both r.sights facts.0 facts.1)
-              (λ sight both. (both.0, λ count seen. let reach = both.1 count seen in omega reach)));
+      shown = shown-observed metric (told p trust metric rows slots amount) rows
+          (every-map rows (every-both rows (seats-shown p trust member rows 0 slots fine agrees)
+                (crew-counts metric p trust member rows 0 slots spare fine agrees))
+              (λ r facts. every-map r.sights (every-both r.sights facts.0 facts.1)
+                  (λ sight both. (both.0, λ count seen. let reach = both.1 count seen in omega reach))));
       stays = seats-coherent p trust rows 0 slots fine;
       clocks = tell-every p trust metric member 0 slots spare kept (λ _ _ _ allowed. allowed.3);
       only_this = λ only. tell-every p trust metric member 0 slots spare kept (λ _ _ _ allowed _. allowed.4 only);

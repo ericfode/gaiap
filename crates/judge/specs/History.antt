@@ -2,11 +2,12 @@ from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, not, true, ℕ, ⊤,
     ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
-from Rattle.judge.types use Act, Moment, Period, Row, Sight, Trust
+from Rattle.judge.types use Act, Moment, Period, Post, Row, Secret, Sight, Trust
 
 pub record History : Type 0 where
   pub acts : List Act
   pub member : (who at : ℕ) → Option ℕ
+  pub secrets : List Secret
 
 abbrev pub total : {A : Type 0} → (A → ℕ) → List A → ℕ
 total _ [] = 0
@@ -51,13 +52,27 @@ abbrev pub Listed : (who since : ℕ) → List Row → Type 0
 Listed _ _ [] = ⊥
 Listed who since (row ∷ rows) = ((row.who ≡ who) × Joined since row.sights) ⊎ Listed who since rows
 
-abbrev pub Shows : (metric who : ℕ) → History → Sight → Type 0
-Shows metric who history sight =
-    (history.member who sight.at ≡ sight.since)
-      × ((count : ℕ) → sight.count ≡ Some count → counter metric who sight.at history ≡ count)
+abbrev pub if_asked : Option ℕ → ℕ → Option ℕ
+if_asked None _ = None
+if_asked (Some _) now = Some now
+
+abbrev pub glance : (metric who : ℕ) → History → Sight → Sight
+glance metric who history sight =
+    record {
+      at = sight.at; count = if_asked sight.count (counter metric who sight.at history); since = history.member who sight.at
+    }
+
+abbrev pub glances : (metric who : ℕ) → History → List Sight → List Sight
+glances _ _ _ [] = []
+glances metric who history (sight ∷ sights) = glance metric who history sight ∷ glances metric who history sights
+
+abbrev pub observe : (metric : ℕ) → History → List Row → List Row
+observe _ _ [] = []
+observe metric history (row ∷ rows) =
+    record { who = row.who; sights = glances metric row.who history row.sights } ∷ observe metric history rows
 
 pub record Explains (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (history : History) : Type 0 where
-  pub shown : Every (λ row. Every (Shows metric row.who history) row.sights) rows
+  pub shown : observe metric history rows ≡ rows
   pub stays : (who : ℕ) → Coherent (history.member who)
   pub clocks : Every (λ act. Near p.slack act.at act.booked) history.acts
   pub only_this : trust.only_this ≡ true → Every (λ act. act.metric ≡ metric → act.counted ≤ act.claimed) history.acts

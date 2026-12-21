@@ -1,11 +1,12 @@
 from Rattle.judge.specs.History use
-    Coherent, Every, Explains, History, Joined, Listed, Near, Shows, claimed, in_period, is_some, share, total
+    Coherent, Every, Explains, History, Joined, Listed, Near, claimed, in_period, is_some, share, total
 from Rattle.judge.specs.Reach use Below, ceiling, floor, least, most, most_from, plus
 from Rattle.judge.specs.Slots use crew, crew-end, extended, row, stranger, together, touch
 from Rattle.judge.specs.Theorems.Gaps use touch-none
 from Rattle.judge.specs.Theorems.Regions use Region, grown_before, later, region-empty
 from Rattle.judge.specs.Theorems.Rows use
     Clocks, Covers, Exhausts, Past, Remembered, below-plus, row-ceiling, row-floor, row-honest
+from Rattle.judge.specs.Theorems.Shown use Shows, observed
 from Rattle.judge.specs.Theorems.Totals use every-any, every-both, every-map, total-le, total-none, total-pair-le, total-same
 from Rattle.judge.types use Act, Disorder, Flaw, Moment, Period, Row, Sight, Slot, TooLarge, Trouble, Trust
 from Prim.Native.Nat use suc, zero
@@ -260,7 +261,7 @@ pub at_least : (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (sl
     → crew p trust 0 rows ≡ Ok slots → Explains metric p trust rows history → floor trust slots ≤ claimed metric p history
 at_least metric p trust rows slots history fine explains =
     rw (claimed-is metric p history)
-        (crew-floor metric p trust history explains.clocks explains.only_this explains.stays rows 0 slots fine explains.shown)
+        (crew-floor metric p trust history explains.clocks explains.only_this explains.stays rows 0 slots fine (observed metric history rows explains.shown))
 
 pub at_most : (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (slots : List Slot) (history : History)
     → crew p trust 0 rows ≡ Ok slots → Explains metric p trust rows history → Below (ceiling trust slots) (claimed metric p history)
@@ -269,7 +270,7 @@ at_most metric p trust rows slots history fine explains = go trust.roster_comple
     go : (complete : Bool) → trust.roster_complete ≡ complete → Below (ceiling trust slots) (claimed metric p history)
     go true complete =
       rw (claimed-is metric p history)
-          (crew-ceiling metric p trust history explains.clocks explains.all_of_this explains.stays complete rows 0 slots fine explains.shown
+          (crew-ceiling metric p trust history explains.clocks explains.all_of_this explains.stays complete rows 0 slots fine (observed metric history rows explains.shown)
               (λ who at since _ here. explains.roster_complete complete who at since here))
     go false incomplete =
       elim (open-ended p trust rows 0 slots incomplete fine) [
@@ -317,4 +318,4 @@ crew-honest metric p trust history stays (r ∷ rows) least trouble fails (show,
 pub conflict : (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (trouble : Trouble) (history : History)
     → crew p trust 0 rows ≡ Err trouble → Explains metric p trust rows history → Refused trouble
 conflict metric p trust rows trouble history fails explains =
-    crew-honest metric p trust history explains.stays rows 0 trouble fails explains.shown
+    crew-honest metric p trust history explains.stays rows 0 trouble fails (observed metric history rows explains.shown)

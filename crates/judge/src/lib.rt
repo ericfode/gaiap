@@ -28,6 +28,18 @@ pub struct Sight { pub at: u64, pub count: Option<u64>, pub since: Option<u64> }
 pub struct Row { pub who: u64, pub sights: Vec<Sight> }
 
 #[derive(Clone, Copy)]
+pub struct Post { pub who: u64, pub at: u64, pub amount: u64 }
+
+#[derive(Drop)]
+pub struct Posted { pub metric: u64, pub trust: Trust, pub posts: Vec<Post> }
+
+#[derive(Clone, Copy)]
+pub enum About { Amount, Profit, Cash, Debt, Custody, Gaps, Control, Unexplained }
+
+#[derive(Clone, Copy)]
+pub struct Secret { pub about: About, pub adds: bool, pub amount: u128 }
+
+#[derive(Clone, Copy)]
 pub struct Trust { pub only_this: bool, pub all_of_this: bool, pub roster_complete: bool }
 
 #[derive(Clone, Copy)]

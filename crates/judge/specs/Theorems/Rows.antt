@@ -1,5 +1,5 @@
 from Rattle.judge.specs.History use
-    Coherent, Every, History, Joined, Near, Shows, counter, grown, in_period, is_some, share, total
+    Coherent, Every, History, Joined, Near, counter, grown, in_period, is_some, share, total
 from Rattle.judge.specs.Reach use Below, ceiling, floor, least, least_from, most, most_from, plus
 from Rattle.judge.specs.Slots use
     backwards, earlier, first_of, flaw, inside, inside_from, later_than, outside, outside_from, row, same, stayed, touch
@@ -7,6 +7,7 @@ from Rattle.judge.specs.Theorems.Gaps use Known, first_of-none, flawless, no-ins
 from Rattle.judge.specs.Theorems.Regions use
     Region, claimed-counted, counted-claimed, grown-more, grown-until, grown_before, later, later-less, later-same,
     region-empty, region-joined
+from Rattle.judge.specs.Theorems.Shown use Shows
 from Rattle.judge.specs.Theorems.Steps use Passes, Stops, closed, passes, stops, tail, tail-is
 from Rattle.judge.specs.Theorems.Totals use every-any, every-both, every-map, total-le, total-none, total-pair-le, total-same
 from Rattle.judge.types use

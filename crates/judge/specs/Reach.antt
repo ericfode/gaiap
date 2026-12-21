@@ -81,4 +81,4 @@ left_over trust (slot ∷ slots) spare = left_over trust slots (spare - extra tr
 
 abbrev pub told : Period → Trust → (metric : ℕ) → List Row → List Slot → (amount : ℕ) → History
 told p trust metric rows slots amount =
-    record { acts = tell trust metric slots (amount - floor trust slots); member = seats p trust 0 rows }
+    record { acts = tell trust metric slots (amount - floor trust slots); member = seats p trust 0 rows; secrets = [] }
