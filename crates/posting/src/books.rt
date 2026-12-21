@@ -24,6 +24,7 @@ pub fn balances(moves: &[Move], cells: &[i128]) -> Option<Vec<i128>>
     ensures answered { (result ≢ None) ↔ (specs.Placed (length cells.now) moves.now × specs.Fit moves.now cells.now) }
     ensures exact { specs.IfSome result λ closing. specs.Closes moves.now cells.now closing }
     ensures conserved { specs.IfSome result λ closing. specs.total closing ≡ specs.total cells.now }
+    ensures apart { specs.IfSome result λ closing. (Here : ℕ → Bool) → specs.Stays Here moves.now → specs.within Here closing ≡ specs.within Here cells.now }
 {
     let (into, out) = turnover(moves, cells.len())?;
     settle(cells, &into, &out)

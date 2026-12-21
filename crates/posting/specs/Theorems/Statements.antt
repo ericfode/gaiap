@@ -1,9 +1,10 @@
-from Rattle.posting.specs.Books use Closes, Placed, total
+from Rattle.posting.specs.Books use Closes, Placed
+from Rattle.posting.specs.Boundaries use Stays, within
 from Rattle.posting.specs.Statements use Class, asset, credit, debit, equity, expense, is, liability, revenue
-from Rattle.posting.specs.Theorems.Conservation use conserved
+from Rattle.posting.specs.Theorems.Conservation use apart
 from Rattle.posting.types use books-Move as Move
 from Prim.Native.Nat use suc, zero, ℕ
-from RattleGenerated.Prelude use cond, length, pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
+from RattleGenerated.Prelude use Bool, cond, false, length, pos, true, ℤ, ◌&&◌, ◌+ℤ◌, ◌-ℤ◌
 from RattleIntegers.Integer use neg_ℤ
 from RattleIntegers.Proofs.Integer use integers
 from std.List use List, [], ◌∷◌
@@ -23,30 +24,35 @@ every-add one other = rw (
     crossed (one asset +ℤ one liability +ℤ one equity +ℤ one revenue)
       (other asset +ℤ other liability +ℤ other equity +ℤ other revenue) (one expense) (other expense)) refl
 
-once : (class : Class) (amount : ℤ) → every (λ kind. cond (is kind class) amount (pos 0)) ≡ amount
-once asset amount = grind integers
-once liability amount = grind integers
-once equity amount = grind integers
-once revenue amount = grind integers
-once expense amount = grind integers
+once : (here : Bool) (class : Class) (amount : ℤ)
+    → every (λ kind. cond (here && is kind class) amount (pos 0)) ≡ cond here amount (pos 0)
+once false class amount = grind integers
+once true asset amount = grind integers
+once true liability amount = grind integers
+once true equity amount = grind integers
+once true revenue amount = grind integers
+once true expense amount = grind integers
 
-pub classed : (classes : ℕ → Class) (amounts : List ℤ) → every (λ class. debit classes class amounts) ≡ total amounts
-classed classes [] = refl
-classed classes (amount ∷ amounts) =
-    every-add (λ class. cond (is class (classes zero)) amount (pos 0)) (λ class. debit (λ cell. classes (suc cell)) class amounts)
-    ∙ rw (once (classes zero) amount, classed (λ cell. classes (suc cell)) amounts) refl
+pub classed : (Here : ℕ → Bool) (classes : ℕ → Class) (amounts : List ℤ)
+    → every (λ class. debit Here classes class amounts) ≡ within Here amounts
+classed Here classes [] = refl
+classed Here classes (amount ∷ amounts) =
+    every-add (λ class. cond (Here zero && is class (classes zero)) amount (pos 0))
+      (λ class. debit (λ cell. Here (suc cell)) (λ cell. classes (suc cell)) class amounts)
+    ∙ rw (once (Here zero) (classes zero) amount, classed (λ cell. Here (suc cell)) (λ cell. classes (suc cell)) amounts) refl
 
 balanced : (a l q r x : ℤ) → a +ℤ l +ℤ q +ℤ r +ℤ x ≡ pos 0 → a ≡ neg_ℤ l +ℤ neg_ℤ q +ℤ neg_ℤ r -ℤ x
 balanced a l q r x level = omega (integers, level)
 
-pub equation : (classes : ℕ → Class) (moves : List Move) (opening closing : List ℤ)
+pub equation : (Here : ℕ → Bool) (classes : ℕ → Class) (moves : List Move) (opening closing : List ℤ)
     → Placed (length opening) moves
     → Closes moves opening closing
-    → total opening ≡ pos 0
-    → debit classes asset closing
-      ≡ credit classes liability closing +ℤ credit classes equity closing
-        +ℤ credit classes revenue closing -ℤ debit classes expense closing
-equation classes moves opening closing placed closes level =
-    balanced (debit classes asset closing) (debit classes liability closing) (debit classes equity closing)
-      (debit classes revenue closing) (debit classes expense closing)
-      (classed classes closing ∙ conserved moves opening closing placed closes ∙ level)
+    → Stays Here moves
+    → within Here opening ≡ pos 0
+    → debit Here classes asset closing
+      ≡ credit Here classes liability closing +ℤ credit Here classes equity closing
+        +ℤ credit Here classes revenue closing -ℤ debit Here classes expense closing
+equation Here classes moves opening closing placed closes stays level =
+    balanced (debit Here classes asset closing) (debit Here classes liability closing) (debit Here classes equity closing)
+      (debit Here classes revenue closing) (debit Here classes expense closing)
+      (classed Here classes closing ∙ apart Here moves opening closing placed closes stays ∙ level)

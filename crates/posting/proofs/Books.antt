@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod Books ⦃this_target : ThisTarget⦄ where
 
 from Rattle.posting.crate.needs use
-    books-balances-returns-clause-conserved-goal, books-period-returns-clause-answered-goal,
+    books-balances-returns-clause-apart-goal, books-balances-returns-clause-conserved-goal, books-period-returns-clause-answered-goal,
     books-period-returns-clause-closing-goal, books-period-returns-in_err-closing-clause-answered-goal,
     books-period-returns-in_err-into-clause-answered-goal, books-period-returns-in_err-opening-clause-answered-goal,
     books-settle-returns-else-settled-clause-answered-goal,
@@ -11,7 +11,7 @@ from Rattle.posting.crate.needs use
     books-turnover-overflow_add-deref_mut-2-goal, books-turnover-overflow_add-deref_mut-goal
 from Rattle.posting.specs.Books use between, settled, upto
 from Rattle.posting.specs.Theorems.Cells use blank, posted, pushed, settled-at, tallied-bounded, valued
-from Rattle.posting.specs.Theorems.Conservation use conserved
+from Rattle.posting.specs.Theorems.Conservation use apart, conserved
 from Rattle.posting.specs.Theorems.Periods use rolled, upto-placed
 from Rattle.posting.specs.Options use if-some
 from Prim.Native.Nat use suc
@@ -24,6 +24,11 @@ pub books-balances-returns-clause-conserved {𝓁} : books-balances-returns-clau
 books-balances-returns-clause-conserved known =
     if-some known.settle.result (λ closing exact.
       conserved known.args.moves.now known.args.cells.now closing grind grind) known.settle.ensures.exact
+
+pub books-balances-returns-clause-apart {𝓁} : books-balances-returns-clause-apart-goal {𝓁}
+books-balances-returns-clause-apart known =
+    if-some known.settle.result (λ closing exact Here stays.
+      apart Here known.args.moves.now known.args.cells.now closing grind grind stays) known.settle.ensures.exact
 
 pub books-period-returns-in_err-opening-clause-answered {𝓁} : books-period-returns-in_err-opening-clause-answered-goal {𝓁}
 books-period-returns-in_err-opening-clause-answered known =

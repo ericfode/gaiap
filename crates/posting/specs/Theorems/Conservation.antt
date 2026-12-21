@@ -1,12 +1,12 @@
 from Rattle.posting.specs.Books use Closes, Placed, difference, tallied, total
-from Rattle.posting.specs.Boundaries use entering, leaving, within
+from Rattle.posting.specs.Boundaries use Stays, entering, leaving, within
 from Rattle.posting.types use books-Move as Move
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
 from RattleGenerated.Prelude use Bool, cond, eqb, length, pos, true, ℤ, ◌+ℤ◌
 from RattleIntegers.Proofs.Integer use integers
 from native.List use get_or
 from std.List use List, [], ◌∷◌
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 abbrev over : (Here : ℕ → Bool) (value : ℕ → ℕ) (count : ℕ) → ℕ
 over _ _ zero = 0
@@ -97,15 +97,27 @@ pub total-within : (amounts : List ℤ) → total amounts ≡ within (λ _. true
 total-within [] = refl
 total-within (amount ∷ amounts) = ap (λ n. amount +ℤ n) (total-within amounts)
 
-everywhere : (moves : List Move)
-    → ◌≡◌ {A = ℕ} (entering (λ _. true) moves) 0 × ◌≡◌ {A = ℕ} (leaving (λ _. true) moves) 0
-everywhere [] = (refl, refl)
-everywhere (move ∷ moves) = grind (everywhere moves)
+uncrossed : (Here : ℕ → Bool) (moves : List Move)
+    → Stays Here moves
+    → ◌≡◌ {A = ℕ} (entering Here moves) 0 × ◌≡◌ {A = ℕ} (leaving Here moves) 0
+uncrossed Here [] stays = (refl, refl)
+uncrossed Here (move ∷ moves) stays = grind (stays.0, uncrossed Here moves stays.1)
+
+pub apart : (Here : ℕ → Bool) (moves : List Move) (opening closing : List ℤ)
+    → Placed (length opening) moves
+    → Closes moves opening closing
+    → Stays Here moves
+    → within Here closing ≡ within Here opening
+apart Here moves opening closing placed closes stays =
+    grind (integers, uncrossed Here moves stays, boundary Here moves opening closing placed closes)
+
+everywhere : (moves : List Move) → Stays (λ _. true) moves
+everywhere [] = tt
+everywhere (move ∷ moves) = (refl, everywhere moves)
 
 pub conserved : (moves : List Move) (opening closing : List ℤ)
     → Placed (length opening) moves
     → Closes moves opening closing
     → total closing ≡ total opening
 conserved moves opening closing placed closes =
-    grind (integers, total-within opening, total-within closing, everywhere moves,
-      boundary (λ _. true) moves opening closing placed closes)
+    total-within closing ∙ apart (λ _. true) moves opening closing placed closes (everywhere moves) ∙ sym (total-within opening)

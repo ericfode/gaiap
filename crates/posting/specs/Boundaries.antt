@@ -2,6 +2,7 @@ from Rattle.posting.types use books-Move as Move
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
 from RattleGenerated.Prelude use Bool, cond, not, pos, ℤ, ◌&&◌, ◌+ℤ◌
 from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
 
 abbrev pub within : (Here : ℕ → Bool) → List ℤ → ℤ
 within _ [] = pos 0
@@ -14,3 +15,7 @@ entering Here (move ∷ moves) = cond (Here move.to && not (Here move.from)) mov
 abbrev pub leaving : (Here : ℕ → Bool) → List Move → ℕ
 leaving _ [] = 0
 leaving Here (move ∷ moves) = cond (Here move.from && not (Here move.to)) move.amount 0 + leaving Here moves
+
+abbrev pub Stays : (Here : ℕ → Bool) → List Move → Type 0
+Stays _ [] = Unit
+Stays Here (move ∷ moves) = (Here move.from ≡ Here move.to) × Stays Here moves

@@ -1,6 +1,6 @@
 from Rattle.posting.specs.Boundaries use within
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use Bool, false, true, ℤ
+from RattleGenerated.Prelude use Bool, false, true, ℤ, ◌&&◌
 from RattleIntegers.Integer use neg_ℤ
 from std.List use List
 
@@ -19,8 +19,8 @@ is revenue revenue = true
 is expense expense = true
 is _ _ = false
 
-abbrev pub debit : (classes : ℕ → Class) → Class → List ℤ → ℤ
-debit classes class amounts = within (λ cell. is class (classes cell)) amounts
+abbrev pub debit : (Here : ℕ → Bool) (classes : ℕ → Class) → Class → List ℤ → ℤ
+debit Here classes class amounts = within (λ cell. Here cell && is class (classes cell)) amounts
 
-abbrev pub credit : (classes : ℕ → Class) → Class → List ℤ → ℤ
-credit classes class amounts = neg_ℤ (debit classes class amounts)
+abbrev pub credit : (Here : ℕ → Bool) (classes : ℕ → Class) → Class → List ℤ → ℤ
+credit Here classes class amounts = neg_ℤ (debit Here classes class amounts)

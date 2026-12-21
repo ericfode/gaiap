@@ -31,6 +31,7 @@ fn rolled(args: &[J]) -> R<J> {
     let mut dated = Vec::new();
     for row in args[0].list()? {
         let row = row.list()?;
+        if row.is_empty() { return Err("A dated move needs a time".to_string()); }
         dated.push(Dated { at: whole(&row[0])?, moved: moved(&row[1..])? });
     }
     let Some(it) = tally::period(&dated, whole(&args[1])?, whole(&args[2])?, &amounts(&args[3])?) else { return Ok(J::Null) };
