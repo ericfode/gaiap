@@ -7,8 +7,8 @@ flowchart LR
   R[ecdysis rows] -->|import| E[events<br/>gaiap-event/1]
   X[your own exporter] --> E
   X --> J
-  E -->|post| J[journal<br/>gaiap-ledger/2]
-  P[policy<br/>gaiap-policy/1] --> post & close
+  E -->|book| J[journal<br/>gaiap-ledger/2]
+  P[policy<br/>gaiap-policy/1] -.-> E & S & F
   J -->|close| S[statement<br/>gaiap-statement/1]
   J -->|flows| F[flows and outcomes<br/>gaiap-flows/1]
   J -->|seal| C[commitment<br/>gaiap-seal/1]
@@ -61,6 +61,34 @@ A move takes one amount from one account and puts it in one other. An entry is a
 | `estimated` | Judged, with a stated method |
 | `asserted` | Said by management without a record |
 | `unexplained` | The gap between a count and the books |
+
+## gaiap-policy/1
+
+What the books cannot know from events: the period, who and what the names stand for, and the choices the standard leaves open.
+
+```json
+{"format":"gaiap-policy/1","entity":"lantern",
+ "period":{"fromMs":"0","toMs":"604800000","knownByMs":"691200000"},"prior":null,
+ "pools":"place","materiality":"10000",
+ "purposes":[
+  {"id":"aurora-station","parent":null,"title":"Run Aurora","level":"initiative","aim":"earn","goals":[],"revisions":[]},
+  {"id":"guest-water","parent":"aurora-station","title":"Water for guests","level":"standing","aim":"serve",
+   "goals":[{"metric":"guests","amount":"4"}],
+   "revisions":[{"revision":1,"effectiveMs":"0","admittedMs":"0","status":"active","officer":"steward","authority":"vote-1","ceiling":"500000"}]}],
+ "places":[{"id":"aurora","parent":"system-1","kind":"station"},{"id":"treasury","parent":null,"kind":"account"}],
+ "parties":[{"id":"vega","kind":"independent"},{"id":"pilot-3","kind":"member"}],
+ "uses":[{"item":"water","place":"aurora","designation":"supply"}],
+ "quotes":[{"item":"water","place":"aurora","side":"ask","price":"1400","depth":"5","atMs":"604000000"}],
+ "baseline":null,"public":null}
+```
+
+| Field | Choices |
+|---|---|
+| `level` | `initiative`, `project`, `order`, `standing` (section 1000) |
+| `aim` | `earn` `make` `move` `build` `defend` `serve` `explore` `support` |
+| `parties.kind` | `self` `member` `related` `independent` `autonomous` `authority` |
+| `pools` | `place` (default) or `entity`: the scope of moving average cost |
+| `uses.designation` | `supply` or `sale` |
 
 ## gaiap-statement/1
 

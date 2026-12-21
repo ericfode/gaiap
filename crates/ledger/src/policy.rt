@@ -22,12 +22,25 @@ pub struct Goal {
 }
 
 #[derive(Debug, Clone)]
+pub struct Revision {
+    pub revision: u64,
+    pub effective: u64,
+    pub admitted: u64,
+    pub status: String,
+    pub officer: String,
+    pub authority: String,
+    pub ceiling: Option<u64>,
+}
+
+#[derive(Debug, Clone)]
 pub struct Purpose {
     pub id: String,
     pub parent: Option<String>,
     pub title: String,
-    pub kind: String,
+    pub level: String,
+    pub aim: String,
     pub goals: Vec<Goal>,
+    pub revisions: Vec<Revision>,
 }
 
 #[derive(Debug, Clone)]
@@ -75,7 +88,9 @@ pub struct Policy {
     pub public: J,
 }
 
-pub const KINDS: [&str; 8] = ["earn", "make", "move", "build", "defend", "serve", "explore", "support"];
+pub const AIMS: [&str; 8] = ["earn", "make", "move", "build", "defend", "serve", "explore", "support"];
+pub const LEVELS: [&str; 4] = ["initiative", "project", "order", "standing"];
+pub const STATES: [&str; 3] = ["active", "paused", "closed"];
 pub const PARTIES: [&str; 6] = ["self", "member", "related", "independent", "autonomous", "authority"];
 
 pub fn read(text: &str) -> R<Policy> {
@@ -85,16 +100,18 @@ pub fn read(text: &str) -> R<Policy> {
     require(row.at("format")?.text()? == "gaiap-policy/1", "Unknown policy version")?;
     let mut purposes = Vec::new();
     for p in list(&row, "purposes")? {
-        p.only(&["id", "parent", "title", "kind", "goals"])?;
+        p.only(&["id", "parent", "title", "level", "aim", "goals", "revisions"])?;
         let mut goals = Vec::new();
         for g in list(p, "goals")? {
             g.only(&["metric", "amount"])?;
             goals.push(Goal { metric: word(g, "metric")?, amount: natural(g.at("amount")?)? });
         }
-        let kind = word(p, "kind")?;
-        require(KINDS.contains(&kind.as_str()), "Unknown purpose kind")?;
+        let aim = word(p, "aim")?;
+        require(AIMS.contains(&aim.as_str()), "Unknown aim of a purpose")?;
+        let level = word(p, "level")?;
+        require(LEVELS.contains(&level.as_str()), "Unknown level of a purpose")?;
         purposes.push(Purpose { id: word(p, "id")?, parent: maybe(p, "parent")?, title: p.at("title")?.text()?.to_string(),
-            kind, goals });
+            level, aim, goals, revisions: revisions(p)? });
     }
     let mut places = Vec::new();
     for p in list(&row, "places")? {
@@ -137,6 +154,25 @@ pub fn read(text: &str) -> R<Policy> {
     Ok(policy)
 }
 
+fn revisions(p: &J) -> R<Vec<Revision>> {
+    let mut out: Vec<Revision> = Vec::new();
+    for r in list(p, "revisions")? {
+        r.only(&["revision", "effectiveMs", "admittedMs", "status", "officer", "authority", "ceiling"])?;
+        let status = word(r, "status")?;
+        require(STATES.contains(&status.as_str()), "Unknown status of a purpose")?;
+        let ceiling = match r.get("ceiling") { Some(v) if !v.is_null() => Some(natural(v)?), _ => None };
+        let next = Revision { revision: r.at("revision")?.nat()?, effective: natural(r.at("effectiveMs")?)?,
+            admitted: natural(r.at("admittedMs")?)?, status, officer: word(r, "officer")?, authority: word(r, "authority")?, ceiling };
+        let ordered = match out.last() {
+            None => next.revision == 1,
+            Some(prior) => next.revision == prior.revision + 1 && next.effective > prior.effective && next.admitted >= prior.admitted,
+        };
+        require(ordered, "Revisions of a purpose are out of order")?;
+        out.push(next);
+    }
+    Ok(out)
+}
+
 pub fn period(v: &J) -> R<Period> {
     v.only(&["fromMs", "toMs", "knownByMs"])?;
     let p = Period { from: natural(v.at("fromMs")?)?, to: natural(v.at("toMs")?)?, known: natural(v.at("knownByMs")?)? };
@@ -169,6 +205,11 @@ impl Policy {
     pub fn inside(&self, party: &str) -> bool {
         let kind = self.party(party);
         kind == "self" || kind == "member"
+    }
+
+    pub fn in_force(&self, id: &str, at: u64, known: u64) -> Option<&Revision> {
+        let purpose = self.purpose(id)?;
+        purpose.revisions.iter().rev().find(|r| r.effective <= at && r.admitted <= known)
     }
 
     fn acyclic(&self) -> R<()> {
