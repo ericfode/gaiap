@@ -75,7 +75,7 @@ Amounts of credits in public files are whole credits. Multiply by 100 before you
 | 8 | `resources/*/in/mined` summed over all items | **Between** the bounds of the rise of `ore_mined`, in units | the four counter assumptions | One number for every ore, ice and gas, without place |
 | 9 | `resources/*/in/made` summed over all items | **At least** the lowest rise of `items_crafted`, in units | `counter-counts-only-this`, `short-lag` | What facilities make is not in the counter |
 | 10 | `resources/<item>/out/sold` and `in/bought`, by place | **At least** the sum of `quantity` over posted fills with a member as seller, or as buyer, and an outsider on the other side | `list-names-only-ours`, `names-match`, `sales-went-outside` | As for claim 1 |
-| 11 | `performance/services`, spending of station guests | **Equal** to the change of `tourism_revenue` between station pages that were saved at both ends of the period | `page-was-kept`, `counter-counts-only-this`, `counter-counts-all-of-this` | Market fees, fuel, repairs, docking and rents are not shown |
+| 11 | `performance/services`, spending of station guests | **Between** the bounds of the rise of `tourism_revenue`, station by station, with saved station pages in place of builds. **Equal** if a page was saved at each end. | `page-was-kept`, `counter-counts-only-this`, `counter-counts-all-of-this` | Market fees, fuel, repairs, docking and rents are not shown |
 | 12 | `performance/casualties`, number of ships destroyed | **Between** the bounds of the rise of `ships_lost` | the four counter assumptions | Self-destruction counts. A ship taken by boarding does not, so take it out of the claim first. The value is not public, except inside a war. |
 | 13 | Ships lost in battles | **At least** the names in both `destroyed_names` and `player_names` that [surely](#who-counts-for-which-stretch) were members, in battles that [lie in the period](#when-a-ship-was-lost). **At most** those that possibly were, in all battles that touch it, if the [list is whole](#when-the-list-is-whole). | `names-match`. For the upper side also `list-complete` and `roster-complete`. | Losses outside battles and in uncharted systems have no battle row |
 | 14 | `outcomes`: missions, pirates and player ships destroyed, jumps, distance, dockings, wormholes, damage | **Between** the bounds of the rise of the counter of that name | the four counter assumptions | The purpose behind the work is not public |
@@ -83,13 +83,15 @@ Amounts of credits in public files are whole credits. Multiply by 100 before you
 | 16 | `position/restricted`, credits in members' own buy orders | **At least** the sum of the board `escrow_value` over the members on it, at the hour of the board | `list-names-only-ours`, `short-lag` | The first 100 pilots only. Funds behind contracts and freight are not shown. |
 | 17 | `notes`, members at a moment | Of all whose `joined_at` is not later: **at least** those on the first roster after the moment, **at most** those on any roster from the last one before it to the first one after it | `roster-complete` | Departures are dated only to the gap between two builds |
 | 18 | `notes`, stations at a moment | Of the lists from the last one before the moment to the first one after it: **at least** the stations on all of them, **at most** those on any | `held-between-lists`, `charted-systems` | A station in an uncharted system is not listed. No row says when a station was won or lost. |
-| 19 | `notes`, wars: start, aggressor, kills by each side | **Equal** to `wars` in the row of either side | | Kills since the war began, player ships only |
+| 19 | `notes`, wars between a declarer and a target: start, aggressor, kills | Start and aggressor are **equal** to `wars` in the row of either. Kills are **between** those in the last build before the moment and those in the first one after it. | `short-lag` | Kills of the whole side, player ships only. A war that has ended, and a faction that came in through a pact, have no row. The page `/api/wars` has both. |
 | 20 | `position/receivables`, `borrowings`, `payables` under a treaty | **Cannot tell** the balance. The signed terms are **equal** to the clauses `signing_payment` and `tribute` on the treaties page. | `page-was-kept` | A page shows the promise, not each payment. Promises made elsewhere are not public. |
 | 21 | Price of an item at a place and time (`quotes` in the policy) | **At least one** posted fill at that price and station close to that time | | No page keeps the old order book. Best bid and ask are public only while they stand. |
 | 22 | `time`, hours available | **At most** the highest rise of `time_played`, in seconds | `counter-counts-all-of-this`, `roster-complete`, `short-lag` | Counts every connected second, idle or not |
 | 23 | Tax and fines, ore, own crafting, own exchange sales | **At most** the galaxy's `taxes_and_fines`, `ore_mined`, `items_crafted`, and `player_to_player` plus `players_sold_to_npc`, summed over the UTC days the period touches | `page-was-kept` | A ceiling for everybody together. It stops only absurd claims. What the totals leave out is not said. |
 
 "The four counter assumptions" are `counter-counts-only-this`, `counter-counts-all-of-this`, `roster-complete` and `short-lag`.
+
+**A page or board shows one moment** (claims 4 to 6, 11 and 16). The boards print it as `generated_at`. For a faction or station page it lies in the two minutes before you fetched it, because caches may keep the page for one (page). If the statement closes at another moment, the page may confirm a claim under `quiet-at-edges`. It never contradicts one.
 
 **How the order was found (sum, live boards and nightly file of 21 December).** For the 51 factions on all four boards, goods in storage are 52 % of total wealth (median 31 %), cash and exchange escrow 24 % (28 %), ships 13 % (5 %), facilities 11 % (11 %). Exchange sales are 80 % of all credits earned by faction members (median faction 70 %).
 
@@ -122,7 +124,7 @@ A claimed event leaves marks on both sides. A mark is missing if the highest ris
 | The same, in a charted system | A battle row with X in `destroyed_names` and `player_names`, the member on another side | `list-complete`, `names-match` |
 | The faction founded a station and still holds it | A new id in `stations` of the first build after it | `charted-systems` |
 | Guests spent 500 cr at a station | `tourism_revenue` of that station rises by 500 | `counter-counts-all-of-this`, `page-was-kept` |
-| A war was won 12 to 3 | 12 and 3 in this faction's `wars` row, 3 and 12 in the other's | nothing more |
+| A war that goes on stands at 12 to 3 | 12 and 3 in this faction's `wars` row, 3 and 12 in the other's | `short-lag` |
 | A pilot had crafted 10,000 items by Tuesday | The unlock `artisan` is dated Tuesday or earlier | `unlock-marks-the-crossing` |
 
 ## From readings to a bound
@@ -293,7 +295,7 @@ Counts are of the build of 2026-12-21T04:13:45Z. Missing keys are absent, not `n
 | `members` | `[{username, role, joined_at, last_seen}]` | `joined_at` has nanoseconds and is unique in the faction (sum), so it names the membership. `role` is `leader`, `officer`, `member`, `recruit` or the id of a role the faction made (sum). `last_seen` repeats `joined_at` and is useless (sum, log 0.502.2). Leavers are dropped: no field says who left or when (sum). |
 | `member_count` | whole number | Equals the length of `members` (sum) |
 | `stations` | `[{id, name, system_id, system_name}]` | 126 in 27 factions, without a founding date (sum). Only systems on the public map (docs). |
-| `wars` | `[{target_tag, target_name, aggressor, our_kills, their_kills, started_at, reason?}]` | Written in both factions' rows. The kills mirror each other in all 16 rows, one side is the aggressor, and the start is the same to the millisecond (sum). |
+| `wars` | `[{target_tag, target_name, aggressor, our_kills, their_kills, started_at, reason?}]` | One row for the declarer and one for the target. The kills mirror each other in all 16 rows, one side is the aggressor, and the start is the same to the millisecond (sum). It is the day this target came in. The kills are those of the whole side (docs), a little fewer than the ships that the other side lost: 471 against 481 in one war (sum). A war leaves the file when it ends, and allies through a pact have no row (sum, against `/api/wars`). |
 | `treasury` | 0 | **Not published.** Zero for every faction, while the economy page shows large holdings (sum). Read it as missing. |
 | `allies`, `enemies` | `[]` | Empty for every faction (sum). Use the treaties page. |
 
@@ -401,7 +403,7 @@ All answer without an account. None is archived by the makers, so a verdict that
 | `/api/market/fills?item=…&station=…&hours=…&limit=…` | Every posted sale: item, station, quantity, price, `total`, both names | Seven days back, 500 rows a request (page). `quantity` × `price_each` = `total` in every row (sum), without the tax and fee that the buyer pays on top (docs). |
 | `/api/stations`, `/api/stations/{id}` | `tourism_revenue` per station since it was founded, facilities, condition | The key is absent while it is 0 (page) |
 | `/api/battle/log?battle_id=…` | Ship class, hull, modules, killer, victim and cause of every loss | About 14 days (page) |
-| `/api/wars` | Ships lost and their value in credits, per side and per member faction | Since the war began |
+| `/api/wars` | Wars that go on and wars that ended. Ships lost and their value in credits, per side and per member faction, with the dates of coming in and leaving. | Since the war began |
 | `/treaties` | Parties, clauses, `signing_payment`, `tribute` | Text of the promise |
 | `/api/market`, `/api/market/item…` | Best bid and ask by item and station | Now only |
 | `/api/economy` | Galaxy totals by day since 1 September | No names |
@@ -465,6 +467,7 @@ Every verdict also rests on the makers having written the files honestly. Two pu
 | Battle archive | "Keeps every month it has ever published" | Stretches missing in every month | The [gap test](#when-the-list-is-whole) |
 | Age of battle replays | log 0.364.1: 30 days | A battle 15 days old answered empty (page) | What the page returns |
 | Age of posted fills | log 0.364.1: 45 days | At most seven days come back (page) | What the page returns |
+| Ships lost in a war | Nightly file: 37 kills in one war. The battle list shows 39 losses. | `/api/wars`: 1 ship lost in the same war | The file, with the battle list beside it. A battle seems to count for one war only on that page (guess). |
 | Roster | `faction` in players | `members` in factions | Equal, except for a pilot who moved while the build ran. If they differ, treat the pilot as leaving or joining at that build. |
 | Rows on the data page | About 10,500 players | 21,095 in the manifest | The manifest |
 
