@@ -1,6 +1,6 @@
 from Rattle.judge.specs.History use Every, total
 from Rattle.judge.specs.Ranges use Holds, Ordered
-from Rattle.judge.types use Cover, Disputed, Item, Missing, Range, Support, Within
+from Rattle.judge.types use Clash, Cover, Disputed, Item, Judged, Missing, Outcome, Range, Refused, Support, Within
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, false, ltb, min, not, pos, true, ℕ, ℤ, ⊤, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌↔◌
 from RattleIntegers.Integer use ltb_ℤ, magnitude, negative_part, positive_part
@@ -117,3 +117,8 @@ CoversLine line items cover = Covers (downward line) (magnitude line) items cove
 
 abbrev pub FittingLine : (line : ℤ) → List Item → Type 0
 FittingLine line items = Fitting (downward line) (magnitude line) items
+
+abbrev pub support_of : Outcome → Support
+support_of (Judged found) = Within found.range
+support_of (Clash _) = Disputed
+support_of (Refused _) = Missing

@@ -1,4 +1,4 @@
-use crate::{Cover, Item, Range, Support};
+use crate::{Cover, Item, Outcome, Range, Support};
 
 fn sized(down: bool, amount: i128) -> u128
     ensures { result ≡ specs.sized down amount }
@@ -101,6 +101,18 @@ impl Support {
             Support::Within(range) => Cover::split(size, range.least_size(down), range.most_size(down)),
             Support::Disputed => Cover { conflict: size, ..Cover::blank() },
             Support::Missing => Cover { unavailable: size, ..Cover::blank() },
+        }
+    }
+}
+
+impl Outcome {
+    pub fn support(&self) -> Support
+        ensures { result ≡ specs.support_of self.now }
+    {
+        match self {
+            Outcome::Judged(found) => Support::Within(found.range),
+            Outcome::Clash(_) => Support::Disputed,
+            Outcome::Refused(_) => Support::Missing,
         }
     }
 }
