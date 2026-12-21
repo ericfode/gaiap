@@ -41,6 +41,13 @@ pub const GROUPS: [(&str, &[&str]); 10] = [
     ("tax", &["tax"]),
 ];
 
+pub const SOLID: [&str; 6] = ["cash", "restricted", "stock", "work-in-progress", "plant", "rights"];
+
+fn broken(f: &Frame, view: &View, cell: usize) -> bool {
+    if f.class(cell).contra { return view.closing(cell) > 0; }
+    SOLID.contains(&f.class(cell).line) && (view.opening[cell] < 0 || view.closing(cell) < 0)
+}
+
 pub fn group(line: &str) -> &'static str {
     for (name, lines) in GROUPS {
         if lines.contains(&line) { return name; }
@@ -131,7 +138,9 @@ impl Lines {
             if live { cells.push(*cell); }
         }
         let weigh = |c: usize| if self.flows { view.turnover(c) } else { view.closing(c) };
-        let (kept, merged) = keep(f, cells, weigh);
+        let (broken, sound) = cells.into_iter().partition(|c| !self.flows && broken(f, view, *c));
+        let (kept, merged) = keep(f, sound, weigh);
+        let kept = f.sorted([kept, broken].concat());
         let mut rows = Vec::new();
         for cell in kept {
             let c = f.cell(cell);

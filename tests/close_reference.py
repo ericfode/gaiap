@@ -284,6 +284,10 @@ def dims(cell):
     return {d: word(getattr(cell, d)) for d in DIMS}
 
 
+def digest(text):
+    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+
+
 def pair(then, now):
     return {"then": str(then), "now": str(now)}
 
@@ -1051,7 +1055,6 @@ class Close:
         return out
 
     def rules(self):
-        digest = lambda text: "sha256:" + hashlib.sha256(text.encode()).hexdigest()
         return {"issuedMs": None, "prior": None, "standard": "0.3", "policy": digest(self.source), "journal": digest(self.text), "entries": str(len(self.book.entries)), "repeats": str(self.book.repeats),
                 "refs": "all", "rows": "all", "pools": self.p.get("pools", "place"), "materiality": str(self.limit),
                 "limits": {"freshMs": str(self.fresh), "idleMs": str(self.idle), "reason": self.reason}}

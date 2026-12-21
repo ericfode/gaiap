@@ -118,9 +118,9 @@ pub fn read(text: &str) -> R<Policy> {
             goals.push(Goal { metric: word(g, "metric")?, amount: natural(g.at("amount")?)? });
         }
         let aim = word(p, "aim")?;
-        require(AIMS.contains(&aim.as_str()), "Unknown aim of a purpose")?;
+        listed(&AIMS, &aim, "An aim")?;
         let level = word(p, "level")?;
-        require(LEVELS.contains(&level.as_str()), "Unknown level of a purpose")?;
+        listed(&LEVELS, &level, "A level")?;
         purposes.push(Purpose { id: word(p, "id")?, parent: maybe(p, "parent")?, title: p.at("title")?.text()?.to_string(),
             level, aim, goals, revisions: revisions(p)? });
     }
@@ -133,14 +133,14 @@ pub fn read(text: &str) -> R<Policy> {
     for p in list(&row, "parties")? {
         p.only(&["id", "kind"])?;
         let kind = word(p, "kind")?;
-        require(PARTIES.contains(&kind.as_str()), "Unknown party kind")?;
+        listed(&PARTIES, &kind, "A kind of party")?;
         parties.push(Party { id: word(p, "id")?, kind });
     }
     let mut uses = Vec::new();
     for u in list(&row, "uses")? {
         u.only(&["item", "place", "designation"])?;
         let designation = word(u, "designation")?;
-        require(DESIGNATIONS.contains(&designation.as_str()), "Goods are for supply or for sale")?;
+        listed(&DESIGNATIONS, &designation, "A designation")?;
         uses.push(Use { item: word(u, "item")?, place: maybe(u, "place")?, designation });
     }
     let mut quotes = Vec::new();
@@ -148,7 +148,7 @@ pub fn read(text: &str) -> R<Policy> {
         q.only(&["item", "place", "side", "price", "depth", "atMs"])?;
         let depth = match q.get("depth") { Some(v) if !v.is_null() => Some(natural(v)?), _ => None };
         let side = word(q, "side")?;
-        require(SIDES.contains(&side.as_str()), "A quote is a bid or an ask")?;
+        listed(&SIDES, &side, "A side of a quote")?;
         quotes.push(Quote { item: word(q, "item")?, place: word(q, "place")?, side,
             price: natural(q.at("price")?)?, depth, at: natural(q.at("atMs")?)? });
     }
@@ -186,7 +186,7 @@ fn revisions(p: &J) -> R<Vec<Revision>> {
     for r in list(p, "revisions")? {
         r.only(&["revision", "effectiveMs", "admittedMs", "status", "officer", "authority", "ceiling"])?;
         let status = word(r, "status")?;
-        require(STATES.contains(&status.as_str()), "Unknown status of a purpose")?;
+        listed(&STATES, &status, "A status")?;
         let ceiling = match r.get("ceiling") { Some(v) if !v.is_null() => Some(natural(v)?), _ => None };
         let next = Revision { revision: r.at("revision")?.nat()?, effective: natural(r.at("effectiveMs")?)?,
             admitted: natural(r.at("admittedMs")?)?, status, officer: word(r, "officer")?, authority: word(r, "authority")?, ceiling };
@@ -205,6 +205,10 @@ pub fn period(v: &J) -> R<Period> {
     let p = Period { from: natural(v.at("fromMs")?)?, to: natural(v.at("toMs")?)?, known: natural(v.at("knownByMs")?)? };
     require(p.from <= p.to && p.to <= p.known, "Impossible period")?;
     Ok(p)
+}
+
+fn listed(names: &[&str], value: &str, what: &str) -> R<()> {
+    if names.contains(&value) { Ok(()) } else { Err(format!("{what} is one of {}, not {value}", names.join(", "))) }
 }
 
 fn list<'a>(row: &'a J, key: &str) -> R<&'a [J]> {

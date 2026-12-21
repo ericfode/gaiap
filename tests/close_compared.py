@@ -1,7 +1,8 @@
 """A second comparison of two statements, written from docs/statement.md"""
 
-import hashlib
 import json
+
+from close_reference import digest
 
 ORDER = "altered restated method started stopped quantity mix place price cost other".split()
 FLOWS = "operating investing financing unidentified brought-in".split()
@@ -143,7 +144,7 @@ class Compared:
             assert sum(amount or 0 for _, amount in parts) == end - start, f"the parts of {name} do not sum to its change"
         show = lambda name, start, end, parts: {"measure": name, "from": str(start), "to": str(end), "change": str(end - start),
                                                 "parts": [{"part": part, "amount": None if amount is None else str(amount)} for part, amount in parts]}
-        label = lambda doc, text: {"statement": "sha256:" + hashlib.sha256(text.encode()).hexdigest(), "status": doc["status"], "period": doc["period"],
+        label = lambda doc, text: {"statement": digest(text), "status": doc["status"], "period": doc["period"],
                                    "spanMs": str(int(doc["period"]["toMs"]) - int(doc["period"]["fromMs"]))}
         intact = not self.linked or all(x["then"] == x["issued"] for x in self.steps.values())
         return {"format": "gaiap-comparison/1", "entity": a["entity"], "epoch": a["epoch"], "relation": self.relation, "a": label(a, self.texts[0]), "b": label(b, self.texts[1]),

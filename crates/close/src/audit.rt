@@ -4,6 +4,7 @@ use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::cash::ACTIVITIES;
 use crate::hours::ACTS;
+use crate::lines::SOLID;
 use crate::ties;
 
 pub struct Check {
@@ -106,15 +107,14 @@ fn contra(doc: &J) -> R<Check> {
         let (line, detail) = (word(row, "line")?, rows(row, "detail")?);
         let less = maybe(row, "contra")?;
         check.same(line, num(row, "gross")? + less.unwrap_or(0), num(row, "closing")?);
-        if detail.iter().any(|d| d.get("merged").is_some()) { continue; }
         let mut found = 0;
         for part in detail {
-            if !CHART[class(word(part, "account")?)?].contra { continue; }
+            if part.get("merged").is_some() || !CHART[class(word(part, "account")?)?].contra { continue; }
             let closing = num(part, "closing")?;
             found += closing;
             check.same(&format!("{line}:{}", word(part, "account")?), closing.max(0), 0);
         }
-        check.same(&format!("{line}:contra"), less.unwrap_or(0), found);
+        if !detail.iter().any(|d| d.get("merged").is_some()) { check.same(&format!("{line}:contra"), less.unwrap_or(0), found); }
     }
     Ok(check)
 }
@@ -122,7 +122,7 @@ fn contra(doc: &J) -> R<Check> {
 fn below(doc: &J) -> R<Check> {
     let mut check = Check::new("nothing-below-zero");
     for row in rows(doc, "position")? {
-        if !matches!(word(row, "line")?, "cash" | "restricted" | "stock" | "work-in-progress" | "plant" | "rights") { continue; }
+        if !SOLID.contains(&word(row, "line")?) { continue; }
         for part in rows(row, "detail")? {
             let account = word(part, "account")?;
             if account.is_empty() || CHART[class(account)?].contra { continue; }
@@ -398,20 +398,28 @@ fn cuts(doc: &J) -> R<Check> {
 fn identified(doc: &J) -> R<Check> {
     let mut check = Check::new("open-items-equal-unidentified");
     let (mut opening, mut closing) = (0, 0);
+    let mut told = [0; 2];
     for row in rows(doc, "notes")? {
         if word(row, "kind")? != "unidentified" { continue; }
         let side = if word(row, "side")? == "in" { 1 } else { -1 };
         opening += side * num(row, "opening")?;
         closing += side * num(row, "amount")?;
+        told[(side < 0) as usize] += num(row, "amount")?;
         check.same(word(row, "side")?, num(row, "opening")? + num(row, "arisen")? - num(row, "identified")?, num(row, "amount")?);
     }
     check.same("opening", opening, line_of(doc, "equity", "unidentified", "opening")?);
     check.main("closing", closing, line_of(doc, "equity", "unidentified", "closing")?);
-    let mut gross = 0;
-    for row in rows(doc, "doubts")? {
-        match word(row, "kind")? { "unidentified-receipt" => gross += num(row, "amount")?, "unidentified-payment" | "missing-goods" => gross -= num(row, "amount")?, _ => {} }
+    let (mut items, mut doubted) = ([0; 2], [0; 2]);
+    for row in rows(doc, "open")? {
+        if word(row, "line")? == "unidentified" { items[(word(row, "kind")? == "missing") as usize] += num(row, "amount")?; }
     }
-    check.same("items", gross, closing);
+    for row in rows(doc, "doubts")? {
+        match word(row, "kind")? { "unidentified-receipt" => doubted[0] += num(row, "amount")?, "unidentified-payment" | "missing-goods" => doubted[1] += num(row, "amount")?, _ => {} }
+    }
+    for (i, side) in ["in", "out"].iter().enumerate() {
+        check.same(&format!("{side}:items"), told[i], items[i]);
+        check.same(&format!("{side}:doubts"), told[i], doubted[i]);
+    }
     Ok(check)
 }
 
