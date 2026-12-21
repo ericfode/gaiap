@@ -1,0 +1,80 @@
+use crate::{About, Act, Claim, Evidence, Flaw, Found, LIMIT, Outcome, Range, Secret, Slot, Story, Trouble, Trust};
+
+fn whole(amount: u128) -> Option<i128>
+    ensures some { (end : ℤ) → result ≡ Some end → end ≡ pos amount }
+{
+    if amount <= LIMIT as u128 { Some(amount as i128) } else { None }
+}
+
+impl Flaw {
+    pub fn is_conflict(self) -> bool
+        ensures refusal { result ≡ false → specs.Refusal self }
+        ensures conflict { result ≡ true → ¬ specs.Refusal self }
+    {
+        match self {
+            Flaw::Disorder | Flaw::TooLarge => false,
+            Flaw::Backwards | Flaw::JoinedLater | Flaw::JoinedUnseen | Flaw::Disagree => true,
+        }
+    }
+}
+
+impl Trust {
+    fn range(self, slots: &[Slot]) -> Option<Range>
+        ensures { (range : _) → result ≡ Some range → specs.Spans range (specs.floor self slots.now) (specs.ceiling self slots.now) }
+    {
+        let low = whole(self.floor(slots))?;
+        let high = match self.ceiling(slots) { None => None, Some(most) => Some(whole(most)?) };
+        Range::between(Some(low), high)
+    }
+}
+
+impl About {
+    fn secret(self, part: i128) -> Option<Secret>
+        ensures { specs.private self (specs.kept result) ≡ part }
+    {
+        if part == 0 {
+            return None;
+        }
+        Some(Secret { about: self, adds: 0 < part, amount: part.unsigned_abs() })
+    }
+}
+
+impl Evidence {
+    fn range(&self) -> Result<Range, Trouble>
+        ensures ok { (range : _) → result ≡ Ok range → specs.Gathers self.now range }
+        ensures err { (trouble : _) → result ≡ Err trouble → (history : _) → specs.Fits self.now history → specs.Refusal trouble.flaw }
+    {
+        let slots = self.period.slots(self.trust, &self.rows)?;
+        let Some(mut range) = self.trust.range(&slots) else {
+            return Err(Trouble { who: 0, at: 0, flaw: Flaw::TooLarge });
+        };
+        let mut last = self.metric;
+        for list in &self.lists {
+            if list.metric <= last {
+                return Err(Trouble { who: 0, at: 0, flaw: Flaw::Disorder });
+            }
+            let Some(here) = list.trust.range(&self.period.entries(&list.posts)) else {
+                return Err(Trouble { who: 0, at: 0, flaw: Flaw::TooLarge });
+            };
+            let Some(both) = range.meet(here) else {
+                return Err(Trouble { who: 0, at: 0, flaw: Flaw::Disagree });
+            };
+            range = both;
+            last = list.metric;
+        }
+        Ok(range)
+    }
+
+    fn tale(&self, amount: u128) -> Vec<Act>
+        ensures { result ≡ specs.tale self.now amount }
+    {
+        let mut out = Vec::new();
+        if let Ok(slots) = self.period.slots(self.trust, &self.rows) {
+            self.trust.tell(self.metric, &slots, amount, &mut out);
+        }
+        for list in &self.lists {
+            list.trust.tell(list.metric, &self.period.entries(&list.posts), amount, &mut out);
+        }
+        out
+    }
+}

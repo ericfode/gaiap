@@ -58,6 +58,13 @@ impl Range {
         above && below
     }
 
+    pub fn meet(self, other: Range) -> Option<Range>
+        ensures some { (range : _) → result ≡ Some range → (amount : ℤ) → specs.Holds range amount ↔ (specs.Holds self amount × specs.Holds other amount) }
+        ensures none { result ≡ None → (amount : ℤ) → specs.Holds self amount → specs.Holds other amount → ⊥ }
+    {
+        Range::between(highest(self.low, other.low), lowest(self.high, other.high))
+    }
+
     pub fn agreeing(self, other: Range) -> Option<i128>
         ensures some { (amount : ℤ) → result ≡ Some amount → specs.Holds self amount × specs.Holds other amount }
         ensures none { result ≡ None → (amount : ℤ) → specs.Holds self amount → specs.Holds other amount → ⊥ }

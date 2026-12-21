@@ -1,0 +1,237 @@
+from Rattle.judge.specs.Evidence use
+    Allows, Backed, Fits, Gathers, Inside, opened, rising, tale, tale_of, tales, told_by
+from Rattle.judge.specs.History use Every, Explains, History, Near, claimed, counter, grown, observe, share, total
+from Rattle.judge.specs.Posts use Lists, entries, entry_for, everyone, listed, posted
+from Rattle.judge.specs.Ranges use AtLeast, AtMost, Holds, Spans, lifted
+from Rattle.judge.specs.Reach use Below, ceiling, floor, left_over, tell, told
+from Rattle.judge.specs.Secrets use kept
+from Rattle.judge.specs.Slots use crew
+from Rattle.judge.specs.Theorems.Crews use at_least, at_most
+from Rattle.judge.specs.Theorems.Posts use
+    Between, OnTime, entries-fair, listed-append, posts-between, tell-listed, tell-prompt
+from Rattle.judge.specs.Theorems.Shown use Shown, observed, shown-observed
+from Rattle.judge.specs.Theorems.Tales use nothing-left, tell-share
+from Rattle.judge.specs.Seats use seats
+from Rattle.judge.specs.Theorems.Told use Kept, crew-kept, reached, tell-every
+from Rattle.judge.specs.Theorems.Totals use every-any, every-append, every-both, every-map, total-append, total-none
+from Rattle.judge.types use Act, Evidence, Period, Post, Posted, Range, Row, Secret, Slot, Story, Trust
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Ok, Option, Some, [], cond, eqb, false, ltb, pos, refl, true, ℕ, ℤ, ⊤,
+    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌↔◌
+from RattleIntegers.Proofs.Integer use integers
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub Not : (metric : ℕ) → List Act → Type 0
+Not metric acts = Every (λ act. act.metric ≢ metric) acts
+
+abbrev pub Prompts : Period → List Act → Type 0
+Prompts p acts = Every (λ act. Near p.slack act.at act.booked) acts
+
+pub listed-none : (metric : ℕ) (acts : List Act) → Not metric acts → listed metric acts ≡ []
+listed-none _ [] _ = refl
+listed-none metric (act ∷ acts) (other, rest) = grind (other, listed-none metric acts rest)
+
+pub vacuous : {Holds : Act → Type 0} (metric : ℕ) (acts : List Act) → Not metric acts → Every (λ act. act.metric ≡ metric → Holds act) acts
+vacuous metric acts other = every-map acts other (λ act differs same. absurd (differs same))
+
+pub amid : {Holds : Act → Type 0} (metric : ℕ) (before mid after : List Act) → Not metric before → Not metric after
+    → Every (λ act. act.metric ≡ metric → Holds act) mid
+    → Every (λ act. act.metric ≡ metric → Holds act) (before ++ (mid ++ after))
+amid metric before mid after no_before no_after holds =
+    every-append before (mid ++ after) (vacuous metric before no_before)
+        (every-append mid after holds (vacuous metric after no_after))
+
+pub total-amid : (amount : Act → ℕ) (metric : ℕ) (before mid after : List Act) → Not metric before → Not metric after
+    → ((act : Act) → act.metric ≢ metric → amount act ≡ 0)
+    → total amount (before ++ (mid ++ after)) ≡ total amount mid
+total-amid amount metric before mid after no_before no_after nothing =
+    omega (total-append amount before (mid ++ after), total-append amount mid after,
+        total-none amount before no_before nothing, total-none amount after no_after nothing)
+
+pub lists-amid : (p : Period) (list : Posted) (before mid after : List Act) → Not list.metric before → Not list.metric after
+    → Lists p list mid → Lists p list (before ++ (mid ++ after))
+lists-amid p list before mid after no_before no_after lists = record {
+    shown =
+      listed-append list.metric before (mid ++ after)
+        ∙ grind (listed-append list.metric mid after, listed-none list.metric before no_before,
+            listed-none list.metric after no_after, append-nil (listed list.metric mid), lists.shown);
+    dated = amid list.metric before mid after no_before no_after lists.dated;
+    only_this = λ only. amid list.metric before mid after no_before no_after (lists.only_this only);
+    all_of_this = λ all. amid list.metric before mid after no_before no_after (lists.all_of_this all)
+  }
+
+pub posted-amid : (metric : ℕ) (p : Period) (before mid after : List Act) → Not metric before → Not metric after
+    → posted metric p (before ++ (mid ++ after)) ≡ posted metric p mid
+posted-amid metric p before mid after no_before no_after =
+    total-amid (share metric p everyone) metric before mid after no_before no_after (λ act other. grind other)
+
+abbrev pub Own : Period → (metric : ℕ) → Act → Type 0
+Own p metric act = (act.metric ≡ metric) × Near p.slack act.at act.booked
+
+pub entries-kept : (p : Period) (posts : List Post) → Every (Kept p everyone 0) (entries p posts)
+entries-kept p posts = every-map (entries p posts) (entries-fair p posts) (λ slot fair. (fair, omega))
+
+pub tale_of-own : (p : Period) (amount : ℕ) (list : Posted) → Every (Own p list.metric) (tale_of p amount list)
+tale_of-own p amount list =
+    tell-every p list.trust list.metric everyone 0 (entries p list.posts) (amount - floor list.trust (entries p list.posts))
+        (entries-kept p list.posts) (λ _ _ _ allowed. (allowed.0, allowed.3))
+
+pub tale_of-lists : (p : Period) (list : Posted) (amount : ℕ) → Between list.trust (entries p list.posts) amount
+    → Lists p list (tale_of p amount list) × (posted list.metric p (tale_of p amount list) ≡ amount)
+tale_of-lists p list amount between =
+  let slots = entries p list.posts in
+  let spare = amount - floor list.trust slots in
+  let kept = entries-kept p list.posts in
+  let whole : floor list.trust slots + spare ≡ amount = omega between.0 in
+  let nothing = nothing-left p list.trust everyone slots spare (entries-fair p list.posts) (rw whole between.1) in
+  (record {
+      shown = tell-listed list.metric p list.trust list.posts spare;
+      dated = every-map (tale_of p amount list) (tell-prompt list.metric p list.trust list.posts spare) (λ _ prompt _ _. prompt);
+      only_this = λ only. tell-every p list.trust list.metric everyone 0 slots spare kept (λ _ _ _ allowed _. allowed.4 only);
+      all_of_this = λ all. tell-every p list.trust list.metric everyone 0 slots spare kept (λ _ _ _ allowed _. allowed.5 all)
+   },
+   omega (tell-share list.metric p list.trust everyone slots spare (entries-fair p list.posts), nothing, whole))
+
+pub tales-above : (p : Period) (amount : ℕ) (lists : List Posted) (last : ℕ) → rising last lists ≡ true
+    → Every (λ act. last < act.metric) (tales p amount lists)
+tales-above _ _ [] _ _ = tt
+tales-above p amount (list ∷ lists) last rises =
+  let split : (last < list.metric) × (rising list.metric lists ≡ true) = grind rises in
+  every-append (tale_of p amount list) (tales p amount lists)
+      (every-map (tale_of p amount list) (tale_of-own p amount list) (λ act own. omega (own.0, split.0)))
+      (every-map (tales p amount lists) (tales-above p amount lists list.metric split.1) (λ act above. omega (above, split.0)))
+
+pub tales-near : (p : Period) (amount : ℕ) (lists : List Posted) → Prompts p (tales p amount lists)
+tales-near _ _ [] = tt
+tales-near p amount (list ∷ lists) =
+    every-append (tale_of p amount list) (tales p amount lists)
+        (every-map (tale_of p amount list) (tale_of-own p amount list) (λ act own. own.1)) (tales-near p amount lists)
+
+abbrev pub Tells : Period → (amount : ℕ) → List Act → Posted → Type 0
+Tells p amount acts list = Lists p list acts × (posted list.metric p acts ≡ amount)
+
+pub lists-told : (p : Period) (amount : ℕ) (lists : List Posted) (last : ℕ) (before : List Act) → rising last lists ≡ true
+    → Every (λ list. Between list.trust (entries p list.posts) amount) lists → Every (λ act. act.metric ≤ last) before
+    → Every (Tells p amount (before ++ tales p amount lists)) lists
+lists-told _ _ [] _ _ _ _ _ = tt
+lists-told p amount (list ∷ lists) last before rises (between, rest) under =
+  let split : (last < list.metric) × (rising list.metric lists ≡ true) = grind rises in
+  let mid = tale_of p amount list in
+  let after = tales p amount lists in
+  let no_before = every-map before under (λ act below same. absurd (omega (below, split.0, same))) in
+  let no_after = every-map after (tales-above p amount lists list.metric split.1) (λ act above same. absurd (omega (above, same))) in
+  let here = tale_of-lists p list amount between in
+  let there = lists-told p amount lists list.metric (before ++ mid) split.1 rest
+        (every-append before mid (every-map before under (λ act below. omega (below, split.0)))
+            (every-map mid (tale_of-own p amount list) (λ act own. omega own.0))) in
+  ((lists-amid p list before mid after no_before no_after here.0,
+    posted-amid list.metric p before mid after no_before no_after ∙ here.1),
+   rw (sym (append_assoc before mid after)) there)
+
+pub counter-beside : (metric who until : ℕ) (one more : History) (rest : List Act) → more.acts ≡ one.acts ++ rest → Not metric rest
+    → counter metric who until more ≡ counter metric who until one
+counter-beside metric who until one more rest same other =
+    ap (total (grown metric who until)) same
+      ∙ omega (total-append (grown metric who until) one.acts rest,
+          total-none (grown metric who until) rest other (λ act differs. grind differs))
+
+pub claimed-beside : (metric : ℕ) (p : Period) (one : History) (rest : List Act) (secrets : List Secret) → Not metric rest
+    → claimed metric p (record { acts = one.acts ++ rest; member = one.member; secrets = secrets }) ≡ claimed metric p one
+claimed-beside metric p one rest secrets other =
+    omega (total-append (share metric p one.member) one.acts rest,
+        total-none (share metric p one.member) rest other (λ act differs. grind differs))
+
+pub explains-beside : (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (one : History) (rest : List Act) (secrets : List Secret)
+    → Explains metric p trust rows one → Not metric rest → Prompts p rest
+    → Explains metric p trust rows (record { acts = one.acts ++ rest; member = one.member; secrets = secrets })
+explains-beside metric p trust rows one rest secrets explains other near =
+  let more : History = record { acts = one.acts ++ rest; member = one.member; secrets = secrets } in
+  record {
+    shown = shown-observed metric more rows
+        (every-map rows (observed metric one rows explains.shown) (λ row shown.
+            every-map row.sights shown (λ sight shows.
+                (shows.0, λ count seen. counter-beside metric row.who sight.at one more rest refl other ∙ shows.1 count seen))));
+    stays = explains.stays;
+    clocks = every-append one.acts rest explains.clocks near;
+    only_this = λ only. every-append one.acts rest (explains.only_this only) (vacuous metric rest other);
+    all_of_this = λ all. every-append one.acts rest (explains.all_of_this all) (vacuous metric rest other);
+    roster_complete = explains.roster_complete
+  }
+
+pub inside-between : (trust : Trust) (slots : List Slot) (amount : ℕ) → Inside trust slots (pos amount) → Between trust slots amount
+inside-between trust slots amount inside = (omega (inside.0, integers), go (ceiling trust slots) inside.1)
+  where
+    go : (high : Option ℕ) → AtMost (lifted high) (pos amount) → Below high amount
+    go None _ = tt
+    go (Some _) under = omega (under, integers)
+
+pub between-inside : (trust : Trust) (slots : List Slot) (amount : ℕ) → Between trust slots amount → Inside trust slots (pos amount)
+between-inside trust slots amount between = (omega (between.0, integers), go (ceiling trust slots) between.1)
+  where
+    go : (high : Option ℕ) → Below high amount → AtMost (lifted high) (pos amount)
+    go None _ = tt
+    go (Some _) under = omega (under, integers)
+
+pub fits-backed : (evidence : Evidence) (history : History) (slots : List Slot) → Fits evidence history
+    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots
+    → Backed evidence slots (pos (claimed evidence.metric evidence.period history))
+fits-backed evidence history slots fits fine =
+  let amount = claimed evidence.metric evidence.period history in
+  (between-inside evidence.trust slots amount
+      (at_least evidence.metric evidence.period evidence.trust evidence.rows slots history fine fits.counter,
+       at_most evidence.metric evidence.period evidence.trust evidence.rows slots history fine fits.counter),
+   every-map evidence.lists (every-both evidence.lists fits.lists fits.same) (λ list both.
+     between-inside list.trust (entries evidence.period list.posts) amount
+         (rw (sym both.1) (posts-between evidence.period list history.acts both.0))))
+
+pub told-own : (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (slots : List Slot) (amount : ℕ)
+    → crew p trust 0 rows ≡ Ok slots → Every (λ act. act.metric ≤ metric) (told p trust metric rows slots amount).acts
+told-own metric p trust rows slots amount fine =
+    tell-every p trust metric (seats p trust 0 rows) 0 slots (amount - floor trust slots)
+        (crew-kept p trust (seats p trust 0 rows) rows 0 slots fine (λ _ _ _. refl)) (λ _ _ _ allowed. omega allowed.0)
+
+pub tale-fits : (evidence : Evidence) (amount : ℕ) (slots : List Slot) (secret : Option Secret)
+    → rising evidence.metric evidence.lists ≡ true → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots
+    → Backed evidence slots (pos amount)
+    → Fits evidence (told_by evidence (record { acts = tale evidence amount; secret = secret }))
+      × (claimed evidence.metric evidence.period (told_by evidence (record { acts = tale evidence amount; secret = secret })) ≡ amount)
+tale-fits evidence amount slots secret rises fine backed =
+  let p = evidence.period in
+  let metric = evidence.metric in
+  let trust = evidence.trust in
+  let own = inside-between trust slots amount backed.0 in
+  let counted = reached metric p trust evidence.rows slots amount fine own.0 own.1 in
+  let one = told p trust metric evidence.rows slots amount in
+  let rest = tales p amount evidence.lists in
+  let other : Not metric rest = every-map rest (tales-above p amount evidence.lists metric rises) (λ act above same. absurd (omega (above, same))) in
+  let backs = every-map evidence.lists backed.1 (λ list inside. inside-between list.trust (entries p list.posts) amount inside) in
+  let lists = lists-told p amount evidence.lists metric one.acts rises backs (told-own metric p trust evidence.rows slots amount fine) in
+  let claims = claimed-beside metric p one rest (kept secret) other ∙ counted.1 in
+  let start : one.acts ++ rest ≡ tale evidence amount = ap (λ found. opened trust metric amount found ++ rest) (sym fine) in
+  let whole : (acts : List Act) → History = λ acts.
+        record { acts = acts; member = one.member; secrets = kept secret } in
+  subst (λ acts. Fits evidence (whole acts) × (claimed metric p (whole acts) ≡ amount)) start
+      (record {
+          counter = explains-beside metric p trust evidence.rows one rest (kept secret) counted.0 other (tales-near p amount evidence.lists);
+          lists = every-map evidence.lists lists (λ _ both. both.0);
+          same = every-map evidence.lists lists (λ _ both. both.1 ∙ sym claims)
+       }, claims)
+
+pub spans-inside : (range : Range) (trust : Trust) (slots : List Slot) (amount : ℤ)
+    → Spans range (floor trust slots) (ceiling trust slots) → Holds range amount ↔ Inside trust slots amount
+spans-inside range trust slots amount (starts, ends) =
+    ((λ holds. (rw (← ap (λ end. AtLeast end amount) starts) holds.0, rw (← ap (λ end. AtMost end amount) ends) holds.1)),
+     λ inside. (rw (ap (λ end. AtLeast end amount) starts) inside.0, rw (ap (λ end. AtMost end amount) ends) inside.1))
+
+pub disagree : (evidence : Evidence) (history : History) (slots : List Slot) (range here : Range) (list : Posted) (waiting rest : List Posted)
+    → Fits evidence history → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → waiting ≡ list ∷ rest
+    → ((amount : ℤ) → (Holds range amount × Every (Allows evidence.period amount) waiting) ↔ Backed evidence slots amount)
+    → Spans here (floor list.trust (entries evidence.period list.posts)) (ceiling list.trust (entries evidence.period list.posts))
+    → ((amount : ℤ) → Holds range amount → Holds here amount → ⊥) → ⊥
+disagree evidence history slots range here list waiting rest fits fine next meets spans apart =
+  let amount = pos (claimed evidence.metric evidence.period history) in
+  let both = (meets amount).1 (fits-backed evidence history slots fits fine) in
+  let every : Every (Allows evidence.period amount) (list ∷ rest) = subst (Every (Allows evidence.period amount)) next both.1 in
+  apart amount both.0 ((spans-inside here list.trust (entries evidence.period list.posts) amount spans).1 every.0)

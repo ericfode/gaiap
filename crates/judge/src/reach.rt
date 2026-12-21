@@ -73,16 +73,14 @@ impl Trust {
         Some(sum)
     }
 
-    pub fn tell(self, metric: u64, slots: &[Slot], amount: u128) -> Vec<Act>
-        ensures { result ≡ specs.tell self metric slots.now (amount - specs.floor self slots.now) }
+    pub fn tell(self, metric: u64, slots: &[Slot], amount: u128, out: &mut Vec<Act>)
+        ensures { out.new ≡ out.old ++ specs.tell self metric slots.now (amount - specs.floor self slots.now) }
     {
-        let mut out = Vec::new();
         let mut spare = amount.saturating_sub(self.floor(slots));
         for &slot in slots {
             let extra = self.extra(slot, spare);
-            fill(metric, slot, self.least(slot) as u128 + extra, &mut out);
+            fill(metric, slot, self.least(slot) as u128 + extra, out);
             spare -= extra;
         }
-        out
     }
 }

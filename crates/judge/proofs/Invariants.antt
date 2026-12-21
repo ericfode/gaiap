@@ -2,11 +2,14 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.judge.crate.given use
+    evidence-impl-Evidence-range-given, evidence-impl-Evidence-tale-given, posts-impl-Period-entries-given,
     reach-impl-Trust-ceiling-given, reach-impl-Trust-floor-given, reach-impl-Trust-tell-given,
     slots-impl-Period-row-given, slots-impl-Period-slots-given
-from Rattle.judge.specs use ceiling, crew, extended, floor, plus, row, tell
+from Rattle.judge.specs use
+    Allows, Backed, Every, Holds, ceiling, crew, entries, extended, floor, plus, rising, row, tale, tales, tell
 from Prim.Native.Nat use suc, zero
-from RattleGenerated.Prelude use None, Some, length, ℕ, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
+from RattleGenerated.Prelude use
+    None, Ok, Some, length, true, ℕ, ℤ, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌, ◌↔◌
 
 abbrev pub slots-impl-Period-row {𝓁} : slots-impl-Period-row-given {𝓁, _}
 slots-impl-Period-row = record {
@@ -40,6 +43,26 @@ abbrev pub reach-impl-Trust-tell {𝓁} : reach-impl-Trust-tell-given {𝓁, _}
 reach-impl-Trust-tell = record {
   loop-slot = λ now.
     (now.spare + floor now.self now.slot-iterator < 2 ^ 128)
-      × (now.out ++ tell now.self now.metric now.slot-iterator now.spare
-          ≡ tell now.self now.metric now.slots.now (now.amount - floor now.self now.slots.now));
+      × (now.out.old ++ tell now.self now.metric now.slot-iterator now.spare
+          ≡ now.args.out.old ++ tell now.self now.metric now.slots.now (now.amount - floor now.self now.slots.now));
+}
+
+abbrev pub posts-impl-Period-entries {𝓁} : posts-impl-Period-entries-given {𝓁, _}
+posts-impl-Period-entries = record {
+  loop-post = λ now. now.out ++ entries now.self now.post-iterator ≡ entries now.self now.posts.now;
+}
+
+abbrev pub evidence-impl-Evidence-tale {𝓁} : evidence-impl-Evidence-tale-given {𝓁, _}
+evidence-impl-Evidence-tale = record {
+  loop-list = λ now.
+    now.out ++ tales now.self.now.period now.amount now.list-iterator ≡ tale now.self.now now.amount;
+}
+
+abbrev pub evidence-impl-Evidence-range {𝓁} : evidence-impl-Evidence-range-given {𝓁, _}
+evidence-impl-Evidence-range = record {
+  loop-list = λ now.
+    (rising now.last now.list-iterator ≡ true → rising now.self.now.metric now.self.now.lists ≡ true)
+      × (crew now.self.now.period now.self.now.trust 0 now.self.now.rows ≡ Ok now.slots)
+      × ((amount : ℤ) → (Holds now.range amount × Every (Allows now.self.now.period amount) now.list-iterator)
+            ↔ Backed now.self.now now.slots amount);
 }

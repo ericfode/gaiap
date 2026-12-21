@@ -3,13 +3,14 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.judge.crate.needs use
-    counter-counter-returns-goal, counter-counter-returns-in-Err-goal, range-impl-Range-judge-returns-in-None-goal
-from Rattle.judge.specs use Settled
-from Rattle.judge.specs.Theorems.Counters use settled-seen
+    evidence-impl-Evidence-range-returns-else-meet-clause-err-goal,
+    evidence-impl-Evidence-range-returns-in_err-slots-clause-err-goal, range-impl-Range-judge-returns-in-None-goal
+from Rattle.judge.specs use Refusal, Spans, ceiling, crew, entries, floor
 from Rattle.judge.specs.Theorems.Crews use conflict
+from Rattle.judge.specs.Theorems.Joint use disagree
 from Rattle.judge.specs.Theorems.Lists use extended-before, extended-extended
 from Rattle.judge.specs.Theorems.Ranges use some-amount
-from RattleGenerated.Prelude use inl, inr, refl, ◌≡◌
+from RattleGenerated.Prelude use Err, Some, ◌∷◌, ◌≡◌
 from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
 
@@ -21,28 +22,23 @@ range-impl-Range-judge-returns-in-None known =
   let some = some-amount known.args.self known.ranges.self-invariant.some in
   ((some.0, some.1, all some.0 some.1), all)
 
-pub counter-counter-returns-in-Err {𝓁} : counter-counter-returns-in-Err-goal {𝓁}
-counter-counter-returns-in-Err known =
-  let args = known.args in
-  let failed = sym known.slots.ensures.value ∙ known.in-Err.is in
-  elim known.if-is_conflict.branch [
-      inl way ↦
-        subst (Settled args.metric args.period args.trust args.rows.now args.says) (sym way.value-is)
-            (λ history explains.
-              known.is_conflict.ensures.conflict way.if-is_conflict.is
-                (conflict args.metric args.period args.trust args.rows.now known.in-Err.field-0 history failed explains))
-    | inr way ↦
-        subst (Settled args.metric args.period args.trust args.rows.now args.says) (sym way.value-is)
-            (known.is_conflict.ensures.refusal way.if-is_conflict.is)
-  ]
+pub evidence-impl-Evidence-range-returns-in_err-slots-clause-err {𝓁} : evidence-impl-Evidence-range-returns-in_err-slots-clause-err-goal {𝓁}
+evidence-impl-Evidence-range-returns-in_err-slots-clause-err known trouble same history fits =
+  let evidence = known.args.self.now in
+  let failed : crew evidence.period evidence.trust 0 evidence.rows ≡ Err known.in_err-slots.field-0 =
+        ap (crew evidence.period evidence.trust 0) (sym known.deref.ensures.value) ∙ sym known.slots-slots.ensures.value ∙ known.in_err-slots.is in
+  let is : known.in_err-slots.field-0 ≡ trouble = grind same in
+  subst (λ found. Refusal found.flaw) is
+      (conflict evidence.metric evidence.period evidence.trust evidence.rows known.in_err-slots.field-0 history failed fits.counter)
 
-pub counter-counter-returns {𝓁} : counter-counter-returns-goal {𝓁}
-counter-counter-returns known =
-  let args = known.args in
-  settled-seen args.metric args.period args.trust args.rows.now args.says known.in-Ok.field-0 known.deref.result.now
-      known.deref-2.result.now known.deref-3.result.now known.in-Some.field-0 known.natural.result known.judge-verdict.result
-      known.agreeing.result known.differing.result known.story-agrees.result known.story-differs.result
-      (sym known.slots.ensures.value ∙ known.in-Ok.is) known.deref.ensures.value known.deref-2.ensures.value known.deref-3.ensures.value known.natural.ensures.value
-      (known.range-range.ensures.value known.in-Some.field-0 known.in-Some.is) known.judge-verdict.ensures.value
-      known.agreeing.ensures.some known.agreeing.ensures.none known.differing.ensures.some known.differing.ensures.none
-      known.story-agrees.ensures.value known.story-differs.ensures.value
+pub evidence-impl-Evidence-range-returns-else-meet-clause-err {𝓁} : evidence-impl-Evidence-range-returns-else-meet-clause-err-goal {𝓁}
+evidence-impl-Evidence-range-returns-else-meet-clause-err known _ _ history fits =
+  let invariant = known.loop-list.invariant in
+  let list = known.in-Some-next.field-0.now in
+  let spans = known.range-here.ensures.value known.in-Some-range.field-0 known.in-Some-range.is in
+  let slots : known.deref-4.result.now ≡ entries known.args.self.now.period list.posts =
+        known.deref-4.ensures.value ∙ known.entries.ensures.value ∙ ap (entries known.args.self.now.period) known.deref-3.ensures.value in
+  absurd (disagree known.args.self.now history known.in_ok-slots.field-0 known.loop-list.range known.in-Some-range.field-0 list
+      known.loop-list.list-iterator known.borrow-next.new fits invariant.1 (grind (known.next.ensures.value, known.in-Some-next.is)) invariant.2
+      (subst (λ found. Spans known.in-Some-range.field-0 (floor list.trust found) (ceiling list.trust found)) slots spans)
+      (known.meet-both.ensures.none known.in-None-meet.is))

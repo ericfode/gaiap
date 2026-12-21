@@ -1,0 +1,90 @@
+from Rattle.judge.specs.History use Every, Explains, History, claimed
+from Rattle.judge.specs.Posts use Lists, entries, posted
+from Rattle.judge.specs.Ranges use AtMost, Holds, lifted
+from Rattle.judge.specs.Reach use ceiling, floor, tell
+from Rattle.judge.specs.Seats use seats
+from Rattle.judge.specs.Secrets use kept, private
+from Rattle.judge.specs.Slots use crew
+from Rattle.judge.specs.Verdicts use Exact, Means
+from Rattle.judge.types use
+    About, Act, Claim, Clash, Disorder, Evidence, Flaw, Found, Judged, Outcome, Period, Posted, Range, Refused, Row,
+    Slot, Story, TooLarge, Trouble, Trust
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], ltb, pos, true, ℕ, ℤ, ◌&&◌, ◌++◌, ◌+ℤ◌, ◌-◌, ◌∷◌, ◌≡◌, ◌≤ℤ◌, ◌↔◌, ◌⊎◌
+
+abbrev pub Refusal : Flaw → Type 0
+Refusal flaw = (flaw ≡ Disorder) ⊎ (flaw ≡ TooLarge)
+
+pub record Fits (evidence : Evidence) (history : History) : Type 0 where
+  pub counter : Explains evidence.metric evidence.period evidence.trust evidence.rows history
+  pub lists : Every (λ list. Lists evidence.period list history.acts) evidence.lists
+  pub same : Every
+      (λ list. posted list.metric evidence.period history.acts ≡ claimed evidence.metric evidence.period history)
+      evidence.lists
+
+abbrev pub stated : Evidence → About → History → ℤ
+stated evidence about history =
+    pos (claimed evidence.metric evidence.period history) +ℤ private about history.secrets
+
+pub record Meets (evidence : Evidence) (claim : Claim) (history : History) : Type 0 where
+  pub fits : Fits evidence history
+  pub apart : Holds claim.apart (private claim.about history.secrets)
+  pub before : Holds claim.before (stated evidence claim.about history)
+
+abbrev pub rising : (last : ℕ) → List Posted → Bool
+rising _ [] = true
+rising last (list ∷ lists) = ltb last list.metric && rising list.metric lists
+
+abbrev pub Inside : Trust → List Slot → ℤ → Type 0
+Inside trust slots amount = (pos (floor trust slots) ≤ℤ amount) × AtMost (lifted (ceiling trust slots)) amount
+
+abbrev pub Allows : Period → (amount : ℤ) → Posted → Type 0
+Allows p amount list = Inside list.trust (entries p list.posts) amount
+
+abbrev pub Backed : Evidence → List Slot → ℤ → Type 0
+Backed evidence slots amount = Inside evidence.trust slots amount × Every (Allows evidence.period amount) evidence.lists
+
+abbrev pub Gathers : Evidence → Range → Type 0
+Gathers evidence range =
+    (rising evidence.metric evidence.lists ≡ true)
+      × (slots : List Slot) × (crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots)
+      × ((amount : ℤ) → Holds range amount ↔ Backed evidence slots amount)
+
+abbrev pub tale_of : Period → (amount : ℕ) → Posted → List Act
+tale_of p amount list =
+    tell list.trust list.metric (entries p list.posts) (amount - floor list.trust (entries p list.posts))
+
+abbrev pub tales : Period → (amount : ℕ) → List Posted → List Act
+tales _ _ [] = []
+tales p amount (list ∷ lists) = tale_of p amount list ++ tales p amount lists
+
+abbrev pub opened : Trust → (metric amount : ℕ) → Result (List Slot) Trouble → List Act
+opened trust metric amount (Ok slots) = tell trust metric slots (amount - floor trust slots)
+opened _ _ _ (Err _) = []
+
+abbrev pub tale : Evidence → (amount : ℕ) → List Act
+tale evidence amount =
+    opened evidence.trust evidence.metric amount (crew evidence.period evidence.trust 0 evidence.rows)
+      ++ tales evidence.period amount evidence.lists
+
+abbrev pub told_by : Evidence → Story → History
+told_by evidence story =
+    record {
+      acts = story.acts; member = seats evidence.period evidence.trust 0 evidence.rows; secrets = kept story.secret
+    }
+
+abbrev pub Settled : Evidence → Claim → Outcome → Type 0
+Settled evidence claim (Judged found) =
+    Exact (Meets evidence claim) (stated evidence claim.about) found.range
+      × Means (Meets evidence claim) (stated evidence claim.about) claim.before claim.says found.verdict
+      × ((story : Story) → found.agrees ≡ Some story
+          → Meets evidence claim (told_by evidence story) × Holds claim.says (stated evidence claim.about (told_by evidence story)))
+      × ((story : Story) → found.differs ≡ Some story
+          → Meets evidence claim (told_by evidence story)
+            × (¬ Holds claim.says (stated evidence claim.about (told_by evidence story))))
+      × (found.agrees ≡ None → (history : History) → Meets evidence claim history
+          → ¬ Holds claim.says (stated evidence claim.about history))
+      × (found.differs ≡ None → (history : History) → Meets evidence claim history
+          → Holds claim.says (stated evidence claim.about history))
+Settled evidence claim (Clash _) = (history : History) → ¬ Meets evidence claim history
+Settled evidence claim (Refused trouble) = Refusal trouble.flaw
