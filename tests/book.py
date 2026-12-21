@@ -1585,6 +1585,59 @@ class Schema(Case):
             self.assertFalse(SHAPE.is_valid(wrong), wrong)
 
 
+class Examples(Case):
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(ROOT / "examples/book"))
+        import make
+        cls.make = make
+
+    def journal(self, name):
+        rows = [json.loads(row) for row in (ROOT / "examples/book" / name).read_text().splitlines()]
+        return self.book(rows, **json.loads((ROOT / "examples/book/policy.json").read_text()))
+
+    def named(self, entries):
+        total = defaultdict(int)
+        for entry in entries:
+            for move in entry["moves"]:
+                for sign, end in ((-1, move["from"]), (1, move["to"])):
+                    dims = {**entry["at"], **{key: value for key, value in end.items() if key != "account"}}
+                    takes = TAKES[":".join(end["account"].split(":")[:2])]
+                    where = [f"{DIMS[mark]}={dims[DIMS[mark]]}" for mark in "pilqaw" if mark in takes and dims.get(DIMS[mark])]
+                    total[" ".join([move["unit"], end["account"], *where])] += sign * int(move["amount"])
+        return {cell: amount for cell, amount in total.items() if amount}
+
+    def test_the_files_are_what_the_generator_writes(self):
+        for name, text in self.make.files().items():
+            self.assertEqual((ROOT / "examples/book" / name).read_text(), text, name)
+        kept = {f"cases/{path.name}" for path in (ROOT / "examples/book/cases").iterdir()}
+        self.assertEqual(kept, {name for name in self.make.files() if name.startswith("cases/")})
+
+    def test_every_worked_example_ends_with_the_balances_worked_out_by_hand(self):
+        for name, wanted in json.loads((ROOT / "examples/book/expected.json").read_text()).items():
+            with self.subTest(example=name):
+                kinds = {(cell.split(" ")[0], " memo:" in cell) for cell in wanted}
+                got = {cell: str(amount) for cell, amount in self.named(self.journal(f"cases/{name}.ndjson")).items()}
+                self.assertEqual({cell: amount for cell, amount in got.items() if (cell.split(" ")[0], " memo:" in cell) in kinds}, wanted)
+
+    def test_every_row_of_the_event_finder_gives_its_moves(self):
+        entries = defaultdict(list)
+        for entry in self.journal("finder.ndjson"):
+            entries[entry["id"].split("/")[0]].append(entry)
+        self.assertEqual(sum(balances([entry for some in entries.values() for entry in some], ["cr"]).values()), 0)
+        code = lambda end: ":".join(end["account"].split(":")[:2])
+        _, ids = self.make.found()
+        for row, names in zip(self.make.FINDER, ids):
+            with self.subTest(row=row["title"]):
+                made = {(code(move["from"]), code(move["to"]), move["unit"].startswith("unpriced:"))
+                        for name in names for entry in entries[name] for move in entry["moves"]}
+                seen = {f"{a} → {b}" for a, b, blank in made if not blank}
+                told = {move for move in seen if "memo:" not in move and move.split(" → ")[0] != move.split(" → ")[1]}
+                wanted = set(row["moves"])
+                self.assertEqual(wanted - seen, set())
+                self.assertEqual(told - wanted, set())
+
+
 class Heard(Case):
     def test_every_refusal_has_a_planted_mistake(self):
         HEARD.clear()

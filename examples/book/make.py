@@ -1,0 +1,97 @@
+"""Write the standard's event finder and its worked examples as events that run, with the balances they must give."""
+
+import json
+from pathlib import Path
+
+from finder import FINDER
+from cases import CASES
+
+HERE = Path(__file__).resolve().parent
+TICK = 10_000
+MEMBERS = ["pilot-1", "pilot-2", "pilot-3", "pilot-4"]
+PLACES = {"aurora": "station", "borealis": "station", "foundry": "station", "quarry": "station", "treasury": "account"}
+PARTIES = {"lantern": "self", "pilot-5": "related", "kestrel": "independent", "vega": "independent", "bank": "independent",
+           "reserve": "autonomous", "insurer": "autonomous", "yard": "autonomous", "empire": "authority", "guests": "unknown"}
+PURPOSES = {"trade": "earn", "guest-water": "serve", "mining": "make", "refining": "make", "haul": "move", "fleet": "build", "search": "explore"}
+
+
+def policy():
+    spots = {**PLACES, **{f"{kind}:{pilot}": "ship" if kind == "hold" else "account" for pilot in MEMBERS for kind in ("hold", "wallet")}}
+    return {
+        "format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": "0", "toMs": "864000000", "knownByMs": "950400000"}, "prior": None,
+        "pools": "place", "materiality": "1000",
+        "purposes": [{"id": name, "parent": None, "title": name.replace("-", " ").capitalize(), "level": "standing", "aim": aim, "goals": [], "revisions": []}
+                     for name, aim in PURPOSES.items()],
+        "places": [{"id": name, "parent": None, "kind": kind} for name, kind in spots.items()],
+        "parties": [{"id": name, "kind": "member"} for name in MEMBERS] + [{"id": name, "kind": kind} for name, kind in PARTIES.items() if kind != "unknown"],
+        "uses": [], "quotes": [], "baseline": None, "public": None}
+
+
+def written(rows, prefix):
+    out, time = [], 0
+    for number, row in enumerate(rows, 1):
+        kind, data, at, own = (*row, {}, {})[:4]
+        time = own.get("t", time + TICK)
+        known = own.get("known", time)
+        out.append({
+            "format": "gaiap-event/1", "entity": "lantern", "source": "books", "epoch": "s1", "id": own.get("id", f"{prefix}{number}"), "kind": kind,
+            "effectiveMs": str(time), "observedMs": str(known), "admittedMs": str(known), "revision": own.get("revision", 1), "corrects": own.get("corrects"),
+            "evidence": [] if own.get("asserted") else [f"receipt-{own.get('id', prefix + str(number))}"], "at": at, "data": data})
+    return out
+
+
+def lines(rows):
+    return "".join(json.dumps(row) + "\n" for row in rows)
+
+
+def found():
+    rows, spans = [], []
+    for row in FINDER:
+        spans.append((len(rows), len(rows) + len(row["events"])))
+        rows += row["events"]
+    events = written(rows, "f")
+    return events, [[event["id"] for event in events[a:b]] for a, b in spans]
+
+
+def files():
+    events, ids = found()
+    out = {"policy.json": json.dumps(policy(), indent=1) + "\n", "finder.ndjson": lines(events)}
+    for case in CASES:
+        out[f"cases/{case['file']}.ndjson"] = lines(written(case["events"], "e"))
+    out["expected.json"] = json.dumps({case["file"]: {cell: str(amount) for cell, amount in sorted(case["cells"].items())} for case in CASES}, indent=1) + "\n"
+    out["README.md"] = readme(ids)
+    return out
+
+
+def readme(ids):
+    text = [
+        "# Every event of the standard, ready to run", "",
+        "```sh", "gaiap book examples/book/cases/304-mining.ndjson examples/book/policy.json", "gaiap book examples/book/finder.ndjson examples/book/policy.json", "```", "",
+        "```mermaid", "flowchart LR", '  M["make.py<br/>finder.py, cases.py"] --> E["events"] --> B{{"gaiap book"}} --> J["journal"]',
+        '  M --> X["expected.json<br/>worked out by hand"]', '  J --> T{{"tests/book.py:<br/>the same?"}}', "  X --> T", "```", "",
+        "| File | Holds |", "|---|---|",
+        "| `cases/*.ndjson` | One small story for each worked example of the standard |",
+        "| `expected.json` | The balances each story must end with, worked out by hand from the rule. Another program can test itself against them |",
+        "| `finder.ndjson` | One event or a few for every row of the event finder, Annex A of the standard |",
+        "| `policy.json` | Places, parties and purposes of all of them |", "",
+        "Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.", "",
+        "## Worked examples", "", "| Rule | Story | The books then show | File |", "|---|---|---|---|"]
+    for case in CASES:
+        text.append(f"| {case['rule']} | {case['story']} | {case['shows']} | [{case['file']}](cases/{case['file']}.ndjson) |")
+    text += ["", "## Event finder", "", "Every row of Annex A, the events that say it, and the moves they give. Moves inside one account, registers and unpriced units are left out unless the row is about them."]
+    section = None
+    for row, names in zip(FINDER, ids):
+        if row["section"] != section:
+            section = row["section"]
+            text += ["", f"### {section}", "", "| What happened | Say | Moves | Ids |", "|---|---|---|---|"]
+        kinds = " + ".join(f"`{kind}`" for kind in dict.fromkeys(event[0] for event in row["events"])) or "nothing"
+        moves = "<br/>".join(f"`{move}`" for move in row["moves"]) or "none"
+        span = names[0] if len(names) == 1 else f"{names[0]} to {names[-1]}" if names else ""
+        text.append(f"| {row['title']}{'. ' + row['note'] if row['note'] else ''} | {kinds} | {moves} | {span} |")
+    return "\n".join(text) + "\n"
+
+
+if __name__ == "__main__":
+    (HERE / "cases").mkdir(exist_ok=True)
+    for name, text in files().items():
+        (HERE / name).write_text(text)

@@ -1,0 +1,246 @@
+# Every event of the standard, ready to run
+
+```sh
+gaiap book examples/book/cases/304-mining.ndjson examples/book/policy.json
+gaiap book examples/book/finder.ndjson examples/book/policy.json
+```
+
+```mermaid
+flowchart LR
+  M["make.py<br/>finder.py, cases.py"] --> E["events"] --> B{{"gaiap book"}} --> J["journal"]
+  M --> X["expected.json<br/>worked out by hand"]
+  J --> T{{"tests/book.py:<br/>the same?"}}
+  X --> T
+```
+
+| File | Holds |
+|---|---|
+| `cases/*.ndjson` | One small story for each worked example of the standard |
+| `expected.json` | The balances each story must end with, worked out by hand from the rule. Another program can test itself against them |
+| `finder.ndjson` | One event or a few for every row of the event finder, Annex A of the standard |
+| `policy.json` | Places, parties and purposes of all of them |
+
+Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
+
+## Worked examples
+
+| Rule | Story | The books then show | File |
+|---|---|---|---|
+| 101 | `pilot-3` leaves with a ship carried at 80 cr and 12 cr of cash | Distribution 80 + 12 = 92 cr, result 0 | [101-leaver](cases/101-leaver.ndjson) |
+| 102 | 20 plates that cost 30 cr lie in the locker of `pilot-5`, who is outside | Stock 30 cr: 0 free, 30 with others | [102-locker](cases/102-locker.ndjson) |
+| 103.1 | Three ore at 30 cr and fuel for 6 cr become one plate | 3 ore made into something, 1 plate made, cost 30 + 6 = 36 cr | [103-recipe](cases/103-recipe.ndjson) |
+| 103.2 | 10.05 cr are shared over the weights 6, 1, 1 and 2 | 6.03, 1.01, 1.00 and 2.01 cr. Together 10.05 | [103-rounding](cases/103-rounding.ndjson) |
+| 103.2 | Two units cost 5 centi-cr and leave one after the other | 3 leave first, then 2 | [103-two-units](cases/103-two-units.ndjson) |
+| 105 | 100 cr reach the treasury from five sources | Revenue 52, support 5, debt 20, own transfer 15, unexplained 8 | [105-hundred-credits](cases/105-hundred-credits.ndjson) |
+| 106 | Four units that cost 10 cr each are sold at 15 cr with a fee of 2 cr | Profit 60 − 40 − 2 = 18 cr, cash +58 | [106-sale](cases/106-sale.ndjson) |
+| 203 | On day 2 the treasury is 100 cr too high. On day 5 a sale of 62 cr from day 2 turns up | 62 cr of sales on day 2, 100 − 62 = 38 cr still open | [203-explained-in-part](cases/203-explained-in-part.ndjson) |
+| 203 | The treasury rises 100 cr and later falls 100 cr, without explanation | Net 0, and two open lines: 100 + 100 = 200 cr | [203-up-and-down](cases/203-up-and-down.ndjson) |
+| 203 | The books hold 3 ore and 5 are sold for 10 cr | 2 ore found, unpriced, at that moment. The sale goes on | [203-shortage](cases/203-shortage.ndjson) |
+| 204 | A week closed with a profit of 12 cr. A fuel receipt of 3 cr for that week arrives | 12 as known then, 12 − 3 = 9 as known now | [204-late-receipt](cases/204-late-receipt.ndjson) |
+| 205 | In one tick 10 units are bought for 140 cr and 4 are sold. The pool held 10 for 100 cr | Average 240 ÷ 20 = 12. Cost of sales 48, left 192 | [205-one-tick](cases/205-one-tick.ndjson) |
+| 207 | A new version swaps an office carried at 900 cr for 600 cr and 40 plates | The plates cost 900 − 600 = 300 cr | [207-swap](cases/207-swap.ndjson) |
+| 301 | A trip and a meal are sold together for 90 cr. Alone they cost 80 and 20. The meal is served | Revenue 18, unearned 72 | [301-bundle](cases/301-bundle.ndjson) |
+| 302 | A buy order for 4 water at 10 cr with a fee of 1 % fills 2 at 9 cr | Paid 18.18, back 2.02, still set aside 20.20 | [302-buy-order](cases/302-buy-order.ndjson) |
+| 303 | 10 units for 100 cr, fee 1, tax 3, freight 6 | Cost 100 + 1 + 3 + 6 = 110 | [303-landed-cost](cases/303-landed-cost.ndjson) |
+| 303 | A pool of 10 cost 60 cr and 4 of its units have no price. 5 are sold for 50 cr | Known cost 30, 2 of the 5 sold are unpriced, 2 stay | [303-unpriced-pool](cases/303-unpriced-pool.ndjson) |
+| 303 | 10 ore that cost 40 cr and 10 cr go for 8 plates | The plates cost 40 + 10 = 50 | [303-barter](cases/303-barter.ndjson) |
+| 304 | A trip that cost 50 cr lands 24 ore and 16 gas, without prices | Ore 50 × 24 ÷ 40 = 30, gas 20 | [304-mining](cases/304-mining.ndjson) |
+| 304 | A mission trip cost 46 cr, pays 200 cr and finds ore worth 30 cr | 46 × 200 ÷ 230 = 40 to the mission, 6 to the ore | [304-mission-and-ore](cases/304-mission-and-ore.ndjson) |
+| 304 | A search burns 9 cr of fuel and 3 cr of supplies and finds nothing | 12 cr of cost: fuel 9, supplies 3 | [304-empty-trip](cases/304-empty-trip.ndjson) |
+| 305 | A job of 48 cr makes plates worth 60 cr and scrap worth 4 cr | Plates 48 × 60 ÷ 64 = 45, scrap 3 | [305-by-product](cases/305-by-product.ndjson) |
+| 305 | A facility costs 60 cr a day for 12 normal runs and does 8 | 60 × 8 ÷ 12 = 40 into goods, 20 idle | [305-idle-capacity](cases/305-idle-capacity.ndjson) |
+| 305 | The recipe takes 30 ore for 10 plates. 33 were used at 2 cr each | Plates 60, waste (33 − 30) × 2 = 6 | [305-waste](cases/305-waste.ndjson) |
+| 305 | 10 of 30 ore have no price. They make 10 plates | 10 × 10 ÷ 30 = 3.33, so 4 plates are unpriced | [305-input-without-a-cost](cases/305-input-without-a-cost.ndjson) |
+| 306 | 10 plates for sale cost 80 cr. Bids cover 6 of them for 36 cr | Write off 48 − 36 = 12, carry 68 | [306-write-off](cases/306-write-off.ndjson) |
+| 307 | A permit for 30 days costs 60 cr. 10 days pass | 60 × 10 ÷ 30 = 20 used, 40 left | [307-permit](cases/307-permit.ndjson) |
+| 307 | A station of 160 cr is dismantled. Its core comes back at the 60 cr it cost | Core 60, loss 160 − 60 = 100 | [307-dismantled](cases/307-dismantled.ndjson) |
+| 307 | A station carried at 700 cr is sold for 840 cr with 40 cr of fees | Gain 140 less fees 40 = 100 | [307-station-sold](cases/307-station-sold.ndjson) |
+| 307 | One price of 840 cr buys a facility, a stock and a ship worth 500, 100 and 100 cr | 840 × 5 ÷ 7 = 600, then 120 and 120 | [307-station-bought](cases/307-station-bought.ndjson) |
+| 308 | A lot that cost 60 cr goes to Vega for 90 cr. Kestrel carries it for 8 cr | Profit 90 − 60 − 8 = 22, no second sale at payment | [308-freight-to-a-buyer](cases/308-freight-to-a-buyer.ndjson) |
+| 308 | The same lot goes to an own station | The goods cost 60 + 8 = 68, no profit | [308-freight-inside](cases/308-freight-inside.ndjson) |
+| 309 | `pilot-2` loses a ship of 80 cr with 10 crates of 30 cr. Insurance pays 60 cr. `pilot-1` picks up 4 crates | Loss 110. Recoveries 60 + 30 × 4 ÷ 10 = 72 | [309-wreck](cases/309-wreck.ndjson) |
+| 310 | Lantern lends Vega 100 cr for 10 days at 10 cr of interest. 4 days pass | Claim 100, interest 10 × 4 ÷ 10 = 4 | [310-loan](cases/310-loan.ndjson) |
+| 311 | Property tax of 14 cr for a week, 3 of its 7 days in the period | 14 × 3 ÷ 7 = 6 owed | [311-property-tax](cases/311-property-tax.ndjson) |
+| 312 | A delivery pays 8.40 cr. The receipt shows a bonus of 0.40 cr from the Reserve | Services 8.00, support 0.40 | [312-reserve-bonus](cases/312-reserve-bonus.ndjson) |
+| 313 | A treaty costs 50 cr, a berth fixed for 30 days 60 cr. 10 days pass | Treaty 50 at once. Berth 20 used, 40 left | [313-treaty-and-berth](cases/313-treaty-and-berth.ndjson) |
+| 314 | 86 cycles of rent at 3 cr end in the period. 200 cr are paid | Cost 258, still owed 58 | [314-rent](cases/314-rent.ndjson) |
+| 314 | `pilot-2` sells goods of the group for 60 cr and may keep one tenth | Sales 60, pay 6, of the wallet 54 belong to the group | [314-pay](cases/314-pay.ndjson) |
+| 315 | Customs assess 50 cr, collect 30 cr and seize goods that cost 12 cr | Cost 30 + 12 = 42. The other 20 are only a note | [315-customs](cases/315-customs.ndjson) |
+| 316 | Kestrel's side: three packages covered for 100 and 200 cr and not at all | At the worst 110 + 220 + 500 = 830 | [316-packages-in-custody](cases/316-packages-in-custody.ndjson) |
+| 317 | 10 units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 cr | Sales 0, other cost 210 − 200 = 10, stock 100 | [317-round-trip](cases/317-round-trip.ndjson) |
+| 318 | A job took in 70 cr nine days ago. Cancelling would return goods of 25 cr | Carry 25, waste 70 − 25 = 45 | [318-stuck-job](cases/318-stuck-job.ndjson) |
+
+## Event finder
+
+Every row of Annex A, the events that say it, and the moves they give. Moves inside one account, registers and unpriced units are left out unless the row is about them.
+
+### Gaps and changes of the game
+
+| What happened | Say | Moves | Ids |
+|---|---|---|---|
+| The books begin with a count | `open` | `equity:opening → asset:cash`<br/>`equity:opening → asset:stock`<br/>`equity:opening → asset:plant`<br/>`in:opening → held:free`<br/>`in:opening → held:service` | f1 |
+
+### Buying and selling
+
+| What happened | Say | Moves | Ids |
+|---|---|---|---|
+| Buy from the market | `buy` | `asset:cash → asset:stock`<br/>`in:bought → held:free` | f2 |
+| Sell on the market | `sell` | `revenue:goods → asset:cash`<br/>`asset:cash → expense:fee`<br/>`asset:stock → expense:goods`<br/>`held:free → out:sold` | f3 |
+| The Galactic Reserve adds to the price | `collect` | `revenue:support → asset:cash` | f4 |
+| Post a buy order | `begin` | `asset:cash → asset:restricted` | f5 |
+| Buy order fills | `buy` | `asset:restricted → asset:stock`<br/>`in:bought → held:free` | f6 |
+| Better price, or order cancelled | `move` + `close` | `asset:restricted → asset:cash` | f7 to f8 |
+| Post a sell order | `begin` | `held:free → held:reserved` | f9 |
+| Sell order fills | `sell` | `revenue:goods → asset:cash`<br/>`asset:cash → expense:fee`<br/>`asset:stock → expense:goods`<br/>`held:reserved → out:sold` | f10 |
+| One call sells some and lists the rest | `sell` + `begin` | `revenue:goods → asset:cash`<br/>`asset:stock → expense:goods`<br/>`held:free → out:sold`<br/>`held:free → held:reserved` | f11 to f12 |
+| Own order filled by an own pilot | `move` + `spend` | `asset:cash → expense:fee`<br/>`held:reserved → held:free` | f13 to f14 |
+| Sell now, be paid later | `sell` + `collect` | `revenue:goods → asset:receivable`<br/>`asset:stock → expense:goods`<br/>`held:free → out:sold`<br/>`asset:receivable → asset:cash` | f15 to f16 |
+| Receive an advance, then finish the work | `collect` + `earn` | `liability:unearned → asset:cash`<br/>`revenue:service → liability:unearned` | f17 to f18 |
+| Barter | `buy` | `asset:stock → asset:stock`<br/>`held:free → out:sold`<br/>`in:bought → held:free` | f19 |
+| Sell intel, maps or advice | `earn` | `revenue:service → asset:cash` | f20 |
+| Sell to a member at cost in the company store. Outside the group it is a sale to a related party | `move` | `asset:stock → asset:stock`<br/>`held:free → held:free`<br/>`asset:cash → asset:cash` | f21 to f22 |
+| Sell and buy back from the same party. `of` names the sale. Only the difference stays | `sell` + `buy` | `revenue:goods → asset:cash`<br/>`asset:stock → expense:goods`<br/>`held:free → out:sold`<br/>`asset:cash → revenue:goods`<br/>`expense:goods → asset:stock`<br/>`out:sold → held:free`<br/>`asset:cash → expense:other` | round-trip to f24 |
+| Sale stock would bring less than it cost | `impair` | `asset:writedown → expense:impairment` | f25 |
+
+### Getting goods
+
+| What happened | Say | Moves | Ids |
+|---|---|---|---|
+| A trip starts and burns fuel | `begin` + `use` | `asset:stock → asset:wip`<br/>`held:free → out:used` | f26 to f27 |
+| Mined or hunted goods land | `yield` | `asset:wip → asset:stock`<br/>`in:mined → held:free` | f28 |
+| Loot or salvage lands | `yield` | `asset:wip → asset:stock`<br/>`in:looted → held:free`<br/>`in:salvaged → held:free` | f29 |
+| Sell a wreck to a yard, keep its modules. The wreck is stock for a moment, so its cost passes through the shelf | `begin` + `use` + `yield` + `sell` | `asset:stock → asset:wip`<br/>`held:free → out:used`<br/>`asset:wip → asset:stock`<br/>`in:salvaged → held:free`<br/>`revenue:goods → asset:cash`<br/>`asset:stock → expense:goods`<br/>`held:free → out:sold` | f30 to f33 |
+| A trip brings nothing | `begin` + `use` + `spend` + `close` | `asset:stock → asset:wip`<br/>`held:free → out:used`<br/>`asset:cash → asset:wip`<br/>`asset:wip → expense:fuel`<br/>`asset:wip → expense:supplies` | f34 to f37 |
+| Receive goods as a gift | `gain` | `in:given → held:free` | f38 |
+
+### Making
+
+| What happened | Say | Moves | Ids |
+|---|---|---|---|
+| Queue a job | `begin` | `asset:cash → asset:restricted`<br/>`held:free → held:reserved` | f39 |
+| A run starts | `use` + `spend` | `asset:stock → asset:wip`<br/>`asset:restricted → asset:wip`<br/>`liability:payable → asset:wip`<br/>`held:reserved → held:job` | f40 to f42 |
+| A run ends | `yield` | `asset:wip → asset:stock`<br/>`held:job → out:spent`<br/>`in:made → held:free` | f43 |
+| Cancel a job | `begin` + `spend` + `close` | `asset:cash → asset:restricted`<br/>`held:free → held:reserved`<br/>`asset:restricted → asset:wip`<br/>`asset:restricted → asset:cash`<br/>`asset:wip → expense:waste`<br/>`held:reserved → held:free` | f44 to f46 |
+| Facility stands idle | `spend` | `liability:payable → expense:idle` | f47 |
+| Recycle goods | `begin` + `yield` | `held:free → held:reserved`<br/>`asset:stock → asset:wip`<br/>`held:reserved → held:job`<br/>`asset:wip → asset:stock`<br/>`held:job → out:spent`<br/>`in:made → held:free` | f48 to f49 |
+| A machine converts goods without a record. From two counts and the recipe, so its basis is `estimated` | `begin` + `yield` | `held:free → held:reserved`<br/>`asset:stock → asset:wip`<br/>`held:reserved → held:job`<br/>`asset:wip → asset:stock`<br/>`held:job → out:spent`<br/>`in:made → held:free` | f50 to f51 |
+| A farm or herd cycle | `begin` + `yield` | `held:free → held:reserved`<br/>`asset:stock → asset:wip`<br/>`held:reserved → held:job`<br/>`asset:wip → asset:stock`<br/>`held:job → out:spent`<br/>`in:made → held:free` | f52 to f53 |
+| Unpack a fuel cell | `buy` + `begin` + `yield` | `held:free → held:reserved`<br/>`asset:stock → asset:wip`<br/>`held:reserved → held:job`<br/>`asset:wip → asset:stock`<br/>`held:job → out:spent`<br/>`in:made → held:free`<br/>`asset:cash → asset:stock`<br/>`in:bought → held:free` | f54 to f56 |
+
+### Moving and carrying
+
+| What happened | Say | Moves | Ids |
+|---|---|---|---|
+| Move goods between own places | `begin` + `use` + `yield` | `asset:stock → asset:stock`<br/>`asset:stock → asset:wip`<br/>`asset:wip → asset:stock`<br/>`held:free → held:transit`<br/>`held:transit → held:free`<br/>`held:free → out:used` | f57 to f59 |
+| Hand a package to an outside carrier | `begin` + `spend` | `asset:cash → asset:restricted`<br/>`asset:cash → asset:wip`<br/>`held:free → held:away` | f60 to f61 |
+| It arrives at an own place. The reward joins the fee in the lot first, then both go to the goods | `spend` + `yield` | `asset:restricted → asset:wip`<br/>`asset:wip → asset:stock`<br/>`held:away → held:free` | f62 to f63 |
+| It arrives at the buyer | `begin` + `spend` + `sell` + `close` | `asset:cash → asset:restricted`<br/>`asset:cash → asset:wip`<br/>`held:free → held:away`<br/>`revenue:goods → asset:receivable`<br/>`asset:stock → expense:goods`<br/>`asset:restricted → expense:freight`<br/>`asset:wip → expense:freight`<br/>`held:away → out:sold` | f64 to f68 |
+| It fails or comes back | `begin` + `spend` + `close` | `asset:cash → asset:restricted`<br/>`asset:cash → asset:wip`<br/>`held:free → held:away`<br/>`asset:restricted → asset:cash`<br/>`asset:wip → expense:freight`<br/>`held:away → held:free` | f69 to f71 |
+| Carry a package for others and deliver it | `begin` + `close` + `earn` | `custody:owner → held:custody`<br/>`held:custody → custody:owner`<br/>`revenue:service → asset:cash` | f72 to f74 |
+| Lose a package of others | `begin` + `lose` + `spend` + `close` | `custody:owner → held:custody`<br/>`held:custody → custody:owner`<br/>`liability:payable → expense:penalty` | f75 to f78 |
+| Deliver late | `spend` | `asset:cash → expense:penalty` | f79 |
+| A hired carrier loses your goods | `begin` + `lose` + `apply` + `close` | `held:free → held:away`<br/>`asset:stock → expense:loss`<br/>`held:away → out:lost`<br/>`revenue:recovery → asset:receivable` | f80 to f83 |
+| Passengers arrive | `earn` + `use` | `revenue:service → asset:cash`<br/>`asset:stock → expense:supplies`<br/>`held:free → out:used` | f84 to f85 |
+| A guest pays the station | `earn` + `use` | `revenue:service → asset:cash`<br/>`asset:stock → expense:supplies`<br/>`held:free → out:used` | f86 to f87 |
+| Outsiders pay market fees, tolls, repairs or rent at an own station | `earn` | `revenue:service → asset:cash` | f88 |
+| Outsiders buy fuel from the own tank | `sell` | `revenue:goods → asset:cash`<br/>`asset:stock → expense:goods`<br/>`held:free → out:sold` | f89 |
+
+### Ships, stations and facilities
+
+| What happened | Say | Moves | Ids |
+|---|---|---|---|
+| Buy a ship or facility | `buy` | `asset:cash → asset:plant`<br/>`in:bought → held:service` | f90 |
+| Commission a ship | `begin` + `spend` + `yield` | `asset:cash → asset:restricted`<br/>`asset:restricted → asset:plant`<br/>`in:made → held:service` | f91 to f93 |
+| Cancel a commission | `begin` + `spend` + `close` | `asset:cash → asset:restricted`<br/>`asset:restricted → asset:plant`<br/>`asset:restricted → asset:cash`<br/>`asset:plant → expense:waste` | f94 to f96 |
+| Found a station or outpost | `buy` + `begin` + `use` + `spend` + `yield` | `asset:cash → asset:plant`<br/>`asset:stock → asset:plant`<br/>`held:free → out:spent`<br/>`in:made → held:service`<br/>`asset:cash → asset:stock`<br/>`in:bought → held:free` | f97 to f101 |
+| Build or improve | `use` + `spend` | `asset:stock → asset:plant`<br/>`asset:cash → asset:plant`<br/>`held:free → out:spent` | f102 to f103 |
+| Fit a module. Taken off, it goes back | `move` | `asset:stock → asset:plant`<br/>`held:free → held:service`<br/>`asset:plant → asset:stock`<br/>`held:service → held:free` | f104 to f105 |
+| Repair, hire replacement crew | `spend` + `use` | `asset:cash → expense:upkeep`<br/>`asset:stock → expense:upkeep`<br/>`held:free → out:used` | f106 to f107 |
+| Station upkeep of a cycle | `use` | `asset:stock → expense:upkeep`<br/>`held:free → out:used` | f108 |
+| Rent of a finished cycle | `spend` + `pay` | `liability:payable → expense:upkeep`<br/>`asset:cash → liability:payable` | f109 to f110 |
+| Rent a facility out | `collect` + `earn` | `liability:unearned → asset:cash`<br/>`revenue:service → liability:unearned` | f111 to f112 |
+| Buy a berth or a permit with an end date | `begin` | `asset:cash → asset:right`<br/>`memo:contra → memo:life` | f113 |
+| Wear, by a rule others can check | `wear` | `asset:wear → expense:wear`<br/>`memo:life → memo:contra` | f114 |
+| Dismantle | `buy` + `yield` | `asset:cash → asset:plant`<br/>`in:bought → held:service`<br/>`asset:plant → asset:stock`<br/>`asset:plant → expense:impairment`<br/>`held:service → out:spent`<br/>`in:salvaged → held:free` | f115 to f116 |
+| Sell a ship or station | `sell` | `asset:plant → asset:cash`<br/>`revenue:gain → asset:cash`<br/>`held:service → out:sold` | f117 |
+| Buy a station with everything in it. One price shared by weights | `buy` | `asset:cash → asset:plant`<br/>`asset:cash → asset:stock`<br/>`in:bought → held:service`<br/>`in:bought → held:free` | f118 |
+| Deliver a captured ship | `begin` + `use` + `yield` | `asset:stock → asset:wip`<br/>`held:free → out:used`<br/>`asset:wip → asset:plant`<br/>`in:looted → held:service` | f119 to f121 |
+| Launch a drone or set a beacon | `begin` | `asset:stock → asset:plant`<br/>`held:free → held:service` | f122 |
+| Lay a mine, fire ammunition | `use` | `asset:stock → expense:supplies`<br/>`held:free → out:used` | f123 |
+| A store is confiscated or cannot be reached. Same cost, with someone else | `begin` | `held:free → held:away` | f124 |
+
+### Loss and rescue
+
+| What happened | Say | Moves | Ids |
+|---|---|---|---|
+| Lose a ship with its cargo | `move` + `lose` | `asset:plant → expense:loss`<br/>`asset:stock → expense:loss`<br/>`held:service → out:lost`<br/>`held:free → out:lost` | f125 to wreck |
+| Robbed, boarded, jettisoned, decayed, starved | `lose` | `asset:stock → expense:loss`<br/>`held:free → out:lost` | f127 |
+| Buy insurance | `begin` + `wear` | `asset:cash → asset:advance`<br/>`asset:advance → expense:premium`<br/>`memo:contra → memo:life`<br/>`memo:life → memo:contra` | f128 to f129 |
+| Insurance pays | `begin` + `collect` + `close` | `memo:contra → memo:claimed`<br/>`revenue:recovery → asset:cash` | f130 to f132 |
+| Get cargo back from an own wreck | `begin` + `use` + `gain` + `close` | `asset:stock → asset:wip`<br/>`held:free → out:used`<br/>`revenue:recovery → asset:stock`<br/>`in:salvaged → held:free`<br/>`asset:wip → expense:fuel` | f133 to f136 |
+| Wallet topped up after a loss, starter ship | `collect` + `gain` | `revenue:grant → asset:cash`<br/>`in:given → held:service` | f137 to f138 |
+
+### Missions
+
+| What happened | Say | Moves | Ids |
+|---|---|---|---|
+| Receive goods to carry or use | `begin` | `custody:owner → held:custody` | f139 |
+| Complete a mission | `begin` + `use` + `close` + `earn` + `yield` | `asset:stock → asset:wip`<br/>`held:free → out:used`<br/>`held:custody → custody:owner`<br/>`revenue:service → asset:cash`<br/>`in:given → held:free`<br/>`asset:wip → asset:stock`<br/>`asset:wip → expense:fuel` | f140 to f144 |
+| Lose what was handed out | `begin` + `lose` + `spend` | `custody:owner → held:custody`<br/>`held:custody → custody:owner`<br/>`liability:payable → expense:penalty` | f145 to f147 |
+| Work off a debt | `earn` | `revenue:service → liability:payable` | f148 |
+| Post a mission of the faction | `begin` | `asset:cash → asset:restricted`<br/>`held:free → held:reserved` | f149 |
+| Someone completes it. Inside the group it is an own transfer | `spend` + `use` + `close` | `asset:restricted → expense:labor`<br/>`asset:stock → expense:labor`<br/>`held:reserved → out:given` | f150 to f152 |
+| Rescue or be rescued by private agreement. Here as an agreed service | `earn` | `revenue:service → asset:cash` | f153 |
+
+### Authorities, treaties and war
+
+| What happened | Say | Moves | Ids |
+|---|---|---|---|
+| Tax builds up, is paid | `spend` + `pay` | `liability:tax → expense:tax`<br/>`asset:cash → liability:tax` | f154 to f155 |
+| Pay tax ahead, use it, get it back | `pay` + `spend` + `apply` + `collect` | `asset:cash → asset:advance`<br/>`asset:advance → liability:tax`<br/>`asset:advance → asset:cash`<br/>`liability:tax → expense:tax` | f156 to f159 |
+| Customs fine and seizure | `spend` + `lose` | `asset:cash → expense:penalty`<br/>`asset:stock → expense:loss`<br/>`held:free → out:lost` | f160 to f161 |
+| Bounty on an own pilot | `spend` + `pay` | `liability:payable → expense:penalty`<br/>`asset:cash → liability:payable` | f162 to f163 |
+| Collect a bounty on someone else | `earn` | `revenue:service → asset:cash` | f164 |
+| Fine another player. Only when it is paid | `collect` | `revenue:support → asset:cash` | f165 |
+| Apply for citizenship. Refused, `close` brings it back | `begin` + `spend` + `close` | `asset:cash → asset:restricted`<br/>`asset:restricted → expense:fee` | f166 to f168 |
+| Sign a treaty, pay tribute | `spend` | `asset:cash → expense:other` | f169 |
+| Receive tribute | `collect` | `revenue:support → asset:cash` | f170 |
+| A pilot declares war and pays the fee | `spend` | `asset:cash → expense:other`<br/>`equity:contributed → expense:other` | f171 to f172 |
+| Give to an empire or to station repairs | `spend` + `use` | `asset:cash → expense:aid`<br/>`asset:stock → expense:aid`<br/>`held:free → out:given` | f173 to f174 |
+
+### Money and people
+
+| What happened | Say | Moves | Ids |
+|---|---|---|---|
+| Owners or friends pay in | `collect` + `gain` | `equity:contributed → asset:cash`<br/>`equity:contributed → asset:stock`<br/>`in:given → held:free` | f175 to f176 |
+| Declare and pay a distribution | `apply` + `pay` | `liability:declared → equity:distributed`<br/>`asset:cash → liability:declared` | f177 to f178 |
+| Borrow, owe interest, repay | `collect` + `spend` + `pay` | `liability:borrowed → asset:cash`<br/>`liability:interest → expense:interest`<br/>`asset:cash → liability:borrowed`<br/>`asset:cash → liability:interest` | f179 to f181 |
+| Lend, earn interest, give up on it | `pay` + `earn` + `impair` | `asset:cash → asset:lent`<br/>`revenue:interest → asset:receivable`<br/>`asset:allowance → expense:credit` | f182 to f184 |
+| Hold a deposit | `collect` | `liability:deposit → asset:cash` | f185 |
+| Issue shares or notes | `collect` + `post` | `equity:contributed → asset:cash`<br/>`liability:borrowed → asset:cash`<br/>`holder:outstanding → holder:register` | f186 to f187 |
+| A borrower you guaranteed stops paying | `spend` + `pay` | `liability:provision → expense:credit`<br/>`asset:cash → liability:provision` | f188 to f189 |
+| Pay a pilot | `spend` + `pay` | `liability:payable → expense:labor`<br/>`asset:cash → liability:payable` | f190 to f191 |
+| Give a ship to a pilot. A related pilot gets a distribution, anyone else aid | `buy` + `close` | `asset:cash → asset:plant`<br/>`in:bought → held:service`<br/>`asset:plant → equity:distributed`<br/>`asset:plant → expense:aid`<br/>`held:service → out:given` | f192 to f194 |
+| Pilots inside refuel from the faction tank | `move` | `asset:stock → asset:stock`<br/>`held:free → held:free` | f195 |
+| Allies refuel for free | `use` | `asset:stock → expense:aid`<br/>`held:free → out:given` | f196 |
+| Refuel for free at an ally. The fuel is unpriced | `gain` | `in:given → held:free` | f197 |
+| A pilot works, travels, waits, is idle or offline | `work` | `time:available → time:work`<br/>`time:available → time:travel`<br/>`time:available → time:wait`<br/>`time:available → time:idle`<br/>`time:available → time:offline` | f198 |
+| Tokens and dollars are used | `work` | `operator:budget → operator:spent`<br/>`operator:budget → operator:imputed` | f199 |
+| A goal is reached. Without a record it is only claimed | `achieve` | `outcome:measured → outcome:achieved`<br/>`outcome:measured → outcome:claimed` | f200 to f201 |
+| A due date is agreed | `amend` | `memo:contra → memo:due` | f202 |
+| Work begins: a job, trip, shipment or order | `begin` + `close` | `memo:contra → memo:open`<br/>`memo:open → memo:contra` | f203 to f204 |
+| Promise to pay or to deliver | `begin` | `memo:contra → memo:committed`<br/>`memo:contra → memo:promised`<br/>`memo:contra → memo:exposed` | f205 |
+
+### Gaps and changes of the game
+
+| What happened | Say | Moves | Ids |
+|---|---|---|---|
+| A count is higher than the books | `gap` | `equity:unidentified → asset:cash`<br/>`in:found → held:free` | surplus to f207 |
+| A count is lower | `gap` | `asset:cash → equity:unidentified`<br/>`asset:stock → equity:unidentified`<br/>`held:free → out:missing` | shortfall to hole |
+| The cause is found. The real entry takes the place of the cash line, and `of` names the gap | `earn` | `revenue:service → equity:unidentified` | f210 |
+| Nobody finds the cause of a loss in time | `spend` + `lose` | `equity:unidentified → expense:shrinkage`<br/>`out:missing → out:lost` | f211 to f212 |
+| A count is taken. Here it agrees | `count` | `memo:contra → memo:counted` | f213 |
+| Nobody could count | `count` | `memo:contra → memo:unknown` | f214 |
+| A debt is forgiven | `apply` | `revenue:gain → liability:payable` | f215 |
+| The server says the result is uncertain. Say nothing until a record or a count settles it | nothing | none |  |
+| Reset, rollback, new version. `void` takes back what the server rolled back. A new epoch begins with `open` | `spend` + `void` | `asset:cash → expense:fee`<br/>`expense:fee → asset:cash` | undone to rolled-back |

@@ -1,0 +1,202 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "0",
+  "toMs": "864000000",
+  "knownByMs": "950400000"
+ },
+ "prior": null,
+ "pools": "place",
+ "materiality": "1000",
+ "purposes": [
+  {
+   "id": "trade",
+   "parent": null,
+   "title": "Trade",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "guest-water",
+   "parent": null,
+   "title": "Guest water",
+   "level": "standing",
+   "aim": "serve",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "mining",
+   "parent": null,
+   "title": "Mining",
+   "level": "standing",
+   "aim": "make",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "refining",
+   "parent": null,
+   "title": "Refining",
+   "level": "standing",
+   "aim": "make",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "haul",
+   "parent": null,
+   "title": "Haul",
+   "level": "standing",
+   "aim": "move",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "fleet",
+   "parent": null,
+   "title": "Fleet",
+   "level": "standing",
+   "aim": "build",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "search",
+   "parent": null,
+   "title": "Search",
+   "level": "standing",
+   "aim": "explore",
+   "goals": [],
+   "revisions": []
+  }
+ ],
+ "places": [
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "quarry",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  },
+  {
+   "id": "hold:pilot-1",
+   "parent": null,
+   "kind": "ship"
+  },
+  {
+   "id": "wallet:pilot-1",
+   "parent": null,
+   "kind": "account"
+  },
+  {
+   "id": "hold:pilot-2",
+   "parent": null,
+   "kind": "ship"
+  },
+  {
+   "id": "wallet:pilot-2",
+   "parent": null,
+   "kind": "account"
+  },
+  {
+   "id": "hold:pilot-3",
+   "parent": null,
+   "kind": "ship"
+  },
+  {
+   "id": "wallet:pilot-3",
+   "parent": null,
+   "kind": "account"
+  },
+  {
+   "id": "hold:pilot-4",
+   "parent": null,
+   "kind": "ship"
+  },
+  {
+   "id": "wallet:pilot-4",
+   "parent": null,
+   "kind": "account"
+  }
+ ],
+ "parties": [
+  {
+   "id": "pilot-1",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-2",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-3",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-4",
+   "kind": "member"
+  },
+  {
+   "id": "lantern",
+   "kind": "self"
+  },
+  {
+   "id": "pilot-5",
+   "kind": "related"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "bank",
+   "kind": "independent"
+  },
+  {
+   "id": "reserve",
+   "kind": "autonomous"
+  },
+  {
+   "id": "insurer",
+   "kind": "autonomous"
+  },
+  {
+   "id": "yard",
+   "kind": "autonomous"
+  },
+  {
+   "id": "empire",
+   "kind": "authority"
+  }
+ ],
+ "uses": [],
+ "quotes": [],
+ "baseline": null,
+ "public": null
+}
