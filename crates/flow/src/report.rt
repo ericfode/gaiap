@@ -26,9 +26,19 @@ pub struct Limits {
     pub edges: usize,
     pub origins: usize,
     pub ends: usize,
-    pub rows: usize,
+    pub rows: Option<usize>,
     pub findings: usize,
     pub apart: usize,
+}
+
+const ROWS: usize = 20;
+const LEAST_ROWS: usize = 5;
+const FEW_PURPOSES: usize = 100;
+
+impl Limits {
+    fn room(&self, purposes: usize) -> usize {
+        self.rows.unwrap_or((ROWS * FEW_PURPOSES / purposes.max(FEW_PURPOSES)).max(LEAST_ROWS))
+    }
 }
 
 pub fn period(scope: &Scope) -> J {
@@ -52,6 +62,7 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
     let graph = graph::build(scope, &sums, limits.edges);
     let (origins, count) = spending::list(scope, &rows, limits.origins, limits.ends);
     let registry = Registry::new(scope)?;
+    let room = limits.room(registry.rows.len());
     let opened = open::find(scope, &totals.roots, &sums);
     let all = purposes::gather(scope, &registry, &tanks, &sums, &rows, &books.shadows, &opened);
     let gaps = gaps::gather(scope, &registry, &totals.roots, &all, &opened.rows, &sums, &mut Prices::new(scope.policy));
@@ -78,10 +89,11 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
         ("pools", s(if scope.policy.pools == Pools::Entity { "entity" } else { "place" })),
         ("entries", big((scope.order.len() - scope.start + scope.corrections) as i128)), ("corrections", big(scope.corrections as i128)),
         ("undated", undated(scope)), ("nodes", graph.nodes), ("edges", graph.edges), ("sources", totals.list(Side::Source)), ("ends", totals.list(Side::End)),
-        ("origins", origins), ("purposes", acts::list(scope, &registry, &all, &gaps.gaps, &verdicts, &mandates, limits)), ("pilots", pilots::list(scope, &crew)),
-        ("cuts", cuts.list(scope, limits.rows)), ("findings", findings), ("attributed", attributed(scope, &all)),
+        ("origins", origins), ("purposes", acts::list(scope, &registry, &all, &gaps.gaps, &verdicts, &mandates, room, limits.ends)), ("pilots", pilots::list(scope, &crew, room)),
+        ("cuts", cuts.list(scope, limits.rows.unwrap_or(ROWS))), ("findings", findings), ("attributed", attributed(scope, &all)),
         ("checks", J::Arr(checks.iter().map(Check::row).collect())),
-        ("detail", obj([vec![("refs", limit(limits.refs))], graph.detail, vec![("origins", n(count as i128)), ("findings", n(found as i128))]].concat())),
+        ("detail", obj([vec![("refs", limit(limits.refs)), ("rows", limit(room)), ("ends", limit(limits.ends)), ("apart", limit(limits.apart))], graph.detail,
+            vec![("origins", n(count as i128)), ("findings", n(found as i128))]].concat())),
     ]);
     Ok(obj(out))
 }

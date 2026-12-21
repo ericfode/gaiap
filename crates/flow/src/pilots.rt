@@ -57,13 +57,16 @@ pub fn gather(scope: &Scope) -> BTreeMap<Sym, Pilot> {
     out
 }
 
-pub fn list(scope: &Scope, all: &BTreeMap<Sym, Pilot>) -> J {
+pub fn list(scope: &Scope, all: &BTreeMap<Sym, Pilot>, most: usize) -> J {
     let mut rows: Vec<(&str, &Pilot)> = all.iter().map(|(sym, pilot)| (scope.text(*sym), pilot)).collect();
     rows.sort_by(|a, b| a.0.cmp(b.0));
     let named = |amounts: &BTreeMap<Sym, i128>, key: &'static str| {
         let mut rows: Vec<(&str, i128)> = amounts.iter().filter(|r| *r.1 != 0).map(|(sym, amount)| (scope.text(*sym), *amount)).collect();
         rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-        J::Arr(rows.iter().map(|(text, amount)| obj(vec![(key, if text.is_empty() { J::Null } else { s(text) }), ("amount", big(*amount))])).collect())
+        let rest = rows.split_off(if key == "purpose" && rows.len() > most { most.saturating_sub(1) } else { rows.len() });
+        let mut out: Vec<J> = rows.iter().map(|(text, amount)| obj(vec![(key, if text.is_empty() { J::Null } else { s(text) }), ("amount", big(*amount))])).collect();
+        if !rest.is_empty() { out.push(obj(vec![(key, J::Null), ("amount", big(rest.iter().map(|row| row.1).sum())), ("merged", big(rest.len() as i128))])); }
+        J::Arr(out)
     };
     J::Arr(rows.iter().map(|(id, pilot)| {
         let mut row = vec![("pilot", s(id)), ("recordedMs", big(pilot.recorded)), ("idleMs", big(pilot.idle)), ("notRecordedMs", big(scope.length() as i128 - pilot.recorded)),

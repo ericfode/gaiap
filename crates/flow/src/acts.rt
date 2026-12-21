@@ -9,7 +9,6 @@ use crate::gaps::{self, Gap, Gaps};
 use crate::graph::paired;
 use crate::purposes::{Deed, Line, Purposes, Told, Whole};
 use crate::refs::{Refs, name, time, words};
-use crate::report::Limits;
 use crate::roles::{End, end};
 use crate::scope::{Kind, Registry, Scope, metric};
 use crate::shadows::{Carry, Landed};
@@ -217,8 +216,7 @@ fn cut(scope: &Scope, mut items: Vec<Item>, most: usize) -> Vec<J> {
     }).collect()
 }
 
-pub fn list(scope: &Scope, registry: &Registry, all: &Purposes, gaps: &[Gaps], verdicts: &[Verdict], mandates: &[Mandate], limits: &Limits) -> J {
-    let most = limits.rows;
+pub fn list(scope: &Scope, registry: &Registry, all: &Purposes, gaps: &[Gaps], verdicts: &[Verdict], mandates: &[Mandate], most: usize, ends: usize) -> J {
     let mut out = Vec::new();
     for at in 0..all.deeds.len() {
         let listed = registry.rows.get(at);
@@ -244,7 +242,7 @@ pub fn list(scope: &Scope, registry: &Registry, all: &Purposes, gaps: &[Gaps], v
         row.push(("made", J::Arr(cut(scope, made, most))));
         row.push(("moved", J::Arr(cut(scope, moved, most))));
         row.push(("waiting", waiting(scope, deed, most)));
-        row.push(("spent", obj(vec![("unit", s("cr")), ("amount", big(deed.put)), ("ends", spending::ways(scope, &deed.paths, limits.ends))])));
+        row.push(("spent", obj(vec![("unit", s("cr")), ("amount", big(deed.put)), ("ends", spending::ways(scope, &deed.paths, ends))])));
         for (key, items) in full(scope, deed) { row.push((key, J::Arr(cut(scope, items, most)))); }
         row.extend([("capital", big(own.capital)), ("holds", big(own.holds())), ("ownMs", big(own.own)), ("fullMs", big(own.full)), ("result", big(own.result()))]);
         row.push(("perHour", maybe(near(own.result().saturating_mul(HOUR), own.full))));

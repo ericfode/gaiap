@@ -18,7 +18,7 @@ fn count(text: &str) -> R<usize> {
 }
 
 pub fn read(args: &[String]) -> R<Options> {
-    let mut limits = Limits { refs: 8, edges: 4000, origins: 120, ends: 10, rows: 20, findings: 40, apart: 1000 };
+    let mut limits = Limits { refs: 8, edges: 4000, origins: 120, ends: 10, rows: None, findings: 40, apart: 1000 };
     let mut files = Vec::new();
     let mut ask = Ask::default();
     let mut asks = 0;
@@ -28,7 +28,7 @@ pub fn read(args: &[String]) -> R<Options> {
         at += 1;
         if !word.starts_with("--") { files.push(word.to_string()); continue; }
         if word == "--all" {
-            limits = Limits { refs: usize::MAX, edges: usize::MAX, origins: usize::MAX, ends: usize::MAX, rows: usize::MAX, findings: usize::MAX, apart: limits.apart };
+            limits = Limits { refs: usize::MAX, edges: usize::MAX, origins: usize::MAX, ends: usize::MAX, rows: Some(usize::MAX), findings: usize::MAX, apart: limits.apart };
             continue;
         }
         let value = || args.get(at).ok_or_else(|| format!("{word} needs a value"));
@@ -37,7 +37,7 @@ pub fn read(args: &[String]) -> R<Options> {
             "--edges" => limits.edges = count(value()?)?,
             "--origins" => limits.origins = count(value()?)?,
             "--ends" => limits.ends = count(value()?)?,
-            "--rows" => limits.rows = count(value()?)?,
+            "--rows" => limits.rows = Some(count(value()?)?),
             "--findings" => limits.findings = count(value()?)?,
             "--apart" => limits.apart = count(value()?)?,
             "--trace" => { ask.entry = Some(value()?.clone()); asks += 4; }

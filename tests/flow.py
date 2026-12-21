@@ -803,6 +803,24 @@ class Sizes(Case):
                 for side in ("in", "lost", "back", "into", "full", "unpriced"):
                     self.assertLessEqual(len([row for row in small[side] if row.get("nature") != "rest"]), int(most), (small["id"], side))
 
+    def crowd(self, orders):
+        books = Desk(1000)
+        for number in range(30):
+            books.buy(f"buy-{number:02}", 1, f"part-{number:02}", 1, number + 1)
+            books.sell(f"sell-{number:02}", 2, f"part-{number:02}", 1, number + 1, 2 * number + 2)
+            books.add(f"trip-{number:02}", 2 + number, "work", f"place=aurora purpose=order-{number:02} actor=pilot-1", f"ms {1000 + number} time:available > time:travel")
+        return self.files(books, policy([purpose("store", None, "earn"), *(purpose(f"order-{number:02}", None, "move") for number in range(orders - 1))]))
+
+    def test_many_purposes_share_the_room_and_every_list_ends_in_an_exact_rest(self):
+        for orders, options, most in ((100, (), 20), (125, (), 16), (250, (), 8), (900, (), 5), (900, ("--rows", "12"), 12), (900, ("--rows", "all"), 30)):
+            page = audit(json.loads(answer(*self.crowd(orders), *options)))
+            self.assertEqual((page["detail"]["rows"], page["detail"]["ends"], page["detail"]["apart"]), ("all" if options[1:] == ("all",) else str(most), "10", "1000"), orders)
+            [store], [pilot] = of(page["purposes"], id="store"), page["pilots"]
+            for rows, whole in ((of(store["in"], unit="cr"), 465), (of(store["back"], unit="cr"), 930), (pilot["purposes"], sum(range(1000, 1030)))):
+                self.assertEqual((len(rows), sum(int(row["amount"]) for row in rows)), (most, whole), orders)
+                self.assertEqual([int(row["merged"]) for row in rows if "merged" in row], [31 - most] if most < 30 else [], orders)
+            self.assertEqual([len(cut["rows"]) for cut in page["cuts"] if cut["by"] == "item"], [{12: 12, 30: 31}.get(most, 20)], orders)
+
     def test_a_merged_count_is_the_number_of_entries(self):
         for row in story("leaks", "--refs", "1")["ends"]:
             [same] = of(story("leaks", "--all")["ends"], unit=row["unit"], end=row["end"], line=row["line"])
