@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from RattleGenerated.Prelude use length, ℕ, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
+from RattleGenerated.Prelude use length, ℕ, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≡◌, ◌≤◌
 from Rattle.tally.crate.given use queues-fill-given, shares-portion-given, shares-split-given
 from Rattle.tally.specs.Lists use sum
 from Rattle.tally.specs.Queues use filled
@@ -12,7 +12,7 @@ shares-split = record {
   loop-weight = λ now. now.all + sum now.weight-iterator ≡ sum now.weights.now;
   loop-weight-2 = λ now.
       (now.parts ++ shares now.total now.all now.rest now.weight-iterator
-        ≡ shares now.total now.all 0 now.weights.now)
+        ≡ shares now.total now.all (now.all / 2) now.weights.now)
       × (now.rest < now.all)
       × (sum now.weight-iterator ≤ now.all);
 }

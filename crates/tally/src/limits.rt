@@ -3,8 +3,9 @@ use crate::shares::release;
 #[total]
 pub fn lower(cost: u64, net: u64) -> (u64, u64)
     ensures carried { result.0 ≡ min cost net }
+    ensures written { result.1 ≡ cost - net }
     ensures whole { result.0 + result.1 ≡ cost }
-    ensures needed { cost ≤ net → result.1 ≡ 0 }
+    ensures limited { result.1 ≤ cost }
 {
     if net < cost { (net, cost - net) } else { (cost, 0) }
 }
@@ -15,20 +16,6 @@ pub fn gap(books: u64, count: u64) -> (u64, u64)
     ensures single { (result.0 ≡ 0) ⊎ (result.1 ≡ 0) }
 {
     if books < count { (count - books, 0) } else { (0, books - count) }
-}
-
-#[total]
-pub fn revise(cost: u64, written: u64, net: u64) -> Option<(u64, u64)>
-    ensures refused { (result ≡ None) ↔ (cost < written) }
-    ensures level { specs.IfSome result λ step. written + step.0 + min cost net ≡ cost + step.1 }
-    ensures single { specs.IfSome result λ step. (step.0 ≡ 0) ⊎ (step.1 ≡ 0) }
-    ensures limited { specs.IfSome result λ step. step.1 ≤ written }
-{
-    if cost < written {
-        return None;
-    }
-    let (_, needed) = lower(cost, net);
-    Some(gap(written, needed))
 }
 
 #[total]

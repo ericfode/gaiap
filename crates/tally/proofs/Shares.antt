@@ -3,19 +3,24 @@ mod Shares ⦃this_target : ThisTarget⦄ where
 
 from Rattle.tally.crate.needs use
     shares-portion-loop-times-preserved-goal, shares-portion-overflow_add-parts-then-step-all-goal,
-    shares-split-at-returns-clause-aligned, shares-split-overflow_add-all-goal, shares-split-portion-part-requires-clause-fits-goal,
+    shares-release-returns-clause-fitting-goal, shares-split-at-returns-clause-aligned, shares-split-overflow_add-all-goal, shares-split-portion-part-requires-clause-fits-goal,
     shares-split-returns-clause-aligned-goal, shares-split-returns-clause-capped-goal,
     shares-split-returns-clause-conserved-goal, shares-split-returns-clause-idle-goal,
-    shares-split-returns-clause-near-goal
+    shares-split-returns-clause-near-goal, shares-split-returns-clause-running-goal
 from Rattle.tally.specs.Lists use sum
 from Rattle.tally.specs.Shares use shared
-from Rattle.tally.specs.Theorems.Splits use shared-sum, shares-capped, shares-idle, shares-length, shares-near
+from Rattle.tally.specs.Theorems.Releases use released-fitting
+from Rattle.tally.specs.Theorems.Splits use shared-running, shared-sum, shares-capped, shares-idle, shares-length, shares-near
 from Rattle.tally.specs.Theorems.Sums use sum-bounded
 from RattleGenerated.Prelude use inl, inr, length, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌, ◌≡◌
 from native.List use get_elem?
 from std.List use List, append-nil
 from std.Option use some
 from std.Path use ap, refl
+
+pub shares-release-returns-clause-fitting {𝓁} : shares-release-returns-clause-fitting-goal {𝓁}
+shares-release-returns-clause-fitting known small =
+    grind (released-fitting known.args.cost known.args.stock known.args.out grind grind small)
 
 sum-fits : (amounts : List ℕ) {space : ℕ}
     → 2 * length amounts < space
@@ -68,21 +73,20 @@ split-parts {𝓁} : (known : shares-split-at-returns-clause-aligned {𝓁})
 split-parts known = grind append-nil
 
 pub shares-split-returns-clause-aligned {𝓁} : shares-split-returns-clause-aligned-goal {𝓁}
-shares-split-returns-clause-aligned known =
-    rw (split-parts known) (shares-length known.args.total _ known.args.weights.now 0)
+shares-split-returns-clause-aligned known = rw (split-parts known) (shares-length known.args.total _ known.args.weights.now _)
+
+pub shares-split-returns-clause-running {𝓁} : shares-split-returns-clause-running-goal {𝓁}
+shares-split-returns-clause-running known count =
+    rw (split-parts known) (shared-running known.args.total known.args.weights.now count grind)
 
 pub shares-split-returns-clause-conserved {𝓁} : shares-split-returns-clause-conserved-goal {𝓁}
-shares-split-returns-clause-conserved known =
-    rw (split-parts known) (shared-sum known.args.total known.args.weights.now grind)
+shares-split-returns-clause-conserved known = rw (split-parts known) (shared-sum known.args.total known.args.weights.now grind)
 
 pub shares-split-returns-clause-idle {𝓁} : shares-split-returns-clause-idle-goal {𝓁}
-shares-split-returns-clause-idle known =
-    rw (split-parts known) (shares-idle known.args.total _ known.args.weights.now 0 grind)
+shares-split-returns-clause-idle known = rw (split-parts known) (shares-idle known.args.total _ known.args.weights.now _ grind)
 
 pub shares-split-returns-clause-near {𝓁} : shares-split-returns-clause-near-goal {𝓁}
-shares-split-returns-clause-near known =
-    rw (split-parts known) (shares-near known.args.total _ known.args.weights.now 0 grind)
+shares-split-returns-clause-near known = rw (split-parts known) (shares-near known.args.total _ known.args.weights.now _ grind)
 
 pub shares-split-returns-clause-capped {𝓁} : shares-split-returns-clause-capped-goal {𝓁}
-shares-split-returns-clause-capped known few =
-    rw (split-parts known) (shares-capped known.args.total _ known.args.weights.now 0 grind few)
+shares-split-returns-clause-capped known few = rw (split-parts known) (shares-capped known.args.total _ known.args.weights.now _ grind few)

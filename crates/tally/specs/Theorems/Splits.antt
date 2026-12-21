@@ -1,11 +1,11 @@
 from Rattle.tally.specs.Lists use Each, sum
-from Rattle.tally.specs.Shares use IsWithinOne, left_over, shared, shares
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
-from native.List use length
-from native.Nat use div-add-mod', div-eq_of_lt, div-lt_iff_lt-mul, mod-lt, mul-le-mul_right
+from Rattle.tally.specs.Shares use IsWithinOne, left_over, released, shared, shares
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from native.List use length, take
+from native.Nat use div-add-mod', div-eq_of_lt, div-lt_iff_lt-mul, mod-lt, mul-add-div_right, mul-le-mul_right
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 next : (total all rest weight : ℕ) → rest < all → (total * weight + rest) % all < all
 next total all rest weight small = mod-lt (total * weight + rest) omega
@@ -51,8 +51,25 @@ shares-capped total all (weight ∷ weights) rest small few =
     let short : total * weight + rest < suc weight * all = omega (mul-le-mul_right weight few) in
     (omega ((div-lt_iff_lt-mul omega).1 short), shares-capped total all weights _ (next total all rest weight small) few)
 
-same_quotient : (one other all left : ℕ) → left < all → one * all + left ≡ other * all → one ≡ other
-same_quotient one other all left small same =
+begun : (total all rest : ℕ) → rest < all → 0 ≡ (total * 0 + rest) / all
+begun total all rest small = let plain : total * 0 + rest ≡ rest = omega in sym (ap (λ n. n / all) plain ∙ div-eq_of_lt small)
+
+pub shares-running : (total all : ℕ) (weights : List ℕ) (rest count : ℕ)
+    → rest < all
+    → sum (take count (shares total all rest weights)) ≡ (total * sum (take count weights) + rest) / all
+shares-running total all weights rest zero small = begun total all rest small
+shares-running total all [] rest (suc count) small = begun total all rest small
+shares-running total all (weight ∷ weights) rest (suc count) small =
+    let part = (total * weight + rest) / all in
+    let left = (total * weight + rest) % all in
+    let same : part * all + (total * sum (take count weights) + left) ≡ total * (weight + sum (take count weights)) + rest =
+      omega (div-add-mod' (total * weight + rest) all) in
+    ap (λ n. part + n) (shares-running total all weights left count (next total all rest weight small))
+    ∙ sym (mul-add-div_right omega part (total * sum (take count weights) + left))
+    ∙ ap (λ n. n / all) same
+
+same_quotient : (one other all left rest : ℕ) → left < all → rest < all → one * all + left ≡ other * all + rest → one ≡ other
+same_quotient one other all left rest small little same =
     let cases : (suc one ≤ other) ⊎ (one ≡ other) ⊎ (suc other ≤ one) = omega in
     elim cases [
       | inl below ↦ absurd (omega (mul-le-mul_right all below))
@@ -62,6 +79,28 @@ same_quotient one other all left small same =
 
 pub shared-sum : (total : ℕ) (weights : List ℕ) → 0 < sum weights → sum (shared total weights) ≡ total
 shared-sum total weights some =
-    same_quotient _ total (sum weights) (left_over total (sum weights) 0 weights)
-      (left_over-small total (sum weights) weights 0 some)
-      (omega (shares-sum total (sum weights) weights 0))
+    same_quotient _ total (sum weights) (left_over total (sum weights) (sum weights / 2) weights) (sum weights / 2)
+      (left_over-small total (sum weights) weights (sum weights / 2) omega)
+      omega
+      (shares-sum total (sum weights) weights (sum weights / 2))
+
+pub shared-running : (total : ℕ) (weights : List ℕ) (count : ℕ)
+    → 0 < sum weights
+    → sum (take count (shared total weights)) ≡ released total (sum weights) (sum (take count weights))
+shared-running total weights count some =
+    let turned : total * sum (take count weights) + sum weights / 2 ≡ sum weights / 2 + sum (take count weights) * total = omega in
+    shares-running total (sum weights) weights (sum weights / 2) count omega ∙ ap (λ n. n / sum weights) turned
+
+both-same : {one other left right : ℕ} → one ≡ left → other ≡ right → (one ∷ other ∷ []) ≡ (left ∷ right ∷ [])
+both-same same alike = rw (same, alike) refl
+
+pub shared-released : (cost stock out : ℕ)
+    → 0 < stock
+    → out ≤ stock
+    → shared cost (out ∷ (stock - out) ∷ []) ≡ (released cost stock out ∷ (cost - released cost stock out) ∷ [])
+shared-released cost stock out some within =
+    let all : out + (stock - out + 0) ≡ stock = omega in
+    let plain : out + 0 ≡ out = omega in
+    let first = rw (all, plain) at (shared-running cost (out ∷ (stock - out) ∷ []) 1 omega) in
+    let both = rw all at (shared-sum cost (out ∷ (stock - out) ∷ []) omega) in
+    rw all (both-same (omega first) (omega (first, both)))

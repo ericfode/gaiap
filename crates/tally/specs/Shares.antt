@@ -22,4 +22,4 @@ left_over _ _ rest [] = rest
 left_over total all rest (weight ∷ weights) = left_over total all ((total * weight + rest) % all) weights
 
 abbrev pub shared : (total : ℕ) → List ℕ → List ℕ
-shared total weights = shares total (sum weights) 0 weights
+shared total weights = shares total (sum weights) (sum weights / 2) weights

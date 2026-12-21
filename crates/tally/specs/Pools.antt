@@ -1,0 +1,39 @@
+from Rattle.tally.specs.Shares use released
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+pub record Pool : Type 0 where
+  pub cost : ℕ
+  pub stock : ℕ
+
+pub data Step : Type 0 where
+  receive : (cost stock : ℕ) → Step
+  issue : (out : ℕ) → Step
+
+abbrev pub stepped : Pool → Step → Pool
+stepped pool (receive cost stock) = record { cost = pool.cost + cost; stock = pool.stock + stock }
+stepped pool (issue out) =
+    record { cost = pool.cost - released pool.cost pool.stock out; stock = pool.stock - out }
+
+abbrev pub Allowed : Pool → Step → Type 0
+Allowed pool (receive cost stock) = pool.stock + stock ≡ 0 → pool.cost + cost ≡ 0
+Allowed pool (issue out) = (0 < pool.stock) × (out ≤ pool.stock)
+
+abbrev pub Runs : Pool → List Step → Type 0
+Runs _ [] = Unit
+Runs pool (step ∷ steps) = Allowed pool step × Runs (stepped pool step) steps
+
+abbrev pub final : Pool → List Step → Pool
+final pool [] = pool
+final pool (step ∷ steps) = final (stepped pool step) steps
+
+abbrev pub received : List Step → ℕ
+received [] = 0
+received (receive cost _ ∷ steps) = cost + received steps
+received (issue _ ∷ steps) = received steps
+
+abbrev pub issued : Pool → List Step → ℕ
+issued _ [] = 0
+issued pool (receive cost stock ∷ steps) = issued (stepped pool (receive cost stock)) steps
+issued pool (issue out ∷ steps) = released pool.cost pool.stock out + issued (stepped pool (issue out)) steps
