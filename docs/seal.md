@@ -64,9 +64,9 @@ A seal stands on two trees. Every entry is a leaf of the first. Both ends of eve
 
 ```mermaid
 flowchart TB
-  N["<b>seal number</b><br/>SHA-256 of the lines below it"]:::open
-  N --- H["entity, period, cutoff<br/>12 entries, 50 postings, 3 units"]:::open
-  N --- J["<b>journal tree</b><br/>entries in the order they became known"]:::open
+  N["<b>seal number</b><br/>SHA-256 of what is below"]:::open
+  N --- H["entity, period, cutoff<br/>12 entries, 50 postings,<br/>3 units"]:::open
+  N --- J["<b>journal tree</b><br/>entries in the order<br/>they became known"]:::open
   N --- B["<b>books tree</b><br/>five sums at every node"]:::open
   N --- T["hash of the statement<br/>hash of the chart<br/>number of the last seal"]:::open
   J --- I["entry<br/>paid-1"]:::part
@@ -145,7 +145,7 @@ flowchart TB
   J --- C["sell-1<br/>fix-1"]:::part
   J --- D["deliver-1"]:::part
   J --- E["paid-1"]:::part
-  J --- F["5 others<br/>only how many moves they have"]:::shut
+  J --- F["5 others<br/>only the number of moves"]:::shut
   C --- C1["10 plate for 15,000<br/>at Aurora, fill-21, time"]:::open
   C --- C2["2 fees, cost of the goods<br/>pilot, purpose"]:::shut
   classDef open fill:#d9f2e0,stroke:#2f7d4f,color:#12331f
@@ -177,9 +177,9 @@ flowchart TB
   J["12 entries of Lantern"]:::open
   J --- A["ship-1"]:::part
   J --- D["deliver-1"]:::part
-  J --- F["10 others<br/>only how many moves they have"]:::shut
+  J --- F["10 others<br/>only the number of moves"]:::shut
   A --- A1["20 plate handed over<br/>ship-7, Aurora, time"]:::open
-  D --- D1["800 freight paid<br/>20 plate went to Vega at Borealis"]:::open
+  D --- D1["800 freight paid<br/>20 plate went to Vega<br/>at Borealis"]:::open
   D --- D2["price and cost of the goods"]:::shut
   classDef open fill:#d9f2e0,stroke:#2f7d4f,color:#12331f
   classDef part fill:#fdf0cc,stroke:#a67c13,color:#3d2d05
@@ -199,11 +199,11 @@ gaiap seal --check lender-sees.json --seal seal.json
 flowchart TB
   B["books tree"]:::open
   B --- C["cr"]:::open
-  B --- U["2 other units<br/>14 postings"]:::shut
+  B ---- U["2 other units<br/>14 postings"]:::shut
   C --- L1["asset/cash"]:::open
   C --- L2["asset/loans"]:::open
-  C --- L3["12 other lines in 3 groups<br/>with the sums of each group"]:::shut
-  L1 --- E1["treasury<br/>130,000 + 47,000 − 1,120 = 175,880"]:::open
+  C --- L3["12 other lines in 3 groups<br/>with the sums of each"]:::shut
+  L1 --- E1["treasury<br/>130,000 + 47,000 − 1,120<br/>= 175,880"]:::open
   L2 --- E2["loan-1 to Vega<br/>50,000"]:::open
   E1 --- X1["8 postings"]:::shut
   E2 --- X2["1 posting"]:::shut
@@ -256,10 +256,10 @@ gaiap seal --draw seal.json --since week-1.seal.json --share 1/4 --confidence 4/
 
 ```mermaid
 flowchart LR
-  E["<b>a drawn entry, in full</b><br/>deliver-1, move 0<br/>32,000 from revenue:goods to asset:receivable"]:::open
+  E["<b>a drawn entry, in full</b><br/>deliver-1, move 0<br/>32,000<br/>from revenue:goods<br/>to asset:receivable"]:::open
   J["journal tree<br/>place 5, counted from 0"]:::open --- E
-  E --> F["books tree, revenue/sales<br/>32,000 out"]:::open
-  E --> T["books tree, asset/receivables<br/>32,000 in"]:::open
+  E --> F["books tree<br/>revenue/sales<br/>32,000 out"]:::open
+  E --> T["books tree<br/>asset/receivables<br/>32,000 in"]:::open
   classDef open fill:#d9f2e0,stroke:#2f7d4f,color:#12331f
 ```
 
@@ -283,10 +283,10 @@ An entry and its corrections are always shown together.
 flowchart TB
   A["Lantern's file for Vega"] --> P
   B["Vega's file for Lantern"] --> P
-  P["<b>1. Join</b><br/>an entry and its corrections,<br/>entries with a shared reference"] --> Q
-  Q["<b>2. Pair the rest</b><br/>same goods the other way round, places that fit,<br/>times within one tick, nearest first"] --> C
-  C["<b>3. Compare</b><br/>goods, custody, money and claims, each way, then the time"] --> V1["agrees"]:::open
-  C --> V2["differs<br/>in a named field, by this much"]:::bad
+  P["<b>1. Join</b><br/>an entry and its corrections,<br/>entries that share<br/>a reference"] --> Q
+  Q["<b>2. Pair the rest</b><br/>same goods the other way,<br/>places that fit, times within<br/>one tick, nearest first"] --> C
+  C["<b>3. Compare</b><br/>goods, custody, money<br/>and claims, each way,<br/>then the time"] --> V1["agrees"]:::open
+  C --> V2["differs<br/>in this field, by this much"]:::bad
   C --> V3["missing<br/>on one side"]:::bad
   C --> V4["not-shown<br/>one side keeps it back"]:::shut
   classDef open fill:#d9f2e0,stroke:#2f7d4f,color:#12331f
@@ -630,8 +630,8 @@ One more theorem, `posting_stands` in [Whole.antt](../crates/digest/proofs/Whole
 
 ```mermaid
 flowchart LR
-  A["The checks accept a unit, a line in it,<br/>a balance in that, a posting in that.<br/>Each root is the one named above it."]:::open --> B["The posting stands in the sealed book<br/>in this balance, line and unit"]:::open
-  A --> C["The five sums of the line are the sums<br/>over all postings of that line"]:::open
+  A["The checks accept a unit,<br/>a line in it, a balance in that<br/>and a posting in that.<br/>Each root is the one<br/>named above it."]:::open --> B["The posting stands<br/>in the sealed book, in this<br/>balance, line and unit"]:::open
+  A --> C["The five sums of the line<br/>are the sums over all<br/>postings of that line"]:::open
   classDef open fill:#d9f2e0,stroke:#2f7d4f,color:#12331f
 ```
 

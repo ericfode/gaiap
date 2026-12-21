@@ -1260,7 +1260,8 @@ class Guide(Case):
                 *(f"{int(seal['entries']) - len(read(name)['journal']['entries'])} others<br/>" for name in ("vega-sees.json", "kestrel-sees.json")),
                 f"{whole['journal']['entries'][0]['at']}: paid-1", f"the file brings {('no', 'one', 'two', 'three', 'four', 'five')[len(whole['journal']['shut'])]} grey nodes",
                 f"{many(read('week-1.seal.json')['entries'], 'entry')}", f"{int(seal['entries']) - int(read('week-1.seal.json')['entries'])} entries that became known later"]
-        self.assertEqual([text for text in told if text not in GUIDE.read_text()], [])
+        flat = lambda text: text.replace("<br/>", " ")
+        self.assertEqual([text for text in told if flat(text) not in flat(GUIDE.read_text())], [])
 
     def test_texts(self):
         blocks = re.findall(r"```text\n(.*?)```", GUIDE.read_text(), re.S)
