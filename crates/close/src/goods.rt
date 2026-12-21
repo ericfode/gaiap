@@ -12,6 +12,7 @@ use crate::values::share;
 use crate::view::View;
 
 pub const SERVICE: &str = "held:service";
+pub const FREE: &str = "held:free";
 pub const LEFT: [&str; 4] = ["out:sold", "out:used", "out:lost", "out:given"];
 
 pub struct Roll {
@@ -46,7 +47,9 @@ pub struct Cost {
 pub struct Figures {
     pub closing: i128,
     pub service: i128,
+    pub aside: i128,
     pub cost: i128,
+    pub aside_cost: i128,
     pub sold: i128,
     pub earned: i128,
     pub released: i128,
@@ -194,7 +197,7 @@ impl<'a> Goods<'a> {
                 ("opening", big(pile.units.opening)), ("in", pile.units.named(Element::In)), ("out", pile.units.named(Element::Out)),
                 ("moved", big(pile.units.moved)), ("closing", big(pile.units.closing)), ("states", pile.units.named(Element::Held)), ("lowest", pile.low.show())];
             row.extend(counts.brief(f, pile.name, pile.place));
-            row.extend([("cost", big(pile.cost.closing)), ("value", pile.cost.show()), ("earned", big(figures.earned)), ("released", big(figures.released)),
+            row.extend([("aside", figures.apart()), ("cost", big(pile.cost.closing)), ("value", pile.cost.show()), ("earned", big(figures.earned)), ("released", big(figures.released)),
                 ("unpriced", big(figures.unpriced)), ("unpricedOut", big(pile.bare)), ("prior", prior)]);
             row.extend(pile.amount.show(f));
             rows.push(obj(row));
@@ -261,16 +264,19 @@ impl Cost {
 }
 
 impl Figures {
-    fn new() -> Figures { Figures { closing: 0, service: 0, cost: 0, sold: 0, earned: 0, released: 0, unpriced: 0 } }
+    fn new() -> Figures { Figures { closing: 0, service: 0, aside: 0, cost: 0, aside_cost: 0, sold: 0, earned: 0, released: 0, unpriced: 0 } }
 
     fn add(&mut self, f: &Frame, view: &View, cell: usize) {
         let class = f.class(cell);
-        if stock(f, cell) { self.cost += view.closing(cell); }
+        if stock(f, cell) {
+            self.cost += view.closing(cell);
+            if !f.cell(cell).at.lot.is_none() { self.aside_cost += view.closing(cell); }
+        }
         match (class.element, blank(f, cell)) {
             (Element::Held, true) => self.unpriced += view.closing(cell),
             (Element::Held, false) => {
                 self.closing += view.closing(cell);
-                if class.code == SERVICE { self.service += view.closing(cell); }
+                match class.code { SERVICE => self.service += view.closing(cell), FREE => {} _ => self.aside += view.closing(cell) }
             }
             _ => {}
         }
@@ -283,11 +289,13 @@ impl Figures {
     }
 
     fn show(&self) -> J {
-        obj(vec![("closing", big(self.closing)), ("service", big(self.service)), ("cost", big(self.cost)), ("sold", big(self.sold)),
+        obj(vec![("closing", big(self.closing)), ("service", big(self.service)), ("aside", self.apart()), ("cost", big(self.cost)), ("sold", big(self.sold)),
             ("earned", big(self.earned)), ("released", big(self.released)), ("unpriced", big(self.unpriced))])
     }
 
-    fn blank(&self) -> bool { self.sold == 0 && self.earned == 0 && self.released == 0 && self.unpriced == 0 }
+    fn apart(&self) -> J { obj(vec![("units", big(self.aside)), ("cost", big(self.aside_cost))]) }
+
+    fn blank(&self) -> bool { self.sold == 0 && self.earned == 0 && self.released == 0 && self.unpriced == 0 && self.aside == 0 && self.aside_cost == 0 }
 }
 
 pub fn custody(f: &Frame, view: &View) -> Vec<J> {

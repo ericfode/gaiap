@@ -1,0 +1,26 @@
+{
+ "from": "week-1",
+ "to": "week-2",
+ "values": {
+  "measures/sales/from": "11800",
+  "measures/sales/to": "14700",
+  "measures/sales/parts/altered/amount": "0",
+  "measures/sales/parts/restated/amount": "200",
+  "measures/sales/parts/method/amount": "0",
+  "measures/sales/parts/started/amount": "0",
+  "measures/sales/parts/stopped/amount": "0",
+  "measures/sales/parts/quantity/amount": "2400",
+  "measures/sales/parts/place/amount": "-1200",
+  "measures/sales/parts/price/amount": "1500",
+  "measures/net-result/parts/altered/amount": "0",
+  "measures/net-result/parts/restated/amount": "200",
+  "measures/net-result/parts/method/amount": "0",
+  "measures/net-result/parts/started/amount": "0",
+  "measures/net-result/parts/stopped/amount": "0",
+  "measures/net-result/parts/quantity/amount": "2000",
+  "measures/net-result/parts/mix/amount": "0",
+  "measures/net-result/parts/place/amount": "-1200",
+  "measures/net-result/parts/price/amount": "1500",
+  "measures/net-result/parts/cost/amount": "0"
+ }
+}

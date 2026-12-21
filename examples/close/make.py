@@ -343,7 +343,220 @@ def two_weeks():
         "notes/correction|expense|fees|-/amount": 100, "notes/correction|expense|depreciation|-/amount": 200,
         "notes/correction|expense|depreciation|-/method": 200, "notes/correction|expense|fees|-/method": 0,
         "notes/correction|equity|result|-/amount": -300, "notes/correction|equity|result|-/method": -200}
-    return [("week-1", books, first, one), ("week-2", books, second, two)]
+    change = {
+        "relation": "next", "measures/sales/change": 12800, "measures/net-result/change": 5000, "measures/stock/change": 100,
+        "measures/cash/change": 24000, "measures/net-assets/change": 22700, "checks/parts-sum-to-change/holds": True, "checks/history-unaltered/holds": True,
+        **parts("sales", altered=0, restated=0, method=0, started=7000, stopped=0, quantity=3333, place=2667, price=-200),
+        **parts("net-result", altered=0, restated=-100, method=-200, started=5000, stopped=0, quantity=1629, mix=-1296, place=2667, price=-200, cost=-1100,
+                **{"other:fees": 100, "other:fuel": -1500}),
+        **parts("stock", altered=0, restated=0, method=0, started=2000, stopped=0, quantity=-4000, place=0, cost=2100),
+        **parts("cash", altered=0, restated=-100, method=0, operating=24100, investing=0, financing=0, unidentified=0, **{"brought-in": 0}),
+        **parts("net-assets", altered=0, restated=-100, method=-200, result=23000, contributed=0, distributed=0, unidentified=0, **{"brought-in": 0}),
+        "margin/water/from": 10000, "margin/water/to": 14400, "margin/water/quantity": 3333, "margin/water/place": 2667, "margin/water/price": -800,
+        "margin/water/cost": -800, "margin/plate/quantity": -3000, "margin/plate/price": 600, "margin/plate/cost": -300, "margin/relic/started": 5000,
+        "sales/water/quantity": 8333, "sales/plate/quantity": -5000, "stock/water/quantity": -10000, "stock/water/cost": 1200, "stock/plate/quantity": 6000,
+        "stock/plate/cost": 900, "lines/performance|depreciation/method": 200, "lines/performance|fees/restated": 100}
+    return [("week-1", books, first, one), ("week-2", books, second, two), ("compare", ("week-1", "week-2"), None, change)]
+
+
+def parts(measure, **amounts):
+    return {f"measures/{measure}/parts/{name}/amount": amount for name, amount in amounts.items()}
+
+
+@case
+def better_week():
+    def sale(key, day, place, units, price):
+        return entry(key, "sell", day * DAY, [
+            mv(units * price, "cr", "revenue:goods item=water", "asset:cash place=treasury"),
+            mv(units * 100, "cr", "asset:stock item=water", "expense:goods item=water", "allocated"),
+            mv(units, "item:water", "held:free", "out:sold")], place=place, party="guests")
+
+    books = [
+        entry("open", "open", 0, cash(5000) + stock("water", 30, 3000, "aurora") + stock("water", 20, 2000, "borealis")),
+        sale("w1-aurora", 1, "aurora", 10, 500), sale("w1-borealis", 2, "borealis", 10, 680),
+        entry("w1-rest", "sell", 2 * DAY, [mv(200, "cr", "revenue:goods item=water", "asset:cash place=treasury")], known=8 * DAY, place="borealis", party="guests"),
+        sale("w2-aurora", 9, "aurora", 18, 550), sale("w2-borealis", 10, "borealis", 6, 800)]
+    first = policy(7 * DAY, places=PLACES, parties=PARTIES)
+    second = policy(14 * DAY, start=7 * DAY, places=PLACES, parties=PARTIES, prior=first["period"])
+    one = {"performance/sales/amount": 11800, "result/net": 9800, "position/cash/closing": 16800}
+    two = {"performance/sales/amount": 14700, "performance/sales/prior/then": 11800, "performance/sales/prior/now": 12000, "result/net": 12300,
+           "equity/corrections/amount": 200, "position/cash/opening": 17000, "position/cash/closing": 31700}
+    change = {
+        "measures/sales/from": 11800, "measures/sales/to": 14700,
+        **parts("sales", altered=0, restated=200, method=0, started=0, stopped=0, quantity=2400, place=-1200, price=1500),
+        **parts("net-result", altered=0, restated=200, method=0, started=0, stopped=0, quantity=2000, mix=0, place=-1200, price=1500, cost=0)}
+    return [("week-1", books, first, one), ("week-2", books, second, two), ("compare", ("week-1", "week-2"), None, change)]
+
+
+@case
+def month():
+    def simple(key, kind, day, amount, source, target, **dims):
+        return entry(key, kind, day * DAY, [mv(amount, "cr", source, target)], **{"place": "aurora", **dims})
+
+    purse, grant, fuel = "asset:cash place=treasury", "revenue:grant", "expense:fuel lot=ship:lamp-1"
+    books = [
+        entry("open", "open", 0, cash(20000)),
+        simple("grant-1", "grant", 3, 1000, grant, purse, party="vega"), simple("fuel-1", "burn", 4, 500, purse, fuel),
+        simple("theft-2", "lose", 10, 300, purse, "expense:loss"),
+        simple("grant-3", "grant", 17, 1000, grant, purse, party="vega"), simple("fuel-3", "burn", 18, 700, purse, fuel),
+        simple("order-4", "order", 22, 15000, purse, "asset:advance", lot="order-1", party="kestrel"), simple("fuel-4", "burn", 23, 800, purse, fuel),
+        simple("grant-4", "grant", 24, 1000, grant, purse, party="vega"),
+        simple("back-4", "cancel", 25, 15000, "asset:advance", purse, lot="order-1", party="kestrel"),
+        simple("visit-4", "serve", 26, 6000, "revenue:service", purse, party="guests"), count("count-cash", 28, 26700, "cr", "treasury")]
+    rules = policy(28 * DAY, start=21 * DAY, materiality="200", places=PLACES, parties=PARTIES)
+    expect = {
+        "status": "closed",
+        "performance/grants/repeats": True, "performance/grants/repeatsBy": "history", "performance/grants/before/0": 1000, "performance/grants/before/1": 0,
+        "performance/grants/before/2": 1000, "performance/services/repeats": False, "performance/services/before/2": 0, "performance/fuel/repeats": True,
+        "performance/fuel/before/0": 500, "performance/fuel/before/2": 700, "performance/casualties/amount": None,
+        "result/net": 6200, "result/repeatable": 200, "result/once": 6000, "verdicts/repeats/value": 200, "verdicts/repeats/answer": "yes",
+        "position/cash/opening": 20500, "position/cash/closing": 26700, "liquidity/lowest/amount": 4700, "liquidity/lowest/atMs": 23 * DAY,
+        "funds/free|treasury|-/lowest/amount": 4700, "cash/operating|advances/amount": 0, "cash/operating|advances/in": 15000, "cash/operating|advances/out": 15000}
+    return [("", books, rules, expect)]
+
+
+@case
+def mixed_parcel():
+    books = [
+        entry("open", "open", 0, cash(10000)),
+        entry("buy", "buy", DAY, [mv(2000, "cr", "asset:cash place=treasury", "asset:stock item=relic"), mv(10, "item:relic", "in:bought", "held:free")],
+              place="aurora", party="vega"),
+        entry("salvage", "salvage", 2 * DAY, [mv(5, "item:relic", "in:salvaged", "held:free"), mv(5, "unpriced:relic", "in:salvaged", "held:free")],
+              place="aurora", actor="pilot-1"),
+        entry("sell", "sell", 3 * DAY, [
+            mv(900, "cr", "revenue:goods item=relic", "asset:cash place=treasury"), mv(400, "cr", "asset:stock item=relic", "expense:goods item=relic", "allocated"),
+            mv(3, "item:relic", "held:free", "out:sold"), mv(1, "unpriced:relic", "held:free", "out:sold")], place="aurora", party="vega"),
+        count("count-cash", 4, 8900, "cr", "treasury"), count("count-relic", 4, 12, "item:relic", "aurora")]
+    rules = policy(4 * DAY, materiality="1000", places=PLACES, parties=PARTIES, uses=[{"item": "relic", "place": None, "designation": "sale"}],
+                   quotes=[quote("relic", "aurora", "ask", 250, 9, 4), quote("relic", "aurora", "bid", 300, 20, 4)])
+    expect = {
+        "status": "closed", "result/net": 500,
+        "resources/relic|aurora/in/bought": 10, "resources/relic|aurora/in/salvaged": 5, "resources/relic|aurora/out/sold": 3, "resources/relic|aurora/closing": 12,
+        "resources/relic|aurora/cost": 1600, "resources/relic|aurora/released": 400, "resources/relic|aurora/unpriced": 4, "resources/relic|aurora/unpricedOut": 1,
+        "doubts/unpriced-cost|aurora|relic|-|-/amount": 1, "doubts/unpriced-cost|aurora|relic|-|-/worth": 250, "doubts/unpriced-cost|aurora|relic|-|-/material": False,
+        "verdicts/earned/low": 250, "verdicts/earned/high": 500, "notes/unpriced|held|-|relic/amount": 4, "notes/unpriced|held|-|relic/of": 12,
+        "notes/unpriced|used|-|relic/amount": 1, "values/relic/covered": 12, "values/relic/impairment": 0, "values/relic/proceeds": 3600}
+    return [("", books, rules, expect)]
+
+
+@case
+def one_pool():
+    books = [
+        entry("open", "open", 0, cash(1000) + [mv(6000, "cr", "equity:opening", "asset:stock item=plate"),
+              mv(10, "item:plate", "in:opening place=aurora", "held:free place=aurora"), mv(30, "item:plate", "in:opening place=borealis", "held:free place=borealis")]),
+        count("count-cash", 2, 1000, "cr", "treasury"), count("count-plate", 2, 30, "item:plate", "borealis")]
+    rules = policy(2 * DAY, pools="entity", materiality="5000", places=PLACES,
+                   uses=[{"item": "plate", "place": "aurora", "designation": "supply"}, {"item": "plate", "place": None, "designation": "sale"}],
+                   quotes=[quote("plate", "borealis", "bid", 140, 20, 2)])
+    expect = {
+        "status": "provisional",
+        "resources/plate|aurora/closing": 10, "resources/plate|aurora/cost": 0, "resources/plate|aurora/unpriced": 0, "resources/plate|-/cost": 6000, "resources/plate|-/closing": 0,
+        "values/plate/units": 40, "values/plate/cost": 6000, "values/plate/forSale": 30, "values/plate/forSaleCost": 4500, "values/plate/covered": 20,
+        "values/plate/untested": 10, "values/plate/impairment": 200, "doubts/uncounted|aurora|plate/amount": 10, "doubts/uncounted|aurora|plate/worth": 1500,
+        "doubts/uncounted|aurora|plate/why": "turns", "verdicts/earned/value": 0, "verdicts/earned/low": -1700, "verdicts/in-stock:plate:aurora/atLow": "no"}
+    return [("", books, rules, expect)]
+
+
+@case
+def promises():
+    purse = "asset:cash place=treasury"
+    books = [
+        entry("open", "open", 0, cash(50000)),
+        entry("lend", "lend", DAY, [mv(8000, "cr", purse, "asset:lent"), mv(9 * DAY, "clock", "memo:contra", "memo:due")], lot="loan-9", party="vega"),
+        entry("done", "serve", 2 * DAY, [mv(3000, "cr", "revenue:service", "asset:receivable", "agreed")], place="aurora", lot="job-3", party="vega"),
+        entry("order", "order", 3 * DAY, [mv(2000, "cr", purse, "asset:advance")], lot="order-7", party="kestrel"),
+        entry("build", "build", 4 * DAY, [mv(4000, "cr", purse, "asset:wip"), mv(1, "count", "memo:contra", "memo:open:build")], place="aurora", lot="build-2", purpose="dock"),
+        entry("forward", "promise", 5 * DAY, [mv(900, "cr", "memo:contra", "memo:promised", "agreed")], lot="sale-5", party="vega"),
+        entry("claim", "claim", 5 * DAY, [mv(2500, "cr", "memo:contra", "memo:claimed", "agreed")], lot="ship:lamp-1", party="kestrel"),
+        entry("parts", "buy", 6 * DAY, [mv(1200, "cr", "liability:payable", "expense:supplies", "agreed"), mv(12 * DAY, "clock", "memo:contra", "memo:due")],
+              place="aurora", lot="supplies-2", party="kestrel"),
+        entry("doubtful", "judge", 12 * DAY, [mv(500, "cr", "asset:allowance", "expense:credit", "estimated")], place="aurora", lot="order-7", party="kestrel"),
+        entry("part-paid", "receive", 15 * DAY, [mv(1000, "cr", "asset:receivable", purse)], lot="job-3", party="vega"),
+        entry("bid", "bid", 19 * DAY, [mv(700, "cr", purse, "asset:restricted place=treasury")], lot="bid-1", party="vega"),
+        count("count-cash", 20, 36300, "cr", "treasury")]
+    rules = policy(20 * DAY, start=10 * DAY, places=PLACES, parties=PARTIES, purposes=[purpose("dock", level="project", aim="build")])
+    ours, still = "open/owed-to-us|", "doubts/sits-still|"
+    expect = {
+        "status": "provisional", "result/net": -500, "equity/opening/amount": 51800, "equity/closing/amount": 51300,
+        ours + "loans|loan-9|vega/amount": 8000, ours + "loans|loan-9|vega/sinceMs": DAY, ours + "loans|loan-9|vega/dueMs": 9 * DAY,
+        ours + "loans|loan-9|vega/idleMs": 11 * DAY, ours + "loans|loan-9|vega/past": True,
+        ours + "receivables|job-3|vega/amount": 2000, ours + "receivables|job-3|vega/sinceMs": 2 * DAY, ours + "receivables|job-3|vega/evidenceMs": 15 * DAY,
+        ours + "receivables|job-3|vega/idleMs": 5 * DAY, ours + "receivables|job-3|vega/past": False,
+        ours + "advances|order-7|kestrel/evidenceMs": 3 * DAY, ours + "advances|order-7|kestrel/idleMs": 17 * DAY, ours + "advances|order-7|kestrel/past": True,
+        "open/allowance|receivables|order-7|kestrel/amount": 500, "open/tied-up|restricted|bid-1|vega/past": False,
+        "open/tied-up|work-in-progress|build-2|-/idleMs": 16 * DAY, "open/tied-up|work-in-progress|build-2|-/past": True,
+        "open/promised-to-deliver|promised|sale-5|vega/amount": 900, "open/promised-to-deliver|promised|sale-5|vega/past": False,
+        "open/claimed|claimed|ship:lamp-1|kestrel/past": True, "open/owed-by-us|payables|supplies-2|kestrel/dueMs": 12 * DAY,
+        "open/owed-by-us|payables|supplies-2|kestrel/idleMs": 8 * DAY, "open/owed-by-us|payables|supplies-2|kestrel/past": False,
+        "open/work|open-work|build-2|-/amount": 1, "open/work|open-work|build-2|-/past": True, "ageing/owed-to-us|loans|cr/ages/month": 8000, "ageing/owed-to-us|loans|cr/past": 8000,
+        "notes/sits-still|owed-to-us|loans/amount": 8000, "notes/sits-still|owed-to-us|advances/amount": 2000, "notes/sits-still|tied-up|work-in-progress/amount": 4000,
+        "notes/sits-still|claimed|claimed/amount": 2500, "notes/commitments|to-deliver|-|memo:promised/amount": 900, "notes/insurance-claims|asked-for/amount": 2500,
+        still + "-|-|-|vega/amount": 8000, still + "-|-|-|kestrel/amount": 1500, still + "aurora|-|dock|-/amount": 4000, still + "-|-|-|vega/why": "sum",
+        still + "-|-|-|vega/over/0": "kind:sits-still", still + "-|-|-|kestrel/material": True, "verdicts/earned/low": -14000, "verdicts/earned/firm": True}
+    return [("", books, rules, expect)]
+
+
+@case
+def strangers():
+    late = [{"revision": 1, "effectiveMs": str(2 * DAY), "admittedMs": str(2 * DAY), "status": "active", "officer": "steward", "authority": "vote-3", "ceiling": None}]
+    books = [
+        entry("open", "open", 0, cash(10000) + stock("relic", 5, 500, "aurora")),
+        entry("sold", "sell", DAY, [
+            mv(2000, "cr", "revenue:goods item=relic", "asset:cash place=treasury"), mv(500, "cr", "asset:stock item=relic", "expense:goods item=relic", "allocated"),
+            mv(5, "item:relic", "held:free", "out:sold"), mv(5, "metric:relics-sold", "outcome:measured", "outcome:achieved")],
+            place="aurora", party="vega", purpose="relic-run", actor="pilot-1"),
+        entry("back", "buy", 3 * DAY, [mv(900, "cr", "asset:cash place=treasury", "asset:stock item=relic"), mv(2, "item:relic", "in:bought", "held:free")],
+              place="aurora", party="vega"),
+        entry("walk-in", "serve", 4 * DAY, [mv(300, "cr", "revenue:service", "asset:cash place=treasury")], place="aurora"),
+        count("count-cash", 7, 11400, "cr", "treasury"), count("count-relic", 7, 2, "item:relic", "aurora")]
+    rules = policy(7 * DAY, places=PLACES, parties=PARTIES[:1], purposes=[purpose("relic-run", level="order", aim="move", goals=[("relics-sold", 5)], revisions=late)])
+    odd = "doubts/unknown-party|-|-|-|"
+    expect = {
+        "status": "provisional", "result/net": 1800, "performance/sales/unknown": 2000, "performance/services/unknown": 300,
+        odd + "vega/amount": 1500, odd + "vega/why": "jointly", odd + "-/amount": 300, odd + "-/why": "jointly", "verdicts/earned/low": 0, "verdicts/earned/atLow": "even",
+        "verdicts/pays:place:aurora/firm": True, "notes/round-trip|sold-and-bought-back|-|vega/amount": 2, "notes/round-trip|sold-and-bought-back|-|vega/unit": "item:relic",
+        "notes/round-trip|sold-and-bought-back|-|vega/count": 2, "notes/round-trip|sold-and-bought-back|-|vega/oldestMs": DAY,
+        "notes/related-party|unknown/revenue": 2300, "notes/related-party|unknown/cost": 500, "notes/related-party|unknown/parties": 1,
+        "notes/related-party|unknown/goods/0/sold": 5, "notes/related-party|unknown/goods/0/bought": 2,
+        "notes/attribution|revenue-with-a-known-party/amount": 0, "notes/attribution|revenue-with-a-known-party/of": 2300,
+        "outcomes/relic-run|relics-sold/achieved": 5, "outcomes/relic-run|relics-sold/state": "set-late", "outcomes/relic-run|relics-sold/setMs": 2 * DAY,
+        "outcomes/relic-run|relics-sold/begunMs": DAY, "verdicts/reached:relic-run:relics-sold/answer": "unknown", "verdicts/reached:relic-run:relics-sold/firm": False,
+        "notes/policy-gap|goal-set-late/names/0": "relic-run:relics-sold", "resources/relic|aurora/cost": 900, "resources/relic|aurora/closing": 2}
+    return [("", books, rules, expect)]
+
+
+@case
+def stocktake():
+    books = [
+        entry("open", "open", 0, cash(5000) + stock("water", 10, 1000, "aurora") + stock("water", 4, 800, "borealis") + stock("ice", 6, 600, "aurora")
+              + stock("plate", 2, 100, "quarry") + stock("relic", 2, 50, "borealis")),
+        count("count-water-a", 2, 10, "item:water", "aurora"),
+        entry("use", "serve", 4 * DAY, [mv(300, "cr", "asset:stock item=water", "expense:supplies item=water", "allocated"), mv(3, "item:water", "held:free", "out:used")],
+              place="aurora"),
+        count("count-water-b", 7, 3, "item:water", "borealis"),
+        entry("count-ice", "count", 7 * DAY, [
+            mv(1, "count", "memo:contra", "memo:counted"), mv(5, "item:ice", "memo:contra", "memo:counted"), mv(1, "item:ice", "held:free", "out:missing", "unexplained"),
+            mv(100, "cr", "asset:stock", "equity:unidentified", "unexplained")], place="aurora", item="ice"),
+        count("count-plate", 6, 2, "item:plate", "quarry", known=8 * DAY),
+        entry("count-relic", "count", 7 * DAY, [mv(1, "count", "memo:contra", "memo:unknown")], place="borealis", item="relic"),
+        count("count-cash", 7, 5000, "cr", "treasury")]
+    rules = policy(7 * DAY, places=PLACES, uses=[{"item": "water", "place": None, "designation": "supply"}])
+    seen, left = "counts/item:", "doubts/"
+    expect = {
+        "status": "provisional", "result/net": -300,
+        seen + "water|aurora/books": 7, seen + "water|aurora/counted": 10, seen + "water|aurora/ageMs": 5 * DAY, seen + "water|aurora/difference": 0,
+        seen + "water|aurora/unbooked": 0, seen + "water|aurora/since": -3, seen + "water|aurora/state": "stale",
+        seen + "water|borealis/books": 4, seen + "water|borealis/counted": 3, seen + "water|borealis/difference": -1, seen + "water|borealis/unbooked": -1,
+        seen + "water|borealis/state": "open", seen + "ice|aurora/books": 5, seen + "ice|aurora/counted": 5, seen + "ice|aurora/difference": -1,
+        seen + "ice|aurora/unbooked": 0, seen + "ice|aurora/state": "differs", seen + "plate|quarry/state": "late", seen + "plate|quarry/counted": None,
+        seen + "plate|quarry/entries/0": "count-plate", seen + "relic|borealis/state": "missing", seen + "relic|borealis/entries/0": "count-relic",
+        left + "stale-count|aurora|water/amount": 7, left + "stale-count|aurora|water/worth": 700, left + "count-not-booked|borealis|water/amount": 1,
+        left + "count-not-booked|borealis|water/worth": 200, left + "missing-goods|aurora|ice/amount": 100, left + "uncounted|quarry|plate/worth": 100,
+        left + "uncounted|borealis|relic/worth": 50, "verdicts/earned/low": -1450, "verdicts/earned/high": -300, "verdicts/in-stock:water:aurora/low": 0,
+        "verdicts/in-stock:water:aurora/high": 10, "verdicts/in-stock:water:borealis/low": 3, "verdicts/in-stock:water:borealis/firm": True,
+        "notes/count|stale/amount": 700, "notes/count|open/amount": 800, "notes/count|differs/amount": 500, "notes/count|late/amount": 100, "notes/count|missing/amount": 50,
+        "notes/unexplained-goods|out|-|ice/amount": 1, "open/missing|unidentified|-|-/amount": 100, "open/missing|unexplained-loss|-|-/amount": 1}
+    return [("", books, rules, expect)]
 
 
 @case
@@ -498,13 +711,17 @@ def files():
     for name, make in CASES.items():
         for part, books, rules, expect in make():
             stem = f"{name}/{part}." if part else f"{name}/"
+            values = {k: v if v is None or isinstance(v, (bool, str)) else str(v) for k, v in expect.items()}
+            if rules is None:
+                out[f"{stem}expect.json"] = page({"from": books[0], "to": books[1], "values": values})
+                continue
             text = lines(books)
             shared = next((path for path, kept in out.items() if path.startswith(f"{name}/") and kept == text), None)
             if shared is None:
                 shared = f"{stem}journal.ndjson"
                 out[shared] = text
             out[f"{stem}policy.json"] = page(rules)
-            out[f"{stem}expect.json"] = page({"journal": shared.split("/")[1], "values": {k: v if v is None or isinstance(v, (bool, str)) else str(v) for k, v in expect.items()}})
+            out[f"{stem}expect.json"] = page({"journal": shared.split("/")[1], "values": values})
     return out
 
 

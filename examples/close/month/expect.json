@@ -1,0 +1,30 @@
+{
+ "journal": "journal.ndjson",
+ "values": {
+  "status": "closed",
+  "performance/grants/repeats": true,
+  "performance/grants/repeatsBy": "history",
+  "performance/grants/before/0": "1000",
+  "performance/grants/before/1": "0",
+  "performance/grants/before/2": "1000",
+  "performance/services/repeats": false,
+  "performance/services/before/2": "0",
+  "performance/fuel/repeats": true,
+  "performance/fuel/before/0": "500",
+  "performance/fuel/before/2": "700",
+  "performance/casualties/amount": null,
+  "result/net": "6200",
+  "result/repeatable": "200",
+  "result/once": "6000",
+  "verdicts/repeats/value": "200",
+  "verdicts/repeats/answer": "yes",
+  "position/cash/opening": "20500",
+  "position/cash/closing": "26700",
+  "liquidity/lowest/amount": "4700",
+  "liquidity/lowest/atMs": "1987200000",
+  "funds/free|treasury|-/lowest/amount": "4700",
+  "cash/operating|advances/amount": "0",
+  "cash/operating|advances/in": "15000",
+  "cash/operating|advances/out": "15000"
+ }
+}

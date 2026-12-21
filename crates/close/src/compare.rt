@@ -32,7 +32,9 @@ struct Flow {
 
 const NOTHING: Flow = Flow { units: 0, earned: 0, cost: 0 };
 
-type Piles = BTreeMap<String, BTreeMap<String, (Flow, Flow)>>;
+type Places = BTreeMap<(String, bool), [Flow; 2]>;
+
+type Piles = BTreeMap<String, Places>;
 
 struct Measure {
     name: &'static str,
@@ -48,18 +50,21 @@ pub fn compare(a: &J, b: &J, prints: [String; 2]) -> R<J> {
     }
     let relation = relation(a, b)?;
     let (lines, sums) = lines(a, b, relation)?;
-    let goods = piles(a, b, relation, "sold")?;
-    let stock = piles(a, b, relation, "stock")?;
-    let (margin, sold) = margin(&goods);
-    let (held, kept) = holding(&stock);
-    let measures = vec![net_result(a, b, relation, &sums, &margin)?, stocked(a, b, relation, &sums, &held)?, cash(a, b, relation, &sums)?, net_assets(a, b, relation, &sums)?];
+    let goods = traded(a, b, relation)?;
+    let stock = shelved(a, b, relation)?;
+    let (turnover, sales) = level(&goods, |flow| flow.earned, |row, amount| row.price = amount);
+    let (held, kept) = level(&stock, |flow| flow.cost, |row, amount| row.cost = amount);
+    let (gain, sold) = margin(&goods);
+    let measures = vec![sold_for(relation, &sums, &turnover), net_result(a, b, relation, &sums, &gain)?, stocked(a, b, relation, &sums, &held)?,
+        cash(a, b, relation, &sums)?, net_assets(a, b, relation, &sums)?];
     let mut check = Check::new("parts-sum-to-change");
     for m in &measures { check.same(m.name, m.parts.iter().map(|p| p.1.unwrap_or(0)).sum::<i128>(), m.to - m.from); }
     let mut intact = Check::new("history-unaltered");
     for ((section, line), sum) in &sums { if relation.linked() { intact.same(&format!("{section}:{line}"), sum.then, sum.issued); } }
     Ok(obj(vec![("format", s("gaiap-comparison/1")), ("entity", s(word(a, "entity")?)), ("epoch", s(word(a, "epoch")?)), ("relation", s(relation.name())),
         ("a", label(a, &prints[0])?), ("b", label(b, &prints[1])?), ("order", J::Arr(ORDER.iter().map(|x| s(x)).collect())),
-        ("measures", J::Arr(measures.iter().map(|m| m.show()).collect())), ("lines", J::Arr(lines)), ("sold", J::Arr(sold)), ("stock", J::Arr(kept)),
+        ("measures", J::Arr(measures.iter().map(|m| m.show()).collect())), ("lines", J::Arr(lines)), ("sales", J::Arr(sales)), ("margin", J::Arr(sold)),
+        ("stock", J::Arr(kept)),
         ("checks", J::Arr(vec![check.show(usize::MAX), intact.show(usize::MAX)]))]))
 }
 
@@ -131,27 +136,52 @@ fn opening(relation: Relation, sums: &BTreeMap<(String, String), Step>, signed: 
     vec![("altered".to_string(), told(altered)), ("restated".to_string(), told(restated)), ("method".to_string(), told(method))]
 }
 
-fn piles(a: &J, b: &J, relation: Relation, view: &str) -> R<Piles> {
-    let mut out: Piles = BTreeMap::new();
-    let read = |row: &J, fresh: bool| -> R<Flow> {
-        if view == "stock" {
-            let service = if fresh { num(row.at("states")?, "service")? } else { num(row, "service")? };
-            return Ok(Flow { units: num(row, "closing")? - service, earned: 0, cost: num(row, "cost")? });
-        }
-        let units = if fresh { num(row.at("out")?, "sold")? } else { num(row, "sold")? };
-        Ok(Flow { units, earned: num(row, "earned")?, cost: num(row, "released")? })
-    };
+fn read(a: &J, b: &J, relation: Relation, put: &mut dyn FnMut(&J, &J, bool, usize) -> R<()>) -> R<()> {
     for row in rows(b, "resources")? {
-        let slot = out.entry(word(row, "item")?.to_string()).or_insert_with(BTreeMap::new).entry(word(row, "place")?.to_string()).or_insert((NOTHING, NOTHING));
-        slot.1 = read(row, true)?;
-        if relation.linked() { slot.0 = read(row.at("prior")?.at("now")?, false)?; }
+        put(row, row, true, 1)?;
+        if relation.linked() { put(row, row.at("prior")?.at("now")?, false, 0)?; }
     }
-    if !relation.linked() {
-        for row in rows(a, "resources")? {
-            out.entry(word(row, "item")?.to_string()).or_insert_with(BTreeMap::new).entry(word(row, "place")?.to_string()).or_insert((NOTHING, NOTHING)).0 = read(row, true)?;
-        }
+    if !relation.linked() { for row in rows(a, "resources")? { put(row, row, true, 0)?; } }
+    Ok(())
+}
+
+fn traded(a: &J, b: &J, relation: Relation) -> R<Piles> {
+    let mut out: Piles = BTreeMap::new();
+    read(a, b, relation, &mut |row, source, fresh, side| {
+        let units = if fresh { num(source.at("out")?, "sold")? } else { num(source, "sold")? };
+        let flow = Flow { units, earned: num(source, "earned")?, cost: num(source, "released")? };
+        let places = out.entry(word(row, "item")?.to_string()).or_insert_with(BTreeMap::new);
+        places.entry((word(row, "place")?.to_string(), false)).or_insert([NOTHING; 2])[side] = flow;
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+fn shelved(a: &J, b: &J, relation: Relation) -> R<Piles> {
+    let pools = |doc: &J| -> R<bool> { Ok(word(doc.at("rules")?, "pools")? == "entity") };
+    let wide = pools(a)? || pools(b)?;
+    let mut sums: BTreeMap<(String, String), [[i128; 4]; 2]> = BTreeMap::new();
+    read(a, b, relation, &mut |row, source, fresh, side| {
+        let service = if fresh { num(source.at("states")?, "service")? } else { num(source, "service")? };
+        let aside = source.at("aside")?;
+        let place = if wide { "" } else { word(row, "place")? };
+        let slot = &mut sums.entry((word(row, "item")?.to_string(), place.to_string())).or_insert([[0; 4]; 2])[side];
+        let found = [num(source, "closing")? - service, num(source, "cost")?, num(aside, "units")?, num(aside, "cost")?];
+        for (i, amount) in found.into_iter().enumerate() { slot[i] += amount; }
+        Ok(())
+    })?;
+    let mut out: Piles = BTreeMap::new();
+    for ((item, place), [old, new]) in sums {
+        let places = out.entry(item).or_insert_with(BTreeMap::new);
+        let (old, new) = (apart(old), apart(new));
+        for (i, aside) in [false, true].into_iter().enumerate() { places.insert((place.clone(), aside), [old[i], new[i]]); }
     }
     Ok(out)
+}
+
+fn apart([all, cost, aside, own]: [i128; 4]) -> [Flow; 2] {
+    let tied = if own == 0 && all != 0 { scaled(cost, aside, all) } else { own };
+    [Flow { units: all - aside, earned: 0, cost: cost - tied }, Flow { units: aside, earned: 0, cost: tied }]
 }
 
 pub fn scaled(value: i128, times: i128, over: i128) -> i128 {
@@ -173,18 +203,18 @@ struct Margin {
 
 const LEVEL: Margin = Margin { started: 0, stopped: 0, quantity: 0, mix: 0, place: 0, price: 0, cost: 0 };
 
-fn totals(places: &BTreeMap<String, (Flow, Flow)>) -> (Flow, Flow) {
+fn totals(places: &Places) -> (Flow, Flow) {
     let (mut old, mut new) = (NOTHING, NOTHING);
-    for (a, b) in places.values() {
+    for [a, b] in places.values() {
         old = Flow { units: old.units + a.units, earned: old.earned + a.earned, cost: old.cost + a.cost };
         new = Flow { units: new.units + b.units, earned: new.earned + b.earned, cost: new.cost + b.cost };
     }
     (old, new)
 }
 
-fn at_old_rates(places: &BTreeMap<String, (Flow, Flow)>, old: Flow) -> (i128, i128) {
+fn at_old_rates(places: &Places, old: Flow) -> (i128, i128) {
     let (mut earned, mut cost) = (0, 0);
-    for (a, b) in places.values() {
+    for [a, b] in places.values() {
         let base = if a.units > 0 { *a } else { old };
         earned += scaled(base.earned, b.units, base.units);
         cost += scaled(base.cost, b.units, base.units);
@@ -226,26 +256,28 @@ fn margin(goods: &Piles) -> (Margin, Vec<J>) {
     (sum, out)
 }
 
-fn holding(stock: &Piles) -> (Margin, Vec<J>) {
+fn level(goods: &Piles, value: impl Fn(Flow) -> i128, last: impl Fn(&mut Margin, i128)) -> (Margin, Vec<J>) {
     let mut sum = LEVEL;
     let mut out = Vec::new();
-    for (item, places) in stock {
+    for (item, places) in goods {
         let (old, new) = totals(places);
         if old == NOTHING && new == NOTHING { continue; }
+        let (from, to) = (value(old), value(new));
         let mut row = LEVEL;
-        if old.units <= 0 { row.started = new.cost - old.cost; } else if new.units <= 0 { row.stopped = new.cost - old.cost; } else {
-            let level = scaled(old.cost, new.units, old.units);
-            let (_, cost) = at_old_rates(places, old);
-            row.quantity = level - old.cost;
-            row.place = cost - level;
-            row.cost = new.cost - cost;
+        if old.units <= 0 { row.started = to - from; } else if new.units <= 0 { row.stopped = to - from; } else {
+            let level = scaled(from, new.units, old.units);
+            let mut kept = 0;
+            for [a, b] in places.values() {
+                let base = if a.units > 0 { *a } else { old };
+                kept += scaled(value(base), b.units, base.units);
+            }
+            row.quantity = level - from;
+            row.place = kept - level;
+            last(&mut row, to - kept);
         }
-        out.push(row.show(item, old, new, [old.cost, new.cost]));
-        sum.started += row.started;
-        sum.stopped += row.stopped;
-        sum.quantity += row.quantity;
-        sum.place += row.place;
-        sum.cost += row.cost;
+        out.push(row.show(item, old, new, [from, to]));
+        for (total, part) in [(&mut sum.started, row.started), (&mut sum.stopped, row.stopped), (&mut sum.quantity, row.quantity),
+            (&mut sum.place, row.place), (&mut sum.price, row.price), (&mut sum.cost, row.cost)] { *total += part; }
     }
     (sum, out)
 }
@@ -270,6 +302,14 @@ impl Measure {
         let parts = self.parts.iter().map(|(name, amount)| obj(vec![("part", s(name)), ("amount", match amount { Some(v) => big(*v), None => J::Null })])).collect();
         obj(vec![("measure", s(self.name)), ("from", big(self.from)), ("to", big(self.to)), ("change", big(self.to - self.from)), ("parts", J::Arr(parts))])
     }
+}
+
+fn sold_for(relation: Relation, sums: &BTreeMap<(String, String), Step>, turnover: &Margin) -> Measure {
+    let of = |element: &str, line: &str| if element == "revenue" && line == "sales" { 1 } else { 0 };
+    let step = sums.get(&("revenue".to_string(), "sales".to_string()));
+    let mut m = Measure { name: "sales", from: step.map(|x| x.issued).unwrap_or(0), to: step.map(|x| x.to).unwrap_or(0), parts: opening(relation, sums, &of) };
+    for (name, amount) in turnover.all() { if name != "mix" && name != "cost" { m.push(name, amount); } }
+    m
 }
 
 fn income(element: &str, _: &str) -> i128 { match element { "revenue" => 1, "expense" => -1, _ => 0 } }

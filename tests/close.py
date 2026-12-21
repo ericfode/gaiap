@@ -4,6 +4,7 @@ import json
 import pathlib
 import subprocess
 import sys
+import tempfile
 
 import close_reference
 
@@ -15,7 +16,7 @@ KEYS = {
     "purposes": ("id",), "places": ("id",), "parties": ("id",), "effort": ("line", "unit"), "instruments": ("unit",),
     "open": ("kind", "line", "lot", "party"), "ageing": ("kind", "line", "unit"), "counts": ("unit", "place", "lot", "kept"), "public": ("metric", "subject"),
     "verdicts": ("id",), "doubts": ("kind", "place", "item", "purpose", "party"), "hours": ("pilot",), "notes": ("kind", "side", "line", "subject"), "trial": ("account", "unit"),
-    "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "sold": ("item",), "stock": ("item",)}
+    "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "parts": ("part",), "sales": ("item",), "margin": ("item",), "stock": ("item",)}
 
 
 def run(gaiap, *args):
@@ -29,36 +30,67 @@ def close(gaiap, journal, policy, *args):
 
 
 def find(doc, path):
-    section, *rest = path.split("/")
-    here = doc.get(section)
-    if section in KEYS and isinstance(here, list):
-        wanted = rest.pop(0)
-        parts = wanted.split("|")
-        rows = [row for row in here if ["-" if row[k] is None else row[k] for k in KEYS[section]][:len(parts)] == parts]
-        if not rows:
-            return None
-        assert len(rows) == 1, f"{path} names {len(rows)} rows"
-        here = rows[0]
-    for part in rest:
-        here = here[int(part)] if isinstance(here, list) else here[part]
+    here, name = doc, ""
+    for part in path.split("/"):
+        if isinstance(here, dict):
+            here, name = here[part], part
+        elif part.isdigit():
+            here = here[int(part)]
+        else:
+            wanted = part.split("|")
+            rows = [row for row in here if ["-" if row[k] is None else row[k] for k in KEYS[name]][:len(wanted)] == wanted]
+            if not rows:
+                return None
+            assert len(rows) == 1, f"{path} names {len(rows)} rows"
+            here = rows[0]
     return here
 
 
+def told(compared):
+    for path in sorted(CASES.glob("*/*expect.json")):
+        expect = json.loads(path.read_text())
+        if ("from" in expect) == compared:
+            yield path, expect
+
+
+def policy_of(path):
+    return path.with_name(path.name.replace("expect", "policy"))
+
+
+def mistakes(path, doc, values):
+    for key, value in values.items():
+        found = find(doc, key)
+        if found != value:
+            yield f"{path.relative_to(CASES)} {key}: by hand {value}, printed {found}"
+
+
 def hand_worked(gaiap):
-    wrong = []
     sys.path.insert(0, str(CASES))
     import make
     for path, text in make.files().items():
         assert (CASES / path).read_text() == text, f"{path} is not what make.py writes"
-    checked = 0
-    for expect in sorted(CASES.glob("*/*expect.json")):
-        told = json.loads(expect.read_text())
-        doc = close(gaiap, expect.parent / told["journal"], expect.with_name(expect.name.replace("expect", "policy")))
-        for path, value in told["values"].items():
-            found = find(doc, path)
-            checked += 1
-            if found != value:
-                wrong.append(f"{expect.relative_to(CASES)} {path}: by hand {value}, printed {found}")
+    wrong, checked = [], 0
+    for path, expect in told(False):
+        wrong += mistakes(path, close(gaiap, path.parent / expect["journal"], policy_of(path)), expect["values"])
+        checked += len(expect["values"])
+    assert not wrong, "\n".join(wrong)
+    return f"{checked} hand-worked numbers"
+
+
+def compared_by_hand(gaiap):
+    wrong, checked = [], 0
+    with tempfile.TemporaryDirectory() as folder:
+        for path, expect in told(True):
+            pair = []
+            for side in ("from", "to"):
+                journal = json.loads((path.parent / f"{expect[side]}.expect.json").read_text())["journal"]
+                done = run(gaiap, "close", path.parent / journal, path.parent / f"{expect[side]}.policy.json")
+                pair.append(pathlib.Path(folder) / f"{side}.json")
+                pair[-1].write_text(done.stdout)
+            done = run(gaiap, "close", "--compare", *pair)
+            assert done.returncode == 0, f"{path}: {done.stderr}"
+            wrong += mistakes(path, json.loads(done.stdout), expect["values"])
+            checked += len(expect["values"])
     assert not wrong, "\n".join(wrong)
     return f"{checked} hand-worked numbers"
 
@@ -87,12 +119,12 @@ def differences(mine, theirs, path=""):
 
 def agrees_with_second_close(gaiap):
     checked = 0
-    for expect in sorted(CASES.glob("*/*expect.json")):
-        journal, policy = expect.parent / json.loads(expect.read_text())["journal"], expect.with_name(expect.name.replace("expect", "policy"))
+    for path, expect in told(False):
+        journal, policy = path.parent / expect["journal"], policy_of(path)
         doc = close(gaiap, journal, policy, "--refs", "all")
         mine = second_close(journal.read_text(), policy.read_text())
         wrong = list(differences(mine, {k: doc[k] for k in mine}))
-        assert not wrong, f"{expect.relative_to(CASES)}\n" + "\n".join(wrong[:12])
+        assert not wrong, f"{path.relative_to(CASES)}\n" + "\n".join(wrong[:12])
         checked += 1
     return f"{checked} statements equal in full"
 
@@ -100,7 +132,7 @@ def agrees_with_second_close(gaiap):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     gaiap = str(pathlib.Path(args[0]).resolve()) if args else "gaiap"
-    for check in (hand_worked, agrees_with_second_close):
+    for check in (hand_worked, compared_by_hand, agrees_with_second_close):
         print(f"{check.__name__}: {check(gaiap)}")
 
 
