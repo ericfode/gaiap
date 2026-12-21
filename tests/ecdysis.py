@@ -1,0 +1,595 @@
+"""Check the ecdysis export, the register of its accounts, the oracle's books and the reference importer."""
+
+import copy
+import json
+import random
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from collections import Counter, defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+HERE = ROOT / "examples/ecdysis"
+sys.path.insert(0, str(HERE / "reference"))
+
+from events import convert
+from export import Refused, read
+
+COLUMNS = json.loads((HERE / "columns.json").read_text())
+REGISTER = json.loads((HERE / "accounts.json").read_text())
+STORY = HERE / "lantern/rows.ndjson"
+LATER = HERE / "lantern/second-hour.ndjson"
+RULES = HERE / "every-rule/rows.ndjson"
+WORLDS = (STORY, LATER, RULES)
+HOUR = 3_600_000
+START = 1_800_000_000_000
+
+FORMS = {"amount": r"-?\d+", "count": r"-?\d+", "time": r"\d+", "unit": r"cr|usd|tokens|item:.+"}
+DOCUMENTS = (dict, list)
+
+ECDYSIS = """
+cr asset:pilot_wallet:pilot-1 13450
+cr asset:pilot_wallet:pilot-2 31700
+cr asset:pilot_wallet:pilot-3 31200
+cr asset:pilot_wallet:pilot-4 5500
+cr asset:faction_treasury 524455
+cr asset:transfer_control_out:treasury 50000
+cr asset:transfer_control_in:treasury -50000
+cr asset:transfer_control_out:fleet 4500
+cr asset:transfer_control_in:fleet -4500
+cr asset:tax_prepayment 2500
+cr asset:shipping_escrow 2000
+cr asset:ppe:owned_bases:aurora 2000000
+cr asset:ppe:facilities:foundry 25000
+cr equity:opening_balance -2641100
+cr equity:unattributed -800
+cr expense:market_purchase 45600
+cr expense:fuel_purchase 2000
+cr expense:exchange_or_service_fee 545
+cr expense:facility_labor:foundry 3150
+cr expense:insurance_premium 1500
+cr expense:tax_and_bounty 5000
+cr revenue:market_sale -22000
+cr revenue:mission_or_bounty -8700
+cr revenue:salvage_scrap -1000
+cr revenue:insurance_payout -20000
+cr asset:ppe:facilities_materials:foundry 6000
+cr equity:ppe_material_capitalization -6000
+cr expense:station_mro:aurora 11200
+cr expense:station_mro_variance:aurora 2800
+cr expense:lockbox_shrinkage:aurora 3400
+cr asset:inventory_lockbox:aurora -17400
+"""
+
+GAIAP = {
+    "asset:cash": 606305, "asset:restricted": 2000, "asset:advance": 4000, "asset:stock": 25133, "asset:plant": 2040600,
+    "equity:opening": -2626100, "equity:contributed": -10000, "equity:unidentified": -238,
+    "revenue:goods": -22000, "revenue:service": -9700, "revenue:recovery": -20000,
+    "expense:goods": 5884, "expense:fuel": 240, "expense:upkeep": 2248, "expense:fee": 645, "expense:aid": 983,
+}
+
+
+def summed(tables, *names):
+    sums = Counter()
+    for row in tables["balances"]:
+        sums[row["unit"], row["account_id"]] += sum(int(row[name]) for name in names)
+    return some(sums)
+
+
+def some(sums):
+    return {key: amount for key, amount in sums.items() if amount}
+
+
+def closing(tables):
+    return summed(tables, "before_scaled", "within_scaled")
+
+
+def rule(account, unit):
+    found = []
+    for row in REGISTER["accounts"]:
+        pattern = "[^:]+".join(map(re.escape, re.split(r"\{\w+\}", row["account"])))
+        if (row["unit"] == "cr") == (unit == "cr") and re.fullmatch(pattern, account):
+            found.append((-sum(not part.startswith("{") for part in row["account"].split(":")), row))
+    found.sort(key=lambda one: one[0])
+    if not found or len(found) > 1 and found[0][0] == found[1][0]:
+        raise AssertionError(f"{account} in {unit} fits {len(found)} patterns")
+    return found[0][1]
+
+
+def folded(place, lot):
+    if lot:
+        return lot if lot.startswith(("bids:", "asks:")) else lot.split(":")[0]
+    if place is None:
+        return "nowhere"
+    parts = place.split(":")
+    return ":".join(parts[:{"locker": 2, "fitted": 1, "bay": 1, "field": 1}.get(parts[0], len(parts))])
+
+
+def held_by_ecdysis(tables):
+    cells = Counter()
+    for (unit, account), amount in closing(tables).items():
+        row = rule(account, unit)
+        names = re.fullmatch(re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>[^:]+)", re.escape(row["account"])), account).groupdict()
+        place, lot = ((row.get(key) or "").format_map(defaultdict(lambda: "?", names)) or None for key in ("place", "lot"))
+        if row["role"] in ("cash", "goods", "escrow", "claim") and not account.startswith("stock:self_transfer:"):
+            cells[unit, folded(None if lot else place, lot)] += amount
+    return some(cells)
+
+
+def held_by_gaiap(journal, left_out):
+    cells = Counter()
+    for entry in journal:
+        for move in entry["moves"]:
+            counted = entry["kind"] != "gap" and move["basis"] == "unexplained"
+            for sign, end in ((-1, move["from"]), (1, move["to"])):
+                here = {**entry["at"], **end}
+                known = move["unit"] == "cr" and end["account"].startswith(("asset:cash", "asset:restricted", "asset:advance", "liability:payable"))
+                goods = move["unit"].startswith("item:") and end["account"].startswith("held:") and end["account"] != "held:service"
+                if (known or goods) and not counted:
+                    place = here.get("place")
+                    lot = None if end["account"] in ("asset:cash", "held:custody") else here.get("lot")
+                    cells[move["unit"], folded(None if lot else place, lot)] += sign * int(move["amount"])
+    for row in left_out["booked_before_seen"]:
+        cells[row["unit"], folded(None if row["lot"] else row["place"], row["lot"])] -= int(row["amount"])
+    return some(cells)
+
+
+def classes(journal):
+    sums = Counter()
+    for entry in journal:
+        for move in entry["moves"]:
+            if move["unit"] == "cr":
+                for sign, end in ((-1, move["from"]), (1, move["to"])):
+                    sums[":".join(end["account"].split(":")[:2])] += sign * int(move["amount"])
+    return {code: amount for code, amount in sums.items() if amount and not code.startswith("memo:")}
+
+
+class Books(unittest.TestCase):
+    maxDiff = None
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def booked(self, tables, entity="lantern"):
+        events, policy, left_out = convert(tables, entity)
+        (self.folder / "events.ndjson").write_text("".join(json.dumps(event) + "\n" for event in events))
+        (self.folder / "policy.json").write_text(json.dumps(policy))
+        (self.folder / "journal.ndjson").write_text(needs(self, "book", self.folder / "events.ndjson", self.folder / "policy.json"))
+        return read_lines(self.folder / "journal.ndjson"), left_out
+
+
+class Export(unittest.TestCase):
+    def test_every_row_has_the_documented_columns(self):
+        for path in WORLDS:
+            for line in path.read_text().splitlines():
+                one = json.loads(line)
+                self.assertEqual(list(one), ["table", "row"])
+                columns = COLUMNS["tables"][one["table"]]["columns"]
+                if one["table"] == "end":
+                    continue
+                self.assertEqual(sorted(one["row"]), sorted(columns), f"{path.name}: {one['table']}")
+                for name, kind in columns.items():
+                    self.fits(one["row"][name], kind, f"{path.name}: {one['table']}.{name}")
+
+    def fits(self, value, kind, where):
+        if value is None:
+            self.assertTrue(kind.endswith("?"), f"{where} is missing")
+            return
+        kind = kind.rstrip("?")
+        self.assertIn(kind, COLUMNS["kinds"], where)
+        if kind == "flag":
+            self.assertIsInstance(value, bool, where)
+        elif kind == "document":
+            self.assertIsInstance(value, DOCUMENTS, where)
+        else:
+            self.assertRegex(value, rf"\A(?:{FORMS.get(kind, '(?s:.*)')})\Z", where)
+
+    def test_tables_come_in_order_and_the_last_line_counts_them(self):
+        for path in WORLDS:
+            seen = [json.loads(line)["table"] for line in path.read_text().splitlines()]
+            order = list(COLUMNS["tables"])
+            self.assertEqual(seen, sorted(seen, key=order.index), path.name)
+            self.assertEqual((seen[0], seen[-1], seen.count("export"), seen.count("end")), ("export", "end", 1, 1))
+            end = json.loads(path.read_text().splitlines()[-1])["row"]
+            counts = Counter(seen)
+            self.assertEqual({name: int(count) for name, count in end.items() if not name.endswith("_in_other_epochs")},
+                             {name: counts[name] for name in end if not name.endswith("_in_other_epochs")}, path.name)
+            self.assertEqual(set(order) - {"export", "end"}, {name for name in end if not name.endswith("_in_other_epochs")})
+
+    def test_every_posting_is_in_the_window_in_order_and_has_its_fact(self):
+        for path in WORLDS:
+            tables = read(path)
+            head = tables["export"][0]
+            facts = {f"postgres:{row['seq']}" for row in tables["game_facts"]}
+            keys = [(int(row["at_ms"]), row["group_id"], row["unit"], int(row["line_no"])) for row in tables["postings"]]
+            self.assertEqual(keys, sorted(keys), path.name)
+            self.assertEqual(len(keys), len(set(keys)))
+            for at, group, _, _ in keys:
+                self.assertTrue(int(head["from_ms"]) <= at < int(head["until_ms"]), group)
+                named = re.findall(r"postgres:\d+", group)
+                self.assertTrue(set(named) <= facts, group)
+
+    def test_every_group_adds_up_and_every_balance_is_its_postings(self):
+        for path in WORLDS:
+            tables = read(path)
+            groups, within, counts = Counter(), Counter(), Counter()
+            for row in tables["postings"]:
+                key = row["unit"], row["account_id"]
+                groups[row["at_ms"], row["group_id"], row["unit"]] += int(row["delta_scaled"])
+                within[key] += int(row["delta_scaled"])
+                counts[key] += 1
+            self.assertEqual(some(groups), {}, path.name)
+            self.assertEqual(summed(tables, "within_scaled"), some(within), path.name)
+            self.assertEqual(summed(tables, "within_count"), counts, path.name)
+            evidenced = {(row["unit"], row["account_id"]): int(row["evidenced_scaled"]) for row in tables["accounts"]}
+            self.assertEqual(summed(tables, "before_scaled", "within_scaled", "after_scaled"), some(evidenced), path.name)
+
+    def test_the_second_hour_opens_where_the_first_one_ends(self):
+        first, second = read(STORY), read(LATER)
+        cut = int(second["export"][0]["from_ms"])
+        sums = Counter(summed(first, "before_scaled"))
+        for row in first["postings"]:
+            if int(row["at_ms"]) < cut:
+                sums[row["unit"], row["account_id"]] += int(row["delta_scaled"])
+        self.assertEqual(some(sums), summed(second, "before_scaled"))
+
+
+class Oracle(unittest.TestCase):
+    maxDiff = None
+
+    def test_the_story_closes_at_the_balances_worked_out_by_hand(self):
+        want = {tuple(line.split()[:2]): int(line.split()[2]) for line in ECDYSIS.strip().splitlines()}
+        have = {key: amount for key, amount in closing(read(STORY)).items() if key[0] == "cr"}
+        self.assertEqual(have, want)
+
+    def test_ecdysis_reports_the_same_trial_balance(self):
+        reports = json.loads((HERE / "lantern/reports.json").read_text())
+        money = {account: amount for (unit, account), amount in closing(read(STORY)).items() if unit == "cr"}
+        kinds = Counter()
+        for account, amount in money.items():
+            kinds[account.split(":")[0]] += amount
+        said = Counter()
+        for line in reports["trial_balance"]["lines"]:
+            said[line["kind"]] += int(line["netSignedCenti"])
+        self.assertEqual(some(said), some(kinds))
+        self.assertEqual(int(reports["trial_balance"]["totalDebitsCenti"]), sum(amount for amount in money.values() if amount > 0))
+        self.assertEqual(int(reports["wealth"]["treasuryCenti"]), money["asset:faction_treasury"])
+        self.assertEqual(int(reports["wealth"]["walletsCenti"]), sum(amount for account, amount in money.items() if account.startswith("asset:pilot_wallet:")))
+
+
+class Accounts(unittest.TestCase):
+    def test_every_account_fits_one_pattern_with_a_known_role(self):
+        for path in WORLDS:
+            for row in read(path)["accounts"]:
+                found = rule(row["account_id"], row["unit"])
+                self.assertIn(found["role"], REGISTER["roles"])
+                self.assertNotEqual(found["role"], "unused", row["account_id"])
+
+    def test_every_pattern_says_what_its_role_needs(self):
+        needs = {"cash": {"place"}, "escrow": {"lot", "begins"}, "claim": {"as", "lot", "party"}, "plant": {"lot"}, "guest": {"lot", "begins"},
+                 "cause": {"in", "out"}, "unused": {"like"}}
+        names = [row["account"] for row in REGISTER["accounts"]]
+        for row in REGISTER["accounts"]:
+            self.assertTrue(needs.get(row["role"], set()) <= set(row), row["account"])
+            self.assertEqual(names.count(row["account"]), 1, row["account"])
+
+    def test_every_basis_in_the_rows_is_known(self):
+        for path in WORLDS:
+            for row in read(path)["postings"]:
+                self.assertIn(row["basis"], REGISTER["bases"])
+
+
+class Importer(Books):
+    def test_the_events_are_the_committed_ones(self):
+        events, policy, left_out = convert(read(STORY), "lantern")
+        self.assertEqual("".join(json.dumps(event, separators=(",", ":")) + "\n" for event in events), (HERE / "lantern/events.ndjson").read_text())
+        self.assertEqual(json.dumps(policy, indent=1) + "\n", (HERE / "lantern/policy.json").read_text())
+        self.assertEqual(json.dumps(left_out, indent=1) + "\n", (HERE / "lantern/left-out.json").read_text())
+
+    def test_the_order_of_rows_that_say_when_they_happened_does_not_matter(self):
+        tables = read(STORY)
+        shuffled = copy.deepcopy(tables)
+        for name in ("events", "game_facts", "accounts", "balances", "orders", "audit_actions"):
+            random.Random(7).shuffle(shuffled[name])
+        self.assertEqual(convert(shuffled, "lantern"), convert(tables, "lantern"))
+
+    def test_the_story_books_to_the_amounts_worked_out_by_hand(self):
+        journal, _ = self.booked(read(STORY))
+        self.assertEqual(classes(journal), GAIAP)
+
+    def test_the_story_closes_with_every_check_and_the_result_worked_out_by_hand(self):
+        self.booked(read(STORY))
+        statement = json.loads(needs(self, "close", self.folder / "journal.ndjson", self.folder / "policy.json"))
+        self.assertEqual([check["id"] for check in statement["checks"] if not check["holds"]], [])
+        self.assertEqual(statement["result"]["net"], "41700")
+
+    def test_gaiap_holds_what_ecdysis_holds(self):
+        premium = {("cr", "policy"): 1500}
+        for path, beyond in ((STORY, premium), (LATER, {})):
+            tables = read(path)
+            journal, left_out = self.booked(tables)
+            self.assertEqual(held_by_gaiap(journal, left_out), {**held_by_ecdysis(tables), **beyond}, path.name)
+
+    def test_money_and_goods_agree_for_every_rule(self):
+        tables = read(RULES)
+        journal, left_out = self.booked(tables)
+        have, want = held_by_gaiap(journal, left_out), held_by_ecdysis(tables)
+        for kind in ("wallet:", "treasury", "prior-cash", "hold:", "tank:", "bunker:", "aurora", "bids:", "asks:", "tax"):
+            self.assertEqual({key: amount for key, amount in have.items() if key[1].startswith(kind)},
+                             {key: amount for key, amount in want.items() if key[1].startswith(kind)}, kind)
+
+    def test_random_worlds_hold_the_same_money_and_goods(self):
+        for seed in range(60):
+            world = Random(seed)
+            tables = world.tables()
+            journal, left_out = self.booked(tables)
+            with self.subTest(seed=seed):
+                self.assertEqual(held_by_gaiap(journal, left_out), some(world.held))
+                sums = classes(journal)
+                for code, amount in world.results.items():
+                    self.assertEqual(sums.get(code, 0), amount, code)
+                costs = sum(sums.get(code, 0) for code in ("asset:stock", "expense:goods", "expense:fuel", "expense:loss"))
+                self.assertEqual(costs - world.spent, -sums.get("equity:unidentified", 0) - world.found)
+
+
+class Mistakes(unittest.TestCase):
+    def refused(self, change, reason):
+        tables = copy.deepcopy(read(STORY))
+        change(tables)
+        with self.assertRaisesRegex(Refused, reason):
+            convert(tables, "lantern")
+
+    def test_a_file_that_is_cut_short(self):
+        lines = STORY.read_text().splitlines()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "rows.ndjson"
+            for keep, reason in ((lines[:-1], "no end line"), (lines[1:], "does not start"), (lines[:300] + lines[301:], "the end line says"),
+                                 ([lines[0].replace("ecdysis/1", "ecdysis/2"), *lines[1:]], "unknown export version"),
+                                 (["{", *lines], "line 1"), (['{"table":"export"}', *lines], "line 1: a line holds")):
+                path.write_text("\n".join(keep))
+                with self.assertRaisesRegex(Refused, reason):
+                    read(path)
+
+    def test_a_group_that_does_not_add_up(self):
+        def change(tables):
+            tables["postings"][0]["delta_scaled"] = str(int(tables["postings"][0]["delta_scaled"]) + 1)
+        self.refused(change, "does not add up to zero")
+
+    def test_an_account_nobody_described(self):
+        def change(tables):
+            tables["postings"][0]["account_id"] = "asset:piggy_bank"
+        self.refused(change, "asset:piggy_bank in cr is not in accounts.json")
+
+    def test_an_account_without_a_writer(self):
+        def change(tables):
+            tables["postings"][0]["account_id"] = "asset:cash"
+        self.refused(change, "asset:cash has no known writer")
+
+    def test_a_basis_nobody_described(self):
+        def change(tables):
+            tables["postings"][0]["basis"] = "guess"
+        self.refused(change, "unknown basis guess")
+
+    def test_a_row_of_a_shadow_or_a_test(self):
+        for basis in ("test_balanced", "v1_shadow_tap", "v1_shadow_tap_inferred", "rw_cash_accrual", "rw_shadow_meter"):
+            def change(tables):
+                for row in tables["postings"][:2]:
+                    row["basis"] = basis
+            self.refused(change, f"rows with basis {basis} are no books")
+
+    def test_a_posting_without_its_fact(self):
+        def change(tables):
+            tables["game_facts"].pop(0)
+        self.refused(change, "its fact is not in the export")
+
+    def test_a_correction_that_nobody_dated(self):
+        def change(tables):
+            tables["fact_interpretations"].clear()
+        self.refused(change, "nobody says when it was read again")
+
+    def test_a_window_no_epoch_covers(self):
+        def change(tables):
+            tables["game_epochs"].clear()
+        self.refused(change, "no epoch covers")
+
+    def test_a_name_that_must_stay_private(self):
+        def change(tables):
+            for row in tables["events"]:
+                row["base_id"] = row["base_id"] and "Aurora Station"
+        self.refused(change, "is no public name")
+
+
+class Random:
+    def __init__(self, seed):
+        self.dice, self.at, self.seq = random.Random(seed), START, 0
+        self.postings, self.events, self.facts, self.reread, self.gaps = [], [], [], [], []
+        self.held, self.sums, self.results = Counter(), Counter(), Counter()
+        self.spent = self.found = 0
+        self.pilots = [f"pilot-{number}" for number in range(1, self.dice.randint(2, 5))]
+        for pilot in self.pilots:
+            self.fact(pilot, "command", {}, [
+                (f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", self.dice.randint(50_000, 90_000), "starter_capital"),
+                (f"stock:ship_tank:{pilot}:fuel", "equity:opening_balance:fuel", "item:fuel", self.dice.randint(20, 90), "starter_capital")])
+        acts = (self.buy, self.sell, self.refuel, self.travel, self.mine, self.deposit, self.withdraw, self.drift, self.drift, self.gift, self.bank, self.explain, self.reread_one)
+        for _ in range(self.dice.randint(30, 90)):
+            self.dice.choice(acts)(self.dice.choice(self.pilots))
+
+    def fact(self, pilot, kind, payload, moves):
+        self.seq += 1
+        self.at += self.dice.randint(1, 40_000)
+        id = f"postgres:{self.seq}"
+        self.facts.append({"seq": str(self.seq), "received_at_ms": str(self.at + self.dice.randint(0, 5000))})
+        self.events.append({"event_id": id, "at_ms": str(self.at), "epoch_id": "epoch:1", "source": "holder_journal", "kind": kind, "order_id": None,
+                            "order_revision_id": None, "procedure_key": None, "pilot_id": pilot, "base_id": "aurora", "system_id": "system-1",
+                            "poi_id": None, "payload_json": payload})
+        self.post(id, id, self.at, pilot, moves)
+        return id
+
+    def post(self, group, event, at, pilot, moves, corrects=None, root=None):
+        lines = Counter()
+        for sink, source, unit, amount, basis in moves:
+            for account, delta in ((sink, amount), (source, -amount)):
+                self.postings.append({"posting_id": f"{group}/{unit}/{lines[unit]}", "group_id": group, "at_ms": str(at), "epoch_id": "epoch:1", "unit": unit,
+                                      "line_no": str(lines[unit]), "account_id": account, "delta_scaled": str(delta), "order_id": None,
+                                      "order_revision_id": None, "base_id": "aurora", "pilot_id": pilot, "procedure_key": None, "basis": basis,
+                                      "event_id": event, "interpretation_version": "2" if corrects else "1", "correction_of_group_id": corrects,
+                                      "suspense_root_id": root})
+                lines[unit] += 1
+                self.sums[unit, account] += delta
+                self.keep(unit, account, delta)
+
+    def keep(self, unit, account, delta):
+        head, kind, *rest = account.split(":")
+        place = {"pilot_wallet": "wallet", "pilot_cargo": "hold", "ship_tank": "tank"}.get(kind)
+        if place:
+            self.held[unit, f"{place}:{rest[0]}"] += delta
+        elif kind == "lockbox":
+            self.held[unit, rest[0]] += delta
+        elif kind in ("faction_treasury", "treasury_clearing", "transfer_control_in", "transfer_control_out") and rest != ["fleet"]:
+            self.held[unit, "treasury"] += delta
+
+    def command(self, tool, action, **details):
+        return {"tool": tool, "action": action, "outcome": "ok", "details": details, "events": []}
+
+    def cash(self, pilot):
+        return self.held["cr", f"wallet:{pilot}"]
+
+    def buy(self, pilot):
+        item, units, price = self.dice.choice(("water", "ore", "steel")), self.dice.randint(1, 20), self.dice.randint(1, 900)
+        if self.cash(pilot) >= units * price:
+            self.spent += units * price
+            self.fact(pilot, "command", self.command("spacemolt", "buy", item_id=item, quantity=units), [
+                ("expense:market_purchase", f"asset:pilot_wallet:{pilot}", "cr", units * price, "cash_realized"),
+                (f"stock:pilot_cargo:{pilot}:{item}", f"revenue:purchase_volume:{item}", f"item:{item}", units, "cash_realized")])
+
+    def stock(self, place):
+        return sorted((unit, amount) for (unit, where), amount in self.held.items() if where == place and amount > 0)
+
+    def sell(self, pilot):
+        if stock := self.stock(f"hold:{pilot}"):
+            unit, has = self.dice.choice(stock)
+            units, price = self.dice.randint(1, has), self.dice.randint(1, 900)
+            total, item = units * price, unit[5:]
+            fee = self.dice.choice((0, total // 100))
+            self.results["revenue:goods"] -= total
+            self.results["expense:fee"] += fee
+            moves = [(f"asset:pilot_wallet:{pilot}", "revenue:market_sale", "cr", total - fee, "cash_realized")]
+            if fee:
+                moves.append(("expense:exchange_or_service_fee", "revenue:market_sale", "cr", fee, "cash_realized"))
+            moves.append((f"expense:cogs_volume:{item}", f"stock:pilot_cargo:{pilot}:{item}", unit, units, "cash_realized"))
+            self.fact(pilot, "command", self.command("spacemolt", "sell", item_id=item, quantity_sold=units), moves)
+
+    def refuel(self, pilot):
+        units, price = self.dice.randint(1, 30), self.dice.randint(1, 300)
+        if self.cash(pilot) >= units * price:
+            self.spent += units * price
+            self.fact(pilot, "command", self.command("spacemolt", "refuel", fuel=units), [
+                ("expense:fuel_purchase", f"asset:pilot_wallet:{pilot}", "cr", units * price, "cash_realized"),
+                (f"stock:ship_tank:{pilot}:fuel", "revenue:purchase_volume:fuel", "item:fuel", units, "cash_realized")])
+
+    def travel(self, pilot):
+        if has := self.held["item:fuel", f"tank:{pilot}"]:
+            units = self.dice.randint(1, has)
+            self.fact(pilot, "command", self.command("spacemolt", "travel"), [
+                ("expense:fuel_burn:fuel", f"stock:ship_tank:{pilot}:fuel", "item:fuel", units, "cash_realized")])
+
+    def mine(self, pilot):
+        units = self.dice.randint(1, 30)
+        self.fact(pilot, "command", self.command("spacemolt", "mine"), [
+            (f"stock:pilot_cargo:{pilot}:ore", "revenue:extraction_volume:ore", "item:ore", units, "cash_realized")])
+
+    def deposit(self, pilot):
+        self.carry(pilot, f"hold:{pilot}", "faction_deposit")
+
+    def withdraw(self, pilot):
+        self.carry(pilot, "aurora", "faction_withdraw")
+
+    def carry(self, pilot, place, action):
+        if stock := self.stock(place):
+            unit, has = self.dice.choice(stock)
+            ends = [f"stock:lockbox:aurora:{unit[5:]}", f"stock:pilot_cargo:{pilot}:{unit[5:]}"]
+            sink, source = ends if place != "aurora" else reversed(ends)
+            self.fact(pilot, "command", self.command("spacemolt_storage", action), [(sink, source, unit, self.dice.randint(1, has), "internal_transfer")])
+
+    def drift(self, pilot):
+        amount = self.dice.randint(1, 500)
+        if self.dice.random() < 0.7:
+            self.found += amount
+            id = self.fact(pilot, "observed", {}, [(f"asset:pilot_wallet:{pilot}", "equity:unattributed", "cr", amount, "audit_adjustment")])
+            self.gaps.append((id, pilot, amount, self.at))
+        elif self.cash(pilot) >= amount:
+            self.found -= amount
+            self.fact(pilot, "observed", {}, [("equity:unattributed", f"asset:pilot_wallet:{pilot}", "cr", amount, "audit_adjustment")])
+
+    def solved(self):
+        gap = self.gaps.pop(self.dice.randrange(len(self.gaps)))
+        self.found -= gap[2]
+        self.results["revenue:service"] -= gap[2]
+        return gap, [("equity:unattributed", "revenue:mission_or_bounty", "cr", gap[2], "cash_realized")]
+
+    def explain(self, _):
+        if self.gaps:
+            (source, pilot, _, _), moves = self.solved()
+            id = self.fact(pilot, "command", self.command("spacemolt", "complete_mission"), [])
+            self.post(f"{id}|suspense:{source}:1", id, self.at, pilot, moves, root=f"{source}:1")
+
+    def reread_one(self, _):
+        if self.gaps:
+            (source, pilot, _, at), moves = self.solved()
+            self.post(f"{source}|v2", source, at, pilot, moves, corrects=source)
+            self.reread.append({"source_group_id": source, "updated_at_ms": str(self.at + 6000 + len(self.reread))})
+
+    def gift(self, pilot):
+        other = self.dice.choice([one for one in self.pilots if one != pilot] or [None])
+        amount = self.dice.randint(1, 5000)
+        if other and self.cash(pilot) >= amount:
+            self.fact(pilot, "command", self.command("spacemolt_storage", "deposit", target_id=other), [
+                ("asset:transfer_control_out:fleet", f"asset:pilot_wallet:{pilot}", "cr", amount, "internal_transfer")])
+            self.fact(other, "gift_received", {"signal": "gift_received", "events": [{"name": "gift_received", "detail": {"senderId": pilot}}]}, [
+                (f"asset:pilot_wallet:{other}", "asset:transfer_control_in:fleet", "cr", amount, "internal_transfer")])
+
+    def bank(self, pilot):
+        amount = self.dice.randint(1, 5000)
+        if self.cash(pilot) >= amount:
+            self.fact(pilot, "command", self.command("spacemolt_faction", "deposit_credits"), [
+                ("asset:transfer_control_out:treasury", f"asset:pilot_wallet:{pilot}", "cr", amount, "internal_transfer")])
+
+    def tables(self):
+        until = START + HOUR * ((self.at - START) // HOUR + 1)
+        tables = {name: [] for name in COLUMNS["tables"]}
+        tables["export"] = [{"format": "gaiap-ecdysis/1", "epoch": "", "from_ms": str(START), "until_ms": str(until), "snapshot_ms": str(until),
+                             "last_fact_seq": str(self.seq), "booked_fact_seq": str(self.seq), "oldest_posting_ms": str(START), "oldest_event_ms": str(START)}]
+        tables["game_epochs"] = [{"epoch_id": "epoch:1", "started_at_ms": str(START - HOUR)}]
+        tables["balances"] = [{"account_id": account, "unit": unit, "basis": "", "epoch_key": "epoch:1", "before_scaled": "0", "within_scaled": str(amount),
+                               "after_scaled": "0", "within_count": "1"} for (unit, account), amount in self.sums.items()]
+        tables.update(postings=self.postings, events=self.events, game_facts=self.facts, fact_interpretations=self.reread)
+        tables["pilot_checkpoints"] = [
+            {"pilot_id": pilot, "name": pilot, "credits_centi": str(self.cash(pilot)), "fuel": str(self.held["item:fuel", f"tank:{pilot}"]),
+             "updated_at_ms": str(self.at)} for pilot in self.pilots]
+        return tables
+
+
+def read_lines(path):
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+def run(command, *files):
+    return subprocess.run([PROGRAM, command, *files], capture_output=True, text=True)
+
+
+def needs(test, command, *files):
+    ran = run(command, *files)
+    if ran.returncode and re.search("not built yet|Usage", ran.stderr):
+        test.skipTest(f"this program has no command {command} yet")
+    test.assertEqual(ran.returncode, 0, ran.stderr)
+    return ran.stdout
+
+
+if __name__ == "__main__":
+    PROGRAM = str(Path(sys.argv.pop(1)).resolve())
+    unittest.main()
