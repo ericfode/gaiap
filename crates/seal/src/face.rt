@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use ledger::chart::{CHART, class, code};
 use wire::{J, R, s};
-use crate::canon::{Canon, STEP, of_move};
+use crate::canon::{Canon, STEP, Stage, of_move, stage};
 use crate::words::count;
 
 const UNIT: usize = 0;
@@ -11,10 +11,11 @@ const FROM: usize = 4;
 const TO: usize = 11;
 const NAMES_PARTY: usize = 6;
 const TIME: usize = 2;
+const ADMITTED: usize = 4;
 const CORRECTS: usize = 6;
 const PLACE: usize = 7;
 const PARTY: usize = 12;
-const ALWAYS: [usize; 7] = [0, 1, TIME, 4, 5, CORRECTS, PLACE];
+const ALWAYS: [usize; 7] = [0, 1, TIME, ADMITTED, 5, CORRECTS, PLACE];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -99,6 +100,11 @@ impl Seen {
     pub fn id(&self) -> String { self.get(0).map(|x| x.to_string()).unwrap_or_else(|| format!("entry at {}", self.place)) }
 
     pub fn corrects(&self) -> Option<&str> { self.get(CORRECTS) }
+
+    pub fn stage(&self, from: u64, to: u64) -> Option<Stage> {
+        let clock = |at: usize| self.get(at).map(|text| text.parse::<u64>().ok());
+        Some(stage(clock(TIME)?, clock(ADMITTED)?, from, to))
+    }
 
     fn faces(&self, step: usize, own: usize, party: &str) -> Faces {
         let judge = |name: &str| if name == party { Faces::Yes } else { Faces::No };

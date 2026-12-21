@@ -1046,6 +1046,7 @@
       "additionalProperties": false,
       "required": [
         "at",
+        "counts",
         "moves",
         "known",
         "hidden"
@@ -1053,6 +1054,15 @@
       "properties": {
         "at": {
           "$ref": "#/$defs/count"
+        },
+        "counts": {
+          "enum": [
+            "before",
+            "during",
+            "undated",
+            "later",
+            null
+          ]
         },
         "moves": {
           "$ref": "#/$defs/positive"
@@ -1120,6 +1130,7 @@
         "seal",
         "beacon",
         "by",
+        "since",
         "among",
         "share",
         "atLeastFalse",
@@ -1140,6 +1151,17 @@
         "by": {
           "type": "string",
           "description": "entries, or a line as unit|element/line, whose amounts moved in the period are drawn"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The seal before. Only entries that became known after it are drawn."
         },
         "among": {
           "$ref": "#/$defs/positive"

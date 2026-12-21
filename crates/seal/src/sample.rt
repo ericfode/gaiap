@@ -13,6 +13,7 @@ pub struct Terms {
     pub share: (u64, u64),
     pub confidence: (u64, u64),
     pub line: Option<String>,
+    pub since: Option<Head>,
 }
 
 pub struct Draw {
@@ -28,28 +29,35 @@ pub fn ratio(text: &str) -> R<(u64, u64)> {
     if a == 0 || a >= b { Err(wrong()) } else { Ok((a, b)) }
 }
 
-pub fn terms(beacon: &str, share: &str, confidence: &str, by: Option<&str>) -> R<Terms> {
+pub fn terms(beacon: &str, share: &str, confidence: &str, by: Option<&str>, since: Option<Head>) -> R<Terms> {
     let line = match by { None | Some(ENTRIES) => None, Some(path) => Some(path.to_string()) };
-    Ok(Terms { beacon: hash(beacon).map_err(|e| format!("--beacon: {e}"))?, share: ratio(share)?, confidence: ratio(confidence)?, line })
+    if line.is_some() && since.is_some() { return Err("--since draws entries. The amounts of a line are always those of the period".to_string()); }
+    Ok(Terms { beacon: hash(beacon).map_err(|e| format!("--beacon: {e}"))?, share: ratio(share)?, confidence: ratio(confidence)?, line, since })
 }
 
 pub fn moved(sums: &[u128; 5]) -> R<u128> { sums[3].checked_add(sums[4]).ok_or_else(|| "The sums pass 2^128".to_string()) }
 
 pub fn drawn(head: &Head, terms: &Terms, line: Option<&Node>) -> R<Draw> {
+    let first = terms.since.as_ref().map(|old| old.entries).unwrap_or(0) as u64;
     let among = match &terms.line {
-        None => head.entries as u64,
+        None => (head.entries as u64).saturating_sub(first),
         Some(path) => {
             let node = line.ok_or_else(|| format!("{path}: this file does not open that line. A line is unit|element/line"))?;
             u64::try_from(moved(&node.sums)?).map_err(|_| format!("{path}: 2^64 or more moved, too much to draw from"))?
         }
     };
-    if among == 0 { return Err(format!("{}: nothing moved in the period, so nothing can be drawn", terms.line.as_deref().unwrap_or(ENTRIES))); }
+    if among == 0 {
+        return Err(match &terms.line {
+            None => "No entry became known since that seal, so nothing can be drawn".to_string(),
+            Some(path) => format!("{path}: nothing moved in the period, so nothing can be drawn"),
+        });
+    }
     let (sure, of) = terms.confidence;
     let size = sample(among, terms.share.0, terms.share.1, of - sure, of).ok_or("Nothing to draw from")?;
     if size > MOST { return Err(format!("{size} draws are needed, more than {MOST}: ask for the whole journal")); }
     let mut numbers = draw(&head.seal(), &terms.beacon, among, size).ok_or("The draw is larger than what it draws from")?;
     numbers.sort();
-    Ok(Draw { among, numbers })
+    Ok(Draw { among, numbers: numbers.into_iter().map(|x| first + x).collect() })
 }
 
 pub fn found(own: &Checked, terms: &Terms, draw: &Draw) -> R<Vec<J>> {
@@ -75,7 +83,8 @@ pub fn show(head: &Head, terms: &Terms, draw: &Draw) -> J {
     let part = |x: (u64, u64)| J::Str(format!("{}/{}", x.0, x.1));
     let many = (draw.among as u128 * terms.share.0 as u128).div_ceil(terms.share.1 as u128);
     obj(vec![("format", s("gaiap-draw/1")), ("seal", s(&hex(&head.seal()))), ("beacon", s(&hex(&terms.beacon))),
-        ("by", s(terms.line.as_deref().unwrap_or(ENTRIES))), ("among", J::Str(draw.among.to_string())), ("share", part(terms.share)),
+        ("by", s(terms.line.as_deref().unwrap_or(ENTRIES))), ("since", terms.since.as_ref().map(|old| s(&hex(&old.seal()))).unwrap_or(J::Null)),
+        ("among", J::Str(draw.among.to_string())), ("share", part(terms.share)),
         ("atLeastFalse", J::Str(many.to_string())), ("confidence", part(terms.confidence)), ("size", count(draw.numbers.len())),
         ("drawn", J::Arr(draw.numbers.iter().map(|x| J::Str(x.to_string())).collect()))])
 }

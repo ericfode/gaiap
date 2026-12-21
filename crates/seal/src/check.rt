@@ -169,6 +169,7 @@ fn whole(item: &J, head: &Head, j: &mut Journal) -> R<Full> {
     let id = j.names.intern(ledger::read::name(row, "id")?);
     let entry = ledger::read::entry(j, id, row).map_err(|e| format!("{}: {}", j.text(id), e))?;
     j.add(entry.clone()).map_err(|e| format!("{}: {}", j.text(id), e))?;
+    if !ledger::write::row(j, &entry).same(row) { return Err(format!("{}: the file says more than was sealed. Write the entry as the program does", j.text(id))); }
     let form = canon(j, &entry);
     let stage = stage(entry.effective, entry.admitted, head.from, head.to);
     Ok(Full { entry, form, key, stage })

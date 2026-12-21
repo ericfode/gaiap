@@ -50,7 +50,7 @@ gaiap seal --check seal.json --statement statement.json --prior week-1.seal.json
 | `--secret FILE` | At least 32 characters. It hides everything that stays closed. Use the same secret for the whole life of a journal. |
 | `--statement FILE` | Puts the hash of the statement into the seal, opens the lines of every unit in the statement, and refuses if one total differs. |
 | `--prior SEAL` | Names the seal before and proves that its entries still stand unchanged at the front. |
-| `--open UNIT` | Opens the lines of one more unit, or of `all` units. |
+| `--open UNIT` | Opens the lines of one more unit, or of `all` units. The lines of `cr` are always open. |
 
 | The secret is | Then |
 |---|---|
@@ -85,8 +85,8 @@ Green is open to everyone. Grey is closed until Lantern opens it. A closed part 
 
 | | Everyone | Vega, buyer | Kestrel, carrier | Lender | Auditor |
 |---|---|---|---|---|---|
-| Number of entries, postings and units | yes | yes | yes | yes | yes |
-| Opening, in, out and closing of every line | yes | yes | yes | yes | yes |
+| How many entries, postings and units there are | yes | yes | yes | yes | yes |
+| Opening, in, out and closing of every line, and how many balances and postings stand in it | yes | yes | yes | yes | yes |
 | Deals: item, quantity, amount, time | | with Vega | with Kestrel | | drawn |
 | Costs, fees, pilots, purposes | | | | | in drawn entries |
 | Balances by place, item, loan or party | | | | cash and loans | where drawn entries stand |
@@ -145,7 +145,7 @@ flowchart TB
   J --- C["sell-1<br/>fix-1"]:::part
   J --- D["deliver-1"]:::part
   J --- E["paid-1"]:::part
-  J --- F["5 others<br/>nothing but their number"]:::shut
+  J --- F["5 others<br/>only how many moves they have"]:::shut
   C --- C1["10 plate for 15,000<br/>at Aurora, fill-21, time"]:::open
   C --- C2["2 fees, cost of the goods<br/>pilot, purpose"]:::shut
   classDef open fill:#d9f2e0,stroke:#2f7d4f,color:#12331f
@@ -161,7 +161,7 @@ flowchart TB
 | Cost of the goods | 10,000 | closed, but marked as a cost |
 | Pilot and purpose | `pilot-1`, `plate-trade` | closed |
 
-The accounts of every move are open. That is how Vega knows that the amounts kept back are Lantern's own business and not part of the deal.
+The accounts of every move are open. That is how Vega knows that the amounts kept back are Lantern's own business and not part of the deal. `--check` also says where each entry counts in the statement: `before` the period, `during` it, `undated` or `later`.
 
 ### Kestrel, who carried the plates
 
@@ -177,7 +177,7 @@ flowchart TB
   J["12 entries of Lantern"]:::open
   J --- A["ship-1"]:::part
   J --- D["deliver-1"]:::part
-  J --- F["10 others<br/>nothing but their number"]:::shut
+  J --- F["10 others<br/>only how many moves they have"]:::shut
   A --- A1["20 plate handed over<br/>ship-7, Aurora, time"]:::open
   D --- D1["800 freight paid<br/>20 plate went to Vega at Borealis"]:::open
   D --- D2["price and cost of the goods"]:::shut
@@ -217,10 +217,13 @@ flowchart TB
 | One balance: account, place, item, lot, purpose, actor, party | `--cell "cr\|asset:lent\|\|\|loan-1\|\|\|vega"` |
 | Whole entries | their ids after `--disclose` |
 | Whole entries and where both ends of each move are booked | the ids and `--postings` |
+| The whole journal, to an auditor | `--all --postings` |
 
 Closed neighbours of an opened balance show their sums. If two balances stand in one line and you open one, the sum of the other is visible.
 
 ### An auditor, who draws a sample
+
+From all entries:
 
 ```sh
 gaiap seal --draw seal.json --share 1/4 --confidence 4/5 \
@@ -232,6 +235,8 @@ gaiap seal --check auditor-sees.json --seal seal.json --share 1/4 --confidence 4
   --beacon 57ffdb61e1e11a260568022201ca52bad355d8dcfdab2cab4fb5e8c904cf0557
 ```
 
+From the amounts of one line, here sales:
+
 ```sh
 gaiap seal --draw seal.json --by "cr|revenue/sales" --share 1/4 --confidence 4/5 \
   --beacon 57ffdb61e1e11a260568022201ca52bad355d8dcfdab2cab4fb5e8c904cf0557 > draw-sales.json
@@ -239,6 +244,13 @@ gaiap seal --disclose --by "cr|revenue/sales" --share 1/4 --confidence 4/5 \
   --beacon 57ffdb61e1e11a260568022201ca52bad355d8dcfdab2cab4fb5e8c904cf0557 \
   --from journal.ndjson --seal seal.json --secret lantern.secret > auditor-sales.json
 gaiap seal --check auditor-sales.json --seal seal.json --by "cr|revenue/sales" --share 1/4 --confidence 4/5 \
+  --beacon 57ffdb61e1e11a260568022201ca52bad355d8dcfdab2cab4fb5e8c904cf0557
+```
+
+From the entries that became known since the last seal:
+
+```sh
+gaiap seal --draw seal.json --since week-1.seal.json --share 1/4 --confidence 4/5 \
   --beacon 57ffdb61e1e11a260568022201ca52bad355d8dcfdab2cab4fb5e8c904cf0557
 ```
 
@@ -259,6 +271,11 @@ flowchart LR
 | 6 of 47000 centi-credits of sales | 11272, 17231, 18000, 24405, 28205, 37308 | `sell-1`, `deliver-1`, `fix-1` |
 
 An entry and its corrections are always shown together.
+
+| An auditor who gets the whole journal can | With |
+|---|---|
+| Check that it is the sealed one, entry by entry and line by line | `gaiap seal --check whole.json --seal seal.json` |
+| Write it out as a journal again and close it once more | `gaiap seal --entries whole.json --seal seal.json > journal.ndjson` |
 
 ## Compare two books
 
@@ -316,6 +333,7 @@ sequenceDiagram
 | Draw by | What is drawn | Finds | Does not find |
 |---|---|---|---|
 | Entries | Every entry equally often | Many false entries, large or small | A few false entries, however large |
+| New entries: `--since week-1.seal.json` | Only entries that became known after the last seal | The same, without drawing last week's entries again | The same |
 | Amounts of a line: `--by "cr\|revenue/sales"` | An entry as often as it is large | A false share of the amount, also if it is one entry | Amounts that are too small or left out |
 
 How many must be drawn? State two numbers: the share of false entries, or of false credits, that you want to catch, and how sure you want to be.
@@ -349,7 +367,9 @@ Rounding up can add one draw when the chance falls exactly on the limit. It neve
 | 2 | `x` = the first 16 bytes of SHA-256(`08`, seal number, public value, turn as 8 bytes), as a number, mod (turn + 1) |
 | 3 | Draw `x`. If it is drawn already, draw the turn itself. |
 
-This is Floyd's method. Every set of `k` numbers is equally likely, and no number comes twice.
+This is Floyd's method. No number comes twice, and every set of `k` numbers is equally likely. The remainder in step 2 favours no number by more than one part in 2^64.
+
+With `--since` the numbers are drawn from the new entries alone. The draw then lists their places in the whole journal.
 
 A line's amounts are numbered through its cells and postings in sealed order. An amount of 300 takes 300 numbers. `--check` works out which numbers a shown posting holds.
 
@@ -384,7 +404,7 @@ Lantern stands for the issuer here. The right column names the test in [tests/se
 | Refused at once | Because | Test |
 |---|---|---|
 | Change, drop, add or swap an entry | The journal gets another number | `test_a_swapped_order`, `test_an_entry_dropped_from_the_journal` |
-| Change one bit of a disclosure | Nothing in the file is without effect | `test_a_disclosed_entry_with_its_postings` |
+| Change one bit of a disclosure, or add a word | Nothing in the file is without effect | `test_a_disclosed_entry_with_its_postings`, `test_words_that_are_not_sealed` |
 | Publish other totals than the journal's | The seal names the statement and opens the same lines | `test_a_statement_with_other_totals` |
 | Hide a loss as a negative amount in a closed part | In and out are two sums, never below zero, each at most 2^128 − 1, and a larger sum is refused | `test_a_negative_amount_hidden_in_a_sibling` |
 | Leave postings out of the books, or count them twice | The books and the journal must hold the same number of postings, and what moved in must have moved out | `test_a_posting_that_is_missing_or_counted_twice` |
@@ -575,7 +595,7 @@ statement=
 prior=
 ```
 
-`journal` and `ledger` are the hashes of the two roots. Their sums follow from `entries` and `postings`. `chart` is the SHA-256 of the lines `code|element|line|dimensions`. `statement` is the SHA-256 of the statement file. `books` and `growth` in the file are not part of the number. They only open what the number fixes.
+`journal` and `ledger` are the hashes of the two roots. Their sums follow from `entries` and `postings`. `chart` is the SHA-256 of the lines `code|element|line|dimensions`. `statement` is the SHA-256 of the statement's text, unpacked if the file is a `.gz`. `books` and `growth` in the file are not part of the number. They only open what the number fixes.
 
 The statement names the policy by its hash. So the seal also fixes the purposes and goals of that policy. Show the policy file, and anyone can compare it with `gaiap seal --hash`.
 
@@ -620,7 +640,7 @@ The proofs are in [crates/digest](../crates/digest). They hold for the functions
 | A sum | Below 2^128. A larger one is refused. |
 | A draw | At most 20000 numbers, from fewer than 2^64 |
 | An unpacked file | At most 4 GiB. Journals, seals and statements may be `.gz` files. |
-| 100,000 entries with 4 moves each, 105 MB | The seal has 2 kB. Two entries with their postings have 30 kB. |
+| 100,000 entries with 4 moves each, 105 MB | The seal has 2 kB with the lines of `cr` open. Two entries with their postings have 30 kB. |
 
 | Also in this command | |
 |---|---|

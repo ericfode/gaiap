@@ -17,17 +17,19 @@ use crate::words::{count, hash, hex, show_all};
 
 const USAGE: &str = "Use one of
   seal JOURNAL POLICY --secret FILE [--statement FILE] [--prior SEAL] [--open UNIT|all]...
-  seal --disclose [ENTRY]... --from JOURNAL --seal SEAL --secret FILE [--postings] [--cell CELL]... [--line LINE]...
+  seal --disclose [ENTRY]... --from JOURNAL --seal SEAL --secret FILE [--all] [--postings] [--cell CELL]... [--line LINE]...
   seal --disclose [ENTRY]... --face PARTY --from JOURNAL --seal SEAL --secret FILE [--parties]
-  seal --disclose --beacon HEX --share 1/20 --confidence 19/20 [--by LINE] --from JOURNAL --seal SEAL --secret FILE
-  seal --check FILE... [--seal SEAL|HEX] [--statement FILE] [--prior SEAL] [--beacon HEX --share 1/20 --confidence 19/20 [--by LINE]]
+  seal --disclose --beacon HEX --share 1/20 --confidence 19/20 [--by LINE|--since SEAL] --from JOURNAL --seal SEAL --secret FILE
+  seal --check FILE... [--seal SEAL|HEX] [--statement FILE] [--prior SEAL] [--beacon HEX --share 1/20 --confidence 19/20 [--by LINE|--since SEAL]]
+  seal --entries FILE [--seal SEAL|HEX]
   seal --match A B [--within MS] [--names B_IN_A,A_IN_B]
-  seal --draw SEAL --beacon HEX --share 1/20 --confidence 19/20 [--by LINE]
+  seal --draw SEAL --beacon HEX --share 1/20 --confidence 19/20 [--by LINE|--since SEAL]
   seal --canon JOURNAL [ENTRY]
   seal --hash FILE...
   seal --unpack FILE.gz";
-const VALUED: [&str; 15] = ["--secret", "--statement", "--prior", "--open", "--from", "--seal", "--face", "--cell", "--line", "--beacon", "--share",
-    "--confidence", "--by", "--within", "--names"];
+const VALUED: [&str; 16] = ["--secret", "--statement", "--prior", "--open", "--from", "--seal", "--face", "--cell", "--line", "--beacon", "--share",
+    "--confidence", "--by", "--since", "--within", "--names"];
+const MARKS: [&str; 3] = ["--all", "--postings", "--parties"];
 
 struct Given {
     plain: Vec<String>,
@@ -41,7 +43,7 @@ impl Given {
         let mut at = 0;
         while at < args.len() {
             let own = &args[at];
-            if own == "--postings" || own == "--parties" {
+            if MARKS.contains(&own.as_str()) {
                 out.marks.insert(own.clone());
             } else if VALUED.contains(&own.as_str()) {
                 at += 1;
@@ -56,11 +58,11 @@ impl Given {
         Ok(out)
     }
 
-    fn only(&self, keys: &[&str], mark: &str) -> R<()> {
+    fn only(&self, keys: &[&str], marks: &[&str]) -> R<()> {
         for (key, values) in &self.options {
             if !keys.contains(&key.as_str()) || (values.len() > 1 && !["--open", "--cell", "--line"].contains(&key.as_str())) { return Err(USAGE.to_string()); }
         }
-        if self.marks.iter().any(|own| own != mark) { Err(USAGE.to_string()) } else { Ok(()) }
+        if self.marks.iter().any(|own| !marks.contains(&own.as_str())) { Err(USAGE.to_string()) } else { Ok(()) }
     }
 
     fn one(&self, key: &str) -> Option<&str> { self.options.get(key).and_then(|v| v.first()).map(|v| v.as_str()) }
@@ -69,56 +71,72 @@ impl Given {
 
     fn many(&self, key: &str) -> Vec<String> { self.options.get(key).cloned().unwrap_or_default() }
 
-    fn terms(&self) -> R<Option<Terms>> {
-        if !["--beacon", "--share", "--confidence", "--by"].iter().any(|key| self.options.contains_key(*key)) { return Ok(None); }
-        Ok(Some(terms(self.must("--beacon")?, self.must("--share")?, self.must("--confidence")?, self.one("--by"))?))
+    fn terms(&self, sealed: Option<&Checked>) -> R<Option<Terms>> {
+        if !["--beacon", "--share", "--confidence", "--by", "--since"].iter().any(|key| self.options.contains_key(*key)) { return Ok(None); }
+        let since = match self.one("--since") {
+            None => None,
+            Some(path) => {
+                let old = checked(path)?;
+                sealed.ok_or("--since needs the file of the seal")?.follows(&old)?;
+                Some(old.head)
+            }
+        };
+        Ok(Some(terms(self.must("--beacon")?, self.must("--share")?, self.must("--confidence")?, self.one("--by"), since)?))
     }
 }
 
 pub fn cli(args: &[String]) -> R<String> {
     let first = args.first().map(|x| x.as_str()).unwrap_or("");
-    let modes = ["--disclose", "--check", "--match", "--draw", "--canon", "--hash", "--unpack"];
+    let modes = ["--disclose", "--check", "--entries", "--match", "--draw", "--canon", "--hash", "--unpack"];
     let given = Given::read(if modes.contains(&first) { &args[1..] } else { args })?;
     let page = |doc: J| Ok(format!("{}\n", doc.render()));
     let plain = |few: usize, many: usize| if (few..=many).contains(&given.plain.len()) { Ok(()) } else { Err(USAGE.to_string()) };
     match first {
         "--disclose" => page(disclose(&given)?),
         "--check" => {
-            given.only(&["--seal", "--statement", "--prior", "--beacon", "--share", "--confidence", "--by"], "")?;
+            given.only(&["--seal", "--statement", "--prior", "--beacon", "--share", "--confidence", "--by", "--since"], &[])?;
             plain(1, usize::MAX)?;
             page(verify_all(&given)?)
         }
+        "--entries" => {
+            given.only(&["--seal"], &[])?;
+            plain(1, 1)?;
+            let (own, _) = belonging(&given, &given.plain[0])?;
+            if own.full.is_empty() || own.full.len() < own.seen.len() { return Err(format!("{}: only entries shown in full can be written as a journal", given.plain[0])); }
+            Ok(ledger::write::journal(&own.journal))
+        }
         "--match" => {
-            given.only(&["--within", "--names"], "")?;
+            given.only(&["--within", "--names"], &[])?;
             plain(2, 2)?;
             page(matched(&given)?)
         }
         "--draw" => {
-            given.only(&["--beacon", "--share", "--confidence", "--by"], "")?;
+            given.only(&["--beacon", "--share", "--confidence", "--by", "--since"], &[])?;
             plain(1, 1)?;
+            given.must("--beacon")?;
             let own = checked(&given.plain[0])?;
-            let terms = terms(given.must("--beacon")?, given.must("--share")?, given.must("--confidence")?, given.one("--by"))?;
+            let terms = given.terms(Some(&own))?.ok_or(USAGE)?;
             page(sample::show(&own.head, &terms, &drawn(&own.head, &terms, own.line(&terms.line))?))
         }
         "--canon" => {
-            given.only(&[], "")?;
+            given.only(&[], &[])?;
             plain(1, 2)?;
             listed(&ledger::read::journal(&text(&given.plain[0])?)?, given.plain.get(1))
         }
         "--hash" => {
-            given.only(&[], "")?;
+            given.only(&[], &[])?;
             plain(1, usize::MAX)?;
             let mut out = String::new();
             for path in &given.plain { out.push_str(&format!("{}  {path}\n", hex(&sha256(&bytes(path)?)))); }
             Ok(out)
         }
         "--unpack" => {
-            given.only(&[], "")?;
+            given.only(&[], &[])?;
             plain(1, 1)?;
             String::from_utf8(unpack(&bytes(&given.plain[0])?)?).map_err(|_| format!("{}: not a text file", given.plain[0]))
         }
         _ => {
-            given.only(&["--secret", "--statement", "--prior", "--open"], "")?;
+            given.only(&["--secret", "--statement", "--prior", "--open"], &[])?;
             plain(2, 2)?;
             page(issue(&given)?)
         }
@@ -145,9 +163,10 @@ fn issue(given: &Given) -> R<J> {
     let statement = match given.one("--statement") {
         None => None,
         Some(path) => {
-            let doc = parse(&text(path)?).map_err(|e| format!("{path}: {e}"))?;
+            let own = text(path)?;
+            let doc = parse(&own).map_err(|e| format!("{path}: {e}"))?;
             open.extend(totals::units(&doc)?);
-            Some((doc, sha256(&bytes(path)?)))
+            Some((doc, sha256(own.as_bytes())))
         }
     };
     let head = Head { entity: j.entity.clone(), source: j.source.clone(), epoch: j.epoch.clone(),
@@ -182,23 +201,25 @@ fn document(own: &Made, head: &Head, open: &BTreeSet<String>, prior: Option<&Che
 
 fn disclose(given: &Given) -> R<J> {
     let wide = given.one("--face").is_none();
-    if wide { given.only(&["--from", "--seal", "--secret", "--cell", "--line", "--beacon", "--share", "--confidence", "--by"], "--postings")?; }
-    else { given.only(&["--from", "--seal", "--secret", "--face"], "--parties")?; }
+    if wide { given.only(&["--from", "--seal", "--secret", "--cell", "--line", "--beacon", "--share", "--confidence", "--by", "--since"], &["--all", "--postings"])?; }
+    else { given.only(&["--from", "--seal", "--secret", "--face"], &["--parties"])?; }
     let j = ledger::read::journal(&text(given.must("--from")?)?)?;
-    let head = checked(given.must("--seal")?)?.head;
+    let sealed = checked(given.must("--seal")?)?;
+    let head = sealed.head.clone();
     let own = made(&j, &secret(&text(given.must("--secret")?)?)?, head.from, head.to, head.known)?;
     if own.journal != head.journal_root() || own.ledger != head.ledger_root() || j.entity != head.entity || j.source != head.source || j.epoch != head.epoch {
         let other = if head.chart == chart() { "" } else { ". The seal was made with another chart of accounts" };
         return Err(format!("This journal and secret do not give that seal{other}"));
     }
     let mut places: BTreeSet<usize> = BTreeSet::new();
+    if given.marks.contains("--all") { places.extend(0..own.order.len()); }
     for id in &given.plain { places.insert(find(&j, &own, id)?); }
     let party = given.one("--face").map(|x| x.to_string());
     if let Some(name) = &party {
         if places.is_empty() { places.extend((0..own.order.len()).filter(|at| touches(&own.canon(&j, *at), name))); }
         if places.is_empty() { return Err(format!("No sealed entry names {name}")); }
     }
-    let terms = given.terms()?;
+    let terms = given.terms(Some(&sealed))?;
     if let Some(terms) = &terms {
         let line = match &terms.line { None => None, Some(path) => Some(line_of(&own.units, path)?) };
         let draw = drawn(&head, terms, line.map(|x| &x.inner))?;
@@ -242,21 +263,27 @@ fn verify_all(given: &Given) -> R<J> {
     Err(format!("{} of {} files are refused\n{}", wrong.len(), given.plain.len(), wrong.join("\n")))
 }
 
-fn verify(given: &Given, path: &str) -> R<J> {
+fn belonging(given: &Given, path: &str) -> R<(Checked, Option<Checked>)> {
     let own = checked(path)?;
-    let head = &own.head;
+    let mut sealed = None;
     if let Some(named) = given.one("--seal") {
-        let wanted = match hash(named) { Ok(h) => h, Err(_) => checked(named)?.head.seal() };
-        if wanted != head.seal() { return Err(format!("{path}: belongs to seal {}, not to {}", hex(&head.seal()), hex(&wanted))); }
+        let wanted = match hash(named) { Ok(h) => h, Err(_) => sealed.insert(checked(named)?).head.seal() };
+        if wanted != own.head.seal() { return Err(format!("{path}: belongs to seal {}, not to {}", hex(&own.head.seal()), hex(&wanted))); }
     }
+    Ok((own, sealed))
+}
+
+fn verify(given: &Given, path: &str) -> R<J> {
+    let (own, sealed) = belonging(given, path)?;
+    let head = &own.head;
     let mut done = vec!["seal"];
     if own.alone { done.push("lines"); }
     if !own.seen.is_empty() { done.push("entries"); }
     if own.posted { done.push("postings"); }
     if !own.cells.is_empty() { done.push("cells"); }
     if let Some(file) = given.one("--statement") {
-        let raw = bytes(file)?;
-        totals::agree(&own, &parse(&text(file)?)?, &sha256(&raw))?;
+        let raw = text(file)?;
+        totals::agree(&own, &parse(&raw)?, &sha256(raw.as_bytes()))?;
         done.push("statement");
     }
     let mut prior = J::Null;
@@ -267,7 +294,7 @@ fn verify(given: &Given, path: &str) -> R<J> {
         done.push("prior");
     }
     let (mut draw, mut found) = (J::Null, Vec::new());
-    if let Some(terms) = given.terms()? {
+    if let Some(terms) = given.terms(if own.alone { Some(&own) } else { sealed.as_ref() })? {
         let numbers = drawn(head, &terms, own.line(&terms.line))?;
         found = sample::found(&own, &terms, &numbers)?;
         draw = sample::show(head, &terms, &numbers);
@@ -295,7 +322,8 @@ fn entries(own: &Checked) -> Vec<J> {
             let name = crate::canon::named(i, seen.moves);
             match value { None => hidden.push(s(&name)), Some(v) => known.push((name, if v.is_empty() { J::Null } else { s(v) })) }
         }
-        out.push(obj(vec![("at", count(*at)), ("moves", count(seen.moves)), ("known", J::Obj(known)), ("hidden", J::Arr(hidden))]));
+        let counts = match seen.stage(own.head.from, own.head.to) { None => J::Null, Some(stage) => s(stage.name()) };
+        out.push(obj(vec![("at", count(*at)), ("counts", counts), ("moves", count(seen.moves)), ("known", J::Obj(known)), ("hidden", J::Arr(hidden))]));
     }
     out
 }

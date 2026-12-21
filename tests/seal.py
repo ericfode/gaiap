@@ -260,7 +260,7 @@ def example_files():
     for file, view, by in (("draw.json", "auditor-sees.json", "entries"), ("draw-sales.json", "auditor-sales.json", "cr|revenue/sales")):
         among = len(lantern.entries) if by == "entries" else sum(row[-1] for row in lantern.amounts(by))
         drawn = ref.draw(seal["seal"], BEACON, among, ref.smallest_sample(among, (1, 4), (4, 5)))
-        out[file] = {"format": "gaiap-draw/1", "seal": seal["seal"], "beacon": BEACON, "by": by, "among": str(among), "share": "1/4",
+        out[file] = {"format": "gaiap-draw/1", "seal": seal["seal"], "beacon": BEACON, "by": by, "since": None, "among": str(among), "share": "1/4",
                      "atLeastFalse": str(-(-among // 4)), "confidence": "4/5", "size": str(len(drawn)), "drawn": [str(at) for at in drawn]}
         out[view] = lantern.disclose(head, drawn if by == "entries" else [at for at, _, _ in lantern.holders(by, drawn)], postings=True)
     return {name: ref.dump(document) for name, document in out.items()}
@@ -505,6 +505,9 @@ class Totals(Case):
                 self.refuse(why, "--check", self.save("seal.json", book.document(raw)), "--statement", self.save("statement.json", raw))
         self.save("seal.json", book.document(ref.dump(good).encode()))
         self.ask("--check", self.folder / "seal.json", "--statement", self.save("good.json", good))
+        packed = self.save("good.json.gz", gzip.compress(ref.dump(good).encode()))
+        self.ask("--check", self.folder / "seal.json", "--statement", packed)
+        self.assertEqual(self.seal([entry.row for entry in book.entries], book.period, "--statement", packed), (self.folder / "seal.json").read_text())
         self.refuse("does not name this statement", "--check", self.folder / "seal.json", "--statement", self.save("spaced.json", json.dumps(good)))
 
     def test_the_program_closes_and_seals_the_same_books(self):
@@ -768,6 +771,19 @@ class Forgeries(Case):
         original = {**document, "journal": {"entries": document["journal"]["entries"][:1], "shut": [ref.show(node) for node in ref.gaps(book.leaves, [3])]}}
         self.ask("--check", self.save("original.json", original))
 
+    def test_words_that_are_not_sealed(self):
+        book = small_book(self.rng)
+        document = book.disclose(book.head(), [4], postings=True)
+        self.ask("--check", self.save("plain.json", document))
+        entry = document["journal"]["entries"][0]["entry"]
+        first = entry["moves"][0]
+        self.assertNotIn("q", ref.class_of(first["to"]["account"])[2])
+        for name, more in (("a pilot at an account that takes none", {"moves": [{**first, "to": {**first["to"], "actor": "pilot-1"}}, *entry["moves"][1:]]}),
+                           ("an empty place", {"at": {**entry["at"], "lot": None}}), ("a note", {"note": "approved"})):
+            with self.subTest(name):
+                shown = {**document["journal"], "entries": [{**document["journal"]["entries"][0], "entry": {**entry, **more}}]}
+                self.refuse("Unexpected field note" if "note" in more else "e4: the file says more than was sealed", "--check", self.save("more.json", {**document, "journal": shown}))
+
     def test_two_entries_with_one_name(self):
         rows = [entry.row for entry in small_book(self.rng).entries]
         twin = Twin(rows, SECRET, (300, 700, 1000))
@@ -878,6 +894,55 @@ class Sampling(Case):
         self.assertEqual(checked["found"], [{"number": str(at), "entry": book.entries[at].id, "move": None, "side": None} for at in places])
         self.refuse("is not disclosed with its postings", "--check", self.save("bare.json", book.disclose(book.head(), places)), *terms)
         self.refuse("is not disclosed with its postings", "--check", self.save("fewer.json", book.disclose(book.head(), places[1:], postings=True)), *terms)
+
+    def test_entries_known_since_the_last_seal(self):
+        for turn in range(12):
+            rows = random_rows(self.rng, self.rng.randint(12, 40))
+            times = sorted(ref.Entry(row).known() for row in rows)
+            first, second = times[len(times) // 3], times[-1]
+            books = [ref.Book(rows, SECRET, (0, known, known)) for known in (first, second)]
+            files = []
+            for name, known in (("old", first), ("new", second)):
+                journal, policy, *secret = self.books(rows, (0, known, known))
+                files.append(self.save(f"{name}.json", self.ask(journal, policy, *secret, *(["--prior", files[0]] if files else []))))
+            old, new = files
+            terms = ["--beacon", BEACON, "--share", self.rng.choice(["1/9", "1/3"]), "--confidence", "9/10"]
+            before, among = len(books[0].entries), len(books[1].entries) - len(books[0].entries)
+            if not among:
+                self.refuse("No entry became known since that seal", "--draw", new, "--since", old, *terms)
+                continue
+            draw = json.loads(self.ask("--draw", new, "--since", old, *terms))
+            seal = json.loads(new.read_text())
+            self.assertEqual((draw["since"], draw["among"]), (seal["prior"], str(among)))
+            self.assertEqual(int(draw["size"]), ref.smallest_sample(among, tuple(map(int, terms[3].split("/"))), (9, 10)))
+            places = [before + at for at in ref.draw(seal["seal"], BEACON, among, int(draw["size"]))]
+            self.assertEqual(draw["drawn"], [str(at) for at in places])
+            shown = self.ask("--disclose", "--since", old, *terms, "--from", journal, "--seal", new, *secret)
+            self.assertEqual(shown, ref.dump(books[1].disclose(books[1].head(prior=json.loads(old.read_text())), places, postings=True)))
+            path = self.save("shown.json", shown)
+            checked = json.loads(self.ask("--check", path, "--seal", new, "--since", old, *terms))
+            self.assertEqual([row["number"] for row in checked["found"]], draw["drawn"])
+            self.refuse("--since needs the file of the seal", "--check", path, "--seal", seal["seal"], "--since", old, *terms)
+            self.refuse("names another prior seal", "--check", path, "--seal", new, "--since", new, *terms)
+            self.refuse("--since draws entries", "--draw", new, "--since", old, *terms, "--by", "cr|asset/cash")
+
+    def test_the_whole_journal(self):
+        for turn in range(12):
+            rows = random_rows(self.rng, self.rng.randint(1, 30))
+            period = random_period(self.rng, rows)
+            book = ref.Book(rows, SECRET, period)
+            journal, policy, *secret = self.books(rows, period)
+            seal = self.save("seal.json", self.ask(journal, policy, *secret))
+            shown = self.ask("--disclose", "--all", "--postings", "--from", journal, "--seal", seal, *secret)
+            self.assertEqual(shown, ref.dump(book.disclose(book.head(), range(len(book.entries)), postings=True)))
+            self.assertEqual(json.loads(shown)["journal"]["shut"], [])
+            path = self.save("shown.json", shown)
+            told = self.ask("--entries", path, "--seal", seal)
+            self.assertEqual(told, "".join(ref.dump(ref.canonical_row(entry)) for entry in book.entries))
+            self.assertEqual([row["entry"] for row in json.loads(self.ask("--check", path, "--seal", seal))["entries"]], list(map(json.loads, told.splitlines())))
+            self.assertEqual(self.ask(self.save("again.ndjson", told), policy, *secret), seal.read_text())
+            self.refuse("only entries shown in full", "--entries", seal)
+            self.refuse("belongs to seal", "--entries", path, "--seal", "00" * 32)
 
     def test_amounts_of_a_line(self):
         for turn in range(25):
@@ -1029,6 +1094,10 @@ class Matching(Case):
             book = ref.Book(rows, SECRET, (0, 10 ** 7, 10 ** 7))
             places = [at for at, entry in enumerate(book.entries) if entry.at[5] == other]
             self.assertEqual(shown, ref.dump(book.disclose(book.head(), places, face=other)))
+            told = json.loads(self.ask("--check", self.save("face.json", shown)))["entries"]
+            self.assertEqual([(row["at"], row["counts"]) for row in told], [(str(at), book.stages[at]) for at in places])
+            if places:
+                self.refuse("only entries shown in full", "--entries", self.folder / "face.json")
             for hidden in ("9999991", "expense-plan", f"{name}-plan", "treasury", *(move["amount"] for row in books[name] for move in row["moves"] if move["to"]["account"] == "expense:goods")):
                 self.assertNotIn(f'"{hidden}"', shown)
             sides.append(self.save(f"{name}-shows.json", shown))
