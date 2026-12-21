@@ -641,7 +641,9 @@ class Examples(Text):
             self.row("310", *row)
 
     def debt(self, cover):
-        return cover + max(cover * 10 // 100, 100)
+        more, least = map(int, re.search(r"a carrier owes the cover and (\d+) % more, at least (\d+) cr more", self.words("316")).groups())
+        self.assertEqual((more, least), (10, 100))
+        return cover + max(cover * more // 100, least)
 
     def test_316_exposure(self):
         dear, cheap, bare = 3000, 200, 500
@@ -987,6 +989,12 @@ class Examples(Text):
         self.assertTrue(each < opening < 3 * each)
         self.has("805", f"Opening net assets are {opening} cr and the limit is 1 %, {opening} × 1 ÷ 100 = {cr(opening)} cr. "
                  f"Three gaps of {exact(each)} cr on one line are 3 × {exact(each)} = {exact(3 * each)} cr.")
+
+    def test_201_the_free_daily_count_has_one_moment(self):
+        self.has("201", "writes down the balance of every wallet at the start of each UTC day")
+        self.assertEqual(set(re.findall(r"\d\d:\d\d(?= UTC)", self.text)), {"00:00"})
+        self.row("806", "At 00:00 UTC", "The balance of every wallet, in the game's own log ([201] (7))")
+        self.has("609", "At 00:00 UTC the log has the wallet ([201] (7))")
 
     def test_806_lowest_cash(self):
         cash = {0: 100, 5: 4, 7: 152}
