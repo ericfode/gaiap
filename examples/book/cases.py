@@ -120,6 +120,13 @@ case("207", "207-swap", "A new version swaps an office carried at 900 cr for 600
      start(plant=[asset("office-1", 900_00, item="office", **AURORA)]),
      ("buy", {"goods": [good("plate", 40)], "give": [asset("office-1")], "back": [cash(600_00)]}, AURORA))
 
+case("207", "207-swap-with-a-gift", "The same swap of an office carried at 500 cr", "The plates cost nothing. 600 − 500 = 100 cr are a one-time grant",
+     {"cr equity:opening": -600_00, "cr asset:cash place=treasury": 700_00, "cr revenue:grant place=aurora": -100_00,
+      "item:plate in:bought place=aurora": -40, "item:plate held:free place=aurora": 40, "item:office in:opening place=aurora": -1,
+      "item:office out:sold place=aurora lot=office-1": 1},
+     start(plant=[asset("office-1", 500_00, item="office", **AURORA)]),
+     ("buy", {"goods": [good("plate", 40)], "give": [asset("office-1")], "back": [cash(600_00)], "by": [line("grant")]}, AURORA))
+
 case("301", "301-bundle", "A trip and a meal are sold together for 90 cr. Alone they cost 80 and 20. The meal is served", "Revenue 18, unearned 72",
      {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 190_00, "cr liability:unearned lot=ticket-1 party=guests": -72_00,
       "cr revenue:service:meal lot=ticket-1 party=guests": -18_00},
@@ -258,6 +265,16 @@ case("308", "308-both-ways", "50 water go to Borealis for 8 cr of fuel. In the s
      ("begin", {"as": "run", "goods": [good("water", 10)], "from": {"place": "borealis"}}, {"place": "borealis", "lot": "haul-2", "purpose": "haul"}),
      ("use", {"goods": [good("fuel", 3)], "from": {"place": "borealis"}}, {"lot": "haul-2"}),
      ("yield", {"how": "landed", "goods": [good("water", 10, weight="0")], "into": [line("freight", weight="1")], "to": AURORA, "final": True}, {"lot": "haul-2"}))
+
+case("308", "308-back-after-insurance", "10 crates that cost 30 cr are lost. The insurer pays 25 cr. Then the crates turn up at Borealis", "Loss 30, recovered 30. The 25 are a debt until they are paid back",
+     {"cr equity:opening": -130_00, "cr asset:cash place=treasury": 125_00, "cr asset:stock place=borealis item=crate": 30_00,
+      "cr expense:loss:raid place=aurora item=crate purpose=haul actor=pilot-2": 30_00, "cr revenue:recovery place=borealis item=crate purpose=haul actor=pilot-1": -30_00,
+      "cr liability:payable lot=return-1 party=insurer": -25_00},
+     start(goods=[good("crate", 10, 30_00, **AURORA)]),
+     ("lose", {"cause": "raid", "goods": [good("crate", 10)]}, {**AURORA, "purpose": "haul", "actor": "pilot-2"}, {"id": "wreck"}),
+     ("collect", {"from": [line("recovery")], "to": [cash(25_00)]}, {"party": "insurer", "purpose": "haul"}),
+     ("gain", {"how": "recovered", "goods": [good("crate", 10, of="wreck")]}, {"place": "borealis", "purpose": "haul", "actor": "pilot-1"}),
+     ("apply", {"from": [line("payable", 25_00, lot="return-1")], "to": [line("recovery")]}, {"party": "insurer", "purpose": "haul"}))
 
 case("309", "309-wreck", "`pilot-2` loses a ship of 80 cr with 10 crates of 30 cr. Insurance pays 60 cr. `pilot-1` picks up 4 crates", "Loss 110. Recoveries 60 + 30 × 4 ÷ 10 = 72",
      {"cr equity:opening": -210_00, "cr asset:cash place=treasury": 160_00, "cr expense:loss:raid place=aurora item=hauler lot=ship-2 purpose=haul actor=pilot-2": 80_00,

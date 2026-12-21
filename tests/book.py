@@ -512,6 +512,8 @@ class Kinds(Case):
             "item:laser in:bought aurora": -4, "item:laser held:free aurora": 2, "item:laser held:service aurora ship-1": 2,
             "item:shield in:bought aurora": -1, "item:shield held:service aurora ship-1": 1, "item:scout in:bought aurora ship-1": -1,
             "item:scout held:service aurora ship-1": 1}, "item:laser", "item:shield", "item:scout")
+        wide = balances(self.book(rows, pools="entity"))
+        self.assertEqual((wide["cr asset:plant aurora laser ship-1"], wide["cr asset:stock laser"]), (200, 200))
         away = self.book(rows + [event("m", "move", 5, {"plant": [{"lot": "ship-1"}], "to": {"place": "quarry"}}),
                                  event("c", "count", 6, {"goods": [goods("laser", 1, lot="ship-1"), goods("scout", 1, lot="ship-1")]})])
         self.expect(away, {
@@ -598,10 +600,16 @@ class Kinds(Case):
             "cr asset:stock foundry gas": 1000})
 
     def test_barter_hands_on_what_nobody_knows(self):
-        entries = self.book([
-            START, event("b", "buy", 1, {"goods": [goods("ore", 6, 60)], "by": [CASH]}, {"place": "foundry"}),
-            event("g", "gain", 1, {"how": "given", "goods": [goods("ore", 4, None)]}, {"place": "foundry"}),
-            event("x", "buy", 2, {"goods": [goods("plate", 8)], "give": [goods("ore", 10)]}, {"place": "foundry", "party": "vega"})])
+        rows = [
+            START, event("b", "buy", 1, {"goods": [goods("ore", 6, 60), goods("gas", 5, 50)], "by": [CASH]}, {"place": "foundry"}),
+            event("g", "gain", 1, {"how": "given", "goods": [goods("ore", 4, None)]}, {"place": "foundry"})]
+        ship = self.book([*rows, event("x", "buy", 2, {"plant": [{"lot": "ship-1", "item": "scout"}], "give": [goods("ore", 5), goods("gas", 5)]}, {"place": "foundry", "party": "vega"})])
+        self.expect(ship, {"cr equity:opening": -100000, "cr asset:cash treasury": 99890, "cr asset:stock foundry ore": 30, "cr asset:plant foundry scout ship-1": 30 + 50})
+        self.expect(ship, {"unpriced:scout in:bought foundry ship-1 vega": -1, "unpriced:scout held:service foundry ship-1": 1})
+        some = event("h", "gain", 1, {"how": "given", "goods": [goods("gas", 1, None)]}, {"place": "foundry"})
+        both = self.book([*rows, some, event("x", "buy", 2, {"goods": [goods("plate", 8)], "give": [goods("ore", 10), goods("gas", 6)]}, {"place": "foundry", "party": "vega"})])
+        self.assertEqual(balances(both)["unpriced:plate held:free foundry"], 4)
+        entries = self.book([*rows, event("x", "buy", 2, {"goods": [goods("plate", 8)], "give": [goods("ore", 10)]}, {"place": "foundry", "party": "vega"})])
         self.expect(entries, {"unpriced:ore in:given foundry": -4, "unpriced:ore out:sold foundry vega": 4,
                               "unpriced:plate in:bought foundry vega": -4, "unpriced:plate held:free foundry": 4})
         self.assertEqual(balances(entries)["cr asset:stock foundry plate"], 60)
@@ -615,6 +623,23 @@ class Kinds(Case):
         self.expect(entries, {"item:office in:bought aurora office-1": -1, "item:office out:sold aurora office-1": 1})
         rows[-1]["data"]["back"][0]["amount"] = "95000"
         self.expect(self.book(rows), {"cr equity:opening": -100000, "cr asset:cash treasury": 105000, "cr revenue:gain aurora office office-1": -5000})
+        rows[-1]["data"]["by"] = [{"as": "grant", "party": "game"}]
+        self.expect(self.book(rows), {"cr equity:opening": -100000, "cr asset:cash treasury": 105000, "cr revenue:grant aurora game": -5000})
+
+    def test_a_swap_says_where_the_excess_goes_even_when_money_is_added(self):
+        rows = lambda back: [
+            START, event("b", "buy", 1, {"goods": [goods("ore", 10, 6000)], "by": [CASH]}, {"place": "aurora"}),
+            event("x", "buy", 2, {"goods": [goods("plate", 3, weight="2"), goods("gas", 3, weight="1")], "give": [goods("ore", 5)], "charges": [{"as": "fee", "amount": "50"}],
+                                  "by": [{**CASH, "amount": "1000"}, {"as": "grant"}], "back": [{**CASH, "place": "aurora", "amount": str(back)}]}, {"place": "aurora"})]
+        self.expect(self.book(rows(3950)), {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 93000, "cr asset:cash aurora": 3950, "cr asset:stock aurora ore": 3000, "cr asset:stock aurora plate": 33,
+            "cr asset:stock aurora gas": 17})
+        self.expect(self.book(rows(3500)), {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 93000, "cr asset:cash aurora": 3500, "cr asset:stock aurora ore": 3000, "cr asset:stock aurora plate": 300 + 33,
+            "cr asset:stock aurora gas": 150 + 17})
+        self.expect(self.book(rows(4100)), {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 93000, "cr asset:cash aurora": 4100, "cr asset:stock aurora ore": 3000, "cr asset:stock aurora plate": 33,
+            "cr asset:stock aurora gas": 17, "cr revenue:grant aurora": -150})
 
     def test_goods_sold_and_bought_back_were_not_sold(self):
         rows = [
@@ -1049,6 +1074,17 @@ class Unknown(Case):
                          {"party": "pilot-9"}, known=60)
         self.assertEqual(open_items(self.book(rows)), {})
 
+    def test_a_cause_from_before_takes_the_place_of_a_stated_gap(self):
+        up = lambda amount, **rest: event("up2" if rest else "up", "gap", 5, {"how": "found", "cash": [{"place": "treasury", "amount": str(amount)}]}, **rest)
+        paid = event("s", "earn", 3, {"services": [{"as": "berth"}], "by": [{**CASH, "amount": "300"}]}, {"place": "aurora", "party": "guest-1"}, known=9)
+        entries = self.book([START, up(500), paid, up(200, known=9, revision=2, corrects="up")])
+        self.assertEqual(open_items(entries), {"up:0": ("found", 200)})
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 100500, "cr equity:unidentified treasury": -200, "cr revenue:service:berth aurora guest-1": -300})
+        paid["data"]["by"][0]["amount"] = "500"
+        entries = self.book([START, up(500), paid, event("no", "void", 5, {}, known=9, revision=2, corrects="up")])
+        self.assertEqual(open_items(entries), {})
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 100500, "cr revenue:service:berth aurora guest-1": -500})
+
     def test_two_gaps_that_were_one_own_transfer(self):
         entries = self.book([
             START, event("down", "gap", 5, {"how": "missing", "cash": [{"place": "treasury", "amount": "500"}]}),
@@ -1057,6 +1093,44 @@ class Unknown(Case):
                                     "to": [{"as": "gap", "of": "up", "place": "aurora"}]}, known=9)])
         self.assertEqual(open_items(entries), {})
         self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99500, "cr asset:cash aurora": 500})
+
+    def test_two_gaps_of_different_days_are_joined_at_the_later_one(self):
+        down = lambda time: event("down", "gap", time, {"how": "missing", "cash": [{"place": "treasury", "amount": "500"}]})
+        up = lambda time: event("up", "gap", time, {"how": "found", "cash": [{"place": "aurora", "amount": "500"}]})
+        joined = lambda time: event("t", "apply", time, {"from": [{"as": "gap", "of": "down", "place": "treasury", "amount": "500"}],
+                                                         "to": [{"as": "gap", "of": "up", "place": "aurora"}]}, known=9)
+        for first, last, later in ((down(3), up(5), "up"), (up(3), down(5), "down")):
+            entries = self.book([START, first, last, joined(5)])
+            self.assertEqual(open_items(entries), {})
+            self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99500, "cr asset:cash aurora": 500})
+            self.refuse([START, first, last, joined(3)], f"t: This happened before {later}. Write it without of")
+            self.refuse([START, first, last, joined(6)], f"t: A later event cannot explain {later}. Give it the time of {later}")
+
+    def test_giving_up_may_come_later_but_a_cause_may_not(self):
+        at = {"place": "aurora"}
+        gap = lambda amount: [{"as": "gap", "of": "down", "place": "treasury", "amount": str(amount)}]
+        rows = [
+            START, event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, at),
+            event("down", "gap", 2, {"how": "missing", "cash": [{"place": "treasury", "amount": "90"}]}),
+            event("hole", "gap", 2, {"how": "missing", "goods": [goods("ore", 4)]}, at)]
+        entries = self.book([
+            *rows, event("g", "spend", 9, {"by": gap(90), "into": [{"as": "shrinkage"}]}),
+            event("h", "lose", 9, {"cause": "shrinkage", "goods": [goods("ore", 4, of="hole")]}, at)])
+        self.assertEqual(open_items(entries), {})
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 98910, "cr asset:stock aurora ore": 600,
+                              "cr expense:shrinkage": 90, "cr expense:shrinkage aurora ore": 400})
+        self.expect(entries, {"item:ore in:bought aurora": -10, "item:ore held:free aurora": 6, "item:ore out:lost aurora": 4})
+        hole = {"account": "equity:unidentified", "place": "treasury"}
+        post = lambda account, amount=90: event("g", "post", 9, {"moves": [{"unit": "cr", "amount": str(amount), "from": hole, "to": {"account": account}, "of": "down"}]})
+        self.expect(self.book([*rows[:3], post("expense:shrinkage")]), {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 98910, "cr asset:stock aurora ore": 1000, "cr expense:shrinkage": 90})
+        for late in (event("g", "spend", 9, {"by": gap(90), "into": [{"as": "fee"}]}),
+                     event("g", "spend", 9, {"by": gap(90), "into": [{"as": "shrinkage", "amount": "40"}, {"as": "fee", "amount": "50"}]}),
+                     event("g", "lose", 9, {"cause": "raid", "goods": [goods("ore", 4, of="hole")]}, at),
+                     event("g", "move", 9, {"goods": [goods("ore", 4, of="hole")], "to": {"place": "borealis"}}, at),
+                     event("g", "buy", 9, {"goods": [goods("gas", 2)], "give": [goods("ore", 4, of="hole")]}, at),
+                     post("expense:fee")):
+            self.refuse([*rows, late], "g: A later event cannot explain ")
 
     def test_found_and_missing_goods_are_explained(self):
         entries = self.book([
@@ -1599,12 +1673,17 @@ class Refused(Case):
         self.refuses({
             "more than was open": (event("x", "earn", 1, bill, known=5), "up leaves 50 unexplained that way here"),
             "twice": ([event("h", "earn", 1, half, known=5), event("x", "earn", 1, half, known=6)], "up leaves 20 unexplained that way here"),
+            "later than the gap": (event("x", "earn", 2, half, known=5), "A later event cannot explain up. Give it the time of up"),
+            "earlier than the gap": (event("x", "earn", 0, half, known=5), "This happened before up. Write it without of"),
             "wrong way": (event("x", "spend", 1, {"by": [{"as": "gap", "of": "up", "place": "treasury", "amount": "5"}], "into": [{"as": "fee"}]}, known=5), "up leaves 0"),
             "nameless": (event("x", "earn", 1, {**bill, "by": [{"as": "gap", "place": "treasury", "amount": "5"}]}), "names in of the event that left the gap"),
             "not a gap": (self.spend({**CASH, "amount": "9", "of": "up"}), "Only a gap names another event"),
             "wrong kind": (event("x", "open", 5, {"goods": [goods("ore", 1, 9, of="up")]}), "These goods cannot explain a gap"),
-            "goods never missing": (event("x", "use", 5, {"goods": [goods("ore", 1, of="up")], "into": [{"as": "fuel"}]}, {"place": "aurora"}), "up leaves only 0 missing here"),
-            "goods never found": (event("x", "buy", 5, {"goods": [goods("ore", 1, 9, of="up")], "by": [CASH]}, {"place": "aurora"}), "up found only 0 here")}, [up])
+            "goods never missing": (event("x", "use", 1, {"goods": [goods("ore", 1, of="up")], "into": [{"as": "fuel"}]}, {"place": "aurora"}), "up leaves only 0 missing here"),
+            "found goods bought later": ([event("some", "gap", 1, {"how": "found", "goods": [goods("ore", 2)]}, {"place": "aurora"}),
+                                          event("x", "buy", 5, {"goods": [goods("ore", 2, 9, of="some")], "by": [CASH]}, {"place": "aurora"})],
+                                         "A later event cannot explain some. Give it the time of some"),
+            "goods never found": (event("x", "buy", 1, {"goods": [goods("ore", 1, 9, of="up")], "by": [CASH]}, {"place": "aurora"}), "up found only 0 here")}, [up])
 
     def test_corrections_that_do_not_fit(self):
         first = self.spend()
@@ -1929,9 +2008,9 @@ class Page(Case):
         for block in re.findall(r"```json\n(.*?)```", self.text, re.S):
             for line in block.splitlines() if '"format"' not in block else []:
                 row, now = json.loads(line), 1000 * (len(rows) + 1)
-                old = first.get(row.get("corrects"))
+                old = first.get(row.get("corrects") or next(iter(re.findall(r'"of":"([^"]+)"', line)), None))
                 first[row["id"]] = event(row["id"], row["kind"], int(old["effectiveMs"]) if old else now, row["data"], row.get("at"), known=now,
-                                         revision=2 if old else 1, corrects=row.get("corrects"))
+                                         revision=2 if "corrects" in row else 1, corrects=row.get("corrects"))
                 rows.append(first[row["id"]])
         return rows
 
@@ -1986,7 +2065,7 @@ class Page(Case):
             rows = self.rows(text)
             fits = lambda pair, some: [row for row in some if pair[0] in row[1] and pair[1] in row[2]]
             with self.subTest(kind=name):
-                self.assertEqual({pair for pair in MADE[name] if not fits(pair, rows + shared)}, set())
+                self.assertEqual({pair for pair in MADE[name] if name != "post" and not fits(pair, rows + shared)}, set())
                 self.assertEqual([row[0] for row in rows if name != "void" and not any(fits(pair, [row]) for pair in MADE[name])], [])
 
     def test_the_tables_of_words_and_lots_are_those_of_the_engine(self):

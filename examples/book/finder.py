@@ -413,8 +413,8 @@ row("A count is lower", ["asset:cash → equity:unidentified", "asset:stock → 
     ("gap", {"how": "missing", "cash": [till(900)]}, {}, {"id": "shortfall"}),
     ("gap", {"how": "missing", "goods": [good("ore", 4)]}, FOUNDRY, {"id": "hole"}))
 row("The cause is found", ["revenue:service → equity:unidentified"],
-    ("earn", {"services": [line("berth")], "by": [line("gap", 6200, of="surplus", place="treasury")]}, {**AURORA, "party": "vega", "purpose": "trade"}),
-    note="The real entry takes the place of the cash line, and `of` names the gap")
+    ("earn", {"services": [line("berth")], "by": [line("gap", 6200, of="surplus", place="treasury")]}, {**AURORA, "party": "vega", "purpose": "trade"}, {"with": "surplus"}),
+    note="A `gap` takes the place of the cash line. `of` names what it explains, and the event has the time of that")
 row("Nobody finds the cause of a loss in time", ["equity:unidentified → expense:shrinkage", "out:missing → out:lost"],
     ("spend", {"by": [line("gap", 900, of="shortfall", place="treasury")], "into": [line("shrinkage")]}),
     ("lose", {"cause": "shrinkage", "goods": [good("ore", 4, of="hole")]}, FOUNDRY))

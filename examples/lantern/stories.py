@@ -324,6 +324,7 @@ def calendar(events):
     bar = lambda name, start, end, tag="": f"  {name} :{tag}{start}, {end}"
     rows = lambda *lots: [bar(lot, clock(begins[lot]["effectiveMs"]), clock(ends[lot]["effectiveMs"])) for lot in lots]
     at = {event["id"]: clock(event["effectiveMs"]) for event in events}
+    learned = {event["id"]: clock(event["admittedMs"]) for event in events}
     return ["```mermaid", "---", "displayMode: compact", "---", "gantt", "  dateFormat YYYY-MM-DD HH:mm", "  axisFormat %e Dec", "  tickInterval 1day",
             "  section Mine", *rows(*(f"mine-{n}" for n in range(1, 6))),
             "  section Haul ore", *rows("haul-1", "haul-2", "parcel-1", "haul-3"),
@@ -332,8 +333,8 @@ def calendar(events):
             "  section Tea (1)", *(bar(f"tea-{n}", at[f"tea-{n}-start"], at[f"tea-{n}-land"], "crit, ") for n in range(1, 5)),
             "  section Hull (2)", bar("waits for an engine", at["hull-start"], last, "crit, "),
             "  section Claim (3)", bar("claim-1", at["claim"], last, "crit, "),
-            "  section Riddles (4)", bar("mystery-1", at["mystery-1"], at["mystery-1-solved"], "active, "), bar("mystery-2", at["mystery-2"], last, "crit, "),
-            "  section Receipt (6)", bar("missing freight bill", at["freight-day-3"], "2026-12-06 09:00", "active, "),
+            "  section Riddles (4)", bar("mystery-1", at["mystery-1"], learned["mystery-1-solved"], "active, "), bar("mystery-2", at["mystery-2"], last, "crit, "),
+            "  section Receipt (6)", bar("missing freight bill", at["freight-day-3"], learned["freight-day-3"], "active, "),
             "  section Pilot-6 (7)", bar("mostly idle", at["joins-ship"], last, "crit, "),
             "  section Relics (8)", bar("never move", at["start"], last, "crit, "), "```"]
 

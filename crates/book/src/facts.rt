@@ -64,6 +64,7 @@ pub fn record(b: &mut Books, e: &Event) -> R<()> {
         let to = b.j.cell(raw.unit, raw.to.0, b.fill(raw.to.1))?;
         b.grow();
         require(b.loose(from) || b.loose(to) || raw.of.is_none(), "Only an unexplained amount names another event")?;
+        b.explains([raw.of, NONE], ["expense:shrinkage", "out:lost"].contains(&b.code(to)))?;
         b.step(raw.amount, from, to, basis, raw.of);
         for cell in [from, to] {
             let held = b.j.element(cell) == ledger::chart::Element::Held || b.code(cell) == "asset:cash";

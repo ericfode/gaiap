@@ -196,8 +196,8 @@ def own_transfer(world):
 
 def unknown_money(world):
     world.tell("mystery-1", "2 15:00", "gap", {"how": "found", "cash": [till(90 * CR)]}, "actor=pilot-1", {"treasury": 90 * CR})
-    world.tell("mystery-1-solved", "7 14:00", "apply", {"from": [line("receivable", 90 * CR, lot="bill-november")], "to": [line("gap", of="mystery-1", place="treasury")],
-                                                        "note": "Vega shows that it paid the bill of November"}, "party=vega actor=pilot-1")
+    world.tell("mystery-1-solved", "2 15:00", "apply", {"from": [line("receivable", 90 * CR, lot="bill-november")], "to": [line("gap", of="mystery-1", place="treasury")],
+                                                        "note": "On day 7 Vega shows that it paid the bill of November"}, "party=vega actor=pilot-1", known="7 14:00")
     world.tell("mystery-2", "7 18:00", "gap", {"how": "found", "cash": [till(31 * CR)]}, "actor=pilot-1", {"treasury": 31 * CR})
 
 

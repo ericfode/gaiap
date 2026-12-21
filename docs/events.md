@@ -219,6 +219,7 @@ Charges of the purchase are part of the cost ([303](../STANDARD.md)).
 | Goods given in return, their cost | `asset:stock`, `asset:plant` | `asset:stock`, `asset:plant`, *money* | |
 | Goods given in return | *state* | `out:sold` | |
 | More money back than they cost | `revenue:goods`, `revenue:gain` | *money* | |
+| The same when the game made the swap, and `by` says `grant` | `revenue:grant` | *money* | |
 | Goods you had sold (`of` the sale), the old price | *money* | `revenue:goods` | |
 | The old price was higher | `revenue:gain` | `revenue:goods` | |
 | The new price is higher | *money* | `expense:other` | |
@@ -427,7 +428,7 @@ Vega gives a berth instead of 20 cr of the loan.
 
 ### `lose`
 
-An insurance payment is a `collect` from `recovery`. It never makes the loss smaller.
+An insurance payment is a `collect` from `recovery`. It never makes the loss smaller. If the goods come back after it, the payment is a debt again: `apply` from `payable` to `recovery`.
 
 ```json
 {"id":"raid-1","kind":"lose","at":{"place":"foundry","purpose":"plates"},"data":{"cause":"raid","goods":[{"item":"plate","units":"2"}]}}
@@ -440,7 +441,7 @@ An insurance payment is a `collect` from `recovery`. It never makes the loss sma
 | The goods or the asset | *state* | `out:lost` | 2 plate |
 | Money | *till* | `expense:loss` | |
 | Goods of others | `held:custody` | `custody:owner` | |
-| Goods missed before and given up (`of` the gap), their cost | `equity:unidentified` | `expense:shrinkage`, `expense:loss` | |
+| Goods missed before (`of` the gap), their cost | `equity:unidentified` | `expense:shrinkage`, `expense:loss` | |
 | Those goods | `out:missing` | `out:lost` | |
 
 ### `impair`
@@ -600,9 +601,10 @@ flowchart LR
   C["count or gap"] --> U["equity:unidentified<br/>in:found, out:missing"]
   U -- "a line with of" --> E["what it really was"]
   U -- "nobody finds out" --> O["stays open,<br/>with its age"]
+  O -- "missing for too long" --> S["expense:shrinkage<br/>out:lost"]
 ```
 
-The 8 cr of `count-1` were a guest who paid at the bar:
+The 8 cr of `count-1` were a guest who paid at the bar. The event has the time of the count:
 
 ```json
 {"id":"guest-9","kind":"earn","at":{"place":"aurora","party":"guests","purpose":"guest-water"},"data":{"services":[{"as":"drinks"}],"by":[{"as":"gap","of":"count-1","place":"treasury","amount":"800"}]}}
@@ -614,15 +616,24 @@ The 8 cr of `count-1` were a guest who paid at the bar:
 
 | It turns out that | Write |
 |---|---|
-| Something happened before the count, and you know when | The event itself, with its true time and without `of`. The difference closes by itself |
+| Something happened before a `count`, and you know when | The event itself, with its true time and without `of`. The difference closes by itself |
+| The same before a `gap` | The event itself, and the `gap` again, `revision` + 1, with what is left of it. A `void` if nothing is left |
 | Found money was a sale or a service | `sell` or `earn`, `by` a `gap` |
 | Found money was a loan or a gift | `apply` from `borrowed` or `support` to a `gap` |
 | Missing money paid a cost | `spend`, `by` a `gap` |
 | Missing and found money were one own transfer | `apply` from one `gap` to the other |
 | Found goods were bought or mined | `buy` or `gain`, `of` on the goods |
 | Missing goods were used, sold, moved or stolen | `use`, `sell`, `move` or `lose`, `of` on the goods |
+| Nobody will ever know where it went | `spend`, `by` a `gap`, `into` `shrinkage`. For goods `lose`, `cause` `shrinkage`, `of` on the goods |
 
-An event with `of` has the time of the gap or a later one. What it does not explain stays open and keeps its age.
+| `of` names | The event has the time of |
+|---|---|
+| A gap that it explains | The gap. A later action cannot be the cause, and nobody knows an earlier moment |
+| Two gaps that it joins | The later one |
+| A gap that it gives up | The day you give up |
+| A sale or a loss whose goods come back | The day they come back |
+
+What an event does not explain stays open and keeps its age. If several gaps fit alike, name the oldest ([203](../STANDARD.md)).
 
 ## Late, wrong and doubtful
 
@@ -667,6 +678,8 @@ Nothing is guessed. The message names the line or the event.
 | A lot that ends with cost inside | `job-1 has collected cost. Say in into where it goes` |
 | A sale to an own pilot | `pilot-1 belongs to the same books. Move goods instead of trading them` |
 | An explanation larger than the gap | `count-1 leaves 800 unexplained that way here` |
+| An explanation younger than the gap | `A later event cannot explain count-1. Give it the time of count-1` |
+| An explanation older than the gap | `This happened before count-1. Write it without of` |
 | An event booked into the past of `--prior` | `The prior journal covers 5 but tells another story at x` |
 | A holding above 2<sup>63</sup> − 1 | `asset:cash would pass the largest number the books can keep` |
 

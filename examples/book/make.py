@@ -28,15 +28,16 @@ def policy():
 
 
 def written(rows, prefix):
-    out, time = [], 0
+    out, time, moments = [], 0, {}
     for number, row in enumerate(rows, 1):
         kind, data, at, own = (*row, {}, {})[:4]
         time = own.get("t", time + TICK)
-        known = own.get("known", time)
+        known, name = own.get("known", time), own.get("id", f"{prefix}{number}")
+        moments[name] = moments[own["with"]] if "with" in own else time
         out.append({
-            "format": "gaiap-event/1", "entity": "lantern", "source": "books", "epoch": "s1", "id": own.get("id", f"{prefix}{number}"), "kind": kind,
-            "effectiveMs": None if own.get("timeless") else str(time), "observedMs": str(known), "admittedMs": str(known), "revision": own.get("revision", 1), "corrects": own.get("corrects"),
-            "evidence": [] if own.get("asserted") else [f"receipt-{own.get('id', prefix + str(number))}"], "at": at, "data": data})
+            "format": "gaiap-event/1", "entity": "lantern", "source": "books", "epoch": "s1", "id": name, "kind": kind,
+            "effectiveMs": None if own.get("timeless") else str(moments[name]), "observedMs": str(known), "admittedMs": str(known), "revision": own.get("revision", 1), "corrects": own.get("corrects"),
+            "evidence": [] if own.get("asserted") else [f"receipt-{name}"], "at": at, "data": data})
     return out
 
 

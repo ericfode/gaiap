@@ -49,11 +49,13 @@ pub fn buy(b: &mut Books, e: &Event) -> R<()> {
     let extras: u64 = amounts(&d.charges, None)?.iter().sum();
     let trade = give(b, e)?;
     let given: u64 = trade.ends.iter().map(|end| end.amount).sum();
+    let free = |line: &Line| trade.income.is_some() && line.price == Price::Silent && b.j.text(line.account).starts_with("revenue:");
+    let (gift, by): (Vec<Line>, Vec<Line>) = d.by.iter().cloned().partition(free);
     let mut excess = 0;
-    let total = if trade.income.is_none() { d.total.or(rest(&d.by, &d.back, extras)) } else {
+    let total = if trade.income.is_none() { d.total.or(rest(&by, &d.back, extras)) } else {
         require(lines.iter().all(|g| g.price == Price::Silent) && d.total.is_none(), "What you give decides this cost. Leave the amount out")?;
         let paid = |lines: &[Line]| if lines.is_empty() { Some(0) } else { sum(lines) };
-        let (more, less) = (paid(&d.by).and_then(|v| v.checked_add(given)), paid(&d.back).and_then(|v| v.checked_add(extras)));
+        let (more, less) = (paid(&by).and_then(|v| v.checked_add(given)), paid(&d.back).and_then(|v| v.checked_add(extras)));
         let (more, less) = (more.ok_or_else(|| "Neither side says how much".to_string())?, less.ok_or_else(|| "Neither side says how much".to_string())?);
         excess = less.saturating_sub(more);
         Some(more.saturating_sub(less))
@@ -80,8 +82,11 @@ pub fn buy(b: &mut Books, e: &Event) -> R<()> {
     let paid = (prices.iter().sum::<u64>() + extras + back.iter().map(|end| end.amount).sum::<u64>()).saturating_sub(given + excess);
     to.extend(back);
     let mut from = trade.ends;
-    if let Some(cell) = trade.income { from.push(End { cell, amount: excess, basis: b.basis, gap: NONE }); }
-    from.extend(ends(b, &d.by, if d.by.is_empty() { None } else { Some(paid) })?);
+    match trade.income {
+        Some(cell) if gift.is_empty() => from.push(End { cell, amount: excess, basis: b.basis, gap: NONE }),
+        _ => from.extend(ends(b, &gift, if gift.is_empty() { None } else { Some(excess) })?),
+    }
+    from.extend(ends(b, &by, if by.is_empty() { None } else { Some(paid) })?);
     pair(b, from, to)?;
     for g in &d.goods {
         if b.left(g.of, g.item) { continue; }
@@ -196,6 +201,7 @@ pub fn arrive(b: &mut Books, to: &Pool, g: &Goods, source: &str, doubt: (u64, u6
     let units = g.units.unwrap_or(0);
     let blank = if g.price == Price::Unknown { units } else { worst(units, doubt) };
     if g.of.is_none() { return b.land(to, source, b.fill(g.own), units, blank); }
+    b.explains([g.of, NONE], false)?;
     let at = b.j.cells[to.units as usize].at;
     let found = b.cell(g.unit, "in:found", at)?;
     let open = b.found(g.of, found);

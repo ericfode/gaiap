@@ -42,6 +42,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 204 | A week closed with a profit of 12 cr. A fuel receipt of 3 cr for that week arrives | 12 as known then, 12 − 3 = 9 as known now | [204-late-receipt](cases/204-late-receipt.ndjson) |
 | 205 | In one tick 10 units are bought for 140 cr and 4 are sold. The pool held 10 for 100 cr | Average 240 ÷ 20 = 12. Cost of sales 48, left 192 | [205-one-tick](cases/205-one-tick.ndjson) |
 | 207 | A new version swaps an office carried at 900 cr for 600 cr and 40 plates | The plates cost 900 − 600 = 300 cr | [207-swap](cases/207-swap.ndjson) |
+| 207 | The same swap of an office carried at 500 cr | The plates cost nothing. 600 − 500 = 100 cr are a one-time grant | [207-swap-with-a-gift](cases/207-swap-with-a-gift.ndjson) |
 | 301 | A trip and a meal are sold together for 90 cr. Alone they cost 80 and 20. The meal is served | Revenue 18, unearned 72 | [301-bundle](cases/301-bundle.ndjson) |
 | 302 | A buy order for 4 water at 10 cr with a fee of 1 % fills 2 at 9 cr | Paid 18.18, back 2.02, still set aside 20.20 | [302-buy-order](cases/302-buy-order.ndjson) |
 | 303 | 10 units for 100 cr, fee 1, tax 3, freight 6 | Cost 100 + 1 + 3 + 6 = 110 | [303-landed-cost](cases/303-landed-cost.ndjson) |
@@ -62,6 +63,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 308 | A lot that cost 60 cr goes to Vega for 90 cr. Kestrel carries it for 8 cr | Profit 90 − 60 − 8 = 22, no second sale at payment | [308-freight-to-a-buyer](cases/308-freight-to-a-buyer.ndjson) |
 | 308 | The same lot goes to an own station | The goods cost 60 + 8 = 68, no profit | [308-freight-inside](cases/308-freight-inside.ndjson) |
 | 308 | 50 water go to Borealis for 8 cr of fuel. In the same period 10 come back for 3 cr | The smaller way is freight: 3. The 50 cost 500 + 8 = 508 | [308-both-ways](cases/308-both-ways.ndjson) |
+| 308 | 10 crates that cost 30 cr are lost. The insurer pays 25 cr. Then the crates turn up at Borealis | Loss 30, recovered 30. The 25 are a debt until they are paid back | [308-back-after-insurance](cases/308-back-after-insurance.ndjson) |
 | 309 | `pilot-2` loses a ship of 80 cr with 10 crates of 30 cr. Insurance pays 60 cr. `pilot-1` picks up 4 crates | Loss 110. Recoveries 60 + 30 × 4 ÷ 10 = 72 | [309-wreck](cases/309-wreck.ndjson) |
 | 310 | Lantern lends Vega 100 cr for 10 days at 10 cr of interest. 4 days pass | Claim 100, interest 10 × 4 ÷ 10 = 4 | [310-loan](cases/310-loan.ndjson) |
 | 310 | Vega posts a package at Aurora, covered for 200 cr. Kestrel loses it, and later pays its debt | 25 + 6 − 200 = −169, then 200 + 100 = 300 come back | [310-freight-insured](cases/310-freight-insured.ndjson) |
@@ -255,7 +257,7 @@ Every row of Annex A, the events that say it, and the moves they give. Moves ins
 |---|---|---|---|
 | A count is higher than the books | `gap` | `equity:unidentified → asset:cash`<br/>`in:found → held:free` | surplus to f231 |
 | A count is lower | `gap` | `asset:cash → equity:unidentified`<br/>`asset:stock → equity:unidentified`<br/>`held:free → out:missing` | shortfall to hole |
-| The cause is found. The real entry takes the place of the cash line, and `of` names the gap | `earn` | `revenue:service → equity:unidentified` | f234 |
+| The cause is found. A `gap` takes the place of the cash line. `of` names what it explains, and the event has the time of that | `earn` | `revenue:service → equity:unidentified` | f234 |
 | Nobody finds the cause of a loss in time | `spend` + `lose` | `equity:unidentified → expense:shrinkage`<br/>`out:missing → out:lost` | f235 to f236 |
 | A count is taken. Here it agrees | `count` | `memo:contra → memo:counted` | f237 |
 | Nobody could count | `count` | `memo:contra → memo:unknown` | f238 |

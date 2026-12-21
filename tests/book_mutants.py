@@ -1,0 +1,187 @@
+"""Plant one mistake at a time in gaiap book and see a test fail: python3 tests/book_mutants.py --build COMMAND --program FILE [--run COMMAND] [--folder DIR] [--only WORDS] [--part K/N]"""
+
+import argparse
+import pathlib
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+TESTS = "Kinds MinimumCases Unknown Time Refused Examples Lantern Random".split()
+MUTANTS = (
+    ("a debt below zero goes unnoticed", "books", "Element::Liability => self.has(cell),", "Element::Liability => 0,"),
+    ("a lot forgets its purpose", "books", "purpose: at.purpose.or(own.purpose), party", "purpose: at.purpose, party"),
+    ("a circle claims to be exact", "books", "if self.looped && basis == Basis::Allocated", "if self.looped && basis == Basis::Agreed"),
+    ("an explanation opens a gap of its own", "books", "{ gap.or(self.id) } else { NONE }", "{ self.id } else { NONE }"),
+    ("a lot outlives the event that a correction took back", "books", "Old::Lot(id, None) => { self.lots.remove(id); }", "Old::Lot(_, None) => {}"),
+    ("terms survive a replay", "books", "Old::Lot(id, Some(lot)) => { self.lots.insert(*id, lot.clone()); }", "Old::Lot(_, Some(_)) => {}"),
+    ("goods that came back count twice in a replay", "books", "Old::Gone(key, before) => { self.gone.insert(*key, before.clone()); }", "Old::Gone(_, _) => {}"),
+    ("the pool of all places never shrinks", "books", "*pool += delta;", "*pool += delta.max(0);"),
+    ("the pool of all places is the shelf at hand", "books", "if self.scope == Pools::Place { return", "if self.scope == Pools::Place || c.at.lot.is_none() { return"),
+    ("a closed lot goes on", "books", "if lot.open { Ok(lot.clone()) }", "if lot.open || lot.shell < 99 { Ok(lot.clone()) }"),
+    ("more comes back than was lost", "books", "require(open >= units, \"\").map_err(|_| format!(\"Only {open} of", "require(open >= units || units > 0, \"\").map_err(|_| format!(\"Only {open} of"),
+    ("units without a price leave first", "books", "blank: share(self.has(pool.blank), all, units), cost: share(self.has(pool.cost)", "blank: self.has(pool.blank).min(units), cost: share(self.has(pool.cost)"),
+    ("a write-down stays when the goods go", "books", "written: share(self.owes(pool.written), all, units),", "written: 0,"),
+    ("an explanation takes more than was missing", "books", "require(units <= all, \"\")", "require(units <= all || units > 0, \"\")"),
+    ("found goods look priced", "books", "for cell in [pool.units, pool.blank] {", "for cell in [pool.units] {"),
+    ("goods lose their write-down on the way", "books", "let alike = self.code(from.written) == self.code(to.written);", "let alike = self.code(from.written) != self.code(to.written);"),
+    ("a fitted module joins the pool of all places", "books", "if self.scope == Pools::Entity && !fitted { NONE }", "if self.scope == Pools::Entity { NONE }"),
+    ("goods of others are forgotten in a closed lot", "books", " || self.code(cell) == \"held:custody\"", ""),
+    ("costs are rounded down", "books", "{ release(amount, all, part).unwrap_or(0) }", "{ if all == 0 { 0 } else { (amount as u128 * part.min(all) as u128 / all as u128) as u64 } }"),
+    ("a later event explains an earlier gap", "books", "late || seen(self.id) == seen(gap)", "late || seen(self.id) >= seen(gap)"),
+    ("an event from before the gap is told to wait", "books", "require(seen(self.id) >= seen(gap), \"\")", "require(seen(self.id) <= seen(gap) || late, \"\")"),
+    ("two gaps are joined at the earlier one", "books", "if seen(gaps[0]) > seen(gaps[1]) {", "if gaps[1].is_none() || !gaps[0].is_none() && seen(gaps[0]) < seen(gaps[1]) {"),
+    ("a number too large is kept", "books", "if now > MOST { self.full = Some(cell); }", "if now > 4 * MOST { self.full = Some(cell); }"),
+    ("old wear is forgotten when the books open", "trade", "b.step(p.wear, wear, opening, b.basis, NONE);", ""),
+    ("a barter that brings more cash than its cost shows no sale", "trade", "excess = less.saturating_sub(more);", "excess = less.saturating_sub(more).min(1);"),
+    ("a ship taken for goods of unknown cost looks priced", "trade", "if trade.doubt.0 > 0 { crate::plant::blank(b, p, \"in:bought\")?; }", ""),
+    ("the best known of the goods given away counts", "trade", "if load.blank as u128 * trade.doubt.1 as u128 > trade.doubt.0 as u128 * load.units as u128 {",
+     "if load.blank > 0 && (trade.doubt.0 == 0 || trade.doubt.0 as u128 * load.units as u128 > load.blank as u128 * trade.doubt.1 as u128) {"),
+    ("found goods are bought after they were found", "trade", "b.explains([g.of, NONE], false)?;", ""),
+    ("a gift of the game is called a gain", "trade", "let free = |line: &Line| trade.income.is_some() && ", "let free = |line: &Line| trade.income.is_none() && "),
+    ("a filled order stays promised", "trade", "lower(b, \"memo:committed\", paid)?;", ""),
+    ("goods bought from another cancel the sale", "trade", "require(buyer == at.party, \"\")", "require(buyer == at.party || buyer != at.party, \"\")"),
+    ("a cheaper return leaves the whole sale cancelled", "trade", "b.step(gone.price - paid, gain, income, b.basis, NONE);", ""),
+    ("goods bought back without a price look priced", "trade", "b.step(gone.blank, gone.void, pool.blank, Basis::Allocated, NONE);", ""),
+    ("charges follow the prices though weights are given", "trade", "weights.push(if weighed { g.weight.unwrap_or(0) } else { *price });", "weights.push(*price);"),
+    ("explained goods stay unpriced", "trade", "b.step((units - blank).min(b.has(to.blank)), to.blank, empty, b.basis, g.of);", ""),
+    ("a delivery stays promised", "trade", "lower(b, \"memo:promised\", gross)?;", ""),
+    ("goods of others go the wrong way", "trade", "if leaving { (mine, owner) } else { (owner, mine) }", "if leaving { (owner, mine) } else { (mine, owner) }"),
+    ("an unclear source is guessed", "trade", "require(!vague, \"\")", "require(!vague || vague, \"\")"),
+    ("sold goods are found again", "trade", "require(gone.income.is_none(), \"\")", "require(gone.income.is_none() || gone.income.is_some(), \"\")"),
+    ("a shared price is called observed", "trade", "let basis = if shared { Basis::Allocated }", "let basis = if shared && asks.is_empty() { Basis::Allocated }"),
+    ("a right counts as open work", "making", "if shell < PLANT {\n        let count", "if shell < 99 {\n        let count"),
+    ("a promise that shrinks grows", "making", "if now >= has { b.note(now - has, contra, cell); } else { b.note(has - now, cell, contra); }", "b.note(now.abs_diff(has), contra, cell);"),
+    ("the first use takes all units without a price", "making", "let blank = share(unknown, left, units[i]);", "let blank = unknown.min(units[i]);"),
+    ("a by-product without value is called unpriced", "making", "else if asks[i].1 == Some(0) { 0 } ", ""),
+    ("a trip that cost nothing brings priced goods", "making", "else if !fed { units } ", ""),
+    ("doubt is rounded down", "making", "(units as u128 * doubt.0 as u128 + doubt.1 as u128 - 1)", "(units as u128 * doubt.0 as u128)"),
+    ("the first plates use up all the ore", "making", "let kept = if last { 0 }", "let kept = if last || rest > 0 { 0 }"),
+    ("the best known input decides", "making", "if all > 0 && blank as u128 * most.1 as u128 > most.0 as u128 * all as u128 {", "if all > 0 && blank > 0 && (most.0 == 0 || most.0 as u128 * all as u128 > blank as u128 * most.1 as u128) {"),
+    ("a due date outlives its lot", "making", "&& b.code(cell) != \"memo:contra\" && b.balance(cell) > 0 {", "&& b.code(cell) != \"memo:contra\" && b.code(cell) != \"memo:due\" && b.balance(cell) > 0 {"),
+    ("spoiled input is called used", "making", "let aim = aim(b, line, NONE)?; (aim.1, aim.2) }", "let aim = aim(b, line, NONE)?; (\"out:used\", aim.2) }"),
+    ("an amended life changes nothing", "making", "        last(b, id, life)?;\n        let old", "        let old"),
+    ("a paid claim stays claimed", "money", "lower(b, \"memo:claimed\", earned)?;", ""),
+    ("a fee is given up like missing money", "money", "b.code(to.cell) == \"expense:shrinkage\")?;", "b.code(to.cell).starts_with(\"expense:\"))?;"),
+    ("everything may come back from a payment", "money", "require(returned < total, ", "require(returned <= total, "),
+    ("a debt is called observed", "money", "let agreed = CLAIMS.contains(&b.code(cell)) && basis == Basis::Observed;", "let agreed = CLAIMS.contains(&b.code(cell)) && basis == Basis::Agreed;"),
+    ("the stronger of two bases wins", "money", "from.basis.max(to.basis)", "from.basis.min(to.basis)"),
+    ("more is explained than was missing", "money", "let open = b.lost(from.gap, from.cell);\n        return require(open >= amount, \"\")", "let open = b.lost(from.gap, from.cell);\n        return require(open >= amount || amount > 0, \"\")"),
+    ("more is explained than was found", "money", "let open = b.found(to.gap, to.cell);\n        return require(open >= amount, \"\")", "let open = b.found(to.gap, to.cell);\n        return require(open >= amount || amount > 0, \"\")"),
+    ("an allowance falls below zero", "money", "contra && b.owes(to.cell) < amount;", "contra && b.owes(to.cell) == 0;"),
+    ("goods paid as wages are called used", "money", "\"expense:aid\" | \"expense:labor\" | \"equity:distributed\"", "\"expense:aid\" | \"equity:distributed\""),
+    ("waste is called used", "money", "\"expense:waste\" | \"expense:loss\" => \"out:lost\"", "\"expense:loss\" => \"out:lost\""),
+    ("all cost is drawn as one kind", "money", "pots.iter().map(|pot| b.has(*pot)).collect();\n        for", "pots.iter().map(|pot| if *pot == pots[0] { b.has(*pot) } else { 0 }).collect();\n        for"),
+    ("freight joins goods that are gone", "money", "require(b.stock(&pool) > 0, \"\")", "require(b.stock(&pool) < u64::MAX, \"\")"),
+    ("the later of two due dates counts", "money", "if old == 0 || time < old {", "if old == 0 || time > old {"),
+    ("a paid debt stays due", "money", "if mine.iter().any(|c| CLAIMS.contains(&b.code(*c)) && b.balance(*c) != 0) { continue; }", "if !mine.is_empty() { continue; }"),
+    ("a debt paid in part is no longer due", "money", "if mine.iter().any(|c| CLAIMS.contains(&b.code(*c)) && b.balance(*c) != 0) { continue; }", ""),
+    ("an asset has two lives at once", "plant", "if !old.is_none() && old != unit {", "if !old.is_none() && old != unit && unit.is_none() {"),
+    ("a loss on a sold ship is hidden", "plant", "b.step(net - paid, cost, loss, basis, NONE);", ""),
+    ("a ship leaves its wear behind", "plant", "if let Some(cost) = same { b.step(b.owes(wear)", "if let (Some(cost), true) = (same, id.is_none()) { b.step(b.owes(wear)"),
+    ("a moved ship leaves its wear", "plant", "[\"asset:plant\", \"asset:wear\", \"held:service\"]", "[\"asset:plant\", \"held:service\"]"),
+    ("each wear rounds on its own", "plant", "let from = if same { old }", "let from = if same && old.used == 0 { old }"),
+    ("use beyond the life costs more", "plant", "let used = e.deed.units.unwrap_or(0).min(b.has(left));", "let used = e.deed.units.unwrap_or(0);"),
+    ("the last value is worn away too", "plant", "from.base.saturating_sub(from.residual)", "from.base"),
+    ("a claim is given up twice", "plant", "fits(whole(b.balance(end) + b.balance(allowance)), line.price.known())?;", "fits(whole(b.balance(end)), line.price.known())?;"),
+    ("shrinkage is called a loss", "plant", "if b.late { \"expense:shrinkage\"", "if b.late && cause.is_empty() { \"expense:shrinkage\""),
+    ("goods are stolen after they were missed", "plant", "b.late = cause == \"shrinkage\";", "b.late = !cause.is_empty();"),
+    ("an improvement changes no later wear", "plant", "let same = old.base == net + old.charged && ", "let same = old.span > 0 && "),
+    ("a changed last value changes no later wear", "plant", "old.residual == lot.residual && ", ""),
+    ("a changed life changes no later wear", "plant", " && old.span == b.has(left) + old.used;", ";"),
+    ("a count above the books finds nothing", "facts", "if units > has { b.find(&pool, units - has)?; }", ""),
+    ("a count that agrees leaves no mark", "facts", "b.note(1, contra, counted);", ""),
+    ("a second count adds to the first", "facts", "let has = b.has(seen);", "let has = b.has(seen).min(0);"),
+    ("nobody could count, forever", "facts", "b.note(b.has(unknown), unknown, contra);", ""),
+    ("a raw move explains an earlier gap", "facts", "[\"expense:shrinkage\", \"out:lost\"].contains(&b.code(to))", "!raw.of.is_none()"),
+    ("a raw move takes what is not there", "facts", "require(!held || b.balance(cell) >= 0, \"\")", "require(!held || b.balance(cell) >= -9, \"\")"),
+    ("missing goods leave their cost on the shelf", "facts", "b.step(load.cost - load.written, pool.cost, cost, Basis::Unexplained, NONE);", ""),
+    ("a till falls below zero when cash is missing", "facts", "b.watched.insert(cell);", ""),
+    ("a count comes before the rest of its moment", "order", "\"count\" => 2,", "\"count\" => 0,"),
+    ("a write-down comes before the purchase of its moment", "order", "\"impair\" => if e.deed.plant.is_empty() { 1 } else { 0 },", "\"impair\" => 0,"),
+    ("an explanation comes before its gap", "order", "tie.explains(line.of);", ""),
+    ("a trip is shared out before its last cost", "order", "if kind == \"wear\" || kind == \"yield\" { tie.draws.push(Well::Cost(e.at.lot)); }", ""),
+    ("cost arrives after the lot was emptied", "order", "tie.needs(line.to);\n            tie.feeds.push(Well::Cost(line.to));", "tie.needs(line.to);"),
+    ("goods leave before the goods of the same moment come", "order", "self.feeds.push(Well::Goods(key, item));", ""),
+    ("a lot ends before its last use", "order", "self.feeds.push(Well::Life(lot));", ""),
+    ("new terms come after their use", "order", "if kind == \"amend\" { tie.amends(e.at.lot); }", ""),
+    ("goods of a closed lot come home too late", "order", "if kind == \"close\" { tie.feeds.push(", "if kind == \"closed\" { tie.feeds.push("),
+    ("raw goods come too late", "order", "if kind == \"post\" { self.raws(&mut tie, e); }", ""),
+    ("a circle takes all its events at once", "order", "let chosen = if free.is_empty() {", "let chosen = if free.len() < 99 {"),
+    ("the newest gap is explained first", "issue", "for piece in pieces.iter_mut() {", "for piece in pieces.iter_mut().rev() {"),
+    ("an entry explains itself", "issue", "piece.entry == id || ", ""),
+    ("a changed place is corrected at the new place only", "issue", "let moved = !chain.booked.is_empty() && chain.at != at;", "let moved = chain.booked.is_empty() && chain.at != at;"),
+    ("a gap that grows clears itself", "issue", "else if crossed(&less, &more) {", "else if less.is_empty() && crossed(&less, &more) {"),
+    ("a correction names no cause", "issue", "if !out.contains(cause) { out.push(*cause); }", "if out.contains(cause) { out.push(*cause); }"),
+    ("late news leaves its own moment as it was", "fold", "effective.unwrap_or(0) < since { break; }", "effective.unwrap_or(0) <= since { break; }"),
+    ("what was short is not tried again", "fold", "left.len() == before { return Ok(()); }", "left.len() <= before { return Ok(()); }"),
+    ("a till may stay a little below zero", "fold", "if self.books.overdrawn(cell) == 0 { continue; }", "if self.books.overdrawn(cell) < 9 { continue; }"),
+    ("the first who drew answers for an empty till", "fold", "(first..self.applied.len()).rev().find(", "(first..self.applied.len()).find("),
+    ("an entry without a time changes the books", "fold", "self.books.undo(&last.steps, &last.saved);\n            self.issue", "self.issue"),
+    ("an event taken back keeps its entry", "fold", "for chain in gone {", "for chain in gone.into_iter().skip(1) {"),
+    ("a changed past is accepted", "lib", "let same = at < prior.entries.len() && ledger::write::row(prior, &prior.entries[at]).render() == row;", "let same = at < prior.entries.len();"),
+    ("a lost end of the prior journal is accepted", "lib", "require(now.entries.len() >= prior.entries.len(), \"\")", "require(now.entries.len() + 9 >= prior.entries.len(), \"\")"),
+    ("the prior journal of another faction is accepted", "lib", "prior.entity == now.entity && ", ""),
+    ("the party of the event may be an own pilot", "check", "by.iter().map(|l| l.own.party).chain([at.party])", "by.iter().map(|l| l.own.party)"),
+    ("the party of a line may be an own pilot", "check", "by.iter().map(|l| l.own.party).chain([at.party])", "by.iter().map(|_| at.party)"),
+    ("money without a time explains a gap", "check", "require(e.effective.is_some() || !goods && !rest,", "require(e.effective.is_some() || !goods,"),
+    ("a gift has a price", "check", "require(how != \"given\" || unknown,", "require(how != \"given\" || unknown || !unknown,"),
+    ("a correction moves its event in time", "event", "require(old.effective == e.effective, \"\")", "require(old.effective == e.effective || e.revision > 1, \"\")"),
+    ("a goal without a receipt is reached", "event", "if proven { \"outcome:achieved\" }", "if proven || !proven { \"outcome:achieved\" }"),
+    ("a corrected gap cannot be explained", "event", "for of in d.by.iter_mut().chain(&mut d.back).map(|l| &mut l.of) { *of = roots.get(of).copied().unwrap_or(*of); }", ""),
+    ("a place that nobody listed is accepted", "shape", "places.is_empty() || places.contains(&dims.place)", "places.is_empty() || !places.is_empty()"),
+    ("a fee is called a service", "words", "(\"fee\", \"expense:fee\")", "(\"fee\", \"expense:other\")"),
+    ("goods from a shipment count as made", "words", "cost: \"asset:wip\", made: \"landed\" }", "cost: \"asset:wip\", made: \"made\" }"))
+
+
+def arrange(folder):
+    if folder.exists():
+        shutil.rmtree(folder)
+    shutil.copytree(ROOT, folder, ignore=shutil.ignore_patterns(".git", "__pycache__", "build"))
+    subprocess.run(["git", "init", "-q", folder], check=True)
+
+
+def failure(run, program, folder):
+    done = subprocess.run([*run, "python3", "-B", str(folder / "tests/book.py"), program, "-f", *TESTS], capture_output=True, text=True, cwd=folder)
+    found = re.search(r"^(?:FAIL|ERROR): (\w+)", done.stderr, re.M)
+    assert found or "\nOK" in done.stderr, done.stderr[-1500:]
+    return found[1] if found else None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", required=True)
+    parser.add_argument("--program", required=True)
+    parser.add_argument("--run", default="")
+    parser.add_argument("--folder", type=pathlib.Path, default=ROOT / "build" / "book-mutants")
+    parser.add_argument("--only", default="")
+    parser.add_argument("--part", default="1/1")
+    args = parser.parse_args()
+    folder, run = args.folder.resolve(), shlex.split(args.run)
+    part, parts = map(int, args.part.split("/"))
+    arrange(folder)
+    build = lambda: subprocess.run(shlex.split(args.build), cwd=folder, capture_output=True, text=True)
+    missed = []
+    for name, module, old, new in MUTANTS[part - 1::parts]:
+        if args.only not in name:
+            continue
+        path = folder / "crates" / "book" / "src" / f"{module}.rt"
+        text = path.read_text()
+        assert text.count(old) == 1, f"{name}: {module}.rt holds the text {text.count(old)} times"
+        path.write_text(text.replace(old, new))
+        done = build()
+        found = failure(run, args.program, folder) if done.returncode == 0 else None
+        says = f"caught: {name}, by {found}" if found else f"MISSED: {name}" if done.returncode == 0 else f"NOT BUILT: {name}: {(done.stdout + done.stderr)[-600:]}"
+        print(says, flush=True)
+        path.write_text(text)
+        missed += [] if found else [name]
+    done = build()
+    assert done.returncode == 0, done.stderr
+    assert failure(run, args.program, folder) is None, "a test fails without a mistake"
+    sys.exit(f"{len(missed)} mistakes were not caught" if missed else 0)
+
+
+if __name__ == "__main__":
+    main()

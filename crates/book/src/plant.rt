@@ -207,7 +207,8 @@ fn fits(net: u64, amount: u64) -> R<()> { require(amount <= net, "").map_err(|_|
 
 pub fn lose(b: &mut Books, e: &Event) -> R<()> {
     let cause = b.j.text(e.deed.word).to_string();
-    let account = if cause == "shrinkage" { "expense:shrinkage".to_string() } else { format!("expense:loss:{cause}") };
+    b.late = cause == "shrinkage";
+    let account = if b.late { "expense:shrinkage".to_string() } else { format!("expense:loss:{cause}") };
     for g in &e.deed.goods {
         let hold = held(b, g, e.deed.from);
         if b.guest(hold) {

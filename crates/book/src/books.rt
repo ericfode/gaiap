@@ -84,11 +84,13 @@ pub struct Books {
     pub basis: Basis,
     pub strict: bool,
     pub looped: bool,
+    pub late: bool,
     pub steps: Vec<Step>,
     pub saved: Vec<Old>,
     pub cr: Sym,
     pub watched: BTreeSet<u32>,
     full: Option<u32>,
+    times: BTreeMap<Sym, u64>,
     asked: BTreeSet<Sym>,
     gone: BTreeMap<(Sym, Sym), Vec<Gone>>,
     sums: Vec<i128>,
@@ -116,11 +118,11 @@ impl Lot {
 }
 
 impl Books {
-    pub fn new(mut j: Journal, scope: Pools, asked: BTreeSet<Sym>) -> Books {
+    pub fn new(mut j: Journal, scope: Pools, times: BTreeMap<Sym, u64>, asked: BTreeSet<Sym>) -> Books {
         let cr = j.names.intern("cr");
         Books {
-            j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, steps: Vec::new(), saved: Vec::new(), cr,
-            watched: BTreeSet::new(), full: None, asked, gone: BTreeMap::new(), sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(),
+            j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, late: false, steps: Vec::new(), saved: Vec::new(), cr,
+            watched: BTreeSet::new(), full: None, times, asked, gone: BTreeMap::new(), sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(),
         }
     }
 
@@ -183,6 +185,7 @@ impl Books {
         };
         self.basis = basis;
         self.strict = strict;
+        self.late = false;
         self.steps = Vec::new();
         self.saved = Vec::new();
         self.full = None;
@@ -247,6 +250,15 @@ impl Books {
 
     pub fn loose(&self, cell: u32) -> bool {
         ["equity:unidentified", "in:found", "out:missing"].contains(&self.code(cell))
+    }
+
+    pub fn explains(&self, gaps: [Sym; 2], late: bool) -> R<()> {
+        let seen = |event: Sym| self.times.get(&event).copied();
+        let gap = if seen(gaps[0]) > seen(gaps[1]) { gaps[0] } else { gaps[1] };
+        if gap.is_none() { return Ok(()); }
+        let name = self.j.text(gap);
+        require(seen(self.id) >= seen(gap), "").map_err(|_| format!("This happened before {name}. Write it without of"))?;
+        require(late || seen(self.id) == seen(gap), "").map_err(|_| format!("A later event cannot explain {name}. Give it the time of {name}"))
     }
 
     pub fn lot(&self, id: Sym) -> Option<&Lot> { self.lots.get(&id) }
@@ -355,6 +367,7 @@ impl Books {
     }
 
     fn reclaim(&mut self, pool: &Pool, units: u64) -> R<Load> {
+        self.explains([pool.gap, NONE], self.late)?;
         let all = self.stock(pool);
         require(units <= all, "").map_err(|_| format!("{} leaves only {all} missing here", self.j.text(pool.gap)))?;
         let blank = self.lost(pool.gap, pool.blank);

@@ -156,6 +156,7 @@ pub fn pair(b: &mut Books, mut from: Vec<End>, mut to: Vec<End>) -> R<()> {
 
 fn pass(b: &mut Books, from: End, to: End, amount: u64) -> R<()> {
     if amount == 0 { return Ok(()); }
+    b.explains([from.gap, to.gap], b.code(to.cell) == "expense:shrinkage")?;
     let basis = strength(b, from, to);
     cover(b, from, amount)?;
     if !from.gap.is_none() && !to.gap.is_none() {

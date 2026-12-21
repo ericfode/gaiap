@@ -110,6 +110,15 @@
   "cr asset:stock place=aurora item=plate": "30000",
   "cr equity:opening": "-100000"
  },
+ "207-swap-with-a-gift": {
+  "cr asset:cash place=treasury": "70000",
+  "cr equity:opening": "-60000",
+  "cr revenue:grant place=aurora": "-10000",
+  "item:office in:opening place=aurora": "-1",
+  "item:office out:sold place=aurora lot=office-1": "1",
+  "item:plate held:free place=aurora": "40",
+  "item:plate in:bought place=aurora": "-40"
+ },
  "301-bundle": {
   "cr asset:cash place=treasury": "19000",
   "cr equity:opening": "-10000",
@@ -244,6 +253,14 @@
   "cr asset:stock place=borealis item=water": "40640",
   "cr equity:opening": "-111100",
   "cr expense:freight place=borealis lot=haul-2 purpose=haul": "300"
+ },
+ "308-back-after-insurance": {
+  "cr asset:cash place=treasury": "12500",
+  "cr asset:stock place=borealis item=crate": "3000",
+  "cr equity:opening": "-13000",
+  "cr expense:loss:raid place=aurora item=crate purpose=haul actor=pilot-2": "3000",
+  "cr liability:payable lot=return-1 party=insurer": "-2500",
+  "cr revenue:recovery place=borealis item=crate purpose=haul actor=pilot-1": "-3000"
  },
  "309-wreck": {
   "cr asset:cash place=treasury": "16000",
