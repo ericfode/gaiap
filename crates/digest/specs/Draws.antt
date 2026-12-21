@@ -1,0 +1,57 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+from Rattle.digest.specs.Sha256 use sha256
+from native.Bool use eqb, ltb
+from native.List use length, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+abbrev pub scale : ℕ
+scale = 1000000000000000000
+
+abbrev pub falling : (from turns : ℕ) → ℕ
+falling from zero = 1
+falling from (suc turns) = falling from turns * (from - turns)
+
+abbrev pub Enough : (count bad miss of taken : ℕ) → Type 0
+Enough count bad miss of taken = (taken ≤ count) × (falling (count - bad) taken * of ≤ miss * falling count taken)
+
+abbrev pub share_of : (count part whole : ℕ) → ℕ
+share_of count part whole = (count * part + whole - 1) / whole
+
+abbrev pub Sampled : Option ℕ → (count part whole miss of : ℕ) → Type 0
+Sampled result count part whole miss of =
+    (taken : ℕ) → result ≡ some taken → Enough count (share_of count part whole) miss of taken
+
+unfoldable pub number : (seal beacon : List ℕ) → ℕ → ℕ
+number seal beacon turn = of_big_endian (take 16 (sha256 (8 ∷ seal ++ (beacon ++ big_endian 8 turn))))
+
+abbrev pub has : ℕ → List ℕ → Bool
+has wanted [] = false
+has wanted (one ∷ rest) = cond (eqb one wanted) true (has wanted rest)
+
+abbrev pub next_pick : (seal beacon : List ℕ) → ℕ → List ℕ → ℕ
+next_pick seal beacon top chosen =
+    cond (has (number seal beacon top % suc top) chosen) top (number seal beacon top % suc top)
+
+unfoldable pub drawn : (seal beacon : List ℕ) → (more top : ℕ) → List ℕ → List ℕ
+drawn seal beacon zero top chosen = chosen
+drawn seal beacon (suc more) top chosen =
+    drawn seal beacon more (suc top) (chosen ++ [ next_pick seal beacon top chosen ])
+
+abbrev pub draw : (seal beacon : List ℕ) → (count size : ℕ) → Option (List ℕ)
+draw seal beacon count size = cond (ltb count size) none (some (drawn seal beacon size (count - size) []))
+
+abbrev pub Below : ℕ → List ℕ → Type 0
+Below limit [] = Unit {0}
+Below limit (one ∷ rest) = (one < limit) × Below limit rest
+
+abbrev pub Distinct : List ℕ → Type 0
+Distinct [] = Unit {0}
+Distinct (one ∷ rest) = (has one rest ≡ false) × Distinct rest
+
+abbrev pub Fair : Option (List ℕ) → (count size : ℕ) → Type 0
+Fair result count size =
+    (chosen : List ℕ) → result ≡ some chosen → (length chosen ≡ size) × Below count chosen × Distinct chosen

@@ -1,15 +1,16 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
 use Rattle.digest.crate.given as given
 from Rattle.digest.crate.given use
     sha256-padding-given, sha256-rounds-given, sha256-schedule-given, sha256-sha256-given
 from Rattle.digest.specs use
-    ShownSized, SlotsSized, constants, digested, entry_bytes, extended, hashes_of, initial, joined_up, number_bytes,
-    opened_of, padded, padding, rounds, words
+    Below, Distinct, ShownSized, SlotsSized, constants, digested, drawn, entry_bytes, extended, falling, has, hashes_of,
+    initial, joined_up, number_bytes, opened_of, padded, padding, rounds, scale, words
 from native.List use drop, length, replicate, take
 from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
 abbrev pub sha256-sha256 {𝓁} : sha256-sha256-given {𝓁, _}
@@ -79,4 +80,25 @@ abbrev pub shown-shown {𝓁} : given.shown-shown-given {𝓁, _}
 shown-shown = record {
   loop-one = λ now. (now.opened ++ opened_of now.one-iterator ≡ opened_of now.entries.now)
     × (ShownSized now.one-iterator → ShownSized now.entries.now);
+}
+
+abbrev pub draw-enough {𝓁} : given.draw-enough-given {𝓁, _}
+draw-enough = record {
+  loop-bound = λ now. (now.taken ≤ now.count) × ((now.taken + now.bad ≤ now.count) ⊎ (now.bound ≡ 0)) × (now.bound ≤ scale)
+    × (scale * falling (now.count - now.bad) now.taken ≤ now.bound * falling now.count now.taken);
+  loop-bound-measure = λ now. now.count - now.taken;
+}
+
+abbrev pub draw-draw {𝓁} : given.draw-draw-given {𝓁, _}
+draw-draw = record {
+  loop-top = λ now. (now.top ≤ now.count) × (now.size ≤ now.count) × (length now.chosen + (now.count - now.size) ≡ now.top)
+    × (drawn now.seal.now now.beacon.now (now.count - now.top) now.top now.chosen
+        ≡ drawn now.seal.now now.beacon.now now.size (now.count - now.size) [])
+    × Below now.top now.chosen × Distinct now.chosen;
+  loop-top-measure = λ now. now.count - now.top;
+}
+
+abbrev pub draw-has {𝓁} : given.draw-has-given {𝓁, _}
+draw-has = record {
+  loop-one = λ now. has now.wanted now.one-iterator ≡ has now.wanted now.list.now;
 }
