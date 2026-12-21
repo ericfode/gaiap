@@ -240,6 +240,28 @@ def restored(works, could_all_sources, surplus, step_passes):
     return "growth-funded" if step_passes else "self-maintaining"
 
 
+class Shelves:
+    def __init__(self, held, idle=7):
+        self.held, self.idle = {place: list(goods) for place, goods in held.items()}, idle
+        self.left, self.freight = [], 0
+
+    def trip(self, day, source, target, units, cost):
+        stock, worth = self.held[source]
+        moved, rest = share(worth, [units, stock - units])
+        self.held[source] = [stock - units, rest]
+        self.left.append([day, source, units, moved])
+        back, before = 0, 0
+        for lot in self.left:
+            took = min(lot[2], units - back) if lot[1] == target and day - lot[0] <= self.idle else 0
+            if took:
+                part, lot[3] = share(lot[3], [took, lot[2] - took])
+                lot[2], back, before = lot[2] - took, back + took, before + part
+        same, new = share(moved + cost, [back, units - back])
+        kept = min(same, before)
+        self.freight += same - kept
+        self.held[target] = [self.held[target][0] + units, self.held[target][1] + kept + new]
+
+
 class Text(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -630,6 +652,55 @@ class Examples(Text):
         self.has("308", f"The stock costs {cost} + {freight} = {cost + freight} cr and there is no profit.")
         self.drawn(f"sets {freight} cr aside", f"own goods on the way {cost}", f"sales {price}, cost {cost}, freight {freight}",
                    f"service revenue {freight}", f"stock {price}, owes {price}", f"pays {price}")
+
+    def test_308_what_comes_back(self):
+        crates, each, out, back, again = 10, 300, 800, 4, 500
+        shelves = Shelves({"Aurora": [crates, crates * each], "Borealis": [0, 0]})
+        whole = crates * each
+        shelves.trip(1, "Aurora", "Borealis", crates, out)
+        there = shelves.held["Borealis"][1]
+        shelves.trip(2, "Borealis", "Aurora", back, again)
+        (home, cheap), (away, rest) = shelves.held["Aurora"], shelves.held["Borealis"]
+        went = there - rest
+        self.assertEqual((home, away), (back, crates - back))
+        self.has("308", f"{crates} crates at {cr(each)} cr leave Aurora for Borealis, and the trip costs {cr(out)} cr. {back} of them come back, and that trip costs {cr(again)} cr.")
+        self.row("308", "Before", cr(whole), "", "")
+        self.row("308", f"All at Borealis: {cr(whole)} + {cr(out)}", "", cr(there), "")
+        self.row("308", f"{back} leave: {cr(there)} × {back} ÷ {crates} = {cr(went)}", "", cr(rest), "")
+        self.row("308", f"They arrive with {cr(went)} + {cr(again)} = {cr(went + again)}. They had left with {back} × {cr(each)} = {cr(back * each)}",
+                 cr(cheap), cr(rest), cr(shelves.freight))
+        together = cheap + rest + shelves.freight
+        self.assertEqual(together, whole + out + again)
+        self.has("308", f"{cr(cheap)} + {cr(rest)} + {cr(shelves.freight)} = {cr(together)}, and {cr(whole)} + {cr(out)} + {cr(again)} = {cr(together)}.")
+        self.has("308", f"the same {back} crates on the same shelf would cost {cr(went + again)} cr")
+
+    def test_308_no_circle_makes_goods_dearer(self):
+        chance = random.Random(308)
+        for _ in range(400):
+            places = ["a", "b", "c", "d"][: chance.randint(2, 4)]
+            units, worth = chance.randint(1, 30), chance.randint(0, 9000)
+            shelves, spent = Shelves({p: [units, worth] if p == "a" else [0, 0] for p in places}), 0
+            for _ in range(chance.randint(1, 12)):
+                source = chance.choice([p for p in places if shelves.held[p][0]])
+                cost = chance.randint(0, 900)
+                shelves.trip(1, source, chance.choice(places), chance.randint(1, shelves.held[source][0]), cost)
+                spent += cost
+            for source in places[1:]:
+                if shelves.held[source][0]:
+                    cost = chance.randint(0, 900)
+                    shelves.trip(2, source, "a", shelves.held[source][0], cost)
+                    spent += cost
+            self.assertEqual(shelves.held["a"][0], units)
+            self.assertLessEqual(shelves.held["a"][1], worth)
+            self.assertEqual(sum(g[1] for g in shelves.held.values()) + shelves.freight, worth + spent)
+        around = Shelves({"a": [10, 3000], "b": [0, 0], "c": [0, 0]})
+        for source, target, cost in [("a", "b", 800), ("b", "c", 500), ("c", "a", 400)]:
+            around.trip(1, source, target, 10, cost)
+        self.assertEqual((around.held["a"], around.freight), ([10, 3000], 1700))
+        slow = Shelves({"a": [10, 3000], "b": [0, 0]})
+        slow.trip(1, "a", "b", 10, 800)
+        slow.trip(9, "b", "a", 10, 500)
+        self.assertEqual((slow.held["a"], slow.freight), ([10, 4300], 0))
 
     def test_309_loss_and_recovery_stay_apart(self):
         ship, crates, each, paid, back = 80, 10, 30, 60, 4
@@ -1446,7 +1517,7 @@ class Examples(Text):
             "301": f"A meal today and a trip next week for 90 cr: all 90 count today instead of {90 * 20 // 100}",
             "302": f"{exact(2 * 1000 * 101 // 100 - 2 * 900 * 101 // 100)} cr of returned escrow", "303": "5 units are sold, 2 of them without a cost",
             "304": 'Ore that "cost nothing" makes a trip of 50 cr look like profit', "305": f"With 8 of 12 runs done, {60 - 60 * 8 // 12} of 60 cr of idle rent hide",
-            "306": "6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested", "308": "adds 8 cr to them each time",
+            "306": "6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested", "308": f"4 crates that went out and came back cost {exact(3800 * 4 // 10 + 500)} cr instead of {4 * 3}",
             "309": f"110 cr lost and 60 cr paid read as a loss of 110 − 60 = {110 - 60} cr", "310": f"After 4 of 10 days nobody has booked the {10 * 4 // 10} of 10 cr",
             "311": f"A good week looks {(110 - 60) * 10 // 100} cr better", "313": "A treaty of 50 cr is an asset",
             "314": f"200 of {cycles * 3} cr are paid, and net assets are {cycles * 3 - 200} cr too high", "315": "50 cr are assessed, 30 collected",

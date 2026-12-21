@@ -62,7 +62,7 @@ flowchart LR
 | R04 | Does a buy order set aside the fee too? | Implementer | Yes, fee and tax | [302] | settled |
 | R05 | Is escrow that comes back a gain? | Reader | No. It is your own money | [302] | settled |
 | R06 | Profit on a barter | Reader | None. What you get costs what you gave | [303] | settled |
-| R07 | Freight between own stations: cost or expense? | Reader | Cost of the goods. The smaller way of a two-way flow is expense | [308] | settled, needs code |
+| R07 | Freight between own stations: cost or expense? | Reader | Cost of the goods. What comes back costs no more than when it left | [308] | settled, needs code |
 | R08 | May a write-down be taken back? | Reader | Never. The gain shows at the sale | [306] | settled |
 | R09 | Write-down when bids cover only some units | Lender | Only the covered units. The rest is printed as not tested | [306] | settled |
 | R10 | Is an own wreck still an asset? | Reader | No. Anyone may loot it | [309] | settled |
@@ -223,7 +223,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C24 | The baseline is lowered until the verdict is good | Lender | Set before the period. Changes are printed and earn nothing | [501] | settled, needs a format |
 | C25 | A purpose looks good because its input was free | Leader | Unpriced input can support "costs", never "pays" | [607] | settled |
 | C26 | Normal capacity set low to push rent into goods | Reader | Dated, with a reason, and never below the runs done | [305] | settled, needs a format |
-| C27 | Goods shipped to and fro to build up cost | Lender | The smaller way is expense | [308] | settled, needs code |
+| C27 | Goods shipped to and fro, or in a circle through three places, to build up cost | Lender | What comes back to a place within the idle limit costs no more than when it left. The rest is freight | [308] | settled, needs code |
 | C28 | Shared costs put on a purpose nobody looks at | Leader | Published driver and weights, "no purpose" shown | [1004], [607] | settled |
 | C29 | Sales to a friend who never pays | Lender | Past due: idle test. Unknown payer: named | [310], [318] | settled |
 | C30 | Entries without a time left out of the totals | Lender | Listed with amounts, and tested for materiality | [202], [805] | settled |

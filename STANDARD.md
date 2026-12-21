@@ -857,13 +857,29 @@ sequenceDiagram
 If one group controls seller and buyer and hires the carrier from outside, the sale and the claim cancel. The stock costs 60 + 8 = 68 cr and there is no profit.
 
 1. Goods moved between own places stay own goods, on the way, at the same cost.
-2. Moving goods **to one of your own places** adds the cost of the move to the goods. Moving them **to a buyer** is freight, a cost of the period. If the same item went both ways between two places in one period, the cost of the smaller way is freight.
-3. The service fee is never refunded. It waits with the shipment as work in progress, like the fuel of an own trip, until the shipment ends. Then sentence 2 decides. If the move fails, it is a cost of the period. A reward set aside is restricted money until delivery, cancellation or failure.
-4. The carrier never owns the goods. It shows the package as held for others and what it would owe if the package were lost ([316]).
-5. When a delivery fails, book apart: the loss of the goods, the debt of the carrier, and what is recovered. Handing the package to someone else does not free the carrier who accepted it.
-6. If lost goods come back after insurance paid for them, the payment is a debt until it is returned.
-7. Freight between two own places through the public market is an own transfer. Only the outside fees count, as in sentence 2.
-8. The two sides can compare shipment id, quantity, amount, who pays the fee, time and open claims without showing cost or route ([1108]). What does not match is a dated dispute.
+2. Moving goods **to one of your own places** adds the cost of the move to the goods. Moving them **to a buyer** is freight, a cost of the period.
+3. Goods that come back to a place within the idle limit ([318]) cost at most what as many units cost when they left it, the oldest departure first. The rest is freight. So no circle makes them dearer, however many places it has.
+4. The service fee is never refunded. It waits with the shipment as work in progress, like the fuel of an own trip, until the shipment ends. Then sentences 2 and 3 decide. If the move fails, it is a cost of the period. A reward set aside is restricted money until delivery, cancellation or failure.
+5. The carrier never owns the goods. It shows the package as held for others and what it would owe if the package were lost ([316]).
+6. When a delivery fails, book apart: the loss of the goods, the debt of the carrier, and what is recovered. Handing the package to someone else does not free the carrier who accepted it.
+7. If lost goods come back after insurance paid for them, the payment is a debt until it is returned.
+8. Freight between two own places through the public market is an own transfer. Only the outside fees count, as in sentences 2 and 3.
+9. The two sides can compare shipment id, quantity, amount, who pays the fee, time and open claims without showing cost or route ([1108]). What does not match is a dated dispute.
+
+10 crates at 3 cr leave Aurora for Borealis, and the trip costs 8 cr. 4 of them come back, and that trip costs 5 cr.
+
+| Cost of the 10 crates, cr | At Aurora | At Borealis | Freight |
+|---|---:|---:|---:|
+| Before | 30 | | |
+| All at Borealis: 30 + 8 | | 38 | |
+| 4 leave: 38 × 4 ÷ 10 = 15.20 | | 22.80 | |
+| They arrive with 15.20 + 5 = 20.20. They had left with 4 × 3 = 12 | 12 | 22.80 | 8.20 |
+
+12 + 22.80 + 8.20 = 43, and 30 + 8 + 5 = 43. Without sentence 3 the same 4 crates on the same shelf would cost 20.20 cr.
+
+| Needs | Gives | If missing |
+|---|---|---|
+| Both places, the cost of each trip, what left each place within the idle limit | Cost on arrival, freight of the period, goods on the way | No record that the goods arrived: still on the way, with their age ([318]). No record that they left before: sentence 2 alone |
 
 ### 309 · Losses and insurance
 
@@ -2749,7 +2765,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [305] | Overhead at normal production | The formula, and what to do without a normal | Forward | With 8 of 12 runs done, 20 of 60 cr of idle rent hide in the goods |
 | [306] | Lower of cost and net proceeds | Only as deep as the bids, never written up, undeclared stock is for sale | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
 | [307] | Wear by a supported life | Only by a rule others can check. No life, no wear | Forward. Stop wear without a rule, keep what was charged | A hull written off over an invented 30 days shows a cost nobody has |
-| [308] | Custody apart from ownership | Freight in is cost, freight out is expense, both ways once | Forward | Shipping the same crates to and fro adds 8 cr to them each time |
+| [308] | Custody apart from ownership | Freight to an own place is cost, to a buyer it is expense. What comes back costs no more than when it left | Forward | 4 crates that went out and came back cost 20.20 cr instead of 12 |
 | [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |
 | [310] | Principal and interest | Interest by time passed, bad claims by the idle test, cover for freight as a guarantee | Forward | After 4 of 10 days nobody has booked the 4 of 10 cr that are earned |
 | [311] | Accrue what is assessed or estimable | The game's estimate at each close, days for property tax | Opening. Book tax earned but not assessed | A good week looks 5 cr better until the tax bill comes |

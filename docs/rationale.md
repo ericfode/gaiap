@@ -21,12 +21,13 @@ flowchart TD
   G -- no --> K
 ```
 
-## Six ideas that settle most holes
+## Seven ideas that settle most holes
 
 | Idea | Rules | Holes it settles |
 |---|---|---|
 | Every amount moves from one place to another | [104], [106], [107], [203], [607] | K01, K03, K04, K06, C17, R55, L01, L02 |
 | Cost follows the thing until the thing ends | [303], [304], [305], [307], [308] | K08, K09, K12, R03, R06, R12, R47, M18, M19, M24 |
+| What comes back costs no more than when it left | [302], [305], [307], [308], [309], [317] | R05, R12, R34, R48, C02, C27 |
 | Unknown is an answer | [101], [203], [206], [303], [607] | K16, K24, R31, R51, R69, R73, M36, P11, C18, C25, C38, C39, L11 |
 | Say it before you see the result | [303], [306], [501], [806], [1001] | C07, C08, C09, C13, C24, C26, P01, P03 |
 | Only an outsider can set a price or keep an item alive | [317], [318], [403] | C01, C03, C04, C05, C16, C29, C32, P06 |
@@ -89,7 +90,7 @@ Everything else in the tables below is work for a program, or for a group that s
 | [305] | Normal runs carry the fixed cost, the rest is idle. Products are as well known as their least known input | *All rent into goods*: an empty facility makes a fat stock.<br/>*No rent into goods*: making always looks cheaper than buying.<br/>*By-products at zero*: the main product pays for them.<br/>*The average unpriced share*: a plate is only known if ore and fuel both are | Recipe, units per run, normal runs | Nothing without jobs |
 | [306] | Sale stock never above what bids would pay, and never written up again | *Everything at market*: quotes create profit.<br/>*Write supplies down too*: water in the tank is worth its use.<br/>*Take a write-down back*: a good week could be saved for later | "For sale" or "for use" per item, fresh bids with depth | A look at the bids |
 | [307] | Wear only by a rule others can check | *A guessed life*: hulls do not wear, so the number would be an opinion.<br/>*A cost on the day of purchase*: the day the ship is lost would show nothing.<br/>*What is left over the life that is left*: 5 centi-cr over 4 uses would be 1 + 1 + 2 + 1 = 5 instead of 1 + 2 + 1 + 1 = 5, and would change with how often somebody books | Cost per lot, an end date or a number of uses | One line per ship |
-| [308] | Freight to your own place is cost, to a buyer it is expense | *The carrier's stock*: the carrier never owns it.<br/>*All freight into goods*: flying in circles would raise stock.<br/>*All freight as expense*: ore at the refinery would look too cheap | Shipment id, both places, fee, reward | Only when hiring carriers |
+| [308] | Freight to your own place is cost, to a buyer it is expense. What comes back costs no more than when it left | *The carrier's stock*: the carrier never owns it.<br/>*All freight into goods*: flying in circles would raise stock.<br/>*All freight as expense*: ore at the refinery would look too cheap.<br/>*The cheaper of two ways as freight*: the goods keep the cost of the other way, and a circle through three places has no two ways | Shipment id, both places, fee, reward, what left each place within the idle limit | What you carry out and bring back costs what it did before |
 | [309] | The loss in full, the help on another line | *Loss after insurance*: hides what was destroyed.<br/>*An own wreck as an asset*: anyone may take it.<br/>*Insurance when asked for*: it may not be paid | What each lost lot was carried at, the cause | One entry |
 | [310] | Interest by time passed, bad claims by [318], cover for freight as a guarantee | *Interest when paid*: a loan across the close would look free.<br/>*A percentage for bad loans*: there is no history to take it from.<br/>*The premium day by day*: nobody knows on which day the trip ends.<br/>*A cover paid out as bad luck*: who gives cover every week pays now and then | Terms, due dates, payments, the freight receipts of the treasury | Only with loans or an own station |
 | [311] | Tax in the period that earned it, from the game's estimate | *When paid*: a good week looks better until the bill comes | The estimate, the rate, past losses | One number per close |
