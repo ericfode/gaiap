@@ -4,8 +4,10 @@ pub mod Lines
 pub mod Options
 pub mod Statements
 pub mod Theorems
+pub mod Trees
 
 pub from Books use *
 pub from Boundaries use *
 pub from Lines use *
 pub from Options use *
+pub from Trees use *

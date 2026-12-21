@@ -2,6 +2,7 @@
 
 pub mod books;
 pub mod lines;
+pub mod trees;
 
 pub use books::Dated;
 pub use books::Move;
@@ -9,3 +10,4 @@ pub use books::Period;
 pub use books::balances;
 pub use books::period;
 pub use lines::gather;
+pub use trees::rollup;

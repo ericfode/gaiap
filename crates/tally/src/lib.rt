@@ -10,6 +10,7 @@ pub use posting::Period;
 pub use posting::balances;
 pub use posting::gather;
 pub use posting::period;
+pub use posting::rollup;
 pub use limits::gap;
 pub use limits::lower;
 pub use limits::wear;

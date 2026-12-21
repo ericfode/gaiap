@@ -98,7 +98,21 @@ def gather(amounts, lines, count):
     return [sum(amount for amount, at in zip(amounts, lines) if at == line) for line in range(count)]
 
 
-KNOWN = {call.__name__: call for call in (release, split, clear, cover, lower, gap, wear, balances, period, gather)}
+def rollup(direct, parents):
+    if len(direct) != len(parents) or any(up > node for node, up in enumerate(parents)) or sum(map(abs, direct)) >= SIGNED:
+        return None
+    totals = [0] * len(direct)
+    for node, amount in enumerate(direct):
+        line = [node]
+        while parents[line[-1]] != line[-1]:
+            line.append(parents[line[-1]])
+        for above in line:
+            totals[above] += amount
+    return totals
+
+
+KNOWN = {call.__name__: call for call in
+         (release, split, clear, cover, lower, gap, wear, balances, period, gather, rollup)}
 
 WORKED = [
     (["release", 5, 2, 1], 3),
@@ -139,6 +153,12 @@ WORKED = [
     (["gather", [5, -3, 8], [0, 1, 2], 2], None),
     (["gather", [5, -3], [0, 1, 0], 2], None),
     (["gather", [SIGNED - 1, 1], [0, 1], 2], None),
+    (["rollup", [0, 0, 15000, 8206], [0, 0, 1, 1]], [23206, 23206, 15000, 8206]),
+    (["rollup", [5, -2, 7, 1], [0, 0, 2, 2]], [3, -2, 8, 1]),
+    (["rollup", [1, 1], [1, 1]], None),
+    (["rollup", [1, 1], [0]], None),
+    (["rollup", [SIGNED - 1, -1], [0, 0]], None),
+    (["rollup", [], []], []),
 ]
 
 
@@ -180,6 +200,12 @@ def lined(draw):
     return amounts, [draw.randrange(limit) for _ in amounts], count
 
 
+def rooted(draw):
+    direct = [signed(draw) for _ in range(draw.randrange(12))]
+    late = draw.random() < 0.1
+    return direct, [draw.randint(0, node + late) for node in range(len(direct))]
+
+
 def near_edge(draw, limit):
     return max(0, min(WORD - 1, limit + draw.randint(-2, 2)))
 
@@ -215,6 +241,7 @@ DRAWN = {
     "balances": booked,
     "period": dated,
     "gather": lined,
+    "rollup": rooted,
 }
 
 
@@ -316,6 +343,12 @@ BUGS = [
     ("posting", "lines", "gather", "            return None;\n        }\n        totals", "            continue;\n        }\n        totals", "an amount on an unknown line is dropped"),
     ("posting", "lines", "gather", "totals[line] += amounts[i]", "totals[line] = amounts[i]", "only the last amount of a line counts"),
     ("posting", "lines", "gather", " || weight >= 1 << 127", "", "a line total overflows"),
+    ("posting", "trees", "rollup", "parents[i] as usize > i || ", "", "a parent after its child is accepted"),
+    ("posting", "trees", "rollup", " || weight >= 1 << 127", "", "an inclusive total overflows"),
+    ("posting", "trees", "rollup", "Some(raised(direct, parents))", "Some(raised(direct, parents)).filter(|_| direct.len() > 0)", "an empty tree is refused"),
+    ("posting", "trees", "raised", "if up < node", "if up <= node", "a root is counted twice"),
+    ("posting", "trees", "raised", "totals[up] += totals[node]", "totals[up] += direct[node]", "only direct amounts reach the parent"),
+    ("posting", "trees", "raised", "totals[up] += totals[node]", "totals[up] = totals[node]", "the last child replaces the others"),
 ]
 
 

@@ -1,0 +1,41 @@
+#[total]
+pub fn rollup(direct: &[i128], parents: &[u32]) -> Option<Vec<i128>>
+    ensures answered { (result ≢ None) ↔ ((length parents.now ≡ length direct.now) × specs.Ordered parents.now × (specs.weight direct.now < 2 ^ 127)) }
+    ensures exact { specs.IfSome result λ totals. specs.Rolls parents.now direct.now totals }
+    ensures conserved { specs.IfSome result λ totals. specs.at_top parents.now totals ≡ specs.total direct.now }
+{
+    if parents.len() != direct.len() {
+        return None;
+    }
+    let mut weight = 0u128;
+    for i in 0..direct.len() {
+        weight += direct[i].unsigned_abs();
+        if parents[i] as usize > i || weight >= 1 << 127 {
+            return None;
+        }
+    }
+    Some(raised(direct, parents))
+}
+
+#[total]
+fn raised(direct: &[i128], parents: &[u32]) -> Vec<i128>
+    requires aligned { length parents.now ≡ length direct.now }
+    requires ordered { specs.Ordered parents.now }
+    requires small { specs.weight direct.now < 2 ^ 127 }
+    ensures exact { specs.Rolls parents.now direct.now result }
+    ensures conserved { specs.at_top parents.now result ≡ specs.total direct.now }
+{
+    let mut totals = Vec::new();
+    for &amount in direct {
+        totals.push(amount);
+    }
+    let mut node = totals.len();
+    while node > 0 {
+        node -= 1;
+        let up = parents[node] as usize;
+        if up < node {
+            totals[up] += totals[node];
+        }
+    }
+    totals
+}

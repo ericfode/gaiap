@@ -22,6 +22,7 @@ fn answer(call: &[J]) -> R<J> {
         ("balances", 2) => Ok(maybe(tally::balances(&moves(&args[0])?, &amounts(&args[1])?).map(signed))),
         ("period", 4) => rolled(args),
         ("gather", 3) => Ok(maybe(tally::gather(&amounts(&args[0])?, &places(&args[1])?, whole(&args[2])? as usize).map(signed))),
+        ("rollup", 2) => Ok(maybe(tally::rollup(&amounts(&args[0])?, &places(&args[1])?).map(signed))),
         (name, _) => Err(format!("No call {name} with {} arguments", args.len())),
     }
 }
