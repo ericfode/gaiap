@@ -24,12 +24,15 @@ pub mod findings;
 pub mod spending;
 pub mod report;
 pub mod trace;
+pub mod compare;
 pub mod options;
 
 pub const USAGE: &str = "Usage: gaiap flows JOURNAL.ndjson POLICY.json [--trace ENTRY | --origin KEY | --end END | --purpose ID]
-       [--refs N|all] [--edges N|all] [--origins N|all] [--ends N|all] [--rows N|all] [--findings N|all] [--apart N|all] [--all]";
+       [--refs N|all] [--edges N|all] [--origins N|all] [--ends N|all] [--rows N|all] [--findings N|all] [--apart N|all] [--all]
+       gaiap flows --compare FLOWS.json LATER.json";
 
 pub fn cli(args: &[String]) -> R<String> {
+    if args.len() == 3 && args[0].as_str() == "--compare" { return Ok(compare::document(&file(&args[1])?, &file(&args[2])?)?.render()); }
     let options = options::read(args)?;
     if options.files.len() != 2 { return Err(USAGE.to_string()); }
     let mut journal = read::journal(&file(&options.files[0])?)?;

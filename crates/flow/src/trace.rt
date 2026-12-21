@@ -136,7 +136,7 @@ impl Painter for Ahead<'_, '_> {
         self.flows.push(Flow { rank: step.rank, index: step.index, amount: ours });
         if step.to == NO {
             let end = if self.scope.class(m.to).code == "equity:unidentified" { End::Unexplained } else { End::Returned };
-            let way = Way { end, class: self.scope.journal.classes[m.to as usize], item: self.scope.dim(m.from, entry, 'i'), place: NONE,
+            let way = Way { end, class: self.scope.journal.classes[m.to as usize], detail: self.scope.detail(m.to), item: self.scope.dim(m.from, entry, 'i'), place: NONE,
                 lot: NONE, purpose: self.scope.whose(m.from, m.to, entry, 'q') };
             self.end(self.scope.unit(m.to), way, ours, step.rank);
         }
@@ -150,7 +150,7 @@ impl Painter for Ahead<'_, '_> {
         let key = self.tanks.keys[step.to as usize];
         for (colour, amount) in parts {
             if *colour != OURS { continue; }
-            let way = Way { end: End::Overdrawn, class: key.class, item: key.item, place: key.place, lot: NONE, purpose: NONE };
+            let way = Way { end: End::Overdrawn, class: key.class, detail: key.detail, item: key.item, place: key.place, lot: NONE, purpose: NONE };
             self.end(key.unit, way, *amount, step.rank);
         }
         Ok(())
@@ -267,7 +267,7 @@ fn ahead(scope: &Scope, tanks: &Tanks, entry: Option<usize>, purpose: Option<Sym
         let ours: u64 = pots[tank].parts.iter().filter(|p| p.0 == OURS).map(|p| p.1).sum();
         if ours == 0 { continue; }
         let holds = tanks.holds(tank);
-        let way = Way { end: if holds { End::Held } else { tanks.end(tank) }, class: key.class, item: key.item, place: key.place, lot: key.lot, purpose: key.purpose };
+        let way = Way { end: if holds { End::Held } else { tanks.end(tank) }, class: key.class, detail: key.detail, item: key.item, place: key.place, lot: key.lot, purpose: key.purpose };
         let slot = painter.ways.entry((key.unit, way)).or_insert_with(|| (0, Refs::new()));
         slot.0 += ours as i128;
         if let Some(refs) = reach.get(&(tank as u32)) { slot.1.join(refs, scope.most); }
@@ -277,7 +277,7 @@ fn ahead(scope: &Scope, tanks: &Tanks, entry: Option<usize>, purpose: Option<Sym
             let unit = scope.unit(m.to);
             painter.flows.push(Flow { rank, index, amount: m.amount });
             *painter.put.entry(unit).or_insert(0) += m.amount as i128;
-            let way = Way { end: End::Pooled, class: scope.journal.classes[m.to as usize], item: NONE, place: NONE, lot: NONE, purpose: NONE };
+            let way = Way { end: End::Pooled, class: scope.journal.classes[m.to as usize], detail: scope.detail(m.to), item: NONE, place: NONE, lot: NONE, purpose: NONE };
             painter.end(unit, way, m.amount, rank);
         }
     }
@@ -345,7 +345,7 @@ fn behind(scope: &Scope, tanks: &Tanks, entry: Option<usize>, end: Option<End>, 
         need[beat.from as usize] += cut[0];
         if cut[1] > 0 {
             let key = tanks.keys[beat.from as usize];
-            let origin = Origin { unit: key.unit, nature: Nature::Overdrawn, class: key.class, item: key.item, place: key.place,
+            let origin = Origin { unit: key.unit, nature: Nature::Overdrawn, class: key.class, detail: key.detail, item: key.item, place: key.place,
                 purpose: scope.whose(m.from, m.to, row, 'q'), party: NONE };
             note(&mut sources, origin, cut[1], beat.rank, scope.most);
         }
@@ -355,7 +355,7 @@ fn behind(scope: &Scope, tanks: &Tanks, entry: Option<usize>, end: Option<End>, 
         for (index, m) in pooled(scope, tanks, rank) {
             flows.push(Flow { rank, index, amount: m.amount });
             let origin = Origin { unit: scope.unit(m.to), nature: nature(scope.class(m.from), scope.spot(m.to)), class: scope.journal.classes[m.from as usize],
-                item: scope.dim(m.from, row, 'i'), place: scope.dim(m.from, row, 'p'), purpose: scope.whose(m.from, m.to, row, 'q'),
+                detail: scope.detail(m.from), item: scope.dim(m.from, row, 'i'), place: scope.dim(m.from, row, 'p'), purpose: scope.whose(m.from, m.to, row, 'q'),
                 party: scope.whose(m.from, m.to, row, 'w') };
             note(&mut sources, origin, m.amount, rank, scope.most);
             *asked.entry(scope.unit(m.to)).or_insert(0) += m.amount as i128;

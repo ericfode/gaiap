@@ -265,7 +265,7 @@ fn guessed(scope: &Scope, marks: &Marks, rows: &mut Vec<Open>, lives: &mut Lives
     }
 }
 
-pub fn typical(lives: &Lives, line: &str) -> Option<u64> {
+pub fn longest(lives: &Lives, line: &str) -> Option<u64> {
     let all = lives.get(line)?;
-    if all.len() < 3 { None } else { Some(all[all.len() / 2]) }
+    if all.len() < 3 { None } else { all.last().copied() }
 }

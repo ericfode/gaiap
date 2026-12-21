@@ -59,6 +59,8 @@ pub struct Shadows<'a, 'b> {
     opened: BTreeSet<Shop>,
     given: BTreeMap<usize, Parts>,
     drawn: BTreeMap<usize, u64>,
+    now: u64,
+    fresh: BTreeMap<Shop, Balance>,
 }
 
 struct Taker {
@@ -88,7 +90,8 @@ impl<'a, 'b> Shadows<'a, 'b> {
         let count = tanks.keys.len();
         Shadows { scope, tanks, lots, jobs, shelves, marks: Vec::new(), by: BTreeMap::new(), with: vec![Vec::new(); count],
             early: Vec::new(), shops: BTreeMap::new(), shut: BTreeMap::new(), seen: vec![BTreeMap::new(); count],
-            landed: BTreeMap::new(), bases: BTreeMap::new(), opened: BTreeSet::new(), given: BTreeMap::new(), drawn: BTreeMap::new() }
+            landed: BTreeMap::new(), bases: BTreeMap::new(), opened: BTreeSet::new(), given: BTreeMap::new(), drawn: BTreeMap::new(),
+            now: 0, fresh: BTreeMap::new() }
     }
 
     pub fn turn(&mut self) {
@@ -103,6 +106,8 @@ impl<'a, 'b> Shadows<'a, 'b> {
         self.drawn.clear();
         let scope = self.scope;
         let entry = scope.entry(rank);
+        if scope.time(rank) != self.now { self.fresh.clear(); }
+        self.now = scope.time(rank);
         for m in &entry.moves {
             if !scope.blank(m.from).is_none() && scope.class(m.to).element == Element::In { self.explained(m); }
             if let Some((mark, shop)) = self.effort(m.to) { self.credit(shop, mark, m.amount as i128); }
@@ -228,8 +233,13 @@ impl<'a, 'b> Shadows<'a, 'b> {
     fn open(&mut self, entry: &Entry, shop: Shop) -> R<()> {
         if !self.opened.insert(shop) { return Ok(()); }
         let mut content = Vec::new();
+        let waits = !shop.lot.is_none() || (0..entry.moves.len()).any(|index| self.source(entry, index) == Some(shop) && wins(self.scope, entry.moves[index].from));
         if let Some(balance) = self.shops.get(&shop) {
-            for (mark, held) in balance { if *held > 0 { content.push((*mark, (*held).min(u64::MAX as i128) as u64)); } }
+            for (mark, held) in balance {
+                let fresh = self.fresh.get(&shop).and_then(|marks| marks.get(mark)).copied().unwrap_or(0);
+                let part = if waits { *held } else { fresh.min(*held) };
+                if part > 0 { content.push((*mark, part.min(u64::MAX as i128) as u64)); }
+            }
         }
         if content.is_empty() { return Ok(()); }
         let mut takers = Vec::new();
@@ -344,6 +354,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
     }
 
     fn credit(&mut self, shop: Shop, mark: u32, amount: i128) {
+        if shop.lot.is_none() { *self.fresh.entry(shop).or_default().entry(mark).or_insert(0) += amount; }
         *self.shops.entry(shop).or_default().entry(mark).or_insert(0) += amount;
     }
 
@@ -361,6 +372,8 @@ fn works(scope: &Scope, cell: u32) -> bool {
     feeds(scope, cell) || ["in:made", "in:mined", "in:salvaged", "in:looted", "held:transit", "held:job", "memo:open:job", "memo:open:run",
         "memo:open:build", "memo:open:parcel"].contains(&account)
 }
+
+fn wins(scope: &Scope, from: u32) -> bool { matches!(scope.class(from).code, "in:made" | "in:mined" | "in:salvaged" | "in:looted") }
 
 pub fn cost(scope: &Scope, entry: &Entry, index: usize, job: Sym) -> u64 {
     let goods = &entry.moves[index];

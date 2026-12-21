@@ -6,13 +6,13 @@ use ledger::write::big;
 use wire::{J, obj, s};
 use crate::authority::{Mandate, in_force};
 use crate::graph::paired;
-use crate::purposes::{Deed, Purposes, Whole};
+use crate::purposes::{Deed, Line, Purposes, Whole};
 use crate::refs::{Refs, name, time, words};
 use crate::report::Limits;
 use crate::roles::{End, end};
 use crate::scope::{Kind, Registry, Scope, metric};
 use crate::shadows::{Carry, Landed};
-use crate::spending;
+use crate::spending::{self, said};
 use crate::totals::family;
 
 pub const HOUR: i128 = 3_600_000;
@@ -60,21 +60,27 @@ pub fn judge(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> Verdict
     let Some(purpose) = purpose else { return say("unknown", "not-in-the-policy") };
     let period = scope.policy.period;
     let closed = in_force(purpose, period.to, period.known).is_some_and(|r| r.status == "closed");
+    let standing = purpose.level == "standing";
+    let running = !closed && !standing;
     if purpose.aim != "earn" {
         let aims = aims(scope, Some(purpose), whole);
         if !aims.is_empty() {
-            if aims.iter().all(|aim| aim.total >= aim.goal) { return say("serves", "goal-reached"); }
+            let late = matches!((purpose.revisions.first(), whole.begun), (Some(set), Some(begun)) if set.admitted > begun);
+            if aims.iter().all(|aim| aim.total >= aim.goal) { return if late { say("unknown", "goal-set-late") } else { say("serves", "goal-reached") }; }
             if aims.iter().all(|aim| aim.total + aim.claimed >= aim.goal) { return say("unknown", "result-not-proven"); }
-            return if closed { say("costs", "goal-missed") } else { say("unfinished", "goal-not-reached") };
+            return if running { say("unfinished", "goal-not-reached") } else { say("costs", "goal-missed") };
         }
         if whole.went { return say("feeds", "goods-went-on"); }
         if whole.results.values().chain(whole.claims.values()).any(|r| r.0 > 0) { return say("unknown", "no-goal-set"); }
-        if whole.capital > 0 { return say("unfinished", "value-still-held"); }
-        return say("costs", "no-result-recorded");
+        if whole.holds() > 0 { return say(if running { "unfinished" } else { "unknown" }, "value-still-held"); }
+        return say("unknown", "no-result-recorded");
     }
     let result = whole.result();
-    if whole.revenue == 0 && result == 0 && whole.went { return say("feeds", "goods-went-on"); }
-    if whole.revenue == 0 && result == 0 { return if closed { say("costs", "nothing-sold") } else { say("unfinished", "nothing-sold-yet") }; }
+    if whole.revenue == 0 && result == 0 {
+        if whole.went { return say("feeds", "goods-went-on"); }
+        if running { return say("unfinished", "nothing-sold-yet"); }
+        return if standing { say("quiet", "nothing-sold") } else { say("costs", "nothing-sold") };
+    }
     if result >= 0 {
         if !whole.unpriced.is_empty() { return say("unknown", "unpriced-input"); }
         if whole.unknown_out > result { return say("unknown", "unexplained-payment"); }
@@ -82,9 +88,9 @@ pub fn judge(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> Verdict
     }
     if whole.unknown_in >= -result { return say("unknown", "unexplained-receipt"); }
     let margin = whole.revenue - whole.sold;
-    let hopeful = if whole.revenue == 0 { whole.capital > 0 } else { margin > 0 && whole.sold > 0
-        && margin.saturating_mul(whole.capital) >= result.abs().saturating_mul(whole.sold) };
-    if hopeful && !closed { return say("unfinished", "value-still-held"); }
+    let hopeful = if whole.revenue == 0 { whole.holds() > 0 } else { margin > 0 && whole.sold > 0
+        && margin.saturating_mul(whole.holds()) >= result.abs().saturating_mul(whole.sold) };
+    if hopeful && running { return say("unfinished", "value-still-held"); }
     say("costs", "cost-exceeds-revenue")
 }
 
@@ -131,7 +137,7 @@ pub fn list(scope: &Scope, registry: &Registry, all: &Purposes, mandates: &[Mand
         if listed.is_none() && !all.wholes[at].stirred { continue; }
         let deed = &all.deeds[at];
         let whole = &all.wholes[at];
-        let verdict = judge(scope, purpose, whole);
+        let verdict = if listed.is_none() { Verdict { word: "unknown", because: "no-purpose-named" } } else { judge(scope, purpose, whole) };
         let own = &all.owns[at];
         let made = deed.landed.iter().filter(|l| l.2.units != 0).map(|(nature, unit, landed)| made(scope, nature.name(), *unit, landed)).collect();
         let moved = deed.moved.iter().map(|(unit, (amount, refs))| flat(scope, "moved", *unit, *amount, refs)).collect();
@@ -139,8 +145,9 @@ pub fn list(scope: &Scope, registry: &Registry, all: &Purposes, mandates: &[Mand
             ("parent", words(purpose.and_then(|p| p.parent.as_deref()))), ("title", words(purpose.map(|p| p.title.as_str()))),
             ("kind", words(purpose.map(|p| p.aim.as_str()))), ("level", words(purpose.map(|p| p.level.as_str()))),
             ("known", J::Bool(purpose.is_some()))];
-        for (key, items) in used(scope, deed) { row.push((key, cut(scope, items, most))); }
-        row.push(("back", cut(scope, back(scope, purpose, deed, whole), most)));
+        for (key, items) in used(scope, deed, most) { row.push((key, cut(scope, items, most))); }
+        row.push(("back", cut(scope, back(scope, purpose, deed, whole, most), most)));
+        row.push(("into", cut(scope, put(scope, deed, most), most)));
         row.push(("made", cut(scope, made, most)));
         row.push(("moved", cut(scope, moved, most)));
         row.push(("waiting", waiting(scope, deed, most)));
@@ -163,15 +170,15 @@ fn flat<'a>(scope: &Scope<'a>, nature: &'static str, unit: Sym, amount: i128, re
     Item { order: (0, scope.text(unit), "", ""), unit, amount, refs: refs.clone(), row }
 }
 
-fn used<'a>(scope: &Scope<'a>, deed: &Deed) -> Vec<(&'static str, Vec<Item<'a>>)> {
+fn used<'a>(scope: &Scope<'a>, deed: &Deed, most: usize) -> Vec<(&'static str, Vec<Item<'a>>)> {
     let (mut into, mut lost, mut unknown) = (Vec::new(), Vec::new(), Vec::new());
-    for ((at, unit, item), line) in &deed.lines {
+    for ((at, detail, unit, item), line) in &deed.lines {
         let class = &CHART[*at];
         if matches!(class.element, Element::Revenue | Element::Outcome) || line.amount == 0 { continue; }
         let item = if item.is_none() { scope.item(*unit) } else { *item };
-        let row = vec![("nature", s(class.line)), ("unit", name(scope, *unit)), ("item", name(scope, item)), ("amount", big(line.amount)),
-            ("native", paired(scope, &line.native))];
-        let item = Item { order: (*at, scope.text(*unit), scope.text(item), ""), unit: *unit, amount: line.amount, refs: line.refs.clone(), row };
+        let row = vec![("nature", s(class.line)), ("word", said(scope, *detail, *at)), ("unit", name(scope, *unit)), ("item", name(scope, item)), ("amount", big(line.amount)),
+            ("native", paired(scope, &line.native)), ("places", spots(scope, *unit, line, most))];
+        let item = Item { order: (*at, scope.text(*unit), scope.text(item), scope.word(*detail, *at)), unit: *unit, amount: line.amount, refs: line.refs.clone(), row };
         match end(class) {
             End::Lost | End::Wasted => lost.push(item),
             End::Unexplained => unknown.push(item),
@@ -181,10 +188,20 @@ fn used<'a>(scope: &Scope<'a>, deed: &Deed) -> Vec<(&'static str, Vec<Item<'a>>)
     vec![("in", into), ("lost", lost), ("unexplained", unknown)]
 }
 
-fn back<'a>(scope: &Scope<'a>, purpose: Option<&'a Purpose>, deed: &Deed, whole: &Whole) -> Vec<Item<'a>> {
+fn put<'a>(scope: &Scope<'a>, deed: &Deed, most: usize) -> Vec<Item<'a>> {
+    deed.into.iter().map(|((account, item), line)| {
+        let account = scope.text(*account);
+        let word = account.strip_prefix("asset:wip:").or_else(|| account.strip_prefix("asset:plant:building:")).unwrap_or("goods");
+        let row = vec![("nature", s(word)), ("unit", name(scope, scope.credits)), ("item", name(scope, *item)), ("amount", big(line.amount)),
+            ("native", paired(scope, &line.native)), ("places", spots(scope, scope.credits, line, most))];
+        Item { order: (0, account, scope.text(*item), ""), unit: scope.credits, amount: line.amount, refs: line.refs.clone(), row }
+    }).collect()
+}
+
+fn back<'a>(scope: &Scope<'a>, purpose: Option<&'a Purpose>, deed: &Deed, whole: &Whole, most: usize) -> Vec<Item<'a>> {
     let mut out = Vec::new();
     let mut results: BTreeMap<&'a str, (i128, i128, i128, Refs)> = BTreeMap::new();
-    for ((at, unit, item), line) in &deed.lines {
+    for ((at, detail, unit, item), line) in &deed.lines {
         let class = &CHART[*at];
         if class.element == Element::Outcome {
             let slot = results.entry(metric(scope.text(*unit)).unwrap_or("")).or_insert_with(|| (0, 0, 0, Refs::new()));
@@ -192,9 +209,9 @@ fn back<'a>(scope: &Scope<'a>, purpose: Option<&'a Purpose>, deed: &Deed, whole:
             slot.3.join(&line.refs, scope.most);
         }
         if class.element != Element::Revenue || line.amount == 0 { continue; }
-        let row = vec![("nature", s(class.line)), ("unit", name(scope, *unit)), ("item", name(scope, *item)), ("amount", big(line.amount)),
-            ("native", paired(scope, &line.native)), ("goal", J::Null)];
-        out.push(Item { order: (*at, scope.text(*unit), scope.text(*item), ""), unit: *unit, amount: line.amount, refs: line.refs.clone(), row });
+        let row = vec![("nature", s(class.line)), ("word", said(scope, *detail, *at)), ("unit", name(scope, *unit)), ("item", name(scope, *item)), ("amount", big(line.amount)),
+            ("native", paired(scope, &line.native)), ("places", spots(scope, *unit, line, most)), ("goal", J::Null)];
+        out.push(Item { order: (*at, scope.text(*unit), scope.text(*item), scope.word(*detail, *at)), unit: *unit, amount: line.amount, refs: line.refs.clone(), row });
     }
     let goals = purpose.map(|p| p.goals.as_slice()).unwrap_or(&[]);
     for goal in goals { results.entry(goal.metric.as_str()).or_insert_with(|| (0, 0, 0, Refs::new())); }
@@ -203,12 +220,27 @@ fn back<'a>(scope: &Scope<'a>, purpose: Option<&'a Purpose>, deed: &Deed, whole:
         let unit = format!("metric:{metric}");
         let sym = scope.journal.names.find(&unit).unwrap_or(NONE);
         let below = whole.results.get(&sym).copied().unwrap_or((0, 0));
-        let row = vec![("nature", s(metric)), ("unit", s(&unit)), ("item", J::Null), ("amount", big(amount)), ("native", J::Null),
-            ("goal", maybe(goal.map(|g| g.amount as i128))), ("total", big(total)), ("wholeAmount", big(below.0)), ("wholeTotal", big(below.1)),
+        let row = vec![("nature", s(metric)), ("word", J::Null), ("unit", s(&unit)), ("item", J::Null), ("amount", big(amount)), ("native", J::Null),
+            ("places", J::Null), ("goal", maybe(goal.map(|g| g.amount as i128))), ("total", big(total)), ("wholeAmount", big(below.0)), ("wholeTotal", big(below.1)),
             ("claimed", big(claimed))];
         out.push(Item { order: (CHART.len(), metric, "", ""), unit: sym, amount, refs, row });
     }
     out
+}
+
+fn spots(scope: &Scope, unit: Sym, line: &Line, most: usize) -> J {
+    if unit != scope.credits { return J::Null; }
+    let mut all: Vec<(&str, Sym, (i128, i128))> = line.places.iter().filter(|spot| *spot.1 != (0, 0)).map(|(place, sums)| (scope.text(*place), *place, *sums)).collect();
+    all.sort_by(|a, b| b.2.0.abs().cmp(&a.2.0.abs()).then(a.0.cmp(b.0)));
+    let room = if all.len() > most { most.saturating_sub(1) } else { all.len() };
+    let rest = all.split_off(room);
+    let native = |units: i128| if line.native.len() == 1 { big(units) } else { J::Null };
+    let mut out: Vec<J> = all.iter().map(|(_, place, sums)| obj(vec![("place", name(scope, *place)), ("amount", big(sums.0)), ("native", native(sums.1))])).collect();
+    if !rest.is_empty() {
+        out.push(obj(vec![("place", J::Null), ("amount", big(rest.iter().map(|spot| spot.2.0).sum())), ("native", native(rest.iter().map(|spot| spot.2.1).sum())),
+            ("merged", big(rest.len() as i128))]));
+    }
+    J::Arr(out)
 }
 
 fn made<'a>(scope: &Scope<'a>, nature: &'static str, unit: Sym, landed: &Landed) -> Item<'a> {

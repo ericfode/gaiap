@@ -3,8 +3,8 @@
  "entity": "lantern",
  "period": {
   "fromMs": "0",
-  "toMs": "604800000",
-  "knownByMs": "604800000"
+  "toMs": "172800000",
+  "knownByMs": "172800000"
  },
  "prior": null,
  "pools": "place",
@@ -52,7 +52,12 @@
    "title": "Sell plates",
    "level": "standing",
    "aim": "earn",
-   "goals": [],
+   "goals": [
+    {
+     "metric": "plates-delivered",
+     "amount": "30"
+    }
+   ],
    "revisions": []
   }
  ],
@@ -83,8 +88,31 @@
    "kind": "account"
   }
  ],
- "parties": [],
- "uses": [],
+ "parties": [
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "guest",
+   "kind": "independent"
+  },
+  {
+   "id": "insurer",
+   "kind": "independent"
+  }
+ ],
+ "uses": [
+  {
+   "item": "fuel",
+   "place": null,
+   "designation": "supply"
+  }
+ ],
  "quotes": [],
  "baseline": null,
  "public": null

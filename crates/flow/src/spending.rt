@@ -10,13 +10,15 @@ use crate::scope::Scope;
 pub fn key(scope: &Scope, origin: &Origin) -> String {
     let class = if let Some(line) = line(origin.class) { line } else { "" };
     let item = if origin.item.is_none() { scope.item(origin.unit) } else { origin.item };
-    [scope.text(origin.unit), origin.nature.name(), class, scope.text(item), scope.text(origin.place), scope.text(origin.purpose),
+    let word = scope.word(origin.detail, origin.class);
+    let class = if word.is_empty() { class.to_string() } else { format!("{class}:{word}") };
+    [scope.text(origin.unit), origin.nature.name(), &class, scope.text(item), scope.text(origin.place), scope.text(origin.purpose),
         scope.text(origin.party)].join(",")
 }
 
 pub fn source(scope: &Scope, origin: &Origin) -> Vec<(&'static str, J)> {
     let item = if origin.item.is_none() { scope.item(origin.unit) } else { origin.item };
-    vec![("nature", s(origin.nature.name())), ("line", words(line(origin.class))), ("item", name(scope, item)),
+    vec![("nature", s(origin.nature.name())), ("line", words(line(origin.class))), ("word", said(scope, origin.detail, origin.class)), ("item", name(scope, item)),
         ("place", name(scope, origin.place)), ("purpose", name(scope, origin.purpose)), ("party", name(scope, origin.party))]
 }
 
@@ -44,7 +46,7 @@ pub fn list(scope: &Scope, rows: &[Row], most: usize, ends: usize) -> (J, usize)
             match &mut rest {
                 None => {
                     let mut first = row.clone();
-                    first.origin = Origin { nature: Nature::Rest, class: crate::origins::NOTHING, item: NONE, place: NONE, purpose: NONE,
+                    first.origin = Origin { nature: Nature::Rest, class: crate::origins::NOTHING, detail: NONE, item: NONE, place: NONE, purpose: NONE,
                         party: NONE, ..row.origin };
                     first.merged = row.merged.max(1);
                     rest = Some(first);
@@ -87,14 +89,14 @@ pub fn ended(scope: &Scope, paths: &[Path], most: usize, unit: Option<Sym>) -> V
         slot.1.join(&path.refs, scope.most);
     }
     let mut all: Vec<Path> = merged.into_iter().filter(|row| row.1.0 != 0).map(|(way, (amount, refs))| Path { way, amount, refs }).collect();
-    let words = |p: &Path| [p.way.end.name(), line(p.way.class).unwrap_or(""), scope.text(p.way.item), scope.text(p.way.place),
+    let words = |p: &Path| [p.way.end.name(), line(p.way.class).unwrap_or(""), scope.word(p.way.detail, p.way.class), scope.text(p.way.item), scope.text(p.way.place),
         scope.text(p.way.lot), scope.text(p.way.purpose)];
     all.sort_by(|a, b| b.amount.abs().cmp(&a.amount.abs()).then_with(|| words(a).cmp(&words(b))));
     let mut out = Vec::new();
     let room = if all.len() > most { most.saturating_sub(1) } else { all.len() };
     for path in all.iter().take(room) {
         let way = path.way;
-        let mut row = vec![("end", s(way.end.name())), ("line", words_of(way.class)), ("item", name(scope, way.item)), ("place", name(scope, way.place)),
+        let mut row = vec![("end", s(way.end.name())), ("line", words_of(way.class)), ("word", said(scope, way.detail, way.class)), ("item", name(scope, way.item)), ("place", name(scope, way.place)),
             ("lot", name(scope, way.lot)), ("purpose", name(scope, way.purpose)), ("amount", big(path.amount))];
         if let Some(unit) = unit { row.insert(0, ("unit", name(scope, unit))); }
         row.extend(path.refs.shown(scope));
@@ -109,7 +111,7 @@ pub fn ended(scope: &Scope, paths: &[Path], most: usize, unit: Option<Sym>) -> V
             slot.2 += 1;
         }
         for (end, (amount, refs, count)) in sums {
-            let mut row = vec![("end", s(end.name())), ("line", J::Null), ("item", J::Null), ("place", J::Null), ("lot", J::Null), ("purpose", J::Null),
+            let mut row = vec![("end", s(end.name())), ("line", J::Null), ("word", J::Null), ("item", J::Null), ("place", J::Null), ("lot", J::Null), ("purpose", J::Null),
                 ("amount", big(amount)), ("merged", big(count as i128))];
             row.extend(refs.shown(scope));
             out.push(obj(row));
@@ -119,4 +121,6 @@ pub fn ended(scope: &Scope, paths: &[Path], most: usize, unit: Option<Sym>) -> V
 }
 
 fn words_of(class: usize) -> J { words(line(class)) }
+
+pub fn said(scope: &Scope, detail: Sym, class: usize) -> J { if detail.is_none() { J::Null } else { s(scope.word(detail, class)) } }
 

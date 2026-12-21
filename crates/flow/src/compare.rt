@@ -1,0 +1,438 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::write::big;
+use wire::{J, R, obj, parse, s};
+use crate::acts::near;
+use crate::totals::Check;
+
+const PARTS: [&str; 9] = ["restated", "started", "stopped", "regrouped", "quantity", "mix", "place", "price", "cost"];
+
+const SIDES: [&str; 4] = ["back", "in", "lost", "unexplained"];
+
+const KEYS: [&str; 7] = ["kind", "purpose", "place", "item", "lot", "party", "unit"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Relation {
+    Restates,
+    Next,
+    Later,
+}
+
+struct Page<'a> {
+    doc: &'a J,
+    from: i128,
+    to: i128,
+    known: i128,
+    purposes: BTreeMap<&'a str, &'a J>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Name<'a> {
+    side: usize,
+    line: &'a str,
+    word: &'a str,
+    item: &'a str,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Sum<'a> {
+    amount: i128,
+    unit: &'a str,
+    units: i128,
+    places: BTreeMap<&'a str, (i128, i128)>,
+}
+
+#[derive(Default)]
+struct Lines<'a> {
+    sums: BTreeMap<Name<'a>, Sum<'a>>,
+    folded: [bool; 4],
+}
+
+#[derive(Debug, Clone, Default)]
+struct Parts {
+    amounts: BTreeMap<(usize, String), i128>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Steps {
+    quantity: i128,
+    place: i128,
+    price: i128,
+}
+
+struct Change<'a> {
+    id: &'a str,
+    before: i128,
+    after: i128,
+    parts: Parts,
+    lines: Vec<J>,
+}
+
+impl Relation {
+    fn name(self) -> &'static str { match self { Relation::Restates => "restates", Relation::Next => "next", Relation::Later => "later" } }
+}
+
+impl Parts {
+    fn add(&mut self, name: &str, amount: i128) {
+        if amount == 0 { return; }
+        let at = PARTS.iter().position(|part| *part == name).unwrap_or(PARTS.len());
+        *self.amounts.entry((at, name.to_string())).or_insert(0) += amount;
+    }
+
+    fn join(&mut self, other: &Parts) { for ((_, name), amount) in &other.amounts { self.add(name, *amount); } }
+
+    fn sum(&self) -> i128 { self.amounts.values().sum() }
+
+    fn show(&self) -> J {
+        J::Arr(self.amounts.iter().filter(|part| *part.1 != 0).map(|((_, name), amount)| obj(vec![("part", s(name)), ("amount", big(*amount))])).collect())
+    }
+}
+
+pub fn document(first: &str, second: &str) -> R<J> {
+    let (one, two) = (parse(first).map_err(|e| format!("The first report: {e}"))?, parse(second).map_err(|e| format!("The second report: {e}"))?);
+    let a = page(&one).map_err(|e| format!("The first report: {e}"))?;
+    let b = page(&two).map_err(|e| format!("The second report: {e}"))?;
+    for key in ["entity", "source", "epoch", "pools"] {
+        if word(a.doc, key)? != word(b.doc, key)? {
+            return Err(format!("The reports differ in {key}: {} and {}. Print the first one again under the same rules", word(a.doc, key)?, word(b.doc, key)?));
+        }
+    }
+    let relation = relation(&a, &b)?;
+    let mut changes = Vec::new();
+    let ids: BTreeSet<&str> = a.purposes.keys().chain(b.purposes.keys()).copied().collect();
+    for id in &ids {
+        if let Some(change) = purpose(&a, &b, relation, id).map_err(|e| format!("Purpose {id}: {e}"))? { changes.push(change); }
+    }
+    let mut checks = Vec::new();
+    let mut all = Parts::default();
+    let (mut before, mut after) = (0, 0);
+    for change in &changes {
+        if change.parts.sum() != change.after - change.before {
+            checks.push(Check::new(&format!("parts-sum-to-the-change:{}", change.id), change.parts.sum(), change.after - change.before));
+        }
+        all.join(&change.parts);
+        before += change.before;
+        after += change.after;
+    }
+    checks.push(Check::new("parts-sum-to-the-change", all.sum(), after - before));
+    let wholes = wholes(&a, &b, &changes)?;
+    for (id, _, left, right) in &wholes { if left != right { checks.push(Check::new(&format!("whole-changes-by-its-parts:{id}"), *left, *right)); } }
+    checks.push(Check::new("whole-changes-by-its-parts", wholes.iter().map(|w| w.2).sum(), wholes.iter().map(|w| w.3).sum()));
+    let whole: BTreeMap<&str, J> = wholes.into_iter().map(|(id, row, _, _)| (id, row)).collect();
+    changes.sort_by(|x, y| (y.after - y.before).abs().cmp(&(x.after - x.before).abs()).then(x.id.cmp(y.id)));
+    let mut rows = Vec::new();
+    for change in changes { rows.push(shown(&a, &b, change, &whole)?); }
+    Ok(obj(vec![("format", s("gaiap-change/1")), ("entity", a.doc.at("entity")?.clone()), ("source", a.doc.at("source")?.clone()), ("epoch", a.doc.at("epoch")?.clone()),
+        ("relation", s(relation.name())), ("a", label(&a)?), ("b", label(&b)?),
+        ("result", obj(vec![("unit", s("cr")), ("before", big(before)), ("after", big(after)), ("change", big(after - before)), ("parts", all.show())])),
+        ("sources", totals(&a, &b, "sources", "nature")?), ("ends", totals(&a, &b, "ends", "end")?),
+        ("restated", if relation == Relation::Next { reopened(&a, &b)? } else { J::Arr(Vec::new()) }),
+        ("purposes", J::Arr(rows)), ("findings", findings(&a, &b)?), ("checks", J::Arr(checks.iter().map(Check::row).collect()))]))
+}
+
+fn page(doc: &J) -> R<Page<'_>> {
+    if doc.at("format")?.text()? != "gaiap-flows/1" { return Err("Expected a gaiap-flows/1".to_string()); }
+    let period = doc.at("period")?;
+    let mut purposes = BTreeMap::new();
+    for row in doc.at("purposes")?.list()? {
+        let id = word(row, "id")?;
+        if purposes.insert(id, row).is_some() { return Err(format!("Purpose {id} is listed twice")); }
+    }
+    Ok(Page { doc, from: num(period, "fromMs")?, to: num(period, "toMs")?, known: num(period, "knownByMs")?, purposes })
+}
+
+fn relation(a: &Page, b: &Page) -> R<Relation> {
+    if a.from == b.from && a.to == b.to {
+        return if b.known >= a.known { Ok(Relation::Restates) } else { Err("The second report knows less than the first. Swap them".to_string()) };
+    }
+    if b.to <= a.from { return Err("The second report is older than the first. Swap them".to_string()); }
+    if b.from < a.to { return Err("The two periods share time. Compare periods that follow each other, or one period known at two times".to_string()); }
+    Ok(if b.from == a.to { Relation::Next } else { Relation::Later })
+}
+
+fn label(page: &Page) -> R<J> {
+    Ok(obj(vec![("period", page.doc.at("period")?.clone()), ("spanMs", big(page.to - page.from)), ("entries", page.doc.at("entries")?.clone())]))
+}
+
+fn num(row: &J, key: &str) -> R<i128> {
+    let text = row.at(key)?.text().map_err(|_| format!("{key} is not a decimal string"))?;
+    let value = text.parse::<i128>().map_err(|_| format!("{key} is not a decimal string"))?;
+    if value.to_string() == text { Ok(value) } else { Err(format!("{key} is not a canonical decimal string")) }
+}
+
+fn word<'a>(row: &'a J, key: &str) -> R<&'a str> {
+    let value = row.at(key)?;
+    if value.is_null() { Ok("") } else { value.text() }
+}
+
+fn or(text: &str) -> J { if text.is_empty() { J::Null } else { s(text) } }
+
+fn scaled(value: i128, times: i128, over: i128) -> R<i128> {
+    let (times, over) = if over < 0 { (-times, -over) } else { (times, over) };
+    value.checked_mul(times).and_then(|product| near(product, over)).ok_or_else(|| "The amounts are too large to split".to_string())
+}
+
+fn lines<'a>(row: &'a J) -> R<Lines<'a>> {
+    let mut out = Lines::default();
+    let mut result = 0;
+    for side in 0..SIDES.len() {
+        for line in row.at(SIDES[side])?.list()? {
+            if word(line, "unit")? != "cr" { continue; }
+            let amount = num(line, "amount")?;
+            result += effect(side) * amount;
+            let nature = word(line, "nature")?;
+            if nature == "rest" { out.folded[side] = true; }
+            let mut sum = Sum { amount, unit: "", units: 0, places: BTreeMap::new() };
+            if nature != "rest" { pair(line, &mut sum)?; }
+            let of = |key: &str| if nature == "rest" { Ok("") } else { word(line, key) };
+            let key = Name { side, line: nature, word: of("word")?, item: of("item")? };
+            if out.sums.insert(key, sum).is_some() { return Err(format!("{nature} is listed twice")); }
+        }
+    }
+    if result != num(row, "result")? { return Err(format!("its lines give {result}, not its result {}", num(row, "result")?)); }
+    Ok(out)
+}
+
+fn pair<'a>(line: &'a J, sum: &mut Sum<'a>) -> R<()> {
+    let native = line.at("native")?;
+    if native.is_null() { return Ok(()); }
+    sum.unit = word(native, "unit")?;
+    sum.units = num(native, "amount")?;
+    let places = line.at("places")?;
+    if places.is_null() { return Ok(()); }
+    for spot in places.list()? {
+        let name = if spot.get("merged").is_some() { "rest" } else { word(spot, "place")? };
+        let slot = sum.places.entry(name).or_insert((0, 0));
+        slot.0 += num(spot, "amount")?;
+        slot.1 += num(spot, "native")?;
+    }
+    let (amount, units) = sum.places.values().fold((0, 0), |all, spot| (all.0 + spot.0, all.1 + spot.1));
+    if amount != sum.amount || units != sum.units { return Err(format!("the places of {} do not add up", word(line, "nature")?)); }
+    Ok(())
+}
+
+fn effect(side: usize) -> i128 { if side == 0 { 1 } else { -1 } }
+
+fn split(old: &Sum, new: &Sum) -> R<Option<Steps>> {
+    if old.unit.is_empty() || old.unit != new.unit || old.units <= 0 || new.units <= 0 { return Ok(None); }
+    let quantity = scaled(old.amount, new.units - old.units, old.units)?;
+    let mut level = 0;
+    for (place, (_, units)) in &new.places {
+        let base = match old.places.get(place) { Some(known) if known.1 > 0 => *known, _ => (old.amount, old.units) };
+        level += scaled(base.0, *units, base.1)?;
+    }
+    if new.places.is_empty() { level = old.amount + quantity; }
+    Ok(Some(Steps { quantity, place: level - old.amount - quantity, price: new.amount - level }))
+}
+
+fn active(page: &Page, id: &str) -> R<bool> {
+    match page.purposes.get(id) { None => Ok(false), Some(row) => Ok(word(row, "because")? != "nothing-happened") }
+}
+
+fn purpose<'a>(a: &Page<'a>, b: &Page<'a>, relation: Relation, id: &'a str) -> R<Option<Change<'a>>> {
+    let (was, is) = (active(a, id)?, active(b, id)?);
+    if !was && !is { return Ok(None); }
+    let read = |page: &Page<'a>| -> R<Lines<'a>> { match page.purposes.get(id) { Some(row) => lines(row), None => Ok(Lines::default()) } };
+    let (old, new) = (read(a)?, read(b)?);
+    let total = |page: &Page| -> R<i128> { match page.purposes.get(id) { Some(row) => num(row, "result"), None => Ok(0) } };
+    let (before, after) = (total(a)?, total(b)?);
+    let names: BTreeSet<Name> = old.sums.keys().chain(new.sums.keys()).copied().collect();
+    let mut rows = Vec::new();
+    let mut parts = Parts::default();
+    let mut steps: BTreeMap<Name, (i128, i128)> = BTreeMap::new();
+    let none = Sum::default();
+    for name in names {
+        let (from, to) = (old.sums.get(&name), new.sums.get(&name));
+        let (x, y) = (from.unwrap_or(&none), to.unwrap_or(&none));
+        let sign = effect(name.side);
+        let moved = sign * (y.amount - x.amount);
+        let mut own = Parts::default();
+        let only = if from.is_none() && !old.folded[name.side] { Some("started") } else if to.is_none() && !new.folded[name.side] { Some("stopped") } else { None };
+        if relation == Relation::Restates { own.add("restated", moved); }
+        else if !was { own.add("started", moved); }
+        else if !is { own.add("stopped", moved); }
+        else if let (Some(word), false) = (only, name.item.is_empty()) { own.add(word, moved); }
+        else if let Some(step) = split(x, y)? {
+            own.add("quantity", sign * step.quantity);
+            own.add("place", sign * step.place);
+            own.add(if name.side == 0 { "price" } else { "cost" }, sign * step.price);
+            steps.insert(name, (x.amount, step.quantity));
+        } else { own.add(&if name.word.is_empty() { format!("other:{}", name.line) } else { format!("other:{}:{}", name.line, name.word) }, moved); }
+        parts.join(&own);
+        if moved == 0 && x.units == y.units { continue; }
+        rows.push(obj(vec![("side", s(SIDES[name.side])), ("line", s(name.line)), ("word", or(name.word)), ("item", or(name.item)), ("before", big(x.amount)), ("after", big(y.amount)),
+            ("effect", big(moved)), ("native", if x.unit.is_empty() && y.unit.is_empty() { J::Null } else { obj(vec![("unit", s(if x.unit.is_empty() { y.unit } else { x.unit })),
+                ("before", big(x.units)), ("after", big(y.units))]) }), ("parts", own.show())]));
+    }
+    let shift = mix(&steps)?;
+    parts.add("quantity", -shift);
+    parts.add("mix", shift);
+    Ok(Some(Change { id, before, after, parts, lines: rows }))
+}
+
+fn mix(steps: &BTreeMap<Name, (i128, i128)>) -> R<i128> {
+    let (mut items, mut sales, mut more, mut margin, mut gain) = (0, 0, 0, 0, 0);
+    for (name, (amount, quantity)) in steps {
+        if name.side != 0 { continue; }
+        let cost = steps.get(&Name { side: 1, line: "cost-of-sales", word: "", item: name.item }).copied().unwrap_or((0, 0));
+        items += 1;
+        sales += amount;
+        more += quantity;
+        margin += amount - cost.0;
+        gain += quantity - cost.1;
+    }
+    if items < 2 || sales <= 0 { return Ok(0); }
+    Ok(gain - scaled(margin, more, sales)?)
+}
+
+fn parent<'a>(a: &Page<'a>, b: &Page<'a>, id: &str) -> R<&'a str> {
+    match b.purposes.get(id).or_else(|| a.purposes.get(id)) { Some(row) => word(row, "parent"), None => Ok("") }
+}
+
+fn wholes<'a>(a: &Page<'a>, b: &Page<'a>, changes: &[Change<'a>]) -> R<Vec<(&'a str, J, i128, i128)>> {
+    let mut sums: BTreeMap<&'a str, Parts> = BTreeMap::new();
+    for change in changes {
+        let mut at = change.id;
+        let mut seen = 0;
+        while !at.is_empty() {
+            sums.entry(at).or_default().join(&change.parts);
+            at = parent(a, b, at)?;
+            seen += 1;
+            if seen > a.purposes.len() + b.purposes.len() { return Err("The purposes form a circle".to_string()); }
+        }
+    }
+    let value = |page: &Page<'a>, id: &str, key: &str| -> R<Option<i128>> {
+        let Some(row) = page.purposes.get(id) else { return Ok(None) };
+        let whole = row.at("whole")?;
+        if !whole.is_null() { return Ok(Some(num(whole, key)?)); }
+        Ok(if key == "result" { Some(num(row, key)?) } else { None })
+    };
+    let mut out = Vec::new();
+    for (id, mut parts) in sums {
+        let many = |page: &Page| -> R<bool> { match page.purposes.get(id) { Some(row) => Ok(!row.at("whole")?.is_null()), None => Ok(false) } };
+        if !many(a)? && !many(b)? { continue; }
+        let (before, after) = (value(a, id, "result")?.unwrap_or(0), value(b, id, "result")?.unwrap_or(0));
+        parts.add("regrouped", after - before - parts.sum());
+        out.push((id, obj(vec![("before", big(before)), ("after", big(after)), ("change", big(after - before)), ("parts", parts.show())]), parts.sum(), after - before));
+    }
+    Ok(out)
+}
+
+fn both(a: Option<&J>, b: Option<&J>, key: &str) -> R<J> {
+    let read = |row: Option<&J>| -> R<J> { match row { Some(row) => Ok(row.at(key)?.clone()), None => Ok(J::Null) } };
+    Ok(obj(vec![("before", read(a)?), ("after", read(b)?)]))
+}
+
+fn shown<'a>(a: &Page<'a>, b: &Page<'a>, change: Change<'a>, wholes: &BTreeMap<&str, J>) -> R<J> {
+    let (x, y) = (a.purposes.get(change.id).copied(), b.purposes.get(change.id).copied());
+    let (was, is) = (active(a, change.id)?, active(b, change.id)?);
+    let title = match y.or(x) { Some(row) => row.at("title")?.clone(), None => J::Null };
+    let mut row = vec![("id", s(change.id)), ("parent", or(parent(a, b, change.id)?)), ("title", title),
+        ("status", s(if !was { "started" } else if !is { "stopped" } else { "continued" }))];
+    for key in ["verdict", "because", "ownMs", "fullMs", "perHour", "capital"] { row.push((key, both(x, y, key)?)); }
+    row.push(("result", obj(vec![("before", big(change.before)), ("after", big(change.after)), ("change", big(change.after - change.before)), ("parts", change.parts.show())])));
+    row.push(("whole", wholes.get(change.id).cloned().unwrap_or(J::Null)));
+    row.push(("lines", J::Arr(change.lines)));
+    row.push(("native", native(x, y)?));
+    row.push(("made", made(x, y)?));
+    Ok(obj(row))
+}
+
+fn native(x: Option<&J>, y: Option<&J>) -> R<J> {
+    let mut sums: BTreeMap<(usize, &str, &str, &str), (i128, i128)> = BTreeMap::new();
+    for (page, first) in [(x, true), (y, false)] {
+        let Some(row) = page else { continue };
+        for side in 0..SIDES.len() {
+            for line in row.at(SIDES[side])?.list()? {
+                if line.at("unit")?.is_null() || word(line, "unit")? == "cr" { continue; }
+                let item = match line.get("item") { Some(value) if !value.is_null() => value.text()?, _ => "" };
+                let slot = sums.entry((side, word(line, "nature")?, word(line, "unit")?, item)).or_insert((0, 0));
+                if first { slot.0 += num(line, "amount")?; } else { slot.1 += num(line, "amount")?; }
+            }
+        }
+    }
+    Ok(J::Arr(sums.iter().filter(|row| row.1.0 != row.1.1).map(|((side, nature, unit, item), (before, after))| obj(vec![("side", s(SIDES[*side])),
+        ("nature", s(nature)), ("unit", s(unit)), ("item", or(item)), ("before", big(*before)), ("after", big(*after)), ("change", big(after - before))])).collect()))
+}
+
+fn made(x: Option<&J>, y: Option<&J>) -> R<J> {
+    let mut sums: BTreeMap<(&str, &str), [(i128, i128, i128); 2]> = BTreeMap::new();
+    for (at, page) in [x, y].into_iter().enumerate() {
+        let Some(row) = page else { continue };
+        for line in row.at("made")?.list()? {
+            if word(line, "nature")? == "rest" { continue; }
+            let slot = sums.entry((word(line, "nature")?, word(line, "unit")?)).or_insert([(0, 0, 0); 2]);
+            slot[at] = (num(line, "amount")?, num(line, "cost")?, num(line, "timeMs")?);
+        }
+    }
+    let mut out = Vec::new();
+    for ((nature, unit), [old, new]) in sums {
+        let mut parts = Parts::default();
+        if old.0 > 0 && new.0 > 0 {
+            let quantity = scaled(old.1, new.0 - old.0, old.0)?;
+            parts.add("quantity", quantity);
+            parts.add("cost", new.1 - old.1 - quantity);
+        } else { parts.add(if old.0 > 0 { "stopped" } else { "started" }, new.1 - old.1); }
+        let show = |sum: (i128, i128, i128)| obj(vec![("amount", big(sum.0)), ("cost", big(sum.1)), ("timeMs", big(sum.2)),
+            ("costPerUnit", each(sum.1, sum.0)), ("timePerUnit", each(sum.2, sum.0))]);
+        out.push(obj(vec![("nature", s(nature)), ("unit", s(unit)), ("before", show(old)), ("after", show(new)), ("change", big(new.1 - old.1)), ("parts", parts.show())]));
+    }
+    Ok(J::Arr(out))
+}
+
+fn each(amount: i128, by: i128) -> J { match near(amount, by) { Some(value) => big(value), None => J::Null } }
+
+fn totals(a: &Page, b: &Page, list: &str, key: &'static str) -> R<J> {
+    let mut sums: BTreeMap<(&str, &str, &str), (i128, i128)> = BTreeMap::new();
+    for (page, first) in [(a, true), (b, false)] {
+        for row in page.doc.at(list)?.list()? {
+            let slot = sums.entry((word(row, "unit")?, word(row, key)?, word(row, "line")?)).or_insert((0, 0));
+            if first { slot.0 += num(row, "amount")?; } else { slot.1 += num(row, "amount")?; }
+        }
+    }
+    Ok(J::Arr(sums.iter().map(|((unit, name, line), (before, after))| obj(vec![("unit", s(unit)), (key, s(name)), ("line", s(line)), ("before", big(*before)),
+        ("after", big(*after)), ("change", big(after - before))])).collect()))
+}
+
+fn reopened(a: &Page, b: &Page) -> R<J> {
+    let mut sums: BTreeMap<(&str, &str), (i128, i128)> = BTreeMap::new();
+    for row in a.doc.at("ends")?.list()? {
+        if word(row, "end")? == "held" { sums.entry((word(row, "unit")?, word(row, "line")?)).or_insert((0, 0)).0 += num(row, "amount")?; }
+    }
+    for row in b.doc.at("sources")?.list()? {
+        if word(row, "nature")? == "opening" { sums.entry((word(row, "unit")?, word(row, "line")?)).or_insert((0, 0)).1 += num(row, "amount")?; }
+    }
+    Ok(J::Arr(sums.iter().filter(|row| row.1.0 != row.1.1).map(|((unit, line), (closed, opened))| obj(vec![("unit", s(unit)), ("line", s(line)),
+        ("before", big(*closed)), ("after", big(*opened)), ("change", big(opened - closed))])).collect()))
+}
+
+fn findings(a: &Page, b: &Page) -> R<J> {
+    let mut sums: BTreeMap<Vec<&str>, [Option<i128>; 2]> = BTreeMap::new();
+    let mut folded: BTreeSet<(usize, &str, &str)> = BTreeSet::new();
+    let mut short = [false; 2];
+    for (at, page) in [a, b].into_iter().enumerate() {
+        let rows = page.doc.at("findings")?.list()?;
+        short[at] = page.doc.at("detail")?.at("findings")?.int()? > rows.len() as i128;
+        for row in rows {
+            let mut key = Vec::new();
+            for name in KEYS { key.push(word(row, name)?); }
+            key.push(match row.get("way") { Some(way) => way.text()?, None => "" });
+            if num(row, "cases")? > 1 && key[1..6].iter().all(|part| part.is_empty()) { folded.insert((at, key[0], key[6])); }
+            *sums.entry(key).or_insert([None; 2])[at].get_or_insert(0) += num(row, "amount")?;
+        }
+    }
+    let mut out = Vec::new();
+    for (key, amounts) in &sums {
+        let hidden = |at: usize| short[at] || folded.contains(&(at, key[0], key[6]));
+        let status = match amounts {
+            [Some(_), Some(_)] => "still",
+            [None, _] => if hidden(0) { "not-listed-before" } else { "new" },
+            [_, None] => if hidden(1) { "not-listed-after" } else { "gone" },
+        };
+        let known = |amount: Option<i128>| match amount { Some(value) => big(value), None => J::Null };
+        let mut row = vec![("status", s(status))];
+        for at in 0..KEYS.len() { row.push((KEYS[at], or(key[at]))); }
+        row.extend([("way", or(key[7])), ("before", known(amounts[0])), ("after", known(amounts[1]))]);
+        out.push(obj(row));
+    }
+    Ok(J::Arr(out))
+}

@@ -15,6 +15,7 @@ pub struct Key<'a> {
     pub class: usize,
     pub unit: Sym,
     pub sub: &'a str,
+    pub detail: Sym,
     pub place: Sym,
     pub item: Sym,
     pub lot: Sym,
@@ -81,15 +82,15 @@ fn key<'a>(scope: &Scope<'a>, cell: u32) -> Option<Key<'a>> {
     let class = scope.journal.classes[cell as usize];
     let spot = scope.spot(cell);
     let sub = &scope.text(c.account)[scope.class(cell).code.len()..];
-    let bare = Key { spot, class, unit: scope.unit(cell), sub, place: c.at.place, item: c.at.item, lot: c.at.lot, purpose: NONE, party: c.at.party };
+    let bare = Key { spot, class, unit: scope.unit(cell), sub, detail: NONE, place: c.at.place, item: c.at.item, lot: c.at.lot, purpose: NONE, party: c.at.party };
     match spot {
         Spot::Stock => {
             let place = if scope.policy.pools == Pools::Entity { NONE } else { c.at.place };
             Some(Key { class: base("asset:stock"), place, ..bare })
         }
         Spot::Plant => Some(Key { class: base("asset:plant"), ..bare }),
-        Spot::Job | Spot::Right | Spot::Goods => Some(bare),
-        Spot::End => Some(Key { sub: "", place: NONE, lot: NONE, party: NONE, purpose: c.at.purpose, ..bare }),
+        Spot::Job | Spot::Right | Spot::Goods => Some(Key { detail: scope.detail(cell), ..bare }),
+        Spot::End => Some(Key { detail: scope.detail(cell), place: NONE, lot: NONE, party: NONE, purpose: c.at.purpose, ..bare }),
         Spot::Outside | Spot::Purse | Spot::Beside => None,
     }
 }
