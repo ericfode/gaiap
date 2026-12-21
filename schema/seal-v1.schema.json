@@ -1223,7 +1223,8 @@
             "entity",
             "seal",
             "callsTheOther",
-            "otherEntries"
+            "otherEntries",
+            "closedEntries"
           ],
           "properties": {
             "entity": {
@@ -1240,6 +1241,9 @@
               "items": {
                 "type": "string"
               }
+            },
+            "closedEntries": {
+              "$ref": "#/$defs/count"
             }
           }
         },
@@ -1250,7 +1254,8 @@
             "entity",
             "seal",
             "callsTheOther",
-            "otherEntries"
+            "otherEntries",
+            "closedEntries"
           ],
           "properties": {
             "entity": {
@@ -1267,6 +1272,9 @@
               "items": {
                 "type": "string"
               }
+            },
+            "closedEntries": {
+              "$ref": "#/$defs/count"
             }
           }
         },

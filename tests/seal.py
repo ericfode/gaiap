@@ -1229,6 +1229,7 @@ class Matching(Case):
         counts = {verdict: sum(1 for value in expected.values() if value[0] == verdict) for verdict in ("agrees", "differs", "missing")}
         self.assertEqual({key: int(found[key]) for key in counts}, counts)
         self.assertEqual(found["verdict"], next(verdict for verdict in ("differs", "missing", "agrees") if counts[verdict]))
+        self.assertEqual((found["a"]["closedEntries"], found["b"]["closedEntries"]), ("1", "1"))
         back = json.loads(self.ask("--match", *reversed(sides)))
         self.assertEqual({key: back[key] for key in ("agrees", "differs", "missing", "verdict")}, {key: found[key] for key in ("agrees", "differs", "missing", "verdict")})
 
@@ -1305,8 +1306,9 @@ class Examples(Case):
             self.assertEqual((done.returncode, done.stderr.decode()), (1, f"GAIAP: {option[0]} needs the file of the seal\n"))
 
     def test_hand_worked_matches(self):
-        for name, expected in (("vega", VEGA_MATCH), ("kestrel", KESTREL_MATCH)):
+        for name, expected, closed in (("vega", VEGA_MATCH, ("5", "1")), ("kestrel", KESTREL_MATCH, ("10", "1"))):
             found = json.loads(self.ask("--match", f"{name}-sees.json", f"{name}-shows.json", folder=EXAMPLES))
+            self.assertEqual((found["a"]["closedEntries"], found["b"]["closedEntries"]), closed)
             self.assertEqual(sorted(summary(found)), sorted(line for line in expected.split("\n") if line))
 
     def test_nobody_sees_the_cost(self):
@@ -1384,6 +1386,7 @@ class Guide(Case):
                 f'X1["{many(cash["opened"][0]["root"][1], "posting")}"]', f'X2["{many(loans["opened"][0]["root"][1], "posting")}"]',
                 *(f"{int(seal['entries']) - len(read(name)['journal']['entries'])} others<br/>" for name in ("vega-sees.json", "kestrel-sees.json")),
                 f"{whole['journal']['entries'][0]['at']}: paid-1", f"the file brings {('no', 'one', 'two', 'three', 'four', 'five')[len(whole['journal']['shut'])]} grey nodes",
+                f"here {read('vega.match.json')['a']['closedEntries']} of Lantern's {seal['entries']} and {read('vega.match.json')['b']['closedEntries']} of Vega's {read('vega.seal.json')['entries']}",
                 f"{many(read('week-1.seal.json')['entries'], 'entry')}", f"{int(seal['entries']) - int(read('week-1.seal.json')['entries'])} entries that became known later"]
         flat = lambda text: text.replace("<br/>", " ")
         self.assertEqual([text for text in told if flat(text) not in flat(GUIDE.read_text())], [])

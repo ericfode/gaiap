@@ -44,7 +44,7 @@ pub fn pair(a: &Checked, b: &Checked, terms: &Terms) -> R<J> {
     }
     let of = |verdict: &str| counts.get(verdict).copied().unwrap_or(0);
     let party = |c: &Checked, calls: &str, aside: &[String]| obj(vec![("entity", s(&c.head.entity)), ("seal", s(&hex(&c.head.seal()))), ("callsTheOther", s(calls)),
-        ("otherEntries", J::Arr(aside.iter().map(|x| s(x)).collect()))]);
+        ("otherEntries", J::Arr(aside.iter().map(|x| s(x)).collect())), ("closedEntries", count(c.head.entries - c.seen.len()))]);
     let verdict = ["differs", "missing", "not-shown", "agrees"].into_iter().find(|v| of(v) > 0).unwrap_or("nothing-to-compare");
     Ok(obj(vec![("format", s("gaiap-match/1")), ("a", party(a, &theirs, &aside_a)), ("b", party(b, &ours, &aside_b)), ("withinMs", count(terms.within as usize)),
         ("verdict", s(verdict)), ("agrees", count(of("agrees"))), ("differs", count(of("differs"))), ("missing", count(of("missing"))),

@@ -48,9 +48,14 @@ gaiap seal --check seal.json --statement statement.json --prior week-1.seal.json
 | Option | What it does |
 |---|---|
 | `--secret FILE` | At least 32 characters. It hides everything that stays closed. Use the same secret for the whole life of a journal. |
-| `--statement FILE` | Puts the hash of the statement into the seal, opens the lines of every unit, and refuses if one total differs. |
+| `--statement FILE` | Puts the hash of the statement into the seal, opens the lines of every unit, and refuses if one total in the statement's `trial` differs. |
 | `--prior SEAL` | Names the seal before and proves that its entries still stand unchanged at the front. |
 | `--open UNIT` | For a seal without a statement: opens the lines of one more unit, or of `all` units. The lines of `cr` are always open. |
+
+| A statement holds | Checked by |
+|---|---|
+| Its `trial`: opening, in and out of every line in every unit | `gaiap seal --check seal.json --statement statement.json`, against the journal under the seal |
+| The other tables, such as position, result and cash | `gaiap close --check statement.json`, against the `trial` |
 
 | The secret is | Then |
 |---|---|
@@ -313,7 +318,7 @@ Kestrel's file agrees on `ship-7`: 20 plate out, 20 back, 800 freight. The last 
 | `--within MS` | Largest gap between two times. The default is 10000, one tick. |
 | `--names B_IN_A,A_IN_B` | The books call each other by other names than their own. |
 
-A field that one side keeps back never counts as agreed. Agreement shows that two parties say the same, not that it is true.
+A field that one side keeps back never counts as agreed. `closedEntries` says how many entries each side leaves closed: here 5 of Lantern's 12 and 1 of Vega's 6. Agreement shows that two parties say the same, not that it is true.
 
 ## Draw a sample
 
@@ -429,6 +434,8 @@ Lantern stands for the issuer here. The right column names the test in [tests/se
 
 | Not stopped by a seal | What helps |
 |---|---|
+| Print a profit that does not follow from the `trial` | `gaiap close --check` works out the tables again |
+| Show a partner only some of their deals | A deal that only the partner knows comes out as `missing`. `closedEntries` counts what stays closed. |
 | Leave something out before sealing | Counts, partners' books, public files |
 | Seal an invented deal | Drawn entries compared with the partner and with public files |
 | Agree on a lie with a friend | Names of related parties. Two friends count as one. |
