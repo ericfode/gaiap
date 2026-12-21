@@ -1,0 +1,70 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Books ⦃this_target : ThisTarget⦄ where
+
+from Rattle.tally.crate.needs use
+    books-balances-returns-clause-conserved-goal, books-balances-returns-clause-refused-goal,
+    books-settle-loop-i-preserved-goal, books-settle-returns-else-settled-clause-refused-goal,
+    books-turnover-loop-m-init-goal, books-turnover-loop-m-preserved-goal,
+    books-turnover-overflow_add-deref_mut-2-goal, books-turnover-overflow_add-deref_mut-goal
+from Rattle.tally.specs.Books use settled
+from Rattle.tally.specs.Theorems.Cells use blank, posted, pushed, settled-at, tallied-bounded, valued
+from Rattle.tally.specs.Theorems.Conservation use conserved
+from Rattle.tally.specs.Theorems.Sums use if-some
+from Prim.Native.Nat use suc
+from RattleGenerated.Prelude use inl, inr, pos, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≡◌, ◌⊎◌
+from RattleLanguage.Target use address_space
+from std.Path use refl
+
+pub books-balances-returns-clause-refused {𝓁} : books-balances-returns-clause-refused-goal {𝓁}
+books-balances-returns-clause-refused known =
+    (λ none fits. known.settle.ensures.refused.0 none (λ cell inside. grind (fits.1 cell inside)),
+      λ unfit. known.settle.ensures.refused.1 (λ settles. unfit (grind, λ cell inside. grind (settles cell inside))))
+
+pub books-balances-returns-clause-conserved {𝓁} : books-balances-returns-clause-conserved-goal {𝓁}
+books-balances-returns-clause-conserved known =
+    if-some known.settle.result (λ closing exact.
+      conserved known.args.moves.now known.args.cells.now closing grind grind) known.settle.ensures.exact
+
+pub books-turnover-loop-m-init {𝓁} : books-turnover-loop-m-init-goal {𝓁}
+books-turnover-loop-m-init known =
+    (grind, λ cell. grind (blank known.args.count cell), λ cell. grind (blank known.args.count cell), grind)
+
+pub books-turnover-overflow_add-deref_mut {𝓁} : books-turnover-overflow_add-deref_mut-goal {𝓁}
+books-turnover-overflow_add-deref_mut known =
+    let bounded = tallied-bounded (2 ^ 64) (λ move. move.to) known.to.result known.args.moves.now known.ranges.moves-items-amount in
+    let held = known.loop-m.invariant.1 known.to.result in
+    grind (valued 0 known.loop-m.into known.to.result)
+
+pub books-turnover-overflow_add-deref_mut-2 {𝓁} : books-turnover-overflow_add-deref_mut-2-goal {𝓁}
+books-turnover-overflow_add-deref_mut-2 known =
+    let bounded = tallied-bounded (2 ^ 64) (λ move. move.from) known.from.result known.args.moves.now known.ranges.moves-items-amount in
+    let held = known.loop-m.invariant.2 known.from.result in
+    grind (valued 0 known.loop-m.out known.from.result)
+
+pub books-turnover-loop-m-preserved {𝓁} : books-turnover-loop-m-preserved-goal {𝓁}
+books-turnover-loop-m-preserved known =
+    let gains = posted known.loop-m.into known.to.result known.in-Some.field-0.now.amount {value = known.element-value.value} grind in
+    let losses = posted known.loop-m.out known.from.result known.in-Some.field-0.now.amount {value = known.element-value-2.value} grind in
+    (grind,
+      λ cell. grind (known.loop-m.invariant.1 cell, gains cell),
+      λ cell. grind (known.loop-m.invariant.2 cell, losses cell),
+      grind)
+
+pub books-settle-returns-else-settled-clause-refused {𝓁} : books-settle-returns-else-settled-clause-refused-goal {𝓁}
+books-settle-returns-else-settled-clause-refused known =
+    let here = settled-at known.args.opening.now known.args.into.now known.args.out.now known.loop-i.i
+          known.element-opening.is known.element-into.is known.element-out.is in
+    (λ _ settles. grind (here, settles known.loop-i.i), λ _. refl)
+
+pub books-settle-loop-i-preserved {𝓁} : books-settle-loop-i-preserved-goal {𝓁}
+books-settle-loop-i-preserved known =
+    let here = settled-at known.args.opening.now known.args.into.now known.args.out.now known.loop-i.i
+          known.element-opening.is known.element-into.is known.element-out.is in
+    let next : (known.loop-i.i + 1) % address_space known.target ≡ suc known.loop-i.i = grind in
+    let value = settled known.args.opening.now known.args.into.now known.args.out.now in
+    rw next (rw known.push.ensures.value (
+      pushed (pos 0) known.loop-i.closing known.loop-i.i value known.in-Some.field-0 known.loop-i.invariant.0 grind,
+      λ cell inside. let cases : (cell < known.loop-i.i) ⊎ (cell ≡ known.loop-i.i) = omega in elim cases [
+        | inl before ↦ known.loop-i.invariant.1 cell before
+        | inr now ↦ rw (now, here) grind
+      ]))

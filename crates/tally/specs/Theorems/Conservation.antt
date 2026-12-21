@@ -1,0 +1,111 @@
+from Rattle.tally.specs.Books use Closes, Placed, difference, tallied, total
+from Rattle.tally.specs.Boundaries use entering, leaving, within
+from Rattle.tally.types use books-Move as Move
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from RattleGenerated.Prelude use Bool, cond, eqb, false, length, not, pos, true, ℤ, ◌&&◌, ◌+ℤ◌
+from RattleIntegers.Proofs.Integer use integers
+from native.List use get_or
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+abbrev over : (Here : ℕ → Bool) (value : ℕ → ℕ) (count : ℕ) → ℕ
+over _ _ zero = 0
+over Here value (suc count) = cond (Here zero) (value zero) 0 + over (λ cell. Here (suc cell)) (λ cell. value (suc cell)) count
+
+over-same : (Here : ℕ → Bool) (one other : ℕ → ℕ) (count : ℕ)
+    → ((cell : ℕ) → one cell ≡ other cell)
+    → over Here one count ≡ over Here other count
+over-same Here one other zero same = refl
+over-same Here one other (suc count) same =
+    grind (same zero, over-same (λ cell. Here (suc cell)) (λ cell. one (suc cell)) (λ cell. other (suc cell)) count (λ cell. same (suc cell)))
+
+over-none : (Here : ℕ → Bool) (count : ℕ) → ◌≡◌ {A = ℕ} (over Here (λ _. 0) count) 0
+over-none Here zero = refl
+over-none Here (suc count) = grind (over-none (λ cell. Here (suc cell)) count)
+
+over-add : (Here : ℕ → Bool) (one other : ℕ → ℕ) (count : ℕ)
+    → over Here (λ cell. one cell + other cell) count ≡ over Here one count + over Here other count
+over-add Here one other zero = omega
+over-add Here one other (suc count) =
+    grind (over-add (λ cell. Here (suc cell)) (λ cell. one (suc cell)) (λ cell. other (suc cell)) count)
+
+over-one : (Here : ℕ → Bool) (at amount count : ℕ)
+    → at < count
+    → over Here (λ cell. cond (eqb at cell) amount 0) count ≡ cond (Here at) amount 0
+over-one Here at amount zero inside = absurd omega
+over-one Here zero amount (suc count) inside =
+    grind (over-same (λ cell. Here (suc cell)) (λ cell. cond (eqb zero (suc cell)) amount 0) (λ _. 0) count (λ cell. grind),
+      over-none (λ cell. Here (suc cell)) count)
+over-one Here (suc at) amount (suc count) inside =
+    grind (over-same (λ cell. Here (suc cell)) (λ cell. cond (eqb (suc at) (suc cell)) amount 0) (λ cell. cond (eqb at cell) amount 0) count (λ cell. grind),
+      over-one (λ cell. Here (suc cell)) at amount count omega)
+
+abbrev Ends : (end : Move → ℕ) (count : ℕ) → List Move → Type 0
+Ends _ _ [] = Unit
+Ends end count (move ∷ moves) = (end move < count) × Ends end count moves
+
+abbrev through : (Here : ℕ → Bool) (end : Move → ℕ) → List Move → ℕ
+through _ _ [] = 0
+through Here end (move ∷ moves) = cond (Here (end move)) move.amount 0 + through Here end moves
+
+over-tallied : (Here : ℕ → Bool) (end : Move → ℕ) (count : ℕ) (moves : List Move)
+    → Ends end count moves
+    → over Here (λ cell. tallied end cell moves) count ≡ through Here end moves
+over-tallied Here end count [] placed = over-none Here count
+over-tallied Here end count (move ∷ moves) placed =
+    over-add Here (λ cell. cond (eqb (end move) cell) move.amount 0) (λ cell. tallied end cell moves) count
+    ∙ grind (over-one Here (end move) move.amount count placed.0, over-tallied Here end count moves placed.1)
+
+gains : (count : ℕ) (moves : List Move) → Placed count moves → Ends (λ move. move.to) count moves
+gains count [] placed = tt
+gains count (move ∷ moves) placed = (placed.0.1, gains count moves placed.1)
+
+losses : (count : ℕ) (moves : List Move) → Placed count moves → Ends (λ move. move.from) count moves
+losses count [] placed = tt
+losses count (move ∷ moves) placed = (placed.0.0, losses count moves placed.1)
+
+crossing : (Here : ℕ → Bool) (moves : List Move)
+    → through Here (λ move. move.to) moves + leaving Here moves ≡ through Here (λ move. move.from) moves + entering Here moves
+crossing Here [] = refl
+crossing Here (move ∷ moves) = grind (crossing Here moves)
+
+summed : (Here : ℕ → Bool) (into out : ℕ → ℕ) (opening closing : List ℤ)
+    → length closing ≡ length opening
+    → ((cell : ℕ) → cell < length opening
+        → get_or closing cell (pos 0) ≡ get_or opening cell (pos 0) +ℤ difference (into cell) (out cell))
+    → within Here closing
+      ≡ within Here opening +ℤ difference (over Here into (length opening)) (over Here out (length opening))
+summed Here into out [] [] sized held = refl
+summed Here into out [] (after ∷ closing) sized held = absurd omega
+summed Here into out (before ∷ opening) [] sized held = absurd omega
+summed Here into out (before ∷ opening) (after ∷ closing) sized held =
+    grind (integers, held zero omega,
+      summed (λ cell. Here (suc cell)) (λ cell. into (suc cell)) (λ cell. out (suc cell)) opening closing omega
+        (λ cell inside. held (suc cell) omega))
+
+pub boundary : (Here : ℕ → Bool) (moves : List Move) (opening closing : List ℤ)
+    → Placed (length opening) moves
+    → Closes moves opening closing
+    → within Here closing ≡ within Here opening +ℤ difference (entering Here moves) (leaving Here moves)
+boundary Here moves opening closing placed (sized, held) =
+    grind (integers, crossing Here moves,
+      summed Here (λ cell. tallied (λ move. move.to) cell moves) (λ cell. tallied (λ move. move.from) cell moves) opening closing sized held,
+      over-tallied Here (λ move. move.to) (length opening) moves (gains (length opening) moves placed),
+      over-tallied Here (λ move. move.from) (length opening) moves (losses (length opening) moves placed))
+
+pub total-within : (amounts : List ℤ) → total amounts ≡ within (λ _. true) amounts
+total-within [] = refl
+total-within (amount ∷ amounts) = ap (λ n. amount +ℤ n) (total-within amounts)
+
+everywhere : (moves : List Move)
+    → ◌≡◌ {A = ℕ} (entering (λ _. true) moves) 0 × ◌≡◌ {A = ℕ} (leaving (λ _. true) moves) 0
+everywhere [] = (refl, refl)
+everywhere (move ∷ moves) = grind (everywhere moves)
+
+pub conserved : (moves : List Move) (opening closing : List ℤ)
+    → Placed (length opening) moves
+    → Closes moves opening closing
+    → total closing ≡ total opening
+conserved moves opening closing placed closes =
+    grind (integers, total-within opening, total-within closing, everywhere moves,
+      boundary (λ _. true) moves opening closing placed closes)

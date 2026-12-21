@@ -1,8 +1,16 @@
 #![targets("x86_64-linux")]
 
+pub mod books;
+pub mod limits;
 pub mod queues;
 pub mod shares;
 
+pub use books::Move;
+pub use books::balances;
+pub use limits::gap;
+pub use limits::lower;
+pub use limits::revise;
+pub use limits::wear;
 pub use queues::clear;
 pub use queues::cover;
 pub use shares::release;

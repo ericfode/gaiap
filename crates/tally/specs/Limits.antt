@@ -1,0 +1,6 @@
+from Rattle.tally.specs.Shares use released
+from Prim.Native.Nat use ℕ, ◌-◌
+from RattleGenerated.Prelude use min
+
+abbrev pub worn : (cost salvage life used : ℕ) → ℕ
+worn cost salvage life used = released (cost - salvage) life (min used life)

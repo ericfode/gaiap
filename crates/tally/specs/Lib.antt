@@ -1,8 +1,14 @@
+pub mod Books
+pub mod Boundaries
+pub mod Limits
 pub mod Lists
 pub mod Queues
 pub mod Shares
 pub mod Theorems
 
+pub from Books use *
+pub from Boundaries use *
+pub from Limits use *
 pub from Lists use *
 pub from Queues use *
 pub from Shares use *

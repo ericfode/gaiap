@@ -1,0 +1,46 @@
+pub from Rattle.core.specs.Numbers.Int use Fits, SomeIf
+from Rattle.tally.types use books-Move as Move
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from RattleGenerated.Prelude use ℤ, eqb, length, pos, ◌+ℤ◌
+pub from RattleIntegers.Integer use difference
+from native.List use get_or
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+abbrev pub PerCell : {A : Type 0} (none : A) → List A → (count : ℕ) → (ℕ → A) → Type 0
+PerCell none amounts count value =
+    (length amounts ≡ count) × ((cell : ℕ) → cell < count → get_or amounts cell none ≡ value cell)
+
+abbrev pub total : List ℤ → ℤ
+total [] = pos 0
+total (amount ∷ amounts) = amount +ℤ total amounts
+
+abbrev pub tallied : (end : Move → ℕ) (cell : ℕ) → List Move → ℕ
+tallied _ _ [] = 0
+tallied end cell (move ∷ moves) = cond (eqb (end move) cell) move.amount 0 + tallied end cell moves
+
+abbrev pub received : (cell : ℕ) → List Move → ℕ
+received = tallied λ move. move.to
+
+abbrev pub given : (cell : ℕ) → List Move → ℕ
+given = tallied λ move. move.from
+
+abbrev pub Placed : (count : ℕ) → List Move → Type 0
+Placed _ [] = Unit
+Placed count (move ∷ moves) = ((move.from < count) × (move.to < count)) × Placed count moves
+
+abbrev pub closed : (moves : List Move) (opening : List ℤ) (cell : ℕ) → ℤ
+closed moves opening cell = get_or opening cell (pos 0) +ℤ difference (received cell moves) (given cell moves)
+
+abbrev pub Closes : (moves : List Move) (opening closing : List ℤ) → Type 0
+Closes moves opening closing = PerCell (pos 0) closing (length opening) (closed moves opening)
+
+abbrev pub Fit : (moves : List Move) (opening : List ℤ) → Type 0
+Fit moves opening = (cell : ℕ) → cell < length opening → Fits 128 (closed moves opening cell)
+
+abbrev pub settled : (opening : List ℤ) (into out : List ℕ) (cell : ℕ) → ℤ
+settled opening into out cell = get_or opening cell (pos 0) +ℤ difference (get_or into cell 0) (get_or out cell 0)
+
+abbrev pub Settles : (opening : List ℤ) (into out : List ℕ) → Type 0
+Settles opening into out = (cell : ℕ) → cell < length opening → Fits 128 (settled opening into out cell)

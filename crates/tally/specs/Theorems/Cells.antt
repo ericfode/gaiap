@@ -1,0 +1,55 @@
+from Rattle.tally.specs.Books use PerCell, difference, settled, tallied
+from Rattle.tally.types use books-Move as Move
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use cond, eqb, inl, inr, length, pos, ℤ, ◌+ℤ◌, ◌⊎◌
+from native.List use elements, get_elem?, get_or, get_or-append, get_or-append_right, lengths, replicate, set
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+pub valued : {A : Type 0} (none : A) (amounts : List A) (at : ℕ) {value : A}
+    → get_elem? amounts at ≡ some value
+    → get_or amounts at none ≡ value
+valued none [] at found = absurd grind
+valued none (one ∷ amounts) zero found = grind
+valued none (one ∷ amounts) (suc at) found = valued none amounts at found
+
+pub settled-at : (opening : List ℤ) (into out : List ℕ) (cell : ℕ) {before : ℤ} {gain loss : ℕ}
+    → get_elem? opening cell ≡ some before
+    → get_elem? into cell ≡ some gain
+    → get_elem? out cell ≡ some loss
+    → settled opening into out cell ≡ before +ℤ difference gain loss
+settled-at opening into out cell before gain loss =
+    rw (valued (pos 0) opening cell before, valued 0 into cell gain, valued 0 out cell loss)
+
+pub blank : (count cell : ℕ) → ◌≡◌ {A = ℕ} (get_or (replicate count 0) cell 0) 0
+unfolding replicate
+blank zero cell = refl
+blank (suc count) zero = refl
+blank (suc count) (suc cell) = blank count cell
+
+pub posted : (amounts : List ℕ) (at amount : ℕ) {value : ℕ}
+    → get_elem? amounts at ≡ some value
+    → (cell : ℕ) → get_or (set amounts at (value + amount)) cell 0 ≡ get_or amounts cell 0 + cond (eqb at cell) amount 0
+posted [] at amount found cell = absurd grind
+posted (one ∷ amounts) zero amount found zero = grind
+posted (one ∷ amounts) zero amount found (suc cell) = grind
+posted (one ∷ amounts) (suc at) amount found zero = grind
+posted (one ∷ amounts) (suc at) amount found (suc cell) = grind (posted amounts at amount found cell)
+
+pub pushed : {A : Type 0} (none : A) (amounts : List A) (count : ℕ) (value : ℕ → A) (last : A)
+    → PerCell none amounts count value
+    → last ≡ value count
+    → PerCell none (amounts ++ [ last ]) (suc count) value
+pushed none amounts count value last (sized, held) same = (grind lengths, λ cell inside.
+    let cases : (cell < count) ⊎ (cell ≡ count) = omega in elim cases [
+      | inl before ↦ get_or-append amounts [ last ] none cell omega ∙ held cell before
+      | inr here ↦ grind (elements, get_or-append_right amounts [ last ] none cell)
+    ])
+
+pub tallied-bounded : (limit : ℕ) (end : Move → ℕ) (cell : ℕ) (moves : List Move)
+    → ((index : ℕ) (move : Move) → get_elem? moves index ≡ some move → move.amount < limit)
+    → tallied end cell moves ≤ length moves * limit
+tallied-bounded limit end cell [] small = omega
+tallied-bounded limit end cell (move ∷ moves) small =
+    grind (small zero move refl, tallied-bounded limit end cell moves (λ index. small (suc index)))
