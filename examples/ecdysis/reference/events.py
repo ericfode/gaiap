@@ -88,9 +88,10 @@ def fought(export):
     for row in export.tables["combat_conflicts"]:
         if row["status"] != "ended":
             continue
-        at, pilot = int(row["ended_at_ms"] or row["last_event_at_ms"]), row["conflict_id"].split(":")[1]
+        at = int(row["ended_at_ms"] or row["last_event_at_ms"])
+        pilot = next((part for part in row["conflict_id"].split(":") if part in export.pilots), None)
         orders = [(int(event["at_ms"]), event["order_id"]) for event in export.tables["events"]
-                  if event["pilot_id"] == pilot and event["order_id"] and int(event["at_ms"]) <= at]
+                  if pilot and event["pilot_id"] == pilot and event["order_id"] and int(event["at_ms"]) <= at]
         results = [{"metric": f"fight-{row['outcome']}", "amount": "1"}]
         results += [{"metric": metric, "amount": row[key]} for key, metric in counts.items() if int(row[key])]
         dims = {"place": row["system_id"], "purpose": max(orders)[1] if orders else None, "actor": pilot}
