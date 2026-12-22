@@ -1913,7 +1913,7 @@ class Reports(Books):
 
     def test_805_a_typed_sale_in_front_of_a_real_one(self):
         self.says(805, "Without the typed sale the real one is undone, and 200 − 250 = −50 cr. The verdict is `unknown`.", "A purchase that had undone it then undoes the next sale, if there is one.",
-                  "start from the books with every open entry in them, and from the books with none.")
+                  "start from the books with every open entry in them, one without a time at the start, and from the books with none.")
         none, *typed = self.typed_sales(0, 1, 2)
         self.assertEqual(none, ("costs", [-50, -50], [-50, -50]))
         self.settles("E23", [flows for _, flows, _ in typed], [[-50, 120]] * 2)
