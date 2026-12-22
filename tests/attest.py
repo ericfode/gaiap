@@ -215,7 +215,7 @@ class Week:
         whole.events += sorted(self.events, key=lambda event: int(event["admittedMs"]))
         (folder / "events").write_text("".join(json.dumps(event) + "\n" for event in whole.events))
         places = ["aurora", "treasury", *(f"{kind}:{pilot}" for kind in ("wallet", "hold") for pilot in PILOTS)]
-        way = {"id": "fetch", "gives": {"item": "ore", "place": "aurora", "units": "1"}, "needs": [], "ship": "hauler", "hoursMs": "1"}
+        way = {"id": "fetch", "gives": {"item": "ore", "place": "aurora", "units": "1"}, "needs": [], "fees": "0", "ship": "hauler", "hoursMs": "1"}
         policy = {"format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": str(begin), "toMs": str(end), "knownByMs": str(known)}, "prior": None, "materiality": "0",
                   "purposes": [], "places": [{"id": place, "parent": None, "kind": "station"} for place in places], "uses": [], "quotes": [], "ways": [way],
                   "parties": [{"id": pilot, "kind": "member"} for pilot in PILOTS],
