@@ -767,9 +767,9 @@ class Reports(Books):
         self.assertEqual([self.shop("stranger-1", "8.75"), self.shop("stranger-1", "11.25"), self.shop("stranger-1")], ["unknown", "pays", "unknown"])
         self.settles("D23", [self.answer("earned")["low"], self.answer("without-friends")["low"]], [str(cr(20)), "0"])
 
-    def favor(self, party, *asks):
+    def favor(self, party, *asks, far=()):
         self.close(begins(1000), buy("b", HOUR, "water", 10, 10, party=party), sell("s", DAY, "water", 10, 50, purpose="guest-water"), count("c", 7 * DAY, 1000 - 10 + 50),
-                   purposes=[purpose("guest-water", "standing", "earn")], quotes=[quote("water", "ask", ask, 10, HOUR) for ask in asks])
+                   purposes=[purpose("guest-water", "standing", "earn")], quotes=[quote("water", "ask", ask, 10, HOUR) for ask in asks] + [quote("water", "ask", ask, 10, HOUR, "quarry") for ask in far])
         return self.verdict("guest-water")
 
     def test_607_a_favor_of_a_friend(self):
@@ -779,6 +779,11 @@ class Reports(Books):
         self.assertEqual([self.favor("stranger-1", 6), self.favor("vega", 6)], ["pays", "pays"])
         self.favor("pilot-5", 6)
         self.settles("D44", [self.answer("pays:purpose:guest-water")["low"], self.net("withoutFriends")], [str(-cr(10)), -cr(10)])
+
+    def test_607_a_favor_beside_a_cheaper_place(self):
+        self.says(403, "For a purchase, the asks at its place, and those of other places only if it has none", "The friend gave 10 × 6 − 10 = 50 cr.")
+        self.assertEqual(self.favor("pilot-5", far=[2]), "pays")
+        self.settles("D52", [self.favor("pilot-5", 6, far=[2]), self.answer("pays:purpose:guest-water")["low"], self.net("withoutFriends")], ["unknown", str(-cr(10)), -cr(10)])
 
     def mine(self, *waste):
         rows = [begins(1000), buy("b", HOUR, "fuel", 9, 90), event("r", "begin", 2 * HOUR, {"as": "run"}, lot="run-1", place="quarry", purpose="mining"),

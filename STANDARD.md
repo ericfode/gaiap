@@ -1240,17 +1240,22 @@ flowchart TD
 5. A price in a contract counts for the units of that contract.
 6. Print the price, the record that shows it, the time and the depth. A price without a record does not count.
 7. If there is no independent price, the answer is unknown, never zero. Use something else only where a rule names it, and print that you did.
+8. Each place has its own price. The table says which places count. The best price comes first, each for as many units as its depth.
+9. To book an event, take the newest price seen up to its time. To test it afterwards, take the one nearest to its time, before or after. Neither may be further away than [206] allows.
 
-| Who needs it | For what |
-|---|---|
-| [403.1] | Sharing one amount over several things |
-| [306] | Write-down of sale stock |
-| [317] | Showing what a friend's price should have been |
-| [404] | What the next unit costs |
-| [503], [505] | Pricing the plan |
-| [504] | What is support in a friend's payment |
+| Who needs it | For what | Which prices |
+|---|---|---|
+| [403.1] | Sharing one amount over several things | Bids at any place. For things that were bought, asks at any place |
+| [306] | Write-down of sale stock | Bids at any place, less the way there |
+| [317], [504], [602], [607] | What a friend's price should have been | For a sale, the bids at its place. For a purchase, the asks at its place, and those of other places only if it has none |
+| [404] | What the next unit costs | Asks at the place |
+| [503], [505] | Pricing the plan | Asks at the place of the step |
+| [607] | Goods that were dear to make or fetch | Asks at the place |
+| [805] | What unpriced goods cost at worst | Asks at any place, at the end of the period |
 
 > **Example.** Lantern needs 5 water. The asks are 3 at 12 cr from a game station, 10 at 14 cr from Vega and 50 at 9 cr from a pilot on Lantern's roster. The price of five is 3 × 12 + 2 × 14 = 64 cr. The cheap offer is printed as a friend's price and does not count.
+
+> **Example, two places.** A friend sells Lantern 10 water at Aurora for 10 cr. Vega asks 6 cr there, and somebody asks 2 cr at the far Quarry. The friend gave 10 × 6 − 10 = 50 cr. Beside the price of the Quarry it would look like 10 × 2 − 10 = 10 cr, but somebody would have to fetch that water.
 
 > **Example, three small trades.** Three pairs of unknown parties traded one plate each this week. One of these parties now bids for 1,000 plates. The bid counts for 3.
 
@@ -3021,7 +3026,7 @@ A group without earlier books starts the same way. Its first report has no compa
 |---|---|---|---|---|
 | [400](#400--what-a-resource-is-worth) | Five questions | The same, and "total wealth" kept apart | Shown only | Goods at market prices make a poor faction look rich |
 | [402] | Declare an order | One fixed order of six steps | Shown only | The same +29 cr is mostly price in one report and mostly quantity in the next |
-| [403] | Reachable demand | Who may set a price, how many pairs it takes, and for how many units | Forward | A friend's high bid keeps a stock from being written down |
+| [403] | Reachable demand | Who may set a price, how many pairs it takes, for how many units, and which place and moment count | Forward | A friend's high bid keeps a stock from being written down |
 | [403.1] | none | One way to share an amount over things with and without a price | Forward | 40 gravel take 40 of the 50 cr of a trip, and 10 crystals look cheap |
 | [404] | none | Two lowest prices for what is for sale: one returns its cost, one pays for the next unit | Shown only | A sale at 11 cr shows 0.96 cr of profit and cannot pay for the next unit at 12 cr |
 | [500](#500--statement-of-replacement-and-growth) | Verdicts in a table | The path to each verdict. A row for each operation and one for the group | Shown only | Two readers give "unknown" and "draws on capital" to the same plan |

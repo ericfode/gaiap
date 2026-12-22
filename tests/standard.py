@@ -2022,6 +2022,13 @@ class Examples(Text):
             fooled += line != counter
         self.assertGreater(fooled, 1000)
 
+    def test_403_two_places(self):
+        units, paid, here, far = 10, 10, 6, 2
+        self.assertEqual([units * price - paid for price in (here, far)], [50, 10])
+        self.has("403", f"A friend sells Lantern {units} water at Aurora for {paid} cr. Vega asks {here} cr there, and somebody asks {far} cr at the far Quarry. "
+                 f"The friend gave {units} × {here} − {paid} = {units * here - paid} cr. Beside the price of the Quarry it would look like {units} × {far} − {paid} = {units * far - paid} cr, "
+                 "but somebody would have to fetch that water.")
+
     def test_404_two_prices(self):
         cost, renewed, between = 960, 1200, 1100
         fee = lambda price: (2 * price * 4 + 100) // 200
