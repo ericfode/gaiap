@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use ledger::chart::{CHART, class, code};
 use wire::{J, R, s};
+use crate::above;
 use crate::audit::{Check, line_of, maybe, num, rows, sum, word};
 use crate::cash::ACTIVITIES;
 use crate::habit::WEEK;
@@ -17,7 +18,7 @@ const NAMES: [&str; 13] = ["id", "activity", "line", "account", "metric", "subje
 const WEAK: [&str; 4] = ["estimated", "asserted", "unexplained", "no-evidence"];
 
 pub fn run(doc: &J) -> R<Vec<Check>> {
-    Ok(vec![listed(doc)?, weak(doc)?, nested(doc)?, payers(doc)?, ages(doc)?, doubts(doc)?, small(doc)?, members(doc)?, goals(doc)?, prices(doc)?, friends(doc)?, owing::run(doc)?, unpriced(doc)?, columns(doc)?, told(doc)?, lists(doc)?, public(doc)?])
+    Ok(vec![listed(doc)?, weak(doc)?, nested(doc)?, payers(doc)?, ages(doc)?, doubts(doc)?, small(doc)?, members(doc)?, goals(doc)?, prices(doc)?, friends(doc)?, owing::run(doc)?, above::run(doc)?, unpriced(doc)?, columns(doc)?, told(doc)?, lists(doc)?, public(doc)?])
 }
 
 fn name(part: &str, row: &J) -> R<String> {
@@ -839,6 +840,11 @@ fn works<'a>(doc: &'a J, check: &mut Check, books: &mut BTreeMap<&'a str, Vec<Le
             most = most || sold.most;
         }
         if rows(row, "products")?.is_empty() { worth = None; }
+        let sale = !rows(row, "products")?.is_empty() && !rows(row, "products")?.iter().any(|product| product.at("use").is_ok_and(|word| word.same(&s("supply"))));
+        let met = match worth { None => 0, Some(0) => cost + written, Some(worth) => share(cost + written, brings, worth) };
+        let blind = if sale { Some(cost.min(cost + written - met).max(0)) } else { None };
+        check.same(&format!("{lot}:untestedCost"), yes(maybe(row, "untestedCost")? == blind), 1);
+        if blind.unwrap_or(0) > 0 { short.insert(["price-not-tested", "work-in-progress", "", "", lot], blind.unwrap_or(0)); }
         let loss = worth.map(|worth| {
             let less = (cost + written + aside + owed - worth).min(cost + written).max(0);
             (if worth == 0 { less } else { share(less, brings, worth) } - written - past).max(0)

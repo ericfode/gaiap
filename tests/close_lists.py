@@ -11,7 +11,7 @@ LISTS = {
     "gaps": ("203 303 306", "values jobs", ["what the way to another place costs"]),
     "evidence": ("201 202 205 206", "counts", ["records that disagree", "items at the edge of the period", "circles in one tick"]),
     "judgment": ("106 403 803", "values", ["the method behind each estimate"]),
-    "friends": ("102 317", "parties friends trust favors", []),
+    "friends": ("102 317", "parties friends trust dear favors", []),
     "open-items": ("302 308 310 318", "open ageing", ["what a thing is worth that others pledged"]),
     "exposure": ("310 313 316 507", "custody", ["dependence on rights and treaties"]),
     "equipment": ("307 314", "", ["repair bills", "upkeep that was needed and not delivered"]),

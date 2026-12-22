@@ -108,5 +108,9 @@ impl<'a> Basket<'a> {
 }
 
 impl Purchase<'_> {
-    pub fn favor(&self) -> i128 { (self.offers.price - share(self.paid, self.offers.units, self.units)).max(0) }
+    pub fn favor(&self) -> i128 { (self.offers.price - self.compared()).max(0) }
+
+    pub fn above(&self) -> i128 { (self.compared() - self.offers.price).max(0) + self.paid - self.compared() }
+
+    fn compared(&self) -> i128 { share(self.paid, self.offers.units, self.units) }
 }

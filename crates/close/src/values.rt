@@ -16,6 +16,7 @@ pub const SUPPLY: &str = "supply";
 pub const SALE: &str = "sale";
 pub const STOCK: &str = "stock";
 pub const PLANT: &str = "plant";
+pub const WORK: &str = "work-in-progress";
 
 pub struct Offer<'a> {
     pub quote: &'a Quote,

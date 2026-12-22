@@ -487,7 +487,8 @@ class Favoring(Tracing):
     def home(self, cell):
         if of(cell).element != "held":
             return cell
-        return cell.unit, "" if self.close.wide and not cell.lot else cell.place, cell.lot, of(cell).code == "held:service"
+        busy = of(cell).code if of(cell).code in ("held:service", "held:job") else ""
+        return cell.unit, "" if self.close.wide and not cell.lot else cell.place, cell.lot, busy
 
     def arrived(self, e, index, m):
         return collections.Counter(self.gifts.get((e.id, index), {}))

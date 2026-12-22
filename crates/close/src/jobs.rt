@@ -15,7 +15,7 @@ pub struct Job<'a> {
     pub purpose: Sym,
     pub cost: i128,
     pub late: i128,
-    written: i128,
+    pub written: i128,
     holds: i128,
     aside: i128,
     owed: i128,
@@ -137,6 +137,14 @@ impl<'a> Job<'a> {
         Some((if worth == 0 { short } else { share(short, brings, worth) } - self.written - self.late).max(0))
     }
 
+    pub fn untested_cost(&self) -> Option<i128> {
+        if self.products.is_empty() || self.products.iter().any(|product| product.usage == Some(SUPPLY)) { return None; }
+        let before = self.cost + self.written;
+        let brings: i128 = self.products.iter().map(|product| product.sold.brings).sum();
+        let met = match self.worth() { None => 0, Some(0) => before, Some(worth) => share(before, brings, worth) };
+        Some(self.cost.min(before - met).max(0))
+    }
+
     fn follow(&mut self, delta: i128, loss: bool) {
         let gone = if -delta >= self.holds { self.written } else { share(self.written, -delta, self.holds) };
         self.written = if loss { (self.written - delta).max(0) } else if delta < 0 { self.written - gone } else { self.written };
@@ -150,7 +158,7 @@ impl<'a> Job<'a> {
     fn show(&self, f: &Frame) -> J {
         let mut row = vec![("lot", maybe(f.j, self.lot)), ("place", maybe(f.j, self.place)), ("purpose", maybe(f.j, self.purpose)), ("cost", big(self.cost)), ("written", big(self.written)),
             ("pastAmount", big(self.late)), ("aside", big(self.aside)), ("toPay", big(self.owed)), ("products", J::Arr(self.products.iter().map(|product| product.show(f)).collect())), ("worth", number(self.worth())),
-            ("impairment", number(self.loss())), ("atMost", J::Bool(self.most()))];
+            ("untestedCost", number(self.untested_cost())), ("impairment", number(self.loss())), ("atMost", J::Bool(self.most()))];
         row.extend(self.trail.show(f));
         obj(row)
     }

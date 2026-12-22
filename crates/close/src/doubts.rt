@@ -5,6 +5,7 @@ use ledger::write::{big, clock, maybe};
 use wire::{J, obj, s};
 use crate::board::{Board, NOWHERE, Scene, plus};
 use crate::counts::Counts;
+use crate::dear::Dear;
 use crate::frame::{Frame, Stage, UNKNOWN, earning, ends, good, latest, natural};
 use crate::inputs;
 use crate::jobs::Job;
@@ -13,7 +14,7 @@ use crate::open::{Open, OURS, TIED, errands};
 use crate::things::{Takes, Things};
 use crate::trips::Trip;
 use crate::trust::Trust;
-use crate::values::{STOCK, Worth, dearest, share};
+use crate::values::{STOCK, WORK, Worth, dearest, share};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -30,6 +31,7 @@ pub enum Kind {
     Stranger,
     Owes,
     Paid,
+    Dear,
     Returned,
     Unpriced,
     Impaired,
@@ -38,7 +40,7 @@ pub enum Kind {
     Claimed,
 }
 
-pub const KINDS: [(Kind, &str, &str); 19] = [
+pub const KINDS: [(Kind, &str, &str); 20] = [
     (Kind::Receipt, "unidentified-receipt", "the receipt, or who paid and why"),
     (Kind::Payment, "unidentified-payment", "the receipt, or who was paid and why"),
     (Kind::Gone, "missing-goods", "a record that shows where the goods went"),
@@ -52,6 +54,7 @@ pub const KINDS: [(Kind, &str, &str); 19] = [
     (Kind::Stranger, "unknown-party", "the kind of this party, in the policy"),
     (Kind::Owes, "friend-owes", "the payment or the goods, by the cutoff"),
     (Kind::Paid, "friend-paid", "a record that it stays, or a close after the idle limit"),
+    (Kind::Dear, "dear-from-friend", "an independent price as high as what was paid, or a write-down"),
     (Kind::Returned, "round-trip", "the purchase booked as the return of the sale"),
     (Kind::Unpriced, "unpriced-cost", "what the goods cost"),
     (Kind::Impaired, "impairment-indicated", "a write-down, or a better price that can be reached"),
@@ -274,18 +277,29 @@ fn owner(scene: &Scene, purpose: &str) -> J {
     J::Null
 }
 
-pub fn gather(scene: &Scene, board: &mut Board, counts: &Counts, worths: &[Worth], works: &[Job], trips: &[Trip], opens: &[Open], trusts: &[Trust]) -> Vec<Doubt> {
+pub struct Findings<'a, 'b> {
+    pub counts: &'b Counts,
+    pub worths: &'b [Worth<'a>],
+    pub works: &'b [Job<'a>],
+    pub trips: &'b [Trip<'a>],
+    pub opens: &'b [Open],
+    pub trusts: &'b [Trust<'a>],
+    pub dears: &'b [Dear<'a>],
+}
+
+pub fn gather(scene: &Scene, board: &mut Board, found: &Findings) -> Vec<Doubt> {
     let mut out = Vec::new();
     unidentified(scene, board, &mut out);
-    uncounted(scene, board, counts, &mut out);
+    uncounted(scene, board, found.counts, &mut out);
     unsupported(scene, board, &mut out);
-    strangers(scene, board, trusts, &mut out);
-    friends(scene, board, trusts, &mut out);
-    returned(scene, board, trips, &mut out);
-    unpriced(scene, board, worths, &mut out);
-    impaired(scene, board, worths, works, &mut out);
-    untested(scene, board, worths, &mut out);
-    still(scene, board, opens, &mut out);
+    strangers(scene, board, found.trusts, &mut out);
+    friends(scene, board, found.trusts, &mut out);
+    dear(board, found.dears, &mut out);
+    returned(scene, board, found.trips, &mut out);
+    unpriced(scene, board, found.worths, &mut out);
+    impaired(scene, board, found.worths, found.works, &mut out);
+    untested(scene, board, found.worths, found.works, &mut out);
+    still(scene, board, found.opens, &mut out);
     claimed(scene, board, &mut out);
     for doubt in out.iter_mut() {
         doubt.cap(&board.things);
@@ -662,6 +676,22 @@ fn friends(scene: &Scene, board: &Board, trusts: &[Trust], out: &mut Vec<Doubt>)
     }
 }
 
+fn dear(board: &Board, dears: &[Dear], out: &mut Vec<Doubt>) {
+    let first = out.len();
+    for row in dears {
+        if row.open <= 0 { continue; }
+        let own = first + out[first..].iter().position(|doubt| doubt.party == row.party).unwrap_or(out.len() - first);
+        if own == out.len() {
+            out.push(Doubt::new(Kind::Dear, "cr", 0));
+            out[own].party = row.party;
+        }
+        out[own].amount += row.open;
+        out[own].touch(row.line, Some(row.open));
+        out[own].give(board.solvent, row.open, &board.things.spread(&row.cells, row.open));
+        out[own].entries.extend(&row.entries);
+    }
+}
+
 fn returned(scene: &Scene, board: &Board, trips: &[Trip], out: &mut Vec<Doubt>) {
     let f = scene.f;
     let again = |name: &str, amount: i128| if scene.now.habits.repeats(line(name)) { amount } else { 0 };
@@ -758,10 +788,10 @@ fn impaired(scene: &Scene, board: &Board, worths: &[Worth], works: &[Job], out: 
         Some(doubt)
     };
     for worth in worths { for pool in &worth.pools { out.extend(short(worth.item, pool.line, pool.loss().unwrap_or(0), [pool.place, pool.lot, NONE])); } }
-    for job in works { out.extend(short(job.item(), "work-in-progress", job.loss().unwrap_or(0), [job.place, job.lot, job.purpose])); }
+    for job in works { out.extend(short(job.item(), WORK, job.loss().unwrap_or(0), [job.place, job.lot, job.purpose])); }
 }
 
-fn untested(scene: &Scene, board: &Board, worths: &[Worth], out: &mut Vec<Doubt>) {
+fn untested(scene: &Scene, board: &Board, worths: &[Worth], works: &[Job], out: &mut Vec<Doubt>) {
     let named = |name: &str| scene.f.j.names.find(name).unwrap_or(NONE);
     for worth in worths {
         let first = out.len();
@@ -786,6 +816,15 @@ fn untested(scene: &Scene, board: &Board, worths: &[Worth], out: &mut Vec<Doubt>
             let amount = depot.untested_cost();
             open(line(STOCK), if depot.place.is_empty() { NONE } else { named(depot.place) }, NONE, amount, board.things.spread(&depot.cells, amount));
         }
+    }
+    for job in works {
+        let amount = job.untested_cost().unwrap_or(0);
+        if amount == 0 { continue; }
+        let mut doubt = Doubt::new(Kind::Untested, "cr", amount);
+        (doubt.item, doubt.place, doubt.lot, doubt.purpose) = (job.item().to_string(), job.place, job.lot, scene.f.text(job.purpose).to_string());
+        doubt.touch(line(WORK), Some(amount));
+        doubt.lose(board.solvent, amount, board.things.find(scene.f, line(WORK), Dims { item: named(job.item()), place: job.place, lot: job.lot, ..NO_DIMS }));
+        out.push(doubt);
     }
 }
 

@@ -46,7 +46,8 @@ NEEDS = {"unidentified-receipt": "the receipt, or who paid and why", "unidentifi
          "count-not-booked": "an entry for the difference between the count and the books", "no-clock": "the time it happened and the time it entered the books",
          "asserted": "a game record in place of the statement", "no-evidence": "a record for the entry", "suspected-repeat": "proof that these are two events and not one",
          "unknown-party": "the kind of this party, in the policy", "friend-owes": "the payment or the goods, by the cutoff",
-         "friend-paid": "a record that it stays, or a close after the idle limit", "round-trip": "the purchase booked as the return of the sale", "unpriced-cost": "what the goods cost",
+         "friend-paid": "a record that it stays, or a close after the idle limit", "dear-from-friend": "an independent price as high as what was paid, or a write-down",
+         "round-trip": "the purchase booked as the return of the sale", "unpriced-cost": "what the goods cost",
          "impairment-indicated": "a write-down, or a better price that can be reached", "price-not-tested": "an independent bid for what is for sale, or use within three periods",
          "sits-still": "outside evidence that it will come back, or a write-down",
          "claimed-result": "a record of the result"}
@@ -1086,11 +1087,13 @@ class Close:
             worth = sum((2 * p["sold-brings"] * p["units"] + p["sold-units"]) // (2 * p["sold-units"]) for p in products) if sure else None
             written = self.written_off(lot)
             short = max(0, min(cost + written, cost + written + aside + owed - worth)) if sure else None
+            covered = 0 if worth is None else share(cost + written, sum(p["sold-brings"] for p in products), worth) if worth else cost + written
+            blind = max(0, min(cost, cost + written - covered)) if products and all(self.usage(p["item"], p["place"]) != "supply" for p in products) else None
             late = sum(o.late for o in self.opens() if o.kind == "tied-up" and roles[o.cell] == "cost" and o.cell.lot == lot)
             loss = None if short is None else max(0, (share(short, sum(p["sold-brings"] for p in products), worth) if worth else short) - written - late)
             trail = [(e, abs(d)) for e in now.all for m in e.moves for c, d in ends(m) if roles[c] and c.lot == lot]
             out.append({"lot": lot, "place": stands.pop() if len(stands) == 1 else "", "purpose": purposes.get(lot, ""), "cost": cost, "written": written, "late": late, "aside": aside, "owed": owed, "products": products,
-                        "worth": worth, "loss": loss, "most": any(p["sold-most"] for p in products), "trail": trail})
+                        "worth": worth, "blind": blind, "loss": loss, "most": any(p["sold-most"] for p in products), "trail": trail})
         return out
 
     def written_off(self, lot):
@@ -1109,7 +1112,7 @@ class Close:
         ware = lambda p: {"item": p["item"], "place": word(p["place"]), "units": str(p["units"]), "use": self.usage(p["item"], p["place"]), "covered": str(p["sold-units"]),
                           **{k: str(p[f"sold-{k}"]) for k in ("charges", "travels", "brings")}}
         return [{"lot": word(j["lot"]), "place": word(j["place"]), "purpose": word(j["purpose"]), "cost": str(j["cost"]), "written": str(j["written"]), "pastAmount": str(j["late"]), "aside": str(j["aside"]), "toPay": str(j["owed"]),
-                 "products": [ware(p) for p in j["products"]], "worth": big(j["worth"]), "impairment": big(j["loss"]), "atMost": j["most"], **followed(j["trail"])} for j in self.works()]
+                 "products": [ware(p) for p in j["products"]], "worth": big(j["worth"]), "untestedCost": big(j["blind"]), "impairment": big(j["loss"]), "atMost": j["most"], **followed(j["trail"])} for j in self.works()]
 
     def values(self):
         def offer(q, *used):

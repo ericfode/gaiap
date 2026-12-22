@@ -159,7 +159,7 @@ pub const TOPICS: [Topic; 16] = [
     Topic { name: "gaps", rules: &["203", "303", "306"], sections: &["values", "jobs"], unkept: &["what the way to another place costs"] },
     Topic { name: "evidence", rules: &["201", "202", "205", "206"], sections: &["counts"], unkept: &["records that disagree", "items at the edge of the period", "circles in one tick"] },
     Topic { name: "judgment", rules: &["106", "403", "803"], sections: &["values"], unkept: &["the method behind each estimate"] },
-    Topic { name: "friends", rules: &["102", "317"], sections: &["parties", "friends", "trust", "favors"], unkept: &[] },
+    Topic { name: "friends", rules: &["102", "317"], sections: &["parties", "friends", "trust", "dear", "favors"], unkept: &[] },
     Topic { name: "open-items", rules: &["302", "308", "310", "318"], sections: &["open", "ageing"], unkept: &["what a thing is worth that others pledged"] },
     Topic { name: "exposure", rules: &["310", "313", "316", "507"], sections: &["custody"], unkept: &["dependence on rights and treaties"] },
     Topic { name: "equipment", rules: &["307", "314"], sections: &[], unkept: &["repair bills", "upkeep that was needed and not delivered"] },

@@ -1,5 +1,6 @@
 #![dialect(Rust)]
 
+mod above;
 mod audit;
 mod board;
 mod books;
@@ -8,6 +9,7 @@ mod cash;
 mod compare;
 mod counts;
 mod cuts;
+mod dear;
 mod digest;
 mod doubts;
 mod equity;

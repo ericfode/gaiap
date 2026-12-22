@@ -531,7 +531,7 @@ class Story(Maker):
         way, purse = r.choice(("in:bought", "in:made")), end("asset:cash", place="treasury")
         asset = {"lot": lot if r.random() < 0.85 else None, "place": place, "item": key, "paid": paid, "lost": 0, "actor": r.choice(ACTORS)}
         self.assets.append(asset)
-        self.put("equip", [move(paid, "cr", purse, end("asset:plant")), move(1, f"item:{key}", end(way), end("held:service"))], at={k: asset[k] for k in ("lot", "place", "item", "actor")})
+        self.put("equip", [move(paid, "cr", purse, end("asset:plant")), move(1, f"item:{key}", end(way), end("held:service"))], at={**{k: asset[k] for k in ("lot", "place", "item", "actor")}, "party": r.choice(self.crowd) if way == "in:bought" else None})
 
     def parts_with(self, asset):
         r, at, whole = self.r, {k: asset[k] for k in ("lot", "place", "item", "actor")}, asset["paid"]

@@ -58,8 +58,8 @@
         "unpriced-within-stock", "lowest-is-lowest", "what-came-in-ended-or-is-held", "verdicts-match-statement", "own-dealings-eliminated",
         "listed-entries-match-counts", "weak-parts-equal-their-notes", "parts-add-up-to-their-parents", "payers-equal-detail", "ages-fit-the-period",
         "doubts-explain-verdicts", "small-doubts-turn-nothing", "members-equal-lines", "outcomes-face-their-goals", "prices-face-the-stock", "friends-face-the-price",
-        "trust-faces-the-books", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes", "public-totals-equal-lines",
-        "prior-report-comes-out-again"
+        "trust-faces-the-books", "dear-things-face-their-cost", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes",
+        "public-totals-equal-lines", "prior-report-comes-out-again"
       ]
     },
     "period": {
@@ -725,7 +725,7 @@
     "job": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["lot", "place", "purpose", "cost", "written", "pastAmount", "aside", "toPay", "products", "worth", "impairment", "atMost", "count", "entries"],
+      "required": ["lot", "place", "purpose", "cost", "written", "pastAmount", "aside", "toPay", "products", "worth", "untestedCost", "impairment", "atMost", "count", "entries"],
       "properties": {
         "lot": {"$ref": "#/$defs/name-or-none"},
         "place": {"$ref": "#/$defs/name-or-none"},
@@ -737,6 +737,7 @@
         "toPay": {"$ref": "#/$defs/signed"},
         "products": {"type": "array", "items": {"$ref": "#/$defs/product"}},
         "worth": {"$ref": "#/$defs/count-or-none"},
+        "untestedCost": {"$ref": "#/$defs/count-or-none"},
         "impairment": {"$ref": "#/$defs/count-or-none"},
         "atMost": {"$ref": "#/$defs/flag"},
         "count": {"$ref": "#/$defs/count"},
@@ -917,6 +918,23 @@
           "line": {"enum": ["stock", "plant", "fuel", "supplies", "upkeep", "labor", "fees", "freight", "insurance", "finance-cost", "other-costs"]},
           "above": {"type": "null"}
         }
+      }
+    },
+    "dear": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["party", "line", "item", "place", "lot", "above", "written", "open", "count", "entries"],
+      "properties": {
+        "party": {"$ref": "#/$defs/name"},
+        "line": {"enum": ["stock", "work-in-progress", "plant"]},
+        "item": {"$ref": "#/$defs/name-or-none"},
+        "place": {"$ref": "#/$defs/name-or-none"},
+        "lot": {"$ref": "#/$defs/name-or-none"},
+        "above": {"$ref": "#/$defs/count"},
+        "written": {"$ref": "#/$defs/signed"},
+        "open": {"$ref": "#/$defs/count"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/entries"}
       }
     },
     "trust": {
@@ -1248,8 +1266,8 @@
         "kind": {
           "enum": [
             "unidentified-receipt", "unidentified-payment", "missing-goods", "uncounted", "stale-count", "count-not-booked", "no-clock", "asserted", "no-evidence",
-            "suspected-repeat", "unknown-party", "friend-owes", "friend-paid", "round-trip", "unpriced-cost", "impairment-indicated", "price-not-tested", "sits-still",
-            "claimed-result"
+            "suspected-repeat", "unknown-party", "friend-owes", "friend-paid", "dear-from-friend", "round-trip", "unpriced-cost", "impairment-indicated",
+            "price-not-tested", "sits-still", "claimed-result"
           ]
         },
         "unit": {"$ref": "#/$defs/name"},
@@ -1345,8 +1363,8 @@
             "properties": {
               "section": {
                 "enum": [
-                  "ageing", "counts", "custody", "favors", "friends", "hours", "instruments", "jobs", "liquidity", "members", "open", "outcomes", "parties", "purposes",
-                  "resources", "rules", "trust", "values"
+                  "ageing", "counts", "custody", "dear", "favors", "friends", "hours", "instruments", "jobs", "liquidity", "members", "open", "outcomes", "parties",
+                  "purposes", "resources", "rules", "trust", "values"
                 ]
               },
               "rows": {"$ref": "#/$defs/count"}
@@ -2386,8 +2404,8 @@
       "additionalProperties": false,
       "required": [
         "format", "entity", "source", "epoch", "status", "reasons", "period", "prior", "rules", "position", "performance", "result", "cash", "liquidity", "funds",
-        "equity", "resources", "custody", "values", "rates", "jobs", "replacement", "outcomes", "purposes", "places", "parties", "friends", "trust", "favors", "members",
-        "effort", "hours", "instruments", "open", "ageing", "counts", "public", "verdicts", "doubts", "things", "lists", "notes", "trial", "checks"
+        "equity", "resources", "custody", "values", "rates", "jobs", "replacement", "outcomes", "purposes", "places", "parties", "friends", "trust", "dear", "favors",
+        "members", "effort", "hours", "instruments", "open", "ageing", "counts", "public", "verdicts", "doubts", "things", "lists", "notes", "trial", "checks"
       ],
       "properties": {
         "format": {"const": "gaiap-statement/1"},
@@ -2418,6 +2436,7 @@
         "parties": {"type": "array", "items": {"$ref": "#/$defs/party"}},
         "friends": {"type": "array", "items": {"$ref": "#/$defs/friend"}},
         "trust": {"type": "array", "items": {"$ref": "#/$defs/trust"}},
+        "dear": {"type": "array", "items": {"$ref": "#/$defs/dear"}},
         "favors": {"type": "array", "items": {"$ref": "#/$defs/favor"}},
         "members": {"type": "array", "items": {"$ref": "#/$defs/member"}},
         "effort": {"type": "array", "items": {"$ref": "#/$defs/effort"}},

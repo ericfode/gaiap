@@ -63,6 +63,8 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Vec<Depot<'a>
 impl Depot<'_> {
     pub fn untested(&self) -> i128 { (self.units - self.used.max(0)).max(0) }
 
+    pub fn needed(&self, amount: i128) -> i128 { share(amount, self.units - self.untested(), self.units) }
+
     pub fn untested_cost(&self) -> i128 {
         let rest = self.untested();
         if rest == 0 { 0 } else { self.cost - share(self.cost, self.units - rest, self.units) }

@@ -46,7 +46,7 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, purchases: &[Purchase<'a>]) -> Vec<
     out.into_values().filter(|favor| favor.amount != 0 || !favor.unpriced.is_empty()).collect()
 }
 
-fn spread<'a>(gifts: &mut Gifts<'a>, bill: &Purchase<'a>, name: &'a str, amount: i128) {
+pub fn spread<'a>(gifts: &mut Gifts<'a>, bill: &Purchase<'a>, name: &'a str, amount: i128) {
     if amount == 0 { return; }
     let all: i128 = bill.arrivals.iter().map(|arrival| arrival.2).sum();
     let (mut units, mut told) = (0, 0);

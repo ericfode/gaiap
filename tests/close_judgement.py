@@ -5,6 +5,7 @@ import functools
 import itertools
 
 from close_deals import Deals
+from close_dear import Dearly
 from close_lists import Lists, about
 from close_trust import Trusting
 from close_reference import (ACTS, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, Close, big, earning, ends, first, good, head, is_cash, is_contract, is_open, line_at, natural, of, netted, pair, real,
@@ -17,7 +18,7 @@ ASKS = {"earned": "Did the period add to net assets?", "repeats": "Would it with
         "pays:place": "Does this place bring back what it uses?", "reached": "Is the goal reached?", "in-stock": "Is any of this supply left?"}
 ORDER = tuple(NEEDS)
 AFTER = ("asset-lost", "loan-repaid", "came-back", "went-back", "counted-otherwise", "other")
-SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "rates", "jobs", "outcomes", "purposes", "places", "parties", "friends", "trust", "favors", "members", "effort", "hours",
+SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "rates", "jobs", "outcomes", "purposes", "places", "parties", "friends", "trust", "dear", "favors", "members", "effort", "hours",
             "instruments", "open", "ageing", "counts", "public")
 TRADES = {"in:bought": "bought", "out:sold": "sold", "in:given": "received", "out:given": "given"}
 SOFT = {"estimated": "the method behind the estimate", "asserted": "a game record in place of the statement", "unexplained": "the cause", "no-evidence": "a record for each entry"}
@@ -27,7 +28,7 @@ IDENTITIES = ("every-entry-balances", "every-move-counted-once", "books-stay-apa
               "open-items-equal-unidentified", "opening-equals-prior-closing", "corrections-explain-the-prior", "contracts-equal-lines", "custody-rolls-forward",
               "effort-sums-to-zero", "counts-face-the-books", "lowest-is-lowest", "what-came-in-ended-or-is-held", "verdicts-match-statement", "listed-entries-match-counts", "weak-parts-equal-their-notes",
               "parts-add-up-to-their-parents", "payers-equal-detail", "ages-fit-the-period", "doubts-explain-verdicts", "small-doubts-turn-nothing", "members-equal-lines",
-              "outcomes-face-their-goals", "prices-face-the-stock", "friends-face-the-price", "trust-faces-the-books", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes", "public-totals-equal-lines")
+              "outcomes-face-their-goals", "prices-face-the-stock", "friends-face-the-price", "trust-faces-the-books", "dear-things-face-their-cost", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes", "public-totals-equal-lines")
 
 
 def plus(a, b):
@@ -99,7 +100,7 @@ class Doubt:
         self.entries = sorted({e.id: e for e in [*self.entries, *entries]}.values(), key=lambda e: e.key())
 
 
-class Judged(Lists, Trusting, Deals, Close):
+class Judged(Lists, Dearly, Trusting, Deals, Close):
     def __init__(self, journal, policy):
         super().__init__(journal, policy)
         self.board = self.build_board()
@@ -209,7 +210,7 @@ class Judged(Lists, Trusting, Deals, Close):
         return [e for i, e in enumerate(seen) if any(set(e.evidence) & set(x.evidence) and shape(e) == shape(x) for x in seen[:i])]
 
     def gather(self):
-        out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(), *self.stranger_doubts(), *self.friend_doubts(), *self.trip_doubts(), *self.unpriced_doubts(), *self.price_doubts(), *self.untested_doubts(),
+        out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(), *self.stranger_doubts(), *self.friend_doubts(), *self.dear_doubts(), *self.trip_doubts(), *self.unpriced_doubts(), *self.price_doubts(), *self.untested_doubts(),
                *self.still_doubts(), *self.claim_doubts()]
         for d in out:
             for v, takes in d.takes.items():
@@ -427,6 +428,16 @@ class Judged(Lists, Trusting, Deals, Close):
                 out.append(d)
         return out
 
+    def dear_doubts(self):
+        out = {}
+        for row in (row for row in self.dears() if row["open"]):
+            d = out.setdefault(row["party"], Doubt("dear-from-friend", "cr", 0, party=row["party"]))
+            d.amount += row["open"]
+            d.touch(line_at(row["thing"][0]), row["open"])
+            self.give(d, "solvent", row["open"], self.in_things(row["cells"], row["open"]))
+            d.saw(*(e for e, _ in row["trail"]))
+        return list(out.values())
+
     def trip_doubts(self):
         groups = {}
         for t in self.trips():
@@ -525,6 +536,10 @@ class Judged(Lists, Trusting, Deals, Close):
                 d.amount += amount
                 d.touch(line_at(line), amount)
                 self.give(d, "solvent", amount, takes)
+        for j in (j for j in self.works() if j["blind"]):
+            d = out["job", j["lot"]] = Doubt("price-not-tested", "cr", j["blind"], item=j["products"][0]["item"] if len(j["products"]) == 1 else "", place=j["place"], lot=j["lot"], purpose=j["purpose"])
+            d.touch(line_at("work-in-progress"), j["blind"])
+            d.lose(["solvent"], self.thing("work-in-progress", d.about["item"], j["place"], j["lot"], ""), j["blind"])
         return list(out.values())
 
     def still_doubts(self):

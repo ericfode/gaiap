@@ -22,8 +22,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CASES = ROOT / "examples" / "close"
 KEYS = {
     "position": ("line",), "performance": ("line",), "cash": ("activity", "line"), "equity": ("line",), "funds": ("fund", "place", "lot"),
-    "resources": ("item", "place"), "custody": ("item", "place", "lot", "party"), "values": ("item",), "pools": ("place", "lot"), "rates": ("place",), "jobs": ("lot",), "products": ("item",), "outcomes": ("purpose", "metric"),
-    "purposes": ("id",), "places": ("id",), "parties": ("id",), "friends": ("kind", "party", "line", "item", "way", "place", "purpose"), "trust": ("party",), "favors": ("way", "item", "place", "purpose", "toFriend"), "effort": ("line", "unit"), "instruments": ("unit",),
+    "resources": ("item", "place"), "custody": ("item", "place", "lot", "party"), "values": ("item",), "pools": ("place", "lot", "line"), "rates": ("place",), "jobs": ("lot",), "products": ("item",), "outcomes": ("purpose", "metric"),
+    "purposes": ("id",), "places": ("id",), "parties": ("id",), "friends": ("kind", "party", "line", "item", "way", "place", "purpose"), "trust": ("party",), "dear": ("party", "line", "item", "place", "lot"), "favors": ("way", "item", "place", "purpose", "toFriend"), "effort": ("line", "unit"), "instruments": ("unit",),
     "open": ("kind", "line", "lot", "party"), "ageing": ("kind", "line", "unit"), "counts": ("unit", "place", "lot", "kept"), "public": ("metric", "subject"),
     "verdicts": ("id",), "doubts": ("kind", "place", "item", "purpose", "party", "lot", "earlier"), "things": ("id",), "shifts": ("verdict",), "takes": ("thing",), "hours": ("pilot",), "notes": ("kind", "side", "line", "subject"), "trial": ("account", "unit"),
     "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "parts": ("part",), "sales": ("item",), "margin": ("item",), "stock": ("item",),
