@@ -2313,6 +2313,21 @@ class Unknown(Case):
             with self.subTest(word_is_enough=name):
                 self.assertEqual(sums([START, own, *before], [START, own, *before, event("x", kind, 5, data, where, evidence=False)], wanted), wanted)
 
+    def test_what_is_there_when_the_books_begin_needs_no_record_of_its_own(self):
+        at = {"place": "aurora", "party": "vega"}
+        start = event("start", "open", 5, {"balances": [{"as": "cash", "place": "treasury", "amount": "900"}, {"as": "right", "lot": "berth-1", "amount": "60"}]}, evidence=False)
+        theirs = lambda time: event("c", "begin", time, {"as": "custody", "goods": [goods("glass", 6)]}, {"lot": "crate-1", **at}, evidence=False)
+        berth = lambda time: event("r", "begin", time, {"as": "right", "life": {"in": "days", "units": "30"}}, {"lot": "berth-1", **at}, evidence=False)
+        books = self.book([start, theirs(5), berth(5)])
+        self.expect(books, {"cr equity:opening": -960, "cr asset:cash treasury": 900, "cr asset:right berth-1 vega": 60})
+        self.expect(books, {"item:glass custody:owner aurora crate-1 vega": -6, "item:glass held:custody aurora crate-1 vega": 6})
+        self.assertEqual({move["basis"] for entry in books for move in entry["moves"] if move["unit"] in ("cr", "item:glass")}, {"asserted"})
+        older = event("o", "spend", 2, {"by": [{**CASH, "amount": "9"}], "into": [{"as": "fee"}]}, known=9)
+        others, right = "c: Only a record shows that goods belong to others.", "r: Only a record shows that a right lasts."
+        robbed = event("x", "lose", 5, {"cause": "theft", "cash": [{"place": "treasury", "amount": "90"}]}, evidence=False)
+        for rows, why in (([start, theirs(6)], others), ([start, berth(6)], right), ([start, theirs(5), older], others), ([start, berth(5), older], right), ([start, robbed], "x: Only a record shows a loss.")):
+            self.refuse(rows, why)
+
     def test_a_line_that_was_given_up_too_early_is_explained_after_all(self):
         at, till = {"place": "aurora"}, {"as": "gap", "of": "down", "place": "treasury"}
         bought = event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "plant": [{"lot": "ship-1", "item": "hauler", "amount": "9000"}], "by": [CASH]}, at)

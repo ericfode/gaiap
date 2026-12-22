@@ -78,6 +78,7 @@ impl<'a> Fold<'a> {
                 None => { timeless.insert(self.books.j.text(e.root).to_string(), chain); }
             }
         }
+        self.books.dawn = self.times.keys().next().copied();
         let known = self.rewind(since);
         let first = self.applied.len();
         let times: Vec<u64> = self.times.range(since..).map(|(time, _)| *time).collect();

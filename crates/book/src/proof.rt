@@ -12,6 +12,7 @@ const DUTY: &str = "Only a record ends a duty. Name a receipt in evidence";
 
 pub fn shown(b: &Books, e: &Event) -> R<()> {
     let (proven, says) = (e.deed.proven, SAID.contains(&KINDS[e.kind].name));
+    if KINDS[e.kind].name == "begin" && e.effective == b.dawn { return Ok(()); }
     let bare = b.steps.iter().filter(|step| says && (!proven || step.basis == Basis::Asserted)).find_map(|step| moved(b, step));
     match bare.or_else(|| if proven { None } else { told(b, e) }) { Some(why) => Err(why.to_string()), None => Ok(()) }
 }

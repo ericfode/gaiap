@@ -907,6 +907,8 @@ An event without `evidence`, or with `"basis":"asserted"`, is somebody's word. M
 | A right lasts, and nobody can end it | Its price is a cost | [`spend`](#spend) | [313](../STANDARD.md) |
 | Finished work was for another purpose | It keeps the first one | Nothing | [1001](../STANDARD.md) |
 
+Goods of others and rights that are there at the moment when the books begin need no record of their own. They are part of the opening, and a report judges it as a whole ([805](../STANDARD.md)).
+
 ## Late, wrong and doubtful
 
 | Situation | Write | The journal gets |

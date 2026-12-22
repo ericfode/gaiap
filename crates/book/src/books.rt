@@ -197,6 +197,7 @@ pub struct Books {
     pub looped: bool,
     pub late: bool,
     pub proven: bool,
+    pub dawn: Option<u64>,
     pub moving: bool,
     pub steps: Vec<Step>,
     pub saved: Vec<Old>,
@@ -308,7 +309,7 @@ impl Books {
         let cr = j.names.intern("cr");
         let Rules { scope, idle, prices, folk } = rules;
         Books {
-            j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, late: false, proven: true, moving: false, steps: Vec::new(), saved: Vec::new(), cr,
+            j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, late: false, proven: true, dawn: None, moving: false, steps: Vec::new(), saved: Vec::new(), cr,
             watched: BTreeSet::new(), folk, stirred: BTreeSet::new(), full: None, idle, prices, times, asked, moved: BTreeMap::new(), trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(),
             deals: BTreeMap::new(), gifts: BTreeMap::new(), loans: BTreeMap::new(), tolls: BTreeMap::new(), served: BTreeMap::new(),
             sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(), pledges: BTreeMap::new(),
