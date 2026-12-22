@@ -260,6 +260,12 @@ class Rules(Case):
         self.assertEqual({(row["key"].split(",")[1], end["name"]): int(end["amount"]) for row in page["origins"]["rows"] for end in row["ends"]["rows"]},
             {("paid", "stock"): 30, ("paid", "work-in-progress"): 70, ("opening", "stock"): 60, ("opening", "work-in-progress"): 140})
 
+    def test_a_craft_waits_for_the_parts_that_another_makes_in_the_same_entry(self):
+        page = self.flows(books((1, "purpose=smelt place=foundry", *bought("ore", 10, 100)), (2, "purpose=smelt place=foundry", "item:bar 5 held:free > out:spent", "item:plate 1 in:made > held:free", "item:ore 10 held:free > out:spent", "item:bar 5 in:made > held:free",
+            "cr 100 asset:stock item=bar > asset:stock item=plate", "cr 100 asset:stock item=ore > asset:stock item=bar")), policy("smelt"))
+        self.assertEqual(self.went(page, "item:bar"), {("made", "stock", None, "smelt"): 5, ("stock", "made-into", None, "smelt"): 5})
+        self.assertEqual([(row["item"], row["units"], row["cost"]) for row in page["stock"]["rows"]], [("plate", "1", "100")])
+
     def test_goods_that_make_more_of_themselves_are_used_before_the_new_ones_are_there(self):
         for tank, work in ("", ""), (" lot=tank-1", " lot=job-1"):
             page = self.flows(books((1, "purpose=mine place=foundry", *(line + tank for line in bought("fuel", 10, 100))),
@@ -377,6 +383,10 @@ class Rules(Case):
         [origin] = [row for row in page["origins"]["rows"] if row["key"] == "cr,bought,ore,aurora,a,"]
         self.assertEqual((origin["opening"], origin["added"], ends(origin["ends"]["rows"])), ("60", "0", {("used", "supplies", "b", None): 50, ("sold", "cost-of-sales", "a", None): -40, ("held", "stock", "a", "aurora"): 50}))
         self.assertEqual((int(self.job(page, "a")["result"]), int(self.job(page, "b")["result"])), (-50, -50))
+
+    def test_a_trip_that_ended_when_the_period_began_belongs_to_the_one_before(self):
+        made = books((1, "purpose=a lot=run-1", *begun("run-1"), f"cr 10 {CASH} > asset:wip:fuel"), (3, "purpose=a lot=run-1", "cr 10 asset:wip:fuel > expense:fuel", *done("run-1")))
+        self.assertEqual([[row["id"] for row in self.flows(made, policy("a", start=start))["lots"]["rows"]] for start in (2, 3)], [["run-1"], []])
 
     def test_a_refund_is_less_cost_and_a_bill_without_a_job_stays_apart(self):
         page = self.flows(books((0, "", OPEN), (1, "purpose=a", paid(20, "fee"), paid(30, "fee")), (2, "purpose=a", f"cr 20 expense:fee > {CASH}"), (3, "", paid(90, "upkeep")), (4, "", paid(30, "tax purpose=a"), paid(60, "tax purpose=b"))), policy("a", "b"))
@@ -557,6 +567,8 @@ class Findings(Case):
         due = lambda hour: (1, "party=vega", f"clock {hour * HOUR} memo:contra lot=bill-1 > memo:due lot=bill-1")
         self.assertEqual([len(self.found(bill, due(hour), stop=25, idle=24)) for hour in (25, 26)], [1, 0])
         self.assertEqual([row[:2] for row in self.found(bill, due(5), (6, "party=vega", f"cr 30 asset:receivable lot=bill-1 > {CASH}"), stop=9)], [("old-claim", 50)])
+        again = (5, "party=vega", f"cr 80 asset:receivable lot=bill-1 > {CASH}"), (6, "purpose=b party=kestrel", "cr 50 revenue:service > asset:receivable lot=bill-1")
+        self.assertEqual(self.found(bill, *again, stop=30, idle=24), [("old-claim", 50, "cr", 6, "job=b party=kestrel", ["bill-1"], ["e3"])])
 
     def test_a_trip_is_late_after_a_week_or_twice_the_longest(self):
         trip = lambda name, hour: (hour, f"purpose=a lot={name}", *begun(name), f"cr 10 {CASH} > asset:wip:fuel place=aurora")
@@ -566,16 +578,27 @@ class Findings(Case):
         self.assertEqual([[row[5] for row in self.found(*sorted(before), trip("run-9", 10), stop=stop)] for stop in (16, 14)], [[["run-9"]], []])
         self.assertEqual(self.found(*sorted(before[:4]), trip("run-9", 10), stop=99), [])
 
+    def trip(self, name, price, *more):
+        at, ore = f"purpose=a lot={name}", "asset:stock item=ore lot=-"
+        return ((5, f"{at} place=quarry", *begun(name), f"cr 50 {CASH} > asset:wip:fuel", "item:ore 10 in:mined > held:free lot=-", f"cr 50 asset:wip:fuel > {ore}"),
+            (6, at, f"cr 50 {ore} place=quarry > {ore} place=aurora", "item:ore 10 held:free lot=- place=quarry > held:free lot=- place=aurora"),
+            (7, f"{at} place=aurora", f"cr {price} revenue:goods item=ore > {CASH}", f"cr 50 {ore} > expense:goods item=ore", "item:ore 10 held:free lot=- > out:sold", *more, *done(name)))
+
     def test_a_route_loses_without_its_accidents(self):
-        def trip(name, price, *more):
-            at, ore = f"purpose=a lot={name}", "asset:stock item=ore lot=-"
-            return ((5, f"{at} place=quarry", *begun(name), f"cr 50 {CASH} > asset:wip:fuel", "item:ore 10 in:mined > held:free lot=-", f"cr 50 asset:wip:fuel > {ore}"),
-                (6, at, f"cr 50 {ore} place=quarry > {ore} place=aurora", "item:ore 10 held:free lot=- place=quarry > held:free lot=- place=aurora"),
-                (7, f"{at} place=aurora", f"cr {price} revenue:goods item=ore > {CASH}", f"cr 50 {ore} > expense:goods item=ore", "item:ore 10 held:free lot=- > out:sold", *more, *done(name)))
+        trip = self.trip
         self.assertEqual(self.found(*trip("run-1", 30), *trip("run-2", 45)), [("losing-route", 25, "cr", 5, "what=quarry > aurora job=a", ["run-1", "run-2"], ["e1", "e4"])])
         used = (7, "purpose=a lot=run-1 place=aurora", "cr 50 asset:stock item=ore lot=- > expense:supplies", "item:ore 10 held:free lot=- > out:used", *done("run-1"))
         self.assertEqual(self.found(*trip("run-1", 30)[:2], used), [])
         self.assertEqual(self.found(*trip("run-1", 60, paid(30, "loss:pirates"))), [("loss", 30, "cr", 7, "what=pirates job=a", [], ["e3"])])
+
+    def test_a_question_names_the_eight_largest_and_each_entry_once(self):
+        nine, behind = range(1, 10), lambda *rows, **words: [(row[0], *row[5:]) for row in self.found(*rows, **words)]
+        runs, last = [f"run-{at}" for at in nine[1:]], [f"e{at}" for at in nine[1:]]
+        self.assertEqual(behind(*((at, "purpose=a", f"cr {10 * at} {CASH} > equity:unidentified") for at in nine)), [("unexplained", [], last)])
+        self.assertEqual(behind(*((at, f"purpose=a lot=run-{at}", *begun(f"run-{at}"), f"cr {10 * at} {CASH} > asset:wip:fuel") for at in nine), idle=24), [("unfinished-job", runs, last)])
+        self.assertEqual(behind(*(row for at in nine for row in self.trip(f"run-{at}", 50 - at))), [("losing-route", runs, [f"e{at}" for at in range(4, 26, 3)])])
+        self.assertEqual(behind(*((0, "purpose=a place=aurora", *ship(f"ship:{at}", 10 * at)) for at in nine)), [("idle-ship", [f"ship:{at}" for at in nine[1:]], last)])
+        self.assertEqual(behind((0, "purpose=a place=aurora", *ship("ship:1", 100), *ship("ship:3", 100)), (0, "purpose=a place=aurora", *ship("ship:2", 100))), [("idle-ship", ["ship:1", "ship:2", "ship:3"], ["e1", "e2"])])
 
     def test_only_what_is_spent_needs_a_purpose(self):
         self.assertEqual(self.found((1, "", paid(90, "fee")), (2, "", f"ms {HOUR} time:available > time:work"), (3, "", f"cr 40 {CASH} > equity:distributed"), (4, "", f"cr 30 {CASH} > asset:lent lot=loan-1", f"clock {900 * HOUR} memo:contra lot=loan-1 > memo:due lot=loan-1"),
