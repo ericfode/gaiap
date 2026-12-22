@@ -2618,7 +2618,7 @@ class Examples(Text):
                  f"That is less than {exact(shown)}, so the first round leaves both out, and 50 − 100 = {up(both // 100)} cr. "
                  f"Whoever adds up what each half changes gets {exact(shown)} − 2 × {exact(shown - one)} = +{exact(shown - 2 * (shown - one))} cr, and calls it certain.",
                  "Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows.",
-                 "Do it twice: start from the books with every open entry in them, and from the books with none. An entry without a time stands at the start then.",
+                 "Do it twice: start from the books with every open entry in them, one without a time at the start, and from the books with none.",
                  "Every answer on the way counts, also those with a single item turned. Never add up what each of them changes. The best end is found the same way.")
         self.drawn('T["Turn at once every item<br/>whose other end alone<br/>makes the answer worse"]', "W -- yes --> T", "W -- no --> E")
 

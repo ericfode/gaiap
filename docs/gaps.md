@@ -19,7 +19,7 @@ flowchart LR
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 46 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 17 |
-| open | Nobody can settle it with what is known | 8 |
+| open | Nobody can settle it with what is known | 9 |
 
 In each table below, rows that still need something come first. The settled ones stand in the fold.
 
@@ -595,6 +595,7 @@ Every command of the public API description of 21 December 2026 was held against
 | O06 | Are 7 days, one day and 1 % the right limits? | Everybody | They are judgment. Real books should tune them | [318], [206], [805] | open |
 | O07 | Sharing by units treats a crate of ore like a crate of gas | Reader of a margin | Used only when nothing has a price, or for what the known prices leave. Volume or time may be better | [403.1] | open |
 | O08 | Was a receipt for the purpose that it names? | Leader | Only the pilot knows. A loss follows the thing, a trip its lot, and what names nothing is tested. Another name on the receipt of a fee stays possible | [1001], [607] | open |
+| O09 | Do the rounds find every end? | Verifier | Measured, not proven. With up to five open entries in a week they found all 5,828 ends that every combination finds. With up to three entries without a time they found 5,947 of 6,000, and the largest miss was 13.44 cr | [805] | open |
 
 ## Where the text and the programs differ
 
