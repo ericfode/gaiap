@@ -521,7 +521,7 @@ class Pages(unittest.TestCase):
 class Factions(unittest.TestCase):
     def test_jobs_hands_usual_and_levers_are_the_same_twice(self):
         noticed = dict.fromkeys(("cost", "books", "lost", "craft"), 0)
-        for seed in range(120):
+        for seed in (*range(120), 6412, 47897):
             with self.subTest(seed=seed):
                 world = World(seed)
                 own = page(booked(f"random/{seed}", world.events, world.policy()))

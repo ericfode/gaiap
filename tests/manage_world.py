@@ -124,8 +124,7 @@ class World:
             if sells:
                 own.lost_goods[item] += units
                 self.used[item, "foundry"][job] -= units
-            own.books -= cost + price + load
-            own.kept += load
+            own.books, own.kept = own.books - cost - price - load, own.kept + load
             self.tell(f"{trip}-end", home, "close", {"into": [line("kind")]}, **at)
         elif sells and not price:
             self.put(job, item, place, units, load + cost)
@@ -280,8 +279,7 @@ class World:
             way("make-plate", ("plate", "foundry", 1), [("ore", "foundry", 2)], few(20, 150), None, 0)
         for place in ("aurora", "borealis"):
             if self.coin(0.8):
-                hours = few(4, 24)
-                units = 2 * few(3, 20)
+                hours, units = few(4, 24), 2 * few(3, 20)
                 way(f"carry-to-{place}", ("plate", place, units), [("plate", "foundry", units), ("fuel", "foundry", hours)], 0, roll.choice(sorted(PRICES)), hours)
         if self.coin():
             way("carry-relics", ("relic", "aurora", units := few(5, 40)), [("relic", "borealis", units), ("fuel", "foundry", hours := few(4, 24))], 0, roll.choice(sorted(PRICES)), hours)
