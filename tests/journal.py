@@ -15,21 +15,28 @@ DIMS = ["place", "item", "lot", "purpose", "actor", "party"]
 TAKES = {
     "cr": {
         "asset:cash": ["place"], "asset:receivable": ["lot", "party"], "asset:stock": ["place", "item", "lot"],
-        "liability:payable": ["lot", "party"], "equity:opening": ["party"], "equity:unidentified": ["place", "item", "lot"],
+        "liability:payable": ["lot", "party"], "equity:opening": ["party"], "equity:unidentified:found": ["place", "item", "lot"],
+        "equity:unidentified:missing": ["place", "item", "lot"],
         "revenue:goods": DIMS, "expense:goods": DIMS, "expense:fee": DIMS,
     },
     "item:water": {
         "held:free": ["place", "lot"], "in:opening": ["place"], "in:bought": ["place", "lot", "purpose", "actor", "party"],
         "out:sold": ["place", "lot", "purpose", "actor", "party"], "out:used": ["place", "lot", "purpose", "actor"],
+        "in:found": ["place", "lot"], "out:missing": ["place", "lot"],
     },
 }
 WORDS = {
     "place": ["aurora", "borealis", "treasury", "hold:kestrel-2"], "item": ["water", "ore"], "lot": ["job:plates-7", "loan/1"],
     "purpose": ["guest-water"], "actor": ["pilot-1", "pilot-2", "x" * 192], "party": ["vega", "kestrel"],
 }
+GAPS = ["equity:unidentified", "in:found", "out:missing"]
 BASES = ["observed", "agreed", "allocated", "estimated", "asserted", "unexplained"]
 CLOCKS = ["effectiveMs", "observedMs", "admittedMs"]
 KEYS = ["format", "entity", "source", "epoch", "id", "kind", *CLOCKS, "revision", "corrects", "evidence", "at", "moves"]
+
+
+def gap(end):
+    return next((code for code in GAPS if end["account"].startswith(code)), None)
 
 
 def cell(end, at, unit):
@@ -62,8 +69,8 @@ def move(amount, before, after, clears=None, **changes):
 
 BOOKS = [
     entry("start", 30, [move(1000, "equity:opening", "asset:cash")]),
-    entry("receipt", 30, [move(500, "equity:unidentified", "asset:cash")]),
-    entry("found", 40, [move(300, "revenue:goods", "equity:unidentified", "receipt:0")]),
+    entry("receipt", 30, [move(500, "equity:unidentified:found", "asset:cash")]),
+    entry("found", 40, [move(300, "revenue:goods", "equity:unidentified:found", "receipt:0")]),
     entry("again", 50, [move(900, "equity:opening", "asset:cash")], corrects="start", revision=2),
 ]
 
@@ -82,6 +89,7 @@ def more(name, admitted, moves, **changes):
     return lambda rows: rows.append(entry(name, admitted, moves, **changes))
 
 
+GOODS = [move(3, "held:free", "out:missing", unit="item:water")]
 SALE = [move(1, "revenue:goods", "asset:cash")]
 REFUSED = [
     (lambda rows: rows.clear(), "Empty journal"),
@@ -109,7 +117,7 @@ REFUSED = [
     (at(1, "moves.0.unit", "item:water"), "Line 2: Account cannot hold this unit"),
     (at(1, "moves.0.basis", "guessed"), "Line 2: Unknown basis guessed"),
     (at(1, "moves.0.to.account", "asset:gold"), "Line 2: Account asset:gold is outside the standard chart"),
-    (at(1, "moves.0.to.account", "equity:unidentified"), "Line 2: A move needs two different cells"),
+    (at(1, "moves.0.to.account", "equity:unidentified:found"), "Line 2: A move needs two different cells"),
     (at(1, "observedMs", "9"), "Line 2: Impossible clocks"),
     (at(1, "revision", 2), "Line 2: Invalid revision link"),
     (at(1, "revision", 0), "Line 2: Invalid revision link"),
@@ -124,11 +132,13 @@ REFUSED = [
     (at(2, "moves.0.clears", "nothing:0"), "Missing entry nothing"),
     (at(2, "moves.0.clears", "receipt:1"), "Missing clearing move"),
     (at(2, "moves.0.clears", "receipt"), "Malformed clearing reference"),
-    (at(2, "moves.0.clears", "start:0"), "A clearing root touches the unidentified account once"),
+    (at(2, "moves.0.clears", "start:0"), "A clearing root touches an unexplained account once"),
     (at(2, "moves.0.clears", "found:0"), "A clearing move cannot be a root"),
-    (at(2, "moves.0.to.account", "asset:cash"), "found: A clearing move returns to the unidentified amount"),
+    (at(2, "moves.0.to.account", "asset:cash"), "found: A clearing move goes back to what its root opened"),
+    (more("used", 60, GOODS + [move(3, "out:missing", "out:used", "receipt:0", unit="item:water")]), "used: A clearing move goes back to what its root opened"),
+    (more("used", 60, GOODS + [move(3, "out:missing", "out:used", "used:0", unit="item:water")]), "used: Clearing precedes the original"),
     (at(2, "moves.0.amount", "501"), "found: Cleared more than was open"),
-    (more("rest", 60, [move(201, "revenue:goods", "equity:unidentified", "receipt:0")]), "rest: Cleared more than was open"),
+    (more("rest", 60, [move(201, "revenue:goods", "equity:unidentified:found", "receipt:0")]), "rest: Cleared more than was open"),
     (at(1, "admittedMs", "41"), "found: Clearing precedes the original"),
 ]
 BROKEN = [
@@ -184,8 +194,9 @@ class World:
         self.correct(entry)
         self.clear(entry)
         for index, move in enumerate(entry["moves"]):
-            if move["from"]["account"] == "equity:unidentified" and move["to"]["account"] != "equity:unidentified":
-                self.open[f"{entry['id']}:{index}"] = int(move["amount"])
+            sides = [side for side in ("from", "to") if gap(move[side])]
+            if move["clears"] is None and len(sides) == 1:
+                self.open[f"{entry['id']}:{index}"] = [int(move["amount"]), move["unit"], sides[0], move[sides[0]]["account"]]
         self.entries.append(entry)
 
     def correct(self, entry):
@@ -198,11 +209,13 @@ class World:
     def clear(self, entry):
         if self.open and self.pick.random() < 0.3 and entry["corrects"] is None:
             name = self.pick.choice(sorted(self.open))
-            amount = self.pick.randrange(1, self.open[name] + 1)
-            self.open[name] -= amount
-            entry["moves"].append({"unit": "cr", "amount": str(amount), "from": {"account": "revenue:goods"},
-                                   "to": {"account": "equity:unidentified"}, "basis": "observed", "clears": name})
-            if not self.open[name]:
+            left, unit, side, account = self.open[name]
+            amount = self.pick.randrange(1, left + 1)
+            other = {"account": "revenue:goods" if unit == "cr" else "out:used"}
+            ends = {"from": other, "to": {"account": account}} if side == "from" else {"from": {"account": account}, "to": other}
+            entry["moves"].append({"unit": unit, "amount": str(amount), **ends, "basis": "observed", "clears": name})
+            self.open[name][0] -= amount
+            if not self.open[name][0]:
                 del self.open[name]
 
     def text(self, value):
