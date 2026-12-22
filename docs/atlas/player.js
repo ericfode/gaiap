@@ -176,9 +176,20 @@
       })
     }
 
+    const unplayed = () => {
+      const spoken = box.nextElementSibling
+      video.pause()
+      table.hidden = true
+      start.hidden = false
+      start.querySelector('span').textContent = 'The film did not load here. What it says is written below.'
+      delete box.dataset.on
+      spoken.open = true
+      spoken.querySelector('summary').focus({ preventScroll: true })
+    }
     const play = () => video.play().catch(error => {
       if (error.name !== 'AbortError') throw error
     })
+    video.querySelector('source').addEventListener('error', unplayed)
     const run = () => video.paused ? play() : video.pause()
     const jump = t => {
       video.currentTime = t
@@ -197,6 +208,7 @@
     const acts = {
       start(event) {
         byKeys = !event.detail
+        if (video.networkState === video.NETWORK_NO_SOURCE) video.load()
         start.hidden = true
         table.hidden = false
         box.dataset.on = ''

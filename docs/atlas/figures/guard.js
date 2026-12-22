@@ -35,13 +35,13 @@
     const fields = groups.map(job => {
       const from = x
       x += Math.ceil(job.trips / down) * cell + gap
-      return { job, x: from, y: top, seat: i => [from + Math.floor(i / down) * cell + cell / 2, top + i % down * cell + cell / 2] }
+      return { job, x: from, y: top, room: job.id === 'others' ? w - from : x - from - 10, seat: i => [from + Math.floor(i / down) * cell + cell / 2, top + i % down * cell + cell / 2] }
     })
     return { tall: false, w, cell, fields, h: top + down * cell + 4, k: Math.min(w, 940) / risk }
   }
   const plan = v => v.w < 640 ? phone(v.w) : desk(v.w)
 
-  const lostAt = job => job.lost.map((_, i) => Math.floor(job.trips * (0.86 - i * 0.42)))
+  const lostAt = job => job.lost.map((_, i) => Math.floor(job.trips * (0.86 - i * 0.4)))
   const seats = (p, share) => p.fields.flatMap(({ job, seat }) => range(share[job.id] ?? 0).map(seat))
   const wander = i => i * 0.618 % 1
   const flight = (t, i) => ease(clamp(t * 1.5 - wander(i) * 0.5, 0, 1))
@@ -68,7 +68,7 @@
     return G.shape(d, { line: 'soft', size: p.cell * 0.38, fade: lerp(0.2, 0.7, staying(job, open)), k: `dots-${job.id}` })
   }
 
-  const label = (p, { job, x, y }, open, chosen) => {
+  const label = (p, { job, x, y, room }, open, chosen) => {
     const closed = staying(job, open) < 0.5, said = closed ? 'closed' : tally(job), tone = closed ? 'soft' : job.lost.length ? 'short' : 'ink'
     const trips = G.count(job.trips, 'trip'), choice = job === outer && chosen > 0 && G.group(toggle(p, p.tall ? [78, y - 23] : [x, y - 22], open), { fade: chosen, tap: 'keep', on: open > 0.5, label: 'Keep Outer run', k: 'keep' })
     return p.tall ? [
@@ -78,7 +78,7 @@
     ] : [
       G.text(x, y - 46, job.name, { size: 18, weight: 800 }),
       G.text(x, y - 27, trips),
-      choice || G.text(x, y - 9, said, { weight: 700, tone }),
+      choice || G.text(x, y - 9, [said, said.split(',')[0]], { weight: 700, tone, room }),
     ]
   }
 

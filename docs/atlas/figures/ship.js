@@ -135,7 +135,7 @@
     return [
       range(span).map(i => {
         const strong = i + 1 === Math.ceil(pays)
-        return [i > 0 && G.rule(p.x(i), p.top, p.x(i), p.top + p.deep), G.text(p.x(i + 0.5), p.h - 10, i && !(strong && !p.tall) ? num(i + 1) : p.tall ? '1' : `week ${i + 1}`, { size: 14, weight: strong ? 800 : 500, tone: strong ? 'ink' : 'soft', at: 'middle' })]
+        return [i > 0 && G.rule(p.x(i), p.top, p.x(i), p.top + p.deep), G.text(!strong || p.tall ? p.x(i + 0.5) : Math.min(p.x(i + 0.5), p.w - G.width(`week ${i + 1}`, 14, 800) / 2), p.h - 10, i && !(strong && !p.tall) ? num(i + 1) : p.tall ? '1' : `week ${i + 1}`, { size: 14, weight: strong ? 800 : 500, tone: strong ? 'ink' : 'soft', at: 'middle' })]
       }),
       Object.entries(blue).map(([k, lines]) => G.shape(lines.join(''), { line: 'trade', size: 1.3, fade: 0.32, k })),
       G.shape(drawn(line), { line: 'trade', size: 8, cap: 'butt' }), G.shape(drawn(line), { line: 'zone', size: 3.5, cap: 'butt' }),
@@ -200,12 +200,12 @@
     ]
     return [
       [...open, next].map(({ each }, i) => {
-        const loses = each < 0, calm = loses ? 0 : ease(part(s.step, 2.08, 2.3)), room = i < 3 && !p.tall ? edge(i + 1) - edge(i) - 8 : p.w
+        const loses = each < 0, calm = loses ? 0 : ease(part(s.step, 2.08, 2.3)), room = p.tall ? p.w : i < 3 ? edge(i + 1) - edge(i) - 8 : p.w - edge(i)
         const [x, y] = p.tall ? [0, middle(i) + 14] : [edge(i), p.base - Math.max(0, each) * p.k - (loses ? p.note * 1.25 + 19 : p.ship + 8)]
         const lift = p.tall ? lerp(17, 9, calm) : lerp(p.note * 1.45, 0, calm)
         return [
           G.text(x, y - lift, `${cr(G.snap(each, 100))}${i ? '' : p.tall ? ' a week' : ' a week each'}`, { size: p.name, weight: 800, tone: loses ? 'short' : 'ink' }),
-          G.text(x, y, [notes[i], notes[i].replace(/^(Next|Buyer) p/, 'P')], { size: p.note, room, fade: loses ? 1 : 1 - part(s.step, 2, 2.1) }),
+          G.text(x, y, [notes[i], notes[i].replace(/^Next buyer/, 'Next'), notes[i].replace(/^(Next|Buyer) p/, 'P')], { size: p.note, room, fade: loses ? 1 : 1 - part(s.step, 2, 2.1) }),
         ]
       }),
       L.room.map(({ job, ships }, i) => {

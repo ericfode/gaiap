@@ -150,7 +150,7 @@
   }
 
   const beside = (p, x, figure, note, tone) => [
-    G.text(x + 18, p.b + p.deep / 2 + 4, figure, { size: p.wide ? 40 : 30, weight: 800, tone }), G.text(x + 18, p.b + p.deep / 2 + 26, note, { size: 16, weight: 600 }),
+    G.text(x + 18, p.b + p.deep / 2 + 4, figure, { size: Math.min(p.wide ? 40 : 30, (p.w - x - 18) / G.width(figure, 1, 800)), weight: 800, tone }), G.text(x + 18, p.b + p.deep / 2 + 26, note, { size: 16, weight: 600, room: p.w - x - 18 }),
   ]
   const oneWay = (p, s) => {
     const fade = during(s.step, 1.8, 1.96) * (1 - during(s.step, 2.03, 2.16)), lost = goesIn(bad) - sold
@@ -164,7 +164,7 @@
       ] : [
         part(p, 0, cost, p.a - 8, [`we paid ${cr(cost)}, ore and fee`, `we paid ${cr(cost)}`]), part(p, cost, today, p.a - 8, [`sells for ${amount(today - cost)} more than it cost`, `${amount(today - cost)} more than it cost`, `${amount(today - cost)} more`]),
         part(p, cost, turn, p.b + p.deep + 8, [`${amount(turn - cost)} more, so the books look fine`, `${amount(turn - cost)} more in the books`, `${amount(turn - cost)} more`], 'below'),
-        beside(p, spot(p, today), gone, `lost on each ${one(hinge)}`, 'short'),
+        beside(p, spot(p, today), gone, [`lost on each ${one(hinge)}`, 'lost on each'], 'short'),
       ],
     ], { fade, k: 'one' })
   }
@@ -184,7 +184,7 @@
         part(p, 0, fee + cost, p.a - 8, [`the books count only ${cr(counted)}`, `in the books ${cr(counted)}`, `books ${cr(counted)}`]),
         part(p, fee + cost, fee + s.price, p.a - 8, [`the ${plates} would sell for ${more} more`, `the plates bring ${more} more`, `${more} more`]),
         G.text(beyond, p.a + p.deep / 2 - 4, `a ${one(hinge)} sells for`, { size: 15, weight: 600 }), G.text(beyond, p.a + p.deep / 2 + 17, at, { size: 18, weight: 800 }),
-        beside(p, line, figure, `saved by ${gain < 0 ? 'making' : 'buying'}, projected`, 'build'),
+        beside(p, line, figure, [`saved by ${gain < 0 ? 'making' : 'buying'}, projected`, 'saved, projected'], 'build'),
       ],
       G.knob(end, p.a + p.deep / 2, { r: 16, grab: 'price', label: `Price of one ${one(hinge)}`, said: at, now: two(s.price / 100), low: least / 100, high: most / 100 }),
     ], { fade, k: 'choice' })

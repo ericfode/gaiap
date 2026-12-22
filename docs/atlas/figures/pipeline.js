@@ -124,7 +124,7 @@
   const tie = (p, l, fact) => {
     const a = p.row(fact), b = p.row(facts[fact.about]), way = Math.sign(b - a)
     return l.on(fact, p.ticket)
-      ? [G.arrow([[p.ticket, a + way * 25], [p.ticket, b - way * 31]], { size: 3 }), G.text(p.ticket - 10, (a + b) / 2 - (p.tight ? 12 : 0), fact.tie, { size: 14, weight: 600, at: 'end', mid: true })]
+      ? [G.arrow([[p.ticket, a + way * 25], [p.ticket, b - way * 31]], { size: 3 }), G.text(p.ticket - 10, (a + b) / 2 - (p.tight ? 17 : 0), fact.tie, { size: 14, weight: 600, at: 'end', mid: true })]
       : G.rule(p.ticket, a + way * 23, p.ticket, b - way * 23, { size: 3 })
   }
   const dashes = fact => !fact.receipt && '2.5 3.8 2.5 0'

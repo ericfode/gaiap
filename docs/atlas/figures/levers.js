@@ -88,7 +88,7 @@
       tall, w, h, left, base, top, slot, columns, minute: (w - left - right) / 89, credit: (base - top) / 112,
       prices: pile(edge, L.kinds.sales), flying: pile(w - edge - wide, flying),
       dot: tall ? 2.6 : big ? 4.6 : 3.7, ring: tall ? 2.6 : 3.4, bit: tall ? 1.6 : big ? 3 : 2.4,
-      text: tall ? 14 : 16, name: tall ? 15 : 18, large: tall ? 24 : big ? 38 : 30, mean: tall ? 17 : big ? 30 : 23,
+      text: tall ? clamp(w / 24.6, 13, 14) : 16, name: tall ? 15 : 18, large: tall ? 24 : big ? 38 : 30, mean: tall ? 17 : big ? 30 : 23,
     }
   }
   const across = (p, minutes) => p.left + minutes * p.minute
@@ -179,13 +179,14 @@
 
   const heads = ({ p, step, limit, now, plated }) => {
     const seen = part(step, 1.7, 2), x = across(p, limit), crossed = plated.filter(({ soon, spot }) => soon && spot[0] >= x).length
+    const gain = `${signed(now.gain * crossed / now.early.count)}\u00a0cr`, waited = now.late.count + crossed, clear = step > 2.1 ? p.w - G.width(gain, p.large, 800) - x - 34 : Infinity
     const pair = (at, x, y, head, under, room) => [G.text(x, y, head, { size: p.name, weight: 800, at, room }), G.text(x, y + p.text + 5, under, { size: p.text, weight: 600, at, room })]
     return [
       G.group(pair('end', x - 24, 22, [G.count(now.early.count - crossed, 'load'), num(now.early.count - crossed)], ['right behind', 'behind'], x - 22), { fade: seen * (1 - part(step, 2.6, 2.9)), k: 'soon-head' }),
-      G.group(pair('start', x + 24, 22, G.count(now.late.count + crossed, 'load'), step < 3 ? 'after a wait' : 'spaced out'), { fade: seen, k: 'late-head' }),
+      G.group(pair('start', x + 24, 22, G.fit([G.count(waited, 'load'), num(waited)], clear, p.name, 800), step < 3 ? 'after a wait' : 'spaced out'), { fade: seen, k: 'late-head' }),
       G.group(pair('middle', across(p, limit / 2), (p.top + p.base) / 2, 'Wait', [`${limit} minutes`, `${limit} min`], limit * p.minute - 6), { fade: part(step, 2.85, 3), k: 'wait' }),
       G.group([
-        G.text(p.w, p.large * 0.8, `${signed(now.gain * crossed / now.early.count)}\u00a0cr`, { size: p.large, weight: 800, at: 'end', tone: 'build' }),
+        G.text(p.w, p.large * 0.8, gain, { size: p.large, weight: 800, at: 'end', tone: 'build' }),
         G.text(p.w, p.large * 0.8 + p.text + 8, 'projected, a week', { size: p.text, weight: 600, at: 'end' }),
         !p.tall && G.text(p.w, p.large * 0.8 + p.text * 2 + 15, `${G.count(now.early.count, 'load')}, ${cr(now.less)} more each`, { size: p.text, weight: 600, at: 'end' }),
       ], { fade: part(step, 2.1, 2.3), k: 'gain' }),

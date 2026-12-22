@@ -81,7 +81,7 @@
           G.text(...set.paper, 'On paper', { size: 15, weight: 700, tone: 'soft' }),
           G.track([set.cash, set.water], { tone: 'trade', size: set.size }),
           G.gate(middle.x, middle.y, { long: 36, open: !!v.now.trip }),
-          !v.now.trip && G.text(middle.x, middle.y - 27, 'needs an order', { size: 14, weight: 600, tone: 'soft', at: 'middle' }),
+          !v.now.trip && G.text(middle.x, middle.y - 27, ['needs an order', 'no order'], { size: 14, weight: 600, tone: 'soft', at: 'middle', room: set.down ? v.w : 2 * (Math.abs(set.water[0] - middle.x) - G.width('Water', 16, 700) / 2 - 7) }),
           s.trip > 0 && s.trip < 1 && payment(real.at(G.mix(clear, 1 - clear, s.trip))),
           place(set.cash, 'Cash', cr((v.now.trip ? after : before).cash)),
           place(set.water, 'Water', count((s.trip === 1 ? after : before).units, 'unit')),

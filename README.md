@@ -1,5 +1,16 @@
 # GAIAP
 
+<picture>
+<source media="(prefers-color-scheme: dark) and (min-width: 601px)" srcset="docs/img/week-dark.svg">
+<source media="(prefers-color-scheme: dark)" srcset="docs/img/week-phone-dark.svg">
+<source media="(max-width: 600px)" srcset="docs/img/week-phone.svg">
+<img src="docs/img/week.svg" width="908" alt="One week of an invented faction. The wallet shows one number, plus 34,510 credits. It breaks up into 312 ships, sorted by job, one bar for what each ship earned or lost. Closing Outer run and Vega and moving 64 ships projects plus 149,372 credits for next week with the same ships.">
+</picture>
+
+**See what every job in your faction earns, then push where it pays.** The picture shows one week of Lantern, an invented faction with 312 ships.
+
+[Download this repository](https://github.com/ericfode/gaiap/archive/refs/heads/main.zip) and open `docs/index.html` in a browser. Every bar opens the job behind it, five orders say what to do next, and you can paste a week of your own.
+
 **Generally Accepted Interstellar Accounting Practices** is a proposed reporting standard for [SpaceMolt](https://spacemolt.com). Draft 0.2 is open for review. A pilot can use it with a transaction log. A faction can use it to reconcile subsidiaries, stations and shared capacity.
 
 [Read the standard](STANDARD.md) · [Run the Rattle model](MODEL.md) · [Exchange a ledger](docs/ledger.md) · [Check public evidence](docs/public-evidence.md) · [Review shares and debt](docs/capital.md)

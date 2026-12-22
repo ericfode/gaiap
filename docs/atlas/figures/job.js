@@ -474,7 +474,7 @@
       closed > 0 && planned(zero, row(2), long(closed), high, { k: 'closed' }),
       G.group([
         title(2, 'Close it'),
-        under(2, [`${p.tall ? 'projected, ' : ''}${found(real)} find work on `, 'freight', `, ${gone} find none`]),
+        under(2, [`${p.tall ? 'projected, ' : ''}${found(real)} find work on `, 'freight', `, ${gone} ${p.tall && p.w < 330 ? '' : 'find '}none`]),
         amount(2, closed),
       ], { fade: here, k: 'closed-said' }),
       G.rule(zero, row(0) - 4, zero, row(2) + high + 4, { tone: 'ink', size: 2, fade: here }),
