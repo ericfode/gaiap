@@ -2289,9 +2289,9 @@ flowchart TD
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
-8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). Work both out again: without the entry if at its worst it did not happen, and at each moment of (10) if its time is missing. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
+8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). Work both out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
-10. An entry without a time happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). The worst and the best answer of all these moments are its two ends. It is enough to try the start, and the moment after each entry that changes its pools or deals with its party.
+10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). The worst and the best answer of all these cases are its two ends. It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -2323,7 +2323,7 @@ flowchart TD
 | Two entries with the same receipt that differ in nothing but id, time or purpose | The later one did not happen | Both happened |
 | Write-off above what its rule said at that moment, or a cost for what has not happened ([104] (7)) | It stays | It is taken back |
 | Write-down that [306] or [318] asks for and nobody booked | It is booked in full | It is not needed |
-| Entry without time | It happened at the moment that hurts most, or outside this period ((10)) | It happened at the moment that hurts least, or outside this period |
+| Entry without time | The worst of all cases in (10) | The best of them |
 | Receipts that still come, if corrections of earlier periods repeat ([602] (3)) | This period is corrected by as much as the last one. For gains the other way round | None come |
 
 | Verdicts of a report | Rule |

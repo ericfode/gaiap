@@ -2573,7 +2573,7 @@ class Examples(Text):
                  f"Now ten plates cost {sold} × {old * 10 + cheap} ÷ {old + more} = {exact(shown)} cr, and the shop sells ten for {price} cr: {price} − {exact(shown)} = +{exact(price * 100 - shown)} cr. "
                  f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown.")
         self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). "
-                 "Work both out again: without the entry if at its worst it did not happen, and at each moment of (10) if its time is missing. "
+                 "Work both out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. "
                  "The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.")
         cheap, dear = [("in", 10, 1000), ("out", 10, 0)], ("in", 10, 10000)
         costs = [cost(steps)[0] for steps in (cheap, [cheap[0], dear, cheap[1]])]
@@ -2604,13 +2604,13 @@ class Examples(Text):
         ends = [made * 100 + brings * 100 - cost for cost in (early, late)]
         self.assertEqual([early, late, *ends], [7200, 3600, -200, 3400])
         self.assertEqual(moments([("out", 9, 0)], ("in", 10, 8000), of=0), [7200])
-        self.has("805", "An entry without a time happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). "
-                 "The worst and the best answer of all these moments are its two ends. It is enough to try the start, and the moment after each entry that changes its pools or deals with its party.",
+        self.has("805", "An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). "
+                 "The worst and the best answer of all these cases are its two ends. It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party.",
                  f"The shop made {made} cr with crates and holds 10 water that cost 80 cr. On day 2 it buys 20 more for 40 cr. A receipt says that 9 water brought {brings} cr, but not when. "
                  f"On day 1 they cost 9 × 80 ÷ 10 = {early // 100} cr, and {made} + {brings} − {early // 100} = {up(ends[0] // 100)} cr. "
                  f"Since day 2 they cost 9 × 120 ÷ 30 = {late // 100} cr, and {made} + {brings} − {late // 100} = {up(ends[1] // 100)} cr. "
                  f"The receipt is in no total. So the shop shows {up(made)} cr, and its verdict is unknown.")
-        self.row("805", "Entry without time", "It happened at the moment that hurts most, or outside this period ((10))", "It happened at the moment that hurts least, or outside this period")
+        self.row("805", "Entry without time", "The worst of all cases in (10)", "The best of them")
         plates = [("in", 10, 1000), ("out", 9, 0), ("out", 1, 0)]
         last = moments(plates, ("in", 10, 10000), of=2)
         self.assertEqual((last, costs(plates)[2]), ([550, 550, 918, 100], 100))
