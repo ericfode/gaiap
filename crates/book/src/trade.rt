@@ -125,7 +125,6 @@ fn returned(b: &mut Books, g: &Goods, swapped: bool) -> R<(Vec<Gone>, Sym)> {
     let gap = if named.is_empty() { g.of } else { NONE };
     for deal in &named {
         require(deal.sold, "").map_err(|_| format!("{} sold nothing. Use gain to book what came back", b.j.text(g.of)))?;
-        require(deal.party == party, "").map_err(|_| format!("{} went to {}, not to {}", b.j.text(g.of), b.j.text(deal.party), b.j.text(party)))?;
         require(g.price != Price::Unknown, "Say what was paid for the goods that came back")?;
     }
     let mut back = b.back(&named, units);

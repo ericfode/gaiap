@@ -3,7 +3,7 @@ use ledger::chart::code;
 use ledger::model::{Journal, Sym, require};
 use ledger::policy::Policy;
 use wire::R;
-use crate::books::Books;
+use crate::books::{Books, Deal};
 use crate::event::Event;
 use crate::words::KINDS;
 
@@ -37,6 +37,9 @@ pub fn fair(b: &Books, e: &Event) -> R<()> {
     if ["sell", "earn", "buy"].contains(&kind) {
         for party in d.by.iter().map(|line| line.own.party).chain([b.at.party]) { traded(b, party)?; }
     }
+    for g in d.goods.iter().filter(|g| kind == "buy" && !g.of.is_none()) {
+        for deal in b.deals(g.of, g.item).iter().filter(|deal| deal.sold) { passed(b, deal, b.fill(g.own).party)?; }
+    }
     if kind == "gain" && b.j.text(d.word) == "contributed" { given(b, "equity:contributed", b.at.party)?; }
     for line in d.by.iter().chain(&d.back).chain(&d.services).chain(&d.into).chain(&d.charges) {
         given(b, b.j.text(line.account), b.fill(line.own).party)?;
@@ -47,6 +50,11 @@ pub fn fair(b: &Books, e: &Event) -> R<()> {
 
 fn traded(b: &Books, party: Sym) -> R<()> {
     require(!b.folk.inside.contains(&party), "").map_err(|_| format!("{} belongs to the same books. Move goods instead of trading them", b.j.text(party)))
+}
+
+fn passed(b: &Books, deal: &Deal, party: Sym) -> R<()> {
+    let friends = b.folk.related.contains(&deal.party) && b.folk.related.contains(&party);
+    require(deal.party == party || friends, "").map_err(|_| format!("{} went to {}, not to {}", b.j.text(deal.event), b.j.text(deal.party), b.j.text(party)))
 }
 
 fn given(b: &Books, account: &str, party: Sym) -> R<()> {

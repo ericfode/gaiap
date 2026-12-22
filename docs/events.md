@@ -278,6 +278,7 @@ flowchart LR
 |---|---|
 | A sale longer ago, at the same moment, or to a party whose name nobody saved (`unknown` or none) | `of` on the goods names the sale |
 | Goods you pay for with other goods | The same |
+| A go-between brings the goods back, and the policy calls both `related` ([317](../examples/book/cases/317-go-between.ndjson)) | The same |
 | A price nobody knows, or goods found before (`of` names the gap) | An ordinary `buy`. `gaiap close` lists the two trades |
 
 A sale named with `of` comes back before all others.
@@ -754,6 +755,9 @@ What an event does not explain stays open and keeps its age. If several gaps fit
 | It never happened, or its time or kind was wrong | `void`, and a new event | All of it back |
 | Nobody knows when it happened | `"effectiveMs":null` | An entry without a time, listed and in no total |
 | The server does not know whether it happened | `"basis":"uncertain"` | One mark in `memo:open:uncertain`, no value |
+| Two records of one event disagree | What both support, with both in `evidence`. The rest is an event of its own, `"basis":"uncertain"` | [The sure part, and one open mark](../examples/book/cases/201-two-records.ndjson) |
+| Many small sales are alike, and nothing else touched those goods and that money in between | One event at the time of the last, with every receipt in `evidence` | [One entry. Its receipts say how many](../examples/book/cases/201-summed.ndjson) |
+| A machine leaves no record | A job by its recipe, `"basis":"estimated"`, between two counts | [The job, and what the recipe does not explain](../examples/book/cases/305-no-record.ndjson) |
 | The same line comes twice | Nothing | Nothing |
 | Nobody could count | `count` with `"units":null` | A mark in `memo:unknown`. Never zero |
 | A place that was yours all along is read for the first time | `open` with the time of the start: what is there, less what came in, plus what went out. Then the `count` | [The rest of the opening](../examples/book/cases/203-first-look.ndjson), unpriced. No income |

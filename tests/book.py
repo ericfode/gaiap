@@ -866,6 +866,21 @@ class Kinds(Case):
             "cr equity:opening": -100000, "cr asset:cash treasury": 100000 - 1000 + 900 - 1000, "cr asset:stock aurora ore": 1000 + 250,
             "cr revenue:gain aurora ore vega": -(900 - 750)})
 
+    def test_a_sale_comes_back_through_a_go_between(self):
+        ties = lambda **kinds: {"parties": [{"id": party, "kind": kind} for party, kind in kinds.items()]}
+        trade = lambda name, kind, time, amount, party=None, **more: event(name, kind, time, {"goods": [goods("water", 10, amount, **more)], "by": [CASH]}, {"place": "aurora", **({"party": party} if party else {})})
+        start = [START, trade("b", "buy", 1, 10000), trade("s", "sell", 2, 20000, "vega")]
+        back, cash = trade("r", "buy", 3, 21000, "kestrel", of="s"), 100000 - 10000 + 20000 - 21000
+        friends = ties(vega="related", kestrel="related")
+        self.expect(self.book([*start, back], **friends), {"cr equity:opening": -100000, "cr asset:cash treasury": cash, "cr asset:stock aurora water": 10000, "cr expense:other aurora water kestrel": 1000})
+        self.expect(self.book([*start, trade("r", "buy", 3, 21000, "kestrel")], **friends), {
+            "cr equity:opening": -100000, "cr asset:cash treasury": cash, "cr asset:stock aurora water": 21000, "cr revenue:goods aurora water vega": -20000, "cr expense:goods aurora water vega": 10000})
+        for kinds in ({"vega": "independent", "kestrel": "related"}, {"vega": "related", "kestrel": "independent"}, {"vega": "independent", "kestrel": "independent"}, {"vega": "related"}, {}):
+            with self.subTest(kinds=kinds):
+                self.refuse([*start, back], "r", "s went to vega, not to kestrel", **ties(**kinds))
+        first, later = self.raw([*start, back], **friends), event("f", "spend", 9, {"by": [{**CASH, "amount": "5"}], "into": [{"as": "fee"}]})
+        self.assertEqual(self.raw([*start, back, later], prior=first, **ties(vega="related", kestrel="independent")), self.raw([*start, back, later], prior=first, **friends))
+
     def test_of_two_sales_of_one_moment_the_name_says_which_comes_back(self):
         trade = lambda name, kind, time, amount, place, **at: event(name, kind, time, {"goods": [goods("water", 10, amount)], "by": [CASH]}, {"place": place, **at})
         entries = self.book([

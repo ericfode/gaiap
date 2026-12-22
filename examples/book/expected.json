@@ -64,6 +64,21 @@
   "cr asset:stock place=aurora item=water": "10000",
   "cr equity:opening": "-20000"
  },
+ "201-two-records": {
+  "count memo:contra lot=the-rest": "-1",
+  "count memo:open:uncertain lot=the-rest party=vega": "1",
+  "cr asset:cash place=treasury": "19000",
+  "cr equity:opening": "-15000",
+  "cr expense:goods place=aurora item=water party=vega": "5000",
+  "cr revenue:goods place=aurora item=water party=vega": "-9000"
+ },
+ "201-summed": {
+  "cr asset:cash place=treasury": "14500",
+  "cr asset:stock place=aurora item=water": "2100",
+  "cr equity:opening": "-13000",
+  "cr expense:goods place=aurora item=water": "900",
+  "cr revenue:goods place=aurora item=water": "-4500"
+ },
  "202-no-time": {
   "cr asset:cash place=treasury": "10000",
   "cr asset:stock place=aurora item=water": "10000",
@@ -216,6 +231,12 @@
   "unpriced:ore out:spent place=foundry lot=job-1 purpose=refining": "10",
   "unpriced:plate held:free place=foundry": "4",
   "unpriced:plate in:made place=foundry lot=job-1 purpose=refining": "-4"
+ },
+ "305-no-record": {
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:stock place=quarry item=plate": "5400",
+  "cr equity:opening": "-16000",
+  "cr equity:unidentified place=quarry item=plate": "600"
  },
  "306-write-off": {
   "cr asset:cash place=treasury": "10000",
@@ -378,6 +399,12 @@
   "cr asset:stock place=aurora item=water": "10000",
   "cr equity:opening": "-40000",
   "cr expense:other place=aurora item=water party=vega": "1000"
+ },
+ "317-go-between": {
+  "cr asset:cash place=treasury": "9900",
+  "cr asset:stock place=aurora item=plate": "8000",
+  "cr equity:opening": "-18000",
+  "cr expense:other place=aurora item=plate party=pilot-6": "100"
  },
  "317-own-order": {
   "cr asset:cash place=treasury": "12970",

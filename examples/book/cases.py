@@ -78,6 +78,20 @@ case("201", "201-uncertain", "The server does not say whether Vega bought 4 wate
      start(goods=[good("water", 10, 100_00, **AURORA)]),
      ("sell", {"goods": [good("water", 4, 60_00)], "by": [cash()], "basis": "uncertain"}, {**AURORA, "purpose": "trade", "party": "vega"}, {"id": "sale"}))
 
+case("201", "201-two-records", "10 water that cost 50 cr are sold. The wallet shows 90 cr for them, the public list of fills 100 cr", "Sales 90, which both records support. The other 10 are one open line until somebody finds out",
+     {"cr equity:opening": -150_00, "cr asset:cash place=treasury": 190_00, "cr revenue:goods place=aurora item=water party=vega": -90_00,
+      "cr expense:goods place=aurora item=water party=vega": 50_00,
+      "count memo:open:uncertain lot=the-rest party=vega": 1, "count memo:contra lot=the-rest": -1},
+     start(goods=[good("water", 10, 50_00, **AURORA)]),
+     ("sell", {"goods": [good("water", 10, 90_00)], "by": [cash()]}, {**AURORA, "party": "vega"}, {"evidence": ["wallet-log-7", "fill-7"]}),
+     ("collect", {"from": [line("receivable", 10_00)], "to": [cash()], "basis": "uncertain"}, {"party": "vega"}, {"id": "the-rest", "evidence": ["fill-7"]}))
+
+case("201", "201-summed", "Within one cycle three guests buy one water each for 15 cr. Nothing else touches the tank or the wallet in between", "One entry at the time of the last sale: 3 water, 45 cr, three receipts",
+     {"cr equity:opening": -130_00, "cr asset:cash place=treasury": 145_00, "cr asset:stock place=aurora item=water": 21_00,
+      "cr revenue:goods place=aurora item=water": -45_00, "cr expense:goods place=aurora item=water": 9_00},
+     start(goods=[good("water", 10, 30_00, **AURORA)]),
+     ("sell", {"goods": [good("water", 3, 45_00)], "by": [cash()]}, AURORA, {"evidence": ["fill-1", "fill-2", "fill-3"]}))
+
 case("202", "202-no-time", "A receipt says that Vega paid 60 cr for 4 water. It does not say when", "An entry without a time, listed and in no total",
      {"cr equity:opening": -200_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=aurora item=water": 100_00},
      start(goods=[good("water", 10, 100_00, **AURORA)]),
@@ -223,6 +237,13 @@ case("305", "305-input-without-a-cost", "10 of 30 ore have no price. They make 1
      start(goods=[good("ore", 20, 40_00, **FOUNDRY), good("ore", 10, None, **FOUNDRY)]),
      ("begin", {"as": "job", "goods": [good("ore", 30)], "from": FOUNDRY}, {**FOUNDRY, "lot": "job-1", "purpose": "refining"}),
      ("yield", {"used": [good("ore", 30)], "goods": [good("plate", 10)], "final": True}, {"lot": "job-1"}))
+
+case("305", "305-no-record", "A refinery on board leaves no record. Before there were 30 ore at 2 cr, afterwards 9 plates and no ore. The recipe makes 10 plates of 30 ore", "By the recipe 10 plates cost 60 cr. One is missing: 60 ÷ 10 = 6 cr without an explanation",
+     {"cr equity:opening": -160_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=quarry item=plate": 54_00, "cr equity:unidentified place=quarry item=plate": 6_00},
+     start(goods=[good("ore", 30, 60_00, **QUARRY)]),
+     ("begin", {"as": "job", "goods": [good("ore", 30)], "from": QUARRY, "makes": [good("plate", 10)], "recipe": "plate-from-ore", "basis": "estimated"}, {**QUARRY, "lot": "job-1"}),
+     ("yield", {"used": [good("ore", 30)], "goods": [good("plate", 10)], "final": True, "basis": "estimated"}, {"lot": "job-1"}),
+     ("count", {"goods": [good("ore", 0), good("plate", 9)]}, QUARRY))
 
 case("306", "306-write-off", "10 plates for sale cost 80 cr. Bids cover 6 of them for 36 cr", "Write off 48 − 36 = 12, carry 68",
      {"cr equity:opening": -180_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=aurora item=plate": 80_00,
@@ -392,6 +413,12 @@ case("317", "317-round-trip", "10 units that cost 100 cr are sold to Vega for 20
      start(300_00, goods=[good("water", 10, 100_00, **AURORA)]),
      ("sell", {"goods": [good("water", 10, 200_00)], "by": [cash()]}, {**AURORA, "party": "vega"}),
      ("buy", {"goods": [good("water", 10, 210_00)], "by": [cash()]}, {**AURORA, "party": "vega"}))
+
+case("317", "317-go-between", "10 plates that cost 80 cr go to `pilot-5` for 100 cr. `pilot-6`, who only passes them on, sells them back for 101 cr", "Not sold. Stock stays 80, other cost 101 − 100 = 1",
+     {"cr equity:opening": -180_00, "cr asset:cash place=treasury": 99_00, "cr asset:stock place=aurora item=plate": 80_00, "cr expense:other place=aurora item=plate party=pilot-6": 1_00},
+     start(goods=[good("plate", 10, 80_00, **AURORA)]),
+     ("sell", {"goods": [good("plate", 10, 100_00)], "by": [cash()]}, {**AURORA, "party": "pilot-5"}),
+     ("buy", {"goods": [good("plate", 10, 101_00, of="e2")], "by": [cash()]}, {**AURORA, "party": "pilot-6"}))
 
 case("317", "317-own-order", "`pilot-1` fills an own sell order: 2 water that cost 20 cr for 30 cr, with a fee of 0.30 cr", "Nothing is earned and the water still costs 20 cr. The price stays with the transfer, and only the fee is a cost",
      {"cr equity:opening": -250_00, "cr asset:cash place=treasury": 129_70, "cr asset:cash place=wallet:pilot-1": 20_00, "cr asset:stock place=aurora item=water": 80_00,

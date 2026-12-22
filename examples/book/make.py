@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 TICK = 10_000
 MEMBERS = ["pilot-1", "pilot-2", "pilot-3", "pilot-4"]
 PLACES = {"aurora": "station", "borealis": "station", "foundry": "station", "quarry": "station", "treasury": "account"}
-PARTIES = {"lantern": "self", "pilot-5": "related", "kestrel": "independent", "vega": "independent", "bank": "independent",
+PARTIES = {"lantern": "self", "pilot-5": "related", "pilot-6": "related", "kestrel": "independent", "vega": "independent", "bank": "independent",
            "reserve": "autonomous", "insurer": "autonomous", "yard": "autonomous", "empire": "authority", "guests": "unknown"}
 PRICES = [("crystal", "bid", 10_00, 10, "aurora"), ("pearl", "bid", 10_00, 4, "aurora"), ("lamp", "bid", 8_00, 100, "borealis"), ("plate", "bid", 7_50, 100, "foundry"),
           ("scrap", "bid", 2_00, 100, "foundry"), ("silver-ore", "bid", 6_00, 100, "aurora"), ("wreck", "bid", 50_00, 5, "aurora"), ("module", "bid", 50_00, 20, "aurora"),
@@ -41,7 +41,7 @@ def written(rows, prefix):
         out.append({
             "format": "gaiap-event/1", "entity": "lantern", "source": "books", "epoch": "s1", "id": name, "kind": kind,
             "effectiveMs": None if own.get("timeless") else str(moments[name]), "observedMs": str(known), "admittedMs": str(known), "revision": own.get("revision", 1), "corrects": own.get("corrects"),
-            "evidence": [] if own.get("asserted") else [f"receipt-{name}"], "at": at, "data": data})
+            "evidence": own.get("evidence", [] if own.get("asserted") else [f"receipt-{name}"]), "at": at, "data": data})
     return out
 
 

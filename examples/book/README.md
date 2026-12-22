@@ -35,6 +35,8 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 105 | 100 cr reach the treasury from five sources | Revenue 52, support 5, debt 20, own transfer 15, unexplained 8 | [105-hundred-credits](cases/105-hundred-credits.ndjson) |
 | 106 | Four units that cost 10 cr each are sold at 15 cr with a fee of 2 cr | Profit 60 − 40 − 2 = 18 cr, cash +58 | [106-sale](cases/106-sale.ndjson) |
 | 201 | The server does not say whether Vega bought 4 water for 60 cr | Nothing booked, one open line until a record settles it | [201-uncertain](cases/201-uncertain.ndjson) |
+| 201 | 10 water that cost 50 cr are sold. The wallet shows 90 cr for them, the public list of fills 100 cr | Sales 90, which both records support. The other 10 are one open line until somebody finds out | [201-two-records](cases/201-two-records.ndjson) |
+| 201 | Within one cycle three guests buy one water each for 15 cr. Nothing else touches the tank or the wallet in between | One entry at the time of the last sale: 3 water, 45 cr, three receipts | [201-summed](cases/201-summed.ndjson) |
 | 202 | A receipt says that Vega paid 60 cr for 4 water. It does not say when | An entry without a time, listed and in no total | [202-no-time](cases/202-no-time.ndjson) |
 | 203 | On day 2 the treasury is 100 cr too high. On day 5 a sale of 62 cr from day 2 turns up | 62 cr of sales on day 2, 100 − 62 = 38 cr still open | [203-explained-in-part](cases/203-explained-in-part.ndjson) |
 | 203 | The treasury rises 100 cr and later falls 100 cr, without explanation | Net 0, and two open lines: 100 + 100 = 200 cr | [203-up-and-down](cases/203-up-and-down.ndjson) |
@@ -57,6 +59,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 305 | A facility costs 60 cr a day for 12 normal runs and does 8 | 60 × 8 ÷ 12 = 40 into goods, 20 idle | [305-idle-capacity](cases/305-idle-capacity.ndjson) |
 | 305 | The recipe takes 30 ore for 10 plates. 33 were used at 2 cr each | Plates 60, waste (33 − 30) × 2 = 6 | [305-waste](cases/305-waste.ndjson) |
 | 305 | 10 of 30 ore have no price. They make 10 plates | 10 × 10 ÷ 30 = 3.33, so 4 plates are unpriced | [305-input-without-a-cost](cases/305-input-without-a-cost.ndjson) |
+| 305 | A refinery on board leaves no record. Before there were 30 ore at 2 cr, afterwards 9 plates and no ore. The recipe makes 10 plates of 30 ore | By the recipe 10 plates cost 60 cr. One is missing: 60 ÷ 10 = 6 cr without an explanation | [305-no-record](cases/305-no-record.ndjson) |
 | 306 | 10 plates for sale cost 80 cr. Bids cover 6 of them for 36 cr | Write off 48 − 36 = 12, carry 68 | [306-write-off](cases/306-write-off.ndjson) |
 | 306 | A job for 10 plates has cost 70 cr and still needs 5 cr. The bids would bring 60 cr | Write off 70 − (60 − 5) = 15 now. The plates then cost 55 + 5 = 60 | [306-a-job](cases/306-a-job.ndjson) |
 | 307 | A permit for 30 days costs 60 cr. 10 days pass | 60 × 10 ÷ 30 = 20 used, 40 left | [307-permit](cases/307-permit.ndjson) |
@@ -80,6 +83,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 315 | Customs assess 50 cr, collect 30 cr and seize goods that cost 12 cr | Cost 30 + 12 = 42. The other 20 are only a note | [315-customs](cases/315-customs.ndjson) |
 | 316 | Kestrel's side: a package covered for 3,000 cr, one covered for 200 cr and one without cover | At the worst 3,300 + 300 + 500 = 4,100 | [316-packages-in-custody](cases/316-packages-in-custody.ndjson) |
 | 317 | 10 units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 cr | Sales 0, other cost 210 − 200 = 10, stock 100 | [317-round-trip](cases/317-round-trip.ndjson) |
+| 317 | 10 plates that cost 80 cr go to `pilot-5` for 100 cr. `pilot-6`, who only passes them on, sells them back for 101 cr | Not sold. Stock stays 80, other cost 101 − 100 = 1 | [317-go-between](cases/317-go-between.ndjson) |
 | 317 | `pilot-1` fills an own sell order: 2 water that cost 20 cr for 30 cr, with a fee of 0.30 cr | Nothing is earned and the water still costs 20 cr. The price stays with the transfer, and only the fee is a cost | [317-own-order](cases/317-own-order.ndjson) |
 | 317 | 10 plates that cost 80 cr go to a friend for 100 cr. Ten days later they come back for 101 cr, as agreed | Not sold. Stock stays 80, the 100 are a loan, 101 − 100 = 1 is interest | [317-sold-for-ten-days](cases/317-sold-for-ten-days.ndjson) |
 | 318 | A job took in 70 cr nine days ago. Cancelling would return goods of 25 cr | Carry 25, waste 70 − 25 = 45 | [318-stuck-job](cases/318-stuck-job.ndjson) |
