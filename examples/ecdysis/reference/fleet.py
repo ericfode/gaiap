@@ -1,7 +1,7 @@
 """Keeps what every pilot flies, where the other ships are parked, which policy covers each, and what a wreck of ours still holds."""
 import collections
 
-from export import BOARDED, SCRAPPED, SOLD
+from export import BOARDED, DAY, SCRAPPED, SOLD
 from rows import centi
 
 DAY = 86_400_000

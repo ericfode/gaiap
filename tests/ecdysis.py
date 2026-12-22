@@ -945,6 +945,26 @@ class Counts(Books):
             sums = classes(self.booked(world.tables())[0])
             self.assertEqual(sums, {"asset:cash": 5700, "asset:restricted": 300, **({"equity:opening": -5300, "equity:contributed": -700} if pilot == "pilot-1" else {"equity:opening": -5000, "equity:contributed": -1000})})
 
+    def test_money_that_is_first_seen_after_a_day_was_found_and_goods_were_there(self):
+        treasury, bids, store = "asset:faction_treasury", "asset:escrow:pilot:{}", "stock:pilot_storage:{}:aurora:water"
+        for pilot, account, wait, how in (
+            (None, treasury, DAY - 1, "opening"), (None, treasury, DAY, "unidentified"), ("pilot-1", bids, DAY - 1, "opening"), ("pilot-1", bids, DAY, "unidentified"),
+            ("pilot-2", bids, 2 * HOUR + DAY, "contributed"), ("pilot-2", bids, 2 * HOUR + DAY + 1, "unidentified")):
+            world = World(["pilot-1", "pilot-2"])
+            world.fact("pilot-1", "command", {}, [(PAID, "equity:opening_balance", "cr", 5000, "starter_capital")])
+            for at, who, rows in (
+                (START + 2 * HOUR, "pilot-2", [("asset:pilot_wallet:pilot-2", "equity:opening_balance", "cr", 700, "starter_capital")]),
+                (START + wait, pilot or "pilot-1", [(account.format(pilot), "equity:opening_balance", "cr", 300, "starter_capital"), (store.format(pilot or "pilot-1"), "equity:opening_balance:water", "item:water", 7, "starter_capital")])):
+                world.at = at - world.step()[0]
+                world.fact(who, "observed", {}, rows)
+            journal, _ = self.booked(world.tables())
+            sums = Counter({"equity:opening": -5000, "equity:contributed": -700, "asset:cash": 5700})
+            sums["asset:restricted" if account == bids else "asset:cash"] += 300
+            sums[f"equity:{how}"] -= 300
+            self.assertEqual((classes(journal), disagreed(journal)), (dict(sums), {}), (pilot, wait))
+            came = {move["from"]["account"] for entry in journal for move in entry["moves"] if move["unit"] == "item:water" and move["to"]["account"] == "held:free"}
+            self.assertEqual((came, list(unexplained(journal).values())), ({"in:given" if pilot == "pilot-2" else "in:opening"}, [300] * (how == "unidentified")))
+
     def test_what_was_never_money_or_goods_stays_out_of_the_opening_and_is_named(self):
         world, plain = World(["pilot-1"]), []
         world.at = START - HOUR
@@ -1288,6 +1308,15 @@ class Receipts(Books):
         world.answer("pilot-1", asked, COST, "expense:hull_repair", "expense", 1200)
         journal, _ = self.closed(world)
         self.assertEqual(unexplained(journal), {})
+
+    def test_a_late_answer_belongs_to_the_station_where_its_command_was_sent(self):
+        for base, place in ("borealis", "borealis"), (None, "aurora"):
+            world = World(["pilot-1"], 50_000)
+            asked = {**world.ask("spacemolt/repair"), **({"requestBaseId": base} if base else {})}
+            world.unclear("pilot-1", asked, ("equity:unattributed", PAID, "cr", 1200, "audit_adjustment"))
+            world.answer("pilot-1", asked, COST, "expense:hull_repair", "expense", 1200)
+            journal, _ = self.closed(world)
+            self.assertEqual([entry["at"]["place"] for entry in journal if entry["kind"] == "spend"], [place])
 
     def test_a_second_answer_gives_the_reason_that_the_first_one_did_not(self):
         world, ends = World(["pilot-1"], 50_000), ("equity:unattributed", PAID, "cr", 1200, "audit_adjustment")
@@ -3385,6 +3414,11 @@ class Late(Small):
         self.late(world, "spacemolt/sell", {**self.SALE, "fills": [fill]}, None, rule=[(PAID, "revenue:market_sale", "cr", 2100), (self.SOLD, ORE, "item:ore", 5)])
         self.stands(world, {"asset:cash": 51_100, "revenue:goods": -2000, "revenue:support": -100, "expense:goods": 1000}, {})
         self.assertEqual(({entry["at"].get("party") for entry in self.journal if entry["kind"] == "sell"}, self.times(world, "sell")), ({"vega"}, [(5, 5, 5)]))
+
+    def test_what_ecdysis_books_of_an_answer_that_no_reading_confirms_is_still_told_apart(self):
+        world, details = self.stocked(), {"item_id": "water", "order_id": "order-9", "quantity": 11, "quantity_filled": 1, "quantity_listed": 10, "price_each": 9, "listing_fee": 1, "remaining_escrowed": 90, "total_spent": 9}
+        self.late(world, self.BUY, details, None, rule=[(Fills.BID, PAID, "cr", 9000), (self.SPENT, PAID, "cr", 1000)], item_id="water", quantity=11, price_each=9)
+        self.stands(world, {"asset:cash": 39_000, "asset:restricted": 9000, "asset:stock": 1900, "expense:fee": 100}, {"ore hold:pilot-1": 5, "water locker:aurora": 1}, {("locker:aurora:pilot-1", "item:water"): 1}, {self.OPEN: 1})
 
     def test_an_answer_that_ecdysis_books_too_high_is_named_for_its_own_sum_only(self):
         world = self.stocked()

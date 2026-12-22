@@ -7,7 +7,8 @@ from rows import HERE, TABLES, centi, in_order, joined, need, some, summed, whol
 from said import CALLED_OFF, HEARD, NEWS, SUPPLIED, offers
 
 HOUR = 3_600_000
-KEPT = 6 * 24 * HOUR
+DAY = 24 * HOUR
+KEPT = 6 * DAY
 NAME = re.compile(r"[A-Za-z0-9:_./-]{1,192}")
 ODD = re.compile(r"[^A-Za-z0-9:_/-]")
 CONTROLS = {"prior_cash": "reclassify_prior_cash", "bounty": "reclassify_detention_bounties"}
@@ -354,7 +355,7 @@ class Export:
                 if known is None and "|" not in group and other in self.received and other != fact.evidence:
                     known = self.received[other]
                 known = known and min(known, self.met[leg["posting_id"]])
-                fact.legs.append((known, {**leg, "amount": int(leg["delta_scaled"])}))
+                fact.legs.append((known, {**leg, "amount": int(leg["delta_scaled"]), "base_id": fact.place if fact.late else leg["base_id"]}))
                 self.owner[leg["posting_id"]] = fact
         for id, event in self.events.items():
             if id in self.received and id not in self.facts:

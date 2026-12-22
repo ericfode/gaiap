@@ -146,6 +146,8 @@ Nobody had looked, so the first count says what was there when the books began.
 | 40 water. 10 went out since the start | 50 water at the start |
 | 4 water, although 10 came in | Nothing at the start, and 6 missing |
 | 7 water in the locker of a pilot who joined later | The pilot brought them |
+| 300.00 cr in a treasury, and the first look comes at most a day after the start | They were there at the start |
+| The same, and the first look comes later | They were found. The amount stays open |
 
 ecdysis can hold less than nothing in a place when the books begin. Such a place opens empty, and `booked_before_seen` lists the difference.
 

@@ -1,7 +1,7 @@
 """Tells what every fact did as gaiap events, one fact after the other, with a small shadow of the books."""
 import collections
 
-from export import REFITTED, SCRAPPED, TREASURY, WALLET, Fact
+from export import DAY, REFITTED, SCRAPPED, TREASURY, WALLET, Fact
 from fleet import Fleet
 from late import Recall
 from pairs import HELD, NOBODY, Gap, Lot, add, cell, line, met, pairs
@@ -322,7 +322,7 @@ class Story(Hearing, Recall):
                 yield pair._replace(amount=pair.amount - part)
 
     def stand(self, fact, parts, pilot=None, when=None, look=None):
-        opens, lots = collections.defaultdict(list), collections.OrderedDict()
+        opens, lots, fresh = collections.defaultdict(list), collections.OrderedDict(), fact.at <= (when or self.export.start) + DAY
         for where, unit, amount in parts:
             amount -= self.ahead.pop((where.key, unit), 0)
             if amount < 0 and where.role != "claim":
@@ -333,6 +333,8 @@ class Story(Hearing, Recall):
             elif amount and where.role == "plant":
                 opens["plant"].append({"lot": where.lot, "item": where.lot.split(":")[0], "place": where.lot.split(":")[1], "amount": str(amount)})
                 self.lots[where.lot] = Lot("plant", where.place)
+            elif amount and unit == "cr" and not fresh:
+                self.strange(fact, "found", [(where, unit, amount)], {})
             elif amount:
                 place = where.place or ("treasury" if unit == "cr" else "elsewhere")
                 self.held(opens, place, unit, amount)
