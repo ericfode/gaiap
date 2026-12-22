@@ -159,14 +159,6 @@ class Story(Case):
         return worked_out(self.weeks, self.mapped or any(facts.worked for facts in self.weeks))
 
 
-def cover(rows, owed):
-    out = []
-    for amount in rows:
-        out.append(min(amount, owed))
-        owed -= out[-1]
-    return out, owed
-
-
 def again(facts):
     return {item: min(ask, -(-sum(paid) // len(paid))) if (paid := facts.paid[item, "foundry"]) else ask for item, ask in facts.asks.items()}
 
@@ -209,10 +201,11 @@ def worked_out(weeks, watched):
         for item in ("hauler", *BASE):
             net = -len(now.lost) * asks[item] if item == "hauler" else worth(now, asks, item, now.units) - worth(now, asks, item, now.burnt)
             added, gone = now.ships if item == "hauler" else [(None, max(0, net))], max(0, -net)
-            covers, rest = cover([price for _, price in added], owed[item] + gone)
-            back += owed[item] - rest
-            owed[item] = rest
-            rows += [(ship, price, price - part) for (ship, price), part in zip(added, covers)]
+            back, owed[item] = back + owed[item], owed[item] + gone
+            for ship, price in added:
+                rows.append((ship, price, max(0, price - owed[item])))
+                owed[item] = max(0, owed[item] - price)
+            back -= owed[item]
         prices |= {ship: price for ship, price in now.ships}
         on_top |= {ship: TRIP * new // price for ship, price, new in rows if ship}
         put = sum(new for _, _, new in rows)

@@ -94,6 +94,8 @@ MUTANTS = (
     ("the reserve is saved for the target", "page", "past.aside - policy.reserve as i128 - fill", "past.aside - fill"),
     ("what the reserve lacks is forgotten", "page", "(target.price as i128 - saved).max(0)", "(target.price as i128 - saved.max(0)).max(0)"),
     ("a new ship in the last turn has shown what it brings", "page", "first + 1 < turns.len() && lot.price > lot.replaces", "lot.price > lot.replaces"),
+    ("a long list is cut without a word", "page", "if others.is_empty()", "if !others.is_empty()"),
+    ("the smallest rows of a long list are shown", "page", "b.0.abs().cmp(&a.0.abs())", "a.0.abs().cmp(&b.0.abs())"),
     ("a loss is a gain", "laws", "sum.stock as i128 - sum.lost as i128", "sum.stock as i128 + sum.lost as i128"),
     ("what does not repeat is forgotten", "laws", "left(sum) + sum.once as i128 + sum.outside as i128", "left(sum) + sum.outside as i128"),
     ("savings pay before the turn", "laws", "let own = part(put, left);", "let own = part(put, savings);"),

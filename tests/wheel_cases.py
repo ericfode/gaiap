@@ -399,10 +399,6 @@ HOLDS = {"ships": hold("ships", *HAUL, "0"), "room": hold("ships", *HAUL, "0"), 
          "dearer": hold("goods", "ask", "ore", "foundry", 200, 200, 100, "mine-ore", "hauler", "0"), "buyers": hold("buyers", "sold", "plate", "aurora", 100, 1200), "unsold": hold("buyers", "bid", "plate", "aurora", 0, 1200), "unquoted": None}
 
 
-def loop(item, made, used, ratio, before=None, bought=0, each=None, back=None):
-    return {"item": item, "made": str(made), "used": str(used), "ratio": str(ratio), "before": before, "bought": str(bought), "each": each, "back": back}
-
-
 def lot(name, item, week, hour, price, hours, more, replaces=0):
     at = None if week is None else str(START + (week - 1) * WEEK + hour * HOUR)
     return {"lot": name, "item": item, "atMs": at, "price": str(price * CR), "replaces": str(replaces * CR), "hoursMs": str(hours * HOUR), "more": None if more is None else str(more * CR)}
@@ -413,10 +409,8 @@ def put(name, item, week, hour, price, shelf, replaces, works):
     return {"lot": name, "item": item, "atMs": at, "price": str(price * CR), "shelf": str(shelf * CR), "replaces": str(replaces * CR), "amount": str((price - shelf - replaces) * CR), "works": works}
 
 
-def row(name, item, place, units, amount):
-    return {"line": name, "item": item, "place": place, "units": units and str(units), "amount": str(amount * CR)}
-
-
+loop = lambda item, made, used, ratio, before=None, bought=0, each=None, back=None: {"item": item, "made": str(made), "used": str(used), "ratio": str(ratio), "before": before, "bought": str(bought), "each": each, "back": back}
+row = lambda name, item, place, units, amount: {"line": name, "item": item, "place": place, "units": units and str(units), "amount": str(amount * CR)}
 LOOPS = {"own-fuel": [loop("fuel", 120, 160, 7500, bought=40, each="500", back="30000"), loop("ore", 200, 200, 10000, back="30000")], "weeks": [loop("ore", 400, 400, 10000, before="10000")], "loan": []}
 LOTS = {"weeks": [lot("ship:hauler-3", "hauler", 1, 160, 700, 120, 1900), lot("ship:hauler-4", "hauler", 2, 160, 700, 80, 400)],
         "replaced": [lot("ship:hauler-4", "hauler", 3, 160, 700, 40, None, replaces=700)], "yard": [lot("ship:hauler-2", "hauler", 2, 9, 450, 40, 400)],
@@ -424,7 +418,7 @@ LOTS = {"weeks": [lot("ship:hauler-3", "hauler", 1, 160, 700, 120, 1900), lot("s
         "swap": [lot("ship:hauler-2", "hauler", 1, 3, 700, 0, None)]}
 TARGETS = {"weeks": {"title": "Second smelter", "price": "400000", "saved": "330000", "refill": "0", "missing": "70000", "turnsLeft": "5000", "projection": True}, "loan": None,
            "saved-up": {"title": "Two more haulers", "price": "140000", "saved": "-50000", "refill": "0", "missing": "190000", "turnsLeft": "11875", "projection": True}}
-PUT = {("yard", 1): [put("ship:hauler-2", "hauler", 1, 4, 100, 0, 0, None), put(None, "steel", 1, 168, 300, 0, 0, None)],
+PUT = {("yard", 1): [put(None, "steel", 1, 168, 300, 0, 0, None), put("ship:hauler-2", "hauler", 1, 4, 100, 0, 0, None)],
        ("yard", 2): [put("ship:hauler-2", "hauler", 2, 4, 50, 0, 0, True), put("ship:hauler-2", "hauler", 2, 4, 300, 300, 0, True)],
        ("fitted", 2): [put("ship:hauler-1", "scanner", 2, 3, 100, 100, 0, True)], ("replaced", 3): [put("ship:hauler-4", "hauler", 3, 160, 700, 0, 700, True)]}
 ONCE = {("apart", 1): [row("from-equipment", "steel", "foundry", 30, 900), row("equipment-sold", "hauler", "foundry", None, 500), row("given", "fuel", "foundry", 20, 100)]}
