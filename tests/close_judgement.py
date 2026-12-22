@@ -298,7 +298,7 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Retu
         for name, v in self.board.items():
             rows = [d for d in doubts if name in d.shifts]
             weak = [d for d in rows if d.kind in UNDOES]
-            joint = self.rounds().together(name, self.taken(name, rows)[2], set(self.facing())) if v.unit == "cr" else None
+            joint = self.rounds().together(name, self.taken(name, rows)[2]) if v.unit == "cr" else None
             if joint is None:
                 continue
             (starts, low, high, *sold), told = joint, [functools.reduce(plus, (d.shifts[name][i] for d in weak), 0) for i in (0, 1)]
@@ -528,21 +528,15 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Retu
         return [groups[k] for k in sorted(groups)]
 
     def stranger_doubts(self):
-        groups, lost = {}, collections.Counter()
+        groups = {}
         about = lambda party: groups.setdefault(party, Doubt("unknown-party", party=party))
         for deal in self.deals(self.now).values():
-            mine = [e for e in deal if e in self.now.during]
-            parties, worse = self.dealt(mine, "unknown"), sum(d for e in mine for m in e.moves for c, d in ends(m) if earning(c))
-            if parties and worse and not self.friendly(deal[0]):
-                lost[min(parties)] += worse
-                about(min(parties)).saw(*mine)
+            face = self.face([(e, m) for e in deal for m in e.moves])
+            if face.party is not None and face.result:
+                about(face.party).saw(*(e for e in deal if e in self.now.during))
         for (_, _, party, *_), deal in self.trades().items():
-            stays = sum(bill[3] for bill in deal.bills if not self.friendly(self.book.by_id[bill[0]]))
-            if stays and self.kind_of(party) == "unknown":
-                lost[party] -= stays
+            if self.kind_of(party) == "unknown" and sum(bill[3] for bill in deal.bills if not self.friendly(self.book.by_id[bill[0]])):
                 about(party).saw(*(e for e, *_ in deal.trail))
-        for party, worse in lost.items():
-            about(party).push("without-friends", min(worse, 0), max(worse, 0))
         for key, deal in self.trades().items():
             _, at, party, _, place, purpose = key
             if deal.above() and self.kind_of(party) == "unknown":
@@ -566,12 +560,8 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Retu
             if row["open"] and self.kind_of(row["party"]) == "unknown":
                 self.dearly(about(row["party"]), row)
         for party, d in groups.items():
-            unpaid = sum(x.amount for x in self.trusted()[party].losses if not x.whole and not x.friendly) if party in self.trusted() else 0
-            (low, high), (down, up) = d.shifts.get("without-friends", (0, 0)), self.without_them(party)
-            low = None if None in (low, down) else min(low, down - unpaid)
-            high = None if None in (high, up) else max(high, up)
-            if (low, high) != (0, 0):
-                d.shifts["without-friends"] = low, high
+            away, unpaid = self.guests()[party]
+            d.push("without-friends", min(away, -unpaid, 0), max(away, 0))
             d.earlier = all(e.effective <= self.now.start for e in d.entries) and not {"solvent", "pays-debts"} & set(d.shifts)
         return [groups[party] for party in sorted(groups)]
 

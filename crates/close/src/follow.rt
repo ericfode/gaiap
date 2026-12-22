@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
 use ledger::model::{NONE, Sym};
 use crate::board::{Board, NOWHERE, Scene};
-use crate::frame::{Frame, Stage};
+use crate::frame::{Frame, Stage, earning};
 use crate::friends::Terms;
 use crate::goods::{GONE, LEFT};
 use crate::lanes::{CAME, Fresh, Lanes, Sent, part};
@@ -11,7 +11,7 @@ use crate::origin::{Bag, put, unnamed};
 use crate::passes::LOST;
 use crate::purchases::tied;
 use crate::replay::{Deck, Land, Mark, NO, Tags, tag};
-use crate::states::Case;
+use crate::states::{Case, Face, Guests, host};
 use crate::things::Takes;
 use crate::trust::{BORROWED, odd, recent};
 
@@ -27,14 +27,16 @@ pub struct Follow {
     pub things: Takes,
     pub cases: Vec<Case>,
     pub terms: BTreeMap<usize, BTreeMap<Sym, Terms>>,
+    pub guests: Guests,
+    pub faces: BTreeMap<usize, Face>,
 }
 
 struct Spot {
+    start: usize,
     code: &'static str,
     party: Sym,
     sign: i128,
     during: bool,
-    friendly: bool,
     purpose: Sym,
     place: Sym,
 }
@@ -48,10 +50,21 @@ fn apart(was: Option<&Land>, is: &Land) -> Tags {
 }
 
 impl Follow {
-    pub fn verdicts(&self) -> BTreeSet<usize> {
+    pub fn verdicts(&self, board: &Board) -> BTreeSet<usize> {
         let sums = [&self.gains, &self.lost, &self.sold].into_iter().flatten().filter(|sum| *sum.1 != 0).map(|sum| *sum.0);
         let goods = [&self.blind, &self.bare].into_iter().flatten().filter(|sum| *sum.1 != 0).map(|sum| sum.0.0);
-        sums.chain(goods).chain(self.cases.iter().flat_map(|case| case.verdicts())).collect()
+        let guests = self.guests.values().any(|sums| *sums != [0; 2]).then_some(board.apart);
+        sums.chain(goods).chain(guests).chain(self.cases.iter().flat_map(|case| case.verdicts(board))).collect()
+    }
+
+    pub fn face(&mut self, scene: &Scene, start: usize) -> Face { *self.faces.entry(start).or_insert_with(|| Face::booked(scene, start)) }
+
+    fn own(&mut self, scene: &Scene, board: &Board, spot: &Spot, amount: i128) {
+        if amount == 0 || !spot.during { return; }
+        let face = self.face(scene, spot.start);
+        if face.friendly { return; }
+        count(&mut self.gains, board.apart, amount);
+        if let Some(party) = face.guest { host(&mut self.guests, party, [-amount, 0], 1); }
     }
 
     pub fn read(&mut self, scene: &Scene, board: &Board, deck: &Deck, (at, index): (usize, usize), was: Option<&Land>, is: &Land) {
@@ -63,7 +76,7 @@ impl Follow {
         let cost = is.cost - is.booked;
         let (end, sign) = if deck.home(m.to) == NO { (to, 1) } else { (from, -1) };
         let own = f.cell(end).at;
-        let spot = Spot { code: f.class(end).code, party: own.party, sign, during: now.stages[at] != Stage::Before, friendly: now.friendly(at), purpose: own.purpose.or(e.at.purpose), place: own.place.or(e.at.place) };
+        let spot = Spot { start: f.chain(at), code: f.class(end).code, party: own.party, sign, during: now.stages[at] != Stage::Before, purpose: own.purpose.or(e.at.purpose), place: own.place.or(e.at.place) };
         let mut parts = is.parts.clone();
         for (who, part) in was.into_iter().flat_map(|land| &land.parts) { put(f, &mut parts, *who, -*part); }
         if money && cost != 0 {
@@ -119,8 +132,7 @@ impl Follow {
     fn charge(&mut self, scene: &Scene, board: &Board, spot: &Spot, name: &str, amount: i128) {
         if amount == 0 { return; }
         for v in self.touched(scene, board, spot, true) {
-            if v == board.apart && spot.friendly || v == board.repeats && !scene.now.habits.repeats(line(name)) { continue; }
-            count(&mut self.gains, v, amount);
+            if v == board.apart { self.own(scene, board, spot, amount); } else if v != board.repeats || scene.now.habits.repeats(line(name)) { count(&mut self.gains, v, amount); }
         }
     }
 
@@ -130,7 +142,7 @@ impl Follow {
 
     fn stand(scene: &Scene, start: usize, party: Sym) -> Spot {
         let (f, now) = (scene.f, scene.now);
-        Spot { code: "", party, sign: 1, during: now.stages[start] != Stage::Before, friendly: now.friendly(start), purpose: f.entry(start).at.purpose, place: f.entry(start).at.place }
+        Spot { start, code: "", party, sign: 1, during: now.stages[start] != Stage::Before, purpose: f.entry(start).at.purpose, place: f.entry(start).at.place }
     }
 
     pub fn part(&mut self, scene: &Scene, board: &Board, (lanes, deck): (&Lanes, &Deck), sent: &Sent, [back, plain, goods]: [&Land; 3], [taken, fewer]: [i128; 2]) {
@@ -201,7 +213,8 @@ impl Follow {
     fn store(&mut self, scene: &Scene, board: &Board, spot: &Spot, shelf: usize, delta: i128) { if shelf == NO { count(&mut self.gains, board.solvent, delta); } else { self.shift(scene, board, spot, shelf, delta); } }
 
     fn shift(&mut self, scene: &Scene, board: &Board, spot: &Spot, cell: usize, delta: i128) {
-        board.effect(scene, cell, delta, spot.during, spot.friendly, &mut self.gains);
+        board.effect(scene, cell, delta, spot.during, true, &mut self.gains);
+        if earning(scene.f.class(cell)) { self.own(scene, board, spot, -delta); }
         if let Some(thing) = board.things.of(cell) { count(&mut self.things, thing, -delta); }
     }
 
@@ -242,6 +255,7 @@ impl Follow {
         let code = spot.code;
         if !GONE.contains(&code) { return; }
         let (cuts, named) = (self.touched(scene, board, spot, false), self.touched(scene, board, spot, true));
+        let apart = if spot.during && !self.face(scene, spot.start).friendly { board.apart } else { NOWHERE };
         for ((mark, name, who), units) in tags {
             let units = spot.sign * *units;
             match mark {
@@ -252,7 +266,6 @@ impl Follow {
                 }
                 _ => {
                     if !LEFT.contains(&code) { continue; }
-                    let apart = if spot.during && !spot.friendly { board.apart } else { NOWHERE };
                     if *mark == Mark::Favor {
                         for v in &cuts { count(&mut self.lost, *v, units); }
                         if apart != NOWHERE { count(&mut self.gains, apart, -units); }

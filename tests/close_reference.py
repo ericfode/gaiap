@@ -460,11 +460,13 @@ class Close:
         return out
 
     def dealt(self, entries, kind):
+        return self.dealt_in([m for e in entries for m in e.moves], kind)
+
+    def dealt_in(self, moves, kind):
         left = collections.Counter()
-        for e in entries:
-            for m in e.moves:
-                for c, d in ends(m):
-                    left[c] += d if earning(c) and self.dealing(c) == kind else 0
+        for m in moves:
+            for c, d in ends(m):
+                left[c] += d if earning(c) and self.dealing(c) == kind else 0
         return {c.party for c, amount in left.items() if amount}
 
     def friendly(self, entry, look=None):

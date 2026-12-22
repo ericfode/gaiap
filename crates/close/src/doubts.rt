@@ -258,17 +258,10 @@ impl Doubt {
         self.entries.extend(&row.entries);
     }
 
-    fn least(&mut self, verdict: usize, down: Option<i128>) {
+    fn least(&mut self, verdict: usize, down: i128) {
         match self.shifts.iter_mut().find(|shift| shift.verdict == verdict) {
-            Some(shift) => shift.down = shift.down.zip(down).map(|(old, down)| old.min(down)),
-            None => self.push(verdict, down, Some(0)),
-        }
-    }
-
-    fn most(&mut self, verdict: usize, up: Option<i128>) {
-        match self.shifts.iter_mut().find(|shift| shift.verdict == verdict) {
-            Some(shift) => shift.up = shift.up.zip(up).map(|(old, up)| old.max(up)),
-            None => self.push(verdict, Some(0), up),
+            Some(shift) => shift.down = shift.down.map(|old| old.min(down)),
+            None => self.push(verdict, Some(down), Some(0)),
         }
     }
 
@@ -313,7 +306,7 @@ impl Doubt {
                 self.give(v, loss.amount, &all);
                 held.owe(loss.start, v, loss.amount, 0, &all);
             }
-            if self.kind == Kind::Stranger && !loss.friendly { held.owe(loss.start, board.apart, loss.amount, 0, &all); }
+            if self.kind == Kind::Stranger && !loss.friendly { held.vow(loss.start, loss.amount); }
             for v in mine {
                 if orders.contains(&v) { continue; }
                 let sold = if board.pays(v) { sold } else { 0 };
@@ -422,7 +415,7 @@ pub fn gather(scene: &Scene, board: &mut Board, found: &Findings, lanes: Lanes) 
     let mut ladder = Ladder::new(found.worths);
     let mut held = Held::new(scene.weak);
     let bare = unpriced(scene, board, found.blanks, &mut ladder, &mut held);
-    let (mut odd, mut known, mut idle) = (strangers(scene, board, found, &mut held), Vec::new(), Vec::new());
+    let (odd, mut known, mut idle) = (strangers(scene, board, found, &mut held), Vec::new(), Vec::new());
     friends(scene, board, found.trusts, &mut held, &mut known);
     still(scene, board, found.opens, &mut held, &mut idle);
     given(scene, board, &mut held);
@@ -434,8 +427,9 @@ pub fn gather(scene: &Scene, board: &mut Board, found: &Findings, lanes: Lanes) 
     nameless(scene, board, found, &mut ladder, &mut rest);
     late(board, found.lates, &mut rest);
     let items: Vec<Item> = scene.weak.starts.iter().map(|start| weigh(scene, board, found.counts, &held, *start)).collect();
-    let mut rounds = Rounds::new(scene, board, gifts(scene.f, found.forth, found.bought), lanes, items);
-    let aside = unsupported(scene, board, &mut rounds, &ladder, &held, &mut odd, &mut out);
+    let guests = odd.values().map(|odd| (odd.doubt.party, odd.guest(board))).collect();
+    let mut rounds = Rounds::new(scene, board, (gifts(scene.f, found.forth, found.bought), guests), lanes, items);
+    unsupported(scene, board, &mut rounds, &ladder, &mut out);
     overlooked(scene, board, found.counts, &mut out);
     out.extend(odd.into_values().filter_map(|odd| odd.show(scene, board)));
     out.extend(known);
@@ -451,7 +445,7 @@ pub fn gather(scene: &Scene, board: &mut Board, found: &Findings, lanes: Lanes) 
         if matches!(doubt.kind, Kind::Clockless | Kind::Asserted | Kind::Unproven | Kind::Twice) { doubt.amount = doubt.size(board); }
         if doubt.kind == Kind::Stranger { doubt.amount = doubt.reach(); }
     }
-    joined(scene, board, &mut rounds, &ladder, &mut out, &aside);
+    joined(scene, board, &mut rounds, &ladder, &mut out);
     out.retain(|doubt: &Doubt| doubt.kind == Kind::Returned && !doubt.early || !doubt.shifts.is_empty() || !doubt.lines.is_empty());
     for doubt in out.iter_mut() {
         doubt.settle(scene.f);
@@ -477,7 +471,7 @@ pub fn gather(scene: &Scene, board: &mut Board, found: &Findings, lanes: Lanes) 
     (out, rounds.unfollowed())
 }
 
-fn joined<'a, 'b>(scene: &Scene<'a, 'b>, board: &mut Board, rounds: &mut Rounds<'a, 'b>, ladder: &Ladder, doubts: &mut [Doubt], aside: &BTreeSet<usize>) {
+fn joined<'a, 'b>(scene: &Scene<'a, 'b>, board: &mut Board, rounds: &mut Rounds<'a, 'b>, ladder: &Ladder, doubts: &mut [Doubt]) {
     let mut rows: Vec<(Sway, Sums)> = board.verdicts.iter().map(|_| (Sway::default(), Sums::new())).collect();
     for doubt in doubts.iter() {
         for shift in &doubt.shifts {
@@ -489,7 +483,7 @@ fn joined<'a, 'b>(scene: &Scene<'a, 'b>, board: &mut Board, rounds: &mut Rounds<
     for (v, (sway, sums)) in rows.into_iter().enumerate() {
         if board.verdicts[v].unit != "cr" { continue; }
         let others: Takes = sums.iter().filter(|row| row.1[1] != 0).map(|(thing, sums)| (*thing, sums[1])).collect();
-        let Some((joint, starts)) = rounds.together(scene, board, ladder, v, &others, aside) else { continue };
+        let Some((joint, starts)) = rounds.together(scene, board, ladder, v, &others) else { continue };
         let firm = board.firm(v);
         let apart = others.iter().map(|(thing, amount)| (*thing, [0, *amount])).collect();
         let together = joint.plain().beyond(&sway, board.things.spare(firm, &apart) - board.things.spare(firm, &sums));
@@ -757,12 +751,10 @@ fn given(scene: &Scene, board: &Board, held: &mut Held) {
     }
 }
 
-fn unsupported(scene: &Scene, board: &Board, rounds: &mut Rounds, ladder: &Ladder, held: &Held, odd: &mut BTreeMap<u32, Outsider>, out: &mut Vec<Doubt>) -> BTreeSet<usize> {
+fn unsupported(scene: &Scene, board: &Board, rounds: &mut Rounds, ladder: &Ladder, out: &mut Vec<Doubt>) {
     let f = scene.f;
     let mut groups: BTreeMap<(Kind, u32), Doubt> = BTreeMap::new();
-    let mut aside = BTreeSet::new();
     for (start, rows) in rounds.rows(board, ladder) {
-        if held.facing.get(&start).is_some_and(|party| odd.contains_key(&f.rank(*party))) { aside.insert(start); }
         let quiet = !rows.iter().any(|found| found.told());
         for found in rows {
             if !quiet && !found.told() { continue; }
@@ -778,21 +770,12 @@ fn unsupported(scene: &Scene, board: &Board, rounds: &mut Rounds, ladder: &Ladde
                 doubt.quiet.entry(start).or_insert_with(Vec::new).extend(found.entries);
                 continue;
             }
-            let mut stranger = held.facing.get(&start).and_then(|party| odd.get_mut(&f.rank(*party)));
             for (v, low) in found.lows {
-                if let (Some(stranger), true) = (&mut stranger, v == board.apart) {
-                    stranger.down = plus(stranger.down, low.down);
-                    continue;
-                }
                 doubt.push(v, low.down, Some(0));
                 doubt.sell(v, low.fewer, 0);
                 doubt.turn(v, &low.takes);
             }
             for (v, (up, more)) in found.highs {
-                if let (Some(stranger), true) = (&mut stranger, v == board.apart) {
-                    stranger.up = plus(stranger.up, up);
-                    continue;
-                }
                 doubt.push(v, Some(0), up);
                 doubt.sell(v, 0, more);
             }
@@ -802,7 +785,6 @@ fn unsupported(scene: &Scene, board: &Board, rounds: &mut Rounds, ladder: &Ladde
         }
     }
     out.extend(groups.into_values());
-    aside
 }
 
 fn overlooked(scene: &Scene, board: &Board, counts: &Counts, out: &mut Vec<Doubt>) {
@@ -856,21 +838,20 @@ fn latest_look(f: &Frame, at: usize) -> u64 { f.entry(at).observed.or(f.entry(at
 struct Outsider {
     doubt: Doubt,
     unpaid: i128,
-    down: Option<i128>,
-    up: Option<i128>,
 }
 
 impl Outsider {
     fn new(party: Sym) -> Outsider {
         let mut doubt = Doubt::new(Kind::Stranger, "cr", 0);
         doubt.party = party;
-        Outsider { doubt, unpaid: 0, down: Some(0), up: Some(0) }
+        Outsider { doubt, unpaid: 0 }
     }
 
+    fn guest(&self, board: &Board) -> [i128; 2] { [self.doubt.shifts.iter().find(|shift| shift.verdict == board.apart).and_then(|shift| shift.down).unwrap_or(0), self.unpaid] }
+
     fn show(self, scene: &Scene, board: &Board) -> Option<Doubt> {
-        let Outsider { mut doubt, unpaid, down, up } = self;
-        doubt.least(board.apart, plus(down, Some(-unpaid)));
-        doubt.most(board.apart, up);
+        let Outsider { mut doubt, unpaid } = self;
+        doubt.least(board.apart, -unpaid);
         doubt.either();
         if doubt.shifts.is_empty() && doubt.lines.is_empty() { return None; }
         doubt.settle(scene.f);
@@ -892,7 +873,6 @@ fn strangers(scene: &Scene, board: &Board, found: &Findings, held: &mut Held) ->
         let mut lost = 0;
         for link in &links { for m in &f.entry(*link).moves { for (cell, delta) in ends(m) { if earning(f.class(cell)) { lost += delta; } } } }
         if lost == 0 { continue; }
-        held.face(f.chain(at), party);
         let doubt = &mut sums.entry(f.rank(party)).or_insert_with(|| Outsider::new(party)).doubt;
         doubt.push(board.apart, Some(lost), Some(lost));
         doubt.entries.extend(links);
@@ -921,6 +901,7 @@ fn strangers(scene: &Scene, board: &Board, found: &Findings, held: &mut Held) ->
         let doubt = &mut sums.entry(f.rank(deal.party)).or_insert_with(|| Outsider::new(deal.party)).doubt;
         doubt.entries.extend(deal.entries());
         doubt.push(board.apart, Some(-stays), Some(-stays));
+        for bill in deal.bills.iter().filter(|bill| !now.friendly(bill.start)) { held.stay(bill.start, bill.stays); }
     }
     for trust in found.trusts {
         if trust.kind != UNKNOWN { continue; }

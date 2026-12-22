@@ -158,7 +158,7 @@ impl<'a> Market<'a> {
         for (item, terms) in &anew.terms { terms.fit(f, *item, anew.spot, &mut rows); }
         for (_, (mut deal, [paid, units, cost])) in rows {
             let offers = if units > 0 { self.bids.look(&mut back, f.text(deal.item), f.text(deal.place), anew.time, units) } else { NONE_FOUND };
-            let stays = if deal.known() { deal.release(cost, units, &offers) } else { 0 };
+            let stays = deal.release(cost, units, &offers);
             deal.trade(paid, units, offers);
             out.push(Odd { line: deal.line, party: deal.party, place: deal.place, purpose: deal.purpose, paid: paid.max(0), above: deal.above(), stays });
         }

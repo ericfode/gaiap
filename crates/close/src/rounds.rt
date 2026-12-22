@@ -9,7 +9,7 @@ use crate::friends::{Anew, Terms};
 use crate::inputs::Gifts;
 use crate::lanes::{Back, Deal, Lanes, Seat, Turn};
 use crate::replay::{Again, Arrival, Change, Deck, Land, Mark, NO, Parting, Reach, Tags, tag};
-use crate::states::{Case, Finding, Item, Low, anew, freed, gain, trim};
+use crate::states::{Case, Face, Finding, Guests, Item, Low, anew, freed, gain, guest, host, trim};
 use crate::things::{Takes, Things, spared};
 use crate::trust::odd;
 use crate::values::signed;
@@ -65,6 +65,7 @@ pub struct Rounds<'a, 'b> {
     left: BTreeMap<usize, BTreeSet<usize>>,
     tired: BTreeSet<usize>,
     met: BTreeSet<usize>,
+    guests: Guests,
 }
 
 #[derive(Clone, Default)]
@@ -74,6 +75,7 @@ struct Tally {
     takes: Takes,
     blind: BTreeMap<Sym, i128>,
     bare: BTreeMap<Sym, i128>,
+    guests: Guests,
 }
 
 struct Table<'c> {
@@ -106,13 +108,25 @@ impl Tally {
     fn case(&mut self, board: &Board, case: &Case, v: usize, side: usize, sign: i128) {
         let (money, sold) = if side == HIGH { case.gains.get(&v).copied().unwrap_or((0, 0)) } else { case.lows.get(&v).copied().flatten().unwrap_or((0, 0)) };
         (self.money, self.sold) = (self.money + sign * money, self.sold + sign * sold);
+        if v == board.apart { self.meet(&case.guests, sign); }
         if side == LOW { gain(&mut self.takes, &case.takes(board, v), sign); }
+    }
+
+    fn meet(&mut self, guests: &Guests, sign: i128) { for (party, sums) in guests { host(&mut self.guests, *party, *sums, sign); } }
+
+    fn among(&self, books: &Guests, side: usize) -> i128 {
+        let worth = |sums: [i128; 2]| if side == HIGH { sums[0].max(0) } else { guest(sums) };
+        self.guests.iter().map(|(party, more)| {
+            let was = books.get(party).copied().unwrap_or([0; 2]);
+            worth([was[0] + more[0], was[1] + more[1]]) - worth(was)
+        }).sum()
     }
 
     fn follow(&mut self, board: &Board, follow: &Follow, v: usize, side: usize, sign: i128) {
         self.money += sign * follow.gains.get(&v).copied().unwrap_or(0);
         self.sold += sign * follow.sold.get(&v).copied().unwrap_or(0);
         for case in &follow.cases { self.case(board, case, v, side, sign); }
+        if v == board.apart { self.meet(&follow.guests, sign); }
         if side == HIGH { return; }
         self.money -= sign * follow.lost.get(&v).copied().unwrap_or(0);
         for (own, rows) in [(&mut self.blind, &follow.blind), (&mut self.bare, &follow.bare)] {
@@ -122,8 +136,8 @@ impl Tally {
         for (thing, amount) in &follow.things { if v != board.debts || board.things.free(*thing) { *self.takes.entry(*thing).or_insert(0) += sign * *amount; } }
     }
 
-    fn answer(&self, f: &Frame, ladder: &Ladder, v: usize) -> Answer {
-        let mut money = if self.blind.values().any(|units| *units > 0) { None } else { Some(self.money) };
+    fn answer(&self, f: &Frame, ladder: &Ladder, books: &Guests, v: usize) -> Answer {
+        let mut money = if self.blind.values().any(|units| *units > 0) { None } else { Some(self.money + self.among(books, LOW)) };
         for (name, units) in self.bare.iter().filter(|row| *row.1 != 0) { money = plus(money, ladder.more(v, f.text(*name), *units).map(|cost| -cost)); }
         (money.is_some(), money.unwrap_or(0), if money.is_some() { self.sold } else { 0 })
     }
@@ -137,7 +151,7 @@ impl Tally {
 }
 
 impl<'a, 'b> Rounds<'a, 'b> {
-    pub fn new(scene: &Scene<'a, 'b>, board: &Board, gifts: Gifts<'a>, mut lanes: Lanes, items: Vec<Item>) -> Rounds<'a, 'b> {
+    pub fn new(scene: &Scene<'a, 'b>, board: &Board, (gifts, guests): (Gifts<'a>, Guests), mut lanes: Lanes, items: Vec<Item>) -> Rounds<'a, 'b> {
         let (f, now) = (scene.f, scene.now);
         let mut starts = BTreeMap::new();
         for (v, verdict) in board.verdicts.iter().enumerate() {
@@ -151,7 +165,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
         let seats = items.iter().map(|_| None).collect();
         let deck = Deck::new(f, now, gifts);
         lanes.scattered(|deal| deal.cells.iter().map(|cell| deck.home(*cell as u32)).filter(|home| *home != NO).collect::<BTreeSet<usize>>().len());
-        let mut out = Rounds { deck, lanes, of: Vec::new(), marks: Vec::new(), items, ways, seats, seen, own, groups: Vec::new(), starts, from: now.period.from, spent: 0, broke: false, left: BTreeMap::new(), tired: BTreeSet::new(), met: BTreeSet::new() };
+        let mut out = Rounds { deck, lanes, of: Vec::new(), marks: Vec::new(), items, ways, seats, seen, own, groups: Vec::new(), starts, from: now.period.from, spent: 0, broke: false, left: BTreeMap::new(), tired: BTreeSet::new(), met: BTreeSet::new(), guests };
         let touched: Vec<BTreeSet<usize>> = out.items.iter().map(|item| out.touched(item)).collect();
         if touched.iter().any(|homes| !homes.is_empty()) { out.join(scene, board, touched); }
         out
@@ -360,7 +374,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
                 self.follow(scene, board, g, key);
             }
             let mut touched = self.wide(scene, board, &self.groups[g].reach.turns, &self.groups[g].items);
-            touched.extend(self.groups[g].told.iter().flat_map(|follow| follow.verdicts()));
+            touched.extend(self.groups[g].told.iter().flat_map(|follow| follow.verdicts(board)));
             self.groups[g].touched = touched;
         }
     }
@@ -464,14 +478,28 @@ impl<'a, 'b> Rounds<'a, 'b> {
         }
         let turned: Vec<(usize, Way)> = self.groups[g].items.iter().zip(&key).filter(|row| *row.1 > 0).map(|(i, way)| (*i, self.ways[*i][*way - 1])).collect();
         let (change, turn) = self.change(g, &turned);
-        let mut out = Follow::default();
+        let (mut out, mut spent) = (Follow::default(), 0);
         if !turned.is_empty() {
+            let gone: BTreeSet<usize> = turned.iter().filter(|(i, way)| self.items[*i].cases[way.case].gone).map(|(i, _)| self.items[*i].start).collect();
+            let mut loose: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+            for pair in turn.lost.iter().map(|pair| &self.lanes.pairs[*pair]) {
+                let deal = &self.lanes.deals[pair.of];
+                loose.entry(deal.start).or_insert_with(BTreeSet::new).insert(pair.link);
+                if !deal.gift { out.term(f, deal.start, deal.item, Terms { paid: pair.price, units: pair.units, cost: pair.cost, gain: 0 }); }
+            }
+            let ways: BTreeMap<usize, (&Case, Option<u64>)> = turned.iter().map(|(i, way)| (self.items[*i].start, (&self.items[*i].cases[way.case], way.spot.map(|spot| self.time(g, *i, spot))))).collect();
+            for (start, _) in &ways { if !gone.contains(start) { out.faces.insert(*start, Face::of(scene, &self.kept(*start, ways.get(start).map(|way| way.0)))); } }
+            for (start, links) in &loose {
+                if gone.contains(start) { continue; }
+                let kept = self.kept(*start, ways.get(start).map(|way| way.0));
+                out.faces.insert(*start, Face::of(scene, &kept.iter().filter(|x| !links.contains(&x.0)).copied().collect::<Vec<(usize, &Move)>>()));
+                out.cases.push(freed(scene, board, &kept, links));
+            }
             let (reach, spots) = (&self.groups[g].reach, &self.groups[g].spots);
             let placed: BTreeSet<usize> = change.placed.iter().map(|row| row.3).collect();
             let Again { lands, steps, .. } = self.deck.again(&self.of, g, reach, spots, &change);
-            self.spent += steps;
+            spent = steps;
             for (key, land) in lands.iter().filter(|row| row.0.0 != NO) { out.read(scene, board, &self.deck, *key, if placed.contains(&key.0) { None } else { reach.lands.get(key) }, land); }
-            let gone: BTreeSet<usize> = turned.iter().filter(|(i, way)| self.items[*i].cases[way.case].gone).map(|(i, _)| self.items[*i].start).collect();
             let leads: BTreeSet<usize> = change.cuts.iter().chain(&change.drops).filter(|key| !gone.contains(&f.chain(key.0))).map(|key| self.deck.lead(key.0)).collect();
             for link in leads.into_iter().flat_map(|lead| self.deck.links(lead)) {
                 for (key, land) in reach.lands.range((link, 0)..=(link, usize::MAX)) { if !lands.contains_key(key) { out.read(scene, board, &self.deck, *key, Some(land), &Land::default()); } }
@@ -489,23 +517,18 @@ impl<'a, 'b> Rounds<'a, 'b> {
                 let taken = turn.fresh.iter().flat_map(|fresh| &fresh.backs).filter(|back| back.of == sent.by).fold([0; 2], |sum, back| [sum[0] + back.price, sum[1] + back.units]);
                 out.part(scene, board, (&self.lanes, &self.deck), sent, [land(0), land(1), land(2)], taken);
             }
-            let mut loose: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
-            for pair in turn.lost.iter().map(|pair| &self.lanes.pairs[*pair]) {
-                let deal = &self.lanes.deals[pair.of];
-                loose.entry(deal.start).or_insert_with(BTreeSet::new).insert(pair.link);
-                if !deal.gift { out.term(f, deal.start, deal.item, Terms { paid: pair.price, units: pair.units, cost: pair.cost, gain: 0 }); }
-            }
-            for (start, links) in loose { if !gone.contains(&start) { out.cases.push(freed(scene, board, &links)); } }
             for (i, _) in turned.iter().filter(|row| row.1.spot.is_some()) { if self.lanes.find(self.items[*i].start).iter().any(|deal| self.lanes.deals[*deal].out) { out.terms.entry(self.items[*i].start).or_insert_with(BTreeMap::new); } }
             for (start, terms) in std::mem::take(&mut out.terms) {
                 if gone.contains(&start) || !odd(f, self.buyer(start)) { continue; }
-                let way = turned.iter().find(|(i, _)| self.items[*i].start == start).map(|(i, way)| (&self.items[*i].cases[way.case], way.spot.map(|spot| self.time(g, *i, spot))));
+                let way = ways.get(&start);
                 let kept = self.kept(start, way.map(|way| way.0));
                 let e = f.entry(start);
                 let time = way.and_then(|way| way.1).or(kept.first().and_then(|row| latest(f.entry(row.0)))).unwrap_or(0);
-                out.cases.push(anew(scene, board, start, &kept, &Anew { time, spot: [self.buyer(start), e.at.place, e.at.purpose], terms }));
+                let face = out.face(scene, start);
+                out.cases.push(anew(scene, board, start, &kept, face, &Anew { time, spot: [self.buyer(start), e.at.place, e.at.purpose], terms }));
             }
         }
+        self.spent += spent;
         let group = &mut self.groups[g];
         group.told.push(out);
         group.keys.push(key.clone());
@@ -549,8 +572,8 @@ impl<'a, 'b> Rounds<'a, 'b> {
         let mut out = Vec::new();
         for i in 0..self.items.len() {
             let mut found = std::mem::take(&mut self.items[i].found);
-            let mut touched: BTreeSet<usize> = self.items[i].cases.iter().flat_map(|case| case.verdicts()).collect();
-            for way in 0..self.ways[i].len() { if let Some(follow) = self.alone(i, way) { touched.extend(follow.verdicts()); } }
+            let mut touched: BTreeSet<usize> = self.items[i].cases.iter().flat_map(|case| case.verdicts(board)).collect();
+            for way in 0..self.ways[i].len() { if let Some(follow) = self.alone(i, way) { touched.extend(follow.verdicts(board)); } }
             for (row, finding) in found.iter_mut().enumerate() {
                 let loose = self.ways[i].iter().find(|way| self.items[i].cases[way.case].row == row && !self.items[i].cases[way.case].adds.is_empty());
                 if let Some(way) = loose { finding.wakes.retain(|v, _| self.allows(board, i, way, *v)); }
@@ -564,10 +587,10 @@ impl<'a, 'b> Rounds<'a, 'b> {
                         tally[side].case(board, &self.items[i].cases[way.case], v, side, 1);
                         if let Some(follow) = self.alone(i, k) { tally[side].follow(board, follow, v, side, 1); }
                     }
-                    let up = (true, tally[HIGH].money, tally[HIGH].sold);
+                    let up = (true, tally[HIGH].money + tally[HIGH].among(&self.guests, HIGH), tally[HIGH].sold);
                     if up > EVEN && high.is_none_or(|best| up > best.0) { high = Some((up, k)); }
                     if self.items[i].cases[way.case].lows.get(&v) == Some(&None) { continue; }
-                    let down = tally[LOW].answer(f, ladder, v);
+                    let down = tally[LOW].answer(f, ladder, &self.guests, v);
                     if down < EVEN && low.is_none_or(|worst| down < worst.0) { low = Some((down, k)); }
                 }
                 if let Some(((limited, down, sold), k)) = low {
@@ -589,18 +612,17 @@ impl<'a, 'b> Rounds<'a, 'b> {
         out
     }
 
-    pub fn together(&mut self, scene: &Scene<'a, 'b>, board: &Board, ladder: &Ladder, v: usize, others: &Takes, aside: &BTreeSet<usize>) -> Option<(Sway, BTreeSet<usize>)> {
+    pub fn together(&mut self, scene: &Scene<'a, 'b>, board: &Board, ladder: &Ladder, v: usize, others: &Takes) -> Option<(Sway, BTreeSet<usize>)> {
         let mut items = Vec::new();
         for i in 0..self.items.len() {
-            if v == board.apart && aside.contains(&self.items[i].start) { continue; }
-            let direct = self.items[i].cases.iter().any(|case| case.verdicts().any(|own| own == v));
+            let direct = self.items[i].cases.iter().any(|case| case.verdicts(board).contains(&v));
             if direct || self.seats[i].is_some_and(|seat| self.groups[seat.0].touched.contains(&v)) { items.push(i); }
         }
         if items.is_empty() { return None; }
         let lost = self.left.values().any(|wide| wide.contains(&v));
         let endless = lost || items.iter().any(|i| self.items[*i].cases.iter().any(|case| case.lows.get(&v) == Some(&None)));
         self.broke = false;
-        self.met = items.iter().copied().filter(|i| self.items[*i].cases.iter().any(|case| case.verdicts().any(|own| own == v))).collect();
+        self.met = items.iter().copied().filter(|i| self.items[*i].cases.iter().any(|case| case.verdicts(board).contains(&v))).collect();
         let mut table = Table { verdict: v, side: LOW, items, others };
         let low = if endless { EVEN } else { self.worst(scene, board, ladder, &table) };
         table.side = HIGH;
@@ -674,8 +696,8 @@ impl<'a, 'b> Rounds<'a, 'b> {
     }
 
     fn answer(&self, board: &Board, ladder: &Ladder, table: &Table, hand: &Hand) -> Answer {
-        if table.side == HIGH { return (true, -hand.tally.money, -hand.tally.sold); }
-        let (limited, money, sold) = hand.tally.answer(self.deck.f, ladder, table.verdict);
+        if table.side == HIGH { return (true, -hand.tally.money - hand.tally.among(&self.guests, HIGH), -hand.tally.sold); }
+        let (limited, money, sold) = hand.tally.answer(self.deck.f, ladder, &self.guests, table.verdict);
         if limited { (true, money + hand.tally.spare(&board.things, board.firm(table.verdict), table.others), sold) } else { (false, 0, 0) }
     }
 }

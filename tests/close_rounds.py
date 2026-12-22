@@ -18,7 +18,9 @@ Pair = collections.namedtuple("Pair", "by of units link price")
 Back = collections.namedtuple("Back", "of units price")
 Fresh = collections.namedtuple("Fresh", "by units cost more backs")
 Sent = collections.namedtuple("Sent", "by units price paid backs")
-World = collections.namedtuple("World", "kind cuts adds gone gains lows takes lines")
+World = collections.namedtuple("World", "kind cuts adds gone gains lows takes lines guests")
+Face = collections.namedtuple("Face", "friendly party result")
+Rest = collections.namedtuple("Rest", "stays owes", defaults=(0, 0))
 Way = collections.namedtuple("Way", "world spot late", defaults=(None, False))
 Case = collections.namedtuple("Case", "kind entries lines wakes low high")
 Anew = collections.namedtuple("Anew", "time party place purpose terms", defaults=("", "", "", {}))
@@ -337,16 +339,17 @@ class Returns:
 
 
 def stirs(world):
-    return {*world.gains, *(v for v, low in world.lows.items() if low != (0, 0))}
+    return {*world.gains, *(v for v, low in world.lows.items() if low != (0, 0)), *(["without-friends"] if world.guests else [])}
 
 
 class Follow:
     def __init__(self):
+        self.guests, self.faces = collections.Counter(), {}
         self.gains, self.lost, self.sold, self.blind, self.bare, self.things, self.cases = *(collections.Counter() for _ in range(6)), []
         self.terms = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
 
     def verdicts(self):
-        return {v for sums in (self.gains, self.lost, self.sold) for v, amount in sums.items() if amount} | {v for sums in (self.blind, self.bare) for (v, _), units in sums.items() if units} | {v for world in self.cases for v in stirs(world)}
+        return {v for sums in (self.gains, self.lost, self.sold) for v, amount in sums.items() if amount} | {v for sums in (self.blind, self.bare) for (v, _), units in sums.items() if units} | {v for world in self.cases for v in stirs(world)} | {"without-friends" for amount in self.guests.values() if amount}
 
 
 class Group:
@@ -549,6 +552,17 @@ class Rounds:
             return out
         run, change, lost, fresh, sent = self.run(group, turned)
         gone, placed = {start for start, (world, *_) in turned if world.gone}, {e.id for *_, e in change.placed}
+        ways, loose = dict(turned), collections.defaultdict(dict)
+        for pair in lost:
+            loose[pair.of.start][pair.link.id] = pair.link
+            if not pair.of.gift:
+                self.term(out, pair.of.start, pair.of.item, paid=pair.price, units=pair.units, cost=self.returns.cost_of(pair.link, pair.of.item))
+        for start in {*ways, *loose} - gone:
+            kept = self.kept(start, ways.get(start))
+            left = [(e, m) for e, m in kept if e.id not in loose[start]]
+            out.faces[start] = self.close.face(left)
+            if loose[start]:
+                out.cases.append(self.close.freed(list(loose[start].values()), kept, left))
         for key in sorted(key for key in {*run.legs, *group.legs} if key[0] >= 0):
             was, leg = group.legs.get(key), run.legs.get(key)
             name = self.deck.entries[key[0]].id
@@ -563,13 +577,6 @@ class Rounds:
             self.trade(out, row, {row.by for row in sent})
         for i, row in enumerate(sent):
             self.part(out, row, *(run.legs[-1 - 3 * i - k, 0] for k in range(3)), sums(back for other in fresh for back in other.backs if back.of == row.by))
-        loose = collections.defaultdict(dict)
-        for pair in lost:
-            loose[pair.of.start][pair.link.id] = pair.link
-            if not pair.of.gift:
-                self.term(out, pair.of.start, pair.of.item, paid=pair.price, units=pair.units, cost=self.returns.cost_of(pair.link, pair.of.item))
-        out.cases = [self.close.freed(list(links.values())) for start, links in loose.items() if start not in gone]
-        ways = dict(turned)
         for start, way in turned:
             if way.spot is not None and any(deal.out for deal in self.returns.deals.get(start, ())):
                 out.terms[start] = out.terms[start]
@@ -579,10 +586,27 @@ class Rounds:
             if start in gone or self.close.kind_of(buyer) not in ("related", "unknown"):
                 continue
             world, spot, _ = ways.get(start, Way(None))
-            kept = [(e, m) for e in self.close.chains[start] if e.id in self.close.now.ids or world and e in world.adds for i, m in enumerate(e.moves) if not world or (e.id, i) not in world.cuts]
+            kept = self.kept(start, ways.get(start))
             time = self.time(group, start, spot) if spot is not None else kept[0][0].time or 0
-            out.cases.append(self.close.anew(start, kept, Anew(time, buyer, e.at["place"], e.at["purpose"], terms)))
+            out.cases.append(self.close.anew(start, kept, self.facing(out, start), Anew(time, buyer, e.at["place"], e.at["purpose"], terms)))
         return out
+
+    def kept(self, start, way):
+        world = way.world if way else None
+        stands = [e for e in self.close.chains[start] if e.id in self.close.now.ids or world and e in world.adds]
+        return [(e, m) for e in stands for i, m in enumerate(e.moves) if not world or (e.id, i) not in world.cuts]
+
+    def facing(self, out, start):
+        if start not in out.faces:
+            out.faces[start] = self.close.face(self.kept(start, None))
+        return out.faces[start]
+
+    def count_apart(self, out, spot, amount):
+        face = self.facing(out, spot[4])
+        if spot[0] and amount and not face.friendly:
+            out.gains["without-friends"] += amount
+            if face.party is not None:
+                out.guests["out", face.party] -= amount
 
     def term(self, out, start, item, **more):
         for name, amount in more.items():
@@ -595,15 +619,16 @@ class Rounds:
 
     def spot(self, e, end=None):
         during = e in self.close.now.loose or e.effective > self.close.now.start
-        return during, self.close.friendly(e), end and end.purpose or e.at["purpose"], end and end.place or e.at["place"]
+        return during, None, end and end.purpose or e.at["purpose"], end and end.place or e.at["place"], self.book.starts[e.id]
 
     def named(self, spot, whole=True):
-        during, _, purpose, place = spot
+        during, _, purpose, place, _ = spot
         found = self.close.orders(purpose) if not during else self.close.named(purpose, place) if whole else self.close.paying(purpose, place)
         return [v for v in found if v in self.close.board]
 
     def shift(self, out, spot, c, delta):
-        self.reach(out.gains, [Touch(c, delta, *spot[:2])], 1)
+        self.reach(out.gains, [Touch(c, delta, spot[0], True)], 1)
+        self.count_apart(out, spot, -delta if earning(c) else 0)
         if of(c).element == "asset":
             out.things[self.close.thing_of(c)] -= delta
 
@@ -613,15 +638,15 @@ class Rounds:
         else:
             self.shift(out, spot, shelf, delta)
 
-    def charged(self, spot, line):
-        return [v for v in self.named(spot) if not (v == "without-friends" and spot[1] or v == "repeats" and not self.close.now.repeats(line_at(line)))]
-
     def charge(self, out, spot, line, amount):
-        for v in self.charged(spot, line) if amount else ():
-            out.gains[v] += amount
+        for v in self.named(spot):
+            if v == "without-friends":
+                self.count_apart(out, spot, amount)
+            elif v != "repeats" or self.close.now.repeats(line_at(line)):
+                out.gains[v] += amount
 
     def sells(self, out, spot, amount):
-        during, _, purpose, _ = spot
+        during, purpose = spot[0], spot[2]
         for name in self.close.up("purpose", purpose) if purpose else ():
             if f"pays:purpose:{name}" in self.close.board and (during or self.close.lives(name)):
                 out.sold[f"pays:purpose:{name}"] += amount
@@ -668,8 +693,8 @@ class Rounds:
         given = code == "out:given" and self.close.kind_of(end.party) in TIED
         if not money(m.a) and cost:
             self.store(out, spot, self.deck.shelves.get(homes[m.a if sign > 0 else m.b]), -sign * cost)
-            for v in self.charged(spot, LINES[code]) if code in LINES and not given else ():
-                out.gains[v] -= sign * cost
+            if code in LINES and not given:
+                self.charge(out, spot, LINES[code], -sign * cost)
             if code == "out:sold" and self.close.kind_of(end.party or leg.row.entry.at["party"]) not in NEAR:
                 self.term(out, start, told(end), cost=sign * cost)
         if missing and not money(m.a) or money(m.a) and is_open(end):
@@ -696,7 +721,7 @@ class Rounds:
                 for v in self.owned(spot, named, who) if code in ("out:lost", "out:missing") else ():
                     out.bare[v, name] += sign * units
             elif mark != "bare" and not missing:
-                apart = ["without-friends"] if spot[0] and not spot[1] else []
+                apart = ["without-friends"] if spot[0] and not self.facing(out, spot[4]).friendly else []
                 if mark == "blind":
                     for v in self.named(spot, False) + apart:
                         out.blind[v, name] += sign * units
@@ -786,9 +811,10 @@ class Rounds:
     @functools.lru_cache(None)
     def in_world(self, start, way, v, side):
         world = self.ways[start][way - 1][0]
+        guests = world.guests if v == "without-friends" else {}
         if side == "high":
-            return *world.gains.get(v, (0, 0)), {}, {}
-        return *(world.lows.get(v, (0, 0)) or (0, 0)), world.takes(v), {}
+            return *world.gains.get(v, (0, 0)), {}, guests
+        return *(world.lows.get(v, (0, 0)) or (0, 0)), world.takes(v), guests
 
     @functools.lru_cache(None)
     def in_follow(self, group, key, v, side):
@@ -803,6 +829,9 @@ class Rounds:
             bags = {(mark, name): units for mark, rows in (("blind", follow.blind), ("bare", follow.bare)) for (at, name), units in rows.items() if at == v and units}
             if not self.close.pays(v):
                 takes.update({thing: units for thing, units in follow.things.items() if v != "pays-debts" or thing[0] == "cash"})
+        for guests in (follow.guests, *(world.guests for world in follow.cases)) if v == "without-friends" else ():
+            for key, more in guests.items():
+                bags[key] = bags.get(key, 0) + more
         return amount, sold, takes, bags
 
     def tally(self, v, side, hand):
@@ -816,6 +845,10 @@ class Rounds:
             amount, sold = amount + more, sold + price
             takes.update(taken)
             bags.update(bag)
+        for party in {name for mark, name in bags if mark in ("out", "owes")}:
+            was = self.close.guests()[party]
+            worths = [max(out, 0) if side == "high" else min(out, -owes, 0) for out, owes in (was, (was[0] + bags["out", party], was[1] + bags["owes", party]))]
+            amount += worths[1] - worths[0]
         for (mark, name), units in bags.items():
             if mark == "blind" and units > 0:
                 amount = None
@@ -866,9 +899,8 @@ class Rounds:
         group = self.group.get(start)
         return (group, tuple(self.lead(start, way) if other == start else 0 for other in group.starts)) if group and self.lead(start, way) else None
 
-    def together(self, v, others, aside):
-        touched = [start for start in self.starts if start not in (aside if v == "without-friends" else ()) and
-                   (any(v in stirs(world) for world in self.worlds[start]) or start in self.group and v in self.stirred(self.group[start]))]
+    def together(self, v, others):
+        touched = [start for start in self.starts if any(v in stirs(world) for world in self.worlds[start]) or start in self.group and v in self.stirred(self.group[start])]
         if not touched:
             return None
         lost = any(v in wide for wide in self.left.values())

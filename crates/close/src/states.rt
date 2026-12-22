@@ -4,7 +4,7 @@ use ledger::model::{Move, NONE, Sym};
 use crate::board::{Board, NOWHERE, Scene, plus};
 use crate::counts::Counts;
 use crate::doubts::Kind;
-use crate::frame::{Frame, Stage, UNKNOWN, ends, latest, natural};
+use crate::frame::{Frame, RELATED, Stage, UNKNOWN, earning, ends, latest, natural};
 use crate::friends::Anew;
 use crate::origin::named;
 use crate::things::{Takes, Things};
@@ -22,12 +22,21 @@ struct Part {
     waits: Takes,
 }
 
+pub type Guests = BTreeMap<Sym, [i128; 2]>;
+
+#[derive(Clone, Copy)]
+pub struct Face {
+    pub friendly: bool,
+    pub guest: Option<Sym>,
+    result: i128,
+}
+
 pub struct Held<'b> {
     weak: &'b Weak,
     rows: BTreeMap<(usize, usize), Part>,
     mends: BTreeMap<usize, i128>,
     stays: BTreeMap<usize, i128>,
-    pub facing: BTreeMap<usize, Sym>,
+    vows: BTreeMap<usize, i128>,
 }
 
 pub struct Low {
@@ -49,6 +58,7 @@ pub struct Case {
     pub adds: Vec<usize>,
     pub gains: BTreeMap<usize, (i128, i128)>,
     pub lows: BTreeMap<usize, Option<(i128, i128)>>,
+    pub guests: Guests,
     things: Takes,
     stakes: BTreeMap<usize, Takes>,
 }
@@ -71,12 +81,19 @@ struct Effect {
 
 type Stakes = BTreeMap<usize, Part>;
 
+#[derive(Clone, Copy, Default)]
+struct Rest {
+    stays: i128,
+    owes: i128,
+}
+
 struct State<'b> {
     row: usize,
     effect: Effect,
     keeps: bool,
     stakes: Stakes,
-    stays: i128,
+    rest: Rest,
+    faces: [Face; 2],
     kept: Vec<(usize, &'b Move)>,
     cuts: Vec<(usize, usize)>,
     adds: Vec<usize>,
@@ -100,7 +117,7 @@ impl Part {
 }
 
 impl<'b> Held<'b> {
-    pub fn new(weak: &'b Weak) -> Held<'b> { Held { weak, rows: BTreeMap::new(), mends: BTreeMap::new(), stays: BTreeMap::new(), facing: BTreeMap::new() } }
+    pub fn new(weak: &'b Weak) -> Held<'b> { Held { weak, rows: BTreeMap::new(), mends: BTreeMap::new(), stays: BTreeMap::new(), vows: BTreeMap::new() } }
 
     fn on(&mut self, start: usize, verdict: usize) -> Option<&mut Part> {
         if self.weak.has(start) && verdict != NOWHERE { Some(self.rows.entry((start, verdict)).or_insert_with(Part::new)) } else { None }
@@ -134,7 +151,48 @@ impl<'b> Held<'b> {
 
     pub fn stay(&mut self, start: usize, amount: i128) { if self.weak.has(start) { *self.stays.entry(start).or_insert(0) += amount; } }
 
-    pub fn face(&mut self, start: usize, party: Sym) { if self.weak.has(start) { self.facing.insert(start, party); } }
+    pub fn vow(&mut self, start: usize, amount: i128) { if self.weak.has(start) { *self.vows.entry(start).or_insert(0) += amount; } }
+
+    fn rest(&self, start: usize) -> Rest {
+        let of = |sums: &BTreeMap<usize, i128>| sums.get(&start).copied().unwrap_or(0);
+        Rest { stays: of(&self.stays), owes: of(&self.vows) }
+    }
+}
+
+impl Face {
+    pub fn of(scene: &Scene, moves: &[(usize, &Move)]) -> Face {
+        let (f, now) = (scene.f, scene.now);
+        let during = |at: &usize| now.stages[*at] != Stage::Before;
+        let friendly = !f.dealt_in(&moves.iter().map(|x| x.1).collect::<Vec<&Move>>(), RELATED).is_empty();
+        let new: Vec<&Move> = moves.iter().filter(|x| during(&x.0)).map(|x| x.1).collect();
+        let result = new.iter().flat_map(|m| ends(m)).filter(|x| earning(f.class(x.0))).map(|x| -x.1).sum();
+        Face { friendly, guest: if friendly { None } else { f.dealt_in(&new, UNKNOWN).first().copied() }, result }
+    }
+
+    pub fn booked(scene: &Scene, start: usize) -> Face {
+        let f = scene.f;
+        let seen = f.links(start).into_iter().filter(|at| scene.now.visible(*at));
+        Face::of(scene, &seen.flat_map(|at| f.entry(at).moves.iter().map(move |m| (at, m))).collect::<Vec<(usize, &Move)>>())
+    }
+
+    fn own(&self, rest: Rest) -> i128 { if self.friendly { -rest.stays } else { self.result } }
+
+    fn tell(&self, rest: Rest, sign: i128, guests: &mut Guests) { if let Some(party) = self.guest { host(guests, party, [-self.result - rest.stays, rest.owes], sign); } }
+}
+
+pub fn host(guests: &mut Guests, party: Sym, more: [i128; 2], sign: i128) {
+    let sums = guests.entry(party).or_insert([0; 2]);
+    for (sum, amount) in sums.iter_mut().zip(more) { *sum += sign * amount; }
+}
+
+pub fn guest([out, owes]: [i128; 2]) -> i128 { out.min(-owes).min(0) }
+
+fn apart([was, is]: [Face; 2], [before, after]: [Rest; 2]) -> (i128, Guests) {
+    let mut guests = Guests::new();
+    was.tell(before, -1, &mut guests);
+    is.tell(after, 1, &mut guests);
+    guests.retain(|_, sums| *sums != [0; 2]);
+    (is.own(after) - was.own(before), guests)
 }
 
 impl Effect {
@@ -146,7 +204,7 @@ impl Effect {
         board.borne(scene, [at, index], sign, during, &mut self.verdicts);
         board.sold(scene, [at, index], sign, during, &mut self.sales);
         for (cell, delta) in ends(m) {
-            board.effect(scene, cell, sign * delta, during, now.friendly(at), &mut self.verdicts);
+            board.effect(scene, cell, sign * delta, during, true, &mut self.verdicts);
             if f.money(cell) { *self.lines.entry(f.head(cell)).or_insert(0) += natural(f.class(cell).element, delta); }
             if let Some(thing) = board.things.of(cell) { *self.things.entry(thing).or_insert(0) -= sign * delta; }
         }
@@ -191,23 +249,28 @@ pub fn weigh(scene: &Scene, board: &Board, counts: &Counts, held: &Held, start: 
     Item { start, found: out, cases }
 }
 
-pub fn freed(scene: &Scene, board: &Board, gone: &BTreeSet<usize>) -> Case {
+pub fn freed(scene: &Scene, board: &Board, kept: &[(usize, &Move)], gone: &BTreeSet<usize>) -> Case {
     let mut effect = Effect::new();
     for link in gone { for index in 0..scene.f.entry(*link).moves.len() { effect.add(scene, board, [*link, index], -1); } }
+    let faces = [Face::of(scene, kept), Face::of(scene, &kept.iter().filter(|x| !gone.contains(&x.0)).copied().collect::<Vec<(usize, &Move)>>())];
+    let (own, guests) = apart(faces, [Rest::default(); 2]);
+    effect.verdicts.insert(board.apart, own);
     let of = |sums: &BTreeMap<usize, i128>, v: usize| sums.get(&v).copied().unwrap_or(0);
     let gains: BTreeMap<usize, (i128, i128)> = effect.verdicts.keys().chain(effect.sales.keys()).map(|v| (*v, (of(&effect.verdicts, *v), of(&effect.sales, *v)))).filter(|row| row.1 != (0, 0)).collect();
     let lows = gains.iter().map(|(v, up)| (*v, Some(*up))).collect();
-    Case { things: effect.things, gains, lows, ..Case::empty() }
+    Case { things: effect.things, gains, lows, guests, ..Case::empty() }
 }
 
-pub fn anew(scene: &Scene, board: &Board, start: usize, kept: &[(usize, &Move)], anew: &Anew) -> Case {
+pub fn anew(scene: &Scene, board: &Board, start: usize, kept: &[(usize, &Move)], face: Face, anew: &Anew) -> Case {
     let (f, now) = (scene.f, scene.now);
     let mut out = Case::empty();
     let Some(first) = kept.first().map(|x| x.0) else { return out };
     let seen: Vec<usize> = f.links(start).into_iter().filter(|at| now.visible(*at)).collect();
     let booked = Anew { time: latest(f.entry(first)).unwrap_or(0), spot: anew.spot, terms: BTreeMap::new() };
-    let ((was, stood), (is, stays)) = (stakes(scene, board, &seen, kept, &booked), stakes(scene, board, &seen, kept, anew));
-    if stays != stood { out.gains.insert(board.apart, (stood - stays, 0)); }
+    let ((was, before), (is, after)) = (stakes(scene, board, &seen, kept, &booked), stakes(scene, board, &seen, kept, anew));
+    let (own, guests) = apart([face; 2], [before, after]);
+    if own != 0 { out.gains.insert(board.apart, (own, 0)); }
+    out.guests = guests;
     let none = Part::new();
     for v in was.keys().chain(is.keys()).chain(out.gains.keys()).copied().collect::<BTreeSet<usize>>() {
         let (old, new, up) = (was.get(&v).unwrap_or(&none), is.get(&v).unwrap_or(&none), out.gains.get(&v).map(|up| up.0).unwrap_or(0));
@@ -220,10 +283,10 @@ pub fn anew(scene: &Scene, board: &Board, start: usize, kept: &[(usize, &Move)],
     out
 }
 
-fn stakes(scene: &Scene, board: &Board, seen: &[usize], kept: &[(usize, &Move)], anew: &Anew) -> (Stakes, i128) {
+fn stakes(scene: &Scene, board: &Board, seen: &[usize], kept: &[(usize, &Move)], anew: &Anew) -> (Stakes, Rest) {
     let (f, now) = (scene.f, scene.now);
-    let mut out = Stakes::new();
-    let Some(first) = kept.first().map(|x| x.0) else { return (out, 0) };
+    let (mut out, mut rest) = (Stakes::new(), Rest::default());
+    let Some(first) = kept.first().map(|x| x.0) else { return (out, rest) };
     let mut lose = |v: usize, amount: i128, fewer: i128, takes: &Takes| { if (amount, fewer) != (0, 0) { out.entry(v).or_insert_with(Part::new).add(Some(-amount), fewer, takes); } };
     let during = now.stages[first] != Stage::Before;
     let odds = scene.trade.market.odds(f, f.chain(first), kept, anew);
@@ -243,11 +306,12 @@ fn stakes(scene: &Scene, board: &Board, seen: &[usize], kept: &[(usize, &Move)],
         let takes = draw(&board.things, &owed, part);
         lose(board.earned, part, 0, &takes);
         if now.habits.repeats(odd.line) { lose(board.repeats, part, 0, &takes); }
-        if f.party(odd.party) == UNKNOWN && !now.friendly(first) { lose(board.apart, part, 0, &takes); }
+        rest.owes += part;
     }
     lose(board.solvent, open + back, 0, &draw(&board.things, &owed, open));
     lose(board.debts, soon, 0, &Takes::new());
-    (out, if during { odds.iter().map(|odd| odd.stays).sum() } else { 0 })
+    if during { rest.stays = odds.iter().map(|odd| odd.stays).sum(); }
+    (out, rest)
 }
 
 pub fn gain(sums: &mut Takes, takes: &Takes, sign: i128) { for (thing, amount) in takes { *sums.entry(*thing).or_insert(0) += sign * *amount; } }
@@ -283,7 +347,8 @@ impl Finding {
 impl<'b> State<'b> {
     fn new(scene: &Scene<'_, 'b>, board: &Board, row: usize, [seen, ties, added]: [&[usize]; 3], stands: impl Fn(usize, &Move) -> bool) -> State<'b> {
         let f = scene.f;
-        let mut out = State { row, effect: Effect::new(), keeps: false, stakes: Stakes::new(), stays: 0, kept: Vec::new(), cuts: Vec::new(), adds: added.to_vec() };
+        let books: Vec<(usize, &Move)> = seen.iter().chain(ties).flat_map(|at| f.entry(*at).moves.iter().map(move |m| (*at, m))).collect();
+        let mut out = State { row, effect: Effect::new(), keeps: false, stakes: Stakes::new(), rest: Rest::default(), faces: [Face::of(scene, &books); 2], kept: Vec::new(), cuts: Vec::new(), adds: added.to_vec() };
         for (part, links) in [seen, ties, added].into_iter().enumerate() {
             let tied = out.kept.len() > 0;
             for (k, at) in links.iter().enumerate() {
@@ -297,17 +362,18 @@ impl<'b> State<'b> {
         }
         if let Some(first) = out.kept.first().map(|x| x.0) {
             let booked = Anew { time: latest(f.entry(first)).unwrap_or(0), spot: [NONE; 3], terms: BTreeMap::new() };
-            (out.stakes, out.stays) = stakes(scene, board, &[seen, ties].concat(), &out.kept, &booked);
+            (out.stakes, out.rest) = stakes(scene, board, &[seen, ties].concat(), &out.kept, &booked);
         }
+        out.faces[1] = Face::of(scene, &out.kept);
         out.keeps = out.kept.iter().any(|(_, m)| f.class(m.to as usize).element == Element::Out);
         out
     }
 
     fn face(mut self, board: &Board, held: &Held, start: usize) -> Case {
         let none = Part::new();
-        let of = |sums: &BTreeMap<usize, i128>| sums.get(&start).copied().unwrap_or(0);
-        let mends = of(&held.stays) - self.stays + if self.keeps { 0 } else { of(&held.mends) };
-        if mends != 0 { *self.effect.verdicts.entry(board.apart).or_insert(0) += mends; }
+        let (own, guests) = apart(self.faces, [held.rest(start), self.rest]);
+        let mends = if self.keeps { 0 } else { held.mends.get(&start).copied().unwrap_or(0) };
+        if own + mends != 0 || !guests.is_empty() { self.effect.verdicts.insert(board.apart, own + mends); }
         let own = held.rows.range((start, 0)..=(start, usize::MAX)).map(|row| row.0.1);
         let touched: BTreeSet<usize> = self.effect.verdicts.keys().chain(self.effect.sales.keys()).chain(self.stakes.keys()).copied().chain(own).collect();
         let (mut gains, mut lows, mut stakes) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
@@ -322,14 +388,17 @@ impl<'b> State<'b> {
             let lost = plus(stake.down, if self.keeps { books.leaves } else { Some(0) });
             lows.insert(v, lost.zip(books.down).map(|(lost, down)| (up.0 + lost - down, up.1 - stake.fewer + books.fewer)));
         }
-        Case { row: self.row, gone: self.kept.is_empty(), cuts: self.cuts, adds: self.adds, gains, lows, things: self.effect.things, stakes }
+        Case { row: self.row, gone: self.kept.is_empty(), cuts: self.cuts, adds: self.adds, gains, lows, guests, things: self.effect.things, stakes }
     }
 }
 
 impl Case {
-    fn empty() -> Case { Case { row: 0, gone: false, cuts: Vec::new(), adds: Vec::new(), gains: BTreeMap::new(), lows: BTreeMap::new(), things: Takes::new(), stakes: BTreeMap::new() } }
+    fn empty() -> Case { Case { row: 0, gone: false, cuts: Vec::new(), adds: Vec::new(), gains: BTreeMap::new(), lows: BTreeMap::new(), guests: Guests::new(), things: Takes::new(), stakes: BTreeMap::new() } }
 
-    pub fn verdicts(&self) -> impl Iterator<Item = usize> + '_ { self.gains.keys().copied().chain(self.lows.iter().filter(|low| low.1.is_none_or(|low| low != (0, 0))).map(|low| *low.0)) }
+    pub fn verdicts(&self, board: &Board) -> BTreeSet<usize> {
+        let lows = self.lows.iter().filter(|low| low.1.is_none_or(|low| low != (0, 0))).map(|low| *low.0);
+        self.gains.keys().copied().chain(lows).chain((!self.guests.is_empty()).then_some(board.apart)).collect()
+    }
 
     pub fn takes(&self, board: &Board, verdict: usize) -> Takes {
         let mut out = Takes::new();

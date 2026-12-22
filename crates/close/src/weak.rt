@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use ledger::model::{Basis, Move, Sym};
-use crate::frame::{Frame, RELATED, Stage};
+use crate::frame::{Frame, Stage};
+use crate::trust::odd;
 use crate::view::View;
 
 pub struct Weak {
@@ -23,7 +24,7 @@ impl Weak {
             out.marks[start] = true;
         }
         for (link, cause) in f.ties() { if out.marks[cause] { out.marks[f.chain(link)] = true; } }
-        if !out.starts.is_empty() { out.beside = friends(f, now); }
+        if !out.starts.is_empty() { out.beside = sold(f, now); }
         out
     }
 
@@ -34,9 +35,9 @@ impl Weak {
     pub fn near(&self, start: usize) -> bool { self.marks[start] || self.beside.get(start).copied().unwrap_or(false) }
 }
 
-fn friends(f: &Frame, now: &View) -> Vec<bool> {
+fn sold(f: &Frame, now: &View) -> Vec<bool> {
     let mut out = vec![false; f.order.len()];
-    let known: Vec<bool> = (0..f.j.cells.len()).map(|cell| f.class(cell).code == "out:sold" && f.party(f.cell(cell).at.party) == RELATED).collect();
+    let known: Vec<bool> = (0..f.j.cells.len()).map(|cell| f.class(cell).code == "out:sold" && odd(f, f.cell(cell).at.party)).collect();
     for at in 0..f.order.len() { if now.visible(at) && f.entry(at).moves.iter().any(|m| known[m.from as usize] || known[m.to as usize]) { out[f.chain(at)] = true; } }
     out
 }
