@@ -1,0 +1,20 @@
+{
+ "journal": "pays-two-fifths.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "12000",
+  "verdicts/pays:purpose:shop/value": "42000",
+  "verdicts/pays:purpose:shop/high": "42000",
+  "verdicts/pays:purpose:shop/answer": "yes",
+  "verdicts/pays:purpose:shop/firm": true,
+  "verdicts/solvent/low": "120000",
+  "verdicts/solvent/value": "150000",
+  "verdicts/solvent/high": "150000",
+  "verdicts/solvent/firm": true,
+  "trust/vega/owesForSales": "30000",
+  "trust/vega/paidForSales": "20000",
+  "trust/vega/rest": "30000",
+  "doubts/outsider-owes|-|-|-|vega/amount": "30000",
+  "doubts/outsider-owes|-|-|-|vega/why": "amount",
+  "status": "provisional"
+ }
+}

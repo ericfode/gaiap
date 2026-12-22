@@ -42,6 +42,7 @@ pub enum Kind {
     Overlooked,
     Stranger,
     Owes,
+    Outsider,
     Paid,
     Joined,
     Dear,
@@ -55,7 +56,7 @@ pub enum Kind {
     Late,
 }
 
-pub const KINDS: [(Kind, &str, &str); 24] = [
+pub const KINDS: [(Kind, &str, &str); 25] = [
     (Kind::Receipt, "unidentified-receipt", "the receipt, or who paid and why"),
     (Kind::Payment, "unidentified-payment", "the receipt, or who was paid and why"),
     (Kind::Gone, "missing-goods", "a record that shows where the goods went"),
@@ -69,6 +70,7 @@ pub const KINDS: [(Kind, &str, &str); 24] = [
     (Kind::Overlooked, "late-opening", "a count of the day on which the books began, or the balance of that day in a log of the game"),
     (Kind::Stranger, "unknown-party", "the kind of this party, in the policy"),
     (Kind::Owes, "friend-owes", "the payment or the goods, by the cutoff"),
+    (Kind::Outsider, "outsider-owes", "the payment by the cutoff, or a record that the game holds the money"),
     (Kind::Paid, "friend-paid", "a record that it stays, or a close after the idle limit"),
     (Kind::Joined, "paid-in-lately", "a record that it stays, or a close after the idle limit"),
     (Kind::Dear, "dear-from-friend", "an independent price as high as what was paid, or a write-down"),
@@ -307,6 +309,10 @@ impl Doubt {
                 held.owe(loss.start, v, loss.amount, 0, &all);
             }
             if self.kind == Kind::Stranger && !loss.friendly { held.vow(loss.start, loss.amount); }
+            if self.kind == Kind::Outsider && !loss.friendly {
+                self.give(board.apart, loss.amount, &all);
+                held.owe(loss.start, board.apart, loss.amount, 0, &all);
+            }
             for v in mine {
                 if orders.contains(&v) { continue; }
                 let sold = if board.pays(v) { sold } else { 0 };
@@ -918,11 +924,13 @@ fn strangers(scene: &Scene, board: &Board, found: &Findings, held: &mut Held) ->
 
 fn friends(scene: &Scene, board: &Board, trusts: &[Trust], held: &mut Held, out: &mut Vec<Doubt>) {
     let known = || trusts.iter().filter(|trust| trust.kind != UNKNOWN);
-    for trust in known().filter(|trust| trust.kind == RELATED) {
-        let mut doubt = Doubt::new(Kind::Owes, "cr", trust.rest());
-        doubt.party = trust.party;
-        doubt.owe(scene, board, trust, held);
-        out.push(doubt);
+    for kind in [Kind::Owes, Kind::Outsider] {
+        for trust in known().filter(|trust| if kind == Kind::Owes { trust.kind == RELATED } else { trust.risky() }) {
+            let mut doubt = Doubt::new(kind, "cr", trust.rest());
+            doubt.party = trust.party;
+            doubt.owe(scene, board, trust, held);
+            out.push(doubt);
+        }
     }
     for kind in [Kind::Paid, Kind::Joined] {
         for trust in known().filter(|trust| (trust.kind == RELATED) == (kind == Kind::Paid)) {

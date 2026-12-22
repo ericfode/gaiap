@@ -1,5 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
+use ledger::model::Sym;
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::aims::{Aim, Aims, HIGH, LOW, Sway};
@@ -64,6 +65,7 @@ pub struct Scene<'a, 'b> {
     pub goods: &'b Goods<'a>,
     pub roots: &'b [Root],
     pub trade: &'b Trade<'a>,
+    pub risky: &'b BTreeSet<Sym>,
     pub weak: &'b Weak,
     pub crew: &'b Crew<'a>,
     pub aims: &'b Aims,

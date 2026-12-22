@@ -536,10 +536,11 @@ flowchart LR
 
 The independent price of a sale is what the bids at that place would have paid, highest first. That of a purchase is what the asks would have cost, those of the same place first. Bids and asks count that were seen nearest to the deal and within the age limit.
 
-| `trust`: one row for each related or unknown party, and for whoever else paid in lately | Meaning |
+| `trust`: one row for each related or unknown party, for each independent one that owes for what it took, and for whoever else paid in lately | Meaning |
 |---|---|
 | `owes` | What it owes and what it holds, by line. `came` is what arrived after the end and before the cutoff. `rest` adds up what is still open |
 | `unpaid` | The part of the period's result that rests on such a claim. `fair` is the part of it that is not above the independent price. On line `uncollectible`: what it still owes for goods that it brought back, and that the group paid for. On line `disposal-gains`: what it gave up on them. `claimPlace` and `claimPurpose` say whose claim it is, if the goods came back to another one |
+| `owesForSales` `paidForSales` | For an `independent` party, else `null`. What it still owes for goods, services, ships and rights that it took, and all that it ever paid for such by the cutoff, as far as a record shows it. If it owes more than it ever paid, all of that may never come, and stands in `owes`, `rest` and `unpaid` too |
 | `paidIn` | Paid in as capital within the last 7 days, or within the idle limit if that is longer. Anybody could ask it back: a pilot who joined, an owner, a friend |
 | `paidAbove` | What a related or unknown party paid or gave up beyond independent prices in the same days, whatever it is called: a price, support, a grant, insurance, a gain |
 | `paidInMoney` `paidAboveMoney` | The part of both that lies in free cash at the end |
@@ -593,6 +594,18 @@ Money that came an hour before the end may leave an hour after it. In the story 
 | The same if the pilot leaves again | `joins/verdicts/solvent/low` | −200 |
 | A friend pays as much and calls it insurance | `insurance/trust/pilot-5/paidAbove` | 500 |
 | The same if the friend asks it back | `insurance/verdicts/solvent/low` | −200 |
+
+An outsider may never pay either. In the story [owes-more-than-it-paid](../examples/close/owes-more-than-it-paid) Vega takes plates that cost 80 cr and owes 500 cr for them:
+
+| What | Where | cr |
+|---|---|---:|
+| Result of the shop: 500 − 80 | `never-paid/verdicts/pays:purpose:shop/value` | 420 |
+| Vega never paid for anything. At worst nothing comes: 420 − 500 | `never-paid/verdicts/pays:purpose:shop/low` | −80 |
+| It once paid 5 cr. That says little about 500 cr | `paid-a-little-before/verdicts/pays:purpose:shop/low` | −80 |
+| Somebody only says that it paid 600 cr | `only-typed/verdicts/pays:purpose:shop/low` | −80 |
+| It once paid 300 cr and then 200 cr, as much as it owes now | `paid-as-much/verdicts/pays:purpose:shop/low` | 420 |
+| It pays an hour after the end, before the cutoff | `pays-in-time/verdicts/pays:purpose:shop/low` | 420 |
+| It pays 200 cr at once and owes 300 cr: 420 − 300 | `pays-two-fifths/verdicts/pays:purpose:shop/low` | 120 |
 
 ## Open contracts
 
@@ -755,6 +768,7 @@ Each open item stands in `doubts` once, with its worst and its best end for ever
 | `late-opening` | Money of the start that nobody saw then was found later, and goes back | It was there, or it was income of the week in which it was seen | A count of the first day, or its balance in a log |
 | `unknown-party` | A friend who paid too much, owes and never pays, and takes back what it paid in | An independent party | Its kind in the policy |
 | `friend-owes` | It never comes, and what was earned with it neither | It comes | The payment by the cutoff |
+| `outsider-owes` | An independent party owes more for what it took than it ever paid. It never comes, and what was earned with it neither | It comes | The payment by the cutoff |
 | `friend-paid` | What a friend paid in or paid too much goes back | It stays | A record, or a later close |
 | `paid-in-lately` | What a pilot, an owner or somebody without a tie paid in goes back. It counts only if it turns an answer, whatever its size | It stays | A record, or a later close |
 | `dear-from-friend` | The thing is worth the independent price | It is worth what was paid | An independent price, or a write-down |
@@ -1265,6 +1279,7 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | `without-friends` of an unknown party | Two sums over its deals. `out`: what they brought and what stays without them, with the sign turned. `owes`: what may never come. At worst the lowest of `out`, −`owes` and 0, at best the higher of `out` and 0. Every case of an open entry changes the two sums, and the row of the entry gets the difference |
 | What an undone entry gives back | If other rows doubt all of the thing, it is lost with the thing. `solvent` and `pays-debts` cannot lose more than there is |
 | Owed for goods that came back | Lost as far as the group paid for the return or booked a gain on it, not as far as the return was a gift. What a friend waived is no payment while its claim is open. The gain is lost first, at the purpose that booked it, then what was paid, at the purpose of the sale |
+| `outsider-owes` | Only for `independent` parties, not for those that the game runs. What is owed for goods, services, ships and rights and did not come by the cutoff, against all that the party ever paid for such: in money or by netting, in entries with a record. Money for a sale that was undone was no payment. If more is owed than was ever paid, all of it is lost at worst |
 | An opening without a record | At worst every debt was there, and of the assets only what a count has found since |
 | `late-opening` | Money from `equity:opening` that was seen later after the first entry than evidence stays fresh. A count of that place within the same time, with a record and with nothing missing, clears it |
 | `suspected-repeat` | Same record, same kind, same moves. Another time or another purpose does not matter |
@@ -1346,5 +1361,6 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | Which of two friends' deals does a bid serve in another case? | Each bid and each ask serves the deals in the order of the books. A deal that falls away frees nothing for the others |
 | What did a correction without a record do to the units of a deal? | The pools are worked out again, and the matching takes the units that a record shows |
 | Is a job worth its cost if nobody said what it makes? | `untestedCost` is `null`, and the row is there |
+| Does the game make a customer pay? | Neither file says it. Each claim on an independent party counts as one that nobody enforces |
 | Are licences and rights still there? | They have no units that somebody could count |
 | Who controls the group, when did somebody join, what did pilots do for themselves? | Neither file says it. `notKept` of each list names all such questions |

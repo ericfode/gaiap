@@ -69,6 +69,7 @@ A folder with several reports names each one: `week-1.policy.json` goes with `we
 | [strangers](strangers) | Buyers that the policy does not name |
 | [dear-stranger](dear-stranger) | A ship for 500 cr that others offer for 90 cr, from a stranger and from a friend |
 | [half-returned](half-returned) | A friend brings goods back: half of them for cash, before the bill is paid, as a gift, or for less |
+| [owes-more-than-it-paid](owes-more-than-it-paid) | An outsider takes goods, a ship or a berth and owes for them. What did it ever pay before? Told as events |
 | [sold-back](sold-back) | Somebody buys crates and sells them back for less: a friend, a stranger, somebody independent, or a friend that pays its bill after the end |
 
 ## Contracts

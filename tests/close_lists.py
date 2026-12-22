@@ -12,7 +12,7 @@ LISTS = {
     "gaps": ("203 303 306", "values jobs", ["what the way to another place costs", "since when an item is for use"]),
     "evidence": ("201 202 205 206", "counts", ["records that disagree", "items at the edge of the period", "circles in one tick", "the record behind a price", "who checked the books"]),
     "judgment": ("106 403 803", "values", ["the method behind each estimate", "the record that shows a party to be independent"]),
-    "friends": ("102 317", "parties friends trust dear favors", ["what a cheap ship from a friend saves before it is sold"]),
+    "friends": ("102 317", "parties friends trust dear favors", ["what a cheap ship from a friend saves before it is sold", "whether the game makes a customer pay"]),
     "open-items": ("302 308 310 318", "open ageing", ["what a thing is worth that others pledged"]),
     "exposure": ("310 313 316 507", "custody", ["dependence on rights and treaties", "how many pilots could empty the treasury"]),
     "equipment": ("307 314", "", ["repair bills", "upkeep that was needed and not delivered"]),

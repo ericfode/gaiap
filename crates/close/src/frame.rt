@@ -11,6 +11,7 @@ use crate::values::SUPPLY;
 pub const ALL: usize = usize::MAX;
 pub const UNKNOWN: &str = "unknown";
 pub const RELATED: &str = "related";
+pub const INDEPENDENT: &str = "independent";
 pub const METHOD: &str = "method";
 
 pub struct Frame<'a> {

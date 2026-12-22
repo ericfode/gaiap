@@ -3,7 +3,7 @@
 import collections
 import functools
 
-from close_deals import THINGS, Deal, sent_in
+from close_deals import THINGS, Deal, divided, sent_in
 from close_reference import CHART, earning, ends, head_of, of, share, sort_key
 from close_rounds import Anew, Case, Face, Rest, Rounds, World
 
@@ -85,7 +85,7 @@ class States:
                 side = out[start, v]
                 side.lost, side.sold, side.owed = None if side.lost is None else side.lost + amount, side.sold + sold, side.owed + amount
                 side.takes.update(takes)
-        if self.outside(party):
+        if self.outside(party) or row.risky:
             for r in row.rests:
                 for e, part in r.parts:
                     owes(self.book.starts[e.id], "solvent", part, 0, self.in_things(r.cells, part))
@@ -96,7 +96,7 @@ class States:
                 for v in self.claimed_by(x):
                     owes(x.start, v, x.amount, 0, self.drawn(x.owed, x.amount))
                 if not x.whole:
-                    for v in ["earned", *(["repeats"] if self.now.repeats(x.line) else [])]:
+                    for v in ["earned", *(["repeats"] if self.now.repeats(x.line) else []), *(["without-friends"] if row.risky and not x.friendly else [])]:
                         owes(x.start, v, x.amount, 0, self.drawn(x.owed, x.amount))
         for start, back, soon in row.backs:
             if start in weak:
@@ -276,6 +276,16 @@ class States:
                     lose(v, part, 0, self.drawn(owed, part))
         lose("solvent", open_ + back, 0, self.drawn(owed, open_))
         lose("pays-debts", soon)
+        bills, sales = self.unpaid_bills(links, kept)
+        unpaid = sum(amount for _, amount in bills)
+        lose("solvent", unpaid, 0, self.drawn(bills, unpaid))
+        prices = [amount for _, amount in sales]
+        for ((line, place, purpose), _), part in zip(sales, divided(min(unpaid, sum(prices)), prices)):
+            for v in self.paying(purpose, place) if during else self.orders(purpose):
+                lose(v, part, part if self.pays(v) else 0, self.drawn(bills, part))
+            if during:
+                for v in ["earned", *(["repeats"] if self.now.repeats(line) else []), *([] if self.dealt_in([m for _, m in kept], "related") else ["without-friends"])]:
+                    lose(v, part, 0, self.drawn(bills, part))
         return out, Rest(sum(stays for *_, stays in odds), told_) if during else Rest()
 
     def odds(self, start, kept, anew):

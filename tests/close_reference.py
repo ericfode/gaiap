@@ -49,7 +49,7 @@ NEEDS = {"unidentified-receipt": "the receipt, or who paid and why", "unidentifi
          "count-not-booked": "an entry for the difference between the count and the books", "no-clock": "the time it happened and the time it entered the books",
          "asserted": "a game record in place of the statement", "no-evidence": "a record for the entry", "suspected-repeat": "proof that these are two events and not one",
          "late-opening": "a count of the day on which the books began, or the balance of that day in a log of the game",
-         "unknown-party": "the kind of this party, in the policy", "friend-owes": "the payment or the goods, by the cutoff",
+         "unknown-party": "the kind of this party, in the policy", "friend-owes": "the payment or the goods, by the cutoff", "outsider-owes": "the payment by the cutoff, or a record that the game holds the money",
          "friend-paid": "a record that it stays, or a close after the idle limit", "paid-in-lately": "a record that it stays, or a close after the idle limit", "dear-from-friend": "an independent price as high as what was paid, or a write-down",
          "round-trip": "the purchase booked as the return of the sale", "unpriced-cost": "what the goods cost",
          "impairment-indicated": "a write-down, or a better price that can be reached", "price-not-tested": "an independent bid for what is for sale, or use within three periods",

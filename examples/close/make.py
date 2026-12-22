@@ -1510,15 +1510,16 @@ def no_record():
     said = entry("sell", "sell", 2 * DAY, [
         mv(20000, "cr", "revenue:goods item=plate", purse, "asserted"), mv(8000, "cr", "asset:stock item=plate", "expense:goods item=plate", "allocated"),
         mv(10, "item:plate", "held:free", "out:sold", "asserted")], evidence=[], place="aurora", party="kestrel")
-    berth = lambda key, time: entry(key, "serve", time, [mv(5000, "cr", "revenue:service", "asset:receivable")], evidence=["receipt-1"], lot="berth-1", party="vega", place="aurora")
-    other = {**berth("rent-3", 3 * DAY), "at": {"lot": "berth-1", "party": "kestrel", "place": "aurora"}}
+    berth = lambda key, time, into: entry(key, "serve", time, [mv(5000, "cr", "revenue:service", into)], evidence=["receipt-1"], lot="berth-1", party="vega", place="aurora")
+    rents = lambda into: [berth("rent-1", 2 * DAY, into), berth("rent-2", 2 * DAY + 60000, into), {**berth("rent-3", 3 * DAY, into), "at": {"lot": "berth-1", "party": "kestrel", "place": "aurora"}}]
     rules = policy(7 * DAY, places=PLACES, parties=PARTIES, materiality="100000")
     return [("sale", [entry("open", "open", 0, cash(100000)), buy, said, count("count-cash", 7, 100000 - 8000 + 20000, "cr", "treasury")], rules, {
                 "status": "provisional", "verdicts/earned/value": 12000, "verdicts/earned/low": 0, "verdicts/earned/high": 12000, "verdicts/earned/firm": False,
                 "doubts/asserted|-|-|-|-|-/shifts/earned/low": -12000, "doubts/asserted|-|-|-|-|-/shifts/earned/high": 0, "doubts/asserted|-|-|-|-|-/count": 1,
                 "doubts/asserted|-|-|-|-|-/amount": 20000, "doubts/no-evidence|-|-|-|-|-": None}),
-            ("one-receipt-twice", [entry("open", "open", 0, cash(100000)), berth("rent-1", 2 * DAY), berth("rent-2", 2 * DAY + 60000), other,
-                                   count("count-cash", 7, 100000, "cr", "treasury")], rules, {
+            ("one-receipt-twice-on-credit", [entry("open", "open", 0, cash(100000)), *rents("asset:receivable"), count("count-cash", 7, 100000, "cr", "treasury")], rules, {
+                "verdicts/earned/value": 15000, "verdicts/earned/low": 0, "doubts/suspected-repeat|-|-|-|-|-/amount": 5000, "doubts/outsider-owes|-|-|-|vega/amount": 10000, "doubts/outsider-owes|-|-|-|kestrel/amount": 5000}),
+            ("one-receipt-twice", [entry("open", "open", 0, cash(100000)), *rents(purse), count("count-cash", 7, 100000 + 15000, "cr", "treasury")], rules, {
                 "verdicts/earned/value": 15000, "verdicts/earned/low": 10000, "doubts/suspected-repeat|-|-|-|-|-/amount": 5000, "doubts/suspected-repeat|-|-|-|-|-/count": 1,
                 "doubts/suspected-repeat|-|-|-|-|-/entries/0": "rent-2", "notes/suspected-repeat|-|-|-/count": 1})]
 

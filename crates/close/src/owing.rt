@@ -12,6 +12,7 @@ type Sums<'a> = BTreeMap<(&'a str, &'a str), i128>;
 struct Books<'a> {
     full: bool,
     owed: Sums<'a>,
+    outside: BTreeMap<&'a str, i128>,
     away: BTreeMap<&'a str, bool>,
     wrong: BTreeMap<&'a str, bool>,
 }
@@ -42,7 +43,12 @@ pub fn run<'a>(doc: &'a J) -> R<Check> {
         check.same(&format!("{party}:kind"), yes(kinds.get(party).copied().unwrap_or("unknown") == kind), 1);
         holds(&mut check, row, &mut books)?;
         let (owes, paid) = (owes(row, &steady, &trees)?, paid(row)?);
-        if !matches!(kind, "related" | "unknown") { check.same(&format!("{party}:only-paid-in"), owes.rest + num(row, "paidAbove")? + rows(row, "owes")?.len() as i128 + rows(row, "unpaid")?.len() as i128, 0); }
+        if !matches!(kind, "related" | "unknown") {
+            let (owing, spent) = (maybe(row, "owesForSales")?.unwrap_or(0), maybe(row, "paidForSales")?.unwrap_or(0));
+            let risky = kind == "independent" && owing > spent;
+            check.same(&format!("{party}:owes-more-than-it-paid"), owes.rest, if risky { owing } else { 0 });
+            check.same(&format!("{party}:only-paid-in"), num(row, "paidAbove")? + if risky { 0 } else { rows(row, "owes")?.len() as i128 + rows(row, "unpaid")?.len() as i128 }, 0);
+        }
         if kind != "unknown" { friends.insert(party, (owes, paid)); } else {
             brought += num(row, "paidIn")? - num(row, "paidInMoney")?;
             strangers.0.add(owes);
@@ -59,13 +65,14 @@ pub fn run<'a>(doc: &'a J) -> R<Check> {
 }
 
 fn books<'a>(doc: &'a J, kinds: &BTreeMap<&'a str, &'a str>) -> R<Books<'a>> {
-    let mut out = Books { full: true, owed: Sums::new(), away: BTreeMap::new(), wrong: BTreeMap::new() };
+    let mut out = Books { full: true, owed: Sums::new(), outside: BTreeMap::new(), away: BTreeMap::new(), wrong: BTreeMap::new() };
     let mut less = Sums::new();
     for row in rows(doc, "open")? { if word(row, "kind")? == "allowance" && !row.at("wrongSide")?.flag()? { *less.entry((word(row, "lot")?, word(row, "party")?)).or_insert(0) += num(row, "amount")?; } }
     for row in rows(doc, "open")? {
         let (kind, line, party, wrong) = (word(row, "kind")?, word(row, "line")?, word(row, "party")?, row.at("wrongSide")?.flag()?);
         let (claim, money, goods) = (CLAIMS.contains(&line), line == "restricted", word(row, "account")?.starts_with("held:away"));
         out.full = out.full && !(folded(row) && (kind == "allowance" || kind == "tied-up" || claim));
+        if claim && !wrong && kinds.get(party).copied() == Some("independent") { *out.outside.entry(party).or_insert(0) += num(row, "amount")?; }
         if folded(row) || !claim && party.is_empty() || !matches!(kinds.get(party).copied().unwrap_or("unknown"), "related" | "unknown") { continue; }
         if goods && !wrong && word(row, "unit")?.starts_with("item:") { out.away.insert(party, true); }
         if !claim && !money || kind == "allowance" { continue; }
@@ -103,14 +110,15 @@ fn holds<'a>(check: &mut Check, row: &'a J, books: &mut Books<'a>) -> R<()> {
             continue;
         }
         billed += amount - came;
-        if books.full { check.same(&format!("{party}:{line}"), amount, books.owed.remove(&(party, line)).unwrap_or(0)); }
+        if !books.full { continue; }
+        if word(row, "kind")? == "independent" { check.same(&format!("{party}:{line}"), yes(amount <= books.outside.get(party).copied().unwrap_or(0)), 1); } else { check.same(&format!("{party}:{line}"), amount, books.owed.remove(&(party, line)).unwrap_or(0)); }
     }
     check.same(&format!("{party}:rest"), num(row, "rest")?, rest);
     let unpaid = rows(row, "unpaid")?;
     for part in unpaid { check.same(&format!("{party}:{}:fair", word(part, "line")?), yes(0 <= num(part, "fair")? && num(part, "fair")? <= num(part, "amount")? && num(part, "amount")? > 0), 1); }
     for part in unpaid {
         let own = ["place", "purpose"].iter().zip(["claimPlace", "claimPurpose"]).all(|(key, claim)| part.at(key).is_ok_and(|own| part.at(claim).is_ok_and(|claim| own.same(claim))));
-        check.same(&format!("{party}:{}:claim", word(part, "line")?), yes(own || word(part, "line")? == "disposal-gains" && num(part, "fair")? == 0), 1);
+        check.same(&format!("{party}:{}:claim", word(part, "line")?), yes(own || word(part, "line")? == "disposal-gains" && (num(part, "fair")? == 0 || word(row, "kind")? == "independent")), 1);
     }
     check.same(&format!("{party}:unpaid"), yes(sum(unpaid, "amount")? <= billed), 1);
     let (all, money, above, soon) = (num(row, "paidIn")?, num(row, "paidInMoney")?, num(row, "paidAbove")?, num(row, "paidAboveMoney")?);
@@ -128,6 +136,7 @@ fn owes<'a>(row: &'a J, steady: &Steady, trees: &[(&str, &str, BTreeMap<&'a str,
         *out.lines.entry(line).or_insert(0) += if word(row, "kind")? == "unknown" { fair } else { amount };
         *out.lows.entry("earned".to_string()).or_insert(0) += amount;
         if steady.repeats(line) { *out.lows.entry("repeats".to_string()).or_insert(0) += amount; }
+        if word(row, "kind")? == "independent" { *out.lows.entry("without-friends".to_string()).or_insert(0) += amount; }
         for (_, key, ups) in trees { for (up, amount) in lost(part, key, ups)? { *out.lows.entry(format!("pays:{key}:{up}")).or_insert(0) += amount; } }
     }
     Ok(out)
@@ -153,13 +162,13 @@ fn doubts<'a>(doc: &'a J, check: &mut Check, books: &Books<'a>, mut friends: BTr
     for row in rows(doc, "doubts")? {
         let (kind, party) = (word(row, "kind")?, word(row, "party")?);
         if kind == "unknown-party" { for shift in rows(row, "shifts")? { *unknown.entry(word(shift, "verdict")?).or_insert(0) -= maybe(shift, "low")?.unwrap_or(0); } }
-        if !matches!(kind, "friend-owes" | "friend-paid" | "paid-in-lately") { continue; }
-        check.same(&format!("{party}:{kind}:kind"), yes((kind == "paid-in-lately") != (kinds.get(party).copied() == Some("related"))), 1);
+        if !matches!(kind, "friend-owes" | "outsider-owes" | "friend-paid" | "paid-in-lately") { continue; }
+        check.same(&format!("{party}:{kind}:kind"), yes(matches!(kind, "paid-in-lately" | "outsider-owes") != (kinds.get(party).copied() == Some("related"))), 1);
         let Some((owes, paid)) = friends.get_mut(party) else {
             check.same(&format!("{party}:{kind}:listed"), 0, 1);
             continue;
         };
-        let (reach, amount) = if kind == "friend-owes" { let rest = owes.rest; (owes, rest) } else { let late = paid.late; (paid, late) };
+        let (reach, amount) = if matches!(kind, "friend-owes" | "outsider-owes") { let rest = owes.rest; (owes, rest) } else { let late = paid.late; (paid, late) };
         check.same(&format!("{party}:{kind}"), num(row, "amount")?, amount);
         for line in rows(row, "lines")? { check.same(&format!("{party}:{kind}:{}", word(line, "line")?), maybe(line, "amount")?.unwrap_or(-1), reach.lines.remove(word(line, "line")?).unwrap_or(0)); }
         for (line, rest) in &reach.lines { check.same(&format!("{party}:{kind}:{line}"), 0, *rest); }
@@ -167,10 +176,10 @@ fn doubts<'a>(doc: &'a J, check: &mut Check, books: &Books<'a>, mut friends: BTr
             let id = word(shift, "verdict")?;
             if !asked.contains_key(id) { continue; }
             let (found, wanted) = (-maybe(shift, "low")?.unwrap_or(0), reach.lows.remove(id).unwrap_or(0));
-            check.same(&format!("{party}:{kind}:{id}"), yes(found == wanted || found < wanted && books.wrong.contains_key(party)), 1);
+            check.same(&format!("{party}:{kind}:{id}"), yes(found == wanted || found < wanted && (id == "without-friends" || books.wrong.contains_key(party))), 1);
             check.same(&format!("{party}:{kind}:{id}:high"), maybe(shift, "high")?.unwrap_or(-1), 0);
         }
-        for (id, rest) in &reach.lows { if asked.contains_key(id.as_str()) && !books.wrong.contains_key(party) { check.same(&format!("{party}:{kind}:{id}"), 0, *rest); } }
+        for (id, rest) in &reach.lows { if asked.contains_key(id.as_str()) && id != "without-friends" && !books.wrong.contains_key(party) { check.same(&format!("{party}:{kind}:{id}"), 0, *rest); } }
         reach.rest = 0;
         reach.late = 0;
     }

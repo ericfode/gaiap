@@ -9,7 +9,7 @@ use crate::friends::Anew;
 use crate::origin::named;
 use crate::things::{Takes, Things};
 use crate::trust::{self, Stake};
-use crate::values::share;
+use crate::values::{share, split};
 use crate::weak::{Weak, said, told};
 
 struct Part {
@@ -295,6 +295,20 @@ fn stakes(scene: &Scene, board: &Board, seen: &[usize], kept: &[(usize, &Move)],
     let Stake { owed, back, soon } = trust::stake(f, now, seen, kept, &odds, anew.terms.values().map(|terms| terms.gain).sum());
     let paid: i128 = odds.iter().map(|odd| odd.paid).sum();
     let open: i128 = owed.iter().map(|x| x.1).sum();
+    let bills = trust::billed(f, now, scene.risky, seen, kept);
+    let (sum, billed): (i128, i128) = (bills.owed.iter().map(|x| x.1).sum(), bills.pieces.iter().map(|piece| piece.paid).sum());
+    let parts = split(sum.min(billed), &bills.pieces.iter().map(|piece| piece.paid as u64).collect::<Vec<u64>>());
+    let friendly = !f.dealt_in(&kept.iter().map(|x| x.1).collect::<Vec<&Move>>(), RELATED).is_empty();
+    for (piece, part) in bills.pieces.iter().zip(parts) {
+        let takes = draw(&board.things, &bills.owed, part);
+        let sums = if during { board.cuts(scene, f.text(piece.purpose), f.text(piece.place)) } else { board.orders(scene, f.text(piece.purpose)) };
+        for v in sums { lose(v, part, if board.pays(v) { part } else { 0 }, &takes); }
+        if !during { continue; }
+        lose(board.earned, part, 0, &takes);
+        if now.habits.repeats(piece.line) { lose(board.repeats, part, 0, &takes); }
+        if !friendly { lose(board.apart, part, 0, &takes); }
+    }
+    lose(board.solvent, sum, 0, &draw(&board.things, &bills.owed, sum));
     let lost = open.min(paid);
     let (mut upto, mut told) = (0, 0);
     for odd in &odds {

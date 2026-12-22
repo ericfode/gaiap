@@ -87,7 +87,8 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let trade = Trade { deals: friends::gather(f, &now, &bought), ever, market, asks, favors };
     now.stays = friends::left(trade.deals.iter());
     let stores = Stores::new(f, &now, &goods);
-    let trusts = trust::gather(f, &now, &goods, &stores, &opens, &settled, &trade);
+    let trusts = trust::gather(f, &now, &goods, &stores, &opens, &settled, &trade, &weak);
+    let risky = trust::risky(&trusts);
     let purposes = Cut::new(f, &now, before, &trade, Axis::Purpose)?;
     let places = Cut::new(f, &now, before, &trade, Axis::Place)?;
     let parties = Cut::new(f, &now, before, &trade, Axis::Party)?;
@@ -99,7 +100,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let charged = rates::gather(f, &now);
     let mut worths = values::gather(f, &now, &goods, &stores, &opens, &charged);
     let works = jobs::gather(f, &now, &opens, &charged, &mut worths);
-    let scene = Scene { f, now: &now, purposes: &purposes, places: &places, outcomes: &outcomes, goods: &goods, roots: &roots, trade: &trade, weak: &weak, crew: &crew, aims: &aims };
+    let scene = Scene { f, now: &now, purposes: &purposes, places: &places, outcomes: &outcomes, goods: &goods, roots: &roots, trade: &trade, risky: &risky, weak: &weak, crew: &crew, aims: &aims };
     let mut board = Board::new(&scene);
     let trips = trips::round(f, &now);
     let backs = Backs::new(f, &now);

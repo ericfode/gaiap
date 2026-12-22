@@ -13,6 +13,8 @@ Piece = collections.namedtuple("Piece", "key paid above claim", defaults=(0, Non
 Rest = collections.namedtuple("Rest", "line cells amount parts")
 Came = collections.namedtuple("Came", "entry amount claim thing")
 GIFTS = ("revenue:support", "revenue:grant", "revenue:recovery", "revenue:gain")
+PRICED = (*SELLS, "revenue:gain")
+BORROWED = "liability:borrowed"
 
 
 class Party:
@@ -21,6 +23,11 @@ class Party:
         self.paid = self.money = self.above = self.soon = 0
         self.after, self.used, self.failed = collections.Counter(), collections.Counter(), collections.Counter()
         self.trail, self.late, self.brought, self.backs = [], [], [], []
+        self.sales, self.owing, self.spent = set(), 0, 0
+
+    @property
+    def risky(self):
+        return self.owing > self.spent
 
     def rest(self):
         return sum(r.amount for r in self.rests)
@@ -73,13 +80,14 @@ class Trusting:
     def trusted(self):
         out = collections.defaultdict(Party)
         self.what_they_owe(out)
+        self.who_owes_more_than_it_paid(out)
         self.what_came_in(out)
         for deals, whole in ((self.trades(), False), (self.ever_sold(), True)):
             self.what_they_bought(out, deals, whole)
             self.what_they_promised(out, whole)
             self.what_came_back(out, whole)
             self.what_they_took_back(out, whole)
-        told = {party: row for party, row in out.items() if row.paid or row.above or any(row.owes.values())}
+        told = {party: row for party, row in out.items() if row.paid or row.above or row.owing or any(row.owes.values())}
         return dict(sorted(told.items(), key=lambda x: (self.kind_of(x[0]) == "unknown", x[0])))
 
     def what_they_owe(self, out):
@@ -116,6 +124,93 @@ class Trusting:
                 done = [0, *itertools.accumulate(amount for _, amount in parts)]
                 upto = lambda k: share(worth(left - came), done[k], left - came) if done[k] else 0
                 row.rests.append(Rest(line, cells, worth(left - came), [(e, upto(k + 1) - upto(k)) for k, (e, _) in enumerate(parts)]))
+
+    def buyer(self, e, c):
+        if of(c).code in PRICED:
+            party = c.party or e.at["party"]
+        elif of(c).line in ("stock", "plant", "rights") and not of(c).contra:
+            party = e.at["party"]
+        else:
+            return None
+        return party if party and self.kind_of(party) == "independent" else None
+
+    def beyond_doubt(self):
+        twice = {self.book.starts[e.id] for e in self.twins()}
+        for e in (*self.now.loose, *self.now.all, *self.now.later):
+            if e.proven and self.book.starts[e.id] not in twice:
+                yield from ((e, c, d, other) for m in e.moves if m.basis != "asserted" for (c, d), other in zip(ends(m), (m.b, m.a)))
+
+    @functools.lru_cache(None)
+    def ever_paid(self):
+        deals, out = collections.Counter(), collections.Counter()
+        bills = {other: self.buyer(e, c) for e, c, _, other in self.beyond_doubt() if self.kind(other) == "owed-to-us" and self.buyer(e, c)}
+        for e, c, d, other in self.beyond_doubt():
+            raised = c in bills and self.buyer(e, other)
+            party = bills.get(c) or self.buyer(e, c)
+            if party and not raised and self.solid(other) and of(other).code != BORROWED:
+                deals[self.book.starts[e.id], party] -= d
+        for (_, party), amount in deals.items():
+            out[party] += max(0, amount)
+        return out
+
+    def took_for_it(self, start, party):
+        steps = [(e, c, other) for e in self.deals(self.now)[start] for m in e.moves for c, other in ((m.a, m.b), (m.b, m.a))]
+        return any(self.kind(other) == "owed-to-us" and other.party == party and (of(c).code == BORROWED or self.buyer(e, c) == party) for e, c, other in steps)
+
+    def who_owes_more_than_it_paid(self, out):
+        for party, row in out.items():
+            if self.kind_of(party) == "independent":
+                row.sales = {start for start in row.bills if self.took_for_it(start, party)}
+                row.owing, row.spent = sum(map(row.owed, row.sales)), self.ever_paid()[party]
+        for o in sorted(self.opens(), key=lambda o: sort_key(o.cell)):
+            row = out.get(o.cell.party)
+            if o.wrong or o.kind != "owed-to-us" or not row or not row.risky:
+                continue
+            left = o.amount - self.given_up(o)
+            came = min(o.came, left)
+            _, later, parts = ([(e, amount) for e, amount in some if self.book.starts[e.id] in row.sales] for some in oldest_first(o.parts, o.amount - left, came, left - came))
+            rest, line = sum(amount for _, amount in parts), of(o.cell).line
+            if rest:
+                row.owes[line] += rest + sum(amount for _, amount in later)
+                row.came[line] += sum(amount for _, amount in later)
+                row.trail += parts
+                row.rests.append(Rest(line, [o.cell], rest, parts))
+
+    def given_up(self, claim):
+        less = -sum(self.now.last[c] for c in self.book.cells if of(c).code == "asset:allowance" and (c.lot, c.party) == (claim.cell.lot, claim.cell.party))
+        for o in sorted(self.opens(), key=lambda o: sort_key(o.cell)):
+            if o.wrong or o.kind != "owed-to-us" or (o.cell.lot, o.cell.party) != (claim.cell.lot, claim.cell.party):
+                continue
+            part = min(o.amount, max(0, less))
+            if o.cell == claim.cell:
+                return part
+            less -= part
+
+    def at_risk(self, row, party):
+        return sorted(row.bills) if self.outside(party) else sorted(row.sales) if row.risky else []
+
+    def sold_as(self, c, links):
+        if of(c).code in PRICED:
+            return head(c)
+        return line_at("disposal-gains") if of(c).line == "plant" and not of(c).contra and c.item not in sent(links) else None
+
+    def sold_at(self, e, c):
+        return (c.place, c.purpose) if earning(c) else (c.place or e.at["place"], c.purpose or e.at["purpose"])
+
+    def unpaid_bills(self, links, kept):
+        theirs = lambda c: self.kind(c) == "owed-to-us" and self.trusted().get(c.party, Party()).risky
+        then, now, sums = collections.Counter(), collections.Counter(), collections.Counter()
+        for told, moves in ((then, kept), (now, [(e, m) for e in links for m in e.moves])):
+            for _, m in moves:
+                for c, d in ends(m):
+                    told[c] += d if theirs(c) else 0
+        for e, m in kept:
+            for (c, d), other in zip(ends(m), (m.b, m.a)):
+                line = self.sold_as(c, [e for e, _ in kept]) if theirs(other) else None
+                if line is not None:
+                    sums[line, *self.sold_at(e, c)] -= d
+        owed = [(c, max(0, min(then[c], self.now.last[c] + then[c] - now[c]))) for c in sorted((c for c in (then | now) if theirs(c)), key=sort_key)]
+        return [(c, amount) for c, amount in owed if amount], [(key, amount) for key, amount in sorted(sums.items()) if amount > 0]
 
     def gift_of(self, e, c, other):
         thing = of(other).line in THINGS
@@ -215,7 +310,7 @@ class Trusting:
 
     def what_they_promised(self, out, whole):
         for party, row in out.items():
-            for start in sorted(row.bills) if self.outside(party) else []:
+            for start in self.at_risk(row, party):
                 left, sums, won = row.owed(start) - row.failed[whole, start], collections.Counter(), collections.Counter()
                 if left <= 0 or not whole and self.book.by_id[start].effective <= self.now.start:
                     continue
@@ -223,7 +318,11 @@ class Trusting:
                 for e in links:
                     for m in e.moves:
                         for (c, d), other in zip(ends(m), (m.b, m.a)):
-                            if earning(c) and self.kind(other) == "owed-to-us" and other.party == party and self.gift_of(e, c, other):
+                            if self.kind(other) != "owed-to-us" or other.party != party:
+                                continue
+                            if row.risky and self.sold_as(c, links) is not None:
+                                sums[self.sold_as(c, links), *self.sold_at(e, c)] -= d
+                            elif not row.risky and earning(c) and self.gift_of(e, c, other):
                                 sums[head(c), c.place, c.purpose] -= d
                                 won[head(c), c.place, c.purpose] -= d if of(c).code == "revenue:gain" and c.item in sent(links) else 0
                 pieces = [Piece(key, amount, won[key]) for key, amount in sorted(sums.items()) if amount > 0]
@@ -231,7 +330,7 @@ class Trusting:
 
     def what_they_took_back(self, out, whole):
         for party, row in out.items():
-            for start in sorted(row.bills) if self.outside(party) else []:
+            for start in self.at_risk(row, party):
                 left, sums = row.owed(start) - row.failed[whole, start], collections.Counter()
                 if left <= 0 or not whole and self.book.by_id[start].effective <= self.now.start:
                     continue
@@ -262,7 +361,7 @@ class Trusting:
     def what_came_back(self, out, whole):
         settled, gave_up = self.repaid()
         for party, row in out.items():
-            for start in sorted(row.bills) if self.outside(party) else []:
+            for start in self.at_risk(row, party):
                 left, raised, sums = row.owed(start) - row.failed[whole, start], collections.Counter(), collections.Counter()
                 if left <= 0 or not whole and self.book.by_id[start].effective <= self.now.start:
                     continue
@@ -276,7 +375,7 @@ class Trusting:
                 at = self.book.by_id[start].at
                 sold = sorted(sums.items()) or [((line_at("uncollectible"), at["place"], at["purpose"]), 1)]
                 weights = [amount for _, amount in sold]
-                gains = [Piece((head(gain), gain.place, gain.purpose), part, part, key[1:]) for c in sorted(raised, key=sort_key) for gain, amount in gave_up.get(c, ())
+                gains = [Piece((head(gain), gain.place, gain.purpose), part, 0 if row.risky else part, key[1:]) for c in sorted(raised, key=sort_key) for gain, amount in gave_up.get(c, ())
                          for (key, _), part in zip(sold, divided(amount, weights))]
                 unpaid = min(left, sum(piece.paid for piece in gains))
                 if unpaid:
@@ -306,6 +405,7 @@ class Trusting:
                         "owes": [{"line": line, "amount": str(row.owes[line]), "came": str(row.came[line])} for line in sorted(row.owes, key=order) if row.owes[line]], "rest": str(row.rest()),
                         "unpaid": [{"line": CHART[at].line, "place": word(place), "purpose": word(purpose), "claimPlace": word(spot), "claimPurpose": word(aim), "amount": str(amount), "fair": str(fair)}
                                    for (at, place, purpose, spot, aim), (amount, fair) in sorted(unpaid.items())],
+                        "owesForSales": str(row.owing) if self.kind_of(party) == "independent" else None, "paidForSales": str(row.spent) if self.kind_of(party) == "independent" else None,
                         "paidIn": str(row.paid), "paidInMoney": str(row.money), "paidAbove": str(row.above), "paidAboveMoney": str(row.soon), **followed(row.trail)})
         return out
 
@@ -346,7 +446,7 @@ class Trusting:
             for v in self.claimed_by(x):
                 self.give(d, v, x.amount, self.drawn(x.owed, x.amount))
             if not x.whole:
-                for v in ["earned", *(["repeats"] if self.now.repeats(x.line) else [])]:
+                for v in ["earned", *(["repeats"] if self.now.repeats(x.line) else []), *(["without-friends"] if d.kind == "outsider-owes" and not x.friendly else [])]:
                     self.give(d, v, x.amount, self.drawn(x.owed, x.amount))
                 d.touch(x.line, x.fair if d.kind == "unknown-party" else x.amount)
 

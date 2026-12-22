@@ -987,7 +987,7 @@
     "trust": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["party", "kind", "owes", "rest", "unpaid", "paidIn", "paidInMoney", "paidAbove", "paidAboveMoney", "count", "entries"],
+      "required": ["party", "kind", "owes", "rest", "unpaid", "owesForSales", "paidForSales", "paidIn", "paidInMoney", "paidAbove", "paidAboveMoney", "count", "entries"],
       "properties": {
         "party": {"$ref": "#/$defs/name-or-none"},
         "kind": {"enum": ["self", "member", "related", "independent", "autonomous", "authority", "unknown"]},
@@ -1018,6 +1018,8 @@
             }
           }
         },
+        "owesForSales": {"$ref": "#/$defs/count-or-none"},
+        "paidForSales": {"$ref": "#/$defs/count-or-none"},
         "paidIn": {"$ref": "#/$defs/count"},
         "paidInMoney": {"$ref": "#/$defs/count"},
         "paidAbove": {"$ref": "#/$defs/count"},
@@ -1337,8 +1339,8 @@
         "kind": {
           "enum": [
             "unidentified-receipt", "unidentified-payment", "missing-goods", "uncounted", "stale-count", "count-not-booked", "no-clock", "asserted", "no-evidence",
-            "suspected-repeat", "late-opening", "unknown-party", "friend-owes", "friend-paid", "paid-in-lately", "dear-from-friend", "round-trip", "unpriced-cost",
-            "impairment-indicated", "price-not-tested", "sits-still", "claimed-result", "no-purpose", "late-receipts"
+            "suspected-repeat", "late-opening", "unknown-party", "friend-owes", "outsider-owes", "friend-paid", "paid-in-lately", "dear-from-friend", "round-trip",
+            "unpriced-cost", "impairment-indicated", "price-not-tested", "sits-still", "claimed-result", "no-purpose", "late-receipts"
           ]
         },
         "unit": {"$ref": "#/$defs/name"},

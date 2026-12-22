@@ -173,6 +173,45 @@ def just_its_cost():
         ("for-nobody", nameless, rules(SHOP), {**ends("shop", 0, 0, 0, firm=False), f"{row}/more": 8000, f"{row}/low": 0, f"{row}/high": 0})]
 
 
+@story
+def owes_more_than_it_paid():
+    bill = lambda amount: {"as": "receivable", "lot": "bill-1", "amount": str(amount)}
+    first, day = begins(100000, thing("plate", 10, 8000)), 6 * DAY
+    sold = lambda *by, **more: event("sale", "sell", more.pop("at", day), {"goods": [thing("plate", 10, 50000)], "by": list(by)}, place="aurora", party="vega", purpose="shop", **more)
+    before = lambda key, amount, **more: earns(key, DAY, amount, party="vega", purpose="order-1", **more)
+    ship = lambda kind, at, amount, by, party: event(f"{kind}-ship", kind, at, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": str(amount)}], "by": [by]}, place="aurora", party=party, purpose="shop")
+    berth = event("berth", "begin", DAY, {"as": "right", "cash": [{"place": "treasury", "amount": "8000"}]}, lot="berth-1", place="aurora", party="kestrel", purpose="shop")
+    pass_on = event("passed-on", "sell", day, {"plant": [{"lot": "berth-1", "amount": "12000"}], "by": [bill(12000)]}, place="aurora", party="vega", purpose="shop")
+    count = lambda amount, plates=0: [purse(7 * DAY, amount), looks("shelf", 7 * DAY, "aurora", plate=plates)]
+    both, shop, vega, owes = rules(SHOP, ORDER), rules(SHOP), "trust/vega/", "doubts/outsider-owes|-|-|-|vega"
+    told = lambda owing, spent, rest: {f"{vega}owesForSales": owing, f"{vega}paidForSales": spent, f"{vega}rest": rest, f"{owes}/amount": rest or None}
+    return [
+        ("never-paid", [first, sold(bill(50000)), *count(100000)], shop, {
+            **ends("shop", 42000 - 50000, 42000, 42000, answer="yes", firm=False), **ends("earned", 42000 - 50000, 42000, 42000), **ends("without-friends", 42000 - 50000, 42000, 42000),
+            **ends("solvent", 100000, 150000, 150000), **ends("pays-debts", 100000, 100000, 100000), **told(50000, 0, 50000), "status": "provisional"}),
+        ("paid-a-little-before", [first, before("guest", 500), sold(bill(50000)), *count(100500)], both, {
+            **ends("shop", -8000, 42000, 42000, firm=False), **ends("earned", 500 + 42000 - 50000, 42500, 42500), **ends("order-1", 500, 500, 500, firm=True), **told(50000, 500, 50000)}),
+        ("paid-as-much", [first, before("one", 30000), before("two", 20000), sold(bill(50000)), *count(150000)], both, {
+            **ends("shop", 42000, 42000, 42000, firm=True), **ends("solvent", 200000, 200000, 200000, firm=True), **told(50000, 50000, 0), "status": "closed"}),
+        ("only-typed", [first, before("typed", 60000, evidence=[]), sold(bill(50000)), *count(160000)], both, {
+            **ends("shop", -8000, 42000, 42000, firm=False), **ends("earned", 60000 + 42000 - 60000 - 50000, 102000, 102000), **told(50000, 0, 50000)}),
+        ("pays-in-time", [first, sold(bill(50000)), *count(100000), event("paid", "collect", 7 * DAY + HOUR, {"from": [bill(50000)], "to": [{**PURSE, "amount": "50000"}]}, party="vega")], shop, {
+            **ends("shop", 42000, 42000, 42000, firm=True), f"{vega}rest": None, owes: None, "status": "closed"}),
+        ("pays-two-fifths", [first, sold({**PURSE, "amount": "20000"}, bill(30000)), *count(120000)], shop, {
+            **ends("shop", 42000 - 30000, 42000, 42000, answer="yes", firm=True), **ends("solvent", 120000, 150000, 150000, firm=True), **told(30000, 20000, 30000), f"{owes}/why": "amount", "status": "provisional"}),
+        ("pays-three-fifths", [first, sold({**PURSE, "amount": "30000"}, bill(20000)), *count(130000)], shop, {**ends("shop", 42000, 42000, 42000, firm=True), **told(20000, 30000, 0), "status": "closed"}),
+        ("a-typed-sale", [first, sold(bill(50000), evidence=[]), *count(100000)], shop, {
+            **ends("shop", -8000, 42000, 42000, firm=False), **ends("solvent", 100000, 150000, 150000), **told(50000, 0, 50000), "doubts/asserted|-|-|shop/shifts/pays:purpose:shop": None}),
+        ("a-ship", [begins(108000), ship("buy", DAY, 8000, PURSE, "kestrel"), ship("sell", day, 50000, bill(50000), "vega"), purse(7 * DAY, 100000)], shop, {
+            **ends("shop", -8000, 42000, 42000, firm=False), **ends("earned", -8000, 42000, 42000), **told(50000, 0, 50000), f"{vega}unpaid/0/line": "disposal-gains", f"{vega}unpaid/0/amount": 50000}),
+        ("a-right", [begins(100000), berth, pass_on, purse(7 * DAY, 92000)], shop, {
+            **ends("shop", 4000 - 12000, 4000, 4000, firm=False), **ends("solvent", 92000, 104000, 104000), **told(12000, 0, 12000), f"{vega}unpaid/0/line": "disposal-gains", f"{vega}unpaid/0/amount": 4000,
+            f"{vega}unpaid/1/line": "uncollectible", f"{vega}unpaid/1/amount": 8000}),
+        ("the-goods-came-back", [first, sold(bill(50000), at=2 * DAY), buys("back", 4 * DAY, "plate", 10, 6000, party="vega"), *count(94000, 10)], rules(SHOP, quotes=[bid("plate", 900, 10, 7)]), {
+            "performance/sales/amount": 0, "performance/disposal-gains/amount": 44000, "position/stock/closing": 8000, **ends("shop", 44000 - 50000, 44000, 44000, answer="yes", firm=False),
+            **ends("solvent", 94000 + 8000, 94000 + 50000 + 8000, 94000 + 50000 + 8000), **told(50000, 0, 50000), f"{vega}unpaid/0/fair": 44000, f"{vega}unpaid/1/amount": 6000})]
+
+
 def files():
     out = {}
     for name, make in STORIES.items():

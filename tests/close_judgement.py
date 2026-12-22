@@ -14,7 +14,7 @@ from close_listed import Listed
 from close_lists import Lists, about
 from close_origins import Owning
 from close_states import FIRM, UNDOES, States
-from close_trust import Trusting
+from close_trust import Party, Trusting
 from close_reference import (ACTS, ASIDE, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, SERVES, Close, big, earning, ends, first, good, head, is_cash, is_contract, is_open, line_at, natural, of, netted, pair, real,
                              share, sort_key, weak_parts, word)
 
@@ -568,9 +568,11 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Retu
     def friend_doubts(self):
         out = []
         came = lambda row: row.paid + row.above
-        for kind, friend, amount, fill in (("friend-owes", True, lambda row: row.rest(), self.may_never_come), ("friend-paid", True, came, self.may_go_back), ("paid-in-lately", False, came, self.may_go_back)):
+        related, risky, others = (lambda party, row: self.kind_of(party) == "related"), (lambda party, row: row.risky), (lambda party, row: self.kind_of(party) not in ("related", "unknown"))
+        for kind, fits, amount, fill in (("friend-owes", related, Party.rest, self.may_never_come), ("outsider-owes", risky, Party.rest, self.may_never_come), ("friend-paid", related, came, self.may_go_back),
+                                         ("paid-in-lately", others, came, self.may_go_back)):
             for party, row in self.trusted().items():
-                if self.kind_of(party) != "unknown" and (self.kind_of(party) == "related") == friend:
+                if fits(party, row):
                     d = Doubt(kind, "cr", amount(row), party=party)
                     fill(d, row)
                     out.append(d)
