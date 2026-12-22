@@ -198,7 +198,7 @@ Mined ore takes 1.00 in fuel, and with its ship hours 2.50. So buy it at 2.00 wh
 |---|---|---|
 | `open` | Serve a buyer whom nobody serves yet | (bid − `gets`) × units, each turn |
 | `move` | Send ships from the job furthest below usual to an opening | The opening less what the old job loses, each turn |
-| `stop` | End a job that costs more than it brings | Only what really vanishes with it, each turn |
+| `stop` | End a job or a recipe that costs more than it brings | Only what really vanishes with it, each turn |
 | `make`, `buy` | Make what you buy, or buy what you make | The difference of the two prices × units, each turn |
 | `sell` | Sell stock that nobody uses | What it brings, once |
 | `collect` | Ask for a claim that is late | The claim, once |
