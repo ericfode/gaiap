@@ -2320,6 +2320,8 @@ flowchart TD
 
 > **Example, found at the close.** The books show a profit of 20 cr. The close finds plates that would bring 12 cr less than they cost. Until that write-down is booked, the profit is 20 cr at best and 20 − 12 = 8 cr at worst. Booked with the time of the end, it is 8 cr.
 
+> **Example, time that passed.** The books show a profit of 20 cr. Four days of a loan have cost 4 cr of interest ([310]), and ten days of a berth have earned 20 cr ([302]). Nobody booked either. Until then the profit is 20 − 4 = 16 cr at worst and 20 + 20 = 40 cr at best. Booked with the time of the end, it is 20 − 4 + 20 = 36 cr.
+
 ### 802 · Decision rights
 
 *As in 0.2.*
@@ -2448,7 +2450,7 @@ flowchart LR
 | Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged ([607] (8)): by a pilot ([108]) who then also worked for it, or of goods that came from it | It was for that purpose, with all that is open about it, if that makes the answer worse | It was for that purpose, if that makes the answer better |
 | Two entries with the same receipt that differ in nothing but id, time or purpose | The later one did not happen | Both happened |
 | Write-off above what its rule said at that moment, or a cost for what has not happened ([104] (7)) | It stays | It is taken back |
-| Write-down that [306] or [318] asks for and nobody booked | It is booked in full | It is not needed |
+| What the close finds by itself and nobody booked ([801] (7)): a write-down, or what has built up with time, such as interest, rent or a berth | It is booked in full, if that makes the answer worse | It is booked in full, if that makes the answer better |
 | Entry without time | The worst of all cases in (10) | The best of them |
 | Receipts that still come, if corrections of earlier periods repeat ([602] (3)) | This period is corrected by as much as the last one. For gains the other way round | None come |
 

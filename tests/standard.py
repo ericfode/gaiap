@@ -163,6 +163,10 @@ def round_alone(amount, whole):
     return (2 * amount + whole) // (2 * whole)
 
 
+def built_up(whole, passed, term):
+    return round_alone(whole * passed, term)
+
+
 def up(amount):
     return f"+{amount:,}" if amount > 0 else f"−{-amount:,}" if amount < 0 else "0"
 
@@ -3625,6 +3629,13 @@ class Examples(Text):
 
     def test_801_found_at_the_close(self):
         profit, found = 20, 12
+        interest, berth = built_up(10, 4, 10), built_up(60, 10, 30)
+        self.assertEqual([interest, berth], [4, 20])
+        self.has("801", f"The books show a profit of {profit} cr. Four days of a loan have cost {interest} cr of interest ([310]), and ten days of a berth have earned {berth} cr ([302]). Nobody booked either. "
+                 f"Until then the profit is {profit} − {interest} = {profit - interest} cr at worst and {profit} + {berth} = {profit + berth} cr at best. "
+                 f"Booked with the time of the end, it is {profit} − {interest} + {berth} = {profit - interest + berth} cr.")
+        self.row("805", "What the close finds by itself and nobody booked ([801] (7)): a write-down, or what has built up with time, such as interest, rent or a berth",
+                 "It is booked in full, if that makes the answer worse", "It is booked in full, if that makes the answer better")
         self.has("801", f"The books show a profit of {profit} cr. The close finds plates that would bring {found} cr less than they cost. Until that write-down is booked, "
                  f"the profit is {profit} cr at best and {profit} − {found} = {profit - found} cr at worst. Booked with the time of the end, it is {profit - found} cr.")
         self.row("306", "Covered by bids", 6, 48, 48 - found)

@@ -2321,6 +2321,19 @@ class Reports(Books):
         self.assertEqual(stakes[0], [149 - 64, 149 - 64 - 9 + 14])
         self.settles("E65", stakes[1][1], 90 * 2)
 
+    def test_801_time_that_passed(self):
+        self.says(801, "Until then the profit is 20 − 4 = 16 cr at worst and 20 + 20 = 40 cr at best. Booked with the time of the end, it is 20 − 4 + 20 = 36 cr.")
+        berth = event("a", "collect", 0, {"from": [line("unearned", 60, lot="berth-1", dueMs=str(30 * DAY), evenly=str(cr(60)))], "to": [CASH]}, place="aurora", party="vega", purpose="shop")
+        loan = event("l", "collect", 6 * DAY, {"from": [line("borrowed", 100, lot="loan-1", dueMs=str(16 * DAY), evenly=str(cr(10)))], "to": [CASH]}, party="vega")
+        booked = [event("i", "spend", 10 * DAY, {"by": [line("interest", 4, lot="loan-1")], "into": [line("interest", 4)]}, party="vega"),
+                  event("e", "earn", 10 * DAY, {"services": [{"as": "berth"}], "by": [line("unearned", 20, lot="berth-1")]}, place="aurora", party="vega", purpose="shop")]
+        found = []
+        for more in (booked, []):
+            self.close(begins(1000), berth, earn("w", DAY, 20, purpose="shop"), loan, *more, count("c", 10 * DAY, 1000 + 60 + 100 + 20), days=10, purposes=[purpose("shop", "standing", "earn")])
+            found.append(self.both_ends("earned"))
+        self.assertEqual(found.pop(0), [36, 36])
+        self.settles("E78", found[0], [16, 40])
+
     def test_801_a_wider_end_is_named(self):
         self.says(801, "If it finds a wider end itself, it shows that one and names the purpose, because one of the two reports is wrong.")
         sale = {**sell("s", DAY, "crate", 10, 200, party="kestrel", purpose="shop"), "effectiveMs": None, "observedMs": str(DAY), "admittedMs": str(DAY)}
