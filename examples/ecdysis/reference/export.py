@@ -13,6 +13,7 @@ CONTROLS = {"prior_cash": "reclassify_prior_cash", "bounty": "reclassify_detenti
 SCRAPPED, REFITTED, SOLD = "spacemolt_ship/scrap_ship", "spacemolt_ship/refit_ship", "spacemolt_ship/sell_ship_to_order"
 BOARDED = {"spacemolt_ship/switch_ship", "spacemolt_ship/buy_listed_ship"}
 FLIGHTS = {*BOARDED, SCRAPPED, REFITTED, SOLD}
+CANCELLED, LISTED = "spacemolt_facility/job_cancel", "spacemolt_facility/job_list"
 SUNK, SCUTTLED = {"ship_lost", "player_died"}, {"spacemolt/self_destruct", "spacemolt_battle/self_destruct"}
 WALLET, TREASURY = "asset:pilot_wallet:", "asset:faction_treasury"
 STORES = {"lockbox": "{base}", "bunker": "bunker:{base}", "personal_storage": "locker:{base}:{owner}"}
@@ -62,8 +63,14 @@ class Fact:
         self.place = self.event.get("base_id") or self.event.get("poi_id") or self.event.get("system_id")
         self.causes = {self.event.get("kind"), *self.seen, f"{asked.get('tool')}/{asked.get('action')}"}
         self.done = asked.get("outcome") in (None, "ok", "acknowledged")
-        told = [one.get("detail") or {} for one in payload.get("events") or [] if one["name"] == "exchange_fill"]
-        self.fills = [Fill(number, *fill) for number, fill in enumerate((*self.answered(asked.get("action") or ""), *self.heard(told)))]
+        told = collections.defaultdict(list)
+        for one in payload.get("events") or []:
+            told[one["name"]].append(one.get("detail") or {})
+        self.fills = [Fill(number, *fill) for number, fill in enumerate((*self.answered(asked.get("action") or ""), *self.heard(told["exchange_fill"])))]
+        self.landed = collections.Counter()
+        for one in told["crafting_update"]:
+            for part in one.get("outputs") or []:
+                self.landed[one.get("storage") or "station", f"item:{part.get('itemId') or part.get('item_id')}"] += int(part["quantity"])
 
     @property
     def sunk(self):
@@ -88,7 +95,30 @@ class Fact:
         return self.done and name in self.causes
 
     def results(self):
-        return [one for one in self.details.get("results") or [self.details] if isinstance(one, dict)]
+        return [one for one in self.details.get("results") or [self.details] if isinstance(one, dict) and one.get("success") is not False]
+
+    @staticmethod
+    def bill(one, name):
+        if not isinstance(one.get(name), dict):
+            return None
+        sums = collections.Counter(cr=sum(centi(one[name].get(part) or 0) for part in ("labor", "fee")))
+        for part in one[name].get("inputs") or []:
+            sums[f"item:{part['item_id']}"] += int(part["quantity"])
+        return +sums
+
+    def queued(self):
+        jobs = [(one, self.bill(one, "escrowed")) for one in self.results() if self.done and one.get("job_id")]
+        return [(one, bill) for one, bill in jobs if bill]
+
+    def cancelled(self):
+        if not self.done or CANCELLED not in self.causes and self.details.get("action") != "job_cancel":
+            return []
+        jobs = [one for one in self.results() if one.get("job_id")] or [self.args]
+        return [(f"job:{one['job_id']}", self.bill(one, "refunded")) for one in jobs if one.get("job_id")]
+
+    @property
+    def works(self):
+        return bool(self.queued() or self.cancelled() or self.landed)
 
     def named(self, *keys):
         return self.found(keys, (*self.results(), self.details, *self.seen.values(), self.args))
@@ -279,7 +309,7 @@ class Export:
         for id, event in self.events.items():
             if id in self.received and id not in self.facts:
                 fact = Fact(id, int(event["at_ms"]), self.received[id], id, event)
-                if fact.sunk or fact.causes & FLIGHTS:
+                if fact.sunk or fact.causes & FLIGHTS or fact.works:
                     self.facts[id] = fact
         for id, at in self.before.items():
             if id in self.facts:

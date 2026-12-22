@@ -351,7 +351,7 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | `estimates` | Credits that ecdysis made from a quoted price | No receipt says them |
 | `stations` | Rent and guest income by station | ecdysis keeps sums by the hour and no receipts |
 | `not_recorded` | Columns that are zero in every row, such as tokens | A zero here means that nobody measured |
-| `booked_before_seen` | Goods that the receipt shows and ecdysis posts later | The two books differ by them at the end |
+| `booked_before_seen` | Money and goods that a receipt shows and ecdysis posts later, twice, at the wrong station or never | The two books differ by them at the end |
 | `held_back` | Reserves and floors of an account | A plan. Nothing moved |
 | `renamed` | Old amounts that ecdysis sorted under another account, too old for any file | No money and no goods moved, and no row says which entry it was |
 | `price_levels` | How many offers were ours, the station's, a stranger's or from a list that was cut short | Our own and cut lists are no price |
@@ -365,8 +365,10 @@ A name stands for every account that begins with it. The longer name wins. [acco
 |---|---|---|---|
 | What goods cost | Money and goods in one group, each balanced alone | | Goods that were mined, looted or there at the start have no price |
 | Who was on the other side | Nothing | `fills` with `counterparty`, `counterpartyPilotId`, `seller` and others | Nobody. The statement counts the deal among those with strangers |
-| What a job made, and from what | Goods in and goods out, no link | `job_id`, `produces`, `runs` | The oldest open job that expects these goods. If it delivers in parts, each part takes its share by units |
+| What a job took | What somebody saw move. For the faction the labor, but not the fee | `escrowed` with `labor`, `fee`, `inputs` | What somebody saw move |
+| What a job made, and from what | Goods in and goods out, no link. A job of the faction delivers twice: at the message, and when the queue is read | `job_id`, `produces`, `runs`, and the message `crafting_update` | The oldest open job that expects these goods. If it delivers in parts, each part takes its share by units |
 | What a job will still give | Nothing | `produces`, `runs` | The job stands without a product |
+| What a cancelled job gave back | Nothing for the faction | `refunded`. The rest is waste | All of it, until a count says otherwise |
 | Which ship was lost | Its cargo | `switch_ship`, `buy_listed_ship` | A note in `left-out.json` |
 | Payout, clone and help after a loss | One sum | `insurancePayout`, `cloneCost` | What lifts the wallet to 100 cr is help |
 | Whose goods are on board | Freight only | `accept_mission`, `shipment_id` | |
@@ -438,11 +440,11 @@ Whole numbers are text. A missing value is `null`. The tables come in the order 
 | `audit_actions` | One change by hand | who: `actor`<br>text: `why`, `result_summary`<br>document: `args_json` |
 | `end` | The last line: how many lines each table has |  |
 
-The words `self` and `station` in an offer are no names. Keep them.
+Some words are no names. Keep `self` and `station` in an offer, and the word before the colon in `source` and `deliver_to`.
 
 | Document | Names someone | Names a place | Names a thing | Built from ids |
 |---|---|---|---|---|
-| `events.payload_json` | `target`, `target_id`, `partner_id`, `counterparty_id`, `counterparty`, `counterpartyPilotId`, `from_player_id`, `to_player_id`, `player_id`, `sender`, `senderId`, `seller`, `shipper`, `carrier`, `formerOwnerId` | `base_id`, `wreckPoiId`, `wreckSystemId` | `ship_id`, `active_ship_id`, `stored_ship_id`, `old_ship_id`, `scrapped_ship_id`, `wreck_id`, `wreckId`, `job_id`, `facility_id`, `shipment_id`, `mission_id`, `commission_id` | `id` |
+| `events.payload_json` | `target`, `target_id`, `partner_id`, `counterparty_id`, `counterparty`, `counterpartyPilotId`, `from_player_id`, `to_player_id`, `player_id`, `sender`, `senderId`, `seller`, `shipper`, `carrier`, `formerOwnerId` | `base_id`, `wreckPoiId`, `wreckSystemId` | `ship_id`, `active_ship_id`, `stored_ship_id`, `old_ship_id`, `scrapped_ship_id`, `wreck_id`, `wreckId`, `job_id`, `facility_id`, `shipment_id`, `mission_id`, `commission_id` | `id`, `source`, `deliver_to` |
 | `market_books.book_json` | `ownerTag`, `source` | | | |
 | `audit_actions.args_json` | | | | `sourceGroupId` |
 
@@ -484,6 +486,8 @@ The first command needs a copy of ecdysis with its packages installed. It writes
 | Rows from the archive of ecdysis | Export in time |
 | Sales that the game lists only when a pilot docks, in `trade_fills` | The money that came in stays unexplained. ecdysis does not read this list either |
 | Books that go on without all the old files | Every import tells the story from its beginning |
+| Jobs whose answer names no product: many in one command, or things broken down | The job stays open, and its goods come in without a price. The game says which job delivered. ecdysis does not keep it |
+| Packages that go into a job or come out of one | Not followed |
 | The cost of a trip, and so of mined goods | They come in without a price, and the statement says how many |
 | A price for the goods at the start | The same |
 | Ships that are given away, sold through a listing or put into a garage | Their cost stays in the books. Post the change yourself |

@@ -2,6 +2,7 @@
   "format": "gaiap-ecdysis/1",
   "kinds": {
     "amount": "a whole number as text: centi-credits, units, milliseconds, tokens or micro-dollars",
+    "bill": "what a job took or gave back as {labor, fee, inputs}, or for a policy the credits alone",
     "count": "a whole number as text",
     "credits": "credits as a JSON number with up to two decimals: read it as text and round half up to centi-credits",
     "document": "JSON whose fields may name anyone, anywhere or anything: keep only the fields the importer reads",
@@ -29,7 +30,7 @@
   ],
   "documents": {
     "events.payload_json": {
-      "row": "The importer reads only these fields, wherever they stand in the payload. A step that hides names keeps these and drops the rest",
+      "row": "The importer reads only these fields, wherever they stand in the payload. A step that hides names keeps these and drops the rest. Of source and deliver_to it keeps the word before the colon",
       "frame": [
         "tool",
         "action",
@@ -41,7 +42,8 @@
         "events",
         "name",
         "results",
-        "fills"
+        "fills",
+        "jobs"
       ],
       "fields": {
         "base_id": "where",
@@ -61,6 +63,10 @@
         "itemId": "unit",
         "module_type": "unit",
         "facility_type": "word",
+        "storage": "word",
+        "source": "mixed",
+        "deliver_to": "mixed",
+        "success": "flag",
         "cause": "word",
         "side": "word",
         "factionOrder": "flag",
@@ -99,10 +105,14 @@
         "cost": "credits",
         "reward": "credits",
         "replacement_cost": "credits",
-        "refunded": "credits",
+        "labor": "credits",
+        "fee": "credits",
+        "escrowed": "bill",
+        "refunded": "bill",
         "insurancePayout": "credits",
         "cloneCost": "credits",
         "selfDestructFee": "credits",
+        "inputs": "items",
         "produces": "items",
         "produced": "items",
         "outputs": "items",

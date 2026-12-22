@@ -19,7 +19,7 @@ class Story:
         self.events, self.lots, self.jobs, self.gaps = {}, {}, collections.OrderedDict(), []
         self.free, self.ahead, self.marks, self.notes, self.renamed = (collections.Counter() for _ in range(5))
         self.gifts, self.travels, self.doubted, self.counted = collections.defaultdict(list), [], {}, set()
-        self.heard, self.hears = collections.Counter(), 0
+        self.heard, self.hears, self.delivered = collections.Counter(), 0, collections.Counter()
         self.fleet = Fleet(self)
         self.facts = sorted(export.facts.values(), key=Fact.order)
         self.pairs = {}
@@ -95,17 +95,15 @@ class Story:
             told = [pair for pair in told if self.touches(pair)]
         told = [pair for pair in self.cleared(fact, told) if pair.source.key != pair.sink.key]
         orders = list(dict.fromkeys(pair.order for pair in told if pair.order))
-        scenes = collections.OrderedDict()
+        only, scenes = orders[0] if len(orders) == 1 else None, collections.OrderedDict()
         for pair in told:
-            scenes.setdefault((pair.order or (orders[0] if len(orders) == 1 else None), pair.deal), []).append(pair)
-        if (fact.sunk or fact.did(SCRAPPED) or fact.did(REFITTED)) and not scenes:
-            scenes[fact.event.get("order_id"), None] = []
-        for (order, deal), part in scenes.items():
-            Scene(self, fact, order, part, deal).tell()
-        if not told and "spacemolt_facility/job_cancel" in fact.causes:
-            job = self.jobs.get(f"job:{fact.named('job_id')}")
-            if job:
-                Scene(self, fact, job.order, []).call_off(job, job.source, job.purse, True)
+            scenes.setdefault((pair.order or only, pair.deal), []).append(pair)
+        worked = ((pair.order or only, pair.deal) for pair in told if self.market(fact, pair)[1] == "job")
+        main = next(worked, (only or fact.event.get("order_id"), None))
+        if fact.works or (fact.sunk or fact.did(SCRAPPED) or fact.did(REFITTED)) and not scenes:
+            scenes.setdefault(main, [])
+        for key, part in scenes.items():
+            Scene(self, fact, *key, part, key == main).tell()
 
     def dealt(self, fact, made):
         made = self.helped(fact, list(self.listed(fact, made)))

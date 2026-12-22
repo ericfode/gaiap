@@ -1,6 +1,7 @@
 """Tells what one fact did for one order. The words come from accounts.json."""
 import collections
 
+from jobs import Jobs
 from losses import Losses
 from pairs import Cell, Pair, add, line
 from rows import centi, need
@@ -20,20 +21,9 @@ class Gap:
         self.id, self.at, self.how, self.where, self.unit, self.left = id, at, how, where, unit, left
 
 
-class Job:
-    def __init__(self, order, base, expected, inputs, cash, source, purse):
-        self.order, self.base, self.expected, self.inputs, self.cash = order, base, expected, inputs, cash
-        self.source, self.purse, self.parts = source, purse, 0
-
-    @property
-    def makes(self):
-        rest = [{"item": unit[5:], "units": str(units)} for unit, units in sorted(self.expected.items()) if units]
-        return {"makes": rest} if rest else {}
-
-
-class Scene(Losses):
-    def __init__(self, story, fact, order, told, deal=None):
-        self.story, self.fact, self.order, self.partner = story, fact, order, story.party(fact, deal)
+class Scene(Losses, Jobs):
+    def __init__(self, story, fact, order, deal, told, lead):
+        self.story, self.fact, self.order, self.partner, self.lead = story, fact, order, story.party(fact, deal), lead
         self.pilot = next((pair.pilot for pair in told if pair.pilot), None)
         self.base = next((pair.base for pair in told if pair.base), None) or fact.place
         self.passes, self.words = [], collections.defaultdict(list)
@@ -209,128 +199,6 @@ class Scene(Losses):
             goods = [(pair.unit, pair.amount) for pair, _ in taken]
             story.entrust(fact, lot, where.place, self.partner, goods, {"promised": story.stated(fact, "reward")}, self.dims())
         self.words["missing"] += self.returned(self.words.pop("guest", []), ("shipment", "custody"), f"shipment:{fact.named('shipment_id')}")
-
-    def work(self):
-        used, labor, made, back = [], [], [], []
-        for pair, where in self.words.pop("job", []):
-            if pair.sink is where:
-                (back if pair.source.account.startswith("expense:") else made).append((pair, where))
-            else:
-                (labor if pair.unit == "cr" else used).append((pair, where))
-        if "spacemolt/refuel" in self.fact.causes and not any(pair.unit == "cr" for pair, _ in self.words["buy"]):
-            cells = [part for part in self.words["use:fuel"] if part[0].unit != "item:fuel"]
-            if cells and self.words["buy"]:
-                used, made = used + cells, made + self.words.pop("buy")
-                self.words["use:fuel"] = [part for part in self.words["use:fuel"] if part not in cells]
-        if made and "spacemolt/use_item" in self.fact.causes:
-            used += self.words.pop("use:supplies", [])
-        if back:
-            self.refund(back)
-        if made and (used or labor):
-            self.instant(used, labor, made)
-        elif made:
-            self.deliver(made)
-        elif used or labor:
-            self.start(used, labor)
-
-    def expected(self):
-        found = collections.Counter()
-        for one in self.fact.results():
-            for key, runs in (("produces", int(one.get("runs") or 1)), ("outputs", 1), ("produced", 1)):
-                for part in one.get(key) or []:
-                    found["item:" + part["item_id"]] += int(part["quantity"]) * runs
-        return found
-
-    def start(self, used, labor):
-        id = f"job:{self.fact.named('job_id') or self.fact.id}"
-        data = {"as": "job"}
-        if used:
-            data["goods"] = self.goods(used, -1)
-        cash = sum(pair.amount for pair, _ in labor)
-        purse = next((where.gap.where if where.gap else where for _, where in labor), None)
-        inputs = collections.Counter()
-        for pair, _ in used:
-            inputs[pair.unit] += pair.amount
-        self.story.jobs[id] = job = Job(self.order, self.base, self.expected(), inputs, cash, used[0][1] if used else None, purse)
-        self.begun("begin", {**data, **job.makes}, labor, {"as": "escrow", "lot": id}, lot=id)
-
-    def instant(self, used, labor, made):
-        lot = f"job:{self.fact.id}"
-        self.put("begin", "begin", {"as": "job"}, lot=lot)
-        if labor:
-            self.put("spend", "spend", {"by": self.money(labor, -1)}, lot=lot)
-        data = {"used": self.goods(used, -1)} if used else {}
-        self.put("yield", "yield", {**data, "goods": self.goods(made, 1), "final": True}, lot=lot)
-
-    def deliver(self, made):
-        left = [[pair.amount, pair, where] for pair, where in made]
-        for id, job in list(self.story.jobs.items()):
-            goods = []
-            for one in left:
-                part = min(one[0], job.expected[one[1].unit]) if job.base == self.base else 0
-                if part:
-                    one[0] -= part
-                    job.expected[one[1].unit] -= part
-                    goods.append((one[1]._replace(amount=part), one[2]))
-            if goods:
-                self.finish(id, job, goods)
-        rest = [(pair._replace(amount=amount), where) for amount, pair, where in left if amount]
-        if rest:
-            self.instant([], [], rest)
-
-    def finish(self, id, job, goods):
-        done, rest = sum(pair.amount for pair, _ in goods), sum(job.expected.values())
-        cash = job.cash * done // (done + rest)
-        used = {unit: amount * done // (done + rest) for unit, amount in sorted(job.inputs.items())}
-        job.cash -= cash
-        job.inputs.subtract(used)
-        lot, here = id, {}
-        kinds = {pair.unit for pair, _ in goods} | {unit for unit, amount in job.expected.items() if amount}
-        if (job.parts or rest) and len(kinds) > 1:
-            self.story.notes["a job brought several goods in parts, and each part took its share of the cost by units"] += 1
-        if rest:
-            job.parts += 1
-            lot, here = f"{id}/{job.parts}", {"lot": id}
-            self.put(f"begin/{lot}", "begin", {"as": "job"}, lot=lot, purpose=job.order)
-        if cash:
-            self.put(f"spend/{lot}", "spend", {"by": [{"as": "escrow", **here, "amount": str(cash)}]}, lot=lot, purpose=job.order)
-        lines = [{"item": unit[5:], "units": str(amount), **here} for unit, amount in used.items() if amount]
-        data = {"used": lines} if lines else {}
-        self.put(f"yield/{lot}", "yield", {**data, "goods": self.goods(goods, 1), "final": True}, lot=lot, purpose=job.order)
-        if rest:
-            self.put(f"amend/{lot}", "amend", job.makes, lot=id, purpose=job.order)
-        else:
-            del self.story.jobs[id]
-
-    def refund(self, back):
-        want = collections.Counter()
-        for pair, _ in back:
-            want[pair.unit] += pair.amount
-        named = f"job:{self.fact.named('job_id')}"
-        for id, job in sorted(self.story.jobs.items(), key=lambda one: one[0] != named):
-            holds = +job.inputs + collections.Counter({"cr": job.cash} if job.cash else {})
-            if holds == want:
-                goods, cash = ([part for part in back if (part[0].unit == "cr") == money] for money in (False, True))
-                if any(where.gap for _, where in cash):
-                    self.put("pay", "pay", {"from": [{"as": "escrow", "lot": id, "amount": str(job.cash)}], "to": self.money(cash, 1)})
-                    job.cash, cash = 0, []
-                return self.call_off(job, goods[0][1] if goods else None, cash[0][1] if cash else None)
-        self.words["found"] += back
-
-    def call_off(self, job, source, purse, early=False):
-        id = next(id for id, one in self.story.jobs.items() if one is job)
-        data = {}
-        if job.inputs:
-            data["to"] = source.hold
-        if job.cash:
-            data["cash"] = [{"place": purse.place}]
-        for where, held in ((source, +job.inputs), (purse, {"cr": job.cash} if job.cash else {})):
-            for unit, amount in held.items():
-                self.story.shift(where, unit, amount)
-                if early:
-                    self.story.early(where, unit, amount)
-        del self.story.jobs[id]
-        self.put(f"close/{id}", "close", data, lot=id, purpose=job.order)
 
     def trades(self):
         party = self.partner
