@@ -1,0 +1,416 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::model::{NONE, Sym};
+use wire::{J, R, Sheet, obj, s};
+use crate::accounts::Kind;
+use crate::claim::{Tale, Teller, personal, pilots, told};
+use crate::cross::cross;
+use crate::fact::{Facts, NO_BOOKS};
+use crate::flow::{BUY, FOUND, Flow, MISSING, SELL, Spot, pick};
+use crate::read::{Rows, moment, units, whole, word};
+use crate::story::{Gap, Now, Story, stored, txt, with};
+use crate::told::{Told, field, text};
+
+pub const HOUR: i64 = 3_600_000;
+pub const OPEN: &str = "open";
+const APART: &str = "the balances of ecdysis changed between two files";
+const BELOW: &str = "ecdysis opens this place below zero";
+pub const UNPRICED: &str = "nobody knows a price for this old stock";
+const FACT: u8 = 0;
+const HOURS: u8 = 1;
+const CYCLE: u8 = 2;
+const FIGHT: u8 = 3;
+const LOOK: u8 = 4;
+const COUNTS: [(&str, &str); 4] = [("enemy-kills", "enemy_kills"), ("ships-lost", "friendly_losses"), ("ships-taken", "ships_captured"), ("ships-taken-from-us", "ships_lost_to_capture")];
+
+struct Look {
+    at: i64,
+    id: Sym,
+    actor: Sym,
+    seen: Vec<(Spot, Sym, i128)>,
+    places: Vec<Spot>,
+}
+
+type Sums = BTreeMap<(Spot, Sym), i128>;
+
+impl Story<'_> {
+    pub fn file(&mut self, rows: &Rows) -> R<()> {
+        let mut sheet = Sheet::new();
+        let head = sheet.read(rows.first("export"))?;
+        let (from, until, snapshot) = (moment(head, "from_ms"), moment(head, "until_ms"), moment(head, "snapshot_ms"));
+        let treasury = moment(head, "treasury_seen_ms");
+        let (start, end) = (from - 1, (until - 1).min(snapshot));
+        if let Some(last) = self.periods.last() {
+            if last.1 != start { return Err(format!("One file ends at {}, the next begins at {start}. Export the time between them", last.1)); }
+            if last.2 >= snapshot { return Err("The files are not in the order in which they were taken".to_string()); }
+        } else {
+            self.epoch = epoch(rows, from)?;
+        }
+        self.pilots = pilots(rows, self.names)?;
+        let facts = Facts::read(rows, self.names)?;
+        let mut tale = Tale::read(rows, facts, Teller::new(self.names, self.register, &self.pilots))?;
+        let faction = self.names.intern(&self.entity);
+        cross(&mut tale, self.names, &self.pilots, self.treasury, faction);
+        self.admitted = snapshot.max(tale.facts.all.last().map(|fact| fact.at).unwrap_or(0));
+        self.deals = std::mem::take(&mut tale.deals);
+        self.books(rows)?;
+        self.sales(&tale);
+        self.opening(rows, &mut tale, start)?;
+        let looks = self.looks(rows, &tale, treasury, end)?;
+        let mut agenda: Vec<(i64, u8, usize)> = tale.facts.all.iter().enumerate().map(|(at, fact)| (fact.at, FACT, at)).collect();
+        for (rank, table, key) in [(HOURS, "rollup_revision_pilot_hourly", "bucket_start_ms"), (CYCLE, "order_cycles", "ended_at_ms"), (FIGHT, "combat_conflicts", "last_event_at_ms")] {
+            for (at, line) in rows.all(table).iter().enumerate() {
+                let when = moment(sheet.read(line)?, key);
+                agenda.push((if rank == HOURS { when + HOUR - 1 } else { when }.min(end), rank, at));
+            }
+        }
+        agenda.extend(looks.iter().enumerate().map(|(at, look)| (look.at, LOOK, at)));
+        agenda.sort();
+        let mut last = start;
+        for (at, rank, index) in agenda {
+            if at != last || rank == LOOK { self.flush(); }
+            last = at;
+            match rank {
+                FACT => self.fact(rows, &mut sheet, &mut tale, index)?,
+                HOURS => self.hours(sheet.read(rows.line("rollup_revision_pilot_hourly", index))?, at),
+                CYCLE => self.cycle(sheet.read(rows.line("order_cycles", index))?, at),
+                FIGHT => self.fight(sheet.read(rows.line("combat_conflicts", index))?, at),
+                _ => self.look(&looks[index], &tale),
+            }
+        }
+        self.flush();
+        for doubt in &tale.doubts {
+            let fact = &tale.facts.all[doubt.fact];
+            self.now = Now { id: fact.id, at: fact.at, seen: fact.at, place: fact.base, purpose: fact.order, actor: fact.pilot };
+            self.ask(doubt.what, doubt.spot.name, doubt.unit, doubt.amount);
+        }
+        self.expire(end);
+        self.periods.push((start, end, self.admitted));
+        Ok(())
+    }
+
+    fn fact(&mut self, rows: &Rows, sheet: &mut Sheet, tale: &mut Tale, at: usize) -> R<()> {
+        let fact = &tale.facts.all[at];
+        self.now = Now { id: fact.id, at: fact.at, seen: fact.at, place: fact.base, purpose: fact.order, actor: fact.pilot };
+        self.told = told(rows, sheet, fact)?;
+        self.kind = fact.kind;
+        self.named = tale.named[at];
+        self.flows = std::mem::take(&mut tale.flows[at]);
+        let mut proof = BTreeSet::new();
+        for one in tale.rests[at].iter().chain(&[at]) {
+            let fact = &tale.facts.all[*one];
+            self.now.seen = self.now.seen.max(fact.at);
+            for id in [fact.witness, fact.also] { if !id.is_none() { proof.insert(self.names.text(id).to_string()); } }
+        }
+        self.proof = proof.iter().map(|id| self.names.intern(id)).collect();
+        self.act();
+        if tale.lost[at] { self.asked.insert(fact_pilot(tale, at), self.now); } else if !self.told.did.is_empty() && !self.told.late { self.asked.remove(&self.now.actor); }
+        Ok(())
+    }
+
+    fn act(&mut self) {
+        self.turn();
+        self.board();
+        self.absorb();
+        self.offers();
+        self.redirect();
+        self.land();
+        self.jobs();
+        self.custody();
+        self.losses();
+        self.trades();
+        self.gifts();
+        self.passes();
+        self.plain();
+        self.rest();
+    }
+
+    fn books(&mut self, rows: &Rows) -> R<()> {
+        let mut sheet = Sheet::new();
+        self.market.bids.clear();
+        self.market.asks.clear();
+        for line in rows.all("market_books") {
+            let row = sheet.read(line)?;
+            let (base, book) = (self.names.intern(word(row, "base_id")), row.at("book_json")?.tree());
+            for side in ["bids", "asks"] {
+                for one in crate::told::list(&book, side) {
+                    if self.own(one) { continue; }
+                    let unit = self.names.intern(&format!("item:{}", text(&field(one, "itemId"))));
+                    let level = (units(&field(one, "priceCenti")), units(&field(one, "qty")));
+                    let all = if side == "bids" { &mut self.market.bids } else { &mut self.market.asks };
+                    all.entry((unit, base)).or_default().push(level);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn own(&self, level: &J) -> bool {
+        let ours = |name: String| name == "self" || name == self.entity || self.names.find(&name).is_some_and(|name| self.pilots.contains_key(&name));
+        matches!(level.get("truncated"), Some(J::Bool(true))) || ours(text(&field(level, "ownerTag"))) || ours(text(&field(level, "source")))
+    }
+
+    fn sales(&mut self, tale: &Tale) {
+        self.market.sold.clear();
+        self.market.bought.clear();
+        for (at, flows) in tale.flows.iter().enumerate() {
+            let deals: BTreeSet<(usize, &'static str)> = flows.iter().filter(|flow| flow.word == SELL || flow.word == BUY).map(|flow| (flow.deal, flow.word)).collect();
+            for (deal, word) in deals {
+                if self.pilots.contains_key(&self.deals[deal]) { continue; }
+                let (mut goods, mut worth, mut units) = (BTreeSet::new(), 0, 0);
+                for flow in flows.iter().filter(|flow| flow.word == word && flow.deal == deal) {
+                    if flow.unit == self.cr { worth += flow.amount; } else { units += flow.amount; goods.insert(flow.unit); }
+                }
+                if goods.len() != 1 || units == 0 || worth == 0 { continue; }
+                for unit in goods { self.market.deal(tale.facts.all[at].base, unit, units, worth, word == SELL); }
+            }
+        }
+    }
+
+    pub fn station(&self, place: Sym) -> &str {
+        let mut parts = self.names.text(place).split(':');
+        let head = parts.next().unwrap_or("");
+        match head { "locker" | "bunker" | "asks" => parts.next().unwrap_or(""), "treasury" | "prior-cash" | "elsewhere" | "drone-bays" | "drones-out" => "", _ => if parts.next().is_none() { head } else { "" } }
+    }
+
+    fn opening(&mut self, rows: &Rows, tale: &mut Tale, start: i64) -> R<()> {
+        let (mut sheet, mut now, mut later) = (Sheet::new(), BTreeMap::new(), BTreeMap::new());
+        for line in rows.all("balances") {
+            let row = sheet.read(line)?;
+            if NO_BOOKS.contains(&word(row, "basis")) { continue; }
+            let key = (self.names.intern(word(row, "account_id")), self.names.intern(word(row, "unit")));
+            let before = whole(row, "opening_scaled") + whole(row, "before_scaled");
+            *now.entry(key).or_insert(0) += before;
+            *later.entry(key).or_insert(0) += before + whole(row, "within_scaled");
+        }
+        let first = self.periods.is_empty();
+        let old = std::mem::replace(&mut self.closing, later);
+        for (key, amount) in &old { *now.entry(*key).or_insert(0) -= amount; }
+        let mut sums: Sums = BTreeMap::new();
+        for ((account, unit), amount) in now {
+            let found = self.register.find(self.names, account, unit != self.cr);
+            if amount == 0 || matches!(found.kind, Kind::Cause | Kind::Estimate | Kind::Fitted) { continue; }
+            let name = if found.holes.is_empty() { found.name } else { self.unnamed(&found.holes) };
+            *sums.entry((Spot { kind: found.kind, name }, unit)).or_insert(0) += amount;
+        }
+        let id = self.names.intern(&if first { "opening".to_string() } else { format!("opening:{start}") });
+        self.slots.clear();
+        self.proof.clear();
+        self.now = Now { id, at: start, seen: start, place: NONE, purpose: NONE, actor: NONE };
+        if !first {
+            for ((to, unit), amount) in std::mem::take(&mut sums) {
+                self.ask(APART, to.name, unit, amount);
+                let flow = if amount > 0 { Flow::came(unit, amount, to, FOUND) } else { Flow::went(unit, -amount, to, MISSING) };
+                self.gaps.push(Gap { now: self.now, proof: Vec::new(), flows: vec![flow] });
+            }
+        }
+        let fresh = self.newcomers(tale, start, first, &sums);
+        for (at, flows) in tale.flows.iter_mut().enumerate() {
+            if fresh.contains(&tale.facts.all[at].pilot) { continue; }
+            for flow in pick(flows, |flow| flow.word == OPEN) { *sums.entry((flow.own(), flow.unit)).or_insert(0) += flow.signed(); }
+        }
+        self.guests_at_start(&mut sums);
+        self.ships_at_start(rows)?;
+        self.stand(sums);
+        Ok(())
+    }
+
+    fn at_base(&mut self, plant: Sym) -> Sym {
+        let name = self.text(plant).strip_prefix("station:").unwrap_or("").to_string();
+        self.names.intern(&name)
+    }
+
+    fn unnamed(&mut self, holes: &str) -> Sym {
+        let (from, to) = (holes.find('{').unwrap_or(0), holes.find('}').unwrap_or(0));
+        self.names.intern(&format!("{}before{}", &holes[..from], &holes[to + 1..]))
+    }
+
+    fn newcomers(&mut self, tale: &Tale, start: i64, first: bool, sums: &Sums) -> BTreeSet<Sym> {
+        let mut known: BTreeSet<Sym> = self.ships.flown.keys().copied().collect();
+        let everyone: BTreeSet<Sym> = self.pilots.values().copied().collect();
+        for (spot, _) in sums.keys() { for pilot in &everyone { if personal(self.names, *spot, self.names.text(*pilot)) { known.insert(*pilot); } } }
+        let since = if first && known.is_empty() { start + HOUR } else { start };
+        let mut fresh = BTreeSet::new();
+        for fact in &tale.facts.all {
+            if fact.pilot.is_none() || fact.legs.is_empty() || known.contains(&fact.pilot) { continue; }
+            if fact.at > since { fresh.insert(fact.pilot); }
+            known.insert(fact.pilot);
+        }
+        for pilot in known { if !fresh.contains(&pilot) && !self.ships.flown.contains_key(&pilot) { self.ships.waiting.insert(pilot); } }
+        fresh
+    }
+
+    fn guests_at_start(&mut self, sums: &mut Sums) {
+        for ((spot, unit), amount) in sums.clone() {
+            if spot.kind != Kind::Guest { continue; }
+            sums.remove(&(spot, unit));
+            let mut left = -amount;
+            for ((hold, own), units) in sums.iter_mut() {
+                let part = left.min(*units);
+                if *own != unit || part <= 0 || !self.names.text(hold.name).starts_with("hold:") { continue; }
+                *units -= part;
+                left -= part;
+            }
+        }
+    }
+
+    fn stand(&mut self, sums: Sums) {
+        let (mut places, mut old): (BTreeMap<Sym, (Vec<J>, Vec<J>)>, Vec<(Spot, Sym, i128)>) = (BTreeMap::new(), Vec::new());
+        let mut lots: BTreeMap<Sym, Vec<Flow>> = BTreeMap::new();
+        for ((spot, unit), amount) in sums {
+            let cash = unit == self.cr;
+            let amount = if spot.kind == Kind::Payable { -amount } else { amount };
+            if amount < 0 { self.ask(BELOW, spot.name, unit, amount); self.early(spot, unit, -amount); }
+            if amount <= 0 { continue; }
+            if spot.kind == Kind::Plant && cash {
+                let item = self.names.text(spot.name).split(':').next().unwrap_or("plant").to_string();
+                let line = obj(vec![("lot", s(self.names.text(spot.name))), ("item", s(&item)), ("amount", txt(amount))]);
+                places.entry(spot.name).or_default().1.push(line);
+                let place = self.at_base(spot.name);
+                self.lots.insert(spot.name, crate::story::Lot { kind: "plant", place, party: NONE });
+                continue;
+            }
+            if spot.kind == Kind::Plant { continue; }
+            let home = if stored(spot.kind) && !matches!(spot.kind, Kind::Advance | Kind::Payable) || spot.kind == Kind::Between { self.home(spot, cash) } else { spot };
+            if home != spot { lots.entry(spot.name).or_default().push(Flow::moved(unit, amount, home, spot)); }
+            if !cash { old.push((home, unit, amount)); continue; }
+            let line = self.purse(amount, home);
+            self.shift(home, unit, amount);
+            places.entry(home.name).or_default().0.push(line);
+        }
+        for (place, (balances, plant)) in places {
+            let slot = self.text(place).to_string();
+            self.put(&slot, "open", NONE, NONE, with(vec![("balances", balances), ("plant", plant)]));
+        }
+        self.older("goods", old);
+        for (_, flows) in lots { self.enter(flows, NONE); }
+    }
+
+    fn home(&mut self, spot: Spot, cash: bool) -> Spot {
+        let name = self.names.text(spot.name).to_string();
+        let parts: Vec<&str> = name.split(':').collect();
+        match spot.kind {
+            Kind::Bid if parts.len() == 2 && parts[1] != "faction" => self.spot(Kind::Cash, &format!("wallet:{}", parts[1])),
+            Kind::Ask if parts.len() == 3 && parts[2] != "faction" => self.spot(Kind::Goods, &format!("locker:{}:{}", parts[1], parts[2])),
+            Kind::Ask => self.spot(Kind::Goods, parts[1]),
+            _ => if cash { Spot { kind: Kind::Cash, name: self.treasury } } else { self.spot(Kind::Goods, "elsewhere") },
+        }
+    }
+
+    fn looks(&mut self, rows: &Rows, tale: &Tale, treasury: i64, end: i64) -> R<Vec<Look>> {
+        let (mut sheet, mut looks, mut last) = (Sheet::new(), Vec::new(), BTreeMap::new());
+        for line in rows.all("sights") {
+            let row = sheet.read(line)?;
+            let pilot = word(row, "pilot_id").to_string();
+            let (id, actor) = (self.names.intern(word(row, "event_id")), self.names.intern(&pilot));
+            let (purse, tank, hold) = (self.spot(Kind::Cash, &format!("wallet:{pilot}")), self.spot(Kind::Goods, &format!("tank:{pilot}")), self.spot(Kind::Goods, &format!("hold:{pilot}")));
+            let mut seen = vec![(purse, self.cr, whole(row, "credits_centi")), (tank, self.fuel, whole(row, "fuel"))];
+            if let Some(J::Obj(cargo)) = row.get("cargo_json").map(|v| v.tree()) {
+                for (item, amount) in &cargo { seen.push((hold, self.names.intern(&format!("item:{item}")), units(amount))); }
+            }
+            last.insert(actor, Look { at: moment(row, "at_ms"), id, actor, seen, places: vec![tank, hold] });
+        }
+        looks.extend(last.into_values());
+        for line in rows.all("storage_observation_latest") {
+            let row = sheet.read(line)?;
+            let (base, owner, custody) = (word(row, "base_id"), word(row, "owner_id"), word(row, "custody"));
+            if owner == "station" { continue; }
+            let place = match custody { "personal_storage" => format!("locker:{base}:{owner}"), "bunker" => format!("bunker:{base}"), _ => base.to_string() };
+            let (place, id, mut seen) = (self.spot(Kind::Goods, &place), self.names.intern(word(row, "source_fact_id")), Vec::new());
+            if let Some(J::Obj(held)) = row.get("quantities_json").map(|v| v.tree()) {
+                for (item, amount) in &held { seen.push((place, self.names.intern(&format!("item:{item}")), units(amount))); }
+            }
+            looks.push(Look { at: moment(row, "observed_at_ms"), id, actor: NONE, seen, places: vec![place] });
+        }
+        if treasury > 0 {
+            let mut held = self.closing.iter().filter(|row| self.names.text(row.0.0) == "asset:faction_treasury").map(|row| *row.1).sum::<i128>();
+            for fact in &tale.facts.all {
+                for leg in &fact.legs { if fact.at > treasury && self.names.text(leg.account) == "asset:faction_treasury" { held -= leg.amount; } }
+            }
+            let (purse, id) = (Spot { kind: Kind::Cash, name: self.treasury }, self.names.intern(&format!("treasury:{treasury}")));
+            looks.push(Look { at: treasury, id, actor: NONE, seen: vec![(purse, self.cr, held)], places: Vec::new() });
+        }
+        let since = self.now.at;
+        looks.retain(|look| look.at > since && look.at <= end);
+        looks.sort_by_key(|look| (look.at, look.id));
+        Ok(looks)
+    }
+
+    fn look(&mut self, look: &Look, tale: &Tale) {
+        self.now = Now { id: look.id, at: look.at, seen: look.at, place: NONE, purpose: NONE, actor: look.actor };
+        self.proof = vec![look.id];
+        let mut seen: BTreeMap<(Spot, Sym), i128> = look.seen.iter().map(|(spot, unit, amount)| ((*spot, *unit), *amount)).collect();
+        for spot in &look.places { for (unit, _) in self.inside(spot.name) { seen.entry((*spot, unit)).or_insert(0); } }
+        for (spot, unit, from, to) in &tale.passing { if look.at >= *from && look.at < *to { seen.remove(&(*spot, *unit)); } }
+        let (mut goods, mut cash) = (Vec::new(), Vec::new());
+        for ((spot, unit), amount) in seen {
+            let own = (amount - self.lodged(spot.name, unit)).max(0);
+            self.held.insert((spot.name, unit), own);
+            self.ahead.remove(&(spot.name, unit));
+            let mut line = if unit == self.cr { vec![("amount", txt(own))] } else { vec![("item", s(self.names.text(unit).strip_prefix("item:").unwrap_or(""))), ("units", txt(own))] };
+            self.places.insert(spot.name);
+            line.push(("place", s(self.names.text(spot.name))));
+            if unit == self.cr { cash.push(obj(line)); } else { goods.push(obj(line)); }
+        }
+        if !goods.is_empty() || !cash.is_empty() { self.put("count", "count", NONE, NONE, with(vec![("goods", goods), ("cash", cash)])); }
+    }
+
+    pub fn lodged(&self, hold: Sym, unit: Sym) -> i128 {
+        self.guests.get(&hold).map(|lots| lots.iter().map(|lot| self.has(*lot, unit)).sum()).unwrap_or(0)
+    }
+
+    fn hours(&mut self, row: wire::View, at: i64) {
+        let pilot = self.names.intern(word(row, "pilot_id"));
+        let id = format!("hour:{}:{}:{}", moment(row, "bucket_start_ms"), word(row, "order_revision_id"), word(row, "pilot_id"));
+        let active = whole(row, "active_socket_ms");
+        let (mut time, mut spent) = (Vec::new(), Vec::new());
+        for (word, amount) in [("work", active), ("offline", whole(row, "assigned_berth_ms") - active)] {
+            if amount > 0 { time.push(obj(vec![("as", s(word)), ("amount", txt(amount))])); }
+        }
+        for (unit, amount) in [("tokens", whole(row, "tokens_total")), ("micro_usd", whole(row, "direct_cash_usd_micro"))] {
+            if amount > 0 { spent.push(obj(vec![("unit", s(unit)), ("amount", txt(amount))])); }
+        }
+        let order = self.names.intern(word(row, "order_id"));
+        self.beside(&id, at, NONE, order, pilot);
+        let ship = self.ships.flown.get(&pilot).copied().unwrap_or(NONE);
+        if !time.is_empty() || !spent.is_empty() { self.put("work", "work", ship, NONE, with(vec![("time", time), ("spent", spent)])); }
+    }
+
+    fn cycle(&mut self, row: wire::View, at: i64) {
+        let washout = matches!(row.get("is_washout").map(|v| v.tree()), Some(J::Bool(true)));
+        let (order, pilot) = (self.names.intern(word(row, "order_id")), self.names.intern(word(row, "pilot_id")));
+        self.beside(word(row, "cycle_id"), at, NONE, order, pilot);
+        self.put("cycle", "achieve", NONE, NONE, with(vec![("results", vec![metric(if washout { "washouts" } else { "cycles" }, 1)])]));
+    }
+
+    fn fight(&mut self, row: wire::View, at: i64) {
+        if word(row, "status") != "ended" { return; }
+        let id = word(row, "conflict_id");
+        let pilot = id.split(':').filter_map(|part| self.names.find(part)).find(|part| self.pilots.contains_key(part)).unwrap_or(NONE);
+        let mut results = vec![metric(&format!("fight-{}", word(row, "outcome")), 1)];
+        for (name, key) in COUNTS { if whole(row, key) > 0 { results.push(metric(name, whole(row, key))); } }
+        let (place, order) = (self.names.intern(word(row, "system_id")), self.trips.order.get(&pilot).copied().unwrap_or(NONE));
+        self.beside(id, at, place, order, pilot);
+        self.put("fight", "achieve", NONE, NONE, with(vec![("results", results)]));
+    }
+
+    fn beside(&mut self, id: &str, at: i64, place: Sym, purpose: Sym, actor: Sym) {
+        let id = self.names.intern(id);
+        self.now = Now { id, at, seen: at, place, purpose, actor };
+        self.proof = vec![id];
+    }
+}
+
+fn metric(name: &str, amount: i128) -> J { obj(vec![("metric", s(name)), ("amount", txt(amount))]) }
+
+fn fact_pilot(tale: &Tale, at: usize) -> Sym { tale.facts.all[at].pilot }
+
+fn epoch(rows: &Rows, from: i64) -> R<String> {
+    let (mut sheet, mut best) = (Sheet::new(), (0, String::new()));
+    for line in rows.all("game_epochs") {
+        let row = sheet.read(line)?;
+        let since = moment(row, "started_at_ms");
+        if since <= from && since >= best.0 { best = (since, word(row, "epoch_id").to_string()); }
+    }
+    if best.1.is_empty() { return Err("No epoch covers the moment this file begins".to_string()); }
+    Ok(best.1)
+}

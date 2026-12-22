@@ -35,7 +35,7 @@ stock:commission_materials:{item} build commission:{commission_id}
 stock:faction_mission_escrow:{item} contract mission:{mission_id}
 stock:gift_transit:{base}:{item} between
 stock:fleet_trade_transit:{base}:{item} between
-stock:carried_freight:{item} guest shipment:{shipment_id}
+stock:carried_freight:{item} guest carried:{shipment_id}
 expense:ship_fitting:{item} fitted
 equity:opening_balance cause open open
 equity:opening_balance:{item} cause open open

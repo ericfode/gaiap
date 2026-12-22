@@ -1,0 +1,59 @@
+use std::collections::BTreeMap;
+use ledger::model::{NONE, Sym};
+
+pub struct Market {
+    pub bids: BTreeMap<(Sym, Sym), Vec<(i128, i128)>>,
+    pub asks: BTreeMap<(Sym, Sym), Vec<(i128, i128)>>,
+    pub sold: BTreeMap<(Sym, Sym), (i128, i128)>,
+    pub bought: BTreeMap<(Sym, Sym), (i128, i128)>,
+}
+
+impl Market {
+    pub fn new() -> Market { Market { bids: BTreeMap::new(), asks: BTreeMap::new(), sold: BTreeMap::new(), bought: BTreeMap::new() } }
+
+    pub fn deal(&mut self, station: Sym, unit: Sym, units: i128, worth: i128, sold: bool) {
+        let all = if sold { &mut self.sold } else { &mut self.bought };
+        let sums = all.entry((unit, station)).or_insert((0, 0));
+        sums.0 += units;
+        sums.1 += worth;
+    }
+
+    pub fn brings(&self, station: Sym, unit: Sym, units: i128) -> Option<i128> {
+        let mut steps = self.bids.get(&(unit, station)).cloned().unwrap_or_default();
+        if let Some((sold, worth)) = self.sold.get(&(unit, station)) {
+            if *sold > 0 && *worth > 0 { steps.push((cautious(*worth, *sold), *sold)); }
+        }
+        steps.sort_by_key(|step| -step.0);
+        let ask = self.lowest(station, unit);
+        if steps.is_empty() { return ask.or_else(|| self.elsewhere(unit)).map(|each| each * units); }
+        let (mut left, mut sum, mut last) = (units, 0, 0);
+        for (price, depth) in steps {
+            let part = left.min(depth);
+            if part == 0 { continue; }
+            sum += part * price;
+            left -= part;
+            last = price;
+        }
+        Some(sum + left * ask.unwrap_or(last).min(last))
+    }
+
+    fn lowest(&self, station: Sym, unit: Sym) -> Option<i128> { self.asks.get(&(unit, station)).and_then(|all| all.iter().map(|one| one.0).min()) }
+
+    fn elsewhere(&self, unit: Sym) -> Option<i128> {
+        let (from, to) = ((unit, NONE), (unit, Sym(u32::MAX)));
+        if let Some((units, worth)) = total(&self.sold, unit) { return Some(cautious(worth, units)); }
+        let least = |all: &BTreeMap<(Sym, Sym), Vec<(i128, i128)>>| all.range(from..=to).flat_map(|row| row.1.iter()).map(|one| one.0).min();
+        least(&self.bids).or(least(&self.asks)).or(total(&self.bought, unit).map(|sums| sums.1 / sums.0))
+    }
+}
+
+fn total(all: &BTreeMap<(Sym, Sym), (i128, i128)>, unit: Sym) -> Option<(i128, i128)> {
+    let (mut units, mut worth) = (0, 0);
+    for (_, sums) in all.range((unit, NONE)..=(unit, Sym(u32::MAX))) {
+        units += sums.0;
+        worth += sums.1;
+    }
+    if units > 0 && worth > 0 { Some((units, worth)) } else { None }
+}
+
+fn cautious(worth: i128, units: i128) -> i128 { worth * 8 / (units * 10) }

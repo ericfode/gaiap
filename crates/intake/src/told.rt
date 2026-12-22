@@ -123,6 +123,17 @@ impl Told {
         (worth, tax)
     }
 
+    pub fn listed(&self, item: &str) -> Option<i128> {
+        let mut found = None;
+        for one in self.results() {
+            if text(&field(&one, "item_id")) != item { continue; }
+            let left = || filled(&one, "order_id").map(|_| units(&field(&one, "quantity")) - units(&field(&one, "quantity_filled")));
+            let listed = filled(&one, "quantity_listed").map(units).or_else(left).unwrap_or(0);
+            found = Some(found.unwrap_or(0) + listed);
+        }
+        found
+    }
+
     pub fn wanted(&self, key: &str) -> i128 { filled(&self.args, key).map(centi).unwrap_or(0) }
 }
 

@@ -2,29 +2,31 @@
 
 mod accounts;
 mod claim;
+mod craft;
+mod cross;
+mod day;
+mod deal;
 mod fact;
 mod flow;
+mod pass;
 mod read;
+mod ships;
+mod story;
 mod told;
+mod trips;
+mod worth;
 
 use ledger::model::Names;
 use wire::{R, file};
 
 pub fn cli(args: &[String]) -> R<String> {
-    let rows = read::Rows::new(file(&args[0])?)?;
     let mut names = Names::new();
     let mut register = accounts::Register::new();
-    let facts = fact::Facts::read(&rows, &mut names)?;
-    let pilots = claim::pilots(&rows, &mut names)?;
-    let tale = claim::Tale::read(&rows, facts, claim::Teller::new(&mut names, &mut register, &pilots))?;
-    let mut out = String::new();
-    for (at, fact) in tale.facts.all.iter().enumerate() {
-        out.push_str(&format!("{} {} {} named={} rests={:?}\n", names.text(fact.id), names.text(fact.kind), names.text(fact.pilot), names.text(tale.named[at]), tale.rests[at]));
-        for flow in &tale.flows[at] {
-            let side = |spot: flow::Spot| format!("{:?}/{}", spot.kind, names.text(spot.name));
-            out.push_str(&format!("    {} {} {} -> {} [{}] {} {} {:?}\n", names.text(flow.unit), flow.amount, side(flow.from), side(flow.to), flow.word, flow.root, names.text(tale.deals[flow.deal]), flow.early));
-        }
+    let mut story = story::Story::new(&mut names, &mut register, "lantern");
+    for path in args { story.file(&read::Rows::new(file(path)?)?)?; }
+    let mut out = story.out.clone();
+    for ((what, place, unit), one) in &story.questions {
+        out.push_str(&format!("? {what} {} {} {} {}\n", story.text(*place), story.text(*unit), one.count, one.amount));
     }
-    for doubt in &tale.doubts { out.push_str(&format!("? {} {} {} {}\n", doubt.what, names.text(tale.facts.all[doubt.fact].id), names.text(doubt.unit), doubt.amount)); }
     Ok(out)
 }

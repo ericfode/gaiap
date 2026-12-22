@@ -46,7 +46,7 @@ impl Kind {
             Kind::Bid => "bid",
             Kind::Ask => "ask",
             Kind::Parcel => "parcel",
-            Kind::Contract => "contract",
+            Kind::Contract => "reserve",
             Kind::Build => "build",
             _ => "",
         }

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{NONE, Names, Sym};
 use wire::{R, Sheet};
 use crate::read::{Rows, moment, whole, word};
@@ -14,6 +14,7 @@ pub struct Leg {
     pub base: Sym,
     pub pilot: Sym,
     pub root: i64,
+    pub number: i64,
 }
 
 pub struct Fact {
@@ -39,7 +40,11 @@ pub struct Facts {
     pub snapshot: i64,
 }
 
-const NO_BOOKS: [&str; 6] = ["nrv_mark", "v1_shadow_tap", "v1_shadow_tap_inferred", "rw_cash_accrual", "rw_shadow_meter", "test_balanced"];
+pub const NO_BOOKS: [&str; 6] = ["nrv_mark", "v1_shadow_tap", "v1_shadow_tap_inferred", "rw_cash_accrual", "rw_shadow_meter", "test_balanced"];
+
+const STORE: &str = "station-storage:";
+const SETTLED: &str = "bounty_prior_settle:";
+const RELEASED: &str = "prior_cash_release:";
 
 pub fn seq(id: &str) -> i64 {
     let from = id.rfind(|c: char| !c.is_ascii_digit()).map(|at| at + 1).unwrap_or(0);
@@ -67,7 +72,18 @@ impl Facts {
             fact.base = names.intern(word(row, "base_id"));
             fact.place = names.intern(place);
         }
-        for line in rows.all("postings") { facts.post(sheet.read(line)?, names); }
+        let mut settled = Vec::new();
+        for (at, line) in rows.all("postings").iter().enumerate() {
+            let row = sheet.read(line)?;
+            if word(row, "group_id").starts_with(SETTLED) { settled.push((at, seq(word(row, "group_id")))); } else { facts.post(row, names, NONE); }
+        }
+        let wanted: BTreeSet<i64> = settled.iter().map(|one| one.1).collect();
+        let mut homes = BTreeMap::new();
+        for fact in facts.all.iter().filter(|_| !wanted.is_empty()) {
+            for leg in &fact.legs { if wanted.contains(&leg.number) { homes.insert(leg.number, fact.id); } }
+        }
+        for (at, number) in settled { facts.post(sheet.read(rows.line("postings", at))?, names, homes.get(&number).copied().unwrap_or(NONE)); }
+        facts.before(names);
         let all = &mut facts.all;
         all.sort_by_key(|fact| (fact.at, fact.seq, fact.id));
         for (at, fact) in all.iter_mut().enumerate() {
@@ -77,12 +93,12 @@ impl Facts {
         Ok(facts)
     }
 
-    fn post(&mut self, row: wire::View, names: &mut Names) {
+    fn post(&mut self, row: wire::View, names: &mut Names, home: Sym) {
         if NO_BOOKS.contains(&word(row, "basis")) { return; }
         let group = word(row, "group_id");
         let (head, tail) = group.split_once('|').unwrap_or((group, ""));
-        let id = names.intern(head);
-        let source = head.rfind("postgres:").map(|at| &head[at..]).filter(|_| head.starts_with("postgres:") || head.starts_with("station-storage:"));
+        let id = if home.is_none() { names.intern(head.strip_prefix(RELEASED).unwrap_or(head)) } else { home };
+        let source = head.rfind("postgres:").map(|at| &head[at..]).filter(|_| head.starts_with("postgres:") || head.starts_with(STORE));
         let witness = source.map(|id| names.intern(id)).unwrap_or(NONE);
         let own = self.open(names, id, witness, moment(row, "at_ms"));
         let root = word(row, "suspense_root_id");
@@ -90,7 +106,7 @@ impl Facts {
             group: names.intern(group), again: tail.starts_with('v') || head.starts_with("late:"), line: moment(row, "line_no"),
             account: names.intern(word(row, "account_id")), unit: names.intern(word(row, "unit")), amount: whole(row, "delta_scaled"),
             order: names.intern(word(row, "order_id")), base: names.intern(word(row, "base_id")), pilot: names.intern(word(row, "pilot_id")),
-            root: root.rfind(':').map(|at| seq(&root[..at])).unwrap_or(0),
+            root: root.rfind(':').map(|at| seq(&root[..at])).unwrap_or(0), number: moment(row, "posting_id"),
         };
         let fact = &mut self.all[own];
         if tail.starts_with("postgres:") { fact.also = names.intern(tail); }
@@ -99,6 +115,13 @@ impl Facts {
         fact.place = fact.place.or(leg.base);
         fact.pilot = fact.pilot.or(leg.pilot);
         fact.legs.push(leg);
+    }
+
+    fn before(&mut self, names: &Names) {
+        let known: Vec<(Sym, i64)> = self.all.iter().filter(|fact| !fact.also.is_none() && names.text(fact.id).starts_with(STORE)).map(|fact| (fact.also, fact.at)).collect();
+        for (late, at) in known {
+            if let Some(own) = self.number.get(&late) { self.all[*own].at = self.all[*own].at.min(at - 1); }
+        }
     }
 
     fn open(&mut self, names: &Names, id: Sym, witness: Sym, at: i64) -> usize {
