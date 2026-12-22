@@ -55,6 +55,21 @@
 .strip a:hover i { background: var(--ink) }
 .strip [aria-current] i { width: 36px; height: 22px; border-radius: 6px; border: 4px solid var(--ink); background: var(--ink); outline: 3px solid var(--ground); box-shadow: inset 0 0 0 3px var(--ink), inset 0 0 0 20px var(--ground); view-transition-name: here }
 
+.week { display: flex; align-items: stretch; gap: clamp(12px, 2.4vw, 32px); padding-top: 14px }
+.week .back { flex: none; align-self: center; min-height: 44px; padding: 11px 0 0 26px; font-size: 18px; font-weight: 700; text-decoration: none; position: relative }
+.week .back::before { content: ""; position: absolute; left: 0; top: 14px; width: 18px; height: 18px; background: currentColor; clip-path: polygon(100% 41%, 34% 41%, 60% 12%, 42% 0, 0 50%, 42% 100%, 60% 88%, 34% 59%, 100% 59%) }
+.week .back:hover, .week li a:hover span { text-decoration: underline }
+.week ol { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; list-style: none; margin: 0; padding: 0; max-width: 900px; margin-inline-start: auto }
+.week li a { display: grid; gap: 4px; justify-items: center; padding: 4px 2px 6px; text-decoration: none; font-size: 15px; border-radius: 4px }
+.week i { position: relative; display: block; width: 100%; height: 62px }
+.week i::after { content: ""; position: absolute; inset: calc(50% - 1px) -2px auto; height: 2px; background: var(--ink) }
+.week b { position: absolute; left: 24%; right: 24%; bottom: 50%; background: var(--trade) }
+.week [data-down] b { bottom: auto; top: 50%; background: var(--short) }
+.week a:not([aria-current]) b { opacity: 0.38 }
+.week a:hover b { opacity: 1 }
+.week [aria-current] { box-shadow: inset 0 -4px 0 var(--ink) }
+.week [aria-current] span { font-weight: 800 }
+
 .next { display: grid; gap: 2px; margin-top: clamp(28px, 4vw, 48px); padding: 26px 92px 18px 24px; background: var(--sign); color: var(--sign-ink); border-radius: 4px; box-shadow: inset 0 9px 0 var(--sign), inset 0 11px 0 var(--sign-ink); text-decoration: none; position: relative }
 .next span { font-size: 16px; font-weight: 600 }
 .next strong { font-size: clamp(21px, 2.6vw, 30px); font-weight: 700; line-height: 1.1; text-wrap: balance }
@@ -64,6 +79,11 @@
 @media (max-width: 640px) {
   .bar nav a:first-child { display: none }
   .strip { display: grid; gap: 0; padding-top: 12px }
+  .week { gap: 14px }
+  .week .back { width: 44px; padding: 0; overflow: hidden; color: transparent }
+  .week .back::before { left: 8px; top: 12px; width: 22px; height: 22px; background: var(--ink) }
+  .week span { display: none }
+  .week b { left: 14%; right: 14% }
   .film video { height: 66svh }
   .play { padding: 22px 18px 14px; gap: 2px 14px; right: var(--gutter) }
 }

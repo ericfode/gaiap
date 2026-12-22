@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { createServer } from 'node:http'
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -38,12 +38,20 @@ const inspect = () => {
   }))
 
   const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
-  const rgb = colour => {
+  const known = new Map()
+  const rgba = colour => {
+    if (known.has(colour)) return known.get(colour)
     canvas.clearRect(0, 0, 1, 1)
     canvas.fillStyle = colour
     canvas.fillRect(0, 0, 1, 1)
-    const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data
-    return a > 200 ? [r, g, b] : null
+    known.set(colour, [...canvas.getImageData(0, 0, 1, 1).data])
+    return known.get(colour)
+  }
+  const rgb = colour => rgba(colour).slice(0, 3)
+  const cover = node => {
+    let seen = 1
+    for (let el = node; el && el !== svg; el = el.parentNode) seen *= Number(el.getAttribute?.('opacity') ?? 1)
+    return seen
   }
   const light = c => c.map(x => x / 255).map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4).reduce((all, x, i) => all + x * [0.2126, 0.7152, 0.0722][i], 0)
   const contrast = (a, b) => {
@@ -51,14 +59,17 @@ const inspect = () => {
     return (x + 0.05) / (y + 0.05)
   }
   const under = (x, y, skip) => {
+    const layers = []
     for (const el of document.elementsFromPoint(x, y)) {
       if (el === skip || skip.contains(el) || el.closest('text')) continue
       const style = getComputedStyle(el)
       const paint = el instanceof SVGGeometryElement ? (el.isPointInFill?.(Object.assign(svg.createSVGPoint(), { x, y }).matrixTransform(el.getScreenCTM().inverse())) && style.fill !== 'none' ? style.fill : style.stroke) : style.backgroundColor
-      const colour = paint && paint !== 'none' ? rgb(paint) : null
-      if (colour) return colour
+      if (!paint || paint === 'none') continue
+      const [r, g, b, a] = rgba(paint), solid = a / 255 * cover(el)
+      if (solid > 0.02) layers.push([[r, g, b], solid])
+      if (solid > 0.98) break
     }
-    return rgb(getComputedStyle(document.body).backgroundColor)
+    return layers.reduceRight((back, [colour, solid]) => back.map((c, i) => c + (colour[i] - c) * solid), rgb(getComputedStyle(document.body).backgroundColor))
   }
   for (const t of texts) {
     const y = (t.top + t.bottom) / 2
@@ -131,27 +142,33 @@ const serve = () => new Promise(done => {
   }).listen(0, '127.0.0.1', () => done(server))
 })
 
-const asked = process.argv.slice(2)
-const ids = asked.length ? asked : (await readdir(join(root, 'atlas/figures'))).filter(name => name.endsWith('.js')).map(name => name.slice(0, -3)).sort()
 const server = await serve()
 const browser = await chromium.launch()
-let failures = 0
+const bench = id => `http://127.0.0.1:${server.address().port}/atlas/test/bench.html?figure=${id}`
 
-for (const id of ids) {
+const every = async () => {
+  const page = await browser.newPage()
+  await page.goto(bench('push'))
+  const ids = await page.evaluate(() => ready.then(() => Object.keys(G.figures)))
+  await page.close()
+  return ids
+}
+
+const lint = async id => {
   const issues = new Map()
   const note = (where, list) => {
     for (const text of list) issues.set(text, issues.get(text) ?? where)
   }
   for (const theme of ['light', 'dark'])
-    for (const width of [360, 720, 1180]) {
+    for (const width of [360, 620, 760, 900, 1180]) {
       const page = await browser.newPage({ viewport: { width: width + 40, height: 1700 }, reducedMotion: 'reduce', colorScheme: theme })
       const where = text => `${width}px ${theme}${text ? `, ${text}` : ''}`
       page.on('pageerror', error => note(where('running'), [`error: ${error.message}`]))
       page.on('console', message => message.type() === 'error' && note(where('running'), [`console: ${message.text()}`]))
-      await page.goto(`http://127.0.0.1:${server.address().port}/atlas/test/bench.html?figure=${id}`)
-      const ready = await page.evaluate(() => G.ready.then(() => true, error => error.message))
-      if (ready !== true) {
-        note(where(), [`does not start: ${ready}`])
+      await page.goto(bench(id))
+      const started = await page.evaluate(() => ready.then(() => true, error => error.message))
+      if (started !== true) {
+        note(where(), [`does not start: ${started}`])
         await page.close()
         continue
       }
@@ -160,7 +177,7 @@ for (const id of ids) {
       await check('at the start')
       note(where(), await page.evaluate(between, id))
       const count = await page.locator(targets).count()
-      if (theme === 'light') {
+      if (theme === 'light' && width !== 620 && width !== 900) {
         for (let i = 0; i < count; i++) {
           await page.evaluate(id => G.bench.go({ set: { ...G.figures[id].state }, ms: 0 }), id)
           await check(`after "${await page.evaluate(press, i)}"`)
@@ -179,10 +196,17 @@ for (const id of ids) {
       }
       await page.close()
     }
-  if (issues.size) failures++
   console.log(`${issues.size ? '✗' : '✓'} ${id}`)
   for (const [text, where] of issues) console.log(`    ${text}   (${where})`)
+  return issues.size
 }
+
+const waiting = process.argv.length > 2 ? process.argv.slice(2) : await every()
+let failures = 0
+const work = async () => {
+  while (waiting.length) if (await lint(waiting.shift())) failures++
+}
+await Promise.all([work(), work(), work(), work()])
 
 await browser.close()
 server.close()

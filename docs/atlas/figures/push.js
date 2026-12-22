@@ -58,7 +58,7 @@
       const unit = 1.5, scale = v.w / (most - least), zero = -least * scale
       const top = 118, gap = 27
       const seat = (view, s) => top + s.at * unit + (view ? s.gap : views[1].gaps / 2) * gap
-      return { tall, unit, scale, zero, seat, h: top + L.ships * unit + views[1].gaps * gap + 8, big: 40 }
+      return { tall, w: v.w, unit, scale, zero, seat, h: top + L.ships * unit + views[1].gaps * gap + 8, big: 40 }
     }
     const least0 = 9
     const unit = Math.floor((v.w - least0 * views[1].gaps) / (L.ships + 1.5) * 2) / 2
@@ -69,7 +69,7 @@
       const gap = gaps ? (v.w - (L.ships + 1.5) * unit) / (gaps + 1) : 0
       return (gaps ? 0 : (v.w - L.ships * unit) / 2) + s.at * unit + s.gap * gap
     }
-    return { tall, unit, scale, zero, seat, h: zero - least * scale + 12, big: v.wide ? 66 : 46 }
+    return { tall, w: v.w, unit, scale, zero, seat, h: zero - least * scale + 12, big: v.wide ? 66 : 46 }
   }
 
   const bar = (p, u, value) => {
@@ -131,6 +131,11 @@
     return Object.fromEntries(all.map(one => [one.id, one]))
   }
 
+  const link = (x, y, job, size, at) => {
+    const wide = G.width(job.name, size, 800), from = at === 'end' ? x - wide : x
+    return [G.text(x, y, job.name, { size, weight: 800, at }), G.figures[`job-${job.id}`] && G.rule(from, y + 4, from + wide, y + 4, { tone: 'trade', size: 2 })]
+  }
+
   const names = (p, a, b, f, v) => {
     const size = v.wide ? 18 : p.tall ? 16 : 14, small = 14
     const before = labels(p, a, size), behind = labels(p, b, size)
@@ -146,13 +151,26 @@
     const tone = value < 0 && job.id !== 'guard' ? 'short' : 'ink'
     const inset = job.id === L.supply.to ? 10 * (1 - Math.abs(clamp(a + f, 1, 3) - 2)) : 0
     return G.group(p.tall ? [
-      G.text(x, y - 2, job.name, { size, weight: 800, at: side }),
+      link(x, y - 2, job, size, side),
       G.text(x, y + 15, job.id === 'idle' ? ships : money(value), { size: small, weight: 600, at: side, tone }),
     ] : [
       lead > 1 && G.rule(x + 1, y + 6, x + 1, y + lead + 9, { tone: 'ink', size: 1.5 }),
-      G.text(x + inset, y - size * 1.17, job.name, { size, weight: 800 }),
+      link(x + inset, y - size * 1.17, job, size, 'start'),
       G.text(x + inset, y, job.id === 'idle' ? ships : money(value), { size, weight: 600, tone }),
     ], { fade, k: `name-${job.id}` })
+    })
+  }
+
+  const doors = (p, view, v) => {
+    if (!view) return null
+    const at = labels(p, view, v.wide ? 18 : p.tall ? 16 : 14)
+    return Object.entries(views[view].spans).filter(([id]) => G.figures[`job-${id}`]).map(([id, span]) => {
+      const from = edge(p, view, span, 'from'), to = edge(p, view, span, 'to'), one = at[id]
+      const reach = p.zero - span.each * p.scale
+      const box = p.tall
+        ? [0, Math.min(from, one.y - 20), p.w, Math.max(to - from, 44)]
+        : [from - 3, Math.min(reach, one.y - 40), Math.max(to - from, 40) + 6, Math.max(Math.abs(p.zero - reach), one.y - Math.min(reach, one.y - 40)) + 12]
+      return G.box(...box, { fill: 'transparent', tap: `open:${id}`, label: `Open ${jobs[id].name}` })
     })
   }
 
@@ -239,6 +257,7 @@
     state: { step: 0 },
     enter: () => [{ set: { step: 0 }, ms: 2200 }, { set: { step: 1 }, ms: 1700, ease: t => t }],
     pick: { step: (now, value) => ({ set: { step: value }, ms: 1000 + 900 * Math.abs(value - now.step), ease: t => t }) },
+    tap: { open: (now, id) => { location.hash = `job-${id}` } },
     draw(s, v) {
       const p = plan(v)
       const a = clamp(Math.floor(s.step), 0, 3), b = Math.min(3, a + 1), f = s.step - a
@@ -253,6 +272,7 @@
           joined(p, s.step, v),
           names(p, a, b, f, v),
           total(p, s.step, v),
+          f === 0 && doors(p, a, v),
         ],
       }
     },
