@@ -4043,7 +4043,7 @@ class Examples(Case):
         tested = {int(name.split("_")[1]) for name in dir(MinimumCases) if re.match(r"test_\d+_", name)}
         self.assertGreaterEqual(len(listed), 10)
         self.assertLessEqual(listed, tested | set(self.make.MINIMUM))
-        self.assertLessEqual(set(self.make.MINIMUM.values()), {case["file"] for case in self.make.CASES})
+        self.assertLessEqual({name for names in self.make.MINIMUM.values() for name in names}, {case["file"] for case in self.make.CASES})
 
     def test_every_worked_example_ends_with_the_balances_worked_out_by_hand(self):
         for name, wanted in json.loads((ROOT / "examples/book/expected.json").read_text()).items():
@@ -4327,18 +4327,19 @@ class Page(Case):
         MADE.clear()
         for case in (Kinds, MinimumCases, Back, Friends, Prices, Unknown, Time, Examples):
             unittest.defaultTestLoader.loadTestsFromTestCase(case).run(unittest.TestResult())
-        shared, kept, home, lent = (self.rows(self.text, (head, "From", "To")) for head in ("When", "The first entry now says", "On the day it comes back", "What was a loan"))
+        heads = ("When", "The first entry now says", "On the day it comes back", "What was a loan", "What goes back to its seller or giver")
+        shared, kept, home, lent, forth = (self.rows(self.text, (head, "From", "To")) for head in heads)
         fits = lambda pair, some: [row for row in some if pair[0] in row[1] and pair[1] in row[2]]
         idle = lambda rows, *names: [row[0] for row in rows if not any(fits(pair, [row]) for name in names for pair in MADE[name])]
-        back = ("buy", "gain", "begin", "pay", "apply")
+        back, away = ("buy", "gain", "begin", "pay", "apply"), ("sell", "buy", "use", "close")
         for name in KINDS:
             text = self.text[self.text.index(f"### `{name}`"):]
             rows = self.rows(text)
-            more = shared + (home if name in back else []) + (kept if name in ("sell", "buy", "use", "close") else []) + (lent if name in ("use", "close", "pay", "spend", "gain", "collect") else [])
+            more = shared + (home if name in back else []) + (kept + forth if name in away else []) + (lent if name in ("use", "close", "pay", "spend", "gain", "collect") else [])
             with self.subTest(kind=name):
                 self.assertEqual({pair for pair in MADE[name] if name != "post" and not fits(pair, rows + more)}, set())
                 self.assertEqual(idle(rows, name) if name != "void" else [], [])
-        self.assertEqual(idle(shared, *KINDS) + idle(home, *back) + idle(kept, *KINDS, "corrected") + idle(lent, *KINDS, "corrected"), [])
+        self.assertEqual(idle(shared, *KINDS) + idle(home, *back) + idle(kept, *KINDS, "corrected") + idle(lent, *KINDS, "corrected") + idle(forth, *away), [])
 
     def test_the_tables_of_words_and_lots_are_those_of_the_engine(self):
         section = lambda start, end: self.text[self.text.index(start):self.text.index(end)]
@@ -4385,6 +4386,18 @@ class Page(Case):
                 held = lambda name: sum(value for key, value in cells.items() if key.startswith(f"cr {name}"))
                 self.assertEqual([-held("revenue:goods"), held("expense:other"), -held("revenue:gain"), held("asset:stock")], [cents(sales), cents(cost), cents(gain), cents(stock)])
 
+    def test_the_table_of_goods_that_go_back_gives_its_numbers(self):
+        plates = lambda name, kind, time, units, amount, party=None: event(name, kind, time, {"goods": [goods("plate", units, amount)], "by": [CASH]}, {"place": "aurora", "party": party} if party else {"place": "aurora"})
+        start, cents = [START, plates("own", "buy", 1, 10, 8000), plates("more", "buy", 2, 10, 21000, "pilot-5")], self.cents
+        rows = self.table(self.text, ("10 plates cost 80.00 cr. Pilot-5 sells you 10 more for 210.00 cr. Then you sell", "Sales", "Cost of sales", "Other cost", "Gain", "Stock"))
+        self.assertGreater(len(rows), 4)
+        for told, *amounts in rows:
+            with self.subTest(row=told):
+                units, party, amount = re.fullmatch(r"(\d+) to (pilot-5|somebody else) for ([\d.]+) cr", told).groups()
+                cells = balances(self.book([*start, plates("sale", "sell", 3, int(units), cents(amount), party.replace("somebody else", "vega"))], parties=Friends.TIES), {"cr"})
+                held = lambda name: sum(value for key, value in cells.items() if key.startswith(f"cr {name}"))
+                self.assertEqual([-held("revenue:goods"), held("expense:goods"), held("expense:other"), -held("revenue:gain"), held("asset:stock")], [cents(cell) for cell in amounts])
+
     def test_the_table_of_two_days_gives_its_numbers(self):
         head = "[On day 7](../examples/book/cases/806-next-day.ndjson) 10 plates that cost 80.00 cr go to Vega for 100.00 cr. On day 8 they come back for 101.00 cr"
         rows = {row[0]: [self.cents(cell.replace("−", "-")) for cell in row[1:]] for row in self.table(self.text, (head, "Result of the day", "Stock", "Of it with Vega", "Owed to Vega"))}
@@ -4427,6 +4440,15 @@ class Page(Case):
 
     def cents(self, text):
         return round(100 * float(re.findall(r"-?[\d.]+", text)[-1])) if text else 0
+
+    def test_every_link_of_the_page_leads_somewhere(self):
+        slug = lambda title: re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-")
+        plain = re.sub(r"```.*?```", "", self.text, flags=re.S)
+        titles = {slug(title.strip()) for title in re.findall(r"^#+ (.*)$", plain, re.M)}
+        links = set(re.findall(r"\]\(([^)]+)\)", plain))
+        self.assertGreater(len(links), 60)
+        self.assertEqual({link for link in links if link.startswith("#") and link[1:] not in titles}, set())
+        self.assertEqual({link for link in links if not link.startswith("#") and not (ROOT / "docs" / link.split("#")[0]).exists()}, set())
 
     def test_the_messages_of_the_page_are_messages_of_the_engine(self):
         texts = [text for path in sorted((ROOT / "crates/book/src").glob("*.rt")) for text in re.findall(r'"((?:[^"\\]|\\.)*)"', path.read_text()) if " " in text]

@@ -93,6 +93,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 312 | A delivery pays 8.40 cr. The receipt shows a bonus of 0.40 cr from the Reserve | Services 8.00, support 0.40 | [312-reserve-bonus](cases/312-reserve-bonus.ndjson) |
 | 312 | Lantern loses 40 cr in a week. `pilot-5` forgives a loan of 500 cr | The result stays −40. The 500 are a contribution | [312-forgiven](cases/312-forgiven.ndjson) |
 | 312 | Lantern has 100 cr and owes 300 cr. `pilot-5` pays in 500 cr on day 7 and gets them back on day 9 | It was a loan, so nothing was paid in or out. At the close of day 7: 100 + 500 − 300 − 500 = −200 | [312-one-night](cases/312-one-night.ndjson) |
+| 312 | 10 plates cost 120 cr. `pilot-5` brings 10 more that cost 80 cr, and gets 10 back two days later | It was a loan. The plates go back at the 80 cr they came for, and those that stay cost 120 cr as before | [312-borrowed-plates](cases/312-borrowed-plates.ndjson) |
 | 312 | 10 old plates cost 80 cr and would bring 10 cr. `pilot-5` gets them for nothing | The distribution is 10, and 80 − 10 = 70 are a loss | [312-old-plates](cases/312-old-plates.ndjson) |
 | 312 | 20 old plates cost 160 cr. `pilot-5` gets 10 of them, and later the other 10. Others bid 1 cr each for 10 | The bid tests the first 10: 10 are a distribution, 80 − 10 = 70 a loss. Nobody bids for the rest, so all 80 are a distribution. One gift of 20 gives the same | [312-two-gifts](cases/312-two-gifts.ndjson) |
 | 313 | A treaty costs 50 cr, a berth fixed for 30 days 60 cr. 10 days pass | Treaty 50 at once. Berth 20 used, 40 left | [313-treaty-and-berth](cases/313-treaty-and-berth.ndjson) |
@@ -102,6 +103,9 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 315 | Customs assess 50 cr, collect 30 cr and seize goods that cost 12 cr | Cost 30 + 12 = 42. The other 20 are only a note | [315-customs](cases/315-customs.ndjson) |
 | 316 | Kestrel's side: a package covered for 3,000 cr, one covered for 200 cr and one without cover | At the worst 3,300 + 300 + 500 = 4,100 | [316-packages-in-custody](cases/316-packages-in-custody.ndjson) |
 | 317 | 10 units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 cr | Sales 0, other cost 210 − 200 = 10, stock 100 | [317-round-trip](cases/317-round-trip.ndjson) |
+| 317 | 10 units that cost 100 cr are on the shelf. Vega sells Lantern ten more for 210 cr and buys ten for 200 cr two days later | Not bought. Sales 0, other cost 210 − 200 = 10, stock 100 + 210 − 210 = 100 | [317-bought-first](cases/317-bought-first.ndjson) |
+| 317 | A hauler cost 500 cr. `pilot-5` sells Lantern a second one for 80 cr, and two days later buys the first one for 80 cr | One hauler came and one went back, so nothing was bought. The one that stays has the old cost, 500 cr | [317-another-ship](cases/317-another-ship.ndjson) |
+| 317 | 10 crates cost 90 cr. Vega sells Lantern 10 more for 30 cr, and gets 10 back for nothing | Not bought, but paid for: 30 cr of aid. The crates that stay cost 90 cr as before | [317-returned-for-nothing](cases/317-returned-for-nothing.ndjson) |
 | 317 | 10 plates that cost 80 cr go to `pilot-5` for 100 cr. `pilot-6`, who only passes them on, sells them back for 101 cr | Not sold. Stock stays 80, other cost 101 − 100 = 1 | [317-go-between](cases/317-go-between.ndjson) |
 | 317 | A hauler that cost 80 cr goes to `pilot-5` for 500 cr and comes back two days later for 500 cr | Not sold. The ship stands at 80 cr as before, and nothing is earned | [317-ship](cases/317-ship.ndjson) |
 | 317 | `pilot-5` pays 80 cr for 10 crates that cost 80 cr. Two days later 5 crates come back for 40 cr | The other 5 stay sold: 40 − 40 = 0. From the first day on 5 crates of 40 cr were only with the friend, and 40 cr were owed | [317-half](cases/317-half.ndjson) |
@@ -139,7 +143,7 @@ The first ten are the tests `MinimumCases` in [`tests/book.py`](../../tests/book
 | 15 | [305-idle-capacity](cases/305-idle-capacity.ndjson) |
 | 16 | [302-buy-order](cases/302-buy-order.ndjson) |
 | 17 | [309-wreck](cases/309-wreck.ndjson) |
-| 18 | [317-round-trip](cases/317-round-trip.ndjson) |
+| 18 | [317-round-trip](cases/317-round-trip.ndjson), [317-bought-first](cases/317-bought-first.ndjson) |
 | 19 | [318-stuck-job](cases/318-stuck-job.ndjson) |
 | 20 | [804-unknown-party](cases/804-unknown-party.ndjson) |
 | 21 | [804-no-purpose](cases/804-no-purpose.ndjson) |
@@ -174,7 +178,7 @@ Every row of Annex A, the events that say it, and the moves they give. Moves ins
 | Barter | `buy` | `asset:stock → asset:stock`<br/>`held:free → out:sold`<br/>`in:bought → held:free` | f19 |
 | Sell intel, maps, advice or safe passage | `earn` | `revenue:service → asset:cash` | f20 |
 | Sell to a member at cost in the company store. Outside the group it is a sale to a related party | `move` | `asset:stock → asset:stock`<br/>`held:free → held:free`<br/>`asset:cash → asset:cash` | f21 |
-| Sell and buy back from the same party. Within the idle limit nobody has to say so. The first entry is corrected: the buyer only had the goods, and the money was owed. Only the difference stays. `of` names a sale that is older | `sell` + `buy` | `revenue:goods → asset:cash`<br/>`asset:stock → expense:goods`<br/>`held:free → out:sold`<br/>`asset:cash → revenue:goods`<br/>`expense:goods → asset:stock`<br/>`out:sold → held:free`<br/>`liability:borrowed → asset:cash`<br/>`held:free → held:away`<br/>`held:away → held:free`<br/>`asset:cash → liability:borrowed`<br/>`asset:cash → expense:other` | f22 to f23 |
+| Sell and buy back from the same party. Within the idle limit nobody has to say so. The first entry is corrected: the buyer only had the goods, and the money was owed. Only the difference stays. `of` names a sale that is older. What you bought first and hand back was never bought | `sell` + `buy` | `revenue:goods → asset:cash`<br/>`asset:stock → expense:goods`<br/>`held:free → out:sold`<br/>`asset:cash → revenue:goods`<br/>`expense:goods → asset:stock`<br/>`out:sold → held:free`<br/>`liability:borrowed → asset:cash`<br/>`held:free → held:away`<br/>`held:away → held:free`<br/>`asset:cash → liability:borrowed`<br/>`asset:cash → expense:other` | f22 to f23 |
 | Sale stock would bring less than it cost | `impair` | `asset:writedown → expense:impairment` | f24 |
 
 ### Getting goods

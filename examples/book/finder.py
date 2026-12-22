@@ -5,6 +5,7 @@ from say import asset, cash, good, into, life, line, till
 FINDER = []
 AURORA, FOUNDRY = {"place": "aurora"}, {"place": "foundry"}
 VEGA = {"place": "aurora", "party": "vega", "purpose": "trade", "actor": "pilot-1"}
+KESTREL = {**VEGA, "party": "kestrel"}
 
 
 def row(title, moves, *events, note=""):
@@ -23,7 +24,7 @@ row("The books begin with a count",
 
 SECTION = "Buying and selling"
 row("Buy from the market", ["asset:cash → asset:stock", "in:bought → held:free"],
-    ("buy", {"goods": [good("water", 10, 9600)], "charges": [line("fee", 100), line("tax", 300)], "by": [cash()]}, VEGA))
+    ("buy", {"goods": [good("water", 10, 9600)], "charges": [line("fee", 100), line("tax", 300)], "by": [cash()]}, KESTREL))
 row("Sell on the market", ["revenue:goods → asset:cash", "asset:cash → expense:fee", "asset:stock → expense:goods", "held:free → out:sold"],
     ("sell", {"goods": [good("water", 4, 6000)], "charges": [line("fee", 200)], "by": [cash()]}, VEGA))
 row("The Galactic Reserve adds to the price", ["revenue:support → asset:cash"],
@@ -54,7 +55,7 @@ row("Receive an advance, then finish the work", ["liability:unearned → asset:c
     ("collect", {"from": [line("unearned", lot="survey-1")], "to": [cash(7200)]}, {"party": "vega"}),
     ("earn", {"services": [line("survey")], "by": [line("unearned", 7200, lot="survey-1")]}, {"party": "vega", "purpose": "search"}))
 row("Barter", ["asset:stock → asset:stock", "held:free → out:sold", "in:bought → held:free"],
-    ("buy", {"goods": [good("plate", 8)], "give": [good("ore", 10)]}, {**FOUNDRY, "party": "vega", "purpose": "trade"}))
+    ("buy", {"goods": [good("plate", 8)], "give": [good("ore", 10)]}, {**FOUNDRY, "party": "kestrel", "purpose": "trade"}))
 row("Sell intel, maps, advice or safe passage", ["revenue:service → asset:cash"],
     ("earn", {"services": [line("intel")], "by": [cash(900)]}, {"party": "vega", "purpose": "search", "actor": "pilot-2"}))
 row("Sell to a member at cost in the company store", ["asset:stock → asset:stock", "held:free → held:free", "asset:cash → asset:cash"],
@@ -64,9 +65,9 @@ row("Sell and buy back from the same party",
     ["revenue:goods → asset:cash", "asset:stock → expense:goods", "held:free → out:sold", "asset:cash → revenue:goods", "expense:goods → asset:stock",
      "out:sold → held:free", "liability:borrowed → asset:cash", "held:free → held:away", "held:away → held:free", "asset:cash → liability:borrowed",
      "asset:cash → expense:other"],
-    ("sell", {"goods": [good("water", 10, 20000)], "by": [cash()]}, {**VEGA, "party": "kestrel"}),
-    ("buy", {"goods": [good("water", 10, 21000)], "by": [cash()]}, {**VEGA, "party": "kestrel"}),
-    note="Within the idle limit nobody has to say so. The first entry is corrected: the buyer only had the goods, and the money was owed. Only the difference stays. `of` names a sale that is older")
+    ("sell", {"goods": [good("water", 10, 20000)], "by": [cash()]}, {**VEGA, "party": "pilot-5"}),
+    ("buy", {"goods": [good("water", 10, 21000)], "by": [cash()]}, {**VEGA, "party": "pilot-5"}),
+    note="Within the idle limit nobody has to say so. The first entry is corrected: the buyer only had the goods, and the money was owed. Only the difference stays. `of` names a sale that is older. What you bought first and hand back was never bought")
 row("Sale stock would bring less than it cost", ["asset:writedown → expense:impairment"],
     ("impair", {"goods": [good("flask", 60, 1200)], "cause": "price"}, AURORA))
 

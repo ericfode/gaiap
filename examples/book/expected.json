@@ -459,6 +459,11 @@
   "cr equity:opening": "20000",
   "cr liability:borrowed lot=loan-1 party=vega": "-30000"
  },
+ "312-borrowed-plates": {
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:stock place=aurora item=plate": "12000",
+  "cr equity:opening": "-22000"
+ },
  "312-old-plates": {
   "cr asset:cash place=treasury": "10000",
   "cr equity:distributed party=pilot-5": "1000",
@@ -520,6 +525,23 @@
   "cr asset:stock place=aurora item=water": "10000",
   "cr equity:opening": "-40000",
   "cr expense:other place=aurora item=water party=vega": "1000"
+ },
+ "317-bought-first": {
+  "cr asset:cash place=treasury": "29000",
+  "cr asset:stock place=aurora item=water": "10000",
+  "cr equity:opening": "-40000",
+  "cr expense:other place=aurora item=water party=vega": "1000"
+ },
+ "317-another-ship": {
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:plant place=aurora item=hauler lot=ship-2": "50000",
+  "cr equity:opening": "-60000"
+ },
+ "317-returned-for-nothing": {
+  "cr asset:cash place=treasury": "7000",
+  "cr asset:stock place=aurora item=crate": "9000",
+  "cr equity:opening": "-19000",
+  "cr expense:aid place=aurora item=crate party=vega": "3000"
  },
  "317-go-between": {
   "cr asset:cash place=treasury": "9900",

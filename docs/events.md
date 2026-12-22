@@ -57,7 +57,7 @@ flowchart LR
 ```json
 {"format":"gaiap-event/1","entity":"lantern","source":"books","epoch":"s1","id":"fill-2","kind":"sell",
  "effectiveMs":"900","observedMs":"901","admittedMs":"905","revision":1,"corrects":null,"evidence":["receipt-42"],
- "at":{"place":"aurora","purpose":"guest-water","actor":"pilot-1","party":"vega"},
+ "at":{"place":"aurora","purpose":"guest-water","actor":"pilot-1","party":"kestrel"},
  "data":{"goods":[{"item":"water","units":"4","amount":"6000"}],"charges":[{"as":"fee","amount":"200"}],
          "by":[{"as":"cash","place":"treasury"}]}}
 ```
@@ -176,7 +176,7 @@ What a gift is called depends on the other side ([312](../STANDARD.md)). The `pa
 | Somebody joins or leaves | The policy is asked when an event enters the books. What stands in `--prior` is not judged again. A run without `--prior` judges every event by the policy of today |
 | Somebody buys shares of the group | They have a right to a part of it now, so the policy calls them `related` ([101](../STANDARD.md)). Their money is `contributed`, what they get is `distributed` |
 | The policy has no `parties` | Every name is good for every word. Only support and distributions without a name are refused |
-| The other side gets back what it gave within a week | It was [a loan](#it-goes-back), no gift |
+| The other side gets back what it gave within a week | It was [a loan](#it-goes-back-to-its-giver), no gift |
 | Somebody cannot pay what they owe you | No gift either. Giving up a claim is a cost, whoever owed it: `spend` `by` the claim `into` `credit` ([310](../examples/book/cases/310-nobody-pays.ndjson)) |
 
 A friend gets no more than the goods would still have brought. The rest is a loss of the group.
@@ -287,12 +287,12 @@ Charges of the purchase are part of the cost ([303](../STANDARD.md)): `fee`, `ta
 | Goods found before (`of` the gap) | `in:bought` | `in:found` | |
 | They are no longer unpriced | *state* | `in:found` | |
 
-What this party had bought or got from you [comes back](#it-comes-back) at its old cost.
+What this party had bought or got from you [comes back](#it-comes-back) at its old cost. What you give in return to who sold it to you [goes back](#it-goes-back-to-its-seller).
 
 ### `sell`
 
 ```json
-{"id":"fill-2","kind":"sell","at":{"place":"aurora","party":"vega","purpose":"guest-water"},"data":{"goods":[{"item":"water","units":"4","amount":"6000"}],"charges":[{"as":"fee","amount":"200"}],"by":[{"as":"cash","place":"treasury"}]}}
+{"id":"fill-2","kind":"sell","at":{"place":"aurora","party":"kestrel","purpose":"guest-water"},"data":{"goods":[{"item":"water","units":"4","amount":"6000"}],"charges":[{"as":"fee","amount":"200"}],"by":[{"as":"cash","place":"treasury"}]}}
 ```
 
 | What | From | To | Here |
@@ -305,6 +305,8 @@ What this party had bought or got from you [comes back](#it-comes-back) at its o
 | Charges | *money* | *cost* | 2.00 cr |
 | Cost of the goods, 4 × 300 ÷ 30 | `asset:stock` | `expense:goods` | 40.00 cr |
 | The goods or the asset | *state* | `out:sold` | 4 water |
+
+What this party had sold you within a week was no purchase. It [goes back](#it-goes-back-to-its-seller) at the price it came for, and only the difference counts.
 
 ### `earn`
 
@@ -395,6 +397,8 @@ Without `into`, the lot in `at` takes the cost.
 | Goods into anything else | *state* | `out:used`, `out:spent`, `out:given`, `out:lost` | |
 | Goods missed before (`of` the gap), their cost | `equity:unidentified` | *cost* | |
 | Those goods | `out:missing` | `out:used`, `out:spent`, `out:given`, `out:lost` | |
+
+A gift to who sold or gave it to you [goes back](#it-goes-back-to-its-seller). It leaves at the price it came for.
 
 ### `spend`
 
@@ -688,13 +692,20 @@ Finished work can get [another purpose](../examples/book/cases/1001-another-purp
 
 ## What comes back, and what goes back
 
-Two deals with the same party can be one deal that never was. The books find it by themselves if a week or less lies between them, or as long as `limits.idleMs` of the policy says, if that is more. They then correct the entry of the first one.
+Two deals with the same party can be one deal that never was. The books find it by themselves if a week or less lies between them, or as long as `limits.idleMs` of the policy says, if that is more.
 
 ```mermaid
 flowchart LR
   S["You sell it or<br/>give it away"] -- "the same party<br/>brings it back" --> N(["Never sold, never given.<br/>The party only had it,<br/>and you owed the money"])
-  G["A party gives it<br/>or pays it in"] -- "it goes back<br/>to the same party" --> L(["A loan<br/>from the start"])
+  B["You buy it"] -- "the same party<br/>gets it back" --> O(["Never bought.<br/>It leaves at the price<br/>it came for"])
+  G["A party gives it<br/>or pays it in"] -- "the same party<br/>gets it back" --> L(["A loan<br/>from the start"])
 ```
+
+| First you | Then the same party | It was | The first entry |
+|---|---|---|---|
+| Sell it or give it away | [Brings it back](#it-comes-back) | Neither sold nor given | Is corrected: the party only had it |
+| Buy it | [Gets it back](#it-goes-back-to-its-seller) | Not bought | Stays as it is |
+| Get it for nothing | [Gets it back](#it-goes-back-to-its-giver) | A loan | Is corrected: it was borrowed |
 
 ### It comes back
 
@@ -756,9 +767,52 @@ What stays away was sold or given alone: of 10 crates that a friend bought for 8
 | They come in at another place, and the policy calls the party `independent`, `autonomous` or `authority` | They are other goods, or another ship or facility, and both deals stand. From a friend or a party without a kind they come back anywhere. A right has no place in this |
 | Nobody saved the name of the buyer, or it is `unknown` | It stays a sale. `gaiap close` lists both |
 | Nobody knows the price, or the goods were found before | The same |
-| It leaves and comes in the same moment | [What comes in counts first](#one-moment). It was there before the sale, and nothing came back |
+| It leaves and comes in the same moment | [What comes in counts first](#one-moment). So it was bought, and [goes back to its seller](#it-goes-back-to-its-seller) |
 
-### It goes back
+### It goes back to its seller
+
+What you bought from a party and hand back to it was not bought ([317](../STANDARD.md)). It leaves at the price it came for, not at the average of its pool. What it brings, less that price, is a gain or other cost of the day on which it goes back.
+
+```mermaid
+flowchart LR
+  I["sell, use or close,<br/>or give in a swap"] --> Q{{"Did this party sell or give<br/>you such things<br/>within the limit?"}}
+  Q -- "yes. The oldest deal first" --> K["it leaves at the price<br/>it came for"] --> D["what it brings now<br/>− that price<br/>= a gain, or other cost"]
+  Q -- "no, or more units<br/>than had come" --> P["an ordinary sale<br/>or gift"]
+```
+
+| 10 plates cost 80.00 cr. Pilot-5 sells you 10 more for 210.00 cr. Then you sell | Sales | Cost of sales | Other cost | Gain | Stock |
+|---|---|---|---|---|---|
+| 10 to pilot-5 for 200.00 cr | 0.00 | 0.00 | 210.00 − 200.00 = 10.00 | | 290.00 − 210.00 = 80.00 |
+| 10 to pilot-5 for 220.00 cr | 0.00 | 0.00 | | 220.00 − 210.00 = 10.00 | 80.00 |
+| 4 to pilot-5 for 80.00 cr | 0.00 | 0.00 | 84.00 − 80.00 = 4.00 | | 290.00 − 84.00 = 206.00 |
+| 15 to pilot-5 for 300.00 cr | 100.00 | 80.00 × 5 ÷ 10 = 40.00 | 210.00 − 200.00 = 10.00 | | 40.00 |
+| 10 to somebody else for 200.00 cr | 200.00 | 290.00 × 10 ÷ 20 = 145.00 | | | 145.00 |
+
+| It goes back | It leaves at the price it came for, and |
+|---|---|
+| With `sell` | The difference counts, as above. The fee of this sale is part of it |
+| As `give` of a swap | What you get for it costs that much |
+| [For nothing](../examples/book/cases/317-returned-for-nothing.ndjson), with `use` or `close` | That is what you gave: `aid`, or `distributed` to a friend. No bid tests it |
+
+| Special case | Then |
+|---|---|
+| Its pool holds less than that price, or nothing stays in the pool | All that the pool holds leaves |
+| You paid a fee, a tax or freight when you bought it | It is part of the price it came for |
+| A ship, a facility or a module with a number of its own | It goes back for its own purchase first, then for the oldest one of its kind |
+| [Another ship](../examples/book/cases/317-another-ship.ndjson) of the kind goes back | The one that stays takes over the old cost |
+| The party gave it to you, and you sell it back | An ordinary sale. It had cost nothing, or it was paid in |
+| The purchase had no price, was longer ago or at another place of an outsider, or nobody saved the name | An ordinary sale, as with what [comes back](#it-comes-back) |
+
+| What goes back to its seller or giver | From | To |
+|---|---|---|
+| The goods, the ship | *state* | `in:bought`, `in:given` |
+| What you get for it | `asset:stock`, `asset:plant`, `asset:right` | *money*, `asset:stock`, `asset:plant` |
+| You get less than it had cost | `asset:stock`, `asset:plant`, `asset:right` | `expense:other` |
+| You get more | `revenue:gain` | *money* |
+| You get nothing | `asset:stock`, `asset:plant` | `expense:aid`, `equity:distributed` |
+| Another one of its kind takes over the cost | `asset:plant`, `asset:right` | `asset:plant`, `asset:right` |
+
+### It goes back to its giver
 
 What a party gave and gets back within the limit was a loan ([312](../STANDARD.md)). If somebody tells of the gift only afterwards, its entry says so at once. The same holds for a sale.
 
@@ -772,15 +826,15 @@ What a party gave and gets back within the limit was a loan ([312](../STANDARD.m
 | It came in as | It goes back as |
 |---|---|
 | Money: `contributed`, `support` | Money: `distributed`, `aid`. A share for all owners counts too, from the day it is `declared` |
-| Goods or a ship with a stated cost | As many units of the same item, or a ship of the same kind |
+| Goods or a ship with a stated cost | As many units of the same item, or a ship of the same kind, [at the cost they came for](../examples/book/cases/312-borrowed-plates.ndjson) |
 
 | What was a loan | From | To |
 |---|---|---|
 | It was not paid in or given | *money*, `asset:stock`, `asset:plant` | `equity:contributed`, `revenue:support` |
 | It was borrowed | `liability:borrowed` | *money*, `asset:stock`, `asset:plant` |
 | It goes back | *money*, `asset:stock`, `asset:plant` | `liability:borrowed` |
-| The goods cost more by now | `asset:stock`, `asset:plant` | `expense:other` |
-| They cost less by now | `revenue:gain` | `liability:borrowed` |
+| Nothing stays in the pool, and it holds more than the goods came for | `asset:stock`, `asset:plant` | `expense:other` |
+| The pool holds less than that | `revenue:gain` | `liability:borrowed` |
 
 ## How a cost is found
 
@@ -816,7 +870,7 @@ flowchart TD
 | Where | Any place. The best first, each for as many units as its `depth` |
 | When | Seen at most a day before the event, or up to three, if `limits.freshMs` says so. Of each place only the newest |
 | Never | A price seen later, a price of zero, a price without a `depth`, any price for an event without a time |
-| Again | To share an amount, a price is only a weight, so the same bid can weigh the goods of two trips. Only [gifts](#who-gives-and-who-gets) use it up |
+| Again | To share an amount, a price is only a weight, so the same bid can weigh the goods of two trips. Only [gifts](#gifts) use it up |
 | Nor | A bid that [only hopes for a bargain](../examples/book/cases/403-bargain.ndjson): below half of what others ask for as many units ([403](../STANDARD.md)) |
 
 Keep old quotes in the policy. The books work out the past again and need the prices of that time.
@@ -852,11 +906,16 @@ flowchart TD
 | Adds cost to a lot whose cost it takes |
 | Begins a lot, changes a term or books an event that it names |
 | Needs a lot that it ends |
-| Brings something from a party that it hands something to for nothing |
+| Brings goods, a ship, a right or money from the party that it hands the same to |
 
 Money has no order inside a moment. What is still below zero when it is over is unexplained.
 
-If two sales, gifts or departures of one moment could both come back, the smaller id comes back first ([103.2](../STANDARD.md)).
+| In one moment | Counts |
+|---|---|
+| Somebody buys from you, and others deliver to you | What comes in, first |
+| Something goes back to its seller or giver | At the price it came for, before anything else takes the cost of its pool |
+| Two sales, gifts or departures could both come back | The smaller id first ([103.2](../STANDARD.md)) |
+| Two things could both go back for one purchase | The smaller id first |
 
 ## What nobody can explain
 
@@ -1007,7 +1066,7 @@ Nothing is guessed. The message names the line or the event. If one mistake make
 | A claim on a friend, given up as a gift | `Giving up what pilot-5 owes is a cost. Use spend into credit` |
 | Another purpose without a decision | `Name in evidence who gave this work another purpose` |
 | A due time or a pledge for a debt that is not there | `loan-9 is no open claim or debt` |
-| Goods bought back from somebody who never had them | `fill-2 went to vega, not to kestrel` |
+| Goods bought back from somebody who never had them | `fill-2 went to kestrel, not to vega` |
 | Goods brought back at another price than the sale | `vega had paid 6000 for the water that comes back, not 5000` |
 | Goods bought back in the moment of their sale | `fill-2 is of the same moment, and what comes in counts first. Write this without of` |
 | An explanation larger than the gap | `count-1 leaves 800 unexplained that way here` |
