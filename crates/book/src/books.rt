@@ -31,7 +31,6 @@ pub struct Lot {
     pub with: Sym,
     pub recipe: Sym,
     pub life: Sym,
-    pub residual: u64,
     pub worn: Worn,
     pub handed: bool,
     pub missed: Option<Missed>,
@@ -300,7 +299,7 @@ impl Pool {
 
 impl Lot {
     pub fn new(shell: usize, at: Dims) -> Lot {
-        Lot { shell, open: true, fed: false, at, with: NONE, recipe: NONE, life: NONE, residual: 0, worn: Worn { base: 0, residual: 0, span: 0, used: 0, charged: 0 }, handed: false, missed: None }
+        Lot { shell, open: true, fed: false, at, with: NONE, recipe: NONE, life: NONE, worn: Worn { base: 0, residual: 0, span: 0, used: 0, charged: 0 }, handed: false, missed: None }
     }
 }
 
@@ -490,6 +489,8 @@ impl Books {
         let lot = match self.code(cell) { ASIDE => NONE, "held:free" | "held:transit" | "held:away" => c.at.lot, _ => return None };
         Some((c.unit, if self.scope == Pools::Entity { NONE } else { c.at.place }, lot))
     }
+
+    pub fn saw(&mut self, cell: u32) { self.saved.push(Old::Seen(Mark::Cell(cell))); }
 
     pub fn wrote(&self, cell: u32) -> Vec<Mark> { [Some(Mark::Cell(cell)), self.stored(cell)].into_iter().flatten().collect() }
 

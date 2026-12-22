@@ -9,7 +9,7 @@ use crate::money::{End, aim, aims, amounts, costs, deal, purse_of, sink};
 use crate::price::{Taker, brings};
 use crate::shape::{Goods, Hold, Life, Line, Plant};
 use crate::trade::{carry, held, pay, source, till};
-use crate::words::{BUSY, PLANT, PLEDGE, SHELLS};
+use crate::words::{BUSY, LEFT, PLANT, PLEDGE, REST, SHELLS};
 
 const KEPT: [&str; 3] = ["memo:contra", "memo:counted", "memo:unknown"];
 
@@ -28,25 +28,27 @@ pub fn install(b: &mut Books, p: &Plant) -> R<(Pool, Goods)> {
     let g = Goods { own: Dims { lot: p.lot, ..p.goods.own }, ..p.goods.clone() };
     require(!g.item.is_none(), "").map_err(|_| format!("Say which item {} is", b.j.text(p.lot)))?;
     let at = Dims { place: b.fill(g.own).place, item: g.item, lot: p.lot, ..NOWHERE };
-    b.put(p.lot, Lot { fed: true, life: p.life.map(|l| l.unit).unwrap_or(NONE), residual: p.residual, ..Lot::new(PLANT, at) });
+    b.put(p.lot, Lot { fed: true, life: p.life.map(|l| l.unit).unwrap_or(NONE), ..Lot::new(PLANT, at) });
     if let Some(life) = p.life { last(b, p.lot, Some(life))?; }
+    if p.residual > 0 { leaves(b, p.lot, p.residual)?; }
     Ok((b.pool(Hold { place: NONE, lot: p.lot }, g.item, g.unit, g.blank)?, g))
 }
 
 pub fn last(b: &mut Books, lot: Sym, life: Option<Life>) -> R<()> {
     let old = b.live(lot)?.life;
-    let at = Dims { lot, ..NOWHERE };
     let unit = life.map(|l| l.unit).unwrap_or(NONE);
-    if !old.is_none() && old != unit {
-        let (left, contra) = (b.cell(old, "memo:life", at)?, b.cell(old, "memo:contra", at)?);
-        b.step(b.has(left), left, contra, Basis::Estimated, NONE);
-    }
-    if let Some(now) = life {
-        let (left, contra) = (b.cell(now.unit, "memo:life", at)?, b.cell(now.unit, "memo:contra", at)?);
-        let has = b.has(left);
-        if now.left >= has { b.step(now.left - has, contra, left, Basis::Estimated, NONE); }
-        else { b.step(has - now.left, left, contra, Basis::Estimated, NONE); }
-    }
+    if !old.is_none() && old != unit { expect(b, old, LEFT, lot, 0)?; }
+    match life { Some(now) => expect(b, now.unit, LEFT, lot, now.left), None => Ok(()) }
+}
+
+pub fn leaves(b: &mut Books, lot: Sym, worth: u64) -> R<()> { expect(b, b.cr, REST, lot, worth) }
+
+fn expect(b: &mut Books, unit: Sym, account: &str, lot: Sym, now: u64) -> R<()> {
+    let at = Dims { lot, ..NOWHERE };
+    let (cell, contra) = (b.cell(unit, account, at)?, b.cell(unit, "memo:contra", at)?);
+    let has = b.has(cell);
+    b.step(now.saturating_sub(has), contra, cell, Basis::Estimated, NONE);
+    b.step(has.saturating_sub(now), cell, contra, Basis::Estimated, NONE);
     Ok(())
 }
 
@@ -235,6 +237,7 @@ pub fn vacate(b: &mut Books, id: Sym, out: &str, at: Dims) -> R<Vec<Thing>> {
     }
     if out != "out:missing" { unbind(b, id)?; }
     last(b, id, None)?;
+    leaves(b, id, 0)?;
     b.put(id, Lot { open: false, handed: ["out:sold", "out:given"].contains(&out), ..lot });
     Ok(things)
 }
@@ -282,13 +285,14 @@ pub fn wear(b: &mut Books, e: &Event) -> R<()> {
     require(!lot.life.is_none(), "").map_err(|_| format!("{} has no stated life", b.j.text(b.at.lot)))?;
     let into = aims(b, &e.deed.into)?;
     require(into.iter().all(|line| line.to != b.at.lot), "Wear goes to what the asset was used for")?;
-    let left = b.cell(lot.life, "memo:life", Dims { lot: b.at.lot, ..NOWHERE })?;
-    let contra = b.cell(lot.life, "memo:contra", Dims { lot: b.at.lot, ..NOWHERE })?;
-    let used = e.deed.units.unwrap_or(0).min(b.has(left));
+    let own = Dims { lot: b.at.lot, ..NOWHERE };
+    let (left, contra, rest) = (b.cell(lot.life, LEFT, own)?, b.cell(lot.life, "memo:contra", own)?, b.money(REST, own)?);
+    b.saw(rest);
+    let (used, residual) = (e.deed.units.unwrap_or(0).min(b.has(left)), b.has(rest));
     let net = net(b, cost, wear);
     let old = lot.worn;
-    let same = old.base == net + old.charged && old.residual == lot.residual && old.span == b.has(left) + old.used;
-    let from = if same { old } else { Worn { base: net, residual: lot.residual, span: b.has(left), used: 0, charged: 0 } };
+    let same = old.base == net + old.charged && old.residual == residual && old.span == b.has(left) + old.used;
+    let from = if same { old } else { Worn { base: net, residual, span: b.has(left), used: 0, charged: 0 } };
     let worn = Worn { used: from.used + used, charged: share(from.base.saturating_sub(from.residual), from.span, from.used + used), ..from };
     for end in costs(b, &into, worn.charged - from.charged)? { b.step(end.amount, wear, end.cell, Basis::Estimated, NONE); }
     b.step(used, left, contra, b.basis, NONE);

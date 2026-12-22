@@ -453,7 +453,7 @@ The ship will last 60 more jumps and then bring 60 cr.
 
 | What | From | To | Here |
 |---|---|---|---|
-| A figure rises | `memo:contra` | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed`, `memo:due`, `memo:life`, `memo:open` | |
+| A figure rises. What an asset will still be worth stands in `memo:life:end` | `memo:contra` | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed`, `memo:due`, `memo:life`, `memo:open` | 60.00 cr |
 | A figure falls | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed`, `memo:due`, `memo:life`, `memo:open` | `memo:contra` | 40 jumps |
 | Something is `pledged` for a debt or a claim | `memo:contra` | `memo:exposed`, `memo:claimed` | |
 
@@ -959,7 +959,7 @@ flowchart LR
 | Somebody told the event again or took it back | The receipts of the new version | If it names one. A `void` [without a receipt](../examples/book/cases/204-typed-away.ndjson) proves nothing, and the receipt of the old version only shows that it happened ([204](../STANDARD.md)) |
 | It follows from another event, like a new average cost or a sale that [comes back](#it-comes-back) | The `id` of that event and its first receipt | If it names one |
 | It follows from several | The same for each. If one of them has no receipt, it names no receipt at all | If it names one |
-| It follows from an event that has no entry, like a new residual value | The receipts of that event | If it names one |
+| It follows from an event that has no entry, like another name for a right that stands in the opening | The receipts of that event | If it names one |
 
 A name that is no `id` of the journal is a receipt. If more than eight events are behind a correction, it names eight. An event without a receipt is always among them.
 
@@ -995,6 +995,7 @@ Nothing is guessed. The message names the line or the event. If one mistake make
 | A loss without a record | `Only a record shows a loss. Write a gap, or name a receipt in evidence` |
 | An arrival without a record | `Only a record shows that goods have arrived. Name a receipt in evidence` |
 | Something else that [only a record can show](#what-only-a-record-can-show) | `Only a record ends a duty. Name a receipt in evidence` |
+| A right that cost nothing and never ends | `What cost nothing and has no end leaves nothing to keep. Say how long it lasts` |
 | Something `observed` or `agreed` without a record | `Without a record this is only asserted` |
 | An event booked into the past of `--prior` | `The prior journal covers 5 but tells another story at x` |
 | A name that makes an account longer than 192 characters | `revenue:service:… is too long for the name of an account` |

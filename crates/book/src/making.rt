@@ -8,7 +8,7 @@ use crate::books::{Books, Gone, Load, Lot, Pool, share};
 use crate::event::{Deed, Event};
 use crate::gift::{give, gives, owed, refund, tests};
 use crate::money::{End, Sink, aim, aims, amounts, bonds, deal, feed, pair, sinks};
-use crate::plant::{install, last, level, scrap, stow, vacate};
+use crate::plant::{install, last, leaves, level, scrap, stow, vacate};
 use crate::price::{Bid, Taker, brings, open, rest, weigh};
 use crate::shape::{Goods, Hold, Line, Price, Sort};
 use crate::trade::{bring, carry, freight, pay, place, source, till};
@@ -49,7 +49,10 @@ fn secure(b: &mut Books, e: &Event) -> R<()> {
     let cost = feed(b, b.at.lot, NONE)?;
     let back = b.recent(b.at.party, b.at.item, true, 1);
     let home = Pool::plain(cost);
-    if e.deed.cash.is_empty() { return free(b, &home, b.folk.giver(&b.j, b.at.party), b.at, &back).map(|_| ()); }
+    if e.deed.cash.is_empty() {
+        free(b, &home, b.folk.giver(&b.j, b.at.party), b.at, &back)?;
+        return require(b.has(cost) > 0 || !b.steps.is_empty(), "What cost nothing and has no end leaves nothing to keep. Say how long it lasts");
+    }
     let mut from = Vec::new();
     for line in &e.deed.cash { from.push(End { cell: till(b, Some(line), e.deed.from)?, amount: line.price.known(), basis: b.basis, gap: NONE }); }
     let paid = from.iter().map(|end| end.amount).sum();
@@ -84,17 +87,13 @@ pub fn amend(b: &mut Books, e: &Event) -> R<()> {
         register(b, "memo:due", clock, bond(b)?, now)?;
     }
     if let Some(things) = &e.deed.pledged { pledge(b, side(b)?, things)?; }
+    require(terms.life.is_none() && terms.residual.is_none() || b.live(id)?.shell >= PLANT, "Only an asset, a right or something prepaid has a life")?;
     if let Some(life) = terms.life {
-        require(b.live(id)?.shell >= PLANT, "Only an asset, a right or something prepaid has a life")?;
         last(b, id, life)?;
         let old = b.live(id)?;
         b.put(id, Lot { life: life.map(|l| l.unit).unwrap_or(NONE), ..old });
     }
-    if let Some(residual) = terms.residual {
-        let old = b.live(id)?;
-        b.put(id, Lot { residual, ..old });
-    }
-    Ok(())
+    match terms.residual { Some(worth) => leaves(b, id, worth), None => Ok(()) }
 }
 
 fn bond(b: &Books) -> R<Dims> { match b.lot(b.at.lot) { Some(lot) => Ok(Dims { lot: b.at.lot, ..lot.at }), None => side(b) } }

@@ -77,6 +77,8 @@ pub const ASIDE: &str = "held:reserved";
 pub const BUSY: &str = "memo:open:busy";
 pub const PRODUCT: &str = "memo:open:product";
 pub const PLEDGE: &str = ":pledge:";
+pub const LEFT: &str = "memo:life";
+pub const REST: &str = "memo:life:end";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Table {
