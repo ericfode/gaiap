@@ -16,8 +16,8 @@
   const evidence = [
     { name: ['Guest', 'receipts'], shows: r => cr(r.revenue), lost: 'the receipts' },
     { name: ['Tank', 'count'], shows: r => [`${used} used, ${r.units} left`, `${r.units} left`], lost: 'the tank count' },
-    { name: ['Water', 'bill'], shows: () => `${cr(landed / bought)} a unit`, lost: 'the water bill' },
-    { name: ['Sellers\u2019', 'prices'], shows: () => `${cr(price)} a unit`, lost: 'the sellers\u2019 prices' },
+    { name: ['Water', 'bill'], shows: () => [`${cr(landed / bought)} a unit`, `${cr(landed / bought)} each`, cr(landed / bought)], lost: 'the water bill' },
+    { name: ['Sellers\u2019', 'prices'], shows: () => [`${cr(price)} a unit`, `${cr(price)} each`, cr(price)], lost: 'the sellers\u2019 prices' },
   ]
   const lines = [
     { name: 'The sums add up', value: r => `${amount(r.left)} = ${amount(r.right)}`, was: r => amount(r.left), needs: [], tone: 'ink', rests: 'the arithmetic' },

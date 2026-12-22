@@ -137,9 +137,10 @@
   }
 
   const platform = (a, k, lit, p, set) => {
-    const y = set.y(k), tone = lit ? 'sign-ink' : 'soft'
+    const y = set.y(k), tone = lit ? 'sign-ink' : 'soft', [x, foot] = set.text(k)
+    const lines = G.wrap(lit ? a.why(p) : a.when, set.room, set.letters, lit ? 700 : 500)
     return G.group([
-      G.text(...set.text(k), lit ? a.why(p) : a.when, { size: set.letters, weight: lit ? 700 : 500, tone: lit ? 'ink' : 'soft', room: set.room }),
+      G.text(x, foot - (lines.length - 1) * set.letters * 1.25, lines.join('\n'), { size: set.letters, weight: lit ? 700 : 500, tone: lit ? 'ink' : 'soft' }),
       G.box(set.end, y - 24, set.sign, 48, { r: 4, fill: lit ? 'sign' : 'transparent' }),
       lit && G.rule(set.end, y - 17, set.end + set.sign, y - 17, { tone, size: 2 }),
       G.group(G.loop(a.state, 28, tone), { x: set.end + 8, y: y - 12 }),
@@ -156,7 +157,7 @@
       const set = v.w < 1090 ? tall(v.w) : wide(v.w), p = plan(v.now)
       const lines = answers.map((_, k) => G.path(set.route(k)))
       const { on, line, head, there } = journey(v.now.at[p.at] ? s.at : only(p.at), lines, set)
-      const goods = p.tank ? 'four units of water' : 'the water that was used'
+      const goods = p.tank ? 'four units of water' : 'the water used'
       return {
         h: set.h,
         body: [

@@ -55,10 +55,10 @@
 
   const unknown = (at, s, k, from, to) => {
     const half = at.deep / 2, nose = Math.min(half, to - from), [tail, neck, tip] = k === 'in' ? [from, to - nose, to] : [to, from + nose, from]
-    return to - from > 4 && [
-      G.shape(`M${tail} ${at.yard - half}H${neck}L${tip} ${at.yard}L${neck} ${at.yard + half}H${tail}Z`, { fill: 'zone', line: 'ink', dash: '7 6', size: 3, cap: 'butt', k: `item-${k}` }),
+    return to - from > 4 && G.group([
+      G.shape(`M${tail} ${at.yard - half}H${neck}L${tip} ${at.yard}L${neck} ${at.yard + half}H${tail}Z`, { fill: 'zone', line: 'ink', dash: '7 6', size: 3, cap: 'butt' }),
       !(k === 'in' && s.done > 0) && G.text((tail + neck) / 2, at.yard + 1, `? ${cr(held(k))}`, { size: at.phone ? 16 : 22, weight: 800, at: 'middle', mid: true, room: to - from - nose - 8, tone: s.onto === k && s.tried === 'short' ? 'short' : 'ink' }),
-    ]
+    ], { k: `item-${k}`, tap: `lay:${k}`, label: `${facts[k].name}, ${cr(held(k))} unexplained` })
   }
 
   const story = s => {
@@ -68,6 +68,7 @@
     if (s.tried && s.onto === 'out') return `A fare is money that came in, and this wagon went out. It needs a bill from tick ${items.out.effective}, and nobody has found one.`
     if (s.tried === 'short') return `This receipt is for ${cr(fare.amount)} and the wagon holds ${cr(held('in'))}. The last ${cr(held('in') - fare.amount)} would still be a mystery, so the wagon stays.`
     if (s.tried === 'late') return `This fare was paid on tick ${fare.tick}. It cannot explain money that was already here on tick ${items.in.effective}.`
+    if (s.held) return 'Now choose the wagon that this receipt explains.'
     if (s.done) return `It was a guest’s fare, so the ${cr(held('in'))} joins the profit, which is now ${cr(b.earnings)}. The other ${cr(held('out'))} is as much a mystery as before.`
     return `${cr(held('in'))} came in, ${cr(held('out'))} went out, and nobody knows why. Cash is back where it was, yet ${cr(gross)} has no explanation.`
   }
@@ -95,7 +96,7 @@
       G.ticket(x, y, wide, 46, { size: 2.5 }),
       G.text(x + 14, y + (at.phone ? 15 : 24), cr(value), { size: at.phone ? 15 : 17, weight: 800, mid: true, tone: s.tried === k && k === 'short' ? 'short' : 'ink' }),
       at.phone ? G.text(x + 14, y + 33, `tick ${tick}`, when) : G.text(x + 88, y + 24, `tick ${tick}`, when),
-    ], { k: `slip-${k}`, fade: live ? 1 : 0.3, ...live && { grab: `slip:${k}`, label: `Receipt for ${cr(value)} from tick ${tick}`, now: i, low: 0, high: 2 } })
+    ], { k: `slip-${k}`, fade: live ? 1 : 0.3, ...live && { grab: `slip:${k}`, tap: `lift:${k}`, on: lifted, label: `Receipt for ${cr(value)} from tick ${tick}` } })
   }
 
   const land = (at, k, lane) => {
@@ -116,6 +117,13 @@
     return Math.abs(now.dx - dx) < at.load * 0.6 && Math.abs(now.dy - dy) < 46
   })
   const drop = (k, lane) => offer(k, lane).refused ? { tried: k, onto: lane } : { tried: '', onto: '', done: 1 }
+  const lay = (now, k, lane, v) => {
+    if (!k || (lane === 'in' && now.done)) return home
+    const there = land(plan(v), k, lane), result = drop(k, lane)
+    return result.done ? [{ set: there, ms: 160 }, { set: {}, ms: 240 }, { set: { done: caught }, ms: 260 }, { set: { held: '', dx: 0, dy: 0 }, ms: 0 }, { set: result, ms: 1600 }]
+      : [{ set: { ...there, ...result }, ms: 160 }, { set: {}, ms: 1100 }, ...home]
+  }
+  const lift = (now, k) => now.held === k ? home : { held: k, dx: -14, dy: 0, tried: '', onto: '' }
 
   G.figure('siding', {
     claim: 'Two mysteries do not cancel out',
@@ -145,7 +153,7 @@
           tag(at, s, 'in', (1 - free) * stay), tag(at, s, 'out', stay),
           s.done < caught && unknown(at, s, 'in', inner, Math.min(at.middle, inner + at.load)),
           unknown(at, s, 'out', Math.max(at.middle, outer - at.load), outer),
-          G.text(at.tray.x, at.tray.y, ['Fare receipts. Drag one onto a wagon', 'Drag a fare onto a wagon'], { weight: 700, room: v.w - at.tray.x, fade: s.net ? 0.3 : 1 }),
+          G.text(at.tray.x, at.tray.y, ['Pick a fare receipt, then its wagon', 'Pick a receipt, then a wagon'], { weight: 700, room: v.w - at.tray.x, fade: s.net ? 0.3 : 1 }),
           slips.map((k, i) => !(k === 'right' && s.done >= caught) && slip(at, s, k, i, !s.net)),
           s.done > 0 && known(at, s.done),
           s.held && s.tried && lack(at, s),
@@ -155,14 +163,12 @@
     grab: { slip: (now, p, k) => ({ held: k, dx: p.dx, dy: p.dy, tried: '', onto: '' }) },
     drop: {
       slip(now, p, k, v) {
-        const at = plan(v), lane = under(at, now, k)
-        if (now.held !== k || !lane || (lane === 'in' && now.done)) return home
-        const there = land(at, k, lane), result = drop(k, lane)
-        return result.done ? [{ set: there, ms: 160 }, { set: {}, ms: 240 }, { set: { done: caught }, ms: 260 }, { set: { held: '', dx: 0, dy: 0 }, ms: 0 }, { set: result, ms: 1600 }]
-          : [{ set: { ...there, ...result }, ms: 160 }, { set: {}, ms: 1100 }, ...home]
+        if (now.held !== k || Math.hypot(now.dx, now.dy) < 6) return lift(p.began, k)
+        const lane = under(plan(v), now, k)
+        return lane ? lay(now, k, lane, v) : home
       },
     },
-    nudge: { slip: (now, { by }, k) => by < 0 && !now.done ? drop(k, 'in') : drop(k, 'out') },
+    tap: { lift, lay: (now, lane, v) => lay(now, now.held, lane, v) },
     pick: { net: (now, net) => ({ set: { net, merge: net ? 1 : 0, held: '', dx: 0, dy: 0, tried: '', onto: '' }, ms: 1000 }) },
     say: story,
     sign: verdict,

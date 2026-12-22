@@ -68,7 +68,7 @@
     return {
       tall, wide: v.wide, w: v.w, h: tall ? from + long + 38 : top + deep + 60, deep, top, from, long, k, spot, pitch, slot, sink, dive,
       edge: tall ? -14 : -from, bar: Math.max(2.6, pitch - 3), thin: tall ? 9 : Math.max(10, pitch), herd: tall ? 334 : dive * long / far + 14,
-      q: tall ? 6.6 : 8.4, small: tall ? 7 : 9, large: clamp(pitch, 6, 15), up: tall ? 0 : -90, name: v.wide ? 18 : 16, note: v.wide ? 15 : 14,
+      q: tall ? 6.6 : 8.4, small: tall ? 7 : 9, large: clamp(pitch, 6, 15), up: tall ? 0 : -90, name: v.wide ? 18 : v.w < 300 ? 14 : 16, note: v.wide ? 15 : 14,
     }
   }
   const scale = (p, s) => p.long / (span * (far / span) ** ease(part(s.step, 1, 1.9)))
@@ -280,7 +280,7 @@
 
   const grip = (p, s) => {
     const n = Math.round(s.sent), a = n > spare ? p.slot(spare) : n ? (p.slot(n - 1) + p.slot(n)) / 2 : p.edge + 16
-    return G.knob(...p.spot(a, 0), { r: p.tall ? 14 : 15, way: p.tall ? 'v' : 'h', grab: 'send', label: 'Ships you send', now: n, low: 0, high: spare + 1 })
+    return G.knob(...p.spot(a, 0), { r: p.tall ? 14 : 15, way: p.tall ? 'v' : 'h', grab: 'send', label: 'Ships you send', said: G.count(n, 'ship'), now: n, low: 0, high: spare + 1 })
   }
 
   const scenes = [
@@ -335,7 +335,7 @@
       ] }
     },
     grab: { send: (now, { x, y }, _, v) => { const p = plan(v), a = (p.tall ? y : x) - p.from; return { sent: range(spare + 1).filter(i => p.slot(i) < a).length } } },
-    nudge: { send: (now, { dx, dy }, _, v) => ({ sent: clamp(now.sent + dx + (v.w < 640 ? -dy : dy), 0, spare + 1) }) },
+    nudge: { send: (now, { by }) => ({ sent: clamp(now.sent + by, 0, spare + 1) }) },
     controls: [{ kind: 'steps', key: 'step', label: 'Should you buy a ship', names: ['In the books', 'What it brings home', 'Which job', 'Before you buy'] }],
     say: s => scene(s).say(s),
     sign: s => scene(s).sign(s),

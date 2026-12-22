@@ -150,7 +150,7 @@
     const [start, slope] = hidden.edge, x = set.x(start + slope * now), y = top + set.bar + 20
     return [
       G.rule(x, top - 4, x, y, { tone: 'ink', size: 4 }),
-      G.knob(x, y, { r: 17, grab: 'hidden', label: hidden.name, now, low: 0, high: hidden.high }),
+      G.knob(x, y, { r: 17, grab: 'hidden', label: hidden.name, said: hidden.show(now), now, low: 0, high: hidden.high }),
     ]
   }
 

@@ -148,7 +148,7 @@
       G.rule(...p.at(-past, s.price), ...end, { tone: 'ink', size: 2.5 }),
       G.text(x, y, name, { size, weight: 800, at }),
       G.text(x, y + size + 3, whole(s.price), { size, weight: 600, at }),
-      s.step > 1.7 && G.group(G.knob(...tall ? end : [14, line], { r: 13, way: tall ? 'h' : 'v', grab: 'price', label: 'Price of the next big thing', now: Math.round(s.price / 100), low: cheap / 100, high: dear / 100 }), { fade: part(s.step, 1.7, 2) }),
+      s.step > 1.7 && G.group(G.knob(...tall ? end : [14, line], { r: 13, way: tall ? 'h' : 'v', grab: 'price', label: 'Price of the next big thing', said: whole(s.price), now: Math.round(s.price / 100), low: cheap / 100, high: dear / 100 }), { fade: part(s.step, 1.7, 2) }),
     ], { k: 'target' })
   }
 

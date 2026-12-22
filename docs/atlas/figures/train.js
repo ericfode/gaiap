@@ -71,7 +71,7 @@
       const deep = v.narrow ? 44 : 56
       const label = !v.now.counted ? 'Four more units, count missing'
         : restore.verdict === 'physicallyShort' ? 'Four needed, three exist'
-        : `Tomorrow: four more at ${cr(v.now.price)} each is ${cr(v.now.price * needed)}`
+        : G.fit([`Tomorrow: four more at ${cr(v.now.price)} each is ${cr(v.now.price * needed)}`, `Four at ${cr(v.now.price)} each is ${cr(v.now.price * needed)}`], v.w, 15, 700)
       const end = X(takings)
       return {
         h: slab + deep + (v.narrow ? 50 : 54),
@@ -94,7 +94,7 @@
             && G.text((seat + end) / 2, top + high / 2, amount(takings - v.now.price * needed), { size: 17, weight: 800, at: 'middle', mid: true, tone: 'soft', halo: true }),
           v.now.counted && [
             G.rule(seat, top - 6, seat, top + high + 4, { tone: 'ink', size: 3 }),
-            G.knob(seat, top + high / 2, { r: v.narrow ? 15 : 18, grab: 'end', label: 'Price of one unit tomorrow', now: v.now.price / 100, low: 6, high: 18 }),
+            G.knob(seat, top + high / 2, { r: v.narrow ? 15 : 18, grab: 'end', label: 'Price of one unit tomorrow', said: cr(v.now.price), now: v.now.price / 100, low: 6, high: 18 }),
           ],
         ],
       }
@@ -103,6 +103,17 @@
     nudge: { end: (s, { by }) => ({ price: G.clamp(s.price + by * 10, 600, 1800) }) },
     say: s => reading(s).say,
     sign: reading,
+    table: s => {
+      const { restore } = result(s), left = { unknown: 'unknown', physicallyShort: 'cannot restock' }[restore.verdict] ?? cr(restore.margin)
+      return { head: ['', 'Units', 'Each', 'In all'], rows: [
+        ['Came in yesterday', '', '', cr(takings)],
+        ['Water used yesterday', needed, cr(old), cr(needed * old)],
+        ['Water to restock', s.counted ? needed : 'not counted', cr(s.price), s.counted ? cr(s.price * needed) : 'unknown'],
+        ['Left after restocking', '', '', left],
+        ['A fifth unit', 1, cr(s.price), cr(s.price)],
+        ['On sale', s.known ? s.onSale : `${s.onSale} found so far`, '', ''],
+      ] }
+    },
     controls: s => [s.counted && { kind: 'range', key: 'price', label: 'Water tomorrow, delivered', min: 600, max: 1800, step: 10, show: x => cr(x) }],
     tries: [
       ['14 cr', { price: 1400 }], ['13 cr', { price: 1300 }], ['12 cr', { price: 1200 }], ['10.40 cr', { price: 1040 }], ['10 cr', { price: 1000 }],

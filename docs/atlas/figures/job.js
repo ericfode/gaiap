@@ -365,7 +365,7 @@
             G.text(p.w, mid + 6, said, { size: 17, weight: 700, at: 'end', tone: said === 'never' ? 'short' : 'ink' }),
           ],
           G.rule(now, mid - half, now, mid + half, { tone: 'ink', size: 1.5, dash: '2 4' }),
-          G.knob(x, mid, { r: 14, grab: `m:${kind}`, label: `${name}, percent of this week`, now: Math.round(row.now * 100), low: 0, high: most * 100 }),
+          G.knob(x, mid, { r: 14, grab: `m:${kind}`, label: name, said: kind === 'given' ? value : `${Math.round(row.now * 100)} percent of this week, ${value}`, now: Math.round(row.now * 100), low: 0, high: most * 100 }),
         ]
       }),
     ], { fade, k: 'levers' })
@@ -386,7 +386,7 @@
     return {
       late: late < 0 ? 0 : live.filter(trip => trip.end <= 0 && trip.parts[late]).length,
       early: d.cut ? d.trips.filter(trip => sum(trip.parts.slice(0, d.cut.last)) > 0).length : 0,
-      net, per: net / job.trips, usual: ends[ends.length >> 1], top: ends.at(-1),
+      net, per: net / job.trips, low: ends[0], usual: ends[ends.length >> 1], top: ends.at(-1),
       ahead: ends.filter(x => x > 0).length, deep: Math.min(...trace(d.spots, d.mean).map(q => q[1])),
       watered: net + d.given, total: kind => Math.abs(sum(d.spots.filter(spot => spot.kind === kind), spot => spot.total)),
     }
@@ -492,10 +492,11 @@
         }
       },
       table: () => ({
-        head: ['Stop', 'What', 'Week', 'Average trip'],
+        head: ['Stop', 'What', 'Week', 'One trip'],
         rows: [...d.spots.filter(spot => spot.total).map(spot => [spot.leg != null ? `${d.stops[spot.leg].name} to ${d.stops[spot.leg + 1].name}` : spot.place, spot.name, cr(spot.total), cr(G.snap(spot.total / job.trips, 1))]),
           ...(job.wrecks ? [['', 'Lost ships', cr(-job.wrecks), cr(G.snap(-d.loss, 1))]] : []),
-          [G.count(job.trips, 'trip'), 'Result', cr(f.net), cr(G.snap(f.per, 1))]],
+          [G.count(job.trips, 'trip'), 'Result', cr(f.net), cr(G.snap(f.per, 1))],
+          ['', 'Worst trip home', '', cr(f.low)], ['', 'Middle trip', '', cr(f.usual)], ['', 'Best trip', '', cr(f.top)]],
       }),
     })
   }

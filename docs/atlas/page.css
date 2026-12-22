@@ -4,13 +4,13 @@
 .bar :focus-visible { outline-color: var(--sign-ink) }
 .mark { display: block; height: 60px }
 .mark svg { height: 60px; width: auto }
-.bar nav { display: flex; gap: clamp(14px, 2.4vw, 30px); font-weight: 600; font-size: 17px }
+.bar nav { display: flex; gap: clamp(14px, 2.4vw, 30px); font-weight: 600; font-size: clamp(15px, 1.0625rem, 4.4vw); white-space: nowrap }
 .bar nav a { padding: 18px 2px 15px }
 .bar nav a:hover { box-shadow: inset 0 -5px 0 var(--sign-ink) }
 
 .lead { padding: clamp(20px, 2.4vw, 32px) var(--side) clamp(36px, 5vw, 72px) }
-.lead h1 { font-size: clamp(31px, 3.75vw, 52px) }
-.lead > p { font-size: 18px; margin: 10px 0 clamp(12px, 1.6vw, 20px) }
+.lead h1 { font-size: clamp(1.9375rem, 3.75vw, 3.25rem) }
+.lead > p { font-size: 1.125rem; margin: 10px 0 clamp(12px, 1.6vw, 20px) }
 .how { padding: clamp(36px, 5vw, 72px) var(--side) clamp(20px, 3vw, 40px) }
 
 .doors { padding: 0 var(--side) clamp(36px, 5vw, 72px); --gap: clamp(16px, 2.4vw, 32px); --line: var(--build) }
@@ -21,12 +21,12 @@
 .doors a { position: relative; display: grid; grid-template-rows: auto 1fr auto; gap: 12px; padding-top: 38px; text-decoration: none; border-radius: 4px }
 .doors a::before { content: ""; position: absolute; left: 0; top: 0; box-sizing: border-box; width: 26px; height: 26px; border: 5px solid var(--ink); border-radius: 50%; background: var(--ground); transition: scale 0.15s }
 .doors a:hover::before { background: var(--ink); scale: 1.12 }
-.doors h3 { font-size: clamp(18px, 1.7vw, 22px); line-height: 1.12 }
+.doors h3 { font-size: clamp(1.125rem, 1.7vw, 1.375rem); line-height: 1.12 }
 .doors a:hover h3 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
 .doors svg[data-peek] { width: 100%; aspect-ratio: 2; align-self: center }
 .chip { display: grid; grid-template-columns: auto 1fr; gap: 1px 11px; align-items: center; padding: 13px 14px 9px; background: var(--sign); color: var(--sign-ink); border-radius: 4px; box-shadow: inset 0 5px 0 var(--sign), inset 0 7px 0 var(--sign-ink) }
-.chip strong { font-size: clamp(21px, 2vw, 27px); font-weight: 800; line-height: 1.05; white-space: nowrap }
-.chip span { grid-column: 2; font-size: 15px; font-weight: 500; line-height: 1.25 }
+.chip strong { font-size: clamp(1.3125rem, 2vw, 1.6875rem); font-weight: 800; line-height: 1.05; white-space: nowrap }
+.chip span { grid-column: 2; font-size: 0.9375rem; font-weight: 500; line-height: 1.25 }
 .chip[data-state="short"] .loop { color: #ff6a61 }
 .chip[data-state="funded"] .loop, .chip[data-state="grown"] .loop { color: #37d394 }
 
@@ -42,8 +42,13 @@
 .film[data-live] .screen:active { cursor: grabbing }
 .film[data-on]:not([data-awake]) { cursor: none }
 .film[data-on]:not([data-awake]) .screen { cursor: none }
-.said { position: absolute; left: 50%; bottom: clamp(72px, 8vw, 96px); translate: -50% 0; width: max-content; max-width: 92%; padding: 9px 16px 5px; background: #0d1015d9; border-radius: 4px; font-size: clamp(18px, 2.1vw, 28px); font-weight: 600; line-height: 1.28; text-align: center; white-space: pre-line; pointer-events: none }
+.said { position: absolute; left: 50%; bottom: clamp(72px, 8vw, 96px); translate: -50% 0; width: max-content; max-width: 92%; padding: 9px 16px 5px; background: #0d1015d9; border-radius: 4px; font-size: clamp(1.125rem, 2.1vw, 1.75rem); font-weight: 600; line-height: 1.28; text-align: center; white-space: pre-line; pointer-events: none }
 .said:empty, .film:not([data-on]) .said { display: none }
+.skip { position: fixed; top: 8px; left: 8px; z-index: 40; background: var(--ground); color: var(--ink) }
+.skip:not(:focus) { width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%) }
+@media (forced-colors: active) { .week b { forced-color-adjust: none } }
+.spoken { padding: 16px var(--side) 0; font-size: 1.0625rem }
+.spoken summary { cursor: pointer; min-height: 32px; font-weight: 600 }
 .hint { position: absolute; left: 50%; top: 24px; translate: -50% 0; padding: 12px 18px 8px; background: #f4f4f1; color: #121518; border-radius: 4px; font-weight: 700; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.4s }
 .film[data-live][data-awake]:not([data-turned]) .hint { opacity: 1 }
 .desk { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: auto 1fr auto auto auto auto; gap: 6px; align-items: center; padding: 10px clamp(10px, 2vw, 24px); background: #0d1015e6; transition: opacity 0.3s, translate 0.3s }
@@ -54,7 +59,7 @@
 .desk button:hover { background: #ffffff24 }
 .desk button svg { width: 28px }
 .desk [data-off] { opacity: 0.45 }
-.now { display: grid; grid-template-columns: 2.6em 1fr; min-width: 17em; font-size: 16px; font-weight: 500; line-height: 1.1; padding-top: 4px }
+.now { display: grid; grid-template-columns: 2.6em 1fr; min-width: 17em; font-size: 1rem; font-weight: 500; line-height: 1.1; padding-top: 4px }
 .now b { font-weight: 800 }
 .way { position: relative; height: 44px; margin-inline: 6px }
 .way input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: pointer; --done: 0; --dot: calc(14px + (100% - 28px) * var(--done)) }
@@ -68,12 +73,12 @@
 .play[hidden] { display: none }
 .play svg { width: clamp(44px, 6vw, 72px); grid-row: span 2; transition: scale 0.18s }
 .play:hover svg { scale: 1.1 }
-.play strong { font-size: clamp(25px, 4vw, 50px); font-weight: 800; line-height: 1.02; letter-spacing: -0.012em; text-wrap: balance }
-.play span { font-size: 17px; font-weight: 600 }
+.play strong { font-size: clamp(1.5625rem, 4vw, 3.125rem); font-weight: 800; line-height: 1.02; letter-spacing: -0.012em; text-wrap: balance }
+.play span { font-size: 1.0625rem; font-weight: 600 }
 
 .rails { columns: 330px 3; column-gap: clamp(28px, 4vw, 64px); padding-top: clamp(24px, 3vw, 44px) }
 .rail { break-inside: avoid; padding-bottom: clamp(28px, 3.4vw, 48px) }
-.rail h3 { font-size: 24px; margin-bottom: 12px }
+.rail h3 { font-size: 1.5rem; margin-bottom: 12px }
 .rail ol, .strip ol { list-style: none; margin: 0; padding: 0 }
 .rail, .strip { --tone: var(--ink); --edge: var(--tone) }
 [data-tone="goods"] { --tone: var(--goods); --edge: var(--goods-edge) }
@@ -86,13 +91,13 @@
 .rail li::before { content: ""; position: absolute; left: 8px; width: 10px; top: 0; bottom: 0; background: var(--tone); box-shadow: 1px 0 0 var(--edge), -1px 0 0 var(--edge) }
 .rail li:first-child::before { top: 22px }
 .rail li:last-child::before { bottom: calc(100% - 22px) }
-.rail a { position: relative; display: block; min-height: 44px; padding: 10px 0 8px 42px; font-size: 18px; line-height: 1.3; text-decoration: none; text-wrap: balance }
+.rail a { position: relative; display: block; min-height: 44px; padding: 10px 0 8px 42px; font-size: 1.125rem; line-height: 1.3; text-decoration: none; text-wrap: balance }
 .rail i { position: absolute; left: 0; top: 9px; width: 26px; height: 26px; border: 5px solid var(--ink); border-radius: 50%; background: var(--ground); transition: scale 0.15s }
 .rail a:hover { text-decoration: underline; text-decoration-color: currentColor }
 .rail a:hover i { background: var(--ink); scale: 1.12 }
 
 .stop { padding: 0 var(--side) clamp(40px, 5vw, 72px) }
-.stop h1 { font-size: clamp(30px, 4vw, 48px); margin: clamp(18px, 2.6vw, 34px) 0 clamp(18px, 2.4vw, 30px) }
+.stop h1 { font-size: clamp(1.875rem, 4vw, 3rem); margin: clamp(18px, 2.6vw, 34px) 0 clamp(18px, 2.4vw, 30px) }
 .strip { display: flex; align-items: center; gap: clamp(16px, 3vw, 36px); padding-top: 18px }
 .strip ol { flex: 1; display: flex; max-width: 720px }
 .strip li { position: relative; flex: 1 1 0; max-width: 110px }
@@ -106,33 +111,33 @@
 .strip[data-named] ol { max-width: 760px; margin-inline-start: auto }
 .strip[data-named] li, .strip[data-named] li:last-child { flex: 1 1 0; max-width: none }
 .strip[data-named] li:not(:last-child)::before { left: 50%; right: -50% }
-.strip[data-named] li a { width: auto; height: auto; min-height: 60px; align-content: start; justify-items: center; padding-top: 12px; gap: 5px; font-size: 15px; font-weight: 600; line-height: 1.2; text-decoration: none }
+.strip[data-named] li a { width: auto; height: auto; min-height: 60px; align-content: start; justify-items: center; padding-top: 12px; gap: 5px; font-size: 0.9375rem; font-weight: 600; line-height: 1.2; text-decoration: none }
 .strip[data-named] a:hover span { text-decoration: underline }
 .strip[data-named] [aria-current] span { font-weight: 800 }
 
 .week { display: flex; align-items: stretch; gap: clamp(12px, 2.4vw, 32px); padding-top: 14px }
-.back { flex: none; align-self: center; min-height: 44px; padding: 11px 0 0 26px; font-size: 18px; font-weight: 700; text-decoration: none; position: relative }
+.back { flex: none; align-self: center; min-height: 44px; padding: 11px 0 0 26px; font-size: 1.125rem; font-weight: 700; text-decoration: none; position: relative }
 .back::before { content: ""; position: absolute; left: 0; top: 14px; width: 18px; height: 18px; background: currentColor; clip-path: polygon(100% 41%, 34% 41%, 60% 12%, 42% 0, 0 50%, 42% 100%, 60% 88%, 34% 59%, 100% 59%) }
 .back:hover, .week li a:hover span { text-decoration: underline }
 .week ol { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; list-style: none; margin: 0; padding: 0; max-width: 900px; margin-inline-start: auto }
-.week li a { display: grid; gap: 4px; justify-items: center; padding: 4px 2px 6px; text-decoration: none; font-size: 15px; border-radius: 4px }
+.week li a { display: grid; gap: 4px; justify-items: center; padding: 4px 2px 6px; text-decoration: none; font-size: 0.9375rem; border-radius: 4px }
 .week i { position: relative; display: block; width: 100%; height: 62px }
 .week i::after { content: ""; position: absolute; inset: calc(50% - 1px) -2px auto; height: 2px; background: var(--ink) }
 .week b { position: absolute; left: 24%; right: 24%; bottom: 50%; background: var(--trade) }
 .week [data-down] b { bottom: auto; top: 50%; background: var(--short) }
-.week a:not([aria-current]) b { opacity: 0.38 }
+.week a:not([aria-current]) b { opacity: 0.85 }
 .week a:hover b { opacity: 1 }
 .week [aria-current] { box-shadow: inset 0 -4px 0 var(--ink) }
 .week [aria-current] span { font-weight: 800 }
 
 .next { display: grid; gap: 2px; margin-top: clamp(28px, 4vw, 48px); padding: 26px 92px 18px 24px; background: var(--sign); color: var(--sign-ink); border-radius: 4px; box-shadow: inset 0 9px 0 var(--sign), inset 0 11px 0 var(--sign-ink); text-decoration: none; position: relative }
-.next span { font-size: 16px; font-weight: 600 }
-.next strong { font-size: clamp(21px, 2.6vw, 30px); font-weight: 700; line-height: 1.1; text-wrap: balance }
+.next span { font-size: 1rem; font-weight: 600 }
+.next strong { font-size: clamp(1.3125rem, 2.6vw, 1.875rem); font-weight: 700; line-height: 1.1; text-wrap: balance }
 .next::after { content: ""; position: absolute; right: 28px; top: calc(50% + 5px); width: 34px; height: 34px; translate: 0 -50%; background: currentColor; clip-path: polygon(0 41%, 66% 41%, 40% 12%, 58% 0, 100% 50%, 58% 100%, 40% 88%, 66% 59%, 0 59%); transition: translate 0.18s }
 .next:hover::after { translate: 8px -50% }
 
-@media (min-width: 901px) { .doors li:nth-child(4)::before { right: 0 } }
-@media (max-width: 900px) {
+@media (min-width: 56.3125em) { .doors li:nth-child(4)::before { right: 0 } }
+@media (max-width: 56.25em) {
   .doors ol { grid-template-columns: 1fr 1fr }
   .doors li:nth-child(2n):not(:last-child)::before { right: 0 }
   .film[data-on] { --high: 56.25vw }
@@ -143,13 +148,13 @@
   .way { grid-column: 1 / -1; grid-row: 1 }
   .now { min-width: 0; padding-left: 4px }
 }
-@media (max-width: 640px) {
+@media (max-width: 40em) {
   .chip { padding: 12px 10px 8px; column-gap: 8px }
   .chip span { grid-column: 1 / -1 }
   .bar nav a:first-child { display: none }
   .strip { display: grid; gap: 0; padding-top: 12px }
   .strip[data-named] ol { width: 100%; margin: 0 }
-  .strip[data-named] li a { font-size: 14px }
+  .strip[data-named] li a { font-size: clamp(14px, 0.875rem, 3.6vw) }
   .week { gap: 14px }
   .week .back { width: 44px; padding: 0; overflow: hidden; color: transparent }
   .week .back::before { left: 8px; top: 12px; width: 22px; height: 22px; background: var(--ink) }

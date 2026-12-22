@@ -19,7 +19,7 @@
 
   const home = () => h`<div class="view home">${lead}${doors}${G.filmBox}<section class="how"><h2>How is each number decided?</h2><div class="rails">${G.lines.filter(line => !line.jobs && !line.names).map(rail)}</div></section></div>`
 
-  const strip = (line, here) => h`<nav class="strip" data-tone="${line.tone}"${line.names && h` data-named`} aria-label="${line.name}"><a class="back" href="#">${line.name}</a><ol>${line.stops.map((id, i) => h`<li><a href="#${id}" aria-label="${claim(id)}" data-tip="${claim(id)}"${id === here && h` aria-current="page"`}><i></i>${line.names && h`<span>${line.names[i]}</span>`}</a></li>`)}</ol></nav>`
+  const strip = (line, here) => h`<nav class="strip" data-tone="${line.tone}"${line.names && h` data-named`} aria-label="${line.name}"><a class="back" href="#">${line.name}</a><ol>${line.stops.map((id, i) => h`<li><a href="#${id}" aria-label="${line.names ? `${line.names[i]}: ` : ''}${claim(id)}" data-tip="${claim(id)}"${id === here && h` aria-current="page"`}><i></i>${line.names && h`<span>${line.names[i]}</span>`}</a></li>`)}</ol></nav>`
 
   const jobOf = id => G.lantern.jobs.find(job => `job-${job.id}` === id)
   const week = here => {
@@ -61,7 +61,14 @@
 
   const wanted = () => decodeURIComponent(location.hash.slice(1))
   let here = '', left = 0
-  const show = id => {
+  const doorTo = id => main.querySelector(`[href="#${id}"]`) ?? main.querySelector(`[data-tap="open:${id.replace(/^job-/, '')}"]`)
+  const heading = () => {
+    const title = main.querySelector('h1')
+    title.tabIndex = -1
+    return title
+  }
+  const show = (id, moved) => {
+    const before = here
     here = id in lineOf ? id : ''
     main.innerHTML = String(here ? stop(here) : home())
     document.title = here ? `${claim(here)} · GAIAP` : 'GAIAP in pictures'
@@ -69,6 +76,9 @@
     openDoors()
     main.querySelectorAll('.film').forEach(G.play)
     scrollTo(0, here ? 0 : left)
+    if (!moved) return
+    const next = here ? heading() : doorTo(before) ?? heading()
+    next.focus({ preventScroll: true })
   }
 
   const pictureOf = id => main.querySelector(`[data-peek="${id}"]`) ?? main.querySelector(`.stop [data-figure="${id}"] svg`)
@@ -76,13 +86,18 @@
   const travel = () => {
     const id = wanted(), shared = here && id in lineOf ? null : here || id
     if (!here) left = scrollY
-    if (!document.startViewTransition || calm.matches) return show(id)
+    if (!document.startViewTransition || calm.matches) return show(id, true)
     if (shared) grow(shared)
     document.startViewTransition(() => {
-      show(id)
+      show(id, true)
       if (shared) grow(shared)
     }).finished.finally(() => pictureOf(shared)?.style.removeProperty('view-transition-name'))
   }
+
+  const skip = document.createElement('button')
+  Object.assign(skip, { type: 'button', className: 'skip', textContent: 'Skip to the picture' })
+  skip.addEventListener('click', () => heading().focus())
+  document.body.prepend(skip)
 
   history.scrollRestoration = 'manual'
   addEventListener('hashchange', travel)

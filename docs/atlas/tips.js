@@ -31,7 +31,7 @@ globalThis.G ??= {}
     bubble = document.createElement('div')
     bubble.className = 'tip'
     bubble.hidden = true
-    bubble.setAttribute('role', 'status')
+    bubble.setAttribute('aria-hidden', 'true')
     document.body.append(bubble)
     document.addEventListener('pointermove', event => {
       const target = find(event)

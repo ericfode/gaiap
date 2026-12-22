@@ -20,9 +20,9 @@
       { id: 'yard', name: 'Foundry yard', count: here.ore * ore, loose: gone.ore * ore, what: `${num(here.ore)} of ${num(here.ore + gone.ore)} ore, ${cr(ore)} each` },
     ],
     found: [
-      { name: 'Crate still flying', icon: 'crate', place: 'shelf', amount: gone.plates * plate, landed: true, proof: `${gone.plates} plates, loaded Sunday 20:40, landed Monday 01:10` },
+      { name: 'Crate still flying', brief: 'Crate', icon: 'crate', place: 'shelf', amount: gone.plates * plate, landed: true, proof: `${gone.plates} plates, loaded Sunday 20:40, landed Monday 01:10` },
       { name: 'Docking bill', icon: 'station', place: 'treasury', amount: landings * landing, proof: `Kestrel, the week before, ${landings} landings at ${cr(landing)}, paid Sunday 18:00` },
-      { name: 'Two repair bills', icon: 'wrench', place: 'wallets', amount: sum(repairs), proof: `Paid by pilots, ${cr(repairs[0])} at Aurora and ${cr(repairs[1])} at the Foundry` },
+      { name: 'Two repair bills', brief: 'Repairs', icon: 'wrench', place: 'wallets', amount: sum(repairs), proof: `Paid by pilots, ${cr(repairs[0])} at Aurora and ${cr(repairs[1])} at the Foundry` },
       { name: 'Vega’s sale, twice', icon: 'book', place: 'treasury', amount: posted('vega', 'Vega', 'Ore'), proof: 'Written down as owed, then on Saturday again as paid. Vega has not paid yet' },
     ],
     pipes: { units: pipe.units, make: pipe.plates * (Math.round(posted('exchange', 'Aurora', 'Plate') / made) + pipe.press), buy: pipe.units * pipe.price },
@@ -205,11 +205,11 @@
     }), { fade, k: 'heaps' })
   }
 
-  const stub = (find, [x, y, wide, high], fade, rest) => {
-    const said = `${find.name} ${num(find.amount / 100)}`, before = rest - 8 > G.width(said, 15, 700)
+  const stub = (find, [x, y, wide, high], fade, rest, end) => {
+    const said = [find.name, find.brief].filter(Boolean).map(name => `${name} ${num(find.amount / 100)}`), before = rest - 8 > G.width(said[0], 15, 700)
     return [
       G.ticket(x + 1, y, wide - 2, high, { notch: Math.min(4, high / 5) }),
-      G.text(before ? x - 8 : x + wide + 8, y + high / 2, said, { size: 15, weight: 700, mid: true, at: before ? 'end' : 'start', fade }),
+      G.text(before ? x - 8 : x + wide + 8, y + high / 2, said, { size: 15, weight: 700, mid: true, at: before ? 'end' : 'start', fade, room: before ? rest - 8 : end - x - wide - 8 }),
     ]
   }
   const ticket = (big, find, [x, y, wide, high], fade) => {
@@ -227,7 +227,7 @@
     const fade = 1 - part(s.step, 2, 2.2), { i: hunting, t } = hunt(Math.min(2, s.step))
     return fade > 0 && G.group(found.slice(0, hunting + 1).map((find, i) => {
       const grown = i < hunting ? 1 : ease(part(t, 0, 0.2)), told = i < hunting ? 1 : part(t, 0.12, 0.26), box = slab(p, p.slip(i), stops[i] - find.amount * grown, stops[i])
-      return grown > 0.3 && G.group(p.tall ? stub(find, box, told, p.at(0, stops[i + 1])[0]) : ticket(p.big, find, box, told), { k: `slip-${i}` })
+      return grown > 0.3 && G.group(p.tall ? stub(find, box, told, p.at(0, stops[i + 1])[0], p.w) : ticket(p.big, find, box, told), { k: `slip-${i}` })
     }), { fade, k: 'receipts' })
   }
 
@@ -239,7 +239,7 @@
         const [[x0, y0], [x1, y1]] = p.ticks.map(across => p.at(across, money))
         return [G.rule(x0, y0, x1, y1, ink), p.tall ? G.text(x0 + (i ? 4 : -4), y0 - 7, text, { weight: 700, at: i ? 'end' : 'start' }) : G.text(x1 + 8, y1, text, { size: 16, weight: 700, mid: true })]
       }),
-      G.knob(...knob, { way: p.tall ? 'h' : 'v', grab: 'gap', label: 'Missing money, in credits', now: Math.round(gap / 100), low: least / 100, high: most / 100 }),
+      G.knob(...knob, { way: p.tall ? 'h' : 'v', grab: 'gap', label: 'Missing money', said: whole(gap), now: Math.round(gap / 100), low: least / 100, high: most / 100 }),
     ], { fade, k: 'handle' })
   }
 

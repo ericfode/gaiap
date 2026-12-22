@@ -128,10 +128,10 @@
 
   const others = ['Second faction', 'Third faction', 'Fourth faction']
   const came = {
-    lantern: `${whole(lantern.earned)} earned in trade`,
-    owners: [`${whole(owners.borrowed)} from its owners`, `${whole(owners.borrowed)} from owners`],
+    lantern: [`${whole(lantern.earned)} earned in trade`, `${whole(lantern.earned)} earned`],
+    owners: [`${whole(owners.borrowed)} from its owners`, `${whole(owners.borrowed)} from owners`, `${whole(owners.borrowed)} paid in`],
     shelves: [`${whole(shelves.borrowed)} sold off, ${whole(shelved)} left`, `${whole(shelves.borrowed)} sold off`],
-    bills: `${whole(bills.borrowed)} not paid yet`,
+    bills: [`${whole(bills.borrowed)} not paid yet`, `${whole(bills.borrowed)} unpaid`],
   }
 
   const alone = one => `trade alone ${one.earned < 0 ? 'lost' : 'made'} ${whole(Math.abs(one.earned))}`
@@ -179,7 +179,7 @@
     return step === 3 && [
       G.rule(x, high(lap), x, high(most), { tone: 'soft', size: 1.5 }),
       next.map(value => G.dot(x, high(value), 3.5, { fill: value > lap ? 'soft' : 'ink' })),
-      G.knob(x, high(lap), { r: 15, way: 'v', grab: 'lap', label: 'How much of the plan', now: notch(lap), low: 0, high: next.length - 1 }),
+      G.knob(x, high(lap), { r: 15, way: 'v', grab: 'lap', label: 'How much of the plan', said: `${rungs[notch(lap)].did}, ${cr(G.snap(lap, 100))}`, now: notch(lap), low: 0, high: next.length - 1 }),
     ]
   }
 
@@ -212,7 +212,7 @@
       sign: { state: 'unknown', word: 'Healthy?', figure: cr(G.snap(grew, 100), { sign: true }), note: 'All four grew by this. The wallet cannot say how.' },
     }),
     () => ({
-      say: 'Only blue was earned. The rest came from owners, from goods sold and never replaced, and from bills left unpaid.',
+      say: `Only ${L.name} earned all of its growth. The rest came from owners, from goods sold and never replaced, and from bills left unpaid.`,
       sign: { state: 'short', word: 'Borrowed', figure: `${factions.filter(one => one.borrowed).length} of ${factions.length}`, note: `Only ${L.name} earned its growth. The rest goes back.` },
     }),
     () => ({

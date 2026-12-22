@@ -37,35 +37,36 @@
   const standing = now => keys.filter(k => depth(claims[k], now) <= Math.round(now.you)).length
 
   const plan = ({ w }) => {
-    const size = w < 620 ? 0 : w < 960 ? 1 : 2
-    const [rail, label, start, gap, level, high, edge] = [[20, 43, Math.max(127, w * 0.3), 3, 88, 50, 4], [28, 68, 254, 10, 104, 62, 12], [30, 76, Math.max(396, w - 716), 14, 112, 72, 16]][size]
+    const slim = w < 318, size = w < 620 ? 0 : w < 960 ? 1 : 2
+    const [rail, label, start, gap, level, high, edge] = slim ? [20, 43, 43, 3, 92, 50, 4] : [[20, 43, Math.max(127, w * 0.3), 3, 88, 50, 4], [28, 68, 254, 10, 104, 62, 12], [30, 76, Math.max(396, w - 716), 14, 112, 72, 16]][size]
     const pitch = (w - edge - start + gap) / 4
     return {
-      w, size, rail, label, level, high, knob: [18, 23, 25][size], pad: [6, 14, 14][size],
-      type: { level: [14, 19, 24][size], name: [13, 15, 17][size], value: [17, 22, 27][size] },
-      reach: start - label - 6,
+      w, slim, size, rail, label, level, high, knob: [18, 23, 25][size], pad: [1, 14, 14][size],
+      type: { level: [14, 19, 24][size], name: [13, 15, 17][size], value: [slim ? 17 : Math.min(17, w / 20), 22, 27][size] },
+      reach: slim ? 0 : start - label - 6,
       place: ({ column, span = 1 }) => ({ x: start + column * pitch, wide: span * pitch - gap }),
       floor: d => level * (d + 1),
-      top: d => level * d + G.mix(level - high - 4, (level - high) / 2, Math.min(d, 1)),
+      top: d => level * d + G.mix(level - high - 4, slim ? level - high - 4 : (level - high) / 2, Math.min(d, 1)),
       all: level * 4,
     }
   }
 
   const car = (k, s, set, lit) => {
     const claim = claims[k], { x, wide } = set.place(claim), y = set.top(depth(claim, s)), mid = x + wide / 2
-    const tone = lit ? 'ground' : 'soft', line = lit ? 'ink' : 'soft', back = lit ? 'ground' : 'zone'
+    const quiet = s.look && !linked(k, s.look), back = lit ? 'ground' : 'zone'
+    const tone = lit && !quiet ? 'ground' : 'soft', line = quiet ? 'rule' : lit ? 'ink' : 'soft'
     const from = claim.under ? set.top(claims[claim.under].depth) + set.high : set.floor(0)
     const ghost = set.top(claim.proven)
     return G.group([
       claim.depth > 0 && G.track([[mid, from], [mid, y]], { style: 'hidden', size: 10, tone: line, back, cap: 'butt' }),
-      G.box(x + 1, y, wide - 2, set.high, { r: 5, fill: lit ? 'ink' : 'zone', line, size: 2 }),
+      G.box(x + 1, y, wide - 2, set.high, { r: 5, fill: quiet ? back : lit ? 'ink' : 'zone', line, size: 2 }),
       G.text(mid, y + set.high * 0.38, claim.name, { size: set.type.name, weight: 600, at: 'middle', tone, room: wide - set.pad }),
       G.text(mid, y + set.high * 0.81, claim.value, { size: set.type.value, weight: 800, at: 'middle', tone }),
       s.look === k && claim.proven && s.evidence === 0 && [
         G.box(x + 1, ghost, wide - 2, set.high, { r: 5, fill: back, line, size: 2, dash: '6 5' }),
         G.text(mid, ghost + set.high / 2, claim.lift, { size: set.type.name, weight: 600, at: 'middle', mid: true, tone: line, room: wide - set.pad }),
       ],
-    ], { k, tap: `look:${k}`, label: `${claim.name[0]} ${claim.value}`, fade: s.look && !linked(k, s.look) ? 0.2 : null })
+    ], { k, tap: `look:${k}`, on: s.look === k, label: `${claim.name[0]}, ${claim.value}` })
   }
 
   const scene = (shown, s, set, lit) => [
@@ -76,9 +77,13 @@
 
   const names = (s, set) => {
     const strong = s.look ? d => d === Math.round(depth(claims[s.look], s)) : d => d <= s.you + 0.5
+    if (set.slim) return levels.map((_, d) => {
+      const y = set.floor(d) - set.level + 20, look = { size: set.type.level, weight: 700, mid: true, tone: strong(d) ? 'ink' : 'soft', halo: d <= s.you + 0.5 ? 'ground' : 'zone' }
+      return G.group([G.box(set.label - 4, y - 14, set.w - set.label, 28, { fill: 'transparent' }), G.text(set.label, y, title(d), look)], { tap: `level:${d}`, on: d === Math.round(s.you), label: `Go to: ${title(d)}` })
+    })
     return levels.map(({ name }, d) => G.group(
       G.text(set.label, set.floor(d) - set.level / 2, set.size < 2 ? name : title(d), { size: set.type.level, weight: 700, wrap: set.reach, mid: true, lead: 1.2, tone: strong(d) ? 'ink' : 'soft' }),
-      { tap: `level:${d}`, label: `Go to: ${title(d)}` },
+      { tap: `level:${d}`, on: d === Math.round(s.you), label: `Go to: ${title(d)}` },
     ))
   }
 
@@ -93,7 +98,7 @@
         G.text(set.rail, y, 'You', { size: set.type.name, weight: 800, at: 'middle', mid: true }),
         now.you > 0 && hint(-1),
         now.you < 3 && hint(1),
-      ], { grab: 'you', label: 'How deep you are willing to go', now: now.you, low: 0, high: 3 }),
+      ], { grab: 'you', label: 'How deep you are willing to go', said: title(Math.round(now.you)), now: now.you, low: 0, high: 3 }),
     ]
   }
 
@@ -131,7 +136,7 @@
     },
     grab: { you: (now, p, _, v) => ({ you: G.clamp(p.y / plan(v).level - 0.5, 0, 3), look: '' }) },
     drop: { you: now => ({ you: Math.round(now.you) }) },
-    nudge: { you: (now, { dy }) => ({ you: G.clamp(now.you - dy, 0, 3), look: '' }) },
+    nudge: { you: (now, { dx, dy }) => ({ you: G.clamp(now.you + dx - dy, 0, 3), look: '' }) },
     tap: {
       look: (now, k) => ({ look: now.look === k ? '' : k }),
       level: (now, d) => ({ you: Number(d), look: '' }),

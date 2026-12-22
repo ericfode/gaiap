@@ -72,7 +72,7 @@
     const y = at.Y(r.knowledge + 0.5), shelf = at.Y(slot + 0.5), stamp = outdated(s, r) ? 'restated' : 'issued', note = `${stamp} on tick ${r.knowledge}`, above = at.narrow && open(s, slot)
     return [
       G.shape(G.path([[0, at.Y(r.economic + 0.5)], ...edge(at, r.economic, r.knowledge), ...G.route([at.to + 4, y], [at.strip, shelf])]).d, { line: 'ink', size: 2 }),
-      above && G.text(at.strip, shelf - 18, capital(note), { size: 14, weight: 700, tone: 'soft' }),
+      above && G.text(at.strip, shelf - 18, [capital(note), capital(stamp)], { size: 14, weight: 700, tone: 'soft', room: at.right - at.strip }),
       row(at, shelf, r, above ? [] : [unheard(r) ? `${note}, before the receipt` : null, note, stamp]),
     ]
   }
@@ -84,7 +84,7 @@
     const full = left < 104 || beside(now.economic, 'effective', 3) || issued(s).some(r => r.economic === now.economic + 1)
     if (at.tight) return s.early < 0.5 && [
       G.text(1, left + (full ? 34 : -55), `Period\nends,\ntick ${now.economic}`, look),
-      !out(s) && open(s, s.close) && G.text(at.strip, right - 18, `Books close, tick ${now.knowledge}`, look),
+      !out(s) && open(s, s.close) && G.text(at.strip, right - 18, [`Books close, tick ${now.knowledge}`, `Close, tick ${now.knowledge}`], { ...look, room: at.right - at.strip }),
     ]
     return [
       G.text(46, left + (beside(now.economic, 'effective', 1) ? 20 : -10), [`Period ends, tick ${now.economic}`, 'Period ends'], { ...look, room: at.from - 64 }),
@@ -141,8 +141,8 @@
             G.track(ride(at, forged), { tone: 'short', size: 9, style: 'loose' }), pins(at, forged, 'short'),
             G.icon('cross', middle, at.Y((forged.effective + forged.admitted) / 2), 26, { tone: 'short' }),
           ], { fade: s.early }),
-          G.knob(at.tight ? 17 : 22, left, { r: 14, way: 'v', grab: 'ends', label: 'Last tick of the period', now: now.economic, low, high }),
-          G.knob(at.knob, right, { r: 14, way: 'v', grab: 'close', label: 'Tick on which the books close', now: now.knowledge, low, high }),
+          G.knob(at.tight ? 17 : 22, left, { r: 14, way: 'v', grab: 'ends', label: 'Last tick of the period', said: `tick ${now.economic}`, now: now.economic, low, high }),
+          G.knob(at.knob, right, { r: 14, way: 'v', grab: 'close', label: 'Tick on which the books close', said: `tick ${now.knowledge}`, now: now.knowledge, low, high }),
         ],
       }
     },

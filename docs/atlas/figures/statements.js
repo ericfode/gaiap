@@ -100,11 +100,11 @@
 
   const printed = (k, value) => amount(value, { sign: amounts[k].plus })
   const span = (k, value, size) => Math.max(size * 2, G.width(printed(k, value), size, 800) + size * 1.25)
-  const token = (k, value, [x, y], size, fade) => {
+  const token = (k, value, [x, y], size, fade, quiet) => {
     const { shape, tone } = amounts[k]
     const wide = span(k, value, size), high = size * 1.7, left = x - wide / 2, top = y - high / 2
     const round = (wide + high) * 2 - 21, dash = round / Math.round(round / 9)
-    const body = {
+    const body = quiet ? G.box(left, top, wide, high, { r: 5, fill: 'zone' }) : {
       train: () => [G.box(left - 2, top - 2, wide + 4, high + 4, { r: 7, fill: 'ground' }), G.box(left, top, wide, high, { r: 5, fill: tone })],
       planned: () => G.box(left + 1.5, top + 1.5, wide - 3, high - 3, { r: 5, fill: 'ground', line: tone, size: 3 }),
       loose: () => G.box(left + 1, top + 1, wide - 2, high - 2, { r: 5, fill: 'ground', line: tone, dash: `${dash * 0.58} ${dash * 0.42}` }),
@@ -112,7 +112,7 @@
       result: () => G.box(left, top, wide, high, { fill: value < 0 ? 'short' : 'ink' }),
       zone: () => G.zone(left + 1, top + 1, wide - 2, high - 2, { cut: 7, line: 'ink' }),
     }[shape]()
-    return G.group([body, G.text(x, y, printed(k, value), { size, weight: 800, at: 'middle', mid: true, tone: shape === 'train' || shape === 'result' ? 'ground' : 'ink' })], { fade })
+    return G.group([body, G.text(x, y, printed(k, value), { size, weight: 800, at: 'middle', mid: true, tone: quiet ? 'soft' : shape === 'train' || shape === 'result' ? 'ground' : 'ink' })], { fade })
   }
 
   const ghost = (map, k, size) => G.shape(G.path(map.way[k]).d, { line: 'rule', size: size / 2, dash: k === 'unknown' && `${size * 0.8} ${size * 0.6}`, cap: 'butt' })
@@ -134,7 +134,7 @@
 
   const tied = (k, base, live, o) => h`<g data-own="${k}" data-tie="${[k, ...within[k] ?? []].join(' ')}">${G.group([base, h`<g class="live">${live}</g>`], { ...o, tap: `look:${k}` })}</g>`
   const hover = view => G.raw(`<style>[data-tie] :is(.live, .row) { transition: opacity 0.15s } @media (hover: hover) { ${Object.keys(amounts).filter(k => reads(view, k)).map(k =>
-    `svg:has([data-own="${k}"]:hover, [data-own="${k}"] > :focus-visible) [data-tie]:not([data-tie~="${k}"]) { & .live { opacity: 0 } & .row { opacity: 0.2 } & > g > text { fill: var(--soft) } }`).join(' ')} }</style>`)
+    `svg:has([data-own="${k}"]:hover, [data-own="${k}"] > :focus-visible) [data-tie]:not([data-tie~="${k}"]) { & .live { opacity: 0 } & .row > text, & > g > text { fill: var(--soft) } }`).join(' ')} }</style>`)
 
   const along = (points, [x, y], part) => {
     const path = G.path(points), far = t => Math.hypot(path.at(t).x - x, path.at(t).y - y)
@@ -179,8 +179,8 @@
     return on('earned') > 0 && place(c, 'earned', null, G.shape(G.path([[from, top], [from, dip], [to, dip], [to, top]], { r: 10 }).d, { line: 'ink', size: 2.5, fade: on('earned') }))
   }
   const ours = c => {
-    const { map: { right, mark: { ours: [x, y] } }, on, size } = c
-    return place(c, 'ours', [pad([right - 56, y], 90, 36), G.text(x - size * 1.6 - 9, y + 5, 'Ours', { size: 15, weight: 700, tone: on('ours') > 0.5 ? 'ink' : 'soft', at: 'end' })])
+    const { map: { right, stop: { cash }, mark: { ours: [x, y] } }, on, size } = c, side = x - size * 1.6 - 9, look = { size: 15, weight: 700, tone: on('ours') > 0.5 ? 'ink' : 'soft' }
+    return place(c, 'ours', [pad([right - 56, y], 90, 36), side - 34 > cash[0] + size * 1.2 ? G.text(side, y + 5, 'Ours', { ...look, at: 'end' }) : G.text(x, y + size + 13, 'Ours', { ...look, at: 'middle' })])
   }
   const chart = c => {
     const { map, on } = c
@@ -202,12 +202,12 @@
         G.box(x, top - 26, w, 24, { fill: 'ink' }), G.text(x + 10, top - 14, `Aurora, ${page.day ?? 'first day'}`, { size: 14, weight: 600, tone: 'ground', mid: true }), G.text(end - 10, top - 14, 'cr', { size: 14, weight: 600, tone: 'ground', at: 'end', mid: true }),
         rows.map(([k], i) => i > 0 && (k === page.end ? G.rule(x, level(i) - row / 2 - 2, end, level(i) - row / 2 - 2, { tone: 'ink', size: 2 }) : G.rule(x, level(i) - row / 2, end, level(i) - row / 2))),
         rows.map(([k, text], i) => {
-          const t = ease((print - 0.34 - i * 0.06) / 0.42), wide = span(k, f[k], size)
+          const t = ease((print - 0.34 - i * 0.06) / 0.42), wide = span(k, f[k], size), quiet = Boolean(look && look !== k)
           return tied(k, h`<g class="row">${[
             G.box(x, level(i) - row / 2, w, row, { fill: 'transparent' }),
-            G.text(x, level(i), written(text, n, f), { size: 16, weight: k === page.end ? 800 : 500, mid: true, fade: t, room: w - wide - 8 }),
-            t > 0 && token(k, f[k], G.mix(from[k], [end - wide / 2, level(i)], t), size),
-          ]}</g>`, null, { label: called(k, n, f), fade: look && look !== k ? 0.2 : null })
+            G.text(x, level(i), written(text, n, f), { size: 16, weight: k === page.end ? 800 : 500, tone: quiet ? 'soft' : 'ink', mid: true, fade: t, room: w - wide - 8 }),
+            t > 0 && token(k, f[k], G.mix(from[k], [end - wide / 2, level(i)], t), size, null, quiet),
+          ]}</g>`, null, { label: called(k, n, f), on: look === k })
         }),
       ],
     }
@@ -225,8 +225,8 @@
       G.box(x + 1.5, y + 1.5, wide - 3, deep - 11, { r: 6, fill: 'transparent', line: chosen ? 'ink' : null, size: 3 }),
       small(map, k => Number(look ? here && k !== 'cash' && follows(k, look) : reads(i, k)), slim),
       here && badge(map, look, f[look], slim ? y + 28 : null),
-      G.text(x + 9, y + deep - 19, [title, short], { size: v.wide ? 15 : 14, weight: chosen ? 800 : 600, tone: chosen ? 'ink' : 'soft', room: wide - 14 }),
-    ], { tap: `view:${i}`, label: title })
+      G.text(x + (v.w < 300 ? 5 : 9), y + deep - 19, [title, short], { size: v.wide ? 15 : v.w < 300 ? 13 : 14, weight: chosen ? 800 : 600, tone: chosen ? 'ink' : 'soft', room: wide - (v.w < 300 ? 7 : 14) }),
+    ], { tap: `view:${i}`, on: chosen, label: title })
   })
 
   const printing = (set, ms) => [{ set: { ...set, print: 0 }, ms: 0 }, { set: { print: 1 }, ms, ease: t => t }]

@@ -17,6 +17,7 @@ globalThis.G ??= {}
   const plain = said => String(said).replace(/<[^>]+>/g, '')
   const shown = (c, now) => c.show ? c.show(now[c.key]) : now[c.key]
   const calm = () => still?.matches
+  const zoom = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16
 
   const stages = (change, now) => {
     const list = Array.isArray(change) ? change : 'set' in change ? [change] : [{ set: change }]
@@ -47,16 +48,16 @@ globalThis.G ??= {}
   }
 
   const controls = {
-    range: (c, now, id) => h`<label class="range"><span>${c.label}</span><output>${shown(c, now)}</output><input type="range" id="${id}-${c.key}" data-key="${c.key}" min="${c.min}" max="${c.max}" step="${c.step ?? 1}" value="${now[c.key]}" aria-valuetext="${shown(c, now)}"></label>`,
+    range: (c, now, id) => h`<label class="range" for="${id}-${c.key}"><span>${c.label}</span><output>${shown(c, now)}</output><input type="range" id="${id}-${c.key}" data-key="${c.key}" min="${c.min}" max="${c.max}" step="${c.step ?? 1}" value="${now[c.key]}" aria-label="${c.label}" aria-valuetext="${shown(c, now)}"></label>`,
     steps: (c, now) => {
       const here = Math.round(now[c.key]), last = c.names.length - 1
-      const arrow = (by, name, sign, off) => h`<button type="button" class="arrow" data-add="${c.key}:${by}:0:${last}" aria-label="${name}"${off && h` disabled`}>${sign}</button>`
+      const arrow = (by, name, sign, off) => h`<button type="button" class="arrow" data-add="${c.key}:${by}:0:${last}" aria-label="${name}"${off && h` aria-disabled="true"`}>${sign}</button>`
       return h`<div class="steps" role="group" aria-label="${c.label ?? 'Steps'}">${arrow(-1, 'Back', '\u2190', here <= 0)}<ol>${c.names.map((name, i) => h`<li><button type="button" data-pick="${c.key}:${i}"${i === here && h` aria-current="step"`}${i < here && h` data-past`}><i></i><span>${name}</span></button></li>`)}</ol>${arrow(1, 'Next', '\u2192', here >= last)}<strong aria-hidden="true">${c.names[here]}</strong></div>`
     },
-    choice: (c, now) => h`<div class="choice" role="radiogroup" aria-label="${c.label}">${c.label && !c.quiet && h`<span>${c.label}</span>`}<div>${c.options.map(([value, name]) => h`<button type="button" role="radio" aria-checked="${String(now[c.key] === value)}" data-pick="${c.key}:${value}">${name}</button>`)}</div></div>`,
+    choice: (c, now) => h`<div class="choice" role="group" aria-label="${c.label}">${c.label && !c.quiet && h`<span>${c.label}</span>`}<div>${c.options.map(([value, name]) => h`<button type="button" aria-pressed="${String(now[c.key] === value)}" data-pick="${c.key}:${value}">${name}</button>`)}</div></div>`,
     switch: (c, now) => h`<button type="button" class="switch" role="switch" aria-checked="${String(!!now[c.key])}" data-flip="${c.key}"><i></i><span>${c.label}</span></button>`,
-    count: (c, now) => h`<div class="count" role="group" aria-label="${c.label}"><span>${c.label}</span><button type="button" data-add="${c.key}:-1:${c.min}:${c.max}" aria-label="Fewer"${now[c.key] <= c.min && h` disabled`}>${'\u2212'}</button><output>${shown(c, now)}</output><button type="button" data-add="${c.key}:1:${c.min}:${c.max}" aria-label="More"${now[c.key] >= c.max && h` disabled`}>+</button></div>`,
-    press: c => h`<button type="button" class="press" data-press="${c.name}"${c.off && h` disabled`}>${c.label}</button>`,
+    count: (c, now) => h`<div class="count" role="group" aria-label="${c.label}"><span>${c.label}</span><button type="button" data-add="${c.key}:-1:${c.min}:${c.max}" aria-label="Fewer"${now[c.key] <= c.min && h` aria-disabled="true"`}>${'\u2212'}</button><output>${shown(c, now)}</output><button type="button" data-add="${c.key}:1:${c.min}:${c.max}" aria-label="More"${now[c.key] >= c.max && h` aria-disabled="true"`}>+</button></div>`,
+    press: c => h`<button type="button" class="press" data-press="${c.name}"${c.off && h` aria-disabled="true"`}>${c.label}</button>`,
   }
 
   G.sign = ({ state, word, figure, note }) => h`<div class="sign" data-state="${state}">${G.loop(state, 34)}<div><strong>${word}</strong>${figure != null && h`<b>${figure}</b>`}</div>${note && h`<span>${note}</span>`}</div>`
@@ -65,18 +66,19 @@ globalThis.G ??= {}
 
   const rules = spec => (spec.rule ?? []).map(id => ({ id, ...G.rules?.[id] })).filter(rule => rule.html)
   const foot = spec => h`<div class="fig-foot">${rules(spec).map(rule => h`<details><summary>${/^\d/.test(rule.id) && `§${rule.id} `}${rule.title}</summary><div class="rule-text">${G.raw(rule.html)}</div></details>`)}${spec.table && h`<details><summary>Numbers</summary><div class="fig-table"></div></details>`}</div>`
-  const shell = spec => h`<div class="fig-body"><div class="fig-draw"><svg role="group" xmlns="http://www.w3.org/2000/svg" font-family="Overpass, system-ui, sans-serif"></svg></div><div class="fig-side"><div class="fig-sign"></div><p class="say" aria-live="polite"></p><div class="fig-controls"></div><div class="tries"></div></div></div>${foot(spec)}`
+  const shell = (spec, id) => h`<div class="fig-body"><div class="fig-draw"><svg role="group" aria-label="${spec.claim}" aria-describedby="say-${id}" xmlns="http://www.w3.org/2000/svg" font-family="Overpass, system-ui, sans-serif"></svg></div><div class="fig-side"><div class="fig-sign"></div><p class="say" id="say-${id}"></p><p class="heard" aria-live="polite"></p><div class="fig-controls"></div><div class="tries"></div></div></div>${foot(spec)}`
 
   G.mount = (el, id) => {
     const spec = G.figures[id]
     if (!spec) throw new Error(`No figure called ${id}`)
     el.classList.add('fig')
     el.dataset.layout = spec.layout ?? 'wide'
-    G.paint(el, shell(spec))
+    G.paint(el, shell(spec, id))
     const part = name => el.querySelector(`.${name}`)
     const svg = el.querySelector('svg')
+    const across = () => Math.floor((part('fig-draw')?.clientWidth ?? width * zoom()) / zoom())
     let now = { ...structuredClone(spec.state), ...G.states[id] }
-    let seen = now, told = now, stop = () => {}, width = 0
+    let seen = now, told = now, stop = () => {}, width = across(), used = false, quiet
 
     const view = () => ({ w: width, narrow: width < 560, wide: width >= 900, now: told, id })
 
@@ -84,19 +86,25 @@ globalThis.G ??= {}
       if (!width) return
       const { h: high, body } = spec.draw(seen, view())
       const tall = Math.ceil(high)
-      svg.setAttribute('width', width)
-      svg.setAttribute('height', tall)
+      svg.setAttribute('width', width * zoom())
+      svg.setAttribute('height', tall * zoom())
       svg.setAttribute('viewBox', `0 0 ${width} ${tall}`)
       G.paint(svg, h`${body}`)
     }
 
+    const hear = (said, sign) => {
+      clearTimeout(quiet)
+      if (!used) return
+      const line = [sign && [sign.word, sign.figure].filter(x => x != null).join(', '), plain(said)].filter(Boolean).join('. ')
+      quiet = setTimeout(() => { if (part('heard').textContent !== line) part('heard').textContent = line }, 500)
+    }
+
     const words = () => {
       const v = view()
-      const said = spec.say?.(told, v) ?? ''
-      svg.setAttribute('aria-label', plain(said))
+      const said = spec.say?.(told, v) ?? '', sign = spec.sign?.(told, v)
       G.paint(part('say'), h`${said}`)
-      const sign = spec.sign?.(told, v)
       G.paint(part('fig-sign'), sign ? G.sign(sign) : '')
+      hear(said, sign)
       const list = [typeof spec.controls === 'function' ? spec.controls(told, v) : spec.controls].flat().filter(Boolean)
       G.paint(part('fig-controls'), h`${list.map(c => controls[c.kind](c, told, id))}`)
       for (const input of el.querySelectorAll('input[data-key]')) if (Number(input.value) !== told[input.dataset.key]) input.value = told[input.dataset.key]
@@ -115,13 +123,14 @@ globalThis.G ??= {}
       },
     }
 
-    const go = change => {
+    const go = (change, pace) => {
       if (!change) return
+      used = pace == null
       const path = stages(change, now)
       now = path.at(-1).state
       G.states[id] = now
       stop()
-      stop = ride(path, seen, travel)
+      stop = ride(path, seen, { ...travel, pace })
     }
 
     const choose = (key, value) => go(spec.pick?.[key]?.(now, value, view()) ?? { [key]: value })
@@ -147,7 +156,7 @@ globalThis.G ??= {}
 
     el.addEventListener('click', event => {
       const target = event.target.closest('[data-try],[data-pick],[data-flip],[data-add],[data-press],[data-tap]')
-      if (!target || !el.contains(target)) return
+      if (!target || !el.contains(target) || target.getAttribute('aria-disabled') === 'true') return
       const act = Object.keys(acts).find(name => target.dataset[name] != null)
       acts[act](target.dataset[act])
     })
@@ -176,7 +185,7 @@ globalThis.G ??= {}
       }
       const drop = e => {
         for (const kind of ['pointermove', 'pointerup', 'pointercancel']) svg.removeEventListener(kind, kind === 'pointermove' ? drag : drop)
-        go(spec.drop?.[name]?.(now, { ...place(e), began }, arg, view()))
+        go(e.type === 'pointercancel' ? { set: began, ms: 0 } : spec.drop?.[name]?.(now, { ...place(e), began }, arg, view()))
       }
       svg.setPointerCapture(event.pointerId)
       svg.addEventListener('pointermove', drag)
@@ -184,10 +193,11 @@ globalThis.G ??= {}
       svg.addEventListener('pointercancel', drop)
     })
 
-    const arrows = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
+    const far = 1e6
+    const arrows = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], PageUp: [10, 0], PageDown: [-10, 0], Home: [-far, 0], End: [far, 0] }
     svg.addEventListener('keydown', event => {
       const target = event.target.closest('[data-grab],[data-tap]')
-      if (target?.dataset.grab && arrows[event.key]) {
+      if (target?.dataset.grab && arrows[event.key] && spec.nudge?.[split(target.dataset.grab)[0]]) {
         event.preventDefault()
         const [name, arg] = split(target.dataset.grab)
         const [dx, dy] = arrows[event.key]
@@ -200,24 +210,29 @@ globalThis.G ??= {}
     })
 
     new ResizeObserver(() => {
-      const next = Math.floor(part('fig-draw')?.clientWidth ?? width)
+      const next = across()
       if (next === width) return
       width = next
       draw()
       words()
     }).observe(part('fig-draw'))
 
-    if (spec.enter && globalThis.IntersectionObserver && !calm() && !G.states[id]) {
+    if (spec.enter && calm() && !G.states[id]) now = seen = told = stages(spec.enter(now, view()), now).at(-1).state
+    else if (spec.enter && globalThis.IntersectionObserver && !G.states[id]) {
       svg.style.visibility = 'hidden'
       const watch = new IntersectionObserver(([entry]) => {
         svg.style.visibility = ''
-        if (!entry.isIntersecting) return
+        const { intersectionRatio: part, intersectionRect: box, rootBounds: screen } = entry
+        if (part < 0.6 && box.height < screen.height * 0.6) return
         watch.disconnect()
-        if (!G.states[id]) go(spec.enter(now, view()))
-      }, { threshold: 0.6 })
+        if (G.states[id]) return
+        const change = spec.enter(now, view())
+        go(change, Math.max(1, G.sum(stages(change, now), stage => stage.ms) / 4800))
+      }, { threshold: G.range(21).map(i => i / 20) })
       watch.observe(part('fig-draw'))
     }
 
+    draw()
     words()
     return { go, redraw: () => { draw(); words() }, get now() { return now } }
   }

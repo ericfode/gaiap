@@ -101,7 +101,7 @@
     return G.group([
       G.box(x - reach / 2, top, reach, high, { fill: 'transparent' }),
       G.box(x - p.block / 2, top + 1, p.block, high - 2, { fill: tone, r: 4, line: moving(block) && 'ground' }),
-      G.text(x, top + high * 0.4, [words, amount(size, { sign: true }), amount(Math.abs(size))], { size: p.size, weight: 800, at: 'middle', mid: true, tone: 'ground', room: p.block - 2 }),
+      G.text(x, top + high * 0.4, [words, amount(size, { sign: true }), amount(Math.abs(size))], { size: p.size, weight: 800, at: 'middle', mid: true, tone: 'ground', room: p.block }),
       grip(x, top + high * 0.72),
     ], { grab: `block:${i}`, label: `${words} on ${days[Math.round(day)]}`, now: Math.round(day), low: 0, high: days.length - 1 })
   }

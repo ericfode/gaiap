@@ -171,7 +171,7 @@
       p.wide
         ? [G.text(p.name, y, line.name, { size: 19, weight: 700, tone, mid: true }), G.text(p.w, y, value, { size: 23, weight: 800, at: 'end', tone, mid: true })]
         : [G.text(p.name, y - 4, line.name, { size: p.size, weight: 700, tone }), G.text(p.name, y + (p.tight ? 15 : 18), value, { size: p.tight ? 17 : 20, weight: 800, tone })],
-    ], { tap: `line:${line.k}`, label: `${line.name} ${value ?? ''}`.trim() })
+    ], { tap: `line:${line.k}`, label: `${line.name}${value == null ? '' : `, ${value}`}`.trim() })
   }
   const heading = (p, l, { k, name, short }, i) => {
     const line = name.replace('\n', ' '), text = p.tight ? short : p.wide ? line : name, size = p.wide ? 15 : 14

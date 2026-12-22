@@ -264,7 +264,7 @@
         !p.tall && G.rule(...p.at(u, level), ...p.at(u + w + gap, level), { tone: 'ink', size: 2 }),
         pile(u, mine, 'These three', p.big), pile(u + w + gap, left, `The other ${others.length}`, p.text), piles.map(inside),
       ], { fade: seen, k: 'totals' }),
-      G.group(G.knob(...p.at(u + (p.tall ? w / 2 : w + gap / 2), level), { way: p.tall ? 'h' : 'v', r: 16, grab: 'got', label: 'How much of it works, percent', now: got, low: 10, high: 100 }), { fade: seen, k: 'handle' }),
+      G.group(G.knob(...p.at(u + (p.tall ? w / 2 : w + gap / 2), level), { way: p.tall ? 'h' : 'v', r: 16, grab: 'got', label: 'How much of it works', said: `${got} percent`, now: got, low: 10, high: 100 }), { fade: seen, k: 'handle' }),
     ]
   }
 

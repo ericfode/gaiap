@@ -77,26 +77,28 @@ globalThis.G ??= {}
       : [a, [ax, by - sy * c], [ax + sx * c, by], b]
   }
 
-  const hooks = ({ k, tap, grab, tip, label, now, low, high }) => G.bare ? k && h` data-k="${k}"` : [
+  const hooks = ({ k, tap, grab, tip, label, now, low, high, said, on, way }) => G.bare ? k && h` data-k="${k}"` : [
     k && h` data-k="${k}"`,
-    tap && h` data-tap="${tap}" role="button" tabindex="0"`,
-    grab && h` data-grab="${grab}" role="slider" tabindex="0"${now != null && h` aria-valuenow="${now}" aria-valuemin="${low}" aria-valuemax="${high}"`}`,
+    tap && h` data-tap="${tap}" role="button" tabindex="0"${on != null && h` aria-pressed="${String(!!on)}"`}`,
+    grab && h` data-grab="${grab}"${!tap && h` role="slider" tabindex="0"${now != null && h` aria-valuenow="${now}" aria-valuemin="${low}" aria-valuemax="${high}"${said && h` aria-valuetext="${said}"`}`}`}${way && h` data-way="${way}"${way === 'v' && !tap && h` aria-orientation="vertical"`}`}`,
     tip && h` data-tip="${tip}"${!tap && !grab && h` tabindex="0"`}`,
     (label || tip) && h` aria-label="${label || tip}"`,
   ]
   G.hooks = hooks
 
-  G.group = (body, o = {}) => h`<g${hooks(o)}${o.x != null && h` transform="translate(${o.x} ${o.y ?? 0})"`}${o.fade != null && h` opacity="${o.fade}"`}>${body}</g>`
+  const gone = fade => fade != null && fade <= 0
+
+  G.group = (body, o = {}) => gone(o.fade) ? null : h`<g${hooks(o)}${o.x != null && h` transform="translate(${o.x} ${o.y ?? 0})"`}${o.fade != null && h` opacity="${o.fade}"`}>${body}</g>`
 
   const longest = (text, size, weight) => Math.max(...String(text).split('\n').map(line => G.width(line, size, weight)))
   G.fit = (variants, room, size = 15, weight = 500) => [variants].flat().find(text => text != null && longest(text, size, weight) <= room)
 
   G.text = (x, y, text, { size = 15, weight = 500, at = 'start', tone = 'ink', mid = false, wrap = 0, lead = 1.25, room = Infinity, fade, halo, k, mono } = {}) => {
     const chosen = G.bare ? null : Array.isArray(text) || room < Infinity ? G.fit(text, room, size, weight) : text
-    if (chosen == null) return null
+    if (chosen == null || gone(fade)) return null
     const lines = wrap ? G.wrap(chosen, wrap, size, weight) : String(chosen).split('\n')
     const top = y + (mid ? size * 0.35 - (lines.length - 1) * size * lead / 2 : 0)
-    return h`<text${k && h` data-k="${k}"`} x="${x}" y="${top}" font-size="${size}" font-weight="${weight}"${at !== 'start' && h` text-anchor="${at}"`} fill="${G.ink(tone)}"${fade != null && h` opacity="${fade}"`}${mono && h` font-family="Overpass Mono, ui-monospace, monospace"`}${halo && h` data-halo stroke="${G.ink(halo === true ? 'ground' : halo)}" stroke-width="5" stroke-linejoin="round" paint-order="stroke"`}>${
+    return h`<text aria-hidden="true"${k && h` data-k="${k}"`} x="${x}" y="${top}" font-size="${size}" font-weight="${weight}"${at !== 'start' && h` text-anchor="${at}"`} fill="${G.ink(tone)}"${fade != null && h` opacity="${fade}"`}${mono && h` font-family="Overpass Mono, ui-monospace, monospace"`}${halo && h` data-halo stroke="${G.ink(halo === true ? 'ground' : halo)}" stroke-width="5" stroke-linejoin="round" paint-order="stroke"`}>${
       lines.length === 1 ? lines[0] : lines.map((line, i) => h`<tspan x="${x}" y="${top + i * size * lead}">${line}</tspan>`)}</text>`
   }
 
@@ -164,14 +166,14 @@ globalThis.G ??= {}
     ]
   }
 
-  G.knob = (x, y, { r = 18, way = 'h', tone = 'ink', grab, label, now, low, high, k, fade } = {}) => {
+  G.knob = (x, y, { r = 18, way = 'h', tone = 'ink', grab, label, now, low, high, said, k, fade } = {}) => {
     if (G.bare) return null
     const a = r * 0.22, b = r * 0.28, turn = way === 'v' ? 90 : 0
     return G.group([
       G.dot(x, y, Math.max(24, r + 6), { fill: 'transparent' }),
       G.dot(x, y, r, { fill: 'ground', line: tone, size: 4 }),
       h`<g transform="translate(${x} ${y}) rotate(${turn})">${G.shape(`M${two(-a)} ${two(-b)}l${two(-b)} ${two(b)} ${two(b)} ${two(b)}M${two(a)} ${two(-b)}l${two(b)} ${two(b)} ${two(-b)} ${two(b)}`, { line: tone, size: 2.5 })}</g>`,
-    ], { grab, label, now, low, high, k, fade })
+    ], { grab, label, now, low, high, said, way, k, fade })
   }
 
   G.strip = (x, y, px, high, parts, { size = 15, weight = 700, gap = 2, pad = 12, least = 0 } = {}) => {

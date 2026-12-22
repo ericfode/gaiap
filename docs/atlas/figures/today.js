@@ -93,6 +93,7 @@
       G.rule(p.from, y, lerp(Math.min(p.w, p.X(Math.max(one.due, end)) + 8), p.X(T.dry), off), y, { tone: 'ink', size: 1.5 }),
       G.shape(bars(p, one, T.dry - one.done * one.hours, counted, lane), { fill: tone, fade: 1 - 0.7 * off }),
       off < 1 && G.shape(bars(p, one, from, next, lane), { fill: tone, fade: 0.38 * (1 - part(off, 0, 0.45)) }),
+      off < 1 && next.length > 0 && G.box(p.X(from), Math.min(y, y - high), next.length * one.hours * p.px, Math.abs(high), { fill: 'none', line: tone, size: 1.5, fade: 1 - part(off, 0, 0.45) }),
       p.tall && counted.length === one.done && at.swap < 0.3 && G.text(p.X(T.dry - one.done * one.hours / 2), y - high / 2, `${one.done} of ${one.all}`, { size: p.small, weight: 700, at: 'middle', mid: true, tone: 'ground', fade: 1 - part(at.swap, 0, 0.3) }),
       told > 0 && G.text(p.tall ? p.X(from) + 14 : p.X(end) + 12, y - high / 2, 'projected', { size: p.small, tone: p.tall ? 'ink' : 'soft', mid: true, fade: told }),
     ]
@@ -194,7 +195,7 @@
     const said = at.send > 0.5 ? sent : `Next tanker ${when(T.tanker)}`, half = G.width(said, size, 700) / 2
     return G.group([
       G.text(clamp(x, half, p.w - half), p.base + lerp(22, 32, at.send), said, { size, weight: 700, at: 'middle', fade: part(at.cause, 0.85, 1) * Math.abs(1 - 2 * at.send) }),
-      at.send === 1 && G.knob(x, p.base - 5, { r: 16, grab: 'fuel', label: 'Fuel arrives, hours from now', now: Math.round(s.fuel), low: T.fetched, high: T.tanker }),
+      at.send === 1 && G.knob(x, p.base - 5, { r: 16, grab: 'fuel', label: 'Fuel arrives', said: when(Math.round(s.fuel)), now: Math.round(s.fuel), low: T.fetched, high: T.tanker }),
     ], { k: 'arrival' })
   }
 

@@ -148,7 +148,7 @@
     ]
   }
   const source = craft => `${some(craft.makes, craft.gives)} from ${G.list([...needs(craft), cr(craft.fee)])}`
-  const about = craft => [source(craft), `One costs us ${cr(floor(craft))}`, `Cautious price ${cr(careful(craft.makes))}`, `Sells for ${cr(price(craft.makes))}`].join('\n')
+  const about = craft => [source(craft), `One costs us ${cr(floor(craft))}`, `Cautious price ${cr(careful(craft.makes))}`, `Sells for ${cr(price(craft.makes))}`].map(line => `${line}.`).join('\n')
   const field = (p, s) => {
     const fade = 1 - during(s.step, 1, 1.3), spot = seat => p.tall ? [10, seat.mid] : [seat.mid, p.base + 15]
     return fade > 0 && G.group([
@@ -225,7 +225,7 @@
     const middle = (from + wide + to) / 2, low = level(p, 0.42), end = to + wide + (bad.gives - 1) * 8
     const gone = { size: p.size, weight: 700, tone: 'short', mid: true }
     return G.group([
-      !p.tall && beside(0, bad.fee, `fee ${cr(bad.fee)}`), beside(bad.fee, asPaid, `we paid ${cr(asPaid - bad.fee)}`), beside(asPaid, asSold, `the ${input} had\nearned ${cr(asSold - asPaid)}`),
+      !p.tall && beside(0, bad.fee, `fee ${cr(bad.fee)}`), beside(bad.fee, asPaid, `we paid${p.w < 300 ? '\n' : ' '}${cr(asPaid - bad.fee)}`), beside(asPaid, asSold, `the ${input} had\nearned ${cr(asSold - asPaid)}`),
       label(from, load('the fee'), asSold), label(p.tall ? to : to + 4, some(bad.makes, bad.gives), sold),
       asSold > sold && (p.tall ? G.text(p.w, (to + end) / 2, 'gone', { ...gone, at: 'end' }) : G.text(end + 12, at((sold + asSold) / 2), 'gone', gone)),
       p.tall ? [G.icon('works', at(0) + 46, middle + 14, 30), G.arrow([[at(0) + 14, middle - 4], [at(0) + 14, middle + 32]], { size: 3.5, head: 11 })]
@@ -237,7 +237,11 @@
     if (s.step < 2.4) return null
     const shown = Math.max(1, Math.round(during(s.step, 2.4, 2.92) * batches)), { from, pitch } = p.block, gap = pitch > 2 ? 1 : 0.5
     const bars = (low, up) => up > low ? range(shown).map(i => cut(rect(p, from + i * pitch, pitch, low, up, p.open.unit), p.tall ? 0 : gap, p.tall ? gap : 0)).join('') : ''
-    return bands(bad.fee / sold, batchAt(s.price) / sold, 1).map(([fill, low, up]) => G.shape(bars(low, up), { fill, fade: pale[fill], k: `pile-${fill}` }))
+    const dear = batchAt(s.price) / sold, goods = rect(p, from, shown * pitch, bad.fee / sold, Math.min(dear, 1), p.open.unit)
+    return [
+      bands(bad.fee / sold, dear, 1).map(([fill, low, up]) => G.shape(bars(low, up), { fill, fade: pale[fill], k: `pile-${fill}` })),
+      G.box(...goods, { fill: 'none', line: 'goods-edge', size: 1.5 }),
+    ]
   }
 
   const choice = (p, s) => {
@@ -254,7 +258,7 @@
     return G.group([
       offer('Make', batches * batchAt(s.price), dear), offer('Buy', buying, !dear),
       G.rule(...spot(least), ...spot(most), { tone: 'rule', size: 4, cap: 'round' }),
-      G.knob(x, y, { r: 16, way: p.tall ? 'h' : 'v', grab: 'price', label: `Price of one ${one(hinge)}`, now: two(s.price / 100), low: least / 100, high: most / 100 }),
+      G.knob(x, y, { r: 16, way: p.tall ? 'h' : 'v', grab: 'price', label: `Price of one ${one(hinge)}`, said: cr(s.price), now: two(s.price / 100), low: least / 100, high: most / 100 }),
       p.tall ? [G.text(0, y, `${name} ${cr(s.price)}`, { size: 16, weight: 700, mid: true }), G.text(p.line, y + 34, turns, { size: 14, at: 'middle', tone: 'soft' })] : [
         G.text(x + 26, y - 4, name, { size: p.size - 2, weight: 600 }), G.text(x + 26, y + 15, cr(s.price), { size: p.size, weight: 800 }),
         G.text(x + 26, p.line, turns, { size: p.size - 2, tone: 'soft', mid: true, fade: during(Math.abs(y - p.line), 26, 36) }),

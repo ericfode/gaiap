@@ -203,7 +203,7 @@
     ] : [
       G.box(from, p.zero - high, to - from - 1, high - low - 1, { fill: 'none', line: 'goods-edge', size: 2.5, dash: '6 5' }),
       G.arrow([[from + (to - from) * 0.35, p.zero - high], [from + (to - from) * 0.35, p.zero - high - 34], [mid, p.zero - high - 34], [mid, p.zero - top - 52]], { tone: 'goods-edge', size: 3 }),
-      G.text(mid - 4, p.zero - high - 44, [`${units}, worth ${cr(water)}`, units], { size: v.wide ? 17 : 15, weight: 700, room: v.w * 0.42 }),
+      G.text(mid - 4, p.zero - high - 44, [`${units}, worth ${cr(water)}`, units], { size: v.wide ? 17 : 15, weight: 700, room: Math.min(v.w * 0.42, v.w - G.width(`${num(week / 100, { sign: true })}\u00a0cr`, p.big, 800) - 12 - mid) }),
     ], { fade: t, k: 'water' })
   }
 

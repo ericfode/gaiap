@@ -29,7 +29,7 @@
   const button = (act, name, body) => h`<button type="button" data-act="${act}" aria-label="${name}">${body}</button>`
   const desk = h`<div class="desk" hidden>${button('run', 'Pause', icons.stand)}<div class="way"><input type="range" min="0" max="${length}" step="0.01" value="0" aria-label="Time in the film">${stops.map(([from]) => h`<i style="--at:${from / length}"></i>`)}</div><p class="now"></p>${button('words', 'Hide the words', icons.words)}${button('sound', 'Sound off', icons.loud)}${button('full', 'Whole screen', icons.full)}</div>`
 
-  G.filmBox = h`<section class="film"><div class="screen"><video id="film" poster="film/poster.jpg" preload="none" playsinline><source src="film/film.mp4" type="video/mp4"></video><p class="hint">Drag to look around</p></div><p class="said" aria-hidden="true"></p>${desk}<button type="button" class="play" data-act="start"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="6"/><path d="M19 14.500 35 24 19 33.500Z" fill="currentColor"/></svg><strong>Where did every credit go, and where to next?</strong><span>A film in ${clock(length)}, with sound</span></button></section>`
+  G.filmBox = h`<section class="film"><div class="screen"><video id="film" poster="film/poster.jpg" preload="none" playsinline><source src="film/film.mp4" type="video/mp4"></video><p class="hint" aria-hidden="true">Drag to look around</p></div><p class="said" aria-hidden="true"></p>${desk}<button type="button" class="play" data-act="start"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="6"/><path d="M19 14.500 35 24 19 33.500Z" fill="currentColor"/></svg><strong>Where did every credit go, and where to next?</strong><span>A film in ${clock(length)}, with sound</span></button></section><details class="spoken"><summary>Read what the film says</summary><p>${cues.map(([, , text]) => text.replace(/\n/g, ' ')).join(' ')}</p></details>`
 
   const harder = [36.5, 81.5, 104.9, 43, 49.2]
   const enough = 12
@@ -109,11 +109,11 @@
       idle = setTimeout(() => !video.paused && !held && delete box.dataset.awake, 2600)
     }
 
-    const tell = () => {
-      const t = video.currentTime, [, name] = stopAt(t)
+    const tell = settled => {
+      const t = video.currentTime, [, name] = stopAt(t), text = `${clock(t)}, ${name}`
       range.value = t
       range.style.setProperty('--done', t / length)
-      range.setAttribute('aria-valuetext', `${clock(t)}, ${name}`)
+      if ((settled || range !== document.activeElement) && range.getAttribute('aria-valuetext') !== text) range.setAttribute('aria-valuetext', text)
       now.innerHTML = String(h`<b>${clock(t)}</b><span>${name}</span>`)
     }
 
@@ -157,7 +157,7 @@
     }
     const still = () => {
       at = video.currentTime
-      tell()
+      tell(true)
       if (live && video.paused) paint(8)
     }
 
@@ -183,7 +183,7 @@
         box.dataset.on = ''
         video.play()
         act('run').focus({ preventScroll: true })
-        box.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+        box.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
         wake()
         brighten()
       },
@@ -262,11 +262,13 @@
       still()
     })
     video.addEventListener('seeked', still)
+    box.addEventListener('fullscreenchange', () => label('full', document.fullscreenElement === box ? 'Leave the whole screen' : 'Whole screen'))
     video.addEventListener('ended', () => {
+      const inside = box.contains(document.activeElement)
       delete box.dataset.on
       table.hidden = true
       start.hidden = false
-      start.focus({ preventScroll: true })
+      if (inside) start.focus({ preventScroll: true })
       lean = [0, 0]
       jump(0)
       if (document.fullscreenElement === box) document.exitFullscreen()
