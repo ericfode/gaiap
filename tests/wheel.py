@@ -14,6 +14,7 @@ PROGRAM = Path(sys.argv.pop(1)).resolve()
 PLATES, DOCUMENT = (Path(__file__).resolve().parents[1] / path for path in ("examples/plates", "docs/wheel.md"))
 HOUR, ROUNDS = 3_600_000, int(sys.argv.pop(1)) if sys.argv[1:] and sys.argv[1].isdigit() else 60
 
+books = lambda case, **more: (case.events, case.policy(**more))
 inside = lambda *path: lambda turn: value(turn, path)
 leak = lambda name: lambda turn: next(row["amount"] for row in turn["leaks"] if row["leak"] == name)
 LISTS, LEAKS = ("received", "paid", "stock", "lost", "once", "outside"), ("losses", "fees", "tolls", "tax", "idle")
@@ -63,10 +64,7 @@ class Wheel(unittest.TestCase):
     def setUpClass(cls):
         cls.home = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.home.cleanup)
-        cls.pages = {"weeks": cls.page("weeks", *weeks())}
-        for name, build in CASES.items():
-            case = build()
-            cls.pages[name] = cls.page(name, case.events, case.policy())
+        cls.pages = {"weeks": cls.page("weeks", *weeks())} | {name: cls.page(name, *books(build())) for name, build in CASES.items()}
 
     @classmethod
     def page(cls, name, events, policy):
@@ -109,22 +107,21 @@ class Wheel(unittest.TestCase):
         self.assertEqual([self.pages[name]["turns"][turn]["holdsBack"] for name, turn in (("weeks", 1), ("made", 0))], [HOLDS["dearer"], HOLDS["job"]])
         for name, (case, more) in held().items():
             with self.subTest(case=name):
-                self.assertEqual(self.page("held", case.events, case.policy(**more))["turns"][0]["holdsBack"], HOLDS[name])
+                self.assertEqual(self.page("held", *books(case, **more))["turns"][0]["holdsBack"], HOLDS[name])
 
     def test_turns_of_any_length_add_up(self):
         for name in ("early", "yard", "across", "replaced", "own-fuel", "leaks"):
             case = CASES[name]()
             for hours in (1, 11, 24, 100, 333):
                 with self.subTest(case=name, hours=hours):
-                    page = self.page("cut", case.events, case.policy(turnMs=str(hours * HOUR)))
+                    page = self.page("cut", *books(case, turnMs=str(hours * HOUR)))
                     first = min(int(event["effectiveMs"]) for event in case.events)
                     self.assertEqual(len(page["turns"]), min(60, max(1, (case.end - first) // (hours * HOUR))))
                     self.assertEqual({int(turn["toMs"]) - int(turn["fromMs"]) for turn in page["turns"]}, {hours * HOUR})
                     self.adds_up(page)
                     if hours > 168 and len(self.pages[name]["turns"]) == 1:
                         self.assertEqual(*[[read(turn) for read in COLUMNS.values()] for turn in (page["turns"][0], self.pages[name]["turns"][0])])
-        case = CASES["planned"]()
-        self.assertEqual(self.page("cut", case.events, case.policy(turnMs=str(WEEK // 2)))["turns"][2]["forecast"], "40000")
+        self.assertEqual(self.page("cut", *books(CASES["planned"](), turnMs=str(WEEK // 2)))["turns"][2]["forecast"], "40000")
 
     def test_a_policy_of_today_gives_the_same_turns(self):
         page = lambda week: self.page("today", weeks()[0], json.loads((PLATES / f"week-{week}.policy.json").read_text()))
@@ -137,14 +134,14 @@ class Wheel(unittest.TestCase):
         verdicts = set()
         for seed in range(ROUNDS):
             story = Story(seed)
-            page = self.page("random", story.events, story.policy())
+            page = self.page("random", *books(story))
             self.adds_up(page)
             for number, (turn, told) in enumerate(zip(page["turns"], story.told(), strict=True), 1):
                 verdicts.add(told["verdict"])
                 for column in COLUMNS.keys() & told.keys():
                     with self.subTest(seed=seed, turn=number, column=column):
                         self.assertEqual(COLUMNS[column](turn), None if told[column] is None else str(told[column]))
-        self.assertEqual(len(verdicts), 7)
+        self.assertTrue(ROUNDS < 60 or len(verdicts) == 7, verdicts)
 
     def test_the_same_books_give_the_same_bytes_and_other_words_an_error(self):
         folder = Path(self.home.name) / "weeks"

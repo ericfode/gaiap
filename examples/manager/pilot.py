@@ -35,17 +35,31 @@ def events():
     return out
 
 
-def policy():
+def spot(item, place, units):
+    return {"item": item, "place": place, "units": str(units)}
+
+
+def quote(item, side, place, price, depth):
+    return {"item": item, "place": place, "side": side, "price": str(price * CR), "depth": str(depth), "atMs": str(START + WEEK)}
+
+
+def way(name, gives, *needs, fees=0, ship=None, hours=0, most=None):
+    return {"id": name, "gives": spot(*gives), "needs": [spot(*need) for need in needs], "fees": str(fees * CR), "ship": ship, "hoursMs": str(hours * HOUR), "most": most and str(most)}
+
+
+def purpose(name, title, aim="earn", goals=(), **words):
+    return {"id": name, "parent": None, "title": title, "level": "standing", "aim": aim, "goals": [{"metric": metric, "amount": str(amount)} for metric, amount in goals], "revisions": [], **words}
+
+
+def policy(**words):
     end = str(START + WEEK)
-    spot = lambda item, place, units: {"item": item, "place": place, "units": str(units)}
-    quotes = [("fuel", "ask", "foundry", 5, 1000), ("plate", "ask", "foundry", 6, 200), ("ore", "sold", "foundry", 2, 600), ("plate", "bid", "aurora", 12, 60)]
     return {
         "format": "gaiap-policy/1", "entity": "pilot-1", "period": {"fromMs": str(START), "toMs": end, "knownByMs": end}, "pools": "place", "materiality": "1000", "turnMs": str(WEEK),
-        "purposes": [{"id": "mine", "parent": None, "title": "Mine ore", "level": "standing", "aim": "earn", "goals": [], "revisions": []}],
+        "purposes": [purpose("mine", "Mine ore")],
         "places": [{"id": name, "parent": None, "kind": kind} for name, kind in (("aurora", "station"), ("foundry", "refinery"), ("treasury", "account"))],
         "parties": [{"id": "pilot-1", "kind": "member"}, {"id": "yard", "kind": "autonomous"}], "uses": [],
-        "quotes": [{"item": item, "place": place, "side": side, "price": str(price * CR), "depth": str(depth), "atMs": end} for item, side, place, price, depth in quotes],
-        "ways": [{"id": "carry-plates", "gives": spot("plate", "aurora", 30), "needs": [spot("plate", "foundry", 30), spot("fuel", "foundry", 16)], "fees": "0", "ship": "hauler", "hoursMs": str(TIME * HOUR), "most": None}]}
+        "quotes": [quote("fuel", "ask", "foundry", 5, 1000), quote("plate", "ask", "foundry", 6, 200), quote("ore", "sold", "foundry", 2, 600), quote("plate", "bid", "aurora", 12, 60)],
+        "ways": [way("carry-plates", ("plate", "aurora", 30), ("plate", "foundry", 30), ("fuel", "foundry", 16), ship="hauler", hours=TIME)], **words}
 
 
 def files():

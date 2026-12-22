@@ -66,7 +66,7 @@ pub struct Books {
     pub wait: Wait,
     pub steps: Vec<Step>,
     pub saved: Vec<(Sym, Option<Lot>)>,
-    pub asked: BTreeMap<Sym, BTreeSet<Sym>>,
+    pub asked: BTreeSet<Sym>,
     sums: Vec<i128>,
     lots: BTreeMap<Sym, Lot>,
     cells: BTreeMap<Sym, Vec<u32>>,
@@ -77,7 +77,7 @@ impl Books {
     pub fn new(mut j: Journal, group: BTreeSet<Sym>) -> Books {
         let cr = j.names.intern("cr");
         Books { j, cr, group, at: NOWHERE, now: 0, basis: Basis::Observed, strict: true, wait: Wait::Other, steps: Vec::new(), saved: Vec::new(),
-            asked: BTreeMap::new(), sums: Vec::new(), lots: BTreeMap::new(), cells: BTreeMap::new(), shelves: BTreeMap::new() }
+            asked: BTreeSet::new(), sums: Vec::new(), lots: BTreeMap::new(), cells: BTreeMap::new(), shelves: BTreeMap::new() }
     }
 
     pub fn start(&mut self, at: Dims, now: u64, basis: Basis, strict: bool) {
@@ -95,6 +95,7 @@ impl Books {
         }
         for (id, old) in saved.iter().rev() {
             match old { Some(lot) => self.lots.insert(*id, *lot), None => self.lots.remove(id) };
+            self.ask(*id);
         }
     }
 
@@ -156,7 +157,15 @@ impl Books {
 
     pub fn lot(&self, id: Sym) -> Option<Lot> { self.lots.get(&id).copied() }
 
-    pub fn put(&mut self, id: Sym, lot: Lot) { self.saved.push((id, self.lots.insert(id, lot))); }
+    pub fn put(&mut self, id: Sym, lot: Lot) {
+        self.saved.push((id, self.lots.insert(id, lot)));
+        self.ask(id);
+    }
+
+    fn ask(&mut self, id: Sym) {
+        let waits = self.lot(id).is_some_and(|lot| lot.open && lot.shell == UNRESOLVED);
+        if waits { self.asked.insert(id); } else { self.asked.remove(&id); }
+    }
 
     pub fn live(&mut self, id: Sym) -> R<Lot> {
         self.wait = Wait::Lot(id);

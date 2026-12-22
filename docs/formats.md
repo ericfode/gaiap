@@ -95,7 +95,7 @@ Everything below may be left out.
 | Field | Meaning |
 |---|---|
 | `purposes.plan` | `[{"measure":"result","amount":"90000"}]`: what you expect of this job in the period. `result`, `received`, `spent`, `hours`, `units:<item>`, `metric:<name>` |
-| `ways` | `[{"id":"mine-ore","gives":{"item":"ore","place":"foundry","units":"20"},"needs":[{"item":"fuel","place":"quarry","units":"4"}],"fees":"0","ship":"hauler","hoursMs":"14400000","most":null}]`: how you can get a good, one run each. A trip that carries is a way too: it needs the good in one place and gives it in another. `most`: units per turn |
+| `ways` | `[{"id":"mine-ore","gives":{"item":"ore","place":"foundry","units":"20"},"needs":[{"item":"fuel","place":"quarry","units":"4"}],"fees":"0","ship":"hauler","hoursMs":"14400000","most":null}]`: how you can get a good, one run each. A trip that carries is a way too: it needs the good in one place and gives it in another. `needs` and `fees` are always there, even `[]` and `"0"`. `most`: units per turn |
 | `keep` | `[{"item":"water","place":"aurora","units":"10"}]`: the stock to be ready with. Without it, the opening stock |
 | `reserve` | The free credits you want to keep |
 | `turnMs` | The length of one turn of the wheel. Without it, the period |
@@ -141,7 +141,7 @@ The parts always stand in the same order, and none is ever missing:
 
 | In a list | |
 |---|---|
-| Too long for `--rows` | The heaviest rows stay in their order. The last row is `{"merged":"12"}` with the sums of the rest. Only `trial` is always whole |
+| Too long for `--rows` | The heaviest rows stay in their order. The last row is `{"merged":"12"}` with the sums of the rest. Lines of the books, `trial`, `notes` and `checks` are never cut, only their `detail` |
 | `prior` | `{"then":"0","now":"2500"}`, or `null` if the policy names no prior period |
 | A name such as `place` or `party` | Is left out where it does not apply |
 
@@ -171,7 +171,7 @@ This is a part of week 1 of the [four weeks of plates](../examples/plates/README
 ```json
 {"format":"gaiap-flows/1","entity":"lantern","source":"books","epoch":"s1",
  "period":{"fromMs":"1793577600000","toMs":"1794182400000","knownByMs":"1794182400000"},"entries":"16","undated":[],
- "gaps":{"creditsFound":"0","creditsMissing":"0","goodsFound":"0","goodsMissing":"0"},
+ "gaps":{"creditsFound":"0","creditsMissing":"0","goodsFound":"0","goodsMissing":"0","olderExplained":"0"},
  "went":{"rows":[
   {"unit":"cr","from":"credits","to":"stock","what":"fuel","job":"bring-ore","amount":"20000","count":"1","entries":["ore-1-1-fuel"]},
   {"unit":"cr","from":"sales","to":"credits","what":"plate","job":"sell-plates","amount":"120000","count":"1","entries":["sale-1-2-paid"]},
@@ -182,7 +182,7 @@ This is a part of week 1 of the [four weeks of plates](../examples/plates/README
    "costs":[{"name":"cost-of-sales","what":"plate","amount":"50000","count":"1","entries":["sale-1-2-paid"]}],"lost":[],
    "result":"70000","found":"0","missing":"0","stock":"0","work":"0","equipment":"0","got":[{"how":"bought","item":"fuel","units":"40","unpriced":"0"}],
    "sold":[{"item":"plate","units":"100","unpriced":"0","cost":"50000","received":"120000"}],
-   "reached":[{"metric":"plates-sold","achieved":null,"claimed":"0","goal":"100"}],"pilots":"1"}],
+   "reached":[{"metric":"plates-sold","achieved":null,"goal":"100"}],"pilots":"1"}],
  "handed":{"rows":[{"from":"smelt","to":"sell-plates","item":"plate","place":"foundry","units":"100","unpriced":"0","cost":"30000","count":"1","entries":["sale-1-2-start"]}],"rest":null},
  "lots":{"rows":[
   {"id":"sale-1-2","kind":"run","job":"sell-plates","ship":"ship:hauler-2","begunMs":"1793833200000","endedMs":"1793977200000","route":["foundry","aurora"],
@@ -232,7 +232,7 @@ What `--trace`, `--origin` or `--end` print: the way of one amount. The same wee
  "trust":{"status":"sound","share":"0","limit":"100","gaps":"0","moved":"240000"},
  "result":{"status":"sound","result":"70000","repeats":"70000","once":"0","before":null,"credits":{"start":"200000","received":"120000","paid":"120000","unexplained":"0","end":"200000","setAside":"0","reserve":"200000","free":"0"}},
  "went":{"credits":{"in":{"rows":[{"source":"sales","item":"plate","job":"sell-plates","amount":"120000","count":"1"}],"rest":null}}},
- "jobs":{"status":"sound","usual":[{"kind":"hauler","ships":"2","hoursMs":"288000000","ofMs":"1238400000","result":"60000","perHour":"750"}],
+ "jobs":{"status":"sound","usual":{"rows":[{"kind":"hauler","ships":"2","hoursMs":"288000000","ofMs":"1238400000","result":"60000","perHour":"750"}],"rest":null},
   "rows":[{"id":"sell-plates","received":"120000","spent":"20000","lost":"0","gave":{"rows":[],"rest":null},"kept":"0","books":"70000","result":"40000","perHour":"1000","usual":"750","above":"10000","verdict":"earns","reason":"above-usual",
     "took":{"rows":[{"from":"smelt","item":"plate","place":"foundry","units":"100","cost":"30000","price":"60000","source":"outside"}],"rest":null}}],"rest":null},
  "crafts":{"adds":"14000","saves":"30000"},
@@ -262,11 +262,11 @@ What `--trace`, `--origin` or `--end` print: the way of one amount. The same wee
 | `once` `outside` | What does not repeat, and money from owners and lenders less what went back to lenders. Same shape |
 | `putIn` | `amount` = `own` + `saved` + `pushed`. `unpaid`: what was put in so far and no surplus has paid for yet. `ready`: all that was ever put into what came into use in this turn. Each of the `rows` has `lot`, `item`, `atMs`, `price`, the part that lay on a `shelf` before, the part that only `replaces` something, the rest as `amount`, and whether it `works` in the next turn |
 | `paidOut` | To the owners |
-| `kept` | `amount` = `credits` + `claims` + `debts` + `goods` + `toPutBack`, each as a change. Debts that grow and stock that has to be put back count below zero |
+| `kept` | `amount` = `credits` + `claims` + `debts` + `goods` + `toPutBack`, each as a change. Credits in orders are still ours. Debts that grow and stock that has to be put back count below zero |
 | `hoursMs` | Ship hours at work |
 | `more` | Against the turn before: `amount` = `hours` + `use` + `prices`. `spared` is the part of `use` that comes from a loss that did not come again or from a promised service that was not given. `growth` = `amount` − `prices` − `spared`. `null` in the first turn |
 | `payback` `forecast` | Turns until what came into use in the turn before has paid for itself, in parts of 10,000 (`14000` is 1.4 turns): `ready` of the turn before ÷ `growth`, and the same with what the plan of its purpose expected. `null` if less than half of it was seen at work, or without growth |
-| `holdsBack` | `by` is `ships` `buyers` `goods` `credits` or `places`, with `item`, `place`, `units`, the price of `each`, what one more `gets`, the `way` that gives it (of the policy, or the last trip or job of our own), the kind of `ship` it needs and how many of them stood `idle`. `null` without fresh quotes |
+| `holdsBack` | `by` is `ships` `buyers` `goods` `credits` or `places`, with `item`, `place`, `units` (of a bid only what does not lie there already), the price of `each` and its `side` (an open `bid`, `ask` if we paid it, `sold` if we got it), what one more `gets`, the `way` that gives it (of the policy, or the last trip or job of our own), the kind of `ship` it needs and how many of them stood `idle`. `null` without fresh quotes |
 | `leaks` `idle` | `losses` `fees` `tolls` `tax` `gaps` `idle`, each with its amount. Then the additions that stand idle |
 | `trust` | `books` are `sound` or `unsure`, `gaps`, `share` and `limit` in parts of 10,000 |
 
@@ -275,7 +275,7 @@ What `--trace`, `--origin` or `--end` print: the way of one amount. The same wee
 | Beside the turns | Holds |
 |---|---|
 | `loops` | Goods we make and use ourselves in the last turn, the weakest first: `made`, `used`, `ratio` = made ÷ used in parts of 10,000, the ratio `before`, units `bought` at the price of `each`, and `back`: units that one unit of it brings back, in parts of 10,000 |
-| `target` | `title`, `price`, `saved` above the reserve and after the `refill` of `policy.keep`, `missing`, `turnsLeft` at the speed of the last turn in parts of 10,000. A `projection` |
+| `target` | `title`, `price`, `saved`: credits that no order holds, above the reserve and after the `refill` of `policy.keep`, below zero while they do not cover both, `missing` = `price` − `saved`, `turnsLeft` at the speed of the last turn in parts of 10,000. A `projection` |
 | `lots` | Each ship, module or station added: `lot`, `item`, since when it is in use (`atMs`, `null` while it is built), `price`, `replaces`, its hours at work (`hoursMs`), and what all turns since then left `more` than the turn in which it came into use. `more` is `null` in the last turn, and for a ship that only replaces a lost one |
 
 ## gaiap-verdict/1
@@ -315,8 +315,11 @@ What `gaiap value JOURNAL.ndjson POLICY.json hauler=750` prints. [Value](value.m
     {"source":"carry-plates","item":"plate","place":"aurora","units":"1","amount":"0","ship":"hauler","hoursMs":"1440000"}]},
   "brings":{"amount":"1200","short":"0","steps":[{"source":"bid","units":"1","each":"1200","amount":"1200"}],"chain":[]}}],
  "crafts":[{"recipe":"plate-from-ore","item":"plate","place":"foundry","job":"smelt","count":"1","units":"100",
-  "parts":[{"item":"ore","place":"foundry","units":"200","brings":"32000"}],
-  "fees":"10000","cost":"30000","brings":"56000","adds":"14000","raises":"13333","saves":"30000","loses":false}],
+  "parts":[{"item":"ore","place":"foundry","units":"200","brings":"32000","best":"32000"}],
+  "fees":"10000","cost":"30000","brings":"56000","adds":"14000","raises":"13333","saves":"30000","loses":false,
+  "best":{"adds":"58000","amount":"100000","short":"0","sales":[{"source":"bid","place":"aurora","units":"100","amount":"120000"}],
+   "chain":[{"source":"ask","item":"fuel","place":"foundry","units":"40","amount":"20000","ship":null,"hoursMs":"0"},
+    {"source":"carry-plates","item":"plate","place":"aurora","units":"100","amount":"0","ship":"hauler","hoursMs":"144000000"}]}}],
  "openings":[{"item":"plate","place":"aurora","price":"1200","left":"100","units":"100","first":"70000","hoursMs":{"hauler":"144000000"},
   "gain":"50000","each":"500","perHour":"1250","above":"20000","ends":"bid"}]}
 ```
@@ -324,11 +327,12 @@ What `gaiap value JOURNAL.ndjson POLICY.json hauler=750` prints. [Value](value.m
 | Field | Meaning |
 |---|---|
 | `usual` | What a ship hour usually earns, by kind of ship, as you gave it |
-| `prices` | One unit of each good and place that a quote or a way names, by `item` and `place`. `gets`, `full` and `brings`, and `outside` when you ask for units |
+| `prices` | One unit of each good and place that a quote or a way names, by `item` and `place`. `gets`, `full` and `brings`, and `outside` and `best` when you ask for units |
 | `amount` | For all units but the `short` ones. `null` if nobody can give any |
 | `steps` | Where the units come from: `ask`, a way, or in `brings` `bid`, `sold` and `gets`. They add up to the units and to the amount |
 | `chain` | All that is bought and done for it. `units` are rounded up, `amount` holds credits only. In `full` the rest of the amount is the worth of the hours |
 | `crafts` | `count`: jobs. `raises`: what comes out ÷ what goes in, in parts of 10,000. `adds`, `raises` and `saves` are `null` if a price is missing |
+| `best` | `sales`: where the units go and what they bring there. `amount`: that, less the `chain` of the way. `adds`: the same sum as `adds` beside it, with the product and the parts at their best |
 | `openings` | `first`: credits before the bid pays. `hoursMs`: by kind of ship. `ends`: `bid`, `credits`, `most of WAY`, `ITEM at PLACE` or `price` |
 
 ## gaiap-ecdysis/1, one JSON object per line

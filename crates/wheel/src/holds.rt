@@ -9,6 +9,7 @@ use crate::views::{View, dated, fresh};
 #[derive(Default)]
 pub struct Hold {
     pub by: &'static str,
+    pub side: &'static str,
     pub item: String,
     pub place: String,
     pub units: i128,
@@ -23,14 +24,21 @@ pub fn holds(past: &Past, policy: &Policy, view: &View, at: usize, credits: i128
     let (flow, least) = (&past.flows[at], policy.materiality as i128);
     let seen = |quote: &&Quote| policy.quotes.iter().any(|row| row.side == "bid" && row.item == quote.item && row.place == quote.place && fresh(policy, row, flow.to));
     if !policy.quotes.iter().any(|quote| fresh(policy, quote, flow.to)) { return Ok(None); }
-    let mut best: Option<(i128, Hold, Sum)> = None;
-    for bid in offers(view.policy, "bid").into_iter().filter(seen) {
+    let (mut best, mut served): (Option<(i128, Hold, Sum)>, Hold) = (None, Hold { by: "buyers", ..Hold::default() });
+    let mut shelf: BTreeMap<(&str, &str), i128> = flow.shelf.clone();
+    let mut bids: Vec<&Quote> = offers(view.policy, "bid").into_iter().filter(seen).collect();
+    bids.sort_by(|a, b| b.price.cmp(&a.price));
+    for bid in bids {
         let one = view.prices.gets(&bid.item, &bid.place, 1)?;
-        let (units, each, gets) = (bid.depth.unwrap_or(1) as i128, bid.price as i128, Some(one.amount as i128).filter(|_| one.short == 0));
+        let (there, depth) = (shelf.entry((&bid.item, &bid.place)).or_default(), bid.depth.unwrap_or(1) as i128);
+        let taken = (*there).clamp(0, depth);
+        *there -= taken;
+        if taken > 0 && served.item.is_empty() { served = Hold { by: "buyers", side: "bid", item: bid.item.clone(), place: bid.place.clone(), each: Some(bid.price as i128), ..Hold::default() }; }
+        let (units, each, gets) = (depth - taken, bid.price as i128, Some(one.amount as i128).filter(|_| one.short == 0));
         let ours = flow.made.contains_key(bid.item.as_str()) || flow.received.contains_key(&Line { name: "goods", item: &bid.item, place: &bid.place });
         let adds = (each - gets.unwrap_or(0)) * units;
         if gets.is_none() && !ours || adds <= least || best.as_ref().is_some_and(|(most, _, _)| *most >= adds) { continue; }
-        best = Some((adds, Hold { by: "goods", item: bid.item.clone(), place: bid.place.clone(), units, each: Some(each), gets, ..Hold::default() }, one));
+        best = Some((adds, Hold { by: "goods", side: "bid", item: bid.item.clone(), place: bid.place.clone(), units, each: Some(each), gets, ..Hold::default() }, one));
     }
     if let Some((_, mut hold, one)) = best {
         needs(past, policy, at, &one, &mut hold);
@@ -47,14 +55,14 @@ pub fn holds(past: &Past, policy: &Policy, view: &View, at: usize, credits: i128
         let one = view.prices.gets(line.item, line.place, 1)?;
         let saves = deal.amount - deal.units * one.amount as i128;
         if one.steps.iter().all(|step| step.source == "ask") || saves <= least || best.as_ref().is_some_and(|(most, _, _)| *most >= saves) { continue; }
-        best = Some((saves, Hold { by: "goods", item: line.item.to_string(), place: line.place.to_string(), units: deal.units, each: Some(deal.amount / deal.units), gets: Some(one.amount as i128), ..Hold::default() }, one));
+        best = Some((saves, Hold { by: "goods", side: "ask", item: line.item.to_string(), place: line.place.to_string(), units: deal.units, each: Some(deal.amount / deal.units), gets: Some(one.amount as i128), ..Hold::default() }, one));
     }
     if let Some((_, mut hold, one)) = best {
         needs(past, policy, at, &one, &mut hold);
         return Ok(Some(hold));
     }
     let top = flow.received.iter().filter(|(line, deal)| line.name == "goods" && deal.real()).max_by_key(|(_, deal)| deal.amount);
-    Ok(Some(top.map_or(Hold { by: "buyers", ..Hold::default() }, |(line, deal)| Hold { by: "buyers", item: line.item.to_string(), place: line.place.to_string(), units: deal.units, each: Some(deal.amount / deal.units), ..Hold::default() })))
+    Ok(Some(top.map_or(served, |(line, deal)| Hold { by: "buyers", side: "sold", item: line.item.to_string(), place: line.place.to_string(), units: deal.units, each: Some(deal.amount / deal.units), ..Hold::default() })))
 }
 
 fn needs(past: &Past, policy: &Policy, at: usize, one: &Sum, hold: &mut Hold) {

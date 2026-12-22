@@ -39,7 +39,7 @@ fn forget(b: &mut Books, e: &Event) -> R<()> {
         for cell in missing(b, Hold { place: hold.place, lot: id }, item, whole)? {
             let (unit, at) = (b.j.cells[cell as usize].unit, b.dims(cell));
             let account = if unit == b.cr { "expense:shrinkage" } else { "out:lost" };
-            let to = b.cell(unit, account, Dims { place: at.place, item: at.item, lot: at.lot, ..own })?;
+            let to = b.cell(unit, account, at.or(own))?;
             b.step(b.has(cell), cell, to, b.basis);
         }
         if let Some(lot) = b.lot(id).filter(|lot| lot.missing) { b.put(id, Lot { missing: false, ..lot }); }
@@ -122,31 +122,31 @@ fn mark(b: &mut Books, at: Dims, unit: Sym, seen: Option<u64>) -> R<()> {
 }
 
 fn answered(b: &mut Books, place: Sym, goods: Option<&Thing>, seen: u64) -> R<()> {
-    let asked: Vec<Sym> = b.asked.get(&place).into_iter().flatten().copied().collect();
-    let mut open: Vec<(u64, String, Sym)> = Vec::new();
-    for id in asked {
-        if let Some(lot) = b.lot(id).filter(|lot| lot.open && lot.shell == UNRESOLVED) { open.push((lot.since, b.text(id).to_string(), id)); }
-    }
+    let here = b.asked.iter().copied().filter(|id| aside(b, *id).iter().any(|cell| b.dims(*cell).place == place));
+    let mut open: Vec<(u64, String, Sym)> = here.map(|id| (b.lot(id).map_or(0, |lot| lot.since), b.text(id).to_string(), id)).collect();
     open.sort();
     for (_, _, id) in open {
         let hold = Hold { place, lot: id };
         match goods {
             Some(g) => {
-                let (shelf, aside) = (b.pool(Hold { place, lot: NONE }, g.item)?, b.pool(hold, g.item)?);
-                let back = seen.saturating_sub(b.has(shelf.units)).min(b.has(aside.units));
-                if back > 0 { b.carry(&aside, &shelf, back)?; }
-                b.vanish(&aside, b.has(aside.units))?;
+                let (shelf, kept) = (b.pool(Hold { place, lot: NONE }, g.item)?, b.pool(hold, g.item)?);
+                let back = seen.saturating_sub(b.has(shelf.units)).min(b.has(kept.units));
+                if back > 0 { b.carry(&kept, &shelf, back)?; }
+                b.vanish(&kept, b.has(kept.units))?;
             }
-            None => for aside in b.of(id, "asset:restricted").into_iter().filter(|cell| b.dims(*cell).place == place).collect::<Vec<_>>() {
+            None => for cell in b.of(id, "asset:restricted") {
+                if b.dims(cell).place != place { continue; }
                 let cash = b.money("asset:cash", Dims { place, ..NOWHERE })?;
-                b.step(seen.saturating_sub(b.has(cash)).min(b.has(aside)), aside, cash, b.basis);
-                b.gap(aside, b.has(aside), false)?;
+                b.step(seen.saturating_sub(b.has(cash)).min(b.has(cell)), cell, cash, b.basis);
+                b.gap(cell, b.has(cell), false)?;
             },
         }
-        if b.of(id, "asset:").is_empty() && b.of(id, "held:").is_empty() { end(b, id)?; }
+        if aside(b, id).is_empty() { end(b, id)?; }
     }
     Ok(())
 }
+
+fn aside(b: &Books, id: Sym) -> Vec<u32> { b.of(id, "asset:").into_iter().chain(b.of(id, "held:")).collect() }
 
 pub fn give_back(b: &mut Books, id: Sym) -> R<()> {
     for pool in b.inside(id)? {

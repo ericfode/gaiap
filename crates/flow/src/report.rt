@@ -17,7 +17,7 @@ pub fn document(facts: &Facts, most: usize) -> R<J> {
     out.extend([
         ("entries", big((scope.len() - scope.start) as i128)), ("undated", J::Arr(scope.undated.iter().map(|id| s(scope.text(*id))).collect())),
         ("gaps", obj(vec![("creditsFound", big(table.gaps.credits_found)), ("creditsMissing", big(table.gaps.credits_missing)),
-            ("goodsFound", big(table.gaps.goods_found)), ("goodsMissing", big(table.gaps.goods_missing))])),
+            ("goodsFound", big(table.gaps.goods_found)), ("goodsMissing", big(table.gaps.goods_missing)), ("olderExplained", big(table.gaps.older_explained))])),
         ("went", list(&table.went, most, "cr", |row| if row.unit == "cr" { Some(row.amount) } else { None }, went)),
         ("jobs", J::Arr(table.jobs.iter().map(job).collect())),
         ("handed", list(&table.handed, most, "cr", |row| Some(row.cost), handed)),
@@ -86,8 +86,7 @@ fn sold(row: &Sold) -> J {
 }
 
 fn metric(row: &Metric) -> J {
-    let achieved = if row.told { big(row.achieved) } else { J::Null };
-    obj(vec![("metric", s(&row.metric)), ("achieved", achieved), ("claimed", big(row.claimed)), ("goal", row.goal.map(big).unwrap_or(J::Null))])
+    obj(vec![("metric", s(&row.metric)), ("achieved", if row.told { big(row.achieved) } else { J::Null }), ("goal", row.goal.map(big).unwrap_or(J::Null))])
 }
 
 fn handed(row: &Handed) -> J {
@@ -138,8 +137,7 @@ fn origins(facts: &Facts, most: usize) -> J {
     let (scope, labels) = (facts.scope, &facts.labels);
     let mut ends: BTreeMap<u32, Vec<(&Way, &Sum)>> = BTreeMap::new();
     for ((origin, way), sum) in &labels.ends { if sum.amount != 0 { ends.entry(*origin).or_default().push((way, sum)); } }
-    let mut rows: Vec<(String, u32)> = labels.origins.iter().enumerate().filter(|(at, source)| source.opening + source.added.amount != 0 || ends.contains_key(&(*at as u32)))
-        .map(|(at, _)| (facts.key(at as u32), at as u32)).collect();
+    let mut rows: Vec<(String, u32)> = ends.keys().map(|at| (facts.key(*at), *at)).collect();
     rows.sort();
     let size = |row: &(String, u32)| { let source = &labels.origins[row.1 as usize]; if row.0.starts_with("cr,") { Some(source.opening + source.added.amount) } else { None } };
     list(&rows, most, "cr", size, |(key, at)| {

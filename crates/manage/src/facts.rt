@@ -98,6 +98,7 @@ pub struct Shelf {
     pub moved: u64,
     pub used: u64,
     pub by: String,
+    pub still: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -195,7 +196,7 @@ pub fn read<'a>(journal: &'a Journal, seen: &'a Journal, policy: &'a Policy, hom
     let mut aboard: BTreeMap<(&str, &Option<String>), Vec<&flows::Lot>> = BTreeMap::new();
     for lot in table.lots.iter().filter(|lot| lot.kind == "job") { if let Some(trip) = notes.fed.get(lot.id.as_str()) { aboard.entry((*trip, &lot.job)).or_default().push(lot); } }
     Ok(Facts { journal, policy, credits: Sums { start: credits.opening, end: credits.free + credits.restricted }, aside: credits.restricted,
-        owns: Sums { start: net.opening + net.brought_in, end: net.closing }, owners: net.contributed + net.distributed, unexplained: net.unidentified, gaps: table.gaps.credits_found - table.gaps.credits_missing + table.gaps.goods_found - table.gaps.goods_missing,
+        owns: Sums { start: net.opening + net.brought_in, end: net.closing }, owners: net.contributed + net.distributed, unexplained: net.unidentified, gaps: table.gaps.credits_found - table.gaps.credits_missing + table.gaps.goods_found - table.gaps.goods_missing + table.gaps.older_explained,
         trail: table.stock.iter().filter_map(|row| row.cost).sum(), result: net.result, repeats: books.result.repeatable,
         before: match &books.before { Some(before) => Some(before.repeatable + before.once), None => before(journal, policy)? },
         hands: hands(&table, &notes), arrows: arrows(&table), trips: table.lots.iter().filter(|lot| lot.kind == "run").map(|lot| trip(lot, aboard.get(&(lot.id.as_str(), &lot.job)).map_or(&[], Vec::as_slice), &notes)).collect(), usually: usually(&table), ships,
@@ -391,11 +392,31 @@ fn shelves(seen: &Journal, policy: &Policy, table: &Table, notes: &Notes) -> R<(
             if row.used > 0 && shelf.by.is_empty() { shelf.by = whose(&row.by); }
         }
     }
+    let old = still(seen, policy)?;
     let shelves = out.into_iter().map(|((item, place), (shelf, units))| {
         let units = u64::try_from(units).map_err(|_| format!("The books hold {units} {item} at {place}. More left than ever came"))?;
-        Ok(((item, place), Shelf { units, ..shelf }))
+        let still = old.contains(&(item.clone(), place.clone()));
+        Ok(((item, place), Shelf { units, still, ..shelf }))
     }).collect::<R<BTreeMap<Spot, Shelf>>>()?;
     Ok((shelves, service))
+}
+
+fn still(seen: &Journal, policy: &Policy) -> R<BTreeSet<Spot>> {
+    let (to, known) = (policy.period.to, policy.period.known);
+    let since = policy.period.from.min(to.saturating_sub(policy.limits.idle));
+    let spot = |cell: u32| {
+        let own = seen.cells[cell as usize];
+        let item = seen.text(own.unit).strip_prefix("item:").filter(|_| ["held:free", "held:reserved"].contains(&seen.class(cell).code))?;
+        Some((item.to_string(), seen.text(own.at.place).to_string()))
+    };
+    let mut out: BTreeSet<Spot> = seen.balances(since, known)?.into_iter().enumerate().filter(|row| row.1 > 0).filter_map(|row| spot(row.0 as u32)).collect();
+    for entry in &seen.entries {
+        if !seen.visible(entry, to, known)? || entry.effective <= Some(since) { continue; }
+        for m in &entry.moves {
+            if let Some(from) = spot(m.from).filter(|from| spot(m.to).as_ref() != Some(from)) { out.remove(&from); }
+        }
+    }
+    Ok(out)
 }
 
 fn open(books: &close::table::Table) -> Vec<Open> {
@@ -411,12 +432,8 @@ fn claims(books: &close::table::Table) -> Vec<Open> {
 
 fn before(journal: &Journal, policy: &Policy) -> R<Option<i128>> {
     let (from, known) = (policy.period.from, policy.period.known);
-    let turn = policy.turn.unwrap_or(policy.period.to - from);
-    let earned = |until: u64| -> R<Vec<i128>> {
-        let balances = journal.balances(until, known)?;
-        Ok(balances.into_iter().enumerate().filter(|row| matches!(journal.element(row.0 as u32), Element::Revenue | Element::Expense)).map(|row| -row.1).collect())
-    };
-    let (then, now) = (earned(from.saturating_sub(turn))?, earned(from)?);
-    if now.iter().all(|amount| *amount == 0) { return Ok(None); }
-    Ok(Some(now.iter().sum::<i128>() - then.iter().sum::<i128>()))
+    let since = from.saturating_sub(policy.period.to - from);
+    if !journal.entries.iter().any(|entry| entry.effective.is_some_and(|time| time <= since)) { return Ok(None); }
+    let earned = |until: u64| -> R<i128> { Ok(-journal.balances(until, known)?.into_iter().enumerate().filter(|row| matches!(journal.element(row.0 as u32), Element::Revenue | Element::Expense)).map(|row| row.1).sum::<i128>()) };
+    Ok(Some(earned(from)? - earned(since)?))
 }

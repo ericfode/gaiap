@@ -34,7 +34,7 @@
  },
  "jobs":{
   "status":"sound",
-  "usual":[{"kind":"hauler","ships":"1","hoursMs":"576000000","ofMs":"604800000","result":"40000","perHour":"250"}],
+  "usual":{"rows":[{"kind":"hauler","ships":"1","hoursMs":"576000000","ofMs":"604800000","result":"40000","perHour":"250"}],"rest":null},
   "rows":[
    {
     "id":"mine",
@@ -87,7 +87,7 @@
  },
  "crafts":{"status":"sound","adds":null,"saves":null,"unknown":"0","rows":[],"rest":null},
  "stock":{"rows":[],"rest":null},
- "stuck":{"ships":[],"goods":{"rows":[],"rest":null},"orders":{"rows":[],"rest":null},"claims":{"rows":[],"rest":null},"unfinished":{"rows":[],"rest":null},"unresolved":{"rows":[],"rest":null}},
+ "stuck":{"ships":{"rows":[],"rest":null},"goods":{"rows":[],"rest":null},"orders":{"rows":[],"rest":null},"claims":{"rows":[],"rest":null},"unfinished":{"rows":[],"rest":null},"unresolved":{"rows":[],"rest":null}},
  "levers":{
   "status":"sound",
   "rows":[
@@ -166,7 +166,7 @@
     "more":null,
     "payback":null,
     "forecast":null,
-    "holdsBack":{"by":"ships","item":"plate","place":"aurora","units":"60","each":"1200","gets":"867","way":"carry-plates","ship":"hauler","idle":"0"},
+    "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"aurora","units":"60","each":"1200","gets":"867","way":"carry-plates","ship":"hauler","idle":"0"},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"0"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
     "idle":[],
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}

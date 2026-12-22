@@ -4,7 +4,7 @@ use ledger::model::{Entry, Move, NONE, Sym};
 use wire::R;
 use crate::refs::Sum;
 use crate::roles::Spot;
-use crate::scope::{Gap, Kind, Scope};
+use crate::scope::{Kind, Scope};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Arrow<'a> {
@@ -23,13 +23,6 @@ pub struct Hour<'a> {
 }
 
 #[derive(Debug, Default)]
-pub struct Reached {
-    pub achieved: i128,
-    pub claimed: i128,
-    pub told: bool,
-}
-
-#[derive(Debug, Default)]
 pub struct Went<'a> {
     pub arrows: BTreeMap<Arrow<'a>, Sum>,
     pub opening: i128,
@@ -38,18 +31,18 @@ pub struct Went<'a> {
     pub latest: BTreeMap<Sym, usize>,
     pub idle: BTreeMap<Sym, Sum>,
     pub aimless: BTreeMap<(Sym, &'a str), Sum>,
-    pub metrics: BTreeMap<(Sym, &'a str), Reached>,
+    pub metrics: BTreeMap<(Sym, &'a str), i128>,
     pub actors: BTreeSet<(Sym, Sym)>,
 }
 
-pub fn read<'a>(scope: &Scope<'a>) -> R<Went<'a>> {
+pub fn read<'a>(scope: &Scope<'a>) -> Went<'a> {
     let mut went = Went::default();
     for rank in 0..scope.len() {
         let entry = scope.entry(rank);
-        for m in &entry.moves {
+        for (index, m) in entry.moves.iter().enumerate() {
             if scope.inside(rank) { went.act(scope, entry, m); }
             match scope.kind(m.to) {
-                Kind::Money => went.pay(scope, rank, m).map_err(|e| format!("{}: {}", scope.id(rank), e))?,
+                Kind::Money => went.pay(scope, rank, index),
                 Kind::Time => went.spend(scope, rank, entry, m),
                 Kind::Operator if scope.inside(rank) => went.think(scope, rank, entry, m),
                 Kind::Metric if scope.inside(rank) => went.reach(scope, entry, m),
@@ -58,7 +51,7 @@ pub fn read<'a>(scope: &Scope<'a>) -> R<Went<'a>> {
         }
     }
     went.closing += went.opening;
-    Ok(went)
+    went
 }
 
 fn credits(scope: &Scope, cell: u32) -> bool { ["asset:cash", "asset:restricted"].contains(&scope.class(cell).code) }
@@ -70,34 +63,31 @@ fn side<'a>(scope: &Scope<'a>, cell: u32) -> (&'a str, &'a str) {
 }
 
 impl<'a> Went<'a> {
-    fn point(&mut self, scope: &Scope<'a>, rank: usize, cell: u32, m: &Move, out: bool, amount: i128) {
-        let (name, what) = side(scope, cell);
-        let (unit, job) = (scope.cell(cell).unit, scope.job(scope.entry(rank), m));
+    fn point(&mut self, scope: &Scope<'a>, rank: usize, cell: u32, job: Sym, out: bool, amount: i128) {
+        let ((name, what), unit) = (side(scope, cell), scope.cell(cell).unit);
         self.arrows.entry(Arrow { unit, out, name, what, job }).or_default().add(rank, amount);
-        if out && job.is_none() && !["claims", "debts", "unexplained", "distributed", "contributed"].contains(&name) { self.aimless.entry((unit, name)).or_default().add(rank, amount); }
+        let spends = scope.spot(cell) != Spot::Purse && scope.class(cell).element != Element::Equity;
+        if out && spends && job.is_none() { self.aimless.entry((unit, name)).or_default().add(rank, amount); }
     }
 
-    fn pay(&mut self, scope: &Scope<'a>, rank: usize, m: &Move) -> R<()> {
+    fn pay(&mut self, scope: &Scope<'a>, rank: usize, index: usize) {
+        let entry = scope.entry(rank);
+        let (m, touches) = (&entry.moves[index], |cell: u32| credits(scope, cell) as i128);
         let size = m.amount as i128;
-        let (pays, gets) = (credits(scope, m.from), credits(scope, m.to));
-        if pays != gets {
-            let change = if gets { size } else { -size };
-            if !scope.inside(rank) { self.opening += change; return Ok(()); }
-            self.closing += change;
+        let change = (touches(m.to) - touches(m.from)) * size;
+        if !scope.inside(rank) { self.opening += change; return; }
+        self.closing += change;
+        let (mut from, mut to) = scope.real(rank, index);
+        if let Some((gap, root)) = scope.gaps.get(&(rank, index)).filter(|gap| gap.back).and_then(|gap| gap.root.map(|root| (gap, root.0))) {
+            let (unknown, paid) = if gap.missing { (gap.m.to, touches(gap.m.from)) } else { (gap.m.from, touches(gap.m.to)) };
+            if paid == 1 && scope.inside(root) { self.point(scope, rank, unknown, scope.job(scope.entry(root), &gap.m), gap.missing, -size); }
+            if paid == 1 && !scope.inside(root) { (from, to) = (m.from, m.to); }
         }
-        if !scope.inside(rank) { return Ok(()); }
-        let unknown = if scope.class(m.from).code == "equity:unidentified" { m.from } else { m.to };
-        if let (true, Gap::Back(missing)) = (scope.gaping(m), scope.gap(m)?) {
-            let touched = scope.rooted(m)?.is_some_and(|old| credits(scope, old.0.from) || credits(scope, old.0.to));
-            if touched || pays != gets { self.point(scope, rank, unknown, m, missing, -size); }
-            if touched && pays == gets { self.point(scope, rank, if unknown == m.from { m.to } else { m.from }, m, missing, size); }
-            return Ok(());
-        }
-        if pays == gets { return Ok(()); }
-        let far = if pays { m.to } else { m.from };
+        if touches(from) == touches(to) { return; }
+        let pays = touches(from) == 1;
+        let far = if pays { to } else { from };
         let back = if pays { scope.class(far).element == Element::Revenue } else { scope.class(far).element == Element::Expense || scope.spot(far) == Spot::Job };
-        self.point(scope, rank, far, m, pays != back, if back { -size } else { size });
-        Ok(())
+        self.point(scope, rank, far, scope.job(entry, m), pays != back, if back { -size } else { size });
     }
 
     fn spend(&mut self, scope: &Scope<'a>, rank: usize, entry: &Entry, m: &Move) {
@@ -131,10 +121,9 @@ impl<'a> Went<'a> {
 
     fn reach(&mut self, scope: &Scope<'a>, entry: &Entry, m: &Move) {
         for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
-            let claimed = match scope.class(cell).code { "outcome:achieved" => false, "outcome:claimed" => true, _ => continue };
+            if scope.class(cell).code != "outcome:achieved" { continue; }
             let unit = scope.text(scope.cell(cell).unit);
-            let row = self.metrics.entry((scope.job(entry, m), unit.strip_prefix("metric:").unwrap_or(unit))).or_default();
-            if claimed { row.claimed += sign * m.amount as i128; } else { (row.achieved, row.told) = (row.achieved + sign * m.amount as i128, true); }
+            *self.metrics.entry((scope.job(entry, m), unit.strip_prefix("metric:").unwrap_or(unit))).or_insert(0) += sign * m.amount as i128;
         }
     }
 }

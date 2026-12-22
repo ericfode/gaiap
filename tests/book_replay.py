@@ -283,7 +283,7 @@ class Books:
 
     def pair(self, source, target):
         need(sum(end[1] for end in source) == sum(end[1] for end in target), "the sides differ")
-        self.match([list(end) for end in source if end[1]], [list(end) for end in target if end[1]])
+        self.match([list(end) for end in source], [list(end) for end in target])
 
     def match(self, source, target):
         rank = ["observed", "agreed", "allocated", "estimated", "asserted", "unexplained"].index
@@ -390,7 +390,7 @@ class Books:
 
     def fresh(self, kind, at, **more):
         return {"as": kind, "open": True, "missing": False, "at": {dim: at.get(dim) for dim in DIMS if dim != "lot"}, "doubt": Fraction(0), "since": self.now, "due": None, "with": None,
-                "recipe": None, "places": set(), **more}
+                "recipe": None, **more}
 
     def ship(self, name):
         lot = self.lot(name)
@@ -553,13 +553,11 @@ class Books:
                 self.entrust(row["item"], int(row["units"]), name, True)
             else:
                 self.haul(row["item"], int(row["units"]), self.held(row, side), (place, name), True)
-            self.lots[name]["places"].add(place)
         for row in self.rows("cash"):
             source = self.till(row, side)
             place = {"place": source[PLACE]} if kind == "unresolved" else {}
             target = self.pot(name) if kind in ASSETS else self.money("asset:restricted", {**at, **place, "lot": name})
             self.pair([(source, int(row["amount"]), self.basis)], [(target, int(row["amount"]), self.basis)])
-            self.lots[name]["places"].add(source[PLACE])
 
     def busy(self, lot, more):
         cell = self.cell("count", "memo:open:busy", {**lot["at"], "lot": lot["with"]})
@@ -729,7 +727,7 @@ class Books:
         for pool, load in parts:
             self.out(pool, load, "out:used", self.at)
         for row, amount in zip(rows, share(lines(rows), sum(load[2] for _, load in parts))):
-            self.deal([pool[2] for pool, _ in parts], amount, lambda pot: self.money(account(COST, row["as"]), self.fill(row)))
+            self.sink(row, [pool[2] for pool, _ in parts], amount)
         return None
 
     def lose(self):
@@ -849,7 +847,7 @@ class Books:
         return self.note(self.cell(unit, "memo:counted", at), seen)
 
     def answered(self, place, item, seen):
-        waiting = [(lot["since"], name) for name, lot in self.lots.items() if lot["as"] == "unresolved" and lot["open"] and place in lot["places"]]
+        waiting = [(lot["since"], name) for name, lot in self.lots.items() if lot["as"] == "unresolved" and lot["open"] and any(cell[PLACE] == place for cell in self.of(name, "asset:") + self.of(name, "held:"))]
         for _, name in sorted(waiting):
             if item:
                 shelf, aside = self.pool((place, None), item), self.pool((place, name), item)

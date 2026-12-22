@@ -145,11 +145,14 @@
  },
  "jobs":{
   "status":"sound",
-  "usual":[
-   {"kind":"hauler","ships":"2","hoursMs":"234000000","ofMs":"788400000","result":"-122056","perHour":"-1878"},
-   {"kind":"miner","ships":"1","hoursMs":"252000000","ofMs":"864000000","result":"62000","perHour":"886"},
-   {"kind":"scout","ships":"2","hoursMs":"255600000","ofMs":"1267980000","result":"-100","perHour":"-1"}
-  ],
+  "usual":{
+   "rows":[
+    {"kind":"miner","ships":"1","hoursMs":"252000000","ofMs":"864000000","result":"62000","perHour":"886"},
+    {"kind":"scout","ships":"2","hoursMs":"255600000","ofMs":"1267980000","result":"-100","perHour":"-1"},
+    {"kind":"hauler","ships":"2","hoursMs":"234000000","ofMs":"788400000","result":"-122056","perHour":"-1878"}
+   ],
+   "rest":null
+  },
   "rows":[
    {
     "id":"mine-ore",
@@ -936,14 +939,15 @@
     "job":"lamps",
     "count":"2",
     "units":"20",
-    "parts":[{"item":"crystal","place":"foundry","units":"20","brings":null},{"item":"plate","place":"foundry","units":"20","brings":"18000"},{"item":"unpriced:crystal","place":"foundry","units":"20","brings":null}],
+    "parts":[{"item":"crystal","place":"foundry","units":"20","brings":null,"best":null},{"item":"plate","place":"foundry","units":"20","brings":"18000","best":"18000"},{"item":"unpriced:crystal","place":"foundry","units":"20","brings":null,"best":null}],
     "fees":"2000",
     "cost":"10000",
     "brings":null,
     "adds":null,
     "raises":null,
     "saves":null,
-    "loses":false
+    "loses":false,
+    "best":{"adds":null,"amount":null,"short":"20","sales":[],"chain":[]}
    },
    {
     "recipe":"plate-from-ore",
@@ -952,14 +956,15 @@
     "job":"make-plates",
     "count":"5",
     "units":"200",
-    "parts":[{"item":"fuel","place":"foundry","units":"50","brings":null},{"item":"ore","place":"foundry","units":"1000","brings":"60000"}],
+    "parts":[{"item":"fuel","place":"foundry","units":"50","brings":null,"best":null},{"item":"ore","place":"foundry","units":"1000","brings":"60000","best":"60000"}],
     "fees":"0",
     "cost":"87000",
     "brings":null,
     "adds":null,
     "raises":null,
     "saves":null,
-    "loses":false
+    "loses":false,
+    "best":{"adds":null,"amount":"36000","short":"160","sales":[{"source":"bid","place":"foundry","units":"40","amount":"36000"}],"chain":[]}
    }
   ],
   "rest":null
@@ -981,8 +986,8 @@
   "rest":null
  },
  "stuck":{
-  "ships":[],
-  "goods":{"rows":[{"item":"relic","place":"borealis","units":"40","cost":"40000","brings":"40000"}],"rest":null},
+  "ships":{"rows":[],"rest":null},
+  "goods":{"rows":[{"item":"relic","place":"borealis","units":"40","cost":"40000","brings":"40000","at":["borealis"]}],"rest":null},
   "orders":{"rows":[],"rest":null},
   "claims":{"rows":[{"lot":"claim-1","kind":"claimed","job":"sell-plates","party":"insurer","place":null,"amount":"125000","ageMs":"396780000","quietMs":"321180000","dueMs":"1796817600000"}],"rest":null},
   "unfinished":{"rows":[],"rest":null},
@@ -1100,7 +1105,7 @@
     "more":null,
     "payback":null,
     "forecast":null,
-    "holdsBack":{"by":"goods","item":"plate","place":"foundry","units":"40","each":"900","gets":null,"way":null,"ship":null,"idle":null},
+    "holdsBack":{"by":"goods","side":"bid","item":"plate","place":"foundry","units":"40","each":"900","gets":null,"way":null,"ship":null,"idle":null},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"300"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
     "idle":[],
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
@@ -1170,7 +1175,7 @@
     "more":{"amount":"-10633","hours":"-650","use":"-6383","prices":"-3600","spared":"0","growth":"-7033"},
     "payback":null,
     "forecast":null,
-    "holdsBack":{"by":"goods","item":"plate","place":"foundry","units":"40","each":"900","gets":null,"way":null,"ship":null,"idle":null},
+    "holdsBack":{"by":"goods","side":"bid","item":"plate","place":"foundry","units":"40","each":"900","gets":null,"way":null,"ship":null,"idle":null},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"700"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
     "idle":[],
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
@@ -1238,7 +1243,7 @@
     "more":{"amount":"-178700","hours":"-320","use":"-181380","prices":"3000","spared":"0","growth":"-181700"},
     "payback":null,
     "forecast":null,
-    "holdsBack":{"by":"ships","item":"plate","place":"borealis","units":"60","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
+    "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"borealis","units":"60","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
     "leaks":[{"leak":"losses","amount":"158000"},{"leak":"fees","amount":"100"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
     "idle":[],
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
@@ -1312,7 +1317,7 @@
     "more":{"amount":"214000","hours":"0","use":"210000","prices":"4000","spared":"181000","growth":"29000"},
     "payback":null,
     "forecast":null,
-    "holdsBack":{"by":"ships","item":"plate","place":"borealis","units":"60","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
+    "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"borealis","units":"60","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"600"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"3100"},{"leak":"idle","amount":"0"}],
     "idle":[],
     "trust":{"books":"unsure","gaps":"3100","share":"124","limit":"100"}
@@ -1362,7 +1367,7 @@
     "more":{"amount":"-41900","hours":"-2224","use":"-35676","prices":"-4000","spared":"0","growth":"-37900"},
     "payback":null,
     "forecast":null,
-    "holdsBack":{"by":"ships","item":"plate","place":"borealis","units":"60","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
+    "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"borealis","units":"60","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"3200"},{"leak":"tolls","amount":"400"},{"leak":"tax","amount":"4500"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
     "idle":[],
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}

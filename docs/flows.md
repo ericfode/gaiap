@@ -57,10 +57,11 @@ This page counts in credits, the file in hundredths: 200 cr is `"20000"`. Read `
 | `ore-1-1-fuel` | Kestrel sells 40 fuel | `bought` | `stock` of fuel | 200 |
 | `ore-1-1-burn` | A hauler burns it on its way | `stock` of fuel | `fuel` of the trip | 200 |
 | `ore-1-1-land` | It lands 200 ore at Foundry | `fuel` of the trip | `stock` of ore | 200 |
-| `plates-1-done` | The ore becomes 100 plates | `stock` of ore | `stock` of plates | 200 |
-| `sale-1-2-start` | Another hauler loads them, and the fee of 100 with them | `stock` at Foundry | `stock` on board | 300 |
+| `plates-1-start` | The smelter gets the ore | `stock` of ore | `stock` of this craft | 200 |
+| `plates-1-done` | The ore becomes 100 plates | `stock` of this craft | `stock` of plates | 200 |
+| `sale-1-2-start` | Another hauler loads them. With the fee of the smelter they had cost 300 | `stock` at Foundry | `stock` on board | 300 |
 | `sale-1-2-land` | It lands them at Aurora | `stock` on board | `stock` at Aurora | 300 |
-| `sale-1-2-paid` | Vega buys them, and its own fuel of 200 is in the price | `stock` at Aurora | `cost-of-sales` | 500 |
+| `sale-1-2-paid` | Vega buys them. With the fuel of the hauler they had cost 500 | `stock` at Aurora | `cost-of-sales` | 500 |
 
 `ends` has the answer: the credits were `sold`, as 200 of the 500 that these plates had cost. Vega paid 1,200, or 2.40 for each credit in them.
 
@@ -122,11 +123,11 @@ The first line that fits. A job answers for all the jobs below it, and `costs` i
 
 | `kind` | It is there when | `amount` | `asks` |
 |---|---|---|---|
-| `unexplained` | A count found something, or missed it | Credits, goods at cost | Which receipt or count explains this? |
+| `unexplained` | A count found something, or missed it. One row for each place and good | Credits, goods at cost, else units | Which receipt or count explains this? |
 | `loss` | Something was destroyed, stolen or wasted | Its cost | What happened, and can any of it still be recovered? |
 | `losing-route` | All trips of a job on one way together received something, but less than they cost. Accidents are left out | The difference | Is it the price, the load or the way that makes this route lose? |
-| `better-bid` | A sale was below a fresh bid at the same station, for as many units as the bid had | The difference | Why was it not sold to this bid? |
-| `cheaper-source` | Goods came in above a fresh ask at the same station, bought or brought | The difference | What does it give to bring or make it here, when it is sold here for less? |
+| `better-bid` | The bids at the same station would have given more for a sale | The difference | Why was it not sold to this bid? |
+| `cheaper-source` | Goods that were brought or made had cost more than the asks at the same station | The difference | What does it give to bring or make it here, when it is sold here for less? |
 | `still-stock` | Goods rest, above what `keep` in the policy wants | Their cost, else units | Who is this for, and by when? |
 | `still-credits` | Credits that are set aside rest | The credits | Would these credits do more elsewhere? |
 | `idle-ship` | A ship rests: no trip, no work | Its cost | Which job needs it, or what would it bring if you sold it? |
@@ -134,11 +135,13 @@ The first line that fits. A job answers for all the jobs below it, and `costs` i
 | `old-claim` | A claim is past its date. Without a date: it is older than `idleMs` | What is owed | Why has this not come in yet, and who asks for it? |
 | `unresolved` | An order had no answer (201) | What is set aside for it | Did this happen? Which record or count would show it? |
 | `unfinished-job` | A trip, craft or building runs for `idleMs`, or for more than twice the longest of at least three others | What it holds | What does it still need before it can finish? |
-| `no-purpose` | Credits, hours or tokens went to no job | The amount | What was this for? |
+| `no-purpose` | Credits, hours or tokens were spent for no job. A loan or a payout is not spent | The amount | What was this for? |
 | `over-budget` | A job and those below it used and set aside more than its ceiling | What is above it | Who agreed to go past the ceiling? |
 | `unpriced-input` | Goods without a known cost were sold, used or made into something | The units | What had these cost? |
 
-`limits` in the policy says what is fresh and what rests: `freshMs`, a day if it is missing, and `idleMs`, 7 days. In a shorter period, ships, goods and credits rest when nobody touched them in all of it.
+`limits` in the policy says what rests: `idleMs`, 7 days if it is missing. In a shorter period, ships, goods and credits rest when nobody touched them in all of it.
+
+For a deal, the look at the market counts that is nearest in time, at most `freshMs` away, a day if it is missing. The best offers count first, each for the units it had. 10 plates brought 95. The bids were 5 at 10 and 20 at 9, so they would have given 50 + 45 = 95 too: no question.
 
 ## Every field
 
@@ -154,13 +157,14 @@ The [schema](../schema/flows-v1.schema.json) knows no other one. `null` means th
 |---|---|---|
 | `format` `entity` `source` `epoch` `period` | | Whose books, who keeps them, and since which reset of the game. `fromMs`, `toMs`, and what was known by then, `knownByMs` |
 | `entries` `undated` | | Entries in the period. Entries without a time, by name: no number has them |
-| `gaps` | | `creditsFound` `creditsMissing` `goodsFound` `goodsMissing`, goods at cost |
+| `gaps` | | `creditsFound` `creditsMissing` `goodsFound` `goodsMissing`: what the period opened and nobody explained, goods at cost. Units without a cost are only in `findings` |
+| | | `olderExplained`: what the period explained of gaps from before it, missing less found |
 | `went` | Arrow | An `amount` of one `unit`, `from` one side `to` the other. One side is our own: `credits`, `stock` (all goods and ships) or `budget` (tokens). `what` says more, such as the good |
 | `jobs` | Purpose. `null`: what has none | From the policy: `id` `parent` `title` `level` `aim` |
 | | | `verdict` `because`. `result` = `received` − `costs` − `lost`, each with its lines: `name`, `what`, `amount` |
 | | | `found` `missing`: its gaps, in no result. `stock` `work` `equipment`: the cost of what is still there |
 | | | `got`: units that came in, and `how`. `sold`: units that went to buyers, their cost and what was `received` |
-| | | `reached`: for each `metric` the `goal`, what was `achieved` (`null`: no record) and what somebody only `claimed`. `pilots`: how many worked for it |
+| | | `reached`: for each `metric` the `goal` and what was `achieved` (`null`: no record). `pilots`: how many worked for it |
 | `handed` | Good that went `from` one job `to` another | `units` `unpriced` `cost`, and where |
 | `lots` | Trip, craft or building in the period | `id`, `kind` (`run` `job` `build` `parcel`), `ship`, `begunMs`, `endedMs`, `route` |
 | | | `took`: goods with their cost, `how` they came, and `from` which job. `costs` `lost` `received`: what had no goods, with its place |
@@ -199,6 +203,7 @@ The program works out each side on its own way. If one sum does not hold, it nam
 | `credits-in-and-out` | Start + in − out = credits in the journal | 2,000 cr |
 | `goods-in-and-out` | The same for each good. Still here: three haulers and a smelter | 4 units |
 | `results-of-all-jobs` | All results = revenue − expense in the journal | 700 cr |
+| `gaps-of-all-jobs` | Found − missing of all jobs + `olderExplained` = the unexplained line in the journal | 0 cr |
 | `costs-still-held` | Stock, work and equipment of all jobs = the same in the journal | 4,100 cr |
 | `every-origin-has-its-ends` | There before + new = all ends | 4,600 cr |
 | `what-each-job-was-handed` | There before + new + handed in − handed on = used up + still here | 4,600 cr |

@@ -1,6 +1,6 @@
 # What a good takes, and what it brings
 
-Before you buy, mine, make, carry or sell something, you want to know four numbers. `gaiap value` works them out for each good and place, and prints [`gaiap-value/1`](formats.md#gaiap-value1).
+Before you buy, mine, make, carry or sell something, you want to know five numbers. `gaiap value` works them out for each good and place, and prints [`gaiap-value/1`](formats.md#gaiap-value1).
 
 | Number | Answers | Used for |
 |---|---|---|
@@ -8,6 +8,7 @@ Before you buy, mine, make, carry or sell something, you want to know four numbe
 | **full** | The same, when each ship hour also costs what such a ship usually earns | Is this a better use of a ship than the average one? |
 | **outside** | The same, only bought and carried, nothing mined or made | Goods that one job hands to another, and making or buying |
 | **brings** | What would outsiders pay there, seen with caution? | Stock, crafting, selling |
+| **best** | The same, there or wherever your own ways can carry the units, less what the way takes | Where to sell, and which work to stop |
 
 They stand beside the books and never enter a profit.
 
@@ -40,7 +41,7 @@ flowchart LR
 | An offer has a depth, a way may have a `most` for each turn. Both get used up. A depth that nobody wrote down counts as one unit | 15 ore, 10 for 1.00 each and more for 2.00 each, take 20.00 |
 | All units are planned together, so a scarce good goes where it saves most | The next table |
 | A way counts if all that it needs can be had | No coal, no steel |
-| A loop can feed itself, but somebody has to sell the first unit | 1 fuel mines 10 gas, 2 gas and 1.60 make 1 fuel. So 1 fuel and 8.00 make 5 fuel, and each of the 4 new ones takes 2.00 |
+| Ways may feed each other, if they give more than they eat. The first units come from your stock and go back there | 1 fuel mines 10 gas, 2 gas and 1.60 make 1 fuel. So 5 fuel take 8.00 and 1 fuel, and each of the 4 new ones takes 2.00 |
 | What nobody can give is `short`. If that is all of it, the price is `null` | 40 ore, but only 30 for sale: 10 are `short` |
 | Rounded once, at the end, and up | A trip for 10.00 brings 3 ore, so 100 ore take 333.34 |
 | One more offer or way, or a cheaper or deeper one, never makes a price rise | |
@@ -62,20 +63,29 @@ flowchart LR
 | Then what it takes to get one, but never more than the row before | The rest | 100 × 5.00 = 500 |
 | Each row is rounded down | | **2,660** |
 
+**Best** looks at all places that the ways of the policy reach from here.
+
+| 250 plates at Foundry in week 1 | | |
+|---|---|---:|
+| Carried to Aurora: the bid, then what others paid | 100 × 12.00 + 100 × 9.60 | 2,160 |
+| 80 fuel for the way | 80 × 5.00 | −400 |
+| Left at Foundry | 50 × 5.60 | 280 |
+| **Best**. All sold at Foundry they bring 1,400 | | **2,040** |
+
 ## Do we craft at a loss?
 
 One row for each recipe, product, place and job that was finished in the period. The profit comes with the sale, not here.
 
-| 100 plates of week 1 | | If ore brought 2.40 |
-|---|---:|---:|
-| What the plates bring | 560 | 560 |
-| − what their 200 ore would have brought | −320 | −480 |
-| − fees | −100 | −100 |
-| **`adds`** | **140** | **−20**, so it `loses` |
-| `raises` = what comes out ÷ what goes in | 560 ÷ 420 = 1.33 | 560 ÷ 580 = 0.97 |
-| `saves` = 100 plates bought outside − what they cost to make | 600 − 300 = 300 | 300 |
+| 100 plates of week 1 | At Foundry | If ore brought 2.40 | At **best** |
+|---|---:|---:|---:|
+| What the plates bring | 560 | 560 | 1,200 − 200 = 1,000 |
+| − what their 200 ore would have brought | −320 | −480 | −320 |
+| − fees | −100 | −100 | −100 |
+| **`adds`** | **140** | **−20**, so it `loses` | **580** |
+| `raises` = what comes out ÷ what goes in | 560 ÷ 420 = 1.33 | 560 ÷ 580 = 0.97 | |
+| `saves` = 100 plates bought outside − what they cost to make | 600 − 300 = 300 | 300 | |
 
-Several products of one job share its parts and fees by their cost in the books.
+A forge often stands where nobody buys. Look at the last column before you stop it, and name in the policy the ways on which you carry its goods. Several products of one job share its parts and fees by their cost in the books.
 
 ## Openings
 
@@ -113,8 +123,8 @@ If no way gives more than it takes, then no plan can cost less than the units at
 
 | [Proven](../crates/value/src/plan.rt) for every input | Tried against [a second method](../tests/value.py) | Not proven |
 |---|---|---|
-| The plan brings the units, keeps to each depth and `most` and lacks no good, but for a millionth of a unit | All four numbers and the openings, on random markets | The search. It may fail, but not print a wrong number |
-| No other plan is a hundredth cheaper, none brings one unit more | 43 planted mistakes, each one refused | Which offers, sales and jobs are read from the policy and the journal |
+| The plan brings the units, keeps to each depth and `most` and lacks no good, but for a millionth of a unit | All five numbers and the openings, on random markets | The search. It may fail, but not print a wrong number |
+| No other plan is a hundredth cheaper, none brings one unit more | Mistakes planted in each rule. All are refused | Which offers, sales and jobs are read from the policy and the journal |
 | Steps, chains and shares of a job add up. A better market never makes a price rise | | |
 
 ## Run it
@@ -128,4 +138,4 @@ gaiap value journal.ndjson examples/plates/week-1.policy.json hauler=750 plate@a
 | Word | Does |
 |---|---|
 | `hauler=750` | Gives the usual hour of a kind of ship. `gaiap report` works it out. The hours of a ship without this word cost nothing |
-| `plate@aurora=300` | Asks for these units only, with **outside**. Without such a word you get one unit of each good and place, the crafts and the openings |
+| `plate@aurora=300` | Asks for these units only, with **outside** and **best**. Without such a word you get one unit of each good and place, the crafts and the openings |

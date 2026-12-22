@@ -50,8 +50,8 @@ def purpose(name, parent=None, aim="make", level="standing", goals=(), revisions
             for at, (hour, status, ceiling) in enumerate(revisions)]}
 
 
-def policy(*purposes, start=0, stop=168, known=None, quotes=(), keep=(), idle=None, places=(), pools="place"):
-    return {"format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": text(start * HOUR), "toMs": text(stop * HOUR), "knownByMs": text((known or stop) * HOUR)}, "pools": pools,
+def policy(*purposes, start=0, stop=168, known=None, quotes=(), keep=(), idle=None, places=()):
+    return {"format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": text(start * HOUR), "toMs": text(stop * HOUR), "knownByMs": text((known or stop) * HOUR)},
         "purposes": [row if isinstance(row, dict) else purpose(row) for row in purposes], "places": [{"id": name, "parent": parent, "kind": kind} for name, kind, parent in
             (*((name, kind, None) for name, kind in PLACES), *places)], **({"limits": {"idleMs": text(idle * HOUR)}} if idle is not None else {}),
         "keep": [{"item": item, "place": place, "units": str(units)} for item, place, units in keep],

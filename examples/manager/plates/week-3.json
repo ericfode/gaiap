@@ -48,7 +48,7 @@
  },
  "jobs":{
   "status":"sound",
-  "usual":[{"kind":"hauler","ships":"4","hoursMs":"576000000","ofMs":"2419200000","result":"120000","perHour":"750"}],
+  "usual":{"rows":[{"kind":"hauler","ships":"4","hoursMs":"576000000","ofMs":"2419200000","result":"120000","perHour":"750"}],"rest":null},
   "rows":[
    {
     "id":"sell-plates",
@@ -209,11 +209,35 @@
   "adds":"28000",
   "saves":"60000",
   "unknown":"0",
-  "rows":[{"recipe":"plate-from-ore","item":"plate","place":"foundry","job":"smelt","count":"1","units":"200","parts":[{"item":"ore","place":"foundry","units":"400","brings":"64000"}],"fees":"20000","cost":"60000","brings":"112000","adds":"28000","raises":"13333","saves":"60000","loses":false}],
+  "rows":[
+   {
+    "recipe":"plate-from-ore",
+    "item":"plate",
+    "place":"foundry",
+    "job":"smelt",
+    "count":"1",
+    "units":"200",
+    "parts":[{"item":"ore","place":"foundry","units":"400","brings":"64000","best":"64000"}],
+    "fees":"20000",
+    "cost":"60000",
+    "brings":"112000",
+    "adds":"28000",
+    "raises":"13333",
+    "saves":"60000",
+    "loses":false,
+    "best":{
+     "adds":"68000",
+     "amount":"152000",
+     "short":"0",
+     "sales":[{"source":"sold","place":"aurora","units":"200","amount":"192000"}],
+     "chain":[{"source":"ask","item":"fuel","place":"foundry","units":"80","amount":"40000","ship":null,"hoursMs":"0"},{"source":"carry-plates","item":"plate","place":"aurora","units":"200","amount":"0","ship":"hauler","hoursMs":"288000000"}]
+    }
+   }
+  ],
   "rest":null
  },
  "stock":{"rows":[],"rest":null},
- "stuck":{"ships":[],"goods":{"rows":[],"rest":null},"orders":{"rows":[],"rest":null},"claims":{"rows":[],"rest":null},"unfinished":{"rows":[],"rest":null},"unresolved":{"rows":[],"rest":null}},
+ "stuck":{"ships":{"rows":[],"rest":null},"goods":{"rows":[],"rest":null},"orders":{"rows":[],"rest":null},"claims":{"rows":[],"rest":null},"unfinished":{"rows":[],"rest":null},"unresolved":{"rows":[],"rest":null}},
  "levers":{"status":"sound","rows":[],"rest":null,"plan":{"rows":[],"rest":null,"adds":"0","once":"0","result":null}},
  "wheel":{
   "turns":[
@@ -287,7 +311,7 @@
     "more":{"amount":"20000","hours":"40000","use":"-20000","prices":"0","spared":"0","growth":"20000"},
     "payback":"35000",
     "forecast":null,
-    "holdsBack":{"by":"buyers","item":"plate","place":"aurora","units":"200","each":"1200","gets":null,"way":null,"ship":null,"idle":null},
+    "holdsBack":{"by":"buyers","side":"sold","item":"plate","place":"aurora","units":"200","each":"1200","gets":null,"way":null,"ship":null,"idle":null},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"20000"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
     "idle":[],
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}

@@ -337,6 +337,13 @@ class Corners(unittest.TestCase):
             trust = self.closed([start, relics, *gaps], note.policy(7))["trust"]
             self.assertEqual([trust[key] for key in ("status", "share", "gaps", "unknown")], [status, share, worth, unknown])
 
+    def test_an_old_gap_that_is_explained_now_moves_no_credits(self):
+        rows = [note.entry("start", "open", 0, note.credits(1_000, note.START, note.TILL)),
+                note.entry("count", "count", 1, note.credits(25, note.TILL, note.MISSING)),
+                note.entry("receipt", "spend", 8, note.credits(25, note.MISSING, "expense:fee", clears="count:0"))]
+        page = self.closed(rows, note.policy(14, first=7))
+        self.assertEqual([page["cash"], page["trust"]["gaps"], page["result"]["net"], page["liquidity"]["closing"]], [[], "0", "-25", "975"])
+
     def test_four_weeks_follow_each_other(self):
         weeks, before, last = [], None, []
         with tempfile.TemporaryDirectory() as folder:

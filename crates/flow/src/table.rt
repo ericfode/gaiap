@@ -80,7 +80,6 @@ pub struct Sold {
 pub struct Metric {
     pub metric: String,
     pub achieved: i128,
-    pub claimed: i128,
     pub goal: Option<i128>,
     pub told: bool,
 }
@@ -196,6 +195,7 @@ pub struct Gaps {
     pub credits_missing: i128,
     pub goods_found: i128,
     pub goods_missing: i128,
+    pub older_explained: i128,
 }
 
 #[derive(Debug, Clone)]
@@ -239,7 +239,7 @@ pub fn read(journal: &Journal, policy: &Policy) -> R<Table> {
 pub fn facts<'a, 'b>(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>, taping: bool) -> R<Facts<'a, 'b>> {
     let mut labels = Labels::new(scope, tanks, taping);
     let pots = run(scope, tanks, &mut labels)?;
-    Ok(Facts { scope, tanks, labels, pots, went: went::read(scope)? })
+    Ok(Facts { scope, tanks, labels, pots, went: went::read(scope) })
 }
 
 pub fn table(facts: &Facts) -> R<Table> {
@@ -294,7 +294,7 @@ impl<'a> Facts<'a, '_> {
             reached: Vec::new(), pilots: 0, verdict: String::new(), because: String::new() };
         let mut goals: BTreeMap<&str, Metric> = BTreeMap::new();
         for goal in purpose.map(|purpose| purpose.goals.as_slice()).unwrap_or(&[]) {
-            goals.insert(&goal.metric, Metric { metric: goal.metric.clone(), achieved: 0, claimed: 0, goal: Some(goal.amount as i128), told: false });
+            goals.insert(&goal.metric, Metric { metric: goal.metric.clone(), achieved: 0, goal: Some(goal.amount as i128), told: false });
         }
         let Some(at) = at else { job.reached = goals.into_values().collect(); return job };
         let (mut got, mut sold): (BTreeMap<(&str, &str), Part>, BTreeMap<&str, (Part, i128)>) = (BTreeMap::new(), BTreeMap::new());
@@ -317,13 +317,13 @@ impl<'a> Facts<'a, '_> {
         job.sold = sold.into_iter().map(|(item, (part, received))| Sold { item: item.to_string(), units: part.units, unpriced: part.unpriced, cost: part.cost, received }).collect();
         let total = |lines: &[Line]| lines.iter().map(|line| line.amount).sum::<i128>();
         job.result = total(&job.received) - total(&job.costs) - total(&job.lost);
-        for (hole, sum) in labels.holes.iter().filter(|row| row.0.job == at) { if hole.missing { job.missing += sum.amount; } else { job.found += sum.amount; } }
+        for (hole, load) in labels.holes.iter().filter(|row| row.0.job == at) { if hole.missing { job.missing += load.part.cost; } else { job.found += load.part.cost; } }
         for ((_, spot), amount) in labels.after.iter().filter(|row| row.0.0 == at) {
             match spot { Spot::Stock => job.stock += amount, Spot::Job => job.work += amount, _ => job.equipment += amount }
         }
         for ((_, metric), sum) in self.went.metrics.iter().filter(|row| row.0.0 == at) {
-            let row = goals.entry(metric).or_insert_with(|| Metric { metric: metric.to_string(), achieved: 0, claimed: 0, goal: None, told: false });
-            (row.achieved, row.claimed, row.told) = (sum.achieved, sum.claimed, sum.told);
+            let row = goals.entry(metric).or_insert_with(|| Metric { metric: metric.to_string(), achieved: 0, goal: None, told: true });
+            (row.achieved, row.told) = (*sum, true);
         }
         job.reached = goals.into_values().collect();
         job.pilots = self.went.actors.range((at, NONE)..).take_while(|row| row.0 == at).count() as u64;
@@ -447,14 +447,8 @@ impl<'a> Facts<'a, '_> {
             for (colour, amount) in &pot.parts { *holds.entry(self.labels.label(*colour).owner).or_insert(0) += amount; }
             for ((_, job), amount) in self.labels.takers.range((tank as u32, NONE)..).take_while(|row| row.0.0 == tank as u32) { *takes.entry(*job).or_insert(0) += amount; }
         }
-        let mut pools: BTreeMap<(&str, Sym, Sym), Vec<&mut Stock>> = BTreeMap::new();
-        for (at, row) in &mut rows { pools.entry((at.0, self.scope.basin(at.1), at.2)).or_default().push(row); }
-        for (tank, key) in self.tanks.keys.iter().enumerate().filter(|row| row.1.spot == Spot::Stock) {
-            let Some(shelves) = pools.get_mut(&(key.item, key.place, key.lot)) else { continue };
-            let mut weights: Vec<u64> = shelves.iter().map(|row| (row.units - row.unpriced).max(0) as u64).collect();
-            if weights.iter().all(|units| *units == 0) { weights.fill(1); }
-            let cut = tally::split(self.pots[tank].total, &weights).unwrap_or_default();
-            for (row, cost) in shelves.iter_mut().zip(cut) { row.cost = Some(cost as i128); }
+        for (key, pot) in self.tanks.keys.iter().zip(&self.pots).filter(|row| row.0.spot == Spot::Stock) {
+            if let Some(row) = rows.get_mut(&(key.item, key.place, key.lot)) { row.cost = Some(pot.total as i128); }
         }
         for (at, row) in &mut rows {
             if let Some(last) = lasts.get(at) { (row.since, row.last) = (self.scope.time(*last), self.scope.id(*last).to_string()); }
@@ -463,7 +457,7 @@ impl<'a> Facts<'a, '_> {
         rows.into_values().collect()
     }
 
-    fn most(&self, rows: &BTreeMap<Sym, u64>) -> Option<String> {
+    pub fn most(&self, rows: &BTreeMap<Sym, u64>) -> Option<String> {
         let best = rows.values().max()?;
         rows.iter().filter(|row| row.1 == best).map(|row| self.scope.text(*row.0)).min().and_then(maybe)
     }
@@ -503,11 +497,10 @@ impl<'a> Facts<'a, '_> {
     }
 
     fn gaps(&self) -> Gaps {
-        let mut out = Gaps::default();
-        for (hole, sum) in &self.labels.holes { if hole.missing { out.goods_missing += sum.amount; } else { out.goods_found += sum.amount; } }
-        for (arrow, sum) in self.went.arrows.iter().filter(|row| row.0.name == "unexplained") {
-            if arrow.out { (out.credits_missing, out.goods_missing) = (out.credits_missing + sum.amount, out.goods_missing - sum.amount); }
-            else { (out.credits_found, out.goods_found) = (out.credits_found + sum.amount, out.goods_found - sum.amount); }
+        let mut out = Gaps { older_explained: self.labels.older, ..Gaps::default() };
+        for (hole, load) in &self.labels.holes {
+            let sum = match (hole.goods, hole.missing) { (false, false) => &mut out.credits_found, (false, true) => &mut out.credits_missing, (true, false) => &mut out.goods_found, (true, true) => &mut out.goods_missing };
+            *sum += load.part.cost;
         }
         out
     }

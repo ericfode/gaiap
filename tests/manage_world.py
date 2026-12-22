@@ -34,7 +34,7 @@ class World:
         self.seed, self.events, self.now = seed, [], 0
         self.jobs, self.ships, self.shelf = {}, {}, defaultdict(list)
         self.hands, self.bought = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
-        self.trips, self.sold, self.crafts, self.claims, self.bids, self.used = {}, defaultdict(lambda: [0, 0]), {}, [], [], set()
+        self.trips, self.sold, self.crafts, self.claims, self.bids, self.old = {}, defaultdict(lambda: [0, 0]), {}, [], [], set()
         self.cash, self.gap, self.aside, self.owns = 0, 0, 0, 0
         self.build()
         self.purse = sum(sum(job.spent.values()) for job in self.jobs.values()) + self.aside + self.few(20, 3_000) * 100
@@ -79,7 +79,7 @@ class World:
                 hand[1] += part
             row[1], row[2], cost = row[1] - count, row[2] - part, cost + part
         self.shelf[item, place] = [row for row in rows if row[1]]
-        self.used.add((item, place))
+        self.old.discard((item, place))
         return cost
 
     def buy(self, name, hour, job, item, units, price):
@@ -195,6 +195,7 @@ class World:
         if self.coin(0.5):
             self.put(SHARED, "relic", "borealis", old := self.few(5, 40), cost := old * self.few(100, 900))
             opening.append(good("relic", old, cost, place="borealis"))
+        self.old = set(self.shelf)
         plant = [asset(name, PRICES[row["kind"]], item=row["kind"], place="foundry") for name, row in self.ships.items()]
         self.opened = {"balances": [], **({"goods": opening} if opening else {}), "plant": plant}
         if self.coin(0.4):
@@ -266,8 +267,9 @@ class World:
         for place in ("aurora", "borealis"):
             for _ in range(few(0, 2)):
                 self.quotes.append(("plate", place, "bid", few(600, 1_800), few(5, 150) * 2))
-        if self.coin():
-            self.quotes.append(("relic", "borealis", "bid", few(100, 900), few(1, 60)))
+        for place in ("aurora", "borealis"):
+            if self.coin():
+                self.quotes.append(("relic", place, "bid", few(100, 900), few(1, 60)))
         for item, low, high in (("ore", 80, 300), ("plate", 300, 900)):
             if self.coin():
                 self.quotes.append((item, "foundry", "sold", few(low, high), few(5, 200) * 2))
@@ -282,6 +284,8 @@ class World:
                 hours = few(4, 24)
                 units = 2 * few(3, 20)
                 way(f"carry-to-{place}", ("plate", place, units), [("plate", "foundry", units), ("fuel", "foundry", hours)], 0, roll.choice(sorted(PRICES)), hours)
+        if self.coin():
+            way("carry-relics", ("relic", "aurora", units := few(5, 40)), [("relic", "borealis", units), ("fuel", "foundry", hours := few(4, 24))], 0, roll.choice(sorted(PRICES)), hours)
         self.reserve, self.materiality = few(0, 2_000) * 100, roll.choice([0, 1_000, 5_000])
         self.turn = roll.choice([168, 168, 84, 24])
 

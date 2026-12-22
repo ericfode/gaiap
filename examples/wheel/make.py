@@ -18,7 +18,7 @@ TRADE, STATION = "sell-plates", "keep-aurora"
 
 class Case:
     def __init__(self, ships, stock=(), start=START):
-        self.events, self.cash, self.end, self.quotes, self.goals, self.plans, self.spare = [], 5000 * CR, START, [], {}, {}, {}
+        self.events, self.cash, self.end, self.quotes, self.goals, self.plans, self.spare, self.wishes = [], 5000 * CR, START, [], {}, {}, {}, {}
         plant = [asset(f"ship:hauler-{ship}", 700 * CR, item="hauler", **FOUNDRY) for ship in range(1, ships + 1)] + [asset("smelter-1", 2000 * CR, item="smelter", **FOUNDRY)]
         goods = [good(item, units, units * each, **FOUNDRY) for item, units, each in stock]
         self.tell("start", start, "open", {"balances": [cash(self.cash)], "plant": plant, **({"goods": goods} if goods else {})})
@@ -86,6 +86,10 @@ class Case:
         for number in numbers:
             self.tell(f"hauler-{number}", self.at(hour), "buy", {"plant": [asset(f"ship:hauler-{number}", each, item="hauler", **FOUNDRY)], "by": self.pays(each)}, place="foundry", purpose=self.spare.get(number, TRADE), actor="pilot-5", party="yard")
 
+    def order(self, amount):
+        self.cash -= amount
+        self.tell(f"order-{self.week}", self.at(3), "begin", {"as": "bid", "cash": [till(amount)]}, lot=f"order-{self.week}", place="foundry", purpose=TRADE, actor="pilot-5")
+
     def close(self, bids=(), offers=(), counted=True, **asks):
         self.end += WEEK
         rows = [(item, "foundry", "ask", price, 9000) for item, price in {"fuel": 5 * CR, "plate": 6 * CR, "hauler": 700 * CR, **asks}.items() if price]
@@ -105,7 +109,7 @@ class Case:
             "places": [{"id": "foundry", "parent": None, "kind": "refinery"}, {"id": "aurora", "parent": None, "kind": "station"}, {"id": "treasury", "parent": None, "kind": "account"}],
             "parties": [{"id": f"pilot-{pilot}", "kind": "member"} for pilot in range(1, 8)] + [{"id": name, "kind": "independent"} for name in ("vega", "kestrel", "guests")] + [{"id": "yard", "kind": "autonomous"}],
             "quotes": self.quotes,
-            "ways": [{"id": name, "gives": spot(*gives), "needs": [spot(*need) for need in needs], "fees": str(fees), "ship": ship, "hoursMs": str(hours * HOUR), "most": None} for name, gives, needs, fees, ship, hours in ways], **more}
+            "ways": [{"id": name, "gives": spot(*gives), "needs": [spot(*need) for need in needs], "fees": str(fees), "ship": ship, "hoursMs": str(hours * HOUR), "most": None} for name, gives, needs, fees, ship, hours in ways], **self.wishes, **more}
 
 
 CASES = {}
@@ -248,12 +252,14 @@ def unpriced(case):
 
 @told(2)
 def saved_up(case):
+    case.wishes = {"reserve": str(7800 * CR), "target": {"title": "Two more haulers", "price": str(1400 * CR)}}
     for week in (1, 2):
         case.trips(1, 2)
         case.close()
     case.trips(1, 2)
     case.ship(3, 4)
     case.close()
+    case.order(300 * CR)
     case.trips(1, 2, 3, 4)
     case.close()
 
