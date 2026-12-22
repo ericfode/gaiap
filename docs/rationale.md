@@ -76,7 +76,7 @@ Everything else in the tables below is work for a program, or for a group that s
 | [204] | A correction is a new entry. An issued report stays | *Change the old report*: then no report can be relied on.<br/>*Issue again for every cent*: no report would be final | When each entry was admitted, and what it corrects | One line |
 | [205] | In before out, one average per moment | *Order of the log*: two logs have no common order.<br/>*Each withdrawal at the average so far*: the answer depends on the order.<br/>*Refuse a circle*: one odd tick would stop the report | Per moment: pools before the pools they feed | One action per tick, so nothing |
 | [206] | Past its age limit, evidence is shown and decides nothing | *Print the age only*: every reader has to judge alone.<br/>*A limit per item in this text*: nobody has the data for it.<br/>*Any limit the policy likes*: with a year every old count is fresh | The time of every count, price and roster | A count at the end |
-| [207] | Close the epoch, count, show a bridge | *A reset as a loss*: nobody lost it to anybody.<br/>*Carry old net assets on*: no server backs them.<br/>*A swap as a sale*: there is no buyer and no price | Epoch and version, a count after the reset | One count |
+| [207] | Close the epoch, count, show a bridge | *A reset as a loss*: nobody lost it to anybody.<br/>*Carry old net assets on*: no server backs them.<br/>*A swap as a sale*: there is no buyer and no price.<br/>*A payment that came back makes the goods free*: they were bought, and the next ones would look dear | Epoch and version, a count after a reset or a restart | One count |
 
 </details>
 

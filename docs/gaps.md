@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 309 |
+| settled | The text decides, and nothing else is missing | 310 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 29 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
@@ -213,6 +213,7 @@ Every command of the public API description of 21 December 2026 was held against
 | M49 | A cancelled commission gives back parts, not only credits | Implementer | The parts are stock at what the yard paid for them | [302] | settled |
 | M50 | A tank or a store is full, and the plan pours more into it | Leader, implementer | Nothing holds more than the game lets it. The step that would is the one that fails | [503], [501] | settled, needs a format |
 | M51 | An officer cuts one order into ten, each below the ceiling | Members | The ceilings of the parts use up the ceiling above them | [1003] | settled |
+| M52 | After a restart the credits of a purchase are back, and the goods are still there | Implementer, leader | The other side stays. What came back is a one-time grant, what went is a loss, if log and count show it | [207], [203] | settled |
 
 ## A cheat with a clean report
 

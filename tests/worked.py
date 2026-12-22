@@ -499,6 +499,12 @@ class Reports(Books):
             rows += [begin(f"{lot}-leaves", start, "run", lot, source, goods("crate", units)), fuel(f"{lot}-burns", start, fuels, lot), event(f"{lot}-lands", "yield", start + HOUR, landed, lot=lot)]
         self.close(*rows)
 
+    def test_207_half_a_purchase(self):
+        self.says(207, "The ore cost 40 cr. What came back, 100 − 60 = 40 cr, is a one-time grant.")
+        back = event("restart", "collect", DAY, {"from": [{"as": "grant"}], "to": [cash(40)]}, party="game")
+        self.close(begins(100), buy("b", HOUR, "ore", 10, 40), back, count("c", DAY + HOUR, 100))
+        self.assertEqual([self.holds("cash"), self.holds("stock"), self.earned("grants"), self.net()], [cr(100), cr(40), cr(40), cr(40)])
+
     def test_308_a_dearer_shelf(self):
         self.says(308, "So 4 cr are freight, and the crates cost 26 − 4 = 22 cr.")
         self.to_and_fro(10, 2, bought=[buy("more", DAY + 2 * HOUR, "crate", 10, 80, place="borealis")])

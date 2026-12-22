@@ -581,6 +581,7 @@ flowchart LR
 |---|---|
 | Resets the world | Close the old epoch with a last report. Open a new one with a count. Show a bridge between them |
 | Rolls back | Reverse the entries of the events that were undone. Pilot time, tokens and dollars stay, because they were really spent |
+| Undoes only one side of an event, as restarts did [before version 0.818.3](https://spacemolt.com/changelog) | The other side stays. Credits that came back are a one-time grant, goods that came back are unpriced ([304] (7)). What went is a loss ([309]). The log has to show the event, and a count after the restart the amount from before it. Otherwise the difference is an open line ([203]) |
 | Changes a recipe, fee or price | New rules apply from their tick on. Jobs book what the server really takes and gives |
 | Swaps one thing for another | The new thing takes over the carrying amount of the old. Credits received come off first. What exceeds the old amount is a one-time grant |
 | Forgives a debt or gives something to everybody | One-time gain or grant ([312], [314]) |
@@ -596,6 +597,8 @@ flowchart LR
 | Opening net assets, new epoch | 92 |
 
 212 − 150 + 30 = 92.
+
+> **Example, half a purchase.** Lantern has 100 cr and buys 10 ore for 40 cr. After a restart the wallet holds 100 cr again, and the ore is still there. The ore cost 40 cr. What came back, 100 − 60 = 40 cr, is a one-time grant.
 
 > **Example.** A new version swaps an office carried at 900 cr for 600 cr of cash and 40 plates. The plates cost 900 − 600 = 300 cr, or 300 ÷ 40 = 7.50 cr each.
 
@@ -2998,7 +3001,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [204] | Reverse and correct | A table of six cases, and when to issue again | Forward | A late receipt of 3 cr reads like a new cost of this week |
 | [205] | none | What comes in counts first | Forward | Sold before or after the purchase in the same tick: 4 × 10 = 40 or 4 × 12 = 48 cr. Both look right |
 | [206] | State the age | One day, or up to three with a reason. Stale evidence decides nothing | Forward | A price from last week makes a stock look sound |
-| [207] | none | Reset, rollback, new version, swap | Forward | An office of 900 cr becomes 600 cr and 40 plates, and somebody books a profit of 600 |
+| [207] | none | Reset, rollback of an event or of one side of it, new version, swap | Forward | An office of 900 cr becomes 600 cr and 40 plates, and somebody books a profit of 600 |
 
 ### Section 300
 
