@@ -1,5 +1,5 @@
 use ledger::chart::code;
-use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym};
+use ledger::model::{Basis, Dims, Sym};
 use wire::R;
 use crate::books::{Books, Gone};
 use crate::money::GIVES;
@@ -12,21 +12,6 @@ pub type Costs = Vec<(u32, u64)>;
 pub fn gives(b: &Books, line: &Line) -> bool { GIVES.contains(&code(b.j.text(line.account))) }
 
 pub fn shares(b: &Books, line: &Line) -> bool { code(b.j.text(line.account)) == "equity:distributed" }
-
-pub fn owed(b: &mut Books, line: &Line, item: Sym, units: u64) -> R<(u64, u64)> {
-    if gives(b, line) { b.repay(b.fill(line.own).party, item, units) } else { Ok((0, 0)) }
-}
-
-pub fn refund(b: &mut Books, pot: u32, gap: Sym, at: Dims, cost: u64, owed: u64) -> R<()> {
-    if cost == 0 && owed == 0 { return Ok(()); }
-    let debt = b.money("liability:borrowed", Dims { party: at.party, ..NOWHERE })?;
-    let (gain, other) = (b.money("revenue:gain", at)?, b.money("expense:other", at)?);
-    let back = cost.min(owed);
-    b.step(back, pot, debt, Basis::Allocated, gap);
-    b.step(cost - back, pot, other, Basis::Allocated, gap);
-    b.step(owed - back, gain, debt, b.basis, NONE);
-    Ok(())
-}
 
 pub fn give(b: &mut Books, pot: u32, gap: Sym, (cell, at): (u32, Dims), amount: u64, worth: [u64; 2]) -> R<Costs> {
     let known = worth[0].min(amount);

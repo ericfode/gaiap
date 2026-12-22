@@ -67,6 +67,8 @@ impl Taker {
         Taker { price: g.price, cost: None, item: g.item, units: g.units.unwrap_or(0), weight: None, solid: false, seen: 0, worth: 0 }
     }
 
+    pub fn part(g: &Goods, units: u64, cost: u64) -> Taker { Taker { units, cost: Some(cost), ..Taker::goods(g) } }
+
     pub fn asset(p: &Plant) -> Taker { Taker { weight: p.weight, solid: true, ..Taker::goods(&p.goods) } }
 
     pub fn line(line: &Line) -> Taker {

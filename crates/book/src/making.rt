@@ -4,9 +4,10 @@ use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use tally::split;
 use wire::R;
 use crate::back::{free, undo};
-use crate::books::{Books, Gone, Load, Lot, Pool, share};
+use crate::books::{Books, Came, Gone, Load, Lot, Pool, share};
 use crate::event::{Deed, Event};
-use crate::gift::{give, gives, owed, refund, tests};
+use crate::forth;
+use crate::gift::{give, gives, tests};
 use crate::money::{End, Sink, aim, aims, amounts, bonds, deal, feed, pair, sinks};
 use crate::plant::{install, last, leaves, level, scrap, stow, vacate};
 use crate::price::{Bid, Taker, brings, open, rest, weigh};
@@ -47,7 +48,7 @@ pub fn begin(b: &mut Books, e: &Event) -> R<()> {
 
 fn secure(b: &mut Books, e: &Event) -> R<()> {
     let cost = feed(b, b.at.lot, NONE)?;
-    let back = b.recent(Dims { place: NONE, ..b.at }, b.at.item, true, 1);
+    let back = b.recent(Dims { place: NONE, ..b.at }, b.at.item, b.at.lot, true, 1);
     let home = Pool::plain(cost);
     if e.deed.cash.is_empty() {
         free(b, &home, b.folk.giver(&b.j, b.at.party), b.at, &back)?;
@@ -56,8 +57,12 @@ fn secure(b: &mut Books, e: &Event) -> R<()> {
     let mut from = Vec::new();
     for line in &e.deed.cash { from.push(End { cell: till(b, Some(line), e.deed.from)?, amount: line.price.known(), basis: b.basis, gap: NONE }); }
     let paid = from.iter().map(|end| end.amount).sum();
-    let to = if back.is_empty() { vec![End { cell: cost, amount: paid, basis: b.basis, gap: NONE }] } else { undo(b, &home, b.at, &back, paid)? };
-    pair(b, from, to)
+    if !back.is_empty() {
+        let to = undo(b, &home, b.at, &back, paid)?;
+        return pair(b, from, to);
+    }
+    b.receive(Dims { place: NONE, ..b.at }, b.at.item, true, Came { units: 1, amount: paid, lot: b.at.lot, into: cost, giver: None });
+    pair(b, from, vec![End { cell: cost, amount: paid, basis: b.basis, gap: NONE }])
 }
 
 fn mark(b: &mut Books, account: &str, at: Dims, starts: bool) -> R<()> {
@@ -166,29 +171,40 @@ pub fn consume(b: &mut Books, e: &Event) -> R<()> {
         require(into.len() == 1 || line.weight.is_some(), "Goods with several uses need weights")?;
         weights.push(line.weight.unwrap_or(1));
     }
-    let mut units = Vec::new();
-    for g in &e.deed.goods { units.push(divide(g.units.unwrap_or(0), &weights)?); }
-    let (mut owes, mut free) = (Vec::new(), units.clone());
-    for (g, parts) in e.deed.goods.iter().zip(&mut free) {
-        for (line, units) in into.iter().zip(parts) {
-            owes.push(owed(b, line, g.item, *units)?);
-            *units -= owes[owes.len() - 1].0;
+    let (mut pools, mut free) = (Vec::new(), Vec::new());
+    for g in &e.deed.goods {
+        pools.push(source(b, g, e.deed.from)?);
+        free.push(divide(g.units.unwrap_or(0), &weights)?);
+    }
+    let mut backs = Vec::new();
+    for ((g, pool), units) in e.deed.goods.iter().zip(&pools).zip(&mut free) {
+        for (line, units) in into.iter().zip(units) {
+            if !gives(b, line) { continue; }
+            let (cell, _, at) = aim(b, line, g.item)?;
+            let back = forth::goods(b, pool, g.item, at, *units, true)?;
+            *units -= back.sent.units;
+            backs.push((back, cell));
         }
     }
     let tests = tests(b, &e.deed.goods, &into, &free)?;
+    for (back, cell) in backs.iter().filter(|(back, _)| back.sent.units > 0) {
+        forth::handed(b, &back.leg(0), &back.sent, &[*cell], &[1])?;
+        forth::leaves(b, back)?;
+    }
+    b.drop();
     for (i, g) in e.deed.goods.iter().enumerate() {
-        let pool = source(b, g, e.deed.from)?;
-        let load = b.lift(&pool, g.units.unwrap_or(0))?;
-        let (nets, written) = (divide(load.cost - load.written, &weights)?, divide(load.written, &weights)?);
+        let (pool, units, rest) = (&pools[i], &free[i], free[i].iter().sum::<u64>());
+        if rest == 0 { continue; }
+        let weights = if Some(rest) == g.units { &weights } else { units };
+        let load = b.lift(pool, rest)?;
+        let (nets, written) = (divide(load.net(), weights)?, divide(load.written, weights)?);
         let (mut left, mut unknown) = (load.units, load.blank);
         for (k, line) in into.iter().enumerate() {
-            let units = units[i][k];
-            let blank = share(unknown, left, units);
-            left -= units;
+            let blank = share(unknown, left, units[k]);
+            left -= units[k];
             unknown -= blank;
-            let part = Load { units, blank, cost: nets[k] + written[k], written: written[k], moved: 0 };
-            let at = i * into.len() + k;
-            apply(b, &pool, part, line, g.item, &tests[at], owes[at])?;
+            let part = Load { units: units[k], blank, cost: nets[k] + written[k], written: written[k], moved: 0 };
+            apply(b, pool, part, line, g.item, &tests[i * into.len() + k])?;
         }
     }
     Ok(())
@@ -196,18 +212,14 @@ pub fn consume(b: &mut Books, e: &Event) -> R<()> {
 
 fn divide(total: u64, weights: &[u64]) -> R<Vec<u64>> { split(total, weights).ok_or_else(|| "The weights add up to zero".to_string()) }
 
-fn apply(b: &mut Books, pool: &Pool, load: Load, line: &Line, item: Sym, test: &[Bid], owed: (u64, u64)) -> R<()> {
+fn apply(b: &mut Books, pool: &Pool, load: Load, line: &Line, item: Sym, test: &[Bid]) -> R<()> {
     let (cost, out, at) = aim(b, line, item)?;
     let near = if out == "held:job" { at } else { pool.near(at) };
     if !gives(b, line) { return b.spend(pool, load, cost, out, near).map(|_| ()); }
-    let part = |amount: u64| amount - share(amount, load.units, owed.0);
-    let net = part(load.cost - load.written);
-    refund(b, pool.cost, pool.gap, at, load.cost - load.written - net, owed.1)?;
-    let units = load.units - owed.0;
-    let expense = give(b, pool.cost, pool.gap, (cost, at), net, brings(test, units, net))?;
+    let expense = give(b, pool.cost, pool.gap, (cost, at), load.net(), brings(test, load.units, load.net()))?;
     let gone = b.exits(pool, out, near)?;
     b.release(pool, load, gone);
-    b.leave(true, item, pool.spot(at), Gone { units, blank: part(load.blank), plain: 0, income: Vec::new(), expense, out: Some(gone), pot: pool.cost, lot: NONE, test: Some(test.to_vec()) });
+    b.leave(true, item, pool.spot(at), Gone { units: load.units, blank: load.blank, plain: 0, income: Vec::new(), expense, out: Some(gone), pot: pool.cost, lot: NONE, test: Some(test.to_vec()) });
     Ok(())
 }
 

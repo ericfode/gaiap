@@ -1,0 +1,130 @@
+use ledger::chart::code;
+use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym};
+use tally::split;
+use wire::R;
+use crate::books::{Books, Came, Load, Pool, Sent, Want, share};
+use crate::money::{End, pair};
+use crate::plant::{Thing, level, purse, single};
+use crate::shape::{Goods, Line, Sort};
+
+const LANDS: [&str; 3] = ["expense:fee", "expense:tax", "expense:freight"];
+
+#[derive(Debug, Clone, Copy)]
+pub struct Leg {
+    pub pot: u32,
+    pub gap: Sym,
+    pub at: Dims,
+    pub cost: u64,
+    pub price: u64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Forth {
+    pub pool: Pool,
+    pub at: Dims,
+    pub sent: Sent,
+    pub load: Load,
+}
+
+impl Forth {
+    pub fn leg(&self, price: u64) -> Leg { Leg { pot: self.pool.cost, gap: self.pool.gap, at: self.at, cost: self.load.net(), price } }
+}
+
+pub fn remember(b: &mut Books, to: &Pool, g: &Goods, amount: u64, giver: Option<u32>) {
+    let (at, alone) = (b.fill(g.own), single(b, g));
+    let (spot, lot) = if alone { (to.berth(at), g.own.lot) } else { (to.spot(at), NONE) };
+    b.receive(spot, g.item, false, Came { units: g.units.unwrap_or(0), amount, lot, into: to.cost, giver });
+}
+
+pub fn goods(b: &mut Books, pool: &Pool, item: Sym, at: Dims, units: u64, gift: bool) -> R<Forth> {
+    let sent = b.goes(Want { at: pool.spot(at), item, lot: NONE, right: false, gift, units })?;
+    let load = if sent.units == 0 { Load::none() } else { b.send(pool, &sent)? };
+    Ok(Forth { pool: *pool, at, sent, load })
+}
+
+pub fn thing(b: &mut Books, id: Sym, all: &Thing, at: Dims, gift: bool) -> R<(Thing, Sent, Leg)> {
+    let lot = if all.whole { id } else { NONE };
+    let sent = b.goes(Want { at: all.spot(at), item: all.item, lot, right: all.out.is_none(), gift, units: all.units })?;
+    let leg = Leg { pot: all.pot, gap: NONE, at, cost: 0, price: 0 };
+    if sent.units == 0 { return Ok((*all, sent, leg)); }
+    let own = Load { units: all.units, blank: all.blank, cost: all.net, written: 0, moved: 0 }.back(sent.units, sent.price);
+    let other = if all.whole && ![NONE, id].contains(&sent.lot) { stands(b, &sent)? } else { None };
+    let (leg, load) = match other { Some(other) => (instead(b, all, &sent, other, leg)?, Load { blank: 0, ..own }), None => (Leg { cost: own.net(), ..leg }, own) };
+    if let Some((units, blank)) = all.held {
+        let pool = Pool { units, blank, ..Pool::plain(all.pot) };
+        leaves(b, &Forth { pool, at, sent, load })?;
+    }
+    Ok((Thing { units: all.units - own.units, blank: all.blank - own.blank, net: all.net - own.net(), ..*all }, sent, leg))
+}
+
+fn stands(b: &mut Books, sent: &Sent) -> R<Option<(u32, Dims)>> {
+    match b.lot(sent.lot).map(|lot| lot.open) {
+        None => Ok(Some((sent.into, NOWHERE)).filter(|_| b.has(sent.into) > 0)),
+        Some(false) => Ok(None),
+        Some(true) => {
+            level(b, sent.lot);
+            purse(b, sent.lot).map(Some)
+        }
+    }
+}
+
+fn instead(b: &mut Books, all: &Thing, sent: &Sent, (pot, home): (u32, Dims), leg: Leg) -> R<Leg> {
+    let cost = sent.price.min(b.has(pot));
+    b.step(all.net, all.pot, pot, Basis::Allocated, NONE);
+    if let Some((_, blank)) = all.held {
+        let to = b.cell(b.j.cells[blank as usize].unit, "held:service", home)?;
+        b.step(all.blank, blank, to, Basis::Allocated, NONE);
+    }
+    Ok(Leg { pot, cost, ..leg })
+}
+
+pub fn leaves(b: &mut Books, back: &Forth) -> R<()> {
+    let Forth { pool, at, sent, load } = back;
+    b.step(load.written, pool.cost, pool.written, Basis::Allocated, pool.gap);
+    let lent = share(load.blank, sent.units, sent.lent);
+    for (word, units, blank) in [("in:given", sent.lent, lent), ("in:bought", sent.units - sent.lent, load.blank - lent)] {
+        if units == 0 { continue; }
+        let to = b.exits(pool, word, pool.near(*at))?;
+        b.step(units, pool.units, to.0, b.basis, pool.gap);
+        b.step(blank, pool.blank, to.1, Basis::Allocated, pool.gap);
+    }
+    Ok(())
+}
+
+pub fn even(b: &mut Books, leg: &Leg) -> R<Vec<End>> {
+    if leg.cost == 0 && leg.price == 0 { return Ok(Vec::new()); }
+    let (gain, other) = (b.money("revenue:gain", leg.at)?, b.money("expense:other", leg.at)?);
+    let back = leg.cost.min(leg.price);
+    b.step(leg.cost - back, leg.pot, other, b.basis, leg.gap);
+    Ok(vec![End { cell: leg.pot, amount: back, basis: b.basis, gap: leg.gap }, End { cell: gain, amount: leg.price - back, basis: b.basis, gap: NONE }])
+}
+
+pub fn handed(b: &mut Books, leg: &Leg, sent: &Sent, cells: &[u32], weights: &[u64]) -> R<()> {
+    let lent = share(leg.cost, sent.price, sent.owed);
+    let debt = b.money("liability:borrowed", Dims { party: leg.at.party, ..NOWHERE })?;
+    let from = even(b, &Leg { cost: lent, price: sent.owed, ..*leg })?;
+    pair(b, from, vec![End { cell: debt, amount: sent.owed, basis: b.basis, gap: NONE }])?;
+    let paid = sent.price - sent.owed;
+    let from = even(b, &Leg { cost: leg.cost - lent, price: paid, ..*leg })?;
+    let parts = split(paid, weights).unwrap_or(vec![paid]);
+    let to = cells.iter().zip(parts).map(|(cell, amount)| End { cell: *cell, amount, basis: b.basis, gap: NONE }).collect();
+    pair(b, from, to)
+}
+
+pub fn net(b: &mut Books, charges: &[Line], amounts: &mut [u64], gross: u64, legs: &mut [Leg], till: &mut End) -> R<()> {
+    let prices: Vec<u64> = legs.iter().map(|leg| leg.price).collect();
+    let back: u64 = prices.iter().sum();
+    let plain = |line: &Line| line.sort == Sort::Account && line.own == NOWHERE && LANDS.contains(&code(b.j.text(line.account)));
+    let lands: Vec<u64> = charges.iter().zip(amounts.iter()).map(|(line, amount)| if plain(line) { *amount } else { 0 }).collect();
+    let fee = share(lands.iter().sum(), gross, back);
+    if fee == 0 { return Ok(()); }
+    let cut = fee.min(back).min(till.amount);
+    for (amount, less) in amounts.iter_mut().zip(split(fee, &lands).unwrap_or_default()) { *amount -= less; }
+    for (leg, less) in legs.iter_mut().zip(split(cut, &prices).unwrap_or_default()) { leg.price -= less; }
+    till.amount -= cut;
+    for (leg, more) in legs.iter().zip(split(fee - cut, &prices).unwrap_or_default()) {
+        let other = b.money("expense:other", leg.at)?;
+        pair(b, vec![End { amount: more, ..*till }], vec![End { cell: other, amount: more, basis: b.basis, gap: NONE }])?;
+    }
+    Ok(())
+}

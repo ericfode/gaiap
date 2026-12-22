@@ -158,26 +158,34 @@ impl<'a> Fold<'a> {
         let events: Vec<&Event> = group.iter().map(|c| self.event(*c)).collect();
         let moment = Moment::new(&self.books, &events);
         let ties = events.iter().map(|e| moment.ties(e)).collect();
+        let wishes = moment.wishes;
+        self.books.wishes = wishes;
         let mut queue = Queue::new(group, ties);
         let mut moved = false;
         loop {
             let now = match queue.next() { Some(i) => vec![i], None => if moved && queue.retry() { moved = false; continue; } else { queue.circle() } };
             for i in &now {
-                if self.attempt(queue.chains[*i], true, queue.looped.contains(i)).is_ok() { queue.done(*i); moved = true; } else { queue.defer(*i); }
+                if self.attempt(queue.chains[*i], true, queue.looped.contains(i)).is_ok() { self.done(&mut queue, *i); moved = true; } else { queue.defer(*i); }
             }
             if !now.is_empty() { continue; }
             let short = queue.deferred();
             if short.is_empty() { return; }
             if let Some(i) = short.iter().copied().find(|i| self.attempt(queue.chains[*i], false, queue.looped.contains(i)).is_ok()) {
-                queue.done(i);
+                self.done(&mut queue, i);
                 moved = true;
                 continue;
             }
             for i in short {
                 if let Err(why) = self.attempt(queue.chains[i], false, false) { self.held.insert(queue.chains[i], why); }
-                queue.done(i);
+                self.done(&mut queue, i);
             }
         }
+    }
+
+    fn done(&mut self, queue: &mut Queue, i: usize) {
+        let root = self.event(queue.chains[i]).root;
+        self.books.wishes.retain(|wish| wish.event != root);
+        queue.done(i);
     }
 
     fn attempt(&mut self, chain: usize, strict: bool, looped: bool) -> R<()> {

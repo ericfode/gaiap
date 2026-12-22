@@ -3,7 +3,8 @@ use tally::split;
 use wire::R;
 use crate::books::{Books, Gone, Lot, Missed, Pool, Step, Worn, share, whole};
 use crate::event::Event;
-use crate::gift::{give, gives, hand, refund, shares};
+use crate::forth::{self, Leg};
+use crate::gift::{give, gives, hand, shares};
 use crate::making::{pots, whole_of};
 use crate::money::{End, aim, aims, amounts, costs, deal, due, purse_of, sink};
 use crate::price::{Taker, brings};
@@ -21,6 +22,7 @@ pub struct Thing {
     pub blank: u64,
     pub pot: u32,
     pub net: u64,
+    pub held: Option<(u32, u32)>,
     pub out: Option<(u32, u32)>,
 }
 
@@ -82,17 +84,23 @@ fn asset(b: &mut Books, id: Sym) -> R<(Lot, u32, u32)> {
     Ok((lot, cost, wear))
 }
 
+pub fn purse(b: &mut Books, id: Sym) -> R<(u32, Dims)> { asset(b, id).map(|(lot, cost, _)| (cost, lot.at)) }
+
 fn net(b: &Books, cost: u32, wear: u32) -> u64 { whole(b.balance(cost) + if wear == cost { 0 } else { b.balance(wear) }) }
 
-pub fn retire(b: &mut Books, p: &Plant, price: u64) -> R<Vec<End>> {
+pub fn retire(b: &mut Books, p: &Plant, price: u64, legs: &mut Vec<Leg>) -> R<Vec<End>> {
     let at = known(b, p)?;
     let basis = b.basis;
     let gain = b.money("revenue:gain", at)?;
     let loss = b.money("expense:impairment:disposal", at)?;
-    let things = vacate(b, p.lot, "out:sold", at)?;
+    let things = parts(b, p.lot, "out:sold", at)?;
     let prices = b.fair(&weighed(&things), price, true)?;
     let (mut more, mut ends) = (0, Vec::new());
-    for (thing, price) in things.iter().zip(prices.iter().map(|part| part.amount)) {
+    for (all, price) in things.iter().zip(prices.iter().map(|part| part.amount)) {
+        let (thing, sent, leg) = forth::thing(b, p.lot, all, at, false)?;
+        let back = share(price, all.units, sent.units);
+        legs.push(Leg { price: back, ..leg });
+        let price = price - back;
         let paid = thing.net.min(price);
         more += price - paid;
         b.step(thing.net - paid, thing.pot, loss, basis, NONE);
@@ -100,6 +108,7 @@ pub fn retire(b: &mut Books, p: &Plant, price: u64) -> R<Vec<End>> {
         let gone = Gone { units: thing.units, blank: thing.blank, plain: paid, income: vec![(gain, price - paid)], expense: vec![(loss, thing.net - paid)], out: thing.out, pot: thing.pot, lot: p.lot, test: None };
         b.leave(true, thing.item, thing.spot(at), gone);
     }
+    clear(b, p.lot, "out:sold", at)?;
     ends.push(End { cell: gain, amount: more, basis, gap: NONE });
     Ok(ends)
 }
@@ -113,24 +122,25 @@ pub fn scrap(b: &mut Books, e: &Event) -> R<()> {
     let item = b.live(id)?.at.item;
     let into = &e.deed.into;
     let (_, out, at) = aim(b, &into[0], item)?;
-    let mut things = vacate(b, id, out, at)?;
-    let mut parts = amounts(into, Some(things.iter().map(|thing| thing.net).sum()))?;
+    let mut things = parts(b, id, out, at)?;
+    let mut dealt = amounts(into, Some(things.iter().map(|thing| thing.net).sum()))?;
     let alone = into.iter().all(|line| gives(b, line) && b.fill(line.own).party == at.party);
-    for thing in &mut things {
-        if !alone || thing.item.is_none() { continue; }
-        let (units, amount) = b.repay(at.party, thing.item, thing.units)?;
-        let part = |whole: u64| share(whole, thing.units, units);
-        let (loan, blank) = (part(thing.net), part(thing.blank));
-        refund(b, thing.pot, NONE, at, loan, amount)?;
-        *thing = Thing { units: thing.units - units, blank: thing.blank - blank, net: thing.net - loan, ..*thing };
+    let mut cells = Vec::new();
+    for line in into { cells.push(aim(b, line, item)?.0); }
+    for all in &mut things {
+        if !alone || all.item.is_none() { continue; }
+        let (thing, sent, leg) = forth::thing(b, id, all, at, true)?;
+        if sent.units > 0 { forth::handed(b, &leg, &sent, &cells, &dealt)?; }
+        *all = thing;
     }
-    parts = split(things.iter().map(|thing| thing.net).sum(), &parts).unwrap_or(parts);
+    clear(b, id, out, at)?;
+    dealt = split(things.iter().map(|thing| thing.net).sum(), &dealt).unwrap_or(dealt);
     let shared = into.iter().any(|line| shares(b, line));
     let mut tests = Vec::new();
     for thing in &things { tests.push(if shared { b.test(thing.item, thing.units)? } else { Vec::new() }); }
     let pots: Vec<u32> = things.iter().map(|thing| thing.pot).collect();
     let mut costs = vec![Vec::new(); things.len()];
-    for (line, part) in into.iter().zip(parts) {
+    for (line, part) in into.iter().zip(dealt) {
         if !shares(b, line) {
             let sink = sink(b, line, item)?;
             for (at, cell, amount) in deal(b, &pots, &[sink], &[part], Basis::Allocated)? { costs[at].push((cell, amount)); }
@@ -230,10 +240,19 @@ pub fn level(b: &mut Books, id: Sym) {
 }
 
 pub fn vacate(b: &mut Books, id: Sym, out: &str, at: Dims) -> R<Vec<Thing>> {
-    let lot = asset(b, id)?.0;
+    let things = parts(b, id, out, at)?;
+    clear(b, id, out, at)?;
+    Ok(things)
+}
+
+pub fn parts(b: &mut Books, id: Sym, out: &str, at: Dims) -> R<Vec<Thing>> {
+    asset(b, id)?;
     level(b, id);
-    let things = things(b, id, out, at)?;
-    let basis = if out == "out:missing" { Basis::Unexplained } else { b.basis };
+    things(b, id, out, at)
+}
+
+pub fn clear(b: &mut Books, id: Sym, out: &str, at: Dims) -> R<()> {
+    let (lot, basis) = (b.live(id)?, if out == "out:missing" { Basis::Unexplained } else { b.basis });
     for cell in b.cells(id) {
         if b.code(cell) == "held:service" {
             let to = b.cell(b.j.cells[cell as usize].unit, out, at)?;
@@ -246,7 +265,7 @@ pub fn vacate(b: &mut Books, id: Sym, out: &str, at: Dims) -> R<Vec<Thing>> {
     last(b, id, None)?;
     leaves(b, id, 0)?;
     b.put(id, Lot { open: false, handed: ["out:sold", "out:given"].contains(&out), ..lot });
-    Ok(things)
+    Ok(())
 }
 
 fn things(b: &mut Books, id: Sym, out: &str, at: Dims) -> R<Vec<Thing>> {
@@ -255,21 +274,21 @@ fn things(b: &mut Books, id: Sym, out: &str, at: Dims) -> R<Vec<Thing>> {
     for pot in pots(b, id) {
         let item = b.j.cells[pot as usize].at.item;
         let item = if item.is_none() { lot.at.item } else { item };
-        things.push(Thing { item, whole: item == lot.at.item, units: 0, blank: 0, pot, net: b.has(pot), out: None });
+        things.push(Thing { item, whole: item == lot.at.item, units: 0, blank: 0, pot, net: b.has(pot), held: None, out: None });
     }
     for cell in b.holds(id) {
         let unit = b.j.cells[cell as usize].unit;
         let g = whole_of(b, unit, b.has(cell));
         let pool = b.pool(Hold { place: NONE, lot: id }, g.item, g.unit, g.blank)?;
         let to = (b.cell(g.unit, out, at)?, b.cell(g.blank, out, at)?);
-        let units = Thing { item: g.item, whole: g.item == lot.at.item, units: b.has(cell), blank: b.has(pool.blank), pot: pool.cost, net: 0, out: Some(to) };
+        let units = Thing { item: g.item, whole: g.item == lot.at.item, units: b.has(cell), blank: b.has(pool.blank), pot: pool.cost, net: 0, held: Some((cell, pool.blank)), out: Some(to) };
         match things.iter_mut().find(|thing| thing.item == g.item && thing.out.is_none()) {
             Some(thing) => *thing = Thing { pot: thing.pot, net: thing.net, ..units },
             None => things.push(units),
         }
     }
     let whole = Dims { lot: id, ..lot.at };
-    if things.is_empty() { things.push(Thing { item: lot.at.item, whole: true, units: 0, blank: 0, pot: b.money(SHELLS[lot.shell].cost, whole)?, net: 0, out: None }); }
+    if things.is_empty() { things.push(Thing { item: lot.at.item, whole: true, units: 0, blank: 0, pot: b.money(SHELLS[lot.shell].cost, whole)?, net: 0, held: None, out: None }); }
     if lot.shell > PLANT { for thing in &mut things { thing.units = 1; } }
     Ok(things)
 }

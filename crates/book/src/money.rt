@@ -3,7 +3,7 @@ use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use tally::split;
 use wire::R;
 use crate::back::undo;
-use crate::books::{Books, Given, Lot, Pool};
+use crate::books::{Books, Came, Lot, Pool, Want};
 use crate::event::Event;
 use crate::price::{Taker, fill, open, rest};
 use crate::shape::{Hold, Line, Price, Sort};
@@ -50,8 +50,10 @@ fn rights(b: &mut Books, lines: &[Line], ends: Vec<End>) -> R<Vec<End>> {
     for (line, end) in lines.iter().zip(ends) {
         let own = b.fill(line.own);
         let fresh = b.code(end.cell) == "asset:right" && b.balance(end.cell) == 0;
-        let back = if fresh { b.recent(Dims { place: NONE, ..own }, own.item, true, 1) } else { Vec::new() };
-        if back.is_empty() { out.push(end); } else { out.extend(undo(b, &Pool::plain(end.cell), own, &back, end.amount)?); }
+        let back = if fresh { b.recent(Dims { place: NONE, ..own }, own.item, own.lot, true, 1) } else { Vec::new() };
+        if !back.is_empty() { out.extend(undo(b, &Pool::plain(end.cell), own, &back, end.amount)?); continue; }
+        if fresh { b.receive(Dims { place: NONE, ..own }, own.item, true, Came { units: 1, amount: end.amount, lot: own.lot, into: end.cell, giver: None }); }
+        out.push(end);
     }
     Ok(out)
 }
@@ -151,7 +153,7 @@ fn repaid(b: &mut Books, to: Vec<End>) -> R<Vec<End>> {
     let mut out = Vec::new();
     for end in to {
         let party = b.j.cells[end.cell as usize].at.party;
-        let owed = if GIVES.contains(&b.code(end.cell)) { b.repay(party, NONE, end.amount)?.1 } else { 0 };
+        let owed = if GIVES.contains(&b.code(end.cell)) { b.goes(Want { at: Dims { party, ..NOWHERE }, item: NONE, lot: NONE, right: false, gift: true, units: end.amount })?.owed } else { 0 };
         if owed > 0 { out.push(End { cell: b.money("liability:borrowed", Dims { party, ..NOWHERE })?, amount: owed, ..end }); }
         out.push(End { amount: end.amount - owed, ..end });
     }
@@ -172,7 +174,7 @@ fn pass(b: &mut Books, from: End, to: End, amount: u64) -> R<()> {
     }
     relieve(b, to, amount)?;
     b.step(amount, from.cell, to.cell, basis, from.gap.or(to.gap));
-    if GIVERS.contains(&b.code(from.cell)) { b.receive(NONE, Given { units: amount, amount, giver: from.cell, into: to.cell }); }
+    if GIVERS.contains(&b.code(from.cell)) { b.paid(from.cell, to.cell, amount); }
     Ok(())
 }
 

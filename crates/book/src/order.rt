@@ -1,11 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::code;
-use ledger::model::{Dims, NONE, Sym};
+use ledger::model::{Dims, NONE, NOWHERE, Sym};
 use ledger::policy::Pools;
-use crate::books::Books;
+use tally::split;
+use crate::books::{Books, Spot, Want, Wish, spot};
 use crate::event::Event;
 use crate::money::{GIVERS, GIVES};
-use crate::shape::{Hold, Line, Sort};
+use crate::shape::{Goods, Hold, Line, Plant, Sort};
 use crate::words::{ASIDE, CUSTODY, KINDS, PLANT, RIGHT, SHELLS, shell};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -15,10 +16,10 @@ pub enum Well {
     Life(Sym),
     Terms(Sym),
     Cost(Sym),
-    Goods(Sym, Sym),
-    Pool(Sym, Sym),
-    Return(Sym),
-    Gift(Sym),
+    Goods(Spot, Sym),
+    Pool(Spot, Sym),
+    Return(Spot),
+    Deal(Sym, Sym, Sym),
 }
 
 pub struct Ties {
@@ -40,20 +41,24 @@ pub struct Queue {
 
 #[derive(Debug, Clone, Copy)]
 struct Berth {
-    place: Sym,
     shell: usize,
+    at: Dims,
 }
 
 #[derive(Debug, Clone, Copy)]
 struct Shelf {
-    key: Sym,
+    key: Spot,
     lot: Sym,
-    pool: Sym,
+    pool: Spot,
 }
 
 pub struct Moment<'a> {
+    pub wishes: Vec<Wish>,
     books: &'a Books,
     berths: BTreeMap<Sym, Berth>,
+    aboard: BTreeMap<Sym, BTreeSet<Sym>>,
+    fed: BTreeSet<Well>,
+    wished: BTreeMap<Well, BTreeSet<Spot>>,
 }
 
 impl Queue {
@@ -157,15 +162,29 @@ pub fn turn(e: &Event) -> u8 {
 
 impl<'a> Moment<'a> {
     pub fn new(books: &'a Books, events: &[&Event]) -> Moment<'a> {
-        let mut berths = BTreeMap::new();
-        for e in events {
+        let (mut berths, mut aboard) = (BTreeMap::new(), BTreeMap::new());
+        let events: Vec<&Event> = events.iter().copied().filter(|e| !e.deed.doubt).collect();
+        for e in &events {
+            let d = &e.deed;
+            for (lot, item) in d.goods.iter().map(|g| (g.hold.or(d.to).map(|hold| hold.lot).unwrap_or(NONE), g.item)) {
+                if !lot.is_none() { aboard.entry(lot).or_insert_with(BTreeSet::new).insert(item); }
+            }
             if KINDS[e.kind].name == "begin" {
-                berths.insert(e.at.lot, Berth { place: e.at.place, shell: shell(books.j.text(e.deed.word)).unwrap_or(RIGHT) });
+                let item = d.goods.first().map(|g| g.item).unwrap_or(NONE).or(e.at.item);
+                berths.insert(e.at.lot, Berth { shell: shell(books.j.text(d.word)).unwrap_or(RIGHT), at: Dims { item, ..e.at } });
             }
             if !fresh(KINDS[e.kind].name) { continue; }
-            for p in &e.deed.plant { berths.insert(p.lot, Berth { place: p.goods.own.or(e.at).place, shell: PLANT }); }
+            for p in &d.plant { berths.insert(p.lot, Berth { shell: PLANT, at: Dims { place: berthed(e, p), item: p.goods.item, ..NOWHERE } }); }
         }
-        Moment { books, berths }
+        let mut moment = Moment { wishes: Vec::new(), books, berths, aboard, fed: BTreeSet::new(), wished: BTreeMap::new() };
+        let fed: BTreeSet<Well> = events.iter().flat_map(|e| moment.deals(e).0).collect();
+        moment.fed = fed;
+        let hopes: Vec<(Well, Wish)> = events.iter().flat_map(|e| moment.hopes(e)).collect();
+        for (well, wish) in hopes {
+            moment.wished.entry(well).or_insert_with(BTreeSet::new).insert(wish.pool);
+            moment.wishes.push(wish);
+        }
+        moment
     }
 
     pub fn ties(&self, e: &Event) -> Ties {
@@ -188,7 +207,13 @@ impl<'a> Moment<'a> {
         for lot in d.cash.iter().map(|line| line.own.lot).chain([d.from, d.to].iter().flatten().map(|hold| hold.lot)) { tie.needs(lot); }
         for lot in d.cash.iter().filter_map(|line| line.onward).map(|hold| hold.lot).chain(d.pledged.iter().flatten().copied()) { tie.needs(lot); }
         for line in &d.into { self.into(&mut tie, line, place); }
-        self.gifts(&mut tie, e, kind);
+        let (comes, goes) = self.deals(e);
+        for well in &comes {
+            let Well::Deal(_, item, _) = well else { continue };
+            tie.feeds.extend(self.wished.get(well).into_iter().flatten().map(|pool| Well::Pool(*pool, *item)));
+        }
+        tie.feeds.extend(comes);
+        tie.draws.extend(goes);
         if d.into.is_empty() && ["use", "spend", "wear"].contains(&kind) { tie.feeds.push(Well::Cost(e.at.lot)); }
         for p in &d.plant {
             tie.explains(p.goods.of);
@@ -229,19 +254,85 @@ impl<'a> Moment<'a> {
         if let ("close", Some(to)) = (kind, d.to) { tie.feeds.push(Well::Return(self.shelf(to).key)); }
     }
 
-    fn gifts(&self, tie: &mut Ties, e: &Event, kind: &str) {
-        let d = &e.deed;
-        let home = self.books.lot(e.at.lot).map(|lot| lot.at.party).unwrap_or(NONE);
-        let of = |own: Dims| own.party.or(e.at.party).or(home);
+    fn deals(&self, e: &Event) -> (Vec<Well>, Vec<Well>) {
+        let (kind, d, at) = (KINDS[e.kind].name, &e.deed, self.at(e));
         let among = |line: &Line, table: &[&str]| table.contains(&code(self.books.j.text(line.account)));
-        let word = self.books.j.text(d.word);
+        let paid = |own: Dims| (Dims { place: NONE, ..own.or(at) }, NONE);
         let (mut comes, mut goes) = (Vec::new(), Vec::new());
-        for line in d.by.iter().filter(|line| among(line, &GIVERS)) { comes.push(of(line.own)); }
-        for line in d.back.iter().chain(&d.into).filter(|line| among(line, &GIVES)) { goes.push(of(line.own)); }
-        if kind == "gain" && ["given", "contributed"].contains(&word) { comes.extend(d.goods.iter().chain(d.plant.iter().map(|p| &p.goods)).map(|g| of(g.own))); }
-        if kind == "begin" && d.cash.is_empty() { comes.push(of(e.at)); }
-        tie.feeds.extend(comes.into_iter().filter(|party| self.books.named(*party)).map(Well::Gift));
-        tie.draws.extend(goes.into_iter().filter(|party| self.books.named(*party)).map(Well::Gift));
+        for line in d.by.iter().filter(|line| among(line, &GIVERS)) { comes.push(paid(line.own)); }
+        for line in d.back.iter().chain(&d.into).filter(|line| among(line, &GIVES)) { goes.push(paid(line.own)); }
+        for line in d.back.iter().filter(|line| among(line, &["asset:right"])) { comes.push((Dims { place: NONE, ..line.own.or(at) }, line.own.or(at).item)); }
+        if kind == "begin" && self.berth(e.at.lot).is_some_and(|berth| berth.shell > PLANT) { comes.extend([(Dims { place: NONE, ..at }, at.item), paid(NOWHERE)]); }
+        let given = kind == "gain" && ["given", "contributed"].contains(&self.books.j.text(d.word));
+        if given || kind == "buy" {
+            for g in &d.goods { comes.push((self.spot(self.hold(e, g, d.to), g.own.or(at)), g.item)); }
+            for p in &d.plant { comes.push((Dims { place: berthed(e, p), ..p.goods.own.or(at) }, p.goods.item)); }
+            if given { comes.extend(d.goods.iter().chain(d.plant.iter().map(|p| &p.goods)).map(|g| paid(g.own))); }
+        }
+        goes.extend(self.wants(e).into_iter().map(|(_, want)| (want.at, want.item)));
+        let sold = if kind == "sell" { &d.plant } else { &d.traded };
+        for p in sold { goes.extend(self.things(p.lot, p.goods.own.or(at))); }
+        if kind == "close" { for line in d.into.iter().filter(|line| among(line, &GIVES)) { goes.extend(self.things(e.at.lot, line.own.or(at))); } }
+        let wells = |ends: Vec<(Dims, Sym)>| ends.into_iter().filter(|(at, _)| self.books.named(at.party)).map(|(at, item)| self.well(at, item)).collect();
+        (wells(comes), wells(goes))
+    }
+
+    fn wants(&self, e: &Event) -> Vec<(Hold, Want)> {
+        let (kind, d, at) = (KINDS[e.kind].name, &e.deed, self.at(e));
+        let mut out = Vec::new();
+        let mut want = |hold: Hold, own: Dims, g: &Goods, units: u64, gift: bool| {
+            let at = self.spot(hold, own.or(at));
+            if g.of.is_none() && self.books.named(at.party) { out.push((hold, Want { at, item: g.item, lot: NONE, right: false, gift, units })); }
+        };
+        if kind == "sell" { for g in &d.goods { want(self.hold(e, g, d.from), g.own, g, g.units.unwrap_or(0), false); } }
+        if kind == "buy" { for g in &d.used { want(self.hold(e, g, None), g.own, g, g.units.unwrap_or(0), false); } }
+        if kind == "use" {
+            let weights: Vec<u64> = d.into.iter().map(|line| line.weight.unwrap_or(1)).collect();
+            for g in &d.goods {
+                for (line, units) in d.into.iter().zip(split(g.units.unwrap_or(0), &weights).unwrap_or_default()) {
+                    if GIVES.contains(&code(self.books.j.text(line.account))) { want(self.hold(e, g, d.from), line.own, g, units, true); }
+                }
+            }
+        }
+        out
+    }
+
+    fn hopes(&self, e: &Event) -> Vec<(Well, Wish)> {
+        let mut out = Vec::new();
+        for (hold, want) in self.wants(e) {
+            let well = self.well(want.at, want.item);
+            if !self.fed.contains(&well) && !self.books.recalls(&want) { continue; }
+            out.push((well, Wish { event: e.root, want, pool: self.shelf(hold).pool, shelf: spot(hold.place, hold.lot) }));
+        }
+        out
+    }
+
+    fn things(&self, lot: Sym, at: Dims) -> Vec<(Dims, Sym)> {
+        let Some(berth) = self.berth(lot) else { return Vec::new() };
+        let at = Dims { place: if berth.shell > PLANT { NONE } else { berth.at.place.or(at.place) }, party: at.party.or(berth.at.party), ..at };
+        let held = self.books.holds(lot).into_iter().filter_map(|cell| self.books.j.text(self.books.j.cells[cell as usize].unit).split_once(':').and_then(|unit| self.books.j.names.find(unit.1)));
+        held.chain(self.aboard.get(&lot).into_iter().flatten().copied()).chain([berth.at.item]).map(|item| (at, item)).collect()
+    }
+
+    fn well(&self, at: Dims, item: Sym) -> Well { Well::Deal(at.party, item, self.books.apart(at)) }
+
+    fn at(&self, e: &Event) -> Dims {
+        let home = self.berth(e.at.lot).map(|berth| berth.at).unwrap_or(NOWHERE);
+        Dims { place: e.at.place.or(home.place), party: e.at.party.or(home.party), ..e.at }
+    }
+
+    fn hold(&self, e: &Event, g: &Goods, other: Option<Hold>) -> Hold {
+        let other = other.unwrap_or(Hold { place: self.at(e).place, lot: NONE });
+        let own = g.hold.unwrap_or(other);
+        if own.place.is_none() && self.berth(own.lot).is_none() { Hold { place: other.place.or(self.at(e).place), ..own } } else { own }
+    }
+
+    fn spot(&self, hold: Hold, at: Dims) -> Dims {
+        let place = match self.berth(hold.lot) {
+            None => hold.place.or(at.place),
+            Some(berth) => if SHELLS[berth.shell].held == ASIDE { berth.at.place.or(at.place) } else { at.place.or(berth.at.place) },
+        };
+        Dims { place, ..at }
     }
 
     fn raws(&self, tie: &mut Ties, e: &Event) {
@@ -278,24 +369,27 @@ impl<'a> Moment<'a> {
     }
 
     fn shelf(&self, hold: Hold) -> Shelf {
-        let home = |place: Sym| if self.books.scope == Pools::Entity { NONE } else { place };
+        let home = |place: Sym| (if self.books.scope == Pools::Entity { NONE } else { place }, NONE);
         if hold.lot.is_none() { return Shelf { key: home(hold.place), lot: NONE, pool: home(hold.place) }; }
-        let pool = match self.berth(hold.lot) { Some(berth) if SHELLS[berth.shell].held == ASIDE => home(berth.place), _ => hold.lot };
-        Shelf { key: hold.lot, lot: hold.lot, pool }
+        let own = (NONE, hold.lot);
+        let pool = match self.berth(hold.lot) { Some(berth) if SHELLS[berth.shell].held == ASIDE => home(berth.at.place), _ => own };
+        Shelf { key: own, lot: hold.lot, pool }
     }
 
     fn vessel(&self, lot: Sym) -> bool { self.books.lot(lot).is_some() || self.berths.contains_key(&lot) }
 
-    fn place(&self, lot: Sym) -> Sym { self.berth(lot).map(|berth| berth.place).unwrap_or(NONE) }
+    fn place(&self, lot: Sym) -> Sym { self.berth(lot).map(|berth| berth.at.place).unwrap_or(NONE) }
 
     fn berth(&self, lot: Sym) -> Option<Berth> {
         let known = self.books.lot(lot);
         let fresh = self.berths.get(&lot).copied().filter(|_| known.map(|lot| !lot.open).unwrap_or(true));
-        fresh.or(known.map(|lot| Berth { place: lot.at.place, shell: lot.shell }))
+        fresh.or(known.map(|lot| Berth { shell: lot.shell, at: lot.at }))
     }
 }
 
 fn fresh(kind: &str) -> bool { ["open", "buy", "gain", "yield"].contains(&kind) }
+
+fn berthed(e: &Event, p: &Plant) -> Sym { p.goods.own.place.or(e.deed.to.map(|hold| hold.place).unwrap_or(NONE)).or(e.at.place) }
 
 impl Ties {
     fn opens(&mut self, lot: Sym) { self.feeds.push(Well::Lot(lot)); }
