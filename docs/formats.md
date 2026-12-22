@@ -431,7 +431,7 @@ The share is never smaller than the amount. If so much came back that less than 
 |---|---|
 | `verdict` `reason` | `turns` `pushed` `lifted` `stands` `slows` `runs down` `unknown`, and why in one word |
 | `missing` | Prices of the turn before that nobody knows: `item`, `place`, the `side`, `bid` or `ask`, and the `amount` that counts at the price of today |
-| `received` `paid` `stock` `lost` | `amount` and `rows` with `line`, `item`, `place`, `units`, `amount` |
+| `received` `paid` `stock` `lost` | `amount` and `rows` with `line`, `item`, `place`, `units`, `amount`. Ships and goods that are gone stand only in `lost` |
 | `left` | `received` − `paid` + `stock` − `lost` |
 | `once` `outside` | What does not repeat, and money from owners and lenders less what went back to lenders. Same shape |
 | `putIn` | `amount` = `own` + `saved` + `pushed`. `unpaid`: what was put in so far and no surplus has paid for yet. `ready`: all that was ever put into what came into use in this turn. Each of the `rows` has `lot`, `item`, `atMs`, `price`, the part that lay on a `shelf` before, the part that only `replaces` something, the rest as `amount`, and whether it `works` in the next turn |

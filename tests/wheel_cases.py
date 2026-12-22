@@ -193,13 +193,13 @@ def early(case):
     case.close()
 
 
-@told(2)
+@told(2, stock=[("crystal", 5, 10 * CR)])
 def leaks(case):
     case.trips(1, 2)
     for amount, word in ((10, "fee"), (20, "fee:toll"), (30, "tax")):
         pays(case, amount, word)
     case.buy("plate", 10, 6 * CR, name="spare")
-    case.tell("spoiled", case.at(6), "lose", {"goods": [good("plate", 10)], "cause": "fire"}, **FREE)
+    case.tell("spoiled", case.at(6), "lose", {"goods": [good("plate", 10), good("crystal", 5)], "cause": "fire"}, **FREE)
     case.tell("robbed", case.at(7), "lose", {"cash": taken(case, 40), "cause": "theft"}, purpose=TRADE)
     site(case, "build-2", 60, 0)
     case.tell("given-up", case.at(9), "close", {"into": [line("waste")]}, lot="build-2", purpose=TRADE)
@@ -257,10 +257,10 @@ unknown first  2400     1600 800  700 700 100     -    -      -       0
 stands  idle   2400     1600 800  0   0   800     0    0      -       700
 """,
 "replaced": """
-verdict reason received paid lost left put ready credits back more hours use  spared growth payback losses
-unknown first  3600     2400 0    1200 0   0     1200    0    -    -     -    -      -      -       0
-slows   losses 3600     2400 700  500  0   0     500     0    -700 0     -700 0      -700   -       700
-lifted  losses 3600     2400 0    1200 0   0     1200    0    700  0     700  700    0      -       0
+verdict reason received paid lost left put ready credits back more  hours use   spared growth payback losses
+unknown first  3600     2400 0    1200 0   0     1200    0    -     -     -     -      -      -       0
+slows   losses 3600     2400 1000 200  0   0     500     -300 -1000 0     -1000 0      -1000  -       1000
+lifted  losses 3600     2400 0    1200 0   0     1200    0    1000  0     1000  1000   0      -       0
 """,
 "closed": """
 verdict reason  received paid left more use spared growth
@@ -372,7 +372,7 @@ pushed  savings 2400     1600 800  1300 800 300   200    200    0   -500    400 
 """,
 "leaks": """
 verdict reason received paid stock lost left once credits back losses fees tolls tax
-unknown first  2400     1720 0     960  -280 -40  580     -900 1060   10   20    30
+unknown first  2400     1720 60    1070 -330 -40  580     -950 1110   10   20    30
 """,
 "planned": """
 verdict reason received paid left put own ready more hours growth payback forecast

@@ -29,7 +29,6 @@ pub struct Line<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Change {
     Stock,
-    Dropped,
     Raised,
     Fitted,
     Built,
@@ -405,7 +404,7 @@ impl<'a> Past<'a> {
         if eaten || swap { *flow.uses.entry(spot).or_default().entry(batch).or_default() += x; }
         match out {
             "out:missing" => flow.thing(Change::Missing, ship, spot, x),
-            "out:lost" => flow.thing(if serves { Change::Lost } else { Change::Dropped }, ship, spot, x),
+            "out:lost" => flow.thing(Change::Lost, ship, spot, x),
             _ if serves => {}
             _ if site => flow.thing(Change::Built, to.lot, spot, x),
             _ if swap && !deed.ship.is_empty() => flow.thing(Change::Built, deed.ship, spot, x),

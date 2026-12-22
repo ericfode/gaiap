@@ -173,7 +173,7 @@ fn settle<'a>(past: &Past<'a>, flow: &Flow<'a>, lines: &Left<'a>, memory: &mut M
     for ((item, lot), added) in flow.added.iter().filter(|(_, added)| added.amount > 0) { puts.entry(key(*lot, *item)).or_default().push(row(*lot, *item, added.amount)?); }
     for (lot, amount) in &flow.wasted { *nets.entry(key(*lot, "")).or_default() -= amount; }
     for ((kind, lot, (item, _)), worth) in &lines.worths {
-        let sign = if matches!(kind, Change::Dropped | Change::Missing) { -1 } else { 1 };
+        let sign = if matches!(kind, Change::Lost | Change::Missing) { -1 } else { 1 };
         match kind {
             Change::Fitted | Change::Built if worth.all() > 0 => {
                 *olds.entry(*item).or_default() -= worth.old;
@@ -246,7 +246,6 @@ fn idle<'a>(past: &Past<'a>, policy: &Policy, at: usize, earlier: &[Turn<'a>]) -
 
 fn leaks(flow: &Flow, lines: &Left, idle: &[(&str, &str, u64)]) -> Vec<(&'static str, i128)> {
     let paid = |name: &str| flow.paid.iter().filter(|(line, _)| line.name == name).map(|(_, deal)| deal.amount).sum::<i128>();
-    let dropped: i128 = lines.worths.iter().filter(|(thing, _)| thing.0 == Change::Dropped).map(|(_, worth)| worth.all()).sum();
     let cash: i128 = flow.once.iter().filter(|(line, _)| line.name == "loss").map(|(_, deal)| -deal.amount).sum();
-    vec![("losses", lines.lost + dropped + cash), ("fees", paid("fee")), ("tolls", paid("toll")), ("tax", paid("tax")), ("gaps", flow.gaps), ("idle", idle.iter().map(|row| row.2 as i128).sum())]
+    vec![("losses", lines.lost + cash), ("fees", paid("fee")), ("tolls", paid("toll")), ("tax", paid("tax")), ("gaps", flow.gaps), ("idle", idle.iter().map(|row| row.2 as i128).sum())]
 }

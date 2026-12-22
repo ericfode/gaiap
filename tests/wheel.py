@@ -1,5 +1,6 @@
 """gaiap wheel gives the turns that were worked out by hand, and the same as a second calculation."""
 
+from functools import reduce
 import json
 from pathlib import Path
 import subprocess
@@ -15,7 +16,7 @@ PLATES, DOCUMENT = (Path(__file__).resolve().parents[1] / path for path in ("exa
 HOUR, ROUNDS = 3_600_000, int(sys.argv.pop(1)) if sys.argv[1:] and sys.argv[1].isdigit() else 60
 
 books = lambda case, **more: (case.events, case.policy(**more))
-inside = lambda *path: lambda turn: value(turn, path)
+inside = lambda *path: lambda turn: reduce(lambda node, name: node and node[name], path, turn)
 leak = lambda name: lambda turn: next(row["amount"] for row in turn["leaks"] if row["leak"] == name)
 LISTS, LEAKS = ("received", "paid", "stock", "lost", "once", "outside"), ("losses", "fees", "tolls", "tax", "idle")
 KEPT = {"credits": "credits", "claims": "claims", "debts": "debts", "goods": "goods", "back": "toPutBack"}
@@ -28,12 +29,6 @@ COLUMNS = {
 SCALE = {"payback": 10_000, "forecast": 10_000, "work": HOUR}
 
 
-def value(node, path):
-    for name in path:
-        node = node and node[name]
-    return node
-
-
 def typed(column, text):
     if column in ("verdict", "reason", "holds"):
         return text.replace("-", " ")
@@ -42,8 +37,7 @@ def typed(column, text):
 
 def run(*words):
     done = subprocess.run([PROGRAM, *map(str, words)], text=True, capture_output=True)
-    if done.returncode:
-        raise AssertionError(f"{words}: {done.stderr}")
+    assert not done.returncode, f"{words}: {done.stderr}"
     return done.stdout
 
 

@@ -12,8 +12,8 @@ LEAST, LIMIT = 10 * CR, 100
 class Facts:
     def __init__(self):
         self.received, self.paid = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
-        self.units, self.asks, self.bid = Counter(), {}, None
-        self.costs = self.outside = self.once = self.out = self.claims = self.debts = self.purse = self.gaps = self.turnover = self.fee = self.hours = self.away = 0
+        self.units, self.burnt, self.asks, self.bid = Counter(), Counter(), {}, None
+        self.costs = self.outside = self.once = self.out = self.claims = self.debts = self.purse = self.gaps = self.turnover = self.fee = self.hours = 0
         self.ships, self.lost, self.worked, self.there = [], [], set(), set()
 
 
@@ -22,7 +22,7 @@ class Story(Case):
         self.rng = random.Random(seed)
         super().__init__(2, stock=[("crystal", 900, 0)])
         self.fleet, self.shelf, self.weeks, self.bids, self.calm, self.number, self.due = {1, 2}, Counter(), [], self.rng.random() < 0.5, self.rng.random() < 0.4, 2, str(START + 99 * WEEK)
-        self.mapped, self.away, self.flown, self.burnt = self.rng.random() < 0.5, 0, 0, 0
+        self.mapped, self.flown, self.fuel = self.rng.random() < 0.5, 0, 0
         for _ in range(self.rng.randint(2, 6)):
             self.live()
 
@@ -69,7 +69,7 @@ class Story(Case):
                 facts.costs += self.cost(word.replace(":", "-"), 5, word, rng.randint(1, 90) * CR)
         self.money()
         self.lamps()
-        each, sold = self.near(1500), rng.randint(0, self.away // 10) * 10
+        each, sold = self.near(1500), rng.randint(0, self.shelf["aurora"] // 10) * 10
         for ship in ships:
             self.carry(ship, "plate", plates)
             sold += plates - rng.choice((0, 0, 10, 30)) * rich
@@ -78,14 +78,19 @@ class Story(Case):
             self.sell("plate", sold, each, f"plates-{self.week}")
             self.moved(sold * each)
             facts.received["plate", "aurora"] = [sold, sold * each]
-        facts.hours, facts.away = 40 * len(ships), plates * len(ships) - sold
-        self.away, self.flown, self.burnt = self.away + facts.away, self.flown + plates * len(ships), self.burnt + facts.hours
-        facts.trip = (100, 40) if self.mapped else (self.flown or 1, self.burnt)
+        facts.hours, facts.units["aurora"] = 40 * len(ships), plates * len(ships) - sold
+        self.shelf["aurora"] += facts.units["aurora"]
+        self.flown, self.fuel = self.flown + plates * len(ships), self.fuel + facts.hours
+        facts.trip = (100, 40) if self.mapped else (self.flown or 1, self.fuel)
         if rng.random() < 0.15 and self.fleet:
             ship = rng.choice(sorted(self.fleet))
             self.fleet.remove(ship)
             facts.lost.append(ship)
             self.tell(f"raid-{self.week}", self.at(120), "lose", {"plant": [asset(f"ship:hauler-{ship}")], "cause": "combat"}, purpose=TRADE)
+        for name in [name for name, units in self.shelf.items() if units > 0 and rng.random() < 0.2]:
+            facts.burnt[name] = rng.randint(1, self.shelf[name])
+            self.shelf[name] -= facts.burnt[name]
+            self.tell(f"fire-{name}-{self.week}", self.at(121), "lose", {"goods": [good("plate" if name == "aurora" else name, facts.burnt[name])], "cause": "fire"}, place="aurora" if name == "aurora" else "foundry", purpose=TRADE)
         while rng.random() < 0.3 and self.cash >= 900 * CR:
             self.add(self.near(700) * CR, 160)
         self.end_week()
@@ -170,15 +175,15 @@ def again(facts):
     return {item: min(ask, facts.paid[item, "foundry"][1] // facts.paid[item, "foundry"][0]) if facts.paid[item, "foundry"][0] else ask for item, ask in facts.asks.items()}
 
 
-def grown(facts, asks, item):
-    units, fuel = facts.trip
-    away = -(-abs(facts.away) * (units * asks["plate"] + fuel * asks["fuel"]) // units) if item == "plate" else 0
-    return facts.units[item] * asks[item] + (away if facts.away > 0 else -away)
+def worth(facts, asks, item, units):
+    carried, fuel = facts.trip
+    away = -(-abs(units["aurora"]) * (carried * asks["plate"] + fuel * asks["fuel"]) // carried) if item == "plate" else 0
+    return units[item] * asks[item] + (away if units["aurora"] > 0 else -away)
 
 
 def left(now, asks, old, lamps):
-    stock = sum(grown(now, asks, item) for item in BASE) - lamps
-    lost = len(now.lost) * asks["hauler"]
+    stock = sum(worth(now, asks, item, now.units) for item in BASE) - lamps
+    lost = len(now.lost) * asks["hauler"] + sum(worth(now, asks, item, now.burnt) for item in BASE)
     return stock, lost, sum(amount for _, amount in old.received.values()) - sum(amount for _, amount in old.paid.values()) - now.costs + stock - lost
 
 
@@ -211,8 +216,8 @@ def worked_out(weeks, watched):
         stock, lost, over = left(now, asks, now, brought(now))
         rows, back = [], 0
         for item in ("hauler", *BASE):
-            added = [(ship, price) for ship, price in now.ships] if item == "hauler" else [(None, max(0, grown(now, asks, item)))]
-            gone = lost if item == "hauler" else max(0, -grown(now, asks, item))
+            net = -len(now.lost) * asks[item] if item == "hauler" else worth(now, asks, item, now.units) - worth(now, asks, item, now.burnt)
+            added, gone = now.ships if item == "hauler" else [(None, max(0, net))], max(0, -net)
             covers, rest = cover([price for _, price in added], owed[item] + gone)
             back += owed[item] - rest
             owed[item] = rest
