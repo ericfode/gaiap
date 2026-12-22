@@ -32,6 +32,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 103.1 | Three ore at 30 cr and fuel for 6 cr become one plate | 3 ore made into something, 1 plate made, cost 30 + 6 = 36 cr | [103-recipe](cases/103-recipe.ndjson) |
 | 103.2 | 10.05 cr are shared over the weights 6, 1, 1 and 2 | 6.03, 1.01, 1.00 and 2.01 cr. Together 10.05 | [103-rounding](cases/103-rounding.ndjson) |
 | 103.2 | Two units cost 5 centi-cr and leave one after the other | 3 leave first, then 2 | [103-two-units](cases/103-two-units.ndjson) |
+| 103.2 | A trip costs 3 centi-cr of fuel and 3 of fees. Half of the ore it brings has landed | It takes 6 ÷ 2 = 3 centi-cr: 2 of the fees, which come first by name, and 1 of the fuel | [103-kinds-of-cost](cases/103-kinds-of-cost.ndjson) |
 | 105 | 100 cr reach the treasury from five sources | Revenue 52, support 5, debt 20, own transfer 15, unexplained 8 | [105-hundred-credits](cases/105-hundred-credits.ndjson) |
 | 106 | Four units that cost 10 cr each are sold at 15 cr with a fee of 2 cr | Profit 60 − 40 − 2 = 18 cr, cash +58 | [106-sale](cases/106-sale.ndjson) |
 | 201 | The server does not say whether Vega bought 4 water for 60 cr | Nothing booked, one open line until a record settles it | [201-uncertain](cases/201-uncertain.ndjson) |
@@ -42,7 +43,11 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 203 | The treasury rises 100 cr and later falls 100 cr, without explanation | Net 0, and two open lines: 100 + 100 = 200 cr | [203-up-and-down](cases/203-up-and-down.ndjson) |
 | 203 | The books hold 3 ore and 5 are sold for 10 cr | 2 ore found, unpriced, at that moment. The sale goes on | [203-shortage](cases/203-shortage.ndjson) |
 | 203 | On day 3 somebody reads a store at Borealis that was ours all along. It holds 40 water, and 10 of them were bought on day 2 | It opened with 40 − 10 = 30 water, unpriced. No income | [203-first-look](cases/203-first-look.ndjson) |
+| 203 | On day 4 somebody counts 90 cr, and the books say 100. On day 5 a receipt turns up for a fee of 10 cr on day 2 | Booked on day 2, so the count agrees: 100 − 10 = 90. Nothing is open | [203-late-receipt](cases/203-late-receipt.ndjson) |
+| 203 | An officer takes 40 of the 100 cr in the treasury and types a count of 100. No answer of the game stands behind it | The marks of the count are `asserted`, so the 100 cr were not checked. The game would have said 100 − 40 = 60 | [203-typed-count](cases/203-typed-count.ndjson) |
+| 203 | The books hold three haulers of 80 cr. The game's list names two of them | 240 − 2 × 80 = 80 cr are missing, and stay open until the notice of the loss turns up | [203-lost-ship](cases/203-lost-ship.ndjson) |
 | 204 | A week closed with a profit of 12 cr. A fuel receipt of 3 cr for that week arrives | 12 as known then, 12 − 3 = 9 as known now | [204-late-receipt](cases/204-late-receipt.ndjson) |
+| 204 | A fee was booked with 3 cr and was in fact 2 cr. Another fee of 3 cr was for a different purpose | 3 − 2 = 1 cr comes back. The other 3 cr come back too, and 3 cr are booked where they belong | [204-two-mistakes](cases/204-two-mistakes.ndjson) |
 | 205 | In one tick 10 units are bought for 140 cr and 4 are sold. The pool held 10 for 100 cr | Average 240 ÷ 20 = 12. Cost of sales 48, left 192 | [205-one-tick](cases/205-one-tick.ndjson) |
 | 207 | A new version swaps an office carried at 900 cr for 600 cr and 40 plates | The plates cost 900 − 600 = 300 cr | [207-swap](cases/207-swap.ndjson) |
 | 207 | The same swap of an office carried at 500 cr | The plates cost nothing. 600 − 500 = 100 cr are a one-time grant | [207-swap-with-a-gift](cases/207-swap-with-a-gift.ndjson) |
@@ -50,6 +55,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 301 | A trip and a meal are sold together for 90 cr. Alone they cost 80 and 20. The meal is served | Revenue 18, unearned 72 | [301-bundle](cases/301-bundle.ndjson) |
 | 302 | A buy order for 4 water at 10 cr with a fee of 1 % fills 2 at 9 cr | Paid 18.18, back 2.02, still set aside 20.20 | [302-buy-order](cases/302-buy-order.ndjson) |
 | 303 | 10 units for 100 cr, fee 1, tax 3, freight 6 | Cost 100 + 1 + 3 + 6 = 110 | [303-landed-cost](cases/303-landed-cost.ndjson) |
+| 303 | Ore for 6 cr and gas for 3 cr come with one fee of 0.90 cr | Ore 0.90 × 6 ÷ 9 = 0.60, gas 0.30 | [303-one-fee](cases/303-one-fee.ndjson) |
 | 303 | A pool of 10 cost 60 cr and 4 of its units have no price. 5 are sold for 50 cr | Known cost 30, 2 of the 5 sold are unpriced, 2 stay | [303-unpriced-pool](cases/303-unpriced-pool.ndjson) |
 | 303 | 10 plates that cost 50 cr wait for a contract. 10 more are bought for 150 cr, and 10 are sold for 80 cr | One pool: 200 × 10 ÷ 20 = 100 cr leave. 80 − 100 = −20, and the 10 that wait cost 100 | [303-set-aside](cases/303-set-aside.ndjson) |
 | 303 | 10 ore that cost 40 cr and 10 cr go for 8 plates | The plates cost 40 + 10 = 50 | [303-barter](cases/303-barter.ndjson) |
@@ -70,6 +76,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 308 | A lot that cost 60 cr goes to Vega for 90 cr. Kestrel carries it for 8 cr | Profit 90 − 60 − 8 = 22, no second sale at payment | [308-freight-to-a-buyer](cases/308-freight-to-a-buyer.ndjson) |
 | 308 | The same lot goes to an own station | The goods cost 60 + 8 = 68, no profit | [308-freight-inside](cases/308-freight-inside.ndjson) |
 | 308 | 10 crates at 3 cr go to Borealis for 8 cr of fuel. 4 come back for 5 cr | They had left with 4 × 3 = 12, so they cost 12 again. Freight 15.20 + 5 − 12 = 8.20 | [308-coming-back](cases/308-coming-back.ndjson) |
+| 308 | 10 crates that cost 30 cr come to Borealis for 10 cr. There lie 10 more, bought for 80 cr. 4 of the 20 go back for 2 cr | They arrive with 4 × 6 + 2 = 26 and had left with 4 × 3 = 12. Only 10 × 4 ÷ 20 + 2 = 4 came from trips. Freight 4, crates 26 − 4 = 22 | [308-dearer-shelf](cases/308-dearer-shelf.ndjson) |
 | 308 | 10 crates that cost 30 cr are lost. The insurer pays 25 cr. Then the crates turn up at Borealis | Loss 30, recovered 30. The 25 are a debt until they are paid back | [308-back-after-insurance](cases/308-back-after-insurance.ndjson) |
 | 309 | `pilot-2` loses a ship of 80 cr with 10 crates of 30 cr. Insurance pays 60 cr. `pilot-1` picks up 4 crates | Loss 110. Recoveries 60 + 30 × 4 ÷ 10 = 72 | [309-wreck](cases/309-wreck.ndjson) |
 | 310 | Lantern lends Vega 100 cr for 10 days at 10 cr of interest. 4 days pass | Claim 100, interest 10 × 4 ÷ 10 = 4 | [310-loan](cases/310-loan.ndjson) |
@@ -94,6 +101,8 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 317 | 10 crates that cost 30 cr are given to Kestrel, which brings them back a day later | Not given. The crates cost 30 cr as before, and there is no aid | [317-gift-returned](cases/317-gift-returned.ndjson) |
 | 317 | 10 plates that cost 80 cr go to `pilot-5` for 1 ore and 499 cr, and come back for 500 cr | The 499 cr were the price. Not sold: stock 80, other cost 500 − 499 = 1 | [317-after-a-swap](cases/317-after-a-swap.ndjson) |
 | 317 | `pilot-1` fills an own sell order: 2 water that cost 20 cr for 30 cr, with a fee of 0.30 cr | Nothing is earned and the water still costs 20 cr. The price stays with the transfer, and only the fee is a cost | [317-own-order](cases/317-own-order.ndjson) |
+| 317 | Lantern sells Vega plates that cost 100 cr for 200 cr, and buys crates from Vega for 200 cr | Cash as before, profit 200 − 100 = 100. Two deals, because other goods came than went | [317-two-good-deals](cases/317-two-good-deals.ndjson) |
+| 317 | `pilot-5`, a friend, buys a hauler that cost 80 cr. The price is 1 cr | What was paid: 1 − 80 = −79 | [317-one-credit](cases/317-one-credit.ndjson) |
 | 317 | 10 plates that cost 80 cr go to a friend for 100 cr. Ten days later they come back for 101 cr, as agreed | Not sold. Stock stays 80, the 100 are a loan, 101 − 100 = 1 is interest | [317-sold-for-ten-days](cases/317-sold-for-ten-days.ndjson) |
 | 318 | A job took in 70 cr nine days ago. Cancelling would return goods of 25 cr | Carry 25, which is 10 of the 28 ore in the pool. Waste 70 − 25 = 45 | [318-stuck-job](cases/318-stuck-job.ndjson) |
 | 403 | A trip of 48 cr brings 8 amber and 4 gravel. Somebody bids 0.10 cr for amber, and others sell it for 9 cr | 0.10 is below 9 ÷ 2 = 4.50, so it is no price, and the units count: 48 × 8 ÷ 12 = 32 and 16 | [403-bargain](cases/403-bargain.ndjson) |

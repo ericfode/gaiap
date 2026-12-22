@@ -578,7 +578,7 @@ The books hold 21 water and 929 cr. `null` units mean that nobody could count.
 | The count has | Its marks are | So the amount |
 |---|---|---|
 | `evidence`, such as the answer of the game | `observed` | was checked |
-| No `evidence`: somebody typed it | `asserted` | was not checked ([203](../STANDARD.md)). The difference is booked all the same |
+| No `evidence`: [somebody typed it](../examples/book/cases/203-typed-count.ndjson) | `asserted` | was not checked ([203](../STANDARD.md)). The difference is booked all the same |
 
 ### `gap`
 
@@ -751,12 +751,12 @@ Keep old quotes in the policy. The books work out the past again and need the pr
 | Rule | Example |
 |---|---|
 | Parts always sum to the whole | 10.05 cr over the weights 6, 1, 1, 2 are 6.03 + 1.01 + 1.00 + 2.01 |
-| Fees and freight of a purchase follow what each thing took of the price. If nobody knows one of the prices, they are shared like a price | 0.90 cr over ore for 6.00 cr and gas for 3.00 cr are 0.60 + 0.30 |
+| Fees and freight of a purchase follow what each thing took of the price. If nobody knows one of the prices, they are shared like a price | [0.90 cr](../examples/book/cases/303-one-fee.ndjson) over ore for 6.00 cr and gas for 3.00 cr are 0.60 + 0.30 |
 | A ship with its modules, or several goods that leave in one swap, share their price in the same way. What has no price of its own takes part with what it had cost | A ship that cost 80 cr and two lasers of 10 cr are sold for 140 cr. A bid takes one laser for 50 cr. The lasers brought 50 + 10 = 60 cr, the ship 80 cr |
 | A pool is one item at one place, [with what is set aside there](../examples/book/cases/303-set-aside.ndjson). With `"pools":"entity"` it is one item everywhere | 10 plates of 50 cr wait for a contract, 10 more cost 150 cr. Any 10 of them cost 200 × 10 ÷ 20 = 100 |
 | What is on the way, with others, or on the shelf under a lot of its own is a pool by itself | [308](../examples/book/cases/308-freight-inside.ndjson) |
 | Unpriced units leave a pool [in proportion](../examples/book/cases/303-unpriced-pool.ndjson). What a lot makes is as unpriced as its worst input, rounded up | [305](../examples/book/cases/305-input-without-a-cost.ndjson) |
-| Goods that come back to a place cost no more than when they left it. What the trips added is freight. The policy says in `limits.idleMs` how long this holds, else a week | [308](../examples/book/cases/308-coming-back.ndjson) |
+| Goods that come back to a place cost no more than when they left it. What the trips added is freight. The policy says in `limits.idleMs` how long this holds, else a week | [They come back](../examples/book/cases/308-coming-back.ndjson), also from [a dearer shelf](../examples/book/cases/308-dearer-shelf.ndjson) |
 | For that, a cost of moving belongs to the trip or shipment. Put on the shelf with `stock` when the goods are back, it stays there | |
 
 ## One moment
