@@ -2238,7 +2238,9 @@ class Reports(Books):
         self.close(begins(1000, goods("plate", 10, 100, place="aurora")), *typed, sell("s", 3 * DAY, "plate", 10, 50, purpose="shop"), purposes=[purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")])
         verdict, *ends = self.both_ways("shop")
         self.assertEqual([high for _, high in ends], [50 - 2, 50 - 2])
-        self.settles("E40", [verdict, *(low is None or low <= 50 - 100 for low, _ in ends)], ["unknown", True, True])
+        flow, close = [low is None or low <= 50 - 100 for low, _ in ends]
+        self.assertEqual([close, self.answer("pays:purpose:shop")["firm"]], [True, False])
+        self.settles("E40", [verdict, flow], ["unknown", True])
 
     def test_805_an_undated_deal_that_comes_back(self):
         self.says(805, "the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing.")
@@ -2249,7 +2251,9 @@ class Reports(Books):
         for rows, left in (((seen(sale, 1), back(150)), 50), ((seen(gift, 1), back(60)), 50), ((sale, seen(back(150), 6)), 30)):
             self.close(begins(1000, goods("crate", 40, 320, place="aurora")), *rows, shelf(crate=left), purposes=[purpose("shop", "standing", "earn")])
             found.append(self.both_ways("shop")[1:])
-        self.settles("E41", found, [([0, 200 - 150], [0, 200 - 150]), ([-60, 0], [-60, 0]), ([200 - 150, 200 - 80], [200 - 150, 200 - 80])])
+        right = [[0, 200 - 150], [-60, 0], [200 - 150, 200 - 80]]
+        self.assertEqual([close for _, close in found], right)
+        self.settles("E41", [flow for flow, _ in found], right)
 
     def two_weeks_of_an_order(self):
         week, works, found = 7 * DAY, [purpose("order-1", "order", "earn"), purpose("mine", "standing", "make", plate=10)], []
