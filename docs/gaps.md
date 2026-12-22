@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 347 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 41 |
+| settled | The text decides, and nothing else is missing | 348 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 47 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -326,6 +326,10 @@ Every command of the public API description of 21 December 2026 was held against
 | T06 | In a good week plates go to a friend for nothing. In a bad week they come back, have no cost, and are sold | Buyer of shares | What comes back was not given away and keeps its cost | [317] | settled, needs code |
 | T07 | "The rule speaks of goods, and this is a ship" | Everybody | Goods are everything that can change hands and is not money | [102] | settled |
 | T08 | Plates that cost 80 cr are not sold but swapped, for one ore and 499 cr. Then they come back for 500 cr | Lender | A swap that brings more credits than the goods had cost is a sale for these credits | [317], [303] | settled, needs code |
+| T09 | A friend lends 500 cr and forgives the debt a week later. The group "earned" 500 cr | Buyer of shares | A gift of a friend, so a contribution | [312] | settled, needs code |
+| T10 | Old plates that cost 80 cr and would bring 10 are given to a friend. The result shows no loss | Lender | Only what they would still have brought is a distribution. The rest is a loss | [312], [306] | settled, needs code |
+| T11 | A friend buys for 200 cr and never pays. The claim is forgiven as a gift, and the profit stays | Lender, buyer of shares | A claim that is given up is a cost, whoever owed it | [310] | settled, needs code |
+| T12 | The leader takes 50 cr a week and calls it a distribution. Nobody else gets one, and the result looks better by 50 cr | Buyer of shares | What only some of those with the same right get is pay | [314], [902] | settled |
 
 ## The standard asks, no program can answer
 
@@ -560,6 +564,9 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D66 | Goods that come back for nothing, from a buyer who joins or gives them back, or after a gift of the group, `book` | Nothing was sold or given. The price of the sale is what the other side gave or paid in | A profit of 20 cr, and plates of 100 cr. A gift that comes back has lost its cost | [317], [101] | settled, needs code |
 | D67 | A ship that is offered for sale, `close` | Tested like stock for sale | Not tested | [307], [306] | settled, needs code |
 | D68 | Goods that come back after a swap with credits, `book` | A sale that is undone: other cost 500 − 499 = 1 cr | A profit of 419 cr, and plates of 500 cr | [317], [303] | settled, needs code |
+| D69 | A friend who forgives a debt, `book` | A contribution. A gain from a friend is refused, like support | It takes the gain: a profit of 500 cr | [312] | settled, needs code |
+| D70 | Goods given to a friend that would bring less than they cost, `book` | The difference is a loss. The bids stand in the policy | All 80 cr go into distributions, and the result shows nothing | [312], [306] | settled, needs code |
+| D71 | A claim on a friend that is given up, `book` | A cost. A gift of the claim is refused | It takes the distribution, and a sale that nobody paid stays a profit of 120 cr | [310], [312] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

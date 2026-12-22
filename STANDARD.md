@@ -977,12 +977,14 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 1. The amount lent is a claim of the lender and a debt of the borrower.
 2. Interest builds up with time, by the terms: the amount for the whole term × time passed ÷ term. Without agreed terms there is none.
 3. Money that others may take back on demand is a deposit. Show it apart from other debts and compare it with free cash at every close ([705]).
-4. A claim that is past due is tested by [318]. What evidence does not show to return is written off as uncollectible. If it is paid after all, that is a recovery.
+4. A claim that is past due is tested by [318]. What evidence does not show to return is written off as uncollectible, and so is a claim that the group gives up, whoever owed it. If it is paid after all, that is a recovery.
 5. Show collateral, due dates and what is overdue. A thing pledged for two debts is printed with both.
 6. A guarantee is a debt once the borrower has stopped paying. Until then show the most it could cost ([316]).
 7. Whoever owns a station with a mission service insures the freight posted there, [since version 0.611.0](https://spacemolt.com/changelog). That cover is a guarantee. Fee and premium are revenue when the game pays them. A cover paid out is a cost. What the carrier pays back is a recovery.
 
 > **Example.** Lantern lends Vega 100 cr for 10 days at 10 cr of interest. After 4 days Lantern has a claim of 100 and interest of 10 × 4 ÷ 10 = 4. Vega's books show the same 4 as a cost.
+
+> **Example, a bill that nobody pays.** A friend buys plates that cost 80 cr for 200 cr and never pays. Lantern gives the claim up. The result is 200 − 80 − 200 = −80 cr. As a gift to the friend it would read 200 − 80 = +120 cr.
 
 > **Example, pledged twice.** A ship carried at 80 cr secures one loan of 60 cr and another of 50 cr. Each looks covered. Together 60 + 50 − 80 = 30 cr are not.
 
@@ -1020,16 +1022,20 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 
 **Money without a return service is capital if it comes from your own circle, and support if it comes from others.**
 
-1. From an owner, a related or an unknown party: a contribution. It never touches the result.
+1. From an owner, a related or an unknown party: a contribution, also when they forgive a debt. It never touches the result.
 2. From anybody else: support. It has its own line in the result, never among sales. Whether it repeats is decided by [602].
 3. Support comes from the Galactic Reserve, empires, patrons, tribute paid to the group and fines that others choose to pay.
 4. If something must be done or the money goes back, it is a debt until it is done.
-5. What the group gives away is aid, a cost at its carrying amount, also when nobody knows the ties of the receiver. Given to an owner or a related party, it is a distribution.
+5. What the group gives away is aid, a cost at its carrying amount, also when nobody knows the ties of the receiver. Given to an owner or a related party, it is a distribution of what it would still have brought ([306], [318]). The rest is a loss of the group. If nothing shows what it would have brought, all of it is a distribution, printed as "price not tested".
 6. Fuel, repairs or berths that an ally gives for free have no price. Print the quantity. Book no credits.
 7. A starter ship is unpriced. The wallet top-up of a new or rescued pilot is a one-time grant.
 8. If the empire first takes a bounty out of a gift, that part pays the debt and only the rest is a gift.
 
 > **Example.** Kestrel is paid 8.40 cr for a delivery. The receipt shows a Reserve bonus of 0.40 cr. Services are 8.40 − 0.40 = 8.00 cr and support is 0.40 cr.
+
+> **Example, a debt that a friend forgives.** Lantern loses 40 cr in a week. A friend forgives a loan of 500 cr. That is a contribution, and the result stays −40 cr. As a gain it would read 500 − 40 = +460 cr.
+
+> **Example, a gift of old plates.** 10 plates that cost 80 cr would bring 10 cr. They go to a friend for nothing. The distribution is 10 cr, and 80 − 10 = 70 cr are a loss.
 
 ### 313 · Treaties, permits, access and discoveries
 
@@ -1065,9 +1071,9 @@ flowchart LR
 1. What is owed for the period = finished cycles × rate. A cycle belongs to the period in which it ends. It is a cost of the period, except the part that goes into goods ([305]).
 2. What is not paid is a debt.
 3. No cost for cycles in which the game charges nothing, such as a paused, damaged or unfinished facility. A pause that no record shows did not happen.
-4. If the game forgives the debt or it ends without payment, that is a one-time gain. It does not lower the cost.
+4. If the game, or somebody without a tie, forgives the debt, or if it ends without payment, that is a one-time gain. It does not lower the cost.
 5. Compare upkeep goods used with upkeep goods required. What was not delivered is service not given, never a saving.
-6. What a pilot inside may keep for their work is pay: a cost when it is earned, and a debt until they take it or spend it on themselves. What is shared out without work is a distribution ([902]). Money that stays the group's is an own transfer ([317]).
+6. What a pilot inside may keep for their work is pay: a cost when it is earned, and a debt until they take it or spend it on themselves. What all who have the same right get by one rule is a distribution ([902]). What only some of them get is pay. Money that stays the group's is an own transfer ([317]).
 
 | Rent of 3 cr a cycle, one day | cr |
 |---|---:|
@@ -2847,7 +2853,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | Nobody finds the cause of a loss in time | `equity:unidentified → expense:shrinkage` | | [318] |
 | A count is taken | Only the difference, as above | `memo:contra → memo:counted` | [203], [206] |
 | Nobody could count | Nothing | `memo:contra → memo:unknown` | [203] |
-| A debt is forgiven | `revenue:gain → liability:payable` | | [314] |
+| A debt is forgiven | `revenue:gain → liability:payable`. By a friend or an unknown party: a contribution | | [314], [312] |
 | The server says the result is uncertain | Nothing until it is settled | | [201] |
 | Reset, rollback, new version | See the table there | | [207] |
 
@@ -3080,11 +3086,11 @@ A group without earlier books starts the same way. Its first report has no compa
 | [307] | Wear by a supported life | Only by a rule others can check. No life, no wear. Ready when it first works. What is offered for sale is tested | Forward. Stop wear without a rule, keep what was charged | A hull written off over an invented 30 days shows a cost nobody has |
 | [308] | Custody apart from ownership | Freight to an own place is cost, to a buyer it is expense. What comes back costs no more than when it left | Forward | 4 crates that went out and came back cost 20.20 cr instead of 12 |
 | [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |
-| [310] | Principal and interest | Interest by time passed, bad claims by the idle test, cover for freight as a guarantee, things pledged twice | Forward | After 4 of 10 days nobody has booked the 4 of 10 cr that are earned |
+| [310] | Principal and interest | Interest by time passed, bad claims by the idle test, claims that are given up as a cost, cover for freight as a guarantee, things pledged twice | Forward | After 4 of 10 days nobody has booked the 4 of 10 cr that are earned |
 | [311] | Accrue what is assessed or estimable | The game's estimate at each close, days for property tax | Opening. Book tax earned but not assessed | A good week looks 5 cr better until the tax bill comes |
-| [312] | By terms | Friends give capital, others give support | Forward. Reclassify gifts in the comparison if known | 50 cr from a friend make a loss look like a profit |
+| [312] | By terms | Friends give capital, also by forgiving a debt, others give support. A gift to a friend hides no loss | Forward. Reclassify gifts in the comparison if known | 50 cr from a friend make a loss look like a profit |
 | [313] | Capitalize identifiable rights | Four tests. What the other side can end is a cost | Opening. Write off rights that fail | A treaty of 50 cr is an asset until the partner leaves the next day |
-| [314] | none | Per finished cycle, paid or not. What a pilot may keep is pay | Opening. Book arrears | 200 of 258 cr are paid, and net assets are 58 cr too high |
+| [314] | none | Per finished cycle, paid or not. What a pilot may keep is pay, and so is what only some get | Opening. Book arrears | 200 of 258 cr are paid, and net assets are 58 cr too high |
 | [315] | none | From the deed, as far as it can be collected | Forward | 50 cr are assessed, 30 collected, and two readers book two costs |
 | [316] | Disclose exposures | A list with the most each could cost | Shown only | Three packages for 8 cr of pay carry 4,100 cr of risk |
 | [317] | Eliminate internal dealings | Also own orders, friends, unknown parties, round trips of goods, ships and gifts, buyers who join, agreed buy-backs, goods that may be returned, parties that both buy and sell. What a friend's price gave the group or cost it | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |

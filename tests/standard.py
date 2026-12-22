@@ -625,7 +625,7 @@ class Examples(Text):
         self.has("101", f"`pilot-7` is independent, gives Lantern {gave} cr on day {given} and joins on day {late}. That is {late} − {given} = {late - given} days later, so the {gave} cr stay support. "
                  f"Had the pilot joined on day {soon}, only {soon} − {given} = {soon - given} days later, nobody could tell. The kind on day {given} would be `unknown`, and the {gave} cr a contribution ([312]).".replace("`", ""),
                  "everybody in the 7 days before a tie begins and after it ends")
-        self.has("312", "From an owner, a related or an unknown party: a contribution.")
+        self.has("312", "From an owner, a related or an unknown party: a contribution,")
 
     def test_104_a_loss_in_advance(self):
         earned, aside = [20, 0], 8
@@ -1072,6 +1072,21 @@ class Examples(Text):
                  f"({result} − {before}) × {rate} ÷ 100 = {(result - before) * rate // 100}")
         week, inside = 14, 3
         self.row("311", f"Property tax of {week} cr for a week, {inside} of its 7 days in the period", f"{week} × {inside} ÷ 7 = {share(week * 100, [inside, 7 - inside])[0] // 100}")
+
+    def test_310_a_bill_that_nobody_pays(self):
+        cost, price = 80, 200
+        self.has("310", f"A friend buys plates that cost {cost} cr for {price} cr and never pays. Lantern gives the claim up. The result is {price} − {cost} − {price} = {up(-cost)} cr. "
+                 f"As a gift to the friend it would read {price} − {cost} = {up(price - cost)} cr.", "a claim that the group gives up, whoever owed it")
+
+    def test_312_a_debt_that_a_friend_forgives(self):
+        lost, forgiven = 40, 500
+        self.has("312", f"Lantern loses {lost} cr in a week. A friend forgives a loan of {forgiven} cr. That is a contribution, and the result stays {up(-lost)} cr. "
+                 f"As a gain it would read {forgiven} − {lost} = {up(forgiven - lost)} cr.")
+        self.has("314", "If the game, or somebody without a tie, forgives the debt, or if it ends without payment, that is a one-time gain.")
+
+    def test_312_a_gift_of_old_plates(self):
+        cost, brings = 80, 10
+        self.has("312", f"10 plates that cost {cost} cr would bring {brings} cr. They go to a friend for nothing. The distribution is {brings} cr, and {cost} − {brings} = {cost - brings} cr are a loss.")
 
     def test_312_support(self):
         paid, bonus = 840, 40

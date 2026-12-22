@@ -538,6 +538,35 @@ class Reports(Books):
         asked = [note["subject"] for note in self.notes("insurance-claims")] + [row["lot"] for row in self.flows["findings"] if row["kind"] == "old-claim"]
         self.settles("D63", asked, [])
 
+    def refused(self, *rows):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (self.home / "events").write_text("".join(json.dumps(row) + "\n" for row in rows))
+        (self.home / "policy").write_text(json.dumps(policy()))
+        return self.gaiap("book", "events", "policy").returncode != 0
+
+    def test_312_a_debt_that_a_friend_forgives(self):
+        self.says(312, "That is a contribution, and the result stays −40 cr.")
+        lent = event("l", "collect", DAY, {"from": [line("borrowed", 500, lot="loan-1")], "to": [CASH]}, party="pilot-5")
+        forgives = lambda word: event("f", "apply", 3 * DAY, {"from": [line(word, 500)], "to": [line("borrowed", 500, lot="loan-1")]}, party="pilot-5")
+        self.close(begins(1000), lent, spend("w", 2 * DAY, "labor", 40), forgives("contributed"))
+        self.assertEqual([self.net(), self.holds("contributed"), self.holds("cash")], [-cr(40), cr(500), cr(1460)])
+        self.settles("D69", self.refused(begins(1000), lent, forgives("gain")), True)
+
+    def test_312_a_gift_of_old_plates(self):
+        self.says(312, "The distribution is 10 cr, and 80 − 10 = 70 cr are a loss.")
+        gift = event("g", "use", 2 * DAY, {"goods": [goods("plate", 10)], "from": {"place": "aurora"}, "into": [{"as": "distributed"}]}, place="aurora", party="pilot-5")
+        self.close(begins(1000, goods("plate", 10, 80, place="aurora")), gift, quotes=[quote("plate", "bid", 1, 10, 2 * DAY)])
+        self.settles("D70", [self.net(), self.holds("distributed")], [-cr(70), -cr(10)])
+
+    def test_310_a_bill_that_nobody_pays(self):
+        self.says(310, "The result is 200 − 80 − 200 = −80 cr.")
+        claim = line("receivable", 200, lot="bill-1")
+        shelf = begins(1000, goods("plate", 10, 80, place="aurora"))
+        sold = event("s", "sell", DAY, {"goods": [goods("plate", 10, 200)], "by": [claim]}, place="aurora", party="pilot-5")
+        self.close(shelf, sold, event("x", "spend", 3 * DAY, {"by": [claim], "into": [line("credit", 200)]}, party="pilot-5"))
+        self.assertEqual([self.net(), self.earned("uncollectible")], [-cr(80), cr(200)])
+        self.settles("D71", self.refused(shelf, sold, event("x", "apply", 3 * DAY, {"from": [claim], "to": [line("distributed", 200)]}, party="pilot-5")), True)
+
     def test_316_what_the_group_has_to_deliver(self):
         self.says(316, "List open orders, contracts, guarantees and freight in custody: what is promised, to whom, until when.")
         order = event("o", "begin", HOUR, {"as": "contract", "promised": str(cr(90)), "dueMs": str(5 * DAY)}, lot="contract-1", place="aurora", party="vega")
