@@ -485,7 +485,7 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 2. Link every receipt, order, job, counterparty and observation to it. Several observations of one event book it once.
 3. A result that the server marks as uncertain books nothing. List it as open until a later record or a count settles it.
 4. When two records of the same event disagree, book what both support. The rest is unexplained ([203]), and the conflict is listed.
-5. Save the game's receipts before they expire. The action log keeps 30 days, the [public list of fills](https://spacemolt.com/api/market/fills) about 7. An entry whose receipt is gone and was never saved is `asserted`.
+5. Save the game's receipts before they expire. The action log keeps 30 days, the [public list of fills](https://game.spacemolt.com/api/market/fills) about 7. An entry whose receipt is gone and was never saved is `asserted`.
 6. Like events may be one entry when they share every cell, the pilot, the purpose and the price, fall inside one facility cycle (100 ticks) of the same period, and nothing else touched those cells in between. The entry takes the time of the last one. Give their number and keep the receipts.
 7. The action log also writes down the balance of every wallet at the start of each UTC day, [since version 0.551.0](https://spacemolt.com/changelog). That is a count ([203]), and it is free.
 8. The game writes down [every movement of credits](https://spacemolt.com/docs/economy), and [all that goes into and out of a faction's store](https://spacemolt.com/docs/storage). Read these logs from end to end, for the group and for each pilot inside, and say whose log was read and since when. A record that moves something, and stands in no entry and among no private deals ([101] (13)), is listed. It happened, so it is an open item until somebody books it ([805]).
@@ -1445,7 +1445,7 @@ flowchart TD
 
 1. Use bids for what you would sell and asks for what you would buy. Go down the order book to the quantity you need.
 2. Own orders, the price list of an own station, offers of `related` parties, prices set by a treaty and forecasts never count. A price of zero is no price.
-3. Orders and trades of `unknown` parties count only when at least three different pairs of buyer and seller, none of them related, have traded that item at that station in the last 7 days, and only for as many units as those pairs traded. The [public list of fills](https://spacemolt.com/api/market/fills) names both sides and reaches back that far. Two pilots of one organization are one party ([101] (14)), and what they pay each other is no price.
+3. Orders and trades of `unknown` parties count only when at least three different pairs of buyer and seller, none of them related, have traded that item at that station in the last 7 days, and only for as many units as those pairs traded. The [public list of fills](https://game.spacemolt.com/api/market/fills) names both sides and reaches back that far. Two pilots of one organization are one party ([101] (14)), and what they pay each other is no price.
 4. The game's own [market value](https://spacemolt.com/docs/markets) asks for three pairs too, over the whole galaxy. Without them it shows what the item costs to make, which is not a price.
 5. A price in a contract counts for the units of that contract.
 6. Print the price, its place, the record that shows it, the time and the depth. A price without a record does not count.

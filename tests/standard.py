@@ -4248,6 +4248,7 @@ class Shape(Text):
                 self.assertTrue(anchor.startswith((rule.replace(".", "") + "--", "r" + rule)), target)
             for target in re.findall(r"\]\(([^)\s]+)\)", text):
                 if target.startswith("http"):
+                    self.assertRegex(target, r"^https://(spacemolt\.com/(?!api/)|game\.spacemolt\.com/api/)")
                     continue
                 name, _, anchor = target.partition("#")
                 file = (path.parent / name).resolve() if name else path
