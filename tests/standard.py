@@ -357,15 +357,17 @@ def at_worst(sales, inputs):
     return sum(itertools.starmap(tied, sales)) - sum(itertools.starmap(dear, inputs))
 
 
-def in_rounds(answer, loose, unproven=None):
-    out, best, alone = frozenset(), answer(frozenset()), [answer(frozenset([item])) for item in loose]
-    proven = answer(frozenset(loose if unproven is None else unproven))
-    while True:
-        now = answer(out)
-        turned = out ^ frozenset(item for item in loose if answer(out ^ {item}) < now)
-        if turned == out or answer(turned) >= best:
-            return min([best, proven, *alone])
-        out, best = turned, answer(turned)
+def in_rounds(answer, loose):
+    met = []
+    for out in (frozenset(), frozenset(loose)):
+        while True:
+            now, single = answer(out), {item: answer(out ^ {item}) for item in loose}
+            met += [now, *single.values()]
+            turned = out ^ frozenset(item for item in loose if single[item] < now)
+            if answer(turned) >= now:
+                break
+            out = turned
+    return min(met)
 
 
 def one_pool(steps, out=frozenset()):
@@ -2616,8 +2618,9 @@ class Examples(Text):
                  f"That is less than {exact(shown)}, so the first round leaves both out, and 50 − 100 = {up(both // 100)} cr. "
                  f"Whoever adds up what each half changes gets {exact(shown)} − 2 × {exact(shown - one)} = +{exact(shown - 2 * (shown - one))} cr, and calls it certain.",
                  "Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows.",
-                 "The answers with one item alone count too, and so does the one without any entry that nobody can show. Never add up what each of them changes. The best end is found the same way.")
-        self.drawn('T["Turn at once every item<br/>whose other end alone<br/>makes it worse"]', "W -- yes --> T", "W -- no --> E")
+                 "Do it twice: start from the books with every open entry in them, and from the books with none. An entry without a time stands at the start then.",
+                 "Every answer on the way counts, also those with a single item turned. Never add up what each of them changes. The best end is found the same way.")
+        self.drawn('T["Turn at once every item<br/>whose other end alone<br/>makes the answer worse"]', "W -- yes --> T", "W -- no --> E")
 
     def test_805_a_typed_sale_in_front_of_a_real_one(self):
         cost, real, back, typed = 80, 200, 250, 250
@@ -2631,7 +2634,7 @@ class Examples(Text):
         self.assertEqual([shop(fakes) for fakes in (0, 1, 2)], [-50, 120, 120])
         answer = lambda out: shop(2 - len(out))
         self.assertEqual([answer(frozenset(some)) for some in ([], [1], [2], [1, 2])], [120, 120, 120, -50])
-        self.assertEqual([in_rounds(answer, [1, 2], []), in_rounds(answer, [1, 2])], [120, -50])
+        self.assertEqual(in_rounds(answer, [1, 2]), -50)
         self.has("805", f"Somebody types that the shop sold Kestrel 10 crates for {typed} cr on day 1. On day 3 the shop really sells Kestrel 10 crates that cost {cost} cr, for {real} cr. On day 5 it buys 10 back for {back} cr. "
                  f"That undoes the oldest sale, the typed one ([317] (6)), and the real one stands: {real} − {cost} = {up(shop(1))} cr. "
                  f"Without the typed sale the real one is undone, and {real} − {back} = {up(shop(0))} cr. The verdict is unknown.")

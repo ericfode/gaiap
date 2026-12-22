@@ -2292,7 +2292,7 @@ flowchart TD
 8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). Work both out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. A purchase that had undone it then undoes the next sale, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
 10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). The worst and the best answer of all these cases are its two ends. It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party. Of two moments with the same answer the earlier counts.
-11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Once all that hurt the answer are turned, look at every item again. The answers with one item alone count too, and so does the one without any entry that nobody can show. Never add up what each of them changes. The best end is found the same way.
+11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Do it twice: start from the books with every open entry in them, and from the books with none. An entry without a time stands at the start then. Once all that hurt the answer are turned, look at every item again. Every answer on the way counts, also those with a single item turned. Never add up what each of them changes. The best end is found the same way.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -2308,7 +2308,7 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-  A(["The answer<br/>as shown"]) --> T["Turn at once every item<br/>whose other end alone<br/>makes it worse"]
+  A(["Every open entry in,<br/>then again with none"]) --> T["Turn at once every item<br/>whose other end alone<br/>makes the answer worse"]
   T --> W{{"Worse than the<br/>round before?"}}
   W -- yes --> T
   W -- no --> E(["The worst answer<br/>on the way"])
