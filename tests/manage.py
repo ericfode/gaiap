@@ -334,7 +334,7 @@ class Small(unittest.TestCase):
             events = [event("start", start, "open", {"balances": [cash(100 * CR)]}), *([fare("old", -200, 70)] if start < -200 else []), fare("last", -100, 90), fare("new", 100, 40)]
             books = booked("before", events, pilot.policy(reserve=str(reserve * CR), keep=[pilot.spot("fuel", "foundry", keep)], target={"title": "A second ship", "price": str(700 * CR)}))
             self.assertEqual(page(books)["result"]["before"], before)
-            for part in (says, f"A second ship costs 700.00, and {saved} more weeks like this one, if nothing else is bought."):
+            for part in (says, f"700.00 is the price of A second ship, and {saved} more weeks like this one, if nothing else is bought."):
                 self.assertIn(part, " ".join(brief(books).split()))
 
     def test_goods_that_pass_between_two_jobs_at_two_places_are_told_once(self):

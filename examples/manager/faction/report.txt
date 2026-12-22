@@ -53,8 +53,8 @@ WHAT TO DO NEXT
 DOES IT GROW BY ITSELF?
   Nobody can say yet: this is the first week. 35,728.85 was left over.
   Ships without work hold you back: 26 haulers stand idle while a bid for 7,200 more plates at Aurora waits.
-  Second Foundry costs 480,000.00, and 120,000.00 of it is saved. The rest takes 11 more weeks like this one,
-  if nothing else is bought.
+  480,000.00 is the price of Second Foundry, and 120,000.00 of it is saved. The rest takes 11 more weeks like
+  this one, if nothing else is bought.
 
 WHAT TO FIND OUT FIRST
   1,218.45 is missing at Treasury, counted on 9 November. Nobody had counted there before. Who took it, or

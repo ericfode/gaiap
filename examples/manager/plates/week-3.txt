@@ -31,8 +31,8 @@ DOES IT GROW BY ITSELF?
   worse use of them.
   What you added the week before pays itself back in 3.5 weeks. Buyers hold you back: nobody bids enough for
   more plates at Aurora.
-  Second smelter costs 4,000.00, and 1,900.00 of it is saved. The rest takes 2 more weeks like this one, if
-  nothing else is bought.
+  4,000.00 is the price of Second smelter, and 1,900.00 of it is saved. The rest takes 2 more weeks like this
+  one, if nothing else is bought.
 
 WHAT TO FIND OUT FIRST
   Nobody recorded plates sold for Sell plates at Aurora. The goal is 200.

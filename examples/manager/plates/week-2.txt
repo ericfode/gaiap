@@ -33,8 +33,8 @@ DOES IT GROW BY ITSELF?
   better use of them.
   700.00 went into a hauler. What you added the week before pays itself back in 1.4 weeks. Ore holds you back:
   you paid 2.00 each at Foundry and can get it for 1.00.
-  Second smelter costs 4,000.00, and 500.00 of it is saved. The rest takes 3 more weeks like this one, if
-  nothing else is bought.
+  4,000.00 is the price of Second smelter, and 500.00 of it is saved. The rest takes 3 more weeks like this
+  one, if nothing else is bought.
 
 WHAT TO FIND OUT FIRST
   Nobody recorded plates sold for Sell plates at Aurora. The goal is 200.
