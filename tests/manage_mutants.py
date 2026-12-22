@@ -26,6 +26,7 @@ MUTANTS = (
     ("a trip is as long as it is under way", "facts", "ms: if flown > 0 { flown } else { whole }", "ms: whole"),
     ("a goal that nobody recorded was reached by nothing", "facts", "filter(|own| own.told)", "filter(|own| own.told || !own.told)"),
     ("goods set aside are free", "facts", '"held:reserved" => shelf.aside += size(amount),', '"held:reserved" => shelf.aside += 0,'),
+    ("credits that the books began with came from nowhere", "facts", "credits.opening + brought", "credits.opening + 0 * brought"),
     ("goods that others carry are free", "facts", '"held:transit" | "held:away" => ', '"held:transit" => '),
     ("a ship that is gone stands idle", "facts", "owned: size(own.owned), ..Ship::default()", "owned: size(own.owned), here: true, ..Ship::default()"),
     ("a price is what we paid for all of it", "facts", 'if class.line == "stock" && class.element == Element::Asset { if let Some(spot)', 'if class.line == "stock" && class.element == Element::Asset && amount < 0 { if let Some(spot)'),

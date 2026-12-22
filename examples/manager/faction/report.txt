@@ -57,4 +57,5 @@ DOES IT GROW BY ITSELF?
   if nothing else is bought.
 
 WHAT TO FIND OUT FIRST
-  1,218.45 is missing at Treasury. Nobody had counted there before. Who took it, or which record is missing?
+  1,218.45 is missing at Treasury, counted on 9 November. Nobody had counted there before. Who took it, or
+  which record is missing?

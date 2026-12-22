@@ -64,11 +64,12 @@ fn says(row: &Question, known: &dyn Fn(&str) -> String) -> String {
     let what = if row.unit == "cr" { credits(amount) } else { row.worth.map_or(goods(), |_| format!("{} worth {worth}", goods())) };
     let (place, due) = (at(row.place), row.since.map_or(String::new(), |since| format!(", due on {}", day(since))));
     let last = row.since.map_or("Nobody had counted there before".to_string(), |since| format!("The last count before was on {}", day(since)));
+    let seen = row.seen.map_or(String::new(), |seen| format!(", counted on {}", day(seen)));
     let entries = if row.count == 1 { format!("entry {}", row.names.first().unwrap_or(&row.lot)) } else { format!("{} entries", units(row.count as u64)) };
     let are = if row.unit == "cr" || amount.unsigned_abs() == 1 { "is" } else { "are" };
     match row.kind {
-        "found" => format!("{what} {are} {place} that nobody booked. {last}. Who brought {}?", if are == "is" { "it" } else { "them" }),
-        "missing" => format!("{what} {are} missing {place}. {last}. Who took {}, or which record is missing?", if are == "is" { "it" } else { "them" }),
+        "found" => format!("{what} {are} {place} that nobody booked{seen}. {last}. Who brought {}?", if are == "is" { "it" } else { "them" }),
+        "missing" => format!("{what} {are} missing {place}{seen}. {last}. Who took {}, or which record is missing?", if are == "is" { "it" } else { "them" }),
         "uncounted" => format!("Nobody counted {} {place}. The books say {worth}.", few(&row.names)),
         "unpriced" => format!("Nobody knows what {} cost. Give an estimate and the reason.", goods()),
         "late" => format!("{} owes {what}{due}. Ask for it, or agree on a new day.", title(row.party)),

@@ -197,9 +197,10 @@ pub fn read<'a>(journal: &'a Journal, seen: &'a Journal, policy: &'a Policy, hom
     let (shelves, service) = shelves(seen, policy, &table, &notes)?;
     let (sold, bought) = deals(seen, policy)?;
     let (net, credits, claims) = (&books.net, &books.credits, claims(&books));
+    let [_, _, _, _, brought] = credits.flows;
     let mut aboard: BTreeMap<(&str, &Option<String>), Vec<&flows::Lot>> = BTreeMap::new();
     for lot in table.lots.iter().filter(|lot| lot.kind == "job") { if let Some(trip) = notes.fed.get(lot.id.as_str()) { aboard.entry((*trip, &lot.job)).or_default().push(lot); } }
-    Ok(Facts { journal, policy, credits: Sums { start: credits.opening, end: credits.free + credits.restricted }, aside: credits.restricted,
+    Ok(Facts { journal, policy, credits: Sums { start: credits.opening + brought, end: credits.free + credits.restricted }, aside: credits.restricted,
         owns: Sums { start: net.opening + net.brought_in, end: net.closing }, owners: net.contributed + net.distributed, unexplained: net.unidentified, gaps: table.gaps.credits_found - table.gaps.credits_missing + table.gaps.goods_found - table.gaps.goods_missing + table.gaps.older_explained,
         trail: table.stock.iter().filter_map(|row| row.cost).sum(), result: net.result, repeats: books.result.repeatable,
         before: match &books.before { Some(before) => Some(before.repeatable + before.once), None => before(journal, policy)? },

@@ -1396,7 +1396,7 @@
    {"kind":"no-price","says":"Nobody wrote down a price for a filter at Aurora. The 2 there cost 10.00. Between your jobs it counts at its cost of 50.00 until then.","worth":"6000","place":"aurora","names":["filter"],"sinceMs":null,"whom":[]},
    {"kind":"no-price","says":"Nobody wrote down a price for water at Borealis. The 6 there cost 60.00.","worth":"6000","place":"borealis","names":["water"],"sinceMs":null,"whom":[]},
    {"kind":"unresolved","says":"The answer to a command over 40.00 was lost on 10 December. Did it happen?","worth":"4000","place":"quarry","names":["offer-ore"],"sinceMs":"1796941800000","whom":["pilot-2"]},
-   {"kind":"found","says":"31.00 is at Treasury that nobody booked. The last count before was on 5 December. Who brought it?","worth":"3100","place":"treasury","names":["mystery-2"],"sinceMs":"1796500800000","whom":["pilot-1","pilot-6","pilot-3"]},
+   {"kind":"found","says":"31.00 is at Treasury that nobody booked, counted on 7 December. The last count before was on 5 December. Who brought it?","worth":"3100","place":"treasury","names":["mystery-2"],"sinceMs":"1796500800000","whom":["pilot-1","pilot-6","pilot-3"]},
    {"kind":"no-purpose","says":"4.00 was booked without a job, in entry toll. What was it for?","worth":"400","place":null,"names":["toll"],"sinceMs":"1796832000000","whom":["pilot-4"]},
    {"kind":"no-result","says":"Nobody recorded sites for Search the deep field for ore. The goal is 1.","worth":null,"place":null,"names":["deep-search"],"sinceMs":null,"whom":["pilot-1"]},
    {"kind":"no-result","says":"Nobody recorded ships for Build a hauler ourselves. The goal is 1.","worth":null,"place":null,"names":["new-hauler"],"sinceMs":null,"whom":["pilot-1"]}

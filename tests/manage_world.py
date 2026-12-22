@@ -31,7 +31,7 @@ class Job:
 class World:
     def __init__(self, seed):
         self.roll = random.Random(seed)
-        self.seed, self.events, self.now = seed, [], 0
+        self.seed, self.events, self.first = seed, [], seed % 2
         self.jobs, self.ships, self.shelf = {}, {}, defaultdict(list)
         self.hands, self.bought = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
         self.trips, self.sold, self.crafts, self.claims, self.bids, self.old = {}, defaultdict(lambda: [0, 0]), {}, [], [], set()
@@ -92,7 +92,7 @@ class World:
 
     def ship(self, kind, since=0, job=None):
         name = f"ship:{kind}-{len(self.ships) + 1}"
-        self.ships[name] = {"kind": kind, "since": since, "until": 168, "here": True, "hours": defaultdict(int)}
+        self.ships[name] = {"kind": kind, "since": since or self.first, "until": 168, "here": True, "hours": defaultdict(int)}
         if job:
             self.pay(job, kind, PRICES[kind])
             self.jobs[job].kept += PRICES[kind]
@@ -196,12 +196,12 @@ class World:
         if self.coin(0.5):
             self.put(SHARED, "relic", "borealis", old := self.few(5, 40), cost := old * self.few(100, 900))
             opening.append(good("relic", old, cost, place="borealis"))
-        self.old = set(self.shelf)
+        self.old = set() if self.first else set(self.shelf)
         self.opened = {"balances": [], **({"goods": opening} if opening else {}), "plant": [asset(name, PRICES[row["kind"]], item=row["kind"], place="foundry") for name, row in self.ships.items()]}
         if self.coin(0.4):
             self.claims.append(self.few(2, 40) * 1_000)
             self.opened["balances"].append({"as": "receivable", "lot": "claim-1", "party": "insurer", "amount": str(self.claims[0]), "dueMs": str(START + 24 * HOUR)})
-        self.tell("start", 0, "open", self.opened)
+        self.tell("start", self.first, "open", self.opened)
         if self.coin(0.4):
             self.bids.append(self.few(2, 30) * 1_000)
             self.aside += self.bids[0]
@@ -251,7 +251,7 @@ class World:
                 job.pilots.add(f"clerk-{name}")
 
     def settle(self):
-        self.gap = self.roll.choice([0, 0, -1, 1]) * self.few(1, 1_900)
+        self.gap = self.roll.choice([0, 0, -1, 1]) * self.few(1, 1_900) * (1 - self.first)
         self.opened["balances"].append(cash(self.purse))
         self.owns = sum(int(row["amount"]) for rows in self.opened.values() for row in rows)
         self.tell("count", 168, "count", {"cash": [till(self.purse + self.cash - self.aside + self.gap)]}, actor="pilot-1")

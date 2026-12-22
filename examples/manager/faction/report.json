@@ -1902,7 +1902,7 @@
    {"lot":"ship:hauler-65","item":"hauler","atMs":"1793917320000","price":"1245000","replaces":"1245000","hoursMs":"237480000","more":null}
   ]
  },
- "ask":{"rows":[{"kind":"missing","says":"1,218.45 is missing at Treasury. Nobody had counted there before. Who took it, or which record is missing?","worth":"121845","place":"treasury","names":["count"],"sinceMs":null,"whom":["pilot-118","pilot-1","pilot-44"]}],"rest":null},
+ "ask":{"rows":[{"kind":"missing","says":"1,218.45 is missing at Treasury, counted on 9 November. Nobody had counted there before. Who took it, or which record is missing?","worth":"121845","place":"treasury","names":["count"],"sinceMs":null,"whom":["pilot-118","pilot-1","pilot-44"]}],"rest":null},
  "checks":[
   {"says":"The jobs together earned what you earned","left":"3572885","right":"3572885"},
   {"says":"What one job gives, another takes at the same price","left":"2394000","right":"2394000"},

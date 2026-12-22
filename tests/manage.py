@@ -438,7 +438,7 @@ class Aboard(unittest.TestCase):
                          {"foundry": ["5", "5000", None, None, []], "aurora": ["3", "3000", None, "3600", ["sold"]]})
         self.assertEqual([[lever[name] for name in ("name", "adds", "units")] for lever in own["levers"]["rows"]], [["make water borealis", "9000", "10"], ["sell water aurora", "3600", "3"]])
         self.assertEqual([line["says"] for line in own["ask"]["rows"]], ["Nobody wrote down a price for water at Foundry. The 5 there cost 50.00.",
-                         "1 water worth 10.00 is missing in the hold of hauler-1. Nobody had counted there before. Who took it, or which record is missing?"])
+                         "1 water worth 10.00 is missing in the hold of hauler-1, counted on 9 November. Nobody had counted there before. Who took it, or which record is missing?"])
 
 
 class Pages(unittest.TestCase):
@@ -483,7 +483,7 @@ class Pages(unittest.TestCase):
                 told("import", path, "--entity", "lantern", "--out", folder)
                 books = booked(f"game/{path.parent.name}", folder / "events.ndjson", loaded(folder / "policy.json"))
                 text, own = brief(books), page(books)
-                self.assertLessEqual((len(text.splitlines()), max(map(len, text.splitlines()))), (80, 110))
+                self.assertTrue(len(text.splitlines()) <= 80 and max(map(len, text.splitlines())) <= 110, text)
                 self.assertNotRegex(text, NEVER)
                 self.assertFalse([line["place"] for line in own["stock"]["rows"] if re.match("hold:|tank:|locker:|bunker:", line["place"] or "")])
 

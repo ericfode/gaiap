@@ -291,7 +291,7 @@ fn relies(trust: &Trust, fresh: u64) -> String {
     if !gaps.is_empty() { text += &format!(" {}, and nobody knows why. {}", listed(&gaps), trust.share.map_or("Nothing else moved.".to_string(), |part| format!("That is {} of all that moved, and up to {} is fine.", share(part), share(trust.limit)))); }
     if trust.unknown > 0 { text += &format!(" Nobody knows the worth of {} more.", some("gap", trust.unknown as u64)); }
     let whole = trust.gaps == 0 && trust.unknown == 0;
-    text += &if never { format!(" Nobody counted anything in the last {}.", long(fresh)) } else if left.is_empty() { if whole { " Everything was counted, and nothing is missing.".to_string() } else { String::new() } }
-        else { format!("{} Only {} was counted in the last {}.", if whole { " Nothing is missing where somebody counted." } else { "" }, listed(&left), long(fresh)) };
+    text += &if never { format!(" Nobody counted anything in the last {}.", long(fresh)) } else if left.is_empty() { if whole { " Everything was counted, and nothing went missing.".to_string() } else { String::new() } }
+        else { format!("{} Only {} was counted in the last {}.", if whole { " Nothing went missing where somebody counted." } else { "" }, listed(&left), long(fresh)) };
     text
 }
