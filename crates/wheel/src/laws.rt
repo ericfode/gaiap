@@ -1,0 +1,63 @@
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    Turns,
+    Pushed,
+    Lifted,
+    Stands,
+    Slows,
+    RunsDown,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Facts {
+    pub known: bool,
+    pub left: i64,
+    pub before: i64,
+    pub growth: i64,
+    pub least: u64,
+    pub paid: bool,
+    pub works: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Share {
+    pub own: i64,
+    pub saved: i64,
+    pub pushed: i64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct More {
+    pub hours: i128,
+    pub usage: i128,
+    pub prices: i128,
+}
+
+pub fn closes(left: i64, once: i64, outside: i64, put: i64, out: i64, free: i64) -> bool {
+    left as i128 + once as i128 + outside as i128 == put as i128 + out as i128 + free as i128
+}
+
+pub fn share(put: i64, left: i64, saved: i64) -> Share {
+    let own = if left <= 0 { 0 } else if put < left { put } else { left };
+    let rest = put - own;
+    let kept = if saved <= 0 { 0 } else if rest < saved { rest } else { saved };
+    Share { own, saved: kept, pushed: rest - kept }
+}
+
+pub fn split(pace: i64, before: i64, same: i64, left: i64, worked: u64, works: u64) -> More {
+    let hours = if worked == 0 { 0 } else { pace as i128 * (works as i128 - worked as i128) / worked as i128 };
+    let prices = left as i128 - same as i128;
+    More { hours, usage: same as i128 - before as i128 - hours, prices }
+}
+
+pub fn verdict(facts: Facts) -> Verdict {
+    let (left, before, growth, least) = (facts.left as i128, facts.before as i128, facts.growth as i128, facts.least as i128);
+    if !facts.known { return Verdict::Unknown; }
+    if left <= 0 { return Verdict::RunsDown; }
+    if left + least < before { return Verdict::Slows; }
+    if left <= before + least { return Verdict::Stands; }
+    if growth <= least || !facts.works { return Verdict::Lifted; }
+    if !facts.paid { return Verdict::Pushed; }
+    Verdict::Turns
+}
