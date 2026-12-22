@@ -73,7 +73,7 @@ A trip takes 4 hours and 4 fuel. A hauler costs 700 and makes 10 trips a week. L
 
 **805 · Add up everything that nobody can explain, credits and goods, found and missing, and never set one against the other.** Goods count at the cost of their shelf. The share is these gaps ÷ (credits received + credits paid). Up to 1% the books are `sound`. Above it they are `unsure`: the period closes all the same, and every result carries the mark. Gaps show only where somebody counts, so the page also says what was counted, and when.
 
-Lantern has no gaps. But if some of its 1,200 received + 1,200 paid = 2,400 could not be explained:
+Lantern has none. Beside its 1,200 received + 1,200 paid = 2,400 cr, gaps would count like this:
 
 | Missing, found | Gaps | Share | Books |
 |---|---:|---:|---|

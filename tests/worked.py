@@ -52,8 +52,12 @@ def rows(title):
     return [[cell.strip().replace("*", "") for cell in line.strip("|").split("|")] for line in block.splitlines()[2:]]
 
 
+def answers(cell):
+    return [word or number(figure) for word, figure in re.findall(rf"`([^`]*)`|({NUMBER})", cell.split(" = ")[-1])]
+
+
 def table(title, columns=None):
-    return {row[0]: [found for cell in row[1:columns] for found in numbers(cell.split(" = ")[-1])] for row in rows(title)}
+    return {row[0]: [found for cell in row[1:columns] for found in answers(cell)] for row in rows(title)}
 
 
 def examples():
@@ -259,11 +263,11 @@ def sold(plates, sales, cost):
     same([int(move["amount"]) for move in entry["moves"]], [cr(sales), cr(cost), plates])
 
 
-def trip(story, name, day, burned, lands, **goods):
-    story.buy(f"{name}-fuel", day, "fuel", burned / 5, burned)
-    story.tell(f"{name}-start", day, "begin", at={"lot": name, "place": "foundry"}, **{"as": "run", **goods})
-    story.tell(f"{name}-burn", day, "use", at={"place": "foundry"}, goods=[good("fuel", burned / 5)], **{"from": {"place": "foundry"}, "into": [{"to": name, "as": "fuel"}]})
-    return story.tell(f"{name}-land", day + Fraction(1, 6), "yield", at={"lot": name}, final=True, **lands) if lands else story
+def trip(story, name, day, burned, lands, work={}, **goods):
+    story.buy(f"{name}-fuel", day, "fuel", burned / 5, burned, **work)
+    story.tell(f"{name}-start", day, "begin", at={"lot": name, "place": "foundry", **work}, **{"as": "run", **goods})
+    story.tell(f"{name}-burn", day, "use", at={"place": "foundry", **work}, goods=[good("fuel", burned / 5)], **{"from": {"place": "foundry"}, "into": [{"to": name, "as": "fuel"}]})
+    return story.tell(f"{name}-land", day + Fraction(1, 6), "yield", at={"lot": name, **work}, final=True, **lands)
 
 
 @example("304")
@@ -468,6 +472,14 @@ def one_shelf(first, at_first, second, then, used, cost):
     same(story.tell("used", 2, "use", at={"place": "foundry"}, goods=[good("ore", used)], into=[{"as": "supplies"}]).journal().moved("expense:supplies"), cr(cost))
 
 
+def money(row, *names):
+    return [Fraction(row[name]) / 100 for name in names]
+
+
+def job(name):
+    return next(row for row in REPORT["jobs"]["rows"] if row["title"].startswith(name))
+
+
 def total(section, name, column="amount", item=None):
     found = [row for row in CLOSED[section] if name in (row["line"], row.get("element"), row.get("activity"))]
     parts = found if item is None else [part for row in found for part in row["detail"] if part["item"] == item]
@@ -508,6 +520,81 @@ def earned_and_kept():
             "Result": [Fraction(CLOSED["result"]["net"]) / 100], "Paid for one more hauler": [total("cash", "investing")], "More in the purse": purse()["Change of the purse"]}
 
 
+@drawn("| Section | You ask |")
+def ten_answers():
+    out = {use["use"]: money(use, "amount") for use in REPORT["went"]["credits"]["out"]["rows"] if use["use"] != "fuel"}
+    fuel = sum(money(use, "amount")[0] for use in REPORT["went"]["credits"]["out"]["rows"] if use["use"] == "fuel")
+    return {"`trust`": [], "`result`": money(REPORT["result"], "result"), "`went`": [*money(REPORT["went"]["credits"]["in"]["rows"][0], "amount"), *out["hauler"], fuel, *out["fee"]],
+            "`jobs`": money(job("Sell plates"), "perHour") + money(job("Bring ore"), "perHour"), "`crafts`": [], "`stock`": [],
+            "`stuck`": [Fraction(REPORT["stuck"]["ships"][0]["hoursMs"]) / HOUR], "`levers`": [], "`wheel`": [], "`ask`": [int(job("Sell plates")["goals"][0]["goal"])]}
+
+
+@drawn("| Missing, found |")
+def unexplained():
+    out = {}
+    for label in table("| Missing, found |"):
+        missing, found = numbers(label)
+        story = Faction(credits=2_000).tell("fuel", 1, "spend", by=[cash(1_200)], into=[{"as": "fuel"}]).count(2, 800 - missing)
+        story.tell("help", 3, "collect", at={"party": "vega"}, to=[cash(1_200)], **{"from": [{"as": "support"}]}).count(5, 2_000 - missing + found)
+        trust = story.report("report")["trust"]
+        out[label] = [*money(trust, "gaps", "share"), trust["status"]]
+    return out
+
+
+@drawn("| Week 1 | In the books |")
+def jobs_with_hand_overs():
+    out = {}
+    for name in ("Bring ore", "Make plates", "Sell plates"):
+        row = job(name)
+        books, result = money(row, "books", "result")
+        out[name] = [books, result - books, result, *([Fraction(row["hoursMs"]) / HOUR, *money(row, "perHour", "above")] if row["perHour"] else [])]
+    sums = [sum(row[at] for row in out.values() if len(row) > at) for at in range(6)]
+    return {**out, "Lantern": sums[:4] + sums[5:]}
+
+
+@drawn("| On the list | Costs you |")
+def waiting():
+    hours = Fraction(REPORT["stuck"]["ships"][0]["hoursMs"]) / HOUR
+    usual = money(REPORT["jobs"]["usual"][0], "perHour")[0]
+    return {label: [hours, hours * usual] if label == "Ships without a job" else [] for label in table("| On the list | Costs you |")}
+
+
+@drawn("| What | From | To |")
+def three_moves():
+    named = {"cr": lambda amount: f"{Fraction(amount) / 100:,.2f} cr", "item:plate": lambda amount: f"{amount} plates"}
+    found = {named[move["unit"]](int(move["amount"])): [move[side]["account"] for side in ("from", "to")] for move in WEEKS[1].entry("sale-1-2-paid")["moves"]}
+    return {next(label for label in table("| What | From | To |") if label.startswith(amount)): accounts for amount, accounts in found.items()}
+
+
+@drawn("| One hauler, one week | cr |")
+def alone():
+    ship, work = "ship:hauler-2", {"purpose": "sell-plates", "actor": "pilot-2"}
+    story = Faction(purposes=[purpose("sell-plates", "Sell plates", "earn")], reserve="0", turnMs=str(7 * DAY), ways=[], haircut="2000")
+    story.tell("hauler", 0, "open", at={"place": "foundry"}, plant=[{"lot": ship, "item": "hauler", "amount": "70000"}]).buy("plates", 1, "plate", 100, 600, **work)
+    load = [good("plate", 100)]
+    trip(story, "trip-1", 1, 200, {"how": "landed", "goods": load, "to": {"place": "aurora"}}, work, goods=load, **{"from": {"place": "foundry"}, "with": ship})
+    story.sell("sale", 2, "plate", 100, 1_200, **work).tell("hours", 2, "work", at=work, time=[{"as": "work", "amount": str(40 * HOUR), "lot": ship}])
+    row = story.report("report")["jobs"]["rows"][0]
+    spent = {line["what"]: money(line, "amount")[0] for line in row["spentOn"]}
+    return {"100 plates sold to Vega": money(row, "received"), "Bought for 6.00 each": [-spent["plate"]], "Fuel": [-spent["fuel"]], "Earned": money(row, "result"), "Per ship hour, 40 hours": money(row, "perHour")}
+
+
+@drawn("| Sell plates | Plan |")
+def plan_and_actual():
+    plan = [{"measure": "units:plate", "amount": "200"}, {"measure": "received", "amount": "240000"}]
+    story = Faction(purposes=[{**purpose("sell-plates", "Sell plates", "earn"), "plan": plan}]).tell("plates", 0, "open", at={"place": "aurora"}, goods=[good("plate", 200, 1_000)])
+    row = next(row for row in story.sell("sale", 2, "plate", 180, 2_070, purpose="sell-plates").report("report")["jobs"]["rows"] if row["id"] == "sell-plates")
+    return {"Received, cr": money(row["plan"][1], "plan", "actual", "more", "quantity", "price")}
+
+
+@drawn("| Lantern, one trip of 4 hours |")
+def one_trip():
+    trips = [job(name) for name in ("Sell plates", "Bring ore")]
+    step = lambda row, *kinds: sum(money(step, "each")[0] for step in row["trip"]["steps"] if step["as"] in kinds) / 10
+    return {"Worth there": [step(row, "received", "gave") for row in trips], "Would cost you here": [step(row, "took") for row in trips], "Fuel": [step(row, "spent") for row in trips],
+            "The trip makes": [money(row["trip"], "each")[0] / 10 for row in trips], "Per hour": [money(row, "perHour")[0] for row in trips]}
+
+
 class Examples(unittest.TestCase):
     def test_each_example_of_a_rule(self):
         shown = {rule: text for rule, text in examples().items() if numbers(text)}
@@ -543,5 +630,5 @@ if __name__ == "__main__":
     WHOLE = Journal(PROGRAM.run("book", PLATES / "events.ndjson", PLATES / "week-4.policy.json"))
     WEEKS = {week: WHOLE.within(policy["period"]) for week, policy in POLICIES.items()}
     WEEK = PROGRAM.save("week-1.ndjson", PROGRAM.run("book", PLATES / "events.ndjson", PLATES / "week-1.policy.json"))
-    CLOSED = json.loads(PROGRAM.run("close", WEEK, PLATES / "week-1.policy.json"))
+    CLOSED, REPORT = [json.loads(PROGRAM.run(command, WEEK, PLATES / "week-1.policy.json")) for command in ("close", "report")]
     unittest.main()
