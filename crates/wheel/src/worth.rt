@@ -1,0 +1,181 @@
+use std::collections::BTreeMap;
+use ledger::policy::{Period, Policy, Quote};
+use value::prices::Prices;
+use wire::R;
+use crate::flows::{Batch, Change, Deal, Flow, Line, Past, Spot};
+
+const PLENTY: u64 = 1_000_000_000_000;
+
+pub struct View<'a, 'p> {
+    pub flow: &'p Flow<'a>,
+    pub policy: &'p Policy,
+    pub prices: &'p Prices<'p>,
+}
+
+pub struct Scale<'a, 'p> {
+    pub work: &'p Flow<'a>,
+    pub past: &'p Past<'a>,
+    pub view: &'p View<'a, 'p>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Worth {
+    pub again: i128,
+    pub old: i128,
+}
+
+impl Worth {
+    pub fn all(self) -> i128 { self.again + self.old }
+
+    fn signed(self, units: i128) -> Worth { if units < 0 { Worth { again: -self.again, old: -self.old } } else { self } }
+}
+
+#[derive(Default)]
+pub struct Left<'a> {
+    pub received: i128,
+    pub paid: i128,
+    pub stock: i128,
+    pub lost: i128,
+    pub once: i128,
+    pub worths: BTreeMap<(Change, &'a str, Spot<'a>), Worth>,
+    pub missing: Vec<(Spot<'a>, &'static str, i128)>,
+}
+
+impl Left<'_> {
+    pub fn over(&self) -> i128 { self.received - self.paid + self.stock - self.lost }
+}
+
+type Brought<'a> = BTreeMap<Spot<'a>, Option<Deal>>;
+
+pub fn dated(policy: &Policy, flow: &Flow) -> Policy {
+    let mut known: BTreeMap<(&str, &str, &str), Vec<&Quote>> = BTreeMap::new();
+    let bought = |deal: &Deal| deal.units > 0 && deal.amount > 0;
+    for quote in &policy.quotes { known.entry((quote.item.as_str(), quote.place.as_str(), quote.side.as_str())).or_default().push(quote); }
+    for (line, _) in flow.paid.iter().filter(|(line, deal)| line.name == "goods" && bought(deal)) { known.entry((line.item, line.place, "ask")).or_default(); }
+    let mut quotes = Vec::new();
+    for ((item, place, side), rows) in known {
+        let fresh: Vec<Quote> = rows.iter().filter(|quote| fresh(policy, quote, flow.to)).map(|quote| (*quote).clone()).collect();
+        if !fresh.is_empty() { quotes.extend(fresh); continue; }
+        if let Some(deal) = flow.paid.get(&Line { name: "goods", item, place }).filter(|deal| side == "ask" && bought(deal)) {
+            let price = ((deal.amount + deal.units - 1) / deal.units) as u64;
+            quotes.push(Quote { item: item.to_string(), place: place.to_string(), side: side.to_string(), price, depth: Some(PLENTY), at: flow.to });
+            continue;
+        }
+        let nearest = rows.iter().map(|quote| (quote.at.abs_diff(flow.to), quote.at)).min();
+        quotes.extend(rows.iter().filter(|quote| Some((quote.at.abs_diff(flow.to), quote.at)) == nearest).map(|quote| Quote { at: flow.to, ..(*quote).clone() }));
+    }
+    Policy {
+        entity: policy.entity.clone(), period: Period { from: flow.from, to: flow.to, known: policy.period.known }, prior: policy.prior, pools: policy.pools,
+        materiality: policy.materiality, limits: policy.limits.clone(), purposes: policy.purposes.clone(), places: policy.places.clone(), parties: policy.parties.clone(),
+        uses: policy.uses.clone(), quotes, ways: policy.ways.clone(), keep: policy.keep.clone(), reserve: policy.reserve, turn: policy.turn, target: policy.target.clone(),
+        haircut: policy.haircut, public: policy.public.clone(),
+    }
+}
+
+pub fn fresh(policy: &Policy, quote: &Quote, at: u64) -> bool { quote.at <= at && at - quote.at <= policy.limits.fresh }
+
+pub fn part(amount: i128, units: i128, of: i128) -> i128 { if units == 0 { 0 } else { (amount * of + units / 2) / units } }
+
+pub fn small(units: i128) -> R<u64> { u64::try_from(units).map_err(|_| format!("{units} units are too many to price")) }
+
+impl<'a, 'p> View<'a, 'p> {
+    pub fn rate(&self, side: &'static str, spot: Spot<'a>) -> Option<Deal> {
+        let line = Line { name: "goods", item: spot.0, place: spot.1 };
+        let own = if side == "ask" { self.flow.paid.get(&line) } else { self.flow.received.get(&line) };
+        own.copied().filter(|deal| deal.units > 0 && deal.amount > 0).or_else(|| self.quoted(side, spot))
+    }
+
+    fn quoted(&self, side: &str, spot: Spot<'a>) -> Option<Deal> {
+        let at = |side: &str| -> Vec<u64> { self.policy.quotes.iter().filter(|quote| quote.side == side && quote.item == spot.0 && quote.place == spot.1).map(|quote| quote.price).collect() };
+        let price = if side == "ask" { at("ask").into_iter().min() } else { at("bid").into_iter().max().or_else(|| at("sold").into_iter().max()) };
+        price.map(|price| Deal { units: 1, amount: price as i128 })
+    }
+}
+
+impl<'a, 'p> Scale<'a, 'p> {
+    pub fn left(&self, now: Option<(&Left<'a>, &Scale<'a, 'p>)>) -> R<Left<'a>> {
+        let mut out = Left::default();
+        for (side, lines) in [("bid", &self.work.received), ("ask", &self.work.paid)] {
+            for (line, deal) in lines {
+                let mut amount = deal.amount;
+                if now.is_some() && line.name == "goods" && deal.units > 0 && deal.amount > 0 {
+                    let spot = (line.item, line.place);
+                    match self.view.rate(side, spot) {
+                        Some(rate) => amount = part(rate.amount, rate.units, deal.units),
+                        None => out.missing.push((spot, side, deal.amount)),
+                    }
+                }
+                if side == "bid" { out.received += amount; } else { out.paid += amount; }
+            }
+        }
+        let mut brought = BTreeMap::new();
+        for ((kind, lot, spot), units) in &self.work.things {
+            let leaves = *kind == Change::Built || *kind == Change::Stock && *units < 0;
+            let mut worth = self.worth(*spot, units.abs(), leaves, &mut brought)?.signed(*units);
+            if *kind == Change::Dropped { worth.old = 0; }
+            if let Some((now, scale)) = now {
+                let short = |scale: &Scale<'a, 'p>| scale.view.prices.gets(spot.0, spot.1, small(units.abs())?).map(|sum| sum.short);
+                let (old, new) = (short(self)?, short(scale)?);
+                if new > 0 && self.past.again.contains(spot) { worth = now.worths[&(*kind, *lot, *spot)]; }
+                if old > new {
+                    worth = now.worths[&(*kind, *lot, *spot)];
+                    out.missing.push((*spot, "ask", worth.all().abs()));
+                }
+            }
+            out.worths.insert((*kind, *lot, *spot), worth);
+            match kind {
+                Change::Stock | Change::Raised => out.stock += worth.all(),
+                Change::Dropped => out.stock -= worth.all(),
+                Change::Lost => out.lost += worth.all(),
+                Change::Missing => out.once -= worth.all(),
+                Change::Found | Change::Given | Change::Apart => out.once += worth.all(),
+                Change::Built => {}
+            }
+        }
+        out.stock += self.work.unfinished;
+        Ok(out)
+    }
+
+    pub fn worth(&self, spot: Spot<'a>, units: i128, leaves: bool, brought: &mut Brought<'a>) -> R<Worth> {
+        if units <= 0 { return Ok(Worth::default()); }
+        let sum = self.view.prices.gets(spot.0, spot.1, small(units)?)?;
+        let (got, short, cost) = (sum.amount as i128, sum.short as i128, self.cost(spot, leaves));
+        if short == 0 { return Ok(Worth { again: got, old: 0 }); }
+        if self.past.again.contains(&spot) { return Ok(Worth { again: got + part(cost.amount.max(0), cost.units, short), old: 0 }); }
+        if leaves { if let Some(deal) = self.brought(spot, brought)? { return Ok(Worth { again: got, old: part(deal.amount, deal.units, short) }); } }
+        let bids = self.view.prices.brings(spot.0, spot.1, sum.short)?;
+        Ok(Worth { again: got, old: bids.amount as i128 + part(cost.amount.max(0), cost.units, bids.short as i128) })
+    }
+
+    fn cost(&self, spot: Spot<'a>, leaves: bool) -> Deal {
+        let (before, after) = self.work.cost.get(&spot).copied().unwrap_or_default();
+        let (first, second) = if leaves { (before, after) } else { (after, before) };
+        if first.units > 0 { first } else if second.units > 0 { second } else { Deal::default() }
+    }
+
+    fn brought(&self, spot: Spot<'a>, known: &mut Brought<'a>) -> R<Option<Deal>> {
+        if let Some(found) = known.get(&spot) { return Ok(*found); }
+        known.insert(spot, None);
+        let mut all = Deal::default();
+        if let Some(sold) = self.work.received.get(&Line { name: "goods", item: spot.0, place: spot.1 }).filter(|deal| deal.units > 0) {
+            let rate = self.view.rate("bid", spot).unwrap_or(*sold);
+            all = Deal { units: sold.units, amount: part(rate.amount, rate.units, sold.units) };
+        }
+        for (lot, units) in self.work.uses.get(&spot).into_iter().flatten() {
+            let Some(batch) = self.past.batches.get(lot).filter(|batch| batch.outs.values().any(|units| *units > 0)) else { continue };
+            let taken = batch.ins.get(&spot).copied().unwrap_or(0);
+            all.units += units;
+            all.amount += part(self.net(batch, spot, known)?.max(0), taken, *units);
+        }
+        let out = if all.units > 0 { Some(all) } else { None };
+        known.insert(spot, out);
+        Ok(out)
+    }
+
+    fn net(&self, batch: &Batch<'a>, spot: Spot<'a>, known: &mut Brought<'a>) -> R<i128> {
+        let mut net = -batch.fees;
+        for (out, units) in &batch.outs { net += self.worth(*out, *units, true, known)?.all(); }
+        for (into, units) in &batch.ins { if *into != spot { net -= self.worth(*into, *units, true, known)?.all(); } }
+        Ok(net)
+    }
+}

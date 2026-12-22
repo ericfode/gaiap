@@ -423,6 +423,35 @@ The share is never smaller than the amount. If so much came back that less than 
 | `purposes` | `status` is `started`, `stopped` or `continued`. `lines` have the `effect` of each line on the result, and its `parts`. `made` has `costPerUnit` and `timePerUnit`. `folded` names lists that one of the reports had cut |
 | `findings` | `status`: `new` `gone` `still`, or `not-listed-before` and `not-listed-after` if a report had cut its list. `rest` marks the row for all small ones of a kind |
 
+## gaiap-wheel/1
+
+`gaiap wheel JOURNAL.ndjson POLICY.json`. The rules behind each field, with worked cases: [wheel](wheel.md). `turns` go from the oldest to the newest, at most 60. Lists show 25 rows, the largest first. `rest` has the `count` and the `amount` of the others.
+
+| A turn | Holds |
+|---|---|
+| `verdict` `reason` | `turns` `pushed` `lifted` `stands` `slows` `runs down` `unknown`, and why in one word |
+| `missing` | Prices of the turn before that nobody knows: `item`, `place`, and the `side` that is missing, `bid` or `ask` |
+| `received` `paid` `stock` `lost` | `amount` and `rows` with `line`, `item`, `place`, `units`, `amount` |
+| `left` | `received` − `paid` + `stock` − `lost` |
+| `once` `outside` | What does not repeat, and money from owners and lenders less what went back to lenders. Same shape |
+| `putIn` | `amount` = `own` + `saved` + `pushed`. `rows`: `lot`, `item`, `atMs`, `price`, the part that only `replaces` something, `amount`, and whether it `works` in the next turn |
+| `paidOut` | To the owners |
+| `kept` | `amount` = `credits` + `claims` + `debts` + `goods` + `toPutBack`, each as a change. Debts that grow and stock that has to be put back count below zero |
+| `hoursMs` | Ship hours at work |
+| `more` | Against the turn before: `amount` = `hours` + `use` + `prices`. `spared` is the part of `use` that comes from a loss that did not come again or from a promised service that was not given. `growth` = `amount` − `prices` − `spared`. `null` in the first turn |
+| `payback` `forecast` | Turns until the additions of the turn before have paid for themselves, in parts of 10,000 (`14000` is 1.4 turns): as observed, and as the plan of their purpose expected |
+| `holdsBack` | `by` is `ships` `buyers` `goods` `credits` or `places`, with `item`, `place`, `units`, the price of `each`, what one more `gets`, and the `way` that is full. `null` without fresh quotes |
+| `leaks` `idle` | `losses` `fees` `tolls` `tax` `gaps` `idle`, each with its amount. Then the additions that stand idle |
+| `trust` | `books` are `sound` or `unsure`, `gaps`, `share` and `limit` in parts of 10,000 |
+
+`left` + `once` + `outside` = `putIn` + `paidOut` + `kept` in every turn. Without it nothing is printed.
+
+| Beside the turns | Holds |
+|---|---|
+| `loops` | Goods we make and use ourselves in the last turn, the weakest first: `made`, `used`, `ratio` = made ÷ used in parts of 10,000, the ratio `before`, units `bought` at the price of `each`, and `back`: units that one unit of it brings back, in parts of 10,000 |
+| `target` | `title`, `price`, `saved` above the reserve and after the `refill` of `policy.keep`, `missing`, `turnsLeft` at the speed of the last turn in parts of 10,000. A `projection` |
+| `lots` | Each ship or facility added: `lot`, `item`, `atMs`, `price`, `replaces`, its hours at work since (`hoursMs`), and what all turns since then left `more` than the turn of its purchase |
+
 ## gaiap-verdict/1
 
 ```json
