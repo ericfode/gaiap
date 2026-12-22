@@ -1572,6 +1572,30 @@ class Examples(Text):
         self.has("1103", "5. If the least is above the greatest, two sources disagree or a premise is false. That is a conflict, and there is no verdict.",
                  "6. A number that is zero in every row of a file is missing, not zero.", "The nightly file shows a treasury of 0 for every faction.")
 
+    def test_1103_several_sources(self):
+        counters, fills, claim = (30, 50), (None, 35), 40
+        def joined(sources):
+            leasts, mosts = [low for low, _ in sources if low is not None], [high for _, high in sources if high is not None]
+            return max(leasts, default=None), min(mosts, default=None)
+        low, high = joined([counters, fills])
+        self.assertTrue(counters[0] < claim < counters[1] and claim > high)
+        self.has("1103", "Of several sources for one amount, take the highest least and the lowest greatest.",
+                 f"The counters allow {counters[0]} to {counters[1]} cr. A complete list of fills allows at most {fills[1]} cr. "
+                 f"Together they allow {low} to {high} cr. A claim of {claim} cr is contradicted")
+        pick = random.Random(1103)
+        for _ in range(2000):
+            sources = [(pick.choice([None, pick.randrange(10)]), pick.choice([None, pick.randrange(10)])) for _ in range(pick.randrange(1, 5))]
+            fits = [x for x in range(-1, 11) if all((least is None or least <= x) and (most is None or x <= most) for least, most in sources)]
+            low, high = joined(sources)
+            self.assertEqual(fits, [x for x in range(-1, 11) if (low is None or low <= x) and (high is None or x <= high)])
+
+    def test_1104_every_premise_named_in_the_text_is_in_the_table(self):
+        [(_, rows)] = tables(self.rules["1104"])
+        known = {row[0].strip("`") for row in rows}
+        used = {name for name in re.findall(r"`([a-z]+(?:-[a-z]+)+)`", self.text[self.text.index("## 1100 ·"):self.text.index("## Annex A")])}
+        self.assertEqual(used - known, set())
+        self.assertGreater(len(known), 12)
+
     def test_1105_what_is_no_counter(self):
         before, new = 3, 1
         clock = lambda text: int(text[:2]) * 60 + int(text[3:])

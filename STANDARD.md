@@ -2298,7 +2298,7 @@ Where there is no verdict, one of two words says why.
 
 **Find what the files allow, then compare.**
 
-1. Find the least and the greatest amount that the files and the named premises allow. Either may be missing. Zero is no limit for an amount that can never be negative.
+1. Find the least and the greatest amount that the files and the named premises allow. Either may be missing. Zero is no limit for an amount that can never be negative. Of several sources for one amount, take the highest least and the lowest greatest.
 2. Compare them with the claim as in the table.
 3. If neither column fits, the verdict is `bounded` when a limit exists and `undetermined` when none does.
 4. For a sum, add the limits of its parts. One part without an upper limit leaves the sum without one.
@@ -2311,7 +2311,9 @@ Where there is no verdict, one of two words says why.
 | at least c | c ≤ least | c > greatest | 40 is verified, 50 is bounded |
 | at most c | c ≥ greatest | c < least | 60 is verified, 40 is contradicted |
 
-> **Example.** The nightly file shows a treasury of 0 for every faction. That does not contradict a report that shows 152 cr.
+> **Example, two sources.** The counters allow 30 to 50 cr. A complete list of fills allows at most 35 cr. Together they allow 30 to 35 cr. A claim of 40 cr is contradicted, although the counters alone allow it.
+
+> **Example, a column of zeros.** The nightly file shows a treasury of 0 for every faction. That does not contradict a report that shows 152 cr.
 
 ### 1104 · Premises have names
 
@@ -2325,6 +2327,8 @@ Where there is no verdict, one of two words says why.
 | `counter-only-grows` | The counter is never lowered or reset between two files | Both |
 | `list-names-only-ours` | Everything on a list, such as fills, belongs to the claim | At least |
 | `list-complete` | Everything that belongs to the claim is on the list | At most |
+| `list-dated-right` | The time in a row of a list is the time of the deed | Both |
+| `sources-tell-the-same` | All sources for one amount speak of that amount | Several sources |
 | `roster-complete` | Every stay of every member shows on a roster that was read | At most |
 | `joined-dates-true` | A date of joining starts a stay without a break | Both |
 | `names-match` | The public name and the party in the report are the same, and nobody else held the name only between two files | Both |

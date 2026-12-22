@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 245 |
+| settled | The text decides, and nothing else is missing | 246 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 35 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 54 |
 | refused | No rule, on purpose | 13 |
@@ -318,6 +318,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P33 | The public page shows the treasury a minute after the close | Issuer | It may confirm. It never refutes | [1105] | settled |
 | P34 | Somebody left before the first file, so "at most" comes out too low | Issuer | No "at most" for a group without a file on each side | [1105] | settled |
 | P35 | The buyer pays tax and fee on top, so purchases never equal the public list | Issuer | Both are rows of the bridge | [1101] | settled |
+| P36 | A counter and a list speak of one amount, and each allows something else | Verifier | The highest least and the lowest greatest | [1103], [1104] | settled |
 
 ## The leader asks, the report was silent
 

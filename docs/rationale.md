@@ -32,7 +32,7 @@ flowchart TD
 | Say it before you see the result | [303], [306], [501], [806], [1001] | C07, C08, C09, C13, C24, C26, P01, P03 |
 | Only an outsider can set a price or keep an item alive | [317], [318], [403] | C01, C03, C04, C05, C16, C29, C32, P06 |
 | A word, a cent or a far date passes no test | [306], [307], [318], [403], [504], [602], [607] | C54, C55, C56, C57, C58, C59, C60, C61, C68 |
-| A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103], [1105] | K05, K22, R67, R68, C11, C30, C35, P14, P16, P18, P19, P23, P28 to P34 |
+| A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103], [1105] | K05, K22, R67, R68, C11, C30, C35, P14, P16, P18, P19, P23, P28 to P34, P36 |
 
 ## What it costs the smallest operator
 
@@ -147,7 +147,7 @@ Everything else in the tables below is work for a program, or for a group that s
 | [1009] | Each member sees paid in, taken out, holds, is owed | *A ranking by profit*: a scout brings none.<br/>*Nothing*: the first to leave decides what is theirs | Entries by pilot, goods by holder | Nothing |
 | [1100] | Four verdicts, each true in every history that fits the files | *"Verified" as one word*: it could mean one number or all.<br/>*A probability*: nobody knows the odds of a hidden sale.<br/>*Trust in the issuer's data*: then there is nothing to check | The public files around both ends of the period | Two saved files |
 | [1101] | A claim about a counter counts as the counter does. A bridge leads there from the line | *Compare the line itself*: one sale between two members, and an honest report looks false.<br/>*Report what the counter shows*: a group would earn by selling to itself.<br/>*Call it noise*: then every difference is noise | The price of each deal between members, and what was bought back | Nothing. A single pilot has no bridge |
-| [1103] | Least and greatest, compared with the claim. Limits that cross are a conflict | *Take the source that fits the claim*: every claim would find one.<br/>*A zero is a number*: the nightly file shows 0 for the treasury of every faction, and each honest report would look false | The limits, and a look at the whole column | Nothing |
+| [1103] | Least and greatest, compared with the claim. Limits that cross are a conflict | *Take the source that fits the claim*: every claim would find one. The limits of all sources hold at once.<br/>*A zero is a number*: the nightly file shows 0 for the treasury of every faction, and each honest report would look false | The limits, and a look at the whole column | Nothing |
 | [1104] | Every assumption has a name | *Assume silently*: a reader could not say which verdict falls with it | The list of premises | Nothing |
 | [1105] | The file before and the file after each end, with some slack around the stated time | *The nearest file*: up to a day of trades would be missing or too much.<br/>*The stated time as exact*: a sale two minutes earlier would make an honest claim look false.<br/>*A page of the next minute refutes*: money moves in a minute.<br/>*A name is a person*: names change hands.<br/>*A battle happened when it ended*: the ship was lost before midnight | Files on each side, and how wrong their time can be | Close when the file is built |
 | [1106] | Split each amount at the limits the files give | *One verdict for the whole amount*: 55 cr with 41 proven would count as nothing checked.<br/>*Print only what is verified*: nobody sees what could never be checked | The limits of each claim | Nothing |
