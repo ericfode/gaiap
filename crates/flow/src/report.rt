@@ -28,6 +28,7 @@ use crate::scope::{Registry, Scope};
 use crate::spending;
 use crate::strays::Strays;
 use crate::totals::{Check, Side, Totals, balanced};
+use crate::turns::Turns;
 
 pub struct Limits {
     pub refs: usize,
@@ -68,7 +69,8 @@ pub fn document(scope: &Scope, mut owned: Owned, limits: &Limits) -> R<J> {
     let places = Places::new(scope);
     let registry = Registry::new(scope)?;
     let lives = Lives::new(scope, &registry);
-    let mut books = Books::new(scope, &tanks, limits.apart, lives.any())?;
+    let turns = Turns::new(scope);
+    let mut books = Books::new(scope, &tanks, &turns.forths, limits.apart, lives.any())?;
     let pots = run(scope, &tanks, &mut books)?;
     let rows = books.origins.finish(&pots);
     let graph = graph::build(scope, &sums, limits.edges);
@@ -78,7 +80,7 @@ pub fn document(scope: &Scope, mut owned: Owned, limits: &Limits) -> R<J> {
     let opened = open::find(scope, &totals.roots, &sums, &repeats);
     let all = purposes::gather(scope, &registry, &lives, &tanks, &sums, &rows, &pots, &books.shadows, &Commons::new(scope, &registry, &owned.lots)?, &opened);
     let strays = Strays::new(owned, books.shadows.bare.clone(), books.shadows.marks.clone());
-    let gaps = gaps::gather(scope, &registry, &lives, repeats, &Facts { roots: &totals.roots, all: &all, opened: &opened, places: &places, strays: &strays });
+    let gaps = gaps::gather(scope, &registry, &lives, repeats, &Facts { roots: &totals.roots, all: &all, opened: &opened, places: &places, strays: &strays, turns: &turns });
     let verdicts = acts::verdicts(scope, &registry, &all, &gaps);
     let mandates = authority::review(scope, &registry, &opened.rows);
     let crew = pilots::gather(scope, &places);

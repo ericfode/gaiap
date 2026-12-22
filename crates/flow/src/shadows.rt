@@ -5,6 +5,7 @@ use wire::R;
 use crate::bids::Bids;
 use crate::engine::{NO, Step, Tanks, feeds};
 use crate::favours::{Favour, Favours, gather};
+use crate::forth::Forths;
 use crate::pots::{Parts, Pot, minus, plus, portion};
 use crate::prices::Level;
 use crate::purposes::Input;
@@ -93,6 +94,8 @@ pub struct Shadows<'a, 'b> {
     pub owners: BTreeMap<Sym, Sym>,
     pub owned: BTreeMap<Sym, Sym>,
     favours: Favours,
+    forths: &'b Forths,
+    brought: BTreeMap<(usize, usize), Parts>,
     bids: Bids<'a>,
     pub offers: BTreeMap<(Sym, Sym), Level<'a>>,
     pub raised: BTreeMap<(usize, usize), u64>,
@@ -108,7 +111,7 @@ struct Taker {
 const PRODUCERS: [&str; 3] = ["build", "make", "move"];
 
 impl<'a, 'b> Shadows<'a, 'b> {
-    pub fn new(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>, ever: bool) -> Shadows<'a, 'b> {
+    pub fn new(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>, forths: &'b Forths, ever: bool) -> Shadows<'a, 'b> {
         let mut jobs: BTreeMap<Sym, Vec<u32>> = BTreeMap::new();
         let mut shelves: BTreeMap<Sym, Vec<u32>> = BTreeMap::new();
         for at in 0..tanks.keys.len() {
@@ -129,7 +132,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
         Shadows { scope, tanks, lots, jobs, shelves, marks: Vec::new(), by: BTreeMap::new(), with: vec![Vec::new(); count],
             early: Vec::new(), shops: BTreeMap::new(), shut: BTreeMap::new(), stays: BTreeMap::new(), stayed: BTreeMap::new(), seen: vec![BTreeMap::new(); count],
             past: vec![BTreeMap::new(); if ever { count } else { 0 }], landed: BTreeMap::new(), bare: Vec::new(), bases: BTreeMap::new(), opened: BTreeSet::new(), given: BTreeMap::new(), shared: BTreeMap::new(), spread: BTreeSet::new(), drawn: BTreeMap::new(),
-            now: 0, fresh: BTreeMap::new(), owners: BTreeMap::new(), owned: BTreeMap::new(), favours: Favours::new(),
+            now: 0, fresh: BTreeMap::new(), owners: BTreeMap::new(), owned: BTreeMap::new(), favours: Favours::new(), forths, brought: BTreeMap::new(),
             bids: Bids::new(scope), offers: BTreeMap::new(), raised: BTreeMap::new() }
     }
 
@@ -261,6 +264,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
                     plus(&mut parts, &[(mark, amount)])?;
                 }
             }
+            if !parts.is_empty() && self.forths.of(step.rank).any(|forth| forth.came_with == step.index) { self.brought.insert((step.rank, step.index), parts.clone()); }
         }
         if goods && left == Spot::Goods { self.forgo(step, &mut parts)?; }
         if goods && right == Spot::Goods { self.raise((step.rank, step.index), &parts); }
@@ -351,21 +355,41 @@ impl<'a, 'b> Shadows<'a, 'b> {
         let tank = &mut self.with[step.from as usize];
         if held == 0 || tank.is_empty() { return Ok(Vec::new()); }
         if held == step.before { return Ok(std::mem::take(tank)); }
+        let (mut out, units) = self.handed(step)?;
+        let (before, held, tank) = (step.before - units, held - units, &mut self.with[step.from as usize]);
         let given = self.scope.given(step.rank, step.index).filter(|_| self.tanks.holds(step.from as usize));
         let fellows = if given.is_some() { self.scope.fellows(step.rank, step.index) } else { &[] };
         let unit = self.tanks.keys[step.from as usize].unit;
         let marks = &self.marks;
-        let out = portion(tank, |mark| {
+        let rest = portion(tank, |mark| {
             let about = marks[mark as usize];
             let own = given == Some(about.purpose);
             if own || !fellows.contains(&about.purpose) { Some((own, about.carry, about.unit)) } else { None }
         }, |(own, carry, what), whole| {
-            if !*own { return tally::release(whole, step.before, held).unwrap_or(0); }
+            if !*own { return tally::release(whole, before, held).unwrap_or(0); }
             let part = tally::release(whole, step.own, step.first).unwrap_or(0);
             if carry.units() && *what == unit { part.min(step.first) } else { part }
         })?;
-        minus(tank, &out);
+        minus(tank, &rest);
+        plus(&mut out, &rest)?;
         Ok(out)
+    }
+
+    fn handed(&mut self, step: &Step) -> R<(Parts, u64)> {
+        let (mut out, mut units) = (Parts::new(), 0);
+        for forth in self.forths.by(step.rank).filter(|forth| forth.leaves_with == step.index) {
+            units += forth.units;
+            let came = self.scope.entry(forth.of).moves[forth.came_with].amount;
+            let tank = &mut self.with[step.from as usize];
+            for (mark, amount) in self.brought.get(&(forth.of, forth.came_with)).into_iter().flatten() {
+                let held = tank.binary_search_by_key(mark, |part| part.0).map(|at| tank[at].1).unwrap_or(0);
+                let part = tally::release(*amount, came, forth.units).unwrap_or(0).min(held);
+                if part == 0 { continue; }
+                minus(tank, &[(*mark, part)]);
+                plus(&mut out, &[(*mark, part)])?;
+            }
+        }
+        Ok((out, units))
     }
 
     fn eater(&self, entry: &Entry, cell: u32, other: u32) -> Option<Shop> {

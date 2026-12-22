@@ -2811,6 +2811,38 @@ class Owners(Case):
         self.assertEqual(shop("vega", evidence=False), [("unknown", -5, 40 - 5)])
         self.assertEqual(shop("ally", into="asset:receivable lot=claim-1"), [("unknown", -80 - 5, 40 - 5)])
 
+    def test_what_goes_back_to_a_friend_takes_what_the_friend_brought_first(self):
+        cash, first = "asset:cash place=treasury", [("plate", "aurora", side, price, 500, hour) for side, price in (("bid", 9), ("ask", 10)) for hour in (24, 48, 72)]
+        def shop(stock, units, cost, *moves, sold=()):
+            books = Store(1000, *[("plate", stock, 8 * stock, "aurora")] * (stock > 0))
+            books.buy("a", 24, "plate", units, cost, "purpose=shop party=ally")
+            books.add("b", 48, "sell", "place=aurora purpose=shop party=ally", "\n".join(moves))
+            if sold:
+                books.sell("c", 72, "plate", *sold, "purpose=shop party=vega")
+            return self.friendly(books, *first)[1]
+        gone, back, gain = "item:plate {} held:free > out:sold", "item:plate {} held:free > in:bought", f"cr {{}} revenue:gain item=plate > {cash}"
+        left, price, goods = f"cr {{}} asset:stock item=plate > {cash}", f"cr {{}} revenue:goods item=plate > {cash}", "cr {} asset:stock item=plate > expense:goods item=plate allocated"
+        both = left.format(40), gain.format(110), back.format(10), price.format(150), goods.format(80), gone.format(10)
+        for moves in (both, both[::-1]):
+            self.assertEqual(shop(10, 10, 40, *moves), [("pays", 90 - 80, 300 - 40 - 80)])
+        self.assertEqual(shop(0, 20, 80, left.format(40), gain.format(20), back.format(10), sold=(10, 40, 90)), [("unknown", 90 - 100, 20 + 90 - 40)])
+        self.assertEqual(shop(10, 10, 40, left.format(20), gain.format(30), back.format(5), sold=(15, 100, 135)), [("pays", 135 - 80 - 50, 30 + 135 - 100)])
+
+    def test_free_goods_that_go_back_leave_no_unpriced_ones_behind(self):
+        books, near = Store(1000, ("water", 10, 40, "aurora")), "place=aurora purpose=shop party=vega"
+        books.add("gift", 24, "earn", near, "item:water 10 in:given > held:free")
+        books.add("home", 48, "aid", near, "item:water 6 held:free > in:given")
+        books.sell("sold", 72, "water", 7, 20, 70, "purpose=shop")
+        [free] = self.purpose(self.flows(books, policy(SHOPS)), "shop")["unpriced"]
+        self.assertEqual((free["unit"], int(free["amount"])), ("item:water", (10 - 6) * 7 // (20 - 6)))
+        books = Store(1000)
+        books.add("gift", 24, "earn", near, "item:water 4 in:given > held:free\nitem:crate 5 in:given > held:free")
+        books.add("more", 30, "earn", near.replace("vega", "guest"), "item:water 10 in:given > held:free")
+        books.add("home", 48, "aid", near, "item:water 6 held:free > in:given\nitem:crate 5 held:free > in:given")
+        books.add("sold", 72, "sell", near, "cr 70 revenue:goods item=water > asset:cash place=treasury\nitem:water 8 held:free > out:sold")
+        [free] = self.purpose(self.flows(books, policy(SHOPS)), "shop")["unpriced"]
+        self.assertEqual((free["unit"], int(free["amount"])), ("item:water", 10 - (6 - 4)))
+
     def test_goods_that_went_back_were_an_ordinary_sale_if_nobody_can_show_their_purchase(self):
         shop, typed, own = "purpose=shop party=vega", dict(evidence=False), ("plate", 10, 100, "aurora")
         def told(*rows, stock=own, name="shop"):

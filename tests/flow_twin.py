@@ -199,6 +199,13 @@ def clock(text):
     return None if text is None else int(text)
 
 
+class Hand(NamedTuple):
+    of: int
+    turn: int
+    units: int
+    came: int
+
+
 class Share(NamedTuple):
     purpose: str | None
     fellows: frozenset
@@ -528,8 +535,36 @@ class Twin:
         return Origin(unit(target), nature(source, near), CHART[tank.code].line, word, item, entry.dim(target, "place"),
             entry.whose(source, target, "purpose"), entry.whose(source, target, "party"))
 
+    def handed(self):
+        out, loads = defaultdict(list), defaultdict(list)
+        for at, entry in enumerate(self.entries):
+            nets = {what: bought(entry.moves, what)[0] for what in {unit(move.target) for move in entry.moves if kind(move.target) == "goods"}}
+            for turn, move in enumerate(entry.moves):
+                if not goes(move) or not self.pool(move.source):
+                    continue
+                queue = loads[entry.dim(move.target, "party"), unit(move.target), self.station(entry, move.source)]
+                queue[:] = [load for load in queue if entry.time - load["time"] <= self.idle()]
+                left = min(move.amount, max(0, -nets[unit(move.target)]))
+                nets[unit(move.target)] += left
+                while left and queue:
+                    load = queue[0]
+                    part = min(left, load["left"])
+                    out[entry.id, turn].append(Hand(load["at"], load["turn"], part, nearest(load["cost"], part, load["units"])))
+                    left, load["left"] = left - part, load["left"] - part
+                    queue[:] = queue if load["left"] else queue[1:]
+            for what in nets:
+                mine, rest = [turn for turn, move in enumerate(entry.moves) if unit(move.target) == what and goes(move._replace(source=move.target, target=move.source))], max(0, nets[what])
+                sizes = [entry.moves[turn].amount for turn in mine]
+                parts = [min(size, max(0, rest - sum(sizes[:place]))) for place, size in enumerate(sizes)]
+                for turn, kept, cost in zip(mine, parts, split(max(0, bought(entry.moves, what)[1]), parts)) if rest else ():
+                    if kept:
+                        move = entry.moves[turn]
+                        loads[entry.dim(move.source, "party"), what, self.station(entry, move.target)].append(dict(at=at, turn=turn, time=entry.time, units=kept, left=kept, cost=cost))
+        return out
+
     def follow(self):
         self.numbers, self.pots, self.marks = {}, defaultdict(Pot), {}
+        self.hands, self.came_with = self.handed(), {}
         self.found = defaultdict(list)
         for entry in self.entries:
             for move in entry.moves:
@@ -732,6 +767,7 @@ class Twin:
         self.begin(entry)
         phases = self.phases(entry)
         order = [[at for at, phase in enumerate(phases) if phase == wanted] for wanted in (0, 1, 2)]
+        order[2].sort(key=lambda at: self.tank(entry.moves[at].target) is not None)
         rest = self.work(entry, order[0] + order[1], False)
         self.work(entry, rest + order[2], True)
 
@@ -980,7 +1016,7 @@ class Twin:
         if eaten:
             parts = self.recall(eaten, unit(move.source), move.amount)
         else:
-            parts = self.release(source, move.amount, before, entry.given.get(at), first) if source is not None else {}
+            parts = self.release(source, move.amount, before, entry.given.get(at), first, self.hands.get((entry.id, at), ())) if source is not None else {}
         shop = self.leaving(entry, at)
         if shop:
             self.hand_out(entry, shop)
@@ -999,6 +1035,7 @@ class Twin:
                 self.land(entry, at, (purpose, near, unit(move.target)), 1, free, parts)
             if free:
                 parts = merge(parts, {self.mark("unpriced", near, unit(move.target), purpose): free})
+            self.came_with[entry.id, at] = parts
         if goods and left == "goods":
             parts = merge(parts, self.forgo(entry, at, parts))
         if goods and left == "goods" and right == "outside":
@@ -1040,10 +1077,20 @@ class Twin:
             return None if stays and lot in self.lots else self.shop(lot, entry.dim(move.source, "purpose"))
         return (move.source.lot, None) if left == "job" and right in ("end", "plant", "job") else None
 
-    def release(self, tank, amount, before, given, first):
+    def release(self, tank, amount, before, given, first, hands):
         held, marks = min(amount, before), self.carried[tank]
         if not held:
             return {}
+        if hands and held < before:
+            back = {}
+            for hand in hands:
+                bought = self.entries[hand.of]
+                for mark, whole in self.came_with[bought.id, hand.turn].items():
+                    part = min(nearest(whole, hand.units, bought.moves[hand.turn].amount), marks.get(mark, 0))
+                    self.lessen(marks, {mark: part} if part else {})
+                    back[mark] = back.get(mark, 0) + part
+            known = sum(hand.units for hand in hands)
+            return merge(filled(back), self.release(tank, max(0, held - known), before - known, given, first, ()))
         given = given if tank.spot != "end" else None
         own = {mark: whole for mark, whole in marks.items() if given and mark.purpose == given.purpose}
         others = {mark: whole for mark, whole in marks.items() if mark not in own and not (given and mark.purpose in given.fellows)}
@@ -2195,19 +2242,12 @@ class Again:
         return out
 
     def sent(self):
-        out, loads, twin = defaultdict(list), defaultdict(list), self.twin
+        out, twin = defaultdict(list), self.twin
         for at, entry in enumerate(twin.entries):
-            found, nets = defaultdict(list), {what: bought(entry.moves, what)[0] for what in {unit(move.target) for move in entry.moves if kind(move.target) == "goods"}}
-            for move in (move for move in entry.moves if goes(move) and twin.pool(move.source)):
-                queue = loads[entry.dim(move.target, "party"), unit(move.target), twin.station(entry, move.source)]
-                queue[:] = [load for load in queue if entry.time - load["time"] <= twin.idle()]
-                left = min(move.amount, max(0, -nets[unit(move.target)]))
-                nets[unit(move.target)] += left
-                while left and queue:
-                    part = min(left, queue[0]["left"])
-                    found[twin.pool(move.source)].append((queue[0]["at"], unit(move.target), part, nearest(queue[0]["cost"], part, queue[0]["units"])))
-                    left, queue[0]["left"] = left - part, queue[0]["left"] - part
-                    queue[:] = queue if queue[0]["left"] else queue[1:]
+            found = defaultdict(list)
+            for turn, move in enumerate(entry.moves):
+                for hand in twin.hands.get((entry.id, turn), ()):
+                    found[twin.pool(move.source)].append((hand.of, unit(move.target), hand.units, hand.came))
             for pool, rows in found.items():
                 fixed = sum(move.amount for move in entry.moves if settled(entry, move, twin.pool) and twin.pool(move.source) == pool)
                 units = sum(move.amount for move in entry.moves if goes(move) and twin.pool(move.source) == pool)
@@ -2216,12 +2256,6 @@ class Again:
                 money = sum(move.amount for move in entry.moves if kind(move.target) == "money" and twin.pool(move.source) == pool != twin.pool(move.target))
                 for row, cost in zip(rows, split(fixed or min(money, sum(weights)), weights) if sum(weights) else [0] * len(rows)):
                     out[at, pool].append((*row, cost))
-            for what in nets:
-                mine, rest = [move for move in entry.moves if unit(move.target) == what and goes(move._replace(source=move.target, target=move.source))], max(0, nets[what])
-                parts = [min(move.amount, max(0, rest - sum(other.amount for other in mine[:turn]))) for turn, move in enumerate(mine)]
-                for move, kept, cost in zip(mine, parts, split(max(0, bought(entry.moves, what)[1]), parts)) if rest else ():
-                    if kept:
-                        loads[entry.dim(move.source, "party"), what, twin.station(entry, move.target)].append(dict(at=at, time=entry.time, units=kept, left=kept, cost=cost))
         return out
 
     def swapped(self, at, key, root):

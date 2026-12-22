@@ -127,12 +127,13 @@ struct Later {
     refs: Vec<(usize, u64)>,
 }
 
-pub struct Facts<'b> {
+pub struct Facts<'a, 'b> {
     pub roots: &'b [Root],
     pub all: &'b Purposes,
     pub opened: &'b Opened,
     pub places: &'b Places,
     pub strays: &'b Strays,
+    pub turns: &'b Turns<'a>,
 }
 
 type Effect = BTreeMap<usize, Part>;
@@ -223,12 +224,11 @@ pub fn row(scope: &Scope, result: i128, gaps: &Gaps) -> J {
     }).collect()))])
 }
 
-pub fn gather<'a>(scope: &Scope<'a>, registry: &Registry<'a>, lives: &Lives, repeats: Repeats, facts: &Facts) -> Found {
-    let turns = Turns::new(scope);
-    let replay = Replay::new(scope, registry, &repeats, &turns);
-    let mut now = Finder::new(scope, registry, &replay, &turns, None);
+pub fn gather<'a>(scope: &Scope<'a>, registry: &Registry<'a>, lives: &Lives, repeats: Repeats, facts: &Facts<'a, '_>) -> Found {
+    let replay = Replay::new(scope, registry, &repeats, facts.turns);
+    let mut now = Finder::new(scope, registry, &replay, facts.turns, None);
     now.look(facts, &repeats);
-    let mut ever = Finder::new(scope, registry, &replay, &turns, Some(&lives.judged));
+    let mut ever = Finder::new(scope, registry, &replay, facts.turns, Some(&lives.judged));
     if lives.any() { ever.look(facts, &repeats); }
     let mut old = Vec::new();
     for (at, mut gaps) in ever.gaps.into_iter().enumerate() {

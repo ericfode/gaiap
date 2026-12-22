@@ -120,8 +120,9 @@ fn apply<P: Painter>(scope: &Scope, tanks: &Tanks, painter: &mut P, pots: &mut V
     let mut sets = [Vec::new(), Vec::new(), Vec::new()];
     let phases = phases(scope, tanks, entry);
     for index in 0..phases.len() { sets[phases[index]].push(index); }
-    let [mut early, inputs, late] = sets;
+    let [mut early, inputs, mut late] = sets;
     early.extend(inputs);
+    late.sort_by_key(|index| tanks.of[entry.moves[*index].to as usize] != NO);
     painter.begin(rank, pots).map_err(named)?;
     let mut rest = work(scope, tanks, painter, pots, rank, early, false).map_err(named)?;
     rest.extend(late);
