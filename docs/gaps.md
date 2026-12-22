@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 349 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 60 |
+| settled | The text decides, and nothing else is missing | 362 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 47 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -385,16 +385,16 @@ Every command of the public API description of 21 December 2026 was held against
 | P39 | On which account stand a share of another group and what it pays out? | Implementer | A right, and interest earned. A note is a loan | [902], [313], [310] | settled |
 | P40 | Two programs round a share before they test it, and give two answers | Implementer | Tests multiply whole amounts | [103.2] | settled |
 | P41 | Three sales to Vega and one repurchase. Which of the sales never was? | Implementer | The oldest within the limit, whatever the place | [317] | settled |
-| P42 | At which place, and at which moment, is an independent price taken? | Implementer | One table for all uses. The place comes first, and nothing seen later books an event | [403] | settled, needs code |
+| P42 | At which place, and at which moment, is an independent price taken? | Implementer | One table for all uses. The place comes first, and nothing seen later books an event | [403] | settled |
 | P43 | The best bid is ten jumps away. What would the goods bring? | Implementer, lender | The bid less fee, tax and the way. What nobody knows is left out, and the report says "at most" | [306], [403] | settled |
-| P44 | The same ore lies cheap at the mine and dear on the shelf. Which of it does a bid cover? | Implementer, lender | Pool by pool, the dearest units first. Each takes the best bids that are left | [306] | settled, needs code |
-| P45 | A tank is counted and a bid is seen five minutes after the end. Do they count? | Small operator, implementer | Before or after, up to the limit. A count is compared with the books of its own moment | [206], [403], [806] | settled, needs code |
-| P46 | Is what was carried on, or went into a job, "used" at a place? | Implementer, lender | Yes, less what came back, and never more than the whole group used up | [306] | settled, needs code |
+| P44 | The same ore lies cheap at the mine and dear on the shelf. Which of it does a bid cover? | Implementer, lender | Pool by pool, the dearest units first. Each takes the best bids that are left | [306] | settled |
+| P45 | A tank is counted and a bid is seen five minutes after the end. Do they count? | Small operator, implementer | Before or after, up to the limit. A count is compared with the books of its own moment | [206], [403], [806] | settled |
+| P46 | Is what was carried on, or went into a job, "used" at a place? | Implementer, lender | Yes, less what came back, and never more than the whole group used up | [306] | settled |
 | P47 | Two pools are equally dear, or two bids equally good. Which comes first? | Implementer | The name decides | [103.2] | settled |
 | P48 | The close finds a write-down or a tax that nobody booked. Who books it, and for which day? | Implementer | Somebody, with the time of the end, less what was booked for it before. Until then it is an open item | [801], [805] | settled |
-| P49 | Bids cover a part of a pool. Every new test with the same bids writes off a little more | Implementer, leader | Each test starts from the cost before any write-off and takes what is still missing | [306] | settled, needs code |
+| P49 | Bids cover a part of a pool. Every new test with the same bids writes off a little more | Implementer, leader | Each test starts from the cost before any write-off and takes what is still missing | [306] | settled |
 | P50 | Bids cover 6 of the 10 plates that a job will give. How much of the job is tested? | Implementer | The share of the 6 in what it has cost and still costs | [306] | settled |
-| P51 | Goods are past their limit, and bids are below their cost. Are both write-downs booked? | Implementer, lender | What sits still comes first, and only the rest is tested against bids. Nothing is lost twice | [318], [306], [805] | settled, needs code |
+| P51 | Goods are past their limit, and bids are below their cost. Are both write-downs booked? | Implementer, lender | What sits still comes first, and only the rest is tested against bids. Nothing is lost twice | [318], [306], [805] | settled |
 | P52 | An initiative has no end. Is it `unfinished` for ever? | Implementer, leader | Never. Like a standing service it is judged for the period alone | [607], [1001] | settled, needs code |
 | P53 | A report for each day: what comes once a week is one-time in every one of them | Lender, implementer | Look-backs take at least 7 days for each period | [806], [602] | settled, needs code |
 | P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
@@ -448,7 +448,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L32 | The books say something about me that is wrong | Pilot | Members see every entry that names them. What they dispute is printed with both numbers | [1009] | settled, needs a format |
 | L33 | How many hours are in a plate? The shop sells it in an hour, and nobody counts the mine | Leader | Hours and tokens go into what they gave, beside the cost. Behind a sale stand all of them | [607] | settled |
 | L34 | An order lost 40 cr in its first week and wins 30 cr in its second. Did it pay? | Leader | Not by its last week alone. An order or project counts from its first entry on | [607] | settled, needs code |
-| L35 | A shelf is sold empty on the last day, or filled on it. What did the place tie up? | Leader | The average over the period, not what lies there at the end | [602] | settled, needs code |
+| L35 | A shelf is sold empty on the last day, or filled on it. What did the place tie up? | Leader | The average over the period, not what lies there at the end | [602] | settled |
 
 ## Refused
 
@@ -558,15 +558,15 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D51 | A goal beside the result of the period before, `flow` | Printed for as many days | The same, since 735954f | [1001] | settled |
 | D52 | The price beside a friend's cheap offer, `close` | The asks at the place of the purchase first, then those of other places | The same, since e045dea, and in `flow` since 88530cf | [403], [607] | settled |
 | D53 | Stock for sale at the close, `close` | The bids less fee, tax and the way. What nobody knows is left out, and the report says "at most" | The same, since e045dea. No format holds what a way costs, so a bid elsewhere is always "at most" | [306], [403] | settled |
-| D54 | Stock at several places, `close` | Each pool is tested by itself, the dearest first | It tests the average of all places, so cheap ore at the mine hides dear ore on the shelf | [306] | settled, needs code |
-| D55 | A count and a bid soon after the end, `close` | They count like those before it, up to the limit | It does not see them: nobody counted, and there is no price | [206], [403] | settled, needs code |
-| D56 | What was used at a place, `close` | Never more than the whole group used up, as in `flow` since 92df551 | All that was carried away counts, even if it was sold | [306], [607] | settled, needs code |
-| D57 | Stock that was written down before, `close` | The same bids take nothing twice | After 12 cr it asks for 4.80 cr, then for 1.92 cr. The cost before any write-off is in the journal | [306] | settled, needs code |
-| D58 | Goods past their limit that would also bring less than they cost, `close` | Doubted once | Twice: 140 cr of goods that cost 100 cr | [318], [805] | settled, needs code |
-| D59 | An order that began before the period, `flow` and `close` | Judged by all it used and brought back since its first entry | By the period alone: +30 cr and `pays`, although all of it is −10 cr. `flow` adds up its goals from the start already | [607] | settled, needs code |
+| D54 | Stock at several places, `close` | Each pool is tested by itself, the dearest first | The same, since 9e7db0d | [306] | settled |
+| D55 | A count and a bid soon after the end, `close` | They count like those before it, up to the limit | The same, since 9e7db0d | [206], [403] | settled |
+| D56 | What was used at a place, `close` | Never more than the whole group used up, as in `flow` since 92df551 | The same, since 9e7db0d | [306], [607] | settled |
+| D57 | Stock that was written down before, `close` | The same bids take nothing twice | The same, since 9e7db0d | [306] | settled |
+| D58 | Goods past their limit that would also bring less than they cost, `close` | Doubted once | The same, since 9e7db0d | [318], [805] | settled |
+| D59 | An order that began before the period, `flow` | Judged by all it used and brought back since its first entry | By the period alone: `pays`, although all of it is −10 cr. `close` counts from the first entry since 9e7db0d | [607] | settled, needs code |
 | D60 | An initiative that misses its goal, `flow` | Judged for the period, `costs` | `unfinished` in every report | [607], [1001] | settled, needs code |
-| D61 | What a place ties up, `close` | The average over the period. The test looks for it as `average` beside `holds` | What lies there at the end | [602] | settled, needs code |
-| D62 | Reports shorter than a week, `close` and `flow` | Each of the three periods before is at least 7 days long | As short as the report. A weekly loss is one-time every day, and three days of use are all that "for use" covers | [806], [602], [306] | settled, needs code |
+| D61 | What a place ties up, `close` | The average over the period | The same, since 9e7db0d, as `average` | [602] | settled |
+| D62 | Reports shorter than a week, `flow` | Each of the three periods before is at least 7 days long | As short as the report: three days of use are all that "for use" covers. `close` looks back three weeks since 9e7db0d | [806], [602], [306] | settled, needs code |
 | D63 | A thing of others behind a claim of the group, `close` and `flow` | It stands beside the loan. It is no claim itself and has no age | `close` lists it as an insurance claim that waits for "payment or refusal". `flow` asks why it has not come back yet | [310], Annex B | settled, needs code |
 | D64 | What the group has promised to deliver, `flow` | The group owes it | A claim of the group: "Why has this not come back yet?" | [316], Annex B | settled, needs code |
 | D65 | A ship that is sold and bought back, `book` | Nothing was sold, as with goods | A gain of 420 cr, and a ship of 500 cr. `close` names the round trip with zero for each amount | [317] | settled, needs code |
