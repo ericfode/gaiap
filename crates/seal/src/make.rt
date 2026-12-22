@@ -13,7 +13,7 @@ pub struct Made {
     pub ledger: Node,
 }
 
-pub fn order(j: &Journal, until: u64) -> R<Vec<usize>> {
+fn order(j: &Journal, until: u64) -> R<Vec<usize>> {
     let mut out = Vec::new();
     for (at, e) in j.entries.iter().enumerate() {
         let time = known(e).ok_or_else(|| format!("{}: no time says when it was known", j.text(e.id)))?;

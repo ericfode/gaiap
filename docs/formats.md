@@ -447,3 +447,15 @@ The share is never smaller than the amount. If so much came back that less than 
 | `look` | Up to three pilots with the largest differences, and up to three entries of each. `pilot` is `null` for deals that name nobody |
 | `apart` `strangers` | Pilots of the books who are not compared, and members on the public roster whom the books do not know |
 | `notKept` | Counters that the books say nothing about |
+
+## gaiap-seal/1 and gaiap-disclosure/1
+
+`gaiap seal`. What they are for stands in [Seals](seal.md), and [every byte](seal.md#the-exact-bytes) too. The [schema](../schema/seal-v1.schema.json) names every field.
+
+| Format | Holds |
+|---|---|
+| `gaiap-seal/1` | The published file: whose books, which period, how many entries, the hash of the journal and of the totals, and the total of every open line |
+| `gaiap-disclosure/1` | Opened parts. `journal`: entries at their place, whole or field by field. `books`: units, lines, balances and ends of moves. `shut`: the hashes of all that stays closed |
+| `gaiap-seal-check/1` | What `--check` read in one file. For several files it is a `gaiap-seal-checks/1` |
+| `gaiap-draw/1` | The random numbers of `--draw` |
+| `gaiap-match/1` | The deals of two books side by side, from `--match` |

@@ -7,21 +7,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DIMS = ("place", "item", "lot", "purpose", "actor", "party")
-SHOWN = "gaiap-disclosure/1"
-FORMAT = "gaiap-seal/1"
+MARKS = "pilqaw"
+CLOCKS = ("effectiveMs", "observedMs", "admittedMs")
+SCOPE = ("entity", "source", "epoch")
+FORMAT, SHOWN = "gaiap-seal/1", "gaiap-disclosure/1"
+FIELDS = (*SCOPE, "fromMs", "toMs", "knownByMs", "entries", "postings", "journal", "units", "ledger", "chart", "statement", "prior")
+SIDES = ("from", "to")
 LIMIT = 2 ** 128
 CELL, LINE, UNIT = 5, 6, 7
 HEAD, STEP = 13, 18
-TICK = 10_000
-
-
-class Refused(Exception):
-    pass
 
 
 def need(holds, message):
     if not holds:
-        raise Refused(message)
+        raise ValueError(message)
 
 
 def sha(data):
@@ -33,18 +32,9 @@ def number(value, size):
 
 
 def read_chart():
-    text = (ROOT / "crates/ledger/src/chart.rt").read_text()
     rows = []
-    for kind, code, rest in re.findall(r'^    (row|contra|once)\("([^"]+)", (.*)\),$', text, re.M):
-        parts = [part.strip().strip('"') for part in rest.split(",")]
-        if kind == "contra":
-            line, _, takes = parts
-            element = "asset"
-        elif kind == "once":
-            element, line, _ = parts
-            takes = "pilqaw"
-        else:
-            element, line, _, takes = parts
+    for kind, code, rest in re.findall(r'^    (row|once)\("([^"]+)", (.*)\),$', (ROOT / "crates/ledger/src/chart.rt").read_text(), re.M):
+        element, line, _, takes = [part.strip(' "') for part in rest.split(",")] + [MARKS] * (kind == "once")
         rows.append((code, element.lower(), line, takes))
     return rows
 
@@ -54,44 +44,37 @@ CLASSES = {code: (element, line, takes) for code, element, line, takes in CHART}
 CHART_PRINT = sha("".join("|".join(row) + "\n" for row in CHART).encode())
 
 
+def short(account):
+    return ":".join(account.split(":")[:2])
+
+
 def class_of(account):
-    return CLASSES[":".join(account.split(":")[:2])]
+    return CLASSES[short(account)]
 
 
 class Entry:
     def __init__(self, row):
-        self.row = row
-        self.id = row["id"]
-        self.kind = row["kind"]
-        self.clocks = [None if row[key] is None else int(row[key]) for key in ("effectiveMs", "observedMs", "admittedMs")]
-        self.revision = row["revision"]
+        self.row, self.id, self.kind, self.revision = row, row["id"], row["kind"], row["revision"]
+        self.clocks = [None if row[key] is None else int(row[key]) for key in CLOCKS]
         self.corrects = row["corrects"] or ""
-        at = row.get("at") or {}
-        self.at = [at.get(dim) or "" for dim in DIMS]
-        self.moves = []
-        for move in row["moves"]:
-            ends = []
-            for side in ("from", "to"):
-                end = move[side]
-                takes = class_of(end["account"])[2]
-                named = [(end[dim] or "") if dim in end else own for dim, own in zip(DIMS, self.at)]
-                ends.append((end["account"], *(name if mark in takes else "" for mark, name in zip("pilqaw", named))))
-            self.moves.append((move["unit"], int(move["amount"]), move["basis"], move["clears"] or "", *ends))
+        self.at = [(row.get("at") or {}).get(dim) or "" for dim in DIMS]
+        self.moves = [(move["unit"], int(move["amount"]), move["basis"], move["clears"] or "", *(self.end(move[side]) for side in SIDES)) for move in row["moves"]]
         self.evidence = sorted(row["evidence"])
 
+    def end(self, end):
+        named = [(end[dim] or "") if dim in end else own for dim, own in zip(DIMS, self.at)]
+        return (end["account"], *(name if mark in class_of(end["account"])[2] else "" for mark, name in zip(MARKS, named)))
+
     def slots(self):
-        clock = ["" if time is None else str(time) for time in self.clocks]
-        out = [self.id, self.kind, *clock, str(self.revision), self.corrects, *self.at]
-        for unit, amount, basis, clears, start, end in self.moves:
-            out += [unit, str(amount), basis, clears, *start, *end]
-        return out + self.evidence
+        clocks = ["" if time is None else str(time) for time in self.clocks]
+        moves = [part for unit, amount, basis, clears, start, end in self.moves for part in (unit, str(amount), basis, clears, *start, *end)]
+        return [self.id, self.kind, *clocks, str(self.revision), self.corrects, *self.at, *moves, *self.evidence]
 
     def text(self, scope):
         return "".join(line + "\n" for line in ["gaiap-entry/1", *scope, str(len(self.moves)), str(len(self.evidence)), *self.slots()])
 
     def known(self):
-        effective, observed, admitted = self.clocks
-        return next((time for time in (admitted, observed, effective) if time is not None), None)
+        return next((time for time in reversed(self.clocks) if time is not None), None)
 
     def stage(self, start, end):
         effective, _, admitted = self.clocks
@@ -174,44 +157,21 @@ def rebuild(count, opened, shut):
     return whole
 
 
-def regrow(old, count, nodes):
-    nodes = list(nodes)
-    need(0 < old <= count, "A tree never shrinks")
-
-    def part(old, count):
-        need(nodes, "A node is missing")
-        if old == count:
-            own = nodes.pop(0)
-            return own, own
-        size = half(count)
-        if old <= size:
-            before, now = part(old, size)
-            need(nodes, "A node is missing")
-            return before, join(now, nodes.pop(0))
-        left = nodes.pop(0)
-        before, now = part(old - size, count - size)
-        return join(left, before), join(left, now)
-
-    both = part(old, count)
-    need(not nodes, "Nodes are left over")
-    return both
-
-
 def posting_sums(stage, side, amount):
-    return {"later": (1, 0, 0, 0, 0), "before": (1, amount, 0, 0, 0) if side else (1, 0, amount, 0, 0)}.get(
-        stage, (1, 0, 0, amount, 0) if side else (1, 0, 0, 0, amount))
+    sums = [1, 0, 0, 0, 0]
+    if stage != "later":
+        sums[(1 if stage == "before" else 3) + 1 - side] = amount
+    return tuple(sums)
 
 
 def posting(entry, key, place, step, side, stage):
     sums = posting_sums(stage, side, entry.moves[step][1])
-    index = HEAD + STEP * len(entry.moves) + len(entry.evidence) + 2 * step + side
-    body = b"\x04" + salt(key, index) + number(place, 8) + number(step, 4) + bytes([side]) + b"".join(number(x, 16) for x in sums)
-    return sha(body), sums
+    own = salt(key, len(entry.slots()) + 2 * step + side)
+    return sha(b"\x04" + own + number(place, 8) + number(step, 4) + bytes([side]) + b"".join(number(x, 16) for x in sums)), sums
 
 
 def path_of(entry, step, side, stage):
-    unit = entry.moves[step][0]
-    end = entry.moves[step][4 + side]
+    unit, end = entry.moves[step][0], entry.moves[step][4 + side]
     element, line, _ = class_of(end[0])
     return unit, stage if stage in ("later", "undated") else f"{element}/{line}", "|".join(end)
 
@@ -226,8 +186,7 @@ def entry_leaf(moves, evidence, hashes):
 
 
 def leaf(entry, key):
-    hashes = [field(salt(key, at), value) for at, value in enumerate(entry.slots())]
-    return entry_leaf(len(entry.moves), len(entry.evidence), hashes)
+    return entry_leaf(len(entry.moves), len(entry.evidence), [field(salt(key, at), value) for at, value in enumerate(entry.slots())])
 
 
 def show(node):
@@ -236,8 +195,7 @@ def show(node):
 
 class Group:
     def __init__(self, kind, name, below):
-        self.name = name
-        self.below = below
+        self.name, self.below = name, below
         self.leaves = [part[0] if isinstance(part, tuple) else part.node for part in below]
         self.inner = root(self.leaves)
         self.node = group(kind, name, len(below), self.inner)
@@ -246,25 +204,18 @@ class Group:
 class Book:
     def __init__(self, rows, secret, period, order=None):
         entries = [Entry(json.loads(row) if isinstance(row, str) else row) for row in rows]
-        self.scope = [entries[0].row[key] for key in ("entity", "source", "epoch")]
-        self.period = period
+        self.scope, self.period = [entries[0].row[key] for key in SCOPE], period
         self.entries = order(entries) if order else sorted((e for e in entries if e.known() <= period[2]), key=lambda e: (e.known(), e.id))
         master = sha(secret.strip().encode())
         self.keys = [sha(b"\x03" + master + sha(e.text(self.scope).encode())) for e in self.entries]
         self.leaves = [leaf(e, key) for e, key in zip(self.entries, self.keys)]
-        self.stages = [e.stage(period[0], period[1]) for e in self.entries]
+        self.stages = [e.stage(*period[:2]) for e in self.entries]
         self.units = self.gather()
+        self.cells = {(u, l, c): (unit.name, line.name, cell) for u, unit in enumerate(self.units) for l, line in enumerate(unit.below) for c, cell in enumerate(line.below)}
         self.spots = {}
-        for spot, cell in self.cells():
+        for spot, (_, _, cell) in self.cells.items():
             for at, post in enumerate(cell.below):
                 self.spots.setdefault(post[1:], (*spot, at))
-
-    def cells(self):
-        return [((u, l, c), cell) for u, unit in enumerate(self.units) for l, line in enumerate(unit.below) for c, cell in enumerate(line.below)]
-
-    def named(self, u, l, c):
-        unit = self.units[u]
-        return unit.name, unit.below[l].name, unit.below[l].below[c].name
 
     def path(self, place, step, side):
         return path_of(self.entries[place], step, side, self.stages[place])
@@ -275,40 +226,33 @@ class Book:
     def listing(self):
         return [(place, step, side) for place, entry in enumerate(self.entries) for step in range(len(entry.moves)) for side in (0, 1)]
 
+    def twin(self, place, step, side):
+        return 0, 0, 0
+
     def gather(self):
         held = {}
-        for place, step, side in self.listing():
-            unit, line, cell = self.path(place, step, side)
-            held.setdefault(unit, {}).setdefault(line, {}).setdefault(cell, []).append((self.posting(place, step, side), place, step, side))
-        return [Group(UNIT, unit, [Group(LINE, line, [Group(CELL, cell, posts) for cell, posts in sorted(cells.items(), key=lambda x: x[0].encode())])
-                for line, cells in sorted(lines.items())]) for unit, lines in sorted(held.items())]
+        for spot in self.listing():
+            unit, line, cell = zip(self.path(*spot), self.twin(*spot))
+            held.setdefault(unit, {}).setdefault(line, {}).setdefault(cell, []).append((self.posting(*spot), *spot))
+        return [Group(UNIT, unit, [Group(LINE, line, [Group(CELL, cell, posts) for (cell, _), posts in sorted(cells.items())])
+                for (line, _), cells in sorted(lines.items())]) for (unit, _), lines in sorted(held.items())]
 
     def head(self, statement=None, prior=None):
-        own = {"format": FORMAT, "seal": None, "entity": self.scope[0], "source": self.scope[1], "epoch": self.scope[2],
-               "fromMs": str(self.period[0]), "toMs": str(self.period[1]), "knownByMs": str(self.period[2]),
-               "entries": str(len(self.entries)), "postings": str(sum(2 * len(e.moves) for e in self.entries)),
-               "journal": root(self.leaves)[0].hex(), "units": str(len(self.units)), "ledger": root([u.node for u in self.units])[0].hex(),
-               "chart": CHART_PRINT.hex(), "statement": statement and sha(statement).hex(), "prior": prior and prior["seal"]}
-        own["seal"] = seal_number(own)
-        return own
+        values = (*self.scope, *map(str, self.period), str(len(self.entries)), str(sum(2 * len(e.moves) for e in self.entries)), root(self.leaves)[0].hex(),
+                  str(len(self.units)), root([u.node for u in self.units])[0].hex(), CHART_PRINT.hex(), statement and sha(statement).hex(), prior and prior["seal"])
+        return numbered({"format": FORMAT, "seal": None, **dict(zip(FIELDS, values))})
 
-    def document(self, statement=None, prior=None, opened=("cr",)):
-        opened = ("all",) if statement else opened
-        picks = {at: {line: {} for line in range(len(unit.below))} for at, unit in enumerate(self.units) if unit.name in opened or "all" in opened}
-        own = self.head(statement, prior)
-        own["books"] = books(self.units, picks)
-        own["growth"] = [show(x) for x in growth(int(prior["entries"]), self.leaves)] if prior else None
-        return own
+    def document(self, statement=None, prior=None, opened=None):
+        opened = opened or [at for at, unit in enumerate(self.units) if statement or unit.name == "cr"]
+        nodes = [show(node) for node in growth(int(prior["entries"]), self.leaves)] if prior else None
+        return {**self.head(statement, prior), "books": books(self.units, {at: dict.fromkeys(range(len(self.units[at].below)), {}) for at in opened}), "growth": nodes}
 
     def disclose(self, head, places=(), postings=False, cells=(), lines=(), face=None, names=False):
         places = sorted(self.with_corrections(places))
-        spots = [spot for spot, _ in self.cells() if self.wanted(*self.named(*spot), cells, lines)]
+        spots = [spot for spot, (unit, line, cell) in self.cells.items() if f"{unit}|{cell.name}" in cells or f"{unit}|{line}" in lines]
         if postings:
-            spots += [self.spots[place, step, side] for place in places for step in range(len(self.entries[place].moves)) for side in (0, 1)]
+            spots += [spot for (place, _, _), spot in self.spots.items() if place in places]
         return self.showing(head, places, spots, face, names)
-
-    def wanted(self, unit, line, cell, cells, lines):
-        return f"{unit}|{cell}" in cells or f"{unit}|{line}" in lines
 
     def showing(self, head, places, spots, face=None, names=False):
         picks = {}
@@ -316,81 +260,43 @@ class Book:
             below = picks
             for at in spot:
                 below = below.setdefault(at, {})
-        rows = [self.whole(place) for place in places] if face is None else self.faced(places, face, names)
+        whole = [{"at": str(place), "key": self.keys[place].hex(), "entry": canonical_row(self.entries[place])} for place in places]
+        rows = whole if face is None else self.faced(places, face, names)
         journal = {"entries": rows, "shut": [show(x) for x in gaps(self.leaves, places)]} if places else None
         return {"format": SHOWN, "seal": head, "journal": journal, "books": books(self.units, picks) if picks else None}
 
     def amounts(self, path):
-        held = []
-        for place, step, side in self.listing():
-            unit, line, cell = self.path(place, step, side)
-            if f"{unit}|{line}" == path and self.stages[place] in ("during", "undated"):
-                held.append((cell.encode(), place, step, side, self.entries[place].moves[step][1]))
-        return sorted(held)
+        held = [(self.path(*spot), spot) for spot in self.listing() if self.stages[spot[0]] in ("during", "undated")]
+        return sorted((cell, *spot, self.entries[spot[0]].moves[spot[1]][1]) for (unit, line, cell), spot in held if f"{unit}|{line}" == path)
 
     def holders(self, path, numbers):
-        found = []
-        for number in numbers:
-            start = 0
-            for _, place, step, side, size in self.amounts(path):
-                if start <= number < start + size:
-                    found.append((place, step, side))
-                start += size
-        return found
+        found, start = [], 0
+        for _, *spot, size in self.amounts(path):
+            found += [(at, tuple(spot)) for at in numbers if start <= at < start + size]
+            start += size
+        return [spot for _, spot in sorted(found)]
 
     def with_corrections(self, places):
-        chosen = set(places)
+        chosen, more = set(), set(places)
         at = {e.id: place for place, e in enumerate(self.entries)}
-        links = [(at[e.corrects], place) for place, e in enumerate(self.entries) if e.corrects in at]
-        while True:
-            more = {place for link in links if chosen & set(link) for place in link}
-            if more <= chosen:
-                return chosen
+        links = [{at[e.corrects], place} for place, e in enumerate(self.entries) if e.corrects in at]
+        while more - chosen:
             chosen |= more
-
-    def whole(self, place):
-        return {"at": str(place), "key": self.keys[place].hex(), "entry": canonical_row(self.entries[place])}
+            more = {place for link in links if chosen & link for place in link}
+        return chosen
 
     def faced(self, places, party, names):
-        roots = {}
         by_id = {e.id: e for e in self.entries}
-        for place in places:
-            own = self.entries[place]
-            while own.corrects:
-                own = by_id[own.corrects]
-            roots[place] = own.id
+        first = lambda entry: first(by_id[entry.corrects]) if entry.corrects else entry.id
+        roots = {place: first(self.entries[place]) for place in places}
         dealt = {roots[place] for place in places if any(stakes(move, self.entries[place].at[5], party) and not is_fee(move) for move in self.entries[place].moves)}
         rows = []
         for place in places:
             entry, key = self.entries[place], self.keys[place]
-            slots = entry.slots()
             opened = visible(entry, party, names, roots[place] not in dealt)
-            shown = [{"salt": salt(key, at).hex(), "value": value} if at in opened else field(salt(key, at), value).hex() for at, value in enumerate(slots)]
+            shown = [{"salt": salt(key, at).hex(), "value": value} if at in opened else field(salt(key, at), value).hex() for at, value in enumerate(entry.slots())]
             rows.append({"at": str(place), "moves": str(len(entry.moves)), "evidence": str(len(entry.evidence)), "slots": shown})
         return rows
-
-
-def beside(documents):
-    shelves = {}
-    def put(within, at, name):
-        shelf = shelves.setdefault(within, {})
-        need(shelf.setdefault(at, name) == name, "One place with two names")
-    def walk(level, within):
-        for child in level["opened"]:
-            if "name" in child:
-                put(within, int(child["at"]), child["name"])
-                walk({"opened": [], **child}, (*within, child["name"]))
-    for document in documents:
-        walk(document["books"] or {"opened": []}, ("books",))
-        for item in document["journal"]["entries"] if document["format"] == SHOWN and document["journal"] else []:
-            slots = item["entry"] if "entry" in item else {key: item["slots"][at]["value"] or None for key, at in (("id", 0), ("admittedMs", 4))}
-            known = Entry(slots).known() if "entry" in item else slots["admittedMs"] and int(slots["admittedMs"])
-            put(("ids",), int(item["at"]), slots["id"])
-            if known is not None:
-                put(("order",), int(item["at"]), (known, slots["id"]))
-    for within, shelf in shelves.items():
-        names = [shelf[at] for at in sorted(shelf)]
-        need(len(set(names)) == len(names) and (within == ("ids",) or names == sorted(names)), "Names out of order")
 
 
 def books(groups, picks):
@@ -403,46 +309,33 @@ def books(groups, picks):
         elif isinstance(own.below[0], Group):
             row.update(books(own.below, pick))
         else:
-            chosen = sorted(pick)
-            row["opened"] = [{"at": str(x), "entry": str(own.below[x][1]), "move": str(own.below[x][2]), "side": ("from", "to")[own.below[x][3]]} for x in chosen]
-            row["shut"] = [show(x) for x in gaps(own.leaves, chosen)]
+            row["opened"] = [{"at": str(x), "entry": str(own.below[x][1]), "move": str(own.below[x][2]), "side": SIDES[own.below[x][3]]} for x in sorted(pick)]
+            row["shut"] = [show(x) for x in gaps(own.leaves, sorted(pick))]
         rows.append(row)
     return {"opened": rows, "shut": [show(x) for x in gaps([g.node for g in groups], sorted(picks))]}
 
 
 def canonical_row(entry):
-    row = entry.row
-    given = dict(zip(DIMS, entry.at))
-    moves = []
-    for unit, amount, basis, clears, *ends in entry.moves:
-        shown = []
-        for end in ends:
-            takes = class_of(end[0])[2]
-            own = {"account": end[0]}
-            for mark, dim, name in zip("pilqaw", DIMS, end[1:]):
-                if name != (given[dim] if mark in takes else ""):
-                    own[dim] = name or None
-            shown.append(own)
-        moves.append({"unit": unit, "amount": str(amount), "from": shown[0], "to": shown[1], "basis": basis, "clears": clears or None})
-    clock = {key: None if time is None else str(time) for key, time in zip(("effectiveMs", "observedMs", "admittedMs"), entry.clocks)}
-    return {"format": "gaiap-ledger/2", "entity": row["entity"], "source": row["source"], "epoch": row["epoch"], "id": entry.id, "kind": entry.kind, **clock,
-            "revision": entry.revision, "corrects": entry.corrects or None, "evidence": row["evidence"],
-            "at": {dim: name for dim, name in given.items() if name}, "moves": moves}
+    row, given = entry.row, dict(zip(DIMS, entry.at))
+
+    def end(own):
+        takes = class_of(own[0])[2]
+        return {"account": own[0], **{dim: name or None for mark, dim, name in zip(MARKS, DIMS, own[1:]) if name != (given[dim] if mark in takes else "")}}
+
+    moves = [{"unit": unit, "amount": str(amount), "from": end(start), "to": end(stop), "basis": basis, "clears": clears or None}
+             for unit, amount, basis, clears, start, stop in entry.moves]
+    return {"format": "gaiap-ledger/2", **{key: row[key] for key in SCOPE}, "id": entry.id, "kind": entry.kind,
+            **{key: None if time is None else str(time) for key, time in zip(CLOCKS, entry.clocks)}, "revision": entry.revision, "corrects": entry.corrects or None,
+            "evidence": row["evidence"], "at": {dim: name for dim, name in given.items() if name}, "moves": moves}
 
 
-def seal_number(head):
-    fields = ("entity", "source", "epoch", "fromMs", "toMs", "knownByMs", "entries", "postings", "journal", "units", "ledger", "chart", "statement", "prior")
-    return sha((FORMAT + "\n" + "".join(f"{key}={head[key] or ''}\n" for key in fields)).encode()).hex()
+def numbered(head):
+    return {**head, "seal": sha((FORMAT + "\n" + "".join(f"{key}={head[key] or ''}\n" for key in FIELDS)).encode()).hex()}
 
 
+CLAIMS = "asset:receivable asset:advance asset:lent liability:payable liability:deposit liability:unearned liability:tax liability:borrowed liability:interest liability:declared"
 WEIGHTS = {"asset:cash": ("money", 1), "asset:restricted": ("money", 1), "in:bought": ("goods", -1), "in:given": ("goods", -1), "out:sold": ("goods", -1),
-           "out:given": ("goods", -1), "held:custody": ("custody", 1), "held:away": ("custody", -1)}
-WEIGHTS.update({code: ("claims", 1) for code in ("asset:receivable", "asset:advance", "asset:lent", "liability:payable", "liability:deposit",
-                                                 "liability:unearned", "liability:tax", "liability:borrowed", "liability:interest", "liability:declared")})
-
-
-def short(account):
-    return ":".join(account.split(":")[:2])
+           "out:given": ("goods", -1), "held:custody": ("custody", 1), "held:away": ("custody", -1), **dict.fromkeys(CLAIMS.split(), ("claims", 1))}
 
 
 def is_fee(move):
@@ -464,99 +357,112 @@ def stakes(move, entry_party, party):
 
 def visible(entry, party, names, fees):
     slots = entry.slots()
-    chosen = {0, 1, 2, 4, 5, 6, 7} | set(range(HEAD + STEP * len(entry.moves), len(slots)))
-    near = lambda at: names or slots[at] in ("", party)
-    chosen |= {12} if near(12) else set()
+    near = lambda *places: {at for at in places if names or slots[at] in ("", party)}
+    chosen = {0, 1, 2, 4, 5, 6, 7} | set(range(HEAD + STEP * len(entry.moves), len(slots))) | near(12)
     for step, move in enumerate(entry.moves):
         base = HEAD + STEP * step
-        chosen |= {base + 4, base + 11} | {at for at in (base + 10, base + 17) if near(at)}
+        chosen |= {base + 4, base + 11} | near(base + 10, base + 17)
         if stakes(move, entry.at[5], party) and (fees or not is_fee(move)):
             chosen |= {base, base + 1, base + 2}
     return chosen
 
 
-def decimal(text, limit):
+def decimal(text, limit=2 ** 63):
     need(isinstance(text, str) and text.isdecimal() and text.isascii() and str(int(text)) == text and int(text) < limit, "Not a canonical number")
     return int(text)
 
 
-def digits(text, size):
-    need(isinstance(text, str) and re.fullmatch("[0-9a-f]*", text) and len(text) == 2 * size, "Not a canonical hash")
+def digits(text):
+    need(isinstance(text, str) and re.fullmatch("[0-9a-f]{64}", text), "Not a canonical hash")
     return bytes.fromhex(text)
 
 
 def read_node(row):
     need(isinstance(row, list) and len(row) == 6, "Not a node")
-    return digits(row[0], 32), tuple(decimal(x, LIMIT) for x in row[1:])
-
-
-def check_head(head):
-    need(head["format"] == FORMAT and digits(head["seal"], 32).hex() == seal_number(head), "The seal's fields do not give its number")
+    return digits(row[0]), tuple(decimal(x, LIMIT) for x in row[1:])
 
 
 def check(document):
-    if document["format"] == FORMAT:
-        check_head(document)
-        return {"lines": check_books(document["books"], document, {}), "entries": {}}
-    need(document["format"] == SHOWN, "Unknown format")
-    need(document["journal"] or document["books"], "Nothing is shown")
-    head = document["seal"]
-    check_head(head)
-    shown = {}
-    if document["journal"]:
+    alone = document["format"] == FORMAT
+    need(alone or document["format"] == SHOWN and (document["journal"] or document["books"]), "Nothing is shown")
+    head, shown = document if alone else document["seal"], {}
+    need(head["format"] == FORMAT and digits(head["seal"]).hex() == numbered(head)["seal"], "The seal's fields do not give its number")
+    if not alone and document["journal"]:
         opened = []
         for item in document["journal"]["entries"]:
-            at = decimal(item["at"], 2 ** 63)
-            if "entry" in item:
-                entry = Entry(item["entry"])
-                need(canonical_row(entry) == item["entry"], "The entry is not written as it was sealed")
-                need([entry.row[key] for key in ("entity", "source", "epoch")] == [head[key] for key in ("entity", "source", "epoch")], "Another ledger")
-                need(entry.known() <= int(head["knownByMs"]), "Known after the seal")
-                shown[at] = (entry, digits(item["key"], 32))
-                opened.append((at, leaf(*shown[at])))
-            else:
-                hashes = [digits(x, 32) if isinstance(x, str) else field(digits(x["salt"], 32), x["value"]) for x in item["slots"]]
-                need(len(hashes) == HEAD + STEP * int(item["moves"]) + int(item["evidence"]), "Slots do not fit")
-                opened.append((at, entry_leaf(int(item["moves"]), int(item["evidence"]), hashes)))
+            at = decimal(item["at"])
+            opened.append((at, open_entry(item, head, at, shown) if "entry" in item else open_slots(item)))
         whole = rebuild(int(head["entries"]), opened, [read_node(x) for x in document["journal"]["shut"]])
-        need(whole == (digits(head["journal"], 32), (int(head["entries"]), int(head["postings"]), 0, 0, 0)), "Not under the seal")
-    lines = check_books(document["books"], head, shown) if document["books"] else {}
-    return {"lines": lines, "entries": shown}
+        need(whole == (digits(head["journal"]), (int(head["entries"]), int(head["postings"]), 0, 0, 0)), "Not under the seal")
+    if alone or document["books"]:
+        check_books(document["books"], head, shown)
+
+
+def open_entry(item, head, at, shown):
+    entry = Entry(item["entry"])
+    need(canonical_row(entry) == item["entry"], "The entry is not written as it was sealed")
+    need(all(entry.row[key] == head[key] for key in SCOPE), "Another ledger")
+    need(entry.known() <= int(head["knownByMs"]), "Known after the seal")
+    shown[at] = entry, digits(item["key"])
+    return leaf(*shown[at])
+
+
+def open_slots(item):
+    hashes = [digits(x) if isinstance(x, str) else field(digits(x["salt"]), x["value"]) for x in item["slots"]]
+    need(len(hashes) == HEAD + STEP * int(item["moves"]) + int(item["evidence"]), "Slots do not fit")
+    return entry_leaf(int(item["moves"]), int(item["evidence"]), hashes)
 
 
 def check_books(row, head, shown):
-    period = int(head["fromMs"]), int(head["toMs"])
-    lines, used = {}, set()
+    used = set()
 
     def level(row, kind, path, count):
         names = [child["name"] for child in row["opened"]] if kind >= CELL else []
         need(names == sorted(set(names)), "Names out of order")
-        opened = [(decimal(child["at"], 2 ** 63), one(child, kind, path)) for child in row["opened"]]
-        return rebuild(count, opened, [read_node(x) for x in row["shut"]])
+        return rebuild(count, [(decimal(child["at"]), one(child, kind, path)) for child in row["opened"]], [read_node(x) for x in row["shut"]])
 
     def one(child, kind, path):
         if kind < CELL:
-            place, step, side = int(child["entry"]), int(child["move"]), ("from", "to").index(child["side"])
+            place, step, side = int(child["entry"]), int(child["move"]), SIDES.index(child["side"])
             entry, key = shown[place]
-            stage = entry.stage(*period)
+            stage = entry.stage(int(head["fromMs"]), int(head["toMs"]))
             need(path_of(entry, step, side, stage) == path and (place, step, side) not in used, "Booked elsewhere")
             used.add((place, step, side))
             return posting(entry, key, place, step, side, stage)
-        path = (*path, child["name"])
-        parts = decimal(child["parts"], 2 ** 63)
+        path, parts = (*path, child["name"]), decimal(child["parts"])
         inner = read_node(child["root"]) if "root" in child else level(child, kind - 1, path, parts)
         need(0 < parts <= inner[1][0], "Too few postings")
-        if kind == UNIT:
-            need(inner[1][1] == inner[1][2] and inner[1][3] == inner[1][4], "Out of balance")
-        if kind == LINE:
-            lines[path] = inner[1]
+        need(kind != UNIT or inner[1][1] == inner[1][2] and inner[1][3] == inner[1][4], "Out of balance")
         return group(kind, child["name"], parts, inner)
 
     whole = level(row, UNIT, (), int(head["units"]))
-    need(whole == (digits(head["ledger"], 32), (int(head["postings"]), 0, 0, 0, 0)), "Not the sealed ledger")
-    if used:
-        need(used == {(at, step, side) for at, (entry, _) in shown.items() for step in range(len(entry.moves)) for side in (0, 1)}, "A posting is missing")
-    return lines
+    need(whole == (digits(head["ledger"]), (int(head["postings"]), 0, 0, 0, 0)), "Not the sealed ledger")
+    need(not used or used == {(at, step, side) for at, (entry, _) in shown.items() for step in range(len(entry.moves)) for side in (0, 1)}, "A posting is missing")
+
+
+def beside(documents):
+    shelves = {}
+
+    def put(within, at, name):
+        need(shelves.setdefault(within, {}).setdefault(int(at), name) == name, "One place with two names")
+
+    def walk(level, within):
+        for child in level.get("opened", []):
+            if "name" in child:
+                put(within, child["at"], child["name"])
+                walk(child, (*within, child["name"]))
+
+    for document in documents:
+        walk(document["books"] or {}, ("books",))
+        for item in document["journal"]["entries"] if document["format"] == SHOWN and document["journal"] else []:
+            entry = item.get("entry") or {key: item["slots"][at]["value"] or None for key, at in (("id", 0), ("admittedMs", 4))}
+            known = Entry(entry).known() if "entry" in item else entry["admittedMs"] and int(entry["admittedMs"])
+            put(("ids",), item["at"], entry["id"])
+            if known is not None:
+                put(("order",), item["at"], (known, entry["id"]))
+    for within, shelf in shelves.items():
+        names = [shelf[at] for at in sorted(shelf)]
+        need(len(set(names)) == len(names) and (within == ("ids",) or names == sorted(names)), "Names out of order")
 
 
 def draw(seal, beacon, count, size):
@@ -565,13 +471,6 @@ def draw(seal, beacon, count, size):
         pick = int.from_bytes(sha(b"\x08" + bytes.fromhex(seal) + bytes.fromhex(beacon) + number(top, 8))[:16], "big") % (top + 1)
         chosen.append(top if pick in chosen else pick)
     return sorted(chosen)
-
-
-def falling(number_of, turns):
-    out = 1
-    for turn in range(turns):
-        out *= number_of - turn
-    return out
 
 
 def smallest_sample(count, share, confidence):
