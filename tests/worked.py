@@ -150,7 +150,7 @@ def week(draw):
             row = hours(name, time, work["purpose"], work=1)
         known = row["at"].get("party") not in ("pilot-5", "pilot-6", "stranger-1")
         rows.append({**row, "evidence": []} if known and draw.random() < 0.2 else row)
-    return rows
+    return rows + ([shelf(**stock)] if draw.random() < 0.5 else [])
 
 
 class Books(unittest.TestCase):
@@ -1685,9 +1685,12 @@ class Reports(Books):
         draw, works = random.Random(607), [purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")]
         friends = [{"id": name, "kind": kind} for name, kind in {**PARTIES, "pilot-6": "related"}.items()]
         for _ in range(many):
-            self.close(*week(draw), purposes=works, parties=friends, quotes=[
+            rows = week(draw)
+            self.shown = all(row["evidence"] for row in rows)
+            self.close(*rows, purposes=works, parties=friends, quotes=[
                 quote(item, side, draw.randint(1, 9), 100 if side == "ask" else draw.choice((3, 10, 50)), draw.randint(0, 6) * DAY) for item in ("plate", "crate") for side in ("bid", "ask") for _ in range(draw.randint(0, 3))])
-            yield from (work for work in self.flows["purposes"] if work["id"] is not None)
+            blind = {shift["verdict"] for doubt in self.statement["doubts"] for shift in doubt["shifts"] if doubt["kind"] in ("uncounted", "impairment-indicated")} if needs_code("E12") else ()
+            yield from (work for work in self.flows["purposes"] if work["id"] is not None and f"pays:purpose:{work['id']}" not in blind)
 
     def test_607_one_verdict_in_both_reports(self):
         self.says(607, "Every report that names the verdict of a purpose gives this one.")
@@ -1702,8 +1705,7 @@ class Reports(Books):
         self.says(805, "What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)).")
         for work in self.weeks(60):
             said, sums = self.answer(f"pays:purpose:{work['id']}"), work["toDate"] or work
-            held = {doubt["kind"] for doubt in self.statement["doubts"] for shift in doubt["shifts"] if shift["verdict"] == said["id"]} & {"uncounted", "impairment-indicated"}
-            if not (held and needs_code("E12")):
+            if self.shown or not needs_code("E10"):
                 self.assertEqual([said["low"], said["value"], said["high"]], [work["range"]["low"], sums["result"], work["range"]["high"]], work["id"])
 
     def test_203_a_count_without_a_record(self):
