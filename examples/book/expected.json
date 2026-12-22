@@ -399,6 +399,12 @@
   "cr revenue:recovery place=borealis item=crate purpose=haul actor=pilot-1": "-1200",
   "cr revenue:recovery purpose=haul actor=pilot-2 party=insurer": "-6000"
  },
+ "309-robbed": {
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:stock place=aurora item=crate": "1800",
+  "cr equity:opening": "-13000",
+  "cr expense:loss:raid place=aurora item=crate purpose=haul actor=pilot-2": "1200"
+ },
  "310-loan": {
   "cr asset:lent lot=note-1 party=vega": "10000",
   "cr asset:receivable lot=note-1 party=vega": "400",

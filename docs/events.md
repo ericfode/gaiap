@@ -506,6 +506,14 @@ Vega gives a berth instead of 20 cr of the loan.
 
 ### `lose`
 
+A loss needs `evidence`, such as the private log ([309](../STANDARD.md)).
+
+| Somebody says it was lost, and no record shows it | Until a record comes |
+|---|---|
+| Own goods, a ship or money | It is [missing](../examples/book/cases/309-robbed.ndjson): write a [`gap`](#gap). Later the `lose` names it with `of`, a ship with its `lot` |
+| Goods of others | They stay owed to their owner. Write nothing |
+| Nobody will ever show it | `"cause":"shrinkage"`, a cost of the day on which you give up. It needs no record |
+
 An insurance payment is a `collect` from `recovery`. It never makes the loss smaller. If the goods come back after it, the payment is a debt again: `apply` from `payable` to `recovery`.
 
 ```json
@@ -936,7 +944,7 @@ A name that is no `id` of the journal is a receipt. If more than eight events ar
 
 ## What is refused
 
-Nothing is guessed. The message names the line or the event.
+Nothing is guessed. The message names the line or the event. If one mistake makes other events fail, it names the event with the mistake.
 
 | Mistake | Message |
 |---|---|
@@ -963,6 +971,8 @@ Nothing is guessed. The message names the line or the event.
 | An explanation older than the gap | `This happened before count-1. Write it without of` |
 | An explanation without a record | `Only a record explains count-1. Name a receipt in evidence` |
 | A missing ship, used without a record | `ship-1 is missing since count-1. Only a record brings it back. Name a receipt in evidence` |
+| A loss without a record | `Only a record shows a loss. Write a gap, or name a receipt in evidence` |
+| A loss of goods of others without a record | `Goods of others stay owed until a record shows their loss. Name a receipt in evidence` |
 | Something `observed` or `agreed` without a record | `Without a record this is only asserted` |
 | An event booked into the past of `--prior` | `The prior journal covers 5 but tells another story at x` |
 | A name that makes an account longer than 192 characters | `revenue:service:… is too long for the name of an account` |

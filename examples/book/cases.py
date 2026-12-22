@@ -415,6 +415,13 @@ case("309", "309-wreck", "`pilot-2` loses a ship of 80 cr with 10 crates of 30 c
      ("collect", {"from": [line("recovery")], "to": [cash(60_00)]}, {"party": "insurer", "purpose": "haul", "actor": "pilot-2"}),
      ("gain", {"how": "recovered", "goods": [good("crate", 4, of="wreck")]}, {"place": "borealis", "purpose": "haul", "actor": "pilot-1"}))
 
+case("309", "309-robbed", "`pilot-2` says that raiders took 4 of 10 crates that cost 30 cr. Nobody can show it until the private log turns up two days later", "First 30 × 4 ÷ 10 = 12 cr are missing. The log makes them a loss, on the day on which they went missing",
+     {"cr equity:opening": -130_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=aurora item=crate": 18_00,
+      "cr expense:loss:raid place=aurora item=crate purpose=haul actor=pilot-2": 12_00},
+     start(goods=[good("crate", 10, 30_00, **AURORA)]),
+     ("gap", {"how": "missing", "goods": [good("crate", 4)], "note": "pilot-2 speaks of raiders"}, AURORA, {"id": "hole", "t": 86_400_000}),
+     ("lose", {"cause": "raid", "goods": [good("crate", 4, of="hole")]}, {**AURORA, "purpose": "haul", "actor": "pilot-2"}, {"id": "raid", "with": "hole", "known": 259_200_000}))
+
 case("310", "310-loan", "Lantern lends Vega 100 cr for 10 days at 10 cr of interest. 4 days pass", "Claim 100, interest 10 × 4 ÷ 10 = 4",
      {"cr equity:opening": -100_00, "cr asset:lent lot=note-1 party=vega": 100_00, "cr asset:receivable lot=note-1 party=vega": 4_00, "cr revenue:interest party=vega": -4_00},
      start(), ("pay", {"from": [cash()], "to": [line("lent", 100_00, lot="note-1", dueMs="864010000")]}, {"party": "vega"}),

@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use ledger::chart::Element;
+use ledger::chart::{Element, code};
 use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
 use crate::books::{Books, Old, Step};
@@ -245,10 +245,13 @@ impl<'a> Fold<'a> {
     }
 
     fn settled(&self) -> R<()> {
-        for (chain, why) in &self.held {
-            return Err(format!("{}: {why}", self.books.j.text(self.event(*chain).id)));
-        }
-        Ok(())
+        let Some(time) = self.held.keys().map(|chain| self.event(*chain).effective).min() else { return Ok(()) };
+        let group: Vec<usize> = self.held.keys().copied().filter(|chain| self.event(*chain).effective == time).collect();
+        let events: Vec<&Event> = group.iter().map(|chain| self.event(*chain)).collect();
+        let moment = Moment::new(&self.books, &events);
+        let mut queue = Queue::new(group.clone(), events.iter().map(|e| moment.ties(e)).collect());
+        let first = queue.next().or_else(|| queue.circle().first().copied()).unwrap_or(0);
+        Err(format!("{}: {}", self.books.j.text(events[first].id), self.held.get(&group[first]).cloned().unwrap_or_default()))
     }
 }
 
@@ -277,7 +280,15 @@ fn act(b: &mut Books, e: &Event) -> R<()> {
         "count" => facts::count(b, e)?,
         _ => return require(KINDS[e.kind].name == "void", "Unhandled kind of event"),
     }
+    require(!alleged(b, e), "Only a record shows a loss. Write a gap, or name a receipt in evidence")?;
     money::settled(b)?;
     b.learn();
     Ok(())
+}
+
+fn alleged(b: &Books, e: &Event) -> bool {
+    let d = &e.deed;
+    let loss = |account: Sym| code(b.j.text(account)) == "expense:loss";
+    let told = KINDS[e.kind].name == "lose" && !d.given_up || d.into.iter().chain(&d.charges).any(|line| loss(line.account));
+    !d.proven && told || d.raws.iter().any(|raw| loss(raw.to.0) && (!d.proven || raw.basis == Some(Basis::Asserted)))
 }

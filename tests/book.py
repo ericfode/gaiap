@@ -2203,6 +2203,39 @@ class Unknown(Case):
                     total = lambda unit, account: sum(value for key, value in balances(entries).items() if key.startswith(unit) and f" {account}" in key)
                     self.assertEqual((total("cr", "expense:"), total("cr", "expense:shrinkage"), total("item:", "out:lost")), (cost, cost, units))
 
+    def test_only_a_record_shows_a_loss(self):
+        at = {"place": "aurora"}
+        rows = [START, event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "plant": [{"lot": "ship-1", "item": "hauler", "amount": "9000"}], "by": [CASH]}, at),
+                event("c", "begin", 1, {"as": "custody", "goods": [goods("glass", 6)]}, {"lot": "crate-1", **at, "party": "vega"})]
+        total = lambda entries, unit, account: sum(value for key, value in balances(entries).items() if key.startswith(unit) and f" {account}" in key)
+        free = lambda **rest: {"moves": [{"unit": "cr", "amount": "90", "from": {"account": "asset:cash", "place": "treasury"}, "to": {"account": "expense:loss:raid"}, **rest}]}
+        why = "x: Only a record shows a loss. Write a gap, or name a receipt in evidence"
+        told = lambda kind, data, own, said=None, **rest: [*rows, event("x", kind, 5, {**data, **({"basis": said} if said else {})}, own, **rest)]
+        ore, ship, money = [goods("ore", 4)], [goods("hauler", 1, lot="ship-1")], [{"place": "treasury", "amount": "90"}]
+        for name, kind, data, own, cost, gap in (
+                ("goods", "lose", {"cause": "raid", "goods": ore}, at, 400, {"goods": ore}),
+                ("a ship", "lose", {"cause": "raid", "plant": [{"lot": "ship-1"}]}, {}, 9000, {"goods": ship}),
+                ("money", "lose", {"cause": "theft", "cash": money}, {}, 90, {"cash": money}),
+                ("goods, in another way", "use", {"goods": ore, "into": [{"as": "loss:raid"}]}, at, 400, {"goods": ore}),
+                ("a ship, in another way", "close", {"into": [{"as": "loss"}]}, {"lot": "ship-1"}, 9000, {"goods": ship}),
+                ("money, in another way", "spend", {"by": [{**CASH, "amount": "90"}], "into": [{"as": "loss:theft"}]}, {}, 90, {"cash": money}),
+                ("money, freely", "post", free(), {}, 90, {"cash": money}),
+                ("a part of a bill", "sell", {"goods": [goods("ore", 1, 500)], "charges": [{"as": "fee", "amount": "10"}, {"as": "loss", "amount": "20"}], "by": [CASH]}, {**at, "party": "vega"}, 20, None)):
+            with self.subTest(lost=name):
+                self.refuse(told(kind, data, own, evidence=False), why)
+                self.refuse(told(kind, data, own, "asserted"), why)
+                self.assertEqual(total(self.book(told(kind, data, own)), "cr", "expense:loss"), cost)
+                if gap:
+                    entries = self.book(told("gap", {"how": "missing", **gap}, at, evidence=False))
+                    self.assertEqual((total(entries, "cr", "expense:"), list(open_items(entries).values())), (0, [("missing", cost)]))
+        self.refuse(told("post", free(basis="asserted"), {}), why)
+        for cause in ("raid", "shrinkage"):
+            theirs = {"cause": cause, "goods": [goods("glass", 2, lot="crate-1")]}
+            for said, proof in ((None, False), ("asserted", True)):
+                self.refuse(told("lose", theirs, at, said, evidence=proof), "x: Goods of others stay owed until a record shows their loss. Name a receipt in evidence")
+            entries = self.book(told("lose", theirs, at))
+            self.assertEqual([total(entries, "item:glass", account) for account in ("held:custody", "custody:owner", "out:lost")], [4, -4, 0])
+
     def test_a_line_that_was_given_up_too_early_is_explained_after_all(self):
         at, till = {"place": "aurora"}, {"as": "gap", "of": "down", "place": "treasury"}
         bought = event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "plant": [{"lot": "ship-1", "item": "hauler", "amount": "9000"}], "by": [CASH]}, at)
@@ -2927,6 +2960,22 @@ class Refused(Case):
                                                  "Without a record this is only asserted"),
             "account": (event("x", "post", 5, {"moves": [{"unit": "cr", "amount": "1", "from": {"account": "asset:gold"},
                                                           "to": {"account": "asset:cash"}}]}), "outside the standard chart")})
+
+    def test_the_mistake_is_named_and_not_what_follows_from_it(self):
+        at, inside = {"place": "aurora"}, {"lot": "crate-1"}
+        own = event("own", "open", 0, {"goods": [goods("ore", 10, 1000)]}, at)
+        raid = lambda name, time, known, of=at: event(name, "lose", time, {"cause": "raid", "goods": [goods("ore", 4)], "from": of}, of, known=known, evidence=False)
+        home = lambda time: event("a", "gain", time, {"how": "recovered", "goods": [goods("ore", 4, of="z")]}, at)
+        sent = event("p", "begin", 1, {"as": "parcel", "goods": [goods("ore", 4)], "from": at}, {**inside, **at})
+        for name, pools, *rows in (
+                ("the cause is older and came late", "place", raid("z", 2, 9), home(5)),
+                ("both in one moment", "place", raid("z", 5, 9), home(5)),
+                ("both in one moment, and in one pool", "entity", raid("z", 5, 9), home(5)),
+                ("a parcel ends in the moment in which it is robbed", "place", sent, event("a", "close", 5, {}, inside), raid("z", 5, 9, inside)),
+                ("two that have nothing to do with each other", "place", raid("z", 5, 5), raid("a", 5, 9)),
+                ("the same, and the older one came late", "place", raid("z", 2, 9), raid("a", 5, 5))):
+            with self.subTest(case=name):
+                self.refuse([START, own, *rows], "GAIAP: z: Only a record shows a loss.", pools=pools)
 
     def test_amounts_that_cannot_be(self):
         sale = {"goods": [goods("ore", 2, 9)], "by": [{**CASH, "amount": "10"}]}
@@ -4998,7 +5047,8 @@ class Random(Case):
     def shown(self, rows, **rules):
         asked = 0
         while (done := self.run_book(rows, **rules)).returncode:
-            bare = re.fullmatch(r"GAIAP: (\S+): (?:Only a record explains \S+|\S+ is missing since \S+ Only a record brings it back)\. Name a receipt in evidence\n", done.stderr)
+            bare = re.fullmatch(r"GAIAP: (\S+): (?:Only a record explains \S+|\S+ is missing since \S+ Only a record brings it back|Goods of others stay owed until a record shows their loss|"
+                                r"Only a record shows a loss\. Write a gap, or name a receipt in evidence)(?:\. Name a receipt in evidence)?\n", done.stderr)
             self.assertTrue(bare, done.stderr)
             self.assertEqual([row["evidence"] for row in rows if row["id"] == bare[1]], [[]])
             rows, asked = [{**row, "evidence": [f"receipt-{bare[1]}"]} if row["id"] == bare[1] else row for row in rows], asked + 1

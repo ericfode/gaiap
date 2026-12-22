@@ -338,6 +338,7 @@ pub fn lose(b: &mut Books, e: &Event) -> R<()> {
     for g in &e.deed.goods {
         let hold = held(b, g, e.deed.from);
         if b.guest(hold) {
+            require(b.proven, "Goods of others stay owed until a record shows their loss. Name a receipt in evidence")?;
             carry(b, g, Some(hold), None)?;
             continue;
         }
