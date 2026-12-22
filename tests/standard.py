@@ -3015,7 +3015,7 @@ class Examples(Text):
                  f"{counted} + {kept} + {unused} = {closing}", "")
         self.row("609", "Ship", "The one that every new pilot gets for nothing. It is still there, and it stands at 0 cr")
         self.row("609", "Runs out first", f"Fuel: {tank} ÷ {burned} = {tank // burned} more trips")
-        self.row("609", "Not known", f"Where {-gap} cr went")
+        self.row("609", "Not known", f"Where {-gap} cr went. The log was read only from 06:00 UTC on, so it happened before that ([201] (8))")
         limit = cash + fuel
         self.assertLessEqual(-gap * 100, limit)
         self.row("609", "Status", f"closed. The open {-gap} cr are below the limit of {limit} × 1 ÷ 100 = {exact(limit)} cr ([805])")
@@ -3099,7 +3099,7 @@ class Examples(Text):
 
     def test_201_the_free_daily_count_has_one_moment(self):
         self.has("201", "writes down the balance of every wallet at the start of each UTC day")
-        self.assertEqual(set(re.findall(r"\d\d:\d\d(?= UTC)", self.text)), {"00:00"})
+        self.assertEqual(set(re.findall(r"\d\d:\d\d(?= UTC(?! on,))", self.text)), {"00:00"})
         self.row("806", "At 00:00 UTC", "The balance of every wallet, in the game's own log ([201] (7))")
         self.has("609", "At 00:00 UTC the log has the wallet ([201] (7))")
 

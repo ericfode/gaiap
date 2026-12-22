@@ -2254,7 +2254,7 @@ Fourteen ways in which a purpose looks better or worse than it is:
 | Open orders, jobs and promises, goods on the way | None |
 | Friends and unknown parties | None. The ore went to a station of the game |
 | Runs out first | Fuel: 40 ÷ 10 = 4 more trips |
-| Not known | Where 2 cr went |
+| Not known | Where 2 cr went. The log was read only from 06:00 UTC on, so it happened before that ([201] (8)) |
 | Status | `closed`. The open 2 cr are below the limit of 230 × 1 ÷ 100 = 2.30 cr ([805]) |
 
 The other cash moves of the day were 10 fuel bought for 25 cr and the policy of 7 cr.
