@@ -51,7 +51,9 @@ pub trait Painter {
 }
 
 impl<'a> Tanks<'a> {
-    pub fn new(scope: &Scope<'a>) -> Tanks<'a> {
+    pub fn new(scope: &Scope<'a>) -> Tanks<'a> { Tanks::only(scope, |_| true) }
+
+    pub fn only(scope: &Scope<'a>, wanted: impl Fn(u32) -> bool) -> Tanks<'a> {
         let mut seen: BTreeMap<Key<'a>, u32> = BTreeMap::new();
         let mut keys = Vec::new();
         let mut of = Vec::new();

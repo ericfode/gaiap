@@ -578,7 +578,7 @@
       "additionalProperties": false,
       "required": [
         "purposes", "back", "used", "lost", "unexplained", "result", "capital", "holds", "ownMs", "fullMs", "idleMs", "perHour", "operator",
-        "unpriced", "forgone", "goals"
+        "unpriced", "forgone", "shared", "goals"
       ],
       "properties": {
         "purposes": {"$ref": "#/$defs/count"},
@@ -596,6 +596,7 @@
         "operator": {"$ref": "#/$defs/sums"},
         "unpriced": {"$ref": "#/$defs/sums"},
         "forgone": {"$ref": "#/$defs/signed"},
+        "shared": {"$ref": "#/$defs/signed"},
         "goals": {
           "type": "array",
           "items": {
@@ -659,7 +660,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "back", "used", "lost", "unexplained", "result", "ownMs", "fullMs", "idleMs", "perHour", "operator", "unpriced", "forgone", "perUnit", "range"
+        "back", "used", "lost", "unexplained", "result", "ownMs", "fullMs", "idleMs", "perHour", "operator", "unpriced", "forgone", "shared",
+        "perUnit", "range"
       ],
       "properties": {
         "back": {"$ref": "#/$defs/signed"},
@@ -674,6 +676,7 @@
         "operator": {"$ref": "#/$defs/sums"},
         "unpriced": {"$ref": "#/$defs/sums"},
         "forgone": {"$ref": "#/$defs/signed"},
+        "shared": {"$ref": "#/$defs/signed"},
         "perUnit": {"$ref": "#/$defs/per-unit"},
         "range": {"$ref": "#/$defs/range"}
       }
@@ -778,8 +781,8 @@
       "additionalProperties": false,
       "required": [
         "id", "parent", "title", "kind", "level", "known", "setMs", "begunMs", "older", "endsMs", "in", "lost", "unexplained", "back", "into", "made",
-        "moved", "waiting", "spent", "full", "unpriced", "forgone", "capital", "holds", "ownMs", "fullMs", "result", "perHour", "perUnit", "whole",
-        "range", "span", "toDate", "verdict", "because", "authority"
+        "moved", "waiting", "spent", "full", "unpriced", "forgone", "shared", "capital", "holds", "ownMs", "fullMs", "result", "perHour", "perUnit",
+        "whole", "range", "span", "toDate", "verdict", "because", "authority"
       ],
       "properties": {
         "id": {"$ref": "#/$defs/name"},
@@ -809,6 +812,17 @@
         "full": {"type": "array", "items": {"$ref": "#/$defs/share"}},
         "unpriced": {"type": "array", "items": {"$ref": "#/$defs/free"}},
         "forgone": {"type": "array", "items": {"$ref": "#/$defs/above"}},
+        "shared": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["unit", "amount", "count", "entries"],
+          "properties": {
+            "unit": {"const": "cr"},
+            "amount": {"$ref": "#/$defs/signed"},
+            "count": {"$ref": "#/$defs/count"},
+            "entries": {"$ref": "#/$defs/entries"}
+          }
+        },
         "capital": {"$ref": "#/$defs/signed"},
         "holds": {"$ref": "#/$defs/signed"},
         "ownMs": {"$ref": "#/$defs/signed"},
@@ -1080,6 +1094,7 @@
             "stillRunning": {"$ref": "#/$defs/count"},
             "span": {"$ref": "#/$defs/span"},
             "timeMs": {"$ref": "#/$defs/count"},
+            "shared": {"$ref": "#/$defs/count"},
             "rest": false
           }
         },

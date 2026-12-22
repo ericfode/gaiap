@@ -3,7 +3,7 @@ use ledger::write::{big, maybe};
 use wire::{J, obj, s};
 use crate::scope::Scope;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Refs {
     all: Vec<u32>,
     kept: Vec<(u64, usize)>,

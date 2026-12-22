@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{CHART, Element};
 use ledger::model::{Basis, Entry, Move, NONE, Sym};
 use crate::average::Average;
+use crate::commons::Commons;
 use crate::deals::{Trade, trade};
 use crate::engine::Tanks;
 use crate::graph::Sums;
@@ -58,6 +59,7 @@ pub struct Deed {
     pub inputs: BTreeMap<Input, (i128, Refs)>,
     pub open: Vec<Open>,
     pub told: BTreeMap<Sym, Told>,
+    pub shared: Refs,
     pub begun: Option<u64>,
     pub woke: Option<u64>,
     things: [i128; 3],
@@ -89,6 +91,7 @@ pub struct Whole {
     pub friendly: BTreeMap<Sym, i128>,
     pub cheap: i128,
     pub forgone: i128,
+    pub shared: i128,
     pub results: BTreeMap<Sym, (i128, i128)>,
     pub claims: BTreeMap<Sym, (i128, i128)>,
     pub early: BTreeMap<Sym, i128>,
@@ -465,7 +468,7 @@ impl Teller<'_, '_> {
     }
 }
 
-pub fn gather(scope: &Scope, registry: &Registry, lives: &Lives, tanks: &Tanks, sums: &[Sums], rows: &[Row], pots: &[Pot], shadows: &Shadows, opened: &Opened) -> Purposes {
+pub fn gather(scope: &Scope, registry: &Registry, lives: &Lives, tanks: &Tanks, sums: &[Sums], rows: &[Row], pots: &[Pot], shadows: &Shadows, commons: &Commons, opened: &Opened) -> Purposes {
     let count = registry.rows.len() + 1;
     let every = vec![true; count];
     let (mut now, mut ever) = (Page::new(&every, false), Page::new(&lives.kept, true));
@@ -510,6 +513,18 @@ pub fn gather(scope: &Scope, registry: &Registry, lives: &Lives, tanks: &Tanks, 
         }
     }
     for at in 0..count { wholes[at].shelf = teller.shelves.worth(&nets[at]); }
+    for at in 0..count {
+        for part in commons.of(registry, at, at) {
+            owns[at].shared += part.amount;
+            deeds[at].shared.join(&part.refs, scope.most);
+        }
+        for up in above(at) {
+            for part in commons.of(registry, at, up) {
+                wholes[up].shared += part.amount;
+                if let Some(span) = &mut spans[up] { span.shared += part.ever; }
+            }
+        }
+    }
     for row in rows {
         let from = above(of(row.origin.purpose));
         let known = row.origin.nature != Nature::Unexplained;

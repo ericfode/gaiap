@@ -393,6 +393,7 @@ class Twin:
         self.entries = self.owned.shared()
         self.jobs()
         self.follow()
+        self.common = Divided(self).ended()
 
     def choose(self, entries):
         self.said, named, chains, news = entries, {entry.id: entry for entry in entries}, defaultdict(list), defaultdict(list)
@@ -1313,8 +1314,12 @@ class Twin:
                 "ownMs": sum(found[0] for key, found in mine.items() if key[1] in ("working", "travelling", "waiting")),
                 "idleMs": sum(found[0] for key, found in mine.items() if key[1] in ("idle", "offline")),
                 "fullMs": sum(amount for (_, unit_), amount in paid.items() if unit_ == "ms"),
-                "capital": sum(amount for (origin, way), (amount, _) in ways.items() if origin.unit == "cr" and origin.purpose == name and way.end == "held")}
+                "capital": sum(amount for (origin, way), (amount, _) in ways.items() if origin.unit == "cr" and origin.purpose == name and way.end == "held"),
+                "shared": self.shared(name, name)}
         return out
+
+    def shared(self, name, up):
+        return sum(amount for (owner, root), amount in self.common.items() if owner == name and not (root and up in self.path(root)))
 
     def rolled(self, works):
         sums = {name: defaultdict(int) for name in works}
@@ -1322,6 +1327,7 @@ class Twin:
             for up in self.path(name) if name else [None]:
                 for key in ROLLED:
                     sums[up][key] += row[key]
+                sums[up]["shared"] += self.shared(name, up)
                 for (_, unit_, _), amount in row["unpriced"].items():
                     sums[up]["unpriced", unit_] += amount
                 sums[up]["purposes"] += 1
@@ -1907,6 +1913,83 @@ class Owners(Twin):
             self.used.append((entry.id, at, cell, owner, sign * amount, root if root != (entry.id, at) else None))
 
 
+class Divided(Twin):
+    def __init__(self, twin):
+        self.__dict__.update(twin.__dict__)
+        self.pots, self.places = defaultdict(Pot), {"own": 0, **{("shared", name): at + 1 for at, name in enumerate([None, *self.ids])}}
+        self.roots = {entry.id: self.divides(entry) for entry in self.entries}
+        before = None
+        for entry in self.entries:
+            before = self.spread() if before is None and self.inside(entry) else before
+            self.apply(entry)
+        self.early = self.spread() if before is None else before
+
+    def spread(self):
+        return merge(*({(tank.purpose, key[1]): amount for key, amount in pot.parts.items() if key != "own"} for tank, pot in self.pots.items() if tank.spot == "end" and CHART[tank.code].element == "Expense"))
+
+    def ended(self):
+        return filled(merge(self.spread(), {key: -amount for key, amount in self.early.items()}))
+
+    def tank(self, cell):
+        return super().tank(cell) if kind(cell) == "money" else None
+
+    def begin(self, entry):
+        pass
+
+    def taker(self, entry, move):
+        joins = spot(move.target) in ("job", "plant", "right")
+        return joins and self.owned.lot_of.get(move.target.lot) or entry.whose(move.source, move.target, "purpose")
+
+    def bought(self, entry, move):
+        same = lambda cell: unit(cell) == f"item:{move.target.item}" and (cell.place, cell.lot) == (move.target.place, move.target.lot)
+        return spot(move.target) in ("stock", "plant") and any(kind(goods.target) == "goods" and spot(goods.source) == "outside" and same(goods.target) for goods in entry.moves)
+
+    def measured(self, entry, move):
+        item, who = entry.dim(move.source, "item") or entry.dim(move.target, "item"), self.taker(entry, move)
+        near = [goods for goods in entry.moves if kind(goods.target) == "goods" and unit(goods.target) == f"item:{item}"]
+        return any(who in (self.taker(entry, goods), self.owned.lot_of.get(entry.dim(goods.target, "lot")) or 0) for goods in near)
+
+    def divides(self, entry):
+        groups, out = defaultdict(list), {}
+        for at, move in enumerate(entry.moves):
+            back = (spot(move.source), spot(move.target)) == ("end", "purse")
+            purse, cell = (move.target, move.source) if back else (move.source, move.target)
+            if at in entry.given or kind(move.target) != "money" or spot(cell) in ("purse", "outside") or code(move.source) == "equity:opening" or self.bought(entry, move):
+                continue
+            groups[purse, back, "work" if spot(cell) != "end" or code(cell) == "expense:idle" else cell._replace(purpose=None)].append(at)
+        for turns in groups.values():
+            giver, names = entry.moves[turns[0]].source, {self.taker(entry, entry.moves[at]) for at in turns}
+            keeps = sum(((move.target == giver) - (move.source == giver)) * move.amount for move in entry.moves)
+            names |= {giver.purpose} if spot(giver) == "end" and MARKS["purpose"] in about(giver).takes and keeps else set()
+            if len(names) < 2 or all(self.measured(entry, entry.moves[at]) for at in turns):
+                continue
+            paths = [self.path(name) if name else [] for name in names]
+            out.update(dict.fromkeys(turns, ("shared", next((up for up in paths[0] if all(up in path for path in paths)), None))))
+        return out
+
+    def step(self, entry, at):
+        move, order = entry.moves[at], self.places.__getitem__
+        source, target, name = self.tank(move.source), self.tank(move.target), self.roots[entry.id].get(at, "own")
+        if source == target:
+            return
+        parts = {"own": move.amount}
+        if source is not None:
+            pot = self.pots[source]
+            held = min(pot.total, move.amount)
+            first = pot.lose({name: min(held, pot.parts[name])}) if target is None and held and pot.parts.get(name) else {}
+            left = held - sum(first.values())
+            parts = merge(first, pot.lose(share(left, dict(pot.parts), order)) if left else {}, {"own": move.amount - held})
+            pot.hole += move.amount - held
+        if target is not None:
+            parts, pot = {name: move.amount} if name != "own" else filled(parts), self.pots[target]
+            size = min(pot.hole, move.amount)
+            into = share(size, parts, order) if size else {}
+            pot.hole -= size
+            for key, part in parts.items():
+                if part > into.get(key, 0):
+                    pot.parts[key] += part - into.get(key, 0)
+
+
 class Return(NamedTuple):
     sold: int
     back: int
@@ -2327,18 +2410,17 @@ class Astray:
             who = self.twin.doer(entry, move, entry.whose(move.source, move.target, "actor"))
             parts[who] = parts[who].plus(self.heap(entry, move, free))._replace(units=summed(parts[who].units, *(Counter({row[3].unit: row[4]}) for row in rows if row[1] == at)))
             parts[who] = parts[who]._replace(maybe=parts[who].maybe + self.settled[entry.id, at] * any((parts[who].risky, parts[who].maybe)))
-        parts = {who: part for who, part in parts.items() if any(map(bool, part))}
-        whole = Heap()
-        for part in parts.values():
-            whole = whole.plus(part)
-        done = defaultdict(Heap)
-        for who, part in parts.items():
-            for name in self.team(entry, who):
-                done[name] = done[name].plus(part)
-        for name, part in self.goods(entry, rows, whole, free).items():
-            done.setdefault(name, part)
-        for name, part in done.items():
-            self.weigh(entry, name, part)
+        parts = {who: part for who, part in parts.items() if any(any(sums.values()) if isinstance(sums, Counter) else sums for sums in part)}
+        teams = {who: self.team(entry, who) for who in parts}
+        doers = [self.twin.doer(entry, move, entry.whose(move.source, move.target, "actor")) for move in entry.moves]
+        used = [row for row in self.twin.owned.used if row[0] == entry.id and free(row[2])] if parts and entry.id in self.named else []
+        owners = [row[3] for row in used] + [row[3].purpose for row in rows]
+        for name in set().union(*teams.values(), *(self.twin.path(owner) for owner in owners if owner)) if parts else ():
+            crew, own, rest = {who for who, team in teams.items() if name in team}, Heap(), Heap()
+            for who, part in parts.items():
+                own, rest = (own.plus(part), rest) if who in crew else (own, rest.plus(part))
+            left = lambda lines: [row for row in lines if doers[row[1]] not in crew]
+            self.weigh(entry, name, own.plus(self.goods(name, left(used), left(rows), rest)))
 
     def heap(self, entry, move, free):
         result = sales = risky = maybe = 0
@@ -2360,20 +2442,13 @@ class Astray:
         backs = lambda other, move: (price(other, move) or (None, 0))[1] < 0 and other.dim(price(other, move)[0], "party") == entry.dim(cell, "party")
         return entry.id in self.named and (bids or any(backs(other, move) for other in self.twin.entries for move in other.moves))
 
-    def goods(self, entry, rows, whole, free):
-        used = [(owner, amount, kind(cell)) for name, _, cell, owner, amount, _ in self.twin.owned.used if name == entry.id and free(cell)] if entry.id in self.named else []
-        used = [row for row in used if row[2] == "money"] or used
-        total, out, sums = sum(row[1] for row in used), defaultdict(Heap), defaultdict(int)
-        for owner, amount, _ in used:
-            for up in self.twin.path(owner) if owner else ():
-                sums[up] += amount
-        part = lambda amount, by: 0 if not total else nearest(abs(amount * by), 1, abs(total)) * (1 if amount * by * total > 0 else -1)
-        for up, by in sums.items():
-            out[up] = Heap(*(part(amount, by) for amount in (whole.result, whole.sales, whole.risky, whole.maybe)))
-        for _, _, _, mark, amount in rows:
-            for up in self.twin.path(mark.purpose) if mark.purpose else ():
-                out[up] = out[up]._replace(units=summed(out[up].units, Counter({mark.unit: amount})))
-        return out
+    def goods(self, name, used, rows, whole):
+        mine = lambda owner: bool(owner) and name in self.twin.path(owner)
+        used = [row for row in used if kind(row[2]) == "money"] or used
+        total, own = sum(row[4] for row in used), sum(row[4] for row in used if mine(row[3]))
+        part = lambda amount: 0 if not total else nearest(abs(amount * own), 1, abs(total)) * (1 if amount * own * total > 0 else -1)
+        units = summed(*(Counter({mark.unit: amount}) for _, _, _, mark, amount in rows if mine(mark.purpose)))
+        return Heap(*(part(amount) for amount in (whole.result, whole.sales, whole.risky, whole.maybe)), units)
 
     def weigh(self, entry, name, part):
         goals = {f"metric:{goal['metric']}" for goal in self.twin.known_as.get(name, {}).get("goals", []) if int(goal["amount"])}
@@ -2457,12 +2532,12 @@ def told(page):
         "purposes": {name: {
             "lines": lines(row), "full": amounts(row["full"], "purpose", "unit"), "unpriced": amounts(row["unpriced"], "purpose", "unit", "nature"),
             "above": amounts(row["forgone"], "purpose", "item"), "made": {(line["nature"], line["unit"]): made(line) for line in row["made"]}, "into": amounts(row["into"], "nature", "item"),
-            **{key: int(row[key]) for key in ("result", "ownMs", "fullMs", "capital")}} for name, row in works.items()},
-        "whole": {name: filled({**{key: int(row["whole"][key]) for key in ROLLED}, "purposes": int(row["whole"]["purposes"]),
+            **{key: int(row[key]) for key in ("result", "ownMs", "fullMs", "capital")}, "shared": int(row["shared"]["amount"])} for name, row in works.items()},
+        "whole": {name: filled({**{key: int(row["whole"][key]) for key in (*ROLLED, "shared")}, "purposes": int(row["whole"]["purposes"]),
             **{("unpriced", more["unit"]): int(more["amount"]) for more in row["whole"]["unpriced"]}}) for name, row in works.items() if row["whole"]},
         "waiting": {(name, *(row[key] for key in ("what", "lot", "party", "place", "unit"))): (int(row["amount"]) * sign, int(row["sinceMs"]), int(row["settled"]) * sign)
             for name, work in works.items() for row in work["waiting"] if row["what"] in WAITS for sign in (-1 if row["side"] == WRONG.get(row["what"]) else 1,)},
-        "toDate": {name: filled({**{key: int(row["toDate"][key]) for key in ROLLED if key != "capital"}, **{("unpriced", more["unit"]): int(more["amount"]) for more in row["toDate"]["unpriced"]}})
+        "toDate": {name: filled({**{key: int(row["toDate"][key]) for key in (*ROLLED, "shared") if key != "capital"}, **{("unpriced", more["unit"]): int(more["amount"]) for more in row["toDate"]["unpriced"]}})
             for name, row in works.items() if row["toDate"]},
         "begun": {name: clock(row["begunMs"]) for name, row in works.items()}, "older": {name: row["older"] for name, row in works.items()},
         "again": {(name, span, gap["what"]): (int(gap["low"]), int(gap["high"])) for name, row in works.items() for span, part in (("period", row), ("start", row["toDate"])) if part

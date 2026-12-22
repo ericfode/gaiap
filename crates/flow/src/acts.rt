@@ -270,6 +270,7 @@ pub fn list(scope: &Scope, registry: &Registry, lives: &Lives, all: &Purposes, g
         row.push(("waiting", waiting(scope, deed, most)));
         row.push(("spent", obj(vec![("unit", s("cr")), ("amount", big(deed.put)), ("ends", spending::ways(scope, &deed.paths, ends))])));
         for (key, items) in full(scope, deed) { row.push((key, J::Arr(cut(scope, items, most)))); }
+        row.push(("shared", obj([vec![("unit", s("cr")), ("amount", big(own.shared))], deed.shared.shown(scope)].concat())));
         row.extend([("capital", big(own.capital)), ("holds", big(own.holds())), ("ownMs", big(own.own)), ("fullMs", big(own.full)), ("result", big(own.result()))]);
         row.push(("perHour", maybe(near(own.result().saturating_mul(HOUR), own.full))));
         row.push(("perUnit", per_unit(scope, whole, |counted| counted.0)));
@@ -474,7 +475,7 @@ fn rolled(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> J {
 fn added(scope: &Scope, whole: &Whole) -> Vec<(&'static str, J)> {
     vec![("back", big(whole.revenue)), ("used", big(whole.used)), ("lost", big(whole.lost)), ("unexplained", big(whole.unexplained)), ("result", big(whole.result())),
         ("ownMs", big(whole.own)), ("fullMs", big(whole.full)), ("idleMs", big(whole.idle)), ("perHour", maybe(near(whole.result().saturating_mul(HOUR), whole.full))),
-        ("operator", amounts(scope, &whole.operator)), ("unpriced", amounts(scope, &whole.unpriced)), ("forgone", big(whole.forgone))]
+        ("operator", amounts(scope, &whole.operator)), ("unpriced", amounts(scope, &whole.unpriced)), ("forgone", big(whole.forgone)), ("shared", big(whole.shared))]
 }
 
 fn ever(scope: &Scope, life: &Whole, gaps: &Gaps) -> J {

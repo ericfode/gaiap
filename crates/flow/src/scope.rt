@@ -144,6 +144,7 @@ impl Pair {
 }
 
 fn fold(journal: &Journal, chain: &[u32]) -> R<Entry> {
+    if let [only] = chain { return Ok(Entry { corrects: NONE, ..journal.entries[*only as usize].clone() }); }
     let mut pairs: Vec<Pair> = Vec::new();
     let mut at: BTreeMap<(u32, u32), usize> = BTreeMap::new();
     let all: Vec<&Entry> = chain.iter().map(|index| &journal.entries[*index as usize]).collect();

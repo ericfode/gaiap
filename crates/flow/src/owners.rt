@@ -27,6 +27,7 @@ pub struct Owned {
     pub drawn: Vec<Drawn>,
     pub missing: BTreeMap<(usize, u32), Shares>,
     pub unused: BTreeMap<Sym, i128>,
+    pub lots: BTreeMap<Sym, Sym>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -67,6 +68,7 @@ pub fn find(scope: &Scope) -> R<Owned> {
     owners.begins();
     let pots = run(scope, &tanks, &mut owners)?;
     let mut out = owners.out;
+    out.lots = owners.lots.iter().filter(|lot| *lot.1 < none).map(|(lot, owner)| (*lot, registry.rows[*owner as usize].sym)).collect();
     for tank in 0..pots.len() {
         if !tanks.holds(tank) || tanks.keys[tank].unit != scope.credits { continue; }
         for (owner, amount) in &pots[tank].parts { if *owner == none + 1 { *out.unused.entry(tanks.keys[tank].item).or_insert(0) += *amount as i128; } }

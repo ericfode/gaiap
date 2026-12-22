@@ -1,6 +1,7 @@
 """Make random journals of the Lantern world: sensible entries mixed with short, late, corrected, undated and circular ones."""
 
 import random
+import re
 
 from flow_journals import Journal, policy, purpose
 from flow_twin import CHART, MARKS, Entry
@@ -34,7 +35,7 @@ class World:
         self.jobs = {lot: 0 for lot in LOTS["job"] + LOTS["run"]}
         self.receipts, self.blank = {}, self.r.random() < 0.3
         self.claims, self.lacking = {}, {}
-        self.bought, self.free, self.things, self.tours, self.aside = [], [], {}, {}, []
+        self.bought, self.free, self.things, self.tours, self.aside, self.shared = [], [], {}, {}, [], []
         self.odd = self.r.choice((0, 0.05, 0.4))
 
     def pick(self, options):
@@ -411,6 +412,51 @@ class World:
         side = lambda: f"{self.pick(kinds)} lot={self.pick(LOTS['loan'])} party={friend if self.r.random() < 0.8 else 'vega'}"
         return "rename", self.at(), "\n".join(f"cr {self.r.randint(1, 300)} {side()} > {side()}" for _ in range(self.r.randint(1, 2)))
 
+    def rent(self):
+        names, bill = self.r.sample(PURPOSES, self.r.randint(2, 4)), self.r.randint(1, 60)
+        word = self.pick(("expense:upkeep", "expense:upkeep", "expense:labor", "expense:fee"))
+        about = lambda: self.pick(("", "", "", " place=foundry", " item=ore", " actor=pilot-1"))
+        same = about() if self.r.random() < 0.8 else None
+        lines = [f"cr {self.r.randint(1, 90)} asset:cash place=treasury > {word} purpose={name}{about() if same is None else same}" for name in names]
+        lines += [f"cr {bill} asset:cash place=treasury > expense:tax"] * (self.r.random() < 0.2)
+        self.shared.append(lines)
+        return "spend", self.at(party="kestrel"), "\n".join(lines)
+
+    def rebate(self):
+        if not self.shared:
+            return self.rent()
+        lines = [turned(line) for line in self.pick(self.shared)]
+        return "refund", self.at(party="kestrel"), "\n".join(re.sub(r"^cr (\d+)", lambda found: f"cr {self.r.randint(1, int(found[1]))}", line) for line in lines[:self.r.randint(1, len(lines))])
+
+    def allot(self):
+        near, *names = self.r.sample(PURPOSES, self.r.randint(2, 3))
+        word = self.pick(("expense:upkeep", "expense:labor"))
+        return "divide", self.at(), "\n".join(f"cr {self.r.randint(1, 60)} {word} purpose={near} > {word} purpose={name} allocated" for name in names)
+
+    def hire(self):
+        lots = self.r.sample(LOTS["job"] + LOTS["run"], self.r.randint(1, 3))
+        lines = [f"cr {self.r.randint(1, 90)} asset:cash place=treasury > asset:wip:labor lot={lot} place=foundry" for lot in lots]
+        for lot, line in zip(lots, lines):
+            self.jobs[lot] += int(line.split()[1])
+        lines += [f"cr {self.r.randint(1, 30)} asset:cash place=treasury > expense:idle purpose={self.pick(PURPOSES)}"] * (self.r.random() < 0.6)
+        if self.r.random() < 0.4:
+            place, item, units, cost = self.pick(PLACES), self.pick(ITEMS), self.r.randint(0, 5), self.r.randint(1, 90)
+            self.put(place, item, units, cost)
+            lines += [f"cr {cost} asset:cash place=treasury > asset:stock item={item} place={place} lot=-"] + [f"item:{item} {units} in:bought > held:free place={place} lot=-"] * bool(units)
+        return "spend", self.at(party="kestrel"), "\n".join(lines)
+
+    def shareout(self):
+        place, item = self.shelf()
+        names, lots = self.r.sample(PURPOSES, 2), self.r.sample(LOTS["job"] + LOTS["run"], 2)
+        jobs, apart, lines = self.r.random() < 0.5, self.r.random() < 0.3, []
+        for name, lot in zip(names, lots):
+            units, cost = self.take(place, item)
+            self.jobs[lot] += cost * jobs
+            whose = f" purpose={name}" if apart else f" lot={lot}" if self.r.random() < 0.3 else ""
+            lines.append(self.paid(cost, f"cr {cost} asset:stock item={item} lot=- > {f'asset:wip:goods lot={lot}' if jobs else f'expense:fuel item={item} purpose={name}'} allocated"))
+            lines.append(f"item:{item} {units} held:free lot=- > {f'out:spent lot={lot}' if jobs else f'out:used{whose}'}")
+        return "use", self.at(place), "\n".join(line for line in lines if line)
+
     def results(self):
         way = self.pick(("outcome:measured > outcome:achieved", "outcome:measured > outcome:claimed", "outcome:claimed > outcome:achieved"))
         return "achieve", self.at(), f"metric:{self.pick(METRICS)} {self.r.randint(1, 9)} {way}"
@@ -461,6 +507,7 @@ ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "fly", "fly", "gai
 DEBTS = ("lend", "lend", "lend", "rename", "purse", "wage")
 HARMS = ("buy", "buy", "buy", "bill", "gain", "carry", "sell", "sell", "sell", "feed", "burn", "make", "scrap", "launch", "retire", "work", "results", "refund", "purse", "spoil", "spoil", "mark", "mark", "regain", "trust", "forgive", "forgive", "lacks", "lacks", "owe", "owe")
 TRADES = ("buy", "sell", "sell", "sell", "burn", "work", "results")
+SHARES = ("buy", "buy", "rent", "rent", "rent", "rebate", "allot", "hire", "hire", "shareout", "shareout", "make", "make", "feed", "burn", "carry", "sell", "sell", "sell", "lose", "scrap", "refund", "launch", "retire", "fly", "work", "results")
 SAID = ("receipt", "lacks")
 
 

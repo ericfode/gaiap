@@ -1,0 +1,169 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::{CHART, Element};
+use ledger::model::{Entry, Move, NONE, Sym};
+use wire::R;
+use crate::engine::{NO, Painter, Step, Tanks, run};
+use crate::pots::{Parts, Pot};
+use crate::refs::Refs;
+use crate::roles::Spot;
+use crate::scope::{Kind, Registry, Scope};
+
+const OWN: u32 = 0;
+const APART: u32 = 1;
+
+pub struct Part {
+    pub amount: i128,
+    pub ever: i128,
+    pub refs: Refs,
+}
+
+#[derive(Default)]
+pub struct Commons {
+    parts: Vec<BTreeMap<u32, Part>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Alike {
+    source: u32,
+    back: bool,
+    class: usize,
+    detail: Sym,
+    about: [Sym; 5],
+}
+
+type Turns = BTreeMap<(usize, usize), u32>;
+
+struct Divided<'a, 'b> {
+    scope: &'b Scope<'a>,
+    tanks: &'b Tanks<'a>,
+    turns: &'b Turns,
+    before: Vec<Parts>,
+    seen: BTreeMap<(u32, u32), Refs>,
+}
+
+impl Commons {
+    pub fn new(scope: &Scope, registry: &Registry, lots: &BTreeMap<Sym, Sym>) -> R<Commons> {
+        let mut out = Commons { parts: (0..=registry.rows.len()).map(|_| BTreeMap::new()).collect() };
+        let turns = divide(scope, registry, lots);
+        if turns.is_empty() { return Ok(out); }
+        let tanks = Tanks::only(scope, |cell| scope.kind(cell) == Kind::Money);
+        let mut divided = Divided { scope, tanks: &tanks, turns: &turns, before: Vec::new(), seen: BTreeMap::new() };
+        let pots = run(scope, &tanks, &mut divided)?;
+        for (tank, pot) in pots.iter().enumerate() {
+            let key = tanks.keys[tank];
+            if key.spot != Spot::End || CHART[key.class].element != Element::Expense { continue; }
+            let parts = &mut out.parts[registry.find(key.purpose).unwrap_or(registry.rows.len())];
+            for (sign, held) in [(1i128, &pot.parts), (-1i128, &divided.before[tank])] {
+                for (colour, amount) in held {
+                    if *colour == OWN { continue; }
+                    let part = parts.entry(*colour).or_insert_with(|| Part { amount: 0, ever: 0, refs: Refs::new() });
+                    part.amount += sign * *amount as i128;
+                    if sign > 0 { part.ever += *amount as i128; }
+                }
+            }
+            for ((_, colour), refs) in divided.seen.range((tank as u32, OWN)..=(tank as u32, u32::MAX)) { if let Some(part) = parts.get_mut(colour) { part.refs.join(refs, scope.most); } }
+        }
+        Ok(out)
+    }
+
+    pub fn of(&self, registry: &Registry, at: usize, up: usize) -> Vec<&Part> {
+        self.parts[at].iter().filter(|part| *part.0 == APART || !registry.path((*part.0 - APART - 1) as usize).contains(&up)).map(|part| part.1).collect()
+    }
+}
+
+impl Painter for Divided<'_, '_> {
+    fn turn(&mut self, pots: &[Pot]) -> R<()> {
+        self.before = pots.iter().enumerate().map(|(tank, pot)| if self.tanks.holds(tank) { Parts::new() } else { pot.parts.clone() }).collect();
+        Ok(())
+    }
+
+    fn begin(&mut self, _rank: usize, _pots: &[Pot]) -> R<()> { Ok(()) }
+
+    fn own(&mut self, step: &Step) -> Option<(u32, u32)> {
+        let colour = self.turns.get(&(step.rank, step.index)).copied().unwrap_or(OWN);
+        Some((colour, colour + 1))
+    }
+
+    fn missing(&mut self, _step: &Step, _short: u64) -> R<u32> { Ok(OWN) }
+
+    fn paint(&mut self, step: &Step, parts: Parts) -> R<Parts> {
+        let parts = match self.turns.get(&(step.rank, step.index)) {
+            Some(colour) if step.to != NO => vec![(*colour, step.amount)],
+            _ => if step.from == NO { vec![(OWN, step.amount)] } else { parts },
+        };
+        if self.scope.inside(step.rank) {
+            for tank in [step.from, step.to] {
+                if tank == NO || self.tanks.holds(tank as usize) { continue; }
+                for (colour, amount) in parts.iter().filter(|part| part.0 != OWN) { self.seen.entry((tank, *colour)).or_insert_with(Refs::new).note(step.rank, *amount, self.scope.most); }
+            }
+        }
+        Ok(parts)
+    }
+
+    fn filled(&mut self, _step: &Step, _parts: &[(u32, u64)]) -> R<()> { Ok(()) }
+}
+
+fn divide(scope: &Scope, registry: &Registry, lots: &BTreeMap<Sym, Sym>) -> Turns {
+    let mut out = Turns::new();
+    for rank in 0..scope.order.len() {
+        let entry = scope.entry(rank);
+        let mut groups: BTreeMap<Alike, Vec<usize>> = BTreeMap::new();
+        for index in 0..entry.moves.len() {
+            if scope.given(rank, index).is_some() { continue; }
+            if let Some(key) = alike(scope, entry, &entry.moves[index]) { groups.entry(key).or_default().push(index); }
+        }
+        for moves in groups.values() {
+            let mut names: BTreeSet<Sym> = moves.iter().map(|index| taker(scope, lots, entry, &entry.moves[*index])).collect();
+            let giver = entry.moves[moves[0]].from;
+            if scope.spot(giver) == Spot::End && scope.takes(giver, 'q') && !passes(entry, giver) { names.insert(scope.own(giver, 'q')); }
+            if names.len() < 2 || moves.iter().all(|index| measured(scope, lots, entry, &entry.moves[*index])) { continue; }
+            let colour = root(registry, &names).map(|at| APART + 1 + at as u32).unwrap_or(APART);
+            for index in moves { out.insert((rank, *index), colour); }
+        }
+    }
+    out
+}
+
+fn alike(scope: &Scope, entry: &Entry, m: &Move) -> Option<Alike> {
+    if !scope.money(m.to) || scope.class(m.from).code == "equity:opening" || bought(scope, entry, m) { return None; }
+    let (left, right) = (scope.spot(m.from), scope.spot(m.to));
+    let back = left == Spot::End && right == Spot::Purse;
+    let (source, cell) = if back { (m.to, m.from) } else { (m.from, m.to) };
+    if !matches!(scope.spot(cell), Spot::End | Spot::Job | Spot::Plant | Spot::Right | Spot::Stock) { return None; }
+    if scope.spot(cell) != Spot::End || scope.class(cell).code == "expense:idle" { return Some(Alike { source, back, class: CHART.len(), detail: NONE, about: [NONE; 5] }); }
+    Some(Alike { source, back, class: scope.classes[cell as usize], detail: scope.detail(cell), about: ['p', 'i', 'l', 'a', 'w'].map(|mark| scope.own(cell, mark)) })
+}
+
+fn bought(scope: &Scope, entry: &Entry, m: &Move) -> bool {
+    if !matches!(scope.spot(m.to), Spot::Stock | Spot::Plant) { return false; }
+    let ware = scope.ware(scope.own(m.to, 'i'));
+    entry.moves.iter().any(|goods| scope.kind(goods.to) == Kind::Goods && scope.spot(goods.from) == Spot::Outside && scope.unit(goods.to) == ware
+        && ['p', 'l'].iter().all(|mark| scope.own(goods.to, *mark) == scope.own(m.to, *mark)))
+}
+
+fn passes(entry: &Entry, cell: u32) -> bool {
+    let net: i128 = entry.moves.iter().map(|m| (m.to == cell) as i128 * m.amount as i128 - (m.from == cell) as i128 * m.amount as i128).sum();
+    net == 0
+}
+
+fn taker(scope: &Scope, lots: &BTreeMap<Sym, Sym>, entry: &Entry, m: &Move) -> Sym {
+    let works = matches!(scope.spot(m.to), Spot::Job | Spot::Plant | Spot::Right);
+    let owner = if works { lots.get(&scope.own(m.to, 'l')).copied().unwrap_or(NONE) } else { NONE };
+    owner.or(scope.whose(m.from, m.to, entry, 'q'))
+}
+
+fn measured(scope: &Scope, lots: &BTreeMap<Sym, Sym>, entry: &Entry, m: &Move) -> bool {
+    let ware = scope.ware(scope.dim(m.from, entry, 'i').or(scope.dim(m.to, entry, 'i')));
+    let who = taker(scope, lots, entry, m);
+    entry.moves.iter().any(|goods| scope.kind(goods.to) == Kind::Goods && scope.unit(goods.to) == ware
+        && (taker(scope, lots, entry, goods) == who || lots.get(&scope.dim(goods.to, entry, 'l')).is_some_and(|owner| *owner == who)))
+}
+
+fn root(registry: &Registry, names: &BTreeSet<Sym>) -> Option<usize> {
+    let mut common: Option<Vec<usize>> = None;
+    for name in names {
+        let path = registry.path(registry.find(*name)?);
+        common = Some(match common { Some(all) => all.into_iter().filter(|at| path.contains(at)).collect(), None => path });
+    }
+    common?.first().copied()
+}

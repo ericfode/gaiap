@@ -361,14 +361,20 @@ impl<'a, 'b> Sorter<'a, 'b> {
             parts.entry(self.who(rank, index)).or_default().join(&part);
         }
         if parts.is_empty() { return; }
-        let mut done: BTreeMap<usize, Part> = BTreeMap::new();
-        for (who, part) in &parts {
-            if who.is_none() { continue; }
-            for at in self.team(rank, *who) { done.entry(at).or_default().join(part); }
+        let teams: BTreeMap<Sym, Vec<usize>> = parts.keys().filter(|who| !who.is_none()).map(|who| (*who, self.team(rank, *who))).collect();
+        let owners = drawn.iter().map(|row| row.owner).chain(loose.iter().map(|row| self.strays.marks[row.mark as usize].purpose));
+        let mut names: BTreeSet<usize> = owners.filter_map(|owner| self.of(owner)).flat_map(|at| self.above(at)).filter(|at| self.kept(*at)).collect();
+        names.extend(teams.values().flatten().copied());
+        let mut done: Vec<(usize, Part)> = Vec::new();
+        for at in names {
+            let did = |who: Sym| teams.get(&who).is_some_and(|team| team.contains(&at));
+            let (mut own, mut rest) = (Part::default(), Part::default());
+            for (who, part) in &parts { if did(*who) { own.join(part); } else { rest.join(part); } }
+            let left: Vec<&Drawn> = drawn.iter().filter(|row| free(row.cell) && !did(self.who(rank, row.index))).collect();
+            let other: Vec<&Bare> = loose.iter().copied().filter(|row| !did(self.who(rank, row.index))).collect();
+            own.join(&self.came(at, &left, &other, &rest));
+            done.push((at, own));
         }
-        let mut whole = Part::default();
-        for part in parts.values() { whole.join(part); }
-        for (at, share) in self.came(entry, drawn, &loose, &whole) { done.entry(at).or_insert(share); }
         for (at, part) in done { self.weigh(rank, at, part); }
     }
 
@@ -377,27 +383,20 @@ impl<'a, 'b> Sorter<'a, 'b> {
         self.span.sales.of(rank).filter(|sale| sale.key.at == none).flat_map(|sale| sale.shares()).collect()
     }
 
-    fn came(&self, entry: &Entry, drawn: &[Drawn], loose: &[&Bare], whole: &Part) -> BTreeMap<usize, Part> {
+    fn came(&self, at: usize, drawn: &[&Drawn], loose: &[&Bare], whole: &Part) -> Part {
         let scope = self.span.scope;
-        let mut out: BTreeMap<usize, Part> = BTreeMap::new();
-        let free = |row: &&Drawn| self.of(scope.dim(row.cell, entry, 'q')).is_none();
-        let valued = drawn.iter().filter(free).any(|row| scope.money(row.cell));
-        let mut sums: BTreeMap<usize, i128> = BTreeMap::new();
-        let mut total = 0;
-        for row in drawn.iter().filter(free).filter(|row| scope.money(row.cell) == valued) {
+        let owns = |owner: Sym| self.of(owner).is_some_and(|own| self.above(own).contains(&at));
+        let valued = drawn.iter().any(|row| scope.money(row.cell));
+        let (mut sum, mut total) = (0i128, 0i128);
+        for row in drawn.iter().filter(|row| scope.money(row.cell) == valued) {
             total += row.amount;
-            let Some(at) = self.of(row.owner) else { continue };
-            for up in self.above(at) { if self.kept(up) { *sums.entry(up).or_insert(0) += row.amount; } }
+            if owns(row.owner) { sum += row.amount; }
         }
-        for (at, sum) in sums {
-            let share = |amount: i128| if total == 0 { 0 } else { near(amount.saturating_mul(sum) * total.signum(), total.abs()).unwrap_or(0) };
-            let part = Part { result: share(whole.result), back: Back { sales: share(whole.back.sales), all: share(whole.back.all) }, risky: share(whole.risky), ..Part::default() };
-            out.insert(at, part);
-        }
+        let share = |amount: i128| if total == 0 { 0 } else { near(amount.saturating_mul(sum) * total.signum(), total.abs()).unwrap_or(0) };
+        let mut out = Part { result: share(whole.result), back: Back { sales: share(whole.back.sales), all: share(whole.back.all) }, risky: share(whole.risky), ..Part::default() };
         for row in loose {
             let mark = &self.strays.marks[row.mark as usize];
-            let Some(at) = self.of(mark.purpose) else { continue };
-            for up in self.above(at) { if self.kept(up) { out.entry(up).or_default().burden.add(mark, row.amount); } }
+            if owns(mark.purpose) { out.burden.add(mark, row.amount); }
         }
         out
     }
@@ -422,7 +421,7 @@ impl<'a, 'b> Sorter<'a, 'b> {
 
 impl Part {
     fn empty(&self) -> bool {
-        [self.result, self.back.sales, self.back.all, self.risky, self.burden.cheap] == [0; 5] && self.results.is_empty() && self.burden.units.is_empty() && self.burden.friendly.is_empty()
+        [self.result, self.back.sales, self.back.all, self.risky, self.burden.cheap] == [0; 5] && [&self.results, &self.burden.units, &self.burden.friendly].iter().all(|sums| sums.values().all(|sum| *sum == 0))
     }
 
     fn join(&mut self, other: &Part) {

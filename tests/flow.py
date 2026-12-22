@@ -23,7 +23,7 @@ if TESTS not in sys.path:
 
 from flow_audit import Broken, audit
 from flow_journals import Journal, policy, purpose
-from flow_random import DEBTS, HARMS, TRADES, book, named, wanted
+from flow_random import DEBTS, HARMS, SHARES, TRADES, book, named, wanted
 from flow_twin import AGAIN, UNSAID, Twin, differences
 
 BINARY = None
@@ -1900,6 +1900,14 @@ class Standard(Case):
             told, _ = self.berths({"hour": None, "known": 90}, {"hour": 100}, *more, upkeep={"north": upkeep}, level="order", **week)
             self.assertEqual(told["north"], wanted)
 
+    def test_a_repeat_may_hold_the_same_line_twice(self):
+        for older, known in ((100, 100), (None, 100)):
+            books, twice = Desk(), "\n".join(["cr 25 revenue:service > asset:cash place=treasury"] * 2)
+            books.add("berth", older, "earn", "place=aurora purpose=north party=vega", twice, known=known, receipt="receipt-berth")
+            books.add("again", 200, "earn", "place=aurora purpose=north party=vega", twice, receipt="receipt-berth")
+            [row] = self.flows(books, policy([purpose("north", None, "earn")], start=168, stop=336))["purposes"]
+            self.assertEqual((row["result"], row["range"]["low"], row["range"]["high"], [gap["what"] for gap in row["range"]["gaps"]]), ("50", "0", "50", ["same-receipt"]), older)
+
     def test_days_worked_out_under_one_receipt_are_no_repeats(self):
         for hours, purposes, wanted in (((25, 49), ("north", "north"), {"north": ("costs", "cost-exceeds-revenue", -20, -20)}), ((25, 25), ("north", "north"), {"north": ("unknown", "same-receipt", -20, 40)}),
                 ((25, 25), ("north", "south"), {"north": ("pays", "revenue-covers-cost", 40, 40), "south": ("costs", "nothing-sold", -60, -60)})):
@@ -2173,6 +2181,30 @@ class Owners(Case):
         books, rules = self.shop(fuel, lambda books: books.burn("burn", 30, 25, 25, "place=aurora actor=pilot-2"), stock=("aurora", 15, 15))
         self.assertEqual(self.ends(self.flows(books, rules), "shop"), [("pays", 20 - 10, 20)])
 
+    def test_a_pilot_whose_lines_cancel_out_hides_nothing(self):
+        for fee, back in ((0, 0), (5, 5), (5, 0)):
+            books = Store(1000)
+            books.buy("fuel", 10, "fuel", 10, 30, "purpose=shop")
+            books.add("guests", 20, "earn", "place=aurora party=guest purpose=shop actor=pilot-1", "cr 50 revenue:service > asset:cash place=treasury")
+            books.add("burn", 30, "use", "place=aurora", "\n".join(["cr 30 asset:stock item=fuel > expense:fuel item=fuel allocated", "item:fuel 10 held:free > out:used"]
+                + [f"cr {fee} asset:cash place=treasury > expense:fee actor=pilot-1"] * bool(fee) + [f"cr {back} expense:fee:pier actor=pilot-1 > asset:cash place=treasury"] * bool(back)))
+            self.assertEqual(self.ends(self.flows(books, policy(SHOPS)), "shop"), [("pays", 50 - 30 - (fee if fee > back else 0), 50)], (fee, back))
+
+    def test_what_a_pilot_did_and_whose_goods_the_rest_used_add_up(self):
+        works = [purpose("shop", None, "earn"), purpose("station", None, "earn")]
+        guests = lambda books: [books.add(f"guests-{name}", 20, "earn", f"place=aurora party=guest purpose={name} actor={who}", "cr 60 revenue:service > asset:cash place=treasury") for name, who in (("shop", "pilot-1"), ("station", "pilot-2"))]
+        books = Store(1000)
+        books.buy("ore", 10, "ore", 10, 20, "purpose=shop")
+        books.buy("fuel", 10, "fuel", 10, 30, "purpose=station")
+        guests(books)
+        books.add("burn", 30, "use", "place=aurora", "cr 30 asset:stock item=fuel > expense:fuel item=fuel actor=pilot-1 allocated\ncr 20 asset:stock item=ore > expense:supplies item=ore allocated\nitem:fuel 10 held:free > out:used\nitem:ore 10 held:free > out:used")
+        self.assertEqual(self.ends(self.flows(books, policy(works)), "shop", "station"), [("pays", 60 - 30 - 20, 60), ("pays", 60 - 30, 60)])
+        books = Store(1000)
+        books.add("mined", 10, "gain", "place=aurora purpose=shop", "item:fuel 10 in:mined > held:free\nunpriced:fuel 10 in:mined > held:free")
+        guests(books)
+        books.add("burn", 30, "use", "place=aurora actor=pilot-1", "item:fuel 10 held:free > out:used\nunpriced:fuel 10 held:free > out:used allocated")
+        self.assertEqual(self.ends(self.flows(books, policy(works, quotes=[("fuel", "aurora", "ask", 3, 20, 160)])), "shop", "station"), [("pays", 60 - 10 * 3, 60), ("pays", 60, 60)])
+
     def test_costs_that_name_no_purpose_are_asked_about(self):
         books, rules = self.shop(lambda books: books.burn("burn", 30, 10, 25, "place=aurora actor=pilot-1"))
         page = self.flows(books, rules)
@@ -2364,6 +2396,168 @@ class Owners(Case):
             page = self.flows(books, policy([purpose("trade", None, "earn"), purpose("run-1", "trade", "earn")], quotes=[("fuel", "aurora", "bid", bid, 10, 24)]))
             self.assertEqual(self.ask(page, "better-as-it-was", "result", "withIt"), [(("run-1",) + row[1:]) for row in wanted])
             self.assertEqual([int(row["whole"]["forgone"]) for row in page["purposes"] if row["whole"]], [10 * (bid - 4)])
+
+    def rent(self, *bills, station=None, goods=("water", 4, 45, "aurora"), hours=(20, 48), more=lambda books: None, **span):
+        books = Store(1000, goods)
+        books.sell("guests", hours[0], "water", 4, 45, 60, "purpose=shop")
+        for number, lines in enumerate(bills):
+            books.add(f"rent-{number}", hours[1], "spend", "place=aurora party=yard", "\n".join(f"cr {amount} asset:cash place=treasury > {cost}" for amount, cost in lines))
+        more(books)
+        return self.flows(books, policy([purpose("works", None, "earn"), purpose("shop", "works", "earn"), purpose("station", station, "support")], **span))
+
+    def shared(self, page, *names):
+        return [int(self.purpose(page, name)["shared"]["amount"]) for name in names]
+
+    def test_a_share_of_the_rent_stands_beside_what_the_shop_used(self):
+        shop, rest = (25, "expense:upkeep purpose=shop"), (75, "expense:upkeep purpose=station")
+        one, two = self.rent([shop, rest]), self.rent([shop], [rest])
+        for page, shares, field in ((one, [25, 75], "25"), (two, [0, 0], None)):
+            self.assertEqual((self.ends(page, "shop"), self.shared(page, "shop", "station")), ([("costs", 60 - 45 - 25, 60 - 45 - 25)], shares))
+            [found] = of(page["findings"], kind="losing")
+            self.assertEqual((found["purpose"], found["amount"], found.get("shared")), ("shop", "10", field))
+        self.assertEqual([self.purpose(one, name)["shared"]["entries"] for name in ("shop", "station")], [["rent-0"], ["rent-0"]])
+        self.assertEqual(int(self.purpose(one, "works")["whole"]["shared"]), 25)
+        inside = self.rent([shop, rest], station="works")
+        self.assertEqual((self.shared(inside, "shop", "station"), self.purpose(inside, "works")["whole"]["shared"]), ([25, 75], "0"))
+
+    def test_what_makes_two_lines_of_one_entry_costs_of_their_own(self):
+        for name, first, second, shares in (
+                ("nobody", "expense:upkeep purpose=shop", "expense:upkeep", [25]), ("two-pilots", "expense:labor purpose=shop actor=pilot-1", "expense:labor purpose=station actor=pilot-2", [0, 0]),
+                ("one-pilot", "expense:labor purpose=shop actor=pilot-1", "expense:labor purpose=station actor=pilot-1", [25, 75]), ("two-costs", "expense:upkeep purpose=shop", "expense:fee purpose=station", [0, 0]),
+                ("two-words", "expense:fee:listing purpose=shop", "expense:fee:docking purpose=station", [0, 0]), ("two-places", "expense:upkeep purpose=shop place=aurora", "expense:upkeep purpose=station place=borealis", [0, 0]),
+                ("two-yards", "expense:upkeep purpose=shop", "expense:upkeep purpose=station party=vega", [0, 0]), ("two-ships", "expense:upkeep purpose=shop lot=ship-1", "expense:upkeep purpose=station lot=ship-2", [0, 0]),
+                ("two-goods", "expense:supplies purpose=shop item=plate", "expense:supplies purpose=station item=ore", [0, 0]), ("one-purpose", "expense:upkeep purpose=shop", "expense:upkeep purpose=shop place=borealis", [0]),
+                ("payouts", "equity:distributed purpose=shop", "equity:distributed purpose=station", [0, 0])):
+            with self.subTest(name):
+                self.assertEqual(self.shared(self.rent([(25, first), (75, second)]), "shop", "station")[:len(shares)], shares)
+        both = lambda item, one, other: f"item:{item} {one} held:free > out:used purpose=shop\nitem:{item} {other} held:free > out:used purpose=station"
+        for name, units, shares in (("measured", both("fuel", 1, 3), [0, 0]), ("together", "item:fuel 4 held:free > out:used", [10, 30]), ("one-of-them", "item:fuel 4 held:free > out:used purpose=shop", [10, 30]),
+                ("other-goods", f"item:fuel 4 held:free > out:used\n{both('ore', 1, 1)}", [10, 30])):
+            books = Store(1000, ("fuel", 4, 40, "aurora"), ("ore", 2, 2, "aurora"))
+            books.add("burn", 10, "use", "place=aurora", f"cr 10 asset:stock item=fuel > expense:fuel item=fuel purpose=shop allocated\ncr 30 asset:stock item=fuel > expense:fuel item=fuel purpose=station allocated\n{units}")
+            with self.subTest(name):
+                self.assertEqual(self.shared(self.flows(books, policy([purpose("shop", None, "earn"), purpose("station", None, "support")])), "shop", "station"), shares)
+
+    def test_two_jobs_of_one_entry_share_only_what_neither_has_alone(self):
+        one, other = "asset:wip:goods lot=job-1", "asset:wip:goods lot=job-2"
+        ore = lambda cost, job: f"cr {cost} asset:stock item=ore lot=- > {job} allocated"
+        units = lambda *far: "\n".join(f"item:ore {count} held:free lot=- > {cell}" for count, cell in far)
+        for name, moves, shares in (
+                ("own-ore", (ore(30, one), ore(50, other), units((3, "held:job lot=job-1"), (5, "held:job lot=job-2"))), [0, 0]),
+                ("own-fuel", (ore(30, one), ore(50, other), units((3, "out:used lot=job-1"), (5, "out:used lot=job-2"))), [0, 0]),
+                ("one-heap", (ore(30, one), ore(50, other), units((8, "out:used"))), [30, 50]), ("only-one-weighed", (ore(30, one), ore(50, other), units((3, "held:job lot=job-1"), (5, "out:used"))), [30, 50]),
+                ("wages", (f"cr 30 asset:cash place=treasury > {one}", f"cr 50 asset:cash place=treasury > {other}"), [30, 50]),
+                ("two-purses", (f"cr 30 asset:cash place=treasury > {one}", f"cr 50 asset:cash place=aurora > {other}"), [0, 0]),
+                ("opening", (f"cr 30 equity:opening > {one}", f"cr 50 equity:opening > {other}"), [0, 0]), ("a-friend-pays", (f"cr 30 equity:contributed party=patron > {one}", f"cr 50 equity:contributed party=patron > {other}"), [30, 50])):
+            books = Store(1000, ("ore", 8, 80, "aurora"))
+            for number, who in enumerate(("shop", "station"), 1):
+                books.add(f"job-{number}", 5, "begin", f"place=aurora purpose={who} lot=job-{number}", "count 1 memo:contra > memo:open:job")
+            books.add("divided", 10, "spend", "place=aurora", "\n".join(moves))
+            for number, (who, cost) in enumerate((("shop", 30), ("station", 50)), 1):
+                books.add(f"end-{number}", 20, "close", f"place=aurora purpose={who} lot=job-{number}", f"cr {cost} asset:wip:goods > expense:waste allocated")
+            with self.subTest(name):
+                page = self.flows(books, policy([purpose("shop", None, "earn"), purpose("station", None, "support")]))
+                self.assertEqual((self.shared(page, "shop", "station"), [int(self.purpose(page, who)["result"]) for who in ("shop", "station")]), (shares, [-30, -50]))
+
+    def test_goods_and_ships_that_one_entry_buys_are_no_common_cost(self):
+        works, labor = [purpose("shop", None, "earn"), purpose("station", None, "support")], "cr 30 asset:cash place=treasury > asset:wip:labor lot=job-2"
+        water = "cr 70 asset:cash place=treasury > asset:stock item=water lot=-"
+        for name, moves, shares in (("bought", (water, "item:water 5 in:bought > held:free lot=-", labor), [0, 0]), ("freight", (water, labor), [70, 30]),
+                ("other-goods", (water, "item:fuel 5 in:bought > held:free lot=-", labor), [70, 30]), ("elsewhere", (water, "item:water 5 in:bought > held:free lot=- place=borealis", labor), [70, 30]),
+                ("own-parcel", (water, "item:water 5 in:bought > held:free lot=parcel-1", labor), [70, 30]), ("moved", (water, "item:water 5 held:free lot=- place=borealis > held:free lot=- place=aurora", labor), [70, 30])):
+            books = Store(1000, ("water", 5, 20, "aurora"), ("water", 5, 5, "borealis"))
+            books.add("job-2", 5, "begin", "place=aurora purpose=station lot=job-2", "count 1 memo:contra > memo:open:job")
+            books.add("paid", 10, "spend", "place=aurora purpose=shop", "\n".join(moves))
+            books.add("poured", 20, "use", "place=aurora purpose=shop", "cr 90 asset:stock item=water > expense:supplies item=water allocated")
+            books.add("ended", 21, "close", "place=aurora purpose=station lot=job-2", "cr 30 asset:wip:labor > expense:waste allocated")
+            with self.subTest(name):
+                self.assertEqual(self.shared(self.flows(books, policy(works)), "shop", "station"), shares)
+        for where, shares in (("expense:waste", [54, 70 - 54]), ("equity:distributed party=pilot-1", [0, 0]), ("equity:unidentified unexplained", [0, 0])):
+            books = Store(1000, ("water", 5, 20, "aurora"))
+            books.add("job-2", 5, "begin", "place=aurora purpose=station lot=job-2", "count 1 memo:contra > memo:open:job")
+            books.add("paid", 10, "spend", "place=aurora purpose=shop", f"{water}\n{labor}")
+            books.add("gone", 20, "lose", "place=aurora item=water", f"cr 90 asset:stock item=water > {where}")
+            with self.subTest(where):
+                rows = {row["id"]: int(row["shared"]["amount"]) for row in self.flows(books, policy(works))["purposes"]}
+                self.assertEqual([rows["shop"], rows.get("unassigned", 0)], shares)
+        ship = lambda cost, lot, how: f"cr {cost} asset:cash place=treasury > asset:plant item=hauler lot={lot}" + f"\nitem:hauler 1 in:bought > held:service lot={lot}" * how
+        pass_ = lambda cost, lot, how: f"cr {cost} asset:cash place=treasury > asset:right lot={lot}"
+        ship_beside_wages = lambda cost, lot, how: ship(cost, lot, how) if lot == "thing-1" else pass_(cost, lot, how)
+        for name, line, account, first, bought, shares in (("two-ships", ship, "asset:plant item=hauler", 0, True, [0, 0]), ("one-refit", ship, "asset:plant item=hauler", 500, False, [30, 70]), ("two-passes", pass_, "asset:right", 0, False, [30, 70]),
+                ("a-ship-and-a-pass", ship_beside_wages, None, 0, True, [0, 0])):
+            books = Store(2000)
+            for number, who in enumerate(("shop", "station"), 1):
+                books.add(f"own-{number}", 5, "buy", f"place=aurora purpose={who} lot=thing-{number}", line(first, f"thing-{number}", True) if first else "count 1 memo:contra > memo:open:thing")
+            books.add("paid", 10, "spend", "place=aurora", "\n".join(line(cost, f"thing-{number}", bought) for number, cost in ((1, 30), (2, 70))))
+            for number, (who, cost) in enumerate((("shop", 30), ("station", 70)), 1):
+                books.add(f"gone-{number}", 20, "lose", f"place=aurora purpose={who} lot=thing-{number}", f"cr {first + cost} {account or ('asset:right', 'asset:plant item=hauler')[who == 'shop']} > expense:loss:storm allocated")
+            with self.subTest(name):
+                self.assertEqual(self.shared(self.flows(books, policy(works)), "shop", "station"), shares)
+
+    def test_a_parent_shares_only_what_is_divided_beyond_it(self):
+        works = [purpose("lantern", None, "earn"), purpose("base", "lantern", "earn"), purpose("shop", "base", "earn"), purpose("station", "base", "support"), purpose("harbor", "lantern", "support"), purpose("arms", None, "defend")]
+        for bill, wanted in ((dict(shop=25, station=75), dict(shop=25, station=75, base=0, lantern=0)), (dict(shop=25, station=35, harbor=40), dict(shop=25, station=35, harbor=40, base=60, lantern=0)),
+                (dict(shop=25, arms=75), dict(shop=25, arms=75, base=25, lantern=25)), (dict(shop=25, base=75), dict(shop=25, base=0, lantern=0))):
+            books = Store(1000)
+            books.add("rent", 10, "spend", "place=aurora party=yard", "\n".join(f"cr {amount} asset:cash place=treasury > expense:upkeep purpose={name}" for name, amount in bill.items()))
+            page = self.flows(books, policy(works))
+            with self.subTest(bill):
+                self.assertEqual({name: int((self.purpose(page, name)["whole"] or {"shared": self.shared(page, name)[0]})["shared"]) for name in wanted}, wanted)
+
+    def test_a_payment_explained_later_is_divided_when_it_is_explained(self):
+        books = Store(1000)
+        books.add("gap", 10, "gap", "place=aurora", "cr 100 asset:cash place=treasury > equity:unidentified unexplained")
+        books.add("told", 20, "explain", "place=aurora", "cr 25 equity:unidentified > expense:upkeep purpose=shop clears=gap:0\ncr 75 equity:unidentified > expense:upkeep purpose=station clears=gap:0")
+        self.assertEqual(self.shared(self.flows(books, policy([purpose("shop", None, "earn"), purpose("station", None, "support")])), "shop", "station"), [25, 75])
+
+    def test_a_share_of_the_rent_goes_on_with_the_goods(self):
+        works = [purpose(name, None, aim) for name, aim in (("refinery", "make"), ("arms", "make"), ("shop", "earn"), ("station", "support"))]
+        for idle, jobs, shares in (("purpose=station", ("refinery", "arms"), [15, 15, 0, 20, 10]), ("", ("refinery", "arms"), [15, 15, 0, 20, 0]), ("purpose=station", ("refinery", "refinery"), [15, 15, 0, 20, 10]), ("purpose=refinery", ("refinery", "refinery"), [0, 0, 0, 0, 0])):
+            books = Store(1000, ("ore", 40, 320, "foundry"))
+            for number, name in enumerate(jobs, 1):
+                books.add(f"runs-{number}", 48, "begin", f"purpose={name} lot=job-{number}", """cr 160 asset:stock item=ore place=foundry lot=- > asset:wip:goods allocated
+                    item:ore 20 held:free place=foundry lot=- > held:job""")
+            books.add("rent", 49, "spend", "party=yard", f"""cr 30 asset:cash place=treasury > asset:wip:rent lot=job-1
+                cr 20 asset:cash place=treasury > asset:wip:rent lot=job-2
+                cr 10 asset:cash place=treasury > expense:idle {idle}""")
+            books.add("plates", 50, "yield", "purpose=refinery lot=job-1", """cr 160 asset:wip:goods > asset:stock item=plate place=foundry lot=- allocated
+                cr 30 asset:wip:rent > asset:stock item=plate place=foundry lot=- allocated
+                item:ore 20 held:job > out:spent
+                item:plate 4 in:made > held:free place=foundry lot=-""")
+            books.add("sold", 60, "sell", "place=foundry party=vega purpose=shop", """cr 150 revenue:goods item=plate > asset:cash place=treasury
+                cr 95 asset:stock item=plate > expense:goods item=plate allocated
+                item:plate 2 held:free > out:sold""")
+            books.add("spoiled", 61, "lose", "place=foundry purpose=refinery", "cr 95 asset:stock item=plate > expense:loss:raid item=plate allocated\nitem:plate 2 held:free > out:lost")
+            books.add("ended", 62, "close", f"purpose={jobs[1]} lot=job-2", "cr 160 asset:wip:goods > expense:waste allocated\ncr 20 asset:wip:rent > expense:waste allocated\nitem:ore 20 held:job > out:lost")
+            page = self.flows(books, policy(works))
+            waste = "arms" if jobs[1] == "arms" else None
+            told = self.shared(page, "shop", "refinery", "arms", "station")
+            with self.subTest(idle=idle, jobs=jobs):
+                self.assertEqual(told, [shares[0], shares[1] + (0 if waste else shares[3]), shares[3] if waste else 0, shares[4]])
+
+    def test_a_refund_of_a_shared_bill_takes_the_share_back_first(self):
+        shop, rest = (25, "expense:upkeep purpose=shop"), (75, "expense:upkeep purpose=station")
+        own = lambda books: books.add("bill", 50, "spend", "place=aurora party=yard purpose=shop", "cr 15 asset:cash place=treasury > expense:upkeep")
+        def back(*lines):
+            return lambda books: (own(books), books.add("back", 60, "collect", "place=aurora party=yard", "\n".join(f"cr {amount} expense:upkeep purpose={name} > asset:cash place=treasury" for amount, name in lines)))
+        for name, more, shares in (("none", own, [25, 75]), ("shared", back((5, "shop"), (15, "station")), [20, 60]), ("own", back((10, "shop")), [25, 75]), ("more-than-its-own", back((20, "shop")), [20, 75])):
+            with self.subTest(name):
+                page = self.rent([shop, rest], more=more)
+                self.assertEqual(self.shared(page, "shop", "station"), shares)
+        moved = self.rent([(100, "expense:upkeep purpose=station")], more=lambda books: books.add("divide", 60, "classify", "place=aurora party=yard", "cr 25 expense:upkeep purpose=station > expense:upkeep purpose=shop allocated"))
+        self.assertEqual(self.shared(moved, "shop", "station"), [25, 0])
+        for bill, shares in ((25, [0]), (100, [25])):
+            named = self.rent([(bill, "expense:upkeep")], more=lambda books: books.add("named", 48, "spend", "place=aurora party=yard", "cr 25 expense:upkeep > expense:upkeep purpose=shop allocated", known=60, corrects="rent-0"))
+            self.assertEqual((self.shared(named, "shop"), self.ends(named, "shop")[0][1]), (shares, -10))
+
+    def test_a_share_from_before_the_period_counts_only_since_the_start(self):
+        shop, rest = (25, "expense:upkeep purpose=shop"), (75, "expense:upkeep purpose=station")
+        books = Store(1000, ("water", 4, 45, "aurora"))
+        books.add("rent", 48, "spend", "place=aurora party=yard", "cr 25 asset:cash place=treasury > expense:upkeep purpose=order-1\ncr 75 asset:cash place=treasury > expense:upkeep purpose=watch")
+        books.sell("guests", 80, "water", 4, 45, 60, "purpose=order-1")
+        page = self.flows(books, policy(ORDERS, start=72))
+        self.assertEqual((self.shared(page, "order-1"), self.purpose(page, "order-1")["shared"]["entries"], self.purpose(page, "order-1")["toDate"]["shared"]), ([0], [], "25"))
+        self.assertEqual([(row["amount"], row["shared"]) for row in of(page["findings"], kind="losing")], [("10", "25")])
 
     def test_goods_that_came_as_a_gift_are_tried_at_the_ask(self):
         for name, kind, ask, wanted in (("dear", "related", 6, ("unknown", 50 - 60, 50 - 10)), ("cheap", "related", 4, ("pays", 50 - 40, 50 - 10)), ("unasked", "related", None, ("unknown", None, 50 - 10)), ("vega", "independent", 6, ("pays", 50 - 10, 50 - 10))):
@@ -3414,6 +3608,20 @@ class RandomOrders(Case):
                 seen["of-others"] += any(line["purpose"] != row["id"] for row in page["purposes"] for line in row["forgone"])
                 seen.update(row["kind"] for row in page["findings"])
         self.assertGreater(min(seen[what] for what in ("books", "of-others", "better-as-it-was", "dear-fetch")), 2, seen)
+
+
+class RandomShares(Case):
+    def test_random_divided_costs_agree_with_the_second_calculation(self):
+        seen = Counter()
+        for seed in range(3300, 3410):
+            with self.subTest(seed):
+                page = self.flows(*book(seed, only=SHARES))
+                for row in page["purposes"]:
+                    own = int(row["shared"]["amount"])
+                    whole = int(row["whole"]["shared"]) if row["whole"] else own
+                    seen.update({"own": own > 0, "parts": whole > own, "inside": whole < own, "before": bool(row["toDate"]) and int(row["toDate"]["shared"]) != whole})
+                seen["asked"] += sum("shared" in row for row in of(page["findings"], kind="losing"))
+        self.assertGreater(min(seen[word] for word in ("own", "parts", "inside", "before", "asked")), 2, seen)
 
 
 class Random(Case):

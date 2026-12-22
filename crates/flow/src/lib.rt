@@ -17,6 +17,7 @@ pub mod average;
 pub mod totals;
 pub mod books;
 pub mod owners;
+pub mod commons;
 pub mod places;
 pub mod strays;
 pub mod later;

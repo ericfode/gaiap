@@ -41,7 +41,7 @@ pub const ASKS: [(&str, &str); 41] = [
     ("overdue-promise", "What is still missing to keep this promise?"),
     ("unproven-result", "Who can show that this was done?"),
     ("route-loss", "Why does this route burn more fuel than it brings home?"),
-    ("losing", "What does this purpose bring that its credits do not show?"),
+    ("losing", "Is it the price, the input or its share of a common cost?"),
     ("unpriced-input", "What would this margin be if the input had a price?"),
     ("friend-price", "What would this margin be at a stranger's price?"),
     ("friend-owes", "When will they pay, and what is left if they never do?"),
@@ -653,6 +653,7 @@ impl<'a, 'b> Finder<'a, 'b> {
                 found.since = begun(self.registry.rows[at].known, whole);
                 if found.unit == scope.credits { found.more.push(("timeMs", big(mine.hours.max(0)))); }
                 if missed { found.more.push(("goals", self.short(at))); }
+                if matches!(kind, "losing" | "route-loss") && whole.shared > 0 { found.more.push(("shared", big(whole.shared))); }
                 let runs = if found.unit == scope.hours { ahead.runs.hours } else if found.unit != scope.credits { ahead.runs.good(found.unit) } else if missed { ahead.runs.credits } else { ahead.short };
                 if !silent { found.more.push(("stillRunning", big(runs.min(found.amount)))); }
                 found.more.push(("span", self.span(at)));
