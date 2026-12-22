@@ -94,13 +94,13 @@ flowchart LR
 
 | Question | Rule |
 |---|---|
-| What did a job earn? | Received + gave − took − spent − lost + kept. `kept` is what it paid for and still has, such as a new ship or goods on a shelf |
+| What did a job earn? | Received + gave − took − spent − lost + kept. `kept` is how much more its goods and ships cost at the end than at the start, had nothing been lost: a new ship, or ore on a shelf |
 | What does a hand-over count? | What the taker would have paid outsiders there (`outside`). If nobody sells it, what outsiders would pay (`brings`). Else its cost (`cost`). `mixed` is some of each. All hand-overs of a good at a place count at one price. What one job gains another pays, so the jobs still add up |
 | What is the usual hour? | All that a kind of ship earned ÷ all its hours at work. A job with two kinds of ships shares its result by hours. `above` is the result − the usual hour × hours. Over all jobs it is zero |
 | What is a trip? | One run of one ship that ended in the period. A craft made aboard from goods of the trip is part of it. What a job earned outside its trips is `apart` |
 | Which ship is idle? | It is there at the end, had no hour at work and no run |
 | Where do goods aboard a ship or in a store count? | At the station where the ship or store is: the `parent` of a place of kind `ship` or `storage`. What was sold, bought or made aboard counts where it happened |
-| Which goods are stuck? | Nobody used or set them aside in the period, they are no supply, and somebody pays for them |
+| Which goods are stuck? | All units that are neither set aside nor under way, if nobody used any in the period, they are no supply, and somebody pays for them |
 | Which orders and jobs? | A bid that nothing filled for a day (`limits.freshMs`). A job open for twice its usual time, or for `limits.idleMs` |
 | Which numbers are guesses? | All that rest on a price, and the worth of goods found or missing that never had a cost. They name their source and are never in the profit. A price that nobody knows is `null`, and the page asks for it |
 | How is it rounded? | A share goes to the nearest hundredth, and the shares of an amount always make the whole. The share of the gaps goes up |
@@ -148,7 +148,7 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | `jobs` | `usual` | Each `kind` of ship: `ships` at work, `hoursMs` of `ofMs`, `result`, `perHour` |
 | a job | `id` `title` `parent` `aim` | A purpose of the policy. `shared`: costs without a job, and goods from before the period |
 | | `ships` `pilots` `hoursMs` | Who worked, and how long |
-| | `received` `spent` `lost` | With `what` in `receivedFor`, `spentOn`, `lostBy`, and the `units` in `lostGoods` |
+| | `received` `spent` `lost` | With `what` in `receivedFor`, `spentOn`, `lostBy`, and the `units` in `lostGoods`. The cost of a ship that was sold comes off `spent` |
 | | `gave` `took` `kept` | Goods to and from other jobs, each with `cost`, `price` and `source` |
 | | `books` `result` | Without and with the hand-overs |
 | | `perHour` `usual` `above` | A ship hour here, the usual one, and the difference over all hours |

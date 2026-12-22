@@ -334,6 +334,7 @@ def differences(report, twin):
         same(f"{name} received for", dict(job.received), {part["what"]: int(part["amount"]) for part in row["receivedFor"]["rows"]})
         same(f"{name} lost goods", dict(job.lost_goods), {part["item"]: int(part["units"]) for part in row["lostGoods"]["rows"]})
         same(f"{name} books", job.books, int(row["books"]))
+        same(f"{name} kept", job.kept + sum(own[2] for rows in twin.world.shelf.values() for own in rows if own[0] == name), int(row["kept"]))
         same(f"{name} result", twin.result[name], int(row["result"]))
         same(f"{name} pilots", len(job.pilots), int(row["pilots"]))
         same(f"{name} ships", {kind: tuple(own) for kind, own in twin.crew[name].items()}, {part["kind"]: (int(part["ships"]), int(part["hoursMs"]) // HOUR) for part in row["ships"]})

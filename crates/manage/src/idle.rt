@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use ledger::write::{big, clock};
 use value::prices::Prices;
 use wire::{J, R, obj, s};
-use crate::facts::{Facts, Open, Shelf, Spot};
-use crate::shape::{Row, count, list, maybe, name, per};
+use crate::facts::{Facts, Open, Spot};
+use crate::shape::{Row, count, list, maybe, name, part, per};
 use crate::worth::{Brings, paid};
 
 pub struct Good {
@@ -33,11 +33,11 @@ pub fn read(facts: &Facts, prices: &Prices) -> R<Idle> {
     }
     let supply = |item: &str, place: &str| policy.uses.iter().any(|row| row.item == item && row.place.as_deref().unwrap_or(place) == place && row.designation == "supply")
         || policy.keep.iter().any(|row| row.item == item && row.place == place);
-    let still = |spot: &Spot, shelf: &Shelf| shelf.units > shelf.away + shelf.aside && shelf.used == 0 && !supply(&spot.0, &spot.1);
     let mut goods = Vec::new();
-    for (spot, shelf) in facts.shelves.iter().filter(|(spot, shelf)| still(spot, shelf)) {
-        let brings: i128 = paid(prices, &spot.0, &spot.1, shelf.units)?.iter().map(|step| step.amount as i128).sum();
-        if brings > 0 { goods.push(Good { item: spot.0.clone(), place: spot.1.clone(), units: shelf.units, cost: shelf.cost, brings }); }
+    for (spot, shelf) in facts.shelves.iter().filter(|(spot, shelf)| shelf.used == 0 && !supply(&spot.0, &spot.1)) {
+        let units = shelf.units.saturating_sub(shelf.aside + shelf.away);
+        let brings: i128 = paid(prices, &spot.0, &spot.1, units)?.iter().map(|step| step.amount as i128).sum();
+        if brings > 0 { goods.push(Good { item: spot.0.clone(), place: spot.1.clone(), units, cost: part(shelf.cost, shelf.units, units)?, brings }); }
     }
     goods.sort_by(|a, b| b.brings.cmp(&a.brings).then_with(|| (&a.item, &a.place).cmp(&(&b.item, &b.place))));
     let long = |open: &Open| facts.usually.get(&open.job).map_or(limits.idle, |ms| (2 * ms).min(limits.idle));
