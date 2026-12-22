@@ -680,6 +680,30 @@ class Reports(Books):
         self.close(begins(1000, goods("plate", 10, 80, place="aurora")), gift, quotes=[quote("plate", "bid", 1, 10, 2 * DAY)])
         self.settles("D70", [self.net(), self.holds("distributed")], [-cr(70), -cr(10)])
 
+    def test_302_a_berth_for_thirty_days(self):
+        self.says(302, "After 10 days 60 × 10 ÷ 30 = 20 cr are earned, and 60 − 20 = 40 cr are unearned.")
+        paid = event("p", "collect", HOUR, {"from": [line("unearned", 60, lot="berth-1")], "to": [cash(60)]}, party="vega")
+        passed = event("t", "earn", 10 * DAY + HOUR, {"services": [{"as": "berth"}], "by": [line("unearned", 20, lot="berth-1")]}, party="vega")
+        self.close(begins(100), paid, passed, days=11)
+        self.assertEqual([self.holds("cash"), self.holds("unearned"), self.earned("services"), self.net()], [cr(160), cr(40), cr(20), cr(20)])
+
+    def test_310_a_tenth_of_the_sales(self):
+        self.says(310, "Sales of 3,000 cr bring Vega 3,000 ÷ 10 = 300 cr. Of these 300 × 1,000 ÷ 1,500 = 200 pay the loan back, and 300 − 200 = 100 cr are interest.")
+        lent = event("l", "collect", HOUR, {"from": [line("borrowed", 1000, lot="loan-1")], "to": [cash(1000)]}, party="vega")
+        paid = event("r", "pay", 3 * DAY, {"from": [cash(300)], "to": [line("borrowed", 200, lot="loan-1"), line("interest", 100, lot="loan-1")]}, party="vega")
+        grown = event("i", "spend", 3 * DAY, {"by": [line("interest", 100, lot="loan-1")], "into": [line("interest", 100)]}, party="vega")
+        self.close(begins(100, goods("plate", 30, 2400, place="aurora")), lent, sell("s", 2 * DAY, "plate", 30, 3000, party="kestrel"), grown, paid)
+        self.assertEqual([self.holds("borrowings"), self.earned("finance-cost"), self.net(), self.holds("cash")], [cr(800), cr(100), cr(3000 - 2400 - 100), cr(100 + 1000 + 3000 - 300)])
+
+    def test_317_sold_and_still_in_use(self):
+        self.says(310, "Lantern still has the refinery and owes 500 cr, and each cycle pays back 5 × 500 ÷ 500 = 5 cr.")
+        self.says(317, "nor what the group goes on using, unless it pays what others pay")
+        has = event("start", "open", 0, {"balances": [cash(100)], "plant": [{"lot": "refinery-1", "item": "refinery", "place": "foundry", "amount": str(cr(80))}]})
+        lent = event("l", "collect", HOUR, {"from": [line("borrowed", 500, lot="loan-1")], "to": [cash(500)]}, party="vega")
+        paid = event("r", "pay", DAY, {"from": [cash(5)], "to": [line("borrowed", 5, lot="loan-1")]}, party="vega")
+        self.close(has, lent, paid)
+        self.assertEqual([self.holds("plant"), self.holds("borrowings"), self.net(), self.holds("cash")], [cr(80), cr(495), 0, cr(595)])
+
     def test_310_a_bill_that_nobody_pays(self):
         self.says(310, "The result is 200 − 80 − 200 = −80 cr.")
         claim = line("receivable", 200, lot="bill-1")

@@ -734,7 +734,7 @@ Goods keep their cost in every square state. They give it up only at a round end
 
 **Revenue is payment from outside the group for something that is finished.**
 
-1. Three tests, all needed. The other side is outside ([101]). The goods are handed over or the service is performed. The amount is paid, or is a claim that the game enforces or that the party has a record of paying.
+1. Three tests, all needed. The other side is outside ([101]). The goods are handed over or the service is performed. The amount is paid, or is a claim that the game enforces or that the party has a record of paying. What is only promised for later fails the second ([302] (6)).
 2. Book the full price before fees. Fees are a cost on their own line. When the group only acts for someone else, its fee is the revenue, not the price.
 3. The cost of what was given leaves in the same entry ([303]).
 4. For several promises at one price, share the price by [403.1]. A promise that has neither a price nor a cost waits until all are kept.
@@ -766,9 +766,21 @@ After the meal and before the trip: revenue 18, unearned 72, together 18 + 72 = 
 3. Book each fill at its own price. [Resting orders can settle while the operator is offline](https://spacemolt.com/docs/guides/arbitrage), so the time is the time of the fill.
 4. What comes back from a better price or a cancellation is your own money. It is not income.
 5. What the station or the builder keeps after a cancellation is a cost.
-6. An advance you received is a debt (unearned) until the work is finished. An advance you paid is a claim.
+6. An advance you received is a debt (unearned) until the work is finished. An advance you paid is a claim. Money now for something later is never a sale on that day. The first table says what it is.
 7. An order that outlives its assignment stays restricted, with a responsible officer, until it is cancelled, filled or handed over in writing.
 8. A receipt shows that something was set aside, not that it still is. [Orders](https://spacemolt.com/docs/markets), [queued jobs](https://spacemolt.com/docs/crafting), [posted missions](https://spacemolt.com/docs/factions) and [freight that nobody has taken yet](https://spacemolt.com/docs/guides/packages) can be cancelled, and then it comes back. So count what they hold like a purse or a shelf, by the game's lists of what is open ([203] (8)).
+
+| Money comes in now for | It is | It is earned |
+|---|---|---|
+| Goods or work still to come | A debt (unearned) | When they are handed over or finished |
+| A time, such as a berth, a cover or an option | A debt (unearned) | As the time passes: amount × time passed ÷ term. What is kept when it ends early, that day |
+| A promise without an end, or nobody stated one | A debt (unearned) | When nobody can call on it any more |
+| A part of later sales or output | A loan ([310] (8)) | Never |
+| A thing that comes back, or that you go on using | A loan ([317] (8)) | Never |
+| A part of what is left after all costs | Capital ([902]) | Never |
+| Nothing in return | Support, or a contribution ([312]) | Support at once, on its own line. A contribution never |
+
+> **Example, a berth for 30 days.** Vega pays Lantern 60 cr for a berth at Aurora for 30 days. After 10 days 60 × 10 ÷ 30 = 20 cr are earned, and 60 − 20 = 40 cr are unearned. Vega's books show the same 20 cr as used up ([313]).
 
 | Buy order: 4 water at 10 cr, fee 1 % | cr |
 |---|---:|
@@ -1065,12 +1077,21 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 5. Show collateral, due dates and what is overdue. A thing pledged for two debts is printed with both.
 6. A guarantee is a debt once the borrower has stopped paying. Until then show the most it could cost ([316]).
 7. Whoever owns a station with a mission service insures the freight posted there, [since version 0.611.0](https://spacemolt.com/changelog). That cover is a guarantee. Fee and premium are revenue when the game pays them. A cover paid out is a cost. What the carrier pays back is a recovery.
+8. Money for a part of later sales or output is a loan. So is the price of a thing that the group sells and goes on using ([317] (8)). If a total is agreed, each payment pays back loan ÷ total of itself, at most all of it, and the rest is interest. Without a total all of it is interest. What is left of the loan when the deal ends is a one-time gain ([314] (4)).
 
 > **Example.** Lantern lends Vega 100 cr for 10 days at 10 cr of interest. After 4 days Lantern has a claim of 100 and interest of 10 × 4 ÷ 10 = 4. Vega's books show the same 4 as a cost.
+
+> **Example, a tenth of the sales.** Vega pays 1,000 cr for a tenth of the plate sales until 1,500 cr have come back. Sales of 3,000 cr bring Vega 3,000 ÷ 10 = 300 cr. Of these 300 × 1,000 ÷ 1,500 = 200 pay the loan back, and 300 − 200 = 100 cr are interest. As a sale, the 1,000 cr would be profit on the day they came.
+
+<details><summary><b>3 more cases</b>: sold and still in use, a bill that nobody pays, pledged twice</summary>
+
+> **Example, sold and still in use.** A refinery that cost 80 cr goes to Vega for 500 cr. Lantern goes on using it for 100 cycles at 5 cr each, while others pay 1 cr. So it was not sold. Lantern still has the refinery and owes 500 cr, and each cycle pays back 5 × 500 ÷ 500 = 5 cr. As a sale it would show 500 − 80 = +420 cr now, and 100 × 5 = 500 cr of rent later.
 
 > **Example, a bill that nobody pays.** A friend buys plates that cost 80 cr for 200 cr and never pays. Lantern gives the claim up. The result is 200 − 80 − 200 = −80 cr. As a gift to the friend it would read 200 − 80 = +120 cr.
 
 > **Example, pledged twice.** A ship carried at 80 cr secures one loan of 60 cr and another of 50 cr. Each looks covered. Together 60 + 50 − 80 = 30 cr are not.
+
+</details>
 
 | Vega posts a package at Aurora, covered for 200 cr | Books of Aurora's owner, cr |
 |---|---:|
@@ -1216,7 +1237,7 @@ flowchart LR
 5. Do the same for all unknown parties together.
 6. What is sold or given to a party and comes back from it within the idle limit ([318]) was neither sold nor given. In the other order it is the same: what was bought from a party and goes back to it was not bought. This holds for goods, and for ships, facilities and rights of one kind. The oldest deal is matched first, and each unit once. What comes back keeps its old cost. What goes back leaves at the price it came for, as priced units, at most with all that its pool holds. Only the difference between the two prices counts, for all matched units of one deal together: as other cost, or as a one-time gain. The table shows the special cases.
 7. A party that only passes goods or money on to a related party is itself related.
-8. What is sold with an agreement to take it back was not sold either, however late that is. Nor was what the buyer may still return. The money is a loan ([310]). In the other order it is the same: what is bought with an agreement to give it back is a loan that the group gives, and the goods are not its own ([102]).
+8. What is sold with an agreement to take it back was not sold either, however late that is. Nor was what the buyer may still return, nor what the group goes on using, unless it pays what others pay ([403]). The money is a loan ([310]). In the other order it is the same: what is bought with an agreement to give it back is a loan that the group gives, and the goods are not its own ([102]).
 9. Print every party that both bought from the group and sold to it in the period, with both sums, an organization with all its pilots on one line ([101] (14)). Two prices that are too high pay for each other, and both sides show a profit.
 
 ```mermaid
@@ -2621,11 +2642,11 @@ flowchart LR
 
 **Holders and lenders bring financing. Only customers bring revenue.**
 
-1. Money from issuing shares is contributed capital. Borrowing creates a debt. Both are financing, never revenue.
+1. Money from issuing shares is contributed capital. Borrowing creates a debt, and so does money for a part of later sales ([310] (8)). All of it is financing, never revenue.
 2. A trade between holders changes their rights and costs. The issuer receives nothing unless evidence shows it.
 3. Interest counts as it builds up ([310]). Distributions count when they are declared under the terms, for the holders on the record date.
 4. Extinguish only the amount that was settled.
-5. An investor books a share of another group as a right ([313]) and a note as a loan ([310]), at supported cost. Test both ([318]). What they pay out is interest earned. Say what is known about collection, enforcement and market value.
+5. An investor books a share of another group as a right ([313]), and a note or a part of its later sales as a loan ([310]), at supported cost. Test both ([318]). What they pay out is interest earned. Say what is known about collection, enforcement and market value.
 6. A last trade by itself does not show what the holding would bring ([403]).
 7. Shares count when they are paid for. A promise to pay for them is only a note ([316]). Goods count at their supported cost ([101] (6)). For shares given for work print the hours.
 8. Own shares that a group buys back are a distribution. They are retired ([903] (1)) and never an asset. The same holds for shares of a party that holds shares of the group, up to what that party paid in.
@@ -3488,7 +3509,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
 | [301] | Allocate a bundle on a documented basis | One way to share a price ([403.1]). Bonus when fixed. Reserve money apart | Forward | A meal today and a trip next week for 90 cr: all 90 count today instead of 18 |
-| [302] | Escrow is restricted | Fee and tax in escrow, what comes back is no income, and what is set aside is counted like a purse | Forward | 2.02 cr of returned escrow look like a gain |
+| [302] | Escrow is restricted | Fee and tax in escrow, what comes back is no income, what is set aside is counted like a purse, and money now for something later is no sale | Forward | 2.02 cr of returned escrow look like a gain |
 | [303] | Moving average, missing costs disclosed | Pool per place, with what is set aside there, fixed for an epoch. Unpriced units travel with the pool, and what came for nothing is unpriced. One fee for several goods follows their prices | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
 | [304] | Cost of fuel and labor to output | A trip lot until the first goods leave the ship, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
 | [305] | Overhead at normal production | The formula, the least that may be called normal, and what to do without it | Forward | With 8 of 12 runs done, 20 of 60 cr of idle rent hide in the goods |
@@ -3496,14 +3517,14 @@ A group without earlier books starts the same way. Its first report has no compa
 | [307] | Wear by a supported life | Only by a rule others can check. No life, no wear. Ready when it first works. What is offered for sale is tested | Forward. Stop wear without a rule, keep what was charged | A hull written off over an invented 30 days shows a cost nobody has |
 | [308] | Custody apart from ownership | Freight to an own place is cost, to a buyer it is expense. What comes back costs no more than when it left | Forward | 4 crates that went out and came back cost 20.20 cr instead of 12 |
 | [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss. The premium ends with the policy | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |
-| [310] | Principal and interest | Interest by time passed, bad claims by the idle test, claims that are given up as a cost, cover for freight as a guarantee, things pledged twice | Forward | After 4 of 10 days nobody has booked the 4 of 10 cr that are earned |
+| [310] | Principal and interest | Interest by time passed, bad claims by the idle test, claims that are given up as a cost, cover for freight as a guarantee, things pledged twice, money for a part of later sales as a loan | Forward | After 4 of 10 days nobody has booked the 4 of 10 cr that are earned |
 | [311] | Accrue what is assessed or estimable | The game's estimate at each close, days for property tax | Opening. Book tax earned but not assessed | A good week looks 5 cr better until the tax bill comes |
 | [312] | By terms | Friends give capital, also by forgiving a debt, others give support. What goes back soon was a loan. A gift to a friend hides no loss | Forward. Reclassify gifts in the comparison if known | 50 cr from a friend make a loss look like a profit |
 | [313] | Capitalize identifiable rights | Four tests. What the other side can end is a cost | Opening. Write off rights that fail | A treaty of 50 cr is an asset until the partner leaves the next day |
 | [314] | none | Per finished cycle, paid or not. What a pilot may keep is pay, and so is what only some get | Opening. Book arrears | 200 of 258 cr are paid, and net assets are 58 cr too high |
 | [315] | none | From the deed, as far as it can be collected | Forward | 50 cr are assessed, 30 collected, and two readers book two costs |
 | [316] | Disclose exposures | A list with the most each could cost | Shown only | Three packages for 8 cr of pay carry 4,100 cr of risk |
-| [317] | Eliminate internal dealings | Also own orders, friends, unknown parties, round trips of goods, ships and gifts and agreed buy-backs in either order, buyers who join, goods that may be returned, parties that both buy and sell. What a friend's price gave the group or cost it | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |
+| [317] | Eliminate internal dealings | Also own orders, friends, unknown parties, round trips of goods, ships and gifts and agreed buy-backs in either order, buyers who join, goods that may be returned, things that are sold and still in use, parties that both buy and sell. What a friend's price gave the group or cost it | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |
 | [318] | none | 7 days without outside evidence, then write down. A cent is no evidence, a far date counts for 30 days, and a new loan is as old as the one it pays for | Opening. Test all open items | A job of 70 cr that never runs stays an asset for ever |
 
 ### Sections 400 and 500

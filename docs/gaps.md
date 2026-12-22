@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 516 |
+| settled | The text decides, and nothing else is missing | 519 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 73 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 70 |
 | refused | No rule, on purpose | 21 |
@@ -183,7 +183,7 @@ Every command of the public API description of 21 December 2026 was held against
 | M47 | Whoever owns a station insures the freight posted there, and nobody told the treasury | Leader, lender | The cover is a guarantee: shown while the package is on its way, a cost when paid, a recovery when the carrier pays back | [310], [316] | settled, needs code |
 | M50 | A tank or a store is full, and the plan pours more into it | Leader, implementer | Nothing holds more than the game lets it. The step that would is the one that fails | [503], [501] | settled, needs a format |
 
-<details><summary><b>52 more rows, all settled</b></summary>
+<details><summary><b>53 more rows, all settled</b></summary>
 
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -239,6 +239,7 @@ Every command of the public API description of 21 December 2026 was held against
 | M54 | A pilot sells part of the ore on the way home. Has the trip landed? If not, the sales count now, and the fuel stays an asset | Lender, implementer | It lands when the first goods leave the ship, when the round ends or when another order begins. The way home is the next trip | [304] | settled |
 | M55 | A policy pays, its ship is captured, or a new policy takes its place. What becomes of the premium for the days that are left? | Lender, implementer | What comes back is own money. The rest is used up that day | [309] | settled |
 | M56 | The rent at an empire station follows the cost of its power and life support, and the rate changes from day to day | Implementer | Each cycle counts at its own rate | [314] | settled |
+| M57 | A berth, a cover or an option is paid ahead. When is it earned? | Implementer | As the time passes, just as the buyer uses it up. Without an end, when nobody can call on it any more | [302] | settled |
 
 </details>
 
@@ -302,7 +303,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T86 | A pilot loads 8 plates, shows the receipt and sells them on the way. The shelf agrees with its count, and the report is sure of plates that are gone | Lender, members | What travels, lies with others or stands in a job is counted too, in the hold or by the game's list. If nobody looked, it was not checked | [203], [302], [805] | settled, needs code |
 | T87 | The plan flies a hauler that nobody has, and the station seems to keep itself | Lender | A pilot is there if they are inside, a ship or a facility if it was counted, and what is hired if a record shows the deal | [501], [503], [203] | settled, needs a format |
 
-<details><summary><b>131 more rows, all settled</b></summary>
+<details><summary><b>133 more rows, all settled</b></summary>
 
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -437,6 +438,8 @@ Every command of the public API description of 21 December 2026 was held against
 | T75 | A round trip in the other order: first ten units are bought from Vega for 210 cr, then ten are sold to Vega for 200 cr, or both in one tick. The average with old stock turns the loss of 10 cr into a gain of 45 | Lender, buyer of shares | Nothing was bought or sold. What goes back leaves at the price it came for | [317], [303], [205] | settled |
 | T80 | Somebody types a cheap purchase from Vega in front of a real sale to Vega. The plates seem to go back at that price, and a loss of 10 cr becomes a sure gain of 80 | Leader, implementer | Without the typed purchase the shop sold plates of its own, at their cost | [805], [317] | settled |
 | T81 | A friend needs credits. Lantern buys plates from the friend for 100 cr and sells them back ten days later for 120 cr, as agreed. The report shows stock, then a trade with a profit. It never says that a friend owed 100 cr | Lender | It was a loan to the friend. The plates were not Lantern's, and the 20 cr are interest | [317], [310], [102] | settled |
+| T88 | The issuer sells a tenth of all later sales for 1,000 cr. The right is handed over and paid, the buyer is outside, and the day shows 1,000 cr of profit | Lender, buyer of shares | It is a loan. What is paid for it is interest, and part of each payment pays the loan back if a total is agreed | [310], [302], [902] | settled |
+| T89 | The refinery is sold to Vega for six times its cost, and a rent that nobody else pays brings the money back | Lender, buyer of shares | What the group goes on using was not sold, unless it pays what others pay. The money is a loan | [317], [310] | settled |
 
 </details>
 

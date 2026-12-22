@@ -1578,6 +1578,29 @@ class Examples(Text):
                  f"The first ship takes materials of {materials} cr, work of {work} cr and the empire's share of {empire} cr. "
                  f"It costs {materials} + {work} + {empire} = {materials + work + empire} cr.")
 
+    def test_302_money_now_for_something_later(self):
+        price, term, passed = 60, 30, 10
+        earned = price * passed // term
+        self.has("302", "Money now for something later is never a sale on that day.",
+                 f"Vega pays Lantern {price} cr for a berth at Aurora for {term} days. After {passed} days {price} × {passed} ÷ {term} = {earned} cr are earned, and {price} − {earned} = {price - earned} cr are unearned.")
+        for what in ("Goods or work still to come", "A time, such as a berth, a cover or an option", "A promise without an end, or nobody stated one"):
+            self.has("302", f"| {what} | A debt (unearned) |")
+        for what, kind in {"A part of later sales or output": "A loan ([310] (8))", "A thing that comes back, or that you go on using": "A loan ([317] (8))", "A part of what is left after all costs": "Capital ([902])"}.items():
+            self.row("302", what, kind, "Never")
+        self.has("301", "What is only promised for later fails the second ([302] (6)).")
+        self.has("902", "Borrowing creates a debt, and so does money for a part of later sales ([310] (8)).")
+
+    def test_310_a_part_of_the_sales(self):
+        lent, total, sales = 1000, 1500, 3000
+        paid = sales // 10
+        back = Fraction(paid * lent, total)
+        self.assertEqual(back.denominator, 1)
+        self.has("310", f"Sales of {sales:,} cr bring Vega {sales:,} ÷ 10 = {paid} cr. Of these {paid} × {lent:,} ÷ {total:,} = {back} pay the loan back, and {paid} − {back} = {paid - back} cr are interest.")
+        cost, price, rent, cycles = 80, 500, 5, 100
+        self.assertEqual(rent * cycles, price)
+        self.has("310", f"each cycle pays back {rent} × {price} ÷ {rent * cycles} = {rent} cr. As a sale it would show {price} − {cost} = +{price - cost} cr now, and {cycles} × {rent} = {cycles * rent} cr of rent later.")
+        self.has("317", "nor what the group goes on using, unless it pays what others pay ([403]).")
+
     def test_314_rent(self):
         rate, cycle, paid = 3, 100 * 10, 200
         cycles = 24 * 60 * 60 // cycle
