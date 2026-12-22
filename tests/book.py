@@ -1427,13 +1427,24 @@ class Back(Case):
         used = lambda *units: event("a", "use", 6, {"goods": [goods("crate", some) for some in units], "into": [{"as": "supplies"}]}, {"place": "borealis"})
         bought, back, dear = deal("b", "buy", 5, 5000), deal("s", "sell", 6, 5200), self.bought("d", 7, "borealis", 5, 4000)
         self.assertEqual(self.costs([*out, bought, back, home(8, 10)]), {"aurora": 3000, "freight": 800})
-        self.assertEqual(self.costs([*out, bought, used(5), back, dear, home(8, 10)]), {"aurora": 1900 + 4000 - 400, "freight": 400})
+        move = lambda unit, amount, start, end, **more: {"unit": unit, "amount": str(amount), "from": {"account": start, "place": "borealis", **more}, "to": {"account": end, "place": "borealis", **more}}
+        by_hand = event("p", "post", 6, {"moves": [move("item:crate", 5, "held:free", "out:used"), move("cr", 1900, "asset:stock", "expense:supplies", item="crate")]})
+        for half in ([bought, used(5), back], [by_hand]):
+            with self.subTest(half_is_used=half[-1]["kind"]):
+                self.assertEqual(self.costs([*out, *half, dear, home(8, 10)]), {"aurora": 1900 + 4000 - 400, "freight": 400})
         self.assertEqual(self.costs([*out, self.move("half", 5, "borealis", "aurora", 5), dear, home(8, 10)]), {"aurora": 1500 + 1900 + 4000 - 200, "freight": 400 + 200})
         few = event("own", "gain", 1, {"how": "contributed", "goods": [goods("crate", 3, 2)]}, {"place": "aurora"})
         self.assertEqual((near(5, 3, 1), near(5 - 2, 2, 1)), (2, 2))
         self.assertEqual(self.costs([few, *self.trip(1, 2, "aurora", "borealis", 3, 5), used(1, 1), self.bought("d", 7, "borealis", 1, 10), home(8, 2)]), {"aurora": 2 + 10 - 1, "freight": 5 - 2 - 2})
         again = [*out, self.move("half", 5, "borealis", "aurora", 5), self.bought("d", 7, "aurora", 5, 4000), self.move("out", 8, "aurora", "borealis", 10)]
         self.assertEqual(self.costs(again), {"borealis": 1900 + 1500 + 4000, "freight": 400})
+
+    def test_goods_that_were_written_down_leave_with_their_freight_once(self):
+        less = event("i", "impair", 5, {"cause": "price", "goods": [goods("crate", 10, 1901)]}, {"place": "borealis"})
+        sold = event("s", "sell", 6, {"goods": [goods("crate", 5, 5000)], "by": [CASH]}, {"place": "borealis", "party": "vega"})
+        self.assertEqual([near(whole, 10, 5) for whole in (3802 - 1901, 1901, 802)], [951, 951, 401])
+        rows = [self.OWN, *self.trip(1, 2, "aurora", "borealis", 10, 802), less, sold, self.bought("d", 7, "borealis", 5, 10000), self.move("home", 8, "borealis", "aurora", 10)]
+        self.assertEqual(self.costs(rows), {"aurora": 3802 - 951 - 951 - 950 + 10000 - 401, "freight": 401})
 
     def test_a_late_receipt_changes_nothing_about_what_came_back(self):
         rows = [self.OWN, *self.trip(1, 2, "aurora", "borealis", 4, 200), self.bought("b", 6, "borealis", 4, 1400), self.move("m", 7, "borealis", "aurora", 4), self.move("n", 8, "borealis", "aurora", 4)]
@@ -3370,9 +3381,12 @@ class Unseen(Case):
         party, ties = {**self.AURORA, "party": "vega"}, [{"id": "vega", "kind": "independent"}]
         comes = event("b", "buy", 9, {"plant": [{"lot": "ship-2", "item": "hauler", "amount": "8000"}], "by": [CASH]}, party)
         later = [self.bought("c", 12), event("d", "amend", 20, {"life": {"in": "jumps", "units": "10"}}, {"lot": "ship-1", **self.FOUNDRY})]
-        for name in ("a", "z"):
-            with self.subTest(sale=name):
-                rows = [self.sold(name, 9, 500), comes, *later]
+        job = event("j", "begin", 9, {"as": "job", "goods": [goods("ore", 5)], "from": self.AURORA}, {**self.JOB, **self.AURORA})
+        waits = [job, {**comes, "data": {**comes["data"], "goods": [goods("gas", 1, 0, lot="job-1")]}}]
+        ways = (("at once", [comes]), ("with goods for a job whose ore nobody saw come", waits))
+        for name, (way, buys), known in product(("a", "z"), ways, (None, "30")):
+            with self.subTest(sale=name, bought=way, known=known):
+                rows = [{**row, "admittedMs": known or row["admittedMs"]} for row in (self.sold(name, 9, 500), *buys, *later)]
                 self.assertEqual(self.units(*rows, parties=ties), (
                     {"in:found aurora ship-1": -1, "in:bought aurora ship-2 vega": -1, "in:bought aurora ship-1 vega": 1, "held:service aurora ship-2": 1, "in:bought aurora ship-1 kestrel": -1, "held:service aurora ship-1": 1},
                     {"in:found aurora ship-1": -1, "held:service aurora ship-2": 1}))
