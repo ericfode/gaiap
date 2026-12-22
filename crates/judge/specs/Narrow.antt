@@ -1,0 +1,66 @@
+from Rattle.judge.specs.Evidence use Meets
+from Rattle.judge.specs.Files use Case, Concluded, Concludes, dated_as
+from Rattle.judge.specs.Looks use Dated, begins, ends, next_since, shown
+from Rattle.judge.types use Claim, Files, Look, Looks, Outcome, Row, Sight
+from RattleGenerated.Prelude use Bool, List, [], cond, eqb, ltb, ℕ, ◌&&◌, ◌∷◌, ◌≡◌
+
+abbrev pub is_from : Look → (sure last : ℕ) → Bool
+is_from look sure last = eqb look.sure sure && eqb look.last last
+
+abbrev pub newest_by : (sure last : ℕ) → List Look → (first : ℕ) → ℕ
+newest_by _ _ [] first = first
+newest_by sure last (look ∷ looks) first =
+    newest_by sure last looks (cond (is_from look sure last && ltb first (begins look)) (begins look) first)
+
+abbrev pub oldest_by : (sure last : ℕ) → List Look → (end : ℕ) → ℕ
+oldest_by _ _ [] end = end
+oldest_by sure last (look ∷ looks) end =
+  let here = ends look (next_since looks) in
+  oldest_by sure last looks (cond (is_from look sure last && ltb here end) here end)
+
+abbrev pub newest_in : (sure last : ℕ) → List Looks → (first : ℕ) → ℕ
+newest_in _ _ [] first = first
+newest_in sure last (pilot ∷ pilots) first = newest_in sure last pilots (newest_by sure last pilot.looks first)
+
+abbrev pub oldest_in : (sure last : ℕ) → List Looks → (end : ℕ) → ℕ
+oldest_in _ _ [] end = end
+oldest_in sure last (pilot ∷ pilots) end = oldest_in sure last pilots (oldest_by sure last pilot.looks end)
+
+abbrev pub open_from : List Looks → (sure last : ℕ) → ℕ
+open_from pilots sure last = newest_in sure last pilots sure
+
+abbrev pub open_to : List Looks → (sure last : ℕ) → ℕ
+open_to pilots sure last =
+    cond (ltb (oldest_in sure last pilots last) (open_from pilots sure last)) (open_from pilots sure last) (oldest_in sure last pilots last)
+
+abbrev pub narrow : List Looks → Look → Look
+narrow pilots look =
+    record look { sure = open_from pilots look.sure look.last; last = open_to pilots look.sure look.last }
+
+abbrev pub narrow_looks : List Looks → List Look → List Look
+narrow_looks _ [] = []
+narrow_looks pilots (look ∷ looks) = narrow pilots look ∷ narrow_looks pilots looks
+
+abbrev pub narrow_rows : (all : List Looks) → List Looks → List Looks
+narrow_rows _ [] = []
+narrow_rows all (pilot ∷ pilots) = record { who = pilot.who; looks = narrow_looks all pilot.looks } ∷ narrow_rows all pilots
+
+abbrev pub Moments : Type 0
+Moments = (sure last : ℕ) → ℕ
+
+abbrev pub placed : Moments → List Look → List Sight
+placed _ [] = []
+placed moment (look ∷ looks) = shown look (moment look.sure look.last) ∷ placed moment looks
+
+abbrev pub placed_rows : Moments → List Looks → List Row
+placed_rows _ [] = []
+placed_rows moment (pilot ∷ pilots) = record { who = pilot.who; sights = placed moment pilot.looks } ∷ placed_rows moment pilots
+
+abbrev pub Together : List Looks → Files → Claim → Case → Type 0
+Together pilots files claim (rows, history) =
+    (moment : Moments) × (rows ≡ placed_rows moment pilots) × Dated pilots rows × Meets (dated_as files rows) claim history
+
+abbrev pub Narrows : (pilots kept : List Looks) → Type 0
+Narrows pilots kept =
+    (files : Files) (claim : Claim) (outcome : Outcome) → files.pilots ≡ kept → Concluded files claim outcome
+      → Concludes (Together pilots files claim) files claim outcome

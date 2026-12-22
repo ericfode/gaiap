@@ -1,6 +1,6 @@
-from Rattle.judge.specs.Files use begins, date, dates, ends, high_date, low_date
+from Rattle.judge.specs.Files use date, dates, high_date, low_date
 from Rattle.judge.specs.History use Every, is_some
-from Rattle.judge.specs.Looks use Dating, apart, gap, next_since, shown, stretched
+from Rattle.judge.specs.Looks use Dating, apart, begins, ends, gap, next_since, shown, stretched
 from Rattle.judge.specs.Slots use first_of, flaw, inside, inside_from, miss, outside, outside_from, row, same, stayed, touch
 from Rattle.judge.specs.Theorems.Gaps use first_of-none, flawless
 from Rattle.judge.specs.Theorems.Looks use apart-parts, gap-some, mark-within, told-or-not
@@ -9,7 +9,7 @@ from Rattle.judge.types use Look, Moment, Period, Sight, Slot, Trouble
 from RattleGenerated.Prelude use
     Bool, List, None, Ok, Option, Result, Some, [], cond, false, inl, inr, leb, refl, true, ℕ, ⊤, ◌+◌, ◌-◌, ◌<◌, ◌||◌,
     ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
-from std.Path use ap, subst, ◌∙◌
+from std.Path use subst, ◌∙◌
 
 abbrev pub Touches : Period → (first end : ℕ) → Type 0
 Touches p first end = (first < end) × (p.after < p.until) × (first ≤ p.until + p.slack) × (p.after + 1 < end + p.slack)
@@ -534,21 +534,3 @@ dates-dating p high (look ∷ looks) first order =
   let split = apart-parts first look looks order in
   let within = date-in p high look (next_since looks) split.1 in
   (within.0, within.1, refl, refl, dates-dating p high looks (look.last + gap look looks) split.2)
-
-abbrev pub Narrow : Look → (later : Option ℕ) → Type 0
-Narrow look later =
-    (look.sure ≤ look.last) × ((since : ℕ) → look.since ≡ Some since → since ≤ look.sure)
-      × ((since : ℕ) → later ≡ Some since → (look.since ≡ Some since) ⊎ (look.last < since))
-
-pub one-moment : (p : Period) (high : Bool) (look : Look) (later : Option ℕ) → Narrow look later
-    → date p high (begins look) (ends look later) ≡ date p high look.sure look.last
-one-moment p high look later (order, old, next) =
-  let first : begins look ≡ look.sure = elim (told-or-not look.since) [
-          inr none ↦ grind none
-        | inl (since, told) ↦ grind (told, old since told)
-      ] in
-  let last : ends look later ≡ look.last = elim (told-or-not later) [
-          inr none ↦ grind none
-        | inl (since, told) ↦ elim (next since told) [ inl same ↦ grind (told, same) | inr new ↦ grind (told, new, order, first) ]
-      ] in
-  ap (λ from. date p high from (ends look later)) first ∙ ap (date p high look.sure) last

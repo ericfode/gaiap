@@ -1,0 +1,360 @@
+from Rattle.judge.specs.Files use Case, Possible, date, dates, period_of, side, stated_in, told_in
+from Rattle.judge.specs.History use Coherent, Every, Explains, History
+from Rattle.judge.specs.Looks use Dated, Dating, all_apart, apart, begins, ends, gap, mark, next_since, shown
+from Rattle.judge.specs.Narrow use
+    Moments, Narrows, Together, is_from, narrow, narrow_looks, narrow_rows, newest_by, newest_in, oldest_by, oldest_in, open_from,
+    open_to, placed, placed_rows
+from Rattle.judge.specs.Ranges use Holds
+from Rattle.judge.specs.Theorems.Dates use begins-within, ends-within, high-between, low-between
+from Rattle.judge.specs.Theorems.Looks use apart-parts, mark-within, told-or-not
+from Rattle.judge.specs.Theorems.Shown use Shown, Shows, observed
+from Rattle.judge.specs.Theorems.Totals use every-map
+from Rattle.judge.specs.Theorems.Verdicts use means-back, means-moved
+from Rattle.judge.specs.Verdicts use Exact
+from Rattle.judge.types use Clash, Claim, Files, Judged, Look, Looks, Period, Refused, Story
+from RattleGenerated.Prelude use
+    Bool, List, Option, Some, [], cond, false, inl, inr, ltb, refl, true, ℕ, ℤ, ⊤, ◌&&◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub Bounds : Moments → List Look → Type 0
+Bounds _ [] = ⊤
+Bounds moment (look ∷ looks) =
+    (begins look ≤ moment look.sure look.last) × (moment look.sure look.last ≤ ends look (next_since looks)) × Bounds moment looks
+
+pub next-joined : (metric who : ℕ) (history : History) (moment : Moments) (looks : List Look) (at first : ℕ) → Coherent (history.member who)
+    → at ≤ first → apart first looks ≡ true → Dating looks (placed moment looks) → Every (Shows metric who history) (placed moment looks)
+    → (since : ℕ) → next_since looks ≡ Some since → since < at + 1 → history.member who at ≡ Some since
+next-joined _ _ _ _ [] _ _ _ _ _ _ _ _ is _ = absurd (grind is)
+next-joined metric who history moment (look ∷ looks) at first coherent before order (low, _, _, _, _) (here, _) since is old =
+  let split = apart-parts first look looks order in
+  let now = moment look.sure look.last in
+  (coherent now since (here.0 ∙ is)).1 at omega (omega (before, split.0, low))
+
+pub bounds : (metric who : ℕ) (history : History) (moment : Moments) (looks : List Look) (first : ℕ) → Coherent (history.member who)
+    → apart first looks ≡ true → Dating looks (placed moment looks) → Every (Shows metric who history) (placed moment looks)
+    → Bounds moment looks
+bounds _ _ _ _ [] _ _ _ _ _ = tt
+bounds metric who history moment (look ∷ looks) first coherent order (low, high, _, _, rest) (here, more) =
+  let split = apart-parts first look looks order in
+  let at = moment look.sure look.last in
+  let one = begins-within look at low high (λ since is. (coherent at since (here.0 ∙ is)).0) in
+  let two = ends-within look (next_since looks) at low high (λ since is old.
+        sym here.0 ∙ next-joined metric who history moment looks at (look.last + gap look looks) coherent omega split.2 rest more since is old) in
+  (one.1, two.0, bounds metric who history moment looks (look.last + gap look looks) coherent split.2 rest more)
+
+pub from-same : (look : Look) (sure last : ℕ) → is_from look sure last ≡ true → (look.sure ≡ sure) × (look.last ≡ last)
+from-same look sure last is = (grind is, grind is)
+
+pub moment-same : (moment : Moments) (look : Look) (sure last : ℕ) → is_from look sure last ≡ true
+    → moment look.sure look.last ≡ moment sure last
+moment-same moment look sure last is =
+  let same = from-same look sure last is in ap (λ from. moment from look.last) same.0 ∙ ap (moment sure) same.1
+
+pub newest-under : (moment : Moments) (looks : List Look) (sure last first : ℕ) → Bounds moment looks → first ≤ moment sure last
+    → newest_by sure last looks first ≤ moment sure last
+newest-under _ [] _ _ _ _ low = low
+newest-under moment (look ∷ looks) sure last first (here, _, rest) low =
+    newest-under moment looks sure last (cond (is_from look sure last && ltb first (begins look)) (begins look) first) rest
+        (go (is_from look sure last) refl)
+  where
+    go : (same : Bool) → is_from look sure last ≡ same → cond (same && ltb first (begins look)) (begins look) first ≤ moment sure last
+    go true is = let bound : begins look ≤ moment sure last = omega (here, moment-same moment look sure last is) in grind (bound, low)
+    go false _ = low
+
+pub oldest-over : (moment : Moments) (looks : List Look) (sure last end : ℕ) → Bounds moment looks → moment sure last ≤ end
+    → moment sure last ≤ oldest_by sure last looks end
+oldest-over _ [] _ _ _ _ high = high
+oldest-over moment (look ∷ looks) sure last end (_, here, rest) high =
+    oldest-over moment looks sure last
+        (cond (is_from look sure last && ltb (ends look (next_since looks)) end) (ends look (next_since looks)) end) rest
+        (go (is_from look sure last) refl)
+  where
+    go : (same : Bool) → is_from look sure last ≡ same
+        → moment sure last ≤ cond (same && ltb (ends look (next_since looks)) end) (ends look (next_since looks)) end
+    go true is =
+      let bound : moment sure last ≤ ends look (next_since looks) = omega (here, moment-same moment look sure last is) in grind (bound, high)
+    go false _ = high
+
+abbrev pub AllBounds : Moments → List Looks → Type 0
+AllBounds moment pilots = Every (λ pilot. Bounds moment pilot.looks) pilots
+
+pub newest-in-under : (moment : Moments) (pilots : List Looks) (sure last first : ℕ) → AllBounds moment pilots → first ≤ moment sure last
+    → newest_in sure last pilots first ≤ moment sure last
+newest-in-under _ [] _ _ _ _ low = low
+newest-in-under moment (pilot ∷ pilots) sure last first (here, rest) low =
+    newest-in-under moment pilots sure last (newest_by sure last pilot.looks first) rest (newest-under moment pilot.looks sure last first here low)
+
+pub oldest-in-over : (moment : Moments) (pilots : List Looks) (sure last end : ℕ) → AllBounds moment pilots → moment sure last ≤ end
+    → moment sure last ≤ oldest_in sure last pilots end
+oldest-in-over _ [] _ _ _ _ high = high
+oldest-in-over moment (pilot ∷ pilots) sure last end (here, rest) high =
+    oldest-in-over moment pilots sure last (oldest_by sure last pilot.looks end) rest (oldest-over moment pilot.looks sure last end here high)
+
+pub all-bounds : (metric : ℕ) (history : History) (moment : Moments) (pilots : List Looks) (least : ℕ) → all_apart least pilots ≡ true
+    → ((who : ℕ) → Coherent (history.member who)) → Dated pilots (placed_rows moment pilots) → Shown metric history (placed_rows moment pilots)
+    → AllBounds moment pilots
+all-bounds _ _ _ [] _ _ _ _ _ = tt
+all-bounds metric history moment (pilot ∷ pilots) least order coherent (_, dating, dated) (here, rest) =
+  let parts : (apart 0 pilot.looks ≡ true) × (all_apart (pilot.who + 1) pilots ≡ true) = (grind order, grind order) in
+  (bounds metric pilot.who history moment pilot.looks 0 (coherent pilot.who) parts.0 dating here,
+   all-bounds metric history moment pilots (pilot.who + 1) parts.1 coherent dated rest)
+
+pub kept-looks : (moment : Moments) (all : List Looks) (looks : List Look) → AllBounds moment all → Dating looks (placed moment looks)
+    → Dating (narrow_looks all looks) (placed moment looks)
+kept-looks _ _ [] _ _ = tt
+kept-looks moment all (look ∷ looks) inside (low, high, _, _, rest) =
+  let first = newest-in-under moment all look.sure look.last look.sure inside low in
+  let last = oldest-in-over moment all look.sure look.last look.last inside high in
+  (first, grind last, refl, refl, kept-looks moment all looks inside rest)
+
+pub kept-rows : (moment : Moments) (all pilots : List Looks) → AllBounds moment all → Dated pilots (placed_rows moment pilots)
+    → Dated (narrow_rows all pilots) (placed_rows moment pilots)
+kept-rows _ _ [] _ _ = tt
+kept-rows moment all (pilot ∷ pilots) inside (_, dating, dated) =
+    (refl, kept-looks moment all pilot.looks inside dating, kept-rows moment all pilots inside dated)
+
+pub together-possible : (files : Files) (pilots : List Looks) (claim : Claim) (one : Case) → all_apart 0 pilots ≡ true
+    → files.pilots ≡ narrow_rows pilots pilots → Together pilots files claim one → Possible files claim one
+together-possible files [] claim (rows, history) order kept (moment, is, dated, meets) = (rw kept dated, meets)
+together-possible files (pilot ∷ pilots) claim (rows, history) order kept (moment, is, dated, meets) =
+  let all = pilot ∷ pilots in
+  let there = subst (Dated all) is dated in
+  let explains = subst (λ rows. Explains files.metric (period_of files) files.trust rows history) is meets.fits.counter in
+  let shows = observed files.metric history (placed_rows moment all) explains.shown in
+  let inside = all-bounds files.metric history moment all 0 order (explains.stays tt) there shows in
+  (rw kept (subst (Dated (narrow_rows all all)) (sym is) (kept-rows moment all all inside there)), meets)
+
+pub newest-grows : (sure last : ℕ) (looks : List Look) (first : ℕ) → first ≤ newest_by sure last looks first
+newest-grows _ _ [] _ = omega
+newest-grows sure last (look ∷ looks) first =
+  let next = cond (is_from look sure last && ltb first (begins look)) (begins look) first in
+  let step : first ≤ next = grind in
+  omega (step, newest-grows sure last looks next)
+
+pub oldest-shrinks : (sure last : ℕ) (looks : List Look) (end : ℕ) → oldest_by sure last looks end ≤ end
+oldest-shrinks _ _ [] _ = omega
+oldest-shrinks sure last (look ∷ looks) end =
+  let next = cond (is_from look sure last && ltb (ends look (next_since looks)) end) (ends look (next_since looks)) end in
+  let step : next ≤ end = grind in
+  omega (step, oldest-shrinks sure last looks next)
+
+pub newest-in-grows : (sure last : ℕ) (pilots : List Looks) (first : ℕ) → first ≤ newest_in sure last pilots first
+newest-in-grows _ _ [] _ = omega
+newest-in-grows sure last (pilot ∷ pilots) first =
+    omega (newest-grows sure last pilot.looks first, newest-in-grows sure last pilots (newest_by sure last pilot.looks first))
+
+pub oldest-in-shrinks : (sure last : ℕ) (pilots : List Looks) (end : ℕ) → oldest_in sure last pilots end ≤ end
+oldest-in-shrinks _ _ [] _ = omega
+oldest-in-shrinks sure last (pilot ∷ pilots) end =
+    omega (oldest-shrinks sure last pilot.looks end, oldest-in-shrinks sure last pilots (oldest_by sure last pilot.looks end))
+
+pub newest-within : (sure last : ℕ) (looks : List Look) (first : ℕ) → sure ≤ last → first ≤ last → newest_by sure last looks first ≤ last
+newest-within _ _ [] _ _ low = low
+newest-within sure last (look ∷ looks) first order low =
+    newest-within sure last looks (cond (is_from look sure last && ltb first (begins look)) (begins look) first) order (go (is_from look sure last) refl)
+  where
+    go : (same : Bool) → is_from look sure last ≡ same → cond (same && ltb first (begins look)) (begins look) first ≤ last
+    go true is =
+      let same = from-same look sure last is in
+      let bound : begins look ≤ last = omega ((mark-within look.sure look.last look.since (omega (same, order))).1, same.1) in
+      grind (bound, low)
+    go false _ = low
+
+pub newest-in-within : (sure last : ℕ) (pilots : List Looks) (first : ℕ) → sure ≤ last → first ≤ last → newest_in sure last pilots first ≤ last
+newest-in-within _ _ [] _ _ low = low
+newest-in-within sure last (pilot ∷ pilots) first order low =
+    newest-in-within sure last pilots (newest_by sure last pilot.looks first) order (newest-within sure last pilot.looks first order low)
+
+abbrev pub MetBy : (whole : List Look) → List Look → Type 0
+MetBy _ [] = ⊤
+MetBy whole (look ∷ looks) =
+    ((first : ℕ) → begins look ≤ newest_by look.sure look.last whole first)
+      × ((end : ℕ) → oldest_by look.sure look.last whole end ≤ ends look (next_since looks)) × MetBy whole looks
+
+abbrev pub Met : List Looks → List Look → Type 0
+Met _ [] = ⊤
+Met all (look ∷ looks) =
+    ((first : ℕ) → begins look ≤ newest_in look.sure look.last all first)
+      × ((end : ℕ) → oldest_in look.sure look.last all end ≤ ends look (next_since looks)) × Met all looks
+
+pub met-by-more : (look : Look) (whole looks : List Look) → MetBy whole looks → MetBy (look ∷ whole) looks
+met-by-more _ _ [] _ = tt
+met-by-more look whole (one ∷ looks) (newest, oldest, rest) =
+    (λ first. newest (cond (is_from look one.sure one.last && ltb first (begins look)) (begins look) first),
+     λ end. oldest (cond (is_from look one.sure one.last && ltb (ends look (next_since whole)) end) (ends look (next_since whole)) end),
+     met-by-more look whole looks rest)
+
+pub met-by : (looks : List Look) → MetBy looks looks
+met-by [] = tt
+met-by (look ∷ looks) =
+    (λ first.
+       let next = cond (is_from look look.sure look.last && ltb first (begins look)) (begins look) first in
+       let step : begins look ≤ next = grind in
+       omega (step, newest-grows look.sure look.last looks next),
+     λ end.
+       let next = cond (is_from look look.sure look.last && ltb (ends look (next_since looks)) end) (ends look (next_since looks)) end in
+       let step : next ≤ ends look (next_since looks) = grind in
+       omega (step, oldest-shrinks look.sure look.last looks next),
+     met-by-more look looks looks (met-by looks))
+
+pub met-more : (pilot : Looks) (pilots : List Looks) (looks : List Look) → Met pilots looks → Met (pilot ∷ pilots) looks
+met-more _ _ [] _ = tt
+met-more pilot pilots (look ∷ looks) (newest, oldest, rest) =
+    (λ first. newest (newest_by look.sure look.last pilot.looks first), λ end. oldest (oldest_by look.sure look.last pilot.looks end),
+     met-more pilot pilots looks rest)
+
+pub met-here : (pilot : Looks) (pilots : List Looks) (looks : List Look) → MetBy pilot.looks looks → Met (pilot ∷ pilots) looks
+met-here _ _ [] _ = tt
+met-here pilot pilots (look ∷ looks) (newest, oldest, rest) =
+    (λ first. omega (newest first, newest-in-grows look.sure look.last pilots (newest_by look.sure look.last pilot.looks first)),
+     λ end. omega (oldest end, oldest-in-shrinks look.sure look.last pilots (oldest_by look.sure look.last pilot.looks end)),
+     met-here pilot pilots looks rest)
+
+pub met : (pilots : List Looks) → Every (λ pilot. Met pilots pilot.looks) pilots
+met [] = tt
+met (pilot ∷ pilots) =
+    (met-here pilot pilots pilot.looks (met-by pilot.looks), every-map pilots (met pilots) (λ other there. met-more pilot pilots other.looks there))
+
+pub record Opens (look : Look) (later : Option ℕ) (from to : ℕ) : Type 0 where
+  pub lower : look.sure ≤ from
+  pub order : from ≤ to
+  pub upper : to ≤ look.last
+  pub newest : begins look ≤ from
+  pub oldest : (to ≡ from) ⊎ (to ≤ ends look later)
+
+pub opened-begins : (look : Look) (later : Option ℕ) (from to : ℕ) → Opens look later from to → mark from to look.since ≡ from
+opened-begins look later from to opens = elim (told-or-not look.since) [
+    inr none ↦ grind none
+  | inl (since, told) ↦ grind (told, opens.lower, opens.order, opens.upper, opens.newest)
+]
+
+pub opened-ends : (look : Look) (later : Option ℕ) (from to : ℕ) → Opens look later from to
+    → ends (record look { sure = from; last = to }) later ≡ to
+opened-ends look later from to opens =
+  let first = opened-begins look later from to opens in
+  elim (told-or-not later) [
+      inr none ↦ grind none
+    | inl (since, told) ↦ elim opens.oldest [
+          inl is ↦ grind (told, first, is)
+        | inr under ↦ grind (told, first, under, opens.lower, opens.order, opens.upper, opens.newest)
+      ]
+  ]
+
+pub opened : (all : List Looks) (look : Look) (looks : List Look) → look.sure ≤ look.last → Met all (look ∷ looks)
+    → Opens look (next_since looks) (open_from all look.sure look.last) (open_to all look.sure look.last)
+opened all look looks order (newest, oldest, _) =
+  let one = newest-in-grows look.sure look.last all look.sure in
+  let two = newest-in-within look.sure look.last all look.sure order order in
+  let three = oldest-in-shrinks look.sure look.last all look.last in
+  let four = oldest look.last in
+  let cases : (oldest_in look.sure look.last all look.last < open_from all look.sure look.last)
+        ⊎ (open_from all look.sure look.last ≤ oldest_in look.sure look.last all look.last) = omega in
+  record {
+    lower = one; order = grind; upper = grind (two, three); newest = newest look.sure;
+    oldest = elim cases [ inl none ↦ inl (grind none) | inr some ↦ inr (grind (some, four)) ]
+  }
+
+abbrev pub opening : List Looks → Period → (high : Bool) → Moments
+opening all p high sure last = date p high (open_from all sure last) (open_to all sure last)
+
+pub next-kept : (all : List Looks) (looks : List Look) → next_since (narrow_looks all looks) ≡ next_since looks
+next-kept _ [] = refl
+next-kept _ (_ ∷ _) = refl
+
+pub date-inside : (p : Period) (high : Bool) (look : Look) (later : Option ℕ) (from to : ℕ) → Opens look later from to
+    → (look.sure ≤ date p high from to) × (date p high from to ≤ look.last)
+date-inside p false look later from to opens =
+    low-between p look.sure look.last from to opens.lower (omega (opens.order, opens.upper)) (omega (opens.lower, opens.order)) opens.upper
+date-inside p true look later from to opens =
+    high-between p look.sure look.last from to opens.lower (omega (opens.order, opens.upper)) (omega (opens.lower, opens.order)) opens.upper
+
+pub placed-looks : (p : Period) (high : Bool) (all : List Looks) (looks : List Look) (first : ℕ) → apart first looks ≡ true → Met all looks
+    → (dates p high (narrow_looks all looks) ≡ placed (opening all p high) looks) × Dating looks (placed (opening all p high) looks)
+placed-looks _ _ _ [] _ _ _ = (refl, tt)
+placed-looks p high all (look ∷ looks) first order met =
+  let split = apart-parts first look looks order in
+  let more = placed-looks p high all looks (look.last + gap look looks) split.2 met.2 in
+  let later = next_since looks in
+  let from = open_from all look.sure look.last in
+  let to = open_to all look.sure look.last in
+  let opens = opened all look looks split.1 met in
+  let first = opened-begins look later from to opens in
+  let last = ap (ends (narrow all look)) (next-kept all looks) ∙ opened-ends look later from to opens in
+  let at = ap (λ begun. date p high begun (ends (narrow all look) (next_since (narrow_looks all looks)))) first ∙ ap (date p high from) last in
+  let inside = date-inside p high look later from to opens in
+  (ap (λ now. shown look now ∷ dates p high (narrow_looks all looks)) at ∙ ap (λ rest. shown look (date p high from to) ∷ rest) more.0,
+   (inside.0, inside.1, refl, refl, more.1))
+
+pub placed-all : (p : Period) (high : Bool) (all pilots : List Looks) (least : ℕ) → all_apart least pilots ≡ true
+    → Every (λ pilot. Met all pilot.looks) pilots
+    → (side p high (narrow_rows all pilots) ≡ placed_rows (opening all p high) pilots) × Dated pilots (placed_rows (opening all p high) pilots)
+placed-all _ _ _ [] _ _ _ = (refl, tt)
+placed-all p high all (pilot ∷ pilots) least order (here, rest) =
+  let parts : (apart 0 pilot.looks ≡ true) × (all_apart (pilot.who + 1) pilots ≡ true) = (grind order, grind order) in
+  let one = placed-looks p high all pilot.looks 0 parts.0 here in
+  let more = placed-all p high all pilots (pilot.who + 1) parts.1 rest in
+  (ap (λ sights. record { who = pilot.who; sights = sights } ∷ side p high (narrow_rows all pilots)) one.0
+     ∙ ap (λ rows. record { who = pilot.who; sights = placed (opening all p high) pilot.looks } ∷ rows) more.0,
+   (refl, one.1, more.1))
+
+pub told-together : (files : Files) (pilots : List Looks) (claim : Claim) (story : Story) → all_apart 0 pilots ≡ true
+    → files.pilots ≡ narrow_rows pilots pilots → Possible files claim (told_in files story) → Together pilots files claim (told_in files story)
+told-together files pilots claim story order kept (_, meets) =
+  let p = period_of files in
+  let there = placed-all p story.high pilots pilots 0 order (met pilots) in
+  let is : side p story.high files.pilots ≡ placed_rows (opening pilots p story.high) pilots = ap (side p story.high) kept ∙ there.0 in
+  (opening pilots p story.high, is, rw is there.1, meets)
+
+pub narrows : (pilots : List Looks) → all_apart 0 pilots ≡ true → Narrows pilots (narrow_rows pilots pilots)
+narrows pilots order files claim (Judged found) kept (exact, means, agrees, differs, none, all, reached) =
+  let down = λ (one : Case) (together : Together pilots files claim one). together-possible files pilots claim one order kept together in
+  let up = λ (story : Story) (possible : Possible files claim (told_in files story)). told-together files pilots claim story order kept possible in
+  let told : (total : ℤ) → Holds found.range total
+            → (story : Story) × Together pilots files claim (told_in files story) × (stated_in files claim (told_in files story) ≡ total) =
+        λ total inside. let there = reached total inside in (there.0, up there.0 there.1, there.2) in
+  let still : Exact (Together pilots files claim) (stated_in files claim) found.range =
+        (λ one together. exact.0 one (down one together),
+         λ total inside. let there = told total inside in (told_in files there.0, there.1, there.2)) in
+  (still,
+   means-moved (Together pilots files claim) (stated_in files claim) found.range claim.before claim.says found.verdict still
+       (means-back (Possible files claim) (stated_in files claim) found.range claim.before claim.says found.verdict exact means),
+   λ story is. let there = agrees story is in (up story there.0, there.1, there.2),
+   λ story is. let there = differs story is in (up story there.0, there.1, there.2),
+   λ is one together. none is one (down one together),
+   λ is one together. all is one (down one together),
+   told)
+narrows pilots order files claim (Clash _) kept never = λ one together. never one (together-possible files pilots claim one order kept together)
+narrows _ _ _ _ (Refused _) _ unreadable = unreadable
+
+pub narrow-gap : (all : List Looks) (look : Look) (looks : List Look) (first : ℕ) → look.sure ≤ look.last → apart first looks ≡ true
+    → gap (narrow all look) (narrow_looks all looks) ≤ gap look looks
+narrow-gap _ _ [] _ _ _ = omega
+narrow-gap all look (next ∷ looks) first order later =
+  let split = apart-parts first next looks later in
+  grind (newest-in-grows look.sure look.last all look.sure, oldest-in-shrinks look.sure look.last all look.last,
+         newest-in-within look.sure look.last all look.sure order order, newest-in-grows next.sure next.last all next.sure,
+         oldest-in-shrinks next.sure next.last all next.last, newest-in-within next.sure next.last all next.sure split.1 split.1)
+
+pub narrow-apart : (all : List Looks) (looks : List Look) (first later : ℕ) → first ≤ later → apart later looks ≡ true
+    → apart first (narrow_looks all looks) ≡ true
+narrow-apart _ [] _ _ _ _ = refl
+narrow-apart all (look ∷ looks) first later before order =
+  let split = apart-parts later look looks order in
+  let grows = newest-in-grows look.sure look.last all look.sure in
+  let within = newest-in-within look.sure look.last all look.sure split.1 split.1 in
+  let shrinks = oldest-in-shrinks look.sure look.last all look.last in
+  let from : first ≤ open_from all look.sure look.last = omega (before, split.0, grows) in
+  let to : open_from all look.sure look.last ≤ open_to all look.sure look.last = grind in
+  let end : open_to all look.sure look.last ≤ look.last = grind (within, shrinks) in
+  let room = narrow-gap all look looks (look.last + gap look looks) split.1 split.2 in
+  let rest = narrow-apart all looks (open_to all look.sure look.last + gap (narrow all look) (narrow_looks all looks)) (look.last + gap look looks)
+        (omega (end, room)) split.2 in
+  grind (from, to, rest)
+
+pub still-apart : (all pilots : List Looks) (least : ℕ) → all_apart least pilots ≡ true → all_apart least (narrow_rows all pilots) ≡ true
+still-apart _ [] _ _ = refl
+still-apart all (pilot ∷ pilots) least order =
+  let parts : (least ≤ pilot.who) × (apart 0 pilot.looks ≡ true) × (all_apart (pilot.who + 1) pilots ≡ true) = (grind order, grind order, grind order) in
+  let one = narrow-apart all pilot.looks 0 0 omega parts.1 in
+  let more = still-apart all pilots (pilot.who + 1) parts.2 in
+  grind (parts.0, one, more)

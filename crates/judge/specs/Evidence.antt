@@ -69,3 +69,4 @@ Judges {H} Fits amount tell claim found =
           → Fits (tell story) × (amount (tell story) ≡ story.amount) × (¬ Holds claim.says story.amount))
       × (found.agrees ≡ None → (history : H) → Fits history → ¬ Holds claim.says (amount history))
       × (found.differs ≡ None → (history : H) → Fits history → Holds claim.says (amount history))
+      × ((total : ℤ) → Holds found.range total → (story : Story) × Fits (tell story) × (amount (tell story) ≡ total))

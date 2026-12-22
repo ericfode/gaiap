@@ -31,6 +31,7 @@ pub mod Sides
 pub mod Steps
 pub mod Stops
 pub mod Tales
+pub mod Together
 pub mod Told
 pub mod Totals
 pub mod Verdicts

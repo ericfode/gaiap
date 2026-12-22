@@ -70,6 +70,16 @@ Sums backed apart sum = (amount : ℤ) → Holds sum amount ↔ Adds backed apar
 abbrev pub Meeting : (sum before range : Range) → Type 0
 Meeting sum before range = (amount : ℤ) → Holds range amount ↔ (Holds sum amount × Holds before amount)
 
+pub every-told : (files : Files) (claim : Claim) (backed sum range : Range) → Gathers files backed
+    → Sums backed (within claim.private) sum → Meeting sum claim.before range → (found : ℤ) → Holds range found
+    → (story : Story) × Possible files claim (told_in files story) × (stated_in files claim (told_in files story) ≡ found)
+every-told files claim backed sum range gathers sums meeting found inside =
+  let both = (meeting found).0 inside in
+  let (first, second, in_backed, in_apart, is) = (sums found).0 both.0 in
+  let rest : second ≡ found -ℤ first = omega (is, integers) in
+  let told = story-possible files claim backed first found gathers in_backed (rw (ap (Holds (within claim.private)) (sym rest)) in_apart) both.1 in
+  (story_in files claim.private first found, told.0, told.1)
+
 pub files-exact : (files : Files) (claim : Claim) (backed sum range : Range) → Gathers files backed
     → Sums backed (within claim.private) sum → Meeting sum claim.before range
     → Exact (Possible files claim) (stated_in files claim) range
@@ -78,11 +88,8 @@ files-exact files claim backed sum range gathers sums meeting =
      let amount = stated_in files claim one in
      (meeting amount).1 ((sums amount).1 (possible-adds files claim backed one gathers possible), before one possible),
    λ found inside.
-     let both = (meeting found).0 inside in
-     let (first, second, in_backed, in_apart, is) = (sums found).0 both.0 in
-     let rest : second ≡ found -ℤ first = omega (is, integers) in
-     let told = story-possible files claim backed first found gathers in_backed (rw (ap (Holds (within claim.private)) (sym rest)) in_apart) both.1 in
-     (told_in files (story_in files claim.private first found), told.0, told.1))
+     let told = every-told files claim backed sum range gathers sums meeting found inside in
+     (told_in files told.0, told.1, told.2))
   where
     before : (one : Case) → Possible files claim one → Holds claim.before (stated_in files claim one)
     before (_, _) possible = possible.1.before
@@ -131,7 +138,8 @@ concluded files claim backed sum range verdict agrees differs agreed differed or
    λ is one possible.
      none_one (unspoken files claim backed agrees agreed first is) (stated_in files claim one) (exact.0 one possible),
    λ is one possible.
-     none_two (unspoken files claim backed differs differed second is) (stated_in files claim one) (exact.0 one possible))
+     none_two (unspoken files claim backed differs differed second is) (stated_in files claim one) (exact.0 one possible),
+   every-told files claim backed sum range gathers sums meeting)
 
 pub no-room : (files : Files) (claim : Claim) (backed sum : Range) → Gathers files backed → Sums backed (within claim.private) sum
     → ((amount : ℤ) → Holds sum amount → Holds claim.before amount → ⊥) → (one : Case) → ¬ Possible files claim one

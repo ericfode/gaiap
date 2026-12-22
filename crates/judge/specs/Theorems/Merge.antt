@@ -1,6 +1,7 @@
 from Rattle.judge.specs.History use Every, History, counter
 from Rattle.judge.specs.Looks use shown
 from Rattle.judge.specs.Merge use agree, either, fused, if_fused, merged, onto, sooner
+from Rattle.judge.specs.Narrow use Moments
 from Rattle.judge.specs.Slots use same
 from Rattle.judge.specs.Theorems.Shown use Shows
 from Rattle.judge.types use Look, Trouble
@@ -45,9 +46,6 @@ pub counts-agree : (one other : Option ℕ) (now : ℕ) → Counts now one → C
 counts-agree None _ _ _ _ = refl
 counts-agree (Some _) None _ _ _ = refl
 counts-agree (Some one) (Some other) now first second = grind (first one refl, second other refl)
-
-abbrev pub Moments : Type 0
-Moments = (sure last : ℕ) → ℕ
 
 abbrev pub Timed : (metric who : ℕ) → History → Moments → List Look → Type 0
 Timed metric who history moment looks = Every (λ look. Shows metric who history (shown look (moment look.sure look.last))) looks

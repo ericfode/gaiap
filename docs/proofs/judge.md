@@ -254,11 +254,19 @@ Here the files are `0 at 1 to 3, 10 at 11 to 13, 20 at 21 to 23, 30 at 31 to 33,
 
 ### Several pilots in one file
 
-The counters and the roster of one file show the same moment. The judge cannot see whether they do. Print it as a premise of the program that reads the files.
+All pilots of a file share its moment. So the day on which one of them joined can say something about all the others.
 
-`judge` takes each pilot alone. Nothing is lost by that if every stretch is [as short as the file itself allows](#for-programs): then each printed history dates a file alike for all its pilots, `Dates.one-moment`.
+| Files of `pilot-1` | Files of `pilot-2` | The files allow for both | After `narrowed` |
+|---|---|---|---|
+| `100 at 8 to 12, 150 at 26 to 27` | `0 at 8 to 12 away, 0 at 26 to 27 joined 9` | 0 to 150 | 0 to 50 |
 
-In a period of one or two moments, two pilots of one file could need different moments. So the judge raises a slack of 0 to 1 there.
+The first file does not show `pilot-2`, who joined at 9. So it was made at 8, before the period.
+
+- `narrowed` takes readings with the same stretch for one file. It makes the stretch as short as the joined dates of all pilots allow. Call it first. Then the verdict, the range and both histories are right for files whose pilots share one moment: `narrowed.together`.
+- Without it the range can be too wide, never too narrow.
+- Files that leave no moment get a `conflict`.
+- In a period of one or two moments, two pilots of one file could need different moments. So the judge raises a slack of 0 to 1 there.
+- That the counters and the roster of a file show the same moment is a premise of the program that reads the files. Print it.
 
 ### Rosters
 
@@ -398,6 +406,7 @@ No function asks for anything first. A bad input gets an answer that says so. Ev
 
 | Call | Answer |
 |---|---|
+| `narrowed(pilots)` | The same files, with stretches as short as the joined dates of all pilots allow. Call it first, for `Files` and for `rosters`. An error if the files are out of order. |
 | `Files::rule(claim)` | The verdict and the premises that it needs. Afterwards the files grant only these. |
 | `Files::judge(claim)` | The verdict with all premises that the files grant |
 | `Files::dated(high)` | The files with the moments that a printed history gives them. `high` stands in that history. |
@@ -428,9 +437,6 @@ No function asks for anything first. A bad input gets an answer that says so. Ev
 | A reading is missing | Leave it out. Never write zero. |
 | A reading: `Look` | Everything up to `sure` is in the file, and nothing after `last`. If the moment is known, both are that moment. |
 | Two stretches that touch or overlap | Leave one file out. |
-| A file shows a joined date inside its stretch | It cannot be older than that. Let `sure` be the latest such date, for all pilots in the file. Else the range can be too wide. |
-| The next file shows a joined date that this file does not show, and it lies inside the stretch of this file | This file is older than that. Let `last` be the moment before the earliest such date, for all pilots in the file. Else the range can be too wide. |
-| No moment is left between `sure` and `last` | The files contradict each other: `conflict`. |
 | A period of one or two moments | If a file has a stretch, a slack of 0 counts as 1. Print the slack that `Files::dated` returns. |
 | A number on a page or board | A list of one entry, dated `until` |
 | A counter is known only as "at least" or "at most" | Leave it out. The judge takes exact readings. |
@@ -444,6 +450,7 @@ No function asks for anything first. A bad input gets an answer that says so. Ev
 | The right counter was chosen for a claim, and files and names were read right | Tests of the program that reads them |
 | Every premise that was granted and is printed is needed | Tests. In thousands of random cases no single one could be left out. |
 | For files made at an unknown moment, the limits of `by_members` are the narrowest ones | Nothing. They are never too narrow. |
+| `sometimes` stays open if the pilots of a file share one moment | Tests, after `narrowed` |
 | Two open claims can be true together | Nothing. Each claim is judged alone. |
 | Whole deals can add up to every amount of a `bounded` list | Nothing. An entry can belong in part. |
 | The place that a conflict names, and the printed words | Tests |

@@ -13,11 +13,12 @@ from Rattle.judge.crate.needs use
     lean-impl-Files-ease_lists-loop-place-preserved-goal, lean-impl-Files-lean-returns-clause-eased-goal,
     lean-impl-Files-lean-returns-then-is_open-clause-eased-goal, looks-impl-Evidence-rosters-returns-clause-attests-goal,
     members-impl-Evidence-by_members-returns-clause-ok-goal, members-impl-Evidence-crew-returns-clause-err-goal,
-    members-impl-Evidence-members-returns-clause-ok-goal, range-impl-Range-judge-returns-in-None-clause-means-goal,
+    members-impl-Evidence-members-returns-clause-ok-goal, narrow-narrowed-returns-clause-order-goal,
+    narrow-narrowed-returns-clause-together-goal, range-impl-Range-judge-returns-in-None-clause-means-goal,
     range-impl-Range-plus-returns-clause-exact-goal
 from Rattle.judge.specs use
-    Attended, Attests, Ordered, Small, Spans, Stands, Unfit, all_apart, amounts_on, ceiling, crew, crew_in, downward, entries, floor, joined, last_pilot, maybe_ours,
-    period_of, presences, rosters_from, surely_ours, two_lists
+    Attended, Attests, Narrows, Ordered, Small, Spans, Stands, Unfit, all_apart, amounts_on, ceiling, crew, crew_in, downward, entries, floor, joined, last_pilot, maybe_ours,
+    narrow_rows, period_of, presences, rosters_from, surely_ours, two_lists
 from Rattle.judge.specs.Theorems.Concluded use Sums, concluded, no-room
 from Rattle.judge.specs.Theorems.Coverage use covers, misfits
 from Rattle.judge.specs.Theorems.Covers use blank-covered, if_beside-beside
@@ -29,6 +30,7 @@ from Rattle.judge.specs.Theorems.Ranges use joined-adds, some-amount
 from Rattle.judge.specs.Theorems.Rolls use attests
 from Rattle.judge.specs.Theorems.Roster use attended, shares_out
 from Rattle.judge.specs.Theorems.Stops use crew-stops, crews-large, list-large, lists-clash, sum-large
+from Rattle.judge.specs.Theorems.Together use narrows, still-apart
 from Rattle.judge.types use Disagree, TooLarge
 from RattleGenerated.Prelude use Err, Ok, false, inl, inr, refl, true, ◌∷◌, ◌≡◌, ◌≤◌
 from RattleIntegers.Integer use magnitude
@@ -228,3 +230,17 @@ looks-impl-Evidence-rosters-returns-clause-attests known evidence is =
             known.new.ensures.value, is) in
   subst (Attests known.args.complete pilots) same
       (attests known.args.period known.args.complete pilots (known.unsorted.ensures.none known.in-None.is).0)
+
+pub narrow-narrowed-returns-clause-together {𝓁} : narrow-narrowed-returns-clause-together-goal {𝓁}
+narrow-narrowed-returns-clause-together known kept is =
+  let pilots = known.args.pilots.now in
+  let same : narrow_rows pilots pilots ≡ kept =
+        grind (known.loop-pilot.invariant, known.next.ensures.value, known.in-None-next.is, append-nil known.loop-pilot.out, is) in
+  subst (Narrows pilots) same (narrows pilots (known.unsorted.ensures.none known.in-None.is).0)
+
+pub narrow-narrowed-returns-clause-order {𝓁} : narrow-narrowed-returns-clause-order-goal {𝓁}
+narrow-narrowed-returns-clause-order known kept is =
+  let pilots = known.args.pilots.now in
+  let same : narrow_rows pilots pilots ≡ kept =
+        grind (known.loop-pilot.invariant, known.next.ensures.value, known.in-None-next.is, append-nil known.loop-pilot.out, is) in
+  subst (λ rows. all_apart 0 rows ≡ true) same (still-apart pilots pilots 0 (known.unsorted.ensures.none known.in-None.is).0)

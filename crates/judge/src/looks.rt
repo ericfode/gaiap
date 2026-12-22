@@ -1,3 +1,4 @@
+use crate::slots::same;
 use crate::{Evidence, Flaw, Look, Looks, Period, Row, Sight, Spot, Trouble, Trust};
 
 pub(crate) fn unsorted(pilots: &[Looks]) -> Option<Trouble>
@@ -34,19 +35,31 @@ impl Look {
         match after { [next, ..] if self.is_stretched() || next.is_stretched() => 2, _ => 1 }
     }
 
-    pub(crate) fn mark(self, since: u64) -> u64
+    fn mark(self, since: u64) -> u64
         ensures { result ≡ specs.mark self.sure self.last (Some since) }
     {
         if since <= self.sure { self.sure } else if since <= self.last { since } else { self.last }
     }
 
-    pub(crate) fn before_join(self, later: Option<u64>) -> u64
+    fn before_join(self, later: Option<u64>) -> u64
         ensures { result ≡ specs.before_join self.sure self.last later }
     {
         match later {
             None => self.last,
             Some(since) => if since <= self.sure { self.sure } else if since <= self.last { since - 1 } else { self.last },
         }
+    }
+
+    pub(crate) fn begins(self) -> u64
+        ensures { result ≡ specs.begins self }
+    {
+        match self.since { None => self.sure, Some(since) => self.mark(since) }
+    }
+
+    pub(crate) fn ends(self, later: Option<u64>) -> u64
+        ensures { result ≡ specs.ends self later }
+    {
+        if same(self.since, later) { self.last } else { Look { sure: self.begins(), ..self }.before_join(later) }
     }
 
     fn rolled(self, complete: bool, later: Option<u64>) -> Option<Sight>

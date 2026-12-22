@@ -626,10 +626,18 @@ def touching(looks):
     return any(two[0] == one[1] + 1 and (one[0] < one[1] or two[0] < two[1]) for one, two in zip(looks, looks[1:]))
 
 
-def narrowed(files):
-    for (sure, last, shown), later in zip(files, [*files[1:], (0, 0, [(0, None)] * len(files[0][2]))]):
-        joined = [since for (_, was), (_, since) in zip(shown, later[2]) if since not in (None, was)]
-        yield max(sure, *(since or 0 for _, since in shown)), min(last, *(since - 1 for since in joined), last), shown
+def some_files(draw, mistakes):
+    lives, files, first = [some_life(draw) for _ in range(draw.randrange(2, 4))], [], draw.randrange(4)
+    while first <= HORIZON:
+        last = min(HORIZON, first + draw.randrange(4))
+        made = draw.randrange(first, last + 1)
+        files.append((first, last, [life[made][1:] for life in lives]))
+        first = last + draw.choice([2, 2, 3, 4])
+    if draw.random() < mistakes:
+        _, last, shown = draw.choice(files)
+        who = draw.randrange(len(lives))
+        shown[who] = (shown[who][0], draw.choice([None, *range(last + 2)]))
+    return files
 
 
 def by_pilot(files):
@@ -662,31 +670,44 @@ class Stretches(unittest.TestCase):
         self.assertGreater(min(seen.values()), 20000)
 
     def test_pilots_in_one_file(self):
-        draw, cases = random.Random("files"), []
-        for _ in range(1500):
-            lives, files, first = [some_life(draw) for _ in range(draw.randrange(2, 4))], [], draw.randrange(4)
-            while first <= HORIZON:
-                last = min(HORIZON, first + draw.randrange(4))
-                made = draw.randrange(first, last + 1)
-                files.append((first, last, [life[made][1:] for life in lives]))
-                first = last + draw.choice([2, 2, 3, 4])
-            after = draw.randrange(5)
+        draw, cases, fits = random.Random("files"), [], lru_cache(None)(fitting)
+        for _ in range(3000):
+            files, after = some_files(draw, 0.2), draw.randrange(5)
             period = [after, draw.randrange(after, HORIZON + 1), 0]
-            cases.append((clocks([1, period, None, by_pilot(files)]), [True, True, draw.random() < 0.6], files, list(narrowed(files))))
+            cases.append((clocks([1, period, None, by_pilot(files)]), [True, True, draw.random() < 0.6], files))
+        kept = answers(["narrowed", by_pilot(files)] for *_, files in cases)
         moments = [list(product(*(range(sure, last + 1) for sure, last, _ in files))) for *_, files in cases]
         exact = iter(answers(["ranges", [1, period, trust, by_pilot([(at, at, shown) for at, (_, _, shown) in zip(times, files)]), []]]
-                             for (period, trust, _, files), every in zip(cases, moments) for times in every))
-        said = answers(["ranges", [1, period, trust, by_pilot(files), []]] for period, trust, *both in cases for files in both)
-        wider = 0
-        for (period, trust, _, files), every, wide, found in zip(cases, moments, said[::2], said[1::2], strict=True):
-            low, high = zip(*(next(exact)[code_of(trust)] for _ in every))
-            forced = [min(low), None if None in high else max(high)]
-            wide, found = wide[code_of(trust)], found[code_of(trust)]
+                             for (period, trust, files), every in zip(cases, moments) for times in every))
+        wide = answers(["ranges", [1, period, trust, by_pilot(files), []]] for period, trust, files in cases)
+        said = answers(["judge", [1, period, trust, pilots, []], ["plain", [2, 3]], [], 0] for (period, trust, _), pilots in zip(cases, kept))
+        there = answers(["members", rolls, [[who, at, 1] for who in range(len(files[0][2])) for at in range(HORIZON + 1)]]
+                        if isinstance(rolls, list) else ["names"]
+                        for (*_, files), rolls in zip(cases, answers(["rosters", period, trust[2], pilots] for (period, trust, _), pilots in zip(cases, kept))))
+        seen = Counter()
+        for (period, trust, files), pilots, every, wider, answer, present in zip(cases, kept, moments, wide, said, there, strict=True):
+            ends = {times: next(exact)[code_of(trust)] for times in every}
+            ends = {times: found for times, found in ends.items() if not isinstance(found[0], str)}
             with self.subTest(period=period, files=files):
-                self.assertEqual(found, forced)
-                self.assertTrue(wide[0] <= found[0] and (wide[1] is None or found[1] is not None and found[1] <= wide[1]))
-            wider += wide != found
-        self.assertGreater(wider, 20)
+                if not ends:
+                    self.assertEqual(answer["verdict"], "conflict")
+                    seen["conflict"] += 1
+                    continue
+                low, high = zip(*ends.values())
+                self.assertEqual(answer["range"], [min(low), None if None in high else max(high)])
+                wider = wider[code_of(trust)]
+                self.assertTrue(wider[0] <= min(low) and (wider[1] is None or None not in high and max(high) <= wider[1]))
+                seen["wider" if wider != answer["range"] else "same"] += 1
+                for name, agrees in (("agrees", True), ("differs", False)):
+                    if story := answer[name]:
+                        dates = [[at for at, _, _ in row] for _, row in story["rows"]]
+                        self.assertIn(tuple(dates[0]), ends)
+                        self.assertEqual(dates, dates[:1] * len(dates))
+                stays = [[fits(tuple((at, None, shown[who][1]) for at, (_, _, shown) in zip(times, files)), trust[2]) for who in range(len(pilots))]
+                         for times in ends]
+                known = [{stay[at] is not None for each in stays for stay in each[who]} for who in range(len(pilots)) for at in range(HORIZON + 1)]
+                self.assertEqual(present, ["sometimes" if len(one) > 1 else "always" if True in one else "never" for one in known])
+        self.assertGreater(min(seen[name] for name in ("wider", "same", "conflict")), 40, seen)
 
     def test_who_was_a_member(self):
         draw = random.Random("rolls")
@@ -1077,6 +1098,10 @@ class Page(unittest.TestCase):
                 if same := re.match(r"The same as for ([\d, and]+)\.", why):
                     moments = [int(at) for at in re.findall(r"\d+", same[1])]
                     self.assertIn((moments, list(allowed)), [([at for at, _, _ in sights], ends) for sights, ends in zip(exact, found)])
+        for *rows, before, after in self.rows("Files of pilot-1", "Files of pilot-2", "The files allow for both", "After narrowed"):
+            pilots = [[who, readings(cell(row))] for who, row in enumerate(rows, 1)]
+            for allowed, looks in ((before, pilots), (after, answers([["narrowed", pilots]])[0])):
+                self.assertEqual(tuple(answers([["ranges", [1, period, whole, looks, []]]])[0][code_of(whole)]), amounts_of(allowed))
         for _, first, second, *told in self.rows("Pilot", "Roster at 8 to 10", "Roster at 22 to 24", "At 8", "At 9", "At 15", "At 24"):
             looks = [[*stretch, None, None if shown == "away" else int(shown.removeprefix("joined "))]
                      for stretch, shown in zip(((8, 10), (22, 24)), (first, second))]
@@ -1199,9 +1224,6 @@ BUGS = [
      "files out of order are judged"),
     ("judge", "Trust-range", "self.ceiling(highs)", "self.ceiling(lows)", "the most is the one for the moments that allow the least"),
     ("judge", "Files-needs_high", "Some(most) => most < amount", "Some(most) => most + 1 < amount", "a history is told for moments that rule it out"),
-    ("dates", "Look-begins", "Some(since) => self.mark(since)", "Some(_) => self.sure", "a file is dated before a pilot in it joined"),
-    ("dates", "Look-ends", "if same(self.since, later) { self.last } else { Look { sure: self.begins(), ..self }.before_join(later) }", "self.last",
-     "a file is dated after a pilot joined whom it does not show"),
     ("dates", "Period-date", "until < two + slack { last }", "until + 1 < two + slack { last }", "a file that may be from after the period is dated inside it"),
     ("dates", "Period-date", "if after + slack <= one &&", "if after + slack < one &&", "a file that opens the period hides what follows"),
     ("dates", "Period-date", "(after + 2 - slack) as u64", "(after + 1 - slack) as u64", "a file is dated too early to hold work of the period"),
@@ -1222,6 +1244,9 @@ BUGS = [
     ("looks", "Look-mark", "if since <= self.sure { self.sure } else if since <= self.last { since }", "if since <= self.last { since }",
      "a file is dated before its stretch"),
     ("looks", "Look-before_join", "{ since - 1 }", "{ since }", "a pilot is away on the day of joining"),
+    ("looks", "Look-begins", "Some(since) => self.mark(since)", "Some(_) => self.sure", "a file is dated before a pilot in it joined"),
+    ("looks", "Look-ends", "if same(self.since, later) { self.last } else { Look { sure: self.begins(), ..self }.before_join(later) }", "self.last",
+     "a file is dated after a pilot joined whom it does not show"),
     ("looks", "Look-rolled", "if complete || at <= self.sure {", "if complete || at <= self.last {",
      "a pilot is surely away at the end of a stretch although rosters are missing"),
     ("looks", "Look-gap", "=> 2, _ => 1", "=> 1, _ => 1", "two files leave no moment between them"),
@@ -1234,6 +1259,13 @@ BUGS = [
      "an entry by a pilot who may have left is surely ours"),
     ("merge", "Look-fused", " || !agree(self.count, other.count)", "", "two counts for one moment pass"),
     ("merge", "Look-sooner", "self.last < other.last", "self.last <= other.last", "one file stands in the row twice"),
+    ("narrow", "Look-is_from", "self.sure == file.sure && self.last == file.last", "self.sure == file.sure",
+     "two files that can start at one moment are taken for one"),
+    ("narrow", "Looks-newest", "first < look.begins()", "look.begins() < first", "a file is older than a pilot it shows"),
+    ("narrow", "Looks-oldest", "here < end", "end < here", "a file is newer than a pilot it should show and does not"),
+    ("narrow", "Look-narrow", "last: if last < sure { sure } else { last }", "last", "files that contradict each other look out of order"),
+    ("narrow", "narrowed", "    if let Some(trouble) = unsorted(pilots) {\n        return Err(trouble);\n    }\n", "",
+     "files out of order are put in order"),
     ("products", "fewest", "((low as u128 - 1) / price as u128 + 1) as i128", "(low as u128 / price as u128) as i128", "the least quantity is rounded down"),
     ("products", "Range-times", "let low = match self.low { None => None,", "if price == 0 {\n            return None;\n        }\n        let low = match self.low { None => None,",
      "a price of nothing has no value"),
@@ -1257,7 +1289,8 @@ def sample():
         pilots = [[who, some_looks(draw, some_life(draw))] for who in sorted(draw.choices(range(9), k=2))]
         if draw.random() < 0.1:
             draw.choice(pilots)[1][-1][:2] = draw.choices(range(HORIZON), k=2)
-        calls += [["judge", [*evidence[:3], pilots, []], some_claim(draw), [], 0], ["rosters", evidence[1], draw.random() < 0.5, pilots]]
+        calls += [["judge", [*evidence[:3], pilots, []], some_claim(draw), [], 0], ["rosters", evidence[1], draw.random() < 0.5, pilots],
+                  ["narrowed", pilots], ["narrowed", by_pilot(some_files(draw, 0.2))]]
     return calls
 
 

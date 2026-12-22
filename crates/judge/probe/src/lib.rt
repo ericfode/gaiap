@@ -41,13 +41,14 @@ fn answer(call: &[J]) -> R<J> {
             let ruling = it.rule(claim(&args[1])?);
             ruled(&it, &ruling.outcome, &ruling.rests, args)
         }
-        ("merged", 3) => {
-            let look = |it: &Look| J::Arr(vec![n(it.sure as i128), n(it.last as i128), maybe(it.count), maybe(it.since)]);
-            match judge::merged(word(&args[0])?, &looks(&args[1])?, &looks(&args[2])?) {
-                Ok(all) => Ok(J::Arr(all.iter().map(look).collect())),
-                Err(it) => Ok(trouble(it)),
-            }
-        }
+        ("merged", 3) => match judge::merged(word(&args[0])?, &looks(&args[1])?, &looks(&args[2])?) {
+            Ok(all) => Ok(row(&all)),
+            Err(it) => Ok(trouble(it)),
+        },
+        ("narrowed", 1) => match judge::narrowed(&pilots(&args[0])?) {
+            Ok(all) => Ok(J::Arr(all.iter().map(|it| J::Arr(vec![n(it.who as i128), row(&it.looks)])).collect())),
+            Err(it) => Ok(trouble(it)),
+        },
         ("rosters", 3) => match Evidence::rosters(period(&args[0])?, args[1].flag()?, &pilots(&args[2])?) {
             Ok(it) => Ok(J::Arr(vec![n(it.metric as i128), clocks(it.period), trusted(it.trust), rows(&it), J::Arr(Vec::new())])),
             Err(it) => Ok(trouble(it)),
@@ -109,6 +110,10 @@ fn clocks(it: Period) -> J {
 
 fn rows(it: &Evidence) -> J {
     J::Arr(it.rows.iter().map(|row| J::Arr(vec![n(row.who as i128), seen(&row.sights)])).collect())
+}
+
+fn row(looks: &[Look]) -> J {
+    J::Arr(looks.iter().map(|it| J::Arr(vec![n(it.sure as i128), n(it.last as i128), maybe(it.count), maybe(it.since)])).collect())
 }
 
 fn seen(sights: &[Sight]) -> J {

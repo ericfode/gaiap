@@ -7,6 +7,7 @@ pub mod Lean
 pub mod Looks
 pub mod Members
 pub mod Merge
+pub mod Narrow
 pub mod Posts
 pub mod Premises
 pub mod Products
@@ -29,6 +30,7 @@ pub from Lean use *
 pub from Looks use *
 pub from Members use *
 pub from Merge use *
+pub from Narrow use *
 pub from Posts use *
 pub from Premises use *
 pub from Products use *

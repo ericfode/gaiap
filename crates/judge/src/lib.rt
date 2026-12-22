@@ -10,6 +10,7 @@ mod looks;
 mod members;
 mod merge;
 mod names;
+mod narrow;
 mod posts;
 mod premises;
 mod products;
@@ -19,6 +20,7 @@ mod seats;
 mod slots;
 
 pub use merge::merged;
+pub use narrow::narrowed;
 
 pub const LIMIT: i128 = 1 << 120;
 

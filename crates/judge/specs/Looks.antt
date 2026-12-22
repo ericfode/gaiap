@@ -1,5 +1,6 @@
 from Rattle.judge.specs.History use History
 from Rattle.judge.specs.Members use Rosters
+from Rattle.judge.specs.Slots use same
 from Rattle.judge.types use Disorder, Evidence, Flaw, Look, Looks, Period, Posted, Row, Sight, TooLarge, Trust
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, leb, ltb, true, ℕ, ⊤, ◌&&◌, ◌+◌, ◌-◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, ◌^◌
@@ -50,6 +51,12 @@ mark sure last (Some since) = cond (leb since sure) sure (cond (leb since last) 
 abbrev pub before_join : (sure last : ℕ) (later : Option ℕ) → ℕ
 before_join _ last None = last
 before_join sure last (Some since) = cond (leb since sure) sure (cond (leb since last) (since - 1) last)
+
+abbrev pub begins : Look → ℕ
+begins look = mark look.sure look.last look.since
+
+abbrev pub ends : Look → (later : Option ℕ) → ℕ
+ends look later = cond (same look.since later) look.last (before_join (begins look) look.last later)
 
 abbrev pub next_since : List Look → Option ℕ
 next_since [] = None

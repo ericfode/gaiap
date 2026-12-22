@@ -2,7 +2,7 @@ from Rattle.judge.specs.Ranges use Holds
 from Rattle.judge.specs.Verdicts use Agreeing, Differing, Exact, Means
 from Rattle.judge.types use Bounded, Conflict, Contradicted, Range, Undetermined, Verdict, Verified
 from RattleGenerated.Prelude use refl, ℤ, ◌≡◌
-from std.Path use ◌∙◌
+from std.Path use subst, sym, ◌∙◌
 
 pub agreeing-moved : {H : Type 0} (Fits : H → Type 0) (claim : H → ℤ) (range says : Range) → Exact Fits claim range
     → Agreeing (Holds range) (λ amount. amount) says → Agreeing Fits claim says
@@ -30,6 +30,21 @@ means-moved Fits claim range before says Undetermined exact (agrees, differs, si
        let there = exact.1 same.0 same.1 in
        (there.0, there.1, there.2 ∙ same.2))
 means-moved Fits claim range before says Conflict exact nothing = λ history fits. nothing (claim history) (exact.0 history fits)
+
+pub means-back : {H : Type 0} (Fits : H → Type 0) (claim : H → ℤ) (range before says : Range) (verdict : Verdict)
+    → Exact Fits claim range → Means Fits claim before says verdict → Means (Holds range) (λ amount. amount) before says verdict
+means-back Fits claim range before says Verified exact ((one, fits, agrees), forced) =
+    ((claim one, exact.0 one fits, agrees), λ amount inside. let there = exact.1 amount inside in subst (Holds says) there.2 (forced there.0 there.1))
+means-back Fits claim range before says Contradicted exact ((one, fits, differs), never) =
+    ((claim one, exact.0 one fits, differs),
+     λ amount inside holds. let there = exact.1 amount inside in never there.0 there.1 (subst (Holds says) (sym there.2) holds))
+means-back Fits claim range before says Bounded exact ((one, fits, agrees), (other, still, differs), (amount, possible, out)) =
+    ((claim one, exact.0 one fits, agrees), (claim other, exact.0 other still, differs),
+     (amount, possible, λ found inside is. let there = exact.1 found inside in out there.0 there.1 (there.2 ∙ is)))
+means-back Fits claim range before says Undetermined exact ((one, fits, agrees), (other, still, differs), silent) =
+    ((claim one, exact.0 one fits, agrees), (claim other, exact.0 other still, differs),
+     λ amount possible. let there = silent amount possible in (amount, subst (Holds range) there.2 (exact.0 there.0 there.1), refl))
+means-back Fits claim range before says Conflict exact nothing = λ amount inside. let there = exact.1 amount inside in nothing there.0 there.1
 
 pub means-one : {H : Type 0} (Fits : H → Type 0) (claim : H → ℤ) (before says : Range) (one other : Verdict)
     → Means Fits claim before says one → Means Fits claim before says other → one ≡ other

@@ -253,6 +253,6 @@ misfits down left (item ∷ items) is ((toward, towards), room) =
 pub backed-by-case : (files : Files) (claim : Claim) (found : Found) → Concluded files claim (Judged found)
     → (down : Bool) (size real : ℕ) → RealPart down size (Within found.range) real
       ↔ ((one : Case) × Possible files claim one × (real ≡ min size (sized down (stated_in files claim one))))
-backed-by-case files claim found (exact, _, _, _, _, _) down size real =
+backed-by-case files claim found (exact, _, _, _, _, _, _) down size real =
   ((λ part. let there = exact.1 part.0 part.1 in (there.0, there.1, rw there.2 part.2)),
    λ told. (stated_in files claim told.0, exact.0 told.0 told.1, told.2))

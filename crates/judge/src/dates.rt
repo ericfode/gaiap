@@ -1,19 +1,4 @@
-use crate::slots::same;
 use crate::{Evidence, Files, Look, Looks, Period, Post, Posted, Row, Sight};
-
-impl Look {
-    fn begins(self) -> u64
-        ensures { result ≡ specs.begins self }
-    {
-        match self.since { None => self.sure, Some(since) => self.mark(since) }
-    }
-
-    fn ends(self, later: Option<u64>) -> u64
-        ensures { result ≡ specs.ends self later }
-    {
-        if same(self.since, later) { self.last } else { Look { sure: self.begins(), ..self }.before_join(later) }
-    }
-}
 
 impl Period {
     fn date(self, high: bool, first: u64, last: u64) -> u64

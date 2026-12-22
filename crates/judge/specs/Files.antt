@@ -1,12 +1,12 @@
 from Rattle.judge.specs.Evidence use Allows, Fits, Judges, Meets, stated, tale, told_by
 from Rattle.judge.specs.History use Every, History, total
-from Rattle.judge.specs.Looks use Dated, all_apart, before_join, last_pilot, mark, next_since, stretched
+from Rattle.judge.specs.Looks use Dated, all_apart, begins, ends, last_pilot, next_since, stretched
 from Rattle.judge.specs.Premises use any
 from Rattle.judge.specs.Ranges use AtMost, Holds, lifted, share_of
 from Rattle.judge.specs.Reach use ceiling, floor
 from Rattle.judge.specs.Readable use Refusal, amounts_on, end_size, or_zero, rising
 from Rattle.judge.specs.Secrets use secret_for, within
-from Rattle.judge.specs.Slots use crew, same
+from Rattle.judge.specs.Slots use crew
 from Rattle.judge.types use
     Claim, Clash, Disorder, Evidence, Files, Flaw, Judged, Look, Looks, Outcome, Part, Period, Range, Refused, Row, Sight, Slot,
     Story, TooLarge, Trouble, Trust
@@ -14,12 +14,6 @@ from RattleGenerated.Prelude use
     Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, false, leb, ltb, pos, true, ℕ, ℤ, ◌&&◌, ◌+◌, ◌-◌,
     ◌-ℤ◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌≤ℤ◌, ◌↔◌, ◌⊎◌
 from RattleIntegers.Integer use magnitude
-
-abbrev pub begins : Look → ℕ
-begins look = mark look.sure look.last look.since
-
-abbrev pub ends : Look → (later : Option ℕ) → ℕ
-ends look later = cond (same look.since later) look.last (before_join (begins look) look.last later)
 
 abbrev pub low_date : Period → (first last : ℕ) → ℕ
 low_date p first last = cond (leb (p.after + p.slack) first && ltb p.until (last + p.slack)) last first
@@ -129,7 +123,10 @@ Stops files trouble =
     Unreadable files (shown_in files) trouble.flaw
       ⊎ ((¬ Refusal trouble.flaw) × ((one : Case) → ¬ Explained files one))
 
+abbrev pub Concludes : (Fits : Case → Type 0) → Files → Claim → Outcome → Type 0
+Concludes Fits files claim (Judged found) = Judges Fits (stated_in files claim) (told_in files) claim found
+Concludes Fits _ _ (Clash _) = (one : Case) → ¬ Fits one
+Concludes _ files claim (Refused trouble) = Unreadable files (amounts_in files claim) trouble.flaw
+
 abbrev pub Concluded : Files → Claim → Outcome → Type 0
-Concluded files claim (Judged found) = Judges (Possible files claim) (stated_in files claim) (told_in files) claim found
-Concluded files claim (Clash _) = (one : Case) → ¬ Possible files claim one
-Concluded files claim (Refused trouble) = Unreadable files (amounts_in files claim) trouble.flaw
+Concluded files claim outcome = Concludes (Possible files claim) files claim outcome
