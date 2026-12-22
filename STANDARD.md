@@ -871,7 +871,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 
 1. Goods moved between own places stay own goods, on the way, at the same cost.
 2. Moving goods **to one of your own places** adds the cost of the move to the goods. Moving them **to a buyer** is freight, a cost of the period.
-3. Goods that come back to a place within the idle limit ([318]) cost at most what as many units cost when they left it, the oldest departure first. The rest is freight. So no circle makes them dearer, however many places it has.
+3. Goods that come back to a place within the idle limit ([318]) cost at most what as many units cost when they left it, the oldest departure first. What trips have added above that is freight. A dearer price is not. So no circle makes them dearer by more than rounding, however many places it has.
 4. The service fee is never refunded. It waits with the shipment as work in progress, like the fuel of an own trip, until the shipment ends. Then sentences 2 and 3 decide. If the move fails, it is a cost of the period. A reward set aside is restricted money until delivery, cancellation or failure.
 5. The carrier never owns the goods. It shows the package as held for others and what it would owe if the package were lost ([316]).
 6. When a delivery fails, book apart: the loss of the goods, the debt of the carrier, and what is recovered. Handing the package to someone else does not free the carrier who accepted it.
@@ -890,9 +890,11 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 
 12 + 22.80 + 8.20 = 43, and 30 + 8 + 5 = 43. Without sentence 3 the same 4 crates on the same shelf would cost 20.20 cr.
 
+> **Example, a dearer shelf.** 10 crates that cost 30 cr come to Borealis for 10 cr. There lie 10 more, bought for 80 cr. So 20 crates cost 30 + 10 + 80 = 120 cr, and 10 cr of it are from a trip. 4 of them go back for 2 cr. They arrive with 4 × 6 + 2 = 26 cr. As many had left with 4 × 3 = 12 cr. That is 26 − 12 = 14 cr less, but only 10 × 4 ÷ 20 + 2 = 4 cr came from trips. So 4 cr are freight, and the crates cost 26 − 4 = 22 cr.
+
 | Needs | Gives | If missing |
 |---|---|---|
-| Both places, the cost of each trip, what left each place within the idle limit | Cost on arrival, freight of the period, goods on the way | No record that the goods arrived: still on the way, with their age ([318]). No record that they left before: sentence 2 alone |
+| Both places, the cost of each trip, what left each place within the idle limit, how much of the cost of a pool came from trips. That part leaves with the units like their cost | Cost on arrival, freight of the period, goods on the way | No record that the goods arrived: still on the way, with their age ([318]). No record that they left before: sentence 2 alone |
 
 ### 309 · Losses and insurance
 

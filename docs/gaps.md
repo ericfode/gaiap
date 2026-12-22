@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 277 |
+| settled | The text decides, and nothing else is missing | 278 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 20 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 55 |
 | refused | No rule, on purpose | 13 |
@@ -153,6 +153,7 @@ flowchart LR
 | R95 | A gift paid for a new ship. Does the counted cash have to last, or the cash as it would be without the gift? | Issuer, implementer | The counted cash, wherever it came from. Only the surplus leaves support out | [504] | settled |
 | R96 | Bids reach for 4 of 10 pearls. Do the pearls have a price? | Implementer | The 4 do. The other 6 stand among the things without one | [403.1], [403] | settled |
 | R97 | A trip carries own crates that nobody bids for, beside lamps with a price. What do the crates pay for the trip? | Implementer | Their old cost stands in for a price | [403.1], [308] | settled |
+| R98 | Crates come back from a shelf on which dearer ones lay. Is the dearer price freight? | Implementer | No. Only what trips have added | [308] | settled |
 
 ## The game does it, the standard did not
 

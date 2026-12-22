@@ -334,13 +334,18 @@ def continued(week):
 
 class Shelves:
     def __init__(self, held, idle=7):
-        self.held, self.idle = {place: list(goods) for place, goods in held.items()}, idle
+        self.held, self.idle = {place: [*goods, 0] for place, goods in held.items()}, idle
         self.left, self.freight = [], 0
 
+    def buy(self, place, units, cost):
+        stock, worth, added = self.held[place]
+        self.held[place] = [stock + units, worth + cost, added]
+
     def trip(self, day, source, target, units, cost):
-        stock, worth = self.held[source]
+        stock, worth, added = self.held[source]
         moved, rest = share(worth, [units, stock - units])
-        self.held[source] = [stock - units, rest]
+        came, stays = share(added, [units, stock - units])
+        self.held[source] = [stock - units, rest, stays]
         self.left.append([day, source, units, moved])
         back, before = 0, 0
         for lot in self.left:
@@ -348,10 +353,10 @@ class Shelves:
             if took:
                 part, lot[3] = share(lot[3], [took, lot[2] - took])
                 lot[2], back, before = lot[2] - took, back + took, before + part
-        same, new = share(moved + cost, [back, units - back])
-        kept = min(same, before)
-        self.freight += same - kept
-        self.held[target] = [self.held[target][0] + units, self.held[target][1] + kept + new]
+        above = max(0, share(moved + cost, [back, units - back])[0] - before)
+        freight = min(above, share(came + cost, [back, units - back])[0])
+        self.freight += freight
+        self.held[target] = [have + more for have, more in zip(self.held[target], (units, moved + cost - freight, came + cost - freight))]
 
 
 def by_price(amount, worth, rest):
@@ -807,7 +812,7 @@ class Examples(Text):
         shelves.trip(1, "Aurora", "Borealis", crates, out)
         there = shelves.held["Borealis"][1]
         shelves.trip(2, "Borealis", "Aurora", back, again)
-        (home, cheap), (away, rest) = shelves.held["Aurora"], shelves.held["Borealis"]
+        (home, cheap, _), (away, rest, _) = shelves.held["Aurora"], shelves.held["Borealis"]
         went = there - rest
         self.assertEqual((home, away), (back, crates - back))
         self.has("308", f"{crates} crates at {cr(each)} cr leave Aurora for Borealis, and the trip costs {cr(out)} cr. {back} of them come back, and that trip costs {cr(again)} cr.")
@@ -821,33 +826,48 @@ class Examples(Text):
         self.has("308", f"{cr(cheap)} + {cr(rest)} + {cr(shelves.freight)} = {cr(together)}, and {cr(whole)} + {cr(out)} + {cr(again)} = {cr(together)}.")
         self.has("308", f"the same {back} crates on the same shelf would cost {cr(went + again)} cr")
 
+    def test_308_a_dearer_shelf(self):
+        crates, old, fare, more, dear, back, again = 10, 3000, 1000, 10, 8000, 4, 200
+        shelves = Shelves({"Aurora": [crates, old], "Borealis": [0, 0]})
+        shelves.trip(1, "Aurora", "Borealis", crates, fare)
+        shelves.buy("Borealis", more, dear)
+        units, worth, added = shelves.held["Borealis"]
+        shelves.trip(2, "Borealis", "Aurora", back, again)
+        came, left, limit = back * worth // units + again, back * old // crates, added * back // units + again
+        self.assertEqual((shelves.freight, shelves.held["Aurora"][:2]), (limit, [back, came - limit]))
+        self.has("308", f"{crates} crates that cost {cr(old)} cr come to Borealis for {cr(fare)} cr. There lie {more} more, bought for {cr(dear)} cr.",
+                 f"So {units} crates cost {cr(old)} + {cr(fare)} + {cr(dear)} = {cr(worth)} cr, and {cr(added)} cr of it are from a trip. {back} of them go back for {cr(again)} cr.",
+                 f"They arrive with {back} × {cr(worth // units)} + {cr(again)} = {cr(came)} cr. As many had left with {back} × {cr(old // crates)} = {cr(left)} cr.",
+                 f"That is {cr(came)} − {cr(left)} = {cr(came - left)} cr less, but only {cr(added)} × {back} ÷ {units} + {cr(again)} = {cr(limit)} cr came from trips.",
+                 f"So {cr(limit)} cr are freight, and the crates cost {cr(came)} − {cr(limit)} = {cr(came - limit)} cr.")
+
     def test_308_no_circle_makes_goods_dearer(self):
         chance = random.Random(308)
         for _ in range(400):
             places = ["a", "b", "c", "d"][: chance.randint(2, 4)]
             units, worth = chance.randint(1, 30), chance.randint(0, 9000)
-            shelves, spent = Shelves({p: [units, worth] if p == "a" else [0, 0] for p in places}), 0
+            shelves, spent, trips = Shelves({p: [units, worth] if p == "a" else [0, 0] for p in places}), 0, 0
             for _ in range(chance.randint(1, 12)):
                 source = chance.choice([p for p in places if shelves.held[p][0]])
                 cost = chance.randint(0, 900)
                 shelves.trip(1, source, chance.choice(places), chance.randint(1, shelves.held[source][0]), cost)
-                spent += cost
+                spent, trips = spent + cost, trips + 1
             for source in places[1:]:
                 if shelves.held[source][0]:
                     cost = chance.randint(0, 900)
                     shelves.trip(2, source, "a", shelves.held[source][0], cost)
-                    spent += cost
+                    spent, trips = spent + cost, trips + 1
             self.assertEqual(shelves.held["a"][0], units)
-            self.assertLessEqual(shelves.held["a"][1], worth)
+            self.assertLessEqual(shelves.held["a"][1], worth + trips)
             self.assertEqual(sum(g[1] for g in shelves.held.values()) + shelves.freight, worth + spent)
         around = Shelves({"a": [10, 3000], "b": [0, 0], "c": [0, 0]})
         for source, target, cost in [("a", "b", 800), ("b", "c", 500), ("c", "a", 400)]:
             around.trip(1, source, target, 10, cost)
-        self.assertEqual((around.held["a"], around.freight), ([10, 3000], 1700))
+        self.assertEqual((around.held["a"], around.freight), ([10, 3000, 0], 1700))
         slow = Shelves({"a": [10, 3000], "b": [0, 0]})
         slow.trip(1, "a", "b", 10, 800)
         slow.trip(9, "b", "a", 10, 500)
-        self.assertEqual((slow.held["a"], slow.freight), ([10, 4300], 0))
+        self.assertEqual((slow.held["a"], slow.freight), ([10, 4300, 1300], 0))
 
     def test_309_loss_and_recovery_stay_apart(self):
         ship, crates, each, paid, back = 80, 10, 30, 60, 4
