@@ -2,410 +2,192 @@ use ledger::chart::Element;
 use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use tally::split;
 use wire::R;
-use crate::back::{regain, returned, undo, units_of};
-use crate::books::{Books, Gone, Load, Pool, share};
-use crate::event::Event;
-use crate::forth::{self, Forth, Leg};
-use crate::making::unsure;
-use crate::money::{End, aim, amounts, due, ends, escrow, lower, pair, sum};
-use crate::plant::{berth, clear, install, known, parts, retire, same, weighed};
-use crate::price::{Part, Taker, rest};
-use crate::shape::{Goods, Hold, Line, Price};
-use crate::words::SHELLS;
-
-struct Trade {
-    ends: Vec<End>,
-    things: Vec<Handed>,
-    backs: Vec<Forth>,
-    loads: Vec<(Pool, Load, (u32, u32))>,
-    doubt: (u64, u64),
-}
-
-struct Handed {
-    taker: Taker,
-    item: Sym,
-    at: Dims,
-    income: u32,
-    gone: Option<Gone>,
-}
-
-impl Trade {
-    fn doubts(&mut self, blank: u64, units: u64) {
-        if blank as u128 * self.doubt.1 as u128 > self.doubt.0 as u128 * units as u128 { self.doubt = (blank, units); }
-    }
-
-    fn sent(&mut self, leg: Leg, taker: Taker, blank: u64, income: u32) {
-        if taker.units == 0 { return; }
-        self.doubts(blank, taker.units);
-        self.ends.push(End { cell: leg.pot, amount: leg.cost, basis: Basis::Allocated, gap: leg.gap });
-        self.things.push(Handed { taker, item: taker.item, at: leg.at, income, gone: None });
-    }
-}
+use crate::assets::{berth, install, strip};
+use crate::books::{Books, Load, Pool};
+use crate::event::{Event, Hold, Thing};
+use crate::money::{End, aim, balance, dues, ends, lower, pair, share, shares, sum, takers, till, total};
+use crate::words::CUSTODY;
 
 pub fn open(b: &mut Books, e: &Event) -> R<()> {
-    let opening = b.money("equity:opening", NOWHERE)?;
-    for line in &e.deed.balances {
-        let end = ends(b, std::slice::from_ref(line), None)?[0];
-        let class = b.j.class(end.cell);
-        if class.element == Element::Asset && !class.contra { b.step(end.amount, opening, end.cell, end.basis, NONE); }
-        else { b.step(end.amount, end.cell, opening, end.basis, NONE); }
+    let from = b.money("equity:opening", NOWHERE)?;
+    for end in ends(b, &e.deed.balances, None)? {
+        if b.j.element(end.cell) == Element::Asset { b.step(end.amount, from, end.cell, end.basis); } else { b.step(end.amount, end.cell, from, end.basis); }
     }
-    due(b, &e.deed.balances)?;
-    let bare = |g: &Goods| if g.price == Price::Unknown { g.units.unwrap_or(0) } else { 0 };
-    for g in &e.deed.goods {
-        let to = place(b, g, None)?;
-        arrive(b, &to, g, "in:opening", bare(g))?;
-        b.step(g.price.known(), opening, to.cost, b.basis, NONE);
-        b.board(&to, g.units.unwrap_or(0), g.price.known());
+    dues(b, e.deed.balances.iter())?;
+    for g in &e.deed.things {
+        let (pool, units) = (come(b, g, None)?, g.units.unwrap_or(0));
+        b.step(g.amount.unwrap_or(0), from, pool.cost, b.basis);
+        b.arrive(&pool, "in:opening", b.fill(g.own), units, if g.amount.is_none() { units } else { 0 })?;
     }
-    for p in &e.deed.plant {
-        let (to, g) = install(b, p, None)?;
-        arrive(b, &to, &g, "in:opening", bare(&g))?;
-        b.step(g.price.known(), opening, to.cost, b.basis, NONE);
-        b.step(p.wear, to.written, opening, b.basis, NONE);
-    }
-    for (line, amount) in e.deed.into.iter().zip(amounts(&e.deed.into, None)?) {
+    for (line, amount) in e.deed.into.iter().zip(share(&shares(&e.deed.into), None)?) {
         let cell = aim(b, line, NONE)?.0;
-        b.step(amount, opening, cell, b.basis, NONE);
+        b.step(amount, from, cell, b.basis);
+    }
+    Ok(())
+}
+
+pub fn come(b: &mut Books, g: &Thing, to: Option<Hold>) -> R<Pool> {
+    if g.asset { return install(b, g, to); }
+    b.shelf(b.held(g.own, to), g.item)
+}
+
+pub fn lift(b: &mut Books, g: &Thing, from: Option<Hold>) -> R<Vec<(Pool, Load)>> {
+    if g.asset { return strip(b, b.fill(g.own).lot); }
+    let hold = b.held(g.own, from);
+    let stores = b.lot(b.at.lot).is_some_and(|lot| lot.open && lot.shell < CUSTODY);
+    let vague = stores && from.is_none() && hold.lot.is_none() && g.own.place.is_none() && !b.inside(b.at.lot)?.is_empty();
+    require(!vague, "").map_err(|_| format!("Say in from whether the {} comes out of {}", b.text(g.item), b.text(b.at.lot)))?;
+    let pool = b.shelf(hold, g.item)?;
+    let load = b.take(&pool, g.units.unwrap_or(0))?;
+    Ok(vec![(pool, load)])
+}
+
+pub fn gain(b: &mut Books, e: &Event) -> R<()> {
+    let how = b.text(e.deed.word).to_string();
+    let source = format!("in:{}", if how == "contributed" { "given" } else { how.as_str() });
+    for g in &e.deed.things {
+        let (pool, units, at) = (come(b, g, e.deed.to)?, g.units.unwrap_or(0), b.fill(g.own));
+        let from = b.money("equity:contributed", at)?;
+        b.step(g.amount.unwrap_or(0), from, pool.cost, b.basis);
+        b.arrive(&pool, &source, at, units, if g.blank { units } else { 0 })?;
     }
     Ok(())
 }
 
 pub fn buy(b: &mut Books, e: &Event) -> R<()> {
     let d = &e.deed;
-    let mut lines: Vec<Taker> = d.goods.iter().map(Taker::goods).collect();
-    lines.extend(d.plant.iter().map(Taker::asset));
-    let extras: u64 = amounts(&d.charges, None)?.iter().sum();
-    let trade = give(b, e)?;
-    let swap = !trade.things.is_empty();
-    let given: u64 = trade.ends.iter().map(|end| end.amount).sum();
-    let free = |line: &Line| swap && line.price == Price::Silent && b.j.text(line.account).starts_with("revenue:");
-    let (gift, by): (Vec<Line>, Vec<Line>) = d.by.iter().cloned().partition(free);
-    let mut excess = 0;
-    let total = if !swap { d.total.or(bill(&by, &d.back, extras)) } else {
-        require(lines.iter().all(|g| g.price == Price::Silent) && d.total.is_none(), "What you give decides this cost. Leave the amount out")?;
-        let stated = |lines: &[Line]| if lines.is_empty() { Some(0) } else { sum(lines) };
-        let (more, less) = (stated(&by).and_then(|v| v.checked_add(given)), stated(&d.back).and_then(|v| v.checked_add(extras)));
-        let (more, less) = (more.ok_or_else(|| "Neither side says how much".to_string())?, less.ok_or_else(|| "Neither side says how much".to_string())?);
-        excess = less.saturating_sub(more);
-        Some(more.saturating_sub(less))
+    outside(b)?;
+    let extra: u64 = share(&shares(&d.charges), None)?.iter().sum();
+    let (mut from, mut doubt) = (Vec::new(), (0, 1));
+    for g in &d.give {
+        for (pool, load) in lift(b, g, None)? {
+            require(from.iter().all(|end: &End| end.cell != pool.cost), "").map_err(|_| format!("Name the {} you give once", b.text(pool.item)))?;
+            from.push(End { cell: pool.cost, amount: load.cost, basis: Basis::Allocated });
+            doubt = worst(doubt, load);
+            b.out(&pool, load, "out:sold", b.fill(g.own))?;
+        }
+    }
+    let (given, back) = (sum(&from), total(&d.back).unwrap_or(0) + extra);
+    let bill = match d.total.or(total(&d.by).or(if d.by.is_empty() && !d.give.is_empty() { Some(0) } else { None })) {
+        None => None,
+        Some(paid) => Some((given + paid).checked_sub(back).ok_or_else(|| "More comes back than was given. Tell it as a sale and a purchase".to_string())?),
     };
-    let parts = b.fair(&lines, rest(&lines, total, false)?, false)?;
-    let added = spread(b, &lines, &parts, extras)?;
-    let (mut to, mut fresh, homes) = (Vec::new(), Vec::new(), homes(b, e)?);
-    let costs: Vec<u32> = homes.iter().flat_map(|(pool, _)| [pool.cost, pool.units]).collect();
-    for line in &d.charges { b.keeps(line.own, &costs)?; }
-    for (i, (pool, g)) in homes.into_iter().enumerate() {
+    let prices = share(&takers(&d.things, &[], false), bill)?;
+    let extras = if extra == 0 { vec![0; prices.len()] } else {
+        require(!prices.is_empty(), "Charges need the goods they were paid for")?;
+        split(extra, &prices).map_or_else(|| share(&takers(&d.things, &[], true), Some(extra)), Ok)?
+    };
+    let (mut to, mut pools) = (Vec::new(), Vec::new());
+    for (g, (price, more)) in d.things.iter().zip(prices.iter().zip(&extras)) {
+        let pool = come(b, g, d.to)?;
+        to.push(End { cell: pool.cost, amount: *price, basis: b.basis });
+        to.push(End { cell: pool.cost, amount: *more, basis: if prices.len() > 1 { Basis::Allocated } else { b.basis } });
+        pools.push(pool);
+    }
+    to.extend(ends(b, &d.back, None)?);
+    let paid = sum(&to).saturating_sub(given);
+    if !d.by.is_empty() { from.extend(ends(b, &d.by, Some(paid))?); }
+    balance(b, from, to)?;
+    for (g, pool) in d.things.iter().zip(&pools) {
         let units = g.units.unwrap_or(0);
-        let (back, of) = returned(b, &pool, &g, g.price != Price::Unknown && trade.doubt.0 == 0)?;
-        let same = units_of(&back);
-        let part = |amount: u64| share(amount, units, same);
-        let both = part(parts[i].amount + added[i]);
-        let paid = share(both, parts[i].amount + added[i], parts[i].amount);
-        if same > 0 { to.extend(undo(b, &pool, b.fill(g.own), &back, both)?); }
-        if same == units { continue; }
-        to.extend(landed(b, pool.cost, parts[i].amount - paid, added[i] + paid - both, lines.len()));
-        b.board(&pool, units - same, parts[i].amount + added[i] - both);
-        let rest = Goods { units: Some(units - same), of, ..g };
-        let free = !swap && parts[i].amount == 0;
-        let blank = if free { units - same } else { unsure(&rest, parts[i].blank - part(parts[i].blank), trade.doubt) };
-        if blank == 0 { forth::remember(b, &pool, &rest, parts[i].amount + added[i] - both, None); }
-        fresh.push((pool, rest, blank));
+        b.arrive(pool, "in:bought", b.fill(g.own), units, bare(units, doubt))?;
     }
-    let back = ends(b, &d.back, None)?;
-    let paid = (parts.iter().map(|part| part.amount).sum::<u64>() + extras + back.iter().map(|end| end.amount).sum::<u64>()).saturating_sub(given + excess);
-    to.extend(back);
-    let mut from = trade.ends;
-    from.extend(brought(b, trade.things, &gift, excess)?);
-    from.extend(ends(b, &by, if by.is_empty() { None } else { Some(paid) })?);
-    pair(b, from, to)?;
-    for back in &trade.backs { forth::leaves(b, back)?; }
-    for (pool, load, to) in trade.loads { b.release(&pool, load, to); }
-    for (pool, g, blank) in &fresh { arrive(b, pool, g, "in:bought", *blank)?; }
     lower(b, "memo:committed", paid)?;
-    due(b, &d.by)?;
-    due(b, &d.back)
+    dues(b, d.by.iter().chain(&d.back))
 }
 
-fn homes(b: &mut Books, e: &Event) -> R<Vec<(Pool, Goods)>> {
-    let (mut ships, mut homes) = (Vec::new(), Vec::new());
-    for p in &e.deed.plant { ships.push(install(b, p, e.deed.to)?); }
-    for g in &e.deed.goods { homes.push((place(b, g, e.deed.to)?, g.clone())); }
-    homes.extend(ships);
-    Ok(homes)
+pub fn worst(doubt: (u64, u64), load: Load) -> (u64, u64) {
+    if load.blank as u128 * doubt.1 as u128 > doubt.0 as u128 * load.units as u128 { (load.blank, load.units) } else { doubt }
 }
 
-fn give(b: &mut Books, e: &Event) -> R<Trade> {
-    let mut trade = Trade { ends: Vec::new(), things: Vec::new(), backs: Vec::new(), loads: Vec::new(), doubt: (0, 1) };
-    for g in &e.deed.used {
-        let at = b.fill(g.own);
-        let pool = source(b, g, None)?;
-        let back = forth::goods(b, &pool, g.item, at, g.units.unwrap_or(0), false)?;
-        let gain = b.money("revenue:gain", at)?;
-        trade.sent(back.leg(0), Taker::part(g, back.sent.units, back.load.net()), back.load.blank, gain);
-        trade.backs.push(back);
-    }
-    for (i, g) in e.deed.used.iter().enumerate() {
-        let (at, pool, units) = (b.fill(g.own), trade.backs[i].pool, g.units.unwrap_or(0) - trade.backs[i].sent.units);
-        if units == 0 { continue; }
-        let load = b.take(&pool, units, at)?;
-        b.hold(&pool, load);
-        trade.doubts(load.blank, load.units);
-        let (cost, out) = (load.net(), b.exits(&pool, "out:sold", pool.near(at))?);
-        trade.loads.push((pool, load, out));
-        trade.ends.push(End { cell: pool.cost, amount: cost, basis: Basis::Allocated, gap: pool.gap });
-        let gone = Gone { plain: cost, ..Gone::goods(load, out, pool.cost) };
-        trade.things.push(Handed { taker: Taker::part(g, units, cost), item: g.item, at: b.port(at, pool.rests, pool.place), income: b.money("revenue:goods", at)?, gone: Some(gone) });
-    }
-    for p in &e.deed.traded {
-        let at = known(b, p)?;
-        let income = b.money("revenue:gain", at)?;
-        let mut things = parts(b, p.lot, "out:sold", at)?;
-        for all in &mut things {
-            let (rest, sent, leg) = forth::thing(b, p.lot, all, at, false)?;
-            trade.sent(leg, Taker::thing(all.item, sent.units, leg.cost), all.blank - rest.blank, income);
-            *all = rest;
-        }
-        for (thing, taker) in things.iter().zip(weighed(&things)).filter(|(thing, _)| thing.units > 0 || thing.net > 0) {
-            trade.doubts(thing.blank, thing.units);
-            trade.ends.push(End { cell: thing.pot, amount: thing.net, basis: Basis::Allocated, gap: NONE });
-            let gone = Gone { units: thing.units, blank: thing.blank, moved: 0, plain: thing.net, income: Vec::new(), expense: Vec::new(), out: thing.out, pot: thing.pot, lot: p.lot, test: None };
-            trade.things.push(Handed { taker, item: thing.item, at: b.port(at, NONE, NONE), income, gone: Some(gone) });
-        }
-        clear(b, p.lot, "out:sold", at)?;
-    }
-    Ok(trade)
-}
-
-fn brought(b: &mut Books, things: Vec<Handed>, gift: &[Line], excess: u64) -> R<Vec<End>> {
-    require(gift.len() < 2, "Say in one line what the rest of the money is")?;
-    if excess == 0 { return Ok(Vec::new()); }
-    let word = match gift.first() { None => None, Some(line) => Some(ends(b, std::slice::from_ref(line), Some(excess))?[0].cell) };
-    let takers: Vec<Taker> = things.iter().map(|thing| thing.taker).collect();
-    let parts = b.fair(&takers, excess, true)?;
-    let mut out = Vec::new();
-    for (thing, part) in things.into_iter().zip(parts) {
-        let cell = word.unwrap_or(thing.income);
-        out.push(End { cell, amount: part.amount, basis: b.basis, gap: NONE });
-        if let Some(gone) = thing.gone { b.leave(true, thing.item, thing.at, Gone { income: vec![(cell, part.amount)], ..gone }); }
-    }
-    Ok(out)
-}
-
-fn landed(b: &Books, cell: u32, price: u64, extra: u64, lines: usize) -> [End; 2] {
-    let shared = if lines > 1 { Basis::Allocated } else { b.basis };
-    [End { cell, amount: price, basis: b.basis, gap: NONE }, End { cell, amount: extra, basis: shared, gap: NONE }]
-}
-
-fn bill(by: &[Line], back: &[Line], extras: u64) -> Option<u64> {
-    let returned = if back.is_empty() { 0 } else { sum(back)? };
-    sum(by)?.checked_sub(returned)?.checked_sub(extras)
-}
-
-fn spread(b: &Books, lines: &[Taker], parts: &[Part], extra: u64) -> R<Vec<u64>> {
-    if extra == 0 { return Ok(vec![0; lines.len()]); }
-    require(!lines.is_empty(), "Charges need the goods they were paid for")?;
-    let paid: Vec<u64> = parts.iter().map(|part| part.amount).collect();
-    if let (true, Some(shares)) = (paid.iter().all(|amount| *amount > 0), split(extra, &paid)) { return Ok(shares); }
-    let open: Vec<Taker> = lines.iter().map(|line| line.silent()).collect();
-    Ok(b.fair(&open, extra, false)?.iter().map(|part| part.amount).collect())
-}
-
-pub fn gain(b: &mut Books, e: &Event) -> R<()> {
-    let how = b.j.text(e.deed.word).to_string();
-    if how == "recovered" { return recover(b, e); }
-    let source = format!("in:{}", if how == "contributed" { "given" } else { how.as_str() });
-    for (pool, g) in homes(b, e)? {
-        let at = b.fill(g.own);
-        let from = if how == "given" { b.folk.giver(&b.j, at.party) } else { "equity:contributed" };
-        let rest = if ["given", "contributed"].contains(&how.as_str()) { regain(b, &pool, from, &g)? } else { g };
-        if rest.units == Some(0) { continue; }
-        arrive(b, &pool, &rest, &source, unsure(&rest, 0, (0, 1)))?;
-        let (from, amount) = (b.money("equity:contributed", at)?, rest.price.known());
-        b.step(amount, from, pool.cost, b.basis, NONE);
-        b.board(&pool, rest.units.unwrap_or(0), amount);
-        forth::remember(b, &pool, &rest, amount, Some(from));
-    }
-    Ok(())
-}
-
-fn recover(b: &mut Books, e: &Event) -> R<()> {
-    for g in &e.deed.goods {
-        let to = place(b, g, e.deed.to)?;
-        let at = b.fill(g.own);
-        let from = b.money("revenue:recovery", at)?;
-        let (lost, units) = (b.deals(g.of, g.item), g.units.unwrap_or(0));
-        require(!lost.is_empty(), "").map_err(|_| format!("{} lost no {}", b.j.text(g.of), b.j.text(g.item)))?;
-        require(lost.iter().all(|deal| !deal.handed), "").map_err(|_| format!("{} sold or gave these goods. Use buy, or gain as given", b.j.text(g.of)))?;
-        let back = b.back(&lost, units);
-        let open = units_of(&back);
-        require(open == units, "").map_err(|_| format!("Only {open} of {} are left that {} lost", b.j.text(g.item), b.j.text(g.of)))?;
-        for (_, gone) in back {
-            b.step(gone.cost(), from, to.cost, Basis::Allocated, NONE);
-            b.again(&to, &gone);
-            b.land(&to, "in:salvaged", at, gone.units, gone.blank)?;
-            b.board(&to, gone.units, gone.cost());
-        }
-    }
-    Ok(())
-}
-
-pub fn arrive(b: &mut Books, to: &Pool, g: &Goods, source: &str, blank: u64) -> R<()> {
-    let units = g.units.unwrap_or(0);
-    if g.of.is_none() { return b.land(to, source, b.fill(g.own), units, blank); }
-    b.explains([g.of, NONE], false)?;
-    let at = b.j.cells[to.units as usize].at;
-    let found = b.cell(g.unit, "in:found", at)?;
-    let open = b.found(g.of, found);
-    require(open >= units, "").map_err(|_| format!("{} found only {open} here", b.j.text(g.of)))?;
-    let from = b.cell(g.unit, source, b.fill(g.own))?;
-    b.step(units, from, found, b.basis, g.of);
-    let empty = b.cell(g.blank, "in:found", at)?;
-    let from = b.cell(g.blank, source, b.fill(g.own))?;
-    b.step(blank, from, empty, b.basis, g.of);
-    b.step((units - blank).min(b.has(to.blank)), to.blank, empty, b.basis, g.of);
-    Ok(())
-}
+pub fn bare(units: u64, doubt: (u64, u64)) -> u64 { (units as u128 * doubt.0 as u128).div_ceil(doubt.1 as u128) as u64 }
 
 pub fn sell(b: &mut Books, e: &Event) -> R<()> {
     let d = &e.deed;
-    let mut asks: Vec<Taker> = d.goods.iter().map(Taker::goods).collect();
-    asks.extend(d.plant.iter().map(Taker::asset));
-    asks.extend(d.services.iter().map(Taker::line));
-    let prices: Vec<u64> = b.fair(&asks, rest(&asks, d.total.or(sum(&d.by)), false)?, true)?.iter().map(|part| part.amount).collect();
-    let gross: u64 = prices.iter().sum();
-    let shared = asks.len() > 1 && asks.iter().any(|a| a.price == Price::Silent);
-    let basis = if shared { Basis::Allocated } else { b.basis };
-    let (mut from, mut legs, mut backs) = (Vec::new(), Vec::new(), Vec::new());
-    let mut next = prices.iter().copied();
-    for g in &d.goods {
-        let (price, units, at) = (next.next().unwrap_or(0), g.units.unwrap_or(0), b.fill(g.own));
-        let pool = source(b, g, d.from)?;
-        let back = forth::goods(b, &pool, g.item, at, units, false)?;
-        let paid = share(price, units, back.sent.units);
-        legs.push(back.leg(paid));
-        from.push(End { cell: b.money("revenue:goods", at)?, amount: price - paid, basis, gap: NONE });
-        backs.push((back, units - back.sent.units, price - paid));
+    outside(b)?;
+    let parts = takers(&d.things, &d.services, false);
+    let prices = share(&parts, d.total.or(total(&d.by)))?;
+    let gross = prices.iter().sum();
+    let mut to = ends(b, &d.by, Some(gross))?;
+    let purse = to[0];
+    let shared = |amount: Option<u64>| if amount.is_none() && parts.len() > 1 { Basis::Allocated } else { b.basis };
+    let basis: Vec<Basis> = parts.iter().map(|part| shared(part.0)).collect();
+    for ((g, price), basis) in d.things.iter().zip(&prices).zip(&basis) {
+        if g.asset { part(b, g, *price, *basis, &mut to)?; } else {
+            let income = b.money("revenue:goods", b.fill(g.own))?;
+            pair(b, &mut vec![End { cell: income, amount: *price, basis: *basis }], &mut to)?;
+        }
     }
-    for p in &d.plant { from.extend(retire(b, p, next.next().unwrap_or(0), &mut legs)?); }
-    for (line, amount) in d.services.iter().zip(next) {
-        let account = b.j.text(line.account).to_string();
-        let cell = b.money(&account, b.fill(line.own))?;
-        b.keeps(line.own, &[cell])?;
-        from.push(End { cell, amount, basis, gap: NONE });
+    for (line, (price, basis)) in d.services.iter().zip(prices.iter().zip(&basis).skip(d.things.len())) {
+        let (account, at) = (b.text(line.account).to_string(), b.fill(line.own));
+        let cell = b.money(&account, at)?;
+        pair(b, &mut vec![End { cell, amount: *price, basis: *basis }], &mut to)?;
     }
-    let (mut to, mut charged) = (ends(b, &d.by, Some(gross))?, amounts(&d.charges, None)?);
-    forth::net(b, &d.charges, &mut charged, gross, &mut legs, &mut to[0])?;
-    let first = to[0];
-    for leg in &legs { from.extend(forth::even(b, leg)?); }
-    pair(b, from, to)?;
-    for (line, amount) in d.charges.iter().zip(charged) {
+    for (line, amount) in d.charges.iter().zip(share(&shares(&d.charges), None)?) {
         let cell = aim(b, line, NONE)?.0;
-        pair(b, vec![End { amount, ..first }], vec![End { cell, amount, basis: b.basis, gap: NONE }])?;
+        b.step(amount, purse.cell, cell, b.basis);
     }
-    b.drop();
-    for (back, _, _) in &backs { forth::leaves(b, back)?; }
-    for (g, (back, units, price)) in d.goods.iter().zip(backs).filter(|(_, (_, units, _))| *units > 0) {
-        let (pool, at) = (back.pool, b.fill(g.own));
-        let load = b.take(&pool, units, at)?;
-        let (income, expense) = (b.money("revenue:goods", at)?, b.money("expense:goods", at)?);
-        let out = b.spend(&pool, load, expense, "out:sold", pool.near(at))?;
-        let gone = Gone { income: vec![(income, price)], expense: vec![(expense, load.net())], ..Gone::goods(load, out, pool.cost) };
-        b.leave(true, g.item, b.port(at, pool.rests, pool.place), gone);
+    for g in d.things.iter().filter(|g| !g.asset) {
+        let (at, cost) = (b.fill(g.own), b.money("expense:goods", b.fill(g.own))?);
+        for (pool, load) in lift(b, g, d.from)? { b.leave(&pool, load, cost, "out:sold", at)?; }
     }
     lower(b, "memo:promised", gross)?;
-    due(b, &d.by)
+    dues(b, d.by.iter())
+}
+
+fn part(b: &mut Books, g: &Thing, price: u64, basis: Basis, to: &mut Vec<End>) -> R<()> {
+    let (mut from, at) = (Vec::new(), b.fill(g.own));
+    let at = Dims { item: b.lot(at.lot).map(|lot| lot.at.item).unwrap_or(NONE), ..at };
+    for (pool, load) in lift(b, g, None)? {
+        from.push(End { cell: pool.cost, amount: load.cost, basis: Basis::Allocated });
+        b.out(&pool, load, "out:sold", at)?;
+    }
+    let (cost, gain, loss) = (sum(&from), b.money("revenue:gain", at)?, b.money("expense:impairment:disposal", at)?);
+    from.push(End { cell: gain, amount: price.saturating_sub(cost), basis });
+    pair(b, &mut from, &mut vec![End { cell: loss, amount: cost.saturating_sub(price), basis }])?;
+    pair(b, &mut from, to)
+}
+
+fn outside(b: &Books) -> R<()> {
+    require(!b.group.contains(&b.at.party), "").map_err(|_| format!("{} belongs to {}. Tell it as a move", b.text(b.at.party), b.j.entity))
 }
 
 pub fn shift(b: &mut Books, e: &Event) -> R<()> {
     let d = &e.deed;
-    for g in &d.goods { carry(b, g, d.from, d.to)?; }
-    for p in &d.plant {
-        same(b, p.lot, p.goods.own)?;
-        berth(b, p.lot, d.to.map(|h| h.place).unwrap_or(b.at.place))?;
+    for g in &d.things {
+        if g.asset {
+            let place = d.to.map(|to| to.place).unwrap_or(b.at.place);
+            require(!place.is_none(), "").map_err(|_| format!("Say in to where {} goes", b.text(g.own.lot)))?;
+            berth(b, b.fill(g.own).lot, place)?;
+        } else {
+            for side in [b.held(g.own, d.from), d.to.unwrap_or(Hold { place: b.at.place, lot: NONE })] { if !b.guest(side) { b.shelf(side, g.item)?; } }
+            carry(b, g, d.from, d.to)?;
+        }
     }
     for line in &d.cash {
-        let from = till(b, Some(line), d.from)?;
-        let to = till(b, None, line.onward.or(d.to))?;
+        let (from, to) = (till(b, line.own, d.from)?, till(b, NOWHERE, d.to)?);
         require(from != to, "A move needs two different holdings")?;
-        pay(b, from, to, line.price.known())?;
+        b.step(line.amount.unwrap_or(0), from, to, b.basis);
     }
     Ok(())
 }
 
-pub fn pay(b: &mut Books, from: u32, to: u32, amount: u64) -> R<()> {
-    let basis = b.basis;
-    pair(b, vec![End { cell: from, amount, basis, gap: NONE }], vec![End { cell: to, amount, basis, gap: NONE }])
-}
-
-pub fn till(b: &mut Books, line: Option<&Line>, hold: Option<Hold>) -> R<u32> {
-    let own = match line { Some(l) if !l.own.place.is_none() || !l.own.lot.is_none() => Some(Hold { place: l.own.place, lot: l.own.lot }), _ => None };
-    let hold = own.or(hold).unwrap_or(Hold { place: b.at.place, lot: NONE });
-    require(!hold.lot.is_none() || !hold.place.is_none(), "Cash needs a place")?;
-    let (account, at) = if hold.lot.is_none() { ("asset:cash", Dims { place: hold.place, ..NOWHERE }) } else { ("asset:restricted", escrow(b, hold.lot)?) };
-    let cell = b.money(account, at)?;
-    b.keeps(Dims { place: hold.place, lot: hold.lot, ..NOWHERE }, &[cell])?;
-    Ok(cell)
-}
-
-pub fn carry(b: &mut Books, g: &Goods, from: Option<Hold>, to: Option<Hold>) -> R<()> {
-    let (out, into) = (held(b, g, from), to.unwrap_or(Hold { place: b.at.place, lot: NONE }));
-    if b.guest(out) || b.guest(into) { return entrust(b, g, out, into); }
-    let pool = source(b, g, from)?;
-    let sink = b.pool(into, g.item, g.unit, g.blank)?;
-    bring(b, g, &pool, &sink, 0).map(|_| ())
-}
-
-pub fn bring(b: &mut Books, g: &Goods, from: &Pool, to: &Pool, fare: u64) -> R<u64> {
-    require(from.units != to.units, "A move needs two different holdings")?;
-    let load = b.lift(from, g.units.unwrap_or(0))?;
-    let [own, paid] = b.travel(from, to, load, fare);
-    if own > 0 {
-        let cost = freight(b, g, to)?;
-        b.shed(own, from, cost);
+pub fn carry(b: &mut Books, g: &Thing, from: Option<Hold>, to: Option<Hold>) -> R<()> {
+    let (from, to, units) = (b.held(g.own, from), to.unwrap_or(Hold { place: b.at.place, lot: NONE }), g.units.unwrap_or(0));
+    if b.guest(from) || b.guest(to) {
+        if b.guest(from) { entrust(b, g, from.lot, false)?; }
+        if b.guest(to) { entrust(b, g, to.lot, true)?; }
+        return Ok(());
     }
-    b.carry(from, to, Load { cost: load.cost - own, moved: load.moved - own, ..load });
-    Ok(paid)
+    let (from, to) = (b.pool(from, g.item)?, b.pool(to, g.item)?);
+    b.carry(&from, &to, units)
 }
 
-pub fn freight(b: &mut Books, g: &Goods, to: &Pool) -> R<u32> { b.money("expense:freight", to.near(b.fill(g.own))) }
-
-fn entrust(b: &mut Books, g: &Goods, out: Hold, into: Hold) -> R<()> {
-    require(g.of.is_none(), "Goods of others explain no gap")?;
-    let units = g.units.unwrap_or(0);
-    for (hold, leaving) in [(out, true), (into, false)] {
-        if !b.guest(hold) { continue; }
-        let at = b.shelf(hold)?.1;
-        let mine = b.cell(g.unit, "held:custody", at)?;
-        let owner = b.cell(g.unit, "custody:owner", at)?;
-        require(!leaving || b.has(mine) >= units, "Nobody entrusted that many")?;
-        let (from, to) = if leaving { (mine, owner) } else { (owner, mine) };
-        b.step(units, from, to, b.basis, NONE);
-    }
+pub fn entrust(b: &mut Books, g: &Thing, id: Sym, comes: bool) -> R<()> {
+    let (lot, unit, units) = (b.live(id)?, b.units(g.item).0, g.units.unwrap_or(0));
+    let at = Dims { lot: id, ..lot.at };
+    let (owner, here) = (b.cell(unit, "custody:owner", at)?, b.cell(unit, "held:custody", at)?);
+    require(comes || b.has(here) >= units, "").map_err(|_| format!("{} holds {} {} of others, not {units}", b.text(id), b.has(here), b.text(g.item)))?;
+    if comes { b.step(units, owner, here, b.basis); } else { b.step(units, here, owner, b.basis); }
     Ok(())
 }
-
-pub fn held(b: &Books, g: &Goods, from: Option<Hold>) -> Hold {
-    let other = from.unwrap_or(Hold { place: b.at.place, lot: NONE });
-    match g.hold {
-        None => other,
-        Some(own) => if own.place.is_none() && b.lot(own.lot).is_none() {
-            Hold { place: if other.place.is_none() { b.at.place } else { other.place }, lot: own.lot }
-        } else { own },
-    }
-}
-
-pub fn place(b: &mut Books, g: &Goods, to: Option<Hold>) -> R<Pool> {
-    let hold = held(b, g, to);
-    require(!b.guest(hold), "Goods of others cannot become your own")?;
-    b.pool(hold, g.item, g.unit, g.blank)
-}
-
-pub fn source(b: &mut Books, g: &Goods, from: Option<Hold>) -> R<Pool> {
-    let vague = from.is_none() && g.hold.is_none() && g.of.is_none() && matches!(b.lot(b.at.lot), Some(lot) if SHELLS[lot.shell].stores);
-    require(!vague, "").map_err(|_| format!("Say in from whether the {} comes out of {}", b.j.text(g.item), b.j.text(b.at.lot)))?;
-    let hold = held(b, g, from);
-    require(!b.guest(hold), "Goods of others are not yours to use")?;
-    if g.of.is_none() { b.pool(hold, g.item, g.unit, g.blank) } else { b.missing(g.of, hold, g) }
-}
-

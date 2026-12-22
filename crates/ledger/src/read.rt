@@ -197,13 +197,14 @@ pub fn links(j: &Journal) -> R<()> {
         }
         for m in &entry.moves {
             if m.clears.is_none() { continue; }
-            let (root, side) = legs::root(j, m.clears)?;
-            let open = j.text(j.cells[if side { m.from } else { m.to } as usize].account) == "equity:unidentified";
-            require(open, "").map_err(|_| fail("A clearing move returns to the unidentified amount"))?;
-            require(before(root.0.effective, entry.effective) && before(root.0.admitted, entry.admitted) && root.0.id != entry.id, "")
+            let ((old, root), outward) = legs::root(j, m.clears)?;
+            let (opened, back) = if outward { (root.to, m.from) } else { (root.from, m.to) };
+            let same = j.class(opened).code == j.class(back).code && j.cells[opened as usize].unit == j.cells[back as usize].unit;
+            require(same, "").map_err(|_| fail("A clearing move goes back to what its root opened"))?;
+            require(before(old.effective, entry.effective) && before(old.admitted, entry.admitted) && old.id != entry.id, "")
                 .map_err(|_| fail("Clearing precedes the original"))?;
             let used = cleared.get(&m.clears).copied().unwrap_or(0) + m.amount;
-            require(used <= root.1, "").map_err(|_| fail("Cleared more than was open"))?;
+            require(used <= root.amount, "").map_err(|_| fail("Cleared more than was open"))?;
             cleared.insert(m.clears, used);
         }
     }
