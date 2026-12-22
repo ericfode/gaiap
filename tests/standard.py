@@ -887,10 +887,11 @@ class Examples(Text):
     def test_108_the_one_who_counted(self):
         made, crates, cost = 20, 5, 40
         keepers = {"wallet:pilot-2": "pilot-2", "hold:ship-7": "pilot-3"}
-        actor = lambda kind, wrote, place: keepers.get(place) if kind in ("count", "write-down") else wrote or keepers.get(place)
-        told = [("count", "pilot-1", "aurora"), ("count", "pilot-1", "wallet:pilot-2"), ("write-down", "pilot-1", "aurora"), ("use", "pilot-1", "aurora"), ("use", None, "hold:ship-7"), ("use", None, "aurora")]
-        self.assertEqual([actor(*entry) for entry in told], [None, "pilot-2", None, "pilot-1", "pilot-3", None])
-        self.has("108", "Who counts something, or writes down its value, did not do it. The actor of such an entry is the pilot whose own place it is, or nobody.",
+        actor = lambda kind, wrote, place: keepers.get(place) if kind in ("count", "write-down", "give-up") else wrote or keepers.get(place)
+        told = [("count", "pilot-1", "aurora"), ("count", "pilot-1", "wallet:pilot-2"), ("write-down", "pilot-1", "aurora"), ("give-up", "pilot-1", "aurora"),
+                ("use", "pilot-1", "aurora"), ("use", None, "hold:ship-7"), ("use", None, "aurora")]
+        self.assertEqual([actor(*entry) for entry in told], [None, "pilot-2", None, None, "pilot-1", "pilot-3", None])
+        self.has("108", "Who counts something, writes down its value or gives up looking for it is not the one who lost it. The actor of such an entry is the pilot whose own place it is, or nobody.",
                  f"pilot-1 runs a shop that made {made} cr, and counts the store. {crates} crates are missing. They cost {cost} cr and were there when the books began. "
                  f"The loss stands under no pilot and no purpose. Put down to the one who counted, it would turn the shop into {made} − {cost} = {up(made - cost)} cr, and soon nobody would count.")
 
@@ -2542,12 +2543,16 @@ class Examples(Text):
                  f"Now ten plates cost {sold} × {old * 10 + cheap} ÷ {old + more} = {exact(shown)} cr, and the shop sells ten for {price} cr: {price} − {exact(shown)} = +{exact(price * 100 - shown)} cr. "
                  f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown.")
         self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes ([317] (6)). "
-                 "Work both out again, without the entry if at its worst it did not happen, and with it from the start of the period if its time is missing. "
+                 "Work both out again: without the entry if at its worst it did not happen, and with it from the start if its time is missing. "
+                 "The start is that of the time judged: for an order its beginning, not that of the period ([607] (8)). "
                  "The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.")
         cheap, dear = [("in", 10, 1000), ("out", 10, 0)], ("in", 10, 10000)
         costs = [cost(steps)[0] for steps in (cheap, [cheap[0], dear, cheap[1]])]
         self.has("805", f"The shop holds 10 plates that cost 10 cr, and sells ten for {price} cr: {price} − {costs[0] // 100} = {up(price - costs[0] // 100)} cr. An undated receipt says that 10 more came for 100 cr. "
-                 f"It is in no total ([202] (4)). If they were there at the start, ten plates cost 10 × 110 ÷ 20 = {costs[1] // 100} cr, and {price} − {costs[1] // 100} = {up(price - costs[1] // 100)} cr. The verdict is unknown again.")
+                 f"It is in no total ([202] (4)). If they were there at the start, ten plates cost 10 × 110 ÷ 20 = {costs[1] // 100} cr, and {price} − {costs[1] // 100} = {up(price - costs[1] // 100)} cr. The verdict is unknown again. "
+                 "An order that sells five of them last week and five this week gets the same two answers, in the report of this week and in one over both weeks.")
+        halves, late = [("out", 5, 0)] * 2, [("in", 10, 1000), ("out", 5, 0), dear, ("out", 5, 0)]
+        self.assertEqual([sum(cost(steps)) for steps in ([cheap[0], *halves], [cheap[0], dear, *halves], late)], [*costs, 500 + 3500])
         dear, brings = [("in", 10, 10000), ("out", 10, 0), ("in", 10, 1000), ("out", 10, 0)], 3000
         self.assertEqual([brings - cost(dear)[-1], brings - cost(dear[:1] + dear[2:])[-1]], [2000, -2500])
 

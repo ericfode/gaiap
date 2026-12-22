@@ -445,7 +445,7 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 2. Show what is missing as missing. Never spread it over the known purposes. Only a loss takes its purpose from the thing that is lost ([607] (5)).
 3. Every report says which share of its costs has a purpose and which share of its sales has a known party.
 4. For each pilot, the hours by activity sum to the time they were inside. Hours nobody recorded are shown as not recorded. They are not idle time.
-5. Who counts something, or writes down its value, did not do it. The actor of such an entry is the pilot whose own place it is, or nobody.
+5. Who counts something, writes down its value or gives up looking for it is not the one who lost it. The actor of such an entry is the pilot whose own place it is, or nobody.
 
 | One pilot, ten days | Means | Hours |
 |---|---|---:|
@@ -2285,7 +2285,7 @@ flowchart TD
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
-8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes ([317] (6)). Work both out again, without the entry if at its worst it did not happen, and with it from the start of the period if its time is missing. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
+8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes ([317] (6)). Work both out again: without the entry if at its worst it did not happen, and with it from the start if its time is missing. The start is that of the time judged: for an order its beginning, not that of the period ([607] (8)). The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
 
 ```mermaid
@@ -2365,7 +2365,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 
 > **Example, a purchase that nobody can show.** The shop holds 10 plates that cost 100 cr. Somebody books 90 more for 9 cr, without a record. Now ten plates cost 10 × 109 ÷ 100 = 10.90 cr, and the shop sells ten for 50 cr: 50 − 10.90 = +39.10 cr. At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`.
 
-> **Example, a purchase without a time.** The shop holds 10 plates that cost 10 cr, and sells ten for 50 cr: 50 − 10 = +40 cr. An undated receipt says that 10 more came for 100 cr. It is in no total ([202] (4)). If they were there at the start, ten plates cost 10 × 110 ÷ 20 = 55 cr, and 50 − 55 = −5 cr. The verdict is `unknown` again.
+> **Example, a purchase without a time.** The shop holds 10 plates that cost 10 cr, and sells ten for 50 cr: 50 − 10 = +40 cr. An undated receipt says that 10 more came for 100 cr. It is in no total ([202] (4)). If they were there at the start, ten plates cost 10 × 110 ÷ 20 = 55 cr, and 50 − 55 = −5 cr. The verdict is `unknown` again. An order that sells five of them last week and five this week gets the same two answers, in the report of this week and in one over both weeks.
 
 > **Example, a sale that nobody can show.** A shop buys 10 plates for 80 cr and books their sale for 200 cr, without a record. The books show 200 − 80 = +120 cr. At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is `unknown`.
 

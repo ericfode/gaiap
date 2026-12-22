@@ -1657,19 +1657,21 @@ class Reports(Books):
         self.settles("E13", found[2], ("unknown", [-5, 20], [-5, 20]))
 
     def test_108_the_one_who_counted(self):
-        self.says(108, "Who counts something, or writes down its value, did not do it. The actor of such an entry is the pilot whose own place it is, or nobody.")
+        self.says(108, "Who counts something, writes down its value or gives up looking for it is not the one who lost it. The actor of such an entry is the pilot whose own place it is, or nobody.")
         who, crates, found = {"actor": "pilot-1"}, goods("crate", 10, 80, place="aurora"), []
         tell = lambda told: {**told, "at": {**told["at"], **who}}
         off = event("w", "impair", 5 * DAY, {"cause": "price", "goods": [goods("crate", 10, 40)]}, place="aurora")
         extra = event("m", "gap", 5 * DAY, {"how": "found", "cash": [{"place": "treasury", "amount": str(cr(31))}]})
-        for cashed, *told in ((20, shelf(crate=5, water=0)), (20, off, shelf(crate=10, water=0)), (51, extra, shelf(crate=10, water=0))):
+        hole = event("h", "gap", 2 * DAY, {"how": "missing", "goods": [goods("crate", 5)]}, place="aurora")
+        given_up = event("u", "lose", 5 * DAY, {"cause": "shrinkage", "goods": [goods("crate", 5, of="h")]}, place="aurora")
+        for cashed, *told in ((20, shelf(crate=5, water=0)), (20, off, shelf(crate=10, water=0)), (51, extra, shelf(crate=10, water=0)), (20, hole, given_up, shelf(crate=5, water=0))):
             for sign in (lambda row: row, tell):
                 self.close(begins(1000, crates), buy("b", 2 * HOUR, "water", 10, 40, purpose="shop", **who), sell("s", 3 * HOUR, "water", 10, 60, purpose="shop", **who), *map(sign, told),
                            count("c", 7 * DAY, 1000 + cashed), purposes=[purpose("shop", "standing", "earn")])
                 found.append((self.both_ways("shop"), [int(pilot["cost"]) for pilot in self.flows["pilots"]]))
         plain = (("pays", [20, 20], [20, 20]), [cr(40)])
-        self.assertEqual(found[::2], [plain] * 3)
-        self.settles("E14", found[1::2], [plain] * 3)
+        self.assertEqual(found[::2], [plain] * 4)
+        self.settles("E14", found[1::2], [plain] * 4)
 
     def test_607_a_patron_alone(self):
         self.says(607, "If no guest pays anything, the patron alone does not make it pay: the shop is `quiet`, or `costs` once it has used something.")
@@ -1842,7 +1844,7 @@ class Reports(Books):
         undated = {**buy("b", DAY, "plate", 10, 100, purpose="order-1"), "effectiveMs": None}
         self.close(begins(1000, goods("plate", 10, 10, place="aurora")), undated, sell("s", 3 * DAY, "plate", 10, 50, purpose="shop"), count("c", 7 * DAY, 950), shelf(plate=10), purposes=works)
         found.append(self.both_ways("shop"))
-        self.says(805, "Work both out again, without the entry if at its worst it did not happen, and with it from the start of the period if its time is missing.")
+        self.says(805, "Work both out again: without the entry if at its worst it did not happen, and with it from the start if its time is missing.")
         told = buy("b", DAY, "plate", 10, 10, purpose="order-1")
         again = {**buy("b2", DAY + 60_000, "plate", 10, 10, purpose="order-1"), "evidence": told["evidence"]}
         self.close(begins(1000, plates), told, again, sell("s", 2 * DAY, "plate", 10, 50, purpose="shop"), count("c", 7 * DAY, 1030), shelf(plate=20), purposes=works)
@@ -1854,8 +1856,28 @@ class Reports(Books):
             self.close(begins(1000), first, gone, back, count("c", 7 * DAY, cashed), shelf(water=15), purposes=works)
             found.append(self.both_ways("shop"))
         self.assertEqual(found.pop(0), ("pays", [39, 39], [39, 39]))
+        found += [closing for closing, _ in self.two_weeks_of_an_order()]
         self.settles("E10", found, [("unknown", [-50, 39], [-50, 39]), ("unknown", [-25, 20], [-25, 20]), ("unknown", [-5, 40], [-5, 40]), ("unknown", [-5, 10], [-5, 10]),
-                                    ("unknown", [-5, 30], [-5, 30]), ("costs", [-25, -20], [-25, -20])])
+                                    ("unknown", [-5, 30], [-5, 30]), ("costs", [-25, -20], [-25, -20]), [-5, 40], [-5, 40]])
+
+    def two_weeks_of_an_order(self):
+        week, works, found = 7 * DAY, [purpose("order-1", "order", "earn"), purpose("mine", "standing", "make", plate=10)], []
+        undated = {**buy("b", 8 * DAY, "plate", 10, 100, purpose="mine"), "effectiveMs": None}
+        sales = [sell(f"s{day}", day * DAY, "plate", 5, 25, purpose="order-1") for day in (3, 10)]
+        for start in (week, 0):
+            self.close(begins(1000, goods("plate", 10, 10, place="aurora")), *sales, undated, count("c", 2 * week, 950), shelf(2 * week, plate=10), purposes=works,
+                       period={"fromMs": str(start), "toMs": str(2 * week), "knownByMs": str(2 * week + DAY)})
+            row = next(row for row in self.flows["purposes"] if row["id"] == "order-1")
+            judged = (row["toDate"] or row)["range"]
+            found.append((self.both_ways("order-1")[2], (row["verdict"], [int(judged[end]) // 100 for end in ("low", "high")])))
+        return found
+
+    def test_805_no_time_in_an_order_of_two_weeks(self):
+        self.says(805, "The start is that of the time judged: for an order its beginning, not that of the period ([607] (8)).",
+                  "An order that sells five of them last week and five this week gets the same two answers, in the report of this week and in one over both weeks.")
+        last, both = [flows for _, flows in self.two_weeks_of_an_order()]
+        self.assertEqual(both, ("unknown", [-5, 40]))
+        self.settles("E18", last, both)
 
     def test_805_nobody_counted_anything(self):
         self.says(805, "A thing can be lost only once: together its open items take at most its carrying amount.")
