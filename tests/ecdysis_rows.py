@@ -126,8 +126,8 @@ class World:
             for account, amount in zip(words[2::2], words[3::2]):
                 self.tables["postings"].append(self.leg(self.at["at"], self.group, words[1], account, int(amount)))
         else:
-            root = words[5][1:] if len(words) > 5 else None
-            self.post(self.at["at"], self.group, words[0], words[1], words[2], words[4], root=root)
+            basis, words = ("cash_realized", words) if first.isdigit() else (first, words[1:])
+            self.post(self.at["at"], self.group, words[0], words[1], words[2], words[4], basis, words[5][1:] if len(words) > 5 else None)
 
     def post(self, at, group, amount, name, source, target, basis="cash_realized", root=None):
         for account, sign in ((source, -1), (target, 1)):

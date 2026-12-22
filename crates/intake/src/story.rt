@@ -105,8 +105,9 @@ impl<'a> Story<'a> {
             cr, fuel, treasury, now: Now { id: NONE, at: 0, seen: 0, place: NONE, purpose: NONE, actor: NONE }, proof: Vec::new(), flows: Vec::new(),
             told: Told::silent(), kind: NONE, named: NONE, deals: Vec::new(), held: BTreeMap::new(), ahead: BTreeMap::new(), tax: BTreeMap::new(),
             lots: BTreeMap::new(), guests: BTreeMap::new(), asked: BTreeMap::new(), jobs: BTreeMap::new(), delivered: BTreeMap::new(), ships: Ships::new(),
-            trips: Trips::new(), market: Market::new(), recipes: BTreeMap::new(), berths: BTreeMap::new(), hourly: BTreeMap::new(), units: BTreeSet::new(), bases: BTreeSet::new(), systems: BTreeMap::new(), questions: BTreeMap::new(), places: BTreeSet::new(), counted: BTreeSet::new(), parties: BTreeSet::new(), purposes: BTreeSet::new(),
-            touched: BTreeMap::new(), slots: BTreeMap::new(), low: BTreeMap::new(), gaps: Vec::new(), admitted: 0, closing: BTreeMap::new(),
+            trips: Trips::new(), market: Market::new(), recipes: BTreeMap::new(), berths: BTreeMap::new(), hourly: BTreeMap::new(), units: BTreeSet::new(),
+            bases: BTreeSet::new(), systems: BTreeMap::new(), questions: BTreeMap::new(), places: BTreeSet::new(), counted: BTreeSet::new(), parties: BTreeSet::new(),
+            purposes: BTreeSet::new(), touched: BTreeMap::new(), slots: BTreeMap::new(), gaps: Vec::new(), admitted: 0, closing: BTreeMap::new(), low: BTreeMap::new(),
         }
     }
 
@@ -275,12 +276,6 @@ impl<'a> Story<'a> {
             (self.now, self.proof) = (now, proof);
             let Some(kind) = self.lots.get(&lot).map(|lot| lot.kind) else { continue };
             if matches!(kind, "plant" | "run" | "prepaid") || self.jobs.contains_key(&lot) { continue; }
-            let pool = self.taxed(lot);
-            if kind == "bid" && pool > 0 && self.has(lot, self.cr) <= pool {
-                self.tax.remove(&lot);
-                let by = J::Arr(self.lines(&[Flow::went(self.cr, pool, Spot { kind: Kind::Bid, name: lot }, "")], false).1);
-                self.put("tax", "spend", NONE, NONE, vec![("by", by), ("into", J::Arr(vec![obj(vec![("as", s("fee:market"))])]))]);
-            }
             if self.inside(lot).is_empty() { self.end(lot, Vec::new()); }
         }
     }
@@ -288,7 +283,14 @@ impl<'a> Story<'a> {
     pub fn rest(&mut self) {
         for flow in pick(&mut self.flows, |flow| matches!(flow.own().kind, Kind::Advance | Kind::Payable | Kind::Plant | Kind::Fitted)) { self.ask(HANDLED, flow.own().name, flow.unit, flow.amount); }
         let found = pick(&mut self.flows, |flow| flow.comes());
-        let missing = pick(&mut self.flows, |flow| flow.goes());
+        let mut missing = pick(&mut self.flows, |flow| flow.goes());
+        let mut back = Vec::new();
+        for flow in missing.iter_mut().filter(|flow| !flow.from.kind.lot().is_empty()) {
+            let home = self.home(flow.from, flow.unit == self.cr);
+            back.push(Flow { to: home, ..*flow });
+            flow.from = home;
+        }
+        self.enter(back, NONE);
         let (now, proof) = (self.now, self.proof.clone());
         let found = self.answered(found);
         let missing = self.unanswered(missing);
