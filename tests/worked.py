@@ -1291,6 +1291,23 @@ class Reports(Books):
         self.assertEqual([found.pop(("kestrel", 60)), found.pop(("pilot-5", 100))], [("pays", [20, 20], [20, 20]), ("costs", [-20, -20], [-20, -20])])
         self.settles("E21", [*found.values()], [("unknown", [-20, 20], [-20, 20])] * 2)
 
+    def cheap_water(self, *rows, cashed, ask, left=0):
+        week = [begins(1000), earn("g", 4 * DAY, 20, party="kestrel", purpose="shop"), buy("f", DAY, "water", 10, 10, party="pilot-5", purpose="shop")]
+        self.close(*week, *rows, count("c", 7 * DAY, 1010 + cashed), *([] if left is None else [shelf(water=left)]),
+                   purposes=[purpose("shop", "standing", "earn")], quotes=[quote("water", "ask", ask, 50, DAY)] if ask else [])
+        return self.both_ways("shop")
+
+    def test_607_a_friend_s_goods_are_gone(self):
+        self.says(607, "| Goods that a related party sold or brought in below the independent price, whether sold, used or lost | The independent ask when they came | The cost has no limit |")
+        sale = lambda **at: sell("s", 3 * DAY, "water", 10, 50, **at)
+        for word in ("supplies", "waste"):
+            self.assertEqual(self.cheap_water(use("u", 3 * DAY, "water", 10, word, purpose="shop"), cashed=0, ask=10)[1], [-80, 10])
+        self.assertEqual(self.cheap_water(cashed=0, ask=0)[1], [None, 20])
+        self.assertEqual(self.cheap_water(sale(), cashed=50, ask=10), ("unknown", [-30, 60], [-30, 60]))
+        found = [self.cheap_water(use("u", 3 * DAY, "water", 10, "waste"), cashed=0, ask=10), self.cheap_water(cashed=0, ask=10), self.cheap_water(sale(), cashed=50, ask=0),
+                 self.cheap_water({**sale(purpose="shop"), "effectiveMs": None}, cashed=0, ask=10, left=10), self.cheap_water(cashed=0, ask=10, left=None)]
+        self.settles("E24", [*found[:4], found[4][2]], [("unknown", [-80, 10], [-80, 10]), ("unknown", [-80, 20], [-80, 20]), ("unknown", [None, 60], [None, 60]), ("unknown", [-30, 60], [-30, 60]), [-80, 20]])
+
     def judged(self, *rows, cashed, names=("order-1",), kind="order"):
         self.close(begins(1000), *rows, count("c", 7 * DAY, 1000 + cashed), purposes=[purpose("watch", "standing", "defend", days=7), *(purpose(name, kind, "earn") for name in names)])
         return [self.both_ways(name) for name in names]
@@ -1926,7 +1943,10 @@ class Reports(Books):
 
     def test_805_a_purchase_in_two_halves(self):
         self.says(805, "That is less than 39.10, so the first round leaves both out, and 50 − 100 = −50 cr.", "Whoever adds up what each half changes gets 39.10 − 2 × 8.10 = +22.90 cr, and calls it certain.")
-        self.settles("E22", self.two_halves()[:2], ("unknown", [-50, 39]))
+        favor, sale = buy("f", DAY, "water", 10, 10, party="pilot-5", purpose="shop"), sell("s", 3 * DAY, "water", 10, 50, purpose="shop")
+        halves = self.two_halves()[:2]
+        self.close(begins(1000), favor, {**sale, "evidence": []}, count("c", 7 * DAY, 1040), shelf(water=0), purposes=[purpose("shop", "standing", "earn")], quotes=[quote("water", "ask", 6, 50, DAY)])
+        self.settles("E22", [halves, self.both_ways("shop")[:2]], [("unknown", [-50, 39]), ("unknown", [-10, 40])])
 
     def two_weeks_of_an_order(self):
         week, works, found = 7 * DAY, [purpose("order-1", "order", "earn"), purpose("mine", "standing", "make", plate=10)], []

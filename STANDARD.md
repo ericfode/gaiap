@@ -2008,7 +2008,7 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 |---|---|---|
 | Unpriced goods | The independent ask of what came in without a price ([805]) | The cost has no limit |
 | A sale to a related or unknown party above the independent price ([403]) | The independent bid | The sale brings nothing |
-| Goods that a related party sold or brought in below the independent price | The independent ask when they came | The cost has no limit |
+| Goods that a related party sold or brought in below the independent price, whether sold, used or lost | The independent ask when they came | The cost has no limit |
 | A gain on what a related or unknown party sold back to the group ([317] (6)) | What that party had paid | There is no gain |
 | Losses of its own goods and lots that stand under another purpose (5) | These losses too | The cost has no limit |
 
