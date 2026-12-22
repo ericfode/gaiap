@@ -1860,9 +1860,29 @@ flowchart LR
 | `settled` | Gave back what was owed | Debts paid or worked off | Goods of others, given back |
 | `unexplained` | Nobody knows | Unexplained amounts, shrinkage | Missing |
 
-3. Follow a mixed pool in proportion. When goods or costs of several origins lie in one pool, every withdrawal takes its share of each origin, in the order in which they came in ([103.2](#1032--rounding)). What goes back where it came from takes its own origin first. Hours and tokens travel beside the cost in the same way, into what their job or trip gave. If they name only a purpose that is to `make`, `move` or `build`, they go into all that it made, built or brought to another place in the period, by cost, or by units where nothing has a cost. All others stay with their purpose.
+3. Follow a mixed pool in proportion. When goods or costs of several origins lie in one pool, every withdrawal takes its share of each origin, in the order in which they came in ([103.2](#1032--rounding)). What goes back where it came from takes its own origin first. Hours and tokens travel beside the cost, as this table says.
+
+| Hours and tokens that name | Go into |
+|---|---|
+| A job or a trip | What it gave, in the same shares as its cost |
+| Only a purpose that is to `make`, `move` or `build` | All that it made, built or brought to another place in the period, by cost, or by units where nothing has a cost |
+| Any other purpose | Nothing. They stay with it |
+
 4. Free cash is one pool. Never say that a certain sale paid for a certain purchase.
-5. Give each cost to the purpose that used it ([108]). A purpose that feeds another passes its cost on with its goods. If it sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed. What ends as `lost` or `wasted` and names no purpose belongs to the purpose that it came from: goods to those that bought or made them, by origin (3), a lot to the one that began or bought it. So does what comes back for it ([309]). If the entry names another purpose, the loss stands there, and sentence 10 tests the one that it came from. Shared costs are shared only by a published rule ([1004]). The rest stays "no purpose".
+5. Every amount belongs to one purpose, or to none. This table says to which.
+
+| What happened | It belongs to |
+|---|---|
+| A purpose used something | That purpose ([108]) |
+| Goods of one purpose went into the work of another | The other one, and their cost goes with them |
+| Something ended as `lost` or `wasted`, and the entry names no purpose | The purpose that it came from: goods to those that bought or made them, by origin (3), a lot to the one that began or bought it |
+| Something ended as `lost` or `wasted`, and the entry names another purpose | That one. Sentence 10 tests the one that it came from |
+| Something came back for a loss ([309]) | The same purpose as the loss |
+| Several purposes share a cost | Each has its part, by a published rule ([1004]) |
+| Anything else that names no purpose | None. It stands under "no purpose" |
+
+If a purpose sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed.
+
 6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, used and lost, tokens ([103]), what is still open, what was lost, and the verdict.
 
 ```mermaid

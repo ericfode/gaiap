@@ -2090,9 +2090,9 @@ class Examples(Text):
                  f"A week later the order sells the crates for {sold} cr. That looks like {sold} − {brings} = {up(sold - brings)} cr. The {off} cr came from the order too. "
                  f"With them it is {sold} − {brings} − {off} = {up(sold - bought)} cr, and the verdict is costs. If the entry names the watch, the {off} cr stand there. "
                  f"The {up(sold - brings)} cr of the order are \"at most\", and its verdict is unknown.")
-        self.has("607", "If the entry names another purpose, the loss stands there, and sentence 10 tests the one that it came from.")
+        self.row("607", "Something ended as lost or wasted, and the entry names another purpose", "That one. Sentence 10 tests the one that it came from")
         self.row("607", "Losses of its own goods and lots that stand under another purpose (5)", "These losses too", "The cost has no limit")
-        self.has("607", "What ends as lost or wasted and names no purpose belongs to the purpose that it came from: goods to those that bought or made them, by origin (3), a lot to the one that began or bought it.")
+        self.row("607", "Something ended as lost or wasted, and the entry names no purpose", "The purpose that it came from: goods to those that bought or made them, by origin (3), a lot to the one that began or bought it")
         self.has("108", "Never spread it over the known purposes. Only a loss takes its purpose from the thing that is lost ([607] (5)).")
         self.row("805", "Unexplained payment, missing goods, or less counted than booked", "It was a cost of this period, and of the purpose that the goods came from ([607] (5))", "It comes back")
         draw = random.Random(607)
