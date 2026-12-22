@@ -136,7 +136,7 @@ impl Pairing<'_> {
             "by" => self.names.text(leg.pilot.or(self.fact.pilot)).to_string(),
             "base_id" => {
                 let said = self.told.named(&["base_id"]);
-                if said.is_empty() { self.names.text(leg.base.or(self.fact.place)).to_string() } else { said }
+                if said.is_empty() { self.names.text(leg.base.or(self.fact.base)).to_string() } else { said }
             }
             "commission_id" => self.told.commission(),
             _ => self.told.named(&[hole]),
@@ -176,7 +176,7 @@ impl Pairing<'_> {
     }
 
     fn purse(&mut self, unit: Sym, treasury: bool) -> Spot {
-        let (pilot, base) = (self.names.text(self.fact.pilot).to_string(), self.names.text(self.fact.place).to_string());
+        let (pilot, base) = (self.names.text(self.fact.pilot).to_string(), self.names.text(self.fact.base).to_string());
         let (kind, name) = match (self.names.text(unit) == "cr", pilot.is_empty() || treasury) {
             (true, true) => (Kind::Cash, "treasury".to_string()),
             (true, false) => (Kind::Cash, format!("wallet:{pilot}")),

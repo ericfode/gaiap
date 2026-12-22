@@ -166,6 +166,8 @@ class World:
                 first = name.startswith("rollup") and since == START
                 last = {tuple(row[key] for key in ONE[name]): row for row in (reversed(out[name]) if first else out[name])}
                 out[name] = [last[key] for key in sorted(last)]
+        out["events"].sort(key=lambda row: (row["at_ms"], row["event_id"]))
+        out["postings"].sort(key=lambda row: (row["at_ms"], row["group_id"], row["unit"], row["line_no"]))
         out["balances"] = [{"account_id": key[0], "unit": key[1], "basis": key[2], "before_scaled": sum_[0], "within_scaled": sum_[1]} for key, sum_ in sorted(sums.items())]
         out["export"] = [{"format": "gaiap-ecdysis/1", "from_ms": since, "until_ms": until, "snapshot_ms": until, "treasury_seen_ms": self.treasury}]
         out["end"] = [{name: len(out[name]) for name in ("postings", "events")}]

@@ -4,9 +4,7 @@ use wire::{R, Sheet};
 use crate::read::{Rows, moment, whole, word};
 
 pub struct Leg {
-    pub group: Sym,
     pub again: bool,
-    pub line: i64,
     pub account: Sym,
     pub unit: Sym,
     pub amount: i128,
@@ -28,7 +26,6 @@ pub struct Fact {
     pub pilot: Sym,
     pub order: Sym,
     pub base: Sym,
-    pub place: Sym,
     pub class: Sym,
     pub line: Option<usize>,
     pub legs: Vec<Leg>,
@@ -36,7 +33,7 @@ pub struct Fact {
 
 pub struct Facts {
     pub all: Vec<Fact>,
-    pub number: BTreeMap<Sym, usize>,
+    number: BTreeMap<Sym, usize>,
     pub bases: BTreeSet<Sym>,
     pub systems: BTreeMap<Sym, Sym>,
 }
@@ -61,37 +58,26 @@ impl Facts {
             let row = sheet.read(line)?;
             let id = names.intern(word(row, "event_id"));
             let own = facts.open(names, id, id, moment(row, "at_ms"));
-            let place = ["base_id", "poi_id", "system_id"].iter().map(|key| word(row, key)).find(|name| !name.is_empty()).unwrap_or("");
             let fact = &mut facts.all[own];
             fact.line = Some(at);
             fact.kind = names.intern(word(row, "kind"));
             fact.pilot = names.intern(word(row, "pilot_id"));
             fact.order = names.intern(word(row, "order_id"));
             fact.base = names.intern(word(row, "base_id"));
-            fact.place = names.intern(place);
             fact.class = names.intern(word(row, "ship_class"));
             let (base, system) = (fact.base, names.intern(word(row, "system_id")));
-            if !base.is_none() { facts.bases.insert(base); }
-            if !base.is_none() && !system.is_none() { facts.systems.insert(base, system); }
+            facts.bases.insert(base);
+            if !system.is_none() { facts.systems.insert(base, system); }
         }
         let mut settled = Vec::new();
         for (at, line) in rows.all("postings").iter().enumerate() {
             let row = sheet.read(line)?;
             if word(row, "group_id").starts_with(SETTLED) { settled.push((at, seq(word(row, "group_id")))); } else { facts.post(row, names, NONE); }
         }
-        let wanted: BTreeSet<i64> = settled.iter().map(|one| one.1).collect();
-        let mut homes = BTreeMap::new();
-        for fact in facts.all.iter().filter(|_| !wanted.is_empty()) {
-            for leg in &fact.legs { if wanted.contains(&leg.number) { homes.insert(leg.number, fact.id); } }
-        }
+        let homes: BTreeMap<i64, Sym> = if settled.is_empty() { BTreeMap::new() } else { facts.all.iter().flat_map(|fact| fact.legs.iter().map(|leg| (leg.number, fact.id))).collect() };
         for (at, number) in settled { facts.post(sheet.read(rows.line("postings", at))?, names, homes.get(&number).copied().unwrap_or(NONE)); }
         facts.before(names);
-        let all = &mut facts.all;
-        all.sort_by_key(|fact| (fact.at, fact.seq, fact.id));
-        for (at, fact) in all.iter_mut().enumerate() {
-            facts.number.insert(fact.id, at);
-            fact.legs.sort_by_key(|leg| (leg.again, leg.group, leg.unit, leg.line));
-        }
+        facts.all.sort_by_key(|fact| (fact.at, fact.seq, fact.id));
         Ok(facts)
     }
 
@@ -107,18 +93,16 @@ impl Facts {
         let own = self.open(names, id, witness, moment(row, "at_ms"));
         let root = word(row, "suspense_root_id");
         let leg = Leg {
-            group: names.intern(group), again: tail.starts_with('v'), line: moment(row, "line_no"),
-            account: names.intern(word(row, "account_id")), unit: names.intern(word(row, "unit")), amount: whole(row, "delta_scaled"),
+            again: tail.starts_with('v'), account: names.intern(word(row, "account_id")), unit: names.intern(word(row, "unit")), amount: whole(row, "delta_scaled"),
             order: names.intern(word(row, "order_id")), base: names.intern(word(row, "base_id")), pilot: names.intern(word(row, "pilot_id")),
             root: root.rfind(':').map(|at| seq(&root[..at])).unwrap_or(0), number: moment(row, "posting_id"),
             job: job.split_once(':').map(|parts| names.intern(&format!("job:{}", parts.1))).unwrap_or(NONE),
         };
-        if !leg.base.is_none() { self.bases.insert(leg.base); }
+        self.bases.insert(leg.base);
         let fact = &mut self.all[own];
         if tail.starts_with("postgres:") { fact.also = names.intern(tail); }
         fact.order = fact.order.or(leg.order);
         fact.base = fact.base.or(leg.base);
-        fact.place = fact.place.or(leg.base);
         fact.pilot = fact.pilot.or(leg.pilot);
         fact.legs.push(leg);
     }
@@ -133,7 +117,7 @@ impl Facts {
     fn open(&mut self, names: &Names, id: Sym, witness: Sym, at: i64) -> usize {
         if let Some(own) = self.number.get(&id) { return *own; }
         self.all.push(Fact {
-            id, seq: seq(names.text(id)), at, witness, also: NONE, kind: NONE, pilot: NONE, order: NONE, base: NONE, place: NONE, class: NONE,
+            id, seq: seq(names.text(id)), at, witness, also: NONE, kind: NONE, pilot: NONE, order: NONE, base: NONE, class: NONE,
             line: None, legs: Vec::new(),
         });
         self.number.insert(id, self.all.len() - 1);
