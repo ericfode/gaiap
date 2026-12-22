@@ -1098,6 +1098,7 @@ Nothing is guessed. The message names the line or the event. If one mistake make
 | A second due date for one debt | `bill-1 falls due at 900. Give this part a lot of its own, or change the date with amend` |
 | Something else than a fee, a tax or freight as a charge of a purchase | `Only fees, taxes and freight join the cost of what you buy. Tell the rest as spend` |
 | Some assets or costs with a weight and some without | `Lines without an amount need weights` |
+| Goods without a place or a lot | `Goods need a place` |
 | Goods in a lot that nobody began | `job-1 has not begun` |
 | A lot that ends with cost inside | `job-1 has collected cost. Say in into where it goes` |
 | A sale to an own pilot | `pilot-1 belongs to the same books. Move goods instead of trading them` |
