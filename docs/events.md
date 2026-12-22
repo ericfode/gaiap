@@ -338,6 +338,8 @@ A place, a hold, a wallet and a lot are all places to be.
 | The price that one member pays another | *till* | *till* | |
 | Goods missed before (`of` the gap), their cost | `equity:unidentified` | `asset:stock` | |
 | Those goods | `out:missing` | *state* | |
+| Goods of others come `to` their lot | `custody:owner` | `held:custody` | |
+| Goods of others leave it | `held:custody` | `custody:owner` | |
 
 A price inside the own books is no income. It stays in the same entry as the goods, so that you can look it up ([317](../STANDARD.md)):
 
@@ -508,11 +510,11 @@ Vega gives a berth instead of 20 cr of the loan.
 
 A loss needs `evidence`, such as the private log ([309](../STANDARD.md)).
 
-| Somebody says it was lost, and no record shows it | Until a record comes |
+| No record shows what somebody calls a loss | Write |
 |---|---|
-| Own goods, a ship or money | It is [missing](../examples/book/cases/309-robbed.ndjson): write a [`gap`](#gap). Later the `lose` names it with `of`, a ship with its `lot` |
-| Goods of others | They stay owed to their owner. Write nothing |
-| Nobody will ever show it | `"cause":"shrinkage"`, a cost of the day on which you give up. It needs no record |
+| At first | A [`gap`](#gap): it is [missing](../examples/book/cases/309-robbed.ndjson) |
+| Then the log turns up | The `lose`, with `of` on the goods, or with the `lot` of the ship |
+| It never does | `lose` with `"cause":"shrinkage"`, on the day on which you give up |
 
 An insurance payment is a `collect` from `recovery`. It never makes the loss smaller. If the goods come back after it, the payment is a debt again: `apply` from `payable` to `recovery`.
 
@@ -875,7 +877,7 @@ The 8 cr of `count-1` were a guest who paid at the bar. The event has the time o
 | Who says what it was | The open line |
 |---|---|
 | A record, named in `evidence` | Closes, as far as the event goes |
-| Somebody, without a record or with `"basis":"asserted"` | Stays open. The event is [refused](#what-is-refused), also if it uses a ship that is missing. A word does not clear a line ([203](../STANDARD.md)) |
+| Somebody, without a record | [Stays open](#what-only-a-record-can-show), and the event is refused |
 | Somebody without a record, about something from before the `count` | The count is compared again, and its correction names no receipt. What was said stays open until a record comes ([805](../STANDARD.md)) |
 | Nobody ever will | Becomes a cost with `shrinkage`. That needs no record |
 
@@ -887,6 +889,23 @@ The 8 cr of `count-1` were a guest who paid at the bar. The event has the time o
 | A sale, a gift or a loss whose goods come back | The day they come back |
 
 What an event does not explain stays open and keeps its age. If several gaps fit alike, name the oldest ([203](../STANDARD.md)).
+
+## What only a record can show
+
+An event without `evidence`, or with `"basis":"asserted"`, is somebody's word. Most of them are booked all the same: the entry is `asserted`, and a report judges with it and without it ([805](../STANDARD.md)). These are refused, because the standard says what the books show until a record comes:
+
+| Somebody says | Until a record comes | So write | Rule |
+|---|---|---|---|
+| What explains an open line, or that a missing ship is back | The line stays open | Nothing | [203](../STANDARD.md) |
+| Goods, a ship or money were lost | They are missing | [`gap`](#gap) | [309](../STANDARD.md) |
+| Goods on the way have arrived | They are on the way, with their age | Nothing | [308](../STANDARD.md) |
+| What an order, a contract or a job held is free again | It is still set aside. What you `reserve` for yourself is free whenever you say so | Nothing | [1005](../STANDARD.md) |
+| Less is `committed`, `promised` or `exposed`, or a `contract` is over | It stays on the list. What a job still costs is an estimate and may change | Nothing | [1005](../STANDARD.md) |
+| Goods in your hands belong to others | You found them | `gap`, `found` | [102](../STANDARD.md) |
+| Goods of others went back, or were lost | You owe them to their owner | Nothing | [1005](../STANDARD.md) |
+| What an owner paid for what they bring | Nobody knows what it cost | `null` for the amount | [101](../STANDARD.md) |
+| A right lasts, and nobody can end it | Its price is a cost | [`spend`](#spend) | [313](../STANDARD.md) |
+| Finished work was for another purpose | It keeps the first one | Nothing | [1001](../STANDARD.md) |
 
 ## Late, wrong and doubtful
 
@@ -972,7 +991,8 @@ Nothing is guessed. The message names the line or the event. If one mistake make
 | An explanation without a record | `Only a record explains count-1. Name a receipt in evidence` |
 | A missing ship, used without a record | `ship-1 is missing since count-1. Only a record brings it back. Name a receipt in evidence` |
 | A loss without a record | `Only a record shows a loss. Write a gap, or name a receipt in evidence` |
-| A loss of goods of others without a record | `Goods of others stay owed until a record shows their loss. Name a receipt in evidence` |
+| An arrival without a record | `Only a record shows that goods have arrived. Name a receipt in evidence` |
+| Something else that [only a record can show](#what-only-a-record-can-show) | `Only a record ends a duty. Name a receipt in evidence` |
 | Something `observed` or `agreed` without a record | `Without a record this is only asserted` |
 | An event booked into the past of `--prior` | `The prior journal covers 5 but tells another story at x` |
 | A name that makes an account longer than 192 characters | `revenue:service:… is too long for the name of an account` |

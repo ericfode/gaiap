@@ -2206,6 +2206,7 @@ class Unknown(Case):
     def test_only_a_record_shows_a_loss(self):
         at = {"place": "aurora"}
         rows = [START, event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "plant": [{"lot": "ship-1", "item": "hauler", "amount": "9000"}], "by": [CASH]}, at),
+                event("g", "gain", 1, {"how": "given", "goods": [goods("sand", 4, None)]}, {**at, "party": "vega"}),
                 event("c", "begin", 1, {"as": "custody", "goods": [goods("glass", 6)]}, {"lot": "crate-1", **at, "party": "vega"})]
         total = lambda entries, unit, account: sum(value for key, value in balances(entries).items() if key.startswith(unit) and f" {account}" in key)
         free = lambda **rest: {"moves": [{"unit": "cr", "amount": "90", "from": {"account": "asset:cash", "place": "treasury"}, "to": {"account": "expense:loss:raid"}, **rest}]}
@@ -2214,6 +2215,7 @@ class Unknown(Case):
         ore, ship, money = [goods("ore", 4)], [goods("hauler", 1, lot="ship-1")], [{"place": "treasury", "amount": "90"}]
         for name, kind, data, own, cost, gap in (
                 ("goods", "lose", {"cause": "raid", "goods": ore}, at, 400, {"goods": ore}),
+                ("goods without a price", "lose", {"cause": "raid", "goods": [goods("sand", 2)]}, at, 0, None),
                 ("a ship", "lose", {"cause": "raid", "plant": [{"lot": "ship-1"}]}, {}, 9000, {"goods": ship}),
                 ("money", "lose", {"cause": "theft", "cash": money}, {}, 90, {"cash": money}),
                 ("goods, in another way", "use", {"goods": ore, "into": [{"as": "loss:raid"}]}, at, 400, {"goods": ore}),
@@ -2232,9 +2234,84 @@ class Unknown(Case):
         for cause in ("raid", "shrinkage"):
             theirs = {"cause": cause, "goods": [goods("glass", 2, lot="crate-1")]}
             for said, proof in ((None, False), ("asserted", True)):
-                self.refuse(told("lose", theirs, at, said, evidence=proof), "x: Goods of others stay owed until a record shows their loss. Name a receipt in evidence")
+                self.refuse(told("lose", theirs, at, said, evidence=proof), "x: Goods of others stay owed until a record shows what became of them. Name a receipt in evidence")
             entries = self.book(told("lose", theirs, at))
             self.assertEqual([total(entries, "item:glass", account) for account in ("held:custody", "custody:owner", "out:lost")], [4, -4, 0])
+
+    def test_what_only_a_record_can_show(self):
+        at, away, friend = {"place": "aurora"}, {"place": "borealis"}, {"place": "aurora", "party": "pilot-5"}
+        own = event("own", "open", 0, {"goods": [goods("ore", 10, 1000)]}, at)
+        begin = lambda shell, name, **data: event(f"b-{name}", "begin", 1, {"as": shell, **data}, {"lot": name, **at, "party": "vega"})
+        ore, some = {"goods": [goods("ore", 6)], "from": at}, {"cash": [{"place": "treasury", "amount": "500"}]}
+        till = lambda lot, units, to: {"cash": [{"lot": lot, "to": to, "amount": str(units)}]}
+        parcel, trip = begin("parcel", "crate-1", **ore), begin("run", "trip-1", **ore)
+        bid, ask, job, glass = begin("bid", "bid-1", **some), begin("ask", "ask-1", **ore), begin("job", "job-1", **ore), begin("custody", "theirs-1", goods=[goods("glass", 6)])
+        deal, cover = begin("contract", "deal-1", committed="900", promised="400", goods=ore["goods"], **{"from": at}), begin("claim", "claim-1", claimed="900", exposed="300")
+        loan = event("l", "collect", 1, {"from": [{"as": "borrowed", "lot": "loan-1", "amount": "2000"}], "to": [{"as": "cash", "place": "treasury"}]}, {"party": "vega"})
+        ship = event("s", "open", 0, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "8000"}]}, at)
+        bound = event("p", "amend", 1, {"pledged": ["ship-1"]}, {"lot": "loan-1"})
+        free = lambda account, to, amount: {"moves": [{"unit": "cr", "amount": str(amount), "from": {"account": account, "lot": "bid-1"}, "to": {"account": to, "place": "treasury"}}]}
+        paid, theirs, back, right, come, held, duty = (f"x: {why}Name a receipt in evidence" if why.endswith(". ") else f"x: {why}name a receipt in evidence" for why in (
+            "Only a record shows what an owner paid for this. Write null, or ", "Only a record shows that goods belong to others. Write a gap, or ",
+            "Goods of others stay owed until a record shows what became of them. ", "Only a record shows that a right lasts. Spend its price, or ", "Only a record shows that goods have arrived. ",
+            "Only a record releases what an order, a contract or a job holds. ", "Only a record ends a duty. "))
+
+        def sums(old, new, cells):
+            then, now = ({cell: sum(amount for key, amount in balances(self.book(rows)).items() if set(cell.split()) <= set(key.split())) for cell in cells} for rows in (old, new))
+            self.assertEqual([cell for cell in cells if then[cell] == now[cell]], [])
+            return now
+
+        for name, before, kind, data, where, why, wanted in (
+                ("goods an owner brings", [], "gain", {"how": "contributed", "goods": [goods("gas", 4, 300)]}, friend, paid, {"cr equity:contributed pilot-5": -300, "cr asset:stock aurora gas": 300}),
+                ("a ship an owner brings", [], "gain", {"how": "contributed", "plant": [{"lot": "ship-9", "item": "scout", "amount": "700"}]}, friend, paid,
+                 {"cr equity:contributed pilot-5": -700, "cr asset:plant aurora scout ship-9": 700}),
+                ("goods of others", [], "begin", {"as": "custody", "goods": [goods("glass", 6)]}, {"lot": "theirs-1", "party": "vega", **at}, theirs, {"item:glass held:custody theirs-1": 6}),
+                ("more goods of others", [glass], "move", {"goods": [goods("glass", 2)], "to": {"lot": "theirs-1"}}, {}, theirs, {"item:glass held:custody theirs-1": 8}),
+                ("all of them go back", [glass], "close", {}, {"lot": "theirs-1"}, back, {"item:glass held:custody theirs-1": 0}),
+                ("some of them go back", [glass], "move", {"goods": [goods("glass", 2, lot="theirs-1")]}, at, back, {"item:glass held:custody theirs-1": 4}),
+                ("a right", [], "begin", {"as": "right", "life": {"in": "days", "units": "30"}, **some}, {"lot": "berth-1", "party": "vega", **at}, right, {"cr asset:right berth-1": 500}),
+                ("a parcel comes to its end", [parcel], "close", {"to": away}, {"lot": "crate-1"}, come, {"item:ore held:free borealis": 6}),
+                ("a parcel lands", [parcel], "yield", {"how": "landed", "goods": [goods("ore", 2)], "to": away, "left": "9"}, {"lot": "crate-1"}, come, {"item:ore held:free borealis": 2, "item:ore held:away crate-1": 4}),
+                ("a trip lands", [trip], "yield", {"how": "landed", "goods": [goods("ore", 6)], "to": away, "final": True}, {"lot": "trip-1"}, come, {"item:ore held:free borealis": 6}),
+                ("goods leave a trip", [trip], "move", {"goods": [goods("ore", 2)], "from": {"lot": "trip-1"}, "to": away}, {}, come, {"item:ore held:free borealis": 2}),
+                ("goods come from a trip into a job", [trip, begin("job", "job-2")], "move", {"goods": [goods("ore", 2)], "from": {"lot": "trip-1"}, "to": {"lot": "job-2"}}, {}, come,
+                 {"item:ore held:reserved job-2": 2}),
+                ("an order ends", [bid], "close", {"cash": [{"place": "treasury"}]}, {"lot": "bid-1"}, held, {"cr asset:cash treasury": 100000}),
+                ("an order gets smaller", [bid], "move", till("bid-1", 200, {"place": "treasury"}), {}, held, {"cr asset:cash treasury": 99700, "cr asset:restricted bid-1": 300}),
+                ("an order pays for another one", [bid, begin("bid", "bid-2")], "move", till("bid-1", 200, {"lot": "bid-2"}), {}, held, {"cr asset:restricted bid-1": 300, "cr asset:restricted bid-2": 200}),
+                ("an order ends in a free move", [bid], "post", free("asset:restricted", "asset:cash", 500), at, held, {"cr asset:cash treasury": 100000}),
+                ("an offer ends", [ask], "close", {"to": at}, {"lot": "ask-1"}, held, {"item:ore held:free aurora": 10}),
+                ("a job is called off", [job], "close", {"to": at}, {"lot": "job-1"}, held, {"item:ore held:free aurora": 10}),
+                ("goods for a job go on a trip", [job], "begin", {"as": "run", "goods": [goods("ore", 6)], "from": {"lot": "job-1"}}, {"lot": "trip-2", **at}, held, {"item:ore held:transit trip-2": 6}),
+                ("a contract ends", [begin("contract", "deal-2")], "close", {}, {"lot": "deal-2"}, duty, {"count memo:open:contract deal-2": 0}),
+                ("a contract with goods ends", [deal], "close", {"to": at}, {"lot": "deal-1"}, held, {"item:ore held:free aurora": 10, "cr memo:committed deal-1": 0}),
+                ("less is due", [deal], "amend", {"committed": "300"}, {"lot": "deal-1"}, duty, {"cr memo:committed deal-1": 300}),
+                ("less is promised", [deal], "amend", {"promised": "100"}, {"lot": "deal-1"}, duty, {"cr memo:promised deal-1": 100}),
+                ("less is at stake", [cover], "amend", {"exposed": "100"}, {"lot": "claim-1"}, duty, {"cr memo:exposed claim-1": 100}),
+                ("a pledge ends", [ship, loan, bound], "amend", {"pledged": []}, {"lot": "loan-1"}, duty, {"count memo:exposed:pledge:loan-1 ship-1": 0})):
+            with self.subTest(says=name):
+                told = lambda said=None, **rest: [START, own, *before, event("x", kind, 5, {**data, **({"basis": said} if said else {})}, where, **rest)]
+                self.refuse(told(evidence=False), why)
+                self.refuse(told("asserted"), why)
+                self.assertEqual(sums([START, own, *before], told(), wanted), wanted)
+        said = free("asset:restricted", "asset:cash", 500)
+        said["moves"][0]["basis"] = "asserted"
+        self.refuse([START, own, bid, event("x", "post", 5, said, at)], held)
+        kept = begin("reserve", "kept-1", **ore, **some)
+        for name, before, kind, data, where, wanted in (
+                ("what an owner brings, at no price", [], "gain", {"how": "contributed", "goods": [goods("gas", 4, None)]}, friend, {"unpriced:gas held:free aurora": 4}),
+                ("goods that may belong to others", [], "gap", {"how": "found", "goods": [goods("glass", 6)]}, at, {"item:glass held:free aurora": 6, "unpriced:glass held:free aurora": 6}),
+                ("the price of a right", [], "spend", {"by": [{**CASH, "amount": "500"}], "into": [{"as": "fee"}]}, at, {"cr asset:cash treasury": 99500, "cr expense:fee aurora": 500}),
+                ("what is kept for a purpose", [kept], "close", {"to": at, "cash": [{"place": "treasury"}]}, {"lot": "kept-1"}, {"cr asset:cash treasury": 100000, "item:ore held:free aurora": 10}),
+                ("a trip goes on with what it carries", [trip, begin("run", "trip-3")], "move", {"goods": [goods("ore", 6)], "from": {"lot": "trip-1"}, "to": {"lot": "trip-3"}}, {}, {"item:ore held:transit trip-3": 6}),
+                ("a job may cost less", [begin("job", "job-3", committed="900")], "amend", {"committed": "300"}, {"lot": "job-3"}, {"cr memo:committed job-3": 300}),
+                ("a job may cost more", [begin("job", "job-3", committed="900")], "amend", {"committed": "1300"}, {"lot": "job-3"}, {"cr memo:committed job-3": 1300}),
+                ("more is due", [deal], "amend", {"committed": "1300"}, {"lot": "deal-1"}, {"cr memo:committed deal-1": 1300}),
+                ("others owe less", [cover], "amend", {"claimed": "300"}, {"lot": "claim-1"}, {"cr memo:claimed claim-1": 300}),
+                ("goods come back that were sold", [event("w", "sell", 2, {"goods": [goods("ore", 4, 500)], "by": [CASH]}, friend)], "buy", {"goods": [goods("ore", 4, 500)], "by": [CASH]}, friend,
+                 {"cr asset:cash treasury": 100000, "item:ore held:free aurora": 10})):
+            with self.subTest(word_is_enough=name):
+                self.assertEqual(sums([START, own, *before], [START, own, *before, event("x", kind, 5, data, where, evidence=False)], wanted), wanted)
 
     def test_a_line_that_was_given_up_too_early_is_explained_after_all(self):
         at, till = {"place": "aurora"}, {"as": "gap", "of": "down", "place": "treasury"}
@@ -2972,6 +3049,9 @@ class Refused(Case):
                 ("both in one moment", "place", raid("z", 5, 9), home(5)),
                 ("both in one moment, and in one pool", "entity", raid("z", 5, 9), home(5)),
                 ("a parcel ends in the moment in which it is robbed", "place", sent, event("a", "close", 5, {}, inside), raid("z", 5, 9, inside)),
+                ("a parcel ends well in the moment in which it is robbed", "place", sent, event("a", "close", 5, {"to": at}, inside), raid("z", 5, 9, inside)),
+                ("a ship is looked for in the moment in which it is robbed", "place", event("s", "open", 0, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "8000"}]}, at),
+                 event("a", "count", 5, {"goods": [goods("hauler", 2, lot="ship-1")]}, at), raid("z", 5, 9)),
                 ("two that have nothing to do with each other", "place", raid("z", 5, 5), raid("a", 5, 9)),
                 ("the same, and the older one came late", "place", raid("z", 2, 9), raid("a", 5, 5))):
             with self.subTest(case=name):
@@ -5047,8 +5127,7 @@ class Random(Case):
     def shown(self, rows, **rules):
         asked = 0
         while (done := self.run_book(rows, **rules)).returncode:
-            bare = re.fullmatch(r"GAIAP: (\S+): (?:Only a record explains \S+|\S+ is missing since \S+ Only a record brings it back|Goods of others stay owed until a record shows their loss|"
-                                r"Only a record shows a loss\. Write a gap, or name a receipt in evidence)(?:\. Name a receipt in evidence)?\n", done.stderr)
+            bare = re.fullmatch(r"GAIAP: (\S+): .*[Nn]ame a receipt in evidence\n", done.stderr)
             self.assertTrue(bare, done.stderr)
             self.assertEqual([row["evidence"] for row in rows if row["id"] == bare[1]], [[]])
             rows, asked = [{**row, "evidence": [f"receipt-{bare[1]}"]} if row["id"] == bare[1] else row for row in rows], asked + 1

@@ -14,6 +14,7 @@ mod money;
 mod order;
 mod plant;
 mod price;
+mod proof;
 mod shape;
 mod trade;
 mod trail;

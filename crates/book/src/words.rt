@@ -66,7 +66,10 @@ pub static SHELLS: [Shell; 13] = [
 
 pub const JOB: usize = 0;
 pub const RUN: usize = 1;
+pub const BUILD: usize = 2;
 pub const PARCEL: usize = 3;
+pub const RESERVE: usize = 6;
+pub const CONTRACT: usize = 7;
 pub const CUSTODY: usize = 9;
 pub const PLANT: usize = 10;
 pub const RIGHT: usize = 11;
