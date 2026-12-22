@@ -78,7 +78,7 @@ MUTANTS = (
     ("any payment after a loss is a grant", "ships.rt", "if after != FLOOR ||", "if"),
     ("the modules of a scrapped ship are scrap", "ships.rt", "self.strip(lot, self.now.actor, Some(modules));", "let _ = modules;"),
     ("a ship we flew is a new ship", "ships.rt", "self.parked(item).unwrap_or(", "self.parked(item).filter(|lot| lot.is_none()).unwrap_or("),
-    ("all that is aboard a new ship is a gift", "ships.rt", "if unit != self.fuel {", "if unit != self.fuel && amount < 0 {"),
+    ("all that is aboard a new ship is a gift", "ships.rt", "flow.unit == fuel && flow.word == FOUND", "flow.word == FOUND"),
     ("a drone is lost as often as it is told", "ships.rt", "if !self.ships.gone.insert(id) ||", "if !self.ships.gone.insert(id) && self.now.at < 0 ||"),
     ("what vanishes after a lost command is missing", "story.rt", "let missing = self.unanswered(missing);", ""),
     ("what was set aside stays aside", "story.rt", "let found = self.answered(found);", ""),

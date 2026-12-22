@@ -1250,6 +1250,7 @@ had 5000 cr wallet
 == parcels come back, with a name and without
 had 9 ore hold
 60 spacemolt_shipping/post {"shipment_id":"s1"}
+  args {"target":"vega"}
   5 ore hold > stock:shipping_transit:aurora
 90 spacemolt_shipping/post {"shipment_id":"s2"}
   3 ore hold > stock:shipping_transit:aurora
@@ -1260,7 +1261,7 @@ had 9 ore hold
 950 spacemolt_shipping/cancel
   4 ore stock:shipping_transit:aurora > locker
 apart shipment ore 4
-= 60 begin shipment:s1 as(parcel) goods(ore 5 hold:pilot-1)
+= 60 begin shipment:s1 <vega> as(parcel) goods(ore 5 hold:pilot-1)
 = 90 begin shipment:s2 as(parcel) goods(ore 3 hold:pilot-1)
 = 600 move goods(ore 3 shipment:s1) to(locker:aurora:pilot-1)
 = 900 move goods(ore 2 shipment:s1) to(locker:aurora:pilot-1)
