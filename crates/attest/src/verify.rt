@@ -58,7 +58,7 @@ struct Case<'a> {
 
 pub fn compare(j: &Journal, p: &Policy, before: &Build, after: &Build) -> R<Table> {
     if before.surely_out() >= after.surely_in() { return Err(format!("The second folder must be at least half an hour later than the first: {} and {}", before.built, after.built)); }
-    let mut told = facts(j, u64::MAX);
+    let mut told = facts(j, p, u64::MAX);
     let mut names: BTreeSet<String> = p.parties.iter().filter(|party| p.inside(&party.id)).map(|party| party.id.clone()).collect();
     names.extend(told.iter().filter(|fact| !fact.pilot.is_none()).map(|fact| j.text(fact.pilot).to_string()));
     let home = home(&names, after);

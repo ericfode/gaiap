@@ -1,194 +1,186 @@
-use std::collections::BTreeSet;
-use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
+use ledger::chart::Element;
+use ledger::model::{Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
-use crate::books::{Books, Pool};
-use crate::event::Event;
-use crate::money::vague;
-use crate::plant::{absent, again, berth, returned, same};
-use crate::shape::{Goods, Price};
-use crate::trade::{held, source, till};
-use crate::words::{PLANT, SHELLS};
-use crate::works::{listed, there, whole};
+use crate::assets::{absent, berth, install};
+use crate::books::{Books, Lot, MISSING, Wait};
+use crate::event::{Event, Hold, Thing};
+use crate::making::end;
+use crate::money::till;
+use crate::trade::entrust;
+use crate::words::{PLANT, UNRESOLVED};
 
 pub fn gap(b: &mut Books, e: &Event) -> R<()> {
-    let (found, mut back) = (b.j.text(e.deed.word) == "found", BTreeSet::new());
-    for g in &e.deed.goods {
-        if let Some(id) = thing(b, g) {
-            let here = matches!(b.lot(id), Some(lot) if lot.open);
-            require(g.units == Some(1) && !(found && here), "").map_err(|_| format!("{} is one asset that is here or missing", b.j.text(id)))?;
-            if found { again(b, id, g, b.fill(g.own).place)?; } else {
-                same(b, id, g.own)?;
-                absent(b, id)?;
-            }
-            continue;
-        }
-        let (id, units) = (held(b, g, None).lot, g.units.unwrap_or(0));
-        if found && b.lot(id).is_some_and(|lot| lot.shell < PLANT) && returned(b, id)? { back.insert(id); }
-        if whole(b, id, g, found, back.contains(&id))? { continue; }
-        let pool = source(b, g, None)?;
-        if found { b.find(&pool, units)?; } else { vanish(b, &pool, g, units)?; }
+    if e.forgets(&b.j) { return forget(b, e); }
+    let found = b.text(e.deed.word) == "found";
+    for g in &e.deed.things {
+        let (id, units) = (b.fill(g.own).lot, g.units.unwrap_or(0));
+        if g.asset && !found { absent(b, id)?; continue; }
+        if g.asset && b.lot(id).is_some_and(|lot| lot.missing) { b.live(id)?; continue; }
+        let pool = if g.asset { install(b, g, None)? } else { b.pool(b.held(g.own, None), g.item)? };
+        if found { b.find(&pool, units)?; continue; }
+        require(b.has(pool.units) >= units, "").map_err(|_| format!("Only {} {} are there to miss", b.has(pool.units), b.text(g.item)))?;
+        b.vanish(&pool, units)?;
     }
     for line in &e.deed.cash {
-        let cell = till(b, Some(line), None)?;
-        drift(b, cell, line.price.known(), found)?;
+        let (cell, amount) = (till(b, line.own, None)?, line.amount.unwrap_or(0));
+        require(found || b.has(cell) >= amount, "").map_err(|_| format!("Only {} are there to miss", b.has(cell)))?;
+        b.gap(cell, amount, found)?;
     }
     Ok(())
 }
 
-pub fn count(b: &mut Books, e: &Event) -> R<()> {
-    let (things, mut goods): (Vec<&Goods>, Vec<&Goods>) = e.deed.goods.iter().partition(|g| thing(b, g).is_some());
-    for g in things { look(b, g.own.lot, g)?; }
-    goods.sort_by_key(|g| there(b, g));
-    for g in goods {
-        let (hold, place) = (held(b, g, None).lot, b.fill(g.own).place);
-        if g.units.unwrap_or(0) > 0 {
-            returned(b, hold)?;
-            moved(b, hold, place)?;
+fn forget(b: &mut Books, e: &Event) -> R<()> {
+    let goods = e.deed.things.iter().map(|g| (g.own, g.item, g.asset));
+    for (own, item, whole) in goods.chain(e.deed.cash.iter().map(|line| (line.own, NONE, false))) {
+        let (hold, own) = (b.held(own, None), b.fill(own));
+        let id = if whole { own.lot } else { hold.lot };
+        for cell in missing(b, Hold { place: hold.place, lot: id }, item, whole)? {
+            let (unit, at) = (b.j.cells[cell as usize].unit, b.dims(cell));
+            let account = if unit == b.cr { "expense:shrinkage" } else { "out:lost" };
+            let to = b.cell(unit, account, Dims { place: at.place, item: at.item, lot: at.lot, ..own })?;
+            b.step(b.has(cell), cell, to, b.basis);
         }
-        let apart = (!here(b, hold, place)).then_some(Dims { place, lot: hold, ..NOWHERE });
-        if let Some(at) = apart.or(ended(b, hold, g.units)) {
-            mark(b, Dims { item: g.item, ..at }, g.unit, g.units)?;
-            continue;
-        }
-        let pool = source(b, g, None)?;
-        let at = Dims { item: g.item, ..b.j.cells[pool.units as usize].at };
-        if let Some(units) = g.units {
-            let Some(inside) = listed(b, e, hold, g, units)? else {
-                times(b, at, true)?;
-                continue;
-            };
-            let has = b.has(pool.units) + inside;
-            if units > has { b.find(&pool, units - has)?; }
-            if units < has { vanish(b, &pool, g, has - units)?; }
-        }
-        mark(b, at, g.unit, g.units)?;
-    }
-    for line in &e.deed.cash {
-        let units = match line.price { Price::Is(v) => Some(v), _ => None };
-        if units.unwrap_or(0) > 0 { returned(b, line.own.lot)?; }
-        if let Some(at) = ended(b, line.own.lot, units) {
-            mark(b, at, b.cr, units)?;
-            continue;
-        }
-        let cell = till(b, Some(line), None)?;
-        let at = b.j.cells[cell as usize].at;
-        if let Some(now) = units {
-            let has = b.has(cell);
-            drift(b, cell, now.abs_diff(has), now > has)?;
-        }
-        mark(b, at, b.cr, units)?;
+        if let Some(lot) = b.lot(id).filter(|lot| lot.missing) { b.put(id, Lot { missing: false, ..lot }); }
     }
     Ok(())
+}
+
+fn missing(b: &mut Books, hold: Hold, item: Sym, whole: bool) -> R<Vec<u32>> {
+    if !hold.lot.is_none() {
+        let cells = b.of(hold.lot, "out:missing").into_iter().chain(b.of(hold.lot, MISSING));
+        return Ok(cells.filter(|cell| whole || b.dims(*cell).item == item).collect());
+    }
+    let at = Dims { place: hold.place, item, ..NOWHERE };
+    let mut cells = vec![b.money(MISSING, at)?];
+    if !item.is_none() {
+        let (unit, blank) = b.units(item);
+        cells.push(b.cell(unit, "out:missing", at)?);
+        cells.push(b.cell(blank, "out:missing", at)?);
+    }
+    Ok(cells)
+}
+
+pub fn count(b: &mut Books, e: &Event) -> R<()> {
+    for g in &e.deed.things {
+        let hold = b.held(g.own, None);
+        if over(b, hold.lot, g.units) { continue; }
+        let unit = b.units(g.item).0;
+        if b.lot(hold.lot).is_some_and(|lot| lot.shell == PLANT && lot.at.item == g.item) {
+            look(b, g, hold)?;
+            mark(b, Dims { place: hold.place, item: g.item, lot: hold.lot, ..NOWHERE }, unit, g.units)?;
+        } else if b.guest(hold) {
+            let has = b.of(hold.lot, "held:custody").into_iter().filter(|cell| b.j.cells[*cell as usize].unit == unit).map(|cell| b.has(cell)).sum();
+            let units = g.units.unwrap_or(has);
+            entrust(b, &Thing { units: Some(units.abs_diff(has)), ..*g }, hold.lot, units > has)?;
+        } else {
+            let pool = b.pool(hold, g.item)?;
+            if let Some(units) = g.units {
+                if hold.lot.is_none() { answered(b, hold.place, Some(g), units)?; }
+                let has = b.has(pool.units);
+                if units > has { b.find(&pool, units - has)?; } else { b.vanish(&pool, has - units)?; }
+            }
+            mark(b, pool.at, unit, g.units)?;
+        }
+    }
+    for line in &e.deed.cash {
+        let hold = b.held(line.own, None);
+        if over(b, hold.lot, line.amount) { continue; }
+        let cell = till(b, line.own, None)?;
+        if let Some(seen) = line.amount {
+            if hold.lot.is_none() { answered(b, hold.place, None, seen)?; }
+            b.gap(cell, seen.abs_diff(b.has(cell)), seen > b.has(cell))?;
+        }
+        mark(b, b.dims(cell), b.cr, line.amount)?;
+    }
+    Ok(())
+}
+
+fn over(b: &Books, id: Sym, seen: Option<u64>) -> bool { seen == Some(0) && b.lot(id).is_some_and(|lot| !lot.open && !lot.missing) }
+
+fn look(b: &mut Books, g: &Thing, hold: Hold) -> R<()> {
+    require(g.units.is_none_or(|units| units <= 1), "").map_err(|_| format!("{} is one asset, here or missing", b.text(hold.lot)))?;
+    match g.units {
+        Some(0) => if b.lot(hold.lot).is_some_and(|lot| lot.open) { absent(b, hold.lot) } else { Ok(()) },
+        Some(_) => berth(b, hold.lot, hold.place),
+        None => Ok(()),
+    }
+}
+
+fn mark(b: &mut Books, at: Dims, unit: Sym, seen: Option<u64>) -> R<()> {
+    let (counted, unknown) = (b.count("memo:counted", at)?, b.count("memo:unknown", at)?);
+    let Some(now) = seen else { return b.set(unknown, b.has(unknown) + 1) };
+    b.set(unknown, 0)?;
+    b.set(counted, b.has(counted) + 1)?;
+    let value = b.cell(unit, "memo:counted", at)?;
+    b.set(value, now)
+}
+
+fn answered(b: &mut Books, place: Sym, goods: Option<&Thing>, seen: u64) -> R<()> {
+    let asked: Vec<Sym> = b.asked.get(&place).into_iter().flatten().copied().collect();
+    let mut open: Vec<(u64, String, Sym)> = Vec::new();
+    for id in asked {
+        if let Some(lot) = b.lot(id).filter(|lot| lot.open && lot.shell == UNRESOLVED) { open.push((lot.since, b.text(id).to_string(), id)); }
+    }
+    open.sort();
+    for (_, _, id) in open {
+        let hold = Hold { place, lot: id };
+        match goods {
+            Some(g) => {
+                let (shelf, aside) = (b.pool(Hold { place, lot: NONE }, g.item)?, b.pool(hold, g.item)?);
+                let back = seen.saturating_sub(b.has(shelf.units)).min(b.has(aside.units));
+                if back > 0 { b.carry(&aside, &shelf, back)?; }
+                b.vanish(&aside, b.has(aside.units))?;
+            }
+            None => for aside in b.of(id, "asset:restricted").into_iter().filter(|cell| b.dims(*cell).place == place).collect::<Vec<_>>() {
+                let cash = b.money("asset:cash", Dims { place, ..NOWHERE })?;
+                b.step(seen.saturating_sub(b.has(cash)).min(b.has(aside)), aside, cash, b.basis);
+                b.gap(aside, b.has(aside), false)?;
+            },
+        }
+        if b.of(id, "asset:").is_empty() && b.of(id, "held:").is_empty() { end(b, id)?; }
+    }
+    Ok(())
+}
+
+pub fn give_back(b: &mut Books, id: Sym) -> R<()> {
+    for pool in b.inside(id)? {
+        let shelf = b.pool(Hold { place: pool.at.place, lot: NONE }, pool.item)?;
+        b.carry(&pool, &shelf, b.has(pool.units))?;
+    }
+    for cell in b.of(id, "asset:restricted") {
+        let cash = b.money("asset:cash", b.dims(cell))?;
+        b.step(b.has(cell), cell, cash, b.basis);
+    }
+    end(b, id)
 }
 
 pub fn record(b: &mut Books, e: &Event) -> R<()> {
     for raw in &e.deed.raws {
-        let basis = raw.basis.unwrap_or(b.basis);
-        let from = b.j.cell(raw.unit, raw.from.0, b.fill(raw.from.1))?;
-        let to = b.j.cell(raw.unit, raw.to.0, b.fill(raw.to.1))?;
-        b.grow();
-        for said in [raw.from.1, raw.to.1] { b.keeps(said, &[from, to])?; }
-        require(b.loose(from) || b.loose(to) || raw.of.is_none(), "Only an unexplained amount names another event")?;
-        b.proven = e.deed.proven && basis != Basis::Asserted;
-        b.explains([raw.of, NONE], ["expense:shrinkage", "out:lost"].contains(&b.code(to)))?;
-        let open = b.lost(raw.of, from).max(b.found(raw.of, to));
-        require(raw.of.is_none() || open >= raw.amount, "").map_err(|_| vague(b, raw.of, open))?;
-        b.step(raw.amount, from, to, basis, raw.of);
-        for cell in [from, to] {
-            let held = b.j.element(cell) == ledger::chart::Element::Held || b.code(cell) == "asset:cash";
-            require(!held || b.balance(cell) >= 0, "").map_err(|_| format!("Takes more than {} holds", b.code(cell)))?;
+        let ends = [raw.from, raw.to].map(|(account, own)| (b.text(account).to_string(), b.fill(own)));
+        let ship = ends[1].1.lot;
+        if ends[1].0.starts_with("time:") && !ship.is_none() {
+            b.wait = Wait::Lot(ship);
+            let known = b.lot(ship).is_some_and(|lot| lot.shell == PLANT);
+            require(known, "").map_err(|_| format!("{} is no ship or machine of these books. The lot of a time line is the ship", b.text(ship)))?;
         }
+        let (from, to) = (b.cell(raw.unit, &ends[0].0, ends[0].1)?, b.cell(raw.unit, &ends[1].0, ends[1].1)?);
+        require(from != to, "A move needs two different cells")?;
+        require(family(b.j.element(from)) == family(b.j.element(to)), "A move cannot turn one kind of thing into another")?;
+        b.step(raw.amount, from, to, raw.basis.unwrap_or(b.basis));
+        let bare = b.j.element(from) == Element::Held && b.owes(from) > 0;
+        require(!bare, "").map_err(|_| format!("{} holds less than this takes", b.account(from)))?;
     }
     Ok(())
 }
 
-pub fn doubt(b: &mut Books, event: Sym) -> R<()> {
-    let at = Dims { lot: event, ..b.at };
-    let count = b.j.names.intern("count");
-    let (contra, open) = (b.cell(count, "memo:contra", at)?, b.cell(count, "memo:open:uncertain", at)?);
-    b.note(1, contra, open);
-    Ok(())
-}
-
-fn thing(b: &Books, g: &Goods) -> Option<Sym> {
-    match b.lot(g.own.lot) { Some(lot) if lot.shell > PLANT || lot.shell == PLANT && lot.at.item == g.item => Some(g.own.lot), _ => None }
-}
-
-fn ended(b: &Books, id: Sym, units: Option<u64>) -> Option<Dims> {
-    match b.lot(id) { Some(lot) if !lot.open && units.unwrap_or(0) == 0 => Some(Dims { lot: id, ..lot.at }), _ => None }
-}
-
-fn here(b: &Books, id: Sym, place: Sym) -> bool {
-    let Some(lot) = b.lot(id) else { return true };
-    let travels = ["held:transit", "held:away"].contains(&SHELLS[lot.shell].held);
-    travels || [NONE, lot.at.place].contains(&place) || lot.shell != PLANT && lot.at.place.is_none()
-}
-
-fn moved(b: &mut Books, id: Sym, place: Sym) -> R<()> {
-    if here(b, id, place) { return Ok(()); }
-    let lot = b.live(id)?;
-    require(lot.shell == PLANT, "").map_err(|_| format!("{} is at {}, not at {}", b.j.text(id), b.j.text(lot.at.place), b.j.text(place)))?;
-    berth(b, id, place)
-}
-
-fn look(b: &mut Books, id: Sym, g: &Goods) -> R<()> {
-    let lot = b.lot(id).cloned().ok_or_else(|| format!("{} has not begun", b.j.text(id)))?;
-    let place = b.fill(g.own).place;
-    require(g.units.unwrap_or(0) <= 1, "").map_err(|_| format!("{} is one asset that is here or missing", b.j.text(id)))?;
-    require([NONE, g.item].contains(&lot.at.item), "").map_err(|_| format!("{} is {}, not {}", b.j.text(id), b.j.text(lot.at.item), b.j.text(g.item)))?;
-    match g.units {
-        Some(1) => {
-            if !lot.open { again(b, id, g, place)?; }
-            moved(b, id, place)?;
-        }
-        Some(_) => if lot.open && here(b, id, place) { absent(b, id)?; },
-        None => {}
+fn family(element: Element) -> u8 {
+    match element {
+        Element::Asset | Element::Liability | Element::Equity | Element::Revenue | Element::Expense => 0,
+        Element::Held | Element::In | Element::Out => 1,
+        Element::Custody => 2,
+        Element::Time => 3,
+        Element::Operator => 4,
+        Element::Outcome => 5,
+        Element::Register => 6,
     }
-    let at = Dims { place: place.or(lot.at.place), item: g.item, lot: id, ..NOWHERE };
-    if lot.shell == PLANT { mark(b, at, g.unit, g.units) } else { times(b, at, g.units.is_some()) }
-}
-
-pub fn vanish(b: &mut Books, pool: &Pool, g: &Goods, units: u64) -> R<()> {
-    let load = b.lift(pool, units)?;
-    let at = Dims { item: g.item, ..b.j.cells[pool.units as usize].at };
-    let cost = b.money("equity:unidentified", at)?;
-    b.step(load.cost - load.written, pool.cost, cost, Basis::Unexplained, NONE);
-    b.step(load.written, pool.cost, pool.written, Basis::Allocated, NONE);
-    for (unit, cell, amount) in [(g.unit, pool.units, load.units), (g.blank, pool.blank, load.blank)] {
-        let to = b.cell(unit, "out:missing", at)?;
-        b.step(amount, cell, to, Basis::Unexplained, NONE);
-    }
-    Ok(())
-}
-
-pub fn drift(b: &mut Books, cell: u32, amount: u64, found: bool) -> R<()> {
-    let at = b.j.cells[cell as usize].at;
-    let gap = b.money("equity:unidentified", at)?;
-    if found {
-        b.step(amount, gap, cell, Basis::Unexplained, NONE);
-        return Ok(());
-    }
-    b.step(amount, cell, gap, Basis::Unexplained, NONE);
-    b.watched.insert(cell);
-    Ok(())
-}
-
-fn mark(b: &mut Books, at: Dims, unit: Sym, units: Option<u64>) -> R<()> {
-    times(b, at, units.is_some())?;
-    let Some(now) = units else { return Ok(()) };
-    let (seen, against) = (b.cell(unit, "memo:counted", at)?, b.cell(unit, "memo:contra", Dims { lot: at.lot, ..NOWHERE })?);
-    let has = b.has(seen);
-    if now >= has { b.step(now - has, against, seen, b.basis, NONE); } else { b.step(has - now, seen, against, b.basis, NONE); }
-    Ok(())
-}
-
-fn times(b: &mut Books, at: Dims, told: bool) -> R<()> {
-    let count = b.j.names.intern("count");
-    let (contra, unknown) = (b.cell(count, "memo:contra", at)?, b.cell(count, "memo:unknown", at)?);
-    if told {
-        let counted = b.cell(count, "memo:counted", at)?;
-        b.step(b.has(unknown), unknown, contra, b.basis, NONE);
-        b.step(1, contra, counted, b.basis, NONE);
-    } else { b.step(1, contra, unknown, b.basis, NONE); }
-    Ok(())
 }

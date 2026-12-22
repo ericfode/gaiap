@@ -18,7 +18,7 @@ use crate::verify::{Place, Row, Table, compare};
 const USAGE: &str = "Use one of\n  verify JOURNAL POLICY BEFORE/ AFTER/ [--brief]\n  verify JOURNAL POLICY";
 
 pub fn counters(j: &Journal, p: &Policy) -> R<J> {
-    let told = facts(j, p.period.known);
+    let told = facts(j, p, p.period.known);
     let mut sums: BTreeMap<(usize, Why), i128> = BTreeMap::new();
     for fact in &told {
         if fact.at.is_some_and(|at| at <= p.period.from || at > p.period.to) { continue; }

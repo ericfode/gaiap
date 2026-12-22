@@ -42,10 +42,15 @@ class Week:
     def __init__(self, dice, changes=0.15):
         self.dice, self.changes, self.events, self.plants, self.facts = dice, changes, [], [], []
 
-    def say(self, name, kind, ms, at, data, admitted=None, **more):
+    def say(self, name, kind, ms, at, data, admitted=None, receipt=None, **more):
         self.events.append({"format": "gaiap-event/1", "entity": "lantern", "source": "books", "epoch": "s1", "id": name, "kind": kind,
-                            "effectiveMs": None if ms is None else str(ms), "observedMs": str(admitted or ms), "admittedMs": str(admitted or ms),
-                            "revision": 1, "corrects": None, "evidence": [f"receipt-{name}"], "at": at, "data": data, **more})
+                            "effectiveMs": str(ms), "observedMs": str(admitted or ms), "admittedMs": str(admitted or ms),
+                            "revision": 1, "corrects": None, "evidence": [f"receipt-{receipt or name}"], "at": at, "data": data, **more})
+
+    def tell(self, name, kind, ms, at, data, admitted, **more):
+        for half in range(len(data)):
+            last = more.get("corrects")
+            self.say(name + "-paid" * half, kind, ms, at, data[half], admitted, name, **{**more, **({"corrects": last + "-paid" * half} if last else {})})
 
     def happen(self, what, name, pilot, ms, where="purse", size=None, booked=None, dated=True):
         size = size or self.dice.randint(1, 50)
@@ -55,13 +60,15 @@ class Week:
         kind, dims, data, facts = build(size)
         booked = booked or ms
         at = {"place": "aurora", "actor": pilot, "party": f"buyer-{name}", **dims}
-        self.say(name, kind, ms if dated else None, at, data, booked)
+        halves = data if isinstance(data, tuple) else (data,)
+        self.tell(name, kind, ms, at, halves, booked)
         versions, revision, last = [(booked, facts)], 1, name
         while self.dice.random() < self.changes and what != "built":
             revision, booked = revision + 1, booked + self.dice.randint(1, DAY)
             void = self.dice.random() < 0.4
             kind, dims, data, facts = ("void", {}, {}, []) if void else build(self.dice.randint(1, 50))
-            self.say(f"{name}-{revision}", kind, ms if dated else None, {} if void else at, data, booked, revision=revision, corrects=last)
+            halves = ({},) * len(halves) if void else data if isinstance(data, tuple) else (data,)
+            self.tell(f"{name}-{revision}", kind, ms, {} if void else at, halves, booked, revision=revision, corrects=last)
             versions.append((booked, facts))
             last = f"{name}-{revision}"
             if void:
@@ -133,10 +140,12 @@ class Week:
         return first, lambda _: ("yield", {"lot": lot}, {"plant": plant, "final": True}, [(CRAFTED, "asset-built", 1)])
 
     def wrecked(self, name, pilot, _):
-        self.plants.append((f"ship:{name}", "hauler"))
+        ship, kind = self.dice.choice([(f"ship:{name}", "scout"), (f"hauler-{name}", "hauler")])
+        self.plants.append((ship, kind))
+        fitted = ("move", {}, {"goods": [{"item": "plate", "units": "2"}], "from": {"place": "aurora"}, "to": {"lot": ship}})
         cause = self.dice.choice(["battle", "raid", "accident", "boarding", "seizure", "theft"])
         why = "taken-not-destroyed" if cause in ("boarding", "seizure", "theft") else None
-        return [], lambda _: ("lose", {}, {"cause": cause, "plant": [{"lot": f"ship:{name}"}]}, [(LOST, why, 1)])
+        return [fitted], lambda _: ("lose", {}, {"cause": cause, "plant": [{"lot": ship}]}, [(LOST, why, 1)])
 
     def dealt(self, name, pilot, where):
         self.plants.append((f"ship:{name}", "hauler"))
@@ -155,13 +164,24 @@ class Week:
         price = 100 * self.dice.randint(1, 90)
 
         def build(size):
-            goods = [{"item": "plate", "units": str(size)}]
-            cash = [{"place": f"wallet:{pilot}", "amount": str(size * price), "to": {"place": f"wallet:{other}"}}]
-            data = {"goods": goods, "from": {"place": "aurora"}, "to": {"place": f"hold:{pilot}"}, "cash": cash}
-            return "move", {"party": None}, data, [(EARNED, None, size * price, other), (EXCHANGE, None, size * price, other), (TRADES, None, 1)]
+            goods = {"goods": [{"item": "plate", "units": str(size)}], "from": {"place": "aurora"}, "to": {"place": f"hold:{pilot}"}}
+            paid = {"cash": [{"place": f"wallet:{pilot}", "amount": str(size * price)}], "to": {"place": f"wallet:{other}"}}
+            return "move", {"party": None}, (goods, paid), [(EARNED, None, size * price, other), (EXCHANGE, None, size * price, other), (TRADES, None, 1)]
         return [], build
 
-    KINDS = ("sold", "ask", "bought", "fuel", "bid", "served", "mined", "made", "smelted", "built", "wrecked", "dealt", "worked", "handed")
+    def filled(self, name, pilot, _):
+        lot, hold = f"lot-{name}", {"place": f"hold:{pilot}"}
+        first = [("move", {}, {"goods": [{"item": "plate", "units": "50"}], "from": {"place": "aurora"}, "to": hold}),
+                 ("begin", {"lot": lot}, {"as": "bid", "cash": [{"place": "treasury", "amount": "1000000"}]})]
+        price = 100 * self.dice.randint(1, 90)
+
+        def build(size):
+            goods = {"goods": [{"item": "plate", "units": str(size)}], "from": hold, "to": {"place": "aurora"}}
+            paid = {"cash": [{"lot": lot, "amount": str(size * price)}], "to": {"place": f"wallet:{pilot}"}}
+            return "move", {"party": None}, (goods, paid), [(EARNED, None, size * price), (EXCHANGE, None, size * price), (TRADES, None, 1)]
+        return first, build
+
+    KINDS = ("sold", "ask", "bought", "fuel", "bid", "served", "mined", "made", "smelted", "built", "wrecked", "dealt", "worked", "handed", "filled")
 
     def fill(self, count, begin, end, kinds=KINDS, **more):
         for _ in range(count):
@@ -194,14 +214,21 @@ class Week:
         whole.say("start", "open", START - DAY, {}, opening)
         whole.events += sorted(self.events, key=lambda event: int(event["admittedMs"]))
         (folder / "events").write_text("".join(json.dumps(event) + "\n" for event in whole.events))
+        places = ["aurora", "treasury", *(f"{kind}:{pilot}" for kind in ("wallet", "hold") for pilot in PILOTS)]
+        way = {"id": "fetch", "gives": {"item": "ore", "place": "aurora", "units": "1"}, "needs": [], "ship": "hauler", "hoursMs": "1"}
         policy = {"format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": str(begin), "toMs": str(end), "knownByMs": str(known)}, "prior": None, "materiality": "0",
-                  "purposes": [], "places": [], "uses": [], "quotes": [],
+                  "purposes": [], "places": [{"id": place, "parent": None, "kind": "station"} for place in places], "uses": [], "quotes": [], "ways": [way],
                   "parties": [{"id": pilot, "kind": "member"} for pilot in PILOTS],
                   **({"limits": {"unexplained": str(limit), "reason": "invented"}} if limit is not None else {})}
         (folder / "policy").write_text(json.dumps(policy))
         journal = run("book", folder / "events", folder / "policy")
         assert journal.returncode == 0, journal.stderr
-        (folder / "journal").write_text(journal.stdout)
+        rows, undated = [json.loads(line) for line in journal.stdout.splitlines()], {fact["entry"] + half for fact in self.facts if not fact["dated"] for half in ("", "-paid")}
+        for entry in rows:
+            if entry["id"] in undated or entry["corrects"] in undated:
+                undated.add(entry["id"])
+                entry["effectiveMs"] = None
+        (folder / "journal").write_text("".join(json.dumps(entry) + "\n" for entry in rows))
         return folder / "journal", folder / "policy"
 
 

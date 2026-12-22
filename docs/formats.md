@@ -51,7 +51,7 @@ A move takes one amount from one account and puts it in one other. An entry is a
   {"unit":"item:water","amount":"4","from":{"account":"held:free"},"to":{"account":"out:sold"},"basis":"observed","clears":null}]}
 ```
 
-`at` fills in each end's missing dimensions, for the dimensions that the end's account takes. `clears` names the unidentified amount that a move resolves, as `<entry>:<move index>`.
+`at` fills in each end's missing dimensions, for the dimensions that the end's account takes. `clears` names the unexplained move that this one takes back, as `<entry>:<move index>`. It stands on moves out of or into `equity:unidentified`, `in:found` and `out:missing`, so credits and goods are explained in the same way.
 
 | `basis` | The number was |
 |---|---|
@@ -86,7 +86,7 @@ What the books cannot know from events: the period, who and what the names stand
 | `level` | `initiative`, `project`, `order`, `standing` (section 1000) |
 | `aim` | `earn` `make` `move` `build` `defend` `serve` `explore` `support` |
 | `parties.kind` | `self` `member` `related` `independent` `autonomous` `authority` |
-| `pools` | `place` (default) or `entity`: the scope of moving average cost |
+| `pools` | `place`. Each place has an average cost of its own. The field may be left out |
 | `uses.designation` | `supply` or `sale` |
 | `quotes.side` | `bid`: somebody buys. `ask`: somebody sells. `sold`: what outsiders really paid, `price` is the mean and `depth` the units |
 

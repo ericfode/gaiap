@@ -54,7 +54,13 @@ The books do not keep: damage dealt, distance traveled, jumps completed, pirates
 
 ## What each counter counts
 
-The first column has the name in the public file. A pilot's own money is in a till that is called `wallet:` and the pilot's name. Every other till belongs to the faction.
+The first column has the name in the public file.
+
+| In the books | Is |
+|---|---|
+| The money of a pilot | A till that is called `wallet:` and the pilot's name. Every other till belongs to the faction |
+| A ship | What is called `ship:` and anything, or of a kind that flies one of the `ways` in the policy |
+| A sale to a member | Two [moves](events.md#move), one of the goods and one of the credits, with the same receipt and time |
 
 | Counter | Counts | The books leave out, because the game does |
 |---|---|---|
@@ -130,7 +136,7 @@ The page also lists `strangers`: pilots on the public roster of the faction whom
 | `counter-fell` | The makers of the game corrected a counter. Read their list of changes |
 | `not-in-the-files` | A counter is missing for one of the pilots |
 
-Some difference stays even with perfect books. In 58 of 65 hours that we compared, a pilot's sales were equal to the last credit, trades in 42 of 66. A few sales reach only one of the two counters of credits.
+Some difference stays even with perfect books. The game also publishes single sales. The counter of a pilot rose by exactly those in 58 of 65 cases, the counter of trades in 42 of 66. A few sales reach only one of the two counters of credits.
 
 ## What an outsider can confirm
 

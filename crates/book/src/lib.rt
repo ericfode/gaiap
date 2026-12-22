@@ -1,88 +1,53 @@
 #![dialect(Rust)]
 
-mod back;
+mod assets;
 mod books;
 mod check;
 mod event;
 mod facts;
 mod fold;
-mod folk;
-mod forth;
-mod gift;
 mod issue;
-mod kin;
 mod making;
 mod money;
-mod order;
-mod plant;
-mod port;
-mod price;
-mod proof;
-mod shape;
 mod trade;
-mod trail;
 mod words;
-mod works;
 
-use std::collections::BTreeSet;
-use ledger::model::{Journal, Sym, require};
-use ledger::read::natural;
-use wire::{R, file, parse};
-
-const DAY: u64 = 86_400_000;
-const WEEK: u64 = 7 * DAY;
+use ledger::model::{Journal, require};
+use wire::{R, file};
 
 pub fn cli(args: &[String]) -> R<String> {
-    let given: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
+    let given: Vec<&str> = args.iter().map(|word| word.as_str()).collect();
     match given.as_slice() {
         [events, policy] => Ok(ledger::write::journal(&book(&file(events)?, &file(policy)?)?)),
-        ["--prior", prior, events, policy] => {
-            let prior = ledger::read::journal(&file(prior)?)?;
-            later(&prior, &replay(&file(events)?, &file(policy)?, Some(&prior))?)
-        }
+        ["--prior", prior, events, policy] => later(&ledger::read::journal(&file(prior)?)?, &book(&file(events)?, &file(policy)?)?),
         _ => Err("Usage: gaiap book [--prior JOURNAL.ndjson] EVENTS.ndjson POLICY.json".to_string()),
     }
 }
 
-pub fn book(text: &str, rules: &str) -> R<Journal> { replay(text, rules, None) }
-
-fn replay(text: &str, rules: &str, prior: Option<&Journal>) -> R<Journal> {
-    let policy = &ledger::policy::read(rules)?;
-    let head = event::header(text)?;
-    require(head.entity == policy.entity, "The policy is for another entity")?;
-    let mut j = Journal::new(&head.entity, &head.source, &head.epoch);
-    let scope = shape::Scope::new(&mut j, policy);
-    let told: BTreeSet<&str> = prior.iter().flat_map(|p| p.entries.iter().map(|e| p.text(e.id))).collect();
-    let mut events = event::events(text, &mut j, &scope)?;
-    for e in &mut events { e.told = told.contains(j.text(e.id)); }
+pub fn book(text: &str, rules: &str) -> R<Journal> {
+    let policy = ledger::policy::read(rules)?;
+    let [entity, source, epoch] = event::scope(text)?;
+    require(entity == policy.entity, "The policy is for another entity")?;
+    let mut j = Journal::new(&entity, &source, &epoch);
+    let events = event::events(text, &mut j, &policy)?;
     for e in &events { check::sound(&j, e).map_err(|why| format!("{}: {why}", j.text(e.id)))?; }
-    let mut named: Vec<(&str, Sym, u64)> = events.iter().filter_map(|e| e.effective.map(|time| (j.text(e.id), e.id, time))).collect();
-    named.sort();
-    let times = named.iter().enumerate().map(|(name, (_, id, time))| (*id, books::When { time: *time, name })).collect();
-    let asked = events.iter().flat_map(|e| e.deed.goods.iter().chain(e.deed.plant.iter().map(|p| &p.goods)).map(|g| g.of)).filter(|of| !of.is_none()).collect();
-    let (fresh, idle) = (limit(rules, "freshMs", DAY)?, limit(rules, "idleMs", WEEK)?.max(WEEK));
-    require(fresh >= DAY, "Evidence stays fresh for a day at least")?;
-    let prices = price::Prices::new(&mut j.names, &policy.quotes, fresh);
-    let rules = books::Rules { scope: policy.pools, idle, prices, folk: folk::Folk::new(&mut j, policy), ports: port::Ports::new(&mut j, policy) };
-    let j = fold::run(books::Books::new(j, rules, times, asked), &events)?.j;
+    let inside: Vec<&str> = policy.parties.iter().map(|party| party.id.as_str()).filter(|party| policy.inside(party)).collect();
+    let group = inside.into_iter().map(|party| j.names.intern(party)).collect();
+    let j = fold::run(books::Books::new(j, group), &events)?;
     require(!j.entries.is_empty(), "These events change nothing")?;
     ledger::read::links(&j)?;
     Ok(j)
 }
 
-fn limit(rules: &str, key: &str, usual: u64) -> R<u64> {
-    let row = parse(rules)?;
-    match row.get("limits").and_then(|limits| limits.get(key)) { Some(time) if !time.is_null() => natural(time), _ => Ok(usual) }
-}
-
 pub fn later(prior: &Journal, now: &Journal) -> R<String> {
     require(prior.entity == now.entity && prior.source == now.source && prior.epoch == now.epoch, "The prior journal has another scope")?;
-    let known = prior.entries.iter().map(|e| e.admitted.unwrap_or(0)).max().unwrap_or(0);
+    let strange = |at: usize| format!("These events do not lead to {} of the prior journal", prior.text(prior.entries[at].id));
+    let known = prior.entries.iter().filter_map(|entry| entry.admitted).max().unwrap_or(0);
     let mut out = String::new();
     for (at, entry) in now.entries.iter().enumerate() {
         let row = ledger::write::row(now, entry).render();
         if entry.admitted.unwrap_or(0) > known {
-            require(at >= prior.entries.len(), "").map_err(|_| strange(prior, at))?;
+            require(at >= prior.entries.len(), "").map_err(|_| strange(at))?;
             out.push_str(&row);
             out.push('\n');
             continue;
@@ -90,10 +55,6 @@ pub fn later(prior: &Journal, now: &Journal) -> R<String> {
         let same = at < prior.entries.len() && ledger::write::row(prior, &prior.entries[at]).render() == row;
         require(same, "").map_err(|_| format!("The prior journal covers {known} but tells another story at {}", now.text(entry.id)))?;
     }
-    require(now.entries.len() >= prior.entries.len(), "").map_err(|_| strange(prior, now.entries.len()))?;
+    require(now.entries.len() >= prior.entries.len(), "").map_err(|_| strange(now.entries.len()))?;
     Ok(out)
-}
-
-fn strange(prior: &Journal, at: usize) -> String {
-    format!("These events do not lead to {} of the prior journal", prior.text(prior.entries[at].id))
 }

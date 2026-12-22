@@ -1,6 +1,7 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{Class, Element};
 use ledger::model::{Cell, Entry, Journal, NONE, Sym};
+use ledger::policy::Policy;
 
 pub struct Counter {
     pub name: &'static str,
@@ -59,20 +60,21 @@ pub struct Fact {
 
 pub fn kept(counter: usize, told: &[Fact]) -> bool { counter < TIME || told.iter().any(|fact| fact.counter == counter) }
 
-pub fn facts(j: &Journal, known: u64) -> Vec<Fact> {
-    let heard = |e: &Entry| e.admitted.is_none_or(|at| at <= known);
-    let mut later: BTreeMap<Sym, Vec<&Entry>> = BTreeMap::new();
-    for e in j.entries.iter().filter(|e| !e.corrects.is_none() && heard(e)) {
+pub fn facts(j: &Journal, p: &Policy, known: u64) -> Vec<Fact> {
+    let (mut deals, mut receipts): (BTreeMap<Sym, Vec<&Entry>>, BTreeMap<(Sym, Option<u64>), Sym>) = (BTreeMap::new(), BTreeMap::new());
+    for e in j.entries.iter().filter(|e| e.admitted.is_none_or(|at| at <= known)) {
         let mut first = e;
         while let Some(prior) = j.find(first.corrects) { first = prior; }
-        later.entry(first.id).or_default().push(e);
+        let receipt = first.evidence.first().filter(|_| j.text(first.kind) == "move");
+        let deal = receipt.map(|receipt| *receipts.entry((*receipt, first.effective)).or_insert(first.id)).unwrap_or(first.id);
+        deals.entry(deal).or_default().push(e);
     }
-    let marks = Marks::of(j);
+    let marks = Marks::of(j, p);
     let mut out = Vec::new();
-    for e in j.entries.iter().filter(|e| e.corrects.is_none() && heard(e)) {
-        let mut deal = Deal { j, marks: &marks, first: e, sums: BTreeMap::new(), tills: BTreeMap::new(), traded: 0, fuel: 0, carried: false, passed: false, rests: false, cause: None };
-        deal.read(e);
-        for next in later.get(&e.id).into_iter().flatten() { deal.read(next); }
+    for (first, entries) in deals {
+        let Some(first) = j.find(first) else { continue };
+        let mut deal = Deal { j, marks: &marks, first, sums: BTreeMap::new(), tills: BTreeMap::new(), lost: BTreeMap::new(), traded: 0, fuel: 0, carried: false, passed: false, rests: false, cause: None };
+        for e in entries { deal.read(e); }
         deal.tell(&mut out);
     }
     out
@@ -82,11 +84,12 @@ struct Marks {
     orders: BTreeMap<Sym, bool>,
     facilities: BTreeMap<Sym, bool>,
     purses: BTreeMap<Sym, Sym>,
+    ships: BTreeSet<String>,
 }
 
 impl Marks {
-    fn of(j: &Journal) -> Marks {
-        let mut marks = Marks { orders: BTreeMap::new(), facilities: BTreeMap::new(), purses: BTreeMap::new() };
+    fn of(j: &Journal, p: &Policy) -> Marks {
+        let mut marks = Marks { orders: BTreeMap::new(), facilities: BTreeMap::new(), purses: BTreeMap::new(), ships: p.ways.iter().filter_map(|way| way.ship.clone()).collect() };
         for cell in &j.cells {
             match j.text(cell.account) {
                 "memo:open:ask" | "memo:open:bid" => { marks.orders.insert(cell.at.lot, true); }
@@ -119,6 +122,7 @@ struct Deal<'a> {
     first: &'a Entry,
     sums: BTreeMap<(usize, Why, Sym), i128>,
     tills: BTreeMap<Sym, i128>,
+    lost: BTreeMap<Sym, (Sym, i128)>,
     traded: i128,
     fuel: i128,
     carried: bool,
@@ -148,7 +152,7 @@ impl<'a> Deal<'a> {
         let service = self.word(step.a.account);
         if step.sink.code == "asset:cash" {
             *self.tills.entry(step.b.at.place).or_insert(0) += step.amount;
-            self.passed |= step.source.code == "asset:cash";
+            self.passed |= ["asset:cash", "asset:restricted"].contains(&step.source.code);
         }
         if step.sink.element == Element::Time && !["time:available", "time:offline"].contains(&step.sink.code) { self.add(TIME, Why::Counts, step.pilot, step.amount); }
         match step.source.code {
@@ -179,10 +183,10 @@ impl<'a> Deal<'a> {
                 if item == "fuel" { self.fuel += step.amount; }
             }
             (_, "out:sold") if !asset => self.traded += step.amount,
-            ("held:service", "out:lost") if ship(self.j.text(lot)) => {
+            ("held:service", "out:lost") if self.marks.ships.contains(item) || self.j.text(lot).starts_with("ship:") => {
                 let cells = step.e.moves.iter().flat_map(|m| [m.from, m.to]);
                 self.cause = self.cause.or(cells.filter(|cell| self.j.class(*cell).code == "expense:loss").map(|cell| self.word(self.j.cells[cell as usize].account)).next());
-                self.add(LOST, Why::Counts, step.pilot, step.amount);
+                self.lost.entry(lot).or_insert((step.pilot, 0)).1 += step.amount;
             }
             _ => {}
         }
@@ -207,6 +211,7 @@ impl<'a> Deal<'a> {
 
     fn tell(mut self, out: &mut Vec<Fact>) {
         self.trade();
+        for (pilot, modules) in std::mem::take(&mut self.lost).into_values() { self.add(LOST, Why::Counts, pilot, (modules > 0) as i128); }
         for ((counter, why, pilot), amount) in &self.sums {
             let amount = if [MISSIONS, TRADES].contains(counter) { (*amount > 0) as i128 } else { *amount };
             let taken = *counter == LOST && self.cause.is_some_and(|cause| TAKEN.contains(&cause));
@@ -232,5 +237,3 @@ impl<'a> Deal<'a> {
         self.add(TRADES, why, owner.unwrap_or(NONE).or(actor), 1);
     }
 }
-
-fn ship(lot: &str) -> bool { lot.strip_prefix("ship").is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphanumeric())) }
