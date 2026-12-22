@@ -1,0 +1,163 @@
+use std::collections::BTreeMap;
+use ledger::chart::{CHART, Element};
+use ledger::model::Sym;
+use wire::R;
+use crate::roles::{End, Spot, spot};
+use crate::table::{Check, Facts, Table};
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Level {
+    before: i128,
+    change: i128,
+}
+
+type Raw = BTreeMap<(Sym, usize), Level>;
+
+struct Pair {
+    id: &'static str,
+    holds: bool,
+    left: i128,
+    right: i128,
+}
+
+impl Pair {
+    fn new(id: &'static str) -> Pair { Pair { id, holds: true, left: 0, right: 0 } }
+
+    fn add(&mut self, left: i128, right: i128) {
+        self.holds &= left == right;
+        (self.left, self.right) = (self.left + left, self.right + right);
+    }
+
+    fn done(self) -> Check { Check { id: self.id.to_string(), holds: self.holds, left: self.left, right: self.right } }
+}
+
+pub fn check(facts: &Facts, table: &Table) -> R<Vec<Check>> {
+    let raw = raw(facts);
+    let out = vec![credits(&raw, table), goods(facts, &raw, table), results(&raw, table), held(facts, &raw, table), origins(facts), given(facts), trips(facts), hours(&raw, table)];
+    if let Some(bad) = out.iter().find(|check| !check.holds) {
+        return Err(format!("The tables do not add up: {} gives {} on one side and {} on the other", bad.id, bad.left, bad.right));
+    }
+    Ok(out)
+}
+
+fn raw(facts: &Facts) -> Raw {
+    let (journal, period) = (facts.scope.journal, facts.scope.policy.period);
+    let mut out = Raw::new();
+    for entry in &journal.entries {
+        let mut root = entry;
+        while let Some(old) = journal.find(root.corrects) { root = old; }
+        let (Some(time), Some(admitted)) = (entry.effective, entry.admitted) else { continue };
+        if time > period.to || admitted > period.known || facts.scope.undated.contains(&root.id) { continue; }
+        for m in &entry.moves {
+            for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
+                let level = out.entry((journal.cells[cell as usize].unit, journal.classes[cell as usize])).or_default();
+                let amount = sign * m.amount as i128;
+                if time <= period.from { level.before += amount; } else { level.change += amount; }
+            }
+        }
+    }
+    out
+}
+
+fn total(raw: &Raw, takes: impl Fn(usize) -> bool) -> Level {
+    let mut out = Level::default();
+    for (_, level) in raw.iter().filter(|row| takes(row.0.1)) { (out.before, out.change) = (out.before + level.before, out.change + level.change); }
+    out
+}
+
+fn credits(raw: &Raw, table: &Table) -> Check {
+    let mut pair = Pair::new("credits-in-and-out");
+    let level = total(raw, |class| ["asset:cash", "asset:restricted"].contains(&CHART[class].code));
+    let side = |to: bool, name: &str| table.went.iter().filter(|row| row.unit == "cr" && (if to { &row.to } else { &row.from }) == name).map(|row| row.amount).sum::<i128>();
+    let kept: i128 = table.went.iter().filter(|row| row.unit == "cr" && row.to == "kept").map(|row| row.amount).sum();
+    let owed: i128 = table.went.iter().filter(|row| row.unit == "cr" && row.from == "kept").map(|row| row.amount).sum();
+    pair.add(side(true, "credits") - side(false, "credits") + kept - owed, level.before + level.change);
+    pair.add(kept - owed, level.before + level.change);
+    pair.done()
+}
+
+fn goods(facts: &Facts, raw: &Raw, table: &Table) -> Check {
+    let mut pair = Pair::new("goods-in-and-out");
+    let mut rows: BTreeMap<&str, (i128, i128)> = BTreeMap::new();
+    for row in table.went.iter().filter(|row| row.unit.starts_with("item:")) {
+        let at = rows.entry(&row.unit).or_default();
+        let sign = if row.to == "stock" { 1 } else { -1 };
+        at.0 += sign * row.amount;
+        if row.to == "kept" { at.1 += row.amount; }
+    }
+    let mut kept: BTreeMap<&str, i128> = BTreeMap::new();
+    for ((unit, class), level) in raw {
+        let unit = facts.scope.text(*unit);
+        if CHART[*class].element == Element::Held && unit.starts_with("item:") { *kept.entry(unit).or_insert(0) += level.before + level.change; }
+    }
+    for (tank, key) in facts.tanks.keys.iter().enumerate() {
+        let unit = facts.scope.text(key.unit);
+        if key.spot == Spot::Goods && unit.starts_with("item:") { *kept.entry(unit).or_insert(0) += facts.pots[tank].hole as i128; }
+    }
+    for (unit, (left, held)) in &rows { pair.add(*left, 0); pair.add(*held, kept.get(unit).copied().unwrap_or(0)); }
+    pair.done()
+}
+
+fn results(raw: &Raw, table: &Table) -> Check {
+    let mut pair = Pair::new("results-of-all-jobs");
+    pair.add(table.jobs.iter().map(|job| job.result).sum(), -total(raw, |class| matches!(CHART[class].element, Element::Revenue | Element::Expense)).change);
+    pair.done()
+}
+
+fn held(facts: &Facts, raw: &Raw, table: &Table) -> Check {
+    let mut pair = Pair::new("costs-still-held");
+    let level = total(raw, |class| matches!(spot(&CHART[class]), Spot::Stock | Spot::Job | Spot::Plant | Spot::Right));
+    let holes: i128 = facts.tanks.keys.iter().zip(&facts.pots).filter(|row| matches!(row.0.spot, Spot::Stock | Spot::Job | Spot::Plant | Spot::Right)).map(|row| row.1.hole as i128).sum();
+    pair.add(table.jobs.iter().map(|job| job.stock + job.work + job.equipment).sum::<i128>() - holes, level.before + level.change);
+    pair.done()
+}
+
+fn origins(facts: &Facts) -> Check {
+    let mut pair = Pair::new("every-origin-has-its-ends");
+    let mut ended = vec![0i128; facts.labels.origins.len()];
+    for ((origin, _), sum) in &facts.labels.ends { ended[*origin as usize] += sum.amount; }
+    for (source, ended) in facts.labels.origins.iter().zip(ended) { pair.add(source.opening + source.added.amount, ended); }
+    pair.done()
+}
+
+fn given(facts: &Facts) -> Check {
+    let mut pair = Pair::new("what-each-job-was-handed");
+    let labels = &facts.labels;
+    let mut jobs: BTreeMap<Sym, (i128, i128)> = BTreeMap::new();
+    for (job, amount) in &labels.before { jobs.entry(*job).or_default().0 += amount; }
+    for ((job, _), amount) in &labels.after { jobs.entry(*job).or_default().1 += amount; }
+    let money = |origin: &u32| facts.scope.text(labels.origins[*origin as usize].origin.unit) == "cr";
+    for source in labels.origins.iter().filter(|source| facts.scope.text(source.origin.unit) == "cr") { jobs.entry(source.origin.job).or_default().0 += source.added.amount; }
+    for ((_, way), sum) in labels.ends.iter().filter(|row| money(&row.0.0) && row.0.1.end != End::Held) { jobs.entry(way.job).or_default().1 += sum.amount; }
+    for (pass, load) in &labels.handed {
+        jobs.entry(pass.from).or_default().0 -= load.part.cost;
+        jobs.entry(pass.to).or_default().0 += load.part.cost;
+    }
+    for (left, right) in jobs.into_values() { pair.add(left, right); }
+    pair.done()
+}
+
+fn trips(facts: &Facts) -> Check {
+    let mut pair = Pair::new("what-each-trip-took-and-gave");
+    let mut lots: BTreeMap<Sym, [i128; 6]> = BTreeMap::new();
+    for (bill, sum) in facts.labels.bills.iter().filter(|row| row.0.side == crate::labels::Side::Costs) { lots.entry(bill.lot).or_default()[0] += sum.amount; }
+    for (took, load) in &facts.labels.loads {
+        let row = lots.entry(took.lot).or_default();
+        (row[0], row[1], row[2]) = (row[0] + load.part.cost, row[1] + load.part.units, row[2] + load.part.unpriced);
+    }
+    for batch in facts.labels.batches.iter().skip(1) {
+        let row = lots.entry(batch.lot).or_default();
+        for part in [batch.sold, batch.used, batch.passed, batch.lost, batch.missing, batch.held] {
+            (row[3], row[4], row[5]) = (row[3] + part.cost, row[4] + part.units, row[5] + part.unpriced);
+        }
+    }
+    for row in lots.values() { for at in 0..3 { pair.add(row[at], row[at + 3]); } }
+    pair.done()
+}
+
+fn hours(raw: &Raw, table: &Table) -> Check {
+    let mut pair = Pair::new("hours-of-all-ships");
+    let level = total(raw, |class| CHART[class].element == Element::Time && CHART[class].code != "time:available");
+    pair.add(table.hours.iter().map(|row| row.ms as i128).sum(), level.change);
+    pair.done()
+}

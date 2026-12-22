@@ -1,4 +1,4 @@
-use ledger::chart::{Class, Element};
+use ledger::chart::{CHART, Class, Element};
 use wire::R;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -23,44 +23,26 @@ pub enum End {
     Given,
     Taxed,
     PaidOut,
-    Settled,
     Returned,
     Wasted,
-    Idle,
-    Offline,
     Lost,
     Unexplained,
     Overdrawn,
-    Imputed,
-    Achieved,
-    Claimed,
-    Pooled,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Nature {
-    Opening,
-    Contributed,
-    Lent,
-    Owed,
-    Bought,
-    Paid,
-    Earned,
-    Granted,
-    Recovered,
-    Gained,
-    Mined,
-    Made,
-    Salvaged,
-    Looted,
-    Received,
-    Custody,
-    Available,
-    Budget,
-    Measured,
-    Unexplained,
-    Overdrawn,
-    Rest,
+pub const ENDS: [(End, &str); 12] = [(End::Held, "held"), (End::Sold, "sold"), (End::Used, "used"), (End::MadeInto, "made-into"), (End::Given, "given"),
+    (End::Taxed, "taxed"), (End::PaidOut, "paid-out"), (End::Returned, "returned"), (End::Wasted, "wasted"), (End::Lost, "lost"),
+    (End::Unexplained, "unexplained"), (End::Overdrawn, "overdrawn")];
+
+impl End {
+    pub fn name(self) -> &'static str { ENDS[self as usize].1 }
+
+    pub fn named(text: &str) -> R<End> {
+        for (end, name) in ENDS { if name == text { return Ok(end); } }
+        Err(format!("Unknown end {text}. Known ends: {}", ENDS.map(|end| end.1).join(", ")))
+    }
+
+    pub fn loses(self) -> bool { matches!(self, End::Lost | End::Wasted | End::Unexplained) }
 }
 
 pub fn spot(class: &Class) -> Spot {
@@ -89,129 +71,28 @@ pub fn end(class: &Class) -> End {
         "expense:tax" | "expense:penalty" => End::Taxed,
         "expense:interest" | "equity:distributed" => End::PaidOut,
         "expense:idle" | "expense:waste" => End::Wasted,
-        "expense:loss" | "expense:impairment" | "expense:credit" | "out:lost" => End::Lost,
-        "expense:shrinkage" | "out:missing" | "equity:unidentified" => End::Unexplained,
-        "time:idle" => End::Idle,
-        "time:offline" => End::Offline,
-        "operator:imputed" => End::Imputed,
-        "outcome:achieved" => End::Achieved,
-        "outcome:claimed" => End::Claimed,
+        "expense:loss" | "expense:shrinkage" | "expense:impairment" | "expense:credit" | "out:lost" => End::Lost,
+        "out:missing" | "equity:unidentified" => End::Unexplained,
         _ => End::Used,
     }
 }
 
-pub fn nature(from: &Class, to: Spot) -> Nature {
-    match from.code {
-        "equity:opening" | "in:opening" => Nature::Opening,
-        "equity:contributed" => Nature::Contributed,
-        "equity:unidentified" | "in:found" => Nature::Unexplained,
-        "revenue:grant" => Nature::Granted,
-        "revenue:recovery" => Nature::Recovered,
-        "revenue:gain" => Nature::Gained,
-        "in:bought" => Nature::Bought,
-        "in:mined" => Nature::Mined,
-        "in:made" => Nature::Made,
-        "in:salvaged" => Nature::Salvaged,
-        "in:looted" => Nature::Looted,
-        "in:given" => Nature::Received,
-        "time:available" => Nature::Available,
-        "operator:budget" => Nature::Budget,
-        "outcome:measured" => Nature::Measured,
-        _ => match from.element {
-            Element::Revenue => Nature::Earned,
-            Element::Custody => Nature::Custody,
-            _ => if matches!(to, Spot::Stock | Spot::Plant | Spot::Right) { Nature::Bought } else { Nature::Paid },
-        }
+pub fn line(class: &Class) -> &'static str {
+    match class.line {
+        "unidentified" | "unexplained-gain" | "unexplained-loss" => "unexplained",
+        "plant" => "equipment",
+        line => line,
     }
 }
 
-pub fn funding(class: &Class) -> Nature {
-    match class.code {
-        "liability:borrowed" => Nature::Lent,
-        _ => if class.element == Element::Liability { Nature::Owed } else { nature(class, Spot::Purse) },
-    }
+pub fn cost(word: &str) -> Option<&'static str> {
+    CHART.iter().find(|class| class.element == Element::Expense && class.code.strip_prefix("expense:") == Some(word)).map(line)
 }
 
-pub fn role(class: &Class) -> &'static str {
-    match spot(class) {
-        Spot::End => "destination",
-        Spot::Outside => "source",
-        Spot::Stock | Spot::Job | Spot::Plant | Spot::Right | Spot::Goods => "holding",
-        Spot::Purse => if class.element == Element::Liability { "source" } else { "holding" },
-        Spot::Beside => if class.code == "held:custody" { "holding" } else { "source" },
-    }
-}
-
-pub fn toil(code: &str) -> bool { matches!(code, "time:work" | "time:travel" | "time:wait") }
-
-pub fn spoils(class: &Class) -> bool { spot(class) == Spot::End && matches!(end(class), End::Lost | End::Wasted) }
-
-pub fn falls(class: &Class) -> bool { spoils(class) || class.element == Element::In || class.code == "revenue:recovery" }
-
-pub fn harmful(class: &Class) -> bool {
-    matches!(class.code, "expense:loss" | "expense:impairment" | "expense:credit" | "expense:shrinkage")
-}
-
-pub const ENDS: [End; 19] = [End::Held, End::Sold, End::Used, End::MadeInto, End::Given, End::Taxed, End::PaidOut, End::Settled, End::Returned,
-    End::Wasted, End::Idle, End::Offline, End::Lost, End::Unexplained, End::Overdrawn, End::Imputed, End::Achieved, End::Claimed, End::Pooled];
-
-impl End {
-    pub fn named(text: &str) -> R<End> {
-        for end in ENDS { if end.name() == text { return Ok(end); } }
-        let known: Vec<&str> = ENDS.iter().map(|end| end.name()).collect();
-        Err(format!("Unknown end {text}. Known ends: {}", known.join(", ")))
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            End::Held => "held",
-            End::Sold => "sold",
-            End::Used => "used",
-            End::MadeInto => "made-into",
-            End::Given => "given",
-            End::Taxed => "taxed",
-            End::PaidOut => "paid-out",
-            End::Settled => "settled",
-            End::Returned => "returned",
-            End::Wasted => "wasted",
-            End::Idle => "idle",
-            End::Offline => "offline",
-            End::Lost => "lost",
-            End::Unexplained => "unexplained",
-            End::Overdrawn => "overdrawn",
-            End::Imputed => "imputed",
-            End::Achieved => "achieved",
-            End::Claimed => "claimed",
-            End::Pooled => "pooled",
-        }
-    }
-}
-
-impl Nature {
-    pub fn name(self) -> &'static str {
-        match self {
-            Nature::Opening => "opening",
-            Nature::Contributed => "contributed",
-            Nature::Lent => "lent",
-            Nature::Owed => "owed",
-            Nature::Bought => "bought",
-            Nature::Paid => "paid",
-            Nature::Earned => "earned",
-            Nature::Granted => "granted",
-            Nature::Recovered => "recovered",
-            Nature::Gained => "gained",
-            Nature::Mined => "mined",
-            Nature::Made => "made",
-            Nature::Salvaged => "salvaged",
-            Nature::Looted => "looted",
-            Nature::Received => "received",
-            Nature::Custody => "custody",
-            Nature::Available => "available",
-            Nature::Budget => "budget",
-            Nature::Measured => "measured",
-            Nature::Unexplained => "unexplained",
-            Nature::Overdrawn => "overdrawn",
-            Nature::Rest => "rest",
-        }
-    }
+pub fn names<'a>(class: &'static Class, detail: &'a str, item: &'a str) -> (&'a str, &'a str) {
+    let word = detail.strip_prefix("building").map(|rest| rest.strip_prefix(':').unwrap_or(rest)).unwrap_or(detail);
+    let (head, rest) = word.split_once(':').unwrap_or((word, ""));
+    if class.element == Element::Asset { if let Some(line) = cost(head) { return (line, rest); } }
+    let what = if word.is_empty() { item } else { word };
+    (line(class), if what == line(class) { "" } else { what })
 }
