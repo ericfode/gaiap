@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 515 |
+| settled | The text decides, and nothing else is missing | 516 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 73 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 70 |
 | refused | No rule, on purpose | 21 |
@@ -183,7 +183,7 @@ Every command of the public API description of 21 December 2026 was held against
 | M47 | Whoever owns a station insures the freight posted there, and nobody told the treasury | Leader, lender | The cover is a guarantee: shown while the package is on its way, a cost when paid, a recovery when the carrier pays back | [310], [316] | settled, needs code |
 | M50 | A tank or a store is full, and the plan pours more into it | Leader, implementer | Nothing holds more than the game lets it. The step that would is the one that fails | [503], [501] | settled, needs a format |
 
-<details><summary><b>51 more rows, all settled</b></summary>
+<details><summary><b>52 more rows, all settled</b></summary>
 
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -238,6 +238,7 @@ Every command of the public API description of 21 December 2026 was held against
 | M53 | Most bids only hope for a bargain. On 21 December 2026 the best bid for 447 of 702 goods was below half of the lowest ask. The game's own [market page](https://spacemolt.com/market) leaves out what it calls predatory lowball orders | Everybody | Such a bid is no price | [403], [306] | settled |
 | M54 | A pilot sells part of the ore on the way home. Has the trip landed? If not, the sales count now, and the fuel stays an asset | Lender, implementer | It lands when the first goods leave the ship, when the round ends or when another order begins. The way home is the next trip | [304] | settled |
 | M55 | A policy pays, its ship is captured, or a new policy takes its place. What becomes of the premium for the days that are left? | Lender, implementer | What comes back is own money. The rest is used up that day | [309] | settled |
+| M56 | The rent at an empire station follows the cost of its power and life support, and the rate changes from day to day | Implementer | Each cycle counts at its own rate | [314] | settled |
 
 </details>
 

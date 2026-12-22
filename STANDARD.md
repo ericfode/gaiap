@@ -1154,7 +1154,7 @@ flowchart LR
 
 **Rent, upkeep, wages and tribute count per finished cycle, paid or not.**
 
-1. What is owed for the period = finished cycles × rate. A cycle belongs to the period in which it ends. It is a cost of the period, except the part that goes into goods ([305]).
+1. What is owed for the period = finished cycles × rate. When the rate changes, each cycle counts at its own: 40 cycles at 3 cr and 46 at 4 cr are 40 × 3 + 46 × 4 = 304 cr. A cycle belongs to the period in which it ends. It is a cost of the period, except the part that goes into goods ([305]).
 2. What is not paid is a debt.
 3. No cost for cycles in which the game charges nothing, such as a paused, damaged or unfinished facility. A pause that no record shows did not happen.
 4. If the game, or somebody without a tie, forgives the debt, or if it ends without payment, that is a one-time gain. It does not lower the cost.

@@ -1585,6 +1585,8 @@ class Examples(Text):
         self.row("314", f"{cycles} finished cycles: {cycles} × {rate}", cycles * rate)
         self.row("314", "Paid", paid)
         self.row("314", f"Still owed: {cycles * rate} − {paid}", cycles * rate - paid)
+        cheap, dear = 40, 4
+        self.has("314", f"When the rate changes, each cycle counts at its own: {cheap} cycles at {rate} cr and {cycles - cheap} at {dear} cr are {cheap} × {rate} + {cycles - cheap} × {dear} = {cheap * rate + (cycles - cheap) * dear} cr.")
 
     def test_314_pay(self):
         sales, tenth = 60, 10
