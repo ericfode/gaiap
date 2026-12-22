@@ -1188,6 +1188,20 @@ class Reports(Books):
         self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), count("c", 7 * DAY, 920), quotes=[quote("plate", "bid", 6, 6, 7 * DAY)])
         self.settles("D58", [*low, int(self.answer("earned")["low"])], [-cr(100), -cr(80)])
 
+    def test_805_always_a_little_late(self):
+        self.says(805, "At worst this week will be corrected like the last one, 20 − 28 = −8 cr, and the answer is open.")
+        week, rows = 7 * DAY, [begins(1000)]
+        for number, late in enumerate((0, 25, 30, 28, 0)):
+            rows += [earn(f"s{number}", number * week + DAY, 20 + late)]
+            rows += [spend(f"f{number}", number * week + 3 * DAY, "fuel", late, known=(number + 1) * week + 2 * DAY)] if late else []
+        cash_now = cr(1000 + 20 * 5)
+        self.close(*rows, event("c", "count", 5 * week, {"cash": [{"place": "treasury", "amount": str(cash_now)}]}),
+                   period={"fromMs": str(4 * week), "toMs": str(5 * week), "knownByMs": str(5 * week + DAY)},
+                   prior={"fromMs": str(3 * week), "toMs": str(4 * week), "knownByMs": str(4 * week + DAY)})
+        self.assertEqual([self.net(), self.change("corrections")], [cr(20), -cr(28)])
+        said = self.answer("earned")
+        self.settles("D72", [said["low"], said["firm"]], [str(-cr(28 - 20)), False])
+
     def test_805_an_input_without_a_price(self):
         self.says(805, "At worst the lamps cost 20 + 10 × 3 = 50 cr, and 60 − 50 = +10 cr still pays.")
         used, end = [goods("wire", 10), goods("crystal", 10)], 7 * DAY - HOUR

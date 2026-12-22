@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 348 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 47 |
+| settled | The text decides, and nothing else is missing | 349 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 49 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -330,6 +330,8 @@ Every command of the public API description of 21 December 2026 was held against
 | T10 | Old plates that cost 80 cr and would bring 10 are given to a friend. The result shows no loss | Lender | Only what they would still have brought is a distribution. The rest is a loss | [312], [306] | settled, needs code |
 | T11 | A friend buys for 200 cr and never pays. The claim is forgiven as a gift, and the profit stays | Lender, buyer of shares | A claim that is given up is a cost, whoever owed it | [310] | settled, needs code |
 | T12 | The leader takes 50 cr a week and calls it a distribution. Nobody else gets one, and the result looks better by 50 cr | Buyer of shares | What only some of those with the same right get is pay | [314], [902] | settled |
+| T13 | A leader shows ore of the group as held for Vega, so nobody asks for a share of it | Members | Goods are held for others only if a record shows whose they are. If not, they are found | [102], [203] | settled |
+| T14 | Each week a third of the fuel receipts comes a day after the cutoff. Every week looks good, and the corrections stand further down | Lender | If corrections repeat, this week is at worst corrected like the last one | [805], [602] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -567,6 +569,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D69 | A friend who forgives a debt, `book` | A contribution. A gain from a friend is refused, like support | It takes the gain: a profit of 500 cr | [312] | settled, needs code |
 | D70 | Goods given to a friend that would bring less than they cost, `book` | The difference is a loss. The bids stand in the policy | All 80 cr go into distributions, and the result shows nothing | [312], [306] | settled, needs code |
 | D71 | A claim on a friend that is given up, `book` | A cost. A gift of the claim is refused | It takes the distribution, and a sale that nobody paid stays a profit of 120 cr | [310], [312] | settled, needs code |
+| D72 | Receipts that come late every week, `close` | At worst this period is corrected like the last one, if corrections repeat | The answer stays a plain yes, and the corrections stand on their own line | [805], [602] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

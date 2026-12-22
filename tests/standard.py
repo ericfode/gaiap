@@ -2052,6 +2052,16 @@ class Examples(Text):
                  f"At worst the lamps cost {wire} + {units} × {crystal} = {worst} cr, and {sold} − {worst} = +{sold - worst} cr still pays. "
                  f"To put the price of a lamp on top would count the wire twice: {sold} − {wire} − {units} × {lamp} = {up(sold - wire - units * lamp)} cr.")
 
+    def test_805_always_a_little_late(self):
+        shown, late = 20, [-25, -30, -28]
+        def ends(shown, late):
+            *before, last = late
+            again = last if repeats([abs(amount) for amount in [0, 0, 0, *before][-3:]], abs(last)) else 0
+            return shown + min(again, 0), shown + max(again, 0)
+        self.assertEqual([ends(shown, late), ends(shown, [0, 0, -28]), ends(shown, [25, 30, 28]), ends(shown, [-0.01, -0.01, -28])], [(-8, 20), (20, 20), (20, 48), (20, 20)])
+        self.has("805", f"This week shows {shown} cr. After its cutoff the last week was corrected by {up(late[2])} cr, and the two weeks before it by {up(late[1])} cr and {up(late[0])} cr. So corrections repeat. "
+                 f"At worst this week will be corrected like the last one, {shown} − {-late[2]} = {up(shown + late[2])} cr, and the answer is open.")
+
     def test_805_a_sure_loss(self):
         price, dear, cheap = 20, 50, 5
         self.assertTrue(price - dear < 0 < price - cheap)

@@ -212,7 +212,7 @@ Whoever stands on the faction's public roster is `member` or `related`, never `i
 
 1. The five roles can be five different parties. A pilot may manage a treasury, hold another party's package and owe a delivery without owning any of it.
 2. Goods of the group in someone else's hands stay in the books at the same cost, as goods with others, with the holder named. They count as usable only if they can be called back in time ([503]).
-3. Goods of others in your hands are held for others. They are never your stock.
+3. Goods of others in your hands are held for others. They are never your stock. If no record shows whose they are, they are found goods of yours ([203]).
 4. Goods that leave the group were sold, lent, used as pay, given, distributed or lost. Say which. Putting them in a friend's name is none of these.
 5. A sale of a station needs a list of the rights that pass. [Third-party property can stay with its owners](https://spacemolt.com/docs/guides/base-builder).
 6. What the group owns but cannot reach, such as goods in a confiscated store, is shown the same way: same cost, goods with others, the holder named. Its age decides when it is written down ([318]).
@@ -2137,6 +2137,7 @@ flowchart TD
 | Write-off above what its rule says, or a cost for what has not happened | It stays | It is taken back |
 | Write-down that [306] or [318] asks for and nobody booked | It is booked in full | It is not needed |
 | Entry without time | In the period where it hurts more | In the period where it hurts less |
+| Receipts that still come, if corrections of earlier periods repeat ([602] (3)) | This period is corrected by as much as the last one. For gains the other way round | None come |
 
 | Verdicts of a report | Rule |
 |---|---|
@@ -2157,6 +2158,8 @@ The verdict changes, so 5 cr are material here.
 > **Example, an input without a price.** 10 lamps took wire for 20 cr and 10 crystals that nobody priced. They are sold for 60 cr. Crystals are offered at 3 cr, lamps at 9 cr. At worst the lamps cost 20 + 10 × 3 = 50 cr, and 60 − 50 = +10 cr still pays. To put the price of a lamp on top would count the wire twice: 60 − 20 − 10 × 9 = −50 cr.
 
 > **Example, many small gaps.** Opening net assets are 200 cr and the limit is 1 %, 200 × 1 ÷ 100 = 2 cr. Three gaps of 0.80 cr on one line are 3 × 0.80 = 2.40 cr. Each is small. Together they are material.
+
+> **Example, always a little late.** This week shows 20 cr. After its cutoff the last week was corrected by −28 cr, and the two weeks before it by −30 cr and −25 cr. So corrections repeat. At worst this week will be corrected like the last one, 20 − 28 = −8 cr, and the answer is open.
 
 > **Example, lost only once.** 10 crates that cost 100 cr have been on the way for nine days, and bids would bring 60 cr for them. [318] doubts all 100 cr, so nothing is left to compare with the bids. At worst the crates cost 100 cr, not 100 + 100 − 60 = 140 cr.
 
@@ -3130,7 +3133,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
-| [805] | Could it change a decision? | Compute the verdict at both ends | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
+| [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
 | [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
 | [902] | Shares are capital, notes are debts | Shares count when paid for. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |
