@@ -1,3 +1,4 @@
+import four
 import gone
 import ice
 import jobs
@@ -6,13 +7,14 @@ import ships
 import station
 import swarm
 import title
+import total
 import wheel
 import whole
 from clock import LENGTH
 from desk import Desk
 from players import Hands, Players
 
-SCENES = (station, swarm, rails, gone, jobs, ice, ships, wheel, whole, title)
+SCENES = (station, swarm, rails, gone, jobs, total, ice, ships, four, wheel, whole, title)
 MUSIC = {
     'near': (0, {'ROOM': -8}),
     'hall': (0, {'HALL': -8}),

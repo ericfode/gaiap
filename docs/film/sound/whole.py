@@ -1,6 +1,7 @@
 import picture
 from clock import says
 from harmony import THEME, ground
+from jobs import NOTES
 
 OPEN = (('D3', 0, 'cello'), ('A3', -0.4, 'cello'), ('G4', 0.4, 'violin'), ('E5', -0.7, 'violin'), ('A5', 0.7, 'violin'))
 INNER = {'C': 'C3 E3 C4 E4', 'D': 'D3 F#3 D4 F#4', 'Em': 'E3 G3 E4 G4', 'Dsus': 'D3 G3 C4 E4'}
@@ -24,6 +25,9 @@ def asking(music, touch):
     start, end = picture.BEYOND
     plain(music, says('all', 3), 1.1, 'Dsus', THEME[3], -2)
     music.blow('A5', start, ((0, 0), (end - start, 1), (end - start + 0.3, 0.6), (2.3, 0)), -23, 0.4, 'far', air=0.3)
+    for k, job in enumerate(('Exchange', 'Freight')):
+        for kind, level in (('tile', -19), ('marimba', -18)):
+            music.play(kind, NOTES[job], picture.NAMED + 2 * k * picture.TICK, level, 0.5, 0.5, 'near', 0, seconds=0.3)
     for note, level in (('D6', -14), ('A6', -20)):
         music.play('glass', note, end, level, 0.5, 0.3, 'light', 0, seconds=2.2)
     for note, side, kind in OPEN:

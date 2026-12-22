@@ -3,7 +3,7 @@ import { onPage, shade, white } from './sheet.js'
 import { posts } from './beats.js'
 import { spills, stands } from './jobs.js'
 import { flares } from './edge.js'
-import { lying, shines } from './pair.js'
+import { lying } from './pair.js'
 import { gleams, heaps } from './wheel.js'
 import { dark } from './tone.js'
 import { blend, ease, mix, scale, unit } from './math.js'
@@ -17,9 +17,9 @@ const overStation = t => ({
 
 const bright = t => mix(0.2, 1, ease(t, 82.45, 83.3)) - ease(t, 121.3, 122.8)
 const spots = [
-  [83, 84.6, [66, 66, 82, 1, 1]], [84.6, 86.2, [52, -42, 64, 1.5, 1]], [85.9, 86.7, [52, -42, 64, 0.3, 0.8]], [87.7, 88.9, [52, -42, 64, 1.9, 1]],
-  [101.7, 102.5, [52, -42, 64, 0.95, 0.7]], [104.3, 105.4, [40, -42, 64, 1.6, 1]], [107.45, 108.5, [60, 14, 34, 0.14, 0.1]],
-  [111.1, 112.4, [104, 14, 44, 0.1, 0.1]], [116.1, 117.3, [80, -14, 96, 1, 1]],
+  [83, 84.6, [66, 66, 82, 1, 1]], [84.6, 87.9, [52, -42, 64, 1.7, 1]], [95.1, 96.1, [70, -42, 64, 1.0, 0.7]],
+  [101.05, 101.95, [52, -42, 64, 1.5, 1]], [102.95, 103.3, [52, -42, 64, 0.5, 0.6]], [104.7, 105.4, [52, -42, 64, 1.6, 1]],
+  [112.0, 112.5, [80, 32, 60, 0.1, 0.1]], [116.55, 117.35, [80, -14, 96, 1, 1]],
 ]
 const spot = t => spots.reduce((was, [from, to, next]) => blend(was, next, ease(t, from, to)), [52, 214, 200, 1.12, 1])
 const below = t => t > 87 && t < 116 ? [{ at: onPage(80, 56.5, -4), half: [8000, 5650, 1] }] : []
@@ -30,7 +30,7 @@ const overPage = t => {
     lamp: { at: onPage(u, v, high), size: high * 0.075, reach: high, tone: scale([1, 0.965, 0.9], k * power) },
     sky: scale(blend(back(t).map((x, i) => x / white[i]), [0.1, 0.103, 0.112], k), air), deep: scale([0.02, 0.02, 0.022], k),
     walls: [...posts(t), ...stands(t), ...lying(t), ...heaps(t), ...below(t)],
-    spills: [...spills(t), ...flares(t), ...shines(t), ...gleams(t)],
+    spills: [...spills(t), ...flares(t), ...gleams(t)],
     leaf: shade(t), thin: t < 84 ? [1, 1, 1] : [2.3, 1.55, 0.85], haze: mix(0.05, 0.007, ease(t, 82.3, 83.3) * k),
   }
 }

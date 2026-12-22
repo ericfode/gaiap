@@ -12,6 +12,7 @@ from files import opened
 from harmony import pitch
 from jobs import NOTES
 from loudness import curve, integrated, limited, true_peak
+from total import total_at
 from voice import phrases
 
 STEMS = ('voice', 'music', 'effects')
@@ -19,17 +20,24 @@ CHORDS = {
     'one credit': (picture.BORN + 0.1, 'G3 G4'),
     'the hit': (STRUCK + 0.02, 'D3 G3 B3'),
     'after the hit': (bar(1) + 0.05, 'G3 E4 G4'),
+    'nobody can explain': (picture.PARKED + 0.05, 'F6'),
     'tower tops': (picture.TOPS_MEET + 0.1, 'G2 G3 D4 G4'),
+    'still unexplained': (picture.UNEXPLAINED[1] + 0.01, 'F6'),
     'both stand': (picture.SLAB[1] + 0.1, 'C3 G3 E4'),
-    'four times': (picture.STOREYS[-1] + 0.4, 'G2 D3 B4 G5'),
+    'the empty outlines': (picture.OUTLINES[0] + 0.15, 'A4 E+5'),
+    'four times': (picture.CROWN + 0.4, 'G2 D3 B4 G5 A5'),
+    'held open': (picture.LEAVES - 0.9, 'G2 D3 B4 G5 A5'),
     'first quarter': (picture.GREEN[1] + 0.05, 'G2 G3'),
     'last credit': (picture.REST + 0.1, 'G3 G4'),
 }
-HITS = (*picture.PLATES, *picture.RISES, *(at + picture.FALLEN for at in picture.SINKS), picture.LIT, picture.WATER[0], *picture.SLAB,
-        picture.RED, *picture.SHUTS, picture.BLOCK, *picture.STOREYS, *picture.WHEEL, picture.GREEN[1],
-        *picture.POSTS, *picture.BEYOND, *picture.WORDS, picture.REST)
+FALLS = [at + picture.FALLEN for at in picture.SINKS]
+HITS = (*picture.PLATES, *picture.RISES, *FALLS, picture.UNEXPLAINED[1], picture.LIT, picture.WATER[0], *picture.SLAB,
+        *(end for _, end in picture.ESCORTS.values()), picture.RED, *picture.SHUTS, picture.BLOCK, *picture.STOREYS, picture.CROWN,
+        *picture.WHEEL, picture.GREEN[1], *picture.POSTS, *picture.BEYOND, *picture.WORDS, picture.REST)
 CROWDS = (('Freight', picture.TO_FREIGHT), ('Exchange', picture.TO_EXCHANGE))
 RESTS = (picture.LIT, picture.RED, picture.BLOCK, picture.WHEEL[0], picture.POSTS[0])
+STILL = ((picture.UNEXPLAINED[1], picture.LIT), (picture.SLAB[1], picture.ESCORTS['Freight'][0]), (picture.LANDED, picture.BLOCK),
+         (picture.CROWN, picture.LEAVES))
 NEW = 83.7
 
 
@@ -98,6 +106,30 @@ def landed(bed, job, crowds):
     return sum(level[spot:spot + samples(0.018)].max() > 2 * level[spot - samples(0.008):spot + samples(0.001)].min() for spot in spots)
 
 
+def stirred(bed, start, end, settle=0.08, span=0.02, faintest=-65):
+    energy, size = np.cumsum(np.sum(band(cut(bed, start, end - span), 200, 9000) ** 2, axis=0)), samples(span)
+    spots, floor = np.arange(samples(settle) + size, len(energy) - size, size // 4), size * 10 ** (faintest / 10)
+    rise = (energy[spots + size] - energy[spots] + floor) / (energy[spots] - energy[spots - size] + floor)
+    return float(decibels(np.sqrt(rise.max())))
+
+
+def lowest(bed, at):
+    part = cut(bed, at + 0.03, at + 0.25).mean(0)
+    loud = np.abs(np.fft.rfft(part * np.hanning(len(part)), RATE))[30:200]
+    tops = [hz for hz in range(1, len(loud) - 1) if loud[hz - 1] < loud[hz] >= loud[hz + 1] and loud[hz] > 0.3 * loud.max()]
+    return 30 + tops[0]
+
+
+def deeper(bed):
+    roots = [lowest(bed, at) for at in FALLS]
+    return sum(low < high for high, low in zip(roots, roots[1:]))
+
+
+def let_go(bed):
+    counts, after = band(cut(bed, *picture.UNEXPLAINED), 700, 3500, 4), band(cut(bed, picture.LIT - 0.7, picture.LIT - 0.1), 700, 3500, 4)
+    return float(10 * np.log10(power(counts) / power(after)))
+
+
 def hum(bed):
     return max(float(decibels(np.sqrt(power(low(cut(bed, at - 0.6, at - 0.02), 120, 4)[:, -samples(0.13):])))) for at in RESTS)
 
@@ -131,7 +163,13 @@ def measured(mix, stems):
         ('likeness of any eight seconds to what follows', repeated(music), lambda like: like < 0.9),
         ('furthest chord note from its pitch, cents', off_pitch(music), lambda cents: cents < 8),
         ('furthest hit from its moment in the picture, ms', 1000 * max(away(bed, at) for at in HITS), lambda late: late < 20),
+        ('total at the end of the week, credits', total_at(picture.UNEXPLAINED[1]) / 100, lambda credits: credits == 34510.4),
+        ('projected total, credits', total_at(picture.BLOCK) / 100, lambda credits: credits == 149372.65),
+        ('total moved while the picture holds still, credits', max(abs(total_at(end) - total_at(start)) for start, end in STILL), lambda moved: moved == 0),
         ('ships heard landing', sum(landed(bed, *crowd) for crowd in CROWDS), lambda ships: ships == 64),
+        ('sharpest rise while the picture holds still, dB', max(stirred(bed, *still) for still in STILL), lambda rise: rise < 3),
+        ('lost jobs that fall deeper than the one before', deeper(bed), lambda count: count == 3),
+        ('total while it counts above the stillness after it, dB', let_go(bed), lambda gap: gap > 15),
         ('low hum in the silences, dB', hum(bed), lambda left: left < -40),
         ('largest sample jump in the new half against the old, dB', float(decibels(jump(bed[:, samples(NEW):]) / jump(bed[:, :samples(NEW)]))), lambda over: over < 0),
         ('last fifth of a second, dB', peak(mix[:, -samples(0.2):]), lambda top: top < -60),

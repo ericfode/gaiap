@@ -66,13 +66,14 @@ export const lightRoute = (from, to, brush, camera) => {
   if (from > 78.05) for (let n = 0; n < back; n++) put(homeward, n, from, to, brush, camera, 5, lamp)
 }
 
-const size = 5.4 * unit
+const near = 5.4 * unit, far = 6.6 * unit
 const words = [
-  { centi: vega.spent, word: 'out', x: start + 3.3 * unit, side: 2.2, z: 1.1 * unit, shown: [76.5, 79.35] },
-  { centi: vega.returned, word: 'home', x: start + 3.3 * unit, side: -2.2, z: -size * 0.92, shown: [78.45, 80.9] },
-  { centi: vega.spent - vega.returned, word: 'gone', x: start + back / rows * pitch, side: 2.2, z: 1.1 * unit, shown: [79.3, 81.0] },
+  { text: vega.name, size: near, x: end + 4.8 * unit, side: 0, z: -near * 0.35, from: 76.3 },
+  { text: `${amount(vega.spent)} out`, size: far, x: start + 3.3 * unit, side: 2.2, z: 1.1 * unit, from: 76.5 },
+  { text: `${amount(vega.returned)} home`, size: far, x: start + 3.3 * unit, side: -2.2, z: -far * 0.92, from: 78.45 },
+  { text: `${amount(vega.spent - vega.returned)} gone`, size: near, x: start + back / rows * pitch, side: 2.2, z: 1.1 * unit, from: 79.3 },
 ]
 
-export const drawRoute = (t, brush) => brush.through(() => words.forEach(({ centi, word, x, side, z, shown }) => {
-  brush.write(`${amount(centi)} ${word}`, [x, level + side * unit, z], { size, right: [1, 0, 0], up: [0, 0, 1], tone: night.ink, fade: span(t, ...shown, 0.3, 0.3) })
+export const drawRoute = (t, brush) => brush.through(() => words.forEach(({ text, size, x, side, z, from }) => {
+  brush.write(text, bend(t)([x, level + side * unit, z]), { size, right: [1, 0, 0], up: [0, 0, 1], tone: night.ink, fade: span(t, from, 81.25, 0.3, 0.25) })
 }))

@@ -1,19 +1,26 @@
-import { length } from './clock.js'
+import { length, says } from './clock.js'
 import { faction, station } from './faction.js'
 import { back, gone, jobs, more, planned, resultOf, till, totals, water, week } from './ledger.js'
 import { count, each, kinds, lights } from './crowd.js'
 import { loose, resting, riding, whereIs } from './journey.js'
 import { bases, cell, pillars, pillarSlot } from './towers.js'
 import { bars, report } from './page.js'
-import { changes, levelOf, rise } from './row.js'
-import { added, flights, landings } from './plan.js'
+import { levelOf, lift, payment, rise, unknown } from './row.js'
+import { added, counted, flights, landings } from './plan.js'
 import { parts } from './jobs.js'
+import { totalAt } from './total.js'
+import { helps } from './helps.js'
 import { built, purse } from './wheel.js'
+import { grown, solidAt } from './pair.js'
 import { moodAt } from './mood.js'
-import { place } from './camera.js'
+import { drawPlatform } from './platform.js'
+import { drawLegend } from './legend.js'
+import { drawBalance } from './balance.js'
+import { drawRoute } from './route.js'
+import { lens, place } from './camera.js'
 import { poseAt } from './path.js'
 import { night } from './tone.js'
-import { abs, acos, ceil, cos, dot, hypot, log, max, min, PI, range, scale, sin, sub, sum, tan } from './math.js'
+import { abs, acos, ceil, cos, dot, floor, hypot, log, max, min, PI, range, scale, sin, sub, sum, tan } from './math.js'
 
 let wrong = 0
 const say = (fine, text) => {
@@ -29,6 +36,9 @@ const checkStation = () => {
 }
 
 const checkFaction = () => {
+  same('came in', totals.cameIn, 81218545)
+  same('still here', totals.stillHere, 35315000)
+  same('gone', totals.gone, 45903545)
   same('came in, still here plus gone', totals.cameIn, totals.stillHere + totals.gone)
   same('came in, and the lines that carry it', totals.cameIn, sum(kinds.filter(kind => !kind.side), kind => kind.amount))
   same('gone, and the lines that carry it', totals.gone, sum(kinds.filter(kind => kind.fate), kind => kind.amount))
@@ -54,15 +64,27 @@ const checkJobs = () => {
 }
 
 const checkSlab = () => {
-  const { from, to, units, price, worth } = water, moves = changes.filter(({ by }) => abs(by) === worth)
+  const { from, to, units, price, worth } = water
   same(`${units} water at ${price / 100}`, worth, 2394000)
-  say(moves.length === 2 && !sum(moves, ({ by }) => by), 'the slab leaves one job and reaches one other, and adds nothing')
+  say(payment.length === 2 && payment.every(({ by }) => abs(by) === worth) && !sum(payment, ({ by }) => by), 'the slab leaves one job and reaches one other, and adds nothing')
   const held = t => sum(parts(t).filter(({ name, tone }) => [from, to].includes(name) && tone !== night.short), ({ low, high }) => high - low) / rise
-  const times = range(430).map(n => 96.4 + n / 100), offs = times.map(t => abs(held(t) - resultOf(to)) / 100), off = max(...offs)
+  const times = range(335).map(n => 96.4 + n / 100), offs = times.map(t => abs(held(t) - resultOf(to)) / 100), off = max(...offs)
   say(off < 1, `what ${to} had stays as large as it was all the way, off by at most ${off.toFixed(2)}, at ${times[offs.indexOf(off)].toFixed(2)} s`)
   same(`${from} with its water paid`, levelOf(from, 101), 1022735)
   same(`${to} with its water paid`, levelOf(to, 101), 1267660)
   same('both together, before and after', levelOf(from, 95) + levelOf(to, 95), levelOf(from, 101) + levelOf(to, 101))
+}
+
+const totalsShown = [[89.2, 0], [91.95, 15248375], [93.3, 3572885], [94, 3451040], [101, 3451040], [104.8, 11265265], [107.7, 14937265]]
+const checkTotal = () => {
+  totalsShown.forEach(([t, centi]) => same(`the total at ${t} s`, totalAt(t), centi))
+  const frames = range(18.9 * 60).map(n => 89.1 + n / 60), lifting = t => t > lift.from && t < 100
+  const owed = ({ high, tone }) => high <= 0 && [night.short, night.soft].includes(tone)
+  const drawn = t => sum(parts(t), part => (part.high - part.low) * (owed(part) ? -1 : 1)) / rise + levelOf(unknown, t) + sum(faction.plan.room, ({ name }) => counted(name, t))
+  const off = max(...frames.filter(t => !lifting(t)).map(t => abs(totalAt(t) - drawn(t)))) / 100
+  say(off < 50, `in every frame the total is what stands and what is paid, less what hangs, off by at most ${off.toFixed(0)}`)
+  say(frames.filter(t => t > 93.7 && t < 104.1).every(t => totalAt(t) === week), 'the total does not move while the water is priced and paid')
+  say(faction.plan.close.every(name => ![water.from, ...helps.map(({ by }) => by)].includes(name)), 'no line leaves a job that is closed')
 }
 
 const checkShips = () => {
@@ -81,12 +103,43 @@ const checkShips = () => {
   same('projected, from the towers', planned, sum(jobs, ({ name }) => levelOf(name, 108)) + sum(Object.values(more)) - faction.unknown)
 }
 
+const checkBlocks = () => {
+  same('the solid block at 108.3 s is this week', solidAt(108.3), week)
+  const beats = [108.7, 109.1, 109.5, 109.9]
+  beats.forEach((t, i) => same(`the hollow block at ${t} s is this week ${i + 1} times`, grown(t), week * (i + 1)))
+  same('the hollow block at 110.05 s is what is projected', grown(110.05), planned)
+  say([110.05, 112].every(t => solidAt(t) === week && grown(t) === planned), 'both blocks stand still from 110.05 to 112 s')
+}
+
 const checkWallet = () => {
   const { holds, stays, foundry } = faction.wallet, credits = lights => lights * faction.light
-  same('the wallet before the train leaves', credits(purse(112.4)), holds)
-  same('the wallet when the train is back', credits(purse(114.25)), holds)
-  same('the wallet when the rest is built', credits(purse(116.05)), stays)
-  same('the second Foundry, one quarter', credits(built(116.05)), foundry / 4)
+  same('the wallet before the train leaves', credits(purse(112.9)), holds)
+  same('the wallet when the train is back', credits(purse(114.75)), holds)
+  same('the wallet when the rest is built', credits(purse(116.55)), stays)
+  same('the second Foundry, one quarter', credits(built(116.55)), foundry / 4)
+}
+
+const readAt = (draw, t) => {
+  const words = [], keep = (text, fade = 1) => fade === 1 && words.push(text), skip = () => {}
+  const brush = { write: (text, _, { fade }) => keep(text, fade), label: (_, text, __, { fade }) => keep(text, fade), through: work => work(), width: () => 1, plate: skip, solid: skip }
+  draw(t, brush, lens(poseAt(t), { width: 1920, height: 1080 }))
+  return words
+}
+const together = [
+  [30.7, 33.3, drawPlatform, [`needs ${till.needed}`, `has ${till.cameIn}`, `${till.short} cr short`]],
+  [50.2, 52.2, drawLegend, ['Cash', 'Goods', 'Ships', 'Owners', 'Sales', 'Lost']],
+  [72.7, 75.1, drawBalance, ['Still here', 'On its way', 'Lost', 'Unexplained', 'as more']],
+  [74.2, 75.1, drawBalance, ['Still here', 'On its way', 'Lost', 'Unexplained', 'as more', 'as less']],
+  [78.8, 81, drawRoute, ['Vega', '9,000 out', '6,000 home']],
+]
+const checkReading = () => {
+  together.forEach(([from, to, draw, words]) => {
+    const times = range(floor((to - from) * 60) + 1).map(n => from + n / 60)
+    say(times.every(t => words.every(word => readAt(draw, t).includes(word))), `${words.join(', ')}: side by side from ${from} to ${to} s`)
+  })
+  const [first, last] = [50.2, 52.2].map(look)
+  say(hypot(...sub(last.eye, first.eye)) < 0.02 * first.far, 'the camera is still while the lines of the map have their names')
+  say(!readAt(drawLegend, says('siding')).length, 'the names are gone before nothing appears from nowhere')
 }
 
 const checkLights = () => {
@@ -167,8 +220,11 @@ checkFaction()
 checkPage()
 checkJobs()
 checkSlab()
+checkTotal()
 checkShips()
+checkBlocks()
 checkWallet()
+checkReading()
 checkLights()
 checkBodies()
 checkPaths()

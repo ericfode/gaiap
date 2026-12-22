@@ -177,11 +177,11 @@ def trying(hz, seconds):
     return brought(edges(np.stack([tone, tone]) * along ** 2.6, 0.01, 0.003))
 
 
-def climbing(hz, seed):
+def climbing(hz, seed, players=5):
     rng = chance('climbing', seed + 2)
     n = len(hz)
     out = np.zeros((2, n))
-    for _ in range(5):
+    for _ in range(players):
         phase = np.cumsum(hz * 2 ** ((rng.normal(0, 4) + 3 * wander(n, 2, rng)) / 1200)) / RATE + rng.uniform(0, 1)
         tone = sum(np.sin(2 * np.pi * k * phase) / k ** 1.6 for k in range(1, 7)) * (1 + 0.15 * wander(n, 6, rng))
         side = rng.uniform(0.2, 0.8)

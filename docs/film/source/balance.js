@@ -43,17 +43,26 @@ const frame = (brush, [x, y], low, high, tone, fade) => {
 }
 
 const lights = centi => centi / faction.light
+const high = fate => tall(ranges[fate][1] - ranges[fate][0])
+const over = ([x, y], z) => [x, y + reach, z]
+const more = says('gone', 1), less = says('gone', 2)
+const spent = tall(lights(gone.more)), got = tall(lights(back.more))
+const piles = [
+  { lines: ['Unexplained'], at: over(pillars.unknown, high('unknown')), from: 71.2, dx: 100 },
+  { lines: ['Lost'], at: over(pillars.lost, high('lost')), from: 71.4 },
+  { lines: ['Still here'], at: beside(right, -1, tall(kept) * 0.5), from: 71.6, dy: -22, align: 1 },
+  { lines: ['On its way'], at: beside(right, -1, tall(kept) - grain / 2), from: 71.8, dy: -22, align: 1 },
+  { lines: ['Came back', 'as more'], at: over(pillars.more, got), from: more },
+  { lines: ['Came back', 'as less'], at: over(pillars.less, high('less')), from: less, dx: 30 },
+]
+const drawPile = ({ lines, at, from, dx = 0, dy = 34, align = 0.5 }, t, brush, camera) => lines.toReversed().forEach((text, i) => {
+  brush.label(camera, text, at, { size: 64, dx, dy: dy + i * 66, align, face: 'bold', tone: night.ink, fade: span(t, from, 75.45, 0.3, 0.3) })
+})
+
 const drawReturns = (t, brush, camera) => {
-  const more = says('gone', 1), less = says('gone', 2), out = 1 - ease(t, 74.7, 75.05)
-  const grown = ease(t, more, more + 0.7)
-  const spent = tall(lights(gone.more)), got = tall(lights(back.more)), full = tall(lights(gone.less))
+  const out = 1 - ease(t, 74.95, 75.3), grown = ease(t, more, more + 0.7)
   if (grown && out) frame(brush, pillars.more, spent, mix(spent + 40, got, grown), night.trade, out * ease(t, more, more + 0.3))
-  const word = (text, [x, y], z, fade, dy = 74) => brush.label(camera, text, [x - reach, y + reach, z], { size: 84, dy, face: 'bold', tone: night.ink, fade })
-  const high = fate => tall(ranges[fate][1] - ranges[fate][0])
-  word('Lost', pillars.lost, high('lost'), span(t, 71.32, 72.35, 0.2, 0.25), 60)
-  word('On its way', pillars.away, high('away'), span(t, 71.32, 72.6, 0.2, 0.25), 60)
-  word('Came back as more', pillars.more, got, span(t, more, less + 0.1, 0.35, 0.3), 46)
-  word('Came back as less', pillars.less, full, span(t, less, 75.3, 0.35, 0.25))
+  piles.forEach(pile => drawPile(pile, t, brush, camera))
 }
 
 export const drawBalance = (t, brush, camera) => brush.through(() => {

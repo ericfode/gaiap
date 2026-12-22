@@ -14,7 +14,6 @@ SPELLED = {
               'ænd wʌt nˈoʊbɑːdi kæn ɛksplˈeɪn wˈeɪts ˌɔn ɐ sˈaːɪdɪŋ, ɪn plˈeɪn sˈaɪt.',
     'route': 'ðɪs ɹˈuːt bˈɜːnd nˈaɪn θˈaʊzənd ɪn fjˈuːəl, ænd bɹˈɔːt hˈoʊm sˈɪks.',
     'use': 'nˈaʊ ɪɾ ˈɪz. sˌoʊ jˈuːz ɪt.',
-    'close': 'ðiːz tˈuː ˈoʊnli sˈɪŋk. klˈoʊz ðˌɛm, ænd sˈɛnd ðə ʃˈɪps wˌɛɹ bˈaɪɚz stˈɪl wˈeɪt.',
 }
 VOICE, PACE = 'af_heart', 0.95
 

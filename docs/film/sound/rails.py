@@ -11,6 +11,7 @@ BARS = ('G', 'C', 'C', 'D', 'D/F#', 'Em', 'Dsus', 'D')
 LEAVE = (0, None, 3, 5, None, 2, 4, None, 1, 5, None, 3)
 CHUFF = (0, -7, -3, -7)
 STAMPED = (picture.REFUSED - 0.12, picture.REFUSED + 0.24)
+NAMELESS = pitch('F6')
 
 
 def name_at(t):
@@ -134,14 +135,19 @@ def refusal(music, touch):
     touch.sound(made.stamp(0), picture.REFUSED, -4, 0.1, 'touch')
 
 
+def unexplained(music, touch, at, level, side, room, seconds):
+    music.play('glass', NAMELESS, at, level, side, 0.3, room, 0, seconds=seconds)
+    touch.sound(made.window(NAMELESS, 1), at, level - 4, side, 'dry')
+
+
 def siding(music, touch):
-    nameless = pitch('F6')
-    music.play('glass', nameless, picture.FADING, -28, 0.0, 0.2, 'far', 0, seconds=1.2)
-    music.play('glass', nameless, picture.CAUGHT, -21, -0.15, 0.4, 'light', 0, seconds=1.6)
-    touch.sound(made.window(nameless, 1), picture.CAUGHT, -25, -0.15, 'touch')
+    music.play('glass', NAMELESS, picture.FADING, -28, 0.0, 0.2, 'far', 0, seconds=1.2)
+    music.play('glass', NAMELESS, picture.CAUGHT, -21, -0.15, 0.4, 'light', 0, seconds=1.6)
+    touch.sound(made.window(NAMELESS, 1), picture.CAUGHT, -25, -0.15, 'touch')
     touch.sound(made.points(0), picture.SIDING, -15, 0.0, 'touch')
-    for k in range(8):
-        music.play('glass', nameless, picture.PARKED + 0.71 * k, -22 - 0.8 * k, 0.5, 0.3, 'light', 0, seconds=1.6)
+    unexplained(music, touch, picture.PARKED, -15, 0.5, 'light', 1.6)
+    for k in range(1, 8):
+        music.play('glass', NAMELESS, picture.PARKED + 0.71 * k, -22 - 0.8 * k, 0.5, 0.3, 'light', 0, seconds=1.6)
 
 
 SCALE = pitches('G2 A2 B2 D3 G3 A3 B3 D4 G4 A4 B4 D5 G5')

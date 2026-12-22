@@ -9,8 +9,8 @@
     [47.2, 'One rule'],
     [70.1, 'Where it went'],
     [87.7, 'Every job'],
-    [102, 'Close two, send the ships'],
-    [112.3, 'Keep, then build'],
+    [101.7, 'Close two, send the ships'],
+    [112.8, 'Keep, then build'],
     [117.3, 'Four questions'],
   ]
   const stopAt = t => stops.findLast(([from]) => t >= from) ?? stops[0]
@@ -27,11 +27,13 @@
   }
 
   const button = (act, name, body) => h`<button type="button" data-act="${act}" aria-label="${name}">${body}</button>`
-  const desk = h`<div class="desk" hidden>${button('run', 'Pause', icons.stand)}<div class="way"><input type="range" min="0" max="${length}" step="0.01" value="0" aria-label="Time in the film">${stops.map(([from]) => h`<i style="--at:${from / length}"></i>`)}</div><p class="now"></p>${button('words', 'Hide the words', icons.words)}${button('sound', 'Sound off', icons.loud)}${button('full', 'Whole screen', icons.full)}</div>`
+  const dot = ([from, name]) => h`<button type="button" class="dot" data-act="go" data-from="${from}" style="--at:${String(from / length)}"><span>${name}</span></button>`
+  const desk = h`<div class="desk" hidden><p class="said" aria-hidden="true"></p>${button('run', 'Pause', icons.stand)}<div class="way"><input type="range" min="0" max="${length}" step="0.01" value="0" aria-label="Time in the film">${stops.map(dot)}</div><p class="now"></p>${button('words', 'Hide the words', icons.words)}${button('sound', 'Sound off', icons.loud)}${button('full', 'Whole screen', icons.full)}</div>`
+  const doors = h`<nav class="doors" aria-label="After the film" hidden><a href="#yours">Open your own books</a><a href="#orders">See the ${G.word(G.orders.length)} orders</a><button type="button" data-act="start">Watch again</button></nav>`
 
-  G.filmBox = h`<section class="film" id="film"><div class="screen"><video poster="film/poster.jpg" preload="none" playsinline><source src="film/film.mp4" type="video/mp4"></video><p class="hint" aria-hidden="true">Drag to look around</p></div><p class="said" aria-hidden="true"></p>${desk}<button type="button" class="play" data-act="start"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="6"/><path d="M19 14.500 35 24 19 33.500Z" fill="currentColor"/></svg><strong>Where did every credit go, and where to next?</strong><span>A film in ${clock(length)}, with sound</span></button></section><details class="spoken"><summary>Read what the film says</summary><p>${cues.map(([, , text]) => text.replace(/\n/g, ' ')).join(' ')}</p></details>`
+  G.filmBox = h`<section class="film" id="film"><div class="screen"><video poster="film/poster.jpg" preload="none" playsinline><source src="film/film.mp4" type="video/mp4"></video><p class="hint" aria-hidden="true">Drag to look around</p></div>${doors}${desk}<button type="button" class="play" data-act="start"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="6"/><path d="M19 14.500 35 24 19 33.500Z" fill="currentColor"/></svg><strong>Where did every credit go, and where to next?</strong><span>A film in ${clock(length)}, with sound</span></button></section><details class="spoken"><summary>Read what the film says</summary><p>${cues.map(([, , text]) => text.replace(/\n/g, ' ')).join(' ')}</p></details>`
 
-  const harder = [36.5, 81.5, 104.9, 43, 49.2]
+  const harder = [36.5, 81.5, 105.9, 43, 49.2]
   const enough = 12
   const ways = [[1920, 4], [1920, 2], [1280, 4], [1280, 2], [960, 2]]
 
@@ -91,11 +93,12 @@
   G.play = box => {
     const video = box.querySelector('video'), stage = box.querySelector('.screen'), table = box.querySelector('.desk')
     const range = table.querySelector('input'), now = table.querySelector('.now'), said = box.querySelector('.said'), start = box.querySelector('.play')
+    const doors = box.querySelector('.doors'), yours = doors.querySelector('[href="#yours"]'), dots = [...table.querySelectorAll('.dot')]
     const act = name => table.querySelector(`[data-act="${name}"]`)
     const track = video.addTextTrack('captions', 'English', 'en')
     cues.forEach(([from, to, text]) => track.addCue(new VTTCue(from, to, text)))
     track.mode = 'hidden'
-    let live, words = true, idle, frame = 0
+    let live, words = true, byKeys = false, idle, frame = 0
     let at = 0, last = 0, late = 0, lean = [0, 0], held = null
 
     const label = (name, text, body) => {
@@ -172,22 +175,38 @@
       })
     }
 
-    const run = () => video.paused ? video.play() : video.pause()
+    const play = () => video.play().catch(error => {
+      if (error.name !== 'AbortError') throw error
+    })
+    const run = () => video.paused ? play() : video.pause()
     const jump = t => {
       video.currentTime = t
     }
+
+    const openDoors = () => {
+      yours.hidden = !document.getElementById('yours')
+      doors.hidden = false
+      if (byKeys && box.contains(document.activeElement)) doors.querySelector(':not([hidden])').focus({ preventScroll: true })
+    }
+    const shutDoors = () => {
+      if (doors.contains(document.activeElement)) act('run').focus({ preventScroll: true })
+      doors.hidden = true
+    }
+
     const acts = {
-      start() {
+      start(event) {
+        byKeys = !event.detail
         start.hidden = true
         table.hidden = false
         box.dataset.on = ''
-        video.play()
+        play()
         act('run').focus({ preventScroll: true })
         box.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
         wake()
         brighten()
       },
       run,
+      go: (_, { dataset }) => jump(Number(dataset.from)),
       words() {
         words = !words
         act('words').toggleAttribute('data-off', !words)
@@ -205,17 +224,33 @@
       },
     }
 
-    box.addEventListener('click', event => acts[event.target.closest('[data-act]')?.dataset.act]?.())
+    box.addEventListener('click', event => {
+      const pressed = event.target.closest('[data-act]')
+      acts[pressed?.dataset.act]?.(event, pressed)
+    })
+    doors.addEventListener('click', event => {
+      const door = event.target.closest('a')
+      if (!door || !document.fullscreenElement) return
+      event.preventDefault()
+      document.exitFullscreen().then(() => door.click())
+    })
     box.addEventListener('pointermove', wake)
     box.addEventListener('focusin', wake)
     const steps = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 }
     box.addEventListener('keydown', event => {
       const by = event.target === range && steps[event.key]
-      if (!by && (event.key !== ' ' || event.target.closest('button'))) return
+      if (!by && (event.key !== ' ' || event.target.closest('a, button'))) return
       event.preventDefault()
       by ? jump(G.clamp(video.currentTime + by, 0, length - 0.1)) : run()
     })
 
+    const showName = stop => dots.forEach((dot, i) => dot.toggleAttribute('data-near', stops[i] === stop))
+    const under = x => {
+      const { left, width } = range.getBoundingClientRect()
+      return stopAt((x - left - 14) / (width - 28) * length)
+    }
+    range.addEventListener('pointermove', event => showName(under(event.clientX)))
+    range.addEventListener('pointerleave', () => showName())
     range.addEventListener('input', () => {
       const t = Number(range.value), near = stops.find(([from]) => Math.abs(from - t) < 1.1)
       jump(near && range.matches(':active') ? near[0] : t)
@@ -251,6 +286,7 @@
 
     track.addEventListener('cuechange', say)
     video.addEventListener('play', () => {
+      shutDoors()
       label('run', 'Pause', icons.stand)
       last = performance.now()
       go()
@@ -261,17 +297,9 @@
       wake()
       still()
     })
+    video.addEventListener('seeking', shutDoors)
     video.addEventListener('seeked', still)
     box.addEventListener('fullscreenchange', () => label('full', document.fullscreenElement === box ? 'Leave the whole screen' : 'Whole screen'))
-    video.addEventListener('ended', () => {
-      const inside = box.contains(document.activeElement)
-      delete box.dataset.on
-      table.hidden = true
-      start.hidden = false
-      if (inside) start.focus({ preventScroll: true })
-      lean = [0, 0]
-      jump(0)
-      if (document.fullscreenElement === box) document.exitFullscreen()
-    })
+    video.addEventListener('ended', openDoors)
   }
 }

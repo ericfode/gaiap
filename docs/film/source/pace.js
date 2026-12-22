@@ -11,7 +11,7 @@ const drift = (a, b, t) => {
   return hypot(...sub(to, from)) / nearest(t, from[2], a.far) + hypot(...sub(unit(sub(b.look, to)), unit(sub(a.look, from))))
 }
 
-const stirs = (t, to) => to > 87.8 && t < 107 ? stirred(t, to) : 0
+const stirs = (t, to) => to > 87.8 && t < 108.5 ? stirred(t, to) : 0
 
 const moved = (t, open) => {
   const pose = poseAt(t), to = t + open

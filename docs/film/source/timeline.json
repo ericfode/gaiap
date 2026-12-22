@@ -420,55 +420,55 @@
   },
   {
    "id": "close",
-   "text": "These two only sink. Close them, and send the ships where buyers still wait.",
-   "start": 102.13,
-   "end": 106.525,
+   "text": "No other job needs these two. Close them, and send the ships where buyers still wait.",
+   "start": 101.83,
+   "end": 106.929,
    "phrases": [
     {
-     "text": "These two only sink.",
-     "start": 102.17,
-     "end": 103.3
+     "text": "No other job needs these two.",
+     "start": 101.88,
+     "end": 103.64
     },
     {
      "text": "Close them,",
-     "start": 103.75,
-     "end": 104.39
+     "start": 104.1,
+     "end": 104.71
     },
     {
      "text": "and send the ships where buyers still wait.",
-     "start": 104.52,
-     "end": 106.41
+     "start": 104.93,
+     "end": 106.82
     }
    ]
   },
   {
    "id": "four",
    "text": "The same faction could earn four times as much.",
-   "start": 108.025,
-   "end": 110.756,
+   "start": 108.225,
+   "end": 110.956,
    "phrases": [
     {
      "text": "The same faction could earn four times as much.",
-     "start": 108.08,
-     "end": 110.68
+     "start": 108.28,
+     "end": 110.88
     }
    ]
   },
   {
    "id": "wheel",
    "text": "Keep enough to go around again. Build with the rest.",
-   "start": 112.456,
-   "end": 115.464,
+   "start": 112.956,
+   "end": 115.964,
    "phrases": [
     {
      "text": "Keep enough to go around again.",
-     "start": 112.49,
-     "end": 113.92
+     "start": 112.99,
+     "end": 114.42
     },
     {
      "text": "Build with the rest.",
-     "start": 114.28,
-     "end": 115.39
+     "start": 114.78,
+     "end": 115.89
     }
    ]
   },
@@ -502,24 +502,19 @@
   },
   {
    "id": "end",
-   "text": "Generally accepted interstellar accounting practices. It is a draft. Come and break it.",
+   "text": "Generally accepted interstellar accounting practices. Now open your own books.",
    "start": 122.825,
-   "end": 128.308,
+   "end": 127.732,
    "phrases": [
     {
      "text": "Generally accepted interstellar accounting practices.",
-     "start": 122.86,
-     "end": 125.84
+     "start": 122.88,
+     "end": 125.81
     },
     {
-     "text": "It is a draft.",
+     "text": "Now open your own books.",
      "start": 126.28,
-     "end": 127.03
-    },
-    {
-     "text": "Come and break it.",
-     "start": 127.3,
-     "end": 128.21
+     "end": 127.64
     }
    ]
   }

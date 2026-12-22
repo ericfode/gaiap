@@ -1,22 +1,18 @@
 import { faction } from './faction.js'
-import { amount } from './ledger.js'
-import { dive, half, high, seats, slabAt } from './row.js'
+import { amount, resultOf } from './ledger.js'
+import { dive, footOf, half, high, levelOf, rise, seats, slabAt, thick } from './row.js'
 import { onPage } from './sheet.js'
-import { track } from './track.js'
 import { unit } from './map.js'
-import { drawRail } from './rail.js'
-import { day, night } from './tone.js'
+import { seen } from './jobs.js'
+import { drawUpright, upright } from './upright.js'
+import { night } from './tone.js'
 import { ceil, ease, ramp, range, scale, span } from './math.js'
 
 const { from, to, units, price } = faction.water
-const near = half / unit, back = 26, cut = 11, aside = 19
-const [start, goal] = [seats[from], seats[to]]
-const turns = [[start, near], [start - aside, near], [start - aside - back + near, back], [goal + cut, back], [goal, back - cut], [goal, near]]
-const path = track(turns.map(([u, v]) => onPage(u, v).slice(0, 2)), 5 * unit)
-const spot = lift => s => {
-  const { x, y } = path.at(s)
-  return [x, y, lift]
-}
+const level = 2120, middle = (seats[from] + seats[to]) / 2
+const topOf = centi => footOf(centi * rise) + thick + 60
+const pathTo = centi => upright([seats[from], 0], [seats[to], topOf(centi)], level, { v: half / unit })
+const path = pathTo(resultOf(to))
 
 const each = 150
 const drops = ceil(units / each)
@@ -29,24 +25,25 @@ const along = (n, t) => {
 const landed = t => range(drops).filter(n => t >= leaves(n) + run.long).length
 const drunk = t => high * landed(t) / drops
 
-export const slab = t => t < run.from || t > 116 ? null : t < dive.from ? { u: goal, low: 0, top: drunk(t) } : { ...slabAt(t), low: slabAt(t).top - high }
+export const slab = t => t < run.from || t > 100.2 ? null : t < dive.from ? { u: seats[to], low: 0, top: drunk(t) } : { ...slabAt(t), low: slabAt(t).top - high }
 
-const print = { size: 1050, right: [1, 0, 0], up: [0, 1.9, 0], face: 'heavy', tone: day.ink }
-const drawPrice = (t, brush) => {
-  brush.write(`${amount(units * 100)} water`, onPage(66, 48, 6), { ...print, fade: span(t, 97.3, 99.35, 0.35, 0.3) })
-  brush.write(`at ${amount(price, 2)}`, onPage(66, 27, 6), { ...print, fade: span(t, 98.1, 99.35, 0.3, 0.3) })
+const words = { right: [1, 0, 0], up: [0, 0, 1], align: 0.5, tone: night.ink }
+const drawWords = (t, brush) => {
+  brush.write(`${amount(units * 100)} water at ${amount(price, 2)}`, onPage(middle, 0, 1560), { ...words, size: 480, face: 'heavy', fade: span(t, 97.5, 100.2, 0.3, 0.3) })
+  brush.write('what a stranger would charge', onPage(middle, 0, 1160), { ...words, size: 340, fade: span(t, 97.8, 100.2, 0.3, 0.3) })
+  brush.write('water', onPage(middle, 0, level - 460), { ...words, size: 420, fade: span(t, 101.25, 104.4, 0.4, 0.4) * seen(from, t) })
 }
 
-const size = 120
+const size = 105
 const dropAt = (n, t) => {
   const s = along(n, t)
-  return s > 0 && s < path.long ? spot(size * (2 * ease(s, 0, 3 * size) - 1))(s) : null
+  return s > 0 && s < path.long ? path.at(s) : null
 }
 const drawDrop = (at, brush) => at && brush.solid(at, [size, size, size], { bevel: size, tone: night.goods, shine: 0.8, glow: scale(night.goods, 0.45) })
 
 export const drawWater = (t, brush) => {
-  const front = along(0, t), dry = path.long * ease(t, 97.75, 98.5)
-  drawPrice(t, brush)
-  if (front > dry) drawRail(brush, spot(8), dry, front, { half: 32, tone: day.goods })
+  const line = t < dive.from ? path : pathTo(levelOf(to, t)), front = t < dive.from ? along(0, t) : line.long
+  if (front) drawUpright(brush, line, 0, front, night.goods, seen(from, t) * (1 - ease(t, 104.0, 104.4)))
   range(drops).forEach(n => drawDrop(dropAt(n, t), brush))
+  drawWords(t, brush)
 }

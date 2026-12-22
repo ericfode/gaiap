@@ -47,9 +47,9 @@ def green(music, touch):
 def first_quarter(music, touch):
     end = picture.GREEN[1]
     for note, level in (('G2', -14), ('G3', -15)):
-        music.play('piano', note, end, level, 0.3, 0.5, 'hall', 0, seconds=0.9)
-        music.play('marimba', note, end, level - 2, 0.3, 0.5, 'hall', 0, seconds=0.9)
-        music.bow(note, end - 0.7, ((0, 0), (0.7, 1), (0.95, 0.7), (1.35, 0)), level - 6, 0.3, 'cello', 5, 'hall', shake=8)
+        music.play('piano', note, end, level, 0.3, 0.5, 'near', 0, seconds=0.6)
+        music.play('marimba', note, end, level - 2, 0.3, 0.5, 'clear', 0, seconds=0.6)
+        music.bow(note, end - 0.7, ((0, 0), (0.7, 1), (0.9, 0.7), (1.2, 0)), level - 6, 0.3, 'cello', 5, 'clear', shake=8)
     for k, note in enumerate(EMPTY):
         music.blow(note, end - 0.05, ((0, 0), (0.12, 1), (0.5, 0.7), (0.85, 0)), -21 - 2 * k, 0.3, 'far', air=0.4)
 

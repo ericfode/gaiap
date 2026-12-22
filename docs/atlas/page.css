@@ -45,11 +45,11 @@
 .chip[data-state="short"] .loop { color: #ff6a61 }
 .chip[data-state="funded"] .loop, .chip[data-state="grown"] .loop { color: #37d394 }
 
-.film { position: relative; scroll-margin-top: 60px; background: #0d1015; color: #f4f4f1; --high: min(56.25vw, calc(100svh - 60px)) }
-.screen { position: relative; height: var(--high) }
+.film { position: relative; display: grid; grid-template-columns: 100%; scroll-margin-top: calc(var(--bar) - 76px); color-scheme: dark; background: var(--night); color: var(--ink); --night: color-mix(in srgb, var(--ground) 75%, black); --bar: 60px; --type: clamp(1.125rem, 1.9vw, 1.625rem); --words: calc(2.7 * var(--type)); --band: calc(var(--words) + 48px); --high: min(56.25vw, calc(100svh - var(--bar))) }
+.film[data-on] { --high: min(56.25vw, calc(100svh - var(--bar) - var(--band))) }
+.screen { grid-area: 1 / 1; position: relative; height: var(--high) }
 .screen video, .screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
 .film[data-on] :is(video, canvas) { object-fit: contain }
-.film[data-on] .screen { background: #000 }
 .screen canvas { opacity: 0; transition: opacity 0.35s }
 .film[data-live] canvas { opacity: 1 }
 .film[data-on] .screen { cursor: pointer; touch-action: pan-y }
@@ -57,34 +57,41 @@
 .film[data-live] .screen:active { cursor: grabbing }
 .film[data-on]:not([data-awake]) { cursor: none }
 .film[data-on]:not([data-awake]) .screen { cursor: none }
-.said { position: absolute; left: 50%; bottom: clamp(72px, 8vw, 96px); translate: -50% 0; width: max-content; max-width: 92%; padding: 9px 16px 5px; background: #0d1015d9; border-radius: 4px; font-size: clamp(1.125rem, 2.1vw, 1.75rem); font-weight: 600; line-height: 1.28; text-align: center; white-space: pre-line; pointer-events: none }
-.said:empty, .film:not([data-on]) .said { display: none }
+.said { position: absolute; inset: auto 0 10px; height: var(--words); display: grid; align-content: center; max-width: none; padding-top: 0.12em; font-size: var(--type); font-weight: 600; line-height: 1.28; text-align: center; white-space: pre-line; pointer-events: none }
 .skip { position: fixed; top: 8px; left: 8px; z-index: 40; background: var(--ground); color: var(--ink) }
 .skip:not(:focus) { width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%) }
 @media (forced-colors: active) { .week b { forced-color-adjust: none } }
 .spoken { padding: 16px var(--side) 0; font-size: 1.0625rem }
 .spoken summary { cursor: pointer; min-height: 32px; font-weight: 600 }
-.hint { position: absolute; left: 50%; top: 24px; translate: -50% 0; padding: 12px 18px 8px; background: #f4f4f1; color: #121518; border-radius: 4px; font-weight: 700; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.4s }
-.film[data-live][data-awake]:not([data-turned]) .hint { opacity: 1 }
-.desk { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: auto 1fr auto auto auto auto; gap: 6px; align-items: center; padding: 10px clamp(10px, 2vw, 24px); background: #0d1015e6; transition: opacity 0.3s, translate 0.3s }
+.hint { position: absolute; left: 50%; top: 24px; translate: -50% 0; padding: 12px 18px 8px; background: var(--ink); color: var(--ground); border-radius: 4px; font-weight: 700; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.4s }
+.film[data-live][data-awake]:not([data-turned]):has(.doors[hidden]) .hint { opacity: 1 }
+.desk { position: relative; display: grid; grid-template: 38px var(--words) / auto 1fr repeat(3, auto); column-gap: 6px; align-items: center; height: var(--band); padding: 0 clamp(10px, 2vw, 24px) 10px }
 .desk[hidden] { display: none }
-.film:not([data-awake]) .desk:not(:focus-within) { opacity: 0; translate: 0 8px }
-.film:not([data-awake]) .desk:has(:focus-visible) { opacity: 1; translate: none }
+.desk > :not(.said) { transition: opacity 0.3s }
+.film:not([data-awake]) .desk:not(:has(:focus-visible)) > :not(.said) { opacity: 0 }
 .desk button { min-width: 44px; height: 44px; display: grid; place-items: center; padding: 0 8px; border: 0; background: none; color: inherit; font-weight: 600; border-radius: 4px }
-.desk button:hover { background: #ffffff24 }
+.desk button:hover { background: color-mix(in srgb, var(--ink) 14%, transparent) }
 .desk button svg { width: 28px }
 .desk [data-off] { opacity: 0.45 }
-.now { display: grid; grid-template-columns: 2.6em 1fr; min-width: 17em; font-size: 1rem; font-weight: 500; line-height: 1.1; padding-top: 4px }
+.now { display: grid; grid-template-columns: 2.6em 1fr; max-width: calc(50vw - 10 * var(--type) - 84px); font-size: 1rem; font-weight: 500; line-height: 1.1; padding-top: 4px }
 .now b { font-weight: 800 }
-.way { position: relative; height: 44px; margin-inline: 6px }
+.way { grid-area: 1 / 1 / 2 / -1; position: relative; height: 44px; margin-inline: 6px; container-type: inline-size }
 .way input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: pointer; --done: 0; --dot: calc(14px + (100% - 28px) * var(--done)) }
-.way input::-webkit-slider-runnable-track { height: 8px; background: linear-gradient(90deg, #4c8dff var(--dot), #5a6370 var(--dot)) }
-.way input::-moz-range-track { height: 8px; background: linear-gradient(90deg, #4c8dff var(--dot), #5a6370 var(--dot)) }
-.way input::-webkit-slider-thumb { appearance: none; position: relative; z-index: 1; width: 28px; height: 28px; margin-top: -10px; border: 6px solid #f4f4f1; border-radius: 50%; background: #0d1015 }
-.way input::-moz-range-thumb { box-sizing: border-box; width: 28px; height: 28px; border: 6px solid #f4f4f1; border-radius: 50%; background: #0d1015 }
-.way i { position: absolute; left: calc(14px + (100% - 28px) * var(--at)); top: 50%; width: 8px; height: 8px; translate: -50% -50%; border-radius: 50%; background: #f4f4f1; pointer-events: none }
-.film:fullscreen { display: grid; --high: 100vh }
-.play { position: absolute; left: var(--side); bottom: clamp(16px, 5vw, 64px); display: grid; grid-template-columns: auto auto; gap: 4px 20px; align-items: center; text-align: start; border: 0; padding: 24px 28px 18px; background: #f4f4f1; color: #121518; border-radius: 4px; box-shadow: inset 0 9px 0 #f4f4f1, inset 0 12px 0 #121518; max-width: min(calc(100% - var(--gutter) * 2), 760px) }
+.way input::-webkit-slider-runnable-track { height: 8px; background: linear-gradient(90deg, var(--trade) var(--dot), color-mix(in oklab, var(--soft) 50%, var(--ground)) var(--dot)) }
+.way input::-moz-range-track { height: 8px; background: linear-gradient(90deg, var(--trade) var(--dot), color-mix(in oklab, var(--soft) 50%, var(--ground)) var(--dot)) }
+.way input::-webkit-slider-thumb { appearance: none; position: relative; z-index: 1; width: 28px; height: 28px; margin-top: -10px; border: 6px solid var(--ink); border-radius: 50%; background: var(--night) }
+.way input::-moz-range-thumb { box-sizing: border-box; width: 28px; height: 28px; border: 6px solid var(--ink); border-radius: 50%; background: var(--night) }
+.desk .dot { --x: calc(14px + (100cqw - 28px) * var(--at)); position: absolute; left: var(--x); top: 50%; min-width: 0; width: 8px; height: 8px; padding: 0; translate: -50% -50%; border-radius: 50%; background: var(--ink); pointer-events: none }
+.dot span { position: absolute; left: 50%; bottom: calc(50% + 16px); translate: clamp(-1 * var(--x), -50%, 100cqw - var(--x) - 100%) 0; padding: 6px 10px 3px; background: var(--sign); color: var(--sign-ink); border-radius: 4px; font-size: 1rem; font-weight: 700; line-height: 1.2; white-space: nowrap; opacity: 0 }
+.desk .dot:is([data-near], :focus-visible) { width: 14px; height: 14px }
+.dot:is([data-near], :focus-visible) span { opacity: 1 }
+.film:fullscreen { align-content: center; --bar: 0px }
+.doors { grid-area: 1 / 1; z-index: 1; align-self: end; height: calc(0.36 * var(--high)); display: flex; flex-wrap: wrap; place-content: center; gap: 8px; padding: 0 12px; background: linear-gradient(transparent, var(--night) calc(0.03 * var(--high))) }
+.doors[hidden], .doors [hidden] { display: none }
+.doors > * { display: grid; align-content: center; min-height: 44px; padding: 17px 16px 10px; border: 0; border-radius: 4px; background: var(--sign); color: var(--sign-ink); box-shadow: inset 0 5px 0 var(--sign), inset 0 7px 0 var(--sign-ink); font-size: clamp(1rem, 1.7vw, 1.375rem); font-weight: 700; line-height: 1.15; text-align: start; text-decoration: none }
+.doors > :hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
+.doors [href="#yours"] { font-size: clamp(1.3125rem, 3vw, 2.25rem); font-weight: 800 }
+.play { position: absolute; left: var(--side); bottom: clamp(16px, 5vw, 64px); display: grid; grid-template-columns: auto auto; gap: 4px 20px; align-items: center; text-align: start; border: 0; padding: 24px 28px 18px; background: var(--ink); color: var(--ground); border-radius: 4px; box-shadow: inset 0 9px 0 var(--ink), inset 0 12px 0 var(--ground); max-width: min(calc(100% - var(--gutter) * 2), 760px) }
 .play[hidden] { display: none }
 .play svg { width: clamp(44px, 6vw, 72px); grid-row: span 2; transition: scale 0.18s }
 .play:hover svg { scale: 1.1 }
@@ -199,13 +206,31 @@
   .orders .gain { grid-row: 2; grid-template-columns: auto 1fr; align-items: baseline; gap: 6px 10px; padding: 5px 0 6px; border: 0 }
   .gain i { grid-column: 1 / -1; margin: 0; width: calc(var(--share) * 100%); height: 22px; min-width: 3px; border: 2px solid var(--build) }
   .checks ol { grid-template-columns: 1fr 1fr; row-gap: 32px }
-  .film[data-on] { --high: 56.25vw }
-  .film[data-on] .said { position: static; translate: none; width: auto; max-width: none; min-height: 3.9em; padding: 14px var(--side) 8px; background: none }
-  .film[data-on] .said:empty { display: block }
-  .desk { position: static; grid-template-columns: auto 1fr auto auto auto; row-gap: 0 }
-  .film:not([data-awake]) .desk:not(:focus-within) { opacity: 1; translate: none }
-  .way { grid-column: 1 / -1; grid-row: 1 }
-  .now { min-width: 0; padding-left: 4px }
+}
+@media (max-width: 40em), (max-width: 56.25em) and (min-height: 30em) {
+  .film { --band: calc(var(--words) + 118px) }
+  .film[data-on] { --high: clamp(36vw, calc(100svh - var(--bar) - var(--band)), 56.25vw) }
+  .desk { grid-template-rows: calc(var(--words) + 20px) 44px 44px }
+  .film:not([data-awake]) .desk > :not(.said) { opacity: 1 }
+  .said { position: static; grid-area: 1 / 1 / 2 / -1; white-space: normal; text-wrap: balance }
+  .way { grid-area: 2 / 1 / 3 / -1 }
+  .now { max-width: none; padding-left: 4px }
+  .doors { height: calc(0.36 * var(--high) + var(--words) + 20px); margin-bottom: calc(-20px - var(--words)) }
+  .doors > * { flex: 1 1 auto }
+  .doors [href="#yours"] { flex-basis: 100% }
+}
+@media (max-width: 24em) {
+  .desk { column-gap: 0 }
+  .now { font-size: 0.875rem }
+  .doors > * { padding-inline: 10px; font-size: 0.9375rem }
+}
+@media (max-height: 30em) and (min-width: 40.01em) {
+  body:has(.film[data-on]) .bar { position: static }
+  .film[data-on] { --bar: 0px }
+}
+@media (max-height: 30em) and (min-width: 40.01em) and (max-width: 50em) {
+  .desk { column-gap: 0 }
+  .now span { display: none }
 }
 @media (max-width: 60em) {
   .books { grid-template-columns: 1fr }

@@ -16,12 +16,12 @@ const worse = routes.filter(route => route.returned <= route.spent)
 export const gone = {
   more: sum(better, route => route.spent),
   less: sum(worse, route => route.spent),
-  lost, away, unknown,
+  lost, unknown,
 }
 export const back = { more: sum(better, route => route.returned), less: sum(worse, route => route.returned) }
 export const totals = {
   cameIn: owners + sum(routes, route => route.returned),
-  stillHere: sum(Object.values(kept)),
+  stillHere: sum(Object.values(kept)) + away,
   gone: sum(Object.values(gone)),
 }
 

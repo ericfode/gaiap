@@ -1,4 +1,4 @@
-import { faction } from './faction.js'
+import { faction, station } from './faction.js'
 import { amount, till, totals, wrecks } from './ledger.js'
 import { day, night } from './tone.js'
 import { faced, filled, inset, leaves, onPage, shrink, small, turnPage } from './sheet.js'
@@ -19,19 +19,19 @@ export const report = [
   { name: 'Gone', centi: totals.gone, v: 51, main: true },
   { name: 'Exchange sales', centi: exchange.returned, v: 36 },
   { name: 'Ships lost in battle', plain: `${wrecks.length}`, v: 28 },
-  { name: 'Lost on one route', centi: vega.spent - vega.returned, v: 20 },
-  { name: 'Short tomorrow', centi: till.short * 100, v: 7, main: true },
+  { name: `Lost on ${vega.name}`, centi: vega.spent - vega.returned, v: 20 },
+  { name: `${station.name}, short tomorrow`, centi: till.short * 100, v: 7, size: 5.6, main: true },
 ]
 
 export const bars = {
   'Came in': kinds.filter(kind => !kind.side).map(kind => [kind.name === 'owners' ? day.fund : day.trade, kind.amount]),
-  'Still here': [[day.ink, faction.kept.cash], [day.goods, faction.kept.stock], [day.build, faction.kept.ships]],
+  'Still here': [[day.ink, faction.kept.cash], [day.goods, faction.kept.stock], [day.build, faction.kept.ships], [day.trade, faction.away]],
   Gone: [[day.soft, totals.gone - faction.lost], [day.short, faction.lost]],
 }
 
 export const begins = name => left + (name === 'Gone' ? totals.stillHere * perCredit : 0)
 
-const printed = t => 1 - ease(t, 85.9, 86.5) + ease(t, 116.3, 117.2)
+const printed = t => 1 - ease(t, 87.9, 90.0) + ease(t, 116.75, 117.3)
 const worded = t => printed(t) * (1 - ease(t, 117.4, 117.75))
 
 const makePrint = (t, brush) => {
@@ -45,7 +45,7 @@ const makePrint = (t, brush) => {
 }
 
 const drawRow = (row, print) => {
-  const size = row.main ? 7.2 : 5
+  const size = row.size ?? (row.main ? 7.2 : 5)
   print.text(row.name, row.main ? left : left + 7, row.v, size, { face: row.main ? 'bold' : 'plain' })
   print.text(row.plain ?? amount(row.centi, 2), right, row.v, size, { face: row.main ? 'heavy' : 'bold', even: true, align: 1 })
 }

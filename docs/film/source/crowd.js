@@ -8,15 +8,15 @@ const better = ({ spent, returned }) => returned > spent
 const home = ({ name, returned }) => ({ side: 0, name, amount: returned, path: routes[name], way: -1, two: true, tone: night.trade, grain: night.trade })
 const out = route => ({ side: 1, name: route.name, amount: route.spent, path: routes[route.name], way: 1, two: true, tone: night.trade, grain: night.soft, fate: better(route) ? 'more' : 'less' })
 const kept = (name, tone) => ({ side: 1, name, amount: faction.kept[name], path: loops[name], way: 1, loop: true, tone, grain: tone })
-const left = (fate, path, tone, grain = tone) => ({ side: 1, name: fate, amount: faction[fate], path, way: 1, tone, grain, fate })
+const left = (name, path, tone, fate) => ({ side: 1, name, amount: faction[name], path, way: 1, tone, grain: tone, fate })
 
 export const kinds = [
   { side: 0, name: 'owners', amount: faction.owners, path: owners, way: 1, tone: night.fund, grain: night.fund },
   ...faction.routes.map(home),
-  kept('cash', night.ink), kept('stock', night.goods), kept('ships', night.build),
+  kept('cash', night.ink), kept('stock', night.goods), kept('ships', night.build), left('away', away, night.trade),
   ...faction.routes.filter(better).map(out),
   ...faction.routes.filter(route => !better(route)).map(out),
-  left('lost', lost, night.short), left('away', away, night.trade), left('unknown', siding, lamp),
+  left('lost', lost, night.short, 'lost'), left('unknown', siding, lamp, 'unknown'),
 ]
 
 export const each = round(totals.cameIn / faction.light)

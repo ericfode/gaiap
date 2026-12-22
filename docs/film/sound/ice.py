@@ -30,6 +30,7 @@ def crossing(music, touch):
     speed = stone.moving(end - start, 0.5)
     touch.sound(made.laid_down(1), start, -20, GUESTS, 'touch')
     touch.moving(stone.dragged(end - start), start, -7, (GUESTS, ICE), np.cumsum(speed) / speed.sum(), 'touch')
+    music.play('piano', 'G4', start, -20, GUESTS / 2, 0.1, 'near', 0, seconds=1.8)
     music.desk.add('near', made.gliding(pitch('C2'), pitch('C3'), end - picture.LIFTED), picture.LIFTED, -13, ICE / 2)
 
 

@@ -2,7 +2,7 @@ import { says } from './clock.js'
 import { onPage, page } from './sheet.js'
 import { lamp, night } from './tone.js'
 import { unit } from './map.js'
-import { blend, ease, exp, mix, scale, span, sqrt } from './math.js'
+import { blend, ease, exp, mix, scale, sqrt } from './math.js'
 
 const words = [['Generally', 122.87], ['Accepted', 123.55], ['Interstellar', 124.1], ['Accounting', 124.82], ['Practices', 125.3]]
 const stops = words.map(([word, at], i) => ({ word, at, u: 11 + i * 31.5 }))
@@ -11,7 +11,7 @@ const spot = u => onPage(u, 0, 0)
 
 const rolls = [125.9, 128.5]
 const creditAt = t => mix(0, last, ease(t, ...rolls))
-const leaves = t => ease(t, 121.6, 122.7) * (1 - ease(t, 129.7, 130.4))
+const shown = t => ease(t, 121.6, 122.7)
 
 const slant = sqrt(0.5)
 const flat = { right: [1, 0, 0], up: [0, 0, 1] }
@@ -30,18 +30,25 @@ const drawStop = (t, brush, { word, at, u }, seen) => {
   brush.write(word.slice(1), [start[0] + step, start[1], start[2] + step], { ...steep, size, face: 'plain', tone: blend(night.soft, lamp, warm * 0.7), fade: on * seen })
 }
 
+const below = (brush, text, z, look) => brush.write(text, onPage(0, 0, z), { ...flat, ...look })
+const drawCall = (t, brush) => {
+  const asked = says('end', 1), small = ease(t, 127.3, 127.8)
+  below(brush, 'Now open your own books', -1950, { size: 1270, face: 'heavy', tone: night.ink, fade: ease(t, asked - 0.05, asked + 0.4) })
+  below(brush, 'github.com/ericfode/gaiap', -3050, { size: 720, face: 'bold', tone: night.ink, fade: small })
+  below(brush, 'Draft 0.2. Every amount in this film is invented.', -3900, { size: 600, face: 'plain', tone: night.soft, fade: small })
+}
+
 export const drawEnding = (t, brush) => {
-  const seen = leaves(t), here = creditAt(t)
+  const seen = shown(t), here = creditAt(t)
   if (!seen) return
   drawBar(brush, 0, page[0], scale(night.ink, 0.75), seen, 34)
   if (here > 0.1) drawBar(brush, 0, here, night.trade, seen, 74)
   stops.forEach(stop => drawStop(t, brush, stop, seen))
-  brush.write('Draft 0.2', onPage(0, 0, -2050), { ...flat, size: 1180, face: 'heavy', tone: night.ink, fade: span(t, says('end', 1), 130.4, 0.4, 0.7) })
-  brush.write('Every amount in this film is invented.', onPage(0, 0, -3350), { ...flat, size: 780, face: 'plain', tone: night.soft, fade: span(t, 127.4, 130.4, 0.5, 0.7) })
+  drawCall(t, brush)
 }
 
 export const lightEnding = (a, b, brush) => {
-  const born = ease(a, rolls[0] - 0.5, rolls[0]) * (1 - ease(a, 130.6, 131.15))
+  const born = ease(a, rolls[0] - 0.5, rolls[0])
   if (!born) return
   const p = spot(creditAt(a)), q = spot(creditAt(b))
   brush.spark(p[0], p[1] - 20, p[2], q[0], q[1] - 20, q[2], lamp, 26 * born, 110)

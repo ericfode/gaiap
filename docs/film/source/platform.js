@@ -1,7 +1,7 @@
 import { dark, lamp, night } from './tone.js'
 import { station } from './faction.js'
 import { till } from './ledger.js'
-import { add, ease, exp, max, min, mix, PI, range, scale, sin, smooth, span } from './math.js'
+import { add, blend, ease, exp, max, min, mix, PI, range, scale, sin, smooth, span } from './math.js'
 import { body, drawSeam, flank, risen, tile } from './station.js'
 import { painted } from './writing.js'
 
@@ -87,6 +87,16 @@ const drawEmpty = (t, brush) => {
   range(till.short, till.cameIn).forEach(k => brush.plate(edge(k), [0.36, 0, 0], [0, 0, 0.36], look))
 }
 
+const end = [till.cameIn, front, -slab.thick]
+const sums = nose => [
+  { text: `needs ${till.needed}`, at: [[nose - 0.5, 0, bed + high], [nose, 0, bed + high / 2]], drop: [44, 0], aside: [[150, 0, 1], [104, 130, 0]] },
+  { text: `has ${till.cameIn}`, at: [end, end], drop: [-82, -110], aside: [[72, 0, 1], [104, -205, 1]] },
+]
+const drawSum = ({ text, at, drop, aside }, t, brush, camera) => {
+  const fallen = ease(t, 27, 30.3), [size, dx, align] = blend(...aside, ease(t, 26.6, 29))
+  brush.label(camera, text, blend(...at, fallen), { size, dx, dy: mix(...drop, fallen), align, face: 'heavy', even: true, tone: night.ink, fade: span(t, 26.3, 34.1, 0.6, 0.7) })
+}
+
 export const drawPlatform = (t, brush, camera) => {
   if (!risen(t)) return
   drawSlab(t, brush)
@@ -96,8 +106,9 @@ export const drawPlatform = (t, brush, camera) => {
   drawEmpty(t, brush)
   const passed = counts.filter(at => t >= at).length
   brush.through(() => {
-    if (passed) brush.label(camera, `${passed * wagon}`, [tail(t) - 0.5, 0, bed + high], { size: 150, dy: 44, align: 1, face: 'heavy', even: true, tone: night.ink, fade: span(t, 20, 28.0, 0.4, 0.8) })
-    brush.label(camera, `${till.cameIn} cr`, [till.cameIn, front, -slab.thick], { size: 72, dy: -82, align: 1, tone: night.ink, fade: span(t, 19.2, 28.0, 0.7, 0.8) })
+    if (passed) brush.label(camera, `${passed * wagon}`, [tail(t) - 0.5, 0, bed + high], { size: 150, dy: 44, align: 1, face: 'heavy', even: true, tone: night.ink, fade: span(t, 20, 26.9, 0.4, 0.6) })
+    brush.label(camera, `${till.cameIn} cr`, end, { size: 72, dy: -82, align: 1, tone: night.ink, fade: span(t, 19.2, 26.9, 0.7, 0.6) })
+    sums(tail(t)).forEach(sum => drawSum(sum, t, brush, camera))
     brush.label(camera, `${till.short} cr short`, [till.cameIn + 5, front, -0.55], { size: 118, dy: -36, face: 'heavy', tone: night.short, fade: span(t, 29.9, 34.1, 0.7, 0.7) })
   })
 }

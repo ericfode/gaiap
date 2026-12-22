@@ -3,7 +3,7 @@ export const station = { name: 'Aurora', guests: 4, price: 13, units: 4, cost: 1
 export const faction = {
   name: 'Lantern',
   light: 10000,
-  owners: 31000000,
+  owners: 31863960,
   routes: [
     { name: 'Exchange', spent: 11831040, returned: 21484275 },
     { name: 'Guests', spent: 6148020, returned: 9809680 },
@@ -14,9 +14,9 @@ export const faction = {
     { name: 'Deep ice', spent: 4311890, returned: 2940625 },
   ],
   lost: 8715000,
-  away: 6637750,
+  away: 756000,
   unknown: 121845,
-  kept: { cash: 9540235, stock: 8348055, ships: 9925000 },
+  kept: { cash: 24000000, stock: 1844000, ships: 8715000 },
   jobs: [
     { name: 'Exchange', ships: 64, wrecks: [1245000] },
     { name: 'Guests', ships: 38 },

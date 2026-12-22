@@ -19,10 +19,10 @@ const up = ({ at }, t) => high / 2 * ease(t, at, at + 0.55) * falls(t)
 
 export const posts = t => posted.map(post => ({ at: onPage(post.u, post.v, up(post, t)), half: [...post.half, up(post, t)] })).filter(({ half }) => half[2] > 1)
 
-const front = { right: [1, 0, 0], up: [0, 1, 0], face: 'bold', tone: day.ink, size: 7 * unit }
+const front = { right: [1, 0, 0], up: [0, 1, 0], face: 'bold', tone: day.ink, size: 9 * unit }
 const ends = [...starts.slice(1).map(({ at }) => at + 0.25), 120.6]
 const drawNames = (t, brush) => starts.forEach(({ name, at }, i) => {
-  brush.write(name, onPage(begins(name), heights[name] - 7.7, 8), { ...front, fade: span(t, at + 0.15, ends[i], 0.35, 0.3) })
+  brush.write(name, onPage(begins(name), heights[name] - 9.2, 8), { ...front, fade: span(t, at + 0.15, ends[i], 0.35, 0.3) })
 })
 
 export const drawBeats = (t, brush) => {

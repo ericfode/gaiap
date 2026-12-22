@@ -13,7 +13,7 @@ const layer = wide * wide
 const [ax, ay] = world(-36, 6), [bx] = world(26, 6)
 export const bases = [[ax, ay], [bx, ay]]
 export const top = each / layer * grain
-const fates = ['more', 'less', 'lost', 'away', 'unknown']
+const fates = ['more', 'less', 'lost', 'unknown']
 const pillar = i => [bx + (24 + i * 24) * unit, ay - 14 * unit]
 export const pillars = Object.fromEntries(fates.map((fate, i) => [fate, pillar(i)]))
 
@@ -73,21 +73,20 @@ const slotsLeft = (side, t) => t < homeward[0] ? each : side ? min(kept, each - 
 
 const ranged = (kind, low, high) => blocks(max(low, kind.first), min(high, kind.first + kind.count))
 
-const glow = fate => fate === 'away' ? 1.6 : 0.8
-
+const glow = 0.8
 const standing = t => t >= pourIn[0] && t <= homeward[1]
 
 const drawGrains = (t, brush, way, shown) => {
   const whole = each - filled(split, each - kept, t)
   for (const kind of kinds) {
     const high = min(slotsLanded(kind.side, t), slotsLeft(kind.side, t), kind.side ? whole : each)
-    for (const box of ranged(kind, 0, high)) brush.stack(bases[kind.side], box, grain, wide, kind.grain, shown * glow(kind.fate), way)
+    for (const box of ranged(kind, 0, high)) brush.stack(bases[kind.side], box, grain, wide, kind.grain, shown * glow, way)
   }
   for (const [fate, [low, high]] of Object.entries(ranges)) {
     const arrived = filled(split.map(x => x + hop), each - kept, t) - (each - high)
     const n = clamp(arrived, 0, high - low)
     const still = t < homeward[0] ? n : n - filled([homeward[0], lerp(homeward, emptied)], rush(fate), t)
-    const { grain: tone } = kinds.find(kind => kind.fate === fate), gain = shown * glow(fate)
+    const { grain: tone } = kinds.find(kind => kind.fate === fate), gain = shown * glow
     const pile = (from, to, tone) => blocks(from, to).forEach(box => brush.stack(pillars[fate], box, grain, wide, tone, gain, way))
     if (fate !== 'less') pile(0, still, tone)
     else {

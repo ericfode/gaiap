@@ -2,6 +2,7 @@ import { along, arriving, count, kinds, lights, onLine, trails } from './crowd.j
 import { flash, greyed, loose, resting, riding, seen, threadAt, whereIs } from './journey.js'
 import { drawTowers, mirrorTowers } from './towers.js'
 import { arrives, covers, hero } from './siding.js'
+import { veil } from './legend.js'
 import { backwards, bend, facing, folds, hinge, turned } from './sheet.js'
 import { away, centre, half, halts, loops, owners, siding, stops, unit, world } from './map.js'
 import { lamp, night } from './tone.js'
@@ -161,7 +162,7 @@ const tinted = ({ tone, grain }, warm, grey) => {
 
 export const lightCrowd = (from, to, brush, camera) => {
   if (from >= folds[0][1]) return
-  const turn = bend(from), later = bend(to), under = turned(from, camera.eye)
+  const turn = bend(from), later = bend(to), under = turned(from, camera.eye), behind = veil(from, brush)
   for (let id = 0; id < count; id++) {
     if (absent(id, from) || riding(id, from) && !moved(id, from, to)) continue
     const { kind } = lights[id], free = loose(id, from)
@@ -170,7 +171,7 @@ export const lightCrowd = (from, to, brush, camera) => {
     whereIs(id, to, b)
     if (covers(from, a[0], a[1]) || under && a[0] > hinge) continue
     const p = turn(a), q = later(b)
-    brush.spark(p[0], p[1], p[2], q[0], q[1], q[2], tinted(kind, 0.2 * free, greyed(id, from)), strength(id, from, kind), reach(id, from))
+    brush.spark(p[0], p[1], p[2], q[0], q[1], q[2], tinted(kind, 0.2 * free, greyed(id, from)), strength(id, from, kind) * (1 - behind(a[0], a[1])), reach(id, from))
   }
 }
 

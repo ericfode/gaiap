@@ -8,7 +8,7 @@ const burns = t => ease(t, 86.4, 86.8) * (1 - ease(t, 87.85, 88.15))
 
 const toneAt = (u, t) => {
   const head = headAt(t), burn = burns(t) * exp(-abs(u - head) / (u > head ? 9 : 1.5))
-  return [...scale(night.ink, 1 + 9 * burn), (u > head ? 0.9 : min(1, 3 * burn)) * (1 - ease(t, 107.4, 108.4))]
+  return [...scale(night.ink, 1 + 9 * burn), (u > head ? 0.9 : min(1, 3 * burn)) * (1 - ease(t, 112.0, 112.7))]
 }
 
 const up = [0, 0, 1]
