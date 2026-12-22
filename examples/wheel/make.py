@@ -18,7 +18,7 @@ TRADE, STATION = "sell-plates", "keep-aurora"
 
 class Case:
     def __init__(self, ships, stock=(), start=START):
-        self.events, self.cash, self.end, self.quotes, self.goals, self.plans, self.spare = [], 5000 * CR, START, [], {}, {}, {}
+        self.events, self.cash, self.end, self.quotes, self.goals, self.plans, self.spare, self.ways = [], 5000 * CR, START, [], {}, {}, {}, []
         plant = [asset(f"ship:hauler-{ship}", 700 * CR, item="hauler", **FOUNDRY) for ship in range(1, ships + 1)] + [asset("smelter-1", 2000 * CR, item="smelter", **FOUNDRY)]
         goods = [good(item, units, units * each, **FOUNDRY) for item, units, each in stock]
         self.tell("start", start, "open", {"balances": [cash(self.cash)], "plant": plant, **({"goods": goods} if goods else {})})
@@ -96,7 +96,7 @@ class Case:
 
     def policy(self, **more):
         purposes = [("trade", None, "Trade in plates", "earn"), (TRADE, "trade", "Sell plates at Aurora", "earn"), (STATION, None, "Keep Aurora open", "serve"), *[(plan, "trade", plan, "earn") for plan in self.plans]]
-        ways = [("carry-plates", ("plate", "aurora", 100), [("plate", "foundry", 100), ("fuel", "foundry", 40)], 0, "hauler", 40)]
+        ways = [("carry-plates", ("plate", "aurora", 100), [("plate", "foundry", 100), ("fuel", "foundry", 40)], 0, "hauler", 40), *self.ways]
         spot = lambda item, place, units: {"item": item, "place": place, "units": str(units)}
         return {
             "format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": str(self.end - WEEK), "toMs": str(self.end), "knownByMs": str(self.end)},
@@ -167,15 +167,15 @@ def replaced():
     return case
 
 
-def closed():
+def closed(weeks=(100, 0)):
     case = Case(2)
     case.goals = {STATION: [{"metric": "guests", "amount": "100"}]}
-    case.trips(1, 2)
-    case.tell("supplies", case.at(5), "spend", {"by": case.pays(500 * CR), "into": [line("supplies")]}, purpose=STATION, place="aurora", actor="pilot-6", party="kestrel")
-    case.tell("guests", case.at(150), "achieve", {"results": [{"metric": "guests", "amount": "100"}]}, purpose=STATION, place="aurora")
-    case.close()
-    case.trips(1, 2)
-    case.close()
+    for guests in weeks:
+        case.trips(1, 2)
+        if guests:
+            case.tell(f"supplies-{case.week}", case.at(5), "spend", {"by": case.pays(5 * guests * CR), "into": [line("supplies")]}, purpose=STATION, place="aurora", actor="pilot-6", party="kestrel")
+            case.tell(f"guests-{case.week}", case.at(150), "achieve", {"results": [{"metric": "guests", "amount": str(guests)}]}, purpose=STATION, place="aurora")
+        case.close()
     return case
 
 

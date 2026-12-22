@@ -1,0 +1,107 @@
+"""Plant one mistake at a time in gaiap wheel and see a test refuse it, and a proof too if it is in the laws: tc check --only wheel_mutants --with K/N"""
+
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+MUTANTS = (
+    ("the opening is a week of its own", "flows", "let here = if *at <= start { None } else { turn(*at) };", "let here = turn(*at).or(Some(0));"),
+    ("a turn ends before its last moment", "flows", "*from < at && at <= *to", "*from <= at && at < *to"),
+    ("there is no oldest turn", "flows", ".max(1).min(MOST)", ".max(1)"),
+    ("a gap that was explained is still a gap", "flows", "past.flows[old].gaps -= m.amount as i128;", "let _ = &past.flows[old];"),
+    ("a licence is equipment", "flows", "\"asset:lent\" | \"asset:right\" => Side::Claim,", "\"asset:lent\" => Side::Claim,\n        \"asset:right\" => Side::Gear,"),
+    ("a loan is a debt like any other", "flows", "\"liability:borrowed\" | \"equity:contributed\" => Side::Outside", "\"equity:contributed\" => Side::Outside"),
+    ("a ship on a long trip rests", "flows", "self.flows[self.begun].busy.extend(", "BTreeSet::new().extend("),
+    ("a corrected price is a sale", "flows", "if sign > 0 || !self.deed.apart && added.amount >= x {", "if sign > 0 {"),
+    ("a contributed ship counts twice", "flows", "\"in:given\" if !valued => Change::Given,", "\"in:given\" => Change::Given,"),
+    ("goods given for a ship are lost", "flows", "_ if swap && !deed.ship.is_empty() => flow.thing(Change::Built, deed.ship, spot, x),", ""),
+    ("a ship bought during the turn rests", "flows", "*begin <= flow.from", "*begin <= flow.to"),
+    ("a lost ship rests", "flows", "self.ended.get(lot).is_none_or(|end| *end > flow.to)", "self.ended.len() < usize::MAX"),
+    ("what was there does not count for the average cost", "flows", "pools.entry(spot).or_insert(*held)", "pools.entry(spot).or_default()"),
+    ("a toll is a fee", "flows", "(_, \"fee\") => if detail == \"toll\" { \"toll\" } else { \"fee\" },", "(_, \"fee\") => \"fee\","),
+    ("goods at a building site are lost", "flows", "_ if site => flow.thing(Change::Built, to.lot, spot, x),", ""),
+    ("parts of a scrapped ship were made", "flows", "_ if apart => Change::Apart,", ""),
+    ("what only a way gives never comes again", "flows", "|| policy.ways.iter().any(|way| way.gives.item == spot.0 && way.gives.place == spot.1);", ";"),
+    ("what is made from things that never come again comes again", "flows", "*units <= 0 || again.contains(spot) || batch.outs.contains_key(spot)", "*units <= 0 || !spot.0.is_empty()"),
+    ("old stock is worth what it cost", "worth", "if leaves { if let Some(deal) = self.brought(spot, brought)?", "if !leaves && leaves { if let Some(deal) = self.brought(spot, brought)?"),
+    ("a lost ship is worth what it cost", "worth", "if kind == Change::Lost { self.replaced(spot, units.abs())? }", "if kind == Change::Lost { Worth { again: part(self.work.pools[&spot].amount, self.work.pools[&spot].units, units.abs()), old: 0 } }"),
+    ("a ship is as dear as the dearest yard", "worth", "&& there.amount < got", "&& there.amount > got"),
+    ("a price that nobody knew does not matter", "worth", "if traded && known.is_none() { *missing", "if traded && known.is_none() && all < 0 { *missing"),
+    ("quotes come before what we paid ourselves", "views", "own.copied().filter(Deal::real).or_else(|| self.quoted(side, spot))", "self.quoted(side, spot).or_else(|| own.copied().filter(Deal::real))"),
+    ("a far quote comes before what we paid that week", "views", "side == \"ask\" && deal.real()", "side == \"none\" && deal.real()"),
+    ("a quote of tomorrow is known today", "views", "quote.at <= at && at - quote.at <= policy.limits.fresh", "quote.at.abs_diff(at) <= policy.limits.fresh.max(604_800_000)"),
+    ("every missing price hides the verdict", "turns", "unpriced > 0 && turn.left > 0 && more.total > least && (more.steady as i128 - least).abs() <= unpriced", "unpriced > 0"),
+    ("a missing price never hides the verdict", "turns", "(more.steady as i128 - least).abs() <= unpriced", "unpriced < 0"),
+    ("goods from the shelf are paid twice", "turns", "Put { shelf: cover, ..row }", "Put { shelf: 0 * cover, ..row }"),
+    ("replacing a ship is growth", "turns", "part.replaces = cover;", "part.replaces = 0 * cover;"),
+    ("what was paid out is still saved", "turns", "(rest - flow.out.max(0)).max(0)", "rest"),
+    ("what others paid need not be earned back", "turns", "(rest - flow.out.max(0)).max(0) } else { rest }", "(rest - flow.out.max(0)).max(0) } else { 0 }"),
+    ("a ship that works at once is paid", "turns", "savings >= 0 && savings + turn.left.max(0) as i128 >= early", "savings >= 0"),
+    ("half an idle addition is an idle one", "turns", "sum(&idle) > sum(ready) - sum(&idle)", "sum(&idle) >= sum(ready) - sum(&idle)"),
+    ("a site counts only its last part", "turns", ".chain(old).map(", ".chain(old.take(0)).map("),
+    ("a loss slows every hour", "turns", "cr(before.left as i128 + before.lines.lost)?", "before.left"),
+    ("a loss that did not come again is growth", "turns", "cr(parts.hours + parts.usage - losses - service)?", "cr(parts.hours + parts.usage - service)?"),
+    ("a service that stopped is growth", "turns", "cr(parts.hours + parts.usage - losses - service)?", "cr(parts.hours + parts.usage - losses)?"),
+    ("goods that spoiled are no leak", "turns", "(\"losses\", lines.lost + dropped + cash)", "(\"losses\", lines.lost + 0 * dropped + cash)"),
+    ("stolen money is no leak", "turns", "(\"losses\", lines.lost + dropped + cash)", "(\"losses\", lines.lost + dropped + 0 * cash)"),
+    ("an equal gap is too much", "turns", "flow.gaps * WHOLE as i128 <= flow.turnover", "flow.gaps * WHOLE as i128 * 2 <= flow.turnover"),
+    ("the reserve may be spent", "holds", "credits - (policy.reserve as i128) < first", "credits < first"),
+    ("a way has no most", "holds", "most(way).is_none_or(|most| done(way) < most)", "most(way).is_none_or(|most| done(way) < most + 1)"),
+    ("the highest price is the best offer", "holds", "let adds = (each - gets.unwrap_or(0)) * units;", "let adds = each - gets.unwrap_or(0);"),
+    ("an idle ship is not seen", "holds", "works(past, policy, **lot, flow) == Some(false)", "works(past, policy, **lot, flow) == None"),
+    ("an offer that costs more than it brings counts", "holds", "adds <= least ||", "adds == 0 ||"),
+    ("a loop is as good as before", "loops", "ratio(&past.flows[now - 1], item)", "ratio(flow, item)"),
+    ("fuel for the ore costs no fuel", "loops", "* FINE + others(past, flow, item, batch, &mut known);", "* FINE + 0 * others(past, flow, item, batch, &mut known);"),
+    ("what was bought beside is not shown", "loops", "line.name == \"goods\" && line.item == *item", "line.name == \"none\" && line.item == *item"),
+    ("the plan of the whole period holds in every turn", "aims", "amount * (flow.to - flow.from) as i128 / (policy.period.to - policy.period.from).max(1) as i128", "amount * (flow.to - flow.from).min(1) as i128"),
+    ("a service that did all it promised has stopped", "aims", "reached(now) < reached(before) && reached(now) < scaled(policy, now, goal.amount as i128)", "reached(now) < reached(before)"),
+    ("the reserve is saved for the target", "page", "past.cash - policy.reserve as i128 - fill", "past.cash - fill"),
+    ("a new ship in the last turn has shown what it brings", "page", "first + 1 < turns.len() && lot.price > lot.replaces", "lot.price > lot.replaces"),
+    ("a loss is a gain", "laws", "sum.stock as i128 - sum.lost as i128", "sum.stock as i128 + sum.lost as i128"),
+    ("what does not repeat is forgotten", "laws", "left(sum) + sum.once as i128 + sum.outside as i128", "left(sum) + sum.outside as i128"),
+    ("savings pay before the turn", "laws", "let own = part(put, left);", "let own = part(put, savings);"),
+    ("hours count at the new pace", "laws", "* (works as i128 - worked as i128) / worked as i128", "* (works as i128 - worked as i128) / works.max(1) as i128"),
+    ("a difference as large as materiality counts", "laws", "left <= before + least", "left < before + least"),
+    ("an idle addition turns the wheel", "laws", "facts.growth as i128 <= least || !facts.works", "facts.growth as i128 <= least"),
+    ("nothing left over is a slow wheel", "laws", "} else if left <= 0 {", "} else if left < 0 {"),
+    ("a payback is rounded down", "laws", "+ (each as u128 - 1)) / each", ") / each"),
+)
+
+
+def run(folder, *words):
+    return subprocess.run(words, cwd=folder, text=True, capture_output=True)
+
+
+def refused(folder, words, module, old, new):
+    path = folder / f"crates/wheel/src/{module}.rt"
+    text = path.read_text()
+    if text.count(old) != 1:
+        sys.exit(f"{words}: {old} is not there once")
+    path.write_text(text.replace(old, new))
+    built = run(folder, "tc", "build")
+    if built.returncode:
+        sys.exit(f"{words}: {built.stderr}")
+    tested = run(folder, sys.executable, "-B", "tests/wheel.py", "build/inside/gaiap", "20")
+    proven = module != "laws" or run(folder, "tc", "trial", "wheel", "--only", "laws-").returncode == 0
+    path.write_text(text)
+    return tested.returncode != 0 and not (module == "laws" and proven), ", ".join(sorted(set(re.findall(r"case='([^']+)'", tested.stderr))))
+
+
+if __name__ == "__main__":
+    part, parts = map(int, (sys.argv[1] if sys.argv[1:] else "1/1").split("/"))
+    with tempfile.TemporaryDirectory() as home:
+        folder = Path(home) / "gaiap"
+        for name in ("crates", "toolchain", "tests", "examples"):
+            shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(ROOT / "crates.toml", folder)
+        run(folder, "git", "init", "-q")
+        seen = [refused(folder, "nothing", "laws", "pub enum Verdict", "pub enum Verdict")[0]]
+        for mutant in MUTANTS[part - 1::parts]:
+            fine, cases = refused(folder, *mutant)
+            seen.append(not fine)
+            print("ok  " if fine else "FAIL", f"{mutant[0]}: {cases}", flush=True)
+    sys.exit(any(seen))
