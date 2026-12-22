@@ -18,29 +18,41 @@ impl Story<'_> {
     pub fn absorb(&mut self) {
         let mut flows = std::mem::take(&mut self.flows);
         for flow in flows.iter_mut() {
-            if flow.comes() == flow.goes() || flow.early != [false; 2] || flow.word == OPEN { continue; }
-            let Some(ahead) = self.ahead.get_mut(&(flow.own().name, flow.unit)) else { continue };
-            let part = flow.amount.min(if flow.comes() { *ahead } else { -*ahead }).max(0);
+            if flow.early != [false; 2] || flow.word == OPEN { continue; }
+            let (came, gone) = (!flow.goes(), !flow.comes());
+            let told = |spot: Spot| self.ahead.get(&(spot.name, flow.unit)).copied().unwrap_or(0);
+            let part = flow.amount.min(if came { told(flow.to) } else { flow.amount }).min(if gone { -told(flow.from) } else { flow.amount }).max(0);
+            if part == 0 { continue; }
+            if came { self.early(flow.to, flow.unit, -part); }
+            if gone { self.early(flow.from, flow.unit, part); }
             flow.amount -= part;
-            *ahead -= if flow.comes() { part } else { -part };
         }
         flows.retain(|flow| flow.amount != 0);
         self.flows = flows;
     }
 
     pub fn redirect(&mut self) {
-        let mut flows = std::mem::take(&mut self.flows);
-        for flow in flows.iter_mut() {
-            if !matches!(flow.from.kind, Kind::Parcel | Kind::Contract | Kind::Build) || self.has(flow.from.name, flow.unit) >= flow.amount { continue; }
-            let head = format!("{}:", self.text(flow.from.name).split(':').next().unwrap_or(""));
-            let mut best = (true, 0, NONE);
-            for lot in self.lots.keys() {
-                let has = self.has(*lot, flow.unit);
-                if has >= flow.amount && self.text(*lot).starts_with(&head) && (best.2.is_none() || (has != flow.amount, -has) < (best.0, best.1)) { best = (has != flow.amount, -has, *lot); }
+        let mut taken: BTreeMap<(Sym, Sym), i128> = BTreeMap::new();
+        for mut flow in std::mem::take(&mut self.flows) {
+            if flow.from.kind.lot().is_empty() { self.flows.push(flow); continue; }
+            let mut room = self.has(flow.from.name, flow.unit) - taken.get(&(flow.from.name, flow.unit)).copied().unwrap_or(0);
+            if room < flow.amount && !flow.from.kind.offered() {
+                let head = format!("{}:", self.text(flow.from.name).split(':').next().unwrap_or(""));
+                let mut best = (true, 0, NONE);
+                for lot in self.lots.keys() {
+                    let has = self.has(*lot, flow.unit);
+                    if has >= flow.amount && self.text(*lot).starts_with(&head) && (best.2.is_none() || (has != flow.amount, -has) < (best.0, best.1)) { best = (has != flow.amount, -has, *lot); }
+                }
+                if !best.2.is_none() { (flow.from.name, room) = (best.2, -best.1); }
             }
-            if !best.2.is_none() { flow.from.name = best.2; } else if !self.lots.contains_key(&flow.from.name) { *flow = Flow { word: FOUND, from: Spot::cause(), ..*flow }; }
+            let part = room.clamp(0, flow.amount);
+            *taken.entry((flow.from.name, flow.unit)).or_insert(0) += part;
+            let rest = Flow { amount: flow.amount - part, ..flow };
+            if part > 0 { self.flows.push(Flow { amount: part, ..flow }); }
+            if rest.amount == 0 { continue; }
+            let new = if flow.to.kind.ours() { Flow { from: Spot::cause(), word: FOUND, ..rest } } else { Flow { from: self.home(flow.from, flow.unit == self.cr), ..rest } };
+            self.flows.push(new);
         }
-        self.flows = flows;
     }
 
     pub fn custody(&mut self) {
@@ -92,7 +104,7 @@ impl Story<'_> {
         left
     }
 
-    fn item(&self, unit: Sym, amount: i128) -> J { obj(vec![("item", s(self.text(unit).strip_prefix("item:").unwrap_or(""))), ("units", txt(amount))]) }
+    fn item(&self, unit: Sym, amount: i128) -> J { obj(vec![("item", s(self.bare(unit))), ("units", txt(amount))]) }
 
     pub fn gifts(&mut self) {
         for flow in pick(&mut self.flows, |flow| flow.to.kind == Kind::Between) {

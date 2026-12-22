@@ -3,7 +3,7 @@ use ledger::model::{NONE, Names, Sym};
 use wire::{J, obj, quote, s};
 use crate::accounts::{Kind, Register};
 use crate::claim::{known, personal};
-use crate::craft::Job;
+use crate::craft::{Job, Recipe};
 use crate::flow::{FOUND, Flow, MISSING, Spot, pick};
 use crate::ships::Ships;
 use crate::told::Told;
@@ -72,6 +72,11 @@ pub struct Story<'a> {
     pub ships: Ships,
     pub trips: Trips,
     pub market: Market,
+    pub recipes: BTreeMap<(Sym, Sym), Recipe>,
+    pub berths: BTreeMap<Sym, i128>,
+    pub units: BTreeSet<Sym>,
+    pub bases: BTreeSet<Sym>,
+    pub systems: BTreeMap<Sym, Sym>,
     pub questions: BTreeMap<(&'static str, Sym, Sym), Question>,
     pub places: BTreeSet<Sym>,
     pub parties: BTreeSet<Sym>,
@@ -81,7 +86,7 @@ pub struct Story<'a> {
     pub gaps: Vec<Gap>,
     pub admitted: i64,
     pub closing: BTreeMap<(Sym, Sym), i128>,
-    low: Vec<(Sym, Sym)>,
+    low: BTreeMap<(Sym, Sym), (Spot, Now, Vec<Sym>)>,
 }
 
 const HANDLED: &str = "ecdysis moved this without saying where from or where to";
@@ -98,8 +103,8 @@ impl<'a> Story<'a> {
             cr, fuel, treasury, now: Now { id: NONE, at: 0, seen: 0, place: NONE, purpose: NONE, actor: NONE }, proof: Vec::new(), flows: Vec::new(),
             told: Told::silent(), kind: NONE, named: NONE, deals: Vec::new(), held: BTreeMap::new(), ahead: BTreeMap::new(), tax: BTreeMap::new(),
             lots: BTreeMap::new(), guests: BTreeMap::new(), asked: BTreeMap::new(), jobs: BTreeMap::new(), delivered: BTreeMap::new(), ships: Ships::new(),
-            trips: Trips::new(), market: Market::new(), questions: BTreeMap::new(), places: BTreeSet::new(), parties: BTreeSet::new(), purposes: BTreeSet::new(),
-            touched: BTreeMap::new(), slots: BTreeMap::new(), low: Vec::new(), gaps: Vec::new(), admitted: 0, closing: BTreeMap::new(),
+            trips: Trips::new(), market: Market::new(), recipes: BTreeMap::new(), berths: BTreeMap::new(), units: BTreeSet::new(), bases: BTreeSet::new(), systems: BTreeMap::new(), questions: BTreeMap::new(), places: BTreeSet::new(), parties: BTreeSet::new(), purposes: BTreeSet::new(),
+            touched: BTreeMap::new(), slots: BTreeMap::new(), low: BTreeMap::new(), gaps: Vec::new(), admitted: 0, closing: BTreeMap::new(),
         }
     }
 
@@ -118,7 +123,7 @@ impl<'a> Story<'a> {
         let cell = self.held.entry((spot.name, unit)).or_insert(0);
         let empty = *cell == 0;
         *cell += amount;
-        if *cell < 0 { self.low.push((spot.name, unit)); }
+        if *cell < 0 { self.low.insert((spot.name, unit), (spot, self.now, self.proof.clone())); }
         if stored(spot.kind) { self.touched.insert(spot.name, (self.now, self.proof.clone())); }
         if empty && amount > 0 && self.names.text(spot.name).starts_with("hold:") { self.trips.loaded.insert((spot.name, unit), self.now.place); }
     }
@@ -138,9 +143,11 @@ impl<'a> Story<'a> {
         known(self.names, &self.pilots, &plain)
     }
 
+    pub fn bare(&self, unit: Sym) -> &str { self.names.text(unit).strip_prefix("item:").unwrap_or("") }
+
     pub fn good(&mut self, unit: Sym, amount: i128, spot: Spot) -> J {
-        let item = self.names.text(unit).strip_prefix("item:").unwrap_or("").to_string();
-        let mut line = vec![("item", s(&item)), ("units", txt(amount))];
+        self.units.insert(unit);
+        let mut line = vec![("item", s(self.bare(unit))), ("units", txt(amount))];
         self.hold(spot, &mut line);
         obj(line)
     }
@@ -320,9 +327,16 @@ impl<'a> Story<'a> {
     }
 
     pub fn flush(&mut self) {
-        let low = std::mem::take(&mut self.low);
-        for key in low { if let Some(cell) = self.held.get_mut(&key) { *cell = (*cell).max(0); } }
         let here = (self.now, self.proof.clone());
+        for ((name, unit), (spot, now, proof)) in std::mem::take(&mut self.low) {
+            let lacks = -self.has(name, unit);
+            if lacks <= 0 { continue; }
+            self.held.insert((name, unit), 0);
+            if unit == self.cr { continue; }
+            (self.now, self.proof) = (Now { at: now.at - 1, ..now }, proof);
+            let goods = self.good(unit, lacks, spot);
+            self.put("lacked", "gap", NONE, NONE, vec![("how", s(FOUND)), ("goods", J::Arr(vec![goods]))]);
+        }
         for gap in std::mem::take(&mut self.gaps) {
             let found = gap.flows[0].comes();
             (self.now, self.proof) = (gap.now, gap.proof);
@@ -342,7 +356,6 @@ impl<'a> Story<'a> {
         }
         self.tidy();
         (self.now, self.proof) = here;
-        self.slots.clear();
     }
 }
 

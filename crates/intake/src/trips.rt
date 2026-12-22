@@ -33,7 +33,7 @@ pub struct Trips {
     pub loaded: BTreeMap<(Sym, Sym), Sym>,
     pub ways: BTreeMap<(Sym, Sym, Sym), Way>,
     on: BTreeMap<Sym, Trip>,
-    base: BTreeMap<Sym, Sym>,
+    pub base: BTreeMap<Sym, Sym>,
 }
 
 impl Trips {
@@ -108,7 +108,7 @@ impl Story<'_> {
         let hold = self.names.intern(&format!("hold:{}", self.names.text(pilot)));
         let mut into = Vec::new();
         for (unit, amount, _) in &aboard {
-            let item = self.text(*unit).strip_prefix("item:").unwrap_or("");
+            let item = self.bare(*unit);
             into.push(obj(vec![("as", s("stock")), ("item", s(item)), ("place", s(self.text(hold))), ("weight", J::Str(amount.to_string()))]));
         }
         self.now.at -= 1;

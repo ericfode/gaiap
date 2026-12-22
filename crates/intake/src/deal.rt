@@ -102,7 +102,7 @@ impl Story<'_> {
 
     fn listed(&mut self, flow: Flow) {
         let lot = self.stall(Kind::Ask, flow.from);
-        let item = self.text(flow.unit).strip_prefix("item:").unwrap_or("").to_string();
+        let item = self.bare(flow.unit).to_string();
         let shown = sum(&self.flows, |one| one.to == lot && one.unit == flow.unit);
         let part = self.told.listed(&item).map(|listed| listed - shown).unwrap_or(flow.amount).clamp(0, flow.amount);
         if part > 0 { self.flows.push(Flow { early: [false, true], ..Flow::moved(flow.unit, part, flow.from, lot) }); }

@@ -577,12 +577,16 @@ pub fn known(names: &mut Names, pilots: &BTreeMap<Sym, Sym>, name: &str) -> Sym 
     if name.is_empty() { return NONE; }
     let own = names.intern(name);
     if let Some(pilot) = pilots.get(&own) { return *pilot; }
-    if valid(name) { return own; }
-    let mut plain = String::new();
+    names.intern(&plain(name))
+}
+
+pub fn plain(name: &str) -> String {
+    if valid(name) { return name.to_string(); }
+    let mut out = String::new();
     for c in name.bytes() {
-        if c.is_ascii_alphanumeric() || matches!(c, b':' | b'_' | b'/' | b'-') { plain.push(c as char); } else { plain.push_str(&format!(".{c:02X}")); }
+        if c.is_ascii_alphanumeric() || matches!(c, b':' | b'_' | b'/' | b'-') { out.push(c as char); } else { out.push_str(&format!(".{c:02X}")); }
     }
-    names.intern(&plain)
+    if out.is_empty() { "unnamed".to_string() } else { out }
 }
 
 pub fn pilots(rows: &Rows, names: &mut Names) -> R<BTreeMap<Sym, Sym>> {

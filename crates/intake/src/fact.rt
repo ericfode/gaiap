@@ -38,6 +38,8 @@ pub struct Facts {
     pub number: BTreeMap<Sym, usize>,
     pub received: BTreeMap<i64, i64>,
     pub snapshot: i64,
+    pub bases: BTreeSet<Sym>,
+    pub systems: BTreeMap<Sym, Sym>,
 }
 
 pub const NO_BOOKS: [&str; 6] = ["nrv_mark", "v1_shadow_tap", "v1_shadow_tap_inferred", "rw_cash_accrual", "rw_shadow_meter", "test_balanced"];
@@ -54,7 +56,7 @@ pub fn seq(id: &str) -> i64 {
 impl Facts {
     pub fn read(rows: &Rows, names: &mut Names) -> R<Facts> {
         let mut sheet = Sheet::new();
-        let mut facts = Facts { all: Vec::new(), number: BTreeMap::new(), received: BTreeMap::new(), snapshot: moment(sheet.read(rows.first("export"))?, "snapshot_ms") };
+        let mut facts = Facts { all: Vec::new(), number: BTreeMap::new(), received: BTreeMap::new(), snapshot: moment(sheet.read(rows.first("export"))?, "snapshot_ms"), bases: BTreeSet::new(), systems: BTreeMap::new() };
         for line in rows.all("game_facts") {
             let row = sheet.read(line)?;
             facts.received.insert(moment(row, "seq"), moment(row, "received_at_ms"));
@@ -71,6 +73,9 @@ impl Facts {
             fact.order = names.intern(word(row, "order_id"));
             fact.base = names.intern(word(row, "base_id"));
             fact.place = names.intern(place);
+            let (base, system) = (fact.base, names.intern(word(row, "system_id")));
+            if !base.is_none() { facts.bases.insert(base); }
+            if !base.is_none() && !system.is_none() { facts.systems.insert(base, system); }
         }
         let mut settled = Vec::new();
         for (at, line) in rows.all("postings").iter().enumerate() {
@@ -108,6 +113,7 @@ impl Facts {
             order: names.intern(word(row, "order_id")), base: names.intern(word(row, "base_id")), pilot: names.intern(word(row, "pilot_id")),
             root: root.rfind(':').map(|at| seq(&root[..at])).unwrap_or(0), number: moment(row, "posting_id"),
         };
+        if !leg.base.is_none() { self.bases.insert(leg.base); }
         let fact = &mut self.all[own];
         if tail.starts_with("postgres:") { fact.also = names.intern(tail); }
         fact.order = fact.order.or(leg.order);

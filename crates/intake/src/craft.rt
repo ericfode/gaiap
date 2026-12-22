@@ -3,7 +3,7 @@ use ledger::model::{NONE, Sym};
 use wire::{J, obj, s};
 use crate::accounts::Kind;
 use crate::flow::{BUY, Flow, Spot, carve, pick, sum};
-use crate::story::{Lot, Story, merged, txt};
+use crate::story::{Lot, Story, txt};
 use crate::told::{Bag, bag, field, filled, list, text};
 
 pub struct Job {
@@ -13,6 +13,12 @@ pub struct Job {
     pub makes: BTreeMap<Sym, i128>,
     homes: Vec<Flow>,
     started: bool,
+}
+
+pub struct Recipe {
+    pub gives: i128,
+    pub takes: BTreeMap<Sym, i128>,
+    pub fees: i128,
 }
 
 struct Bill {
@@ -103,15 +109,24 @@ impl Story<'_> {
         let lot = self.names.intern(&format!("job:{name}"));
         let mut expected = BTreeMap::new();
         for (unit, amount) in makes { *expected.entry(self.names.intern(unit)).or_insert(0) += amount; }
-        let lines: Vec<J> = expected.iter().map(|row| obj(vec![("item", s(self.text(*row.0).strip_prefix("item:").unwrap_or(""))), ("units", txt(*row.1))])).collect();
+        let lines: Vec<J> = expected.iter().map(|row| obj(vec![("item", s(self.bare(*row.0))), ("units", txt(*row.1))])).collect();
         let mut more = Vec::new();
         if !lines.is_empty() {
             more.push(("makes", J::Arr(lines)));
             if !recipe.is_empty() { more.push(("recipe", s(recipe))); }
         }
         let into: Vec<Flow> = part.iter().map(|flow| Flow { to: Spot { kind: Kind::Build, name: lot }, word: "", ..*flow }).collect();
+        self.recipe(&expected, &part);
         self.begin(lot, PRODUCT, NONE, &into, more);
         self.jobs.insert(lot, Job { pilot: self.now.actor, base: self.now.place, purpose: self.now.purpose, makes: expected, homes: part, started: false });
+    }
+
+    fn recipe(&mut self, makes: &BTreeMap<Sym, i128>, part: &[Flow]) {
+        let mut takes = BTreeMap::new();
+        for flow in part { *takes.entry(flow.unit).or_insert(0) += flow.amount; }
+        let (fees, base) = (takes.remove(&self.cr).unwrap_or(0), self.now.place);
+        if makes.len() != 1 || takes.is_empty() || base.is_none() { return; }
+        for (unit, gives) in makes { self.recipes.insert((*unit, base), Recipe { gives: *gives, takes: takes.clone(), fees }); }
     }
 
     fn heard(&mut self, got: &mut Vec<Flow>) {
@@ -263,6 +278,4 @@ impl Story<'_> {
             }
         }
     }
-
-    pub fn spare(&self, flows: &[Flow]) -> Vec<(Spot, Sym, i128)> { merged(flows, true) }
 }

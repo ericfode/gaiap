@@ -133,8 +133,6 @@ impl Told {
         }
         found
     }
-
-    pub fn wanted(&self, key: &str) -> i128 { filled(&self.args, key).map(centi).unwrap_or(0) }
 }
 
 pub fn field(row: &J, key: &str) -> J { row.get(key).cloned().unwrap_or(J::Null) }
