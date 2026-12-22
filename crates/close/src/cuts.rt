@@ -4,6 +4,7 @@ use ledger::policy::Revision;
 use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::frame::{Frame, Trail, UNKNOWN, earning, ends, natural};
+use crate::friends::Deal;
 use crate::lines::{Past, pair};
 use crate::open::{OURS, THEIRS, kind};
 use crate::tree::{Axis, ROOT, Tree};
@@ -23,9 +24,11 @@ pub struct Part {
     pub ours: i128,
     pub theirs: i128,
     pub tied: i128,
+    pub above: i128,
     pub trail: Trail,
     pub used: bool,
     pub busy: bool,
+    pub active: bool,
     pub committed: i128,
 }
 
@@ -36,8 +39,8 @@ pub struct Cut {
 
 impl Part {
     fn new() -> Part {
-        Part { lines: BTreeMap::new(), revenue: 0, cost: 0, direct: 0, then: 0, now: 0, holds: 0, direct_holds: 0, direct_revenue: 0, ours: 0, theirs: 0, tied: 0,
-            trail: Trail::new(), used: false, busy: false, committed: 0 }
+        Part { lines: BTreeMap::new(), revenue: 0, cost: 0, direct: 0, then: 0, now: 0, holds: 0, direct_holds: 0, direct_revenue: 0, ours: 0, theirs: 0, tied: 0, above: 0,
+            trail: Trail::new(), used: false, busy: false, active: false, committed: 0 }
     }
 
     pub fn net(&self) -> i128 { self.revenue - self.cost }
@@ -52,7 +55,7 @@ impl Part {
 }
 
 impl Cut {
-    pub fn new(f: &Frame, now: &View, past: Option<&Past>, axis: Axis) -> R<Cut> {
+    pub fn new(f: &Frame, now: &View, past: Option<&Past>, deals: &[Deal], axis: Axis) -> R<Cut> {
         let tree = Tree::new(f, axis)?;
         let nobody = tree.ids.len();
         let mut parts = vec![Part::new(); nobody + 1];
@@ -93,12 +96,21 @@ impl Cut {
         }
         for at in 0..f.order.len() {
             if !now.during(at) { continue; }
-            for m in &f.entry(at).moves {
+            let e = f.entry(at);
+            let aims = axis == Axis::Purpose;
+            if aims { for node in tree.over(f.text(e.at.purpose)) { parts[*node].active = true; } }
+            for m in &e.moves {
                 for (cell, delta) in ends(m) {
+                    if aims { for node in tree.reach(cell) { parts[*node].active = true; } }
                     if !earning(f.class(cell)) { continue; }
                     for node in tree.reach(cell) { parts[*node].trail.add(at, delta, f.refs); }
                 }
             }
+        }
+        for deal in deals {
+            if !deal.known && axis != Axis::Party { continue; }
+            let id = match axis { Axis::Purpose => deal.purpose, Axis::Place => deal.place, Axis::Party => deal.party };
+            for node in tree.over(f.text(id)) { parts[*node].above += deal.above(); }
         }
         Ok(Cut { tree, parts })
     }
@@ -115,9 +127,9 @@ impl Cut {
             row.extend([("lines", J::Arr(lines)), ("revenue", big(part.revenue)), ("cost", big(part.cost)), ("net", big(part.net())),
                 ("direct", big(part.direct))]);
             match self.tree.axis {
-                Axis::Place => row.extend([("holds", big(part.holds)), ("directHolds", big(part.direct_holds))]),
-                Axis::Party => row.extend([("owedToUs", big(part.ours)), ("owedByUs", big(part.theirs)), ("tied", big(part.tied))]),
-                Axis::Purpose => row.push(("committed", big(part.committed))),
+                Axis::Place => row.extend([("friendly", big(part.above)), ("holds", big(part.holds)), ("directHolds", big(part.direct_holds))]),
+                Axis::Party => row.extend([("above", big(part.above)), ("owedToUs", big(part.ours)), ("owedByUs", big(part.theirs)), ("tied", big(part.tied))]),
+                Axis::Purpose => row.extend([("friendly", big(part.above)), ("committed", big(part.committed)), ("active", J::Bool(part.active))]),
             }
             row.push(("prior", if past.is_none() { J::Null } else { pair(part.then, part.now) }));
             row.extend(part.trail.show(f));

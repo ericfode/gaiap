@@ -1,0 +1,165 @@
+use std::collections::BTreeMap;
+use ledger::chart::CHART;
+use ledger::model::Sym;
+use ledger::write::{big, maybe};
+use wire::{J, obj, s};
+use crate::frame::{Frame, RELATED, Trail, UNKNOWN, ends, good};
+use crate::lines::line;
+use crate::values::share;
+use crate::view::View;
+
+const SALES: [&str; 3] = ["revenue:goods", "revenue:service", "revenue:interest"];
+
+pub struct Deal {
+    pub known: bool,
+    pub line: usize,
+    pub party: Sym,
+    pub item: Sym,
+    pub place: Sym,
+    pub purpose: Sym,
+    pub units: i128,
+    pub priced: i128,
+    pub independent: i128,
+    pub paid: i128,
+    above: i128,
+    seen: Vec<(usize, i128)>,
+}
+
+struct Level {
+    price: i128,
+    left: i128,
+}
+
+struct Bids<'a> {
+    fresh: u64,
+    levels: Vec<Level>,
+    by: BTreeMap<(&'a str, &'a str), BTreeMap<u64, Vec<usize>>>,
+}
+
+pub fn gather<'a>(f: &Frame<'a>, now: &View) -> Vec<Deal> {
+    let sold: Vec<bool> = (0..f.j.cells.len()).map(|cell| SALES.contains(&f.class(cell).code) && [RELATED, UNKNOWN].contains(&f.dealing(cell))).collect();
+    let sales = line("sales");
+    let mut bids = Bids::new(f);
+    let mut out: BTreeMap<[u32; 5], Deal> = BTreeMap::new();
+    let mut read: BTreeMap<usize, bool> = BTreeMap::new();
+    for at in 0..f.order.len() {
+        if !now.during(at) || !f.entry(at).moves.iter().any(|m| sold[m.from as usize] || sold[m.to as usize]) { continue; }
+        if !f.alone(at) && read.insert(f.chain(at), true).is_some() { continue; }
+        let links: Vec<usize> = f.links(at).into_iter().filter(|x| now.during(*x)).collect();
+        let mut pieces: BTreeMap<[u32; 5], (i128, i128)> = BTreeMap::new();
+        for link in &links {
+            for m in &f.entry(*link).moves {
+                for (cell, delta) in ends(m) {
+                    if !sold[cell] { continue; }
+                    let key = Deal::key(f, f.head(cell), cell, f.cell(cell).at.item);
+                    out.entry(key).or_insert_with(|| Deal::new(f, cell)).seen.push((*link, -delta));
+                    pieces.entry(key).or_insert((0, 0)).0 -= delta;
+                }
+            }
+        }
+        for link in &links {
+            for m in &f.entry(*link).moves {
+                for (cell, delta) in ends(m) {
+                    if f.class(cell).code != "out:sold" { continue; }
+                    let item = match good(f.text(f.cell(cell).unit)) { Some((name, false)) => match f.j.names.find(name) { Some(item) => item, None => continue }, _ => continue };
+                    if let Some(piece) = pieces.get_mut(&Deal::key(f, sales, cell, item)) { piece.1 += delta; }
+                }
+            }
+        }
+        for (key, (paid, units)) in pieces { if let Some(deal) = out.get_mut(&key) { deal.trade(f, &mut bids, f.entry(at).effective.unwrap_or(0), paid, units); } }
+    }
+    out.into_values().collect()
+}
+
+pub fn rows(f: &Frame, deals: &[Deal]) -> Vec<J> {
+    let mut lines: BTreeMap<(bool, [u32; 5]), (&Deal, [i128; 5], Vec<(usize, i128)>)> = BTreeMap::new();
+    for deal in deals {
+        let party = if deal.known { f.rank(deal.party) } else { 0 };
+        let row = lines.entry((!deal.known, [deal.line as u32, party, f.rank(deal.item), f.rank(deal.place), f.rank(deal.purpose)])).or_insert((deal, [0; 5], Vec::new()));
+        for (sum, part) in row.1.iter_mut().zip([deal.units, deal.priced, deal.paid, deal.independent, deal.above()]) { *sum += part; }
+        row.2.extend(deal.seen.iter().copied());
+    }
+    let mut out = Vec::new();
+    for (deal, [units, priced, paid, independent, above], mut seen) in lines.into_values() {
+        let mut trail = Trail::new();
+        seen.sort_by_key(|x| x.0);
+        for (at, amount) in seen { trail.add(at, amount, f.refs); }
+        if trail.total() == 0 { continue; }
+        let goods = |amount: i128| if deal.line == line("sales") { big(amount) } else { J::Null };
+        let mut row = vec![("kind", s(if deal.known { RELATED } else { UNKNOWN })), ("party", if deal.known { maybe(f.j, deal.party) } else { J::Null }), ("line", s(CHART[deal.line].line)),
+            ("item", maybe(f.j, deal.item)), ("place", maybe(f.j, deal.place)), ("purpose", maybe(f.j, deal.purpose)), ("units", goods(units)), ("priced", goods(priced)),
+            ("paid", big(paid)), ("independent", if priced == 0 { J::Null } else { big(independent) }), ("above", big(above))];
+        row.extend(trail.show(f));
+        out.push(obj(row));
+    }
+    out
+}
+
+impl Deal {
+    fn key(f: &Frame, line: usize, cell: usize, item: Sym) -> [u32; 5] {
+        let at = f.cell(cell).at;
+        [line as u32, f.rank(at.party), f.rank(item), f.rank(at.place), f.rank(at.purpose)]
+    }
+
+    fn new(f: &Frame, cell: usize) -> Deal {
+        let at = f.cell(cell).at;
+        Deal { known: f.dealing(cell) == RELATED, line: f.head(cell), party: at.party, item: at.item, place: at.place, purpose: at.purpose,
+            units: 0, priced: 0, independent: 0, paid: 0, above: 0, seen: Vec::new() }
+    }
+
+    pub fn above(&self) -> i128 { self.above.max(self.paid - self.independent).min(self.paid).max(0) }
+
+    pub fn entries(&self) -> Vec<usize> { self.seen.iter().map(|x| x.0).collect() }
+
+    fn trade(&mut self, f: &Frame, bids: &mut Bids, time: u64, paid: i128, units: i128) {
+        self.paid += paid;
+        if units > 0 {
+            let (priced, fair) = bids.sell(f.text(self.item), f.text(self.place), time, units);
+            self.units += units;
+            self.priced += priced;
+            self.independent += fair;
+            self.above += (paid - fair).max(0);
+            return;
+        }
+        let back = (-units).min(self.units);
+        for part in [&mut self.priced, &mut self.independent, &mut self.above] { *part -= share(*part, back, self.units); }
+        self.units -= back;
+        if units == 0 || paid > 0 { self.above = (self.above + paid).max(0); }
+    }
+}
+
+impl<'a> Bids<'a> {
+    fn new(f: &Frame<'a>) -> Bids<'a> {
+        let mut out = Bids { fresh: f.p.limits.fresh, levels: Vec::new(), by: BTreeMap::new() };
+        for quote in &f.p.quotes {
+            let depth = quote.depth.unwrap_or(0) as i128;
+            if quote.side != "bid" || depth == 0 || quote.at > f.p.period.known { continue; }
+            out.by.entry((quote.item.as_str(), quote.place.as_str())).or_insert_with(BTreeMap::new).entry(quote.at).or_insert_with(Vec::new).push(out.levels.len());
+            out.levels.push(Level { price: quote.price as i128, left: depth });
+        }
+        out
+    }
+
+    fn near(&self, item: &str, place: &str, time: u64) -> Vec<usize> {
+        let times = match self.by.get(&(item, place)) { Some(times) => times, None => return Vec::new() };
+        let before = times.range(..=time).next_back().map(|x| *x.0);
+        let after = times.range(time..).next().map(|x| *x.0);
+        let at = match (before, after) { (Some(a), Some(b)) => if time - a <= b - time { a } else { b }, (Some(one), None) | (None, Some(one)) => one, (None, None) => return Vec::new() };
+        if at.abs_diff(time) > self.fresh { return Vec::new(); }
+        let mut out = times.get(&at).cloned().unwrap_or(Vec::new());
+        out.sort_by(|a, b| (self.levels[*b].price, *a).cmp(&(self.levels[*a].price, *b)));
+        out
+    }
+
+    fn sell(&mut self, item: &str, place: &str, time: u64, units: i128) -> (i128, i128) {
+        let (mut rest, mut fair) = (units, 0);
+        for at in self.near(item, place, time) {
+            let level = &mut self.levels[at];
+            let part = level.left.min(rest);
+            level.left -= part;
+            rest -= part;
+            fair += part * level.price;
+        }
+        (units - rest, fair)
+    }
+}

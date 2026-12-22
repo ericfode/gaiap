@@ -5,6 +5,7 @@ use wire::{J, obj, s};
 use crate::cuts::Cut;
 use crate::equity::net;
 use crate::frame::{Frame, earning};
+use crate::friends::Deal;
 use crate::goods::{Goods, blank};
 use crate::open::Root;
 use crate::outcomes::{ACHIEVED, Outcomes};
@@ -24,6 +25,7 @@ pub struct Verdict {
     pub timed: bool,
     pub quiet: bool,
     pub blind: bool,
+    pub friendly: i128,
     pub down: Option<i128>,
     pub up: Option<i128>,
     pub doubts: usize,
@@ -51,11 +53,12 @@ pub struct Scene<'a, 'b> {
     pub outcomes: &'b Outcomes,
     pub goods: &'b Goods<'a>,
     pub roots: &'b [Root],
+    pub deals: &'b [Deal],
 }
 
 impl Verdict {
     fn new(id: String, asks: &'static str, unit: &str, value: i128) -> Verdict {
-        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, timed: true, quiet: false, blind: false, down: Some(0), up: Some(0), doubts: 0 }
+        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, timed: true, quiet: false, blind: false, friendly: 0, down: Some(0), up: Some(0), doubts: 0 }
     }
 
     fn about(mut self, subject: &str) -> Verdict {
@@ -74,19 +77,25 @@ impl Verdict {
         self
     }
 
-    pub fn answer(&self, value: Option<i128>) -> &'static str {
-        match value {
+    fn answer(&self, shift: Option<i128>, endless: &'static str) -> &'static str {
+        match shift.map(|d| self.value + d) {
             _ if self.blind => "unknown",
-            None => "unknown",
+            None => endless,
             Some(v) => if self.quiet && v == 0 { "quiet" } else if v > self.bar || v == self.bar && !self.strict { "yes" } else if v == self.bar { "even" } else { "no" },
         }
     }
 
-    pub fn now(&self) -> &'static str { self.answer(Some(self.value)) }
+    pub fn now(&self) -> &'static str { self.answer(Some(0), "") }
+
+    fn below(&self, down: Option<i128>) -> &'static str { self.answer(down, "no") }
+
+    fn beyond(&self, up: Option<i128>) -> &'static str { self.answer(up, "yes") }
+
+    fn leans(&self) -> bool { self.below(Some(-self.friendly)) != self.now() }
 
     pub fn turned(&self, down: Option<i128>, up: Option<i128>) -> bool {
-        let reach = |shift: Option<i128>| shift.map(|d| self.value + d);
-        self.answer(reach(down)) != self.now() || self.answer(reach(up)) != self.now()
+        let friendly = if self.leans() { 0 } else { self.friendly };
+        self.below(down.map(|d| d - friendly)) != self.now() || self.beyond(up) != self.now()
     }
 
     pub fn shift(&mut self, down: Option<i128>, up: Option<i128>) {
@@ -96,12 +105,11 @@ impl Verdict {
     }
 
     pub fn show(&self) -> J {
-        let reach = |shift: Option<i128>| shift.map(|d| self.value + d);
-        let bound = |v: Option<i128>| match v { Some(v) => big(v), None => J::Null };
-        let (low, high) = (reach(self.down), reach(self.up));
+        let bound = |shift: Option<i128>| match shift { Some(d) => big(self.value + d), None => J::Null };
+        let down = self.down.map(|d| d - self.friendly);
         obj(vec![("id", s(&self.id)), ("asks", s(self.asks)), ("subject", match &self.subject { Some(x) => s(x), None => J::Null }), ("unit", s(&self.unit)),
-            ("value", big(self.value)), ("low", bound(low)), ("high", bound(high)), ("bar", big(self.bar)), ("answer", s(self.now())),
-            ("atLow", s(self.answer(low))), ("atHigh", s(self.answer(high))), ("firm", J::Bool(!self.blind && !self.turned(self.down, self.up))),
+            ("value", big(self.value)), ("friendly", big(self.friendly)), ("low", bound(down)), ("high", bound(self.up)), ("bar", big(self.bar)), ("answer", s(self.now())),
+            ("atLow", s(self.below(down))), ("atHigh", s(self.beyond(self.up))), ("firm", J::Bool(!self.blind && !self.leans() && !self.turned(self.down, self.up))),
             ("doubts", big(self.doubts as i128))])
     }
 }
@@ -144,14 +152,18 @@ impl Board {
             let id = &scene.purposes.tree.ids[i];
             let mut verdict = Verdict::new(format!("pays:purpose:{id}"), "Does this purpose bring back what it uses?", "cr", scene.purposes.parts[i].net()).about(id)
                 .at_least(if scene.purposes.parts[i].revenue > 0 { 0 } else { 1 });
-            verdict.quiet = !scene.purposes.parts[i].used && !scene.purposes.parts[i].busy;
+            let part = &scene.purposes.parts[i];
+            verdict.quiet = !part.used && !part.busy && (!part.active || f.p.purposes[i].level == "standing");
+            verdict.friendly = scene.purposes.parts[i].above;
             verdicts.push(verdict);
         }
         for i in 0..scene.places.tree.known {
             if scene.places.parts[i].revenue == 0 { continue; }
             board.places[i] = verdicts.len();
             let id = &scene.places.tree.ids[i];
-            verdicts.push(Verdict::new(format!("pays:place:{id}"), "Does this place bring back what it uses?", "cr", scene.places.parts[i].net()).about(id).at_least(0));
+            let mut verdict = Verdict::new(format!("pays:place:{id}"), "Does this place bring back what it uses?", "cr", scene.places.parts[i].net()).about(id).at_least(0);
+            verdict.friendly = scene.places.parts[i].above;
+            verdicts.push(verdict);
         }
         for i in scene.outcomes.order() {
             let row = &scene.outcomes.rows[i];
@@ -203,8 +215,10 @@ impl Board {
         }
     }
 
-    pub fn named(&self, scene: &Scene, purpose: &str, place: &str) -> Vec<usize> {
-        let mut out = vec![self.earned, self.repeats, self.apart];
+    pub fn named(&self, scene: &Scene, purpose: &str, place: &str) -> Vec<usize> { [vec![self.earned, self.repeats, self.apart], self.cuts(scene, purpose, place)].concat() }
+
+    pub fn cuts(&self, scene: &Scene, purpose: &str, place: &str) -> Vec<usize> {
+        let mut out = Vec::new();
         for (cut, verdicts, name) in [(scene.purposes, &self.purposes, purpose), (scene.places, &self.places, place)] {
             for node in cut.tree.up(cut.tree.find(name)) { if verdicts[*node] != NOWHERE { out.push(verdicts[*node]); } }
         }

@@ -21,16 +21,17 @@ CASES = ROOT / "examples" / "close"
 KEYS = {
     "position": ("line",), "performance": ("line",), "cash": ("activity", "line"), "equity": ("line",), "funds": ("fund", "place", "lot"),
     "resources": ("item", "place"), "custody": ("item", "place", "lot", "party"), "values": ("item",), "outcomes": ("purpose", "metric"),
-    "purposes": ("id",), "places": ("id",), "parties": ("id",), "effort": ("line", "unit"), "instruments": ("unit",),
+    "purposes": ("id",), "places": ("id",), "parties": ("id",), "friends": ("kind", "party", "line", "item"), "effort": ("line", "unit"), "instruments": ("unit",),
     "open": ("kind", "line", "lot", "party"), "ageing": ("kind", "line", "unit"), "counts": ("unit", "place", "lot", "kept"), "public": ("metric", "subject"),
     "verdicts": ("id",), "doubts": ("kind", "place", "item", "purpose", "party"), "hours": ("pilot",), "notes": ("kind", "side", "line", "subject"), "trial": ("account", "unit"),
     "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "parts": ("part",), "sales": ("item",), "margin": ("item",), "stock": ("item",),
     "within": ("part",), "members": ("member",), "lists": ("about",)}
 ONLY_THE_JOURNAL = re.compile("|".join((
-    r"period/knownByMs", r"prior/\w+", r"rules/.*", r"cash/evidenced", r"doubts/(amount|lines/amount|merged|sinceMs)", r"funds/lowest/\w+", r"liquidity/lowest/\w+", r"lists/rules",
-    r"notes/(amount|count|goods/\w+|method|of|oldestMs|parties)", r"open/(evidenceMs|sinceMs)", r"outcomes/(begunMs|claimed|claimedToDate|costToDate|setMs|toDate)",
-    r"performance/before", r"position/evidenced", r"public/amount", r"purposes/(ceiling|committed)", r"resources/(evidenced|lowest/\w+)",
-    r"resources/prior/\w+/(aside/\w+|closing|service|sold|unpriced)", r"result/prior/\w+/withoutFriends", r"values/(asks|bids)/(depth|price)", r"checks/.*")))
+    r"period/knownByMs", r"prior/\w+", r"rules/.*", r"cash/evidenced", r"doubts/(amount|lines/amount|merged|sinceMs)", r"friends/units", r"funds/lowest/\w+", r"liquidity/lowest/\w+",
+    r"lists/rules", r"notes/.*/(count|goods/\w+|method|oldestMs|parties)", r"notes/(commitments|insurance-claims|count|known-later|without-wear|high-limit)\|.*/(amount|of)",
+    r"notes/concentration\|revenue-by-place/(amount|of)", r"notes/round-trip\|undone-after-the-end/paid", r"open/(evidenceMs|sinceMs)",
+    r"outcomes/(begunMs|claimed|claimedToDate|costToDate|setMs|toDate)", r"performance/before", r"position/evidenced", r"public/amount", r"purposes/(ceiling|committed)",
+    r"resources/(evidenced|lowest/\w+)", r"resources/prior/\w+/(aside/\w+|closing|service|sold|unpriced)", r"result/prior/\w+/withoutFriends", r"values/(asks|bids)/(depth|price)", r"checks/.*")))
 
 
 class Program:
@@ -235,7 +236,7 @@ def prior_report(program):
         section = random.Random(seed).choice([name for name in ("position", "performance", "resources") if last[name]])
         bump(last, section, -1, "amount" if section == "performance" else "closing")
         doc = json.loads(program.close(books, rules, "--prior", program.save("last.json", last)))
-        assert not holds(doc)["prior-report-comes-out-again"] and doc["status"] == "provisional", f"seed {seed}: a changed prior report went unnoticed"
+        assert not holds(doc)["prior-report-comes-out-again"] and doc["status"] is None, f"seed {seed}: a changed prior report went unnoticed"
         checked += 1
     return f"{checked} reports come out again, {checked} changed ones are caught"
 
@@ -330,7 +331,10 @@ def every_number_is_tied(program):
         doc = json.loads(program.close(program.save("journal.ndjson", journal), program.save("policy.json", policy)))
         assert program.check(doc)["holds"] == all(holds(doc).values()), name
         for path in numbers(doc):
-            kind = "/".join(part for part in path if isinstance(part, str))
+            words = [part for part in path if isinstance(part, str)]
+            if path[0] == "notes":
+                words.insert(1, "{kind}|{side}".format(**doc["notes"][path[1]]))
+            kind = "/".join(words)
             if ONLY_THE_JOURNAL.fullmatch(kind) or seen[name, kind] == 2:
                 continue
             seen[name, kind] += 1

@@ -35,15 +35,15 @@ pub fn share(cost: i128, units: i128, all: i128) -> i128 {
     tally::release(cost as u64, all as u64, units.min(all) as u64).unwrap_or(0) as i128
 }
 
-pub fn quoted<'a>(f: &Frame<'a>, end: u64, side: &str) -> BTreeMap<(&'a str, &'a str), Offer<'a>> {
-    let mut last: BTreeMap<(&'a str, &'a str), Offer<'a>> = BTreeMap::new();
-    for quote in &f.p.quotes {
-        if quote.side != side || quote.at > end { continue; }
-        let key = (quote.item.as_str(), quote.place.as_str());
-        if matches!(last.get(&key), Some(old) if old.quote.at > quote.at) { continue; }
-        last.insert(key, Offer { quote, stale: end - quote.at > f.p.limits.fresh, used: 0 });
+fn quoted<'a>(f: &Frame<'a>, end: u64, side: &str) -> Vec<Offer<'a>> {
+    let mut last: BTreeMap<(&'a str, &'a str), u64> = BTreeMap::new();
+    let known = || f.p.quotes.iter().filter(|quote| quote.side == side && quote.at <= end);
+    for quote in known() {
+        let newest = last.entry((quote.item.as_str(), quote.place.as_str())).or_insert(quote.at);
+        *newest = quote.at.max(*newest);
     }
-    last
+    known().filter(|quote| last.get(&(quote.item.as_str(), quote.place.as_str())) == Some(&quote.at))
+        .map(|quote| Offer { quote, stale: end - quote.at > f.p.limits.fresh, used: 0 }).collect()
 }
 
 pub fn dearest(worths: &[Worth], item: &str, units: i128) -> Option<i128> {
@@ -72,7 +72,8 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Vec<Worth<'a>
         }
     }
     for (bid, side) in [(true, "bid"), (false, "ask")] {
-        for ((item, _), offer) in quoted(f, now.period.to, side) {
+        for offer in quoted(f, now.period.to, side) {
+            let item = offer.quote.item.as_str();
             let row = items.entry(item).or_insert_with(|| Worth::new(item));
             if bid { row.bids.push(offer); } else { row.asks.push(offer); }
         }
@@ -105,8 +106,8 @@ impl<'a> Worth<'a> {
     }
 
     fn walk(&mut self) {
-        self.bids.sort_by(|a, b| (b.quote.price, &a.quote.place).cmp(&(a.quote.price, &b.quote.place)));
-        self.asks.sort_by(|a, b| (a.quote.price, &a.quote.place).cmp(&(b.quote.price, &b.quote.place)));
+        self.bids.sort_by(|a, b| (b.quote.price, &a.quote.place, a.quote.depth).cmp(&(a.quote.price, &b.quote.place, b.quote.depth)));
+        self.asks.sort_by(|a, b| (a.quote.price, &a.quote.place, a.quote.depth).cmp(&(b.quote.price, &b.quote.place, b.quote.depth)));
         let (mut rest, mut sale) = (self.free.max(0), self.sale.max(0));
         for bid in self.bids.iter_mut() {
             let price = bid.quote.price as i128;

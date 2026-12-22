@@ -698,7 +698,7 @@ fn dealings(doc: &J) -> R<Check> {
     Ok(check)
 }
 
-pub fn status(doc: &J, checks: &J) -> R<(&'static str, J)> {
+pub fn status(doc: &J, checks: &J) -> R<(J, J)> {
     let mut reasons = Vec::new();
     let mut why = |code: &str, count: i128, names: Vec<J>| if count > 0 {
         reasons.push(obj(vec![("reason", s(code)), ("count", big(count)), ("names", J::Arr(names))]));
@@ -721,7 +721,7 @@ pub fn status(doc: &J, checks: &J) -> R<(&'static str, J)> {
     }
     let changed = restated.len() as i128;
     why("restates-the-prior-report", changed, restated);
-    let status = if early || broken + open > 0 { "provisional" } else if changed > 0 { "restated" } else { "closed" };
+    let status = if broken > 0 { J::Null } else { s(if early || open > 0 { "provisional" } else if changed > 0 { "restated" } else { "closed" }) };
     Ok((status, J::Arr(reasons)))
 }
 
@@ -742,9 +742,9 @@ pub fn again(doc: &J, print: &str) -> R<J> {
     for row in &shown { holds = holds && row.at("holds")?.flag()?; }
     let shown = J::Arr(shown);
     let (status, reasons) = status(doc, &shown)?;
-    let says = doc.at("status")?.text()?;
-    Ok(obj(vec![("format", s("gaiap-check/1")), ("statement", s(print)), ("entity", doc.at("entity")?.clone()), ("holds", J::Bool(holds && status == says && reasons.same(doc.at("reasons")?))),
-        ("says", s(says)), ("status", s(status)), ("reasons", reasons), ("checks", shown)]))
+    let says = doc.at("status")?;
+    Ok(obj(vec![("format", s("gaiap-check/1")), ("statement", s(print)), ("entity", doc.at("entity")?.clone()), ("holds", J::Bool(holds && status.same(says) && reasons.same(doc.at("reasons")?))),
+        ("says", says.clone()), ("status", status), ("reasons", reasons), ("checks", shown)]))
 }
 
 fn with(row: J, key: &str, value: &str) -> J {

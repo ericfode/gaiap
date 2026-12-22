@@ -3,6 +3,7 @@
 import collections
 import itertools
 
+from close_deals import Deals
 from close_lists import Lists, about
 from close_reference import (ACTS, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, Close, big, earning, ends, first, good, head, is_open, line_at, natural, of, netted, pair, real,
                              share, sort_key, weak_parts, word)
@@ -13,7 +14,7 @@ ASKS = {"earned": "Did the period add to net assets?", "repeats": "Would it with
         "pays-debts": "Does free cash cover every debt?", "pays:purpose": "Does this purpose bring back what it uses?",
         "pays:place": "Does this place bring back what it uses?", "reached": "Is the goal reached?", "in-stock": "Is any of this supply left?"}
 ORDER = tuple(NEEDS)
-SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "outcomes", "purposes", "places", "parties", "members", "effort", "hours",
+SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "outcomes", "purposes", "places", "parties", "friends", "members", "effort", "hours",
             "instruments", "open", "ageing", "counts", "public")
 TRADES = {"in:bought": "bought", "out:sold": "sold", "in:given": "received", "out:given": "given"}
 SOFT = {"estimated": "the method behind the estimate", "asserted": "a game record in place of the statement", "unexplained": "the cause", "no-evidence": "a record for each entry"}
@@ -23,7 +24,7 @@ IDENTITIES = ("every-entry-balances", "every-move-counted-once", "books-stay-apa
               "open-items-equal-unidentified", "opening-equals-prior-closing", "corrections-explain-the-prior", "contracts-equal-lines", "custody-rolls-forward",
               "effort-sums-to-zero", "counts-face-the-books", "lowest-is-lowest", "what-came-in-ended-or-is-held", "verdicts-match-statement", "listed-entries-match-counts", "weak-parts-equal-their-notes",
               "parts-add-up-to-their-parents", "payers-equal-detail", "ages-fit-the-period", "doubts-explain-verdicts", "small-doubts-turn-nothing", "members-equal-lines",
-              "outcomes-face-their-goals", "prices-face-the-stock", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes", "public-totals-equal-trial")
+              "outcomes-face-their-goals", "prices-face-the-stock", "friends-face-the-price", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes", "public-totals-equal-trial")
 
 
 def plus(a, b):
@@ -31,34 +32,41 @@ def plus(a, b):
 
 
 class Verdict:
-    def __init__(self, name, unit, value, subject=None, bar=0, strict=True, quiet=False, blind=False):
+    def __init__(self, name, unit, value, subject=None, bar=0, strict=True, quiet=False, blind=False, friendly=0):
         self.name, self.unit, self.value, self.subject, self.bar, self.strict, self.quiet, self.blind = name, unit, value, subject, bar, strict, quiet, blind
-        self.low, self.high, self.doubts = 0, 0, 0
+        self.friendly, self.low, self.high, self.doubts = friendly, 0, 0, 0
 
-    def answer(self, shift):
-        if self.blind or shift is None:
+    def answer(self, shift, endless=None):
+        if self.blind:
             return "unknown"
+        if shift is None:
+            return endless
         value = self.value + shift
         if self.quiet and not value:
             return "quiet"
         return "yes" if value > self.bar or value == self.bar and not self.strict else "even" if value == self.bar else "no"
 
+    def leans(self):
+        return self.answer(-self.friendly) != self.answer(0)
+
     def turned(self, low, high):
-        return {self.answer(low), self.answer(high)} != {self.answer(0)}
+        worst = low if self.leans() else plus(low, -self.friendly)
+        return {self.answer(worst, "no"), self.answer(high, "yes")} != {self.answer(0)}
 
     def show(self):
         parts = self.name.split(":")
         kind = ":".join(parts[:2]) if parts[0] == "pays" else parts[0]
-        return {"id": self.name, "asks": ASKS[kind], "subject": self.subject, "unit": self.unit, "value": str(self.value), "low": big(plus(self.value, self.low)),
-                "high": big(plus(self.value, self.high)), "bar": str(self.bar), "answer": self.answer(0), "atLow": self.answer(self.low), "atHigh": self.answer(self.high),
-                "firm": not self.blind and not self.turned(self.low, self.high), "doubts": str(self.doubts)}
+        return {"id": self.name, "asks": ASKS[kind], "subject": self.subject, "unit": self.unit, "value": str(self.value), "friendly": str(self.friendly),
+                "low": big(plus(self.value - self.friendly, self.low)), "high": big(plus(self.value, self.high)), "bar": str(self.bar), "answer": self.answer(0),
+                "atLow": self.answer(plus(self.low, -self.friendly), "no"), "atHigh": self.answer(self.high, "yes"),
+                "firm": not self.blind and not self.leans() and not self.turned(self.low, self.high), "doubts": str(self.doubts)}
 
 
 class Doubt:
     def __init__(self, kind, unit="cr", amount=0, **about):
         self.kind, self.unit, self.amount = kind, unit, amount
         self.about = {k: about.get(k, "") for k in ("place", "item", "lot", "purpose", "party")}
-        self.shifts, self.lines, self.entries = {}, {}, []
+        self.shifts, self.lines, self.inputs, self.entries = {}, {}, collections.Counter(), []
         self.turns, self.over, self.joint, self.large = [], [], False, False
 
     def push(self, verdict, low, high):
@@ -74,7 +82,7 @@ class Doubt:
         self.entries = sorted({e.id: e for e in [*self.entries, *entries]}.values(), key=lambda e: e.key())
 
 
-class Judged(Lists, Close):
+class Judged(Lists, Deals, Close):
     def __init__(self, journal, policy):
         super().__init__(journal, policy)
         self.board = self.build_board()
@@ -115,10 +123,11 @@ class Judged(Lists, Close):
         for name, part in cuts["purpose"].items():
             if part["known"]["aim"] == "earn":
                 quiet = not any(now.moved(c) if earning(c) else now.turn(c) if of(c).element == "time" else False for c in part["under"])
-                board.append(Verdict(f"pays:purpose:{name}", "cr", value[f"pays:purpose:{name}"], name, bar=0 if part["revenue"] > 0 else 1, strict=False, quiet=quiet))
+                quiet = quiet and (part["known"]["level"] == "standing" or not self.active(name))
+                board.append(Verdict(f"pays:purpose:{name}", "cr", value[f"pays:purpose:{name}"], name, bar=0 if part["revenue"] > 0 else 1, strict=False, quiet=quiet, friendly=part["above"]))
         for name, part in cuts["place"].items():
             if part["revenue"]:
-                board.append(Verdict(f"pays:place:{name}", "cr", value[f"pays:place:{name}"], name, strict=False))
+                board.append(Verdict(f"pays:place:{name}", "cr", value[f"pays:place:{name}"], name, strict=False, friendly=part["above"]))
         for (name, metric), g in self.goals().items():
             if g["goal"] is not None and (g["recorded"] or g["told"]):
                 key = f"reached:{name}:{metric}"
@@ -133,7 +142,10 @@ class Judged(Lists, Close):
         return {v.name: v for v in board}
 
     def named(self, purpose, place):
-        return ["earned", "repeats", "without-friends"] + [f"pays:{axis}:{name}" for axis, start in (("purpose", purpose), ("place", place)) for name in self.up(axis, start) if name]
+        return ["earned", "repeats", "without-friends"] + self.paying(purpose, place)
+
+    def paying(self, purpose, place):
+        return [f"pays:{axis}:{name}" for axis, start in (("purpose", purpose), ("place", place)) for name in self.up(axis, start) if name]
 
     def undone(self, entry):
         left = collections.Counter()
@@ -149,11 +161,11 @@ class Judged(Lists, Close):
         return [e for i, e in enumerate(seen) if any(set(e.evidence) & set(x.evidence) and shape(e) == shape(x) for x in seen[:i])]
 
     def gather(self):
-        out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(), *self.stranger_doubts(), *self.unpriced_doubts(), *self.price_doubts(),
+        out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(), *self.stranger_doubts(), *self.trip_doubts(), *self.unpriced_doubts(), *self.price_doubts(),
                *self.still_doubts(), *self.claim_doubts()]
         for d in out:
             d.shifts = {v: s for v, s in d.shifts.items() if v in self.board}
-        out = [d for d in out if d.shifts or d.lines]
+        out = [d for d in out if d.kind == "round-trip" or d.shifts or d.lines]
         for d in out:
             for name, (low, high) in d.shifts.items():
                 v = self.board[name]
@@ -162,7 +174,8 @@ class Judged(Lists, Close):
         return out
 
     def worth(self, d):
-        sizes = [abs(x) if x is not None else None for v, s in d.shifts.items() if self.board[v].unit == "cr" for x in s]
+        skipped = "without-friends" if d.kind == "unknown-party" else None
+        sizes = [abs(x) if x is not None else None for v, s in d.shifts.items() if self.board[v].unit == "cr" and v != skipped for x in s]
         return None if None in sizes else max(sizes, default=0)
 
     def judge(self, doubts):
@@ -285,18 +298,46 @@ class Judged(Lists, Close):
         return out
 
     def stranger_doubts(self):
-        groups, kept = {}, collections.defaultdict(list)
+        groups, lost = {}, collections.Counter()
+        about = lambda party: groups.setdefault(party, Doubt("unknown-party", party=party))
         for deal in self.deals(self.now).values():
             mine = [e for e in deal if e in self.now.during]
-            if self.changes([p for p in self.posts_of(mine) if earning(p[0])]):
-                for party in self.dealt(mine, "unknown"):
-                    kept[party] += mine
-        for party, entries in kept.items():
-            posts = [p for p in self.posts_of(entries) if earning(p[0])]
-            if self.changes(posts):
-                groups[party] = Doubt("unknown-party", party=party)
-                self.spread(groups[party], posts, -1, entries)
-        return self.valued(groups)
+            parties, worse = self.dealt(mine, "unknown"), sum(d for e in mine for m in e.moves for c, d in ends(m) if earning(c))
+            if parties and worse and not self.friendly(deal[0]):
+                lost[min(parties)] += worse
+                about(min(parties)).saw(*mine)
+        for party, worse in lost.items():
+            about(party).push("without-friends", min(worse, 0), max(worse, 0))
+        for (at, party, _, place, purpose), deal in self.friendly_sales().items():
+            if deal.above() and self.kinds.get(party, "unknown") == "unknown":
+                for v in self.paying(purpose, place):
+                    about(party).push(v, -deal.above(), 0)
+                about(party).touch(at, deal.above())
+                about(party).saw(*(e for e, _ in deal.trail))
+        for d in groups.values():
+            d.amount = max([abs(x) for v, s in d.shifts.items() if v in self.board for x in s] + [*d.lines.values()], default=0)
+        return [groups[party] for party in sorted(groups)]
+
+    def trip_doubts(self):
+        groups = {}
+        again = lambda line, amount: amount if self.now.repeats(line_at(line)) else 0
+        for t in self.trips():
+            about = {"item": t["item"], "party": t["party"], "place": t["place"], "purpose": t["purpose"]}
+            d, sums = groups.setdefault(tuple(about.values()), (Doubt("round-trip", f"item:{t['item']}", **about), collections.Counter()))
+            sold, cost = (t["sold"], t["cost"]) if t["here"] else (0, 0)
+            d.amount += t["units"]
+            for line, amount in (("sales", sold), ("cost-of-sales", cost), ("stock", t["worth"] if t["done"] else t["cost"])):
+                d.touch(line_at(line), amount)
+            lost = max(t["paid"] - t["sold"], 0) if t["done"] else 0
+            sums["repeats"] += again("cost-of-sales", cost) - again("sales", sold) - again("other-costs", lost)
+            sums["solvent"] += t["worth"]
+            for v in ["earned", *self.paying(t["purpose"], t["place"]), *([] if self.friendly(t["ends"][0]) else ["without-friends"])]:
+                sums[v] += t["change"]
+            d.saw(*t["ends"])
+        for d, sums in groups.values():
+            for v, change in sums.items():
+                d.push(v, min(change, 0), max(change, 0))
+        return [groups[key][0] for key in sorted(groups)]
 
     def dearest(self, item, units):
         cost, asks = 0, self.worths().get(item, {"asks": []})["asks"]
@@ -307,18 +348,20 @@ class Judged(Lists, Close):
 
     def unpriced_doubts(self):
         groups = {}
-        for e in self.now.during:
-            for cell, units in self.unsupported(e):
-                item, purpose, place = good(cell.unit)[0], cell.purpose or e.at["purpose"], cell.place or e.at["place"]
-                d, ways = groups.setdefault((item, purpose, place), (Doubt("unpriced-cost", f"item:{item}", item=item, purpose=purpose, place=place), collections.Counter()))
-                d.amount += units
-                ways[of(cell).at] += units
-                d.saw(e)
+        for e, cell, units, bag in self.inputs():
+            item, purpose, place = good(cell.unit)[0], cell.purpose or e.at["purpose"], cell.place or e.at["place"]
+            d, ways = groups.setdefault((item, purpose, place), (Doubt("unpriced-cost", f"item:{item}", item=item, purpose=purpose, place=place), collections.Counter()))
+            d.amount += units
+            d.inputs.update(bag)
+            ways[of(cell).at] += units
+            d.saw(e)
         out = []
         for _, (d, ways) in sorted(groups.items(), key=lambda g: g[0]):
             if d.amount <= 0:
                 continue
-            cost, gone = self.dearest(d.about["item"], d.amount), 0
+            d.inputs = {name: units for name, units in d.inputs.items() if units > 0}
+            costs, gone = [self.dearest(name, units) for name, units in d.inputs.items()], 0
+            cost = None if None in costs else sum(costs)
             for at, units in sorted(ways.items()):
                 before = None if cost is None else share(cost, gone, d.amount)
                 gone += units
@@ -401,6 +444,7 @@ class Judged(Lists, Close):
             why = "turns" if d.turns else "jointly" if d.joint else "amount" if d.large else "sum" if d.over else None
             out.append({"id": f"d{i + 1}", "kind": d.kind, "unit": d.unit, "amount": str(d.amount), "worth": big(self.worth(d)), **{k: word(v) for k, v in d.about.items()},
                         "sinceMs": big(d.entries[0].time) if d.entries else None, "material": why is not None, "why": why, "turns": d.turns, "over": d.over,
+                        "inputs": [{"item": name, "units": str(units)} for name, units in sorted(d.inputs.items())],
                         "shifts": [{"verdict": v, "low": big(d.shifts[v][0]), "high": big(d.shifts[v][1])} for v in sorted(d.shifts, key=places.index)],
                         "lines": [{"line": CHART[at].line, "amount": big(amount)} for at, amount in sorted(d.lines.items())], "needs": NEEDS[d.kind],
                         "owner": self.owner(d.about["purpose"]), "count": str(len(d.entries)), "merged": "0", "entries": [e.id for e in d.entries]})
@@ -517,11 +561,28 @@ class Judged(Lists, Close):
             group = [o for o in self.in_order() if o.wrong and o.cell.unit == unit]
             out.append(self.note("wrong-side", unit=unit, amount=sum(o.amount for o in group), count=len(group), oldest=oldest(group),
                                  needs="a claim or a debt on its own side", entries=pieces(group)))
+        out += self.unstated_notes()
         still = sorted((o for o in self.opens() if o.past), key=lambda o: (o.kind, of(o.cell).at, o.cell.unit))
         for (kind, at, unit), group in itertools.groupby(still, key=lambda o: (o.kind, of(o.cell).at, o.cell.unit)):
             group = list(group)
             out.append(self.note("sits-still", kind, CHART[at].line, None, unit, signed(group), None, len(group), oldest(group),
                                  "outside evidence that it will come back, or a write-down", pieces(group)))
+        return out
+
+    def unstated_notes(self):
+        key = lambda o: (o.cell.lot, "" if o.cell.lot else o.cell.party)
+        mark = lambda o, *words: o.kind == "work" and not o.wrong and (o.cell.account.split(":") + [""])[2] in words
+        told = {key(o) for o in self.opens() if o.kind in ("promised-to-pay", "promised-to-deliver", "exposed")}
+        open_ended = [o for o in self.opens() if (o.kind == "held-for-others" and not o.wrong or mark(o, "contract", "custody")) and key(o) not in told]
+        pieces = lambda group: [e for o in group for e in o.pieces]
+        oldest = lambda group: min((o.since for o in group if o.since is not None), default=None)
+        out = []
+        if open_ended:
+            names = sorted({o.cell.lot or o.cell.party or "unnamed" for o in open_ended})
+            out.append(self.note("exposure", "not-stated", count=len(names), oldest=oldest(open_ended), needs="the most it could cost if all goes wrong", entries=pieces(open_ended), names=names))
+        unsure = [o for o in self.opens() if mark(o, "uncertain")]
+        if unsure:
+            out.append(self.note("uncertain", count=len(unsure), oldest=oldest(unsure), needs="a later record or a count that settles it", entries=pieces(unsure)))
         return out
 
     def in_order(self):
@@ -548,7 +609,7 @@ class Judged(Lists, Close):
                     goods[good(c.unit)[0]][TRADES[of(c).code]] += natural(of(c).element, now.turn(c))
                 if of(c).code == "held:away" and real(c):
                     goods[good(c.unit)[0]]["holds"] += now.last[c]
-            sums = {k: part[k] for k in ("revenue", "cost", "owedToUs", "owedByUs", "tied")} if name else {"revenue": part["revenue"]}
+            sums = {k: part[k] for k in ("revenue", "cost", "above", "owedToUs", "owedByUs", "tied")} if name else {k: part[k] for k in ("revenue", "above")}
             sums["count"] = 0
             if name:
                 nets = collections.Counter()
@@ -579,32 +640,19 @@ class Judged(Lists, Close):
         rows = [{"item": item, **{k: str(goods[item][k]) for k in (*TRADES.values(), "holds")}, "bid": price(item, "bids"), "ask": price(item, "asks")}
                 for item in sorted(goods) if any(goods[item].values())]
         return self.note("related-party", side, None, name, amount=sums["revenue"] - sums.get("cost", 0), count=sums["count"],
-                         **{k: str(sums.get(k, 0)) for k in ("revenue", "cost", "owedToUs", "owedByUs", "tied")}, goods=rows)
+                         **{k: str(sums.get(k, 0)) for k in ("revenue", "cost", "above", "owedToUs", "owedByUs", "tied")}, goods=rows)
 
     def trip_notes(self):
-        lanes, trips = collections.defaultdict(list), {}
-        for e in self.book.entries:
-            if e.effective is None or e.admitted is None or e.admitted > self.now.known:
-                continue
-            for m in e.moves:
-                for c, d in ends(m):
-                    if not c.party or not real(c):
-                        continue
-                    key = (good(c.unit)[0], c.party)
-                    if of(c).code == "out:sold" and d > 0 and e in self.now.during:
-                        lanes[key].append([e, d])
-                    if of(c).code == "in:bought" and d < 0:
-                        back = -d
-                        for sale in lanes[key]:
-                            if back and sale[1] and e.effective - sale[0].effective <= self.idle:
-                                units = min(back, sale[1])
-                                back, sale[1] = back - units, sale[1] - units
-                                trip = trips.setdefault(key, [0, sale[0].effective, []])
-                                trip[0] += units
-                                trip[2] += [x for x in (sale[0], e) if x not in trip[2]]
-        ranked = self.book.entries.index
-        return [self.note("round-trip", "sold-and-bought-back", None, party, f"item:{item}", units, None, len(seen), since, "the two trades as one, without a sale",
-                          sorted(seen, key=ranked)) for (item, party), (units, since, seen) in sorted(trips.items())]
+        groups, out = collections.defaultdict(list), []
+        for t in self.trips():
+            groups[((0 if t["done"] else 2) if t["here"] else 1, t["item"], t["party"])].append(t)
+        for (when, item, party), trips in sorted(groups.items()):
+            total = lambda key: sum(t[key] for t in trips)
+            seen = {e.id: e for t in trips for e in t["ends"]}
+            out.append(self.note("round-trip", ("sold-and-bought-back", "sold-before", "undone-after-the-end")[when], None, party, f"item:{item}", total("units"), None, len(seen),
+                                 min(t["ends"][0].effective for t in trips), "the two trades as one, without a sale", seen.values(),
+                                 **{key: str(total(key)) for key in ("sold", "cost", "paid", "change")}))
+        return out
 
     def known_notes(self):
         turned = lambda element, wanted: sum(natural(element, self.now.turn(c)) for c in self.book.cells if of(c).element == element and wanted(c))
@@ -695,6 +743,14 @@ class Judged(Lists, Close):
         worth = sum(v for c, v in self.now.first.items() if of(c).element in ("asset", "liability"))
         if self.limit and self.limit * 100 > worth:
             yield self.note("high-limit", "materiality", amount=self.limit, of=worth, needs="a reason, one part in a hundred of opening net assets is usual", reason=self.reason)
+        if not self.then or self.same:
+            return
+        start, end = self.now.start, self.then.end
+        if start != end:
+            yield self.note("policy-change", "period-gap", unit="ms", amount=start - end, needs="a report about the time between the two periods", then=str(end), now=str(start))
+        spans = [look.end - look.start for look in (self.then, self.now)]
+        if spans[0] != spans[1]:
+            yield self.note("policy-change", "period-length", unit="ms", amount=spans[1], of=spans[0], needs="the reason, the date and the effect of the change", then=str(spans[0]), now=str(spans[1]))
 
     def gap_notes(self):
         gap = lambda side, names, needs: [self.note("policy-gap", side, count=len(names), needs=needs, names=names)] if names else []
@@ -752,4 +808,4 @@ class Judged(Lists, Close):
         changed = [row["line"] for part in (self.position(), self.performance()) for row in part if self.same and row["prior"]["then"] != row["prior"]["now"]]
         reasons = [{"reason": reason, "count": str(len(names)), "names": sorted(names) if reason == "a-check-fails" else names} for reason, names in (
             ("a-check-fails", broken), ("an-open-item-could-change-a-decision", material), ("restates-the-prior-report", changed)) if names]
-        return "provisional" if broken or material else "restated" if changed else "closed", reasons
+        return None if broken else "provisional" if material else "restated" if changed else "closed", reasons

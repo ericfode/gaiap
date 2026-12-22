@@ -23,7 +23,7 @@ Post = collections.namedtuple("Post", "entry move cell delta basis")
 Root = collections.namedtuple("Root", "entry index rest inward open end")
 Count = collections.namedtuple("Count", "entry time seen before after")
 Open = collections.namedtuple("Open", "kind cell amount wrong since due evidence idle past ages pieces")
-GROUPS = {"revenue": "sales services", "support": "support grants", "related-cost": "cost-of-sales",
+GROUPS = {"revenue": "sales services", "support": "support grants", "cost-of-sales": "cost-of-sales",
           "operating-cost": "fuel supplies upkeep labor fees freight insurance depreciation idle-capacity waste uncollectible penalties aid-given other-costs",
           "impairment": "impairment", "loss": "casualties shrinkage", "recovery": "recoveries", "windfall": "disposal-gains",
           "finance": "finance-income finance-cost", "tax": "tax"}
@@ -41,7 +41,7 @@ NEEDS = {"unidentified-receipt": "the receipt, or who paid and why", "unidentifi
          "missing-goods": "a record that shows where the goods went", "uncounted": "a first count", "stale-count": "a count younger than the age limit",
          "count-not-booked": "an entry for the difference between the count and the books", "no-clock": "the time it happened and the time it entered the books",
          "asserted": "a game record in place of the statement", "no-evidence": "a record for the entry", "suspected-repeat": "proof that these are two events and not one",
-         "unknown-party": "the kind of this party, in the policy", "unpriced-cost": "what the goods cost",
+         "unknown-party": "the kind of this party, in the policy", "round-trip": "the purchase booked as the return of the sale", "unpriced-cost": "what the goods cost",
          "impairment-indicated": "a write-down, or a better price that can be reached", "sits-still": "outside evidence that it will come back, or a write-down",
          "claimed-result": "a record of the result"}
 
@@ -714,12 +714,10 @@ class Close:
         return out
 
     def quotes(self, side):
-        last = {}
-        for q in self.p.get("quotes", []):
-            key = (q["item"], q["place"])
-            if q["side"] == side and int(q["atMs"]) <= self.now.end and (key not in last or int(last[key]["atMs"]) <= int(q["atMs"])):
-                last[key] = q
-        return list(last.values())
+        known = [q for q in self.p.get("quotes", []) if q["side"] == side and int(q["atMs"]) <= self.now.end]
+        newest = lambda q: max(int(x["atMs"]) for x in known if (x["item"], x["place"]) == (q["item"], q["place"]))
+        way = -1 if side == "bid" else 1
+        return sorted((q for q in known if int(q["atMs"]) == newest(q)), key=lambda q: (way * int(q["price"]), q["place"], -1 if q.get("depth") is None else int(q["depth"])))
 
     def depth(self, q):
         return 0 if self.now.end - int(q["atMs"]) > self.fresh else int(q.get("depth") or 0)
@@ -739,8 +737,8 @@ class Close:
             if self.usage(item, place) != "supply":
                 w["sale"] += units
                 w["sale_cost"] += cost
-        for side, way in (("bid", -1), ("ask", 1)):
-            for q in sorted(self.quotes(side), key=lambda q: (way * int(q["price"]), q["place"])):
+        for side in ("bid", "ask"):
+            for q in self.quotes(side):
                 items.setdefault(q["item"], fresh())[side + "s"].append(q)
         for w in items.values():
             if self.wide:
@@ -798,7 +796,7 @@ class Close:
             side = lambda cells, element: natural(element, sum(now.turn(c) for c in cells if of(c).element == element))
             yield {"id": name, "known": rows.get(name), "under": under, "own": own, "revenue": side(under, "revenue"), "cost": side(under, "expense"),
                    "directRevenue": side(own, "revenue"), "holds": sum(now.last[c] for c in under if of(c).element == "asset"),
-                   "directHolds": sum(now.last[c] for c in own if of(c).element == "asset"), "owedToUs": sum(now.last[c] for c in under if KINDS.get(of(c).code) == "owed-to-us"),
+                   "directHolds": sum(now.last[c] for c in own if of(c).element == "asset"), "above": self.above(axis, name, None if axis == "party" else "related"), "owedToUs": sum(now.last[c] for c in under if KINDS.get(of(c).code) == "owed-to-us"),
                    "owedByUs": -sum(now.last[c] for c in under if of(c).element == "liability"), "tied": sum(now.last[c] for c in under if of(c).line == "restricted")}
 
     def in_force(self, known):
@@ -836,13 +834,18 @@ class Close:
                     sums[head(c)] -= now.turn(c)
             row.update(listed=known is not None, lines=[{"line": CHART[at].line, "amount": str(v)} for at, v in sorted(sums.items()) if v], revenue=str(part["revenue"]),
                        cost=str(part["cost"]), net=str(self.net_of(now, under)), direct=str(self.net_of(now, part["own"])))
+            row["above" if axis == "party" else "friendly"] = str(part["above"])
             row.update({k: str(part[k]) for k in {"purpose": (), "place": ("holds", "directHolds"), "party": ("owedToUs", "owedByUs", "tied")}[axis]})
             if axis == "purpose":
-                row["committed"] = str(committed)
+                row.update(committed=str(committed), active=self.active(name))
             row["prior"] = self.prior(lambda look: self.net_of(look, under))
             row.update(followed((p.entry, p.delta) for p in now.posts(now.during, lambda c: earning(c) and c in under)))
             out.append(row)
         return out
+
+    def active(self, name):
+        about = lambda purpose: name in self.up("purpose", purpose)
+        return any(about(e.at["purpose"]) and (e.at["purpose"] in self.tree("purpose") or not e.at["purpose"]) or e.touches(lambda c: about(c.purpose)) for e in self.now.during)
 
     def purposes(self):
         return self.cut("purpose")

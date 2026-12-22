@@ -6,7 +6,7 @@ use crate::cash::ACTIVITIES;
 use crate::open::RESTS;
 use crate::values::share;
 
-const TRAILED: [&str; 18] = ["position", "performance", "cash", "funds", "equity", "resources", "custody", "outcomes", "purposes", "places", "parties", "members",
+const TRAILED: [&str; 19] = ["position", "performance", "cash", "funds", "equity", "resources", "custody", "outcomes", "purposes", "places", "parties", "friends", "members",
     "effort", "hours", "instruments", "open", "public", "trial"];
 
 const NAMES: [&str; 13] = ["id", "activity", "line", "account", "metric", "subject", "unit", "item", "place", "lot", "party", "pilot", "member"];
@@ -14,7 +14,7 @@ const NAMES: [&str; 13] = ["id", "activity", "line", "account", "metric", "subje
 const WEAK: [&str; 4] = ["estimated", "asserted", "unexplained", "no-evidence"];
 
 pub fn run(doc: &J) -> R<Vec<Check>> {
-    Ok(vec![listed(doc)?, weak(doc)?, nested(doc)?, payers(doc)?, ages(doc)?, doubts(doc)?, small(doc)?, members(doc)?, goals(doc)?, prices(doc)?, columns(doc)?, told(doc)?, lists(doc)?, public(doc)?])
+    Ok(vec![listed(doc)?, weak(doc)?, nested(doc)?, payers(doc)?, ages(doc)?, doubts(doc)?, small(doc)?, members(doc)?, goals(doc)?, prices(doc)?, friends(doc)?, unpriced(doc)?, columns(doc)?, told(doc)?, lists(doc)?, public(doc)?])
 }
 
 fn name(part: &str, row: &J) -> R<String> {
@@ -52,6 +52,10 @@ fn listed(doc: &J) -> R<Check> {
         }
     }
     for row in rows(doc, "doubts")? { trail(&name("doubts", row)?, row)?; }
+    for row in rows(doc, "notes")? {
+        if row.get("names").is_none() { continue; }
+        check.same(&format!("notes:{}:{}", word(row, "kind")?, word(row, "side")?), rows(row, "names")?.len() as i128, num(row, "count")?.min(refs));
+    }
     Ok(check)
 }
 
@@ -192,6 +196,7 @@ fn ages(doc: &J) -> R<Check> {
 
 struct Case<'a> {
     value: i128,
+    friendly: i128,
     bar: i128,
     credits: bool,
     strict: bool,
@@ -209,17 +214,24 @@ struct Reach {
 }
 
 impl Case<'_> {
-    fn answer(&self, value: Option<i128>) -> &'static str {
+    fn answer(&self, value: Option<i128>, endless: &'static str) -> &'static str {
         match value {
             _ if self.blind => "unknown",
-            None => "unknown",
+            None => endless,
             Some(v) => if self.quiet && v == 0 { "quiet" } else if v > self.bar || v == self.bar && !self.strict { "yes" } else if v == self.bar { "even" } else { "no" },
         }
     }
 
-    fn reach(&self, shift: Option<i128>) -> Option<i128> { shift.map(|amount| self.value + amount) }
+    fn now(&self) -> &'static str { self.answer(Some(self.value), "") }
 
-    fn turned(&self, reach: &Reach) -> bool { let now = self.answer(Some(self.value)); self.answer(self.reach(reach.low)) != now || self.answer(self.reach(reach.high)) != now }
+    fn reach(&self, shift: Option<i128>, friendly: i128) -> Option<i128> { shift.map(|amount| self.value - friendly + amount) }
+
+    fn leans(&self) -> bool { self.answer(Some(self.value - self.friendly), "") != self.now() }
+
+    fn turned(&self, reach: &Reach) -> bool {
+        let friendly = if self.leans() { 0 } else { self.friendly };
+        self.answer(self.reach(reach.low, friendly), "no") != self.now() || self.answer(self.reach(reach.high, 0), "yes") != self.now()
+    }
 }
 
 impl Reach {
@@ -241,14 +253,15 @@ fn cases(doc: &J) -> R<BTreeMap<&str, Case<'_>>> {
     let (mut idle, mut poor): (BTreeMap<String, bool>, BTreeMap<String, bool>) = (BTreeMap::new(), BTreeMap::new());
     for row in rows(doc, "purposes")? {
         let id = format!("pays:purpose:{}", word(row, "id")?);
-        if num(row, "count")? == 0 && num(row, "revenue")? == 0 && num(row, "cost")? == 0 { idle.insert(id.clone(), true); }
+        let still = !row.at("active")?.flag()? || word(row, "level")? == "standing";
+        if still && num(row, "count")? == 0 && num(row, "revenue")? == 0 && num(row, "cost")? == 0 { idle.insert(id.clone(), true); }
         if num(row, "revenue")? <= 0 { poor.insert(id, true); }
     }
     let mut out = BTreeMap::new();
     for row in rows(doc, "verdicts")? {
         let id = word(row, "id")?;
         let quiet = idle.contains_key(id) && word(row, "answer")? == "quiet";
-        out.insert(id, Case { value: num(row, "value")?, bar: num(row, "bar")?, credits: word(row, "unit")? == "cr", strict: matches!(id, "earned" | "repeats" | "without-friends"),
+        out.insert(id, Case { value: num(row, "value")?, friendly: num(row, "friendly")?, bar: num(row, "bar")?, credits: word(row, "unit")? == "cr", strict: matches!(id, "earned" | "repeats" | "without-friends"),
             blind: late.contains_key(id), quiet, least: if id.starts_with("reached:") { None } else { Some(yes(id.starts_with("in-stock:") || poor.contains_key(id))) }, row });
     }
     Ok(out)
@@ -273,7 +286,7 @@ fn doubts(doc: &J) -> R<Check> {
             let mut alone = Reach::new();
             alone.add(shift)?;
             if case.turned(&alone) { turns.push(id); }
-            if !case.credits { continue; }
+            if !case.credits || word(row, "kind")? == "unknown-party" && id == "without-friends" { continue; }
             worth = match (worth, alone.low, alone.high) { (Some(most), Some(low), Some(high)) => Some(most.max(low.abs()).max(high.abs())), _ => None };
         }
         let mut mine = vec![(format!("kind:{}", word(row, "kind")?), worth)];
@@ -288,13 +301,13 @@ fn doubts(doc: &J) -> R<Check> {
     }
     for (id, case) in &cases {
         let reach = reached.get(id).copied().unwrap_or(Reach::new());
-        for (key, bound, answer) in [("low", reach.low, "atLow"), ("high", reach.high, "atHigh")] {
-            check.same(&format!("{id}:{key}"), yes(maybe(case.row, key)? == case.reach(bound)), 1);
-            check.same(&format!("{id}:{answer}"), yes(word(case.row, answer)? == case.answer(case.reach(bound))), 1);
+        for (key, bound, answer, endless) in [("low", case.reach(reach.low, case.friendly), "atLow", "no"), ("high", case.reach(reach.high, 0), "atHigh", "yes")] {
+            check.same(&format!("{id}:{key}"), yes(maybe(case.row, key)? == bound), 1);
+            check.same(&format!("{id}:{answer}"), yes(word(case.row, answer)? == case.answer(bound, endless)), 1);
         }
         if let Some(least) = case.least { check.same(&format!("{id}:bar"), case.bar, least); }
-        check.same(&format!("{id}:answer"), yes(word(case.row, "answer")? == case.answer(Some(case.value))), 1);
-        check.same(&format!("{id}:firm"), yes(case.row.at("firm")?.flag()?), yes(!case.blind && !case.turned(&reach)));
+        check.same(&format!("{id}:answer"), yes(word(case.row, "answer")? == case.now()), 1);
+        check.same(&format!("{id}:firm"), yes(case.row.at("firm")?.flag()?), yes(!case.blind && !case.leans() && !case.turned(&reach)));
         check.same(&format!("{id}:doubts"), num(case.row, "doubts")?, reach.count);
     }
     for (row, worth, turns, mine) in found {
@@ -303,11 +316,15 @@ fn doubts(doc: &J) -> R<Check> {
         check.same(&format!("{id}:worth"), yes(maybe(row, "worth")? == worth), 1);
         check.same(&format!("{id}:turns"), yes(same(rows(row, "turns")?, &turns)), 1);
         check.same(&format!("{id}:over"), yes(same(rows(row, "over")?, &over)), 1);
-        let mut largest = 0;
+        let mut largest: i128 = 0;
         for line in rows(row, "lines")? { largest = largest.max(maybe(line, "amount")?.unwrap_or(0)); }
         let size = match word(row, "kind")? {
             "unidentified-receipt" | "unidentified-payment" | "missing-goods" | "impairment-indicated" | "sits-still" => Some(largest),
-            "no-clock" | "asserted" | "no-evidence" | "suspected-repeat" | "unknown-party" if !folded(row) => Some(largest.max(worth.unwrap_or(0))),
+            "no-clock" | "asserted" | "no-evidence" | "suspected-repeat" => Some(largest.max(worth.unwrap_or(0))),
+            "unknown-party" if !folded(row) => {
+                for shift in rows(row, "shifts")? { for key in ["low", "high"] { largest = largest.max(maybe(shift, key)?.unwrap_or(0).abs()); } }
+                Some(largest)
+            }
             _ => None,
         };
         if let Some(size) = size { check.same(&format!("{id}:amount"), num(row, "amount")?, size); }
@@ -460,6 +477,98 @@ fn prices(doc: &J) -> R<Check> {
     Ok(check)
 }
 
+fn climb<'a>(ups: &BTreeMap<&'a str, &'a str>, start: &'a str) -> Vec<&'a str> {
+    let mut out = vec![start];
+    while let Some(up) = ups.get(out[out.len() - 1]) {
+        if out.len() > ups.len() { break; }
+        out.push(up);
+    }
+    out
+}
+
+fn friends(doc: &J) -> R<Check> {
+    let mut check = Check::new("friends-face-the-price");
+    let mut paid: BTreeMap<(&str, &str), i128> = BTreeMap::new();
+    let mut above: BTreeMap<(&str, &str, &str), i128> = BTreeMap::new();
+    for row in rows(doc, "friends")? {
+        let (kind, line, own) = (word(row, "kind")?, word(row, "line")?, name("friends", row)?);
+        let (got, more, independent) = (num(row, "paid")?, num(row, "above")?, maybe(row, "independent")?);
+        let (units, priced) = (maybe(row, "units")?.unwrap_or(0), maybe(row, "priced")?.unwrap_or(0));
+        *paid.entry((line, kind)).or_insert(0) += got;
+        check.same(&format!("{own}:priced"), yes(priced >= 0 && priced <= units && (independent.is_some() == (priced > 0))), 1);
+        check.same(&format!("{own}:above"), yes(more >= 0 && more >= got - independent.unwrap_or(0) && (kind == "unknown" || more <= got.max(0))), 1);
+        for part in ["purpose", "place", "party"] { *above.entry((kind, part, word(row, part)?)).or_insert(0) += more; }
+        *above.entry((kind, "line", line)).or_insert(0) += more;
+    }
+    for row in rows(doc, "performance")? {
+        let line = word(row, "line")?;
+        if !matches!(line, "sales" | "services" | "finance-income") { continue; }
+        for kind in ["related", "unknown"] { check.same(&format!("{line}:{kind}"), num(row, kind)?, paid.remove(&(line, kind)).unwrap_or(0)); }
+    }
+    for ((line, kind), rest) in paid { check.same(&format!("{line}:{kind}"), 0, rest); }
+    let mut told: BTreeMap<(&str, &str), i128> = BTreeMap::new();
+    for row in rows(doc, "doubts")? {
+        if word(row, "kind")? != "unknown-party" { continue; }
+        for shift in rows(row, "shifts")? { *told.entry(("shift", word(shift, "verdict")?)).or_insert(0) -= maybe(shift, "low")?.unwrap_or(0); }
+        for line in rows(row, "lines")? { *told.entry(("line", word(line, "line")?)).or_insert(0) += maybe(line, "amount")?.unwrap_or(0); }
+    }
+    let mut verdicts: BTreeMap<&str, i128> = BTreeMap::new();
+    for row in rows(doc, "verdicts")? { verdicts.insert(word(row, "id")?, num(row, "friendly")?); }
+    for (section, part) in [("purposes", "purpose"), ("places", "place")] {
+        let mut ups: BTreeMap<&str, &str> = BTreeMap::new();
+        for row in rows(doc, section)? { if !row.at("parent")?.is_null() { ups.insert(word(row, "id")?, word(row, "parent")?); } }
+        let mut sums: BTreeMap<(&str, &str), i128> = BTreeMap::new();
+        for ((kind, axis, id), more) in &above { if *axis == part { for up in climb(&ups, id) { *sums.entry((*kind, up)).or_insert(0) += *more; } } }
+        for row in rows(doc, section)? {
+            let id = word(row, "id")?;
+            let friendly = sums.remove(&("related", id)).unwrap_or(0);
+            check.same(&format!("{part}:{id}"), num(row, "friendly")?, friendly);
+            let asked = format!("pays:{part}:{id}");
+            if let Some(shown) = verdicts.remove(asked.as_str()) {
+                check.same(&asked, shown, friendly);
+                check.same(&format!("{asked}:unknown"), told.get(&("shift", asked.as_str())).copied().unwrap_or(0), sums.get(&("unknown", id)).copied().unwrap_or(0));
+            }
+        }
+        for ((kind, id), rest) in sums { if kind == "related" { check.same(&format!("{part}:{id}"), 0, rest); } }
+    }
+    for (id, shown) in verdicts { check.same(&format!("{id}:friendly"), shown, 0); }
+    let mut nobody = 0;
+    for row in rows(doc, "parties")? {
+        let (id, kind, more) = (word(row, "id")?, word(row, "kind")?, num(row, "above")?);
+        if id.is_empty() || kind == "unknown" { nobody += more; } else { check.same(&format!("party:{id}"), more, above.get(&("related", "party", id)).copied().unwrap_or(0)); }
+    }
+    check.same("party:unknown", nobody, above.get(&("unknown", "party", "")).copied().unwrap_or(0));
+    for ((kind, axis, line), more) in &above { if *kind == "unknown" && *axis == "line" { check.same(&format!("{line}:open"), told.remove(&("line", *line)).unwrap_or(0), *more); } }
+    for ((kind, line), rest) in told { if kind == "line" { check.same(&format!("{line}:open"), rest, 0); } }
+    Ok(check)
+}
+
+fn unpriced(doc: &J) -> R<Check> {
+    let mut check = Check::new("unpriced-cost-is-the-ask");
+    let mut asks: BTreeMap<&str, &[J]> = BTreeMap::new();
+    for row in rows(doc, "values")? { asks.insert(word(row, "item")?, rows(row, "asks")?); }
+    for row in rows(doc, "doubts")? {
+        let own = word(row, "id")?;
+        if word(row, "kind")? != "unpriced-cost" {
+            check.same(&format!("{own}:inputs"), rows(row, "inputs")?.len() as i128, 0);
+            continue;
+        }
+        let mut cost = Some(0);
+        for input in rows(row, "inputs")? {
+            let (mut rest, mut sum) = (num(input, "units")?, 0);
+            for ask in asks.get(word(input, "item")?).copied().unwrap_or(&[]) {
+                let part = if ask.at("stale")?.flag()? { 0 } else { maybe(ask, "depth")?.unwrap_or(0).min(rest) };
+                rest -= part;
+                sum += part * num(ask, "price")?;
+            }
+            cost = plus(cost, if rest > 0 { None } else { Some(sum) });
+        }
+        for shift in rows(row, "shifts")? { check.same(&format!("{own}:{}", word(shift, "verdict")?), yes(maybe(shift, "low")? == cost.map(|c| -c) && maybe(shift, "high")? == Some(0)), 1); }
+        for line in rows(row, "lines")? { check.same(&format!("{own}:{}", word(line, "line")?), yes(match (maybe(line, "amount")?, cost) { (Some(part), Some(all)) => part <= all, (part, all) => part == all }), 1); }
+    }
+    Ok(check)
+}
+
 fn columns(doc: &J) -> R<Check> {
     let mut check = Check::new("prior-columns-add-up");
     if doc.at("prior")?.is_null() { return Ok(check); }
@@ -515,6 +624,20 @@ fn told(doc: &J) -> R<Check> {
         if word(row, "kind")? == "owed-by-us" && !less { due += num(row, "amount")?; }
         if less { *wrong.entry(word(row, "unit")?).or_insert(0) += num(row, "amount")?; }
     }
+    let mut trips: BTreeMap<(&str, &str), [i128; 5]> = BTreeMap::new();
+    for row in rows(doc, "doubts")? {
+        if word(row, "kind")? != "round-trip" { continue; }
+        let sums = trips.entry((word(row, "unit")?, word(row, "party")?)).or_insert([0; 5]);
+        sums[0] += num(row, "amount")?;
+        for shift in rows(row, "shifts")? {
+            let i = match word(shift, "verdict")? { "earned" => 1, "solvent" => 2, _ => continue };
+            sums[i] += num(shift, "low")? + num(shift, "high")?;
+        }
+        for part in rows(row, "lines")? {
+            let i = match word(part, "line")? { "sales" => 3, "cost-of-sales" => 4, _ => continue };
+            sums[i] += num(part, "amount")?;
+        }
+    }
     let net = num(doc.at("result")?, "net")?;
     let (mut spent, mut tax) = (0, 0);
     for row in rows(doc, "cash")? { if word(row, "activity")? == "operating" && word(row, "line")? == "tax" { spent -= num(row, "amount")?; } }
@@ -543,6 +666,14 @@ fn told(doc: &J) -> R<Check> {
                 check.same(&format!("{own}:of"), of, num(doc.at("liquidity")?, "free")?);
             }
             "falls-due" => due -= amount,
+            "round-trip" => {
+                let (sold, cost, paid) = (num(row, "sold")?, num(row, "cost")?, num(row, "paid")?);
+                let told = match side { "sold-and-bought-back" => [cost - paid, cost - paid, sold, cost], "sold-before" => [sold - paid, cost - paid, 0, 0], _ => [cost - sold, cost - sold, sold, cost] };
+                check.same(&format!("{own}:change"), num(row, "change")?, told[0]);
+                let sums = trips.entry((word(row, "unit")?, subject)).or_insert([0; 5]);
+                sums[0] -= amount;
+                for (sum, part) in sums[1..].iter_mut().zip(told) { *sum -= part; }
+            }
             "wrong-side" => *wrong.entry(word(row, "unit")?).or_insert(0) -= amount,
             "sits-still" => check.same(&format!("{own}:{}", word(row, "line")?), amount, past.remove(&(side, word(row, "line")?, word(row, "unit")?)).unwrap_or(0)),
             "tax" => {
@@ -559,10 +690,10 @@ fn told(doc: &J) -> R<Check> {
             }
             "related-party" => {
                 check.same(&own, amount, num(row, "revenue")? - num(row, "cost")?);
-                for key in ["revenue", "cost", "owedToUs", "owedByUs", "tied"] {
+                for key in ["revenue", "cost", "above", "owedToUs", "owedByUs", "tied"] {
                     let mut told = 0;
                     for (id, party) in &parties { if if side == "unknown" { word(party, "kind")? == "unknown" } else { *id == subject } { told += num(party, key)?; } }
-                    if side == "unknown" && key == "revenue" { for party in rows(doc, "parties")? { if party.at("id")?.is_null() { told += num(party, key)?; } } }
+                    if side == "unknown" && matches!(key, "revenue" | "above") { for party in rows(doc, "parties")? { if party.at("id")?.is_null() { told += num(party, key)?; } } }
                     check.same(&format!("{own}:{key}"), num(row, key)?, told);
                 }
             }
@@ -588,6 +719,7 @@ fn told(doc: &J) -> R<Check> {
     for (i, side) in ["bid", "ask"].iter().enumerate() { check.same(&format!("stale-price:{side}"), stale[i], 0); }
     for (unit, rest) in wrong { check.same(&format!("wrong-side:{unit}"), rest, 0); }
     check.same("falls-due", due, 0);
+    for ((unit, party), sums) in trips { for (rest, part) in sums.into_iter().zip(["units", "result", "assets", "sales", "cost-of-sales"]) { check.same(&format!("round-trip:{unit}:{party}:{part}"), rest, 0); } }
     Ok(check)
 }
 

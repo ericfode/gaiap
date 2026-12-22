@@ -5,11 +5,11 @@ import collections
 from close_reference import good, head, of, real, share
 
 LISTS = {
-    "boundary": ("101 1009", "parties members hours", ["the dates of membership"]),
+    "boundary": ("101 1009", "parties members hours", ["the dates of membership", "who is on the roster and left out"]),
     "choices": ("303 318 803", "rules", []),
     "purposes": ("108 501 1001 1002", "purposes outcomes", []),
     "gaps": ("203 303 306", "values", []),
-    "evidence": ("201 202 205 206", "counts", ["uncertain results", "records that disagree", "items at the edge of the period", "circles in one tick"]),
+    "evidence": ("201 202 205 206", "counts", ["records that disagree", "items at the edge of the period", "circles in one tick"]),
     "judgment": ("106 403 803", "values", ["the method behind each estimate"]),
     "friends": ("102 317", "parties", []),
     "open-items": ("302 308 310 318", "open ageing", ["collateral"]),
@@ -22,12 +22,12 @@ LISTS = {
     "joint-work": ("1003 1005 1007", "purposes outcomes", ["shared charges"]),
     "withheld": ("608", "", [])}
 PLACED = {"gaps": "unidentified unexplained-goods unpriced policy-gap:price-not-tested policy-gap:bid-without-depth",
-          "evidence": "count stale-price clock-missing no-evidence suspected-repeat repeated-lines", "judgment": "estimated asserted unexplained",
+          "evidence": "count stale-price clock-missing no-evidence suspected-repeat repeated-lines uncertain", "judgment": "estimated asserted unexplained",
           "friends": "related-party round-trip with-others", "open-items": "sits-still wrong-side insurance-claims",
           "exposure": "commitments exposure concentration deposits", "boundary": "policy-gap:party-not-listed",
           "purposes": "attribution other-purpose policy-gap:purpose-not-listed policy-gap:purpose-without-goal policy-gap:purpose-without-date "
                       "policy-gap:goal-without-result policy-gap:goal-set-late",
-          "choices": "high-limit policy-gap", "equipment": "without-wear", "tax-and-penalties": "tax", "free-help": "help",
+          "choices": "high-limit policy-change policy-gap", "equipment": "without-wear", "tax-and-penalties": "tax", "free-help": "help",
           "calendar": "correction prior-needs-restating admitted-late after-the-period known-later", "capital": "falls-due"}
 WHERE = {kind: name for name, kinds in PLACED.items() for kind in kinds.split()}
 

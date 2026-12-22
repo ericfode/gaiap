@@ -30,7 +30,7 @@ pub struct Lines {
 pub const GROUPS: [(&str, &[&str]); 10] = [
     ("revenue", &["sales", "services"]),
     ("support", &["support", "grants"]),
-    ("related-cost", &["cost-of-sales"]),
+    ("cost-of-sales", &["cost-of-sales"]),
     ("operating-cost", &["fuel", "supplies", "upkeep", "labor", "fees", "freight", "insurance", "depreciation", "idle-capacity",
         "waste", "uncollectible", "penalties", "aid-given", "other-costs"]),
     ("impairment", &["impairment"]),
@@ -219,6 +219,8 @@ impl Line {
         match past { None => false, Some(p) => self.cells.iter().any(|c| live(&p.then, *c) || live(&p.now, *c)) }
     }
 }
+
+pub fn line(name: &str) -> usize { CHART.iter().position(|c| c.line == name).unwrap_or(0) }
 
 pub fn pair(then: i128, now: i128) -> J { obj(vec![("then", big(then)), ("now", big(now))]) }
 

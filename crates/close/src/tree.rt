@@ -101,6 +101,8 @@ impl Tree {
 
     pub fn find(&self, id: &str) -> usize { self.index.get(id).copied().unwrap_or(ROOT) }
 
+    pub fn over(&self, id: &str) -> &[usize] { if id.is_empty() { &self.chains[self.ids.len()] } else { self.up(self.find(id)) } }
+
     pub fn up(&self, start: usize) -> &[usize] { if start == ROOT { &[] } else { &self.chains[start] } }
 
     fn climb(&self, start: usize) -> Vec<usize> {

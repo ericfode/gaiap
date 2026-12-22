@@ -513,11 +513,16 @@ def strangers():
         entry("walk-in", "serve", 4 * DAY, [mv(300, "cr", "revenue:service", "asset:cash place=treasury")], place="aurora"),
         count("count-cash", 7, 11400, "cr", "treasury"), count("count-relic", 7, 2, "item:relic", "aurora")]
     rules = policy(7 * DAY, places=PLACES, parties=PARTIES[:1], purposes=[purpose("relic-run", level="order", aim="move", goals=[("relics-sold", 5)], revisions=late)])
-    odd = "doubts/unknown-party|-|-|-|"
+    odd, trip = "doubts/unknown-party|-|-|-|", "doubts/round-trip|aurora|relic|relic-run|vega/"
     expect = {
         "status": "provisional", "result/net": 1800, "performance/sales/unknown": 2000, "performance/services/unknown": 300,
-        odd + "vega/amount": 2000, odd + "vega/worth": 2000 - 500, odd + "vega/why": "jointly", odd + "-/amount": 300, odd + "-/why": "jointly", "verdicts/earned/low": 0, "verdicts/earned/atLow": "even",
-        "verdicts/pays:place:aurora/firm": True, "notes/round-trip|sold-and-bought-back|-|vega/amount": 2, "notes/round-trip|sold-and-bought-back|-|vega/unit": "item:relic",
+        odd + "vega/amount": 2000, odd + "vega/worth": 2000, odd + "vega/why": "turns", odd + "vega/turns/0": "pays:place:aurora", odd + "-/amount": 300, odd + "-/why": None,
+        trip + "amount": 2, trip + "worth": 700, trip + "why": "jointly", trip + "owner": "steward",
+        "verdicts/earned/value": 1800, "verdicts/earned/low": 1800 - 700, "verdicts/earned/firm": True, "verdicts/without-friends/low": 1800 - (2000 - 500) - 300 - 700,
+        "verdicts/pays:place:aurora/low": 1800 - 2000 - 300 - 700, "verdicts/pays:place:aurora/firm": False, "verdicts/solvent/low": 11400 + 900 - 700,
+        "notes/round-trip|sold-and-bought-back|-|vega/sold": 2 * 400, "notes/round-trip|sold-and-bought-back|-|vega/cost": 2 * 100,
+        "notes/round-trip|sold-and-bought-back|-|vega/paid": 900, "notes/round-trip|sold-and-bought-back|-|vega/change": 2 * 100 - 900,
+        "notes/round-trip|sold-and-bought-back|-|vega/amount": 2, "notes/round-trip|sold-and-bought-back|-|vega/unit": "item:relic",
         "notes/round-trip|sold-and-bought-back|-|vega/count": 2, "notes/round-trip|sold-and-bought-back|-|vega/oldestMs": DAY,
         "notes/related-party|unknown/revenue": 2300, "notes/related-party|unknown/cost": 500, "notes/related-party|unknown/parties": 1,
         "notes/related-party|unknown/goods/0/sold": 5, "notes/related-party|unknown/goods/0/bought": 2,
@@ -699,7 +704,7 @@ def gaps():
     rules = policy(5 * DAY, known=9 * DAY, places=PLACES, parties=PARTIES + [{"id": "lantern-works", "kind": "self"}],
                    quotes=[quote("ore", "quarry", "ask", 500, 40, 4)])
     expect = {
-        "status": "provisional",
+        "status": None, "reasons/0/reason": "a-check-fails", "reasons/0/names/0": "own-dealings-eliminated", "reasons/1/reason": "an-open-item-could-change-a-decision",
         "result/net": 4050, "position/cash/closing": 13900, "checks/own-dealings-eliminated/holds": False, "checks/assets-equal-claims/holds": True,
         "notes/clock-missing|effective|-|-/count": 2, "notes/clock-missing|effective|-|-/amount": 550, "notes/clock-missing|admitted|-|-/count": 1,
         "notes/clock-missing|observed|-|-/count": 1, "notes/after-the-period|-|-|-/count": 1,

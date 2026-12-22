@@ -1,7 +1,10 @@
 {
  "journal": "journal.ndjson",
  "values": {
-  "status": "provisional",
+  "status": null,
+  "reasons/0/reason": "a-check-fails",
+  "reasons/0/names/0": "own-dealings-eliminated",
+  "reasons/1/reason": "an-open-item-could-change-a-decision",
   "result/net": "4050",
   "position/cash/closing": "13900",
   "checks/own-dealings-eliminated/holds": false,
