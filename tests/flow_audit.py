@@ -169,6 +169,8 @@ def guarded(key, row, whole):
         need(turn is None or number(watch["count"]) or turn["placeless"] == "0", "a watch over everything that leaves something out:", key, turn)
         if turn:
             cited(turn)
+            stake = turn["stake"] or {"amount": "1", "carried": "0", "unpriced": []}
+            need(0 <= number(stake["carried"]) <= number(stake["amount"]) and (stake["unpriced"] or number(stake["amount"])), "what one raid could cost at the places of", key, stake)
 
 
 def cuts_agree(page):

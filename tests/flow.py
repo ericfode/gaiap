@@ -3805,7 +3805,8 @@ class Watches(Case):
         books.add("r/r2", 200, "lose", "place=quarry", "item:ore 2 out:lost > held:free\nunpriced:ore 2 out:lost > held:free allocated", known=220, corrects="r")
         page = self.flows(books, policy(WATCHES, start=168, stop=336))
         now = self.purpose(page, "patrol")["watch"]["now"]
-        self.assertEqual((now["lost"], now["unpriced"], now["count"], now["entries"], now["stake"]), ("0", [{"unit": "item:ore", "amount": "10"}], "1", ["r"], None))
+        self.assertEqual((now["lost"], now["unpriced"], now["count"], now["entries"]), ("0", [{"unit": "item:ore", "amount": "10"}], "1", ["r"]))
+        self.assertEqual(now["stake"], {"place": "quarry", "amount": "0", "carried": "0", "unpriced": [{"unit": "item:ore", "amount": str(30 - 10)}]})
 
     def test_what_one_raid_could_cost_is_all_that_stands_at_one_place(self):
         books = Store(1000, ("ore", 40, 40, "quarry"), ("ore", 90, 90, "aurora"))
@@ -3821,6 +3822,58 @@ class Watches(Case):
         self.assertEqual(self.told(self.flows(books, policy(WATCHES)), "patrol")[2][4], ("aurora", 90 + 80))
         books.buy("tie", 80, "ore", 5, 5, "place=quarry purpose=shop")
         self.assertEqual(self.told(self.flows(books, policy(WATCHES)), "patrol")[2][4], ("aurora", 40 - 15 + 160 - 20 + 5))
+
+
+    def stake(self, books, *asks, when="now", **span):
+        page = self.flows(books, policy(WATCHES, quotes=[(item, "aurora", "ask", price, depth, *(hour or [160])) for item, price, depth, *hour in asks], **span))
+        row = self.purpose(page, "patrol")["watch"][when]["stake"]
+        return row and (int(row["amount"]), int(row["carried"]), {more["unit"].removeprefix("item:"): int(more["amount"]) for more in row["unpriced"]})
+
+    def test_what_one_raid_could_cost_counts_at_what_others_ask(self):
+        books = Store(1000, ("ore", 90, 180, "quarry"))
+        for asks, told in (([], (180, 180)), ([("ore", 3, 200)], (270, 0)), ([("ore", 1, 200)], (90, 0)), ([("ore", 3, 30)], (30 * 3 + 60 * 2, 60 * 2)), ([("ore", 4, 40), ("ore", 3, 30)], (30 * 3 + 40 * 4 + 20 * 2, 20 * 2)),
+                ([("ore", 3, 200, 100)], (180, 180)), ([("fuel", 3, 200)], (180, 180))):
+            self.assertEqual(self.stake(books, *asks), (*told, {}), asks)
+        self.assertEqual([self.stake(books, ("ore", 3, 200, 160), ("ore", 5, 200, 330), when=when, start=168, stop=336) for when in ("before", "now")], [(270, 0, {}), (450, 0, {})])
+        books.add("set-aside", 20, "begin", "place=quarry lot=job-9", "item:ore 30 held:free lot=- > held:reserved")
+        books.add("loaded", 30, "move", "place=quarry lot=trip-1", "cr 40 asset:stock item=ore lot=- > asset:stock item=ore allocated\nitem:ore 20 held:free lot=- > held:transit")
+        self.assertEqual(self.stake(books, ("ore", 3, 200)), (270, 0, {}))
+        books.add("lent", 40, "lend", "place=quarry lot=loan-1 party=kestrel", "cr 50 asset:stock item=ore lot=- > asset:stock item=ore allocated\nitem:ore 25 held:free lot=- > held:away")
+        self.assertEqual([self.stake(books, *asks) for asks in ([], [("ore", 3, 200)])], [(130, 130, {}), (65 * 3, 0, {})])
+
+    def test_goods_with_neither_a_price_nor_a_cost_are_named(self):
+        books = Store(1000, ("ore", 10, 30, "quarry"))
+        books.add("m", 10, "mine", "place=quarry purpose=shop", "item:ore 20 in:mined > held:free\nunpriced:ore 20 in:mined > held:free")
+        for asks, told in (([], (30, 30, {"ore": 20})), ([("ore", 2, 15)], (15 * 2 + 15, 15, {"ore": 10})), ([("ore", 2, 7)], (7 * 2 + 23, 23, {"ore": 15})), ([("ore", 2, 30)], (60, 0, {}))):
+            self.assertEqual(self.stake(books, *asks), told, asks)
+        books = Store(1000)
+        books.add("found", 10, "find", "place=quarry purpose=shop", "item:relic 3 in:found > held:free")
+        self.assertEqual([self.stake(books, *asks) for asks in ([], [("relic", 7, 2)])], [(0, 0, {"relic": 3}), (14, 0, {"relic": 1})])
+
+    def test_a_job_counts_at_its_cost_and_a_ship_at_what_others_ask(self):
+        books = Store(1000, ("ore", 25, 50, "quarry"))
+        books.add("job", 20, "begin", "place=quarry purpose=shop lot=job-1", "cr 50 asset:stock item=ore lot=- > asset:wip:goods allocated\ncr 10 asset:cash place=treasury > asset:wip:labor\nitem:ore 25 held:free lot=- > held:job")
+        self.assertEqual(self.stake(books, ("ore", 9, 200)), (60, 60, {}))
+        for number, cost, worn in ((2, 120, 20), (1, 160, 20)):
+            books.add(f"ship-{number}", 30, "buy", f"place=quarry purpose=shop party=kestrel lot=ship-{number}", f"cr {cost} asset:cash place=treasury > asset:plant item=hauler\nitem:hauler 1 in:bought > held:service")
+            books.add(f"worn-{number}", 40, "wear", f"place=quarry purpose=shop lot=ship-{number}", f"cr {worn} asset:wear item=hauler > expense:wear allocated")
+        self.assertEqual([self.stake(books, *asks) for asks in ([], [("hauler", 200, 1)], [("hauler", 200, 2)])], [(60 + 140 + 100, 300, {}), (60 + 200 + 100, 160, {}), (60 + 400, 60, {})])
+        books = Store(1000)
+        books.add("m", 10, "mine", "place=quarry purpose=shop", "item:ore 25 in:mined > held:free\nunpriced:ore 25 in:mined > held:free\nitem:hauler 1 in:found > held:service lot=ship-9")
+        books.add("job", 20, "begin", "place=quarry purpose=shop lot=job-1", "item:ore 25 held:free lot=- > held:job\nunpriced:ore 25 held:free lot=- > held:job allocated")
+        for asks, told in (([], (0, 0, {"ore": 25, "hauler": 1})), ([("ore", 2, 20)], (40, 0, {"ore": 5, "hauler": 1})), ([("ore", 2, 25), ("hauler", 90, 1)], (50 + 90, 0, {}))):
+            self.assertEqual(self.stake(books, *asks), told, asks)
+
+    def test_a_cost_without_goods_and_goods_that_a_shelf_lacks(self):
+        books = Store(1000, ("ore", 20, 40, "quarry"))
+        books.add("tools", 5, "open", "place=quarry", "cr 9 equity:opening > asset:stock item=tool")
+        books.add("wall", 10, "open", "place=quarry", "cr 80 equity:opening > asset:plant item=wall\ncr 100 equity:opening > asset:plant item=hauler\nitem:hauler 1 in:opening > held:service")
+        self.assertEqual([self.stake(books, *asks) for asks in ([], [("hauler", 200, 1)])], [(40 + 9 + 80 + 100, 229, {}), (40 + 9 + 80 + 200, 129, {})])
+        books.add("wing", 20, "open", "place=quarry lot=wing", "cr 300 equity:opening > asset:plant item=tank\nitem:tank 3 in:opening > held:service")
+        self.assertEqual([self.stake(books, ("tank", 500, depth)) for depth in (2, 3)], [(229 + 300, 529, {}), (229 + 1500, 229, {})])
+        books.add("used", 30, "use", "place=quarry purpose=shop", "cr 48 asset:stock item=ore > expense:supplies item=ore allocated\nitem:ore 24 held:free > out:used")
+        left = 9 + 80 + 100 + 300
+        self.assertEqual([self.stake(books, *asks) for asks in ([], [("ore", 3, 200)])], [(left, left, {}), (left, left, {})])
 
 
 def berths(*rows, upkeep, level="standing", **span):
@@ -4388,7 +4441,9 @@ class RandomOrders(Case):
                     turns = [turn for turn in (watch["before"], watch["now"]) if turn] if watch else []
                     seen.update({"everywhere": bool(watch) and not watch["places"], "somewhere": bool(watch and watch["places"]), "before": len(turns) == 2, "ring": bool(watch) and "ring" in watch["places"],
                         "lost": any(turn["lost"] != "0" for turn in turns), "unpriced": any(turn["unpriced"] for turn in turns), "placeless": any(turn["placeless"] != "0" for turn in turns)})
-        self.assertGreater(min(seen[word] for word in ("everywhere", "somewhere", "before", "ring", "lost", "unpriced", "placeless")), 3, seen)
+                    for stake in (turn["stake"] for turn in turns if turn["stake"]):
+                        seen.update({"asked": stake["carried"] != stake["amount"], "mixed": stake["carried"] not in ("0", stake["amount"]), "bare": bool(stake["unpriced"]), "all-asked": stake["amount"] != "0" == stake["carried"]})
+        self.assertGreater(min(seen[word] for word in ("everywhere", "somewhere", "before", "ring", "lost", "unpriced", "placeless", "asked", "mixed", "bare")), 3, seen)
 
 
 class RandomShares(Case):

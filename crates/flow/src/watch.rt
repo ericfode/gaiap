@@ -3,11 +3,12 @@ use ledger::chart::Element;
 use ledger::model::{NONE, Sym};
 use ledger::write::big;
 use wire::{J, obj, s};
-use crate::acts::amounts;
+use crate::acts::{amounts, near};
 use crate::graph::Sums;
+use crate::prices::Prices;
 use crate::refs::{Refs, name};
 use crate::roles::{End, Spot, end, toil};
-use crate::scope::{Registry, Scope};
+use crate::scope::{Registry, Scope, item};
 
 #[derive(Debug, Clone, Default)]
 struct Duty {
@@ -23,11 +24,38 @@ struct Harm {
     refs: Refs,
 }
 
+#[derive(Debug, Clone, Default)]
+struct Pile {
+    cost: i128,
+    units: BTreeMap<Sym, [i128; 2]>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Yard {
+    goods: BTreeMap<Sym, Pile>,
+    jobs: BTreeMap<Sym, Pile>,
+    fleet: BTreeMap<[Sym; 2], Pile>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Stake {
+    amount: i128,
+    carried: i128,
+    bare: BTreeMap<Sym, i128>,
+}
+
+struct Market<'a, 'b> {
+    scope: &'a Scope<'b>,
+    prices: &'a Prices<'b>,
+    at: u64,
+    left: BTreeMap<Sym, Vec<(u64, u64)>>,
+}
+
 #[derive(Default)]
 struct Turn {
     duties: Vec<Duty>,
     harms: BTreeMap<Sym, Harm>,
-    stands: BTreeMap<Sym, i128>,
+    stakes: BTreeMap<Sym, Stake>,
 }
 
 pub struct Watches {
@@ -66,22 +94,106 @@ impl Turn {
         }
     }
 
-    fn stand(&mut self, scope: &Scope, cell: u32, amount: i128) {
-        if amount == 0 || !matches!(scope.spot(cell), Spot::Stock | Spot::Job | Spot::Plant) { return; }
-        let place = scope.own(cell, 'p');
-        if !place.is_none() { *self.stands.entry(scope.stations.of(place).or(place)).or_insert(0) += amount; }
+    fn stand(&mut self, scope: &Scope, prices: &Prices, at: u64, amount: impl Fn(usize) -> i128) {
+        let cells = || (0..scope.cells.len()).map(|cell| (cell as u32, amount(cell))).filter(|row| row.1 != 0);
+        let away: BTreeSet<Sym> = cells().filter(|row| scope.class(row.0).code == "held:away").map(|row| scope.own(row.0, 'l')).collect();
+        let mut yards: BTreeMap<Sym, Yard> = BTreeMap::new();
+        for (cell, amount) in cells() {
+            let (place, lot) = (scope.own(cell, 'p'), scope.own(cell, 'l'));
+            if !place.is_none() && !away.contains(&lot) { yards.entry(scope.stations.of(place).or(place)).or_default().put(scope, cell, lot, amount); }
+        }
+        self.stakes = yards.iter().map(|(place, yard)| (*place, yard.value(&mut Market { scope, prices, at, left: BTreeMap::new() }))).collect();
     }
 
     fn row(&self, scope: &Scope, under: &[usize], places: &BTreeSet<Sym>) -> J {
         let covers = |place: Sym| places.is_empty() || scope.stations.within(place, places);
         let (mut harm, mut nowhere) = (Harm::default(), 0);
         for (place, more) in &self.harms { if covers(*place) { harm.join(more, scope.most); } else if place.is_none() { nowhere += more.amount; } }
-        let most = self.stands.iter().filter(|row| covers(*row.0) && *row.1 > 0).map(|(place, amount)| (*amount, std::cmp::Reverse(scope.text(*place)), *place)).max();
+        let most = self.stakes.iter().filter(|row| covers(*row.0) && (row.1.amount > 0 || !row.1.bare.is_empty())).max_by_key(|row| (row.1.amount, std::cmp::Reverse(scope.text(*row.0))));
         let sum = |of: fn(&Duty) -> i128| big(under.iter().map(|at| of(&self.duties[*at])).sum());
         let mut out = vec![("ownMs", sum(|duty| duty.own)), ("used", sum(|duty| duty.used)), ("lost", big(harm.amount)), ("unpriced", amounts(scope, &harm.bare)), ("placeless", big(nowhere))];
         out.extend(harm.refs.shown(scope));
-        out.push(("stake", match most { Some((amount, _, place)) => obj(vec![("place", name(scope, place)), ("amount", big(amount))]), None => J::Null }));
+        out.push(("stake", match most { Some((place, stake)) => stake.row(scope, *place), None => J::Null }));
         obj(out)
+    }
+}
+
+impl Yard {
+    fn put(&mut self, scope: &Scope, cell: u32, lot: Sym, amount: i128) {
+        let blank = scope.blank(cell);
+        let ware = if scope.money(cell) { scope.ware(scope.own(cell, 'i')) } else { scope.unit(cell) };
+        let pile = match (scope.spot(cell), scope.class(cell).code) {
+            (Spot::Stock, _) | (_, "held:free" | "held:reserved" | "held:transit") => self.goods.entry(blank.or(ware)).or_default(),
+            (Spot::Job, _) | (_, "held:job") => self.jobs.entry(lot).or_default(),
+            (Spot::Plant, _) | (_, "held:service") => self.fleet.entry([lot, if lot.is_none() { blank.or(ware) } else { NONE }]).or_default(),
+            _ => return,
+        };
+        if scope.money(cell) { pile.cost += amount; return; }
+        let [units, bare] = pile.units.entry(blank.or(ware)).or_default();
+        if blank.is_none() { *units += amount; } else { *bare += amount; }
+    }
+
+    fn value(&self, market: &mut Market) -> Stake {
+        let mut out = Stake::default();
+        for (unit, pile) in &self.goods { out.lie(market, *unit, pile.units.get(unit).copied().unwrap_or_default(), pile.cost); }
+        let scope = market.scope;
+        let mut fleet: Vec<(&str, &Pile)> = self.fleet.iter().map(|([lot, _], pile)| (scope.text(*lot), pile)).collect();
+        fleet.sort_by_key(|row| row.0);
+        for (_, pile) in fleet { out.serve(market, pile); }
+        for pile in self.jobs.values() { out.keep(market, pile); }
+        out
+    }
+}
+
+impl Market<'_, '_> {
+    fn ladder(&mut self, unit: Sym) -> &mut Vec<(u64, u64)> {
+        let (scope, prices, at) = (self.scope, self.prices, self.at);
+        self.left.entry(unit).or_insert_with(|| item(scope.text(unit)).map(|item| prices.ladder(item, at)).unwrap_or_default())
+    }
+
+    fn covers(&mut self, unit: Sym, units: i128) -> bool { self.ladder(unit).iter().map(|level| level.1 as i128).sum::<i128>() >= units }
+
+    fn take(&mut self, unit: Sym, units: i128) -> [i128; 2] {
+        let mut out = [0, 0];
+        for (price, depth) in self.ladder(unit).iter_mut() {
+            let part = (units - out[0]).min(*depth as i128);
+            *depth -= part as u64;
+            out = [out[0] + part, out[1] + part * *price as i128];
+        }
+        out
+    }
+}
+
+impl Stake {
+    fn lie(&mut self, market: &mut Market, unit: Sym, [units, bare]: [i128; 2], cost: i128) {
+        let (units, cost) = (units.max(0), cost.max(0));
+        let [found, price] = market.take(unit, units);
+        let kept = near(cost * (units - found), units).unwrap_or(cost);
+        self.amount += price + kept;
+        self.carried += kept;
+        self.name(unit, if cost > 0 { near(bare * (units - found), units).unwrap_or(0) } else { units - found });
+    }
+
+    fn serve(&mut self, market: &mut Market, pile: &Pile) {
+        if pile.units.values().all(|units| units[0] <= 0) || !pile.units.iter().all(|(unit, units)| market.covers(*unit, units[0])) { return self.carry(pile); }
+        for (unit, units) in &pile.units { self.amount += market.take(*unit, units[0].max(0))[1]; }
+    }
+
+    fn keep(&mut self, market: &mut Market, pile: &Pile) {
+        if pile.cost > 0 { return self.carry(pile); }
+        for (unit, units) in &pile.units { self.lie(market, *unit, *units, 0); }
+    }
+
+    fn carry(&mut self, pile: &Pile) {
+        self.amount += pile.cost.max(0);
+        self.carried += pile.cost.max(0);
+        if pile.cost <= 0 { for (unit, units) in &pile.units { self.name(*unit, units[0]); } }
+    }
+
+    fn name(&mut self, unit: Sym, units: i128) { if units > 0 { *self.bare.entry(unit).or_insert(0) += units; } }
+
+    fn row(&self, scope: &Scope, place: Sym) -> J {
+        obj(vec![("place", name(scope, place)), ("amount", big(self.amount)), ("carried", big(self.carried)), ("unpriced", amounts(scope, &self.bare))])
     }
 }
 
@@ -93,10 +205,9 @@ pub fn gather(scope: &Scope, registry: &Registry, sums: &[Sums]) -> Option<Watch
         if scope.inside(rank) { out.now.take(scope, registry, rank); continue; }
         if let (Some(before), Some(first)) = (&mut out.before, first) { if scope.time(rank) > first { before.take(scope, registry, rank); } }
     }
-    for cell in 0..sums.len() {
-        out.now.stand(scope, cell as u32, sums[cell].closing());
-        if let Some(before) = &mut out.before { before.stand(scope, cell as u32, sums[cell].opening); }
-    }
+    let (prices, period) = (Prices::new(scope.policy), &scope.policy.period);
+    out.now.stand(scope, &prices, period.to, |cell| sums[cell].closing());
+    if let Some(before) = &mut out.before { before.stand(scope, &prices, period.from, |cell| sums[cell].opening); }
     Some(out)
 }
 

@@ -653,6 +653,67 @@ class Twin:
             out.append(parents[out[-1]])
         return set(out)
 
+    def asked(self, item, at):
+        places = defaultdict(list)
+        for row in self.policy["quotes"]:
+            if (row["item"], row["side"]) == (item, "ask") and int(row["price"]) and int(row["depth"] or 0) and int(row["atMs"]) <= self.known:
+                places[row["place"]].append(row)
+        near = {place: min((int(row["atMs"]) for row in rows), key=lambda time: (abs(time - at), time)) for place, rows in places.items()}
+        fresh = int(self.policy.get("limits", {}).get("freshMs", DAY))
+        return sorted((int(row["price"]), int(row["depth"])) for place, rows in places.items() for row in rows if int(row["atMs"]) == near[place] and abs(near[place] - at) <= fresh)
+
+    def stakes(self, at):
+        stands, yards, out = Counter(), defaultdict(lambda: {"goods": defaultdict(Counter), "fleet": defaultdict(Counter), "jobs": defaultdict(Counter)}), {}
+        for move in (move for entry in self.entries if entry.time <= at for move in entry.moves):
+            stands[move.source] -= move.amount
+            stands[move.target] += move.amount
+        gone = {cell.lot for cell, amount in stands.items() if amount and code(cell) == "held:away"}
+        for cell, amount in stands.items():
+            what = {"held:free": "goods", "held:reserved": "goods", "held:transit": "goods", "held:job": "jobs", "held:service": "fleet"}.get(code(cell)) or {"stock": "goods", "job": "jobs", "plant": "fleet"}.get(spot(cell))
+            if amount and what and cell.place and cell.lot not in gone:
+                ware = f"item:{cell.item}" if unit(cell) == "cr" else unit(cell).replace("unpriced:", "item:")
+                key = ware if what == "goods" else (cell.lot or "", "" if cell.lot else ware) if what == "fleet" else cell.lot or ""
+                yards[self.berth(cell.place) or cell.place][what][key][unit(cell)] += amount
+        for place, yard in yards.items():
+            market, sums = defaultdict(list), Counter()
+            for ware in {ware.replace("unpriced:", "item:") for piles in yard.values() for pile in piles.values() for ware in pile} - {"cr"}:
+                market[ware] = [price for price, depth in self.asked(item_of(ware), at) for _ in range(min(depth, sum(max(pile[ware], 0) for piles in yard.values() for pile in piles.values())))]
+
+            def buy(ware, units):
+                found, market[ware] = market[ware][:units], market[ware][units:]
+                sums["amount"] += sum(found)
+                return len(found)
+
+            def carry(cost):
+                sums["amount"] += cost
+                sums["carried"] += cost
+
+            def lie(ware, pile, cost):
+                units = max(pile[ware], 0)
+                rest = units - buy(ware, units)
+                carry(nearest(cost, rest, units) if units else cost)
+                sums[ware] += rest if not cost else nearest(pile[ware.replace("item:", "unpriced:")], rest, units) if units else 0
+
+            for ware, pile in yard["goods"].items():
+                lie(ware, pile, max(pile["cr"], 0))
+            for _, pile in sorted(yard["fleet"].items(), key=lambda row: row[0]):
+                units = {ware: amount for ware, amount in pile.items() if ware.startswith("item:") and amount > 0}
+                if units and all(len(market[ware]) >= amount for ware, amount in units.items()):
+                    for ware, amount in units.items():
+                        buy(ware, amount)
+                else:
+                    carry(max(pile["cr"], 0))
+                    sums.update(units if pile["cr"] <= 0 else {})
+            for _, pile in sorted(yard["jobs"].items(), key=lambda row: row[0]):
+                if pile["cr"] > 0:
+                    carry(pile["cr"])
+                else:
+                    for ware in [ware for ware in pile if ware.startswith("item:")]:
+                        lie(ware, pile, 0)
+            amount, carried = sums.pop("amount", 0), sums.pop("carried", 0)
+            out[place] = {"place": place, "amount": amount, "carried": carried, "unpriced": {ware: units for ware, units in sums.items() if units > 0}}
+        return out
+
     def watches(self):
         early, out = 2 * self.start - self.stop, {}
         turns = {"now": (self.start, self.stop), **({"before": (early, self.start)} if early >= 0 and self.entries and self.entries[0].time <= early else {})}
@@ -665,19 +726,15 @@ class Twin:
             out[name] = {"places": places}
             for when, (_, high) in turns.items():
                 harms = [(entry, cell, amount, self.station(entry, cell)) for entry, cell, amount in ended[when] if code(cell) == "expense:loss" or code(cell) == "out:lost" and unit(cell).startswith("unpriced:")]
-                near, stands, bare = [row for row in harms if covers(row[3])], defaultdict(int), defaultdict(int)
+                near, bare = [row for row in harms if covers(row[3])], defaultdict(int)
                 for _, cell, amount, _ in near:
                     bare[unit(cell)] += amount
-                for move in (move for entry in self.entries if entry.time <= high for move in entry.moves):
-                    for cell, sign in ((move.source, -1), (move.target, 1)):
-                        if spot(cell) in ("stock", "job", "plant") and cell.place and covers(self.berth(cell.place) or cell.place):
-                            stands[self.berth(cell.place) or cell.place] += sign * move.amount
-                most = max(stands.values(), default=0)
+                stakes = [stake for place, stake in self.stakes(high).items() if covers(place) and (stake["amount"] > 0 or stake["unpriced"])]
                 out[name][when] = {"ownMs": sum(amount for _, cell, amount in ours[when] if code(cell) in EFFORT),
                     "used": sum(amount for _, cell, amount in ours[when] if unit(cell) == "cr" and about(cell).element == "Expense" and END.get(code(cell), "used") not in ("lost", "wasted", "unexplained")),
                     "lost": bare.pop("cr", 0), "unpriced": {what.replace("unpriced:", "item:"): amount for what, amount in bare.items() if amount},
                     "placeless": sum(row[2] for row in harms if unit(row[1]) == "cr" and row[3] is None and places), "entries": {row[0].id for row in near},
-                    "stake": (min(place for place, amount in stands.items() if amount == most), most) if most > 0 else None}
+                    "stake": min(stakes, key=lambda stake: (-stake["amount"], stake["place"])) if stakes else None}
         return out
 
     def hold(self, cell):
@@ -2546,13 +2603,7 @@ class Astray:
             row[:] = None if None in (low, row[0]) else row[0] + low, row[1] + high, row[2] | set(entries)
 
     def asks(self, item):
-        policy, stop, places = self.twin.policy, self.twin.stop, defaultdict(list)
-        for row in policy["quotes"]:
-            if (row["item"], row["side"]) == (item, "ask") and int(row["price"]) and int(row["depth"] or 0) and int(row["atMs"]) <= self.twin.known:
-                places[row["place"]].append(row)
-        near = {place: min((int(row["atMs"]) for row in rows), key=lambda time: (abs(time - stop), time)) for place, rows in places.items()}
-        fresh = int(policy.get("limits", {}).get("freshMs", DAY))
-        return sorted((int(row["price"]), int(row["depth"])) for place, rows in places.items() for row in rows if int(row["atMs"]) == near[place] and abs(near[place] - stop) <= fresh)
+        return self.twin.asked(item, self.twin.stop)
 
     def cost(self, name, units):
         total = 0
@@ -2806,7 +2857,8 @@ def told(page):
         "ties": {**{(name, "own"): int(row["average"]) for name, row in works.items()}, **{(name, "whole"): int(row["whole"]["average"]) for name, row in works.items() if row["whole"]}},
         "watches": {name: {"places": set(row["watch"]["places"]), **{when: {**{key: int(row["watch"][when][key]) for key in ("ownMs", "used", "lost", "placeless")},
             "unpriced": {more["unit"]: int(more["amount"]) for more in row["watch"][when]["unpriced"]}, "entries": set(row["watch"][when]["entries"]),
-            "stake": (row["watch"][when]["stake"] or None) and (row["watch"][when]["stake"]["place"], int(row["watch"][when]["stake"]["amount"]))} for when in ("before", "now") if row["watch"][when]}}
+            "stake": row["watch"][when]["stake"] and {**row["watch"][when]["stake"], **{key: int(row["watch"][when]["stake"][key]) for key in ("amount", "carried")},
+                "unpriced": {more["unit"]: int(more["amount"]) for more in row["watch"][when]["stake"]["unpriced"]}}} for when in ("before", "now") if row["watch"][when]}}
             for name, row in works.items() if row["watch"]},
         "results": {(name, line["unit"]): tuple(clock(line[key]) for key in ("amount", "total", "claimed", "wholeAmount", "wholeTotal", "wholeBefore", "goal", "lowered"))
             for name, row in works.items() for line in row["back"] if line["unit"].startswith("metric:")}}

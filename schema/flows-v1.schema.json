@@ -699,8 +699,13 @@
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["place", "amount"],
-              "properties": {"place": {"$ref": "#/$defs/name"}, "amount": {"$ref": "#/$defs/count"}}
+              "required": ["place", "amount", "carried", "unpriced"],
+              "properties": {
+                "place": {"$ref": "#/$defs/name"},
+                "amount": {"$ref": "#/$defs/count"},
+                "carried": {"$ref": "#/$defs/count"},
+                "unpriced": {"$ref": "#/$defs/sums"}
+              }
             },
             {"type": "null"}
           ]

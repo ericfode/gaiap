@@ -739,6 +739,8 @@ def guarded(seed, journal, rules):
     for row in journal.rows:
         lost = [move for move in row["moves"] if move["to"]["account"] == "out:lost" and r.random() < 0.4]
         row["moves"] += [{**move, "unit": move["unit"].replace("item:", "unpriced:"), "amount": str(r.randint(1, int(move["amount"]))), "basis": "allocated"} for move in lost]
+    ends = [int(rules["period"][key]) // 3_600_000 for key in ("fromMs", "toMs")]
+    rules["quotes"] += policy([], quotes=[(item, r.choice(PLACES), "ask", r.randint(1, 60), r.choice((1, 5, 20, 400)), max(end - r.randint(0, 30), 0)) for item in ITEMS + THINGS for end in ends if r.random() < 0.5])["quotes"]
     if r.random() < 0.5:
         return
     rules["places"].append({"id": "ring", "parent": None, "kind": "system"})
