@@ -96,7 +96,7 @@ gaiap close out/journal.ndjson out/policy.json --prior out/first.json > out/seco
 | Let a window begin at least six days back, or where the books begin | A late receipt and a change by hand carry old dates |
 | Windows may overlap. Holes between them are refused | Rows are joined by their keys. A posting that changed is refused |
 
-What a file knows only as a sum, because the row is too old, is told as one change on the eve of the window. If the window does not reach six days back, the importer asks for an earlier start instead.
+What a file knows only as a sum, because the row is too old, is told as one change on the eve of the window. No receipt shows it. So what was lost stands as missing, and what came out of an order or a gift as found. If the window does not reach six days back, the importer asks for an earlier start instead.
 
 ### A receipt that comes late
 
@@ -424,7 +424,7 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | `not_recorded` | Columns that are zero in every row, such as tokens | A zero here means that nobody measured |
 | `booked_before_seen` | Money and goods that a receipt shows and ecdysis posts later, twice, at the wrong station or never | The two books differ by them at the end |
 | `held_back` | Reserves and floors of an account | A plan. Nothing moved |
-| `renamed` | Old amounts that ecdysis sorted under another account, too old for any file | No money and no goods moved, and no row says which entry it was |
+| `renamed` | Old amounts that ecdysis sorted under another account, too old for any file | They reached no wallet and no store, and no row says which entry it was |
 | `price_levels` | How many offers were ours, the station's, a stranger's or from a list that was cut short | Our own and cut lists are no price |
 | `on_trips` | Goods that a pilot has won, on a trip that still runs | They get their cost when it lands |
 | `unfinished_jobs` | Jobs that go on after the window | Their goods and money are still tied up |

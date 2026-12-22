@@ -4998,9 +4998,11 @@ class Continued(Books):
         self.assertEqual(ends, {("in:opening", "locker:aurora:pilot-1", str(START - 1)), ("in:given", "locker:aurora:pilot-2", str(START + 3 * HOUR + 2000))})
 
     @staticmethod
-    def late(moves, begin):
+    def late(moves, begin, before=()):
         world, changed = World(["pilot-1"], 50_000), START + 7 * DAY
         world.drift("pilot-1", 900)
+        if before:
+            world.fact("pilot-1", "command", world.command("spacemolt", "buy"), [(*move, "cash_realized") for move in before])
         first, middle = world.tables(), world.tables(begin=START + HOUR, until=begin, snapshot=changed - 1)
         world.post("postgres:2|v2", "postgres:2", START + 2000, "pilot-1", moves, corrects="postgres:2", known=changed)
         world.reread.append((changed, {"source_group_id": "postgres:2", "interpretation_version": "2", "updated_at_ms": str(changed)}))
@@ -5032,6 +5034,29 @@ class Continued(Books):
         *_, (before, _, _), (after, _, _) = self.grown([*files, last])
         self.assertEqual(classes(before), {"asset:cash": 50_660, "equity:opening": -50_000, "equity:unidentified": -1000, "expense:upkeep": 300, "expense:penalty": 40})
         self.assertEqual(classes(after), classes(before))
+
+    def test_what_only_a_record_can_show_stays_open_in_a_change_told_by_its_sums(self):
+        offer, asked, way, freight = "asset:escrow:pilot:pilot-1", "stock:market_escrow:pilot-1:aurora:ore", "stock:shipping_transit:aurora:ore", "stock:carried_freight:ore"
+        gift, tax, works, came = "asset:transfer_control_out:fleet", "asset:tax_prepayment", "asset:ppe:facilities:aurora", "revenue:purchase_volume:ore"
+        bought = [("expense:market_purchase", PAID, "cr", 4000), (ORE, came, "item:ore", 20)]
+        for ends, how in (
+            (("expense:casualty_or_disposal", PAID), "missing"), (("expense:casualty_or_disposal:ore", ORE), "missing"), (("expense:mission_forfeit:ore", ORE), "missing"),
+            ((gift, PAID), "missing"), ((PAID, gift), "found"), (("stock:gift_transit:aurora:ore", ORE), "missing"),
+            ((freight, ORE), "missing"), ((ORE, freight), "found"), ((PAID, offer), "found"), ((ORE, asked), "found"), ((ORE, way), "found"),
+            ((PAID, "asset:shipping_escrow"), "found"), (("expense:hull_repair", PAID), None), ((ORE, "revenue:extraction_volume:ore"), None), (("asset:faction_treasury", PAID), None),
+            ((offer, PAID), None), (("expense:market_purchase", offer), "listed"), (("expense:casualty_or_disposal:ore", asked), "listed"), ((way, came), "listed"),
+            (("equity:unattributed", gift), "listed"), ((PAID, tax), None), ((PAID, works), None),
+        ):
+            unit, amount, mine = ("item:ore", 3, ORE) if any(end.endswith(":ore") for end in ends) else ("cr", 300, PAID)
+            held = [(end, mine, unit, amount) for end in ends if end in (offer, asked, way, gift, tax, works)] + [(mine, end, unit, amount) for end in ends if end == freight]
+            with self.subTest(ends=ends):
+                files, _ = self.late([(*ends, unit, amount, "cash_realized")], START + DAY, [*bought, *held])
+                *_, (journal, left_out, _) = self.grown(files)
+                have, want = held_by_gaiap(journal, left_out), held_by_ecdysis(files[-1])
+                self.assertEqual(*({spot: held.get(spot) for spot in (("cr", "wallet:pilot-1"), ("item:ore", "hold:pilot-1"))} for held in (have, want)))
+                told = [event["data"].get("how") if event["kind"] == "gap" else None for event in convert(files, "lantern")[0] if event["id"].startswith("late:")]
+                self.assertEqual(told, [] if how == "listed" else [how])
+                self.assertEqual(left_out["renamed"], [{"unit": unit, "from": ends[1], "to": ends[0], "amount": str(amount)}] if how == "listed" else [])
 
     def test_an_old_change_that_moves_no_money_and_no_goods_is_listed(self):
         for sink, source in ("equity:unattributed", "revenue:mission_or_bounty"), ("asset:tax_prepayment", "expense:tax_and_bounty"):

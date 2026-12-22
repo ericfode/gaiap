@@ -4,7 +4,7 @@ import collections
 from export import DAY, REFITTED, SCRAPPED, TREASURY, WALLET, Fact
 from fleet import Fleet
 from late import Recall
-from pairs import HELD, NOBODY, Gap, Lot, add, cell, line, met, pairs
+from pairs import NOBODY, Gap, Lot, add, cell, line, met, pairs
 from rows import about, centi, need
 from said import MARKET, TICK, Hearing
 from scene import Scene
@@ -29,6 +29,8 @@ class Story(Hearing, Recall):
         for fact in self.facts:
             legs = [leg for known, leg in fact.legs if known is None or known <= now]
             rows = pairs(export.register, fact, legs, self.marks)
+            if fact.id.startswith("late:"):
+                rows = [part for pair in rows for part in self.unproven(fact, pair)]
             with about(fact.id):
                 self.pairs[fact.id] = rows if fact.unread else self.accepted(fact, self.dealt(fact, rows))
         self.hear()
@@ -69,6 +71,9 @@ class Story(Hearing, Recall):
             "at": {key: value for key, value in (at or {}).items() if value is not None}, "data": data,
             "known": max(known, *(one.received for one in (fact, *rests)))}
         return id
+
+    def nobody(self, fact, unit):
+        return self.at(NOBODY if unit == "cr" else f"{NOBODY}:{unit[5:]}", unit, fact, fact.pilot)
 
     def at(self, account, unit, fact, pilot):
         return cell(self.export.register, fact, {"account_id": account, "unit": unit, "pilot_id": pilot, "base_id": fact.place, "amount": 1})
@@ -134,8 +139,6 @@ class Story(Hearing, Recall):
             for where, way in ((pair.sink, 1), (pair.source, -1)):
                 if where.early:
                     self.early(where, pair.unit, way * pair.amount)
-        if fact.id.startswith("late:"):
-            told = [pair for pair in told if self.touches(pair)]
         told = [pair for pair in self.cleared(fact, told) if pair.source.key != pair.sink.key]
         only, scenes = self.only(told), collections.OrderedDict()
         for pair in told:
@@ -252,17 +255,21 @@ class Story(Hearing, Recall):
         dealt = [pair._replace(amount=amount, deal=self.deal(fact, fill)) for key, queue in queues.items() for amount, (_, fill), (_, pair) in met(wants[key], queue)]
         return [pair for _, pair in rest] + dealt
 
-    def touches(self, pair):
-        ends = {pair.source.role, pair.sink.role}
-        if ends <= HELD or ends & (HELD - {"claim"}):
-            return True
-        self.renamed[pair.unit, pair.source.account, pair.sink.account] += pair.amount
-        return False
+    def unproven(self, fact, pair):
+        source, sink = pair.source, pair.sink
+        if not any(where.role in ("cash", "goods") and not where.lot for where in (source, sink)):
+            self.renamed[pair.unit, source.account, sink.account] += pair.amount
+        elif source.role == "between" or source.row.get("begins", "plant") != "plant":
+            yield pair._replace(source=self.nobody(fact, pair.unit))
+        elif sink.role in ("between", "guest") or not sink.held and Scene.word(fact, sink, "out").split(":")[0] in ("lose", "forfeit"):
+            yield pair._replace(sink=self.nobody(fact, pair.unit))
+        else:
+            yield pair
 
     def cleared(self, fact, told):
         if not any("gap" in (pair.source.role, pair.sink.role) for pair in told):
             return told
-        wallet, nobody = (self.at(account, "cr", fact, fact.pilot) for account in (f"{WALLET}{fact.pilot}", NOBODY))
+        wallet, nobody = self.at(f"{WALLET}{fact.pilot}", "cr", fact, fact.pilot), self.nobody(fact, "cr")
         told = [pair for pair in told if {pair.source.role, pair.sink.role} != {"gap"}]
         for how, mine, other in (("missing", "source", "sink"), ("found", "sink", "source")):
             loose = collections.OrderedDict()

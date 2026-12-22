@@ -2,7 +2,7 @@
 import collections
 
 from export import BID, CANCEL, GIVES, RECEIPTS, WALLET, Fact
-from pairs import GUESSED, NOBODY, pairs
+from pairs import GUESSED, pairs
 from rows import about, centi
 
 
@@ -87,8 +87,7 @@ class Recall:
             part = min(left, pair.amount) if self.shows(late, fact, pair, spot, up) else 0
             left -= part
             if (pair.source if up else pair.sink).held:
-                nobody = self.at(NOBODY if pair.unit == "cr" else f"{NOBODY}:{pair.unit[5:]}", pair.unit, fact, fact.pilot)
-                rows.append(pair._replace(amount=part, word=None, **{"sink" if up else "source": nobody}))
+                rows.append(pair._replace(amount=part, word=None, **{"sink" if up else "source": self.nobody(fact, pair.unit)}))
             rows.append(pair._replace(amount=pair.amount - part))
         self.pairs[fact.id] = [pair for pair in rows if pair.amount]
 

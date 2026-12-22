@@ -4,7 +4,7 @@ import collections
 from jobs import Jobs
 from losses import Losses
 from pairs import Cell, Lot, Pair, add, line
-from rows import centi, need
+from rows import need
 from said import ACCEPTED, MARKET
 
 STAYS = ("bid", "ask", "reserve", "plant")
