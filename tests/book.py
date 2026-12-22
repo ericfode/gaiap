@@ -1875,6 +1875,8 @@ class Prices(Case):
         badge = [*pair, goods("badge", 1)]
         self.assertEqual(bought(9600, badge, *prices), {"water": (4000, 0), "tea": (4000, 0), "badge": (1600, 0)})
         self.assertEqual(bought(6000, badge, *prices, charges=[{"as": "fee", "amount": "80"}]), {"water": (3040, 0), "tea": (3040, 0), "badge": (0, 1)})
+        swap = [START, event("o", "buy", 1, {"goods": [goods("ore", 10, 6000)], "by": [CASH]}, {"place": "aurora"}), event("b", "buy", 2, {"goods": badge, "give": [goods("ore", 10)]}, {"place": "aurora"})]
+        self.assertEqual(self.piles(swap, prices), {"water": (3000, 0), "tea": (3000, 0), "badge": (0, 1)})
         ship = {"plant": [{"lot": "ship-1", "item": "hauler"}]}
         self.assertEqual(bought(9600, pair[:1], *prices, quote("hauler", 8000, 1, side="ask"), **ship), {"water": (3200, 0), "hauler ship-1": (6400, 0)})
         ship["plant"][0]["weight"] = "0"
