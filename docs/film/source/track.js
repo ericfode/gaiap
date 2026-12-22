@@ -18,17 +18,27 @@ const bend = (before, p, after, r) => {
 
 const straight = (a, b) => {
   const way = heading(a, b)
-  return { long: way.long, at: s => ({ x: a[0] + way.x * s, y: a[1] + way.y * s, dx: way.x, dy: way.y }) }
+  return { x: a[0], y: a[1], dx: way.x, dy: way.y, long: way.long, round: false, radius: 0, side: 0, from: 0, start: 0 }
 }
 
-const curve = ({ middle, radius, side, turn, start }) => ({
-  long: radius * turn,
-  round: true,
-  at(s) {
-    const a = start + side * s / radius
-    return { x: middle[0] + cos(a) * radius, y: middle[1] + sin(a) * radius, dx: -sin(a) * side, dy: cos(a) * side }
-  },
-})
+const curve = ({ middle: [x, y], radius, side, turn, start: from }) => ({ x, y, dx: 0, dy: 0, long: radius * turn, round: true, radius, side, from, start: 0 })
+
+const spot = { x: 0, y: 0, dx: 0, dy: 0 }
+const walk = (leg, s) => {
+  if (leg.round) {
+    const a = leg.from + leg.side * s / leg.radius, c = cos(a), d = sin(a)
+    spot.x = leg.x + c * leg.radius
+    spot.y = leg.y + d * leg.radius
+    spot.dx = -d * leg.side
+    spot.dy = c * leg.side
+  } else {
+    spot.x = leg.x + leg.dx * s
+    spot.y = leg.y + leg.dy * s
+    spot.dx = leg.dx
+    spot.dy = leg.dy
+  }
+  return spot
+}
 
 export const track = (points, r = 6) => {
   const legs = []
@@ -45,11 +55,12 @@ export const track = (points, r = 6) => {
     leg.start = long
     long += leg.long
   }
-  const at = s => {
+  const pass = s => {
     let i = legs.length - 1
     while (i > 0 && legs[i].start > s) i--
-    return legs[i].at(s - legs[i].start)
+    return walk(legs[i], s - legs[i].start)
   }
+  const at = s => ({ ...pass(s) })
   const cuts = (from, to, step) => {
     const marks = new Set([from, to])
     for (const { start, long, round } of legs) {
@@ -58,5 +69,5 @@ export const track = (points, r = 6) => {
     }
     return [...marks].filter(s => s >= from && s <= to).sort((a, b) => a - b).filter((s, i, all) => !i || s - all[i - 1] > 1e-6)
   }
-  return { long, at, cuts, points }
+  return { long, at, pass, cuts, points }
 }

@@ -6,7 +6,7 @@ import { backwards, bend, facing, folds, hinge, turned } from './sheet.js'
 import { away, centre, half, halts, loops, owners, siding, stops, unit, world } from './map.js'
 import { lamp, night } from './tone.js'
 import { says } from './clock.js'
-import { abs, blend, chance, ease, floor, max, min, mix, pulse, ramp, scale, sub } from './math.js'
+import { abs, chance, ease, floor, max, min, mix, pulse, ramp, scale, sub } from './math.js'
 
 const a = [0, 0, 0], b = [0, 0, 0]
 const bins = 384
@@ -22,19 +22,33 @@ const laid = (path, k, t) => {
   return bed * ease(t, from, from + 0.4)
 }
 
+const rowFor = Uint8Array.from(lights, ({ kind }) => rowOf.get(kind.path))
+const room = bins + 12, dropped = new Float64Array(room * paths.length)
+const wrap = first => {
+  dropped[first + bins - 1] += dropped[first - 1]
+  dropped[first] += dropped[first + bins]
+  for (let k = 1; k <= 6; k++) {
+    dropped[first - k] = dropped[first + bins - k]
+    dropped[first + bins - 1 + k] = dropped[first + k - 1]
+  }
+}
+const soften = (row, i) => {
+  let all = 0
+  for (let j = -5; j <= 5; j++) all += dropped[row * room + 6 + i + j] * (6 - abs(j))
+  return all / 36
+}
 const mark = t => {
-  trace.fill(0)
+  dropped.fill(0)
   for (let id = 0; id < count; id++) {
     if (!riding(id, t)) continue
-    const { kind } = lights[id], row = rowOf.get(kind.path)
-    const x = along(id, t) / kind.path.long * bins - 0.5, i = floor(x), bright = 1 + flash(id, t) * 2.5
-    for (let j = -5; j <= 6; j++) {
-      const at = kind.loop ? (i + j + bins) % bins : i + j
-      if (at >= 0 && at < bins) trace[row * bins + at] += bright * (6 - abs(j + i - x)) / 36
-    }
+    const x = along(id, t) / lights[id].kind.path.long * bins - 0.5, i = floor(x), bright = 1 + flash(id, t) * 2.5
+    const at = rowFor[id] * room + 6 + i
+    dropped[at] += bright * (1 + i - x)
+    dropped[at + 1] += bright * (x - i)
   }
   paths.forEach((path, row) => {
-    for (let i = 0; i < bins; i++) trace[row * bins + i] = max(laid(path, i, t), min(1.6, trace[row * bins + i] / full[row]))
+    if (rings.includes(path)) wrap(row * room + 6)
+    for (let i = 0; i < bins; i++) trace[row * bins + i] = max(laid(path, i, t), min(1.6, soften(row, i) / full[row]))
   })
   return trace
 }
@@ -118,23 +132,31 @@ export const drawNetwork = (t, brush) => {
 
 const strands = 5
 
-const drawThread = (id, t, tone, gain, brush) => {
-  threadAt(id, t, 0, a)
+const sheen = Float64Array.from(lights, (_, id) => 0.1 + 0.5 * chance(id, 18) ** 3)
+const drawThread = (id, t, [x, y, z], tone, gain, brush) => {
   for (let j = 1; j <= strands; j++) {
     threadAt(id, t, j, b)
-    brush.spark(a[0], a[1], a[2], b[0], b[1], b[2], tone, gain * (1 - (j - 1) / strands), 9, (strands - j + 0.01) / (strands - j + 1))
-    a[0] = b[0]
-    a[1] = b[1]
-    a[2] = b[2]
+    brush.spark(x, y, z, b[0], b[1], b[2], tone, gain * (1 - (j - 1) / strands), 9, (strands - j + 0.01) / (strands - j + 1))
+    x = b[0]
+    y = b[1]
+    z = b[2]
   }
 }
 
 const absent = (id, t) => !seen(id, t) || resting(id, t) || t > 75.6 && lights[id].kind.name === 'Vega' || id === hero && t > 52 && t < arrives
 
+const spirit = Float64Array.from(lights, (_, id) => 3 + 22 * chance(id, 19) ** 6)
 const strength = (id, t, kind) => {
-  if (riding(id, t)) return [(kind.name === 'unknown' ? 6 : 1.1 + flash(id, t) * 8) * arriving(id, t), 26]
-  if (t > 52) return [kind.fate && kind.two ? 0.75 : 2.6, 34]
-  return [seen(id, t) * (3 + 22 * chance(id, 19) ** 6), 13]
+  if (riding(id, t)) return (kind.name === 'unknown' ? 6 : 1.1 + flash(id, t) * 8) * arriving(id, t)
+  if (t > 52) return kind.fate && kind.two ? 0.75 : 2.6
+  return seen(id, t) * spirit[id]
+}
+const reach = (id, t) => riding(id, t) ? 26 : t > 52 ? 34 : 13
+
+const tint = [0, 0, 0]
+const tinted = ({ tone, grain }, warm, grey) => {
+  for (let i = 0; i < 3; i++) tint[i] = mix(mix(tone[i], lamp[i], warm), grain[i], grey)
+  return tint
 }
 
 export const lightCrowd = (from, to, brush, camera) => {
@@ -143,12 +165,12 @@ export const lightCrowd = (from, to, brush, camera) => {
   for (let id = 0; id < count; id++) {
     if (absent(id, from) || riding(id, from) && !moved(id, from, to)) continue
     const { kind } = lights[id], free = loose(id, from)
-    if (free) drawThread(id, from, kind.tone, (0.1 + 0.5 * chance(id, 18) ** 3) * free * seen(id, from), brush)
     whereIs(id, from, a)
+    if (free) drawThread(id, from, a, kind.tone, sheen[id] * free * seen(id, from), brush)
     whereIs(id, to, b)
     if (covers(from, a[0], a[1]) || under && a[0] > hinge) continue
-    const p = turn(a), q = later(b), [gain, radius] = strength(id, from, kind)
-    brush.spark(p[0], p[1], p[2], q[0], q[1], q[2], blend(blend(kind.tone, lamp, 0.2 * free), kind.grain, greyed(id, from)), gain, radius)
+    const p = turn(a), q = later(b)
+    brush.spark(p[0], p[1], p[2], q[0], q[1], q[2], tinted(kind, 0.2 * free, greyed(id, from)), strength(id, from, kind), reach(id, from))
   }
 }
 

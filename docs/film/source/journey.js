@@ -3,7 +3,7 @@ import { born, flying } from './swarm.js'
 import { bases, cell, flight, hop, lands, parts, pillars, pillarSlot, returns, top } from './towers.js'
 import { says } from './clock.js'
 import { unit } from './map.js'
-import { chance, ease, exp, max, mix, PI, pow, ramp, sin, smooth } from './math.js'
+import { chance, ease, exp, floor, max, mix, PI, pow, ramp, range, sin, smooth } from './math.js'
 
 const snap = says('rule', 1)
 const fall = 0.42
@@ -29,11 +29,20 @@ const seat = (id, late, out) => {
   late && light.kind.fate ? cell(pillars[light.kind.fate], pillarSlot(light), out) : cell(bases[light.side], light.slot, out)
 }
 
+const fine = 4096
+const sampled = curve => {
+  const marks = Float64Array.from(range(fine + 2), i => curve(i / fine))
+  return x => {
+    const at = x * fine, i = floor(at)
+    return mix(marks[i], marks[i + 1], at - i)
+  }
+}
+const glide = sampled(x => smooth(pow(x, 1.1))), plunge = sampled(x => pow(x, 2.6))
 const falling = (id, t, out, late = 0) => {
   flying(id, t, late, p)
   onLine(id, t, q, late * 0.8 * unit)
   const x = ramp(t - late * 0.014, drops[id] - fall, drops[id])
-  bridge(out, p, q, smooth(pow(x, 1.1)), pow(x, 2.6), 0)
+  bridge(out, p, q, glide(x), plunge(x), 0)
 }
 
 const pouring = (id, t, out) => {

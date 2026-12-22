@@ -66,13 +66,13 @@ export const parked = id => {
 export const along = (id, t, late = 0) => {
   const { kind, start } = lights[id]
   if (kind.name === 'unknown') return parked(id)
-  const long = kind.path.long, s = max(0, (start + speed * (t - 49)) % long - late)
+  const long = kind.path.long, run = start + speed * (t - 49), s = max(0, (run < long ? run : run - floor(run / long) * long) - late)
   return kind.way > 0 ? s : long - s
 }
 
 export const onLine = (id, t, out, late = 0) => {
   const { kind, across } = lights[id]
-  const { x, y, dx, dy } = kind.path.at(along(id, t, late))
+  const { x, y, dx, dy } = kind.path.pass(along(id, t, late))
   const side = kind.name === 'unknown' ? 0 : across
   out[0] = x - dy * side
   out[1] = y + dx * side

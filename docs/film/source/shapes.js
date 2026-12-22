@@ -1,10 +1,22 @@
 const none = [0, 0, 0]
 
-export const makeShapes = (put, eye) => {
+export const makeShapes = (put, eye, claim) => {
   const off = at => [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]
   return {
-    spark: (ax, ay, az, bx, by, bz, tone, gain, radius, thread = 0) =>
-      put('spark', ax - eye[0], ay - eye[1], az - eye[2], bx - eye[0], by - eye[1], bz - eye[2], tone[0] * gain, tone[1] * gain, tone[2] * gain, radius, thread),
+    spark(ax, ay, az, bx, by, bz, tone, gain, radius, thread = 0) {
+      const { data, at } = claim('spark')
+      data[at] = ax - eye[0]
+      data[at + 1] = ay - eye[1]
+      data[at + 2] = az - eye[2]
+      data[at + 3] = bx - eye[0]
+      data[at + 4] = by - eye[1]
+      data[at + 5] = bz - eye[2]
+      data[at + 6] = tone[0] * gain
+      data[at + 7] = tone[1] * gain
+      data[at + 8] = tone[2] * gain
+      data[at + 9] = radius
+      data[at + 10] = thread
+    },
     plate: (at, right, up, { corner = 0, stroke = 0, dash = 0, gap = 0.5, fill, fade = 0, line, edge = 0 }) =>
       put('plate', ...off(at), ...right, ...up, corner, stroke, dash, gap, ...(fill ?? none), fill ? fade : 0, ...(line ?? none), line ? edge : 0),
     glyph: (at, right, up, box, tone, fade) => put('glyph', ...off(at), ...right, ...up, ...box, ...tone, fade),

@@ -4,17 +4,29 @@ const compile = (gl, kind, source) => {
   const shader = gl.createShader(kind)
   gl.shaderSource(shader, source)
   gl.compileShader(shader)
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) + source.split('\n').map((line, i) => `${i + 1} ${line}`).join('\n'))
   return shader
 }
 
+const numbered = source => source.split('\n').map((line, i) => `${i + 1} ${line}`).join('\n')
+
 export const build = (gl, { vertex, fragment }) => {
   const program = gl.createProgram(), places = {}
-  gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, vertex))
-  gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, fragment))
+  const parts = [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].map(([kind, source]) => ({ source, shader: compile(gl, kind, source) }))
+  parts.forEach(({ shader }) => gl.attachShader(program, shader))
   gl.linkProgram(program)
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program))
-  return { program, place: name => places[name] ??= gl.getUniformLocation(program, name) }
+  const check = () => {
+    if (gl.getProgramParameter(program, gl.LINK_STATUS)) return
+    const wrong = parts.filter(({ shader }) => !gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+    throw new Error([gl.getProgramInfoLog(program), ...wrong.flatMap(({ shader, source }) => [gl.getShaderInfoLog(shader), numbered(source)])].join('\n'))
+  }
+  return { program, check, place: name => places[name] ??= gl.getUniformLocation(program, name) }
+}
+
+export const built = async (gl, programs) => {
+  const watch = gl.getExtension('KHR_parallel_shader_compile')
+  const waiting = ({ program }) => !gl.getProgramParameter(program, watch.COMPLETION_STATUS_KHR)
+  while (watch && programs.some(waiting)) await new Promise(done => setTimeout(done, 16))
+  programs.forEach(({ check }) => check())
 }
 
 export const layout = (gl, fields, buffer) => {
@@ -44,13 +56,19 @@ export const target = (gl, width, height, deep) => {
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, width, height)
   gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, image, 0)
+  const depth = deep ? gl.createRenderbuffer() : null
   if (deep) {
-    const depth = gl.createRenderbuffer()
     gl.bindRenderbuffer(gl.RENDERBUFFER, depth)
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT32F, width, height)
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth)
   }
-  return { image, frame, width, height }
+  return { image, frame, depth, width, height }
+}
+
+export const release = (gl, { image, frame, depth }) => {
+  gl.deleteFramebuffer(frame)
+  gl.deleteTexture(image)
+  gl.deleteRenderbuffer(depth)
 }
 
 const half = size => max(1, ceil(size / 2))

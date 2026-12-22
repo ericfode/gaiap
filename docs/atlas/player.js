@@ -31,19 +31,24 @@
 
   G.filmBox = h`<section class="film"><div class="screen"><video id="film" poster="film/poster.jpg" preload="none" playsinline><source src="film/film.mp4" type="video/mp4"></video><p class="hint">Drag to look around</p></div><p class="said" aria-hidden="true"></p>${desk}<button type="button" class="play" data-act="start"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="6"/><path d="M19 14.500 35 24 19 33.500Z" fill="currentColor"/></svg><strong>Where did every credit go, and where to next?</strong><span>A film in ${clock(length)}, with sound</span></button></section>`
 
-  const hard = [43, 92.6, 104.9]
-  const enough = 10
+  const harder = [36.5, 81.5, 104.9, 43, 49.2]
+  const enough = 12
   const ways = [[1920, 4], [1920, 2], [1280, 4], [1280, 2], [960, 2]]
 
-  const priceOf = (film, gl, samples) => {
+  const breath = () => new Promise(done => setTimeout(done))
+  const quickEnough = async (film, gl, samples) => {
     const one = new Uint8Array(4)
-    const prices = [hard[0], ...hard].map(t => {
+    const cost = t => {
       const began = performance.now()
-      film.draw(t, { samples })
+      film.draw(t, { samples, most: 6 })
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one)
       return performance.now() - began
-    })
-    return Math.max(...prices.slice(1))
+    }
+    for (const t of harder) {
+      await breath()
+      if (Math.min(cost(t), cost(t)) > enough) return false
+    }
+    return true
   }
 
   const close = canvas => {
@@ -51,23 +56,40 @@
     canvas.remove()
   }
 
-  const openLive = async (screen, most) => {
+  const drawn = () => {
+    const probe = document.createElement('canvas'), gl = probe.getContext('webgl2', { failIfMajorPerformanceCaveat: true })
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    return Boolean(gl)
+  }
+
+  const openLive = async after => {
+    if (!drawn()) return null
     const { openFilm } = await import('../film/source/film.js')
-    const sizes = [...new Set(ways.map(([wide]) => Math.min(wide, most)))]
-    for (const wide of sizes) {
-      const canvas = document.createElement('canvas'), size = { width: wide, height: Math.round(wide * 9 / 16) }
-      canvas.setAttribute('aria-hidden', 'true')
-      screen.querySelector('video').after(canvas)
-      const film = await openFilm(canvas, size), gl = canvas.getContext('webgl2')
-      const samples = ways.filter(([w]) => Math.min(w, most) === wide).map(([, n]) => n).find(n => priceOf(film, gl, n) < enough)
-      if (samples) return { canvas, film, samples }
-      close(canvas)
+    const canvas = document.createElement('canvas'), film = await openFilm(canvas, { width: 320, height: 180 })
+    const gl = canvas.getContext('webgl2'), most = Math.round(Math.max(screen.width, screen.height) * devicePixelRatio)
+    const live = {
+      canvas,
+      way: 0,
+      fit() {
+        const wide = Math.min(ways[live.way][0], most)
+        if (film.size.width !== wide) film.fit(wide, Math.round(wide * 9 / 16))
+      },
+      draw: (t, { samples = ways[live.way][1], ...look }) => film.draw(t, { samples, most: Math.max(6, samples), ...look }),
     }
+    canvas.setAttribute('aria-hidden', 'true')
+    const able = await quickEnough(film, gl, 1)
+    for (; able && live.way < ways.length; live.way++) {
+      live.fit()
+      if (!await quickEnough(film, gl, ways[live.way][1])) continue
+      after.after(canvas)
+      return live
+    }
+    close(canvas)
     return null
   }
 
   G.play = box => {
-    const video = box.querySelector('video'), screen = box.querySelector('.screen'), table = box.querySelector('.desk')
+    const video = box.querySelector('video'), stage = box.querySelector('.screen'), table = box.querySelector('.desk')
     const range = table.querySelector('input'), now = table.querySelector('.now'), said = box.querySelector('.said'), start = box.querySelector('.play')
     const act = name => table.querySelector(`[data-act="${name}"]`)
     const track = video.addTextTrack('captions', 'English', 'en')
@@ -100,12 +122,17 @@
       said.textContent = words ? text : ''
     }
 
-    const paint = (samples = live.samples) => live.film.draw(Math.min(at, length - 0.02), { samples, lean })
+    const paint = samples => live.draw(Math.min(at, length - 0.02), { samples, lean, still: video.paused })
 
     const giveUp = () => {
       close(live.canvas)
       live = null
       delete box.dataset.live
+    }
+    const easier = () => {
+      late = 0
+      live.way++
+      ways[live.way] ? live.fit() : giveUp()
     }
 
     const step = moment => {
@@ -115,18 +142,14 @@
       last = moment
       const real = video.currentTime
       at += gap / 1000
-      at = Math.abs(at - real) > 0.12 ? real : at + (real - at) * 0.04
+      at = video.readyState < 3 || Math.abs(at - real) > 0.12 ? real : at + (real - at) * 0.04
       if (!held) lean = lean.map(x => Math.abs(x) < 0.02 ? 0 : x * Math.exp(-gap / 420))
       tell()
       if (live) {
-        paint()
         if (gap < 250) late += ((gap > 27 ? 1 : 0) - late) * 0.015
-        if (late > 0.35) {
-          late = 0
-          if (live.samples > 1) live.samples /= 2
-          else giveUp()
-        }
+        if (late > 0.35) easier()
       }
+      if (live) paint()
       if (!video.paused) go()
     }
     const go = () => {
@@ -141,8 +164,7 @@
     const brighten = async () => {
       if (live !== undefined) return
       live = null
-      const most = Math.round(Math.min(screen.clientWidth, screen.clientHeight * 16 / 9) * devicePixelRatio)
-      live = await openLive(screen, most).catch(() => null)
+      live = await openLive(video).catch(() => null)
       if (!live) return
       still()
       requestAnimationFrame(() => {
@@ -200,12 +222,12 @@
       tell()
     })
 
-    screen.addEventListener('pointerdown', event => {
+    stage.addEventListener('pointerdown', event => {
       if (!start.hidden || event.button) return
       held = { x: event.clientX, y: event.clientY, from: lean, moved: false }
-      screen.setPointerCapture(event.pointerId)
+      stage.setPointerCapture(event.pointerId)
     })
-    screen.addEventListener('pointermove', event => {
+    stage.addEventListener('pointermove', event => {
       if (!held) return
       const x = event.clientX - held.x, y = event.clientY - held.y
       held.moved ||= Math.hypot(x, y) > 6
@@ -222,8 +244,8 @@
       held = null
       wake()
     }
-    screen.addEventListener('pointerup', release)
-    screen.addEventListener('pointercancel', () => {
+    stage.addEventListener('pointerup', release)
+    stage.addEventListener('pointercancel', () => {
       held = null
     })
 

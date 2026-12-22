@@ -1,26 +1,32 @@
 import * as bodies from './bodies.js'
 import * as marks from './marks.js'
 import * as passes from './passes.js'
-import { build, halves, layout, letterSheet, target, traceSheet } from './gl.js'
+import { build, built, halves, layout, letterSheet, release, target, traceSheet } from './gl.js'
 import { range, sum } from './math.js'
 import { makeShapes } from './shapes.js'
 
-export const makePainter = (canvas, atlas, width, height) => {
-  canvas.width = width
-  canvas.height = height
+export const makePainter = async (canvas, atlas) => {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, preserveDrawingBuffer: true })
   for (const name of ['EXT_color_buffer_float', 'EXT_float_blend', 'OES_texture_float_linear']) gl.getExtension(name)
   const kinds = Object.fromEntries(Object.entries({ ...marks, ...bodies, ...passes }).map(([name, source]) => [name, { ...source, ...build(gl, source) }]))
-  const stages = range(4).map(() => target(gl, width, height, true))
-  const total = target(gl, width, height)
-  const steps = halves(gl, width, height, 7)
+  await built(gl, Object.values(kinds))
   const letters = letterSheet(gl, atlas), traces = traceSheet(gl)
   const empty = gl.createVertexArray()
 
   const piles = {}
   for (const [name, { fields }] of Object.entries(kinds)) if (fields) {
     const buffer = gl.createBuffer()
-    piles[name] = { size: sum(fields), data: new Float32Array(sum(fields) * 256), count: 0, buffer, array: layout(gl, fields, buffer) }
+    piles[name] = { size: sum(fields), data: new Float32Array(sum(fields) * 256), count: 0, at: 0, buffer, array: layout(gl, fields, buffer) }
+  }
+
+  let width, height, total, stages = [], steps = []
+  const fit = (wide, high) => {
+    if (total) [total, ...stages, ...steps].forEach(old => release(gl, old))
+    canvas.width = width = wide
+    canvas.height = height = high
+    stages = range(4).map(() => target(gl, wide, high, true))
+    total = target(gl, wide, high)
+    steps = halves(gl, wide, high, 7)
   }
 
   let camera, after, middle, mood, open = null
@@ -97,7 +103,7 @@ export const makePainter = (canvas, atlas, width, height) => {
     pile.count = 0
   }
 
-  const put = (name, ...values) => {
+  const claim = name => {
     if (open !== name) {
       flush()
       open = name
@@ -108,7 +114,12 @@ export const makePainter = (canvas, atlas, width, height) => {
       more.set(pile.data)
       pile.data = more
     }
-    pile.data.set(values, pile.count++ * pile.size)
+    pile.at = pile.count++ * pile.size
+    return pile
+  }
+  const put = (name, ...values) => {
+    const { data, at } = claim(name)
+    data.set(values, at)
   }
 
   const pass = (kind, into, from, gains = [1, 0, 0, 0]) => {
@@ -132,7 +143,7 @@ export const makePainter = (canvas, atlas, width, height) => {
   }
 
   let turn = 0
-  const gains = stages.map(() => 0)
+  const gains = range(4).map(() => 0)
   const settle = () => {
     if (!gains.some(Boolean)) return
     only(false, true)
@@ -158,6 +169,7 @@ export const makePainter = (canvas, atlas, width, height) => {
   }
 
   return {
+    fit,
     start() {
       turn = -1
       gl.bindFramebuffer(gl.FRAMEBUFFER, total.frame)
@@ -200,7 +212,7 @@ export const makePainter = (canvas, atlas, width, height) => {
       gl.bindTexture(gl.TEXTURE_2D, traces)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, across, down, 0, gl.RED, gl.FLOAT, values)
     },
-    ...makeShapes(put, eye),
+    ...makeShapes(put, eye, claim),
     finish(haze, seed) {
       settle()
       only(false, false)

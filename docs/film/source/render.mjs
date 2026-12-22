@@ -90,7 +90,7 @@ const clip = async (first, last, file, tell) => {
     const began = Date.now()
     for (let n = first; n < last; n += 30) {
       await page.evaluate(async ({ from, to, rate, samples }) => {
-        const bytes = new Uint8Array(film.width * film.height * 4)
+        const bytes = new Uint8Array(film.size.width * film.size.height * 4)
         let sent
         for (let k = from; k < to; k++) {
           film.draw(k / rate, { samples, open: 1 / rate })
@@ -119,14 +119,14 @@ const still = (times, file) => withFilm({ width, height }, null, async page => {
 const sheet = (times, file, columns) => withFilm({ width, height }, null, async page => {
   const url = await page.evaluate(({ times, samples, columns }) => {
     const canvas = document.querySelector('canvas'), page = document.createElement('canvas'), ctx = page.getContext('2d')
-    page.width = columns * (film.width + 4)
-    page.height = Math.ceil(times.length / columns) * (film.height + 4)
+    page.width = columns * (film.size.width + 4)
+    page.height = Math.ceil(times.length / columns) * (film.size.height + 4)
     ctx.fillStyle = '#444'
     ctx.fillRect(0, 0, page.width, page.height)
     ctx.font = '600 15px Overpass'
     times.forEach((t, i) => {
       film.draw(t, { samples })
-      const x = i % columns * (film.width + 4), y = Math.floor(i / columns) * (film.height + 4)
+      const x = i % columns * (film.size.width + 4), y = Math.floor(i / columns) * (film.size.height + 4)
       ctx.drawImage(canvas, x, y)
       ctx.fillStyle = '#ff0'
       ctx.fillText(t.toFixed(2), x + 5, y + 16)

@@ -1,7 +1,7 @@
 import { unit, world } from './map.js'
 import { lights } from './crowd.js'
 import { says } from './clock.js'
-import { chance, cos, floor, hypot, max, min, mix, PI, pow, range, sin, smooth } from './math.js'
+import { chance, cos, floor, hypot, max, min, PI, pow, range, sin, smooth } from './math.js'
 
 const hubs = range(30).map(i => {
   const a = i * 2.399963, r = pow((i + 0.7) / 30, 0.62)
@@ -32,23 +32,39 @@ export const born = lights.map(({ kind, order }, id) => {
   return min(early, waveOf(kind) - 0.12 + pow(chance(id, 32), 2.2) * 1.1)
 })
 
-const habits = lights.map((_, id) => {
-  const pace = 2.3 + chance(id, 10) * 2.4
-  return {
-    pace, phase: 40 - clock(born[id]) / pace, lace: 0.025 + 0.11 * chance(id, 17) ** 4,
-    arch: 0.16 + chance(id, 12) ** 2 * 0.3, sway: (chance(id, 13) - 0.5) * 0.34,
-    off: [14, 15, 16].map(k => (chance(id, k) + chance(id, k + 40) - 1) * 9 * unit),
-  }
-})
+const each = pick => Float64Array.from(lights, (_, id) => pick(id))
+const pace = each(id => 2.3 + chance(id, 10) * 2.4)
+const phase = each(id => 40 - clock(born[id]) / pace[id])
+const lace = each(id => 0.025 + 0.11 * chance(id, 17) ** 4)
+const arch = each(id => 0.16 + chance(id, 12) ** 2 * 0.3)
+const sway = each(id => (chance(id, 13) - 0.5) * 0.34)
+const [offX, offY, offZ] = [14, 15, 16].map(k => each(id => (chance(id, k) + chance(id, k + 40) - 1) * 9 * unit))
 
 const visit = (id, leg) => hubs[draws[floor(chance(id, 100 + leg) * 1024)]]
 
-export const flying = (id, t, late, out) => {
-  const { pace, phase, lace, arch, sway, off } = habits[id]
-  const now = max(40, (clock(t) - late * lace) / pace + phase), leg = floor(now), w = smooth(now - leg), up = sin(w * PI)
+const legs = new Int32Array(lights.length * 2)
+const [fromX, fromY, fromZ, wayX, wayY, wayZ, sideX, sideY, high] = range(9).map(() => new Float64Array(legs.length))
+const start = (id, leg, k) => {
   const a = visit(id, leg), b = visit(id, leg + 1)
-  const dx = b[0] - a[0], dy = b[1] - a[1]
-  out[0] = a[0] + dx * w - dy * sway * up + off[0]
-  out[1] = a[1] + dy * w + dx * sway * up + off[1]
-  out[2] = mix(a[2], b[2], w) + hypot(dx, dy) * arch * up + off[2]
+  legs[k] = leg
+  fromX[k] = a[0]
+  fromY[k] = a[1]
+  fromZ[k] = a[2]
+  wayX[k] = b[0] - a[0]
+  wayY[k] = b[1] - a[1]
+  wayZ[k] = b[2] - a[2]
+  sideX[k] = wayX[k] * sway[id]
+  sideY[k] = wayY[k] * sway[id]
+  high[k] = hypot(wayX[k], wayY[k]) * arch[id]
+}
+
+let asked, told
+export const flying = (id, t, late, out) => {
+  if (t !== asked) told = clock(asked = t)
+  const now = max(40, (told - late * lace[id]) / pace[id] + phase[id]), leg = floor(now), k = id * 2 + leg % 2
+  if (legs[k] !== leg) start(id, leg, k)
+  const w = smooth(now - leg), up = sin(w * PI)
+  out[0] = fromX[k] + wayX[k] * w - sideY[k] * up + offX[id]
+  out[1] = fromY[k] + wayY[k] * w + sideX[k] * up + offY[id]
+  out[2] = fromZ[k] + wayZ[k] * w + high[k] * up + offZ[id]
 }
