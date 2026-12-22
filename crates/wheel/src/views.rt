@@ -1,0 +1,56 @@
+use std::collections::BTreeMap;
+use ledger::policy::{Period, Policy, Quote};
+use value::prices::Prices;
+use crate::flows::{Deal, Flow, Line, Spot};
+
+const PLENTY: u64 = 1_000_000_000_000;
+
+pub struct View<'a, 'p> {
+    pub flow: &'p Flow<'a>,
+    pub policy: &'p Policy,
+    pub prices: &'p Prices<'p>,
+}
+
+impl<'a, 'p> View<'a, 'p> {
+    pub fn rate(&self, side: &'static str, spot: Spot<'a>) -> Option<Deal> {
+        let line = Line { name: "goods", item: spot.0, place: spot.1 };
+        let own = if side == "ask" { self.flow.paid.get(&line) } else { self.flow.received.get(&line) };
+        own.copied().filter(Deal::real).or_else(|| self.quoted(side, spot))
+    }
+
+    fn quoted(&self, side: &str, spot: Spot<'a>) -> Option<Deal> {
+        let at = |side: &str| -> Vec<u64> { self.policy.quotes.iter().filter(|quote| quote.side == side && quote.item == spot.0 && quote.place == spot.1).map(|quote| quote.price).collect() };
+        let price = if side == "ask" { at("ask").into_iter().min() } else { at("bid").into_iter().max().or_else(|| at("sold").into_iter().max()) };
+        price.map(|price| Deal { units: 1, amount: price as i128 })
+    }
+}
+
+pub fn fresh(policy: &Policy, quote: &Quote, at: u64) -> bool { quote.at <= at && at - quote.at <= policy.limits.fresh }
+
+pub fn dated(policy: &Policy, flow: &Flow) -> Policy {
+    Policy {
+        entity: policy.entity.clone(), period: Period { from: flow.from, to: flow.to, known: policy.period.known }, prior: policy.prior, pools: policy.pools,
+        materiality: policy.materiality, limits: policy.limits.clone(), purposes: policy.purposes.clone(), places: policy.places.clone(), parties: policy.parties.clone(),
+        uses: policy.uses.clone(), quotes: quotes(policy, flow), ways: policy.ways.clone(), keep: policy.keep.clone(), reserve: policy.reserve, turn: policy.turn,
+        target: policy.target.clone(), haircut: policy.haircut, public: policy.public.clone(),
+    }
+}
+
+fn quotes(policy: &Policy, flow: &Flow) -> Vec<Quote> {
+    let mut known: BTreeMap<(&str, &str, &str), Vec<&Quote>> = BTreeMap::new();
+    for quote in &policy.quotes { known.entry((quote.item.as_str(), quote.place.as_str(), quote.side.as_str())).or_default().push(quote); }
+    for (line, _) in flow.paid.iter().filter(|(line, deal)| line.name == "goods" && deal.real()) { known.entry((line.item, line.place, "ask")).or_default(); }
+    let mut out = Vec::new();
+    for ((item, place, side), rows) in known {
+        let fresh: Vec<Quote> = rows.iter().filter(|quote| fresh(policy, quote, flow.to)).map(|quote| (*quote).clone()).collect();
+        let bought = flow.paid.get(&Line { name: "goods", item, place }).filter(|deal| side == "ask" && deal.real());
+        if !fresh.is_empty() { out.extend(fresh); } else if let Some(deal) = bought {
+            out.push(Quote { item: item.to_string(), place: place.to_string(), side: side.to_string(), price: ((deal.amount + deal.units - 1) / deal.units) as u64, depth: Some(PLENTY), at: flow.to });
+        } else {
+            let away = |quote: &Quote| (quote.at.abs_diff(flow.to), quote.at);
+            let nearest = rows.iter().map(|quote| away(quote)).min();
+            out.extend(rows.iter().filter(|quote| Some(away(quote)) == nearest).map(|quote| Quote { at: flow.to, ..(*quote).clone() }));
+        }
+    }
+    out
+}

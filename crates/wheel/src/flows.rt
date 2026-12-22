@@ -15,6 +15,10 @@ pub struct Deal {
     pub amount: i128,
 }
 
+impl Deal {
+    pub fn real(&self) -> bool { self.units > 0 && self.amount > 0 }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Line<'a> {
     pub name: &'a str,

@@ -1,7 +1,7 @@
 use ledger::policy::{Policy, Quote};
 use wire::R;
 use crate::flows::{Flow, Line};
-use crate::worth::{View, fresh};
+use crate::views::{View, fresh};
 
 pub struct Hold {
     pub by: &'static str,

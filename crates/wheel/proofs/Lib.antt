@@ -1,1 +1,11 @@
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.wheel.crate.needs use laws-verdict-returns-clause-only-goal
+from Rattle.wheel.specs.Theorems.Laws use one-verdict
+
+pub ruleset default_tactic = (auto)
+
+pub laws-verdict-returns-clause-only {𝓁} : laws-verdict-returns-clause-only-goal {𝓁}
+laws-verdict-returns-clause-only known other says = one-verdict known.args.facts.now other _ says grind

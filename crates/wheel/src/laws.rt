@@ -1,63 +1,143 @@
+#![dialect(Rattle)]
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
-    Turns,
-    Pushed,
-    Lifted,
-    Stands,
-    Slows,
-    RunsDown,
     Unknown,
+    RunsDown,
+    Slows,
+    Stands,
+    Lifted,
+    Pushed,
+    Turns,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Facts {
     pub known: bool,
     pub left: i64,
     pub before: i64,
     pub growth: i64,
     pub least: u64,
-    pub paid: bool,
     pub works: bool,
+    pub paid: bool,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sum {
+    pub received: i64,
+    pub paid: i64,
+    pub stock: i64,
+    pub lost: i64,
+    pub once: i64,
+    pub outside: i64,
+    pub put: i64,
+    pub out: i64,
+    pub credits: i64,
+    pub claims: i64,
+    pub debts: i64,
+    pub goods: i64,
+    pub back: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Share {
-    pub own: i64,
-    pub saved: i64,
-    pub pushed: i64,
+    pub own: u64,
+    pub saved: u64,
+    pub pushed: u64,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct More {
     pub hours: i128,
     pub usage: i128,
     pub prices: i128,
 }
 
-pub fn closes(left: i64, once: i64, outside: i64, put: i64, out: i64, free: i64) -> bool {
-    left as i128 + once as i128 + outside as i128 == put as i128 + out as i128 + free as i128
+#[total]
+pub fn left(sum: &Sum) -> i128
+    ensures { result ≡ specs.left sum.now }
+{
+    sum.received as i128 - sum.paid as i128 + sum.stock as i128 - sum.lost as i128
 }
 
-pub fn share(put: i64, left: i64, saved: i64) -> Share {
-    let own = if left <= 0 { 0 } else if put < left { put } else { left };
-    let rest = put - own;
-    let kept = if saved <= 0 { 0 } else if rest < saved { rest } else { saved };
-    Share { own, saved: kept, pushed: rest - kept }
+#[total]
+pub fn kept(sum: &Sum) -> i128
+    ensures { result ≡ specs.kept sum.now }
+{
+    sum.credits as i128 + sum.claims as i128 + sum.debts as i128 + sum.goods as i128 - sum.back as i128
 }
 
-pub fn split(pace: i64, before: i64, same: i64, left: i64, worked: u64, works: u64) -> More {
-    let hours = if worked == 0 { 0 } else { pace as i128 * (works as i128 - worked as i128) / worked as i128 };
-    let prices = left as i128 - same as i128;
-    More { hours, usage: same as i128 - before as i128 - hours, prices }
+#[total]
+pub fn closes(sum: &Sum) -> bool
+    ensures { (result ≡ true) ↔ specs.Balanced sum.now }
+{
+    left(sum) + sum.once as i128 + sum.outside as i128 == sum.put as i128 + sum.out as i128 + kept(sum)
 }
 
-pub fn verdict(facts: Facts) -> Verdict {
-    let (left, before, growth, least) = (facts.left as i128, facts.before as i128, facts.growth as i128, facts.least as i128);
-    if !facts.known { return Verdict::Unknown; }
-    if left <= 0 { return Verdict::RunsDown; }
-    if left + least < before { return Verdict::Slows; }
-    if left <= before + least { return Verdict::Stands; }
-    if growth <= least || !facts.works { return Verdict::Lifted; }
-    if !facts.paid { return Verdict::Pushed; }
-    Verdict::Turns
+#[total]
+pub fn share(put: u64, left: i64, savings: i64) -> Share
+    ensures whole { result.own + result.saved + result.pushed ≡ put }
+    ensures own { result.own ≡ min put (specs.above left) }
+    ensures saved { result.saved ≡ min (put - result.own) (specs.above savings) }
+    ensures last { 0 < result.pushed → (result.own ≡ specs.above left) × (result.saved ≡ specs.above savings) }
+{
+    let own = part(put, left);
+    let saved = part(put - own, savings);
+    Share { own, saved, pushed: put - own - saved }
+}
+
+#[total]
+fn part(wanted: u64, has: i64) -> u64
+    ensures { result ≡ min wanted (specs.above has) }
+{
+    if has <= 0 {
+        return 0;
+    }
+    if wanted < has as u64 { wanted } else { has as u64 }
+}
+
+#[total]
+pub fn split(before: i64, same: i64, left: i64, earned: i64, worked: u64, works: u64) -> Option<More>
+    ensures whole { specs.IfSome result λ more. more.hours +ℤ more.usage +ℤ more.prices ≡ left -ℤ before }
+    ensures hours { specs.IfSome result λ more. more.hours ≡ specs.paced earned worked works }
+    ensures prices { specs.IfSome result λ more. more.prices ≡ left -ℤ same }
+{
+    let hours = if worked == 0 { 0 } else { earned as i128 * (works as i128 - worked as i128) / worked as i128 };
+    let usage = (same as i128 - before as i128).checked_sub(hours)?;
+    Some(More { hours, usage, prices: left as i128 - same as i128 })
+}
+
+#[total]
+pub fn verdict(facts: &Facts) -> Verdict
+    ensures fits { specs.Says facts.now result }
+    ensures only { (other : specs.Verdict) → specs.Says facts.now other → other ≡ result }
+{
+    let (left, before, least) = (facts.left as i128, facts.before as i128, facts.least as i128);
+    if !facts.known {
+        Verdict::Unknown
+    } else if left <= 0 {
+        Verdict::RunsDown
+    } else if left + least < before {
+        Verdict::Slows
+    } else if left <= before + least {
+        Verdict::Stands
+    } else if facts.growth as i128 <= least || !facts.works {
+        Verdict::Lifted
+    } else if !facts.paid {
+        Verdict::Pushed
+    } else {
+        Verdict::Turns
+    }
+}
+
+#[total]
+pub fn payback(put: u64, each: i64) -> Option<u128>
+    ensures answered { (result ≢ None) ↔ (pos 0 <ℤ each) }
+    ensures enough { specs.IfSome result λ parts. put * 10000 ≤ parts * specs.above each }
+    ensures least { specs.IfSome result λ parts. parts * specs.above each < put * 10000 + specs.above each }
+{
+    if each <= 0 {
+        return None;
+    }
+    Some((put as u128 * 10000 + (each as u128 - 1)) / each as u128)
 }
