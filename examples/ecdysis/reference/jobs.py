@@ -177,8 +177,6 @@ class Jobs:
     def landing(self, job, where, unit, amount):
         story, account = self.story, self.shelf(where, unit[5:], job.base) if isinstance(where, str) else where.account.replace(f":{self.base}:", f":{job.base}:")
         if not isinstance(where, str):
-            if account == where.account:
-                return where
             story.early(where, unit, -amount)
         there = story.at(account, unit, self.fact, self.pilot)
         story.early(there, unit, amount)

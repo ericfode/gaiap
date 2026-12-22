@@ -1126,6 +1126,22 @@ class Receipts(Books):
             journal, left_out = self.closed(world)
             self.assertEqual((unexplained(journal), left_out["booked_before_seen"]), ({(f"item:{item}", place): 1, "postgres:3/missing": 300}, []))
             self.assertEqual(classes(journal), {"asset:cash": 48_800, "asset:stock": 900, "equity:unidentified": 300, "equity:opening": -50_000})
+            if item == "steel":
+                world.held["item:steel", place] -= 3
+                world.fact("pilot-1", "command", world.command("spacemolt", "sell", item_id=item, quantity=3), [(PAID, "revenue:market_sale", "cr", 600, "cash_realized")])
+                journal, left_out = self.closed(world)
+                self.assertEqual(classes(journal), {
+                    "asset:cash": 49_400, "revenue:goods": -600, "expense:goods": 900, "equity:unidentified": 300, "equity:opening": -50_000})
+
+    def test_goods_that_came_beside_those_of_a_receipt_stay_unexplained(self):
+        world = World(["pilot-1"], 50_000)
+        asked = world.ask("spacemolt/buy")
+        world.fact("pilot-1", "observed", {}, [
+            (CARGO, "equity:unattributed:steel", "item:steel", 6, "audit_adjustment"), ("equity:unattributed", PAID, "cr", 1200, "audit_adjustment")])
+        world.answer("pilot-1", asked, DEALS[0][1], "expense:market_purchase", "expense", 1200)
+        journal, _ = self.closed(world)
+        self.assertEqual((unexplained(journal), classes(journal)), (
+            {("item:steel", "hold:pilot-1"): -2}, {"asset:cash": 48_800, "asset:stock": 1200, "equity:opening": -50_000}))
 
     def test_goods_that_were_sold_and_did_not_all_leave_are_found(self):
         world = World(["pilot-1"], 50_000)
@@ -1781,6 +1797,21 @@ class Jobs(Small):
         self.read(world, self.made("store", steel=4))
         self.ends(world)
         self.assertEqual((self.held(), self.noted(), stock(self.journal)), ({"steel locker:aurora": 4, "steel aurora": 4}, {}, {"steel": 1800}))
+        world = self.yard()
+        self.add(world, "job-1", self.paid(1000) + self.used())
+        self.hear(world, "faction", self.made("store", steel=4), steel=4)
+        world.fact("pilot-1", "command", world.command("spacemolt", "craft"), self.made("store", steel=4))
+        self.ends(world)
+        self.assertEqual((self.held(), self.noted(), self.early()), ({"steel aurora": 8}, {}, {}))
+
+    def test_whoever_is_at_the_station_can_read_what_a_job_made(self):
+        for base, opened, place in ("aurora", [], "steel aurora"), ("borealis", ["job-1"], "steel borealis"):
+            world = self.yard()
+            self.add(world, "job-1", self.paid(1000) + self.used())
+            world.pilots.append("pilot-2")
+            world.mark(world.fact("pilot-2", "command", self.order(world, "job_list", jobs=[]), self.made("store" if base == "aurora" else "away", steel=4)), base_id=base)
+            self.ends(world)
+            self.assertEqual((sorted(self.open()), self.held("aurora", "borealis"), self.early()), (opened, {place: 4}, {}))
 
     def test_a_message_about_an_unknown_job_waits_for_a_look(self):
         world = self.yard()
