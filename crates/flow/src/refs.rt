@@ -57,11 +57,16 @@ impl Sum {
         self.refs.note(rank, amount.unsigned_abs() as u64);
     }
 
-    pub fn join(&mut self, other: &Sum) {
-        self.amount += other.amount;
-        let mut sizes = std::mem::take(&mut self.refs.sizes);
-        sizes.extend(other.refs.sizes.iter().copied());
+    pub fn of<'s>(rows: impl Iterator<Item = &'s Sum>) -> Sum {
+        let (mut out, mut sizes) = (Sum::default(), Vec::new());
+        for row in rows {
+            out.amount += row.amount;
+            sizes.extend(row.refs.sizes.iter().copied());
+        }
         sizes.sort();
-        for (rank, amount) in sizes { self.refs.note(rank, amount); }
+        for (rank, amount) in sizes { out.refs.note(rank, amount); }
+        out
     }
+
+    pub fn join(&mut self, other: &Sum) { *self = Sum::of([&*self, other].into_iter()); }
 }

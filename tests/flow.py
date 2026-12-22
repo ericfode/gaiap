@@ -697,6 +697,11 @@ class Trails(Case):
         back = (5, "purpose=b place=aurora", f"cr 45 {CASH} > revenue:goods item=ore", "cr 30 expense:goods item=ore > asset:stock item=ore", "item:ore 2 out:sold > held:free")
         self.assertEqual(self.trail("--end", "sold", rows=(*self.ROWS, back))[1:], ({("cr", "b", "e2"): 30, ("item:ore", "b", "e2"): 2}, {"cr": {("sold", "b"): 30}, "item:ore": {("sold", "b"): 2}}))
         self.assertEqual(self.trail("--end", "sold", rows=(*self.ROWS, back), start=4)[1:], ({("cr", "b", "e2"): -30, ("item:ore", "b", "e2"): -2}, {"cr": {("sold", "b"): -30}, "item:ore": {("sold", "b"): -2}}))
+        for words in ("--trace", "e2"), ("--origin", "cr,bought,ore,aurora,b,"), ("--end", "sold"):
+            [sale] = [row for row in self.trail(*words, rows=(*self.ROWS, back))[0]["ends"]["rows"] if row["end"] == "sold" and row["unit"] == "cr"]
+            self.assertEqual((sale["amount"], sale["of"], sale["received"], sale["count"], sale["entries"]), ("30", "60", "90", "2", ["e4", "e5"]))
+        [fuel] = self.trail("--end", "held", rows=((1, "purpose=a", f"cr 9 {CASH} > asset:wip:fuel"),))[0]["ends"]["rows"]
+        self.assertEqual((fuel["amount"], fuel["count"], fuel["entries"]), ("9", "0", []))
 
 
 class Words(Case):
