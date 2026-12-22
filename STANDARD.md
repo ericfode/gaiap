@@ -185,6 +185,8 @@ Whoever stands on the faction's public roster is `member` or `related`, never `i
 
 > **Example, a later friend.** `pilot-7` is independent, gives Lantern 5 cr on day 3 and joins on day 12. That is 12 − 3 = 9 days later, so the 5 cr stay support. Had the pilot joined on day 9, only 9 − 3 = 6 days later, nobody could tell. The kind on day 3 would be `unknown`, and the 5 cr a contribution ([312]).
 
+<details><summary><b>6 more cases</b>: a roster, the end, a new name, private after the fact, shares of others, a part for the whole</summary>
+
 > **Example, a roster.** At the end 12 names stand on Lantern's public roster. 9 are inside. 3 keep what they earn and stand on the list: 9 + 3 = 12.
 
 > **Example, the end.** Lantern ends with 90 cr of cash and a workshop carried at 40 cr. The station takes the workshop back: a loss of 40 cr. Three members share the cash, 3 × 30 = 90 cr. Net assets were 90 + 40 = 130 cr, and 130 − 40 − 90 = 0 are left.
@@ -196,6 +198,8 @@ Whoever stands on the faction's public roster is `member` or `related`, never `i
 > **Example, shares of others.** Lantern has net assets of 130 cr and 100 shares. Vega holds 30 of them: 130 × 30 ÷ 100 = 39 cr. The group and its members have the other 130 − 39 = 91 cr.
 
 > **Example, a part for the whole.** A report on Aurora alone shows a result of 40 cr. 30 cr of it were earned from Borealis, so 40 − 30 = 10 cr are left without friends. Lantern as a whole lost 100 cr. The report prints all three.
+
+</details>
 
 | Needs | Gives | If missing |
 |---|---|---|
@@ -537,6 +541,8 @@ flowchart LR
 
 > **Example.** The treasury rises 100 cr and later falls 100 cr without explanation. The net is zero. The report shows 100 found and 100 missing, 100 + 100 = 200 cr of open lines.
 
+<details><summary><b>5 more cases</b>: a late receipt, a typed count, a lost ship, a first look, a purse that nobody knew</summary>
+
 > **Example, a late receipt.** On day 4 somebody counts 90 cr, and the books say 100. Then a receipt turns up for a fee of 10 cr on day 2. It is booked on day 2. The books now say 100 − 10 = 90 on day 4 as well, and nothing is open.
 
 > **Example, a typed count.** An officer takes 40 of the 100 cr in the treasury and writes "counted: 100". No answer of the game stands behind it, so the 100 cr were not checked. The answer would have shown 100 − 40 = 60 cr.
@@ -546,6 +552,8 @@ flowchart LR
 > **Example, a first look.** On day 3 somebody reads a store that was yours all along. It holds 40 water, and 10 of them came in on day 2. The opening was 40 − 10 = 30 water, unpriced. Had it held only 4, the opening was zero, and 10 − 4 = 6 are missing.
 
 > **Example, a purse that nobody knew.** On day 3 an officer reads 500 cr in a wallet that the books never named, and says that they were there all along. The log of the game shows 40 cr for the first day. 40 cr complete the opening, and 500 − 40 = 460 cr are an open line.
+
+</details>
 
 ### 204 · Corrections
 
@@ -880,11 +888,15 @@ Write off 48 − 36 = 12. Carry 80 − 12 = 68, of which 32 are not tested. Test
 
 > **Example, a bid elsewhere.** 10 plates that cost 80 cr lie at Quarry. Vega bids 9 cr at Aurora. The last sale there paid a fee of 5 %, and the way costs 9.50 cr. The plates would bring 90 − 4.50 − 9.50 = 76 cr, so 80 − 76 = 4 cr are written off. If nobody knows what the way costs, they bring "at most" 90 − 4.50 = 85.50 cr, and nothing is written off.
 
+<details><summary><b>3 more cases</b>: for use, a job, for use in a job</summary>
+
 > **Example, for use.** 1,000 plates that cost 3,000 cr are declared for use. The last three periods used 20, 30 and 10, and there is no floor. So 20 + 30 + 10 = 60 plates are for use. The other 940, 940 × 3 = 2,820 cr, are printed as "price not tested". Had 500 more been carried to Borealis and sold there, it would still be 60. Had Borealis used up 40 of them, it would be 60 + 40 = 100.
 
 > **Example, a job.** A job for 10 plates has cost 70 cr and still needs 5 cr. The bids would bring 60 cr. That leaves 60 − 5 = 55 cr, and 70 − 55 = 15 cr are written off now, not when the plates are sold. If the bids took only 6 plates for 36 cr, those would leave 36 − 5 × 6 ÷ 10 = 33 cr of the 70 × 6 ÷ 10 = 42 cr they cost, and 42 − 33 = 9 cr are written off. The other 70 − 42 = 28 cr are printed as "price not tested".
 
 > **Example, for use in a job.** Of the plates 60 are for use, and 40 lie on the shelf. A job for 100 more has cost 300 cr. 60 − 40 = 20 of them are for use. The other 80 stand for 300 × 80 ÷ 100 = 240 cr, printed as "price not tested".
+
+</details>
 
 ### 307 · Ships, stations and facilities
 
@@ -1184,6 +1196,8 @@ Ten units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 c
 
 > **Example, half of it comes back.** A friend pays 80 cr for 10 crates that cost 80 cr. Others bid 3 cr each for ten of them. Two days later 5 crates come back for 40 cr. The other 5 stay sold: 40 − 40 = 0 cr. Without friends they bring 5 × 3 = 15 cr, and 15 − 40 = −25 cr. What came back is no part of that.
 
+<details><summary><b>4 more cases</b>: a buyer who joins, sold for ten days, two good deals, a ship for one credit</summary>
+
 > **Example, a buyer who joins.** 10 plates that cost 80 cr go to `pilot-7` for 100 cr. Two days later the pilot joins and brings them along. Nothing was sold. The plates cost 80 cr as before, and the 100 cr are what the pilot paid in. Without the rule Lantern earned 100 − 80 = 20 cr and owned plates of 100 cr.
 
 > **Example, sold for ten days.** On the last day of the period 10 plates that cost 80 cr go to a friend for 100 cr. Ten days later they come back for 101 cr, as agreed. Stock stays 80 cr, and the group owes 100 cr. Nothing is earned, and 101 − 100 = 1 cr is interest.
@@ -1191,6 +1205,8 @@ Ten units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 c
 > **Example, two good deals.** Lantern sells Vega plates that cost 100 cr for 200 cr, and buys crates from Vega for 200 cr. Its cash is as before, and its profit is 200 − 100 = +100 cr. The report prints Vega with both sums, 200 and 200, and the independent prices beside them.
 
 > **Example, a ship for one credit.** The second pilot of an officer buys a hauler that cost Lantern 80 cr. The price is 1 cr. Vega had offered 90 cr. The books show what was paid: 1 − 80 = −79 cr. The list of related parties shows what the price cost Lantern: 90 − 1 = 89 cr.
+
+</details>
 
 ### 318 · Nothing sits still
 
@@ -1352,6 +1368,8 @@ flowchart TD
 
 > **Example, two places.** A friend sells Lantern 10 water at Aurora for 10 cr. Vega asks 6 cr there, and somebody asks 2 cr at the far Quarry. The friend gave 10 × 6 − 10 = 50 cr. Beside the price of the Quarry it would look like 10 × 2 − 10 = 10 cr, but somebody would have to fetch that water. If Vega had only 4, the other 6 would take the far price: 4 × 6 + 6 × 2 − 10 = 26 cr, and the report says "at least".
 
+<details><summary><b>4 more cases</b>: one offer for two deals, three small trades, a bargain hunter, what others paid</summary>
+
 > **Example, one offer for two deals.** A friend sells Lantern 10 plates for 50 cr, and some hours later 10 more for 60 cr. Vega asks 7 cr each for 10 plates. The first ten were 10 × 7 − 50 = 20 cr too cheap. For the second ten nobody else had any, so what the friend gave with them is unknown.
 
 > **Example, three small trades.** Three pairs of unknown parties traded one plate each this week. One of these parties now bids for 1,000 plates. The bid counts for 3.
@@ -1359,6 +1377,8 @@ flowchart TD
 > **Example, a bargain hunter.** Lantern holds 10 plates that cost 80 cr. The best bid is 0.10 cr for 1,000 plates. Kestrel sells plates for 9 cr. Half of that is 4.50 cr, so the bid is no price, and the price of the plates stays untested ([306]). If the bid counted, 80 − 10 × 0.10 = 79 cr would be written off. For 1,000 × 0.10 = 100 cr a rival could do that to every group.
 
 > **Example, what others paid.** The same day Vega buys 30 plates from Kestrel for 8.50 cr each. Lantern sells its 10 plates to a friend for 85 cr. The price that Vega paid gives 10 × 8.50 − 80 = +5 cr as well, so the purpose `pays`. With the bargain bid alone nobody could tell. Had the plates cost 100 cr and stayed on the shelf, 100 − 85 = 15 cr would be written off.
+
+</details>
 
 #### 403.1 · Sharing by price
 
@@ -1516,11 +1536,15 @@ flowchart TD
 
 > **Example, bought before the close.** The station buys its 4 water at 14 cr an hour before the close. The count shows 10 water, and nothing is missing. The step is done, and it still costs 56 cr: 52 − 56 = −4 cr, as if it had waited an hour.
 
+<details><summary><b>3 more cases</b>: usual losses, a full tank, a plan that did not come true</summary>
+
 > **Example, usual losses.** Ships of 35 and 55 cr were lost in the last two periods and none in this one. The plan still pays (35 + 55 + 0) ÷ 3 = 30 cr for ships.
 
 > **Example, a full tank.** The tank at Aurora holds 100 fuel, and 90 lie there. A tanker brings 30. That is 90 + 30 − 100 = 20 too much, so the plan fails at that step. After a trip that burns 20 it fits: 90 − 20 + 30 = 100.
 
 > **Example, a plan that did not come true.** The plan said 4 × 9 + 8 × 2 = 52 cr. In fact the water cost 11 cr each: 4 × 11 + 8 × 2 = 60. The next report prints 60 − 52 = 8 cr more than planned. With receipts of 52 cr that is 52 − 60 = −8 cr and not 0.
+
+</details>
 
 ### 504 · Test funding
 
@@ -1948,7 +1972,24 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 | Goods that a related party sold or brought in below the independent price | The independent ask when they came | The cost has no limit |
 | Losses of its own goods and lots that stand under another purpose (5) | These losses too | The cost has no limit |
 
-> **Example.** An order still runs. It sold goods that cost 20 cr for 30 cr, burned 25 cr of fuel and holds goods that cost 40 cr. So far 30 − 20 − 25 = −15 cr. At the same margin the rest brings 40 × (30 − 20) ÷ 20 = 20 cr. That covers the 15, so it is `unfinished`. With 20 cr of goods left it would bring 20 × (30 − 20) ÷ 20 = 10 cr, and the verdict is `costs`.
+Ten ways in which a purpose looks better or worse than it is:
+
+| Case | It looks like | It is | Verdict |
+|---|---|---|---|
+| The rest may cover it | −15 cr so far | The rest brings 20 cr | `unfinished` |
+| An order over two weeks | +30 cr in the second week | −10 cr since it began | `costs` |
+| A friend's price | +20 cr | −5 cr at Vega's price | `unknown` |
+| A friend's favor | +40 cr | −10 cr at Vega's price | `unknown` |
+| To and fro | 3 × 10 crates brought | 10 crates have arrived | 20 are missing |
+| Bought too dear | +10 cr | −50 cr with what was written off | `costs` |
+| A forgotten purpose | +20 cr | −5 cr with the fuel | `unknown` |
+| The way out | +20 cr | −5 cr with the fuel | `unknown` |
+| A patron | +5 cr | −10 cr without the patron | `pays`, and a leak |
+| Hours in goods | 40 cr an hour | 10 cr an hour | Better work? |
+
+<details><summary><b>The sums of these cases</b></summary>
+
+> **Example, the rest may cover it.** An order still runs. It sold goods that cost 20 cr for 30 cr, burned 25 cr of fuel and holds goods that cost 40 cr. So far 30 − 20 − 25 = −15 cr. At the same margin the rest brings 40 × (30 − 20) ÷ 20 = 20 cr. That covers the 15, so it is `unfinished`. With 20 cr of goods left it would bring 20 × (30 − 20) ÷ 20 = 10 cr, and the verdict is `costs`.
 
 > **Example, an order over two weeks.** In the first week an order buys 10 crates for 100 cr and pays 40 cr for a search that finds no buyer. In the second it sells the crates for 130 cr. The second week alone shows 130 − 100 = +30 cr. All of it is 130 − 100 − 40 = −10 cr, and the verdict is `costs`. Another order has to bring 300 plates. It brings 200 in the first week and 100 in the second: 200 + 100 = 300, so it `serves`.
 
@@ -1967,6 +2008,8 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 > **Example, a patron.** Guests pay a shop 30 cr for water that cost 40 cr, and a patron adds 15 cr. 30 + 15 − 40 = +5 cr, so the shop `pays`. Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good. An insurance payment for something that the shop never lost would look the same. If no guest pays anything, the patron alone does not make it pay: the shop is `quiet`, or `costs` once it has used something.
 
 > **Example, hours in goods.** The mine works 4 hours, and the refinery 2 hours to turn all the ore into 10 plates. The shop needs 1 hour to sell 5 of them, 40 cr above their cost. Behind the sale stand (4 + 2) × 5 ÷ 10 + 1 = 4 hours, so an hour brings 40 ÷ 4 = 10 cr. With the hour of the shop alone it would look like 40 cr.
+
+</details>
 
 11. List the leaks below with amount and entries. For a purpose take the sums of sentence 8. A leak is a question to the leader, never an instruction ([802]). Leaks below the limit of [805] may stand in one row, with their number and sum. A program may split a row into finer kinds. It leaves none out.
 
@@ -2251,19 +2294,53 @@ flowchart TD
 
 The verdict changes, so 5 cr are material here.
 
-> **Example, a sure loss.** A shop sells crates for 20 cr. Nobody knows what they cost, and no ask is known. With 50 cr of upkeep the best it can have made is 20 − 50 = −30 cr, so "no" is certain. With 5 cr of upkeep it is 20 − 5 = +15 cr at best, and the answer is open.
+What each kind of open item does to an answer. The sums stand in the folds below.
 
-> **Example, an input without a price.** 10 lamps took wire for 20 cr and 10 crystals that nobody priced. They are sold for 60 cr. Crystals are offered at 3 cr, lamps at 9 cr. At worst the lamps cost 20 + 10 × 3 = 50 cr, and 60 − 50 = +10 cr still pays. To put the price of a lamp on top would count the wire twice: 60 − 20 − 10 × 9 = −50 cr.
+| Case | Shown, cr | The other end, cr | Answer | What is judged |
+|---|---:|---:|---|---|
+| A purchase that nobody can show | +39.10 | −50 | `unknown` | The shop |
+| A purchase without a time | +40 | −5 | `unknown` | The shop |
+| A sale that nobody can show | +120 | 0, and nothing sold | `unknown` | The shop |
+| A return that nobody can show | −5 | +30 | `unknown` | The shop |
+| An opening that nobody can show | +300 | −200 | open | Assets less debts |
+| Stock that nobody counted | +20 | −60 | `unknown` | The shop |
+| One receipt twice | +100 | +50 | yes, at both ends | The result |
+| Two rows at once | +72 | −80 | `unknown` | The shop |
+| Back on the eighth day | 500 | 90 | 410 less at worst | A ship |
+| A ship from a stranger | 500 | 90 | 410 less at worst | A ship |
+| A friend's help | 520 | 80 | 440 less at worst | 10 plates |
+| A swap in between | 500 | 90 | 410 less at worst | A ship |
+| Sold on the last day | +420 | −80 | open | The result |
+| A dear ship for one night | +300 | −110 | open | Assets less debts |
+| A pilot for one night | +300 | −200 | open | Assets less debts |
+| Nobody bids | +50 | −50 | open | Assets less debts |
+| An input without a price | +40 | +10 | yes, at both ends | The shop |
+| A sure loss | −30 | below any number | no, at both ends | The shop |
+| Always a little late | +20 | −8 | open | The result |
+| Many small gaps | 0.80 each | 2.40 together | material | Three gaps, with a limit of 2 cr |
+| Lost only once | 100 | nothing | 100 less, and not 140 | 10 crates |
 
-> **Example, many small gaps.** Opening net assets are 200 cr and the limit is 1 %, 200 × 1 ÷ 100 = 2 cr. Three gaps of 0.80 cr on one line are 3 × 0.80 = 2.40 cr. Each is small. Together they are material.
-
-> **Example, always a little late.** This week shows 20 cr. After its cutoff the last week was corrected by −28 cr, and the two weeks before it by −30 cr and −25 cr. So corrections repeat. At worst this week will be corrected like the last one, 20 − 28 = −8 cr, and the answer is open.
-
-> **Example, two rows at once.** A friend pays the shop 152 cr for 10 crates that cost 80 cr. Nobody else bids for crates, and the sale has no record. The shop shows 152 − 80 = 72 cr. If the friend's price is worth nothing, it made 0 − 80 = −80 cr. If there was no sale, it made 0 cr. At worst it is −80 cr. To add both would count the same 152 cr twice: 72 − 152 − 72 = −152 cr.
+<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 7 cases</summary>
 
 > **Example, a purchase that nobody can show.** The shop holds 10 plates that cost 100 cr. Somebody books 90 more for 9 cr, without a record. Now ten plates cost 10 × 109 ÷ 100 = 10.90 cr, and the shop sells ten for 50 cr: 50 − 10.90 = +39.10 cr. At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`.
 
 > **Example, a purchase without a time.** The shop holds 10 plates that cost 10 cr, and sells ten for 50 cr: 50 − 10 = +40 cr. An undated receipt says that 10 more came for 100 cr. It is in no total ([202] (4)). If they were there at the start, ten plates cost 10 × 110 ÷ 20 = 55 cr, and 50 − 55 = −5 cr. The verdict is `unknown` again.
+
+> **Example, a sale that nobody can show.** A shop buys 10 plates for 80 cr and books their sale for 200 cr, without a record. The books show 200 − 80 = +120 cr. At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is `unknown`.
+
+> **Example, a return that nobody can show.** The shop sells Vega 5 water that cost 20 cr for 50 cr: 50 − 20 = +30 cr. Somebody books that the shop bought 5 water from Vega for 55 cr, without a record. That undoes the sale, and 50 − 55 = −5 cr is left. If the purchase did not happen, the sale stands, and so do the 30 cr. The verdict is `unknown`.
+
+> **Example, an opening that nobody can show.** The first entry of the books names 100 cr, a hauler of 500 cr and a loan of 300 cr. No record stands behind it, and later somebody counts the 100 cr. The books show 100 + 500 − 300 = 300 cr. At worst there was no hauler, and the loan is real: 100 − 300 = −200 cr.
+
+> **Example, stock that nobody counted.** The shop buys 20 plates for 160 cr and sells 10 of them for 100 cr: 100 − 80 = +20 cr. Nobody counts the other 10, which cost 80 cr. At worst they are gone, and the shop had bought them: 20 − 80 = −60 cr. The verdict is `unknown` until somebody counts.
+
+> **Example, one receipt twice.** Lantern rents out a berth for 50 cr, payable later. A second entry books the same deal a minute later, with the same receipt. The books show 50 + 50 = 100 cr. At worst it was one deal, 100 − 50 = 50 cr.
+
+</details>
+
+<details><summary><b>A friend or a stranger made the price</b>: 5 cases</summary>
+
+> **Example, two rows at once.** A friend pays the shop 152 cr for 10 crates that cost 80 cr. Nobody else bids for crates, and the sale has no record. The shop shows 152 − 80 = 72 cr. If the friend's price is worth nothing, it made 0 − 80 = −80 cr. If there was no sale, it made 0 cr. At worst it is −80 cr. To add both would count the same 152 cr twice: 72 − 152 − 72 = −152 cr.
 
 > **Example, back on the eighth day.** A friend buys a hauler that cost 80 cr for 500 cr, and sells it back for 500 cr after the limit of [317] (6). The gain of 500 − 80 = 420 cr is a deal with a friend. Vega asks 90 cr for such a ship. At worst the assets are 500 − 90 = 410 cr lower.
 
@@ -2273,25 +2350,33 @@ The verdict changes, so 5 cr are material here.
 
 > **Example, a swap in between.** A friend sells Lantern 10 crates for 500 cr. Lantern swaps them with Vega for a hauler, so the hauler stands at 500 cr. Others offer such ships for 90 cr. Vega took no credits for it. At worst it is worth 90 cr, and the assets are 500 − 90 = 410 cr lower. So are they if the hauler stands at 500 cr in the opening of the books.
 
+</details>
+
+<details><summary><b>It came at the last moment</b>: 3 cases</summary>
+
 > **Example, sold on the last day.** On day 7 a friend buys a hauler that cost 80 cr for 500 cr and promises to pay. The books show a gain of 500 − 80 = 420 cr and a claim of 500 cr. At worst nobody pays: the gain becomes 420 − 500 = −80 cr, and the assets are 500 cr lower.
 
 > **Example, a dear ship for one night.** Lantern has 100 cr and owes 300 cr. On day 7 a friend pays 500 cr in cash for a hauler that Vega would have bought for 90 cr. The assets are 100 + 500 = 600 cr, and 600 − 300 = +300 cr. At worst 500 − 90 = 410 cr go back, and 300 − 410 = −110 cr. A promise on day 7 that is paid on day 8, before the cutoff, changes nothing in that.
 
 > **Example, a pilot for one night.** Lantern has 100 cr and owes 300 cr. On day 7 `pilot-7` joins with 500 cr, and the assets are 100 + 500 = 600 cr. At worst the pilot leaves after the report and takes the money along. Then 100 − 300 = −200 cr. The same goes for 500 cr that a friend pays as insurance.
 
+</details>
+
+<details><summary><b>No price, many at once, and never twice</b>: 6 cases</summary>
+
 > **Example, nobody bids.** Lantern has 100 cr and 10 plates that cost 100 cr, and owes 150 cr. The assets are worth 100 + 100 − 150 = +50 cr more than the debts. Nobody bids for plates. At worst that stays so, 100 − 150 = −50 cr, and the answer is open.
 
-> **Example, a return that nobody can show.** The shop sells Vega 5 water that cost 20 cr for 50 cr: 50 − 20 = +30 cr. Somebody books that the shop bought 5 water from Vega for 55 cr, without a record. That undoes the sale, and 50 − 55 = −5 cr is left. If the purchase did not happen, the sale stands, and so do the 30 cr. The verdict is `unknown`.
+> **Example, an input without a price.** 10 lamps took wire for 20 cr and 10 crystals that nobody priced. They are sold for 60 cr, and 60 − 20 = +40 cr is shown. Crystals are offered at 3 cr, lamps at 9 cr. At worst the lamps cost 20 + 10 × 3 = 50 cr, and 60 − 50 = +10 cr still pays. To put the price of a lamp on top would count the wire twice: 60 − 20 − 10 × 9 = −50 cr.
 
-> **Example, stock that nobody counted.** The shop buys 20 plates for 160 cr and sells 10 of them for 100 cr: 100 − 80 = +20 cr. Nobody counts the other 10, which cost 80 cr. At worst they are gone, and the shop had bought them: 20 − 80 = −60 cr. The verdict is `unknown` until somebody counts.
+> **Example, a sure loss.** A shop sells crates for 20 cr. Nobody knows what they cost, and no ask is known. With 50 cr of upkeep the best it can have made is 20 − 50 = −30 cr, so "no" is certain. With 5 cr of upkeep it is 20 − 5 = +15 cr at best, and the answer is open.
 
-> **Example, an opening that nobody can show.** The first entry of the books names 100 cr, a hauler of 500 cr and a loan of 300 cr. No record stands behind it, and later somebody counts the 100 cr. The books show 100 + 500 − 300 = 300 cr. At worst there was no hauler, and the loan is real: 100 − 300 = −200 cr.
+> **Example, always a little late.** This week shows 20 cr. After its cutoff the last week was corrected by −28 cr, and the two weeks before it by −30 cr and −25 cr. So corrections repeat. At worst this week will be corrected like the last one, 20 − 28 = −8 cr, and the answer is open.
 
-> **Example, a sale that nobody can show.** A shop buys 10 plates for 80 cr and books their sale for 200 cr, without a record. The books show 200 − 80 = +120 cr. At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is `unknown`.
-
-> **Example, one receipt twice.** Lantern rents out a berth for 50 cr, payable later. A second entry books the same deal a minute later, with the same receipt. The books show 50 + 50 = 100 cr. At worst it was one deal, 100 − 50 = 50 cr.
+> **Example, many small gaps.** Opening net assets are 200 cr and the limit is 1 %, 200 × 1 ÷ 100 = 2 cr. Three gaps of 0.80 cr on one line are 3 × 0.80 = 2.40 cr. Each is small. Together they are material.
 
 > **Example, lost only once.** 10 crates that cost 100 cr have been on the way for nine days, and bids would bring 60 cr for them. [318] doubts all 100 cr, so nothing is left to compare with the bids. At worst the crates cost 100 cr, not 100 + 100 − 60 = 140 cr.
+
+</details>
 
 ### 806 · An honest calendar
 

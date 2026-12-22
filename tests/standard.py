@@ -609,6 +609,42 @@ class Numbers(Text):
                     self.assertEqual(sum(parts), total, head)
         self.assertGreaterEqual(seen, 4)
 
+    def test_a_blank_line_ends_every_block(self):
+        kinds = (("table", r"\|"), ("heading", "#"), ("quote", ">"), ("item", r"\d+\. |[-*] "), ("link", r"\[[\d.]+\]: "), ("tag", "</?[a-z]"), ("fence", "```"))
+        for path in (STANDARD, GAPS, RATIONALE):
+            above, drawing = "", False
+            for line in path.read_text().split("\n"):
+                kind = next((name for name, start in kinds if re.match(start, line)), "text") if line else ""
+                if not drawing:
+                    self.assertTrue(not above or not kind or kind == above and kind not in ("heading", "tag"), f"{path.name}: no blank line before {line[:80]}")
+                drawing ^= kind == "fence"
+                above = "" if drawing else kind
+
+    def test_a_fold_holds_what_its_title_says(self):
+        titled, seen = re.compile(r"^> \*\*Example, ([^*]+)\.\*\*", re.M), 0
+        for path in (STANDARD, GAPS, RATIONALE):
+            whole = body(path)
+            folds = re.findall(r"^<details(?: open)?><summary>(.*?)</summary>\n\n(.*?)\n\n</details>$", whole, re.M | re.S)
+            self.assertEqual([len(folds)] * 2, [whole.count("<details"), whole.count("</details>")])
+            for title, inside in folds:
+                named, cases = re.sub("</?b>", "", title), titled.findall(inside)
+                many = re.search(r"\b(\d+) (more cases|cases|codes)\b", named)
+                if many:
+                    seen += 1
+                    self.assertEqual(int(many.group(1)), len(cases) if "cases" in many.group(2) else len(tables(inside)[0][1]), named)
+                if "more cases" in named:
+                    self.assertEqual(named.split(": ", 1)[1], ", ".join(cases))
+        self.assertGreaterEqual(seen, 19)
+
+    def test_every_case_stands_in_the_table_in_front_of_the_folds(self):
+        for rule, head, columns in (("607", "It looks like", (1, 2)), ("805", "What is judged", (1, 2, 3))):
+            told = {title.lower(): text for title, text in re.findall(r"^> \*\*Example, ([^*]+)\.\*\* (.*)$", self.rules[rule], re.M)}
+            rows = next(rows for heads, rows in tables(self.rules[rule]) if head in heads)
+            self.assertEqual([row[0].lower() for row in rows], list(told))
+            for row in rows:
+                for amount in (found for column in columns for found in re.findall(r"−?\d+(?:[.,]\d+)*", row[column])):
+                    self.assertRegex(told[row[0].lower()], rf"(?<![\d.,]){re.escape(amount)}(?![\d.,]*\d)", row)
+
     def test_first_columns_count_up(self):
         seen = 0
         for path in (STANDARD, GAPS, RATIONALE):
@@ -2436,7 +2472,7 @@ class Examples(Text):
     def test_805_an_input_without_a_price(self):
         units, wire, crystal, lamp, sold = 10, 20, 3, 9, 60
         worst = wire + units * crystal
-        self.has("805", f"{units} lamps took wire for {wire} cr and {units} crystals that nobody priced. They are sold for {sold} cr. Crystals are offered at {crystal} cr, lamps at {lamp} cr. "
+        self.has("805", f"{units} lamps took wire for {wire} cr and {units} crystals that nobody priced. They are sold for {sold} cr, and {sold} − {wire} = {up(sold - wire)} cr is shown. Crystals are offered at {crystal} cr, lamps at {lamp} cr. "
                  f"At worst the lamps cost {wire} + {units} × {crystal} = {worst} cr, and {sold} − {worst} = +{sold - worst} cr still pays. "
                  f"To put the price of a lamp on top would count the wire twice: {sold} − {wire} − {units} × {lamp} = {up(sold - wire - units * lamp)} cr.")
 
