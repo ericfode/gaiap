@@ -268,6 +268,7 @@ class Small(unittest.TestCase):
         own, text = page(books), brief(books)
         self.assertLessEqual(len(text.splitlines()), 40)
         self.assertEqual([(found["id"], found["result"], found["perHour"], found["trip"]["each"]) for found in own["jobs"]["rows"]], [("mine", "40000", "250", "4000")])
+        self.assertEqual([(step["what"], step["as"], step["amount"], step["each"]) for step in own["jobs"]["rows"][0]["trip"]["steps"]["rows"]], [("fuel", "spent", "-80000", "-8000"), ("ore", "received", "120000", "12000")])
         self.assertEqual([(lever["kind"], lever["adds"], lever["once"]) for lever in own["levers"]["rows"]], [("open", "20000", None), ("move", "12000", "0")])
         self.assertEqual(own["levers"]["plan"]["result"], "52000")
         self.assertEqual([(ask["kind"], ask["worth"]) for ask in own["ask"]["rows"]], [("no-price", None)])
@@ -332,7 +333,7 @@ class Small(unittest.TestCase):
         self.assertEqual([(open["lot"], open["amount"], int(open["quietMs"]) // HOUR) for open in own["stuck"]["orders"]["rows"]], [("old", "5000", 68)])
         self.assertEqual([(open["lot"], int(open["ageMs"]) // HOUR) for open in own["stuck"]["unfinished"]["rows"]], [("late", 25)])
         self.assertEqual([(lever["name"], lever["adds"]) for lever in own["levers"]["rows"] if not lever["per"] == "turn"], [("free old", "5000")])
-        self.assertEqual((own["result"]["credits"]["setAside"], own["result"]["credits"]["free"]), ("10000", "38000"))
+        self.assertEqual((own["result"]["credits"]["setAside"], own["result"]["credits"]["free"], own["stuck"]["ships"]), ("10000", "38000", []))
 
     def test_goods_in_an_order_or_aboard_are_not_stuck(self):
         at = {"purpose": "hall", "actor": "pilot-1", "place": "aurora"}
@@ -452,6 +453,9 @@ class Pages(unittest.TestCase):
                 self.assertLessEqual(len(own["rows"]), most, name)
                 counts, sums = ([len(part["rows"]) + int((part["rest"] or {"count": 0})["count"]) for part in (own, full)], lambda part, key: sum(int(line[key]) for line in [*part["rows"], part["rest"] or {key: 0}]))
                 self.assertEqual(*counts, name)
+                for key in {"result", "price", "amount"} & (own["rows"][0].keys() if own["rows"] else set()):
+                    heavy = lambda part: sorted((abs(int(line[key])) for line in part["rows"]), reverse=True)[:most]
+                    self.assertEqual(heavy(own), heavy(full), f"{name} {key}")
                 for key in (own["rest"] or {}).keys() - {"count"}:
                     self.assertEqual(sums(own, key), sums(full, key), f"{name} {key}")
             for key in own.keys() & full.keys():
