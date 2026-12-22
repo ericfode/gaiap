@@ -93,8 +93,7 @@ pub fn retire(b: &mut Books, p: &Plant, price: u64) -> R<Vec<End>> {
 }
 
 pub fn weighed(things: &[Thing]) -> Vec<Taker> {
-    let bare = things.iter().all(|thing| thing.net == 0);
-    things.iter().map(|thing| Taker::thing(thing.item, thing.units, if bare { thing.units.max(1) } else { thing.net })).collect()
+    things.iter().map(|thing| Taker::thing(thing.item, thing.units, thing.net)).collect()
 }
 
 pub fn scrap(b: &mut Books, e: &Event) -> R<()> {

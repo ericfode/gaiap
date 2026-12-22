@@ -141,8 +141,7 @@ fn brought(b: &mut Books, things: Vec<Handed>, gift: &[Line], excess: u64) -> R<
     require(gift.len() < 2, "Say in one line what the rest of the money is")?;
     if excess == 0 { return Ok(Vec::new()); }
     let word = match gift.first() { None => None, Some(line) => Some(ends(b, std::slice::from_ref(line), Some(excess))?[0].cell) };
-    let mut takers: Vec<Taker> = things.iter().map(|thing| thing.taker).collect();
-    if things.iter().all(|thing| thing.gone.plain == 0) { takers = things.iter().map(|thing| Taker::thing(thing.item, thing.gone.units, thing.gone.units.max(1))).collect(); }
+    let takers: Vec<Taker> = things.iter().map(|thing| thing.taker).collect();
     let parts = b.fair(&takers, excess, true)?;
     let mut out = Vec::new();
     for (thing, part) in things.into_iter().zip(parts) {

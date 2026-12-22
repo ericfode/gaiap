@@ -1298,6 +1298,14 @@ class Back(Case):
         self.assertEqual(self.costs([*rows, first]), {"aurora": 2100 - 100, "borealis": 2100, "freight": 100})
         self.assertEqual(self.costs([*rows, first, second]), {"aurora": 2000 + 2100, "freight": 100})
 
+    def test_a_late_receipt_changes_nothing_about_what_came_back(self):
+        rows = [self.OWN, *self.trip(1, 2, "aurora", "borealis", 4, 200), self.bought("b", 6, "borealis", 4, 1400), self.move("m", 7, "borealis", "aurora", 4), self.move("n", 8, "borealis", "aurora", 4)]
+        for time in range(1, 9):
+            late = event("late", "spend", time, {"by": [{**CASH, "amount": "9"}], "into": [{"as": "fee"}]}, known=20)
+            with self.subTest(time=time):
+                self.assertEqual(self.costs([*rows[:-1], late]), {"aurora": 1800 + 1400 - 100, "borealis": 1400, "freight": 100})
+                self.assertEqual(self.costs([*rows, late]), {"aurora": 1800 + 1300 + 1400, "freight": 100})
+
     def test_of_two_departures_of_one_moment_the_name_says_which_comes_back(self):
         dear = event("z", "buy", 2, {"goods": [goods("crate", 5, 2500)], "by": [CASH], "to": {"place": "aurora", "lot": "box"}}, {"place": "aurora"})
         leaves = lambda lot, hold: [event(f"{lot}-out", "begin", 2, {"as": "run", "goods": [goods("crate", 5)], "from": hold}, {"lot": lot, "place": "aurora"}),
@@ -1354,6 +1362,12 @@ class Back(Case):
                  event("e", "close", 4, {"to": {"place": "aurora"}}, {"lot": "kept-1"})]
         self.assertEqual(self.costs(shelf), {"aurora": 3070})
 
+    def test_goods_of_a_closed_trip_are_there_before_they_are_sold(self):
+        rows = [self.OWN, self.trip(1, 2, "aurora", "borealis", 10, 0)[0], self.bought("b", 3, "borealis", 10, 5000),
+                event("z", "close", 5, {"to": {"place": "borealis"}}, {"lot": "haul-1"}),
+                event("a", "sell", 5, {"goods": [goods("crate", 10, 9000)], "by": [CASH]}, {"place": "borealis", "party": "vega"})]
+        self.assertEqual(self.costs(rows), {"borealis": (3000 + 5000) // 2})
+
     def test_missing_goods_that_turn_up_elsewhere_have_left_too(self):
         rows = [self.OWN, event("g", "gap", 2, {"how": "missing", "goods": [goods("crate", 10)]}, {"place": "aurora"}), self.move("m", 2, "aurora", "borealis", 10, of="g")]
         self.assertEqual(self.costs([*rows, *self.trip(1, 5, "borealis", "aurora", 10, 500)]), {"aurora": 3000, "freight": 500})
@@ -1394,8 +1408,26 @@ class Friends(Case):
         self.assertEqual(self.left(self.SHIP, cheap), {"asset:cash treasury": 105000, "expense:impairment:disposal aurora hauler ship-1 vega": 3000})
         self.assertEqual(self.left(self.SHIP, cheap, self.ship("b", "buy", 4, 6000, "ship-2", "vega", item="hauler")), {
             "asset:cash treasury": 99000, "asset:plant aurora hauler ship-2": 8000, "expense:other aurora hauler ship-2 vega": 1000})
+        self.refuse([START, self.SHIP, event("l", "lose", 2, {"cause": "raid", "plant": [{"lot": "ship-1"}]}), self.ship("b", "buy", 4, 50000, "ship-1", item="hauler")], "ship-1 exists already")
         units = balances(self.book([START, self.SHIP, sold, self.ship("b", "buy", 4, 50000, "ship-2", item="hauler")]))
         self.assertEqual({key: amount for key, amount in units.items() if key.startswith("item:")}, {"item:hauler in:opening aurora": -1, "item:hauler held:service aurora ship-2": 1})
+
+    def test_a_module_that_was_sold_with_its_ship_comes_back_alone(self):
+        fitted = event("l", "buy", 1, {"goods": [goods("laser", 1, 2000)], "to": {"lot": "ship-1"}, "by": [CASH]}, {"place": "aurora"})
+        sold = self.ship("s", "sell", 2, 15000, "ship-1")
+        self.assertEqual(self.left(self.SHIP, fitted, sold), {"asset:cash treasury": 113000, "revenue:gain aurora hauler ship-1 pilot-5": -4000 - 1000})
+        back = event("b", "buy", 4, {"goods": [goods("laser", 1, 3500)], "by": [CASH]}, {"place": "aurora", "party": "pilot-5"})
+        self.assertEqual(self.left(self.SHIP, fitted, sold, back), {
+            "asset:cash treasury": 109500, "asset:stock aurora laser": 2000, "revenue:gain aurora hauler ship-1 pilot-5": -4000, "expense:other aurora laser pilot-5": 500})
+        pair = event("l", "buy", 1, {"goods": [goods("laser", 2, 2000)], "to": {"lot": "ship-1"}, "by": [CASH]}, {"place": "aurora"})
+        both = event("b", "buy", 4, {"goods": [goods("laser", 2, 6000)], "by": [CASH]}, {"place": "aurora", "party": "pilot-5"})
+        self.assertEqual(self.left(self.SHIP, pair, self.ship("s", "sell", 2, 14000, "ship-1"), both, quotes=[quote("laser", 5000, 1)]), {
+            "asset:cash treasury": 98000 + 14000 - 6000, "asset:stock aurora laser": 2000})
+        free = [event("own", "gain", 1, {"how": "given", "plant": [{"lot": "ship-1", "item": "hauler", "amount": None}]}, {"place": "aurora"}),
+                event("l", "gain", 1, {"how": "mined", "goods": [goods("laser", 1, None)], "to": {"lot": "ship-1"}}, {"place": "aurora"}),
+                self.ship("s", "sell", 2, 5000, "ship-1"), event("b", "buy", 4, {"goods": [goods("laser", 1, 5000)], "by": [CASH]}, {"place": "aurora", "party": "pilot-5"})]
+        self.assertEqual(self.left(*free, quotes=[quote("laser", 3000, 1)]), {"asset:cash treasury": 100000})
+        self.assertEqual(self.left(*free), {"asset:cash treasury": 100000, "revenue:gain aurora hauler ship-1 pilot-5": -2500, "expense:other aurora laser pilot-5": 2500})
 
     def test_a_permit_that_is_sold_and_bought_back_was_not_sold(self):
         permit = lambda name, time, amount, lot, party: event(name, "begin", time, {"as": "right", "cash": [{"place": "treasury", "amount": str(amount)}]}, {"lot": lot, "item": "permit", "party": party})
@@ -1404,12 +1436,18 @@ class Friends(Case):
         self.assertEqual(self.left(*rows), {"asset:cash treasury": 103000, "revenue:gain permit permit-1 vega": -3000})
         self.assertEqual(self.left(*rows, permit("b", 3, 9500, "permit-2", "vega")), {"asset:cash treasury": 93500, "asset:right permit-2 vega": 6000, "expense:other permit permit-2 vega": 500})
         self.assertEqual(self.left(*rows, permit("b", 3, 9500, "permit-2", "kestrel")), {"asset:cash treasury": 93500, "asset:right permit-2 kestrel": 9500, "revenue:gain permit permit-1 vega": -3000})
+        paid = event("b", "pay", 3, {"from": [{**CASH, "amount": "9500"}], "to": [{"as": "right", "lot": "permit-2", "item": "permit"}]}, {"party": "vega"})
+        self.assertEqual(self.left(*rows, paid), {"asset:cash treasury": 93500, "asset:right permit-2 vega": 6000, "expense:other permit permit-2 vega": 500})
 
     def test_a_buyer_who_joins_paid_the_price_in(self):
         sold = self.plates("s", "sell", 2, 10, 10000)
         own, joined = {"equity:contributed pilot-6": -8000}, {"equity:contributed pilot-5": -10000}
-        for amount in (10000, None):
-            self.assertEqual(self.left(self.PLATES, sold, self.back("j", 4, 10, amount)), {**own, **joined, "asset:cash treasury": 110000, "asset:stock aurora plate": 8000})
+        for amount, how in ((10000, "contributed"), (None, "contributed"), (None, "given")):
+            self.assertEqual(self.left(self.PLATES, sold, self.back("j", 4, 10, amount, how)), {**own, **joined, "asset:cash treasury": 110000, "asset:stock aurora plate": 8000})
+        out = event("out", "pay", 5, {"from": [{**CASH, "amount": "10000"}], "to": [{"as": "distributed"}]}, {"party": "pilot-5"})
+        self.assertEqual(self.left(self.PLATES, sold, self.back("j", 4, 10), out), {**own, "asset:cash treasury": 100000, "asset:stock aurora plate": 8000})
+        self.assertEqual(self.left(self.PLATES, self.plates("s", "sell", 2, 10, 10000, "guests"), self.back("j", 4, 10, how="given", party="guests")), {
+            **own, "equity:contributed guests": -10000, "asset:cash treasury": 110000, "asset:stock aurora plate": 8000})
         self.assertEqual(self.left(self.PLATES, sold, self.back("j", 4, 12, 10900)), {**own, "equity:contributed pilot-5": -10900, "asset:cash treasury": 110000, "asset:stock aurora plate": 8900})
         self.assertEqual(self.left(self.PLATES, sold, self.back("j", 4, 4)), {
             **own, "equity:contributed pilot-5": -4000, "asset:cash treasury": 110000, "asset:stock aurora plate": 3200,
@@ -1419,6 +1457,13 @@ class Friends(Case):
             **own, "revenue:support aurora plate vega": -10000, "asset:cash treasury": 110000, "asset:stock aurora plate": 8000})
         self.refuse([START, self.PLATES, sold, self.back("j", 4, 10, 9999)], "pilot-5 had paid 10000 for the plate that comes back, not 9999", parties=self.TIES)
 
+    def test_a_sale_comes_back_piece_by_piece(self):
+        own, sold = {"equity:contributed pilot-6": -8000}, self.plates("s", "sell", 2, 10, 10000)
+        self.assertEqual(self.left(self.PLATES, sold, self.plates("b", "buy", 4, 4, 4000), self.plates("c", "buy", 5, 6, 6000)), {
+            **own, "asset:cash treasury": 100000, "asset:stock aurora plate": 8000})
+        more = event("b", "buy", 4, {"goods": [goods("plate", 12, 12000, of="s")], "by": [CASH]}, {"place": "aurora", "party": "pilot-5"})
+        self.assertEqual(self.left(self.PLATES, sold, more), {**own, "asset:cash treasury": 98000, "asset:stock aurora plate": 8000 + 2000})
+
     def test_a_gift_that_comes_back_was_not_given(self):
         own = {"asset:cash treasury": 100000, "equity:contributed pilot-6": -8000}
         self.assertEqual(self.left(self.PLATES, self.gift("g", 2, 10), self.back("j", 4, 10)), {**own, "asset:stock aurora plate": 8000})
@@ -1426,6 +1471,21 @@ class Friends(Case):
         self.assertEqual(self.left(self.PLATES, self.gift("g", 2, 10, "vega", "aid"), self.back("j", 4, 10, how="given", party="vega")), {**own, "asset:stock aurora plate": 8000})
         self.assertEqual(self.left(self.PLATES, self.gift("g", 2, 10), self.plates("b", "buy", 4, 10, 300)), {
             **own, "asset:cash treasury": 99700, "asset:stock aurora plate": 8000, "expense:other aurora plate pilot-5": 300})
+        ship = event("g", "close", 2, {"into": [{"as": "distributed"}]}, {"lot": "ship-1", "party": "pilot-5"})
+        self.assertEqual(self.left(self.SHIP, ship, self.ship("b", "buy", 4, 300, "ship-2", item="hauler")), {
+            "asset:cash treasury": 99700, "asset:plant aurora hauler ship-2": 8000, "expense:other aurora hauler ship-2 pilot-5": 300})
+
+    def test_the_money_of_a_swap_is_shared_like_any_other(self):
+        swap = lambda lamps, plates, back: event("s", "buy", 2, {
+            "goods": [goods("ore", 1)], "give": [goods("lamp", lamps), goods("plate", plates)], "back": [{**CASH, "amount": str(back)}]}, {"place": "aurora", "party": "vega"})
+        own = event("own", "gain", 1, {"how": "contributed", "goods": [goods("lamp", 10, 2000), goods("plate", 10, 6000)]}, {"place": "aurora", "party": "pilot-6"})
+        mined = event("own", "gain", 1, {"how": "mined", "goods": [goods("lamp", 3, None), goods("plate", 1, None)]}, {"place": "aurora"})
+        for first, given, more, quotes, lamps, plates in ((own, (10, 10), 8000 + 5000, [], 2500, 2500), (own, (10, 10), 8000 + 4500, [quote("lamp", 300, 10)], 1500, 3000),
+                                                          (own, (10, 10), 8000 + 18000, [quote("lamp", 300, 10)], 6000, 12000),
+                                                          (mined, (3, 1), 4000, [], 3000, 1000), (mined, (3, 1), 4000, [quote("plate", 5000, 1)], 0, 4000)):
+            found = self.left(first, swap(*given, more), quotes=quotes)
+            self.assertEqual([found.pop("asset:cash treasury"), found.pop("equity:contributed pilot-6", 0)], [100000 + more, -8000 if first is own else 0])
+            self.assertEqual(found, {f"revenue:goods aurora {item} vega": -money for item, money in (("lamp", lamps), ("plate", plates)) if money})
 
     def test_a_swap_with_credits_comes_back_at_the_price_of_the_credits(self):
         swap = lambda back: event("s", "buy", 2, {"goods": [goods("ore", 1)], "give": [goods("plate", 10)], "back": [{**CASH, "amount": str(back)}]}, {"place": "aurora", "party": "pilot-5"})
@@ -1439,6 +1499,13 @@ class Friends(Case):
         rows = [shelf, self.plates("s", "sell", 2, 1, 100, "vega"), self.plates("b", "buy", 4, 2, 101, "vega", charges=[{"as": "fee", "amount": "1"}])]
         self.assertEqual(self.left(*rows), {"equity:contributed pilot-6": -80, "asset:cash treasury": 99998, "asset:stock aurora plate": 80 + 51, "revenue:gain aurora plate vega": -(100 - 51)})
 
+    def test_a_cost_and_its_write_down_are_shared_as_one_amount(self):
+        own = event("own", "gain", 1, {"how": "contributed", "goods": [goods("plate", 3, 100)]}, {"place": "aurora", "party": "pilot-6"})
+        less = event("i", "impair", 2, {"cause": "price", "goods": [goods("plate", 3, 50)]}, {"place": "aurora"})
+        self.assertEqual(self.left(own, less, self.plates("s", "sell", 3, 1, 40, "vega")), {
+            "equity:contributed pilot-6": -100, "asset:cash treasury": 100040, "revenue:goods aurora plate vega": -40, "expense:impairment:price aurora plate": 50,
+            "expense:goods aurora plate vega": 17, "asset:stock aurora plate": 100 - 17 - 17, "asset:writedown aurora plate": -50 + 17})
+
     def test_what_a_gift_would_have_brought_is_what_the_friend_got(self):
         own, bids = {"asset:cash treasury": 100000, "equity:contributed pilot-6": -8000}, lambda price, depth: {"quotes": [quote("plate", price, depth)]}
         given = lambda **policy: self.left(self.PLATES, self.gift("g", 2, 10), **policy)
@@ -1448,21 +1515,29 @@ class Friends(Case):
         self.assertEqual(given(**bids(900, 10)), {**own, "equity:distributed pilot-5": 8000})
         asked = lambda price: given(quotes=[quote("plate", 100, 10), quote("plate", price, 10, side="ask")])["equity:distributed pilot-5"]
         self.assertEqual([asked(200), asked(201)], [1000, 8000])
-        entry = self.book([START, self.PLATES, self.gift("g", 2, 10)], parties=self.TIES, **bids(100, 4))[-1]
-        self.assertEqual([(code(move["to"]), move["amount"], move["basis"]) for move in entry["moves"] if move["unit"] == "cr"],
-                         [("equity:distributed", "400", "estimated"), ("equity:distributed", "4800", "allocated"), ("expense:impairment", "2800", "estimated")])
+        for price, parts in ((100, [("equity:distributed", "400", "estimated"), ("equity:distributed", "4800", "allocated"), ("expense:impairment", "2800", "estimated")]),
+                             (900, [("equity:distributed", "3200", "estimated"), ("equity:distributed", "4800", "allocated")])):
+            entry = self.book([START, self.PLATES, self.gift("g", 2, 10)], parties=self.TIES, **bids(price, 4))[-1]
+            self.assertEqual([(code(move["to"]), move["amount"], move["basis"]) for move in entry["moves"] if move["unit"] == "cr"], parts)
         self.assertEqual(self.left(self.PLATES, self.gift("g", 2, 10, "vega", "aid"), **bids(100, 10)), {**own, "expense:aid aurora plate vega": 8000})
         away = event("g", "close", 2, {"into": [{"as": "distributed"}]}, {"lot": "ship-1", "party": "pilot-5"})
         self.assertEqual(self.left(self.SHIP, away, quotes=[quote("hauler", 500, 1)]), {
             "asset:cash treasury": 100000, "equity:distributed pilot-5": 500, "expense:impairment:price aurora hauler ship-1 pilot-5": 7500})
 
     def test_money_for_one_night_was_a_loan(self):
-        comes = lambda amount=50000, party="pilot-5", word="contributed": event("in", "collect", 2, {"from": [{"as": word, "amount": str(amount)}], "to": [CASH]}, {"party": party})
+        comes = lambda amount=50000, party="pilot-5", word="contributed", time=2, name="in": event(name, "collect", time, {"from": [{"as": word, "amount": str(amount)}], "to": [CASH]}, {"party": party})
         goes = lambda amount, time=5, party="pilot-5", word="distributed", name="out": event(name, "pay", time, {"from": [{**CASH, "amount": str(amount)}], "to": [{"as": word}]}, {"party": party})
         self.assertEqual(self.left(comes(), goes(50000)), {"asset:cash treasury": 100000})
         self.assertEqual(self.left(comes(), goes(20000)), {"asset:cash treasury": 130000, "equity:contributed pilot-5": -30000})
         self.assertEqual(self.left(comes(), goes(70000)), {"asset:cash treasury": 80000, "equity:distributed pilot-5": 20000})
         self.assertEqual(self.left(comes(), goes(20000), goes(40000, 6, name="more")), {"asset:cash treasury": 90000, "equity:distributed pilot-5": 10000})
+        self.assertEqual(self.left(comes(), goes(50000), goes(10000, 6, name="more")), {"asset:cash treasury": 90000, "equity:distributed pilot-5": 10000})
+        self.assertEqual(self.left(comes(name="z", time=5), goes(50000)), {"asset:cash treasury": 100000})
+        late = lambda time: event("late", "spend", time, {"by": [{**CASH, "amount": "100"}], "into": [{"as": "fee"}]}, known=9)
+        self.assertEqual(self.left(comes(), goes(50000), late(4)), {"asset:cash treasury": 99900, "expense:fee": 100})
+        self.assertEqual(self.left(comes(), goes(70000), late(1)), {"asset:cash treasury": 79900, "expense:fee": 100, "equity:distributed pilot-5": 20000})
+        twice = self.book([START, comes(30000), comes(50000, time=3, name="next"), goes(30000)], parties=self.TIES)
+        self.assertEqual([entry["corrects"] for entry in twice if entry["corrects"]], ["in"])
         stays = {"asset:cash treasury": 100000, "equity:contributed pilot-5": -50000}
         self.assertEqual(self.left(comes(), goes(50000, 2 + WEEK)), {"asset:cash treasury": 100000})
         self.assertEqual(self.left(comes(), goes(50000, 3 + WEEK)), {**stays, "equity:distributed pilot-5": 50000})
@@ -1714,6 +1789,14 @@ class Unknown(Case):
         self.expect(entries, {
             "cr equity:opening": -100000, "cr asset:cash treasury": 99940, "cr expense:fuel aurora ore haul": 30, "cr expense:aid aurora ore rescue": 30,
             "unpriced:ore in:mined aurora": -4, "unpriced:ore out:used aurora haul": 2, "unpriced:ore out:given aurora rescue": 2})
+
+    def test_goods_set_aside_are_as_unknown_as_the_pool_they_stay_in(self):
+        entries = self.book([START, event("g", "gain", 1, {"how": "mined", "goods": [goods("plate", 10, None)]}, {"place": "aurora"}),
+                             event("k", "begin", 2, {"as": "reserve", "goods": [goods("plate", 4)], "from": {"place": "aurora"}}, {"lot": "kept-1", "place": "aurora"}),
+                             event("b", "buy", 3, {"goods": [goods("plate", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
+                             event("s", "sell", 4, {"goods": [goods("plate", 4, 900)], "from": {"lot": "kept-1"}, "by": [CASH]}, {"place": "aurora", "party": "vega"})])
+        self.expect(entries, {"unpriced:plate in:mined aurora": -10, "unpriced:plate held:free aurora": 8, "unpriced:plate out:sold aurora vega": 2})
+        self.assertEqual(balances(entries)["cr expense:goods aurora plate vega"], 200)
 
     def test_a_stated_price_is_observed_and_a_shared_one_is_worked_out(self):
         stock = [START, event("b", "buy", 1, {"goods": [goods("ore", 1, 10), goods("gas", 1, 10)], "by": [CASH]}, {"place": "aurora"})]
@@ -1979,6 +2062,9 @@ class Time(Case):
                     stock("ore", 20, 400), event("a", "impair", 5, {"goods": [goods("ore", 10, 40)]}, aurora),
                     event("b", "sell", 5, {"goods": [goods("ore", 10, 300)], "by": [CASH]}, aurora)],
                  {"expense:goods aurora ore": 200, "asset:stock aurora ore": 200, "asset:writedown aurora ore": -40}),
+                ("a count waits for the sales", [
+                    stock("ore", 5, 10), event("a", "count", 5, {"goods": [goods("ore", 3)]}, aurora), event("b", "sell", 5, {"goods": [goods("ore", 2, 9)], "by": [CASH]}, aurora)],
+                 {"asset:stock aurora ore": 6, "expense:goods aurora ore": 4}),
                 ("an explanation waits for its gap", [
                     stock("ore", 2, 5), use("c", "ore", 1), event("b", "gap", 5, {"how": "found", "cash": [{"place": "treasury", "amount": "10"}]}),
                     event("a", "sell", 5, {"goods": [goods("ore", 1, 10)], "by": [{"as": "gap", "of": "b", "place": "treasury", "amount": "10"}]}, aurora)],
@@ -1992,9 +2078,9 @@ class Time(Case):
                     event("b", "amend", 5, {"life": {"in": "jumps", "units": "20"}}, {"lot": "ship-1"})],
                  {"expense:wear aurora ship-1": 25}),
                 ("a sale waits for goods from a closed lot", [
-                    stock("ore", 5, 100), event("k", "begin", 2, {"as": "ask", "goods": [goods("ore", 5)], "from": aurora}, {"lot": "ask-1", **aurora}),
+                    stock("ore", 5, 100), event("k", "begin", 2, {"as": "run", "goods": [goods("ore", 5)], "from": aurora}, {"lot": "trip-1", **aurora}),
                     {**stock("ore", 5, 50, "t"), "effectiveMs": "3", "observedMs": "3", "admittedMs": "3"},
-                    event("a", "sell", 5, {"goods": [goods("ore", 5, 90)], "by": [CASH]}, aurora), event("b", "close", 5, {"to": aurora}, {"lot": "ask-1"})],
+                    event("a", "sell", 5, {"goods": [goods("ore", 5, 90)], "by": [CASH]}, aurora), event("b", "close", 5, {"to": aurora}, {"lot": "trip-1"})],
                  {"expense:goods aurora ore": 75, "asset:stock aurora ore": 75}),
                 ("a use waits for raw goods", [
                     stock("ore", 5, 10), use("a", "ore", 5), event("b", "post", 5, {"moves": [given, worth]}, aurora)],
@@ -2007,6 +2093,13 @@ class Time(Case):
             with self.subTest(case=name):
                 cells = balances(self.book([START, *rows]), {"cr"})
                 self.assertEqual({key: cells.get(f"cr {key}") for key in wanted}, wanted)
+
+    def test_goods_that_are_short_are_found_only_once(self):
+        foundry = {"place": "foundry"}
+        rows = [event("a", "begin", 5, {"as": "job", "goods": [goods("gas", 4)], "from": foundry}, {"lot": "job-1", **foundry}),
+                event("b", "begin", 5, {"as": "run", "goods": [goods("gas", 5)], "from": foundry}, {"lot": "haul-1", **foundry}),
+                event("c", "yield", 5, {"how": "landed", "goods": [goods("gas", 5)], "to": foundry, "final": True}, {"lot": "haul-1"})]
+        self.expect(self.book(rows), {"item:gas in:found foundry": -5, "item:gas held:free foundry": 1, "item:gas held:reserved foundry job-1": 4}, "item:gas")
 
     def test_a_circle_goes_by_name_and_keeps_every_centicredit(self):
         rows = [
@@ -3092,14 +3185,15 @@ class Page(Case):
         shared, undone, lent = (self.rows(self.text, (head, "From", "To")) for head in ("When", "What is undone", "What was a loan"))
         fits = lambda pair, some: [row for row in some if pair[0] in row[1] and pair[1] in row[2]]
         idle = lambda rows, *names: [row[0] for row in rows if not any(fits(pair, [row]) for name in names for pair in MADE[name])]
+        back = ("buy", "gain", "begin", "pay", "apply")
         for name in KINDS:
             text = self.text[self.text.index(f"### `{name}`"):]
             rows = self.rows(text)
-            more = shared + (undone if name in ("buy", "gain", "begin") else lent if name in ("use", "close", "pay", "spend") else [])
+            more = shared + (undone if name in back else []) + (lent if name in ("use", "close", "pay", "spend") else [])
             with self.subTest(kind=name):
                 self.assertEqual({pair for pair in MADE[name] if name != "post" and not fits(pair, rows + more)}, set())
                 self.assertEqual(idle(rows, name) if name != "void" else [], [])
-        self.assertEqual(idle(shared, *KINDS) + idle(undone, "buy", "gain", "begin") + idle(lent, *KINDS, "corrected"), [])
+        self.assertEqual(idle(shared, *KINDS) + idle(undone, *back) + idle(lent, *KINDS, "corrected"), [])
 
     def test_the_tables_of_words_and_lots_are_those_of_the_engine(self):
         section = lambda start, end: self.text[self.text.index(start):self.text.index(end)]

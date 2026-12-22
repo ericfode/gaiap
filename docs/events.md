@@ -637,7 +637,7 @@ What the group gets back was neither sold nor given ([317](../STANDARD.md)). It 
 
 ```mermaid
 flowchart LR
-  I["buy, gain,<br/>or begin a right"] --> Q{{"Did this party buy or get<br/>such things from you<br/>within the limit?"}}
+  I["buy or gain,<br/>or a right with<br/>begin, pay or apply"] --> Q{{"Did this party buy or get<br/>such things from you<br/>within the limit?"}}
   Q -- "yes. The oldest deal first" --> K["back at the old cost"] --> D["what you pay now<br/>− what it had brought<br/>= other cost, or a gain"]
   Q -- "no, or more units<br/>than had left" --> P["an ordinary purchase<br/>or gift"]
 ```
@@ -651,7 +651,7 @@ flowchart LR
 
 | It left as | And comes back | What you pay now |
 |---|---|---|
-| A sale | With `buy`. A right with `begin` | Price and charges, as one amount |
+| A sale | With `buy`. A right with `begin`, `pay` or `apply` | Price and charges, as one amount |
 | A sale | With `gain`, `given` or `contributed` | The price of the sale. That is what the party gave or [paid in](../examples/book/cases/317-joins.ndjson) |
 | A gift | With `gain` | Nothing. The aid or the distribution is [taken back](../examples/book/cases/317-gift-returned.ndjson) |
 | A gift | With `buy` | Price and charges. It had brought nothing, so all of it is other cost |
@@ -739,6 +739,7 @@ Keep old quotes in the policy. The books work out the past again and need the pr
 |---|---|
 | Parts always sum to the whole | 10.05 cr over the weights 6, 1, 1, 2 are 6.03 + 1.01 + 1.00 + 2.01 |
 | Fees and freight of a purchase follow what each thing took of the price. If nobody knows one of the prices, they are shared like a price | 0.90 cr over ore for 6.00 cr and gas for 3.00 cr are 0.60 + 0.30 |
+| A ship with its modules, or several goods that leave in one swap, share their price in the same way. What has no price of its own takes part with what it had cost | A ship that cost 80 cr and two lasers of 10 cr are sold for 140 cr. A bid takes one laser for 50 cr. The lasers brought 50 + 10 = 60 cr, the ship 80 cr |
 | A pool is one item at one place, [with what is set aside there](../examples/book/cases/303-set-aside.ndjson). With `"pools":"entity"` it is one item everywhere | 10 plates of 50 cr wait for a contract, 10 more cost 150 cr. Any 10 of them cost 200 × 10 ÷ 20 = 100 |
 | What is on the way, with others, or on the shelf under a lot of its own is a pool by itself | [308](../examples/book/cases/308-freight-inside.ndjson) |
 | Unpriced units leave a pool [in proportion](../examples/book/cases/303-unpriced-pool.ndjson). What a lot makes is as unpriced as its worst input, rounded up | [305](../examples/book/cases/305-input-without-a-cost.ndjson) |

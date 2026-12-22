@@ -49,8 +49,8 @@ impl Taker {
         Taker { price: line.price, cost: None, item: NONE, units: 1, weight: line.weight, solid: true, seen: 0, worth: 0 }
     }
 
-    pub fn thing(item: Sym, units: u64, weight: u64) -> Taker {
-        Taker { price: Price::Silent, cost: None, item, units, weight: Some(weight), solid: true, seen: 0, worth: 0 }
+    pub fn thing(item: Sym, units: u64, cost: u64) -> Taker {
+        Taker { price: Price::Silent, cost: Some(cost), item, units, weight: None, solid: true, seen: 0, worth: 0 }
     }
 
     pub fn brings(&self, cost: u64) -> [u64; 2] {
@@ -64,8 +64,8 @@ impl Taker {
     }
 
     fn value(&self, alone: bool) -> R<u64> {
-        if !self.solid { return Ok(self.worth + self.cost.map(|cost| share(cost, self.units, self.units - self.seen)).unwrap_or(0)); }
-        if self.seen > 0 { return Ok(self.worth); }
+        if let Some(cost) = self.cost { return Ok(self.worth + if self.seen > 0 { share(cost, self.units, self.units - self.seen) } else { cost }); }
+        if !self.solid || self.seen > 0 { return Ok(self.worth); }
         self.weight.or(if alone { Some(1) } else { None }).ok_or_else(|| UNSAID.to_string())
     }
 
@@ -175,8 +175,10 @@ fn portions(takers: &[Taker], amount: u64) -> R<Vec<Part>> {
     if amount == 0 { return Ok(vec![Part { amount: 0, blank: 0 }; takers.len()]); }
     let sum: u128 = worths.iter().map(|worth| *worth as u128).sum();
     if amount as u128 <= sum || free.iter().all(|units| *units == 0) {
-        let bare = takers.iter().zip(&worths).map(|(taker, worth)| taker.bare(*worth));
-        return Ok(divided(amount, &worths)?.into_iter().zip(bare).map(|(amount, blank)| Part { amount, blank }).collect());
+        let bare: Vec<u64> = takers.iter().zip(&worths).map(|(taker, worth)| taker.bare(*worth)).collect();
+        let gratis = sum == 0 && takers.iter().all(|taker| taker.cost.is_some());
+        let weights = if gratis { takers.iter().map(|taker| taker.units.max(1)).collect() } else { worths };
+        return Ok(divided(amount, &weights)?.into_iter().zip(bare).map(|(amount, blank)| Part { amount, blank }).collect());
     }
     let more = divided((amount as u128 - sum) as u64, &free)?;
     Ok(more.into_iter().zip(worths).map(|(more, worth)| Part { amount: more + worth, blank: 0 }).collect())
