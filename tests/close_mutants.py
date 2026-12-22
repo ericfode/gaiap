@@ -80,6 +80,7 @@ MISTAKES = (
     ("hours", "a new ship was ours the whole period", "entry.effective.unwrap_or(now.period.to).max(now.period.from)", "now.period.from"),
     ("hours", "a sold ship is still ours", "self.here = delta > 0;", "self.here = true;"),
     ("hours", "machines that nobody flies are ships", "ships.retain(|_, own| kinds.contains(own.kind));", ""),
+    ("hours", "hours may grow beyond all numbers", "self.owned.checked_add(time)", "Some(self.owned + time)"),
     ("hours", "a ship without a pilot is silent from the start", "own.last = entry.effective;", "own.last = own.last.or(entry.effective);"),
     ("tree", "a place that the policy does not list is lost", "others.extend(listed.iter().filter_map(|own| own.1));", ""),
     ("cuts", "a cost stays at the lowest level", "for sum in &direct { sums.push(tree.rolled(sum)?); }", "for sum in &direct { sums.push(sum.clone()); }"),
@@ -116,9 +117,10 @@ MISTAKES = (
     ("issued", "a line that is gone was never told", 'for (own, amount) in told { check.same(&own.join(":"), amount, 0); }', ""),
     ("audit", "a changed status is not noticed", "J::Bool(holds && says == [status; 3])", "J::Bool(holds)"),
     ("audit", "a printed failure is not noticed", 'holds = holds && row.at("holds")?.flag()?;', 'holds = holds && (row.at("holds")?.flag()? || true);'),
-    ("audit", "a share may be larger than it is", "if share > 0 { check.most(", "if share < 0 { check.most("),
+    ("audit", "a share may be larger than it is", 'check.same("share", share, (part + moved - 1) / moved)', 'check.most("share", (part + moved - 1) / moved, share)'),
     ("audit", "a missing row of the trial balance is not noticed", 'for (own, [_, last]) in sums { check.same(&own.join(":"), 0, last); }', ""),
-    ("audit", "an amount may be written in two ways", ".filter(|amount| amount.to_string() == text)", ""),
+    ("audit", "an amount may be written in two ways", "amount.to_string() == text && ", ""),
+    ("audit", "an amount may be larger than any journal", " && amount.unsigned_abs() < LARGEST", ""),
 )
 
 
