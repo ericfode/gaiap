@@ -8,6 +8,8 @@ import unittest
 from functools import cache
 from pathlib import Path
 
+from jsonschema import Draft202012Validator
+
 ROOT = Path(__file__).resolve().parents[1]
 STORIES = ROOT / "examples" / "flow"
 HOURS = 3_600_000
@@ -21,6 +23,7 @@ from flow_random import book
 from flow_twin import Twin, differences
 
 BINARY = None
+FITS = Draft202012Validator(json.loads((ROOT / "schema/flows-v1.schema.json").read_text()))
 WAYS = ("sold", "held", "lost", "used")
 OPENING = "cr 100000 equity:opening > asset:cash place=treasury"
 
@@ -72,7 +75,9 @@ class Case(unittest.TestCase):
         files = self.files(journal, rules)
         full = json.loads(answer(*files, "--all", "--apart", "all"))
         self.assertEqual(differences(audit(full), Twin(journal.rows, rules).report()), [])
-        return audit(json.loads(answer(*files, *options)))
+        page = json.loads(answer(*files, *options))
+        FITS.validate(page)
+        return audit(page)
 
     def trace(self, journal, rules, *options):
         page = json.loads(answer(*self.files(journal, rules), *options))
@@ -825,6 +830,74 @@ class Sizes(Case):
         for row in story("leaks", "--refs", "1")["ends"]:
             [same] = of(story("leaks", "--all")["ends"], unit=row["unit"], end=row["end"], line=row["line"])
             self.assertEqual((row["amount"], row["count"], len(row["entries"])), (same["amount"], str(len(same["entries"])), 1))
+
+
+def objects(value, *way):
+    if isinstance(value, dict):
+        yield way, value
+    for key, part in value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ():
+        yield from objects(part, *way, key)
+
+
+def lean(page, way):
+    kept = {key: [] if isinstance(value, list) else value for key, value in page.items()}
+    if len(way) > 1 and isinstance(page[way[0]], list):
+        return {**kept, way[0]: [page[way[0]][way[1]]]}, (way[0], 0, *way[2:])
+    return kept, way
+
+
+def changed(page, way, change):
+    page = json.loads(json.dumps(page))
+    spot = page
+    for step in way:
+        spot = spot[step]
+    change(spot)
+    return page
+
+
+class Schema(Case):
+    FREE = ("merged", "recovered", "native", "timeMs", "breakEven", "rest")
+
+    def stored(self):
+        for path in sorted(STORIES.glob("*.json")):
+            page = json.loads(path.read_text())
+            if page["format"] != "gaiap-policy/1":
+                yield page
+
+    def test_the_schema_is_one(self):
+        Draft202012Validator.check_schema(FITS.schema)
+
+    def test_stored_reports_fit(self):
+        for page in self.stored():
+            FITS.validate(page)
+
+    def test_random_reports_fit_at_any_size(self):
+        for seed in range(810, 822):
+            with self.subTest(seed):
+                journal, rules = book(seed)
+                files = self.files(journal, rules)
+                full = json.loads(answer(*files, "--all"))
+                asked = [("--trace", edge["entries"][0]) for edge in full["edges"][::7]] + [("--origin", row["id"]) for row in full["origins"][:1]] + [("--end", "lost"), ("--purpose", full["purposes"][0]["id"])]
+                for page in (full, *(json.loads(answer(*files, *options)) for options in (("--rows", "2", "--edges", "9", "--ends", "2", "--findings", "4", "--apart", "3"), *asked))):
+                    FITS.validate(page)
+                period = lambda start, stop: {**rules, "period": {"fromMs": str(start * HOURS), "toMs": str(stop * HOURS), "knownByMs": str(200 * HOURS)}}
+                FITS.validate(json.loads(answer("--compare", *(self.write("page.json", answer(*self.files(journal, period(*span)), "--rows", "3")) for span in ((0, 40), (40, 100))))))
+
+    def test_a_field_too_many_or_too_few_is_refused(self):
+        seen = set()
+        for page in self.stored():
+            for way, found in objects(page):
+                kind = (page["format"], *("*" if isinstance(step, int) else step for step in way), found.get("kind") if way[:1] == ("findings",) else None, *sorted(found))
+                if kind in seen or way[-1:] in (("basis",), ("time",), ("asked",)):
+                    continue
+                seen.add(kind)
+                small, spot = lean(page, way)
+                FITS.validate(small)
+                self.assertFalse(FITS.is_valid(changed(small, spot, lambda row: row.update(extra="forbidden"))), way)
+                for key in found:
+                    if key not in self.FREE and (key, "rest") not in found.items():
+                        self.assertFalse(FITS.is_valid(changed(small, spot, lambda row: row.pop(key))), (*way, key))
+        self.assertGreater(len(seen), 120)
 
 
 class Refusals(Case):
