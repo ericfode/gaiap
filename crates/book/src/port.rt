@@ -1,0 +1,37 @@
+use std::collections::BTreeMap;
+use ledger::model::{Journal, NONE, Sym};
+use ledger::policy::{Place, Policy};
+
+pub struct Ports {
+    stations: BTreeMap<Sym, Sym>,
+}
+
+impl Ports {
+    pub fn new(j: &mut Journal, policy: &Policy) -> Ports {
+        let mut stations = BTreeMap::new();
+        for place in &policy.places {
+            let station = match station(policy, place) { Some(id) => j.names.intern(id), None => NONE };
+            stations.insert(j.names.intern(&place.id), station);
+        }
+        Ports { stations }
+    }
+
+    pub fn of(&self, place: Sym) -> Sym { self.stations.get(&place).copied().unwrap_or(place) }
+
+    pub fn afloat(&self, place: Sym) -> bool { self.of(place).is_none() }
+
+    pub fn first(&self, places: &[Sym]) -> Sym { places.iter().map(|place| self.of(*place)).find(|station| !station.is_none()).unwrap_or(NONE) }
+}
+
+fn station<'a>(policy: &'a Policy, place: &'a Place) -> Option<&'a str> {
+    let mut at = place;
+    for _ in 0..policy.places.len() {
+        if at.kind == "ship" { return None; }
+        if at.kind == "station" { return Some(at.id.as_str()); }
+        let Some(above) = &at.parent else { break };
+        if policy.parties.iter().any(|party| party.kind == "member" && party.id == *above) { return None; }
+        let Some(next) = policy.places.iter().find(|other| other.id == *above) else { break };
+        at = next;
+    }
+    Some(place.id.as_str())
+}

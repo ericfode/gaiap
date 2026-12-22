@@ -1,0 +1,36 @@
+use ledger::chart::code;
+use ledger::model::{Basis, Dims, NONE, Sym};
+use wire::R;
+use crate::books::{Books, Gone};
+use crate::money::GIVES;
+use crate::plant::Thing;
+use crate::price::Bid;
+use crate::shape::{Goods, Line};
+
+pub type Costs = Vec<(u32, u64)>;
+
+pub fn gives(b: &Books, line: &Line) -> bool { GIVES.contains(&code(b.j.text(line.account))) }
+
+pub fn shares(b: &Books, line: &Line) -> bool { code(b.j.text(line.account)) == "equity:distributed" }
+
+pub fn give(b: &mut Books, pot: u32, gap: Sym, (cell, at): (u32, Dims), amount: u64, worth: [u64; 2]) -> R<Costs> {
+    let known = worth[0].min(amount);
+    let open = worth[1].min(amount - known);
+    let lost = b.money("expense:impairment:price", at)?;
+    b.step(known, pot, cell, Basis::Estimated, gap);
+    b.step(open, pot, cell, Basis::Allocated, gap);
+    b.step(amount - known - open, pot, lost, Basis::Estimated, gap);
+    Ok(vec![(cell, known + open), (lost, amount - known - open)])
+}
+
+pub fn tests(b: &mut Books, goods: &[Goods], into: &[Line], parts: &[Vec<u64>]) -> R<Vec<Vec<Bid>>> {
+    let mut out = Vec::new();
+    for (g, parts) in goods.iter().zip(parts) {
+        for (line, units) in into.iter().zip(parts) { out.push(if shares(b, line) { b.test(g.item, *units)? } else { Vec::new() }); }
+    }
+    Ok(out)
+}
+
+pub fn hand(b: &mut Books, at: Dims, lot: Sym, thing: &Thing, expense: Costs, test: Option<Vec<Bid>>) {
+    b.leave(true, thing.item, b.port(at, NONE, NONE), Gone { units: thing.units, blank: thing.blank, moved: 0, plain: 0, income: Vec::new(), expense, out: thing.out, pot: thing.pot, lot, test });
+}

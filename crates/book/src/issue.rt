@@ -1,0 +1,160 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::model::{Dims, Entry, Journal, Move, NONE, NOWHERE, Sym};
+use wire::R;
+use crate::books::Step;
+use crate::event::Event;
+use crate::fold::Chain;
+use crate::trail::Trail;
+use crate::words::KINDS;
+
+struct Piece {
+    root: Sym,
+    chain: usize,
+    time: Option<u64>,
+    step: Step,
+    left: u64,
+}
+
+pub struct Issue {
+    pieces: BTreeMap<(Sym, u32, bool), Vec<Piece>>,
+    split: BTreeSet<(Sym, u32, bool)>,
+    pub trail: Trail,
+    now: u64,
+}
+
+impl Issue {
+    pub fn new() -> Issue { Issue { pieces: BTreeMap::new(), split: BTreeSet::new(), trail: Trail::new(), now: 0 } }
+
+    pub fn open(&mut self, now: u64) {
+        self.trail = Trail::new();
+        self.now = now;
+    }
+
+    pub fn entry(&mut self, j: &mut Journal, e: &Event, chain: &mut Chain, at: Dims, steps: Vec<Step>) -> R<()> {
+        let (less, more) = change(&chain.booked, &steps);
+        if less.is_empty() && more.is_empty() {
+            chain.booked = steps;
+            return Ok(());
+        }
+        let at = if steps.is_empty() { chain.at } else { at };
+        let moved = !chain.booked.is_empty() && chain.at != at;
+        let evidence = if chain.fresh { e.evidence.clone() } else { self.trail.names(chain.own) };
+        let parts = if moved { vec![(chain.at, flip(&chain.booked)), (at, steps.clone())] }
+            else if crossed(&less, &more) { vec![(at, less.clone()), (at, more.clone())] }
+            else { vec![(at, less.iter().chain(&more).copied().collect())] };
+        let parts: Vec<(Dims, Vec<Step>)> = parts.into_iter().filter(|part| !part.1.is_empty()).collect();
+        let last = parts.len();
+        for (i, (at, part)) in parts.into_iter().enumerate() {
+            let named = chain.fresh && i + 1 == last;
+            self.write(j, e, chain, at, part, evidence.clone(), named)?;
+        }
+        chain.fresh = false;
+        chain.booked = steps;
+        chain.at = at;
+        Ok(())
+    }
+
+    pub fn join(&mut self, j: &mut Journal, events: &[Event], chains: &mut [Chain]) -> R<()> {
+        for key in std::mem::take(&mut self.split) {
+            while let Some((chain, moves)) = self.pieces.get_mut(&key).and_then(|pieces| pair(pieces, key.1)) {
+                let (e, evidence) = (&events[chains[chain].event], self.trail.beside(key.1));
+                let (id, at) = (self.next(j, e, &chains[chain], false), chains[chain].at);
+                self.add(j, e, &mut chains[chain], Entry { at, moves, evidence, ..blank(id) })?;
+            }
+        }
+        Ok(())
+    }
+
+    fn write(&mut self, j: &mut Journal, e: &Event, chain: &mut Chain, at: Dims, steps: Vec<Step>, evidence: Vec<Sym>, named: bool) -> R<()> {
+        let (id, mut moves) = (self.next(j, e, chain, named), Vec::new());
+        for step in steps { self.moves(j, id, (chain.own, e.effective), step, &mut moves); }
+        self.add(j, e, chain, Entry { at, moves, evidence, ..blank(id) })
+    }
+
+    fn next(&self, j: &mut Journal, e: &Event, chain: &Chain, named: bool) -> Sym {
+        if named { return e.id; }
+        let text = format!("{}/r{}", j.text(e.id), chain.revision + 1);
+        j.names.intern(&text)
+    }
+
+    fn add(&self, j: &mut Journal, e: &Event, chain: &mut Chain, entry: Entry) -> R<()> {
+        let kind = j.names.intern(KINDS[e.kind].name);
+        let kind = match j.find(chain.entry) { Some(old) => old.kind, None => kind };
+        let (id, revision) = (entry.id, chain.revision + 1);
+        j.add(Entry { kind, effective: e.effective, observed: e.observed, admitted: Some(self.now), revision, corrects: chain.entry, ..entry })?;
+        chain.entry = id;
+        chain.revision = revision;
+        Ok(())
+    }
+
+    fn moves(&mut self, j: &mut Journal, id: Sym, own: (usize, Option<u64>), step: Step, out: &mut Vec<Move>) {
+        let (from, to, basis) = (step.from, step.to, step.basis);
+        let open = |cell: u32| j.class(cell).code == "equity:unidentified";
+        if step.gap.is_none() || open(from) == open(to) {
+            out.push(Move { amount: step.amount, from, to, basis, clears: NONE });
+            return;
+        }
+        let key = (step.gap, if open(to) { to } else { from }, step.found);
+        let pieces = self.pieces.entry(key).or_insert_with(Vec::new);
+        let mut rest = step.amount;
+        for piece in pieces.iter_mut() {
+            if (piece.step.to == key.1) == (to == key.1) || piece.left == 0 || rest == 0 { continue; }
+            if piece.time > own.1 {
+                self.split.insert(key);
+                continue;
+            }
+            let amount = rest.min(piece.left);
+            out.push(Move { amount, from, to, basis, clears: piece.root });
+            piece.left -= amount;
+            rest -= amount;
+        }
+        if rest == 0 { return; }
+        let root = format!("{}:{}", j.text(id), out.len());
+        pieces.push(Piece { root: j.names.intern(&root), chain: own.0, time: own.1, step, left: rest });
+        out.push(Move { amount: rest, from, to, basis, clears: NONE });
+    }
+}
+
+fn pair(pieces: &mut [Piece], cell: u32) -> Option<(usize, Vec<Move>)> {
+    let open = |inward: bool| pieces.iter().position(|piece| (piece.step.to == cell) == inward && piece.left > 0);
+    let (one, other) = (open(true)?, open(false)?);
+    let (first, last) = if pieces[one].time <= pieces[other].time { (one, other) } else { (other, one) };
+    let amount = pieces[one].left.min(pieces[other].left);
+    for at in [one, other] { pieces[at].left -= amount; }
+    let Step { from, to, basis, .. } = pieces[last].step;
+    let moves = vec![Move { amount, from: to, to: from, basis, clears: pieces[last].root }, Move { amount, from, to, basis, clears: pieces[first].root }];
+    Some((pieces[last].chain, moves))
+}
+
+fn blank(id: Sym) -> Entry {
+    Entry { id, kind: NONE, effective: None, observed: None, admitted: None, revision: 0, corrects: NONE, evidence: Vec::new(), at: NOWHERE, moves: Vec::new() }
+}
+
+fn flip(steps: &[Step]) -> Vec<Step> {
+    steps.iter().map(|s| Step { from: s.to, to: s.from, ..*s }).collect()
+}
+
+pub fn change(old: &[Step], new: &[Step]) -> (Vec<Step>, Vec<Step>) {
+    if old == new { return (Vec::new(), Vec::new()); }
+    let mut net: Vec<(Step, i128)> = Vec::new();
+    for (steps, sign) in [(old, -1i128), (new, 1i128)] {
+        for step in steps {
+            let same = |s: &Step| s.from == step.from && s.to == step.to && s.basis == step.basis && s.gap == step.gap;
+            match net.iter_mut().find(|(s, _)| same(s)) {
+                Some((_, sum)) => *sum += sign * step.amount as i128,
+                None => net.push((*step, sign * step.amount as i128)),
+            }
+        }
+    }
+    let mut less = Vec::new();
+    let mut more = Vec::new();
+    for (step, sum) in net {
+        if sum < 0 { less.push(Step { amount: (-sum) as u64, from: step.to, to: step.from, ..step }); }
+        if sum > 0 { more.push(Step { amount: sum as u64, ..step }); }
+    }
+    (less, more)
+}
+
+fn crossed(less: &[Step], more: &[Step]) -> bool {
+    less.iter().any(|a| !a.gap.is_none() && more.iter().any(|b| b.gap == a.gap && b.found == a.found))
+}

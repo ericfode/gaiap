@@ -1,0 +1,394 @@
+use ledger::chart::Element;
+use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
+use tally::split;
+use wire::R;
+use crate::back::undo;
+use crate::books::{Books, Came, Lot, Pool, Want};
+use crate::event::Event;
+use crate::price::{Taker, fill, open, rest};
+use crate::shape::{Hold, Line, Price, Sort};
+use crate::words::{EVENLY, PLANT, SHELLS, Table, account};
+
+#[derive(Debug, Clone, Copy)]
+pub enum Sink {
+    Cell(u32),
+    Fare(u32),
+    Kind(Dims),
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct End {
+    pub cell: u32,
+    pub amount: u64,
+    pub basis: Basis,
+    pub gap: Sym,
+}
+
+pub const GIVERS: [&str; 3] = ["equity:contributed", "revenue:support", "revenue:grant"];
+pub const GIVES: [&str; 2] = ["expense:aid", "equity:distributed"];
+
+const CLAIMS: [&str; 11] = [
+    "asset:receivable", "asset:advance", "asset:lent", "liability:payable", "liability:deposit", "liability:unearned",
+    "liability:tax", "liability:borrowed", "liability:interest", "liability:declared", "liability:provision",
+];
+
+pub fn settle(b: &mut Books, e: &Event) -> R<()> {
+    let (from, to) = both(b, &e.deed.by, &e.deed.back)?;
+    let to = rights(b, &e.deed.back, to)?;
+    pair(b, from, to)?;
+    let mut earned = 0;
+    for step in &b.steps {
+        if b.code(step.from) == "revenue:recovery" { earned += step.amount; }
+    }
+    lower(b, "memo:claimed", earned)?;
+    due(b, &e.deed.by)?;
+    due(b, &e.deed.back)
+}
+
+fn rights(b: &mut Books, lines: &[Line], ends: Vec<End>) -> R<Vec<End>> {
+    let mut out = Vec::new();
+    for (line, end) in lines.iter().zip(ends) {
+        let own = b.fill(line.own);
+        let fresh = b.code(end.cell) == "asset:right" && b.balance(end.cell) == 0;
+        let back = if fresh { b.recent(Dims { place: NONE, ..own }, own.item, own.lot, true, 1) } else { Vec::new() };
+        if !back.is_empty() { out.extend(undo(b, &Pool::plain(end.cell), own, &back, end.amount)?); continue; }
+        if fresh { b.receive(Dims { place: NONE, ..own }, own.item, true, Came { units: 1, amount: end.amount, lot: own.lot, into: end.cell, giver: None }); }
+        out.push(end);
+    }
+    Ok(out)
+}
+
+pub fn spend(b: &mut Books, e: &Event) -> R<()> {
+    let into = aims(b, &e.deed.into)?;
+    let known = sum(&e.deed.by).or(sum(&into).map(|v| v + sum(&e.deed.back).unwrap_or(0)));
+    let total = known.ok_or_else(|| "Neither side says how much".to_string())?;
+    let back = ends(b, &e.deed.back, None)?;
+    let returned: u64 = back.iter().map(|end| end.amount).sum();
+    require(returned < total, "More comes back than was paid")?;
+    let from = ends(b, &e.deed.by, Some(total))?;
+    let mut to = costs(b, &into, total - returned)?;
+    to.extend(back);
+    pair(b, from, to)?;
+    lower(b, "memo:committed", total)?;
+    due(b, &e.deed.by)?;
+    due(b, &e.deed.back)
+}
+
+pub fn both(b: &mut Books, by: &[Line], back: &[Line]) -> R<(Vec<End>, Vec<End>)> {
+    let total = sum(by).or(sum(back)).ok_or_else(|| "Neither side says how much".to_string())?;
+    Ok((ends(b, by, Some(total))?, ends(b, back, Some(total))?))
+}
+
+pub fn sum(lines: &[Line]) -> Option<u64> {
+    let mut total = 0u64;
+    if lines.is_empty() { return None; }
+    for line in lines {
+        match line.price { Price::Is(v) => total += v, _ => return None }
+    }
+    Some(total)
+}
+
+pub fn amounts(lines: &[Line], total: Option<u64>) -> R<Vec<u64>> {
+    let takers: Vec<Taker> = lines.iter().map(Taker::line).collect();
+    Ok(fill(&takers, rest(&takers, total, false)?, &open(&takers))?.iter().map(|part| part.amount).collect())
+}
+
+pub fn ends(b: &mut Books, lines: &[Line], total: Option<u64>) -> R<Vec<End>> {
+    let parts = amounts(lines, total)?;
+    let mut out = Vec::new();
+    for (line, amount) in lines.iter().zip(parts) {
+        let basis = if line.price == Price::Silent && line.weight.is_some() { Basis::Allocated } else { b.basis };
+        let end = purse(b, line, amount, basis)?;
+        b.keeps(line.own, &[end.cell])?;
+        out.push(end);
+    }
+    Ok(out)
+}
+
+fn purse(b: &mut Books, line: &Line, amount: u64, basis: Basis) -> R<End> {
+    let account = b.j.text(line.account).to_string();
+    let own = b.fill(line.own);
+    let party = match b.lot(own.lot) { Some(lot) => own.party.or(lot.at.party), None => own.party };
+    let at = if account == "asset:restricted" { escrow(b, own.lot)? } else { Dims { party, ..own } };
+    require(account != "asset:cash" || !at.place.is_none(), "Cash needs a place")?;
+    if account == "equity:unidentified" {
+        require(!line.of.is_none(), "A gap line names in of the event that left the gap")?;
+        let at = Dims { place: own.place, item: line.own.item, lot: line.own.lot, ..NOWHERE };
+        return Ok(End { cell: b.money(&account, at)?, amount, basis, gap: line.of });
+    }
+    require(line.of.is_none(), "Only a gap names another event")?;
+    let cell = b.money(&account, at)?;
+    let agreed = CLAIMS.contains(&b.code(cell)) && basis == Basis::Observed;
+    Ok(End { cell, amount, basis: if agreed { Basis::Agreed } else { basis }, gap: NONE })
+}
+
+pub fn purse_of(b: &mut Books, line: &Line) -> R<u32> { Ok(purse(b, line, 1, Basis::Estimated)?.cell) }
+
+pub fn escrow(b: &Books, lot: Sym) -> R<Dims> {
+    require(!lot.is_none(), "Escrow needs the lot it belongs to")?;
+    let own = b.live(lot)?;
+    require(own.shell < PLANT, "").map_err(|_| format!("{} is an asset and holds no escrow", b.j.text(lot)))?;
+    Ok(Dims { lot, ..own.at })
+}
+
+pub fn pair(b: &mut Books, mut from: Vec<End>, to: Vec<End>) -> R<()> {
+    let mut to = repaid(b, to)?;
+    let left: u128 = from.iter().map(|end| end.amount as u128).sum();
+    let right: u128 = to.iter().map(|end| end.amount as u128).sum();
+    require(left == right, "").map_err(|_| format!("One side comes to {left}, the other to {right}"))?;
+    let (mut i, mut k) = (0, 0);
+    while i < from.len() && k < to.len() {
+        let amount = from[i].amount.min(to[k].amount);
+        pass(b, from[i], to[k], amount)?;
+        from[i].amount -= amount;
+        to[k].amount -= amount;
+        if from[i].amount == 0 { i += 1; }
+        if k < to.len() && to[k].amount == 0 { k += 1; }
+    }
+    Ok(())
+}
+
+fn repaid(b: &mut Books, to: Vec<End>) -> R<Vec<End>> {
+    if to.iter().all(|end| !GIVES.contains(&b.code(end.cell))) { return Ok(to); }
+    let mut out = Vec::new();
+    for end in to {
+        let party = b.j.cells[end.cell as usize].at.party;
+        let owed = if GIVES.contains(&b.code(end.cell)) { b.goes(Want { at: Dims { party, ..NOWHERE }, item: NONE, lot: NONE, right: false, gift: true, units: end.amount })?.owed } else { 0 };
+        if owed > 0 { out.push(End { cell: b.money("liability:borrowed", Dims { party, ..NOWHERE })?, amount: owed, ..end }); }
+        out.push(End { amount: end.amount - owed, ..end });
+    }
+    Ok(out)
+}
+
+fn pass(b: &mut Books, from: End, to: End, amount: u64) -> R<()> {
+    if amount == 0 { return Ok(()); }
+    b.explains([from.gap, to.gap], b.code(to.cell) == "expense:shrinkage")?;
+    let basis = strength(b, from, to);
+    cover(b, from, amount)?;
+    if !from.gap.is_none() && !to.gap.is_none() {
+        let way = b.money("asset:cash", NOWHERE)?;
+        b.step(amount, from.cell, way, basis, from.gap);
+        relieve(b, to, amount)?;
+        b.step(amount, way, to.cell, basis, to.gap);
+        return Ok(());
+    }
+    relieve(b, to, amount)?;
+    b.step(amount, from.cell, to.cell, basis, from.gap.or(to.gap));
+    if GIVERS.contains(&b.code(from.cell)) { b.paid(from.cell, to.cell, amount); }
+    Ok(())
+}
+
+fn strength(b: &Books, from: End, to: End) -> Basis {
+    let paid = [from, to].iter().any(|end| ["asset:cash", "asset:restricted"].contains(&b.code(end.cell)));
+    let handed = b.code(to.cell) == "equity:distributed" && b.j.element(from.cell) == Element::Asset;
+    let basis = from.basis.max(to.basis);
+    if paid && basis == Basis::Agreed { b.basis } else if handed && !paid { basis.max(Basis::Allocated) } else { basis }
+}
+
+pub fn cover(b: &mut Books, from: End, amount: u64) -> R<()> {
+    if !from.gap.is_none() {
+        let open = b.lost(from.gap, from.cell);
+        return require(open >= amount, "").map_err(|_| vague(b, from.gap, open));
+    }
+    b.watched.insert(from.cell);
+    Ok(())
+}
+
+fn relieve(b: &mut Books, to: End, amount: u64) -> R<()> {
+    if !to.gap.is_none() {
+        let open = b.found(to.gap, to.cell);
+        return require(open >= amount, "").map_err(|_| vague(b, to.gap, open));
+    }
+    let bare = b.j.class(to.cell).contra && b.owes(to.cell) < amount;
+    require(!bare, "").map_err(|_| format!("The allowance holds only {}. Impair the claim first", b.owes(to.cell)))?;
+    b.watched.insert(to.cell);
+    Ok(())
+}
+
+pub fn vague(b: &Books, gap: Sym, open: u64) -> String { format!("{} leaves {open} unexplained that way here", b.j.text(gap)) }
+
+pub fn aims(b: &Books, into: &[Line]) -> R<Vec<Line>> {
+    if !into.is_empty() { return Ok(into.to_vec()); }
+    require(!b.at.lot.is_none(), "Say in into what this was for")?;
+    let lot = b.live(b.at.lot)?;
+    require(!SHELLS[lot.shell].cost.is_empty(), "Say in into what this was for")?;
+    Ok(vec![Line { sort: Sort::Lot, account: NONE, word: NONE, to: b.at.lot, price: Price::Silent, weight: None, own: NOWHERE, due: None, evenly: None, of: NONE, onward: None }])
+}
+
+pub fn costs(b: &mut Books, into: &[Line], total: u64) -> R<Vec<End>> {
+    let parts = amounts(into, Some(total))?;
+    let mut out = Vec::new();
+    for (line, amount) in into.iter().zip(parts) {
+        let basis = if into.len() > 1 && line.price == Price::Silent { Basis::Allocated } else { b.basis };
+        out.push(End { cell: aim(b, line, NONE)?.0, amount, basis, gap: NONE });
+    }
+    Ok(out)
+}
+
+pub fn aim(b: &mut Books, line: &Line, item: Sym) -> R<(u32, &'static str, Dims)> {
+    let own = b.fill(line.own);
+    require(line.sort != Sort::Kind, "Only the cost of a lot goes to its own kind")?;
+    if line.sort == Sort::Lot {
+        let cell = feed(b, line.to, line.word)?;
+        b.keeps(line.own, &[cell])?;
+        let lot = b.live(line.to)?;
+        let used = SHELLS[lot.shell].used;
+        let place = if used == "held:job" { lot.at.place } else { own.place };
+        return Ok((cell, used, Dims { place, lot: line.to, ..own }));
+    }
+    if line.sort == Sort::Stock {
+        let pool = stocked(b, line)?;
+        b.keeps(line.own, &[pool.cost, pool.units])?;
+        b.moving = true;
+        return Ok((pool.cost, "out:spent", Dims { lot: line.own.lot, ..own }));
+    }
+    let at = Dims { item: line.own.item.or(item).or(own.item), ..own };
+    let account = b.j.text(line.account).to_string();
+    let head = ledger::chart::code(&account);
+    let said = if head == "expense:shrinkage" { Dims { actor: NONE, ..line.own } } else { line.own };
+    let out = match head {
+        "expense:aid" | "expense:labor" | "equity:distributed" => "out:given",
+        "expense:waste" | "expense:loss" | "expense:shrinkage" => "out:lost",
+        _ => "out:used",
+    };
+    let cell = b.money(&account, at)?;
+    b.keeps(said, &[cell])?;
+    Ok((cell, out, at))
+}
+
+pub fn deal(b: &mut Books, pots: &[u32], into: &[Sink], parts: &[u64], basis: Basis) -> R<Vec<(usize, u32, u64)>> {
+    let mut dealt = Vec::new();
+    for (sink, part) in into.iter().zip(parts) {
+        if *part == 0 { continue; }
+        let held: Vec<u64> = pots.iter().map(|pot| b.has(*pot)).collect();
+        for (at, amount) in split(*part, &held).unwrap_or_default().into_iter().enumerate() {
+            if amount == 0 { continue; }
+            let cell = match sink { Sink::Cell(cell) | Sink::Fare(cell) => *cell, Sink::Kind(own) => kind(b, pots[at], *own)? };
+            b.moving = matches!(sink, Sink::Fare(_));
+            b.step(amount, pots[at], cell, basis, NONE);
+            dealt.push((at, cell, amount));
+        }
+    }
+    b.moving = false;
+    Ok(dealt)
+}
+
+pub fn sink(b: &mut Books, line: &Line, item: Sym) -> R<Sink> {
+    let own = Dims { item: line.own.item.or(item), ..line.own };
+    Ok(match line.sort { Sort::Kind => Sink::Kind(b.fill(own)), Sort::Stock => Sink::Fare(aim(b, line, item)?.0), _ => Sink::Cell(aim(b, line, item)?.0) })
+}
+
+pub fn sinks(b: &mut Books, into: &[Line]) -> R<Vec<Sink>> {
+    let mut out = Vec::new();
+    for line in into { out.push(sink(b, line, NONE)?); }
+    Ok(out)
+}
+
+fn kind(b: &mut Books, pot: u32, at: Dims) -> R<u32> {
+    let own = b.j.text(b.j.cells[pot as usize].account).to_string();
+    let word = own.strip_prefix("asset:wip:").unwrap_or("");
+    require(!word.is_empty(), "").map_err(|_| format!("{} collected cost of no stated kind. Say in into where it goes", b.j.text(b.at.lot)))?;
+    let account = account(Table::Cost, word)?;
+    b.money(&account, at)
+}
+
+fn stocked(b: &mut Books, line: &Line) -> R<Pool> {
+    let item = line.own.item;
+    require(!item.is_none(), "Stock needs an item")?;
+    let named = b.j.text(item).to_string();
+    let unit = b.j.names.intern(&format!("item:{named}"));
+    let blank = b.j.names.intern(&format!("unpriced:{named}"));
+    let pool = b.pool(Hold { place: b.fill(line.own).place, lot: line.own.lot }, item, unit, blank)?;
+    require(b.stock(&pool) > 0, "").map_err(|_| format!("No {named} is left there to carry this cost"))?;
+    Ok(pool)
+}
+
+pub fn feed(b: &mut Books, id: Sym, word: Sym) -> R<u32> {
+    let lot = b.live(id)?;
+    let base = SHELLS[lot.shell].cost;
+    require(!base.is_empty(), "").map_err(|_| format!("{} collects no cost", b.j.text(id)))?;
+    let plain = word.is_none() || lot.shell >= PLANT;
+    let account = if plain { base.to_string() } else { format!("{base}:{}", b.j.text(word)) };
+    if !lot.fed && !lot.found { b.put(id, Lot { fed: true, ..lot.clone() }); }
+    b.money(&account, Dims { lot: id, ..lot.at })
+}
+
+pub fn lower(b: &mut Books, account: &str, amount: u64) -> R<()> {
+    let lot = match b.lot(b.at.lot) { None => return Ok(()), Some(lot) => Dims { lot: b.at.lot, ..lot.at } };
+    let cell = b.money(account, lot)?;
+    let contra = b.money("memo:contra", lot)?;
+    b.note(amount.min(b.has(cell)), cell, contra);
+    Ok(())
+}
+
+pub fn due(b: &mut Books, lines: &[Line]) -> R<()> {
+    for line in lines {
+        if let Some(time) = line.due {
+            let at = b.fill(line.own);
+            require(CLAIMS.contains(&ledger::chart::code(b.j.text(line.account))), "Only a claim or a debt falls due")?;
+            require(!at.lot.is_none(), "A claim with a due time needs a lot")?;
+            let clock = b.j.names.intern("clock");
+            let mark = b.cell(clock, "memo:due", at)?;
+            let contra = b.cell(clock, "memo:contra", at)?;
+            let old = b.has(mark);
+            require([0, time].contains(&old), "").map_err(|_| format!("{} falls due at {old}. Give this part a lot of its own, or change the date with amend", b.j.text(at.lot)))?;
+            b.note(time - old, contra, mark);
+        }
+        if let Some(all) = line.evenly {
+            let (at, account) = (b.fill(line.own), ledger::chart::code(b.j.text(line.account)));
+            require(CLAIMS.contains(&account), "Only a claim or a debt builds up evenly")?;
+            require(!at.lot.is_none(), "What builds up evenly needs a lot")?;
+            let more = evenly(b, at.lot);
+            require(more.is_none(), "").map_err(|_| format!("{} builds up evenly already. Give this part a lot of its own, or change the terms with amend", b.j.text(at.lot)))?;
+            grows(b, at.lot, all)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn grows(b: &mut Books, lot: Sym, all: u64) -> R<()> {
+    let cell = b.money(EVENLY, Dims { lot, ..NOWHERE })?;
+    b.set(cell, 0)?;
+    b.set(cell, all)
+}
+
+fn evenly(b: &Books, lot: Sym) -> Option<u32> { b.cells(lot).into_iter().find(|cell| b.has(*cell) > 0 && b.j.text(b.j.cells[*cell as usize].account) == EVENLY) }
+
+fn dates(b: &Books, lot: Sym) -> Vec<u64> { b.cells(lot).into_iter().filter(|cell| b.code(*cell) == "memo:due").map(|cell| b.has(cell)).filter(|date| *date > 0).collect() }
+
+fn timed(b: &Books) -> R<()> {
+    let about = |cell: u32| ["memo:due", "memo:life"].contains(&b.code(cell));
+    for step in b.steps.iter().filter(|step| about(step.from) || about(step.to)) {
+        let lot = b.j.cells[step.to as usize].at.lot;
+        let Some(cell) = evenly(b, lot) else { continue };
+        let (name, dates) = (b.j.text(lot), dates(b, lot));
+        require(dates.len() < 2, "").map_err(|_| format!("{name} builds up evenly and falls due with two parties. Give each a lot of its own"))?;
+        let end = dates.first().copied().ok_or_else(|| format!("{name} builds up evenly until when? Say it in dueMs"))?;
+        let late = step.to == cell && b.time(b.id).is_some_and(|now| now >= end);
+        require(!late, "").map_err(|_| format!("{name} falls due at {end}. Nothing builds up after that"))?;
+    }
+    Ok(())
+}
+
+pub fn bonds(b: &Books, lot: Sym, party: Sym) -> Vec<u32> {
+    b.cells(lot).into_iter().filter(|c| CLAIMS.contains(&b.code(*c)) && b.balance(*c) != 0 && (party.is_none() || b.j.cells[*c as usize].at.party == party)).collect()
+}
+
+pub fn settled(b: &mut Books) -> R<()> {
+    let mut touched = Vec::new();
+    for step in &b.steps {
+        for cell in [step.from, step.to] {
+            let at = b.j.cells[cell as usize].at;
+            if CLAIMS.contains(&b.code(cell)) && !at.lot.is_none() && !touched.contains(&(at.lot, at.party)) { touched.push((at.lot, at.party)); }
+        }
+    }
+    for (lot, party) in touched {
+        let mine: Vec<u32> = b.cells(lot).into_iter().filter(|c| b.j.cells[*c as usize].at.party == party).collect();
+        if mine.iter().any(|c| CLAIMS.contains(&b.code(*c)) && b.balance(*c) != 0) { continue; }
+        for cell in b.pledges(lot, party) { b.set(cell, 0)?; }
+        if matches!(b.lot(lot), Some(found) if found.open) { continue; }
+        for cell in mine { if b.code(cell) == "memo:due" { b.set(cell, 0)?; } }
+        if let Some(cell) = evenly(b, lot).filter(|_| dates(b, lot).is_empty()) { b.set(cell, 0)?; }
+    }
+    timed(b)
+}

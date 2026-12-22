@@ -1,0 +1,57 @@
+{
+  "feed": "https://feed.example/public/v1/",
+  "tickSeconds": 10,
+  "firstTick": 2530000,
+  "firstTickAt": "2026-11-30T00:00:00Z",
+  "fillsSaved": "2026-12-11T00:20:00Z",
+  "builds": [
+    {"counters": "2026-11-30T04:10:12Z", "built": "2026-11-30T04:13:00Z", "battles": "2026-11-30T04:23:10Z"},
+    {"counters": "2026-12-01T04:10:08Z", "built": "2026-12-01T04:13:00Z", "battles": "2026-12-01T04:23:31Z"},
+    {"counters": "2026-12-02T04:10:15Z", "built": "2026-12-02T04:13:00Z", "battles": "2026-12-02T04:23:05Z"},
+    {"counters": "2026-12-10T04:10:11Z", "built": "2026-12-10T04:13:00Z", "battles": "2026-12-10T04:23:44Z"},
+    {"counters": "2026-12-11T04:10:09Z", "built": "2026-12-11T04:13:00Z", "battles": "2026-12-11T04:23:27Z"},
+    {"counters": "2026-12-12T04:10:14Z", "built": "2026-12-12T04:13:00Z", "battles": "2026-12-12T04:23:18Z"}
+  ],
+  "counters": ["credits_earned", "damage_dealt", "distance_traveled", "exchange_credits_earned", "items_crafted", "jumps_completed", "missions_completed", "ore_mined", "pirates_destroyed", "ships_destroyed", "ships_lost", "systems_explored", "time_played", "times_docked", "trades_completed", "wormholes_traversed"],
+  "pilots": [
+    {"name": "pilot-1", "created": "2026-08-30T08:12:44Z", "empire": "solarian", "colors": ["#C98A2B", "#1B2838"], "opening": [12600, 1210, 202114, 11000, 35, 404, 12, 200, 1, 0, 1, 31, 412340, 240, 18, 0]},
+    {"name": "pilot-2", "created": "2026-08-31T10:02:09Z", "empire": "solarian", "colors": ["#7A8B99", "#1B2838"], "opening": [9500, 0, 48420, 9100, 0, 97, 3, 6200, 0, 0, 0, 9, 340200, 212, 17, 0]},
+    {"name": "pilot-3", "created": "2026-09-04T19:41:30Z", "empire": "nebula", "colors": ["#4D7EA8", "#1B2838"], "opening": [2400, 0, 30115, 2100, 4100, 61, 1, 0, 0, 0, 0, 7, 302180, 95, 12, 0]},
+    {"name": "pilot-4", "created": "2026-09-20T06:15:00Z", "empire": "crimson", "colors": ["#A3333D", "#1B2838"], "opening": [15200, 900, 141230, 12700, 60, 288, 4, 300, 1, 0, 1, 12, 251260, 177, 20, 0]},
+    {"name": "pilot-5", "created": "2026-09-29T14:23:51Z", "empire": "outerrim", "colors": ["#3C8D5A", "#1B2838"], "opening": [11900, 320, 210554, 8000, 0, 411, 14, 0, 0, 0, 1, 48, 288900, 303, 30, 0]},
+    {"name": "pilot-6", "created": "2026-11-18T17:05:02Z", "empire": "voidborn", "colors": ["#6D597A", "#1B2838"], "opening": [300, 0, 9120, 120, 0, 18, 1, 40, 0, 0, 0, 5, 41200, 14, 2, 0]},
+    {"name": "vega", "created": "2026-08-12T00:30:12Z", "empire": "voidborn", "colors": ["#5B4B8A", "#101820"], "opening": [804500, 90210, 911987, 720000, 410, 1820, 31, 15, 12, 7, 5, 204, 903380, 880, 1204, 3]},
+    {"name": "kestrel", "created": "2026-08-15T03:44:27Z", "empire": "outerrim", "colors": ["#8C5E3C", "#101820"], "opening": [104300, 0, 1120991, 60000, 0, 2077, 96, 0, 0, 0, 2, 166, 820060, 722, 61, 0]},
+    {"name": "visitor-1", "created": "2026-11-30T04:09:52Z", "empire": "crimson", "colors": ["#FFFFFF", "#000000"], "opening": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]},
+    {"name": "visitor-2", "created": "2026-12-01T04:09:58Z", "empire": "nebula", "colors": ["#FFFFFF", "#000000"], "opening": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]},
+    {"name": "visitor-3", "created": "2026-12-02T04:10:01Z", "empire": "solarian", "colors": ["#FFFFFF", "#000000"], "opening": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]},
+    {"name": "visitor-4", "created": "2026-12-10T04:09:47Z", "empire": "voidborn", "colors": ["#FFFFFF", "#000000"], "opening": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]},
+    {"name": "visitor-5", "created": "2026-12-11T04:09:55Z", "empire": "outerrim", "colors": ["#FFFFFF", "#000000"], "opening": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]},
+    {"name": "visitor-6", "created": "2026-12-12T04:10:05Z", "empire": "crimson", "colors": ["#FFFFFF", "#000000"], "opening": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]}
+  ],
+  "unlocked": [
+    {"name": "vega", "id": "open_for_business", "at": "2026-08-19T21:07:55.118204417Z"},
+    {"name": "kestrel", "id": "open_for_business", "at": "2026-10-02T16:32:08.730551902Z"}
+  ],
+  "catalog": [
+    {"id": "artisan", "name": "Artisan", "description": "Craft 10,000 items.", "category": "industry", "points": 20, "hidden": false, "counter": "items_crafted", "reach": 10000},
+    {"id": "billionaire", "category": "economy", "points": 75, "hidden": true},
+    {"id": "open_for_business", "name": "Open For Business", "description": "Complete 50 trades.", "category": "commerce", "points": 15, "hidden": false, "counter": "trades_completed", "reach": 50},
+    {"id": "prospector_i", "name": "Prospector I", "description": "Mine 10,000 units of ore.", "category": "industry", "points": 10, "hidden": false, "counter": "ore_mined", "reach": 10000}
+  ],
+  "factions": [
+    {"key": "lantern", "tag": "LANT", "name": "Lantern", "created": "2026-09-01T00:00:00Z", "founder": "pilot-1", "leader": "pilot-1", "description": "Water, plates and a light left on.", "colors": ["#C98A2B", "#1B2838"],
+     "members": [
+       {"name": "pilot-1", "role": "leader", "joined": "2026-09-01T00:00:00.514027331Z"},
+       {"name": "pilot-2", "role": "officer", "joined": "2026-09-02T09:30:11.020449817Z"},
+       {"name": "pilot-3", "role": "member", "joined": "2026-09-05T20:14:46.907731205Z"},
+       {"name": "pilot-4", "role": "member", "joined": "2026-09-21T08:12:03.220915540Z"},
+       {"name": "pilot-5", "role": "member", "joined": "2026-10-01T07:05:39.331906428Z"}
+     ],
+     "stations": [{"name": "Aurora", "place": "system-1"}, {"name": "Borealis", "place": "system-2"}, {"name": "Foundry", "place": "system-3"}, {"name": "Quarry", "place": "system-4"}]},
+    {"key": "vega", "tag": "VEGA", "name": "Vega", "created": "2026-08-14T00:00:00Z", "founder": "vega", "leader": "vega", "colors": ["#5B4B8A", "#101820"],
+     "members": [{"name": "vega", "role": "leader", "joined": "2026-08-14T00:00:00.220518004Z"}],
+     "stations": []}
+  ],
+  "systems": {"system-1": "System 1", "system-2": "System 2", "system-3": "System 3", "system-4": "System 4", "system-5": "System 5"}
+}

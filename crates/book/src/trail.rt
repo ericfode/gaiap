@@ -1,0 +1,74 @@
+use std::collections::BTreeMap;
+use ledger::model::Sym;
+use crate::books::Mark;
+use crate::event::Event;
+
+const MOST: usize = 8;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Cause {
+    event: Sym,
+    sure: bool,
+}
+
+pub struct Trail {
+    left: BTreeMap<Mark, Vec<Cause>>,
+    found: BTreeMap<usize, Vec<Cause>>,
+    shown: BTreeMap<Sym, Vec<Sym>>,
+    told: Vec<Cause>,
+}
+
+impl Trail {
+    pub fn new() -> Trail { Trail { left: BTreeMap::new(), found: BTreeMap::new(), shown: BTreeMap::new(), told: Vec::new() } }
+
+    pub fn tell(&mut self, e: &Event, changed: bool, wrote: Vec<Mark>) {
+        let cause = Cause { event: e.id, sure: e.deed.proven };
+        let receipts = e.evidence.iter().take(if changed { 1 } else { e.evidence.len() }).copied();
+        self.shown.insert(e.id, changed.then_some(e.id).into_iter().chain(receipts).collect());
+        join(&mut self.told, cause);
+        self.leave(wrote, &[cause]);
+    }
+
+    pub fn follow(&mut self, chain: usize, read: Vec<Mark>, wrote: Vec<Mark>) {
+        let causes = self.at(&read);
+        self.leave(wrote, &causes);
+        self.found.insert(chain, causes);
+    }
+
+    pub fn lend(&mut self, chain: usize, event: Sym) {
+        let causes = self.at(&[Mark::Loan(event)]);
+        let found = self.found.entry(chain).or_insert_with(Vec::new);
+        for cause in causes { join(found, cause); }
+    }
+
+    pub fn names(&self, chain: usize) -> Vec<Sym> { self.behind(self.found.get(&chain).cloned().unwrap_or_default()) }
+
+    pub fn beside(&self, cell: u32) -> Vec<Sym> { self.behind(self.at(&[Mark::Cell(cell)])) }
+
+    fn at(&self, marks: &[Mark]) -> Vec<Cause> {
+        let mut out = Vec::new();
+        for cause in marks.iter().filter_map(|mark| self.left.get(mark)).flatten() { join(&mut out, *cause); }
+        out
+    }
+
+    fn leave(&mut self, marks: Vec<Mark>, causes: &[Cause]) {
+        for mark in marks {
+            let left = self.left.entry(mark).or_insert_with(Vec::new);
+            for cause in causes { join(left, *cause); }
+        }
+    }
+
+    fn behind(&self, causes: Vec<Cause>) -> Vec<Sym> {
+        let causes = if causes.is_empty() { &self.told } else { &causes };
+        let (sure, mut out) = (causes.iter().all(|cause| cause.sure), Vec::new());
+        for cause in causes {
+            for name in self.shown.get(&cause.event).into_iter().flatten() { if (sure || *name == cause.event) && !out.contains(name) { out.push(*name); } }
+        }
+        out
+    }
+}
+
+fn join(list: &mut Vec<Cause>, cause: Cause) {
+    let doubt = !cause.sure && list.iter().all(|old| old.sure);
+    if !list.contains(&cause) && (list.len() < MOST || doubt) { list.push(cause); }
+}

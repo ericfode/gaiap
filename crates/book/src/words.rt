@@ -1,0 +1,159 @@
+use ledger::model::require;
+use wire::R;
+
+pub struct Kind {
+    pub name: &'static str,
+    pub takes: &'static [&'static str],
+    pub needs: &'static [&'static str],
+    pub about: bool,
+}
+
+const fn kind(name: &'static str, about: bool, needs: &'static [&'static str], takes: &'static [&'static str]) -> Kind {
+    Kind { name, takes, needs, about }
+}
+
+pub static KINDS: [Kind; 24] = [
+    kind("open", false, &[], &["balances", "goods", "plant", "into"]),
+    kind("begin", true, &["as"], &["goods", "cash", "from", "makes", "recipe", "with", "committed", "promised", "claimed", "exposed", "dueMs", "evenly", "life", "residual"]),
+    kind("amend", true, &[], &["makes", "pledged", "committed", "promised", "claimed", "exposed", "dueMs", "evenly", "life", "residual"]),
+    kind("gap", false, &["how"], &["goods", "cash"]),
+    kind("buy", false, &[], &["goods", "plant", "give", "charges", "by", "back", "to", "total"]),
+    kind("gain", false, &["how"], &["goods", "plant", "to"]),
+    kind("collect", false, &["from", "to"], &[]),
+    kind("move", false, &[], &["goods", "plant", "cash", "from", "to"]),
+    kind("use", false, &["goods"], &["from", "into"]),
+    kind("spend", false, &["by"], &["into", "back"]),
+    kind("wear", true, &["units"], &["into"]),
+    kind("work", false, &[], &["time", "spent", "imputed"]),
+    kind("yield", true, &[], &["how", "goods", "plant", "used", "into", "left", "final", "to"]),
+    kind("close", true, &[], &["to", "cash", "into"]),
+    kind("sell", false, &["by"], &["goods", "plant", "services", "charges", "from", "total"]),
+    kind("earn", false, &["services", "by"], &["charges", "total"]),
+    kind("pay", false, &["from", "to"], &[]),
+    kind("apply", false, &["from", "to"], &[]),
+    kind("lose", false, &["cause"], &["goods", "plant", "cash", "from"]),
+    kind("impair", false, &[], &["goods", "plant", "claims", "cause"]),
+    kind("achieve", false, &["results"], &[]),
+    kind("post", false, &["moves"], &[]),
+    kind("count", false, &[], &["goods", "cash"]),
+    kind("void", false, &[], &[]),
+];
+
+pub struct Shell {
+    pub name: &'static str,
+    pub stores: bool,
+    pub held: &'static str,
+    pub used: &'static str,
+    pub cost: &'static str,
+    pub made: &'static str,
+}
+
+pub static SHELLS: [Shell; 13] = [
+    Shell { name: "job", stores: true, held: "held:reserved", used: "held:job", cost: "asset:wip", made: "made" },
+    Shell { name: "run", stores: true, held: "held:transit", used: "out:used", cost: "asset:wip", made: "mined" },
+    Shell { name: "build", stores: true, held: "held:reserved", used: "out:spent", cost: "asset:plant:building", made: "made" },
+    Shell { name: "parcel", stores: true, held: "held:away", used: "out:used", cost: "asset:wip", made: "landed" },
+    Shell { name: "bid", stores: false, held: "held:reserved", used: "", cost: "", made: "" },
+    Shell { name: "ask", stores: true, held: "held:reserved", used: "", cost: "", made: "" },
+    Shell { name: "reserve", stores: true, held: "held:reserved", used: "", cost: "", made: "" },
+    Shell { name: "contract", stores: false, held: "held:reserved", used: "", cost: "", made: "" },
+    Shell { name: "claim", stores: false, held: "held:reserved", used: "", cost: "", made: "" },
+    Shell { name: "custody", stores: true, held: "held:custody", used: "", cost: "", made: "" },
+    Shell { name: "plant", stores: false, held: "held:service", used: "out:spent", cost: "asset:plant", made: "salvaged" },
+    Shell { name: "right", stores: false, held: "", used: "", cost: "asset:right", made: "" },
+    Shell { name: "prepaid", stores: false, held: "", used: "", cost: "asset:advance", made: "" },
+];
+
+pub const JOB: usize = 0;
+pub const RUN: usize = 1;
+pub const BUILD: usize = 2;
+pub const PARCEL: usize = 3;
+pub const RESERVE: usize = 6;
+pub const CONTRACT: usize = 7;
+pub const CUSTODY: usize = 9;
+pub const PLANT: usize = 10;
+pub const RIGHT: usize = 11;
+pub const ASIDE: &str = "held:reserved";
+pub const BUSY: &str = "memo:open:busy";
+pub const PRODUCT: &str = "memo:open:product";
+pub const PLEDGE: &str = ":pledge:";
+pub const LEFT: &str = "memo:life";
+pub const REST: &str = "memo:life:end";
+pub const EVENLY: &str = "memo:life:evenly";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Table {
+    Money,
+    Cost,
+    Income,
+}
+
+const MONEY: [(&str, &str); 22] = [
+    ("cash", "asset:cash"), ("escrow", "asset:restricted"), ("receivable", "asset:receivable"),
+    ("allowance", "asset:allowance"), ("advance", "asset:advance"), ("lent", "asset:lent"), ("right", "asset:right"),
+    ("payable", "liability:payable"), ("deposit", "liability:deposit"), ("unearned", "liability:unearned"),
+    ("tax", "liability:tax"), ("borrowed", "liability:borrowed"), ("interest", "liability:interest"),
+    ("declared", "liability:declared"), ("provision", "liability:provision"), ("contributed", "equity:contributed"),
+    ("distributed", "equity:distributed"), ("support", "revenue:support"), ("grant", "revenue:grant"),
+    ("recovery", "revenue:recovery"), ("gain", "revenue:gain"), ("gap", "equity:unidentified"),
+];
+
+const COST: [(&str, &str); 21] = [
+    ("goods", "expense:goods"), ("fuel", "expense:fuel"), ("supplies", "expense:supplies"), ("upkeep", "expense:upkeep"),
+    ("labor", "expense:labor"), ("fee", "expense:fee"), ("freight", "expense:freight"), ("premium", "expense:premium"),
+    ("wear", "expense:wear"), ("idle", "expense:idle"), ("waste", "expense:waste"), ("loss", "expense:loss"),
+    ("shrinkage", "expense:shrinkage"), ("disposal", "expense:impairment:disposal"), ("credit", "expense:credit"),
+    ("interest", "expense:interest"), ("tax", "expense:tax"), ("penalty", "expense:penalty"), ("aid", "expense:aid"),
+    ("other", "expense:other"), ("distributed", "equity:distributed"),
+];
+
+const INCOME: [(&str, &str); 5] = [
+    ("interest", "revenue:interest"), ("support", "revenue:support"), ("grant", "revenue:grant"), ("unearned", "liability:unearned"),
+    ("deposit", "liability:deposit"),
+];
+
+pub const GAINS: [&str; 6] = ["mined", "salvaged", "looted", "given", "contributed", "recovered"];
+pub const LANDS: [&str; 3] = ["fee", "tax", "freight"];
+pub const YIELDS: [&str; 6] = ["made", "mined", "salvaged", "looted", "given", "landed"];
+pub const TIMED: [&str; 8] = ["open", "begin", "amend", "gap", "wear", "yield", "close", "count"];
+pub const LOOKS: [&str; 3] = ["gap", "impair", "count"];
+pub const SHRUNK: &str = "shrinkage";
+pub const ACTIVITIES: [&str; 5] = ["work", "travel", "wait", "idle", "offline"];
+
+pub fn find(name: &str) -> R<usize> {
+    for i in 0..KINDS.len() {
+        if KINDS[i].name == name { return Ok(i); }
+    }
+    Err(format!("Unknown kind of event {name}"))
+}
+
+pub fn shell(name: &str) -> R<usize> {
+    for i in 0..SHELLS.len() {
+        if SHELLS[i].name == name { return Ok(i); }
+    }
+    Err(format!("Nothing can begin as {name}"))
+}
+
+pub fn account(table: Table, word: &str) -> R<String> {
+    let (head, tail) = match word.split_once(':') { Some((a, b)) => (a, Some(b)), None => (word, None) };
+    let base = match table {
+        Table::Money => named(&MONEY, head),
+        Table::Income => named(&INCOME, head),
+        Table::Cost => named(&COST, head),
+    };
+    let base = match base {
+        Some(found) => found,
+        None => {
+            require(table == Table::Income, "").map_err(|_| format!("Unknown word {word}"))?;
+            return Ok(format!("revenue:service:{word}"));
+        }
+    };
+    Ok(match tail { Some(rest) => format!("{base}:{rest}"), None => base })
+}
+
+fn named(table: &[(&str, &str)], word: &str) -> Option<String> {
+    for (name, account) in table {
+        if *name == word { return Some(account.to_string()); }
+    }
+    None
+}

@@ -1,0 +1,312 @@
+use std::collections::BTreeMap;
+use ledger::model::{Basis, Dims, Journal, NONE, NOWHERE, Sym, require, valid};
+use ledger::read::{before, clock, name, natural, optional};
+use wire::{J, R, parse};
+use crate::shape::{Desk, Goods, Hold, Life, Line, Plant, Raw, Scope, amount};
+use crate::words::{ACTIVITIES, KINDS, Kind, LOOKS, SHRUNK, Table, find};
+
+pub struct Event {
+    pub told: bool,
+    pub id: Sym,
+    pub root: Sym,
+    pub kind: usize,
+    pub effective: Option<u64>,
+    pub observed: Option<u64>,
+    pub admitted: u64,
+    pub revision: u64,
+    pub corrects: Sym,
+    pub evidence: Vec<Sym>,
+    pub at: Dims,
+    pub deed: Deed,
+}
+
+pub struct Deed {
+    pub word: Sym,
+    pub doubt: bool,
+    pub basis: Option<Basis>,
+    pub proven: bool,
+    pub given_up: bool,
+    pub goods: Vec<Goods>,
+    pub used: Vec<Goods>,
+    pub makes: Vec<Goods>,
+    pub plant: Vec<Plant>,
+    pub traded: Vec<Plant>,
+    pub services: Vec<Line>,
+    pub charges: Vec<Line>,
+    pub balances: Vec<Line>,
+    pub claims: Vec<Line>,
+    pub by: Vec<Line>,
+    pub back: Vec<Line>,
+    pub into: Vec<Line>,
+    pub cash: Vec<Line>,
+    pub with: Sym,
+    pub recipe: Sym,
+    pub pledged: Option<Vec<Sym>>,
+    pub from: Option<Hold>,
+    pub to: Option<Hold>,
+    pub total: Option<u64>,
+    pub left: Option<u64>,
+    pub units: Option<u64>,
+    pub last: bool,
+    pub terms: Terms,
+    pub raws: Vec<Raw>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Terms {
+    pub committed: Option<u64>,
+    pub promised: Option<u64>,
+    pub claimed: Option<u64>,
+    pub exposed: Option<u64>,
+    pub due: Option<u64>,
+    pub evenly: Option<u64>,
+    pub life: Option<Option<Life>>,
+    pub residual: Option<u64>,
+}
+
+pub struct Header {
+    pub entity: String,
+    pub source: String,
+    pub epoch: String,
+}
+
+pub fn header(text: &str) -> R<Header> {
+    let first = text.lines().next().ok_or_else(|| "No events".to_string())?;
+    let row = parse(first).map_err(|e| format!("Line 1: {e}"))?;
+    let take = |key: &str| name(&row, key).map(|v| v.to_string()).map_err(|e| format!("Line 1: {e}"));
+    Ok(Header { entity: take("entity")?, source: take("source")?, epoch: take("epoch")? })
+}
+
+pub fn events(text: &str, j: &mut Journal, scope: &Scope) -> R<Vec<Event>> {
+    let mut out: Vec<Event> = Vec::new();
+    let mut lines: Vec<&str> = Vec::new();
+    let mut seen: BTreeMap<Sym, usize> = BTreeMap::new();
+    for (at, line) in text.lines().enumerate() {
+        let row = parse(line).map_err(|e| format!("Line {}: {e}", at + 1))?;
+        let id = name(&row, "id").map_err(|e| format!("Line {}: {e}", at + 1))?.to_string();
+        let sym = j.names.intern(&id);
+        if let Some(first) = seen.get(&sym) {
+            let same = parse(lines[*first])?.same(&row);
+            require(same, "").map_err(|_| format!("Line {}: {id}: the same identity tells two stories", at + 1))?;
+            continue;
+        }
+        out.push(event(j, scope, sym, &row).map_err(|e| format!("Line {}: {id}: {e}", at + 1))?);
+        seen.insert(sym, lines.len());
+        lines.push(line);
+    }
+    linked(&out, &seen, j)?;
+    let roots = roots(&out, &seen);
+    for e in &mut out {
+        e.root = roots.get(&e.id).copied().unwrap_or(e.id);
+        let d = &mut e.deed;
+        for of in d.goods.iter_mut().chain(&mut d.used).chain(d.plant.iter_mut().map(|p| &mut p.goods)).map(|g| &mut g.of) { *of = roots.get(of).copied().unwrap_or(*of); }
+        for of in d.by.iter_mut().chain(&mut d.back).map(|l| &mut l.of) { *of = roots.get(of).copied().unwrap_or(*of); }
+        for of in d.raws.iter_mut().map(|r| &mut r.of) { *of = roots.get(of).copied().unwrap_or(*of); }
+    }
+    Ok(out)
+}
+
+fn roots(events: &[Event], seen: &BTreeMap<Sym, usize>) -> BTreeMap<Sym, Sym> {
+    let mut out = BTreeMap::new();
+    for e in events {
+        let mut first = e;
+        while let Some(at) = seen.get(&first.corrects) { first = &events[*at]; }
+        out.insert(e.id, first.id);
+    }
+    out
+}
+
+fn event(j: &mut Journal, scope: &Scope, id: Sym, row: &J) -> R<Event> {
+    row.only(&["format", "entity", "source", "epoch", "id", "kind", "effectiveMs", "observedMs", "admittedMs", "revision",
+        "corrects", "evidence", "at", "data"])?;
+    require(row.at("format")?.text()? == "gaiap-event/1", "Unknown event version")?;
+    require(name(row, "entity")? == j.entity && name(row, "source")? == j.source && name(row, "epoch")? == j.epoch, "Mixed scope")?;
+    require(!generated(j.text(id)), "An identity cannot end like a generated correction")?;
+    let effective = clock(row, "effectiveMs")?;
+    let observed = clock(row, "observedMs")?;
+    let admitted = natural(row.at("admittedMs")?)?;
+    require(before(effective, observed) && before(observed, Some(admitted)) && before(effective, Some(admitted)), "Impossible clocks")?;
+    let revision = row.at("revision")?.nat()?;
+    let corrects = optional(j, row, "corrects")?;
+    require(revision > 0 && (revision == 1) == corrects.is_none(), "Invalid revision link")?;
+    let evidence = evidence(j, row.at("evidence")?)?;
+    let kind = find(row.at("kind")?.text()?)?;
+    let mut desk = Desk { j, scope, at: NOWHERE, looks: LOOKS.contains(&KINDS[kind].name) || given_up(row.at("data")?) };
+    if let Some(v) = row.get("at") {
+        v.only(&["place", "item", "lot", "purpose", "actor", "party"])?;
+        desk.at = desk.dims(v)?;
+    }
+    let at = desk.at;
+    let deed = deed(&mut desk, &KINDS[kind], !evidence.is_empty(), row.at("data")?)?;
+    Ok(Event { told: false, id, root: id, kind, effective, observed, admitted, revision, corrects, evidence, at, deed })
+}
+
+fn given_up(data: &J) -> bool {
+    let lost = |row: &J, key: &str| row.get(key).is_some_and(|word| word.text().is_ok_and(|text| text == SHRUNK));
+    let into = data.get("into").and_then(|rows| rows.list().ok()).unwrap_or(&[]);
+    lost(data, "cause") || !into.is_empty() && into.iter().all(|row| lost(row, "as"))
+}
+
+fn evidence(j: &mut Journal, list: &J) -> R<Vec<Sym>> {
+    let mut out = Vec::new();
+    for item in list.list()? {
+        require(valid(item.text()?), "Invalid public identifier")?;
+        let sym = j.names.intern(item.text()?);
+        require(!out.contains(&sym), "Repeated evidence reference")?;
+        out.push(sym);
+    }
+    Ok(out)
+}
+
+fn generated(id: &str) -> bool {
+    match id.rsplit_once("/r") {
+        None => false,
+        Some((_, tail)) => !tail.is_empty() && tail.bytes().all(|c| c.is_ascii_digit()),
+    }
+}
+
+fn linked(events: &[Event], seen: &BTreeMap<Sym, usize>, j: &Journal) -> R<()> {
+    let mut revised: BTreeMap<Sym, Sym> = BTreeMap::new();
+    for e in events {
+        let fail = |text: &str| format!("{}: {text}", j.text(e.id));
+        if e.corrects.is_none() {
+            require(KINDS[e.kind].name != "void", "").map_err(|_| fail("A void takes back an earlier event and names it in corrects"))?;
+            continue;
+        }
+        let at = seen.get(&e.corrects).ok_or_else(|| fail("The corrected event is missing"))?;
+        let old = &events[*at];
+        require(old.revision + 1 == e.revision && old.admitted <= e.admitted, "").map_err(|_| fail("Correction out of order"))?;
+        require(KINDS[old.kind].name != "void", "").map_err(|_| fail("A void is final"))?;
+        require(old.effective == e.effective, "")
+            .map_err(|_| fail("A correction keeps the time of its event. Void it and write a new one"))?;
+        require(old.kind == e.kind || KINDS[e.kind].name == "void", "")
+            .map_err(|_| fail("A correction keeps the kind of its event. Void it and write a new one"))?;
+        require(revised.insert(e.corrects, e.id).is_none(), "").map_err(|_| fail("Two corrections of one event"))?;
+    }
+    Ok(())
+}
+
+fn deed(desk: &mut Desk, kind: &Kind, shown: bool, data: &J) -> R<Deed> {
+    let mut keys = vec!["note", "basis"];
+    for key in kind.needs { keys.push(*key); }
+    for key in kind.takes { keys.push(*key); }
+    data.only(&keys)?;
+    for key in kind.needs { data.at(key)?; }
+    if let Some(v) = data.get("note") { v.text()?; }
+    require(!kind.about || !desk.at.lot.is_none(), "").map_err(|_| format!("A {} event names its lot in at", kind.name))?;
+    let settles = ["pay", "collect", "apply"].contains(&kind.name);
+    let whole = |v: &J| v.get("units").is_none();
+    let sure = match data.get("basis") { None => None, Some(v) => Some(v.text()?) };
+    let basis = match sure { None | Some("uncertain") => None, Some(text) => Some(Basis::named(text)?) };
+    let proven = shown && basis != Some(Basis::Asserted);
+    let mut d = Deed {
+        word: word(desk, data)?,
+        doubt: sure == Some("uncertain"),
+        basis,
+        proven,
+        given_up: given_up(data),
+        goods: list(desk, data, "goods", |d, v| d.goods(v))?,
+        used: some(desk, data, if kind.name == "buy" { "give" } else { "used" }, |v| kind.name != "buy" || !whole(v), |d, v| d.goods(v))?,
+        makes: list(desk, data, "makes", |d, v| v.only(&["item", "units"]).and_then(|_| d.goods(v)))?,
+        plant: list(desk, data, "plant", |d, v| d.plant(v))?,
+        traded: some(desk, data, "give", |v| whole(v), |d, v| d.plant(v))?,
+        services: list(desk, data, "services", |d, v| d.line(v, Table::Income))?,
+        charges: list(desk, data, "charges", |d, v| d.line(v, Table::Cost))?,
+        balances: list(desk, data, "balances", |d, v| d.line(v, Table::Money))?,
+        claims: list(desk, data, "claims", |d, v| d.line(v, Table::Money))?,
+        by: list(desk, data, if settles { "from" } else { "by" }, |d, v| d.line(v, Table::Money))?,
+        back: list(desk, data, if settles { "to" } else { "back" }, |d, v| d.line(v, Table::Money))?,
+        into: list(desk, data, "into", |d, v| d.line(v, Table::Cost))?,
+        cash: list(desk, data, "cash", |d, v| d.cash(v, kind.name))?,
+        with: if data.get("with").is_none() { NONE } else { desk.word(data, "with")? },
+        recipe: if data.get("recipe").is_none() { NONE } else { desk.word(data, "recipe")? },
+        pledged: pledged(desk, data)?,
+        from: if settles { None } else { hold(desk, data, "from")? },
+        to: if settles { None } else { hold(desk, data, "to")? },
+        total: amount(data, "total")?,
+        left: amount(data, "left")?,
+        units: amount(data, "units")?,
+        last: match data.get("final") { None => false, Some(v) => v.flag()? },
+        terms: terms(desk, data)?,
+        raws: Vec::new(),
+    };
+    require(d.basis != Some(Basis::Unexplained), "Only the books can call something unexplained")?;
+    d.raws = raws(desk, data, proven)?;
+    let known = |basis: &Option<Basis>| [Some(Basis::Observed), Some(Basis::Agreed)].contains(basis);
+    require(shown || !known(&d.basis) && !d.raws.iter().any(|raw| known(&raw.basis)), "Without a record this is only asserted")?;
+    Ok(d)
+}
+
+fn list<T>(desk: &mut Desk, data: &J, key: &str, read: impl Fn(&mut Desk, &J) -> R<T>) -> R<Vec<T>> {
+    some(desk, data, key, |_| true, read)
+}
+
+fn some<T>(desk: &mut Desk, data: &J, key: &str, wanted: impl Fn(&J) -> bool, read: impl Fn(&mut Desk, &J) -> R<T>) -> R<Vec<T>> {
+    let mut out = Vec::new();
+    if let Some(rows) = data.get(key) {
+        let rows = rows.list().map_err(|e| format!("{key}: {e}"))?;
+        require(!rows.is_empty(), "").map_err(|_| format!("{key}: an empty list says nothing"))?;
+        for row in rows {
+            if wanted(row) { out.push(read(desk, row).map_err(|e| format!("{key}: {e}"))?); }
+        }
+    }
+    Ok(out)
+}
+
+fn hold(desk: &mut Desk, data: &J, key: &str) -> R<Option<Hold>> {
+    match data.get(key) { None => Ok(None), Some(v) => Ok(Some(desk.hold(v).map_err(|e| format!("{key}: {e}"))?)) }
+}
+
+fn word(desk: &mut Desk, data: &J) -> R<Sym> {
+    for key in ["as", "how", "cause"] {
+        if data.get(key).is_some() { return desk.word(data, key); }
+    }
+    Ok(NONE)
+}
+
+fn pledged(desk: &mut Desk, data: &J) -> R<Option<Vec<Sym>>> {
+    let Some(rows) = data.get("pledged") else { return Ok(None) };
+    let mut out = Vec::new();
+    for row in rows.list().map_err(|e| format!("pledged: {e}"))? {
+        let text = row.text()?;
+        require(valid(text), "Invalid public identifier")?;
+        let thing = desk.j.names.intern(text);
+        require(!out.contains(&thing), "").map_err(|_| format!("pledged: {text} is named twice"))?;
+        out.push(thing);
+    }
+    Ok(Some(out))
+}
+
+fn terms(desk: &mut Desk, data: &J) -> R<Terms> {
+    let life = match data.get("life") { None => None, Some(v) => Some(desk.life(v)?) };
+    Ok(Terms {
+        committed: amount(data, "committed")?, promised: amount(data, "promised")?, claimed: amount(data, "claimed")?,
+        exposed: amount(data, "exposed")?, due: amount(data, "dueMs")?, evenly: amount(data, "evenly")?, life, residual: amount(data, "residual")?,
+    })
+}
+
+fn raws(desk: &mut Desk, data: &J, proven: bool) -> R<Vec<Raw>> {
+    let mut out = list(desk, data, "time", |d, v| {
+        let activity = name(v, "as")?.to_string();
+        require(ACTIVITIES.contains(&activity.as_str()), "Unknown activity of a pilot")?;
+        measured(v, "as")?;
+        d.measure(v, "ms", "time:available", &format!("time:{activity}"))
+    })?;
+    out.extend(list(desk, data, "spent", |d, v| {
+        measured(v, "unit")?;
+        d.measure(v, name(v, "unit")?, "operator:budget", "operator:spent")
+    })?);
+    out.extend(list(desk, data, "imputed", |d, v| {
+        measured(v, "unit")?;
+        d.measure(v, name(v, "unit")?, "operator:budget", "operator:imputed")
+    })?);
+    out.extend(list(desk, data, "results", |d, v| {
+        measured(v, "metric")?;
+        let unit = format!("metric:{}", name(v, "metric")?);
+        d.measure(v, &unit, "outcome:measured", if proven { "outcome:achieved" } else { "outcome:claimed" })
+    })?);
+    out.extend(list(desk, data, "moves", |d, v| d.raw(v))?);
+    Ok(out)
+}
+
+fn measured(row: &J, key: &str) -> R<()> { row.only(&[key, "amount", "place", "item", "lot", "purpose", "actor", "party"]) }

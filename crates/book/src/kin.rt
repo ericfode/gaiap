@@ -1,0 +1,110 @@
+use std::collections::BTreeSet;
+use ledger::model::{Dims, Journal, NONE, NOWHERE, Sym};
+use crate::event::Event;
+use crate::money::GIVES;
+use crate::shape::{Hold, Plant};
+use crate::words::{BUILD, JOB, KINDS, PLANT, RUN, shell};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kin {
+    pub shell: usize,
+    pub at: Dims,
+    came: bool,
+    begins: BTreeSet<u64>,
+    ends: BTreeSet<u64>,
+}
+
+impl Kin {
+    pub fn unseen(&self, known: bool, leaves: bool, now: Option<u64>) -> bool {
+        let Some(now) = now else { return true };
+        let before = if known { self.came || leaves } else { self.begins.range(..now).next().is_none() };
+        let later = self.begins.range(if known { now.saturating_add(1) } else { now }..).next();
+        before && later.is_none_or(|next| self.ends.range(now..*next).next().is_some())
+    }
+
+    pub fn alike(&self, other: &Kin) -> bool { (self.shell, self.at) == (other.shell, other.at) }
+
+    pub fn settled(&self, j: &Journal, e: &Event, lot: Sym) -> bool {
+        let mut named = rows(e).filter(|p| p.lot == lot).map(|p| p.goods.own.item).chain([e.at.item].into_iter().filter(|_| e.at.lot == lot));
+        self.shell == PLANT && !self.at.item.is_none() && named.all(|item| [NONE, self.at.item].contains(&item)) && !leaves(j, e, lot) && !begun(e).contains(&lot)
+    }
+}
+
+pub fn kin(j: &Journal, lot: Sym, events: &[&Event]) -> Option<Kin> {
+    let mut found = Kin { shell: PLANT, at: NOWHERE, came: false, begins: BTreeSet::new(), ends: BTreeSet::new() };
+    let (mut item, mut first, mut begun, mut thing, mut given, mut works) = (NONE, true, None, false, false, BTreeSet::new());
+    for e in events.iter().filter(|e| !e.deed.doubt) {
+        let (kind, d, own) = (KINDS[e.kind].name, &e.deed, KINDS[e.kind].about && e.at.lot == lot);
+        let (begins, leaves) = (if kind == "begin" { own } else { fresh(kind) && d.plant.iter().any(|p| p.lot == lot) }, leaves(j, e, lot));
+        match e.effective {
+            Some(time) => { if begins { found.begins.insert(time); } if leaves { found.ends.insert(time); } }
+            None => found.came |= begins,
+        }
+        for p in rows(e).filter(|p| p.lot == lot) {
+            thing |= kind != "impair";
+            item = item.or(p.goods.own.item);
+        }
+        thing |= d.with == lot;
+        if !own { continue; }
+        item = item.or(e.at.item);
+        if first { found.at = Dims { place: e.at.place, purpose: e.at.purpose, ..NOWHERE }; }
+        first = false;
+        thing |= kind == "wear" || kind == "amend" && (d.terms.life.is_some() || d.terms.residual.is_some());
+        given |= leaves;
+        if kind == "begin" {
+            begun = shell(j.text(d.word)).ok();
+            if begun == Some(PLANT) { item = d.goods.first().map(|g| g.item).unwrap_or(NONE); }
+        }
+        if kind == "yield" { works.insert(work(j, e)); }
+    }
+    let work = || [RUN, BUILD, JOB].into_iter().find(|shell| works.contains(shell)).or(given.then_some(PLANT));
+    let at = |shell| match shell {
+        PLANT if begun.is_none() => Dims { item, ..NOWHERE },
+        RUN if begun.is_none() => Dims { item, purpose: found.at.purpose, ..NOWHERE },
+        _ => Dims { item, ..found.at },
+    };
+    let shell = begun.or(if thing { Some(PLANT) } else { work() })?;
+    Some(Kin { shell, at: at(shell), ..found })
+}
+
+pub fn told(e: &Event) -> Vec<Sym> {
+    let own = if KINDS[e.kind].about { e.at.lot } else { NONE };
+    rows(e).map(|p| p.lot).chain([own, e.deed.with]).filter(|lot| !lot.is_none()).collect()
+}
+
+pub fn used(j: &Journal, e: &Event) -> Vec<(Sym, Sym)> {
+    let (kind, d) = (KINDS[e.kind].name, &e.deed);
+    if ["open", "gap", "post", "void"].contains(&kind) { return Vec::new(); }
+    let there = |units: u64| kind != "count" || units > 0;
+    let whole = ["use", "spend"].contains(&kind) && d.into.is_empty();
+    let own = if kind != "begin" && (KINDS[e.kind].about || whole) { e.at.lot } else { NONE };
+    let start = d.from.map(|hold| hold.place).unwrap_or(NONE);
+    let rows = d.plant.iter().filter(|_| !fresh(kind)).chain(&d.traded).map(|p| (p.lot, p.goods.own.place.or(start)));
+    let holds = d.goods.iter().chain(&d.used).filter(|g| g.of.is_none() && there(g.units.unwrap_or(0))).filter_map(|g| g.hold).chain(d.from).chain(d.to);
+    let tills = d.cash.iter().filter(|line| there(line.price.known())).map(|line| Hold { place: line.own.place, lot: line.own.lot }).chain(d.cash.iter().filter_map(|line| line.onward));
+    let escrow = d.by.iter().chain(&d.back).filter(|line| j.text(line.account) == "asset:restricted").map(|line| line.own.lot.or(e.at.lot));
+    let bare = [own, d.with].into_iter().chain(d.pledged.iter().flatten().copied()).chain(d.into.iter().map(|line| line.to)).chain(escrow);
+    let named = rows.chain(holds.chain(tills).map(|hold| (hold.lot, hold.place))).chain(bare.map(|lot| (lot, NONE)));
+    named.filter(|(lot, _)| !lot.is_none()).map(|(lot, place)| (lot, place.or(e.at.place))).collect()
+}
+
+pub fn leaves(j: &Journal, e: &Event, lot: Sym) -> bool {
+    let (kind, d) = (KINDS[e.kind].name, &e.deed);
+    let given = kind == "close" && e.at.lot == lot && d.into.iter().any(|line| GIVES.contains(&j.text(line.account)));
+    given || d.traded.iter().chain(d.plant.iter().filter(|_| ["sell", "lose"].contains(&kind))).any(|p| p.lot == lot)
+}
+
+pub fn begun(e: &Event) -> Vec<Sym> {
+    let own = if KINDS[e.kind].name == "begin" { e.at.lot } else { NONE };
+    e.deed.plant.iter().filter(|_| fresh(KINDS[e.kind].name)).map(|p| p.lot).chain([own]).collect()
+}
+
+pub fn fresh(kind: &str) -> bool { ["open", "buy", "gain", "yield"].contains(&kind) }
+
+fn rows(e: &Event) -> impl Iterator<Item = &Plant> { e.deed.plant.iter().chain(&e.deed.traded) }
+
+fn work(j: &Journal, e: &Event) -> usize {
+    let d = &e.deed;
+    let brings = d.goods.iter().map(|g| g.how).chain([d.word]).any(|how| !how.is_none() && j.text(how) != "made");
+    if brings { RUN } else if d.plant.is_empty() { JOB } else { BUILD }
+}

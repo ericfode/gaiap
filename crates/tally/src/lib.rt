@@ -14,7 +14,7 @@ pub fn split(total: u64, weights: &[u64]) -> Option<Vec<u64>> {
     let mut given = 0u128;
     for w in weights {
         seen += *w as u128;
-        let upto = total as u128 * seen / all;
+        let upto = (total as u128 * seen + all / 2) / all;
         parts.push((upto - given) as u64);
         given = upto;
     }
