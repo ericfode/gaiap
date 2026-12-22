@@ -1177,6 +1177,16 @@ class Receipts(Books):
         found = next(entry["effectiveMs"] for entry in journal if entry["kind"] == "gap")
         self.assertEqual(lots, [(found, "tax:pilot-1")])
 
+    def test_an_answer_explains_what_its_own_pilot_lost(self):
+        world, asked = World(["pilot-1", "pilot-2"], 50_000), {}
+        for pilot in world.pilots:
+            asked[pilot] = world.ask("spacemolt/repair")
+        for pilot in world.pilots:
+            world.unclear(pilot, asked[pilot], ("equity:unattributed", f"asset:pilot_wallet:{pilot}", "cr", 1200, "audit_adjustment"))
+        world.answer("pilot-2", asked["pilot-2"], COST, "expense:hull_repair", "expense", 1200)
+        journal, _ = self.closed(world)
+        self.assertEqual(unexplained(journal), {"postgres:3/missing": 1200})
+
     def test_a_second_answer_gives_the_reason_that_the_first_one_did_not(self):
         world, ends = World(["pilot-1"], 50_000), ("equity:unattributed", PAID, "cr", 1200, "audit_adjustment")
         world.fact("pilot-1", "observed", {}, [ends])
@@ -1343,6 +1353,17 @@ class Rules(Small):
         self.ends(world)
         begun = [move["amount"] for entry in self.journal for move in entry["moves"] if move["unit"] == "item:water" and move["to"]["account"] == "held:custody"]
         self.assertEqual((begun, sum(self.held("hold:").values())), (["5"], 15))
+
+    def test_freight_that_is_not_all_there_is_said_and_never_taken_from_our_goods(self):
+        for seen, ours, noted in (7, 2, {}), (3, 0, {"goods of others were not seen where they should be": 1}):
+            world = World(["pilot-1"], 5000)
+            self.bought(world, "water", 2, 100)
+            world.fact("pilot-1", "command", world.command("spacemolt_shipping", "accept", shipment_id="shipment-1"), [(WATER, "stock:carried_freight:water", "item:water", 5, "internal_transfer")])
+            world.held["item:water", "hold:pilot-1"] = seen
+            world.fact("pilot-1", "observed", {}, [])
+            self.ends(world)
+            counted = [one["units"] for event in read_lines(self.folder / "events.ndjson") if event["id"] == "postgres:4/count" for one in event["data"]["goods"] if one["item"] == "water"]
+            self.assertEqual((counted, self.noted()), ([str(ours)], noted))
 
     def test_cargo_that_a_switch_of_ships_unloads_lies_in_the_locker(self):
         world = World(["pilot-1"])
@@ -2107,6 +2128,15 @@ class Jobs(Small):
             self.assertEqual((self.ends(world), self.closed()), ({**sums, "equity:opening": -5000}, ["job:job-1"]))
             self.assertEqual((unexplained(self.journal), self.early()), (found, {}))
 
+    def test_only_a_cancellation_that_worked_ends_a_job(self):
+        for action, outcome, opened in ("job_cancel", "ok", []), ("job_cancel", "rejected", ["job-1"]), ("job_retarget", "ok", ["job-1"]):
+            world = self.yard()
+            self.add(world, "job-1", self.paid(1000) + self.used())
+            asked = self.order(world, action, {"job_id": "job-1"}, job_id="job-1")
+            world.fact("pilot-1", "command", {**asked, "outcome": outcome}, [])
+            self.ends(world)
+            self.assertEqual(sorted(self.open()), opened)
+
     def test_goods_that_a_cancelled_job_never_held_are_found(self):
         world = self.yard()
         self.add(world, "job-1", self.paid(1000) + self.used())
@@ -2417,7 +2447,7 @@ class Fills(Books):
 
     def trades(self, world):
         self.journal, self.left_out = self.booked(world.tables())
-        return sorted((event["kind"], event["at"].get("party") or "", sorted((one["item"], one["units"]) for one in event["data"]["goods"]), sum(int(one["amount"]) for one in event["data"]["by"]))
+        return sorted((event["kind"], event["at"].get("party") or "", sorted((one["item"], one["units"]) for one in event["data"]["goods"]), sum(int(one["amount"]) for one in event["data"].get("by", [])))
                       for event in self.events("buy", "sell"))
 
     def notes(self):
@@ -2454,6 +2484,20 @@ class Fills(Books):
             (ORE, "revenue:purchase_volume:ore", "item:ore", 2, "cash_realized"), ("expense:cogs_volume:water", WATER, "item:water", 1, "cash_realized")])
         self.assertEqual(self.trades(world), [("buy", "kestrel", [("ore", "2")], 1000), ("sell", "vega", [("water", "1")], 1400)])
         self.assertEqual((classes(self.journal), self.notes()), ({"asset:cash": 10_400, "asset:stock": 1000, "equity:opening": -10_000, "revenue:goods": -1400}, {}))
+
+    def test_the_tax_of_a_purchase_is_not_shared_with_a_sale_beside_it(self):
+        for order, foundry, kestrel in ((0, 1, 2), 631, 1050), ((2, 0, 1), 631, 1050), ((1, 2, 0), 630, 1051):
+            world = self.full("pilot-1", water=5)
+            fills = ("buy", "ore", 1, 10, "kestrel"), ("buy", "ore", 1, 6, "foundry"), ("sell", "water", 1, 14, "vega")
+            self.read(world, "pilot-1", *(fills[at] for at in order), moves=[*self.moves("buy", "pilot-1", "ore", 2, 1681), *self.moves("sell", "pilot-1", "water", 1, 1400)])
+            self.assertEqual((self.trades(world), self.notes()), (
+                [("buy", "foundry", [("ore", "1")], foundry), ("buy", "kestrel", [("ore", "1")], kestrel), ("sell", "vega", [("water", "1")], 1400)], {}))
+
+    def test_two_sellers_stay_unnamed_when_their_messages_do_not_add_up(self):
+        for units, paid in (2, 1500), (2, 0), (3, 1600), (3, 1700):
+            world = self.full("pilot-1")
+            self.read(world, "pilot-1", ("buy", "ore", 1, 10, "kestrel"), ("buy", "ore", 1, 6, "foundry"), moves=[move for move in self.moves("buy", "pilot-1", "ore", units, paid) if move[3]])
+            self.assertEqual((self.trades(world), self.notes()), ([("buy", "", [("ore", str(units))], paid)], {self.UNCLEAR: 1}))
 
     def test_the_answer_to_a_trade_names_who_was_on_the_other_side(self):
         for side, item, rows, tax, want in (
@@ -2551,7 +2595,19 @@ class Fills(Books):
         world.fact("pilot-1", "observed", {"events": self.told(("sell", "ore", 3, 5, "kestrel"), factionOrder=True) + self.told(("sell", "water", 2, 14, "vega"))}, [
             *self.moves("sell", "pilot-1", "water", 2, 2800), (self.TILL, "revenue:market_sale", "cr", 1500, "cash_realized"),
             ("expense:cogs_volume:ore", "stock:faction_market_escrow:aurora:ore", "item:ore", 3, "cash_realized")])
-        self.assertEqual((self.trades(world), self.notes()), ([("sell", "kestrel", [("ore", "3")], 1500), ("sell", "vega", [("water", "2")], 2800)], {}))
+        want = [("sell", "kestrel", [("ore", "3")], 1500), ("sell", "vega", [("water", "2")], 2800)]
+        self.assertEqual((self.trades(world), self.notes()), (want, {}))
+        world.postings = [(known, row) for known, row in world.postings if row["account_id"] not in ("expense:cogs_volume:water", self.WATER["pilot-1"]) or row["event_id"] != "postgres:5"]
+        world.sights[-1][1]["cargo_json"]["water"] = "3"
+        self.assertEqual((self.trades(world), self.notes()), (want, {}))
+        self.assertEqual([(one["place"], one["unit"], one["amount"]) for one in self.left_out["booked_before_seen"]], [("hold:pilot-1", "item:water", "-2")])
+
+    def test_what_was_filled_at_once_stands_in_the_fills_when_nothing_else_says_it(self):
+        world = self.full("pilot-1", water=5, ore=5)
+        world.fact("pilot-1", "command", world.command("spacemolt_market", "create_sell_order", item_id="water", fills=self.fills(("vega", 2, 14))), [
+            (self.PAID["pilot-1"], "revenue:market_sale", "cr", 2800, "cash_realized"), ("expense:cogs_volume:water", self.WATER["pilot-1"], "item:water", 5, "cash_realized")])
+        self.assertEqual((self.trades(world), self.notes()), ([("sell", "vega", [("water", "2")], 2800)], {}))
+        self.assertEqual(held_by_gaiap(self.journal, {"booked_before_seen": []})["item:water", "asks:aurora:pilot-1"], 3)
 
     def test_the_other_side_is_the_one_that_was_named_or_else_the_nearest(self):
         for named, want in ("pilot-3", "postgres:9/give/postgres:10"), (None, "postgres:9/give/postgres:10"), ("pilot-1", "postgres:8/give/postgres:10"):

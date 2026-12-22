@@ -70,7 +70,7 @@ class Fact:
         self.landed = collections.Counter()
         for one in told["crafting_update"]:
             for part in one.get("outputs") or []:
-                self.landed[one.get("storage") or "station", f"item:{part.get('itemId') or part.get('item_id')}"] += int(part["quantity"])
+                self.landed[one.get("storage") or "station", f"item:{part['itemId']}"] += int(part["quantity"])
 
     @property
     def sunk(self):
@@ -148,7 +148,7 @@ class Fact:
     def units(self, *keys, item=None):
         rows = [one for one in self.results() if item is None or one.get("item_id") in (None, item)]
         found = [value for value in (self.found(keys, [one]) for one in rows) if value is not None]
-        found = found or [fill.units for fill in self.fills if fill.own and "quantity" in keys]
+        found = found or [fill.units for fill in self.fills if fill.own and item in (None, fill.unit[5:])]
         return sum(map(int, found)) if found else None
 
     def waiting(self):
