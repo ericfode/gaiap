@@ -102,6 +102,7 @@ MUTANTS = (
     ("nobody knows what free goods had cost", "table", "if pile.cost == 0 && pile.unpriced >= pile.units { None }", "if pile.cost == 0 { None }"),
     ("goods of unknown cost were free", "table", "if pile.cost == 0 && pile.unpriced >= pile.units { None } else { Some(pile.cost) }", "Some(pile.cost)"),
     ("a cost without goods is not told", "table", "piles.into_iter().map(|", "piles.into_iter().filter(|row| row.1.units > 0).map(|"),
+    ("all things without a name are one", "table", "if right || key.lot.is_none() { (key.lot, kind, key.place) }", "if right { (key.lot, kind, key.place) }"),
     ("a right is no asset", "table", "if cost { right || key.spot == Spot::Plant }", "if cost { key.spot == Spot::Plant }"),
     ("a new cost of a ship is a visit to it", "table", "if !cost || *bare {", "{"),
     ("a ship that is gone rests", "findings", " && ship.units > 0", ""),

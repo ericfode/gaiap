@@ -379,6 +379,12 @@ class Rules(Case):
         self.assertEqual([[row[name] for name in ("id", "kind", "units", "cost", "job", "last")] for row in late["assets"]["rows"]], [["ship:1", "hauler", "0", "40", "b", "e3"]])
         self.assertNotIn("idle-ship", [row["kind"] for row in late["findings"]["rows"]])
 
+    def test_equipment_without_a_name_is_counted_by_kind_and_place(self):
+        put = lambda hour, job, place, item, units, cost: (hour, f"purpose={job} place={place}", f"cr {cost} {CASH} > asset:plant item={item}", f"item:{item} {units} in:bought > held:service")
+        page = self.flows(books(put(1, "a", "aurora", "laser", 2, 200), put(2, "b", "borealis", "drill", 3, 90), put(3, "b", "borealis", "laser", 1, 100)), policy("a", "b"))
+        self.assertEqual([tuple(row[name] for name in ("id", "kind", "place", "units", "cost", "job", "last")) for row in page["assets"]["rows"]],
+            [(None, "drill", "borealis", "3", "90", "b", "e2"), (None, "laser", "aurora", "2", "200", "a", "e1"), (None, "laser", "borealis", "1", "100", "b", "e3")])
+
     def test_a_trip_tells_what_it_took_what_it_gave_and_what_it_lost(self):
         at = "purpose=a lot=run-1"
         page = self.flows(books((0, "purpose=b place=quarry", *bought("ore", 10, 100)), (1, f"{at} place=quarry", *begun("run-1", ship="ship:1"), f"cr 20 {CASH} > asset:wip:fuel"),
