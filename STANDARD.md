@@ -1961,7 +1961,7 @@ flowchart TD
   B -- no --> P["provisional"]
   B -- yes --> C{{"Is any open item<br/>material? 805"}}
   C -- yes --> P
-  C -- no --> D{{"Does it replace a<br/>report already issued?"}}
+  C -- no --> D{{"Does it change a<br/>report already issued?"}}
   D -- no --> K["closed"]
   D -- yes --> T["restated"]
 ```
