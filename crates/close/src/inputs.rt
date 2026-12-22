@@ -6,7 +6,7 @@ use crate::frame::{Frame, ends, good};
 use crate::goods::{GONE, Goods, JOB, LEFT, SERVICE};
 use crate::open::contract;
 use crate::purchases::tied;
-use crate::values::{share, split};
+use crate::values::{signed, split};
 use crate::view::View;
 
 pub type Bag<'a> = BTreeMap<&'a str, i128>;
@@ -86,7 +86,7 @@ fn draw<'a>(bag: &mut Bag<'a>, units: i128, held: i128) -> Bag<'a> {
     let mut out = Bag::new();
     let mut rest = Bag::new();
     for (name, amount) in bag.iter() {
-        let part = share(*amount, units, held);
+        let part = if units <= 0 { 0 } else { signed(*amount, units, held) };
         put(&mut out, name, part);
         put(&mut rest, name, *amount - part);
     }
@@ -181,8 +181,10 @@ impl<'a, 'b> Tracker<'a, 'b> {
             let (from, to, units) = (m.from as usize, m.to as usize, m.amount as i128);
             if !self.own[from] || self.homes[from] == self.homes[to] { continue; }
             let name = self.name(from);
-            if self.keeps(from) && (self.makes(to) || self.unbuys(e, to)) {
-                self.unmake(from, units);
+            if self.keeps(from) && (self.makes(to) || self.unbuys(to)) {
+                let own = self.gifts.as_ref().and_then(|gifts| gifts.get(&(at, index)).cloned());
+                let left = self.unmake(from, units, own);
+                if !left.is_empty() { self.leave(at, (at, index), to, units, left); }
                 continue;
             }
             let (source, target) = (self.pot(from, loose), self.pot(to, loose));
@@ -209,16 +211,21 @@ impl<'a, 'b> Tracker<'a, 'b> {
         if self.gifts.is_none() || !inputs.is_empty() { self.gone.push(Gone { at, cell, by, units, inputs }); }
     }
 
-    fn unbuys(&self, e: &Entry, cell: usize) -> bool { self.gifts.is_some() && self.f.class(cell).element == Element::In && !e.corrects.is_none() }
+    fn unbuys(&self, cell: usize) -> bool { self.gifts.is_some() && self.f.class(cell).element == Element::In }
 
     fn fresh(&self, at: usize, index: usize, name: &'a str, units: i128) -> Bag<'a> {
         match &self.gifts { None => only(name, units), Some(gifts) => gifts.get(&(at, index)).cloned().unwrap_or(Bag::new()) }
     }
 
-    fn unmake(&mut self, cell: usize, units: i128) {
+    fn unmake(&mut self, cell: usize, units: i128, own: Option<Bag<'a>>) -> Bag<'a> {
         let shelf = self.shelves.entry(self.homes[cell]).or_insert(Shelf { units: 0, bag: Bag::new() });
         shelf.units -= units;
-        if shelf.units <= 0 { shelf.bag = Bag::new(); }
+        let back = own.is_some();
+        for (name, amount) in own.into_iter().flatten() { put(&mut shelf.bag, name, -amount); }
+        if shelf.units > 0 { return Bag::new(); }
+        let mut left = std::mem::take(&mut shelf.bag);
+        left.retain(|_, amount| back && *amount != 0);
+        left
     }
 
     fn take(&mut self, cell: usize, units: i128, name: &'a str) -> Bag<'a> {
@@ -235,7 +242,7 @@ impl<'a, 'b> Tracker<'a, 'b> {
         let shelf = self.shelves.entry(self.homes[cell]).or_insert(Shelf { units: 0, bag: Bag::new() });
         shelf.units += units;
         if shelf.units <= 0 { return; }
-        for (name, amount) in bag { put(&mut shelf.bag, name, share(*amount, shelf.units, units)); }
+        for (name, amount) in bag { put(&mut shelf.bag, name, signed(*amount, shelf.units, units)); }
     }
 
     fn back(&mut self, lot: Sym, cell: usize, units: i128, name: &'a str) -> Bag<'a> {

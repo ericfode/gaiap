@@ -956,6 +956,13 @@ pub fn ups<'a>(doc: &'a J, section: &str) -> R<BTreeMap<&'a str, &'a str>> {
     Ok(out)
 }
 
+pub fn lost<'a>(loss: &'a J, axis: &str, ups: &BTreeMap<&'a str, &'a str>) -> R<Vec<(&'a str, i128)>> {
+    let (own, claim) = (climb(ups, word(loss, axis)?), climb(ups, word(loss, if axis == "place" { "claimPlace" } else { "claimPurpose" })?));
+    let (amount, fair) = (num(loss, "amount")?, num(loss, "fair")?);
+    let theirs: Vec<(&str, i128)> = claim.into_iter().filter(|id| !own.contains(id)).map(|id| (id, amount)).collect();
+    Ok(own.into_iter().map(|id| (id, fair)).chain(theirs).collect())
+}
+
 pub fn climb<'a>(ups: &BTreeMap<&'a str, &'a str>, start: &'a str) -> Vec<&'a str> {
     let mut out = vec![start];
     while let Some(up) = ups.get(out[out.len() - 1]) {
@@ -968,13 +975,13 @@ pub fn climb<'a>(ups: &BTreeMap<&'a str, &'a str>, start: &'a str) -> Vec<&'a st
 struct Ties<'a> {
     more: BTreeMap<(&'a str, &'a str, &'a str), i128>,
     sold: BTreeMap<&'a str, i128>,
-    endless: BTreeMap<(&'a str, &'a str), bool>,
+    blind: BTreeMap<(&'a str, &'a str, &'a str), i128>,
     prices: BTreeMap<&'a str, [i128; 2]>,
     stays: i128,
 }
 
 fn paid<'a>(doc: &'a J, check: &mut Check) -> R<Ties<'a>> {
-    let mut out = Ties { more: BTreeMap::new(), sold: BTreeMap::new(), endless: BTreeMap::new(), prices: BTreeMap::new(), stays: 0 };
+    let mut out = Ties { more: BTreeMap::new(), sold: BTreeMap::new(), blind: BTreeMap::new(), prices: BTreeMap::new(), stays: 0 };
     let mut told: BTreeMap<(&str, &str), i128> = BTreeMap::new();
     for row in rows(doc, "friends")? {
         let (kind, line, sold) = (word(row, "kind")?, word(row, "line")?, word(row, "way")? == "sold");
@@ -1004,7 +1011,7 @@ fn paid<'a>(doc: &'a J, check: &mut Check) -> R<Ties<'a>> {
         if !sold { continue; }
         if !matches!(line, "plant" | "disposal-gains") { *told.entry((line, kind)).or_insert(0) += got; }
         for part in ["purpose", "place", "party"] { *out.more.entry((kind, part, word(row, part)?)).or_insert(0) += more; }
-        if kind == "related" && line != "disposal-gains" { *out.sold.entry(word(row, "purpose")?).or_insert(0) += more; }
+        if kind == "related" { *out.sold.entry(word(row, "purpose")?).or_insert(0) += more; }
         *out.more.entry((kind, "line", if line == "plant" { "disposal-gains" } else { line })).or_insert(0) += more;
     }
     for row in rows(doc, "performance")? {
@@ -1017,19 +1024,20 @@ fn paid<'a>(doc: &'a J, check: &mut Check) -> R<Ties<'a>> {
 }
 
 fn asked<'a>(doc: &'a J, check: &mut Check, ties: &mut Ties<'a>) -> R<()> {
-    let (mut favors, mut open) = (0, false);
+    let (mut favors, mut open) = (0, BTreeMap::new());
     for row in rows(doc, "favors")? {
-        let endless = rows(row, "unpriced")?.iter().any(|part| num(part, "units").is_ok_and(|units| units > 0));
         let amount = num(row, "amount")?;
+        let aside = row.at("toFriend")?.flag()?;
         for part in ["purpose", "place"] {
             let id = word(row, part)?;
             *ties.more.entry(("related", part, id)).or_insert(0) += amount;
-            if endless { ties.endless.insert((part, id), true); }
+            for blind in rows(row, "unpriced")? { *ties.blind.entry((part, id, word(blind, "item")?)).or_insert(0) += num(blind, "units")?; }
         }
-        if row.at("toFriend")?.flag()? { continue; }
+        if aside { continue; }
         favors += amount;
-        open = open || endless;
+        for blind in rows(row, "unpriced")? { *open.entry(word(blind, "item")?).or_insert(0) += num(blind, "units")?; }
     }
+    let open = open.values().any(|units: &i128| *units > 0);
     let result = doc.at("result")?;
     let (deals, stays) = (num(result.at("friends")?, "deals")?, num(result.at("friends")?, "stays")?);
     check.same("favors", num(result.at("friends")?, "favors")?, favors);
@@ -1046,7 +1054,7 @@ fn unpaid<'a>(doc: &'a J, ties: &mut Ties<'a>) -> R<()> {
         if word(row, "kind")? != "unknown" { continue; }
         let mut more = |axis: &'a str, id: &'a str, amount: i128| *ties.more.entry(("unknown", axis, id)).or_insert(0) += amount;
         for part in rows(row, "owes")? { more("line", word(part, "line")?, num(part, "amount")? - num(part, "came")?); }
-        for part in rows(row, "unpaid")? { for axis in ["line", "place", "purpose"] { more(axis, word(part, axis)?, num(part, "fair")?); } }
+        for part in rows(row, "unpaid")? { more("line", word(part, "line")?, num(part, "fair")?); }
         more("line", "contributed", num(row, "paidIn")?);
         more("line", "borrowings", num(row, "paidIn")? + num(row, "paidAbove")?);
     }
@@ -1070,14 +1078,19 @@ fn friends(doc: &J) -> R<Check> {
     for (section, part) in [("purposes", "purpose"), ("places", "place")] {
         let ups = ups(doc, section)?;
         let mut sums: BTreeMap<(&str, &str), i128> = BTreeMap::new();
-        let mut endless: BTreeMap<&str, bool> = BTreeMap::new();
+        let mut blind: BTreeMap<(&str, &str), i128> = BTreeMap::new();
         for ((kind, axis, id), more) in &ties.more { if *axis == part { for up in climb(&ups, id) { *sums.entry((*kind, up)).or_insert(0) += *more; } } }
-        for ((axis, id), _) in &ties.endless { if *axis == part { for up in climb(&ups, id) { endless.insert(up, true); } } }
+        for ((axis, id, item), units) in &ties.blind { if *axis == part { for up in climb(&ups, id) { *blind.entry((up, *item)).or_insert(0) += *units; } } }
+        for row in rows(doc, "trust")? {
+            if word(row, "kind")? != "unknown" { continue; }
+            for loss in rows(row, "unpaid")? { for (up, amount) in lost(loss, part, &ups)? { *sums.entry(("unknown", up)).or_insert(0) += amount; } }
+        }
+        let endless: BTreeSet<&str> = blind.iter().filter(|row| *row.1 > 0).map(|row| row.0.0).collect();
         for row in rows(doc, section)? {
             let id = word(row, "id")?;
             let whole = section == "purposes" && word(row, "span")? == "start";
             let known = sums.remove(&("related", id)).unwrap_or(0);
-            let friendly = if endless.contains_key(id) { None } else { Some(known) };
+            let friendly = if endless.contains(id) { None } else { Some(known) };
             check.same(&format!("{part}:{id}"), yes(maybe(row, "friendly")? == friendly), 1);
             let asked = format!("pays:{part}:{id}");
             if let Some(shown) = verdicts.remove(asked.as_str()) {

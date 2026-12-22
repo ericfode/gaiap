@@ -4,7 +4,9 @@ use ledger::model::{NONE, Sym};
 use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
 use crate::audit::{Check, maybe, num, rows, word};
+use crate::both::THINGS;
 use crate::cuts::Cut;
+use crate::forth;
 use crate::frame::{Frame, earning, ends, good};
 use crate::goods::{Goods, SERVICE};
 use crate::inputs::Gone;
@@ -12,6 +14,7 @@ use crate::open::{FAR, contract, errands};
 use crate::origin::named;
 use crate::passes::Net;
 use crate::ties::yes;
+use crate::trust::BORROWED;
 use crate::values::{STOCK, WORK};
 use crate::view::View;
 
@@ -20,6 +23,8 @@ pub const HIGH: usize = 1;
 
 const PRICES: [&str; 3] = ["revenue:goods", "revenue:service", "revenue:interest"];
 const RESTS: [&str; 3] = ["time:idle", "time:offline", "time:available"];
+const GAIN: &str = "revenue:gain";
+const RIGHT: &str = "asset:right";
 
 #[derive(Clone)]
 pub struct Aim {
@@ -32,6 +37,8 @@ pub struct Aim {
     pub sold: i128,
     pub goods: i128,
     pub moved: i128,
+    pub fro: i128,
+    pub rights: i128,
     pub holds: i128,
     pub above: i128,
 }
@@ -69,7 +76,16 @@ pub struct Aims {
 
 pub struct Sales {
     priced: Vec<bool>,
-    things: BTreeMap<(usize, usize), [i128; 2]>,
+    things: BTreeMap<(usize, usize), Thing>,
+    began: BTreeMap<Sym, (u64, Sym)>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Thing {
+    goods: i128,
+    moved: i128,
+    fro: i128,
+    rights: i128,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -77,6 +93,8 @@ struct Sums {
     sold: i128,
     goods: i128,
     moved: i128,
+    fro: i128,
+    rights: i128,
     blank: i128,
     hours: bool,
 }
@@ -157,43 +175,85 @@ impl Aim {
     pub fn read(row: &J) -> R<Aim> {
         let flag = |key: &str| row.at(key)?.flag();
         Ok(Aim { runs: flag("runs")?, ends: maybe(row, "endsMs")?.map(|time| time as u64), awake: flag("happened")?, fed: flag("feeds")?, worked: flag("worked")?, cost: num(row, "cost")?, sold: num(row, "sales")?,
-            goods: num(row, "goodsSales")?, moved: num(row, "goodsCost")?, holds: num(row, "holds")?, above: num(row, "fromFriends")? })
+            goods: num(row, "goodsSales")?, moved: num(row, "goodsCost")?, fro: num(row, "returnGains")?, rights: num(row, "rightsSales")?, holds: num(row, "holds")?, above: num(row, "fromFriends")? })
     }
 
     pub fn show(&self) -> J {
         obj(vec![("happened", J::Bool(self.awake)), ("runs", J::Bool(self.runs)), ("endsMs", clock(self.ends)), ("feeds", J::Bool(self.fed)), ("worked", J::Bool(self.worked)), ("cost", big(self.cost)), ("sales", big(self.sold)),
-            ("goodsSales", big(self.goods)), ("goodsCost", big(self.moved)), ("holds", big(self.holds)), ("fromFriends", big(self.above))])
+            ("goodsSales", big(self.goods)), ("goodsCost", big(self.moved)), ("returnGains", big(self.fro)), ("rightsSales", big(self.rights)), ("holds", big(self.holds)), ("fromFriends", big(self.above))])
     }
 }
 
+impl Sums {
+    fn take(&mut self, thing: &Thing) {
+        (self.sold, self.goods, self.moved) = (self.sold + thing.sold(), self.goods + thing.goods, self.moved + thing.moved);
+        (self.fro, self.rights) = (self.fro + thing.fro, self.rights + thing.rights);
+    }
+}
+
+impl Thing {
+    fn sold(&self) -> i128 { self.goods + self.fro + self.rights }
+}
+
+fn pays(f: &Frame, cell: usize) -> bool { f.money(cell) && !earning(f.class(cell)) && !THINGS.contains(&f.class(cell).line) }
+
 impl Sales {
     pub fn new(f: &Frame, now: &View) -> Sales {
-        let mut out = Sales { priced: (0..f.j.cells.len()).map(|cell| PRICES.contains(&f.class(cell).code)).collect(), things: BTreeMap::new() };
+        let mut out = Sales { priced: (0..f.j.cells.len()).map(|cell| PRICES.contains(&f.class(cell).code)).collect(), things: BTreeMap::new(), began: BTreeMap::new() };
         for start in 0..f.order.len() {
-            if f.chain(start) == start && now.visible(start) { out.ships(f, now, start); }
+            if f.chain(start) != start || !now.visible(start) { continue; }
+            let links: Vec<usize> = if f.alone(start) { vec![start] } else { f.links(start).into_iter().filter(|at| now.visible(*at)).collect() };
+            out.ships(f, &links);
+            out.gains(f, &links);
+            for own in f.entry(start).moves.iter().filter(|m| f.class(m.to as usize).code == RIGHT).map(|m| f.cell(m.to as usize).at) { out.began.entry(own.lot).or_insert((f.entry(start).effective.unwrap_or(0), own.party)); }
         }
         out
     }
 
-    fn ships(&mut self, f: &Frame, now: &View, start: usize) {
-        let links: Vec<usize> = if f.alone(start) { vec![start] } else { f.links(start).into_iter().filter(|at| now.visible(*at)).collect() };
+    fn gains(&mut self, f: &Frame, links: &[usize]) {
+        let moves = || links.iter().flat_map(|at| f.entry(*at).moves.iter());
+        let counted = |cell: u32| matches!(f.class(cell as usize).code, GAIN | RIGHT);
+        if !moves().any(|m| counted(m.from) || counted(m.to)) { return; }
+        let back = forth::sent(f, moves());
+        for at in links {
+            let e = f.entry(*at);
+            for (index, m) in e.moves.iter().enumerate() {
+                for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+                    let (own, gain) = (f.cell(cell).at, f.class(cell).code == GAIN);
+                    if !counted(cell as u32) || !pays(f, other) { continue; }
+                    let right = !own.lot.is_none() && (!gain || own.item.is_none() && self.began.contains_key(&own.lot));
+                    let returned = f.class(other).code == BORROWED || back.contains(&own.item) || right && self.returned(f, *at, own.lot);
+                    if !right && !returned { continue; }
+                    let row = self.things.entry((*at, index)).or_insert(Thing::default());
+                    if !returned { row.rights -= delta; } else if gain { row.fro -= delta; }
+                }
+            }
+        }
+    }
+
+    fn returned(&self, f: &Frame, at: usize, lot: Sym) -> bool {
+        let e = f.entry(at);
+        self.began.get(&lot).is_some_and(|(time, giver)| !giver.is_none() && *giver == e.at.party && e.effective.is_some_and(|now| now.saturating_sub(*time) <= f.look()))
+    }
+
+    fn ships(&mut self, f: &Frame, links: &[usize]) {
         let name = |item: Sym, lot: Sym| if lot.is_none() { (false, item) } else { (true, lot) };
         let mut gone = Vec::new();
-        for at in &links {
+        for at in links {
             for m in &f.entry(*at).moves {
                 let cell = match (f.class(m.from as usize).code, f.class(m.to as usize).code) { (SERVICE, "out:sold") => m.to, ("out:sold", SERVICE) => m.from, _ => continue } as usize;
                 if let Some((item, false)) = good(f.text(f.cell(cell).unit)) { gone.push(name(f.j.names.find(item).unwrap_or(NONE), f.cell(cell).at.lot)); }
             }
         }
         if gone.is_empty() { return; }
-        for at in &links {
+        for at in links {
             for (index, m) in f.entry(*at).moves.iter().enumerate() {
                 for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
                     let plant = f.class(cell).line == "plant";
                     if !(plant || f.class(cell).code == "revenue:gain") || f.class(other).line == "plant" || !gone.contains(&name(f.cell(cell).at.item, f.cell(cell).at.lot)) { continue; }
-                    let row = self.things.entry((*at, index)).or_insert([0; 2]);
-                    if plant { row[1] -= delta; }
-                    if !earning(f.class(other)) { row[0] -= delta; }
+                    let row = self.things.entry((*at, index)).or_insert(Thing::default());
+                    if plant { row.moved -= delta; }
+                    if !earning(f.class(other)) { row.goods -= delta; }
                 }
             }
         }
@@ -203,7 +263,7 @@ impl Sales {
         let e = f.entry(at);
         let m = &e.moves[index];
         let mut out: Vec<(Option<usize>, Sym, i128)> = ends(m).into_iter().filter(|(cell, _)| self.priced[*cell]).map(|(cell, delta)| (Some(cell), NONE, -delta)).collect();
-        if let Some([price, _]) = self.things.get(&(at, index)) { out.push((None, named(f, e, m), *price)); }
+        if let Some(thing) = self.things.get(&(at, index)) { out.push((None, named(f, e, m), thing.sold())); }
         out
     }
 }
@@ -230,9 +290,9 @@ pub fn run(doc: &J) -> R<Check> {
         for line in rows(row, "lines")? { *sums.entry(word(line, "line")?).or_insert(0) += num(line, "amount")?; }
         let sum = |line: &str| sums.get(line).copied().unwrap_or(0);
         let (things, moved) = (aim.goods - sum("sales"), aim.moved + sum("cost-of-sales"));
-        check.same(&format!("{id}:sales"), aim.sold - things, sum("sales") + sum("services") + sum("finance-income"));
+        check.same(&format!("{id}:sales"), aim.sold - things - aim.fro - aim.rights, sum("sales") + sum("services") + sum("finance-income"));
         check.same(&format!("{id}:things"), yes(things == 0 && moved != 0 && sum("disposal-gains") == 0), 0);
-        if sum("disposal-gains") == 0 && sum("impairment") == 0 { check.same(&format!("{id}:moved"), things, moved); }
+        if sum("disposal-gains") == aim.fro && sum("impairment") == 0 { check.same(&format!("{id}:moved"), things, moved); }
     }
     for doubt in rows(doc, "doubts")? {
         for shift in rows(doubt, "shifts")? {
@@ -260,9 +320,9 @@ pub fn gather(f: &Frame, now: &View, purposes: &Cut, goods: &Goods, gone: &[Gone
         }
     }
     let first = |at: usize| if now.during(at) { 0 } else { 1 };
-    for ((at, index), [price, worth]) in &sales.things {
+    for ((at, index), thing) in &sales.things {
         for node in tree.over(f.text(named(f, f.entry(*at), &f.entry(*at).moves[*index]))) {
-            for row in &mut sums[*node][first(*at)..] { (row.sold, row.goods, row.moved) = (row.sold + price, row.goods + price, row.moved + worth); }
+            for row in &mut sums[*node][first(*at)..] { row.take(thing); }
         }
     }
     for row in gone.iter().filter(|row| f.class(row.cell).code != "out:missing") {
@@ -282,7 +342,7 @@ pub fn gather(f: &Frame, now: &View, purposes: &Cut, goods: &Goods, gone: &[Gone
         let (part, lives) = (&purposes.parts[i], purposes.lives(f, i));
         let (life, sum) = if lives { (part.life.clone(), sums[i][1]) } else { (part.span(), sums[i][0]) };
         Some(Aim { runs: runs[i], ends: ends[i], awake: part.active, fed: purpose.goals.iter().all(|goal| goal.amount == 0) && went[i][lives as usize],
-            worked: sum.hours || sum.blank != 0, cost: life.cost, sold: sum.sold, goods: sum.goods, moved: sum.moved, holds: holds[i], above: life.above })
+            worked: sum.hours || sum.blank != 0, cost: life.cost, sold: sum.sold, goods: sum.goods, moved: sum.moved, fro: sum.fro, rights: sum.rights, holds: holds[i], above: life.above })
     }).collect();
     Aims { rows, runs, sales }
 }

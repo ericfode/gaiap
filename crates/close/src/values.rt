@@ -70,6 +70,8 @@ pub fn share(cost: i128, units: i128, all: i128) -> i128 {
     tally::release(cost as u64, all as u64, units.min(all) as u64).unwrap_or(0) as i128
 }
 
+pub fn signed(amount: i128, units: i128, all: i128) -> i128 { amount.signum() * if units >= all { amount.abs() } else { share(amount.abs(), units, all) } }
+
 pub fn part(cost: i128, units: i128, all: i128) -> i128 { if units == all { cost } else { share(cost, units, all) } }
 
 pub fn split(total: i128, weights: &[u64]) -> Vec<i128> {

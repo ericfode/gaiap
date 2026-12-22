@@ -3,9 +3,10 @@ use ledger::chart::Activity;
 use ledger::model::{Basis, Move};
 use ledger::policy::Period;
 use wire::R;
-use crate::favors::Favor;
+use crate::favors::{Favor, endless};
 use crate::frame::{Amount, Frame, RELATED, Stage, earning, stage};
 use crate::habit::Habits;
+use crate::inputs::Bag;
 use crate::origin::{NOTHING, Origins};
 
 pub struct View {
@@ -87,11 +88,13 @@ impl View {
     pub fn friendly(&self, at: usize) -> bool { self.friendly[at] }
 
     pub fn face(&mut self, favors: &[Favor]) {
+        let mut blind = Bag::new();
         for favor in favors {
             if favor.aside || favor.early { continue; }
             self.favors += favor.amount;
-            self.endless = self.endless || favor.endless();
+            favor.blind(&mut blind);
         }
+        self.endless = endless(&blind);
     }
 
     pub fn without(&self, net: i128) -> i128 { net - self.aided - self.stays - self.favors }

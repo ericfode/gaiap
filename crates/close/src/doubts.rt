@@ -10,6 +10,7 @@ use crate::dear::Dear;
 use crate::frame::{Frame, RELATED, Stage, UNKNOWN, earning, ends, good, latest, natural};
 use crate::blanks::{Bearers, Blanks, Ladder, bearers, lost, price};
 use crate::favors::gifts;
+use crate::forth::Forth;
 use crate::inputs::{Bag, put};
 use crate::jobs::Job;
 use crate::late::Lates;
@@ -289,6 +290,14 @@ impl Doubt {
             let orders = board.orders(scene, scene.f.text(loss.purpose));
             let fair = loss.draw(&board.things, loss.fair);
             let sold = if matches!(CHART[loss.line].code, "revenue:goods" | "revenue:service" | "revenue:interest") || CHART[loss.line].line == "disposal-gains" { loss.fair } else { 0 };
+            let all = loss.draw(&board.things, loss.amount);
+            let mine = board.cuts(scene, scene.f.text(loss.purpose), scene.f.text(loss.place));
+            let theirs = board.orders(scene, scene.f.text(loss.claim[1]));
+            for v in board.cuts(scene, scene.f.text(loss.claim[1]), scene.f.text(loss.claim[0])) {
+                if mine.contains(&v) || theirs.contains(&v) != loss.whole { continue; }
+                self.give(v, loss.amount, &all);
+                held.owe(loss.start, v, loss.amount, 0, &all);
+            }
             if loss.whole {
                 for v in orders {
                     self.give(v, loss.fair, &fair);
@@ -298,14 +307,13 @@ impl Doubt {
                 continue;
             }
             self.touch(loss.line, Some(if self.kind == Kind::Stranger { loss.fair } else { loss.amount }));
-            let all = loss.draw(&board.things, loss.amount);
             for v in [board.earned, if scene.now.habits.repeats(loss.line) { board.repeats } else { NOWHERE }] {
                 if v == NOWHERE { continue; }
                 self.give(v, loss.amount, &all);
                 held.owe(loss.start, v, loss.amount, 0, &all);
             }
             if self.kind == Kind::Stranger && !loss.friendly { held.owe(loss.start, board.apart, loss.amount, 0, &all); }
-            for v in board.cuts(scene, scene.f.text(loss.purpose), scene.f.text(loss.place)) {
+            for v in mine {
                 if orders.contains(&v) { continue; }
                 let sold = if board.pays(v) { sold } else { 0 };
                 self.give(v, loss.fair, &fair);
@@ -404,6 +412,7 @@ pub struct Findings<'a, 'b> {
     pub dears: &'b [Dear<'a>],
     pub lates: &'b Lates,
     pub blanks: &'b Blanks<'a>,
+    pub forth: &'b Forth,
     pub bought: &'b [Purchase<'a>],
 }
 
@@ -424,7 +433,7 @@ pub fn gather(scene: &Scene, board: &mut Board, found: &Findings) -> (Vec<Doubt>
     nameless(scene, board, found, &mut ladder, &mut rest);
     late(board, found.lates, &mut rest);
     let items: Vec<Item> = scene.weak.starts.iter().map(|start| weigh(scene, board, found.counts, &held, *start)).collect();
-    let mut rounds = Rounds::new(scene, board, &held, gifts(found.bought), items);
+    let mut rounds = Rounds::new(scene, board, &held, gifts(scene.f, found.forth, found.bought), items);
     let aside = unsupported(scene, board, &mut rounds, &ladder, &held, &mut odd, &mut out);
     overlooked(scene, board, found.counts, &mut out);
     out.extend(odd.into_values().filter_map(|odd| odd.show(scene, board)));
@@ -732,7 +741,7 @@ fn given(scene: &Scene, board: &Board, held: &mut Held) {
             let orders = board.orders(scene, f.text(deal.purpose));
             let sums = if whole { orders } else { board.cuts(scene, f.text(deal.purpose), f.text(deal.place)).into_iter().filter(|v| !orders.contains(v)).collect() };
             for bill in &deal.bills {
-                for v in &sums { held.note(bill.start, *v, bill.above, if board.pays(*v) && !deal.waived() { bill.above } else { 0 }); }
+                for v in &sums { held.note(bill.start, *v, bill.above, if board.pays(*v) { bill.above } else { 0 }); }
                 if !whole { held.mend(bill.start, bill.stays); }
             }
         }
@@ -897,7 +906,7 @@ fn strangers(scene: &Scene, board: &Board, found: &Findings, held: &mut Held) ->
             doubt.entries.extend(deal.entries());
             for v in if whole { orders } else { board.cuts(scene, f.text(deal.purpose), f.text(deal.place)).into_iter().filter(|v| !orders.contains(v)).collect() } {
                 doubt.push(v, Some(-above), Some(0));
-                let sale = board.pays(v) && !deal.waived();
+                let sale = board.pays(v);
                 if sale { doubt.sell(v, above, 0); }
                 for bill in &deal.bills { held.note(bill.start, v, bill.above, if sale { bill.above } else { 0 }); }
             }

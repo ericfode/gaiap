@@ -3,9 +3,9 @@ use ledger::chart::{CHART, Element};
 use wire::{J, R};
 use crate::audit::{Check, maybe, num, rows, sum, word};
 use crate::lines::line;
-use crate::ties::{climb, folded, kinds, ups, yes};
+use crate::ties::{folded, kinds, lost, ups, yes};
 
-const CLAIMS: [&str; 3] = ["receivables", "advances", "loans"];
+pub const CLAIMS: [&str; 3] = ["receivables", "advances", "loans"];
 
 type Sums<'a> = BTreeMap<(&'a str, &'a str), i128>;
 
@@ -108,6 +108,10 @@ fn holds<'a>(check: &mut Check, row: &'a J, books: &mut Books<'a>) -> R<()> {
     check.same(&format!("{party}:rest"), num(row, "rest")?, rest);
     let unpaid = rows(row, "unpaid")?;
     for part in unpaid { check.same(&format!("{party}:{}:fair", word(part, "line")?), yes(0 <= num(part, "fair")? && num(part, "fair")? <= num(part, "amount")? && num(part, "amount")? > 0), 1); }
+    for part in unpaid {
+        let own = ["place", "purpose"].iter().zip(["claimPlace", "claimPurpose"]).all(|(key, claim)| part.at(key).is_ok_and(|own| part.at(claim).is_ok_and(|claim| own.same(claim))));
+        check.same(&format!("{party}:{}:claim", word(part, "line")?), yes(own || word(part, "line")? == "disposal-gains" && num(part, "fair")? == 0), 1);
+    }
     check.same(&format!("{party}:unpaid"), yes(sum(unpaid, "amount")? <= billed), 1);
     let (all, money, above, soon) = (num(row, "paidIn")?, num(row, "paidInMoney")?, num(row, "paidAbove")?, num(row, "paidAboveMoney")?);
     check.same(&format!("{party}:paid"), yes(0 <= money && money <= all && 0 <= soon && soon <= above), 1);
@@ -124,7 +128,7 @@ fn owes<'a>(row: &'a J, steady: &Steady, trees: &[(&str, &str, BTreeMap<&'a str,
         *out.lines.entry(line).or_insert(0) += if word(row, "kind")? == "unknown" { fair } else { amount };
         *out.lows.entry("earned".to_string()).or_insert(0) += amount;
         if steady.repeats(line) { *out.lows.entry("repeats".to_string()).or_insert(0) += amount; }
-        for (_, key, ups) in trees { for up in climb(ups, word(part, key)?) { *out.lows.entry(format!("pays:{key}:{up}")).or_insert(0) += fair; } }
+        for (_, key, ups) in trees { for (up, amount) in lost(part, key, ups)? { *out.lows.entry(format!("pays:{key}:{up}")).or_insert(0) += amount; } }
     }
     Ok(out)
 }

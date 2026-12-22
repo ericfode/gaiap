@@ -54,6 +54,8 @@ impl<'a> Backs<'a> {
 
     pub fn goods(&self, at: usize) -> bool { self.rows.iter().any(|row| row.back == Some(at) && !row.plant) }
 
+    pub fn fetches(&self, at: usize) -> bool { self.rows.iter().any(|row| row.back == Some(at)) }
+
     fn lent(&self, f: &Frame, at: usize) -> bool { !kept(f, at).is_empty() }
 
     fn tell(&mut self, f: &Frame<'a>, at: usize, back: Option<usize>) {

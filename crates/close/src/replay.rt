@@ -7,7 +7,7 @@ use crate::goods::{JOB, SERVICE, blank, stock, subject};
 use crate::inputs::{self, Gifts, MAKES};
 use crate::origin::{Bag, draw, named, put, total, unnamed};
 use crate::passes::RIDES;
-use crate::values::{WORK, share, split};
+use crate::values::{WORK, share, signed, split};
 use crate::view::View;
 
 pub const NO: usize = usize::MAX;
@@ -190,8 +190,6 @@ fn release(cost: i128, steps: &[(usize, i128)]) -> BTreeMap<usize, i128> {
     out
 }
 
-fn signed(amount: i128, units: i128, all: i128) -> i128 { amount.signum() * if units >= all { amount.abs() } else { share(amount.abs(), units, all) } }
-
 pub fn tag(tags: &mut Tags, key: (Mark, Sym, Sym), units: i128) {
     if units == 0 { return; }
     let had = tags.entry(key).or_insert(0);
@@ -202,7 +200,7 @@ pub fn tag(tags: &mut Tags, key: (Mark, Sym, Sym), units: i128) {
 fn take(tags: &mut Tags, units: i128, all: i128) -> Tags {
     let mut out = Tags::new();
     if units <= 0 || all <= 0 { return out; }
-    for (key, amount) in tags.iter() { tag(&mut out, *key, if units >= all { *amount } else { share(*amount, units, all) }); }
+    for (key, amount) in tags.iter() { tag(&mut out, *key, signed(*amount, units, all)); }
     for (key, amount) in &out { tag(tags, *key, -*amount); }
     out
 }

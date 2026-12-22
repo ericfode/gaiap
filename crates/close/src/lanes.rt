@@ -105,6 +105,7 @@ pub struct Lanes {
     booked: BTreeMap<usize, Vec<usize>>,
     fixed: BTreeSet<usize>,
     sends: BTreeMap<usize, (i128, i128)>,
+    pub undone: Vec<(usize, Vec<Back>)>,
     members: BTreeMap<usize, BTreeSet<usize>>,
     late: BTreeSet<usize>,
     knots: BTreeSet<usize>,
@@ -133,7 +134,7 @@ impl Open {
 
 impl Lanes {
     pub fn new(f: &Frame, now: &View, starts: &[usize]) -> Lanes {
-        let mut out = Lanes { deals: Vec::new(), pairs: Vec::new(), parts: Vec::new(), size: 0, at: BTreeMap::new(), keys: Vec::new(), lanes: Vec::new(), seats: Vec::new(), booked: BTreeMap::new(), fixed: BTreeSet::new(), sends: BTreeMap::new(), members: BTreeMap::new(), late: BTreeSet::new(), knots: BTreeSet::new(), idle: f.p.limits.idle };
+        let mut out = Lanes { deals: Vec::new(), pairs: Vec::new(), parts: Vec::new(), size: 0, at: BTreeMap::new(), keys: Vec::new(), lanes: Vec::new(), seats: Vec::new(), booked: BTreeMap::new(), fixed: BTreeSet::new(), sends: BTreeMap::new(), undone: Vec::new(), members: BTreeMap::new(), late: BTreeSet::new(), knots: BTreeSet::new(), idle: f.p.limits.idle };
         let mut links: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
         let mut takers: BTreeMap<usize, usize> = BTreeMap::new();
         for (link, cause) in f.ties() {
@@ -263,11 +264,15 @@ impl Lanes {
             for i in self.lanes[lane].clone() {
                 if self.deals[i].out {
                     let own = kept.get(&i).copied().unwrap_or((0, 0));
-                    let found = self.look(f, &none, &mut open, i, self.deals[i].units - own.0);
-                    let (units, price) = sums(&found);
-                    if units != self.deals[i].sent { self.knots.insert(self.parts[i]); }
-                    if units > 0 { self.sends.insert(i, (units, price)); }
+                    let mut found = self.look(f, &none, &mut open, i, self.deals[i].units - own.0);
+                    if sums(&found).0 != self.deals[i].sent {
+                        self.knots.insert(self.parts[i]);
+                        found = self.look(f, &none, &mut open, i, self.deals[i].sent);
+                    }
                     self.give(&mut open, i, &found, own);
+                    if found.is_empty() { continue; }
+                    self.sends.insert(i, sums(&found));
+                    self.undone.push((i, found));
                     continue;
                 }
                 let told = self.told(i);

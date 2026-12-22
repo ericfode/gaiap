@@ -16,6 +16,7 @@ use crate::dear::{self, Shelves};
 use crate::doubts;
 use crate::equity;
 use crate::favors;
+use crate::forth::Forth;
 use crate::frame::{ALL, Frame};
 use crate::friends;
 use crate::goods::{Goods, custody, plant};
@@ -62,8 +63,9 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let f = &frame;
     if let Some((last, _)) = &source.prior { issued::fits(f, last)?; }
     let mut now = View::new(f, p.period)?;
-    let bought = purchases::gather(f, &now);
-    let favors = favors::gather(f, &now, &bought);
+    let forth = Forth::new(f, &now);
+    let bought = purchases::gather(f, &now, &forth);
+    let favors = favors::gather(f, &now, &forth, &bought);
     now.face(&favors);
     now.origins = Origins::trace(f, &now);
     let past = history(f)?;
@@ -98,9 +100,9 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let mut board = Board::new(&scene);
     let trips = trips::round(f, &now);
     let backs = Backs::new(f, &now);
-    let dears = dear::gather(f, &now, &Shelves { goods: &goods, stores: &stores, worths: &worths, works: &works }, &bought);
+    let dears = dear::gather(f, &now, &Shelves { goods: &goods, stores: &stores, worths: &worths, works: &works }, &forth, &bought);
     let lates = late::gather(&scene, &board);
-    let found = doubts::Findings { counts: &counts, worths: &worths, works: &works, trips: &trips, opens: &opens, trusts: &trusts, dears: &dears, lates: &lates, blanks: &blanks, bought: &bought };
+    let found = doubts::Findings { counts: &counts, worths: &worths, works: &works, trips: &trips, opens: &opens, trusts: &trusts, dears: &dears, lates: &lates, blanks: &blanks, forth: &forth, bought: &bought };
     let (items, unfollowed) = doubts::gather(&scene, &mut board, &found);
     let mut lines = position.show(f, &now, before);
     lines.push(equity::accumulated(f, &now, before)?);
@@ -120,11 +122,11 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
         ("trust", J::Arr(trust::rows(f, &trusts))), ("dear", J::Arr(dear::rows(f, &dears))), ("favors", J::Arr(trade.favors.iter().filter(|favor| !favor.early).map(|favor| favor.show(f)).collect())),
         ("members", J::Arr(members::rows(f, &now, &places, &trade.deals, &crew))), ("effort", J::Arr(effort.show(f, &now, before))), ("hours", J::Arr(hours::rows(f, &now))), ("instruments", J::Arr(holders::rows(f, &now))), ("outsiders", holders::outsiders(f, &now)),
         ("open", J::Arr(open::rows(f, &now, &opens))), ("ageing", J::Arr(open::ageing(f, &opens))), ("counts", J::Arr(counts.show(f))),
-        ("public", J::Arr(public::rows(f, &now, &backs)?)), ("verdicts", J::Arr(board.verdicts.iter().map(|v| v.show()).collect())), ("late", J::Arr(lates.show(&board))),
+        ("public", J::Arr(public::rows(f, &now, &backs, &forth)?)), ("verdicts", J::Arr(board.verdicts.iter().map(|v| v.show()).collect())), ("late", J::Arr(lates.show(&board))),
         ("doubts", J::Arr(items.iter().enumerate().map(|(i, d)| d.show(&scene, &board, i)).collect())), ("things", J::Arr(board.things.show(f))),
     ];
     let empty = body.iter().filter(|part| matches!(&part.1, J::Arr(list) if list.is_empty())).map(|part| part.0).collect();
-    let papers = notes::Papers { lines: vec![&position, &performance, &effort], counts: &counts, opens: &opens, parties: &parties, worths: &worths, works: &works, trips: &trips, backs: &backs, unfollowed: &unfollowed, past: before, hopes: &source.hopes, last: source.prior.as_ref().map(|x| &x.0), empty };
+    let papers = notes::Papers { lines: vec![&position, &performance, &effort], counts: &counts, opens: &opens, parties: &parties, worths: &worths, works: &works, trips: &trips, backs: &backs, forth: &forth, unfollowed: &unfollowed, past: before, hopes: &source.hopes, last: source.prior.as_ref().map(|x| &x.0), empty };
     let told = notes::rows(&scene, &papers)?;
     body.push(("lists", J::Arr(notes::topics(&body, &told))));
     body.push(("notes", J::Arr(told)));

@@ -8,6 +8,7 @@ use crate::board::{BASICS, Scene, basics};
 use crate::both;
 use crate::counts::Counts;
 use crate::cuts::Cut;
+use crate::forth::Forth;
 use crate::frame::{ALL, Amount, BARE, Frame, Stage, Trail, UNKNOWN, earning, ends, good, natural, weak};
 use crate::lines::{Lines, Past, element, line};
 use crate::goods::{AWAY, SERVICE};
@@ -43,6 +44,7 @@ pub struct Papers<'c, 'd> {
     pub works: &'c [Job<'d>],
     pub trips: &'c [Trip<'d>],
     pub backs: &'c Backs<'d>,
+    pub forth: &'c Forth,
     pub unfollowed: &'c [(usize, &'static str)],
     pub past: Option<&'c Past>,
     pub hopes: &'c [String],
@@ -224,7 +226,7 @@ pub fn rows(scene: &Scene, papers: &Papers) -> R<Vec<J>> {
     notes.extend(related(scene, papers));
     notes.extend(paired(scene, papers));
     notes.extend(returned(f, papers.trips));
-    notes.extend(undone(f, scene.now, papers.backs));
+    notes.extend(undone(f, scene.now, papers));
     notes.extend(lent(f, papers.opens));
     notes.extend(pledged(scene, papers.opens));
     notes.extend(attributed(scene));
@@ -645,17 +647,18 @@ fn returned(f: &Frame, trips: &[Trip]) -> Vec<Note> {
     }).collect()
 }
 
-fn undone(f: &Frame, now: &View, backs: &Backs) -> Vec<Note> {
+fn undone(f: &Frame, now: &View, papers: &Papers) -> Vec<Note> {
     let mut sums: BTreeMap<(&str, bool, u32), (Note, [i128; 3])> = BTreeMap::new();
-    for row in backs.rows.iter().filter(|row| !row.early(f, now)) {
-        let (note, parts) = sums.entry((row.item, row.plant, f.rank(row.party))).or_insert_with(|| (Note::new("round-trip").side("already-taken-out")
-            .line(if row.plant { PLANT } else { STOCK }).about(f.text(row.party)).unit(&format!("item:{}", row.item)).amount(0).needs("nothing, the books show no sale"), [0; 3]));
-        note.amount = Some(note.amount.unwrap_or(0) + row.units);
-        note.entries.push(row.deal);
-        note.entries.extend(row.back);
-        note.older(Some(row.since));
-        for (sum, part) in parts.iter_mut().zip([row.sold, row.cost, row.paid]) { *sum += part; }
-    }
+    let mut tell = |item, plant: bool, party: Sym, units: i128, entries: [Option<usize>; 2], since: Option<u64>, amounts: [i128; 3]| {
+        let (note, parts) = sums.entry((item, plant, f.rank(party))).or_insert_with(|| (Note::new("round-trip").side("already-taken-out")
+            .line(if plant { PLANT } else { STOCK }).about(f.text(party)).unit(&format!("item:{item}")).amount(0).needs("nothing, the books show no sale"), [0; 3]));
+        note.amount = Some(note.amount.unwrap_or(0) + units);
+        note.entries.extend(entries.into_iter().flatten());
+        note.older(since);
+        for (sum, part) in parts.iter_mut().zip(amounts) { *sum += part; }
+    };
+    for row in papers.backs.rows.iter().filter(|row| !row.early(f, now)) { tell(row.item, row.plant, row.party, row.units, [Some(row.deal), row.back], Some(row.since), [row.sold, row.cost, row.paid]); }
+    for row in papers.forth.rows.iter().filter(|row| now.during(row.by)) { tell(f.text(row.item), row.plant, row.party, row.units, [Some(row.of), Some(row.by)], f.entry(row.of).effective, [row.paid, row.price, row.price]); }
     sums.into_values().map(|(mut note, [sold, cost, paid])| {
         note.entries.sort();
         note.entries.dedup();

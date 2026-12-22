@@ -3,10 +3,11 @@ use ledger::chart::CHART;
 use ledger::model::{NONE, Sym};
 use ledger::write::{big, maybe};
 use wire::{J, obj, s};
-use crate::favors::spread;
+use crate::favors::hand;
+use crate::forth::Forth;
 use crate::frame::{Frame, RELATED, Trail, UNKNOWN};
 use crate::goods::{Goods, SERVICE};
-use crate::inputs::{self, Gifts, put};
+use crate::inputs::{self, put};
 use crate::jobs::Job;
 use crate::lines::line;
 use crate::pooled::Home;
@@ -40,19 +41,19 @@ pub struct Shelves<'a, 'b> {
     pub works: &'b [Job<'a>],
 }
 
-pub fn gather<'a>(f: &Frame<'a>, now: &View, shelves: &Shelves<'a, '_>, purchases: &[Purchase<'a>]) -> Vec<Dear<'a>> {
-    let mut gifts = Gifts::new();
+pub fn gather<'a>(f: &Frame<'a>, now: &View, shelves: &Shelves<'a, '_>, forth: &Forth, purchases: &[Purchase<'a>]) -> Vec<Dear<'a>> {
+    let mut gifts = forth.marks();
     let mut names: BTreeMap<(u32, &'a str), &'a str> = BTreeMap::new();
     let mut sellers: BTreeMap<&'a str, Seller> = BTreeMap::new();
     for bill in purchases {
-        if ![RELATED, UNKNOWN].contains(&bill.kind) || bill.units <= 0 || bill.paid <= 0 || bill.above() == 0 { continue; }
+        if ![RELATED, UNKNOWN].contains(&bill.kind) || bill.units <= 0 || bill.paid <= 0 || bill.parts.iter().all(|part| bill.above(part) == 0) { continue; }
         let Some((first, _, _)) = bill.arrivals.first() else { continue };
         let name = *names.entry((f.rank(bill.party), bill.item)).or_insert(f.text(f.entry(*first).id));
         let seller = sellers.entry(name).or_insert_with(|| Seller { party: bill.party, steps: BTreeMap::new() });
         for (at, _, units) in &bill.arrivals { *seller.steps.entry(*at).or_insert(0) += *units; }
-        spread(&mut gifts, bill, name, bill.above());
+        for part in &bill.parts { hand(f, forth, &mut gifts, bill, part, name, bill.above(part)); }
     }
-    if gifts.is_empty() { return Vec::new(); }
+    if sellers.is_empty() { return Vec::new(); }
     let mut things: BTreeMap<(usize, Home<'a>), BTreeMap<&'a str, i128>> = BTreeMap::new();
     for kept in inputs::kept(f, now, gifts) {
         let thing = if kept.inside { (line(WORK), ["", "", f.text(kept.lot)]) } else if f.class(kept.cell).code == SERVICE { (line(PLANT), berth(f, kept.cell)) } else { (line(STOCK), shelves.goods.pooled.home(f, kept.cell)) };

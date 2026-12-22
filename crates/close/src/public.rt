@@ -4,6 +4,7 @@ use ledger::model::{Dims, Entry, Move, Sym};
 use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::audit::num;
+use crate::forth::{Forth, goes};
 use crate::frame::{Frame, Stage, Trail, ends, stage};
 use crate::goods::blank;
 use crate::hours;
@@ -125,6 +126,7 @@ struct Scan<'a, 'b> {
     f: &'b Frame<'a>,
     now: &'b View,
     backs: &'b Backs<'a>,
+    forth: &'b Forth,
     roles: Vec<Role>,
     orders: BTreeMap<Sym, bool>,
     ships: Option<Vec<&'a str>>,
@@ -145,11 +147,11 @@ struct Tally {
 
 type Said = BTreeMap<(usize, usize, usize), i128>;
 
-pub fn rows(f: &Frame, now: &View, backs: &Backs) -> R<Vec<J>> {
+pub fn rows(f: &Frame, now: &View, backs: &Backs, forth: &Forth) -> R<Vec<J>> {
     if !f.p.public.is_null() { f.p.public.only(&["subjects", "ships", "bridge"])?; }
     let subjects = subjects(f, now)?;
     let said = said(f, &subjects)?;
-    let scan = Scan::new(f, now, backs)?;
+    let scan = Scan::new(f, now, backs, forth)?;
     let mut tallies: Vec<Vec<Tally>> = subjects.iter().map(|_| METRICS.iter().map(Tally::new).collect()).collect();
     let mut wrecks: Vec<BTreeMap<Sym, Wreck>> = subjects.iter().map(|_| BTreeMap::new()).collect();
     for at in 0..f.order.len() {
@@ -268,7 +270,7 @@ impl Subject {
 }
 
 impl<'a, 'b> Scan<'a, 'b> {
-    fn new(f: &'b Frame<'a>, now: &'b View, backs: &'b Backs<'a>) -> R<Scan<'a, 'b>> {
+    fn new(f: &'b Frame<'a>, now: &'b View, backs: &'b Backs<'a>, forth: &'b Forth) -> R<Scan<'a, 'b>> {
         let roles = (0..f.j.cells.len()).map(|cell| role(f, cell)).collect();
         let mut orders = BTreeMap::new();
         for cell in 0..f.j.cells.len() {
@@ -282,7 +284,7 @@ impl<'a, 'b> Scan<'a, 'b> {
             }
             _ => None,
         };
-        Ok(Scan { f, now, backs, roles, orders, ships })
+        Ok(Scan { f, now, backs, forth, roles, orders, ships })
     }
 
     fn speaks(&self, links: &[usize]) -> bool {
@@ -296,18 +298,31 @@ impl<'a, 'b> Scan<'a, 'b> {
         let mut left: BTreeMap<usize, i128> = BTreeMap::new();
         let mut lent: BTreeMap<usize, i128> = BTreeMap::new();
         let (mut missions, mut price, mut paid, mut waived) = (0i128, 0i128, 0i128, [0i128; 2]);
-        let (mut asset, mut rests) = (false, false);
+        let (mut went, mut given) = (0i128, 0i128);
+        let (mut asset, mut rests, mut sends) = (false, false, false);
+        let start = f.chain(links[0]);
+        let sent = |item: Sym| self.forth.goods(f, start, item);
         for at in links {
             let e = f.entry(*at);
             let undone = self.backs.lends(*at) as i128;
+            let fetched = self.backs.fetches(*at);
             for m in &e.moves {
                 let (a, b) = (m.from as usize, m.to as usize);
                 if self.roles[a] == Role::Idle && self.roles[b] == Role::Idle || !subject.owns(f, e, m) { continue; }
                 let mut tell = |part: Part, amount: i128| out.push(Fact { at: *at, part, amount });
                 tell(Paid, self.bill(m)?);
+                sends |= goes(f, m).is_some_and(|row| row.1 > 0 && sent(row.0));
                 for (cell, delta) in ends(m) {
-                    let other = self.roles[if cell == a { b } else { a }];
+                    let far = if cell == a { b } else { a };
+                    let other = self.roles[far];
+                    let paid_for = matches!(other, Role::Cash | Role::Claim);
                     match self.roles[cell] {
+                        Role::Stock if paid_for && sent(f.cell(cell).at.item) => {
+                            went -= delta;
+                            if other == Role::Cash { given -= delta; }
+                        }
+                        Role::Gain if paid_for && sent(f.cell(cell).at.item) => went -= delta,
+                        Role::Gain if fetched && f.class(far).code == "liability:borrowed" => {}
                         Role::Goods => {
                             tell(Sales, -delta);
                             *left.entry(cell).or_insert(0) -= delta;
@@ -332,7 +347,7 @@ impl<'a, 'b> Scan<'a, 'b> {
                         Role::Cash if other != Role::Stock => paid -= delta,
                         Role::Plant | Role::Gain => {
                             asset |= self.roles[cell] == Role::Plant;
-                            if matches!(other, Role::Cash | Role::Claim) { (price, waived[1]) = (price - delta, waived[1] + undone * delta); }
+                            if paid_for { (price, waived[1]) = (price - delta, waived[1] + undone * delta); }
                         }
                         Role::Loss if other == Role::Plant => self.sink(wrecks, *at, m, cell, [delta, 0]),
                         Role::Gone if other == Role::Asset => self.sink(wrecks, *at, m, cell, [0, delta]),
@@ -344,15 +359,15 @@ impl<'a, 'b> Scan<'a, 'b> {
         }
         let net = |role: Role| left.iter().filter(move |x| self.roles[*x.0] == role).map(|x| *x.1);
         let mut told = |part: Part, amount: i128| if amount != 0 { out.push(Fact { at: links[0], part, amount }); };
-        told(Returned, net(Role::Goods).map(|rest| (-rest).max(0)).sum::<i128>() + waived[0].max(0));
+        told(Returned, net(Role::Goods).map(|rest| (-rest).max(0)).sum::<i128>() + waived[0].max(0) + went.max(0));
         told(Disposed, if asset { price.max(0) + waived[1].max(0) } else { 0 });
         told(Missions, (missions > 0) as i128);
         let trade = net(Role::Bought).chain(net(Role::Sold)).any(|units| units > 0);
         let back = net(Role::Sold).any(|units| units < 0) || links.iter().any(|at| self.backs.goods(*at));
         told(Trades, trade as i128);
-        told(Returns, (!trade && (back || lent.values().any(|units| *units > 0))) as i128);
+        told(Returns, (!trade && (back || sends || lent.values().any(|units| *units > 0))) as i128);
         told(Resting, (trade && rests) as i128);
-        told(Rebought, if back { paid } else { 0 });
+        told(Rebought, given + if back { paid } else { 0 });
         Ok(out)
     }
 
