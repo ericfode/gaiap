@@ -161,8 +161,12 @@ MUTANTS = (
     ("a sale brought the price of all goods in the entry", "trace", " && scope.item(side.0) == way.item", ""),
     ("a short list keeps the smallest", "report", "std::cmp::Reverse(size(&rows[*at]).map(|amount| amount.abs()))", "size(&rows[*at]).map(|amount| amount.abs())"),
     ("the rest is the sum of what is shown", "report", "order.iter().skip(most).filter_map", "order.iter().take(most).filter_map"),
-    ("the smallest entries are named", "refs", "if self.kept[at].1 < self.kept[least].1 { least = at; }", "if self.kept[at].1 > self.kept[least].1 { least = at; }"),
-    ("an entry counts once for each move", "refs", "if self.count == 0 || self.last != rank {", "if self.count == 0 || self.last <= rank {"),
+    ("the smallest entries are named", "refs", "largest.sort_by_key(|row| Reverse(row.1));", "largest.sort_by_key(|row| row.1);"),
+    ("an entry counts once for each move", "refs", ".filter(|last| last.0 == rank)", ".filter(|last| last.0 == rank && last.1 == 0)"),
+    ("an entry that moved nothing is named", "refs", "if amount == 0 { return; }", ""),
+    ("an entry in two lines that become one counts twice", "refs", "        sizes.sort();\n", ""),
+    ("what turned up again left once more", "table", "if out == (sum.amount > 0) { (pool, name) }", "if out { (pool, name) }"),
+    ("a hole that one entry fills is not told", "labels", "self.lack(step, true, label.owner, *amount);", ""),
 )
 
 

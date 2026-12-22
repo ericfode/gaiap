@@ -36,8 +36,8 @@ pub struct Source<'a> {
 pub struct Way<'a> {
     pub unit: Sym,
     pub end: End,
-    pub class: usize,
-    pub detail: &'a str,
+    pub name: &'a str,
+    pub what: &'a str,
     pub item: &'a str,
     pub place: Sym,
     pub lot: Sym,
@@ -163,6 +163,7 @@ pub struct Labels<'a, 'b> {
     pub origins: Vec<Source<'a>>,
     pub ends: BTreeMap<(u32, Way<'a>), Sum>,
     pub books: BTreeMap<Line<'a>, Sum>,
+    pub over: BTreeMap<(Sym, bool, Sym), Sum>,
     pub holes: BTreeMap<Hole<'a>, Load>,
     pub older: i128,
     pub handed: BTreeMap<Pass<'a>, Load>,
@@ -212,7 +213,7 @@ impl<'a> Batch<'a> {
 impl<'a, 'b> Labels<'a, 'b> {
     pub fn new(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>, taping: bool) -> Labels<'a, 'b> {
         Labels { scope, tanks, labels: Vec::new(), colours: BTreeMap::new(), born: BTreeMap::new(), placed: BTreeMap::new(), sales: Vec::new(), taping, short: (NO, 0), tape: Vec::new(), origins: Vec::new(),
-            ends: BTreeMap::new(), books: BTreeMap::new(), holes: BTreeMap::new(), older: 0, handed: BTreeMap::new(), batches: vec![Batch::new(NONE, "", NONE)], loads: BTreeMap::new(), bills: BTreeMap::new(),
+            ends: BTreeMap::new(), books: BTreeMap::new(), over: BTreeMap::new(), holes: BTreeMap::new(), older: 0, handed: BTreeMap::new(), batches: vec![Batch::new(NONE, "", NONE)], loads: BTreeMap::new(), bills: BTreeMap::new(),
             before: BTreeMap::new(), after: BTreeMap::new(), last: vec![0; tanks.keys.len()] }
     }
 
@@ -258,7 +259,13 @@ impl<'a, 'b> Labels<'a, 'b> {
         let what = if key.item.is_empty() { self.scope.names(self.moved(step).from).0 } else { key.item };
         let added = if self.tanks.end(step.from).is_some() { 0 } else { short };
         self.short = (self.arise(step, Origin { unit: key.unit, source: "overdrawn", what, place: key.place, job, party: NONE }, added), short);
+        self.lack(step, false, job, added);
         self.short.0
+    }
+
+    fn lack(&mut self, step: &Step, out: bool, job: Sym, amount: u64) {
+        let m = self.moved(step);
+        if self.scope.inside(step.rank) && self.scope.kind(m.to) == Kind::Goods { self.over.entry((self.scope.cell(m.to).unit, out, job)).or_default().add(step.rank, amount as i128); }
     }
 
     pub fn filled(&mut self, step: &Step, parts: &[(u32, u64)]) {
@@ -267,6 +274,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         for (colour, amount) in parts {
             let label = self.label(*colour);
             if label.batch != 0 { self.batches[label.batch as usize].passed.add(kind, *amount as i128); }
+            self.lack(step, true, label.owner, *amount);
             if !self.scope.inside(step.rank) { continue; }
             let way = Way { end: End::Overdrawn, ..self.way(step.to, label.owner) };
             self.ends.entry((label.origin, way)).or_default().add(step.rank, *amount as i128);
@@ -391,7 +399,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         if let Some(was) = turn.was {
             self.batches[old.batch as usize].fate(was).add(kind, -size);
             if was == End::Sold && kind == Kind::Goods { self.sales.push((turn.gives, old.batch, amount)); }
-            self.tally(rank, old, self.way(step.from, old.owner), -size);
+            self.tally(step, step.from, old, -size);
         }
         if old.batch != new.batch { self.pass(step, turn, old, new, size); }
         if old.owner != new.owner && step.from != NO && self.scope.inside(rank) {
@@ -400,7 +408,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         let Some(end) = turn.end else { return Ok(()) };
         self.batches[new.batch as usize].fate(end).add(kind, size);
         if end == End::Sold && kind == Kind::Goods { self.sales.push((turn.gives, new.batch, amount)); }
-        self.tally(rank, new, if step.to == NO { self.way_out(step, new.owner) } else { self.way(step.to, new.owner) }, size);
+        self.tally(step, step.to, new, size);
         let lot = self.batches[new.batch as usize].lot;
         if matches!(end, End::Lost | End::Wasted) && kind == Kind::Money && !lot.is_none() {
             let (name, what) = self.scope.names(m.to);
@@ -431,12 +439,13 @@ impl<'a, 'b> Labels<'a, 'b> {
         self.loads.entry(Took { lot, item, place, how, from: old.owner }).or_default().add(step.rank, turn.kind, size);
     }
 
-    fn tally(&mut self, rank: usize, label: &Label, way: Way<'a>, size: i128) {
-        if self.scope.inside(rank) { self.ends.entry((label.origin, way)).or_default().add(rank, size); }
-        if way.end == End::Returned { return; }
-        let class = &CHART[way.class];
-        let what = names(class, way.detail, if class.element == Element::Out { "" } else { way.item }).1;
-        self.book(rank, Line { unit: self.origins[label.origin as usize].origin.unit, job: label.owner, class: way.class, what }, size);
+    fn tally(&mut self, step: &Step, tank: u32, label: &Label, size: i128) {
+        let way = if tank == NO { self.way_out(step, label.owner) } else { self.way(tank, label.owner) };
+        if self.scope.inside(step.rank) { self.ends.entry((label.origin, way)).or_default().add(step.rank, size); }
+        if tank == NO { return; }
+        let key = self.tanks.key(tank);
+        let what = names(&CHART[key.class], key.detail, if CHART[key.class].element == Element::Out { "" } else { key.item }).1;
+        self.book(step.rank, Line { unit: key.unit, job: label.owner, class: key.class, what }, size);
     }
 
     fn book(&mut self, rank: usize, line: Line<'a>, size: i128) {
@@ -469,7 +478,8 @@ impl<'a, 'b> Labels<'a, 'b> {
 
     pub fn way(&self, tank: u32, job: Sym) -> Way<'a> {
         let key = self.tanks.key(tank);
-        Way { unit: key.unit, end: self.tanks.end(tank).unwrap_or(End::Held), class: key.class, detail: key.detail, item: key.item, place: NONE, lot: NONE, job }
+        let (name, what) = names(&CHART[key.class], key.detail, key.item);
+        Way { unit: key.unit, end: self.tanks.end(tank).unwrap_or(End::Held), name, what, item: key.item, place: NONE, lot: NONE, job }
     }
 
     pub fn rests(&self, tank: u32, job: Sym) -> Way<'a> {
@@ -478,8 +488,9 @@ impl<'a, 'b> Labels<'a, 'b> {
     }
 
     pub fn way_out(&self, step: &Step, job: Sym) -> Way<'a> {
-        let (m, end) = (self.moved(step), self.turn(step).end.unwrap_or(End::Returned));
-        Way { unit: self.scope.cell(m.to).unit, end, class: self.scope.journal.classes[m.to as usize], detail: self.scope.detail(m.to), item: self.scope.item(m.from), place: NONE, lot: NONE, job }
+        let (scope, m) = (self.scope, self.moved(step));
+        let (name, what) = names(scope.class(m.to), scope.detail(m.to), scope.item(m.from));
+        Way { unit: scope.cell(m.to).unit, end: End::Returned, name, what, item: scope.item(m.from), place: NONE, lot: NONE, job }
     }
 }
 

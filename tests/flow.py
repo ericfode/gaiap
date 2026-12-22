@@ -325,6 +325,12 @@ class Rules(Case):
         [origin] = [row for row in page["origins"]["rows"] if row["key"].startswith("cr,")]
         self.assertEqual((origin["key"], ends(origin["ends"]["rows"])), ("cr,bought,ore,aurora,a,", {("held", "stock", "a", "aurora"): 100}))
 
+    def test_missing_goods_that_turn_up_later_stand_with_what_was_found(self):
+        page = self.flows(books((1, "purpose=a place=aurora", *bought("ore", 10, 100)), (2, "purpose=a place=aurora", "item:ore 5 held:free > out:missing"), (4, "purpose=a place=aurora", "item:ore 3 in:found > held:free"),
+            (5, "purpose=a place=aurora", "item:ore 5 out:missing > held:free clears=e2:0")), policy("a", start=3))
+        self.assertEqual([(row["from"], row["to"], row["job"], row["amount"], row["count"], row["entries"]) for row in page["went"]["rows"] if row["unit"] == "item:ore"],
+            [("opening", "stock", None, "5", "0", []), ("stock", "kept", None, "13", "0", []), ("unexplained", "stock", "a", "8", "2", ["e3", "e4"])])
+
     def test_a_correction_stands_in_the_place_of_what_it_corrects(self):
         made = books((1, "purpose=a", paid(100, "fee")), (2, "purpose=a", paid(7, "tax")))
         made.add("e1/r2", 1, "purpose=b", f"cr 100 expense:fee purpose=a > {CASH}", f"cr 60 {CASH} > expense:fee", corrects="e1", known=5)
@@ -682,8 +688,15 @@ class Words(Case):
             return row["amount"], row["count"], row["entries"]
         self.assertEqual(line(20, 50, 10, 90, 30, 80, 40, 70, 60, 100), ("550", "10", ["e2", "e4", "e5", "e6", "e7", "e8", "e9", "e10"]))
         self.assertEqual(line(*[10] * 10), ("100", "10", ["e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8"]))
+        self.assertEqual(line(*[10] * 8, 20), ("100", "9", ["e1", "e2", "e3", "e4", "e5", "e6", "e7", "e9"]))
         [idle] = self.flows(books(*((0, "purpose=a place=aurora", *ship(f"ship:{at}", 100)) for at in range(1, 10))), policy("a"))["findings"]["rows"]
         self.assertEqual((idle["lots"], idle["count"], idle["entries"]), ({"count": "9", "names": [f"ship:{at}" for at in range(1, 9)]}, "9", [f"e{at}" for at in range(1, 9)]))
+
+    def test_an_entry_counts_once_and_only_where_it_moved_something(self):
+        page = self.flows(books((1, "purpose=a place=borealis", "item:ore 4 out:used > held:free"), (2, "purpose=a place=aurora", "item:ore 10 held:free > out:used"),
+            (3, "purpose=a place=borealis", *bought("ore", 6, 60)), (4, "purpose=b place=borealis", "item:ore 10 held:free > held:free place=aurora")), policy("a", "b"))
+        self.assertEqual([(row["from"], row["to"], row["job"], row["amount"], row["count"], row["entries"]) for row in page["went"]["rows"] if "overdrawn" in (row["from"], row["to"])],
+            [("overdrawn", "stock", "a", "10", "1", ["e2"]), ("stock", "overdrawn", "b", "10", "1", ["e4"])])
 
     def test_the_same_books_print_the_same_bytes(self):
         made, rules = world(7)

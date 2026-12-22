@@ -1,14 +1,11 @@
+use std::cmp::Reverse;
 use crate::scope::Scope;
 
 pub const SHOWN: usize = 8;
 
 #[derive(Debug, Clone, Default)]
 pub struct Refs {
-    count: u64,
-    first: usize,
-    last: usize,
-    open: u64,
-    kept: Vec<(usize, u64)>,
+    sizes: Vec<(usize, u64)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -25,30 +22,19 @@ pub struct Seen {
 
 impl Refs {
     pub fn note(&mut self, rank: usize, amount: u64) {
-        if self.count == 0 { self.first = rank; }
-        if self.count == 0 || self.last != rank { (self.count, self.last, self.open) = (self.count + 1, rank, 0); }
-        self.open = self.open.saturating_add(amount);
-        if let Some(kept) = self.kept.last_mut().filter(|kept| kept.0 == rank) { kept.1 = self.open; return; }
-        if self.kept.len() == SHOWN {
-            let mut least = 0;
-            for at in 1..SHOWN { if self.kept[at].1 < self.kept[least].1 { least = at; } }
-            if self.kept[least].1 >= self.open { return; }
-            self.kept.remove(least);
-        }
-        self.kept.push((rank, self.open));
+        if amount == 0 { return; }
+        if let Some(last) = self.sizes.last_mut().filter(|last| last.0 == rank) { last.1 = last.1.saturating_add(amount); return; }
+        self.sizes.push((rank, amount));
     }
 
-    pub fn first(&self) -> usize { self.first }
+    pub fn first(&self) -> usize { self.sizes.first().map(|row| row.0).unwrap_or(0) }
 
     pub fn seen(&self, scope: &Scope) -> Seen {
-        Seen { count: self.count, entries: self.kept.iter().map(|kept| scope.id(kept.0).to_string()).collect() }
-    }
-}
-
-impl Seen {
-    pub fn join(&mut self, other: Seen) {
-        self.count += other.count;
-        for id in other.entries { if self.entries.len() < SHOWN && !self.entries.contains(&id) { self.entries.push(id); } }
+        let mut largest = self.sizes.clone();
+        largest.sort_by_key(|row| Reverse(row.1));
+        largest.truncate(SHOWN);
+        largest.sort();
+        Seen { count: self.sizes.len() as u64, entries: largest.iter().map(|row| scope.id(row.0).to_string()).collect() }
     }
 }
 
@@ -56,5 +42,13 @@ impl Sum {
     pub fn add(&mut self, rank: usize, amount: i128) {
         self.amount += amount;
         self.refs.note(rank, amount.unsigned_abs() as u64);
+    }
+
+    pub fn join(&mut self, other: &Sum) {
+        self.amount += other.amount;
+        let mut sizes = std::mem::take(&mut self.refs.sizes);
+        sizes.extend(other.refs.sizes.iter().copied());
+        sizes.sort();
+        for (rank, amount) in sizes { self.refs.note(rank, amount); }
     }
 }
