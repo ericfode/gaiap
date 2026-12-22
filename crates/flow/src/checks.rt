@@ -35,7 +35,7 @@ impl Pair {
 
 pub fn check(facts: &Facts, table: &Table) -> R<Vec<Check>> {
     let raw = raw(facts);
-    let out = vec![credits(&raw, table), goods(facts, &raw, table), results(&raw, table), held(facts, &raw, table), origins(facts), given(facts), trips(facts), hours(&raw, table)];
+    let out = vec![credits(&raw, table), goods(facts, &raw, table), results(&raw, table), gaps(&raw, table), held(facts, &raw, table), origins(facts), given(facts), trips(facts), hours(&raw, table)];
     if let Some(bad) = out.iter().find(|check| !check.holds) {
         return Err(format!("The tables do not add up: {} gives {} on one side and {} on the other", bad.id, bad.left, bad.right));
     }
@@ -103,6 +103,14 @@ fn goods(facts: &Facts, raw: &Raw, table: &Table) -> Check {
 fn results(raw: &Raw, table: &Table) -> Check {
     let mut pair = Pair::new("results-of-all-jobs");
     pair.add(table.jobs.iter().map(|job| job.result).sum(), -total(raw, |class| matches!(CHART[class].element, Element::Revenue | Element::Expense)).change);
+    pair.done()
+}
+
+fn gaps(raw: &Raw, table: &Table) -> Check {
+    let (mut pair, gaps) = (Pair::new("gaps-of-all-jobs"), table.gaps);
+    let open: i128 = table.jobs.iter().map(|job| job.found - job.missing).sum();
+    pair.same(open, gaps.credits_found - gaps.credits_missing + gaps.goods_found - gaps.goods_missing);
+    pair.add(open + gaps.older_explained, -total(raw, |class| CHART[class].code == "equity:unidentified").change);
     pair.done()
 }
 

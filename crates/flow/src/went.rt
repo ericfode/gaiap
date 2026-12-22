@@ -66,7 +66,8 @@ impl<'a> Went<'a> {
     fn point(&mut self, scope: &Scope<'a>, rank: usize, cell: u32, job: Sym, out: bool, amount: i128) {
         let ((name, what), unit) = (side(scope, cell), scope.cell(cell).unit);
         self.arrows.entry(Arrow { unit, out, name, what, job }).or_default().add(rank, amount);
-        if out && job.is_none() && !["claims", "debts", "unexplained", "distributed", "contributed"].contains(&name) { self.aimless.entry((unit, name)).or_default().add(rank, amount); }
+        let spends = scope.spot(cell) != Spot::Purse && scope.class(cell).element != Element::Equity;
+        if out && spends && job.is_none() { self.aimless.entry((unit, name)).or_default().add(rank, amount); }
     }
 
     fn pay(&mut self, scope: &Scope<'a>, rank: usize, index: usize) {
