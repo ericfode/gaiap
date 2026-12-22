@@ -1234,8 +1234,17 @@ class Reports(Books):
         return [int(self.answer(name)["low"]) for name in ("solvent", "pays-debts")]
 
     def test_805_paid_in_at_the_last_moment(self):
-        self.says(805, "| What a related or unknown party paid in within the idle limit ([318]) before the end | It was a loan and goes back | It stays |")
+        self.says(805, "| What a related or unknown party paid within the idle limit ([318]) before the end: all that it paid in, and of a price what is above the independent one ([403]) |")
         self.settles("D76", self.one_night(), [cr(100 + 500 - 300 - 500)] * 2)
+
+    def test_805_a_dear_ship_for_one_night(self):
+        self.says(805, "At worst 500 − 90 = 410 cr go back, and 300 − 410 = −110 cr.")
+        first = event("start", "open", 0, {"balances": [cash(100), line("borrowed", 300, lot="loan-1", party="vega")],
+                                           "plant": [{"lot": "ship-1", "item": "hauler", "place": "aurora", "amount": str(cr(80))}]})
+        paid = event("s", "sell", 7 * DAY - HOUR, {"plant": [{"lot": "ship-1", "amount": str(cr(500))}], "by": [CASH]}, place="aurora", party="pilot-5")
+        self.close(first, paid, count("c", 7 * DAY, 600), quotes=[quote("hauler", "bid", 90, 1, 7 * DAY)])
+        self.assertEqual([self.net(), int(self.answer("solvent")["value"])], [cr(500 - 80), cr(100 + 500 - 300)])
+        self.settles("D79", [int(self.answer(name)["low"]) for name in ("earned", "solvent", "pays-debts")], [cr(420), cr(300 - 410), cr(300 - 410)])
 
     def test_312_money_for_one_night(self):
         self.says(312, "At the close of day 7 the assets are 100 + 500 = 600 cr and the debts 300 + 500 = 800 cr, and 600 − 800 = −200 cr.")

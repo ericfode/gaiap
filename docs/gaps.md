@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 363 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 47 |
+| settled | The text decides, and nothing else is missing | 373 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 39 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -332,13 +332,14 @@ Every command of the public API description of 21 December 2026 was held against
 | T12 | The leader takes 50 cr a week and calls it a distribution. Nobody else gets one, and the result looks better by 50 cr | Buyer of shares | What only some of those with the same right get is pay | [314], [902] | settled |
 | T13 | A leader shows ore of the group as held for Vega, so nobody asks for a share of it | Members | Goods are held for others only if a record shows whose they are. If not, they are found | [102], [203] | settled |
 | T14 | Each week a third of the fuel receipts comes a day after the cutoff. Every week looks good, and the corrections stand further down | Lender | If corrections repeat, this week is at worst corrected like the last one | [805], [602] | settled, needs code |
-| T15 | A raid, a fine, missing goods, a write-off: each week something else is lost, and each time it is called one-time | Buyer of shares | Costs whose lines do not repeat are tested together | [602] | settled, needs code |
+| T15 | A raid, a fine, missing goods, a write-off: each week something else is lost, and each time it is called one-time | Buyer of shares | Costs whose lines do not repeat are tested together | [602] | settled |
 | T16 | The ship comes back from the friend on the eighth day, for 500 cr. The debts seem covered | Lender | The gain is a deal with a friend, and at worst the ship is worth its independent price | [805], [317] | settled, needs code |
 | T17 | A friend buys on the last day and promises to pay, or keeps plates of the group. The report shows a gain and sound assets | Lender | At worst a friend neither pays nor gives back | [805], [317] | settled, needs code |
 | T18 | On the last day a friend pays in 500 cr, and two days later gets it back. The debts seem covered | Lender | What goes back within the idle limit was a loan. At worst all that friends paid in so late goes back | [312], [805] | settled, needs code |
 | T19 | The policy calls every friend `independent`, and no test for friends applies | Lender | Nobody is independent without a record that shows it | [101] | settled, needs a format |
 | T20 | The good deals of a pilot are the group's. The bad ones are called private afterwards, or the other way round | Buyer of shares, members | Private is only what a record from before the deal says | [101], [1101] | settled, needs a format |
 | T21 | Cheap plates are set aside, and sold first when a profit is needed | Buyer of shares | What is set aside stays in the pool of its place | [303], [302] | settled, needs code |
+| T22 | Money for one night need not be a gift. A friend pays 500 cr for a ship that is worth 90, and sells it back after the report. The debts seem covered | Lender | At worst what a friend paid above the independent price goes back, too | [805], [403] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -395,8 +396,8 @@ Every command of the public API description of 21 December 2026 was held against
 | P49 | Bids cover a part of a pool. Every new test with the same bids writes off a little more | Implementer, leader | Each test starts from the cost before any write-off and takes what is still missing | [306] | settled |
 | P50 | Bids cover 6 of the 10 plates that a job will give. How much of the job is tested? | Implementer | The share of the 6 in what it has cost and still costs | [306] | settled |
 | P51 | Goods are past their limit, and bids are below their cost. Are both write-downs booked? | Implementer, lender | What sits still comes first, and only the rest is tested against bids. Nothing is lost twice | [318], [306], [805] | settled |
-| P52 | An initiative has no end. Is it `unfinished` for ever? | Implementer, leader | Never. Like a standing service it is judged for the period alone | [607], [1001] | settled, needs code |
-| P53 | A report for each day: what comes once a week is one-time in every one of them | Lender, implementer | Look-backs take at least 7 days for each period | [806], [602] | settled, needs code |
+| P52 | An initiative has no end. Is it `unfinished` for ever? | Implementer, leader | Never. Like a standing service it is judged for the period alone | [607], [1001] | settled |
+| P53 | A report for each day: what comes once a week is one-time in every one of them | Lender, implementer | Look-backs take at least 7 days for each period | [806], [602] | settled |
 | P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
 | P55 | Somebody outside pays a bill of the group. One sentence said contribution, another said support | Implementer | A debt if repayment was agreed. If not, [312] decides by who paid | [101], [312] | settled |
 | P56 | At which time is an event booked that explains an open line? | Implementer | A table of five cases | [203] | settled |
@@ -448,7 +449,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L31 | What stops when one pilot leaves? | Leader | Beside each pilot stand the purposes that nobody else worked on | [1009] | settled |
 | L32 | The books say something about me that is wrong | Pilot | Members see every entry that names them. What they dispute is printed with both numbers | [1009] | settled, needs a format |
 | L33 | How many hours are in a plate? The shop sells it in an hour, and nobody counts the mine | Leader | Hours and tokens go into what they gave, beside the cost. Behind a sale stand all of them | [607] | settled |
-| L34 | An order lost 40 cr in its first week and wins 30 cr in its second. Did it pay? | Leader | Not by its last week alone. An order or project counts from its first entry on | [607] | settled, needs code |
+| L34 | An order lost 40 cr in its first week and wins 30 cr in its second. Did it pay? | Leader | Not by its last week alone. An order or project counts from its first entry on | [607] | settled |
 | L35 | A shelf is sold empty on the last day, or filled on it. What did the place tie up? | Leader | The average over the period, not what lies there at the end | [602] | settled |
 
 ## Refused
@@ -564,12 +565,12 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D56 | What was used at a place, `close` | Never more than the whole group used up, as in `flow` since 92df551 | The same, since 9e7db0d | [306], [607] | settled |
 | D57 | Stock that was written down before, `close` | The same bids take nothing twice | The same, since 9e7db0d | [306] | settled |
 | D58 | Goods past their limit that would also bring less than they cost, `close` | Doubted once | The same, since 9e7db0d | [318], [805] | settled |
-| D59 | An order that began before the period, `flow` | Judged by all it used and brought back since its first entry | By the period alone: `pays`, although all of it is −10 cr. `close` counts from the first entry since 9e7db0d | [607] | settled, needs code |
-| D60 | An initiative that misses its goal, `flow` | Judged for the period, `costs` | `unfinished` in every report | [607], [1001] | settled, needs code |
+| D59 | An order that began before the period, `flow` and `close` | Judged by all it used and brought back since its first entry | The same, `flow` since 8944792 and `close` since 9e7db0d | [607] | settled |
+| D60 | An initiative that misses its goal, `flow` | Judged for the period, `costs` | The same, since 8944792 | [607], [1001] | settled |
 | D61 | What a place ties up, `close` | The average over the period | The same, since 9e7db0d, as `average` | [602] | settled |
-| D62 | Reports shorter than a week, `flow` | Each of the three periods before is at least 7 days long | As short as the report: three days of use are all that "for use" covers. `close` looks back three weeks since 9e7db0d | [806], [602], [306] | settled, needs code |
-| D63 | A thing of others behind a claim of the group, `close` and `flow` | It stands beside the loan. It is no claim itself and has no age | `close` lists it as an insurance claim that waits for "payment or refusal". `flow` asks why it has not come back yet | [310], Annex B | settled, needs code |
-| D64 | What the group has promised to deliver, `flow` | The group owes it | A claim of the group: "Why has this not come back yet?" | [316], Annex B | settled, needs code |
+| D62 | Reports shorter than a week, `flow` and `close` | Each of the three periods before is at least 7 days long | The same, `flow` since 8944792 and `close` since 9e7db0d | [806], [602], [306] | settled |
+| D63 | A thing of others behind a claim of the group, `close` and `flow` | It stands beside the loan. It is no claim itself and has no age | The same, `flow` since 8944792 and `close`, as `pledged`, since 8226ed2 | [310], Annex B | settled |
+| D64 | What the group has promised to deliver, `flow` | The group owes it | The same, since 8944792 | [316], Annex B | settled |
 | D65 | A ship that is sold and bought back, `book` | Nothing was sold, as with goods | A gain of 420 cr, and a ship of 500 cr. `close` names the round trip with zero for each amount | [317] | settled, needs code |
 | D66 | Goods that come back for nothing, from a buyer who joins or gives them back, or after a gift of the group, `book` | Nothing was sold or given. The price of the sale is what the other side gave or paid in | A profit of 20 cr, and plates of 100 cr. A gift that comes back has lost its cost | [317], [101] | settled, needs code |
 | D67 | A ship that is offered for sale, `close` | Tested like stock for sale | Not tested | [307], [306] | settled, needs code |
@@ -578,12 +579,13 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D70 | Goods given to a friend that would bring less than they cost, `book` | The difference is a loss. The bids stand in the policy | All 80 cr go into distributions, and the result shows nothing | [312], [306] | settled, needs code |
 | D71 | A claim on a friend that is given up, `book` | A cost. A gift of the claim is refused | It takes the distribution, and a sale that nobody paid stays a profit of 120 cr | [310], [312] | settled, needs code |
 | D72 | Receipts that come late every week, `close` | At worst this period is corrected like the last one, if corrections repeat | The answer stays a plain yes, and the corrections stand on their own line | [805], [602] | settled, needs code |
-| D73 | Costs that never fall on the same line twice, `close` | Tested together too | Line by line only: a loss of 50 cr every week is one-time every week | [602] | settled, needs code |
+| D73 | Costs that never fall on the same line twice, `close` | Tested together too | The same, since 8226ed2, with the lines that were added up | [602] | settled |
 | D74 | A thing that a friend sold above the independent price, `close` | At worst worth that price. It can turn "are the assets worth at least the debts" | The list of friends shows what it cost too much, and the answer stays a plain yes | [805], [601] | settled, needs code |
 | D75 | What a related or unknown party owes the group or holds for it, `close` | At worst it never comes, and a sale of this period that it comes from brought nothing | It is as good as cash: "are the assets worth at least the debts" stays a plain yes | [805], [601] | settled, needs code |
 | D76 | What a friend paid in shortly before the end, `close` | At worst it was a loan and goes back | "Are the assets worth at least the debts" and "does free cash cover every debt" stay a plain yes | [805], [312] | settled, needs code |
 | D77 | What a friend paid in and got back within the idle limit, `book` | A loan from the start, so a debt at a close in between | A contribution, and later a distribution. The close shows no debt | [312], [318] | settled, needs code |
 | D78 | Goods that are set aside for an order, a contract or a job, `book` | They stay in the pool of their place | They keep the cost of the moment when they were set aside. The issuer chooses which cost leaves: +30 cr instead of −20 cr | [303], [302] | settled, needs code |
+| D79 | What a friend paid above the independent price shortly before the end, `close` | At worst it goes back. The result stays | "Are the assets worth at least the debts" and "does free cash cover every debt" stay a plain yes | [805], [403] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

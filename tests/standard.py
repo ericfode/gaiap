@@ -1134,7 +1134,8 @@ class Examples(Text):
                  f"At the close of day {day} the assets are {held} + {given} = {held + given} cr and the debts {owed} + {given} = {owed + given} cr, "
                  f"and {held + given} − {owed + given} = {up(held - owed)} cr. As a contribution it would read {held + given} − {owed} = {up(held + given - owed)} cr.",
                  "What goes back to its giver within the idle limit ([318]) was a loan from the start.")
-        self.row("805", "What a related or unknown party paid in within the idle limit ([318]) before the end", "It was a loan and goes back", "It stays")
+        self.row("805", "What a related or unknown party paid within the idle limit ([318]) before the end: all that it paid in, and of a price what is above the independent one ([403])",
+                 "It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out", "It stays")
 
     def test_312_a_gift_of_old_plates(self):
         cost, brings = 80, 10
@@ -2123,6 +2124,14 @@ class Examples(Text):
         cost, price = 80, 500
         self.has("805", f"On day 7 a friend buys a hauler that cost {cost} cr for {price} cr and promises to pay. The books show a gain of {price} − {cost} = {price - cost} cr and a claim of {price} cr. "
                  f"At worst nobody pays: the gain becomes {price - cost} − {price} = {up(-cost)} cr, and the assets are {price} cr lower.")
+
+    def test_805_a_dear_ship_for_one_night(self):
+        held, owed, paid, bid = 100, 300, 500, 90
+        above, net = paid - bid, held + paid - owed
+        self.assertLess(net - above, 0)
+        self.has("805", f"Lantern has {held} cr and owes {owed} cr. On day 7 a friend pays {paid} cr in cash for a hauler that Vega would have bought for {bid} cr. "
+                 f"The assets are {held} + {paid} = {held + paid} cr, and {held + paid} − {owed} = {up(net)} cr. "
+                 f"At worst {paid} − {bid} = {above} cr go back, and {net} − {above} = {up(net - above)} cr.")
 
     def test_805_always_a_little_late(self):
         shown, late = 20, [-25, -30, -28]
