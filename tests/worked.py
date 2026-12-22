@@ -18,7 +18,8 @@ DAY = 24 * HOUR
 NUMBER = r"[+−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 OUTSIDE = {"vega": "independent", "kestrel": "independent", "yard": "autonomous", "insurer": "autonomous"}
 PEOPLE = {"pilot-1": "member", "pilot-2": "member", "pilot-5": "member", **OUTSIDE}
-EXAMPLES, CASES = {}, {}
+EXAMPLES, CASES, TABLES, COLUMNS = {}, {}, {}, {}
+FREE = {"202": [9], "203": [5, 62, 6], "306": [Fraction(12, 5)], "317": [10]}
 
 
 def example(rule):
@@ -27,6 +28,11 @@ def example(rule):
 
 def case(number):
     return lambda run: CASES.setdefault(number, run)
+
+
+def drawn(title, columns=None):
+    COLUMNS[title] = columns
+    return lambda run: TABLES.setdefault(title, run)
 
 
 def number(text):
@@ -42,15 +48,12 @@ def cr(amount):
 
 
 def rows(title):
-    lines = [line for line in TEXT.splitlines() if line.startswith("|")]
-    start = next(at for at, line in enumerate(lines) if line.startswith(title))
-    found = []
-    for line in lines[start:]:
-        cells = [cell.strip().replace("*", "") for cell in line.strip("|").split("|")]
-        if found and len(cells) != len(found[0]):
-            break
-        found.append(cells)
-    return found[:1] + found[2:]
+    block = next(block for block in re.findall(r"(?:^\|.*\n)+", TEXT, re.M) if block.startswith(title))
+    return [[cell.strip().replace("*", "") for cell in line.strip("|").split("|")] for line in block.splitlines()[2:]]
+
+
+def table(title, columns=None):
+    return {row[0]: [found for cell in row[1:columns] for found in numbers(cell.split(" = ")[-1])] for row in rows(title)}
 
 
 def examples():
@@ -151,6 +154,11 @@ def good(item, units, amount=None):
     return {"item": item, "units": str(int(units)), **({} if amount is None else {"amount": str(cr(amount))})}
 
 
+def purpose(name, title, aim="make", **revision):
+    order = {"revision": 1, "effectiveMs": "0", "admittedMs": "0", "status": "active", "officer": "pilot-5", "authority": "pilot-5", **revision}
+    return {"id": name, "parent": None, "title": title, "level": "standing", "aim": aim, "goals": [], "revisions": [order]}
+
+
 def same(shown, wanted):
     if shown != wanted:
         raise AssertionError(f"The program says {shown}, the standard says {wanted}")
@@ -175,6 +183,16 @@ def shares(total, *parts):
 def loan_and_purse(borrowed, purse):
     journal = Faction(credits=0).tell("loan", 1, "collect", at={"party": "vega"}, **{"from": [owed("borrowed", "loan-1")], "to": [cash(borrowed)]}).journal()
     same([journal.moved("asset:cash"), -journal.moved("liability:borrowed")], [cr(purse), cr(borrowed)])
+
+
+@case(4)
+@example("201")
+def no_answer(first, second, aside):
+    paid, units = max(first, second), min(first, second)
+    story = Faction().tell("order", 1, "begin", at={"lot": "order-1", "place": "foundry", "party": "kestrel"}, cash=[{"place": "treasury", "amount": str(cr(paid))}],
+                           **{"as": "unresolved", "from": {"place": "treasury"}})
+    journal = story.journal()
+    same([journal.moved("asset:restricted"), journal.moved("held", "item:ore"), journal.moved("expense"), units], [cr(aside), 0, 0, 20])
 
 
 @example("202")
@@ -207,14 +225,14 @@ def corrected(right, wrong, back):
 def one_tick(purse, paid, received, before, after, never):
     story = Faction(credits=purse).tell("plates", 0, "open", at={"place": "aurora"}, goods=[good("plate", 100, 500)])
     report = story.sell("sale", 1, "plate", 100, received).ship("hauler-3", 1, paid).report()
-    same([int(report["liquidity"]["lowest"]["amount"]), line(report, "position", "cash", "closing")], [cr(min(before, after)), cr(after)])
+    same([int(report["liquidity"]["lowest"]["amount"]), line(report, "position", "cash", "closing"), purse - paid], [cr(min(before, after)), cr(after), never])
 
 
 @example("207")
 def rolled_back(received):
     story = Faction().tell("plates", 0, "open", at={"place": "aurora"}, goods=[good("plate", 100, 500)]).sell("sale", 1, "plate", 100, received)
     journal = story.tell("back", 1, "void", known=2, revision=2, corrects="sale").journal()
-    same([journal.moved("asset:cash"), journal.moved("held:free", "item:plate")], [cr(10_000), 100])
+    same([journal.moved("asset:cash"), journal.moved("held:free", "item:plate"), -WEEKS[1].moved("revenue:goods")], [cr(10_000), 100, cr(received)])
 
 
 @example("302")
@@ -270,7 +288,8 @@ def dearer_ore(price, cost):
         quotes = [{"item": "ore", "place": "foundry", "side": side, "price": str(cr(asked)), "depth": "400", "atMs": str(7 * DAY)} for side in ("bid", "ask")]
         report = Faction(quotes=quotes).tell("ore", 0, "open", at={"place": "foundry"}, goods=[good("ore", 200, 200 * cost)]).report()
         results.append((int(report["result"]["net"]), line(report, "position", "stock", "closing")))
-    same(results, [(0, cr(200 * cost))] * 2)
+    landed = int(WEEKS[1].entry("ore-1-1-land")["moves"][0]["amount"])
+    same(results + [cr(200 * cost)], [(0, landed)] * 2 + [landed])
 
 
 @example("307")
@@ -289,8 +308,11 @@ def carried(plates, cost, burned, each):
 
 @example("309")
 def shot_down(price, plates, loss, paid, recovered):
-    story = Faction().ship("hauler-3", 1, price).tell("plates", 0, "open", at={"place": "foundry"}, goods=[good("plate", plates, loss - price)])
-    story.tell("raid", 2, "lose", at={"place": "foundry"}, cause="raid", plant=[{"lot": "hauler-3"}], goods=[good("plate", plates)])
+    story, cargo = Faction().ship("hauler-3", 1, price), {}
+    if plates:
+        story.tell("plates", 0, "open", at={"place": "foundry"}, goods=[good("plate", plates, plates * 3)])
+        cargo = {"goods": [good("plate", plates)]}
+    story.tell("raid", 2, "lose", at={"place": "foundry"}, cause="raid", plant=[{"lot": "hauler-3"}], **cargo)
     story.tell("insured", 3, "collect", at={"party": "insurer"}, to=[cash(paid)], **{"from": [{"as": "recovery"}]})
     journal = story.journal()
     same([journal.moved("expense:loss"), -journal.moved("revenue:recovery")], [cr(loss), cr(recovered)])
@@ -330,19 +352,124 @@ def all_jobs(*parts):
 
 @example("1003")
 def budget(allowed, aside, spent, *rest):
-    job = {"id": "smelt", "parent": None, "title": "Make plates", "level": "standing", "aim": "make", "goals": [],
-           "revisions": [{"revision": 1, "effectiveMs": "0", "admittedMs": "0", "status": "active", "officer": "pilot-5", "authority": "pilot-5", "ceiling": str(cr(allowed))}]}
-    story = Faction(purposes=[job]).buy("ore", 2, "ore", spent / 2, spent, purpose="smelt")
+    story = Faction(purposes=[purpose("smelt", "Make plates", ceiling=str(cr(allowed)))]).buy("ore", 2, "ore", spent / 2, spent, purpose="smelt")
     story.tell("order", 1, "begin", at={"lot": "bid-1", "place": "foundry", "party": "kestrel", "purpose": "smelt"}, cash=[{"place": "treasury", "amount": str(cr(aside))}],
                committed=str(cr(aside)), **{"as": "bid", "from": {"place": "treasury"}})
     left = story.report("flows")["purposes"][0]["authority"]
-    same([int(left[name]) for name in ("ceiling", "committed", "charged", "remaining")], [cr(amount) for amount in (allowed, aside, spent, rest[-1])])
+    same([int(left[name]) for name in ("ceiling", "committed", "charged", "remaining")], [cr(amount) for amount in rest])
 
 
 @example("1008")
 def one_fuel_bill(whole, below):
     burned = [WEEKS[1].moved("out:used", "item:fuel", purpose=job) * 500 for job in ("bring-ore", "smelt", "sell-plates")]
     same([WEEKS[1].moved("out:used", "item:fuel") * 500, sum(burned)], [cr(whole), cr(below)])
+
+
+@case(1)
+def dearer(cost, price):
+    dearer_ore(price, cost)
+
+
+@case(2)
+def two_gaps(found, missing, gaps, net):
+    story = Faction(credits=1_000).count(2, 1_000 + found).count(5, 1_000 + found - missing)
+    cash = [row for row in story.report()["cash"] if row["activity"] == "unidentified"]
+    same([sum(int(row["in"]) + int(row["out"]) for row in cash), sum(int(row["amount"]) for row in cash)], [cr(gaps), cr(net)])
+
+
+@case(3)
+def lent(crates):
+    story = Faction().tell("lent", 1, "begin", at={"lot": "crate-1", "place": "foundry", "party": "vega"}, goods=[good("crate", crates)], **{"as": "custody"})
+    before = story.journal()
+    same([before.moved(account) for account in ("asset:stock", "revenue", "expense")] + [before.moved("held:custody", "item:crate")], [0, 0, 0, crates])
+    story.tell("handed-in", 2, "close", at={"lot": "crate-1", "place": "aurora"}).tell("reward", 2, "earn", at={"party": "vega"}, services=[{"as": "mission"}], by=[cash(20)])
+    after = story.journal()
+    same([after.moved("revenue"), after.moved("held:custody", "item:crate")], [-2_000, 0])
+
+
+@case(7)
+def twice():
+    story = Faction().buy("ore", 1, "ore", 10, 20)
+    once = story.journal()
+    story.events.append(story.events[-1])
+    same(story.journal().moved("asset:stock"), once.moved("asset:stock"))
+
+
+@case(8)
+def late_receipt(week, arrives, *stays):
+    early, late = [Faction(days=7 * end, known=7 * end, prior=prior) for end, prior in ((1, None), (2, {"fromMs": "0", "toMs": str(7 * DAY), "knownByMs": str(7 * DAY)}))]
+    late.policy["period"]["fromMs"] = str(7 * DAY)
+    results = [early.report()["result"]["net"]]
+    for story in (early, late):
+        story.tell("fuel", 6, "spend", known=9, by=[cash(30)], into=[{"as": "fuel"}])
+    same([early.report()["result"]["net"], line(late.report(), "equity", "corrections")], [*results, -3_000])
+
+
+@case(9)
+def lost_and_insured(price, paid, loss, recovered):
+    shot_down(price, 0, loss, paid, recovered)
+
+
+@case(10)
+def tank_nobody_counted():
+    story = Faction().tell("fuel", 0, "open", at={"place": "foundry"}, goods=[good("fuel", 10, 50)])
+    journal = story.tell("look", 5, "count", at={"place": "foundry"}, goods=[{"item": "fuel", "units": None}]).journal()
+    same([journal.moved("held:free", "item:fuel"), journal.moved("equity:unidentified")], [10, 0])
+
+
+@case(12)
+def pilot_who_left():
+    job = purpose("smelt", "Make plates")
+    story = Faction(days=14, purposes=[job]).tell("trip", 1, "begin", at={"lot": "trip-1", "place": "foundry", "purpose": "smelt", "actor": "pilot-2"}, **{"as": "run"})
+    report = story.report()
+    same([row["lot"] for name in ("jobs", "open") for row in report[name]], ["trip-1"])
+    same(report["purposes"][0]["officer"], "pilot-5")
+
+
+@case(13)
+def one_shelf(first, at_first, second, then, used, cost):
+    story = Faction().tell("ore", 0, "open", at={"place": "foundry"}, goods=[good("ore", first, first * at_first)]).buy("more", 1, "ore", second, second * then)
+    same(story.tell("used", 2, "use", at={"place": "foundry"}, goods=[good("ore", used)], into=[{"as": "supplies"}]).journal().moved("expense:supplies"), cr(cost))
+
+
+def total(section, name, column="amount", item=None):
+    found = [row for row in CLOSED[section] if name in (row["line"], row.get("element"), row.get("activity"))]
+    parts = found if item is None else [part for row in found for part in row["detail"] if part["item"] == item]
+    return Fraction(sum(int(part[column]) for part in parts), 100)
+
+
+@drawn("| Position, cr |")
+def position():
+    both = lambda name, item=None: [total("position", name, side, item) for side in ("opening", "closing")]
+    return {"Credits": both("cash"), "Haulers": both("plant", "hauler"), "Smelter": both("plant", "smelter"), "Owned": both("asset"), "Owed": both("liability"),
+            "Unexplained: found, missing": both("unidentified") * 2, "Net assets": [total("equity", "opening"), total("equity", "closing")]}
+
+
+@drawn("| Performance, cr |")
+def performance():
+    return {"Sales": [total("performance", "sales")], "Cost of sales": [-total("performance", "cost-of-sales")], "Losses": [total("performance", "casualties")],
+            "Result": [Fraction(CLOSED["result"]["net"]) / 100], "Of it, what does not repeat": [Fraction(CLOSED["result"]["once"]) / 100]}
+
+
+@drawn("| Cash, cr |")
+def purse():
+    flow = {name: Fraction(amount) / 100 for name, amount in CLOSED["liquidity"].items() if isinstance(amount, str)}
+    return {"Received from buyers": [total("cash", "operating", "in")], "Paid for fuel and fees": [-total("cash", "operating", "out")], "From running it": [flow["operating"]],
+            "Ships and stations": [flow["investing"]], "Owners and lenders": [flow["financing"]],
+            "Unexplained: in, out": [total("cash", "unidentified", "in"), total("cash", "unidentified", "out")], "Change of the purse": [flow["closing"] - flow["opening"]]}
+
+
+@drawn("| Goods, units |")
+def goods():
+    lines = {item: [row for row in CLOSED["resources"] if row["item"] == item] for item in ("fuel", "ore", "plate")}
+    return {label: [sum(int(row[side]) if isinstance(row[side], str) else sum(map(int, row[side].values())) for row in lines[item]) for side in ("opening", "in", "out", "closing")]
+            for label, item in (("Fuel", "fuel"), ("Ore", "ore"), ("Plates", "plate"))}
+
+
+@drawn("| Week 1 | cr |")
+def earned_and_kept():
+    return {"100 plates sold at 12.00": [total("performance", "sales")], "What they had cost: fuel 400, smelter 100": [-total("performance", "expense")],
+            "Result": [Fraction(CLOSED["result"]["net"]) / 100], "Paid for one more hauler": [total("cash", "investing")], "More in the purse": purse()["Change of the purse"]}
 
 
 class Examples(unittest.TestCase):
@@ -354,10 +481,31 @@ class Examples(unittest.TestCase):
                 EXAMPLES[rule](*numbers(text))
         self.assertEqual(sorted(set(EXAMPLES) - set(shown)), [])
 
+    def test_each_case_every_program_must_get_right(self):
+        shown = {int(row[0]): [*numbers(row[1]), *numbers(row[2])] for row in rows("| | Given |")}
+        for case, given in shown.items():
+            with self.subTest(case=case):
+                self.assertIn(case, CASES)
+                CASES[case](*given)
+
+    def test_every_number_of_an_example_counts(self):
+        for rule, text in examples().items():
+            given = numbers(text) if rule in EXAMPLES else []
+            for at in [at for at, figure in enumerate(given) if figure not in FREE.get(rule, [])]:
+                with self.subTest(rule=rule, number=given[at]), self.assertRaises((AssertionError, ValueError)):
+                    EXAMPLES[rule](*given[:at], given[at] + 1, *given[at + 1:])
+
+    def test_each_table(self):
+        for title, run in TABLES.items():
+            with self.subTest(table=title):
+                self.assertEqual(table(title, COLUMNS[title]), run())
+
 
 if __name__ == "__main__":
     PROGRAM = Program(sys.argv.pop(1))
     POLICIES = {week: json.loads((PLATES / f"week-{week}.policy.json").read_text()) for week in range(1, 5)}
     WHOLE = Journal(PROGRAM.run("book", PLATES / "events.ndjson", PLATES / "week-4.policy.json"))
     WEEKS = {week: WHOLE.within(policy["period"]) for week, policy in POLICIES.items()}
+    WEEK = PROGRAM.save("week-1.ndjson", PROGRAM.run("book", PLATES / "events.ndjson", PLATES / "week-1.policy.json"))
+    CLOSED = json.loads(PROGRAM.run("close", WEEK, PLATES / "week-1.policy.json"))
     unittest.main()

@@ -780,7 +780,7 @@ For the faction itself this is a second way to calculate the same thing. If a co
 | 5 | Two haulers could each serve the last 100 plates of Vega's bid | 100 plates, once |
 | 6 | Receipts rise for three turns, while old stock that nobody can replace is sold | The wheel `stands` |
 | 7 | The same receipt arrives twice | One entry |
-| 8 | A receipt for week 1 arrives in week 2 | The report of week 1 stays. One correction names the entry |
+| 8 | A receipt for week 1 arrives in week 2 | The report of week 1 stays. Week 2 shows it on a line for corrections |
 | 9 | A hauler of 700 is lost, insurance pays 500 | Loss 700, recoveries 500, two lines |
 | 10 | Nobody could count a tank | Unknown, not zero |
 | 11 | 4 water that cost 10.00 each are used for 52 cr, and water now takes 14.00 | Profit 12, left over −4 |
