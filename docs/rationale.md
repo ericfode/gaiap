@@ -26,13 +26,13 @@ flowchart TD
 | Idea | Rules | Holes it settles |
 |---|---|---|
 | Every amount moves from one place to another | [104], [106], [107], [203], [607] | K01, K03, K04, K06, C17, R55, L01, L02 |
-| Cost follows the thing until the thing ends | [303], [304], [305], [307], [308] | K08, K09, K12, R03, R06, R12, R47, M18, M19, M24 |
-| What comes back costs no more than when it left | [302], [305], [307], [308], [309], [317] | R05, R12, R34, R48, C02, C27, T01, T02, T06, T08 |
-| Unknown is an answer | [101], [203], [206], [303], [607] | K16, K24, R31, R51, R69, R73, M36, P11, P54, C18, C25, C38, C39, T03, T04, L11 |
-| Say it before you see the result | [303], [306], [501], [806], [1001] | C07, C08, C09, C13, C24, C26, P01, P03 |
-| Only an outsider can set a price or keep an item alive | [317], [318], [403] | C01, C03, C04, C05, C16, C29, C32, P06 |
+| Cost follows the thing until the thing ends, and like things share it | [303], [304], [305], [307], [308] | K08, K09, K12, R03, R06, R12, R47, M18, M19, M24, T21 |
+| What comes back costs no more than when it left, and what goes back was never given | [302], [305], [307], [308], [309], [312], [317] | R05, R12, R34, R48, C02, C27, T01, T02, T06, T08, T18 |
+| Unknown is an answer | [101], [203], [206], [303], [607] | K16, K24, R31, R51, R69, R73, M36, P11, P54, C18, C25, C38, C39, T03, T04, T19, L11 |
+| Say it before you see the result | [101], [303], [305], [306], [501], [806], [1001] | C07, C08, C09, C13, C24, C26, T20, P01, P03 |
+| Only an outsider can set a price or keep an item alive | [317], [318], [403], [805] | C01, C03, C04, C05, C16, C29, C32, T16, T17, P06 |
 | A word, a cent or a far date passes no test | [306], [307], [318], [403], [504], [602], [607], [902] | C54, C55, C56, C57, C58, C59, C60, C61, C68, C90, C93 |
-| A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103], [1105] | K05, K22, R67, R68, C11, C30, C35, P14, P16, P18, P19, P23, P28 to P34, P36 |
+| A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103], [1105] | K05, K22, R67, R68, C11, C30, C35, P14, P16, P18, P19, P23, P28 to P34, P36, P66 |
 
 ## What it costs the smallest operator
 
@@ -152,7 +152,7 @@ Everything else in the tables below is work for a program, or for a group that s
 | [1101] | A claim about a counter counts as the counter does. A bridge leads there from the line | *Compare the line itself*: one sale between two members, and an honest report looks false.<br/>*Report what the counter shows*: a group would earn by selling to itself.<br/>*Call it noise*: then every difference is noise | The price of each deal between members, and what was bought back | Nothing. A single pilot has no bridge |
 | [1103] | Least and greatest, compared with the claim. Limits that cross are a conflict | *Take the source that fits the claim*: every claim would find one. The limits of all sources hold at once.<br/>*A zero is a number*: the nightly file shows 0 for the treasury of every faction, and each honest report would look false | The limits, and a look at the whole column | Nothing |
 | [1104] | Every assumption has a name | *Assume silently*: a reader could not say which verdict falls with it | The list of premises | Nothing |
-| [1105] | The file before and the file after each end, with some slack around the stated time | *The nearest file*: up to a day of trades would be missing or too much.<br/>*The stated time as exact*: a sale two minutes earlier would make an honest claim look false.<br/>*A page of the next minute refutes*: money moves in a minute.<br/>*A name is a person*: names change hands.<br/>*A battle happened when it ended*: the ship was lost before midnight | Files on each side, and how wrong their time can be | Close when the file is built |
+| [1105] | The file before and the file after each end, with some slack around the stated time | *The nearest file*: up to a day of trades would be missing or too much.<br/>*The stated time as exact*: a sale two minutes earlier would make an honest claim look false.<br/>*A page of the next minute refutes*: money moves in a minute.<br/>*A name is a person*: names change hands.<br/>*A battle happened when it ended*: the ship was lost before midnight.<br/>*A file has only the time that stands on it*: who is in it says more | Files on each side, and how wrong their time can be | Close when the file is built |
 | [1106] | Split each amount at the limits the files give | *One verdict for the whole amount*: 55 cr with 41 proven would count as nothing checked.<br/>*Print only what is verified*: nobody sees what could never be checked | The limits of each claim | Nothing |
 | [1107] | One seal for the whole journal, samples drawn later | *Publish the journal*: it shows every route.<br/>*The issuer picks the sample*: it would pick the good ones.<br/>*A fixed share of all entries*: too few of a short journal, too many of a long one.<br/>*Draw from all entries each time*: old ones hide the new.<br/>*Draw entries only*: one large lie hides among a thousand small sales.<br/>*A unit may stay closed*: it could be `cr` a second time.<br/>*Entries and totals hold equally many amounts*: that does not make them the same amounts | A hash tree with sums | Optional |
 | [1108] | Compare by the game's own ids, corrections included | *Compare totals*: two errors can cancel.<br/>*Show each other the books*: costs would leak.<br/>*Count a hidden field as agreed*: the one that differs would be the hidden one.<br/>*Any list will do*: it could be written for this one reader | Fill, shipment and loan ids | One message |

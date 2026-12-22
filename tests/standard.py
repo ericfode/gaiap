@@ -433,6 +433,10 @@ def normal_runs(said, before, done):
     return max(said, -(-sum(before) // len(before)) if before else 0, done)
 
 
+def dated(earliest, latest, shown, later):
+    return max([earliest, *shown]), min([latest, *(joined - 1 for joined in later if joined not in shown)])
+
+
 def undone(cost, sold, back=None):
     joined = back is None
     return {"stock": cost, "result": 0 if joined else sold - back, "paid in": sold if joined else 0}
@@ -2479,6 +2483,24 @@ class Examples(Text):
         self.assertTrue(clock(holds) < clock(stated) < clock(ends) and clock(holds) < clock(edge) < clock(ends))
         self.has("1105", f"A file is stated at {stated}. It holds everything until {holds} and nothing after {ends}. "
                  f"For a period that starts at {edge} it stands on neither side.")
+
+    def test_1105_a_file_dates_itself(self):
+        first, last, start, joined, near, far = 8, 12, 10, 9, 100, 150
+        self.assertTrue(first < start < last)
+        self.assertLess(dated(first, last, [], [joined])[1], start)
+        self.has("1105", f"A file was made between {first:02}:00 and {last}:00, and the period starts at {start}:00. The next file shows that pilot-2 joined at {joined:02}:00. "
+                 f"This one does not show it, so it was made before {joined:02}:00 and stands before the start. The counter of pilot-1 is {near} in it and {far} at the end: "
+                 f"at most {far} − {near} = {far - near}. If the file stood on neither side, it would be at most {far} − 0 = {far}.",
+                 "It is not older than the newest joining that it shows. It is older than any joining that only the next file shows.")
+        pick, narrower = random.Random(11053), 0
+        for _ in range(3000):
+            joins = [pick.randrange(100) for _ in range(pick.randrange(1, 6))]
+            made, next_made = sorted(pick.sample(range(120), 2))
+            slack = (made - pick.randrange(20), made + pick.randrange(20))
+            low, high = dated(*slack, [at for at in joins if at <= made], [at for at in joins if at <= next_made])
+            self.assertTrue(slack[0] <= low <= made <= high <= slack[1])
+            narrower += high - low < slack[1] - slack[0]
+        self.assertGreater(narrower, 1000)
 
     def test_1105_where_to_cut(self):
         slack, counts = 2, [0, 10, 20, 30, 40]

@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 362 |
+| settled | The text decides, and nothing else is missing | 363 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 47 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
@@ -409,6 +409,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P63 | Somebody bids zero | Implementer | That is no price. The goods are unpriced, not free | [403] | settled |
 | P64 | Goods are gone, and nobody knows since when. What did they cost? | Implementer | The average when it was booked. Listed, and in no total | [202] | settled |
 | P65 | Goods come back with a fee, at the moment of the sale, or at a price nobody saved | Implementer | A table of special cases | [317] | settled |
+| P66 | A file was made at some time around the start. On which side does it stand? | Verifier | The joinings that it shows, and those that only the next one shows, narrow its time | [1105] | settled |
 
 ## The leader asks, the report was silent
 
