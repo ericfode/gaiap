@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -326,7 +327,9 @@ class Reasons(Case):
         stats = [week.public(lambda _, built=built: built, **public) for built in (self.BEFORE, after)]
         change(*stats)
         folders = [save(self.folder / str(built), built, [row(*pilot) for pilot in own.items()]) for built, own in zip((self.BEFORE, after), stats)]
-        return {line["counter"]: line for line in self.page(*week.files(self.folder, START, START + DAY, START + DAY), *folders)["rows"]}
+        books = week.files(self.folder, START, START + DAY, START + DAY)
+        self.assertNotIn(": .", self.page(*books, *folders, "--brief"))
+        return {line["counter"]: line for line in self.page(*books, *folders)["rows"]}
 
     def says(self, line, verdict, reason, look=None):
         self.assertEqual((line["verdict"], line["reason"]), (verdict, reason))
@@ -495,6 +498,42 @@ class PublicFiles(Case):
         self.assertIn("players.ndjson.gz: ", self.refused(*self.books, self.before, save(self.folder / "after", self.built, rows, broken)))
 
 
+class Worked(Case):
+    def test_the_four_weeks_of_plates(self):
+        folder = ROOT / "examples" / "plates"
+        for week, (sold, plates, ore, deals, hours) in {1: (1200, 100, 200, 3, 80), 2: (2400, 200, 200, 6, 120), 3: (2400, 200, 400, 6, 160), 4: (2400, 200, 400, 6, 160)}.items():
+            policy = folder / f"week-{week}.policy.json"
+            (self.folder / "journal").write_text(run("book", folder / "events.ndjson", policy).stdout)
+            found = {line["counter"]: (int(line["amount"]), {row["why"]: int(row["amount"]) for row in line["leftOut"]}) for line in self.page(self.folder / "journal", policy)}
+            self.assertEqual(found, {
+                EARNED: (0, {"faction-order": 100 * sold}), EXCHANGE: (0, {"faction-order": 100 * sold}), CRAFTED: (0, {"by-a-facility": plates}), MISSIONS: (0, {}),
+                MINED: (ore, {}), LOST: (0, {}), TRADES: (0, {"faction-order": deals}), TIME: (3600 * hours, {})})
+
+    def test_the_guide_shows_what_the_program_prints(self):
+        lantern, public, guide = ROOT / "examples" / "lantern", ROOT / "examples" / "public", ROOT / "docs" / "public-data.md"
+        (self.folder / "journal").write_text(run("book", lantern / "events.ndjson", lantern / "policy.json").stdout)
+        page = self.page(self.folder / "journal", lantern / "policy.json", public / "2026-12-02-041300", public / "2026-12-10-041300", "--brief")
+        start, shown, end = re.split(r"(?<=```text\n)(.*?)(?=```)", guide.read_text(), maxsplit=1, flags=re.S)
+        if WRITE:
+            guide.write_text(start + page + end)
+        else:
+            self.assertEqual(shown, page, "If the example has changed: toolchain/tc check --only attest --with --write")
+
+    def test_the_invented_files_come_from_their_script(self):
+        folder = ROOT / "examples" / "public"
+        subprocess.run([sys.executable, folder / "build.py", self.folder], check=True)
+        for path in folder.glob("2026-*"):
+            packed = [gzip.decompress((where / "players.ndjson.gz").read_bytes()) for where in (path, self.folder / path.name)]
+            self.assertEqual(*packed)
+
+    def test_the_guide_explains_every_word(self):
+        guide = (ROOT / "docs" / "public-data.md").read_text()
+        sources = "".join((ROOT / "crates" / "attest" / "src" / f"{name}.rt").read_text() for name in ("facts", "verify"))
+        words = set(re.findall(r'"([a-z]+(?:-[a-z]+)+)"', sources)) - {"given-up"} | {"joined", "left", "undated", "refuelling", "agrees", "differs", "cannot say", *COUNTERS}
+        self.assertEqual({word for word in words if f"`{word}`" not in guide}, set())
+
+
 if __name__ == "__main__":
     PROGRAM = Path(sys.argv.pop(1)).resolve()
+    WRITE = "--write" in sys.argv and not sys.argv.remove("--write")
     unittest.main()
