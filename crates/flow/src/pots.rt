@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use wire::R;
 
 pub type Parts = Vec<(u32, u64)>;
@@ -22,6 +23,19 @@ pub fn share(total: u64, parts: &[(u32, u64)]) -> R<Parts> {
     for i in 0..cut.len() {
         if cut[i] > 0 { out.push((parts[i].0, cut[i])); }
     }
+    Ok(out)
+}
+
+pub fn portion<K: Ord>(parts: &[(u32, u64)], group: impl Fn(u32) -> Option<K>, size: impl Fn(&K, u64) -> u64) -> R<Parts> {
+    let mut groups: BTreeMap<K, Parts> = BTreeMap::new();
+    for part in parts { if let Some(key) = group(part.0) { groups.entry(key).or_default().push(*part); } }
+    let mut out = Parts::new();
+    for (key, parts) in groups {
+        let whole = u64::try_from(sum(&parts)).map_err(|_| "The amounts held together exceed 64 bits".to_string())?;
+        let gone = size(&key, whole);
+        if gone > 0 { out.extend(share(gone, &parts)?); }
+    }
+    out.sort();
     Ok(out)
 }
 

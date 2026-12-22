@@ -6,13 +6,13 @@ use wire::{J, obj, s};
 use crate::acts::near;
 use crate::deals::{sells, trade};
 use crate::lives::Lives;
-use crate::native::natives;
 use crate::open::{Open, Opened, late};
 use crate::places::Places;
 use crate::prices::{Prices, tied};
 use crate::purposes::{Purposes, proven};
 use crate::refs::Refs;
 use crate::repeats::{Repeats, seen};
+use crate::sales::{Dues, Market, Sale, Sales, doubted};
 use crate::scope::{Kind, Registry, Scope, item};
 use crate::shadows::Carry;
 use crate::strays::{Span, Strays};
@@ -90,26 +90,9 @@ struct Finder<'a, 'b> {
     bare: Deals,
     twice: Deals,
     timeless: Deals,
-    dues: BTreeMap<(usize, usize), Due>,
+    dues: Dues,
     mask: (BTreeSet<usize>, bool),
 }
-
-#[derive(Default)]
-struct Due {
-    open: i128,
-    lost: Vec<(usize, i128)>,
-}
-
-#[derive(Default)]
-struct Sale {
-    amount: i128,
-    fair: i128,
-    open: i128,
-    lost: BTreeMap<usize, i128>,
-    loose: bool,
-}
-
-type Sales = BTreeMap<(usize, Doubt, Sym, bool), Sale>;
 
 #[derive(Debug, Clone, Copy, Default)]
 struct Swing {
@@ -170,10 +153,6 @@ impl Gap {
     }
 
     fn stirred(&self) -> [bool; 2] { if self.loud { [self.stirs || self.low != Some(0), self.stirs || self.high > 0 || self.more > 0] } else { [false; 2] } }
-}
-
-impl Sale {
-    fn above(&self) -> i128 { self.amount - self.fair.min(self.amount - self.open - self.lost.values().sum::<i128>()) }
 }
 
 impl Deals {
@@ -260,7 +239,7 @@ pub fn size(scope: &Scope, entry: &Entry) -> i128 {
 impl<'a, 'b> Finder<'a, 'b> {
     fn new(scope: &'b Scope<'a>, registry: &'b Registry<'a>, keeps: Option<&'b [bool]>) -> Finder<'a, 'b> {
         Finder { scope, registry, keeps, parties: parties(scope), gaps: vec![Gaps::new(); registry.rows.len() + 1], strangers: Strangers::new(), bare: Deals::new(), twice: Deals::new(),
-            timeless: Deals::new(), dues: BTreeMap::new(), mask: (BTreeSet::new(), false) }
+            timeless: Deals::new(), dues: Dues::new(), mask: (BTreeSet::new(), false) }
     }
 
     fn look(&mut self, facts: &Facts, repeats: &Repeats) {
@@ -268,16 +247,13 @@ impl<'a, 'b> Finder<'a, 'b> {
         let mut prices = Prices::new(scope.policy);
         let stuck = self.claims(facts.opened);
         self.roots(facts.roots);
-        let mut loose = Vec::new();
-        for rank in if self.keeps.is_some() { 0 } else { scope.start }..scope.order.len() {
-            let entry = scope.entry(rank);
-            let judged = |m: &Move| scope.kind(m.to) == Kind::Metric || scope.money(m.to) && (earns(scope, m.from) || earns(scope, m.to));
-            let undone = !scope.undone(rank).is_empty();
-            if !undone && !entry.moves.iter().any(judged) { continue; }
-            let again = repeats.alike(rank, self.keeps.is_some()).first().is_some_and(|first| *first != rank);
-            if again || undone || !entry.moves.iter().all(|m| proven(entry, m.basis)) { loose.push(rank); } else { self.weigh(rank, entry, repeats, &mut prices); }
-        }
-        for rank in loose { self.weigh(rank, scope.entry(rank), repeats, &mut prices); }
+        let judged = |m: &Move| scope.kind(m.to) == Kind::Metric || scope.money(m.to) && (earns(scope, m.from) || earns(scope, m.to));
+        let first = if self.keeps.is_some() { 0 } else { scope.start };
+        let ranks: Vec<usize> = (first..scope.order.len()).filter(|rank| !scope.undone(*rank).is_empty() || scope.entry(*rank).moves.iter().any(judged)).collect();
+        let again = |rank: usize| repeats.alike(rank, self.keeps.is_some()).first().is_some_and(|first| *first != rank);
+        let loose = ranks.iter().copied().filter(|rank| again(*rank) || !scope.undone(*rank).is_empty()).collect();
+        let sales = Market { scope, registry: self.registry, parties: &self.parties, dues: &self.dues }.sales(&ranks, &loose, &mut prices);
+        for rank in ranks { self.weigh(rank, scope.entry(rank), repeats, &sales); }
         for rank in scope.order.len()..scope.order.len() + scope.undated.len() { self.timeless(rank); }
         self.capped();
         self.unpriced(facts.all, &prices);
@@ -389,7 +365,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         let trade = trade(scope, entry);
         for m in &entry.moves {
             let Some((cell, sign)) = trade.price(scope, m) else { continue };
-            if self.doubted(cell, entry).is_some() { swings.entry(self.of(scope.dim(cell, entry, 'q'))).or_default().other -= sign * m.amount as i128; }
+            if self.doubted(cell, entry) { swings.entry(self.of(scope.dim(cell, entry, 'q'))).or_default().other -= sign * m.amount as i128; }
         }
         self.timeless.add(scope, rank, size(scope, entry));
         self.spread(Doubt::Timeless, &[swings], &[rank]);
@@ -509,19 +485,18 @@ impl<'a, 'b> Finder<'a, 'b> {
         if length == stretch { amount } else { near(amount * length, stretch).unwrap_or(0) }
     }
 
-    fn weigh(&mut self, rank: usize, entry: &Entry, repeats: &Repeats, prices: &mut Prices<'a>) {
-        let sales = self.sales(rank, entry, prices);
+    fn weigh(&mut self, rank: usize, entry: &Entry, repeats: &Repeats, sales: &Sales) {
         let alike = repeats.alike(rank, self.keeps.is_some());
         if let Some(first) = alike.first().filter(|first| **first != rank) {
             self.twice.add(self.scope, rank, size(self.scope, entry));
             self.twice.refs.note(*first, 0, self.scope.most);
-            self.doubt(Doubt::Twice, &[rank, *first], entry, &sales);
+            self.doubt(Doubt::Twice, &[rank, *first], entry, sales);
             return;
         }
         self.mask = (self.apart(alike), true);
-        if !self.mask.0.is_empty() { self.doubt(Doubt::Twice, &[rank, alike[1]], entry, &sales); }
+        if !self.mask.0.is_empty() { self.doubt(Doubt::Twice, &[rank, alike[1]], entry, sales); }
         self.mask.1 = false;
-        self.doubt(Doubt::Unproven, &[rank], entry, &sales);
+        self.doubt(Doubt::Unproven, &[rank], entry, sales);
         self.mask.0.clear();
     }
 
@@ -554,13 +529,14 @@ impl<'a, 'b> Finder<'a, 'b> {
         let absent = twice || effect.values().any(|part| part.result != 0 || part.sales != 0);
         let mut swings = swings(&effect);
         if twice { self.results(doubt, ranks, entry); } else if absent { self.bare.add(scope, rank, size(scope, entry)); }
-        for ((at, friend, party, back), sale) in sales {
-            if !twice && !(absent && sale.loose) { self.dearer(*at, *friend, *party, *back, sale, rank); continue; }
-            let (above, swing) = (if *back { -sale.above() } else { sale.above() }, swings.entry(*at).or_default());
+        for sale in sales.of(rank) {
+            if !twice && !(absent && sale.loose) { self.dearer(sale); continue; }
+            let (above, swing) = (sale.above(), swings.entry(sale.key.at).or_default());
             swing.other -= above;
-            if above.abs() > swing.sales.abs() { swing.sales = -above; }
+            if above > swing.sales.abs() { swing.sales = -above; }
         }
         if !absent { return; }
+        for (at, more) in sales.kept(rank) { swings.entry(*at).or_default().result -= more; }
         let trade = trade(scope, entry);
         for index in 0..entry.moves.len() {
             if !loose(index) || trade.price(scope, &entry.moves[index]).is_none() { continue; }
@@ -574,16 +550,17 @@ impl<'a, 'b> Finder<'a, 'b> {
         let scope = self.scope;
         let undone = scope.undone(rank);
         let mut dearer: BTreeMap<usize, i128> = BTreeMap::new();
-        for ((at, _, _, back), sale) in sales { *dearer.entry(*at).or_insert(0) += if *back { -sale.above() } else { sale.above() }; }
+        for sale in sales.of(rank) { *dearer.entry(sale.key.at).or_insert(0) += sale.above(); }
         let mut ways: Vec<Swings> = undone.iter().map(|old| {
             let mut swings = swings(&self.without(old, |_| true));
             for (at, amount) in self.doubtful(old) { swings.entry(at).or_default().other += amount; }
             for (at, above) in &dearer { swings.entry(*at).or_default().other -= above; }
+            for (at, more) in sales.kept(rank) { swings.entry(*at).or_default().result -= more; }
             for swing in swings.values_mut() { swing.other += swing.result; }
             swings
         }).collect();
         if !ways.iter().flat_map(|swings| swings.values()).any(|swing| swing.result != 0 || swing.sales != 0) {
-            for ((at, friend, party, back), sale) in sales { self.dearer(*at, *friend, *party, *back, sale, rank); }
+            for sale in sales.of(rank) { self.dearer(sale); }
             return self.before(rank);
         }
         ways.push(dearer.iter().map(|(at, above)| (*at, Swing { other: -above, sales: -above, ..Swing::default() })).collect());
@@ -598,7 +575,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         let mut out = BTreeMap::new();
         for m in &entry.moves {
             let Some((cell, sign)) = trade.price(scope, m) else { continue };
-            if self.doubted(cell, entry).is_some() { *out.entry(self.of(scope.dim(cell, entry, 'q'))).or_insert(0) += sign * m.amount as i128; }
+            if self.doubted(cell, entry) { *out.entry(self.of(scope.dim(cell, entry, 'q'))).or_insert(0) += sign * m.amount as i128; }
         }
         out
     }
@@ -624,65 +601,29 @@ impl<'a, 'b> Finder<'a, 'b> {
         }
     }
 
-    fn sales(&self, rank: usize, entry: &Entry, prices: &mut Prices<'a>) -> Sales {
-        let scope = self.scope;
-        let mut native = None;
-        let trade = trade(scope, entry);
-        let mut out = Sales::new();
-        for index in 0..entry.moves.len() {
-            let m = &entry.moves[index];
-            let Some((cell, sign)) = trade.price(scope, m) else { continue };
-            let Some((doubt, party)) = self.doubted(cell, entry) else { continue };
-            let (back, mut fair) = (sign < 0, 0);
-            if scope.class(cell).code == "revenue:goods" {
-                if let Some((unit, units)) = native.get_or_insert_with(|| natives(scope, entry))[index] {
-                    let place = scope.text(scope.dim(cell, entry, 'p'));
-                    if let Some(item) = item(scope.text(unit)) { fair = prices.sale(item, place, scope.time(rank), units, back); }
-                }
-            }
-            let sale = out.entry((self.of(scope.dim(cell, entry, 'q')), doubt, party, back)).or_insert_with(Sale::default);
-            (sale.amount, sale.fair, sale.loose) = (sale.amount + m.amount as i128, sale.fair + fair, sale.loose || !proven(entry, m.basis));
-            let Some(due) = self.dues.get(&(rank, index)).filter(|_| !back) else { continue };
-            sale.open += due.open;
-            for (at, amount) in &due.lost { *sale.lost.entry(*at).or_insert(0) += amount; }
-        }
-        for m in &entry.moves {
-            let Some((cell, back)) = trade.leaves(scope, m) else { continue };
-            let Some((doubt, party)) = self.doubted(cell, entry) else { continue };
-            let Some(sale) = out.get_mut(&(self.of(scope.dim(cell, entry, 'q')), doubt, party, back)) else { continue };
-            if let Some(item) = item(scope.text(scope.unit(cell))) { sale.fair += prices.sale(item, scope.text(scope.dim(cell, entry, 'p')), scope.time(rank), m.amount, back); }
-        }
-        out
-    }
+    fn doubted(&self, cell: u32, entry: &Entry) -> bool { doubted(self.scope, &self.parties, self.scope.dim(cell, entry, 'w')).is_some() }
 
-    fn doubted(&self, cell: u32, entry: &Entry) -> Option<(Doubt, Sym)> {
-        let party = self.scope.dim(cell, entry, 'w');
-        match self.kind(party) { "unknown" => Some((Doubt::Stranger, party)), kind => if tied(kind) { Some((Doubt::Friend, party)) } else { None } }
-    }
-
-    fn dearer(&mut self, at: usize, doubt: Doubt, party: Sym, back: bool, sale: &Sale, rank: usize) {
-        let above = if back { -sale.above() } else { sale.above() };
+    fn dearer(&mut self, sale: &Sale) {
+        let (above, at, doubt) = (sale.above(), sale.key.at, sale.doubt);
         if above == 0 { return; }
+        let ranks: Vec<usize> = [sale.rank].into_iter().chain(sale.backs.iter().map(|back| back.rank)).collect();
         for up in self.above(at) {
-            self.push(up, doubt, -above, 0, [-above, -above], &[rank]);
+            self.push(up, doubt, -above, 0, [-above, 0], &ranks);
             if let Some(gap) = self.gap(up, doubt) { gap.unpaid += sale.open; }
         }
         for (other, amount) in &sale.lost {
             for up in self.above(*other) { if let Some(gap) = self.gap(up, doubt) { gap.low = gap.low.map(|low| low + amount); } }
         }
         if doubt != Doubt::Stranger { return; }
-        let deals = self.strangers.entry((at, party)).or_insert_with(Deals::new);
-        deals.add(self.scope, rank, above - sale.lost.get(&at).copied().unwrap_or(0));
+        let deals = self.strangers.entry((at, sale.key.party)).or_insert_with(Deals::new);
+        deals.add(self.scope, sale.rank, above - sale.lost.get(&at).copied().unwrap_or(0));
         deals.unpaid += sale.open;
     }
 
     fn capped(&mut self) {
         for gaps in &mut self.gaps {
             for doubt in [Doubt::Stranger, Doubt::Friend] {
-                let Some(gap) = gaps.get_mut(&doubt) else { continue };
-                gap.low = gap.low.map(|low| low.min(0));
-                gap.fewer = (gap.fewer - gap.more).max(0);
-                gap.more = 0;
+                if let Some(gap) = gaps.get_mut(&doubt) { gap.low = gap.low.map(|low| low.min(0)); }
             }
         }
     }
@@ -694,7 +635,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             for (unit, amount) in &whole.unpriced {
                 if *amount <= 0 { continue; }
                 let units = (*amount).min(u64::MAX as i128) as u64;
-                let cost = item(scope.text(*unit)).and_then(|item| prices.cost(item, None, scope.policy.period.to, units));
+                let cost = item(scope.text(*unit)).and_then(|item| prices.cost(item, scope.policy.period.to, units));
                 self.less(at, Doubt::Unpriced, cost);
             }
             if whole.cheap > 0 { self.less(at, Doubt::Friend, Some(whole.cheap)); }

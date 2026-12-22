@@ -25,6 +25,12 @@ pub struct Prices<'a> {
     by: BTreeMap<(&'a str, Side), BTreeMap<&'a str, BTreeMap<u64, Vec<usize>>>>,
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Offer {
+    pub units: u64,
+    pub price: i128,
+}
+
 pub struct Cheaper<'a> {
     pub units: u64,
     pub saved: i128,
@@ -86,31 +92,28 @@ impl<'a> Prices<'a> {
         self.near(item, Side::Ask, None, at).into_iter().map(|index| (self.levels[index].price, self.levels[index].depth)).collect()
     }
 
-    pub fn cost(&self, item: &str, place: Option<&str>, at: u64, units: u64) -> Option<i128> {
+    pub fn cost(&self, item: &str, at: u64, units: u64) -> Option<i128> {
         let mut rest = units;
         let mut total = 0i128;
-        let mut levels = self.near(item, Side::Ask, None, at);
-        levels.sort_by_key(|index| place.is_some_and(|place| place != self.levels[*index].place));
-        for index in levels {
-            let level = &self.levels[index];
-            let part = level.depth.min(rest);
+        for (price, depth) in self.ladder(item, at) {
+            let part = depth.min(rest);
             rest -= part;
-            total += part as i128 * level.price as i128;
+            total += part as i128 * price as i128;
         }
         if rest > 0 { None } else { Some(total) }
     }
 
-    pub fn sale(&mut self, item: &str, place: &str, at: u64, units: u64, back: bool) -> i128 {
-        let mut rest = units;
-        let mut total = 0i128;
-        for index in self.near(item, Side::Bid, Some(place), at) {
-            let open = self.left[index];
-            let part = if back { self.levels[index].depth - open } else { open }.min(rest);
-            self.left[index] = if back { open + part } else { open - part };
-            rest -= part;
-            total += part as i128 * self.levels[index].price as i128;
+    pub fn take(&mut self, item: &str, side: Side, place: &str, at: u64, units: u64) -> Offer {
+        let mut levels = self.near(item, side, if side == Side::Bid { Some(place) } else { None }, at);
+        levels.sort_by_key(|index| self.levels[*index].place != place);
+        let mut out = Offer::default();
+        for index in levels {
+            let part = self.left[index].min(units - out.units);
+            self.left[index] -= part;
+            out.units += part;
+            out.price += part as i128 * self.levels[index].price as i128;
         }
-        total
+        out
     }
 
     pub fn cheaper(&mut self, item: &str, place: &str, at: u64, cost: u64, units: u64) -> Option<Cheaper<'a>> {

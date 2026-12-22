@@ -197,7 +197,15 @@ def clock(text):
     return None if text is None else int(text)
 
 
+class Share(NamedTuple):
+    purpose: str | None
+    fellows: frozenset
+    root: int
+
+
 class Entry:
+    given, plain, versions = {}, None, 1
+
     def __init__(self, row):
         self.id, self.kind, self.revision, self.corrects = row["id"], row["kind"], row["revision"], row["corrects"]
         self.time, self.known, self.evidence = clock(row["effectiveMs"]), clock(row["admittedMs"]), row["evidence"]
@@ -219,6 +227,28 @@ class Entry:
 
     def near(self, source, target, name):
         return self.at[name] or getattr(target, name) or getattr(source, name)
+
+    def what(self, cell, other):
+        return item_of(cell.unit) or self.near(cell, other, "item")
+
+    def shared(self, ways):
+        out = object.__new__(Entry)
+        out.__dict__.update(self.__dict__, plain=self, given={}, moves=list(self.moves))
+        for at, parts in sorted(ways.items()):
+            for turn, (purpose, amount) in enumerate(parts):
+                move, spot_ = self.moves[at], at if turn == 0 else len(out.moves)
+                move = move._replace(amount=amount, source=owned(move.source, purpose), target=owned(move.target, purpose))
+                out.moves[spot_:spot_ + 1] = [move]
+                out.given[spot_] = Share(purpose, frozenset(name for name, _ in parts), at)
+        return out
+
+
+def spoiled(cell):
+    return spot(cell) == "end" and end(code(cell)) in ("lost", "wasted")
+
+
+def owned(cell, purpose):
+    return cell._replace(purpose=purpose) if spoiled(cell) or about(cell).element == "In" or code(cell) == "revenue:recovery" else cell
 
 
 def pledged(cell):
@@ -293,7 +323,7 @@ def fold(chain):
     said = next((entry for entry in reversed(chain) if not re.search(r"/r\d+$", entry.id)), chain[0])
     out = object.__new__(Entry)
     out.id, out.evidence, out.time, out.known = said.id, said.evidence, chain[0].time, chain[0].known
-    out.kind, out.at, out.revision, out.corrects = chain[-1].kind, chain[-1].at, chain[-1].revision, None
+    out.kind, out.at, out.revision, out.corrects, out.versions = chain[-1].kind, chain[-1].at, chain[-1].revision, None, len(chain)
     out.moves = []
     for (source, target), sums in pairs.items():
         for basis, amount in zip(BASES, netted(sums)):
@@ -342,6 +372,9 @@ class Twin:
         self.apart = {(self.basin(cell), cell.item, cell.lot) for cell in self.every if spot(cell) == "stock" and cell.lot}
         self.lots = self.workshops()
         self.purposes()
+        self.keepers = self.lockers()
+        self.owned = Owners(self)
+        self.entries = self.owned.shared()
         self.jobs()
         self.follow()
 
@@ -648,17 +681,22 @@ class Twin:
         if source == target:
             return
         order = self.numbers.__getitem__
-        parts, before = {}, 0
+        parts, before, first = {}, 0, (0, 0)
         if source is None:
             parts = self.birth(entry, move, target)
         else:
             pot = self.pots[source]
             before = pot.total
             held = min(before, move.amount)
-            short, own = move.amount - held, {}
-            if target is None:
+            short, own, mine = move.amount - held, {}, 0
+            if at in entry.given and source.spot != "end":
+                whose = {origin: amount for origin, amount in pot.parts.items() if origin.purpose == entry.given[at].purpose}
+                mine = sum(whose.values())
+                own = pot.lose(share(min(mine, held), whose, order)) if mine and held else {}
+            elif target is None:
                 origin = self.born(entry, move.target, move.source)
                 own = pot.lose({origin: min(held, pot.parts[origin])}) if pot.parts.get(origin) else {}
+            first = mine, sum(own.values())
             left = held - sum(own.values())
             parts = merge(own, pot.lose(share(left, dict(pot.parts), order)) if left else {})
             if short:
@@ -673,7 +711,7 @@ class Twin:
             for origin in parts:
                 self.reach[source, origin].add(entry.id)
         self.arrive(entry, move, target, parts)
-        self.shadow(entry, at, source, target, before)
+        self.shadow(entry, at, source, target, before, first)
 
     def grow(self, entry, origin, amount):
         if self.inside(entry):
@@ -784,7 +822,7 @@ class Twin:
             if not marks[mark]:
                 del marks[mark]
 
-    def shadow(self, entry, at, source, target, before):
+    def shadow(self, entry, at, source, target, before, first):
         move = entry.moves[at]
         left, right = spot(move.source), spot(move.target)
         goods = "goods" in (kind(move.source), kind(move.target))
@@ -798,7 +836,7 @@ class Twin:
         if eaten:
             parts = self.recall(eaten, unit(move.source), move.amount)
         else:
-            parts = self.release(source, move.amount, before) if source is not None else {}
+            parts = self.release(source, move.amount, before, entry.given.get(at), first) if source is not None else {}
         shop = self.leaving(entry, at)
         if shop:
             self.hand_out(entry, shop)
@@ -849,13 +887,26 @@ class Twin:
             return None if stays and lot in self.lots else self.shop(lot, entry.dim(move.source, "purpose"))
         return (move.source.lot, None) if left == "job" and right in ("end", "plant", "job") else None
 
-    def release(self, tank, amount, before):
+    def release(self, tank, amount, before, given, first):
         held, marks = min(amount, before), self.carried[tank]
         if not held:
             return {}
-        parts = dict(marks) if held == before else {mark: nearest(whole, held, before) for mark, whole in marks.items()}
+        given = given if tank.spot != "end" else None
+        own = {mark: whole for mark, whole in marks.items() if given and mark.purpose == given.purpose}
+        others = {mark: whole for mark, whole in marks.items() if mark not in own and not (given and mark.purpose in given.fellows)}
+        ours = lambda carry, what, whole: min(nearest(whole, first[1], first[0]) if first[0] else 0, first[1] if (carry, what) == ("unpriced", tank.unit) else whole)
+        parts = dict(marks) if held == before else {**self.portions(own, ours), **self.portions(others, lambda carry, what, whole: nearest(whole, held, before))}
         self.lessen(marks, parts)
         return {mark: part for mark, part in parts.items() if part}
+
+    def portions(self, marks, size):
+        groups, out = defaultdict(dict), {}
+        for mark in sorted(marks, key=self.marks.get):
+            groups[mark.carry, mark.unit][mark] = marks[mark]
+        for (carry, what), parts in groups.items():
+            gone = size(carry, what, sum(parts.values()))
+            out.update(zip(parts, split(gone, list(parts.values()))) if gone else ())
+        return {mark: part for mark, part in out.items() if part}
 
     def eater(self, entry, cell, other):
         if feeds(cell):
@@ -883,15 +934,14 @@ class Twin:
         takers = [at for at in range(len(entry.moves)) if self.leaving(entry, at) == shop]
         waits = shop[0] or any(code(entry.moves[at].source) in WON for at in takers)
         content = {mark: held if waits else min(held, self.fresh[shop][mark]) for mark, held in self.shops[shop].items()}
+        content = {mark: held for mark, held in content.items() if held > 0}
         goods = {at: spot(entry.moves[at].target) == "goods" for at in takers}
         costs = [self.cost(entry, at, shop[0]) if goods[at] else entry.moves[at].amount for at in takers]
         leaving = sum(costs)
         weights = costs if leaving else [entry.moves[at].amount for at in takers]
         base = self.bases.get(shop[0], 0)
-        for mark, held in content.items():
-            if held <= 0:
-                continue
-            gone = held if shop[0] is None or not leaving or leaving >= base else nearest(held, leaving, base)
+        whole = shop[0] is None or not leaving or leaving >= base
+        for mark, gone in self.portions(content, lambda carry, what, held: held if whole else nearest(held, leaving, base)).items():
             for at, part in zip(takers, split(gone, weights)):
                 if part:
                     self.gifts.setdefault(at, {})[mark] = part
@@ -1202,9 +1252,9 @@ class Twin:
         crews = defaultdict(set)
         for entry in filter(self.inside, self.entries):
             for move in entry.moves:
-                crews[entry.whose(move.source, move.target, "purpose")] |= {entry.whose(move.source, move.target, "actor")} - {None}
+                crews[entry.whose(move.source, move.target, "purpose")] |= {self.doer(entry, move, entry.whose(move.source, move.target, "actor"))} - {None}
                 for cell, sign in ((move.source, -1), (move.target, 1)):
-                    element, pilot = about(cell).element, entry.dim(cell, "actor")
+                    element, pilot = about(cell).element, self.doer(entry, move, entry.dim(cell, "actor"))
                     counted = element == "Revenue" or spot(cell) == "end" and element in ("Expense", "Time", "Operator", "Outcome")
                     if not pilot or not counted:
                         continue
@@ -1258,7 +1308,7 @@ class Twin:
                     else:
                         continue
                     for name, mark in CUTS.items():
-                        out[name][entry.dim(cell, mark)][side] += sign * move.amount
+                        out[name][self.doer(entry, move, entry.dim(cell, mark)) if name == "pilot" else entry.dim(cell, mark)][side] += sign * move.amount
         span, held = max(1, self.stop - self.start), defaultdict(int)
         for cell, amount in self.balances()[0].items():
             held[cell] += amount * span
@@ -1266,7 +1316,7 @@ class Twin:
             for move in entry.moves:
                 held[move.source] -= move.amount * (self.stop - entry.time)
                 held[move.target] += move.amount * (self.stop - entry.time)
-        owners = self.lockers()
+        owners = self.keepers
         for pilot in set(owners.values()):
             out["pilot"][pilot]["placed"] = 1
         for sums, side in ((self.balances()[1], "capital"), (held, "average")):
@@ -1287,10 +1337,17 @@ class Twin:
             out.update({place: name for name in chain[::-1] if name in pilots})
         return out
 
+    def doer(self, entry, move, named):
+        if named or entry.at["actor"] or any(cell.actor for other in entry.moves for cell in (other.source, other.target)):
+            return named
+        keeper = lambda other: self.keepers.get(other.source.place) if spot(other.source) in ("purse", "stock", "job", "plant", "goods") else None
+        found = {keeper(other) for other in entry.moves} - {None}
+        return min(found) if len(found) == 1 else keeper(move)
+
     def charges(self):
         direct, early = (defaultdict(lambda: [0, 0]) for _ in range(2))
         for entry in self.entries:
-            for move in entry.moves:
+            for move in (move for at, move in enumerate(entry.moves) if at not in entry.given):
                 name = entry.whose(move.source, move.target, "purpose")
                 more = [self.charge(move.source, move.target, move.amount), 0]
                 for cell, sign in ((move.source, -1), (move.target, 1)):
@@ -1381,7 +1438,7 @@ class Twin:
 
     def waiting(self):
         piles, given, repaid, signs, levels = defaultdict(Pile), defaultdict(int), [], defaultdict(int), defaultdict(int)
-        idle, lots = int(self.policy.get("limits", {}).get("idleMs", WEEK)), {cell.lot for cell in self.cells if code(cell) in OWED_US} - {None}
+        idle, lots = max(WEEK, int(self.policy.get("limits", {}).get("idleMs", WEEK))), {cell.lot for cell in self.cells if code(cell) in OWED_US} - {None}
         lent = lambda cell: code(cell) == "asset:lent" and cell.party
         real = lambda cell: about(cell).element in ("Asset", "Liability") and kin(cell) != "claims"
         for rank, entry in enumerate(self.entries):
@@ -1482,6 +1539,7 @@ class Twin:
         return [move for move in entry.moves if move.basis not in ("allocated", "estimated") and kind(move.target) != "paper"]
 
     def look(self, entry):
+        entry = entry.plain or entry
         seen = self.seen(entry)
         if not seen:
             return entry.kind, entry.time, tuple(entry.at.items()), tuple(entry.moves)
@@ -1498,7 +1556,7 @@ class Twin:
             near = [group for group in groups if any(shown & set(rows[other].evidence) and self.look(rows[other]) == self.look(entry) for other in group)] if shown else []
             groups = [group for group in groups if group not in near] + [[at, *(other for group in near for other in group)]] if shown else groups
         for group in (sorted(group) for group in groups if len(group) > 1):
-            ways = [[self.path(rows[at].dim(cell, "purpose")) for move in self.seen(rows[at]) for cell in (move.source, move.target)] for at in group]
+            ways = [self.turns(rows[at]) for at in group]
             for at in group:
                 entry, sums = rows[at], defaultdict(int)
                 owed = any(code(cell) in OWED_US for move in entry.moves for cell in (move.source, move.target))
@@ -1511,6 +1569,13 @@ class Twin:
                     kept = at == group[0] and len({tuple(up in way for way in turns) for turns in ways}) == 1
                     out[up] = out[up] if kept else (out[up][0] + min(0, -amount), out[up][1] + max(0, -amount))
         return {name: UNSAID if name in unsaid else found for name, found in out.items() if any(found)}
+
+    def turns(self, entry):
+        out, seen = defaultdict(set), self.seen(entry)
+        for at, move in enumerate(entry.moves):
+            for side, cell in enumerate((move.source, move.target)) if move in seen else ():
+                out[entry.given[at].root if at in entry.given else at, side] |= set(self.path(entry.dim(cell, "purpose")))
+        return [out[key] for key in sorted(out)]
 
     def stirred(self, works):
         names = {name for name, row in works.items() if any(found[0] for found in row["lines"].values())}
@@ -1528,7 +1593,7 @@ class Twin:
             end = self.start - turns * length
             cutoff = int(prior["knownByMs"]) if prior and not turns and int(prior["toMs"]) == end else end + self.known - self.stop
             if not self.inside(event) and back < 3 and end >= 0 and first <= cutoff:
-                yield from ((entry, event.id, back) for entry in chain if entry.known > cutoff)
+                yield from ((entry, event.id, back) for entry in (chain if len(chain) > 1 else [event]) if entry.known > cutoff)
 
     def late(self, works):
         sums, seen = defaultdict(lambda: [0, 0, 0]), defaultdict(set)
@@ -1563,6 +1628,182 @@ class Twin:
             "sources": sources, "ends": ends, "nodes": self.nodes(), "edges": self.edges(), "origins": self.origins(),
             "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates(), "results": self.results(),
             "waiting": self.waiting(), **self.fleet(), "toDate": life, "repeats": {**{(name, "period"): found for name, found in self.repeats().items()}, **again}, "begun": begun, "older": {name: name in older for name in works}, "late": self.late(works)}
+
+
+class Owners(Twin):
+    def __init__(self, twin):
+        self.__dict__.update(twin.__dict__)
+        self.numbers, self.pots = {name: at for at, name in enumerate([*self.ids, None])}, defaultdict(Pot)
+        self.lot_of, self.queues, self.covered = self.beginners(), defaultdict(list), defaultdict(int)
+        self.harm, self.explained = defaultdict(lambda: defaultdict(int)), {}
+        self.shares, self.used, self.lacking = defaultdict(dict), [], defaultdict(dict)
+        at = 0
+        while at < len(self.entries):
+            group = [entry for entry in self.entries if entry.time == self.entries[at].time]
+            self.together(group)
+            at += len(group)
+
+    def shared(self):
+        order = lambda row: self.numbers[row[0]]
+        return [entry.shared({at: sorted(parts.items(), key=order) for at, parts in self.shares[entry.id].items()}) if entry.id in self.shares else entry for entry in self.entries]
+
+    def beginners(self):
+        out = {}
+        for entry in self.entries:
+            if all(about(move.target).element in ("Time", "Operator", "Outcome") for move in entry.moves):
+                continue
+            for move in entry.moves:
+                for lot in (move.target.lot, move.source.lot, entry.at["lot"]):
+                    if lot:
+                        out.setdefault(lot, entry.whose(move.source, move.target, "purpose"))
+        return out
+
+    def buyer(self, entry, move):
+        lots = (self.lot_of.get(lot) for lot in (move.target.lot, move.source.lot, entry.at["lot"]))
+        return entry.whose(move.source, move.target, "purpose") or next(filter(None, lots), None)
+
+    def keeps(self, parts, amount):
+        held = min(amount, sum(parts.values()))
+        return filled(merge(share(held, parts, self.numbers.__getitem__) if held else {}, {None: amount - held}))
+
+    def begin(self, entry):
+        self.fixed, self.debts = {}, {}
+        for at, move in enumerate(entry.moves):
+            debts = self.settle_claims(entry, at)
+            if debts is not None:
+                side = move.source if code(move.source) in OWED_US + ("asset:allowance",) else move.target
+                first = self.lot_of.get(side.lot)
+                self.debts[at] = [(first or owner, amount, root) for owner, amount, root in debts]
+                self.fixed[at] = merge(*({owner: amount} for owner, amount, _ in self.debts[at]))
+        for at, move in enumerate(entry.moves):
+            for cell, other, sign in ((move.target, move.source, 1), (move.source, move.target, -1)):
+                if spoiled(cell):
+                    for owner, amount in self.bearers(entry, at, cell, other).items():
+                        for name, what in (("lot", entry.near(cell, other, "lot")), ("item", entry.what(cell, other))):
+                            if what:
+                                self.harm[unit(move.target), name, what][owner] += sign * amount
+        self.come_back(entry)
+
+    def settle_claims(self, entry, at):
+        move = entry.moves[at]
+        source, target, left, gone = move.source, move.target, move.amount, None
+        if code(source) in OWED_US:
+            queue, gone = self.queues[source.lot, source.party], []
+            while left and queue:
+                owner, amount, root = queue[0]
+                part = min(amount, left)
+                left -= part
+                gone.append((owner, part, root))
+                queue[:1] = [(owner, amount - part, root)] if amount > part else []
+            gone += [(None, left, (entry.id, at))] * (left > 0)
+        if code(target) in OWED_US:
+            self.queues[target.lot, target.party] += gone if gone is not None else [(self.buyer(entry, move), move.amount, (entry.id, at))]
+        elif code(source) == "asset:allowance":
+            past, gone = self.covered[source.lot, source.party], []
+            for owner, amount, root in self.queues[source.lot, source.party]:
+                skipped = min(past, amount)
+                part = min(amount - skipped, left)
+                past, left = past - skipped, left - part
+                gone += [(owner, part, root)] * (part > 0)
+            gone += [(None, left, (entry.id, at))] * (left > 0)
+            self.covered[source.lot, source.party] += move.amount
+        if code(target) == "asset:allowance":
+            self.covered[target.lot, target.party] = max(0, self.covered[target.lot, target.party] - move.amount)
+        return gone
+
+    def bearers(self, entry, at, cell, other):
+        amount, tank = entry.moves[at].amount, self.tank(other)
+        named = entry.dim(cell, "purpose")
+        if named:
+            return {named: amount}
+        if at in self.fixed:
+            return self.fixed[at]
+        cause = self.explained.get(entry.moves[at].clears)
+        if cause is not None:
+            return self.keeps(cause, amount)
+        return self.keeps(dict(self.pots[tank].parts), amount) if tank else {self.lot_of.get(other.lot): amount}
+
+    def come_back(self, entry):
+        weights = {}
+        for at, move in enumerate(entry.moves):
+            cell, other = (move.source, move.target) if code(move.source) == "revenue:recovery" else (move.target, move.source)
+            if code(cell) != "revenue:recovery" or entry.dim(cell, "purpose"):
+                continue
+            item = entry.what(cell, other)
+            for key in (("lot", entry.near(cell, other, "lot")), ("item", item)):
+                harmed = {owner: amount for owner, amount in self.harm[(unit(move.target), *key)].items() if amount > 0} if key[1] else {}
+                if harmed:
+                    weights.setdefault(f"item:{item}", harmed)
+                    self.hand(entry, at, share(move.amount, harmed, self.numbers.__getitem__))
+                    break
+        for at, move in enumerate(entry.moves):
+            if about(move.source).element == "In" and spot(move.target) == "goods" and unit(move.target) in weights and not entry.whose(move.source, move.target, "purpose"):
+                self.hand(entry, at, share(move.amount, weights[unit(move.target)], self.numbers.__getitem__))
+
+    def hand(self, entry, at, parts):
+        self.fixed[at] = parts
+        if any(parts):
+            self.shares[entry.id][at] = parts
+
+    def step(self, entry, at):
+        move = entry.moves[at]
+        source, target = self.tank(move.source), self.tank(move.target)
+        if source == target:
+            return
+        order, amount = self.numbers.__getitem__, move.amount
+        if source is None:
+            payer = self.lot_of.get(move.source.lot) if spoiled(move.target) else self.buyer(entry, move)
+            parts = self.fixed.get(at) or {payer: amount}
+        else:
+            pot = self.pots[source]
+            held, payer = min(pot.total, amount), self.buyer(entry, move)
+            own = pot.lose({payer: min(held, pot.parts[payer])}) if target is None and pot.parts.get(payer) and held else {}
+            left = held - sum(own.values())
+            parts = merge(own, pot.lose(share(left, dict(pot.parts), order)) if left else {})
+            if amount > held:
+                pot.hole += amount - held
+                parts[entry.whose(move.source, move.target, "purpose")] += amount - held
+        cause = self.explained.get(move.clears)
+        parts = self.keeps(cause, amount) if cause is not None else filled(parts)
+        self.tell(entry, at, source, target, parts)
+        if target is not None:
+            pot, taker = self.pots[target], self.taker(entry, move)
+            parts = {taker: amount} if taker else parts
+            size = min(pot.hole, amount)
+            pot.hole -= size
+            into = share(size, parts, order) if size else {}
+            for owner, part in parts.items():
+                if part > into.get(owner, 0):
+                    pot.parts[owner] += part - into.get(owner, 0)
+
+    def taker(self, entry, move):
+        named = entry.whose(move.source, move.target, "purpose")
+        if spot(move.target) in ("job", "plant", "right") or code(move.target) in ("held:job", "held:service"):
+            return self.lot_of.get(move.target.lot) or named
+        return named if (spot(move.source), spot(move.target)) == ("stock", "stock") and move.source.item != move.target.item else None
+
+    def tell(self, entry, at, source, target, parts):
+        move, missing = entry.moves[at], ("equity:unidentified", "out:missing")
+        ended, returns = target is not None and target.spot == "end", source is not None and source.spot == "end"
+        if ended and code(move.target) in missing:
+            if entry.versions == 1:
+                self.explained[f"{entry.id}:{at}"] = parts
+            if kind(move.target) == "money":
+                self.lacking[entry.id, move.target] = merge(self.lacking[entry.id, move.target], parts)
+            return
+        if not ended and (not returns or code(move.source) in missing):
+            return
+        cell, sign = (move.target, 1) if ended else (move.source, -1)
+        purpose = entry.dim(cell, "purpose")
+        if spoiled(cell) and not purpose:
+            self.hand(entry, at, parts)
+            return
+        paid = ended and source is None and at not in self.debts
+        named = purpose and not spoiled(cell) and code(cell) != "expense:shrinkage"
+        if paid or named or feeds(cell) or not any(owner and owner != purpose for owner in parts):
+            return
+        for owner, amount, root in self.debts.get(at) or [(owner, amount, None) for owner, amount in parts.items()]:
+            self.used.append((entry.id, at, cell, owner, sign * amount, root if root != (entry.id, at) else None))
 
 
 WEEK, UNSAID = 7 * 86_400_000, "a friend's price or a lost claim decides"

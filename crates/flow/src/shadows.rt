@@ -3,8 +3,8 @@ use ledger::chart::Element;
 use ledger::model::{Entry, Move, NONE, Sym};
 use wire::R;
 use crate::engine::{NO, Step, Tanks, feeds};
-use crate::pots::{Parts, Pot, minus, plus};
-use crate::prices::{Prices, tied};
+use crate::favours::{Favour, Favours, gather};
+use crate::pots::{Parts, Pot, minus, plus, portion};
 use crate::purposes::{Input, Trips};
 use crate::refs::Refs;
 use crate::roles::{End, Nature, Spot, end, nature, spoils};
@@ -87,8 +87,7 @@ pub struct Shadows<'a, 'b> {
     now: u64,
     fresh: BTreeMap<Shop, Balance>,
     pub owners: BTreeMap<Sym, Sym>,
-    friends: BTreeSet<Sym>,
-    prices: Prices<'a>,
+    favours: Favours,
 }
 
 struct Taker {
@@ -122,11 +121,12 @@ impl<'a, 'b> Shadows<'a, 'b> {
         Shadows { scope, tanks, lots, jobs, shelves, marks: Vec::new(), by: BTreeMap::new(), with: vec![Vec::new(); count],
             early: Vec::new(), shops: BTreeMap::new(), shut: BTreeMap::new(), stays: BTreeMap::new(), stayed: BTreeMap::new(), seen: vec![BTreeMap::new(); count],
             past: vec![BTreeMap::new(); if ever { count } else { 0 }], landed: BTreeMap::new(), bare: Vec::new(), bases: BTreeMap::new(), opened: BTreeSet::new(), given: BTreeMap::new(), shared: BTreeMap::new(), spread: BTreeSet::new(), drawn: BTreeMap::new(),
-            now: 0, fresh: BTreeMap::new(), owners: BTreeMap::new(), friends: friends(scope), prices: Prices::new(scope.policy) }
+            now: 0, fresh: BTreeMap::new(), owners: BTreeMap::new(), favours: Favours::new() }
     }
 
     pub fn spread(&mut self) -> R<()> {
         let scope = self.scope;
+        self.favours = gather(scope)?;
         let keepers: BTreeSet<Sym> = scope.policy.purposes.iter().filter(|purpose| !PRODUCERS.contains(&purpose.aim.as_str()))
             .filter_map(|purpose| scope.journal.names.find(&purpose.id)).collect();
         let mut worked: BTreeMap<(u64, Sym), Balance> = BTreeMap::new();
@@ -227,7 +227,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
         let eaten = if goods && left == Spot::End { self.eater(entry, m.from, m.from) } else { None };
         let mut parts = match eaten {
             Some(shop) => self.recall(shop, scope.unit(m.from), step.amount),
-            None => if step.from != NO { self.release(step) } else { Vec::new() },
+            None => if step.from != NO { self.release(step)? } else { Vec::new() },
         };
         if let Some(shop) = self.source(entry, step.index) {
             self.open(step.rank, shop)?;
@@ -244,8 +244,12 @@ impl<'a, 'b> Shadows<'a, 'b> {
             if free > 0 {
                 let mark = self.mark(Mark { carry: Carry::Unpriced, nature, unit: scope.unit(m.to), purpose });
                 plus(&mut parts, &[(mark, free)])?;
-            } else if matches!(nature, Nature::Bought | Nature::Received) && self.friends.contains(&scope.whose(m.from, m.to, entry, 'w')) {
-                if let Some(favour) = self.favour(entry, step, nature, purpose) { plus(&mut parts, &[favour])?; }
+            } else if let Some(Favour { short, bare }) = self.favours.get(&(step.rank, step.index)).copied() {
+                for (carry, unit, amount) in [(Carry::Cheap, scope.credits, short), (Carry::Friendly, scope.unit(m.to), bare)] {
+                    if amount == 0 { continue; }
+                    let mark = self.mark(Mark { carry, nature, unit, purpose });
+                    plus(&mut parts, &[(mark, amount)])?;
+                }
             }
         }
         if goods && left == Spot::Goods && right == Spot::Outside {
@@ -310,25 +314,26 @@ impl<'a, 'b> Shadows<'a, 'b> {
         None
     }
 
-    fn release(&mut self, step: &Step) -> Parts {
+    fn release(&mut self, step: &Step) -> R<Parts> {
         let held = step.amount.min(step.before);
         let tank = &mut self.with[step.from as usize];
-        if held == 0 || tank.is_empty() { return Vec::new(); }
-        if held == step.before { return std::mem::take(tank); }
+        if held == 0 || tank.is_empty() { return Ok(Vec::new()); }
+        if held == step.before { return Ok(std::mem::take(tank)); }
         let given = self.scope.given(step.rank, step.index).filter(|_| self.tanks.holds(step.from as usize));
         let fellows = if given.is_some() { self.scope.fellows(step.rank, step.index) } else { &[] };
         let unit = self.tanks.keys[step.from as usize].unit;
-        let mut out = Vec::new();
-        for (mark, whole) in tank.iter() {
-            let about = self.marks[*mark as usize];
-            let part = if given == Some(about.purpose) {
-                let part = tally::release(*whole, step.own, step.first).unwrap_or(0);
-                if about.carry.units() && about.unit == unit { part.min(step.first) } else { part }
-            } else if fellows.contains(&about.purpose) { 0 } else { tally::release(*whole, step.before, held).unwrap_or(0) };
-            if part > 0 { out.push((*mark, part)); }
-        }
+        let marks = &self.marks;
+        let out = portion(tank, |mark| {
+            let about = marks[mark as usize];
+            let own = given == Some(about.purpose);
+            if own || !fellows.contains(&about.purpose) { Some((own, about.carry, about.unit)) } else { None }
+        }, |(own, carry, what), whole| {
+            if !*own { return tally::release(whole, step.before, held).unwrap_or(0); }
+            let part = tally::release(whole, step.own, step.first).unwrap_or(0);
+            if carry.units() && *what == unit { part.min(step.first) } else { part }
+        })?;
         minus(tank, &out);
-        out
+        Ok(out)
     }
 
     fn eater(&self, entry: &Entry, cell: u32, other: u32) -> Option<Shop> {
@@ -383,9 +388,10 @@ impl<'a, 'b> Shadows<'a, 'b> {
             takers.push(Taker { rank, index, cost, units: if goods { m.amount } else { 0 } });
         }
         let base = self.bases.get(&shop.lot).copied().unwrap_or(0);
-        for (mark, held) in content {
-            let gone = if shop.lot.is_none() || leaving == 0 || leaving >= base { held } else { tally::release(held, base, leaving).unwrap_or(0) };
-            if gone == 0 { continue; }
+        let marks = &self.marks;
+        let whole = shop.lot.is_none() || leaving == 0 || leaving >= base;
+        let going = portion(&content, |mark| Some((marks[mark as usize].carry, marks[mark as usize].unit)), |_, held| if whole { held } else { tally::release(held, base, leaving).unwrap_or(0) })?;
+        for (mark, gone) in going {
             let cut = shares(gone, &takers)?;
             for at in 0..takers.len() {
                 if cut[at] > 0 { plus(self.given.entry(takers[at].index).or_default(), &[(mark, cut[at])])?; }
@@ -393,19 +399,6 @@ impl<'a, 'b> Shadows<'a, 'b> {
             self.credit(shop, mark, -(gone as i128));
         }
         Ok(())
-    }
-
-    fn favour(&mut self, entry: &Entry, step: &Step, nature: Nature, purpose: Sym) -> Option<(u32, u64)> {
-        let scope = self.scope;
-        let m = &entry.moves[step.index];
-        let unit = scope.unit(m.to);
-        let mark = |carry: Carry, unit: Sym| Mark { carry, nature, unit, purpose };
-        let place = scope.text(scope.near(m.from, m.to, entry, 'p'));
-        let Some(fair) = self.prices.cost(scope.text(scope.item(unit)), Some(place), scope.time(step.rank), step.amount) else {
-            return Some((self.mark(mark(Carry::Friendly, unit)), step.amount));
-        };
-        let short = (fair - paid(scope, entry, step.index) as i128).clamp(0, u64::MAX as i128) as u64;
-        if short == 0 { None } else { Some((self.mark(mark(Carry::Cheap, scope.credits)), short)) }
     }
 
     fn blank(&mut self, entry: &Entry, step: &Step) -> u64 {
@@ -528,10 +521,6 @@ fn shares(held: u64, takers: &[Taker]) -> R<Vec<u64>> {
     let costly = takers.iter().any(|taker| taker.cost > 0);
     let weights: Vec<u64> = takers.iter().map(|taker| if costly { taker.cost } else { taker.units }).collect();
     tally::split(held, &weights).ok_or_else(|| "Nothing to share the hours over".to_string())
-}
-
-fn friends(scope: &Scope) -> BTreeSet<Sym> {
-    scope.policy.parties.iter().filter(|party| tied(&party.kind)).filter_map(|party| scope.journal.names.find(&party.id)).collect()
 }
 
 fn works(scope: &Scope, cell: u32) -> bool {

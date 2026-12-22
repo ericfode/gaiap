@@ -26,6 +26,8 @@ pub mod lives;
 pub mod purposes;
 pub mod prices;
 pub mod deals;
+pub mod sales;
+pub mod favours;
 pub mod repeats;
 pub mod gaps;
 pub mod authority;

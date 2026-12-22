@@ -72,6 +72,11 @@ def settled(sums):
     return {key: amount for key, amount in sums.items() if amount}
 
 
+def nobody(row):
+    unsigned = lambda side: {name: value for name, value in side.items() if name != "actor"}
+    return {**row, "at": unsigned(row["at"]), "moves": [{**move, "from": unsigned(move["from"]), "to": unsigned(move["to"])} for move in row["moves"]]}
+
+
 def without(span, what):
     gone = of(span["gaps"], what=what)
     low, high = (span[side] and str(int(span[side]) - sum(int(gap[side]) for gap in gone)) for side in ("low", "high"))
@@ -2470,7 +2475,7 @@ class Random(Case):
             if rules["period"]["fromMs"] == "0":
                 continue
             with self.subTest(seed):
-                journal.rows = [later(row, ("effectiveMs", "observedMs", "admittedMs")) for row in journal.rows]
+                journal.rows, rules["places"] = [nobody(later(row, ("effectiveMs", "observedMs", "admittedMs"))) for row in journal.rows], []
                 period = later(rules["period"], rules["period"])
                 short, whole = (json.loads(answer(*self.files(journal, {**rules, "period": {**period, "fromMs": start}}), "--all")) for start in (period["fromMs"], "0"))
                 ever = {row["id"]: row for row in whole["purposes"]}
