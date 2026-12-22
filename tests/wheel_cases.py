@@ -7,7 +7,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "examples" / "wheel"), str(HERE.parent / "examples" / "book")]
 
-from make import AURORA, CASES, CR, FOUNDRY, START, TRADE, WEEK, Case
+from make import AURORA, CASES, CR, FOUNDRY, HOUR, START, TRADE, WEEK, Case
 from say import asset, cash, good, into, line, till
 
 STEEL = {"steel": 30 * CR}
@@ -413,3 +413,58 @@ unknown first  1200     800  400  700 400 700   -    -     -      -       -
 pushed  savings 2400    1600 800  0   0   0     400  400   400    1.75    2
 """,
 }
+
+
+def held():
+    base, wide = lambda **more: Case(1, **more), [("plate", "aurora", 12 * CR, 500)]
+    lamps, two = base(stock=[("crystal", 5, 0)]), Case(2)
+    lamps.make("lamp", 5, 5 * CR, ("crystal", 5))
+    lamps.sell("lamp", 5, 12 * CR, "lamps", place="foundry")
+    cases = {"ships": (base(), wide, {}), "idle": (two, wide, {}), "credits": (base(), wide, {"reserve": str(5000 * CR)}), "places": (base(), wide, {"most": "100"}),
+             "goods": (lamps, [("lamp", "foundry", 20 * CR, 10)], {}), "buyers": (base(), [("plate", "aurora", 8 * CR, 500)], {}), "unquoted": (base(), wide, {"quotes": []})}
+    for case, bids, more in cases.values():
+        case.trips(1)
+        case.close(bids=bids)
+        if most := more.pop("most", None):
+            more["ways"] = [{**way, "most": most} for way in case.policy()["ways"]]
+    return {name: (case, more) for name, (case, _, more) in cases.items()}
+
+
+def hold(by, item, place, units, each, gets=None, way=None, ship=None, idle=None):
+    return {"by": by, "item": item, "place": place, "units": str(units), "each": str(each), "gets": gets and str(gets), "way": way, "ship": ship, "idle": idle and str(idle)}
+
+
+HAUL = ("plate", "aurora", 500, 1200, 800, "carry-plates", "hauler")
+HOLDS = {"ships": hold("ships", *HAUL, "0"), "idle": hold("ships", *HAUL, "1"), "credits": hold("credits", *HAUL, "0"), "places": hold("places", *HAUL, "0"),
+         "goods": hold("goods", "lamp", "foundry", 10, 2000), "dearer": hold("goods", "ore", "foundry", 200, 200, 100, "mine-ore", "hauler", "0"),
+         "buyers": hold("buyers", "plate", "aurora", 100, 1200), "unquoted": None}
+
+
+def loop(item, made, used, ratio, before=None, bought=0, each=None, back=None):
+    return {"item": item, "made": str(made), "used": str(used), "ratio": str(ratio), "before": before, "bought": str(bought), "each": each, "back": back}
+
+
+def lot(name, item, week, hour, price, hours, more, replaces=0):
+    at = None if week is None else str(START + (week - 1) * WEEK + hour * HOUR)
+    return {"lot": name, "item": item, "atMs": at, "price": str(price * CR), "replaces": str(replaces * CR), "hoursMs": str(hours * HOUR), "more": None if more is None else str(more * CR)}
+
+
+def put(name, item, week, hour, price, shelf, replaces, works):
+    at = str(START + (week - 1) * WEEK + hour * HOUR)
+    return {"lot": name, "item": item, "atMs": at, "price": str(price * CR), "shelf": str(shelf * CR), "replaces": str(replaces * CR), "amount": str((price - shelf - replaces) * CR), "works": works}
+
+
+def row(name, item, place, units, amount):
+    return {"line": name, "item": item, "place": place, "units": units and str(units), "amount": str(amount * CR)}
+
+
+LOOPS = {"own-fuel": [loop("fuel", 120, 160, 7500, bought=40, each="500", back="30000"), loop("ore", 200, 200, 10000, back="30000")], "weeks": [loop("ore", 400, 400, 10000, before="10000")], "loan": []}
+LOTS = {"weeks": [lot("ship:hauler-3", "hauler", 1, 160, 700, 120, 1900), lot("ship:hauler-4", "hauler", 2, 160, 700, 80, 400)],
+        "replaced": [lot("ship:hauler-4", "hauler", 2, 160, 700, 40, None, replaces=700)], "yard": [lot("ship:hauler-2", "hauler", 2, 9, 450, 40, 400)],
+        "fitted": [lot("ship:hauler-1", "scanner", 2, 3, 100, 80, -10)], "given-up": [lot("build-2", None, None, 0, 60, 0, None)], "idle": [lot("ship:hauler-3", "hauler", 1, 160, 700, 0, 0)]}
+TARGETS = {"weeks": {"title": "Second smelter", "price": "400000", "saved": "330000", "refill": "0", "missing": "70000", "turnsLeft": "5000", "projection": True}, "loan": None}
+PUT = {("yard", 1): [put("ship:hauler-2", "hauler", 1, 4, 100, 0, 0, None), put(None, "steel", 1, 168, 300, 0, 0, None)],
+       ("yard", 2): [put("ship:hauler-2", "hauler", 2, 4, 50, 0, 0, True), put("ship:hauler-2", "hauler", 2, 4, 300, 300, 0, True)],
+       ("fitted", 2): [put("ship:hauler-1", "scanner", 2, 3, 100, 100, 0, True)], ("replaced", 2): [put("ship:hauler-4", "hauler", 2, 160, 700, 0, 700, True)]}
+ONCE = {("apart", 1): [row("from-equipment", "steel", "foundry", 30, 900), row("equipment-sold", "hauler", "foundry", None, 500), row("given", "fuel", "foundry", 20, 100)]}
+MISSING = {("unpriced", 2): [{"item": "spice", "place": "foundry", "side": "bid", "amount": "50000"}, {"item": "spice", "place": "foundry", "side": "ask", "amount": "-20000"}]}
