@@ -73,7 +73,7 @@ def yard(case):
 def swap(case):
     case.trips(1)
     case.tell("ship-for-crystal", case.at(3), "buy", {"plant": [asset("ship:hauler-2", item="hauler", **FOUNDRY)], "give": [good("crystal", 60, **FOUNDRY)]}, party="kestrel", **FREE)
-    case.tell("scrap", case.at(4), "gain", {"how": "looted", "goods": [good("scrap", 10)]}, **FREE)
+    case.tell("scrap", case.at(4), "gain", {"how": "looted", "goods": [good("scrap", 10), good("fuel", 10)]}, **FREE)
     case.tell("fuel-for-scrap", case.at(5), "buy", {"goods": [good("fuel", 7)], "give": [good("scrap", 10, **FOUNDRY)]}, party="kestrel", **FREE)
     case.close()
 
@@ -127,6 +127,8 @@ def made(case):
     case.trips(1)
     case.buy("steel", 10, 30 * CR)
     case.make("beam", 5, 50 * CR, ("steel", 10))
+    for hour, start, end in ((51, FOUNDRY, AURORA), (52, AURORA, FOUNDRY)):
+        case.tell(f"beams-{hour}", case.at(hour), "move", {"goods": [good("beam", 2)], "from": start, "to": end}, purpose=TRADE)
     case.close(bids=[("beam", "foundry", 100 * CR, 10)], **STEEL)
     case.trips(1)
     case.sell("beam", 2, 100 * CR, "beams", place="foundry")
@@ -317,7 +319,7 @@ turns   hours  2400     1600 0     800  0   0   0     800     400  400   400    
 """,
 "swap": """
 verdict reason received paid stock left once put own pushed unpaid ready credits
-unknown first  1200     800  35    435  700  735 435 300    300    735   400
+unknown first  1200     800  85    485  700  785 485 300    300    785   400
 """,
 "apart": """
 verdict reason received paid left once put  own pushed credits
@@ -408,7 +410,7 @@ def hold(by, item, place, units, each, gets=None, way=None, ship=None, idle=None
 
 HAUL = ("plate", "aurora", 500, 1200, 800, "carry-plates", "hauler")
 HOLDS = {"ships": hold("ships", *HAUL, "0"), "room": hold("ships", *HAUL, "0"), "idle": hold("ships", *HAUL, "1"), "credits": hold("credits", *HAUL, "0"), "places": hold("places", *HAUL, "0"),
-         "goods": hold("goods", "lamp", "foundry", 10, 2000), "dearer": hold("goods", "ore", "foundry", 200, 200, 100, "mine-ore", "hauler", "0"),
+         "goods": hold("goods", "lamp", "foundry", 10, 2000), "job": hold("goods", "beam", "foundry", 10, 10000, 7000, "beam-1"), "dearer": hold("goods", "ore", "foundry", 200, 200, 100, "mine-ore", "hauler", "0"),
          "buyers": hold("buyers", "plate", "aurora", 100, 1200), "unquoted": None}
 
 
