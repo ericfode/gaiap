@@ -67,7 +67,8 @@ pub fn compare(j: &Journal, p: &Policy, before: &Build, after: &Build) -> R<Tabl
     if pairs.is_empty() { return Err(format!("None of our {} pilots stands in both public files under the name that the books use", names.len())); }
     let known: BTreeSet<String> = names.iter().filter_map(|name| shown(name, after)).collect();
     let strangers = after.pilots.iter().filter(|row| row.1.faction.is_some() && row.1.faction == home && !known.contains(row.0)).map(|row| row.0.clone()).collect();
-    told.retain(|fact| fact.pilot.is_none() || !apart.iter().any(|row| row.0 == j.text(fact.pilot)));
+    let gone: BTreeSet<Sym> = apart.iter().filter_map(|row| j.names.find(&row.0)).collect();
+    told.retain(|fact| !gone.contains(&fact.pilot));
     let first = j.entries.iter().filter_map(|e| e.effective).min();
     let last = j.entries.iter().flat_map(|e| [e.effective, e.observed, e.admitted]).flatten().max();
     let covered = first.is_some_and(|first| first <= before.surely_in()) && last.is_some_and(|last| last >= after.surely_out());

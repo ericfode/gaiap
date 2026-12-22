@@ -38,8 +38,6 @@ def reason(where, else_=None):
 
 
 class Week:
-    """A random week: what happened, how the books say it, and what a public counter makes of it."""
-
     def __init__(self, dice, changes=0.15):
         self.dice, self.changes, self.events, self.plants, self.facts = dice, changes, [], [], []
 
@@ -176,7 +174,6 @@ class Week:
                 yield {**fact, "counter": counter, "why": why, "amount": amount, "pilot": (who or [fact["pilot"]])[0]}
 
     def public(self, read, counting=(), without=()):
-        """What a counter of the game shows for every pilot when it is read at `read(pilot)`."""
         stats = {pilot: dict.fromkeys(COUNTERS, 1000) for pilot in PILOTS}
         for fact in self.told():
             if fact["entry"] in without or fact["why"] is not None and fact["why"] not in counting:
@@ -314,8 +311,6 @@ class Beside(Case):
 
 
 class Reasons(Case):
-    """Books that equal the truth, but for one thing, and what the page says about it."""
-
     BEFORE, AFTER = START + DAY, START + 5 * DAY
     WORDS = {"undated": ("sold", "purse"), "faction-order": ("sold", "treasury"), "on-account": ("sold", "account"), "other-service": ("served", "purse"), "refuelling": ("fuel", "purse"),
              "resting-order": ("ask", "purse"), "by-a-facility": ("smelted", "purse"), "asset-built": ("built", "purse"), "taken-not-destroyed": ("wrecked", "purse")}
