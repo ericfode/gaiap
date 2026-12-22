@@ -69,9 +69,7 @@ fn needs(past: &Past, policy: &Policy, at: usize, one: &Sum, hold: &mut Hold) {
 
 fn idle(past: &Past, policy: &Policy, at: usize, kind: &str) -> i128 {
     let flow = &past.flows[at];
-    let new = |lot: &str| past.flows[at..].iter().any(|later| later.added.keys().any(|(_, added)| *added == lot));
-    let there = |lot: &str| past.ended.get(lot).is_none_or(|end| *end > flow.to) && !new(lot);
-    past.gear.iter().filter(|(lot, item)| **item == kind && there(**lot) && works(past, policy, **lot, kind, flow) == Some(false)).count() as i128
+    past.gear.iter().filter(|(lot, item)| **item == kind && works(past, policy, **lot, flow) == Some(false)).count() as i128
 }
 
 fn full(policy: &Policy, view: &View, flow: &Flow, hold: &Hold, one: &Sum) -> R<Option<String>> {

@@ -1,0 +1,179 @@
+"""gaiap wheel gives the turns that were worked out by hand, and the same as a second calculation."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from wheel_cases import CASES, CR, EXPECTED, HOLDS, LOOPS, LOTS, MISSING, ONCE, PUT, TARGETS, held
+from wheel_random import LEAST, Story, verdict, worked_out
+
+PROGRAM = Path(sys.argv.pop(1)).resolve()
+PLATES = Path(__file__).resolve().parents[1] / "examples" / "plates"
+HOUR, ROUNDS = 3_600_000, int(sys.argv.pop(1)) if sys.argv[1:] and sys.argv[1].isdigit() else 60
+
+inside = lambda *path: lambda turn: value(turn, path)
+leak = lambda name: lambda turn: next(row["amount"] for row in turn["leaks"] if row["leak"] == name)
+LISTS = ("received", "paid", "stock", "lost", "once", "outside")
+KEPT = {"credits": "credits", "claims": "claims", "debts": "debts", "goods": "goods", "back": "toPutBack"}
+LEAKS = ("losses", "fees", "tolls", "tax", "idle")
+COLUMNS = {
+    **{name: inside(name, "amount") for name in (*LISTS, "more", "kept")}, "left": inside("left"), "out": inside("paidOut"), "put": inside("putIn", "amount"), "work": inside("hoursMs"),
+    **{name: inside("putIn", name) for name in ("own", "saved", "pushed", "unpaid", "ready")}, **{name: inside("kept", field) for name, field in KEPT.items()},
+    **{name: inside("more", name) for name in ("hours", "use", "prices", "spared", "growth")}, "gaps": inside("trust", "gaps"), **{name: leak(name) for name in LEAKS},
+    "payback": inside("payback"), "forecast": inside("forecast"), "verdict": inside("verdict"), "reason": inside("reason"), "holds": inside("holdsBack", "by"),
+}
+SCALE = {"payback": 10_000, "forecast": 10_000, "work": HOUR}
+
+
+def value(node, path):
+    for name in path:
+        node = node and node[name]
+    return node
+
+
+def typed(column, text):
+    if column in ("verdict", "reason", "holds"):
+        return text.replace("-", " ")
+    return None if text == "-" else str(round(float(text) * SCALE.get(column, CR)))
+
+
+def run(*words):
+    done = subprocess.run([PROGRAM, *map(str, words)], text=True, capture_output=True)
+    if done.returncode:
+        raise AssertionError(f"{words}: {done.stderr}")
+    return done.stdout
+
+
+def turned(folder, events, policy):
+    (folder / "events").write_text("".join(json.dumps(event) + "\n" for event in events))
+    (folder / "policy").write_text(json.dumps(policy))
+    (folder / "journal").write_text(run("book", folder / "events", folder / "policy"))
+    return json.loads(run("wheel", folder / "journal", folder / "policy"))
+
+
+def weeks():
+    policies = [json.loads((PLATES / f"week-{week}.policy.json").read_text()) for week in (1, 2, 3, 4)]
+    return [json.loads(line) for line in (PLATES / "events.ndjson").read_text().splitlines()], {**policies[3], "quotes": [quote for policy in policies for quote in policy["quotes"]]}
+
+
+class Wheel(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.home = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.home.cleanup)
+        cls.pages = {"weeks": cls.page("weeks", *weeks())}
+        for name, build in CASES.items():
+            case = build()
+            cls.pages[name] = cls.page(name, case.events, case.policy())
+
+    @classmethod
+    def page(cls, name, events, policy):
+        folder = Path(cls.home.name) / name
+        folder.mkdir(exist_ok=True)
+        return turned(folder, events, policy)
+
+    def test_every_case_gives_the_numbers_worked_out_by_hand(self):
+        self.assertEqual(set(EXPECTED), set(self.pages))
+        for name, table in EXPECTED.items():
+            columns, *rows = [row.split() for row in table.strip().splitlines()]
+            for number, (turn, row) in enumerate(zip(self.pages[name]["turns"], rows, strict=True), 1):
+                for column, text in zip(columns, row, strict=True):
+                    with self.subTest(case=name, turn=number, column=column):
+                        self.assertEqual(COLUMNS[column](turn), typed(column, text))
+            self.adds_up(self.pages[name])
+
+    def test_what_stands_beside_the_turns(self):
+        for expected, read in ((LOOPS, lambda page: page["loops"]), (LOTS, lambda page: page["lots"]), (TARGETS, lambda page: page["target"])):
+            for name, rows in expected.items():
+                with self.subTest(case=name):
+                    self.assertEqual(read(self.pages[name]), rows)
+        for expected, read in ((PUT, lambda turn: turn["putIn"]["rows"]), (ONCE, lambda turn: turn["once"]["rows"]), (MISSING, lambda turn: turn["missing"])):
+            for (name, number), rows in expected.items():
+                with self.subTest(case=name, turn=number):
+                    self.assertEqual(read(self.pages[name]["turns"][number - 1]), rows)
+
+    def test_what_holds_it_back(self):
+        self.assertEqual(self.pages["weeks"]["turns"][1]["holdsBack"], HOLDS["dearer"])
+        for name, (case, more) in held().items():
+            with self.subTest(case=name):
+                self.assertEqual(self.page("held", case.events, case.policy(**more))["turns"][0]["holdsBack"], HOLDS[name])
+
+    def test_turns_of_any_length_add_up(self):
+        for name in ("early", "yard", "across", "replaced", "own-fuel", "leaks"):
+            case = CASES[name]()
+            for hours in (1, 11, 24, 100, 333):
+                with self.subTest(case=name, hours=hours):
+                    page = self.page("cut", case.events, case.policy(turnMs=str(hours * HOUR)))
+                    first = min(int(event["effectiveMs"]) for event in case.events)
+                    self.assertEqual(len(page["turns"]), min(60, max(1, (case.end - first) // (hours * HOUR))))
+                    self.assertEqual({int(turn["toMs"]) - int(turn["fromMs"]) for turn in page["turns"]}, {hours * HOUR})
+                    self.adds_up(page)
+                    if hours > 168 and len(self.pages[name]["turns"]) == 1:
+                        self.assertEqual(*[[read(turn) for read in COLUMNS.values()] for turn in (page["turns"][0], self.pages[name]["turns"][0])])
+
+    def test_a_policy_of_today_gives_the_same_turns(self):
+        turns = self.page("today", weeks()[0], json.loads((PLATES / "week-4.policy.json").read_text()))["turns"]
+        for name in COLUMNS.keys() - {"holds"}:
+            self.assertEqual([COLUMNS[name](turn) for turn in turns], [COLUMNS[name](turn) for turn in self.pages["weeks"]["turns"]])
+
+    def test_random_weeks_agree_with_a_second_calculation(self):
+        verdicts = set()
+        for seed in range(ROUNDS):
+            story = Story(seed)
+            page = self.page("random", story.events, story.policy())
+            self.adds_up(page)
+            for number, (turn, told) in enumerate(zip(page["turns"], worked_out(story.weeks), strict=True), 1):
+                verdicts.add(told["verdict"])
+                for column in COLUMNS.keys() & told.keys():
+                    with self.subTest(seed=seed, turn=number, column=column):
+                        self.assertEqual(COLUMNS[column](turn), None if told[column] is None else str(told[column]))
+        self.assertEqual(len(verdicts), 7)
+
+    def test_the_same_books_give_the_same_bytes_and_other_words_an_error(self):
+        folder = Path(self.home.name) / "weeks"
+        self.assertEqual(run("wheel", folder / "journal", folder / "policy"), run("wheel", folder / "journal", folder / "policy"))
+        done = subprocess.run([PROGRAM, "wheel", folder / "journal"], text=True, capture_output=True)
+        self.assertEqual((done.returncode != 0, "Usage: gaiap wheel JOURNAL.ndjson POLICY.json" in done.stderr), (True, True))
+
+    def adds_up(self, page):
+        before, savings = None, 0
+        for turn in page["turns"]:
+            now = {name: int(read(turn)) for name, read in COLUMNS.items() if name not in ("verdict", "reason", "holds") and read(turn) is not None}
+            for name in LISTS:
+                self.assertEqual(now[name], sum(int(row["amount"]) for row in [*turn[name]["rows"], turn[name]["rest"] or {"amount": 0}]))
+            self.assertEqual(now["left"], now["received"] - now["paid"] + now["stock"] - now["lost"])
+            self.assertEqual(now["left"] + now["once"] + now["outside"], now["put"] + now["out"] + now["kept"])
+            self.assertEqual(now["kept"], sum(now[name] for name in KEPT))
+            rows = [{name: int(row[name]) for name in ("price", "shelf", "replaces", "amount")} for row in turn["putIn"]["rows"]]
+            self.assertTrue(all(row["amount"] == row["price"] - row["shelf"] - row["replaces"] >= 0 for row in rows))
+            self.assertEqual(now["put"], sum(row["amount"] for row in rows))
+            own = min(now["put"], max(0, now["left"]))
+            saved = min(now["put"] - own, max(0, savings))
+            self.assertEqual((now["own"], now["saved"], now["pushed"]), (own, saved, now["put"] - own - saved))
+            fair, rest = savings >= 0, savings + now["left"] - now["put"]
+            savings = max(0, rest - max(0, now["out"])) if rest > 0 else rest
+            self.assertEqual(now["unpaid"], max(0, -savings))
+            self.assertEqual(now["idle"], sum(int(row["price"]) for row in turn["idle"]))
+            trust = turn["trust"]
+            sound = trust["share"] is None or int(trust["share"]) <= int(trust["limit"])
+            self.assertEqual(trust["books"], "sound" if sound else "unsure")
+            fits = {"unknown"}
+            if before:
+                self.assertEqual(turn["fromMs"], before["toMs"])
+                self.assertEqual(now["more"], now["left"] - int(before["left"]))
+                self.assertEqual(now["more"], now["hours"] + now["use"] + now["prices"])
+                self.assertEqual(now["growth"], now["more"] - now["prices"] - now["spared"])
+                ready = int(before["putIn"]["ready"])
+                self.assertEqual(turn["payback"], str(-(-ready * 10_000 // now["growth"])) if ready and now["growth"] > 0 else None)
+                missing = sum(abs(int(row["amount"])) for row in turn["missing"])
+                known = sound and before["trust"]["books"] == "sound" and not (missing and now["left"] > 0 and now["more"] > LEAST and abs(now["growth"] - LEAST) <= missing)
+                fits = {verdict(known, now["left"], int(before["left"]), now["growth"], works, paid) for works in (True, False) for paid in {fair, fair and not now["put"]}}
+            self.assertIn(turn["verdict"], fits)
+            before = turn
+
+
+if __name__ == "__main__":
+    unittest.main()

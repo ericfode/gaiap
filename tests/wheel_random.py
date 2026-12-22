@@ -1,0 +1,233 @@
+"""Random weeks told as events, and every turn worked out a second time from what was told."""
+
+from collections import Counter, defaultdict
+import random
+
+from wheel_cases import CR, FREE, START, TRADE, WEEK, Case, asset, cash, good, line, taken
+
+BASE = {"fuel": 500, "plate": 600, "steel": 400}
+GOODS = tuple(BASE)
+LEAST, LIMIT = 10 * CR, 100
+
+
+class Facts:
+    def __init__(self):
+        self.received, self.paid = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
+        self.units, self.asks, self.bid = Counter(), {}, None
+        self.costs = self.outside = self.once = self.out = self.claims = self.debts = self.purse = self.gaps = self.turnover = self.fee = self.hours = 0
+        self.ships, self.lost, self.worked, self.there = [], [], set(), set()
+
+
+class Story(Case):
+    def __init__(self, seed):
+        self.rng = random.Random(seed)
+        super().__init__(2, stock=[("crystal", 900, 0)])
+        self.fleet, self.shelf, self.weeks, self.bids, self.calm, self.number, self.due = {1, 2}, Counter(), [], self.rng.random() < 0.5, self.rng.random() < 0.4, 2, str(START + 99 * WEEK)
+        for _ in range(self.rng.randint(2, 6)):
+            self.live()
+
+    def near(self, price):
+        return price if self.calm else self.rng.randint(price * 8 // 10, price * 12 // 10)
+
+    def moved(self, amount):
+        self.facts.purse += amount
+        self.facts.turnover += abs(amount)
+
+    def got(self, name, hour, word, amount, **line_fields):
+        self.cash += amount
+        self.moved(amount)
+        self.tell(f"{name}-{self.week}", self.at(hour), "collect", {"from": [line(word, amount, **line_fields)], "to": [cash()]}, party="vega", purpose=TRADE)
+
+    def cost(self, name, hour, word, amount):
+        if self.cash >= amount:
+            self.moved(-amount)
+            self.tell(f"{name}-{self.week}", self.at(hour), "spend", {"by": self.pays(amount), "into": [line(word)]}, party="yard", **FREE)
+            return amount
+        return 0
+
+    def live(self):
+        rng, facts = self.rng, Facts()
+        self.facts, facts.there = facts, set(self.fleet)
+        if rng.random() < 0.1 and self.cash >= 900 * CR:
+            self.add(self.near(700) * CR, 1)
+        rich = self.cash >= 2000 * CR and not self.calm
+        plates, repair = 100 if self.calm else rng.choice((50, 80, 100)), rng.choice((0, 0, 5, 20)) * rich
+        ships = sorted(rng.sample(sorted(self.fleet), len(self.fleet) if self.calm else rng.randint(0, len(self.fleet))))[:max(0, self.cash - 2000 * CR) // (1100 * CR)]
+        needs = {"fuel": 40 * len(ships), "plate": plates * len(ships), "steel": repair}
+        for item in GOODS:
+            units, each = max(0, needs[item] - self.shelf[item]) + rng.choice((0, 0, 20, 60)) * rich, self.near(BASE[item])
+            if units:
+                self.moved(-units * each)
+                self.buy(item, units, each)
+                facts.paid[item, "foundry"] = [units, units * each]
+            facts.units[item] = units - needs[item]
+            self.shelf[item] += facts.units[item]
+        if repair:
+            self.tell(f"repair-{self.week}", self.at(4), "use", {"goods": [good("steel", repair)], "into": [line("upkeep")]}, **FREE)
+        for word in ("upkeep", "fee", "fee:toll", "tax"):
+            if rng.random() < 0.1:
+                facts.costs += self.cost(word.replace(":", "-"), 5, word, rng.randint(1, 90) * CR)
+        self.money()
+        self.lamps()
+        each = self.near(1500)
+        for ship in ships:
+            self.carry(ship, "plate", plates, each)
+            self.moved(plates * each)
+            facts.received["plate", "aurora"][0] += plates
+            facts.received["plate", "aurora"][1] += plates * each
+            facts.worked.add(ship)
+        facts.hours = 40 * len(ships)
+        if rng.random() < 0.15 and self.fleet:
+            ship = rng.choice(sorted(self.fleet))
+            self.fleet.remove(ship)
+            facts.lost.append(ship)
+            self.tell(f"raid-{self.week}", self.at(120), "lose", {"plant": [asset(f"ship:hauler-{ship}")], "cause": "combat"}, purpose=TRADE)
+        while rng.random() < 0.3 and self.cash >= 900 * CR:
+            self.add(self.near(700) * CR, 160)
+        self.end_week()
+
+    def add(self, price, hour):
+        self.number += 1
+        self.ship(self.number, hour=hour, each=price)
+        self.moved(-price)
+        self.fleet.add(self.number)
+        self.facts.ships.append((self.number, price))
+
+    def money(self):
+        rng, facts = self.rng, self.facts
+        amount = rng.randint(1, 1500) * CR
+        match rng.randint(0, 20):
+            case 0:
+                self.got("loan", 6, "borrowed", amount, lot=f"loan-{self.week}", dueMs=self.due)
+                facts.outside += amount
+            case 1:
+                self.got("founder", 6, "contributed", amount)
+                facts.outside += amount
+            case 2:
+                self.got("prize", 6, "grant", amount)
+                facts.once += amount
+            case 3:
+                facts.out += self.cost("shared", 7, "distributed", amount)
+            case 4:
+                facts.once -= self.cost("fine", 7, "penalty", amount)
+            case 5 if self.cash >= amount:
+                self.moved(-amount)
+                self.tell(f"robbed-{self.week}", self.at(7), "lose", {"cash": taken(self, amount // CR), "cause": "theft"}, purpose=TRADE)
+                facts.once -= amount
+            case 6:
+                self.tell(f"rent-{self.week}", self.at(7), "spend", {"by": [line("payable", amount, lot=f"rent-{self.week}", dueMs=self.due)], "into": [line("upkeep")]}, party="yard", **FREE)
+                facts.costs += amount
+                facts.debts -= amount
+            case 7:
+                self.tell(f"berth-{self.week}", self.at(7), "earn", {"services": [line("berth", amount)], "by": [line("receivable", lot=f"berth-{self.week}", dueMs=self.due)]}, party="guests", **FREE)
+                facts.received["berth", ""][1] += amount
+                facts.claims += amount
+
+    def lamps(self):
+        rng, facts = self.rng, self.facts
+        if rng.random() < 0.3 and not self.calm:
+            count, facts.fee, each = rng.randint(1, 90), rng.randint(1, 200) * CR, rng.randint(50, 900)
+            if self.cash >= facts.fee:
+                self.make("lamp", count, facts.fee, ("crystal", count))
+                self.moved(-facts.fee)
+                facts.costs += facts.fee
+                self.sell("lamp", count, each, f"lamps-{self.week}", place="foundry")
+                self.moved(count * each)
+                facts.received["lamp", "foundry"] = [count, count * each]
+
+    def end_week(self):
+        rng, facts = self.rng, self.facts
+        gap = rng.choice((*[0] * 18, 1, -1)) * rng.randint(1, 60) * CR
+        if gap:
+            self.cash += gap
+            self.moved(gap)
+            facts.once += gap
+            facts.gaps = abs(gap)
+        facts.asks = {item: self.near(BASE[item]) for item in GOODS} | {"hauler": self.near(700) * CR}
+        facts.bid = self.near(1500) if self.bids else None
+        self.close(bids=[("plate", "aurora", facts.bid, 100)] if self.bids else (), **facts.asks)
+        self.weeks.append(facts)
+
+
+def part(amount, units, of):
+    return (amount * of + units // 2) // units
+
+
+def cover(rows, owed):
+    out = []
+    for amount in rows:
+        out.append(min(amount, owed))
+        owed -= out[-1]
+    return out, owed
+
+
+def left(now, asks, old, lamps):
+    stock = sum(units * asks[item] for item, units in now.units.items()) - lamps
+    lost = len(now.lost) * asks["hauler"]
+    return stock, lost, sum(amount for _, amount in old.received.values()) - sum(amount for _, amount in old.paid.values()) - now.costs + stock - lost
+
+
+def repriced(now, before):
+    old, missing = Facts(), 0
+    for name, lines in (("received", now.received), ("paid", now.paid)):
+        for key, (units, amount) in lines.items():
+            own = getattr(before, name).get(key, [0, 0])
+            quote = before.asks[key[0]] if name == "paid" else before.bid if key[0] == "plate" else None
+            known = own if own[0] and own[1] else [1, quote] if quote else None
+            if units and known:
+                amount = part(known[1], known[0], units)
+            missing += amount if units and not known else 0
+            getattr(old, name)[key] = [units, amount]
+    return old, missing
+
+
+def verdict(known, left, before, growth, works, paid):
+    for name, fits in (("unknown", not known), ("runs down", left <= 0), ("slows", left < before - LEAST), ("stands", left <= before + LEAST),
+                       ("lifted", growth <= LEAST or not works), ("pushed", not paid), ("turns", True)):
+        if fits:
+            return name
+
+
+def worked_out(weeks):
+    owed, savings, prices, turns = Counter(), 0, {}, []
+    for at, now in enumerate(weeks):
+        brought = lambda facts: max(0, facts.received["lamp", "foundry"][1] - now.fee) if now.received["lamp", "foundry"][0] else 0
+        stock, lost, over = left(now, now.asks, now, brought(now))
+        rows, back = [], 0
+        for item in ("hauler", *GOODS):
+            added = [(ship, price) for ship, price in now.ships] if item == "hauler" else [(None, max(0, now.units[item] * now.asks[item]))]
+            gone = lost if item == "hauler" else max(0, -now.units[item] * now.asks[item])
+            covers, rest = cover([price for _, price in added], owed[item] + gone)
+            back += owed[item] - rest
+            owed[item] = rest
+            rows += [(ship, price, price - part) for (ship, price), part in zip(added, covers)]
+        prices |= {ship: price for ship, price in now.ships}
+        put = sum(new for _, _, new in rows)
+        own = min(put, max(0, over))
+        saved = min(put - own, max(0, savings))
+        early = sum(new for ship, _, new in rows if ship in now.worked)
+        fits = savings >= 0 and savings + max(0, over) >= early
+        rest = savings + over - put
+        savings = max(0, rest - now.out) if rest > 0 else rest
+        lazy = {ship for ship in prices if ship in now.there - now.worked - set(now.lost)}
+        sound = now.gaps * 10_000 <= now.turnover * LIMIT
+        turn = {"received": sum(amount for _, amount in now.received.values()), "paid": sum(amount for _, amount in now.paid.values()) + now.costs, "stock": stock, "lost": lost, "left": over,
+                "once": now.once + brought(now), "outside": now.outside, "put": put, "own": own, "saved": saved, "pushed": put - own - saved, "unpaid": max(0, -savings), "ready": put, "out": now.out,
+                "credits": now.purse, "claims": now.claims, "debts": now.debts, "back": back, "gaps": now.gaps, "idle": sum(prices[ship] for ship in lazy), "work": now.hours * 3_600_000,
+                "verdict": "unknown", "rows": rows, "sound": sound, **dict.fromkeys(("more", "hours", "use", "prices", "spared", "growth", "payback"))}
+        if at:
+            before, last = weeks[at - 1], turns[-1]
+            old, missing = repriced(now, before)
+            _, dear, same = left(now, before.asks, old, brought(old))
+            pace, step = last["left"] + last["lost"], now.hours - before.hours
+            hours = 0 if not before.hours else abs(pace * step) // before.hours * (1 if pace * step > 0 else -1)
+            total, change = over - last["left"], over - same
+            spared = max(0, last["lost"] - dear)
+            growth = total - change - spared
+            needed = missing > 0 and over > 0 and total > LEAST and abs(growth - LEAST) <= missing
+            asleep = sum(new for ship, _, new in last["rows"] if ship in lazy)
+            turn |= {"more": total, "hours": hours, "prices": change, "use": total - change - hours, "spared": spared, "growth": growth,
+                     "payback": -(-last["put"] * 10_000 // growth) if growth > 0 and last["put"] else None,
+                     "verdict": verdict(sound and last["sound"] and not needed, over, last["left"], growth, asleep * 2 <= last["put"], fits)}
+        turns.append(turn)
+    return turns

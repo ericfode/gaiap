@@ -1,7 +1,6 @@
 use std::collections::BTreeSet;
 use ledger::policy::Policy;
 use crate::flows::{Flow, Past};
-use crate::turns::Put;
 
 pub fn spared(policy: &Policy, before: &Flow, now: &Flow) -> i128 {
     let mut broken: Vec<&str> = Vec::new();
@@ -15,8 +14,8 @@ pub fn spared(policy: &Policy, before: &Flow, now: &Flow) -> i128 {
     tops.map(|id| (result(policy, now, *id) - result(policy, before, *id)).max(0)).sum()
 }
 
-pub fn planned(policy: &Policy, past: &Past, flow: &Flow, put: &[Put]) -> Option<i128> {
-    let named: BTreeSet<&str> = put.iter().filter_map(|row| past.aims.get(row.lot).copied()).collect();
+pub fn planned(policy: &Policy, past: &Past, flow: &Flow, ready: &[(&str, u64)]) -> Option<i128> {
+    let named: BTreeSet<&str> = ready.iter().filter_map(|row| past.aims.get(row.0).copied()).collect();
     let mut more = None;
     for purpose in policy.purposes.iter().filter(|purpose| named.contains(purpose.id.as_str())) {
         for plan in purpose.plan.iter().filter(|plan| plan.measure == "result") {

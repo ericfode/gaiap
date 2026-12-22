@@ -31,6 +31,7 @@ pub enum Change {
     Stock,
     Dropped,
     Raised,
+    Fitted,
     Built,
     Lost,
     Found,
@@ -41,7 +42,6 @@ pub enum Change {
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Added {
-    pub units: i128,
     pub amount: i128,
     pub at: u64,
 }
@@ -61,6 +61,7 @@ pub struct Flow<'a> {
     pub things: BTreeMap<(Change, &'a str, Spot<'a>), i128>,
     pub added: BTreeMap<(&'a str, &'a str), Added>,
     pub unfinished: i128,
+    pub wasted: BTreeMap<&'a str, i128>,
     pub hours: BTreeMap<&'a str, i128>,
     pub busy: BTreeSet<&'a str>,
     pub made: BTreeMap<&'a str, i128>,
@@ -68,7 +69,7 @@ pub struct Flow<'a> {
     pub came: BTreeMap<Spot<'a>, i128>,
     pub uses: BTreeMap<Spot<'a>, BTreeMap<&'a str, i128>>,
     pub done: BTreeSet<&'a str>,
-    pub cost: BTreeMap<Spot<'a>, (Deal, Deal)>,
+    pub pools: BTreeMap<Spot<'a>, Deal>,
     pub results: BTreeMap<&'a str, i128>,
     pub reached: BTreeMap<(&'a str, &'a str), i128>,
     pub gaps: i128,
@@ -91,15 +92,16 @@ pub struct Past<'a> {
     pub marked: BTreeSet<&'a str>,
     pub became: BTreeMap<&'a str, &'a str>,
     pub aims: BTreeMap<&'a str, &'a str>,
+    pub began: BTreeMap<&'a str, u64>,
     pub ended: BTreeMap<&'a str, u64>,
     pub held: BTreeMap<Spot<'a>, Deal>,
     pub cash: i128,
     sites: BTreeSet<&'a str>,
-    serving: BTreeSet<&'a str>,
+    there: BTreeMap<&'a str, i128>,
     open: BTreeMap<&'a str, i128>,
     begun: usize,
     now: u64,
-    entry: &'a str,
+    deed: Deed<'a>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,9 +147,6 @@ pub fn read<'a>(j: &'a Journal, policy: &Policy) -> R<Past<'a>> {
         }
     }
     past.begin(spans.len());
-    let ends = std::mem::take(&mut past.held);
-    past.settle(&ends);
-    past.held = ends;
     past.repeat(policy);
     Ok(past)
 }
@@ -202,6 +201,8 @@ fn name(account: &str) -> &str {
 }
 
 impl<'a> Past<'a> {
+    pub fn there(&self, lot: &str, flow: &Flow) -> bool { self.began.get(lot).is_some_and(|begin| *begin <= flow.from) && self.ended.get(lot).is_none_or(|end| *end > flow.to) }
+
     fn begin(&mut self, turns: usize) {
         while self.begun < turns {
             self.flows[self.begun].busy.extend(self.open.iter().filter(|(_, open)| **open > 0).map(|(lot, _)| *lot));
@@ -209,17 +210,24 @@ impl<'a> Past<'a> {
         }
     }
 
-    fn serve(&mut self, lot: &'a str, item: &'a str) -> bool {
+    fn serve(&mut self, lot: &'a str, item: &'a str, x: i128) {
         self.gear.entry(lot).or_insert(item);
-        self.ended.remove(lot);
-        self.serving.insert(lot)
+        let there = self.there.entry(lot).or_default();
+        *there += x;
+        if *there > 0 { self.ended.remove(lot); } else { self.ended.insert(lot, self.now); }
+        if x > 0 { self.began.entry(lot).or_insert(self.now); }
     }
 
     fn enter(&mut self, j: &'a Journal, entry: &'a Entry, turn: Option<usize>) {
-        let sides = |m: &Move| (side(j.class(m.from)), side(j.class(m.to)));
-        let valued = entry.moves.iter().any(|m| matches!(sides(m), (Side::Income | Side::Luck | Side::Outside, Side::Stock | Side::Gear)));
-        let apart = entry.moves.iter().any(|m| j.class(m.from).code == SERVICE && j.class(m.to).code == "out:spent");
-        self.entry = j.text(entry.id);
+        let met = |one: &dyn Fn(u32) -> bool, other: &dyn Fn(u32) -> bool| entry.moves.iter().any(|m| one(m.from) && other(m.to) || one(m.to) && other(m.from));
+        let (code, held) = (|cell: u32| j.class(cell).code, |cell: u32| j.element(cell) == Element::Held);
+        let swap = met(&|cell| code(cell) == "in:bought", &held) && met(&|cell| code(cell) == "out:sold", &held);
+        let ship = entry.moves.iter().flat_map(|m| [m.from, m.to]).find(|cell| swap && code(*cell) == SERVICE).map_or("", |cell| j.text(j.cells[cell as usize].at.lot));
+        self.deed = Deed {
+            id: j.text(entry.id), swap, ship,
+            valued: met(&|cell| matches!(side(j.class(cell)), Side::Income | Side::Luck | Side::Outside), &|cell| matches!(side(j.class(cell)), Side::Stock | Side::Gear)),
+            apart: met(&|cell| code(cell) == SERVICE, &|cell| j.element(cell) == Element::Out),
+        };
         for m in &entry.moves {
             let lot = j.text(j.cells[m.to as usize].at.lot);
             if side(j.class(m.to)) == Side::Gear && !entry.at.purpose.is_none() { self.aims.entry(lot).or_insert(j.text(entry.at.purpose)); }
@@ -228,7 +236,7 @@ impl<'a> Past<'a> {
                 "ms" => self.hours(j, m, turn),
                 "count" => self.marks(j, m, turn),
                 unit => {
-                    if let Some(item) = unit.strip_prefix("item:") { self.units(j, m, turn, item, valued, apart); }
+                    if let Some(item) = unit.strip_prefix("item:") { self.units(j, m, turn, item); }
                     if let Some(metric) = unit.strip_prefix("metric:") { self.reach(j, m, turn, metric); }
                 }
             }
@@ -263,10 +271,13 @@ impl<'a> Past<'a> {
         }
     }
 
-    fn worth(&mut self, spot: Spot<'a>, turn: Option<usize>, more: Deal) {
+    fn hold(&mut self, spot: Spot<'a>, turn: Option<usize>, units: i128, amount: i128) {
         let held = self.held.entry(spot).or_default();
-        if let Some(turn) = turn { self.flows[turn].cost.entry(spot).or_insert((*held, Deal::default())); }
-        *held = Deal { units: held.units + more.units, amount: held.amount + more.amount };
+        if let Some(turn) = turn {
+            let pool = self.flows[turn].pools.entry(spot).or_insert(*held);
+            *pool = Deal { units: pool.units + units.max(0), amount: pool.amount + amount.max(0) };
+        }
+        *held = Deal { units: held.units + units, amount: held.amount + amount };
     }
 
     fn repeat(&mut self, policy: &Policy) {
@@ -286,23 +297,13 @@ impl<'a> Past<'a> {
         self.again = again;
     }
 
-    fn settle(&mut self, ends: &BTreeMap<Spot<'a>, Deal>) {
-        let mut later = ends.clone();
-        for flow in self.flows.iter_mut().rev() {
-            for (spot, (before, after)) in flow.cost.iter_mut() {
-                *after = later.get(spot).copied().unwrap_or_default();
-                later.insert(*spot, *before);
-            }
-        }
-    }
-
     fn credits(&mut self, j: &'a Journal, m: &Move, turn: Option<usize>) {
         let (x, a, b) = (m.amount as i128, side(j.class(m.from)), side(j.class(m.to)));
         for (cell, sign) in [(m.from, -x), (m.to, x)] {
             let c = j.cells[cell as usize];
             if side(j.class(cell)) == Side::Purse { self.cash += sign; }
             if ["asset:stock", "asset:plant"].contains(&j.class(cell).code) {
-                self.worth((j.text(c.at.item), j.text(c.at.place)), turn, Deal { units: 0, amount: sign });
+                self.hold((j.text(c.at.item), j.text(c.at.place)), turn, 0, sign);
             }
         }
         let Some(turn) = turn else { return };
@@ -320,116 +321,133 @@ impl<'a> Past<'a> {
             }
             let of = j.text(c.at.purpose);
             if !of.is_empty() && matches!(side(j.class(cell)), Side::Income | Side::Cost) { *flow.results.entry(of).or_insert(0) -= sign; }
+            if sign < 0 && account.starts_with("asset:plant:building") && matches!(b, Side::Cost | Side::Harm) { *flow.wasted.entry(j.text(c.at.lot)).or_default() += x; }
             if physical(a) && physical(b) { continue; }
-            if side(j.class(cell)) == Side::Gear && sign > 0 { flow.add(j.text(c.at.item), j.text(c.at.lot), now).amount += x; continue; }
+            if side(j.class(cell)) == Side::Gear {
+                let added = flow.add(j.text(c.at.item), j.text(c.at.lot), now);
+                if sign > 0 || !self.deed.apart && added.amount >= x { added.amount += sign; continue; }
+            }
             flow.term(side(j.class(cell)), Line { name: name(account), item: j.text(c.at.item), place: j.text(c.at.place) }, sign);
         }
     }
 
-    fn units(&mut self, j: &'a Journal, m: &Move, turn: Option<usize>, item: &'a str, valued: bool, apart: bool) {
-        let (from, to, x) = (j.cells[m.from as usize], j.cells[m.to as usize], m.amount as i128);
-        let spot = |cell: ledger::model::Cell| (item, j.text(cell.at.place));
+    fn units(&mut self, j: &'a Journal, m: &Move, turn: Option<usize>, item: &'a str) {
+        let x = m.amount as i128;
         for (cell, sign) in [(m.from, -x), (m.to, x)] {
-            if j.element(cell) == Element::Held { self.worth(spot(j.cells[cell as usize]), turn, Deal { units: sign, amount: 0 }); }
+            let at = j.cells[cell as usize].at;
+            if j.element(cell) == Element::Held { self.hold((item, j.text(at.place)), turn, sign, 0); }
+            if j.class(cell).code == SERVICE { self.serve(j.text(at.lot), item, sign); }
         }
+        let end = |cell: u32| End { code: j.class(cell).code, lot: j.text(j.cells[cell as usize].at.lot), spot: (item, j.text(j.cells[cell as usize].at.place)) };
+        let (from, to) = (end(m.from), end(m.to));
         match (j.element(m.from), j.element(m.to)) {
-            (Element::Held, Element::Held) => self.moved(j, m, turn, spot(from), spot(to)),
-            (Element::In, Element::Held) => self.came(turn, spot(to), Came { how: j.class(m.from).code, lot: j.text(from.at.lot), into: j.text(to.at.lot), serves: j.class(m.to).code == SERVICE, valued, apart }, x),
-            (Element::Held, Element::In) => self.came(turn, spot(from), Came { how: j.class(m.to).code, lot: j.text(to.at.lot), into: j.text(from.at.lot), serves: j.class(m.from).code == SERVICE, valued, apart }, -x),
-            (Element::Held, Element::Out) => {
-                if j.class(m.from).code == SERVICE { self.ended.insert(j.text(from.at.lot), self.now); }
-                self.went(turn, spot(from), j.class(m.to).code, j.text(to.at.lot), j.class(m.from).code == SERVICE, x)
-            }
-            (Element::Out, Element::Held) => self.went(turn, spot(to), j.class(m.from).code, j.text(from.at.lot), j.class(m.to).code == SERVICE, -x),
+            (Element::Held, Element::Held) => self.moved(turn, from, to, x),
+            (Element::In, Element::Held) => self.came(turn, from, to, x),
+            (Element::Held, Element::In) => self.came(turn, to, from, -x),
+            (Element::Held, Element::Out) => self.went(turn, from, to, x),
+            (Element::Out, Element::Held) => self.went(turn, to, from, -x),
             _ => {}
         }
     }
 
-    fn moved(&mut self, j: &'a Journal, m: &Move, turn: Option<usize>, a: Spot<'a>, b: Spot<'a>) {
-        let (from, to, x) = (j.class(m.from).code, j.class(m.to).code, m.amount as i128);
-        let lots = (j.text(j.cells[m.from as usize].at.lot), j.text(j.cells[m.to as usize].at.lot));
-        let away = |code: &str| ["held:transit", "held:away"].contains(&code);
-        if to == SERVICE && from != SERVICE && self.serve(lots.1, a.0) { if let Some(turn) = turn { self.flows[turn].add(a.0, lots.1, self.now).units += x; } }
-        if from == SERVICE || to == SERVICE { return; }
-        if away(to) && lots.0 != lots.1 {
-            *self.batches.entry(lots.1).or_default().ins.entry(a).or_default() += x;
-            if let Some(turn) = turn { *self.flows[turn].uses.entry(a).or_default().entry(lots.1).or_default() += x; }
+    fn moved(&mut self, turn: Option<usize>, from: End<'a>, to: End<'a>, x: i128) {
+        let (a, b, now, away) = (from.spot, to.spot, self.now, |end: &End| ["held:transit", "held:away"].contains(&end.code));
+        if to.code == SERVICE && from.code != SERVICE { if let Some(turn) = turn {
+            self.flows[turn].add(a.0, to.lot, now);
+            self.flows[turn].thing(Change::Fitted, to.lot, a, x);
+        } }
+        if from.code == SERVICE || to.code == SERVICE { return; }
+        if away(&to) && from.lot != to.lot {
+            *self.batches.entry(to.lot).or_default().ins.entry(a).or_default() += x;
+            if let Some(turn) = turn { *self.flows[turn].uses.entry(a).or_default().entry(to.lot).or_default() += x; }
         }
-        if away(from) && lots.0 != lots.1 {
-            *self.batches.entry(lots.0).or_default().outs.entry(b).or_default() += x;
-            if let Some(turn) = turn { self.flows[turn].done.insert(lots.0); }
+        if away(&from) && from.lot != to.lot {
+            *self.batches.entry(from.lot).or_default().outs.entry(b).or_default() += x;
+            if let Some(turn) = turn { self.flows[turn].done.insert(from.lot); }
         }
         if a == b { return; }
-        if !away(from) && !away(to) {
-            let batch = self.batches.entry(self.entry).or_default();
+        let hand = !away(&from) && !away(&to);
+        if hand {
+            let batch = self.batches.entry(self.deed.id).or_default();
             *batch.ins.entry(a).or_default() += x;
             *batch.outs.entry(b).or_default() += x;
         }
-        let Some(turn) = turn else { return };
-        if !away(from) && !away(to) { *self.flows[turn].uses.entry(a).or_default().entry(self.entry).or_default() += x; }
-        self.flows[turn].thing(Change::Stock, "", a, -x);
-        self.flows[turn].thing(Change::Stock, "", b, x);
-        if !away(to) { *self.flows[turn].came.entry(b).or_default() += x; }
+        let Some(flow) = turn.map(|turn| &mut self.flows[turn]) else { return };
+        if hand { *flow.uses.entry(a).or_default().entry(self.deed.id).or_default() += x; }
+        flow.thing(Change::Stock, "", a, -x);
+        flow.thing(Change::Stock, "", b, x);
+        if !away(&to) { *flow.came.entry(b).or_default() += x; }
     }
 
-    fn came(&mut self, turn: Option<usize>, spot: Spot<'a>, how: Came<'a>, x: i128) {
-        let (site, now) = (self.sites.contains(how.lot), self.now);
-        if site && how.serves { self.became.insert(how.lot, how.into); }
-        if how.serves { self.serve(how.into, spot.0); }
-        let makes = !["in:opening", "in:bought", "in:given", "in:found"].contains(&how.how);
-        if how.how == "in:bought" || makes && how.lot.is_empty() { self.again.insert(spot); }
-        if makes && !how.apart && !site && !how.lot.is_empty() { *self.batches.entry(how.lot).or_default().outs.entry(spot).or_default() += x; }
+    fn came(&mut self, turn: Option<usize>, from: End<'a>, to: End<'a>, x: i128) {
+        let (how, spot, ship, now, Deed { id, swap, valued, apart, .. }) = (from.code, to.spot, to.ship(), self.now, self.deed);
+        let (site, serves) = (self.sites.contains(from.lot), !ship.is_empty());
+        let makes = !["in:opening", "in:bought", "in:given", "in:found"].contains(&how);
+        if site && serves { self.became.insert(from.lot, ship); }
+        if how == "in:opening" && serves { self.began.insert(ship, 0); }
+        if how == "in:bought" && !swap || makes && from.lot.is_empty() { self.again.insert(spot); }
+        let batch = if how == "in:bought" && swap { id } else if makes && !apart && !site { from.lot } else { "" };
+        if !batch.is_empty() { *self.batches.entry(batch).or_default().outs.entry(spot).or_default() += x; }
         let Some(flow) = turn.map(|turn| &mut self.flows[turn]) else { return };
-        let kind = match how.how {
+        if serves { flow.add(spot.0, ship, now); }
+        let kind = match how {
             "in:opening" => return,
             "in:found" => Change::Found,
-            "in:given" if !how.valued => Change::Given,
-            "in:bought" if how.serves => {
-                flow.add(spot.0, how.into, now).units += x;
-                return;
-            }
-            _ if how.apart => Change::Apart,
-            _ if site && how.serves => return,
-            _ if how.serves => Change::Raised,
+            "in:given" if !valued => Change::Given,
+            "in:bought" | "in:given" if serves => return,
+            _ if apart => Change::Apart,
+            _ if site && serves => return,
+            _ if serves => Change::Raised,
             _ => Change::Stock,
         };
-        if how.how == "in:bought" { flow.paid.entry(Line { name: "goods", item: spot.0, place: spot.1 }).or_default().units += x; }
-        if kind == Change::Raised { flow.add(spot.0, how.into, now).units += x; }
+        if kind == Change::Stock && !makes && !swap { flow.paid.entry(Line { name: "goods", item: spot.0, place: spot.1 }).or_default().units += x; }
         if makes && kind != Change::Apart {
             *flow.made.entry(spot.0).or_default() += x;
             *flow.came.entry(spot).or_default() += x;
-            flow.done.insert(how.lot);
+            flow.done.insert(from.lot);
         }
-        flow.thing(kind, if kind == Change::Raised { how.into } else { "" }, spot, x);
+        flow.thing(kind, ship, spot, x);
     }
 
-    fn went(&mut self, turn: Option<usize>, spot: Spot<'a>, out: &'a str, lot: &'a str, serves: bool, x: i128) {
-        let site = self.sites.contains(lot);
+    fn went(&mut self, turn: Option<usize>, from: End<'a>, to: End<'a>, x: i128) {
+        let (out, spot, ship, deed) = (to.code, from.spot, from.ship(), self.deed);
+        let (site, serves) = (self.sites.contains(to.lot), !ship.is_empty());
         let eaten = !serves && !site && ["out:used", "out:spent"].contains(&out);
-        if eaten && !lot.is_empty() { *self.batches.entry(lot).or_default().ins.entry(spot).or_default() += x; }
+        let swap = !serves && deed.swap && out == "out:sold";
+        let batch = if swap { deed.id } else if eaten { to.lot } else { "" };
+        if !batch.is_empty() { *self.batches.entry(batch).or_default().ins.entry(spot).or_default() += x; }
         let Some(flow) = turn.map(|turn| &mut self.flows[turn]) else { return };
-        if eaten {
-            *flow.used.entry(spot.0).or_default() += x;
-            *flow.uses.entry(spot).or_default().entry(lot).or_default() += x;
-        }
+        if eaten { *flow.used.entry(spot.0).or_default() += x; }
+        if eaten || swap { *flow.uses.entry(spot).or_default().entry(batch).or_default() += x; }
         match out {
-            "out:missing" => flow.thing(Change::Missing, "", spot, x),
-            "out:lost" => flow.thing(if serves { Change::Lost } else { Change::Dropped }, "", spot, x),
+            "out:missing" => flow.thing(Change::Missing, ship, spot, x),
+            "out:lost" => flow.thing(if serves { Change::Lost } else { Change::Dropped }, ship, spot, x),
             _ if serves => {}
-            _ if site => flow.thing(Change::Built, lot, spot, x),
+            _ if site => flow.thing(Change::Built, to.lot, spot, x),
+            _ if swap && !deed.ship.is_empty() => flow.thing(Change::Built, deed.ship, spot, x),
             _ => flow.thing(Change::Stock, "", spot, -x),
         }
-        if out == "out:sold" && !serves { flow.received.entry(Line { name: "goods", item: spot.0, place: spot.1 }).or_default().units += x; }
+        if out == "out:sold" && !serves && !swap { flow.received.entry(Line { name: "goods", item: spot.0, place: spot.1 }).or_default().units += x; }
     }
 }
 
-struct Came<'a> {
-    how: &'static str,
-    lot: &'a str,
-    into: &'a str,
-    serves: bool,
+#[derive(Debug, Clone, Copy, Default)]
+struct Deed<'a> {
+    id: &'a str,
+    swap: bool,
+    ship: &'a str,
     valued: bool,
     apart: bool,
+}
+
+struct End<'a> {
+    code: &'static str,
+    lot: &'a str,
+    spot: Spot<'a>,
+}
+
+impl<'a> End<'a> {
+    fn ship(&self) -> &'a str { if self.code == SERVICE { self.lot } else { "" } }
 }
 
 impl<'a> Flow<'a> {

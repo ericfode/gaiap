@@ -7,7 +7,7 @@ use wire::{J, R, obj, s};
 use crate::flows::{Change, Deal, Flow, Line, Past};
 use crate::laws::{Verdict, kept, payback};
 use crate::loops::loops;
-use crate::turns::{Put, Turn, cr, more, works};
+use crate::turns::{Turn, cr, more, sum, works};
 
 const ROWS: usize = 25;
 
@@ -70,24 +70,20 @@ fn things(flow: &Flow, turn: &Turn, kinds: &[(Change, &str)]) -> Vec<Row> {
     out
 }
 
-fn put(row: &Put) -> Vec<(&'static str, J)> {
-    vec![("lot", text(row.lot)), ("item", text(row.item)), ("atMs", clock(Some(row.at))), ("price", big(row.price as i128)), ("replaces", big(row.replaces as i128))]
-}
-
 fn show(policy: &Policy, past: &Past, at: usize, turn: &Turn) -> R<J> {
-    let (flow, sum) = (&past.flows[at], &turn.sum);
+    let (flow, all) = (&past.flows[at], &turn.sum);
     let mut stock = things(flow, turn, &[(Change::Stock, "stock"), (Change::Dropped, "lost"), (Change::Raised, "made")]);
     if flow.unfinished != 0 { stock.push(row("unfinished", "", "", None, flow.unfinished)); }
+    let mut lost = things(flow, turn, &[(Change::Lost, "lost")]);
+    if !flow.wasted.is_empty() { lost.push(row("given-up", "", "", None, flow.wasted.values().sum())); }
     let mut once = deals(&flow.once);
-    once.extend(things(flow, turn, &[(Change::Found, "found"), (Change::Missing, "missing"), (Change::Given, "given"), (Change::Apart, "taken-apart")]));
+    once.extend(things(flow, turn, &[(Change::Found, "found"), (Change::Missing, "missing"), (Change::Given, "given"), (Change::Apart, "from-equipment")]));
     if turn.old != 0 { once.push(row("old-stock", "", "", None, turn.old)); }
     let next = past.flows.get(at + 1);
-    let added = turn.put.iter().map(|row| {
-        let mut fields = put(row);
-        fields.push(("amount", big(more(row) as i128)));
-        fields.push(("works", next.and_then(|flow| works(past, policy, row.lot, row.item, flow)).map_or(J::Null, J::Bool)));
-        obj(fields)
-    }).collect();
+    let added = turn.put.iter().map(|row| obj(vec![
+        ("lot", text(row.lot)), ("item", text(row.item)), ("atMs", clock(Some(row.at))), ("price", big(row.price as i128)), ("shelf", big(row.shelf as i128)), ("replaces", big(row.replaces as i128)),
+        ("amount", big(more(row) as i128)), ("works", next.and_then(|flow| works(past, policy, row.lot, flow)).map_or(J::Null, J::Bool)),
+    ])).collect();
     let grew = turn.more.as_ref().map_or(J::Null, |more| obj(vec![
         ("amount", big(more.total)), ("hours", big(more.parts.hours)), ("use", big(more.parts.usage)), ("prices", big(more.parts.prices)), ("spared", big(more.spared)), ("growth", big(more.steady as i128)),
     ]));
@@ -100,14 +96,14 @@ fn show(policy: &Policy, past: &Past, at: usize, turn: &Turn) -> R<J> {
     let share = if flow.turnover == 0 { J::Null } else { big((flow.gaps * WHOLE as i128 + flow.turnover - 1) / flow.turnover) };
     Ok(obj(vec![
         ("fromMs", clock(Some(flow.from))), ("toMs", clock(Some(flow.to))), ("verdict", s(word(turn.verdict))), ("reason", s(turn.reason)), ("missing", J::Arr(missing)),
-        ("received", list(deals(&flow.received), sum.received)?), ("paid", list(deals(&flow.paid), sum.paid)?), ("stock", list(stock, sum.stock)?),
-        ("lost", list(things(flow, turn, &[(Change::Lost, "lost")]), sum.lost)?), ("left", big(turn.left as i128)), ("once", list(once, sum.once)?), ("outside", list(deals(&flow.outside), sum.outside)?),
-        ("putIn", obj(vec![("amount", big(turn.put_in as i128)), ("own", big(turn.share.own as i128)), ("saved", big(turn.share.saved as i128)), ("pushed", big(turn.share.pushed as i128)), ("unpaid", big(turn.unpaid)), ("rows", J::Arr(added))])),
-        ("paidOut", big(sum.out as i128)),
-        ("kept", obj(vec![("amount", big(kept(sum))), ("credits", big(sum.credits as i128)), ("claims", big(sum.claims as i128)), ("debts", big(sum.debts as i128)), ("goods", big(sum.goods as i128)), ("toPutBack", big(-(sum.back as i128)))])),
+        ("received", list(deals(&flow.received), all.received)?), ("paid", list(deals(&flow.paid), all.paid)?), ("stock", list(stock, all.stock)?),
+        ("lost", list(lost, all.lost)?), ("left", big(turn.left as i128)), ("once", list(once, all.once)?), ("outside", list(deals(&flow.outside), all.outside)?),
+        ("putIn", obj(vec![("amount", big(turn.put_in as i128)), ("own", big(turn.share.own as i128)), ("saved", big(turn.share.saved as i128)), ("pushed", big(turn.share.pushed as i128)), ("unpaid", big(turn.unpaid)), ("ready", big(sum(&turn.ready) as i128)), ("rows", J::Arr(added))])),
+        ("paidOut", big(all.out as i128)),
+        ("kept", obj(vec![("amount", big(kept(all))), ("credits", big(all.credits as i128)), ("claims", big(all.claims as i128)), ("debts", big(all.debts as i128)), ("goods", big(all.goods as i128)), ("toPutBack", big(-(all.back as i128)))])),
         ("hoursMs", big(turn.hours as i128)), ("more", grew), ("payback", some(turn.payback.map(|parts| parts as i128))), ("forecast", some(turn.forecast.map(|parts| parts as i128))), ("holdsBack", holds),
         ("leaks", J::Arr(turn.leaks.iter().map(|(leak, amount)| obj(vec![("leak", s(leak)), ("amount", big(*amount))])).collect())),
-        ("idle", J::Arr(turn.idle.iter().map(|(lot, item, price)| obj(vec![("lot", s(lot)), ("item", text(item)), ("price", big(*price))])).collect())),
+        ("idle", J::Arr(turn.idle.iter().map(|(lot, item, price)| obj(vec![("lot", s(lot)), ("item", text(item)), ("price", big(*price as i128))])).collect())),
         ("trust", obj(vec![("books", s(if turn.sound { "sound" } else { "unsure" })), ("gaps", big(flow.gaps)), ("share", share), ("limit", big(policy.limits.unexplained as i128))])),
     ]))
 }
@@ -133,16 +129,27 @@ fn target(policy: &Policy, prices: &Prices, past: &Past, turns: &[Turn]) -> R<J>
 }
 
 fn lots(past: &Past, turns: &[Turn]) -> Vec<J> {
-    let mut out = Vec::new();
+    let mut all: BTreeMap<(&str, &str), Lot> = BTreeMap::new();
     for (at, turn) in turns.iter().enumerate() {
         for row in turn.put.iter().filter(|row| !row.lot.is_empty()) {
-            let hours: i128 = past.flows[at..].iter().map(|flow| flow.hours.get(row.lot).copied().unwrap_or(0)).sum();
-            let since: i128 = turns[at + 1..].iter().map(|later| later.left as i128 - turn.left as i128).sum();
-            let mut fields = put(row);
-            fields.push(("hoursMs", big(hours)));
-            fields.push(("more", if at + 1 == turns.len() || more(row) == 0 { J::Null } else { big(since) }));
-            out.push(obj(fields));
+            let begin = past.began.get(row.lot).copied().map(|begin| begin.max(row.at));
+            let lot = all.entry((row.lot, row.item)).or_insert(Lot { begin, turn: at, price: 0, replaces: 0 });
+            *lot = Lot { price: lot.price + row.price, replaces: lot.replaces + row.replaces, ..*lot };
         }
     }
-    out
+    let mut rows: Vec<_> = all.into_iter().collect();
+    rows.sort_by_key(|((lot, item), row)| (row.begin.unwrap_or(u64::MAX), *lot, *item));
+    rows.into_iter().map(|((name, item), lot)| {
+        let first = past.flows.iter().position(|flow| lot.begin.is_some_and(|begin| begin <= flow.to)).filter(|first| first + 1 < turns.len() && lot.price > lot.replaces);
+        let hours: i128 = past.flows[lot.turn..].iter().map(|flow| flow.hours.get(name).copied().unwrap_or(0)).sum();
+        let since = first.map(|first| turns[first + 1..].iter().map(|later| later.left as i128 - turns[first].left as i128).sum::<i128>());
+        obj(vec![("lot", s(name)), ("item", text(item)), ("atMs", clock(lot.begin)), ("price", big(lot.price as i128)), ("replaces", big(lot.replaces as i128)), ("hoursMs", big(hours)), ("more", some(since))])
+    }).collect()
+}
+
+struct Lot {
+    begin: Option<u64>,
+    turn: usize,
+    price: u64,
+    replaces: u64,
 }
