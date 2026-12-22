@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 530 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 73 |
+| settled | The text decides, and nothing else is missing | 532 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 71 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 71 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
@@ -301,14 +301,13 @@ Every command of the public API description of 21 December 2026 was held against
 | T79 | The shop sells ten plates to one pilot of Vega and buys ten back from another one for more. The list of parties that did both names neither | Lender, buyer of shares | An organization stands there on one line. Both deals stand (N21), and stock that came back too dear is tested | [101], [317], [306] | settled, needs a format |
 | T82 | The time is missing on two receipts: a dear purchase and a sale. Alone neither hurts, so the shop is sure to `pay`. Together, after others took most of the stock, they make a loss | Lender, implementer | Each round also tries every two together. Up to five open entries are tried in every combination | [805] | settled, needs code |
 | T83 | The shop sells Vega ten plates. It had bought ten from Vega before, and that receipt has no time. Did they only go back? That hangs on the seven days between the two deals, and nobody asks | Lender, implementer | One moment is tried in each stretch in which nothing changes: no entry, no limit, no price and no kind of party | [805], [317], [403] | settled, needs code |
-| T84 | The only sale of a shop is typed, and it brought less than the goods had cost. A patron covers that. Without the sale the shop has more, so nobody doubts that it pays | Lender, leader | The verdict counts, not the amount. Without the sale the shop sold nothing, and does not pay | [805], [607] | settled, needs code |
 | T85 | An officer sets 900 cr aside in an order, shows the receipt, cancels the order and takes the money. The purse agrees with its count | Lender, members | What is set aside is counted like a purse or a shelf, by the game's lists of what is open. If nobody looked, it was not checked, and at worst it is gone | [302], [203], [805] | settled, needs code |
 | T86 | A pilot loads 8 plates, shows the receipt and sells them on the way. The shelf agrees with its count, and the report is sure of plates that are gone | Lender, members | What travels, lies with others or stands in a job is counted too, in the hold or by the game's list. If nobody looked, it was not checked | [203], [302], [805] | settled, needs code |
 | T87 | The plan flies a hauler that nobody has, and the station seems to keep itself | Lender | A pilot is there if they are inside, a ship or a facility if it was counted, and what is hired if a record shows the deal | [501], [503], [203] | settled, needs a format |
 | T92 | Vega pays the shop 200 cr for plates that others would take for 50, and two days later sells Lantern a hauler for 240 cr that others offer for 100. Vega is independent, so both prices stand, and the shop surely `pays` | Lender, buyer of shares | At worst the smaller of the two excesses only went to and fro | [805], [317] | settled, needs code |
 | T93 | On the last day the shop sells Vega plates for 500 cr, payable later. Vega is independent and has once paid 5 cr, so it has "a record of paying". The shop surely `pays`, and Vega never does | Lender, buyer of shares | A claim counts if the party has paid at least as much before. Else it is lost at worst | [301], [805] | settled, needs code |
 
-<details><summary><b>135 more rows, all settled</b></summary>
+<details><summary><b>136 more rows, all settled</b></summary>
 
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -443,6 +442,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T75 | A round trip in the other order: first ten units are bought from Vega for 210 cr, then ten are sold to Vega for 200 cr, or both in one tick. The average with old stock turns the loss of 10 cr into a gain of 45 | Lender, buyer of shares | Nothing was bought or sold. What goes back leaves at the price it came for | [317], [303], [205] | settled |
 | T80 | Somebody types a cheap purchase from Vega in front of a real sale to Vega. The plates seem to go back at that price, and a loss of 10 cr becomes a sure gain of 80 | Leader, implementer | Without the typed purchase the shop sold plates of its own, at their cost | [805], [317] | settled |
 | T81 | A friend needs credits. Lantern buys plates from the friend for 100 cr and sells them back ten days later for 120 cr, as agreed. The report shows stock, then a trade with a profit. It never says that a friend owed 100 cr | Lender | It was a loan to the friend. The plates were not Lantern's, and the 20 cr are interest | [317], [310], [102] | settled |
+| T84 | The only sale of a shop is typed, and it brought less than the goods had cost. A patron covers that. Without the sale the shop has more, so nobody doubts that it pays | Lender, leader | The verdict counts, not the amount. Without the sale the shop sold nothing, and does not pay | [805], [607] | settled |
 | T88 | The issuer sells a tenth of all later sales for 1,000 cr. The right is handed over and paid, the buyer is outside, and the day shows 1,000 cr of profit | Lender, buyer of shares | It is a loan. What is paid for it is interest, and part of each payment pays the loan back if a total is agreed | [310], [302], [902] | settled |
 | T89 | The refinery is sold to Vega for six times its cost, and a rent that nobody else pays brings the money back | Lender, buyer of shares | What the group goes on using was not sold, unless it pays what others pay. The money is a loan | [317], [310] | settled |
 | T90 | A friend of the officer robs the hauler. The report says "robbery", and the leader thinks of raiders | Leader, members | Every loss names who did it, if the game or a witness says so. What a friend took stands among the dealings with friends | [309], [317], [602] | settled |
@@ -468,11 +468,10 @@ Every command of the public API description of 21 December 2026 was held against
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
 | P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 to E42, E52, E53, E57 | [607], [801] | settled, needs code |
 | P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
-| P89 | An order is older than the books, and nobody knows when it sold something. May that have been before the books began? | Implementer | No. The opening holds all that happened before it | [805], [202] | settled, needs code |
 | P90 | A job runs, or a yard builds a ship. What is a count of it? | Implementer | That it is still on the game's list, with what is still to come. `book` takes a count that names the lot for goods that still wait for it | [203], [302], [305], [307] | settled, needs a format |
 | P91 | A loan has cost 4 cr of interest by the close, and of a berth 20 cr are earned. Nobody booked either. How does a program find out? | Implementer, lender | From the terms: the amount for the whole time, its start and its end. The report shows them for each loan. Until it is booked, it is an open item | [310], [302], [806] | settled, needs a format |
 
-<details><summary><b>74 more rows, all settled</b></summary>
+<details><summary><b>75 more rows, all settled</b></summary>
 
 | Id | Missing input | Who is hurt | Where it now comes from | Section | Status |
 |---|---|---|---|---|---|
@@ -550,6 +549,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P86 | An order earned 20 cr and nobody recorded an hour. What did it earn for each hour? | Implementer | There is no such number. Both amounts are printed. Zero would say that the work was worth nothing | [103] | settled |
 | P87 | The shop sells to a friend on credit, an order buys half of it back, and the friend never pays. Who loses the claim? | Leader, implementer | The shop, all of it, because the claim began with its sale. What the order gained is "at most" | [805], [607] | settled |
 | P88 | Water lies in the hold of a docked ship, and nobody notes when a ship leaves. When did the water leave the station? | Implementer | When it came into the hold, unless an entry says when the ship left | [308] | settled |
+| P89 | An order is older than the books, and nobody knows when it sold something. May that have been before the books began? | Implementer | No. The opening holds all that happened before it | [805], [202] | settled |
 
 </details>
 
