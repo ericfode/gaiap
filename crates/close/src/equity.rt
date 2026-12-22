@@ -3,12 +3,17 @@ use ledger::write::big;
 use wire::{J, obj, s};
 use crate::frame::{Frame, Trail, earning, ends};
 use crate::lines::{GROUPS, group};
-use crate::rows::{Fields, pair};
+use crate::rows::{Fields, pair, sums};
 use crate::view::{Past, View};
 
-const PARTS: [&str; 8] = ["opening", "corrections", "brought-in", "contributed", "distributed", "result", "unidentified", "closing"];
+const LINES: [&str; 8] = [
+    "opening", "corrections", "brought-in", "contributed", "distributed", "result", "unidentified", "closing",
+];
+const OPENING: usize = 0;
 const CORRECTIONS: usize = 1;
+const CLOSING: usize = 7;
 
+#[derive(Clone, Copy)]
 pub struct Net {
     pub opening: i128,
     pub brought_in: i128,
@@ -25,45 +30,47 @@ pub struct Result {
     pub groups: [i128; GROUPS.len()],
 }
 
+fn line(class: &Class) -> Option<usize> {
+    let name = match (class.element, class.line) {
+        (Element::Revenue | Element::Expense, _) => "result",
+        (Element::Equity, "opening") => "brought-in",
+        (Element::Equity, line) => line,
+        _ => return None,
+    };
+    LINES.iter().position(|line| *line == name)
+}
+
 pub fn net(f: &Frame, view: &View) -> Net {
-    let mut sums = [0i128; PARTS.len()];
+    let mut sums = [0; LINES.len()];
     for cell in f.cells() {
-        let Some(own) = part(f.class(cell)) else { continue };
-        for (slot, amount) in [(0, view.opening[cell]), (own, view.turnover(cell)), (PARTS.len() - 1, view.closing(cell))] { sums[slot] -= amount; }
+        let Some(line) = line(f.class(cell)) else { continue };
+        sums[OPENING] -= view.opening[cell];
+        sums[line] -= view.turnover(cell);
+        sums[CLOSING] -= view.closing(cell);
     }
     let [opening, _, brought_in, contributed, distributed, result, unidentified, closing] = sums;
     Net { opening, brought_in, contributed, distributed, result, unidentified, closing }
 }
 
-fn part(class: &Class) -> Option<usize> {
-    match (class.element, class.line) {
-        (Element::Revenue | Element::Expense, _) => Some(5),
-        (Element::Equity, "opening") => Some(2),
-        (Element::Equity, "contributed") => Some(3),
-        (Element::Equity, "distributed") => Some(4),
-        (Element::Equity, _) => Some(6),
-        _ => None,
-    }
-}
-
 pub fn rows(f: &Frame, now: &View, past: Option<&Past>, net: &Net) -> J {
     let issued = past.filter(|past| past.then.period.to == now.period.from).map(|past| &past.then);
-    let mut trails: Vec<Trail> = PARTS.iter().map(|_| Trail::new()).collect();
+    let mut trails = vec![Trail::default(); LINES.len()];
     let mut corrections = 0;
     for at in (0..f.len()).filter(|at| now.visible(*at)) {
         let late = !now.during(at) && issued.is_some_and(|then| !then.visible(at));
         for (cell, delta) in f.entry(at).moves.iter().flat_map(ends) {
-            let Some(own) = part(f.class(cell)) else { continue };
+            let Some(line) = line(f.class(cell)) else { continue };
             if late { corrections -= delta; }
-            for slot in [if now.during(at) { own } else { usize::from(late) }, PARTS.len() - 1] { trails[slot].add(at, delta, f.refs); }
+            let own = if now.during(at) { line } else if late { CORRECTIONS } else { OPENING };
+            for line in [own, CLOSING] { trails[line].add(at, delta, f.refs); }
         }
     }
     let amounts = Net { opening: net.opening - corrections, ..*net }.all(corrections);
     let before = past.map(|past| [&past.then, &past.now].map(|view| self::net(f, view).all(0)));
-    let rows = PARTS.iter().enumerate().map(|(i, name)| {
-        let apart = i == CORRECTIONS;
-        let prior = before.as_ref().filter(|_| !apart).map_or(J::Null, |then| pair(then[0][i], then[1][i]));
-        let mut row = vec![("line", s(name)), ("amount", if apart && issued.is_none() { J::Null } else { big(amounts[i]) }), ("prior", prior)];
+    let rows = LINES.iter().enumerate().map(|(i, name)| {
+        let amount = if i == CORRECTIONS && issued.is_none() { J::Null } else { big(amounts[i]) };
+        let prior = before.filter(|_| i != CORRECTIONS).map_or(J::Null, |[then, now]| pair(then[i], now[i]));
+        let mut row = vec![("line", s(name)), ("amount", amount), ("prior", prior)];
         row.extend(trails[i].show(f));
         obj(row)
     });
@@ -71,8 +78,9 @@ pub fn rows(f: &Frame, now: &View, past: Option<&Past>, net: &Net) -> J {
 }
 
 impl Net {
-    fn all(&self, corrections: i128) -> [i128; PARTS.len()] {
-        [self.opening, corrections, self.brought_in, self.contributed, self.distributed, self.result, self.unidentified, self.closing]
+    fn all(&self, corrections: i128) -> [i128; LINES.len()] {
+        let Net { opening, brought_in, contributed, distributed, result, unidentified, closing } = *self;
+        [opening, corrections, brought_in, contributed, distributed, result, unidentified, closing]
     }
 }
 
@@ -91,14 +99,15 @@ impl Result {
     pub fn net(&self) -> i128 { self.repeatable + self.once }
 
     pub fn show(&self, f: &Frame, past: Option<&Past>, status: &str) -> J {
+        let group = |(name, amount): (&&str, &i128)| obj(vec![("group", s(name)), ("amount", big(*amount))]);
+        let groups = GROUPS.iter().zip(&self.groups).map(group);
+        let before = past.map(|past| [&past.then, &past.now].map(|view| obj(Result::new(f, view).brief())));
         let mut row = vec![("status", s(status))];
         row.extend(self.brief());
-        let groups = GROUPS.iter().zip(&self.groups).map(|(name, amount)| obj(vec![("group", s(name)), ("amount", big(*amount))]));
         row.push(("groups", J::Arr(groups.collect())));
-        let before = past.map(|past| [&past.then, &past.now].map(|view| obj(Result::new(f, view).brief())));
         row.push(("prior", before.map_or(J::Null, |[then, now]| obj(vec![("then", then), ("now", now)]))));
         obj(row)
     }
 
-    fn brief(&self) -> Fields { vec![("net", big(self.net())), ("repeatable", big(self.repeatable)), ("once", big(self.once))] }
+    fn brief(&self) -> Fields { sums(&[("net", self.net()), ("repeatable", self.repeatable), ("once", self.once)]) }
 }

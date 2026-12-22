@@ -2,11 +2,12 @@ use ledger::model::Journal;
 use ledger::policy::{Period, Policy};
 use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
-use crate::audit;
+use crate::audit::{self, Check};
 use crate::cash;
 use crate::claims;
 use crate::equity;
 use crate::frame::{ALL, Frame};
+use crate::gaps;
 use crate::hours;
 use crate::issued;
 use crate::jobs;
@@ -33,55 +34,93 @@ pub struct Source {
 
 pub fn table<'a>(j: &'a Journal, p: &'a Policy, refs: usize, rows: usize, source: &Source) -> R<(Table<'a>, J)> {
     if j.entity != p.entity { return Err(format!("The journal is about {} and the policy about {}", j.entity, p.entity)); }
+    let early = source.issued.is_some_and(|at| at < p.period.known);
+    if early { return Err("A statement cannot be issued before its cutoff".to_string()); }
     let f = &Frame::new(j, p, refs, rows)?;
     if let Some((last, _)) = &source.prior { issued::fits(f, last)?; }
     let (now, past) = (View::new(f, p.period)?, history(f)?);
-    let mut table = Table::gather(f, &now, past.as_ref())?;
-    let page = page(f, &now, past.as_ref(), &table, source, J::Null)?;
-    let mut checks = audit::run(&page)?;
-    if let Some((last, _)) = &source.prior { checks.push(issued::check(&page, last)?); }
+    let past = past.as_ref();
+    let mut table = Table::gather(f, &now, past)?;
+    let draft = page(&f.unmerged(), &now, past, &table, source, &[])?;
+    let mut checks = audit::run(&draft)?;
+    if let Some((last, _)) = &source.prior { checks.push(issued::check(&draft, last)?); }
     table.trust.judge(checks.iter().filter(|check| !check.holds()).map(|check| check.id).collect());
+    let page = page(f, &now, past, &table, source, &checks)?;
+    Ok((table, page))
+}
+
+fn page(f: &Frame, now: &View, past: Option<&Past>, table: &Table, source: &Source, checks: &[Check]) -> R<J> {
+    let (j, p, issues) = (f.j, f.p, shares::gather(f, now));
     let status = table.trust.status();
-    let judged = [("status", s(status)), ("trust", table.trust.show()), ("result", table.result.show(f, past.as_ref(), status)), ("checks", J::Arr(checks.iter().map(|check| check.show(refs)).collect()))];
-    Ok((table, put(page, judged)))
+    Ok(obj(vec![
+        ("format", s(FORMAT)),
+        ("entity", s(&j.entity)),
+        ("source", s(&j.source)),
+        ("epoch", s(&j.epoch)),
+        ("status", s(status)),
+        ("period", stamp(&p.period)),
+        ("prior", p.prior.as_ref().map_or(J::Null, stamp)),
+        ("rules", rules(f, source)?),
+        ("trust", table.trust.show()),
+        ("position", lines::position(f, now, past, gaps::gross(&table.gaps))),
+        ("performance", lines::performance(f, now, past)),
+        ("result", table.result.show(f, past, status)),
+        ("cash", cash::lines(f, now, past)),
+        ("liquidity", cash::summary(f, &table.credits, past)),
+        ("equity", equity::rows(f, now, past, &table.net)),
+        ("resources", table.goods.show(f, past, &table.counts)),
+        ("custody", shares::custody(f, now)),
+        ("jobs", jobs::rows(f, &table.jobs)),
+        ("hours", hours::rows(f, &table.hours)),
+        ("outcomes", outcomes::rows(f, &table.outcomes, past)),
+        ("purposes", table.purposes.show(f, past)),
+        ("places", table.places.show(f, past)),
+        ("parties", table.parties.show(f, past)),
+        ("members", members::rows(f, now, &table.places)),
+        ("instruments", shares::instruments(f, now, &issues)),
+        ("outsiders", shares::outsiders(table.net.closing, &issues)?),
+        ("funds", shares::funds(f, now)),
+        ("open", claims::rows(f, &table.claims)),
+        ("ageing", claims::ageing(&table.claims)),
+        ("counts", table.counts.show(f)),
+        ("questions", questions::rows(f, &table.questions)),
+        ("public", attest::counters(j, p)?),
+        ("notes", notes::rows(f, now, past, table)),
+        ("trial", trial::rows(f, now)),
+        ("checks", J::Arr(checks.iter().map(|check| check.show(f.refs)).collect())),
+    ]))
 }
 
-fn page(f: &Frame, now: &View, past: Option<&Past>, table: &Table, source: &Source, later: J) -> R<J> {
-    let (j, p) = (f.j, f.p);
-    let open = [true, false].map(|found| table.gaps.iter().filter(|gap| gap.found == found).filter_map(|gap| gap.booked).sum());
-    let issues = shares::gather(f, now);
-    Ok(obj(vec![("format", s(FORMAT)), ("entity", s(&j.entity)), ("source", s(&j.source)), ("epoch", s(&j.epoch)), ("status", later.clone()),
-        ("period", stamp(&p.period)), ("prior", p.prior.as_ref().map_or(J::Null, stamp)), ("rules", rules(f, source)?), ("trust", table.trust.show()),
-        ("position", lines::position(f, now, past, open)), ("performance", lines::performance(f, now, past)), ("result", table.result.show(f, past, "")),
-        ("cash", cash::lines(f, now, past)), ("liquidity", cash::summary(f, &table.credits, past)), ("equity", equity::rows(f, now, past, &table.net)),
-        ("resources", table.goods.show(f, past, &table.counts)), ("custody", shares::custody(f, now)), ("jobs", jobs::rows(f, &table.jobs)), ("hours", hours::rows(f, &table.hours)),
-        ("outcomes", outcomes::rows(f, &table.outcomes, past)), ("purposes", table.purposes.show(f, past)), ("places", table.places.show(f, past)), ("parties", table.parties.show(f, past)),
-        ("members", members::rows(f, now, &table.places)), ("instruments", shares::instruments(f, now, &issues)), ("outsiders", shares::outsiders(table.net.closing, &issues)?),
-        ("funds", shares::funds(f, now)), ("open", claims::rows(f, &table.claims)), ("ageing", claims::ageing(&table.claims)), ("counts", table.counts.show(f)),
-        ("questions", questions::rows(f, &table.questions)), ("public", attest::counters(j, p)?), ("notes", notes::rows(f, now, past, table)), ("trial", trial::rows(f, now)), ("checks", later)]))
+fn stamp(period: &Period) -> J {
+    obj(vec![("fromMs", big(period.from as i128)), ("toMs", big(period.to as i128)), ("knownByMs", big(period.known as i128))])
 }
-
-fn put(page: J, judged: [(&str, J); 4]) -> J {
-    let J::Obj(mut fields) = page else { return page };
-    for (key, value) in judged { for field in fields.iter_mut().filter(|field| field.0 == key) { field.1 = value.clone(); } }
-    J::Obj(fields)
-}
-
-fn stamp(period: &Period) -> J { obj(vec![("fromMs", big(period.from as i128)), ("toMs", big(period.to as i128)), ("knownByMs", big(period.known as i128))]) }
 
 fn rules(f: &Frame, source: &Source) -> R<J> {
-    if source.issued.is_some_and(|at| at < f.p.period.known) { return Err("A statement cannot be issued before its cutoff".to_string()); }
+    let (limits, count) = (&f.p.limits, |value: u64| big(value as i128));
     let limit = |value: usize| if value == ALL { s("all") } else { big(value as i128) };
     let prior = match &source.prior {
         Some((last, hash)) => obj(vec![("statement", s(hash)), ("status", last.at("status")?.clone())]),
         None => J::Null,
     };
-    let limits = &f.p.limits;
-    Ok(obj(vec![("standard", s(STANDARD)), ("policy", s(&source.policy)), ("journal", s(&source.journal)), ("issuedMs", clock(source.issued)), ("prior", prior),
-        ("entries", big(f.len() as i128)), ("repeats", big(f.j.repeats as i128)), ("refs", limit(f.refs)), ("rows", limit(f.rows)),
-        ("materiality", big(f.p.materiality as i128)),
-        ("limits", obj(vec![("freshMs", big(limits.fresh as i128)), ("idleMs", big(limits.idle as i128)), ("unexplained", big(limits.unexplained as i128)),
-            ("reason", limits.reason.as_ref().map_or(J::Null, |reason| s(reason)))]))]))
+    let limits = obj(vec![
+        ("freshMs", count(limits.fresh)),
+        ("idleMs", count(limits.idle)),
+        ("unexplained", count(limits.unexplained)),
+        ("reason", limits.reason.as_ref().map_or(J::Null, |reason| s(reason))),
+    ]);
+    Ok(obj(vec![
+        ("standard", s(STANDARD)),
+        ("policy", s(&source.policy)),
+        ("journal", s(&source.journal)),
+        ("issuedMs", clock(source.issued)),
+        ("prior", prior),
+        ("entries", big(f.len() as i128)),
+        ("repeats", big(f.j.repeats as i128)),
+        ("refs", limit(f.refs)),
+        ("rows", limit(f.rows)),
+        ("materiality", count(f.p.materiality)),
+        ("limits", limits),
+    ]))
 }
 
 fn history(f: &Frame) -> R<Option<Past>> {
@@ -91,5 +130,5 @@ fn history(f: &Frame) -> R<Option<Past>> {
     if last.known > now.known { return Err("The prior report knew more than this one".to_string()); }
     if same && last.known == now.known { return Err("The prior report is this report".to_string()); }
     if !same && last.to > now.from { return Err("The prior period overlaps this period".to_string()); }
-    Ok(Some(Past { then: View::new(f, last)?, now: View::new(f, Period { from: last.from, to: last.to, known: now.known })? }))
+    Ok(Some(Past { then: View::new(f, last)?, now: View::new(f, Period { known: now.known, ..last })? }))
 }

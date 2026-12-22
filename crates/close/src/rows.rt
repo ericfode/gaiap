@@ -8,14 +8,20 @@ pub type Fields = Vec<(&'static str, J)>;
 
 pub fn known(amount: Option<i128>) -> J { amount.map_or(J::Null, big) }
 
-pub fn pair(then: i128, now: i128) -> J { obj(vec![("then", big(then)), ("now", big(now))]) }
+pub fn pair(then: i128, now: i128) -> J { obj(sums(&[("then", then), ("now", now)])) }
 
 pub fn list<'a>(names: impl Iterator<Item = &'a str>) -> J { J::Arr(names.map(s).collect()) }
 
-pub fn given(fields: &[(&'static str, &str)]) -> Fields { fields.iter().filter(|field| !field.1.is_empty()).map(|field| (field.0, s(field.1))).collect() }
+pub fn sums(fields: &[(&'static str, i128)]) -> Fields { fields.iter().map(|field| (field.0, big(field.1))).collect() }
+
+pub fn given(fields: &[(&'static str, &str)]) -> Fields {
+    fields.iter().filter(|field| !field.1.is_empty()).map(|field| (field.0, s(field.1))).collect()
+}
 
 pub fn names(at: At) -> Fields {
-    given(&[("place", at.place), ("item", at.item), ("lot", at.lot), ("purpose", at.purpose), ("actor", at.actor), ("party", at.party)])
+    let mut row = given(&[("place", at.place), ("item", at.item), ("lot", at.lot)]);
+    row.extend(given(&[("purpose", at.purpose), ("actor", at.actor), ("party", at.party)]));
+    row
 }
 
 pub fn shared(total: i128, weights: &[i128]) -> R<Vec<i128>> {
@@ -29,9 +35,8 @@ pub fn shared(total: i128, weights: &[i128]) -> R<Vec<i128>> {
 pub fn heaviest<W: Ord + Copy>(rows: Vec<(W, J)>, limit: usize, sums: &[&'static str]) -> J {
     let mut order: Vec<usize> = (0..rows.len()).collect();
     order.sort_by_key(|at| (Reverse(rows[*at].0), *at));
-    let light = order.split_off(limit.min(order.len()));
-    let mut kept = vec![true; rows.len()];
-    for at in light { kept[at] = false; }
+    let mut kept = vec![false; rows.len()];
+    for at in order.into_iter().take(limit) { kept[at] = true; }
     let (mut out, mut rest) = (Vec::new(), Vec::new());
     for (at, (_, row)) in rows.into_iter().enumerate() { if kept[at] { out.push(row); } else { rest.push(row); } }
     if !rest.is_empty() { out.push(merged(&rest, sums)); }

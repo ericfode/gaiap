@@ -34,11 +34,13 @@ impl View {
         let mut dated = Vec::new();
         for at in (0..f.len()).filter(|at| matches!(stages[*at], Stage::Before | Stage::During)) {
             let time = f.entry(at).effective.unwrap_or(period.to);
-            dated.extend(f.entry(at).moves.iter().map(|m| Dated { at: time, moved: tally::Move { amount: m.amount, from: m.from, to: m.to } }));
+            let moved = |m: &Move| tally::Move { amount: m.amount, from: m.from, to: m.to };
+            dated.extend(f.entry(at).moves.iter().map(|m| Dated { at: time, moved: moved(m) }));
         }
-        let sums = tally::period(&dated, period.from, period.to, &vec![0; f.cells().len()]).ok_or("A balance needs more than 128 bits, or the period ends before it begins")?;
-        let whole = |sums: Vec<u128>| sums.into_iter().map(|sum| sum as i128).collect();
-        let mut view = View { period, opening: sums.opening, debits: whole(sums.into), credits: whole(sums.out), closing: sums.closing, flows: Vec::new(), stages };
+        let sums = tally::period(&dated, period.from, period.to, &vec![0; f.cells().len()]);
+        let sums = sums.ok_or("A balance needs more than 128 bits, or the period ends before it begins")?;
+        let [debits, credits] = [sums.into, sums.out].map(|side| side.into_iter().map(|sum| sum as i128).collect());
+        let mut view = View { period, opening: sums.opening, debits, credits, closing: sums.closing, flows: Vec::new(), stages };
         for at in 0..f.len() {
             if !view.during(at) { continue; }
             for m in &f.entry(at).moves { view.follow(f, at, m)?; }
