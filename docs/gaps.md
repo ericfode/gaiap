@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 346 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 38 |
+| settled | The text decides, and nothing else is missing | 347 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 41 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -323,6 +323,9 @@ Every command of the public API description of 21 December 2026 was held against
 | T03 | A friend is called independent until the day after the deal | Lender | In the 7 days before and after a tie everybody is `unknown`, and at worst a friend | [101], [805] | settled, needs a format |
 | T04 | A new member brings a ship with a receipt from their own second pilot | Buyer of shares | Only what was paid to somebody without a tie supports a cost. Else the ship is unpriced | [101], [902] | settled |
 | T05 | Old ships are offered for half of what they stand for in the books | Lender | What is offered for sale is tested like stock for sale | [307], [306] | settled, needs code |
+| T06 | In a good week plates go to a friend for nothing. In a bad week they come back, have no cost, and are sold | Buyer of shares | What comes back was not given away and keeps its cost | [317] | settled, needs code |
+| T07 | "The rule speaks of goods, and this is a ship" | Everybody | Goods are everything that can change hands and is not money | [102] | settled |
+| T08 | Plates that cost 80 cr are not sold but swapped, for one ore and 499 cr. Then they come back for 500 cr | Lender | A swap that brings more credits than the goods had cost is a sale for these credits | [317], [303] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -554,8 +557,9 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D63 | A thing of others behind a claim of the group, `close` and `flow` | It stands beside the loan. It is no claim itself and has no age | `close` lists it as an insurance claim that waits for "payment or refusal". `flow` asks why it has not come back yet | [310], Annex B | settled, needs code |
 | D64 | What the group has promised to deliver, `flow` | The group owes it | A claim of the group: "Why has this not come back yet?" | [316], Annex B | settled, needs code |
 | D65 | A ship that is sold and bought back, `book` | Nothing was sold, as with goods | A gain of 420 cr, and a ship of 500 cr. `close` names the round trip with zero for each amount | [317] | settled, needs code |
-| D66 | A buyer who joins and brings the goods, `book` | Nothing was sold, and the price was paid in | A profit of 20 cr, and plates of 100 cr | [317], [101] | settled, needs code |
+| D66 | Goods that come back for nothing, from a buyer who joins or gives them back, or after a gift of the group, `book` | Nothing was sold or given. The price of the sale is what the other side gave or paid in | A profit of 20 cr, and plates of 100 cr. A gift that comes back has lost its cost | [317], [101] | settled, needs code |
 | D67 | A ship that is offered for sale, `close` | Tested like stock for sale | Not tested | [307], [306] | settled, needs code |
+| D68 | Goods that come back after a swap with credits, `book` | A sale that is undone: other cost 500 − 499 = 1 cr | A profit of 419 cr, and plates of 500 cr | [317], [303] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

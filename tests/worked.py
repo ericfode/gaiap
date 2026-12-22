@@ -496,11 +496,22 @@ class Reports(Books):
         self.settles("D65", [self.net(), self.holds("plant")], [0, cr(80)])
 
     def test_317_a_buyer_who_joins(self):
-        self.says(317, "The plates cost 80 cr as before, and the 100 cr are what the pilot paid in.")
-        joins = event("j", "gain", 3 * DAY, {"how": "contributed", "goods": [goods("plate", 10, 100)]}, place="aurora", party="pilot-5")
-        self.close(begins(1000, goods("plate", 10, 80, place="aurora")), sell("s", DAY, "plate", 10, 100, party="pilot-5"), joins)
-        self.assertEqual(self.holds("cash"), cr(1100))
-        self.settles("D66", [self.net(), self.holds("stock"), self.holds("contributed")], [0, cr(80), cr(100)])
+        self.says(317, "The plates cost 80 cr as before, and the 100 cr are what the pilot paid in.", "| After it was given away | Matched at a price of zero.")
+        shelf, sold = begins(1000, goods("plate", 10, 80, place="aurora")), sell("s", DAY, "plate", 10, 100, party="pilot-5")
+        gift = event("g", "use", DAY, {"goods": [goods("plate", 10)], "from": {"place": "aurora"}, "into": [{"as": "distributed"}]}, place="aurora", party="pilot-5")
+        back = lambda amount: event("j", "gain", 3 * DAY, {"how": "contributed", "goods": [goods("plate", 10, amount)]}, place="aurora", party="pilot-5")
+        found = []
+        for rows in ((sold, back(100)), (sold, back(None)), (gift, back(None))):
+            self.close(shelf, *rows)
+            found.append([self.net(), self.holds("stock"), self.holds("contributed"), self.holds("distributed")])
+        self.settles("D66", found, [[0, cr(80), cr(100), 0], [0, cr(80), cr(100), 0], [0, cr(80), 0, 0]])
+
+    def test_317_a_swap_with_credits(self):
+        self.says(317, "| After a swap that brought more credits than it had cost ([303] (7)) | These credits are the price of the sale |")
+        swap = event("s", "buy", DAY, {"goods": [goods("ore", 1)], "give": [goods("plate", 10)], "back": [cash(499)]}, place="aurora", party="pilot-5")
+        self.close(begins(1000, goods("plate", 10, 80, place="aurora")), swap, buy("b", 3 * DAY, "plate", 10, 500, party="pilot-5"))
+        self.assertEqual(self.holds("cash"), cr(1000 + 499 - 500))
+        self.settles("D68", [self.net(), self.holds("stock")], [-cr(500 - 499), cr(80)])
 
     def test_307_a_ship_for_sale(self):
         self.says(307, "It would bring 50 − 1 = 49. Written off 80 − 49 = 31")

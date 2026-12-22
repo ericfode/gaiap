@@ -216,6 +216,7 @@ Whoever stands on the faction's public roster is `member` or `related`, never `i
 4. Goods that leave the group were sold, lent, used as pay, given, distributed or lost. Say which. Putting them in a friend's name is none of these.
 5. A sale of a station needs a list of the rights that pass. [Third-party property can stay with its owners](https://spacemolt.com/docs/guides/base-builder).
 6. What the group owns but cannot reach, such as goods in a confiscated store, is shown the same way: same cost, goods with others, the holder named. Its age decides when it is written down ([318]).
+7. In this text "goods" are everything that can change hands and is not money, also ships, facilities and rights. Where these follow a rule of their own, such as [303] (5) and [307], it says so.
 
 > **Example.** Lantern leaves 20 plates that cost 30 cr in the locker of `pilot-5`, who is outside. Stock stays 30 cr: 0 free and 30 with others.
 
@@ -1121,7 +1122,7 @@ flowchart LR
 3. Save the name of the other side with every fill. The answer to a trade and the notice of a fill give it. The public list of fills shows both names for about 7 days. The action log does not keep it. Without a name the party is `unknown` ([101]). An exchange is a place, never a party.
 4. For each related party print sales, purchases, loans, balances and goods held. Beside each price print the independent price ([403]), or say there is none. Add up what the group gained by the difference, and what it lost. This is printed, not booked.
 5. Do the same for all unknown parties together.
-6. What is sold and bought back from the same party within the idle limit ([318]) was not sold. This holds for goods, and for ships, facilities and rights of one kind. The oldest sale is matched first, whatever the place. What is matched keeps its cost. Only the credits lost or gained between the two trades count, as other cost or as a one-time gain. The table shows five special cases.
+6. What is sold or given to a party and comes back from it within the idle limit ([318]) was neither sold nor given. This holds for goods, and for ships, facilities and rights of one kind. The oldest deal is matched first, whatever the place. What is matched keeps its cost. Only the credits lost or gained between the two deals count, as other cost or as a one-time gain. The table shows the special cases.
 7. A party that only passes goods or money on to a related party is itself related.
 8. What is sold with an agreement to take it back was not sold either, however late that is. Nor was what the buyer may still return. The money is a loan ([310]).
 9. Print every party that both bought from the group and sold to it in the period, with both sums. Two prices that are too high pay for each other, and both sides show a profit.
@@ -1132,7 +1133,9 @@ flowchart LR
 | At the moment of the sale | What comes in counts first ([205]). It came before the sale, and nothing came back |
 | And a price or a name is missing | Listed, not matched. A party without a name already stands among the unknown ones |
 | From another friend | Matched if the entry names the sale |
-| Because the buyer joins the group | Matched at the price of the sale. That price is what the buyer paid in ([101]) |
+| For nothing, or because the buyer joins the group | Matched at the price of the sale. That price is what the buyer gave or paid in ([312], [101]) |
+| After it was given away | Matched at a price of zero. The aid or the distribution is taken back |
+| After a swap that brought more credits than it had cost ([303] (7)) | These credits are the price of the sale |
 
 Ten units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 cr.
 
@@ -3042,7 +3045,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
 | [101] | Name who controls. A roster does not decide | Two tests with dates, seven kinds of party with dates, `unknown` by default and for 7 days around each tie. Everybody on the public roster is inside or listed. How pilots join, with goods of the group too, and how they leave, how a group ends, and which group came before. A report about a part shows the whole | Forward. Classify old parties once | A friend buys for 90 cr and it reads like any other sale. Now it stands on the line of related parties |
-| [102] | Keep roles apart | Book by who gains. Goods with others or out of reach have their own line | Shown only | 30 cr of plates in a friend's locker look sold or lost. They are still 30 cr of stock |
+| [102] | Keep roles apart | Book by who gains. Goods with others or out of reach have their own line. Ships, facilities and rights are goods too | Shown only | 30 cr of plates in a friend's locker look sold or lost. They are still 30 cr of stock |
 | [103] | Tokens and time in schedules of their own | The same, with one table per purpose and actual apart from modeled | Shown only | A result of 18 cr for 4 guests hides 2 h of pilot time |
 | [103.1](#1031--double-entry) | Debits equal credits | Each amount moves from one cell to one other cell | Forward | Four debits against three credits do not say what paid for what. Moves do |
 | [103.2](#1032--rounding) | Use a stated rule | One rule for all, first for the whole and then for its parts. No test uses a rounded number | Forward | Rounding each part of 1,005 over 6, 1, 1, 2 by itself gives 603 + 101 + 101 + 201 = 1,006 |
@@ -3084,7 +3087,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [314] | none | Per finished cycle, paid or not. What a pilot may keep is pay | Opening. Book arrears | 200 of 258 cr are paid, and net assets are 58 cr too high |
 | [315] | none | From the deed, as far as it can be collected | Forward | 50 cr are assessed, 30 collected, and two readers book two costs |
 | [316] | Disclose exposures | A list with the most each could cost | Shown only | Three packages for 8 cr of pay carry 4,100 cr of risk |
-| [317] | Eliminate internal dealings | Also own orders, friends, unknown parties, round trips of goods and ships, buyers who join, agreed buy-backs, goods that may be returned, parties that both buy and sell. What a friend's price gave the group or cost it | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |
+| [317] | Eliminate internal dealings | Also own orders, friends, unknown parties, round trips of goods, ships and gifts, buyers who join, agreed buy-backs, goods that may be returned, parties that both buy and sell. What a friend's price gave the group or cost it | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |
 | [318] | none | 7 days without outside evidence, then write down. A cent is no evidence, a far date counts for 30 days, and a new loan is as old as the one it pays for | Opening. Test all open items | A job of 70 cr that never runs stays an asset for ever |
 
 ### Sections 400 and 500
