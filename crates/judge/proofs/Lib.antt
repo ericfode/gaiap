@@ -11,12 +11,13 @@ from Rattle.judge.crate.needs use
     lean-impl-Evidence-ease-returns-clause-stands-goal, lean-impl-Evidence-ease-returns-then-not-flag-clause-eased-goal,
     lean-impl-Evidence-ease_lists-loop-place-init-goal, lean-impl-Evidence-ease_lists-loop-place-preserved-goal,
     lean-impl-Evidence-lean-returns-clause-eased-goal, lean-impl-Evidence-lean-returns-then-is_open-clause-eased-goal,
+    looks-impl-Evidence-read-returns-clause-stands-goal, looks-impl-Evidence-rosters-returns-clause-attests-goal,
     members-impl-Evidence-by_members-returns-clause-ok-goal,
     members-impl-Evidence-members-returns-clause-ok-goal, range-impl-Range-judge-returns-in-None-clause-means-goal,
     range-impl-Range-plus-returns-clause-exact-goal
 from Rattle.judge.specs use
-    Attended, Ordered, Small, Spans, Stands, amounts_on, ceiling, crew, downward, entries, floor, joined, maybe_ours,
-    presences, surely_ours, two_lists
+    Attended, Attests, Ordered, Small, Spans, Stands, amounts_on, ceiling, crew, downward, entries, floor, joined, maybe_ours,
+    presences, rosters_from, surely_ours, two_lists
 from Rattle.judge.specs.Theorems.Coverage use covers, misfits
 from Rattle.judge.specs.Theorems.Covers use blank-covered, if_beside-beside
 from Rattle.judge.specs.Theorems.Crews use rows-fail
@@ -26,8 +27,10 @@ from Rattle.judge.specs.Theorems.Limits use Unfit, crew-large, list-large, sum-l
 from Rattle.judge.specs.Theorems.Lists use extended-before, extended-extended
 from Rattle.judge.specs.Theorems.Merge use merged-nil, onto-nil, onto-onto
 from Rattle.judge.specs.Theorems.Ranges use joined-adds, some-amount
+from Rattle.judge.specs.Theorems.Rolls use attests
 from Rattle.judge.specs.Theorems.Roster use attended, shares_out
 from Rattle.judge.specs.Theorems.Settled use Sums, no-room, settled
+from Rattle.judge.specs.Theorems.Twins use twin
 from Rattle.judge.types use Disagree, TooLarge
 from RattleGenerated.Prelude use Ok, inl, inr, refl, ◌∷◌, ◌≡◌, ◌≤◌
 from RattleIntegers.Integer use magnitude
@@ -196,3 +199,16 @@ lean-impl-Evidence-lean-returns-clause-eased known =
   let two = eases-trans old known.borrow-ease.new known.borrow-ease-2.new one known.ease-2.ensures.eased in
   let three = eases-trans old known.borrow-ease-2.new known.borrow-ease-3.new two known.ease-3.ensures.eased in
   eases-trans old known.borrow-ease-3.new known.args.self.new three known.ease_lists-2.ensures.eased
+
+pub looks-impl-Evidence-read-returns-clause-stands {𝓁} : looks-impl-Evidence-read-returns-clause-stands-goal {𝓁}
+looks-impl-Evidence-read-returns-clause-stands known _ _ =
+    twin known.args.metric known.args.period known.args.trust known.args.pilots.now (known.unsorted.ensures.none known.in-None.is)
+
+pub looks-impl-Evidence-rosters-returns-clause-attests {𝓁} : looks-impl-Evidence-rosters-returns-clause-attests-goal {𝓁}
+looks-impl-Evidence-rosters-returns-clause-attests known evidence is =
+  let pilots = known.args.pilots.now in
+  let same : rosters_from known.args.period known.args.complete pilots ≡ evidence =
+        grind (known.loop-pilot.invariant, known.next.ensures.value, known.in-None-next.is, append-nil known.loop-pilot.rows,
+            known.new.ensures.value, is) in
+  subst (Attests known.args.complete pilots) same
+      (attests known.args.period known.args.complete pilots (known.unsorted.ensures.none known.in-None.is))

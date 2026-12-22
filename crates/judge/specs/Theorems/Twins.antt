@@ -1,0 +1,512 @@
+from Rattle.judge.specs.Evidence use Meets, Settled, stated
+from Rattle.judge.specs.History use
+    Asked, Coherent, Every, Explains, History, Joined, Listed, Near, claimed, counter, grown, in_period, is_some, share, total
+from Rattle.judge.specs.Looks use
+    Moments, Stands_for, True_for, all_apart, apart, mark, read_from, rows_in, sighted, sights_in, timed, timed_from,
+    timed_rows, widened, widest, widest_of
+from Rattle.judge.specs.Posts use Lists, entry_for, everyone, listed, posted
+from Rattle.judge.specs.Ranges use Holds
+from Rattle.judge.specs.Readable use rising
+from Rattle.judge.specs.Secrets use part_of
+from Rattle.judge.specs.Theorems.Looks use
+    Enrolled, Kept, apart-parts, held, held-coherent, held-shows, held-some, is-some, mark-within, moved, moved-counts,
+    moved-enrolled, moved-member, moved-near
+from Rattle.judge.specs.Theorems.Posts use listed-append
+from Rattle.judge.specs.Theorems.Shown use Shown, Shows, observed, shown-observed
+from Rattle.judge.specs.Theorems.Totals use every-append, every-both, every-map, total-append
+from Rattle.judge.specs.Verdicts use Means
+from Rattle.judge.types use
+    Act, Claim, Clash, Contradicted, Judged, Look, Looks, Moment, Outcome, Period, Posted, Refused, Trust, Verdict, Verified
+from RattleGenerated.Prelude use
+    Bool, List, Option, Some, [], cond, eqb, false, inl, inr, leb, not, pos, refl, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌∷◌,
+    ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌, ◌+ℤ◌
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub record Files : Type 0 where
+  pub metric : ℕ
+  pub period : Period
+  pub complete : Bool
+  pub moment : (who sure : ℕ) → ℕ
+  pub pilots : List Looks
+  pub member : (who at : ℕ) → Option ℕ
+  pub fresh : ℕ
+
+abbrev pub looks_of : List Looks → (who : ℕ) → List Look
+looks_of [] _ = []
+looks_of (pilot ∷ pilots) who = cond (eqb pilot.who who) pilot.looks (looks_of pilots who)
+
+abbrev pub still : Files → (who at : ℕ) → Option ℕ
+still files who at = held (files.moment who) (looks_of files.pilots who) (files.member who) at
+
+abbrev pub member_in : Files → (who at : ℕ) → Option ℕ
+member_in files who at = cond (not files.complete && eqb who files.fresh) (Some 0) (still files who at)
+
+abbrev pub redated : Files → Act → Moment
+redated files act =
+    moved files.period (files.moment act.who) (looks_of files.pilots act.who) (files.member act.who) act.at act.booked
+
+abbrev pub own : Files → Act → Act
+own files act = record {
+    metric = act.metric; who = act.who; at = (redated files act).at; booked = (redated files act).booked;
+    counted = act.counted; claimed = act.claimed
+  }
+
+abbrev pub lost : Files → Act → Bool
+lost files act = is_some (files.member act.who act.at) && not (is_some (still files act.who (redated files act).at))
+
+abbrev pub ghost : Files → Act → Act
+ghost files act = record {
+    metric = files.metric; who = files.fresh; at = act.booked; booked = act.booked; counted = act.claimed; claimed = act.claimed
+  }
+
+abbrev pub retold : Files → Act → List Act
+retold files act = cond (eqb act.metric files.metric) (own files act ∷ cond (lost files act) [ ghost files act ] []) [ act ]
+
+abbrev pub retold_all : Files → List Act → List Act
+retold_all _ [] = []
+retold_all files (act ∷ acts) = retold files act ++ retold_all files acts
+
+pub record Ready (files : Files) (who : ℕ) : Type 0 where
+  pub order : apart 0 (looks_of files.pilots who) ≡ true
+  pub stays : Coherent (files.member who)
+  pub seen : Every (Kept (files.moment who) (files.member who)) (looks_of files.pilots who)
+  pub enrolled : files.complete ≡ true → Enrolled 0 (looks_of files.pilots who) (files.member who)
+
+pub share-kept : (files : Files) (more : ℕ) (act : Act) → Ready files act.who → act.who ≢ files.fresh → Near files.period.slack act.at act.booked
+    → total (share files.metric (widened files.period more) (member_in files)) (retold files act)
+      ≡ share files.metric files.period files.member act
+share-kept files more act fine other near =
+    go (eqb act.metric files.metric) refl (is_some (still files act.who when.at)) refl (is_some (files.member act.who act.at)) refl
+        files.complete refl
+  where
+    when : Moment
+    when = redated files act
+    looks : List Look
+    looks = looks_of files.pilots act.who
+    inside : in_period files.period when.booked ≡ in_period files.period act.booked
+    inside =
+      (moved-near files.period (files.moment act.who) looks (files.member act.who) 0 act.at act.booked fine.order fine.seen near).1
+    go : (ours : Bool) → eqb act.metric files.metric ≡ ours → (now : Bool) → is_some (still files act.who when.at) ≡ now
+        → (real : Bool) → is_some (files.member act.who act.at) ≡ real → (complete : Bool) → files.complete ≡ complete
+        → total (share files.metric (widened files.period more) (member_in files)) (retold files act)
+          ≡ share files.metric files.period files.member act
+    go false ours _ _ _ _ _ _ = grind ours
+    go true ours true now true real _ _ = grind (ours, now, real, inside, other)
+    go true ours false now false real _ _ = grind (ours, now, real, inside, other)
+    go true ours true now false real _ _ =
+      absurd (grind (real, moved-member files.period (files.moment act.who) looks (files.member act.who) 0 act.at act.booked
+          fine.order fine.stays fine.seen now))
+    go true ours false now true real true complete =
+      let (from, here) = is-some (files.member act.who act.at) real in
+      absurd (grind (now, moved-enrolled files.period (files.moment act.who) looks (files.member act.who) 0 act.at act.booked from
+          fine.order fine.stays fine.seen (fine.enrolled complete) here))
+    go true ours false now true real false complete = grind (ours, now, real, complete, inside, other)
+
+pub counts-kept : (files : Files) (who : ℕ) (look : Look) (act : Act) → who ≢ files.fresh
+    → (act.who ≡ who → leb (redated files act).at (mark look.sure look.last look.since) ≡ leb act.at (files.moment who look.sure))
+    → total (grown files.metric who (mark look.sure look.last look.since)) (retold files act)
+      ≡ grown files.metric who (files.moment who look.sure) act
+counts-kept files who look act other counts = go (eqb act.metric files.metric) refl (lost files act) refl (eqb act.who who) refl
+  where
+    go : (ours : Bool) → eqb act.metric files.metric ≡ ours → (gone : Bool) → lost files act ≡ gone → (same : Bool) → eqb act.who who ≡ same
+        → total (grown files.metric who (mark look.sure look.last look.since)) (retold files act)
+          ≡ grown files.metric who (files.moment who look.sure) act
+    go false ours _ _ _ _ = grind ours
+    go true ours false gone false same = grind (ours, gone, same)
+    go true ours true gone false same = grind (ours, gone, same, other)
+    go true ours false gone true same = grind (ours, gone, same, counts (grind same))
+    go true ours true gone true same = grind (ours, gone, same, other, counts (grind same))
+
+pub retold-every : {Holds : Act → Type 0} (files : Files) (act : Act) → (act.metric ≡ files.metric → Holds (own files act))
+    → (act.metric ≡ files.metric → Holds (ghost files act)) → (act.metric ≢ files.metric → Holds act) → Every Holds (retold files act)
+retold-every {Holds} files act mine more other = go (eqb act.metric files.metric) refl (lost files act)
+  where
+    go : (ours : Bool) → eqb act.metric files.metric ≡ ours → (gone : Bool)
+        → Every Holds (cond ours (own files act ∷ cond gone [ ghost files act ] []) [ act ])
+    go false ours _ = (other (grind ours), tt)
+    go true ours false = (mine (grind ours), tt)
+    go true ours true = (mine (grind ours), (more (grind ours), tt))
+
+pub retold-other : (files : Files) (act : Act) → act.metric ≢ files.metric → retold files act ≡ [ act ]
+retold-other files act other = grind other
+
+pub listed-kept : (files : Files) (metric : ℕ) (act : Act) → metric ≢ files.metric → listed metric (retold files act) ≡ entry_for metric act
+listed-kept files metric act other = go (eqb act.metric files.metric) refl (lost files act)
+  where
+    go : (ours : Bool) → eqb act.metric files.metric ≡ ours → (gone : Bool)
+        → listed metric (cond ours (own files act ∷ cond gone [ ghost files act ] []) [ act ]) ≡ entry_for metric act
+    go false _ _ = grind
+    go true ours false = grind (ours, other)
+    go true ours true = grind (ours, other)
+
+pub posted-kept : (files : Files) (metric more : ℕ) (act : Act) → metric ≢ files.metric
+    → total (share metric (widened files.period more) everyone) (retold files act) ≡ share metric files.period everyone act
+posted-kept files metric more act other = go (eqb act.metric files.metric) refl (lost files act)
+  where
+    go : (ours : Bool) → eqb act.metric files.metric ≡ ours → (gone : Bool)
+        → total (share metric (widened files.period more) everyone) (cond ours (own files act ∷ cond gone [ ghost files act ] []) [ act ])
+          ≡ share metric files.period everyone act
+    go false _ _ = grind
+    go true ours false = grind (ours, other)
+    go true ours true = grind (ours, other)
+
+pub all-total : {Holds : Act → Type 0} (files : Files) (after before : Act → ℕ) (acts : List Act) → Every Holds acts
+    → ((act : Act) → Holds act → total after (retold files act) ≡ before act) → total after (retold_all files acts) ≡ total before acts
+all-total _ _ _ [] _ _ = refl
+all-total files after before (act ∷ acts) (here, rest) same =
+    omega (total-append after (retold files act) (retold_all files acts), same act here, all-total files after before acts rest same)
+
+pub all-every : {One Other : Act → Type 0} (files : Files) (acts : List Act) → Every One acts
+    → ((act : Act) → One act → Every Other (retold files act)) → Every Other (retold_all files acts)
+all-every _ [] _ _ = tt
+all-every files (act ∷ acts) (here, rest) step = every-append (retold files act) (retold_all files acts) (step act here) (all-every files acts rest step)
+
+pub all-listed : (files : Files) (metric : ℕ) (acts : List Act) → metric ≢ files.metric → listed metric (retold_all files acts) ≡ listed metric acts
+all-listed _ _ [] _ = refl
+all-listed files metric (act ∷ acts) other =
+  let one = listed-kept files metric act other in
+  let rest = all-listed files metric acts other in
+  listed-append metric (retold files act) (retold_all files acts) ∙ grind (one, rest)
+
+pub each-under : {A : Type 0} (amount : A → ℕ) (xs : List A) → Every (λ x. amount x ≤ total amount xs) xs
+each-under _ [] = tt
+each-under amount (x ∷ xs) = (omega, every-map xs (each-under amount xs) (λ _ under. omega under))
+
+abbrev pub Caught : (metric who : ℕ) (moment : ℕ → ℕ) → History → Look → Type 0
+Caught metric who moment history look =
+    (history.member who (moment look.sure) ≡ look.since)
+      × ((count : ℕ) → look.count ≡ Some count → counter metric who (moment look.sure) history ≡ count)
+
+pub timed-caught : (metric who : ℕ) (moment : ℕ → ℕ) (history : History) (looks : List Look)
+    → Every (Shows metric who history) (timed moment looks) → Every (Caught metric who moment history) looks
+timed-caught _ _ _ _ [] _ = tt
+timed-caught metric who moment history (look ∷ looks) (here, rest) = (here, timed-caught metric who moment history looks rest)
+
+pub all-caught : (metric : ℕ) (moment : (who sure : ℕ) → ℕ) (history : History) (pilots : List Looks)
+    → Shown metric history (timed_rows moment pilots)
+    → Every (λ pilot. Every (Caught metric pilot.who (moment pilot.who) history) pilot.looks) pilots
+all-caught _ _ _ [] _ = tt
+all-caught metric moment history (pilot ∷ pilots) (here, rest) =
+    (timed-caught metric pilot.who (moment pilot.who) history pilot.looks here, all-caught metric moment history pilots rest)
+
+pub each-of : {Holds : (who : ℕ) → Look → Type 0} (pilots : List Looks) (who : ℕ) → Every (λ pilot. Every (Holds pilot.who) pilot.looks) pilots
+    → Every (Holds who) (looks_of pilots who)
+each-of [] _ _ = tt
+each-of {Holds} (pilot ∷ pilots) who (here, rest) =
+  let cases : (pilot.who ≡ who) ⊎ (pilot.who ≢ who) = omega in
+  elim cases [
+      inl same ↦
+        let is : looks_of (pilot ∷ pilots) who ≡ pilot.looks = grind same in
+        rw is (subst (λ person. Every (Holds person) pilot.looks) same here)
+    | inr other ↦
+        let is : looks_of (pilot ∷ pilots) who ≡ looks_of pilots who = grind other in
+        rw is (each-of pilots who rest)
+  ]
+
+pub apart-of : (pilots : List Looks) (least who : ℕ) → all_apart least pilots ≡ true → apart 0 (looks_of pilots who) ≡ true
+apart-of [] _ _ _ = refl
+apart-of (pilot ∷ pilots) least who order =
+  let split : (apart 0 pilot.looks ≡ true) × (all_apart (pilot.who + 1) pilots ≡ true) = (grind order, grind order) in
+  let cases : (pilot.who ≡ who) ⊎ (pilot.who ≢ who) = omega in
+  elim cases [
+      inl same ↦ grind (same, split.0)
+    | inr other ↦ grind (other, apart-of pilots (pilot.who + 1) who split.1)
+  ]
+
+pub looks-own : (pilots : List Looks) (least : ℕ) → all_apart least pilots ≡ true
+    → Every (λ pilot. (least ≤ pilot.who) × (looks_of pilots pilot.who ≡ pilot.looks)) pilots
+looks-own [] _ _ = tt
+looks-own (pilot ∷ pilots) least order =
+  let split : (least ≤ pilot.who) × (all_apart (pilot.who + 1) pilots ≡ true) = (grind order, grind order) in
+  ((split.0, grind),
+   every-map pilots (looks-own pilots (pilot.who + 1) split.1) (λ other both.
+     let apart : pilot.who ≢ other.who = omega both.0 in
+     let is : looks_of (pilot ∷ pilots) other.who ≡ looks_of pilots other.who = grind apart in
+     (omega (both.0, split.0), is ∙ both.1)))
+
+pub widest-of : (p : Period) (pilots : List Looks) (who : ℕ) → widest p (looks_of pilots who) ≤ widest_of p pilots
+widest-of _ [] _ = omega
+widest-of p (pilot ∷ pilots) who =
+  let cases : (pilot.who ≡ who) ⊎ (pilot.who ≢ who) = omega in
+  elim cases [
+      inl same ↦ grind same
+    | inr other ↦ grind (other, widest-of p pilots who)
+  ]
+
+pub joined-again : (moment : ℕ → ℕ) (looks : List Look) (since : ℕ) → Joined since (timed moment looks) → Joined since (sights_in looks)
+joined-again _ [] _ joined = joined
+joined-again moment (look ∷ looks) since joined = elim joined [
+    inl here ↦ inl here
+  | inr there ↦ inr (joined-again moment looks since there)
+]
+
+pub listed-again : (moment : (who sure : ℕ) → ℕ) (pilots : List Looks) (who since : ℕ) → Listed who since (timed_rows moment pilots)
+    → Listed who since (rows_in pilots)
+listed-again _ [] _ _ found = found
+listed-again moment (pilot ∷ pilots) who since found = elim found [
+    inl (same, joined) ↦ inl (same, joined-again (moment pilot.who) pilot.looks since joined)
+  | inr there ↦ inr (listed-again moment pilots who since there)
+]
+
+pub listed-own : (moment : (who sure : ℕ) → ℕ) (pilots : List Looks) (least who since : ℕ) → all_apart least pilots ≡ true
+    → Listed who since (timed_rows moment pilots) → (least ≤ who) × Joined since (sights_in (looks_of pilots who))
+listed-own _ [] _ _ _ _ found = absurd found
+listed-own moment (pilot ∷ pilots) least who since order found =
+  let split : (least ≤ pilot.who) × (all_apart (pilot.who + 1) pilots ≡ true) = (grind order, grind order) in
+  elim found [
+      inl (same, joined) ↦
+        let is : pilot.looks ≡ looks_of (pilot ∷ pilots) who = grind same in
+        (omega (same, split.0), subst (λ looks. Joined since (sights_in looks)) is (joined-again (moment pilot.who) pilot.looks since joined))
+    | inr there ↦
+        let rest = listed-own moment pilots (pilot.who + 1) who since split.1 there in
+        let apart : pilot.who ≢ who = omega rest.0 in
+        let is : looks_of pilots who ≡ looks_of (pilot ∷ pilots) who = grind apart in
+        (omega (rest.0, split.0), subst (λ looks. Joined since (sights_in looks)) is rest.1)
+  ]
+
+pub every-swap : {A B : Type 0} {Holds : A → B → Type 0} (xs : List B) → ((one : A) → Every (Holds one) xs)
+    → Every (λ x. (one : A) → Holds one x) xs
+every-swap [] _ = tt
+every-swap (x ∷ xs) each = ((λ one. (each one).0), every-swap xs (λ one. (each one).1))
+
+abbrev pub freshest : List Looks → List Act → ℕ
+freshest pilots acts = 1 + (total (λ pilot. pilot.who) pilots + total (λ act. act.who) acts)
+
+abbrev pub files_of : (metric : ℕ) → Period → Trust → (moment : (who sure : ℕ) → ℕ) → List Looks → History → Files
+files_of metric p trust moment pilots history = record {
+    metric = metric; period = p; complete = trust.roster_complete; moment = moment; pilots = pilots; member = history.member;
+    fresh = freshest pilots history.acts
+  }
+
+abbrev pub twin_of : Files → History → History
+twin_of files history = record { acts = retold_all files history.acts; member = member_in files; secrets = history.secrets }
+
+pub fine-for : (metric : ℕ) (p : Period) (trust : Trust) (moment : (who sure : ℕ) → ℕ) (pilots : List Looks) (history : History)
+    → all_apart 0 pilots ≡ true → Moments moment pilots → Explains metric p trust (timed_rows moment pilots) history
+    → Asked (timed_rows moment pilots) → (who : ℕ) → Ready (files_of metric p trust moment pilots history) who
+fine-for metric p trust moment pilots history order amid explains asked who =
+  let caught = all-caught metric moment history pilots (observed metric history (timed_rows moment pilots) explains.shown) in
+  record {
+    order = apart-of pilots 0 who order;
+    stays = explains.stays asked who;
+    seen = each-of {Holds = λ who look. Kept (moment who) (history.member who) look} pilots who
+        (every-map pilots (every-both pilots amid caught) (λ pilot both.
+            every-map pilot.looks (every-both pilot.looks both.0 both.1) (λ look facts. (facts.0, facts.1.0))));
+    enrolled = λ complete at since here.
+        inr (listed-own moment pilots 0 who since order (explains.roster_complete complete who at since here)).1
+  }
+
+abbrev pub Follows : Files → (who : ℕ) → Look → Type 0
+Follows files who look =
+    (member_in files who (mark look.sure look.last look.since) ≡ look.since)
+      × ((act : Act) → act.who ≡ who
+          → leb (redated files act).at (mark look.sure look.last look.since) ≡ leb act.at (files.moment who look.sure))
+
+pub follows : (files : Files) (who : ℕ) → Ready files who → who ≢ files.fresh → Every (Follows files who) (looks_of files.pilots who)
+follows files who fine other =
+  let looks = looks_of files.pilots who in
+  let shows = held-shows (files.moment who) looks (files.member who) 0 fine.order fine.stays fine.seen in
+  let counts = every-swap {Holds = λ (when : Moment) (look : Look).
+            leb (moved files.period (files.moment who) looks (files.member who) when.at when.booked).at (mark look.sure look.last look.since)
+              ≡ leb when.at (files.moment who look.sure)} looks
+          (λ when. moved-counts files.period (files.moment who) looks (files.member who) 0 when.at when.booked fine.order fine.stays fine.seen) in
+  every-map looks (every-both looks shows counts) (λ look both.
+    (grind (both.0, other),
+     λ act same. subst (λ person. leb (moved files.period (files.moment person) (looks_of files.pilots person) (files.member person) act.at act.booked).at
+                          (mark look.sure look.last look.since) ≡ leb act.at (files.moment who look.sure))
+         (sym same) (both.1 (record { at = act.at; booked = act.booked }))))
+
+pub sights-shown : (metric who : ℕ) (history : History) (looks : List Look) → Every (λ look. Shows metric who history (sighted look)) looks
+    → Every (Shows metric who history) (sights_in looks)
+sights-shown _ _ _ [] _ = tt
+sights-shown metric who history (look ∷ looks) (here, rest) = (here, sights-shown metric who history looks rest)
+
+pub rows-shown : (metric : ℕ) (history : History) (pilots : List Looks)
+    → Every (λ pilot. Every (λ look. Shows metric pilot.who history (sighted look)) pilot.looks) pilots → Shown metric history (rows_in pilots)
+rows-shown _ _ [] _ = tt
+rows-shown metric history (pilot ∷ pilots) (here, rest) =
+    (sights-shown metric pilot.who history pilot.looks here, rows-shown metric history pilots rest)
+
+pub twin-stays : (files : Files) (who : ℕ) → Ready files who → Coherent (member_in files who)
+twin-stays files who fine = go (not files.complete && eqb who files.fresh)
+  where
+    go : (stranger : Bool) → Coherent (λ at. cond stranger (Some 0) (still files who at))
+    go true at since is = (grind is, λ _ _ _. is)
+    go false at since is = held-coherent (files.moment who) (looks_of files.pilots who) (files.member who) fine.stays fine.seen at since is
+
+pub twin-explains : (metric : ℕ) (p : Period) (trust : Trust) (moment : (who sure : ℕ) → ℕ) (pilots : List Looks) (history : History)
+    → all_apart 0 pilots ≡ true → Moments moment pilots → Explains metric p trust (timed_rows moment pilots) history
+    → Asked (timed_rows moment pilots)
+    → Explains metric (widened p (widest_of p pilots)) trust (rows_in pilots)
+        (twin_of (files_of metric p trust moment pilots history) history)
+      × (claimed metric (widened p (widest_of p pilots)) (twin_of (files_of metric p trust moment pilots history) history)
+          ≡ claimed metric p history)
+twin-explains metric p trust moment pilots history order amid explains asked =
+  let files = files_of metric p trust moment pilots history in
+  let after = widened p (widest_of p pilots) in
+  let twin = twin_of files history in
+  let fine : (who : ℕ) → Ready files who = fine-for metric p trust moment pilots history order amid explains asked in
+  let caught = all-caught metric moment history pilots (observed metric history (timed_rows moment pilots) explains.shown) in
+  let near = explains.clocks asked in
+  let known = every-map history.acts (each-under (λ act. act.who) history.acts) (λ act under.
+        let other : act.who ≢ files.fresh = omega under in other) in
+  let named = every-map pilots (each-under (λ pilot. pilot.who) pilots) (λ pilot under.
+        let other : pilot.who ≢ files.fresh = omega under in other) in
+  let close = λ (act : Act) (near : Near p.slack act.at act.booked).
+        moved-near p (moment act.who) (looks_of pilots act.who) (history.member act.who) 0 act.at act.booked (fine act.who).order (fine act.who).seen near in
+  (record {
+      shown = shown-observed metric twin (rows_in pilots) (rows-shown metric twin pilots
+          (every-map pilots (every-both pilots (every-both pilots named (looks-own pilots 0 order)) caught) (λ pilot facts.
+            let mine = subst (Every (Follows files pilot.who)) facts.0.1.1 (follows files pilot.who (fine pilot.who) facts.0.0) in
+            every-map pilot.looks (every-both pilot.looks mine facts.1) (λ look both.
+              (both.0.0, λ count seen.
+                all-total files (grown metric pilot.who (mark look.sure look.last look.since)) (grown metric pilot.who (moment pilot.who look.sure))
+                    history.acts known (λ act _. counts-kept files pilot.who look act facts.0.0 (both.0.1 act))
+                  ∙ both.1.1 count seen)))));
+      stays = λ _ who. twin-stays files who (fine who);
+      clocks = λ _. all-every files history.acts near (λ act near.
+          retold-every files act
+              (λ _. let wide = widest-of p pilots act.who in
+                (omega ((close act near).0.0, wide), omega ((close act near).0.1, wide)))
+              (λ _. (omega, omega)) (λ _. (omega near.0, omega near.1)));
+      only_this = λ _ only. all-every files history.acts (explains.only_this asked only) (λ act fair.
+          retold-every files act (λ _. fair) (λ _ _. omega) (λ _. fair));
+      all_of_this = λ _ all. all-every files history.acts (explains.all_of_this asked all) (λ act fair.
+          retold-every files act (λ _. fair) (λ _ _. omega) (λ _. fair));
+      roster_complete = λ complete who at since here.
+          let real : still files who at ≡ Some since = grind (here, complete) in
+          listed-again moment pilots who since (explains.roster_complete complete who at since
+              (held-some (moment who) (looks_of pilots who) (history.member who) at since real))
+   },
+   all-total files (share metric after (member_in files)) (share metric p history.member) history.acts
+       (every-both history.acts known near) (λ act both. share-kept files (widest_of p pilots) act (fine act.who) both.0 both.1))
+
+pub nobody : (metric : ℕ) (p : Period) (more : ℕ) (trust : Trust) (history : History) → Explains metric p trust [] history
+    → Explains metric (widened p more) trust [] history
+nobody metric p more trust history explains = record {
+    shown = refl;
+    stays = λ asked. absurd asked;
+    clocks = λ asked. absurd asked;
+    only_this = λ asked. absurd asked;
+    all_of_this = λ asked. absurd asked;
+    roster_complete = explains.roster_complete
+  }
+
+pub above : (lists : List Posted) (last least : ℕ) → least ≤ last → rising last lists ≡ true → Every (λ list. least < list.metric) lists
+above [] _ _ _ _ = tt
+above (list ∷ lists) last least order rises =
+  let split : (last < list.metric) × (rising list.metric lists ≡ true) = (grind rises, grind rises) in
+  (omega (order, split.0), above lists list.metric least (omega (order, split.0)) split.1)
+
+pub lists-kept : (files : Files) (more : ℕ) (list : Posted) (acts : List Act) → list.metric ≢ files.metric → Lists files.period list acts
+    → Lists (widened files.period more) list (retold_all files acts)
+lists-kept files more list acts other lists = record {
+    shown = all-listed files list.metric acts other ∙ lists.shown;
+    dated = all-every files acts lists.dated (λ act dated.
+        retold-every files act (λ ours same. absurd (other (sym same ∙ ours))) (λ _ same. absurd (other (sym same))) (λ _. dated));
+    only_this = λ only. all-every files acts (lists.only_this only) (λ act fair.
+        retold-every files act (λ ours same. absurd (other (sym same ∙ ours))) (λ _ same. absurd (other (sym same))) (λ _. fair));
+    all_of_this = λ all. all-every files acts (lists.all_of_this all) (λ act fair.
+        retold-every files act (λ ours same. absurd (other (sym same ∙ ours))) (λ _ same. absurd (other (sym same))) (λ _. fair))
+  }
+
+pub posted-all : (files : Files) (metric more : ℕ) (acts : List Act) → metric ≢ files.metric
+    → posted metric (widened files.period more) (retold_all files acts) ≡ posted metric files.period acts
+posted-all files metric more acts other =
+    all-total files (share metric (widened files.period more) everyone) (share metric files.period everyone) acts
+        (each-under (λ _. 0) acts) (λ act _. posted-kept files metric more act other)
+
+pub twin : (metric : ℕ) (p : Period) (trust : Trust) (pilots : List Looks) → all_apart 0 pilots ≡ true → Stands_for metric p trust pilots
+twin metric p trust [] order moment lists claim history amid rises meets =
+  (history,
+   record {
+     fits = record {
+       counter = nobody metric p 0 trust history meets.fits.counter;
+       lists = every-map lists meets.fits.lists (λ list fine. record {
+         shown = fine.shown; dated = fine.dated; only_this = fine.only_this; all_of_this = fine.all_of_this
+       });
+       same = meets.fits.same
+     };
+     private = meets.private;
+     before = meets.before
+   },
+   refl)
+twin metric p trust (pilot ∷ pilots) order moment lists claim history amid rises meets =
+  let all = pilot ∷ pilots in
+  let files = files_of metric p trust moment all history in
+  let more = widest_of p all in
+  let told = twin-explains metric p trust moment all history order amid meets.fits.counter tt in
+  let other = twin_of files history in
+  let apart = every-map lists (above lists metric metric omega rises) (λ list over.
+        let differs : list.metric ≢ files.metric = omega over in differs) in
+  let same : stated (read_from metric p trust all lists) claim.private other
+          ≡ stated (timed_from moment metric p trust all lists) claim.private history =
+        ap (λ amount. pos amount +ℤ part_of claim.private history.secrets) told.1 in
+  (other,
+   record {
+     fits = record {
+       counter = told.0;
+       lists = every-map lists (every-both lists apart meets.fits.lists) (λ list both. lists-kept files more list history.acts both.0 both.1);
+       same = every-map lists (every-both lists apart meets.fits.same) (λ list both.
+           posted-all files list.metric more history.acts both.0 ∙ both.1 ∙ sym told.1)
+     };
+     private = meets.private;
+     before = rw same meets.before
+   },
+   same)
+
+pub at-any-moment : (metric : ℕ) (p : Period) (trust : Trust) (pilots : List Looks) (lists : List Posted) (claim : Claim)
+    (outcome : Outcome) → all_apart 0 pilots ≡ true → rising metric lists ≡ true
+    → Settled (read_from metric p trust pilots lists) claim outcome
+    → (moment : (who sure : ℕ) → ℕ) → Moments moment pilots → True_for (timed_from moment metric p trust pilots lists) claim outcome
+at-any-moment metric p trust pilots lists claim (Judged found) order rises settled moment amid = λ history meets.
+  let known = read_from metric p trust pilots lists in
+  let (other, fits, same) = twin metric p trust pilots order moment lists claim history amid rises meets in
+  let means = λ (verdict : Verdict) (is : found.verdict ≡ verdict).
+        subst (Means (Meets known claim) (stated known claim.private) claim.before claim.says) is settled.1 in
+  (subst (Holds found.range) same (settled.0.0 other fits),
+   λ is. subst (Holds claim.says) same ((means Verified is).1 other fits),
+   λ is holds. (means Contradicted is).1 other fits (subst (Holds claim.says) (sym same) holds))
+at-any-moment metric p trust pilots lists claim (Clash _) order rises settled moment amid = λ history meets.
+  let (other, fits, _) = twin metric p trust pilots order moment lists claim history amid rises meets in settled other fits
+at-any-moment _ _ _ _ _ _ (Refused _) _ _ _ _ _ = tt
+
+abbrev pub mark_in : List Look → (sure : ℕ) → ℕ
+mark_in [] sure = sure
+mark_in (look ∷ looks) sure = cond (eqb look.sure sure) (mark look.sure look.last look.since) (mark_in looks sure)
+
+abbrev pub Marked : (moment : ℕ → ℕ) → Look → Type 0
+Marked moment look = (moment look.sure ≡ mark look.sure look.last look.since) × (look.sure ≤ look.last)
+
+pub marks-found : (looks : List Look) (first : ℕ) → apart first looks ≡ true
+    → Every (λ look. (first ≤ look.sure) × Marked (mark_in looks) look) looks
+marks-found [] _ _ = tt
+marks-found (look ∷ looks) first order =
+  let split = apart-parts first look looks order in
+  ((split.0, (grind, split.1)), every-map looks (marks-found looks (look.last + 2) split.2) (λ other both.
+    let later : look.sure ≢ other.sure = omega (split.1, both.0) in
+    (omega (split.0, split.1, both.0), (grind (later, both.1.0), both.1.1))))
+
+pub timed-marks : (moment : ℕ → ℕ) (looks : List Look) → Every (Marked moment) looks → timed moment looks ≡ sights_in looks
+timed-marks _ [] _ = refl
+timed-marks moment (look ∷ looks) (here, rest) = grind (here.0, timed-marks moment looks rest)
+
+pub rows-marks : (moment : (who sure : ℕ) → ℕ) (pilots : List Looks) → Every (λ pilot. Every (Marked (moment pilot.who)) pilot.looks) pilots
+    → timed_rows moment pilots ≡ rows_in pilots
+rows-marks _ [] _ = refl
+rows-marks moment (pilot ∷ pilots) (here, rest) =
+    grind (timed-marks (moment pilot.who) pilot.looks here, rows-marks moment pilots rest)
+
+pub nothing-lost : (metric : ℕ) (p : Period) (trust : Trust) (pilots : List Looks) (lists : List Posted) → all_apart 0 pilots ≡ true
+    → widest_of p pilots ≡ 0
+    → (moment : (who sure : ℕ) → ℕ) × Moments moment pilots
+      × (timed_from moment metric p trust pilots lists ≡ read_from metric p trust pilots lists)
+nothing-lost metric p trust pilots lists order none =
+  let moment = λ (who sure : ℕ). mark_in (looks_of pilots who) sure in
+  let marked = every-map pilots (looks-own pilots 0 order) (λ pilot own.
+        every-map pilot.looks (subst (λ looks. Every (λ look. (0 ≤ look.sure) × Marked (mark_in (looks_of pilots pilot.who)) look) looks) own.1
+            (marks-found (looks_of pilots pilot.who) 0 (apart-of pilots 0 pilot.who order))) (λ _ both. both.1)) in
+  (moment,
+   every-map pilots marked (λ pilot all. every-map pilot.looks all (λ look here.
+     let within = mark-within look.sure look.last look.since here.1 in (omega (here.0, within.0), omega (here.0, within.1)))),
+   grind (rows-marks moment pilots marked, none))

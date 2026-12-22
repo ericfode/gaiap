@@ -563,6 +563,121 @@ class Verdicts(unittest.TestCase):
         self.assertTrue(all(re.fullmatch("[a-z]+(-[a-z]+)+", word) for word in words))
 
 
+def stretches(horizon, most, first=0):
+    yield ()
+    if most:
+        for sure, last in combinations(range(first, horizon + 2), 2):
+            for rest in stretches(horizon, most - 1, last + 1):
+                yield (sure, last - 1), *rest
+
+
+def every_moment(looks):
+    for moments in product(*(range(sure, last + 1) for sure, last, _, _ in looks)):
+        yield tuple((at, count, since) for at, (_, _, count, since) in zip(moments, looks))
+
+
+def some_looks(draw, life):
+    looks, first = [], draw.randrange(4)
+    while first <= HORIZON:
+        last = min(HORIZON, first + draw.choice([0, 1, 1, 2, 3]))
+        _, count, stay = life[draw.randrange(first, last + 1)]
+        looks.append([first, last, count if draw.random() < 0.7 else None, stay])
+        first = last + draw.choice([2, 2, 3, 4])
+    return looks
+
+
+class Stretches(unittest.TestCase):
+    def test_every_pair_of_stretches(self):
+        seen = Counter()
+        for period in [(0, 2, 0), (1, 3, 0), (1, 3, 1), (3, 4, 0), (2, 2, 0)]:
+            here = Search(period, 5, 2, 5)
+            stranger, masks = here.row([]), {row: mask for row, mask, _ in here.every_row(2)}
+            rows = [tuple((sure, last, *fact) for (sure, last), fact in zip(spans, facts)) for spans in stretches(5, 2)
+                    for facts in product(*(product((None, 0, 1, 2), (None, *range(last + 2))) for _, last in spans))]
+            read = answers(["read", 1, period, TRUSTS[0], [[7, row]]] for row in rows)
+            for row, evidence, answer in zip(rows, read, answers(["ranges", evidence] for evidence in read), strict=True):
+                mask = either(masks.get(exact, 0) for exact in every_moment(row))
+                for code, found in enumerate(answer):
+                    amounts = here.amounts(mask, code) if code & ROSTER else added(
+                        here.amounts(stranger, code), here.amounts(mask, code), here.lane)
+                    kind = "conflict" if not amounts else "exact" if evidence[1] == list(period) else "careful"
+                    if (kind == "conflict") != isinstance(found[0], str) or kind == "exact" and found != ends(amounts, 5) or (
+                            kind == "careful" and not all(holds(found, amount) for amount in members_of(amounts))):
+                        self.fail(f"{row} in {period} under {TRUSTS[code]} is {kind} and gives {found}")
+                    seen[kind] += 1
+        self.assertGreater(min(seen.values()), 20000)
+
+    def test_who_was_a_member(self):
+        draw = random.Random("rolls")
+        cases = []
+        for _ in range(4000):
+            looks = some_looks(draw, some_life(draw))
+            if draw.random() < 0.3:
+                draw.choice(looks)[3] = draw.choice([None, *range(HORIZON + 2)])
+            cases.append((draw.random() < 0.6, [[sure, last, None, since] for sure, last, _, since in looks]))
+        rolls = answers(["rosters", [0, HORIZON, 0], complete, [[7, looks]]] for complete, looks in cases)
+        moments = [[7, at, 1] for at in range(HORIZON + 1)]
+        fits, seen = lru_cache(None)(fitting), Counter()
+        for (complete, looks), answer in zip(cases, answers(["members", evidence, moments] for evidence in rolls), strict=True):
+            stays = {stay for exact in every_moment(looks) for stay in fits(exact, complete)}
+            with self.subTest(complete=complete, looks=looks):
+                if not stays:
+                    self.assertIn(answer["flaw"], ("joined-after-the-roster", "joined-but-not-shown-earlier"))
+                    seen["conflict"] += 1
+                    continue
+                known = [{stay[at] is not None for stay in stays} for _, at, _ in moments]
+                self.assertEqual(answer, ["sometimes" if len(one) > 1 else "always" if True in one else "never" for one in known])
+                seen.update(answer)
+        self.assertGreater(min(seen.values()), 300)
+
+    def test_what_really_happened(self):
+        draw = random.Random("lives")
+        cases = []
+        for _ in range(4000):
+            lives = [some_life(draw) for _ in range(draw.randrange(1, 4))]
+            pilots = [[who, some_looks(draw, life)] for who, life in enumerate(lives)]
+            complete = all(stay in (None, *(since for _, _, _, since in looks)) for life, (_, looks) in zip(lives, pilots) for _, _, stay in life)
+            deals = [[who, at, count - before] for who, life in enumerate(lives)
+                     for (at, count, stay), (_, before, _) in zip(life, [(0, 0, None), *life]) if stay is not None]
+            after = draw.randrange(5)
+            period = [after, draw.randrange(after, HORIZON + 1), 0]
+            lists = [[2, [draw.random() < 0.5 for _ in range(2)] + [False], deals]] if draw.random() < 0.3 else []
+            cases.append((lives, pilots, complete, period, lists, sum(amount for _, at, amount in deals if in_period(period, at))))
+        read = answers(["read", 1, period, [True, True, complete], pilots] for _, pilots, complete, period, _, _ in cases)
+        said = answers(["judge", [*evidence[:4], lists], ["plain", [truth, truth]], [], 0] for evidence, (*_, lists, truth) in zip(read, cases))
+        rolls = answers(["rosters", period, complete, pilots] for _, pilots, complete, period, _, _ in cases)
+        moments = [[[who, at, 1] for who in range(len(case[0])) for at in range(HORIZON + 1)] for case in cases]
+        there = answers(["members", evidence, posts] for evidence, posts in zip(rolls, moments))
+        seen = Counter()
+        for (lives, *_, truth), answer, posts, present in zip(cases, said, moments, there, strict=True):
+            self.assertIn(answer["verdict"], ("verified", "bounded", "undetermined"))
+            self.assertTrue(holds(answer["range"], truth))
+            seen[answer["verdict"]] += 1
+            for (who, at, _), told in zip(posts, present, strict=True):
+                self.assertNotEqual(told, "never" if lives[who][at][2] is not None else "always")
+        self.assertGreater(min(seen.values()), 200)
+
+    def test_files_that_no_rule_can_read(self):
+        whole, sure = [10, 20, 0], [True, True, True]
+        one = [[8, 10, 100, 0], [12, 14, 150, 0]]
+        cases = [
+            (whole, [[3, one], [1, one]], ["out-of-order", ["pilot", 1]]),
+            (whole, [[3, one], [3, one]], ["out-of-order", ["pilot", 3]]),
+            (whole, [[3, one[::-1]]], ["out-of-order", ["reading", 3, 8]]),
+            (whole, [[3, [[8, 11, 100, 0], one[1]]]], ["out-of-order", ["reading", 3, 12]]),
+            (whole, [[3, [[8, 7, 100, 0]]]], ["out-of-order", ["reading", 3, 8]]),
+            ([10, 20, WORD - 5], [[3, [[6, 11, 100, 0]]]], ["too-large", ["whole"]]),
+            ([10, 20, WORD - 7], [[3, [[6, 11, 100, 0]]]], None),
+            (whole, [[3, one]], None),
+        ]
+        for (period, pilots, wrong), read, roll in zip(
+                cases, answers(["read", 1, period, sure, pilots] for period, pilots, _ in cases),
+                answers(["rosters", period, True, pilots] for period, pilots, _ in cases), strict=True):
+            with self.subTest(period=period, pilots=pilots):
+                told = [[answer["flaw"], answer["spot"]] if isinstance(answer, dict) else None for answer in (read, roll)]
+                self.assertEqual(told, [wrong, None if wrong == ["too-large", ["whole"]] else wrong])
+
+
 class Members(unittest.TestCase):
     def test_who_was_a_member(self):
         draw = random.Random("members")
@@ -935,6 +1050,20 @@ BUGS = [
     ("coverage", "Cover-split", "contradicted: size - possible", "contradicted: 0", "a share that never holds is dropped"),
     ("coverage", "Cover-add_up", "        cover.undetermined += left;\n", "", "the part of a line that no claim covers is dropped"),
     ("coverage", "Cover-add_up", "0 < sized(!down, item.stated) || left < size", "left < size", "a part against the line is taken as nothing"),
+    ("looks", "astride", "<= edge as u128 + slack + 1", "<= edge as u128 + slack", "an act that moves before its file crosses the edge unseen"),
+    ("looks", "astride", "(edge as u128) < look.last as u128 + slack", "(edge as u128) + 1 < look.last as u128 + slack",
+     "an act at the end of a stretch crosses the edge unseen"),
+    ("looks", "larger", "if one <= other { other } else { one }", "other", "only the last stretch widens the slack"),
+    ("looks", "Look-mark", "if since <= self.sure { self.sure } else if since <= self.last { since }", "if since <= self.last { since }",
+     "a file is dated before its stretch"),
+    ("looks", "Look-sight", "None => self.sure,", "None => self.last,", "a pilot who joins in the stretch was away until its end"),
+    ("looks", "Look-reach", "self.last as u128 - self.sure as u128 + 1", "self.last as u128 - self.sure as u128", "the slack is too small by one"),
+    ("looks", "Look-before_join", "{ since - 1 }", "{ since }", "a pilot is away on the day of joining"),
+    ("looks", "Look-rolled", "if complete || at <= self.sure {", "if complete || at <= self.last {",
+     "a pilot is surely away at the end of a stretch although rosters are missing"),
+    ("looks", "Looks-touching", "look.last as u128 + 2", "look.last as u128 + 1", "two files leave no moment between them"),
+    ("looks", "unsorted", "least = who as u128 + 1;", "least = who as u128;", "a pilot comes twice"),
+    ("looks", "Evidence-read", "period.slack as u128 + most", "if most > 0 { most } else { period.slack as u128 }", "the slack of the books is forgotten"),
     ("members", "unseen", "None if complete", "None if !complete", "a pilot on no roster is no member although rosters are missing"),
     ("members", "Sight-presence", "since <= at", "since < at", "a pilot is no member on the day of joining"),
     ("members", "attending", "if at <= sight.at {", "if at < sight.at {", "a roster says nothing of its own moment"),
@@ -962,6 +1091,10 @@ def sample():
         calls.append(["cover", sum(stated for stated, _ in items) + draw.randrange(3), items])
         calls += [["per", some_ends(draw), draw.randrange(4)], ["times", some_ends(draw), draw.randrange(4)]]
         calls.append(["sale", draw.randrange(3), draw.randrange(3), draw.choice([None, 0, 1, 2, 4])])
+        pilots = [[who, some_looks(draw, some_life(draw))] for who in sorted(draw.choices(range(9), k=2))]
+        if draw.random() < 0.1:
+            draw.choice(pilots)[1][-1][:2] = sorted(draw.choices(range(HORIZON), k=2))
+        calls += [["read", *evidence[:3], pilots], ["rosters", evidence[1], draw.random() < 0.5, pilots]]
     return calls
 
 

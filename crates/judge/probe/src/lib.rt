@@ -1,8 +1,8 @@
 #![dialect(Rust)]
 
 use judge::{
-    Act, Claim, Cover, Evidence, Flaw, Item, Kind, Outcome, Part, Period, Post, Posted, Premise, Presence, Range, Row, Secret, Sight, Spot,
-    Story, Support, Trouble, Trust, Verdict,
+    Act, Claim, Cover, Evidence, Flaw, Item, Kind, Look, Looks, Outcome, Part, Period, Post, Posted, Premise, Presence, Range, Row, Secret,
+    Sight, Spot, Story, Support, Trouble, Trust, Verdict,
 };
 use wire::{J, R, file, n, obj, parse, s};
 
@@ -43,10 +43,12 @@ fn answer(call: &[J]) -> R<J> {
         }
         ("merged", 3) => {
             match judge::merged(word(&args[0])?, &sights(&args[1])?, &sights(&args[2])?) {
-                Ok(all) => Ok(J::Arr(all.iter().map(|it| J::Arr(vec![n(it.at as i128), maybe(it.count), maybe(it.since)])).collect())),
+                Ok(all) => Ok(seen(&all)),
                 Err(it) => Ok(trouble(it)),
             }
         }
+        ("read", 4) => gathered(Evidence::read(word(&args[0])?, period(&args[1])?, trust(&args[2])?, &pilots(&args[3])?)),
+        ("rosters", 3) => gathered(Evidence::rosters(period(&args[0])?, args[1].flag()?, &pilots(&args[2])?)),
         ("members", 2) => match evidence(&args[0])?.members(&posts(&args[1])?) {
             Ok(all) => Ok(J::Arr(all.iter().map(|it| s(it.name())).collect())),
             Err(it) => Ok(trouble(it)),
@@ -104,6 +106,22 @@ fn ruled(it: &Evidence, outcome: &Outcome, rests: &[Premise], args: &[J]) -> R<J
     }
     fields.push(("seats", J::Arr(seats)));
     Ok(obj(fields))
+}
+
+fn gathered(read: Result<Evidence, Trouble>) -> R<J> {
+    match read {
+        Ok(it) => {
+            let Period { after, until, slack } = it.period;
+            let rows = it.rows.iter().map(|row| J::Arr(vec![n(row.who as i128), seen(&row.sights)])).collect();
+            let period = J::Arr(vec![n(after as i128), n(until as i128), n(slack as i128)]);
+            Ok(J::Arr(vec![n(it.metric as i128), period, trusted(it.trust), J::Arr(rows), J::Arr(it.lists.iter().map(listed).collect())]))
+        }
+        Err(it) => Ok(trouble(it)),
+    }
+}
+
+fn seen(sights: &[Sight]) -> J {
+    J::Arr(sights.iter().map(|it| J::Arr(vec![n(it.at as i128), maybe(it.count), maybe(it.since)])).collect())
 }
 
 fn trouble(it: Trouble) -> J {
@@ -180,9 +198,26 @@ fn evidence(value: &J) -> R<Evidence> {
         let list = list.list()?;
         lists.push(Posted { metric: word(&list[0])?, trust: trust(&list[1])?, posts: posts(&list[2])? });
     }
-    let period = it[1].list()?;
-    let period = Period { after: word(&period[0])?, until: word(&period[1])?, slack: word(&period[2])? };
-    Ok(Evidence { metric: word(&it[0])?, period, trust: trust(&it[2])?, rows, lists })
+    Ok(Evidence { metric: word(&it[0])?, period: period(&it[1])?, trust: trust(&it[2])?, rows, lists })
+}
+
+fn period(value: &J) -> R<Period> {
+    let it = value.list()?;
+    Ok(Period { after: word(&it[0])?, until: word(&it[1])?, slack: word(&it[2])? })
+}
+
+fn pilots(value: &J) -> R<Vec<Looks>> {
+    let mut all = Vec::new();
+    for pilot in value.list()? {
+        let pilot = pilot.list()?;
+        let mut looks = Vec::new();
+        for look in pilot[1].list()? {
+            let look = look.list()?;
+            looks.push(Look { sure: word(&look[0])?, last: word(&look[1])?, count: perhaps(&look[2])?, since: perhaps(&look[3])? });
+        }
+        all.push(Looks { who: word(&pilot[0])?, looks });
+    }
+    Ok(all)
 }
 
 fn posts(value: &J) -> R<Vec<Post>> {

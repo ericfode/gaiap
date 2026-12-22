@@ -1,0 +1,411 @@
+from Rattle.judge.specs.History use Coherent, Every, Joined, Near, in_period, is_some
+from Rattle.judge.specs.Looks use Amid, apart, mark, reach, sights_in, tight, widest
+from Rattle.judge.specs.Theorems.Totals use every-both, every-map
+from Rattle.judge.types use Look, Moment, Period
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, false, inl, inr, leb, ltb, not, refl, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌,
+    ◌≡◌, ◌≤◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub around : (moment : ℕ → ℕ) → Look → (at : ℕ) → Bool
+around moment look at = leb look.sure at && leb at (moment look.sure)
+
+abbrev pub held : (moment : ℕ → ℕ) → List Look → (stay : ℕ → Option ℕ) → (at : ℕ) → Option ℕ
+held _ [] stay at = stay at
+held moment (look ∷ looks) stay at =
+    cond (not (is_some look.since) && around moment look at) None (held moment looks stay at)
+
+abbrev pub before_look : (stay : ℕ → Option ℕ) → Look → Bool
+before_look stay look = ltb 0 look.sure && is_some (stay (look.sure - 1))
+
+abbrev pub back_from : (sure last : ℕ) (since : Option ℕ) (stayed : Bool) (at : ℕ) → ℕ
+back_from sure _ None stayed _ = cond stayed (sure - 1) sure
+back_from sure last (Some since) _ at = cond (leb (mark sure last (Some since)) at) (mark sure last (Some since)) at
+
+abbrev pub back : (stay : ℕ → Option ℕ) → Look → (at : ℕ) → ℕ
+back stay look at = back_from look.sure look.last look.since (is_some (stay at) && before_look stay look) at
+
+abbrev pub pulled : Period → Look → (at booked now : ℕ) → Moment
+pulled p look at booked now = record { at = now; booked = cond (tight p look) booked (booked - (at - now)) }
+
+abbrev pub moved : Period → (moment : ℕ → ℕ) → List Look → (stay : ℕ → Option ℕ) → (at booked : ℕ) → Moment
+moved _ _ [] _ at booked = record { at = at; booked = booked }
+moved p moment (look ∷ looks) stay at booked =
+    cond (around moment look at) (pulled p look at booked (back stay look at)) (moved p moment looks stay at booked)
+
+abbrev pub Kept : (moment : ℕ → ℕ) (stay : ℕ → Option ℕ) → Look → Type 0
+Kept moment stay look = Amid moment look × (stay (moment look.sure) ≡ look.since)
+
+pub back-range : (sure last : ℕ) (since : Option ℕ) (stayed : Bool) (at : ℕ) → sure ≤ last → sure ≤ at
+    → (sure ≤ back_from sure last since stayed at + 1) × (back_from sure last since stayed at ≤ at)
+      × (back_from sure last since stayed at ≤ mark sure last since)
+back-range sure last None true at order low = (grind, grind low, grind)
+back-range sure last None false at order low = (grind, grind low, grind)
+back-range sure last (Some since) _ at order low = (grind (order, low), grind (order, low), grind (order, low))
+
+pub pulled-near : (p : Period) (look : Look) (at booked now : ℕ) → look.sure ≤ at → at ≤ look.last → look.sure ≤ now + 1 → now ≤ at
+    → (look.last ≤ look.sure → now ≡ at) → Near p.slack at booked
+    → Near (p.slack + reach p look) now (pulled p look at booked now).booked
+      × (in_period p (pulled p look at booked now).booked ≡ in_period p booked)
+pulled-near p look at booked now low high early order still near =
+  let cases : (look.last ≤ look.sure) ⊎ (look.sure < look.last) = omega in
+  elim cases [
+      inl closed ↦ let same = still closed in (grind (same, near), grind (same, near))
+    | inr wide ↦ (grind (low, high, early, order, near, wide), grind (low, high, early, order, near, wide))
+  ]
+
+pub apart-parts : (first : ℕ) (look : Look) (looks : List Look) → apart first (look ∷ looks) ≡ true
+    → (first ≤ look.sure) × (look.sure ≤ look.last) × (apart (look.last + 2) looks ≡ true)
+apart-parts first look looks order = (grind order, grind order, grind order)
+
+pub mark-within : (sure last : ℕ) (since : Option ℕ) → sure ≤ last → (sure ≤ mark sure last since) × (mark sure last since ≤ last)
+mark-within sure last None order = (omega, order)
+mark-within sure last (Some since) order = (grind order, grind order)
+
+pub mark-seen : (stay : ℕ → Option ℕ) (sure last moment : ℕ) (since : Option ℕ) → Coherent stay → sure ≤ moment → moment ≤ last
+    → stay moment ≡ since → (mark sure last since ≤ moment) × (stay (mark sure last since) ≡ since ⊎ (since ≡ None))
+mark-seen stay sure last moment None _ low _ _ = (low, inr refl)
+mark-seen stay sure last moment (Some since) coherent low high here =
+  let all = coherent moment since here in
+  let before : mark sure last (Some since) ≤ moment = grind (all.0, low, high) in
+  let after : since ≤ mark sure last (Some since) = grind (all.0, high) in
+  (before, inl (all.1 (mark sure last (Some since)) after before))
+
+pub moved-here : (p : Period) (moment : ℕ → ℕ) (look : Look) (looks : List Look) (stay : ℕ → Option ℕ) (at booked : ℕ)
+    → look.sure ≤ at → at ≤ moment look.sure → moved p moment (look ∷ looks) stay at booked ≡ pulled p look at booked (back stay look at)
+moved-here p moment look looks stay at booked low high = grind (low, high)
+
+pub moved-there : (p : Period) (moment : ℕ → ℕ) (look : Look) (looks : List Look) (stay : ℕ → Option ℕ) (at booked : ℕ)
+    → (at < look.sure) ⊎ (moment look.sure < at) → moved p moment (look ∷ looks) stay at booked ≡ moved p moment looks stay at booked
+moved-there p moment look looks stay at booked away = elim away [ inl before ↦ grind before | inr after ↦ grind after ]
+
+pub which : (moment : ℕ → ℕ) (look : Look) (at : ℕ)
+    → ((look.sure ≤ at) × (at ≤ moment look.sure)) ⊎ ((at < look.sure) ⊎ (moment look.sure < at))
+which moment look at =
+  let one : (look.sure ≤ at) ⊎ (at < look.sure) = omega in
+  let two : (at ≤ moment look.sure) ⊎ (moment look.sure < at) = omega in
+  elim one [
+      inr before ↦ inr (inl before)
+    | inl low ↦ elim two [ inl high ↦ inl (low, high) | inr after ↦ inr (inr after) ]
+  ]
+
+abbrev pub Moves : (first at now : ℕ) → Type 0
+Moves first at now = (now ≤ at) × ((now ≡ at) ⊎ (first ≤ now + 1))
+
+pub moved-moves : (p : Period) (moment : ℕ → ℕ) (looks : List Look) (stay : ℕ → Option ℕ) (first at booked : ℕ) → apart first looks ≡ true
+    → Moves first at (moved p moment looks stay at booked).at
+moved-moves p moment [] stay first at booked _ = (omega, inl refl)
+moved-moves p moment (look ∷ looks) stay first at booked order =
+  let split = apart-parts first look looks order in
+  elim (which moment look at) [
+      inl (low, high) ↦
+        let range = back-range look.sure look.last look.since (is_some (stay at) && before_look stay look) at split.1 low in
+        rw (moved-here p moment look looks stay at booked low high) (range.1, inr (omega (split.0, range.0)))
+    | inr away ↦
+        let rest = moved-moves p moment looks stay (look.last + 2) at booked split.2 in
+        rw (moved-there p moment look looks stay at booked away) (rest.0, elim rest.1 [
+            inl same ↦ inl same
+          | inr after ↦ inr (omega (split.0, split.1, after))
+        ])
+  ]
+
+pub marks-after : (moment : ℕ → ℕ) (stay : ℕ → Option ℕ) (looks : List Look) (first : ℕ) → apart first looks ≡ true
+    → Every (Kept moment stay) looks
+    → Every (λ look. (first ≤ look.sure) × (first ≤ mark look.sure look.last look.since) × (first ≤ moment look.sure)) looks
+marks-after _ _ [] _ _ _ = tt
+marks-after moment stay (look ∷ looks) first order (kept, rest) =
+  let split = apart-parts first look looks order in
+  let own = mark-within look.sure look.last look.since split.1 in
+  ((split.0, omega (split.0, own.0), omega (split.0, kept.0.0)),
+   every-map looks (marks-after moment stay looks (look.last + 2) split.2 rest)
+       (λ _ after. (omega (split.0, split.1, after.0), omega (split.0, split.1, after.1), omega (split.0, split.1, after.2))))
+
+pub same-side : (one two three four : ℕ) → ((one ≤ two) × (three ≤ four)) ⊎ ((two < one) × (four < three)) → leb one two ≡ leb three four
+same-side one two three four side = elim side [ inl both ↦ grind both | inr both ↦ grind both ]
+
+pub moved-counts : (p : Period) (moment : ℕ → ℕ) (looks : List Look) (stay : ℕ → Option ℕ) (first at booked : ℕ) → apart first looks ≡ true
+    → Coherent stay → Every (Kept moment stay) looks
+    → Every (λ look. leb (moved p moment looks stay at booked).at (mark look.sure look.last look.since) ≡ leb at (moment look.sure)) looks
+moved-counts _ _ [] _ _ _ _ _ _ _ = tt
+moved-counts p moment (look ∷ looks) stay first at booked order coherent (kept, rest) =
+  let split = apart-parts first look looks order in
+  let own = mark-within look.sure look.last look.since split.1 in
+  let seen = mark-seen stay look.sure look.last (moment look.sure) look.since coherent kept.0.0 kept.0.1 kept.1 in
+  let later = marks-after moment stay looks (look.last + 2) split.2 rest in
+  elim (which moment look at) [
+      inl (low, high) ↦
+        let range = back-range look.sure look.last look.since (is_some (stay at) && before_look stay look) at split.1 low in
+        rw (moved-here p moment look looks stay at booked low high)
+            (same-side (back stay look at) (mark look.sure look.last look.since) at (moment look.sure) (inl (range.2, high)),
+             every-map looks later (λ other after.
+               same-side (back stay look at) (mark other.sure other.last other.since) at (moment other.sure)
+                   (inl (omega (range.1, high, kept.0.1, after.1), omega (high, kept.0.1, after.2)))))
+    | inr away ↦
+        let now = (moved p moment looks stay at booked).at in
+        let moves = moved-moves p moment looks stay (look.last + 2) at booked split.2 in
+        let head : leb now (mark look.sure look.last look.since) ≡ leb at (moment look.sure) =
+              elim away [
+                  inl before ↦ same-side now (mark look.sure look.last look.since) at (moment look.sure)
+                      (inl (omega (moves.0, before, own.0), omega (before, kept.0.0)))
+                | inr after ↦ same-side now (mark look.sure look.last look.since) at (moment look.sure)
+                      (inr (elim moves.1 [ inl same ↦ omega (same, after, seen.0) | inr beyond ↦ omega (beyond, own.1) ], after))
+              ] in
+        rw (moved-there p moment look looks stay at booked away)
+            (head, moved-counts p moment looks stay (look.last + 2) at booked split.2 coherent rest)
+  ]
+
+pub cond-some : (test : Bool) (rest : Option ℕ) (since : ℕ) → cond test None rest ≡ Some since → (test ≡ false) × (rest ≡ Some since)
+cond-some true _ _ is = absurd (grind is)
+cond-some false _ _ is = (refl, is)
+
+pub held-some : (moment : ℕ → ℕ) (looks : List Look) (stay : ℕ → Option ℕ) (at since : ℕ) → held moment looks stay at ≡ Some since
+    → stay at ≡ Some since
+held-some _ [] _ _ _ is = is
+held-some moment (look ∷ looks) stay at since is =
+    held-some moment looks stay at since
+        (cond-some (not (is_some look.since) && around moment look at) (held moment looks stay at) since is).1
+
+pub held-before : (moment : ℕ → ℕ) (looks : List Look) (stay : ℕ → Option ℕ) (first at : ℕ) → apart first looks ≡ true → at < first
+    → held moment looks stay at ≡ stay at
+held-before _ [] _ _ _ _ _ = refl
+held-before moment (look ∷ looks) stay first at order before =
+  let split = apart-parts first look looks order in
+  let early : at < look.sure = omega (before, split.0) in
+  let blank : (not (is_some look.since) && around moment look at) ≡ false = grind early in
+  rw blank (held-before moment looks stay (look.last + 2) at split.2 (omega (early, split.1)))
+
+pub told-or-not : (told : Option ℕ) → ((since : ℕ) × (told ≡ Some since)) ⊎ (told ≡ None)
+told-or-not None = inr refl
+told-or-not (Some since) = inl (since, refl)
+
+abbrev pub blank : (moment : ℕ → ℕ) → Look → (at : ℕ) → Bool
+blank moment look at = not (is_some look.since) && around moment look at
+
+pub blank-away : (moment : ℕ → ℕ) (look : Look) (at : ℕ) → (at < look.sure) ⊎ (moment look.sure < at) → blank moment look at ≡ false
+blank-away moment look at away = elim away [ inl before ↦ grind before | inr after ↦ grind after ]
+
+pub blank-told : (moment : ℕ → ℕ) (look : Look) (at since : ℕ) → look.since ≡ Some since → blank moment look at ≡ false
+blank-told moment look at since is = grind is
+
+pub blank-left : (moment : ℕ → ℕ) (look : Look) (at : ℕ) → look.since ≡ None → blank moment look at ≡ false → look.sure ≤ at
+    → moment look.sure < at
+blank-left moment look at none free low = grind (none, free, low)
+
+pub held-coherent : (moment : ℕ → ℕ) (looks : List Look) (stay : ℕ → Option ℕ) → Coherent stay → Every (Kept moment stay) looks
+    → Coherent (held moment looks stay)
+held-coherent _ [] _ coherent _ at since is = coherent at since is
+held-coherent moment (look ∷ looks) stay coherent (kept, rest) at since is =
+  let split = cond-some (blank moment look at) (held moment looks stay at) since is in
+  let all = held-coherent moment looks stay coherent rest at since split.1 in
+  (all.0, λ then after before.
+    let here = all.1 then after before in
+    let free : blank moment look then ≡ false =
+          elim (which moment look then) [
+              inr away ↦ blank-away moment look then away
+            | inl (low, high) ↦ elim (told-or-not look.since) [
+                  inl (from, told) ↦ blank-told moment look then from told
+                | inr none ↦
+                    let past = blank-left moment look at none split.0 (omega (low, before)) in
+                    let there = held-some moment looks stay (moment look.sure) since
+                          (all.1 (moment look.sure) (omega (after, high)) (omega past)) in
+                    absurd (grind (there, kept.1, none))
+              ]
+          ] in
+    rw free here)
+
+pub held-shows : (moment : ℕ → ℕ) (looks : List Look) (stay : ℕ → Option ℕ) (first : ℕ) → apart first looks ≡ true
+    → Coherent stay → Every (Kept moment stay) looks
+    → Every (λ look. held moment looks stay (mark look.sure look.last look.since) ≡ look.since) looks
+held-shows _ [] _ _ _ _ _ = tt
+held-shows moment (look ∷ looks) stay first order coherent (kept, rest) =
+  let split = apart-parts first look looks order in
+  let own = mark-within look.sure look.last look.since split.1 in
+  let seen = mark-seen stay look.sure look.last (moment look.sure) look.since coherent kept.0.0 kept.0.1 kept.1 in
+  let head : held moment (look ∷ looks) stay (mark look.sure look.last look.since) ≡ look.since =
+        elim (told-or-not look.since) [
+            inr none ↦ grind (none, own.0, seen.0)
+          | inl (since, told) ↦
+              let free = blank-told moment look (mark look.sure look.last look.since) since told in
+              let before = held-before moment looks stay (look.last + 2) (mark look.sure look.last look.since) split.2 (omega own.1) in
+              rw free (before ∙ elim seen.1 [ inl same ↦ same | inr none ↦ absurd (grind (none, told)) ])
+        ] in
+  (head, every-map looks (every-both looks (held-shows moment looks stay (look.last + 2) split.2 coherent rest)
+            (marks-after moment stay looks (look.last + 2) split.2 rest))
+        (λ other both.
+          let free = blank-away moment look (mark other.sure other.last other.since) (inr (omega (kept.0.1, both.1.1))) in
+          rw free both.0))
+
+pub back-still : (moment : ℕ → ℕ) (stay : ℕ → Option ℕ) (look : Look) (at : ℕ) → Kept moment stay look
+    → look.sure ≤ at → at ≤ moment look.sure → look.last ≤ look.sure → back stay look at ≡ at
+back-still moment stay look at kept low high closed =
+  let one : at ≡ look.sure = omega (kept.0.1, high, low, closed) in
+  let two : moment look.sure ≡ at = omega (kept.0.0, high, kept.0.1, closed, low) in
+  elim (told-or-not look.since) [
+      inr none ↦
+        let away : stay at ≡ None = grind (two, kept.1, none) in
+        grind (none, away, one)
+    | inl (since, told) ↦ grind (told, one, closed)
+  ]
+
+pub moved-near : (p : Period) (moment : ℕ → ℕ) (looks : List Look) (stay : ℕ → Option ℕ) (first at booked : ℕ) → apart first looks ≡ true
+    → Every (Kept moment stay) looks → Near p.slack at booked
+    → Near (p.slack + widest p looks) (moved p moment looks stay at booked).at (moved p moment looks stay at booked).booked
+      × (in_period p (moved p moment looks stay at booked).booked ≡ in_period p booked)
+moved-near p moment [] stay first at booked _ _ near = ((omega near, omega near), refl)
+moved-near p moment (look ∷ looks) stay first at booked order (kept, rest) near =
+  let split = apart-parts first look looks order in
+  let wide : (reach p look ≤ widest p (look ∷ looks)) × (widest p looks ≤ widest p (look ∷ looks)) = (grind, grind) in
+  elim (which moment look at) [
+      inl (low, high) ↦
+        let range = back-range look.sure look.last look.since (is_some (stay at) && before_look stay look) at split.1 low in
+        let close = pulled-near p look at booked (back stay look at) low (omega (high, kept.0.1)) range.0 range.1
+              (back-still moment stay look at kept low high) near in
+        rw (moved-here p moment look looks stay at booked low high)
+            ((omega (close.0.0, wide.0), omega (close.0.1, wide.0)), close.1)
+    | inr away ↦
+        let close = moved-near p moment looks stay (look.last + 2) at booked split.2 rest near in
+        rw (moved-there p moment look looks stay at booked away)
+            ((omega (close.0.0, wide.1), omega (close.0.1, wide.1)), close.1)
+  ]
+
+pub some-is : (told : Option ℕ) (since : ℕ) → told ≡ Some since → is_some told ≡ true
+some-is _ _ is = rw is refl
+
+pub is-some : (told : Option ℕ) → is_some told ≡ true → (since : ℕ) × (told ≡ Some since)
+is-some None is = absurd (grind is)
+is-some (Some since) _ = (since, refl)
+
+pub back-member : (moment : ℕ → ℕ) (stay : ℕ → Option ℕ) (look : Look) (looks : List Look) (at : ℕ) → Coherent stay → Kept moment stay look
+    → look.sure ≤ look.last → look.sure ≤ at → at ≤ moment look.sure
+    → is_some (held moment (look ∷ looks) stay (back stay look at)) ≡ true → is_some (stay at) ≡ true
+back-member moment stay look looks at coherent kept order low high there =
+  let now = back stay look at in
+  let (from, is) = is-some (held moment (look ∷ looks) stay now) there in
+  let split = cond-some (blank moment look now) (held moment looks stay now) from is in
+  elim (told-or-not look.since) [
+      inr none ↦ go (is_some (stay at)) refl none split.0
+    | inl (since, told) ↦
+        let seen = mark-seen stay look.sure look.last (moment look.sure) look.since coherent kept.0.0 kept.0.1 kept.1 in
+        let all = coherent (moment look.sure) since (kept.1 ∙ told) in
+        let sides : (since ≤ at) ⊎ (at < since) = omega in
+        elim sides [
+            inl after ↦ some-is (stay at) since (all.1 at after high)
+          | inr before ↦
+              let same : now ≡ at = grind (told, before, low, all.0, kept.0.1) in
+              some-is (stay at) from (subst (λ when. stay when ≡ Some from) same (held-some moment looks stay now from split.1))
+        ]
+  ]
+  where
+    go : (member : Bool) → is_some (stay at) ≡ member → look.since ≡ None → blank moment look (back stay look at) ≡ false → is_some (stay at) ≡ true
+    go true is _ _ = is
+    go false is none free =
+      let same : back stay look at ≡ look.sure = grind (is, none) in
+      absurd (grind (same, none, free, kept.0.0))
+
+pub moved-member : (p : Period) (moment : ℕ → ℕ) (looks : List Look) (stay : ℕ → Option ℕ) (first at booked : ℕ) → apart first looks ≡ true
+    → Coherent stay → Every (Kept moment stay) looks
+    → is_some (held moment looks stay (moved p moment looks stay at booked).at) ≡ true → is_some (stay at) ≡ true
+moved-member _ _ [] _ _ _ _ _ _ _ there = there
+moved-member p moment (look ∷ looks) stay first at booked order coherent (kept, rest) there =
+  let split = apart-parts first look looks order in
+  elim (which moment look at) [
+      inl (low, high) ↦
+        let same = ap (λ moment. moment.at) (moved-here p moment look looks stay at booked low high) in
+        back-member moment stay look looks at coherent kept split.1 low high
+            (subst (λ now. is_some (held moment (look ∷ looks) stay now) ≡ true) same there)
+    | inr away ↦
+        let now = (moved p moment looks stay at booked).at in
+        let same = ap (λ moment. moment.at) (moved-there p moment look looks stay at booked away) in
+        let there = subst (λ now. is_some (held moment (look ∷ looks) stay now) ≡ true) same there in
+        let (from, is) = is-some (held moment (look ∷ looks) stay now) there in
+        let inner = (cond-some (blank moment look now) (held moment looks stay now) from is).1 in
+        moved-member p moment looks stay (look.last + 2) at booked split.2 coherent rest (some-is (held moment looks stay now) from inner)
+  ]
+
+abbrev pub Enrolled : (first : ℕ) → List Look → (stay : ℕ → Option ℕ) → Type 0
+Enrolled first looks stay = (at since : ℕ) → stay at ≡ Some since → (since + 2 ≤ first) ⊎ Joined since (sights_in looks)
+
+pub joined-later : (moment : ℕ → ℕ) (stay : ℕ → Option ℕ) (looks : List Look) (first since : ℕ) → apart first looks ≡ true
+    → Every (Kept moment stay) looks → Joined since (sights_in looks) → (then : ℕ) × (first ≤ then) × (stay then ≡ Some since)
+joined-later _ _ [] _ _ _ _ joined = absurd joined
+joined-later moment stay (look ∷ looks) first since order (kept, rest) joined =
+  let split = apart-parts first look looks order in
+  elim joined [
+      inl here ↦ (moment look.sure, omega (split.0, kept.0.0), kept.1 ∙ here)
+    | inr there ↦
+        let (then, after, is) = joined-later moment stay looks (look.last + 2) since split.2 rest there in
+        (then, omega (after, split.0, split.1), is)
+  ]
+
+pub enrolled-next : (moment : ℕ → ℕ) (stay : ℕ → Option ℕ) (look : Look) (looks : List Look) (first : ℕ) → Coherent stay
+    → Kept moment stay look → first ≤ look.sure → Enrolled first (look ∷ looks) stay → Enrolled (look.last + 2) looks stay
+enrolled-next moment stay look looks first coherent kept order enrolled at since is =
+  elim (enrolled at since is) [
+      inl early ↦ inl (omega (early, order, kept.0.0, kept.0.1))
+    | inr joined ↦ elim joined [
+          inl here ↦ inl (omega ((coherent (moment look.sure) since (kept.1 ∙ here)).0, kept.0.1))
+        | inr there ↦ inr there
+      ]
+  ]
+
+pub back-enrolled : (moment : ℕ → ℕ) (stay : ℕ → Option ℕ) (look : Look) (looks : List Look) (first at from : ℕ) → Coherent stay
+    → apart first (look ∷ looks) ≡ true → Kept moment stay look → Every (Kept moment stay) looks → Enrolled first (look ∷ looks) stay
+    → look.sure ≤ at → at ≤ moment look.sure → stay at ≡ Some from
+    → is_some (held moment (look ∷ looks) stay (back stay look at)) ≡ true
+back-enrolled moment stay look looks first at from coherent order kept rest enrolled low high here =
+  let split = apart-parts first look looks order in
+  let now = back stay look at in
+  let range = back-range look.sure look.last look.since (is_some (stay at) && before_look stay look) at split.1 low in
+  let same = held-before moment looks stay (look.last + 2) now split.2 (omega (range.1, high, kept.0.1)) in
+  let all = coherent at from here in
+  elim (told-or-not look.since) [
+      inl (since, told) ↦
+        let seen = mark-seen stay look.sure look.last (moment look.sure) look.since coherent kept.0.0 kept.0.1 kept.1 in
+        let sides : (now ≡ at) ⊎ (now ≡ mark look.sure look.last look.since) = grind told in
+        let member : is_some (stay now) ≡ true = elim sides [
+                inl still ↦ rw (still, here) refl
+              | inr marked ↦ rw marked (elim seen.1 [
+                    inl shown ↦ some-is (stay (mark look.sure look.last look.since)) since (shown ∙ told)
+                  | inr none ↦ absurd (grind (none, told))
+                ])
+            ] in
+        rw (blank-told moment look now since told, same) member
+    | inr none ↦ elim (enrolled at from here) [
+          inl early ↦
+            let before = all.1 (look.sure - 1) (omega (early, split.0)) (omega low) in
+            let is : now ≡ look.sure - 1 = grind (none, here, before, early, split.0) in
+            let away : blank moment look now ≡ false = blank-away moment look now (inl (omega (is, early, split.0))) in
+            rw (away, same, is, before) refl
+        | inr joined ↦ elim joined [
+              inl own ↦ absurd (grind (own, none))
+            | inr there ↦
+                let (then, after, is) = joined-later moment stay looks (look.last + 2) from split.2 rest there in
+                let through = (coherent then from is).1 (moment look.sure) (omega (all.0, high)) (omega (after, kept.0.1)) in
+                absurd (grind (through, kept.1, none))
+          ]
+      ]
+  ]
+
+pub moved-enrolled : (p : Period) (moment : ℕ → ℕ) (looks : List Look) (stay : ℕ → Option ℕ) (first at booked from : ℕ)
+    → apart first looks ≡ true → Coherent stay → Every (Kept moment stay) looks → Enrolled first looks stay → stay at ≡ Some from
+    → is_some (held moment looks stay (moved p moment looks stay at booked).at) ≡ true
+moved-enrolled _ _ [] stay _ at _ from _ _ _ _ here = some-is (stay at) from here
+moved-enrolled p moment (look ∷ looks) stay first at booked from order coherent (kept, rest) enrolled here =
+  let split = apart-parts first look looks order in
+  elim (which moment look at) [
+      inl (low, high) ↦
+        let same = ap (λ moment. moment.at) (moved-here p moment look looks stay at booked low high) in
+        subst (λ now. is_some (held moment (look ∷ looks) stay now) ≡ true) (sym same)
+            (back-enrolled moment stay look looks first at from coherent order kept rest enrolled low high here)
+    | inr away ↦
+        let same = ap (λ moment. moment.at) (moved-there p moment look looks stay at booked away) in
+        let now = (moved p moment looks stay at booked).at in
+        let moves = moved-moves p moment looks stay (look.last + 2) at booked split.2 in
+        let free = blank-away moment look now (elim away [
+                inl before ↦ inl (omega (before, moves.0))
+              | inr after ↦ inr (elim moves.1 [ inl still ↦ omega (still, after) | inr beyond ↦ omega (beyond, kept.0.1) ])
+            ]) in
+        subst (λ now. is_some (held moment (look ∷ looks) stay now) ≡ true) (sym same)
+            (rw free (moved-enrolled p moment looks stay (look.last + 2) at booked from split.2 coherent rest
+                (enrolled-next moment stay look looks first coherent kept split.0 enrolled) here))
+  ]

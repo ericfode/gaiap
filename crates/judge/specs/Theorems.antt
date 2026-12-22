@@ -9,6 +9,7 @@ pub mod Joint
 pub mod Lean
 pub mod Limits
 pub mod Lists
+pub mod Looks
 pub mod Members
 pub mod Merge
 pub mod Posts
@@ -17,6 +18,7 @@ pub mod Private
 pub mod Products
 pub mod Ranges
 pub mod Regions
+pub mod Rolls
 pub mod Roster
 pub mod Rows
 pub mod Seats
@@ -26,4 +28,5 @@ pub mod Steps
 pub mod Tales
 pub mod Told
 pub mod Totals
+pub mod Twins
 pub mod Verdicts

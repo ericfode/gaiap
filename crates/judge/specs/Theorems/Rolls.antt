@@ -1,0 +1,175 @@
+from Rattle.judge.specs.History use Coherent, Every, History, Joined, Listed
+from Rattle.judge.specs.Looks use
+    Attests, all_apart, apart, before_join, if_rolled, mark, next_since, roll, roll_rows, rolled, rolled_from,
+    rosters_from, sights_in, timed, timed_rows
+from Rattle.judge.specs.Theorems.Looks use
+    Enrolled, Kept, apart-parts, enrolled-next, joined-later, mark-seen, told-or-not
+from Rattle.judge.specs.Theorems.Shown use Shown, observed, shown-observed
+from Rattle.judge.specs.Theorems.Totals use every-both, every-map
+from Rattle.judge.specs.Theorems.Twins use all-caught, apart-of, each-of, listed-own, looks-own, looks_of
+from Rattle.judge.types use Look, Looks, Period, Sight
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], inl, inr, refl, true, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from std.Path use subst, sym, ◌∙◌
+
+pub next-joined : (moment : ℕ → ℕ) (stay : ℕ → Option ℕ) (looks : List Look) (first since : ℕ) → apart first looks ≡ true
+    → Coherent stay → Every (Kept moment stay) looks → since < first → Joined since (sights_in looks) → next_since looks ≡ Some since
+next-joined _ _ [] _ _ _ _ _ _ joined = absurd joined
+next-joined moment stay (look ∷ looks) first since order coherent (kept, rest) before joined =
+  let split = apart-parts first look looks order in
+  elim joined [
+      inl here ↦ here
+    | inr there ↦
+        let (then, after, is) = joined-later moment stay looks (look.last + 2) since split.2 rest there in
+        sym kept.1 ∙ (coherent then since is).1 (moment look.sure) (omega (before, split.0, kept.0.0)) (omega (after, kept.0.1))
+  ]
+
+pub next-after : (moment : ℕ → ℕ) (stay : ℕ → Option ℕ) (looks : List Look) (first since at : ℕ) → apart first looks ≡ true
+    → Coherent stay → Every (Kept moment stay) looks → at < first → stay at ≡ None → next_since looks ≡ Some since → at < since
+next-after _ _ [] _ _ _ _ _ _ _ _ next = absurd (grind next)
+next-after moment stay (look ∷ looks) first since at order coherent (kept, rest) before none next =
+  let split = apart-parts first look looks order in
+  let cases : (at < since) ⊎ (since ≤ at) = omega in
+  elim cases [
+      inl after ↦ after
+    | inr early ↦
+        let here = (coherent (moment look.sure) since (kept.1 ∙ next)).1 at early (omega (before, split.0, kept.0.0)) in
+        absurd (grind (here, none))
+  ]
+
+pub join-after : (moment : ℕ → ℕ) (stay : ℕ → Option ℕ) (look : Look) (looks : List Look) (first : ℕ) → apart first (look ∷ looks) ≡ true
+    → Coherent stay → Every (Kept moment stay) (look ∷ looks) → look.since ≡ None
+    → (moment look.sure ≤ before_join look.sure look.last (next_since looks)) × (before_join look.sure look.last (next_since looks) ≤ look.last)
+join-after moment stay look looks first order coherent (kept, rest) none = go (next_since looks) refl
+  where
+    split : (first ≤ look.sure) × (look.sure ≤ look.last) × (apart (look.last + 2) looks ≡ true)
+    split = apart-parts first look looks order
+    go : (later : Option ℕ) → next_since looks ≡ later
+        → (moment look.sure ≤ before_join look.sure look.last later) × (before_join look.sure look.last later ≤ look.last)
+    go None _ = (kept.0.1, omega)
+    go (Some since) next =
+      let after = next-after moment stay looks (look.last + 2) since (moment look.sure) split.2 coherent rest (omega kept.0.1)
+            (kept.1 ∙ none) next in
+      (grind (after, kept.0), grind (split.1))
+
+pub gone-then : (moment : ℕ → ℕ) (stay : ℕ → Option ℕ) (look : Look) (looks : List Look) (first : ℕ) → apart first (look ∷ looks) ≡ true
+    → Coherent stay → Every (Kept moment stay) (look ∷ looks) → Enrolled first (look ∷ looks) stay → look.since ≡ None
+    → stay (before_join look.sure look.last (next_since looks)) ≡ None
+gone-then moment stay look looks first order coherent (kept, rest) enrolled none =
+  let split = apart-parts first look looks order in
+  let at = before_join look.sure look.last (next_since looks) in
+  let ends = join-after moment stay look looks first order coherent (kept, rest) none in
+  let away : stay (moment look.sure) ≡ None = kept.1 ∙ none in
+  elim (told-or-not (stay at)) [
+      inr gone ↦ gone
+    | inl (since, here) ↦
+        let all = coherent at since here in
+        let new : moment look.sure < since =
+              let cases : (moment look.sure < since) ⊎ (since ≤ moment look.sure) = omega in
+              elim cases [ inl after ↦ after | inr early ↦ absurd (grind (all.1 (moment look.sure) early ends.0, away)) ] in
+        elim (enrolled at since here) [
+            inl early ↦ absurd (omega (early, split.0, kept.0.0, new))
+          | inr joined ↦ elim joined [
+                inl own ↦ absurd (grind (own, none))
+              | inr there ↦
+                  let next = next-joined moment stay looks (look.last + 2) since split.2 coherent rest (omega (all.0, ends.1)) there in
+                  absurd (grind (next, new, kept.0.0, all.0, ends.1))
+            ]
+        ]
+  ]
+
+abbrev pub Rolled : (stay : ℕ → Option ℕ) → Sight → Type 0
+Rolled stay sight = (sight.count ≡ None) × (stay sight.at ≡ sight.since)
+
+pub if-rolled-every : {Holds : Sight → Type 0} (found : Option Sight) (rest : List Sight) → ((sight : Sight) → found ≡ Some sight → Holds sight)
+    → Every Holds rest → Every Holds (if_rolled found rest)
+if-rolled-every None _ _ rest = rest
+if-rolled-every (Some sight) _ here rest = (here sight refl, rest)
+
+pub rolled-true : (complete : Bool) (moment : ℕ → ℕ) (stay : ℕ → Option ℕ) (look : Look) (looks : List Look) (first : ℕ) (sight : Sight)
+    → apart first (look ∷ looks) ≡ true → Coherent stay → Every (Kept moment stay) (look ∷ looks)
+    → (complete ≡ true → Enrolled first (look ∷ looks) stay) → rolled complete look (next_since looks) ≡ Some sight → Rolled stay sight
+rolled-true complete moment stay look looks first sight order coherent (kept, rest) enrolled is =
+  let split = apart-parts first look looks order in
+  let later = next_since looks in
+  elim (told-or-not look.since) [
+      inl (since, told) ↦
+        let seen = mark-seen stay look.sure look.last (moment look.sure) look.since coherent kept.0.0 kept.0.1 kept.1 in
+        let there : stay (mark look.sure look.last look.since) ≡ look.since = elim seen.1 [ inl same ↦ same | inr none ↦ absurd (grind (none, told)) ] in
+        (grind (is, told), grind (is, told, there))
+    | inr none ↦
+        let ends = join-after moment stay look looks first order coherent (kept, rest) none in
+        let at = before_join look.sure look.last later in
+        let cases : (at ≤ look.sure) ⊎ (look.sure < at) = omega in
+        elim cases [
+            inl pinned ↦
+              let one : moment look.sure ≡ at = omega (kept.0.0, ends.0, pinned) in
+              let away : stay at ≡ None = subst (λ when. stay when ≡ None) one (kept.1 ∙ none) in
+              (grind (is, none), grind (is, none, away, pinned))
+          | inr wide ↦
+              let all : complete ≡ true = grind (is, none, wide) in
+              let away = gone-then moment stay look looks first order coherent (kept, rest) (enrolled all) none in
+              (grind (is, none), grind (is, none, all, away))
+        ]
+  ]
+
+pub roll-true : (complete : Bool) (moment : ℕ → ℕ) (stay : ℕ → Option ℕ) (looks : List Look) (first : ℕ) → apart first looks ≡ true
+    → Coherent stay → Every (Kept moment stay) looks → (complete ≡ true → Enrolled first looks stay) → Every (Rolled stay) (roll complete looks)
+roll-true _ _ _ [] _ _ _ _ _ = tt
+roll-true complete moment stay (look ∷ looks) first order coherent (kept, rest) enrolled =
+  let split = apart-parts first look looks order in
+  if-rolled-every (rolled complete look (next_since looks)) (roll complete looks)
+      (λ sight. rolled-true complete moment stay look looks first sight order coherent (kept, rest) enrolled)
+      (roll-true complete moment stay looks (look.last + 2) split.2 coherent rest
+          (λ all. enrolled-next moment stay look looks first coherent kept split.0 (enrolled all)))
+
+pub joined-rolled : (since : ℕ) (found : Option Sight) (rest : List Sight) → Joined since rest → Joined since (if_rolled found rest)
+joined-rolled _ None _ joined = joined
+joined-rolled _ (Some _) _ joined = inr joined
+
+pub joined-in-roll : (complete : Bool) (moment : ℕ → ℕ) (looks : List Look) (since : ℕ) → Joined since (timed moment looks)
+    → Joined since (roll complete looks)
+joined-in-roll _ _ [] _ joined = joined
+joined-in-roll complete moment (look ∷ looks) since joined = elim joined [
+    inl here ↦ go look.since here
+  | inr there ↦ joined-rolled since (rolled complete look (next_since looks)) (roll complete looks) (joined-in-roll complete moment looks since there)
+]
+  where
+    go : (told : Option ℕ) → told ≡ Some since
+        → Joined since (if_rolled (rolled_from complete look.sure look.last told (next_since looks)) (roll complete looks))
+    go None is = absurd (grind is)
+    go (Some _) is = inl is
+
+pub listed-in-roll : (complete : Bool) (moment : (who sure : ℕ) → ℕ) (pilots : List Looks) (who since : ℕ)
+    → Listed who since (timed_rows moment pilots) → Listed who since (roll_rows complete pilots)
+listed-in-roll _ _ [] _ _ found = found
+listed-in-roll complete moment (pilot ∷ pilots) who since found = elim found [
+    inl (same, joined) ↦ inl (same, joined-in-roll complete (moment pilot.who) pilot.looks since joined)
+  | inr there ↦ inr (listed-in-roll complete moment pilots who since there)
+]
+
+pub rolls-shown : (complete : Bool) (history : History) (pilots : List Looks)
+    → Every (λ pilot. Every (Rolled (history.member pilot.who)) (roll complete pilot.looks)) pilots → Shown 0 history (roll_rows complete pilots)
+rolls-shown _ _ [] _ = tt
+rolls-shown complete history (pilot ∷ pilots) (here, rest) =
+    (every-map (roll complete pilot.looks) here (λ sight rolled. (rolled.1, λ count seen. absurd (grind (rolled.0, seen)))),
+     rolls-shown complete history pilots rest)
+
+pub attests : (p : Period) (complete : Bool) (pilots : List Looks) → all_apart 0 pilots ≡ true → Attests complete pilots (rosters_from p complete pilots)
+attests _ _ [] _ _ _ _ _ _ _ same _ real =
+    record { shown = refl; stays = λ asked. absurd asked; roster_complete = λ is. real.roster_complete (same ∙ is) }
+attests _ complete (pilot ∷ pilots) order metric _ _ moment _ history same amid real =
+  let all = pilot ∷ pilots in
+  let caught = all-caught metric moment history all (observed metric history (timed_rows moment all) real.shown) in
+  let known = λ (who : ℕ). roll-true complete (moment who) (history.member who) (looks_of all who) 0 (apart-of all 0 who order) (real.stays tt who)
+        (each-of {Holds = λ who look. Kept (moment who) (history.member who) look} all who
+            (every-map all (every-both all amid caught) (λ pilot both.
+                every-map pilot.looks (every-both pilot.looks both.0 both.1) (λ look facts. (facts.0, facts.1.0)))))
+        (λ is at since here. inr (listed-own moment all 0 who since order (real.roster_complete (same ∙ is) who at since here)).1) in
+  record {
+    shown = shown-observed 0 history (roll_rows complete all) (rolls-shown complete history all
+        (every-map all (looks-own all 0 order) (λ pilot own.
+          subst (λ looks. Every (Rolled (history.member pilot.who)) (roll complete looks)) own.1 (known pilot.who))));
+    stays = λ _. real.stays tt;
+    roster_complete = λ is who at since here. listed-in-roll complete moment all who since (real.roster_complete (same ∙ is) who at since here)
+  }

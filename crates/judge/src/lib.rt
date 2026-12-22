@@ -5,6 +5,7 @@ mod claims;
 mod coverage;
 mod evidence;
 mod lean;
+mod looks;
 mod members;
 mod merge;
 mod names;
@@ -36,6 +37,12 @@ pub struct Sight { pub at: u64, pub count: Option<u64>, pub since: Option<u64> }
 
 #[derive(Drop)]
 pub struct Row { pub who: u64, pub sights: Vec<Sight> }
+
+#[derive(Clone, Copy)]
+pub struct Look { pub sure: u64, pub last: u64, pub count: Option<u64>, pub since: Option<u64> }
+
+#[derive(Drop)]
+pub struct Looks { pub who: u64, pub looks: Vec<Look> }
 
 #[derive(Drop)]
 pub struct Evidence { pub metric: u64, pub period: Period, pub trust: Trust, pub rows: Vec<Row>, pub lists: Vec<Posted> }
