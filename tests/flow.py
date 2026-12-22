@@ -23,8 +23,8 @@ if TESTS not in sys.path:
 
 from flow_audit import Broken, audit
 from flow_journals import Journal, policy, purpose
-from flow_random import DEBTS, book, named
-from flow_twin import Twin, differences
+from flow_random import DEBTS, HARMS, TRADES, book, named
+from flow_twin import AGAIN, UNSAID, Twin, differences
 
 BINARY = None
 FITS = Draft202012Validator(json.loads((ROOT / "schema/flows-v1.schema.json").read_text()))
@@ -77,8 +77,8 @@ def nobody(row):
     return {**row, "at": unsigned(row["at"]), "moves": [{**move, "from": unsigned(move["from"]), "to": unsigned(move["to"])} for move in row["moves"]]}
 
 
-def without(span, what):
-    gone = of(span["gaps"], what=what)
+def without(span, *whats):
+    gone = [gap for gap in span["gaps"] if gap["what"] in whats]
     low, high = (span[side] and str(int(span[side]) - sum(int(gap[side]) for gap in gone)) for side in ("low", "high"))
     return {"low": low, "high": high, "gaps": [gap for gap in span["gaps"] if gap not in gone]}
 
@@ -94,11 +94,14 @@ class Case(unittest.TestCase):
     def files(self, journal, rules):
         return self.write("journal.ndjson", journal.text()), self.write("policy.json", json.dumps(rules))
 
+    def compared(self, journal, rules):
+        twin = Twin(journal.rows, rules).report()
+        self.assertEqual(differences(audit(json.loads(answer(*self.files(journal, rules), "--all", "--apart", "all"))), twin), [])
+        return twin
+
     def flows(self, journal, rules, *options):
-        files = self.files(journal, rules)
-        full = json.loads(answer(*files, "--all", "--apart", "all"))
-        self.assertEqual(differences(audit(full), Twin(journal.rows, rules).report()), [])
-        page = json.loads(answer(*files, *options))
+        self.compared(journal, rules)
+        page = json.loads(answer(*self.files(journal, rules), *options))
         FITS.validate(page)
         return audit(page)
 
@@ -2052,11 +2055,12 @@ class Owners(Case):
             [{"purpose": "order-1", "amount": "25"}, {"purpose": "order-2", "amount": "15"}], {"of": "cost-of-these-purposes", "amount": str(2 * 60 + 40)}))
 
     def test_what_is_lost_in_a_job_or_with_a_ship_belongs_to_who_began_or_bought_it(self):
-        books = Store()
-        books.buy("plates", 24, "plate", 10, 100, "purpose=order-2")
-        books.add("feed", 30, "use", "place=aurora lot=job-1 purpose=order-1", "cr 30 asset:stock item=plate lot=- > asset:wip:goods allocated\nitem:plate 3 held:free lot=- > out:spent")
-        books.add("burst", 40, "lose", "lot=job-1", "cr 30 asset:wip:goods > expense:loss:accident")
-        self.assertEqual([row[1:] for row in self.ends(self.flows(books, policy(ORDERS)), "order-1", "order-2")], [(-30, -30), (0, 0)])
+        for at in ("place=aurora lot=job-1", "lot=job-1"):
+            books = Store()
+            books.buy("plates", 24, "plate", 10, 100, "purpose=order-2")
+            books.add("feed", 30, "use", "place=aurora lot=job-1 purpose=order-1", "cr 30 asset:stock item=plate lot=- > asset:wip:goods allocated\nitem:plate 3 held:free lot=- > out:spent")
+            books.add("burst", 40, "lose", at, "cr 30 asset:wip:goods > expense:loss:accident")
+            self.assertEqual([row[1:] for row in self.ends(self.flows(books, policy(ORDERS)), "order-1", "order-2")], [(-30, -30), (0, 0)], at)
         books = Store()
         books.add("hull", 24, "buy", "place=aurora party=vega purpose=order-1 lot=ship-1", "cr 500 asset:cash place=treasury lot=- > asset:plant item=hauler\nitem:hauler 1 in:bought > held:service")
         books.add("wear", 30, "wear", "place=aurora lot=ship-1 purpose=order-2", "cr 20 asset:wear item=hauler > expense:wear item=hauler")
@@ -2152,7 +2156,7 @@ class Owners(Case):
         cash, theft = "asset:cash place=treasury", ("theft", "cr 10 asset:cash place=treasury > expense:loss:theft")
         for account, nature in (("support", "support"), ("grant", "grants"), ("recovery", "recoveries")):
             help_ = ("help", f"cr 15 revenue:{account} > {cash}")
-            self.assertEqual(shop(30, help_), ([("pays", 30 + 15 - 40,) * 1 + (30 + 15 - 40,)], [("15", "5", str(30 - 40), [{"nature": nature, "amount": "15"}])]), account)
+            self.assertEqual(shop(30, help_), ([("pays", 30 + 15 - 40, 30 + 15 - 40)], [("15", "5", str(30 - 40), [{"nature": nature, "amount": "15"}])]), account)
             self.assertEqual(shop(45, help_), ([("pays", 45 + 15 - 40, 45 + 15 - 40)], []), account)
         self.assertEqual(shop(45, theft, ("back", f"cr 10 revenue:recovery > {cash}")), ([("pays", 45 - 40, 45 - 40)], []))
         self.assertEqual(shop(38, theft, ("back", f"cr 15 revenue:recovery > {cash}")), ([("pays", 38 - 40 - 10 + 15, 38 - 40 - 10 + 15)], [("5", "3", str(38 - 40), [{"nature": "recoveries", "amount": "5"}])]))
@@ -2196,6 +2200,24 @@ class Owners(Case):
         books = deal(10, 80, 80)
         books.rows[-1]["moves"][-1]["from"] = {"account": "equity:contributed"}
         self.assertEqual(self.friendly(books, bid)[1], [("quiet", 0, 0)])
+
+    def test_what_came_back_uses_no_offer_any_more(self):
+        def again(hour, *quotes):
+            books = Store(1000, ("crate", 10, 80, "aurora"))
+            books.sell("s", 24, "crate", 10, 80, 80, "purpose=shop party=ally")
+            books.back("r", 30, "s", "crate", 5, 40, 40, 40, "purpose=shop party=ally")
+            books.sell("again", hour, "crate", 5, 40, 40, "purpose=shop party=ally")
+            return self.friendly(books, *quotes)[1]
+        first, second = (("crate", "aurora", "bid", 3, 10, hour) for hour in (20, 70))
+        self.assertEqual(again(35, first), [("unknown", 5 * 3 + 5 * 3 - 80, 0)])
+        self.assertEqual(again(80, first), [("unknown", 5 * 3 - 80, 0)])
+        self.assertEqual(again(80, first, second), [("unknown", 5 * 3 + 5 * 3 - 80, 0)])
+
+    def test_an_offer_serves_the_deals_first_that_surely_happened(self):
+        books = Store(1000, ("plate", 30, 120, "aurora"))
+        for name, hour, price, receipt in (("one", 20, 100, "receipt-1"), ("twin", 21, 100, "receipt-1"), ("two", 22, 50, "receipt-2")):
+            books.sell(name, hour, "plate", 10, 40, price, "purpose=shop party=ally", receipt=receipt)
+        self.assertEqual(self.friendly(books, ("plate", "aurora", "bid", 5, 20, 10))[1], [("unknown", (50 - 40) + (50 - 40) - 40, 100 + 100 + 50 - 120)])
 
     def test_what_a_friend_owes_may_never_come(self):
         cash = "asset:cash place=treasury"
@@ -2275,7 +2297,8 @@ class Owners(Case):
         books.sell("x", 1, "plate", 10, 100, 100, "purpose=order-1 party=vega", evidence=False)
         books.back("b", 24, "x", "plate", 10, 100, 100, 10, "purpose=shop party=vega")
         books.sell("sold", 48, "plate", 10, 100, 30, "purpose=shop")
-        self.assertEqual(self.ends(self.flows(books, policy(SHOPS)), "shop"), [("unknown", 30 - 55, 90 + 30 - 100)])
+        for start in (0, 12):
+            self.assertEqual(self.ends(self.flows(books, policy(SHOPS, start=start)), "shop"), [("unknown", 30 - 55, 90 + 30 - 100)], start)
         books = Store()
         books.buy("water", 1, "water", 15, 60, "purpose=shop")
         books.sell("s", 24, "water", 5, 20, 50, "purpose=shop")
@@ -2847,12 +2870,12 @@ class Tampered(Case):
             self.assertIn(words, self.compared(one, page), path)
 
 
-class Random(Case):
-    def test_random_books_agree_with_the_second_calculation(self):
-        for seed in range(140):
-            with self.subTest(seed):
-                self.flows(*book(seed), "--edges", "9", "--origins", "4", "--ends", "3", "--rows", "4", "--findings", "5", "--apart", "6")
+def trust(rules, seed):
+    for row in rules["parties"] if seed % 2 else ():
+        row["kind"] = "independent"
 
+
+class RandomOrders(Case):
     def test_random_loans_and_new_names_keep_their_age(self):
         older = 0
         for seed in range(900, 960):
@@ -2870,27 +2893,46 @@ class Random(Case):
         seen = Counter()
         sums = ("back", "used", "lost", "unexplained", "result", "ownMs", "idleMs", "operator", "unpriced")
         later = lambda row, keys: {key: str(int(value) + HOURS) if key in keys and value is not None else value for key, value in row.items()}
-        for seed in range(2000, 2250):
-            journal, rules = book(seed)
+        for seed in range(2000, 2300):
+            journal, rules = book(seed, only=(None, TRADES)[seed % 2])
             if rules["period"]["fromMs"] == "0":
                 continue
+            trust(rules, seed)
             with self.subTest(seed):
                 journal.rows, rules["places"] = [nobody(later(row, ("effectiveMs", "observedMs", "admittedMs"))) for row in journal.rows], []
                 period = later(rules["period"], rules["period"])
                 short, whole = (json.loads(answer(*self.files(journal, {**rules, "period": {**period, "fromMs": start}}), "--all")) for start in (period["fromMs"], "0"))
                 ever = {row["id"]: row for row in whole["purposes"]}
+                sides = [side["account"] for row in journal.rows if row["effectiveMs"] is None for move in row["moves"] for side in (move["from"], move["to"])]
+                apart = ("late-receipts", *["no-time"] * any(name.startswith(("asset:stock", "asset:wip", "held:")) for name in sides))
                 for row in [row for row in short["purposes"] if row["toDate"]]:
                     other = ever[row["id"]]
                     same = sums if other["whole"] else ("result", "ownMs")
                     self.assertEqual([row["toDate"][key] for key in same], [(other["whole"] or other)[key] for key in same], row["id"])
                     asked = of(row["toDate"]["range"]["gaps"], what="late-receipts")
                     self.assertEqual(asked, of(row["range"]["gaps"], what="late-receipts"), row["id"])
-                    self.assertEqual(without(row["toDate"]["range"], "late-receipts"), other["range"], row["id"])
+                    self.assertEqual(without(row["toDate"]["range"], *apart), without(other["range"], *apart), row["id"])
                     seen["late"] += len(asked)
-                    if row["verdict"] != "quiet" and not asked and row["because"] not in [gap["what"] for gap in row["range"]["gaps"]]:
+                    if row["verdict"] != "quiet" and not {row["because"], *apart} & {gap["what"] for one in (row, other) for gap in one["range"]["gaps"]}:
                         seen[row["verdict"]] += 1
                         self.assertEqual((row["verdict"], row["because"]), (other["verdict"], other["because"]), row["id"])
         self.assertGreater(min(seen[word] for word in ("pays", "costs", "feeds", "unfinished", "unknown", "late")), 3, seen)
+
+    def test_random_losses_and_open_entries_agree_with_the_second_calculation(self):
+        told = Counter()
+        for seed in range(3000, 3130):
+            with self.subTest(seed):
+                journal, rules = book(seed, only=HARMS)
+                trust(rules, seed)
+                told.update(what for (_, _, what), ends in self.compared(journal, rules)["again"].items() if ends != UNSAID)
+        self.assertGreater(min(told[what] for what in AGAIN), 20, told)
+
+
+class Random(Case):
+    def test_random_books_agree_with_the_second_calculation(self):
+        for seed in range(140):
+            with self.subTest(seed):
+                self.flows(*book(seed), "--edges", "9", "--origins", "4", "--ends", "3", "--rows", "4", "--findings", "5", "--apart", "6")
 
     def counts(self, page, at=""):
         if isinstance(page, dict):
@@ -2910,7 +2952,7 @@ class Random(Case):
     def test_the_order_in_which_names_come_up_changes_nothing(self):
         for seed in range(960, 1000):
             with self.subTest(seed):
-                journal, rules = book(seed, only=(None, DEBTS)[seed % 2])
+                journal, rules = book(seed, only=(None, DEBTS, HARMS)[seed % 3])
                 names = [named(journal, 5000, random.Random(turn)) for turn in range(2)]
                 self.assertEqual(len({answer(*self.files(one, rules), "--apart", "8") for one in names}), 1)
 

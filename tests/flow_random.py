@@ -460,6 +460,7 @@ ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "fly", "fly", "gai
 
 DEBTS = ("lend", "lend", "lend", "rename", "purse", "wage")
 HARMS = ("buy", "buy", "buy", "bill", "gain", "carry", "sell", "sell", "sell", "feed", "burn", "make", "scrap", "launch", "retire", "work", "results", "refund", "purse", "spoil", "spoil", "mark", "mark", "regain", "trust", "forgive", "forgive", "lacks", "lacks", "owe", "owe")
+TRADES = ("buy", "sell", "sell", "sell", "burn", "work", "results")
 SAID = ("receipt", "lacks")
 
 
