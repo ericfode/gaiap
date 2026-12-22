@@ -2206,6 +2206,18 @@ flowchart TD
 8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes ([317] (6)). Work both out again, without the entry if at its worst it did not happen, and with it from the start of the period if its time is missing. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
 
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
+flowchart TD
+  I(["One open item,<br/>or all together"]) --> T["The worst and the best<br/>it can turn out to be"]
+  T --> F["What follows from it:<br/>costs, undone deals"]
+  F --> P["Whose loss<br/>it would be"]
+  P --> V["Every verdict again,<br/>at both ends"]
+  V --> S{{"The same answer<br/>at both ends?"}}
+  S -- yes --> A["The answer stands.<br/>The item is printed"]
+  S -- no --> U["The answer is unknown.<br/>The item is material"]
+```
+
 | Open item | At its worst | At its best |
 |---|---|---|
 | Unexplained receipt, or more counted than booked | It must go back | It was a sale |

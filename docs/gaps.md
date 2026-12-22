@@ -503,7 +503,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L31 | What stops when one pilot leaves? | Leader | Beside each pilot stand the purposes that nobody else worked on | [1009] | settled |
 | L32 | The books say something about me that is wrong | Pilot | Members see every entry that names them. What they dispute is printed with both numbers | [1009] | settled, needs a format |
 | L33 | How many hours are in a plate? The shop sells it in an hour, and nobody counts the mine | Leader | Hours and tokens go into what they gave, beside the cost. Behind a sale stand all of them | [607] | settled |
-| L34 | An order lost 40 cr in its first week and wins 30 cr in its second. Did it pay? | Leader | Not by its last week alone. An order or project counts from its first entry on | [607] | settled |
+| L34 | An order lost 40 cr in its first week and wins 30 cr in its second. Did it pay? | Leader | Not by its last week alone. An order or project counts from its beginning on | [607] | settled |
 | L35 | A shelf is sold empty on the last day, or filled on it. What did the place tie up? | Leader | The average over the period, not what lies there at the end | [602] | settled |
 | L36 | We sell to an ally for what strangers paid this morning. Why is the verdict `unknown`? | Leader | It no longer is. What others paid counts like a bid | [403], [607] | settled |
 | L37 | The shop `pays`, but only because a patron gave 15 cr. Who tells me? | Leader | It stands among the leaks as one that looks good | [607], [312] | settled |
