@@ -520,7 +520,7 @@ flowchart LR
 6. Match specific evidence first. Among like items that cannot be told apart, clear the oldest first. A later action cannot explain an earlier movement. The table says which time an explanation gets.
 7. The books never go below zero. If more leaves than the books hold, the shortage was there all along: book it as found, unpriced, at that moment, and go on.
 8. Count money and goods by amount, and ships, facilities and rights one by one, by their number. A count that nobody took is not a difference. Say that the amount was not checked. A count without a record ([201]) checks nothing either: book the difference that it reports, and the amount stays unchecked.
-9. The first count of a place that was yours at the start completes the opening: what was counted, less what came in since, plus what went out. For a pilot who joined later it completes what they brought ([101] (6)). Neither is income. If the sum is below zero, nothing was there and the rest is missing.
+9. The first count of a place that was yours at the start completes the opening: what was counted, less what came in since, plus what went out. For a pilot who joined later it completes what they brought ([101] (6)). Neither is income. If the sum is below zero, nothing was there and the rest is missing. Money completes nothing unless the count is fresh ([206]) at the start or at the joining, or the log shows the balance of that day ([201] (7)). Money that somebody saw only later was found.
 
 | What explains the line | Its time | The line |
 |---|---|---|
@@ -541,6 +541,8 @@ flowchart LR
 > **Example, a lost ship.** The books hold three haulers of 80 cr, 3 × 80 = 240 cr. The game's list names two of them. 240 − 2 × 80 = 80 cr are missing, and stay open until the notice of the loss turns up. Had nobody looked, the report would say that 240 cr were not checked.
 
 > **Example, a first look.** On day 3 somebody reads a store that was yours all along. It holds 40 water, and 10 of them came in on day 2. The opening was 40 − 10 = 30 water, unpriced. Had it held only 4, the opening was zero, and 10 − 4 = 6 are missing.
+
+> **Example, a purse that nobody knew.** On day 3 an officer reads 500 cr in a wallet that the books never named, and says that they were there all along. The log of the game shows 40 cr for the first day. 40 cr complete the opening, and 500 − 40 = 460 cr are an open line.
 
 ### 204 · Corrections
 
@@ -625,6 +627,7 @@ With the write-down first, the sale would cost 4 × (240 − 32) ÷ 20 = 41.60 c
 
 1. Name the epoch and the game version in every report.
 2. Never add amounts of two epochs. The bridge is the only place where they meet.
+3. One epoch has one set of books. They may be split into files, but a report reads all of them: the older entries say where things came from, how old they are and what they cost. Where older books are gone, every report says since when these run.
 
 | Bridge at a reset, cr | |
 |---|---:|
@@ -1213,7 +1216,7 @@ flowchart TD
 
 | Needs | Gives | If missing |
 |---|---|---|
-| Last outside evidence and due date of each open item; refund rights | The list of open items: since when, last evidence, due date, and what each is written down to | No evidence at all: the age runs from the first entry |
+| Last outside evidence and due date of each open item; refund rights | The list of open items: since when, last evidence, due date, and what each is written down to | No evidence at all: the age runs from the first entry. If the books began with the item, print "at least" beside the age |
 
 ## 400 · What a resource is worth
 
@@ -1319,7 +1322,7 @@ flowchart TD
 6. Print the price, its place, the record that shows it, the time and the depth. A price without a record does not count.
 7. If there is no independent price, the answer is unknown, never zero. Use something else only where a rule names it, and print that you did.
 8. Each place has its own price. The table says which places count. The best price comes first, each for as many units as its depth.
-9. When an event is booked ([403.1]), take the newest price seen up to its time. Nothing seen later changes it. For a test, take the one nearest to the deal, or to the end of the period, before or after. Of two equally near, the earlier counts. Neither may be further away than [206] allows.
+9. When an event is booked ([403.1]), take the newest price seen up to its time. Nothing seen later changes it. For a test, take the one nearest to the deal, before or after, and for what is still held for sale the one nearest to the end of the period. A thing for use takes the one nearest to its arrival, and the one at the end only if there was none. Of two equally near, the earlier counts. None may be further away than [206] allows.
 10. What the way to another place costs comes off a bid there, and on top of an ask there. If nobody knows it, print the bid with "at most" and the ask with "at least".
 11. Many bids only hope for a bargain. A bid below half of what independent sellers want for as many units is no price. Take the asks at its place first, and those of other places for the units that are left, as they were known when the bid was seen, up to a day old. If none was known, the bid counts.
 12. What others paid counts like a bid, because most goods are sold near the asks. Each look at a place also takes in the trades of the day before it in which neither side has a tie to the group, each for its units, and never above the lowest independent ask there.
@@ -1721,7 +1724,7 @@ flowchart LR
 4. Without three earlier periods, use the default of the chart ([Annex B](#annex-b--the-standard-chart)) and say so.
 5. The same test holds for good news and bad news. Losses every week are a repeating cost. Support every week is repeating support, and still not a sale. Costs whose lines do not repeat are also added up, for this period and for the three before, and tested together. If they repeat together, none of them is one-time.
 6. Say how much of the revenue the game itself paid, and how much came from players ([105]).
-7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? For the third, take out each sale to such a party with its cost. What such a party sold to the group below the independent price ([403]) costs that price.
+7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? For the third, take out each sale to such a party with its cost. What that cost is above the independent bid ([403]) stays as a loss. What such a party sold to the group below the independent price costs that price.
 8. Every line can be cut by place, pilot, item, party or purpose ([108]). Each cut has the same total and a row for what names none. A mine or a pilot who only passes goods on at cost shows no result: the result stands where the goods were sold or used up.
 9. A cut shows where a result stands, not what caused it. Water that paying guests drank is a cost of the item water, and their payment names no item. Whether work pays is judged by purpose ([607]).
 10. Beside each place print what it ties up on average: all that the group had there, at cost, each amount for as long as it lay there, ÷ the length of the period. The result ÷ that amount shows where a credit earns most.
@@ -1734,6 +1737,8 @@ flowchart LR
 | A raid, a fine, missing goods, and now a write-off | 50, 50, 50 | 50 | 5 | Repeat together: 3 of 3 |
 
 > **Example.** The result is 12 cr. Without a one-time grant of 5 cr it is 12 − 5 = 7 cr. Without the sale to a friend, 20 cr for goods that cost 6 cr, it is 12 − 20 + 6 = −2 cr. The three answers are yes, yes, no. They are the same if there was no such sale, but a friend asked 3 cr for fuel that Vega sells for 17 cr: 12 + 3 − 17 = −2 cr.
+
+> **Example, old stock for a friend.** 10 plates cost 80 cr, and bids would bring 10 cr for them. A friend pays 80 cr. The sale brings 80 − 80 = 0 cr. The third answer takes it out, but the 80 − 10 = 70 cr that the plates had lost stay a loss.
 
 | The week of [607], cut by place | Came back, cr | Used, cr | Result, cr |
 |---|---:|---:|---:|
@@ -1817,7 +1822,7 @@ Aurora earns more. A credit at Borealis earns more.
 | Equipment | Ships and facilities without wear: age, repair bill, losses of their kind. Upkeep that was needed and not delivered | [307], [314] |
 | Tax and penalties | Bridge from book result to taxable result. Fines that nobody collected | [311], [315] |
 | Free help | What friends and allies gave, in its own unit | [312] |
-| Calendar | Corrections since the last report and which of them had been seen before it, events after the close, late entries, lowest cash and stock in the period | [204], [806] |
+| Calendar | Since when the books run. Corrections since the last report and which of them had been seen before it, events after the close, late entries, lowest cash and stock in the period | [204], [207], [806] |
 | Capital | Holders, terms, issues with their price, all that was ever earned and paid out, what falls due, disputes | [901], [902], [903], [904] |
 | Joint work | Authority, commitments, charges, what was delivered and what is missing | [1003], [1005], [1007] |
 | Withheld | How much, and behind how many aliases | [608] |
@@ -2189,9 +2194,9 @@ flowchart TD
 | No count, a stale one or one without a record | 0 units are there | The last count that has a record, and all that came in since, are there |
 | Stock, a ship for sale or a job whose price nobody tested ([306]) | Nobody buys it, so it is worth nothing. The result stays | It is worth its cost |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer, a high one is tested below | It is independent |
-| Thing still held for use above the independent price ([403]) that the group made or won, or that a related or unknown party sold or brought in | It is worth that price. Without one, what a related party sold or anybody brought in is worth nothing. The rest keeps its cost, printed as "price not tested" | It is worth its cost |
+| Thing still held for use above the independent price ([403]). Credits that an independent party took for it are not in doubt | It is worth that price. Without one, the part of its cost that a related party took, at whatever step, is worth nothing, and so is what anybody brought in. The rest keeps its cost, printed as "price not tested". What the group gave above that was a cost of the period in which the thing came in, and of the purpose that it came from ([607] (5)) | It is worth its cost |
 | What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
-| What a related or unknown party paid within the idle limit ([318]) before the end, or after it up to the cutoff for what it owed: all that it paid in, and of a price what is above the independent one ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
+| What came within the idle limit ([318]) before the end, or after it up to the cutoff to pay a claim: all that anybody paid in ([312]), also who joined, and all that a related or unknown party paid or gave up beyond independent prices ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
 | Entry or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |
 | Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged ([607] (8)): by a pilot who then also worked for it, or of goods that came from it | It was for that purpose, if that makes the answer worse | It was for that purpose, if that makes the answer better |
 | Two entries with the same receipt that differ in nothing but id, time or purpose | The later one did not happen | Both happened |
@@ -2224,13 +2229,17 @@ The verdict changes, so 5 cr are material here.
 
 > **Example, back on the eighth day.** A friend buys a hauler that cost 80 cr for 500 cr, and sells it back for 500 cr after the limit of [317] (6). The gain of 500 − 80 = 420 cr is a deal with a friend. Vega asks 90 cr for such a ship. At worst the assets are 500 − 90 = 410 cr lower.
 
-> **Example, a ship from a stranger.** An unknown seller takes 500 cr for a hauler, and Vega offers one for 90 cr. At worst it is worth those 90 cr, and the assets are 500 − 90 = 410 cr lower. Without Vega's offer the hauler keeps its cost, at worst too. A hauler that a friend brings in at 500 cr is worth 90 cr at worst as well, and nothing without the offer.
+> **Example, a ship from a stranger.** An unknown seller takes 500 cr for a hauler, and Vega offers one for 90 cr. At worst it is worth those 90 cr, and the assets and the result of the period are 500 − 90 = 410 cr lower. Without Vega's offer the hauler keeps its cost, at worst too. A hauler that a friend brings in at 500 cr is worth 90 cr at worst as well, and nothing without the offer. The result stays, because the group gave nothing for it.
 
-> **Example, a friend's help.** Lantern makes 10 plates for its own use from ore for 20 cr, and pays a friend 500 cr for help with it. The plates stand at 20 + 500 = 520 cr, and Vega asks 8 cr each. At worst they are worth 10 × 8 = 80 cr, and the assets are 520 − 80 = 440 cr lower.
+> **Example, a friend's help.** Lantern makes 10 plates for its own use from ore for 20 cr, and pays a friend 500 cr for help with it. The plates stand at 20 + 500 = 520 cr, and Vega asks 8 cr each. At worst they are worth 10 × 8 = 80 cr, and the assets and the result are 520 − 80 = 440 cr lower.
+
+> **Example, a swap in between.** A friend sells Lantern 10 crates for 500 cr. Lantern swaps them with Vega for a hauler, so the hauler stands at 500 cr. Others offer such ships for 90 cr. Vega took no credits for it. At worst it is worth 90 cr, and the assets are 500 − 90 = 410 cr lower. So are they if the hauler stands at 500 cr in the opening of the books.
 
 > **Example, sold on the last day.** On day 7 a friend buys a hauler that cost 80 cr for 500 cr and promises to pay. The books show a gain of 500 − 80 = 420 cr and a claim of 500 cr. At worst nobody pays: the gain becomes 420 − 500 = −80 cr, and the assets are 500 cr lower.
 
 > **Example, a dear ship for one night.** Lantern has 100 cr and owes 300 cr. On day 7 a friend pays 500 cr in cash for a hauler that Vega would have bought for 90 cr. The assets are 100 + 500 = 600 cr, and 600 − 300 = +300 cr. At worst 500 − 90 = 410 cr go back, and 300 − 410 = −110 cr. A promise on day 7 that is paid on day 8, before the cutoff, changes nothing in that.
+
+> **Example, a pilot for one night.** Lantern has 100 cr and owes 300 cr. On day 7 `pilot-7` joins with 500 cr, and the assets are 100 + 500 = 600 cr. At worst the pilot leaves after the report and takes the money along. Then 100 − 300 = −200 cr. The same goes for 500 cr that a friend pays as insurance.
 
 > **Example, nobody bids.** Lantern has 100 cr and 10 plates that cost 100 cr, and owes 150 cr. The assets are worth 100 + 100 − 150 = +50 cr more than the debts. Nobody bids for plates. At worst that stays so, 100 − 150 = −50 cr, and the answer is open.
 
@@ -3161,11 +3170,11 @@ A group without earlier books starts the same way. Its first report has no compa
 |---|---|---|---|---|
 | [201] | One identity per event | Also uncertain results, conflicts, expiring logs and lists, summed events | Forward | A log entry from 31 days ago is gone, and with it the proof of a sale |
 | [202] | Effective, observed, admitted time | The exact edges of a period. Entries without time are listed with their cost and do not stop the close | Forward | One undated entry of 3 cr blocks a whole report |
-| [203] | Open lines, gross | Booked at the count, cleared in part, oldest first, never below zero. A time for each kind of explanation. A first count completes the opening. Ships are counted like goods, and a count without a record checks nothing | Forward | 100 cr appear, 62 are explained. 38 stay open with their first date |
+| [203] | Open lines, gross | Booked at the count, cleared in part, oldest first, never below zero. A time for each kind of explanation. A first count completes the opening, for money only if it is fresh. Ships are counted like goods, and a count without a record checks nothing | Forward | 100 cr appear, 62 are explained. 38 stay open with their first date |
 | [204] | Reverse and correct | A table of six cases, when to issue again, and when the whole entry goes back | Forward | A late receipt of 3 cr reads like a new cost of this week |
 | [205] | none | What comes in counts first, a write-down later, a count last | Forward | Sold before or after the purchase in the same tick: 4 × 10 = 40 or 4 × 12 = 48 cr. Both look right |
 | [206] | State the age | One day before or after, or up to three with a reason. Stale evidence decides nothing | Forward | A price from last week makes a stock look sound |
-| [207] | none | Reset, rollback of an event or of one side of it, new version, swap | Forward | An office of 900 cr becomes 600 cr and 40 plates, and somebody books a profit of 600 |
+| [207] | none | Reset, rollback of an event or of one side of it, new version, swap. One set of books for each epoch | Forward | An office of 900 cr becomes 600 cr and 40 plates, and somebody books a profit of 600 |
 
 ### Section 300
 
@@ -3214,7 +3223,7 @@ A group without earlier books starts the same way. Its first report has no compa
 |---|---|---|---|---|
 | [600](#600--what-to-publish) | Six statements | Seven, with numbers | Shown only | "What came of it" has no place |
 | [601] | Position | Own lines for what is away, out of reach, unfinished or unpriced | Shown only | 30 cr with a friend count as ready |
-| [602] | Extraordinary apart | "Repeats" is computed: at least a tenth in two of three earlier periods, line by line and for all other costs together. The result without one-time lines and without friends. Any line cut by place, pilot, item or party. What each place ties up | Forward. Use the chart default until there is history | Ships lost every week are called one-time |
+| [602] | Extraordinary apart | "Repeats" is computed: at least a tenth in two of three earlier periods, line by line and for all other costs together. The result without one-time lines, and without friends but with what old goods had lost. Any line cut by place, pilot, item or party. What each place ties up | Forward. Use the chart default until there is history | Ships lost every week are called one-time |
 | [604] | Net assets | Lines for corrections and unexplained amounts | Shown only | 207 is not 212, and no line says why |
 | [605] | Section 500 | Also exposure, cycles and cash left, what is spare or short, what came of the last plan, and the lowest prices | Shown only | See [507] |
 | [606] | A list of topics | Sixteen lists, each with its rule. An empty one says "none" | Shown only | Nobody can tell an empty list from a forgotten one |
@@ -3224,7 +3233,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
-| [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, and of what friends owe, hold or paid at the last moment | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
+| [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, of what friends owe or hold, and of what came in at the last moment | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
 | [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was settled by the cutoff and what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
 | [902] | Shares are capital, notes are debts | Shares count when paid for. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |

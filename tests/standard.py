@@ -357,6 +357,13 @@ def at_worst(sales, inputs):
     return sum(itertools.starmap(tied, sales)) - sum(itertools.starmap(dear, inputs))
 
 
+def for_use(ask, independent=0, related=0, unknown=0, own=0, brought=0, opening=0):
+    gave = independent + related + unknown + own
+    cost = gave + brought + opening
+    worth = cost - related - brought if ask is None else max(min(cost, ask), independent)
+    return worth, min(cost - worth, gave - independent)
+
+
 def continued(week):
     now = judged(week, week.floors)
     if now[0] == "self-maintaining" and week.growth:
@@ -846,6 +853,14 @@ class Examples(Text):
             self.assertEqual(opening + came - went - missing, counted)
             self.assertTrue(opening >= 0 and missing >= 0 and not (opening and missing))
 
+    def test_203_a_purse_that_nobody_knew(self):
+        read, logged = 500, 40
+        opened = lambda counted, age, log: (counted, 0) if age <= 24 else (min(log or 0, counted), counted - min(log or 0, counted))
+        self.assertEqual([opened(read, age, log) for age, log in ((12, None), (72, logged), (72, None))], [(500, 0), (40, 460), (0, 500)])
+        self.has("203", "Money completes nothing unless the count is fresh ([206]) at the start or at the joining, or the log shows the balance of that day ([201] (7)). Money that somebody saw only later was found.")
+        self.has("203", f"On day 3 an officer reads {read} cr in a wallet that the books never named, and says that they were there all along. The log of the game shows {logged} cr for the first day. "
+                 f"{logged} cr complete the opening, and {read} − {logged} = {read - logged} cr are an open line.")
+
     def test_203_a_count_without_a_record(self):
         def worst(books, counts):
             read = [amount for amount, record in counts if record]
@@ -937,6 +952,12 @@ class Examples(Text):
         office, cash, plates = 900, 600, 40
         self.has("207", f"an office carried at {office} cr for {cash} cr of cash and {plates} plates. The plates cost {office} − {cash} = {office - cash} cr, "
                  f"or {office - cash} ÷ {plates} = {exact((office - cash) * 100 // plates)} cr each.")
+
+    def test_207_one_set_of_books(self):
+        self.has("207", "One epoch has one set of books. They may be split into files, but a report reads all of them: the older entries say where things came from, how old they are and what they cost. "
+                 "Where older books are gone, every report says since when these run.")
+        self.row("606", "Calendar", "Since when the books run. Corrections since the last report and which of them had been seen before it, events after the close, late entries, lowest cash and stock in the period",
+                 "[204], [207], [806]")
 
     def test_301_bundle(self):
         price, trip, meal = 90, 80, 20
@@ -1206,7 +1227,7 @@ class Examples(Text):
                  f"At the close of day {day} the assets are {held} + {given} = {held + given} cr and the debts {owed} + {given} = {owed + given} cr, "
                  f"and {held + given} − {owed + given} = {up(held - owed)} cr. As a contribution it would read {held + given} − {owed} = {up(held + given - owed)} cr.",
                  "What goes back to its giver within the idle limit ([318]) was a loan from the start.")
-        self.row("805", "What a related or unknown party paid within the idle limit ([318]) before the end, or after it up to the cutoff for what it owed: all that it paid in, and of a price what is above the independent one ([403])",
+        self.row("805", "What came within the idle limit ([318]) before the end, or after it up to the cutoff to pay a claim: all that anybody paid in ([312]), also who joined, and all that a related or unknown party paid or gave up beyond independent prices ([403])",
                  "It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out", "It stays")
 
     def test_312_a_gift_of_old_plates(self):
@@ -1939,6 +1960,14 @@ class Examples(Text):
         self.assertEqual(at_worst([("independent", result + asked, None)], [("related", asked, fair)]), left[2])
         self.has("602", f"They are the same if there was no such sale, but a friend asked {asked} cr for fuel that Vega sells for {fair} cr: {result} + {asked} − {fair} = {up(left[2])} cr.")
 
+    def test_602_old_stock_for_a_friend(self):
+        cost, bids, price = 80, 10, 80
+        without = lambda paid, bid: min(0, bid - cost)
+        self.assertEqual([without(price, bids), without(price, 200)], [bids - cost, 0])
+        self.has("602", "For the third, take out each sale to such a party with its cost. What that cost is above the independent bid ([403]) stays as a loss.")
+        self.has("602", f"10 plates cost {cost} cr, and bids would bring {bids} cr for them. A friend pays {price} cr. The sale brings {price} − {cost} = {price - cost} cr. "
+                 f"The third answer takes it out, but the {cost} − {bids} = {cost - bids} cr that the plates had lost stay a loss.")
+
     def test_602_a_cut_by_place_has_the_total_of_the_purposes(self):
         water, run, watch, loose, sales, bonus = 42, 35, 20, 11, 60, 5
         self.row("602", "Aurora", sales, f"{water} + {loose} = {water + loose}", f"{sales} − {water + loose} = {sales - water - loose}")
@@ -2290,29 +2319,54 @@ class Examples(Text):
 
     def test_805_back_on_the_eighth_day(self):
         cost, sold, back, ask = 80, 500, 500, 90
-        self.row("805", "Thing still held for use above the independent price ([403]) that the group made or won, or that a related or unknown party sold or brought in",
-                 "It is worth that price. Without one, what a related party sold or anybody brought in is worth nothing. The rest keeps its cost, printed as \"price not tested\"", "It is worth its cost")
+        self.assertEqual(for_use(ask, related=back)[0], ask)
         self.has("805", f"A friend buys a hauler that cost {cost} cr for {sold} cr, and sells it back for {back} cr after the limit of [317] (6). The gain of {sold} − {cost} = {sold - cost} cr is a deal with a friend. "
                  f"Vega asks {ask} cr for such a ship. At worst the assets are {back} − {ask} = {back - ask} cr lower.")
 
-    def test_805_a_ship_from_a_stranger(self):
-        def worst(paid, ask, party, sold=True):
-            if party == "independent":
-                return paid
-            return min(paid, ask) if ask else paid * (sold and party == "unknown")
+    def test_805_things_for_use(self):
+        self.row("805", "Thing still held for use above the independent price ([403]). Credits that an independent party took for it are not in doubt",
+                 "It is worth that price. Without one, the part of its cost that a related party took, at whatever step, is worth nothing, and so is what anybody brought in. The rest keeps its cost, printed as \"price not tested\". "
+                 "What the group gave above that was a cost of the period in which the thing came in, and of the purpose that it came from ([607] (5))", "It is worth its cost")
+        dear, ask = 500, 90
+        by_source = {source: [for_use(price, **{source: dear}) for price in (ask, None)] for source in ("independent", "unknown", "related", "own", "brought", "opening")}
+        self.assertEqual(by_source, {"independent": [(500, 0), (500, 0)], "unknown": [(90, 410), (500, 0)], "related": [(90, 410), (0, 500)], "own": [(90, 410), (500, 0)],
+                                     "brought": [(90, 0), (0, 0)], "opening": [(90, 0), (500, 0)]})
+        self.assertEqual([for_use(price, independent=80, related=400) for price in (80, 60, 700, None)], [(80, 400), (80, 400), (480, 0), (80, 400)])
+        draw = random.Random(805)
+        for _ in range(2000):
+            paid = {source: draw.choice([0, draw.randint(1, 999)]) for source in by_source}
+            price = draw.choice([None, draw.randint(1, 2999)])
+            worth, lost = for_use(price, **paid)
+            self.assertTrue(paid["independent"] <= worth <= sum(paid.values()))
+            self.assertTrue(0 <= lost <= sum(paid.values()) - worth)
 
+    def test_805_a_ship_from_a_stranger(self):
         paid, ask = 500, 90
-        self.assertEqual([[worst(paid, price, party) for price in (ask, None)] for party in ("independent", "unknown", "related")], [[500, 500], [90, 500], [90, 0]])
-        self.assertEqual([[worst(paid, price, party, sold=False) for price in (ask, None)] for party in ("unknown", "related")], [[90, 0], [90, 0]])
-        self.has("805", f"An unknown seller takes {paid} cr for a hauler, and Vega offers one for {ask} cr. At worst it is worth those {ask} cr, and the assets are {paid} − {ask} = {paid - ask} cr lower. "
-                 f"Without Vega's offer the hauler keeps its cost, at worst too. A hauler that a friend brings in at {paid} cr is worth {ask} cr at worst as well, and nothing without the offer.")
+        worth, lost = for_use(ask, unknown=paid)
+        self.assertEqual(for_use(None, unknown=paid), (paid, 0))
+        self.assertEqual([for_use(price, brought=paid) for price in (ask, None)], [(ask, 0), (0, 0)])
+        self.has("805", f"An unknown seller takes {paid} cr for a hauler, and Vega offers one for {ask} cr. At worst it is worth those {worth} cr, and the assets and the result of the period are {paid} − {ask} = {lost} cr lower. "
+                 f"Without Vega's offer the hauler keeps its cost, at worst too. A hauler that a friend brings in at {paid} cr is worth {ask} cr at worst as well, and nothing without the offer. "
+                 "The result stays, because the group gave nothing for it.")
 
     def test_805_a_friends_help(self):
         ore, help_, plates, ask = 20, 500, 10, 8
-        cost, worth = ore + help_, plates * ask
-        self.assertLess(worth, cost)
+        cost = ore + help_
+        worth, lost = for_use(plates * ask, own=ore, related=help_)
+        self.assertEqual(worth, plates * ask)
         self.has("805", f"Lantern makes {plates} plates for its own use from ore for {ore} cr, and pays a friend {help_} cr for help with it. The plates stand at {ore} + {help_} = {cost} cr, and Vega asks {ask} cr each. "
-                 f"At worst they are worth {plates} × {ask} = {worth} cr, and the assets are {cost} − {worth} = {cost - worth} cr lower.")
+                 f"At worst they are worth {plates} × {ask} = {worth} cr, and the assets and the result are {cost} − {worth} = {lost} cr lower.")
+
+    def test_805_a_swap_in_between(self):
+        crates, dear, ask = 10, 500, 90
+        self.assertEqual([for_use(ask, **{source: dear})[0] for source in ("own", "opening")], [ask, ask])
+        self.has("805", f"A friend sells Lantern {crates} crates for {dear} cr. Lantern swaps them with Vega for a hauler, so the hauler stands at {dear} cr. Others offer such ships for {ask} cr. "
+                 f"Vega took no credits for it. At worst it is worth {ask} cr, and the assets are {dear} − {ask} = {dear - ask} cr lower. So are they if the hauler stands at {dear} cr in the opening of the books.")
+
+    def test_805_a_pilot_for_one_night(self):
+        held, owed, brought = 100, 300, 500
+        self.has("805", f"Lantern has {held} cr and owes {owed} cr. On day 7 `pilot-7` joins with {brought} cr, and the assets are {held} + {brought} = {held + brought} cr. "
+                 f"At worst the pilot leaves after the report and takes the money along. Then {held} − {owed} = {up(held - owed)} cr. The same goes for {brought} cr that a friend pays as insurance.".replace("`", ""))
 
     def test_805_an_opening_that_nobody_can_show(self):
         cash, ship, loan = 100, 500, 300
@@ -2549,7 +2603,9 @@ class Examples(Text):
         self.has("306", "The plates would bring 90 − 4.50 − 9.50 = 76 cr, so 80 − 76 = 4 cr are written off.", 'they bring "at most" 90 − 4.50 = 85.50 cr, and nothing is written off.')
 
     def test_403_the_nearest_price(self):
-        self.has("403", "take the newest price seen up to its time. Nothing seen later changes it.", "before or after. Of two equally near, the earlier counts.")
+        self.has("403", "take the newest price seen up to its time. Nothing seen later changes it.", "Of two equally near, the earlier counts. None may be further away than [206] allows.",
+                 "For a test, take the one nearest to the deal, before or after, and for what is still held for sale the one nearest to the end of the period. "
+                 "A thing for use takes the one nearest to its arrival, and the one at the end only if there was none.")
         booked = lambda seen, at: max((time for time in seen if at - 24 <= time <= at), default=None)
         tested = lambda seen, at: min((time for time in seen if abs(time - at) <= 24), key=lambda time: (abs(time - at), time), default=None)
         pick = random.Random(403)
@@ -2559,6 +2615,8 @@ class Examples(Text):
             self.assertEqual(booked(seen, at), booked(later, at))
             self.assertEqual(tested(seen, at), tested(sorted(seen), at))
         self.assertEqual([tested([90, 110], at), tested([90, 109], at), tested([75, 125], at)], [90, 109, None])
+        in_use = lambda seen, came, end: next((time for time in (tested(seen, came), tested(seen, end)) if time is not None), None)
+        self.assertEqual([in_use(seen, 24, 168) for seen in ([30, 160], [160], [80], [30])], [30, 160, None, 30])
 
     def test_403_two_places(self):
         units, paid, here, far = 10, 10, 6, 2

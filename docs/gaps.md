@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 432 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 25 |
+| settled | The text decides, and nothing else is missing | 430 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 36 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 70 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 8 |
@@ -359,6 +359,13 @@ Every command of the public API description of 21 December 2026 was held against
 | T38 | The policy cannot call a friend `independent` any more, so it calls the friend a station of the game | Lender | Every kind that counts as an outsider needs a record that shows it | [101] | settled, needs a format |
 | T39 | 500 cr are counted in the treasury, carried away and counted again in a wallet | Lender | The books have nothing in that wallet. Only a record of an independent party explains the difference. Without one the money goes back at worst | [203], [201], [805] | settled |
 | T40 | A friend gets 500 cr for help with a job. The plates for own use then stand at 52 cr each, and others ask 8 | Lender | What the group made is tested against the independent price too | [805], [403] | settled, needs code |
+| T41 | An officer pays a friend 500 cr for a ship that others offer for 90. The report says that the week earned 20 cr, and nothing about this answer is in doubt | Buyer of shares, members | At worst what a thing cost above the independent price was a cost of the period in which it came in | [805] | settled, needs code |
+| T42 | A friend sells 10 crates for 500 cr. The group swaps them with Vega for a hauler, and the hauler comes from somebody without a tie | Lender | Only credits that an independent party took for the thing itself are beyond doubt | [805], [403] | settled, needs code |
+| T43 | A friend with 500 cr joins on the last day and leaves with them after the report. An owner pays in as much and takes it out again | Lender | At worst all that anybody paid in so late goes back | [805], [312] | settled, needs code |
+| T44 | Old plates that cost 80 cr and would bring 10 are sold to a friend for 80. No answer shows the loss | Buyer of shares | The answer without friends takes the deal out and keeps what the plates had lost | [602], [403] | settled, needs code |
+| T45 | New books every week. The dear ship, the old claim and the losing order of last week have no past any more | Lender, leader | One epoch has one set of books. Where older ones are gone, the report says since when these run. A dear thing in an opening is tested | [207], [606], [805] | settled, needs code |
+| T46 | A friend's loan lies in a wallet that the books never named. On day 3 somebody counts it, and it stands in the opening | Lender | Money completes an opening only with a count that is fresh at the start, or with the log of the game. Else it was found | [203], [805] | settled, needs code |
+| T47 | On the last day a friend pays 500 cr as insurance for nothing. That is neither a gift nor a price, so nobody asks | Lender | All that a friend pays or gives up beyond independent prices is tested, whatever it is called | [805], [309] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -438,6 +445,8 @@ Every command of the public API description of 21 December 2026 was held against
 | P72 | A claim past its limit is paid two days after the end. Is it in doubt? | Implementer, lender | What was paid, came back or was finished by the cutoff is open no more. It stays on the list of the end | [806], [318], [805] | settled |
 | P73 | A deal with a friend has no record either. Which row of the table counts? | Implementer | The worst and the best of all rows that fit. An entry happened or did not, as a whole | [805] | settled |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
+| P75 | The journal grows for ever. May I begin a new one? | Implementer | A new file, yes. A report still reads the older ones | [207] | settled |
+| P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
 
 ## The leader asks, the report was silent
 
@@ -509,7 +518,7 @@ Every command of the public API description of 21 December 2026 was held against
 |---|---|---|---|---|---|
 | O01 | Do two pilots have the same operator? | Lender | Only their operator knows. One operator may own hundreds. A report can be asked, not proven | [1109] | open |
 | O02 | Is everything written down? | Lender | Sums, counts and partners make holes harder, never impossible | [1109] | open |
-| O03 | Private payments and debts | Lender | No public file shows them | [1109] | open |
+| O03 | Private payments, debts and promises to take something back | Lender | No public file shows them | [1109] | open |
 | O04 | How does a real reset look? | Everybody | None has been announced. The rule for it was never used | [207] | open |
 | O05 | Do the public counters count what their names say? | Verifier | Each verdict names the premise. The counter of exchange sales rose by exactly the posted fills in 58 of 65 cases. For most others there is only the word of the makers | [1104] | open |
 | O06 | Are 7 days, one day and 1 % the right limits? | Everybody | They are judgment. Real books should tune them | [318], [206], [805] | open |
@@ -543,7 +552,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D02 | An entry without a time, `flow` | Listed and left out of the totals | The same, since 1209302 | [202] | settled |
 | D03 | A failing sum, `close` | Do not issue the report | The same, since c1294c1 | [801] | settled |
 | D04 | A round trip nobody named, `book` | No sale. The difference in price is another cost | The same, since d572885. A purchase from a named party first takes back what was sold to it, the oldest sale first | [317] | settled |
-| D05 | The result without friends, `close` | Three answers | All three, since 87d3d5a | [602] | settled |
+| D05 | The result without friends, `close` | Three answers. The third keeps what goods had lost before a friend bought them | Three answers, since 87d3d5a. The third leaves that loss out with the deal | [602], [403] | settled, needs code |
 | D06 | A hole between two periods, or another length, `close` | A change of a choice, shown | The same, since c1294c1 | [806], [803] | settled |
 | D07 | A running order without a goal, `flow` | `unknown` | The same, since d3f7932 | [607] | settled |
 | D08 | What a purpose holds, `flow` | The cost of everything in its open lots | The same, since 1209302. Goods set aside for a purpose count too | [607] | settled |
@@ -554,7 +563,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D13 | The lists of the notes, `close` | Sixteen | All sixteen, since 58804d1. Each also names what the books do not keep | [606] | settled |
 | D14 | `gaiap-policy/1` | The game version, who controls the group, age and idle limits, members and ties with dates and who is left out, the record that shows a party to be independent or run by the game, what is private and since when, since when an item is for use, normal runs, who posted a quote, which record shows it, how many units its pairs traded, when aim and goals were set, the end date of an order and what it still costs to finish it, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, how many pilots may withdraw what, the rules it departs from and why, the whole that a part belongs to, who checked what, a baseline with eleven inputs, the plan and the limits of stores and tanks, and what a way costs among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [507], [1001] | settled, needs a format |
 | D15 | `replacement` in `gaiap-statement/1` | A row for each operation and one for the group. Surplus with and without support, lowest cash and what it lacks to the floor, exposure, cycles left, what is spare or short, the two lowest prices, what came of the last plan, for how many periods the cash lasts | One surplus | [404], [500], [504], [507], [508] | settled, needs a format |
-| D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, when the books were read, the bridge to a public counter, all that was ever earned and paid out, each issue with its price, all debts that a pledged thing secures, what a member disputes, the purposes that hang on one pilot, what outsiders hold of the net assets | No place for them. `close` prints some of them already | [310], [606], [608], [801], [806], [902], [1009], [1101] | settled, needs a format |
+| D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, since when the books run and when they were read, the bridge to a public counter, all that was ever earned and paid out, each issue with its price, all debts that a pledged thing secures, what a member disputes, the purposes that hang on one pilot, what outsiders hold of the net assets | No place for them. `close` prints some of them already | [310], [606], [608], [801], [806], [902], [1009], [1101] | settled, needs a format |
 | D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | The same, since afb9d71 | [607] | settled |
 | D18 | `gaiap-verdict/1` | Four verdicts, and the words `unavailable` and `conflict` where there is none. Coverage has six parts and shows what was left out, prices too | `unavailable` is a fifth verdict, `conflict` is missing, coverage has five parts | [1102], [1106] | settled, needs a format |
 | D19 | Examples in `docs/formats.md` | One story | Two: closing cash 15,800 and 15,200, sales 6,000 and collections 5,200 | [601], [607] | settled, needs a format |
@@ -614,7 +623,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D73 | Costs that never fall on the same line twice, `close` | Tested together too | The same, since 8226ed2, with the lines that were added up | [602] | settled |
 | D74 | A thing that a friend sold above the independent price, `close` | At worst worth that price. It can turn "are the assets worth at least the debts" | The same, since fa8b990 | [805], [601] | settled |
 | D75 | What a related or unknown party owes the group or holds for it, `close` | At worst it never comes, and a sale of this period that it comes from brought nothing | The same, since 82c0324 | [805], [601] | settled |
-| D76 | What a friend paid in shortly before the end, `close` | At worst it was a loan and goes back | The same, since 82c0324 | [805], [312] | settled |
+| D76 | What was paid in shortly before the end, `close` | At worst it goes back, whoever paid it and whatever it is called | So for what a friend or an unknown party paid in or gave up, since 82c0324. Not yet for what an owner, a member or a new pilot paid in, nor for a recovery that a friend paid | [805], [312] | settled, needs code |
 | D77 | What a friend paid in and got back within the idle limit, `book` | A loan from the start, so a debt at a close in between | The same, since e5c53e3 | [312], [318] | settled |
 | D78 | Goods that are set aside for an order, a contract or a job, `book` | They stay in the pool of their place | The same, since e5c53e3. `close` since a9bb84a and `flow` since a60cd25 read both forms | [303], [302] | settled |
 | D79 | What a friend paid above the independent price shortly before the end, `close` | At worst it goes back. The result stays | The same, since 82c0324 | [805], [403] | settled |
@@ -635,8 +644,8 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D94 | A loss, a write-down, missing goods or a claim given up, without a purpose or under another one, `book`, `flow` and `close` | It belongs to the purpose that bought, made or began the thing. Missing goods are its loss at worst. If the entry names another purpose, the first one is tested with it | It stands under no purpose, or under the one that it names. An order that nobody ever paid `pays`, and so does one whose goods were written down | [607], [805] | settled, needs code |
 | D95 | An entry without a purpose, by a pilot who also worked for one or of goods that came from it, `flow` and `close` | It can open the verdict of that purpose | It is only in the list of leaks | [805], [607] | settled, needs code |
 | D96 | A purpose that pays only with support, grants or payments for what it never lost, `flow` | It stands among the leaks | It `pays`, and only the table of what came back shows why | [607] | settled, needs code |
-| D97 | A thing for use above the independent price that the group made, or that a friend or an unknown party sold or brought in, `close` | At worst worth that price. Without one, what a friend sold or anybody brought in is worth nothing, and the report lists the rest as not tested | For goods and ships that were sold the doubt is there, since fa8b990 and aa780e7. Not yet for a right, for what was brought in or made, and in the list | [805], [403] | settled, needs code |
-| D98 | An opening without a record, `close` | At worst every debt was there, and of the assets only the money that was counted since | The same, since aa780e7. Before, the entry went as a whole: 100 cr, a ship of 500 cr and a loan of 300 cr left 0 at worst, and not −200 cr | [805] | settled |
+| D97 | A thing for use above the independent price, `close` | At worst worth that price, except for credits that an independent party took for it. Without a price, what a friend took or anybody brought in is worth nothing, and a list names the rest. What the group gave above that was a cost of the period in which it came in. The price nearest to the arrival counts, or the one at the end | The assets have the doubt for goods and ships that were bought, since fa8b990 and aa780e7, if there was a price on that day. Not yet for a right, nor for what was brought in, made, swapped, fetched by a friend or there at the opening. The result has no doubt, and no list names the rest | [805], [403] | settled, needs code |
+| D98 | An opening that nobody can show, `close` | Without a record every debt was there at worst, and of the assets only the money that was counted since. Money that somebody saw only days after the start was found | The first, since aa780e7. Not yet the second: money in an opening of day 3, or in one that was first seen on day 3, raises no doubt | [203], [805] | settled, needs code |
 | D99 | Ships and facilities that nobody counted, `close` | Not checked, like goods. A count names them by `item` and `lot` | The same, since aa780e7. Before, nothing was said about a ship that nobody counted | [203], [805] | settled |
 
 [101]: ../STANDARD.md#101--boundary
