@@ -296,7 +296,7 @@ def office(world):
     world.tell("tax", "9 11:00", "spend", {"by": [line("tax", 45 * CR, lot="tax-2026", dueMs=str(moment("15 12:00")))], "into": [line("tax")]}, f"{at} party=empire")
     world.tell("tax-paid", "10 11:00", "pay", {"from": [cash(45 * CR)], "to": [line("tax", lot="tax-2026")]}, "party=empire actor=pilot-1", {"treasury": -45 * CR})
     pilots = [f"pilot-{number}" for number in range(1, 7)]
-    world.tell("share", "9 20:00", "spend", {"by": [line("declared", 20 * CR, party=pilot, lot="share-december") for pilot in pilots], "into": [line("distributed")]}, "actor=pilot-1")
+    world.tell("share", "9 20:00", "spend", {"by": [line("declared", 20 * CR, party=pilot, lot="share-december") for pilot in pilots], "into": [line("distributed", 20 * CR, party=pilot) for pilot in pilots]}, "actor=pilot-1")
     world.tell("share-paid", "10 12:00", "pay", {"from": [cash(120 * CR)], "to": [line("declared", 20 * CR, party=pilot, lot="share-december") for pilot in pilots]}, "actor=pilot-1", {"treasury": -120 * CR})
     world.tell("interest", "10 21:00", "spend", {"by": [line("interest", 15 * CR, lot="loan-1", dueMs=str(moment("31 12:00")))], "into": [line("interest")]}, f"{at} party=bank")
     world.tell("toll", "9 16:00", "spend", {"by": [cash(4 * CR, "borealis-till")], "into": [line("fee:toll")]}, "place=borealis party=empire actor=pilot-4", {"borealis-till": -4 * CR})

@@ -7,7 +7,7 @@ use crate::event::Event;
 use crate::issue::Issue;
 use crate::order::{Moment, Queue, turn};
 use crate::words::KINDS;
-use crate::{facts, making, money, plant, trade};
+use crate::{facts, folk, making, money, plant, trade};
 
 pub struct Chain {
     pub event: usize,
@@ -218,6 +218,7 @@ impl<'a> Fold<'a> {
 
 fn act(b: &mut Books, e: &Event) -> R<()> {
     if e.deed.doubt { return facts::doubt(b, e.root); }
+    if !e.told { folk::fair(b, e)?; }
     match KINDS[e.kind].name {
         "open" => trade::open(b, e)?,
         "begin" => making::begin(b, e)?,

@@ -8,7 +8,6 @@ use crate::words::{Table, account};
 pub struct Scope {
     pub purposes: BTreeSet<Sym>,
     pub places: BTreeSet<Sym>,
-    pub inside: BTreeSet<Sym>,
 }
 
 pub struct Desk<'a> {
@@ -78,6 +77,7 @@ pub struct Line {
     pub own: Dims,
     pub due: Option<u64>,
     pub of: Sym,
+    pub onward: Option<Hold>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -92,12 +92,9 @@ pub struct Raw {
 
 impl Scope {
     pub fn new(j: &mut Journal, policy: &Policy) -> Scope {
-        let mut scope = Scope { purposes: BTreeSet::new(), places: BTreeSet::new(), inside: BTreeSet::new() };
+        let mut scope = Scope { purposes: BTreeSet::new(), places: BTreeSet::new() };
         for p in &policy.purposes { scope.purposes.insert(j.names.intern(&p.id)); }
         for p in &policy.places { scope.places.insert(j.names.intern(&p.id)); }
-        for p in &policy.parties {
-            if policy.inside(&p.id) { scope.inside.insert(j.names.intern(&p.id)); }
-        }
         scope
     }
 }
@@ -220,17 +217,19 @@ impl Desk<'_> {
         require(due.is_none() || table == Table::Money, "Only a claim or a debt falls due")?;
         require(price == Price::Silent || row.get("weight").is_none(), BOTH)?;
         require(row.get("of").is_none() || table == Table::Money, "Only a gap names another event")?;
-        Ok(Line { sort, account, word, to, price, weight: amount(row, "weight")?, own, due, of: self.sym(row, "of")? })
+        Ok(Line { sort, account, word, to, price, weight: amount(row, "weight")?, own, due, of: self.sym(row, "of")?, onward: None })
     }
 
-    pub fn cash(&mut self, row: &J, open: bool) -> R<Line> {
-        row.only(&["place", "lot", "amount"])?;
+    pub fn cash(&mut self, row: &J, kind: &str) -> R<Line> {
+        only(row, &["place", "lot", "amount"], if kind == "move" { &["to"] } else { &[] })?;
         let own = self.dims(row)?;
         let price = Price::read(row, "amount")?;
+        let open = ["close", "count"].contains(&kind);
         require(open || matches!(price, Price::Is(v) if v > 0), "Cash needs a known positive amount")?;
         let word = self.j.names.intern("cash");
         let account = self.j.names.intern("asset:cash");
-        Ok(Line { sort: Sort::Account, account, word, to: NONE, price, weight: None, own, due: None, of: NONE })
+        let onward = match row.get("to") { None => None, Some(v) => Some(self.hold(v)?) };
+        Ok(Line { sort: Sort::Account, account, word, to: NONE, price, weight: None, own, due: None, of: NONE, onward })
     }
 
     pub fn measure(&mut self, row: &J, unit: &str, from: &str, to: &str) -> R<Raw> {

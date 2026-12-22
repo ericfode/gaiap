@@ -136,6 +136,12 @@ case("207", "207-swap-with-a-gift", "The same swap of an office carried at 500 c
      start(plant=[asset("office-1", 500_00, item="office", **AURORA)]),
      ("buy", {"goods": [good("plate", 40)], "give": [asset("office-1")], "back": [cash(600_00)], "by": [line("grant")]}, AURORA))
 
+case("207", "207-half-a-purchase", "Lantern has 100 cr and buys 10 ore for 40 cr. After a restart the 100 cr are back, and the ore is still there", "The ore cost 40 cr. 100 − 60 = 40 cr are a one-time grant",
+     {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=quarry item=ore": 40_00, "cr revenue:grant": -40_00},
+     start(), ("buy", {"goods": [good("ore", 10, 40_00)], "by": [cash()]}, QUARRY),
+     ("collect", {"from": [line("grant")], "to": [cash(40_00)]}),
+     ("count", {"cash": [till(100_00)]}))
+
 case("301", "301-bundle", "A trip and a meal are sold together for 90 cr. Alone they cost 80 and 20. The meal is served", "Revenue 18, unearned 72",
      {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 190_00, "cr liability:unearned lot=ticket-1 party=guests": -72_00,
       "cr revenue:service:meal lot=ticket-1 party=guests": -18_00},
@@ -309,6 +315,14 @@ case("310", "310-loan", "Lantern lends Vega 100 cr for 10 days at 10 cr of inter
      start(), ("pay", {"from": [cash()], "to": [line("lent", 100_00, lot="note-1", dueMs="864010000")]}, {"party": "vega"}),
      ("earn", {"services": [line("interest")], "by": [line("receivable", 4_00, lot="note-1")]}, {"party": "vega"}, {"t": 345_610_000}))
 
+case("310", "310-pledged-twice", "A ship carried at 80 cr secures a loan of 60 cr and another one of 50 cr", "It stands beside both. 60 + 50 − 80 = 30 cr are not covered",
+     {"cr equity:opening": -180_00, "cr asset:cash place=treasury": 210_00, "cr asset:plant place=aurora item=hauler lot=ship-1": 80_00,
+      "cr liability:borrowed lot=loan-1 party=bank": -60_00, "cr liability:borrowed lot=loan-2 party=vega": -50_00,
+      "count memo:exposed:pledge:loan-1 lot=ship-1 party=bank": 1, "count memo:exposed:pledge:loan-2 lot=ship-1 party=vega": 1, "count memo:contra lot=ship-1": -2},
+     start(plant=[asset("ship-1", 80_00, item="hauler", **AURORA)]),
+     ("collect", {"from": [line("borrowed", lot="loan-1")], "to": [cash(60_00)]}, {"party": "bank"}), ("amend", {"pledged": ["ship-1"]}, {"lot": "loan-1"}),
+     ("collect", {"from": [line("borrowed", lot="loan-2")], "to": [cash(50_00)]}, {"party": "vega"}), ("amend", {"pledged": ["ship-1"]}, {"lot": "loan-2"}))
+
 case("310", "310-freight-insured", "Vega posts a package at Aurora, covered for 200 cr. Kestrel loses it, and later pays its debt", "25 + 6 − 200 = −169, then 200 + 100 = 300 come back",
      {"cr equity:opening": -500_00, "cr asset:cash place=treasury": 631_00, "cr revenue:service:freight place=aurora purpose=trade party=vega": -25_00,
       "cr revenue:service:premium place=aurora purpose=trade party=vega": -6_00, "cr expense:credit place=aurora purpose=trade party=vega": 200_00,
@@ -378,6 +392,16 @@ case("317", "317-round-trip", "10 units that cost 100 cr are sold to Vega for 20
      start(300_00, goods=[good("water", 10, 100_00, **AURORA)]),
      ("sell", {"goods": [good("water", 10, 200_00)], "by": [cash()]}, {**AURORA, "party": "vega"}),
      ("buy", {"goods": [good("water", 10, 210_00)], "by": [cash()]}, {**AURORA, "party": "vega"}))
+
+case("317", "317-own-order", "`pilot-1` fills an own sell order: 2 water that cost 20 cr for 30 cr, with a fee of 0.30 cr", "Nothing is earned and the water still costs 20 cr. The price stays with the transfer, and only the fee is a cost",
+     {"cr equity:opening": -250_00, "cr asset:cash place=treasury": 129_70, "cr asset:cash place=wallet:pilot-1": 20_00, "cr asset:stock place=aurora item=water": 80_00,
+      "cr asset:stock place=hold:pilot-1 item=water": 20_00, "cr expense:fee place=aurora purpose=trade": 30},
+     ("open", {"balances": [cash(100_00), cash(50_00, "wallet:pilot-1")], "goods": [good("water", 10, 100_00, **AURORA)]}, {}, {"t": 0}),
+     ("begin", {"as": "ask", "goods": [good("water", 2)], "from": AURORA}, {**AURORA, "lot": "ask-1", "purpose": "trade"}),
+     ("move", {"goods": [good("water", 2)], "from": {"lot": "ask-1"}, "to": {"place": "hold:pilot-1"}, "cash": [{**till(30_00, "wallet:pilot-1"), "to": {"place": "treasury"}}]},
+      {"lot": "ask-1", "actor": "pilot-1"}),
+     ("spend", {"by": [cash(30)], "into": [line("fee")]}, {**AURORA, "purpose": "trade"}),
+     ("close", {}, {"lot": "ask-1"}))
 
 case("317", "317-sold-for-ten-days", "10 plates that cost 80 cr go to a friend for 100 cr. Ten days later they come back for 101 cr, as agreed", "Not sold. Stock stays 80, the 100 are a loan, 101 − 100 = 1 is interest",
      {"cr equity:opening": -180_00, "cr asset:cash place=treasury": 99_00, "cr asset:stock place=aurora item=plate": 80_00, "cr expense:interest party=pilot-5": 1_00},
@@ -450,3 +474,9 @@ case("804", "804-open-receipt", "Of 52 cr that came in, 5 cr have no explanation
       "cr equity:unidentified place=treasury": -5_00},
      start(), ("earn", {"services": [line("guest")], "by": [cash(47_00)]}, {**AURORA, "purpose": "guest-water", "party": "guests"}),
      ("count", {"cash": [till(152_00)]}))
+
+case("1001", "1001-another-purpose", "A haul burned fuel for 9 cr. Afterwards the leader gives 3 cr of it to the guests", "Haul 9 − 3 = 6, guests 3. The entry names the decision, and the first one stays as it was",
+     {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 91_00, "cr expense:fuel purpose=haul": 6_00, "cr expense:fuel purpose=guest-water": 3_00},
+     start(), ("spend", {"by": [cash(9_00)], "into": [line("fuel")]}, {"purpose": "haul"}),
+     ("post", {"moves": [{"unit": "cr", "amount": str(3_00), "from": {"account": "expense:fuel", "purpose": "haul"}, "to": {"account": "expense:fuel", "purpose": "guest-water"}}],
+               "note": "The water would have run out"}))

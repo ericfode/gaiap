@@ -1,15 +1,16 @@
 use std::collections::BTreeMap;
+use ledger::chart::Element;
 use ledger::model::{Dims, NONE, NOWHERE, Sym, require};
 use tally::split;
 use wire::R;
 use crate::books::{Books, Load, Lot, Pool, share};
 use crate::event::{Deed, Event};
-use crate::money::{Sink, aim, aims, amounts, deal, feed, sinks};
+use crate::money::{Sink, aim, aims, amounts, bonds, deal, feed, sinks};
 use crate::plant::{blank, install, last, level, scrap, stow, vacate};
 use crate::price::{Part, Taker, open, rest, weigh};
 use crate::shape::{Goods, Hold, Line, Price, Sort};
 use crate::trade::{bring, carry, freight, pay, place, source, till};
-use crate::words::{BUSY, CUSTODY, JOB, PARCEL, PLANT, PRODUCT, RUN, SHELLS, YIELDS, shell};
+use crate::words::{BUSY, CUSTODY, JOB, PARCEL, PLANT, PLEDGE, PRODUCT, RUN, SHELLS, YIELDS, shell};
 
 pub fn begin(b: &mut Books, e: &Event) -> R<()> {
     let id = b.at.lot;
@@ -17,14 +18,15 @@ pub fn begin(b: &mut Books, e: &Event) -> R<()> {
     let shell = shell(b.j.text(e.deed.word))?;
     if shell == PLANT { return launch(b, e); }
     let at = Dims { item: NONE, ..b.at };
-    b.put(id, Lot { with: e.deed.with, ..Lot::new(shell, at) });
-    if shell < PLANT { mark(b, &format!("memo:open:{}", SHELLS[shell].name), at, 1)?; }
+    b.put(id, Lot { with: e.deed.with, recipe: e.deed.recipe, ..Lot::new(shell, at) });
+    if shell < PLANT { mark(b, &format!("memo:open:{}", SHELLS[shell].name), at, true)?; }
     if !e.deed.with.is_none() {
         require(shell < PARCEL, "Only a job, a trip or a building site has a ship or a machine")?;
         let known = b.lot(e.deed.with).map(|lot| lot.open && lot.shell == PLANT).unwrap_or(false);
         require(known, "").map_err(|_| format!("{} is no ship or machine of these books", b.j.text(e.deed.with)))?;
-        mark(b, BUSY, Dims { lot: e.deed.with, ..at }, 1)?;
+        mark(b, BUSY, Dims { lot: e.deed.with, ..at }, true)?;
     }
+    require(e.deed.recipe.is_none() || !e.deed.makes.is_empty(), "Say in makes what this recipe gives")?;
     amend(b, e)?;
     let into = Some(Hold { place: NONE, lot: id });
     for g in &e.deed.goods {
@@ -39,11 +41,10 @@ pub fn begin(b: &mut Books, e: &Event) -> R<()> {
     Ok(())
 }
 
-fn mark(b: &mut Books, account: &str, at: Dims, more: u64) -> R<()> {
+fn mark(b: &mut Books, account: &str, at: Dims, starts: bool) -> R<()> {
     let count = b.j.names.intern("count");
-    let (cell, contra) = (b.cell(count, account, at)?, b.cell(count, "memo:contra", at)?);
-    if more > 0 { b.note(more, contra, cell); } else { b.note(b.has(cell).min(1), cell, contra); }
-    Ok(())
+    let cell = b.cell(count, account, at)?;
+    b.set(cell, if starts { b.has(cell) + 1 } else { b.has(cell).saturating_sub(1) })
 }
 
 fn launch(b: &mut Books, e: &Event) -> R<()> {
@@ -57,19 +58,16 @@ fn launch(b: &mut Books, e: &Event) -> R<()> {
 
 pub fn amend(b: &mut Books, e: &Event) -> R<()> {
     let (id, terms) = (b.at.lot, e.deed.terms);
-    let lot = match b.lot(id) { None => Dims { lot: id, party: b.at.party, ..NOWHERE }, Some(lot) => Dims { lot: id, ..lot.at } };
     for (account, stated) in [("memo:committed", terms.committed), ("memo:promised", terms.promised),
         ("memo:claimed", terms.claimed), ("memo:exposed", terms.exposed)] {
-        if let Some(now) = stated {
-            b.live(id)?;
-            register(b, account, b.cr, lot, now)?;
-        }
+        if let Some(now) = stated { register(b, account, b.cr, Dims { lot: id, ..b.live(id)?.at }, now)?; }
     }
-    if !e.deed.makes.is_empty() { plan(b, lot, &e.deed.makes)?; }
+    if !e.deed.makes.is_empty() { plan(b, &e.deed.makes)?; }
     if let Some(now) = terms.due {
         let clock = b.j.names.intern("clock");
-        register(b, "memo:due", clock, lot, now)?;
+        register(b, "memo:due", clock, bond(b)?, now)?;
     }
+    if let Some(things) = &e.deed.pledged { pledge(b, side(b)?, things)?; }
     if let Some(life) = terms.life {
         require(b.live(id)?.shell >= PLANT, "Only an asset, a right or something prepaid has a life")?;
         last(b, id, life)?;
@@ -83,34 +81,66 @@ pub fn amend(b: &mut Books, e: &Event) -> R<()> {
     Ok(())
 }
 
-fn plan(b: &mut Books, at: Dims, makes: &[Goods]) -> R<()> {
-    require(b.live(at.lot)?.shell == JOB, "Only a job says what it makes")?;
-    let mut wanted: Vec<(Sym, u64)> = awaited(b, at.lot).into_iter().map(|cell| (b.j.cells[cell as usize].unit, 0)).collect();
-    for g in makes {
-        let units = g.units.unwrap_or(0);
-        match wanted.iter_mut().find(|row| row.0 == g.unit) { Some(row) => row.1 += units, None => wanted.push((g.unit, units)) }
+fn bond(b: &Books) -> R<Dims> { match b.lot(b.at.lot) { Some(lot) => Ok(Dims { lot: b.at.lot, ..lot.at }), None => side(b) } }
+
+fn side(b: &Books) -> R<Dims> {
+    let id = b.at.lot;
+    let mut parties: Vec<Sym> = bonds(b, id, b.at.party).into_iter().map(|cell| b.j.cells[cell as usize].at.party).collect();
+    parties.sort();
+    parties.dedup();
+    require(!parties.is_empty(), "").map_err(|_| format!("{} is no open claim or debt", b.j.text(id)))?;
+    require(parties.len() == 1, "").map_err(|_| format!("{} is open with several parties. Say in party with whom", b.j.text(id)))?;
+    Ok(Dims { lot: id, party: parties[0], ..NOWHERE })
+}
+
+fn pledge(b: &mut Books, at: Dims, things: &[Sym]) -> R<()> {
+    let sides: Vec<bool> = bonds(b, at.lot, at.party).into_iter().map(|cell| b.j.element(cell) == Element::Asset).collect();
+    let ours = sides.first().copied().ok_or_else(|| format!("{} is no open claim or debt", b.j.text(at.lot)))?;
+    require(sides.iter().all(|side| *side == ours), "").map_err(|_| format!("{} is both a claim and a debt", b.j.text(at.lot)))?;
+    let account = format!("{}{PLEDGE}{}", if ours { "memo:claimed" } else { "memo:exposed" }, b.j.text(at.lot));
+    let count = b.j.names.intern("count");
+    let mut marks: Vec<(u32, u64)> = b.pledges(at.lot, at.party).into_iter().map(|cell| (cell, 0)).collect();
+    for thing in things {
+        let text = b.j.text(*thing);
+        let known = b.lot(*thing).map(|lot| lot.open).unwrap_or(false);
+        require(known || ours, "").map_err(|_| format!("{text} is no lot of these books"))?;
+        require(!known || !ours, "").map_err(|_| format!("{text} is yours. Nobody can pledge it to you"))?;
+        let cell = b.cell(count, &account, Dims { lot: *thing, ..at })?;
+        b.pledge(at.lot, cell);
+        marks.retain(|mark| mark.0 != cell);
+        marks.push((cell, 1));
     }
-    for (unit, units) in wanted { register(b, PRODUCT, unit, at, units)?; }
+    for (cell, now) in marks { b.set(cell, now)?; }
+    Ok(())
+}
+
+fn plan(b: &mut Books, makes: &[Goods]) -> R<()> {
+    let lot = b.live(b.at.lot)?;
+    require(lot.shell == JOB, "Only a job says what it makes")?;
+    let account = if lot.recipe.is_none() { PRODUCT.to_string() } else { format!("{PRODUCT}:{}", b.j.text(lot.recipe)) };
+    let mut wanted: Vec<(u32, u64)> = awaited(b, b.at.lot).into_iter().map(|cell| (cell, 0)).collect();
+    for g in makes {
+        let (cell, units) = (b.cell(g.unit, &account, Dims { lot: b.at.lot, ..lot.at })?, g.units.unwrap_or(0));
+        match wanted.iter_mut().find(|row| row.0 == cell) { Some(row) => row.1 += units, None => wanted.push((cell, units)) }
+    }
+    for (cell, units) in wanted { b.set(cell, units)?; }
     Ok(())
 }
 
 fn awaited(b: &Books, id: Sym) -> Vec<u32> {
-    b.cells(id).into_iter().filter(|cell| b.j.text(b.j.cells[*cell as usize].account) == PRODUCT && b.has(*cell) > 0).collect()
+    b.cells(id).into_iter().filter(|cell| b.j.text(b.j.cells[*cell as usize].account).starts_with(PRODUCT) && b.has(*cell) > 0).collect()
 }
 
 fn arrived(b: &mut Books, id: Sym, g: &Goods) -> R<()> {
     for cell in awaited(b, id) {
-        let c = b.j.cells[cell as usize];
-        if c.unit == g.unit { register(b, PRODUCT, c.unit, c.at, b.has(cell) - b.has(cell).min(g.units.unwrap_or(0)))?; }
+        if b.j.cells[cell as usize].unit == g.unit { b.set(cell, b.has(cell) - b.has(cell).min(g.units.unwrap_or(0)))?; }
     }
     Ok(())
 }
 
 fn register(b: &mut Books, account: &str, unit: Sym, at: Dims, now: u64) -> R<()> {
-    let (cell, contra) = (b.cell(unit, account, at)?, b.cell(unit, "memo:contra", at)?);
-    let has = b.has(cell);
-    if now >= has { b.note(now - has, contra, cell); } else { b.note(has - now, cell, contra); }
-    Ok(())
+    let cell = b.cell(unit, account, at)?;
+    b.set(cell, now)
 }
 
 pub fn consume(b: &mut Books, e: &Event) -> R<()> {
@@ -339,12 +369,9 @@ fn end(b: &mut Books, id: Sym) -> R<()> {
     require(b.has(purse) == 0, "").map_err(|_| format!("{} still holds escrow", b.j.text(id)))?;
     require(pots(b, id).is_empty(), "").map_err(|_| format!("{} still carries cost", b.j.text(id)))?;
     for cell in b.cells(id) {
-        if b.code(cell).starts_with("memo:") && b.code(cell) != "memo:contra" && b.balance(cell) > 0 {
-            let contra = b.cell(b.j.cells[cell as usize].unit, "memo:contra", Dims { lot: id, ..NOWHERE })?;
-            b.note(b.has(cell), cell, contra);
-        }
+        if b.code(cell).starts_with("memo:") && b.code(cell) != "memo:contra" { b.set(cell, 0)?; }
     }
-    if !lot.with.is_none() { mark(b, BUSY, Dims { lot: lot.with, ..lot.at }, 0)?; }
+    if !lot.with.is_none() { mark(b, BUSY, Dims { lot: lot.with, ..lot.at }, false)?; }
     b.put(id, Lot { open: false, ..lot });
     Ok(())
 }

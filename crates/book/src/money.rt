@@ -176,7 +176,7 @@ pub fn aims(b: &Books, into: &[Line]) -> R<Vec<Line>> {
     require(!b.at.lot.is_none(), "Say in into what this was for")?;
     let lot = b.live(b.at.lot)?;
     require(!SHELLS[lot.shell].cost.is_empty(), "Say in into what this was for")?;
-    Ok(vec![Line { sort: Sort::Lot, account: NONE, word: NONE, to: b.at.lot, price: Price::Silent, weight: None, own: NOWHERE, due: None, of: NONE }])
+    Ok(vec![Line { sort: Sort::Lot, account: NONE, word: NONE, to: b.at.lot, price: Price::Silent, weight: None, own: NOWHERE, due: None, of: NONE, onward: None }])
 }
 
 pub fn costs(b: &mut Books, into: &[Line], total: u64) -> R<Vec<End>> {
@@ -294,6 +294,10 @@ pub fn due(b: &mut Books, lines: &[Line]) -> R<()> {
     Ok(())
 }
 
+pub fn bonds(b: &Books, lot: Sym, party: Sym) -> Vec<u32> {
+    b.cells(lot).into_iter().filter(|c| CLAIMS.contains(&b.code(*c)) && b.balance(*c) != 0 && (party.is_none() || b.j.cells[*c as usize].at.party == party)).collect()
+}
+
 pub fn settled(b: &mut Books) -> R<()> {
     let mut touched = Vec::new();
     for step in &b.steps {
@@ -303,16 +307,11 @@ pub fn settled(b: &mut Books) -> R<()> {
         }
     }
     for (lot, party) in touched {
-        if matches!(b.lot(lot), Some(found) if found.open) { continue; }
-        let cells = b.cells(lot);
-        let mine: Vec<u32> = cells.into_iter().filter(|c| b.j.cells[*c as usize].at.party == party).collect();
+        let mine: Vec<u32> = b.cells(lot).into_iter().filter(|c| b.j.cells[*c as usize].at.party == party).collect();
         if mine.iter().any(|c| CLAIMS.contains(&b.code(*c)) && b.balance(*c) != 0) { continue; }
-        for cell in mine {
-            if b.code(cell) == "memo:due" && b.balance(cell) > 0 {
-                let contra = b.cell(b.j.cells[cell as usize].unit, "memo:contra", Dims { lot, ..NOWHERE })?;
-                b.note(b.has(cell), cell, contra);
-            }
-        }
+        for cell in b.pledges(lot, party) { b.set(cell, 0)?; }
+        if matches!(b.lot(lot), Some(found) if found.open) { continue; }
+        for cell in mine { if b.code(cell) == "memo:due" { b.set(cell, 0)?; } }
     }
     Ok(())
 }

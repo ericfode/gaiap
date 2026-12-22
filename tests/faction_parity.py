@@ -108,7 +108,7 @@ class Translator:
         self.add("spend", {"by": [cash(b["amount"])], "into": [{"as": "interest", "lot": b["loan"]}]})
 
     def on_distribute(self, b):
-        self.add("pay", {"from": [cash(b["amount"])], "to": [{"as": "distributed"}]})
+        self.add("pay", {"from": [cash(b["amount"])], "to": [{"as": "distributed"}]}, party="holders")
 
     def on_taxPaid(self, b):
         self.add("spend", {"by": [cash(b["amount"])], "into": [{"as": "tax"}]})

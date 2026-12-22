@@ -7,7 +7,7 @@ use crate::making::{pots, whole_of};
 use crate::money::{End, aim, aims, amounts, costs, deal, purse_of, sinks};
 use crate::shape::{Hold, Life, Plant, Price};
 use crate::trade::{carry, held, pay, source, till};
-use crate::words::{BUSY, PLANT, SHELLS};
+use crate::words::{BUSY, PLANT, PLEDGE, SHELLS};
 
 pub fn install(b: &mut Books, p: &Plant, source: &str) -> R<(u32, u32)> {
     require(b.lot(p.lot).is_none(), "").map_err(|_| format!("{} exists already", b.j.text(p.lot)))?;
@@ -138,10 +138,8 @@ pub fn vacate(b: &mut Books, id: Sym, out: &str, at: Dims) -> R<Vec<(u32, u64)>>
             let to = b.cell(unit, out, at)?;
             b.step(b.has(cell), cell, to, basis, NONE);
         }
-        if b.j.text(b.j.cells[cell as usize].account) == BUSY {
-            let contra = b.cell(unit, "memo:contra", Dims { lot: id, ..NOWHERE })?;
-            b.note(b.has(cell), cell, contra);
-        }
+        let account = b.j.text(b.j.cells[cell as usize].account);
+        if account == BUSY || account.contains(PLEDGE) { b.set(cell, 0)?; }
     }
     last(b, id, None)?;
     b.put(id, Lot { open: false, ..lot });

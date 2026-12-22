@@ -166,15 +166,19 @@ impl<'a> Moment<'a> {
         let mut tie = Ties { feeds: vec![Well::Event(e.root)], draws: Vec::new() };
         if d.doubt { return tie; }
         let ends = kind == "close" || kind == "yield" && d.last;
-        if kind == "begin" { tie.opens(e.at.lot); } else if ends { tie.ends(e.at.lot); } else { tie.needs(e.at.lot); }
+        if kind == "begin" { tie.opens(e.at.lot); } else if ends { tie.ends(e.at.lot); } else if self.vessel(e.at.lot) { tie.needs(e.at.lot); }
         if kind == "amend" { tie.amends(e.at.lot); }
         tie.needs(d.with);
         if kind == "wear" || kind == "yield" { tie.draws.push(Well::Cost(e.at.lot)); }
-        for line in d.by.iter().chain(&d.back) {
-            if self.books.j.text(line.account) == "asset:restricted" { tie.needs(line.own.lot.or(e.at.lot)); }
+        for (line, debit) in d.by.iter().map(|line| (line, kind == "sell" || kind == "earn")).chain(d.back.iter().map(|line| (line, true))) {
+            let (account, lot) = (self.books.j.text(line.account), line.own.lot.or(e.at.lot));
+            if account == "asset:restricted" { tie.needs(lot); }
+            let falls = account != "asset:cash" && account.starts_with(if debit { "liability:" } else { "asset:" });
+            if falls { tie.draws.push(Well::Terms(lot)); }
             tie.explains(line.of);
         }
         for lot in d.cash.iter().map(|line| line.own.lot).chain([d.from, d.to].iter().flatten().map(|hold| hold.lot)) { tie.needs(lot); }
+        for lot in d.cash.iter().filter_map(|line| line.onward).map(|hold| hold.lot).chain(d.pledged.iter().flatten().copied()) { tie.needs(lot); }
         for line in &d.into { self.into(&mut tie, line, place); }
         if d.into.is_empty() && ["use", "spend", "wear"].contains(&kind) { tie.feeds.push(Well::Cost(e.at.lot)); }
         for p in &d.plant { self.plant(&mut tie, kind, p.lot); }
@@ -253,6 +257,8 @@ impl<'a> Moment<'a> {
         if !hold.lot.is_none() { return hold.lot; }
         if self.books.scope == Pools::Entity { NONE } else { hold.place }
     }
+
+    fn vessel(&self, lot: Sym) -> bool { self.books.lot(lot).is_some() || self.berths.contains_key(&lot) }
 
     fn berth(&self, lot: Sym) -> (Sym, bool) {
         if let Some(known) = self.books.lot(lot) { return (known.at.place, known.shell == PLANT); }

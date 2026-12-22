@@ -71,7 +71,7 @@ CLOSING = {
     "liability:payable lot=upkeep-bill-2 party=yard": -6000,
     "equity:opening": -1922500,
     "equity:contributed party=pilot-6": -(30000 + 10000),
-    "equity:distributed": 6 * 2000,
+    **{f"equity:distributed party=pilot-{number}": 2000 for number in range(1, 7)},
     "equity:unidentified place=treasury": -3100,
     "revenue:service:water place=aurora purpose=guest-water actor=pilot-1 party=guests": -120 * 1500,
     "revenue:service:water place=aurora purpose=guest-water actor=pilot-1 party=vega": -6000,

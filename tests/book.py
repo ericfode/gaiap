@@ -11,6 +11,7 @@ import unittest
 from collections import defaultdict
 from datetime import datetime, timezone
 from fractions import Fraction
+from itertools import permutations, product
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -337,6 +338,62 @@ class Kinds(Case):
                          [("item:plate", "1", "memo:open:product", "memo:contra"), ("item:scrap", "2", "memo:open:product", "memo:contra")])
         self.assertEqual(marks([*rows[:4], event("c", "close", 5, {"into": [{"as": "waste"}]}, job)]), {})
 
+    def test_a_job_names_its_recipe(self):
+        job = {"lot": "job-1", "place": "foundry", "purpose": "plates"}
+        plan = lambda **units: {"makes": [goods(item, count) for item, count in units.items()]}
+        rows = [START, event("b", "buy", 1, {"goods": [goods("ore", 9, 900)], "by": [CASH]}, {"place": "foundry"}),
+                event("o", "begin", 1, {"as": "job", "recipe": "plate-2", "goods": [goods("ore", 9)], "from": {"place": "foundry"}, **plan(plate=9)}, job),
+                event("u", "use", 2, {"goods": [goods("ore", 9)], "from": {"lot": "job-1"}}, {"lot": "job-1"}),
+                event("y", "yield", 3, {"goods": [goods("plate", 4)], "left": "5"}, {"lot": "job-1"}),
+                event("m", "amend", 4, plan(slag=2, plate=1), {"lot": "job-1"}), event("z", "yield", 5, {"goods": [goods("plate", 1)], "final": True}, {"lot": "job-1"})]
+        awaits = lambda count: {key.split()[0][5:]: value for key, value in balances(self.book(rows[:count])).items() if key.endswith("memo:open:product:plate-2 foundry job-1 plates")}
+        self.assertEqual([awaits(count) for count in (3, 5, 6, 7)], [{"plate": 9}, {"plate": 5}, {"plate": 1, "slag": 2}, {}])
+        self.expect(self.book(rows), {}, "count")
+
+    def test_a_debt_shows_what_is_pledged_for_it(self):
+        loan = lambda name, lot, party, time: event(name, "collect", time, {"from": [{"as": "borrowed", "lot": lot}], "to": [{**CASH, "amount": "6000"}]}, {"party": party})
+        terms = lambda name, lot, time, *things: event(name, "amend", time, {"pledged": list(things)}, {"lot": lot})
+        paid = lambda name, lot, party, time, amount: event(name, "pay", time, {"from": [CASH], "to": [{"as": "borrowed", "lot": lot, "amount": str(amount)}]}, {"party": party})
+        rows = [START, event("s", "buy", 1, {"plant": [{"lot": name, "item": "hauler", "amount": "8000"} for name in ("ship-1", "ship-2")], "by": [CASH]}, {"place": "aurora"}),
+                loan("a", "loan-1", "bank", 2), loan("b", "loan-2", "vega", 2), terms("c", "loan-1", 3, "ship-1", "ship-2"), terms("d", "loan-2", 4, "ship-1"),
+                terms("e", "loan-1", 5, "ship-1"), paid("f", "loan-1", "bank", 6, 5999), paid("g", "loan-1", "bank", 7, 1), terms("h", "loan-2", 8)]
+        first, second, other = "memo:exposed:pledge:loan-1 ship-1 bank", "memo:exposed:pledge:loan-2 ship-1 vega", "memo:exposed:pledge:loan-1 ship-2 bank"
+        marks = lambda rows: {key[6:]: value for key, value in balances(self.book(rows), {"count"}).items() if "contra" not in key}
+        self.assertEqual([marks(rows[:count]) for count in range(5, 11)], [{first: 1, other: 1}, {first: 1, other: 1, second: 1}, {first: 1, second: 1}, {first: 1, second: 1}, {second: 1}, {}])
+        self.assertEqual([len(entry["moves"]) for entry in self.book(rows)[4:7]], [2, 1, 1])
+        lost = event("l", "lose", 5, {"cause": "raid", "plant": [{"lot": "ship-1"}]})
+        self.assertEqual([marks([*rows[:6], lost]), marks([*rows[:6], lost, paid("p", "loan-1", "bank", 6, 6000)])], [{other: 1}, {}])
+
+    def test_two_lenders_of_one_loan_have_a_pledge_each(self):
+        loan = lambda name, party: event(name, "collect", 2, {"from": [{"as": "borrowed", "lot": "loan-1"}], "to": [{**CASH, "amount": "900"}]}, {"party": party})
+        terms = lambda name, party, *things: event(name, "amend", 3, {"pledged": list(things)}, {"lot": "loan-1", "party": party})
+        rows = [START, event("s", "buy", 1, {"plant": [{"lot": name, "item": "hauler", "amount": "8000"} for name in ("ship-1", "ship-2")], "by": [CASH]}, {"place": "aurora"}),
+                loan("a", "bank"), loan("b", "vega"), terms("c", "bank", "ship-1", "ship-2"), terms("d", "vega", "ship-1"),
+                event("p", "pay", 4, {"from": [CASH], "to": [{"as": "borrowed", "lot": "loan-1", "amount": "900"}]}, {"party": "bank"})]
+        self.expect(self.book(rows[:-1]), {"count memo:exposed:pledge:loan-1 ship-1 bank": 1, "count memo:exposed:pledge:loan-1 ship-2 bank": 1, "count memo:exposed:pledge:loan-1 ship-1 vega": 1,
+                                           "count memo:contra ship-1": -2, "count memo:contra ship-2": -1})
+        self.expect(self.book(rows), {"count memo:exposed:pledge:loan-1 ship-1 vega": 1, "count memo:contra ship-1": -1})
+
+    def test_a_claim_shows_what_the_other_side_pledged(self):
+        lent = event("a", "pay", 1, {"from": [{**CASH, "amount": "4000"}], "to": [{"as": "lent", "lot": "note-1"}]}, {"party": "vega"})
+        terms = event("b", "amend", 1, {"pledged": ["vega-hauler"], "dueMs": "9"}, {"lot": "note-1"})
+        back = event("c", "collect", 2, {"from": [{"as": "lent", "lot": "note-1"}], "to": [{**CASH, "amount": "4000"}]}, {"party": "vega"})
+        self.expect(self.book([START, lent, terms]), {"count memo:claimed:pledge:note-1 vega-hauler vega": 1, "count memo:contra vega-hauler": -1, "clock memo:due note-1 vega": 9, "clock memo:contra note-1": -9})
+        self.expect(self.book([START, lent, terms, back]), {}, "count", "clock")
+
+    def test_a_transfer_keeps_the_price_that_one_member_paid_another(self):
+        water, aurora = [goods("water", 10, 1000)], {"place": "aurora"}
+        rows = [START, event("w", "move", 1, {"cash": [{"place": "treasury", "amount": "5000"}], "to": {"place": "wallet:pilot-2"}}),
+                event("b", "buy", 1, {"goods": water, "by": [CASH]}, aurora), event("o", "begin", 2, {"as": "ask", "goods": [goods("water", 10)], "from": aurora}, {"lot": "ask-1", **aurora}),
+                event("f", "move", 3, {"goods": [goods("water", 4)], "from": {"lot": "ask-1"}, "to": {"place": "hold:pilot-2"},
+                                       "cash": [{"place": "wallet:pilot-2", "amount": "1200", "to": {"place": "wallet:pilot-1"}}]}, {"actor": "pilot-2"})]
+        entries = self.book(rows)
+        self.expect(entries, {"cr asset:cash treasury": 94000, "cr asset:cash wallet:pilot-2": 3800, "cr asset:cash wallet:pilot-1": 1200, "cr asset:stock aurora water ask-1": 600,
+                              "cr asset:stock hold:pilot-2 water": 400, "cr equity:opening": -100000, "item:water held:reserved aurora ask-1": 6, "item:water held:free hold:pilot-2": 4,
+                              "item:water in:bought aurora": -10}, "cr", "item:water")
+        paid = [move for move in entries[-1]["moves"] if move["from"]["account"] == "asset:cash"]
+        self.assertEqual([(move["amount"], move["from"]["place"], move["to"]["place"]) for move in paid], [("1200", "wallet:pilot-2", "wallet:pilot-1")])
+
     def test_a_trip_names_the_ship_that_flies_it(self):
         ship = event("z", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "30000"}], "by": [CASH]}, {"place": "aurora"})
         trip = lambda name, lot, time: event(name, "begin", time, {"as": "run", "with": "ship-1"}, {"lot": lot, "place": "aurora", "purpose": "haul"})
@@ -355,6 +412,18 @@ class Kinds(Case):
                               event("z", "spend", 2, {"by": [{**CASH, "amount": "100"}], "into": [{"as": "fee"}]}, aurora)])
         self.assertEqual([entry["id"] for entry in launched[-3:]], ["y", "a", "z"])
         self.assertEqual(balances(launched, {"count"})["count memo:open:busy aurora drone-1"], 1)
+
+    def test_the_terms_of_a_loan_come_before_its_end(self):
+        ship = event("s", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "30000"}], "by": [CASH]}, {"place": "aurora"})
+        story = [("collect", {"from": [{"as": "borrowed"}], "to": [{**CASH, "amount": "500"}]}), ("amend", {"dueMs": "90", "pledged": ["ship-1"]}),
+                 ("pay", {"from": [CASH], "to": [{"as": "borrowed", "amount": "500"}]})]
+        for names in permutations("xyz"):
+            rows = [event(name, kind, 5, data, {"lot": "loan-1", "party": "bank"}) for name, (kind, data) in zip(names, story)]
+            with self.subTest(names=names):
+                entries = self.book([START, ship, *rows])
+                self.assertEqual([entry["id"] for entry in entries[-3:]], list(names))
+                self.expect(entries, {}, "count", "clock")
+                self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 70000, "cr asset:plant aurora hauler ship-1": 30000})
 
     def test_run_gives_its_fuel_wear_and_labour_to_what_it_lands(self):
         entries = self.book([
@@ -2108,6 +2177,8 @@ class Refused(Case):
             "guest goods made": (event("x", "buy", 5, {"goods": [goods("glass", 1, 9)], "to": {"lot": "crate-1"}, "by": [CASH]}), "Goods of others cannot become your own"),
             "guest goods overdrawn": (event("x", "move", 5, {"goods": [goods("glass", 6)], "from": {"lot": "crate-1"}, "to": {"place": "aurora"}}), "Nobody entrusted that many"),
             "same place": (event("x", "move", 5, {"goods": [goods("ore", 1)], "from": {"place": "foundry"}, "to": {"place": "foundry"}}), "two different holdings"),
+            "same till": (event("x", "move", 5, {"cash": [{"place": "treasury", "amount": "9"}], "from": {"lot": "job-1"}, "to": {"place": "treasury"}}), "two different holdings"),
+            "money set aside somewhere else": (event("x", "begin", 5, {"as": "bid", "cash": [{"place": "treasury", "amount": "9", "to": {"place": "aurora"}}]}, {"lot": "bid-2"}), "cash: Unexpected field to"),
             "several uses": (event("x", "use", 5, {"goods": [goods("ore", 1)], "into": [{"as": "fuel"}, {"as": "aid"}]}, {"place": "foundry"}), "several uses need weights"),
             "no stock to carry it": (self.spend(into={"as": "stock", "item": "gas", "place": "foundry"}), "No gas is left there to carry this cost"),
             "a trip that promises goods": (event("x", "begin", 5, {"as": "run", "makes": [goods("ore", 9)]}, {"lot": "run-2"}), "Only a job says what it makes"),
@@ -2118,8 +2189,125 @@ class Refused(Case):
             "a ship nobody has": (event("x", "begin", 5, {"as": "run", "with": "ship-9"}, {"lot": "run-2"}), "ship-9 is no ship or machine of these books"),
             "a job as a ship": (event("x", "begin", 5, {"as": "run", "with": "job-1"}, {"lot": "run-2"}), "job-1 is no ship or machine of these books"),
             "an order with a ship": (event("x", "begin", 5, {"as": "bid", "with": "job-1"}, {"lot": "bid-2"}), "Only a job, a trip or a building site has a ship or a machine"),
-            "a ship named later": (event("x", "amend", 5, {"with": "ship-1", "committed": "1"}, at), "Unexpected field with")},
+            "a ship named later": (event("x", "amend", 5, {"with": "ship-1", "committed": "1"}, at), "Unexpected field with"),
+            "a trip by a recipe": (event("x", "begin", 5, {"as": "run", "recipe": "plate-2", "makes": [goods("plate", 1)]}, {"lot": "run-2"}), "Only a job says what it makes"),
+            "a recipe for nothing": (event("x", "begin", 5, {"as": "job", "recipe": "plate-2"}, {"lot": "job-2", "place": "foundry"}), "Say in makes what this recipe gives")},
             [ore, job, bid, run, guest])
+
+    def test_terms_of_claims_and_debts_that_are_not_there(self):
+        owed = lambda name, lot, party: event(name, "collect", 1, {"from": [{"as": "borrowed", "lot": lot}], "to": [{**CASH, "amount": "90"}]}, {"party": party})
+        lent = lambda name, lot, party: event(name, "pay", 1, {"from": [{**CASH, "amount": "40"}], "to": [{"as": "lent", "lot": lot}]}, {"party": party})
+        terms = lambda lot, data, **at: event("x", "amend", 5, data, {"lot": lot, **at})
+        self.refuses({
+            "a due time for nothing": (terms("loan-9", {"dueMs": "9"}), "loan-9 is no open claim or debt"),
+            "a due time with somebody else": (terms("loan-1", {"dueMs": "9"}, party="vega"), "loan-1 is no open claim or debt"),
+            "a pledge for nothing": (terms("loan-9", {"pledged": ["ship-1"]}), "loan-9 is no open claim or debt"),
+            "a pledge for a promise that owes nothing": (terms("deal-1", {"pledged": ["ship-1"]}), "deal-1 is no open claim or debt"),
+            "a pledge for one of two": (terms("loan-2", {"pledged": ["ship-1"]}), "loan-2 is open with several parties. Say in party with whom"),
+            "a pledge for both sides": (terms("swap-1", {"pledged": ["ship-1"]}), "swap-1 is both a claim and a debt"),
+            "a pledge that nobody has": (terms("loan-1", {"pledged": ["ship-9"]}), "ship-9 is no lot of these books"),
+            "an own ship pledged by others": (terms("note-1", {"pledged": ["ship-1"]}), "ship-1 is yours. Nobody can pledge it to you"),
+            "a thing pledged twice at once": (terms("loan-1", {"pledged": ["ship-1", "ship-1"]}), "pledged: ship-1 is named twice"),
+            "a pledge that is no name": (terms("loan-1", {"pledged": ["ship 1"]}), "Invalid public identifier")},
+            [owed("a", "loan-1", "bank"), owed("b", "loan-2", "bank"), owed("c", "loan-2", "vega"), lent("d", "note-1", "vega"), owed("e", "swap-1", "vega"), lent("f", "swap-1", "vega"),
+             event("g", "begin", 1, {"as": "contract"}, {"lot": "deal-1", "party": "vega"}),
+             event("h", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "80"}], "by": [CASH]}, {"place": "aurora"})])
+
+    def test_names_as_long_as_an_account_can_be(self):
+        ship = event("s", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "80"}], "by": [CASH]}, {"place": "aurora"})
+        loan = lambda name: event("l", "collect", 1, {"from": [{"as": "borrowed", "lot": name}], "to": [{**CASH, "amount": "9"}]}, {"party": "bank"})
+        worlds = {
+            "a service": (176, lambda name: [event("x", "earn", 5, {"services": [{"as": name, "amount": "5"}], "by": [CASH]})]),
+            "a kind of fee": (180, lambda name: [event("x", "spend", 5, {"by": [{**CASH, "amount": "5"}], "into": [{"as": f"fee:{name}"}]})]),
+            "a kind of life": (187, lambda name: [event("x", "buy", 5, {"plant": [{"lot": "pump-1", "item": "pump", "amount": "5", "life": {"in": name, "units": "5"}}], "by": [CASH]}, {"place": "aurora"})]),
+            "a recipe": (174, lambda name: [event("x", "begin", 5, {"as": "job", "recipe": name, "makes": [goods("plate", 1)]}, {"lot": "job-1", "place": "foundry"})]),
+            "a loan with a pledge": (172, lambda name: [ship, loan(name), event("x", "amend", 5, {"pledged": ["ship-1"]}, {"lot": name})])}
+        self.refuses({what: (world("n" * (most + 1)), "too long for the name of an account") for what, (most, world) in worlds.items()})
+        for what, (most, world) in worlds.items():
+            with self.subTest(fits=what):
+                self.assertEqual(self.book([START, *world("n" * most)])[-1]["id"], "x")
+
+    def test_finished_work_gets_another_purpose(self):
+        spent = event("s", "spend", 1, {"by": [{**CASH, "amount": "900"}], "into": [{"as": "fuel"}]}, {"purpose": "haul"})
+        end = lambda purpose, account="expense:fuel": {"account": account, **({"purpose": purpose} if purpose else {})}
+        move = lambda start, stop, at=None, **rest: event("x", "post", 5, {"moves": [{"unit": "cr", "amount": "300", "from": start, "to": stop}]}, at, **rest)
+        why = "Name in evidence who gave this work another purpose"
+        self.refuses({
+            "another purpose without a decision": (move(end("haul"), end("water"), evidence=False), why),
+            "a purpose at last, without a decision": (move(end(None), end("water"), evidence=False), why),
+            "the purpose of the whole event": (move(end("haul"), end(None), {"purpose": "water"}, evidence=False), why)}, [spent])
+        for row in (move(end("haul"), end("water")), move(end("haul"), end("haul", "expense:supplies"), evidence=False), move(end("haul"), {**end("haul"), "place": "aurora"}, evidence=False)):
+            self.assertEqual(len(self.book([START, spent, row])), 3)
+
+    def test_what_a_gift_is_depends_on_who_gives_and_who_gets(self):
+        kinds = {"lantern": "self", "pilot-1": "member", "pilot-5": "related", "vega": "independent", "league": "autonomous", "empire": "authority"}
+        known = {"parties": [{"id": name, "kind": kind} for name, kind in kinds.items()]}
+        comes = lambda word: lambda **at: event("x", "collect", 5, {"from": [{"as": word}], "to": [{**CASH, "amount": "9"}]}, at)
+        goes = lambda word: lambda **at: event("x", "spend", 5, {"by": [{**CASH, "amount": "9"}], "into": [{"as": word}]}, at)
+        paid = lambda **at: event("x", "pay", 5, {"from": [CASH], "to": [{"as": "distributed", "amount": "9"}]}, at)
+        bonus = lambda **at: event("x", "earn", 5, {"services": [{"as": "freight", "amount": "8"}, {"as": "support:bonus", "amount": "1", **at}], "by": [CASH]}, {"party": "vega"})
+        charged = lambda word: lambda **at: event("x", "earn", 5, {"services": [{"as": "freight", "amount": "9"}], "charges": [{"as": word, "amount": "2", **at}], "by": [CASH]}, {"party": "guest-1"})
+        goods_come = lambda **at: event("x", "gain", 5, {"how": "contributed", "goods": [goods("ore", 1, 9)]}, {"place": "aurora", **at})
+        goods_go = lambda **at: event("x", "use", 5, {"goods": [goods("ore", 1)], "into": [{"as": "aid", **at}]}, {"place": "aurora"})
+        free = lambda start, stop: lambda **at: event("x", "post", 5, {"moves": [{"unit": "cr", "amount": "9", "from": {"account": start, "place": "treasury"}, "to": {"account": stop, "place": "treasury"}}]}, at)
+        circle, outside = ("lantern", "pilot-1", "pilot-5"), ("vega", "league", "empire")
+        ore = [event("o", "buy", 1, {"goods": [goods("ore", 5, 50)], "by": [CASH]}, {"place": "aurora"})]
+        given, taken = "What it gives is", "What it gets is"
+        ways = {
+            "support": (comes("support"), circle, f"belongs to your own circle. {given} a contribution"), "a bonus": (bonus, circle, f"belongs to your own circle. {given} a contribution"),
+            "support written freely": (free("revenue:support", "asset:cash"), circle, f"belongs to your own circle. {given} a contribution"),
+            "a grant": (comes("grant"), circle, f"belongs to your own circle. {given} a contribution"),
+            "aid": (goes("aid"), circle, f"belongs to your own circle. {taken} a distribution"), "goods as aid": (goods_go, circle, f"belongs to your own circle. {taken} a distribution"),
+            "aid as a charge": (charged("aid"), circle, f"belongs to your own circle. {taken} a distribution"),
+            "a contribution": (comes("contributed"), outside, f"stands outside your own circle. {given} support or a gift"),
+            "goods as a contribution": (goods_come, outside, f"stands outside your own circle. {given} support or a gift"),
+            "a distribution": (paid, outside, f"stands outside your own circle. {taken} aid"), "a cost as a distribution": (goes("distributed"), outside, f"stands outside your own circle. {taken} aid"),
+            "a distribution written freely": (free("asset:cash", "equity:distributed"), outside, f"stands outside your own circle. {taken} aid")}
+        for what, (row, wrong, why) in ways.items():
+            self.refuses({f"{what}, {party}": (row(party=party), f"{party} {why}") for party in wrong}, ore, **known)
+            for party in {*kinds} - {*wrong}:
+                with self.subTest(right=what, party=party):
+                    self.assertEqual(len(self.book([START, *ore, row(party=party)], **known)), 3)
+        nobody = {"support": "Nobody knows who gives this support. What an unknown party gives is a contribution", "a bonus": "Nobody knows who gives this support",
+                  "a distribution": "Nobody knows who gets this distribution. What an unknown party gets is aid", "a cost as a distribution": "Nobody knows who gets this distribution"}
+        for what, (row, *_) in ways.items():
+            loose = {"a stranger": row(party="stranger"), "unknown": row(party="unknown"), "nobody": row() if what != "a bonus" else row(party="unknown")}
+            why = next((text for name, text in nobody.items() if what.startswith(name)), None)
+            if why:
+                self.refuses({f"{what}, {who}": (event_, why) for who, event_ in loose.items()}, ore, **known)
+                self.refuses({f"{what}, {who}": (loose[who], why) for who in ("unknown", "nobody")}, ore)
+                self.assertEqual(len(self.book([START, *ore, loose["a stranger"]])), 3)
+            else:
+                for who, event_ in loose.items():
+                    with self.subTest(right=what, party=who):
+                        self.assertEqual(len(self.book([START, *ore, event_], **known)), 3)
+
+    def test_a_lot_says_who_gives(self):
+        rules = {"parties": [{"id": "vega", "kind": "independent"}, {"id": "pilot-5", "kind": "related"}]}
+        deal = lambda party: event("d", "begin", 1, {"as": "contract"}, {"lot": "deal-1", "party": party})
+        help = event("x", "collect", 5, {"from": [{"as": "support"}], "to": [{**CASH, "amount": "9"}]}, {"lot": "deal-1"})
+        self.expect(self.book([START, deal("vega"), help], **rules), {"cr equity:opening": -100000, "cr asset:cash treasury": 100009, "cr revenue:support deal-1 vega": -9})
+        self.refuses({"a friend's promise": ([deal("pilot-5"), help], "pilot-5 belongs to your own circle")}, **rules)
+
+    def test_a_tie_counts_from_the_day_the_policy_says_so(self):
+        ties = lambda kind: {"parties": [{"id": "pilot-7", "kind": kind}, {"id": "vega", "kind": "independent"}]}
+        at, water = {"place": "aurora", "party": "pilot-7"}, {"goods": [goods("water", 1, 9)], "by": [CASH]}
+        help = lambda name, word, **rest: event(name, "collect", 3, {"from": [{"as": word}], "to": [{**CASH, "amount": "5"}]}, {"party": "pilot-7"}, **rest)
+        rows = [START, event("b", "buy", 1, {"goods": [goods("water", 9, 90)], "by": [CASH]}, {"place": "aurora"}), event("s", "sell", 2, water, at), help("h", "support")]
+        first = self.raw(rows, **ties("independent"))
+        joins = event("j", "move", 9, {"cash": [{"place": "treasury", "amount": "50"}], "to": {"place": "wallet:pilot-7"}})
+        added = self.raw([*rows, joins], prior=first, **ties("member"))
+        self.assertEqual([json.loads(row)["id"] for row in added.splitlines()], ["j"])
+        self.assertEqual(self.raw([*rows, joins], prior=first, **ties("independent")), added)
+        self.refuse([*rows, joins], "s", "pilot-7 belongs to the same books", **ties("member"))
+        self.refuse([*rows, joins], "h", "pilot-7 belongs to your own circle", **ties("related"))
+        for name, row in {"a new sale": event("t", "sell", 9, water, at), "a corrected gift": help("h2", "support:late", known=9, revision=2, corrects="h")}.items():
+            with self.subTest(refused=name):
+                self.refused(self.run_book([*rows, row], prior=first, **ties("member")), row["id"], "pilot-7 belongs to")
+        better = help("h2", "contributed", known=9, revision=2, corrects="h")
+        self.expect([json.loads(row) for row in (first + self.raw([*rows, better], prior=first, **ties("member"))).splitlines()], {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 100000 - 90 + 9 + 5, "cr asset:stock aurora water": 80, "cr revenue:goods aurora water pilot-7": -9,
+            "cr expense:goods aurora water pilot-7": 10, "cr equity:contributed pilot-7": -5})
 
     def test_plant_used_against_its_nature(self):
         ship = event("b", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "90"}], "by": [CASH]}, {"place": "aurora"})
@@ -2670,6 +2858,23 @@ class Page(Case):
             bold = " ".join(re.findall(r"\*\*(.*?)\*\*", row[2])).split()
             self.assertEqual((bold, re.sub(r"\*\*.*?\*\*", "", row[2]).split()), (re.findall(r"\w+", needs), re.findall(r"\w+", takes)), name)
 
+    def test_the_table_of_gifts_is_what_the_engine_takes(self):
+        words = lambda cell: set(re.findall(r"`(\w+)`", cell))
+        rows, seen = self.table(self.text, ("The other side", "Gives you", "Gets from you")), set()
+        parties = [{"id": f"some-{kind}", "kind": kind} for who, *_ in rows for kind in sorted(words(who) - {"unknown"})]
+        for who, gives, gets in rows:
+            for kind in sorted(words(who)):
+                seen.add(kind)
+                names = ["unknown", "stranger", None] if kind == "unknown" else [f"some-{kind}"]
+                for name, word in product(names, ("contributed", "support", "grant", "distributed", "aid")):
+                    at, money = {"party": name} if name else {}, [{**CASH, "amount": "9"}]
+                    row = (event("x", "collect", 5, {"from": [{"as": word}], "to": money}, at) if word in ("contributed", "support", "grant")
+                           else event("x", "spend", 5, {"by": money, "into": [{"as": word}]}, at))
+                    result = self.run_book([START, row], parties=parties)
+                    with self.subTest(party=name, word=word):
+                        self.assertEqual(result.returncode == 0, word in words(gives) | words(gets), result.stderr)
+        self.assertEqual(seen, {"self", "member", "related", "independent", "autonomous", "authority", "unknown"})
+
     def test_the_table_of_goods_that_come_back_gives_its_numbers(self):
         water = lambda units, amount: {"goods": [goods("water", units, amount)], "by": [CASH]}
         vega, cents = {"place": "aurora", "party": "vega"}, lambda text: round(100 * float(re.findall(r"[\d.]+", text)[-1])) if text else 0
@@ -3199,7 +3404,7 @@ class Bazaar:
 
     def job(self, t):
         lot = self.name("job")
-        self.add("begin", t(), {"as": "job", "goods": [goods("ore", 16), goods("fuel", 2)], "from": {"place": "foundry"}, "makes": [goods("plate", self.pick.randint(1, 5))], "committed": "40"},
+        self.add("begin", t(), {"as": "job", "goods": [goods("ore", 16), goods("fuel", 2)], "from": {"place": "foundry"}, "makes": [goods("plate", self.pick.randint(1, 5))], "recipe": "plate-2", "committed": "40"},
                  {"lot": lot, "place": "foundry", "purpose": "plates"})
         self.add("use", t(), {"goods": [goods("ore", 4)], "from": {"lot": lot}}, {"lot": lot}, solid=True)
         self.add("impair", t(), {"plant": [{"lot": lot, "amount": self.some(9)}], "cause": "price"})
@@ -3228,9 +3433,11 @@ class Bazaar:
 
     def loan(self, t):
         lot, at = self.name("loan"), {"party": "bank"}
-        self.add("collect", t(), {"from": [{"as": "borrowed", "lot": lot, "dueMs": "95"}], "to": [CASH | {"amount": "1000"}]}, at)
+        self.add("collect", t(), {"from": [{"as": "borrowed", "lot": lot, "dueMs": "95"}], "to": [CASH | {"amount": "1000"}]}, at, solid=True)
+        self.add("amend", t(), {"pledged": ["tug-1"], "dueMs": "99"}, {"lot": lot})
         self.add("spend", t(), {"by": [{"as": "interest", "lot": lot, "amount": "20"}], "into": [{"as": "interest"}]}, at)
-        self.add("pay", t(), {"from": [CASH], "to": [{"as": "interest", "lot": lot, "amount": "20"}, {"as": "borrowed", "lot": lot, "amount": self.some(1000)}]}, at)
+        self.add("amend", t(), {"pledged": self.pick.choice([[], ["tug-1"]])}, {"lot": lot, **at})
+        self.add("pay", t(), {"from": [CASH], "to": [{"as": "interest", "lot": lot, "amount": "20"}, {"as": "borrowed", "lot": lot, "amount": self.pick.choice(["1000", self.some(999)])}]}, at)
 
     def doubt(self, t):
         when, place, at = t(), self.place(), {"party": "guest-1"}
@@ -3245,7 +3452,8 @@ class Bazaar:
     def pool(self, t):
         place = self.place()
         self.add("impair", t(), {"goods": [goods("ore", 5, 20)], "cause": "price"}, {"place": place})
-        self.add("move", t(), {"goods": [goods("ore", 9)], "from": {"place": place}, "to": {"place": "borealis"}})
+        self.add("move", t(), {"goods": [goods("ore", 9)], "from": {"place": place}, "to": {"place": "borealis"},
+                               "cash": [{"place": "treasury", "amount": self.some(99), "to": {"place": "wallet:pilot-1"}}]})
         self.add("use", t(), {"goods": [goods("ore", 7)], "into": [{"as": "supplies", "purpose": "water", "weight": "2"}, {"as": "aid", "purpose": "haul", "weight": "1"}]},
                  {"place": "borealis"})
         self.add("spend", t(), {"by": [CASH | {"amount": self.some(99)}], "into": [{"as": "stock", "item": "ore"}]}, {"place": place})
@@ -3280,7 +3488,7 @@ class Bazaar:
             lambda: self.add("sell", t(1), {"plant": [{"lot": lot, "amount": self.some(2000)}], "by": [CASH]}, {"party": "vega"}),
             lambda: self.add("lose", t(1), {"cause": "raid", "plant": [{"lot": lot}]}),
             lambda: self.add("close", t(1), {"to": {"place": place}}, {"lot": lot}),
-            lambda: self.add("close", t(1), {"into": [{"as": "disposal", "weight": "2"}, {"as": "distributed", "weight": "1"}]}, {"lot": lot}),
+            lambda: self.add("close", t(1), {"into": [{"as": "disposal", "weight": "2"}, {"as": "distributed", "weight": "1", "party": "holder-1"}]}, {"lot": lot}),
             lambda: self.add("yield", t(1), {"goods": [goods("steel", 5)], "into": [{"as": "disposal", "weight": self.some(500)}], "final": True}, {"lot": lot}),
             lambda: self.add("buy", t(1), {"goods": [goods("gas", 5)], "give": [{"lot": lot}], "back": [CASH | {"amount": self.some(900)}]}, {"place": place}),
             lambda: None])()

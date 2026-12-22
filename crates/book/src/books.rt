@@ -4,6 +4,7 @@ use ledger::model::{Basis, Dims, Journal, NONE, NOWHERE, Sym, require};
 use ledger::policy::Pools;
 use tally::release;
 use wire::R;
+use crate::folk::Folk;
 use crate::price::{Part, Prices, Taker};
 use crate::shape::{Goods, Hold};
 use crate::words::{CUSTODY, SHELLS};
@@ -28,6 +29,7 @@ pub struct Lot {
     pub fed: bool,
     pub at: Dims,
     pub with: Sym,
+    pub recipe: Sym,
     pub life: Sym,
     pub residual: u64,
     pub worn: Worn,
@@ -104,6 +106,7 @@ pub struct Rules {
     pub scope: Pools,
     pub idle: u64,
     pub prices: Prices,
+    pub folk: Folk,
 }
 
 pub struct Books {
@@ -120,6 +123,7 @@ pub struct Books {
     pub saved: Vec<Old>,
     pub cr: Sym,
     pub watched: BTreeSet<u32>,
+    pub folk: Folk,
     full: Option<u32>,
     idle: u64,
     prices: Prices,
@@ -135,7 +139,10 @@ pub struct Books {
     gaps: BTreeMap<(Sym, u32, bool), i128>,
     cells: BTreeMap<Sym, Vec<u32>>,
     pools: BTreeMap<(Sym, Sym), i128>,
+    pledges: BTreeMap<Sym, Vec<u32>>,
 }
+
+const LONGEST: usize = 192;
 
 impl Gone {
     fn part(&self, units: u64) -> Gone {
@@ -154,22 +161,23 @@ impl Pool {
 
 impl Lot {
     pub fn new(shell: usize, at: Dims) -> Lot {
-        Lot { shell, open: true, fed: false, at, with: NONE, life: NONE, residual: 0, worn: Worn { base: 0, residual: 0, span: 0, used: 0, charged: 0 } }
+        Lot { shell, open: true, fed: false, at, with: NONE, recipe: NONE, life: NONE, residual: 0, worn: Worn { base: 0, residual: 0, span: 0, used: 0, charged: 0 } }
     }
 }
 
 impl Books {
     pub fn new(mut j: Journal, rules: Rules, times: BTreeMap<Sym, u64>, asked: BTreeSet<Sym>) -> Books {
         let cr = j.names.intern("cr");
-        let Rules { scope, idle, prices } = rules;
+        let Rules { scope, idle, prices, folk } = rules;
         Books {
             j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, late: false, moving: false, steps: Vec::new(), saved: Vec::new(), cr,
-            watched: BTreeSet::new(), full: None, idle, prices, times, asked, moved: BTreeMap::new(), trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(), deals: BTreeMap::new(),
-            sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(),
+            watched: BTreeSet::new(), folk, full: None, idle, prices, times, asked, moved: BTreeMap::new(), trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(), deals: BTreeMap::new(),
+            sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(), pledges: BTreeMap::new(),
         }
     }
 
     pub fn cell(&mut self, unit: Sym, account: &str, at: Dims) -> R<u32> {
+        require(account.len() <= LONGEST && self.j.text(unit).len() <= LONGEST, "").map_err(|_| format!("{account} is too long for the name of an account"))?;
         let account = self.j.names.intern(account);
         let cell = self.j.cell(unit, account, at)?;
         self.grow();
@@ -277,6 +285,25 @@ impl Books {
     pub fn note(&mut self, amount: u64, from: u32, to: u32) {
         let basis = if self.basis == Basis::Asserted { Basis::Asserted } else { Basis::Agreed };
         self.step(amount, from, to, basis, NONE);
+    }
+
+    pub fn set(&mut self, cell: u32, now: u64) -> R<()> {
+        let c = self.j.cells[cell as usize];
+        let (contra, has) = (self.cell(c.unit, "memo:contra", Dims { lot: c.at.lot, ..NOWHERE })?, self.has(cell));
+        if now >= has { self.note(now - has, contra, cell); } else { self.note(has - now, cell, contra); }
+        Ok(())
+    }
+
+    pub fn pledge(&mut self, debt: Sym, cell: u32) {
+        let cells = self.pledges.entry(debt).or_insert_with(Vec::new);
+        if !cells.contains(&cell) { cells.push(cell); }
+    }
+
+    pub fn pledges(&self, debt: Sym, party: Sym) -> Vec<u32> {
+        let some = self.pledges.get(&debt).cloned().unwrap_or_default();
+        let mut found: Vec<u32> = some.into_iter().filter(|c| self.has(*c) > 0 && self.j.cells[*c as usize].at.party == party).collect();
+        found.sort_by_key(|c| self.j.text(self.j.cells[*c as usize].at.lot).to_string());
+        found
     }
 
     pub fn undo(&mut self, steps: &[Step], saved: &[Old]) {

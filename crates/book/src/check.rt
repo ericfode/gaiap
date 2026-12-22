@@ -2,10 +2,10 @@ use ledger::model::{Dims, Journal, require};
 use wire::R;
 use crate::books::MOST;
 use crate::event::{Deed, Event};
-use crate::shape::{Goods, Line, Price, Scope};
+use crate::shape::{Goods, Line, Price, Raw};
 use crate::words::{GAINS, KINDS, TIMED};
 
-pub fn sound(j: &Journal, scope: &Scope, e: &Event) -> R<()> {
+pub fn sound(j: &Journal, e: &Event) -> R<()> {
     let d = &e.deed;
     let kind = KINDS[e.kind].name;
     require(stated(d) <= MOST, "These numbers add up to more than the books can keep")?;
@@ -13,7 +13,6 @@ pub fn sound(j: &Journal, scope: &Scope, e: &Event) -> R<()> {
     explained(e)?;
     require(e.effective.is_some() || !TIMED.contains(&kind), "").map_err(|_| format!("A {kind} event needs the time it happened"))?;
     match kind {
-        "sell" | "earn" | "buy" => outside(j, scope, e.at, &d.by)?,
         "gain" => gained(j.text(d.word), e)?,
         "gap" => {
             require(["found", "missing"].contains(&j.text(d.word)), "A gap is found or missing")?;
@@ -25,6 +24,7 @@ pub fn sound(j: &Journal, scope: &Scope, e: &Event) -> R<()> {
         "yield" => require(d.last != d.left.is_some(), "Say either final or how much is left to come")?,
         "open" => require(d.balances.iter().all(|l| stands(j.text(l.account))), "Only money, claims and debts open")?,
         "impair" => require(d.claims.iter().all(|l| claim(j.text(l.account))), "Only a claim can be impaired this way")?,
+        "post" => require(!e.evidence.is_empty() || !d.raws.iter().any(|r| renamed(e, r)), "Name in evidence who gave this work another purpose")?,
         _ => {}
     }
     require(kind != "yield" || d.left != Some(0), "Nothing left to come means final")?;
@@ -61,6 +61,11 @@ fn fitting(kind: &str, e: &Event) -> R<()> {
     require(old.into_iter().all(|p| p.life.is_none() && p.residual == 0), "A known asset has its life already. Use amend")
 }
 
+fn renamed(e: &Event, raw: &Raw) -> bool {
+    let purpose = |own: Dims| own.or(e.at).purpose;
+    raw.from.0 == raw.to.0 && purpose(raw.from.1) != purpose(raw.to.1)
+}
+
 fn explained(e: &Event) -> R<()> {
     let (kind, d) = (KINDS[e.kind].name, &e.deed);
     let goods = d.goods.iter().chain(&d.used).any(|g| !g.of.is_none());
@@ -68,14 +73,6 @@ fn explained(e: &Event) -> R<()> {
     let may = ["buy", "gain", "use", "lose", "sell", "move"].contains(&kind);
     require(!goods || may, "These goods cannot explain a gap")?;
     require(e.effective.is_some() || !goods && !rest, "An event without a time explains nothing")
-}
-
-fn outside(j: &Journal, scope: &Scope, at: Dims, by: &[Line]) -> R<()> {
-    for party in by.iter().map(|l| l.own.party).chain([at.party]) {
-        require(!scope.inside.contains(&party), "")
-            .map_err(|_| format!("{} belongs to the same books. Move goods instead of trading them", j.text(party)))?;
-    }
-    Ok(())
 }
 
 fn gained(how: &str, e: &Event) -> R<()> {
@@ -119,6 +116,6 @@ fn says(e: &Event) -> bool {
     let terms = [t.committed, t.promised, t.claimed, t.exposed, t.due, t.residual].iter().any(|v| v.is_some()) || t.life.is_some();
     let lists = d.goods.len() + d.used.len() + d.makes.len() + d.plant.len() + d.traded.len() + d.services.len() + d.balances.len() + d.claims.len() + d.by.len()
         + d.into.len() + d.cash.len() + d.raws.len();
-    lists > 0 || terms || d.units.is_some() || ["begin", "close", "yield"].contains(&KINDS[e.kind].name)
+    lists > 0 || terms || d.pledged.is_some() || d.units.is_some() || ["begin", "close", "yield"].contains(&KINDS[e.kind].name)
 }
 

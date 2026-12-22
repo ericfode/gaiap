@@ -5,6 +5,7 @@ mod check;
 mod event;
 mod facts;
 mod fold;
+mod folk;
 mod issue;
 mod making;
 mod money;
@@ -15,6 +16,7 @@ mod shape;
 mod trade;
 mod words;
 
+use std::collections::BTreeSet;
 use ledger::model::{Journal, require};
 use ledger::read::natural;
 use wire::{R, file, parse};
@@ -25,23 +27,30 @@ pub fn cli(args: &[String]) -> R<String> {
     let given: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
     match given.as_slice() {
         [events, policy] => Ok(ledger::write::journal(&book(&file(events)?, &file(policy)?)?)),
-        ["--prior", prior, events, policy] => later(&ledger::read::journal(&file(prior)?)?, &book(&file(events)?, &file(policy)?)?),
+        ["--prior", prior, events, policy] => {
+            let prior = ledger::read::journal(&file(prior)?)?;
+            later(&prior, &replay(&file(events)?, &file(policy)?, Some(&prior))?)
+        }
         _ => Err("Usage: gaiap book [--prior JOURNAL.ndjson] EVENTS.ndjson POLICY.json".to_string()),
     }
 }
 
-pub fn book(text: &str, rules: &str) -> R<Journal> {
+pub fn book(text: &str, rules: &str) -> R<Journal> { replay(text, rules, None) }
+
+fn replay(text: &str, rules: &str, prior: Option<&Journal>) -> R<Journal> {
     let policy = &ledger::policy::read(rules)?;
     let head = event::header(text)?;
     require(head.entity == policy.entity, "The policy is for another entity")?;
     let mut j = Journal::new(&head.entity, &head.source, &head.epoch);
     let scope = shape::Scope::new(&mut j, policy);
-    let events = event::events(text, &mut j, &scope)?;
-    for e in &events { check::sound(&j, &scope, e).map_err(|why| format!("{}: {why}", j.text(e.id)))?; }
+    let told: BTreeSet<&str> = prior.iter().flat_map(|p| p.entries.iter().map(|e| p.text(e.id))).collect();
+    let mut events = event::events(text, &mut j, &scope)?;
+    for e in &mut events { e.told = told.contains(j.text(e.id)); }
+    for e in &events { check::sound(&j, e).map_err(|why| format!("{}: {why}", j.text(e.id)))?; }
     let times = events.iter().filter_map(|e| e.effective.map(|time| (e.id, time))).collect();
     let asked = events.iter().flat_map(|e| e.deed.goods.iter().map(|g| g.of)).filter(|of| !of.is_none()).collect();
     let prices = price::Prices::new(&mut j.names, &policy.quotes, limit(rules, "freshMs", DAY)?);
-    let rules = books::Rules { scope: policy.pools, idle: limit(rules, "idleMs", 7 * DAY)?, prices };
+    let rules = books::Rules { scope: policy.pools, idle: limit(rules, "idleMs", 7 * DAY)?, prices, folk: folk::Folk::new(&mut j, policy) };
     let j = fold::run(books::Books::new(j, rules, times, asked), &events)?.j;
     require(!j.entries.is_empty(), "These events change nothing")?;
     ledger::read::links(&j)?;

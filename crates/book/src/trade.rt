@@ -275,7 +275,8 @@ pub fn shift(b: &mut Books, e: &Event) -> R<()> {
     for p in &d.plant { berth(b, p.lot, d.to.map(|h| h.place).unwrap_or(b.at.place))?; }
     for line in &d.cash {
         let from = till(b, Some(line), d.from)?;
-        let to = till(b, None, d.to)?;
+        let to = till(b, None, line.onward.or(d.to))?;
+        require(from != to, "A move needs two different holdings")?;
         pay(b, from, to, line.price.known())?;
     }
     Ok(())

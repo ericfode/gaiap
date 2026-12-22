@@ -231,6 +231,12 @@
       "additionalProperties": false,
       "properties": {"place": {"$ref": "#/$defs/maybe"}, "lot": {"$ref": "#/$defs/maybe"}, "amount": {"anyOf": [{"$ref": "#/$defs/natural"}, {"type": "null"}]}}
     },
+    "transfer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount"],
+      "properties": {"place": {"$ref": "#/$defs/maybe"}, "lot": {"$ref": "#/$defs/maybe"}, "amount": {"$ref": "#/$defs/positive"}, "to": {"$ref": "#/$defs/hold"}}
+    },
     "time": {
       "type": "object",
       "additionalProperties": false,
@@ -325,6 +331,7 @@
         "cash": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/cash"}},
         "from": {"$ref": "#/$defs/hold"},
         "makes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/product"}},
+        "recipe": {"$ref": "#/$defs/name"},
         "with": {"$ref": "#/$defs/name"},
         "committed": {"$ref": "#/$defs/natural"},
         "promised": {"$ref": "#/$defs/natural"},
@@ -342,6 +349,7 @@
       "additionalProperties": false,
       "properties": {
         "makes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/product"}},
+        "pledged": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/name"}},
         "committed": {"$ref": "#/$defs/natural"},
         "promised": {"$ref": "#/$defs/natural"},
         "claimed": {"$ref": "#/$defs/natural"},
@@ -411,7 +419,7 @@
       "properties": {
         "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/goods"}},
         "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/plant"}},
-        "cash": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/cash"}},
+        "cash": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/transfer"}},
         "from": {"$ref": "#/$defs/hold"},
         "to": {"$ref": "#/$defs/hold"},
         "note": {"type": "string"},

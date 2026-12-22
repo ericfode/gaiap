@@ -33,7 +33,7 @@ row("Post a buy order", ["asset:cash → asset:restricted"],
 row("Buy order fills", ["asset:restricted → asset:stock", "in:bought → held:free"],
     ("buy", {"goods": [good("water", 2, 1800)], "charges": [line("fee", 18)], "by": [line("escrow")]}, {"lot": "bid-1", "party": "kestrel"}))
 row("Better price, or order cancelled", ["asset:restricted → asset:cash"],
-    ("move", {"cash": [till(202)], "from": {"lot": "bid-1"}, "to": {"place": "treasury"}}, {"lot": "bid-1"}),
+    ("move", {"cash": [{"amount": "202"}], "from": {"lot": "bid-1"}, "to": {"place": "treasury"}}, {"lot": "bid-1"}),
     ("close", {"cash": [till()]}, {"lot": "bid-1"}))
 row("Post a sell order", ["held:free → held:reserved"],
     ("begin", {"as": "ask", "goods": [good("water", 10)], "from": AURORA}, {**AURORA, "lot": "ask-1", "purpose": "trade"}))
@@ -44,8 +44,8 @@ row("One call sells some and lists the rest",
     ("sell", {"goods": [good("water", 3, 4500)], "by": [cash()]}, VEGA),
     ("begin", {"as": "ask", "goods": [good("water", 5)], "from": AURORA}, {**AURORA, "lot": "ask-2", "purpose": "trade"}))
 row("Own order filled by an own pilot", ["asset:cash → expense:fee", "held:reserved → held:free"],
-    ("move", {"goods": [good("water", 2)], "from": {"lot": "ask-2"}, "to": {"place": "hold:pilot-2"}}, {"lot": "ask-2", "actor": "pilot-2"}),
-    ("spend", {"by": [cash(30)], "into": [line("fee")]}, {**AURORA, "purpose": "trade"}))
+    ("move", {"goods": [good("water", 2)], "from": {"lot": "ask-2"}, "to": {"place": "hold:pilot-1"}, "cash": [{**till(3000, "wallet:pilot-1"), "to": {"place": "treasury"}}]}, {"lot": "ask-2", "actor": "pilot-1"}),
+    ("spend", {"by": [cash(30)], "into": [line("fee")]}, {**AURORA, "purpose": "trade"}), note="The money in the same event keeps the price")
 row("Sell now, be paid later",
     ["revenue:goods → asset:receivable", "asset:stock → expense:goods", "held:free → out:sold", "asset:receivable → asset:cash"],
     ("sell", {"goods": [good("water", 2, 3000)], "by": [line("receivable", lot="bill-1", dueMs="900000")]}, VEGA),
@@ -58,8 +58,7 @@ row("Barter", ["asset:stock → asset:stock", "held:free → out:sold", "in:boug
 row("Sell intel, maps, advice or safe passage", ["revenue:service → asset:cash"],
     ("earn", {"services": [line("intel")], "by": [cash(900)]}, {"party": "vega", "purpose": "search", "actor": "pilot-2"}))
 row("Sell to a member at cost in the company store", ["asset:stock → asset:stock", "held:free → held:free", "asset:cash → asset:cash"],
-    ("move", {"goods": [good("water", 1)], "from": AURORA, "to": {"place": "hold:pilot-1"}}, {"actor": "pilot-1"}),
-    ("move", {"cash": [till(1000, "wallet:pilot-1")], "to": {"place": "treasury"}}, {"actor": "pilot-1"}),
+    ("move", {"goods": [good("water", 1)], "from": AURORA, "to": {"place": "hold:pilot-1"}, "cash": [{**till(1000, "wallet:pilot-1"), "to": {"place": "treasury"}}]}, {"actor": "pilot-1"}),
     note="Outside the group it is a sale to a related party")
 row("Sell and buy back from the same party",
     ["revenue:goods → asset:cash", "asset:stock → expense:goods", "held:free → out:sold", "asset:cash → revenue:goods", "expense:goods → asset:stock",
@@ -97,9 +96,9 @@ row("Receive goods as a gift", ["in:given → held:free"], ("gain", {"how": "giv
 
 SECTION = "Making"
 row("Queue a job", ["asset:cash → asset:restricted", "held:free → held:reserved"],
-    ("begin", {"as": "job", "goods": [good("ore", 30)], "cash": [till(900)], "from": FOUNDRY, "makes": [good("plate", 12)], "with": "mill-1"},
+    ("begin", {"as": "job", "goods": [good("ore", 30)], "cash": [till(900)], "from": FOUNDRY, "makes": [good("plate", 12)], "recipe": "plate-2", "with": "mill-1"},
      {**FOUNDRY, "lot": "job-1", "purpose": "refining", "actor": "pilot-2"}),
-    note="`makes` says what it will give, `with` which machine does it")
+    note="`makes` says what it will give, `recipe` how, `with` which machine does it")
 row("A run starts", ["asset:stock → asset:wip", "asset:restricted → asset:wip", "liability:payable → asset:wip", "held:reserved → held:job"],
     ("use", {"goods": [good("ore", 20)], "from": {"lot": "job-1"}}, {"lot": "job-1"}),
     ("spend", {"by": [line("escrow", 600)], "into": [into("job-1", "fee")]}, {"lot": "job-1"}),
@@ -362,17 +361,18 @@ row("Declare and pay a distribution", ["liability:declared → equity:distribute
 row("Borrow, owe interest, repay",
     ["liability:borrowed → asset:cash", "liability:interest → expense:interest", "asset:cash → liability:borrowed", "asset:cash → liability:interest"],
     ("collect", {"from": [line("borrowed", lot="loan-1", dueMs="8000000")], "to": [cash(10000)]}, {"party": "bank"}),
+    ("amend", {"pledged": ["mill-1"]}, {"lot": "loan-1"}),
     ("spend", {"by": [line("interest", 400, lot="loan-1")], "into": [line("interest")]}, {"party": "bank"}),
-    ("pay", {"from": [cash()], "to": [line("interest", 400, lot="loan-1"), line("borrowed", 10000, lot="loan-1")]}, {"party": "bank"}))
+    ("pay", {"from": [cash()], "to": [line("interest", 400, lot="loan-1"), line("borrowed", 10000, lot="loan-1")]}, {"party": "bank"}), note="`pledged` says what stands behind it")
 row("Lend, earn interest, give up on it", ["asset:cash → asset:lent", "revenue:interest → asset:receivable", "asset:allowance → expense:credit"],
     ("pay", {"from": [cash()], "to": [line("lent", 10000, lot="note-1", dueMs="8000000")]}, {"party": "vega"}),
     ("earn", {"services": [line("interest")], "by": [line("receivable", 400, lot="note-1")]}, {"party": "vega"}),
     ("impair", {"claims": [line("lent", 6000, lot="note-1")]}, {"party": "vega"}))
 row("Hold a deposit", ["liability:deposit → asset:cash"], ("collect", {"from": [line("deposit", lot="berth-of-vega")], "to": [cash(500)]}, {"party": "vega"}))
 row("Issue shares or notes", ["equity:contributed → asset:cash", "liability:borrowed → asset:cash", "holder:outstanding → holder:register"],
-    ("collect", {"from": [line("contributed", 5000), line("borrowed", 5000, lot="notes-a")], "to": [cash()]}, {"party": "bank"}),
+    ("collect", {"from": [line("contributed", 5000), line("borrowed", 5000, lot="notes-a", party="bank")], "to": [cash()]}, {"party": "pilot-5"}),
     ("post", {"moves": [{"unit": "share:common", "amount": "50", "from": {"account": "holder:outstanding", "lot": "common"},
-                         "to": {"account": "holder:register", "lot": "common", "party": "bank"}}]}))
+                         "to": {"account": "holder:register", "lot": "common", "party": "pilot-5"}}]}))
 row("A borrower you guaranteed stops paying", ["liability:provision → expense:credit", "asset:cash → liability:provision"],
     ("spend", {"by": [line("provision", 3000, lot="guarantee-1")], "into": [line("credit")]}, {"party": "bank"}),
     ("pay", {"from": [cash()], "to": [line("provision", 3000, lot="guarantee-1")]}, {"party": "bank"}))

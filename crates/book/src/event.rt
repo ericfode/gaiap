@@ -6,6 +6,7 @@ use crate::shape::{Desk, Goods, Hold, Life, Line, Plant, Raw, Scope, amount};
 use crate::words::{ACTIVITIES, KINDS, Kind, Table, find};
 
 pub struct Event {
+    pub told: bool,
     pub id: Sym,
     pub root: Sym,
     pub kind: usize,
@@ -37,6 +38,8 @@ pub struct Deed {
     pub into: Vec<Line>,
     pub cash: Vec<Line>,
     pub with: Sym,
+    pub recipe: Sym,
+    pub pledged: Option<Vec<Sym>>,
     pub from: Option<Hold>,
     pub to: Option<Hold>,
     pub total: Option<u64>,
@@ -132,7 +135,7 @@ fn event(j: &mut Journal, scope: &Scope, id: Sym, row: &J) -> R<Event> {
     }
     let at = desk.at;
     let deed = deed(&mut desk, &KINDS[kind], !evidence.is_empty(), row.at("data")?)?;
-    Ok(Event { id, root: id, kind, effective, observed, admitted, revision, corrects, evidence, at, deed })
+    Ok(Event { told: false, id, root: id, kind, effective, observed, admitted, revision, corrects, evidence, at, deed })
 }
 
 fn evidence(j: &mut Journal, list: &J) -> R<Vec<Sym>> {
@@ -201,8 +204,10 @@ fn deed(desk: &mut Desk, kind: &Kind, proven: bool, data: &J) -> R<Deed> {
         by: list(desk, data, if settles { "from" } else { "by" }, |d, v| d.line(v, Table::Money))?,
         back: list(desk, data, if settles { "to" } else { "back" }, |d, v| d.line(v, Table::Money))?,
         into: list(desk, data, "into", |d, v| d.line(v, Table::Cost))?,
-        cash: list(desk, data, "cash", |d, v| d.cash(v, kind.name == "close" || kind.name == "count"))?,
+        cash: list(desk, data, "cash", |d, v| d.cash(v, kind.name))?,
         with: if data.get("with").is_none() { NONE } else { desk.word(data, "with")? },
+        recipe: if data.get("recipe").is_none() { NONE } else { desk.word(data, "recipe")? },
+        pledged: pledged(desk, data)?,
         from: if settles { None } else { hold(desk, data, "from")? },
         to: if settles { None } else { hold(desk, data, "to")? },
         total: amount(data, "total")?,
@@ -242,6 +247,19 @@ fn word(desk: &mut Desk, data: &J) -> R<Sym> {
         if data.get(key).is_some() { return desk.word(data, key); }
     }
     Ok(NONE)
+}
+
+fn pledged(desk: &mut Desk, data: &J) -> R<Option<Vec<Sym>>> {
+    let Some(rows) = data.get("pledged") else { return Ok(None) };
+    let mut out = Vec::new();
+    for row in rows.list().map_err(|e| format!("pledged: {e}"))? {
+        let text = row.text()?;
+        require(valid(text), "Invalid public identifier")?;
+        let thing = desk.j.names.intern(text);
+        require(!out.contains(&thing), "").map_err(|_| format!("pledged: {text} is named twice"))?;
+        out.push(thing);
+    }
+    Ok(Some(out))
 }
 
 fn terms(desk: &mut Desk, data: &J) -> R<Terms> {

@@ -84,12 +84,12 @@ Amounts are whole centi-credits, units are whole numbers, both as text. `basis` 
 | We finished a service | [`earn`](#earn) | **services by** charges total |
 | We got something without paying | [`gain`](#gain) | **how** goods plant to |
 | Own things changed their place | [`move`](#move) | goods plant cash from to |
-| Something starts that will take time | [`begin`](#begin) | **as** goods cash from makes with committed promised claimed exposed dueMs life residual |
+| Something starts that will take time | [`begin`](#begin) | **as** goods cash from makes recipe with committed promised claimed exposed dueMs life residual |
 | Goods were used up | [`use`](#use) | **goods** from into |
 | A cost was paid or is now owed | [`spend`](#spend) | **by** into back |
 | Work brought something | [`yield`](#yield) | how goods plant used into left final to |
 | It is over | [`close`](#close) | to cash into |
-| Its terms changed | [`amend`](#amend) | makes committed promised claimed exposed dueMs life residual |
+| Its terms changed | [`amend`](#amend) | makes pledged committed promised claimed exposed dueMs life residual |
 | Part of its life is used up | [`wear`](#wear) | **units** into |
 | Money came in for something else than a sale | [`collect`](#collect) | **from to** |
 | Money went out for something else than a cost | [`pay`](#pay) | **from to** |
@@ -113,6 +113,7 @@ Amounts are whole centi-credits, units are whole numbers, both as text. `basis` 
 | `into`, `charges` | A [cost word](#cost-words), or the lot that takes the cost | `{"as":"fuel"}`, `{"to":"job-1","as":"fee"}` |
 | `services` | Any word for what you did | `{"as":"repair","amount":"3000"}` |
 | `cash` | A till | `{"place":"treasury","amount":"900"}` |
+| `cash` of a `move` | Also where it goes, if not with the goods | `{"place":"wallet:pilot-1","amount":"900","to":{"place":"treasury"}}` |
 | `from`, `to` of goods | A place or a lot | `{"place":"aurora"}`, `{"lot":"job-1"}` |
 
 | You write | It means |
@@ -145,6 +146,21 @@ Amounts are whole centi-credits, units are whole numbers, both as text. `basis` 
 | `"as":"kind"` | Leaves a lot by what it was: fuel as fuel, fees as fees |
 
 In `services`, `interest`, `support`, `grant`, `unearned` and `deposit` have accounts of their own. Every other word is a service: `repair` → `revenue:service:repair`. After any word you may add a detail: `fee:listing` → `expense:fee:listing`.
+
+### Gifts
+
+What a gift is called depends on the other side ([312](../STANDARD.md)). The `parties` of the policy say who that is.
+
+| The other side | Gives you | Gets from you |
+|---|---|---|
+| Your own circle: `self`, `member`, `related` | `contributed` | `distributed` |
+| Outside: `independent`, `autonomous`, `authority` | `support`, `grant` | `aid` |
+| Nobody knows: no name, `unknown`, or not in the list | `contributed`, `grant` | `aid` |
+
+| | |
+|---|---|
+| Somebody joins or leaves | The policy is asked when an event enters the books. What stands in `--prior` is not judged again. A run without `--prior` judges every event by the policy of today |
+| The policy has no `parties` | Every name is good for every word. Only support and distributions without a name are refused |
 
 ## Lots
 
@@ -180,6 +196,7 @@ Every open job, trip, order and shipment leaves a mark in `memo:open`, so that t
 | `begin` can also say | Example | The mark | It goes |
 |---|---|---|---|
 | What a job gives if all goes well | `"makes":[{"item":"plate","units":"10"}]` | 10 plates in `memo:open:product` | With each `yield`, and at the end |
+| By which recipe | `"recipe":"plate-2"` | The plates wait in `memo:open:product:plate-2` | With the plates |
 | What it still costs | `"committed":"500"` | 5.00 cr in `memo:committed` | With each payment that names the lot in `at`, and at the end |
 | Which ship or machine does it | `"with":"ship-1"` | One for `ship-1` in `memo:open:busy` | When the job or trip ends, or the ship is lost |
 
@@ -321,8 +338,16 @@ A place, a hold, a wallet and a lot are all places to be.
 | Goods, modules, ships | *state* | *state* | 5 water |
 | Wear of a ship goes along | `asset:wear` | `asset:wear` | |
 | Money | *till* | *till* | |
+| The price that one member pays another | *till* | *till* | |
 | Goods missed before (`of` the gap), their cost | `equity:unidentified` | `asset:stock` | |
 | Those goods | `out:missing` | *state* | |
+
+A price inside the own books is no income. It stays in the same entry as the goods, so that you can look it up ([317](../STANDARD.md)):
+
+```text
+"goods":[{"item":"water","units":"2"}],"from":{"place":"aurora"},"to":{"place":"hold:pilot-1"},
+"cash":[{"place":"wallet:pilot-1","amount":"900","to":{"place":"treasury"}}]
+```
 
 ### `begin`
 
@@ -429,6 +454,13 @@ The ship will last 60 more jumps and then bring 60 cr.
 |---|---|---|---|
 | A figure rises | `memo:contra` | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed`, `memo:due`, `memo:life`, `memo:open` | |
 | A figure falls | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed`, `memo:due`, `memo:life`, `memo:open` | `memo:contra` | 40 jumps |
+| Something is `pledged` for a debt or a claim | `memo:contra` | `memo:exposed`, `memo:claimed` | |
+
+| What stands behind `loan-1` ([310](../STANDARD.md)) | Say | The mark | It goes |
+|---|---|---|---|
+| Your ship, behind your debt | `"pledged":["ship-1"]` | One for `ship-1` in `memo:exposed:pledge:loan-1` | When the debt is settled, or the ship is gone |
+| Something of theirs, behind your claim | `"pledged":["their-hauler"]` | One for `their-hauler` in `memo:claimed:pledge:loan-1` | When the claim is settled |
+| Something else from now on | The new list, `[]` for nothing | | |
 
 ### `wear`
 
@@ -585,6 +617,8 @@ For what has no kind of its own, such as a list of holders. It cannot turn money
 | What | From | To | Here |
 |---|---|---|---|
 | The moves you write | `holder:outstanding` | `holder:register` | 100 lantern |
+
+Finished work can get [another purpose](../examples/book/cases/1001-another-purpose.ndjson) this way. The move goes from an account with the old purpose to the same account with the new one, and `evidence` names the decision ([1001](../STANDARD.md)). What was booked first stays readable.
 
 ### Moves that any kind can add
 
@@ -753,17 +787,23 @@ Nothing is guessed. The message names the line or the event.
 | Goods in a lot that nobody began | `job-1 has not begun` |
 | A lot that ends with cost inside | `job-1 has collected cost. Say in into where it goes` |
 | A sale to an own pilot | `pilot-1 belongs to the same books. Move goods instead of trading them` |
+| Support from somebody of your own circle | `pilot-5 belongs to your own circle. What it gives is a contribution` |
+| A distribution to somebody outside | `vega stands outside your own circle. What it gets is aid` |
+| Support from somebody the policy does not list | `Nobody knows who gives this support. What an unknown party gives is a contribution` |
+| Another purpose without a decision | `Name in evidence who gave this work another purpose` |
+| A due time or a pledge for a debt that is not there | `loan-9 is no open claim or debt` |
 | Goods bought back from somebody who never had them | `fill-2 went to vega, not to kestrel` |
 | An explanation larger than the gap | `count-1 leaves 800 unexplained that way here` |
 | An explanation younger than the gap | `A later event cannot explain count-1. Give it the time of count-1` |
 | An explanation older than the gap | `This happened before count-1. Write it without of` |
 | An event booked into the past of `--prior` | `The prior journal covers 5 but tells another story at x` |
+| A name that makes an account longer than 192 characters | `revenue:service:… is too long for the name of an account` |
 | A holding above 2<sup>63</sup> − 1 | `asset:cash would pass the largest number the books can keep` |
 
 | Field of the policy | What `book` does with it |
 |---|---|
 | `places`, `purposes` | If the list is not empty, every name must be in it |
-| `parties` | Refuses a trade with `self` or a `member` |
+| `parties` | Refuses a trade with `self` or a `member`, and a [gift](#gifts) under the wrong word |
 | `pools` | One pool for each place, or one for all |
 | `quotes` | [Shares](#how-a-cost-is-found) one amount over several things |
 | `limits` | `freshMs`: how long a price is good. `idleMs`: how long goods may be away, or sold, and still come back |
