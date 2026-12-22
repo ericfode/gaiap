@@ -435,6 +435,16 @@ class Finished(unittest.TestCase):
         shown = f"```text\n{brief(plates['plates/week-1'])}```"
         self.same(GUIDE, re.sub(r"```text\n.*?```", lambda _: shown, GUIDE.read_text(), count=1, flags=re.S))
 
+    def test_the_sample_of_the_format_is_a_part_of_the_first_week(self):
+        def inside(part, whole, name):
+            self.assertIs(type(part), type(whole), name)
+            for key, value in part.items() if isinstance(part, dict) else enumerate(part) if isinstance(part, list) else ():
+                inside(value, whole[key], f"{name} {key}")
+            if not isinstance(part, (dict, list)):
+                self.assertEqual(part, whole, name)
+        sample = re.search(r"## gaiap-report/1\n.*?```json\n(.*?)```", (ROOT / "docs" / "formats.md").read_text(), re.S)[1]
+        inside(json.loads(sample), page(booked("week-1", *week(1))), "page")
+
     def test_the_guide_explains_every_field(self):
         names, seen = set(re.findall(r"`(\w+)`", GUIDE.read_text())), set()
 

@@ -15,6 +15,7 @@ flowchart LR
 
 | Run | Get |
 |---|---|
+| `gaiap book EVENTS.ndjson POLICY.json > JOURNAL.ndjson` | The journal, from [events](events.md) that you write or that [`gaiap import`](ecdysis.md) makes out of a game |
 | `gaiap report JOURNAL.ndjson POLICY.json --brief` | Text of at most 80 lines, for a person in a terminal and for an agent at the start of its turn |
 | `gaiap report JOURNAL.ndjson POLICY.json` | The same and more as data, [`gaiap-report/1`](formats.md#gaiap-report1) |
 | `--rows N`, `--rows all` | Lists of N rows. Without it, 25. What a list leaves out is always summed |
@@ -98,9 +99,10 @@ flowchart LR
 | What is the usual hour? | All that a kind of ship earned ÷ all its hours at work. A job with two kinds of ships shares its result by hours. `above` is the result − the usual hour × hours. Over all jobs it is zero |
 | What is a trip? | One run of one ship that ended in the period. A craft made aboard from goods of the trip is part of it. What a job earned outside its trips is `apart` |
 | Which ship is idle? | It is there at the end, had no hour at work and no run |
+| Where do goods aboard a ship or in a store count? | At the station where the ship or store is: the `parent` of a place of kind `ship` or `storage`. What was sold, bought or made aboard counts where it happened |
 | Which goods are stuck? | Nobody used or set them aside in the period, they are no supply, and somebody pays for them |
 | Which orders and jobs? | A bid that nothing filled for a day (`limits.freshMs`). A job open for twice its usual time, or for `limits.idleMs` |
-| Which numbers are guesses? | All that rest on a price. They name their source and are never in the profit. A price that nobody knows is `null`, and the page asks for it |
+| Which numbers are guesses? | All that rest on a price, and the worth of goods found or missing that never had a cost. They name their source and are never in the profit. A price that nobody knows is `null`, and the page asks for it |
 | How is it rounded? | A share goes to the nearest hundredth, and the shares of an amount always make the whole. The share of the gaps goes up |
 
 ## What to do next
@@ -151,11 +153,11 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | | `books` `result` | Without and with the hand-overs |
 | | `perHour` `usual` `above` | A ship hour here, the usual one, and the difference over all hours |
 | | `plan` | For each `measure` the `plan` and the `actual`. `more` = `quantity` + `price`: more or fewer units, and better or worse prices |
-| | `goals` | For each `metric` the `goal`, what was `reached`, and what `each` cost |
-| | `trip` | The average trip: how many (`count`), and its `steps`, each with `place`, `what`, `as`, `afterMs` since the start, the `amount` of all trips and of `each` |
+| | `goals` | For each `metric` the `goal`, what was `reached`, and what `each` cost. A job that builds counts what it built as cost. `reached` is `null` if nobody recorded it |
+| | `trip` | The average trip: how many (`count`), and its `steps` in the order of time, each with `place`, `what`, `as`, `afterMs` since the start, the `amount` of all trips and of `each` |
 | | `trips` | `id`, `ship` and the same amounts for each trip. With `--rows all` also its `parts`, one for each step. `apart` |
 | | `whole` | The job with all `jobs` below it |
-| | `verdict` `reason` | `earns`: `above-usual`, `below-usual`, `no-ships`. `serves`: `as-planned`, `goal-missed`. `costs`: `more-than-it-earns`. `unfinished`: `still-running`. `quiet`: `nothing-yet` |
+| | `verdict` `reason` | `earns`: `above-usual`, `below-usual`, `no-ships`. `serves`: `as-planned`, `goal-missed`, `no-record`. `costs`: `more-than-it-earns`. `unfinished`: `still-running`. `quiet`: `nothing-yet` |
 | `crafts` | `recipe` `item` `place` `job` `count` | What was made where, for whom, how often |
 | | `parts` `fees` `cost` `brings` | What went in, and what `parts` and product would bring |
 | | `adds` `raises` `saves` `loses` | `brings` − parts − `fees`. The same as a ratio in parts of 10,000. What buying would have cost more. `true` at a loss |
@@ -167,11 +169,11 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | `levers` | `kind` `name` `says` `units` | What to do, in one sentence |
 | | `adds` `per` `once` `perHour` `ends` | For each `turn` or `once`. What new ships cost once. When it ends |
 | | `needs` `after` `shares` `evidence` | Credits that go out first, ships that are `idle`, taken `from` a job or left to `buy`. Levers that come first. The `lever` that wants the same |
-| | `plan` | The `levers` with the units taken `of` all, and the `result` that this period would have had |
+| | `plan` | Each `lever` taken, with its `units` `of` all, what they add together, and the `result` that this period would have had |
 | `wheel` | `turns` `loops` `target` `lots` | The last eight turns of [`gaiap-wheel/1`](formats.md#gaiap-wheel1) |
 | `ask` | `says` `worth` `sinceMs` `whom` | What to find out, the largest amount first |
 | `checks` | `says` `left` `right` | Sums that must be equal. If one is not, there is an error and no page |
-| a list | `rows` `rest` | `rest` sums what is not shown. `null` if all is shown |
+| a list | `rows` `rest` | The 25 that weigh most. `rest` sums the others: their `count` and their amounts. `null` if all are shown |
 
 ## More pages
 

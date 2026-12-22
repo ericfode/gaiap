@@ -244,7 +244,7 @@ What `--trace`, `--origin` or `--end` print: the way of one amount. The same wee
 | Rule | |
 |---|---|
 | Sections | `trust` `result` `went` `jobs` `crafts` `stock` `stuck` `levers` `wheel` `ask` `checks`, always all of them |
-| Lists | `rows` in falling order, and `rest` with the `count` and the sums of what is not shown. 25 rows without `--rows`. If a list is cut, the largest amounts above and below zero stay |
+| Lists | `rows` in falling order, the steps of a trip in the order of time, and `rest` with the `count` and the sums of what is not shown. 25 rows without `--rows`. If a list is cut, the largest amounts above and below zero stay |
 | Estimates | Every price names its `source`, or `from`, or stands in `evidence`. A price that nobody knows is `null`, and a row of `ask` says so |
 | `status` | `sound` or `unsure`, the same on every section with results |
 | `checks` | Nine sums, each with a `left` and a `right`. If one does not hold, the program names it and prints no page |
