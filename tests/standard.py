@@ -620,6 +620,46 @@ def traced(steps):
     return pool, sold, lost, own
 
 
+def told(rows):
+    moved = collections.Counter()
+    for row in rows:
+        moved.update(row["moved"])
+    return {cell: amount for cell, amount in moved.items() if amount}, {row["other"] for row in rows}, max(row["time"] for row in rows)
+
+
+def beside(log, entries, private=()):
+    head = {name: name for name in [*log, *(name for entry in entries for name in entry["names"])]}
+
+    def first(name):
+        while head[name] != name:
+            name = head[name]
+        return name
+
+    for entry in entries:
+        for name in entry["names"]:
+            head[first(name)] = first(entry["names"][0])
+    sides = collections.defaultdict(lambda: ([], []))
+    for name in log:
+        sides[first(name)][0].append(name)
+    for entry in entries:
+        sides[first(entry["names"][0])][1].append(entry)
+    differs, alone = {}, []
+    for records, named in sides.values():
+        if not named:
+            alone += [name for name in records if name not in private]
+        elif records:
+            fields = zip(("amount, item or place", "other side", "time"), told([log[name] for name in records]), told(named))
+            wrong = [field for field, shown, said in fields if shown != said]
+            if wrong:
+                differs[tuple(sorted(records))] = wrong
+    return differs, sorted(alone), [at for at, entry in enumerate(entries) if any(name not in log for name in entry["names"])]
+
+
+def holes(balances, records, length):
+    return [day for day, (here, there) in enumerate(itertools.pairwise(balances))
+            if here + sum(amount for time, amount in records if day * length < time <= (day + 1) * length) != there]
+
+
 def with_loose_ends(margin, loose):
     worst, best = (margin + sum(end(0, gain) for gain in loose) for end in (min, max))
     return "pays" if worst >= 0 else "costs" if best < 0 else "unknown"
@@ -1130,6 +1170,9 @@ class Examples(Text):
         self.assertEqual((lies([]), lies(log[:2]), lies(log[:2], ["own"]), lies(log)), (store, store, store - taken, store - taken))
         worst = min(lies(some, ["own"]) for size in range(len(log) + 1) for some in itertools.combinations(log, size))
         self.assertEqual(worst, 10)
+        store_log = {f"move-{at}": {"moved": {("aurora", "plates"): units}, "other": who, "time": at} for at, (who, units) in enumerate([("the officer", -taken), ("a friend", taken), ("a friend", -taken)])}
+        differs, alone, asserted = beside(store_log, [])
+        self.assertEqual((differs, alone, asserted, store_log[alone[0]]["other"]), ({}, ["move-0", "move-1", "move-2"], [], "the officer"))
         self.has("201", f"The store holds {store} plates. An officer takes {taken} out and says nothing. An hour before the count a friend puts {taken} in, and an hour after it takes them out again. "
                  f"The count finds {store} − {taken} + {taken} = {lies(log[:2])} plates, just as the books say. The log of the store holds three records that stand in no entry, and the first one names the officer. "
                  f"At worst {store} − {taken} = {worst} plates are left.")
@@ -1142,7 +1185,9 @@ class Examples(Text):
         self.has("201", f"A friend pays {paid} cr for 10 crates that cost {cost} cr. An officer books Kestrel as the buyer, names the true receipt, and shows {paid} − {cost} = {up(paid - cost)} cr. "
                         "The purse agrees with its count. But the public list of fills names the friend ([317] (3)). "
                         f"If nobody else bids for crates, the friend's price is worth nothing at worst ([805]): {worst} − {cost} = {up(worst - cost)} cr.")
-        self.has("201", "Compare each record with the entries that name it, all of them together: amount, item, place, other side and time. The record is right.")
+        fill = {"moved": {("treasury", "cr"): paid, ("aurora", "crates"): -10}, "other": "a friend", "time": 5}
+        self.assertEqual(beside({"fill-7": fill}, [{**fill, "names": ["fill-7"], "other": "kestrel"}]), ({("fill-7",): ["other side"]}, [], []))
+        self.has("201", "Put the records beside the entries that name them. Both sides have to agree: amount, item, place, other side and time. The record is right.")
         self.row("805", "Entry that says something else than its record ([201] (9))", "The worse of the two is true", "The better of the two is true")
         self.has("805", f"If the friend's price is worth nothing, it made {worst} − {cost} = {up(worst - cost)} cr.")
         self.has("317", "The public list of fills shows both names for about 7 days. The action log does not keep it.")
@@ -1153,7 +1198,48 @@ class Examples(Text):
         self.has("201", f"The log gives pilot-1 {morning} cr at the start of day 3 and {next_morning} cr at the start of day 4. "
                         f"The records in between add up to 75 + 30 − 25 − 7 = {up(moved)} cr, and {morning} + {moved} = {morning + moved}. "
                         f"So the log has a hole on day 3, and {morning + moved} − {next_morning} = {morning + moved - next_morning} cr went through it.")
+        self.assertEqual(holes([morning, next_morning], [(at + 1, amount) for at, amount in enumerate(records)], 24), [0])
         self.has("201", "The records between two daily balances ((7)) add up to their difference. Where they do not, a part of the log is missing, and the report names the days.")
+
+    def test_201_records_beside_entries(self):
+        chance, length = random.Random(201), 100
+        others, goods, places = ("a friend", "kestrel", "vega"), ("crates", "plates"), ("aurora", "borealis")
+        for _ in range(300):
+            log = {}
+            for at, time in enumerate(sorted(chance.sample(range(1, 3 * length + 1), 9))):
+                units = chance.choice((-1, 1)) * chance.randint(2, 9)
+                moved = {("treasury", "cr"): -units * chance.randint(1, 20), (chance.choice(places), chance.choice(goods)): units}
+                log[f"fill-{at}"] = {"moved": moved, "other": chance.choice(others), "time": time}
+            entries, left = [], list(log)
+            while left:
+                names, how = [left.pop(0)], chance.choice(("whole", "in halves", "summed"))
+                like = [name for name in left if log[name]["other"] == log[names[0]]["other"] and log[name]["moved"].keys() == log[names[0]]["moved"].keys()]
+                if how == "summed" and like:
+                    names.append(like[0])
+                    left.remove(like[0])
+                moved, (other,), time = told([log[name] for name in names])
+                half = {cell: amount // 2 for cell, amount in moved.items()} if how == "in halves" else {}
+                parts = [half, {cell: amount - half[cell] for cell, amount in moved.items()}] if half else [moved]
+                entries += [{"names": names, "moved": part, "other": other, "time": time} for part in parts]
+            self.assertEqual(beside(log, entries), ({}, [], []))
+            at = chance.randrange(len(entries))
+            true, names = entries[at], tuple(sorted(entries[at]["names"]))
+            where = max(log[names[0]]["moved"], key=lambda cell: cell[1] != "cr")
+            lies = {"amount, item or place": [{"moved": {**true["moved"], ("treasury", "cr"): true["moved"].get(("treasury", "cr"), 0) + 1}},
+                                              {"moved": {**true["moved"], where: 1 + true["moved"].get(where, 0), ("elsewhere", where[1]): -1}}],
+                    "other side": [{"other": other} for other in others if other != true["other"]], "time": [{"time": true["time"] + 1}]}
+            for field, changes in lies.items():
+                for change in changes:
+                    self.assertEqual(beside(log, [*entries[:at], {**true, **change}, *entries[at + 1:]]), ({names: [field]}, [], []))
+            rest = [entry for entry in entries if set(entry["names"]).isdisjoint(names)]
+            self.assertEqual((beside(log, rest), beside(log, rest, names)), (({}, list(names), []), ({}, [], [])))
+            self.assertEqual(beside(log, [*entries, {**true, "names": ["fill-99"]}]), ({}, [], [len(entries)]))
+            purse, balances = [(record["time"], record["moved"][("treasury", "cr")]) for record in log.values()], [5000]
+            for day in range(3):
+                balances.append(balances[-1] + sum(amount for time, amount in purse if day * length < time <= (day + 1) * length))
+            self.assertEqual(holes(balances, purse, length), [])
+            for at, (time, _) in enumerate(purse):
+                self.assertEqual(holes(balances, purse[:at] + purse[at + 1:], length), [(time - 1) // length])
         self.has("1107", "To look for a missing one, draw records from the game's log and ask for the entry of each ([201] (9)).")
 
     def test_203_a_count_without_a_record(self):
