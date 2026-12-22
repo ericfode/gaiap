@@ -180,7 +180,7 @@ fn list_of(kind: &str, side: Option<&str>) -> Option<&'static str> {
         ("sits-still" | "wrong-side" | "insurance-claims" | "pledged", _) => "open-items",
         ("commitments" | "exposure" | "concentration" | "deposits", _) => "exposure",
         ("attribution" | "other-purpose", _) => "purposes",
-        ("policy-gap", side) => if side.starts_with("purpose-") || side.starts_with("goal-") { "purposes" } else if side == "party-not-listed" { "boundary" } else { "choices" },
+        ("policy-gap", side) => if side.starts_with("purpose-") || side.starts_with("goal-") { "purposes" } else if matches!(side, "party-not-listed" | "member-without-place") { "boundary" } else { "choices" },
         ("high-limit" | "policy-change", _) => "choices",
         ("without-wear", _) => "equipment",
         ("tax", _) => "tax-and-penalties",
@@ -949,6 +949,8 @@ fn gaps(scene: &Scene, papers: &Papers) -> Vec<Note> {
     for (side, cut) in [("purpose-not-listed", scene.purposes), ("place-not-listed", scene.places), ("party-not-listed", papers.parties)] {
         out.extend(gap(side, cut.tree.ids[cut.tree.known..].to_vec(), "a row in the policy"));
     }
+    let apart = f.p.parties.iter().filter(|party| party.kind == "member" && !scene.places.tree.stands(&party.id)).map(|party| party.id.clone()).collect();
+    out.extend(gap("member-without-place", apart, "the lockers and ships of the pilot, as places below their name"));
     let listed = |pick: &dyn Fn(usize) -> bool| (0..scene.purposes.tree.known).filter(|i| pick(*i)).map(|i| scene.purposes.tree.ids[i].clone()).collect::<Vec<String>>();
     out.extend(gap("purpose-without-goal", listed(&|i| f.p.purposes[i].goals.iter().all(|goal| goal.amount == 0) && f.p.purposes[i].aim != "earn"), "a goal above zero, in native units"));
     out.extend(gap("purpose-without-date", listed(&|i| f.p.purposes[i].revisions.is_empty()), "the time its aim and goals were set"));

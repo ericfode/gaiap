@@ -6,6 +6,7 @@ use crate::cuts::Cut;
 use crate::frame::{Frame, Trail, ends};
 use crate::friends::Deal;
 use crate::open::{OURS, kind};
+use crate::values::number;
 use crate::view::View;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,9 +60,9 @@ pub fn rows(f: &Frame, now: &View, places: &Cut, deals: &[Deal]) -> Vec<J> {
     let mut out = Vec::new();
     for (name, member) in members {
         let ([paid, taken, work, owed], [gained, lost]) = (member.sums, member.prices);
-        let holds = places.tree.up(places.tree.find(name)).first().map(|at| places.parts[*at].holds).unwrap_or(0);
+        let holds = if places.tree.stands(name) { Some(places.parts[places.tree.find(name)].holds) } else { None };
         let mut row = vec![("member", s(name)), ("paidIn", big(-paid)), ("takenOut", big(taken)), ("net", big(-paid - taken)), ("paidForWork", big(work)),
-            ("owed", big(-owed)), ("holds", big(holds)), ("gained", big(gained)), ("lost", big(lost)), ("purposes", J::Arr(member.purposes.keys().map(|x| s(x)).collect()))];
+            ("owed", big(-owed)), ("holds", number(holds)), ("gained", big(gained)), ("lost", big(lost)), ("purposes", J::Arr(member.purposes.keys().map(|x| s(x)).collect()))];
         row.extend(member.trail.show(f));
         out.push(obj(row));
     }

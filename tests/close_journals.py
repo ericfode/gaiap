@@ -278,7 +278,8 @@ class Maker:
         if r.random() < 0.3:
             purposes = purposes[2:]
         places = [{"id": "aurora", "parent": "system-1", "kind": "station"}, {"id": "borealis", "parent": "aurora", "kind": "station"},
-                  {"id": "system-1", "parent": None, "kind": "system"}, {"id": "treasury", "parent": None, "kind": "account"}]
+                  {"id": "system-1", "parent": None, "kind": "system"}, {"id": "treasury", "parent": None, "kind": "account"},
+                  *r.choice(([], [{"id": "hold:kestrel", "parent": "pilot-1", "kind": "ship"}, {"id": "pilot-1", "parent": None, "kind": "pilot"}]))]
         places = [p for p in places if r.random() < 0.8]
         kinds = ("self", "member", "related", "independent", "autonomous", "authority", "unknown")
         parties = [{"id": p, "kind": r.choice(kinds)} for p in PARTIES if p and r.random() < 0.7]

@@ -2,7 +2,7 @@
 
 import collections
 
-from close_reference import good, head, natural, of, real, share
+from close_reference import big, good, head, natural, of, real, share
 
 LISTS = {
     "boundary": ("101 1009", "parties members hours", ["the dates of membership", "who is on the roster and left out", "the group that most pilots came from"]),
@@ -24,7 +24,7 @@ LISTS = {
 PLACED = {"gaps": "unidentified unexplained-goods unpriced policy-gap:price-not-tested policy-gap:bid-at-most policy-gap:bid-without-depth policy-gap:bid-below-half",
           "evidence": "count stale-price clock-missing no-evidence suspected-repeat repeated-lines uncertain", "judgment": "estimated asserted unexplained",
           "friends": "related-party both-ways round-trip with-others", "open-items": "sits-still wrong-side insurance-claims pledged",
-          "exposure": "commitments exposure concentration deposits", "boundary": "policy-gap:party-not-listed",
+          "exposure": "commitments exposure concentration deposits", "boundary": "policy-gap:party-not-listed policy-gap:member-without-place",
           "purposes": "attribution other-purpose policy-gap:purpose-not-listed policy-gap:purpose-without-goal policy-gap:purpose-without-date "
                       "policy-gap:goal-without-result policy-gap:goal-set-late",
           "choices": "high-limit policy-change policy-gap", "equipment": "without-wear", "tax-and-penalties": "tax", "free-help": "help",
@@ -37,6 +37,9 @@ def about(kind, side):
 
 
 class Lists:
+    def has_place(self, name):
+        return any(name in self.up("place", p["id"]) for p in self.listed("place"))
+
     def members(self):
         now, out = self.now, []
         for name in sorted(p["id"] for p in self.p.get("parties", []) if p["kind"] == "member"):
@@ -45,10 +48,10 @@ class Lists:
             owed = [c for c in mine if of(c).element == "liability" or of(c).code in ("asset:receivable", "asset:advance", "asset:lent")]
             tied = {*owed, *(c for c in mine if of(c).code in ("equity:contributed", "equity:distributed", "expense:labor"))}
             paid, taken = -turned("equity:contributed"), turned("equity:distributed")
-            holds = sum(now.last[c] for c in self.book.cells if of(c).element == "asset" and name in self.up("place", c.place))
+            holds = sum(now.last[c] for c in self.book.cells if of(c).element == "asset" and name in self.up("place", c.place)) if self.has_place(name) else None
             worked = {c.purpose for e in now.during for m in e.moves for c in (m.a, m.b) if c.actor == name and c.purpose}
             out.append({"member": name, "paidIn": str(paid), "takenOut": str(taken), "net": str(paid - taken), "paidForWork": str(turned("expense:labor")),
-                        "owed": str(-sum(now.last[c] for c in owed)), "holds": str(holds), **dict(zip(("gained", "lost"), map(str, self.prices(name)))), "purposes": sorted(worked), **self.trail_of(now.during, tied)})
+                        "owed": str(-sum(now.last[c] for c in owed)), "holds": big(holds), **dict(zip(("gained", "lost"), map(str, self.prices(name)))), "purposes": sorted(worked), **self.trail_of(now.during, tied)})
         return out
 
     def within(self, line):

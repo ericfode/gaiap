@@ -478,11 +478,14 @@ fn members(doc: &J) -> R<Check> {
             if full.get(line) != Some(&false) { check.same(&format!("{own}:{key}"), num(row, key)?, turned.get(&(line, own)).copied().unwrap_or(0)); }
         }
         check.same(&format!("{own}:net"), num(row, "net")?, num(row, "paidIn")? - num(row, "takenOut")?);
-        let (mut owed, mut holds) = (0, 0);
+        let (mut owed, mut holds, mut stands) = (0, 0, false);
         for party in rows(doc, "parties")? { if word(party, "id")? == own { owed += num(party, "owedByUs")? - num(party, "owedToUs")?; } }
-        for place in rows(doc, "places")? { if word(place, "id")? == own { holds += num(place, "holds")?; } }
+        for place in rows(doc, "places")? {
+            if word(place, "id")? == own { holds += num(place, "holds")?; }
+            stands = stands || place.at("listed")?.flag()? && (word(place, "id")? == own || word(place, "parent")? == own);
+        }
         check.same(&format!("{own}:owed"), num(row, "owed")?, owed);
-        check.same(&format!("{own}:holds"), num(row, "holds")?, holds);
+        check.same(&format!("{own}:holds"), yes(maybe(row, "holds")? == if stands { Some(holds) } else { None }), 1);
     }
     Ok(check)
 }

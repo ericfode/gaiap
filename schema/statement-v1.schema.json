@@ -1025,7 +1025,7 @@
         "net": {"$ref": "#/$defs/signed"},
         "paidForWork": {"$ref": "#/$defs/signed"},
         "owed": {"$ref": "#/$defs/signed"},
-        "holds": {"$ref": "#/$defs/signed"},
+        "holds": {"$ref": "#/$defs/signed-or-none"},
         "gained": {"$ref": "#/$defs/count"},
         "lost": {"$ref": "#/$defs/count"},
         "purposes": {"type": "array", "items": {"$ref": "#/$defs/name"}},
@@ -2003,7 +2003,7 @@
           "required": ["kind", "side", "about", "line", "subject", "unit", "amount", "of", "count", "oldestMs", "needs", "entries", "names"],
           "properties": {
             "kind": {"const": "policy-gap"},
-            "side": {"enum": ["party-not-listed"]},
+            "side": {"enum": ["party-not-listed", "member-without-place"]},
             "about": {"const": "boundary"},
             "line": {"type": "null"},
             "subject": {"$ref": "#/$defs/name-or-none"},

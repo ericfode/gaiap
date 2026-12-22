@@ -103,6 +103,11 @@ impl Tree {
 
     pub fn over(&self, id: &str) -> &[usize] { if id.is_empty() { &self.chains[self.ids.len()] } else { self.up(self.find(id)) } }
 
+    pub fn stands(&self, id: &str) -> bool {
+        let at = self.find(id);
+        (0..self.known).any(|own| self.up(own).contains(&at))
+    }
+
     pub fn up(&self, start: usize) -> &[usize] { if start == ROOT { &[] } else { &self.chains[start] } }
 
     fn climb(&self, start: usize) -> Vec<usize> {

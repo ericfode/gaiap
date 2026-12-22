@@ -951,6 +951,7 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
         for axis in ("purpose", "place", "party"):
             known = {x["id"] for x in self.listed(axis)}
             out += gap(f"{axis}-not-listed", [name for name in self.tree(axis) if name not in known], "a row in the policy")
+        out += gap("member-without-place", [p["id"] for p in self.listed("party") if p["kind"] == "member" and not self.has_place(p["id"])], "the lockers and ships of the pilot, as places below their name")
         purposes, goals = self.listed("purpose"), self.goals().items()
         out += gap("purpose-without-goal", [p["id"] for p in purposes if not any(int(g["amount"]) for g in p["goals"]) and p["aim"] != "earn"], "a goal above zero, in native units")
         out += gap("purpose-without-date", [p["id"] for p in purposes if not p["revisions"]], "the time its aim and goals were set")
