@@ -395,7 +395,7 @@ def held():
     lamps.make("lamp", 5, 5 * CR, ("crystal", 5))
     lamps.sell("lamp", 5, 12 * CR, "lamps", place="foundry")
     cases = {"ships": (base(), wide, {}), "idle": (two, wide, {}), "credits": (base(), wide, {"reserve": str(5000 * CR)}), "places": (base(), wide, {"most": (60, 40)}), "room": (base(), wide, {"most": (60, 41)}),
-             "goods": (lamps, [("lamp", "foundry", 20 * CR, 10)], {}), "buyers": (base(), [("plate", "aurora", 802, 500)], {}), "unquoted": (base(), wide, {"quotes": []})}
+             "goods": (lamps, [("lamp", "foundry", 20 * CR, 10)], {}), "spot": (base(), [("plate", "foundry", 9 * CR, 300)], {}), "buyers": (base(), [("plate", "aurora", 802, 500)], {}), "unquoted": (base(), wide, {"quotes": []})}
     for case, bids, more in cases.values():
         case.trips(1)
         case.close(bids=bids)
@@ -404,14 +404,14 @@ def held():
     return {name: (case, more) for name, (case, _, more) in cases.items()}
 
 
-def hold(by, item, place, units, each, gets=None, way=None, ship=None, idle=None):
-    return {"by": by, "item": item, "place": place, "units": str(units), "each": str(each), "gets": gets and str(gets), "way": way, "ship": ship, "idle": idle and str(idle)}
+def hold(by, side, item, place, units, each, gets=None, way=None, ship=None, idle=None):
+    return {"by": by, "side": side, "item": item, "place": place, "units": str(units), "each": str(each), "gets": gets and str(gets), "way": way, "ship": ship, "idle": idle and str(idle)}
 
 
-HAUL = ("plate", "aurora", 500, 1200, 800, "carry-plates", "hauler")
+HAUL = ("bid", "plate", "aurora", 500, 1200, 800, "carry-plates", "hauler")
 HOLDS = {"ships": hold("ships", *HAUL, "0"), "room": hold("ships", *HAUL, "0"), "idle": hold("ships", *HAUL, "1"), "credits": hold("credits", *HAUL, "0"), "places": hold("places", *HAUL, "0"),
-         "goods": hold("goods", "lamp", "foundry", 10, 2000), "job": hold("goods", "beam", "foundry", 10, 10000, 7000, "beam-1"), "dearer": hold("goods", "ore", "foundry", 200, 200, 100, "mine-ore", "hauler", "0"),
-         "buyers": hold("buyers", "plate", "aurora", 100, 1200), "unquoted": None}
+         "goods": hold("goods", "bid", "lamp", "foundry", 10, 2000), "spot": hold("goods", "bid", "plate", "foundry", 300, 900, 600), "job": hold("goods", "bid", "beam", "foundry", 10, 10000, 7000, "beam-1"),
+         "dearer": hold("goods", "ask", "ore", "foundry", 200, 200, 100, "mine-ore", "hauler", "0"), "buyers": hold("buyers", "sold", "plate", "aurora", 100, 1200), "unquoted": None}
 
 
 def loop(item, made, used, ratio, before=None, bought=0, each=None, back=None):
@@ -437,7 +437,8 @@ LOTS = {"weeks": [lot("ship:hauler-3", "hauler", 1, 160, 700, 120, 1900), lot("s
         "replaced": [lot("ship:hauler-4", "hauler", 2, 160, 700, 40, None, replaces=700)], "yard": [lot("ship:hauler-2", "hauler", 2, 9, 450, 40, 400)],
         "fitted": [lot("ship:hauler-1", "scanner", 2, 3, 100, 80, -10)], "leaks": [lot("build-2", None, None, 0, 60, 0, None, replaces=60)], "idle": [lot("ship:hauler-3", "hauler", 1, 160, 700, 0, 0)],
         "swap": [lot("ship:hauler-2", "hauler", 1, 3, 700, 0, None)]}
-TARGETS = {"weeks": {"title": "Second smelter", "price": "400000", "saved": "330000", "refill": "0", "missing": "70000", "turnsLeft": "5000", "projection": True}, "loan": None}
+TARGETS = {"weeks": {"title": "Second smelter", "price": "400000", "saved": "330000", "refill": "0", "missing": "70000", "turnsLeft": "5000", "projection": True}, "loan": None,
+           "saved-up": {"title": "Two more haulers", "price": "140000", "saved": "-20000", "refill": "0", "missing": "160000", "turnsLeft": "10000", "projection": True}}
 PUT = {("yard", 1): [put("ship:hauler-2", "hauler", 1, 4, 100, 0, 0, None), put(None, "steel", 1, 168, 300, 0, 0, None)],
        ("yard", 2): [put("ship:hauler-2", "hauler", 2, 4, 50, 0, 0, True), put("ship:hauler-2", "hauler", 2, 4, 300, 300, 0, True)],
        ("fitted", 2): [put("ship:hauler-1", "scanner", 2, 3, 100, 100, 0, True)], ("replaced", 2): [put("ship:hauler-4", "hauler", 2, 160, 700, 0, 700, True)]}
