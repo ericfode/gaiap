@@ -1,0 +1,9 @@
+{
+ "journal": "bought-nobody-noted-when.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "4000",
+  "verdicts/pays:purpose:shop/value": "4000",
+  "verdicts/pays:purpose:shop/high": "13000",
+  "verdicts/pays:purpose:shop/firm": true
+ }
+}

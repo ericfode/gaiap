@@ -1,0 +1,26 @@
+{
+ "journal": "journal.ndjson",
+ "values": {
+  "status": "closed",
+  "result/net": "500",
+  "resources/relic|aurora/in/bought": "10",
+  "resources/relic|aurora/in/salvaged": "5",
+  "resources/relic|aurora/out/sold": "3",
+  "resources/relic|aurora/closing": "12",
+  "resources/relic|aurora/cost": "1600",
+  "resources/relic|aurora/released": "400",
+  "resources/relic|aurora/unpriced": "4",
+  "resources/relic|aurora/unpricedOut": "1",
+  "doubts/unpriced-cost|aurora|relic|-|-/amount": "1",
+  "doubts/unpriced-cost|aurora|relic|-|-/worth": "250",
+  "doubts/unpriced-cost|aurora|relic|-|-/material": false,
+  "verdicts/earned/low": "250",
+  "verdicts/earned/high": "500",
+  "notes/unpriced|held|-|relic/amount": "4",
+  "notes/unpriced|held|-|relic/of": "12",
+  "notes/unpriced|used|-|relic/amount": "1",
+  "values/relic/covered": "12",
+  "values/relic/impairment": "0",
+  "values/relic/proceeds": "3600"
+ }
+}

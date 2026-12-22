@@ -1,0 +1,20 @@
+{
+ "journal": "a-friend.journal.ndjson",
+ "values": {
+  "result/net": "2000",
+  "result/withoutFriends": "-2000",
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/friendly": "4000",
+  "verdicts/pays:purpose:shop/low": "-2000",
+  "verdicts/pays:purpose:shop/answer": "yes",
+  "verdicts/pays:purpose:shop/firm": false,
+  "friends/related|pilot-5|disposal-gains|crate/paid": "4000",
+  "friends/related|pilot-5|disposal-gains|crate/above": "4000",
+  "friends/related|pilot-5|disposal-gains|crate/units": null,
+  "doubts/friend-paid|-|-|-|pilot-5/amount": "4000",
+  "trust/pilot-5/paidAbove": "4000",
+  "trust/pilot-5/paidAboveMoney": "4000",
+  "verdicts/solvent/value": "113000",
+  "verdicts/solvent/low": "109000"
+ }
+}

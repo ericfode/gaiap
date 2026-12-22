@@ -1,0 +1,19 @@
+{
+ "journal": "in-a-job.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:order-1/low": "-10500",
+  "verdicts/pays:purpose:order-1/value": "0",
+  "verdicts/pays:purpose:order-1/high": "0",
+  "verdicts/pays:purpose:order-1/firm": false,
+  "verdicts/pays:purpose:shop/low": "0",
+  "verdicts/pays:purpose:shop/value": "0",
+  "verdicts/pays:purpose:shop/high": "0",
+  "verdicts/pays:purpose:shop/firm": true,
+  "verdicts/solvent/low": "89500",
+  "verdicts/solvent/value": "100000",
+  "verdicts/solvent/high": "100000",
+  "counts/count|aurora|job-1|in-work/state": "missing",
+  "counts/count|aurora|job-1|in-work/cost": "10500",
+  "counts/count|aurora|job-1|in-work/books": "1"
+ }
+}

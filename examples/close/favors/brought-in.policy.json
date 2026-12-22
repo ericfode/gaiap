@@ -1,0 +1,84 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "0",
+  "toMs": "604800000",
+  "knownByMs": "604800000"
+ },
+ "prior": null,
+ "pools": "place",
+ "materiality": "10000",
+ "purposes": [
+  {
+   "id": "tap-6",
+   "parent": null,
+   "title": "tap-6",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  }
+ ],
+ "places": [
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "refinery"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  }
+ ],
+ "parties": [
+  {
+   "id": "guests",
+   "kind": "autonomous"
+  },
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "pilot-5",
+   "kind": "related"
+  },
+  {
+   "id": "lantern-works",
+   "kind": "related"
+  },
+  {
+   "id": "pilot-2",
+   "kind": "member"
+  }
+ ],
+ "uses": [],
+ "quotes": [
+  {
+   "item": "water",
+   "place": "aurora",
+   "side": "ask",
+   "price": "600",
+   "depth": "10",
+   "atMs": "0"
+  }
+ ],
+ "baseline": null,
+ "public": null
+}

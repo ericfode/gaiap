@@ -1,0 +1,95 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::Element;
+use ledger::model::{Move, Sym};
+use crate::frame::{Frame, ends, good};
+use crate::goods::SERVICE;
+use crate::inputs::{Bag, Gifts};
+use crate::lanes::{CAME, Lanes};
+use crate::owing::CLAIMS;
+use crate::values::share;
+use crate::view::View;
+
+const LEAVES: [&str; 5] = ["asset:stock", "asset:writedown", "asset:plant", "asset:wear", "revenue:gain"];
+
+pub struct Went {
+    pub by: usize,
+    pub of: usize,
+    pub item: Sym,
+    pub party: Sym,
+    pub plant: bool,
+    pub units: i128,
+    pub price: i128,
+    pub paid: i128,
+}
+
+#[derive(Default)]
+pub struct Forth {
+    pub rows: Vec<Went>,
+    steps: BTreeMap<(usize, Sym), Vec<(usize, usize, i128)>>,
+}
+
+pub fn goes(f: &Frame, m: &Move) -> Option<(Sym, i128)> {
+    let (from, to) = (m.from as usize, m.to as usize);
+    let (end, units) = if CAME.contains(&f.class(to).code) && f.class(from).element == Element::Held { (to, m.amount as i128) } else if CAME.contains(&f.class(from).code) && f.class(to).element == Element::Held { (from, -(m.amount as i128)) } else { return None };
+    good(f.text(f.cell(end).unit)).filter(|found| !found.1).and_then(|found| f.j.names.find(found.0)).map(|item| (item, units))
+}
+
+pub fn sent<'a>(f: &Frame, moves: impl Iterator<Item = &'a Move>) -> BTreeSet<Sym> {
+    let mut nets: BTreeMap<Sym, i128> = BTreeMap::new();
+    for (item, units) in moves.filter_map(|m| goes(f, m)) { *nets.entry(item).or_insert(0) += units; }
+    nets.into_iter().filter(|net| net.1 > 0).map(|net| net.0).collect()
+}
+
+fn received<'a>(f: &Frame, moves: impl Iterator<Item = &'a Move>, item: Sym) -> i128 {
+    let pays = |cell: usize| f.cash(cell) || f.class(cell).element == Element::Liability || CLAIMS.contains(&f.class(cell).line);
+    let mut out = 0;
+    for m in moves {
+        for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+            if f.cell(cell).at.item == item && LEAVES.contains(&f.class(cell).code) && pays(other) { out -= delta; }
+        }
+    }
+    out
+}
+
+impl Forth {
+    pub fn new(f: &Frame, now: &View) -> Forth {
+        let mut out = Forth::default();
+        let mut starts: BTreeSet<usize> = BTreeSet::new();
+        for at in 0..f.order.len() { if now.visible(at) && f.entry(at).moves.iter().any(|m| goes(f, m).is_some_and(|row| row.1 > 0)) { starts.insert(f.chain(at)); } }
+        let links = |start: usize| f.links(start).into_iter().filter(|at| now.visible(*at));
+        let mut senders = Vec::new();
+        for start in starts {
+            let items = sent(f, links(start).flat_map(|at| &f.entry(at).moves));
+            if items.is_empty() { continue; }
+            senders.push(start);
+            for at in links(start) {
+                for (index, m) in f.entry(at).moves.iter().enumerate() {
+                    if let Some((item, units)) = goes(f, m).filter(|row| row.1 > 0 && items.contains(&row.0)) { out.steps.entry((start, item)).or_insert_with(Vec::new).push((at, index, units)); }
+                }
+            }
+        }
+        if senders.is_empty() { return out; }
+        let lanes = Lanes::new(f, now, &senders);
+        for (by, backs) in &lanes.undone {
+            let deal = &lanes.deals[*by];
+            let whole = received(f, links(deal.start).flat_map(|at| &f.entry(at).moves), deal.item);
+            let all = if deal.plant { deal.units } else { backs.iter().map(|back| back.units).sum() };
+            let (mut units, mut told) = (0, 0);
+            for back in backs {
+                units += back.units;
+                let paid = share(whole, units, all) - told;
+                told += paid;
+                out.rows.push(Went { by: deal.start, of: lanes.deals[back.of].start, item: deal.item, party: deal.party, plant: deal.plant, units: back.units, price: back.price, paid });
+            }
+        }
+        out
+    }
+
+    pub fn of(&self, start: usize, item: Sym) -> impl Iterator<Item = &Went> + '_ { self.rows.iter().filter(move |row| row.of == start && row.item == item) }
+
+    pub fn goods(&self, f: &Frame, start: usize, item: Sym) -> bool { self.steps(start, item).iter().any(|step| f.class(f.entry(step.0).moves[step.1].from as usize).code != SERVICE) }
+
+    pub fn steps(&self, start: usize, item: Sym) -> &[(usize, usize, i128)] { match self.steps.get(&(start, item)) { Some(rows) => rows, None => &[] } }
+
+    pub fn marks<'a>(&self) -> Gifts<'a> { self.steps.values().flatten().map(|step| ((step.0, step.1), Bag::new())).collect() }
+}

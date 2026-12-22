@@ -1,0 +1,20 @@
+{
+ "from": "week-1",
+ "to": "fortnight-later",
+ "values": {
+  "relation": "later",
+  "a/spanMs": "604800000",
+  "b/spanMs": "1209600000",
+  "measures/sales/from": "11800",
+  "measures/sales/to": "7200",
+  "measures/sales/change": "-4600",
+  "measures/sales/parts/altered/amount": "0",
+  "measures/sales/parts/restated/amount": "200",
+  "measures/sales/parts/method/amount": "0",
+  "measures/sales/parts/started/amount": "0",
+  "measures/sales/parts/stopped/amount": "0",
+  "measures/sales/parts/quantity/amount": "-4800",
+  "measures/sales/parts/place/amount": "-1200",
+  "measures/sales/parts/price/amount": "1200"
+ }
+}

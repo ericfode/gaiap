@@ -1,0 +1,11 @@
+{
+ "journal": "carrier.journal.ndjson",
+ "values": {
+  "performance/services/amount": "800",
+  "result/net": "800",
+  "position/stock/closing": null,
+  "custody/plate|hold:kestrel|ship-1|foundry/received": "6",
+  "custody/plate|hold:kestrel|ship-1|foundry/returned": "6",
+  "custody/plate|hold:kestrel|ship-1|foundry/closing": "0"
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "journal": "journal.ndjson",
+ "values": {
+  "status": "provisional",
+  "position/cash/closing": "50000",
+  "result/net": "0",
+  "equity/unidentified/amount": "0",
+  "equity/closing/amount": "50000",
+  "cash/unidentified|unidentified/in": "10000",
+  "cash/unidentified|unidentified/out": "10000",
+  "cash/unidentified|unidentified/amount": "0",
+  "notes/unidentified|in|unidentified|-/amount": "10000",
+  "notes/unidentified|out|unidentified|-/amount": "10000",
+  "notes/unidentified|in|unidentified|-/count": "1",
+  "notes/unidentified|in|unidentified|-/oldestMs": "86400000",
+  "notes/unidentified|out|unidentified|-/oldestMs": "172800000",
+  "doubts/unidentified-receipt|treasury|-|-/amount": "10000",
+  "doubts/unidentified-payment|treasury|-|-/amount": "10000",
+  "verdicts/earned/value": "0",
+  "verdicts/earned/low": "-10000",
+  "verdicts/earned/high": "10000",
+  "verdicts/earned/firm": false,
+  "verdicts/solvent/low": "40000",
+  "verdicts/solvent/high": "60000"
+ }
+}

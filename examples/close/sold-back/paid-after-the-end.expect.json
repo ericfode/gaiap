@@ -1,0 +1,11 @@
+{
+ "journal": "paid-after-the-end.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-2000",
+  "trust/pilot-5/rest": "0",
+  "trust/pilot-5/paidAbove": "4000",
+  "trust/pilot-5/paidAboveMoney": "0",
+  "verdicts/solvent/value": "113000",
+  "verdicts/solvent/low": "109000"
+ }
+}

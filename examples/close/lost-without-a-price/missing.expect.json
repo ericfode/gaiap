@@ -1,0 +1,17 @@
+{
+ "journal": "missing.journal.ndjson",
+ "values": {
+  "verdicts/earned/low": "-1000",
+  "verdicts/earned/value": "2000",
+  "verdicts/earned/high": "2000",
+  "verdicts/pays:purpose:shop/low": "-1000",
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/high": "2000",
+  "doubts/unpriced-cost|aurora|water/amount": "5",
+  "doubts/unpriced-cost|aurora|water/inputs/water/units": "5",
+  "doubts/unpriced-cost|aurora|water/lines/0/line": "unidentified",
+  "doubts/unpriced-cost|aurora|water/lines/0/amount": "3000",
+  "doubts/unpriced-cost|aurora|water/shifts/pays:purpose:shop/low": "-3000",
+  "verdicts/solvent/low": "102000"
+ }
+}

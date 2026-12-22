@@ -1,0 +1,187 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "0",
+  "toMs": "604800000",
+  "knownByMs": "604800000"
+ },
+ "prior": null,
+ "pools": "place",
+ "materiality": "10000",
+ "purposes": [
+  {
+   "id": "tap-35",
+   "parent": null,
+   "title": "tap-35",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "tap-45",
+   "parent": null,
+   "title": "tap-45",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "tap-alone",
+   "parent": null,
+   "title": "tap-alone",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "tap-stranger",
+   "parent": null,
+   "title": "tap-stranger",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "tap-levels",
+   "parent": null,
+   "title": "tap-levels",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "stall-dear",
+   "parent": null,
+   "title": "stall-dear",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "stall-cheap",
+   "parent": null,
+   "title": "stall-cheap",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "lamp-shop",
+   "parent": null,
+   "title": "lamp-shop",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  }
+ ],
+ "places": [
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "refinery"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  }
+ ],
+ "parties": [
+  {
+   "id": "guests",
+   "kind": "autonomous"
+  },
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "lantern-works",
+   "kind": "related"
+  }
+ ],
+ "uses": [],
+ "quotes": [
+  {
+   "item": "water",
+   "place": "aurora",
+   "side": "bid",
+   "price": "3500",
+   "depth": "10",
+   "atMs": "259200000"
+  },
+  {
+   "item": "ice",
+   "place": "aurora",
+   "side": "bid",
+   "price": "4500",
+   "depth": "10",
+   "atMs": "259200000"
+  },
+  {
+   "item": "flask",
+   "place": "aurora",
+   "side": "bid",
+   "price": "3500",
+   "depth": "10",
+   "atMs": "259200000"
+  },
+  {
+   "item": "plate",
+   "place": "aurora",
+   "side": "bid",
+   "price": "1500",
+   "depth": "1",
+   "atMs": "259200000"
+  },
+  {
+   "item": "plate",
+   "place": "aurora",
+   "side": "bid",
+   "price": "1200",
+   "depth": "2",
+   "atMs": "259200000"
+  },
+  {
+   "item": "crystal",
+   "place": "aurora",
+   "side": "ask",
+   "price": "300",
+   "depth": "50",
+   "atMs": "604800000"
+  },
+  {
+   "item": "lamp",
+   "place": "aurora",
+   "side": "ask",
+   "price": "900",
+   "depth": "50",
+   "atMs": "604800000"
+  }
+ ],
+ "baseline": null,
+ "public": null
+}

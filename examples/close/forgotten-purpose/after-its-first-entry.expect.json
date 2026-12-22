@@ -1,0 +1,10 @@
+{
+ "journal": "after-its-first-entry.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-500",
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/high": "2000",
+  "verdicts/pays:purpose:shop/span": "start",
+  "verdicts/earned/value": "2000"
+ }
+}

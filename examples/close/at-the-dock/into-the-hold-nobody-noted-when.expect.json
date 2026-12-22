@@ -1,0 +1,9 @@
+{
+ "journal": "into-the-hold-nobody-noted-when.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-1000",
+  "verdicts/pays:purpose:shop/value": "10000",
+  "verdicts/pays:purpose:shop/high": "10000",
+  "verdicts/pays:purpose:shop/firm": false
+ }
+}

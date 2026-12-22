@@ -1,0 +1,14 @@
+{
+ "journal": "alone.journal.ndjson",
+ "values": {
+  "verdicts/solvent/value": "10000",
+  "verdicts/solvent/low": "0",
+  "verdicts/solvent/high": "10000",
+  "verdicts/pays-debts/low": "0",
+  "status": "provisional",
+  "counts/cr|treasury/state": "missing",
+  "counts/cr|treasury/counted": null,
+  "counts/cr|treasury/entries/0": "typed",
+  "doubts/uncounted|treasury/amount": "10000"
+ }
+}

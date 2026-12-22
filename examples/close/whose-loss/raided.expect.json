@@ -1,0 +1,11 @@
+{
+ "journal": "raided.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:order-1/low": "-4000",
+  "verdicts/pays:purpose:order-1/value": "-4000",
+  "verdicts/pays:purpose:order-1/high": "-4000",
+  "purposes/order-1/inherited": "-5000",
+  "purposes/order-1/lines/2/line": "casualties",
+  "purposes/order-1/lines/2/amount": "-5000"
+ }
+}

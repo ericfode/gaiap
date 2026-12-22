@@ -1,0 +1,71 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::crews::Crew;
+use crate::cuts::Cut;
+use crate::frame::{Frame, Trail, ends};
+use crate::friends::Deal;
+use crate::open::{OURS, kind};
+use crate::values::number;
+use crate::view::View;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tie {
+    In,
+    Out,
+    Work,
+    Owed,
+}
+
+struct Member<'a> {
+    sums: [i128; 4],
+    prices: [i128; 2],
+    purposes: BTreeMap<&'a str, bool>,
+    trail: Trail,
+}
+
+fn tie(f: &Frame, cell: usize) -> Option<Tie> {
+    let class = f.class(cell);
+    match class.code {
+        "equity:contributed" => Some(Tie::In),
+        "equity:distributed" => Some(Tie::Out),
+        "expense:labor" => Some(Tie::Work),
+        _ => if class.element == Element::Liability || kind(f, cell) == Some(OURS) { Some(Tie::Owed) } else { None },
+    }
+}
+
+pub fn rows(f: &Frame, now: &View, places: &Cut, deals: &[Deal], crew: &Crew) -> Vec<J> {
+    let mut members: BTreeMap<&str, Member> = BTreeMap::new();
+    for p in &f.p.parties { if p.kind == "member" { members.insert(p.id.as_str(), Member { sums: [0; 4], prices: [0; 2], purposes: BTreeMap::new(), trail: Trail::new() }); } }
+    for cell in 0..f.j.cells.len() {
+        let own = match tie(f, cell) { Some(own) => own, None => continue };
+        if let Some(member) = members.get_mut(f.text(f.cell(cell).at.party)) {
+            member.sums[own as usize] += if own == Tie::Owed { now.closing(cell) } else { now.turnover(cell) };
+        }
+    }
+    for at in 0..f.order.len() {
+        if !now.during(at) { continue; }
+        for m in &f.entry(at).moves {
+            for (cell, delta) in ends(m) {
+                let own = f.cell(cell).at;
+                if tie(f, cell).is_some() { if let Some(member) = members.get_mut(f.text(own.party)) { member.trail.add(at, delta, f.refs); } }
+                if own.purpose.is_none() { continue; }
+                if let Some(member) = crew.who(f, at, m).and_then(|who| members.get_mut(who)) { member.purposes.insert(f.text(own.purpose), true); }
+            }
+        }
+    }
+    for deal in deals {
+        if let Some(member) = members.get_mut(f.text(deal.party)) { for (sum, part) in member.prices.iter_mut().zip([deal.gained(), deal.lost()]) { *sum += part; } }
+    }
+    let mut out = Vec::new();
+    for (name, member) in members {
+        let ([paid, taken, work, owed], [gained, lost]) = (member.sums, member.prices);
+        let holds = if places.tree.stands(name) { Some(places.parts[places.tree.find(name)].holds) } else { None };
+        let mut row = vec![("member", s(name)), ("paidIn", big(-paid)), ("takenOut", big(taken)), ("net", big(-paid - taken)), ("paidForWork", big(work)),
+            ("owed", big(-owed)), ("holds", number(holds)), ("gained", big(gained)), ("lost", big(lost)), ("purposes", J::Arr(member.purposes.keys().map(|x| s(x)).collect()))];
+        row.extend(member.trail.show(f));
+        out.push(obj(row));
+    }
+    out
+}

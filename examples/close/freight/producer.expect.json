@@ -1,0 +1,17 @@
+{
+ "journal": "producer.journal.ndjson",
+ "values": {
+  "performance/sales/amount": "9000",
+  "performance/cost-of-sales/amount": "6000",
+  "performance/freight/amount": "800",
+  "result/net": "2200",
+  "position/cash/closing": "10200",
+  "position/receivables/closing": "0",
+  "position/restricted/closing": "0",
+  "position/stock/closing": "0",
+  "cash/operating|receivables/amount": "9000",
+  "cash/operating|freight/amount": "-800",
+  "liquidity/closing": "10200",
+  "performance/sales/basis/agreed": "9000"
+ }
+}

@@ -1,0 +1,18 @@
+{
+ "journal": "paid-as-much.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "42000",
+  "verdicts/pays:purpose:shop/value": "42000",
+  "verdicts/pays:purpose:shop/high": "42000",
+  "verdicts/pays:purpose:shop/firm": true,
+  "verdicts/solvent/low": "200000",
+  "verdicts/solvent/value": "200000",
+  "verdicts/solvent/high": "200000",
+  "verdicts/solvent/firm": true,
+  "trust/vega/owesForSales": "50000",
+  "trust/vega/paidForSales": "50000",
+  "trust/vega/rest": "0",
+  "doubts/outsider-owes|-|-|-|vega/amount": null,
+  "status": "closed"
+ }
+}

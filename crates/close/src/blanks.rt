@@ -1,0 +1,108 @@
+use std::collections::BTreeMap;
+use ledger::model::Sym;
+use crate::board::{Scene, plus};
+use crate::counts::Spot;
+use crate::frame::{Frame, good};
+use crate::goods::Goods;
+use crate::inputs::{Bag, Gone, Kept, put, unpriced};
+use crate::origin::cut;
+use crate::passes::LOST;
+use crate::values::{Worth, dearest, share};
+use crate::view::View;
+
+pub type Bearers<'a> = BTreeMap<usize, Bag<'a>>;
+
+pub struct Blanks<'a> {
+    pub gone: Vec<Gone<'a>>,
+    kept: BTreeMap<usize, Bag<'a>>,
+}
+
+pub struct Ladder<'a, 'b> {
+    worths: &'b [Worth<'a>],
+    taken: BTreeMap<(usize, &'a str), i128>,
+}
+
+impl<'a> Blanks<'a> {
+    pub fn new(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Blanks<'a> {
+        let (gone, rows) = unpriced(f, now, goods);
+        let mut kept = BTreeMap::new();
+        for row in rows {
+            let bag = kept.entry(row.cell).or_insert_with(Bag::new);
+            for (name, units) in &row.bag { put(bag, name, *units); }
+        }
+        Blanks { gone, kept }
+    }
+
+    pub fn within(&self, scene: &Scene<'a, '_>, spot: &Spot, units: i128) -> (Bag<'a>, Bearers<'a>) {
+        let f = scene.f;
+        let mut whole = Bag::new();
+        for cell in &spot.bare { for (name, amount) in self.kept.get(cell).into_iter().flatten() { put(&mut whole, name, *amount); } }
+        let plain = whole.is_empty() && price(scene, spot, spot.closing) == 0;
+        if plain {
+            for cell in &spot.cells {
+                let Some((name, _)) = good(f.text(f.cell(*cell).unit)) else { continue };
+                if !scene.goods.marked(name) { put(&mut whole, name, scene.now.closing(*cell)); }
+            }
+        }
+        let mut out = Bag::new();
+        for (name, amount) in &whole { put(&mut out, name, share(*amount, units, spot.closing)); }
+        let owners = scene.now.origins.passes.rest(f, if plain { &spot.cells } else { &spot.bare });
+        let bearers = borne(scene, &owners, &out);
+        (out, bearers)
+    }
+}
+
+pub fn price(scene: &Scene, spot: &Spot, units: i128) -> i128 {
+    if spot.serves() || spot.whole() { return spot.worth(units); }
+    let Some((name, _)) = good(&spot.unit) else { return 0 };
+    scene.goods.find(name, scene.f.text(spot.place)).map(|at| scene.goods.cost(scene.f, at, spot.lot, units)).unwrap_or(0)
+}
+
+pub fn lost(f: &Frame, gone: &Gone) -> bool { LOST.contains(&f.class(gone.cell).code) }
+
+pub fn bearers<'a>(scene: &Scene<'a, '_>, gone: &Gone<'a>) -> Bearers<'a> { borne(scene, &scene.now.origins.passes.took(gone.by), &gone.inputs) }
+
+fn borne<'a>(scene: &Scene<'a, '_>, owners: &[(Sym, i128)], bag: &Bag<'a>) -> Bearers<'a> {
+    let mut out = Bearers::new();
+    for (name, units) in bag {
+        for (who, part) in cut(owners, units.abs()) {
+            if who.is_none() { continue; }
+            for node in scene.purposes.tree.over(scene.f.text(who)) { put(out.entry(*node).or_insert_with(Bag::new), name, units.signum() * part); }
+        }
+    }
+    out
+}
+
+impl<'a, 'b> Ladder<'a, 'b> {
+    pub fn new(worths: &'b [Worth<'a>]) -> Ladder<'a, 'b> { Ladder { worths, taken: BTreeMap::new() } }
+
+    pub fn cost(&self, verdict: usize, bag: &Bag<'a>) -> Option<i128> {
+        let mut out = Some(0);
+        for (name, units) in bag {
+            if *units <= 0 { continue; }
+            let below = self.taken.get(&(verdict, *name)).copied().unwrap_or(0);
+            let more = dearest(self.worths, name, below + *units).and_then(|upto| dearest(self.worths, name, below).map(|told| upto - told));
+            out = plus(out, more);
+        }
+        out
+    }
+
+    pub fn more(&self, verdict: usize, name: &str, units: i128) -> Option<i128> {
+        let cost = |units: i128| if units <= 0 { Some(0) } else { dearest(self.worths, name, units) };
+        let below = self.taken.get(&(verdict, name)).copied().unwrap_or(0);
+        match (cost(below + units), cost(below)) {
+            (Some(upto), Some(told)) => Some(upto - told),
+            _ => if units < 0 { Some(0) } else { None },
+        }
+    }
+
+    pub fn take(&mut self, verdict: usize, bag: &Bag<'a>) {
+        for (name, units) in bag { if *units > 0 { *self.taken.entry((verdict, *name)).or_insert(0) += *units; } }
+    }
+
+    pub fn charge(&mut self, verdict: usize, bag: &Bag<'a>) -> Option<i128> {
+        let cost = self.cost(verdict, bag);
+        self.take(verdict, bag);
+        cost
+    }
+}

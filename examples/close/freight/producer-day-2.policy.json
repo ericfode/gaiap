@@ -1,0 +1,40 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "foundry",
+ "period": {
+  "fromMs": "0",
+  "toMs": "172800000",
+  "knownByMs": "172800000"
+ },
+ "prior": null,
+ "pools": "place",
+ "materiality": "100000",
+ "purposes": [],
+ "places": [
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "refinery"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  }
+ ],
+ "parties": [],
+ "uses": [],
+ "quotes": [],
+ "baseline": null,
+ "public": null
+}

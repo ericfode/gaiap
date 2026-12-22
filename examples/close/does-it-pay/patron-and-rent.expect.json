@@ -1,0 +1,12 @@
+{
+ "journal": "patron-and-rent.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/answer": "no",
+  "verdicts/pays:purpose:shop/value": "900",
+  "verdicts/pays:purpose:shop/firm": true,
+  "verdicts/pays:purpose:shop/low": "900",
+  "verdicts/pays:purpose:shop/high": "900",
+  "purposes/shop/case/cost": "3000",
+  "purposes/shop/case/sales": "0"
+ }
+}

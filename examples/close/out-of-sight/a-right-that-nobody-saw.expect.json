@@ -1,0 +1,14 @@
+{
+ "journal": "a-right-that-nobody-saw.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-8000",
+  "verdicts/pays:purpose:shop/value": "0",
+  "verdicts/pays:purpose:shop/high": "0",
+  "verdicts/pays:purpose:shop/firm": false,
+  "verdicts/solvent/low": "92000",
+  "verdicts/solvent/value": "100000",
+  "verdicts/solvent/high": "100000",
+  "counts/count|-|berth-1|right/state": "missing",
+  "counts/count|-|berth-1|right/cost": "8000"
+ }
+}

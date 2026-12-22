@@ -1,0 +1,13 @@
+{
+ "journal": "missing.journal.ndjson",
+ "values": {
+  "verdicts/earned/low": null,
+  "verdicts/earned/value": "2000",
+  "verdicts/earned/high": "2000",
+  "verdicts/pays:purpose:shop/low": null,
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/high": "2000",
+  "doubts/unpriced-cost|aurora|water/worth": null,
+  "doubts/unpriced-cost|aurora|water/lines/0/amount": null
+ }
+}

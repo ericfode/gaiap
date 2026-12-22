@@ -1,0 +1,13 @@
+{
+ "journal": "patron-and-a-guest.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/answer": "yes",
+  "verdicts/pays:purpose:shop/value": "1000",
+  "verdicts/pays:purpose:shop/firm": true,
+  "verdicts/pays:purpose:shop/low": "1000",
+  "verdicts/pays:purpose:shop/high": "1000",
+  "purposes/shop/case/cost": "3000",
+  "purposes/shop/case/sales": "100",
+  "purposes/shop/case/goodsSales": "0"
+ }
+}

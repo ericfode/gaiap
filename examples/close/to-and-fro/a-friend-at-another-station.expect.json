@@ -1,0 +1,11 @@
+{
+ "journal": "a-friend-at-another-station.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-1000",
+  "verdicts/pays:purpose:shop/value": "-1000",
+  "verdicts/pays:purpose:shop/high": "-1000",
+  "verdicts/pays:purpose:shop/firm": true,
+  "performance/sales/amount": "0",
+  "position/stock/closing": "10000"
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "journal": "shown.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/value": "7200",
+  "verdicts/pays:purpose:shop/friendly": "15200",
+  "verdicts/pays:purpose:shop/low": "-8000",
+  "verdicts/pays:purpose:shop/high": "7200",
+  "verdicts/earned/low": "7200",
+  "verdicts/solvent/low": "100000"
+ }
+}

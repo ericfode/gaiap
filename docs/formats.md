@@ -92,30 +92,113 @@ What the books cannot know from events: the period, who and what the names stand
 
 ## gaiap-statement/1
 
+What `gaiap close` prints. [Statement](statement.md) explains every line and shows how to read it. The [schema](../schema/statement-v1.schema.json) lists every field, and no other one is ever printed.
+
+This is the sale above, closed with the policy above. The opening `e1` put 100 cr into the treasury and ten water for 100 cr on the shelf. Rows and fields are left out here, but every value is the one that the program prints.
+
 ```json
 {"format":"gaiap-statement/1","entity":"lantern","source":"books","epoch":"s1","status":"provisional",
+ "reasons":[{"reason":"an-open-item-could-change-a-decision","count":"2","names":["d1","d2"]}],
  "period":{"fromMs":"0","toMs":"604800000","knownByMs":"691200000"},"prior":null,
- "rules":{"standard":"0.3","policy":"sha256:…","journal":"sha256:…","entries":"182"},
+ "rules":{"issuedMs":null,"prior":null,"standard":"0.3","entries":"4","repeats":"0","refs":"20","rows":"all","pools":"place","materiality":"10000",
+  "limits":{"freshMs":"86400000","idleMs":"604800000","lookBackMs":"604800000","reason":null}},
  "position":[
-  {"line":"stock","element":"asset","opening":"10000","closing":"6000","entries":["e1","e42"],
-   "basis":{"observed":"10000","agreed":"0","allocated":"-4000","estimated":"0","asserted":"0","unexplained":"0"},
-   "detail":[{"place":"aurora","item":"water","lot":null,"purpose":null,"actor":null,"party":null,"opening":"10000","closing":"6000","entries":["e1","e42"]}]}],
+  {"line":"stock","element":"asset","unit":"cr","opening":"10000","closing":"6000","gross":"6000","contra":"0","prior":null,
+   "basis":{"observed":"10000","agreed":"0","allocated":"-4000","estimated":"0","asserted":"0","unexplained":"0"},"evidenced":"6000","count":"2","entries":["e1","e42"],
+   "detail":[{"account":"asset:stock","place":"aurora","item":"water","lot":null,"purpose":null,"actor":null,"party":null,"opening":"10000","debits":"0","credits":"4000","closing":"6000","entries":["e1","e42"]}],
+   "within":[{"part":"supply","amount":"6000"},{"part":"sale","amount":"0"}]}],
  "performance":[
-  {"line":"sales","element":"revenue","amount":"6000","prior":null,"repeats":true,"entries":["e42"],"basis":{"observed":"6000"},
-   "detail":[{"place":"aurora","item":"water","lot":null,"purpose":"guest-water","actor":"pilot-3","party":"vega","amount":"6000","entries":["e42"]}]}],
- "result":{"repeatable":"1800","once":"0","net":"1800"},
- "cash":[{"activity":"operating","line":"sales","amount":"6000","entries":["e42"]},{"activity":"operating","line":"fees","amount":"-200","entries":["e42"]}],
- "equity":[{"line":"opening","amount":"20000","entries":["e1"]},{"line":"result","amount":"1800","entries":["e42"]},{"line":"closing","amount":"21800","entries":[]}],
+  {"line":"sales","element":"revenue","unit":"cr","group":"revenue","repeats":true,"repeatsBy":"chart","before":null,"amount":"6000","related":"0","unknown":"0","prior":null,
+   "detail":[{"account":"revenue:goods","place":"aurora","item":"water","purpose":"guest-water","actor":"pilot-3","party":"vega","amount":"6000","entries":["e42"]}]}],
+ "result":{"repeatable":"1800","once":"0","net":"1800","withoutFriends":"1800","friends":{"deals":"0","stays":"0","favors":"0"}},
+ "cash":[{"activity":"operating","line":"sales","amount":"6000","in":"6000","out":"0","entries":["e42"]},{"activity":"operating","line":"fees","amount":"-200","in":"0","out":"200","entries":["e42"]}],
+ "liquidity":{"opening":"10000","operating":"5800","investing":"0","financing":"0","unidentified":"0","brought-in":"0","closing":"15800","free":"15800","restricted":"0","lowest":{"amount":"10000","atMs":"0"}},
+ "equity":[{"line":"opening","amount":"20000","entries":["e1"]},{"line":"result","amount":"1800","entries":["e42"]},{"line":"closing","amount":"21800","entries":["e1","e42"]}],
  "resources":[
-  {"item":"water","place":"aurora","opening":"10","in":{"bought":"0","mined":"0","made":"0","found":"0"},"out":{"sold":"4","used":"0","spent":"0","lost":"0","missing":"0"},
-   "moved":"0","closing":"6","counted":"6","difference":"0","cost":"6000","unpriced":"0","entries":["e1","e42"]}],
- "replacement":[
-  {"purpose":"guest-water","place":"aurora","verdict":"draws-on-capital","restoreCost":"5600","collections":"5200","surplus":"-400","binding":{"item":"water","place":"aurora","need":"4","have":"0","byMs":"700000000"},"entries":["e42"]}],
- "outcomes":[{"purpose":"guest-water","metric":"guests","achieved":"4","goal":"4","cost":"4200","entries":["e42"]}],
- "public":[{"metric":"trades_completed","subject":"faction:lantern","fromMs":"0","toMs":"604800000","amount":"1","entries":["e42"]}],
- "notes":[{"kind":"unidentified","line":"unidentified","amount":"800","count":"1","oldestMs":"400","entries":["e17"],"needs":"receipt or counterparty"}],
- "checks":[{"id":"assets-equal-claims","holds":true,"left":"21800","right":"21800"}]}
+  {"item":"water","place":"aurora","use":"supply","opening":"10","in":{"bought":"0","mined":"0","made":"0"},"out":{"sold":"4","used":"0","missing":"0"},"moved":"0","closing":"6",
+   "states":{"free":"6","reserved":"0"},"counted":null,"difference":null,"cost":"6000","earned":"6000","released":"4000","unpriced":"0","entries":["e1","e42"]}],
+ "replacement":null,
+ "outcomes":[{"purpose":"guest-water","metric":"guests","goal":"4","achieved":"4","missing":"0","state":"reached","cost":"4200","entries":["e44"]}],
+ "counts":[{"unit":"item:water","place":"aurora","lot":null,"kept":"free","books":"6","counted":null,"state":"missing","entries":[]}],
+ "verdicts":[{"id":"earned","asks":"Did the period add to net assets?","unit":"cr","span":"period","value":"1800","friendly":"0","low":"-20000","high":"2000","bar":"0","answer":"yes","atLow":"no","atHigh":"yes","firm":false,"doubts":"2"}],
+ "doubts":[
+  {"id":"d2","kind":"uncounted","unit":"item:water","amount":"6","worth":"6000","place":"aurora","item":"water","material":true,"why":"turns",
+   "shifts":[{"verdict":"earned","low":"-6000","high":"0","fewer":"0","more":"0","stuck":"0","wakes":null,"takes":[]},{"verdict":"solvent","low":"-6000","high":"0","fewer":"0","more":"0","stuck":"0","wakes":null,"takes":[{"thing":"t1","amount":"6000"}]}],"needs":"a first count"}],
+ "things":[{"id":"t1","line":"stock","item":"water","place":"aurora","lot":null,"party":null,"amount":"6000"}],
+ "notes":[{"about":"evidence","kind":"count","side":"missing","unit":"cr","amount":"21800","count":"2","oldestMs":null,"needs":"a first count","entries":[]}],
+ "trial":[{"account":"asset:stock","unit":"cr","element":"asset","line":"stock","opening":"10000","debits":"0","credits":"4000","closing":"6000","count":"1","entries":["e42"]}],
+ "checks":[{"id":"assets-equal-claims","holds":true,"left":"21800","right":"21800","parts":"2","failing":"0","fails":[]}]}
 ```
+
+Nobody counted the purse or the shelf, so the page is `provisional`: it earned 18 cr if both are there, and lost 200 cr if both are empty.
+
+| Section | One row for each | To read it |
+|---|---|---|
+| `period` `prior` | | The two periods. `prior` is `null` if the policy names none |
+| `rules` | | Everything that the numbers depend on: hashes of `journal` and `policy`, number of `entries`, lines that came twice (`repeats`), the version of the `standard`, `pools`, `materiality`, `limits`, the size of the page (`refs`, `rows`), `issuedMs`, and the hash and status of the prior report |
+| `status` `reasons` | Reason | [Status](statement.md#status) |
+| `position` | Asset, liability and part of net assets | [Position](statement.md#position) |
+| `performance` `result` | Line of revenue and cost | [Performance](statement.md#performance) |
+| `cash` `liquidity` `funds` | Activity and line, and restricted fund | [Cash](statement.md#cash) |
+| `equity` `instruments` `outsiders` | Step from opening to closing, and kind of share | [Net assets](statement.md#net-assets) |
+| `resources` `custody` | Item and place | [Goods](statement.md#goods) |
+| `values` `rates` `jobs` | Item, place with bids, open job | [What would the goods bring?](statement.md#what-would-the-goods-bring) |
+| `replacement` | | `null` with a note until the schedule of section [500](../STANDARD.md#500--statement-of-replacement-and-growth) is joined |
+| `purposes` `places` `parties` `outcomes` `members` `hours` `effort` | Order or program, place, party, goal, pilot | [Purposes, places and parties](statement.md#purposes-places-and-parties) |
+| `friends` `trust` `dear` `favors` | Deal, party or thing | [Friends and strangers](statement.md#friends-and-strangers) |
+| `open` `ageing` | Contract, and kind of contract | [Open contracts](statement.md#open-contracts) |
+| `counts` | Unit, place and lot | [Counts](statement.md#counts) |
+| `public` | Metric and subject | [Public totals](statement.md#public-totals) |
+| `verdicts` `doubts` `things` `late` | Question, open item, thing that can be lost once | [Status](statement.md#status) |
+| `notes` `lists` | Fact that a sum would hide, and topic | [Notes and lists](statement.md#notes-and-lists) |
+| `trial` | Account and unit, also hours, goods and registers | `opening` + `debits` − `credits` = `closing`. All `debits` equal all `credits` |
+| `checks` | Identity | [Checks](statement.md#checks) |
+
+| In every row | Meaning |
+|---|---|
+| `element` | `asset`, `liability`, `equity`, `revenue` or `expense`. In `trial` also `held`, `in`, `out`, `custody`, `time`, `operator`, `outcome` and `register` |
+| `account` and the six dimensions | In `detail`: the cell. A row that stands for many has `"account":null` and their number in `merged` |
+| `prior` | `then`: known when the prior report was made. `now`: known today |
+| `basis` `evidenced` `count` `entries` | [What stands behind a number](statement.md#how-the-parts-hold-together) |
+
+| `line` of goods, hours and registers in `trial` | Account |
+|---|---|
+| `free` `reserved` `in-transit` `in-job` `in-service` `with-others` | `held:free` `held:reserved` `held:transit` `held:job` `held:service` `held:away` |
+| `opening` `bought` `mined` `made` `salvaged` `looted` `received` `unexplained-gain` | `in:opening` and so on. A gift is `in:given`, a surplus `in:found` |
+| `sold` `used` `made-into` `lost` `given` `unexplained-loss` | `out:sold` and so on. What went into a product is `out:spent`, what is missing `out:missing` |
+| `held-for-others` `owed-to-owners` | `held:custody` `custody:owner` |
+| `available` `working` `travelling` `waiting` `idle` `offline` | `time:available` `time:work` `time:travel` `time:wait` `time:idle` `time:offline` |
+| `budget` `spent` `imputed` | `operator:budget` `operator:spent` `operator:imputed`: credits of the model that flies |
+| `measured` `achieved` `claimed` | `outcome:measured` `outcome:achieved` `outcome:claimed` |
+| `holders` `outstanding` | `holder:register` `holder:outstanding` |
+| `open-work` `committed` `promised` `claimed` `exposed` `due` `service-left` `counted` `not-counted` `commitments` | `memo:open` `memo:committed` `memo:promised` `memo:claimed` `memo:exposed` `memo:due` `memo:life` `memo:counted` `memo:unknown` `memo:contra` |
+
+What the policy adds for this page:
+
+| Field of `gaiap-policy/1` | Meaning |
+|---|---|
+| `limits` | `freshMs`: how old a count or a price may be, a day if it is missing. `idleMs`: how long an open contract may rest, 7 days if it is missing. `perHour` is for `flows`. A longer limit needs a `reason` |
+| `parties` | The kind `unknown` says openly what a missing party says silently |
+| `places` | A locker or ship that belongs to a pilot stands below the place with the name of the pilot. Without one nobody knows what the pilot holds |
+| `quotes` | Offers of independent parties only. `ask` offers to sell, `bid` to buy. What others paid for the same thing at that time may stand as a `bid`. A quote that a friend's price was tested against stays in the policy as long as the goods are held |
+| `public` | `{"subjects":[{"id":"faction:lantern","actor":null,"place":null}],"ships":["hauler"],"bridge":[{"subject":"faction:lantern","metric":"ore_mined","why":"own-account","amount":"5"}]}`: whose counters to state, which items are ships, and what only the issuer knows about the difference |
+
+### gaiap-comparison/1
+
+What `gaiap close --compare a.json b.json` prints. [Compare two statements](statement.md#compare-two-statements) explains the parts and their order.
+
+| Field | Meaning |
+|---|---|
+| `entity` `epoch` `relation` `a` `b` | Which two pages |
+| `order` | The parts in the order in which they are taken: `altered` `restated` `method` `started` `stopped` `quantity` `mix` `place` `price` `cost` `other` |
+| `measures` | One row for each `measure`: `from` + all `amount` of its `parts` = `to` |
+| `lines` | One row for each `section` and `line` |
+| `sales` `margin` `stock` | One row for each `item` |
+| `checks` | As above |
+
+### gaiap-check/1
+
+What `gaiap close --check page.json` prints: `statement` (the hash of the page), `entity`, `holds`, `says`, `status`, `reasons` and `checks`. [Checks](statement.md#checks) says what they mean.
 
 ## gaiap-flows/1
 

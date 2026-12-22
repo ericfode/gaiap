@@ -1,0 +1,573 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::Element;
+use ledger::model::{NONE, Sym};
+use crate::frame::{Frame, Stage, ends, good};
+use crate::goods::{AWAY, SERVICE};
+use crate::trust::BORROWED;
+use crate::undone::kept;
+use crate::values::share;
+use crate::view::View;
+
+const LEFT: [&str; 2] = ["out:sold", "out:given"];
+pub const CAME: [&str; 2] = ["in:bought", "in:given"];
+pub const NEAR: [&str; 3] = ["independent", "autonomous", "authority"];
+
+pub const NOBODY: &str = "unknown";
+
+#[derive(Clone)]
+pub struct Deal {
+    pub start: usize,
+    pub first: usize,
+    pub out: bool,
+    pub party: Sym,
+    pub item: Sym,
+    pub place: Sym,
+    pub plant: bool,
+    pub loose: bool,
+    pub gift: bool,
+    pub units: i128,
+    pub paid: i128,
+    pub plain: i128,
+    pub takes: BTreeMap<usize, i128>,
+    pub ends: BTreeMap<usize, i128>,
+    pub cells: BTreeSet<usize>,
+    pub giver: Option<usize>,
+    pub sent: i128,
+    lot: Sym,
+    swap: bool,
+    blank: i128,
+}
+
+pub struct Pair {
+    pub by: usize,
+    pub of: usize,
+    pub units: i128,
+    pub link: usize,
+    pub price: i128,
+    pub cost: i128,
+}
+
+#[derive(Clone, Copy)]
+pub struct Seat {
+    pub spot: usize,
+    pub time: u64,
+}
+
+#[derive(Clone)]
+pub struct Back {
+    pub of: usize,
+    pub units: i128,
+    pub price: i128,
+}
+
+pub struct Fresh {
+    pub by: usize,
+    pub units: i128,
+    pub cost: i128,
+    pub more: i128,
+    pub backs: Vec<Back>,
+}
+
+pub struct Sent {
+    pub by: usize,
+    pub units: i128,
+    pub price: i128,
+    pub paid: i128,
+    pub backs: Vec<Back>,
+}
+
+#[derive(Default)]
+pub struct Turn {
+    pub fresh: Vec<Fresh>,
+    pub lost: Vec<usize>,
+    pub sent: Vec<Sent>,
+}
+
+pub type Moved = BTreeMap<usize, Option<Seat>>;
+
+type Told = Vec<(usize, i128)>;
+
+#[derive(Default)]
+struct Open {
+    left: BTreeMap<usize, (i128, i128)>,
+    sides: [Vec<usize>; 2],
+    first: [usize; 2],
+}
+
+pub struct Lanes {
+    pub deals: Vec<Deal>,
+    pub pairs: Vec<Pair>,
+    pub parts: Vec<usize>,
+    pub size: usize,
+    at: BTreeMap<usize, Vec<usize>>,
+    keys: Vec<usize>,
+    lanes: Vec<Vec<usize>>,
+    seats: Vec<Option<Seat>>,
+    booked: BTreeMap<usize, Vec<usize>>,
+    fixed: BTreeSet<usize>,
+    sends: BTreeMap<usize, (i128, i128)>,
+    pub undone: Vec<(usize, Vec<Back>)>,
+    members: BTreeMap<usize, BTreeSet<usize>>,
+    late: BTreeSet<usize>,
+    knots: BTreeSet<usize>,
+    idle: u64,
+}
+
+impl Deal {
+    fn new(start: usize, out: bool, item: Sym, party: Sym) -> Deal {
+        Deal { start, first: start, out, party, item, place: NONE, plant: false, loose: false, gift: false, units: 0, paid: 0, plain: 0, takes: BTreeMap::new(), ends: BTreeMap::new(), cells: BTreeSet::new(), giver: None, sent: 0, lot: NONE, swap: false, blank: 0 }
+    }
+}
+
+impl Open {
+    fn put(&mut self, deal: &Deal, i: usize, (units, paid): (i128, i128)) {
+        if units <= 0 || !deal.out && (paid <= 0 || deal.blank > 0) { return; }
+        self.left.insert(i, (units, paid));
+        self.sides[deal.out as usize].push(i);
+    }
+
+    fn take(&mut self, rows: &[Back]) {
+        for back in rows { if let Some(left) = self.left.get_mut(&back.of) { *left = (left.0 - back.units, left.1 - back.price); } }
+    }
+
+    fn left(&self, i: usize) -> (i128, i128) { self.left.get(&i).copied().unwrap_or((0, 0)) }
+}
+
+impl Lanes {
+    pub fn new(f: &Frame, now: &View, starts: &[usize]) -> Lanes {
+        let mut out = Lanes { deals: Vec::new(), pairs: Vec::new(), parts: Vec::new(), size: 0, at: BTreeMap::new(), keys: Vec::new(), lanes: Vec::new(), seats: Vec::new(), booked: BTreeMap::new(), fixed: BTreeSet::new(), sends: BTreeMap::new(), undone: Vec::new(), members: BTreeMap::new(), late: BTreeSet::new(), knots: BTreeSet::new(), idle: f.p.limits.idle };
+        let mut links: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
+        let mut takers: BTreeMap<usize, usize> = BTreeMap::new();
+        for (link, cause) in f.ties() {
+            if !now.visible(link) { continue; }
+            if lent(f, link) { out.late.extend([cause, f.chain(link)]); }
+            let away: BTreeSet<u32> = f.entry(link).moves.iter().flat_map(|m| [m.from, m.to]).filter(|cell| f.class(*cell as usize).code == AWAY).collect();
+            if away.is_empty() { continue; }
+            if kept(f, link).is_empty() {
+                out.late.extend([cause, f.chain(link)]);
+                continue;
+            }
+            if !f.booked(cause).into_iter().flat_map(|at| &f.entry(at).moves).any(|m| away.contains(&m.from)) { continue; }
+            if let Some(other) = takers.insert(link, cause) { out.late.extend([other, cause, f.chain(link)]); }
+            links.entry(cause).or_insert_with(Vec::new).push((link, f.chain(link)));
+            links.entry(f.chain(link)).or_insert_with(Vec::new).push((link, cause));
+        }
+        out.late.extend(at_once(f, now));
+        let mut keys: BTreeSet<(Sym, Sym)> = BTreeSet::new();
+        let mut open: Vec<usize> = starts.to_vec();
+        let mut known: BTreeSet<usize> = BTreeSet::new();
+        while let Some(start) = open.pop() {
+            if !known.insert(start) { continue; }
+            for deal in read(f, now, start, links.contains_key(&start)) { keys.insert((deal.party, deal.item)); }
+            open.extend(links.get(&start).into_iter().flatten().map(|row| row.1));
+        }
+        if starts.is_empty() { return out; }
+        for at in 0..f.order.len() { if now.visible(at) { keys.extend(f.entry(at).moves.iter().filter(|m| f.class(m.from as usize).element == Element::Held && CAME.contains(&f.class(m.to as usize).code)).filter_map(|m| dealt(f, m.to as usize))); } }
+        if keys.is_empty() { return out; }
+        let watched: Vec<bool> = (0..f.j.cells.len()).map(|cell| dealt(f, cell).is_some_and(|key| keys.contains(&key))).collect();
+        for at in 0..f.order.len() { if now.visible(at) && f.entry(at).moves.iter().any(|m| watched[m.from as usize] || watched[m.to as usize]) { known.insert(f.chain(at)); } }
+        let partners: Vec<usize> = known.iter().flat_map(|start| links.get(start).into_iter().flatten().map(|row| row.1)).collect();
+        known.extend(partners);
+        for start in known {
+            for deal in read(f, now, start, links.contains_key(&start)) {
+                out.at.entry(start).or_insert_with(Vec::new).push(out.deals.len());
+                out.deals.push(deal);
+            }
+        }
+        out.marry(f, &links);
+        out.divide(f);
+        out.settle(f);
+        out
+    }
+
+    pub fn about(&self, f: &Frame, cell: usize) -> Sym {
+        let own = f.cell(cell).at.item;
+        if f.money(cell) { own } else { good(f.text(f.cell(cell).unit)).and_then(|found| f.j.names.find(found.0)).unwrap_or(NONE) }
+    }
+
+    pub fn find(&self, start: usize) -> &[usize] { match self.at.get(&start) { Some(rows) => rows, None => &[] } }
+
+    pub fn tangled(&self, start: usize) -> bool { self.late.contains(&start) || self.find(start).iter().any(|deal| self.knots.contains(&self.parts[*deal])) }
+
+    pub fn starts(&self) -> impl Iterator<Item = usize> + '_ { self.at.keys().copied() }
+
+    pub fn since(&self, start: usize, first: usize, spots: &BTreeMap<usize, usize>) -> usize {
+        let own: BTreeSet<usize> = self.find(start).iter().map(|deal| self.parts[*deal]).collect();
+        let spot = |deal: usize| spots.get(&self.deals[deal].start).copied().unwrap_or(first);
+        self.pairs.iter().filter(|pair| own.contains(&self.parts[pair.by]) && spot(pair.by) >= first).map(|pair| spot(pair.of)).min().unwrap_or(first).min(first)
+    }
+
+    pub fn limits(&self, f: &Frame, i: usize) -> Vec<u64> {
+        let own = &self.deals[i];
+        let others = self.deals.iter().zip(&self.keys).filter(|(deal, key)| **key == self.keys[i] && deal.out != own.out && !deal.loose);
+        others.filter_map(|(deal, _)| f.entry(deal.start).effective).flat_map(|time| [time.saturating_sub(self.idle), time.saturating_add(self.idle + 1)]).collect()
+    }
+
+    pub fn alone(&self, start: usize) -> bool {
+        let same = |deal: usize| self.deals.iter().zip(&self.keys).all(|(other, key)| *key != self.keys[deal] || other.out == self.deals[deal].out);
+        self.find(start).iter().all(|deal| same(*deal))
+    }
+
+    pub fn booked(&self, f: &Frame, now: &View, i: usize) -> Vec<(usize, i128)> {
+        let deal = &self.deals[i];
+        let links = f.links(deal.start).into_iter().filter(|at| if deal.loose { now.stages[*at] == Stage::Loose } else { now.visible(*at) && kept(f, *at).is_empty() });
+        links.flat_map(|at| &f.entry(at).moves).flat_map(|m| ends(m)).filter(|(cell, _)| f.money(*cell) && f.cell(*cell).at.item == deal.item).collect()
+    }
+
+    pub fn of(&self, by: usize) -> impl Iterator<Item = &Pair> + '_ { self.booked.get(&by).into_iter().flatten().map(|pair| &self.pairs[*pair]) }
+
+    fn marry(&mut self, f: &Frame, links: &BTreeMap<usize, Vec<(usize, usize)>>) {
+        for (cause, rows) in links {
+            for (link, _) in rows.iter().filter(|row| f.chain(row.0) != *cause) {
+                for (unit, (units, _, _)) in kept(f, *link) {
+                    let Some(item) = good(f.text(unit)).filter(|found| !found.1).and_then(|found| f.j.names.find(found.0)) else { continue };
+                    let find = |start: usize, out: bool| self.find(start).iter().copied().find(|i| self.deals[*i].item == item && self.deals[*i].out == out);
+                    let (Some(by), Some(of)) = (find(*cause, false), find(f.chain(*link), true)) else {
+                        self.late.extend([*cause, f.chain(*link)]);
+                        continue;
+                    };
+                    let [price, cost] = worth(f, *link, item);
+                    if self.deals[by].giver.is_none() { self.deals[by].paid += price; }
+                    self.booked.entry(by).or_insert_with(Vec::new).push(self.pairs.len());
+                    self.pairs.push(Pair { by, of, units, link: *link, price, cost });
+                }
+            }
+        }
+    }
+
+    fn divide(&mut self, f: &Frame) {
+        let anywhere: BTreeSet<(Sym, Sym)> = self.deals.iter().filter(|deal| deal.place.is_none() || !NEAR.contains(&f.party(deal.party))).map(|deal| (deal.party, deal.item)).collect();
+        let mut index: BTreeMap<(Sym, Sym, Sym), usize> = BTreeMap::new();
+        for deal in &self.deals {
+            let (next, place) = (index.len(), if anywhere.contains(&(deal.party, deal.item)) { NONE } else { deal.place });
+            self.keys.push(*index.entry((deal.party, deal.item, place)).or_insert(next));
+        }
+        let mut roots: Vec<usize> = (0..index.len()).collect();
+        for pair in &self.pairs {
+            let (a, b) = (top(&roots, self.keys[pair.by]), top(&roots, self.keys[pair.of]));
+            roots[a.max(b)] = a.min(b);
+        }
+        self.size = roots.len();
+        self.parts = self.keys.iter().map(|lane| top(&roots, *lane)).collect();
+        for (lane, part) in self.keys.iter().zip(&self.parts) { self.members.entry(*part).or_insert_with(BTreeSet::new).insert(*lane); }
+        self.knots = self.late.iter().flat_map(|start| self.find(*start)).map(|deal| self.parts[*deal]).collect();
+        let some = |wanted: &dyn Fn(&Deal) -> bool| self.deals.iter().zip(&self.keys).filter(|(deal, _)| wanted(deal)).map(|(_, key)| *key).collect::<BTreeSet<usize>>();
+        let (came, lent) = (some(&|deal| !deal.out), some(&|deal| !deal.out && deal.gift && deal.blank == 0 && deal.cells.iter().any(|cell| f.money(*cell))));
+        let (swaps, gave) = (some(&|deal| deal.out && deal.swap), some(&|deal| deal.out && deal.gift));
+        for (part, lanes) in &self.members { if lanes.iter().any(|lane| swaps.contains(lane) && came.contains(lane) || gave.contains(lane) && lent.contains(lane)) { self.knots.insert(*part); } }
+    }
+
+    fn settle(&mut self, f: &Frame) {
+        let time = |i: &usize| f.entry(self.deals[*i].start).effective.unwrap_or(0);
+        let mut order: Vec<usize> = (0..self.deals.len()).filter(|i| !self.deals[*i].loose).collect();
+        order.sort_by_key(|i| (time(i), self.deals[*i].out, self.deals[*i].start, *i));
+        let mut seats = vec![None; self.deals.len()];
+        for (spot, i) in order.iter().enumerate() { seats[*i] = Some(Seat { spot, time: time(i) }); }
+        self.sit(seats);
+        let none = Moved::new();
+        let mut kept: BTreeMap<usize, (i128, i128)> = BTreeMap::new();
+        for pair in &self.pairs {
+            if self.keys[pair.by] == self.keys[pair.of] { continue; }
+            self.fixed.insert(pair.by);
+            let own = kept.entry(pair.of).or_insert((0, 0));
+            *own = (own.0 + pair.units, own.1 + pair.price);
+        }
+        for lane in 0..self.lanes.len() {
+            let mut open = Open::default();
+            for i in self.lanes[lane].clone() {
+                if self.deals[i].out {
+                    let own = kept.get(&i).copied().unwrap_or((0, 0));
+                    let mut found = self.look(f, &none, &mut open, i, self.deals[i].units - own.0);
+                    if sums(&found).0 != self.deals[i].sent {
+                        self.knots.insert(self.parts[i]);
+                        found = self.look(f, &none, &mut open, i, self.deals[i].sent);
+                    }
+                    self.give(&mut open, i, &found, own);
+                    if found.is_empty() { continue; }
+                    self.sends.insert(i, sums(&found));
+                    self.undone.push((i, found));
+                    continue;
+                }
+                let told = self.told(i);
+                if units_of(&self.look(f, &none, &mut open, i, self.deals[i].units)) != units_of(&told) { self.fixed.insert(i); }
+                open.take(&told);
+                self.keep(&mut open, i, &told);
+            }
+        }
+    }
+
+    pub fn sit(&mut self, seats: Vec<Option<Seat>>) {
+        self.seats = seats;
+        self.lanes = (0..self.size).map(|_| Vec::new()).collect();
+        for i in 0..self.deals.len() { if self.seats[i].is_some() { self.lanes[self.keys[i]].push(i); } }
+        for lane in &mut self.lanes { lane.sort_by_key(|i| (self.seats[*i].map(|seat| seat.spot), self.deals[*i].out, *i)); }
+    }
+
+    pub fn sends(&self) -> impl Iterator<Item = (&Deal, i128, i128)> + '_ { self.sends.iter().map(|(i, (units, price))| (&self.deals[*i], *units, *price)) }
+
+    pub fn scattered(&mut self, homes: impl Fn(&Deal) -> usize) {
+        let odd: Vec<usize> = (0..self.deals.len()).filter(|i| self.deals[*i].out && homes(&self.deals[*i]) > 1).collect();
+        for i in odd { if self.deals.iter().zip(&self.keys).any(|(deal, key)| *key == self.keys[i] && !deal.out) { self.knots.insert(self.parts[i]); } }
+    }
+
+    fn give(&self, open: &mut Open, i: usize, found: &[Back], own: (i128, i128)) -> (i128, i128, i128) {
+        let deal = &self.deals[i];
+        let (units, price) = sums(found);
+        let paid = share(deal.paid, units, deal.units);
+        open.take(found);
+        open.put(deal, i, (deal.units - units - own.0, deal.paid - paid - own.1));
+        (units, price, paid)
+    }
+
+    fn keep(&self, open: &mut Open, i: usize, found: &[Back]) {
+        let deal = &self.deals[i];
+        let units = sums(found).0;
+        open.put(deal, i, (deal.units - units, deal.paid - share(deal.paid, units, deal.units)));
+    }
+
+    fn told(&self, by: usize) -> Vec<Back> {
+        let mut out: Vec<Back> = self.of(by).map(|pair| Back { of: pair.of, units: pair.units, price: pair.price }).collect();
+        out.sort_by_key(|back| (back.of, back.units));
+        out
+    }
+
+    pub fn turn(&self, f: &Frame, moved: &Moved) -> Turn {
+        let mut out = Turn::default();
+        let parts: BTreeSet<usize> = moved.keys().map(|i| self.parts[*i]).collect();
+        if parts.is_empty() { return out; }
+        let mut rows: Vec<(usize, usize, Vec<Back>)> = Vec::new();
+        for part in &parts {
+            let lanes: Vec<Vec<usize>> = self.members[part].iter().map(|lane| self.row(*lane, moved)).collect();
+            let mut kept: BTreeMap<usize, (i128, i128)> = BTreeMap::new();
+            let mut held: BTreeMap<usize, Vec<Back>> = BTreeMap::new();
+            for by in lanes.iter().flatten().filter(|by| self.fixed.contains(by)) {
+                for back in self.told(*by) {
+                    if self.seat(back.of, moved).is_none() { continue; }
+                    let own = kept.entry(back.of).or_insert((0, 0));
+                    *own = (own.0 + back.units, own.1 + back.price);
+                    held.entry(*by).or_insert_with(Vec::new).push(back);
+                }
+            }
+            for lane in &lanes {
+                let mut open = Open::default();
+                for i in lane {
+                    let deal = &self.deals[*i];
+                    if deal.out {
+                        let own = kept.get(i).copied().unwrap_or((0, 0));
+                        let found = self.look(f, moved, &mut open, *i, deal.units - own.0);
+                        let (units, price, paid) = self.give(&mut open, *i, &found, own);
+                        if !deal.plant && (units, price) != self.sends.get(i).copied().unwrap_or((0, 0)) { out.sent.push(Sent { by: *i, units, price, paid, backs: found }); }
+                        continue;
+                    }
+                    let (own, told, fixed) = (held.remove(i).unwrap_or_default(), self.told(*i), self.fixed.contains(i));
+                    let mut found = self.look(f, moved, &mut open, *i, if fixed { sums(&told).0 - sums(&own).0 } else { deal.units });
+                    if !fixed && units_of(&found) == units_of(&told) { found = told; }
+                    open.take(&found);
+                    found.extend(own);
+                    found.sort_by_key(|back| (back.of, back.units));
+                    self.keep(&mut open, *i, &found);
+                    rows.push((self.seat(*i, moved).map(|seat| seat.spot).unwrap_or(0), *i, found));
+                }
+            }
+        }
+        let changed: BTreeSet<usize> = out.sent.iter().map(|sent| sent.by).collect();
+        rows.retain(|(_, by, found)| units_of(found) != units_of(&self.told(*by)) || found.iter().any(|back| changed.contains(&back.of)));
+        rows.sort_by_key(|row| (row.0, row.1));
+        let fresh: BTreeSet<usize> = rows.iter().map(|row| row.1).collect();
+        for (by, pairs) in &self.booked { if parts.contains(&self.parts[*by]) && (fresh.contains(by) || self.seat(*by, moved).is_none()) { out.lost.extend(pairs.iter().copied()); } }
+        out.fresh = rows.into_iter().map(|(_, by, backs)| self.fresh(by, backs)).collect();
+        out
+    }
+
+    fn fresh(&self, by: usize, backs: Vec<Back>) -> Fresh {
+        let deal = &self.deals[by];
+        let (matched, price) = sums(&backs);
+        let paid = share(deal.paid, matched, deal.units);
+        let more = if deal.giver.is_some() { 0 } else { paid - price };
+        Fresh { by, units: deal.units - matched, cost: deal.paid - paid, more, backs }
+    }
+
+    pub fn seat(&self, i: usize, moved: &Moved) -> Option<Seat> { moved.get(&i).copied().unwrap_or(self.seats[i]) }
+
+    fn row(&self, lane: usize, moved: &Moved) -> Vec<usize> {
+        let mut rows: Vec<usize> = self.lanes[lane].iter().copied().filter(|i| !moved.contains_key(i)).collect();
+        for (i, seat) in moved {
+            let Some(seat) = seat else { continue };
+            if self.keys[*i] != lane { continue; }
+            let own = (seat.spot, seat.time, self.deals[*i].out, *i);
+            let at = rows.partition_point(|other| self.seat(*other, moved).is_some_and(|then| (then.spot, then.time, self.deals[*other].out, *other) < own));
+            rows.insert(at, *i);
+        }
+        rows
+    }
+
+    fn look(&self, f: &Frame, moved: &Moved, open: &mut Open, by: usize, units: i128) -> Vec<Back> {
+        let deal = &self.deals[by];
+        let mut out = Vec::new();
+        let Some(seat) = self.seat(by, moved) else { return out };
+        if units <= 0 || !deal.out && (deal.blank > 0 || deal.gift) { return out; }
+        let (near, side) = (NEAR.contains(&f.party(deal.party)), !deal.out as usize);
+        while open.sides[side].get(open.first[side]).is_some_and(|of| open.left(*of).0 <= 0) { open.first[side] += 1; }
+        let mut rest = units;
+        for own in [true, false] {
+            for of in &open.sides[side][open.first[side]..] {
+                let (other, Some(then), (had, paid)) = (&self.deals[*of], self.seat(*of, moved), open.left(*of)) else { continue };
+                if rest <= 0 { break; }
+                if had <= 0 || (other.lot == deal.lot) != own || !(deal.out || deal.loose || other.loose || then.time < seat.time) || seat.time.saturating_sub(then.time) > self.idle { continue; }
+                if near && apart(other.place, deal.place) || other.plant != deal.plant || deal.out && other.gift && !deal.gift { continue; }
+                let some = rest.min(had);
+                rest -= some;
+                out.push(Back { of: *of, units: some, price: if some == had { paid } else { share(paid, some, had) } });
+            }
+        }
+        out.sort_by_key(|back| (back.of, back.units));
+        out
+    }
+}
+
+pub fn apart(one: Sym, other: Sym) -> bool { !one.is_none() && !other.is_none() && one != other }
+
+fn sums(rows: &[Back]) -> (i128, i128) { rows.iter().fold((0, 0), |sum, back| (sum.0 + back.units, sum.1 + back.price)) }
+
+fn units_of(rows: &[Back]) -> Told { rows.iter().map(|back| (back.of, back.units)).collect() }
+
+pub fn named(f: &Frame, party: Sym) -> bool { !party.is_none() && f.text(party) != NOBODY }
+
+pub fn part(rows: &BTreeMap<usize, i128>, amount: i128) -> Vec<(usize, i128)> {
+    let all: i128 = rows.values().sum();
+    let (mut upto, mut told) = (0, 0);
+    rows.iter().map(|(cell, own)| {
+        upto += *own;
+        let next = if all > 0 { share(amount, upto, all) } else { 0 };
+        let row = (*cell, next - told);
+        told = next;
+        row
+    }).collect()
+}
+
+fn at_once(f: &Frame, now: &View) -> BTreeSet<usize> {
+    let lots: BTreeSet<Sym> = (0..f.j.cells.len()).filter(|cell| f.class(*cell).code == AWAY).map(|cell| f.cell(cell).at.lot).filter(|lot| !lot.is_none()).collect();
+    if lots.is_empty() { return BTreeSet::new(); }
+    let lent = |at: usize, cell: u32| f.class(cell as usize).code == AWAY && f.cell(cell as usize).at.lot == f.entry(at).id;
+    let own: BTreeSet<Sym> = (0..f.order.len()).filter(|at| f.chain(*at) == *at && now.visible(*at) && lots.contains(&f.entry(*at).id) && f.entry(*at).moves.iter().any(|m| lent(*at, m.to))).map(|at| f.entry(at).id).collect();
+    if own.is_empty() { return BTreeSet::new(); }
+    let meets = |cell: u32| f.class(cell as usize).code == AWAY && own.contains(&f.cell(cell as usize).at.lot);
+    (0..f.order.len()).filter(|at| now.visible(*at) && f.entry(*at).moves.iter().any(|m| meets(m.from) || meets(m.to))).map(|at| f.chain(at)).collect()
+}
+
+fn top(roots: &[usize], mut at: usize) -> usize {
+    while roots[at] != at { at = roots[at]; }
+    at
+}
+
+fn dealt(f: &Frame, cell: usize) -> Option<(Sym, Sym)> {
+    let (code, party) = (f.class(cell).code, f.cell(cell).at.party);
+    if !LEFT.contains(&code) && !CAME.contains(&code) || !named(f, party) { return None; }
+    good(f.text(f.cell(cell).unit)).and_then(|(item, _)| f.j.names.find(item)).map(|item| (party, item))
+}
+
+fn worth(f: &Frame, link: usize, item: Sym) -> [i128; 2] {
+    let mut out = [0; 2];
+    for m in &f.entry(link).moves {
+        for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+            let class = f.class(cell);
+            if f.cell(cell).at.item != item { continue; }
+            if matches!(class.code, "revenue:goods" | "revenue:gain") { out[0] += delta; }
+            if class.line == "plant" && f.class(other).line != "plant" { out = [out[0] + delta, out[1] + delta]; }
+            if class.element == Element::Expense || class.element == Element::Equity { out[1] -= delta; }
+        }
+    }
+    out
+}
+
+fn lent(f: &Frame, link: usize) -> bool {
+    let owed = |cell: u32| f.class(cell as usize).code == BORROWED && f.cell(cell as usize).at.lot.is_none();
+    f.entry(link).moves.iter().any(|m| owed(m.from) && gives(f, m.to as usize) || owed(m.to) && gives(f, m.from as usize))
+}
+
+fn gives(f: &Frame, cell: usize) -> bool { matches!(f.class(cell).element, Element::Equity | Element::Revenue) && f.class(cell).code != "revenue:gain" }
+
+fn read(f: &Frame, now: &View, start: usize, tied: bool) -> Vec<Deal> {
+    let own: Vec<usize> = f.links(start).into_iter().filter(|at| !f.tied(*at)).collect();
+    let mut links: Vec<usize> = own.iter().copied().filter(|at| now.visible(*at)).collect();
+    let loose = links.is_empty();
+    if loose { links = own.into_iter().filter(|at| now.stages[*at] == Stage::Loose).collect(); }
+    let mut out: BTreeMap<(bool, Sym), Deal> = BTreeMap::new();
+    let mut blank: BTreeMap<Sym, i128> = BTreeMap::new();
+    let (came, booked) = (net(f, &links), net(f, &f.links(start).into_iter().filter(|at| now.visible(*at)).collect::<Vec<usize>>()));
+    let back = |item: Sym| came.get(&item).is_some_and(|units| *units < 0);
+    for at in &links {
+        let e = f.entry(*at);
+        for m in &e.moves {
+            for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+                let (code, own) = (f.class(cell).code, f.cell(cell).at);
+                let away = tied && code == AWAY && f.class(other).code != AWAY;
+                let gone = LEFT.contains(&code);
+                if !gone && !CAME.contains(&code) && !away { continue; }
+                let Some((name, bare)) = good(f.text(f.cell(cell).unit)) else { continue };
+                let Some(item) = f.j.names.find(name) else { continue };
+                let left = gone || !away && back(item);
+                if bare {
+                    if !left && !away { *blank.entry(item).or_insert(0) -= delta; }
+                    continue;
+                }
+                let deal = out.entry((left, item)).or_insert_with(|| Deal::new(start, left, item, if away { e.at.party } else { own.party }));
+                deal.units += if left { delta } else { -delta };
+                deal.place = deal.place.or(f.port(&[f.cell(other).at.place, own.place], *at));
+                deal.gift |= code == if left { "out:given" } else { "in:given" };
+                if f.class(other).code == SERVICE { (deal.plant, deal.lot) = (true, f.cell(other).at.lot); }
+                if f.class(other).element == Element::Held { deal.cells.insert(other); }
+            }
+        }
+    }
+    let both = out.keys().any(|key| key.0) && out.keys().any(|key| !key.0);
+    let giver = links.iter().flat_map(|at| &f.entry(*at).moves).find(|m| tied && f.class(m.to as usize).code == BORROWED && gives(f, m.from as usize)).map(|m| m.from as usize);
+    for ((left, item), deal) in out.iter_mut() {
+        (deal.loose, deal.first) = (loose, links.first().copied().unwrap_or(start));
+        if !*left { deal.giver = giver; }
+        (deal.swap, deal.sent) = (both, if *left { -booked.get(item).copied().unwrap_or(0).min(0) } else { 0 });
+        deal.blank = blank.get(item).copied().unwrap_or(0);
+        for at in &links {
+            for m in &f.entry(*at).moves {
+                for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+                    if f.cell(cell).at.item == *item { deal.pay(f, *left, cell, delta, other); }
+                }
+            }
+        }
+        if *left && deal.gift { deal.paid = 0; }
+        deal.takes.retain(|_, amount| *amount != 0);
+        deal.ends.retain(|_, amount| *amount != 0);
+    }
+    out.into_values().filter(|deal| deal.units > 0 && named(f, deal.party)).collect()
+}
+
+fn net(f: &Frame, links: &[usize]) -> BTreeMap<Sym, i128> {
+    let mut out = BTreeMap::new();
+    for m in links.iter().flat_map(|at| &f.entry(*at).moves) {
+        for (cell, delta) in ends(m) {
+            if !CAME.contains(&f.class(cell).code) { continue; }
+            if let Some(item) = good(f.text(f.cell(cell).unit)).filter(|found| !found.1).and_then(|found| f.j.names.find(found.0)) { *out.entry(item).or_insert(0) -= delta; }
+        }
+    }
+    out
+}
+
+impl Deal {
+    fn pay(&mut self, f: &Frame, left: bool, cell: usize, delta: i128, other: usize) {
+        let (class, beside) = (f.class(cell), f.class(other));
+        let thing = matches!(class.line, "stock" | "plant") && !class.contra;
+        let outside = matches!(beside.element, Element::Asset | Element::Liability) && !matches!(beside.line, "stock" | "plant" | "work-in-progress");
+        if left {
+            self.gift |= matches!(class.code, "expense:aid" | "equity:distributed");
+            self.swap |= class.line == "plant" && thing && beside.line == "plant" && !beside.contra && f.cell(cell).at.lot != f.cell(other).at.lot;
+            if class.code == if self.plant { "revenue:gain" } else { "revenue:goods" } { *self.takes.entry(cell).or_insert(0) -= delta; } else if class.code != "revenue:gain" && !(thing && outside) { return; }
+            self.paid -= delta;
+            return;
+        }
+        if thing && outside { self.plain += delta; }
+        if thing && delta > 0 { self.cells.insert(cell); }
+        let more = class.code == "expense:other" || class.code == "revenue:gain" && beside.element == Element::Liability;
+        if more { *self.ends.entry(cell).or_insert(0) += delta; }
+        if thing && outside || more { self.paid += delta; }
+    }
+}

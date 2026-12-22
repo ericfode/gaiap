@@ -1,0 +1,9 @@
+{
+ "journal": "feeds-nobody.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/answer": "quiet",
+  "purposes/shop/case/feeds": false,
+  "verdicts/pays:purpose:order-1/value": "300",
+  "position/stock/closing": "6000"
+ }
+}

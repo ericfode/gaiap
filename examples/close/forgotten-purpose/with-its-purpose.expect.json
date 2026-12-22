@@ -1,0 +1,9 @@
+{
+ "journal": "with-its-purpose.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-500",
+  "verdicts/pays:purpose:shop/value": "-500",
+  "verdicts/pays:purpose:shop/high": "-500",
+  "doubts/no-purpose": null
+ }
+}

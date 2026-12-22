@@ -1,0 +1,12 @@
+{
+ "journal": "issued.journal.ndjson",
+ "values": {
+  "status": "provisional",
+  "position/cash/closing": "13000",
+  "result/net": "0",
+  "position/unidentified/closing": "3000",
+  "cash/unidentified|unidentified/amount": "3000",
+  "notes/known-later|-|-|-/count": "1",
+  "rules/repeats": "1"
+ }
+}

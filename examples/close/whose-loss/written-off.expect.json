@@ -1,0 +1,20 @@
+{
+ "journal": "written-off.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:order-1/low": "-5000",
+  "verdicts/pays:purpose:order-1/value": "-5000",
+  "verdicts/pays:purpose:order-1/high": "-5000",
+  "purposes/order-1/net": "-5000",
+  "purposes/order-1/cost": "10000",
+  "purposes/order-1/direct": "-5000",
+  "purposes/order-1/inherited": "-6000",
+  "purposes/order-1/elsewhere": "0",
+  "purposes/order-1/lines/2/line": "impairment",
+  "purposes/order-1/lines/2/amount": "-6000",
+  "purposes/order-1/toDate/net": "-5000",
+  "purposes/-/inherited": "6000",
+  "purposes/-/net": "0",
+  "verdicts/earned/value": "-5000",
+  "verdicts/pays:purpose:order-1/firm": true
+ }
+}

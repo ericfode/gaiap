@@ -1,0 +1,10 @@
+{
+ "journal": "a-friend-buys-back.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-10000",
+  "verdicts/pays:purpose:shop/value": "5000",
+  "verdicts/pays:purpose:shop/high": "5000",
+  "verdicts/pays:purpose:shop/firm": false,
+  "purposes/shop/case/returnGains": "5000"
+ }
+}

@@ -1,0 +1,15 @@
+{
+ "journal": "bill.journal.ndjson",
+ "values": {
+  "verdicts/earned/low": "-3000",
+  "verdicts/earned/value": "-3000",
+  "verdicts/earned/high": "-3000",
+  "verdicts/pays:purpose:shop/low": "-3000",
+  "verdicts/pays:purpose:shop/value": "-3000",
+  "verdicts/pays:purpose:shop/high": "-3000",
+  "verdicts/solvent/low": "97000",
+  "verdicts/solvent/value": "97000",
+  "verdicts/pays-debts/low": "97000",
+  "doubts/no-evidence": null
+ }
+}

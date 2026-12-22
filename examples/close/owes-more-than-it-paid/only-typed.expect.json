@@ -1,0 +1,16 @@
+{
+ "journal": "only-typed.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-8000",
+  "verdicts/pays:purpose:shop/value": "42000",
+  "verdicts/pays:purpose:shop/high": "42000",
+  "verdicts/pays:purpose:shop/firm": false,
+  "verdicts/earned/low": "-8000",
+  "verdicts/earned/value": "102000",
+  "verdicts/earned/high": "102000",
+  "trust/vega/owesForSales": "50000",
+  "trust/vega/paidForSales": "0",
+  "trust/vega/rest": "50000",
+  "doubts/outsider-owes|-|-|-|vega/amount": "50000"
+ }
+}

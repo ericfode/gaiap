@@ -1,0 +1,484 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::{Dims, Entry, Move, Sym};
+use ledger::write::big;
+use wire::{J, R, obj, s};
+use crate::audit::num;
+use crate::forth::{Forth, goes};
+use crate::frame::{Frame, Stage, Trail, ends, stage};
+use crate::goods::blank;
+use crate::hours;
+use crate::undone::Backs;
+use crate::view::View;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Sales, Named, Others, Plain, Returned, Disposed, Paid, Rebought, Made, Built, Mined, Missions, Trades, Returns, Resting, Lost, Taken, Elsewhere, Uncaused, Unnamed, Online, Unseen,
+}
+
+use Part::{Built, Disposed, Elsewhere, Lost, Made, Mined, Missions, Named, Online, Others, Paid, Plain, Rebought, Resting, Returned, Returns, Sales, Taken, Trades, Uncaused, Unnamed, Unseen};
+
+struct Metric {
+    name: &'static str,
+    unit: &'static str,
+    of: &'static [&'static str],
+    line: &'static [Part],
+    bridge: &'static [(&'static str, Part, i128)],
+    gaps: &'static [(&'static str, i128, Option<Part>)],
+}
+
+const LEAVES_OUT: i128 = -1;
+const COUNTS_TOO: i128 = 1;
+
+const METRICS: [Metric; 12] = [
+    Metric { name: "battle_losses", unit: "ship", of: &[], line: &[Lost],
+        bridge: &[("taken-not-destroyed", Taken, LEAVES_OUT), ("outside-battles", Elsewhere, LEAVES_OUT)],
+        gaps: &[("cause-of-loss", LEAVES_OUT, Some(Uncaused)), ("kind-of-asset", COUNTS_TOO, Some(Unnamed)), ("own-account", COUNTS_TOO, None)] },
+    Metric { name: "credits_earned", unit: "cr", of: &["performance/sales", "performance/services"], line: &[Sales, Named, Others, Plain],
+        bridge: &[("taken-back", Returned, COUNTS_TOO), ("other-services", Others, LEAVES_OUT), ("assets-sold", Disposed, COUNTS_TOO)],
+        gaps: &[("away-from-exchanges", LEAVES_OUT, None), ("between-members", COUNTS_TOO, None), ("by-faction-orders", LEAVES_OUT, None), ("kind-of-service", LEAVES_OUT, Some(Plain)),
+            ("own-account", COUNTS_TOO, None)] },
+    Metric { name: "exchange_credits_earned", unit: "cr", of: &["performance/sales"], line: &[Sales],
+        bridge: &[("taken-back", Returned, COUNTS_TOO)],
+        gaps: &[("away-from-exchanges", LEAVES_OUT, None), ("between-members", COUNTS_TOO, None), ("by-faction-orders", LEAVES_OUT, None), ("own-account", COUNTS_TOO, None)] },
+    Metric { name: "items_crafted", unit: "item", of: &["resources/in/made"], line: &[Made],
+        bridge: &[("assets-built", Built, LEAVES_OUT)],
+        gaps: &[("by-facilities", LEAVES_OUT, None), ("own-account", COUNTS_TOO, None)] },
+    Metric { name: "missions_completed", unit: "mission", of: &[], line: &[Missions],
+        bridge: &[],
+        gaps: &[("kind-of-service", COUNTS_TOO, Some(Plain)), ("own-account", COUNTS_TOO, None), ("paid-without-credits", COUNTS_TOO, None)] },
+    Metric { name: "ore_mined", unit: "item", of: &["resources/in/mined"], line: &[Mined],
+        bridge: &[],
+        gaps: &[("own-account", COUNTS_TOO, None)] },
+    Metric { name: "other_income", unit: "cr", of: &["performance/services"], line: &[Named, Others, Plain],
+        bridge: &[("other-services", Others, LEAVES_OUT), ("assets-sold", Disposed, COUNTS_TOO)],
+        gaps: &[("kind-of-service", LEAVES_OUT, Some(Plain)), ("own-account", COUNTS_TOO, None), ("wrecks-sold", COUNTS_TOO, None)] },
+    Metric { name: "posted_purchases", unit: "cr", of: &["cash/operating/stock"], line: &[Paid],
+        bridge: &[("bought-back", Rebought, COUNTS_TOO)],
+        gaps: &[("away-from-exchanges", LEAVES_OUT, None), ("between-members", COUNTS_TOO, None), ("own-account", COUNTS_TOO, None), ("tax-and-fee", LEAVES_OUT, None)] },
+    Metric { name: "posted_sales", unit: "cr", of: &["performance/sales"], line: &[Sales],
+        bridge: &[("taken-back", Returned, COUNTS_TOO)],
+        gaps: &[("away-from-exchanges", LEAVES_OUT, None), ("between-members", COUNTS_TOO, None), ("own-account", COUNTS_TOO, None)] },
+    Metric { name: "ships_lost", unit: "ship", of: &[], line: &[Lost],
+        bridge: &[("taken-not-destroyed", Taken, LEAVES_OUT)],
+        gaps: &[("cause-of-loss", LEAVES_OUT, Some(Uncaused)), ("kind-of-asset", COUNTS_TOO, Some(Unnamed)), ("own-account", COUNTS_TOO, None)] },
+    Metric { name: "time_played", unit: "s", of: &["hours"], line: &[Online],
+        bridge: &[],
+        gaps: &[("hours-not-recorded", COUNTS_TOO, Some(Unseen))] },
+    Metric { name: "trades_completed", unit: "trade", of: &[], line: &[Trades],
+        bridge: &[("taken-back", Returns, COUNTS_TOO), ("resting-orders", Resting, LEAVES_OUT)],
+        gaps: &[("away-from-exchanges", LEAVES_OUT, None), ("between-members", COUNTS_TOO, None), ("by-faction-orders", LEAVES_OUT, None), ("own-account", COUNTS_TOO, None),
+            ("several-fills", LEAVES_OUT, None)] },
+];
+
+pub const COUNTED: [&str; 4] = ["fare", "mission", "rescue", "salvage"];
+
+const CAUSES: [(&str, Fate); 16] = [
+    ("accident", Fate::Wrecked), ("battle", Fate::Fought), ("boarding", Fate::Taken), ("capture", Fate::Taken), ("collision", Fate::Wrecked), ("decay", Fate::Wrecked), ("fight", Fate::Fought),
+    ("given-up", Fate::Taken), ("pirates", Fate::Fought), ("raid", Fate::Fought), ("robbery", Fate::Taken), ("seizure", Fate::Taken), ("self-destruction", Fate::Wrecked),
+    ("starvation", Fate::Wrecked), ("theft", Fate::Taken), ("war", Fate::Fought),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fate {
+    Fought,
+    Wrecked,
+    Taken,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Role {
+    Idle,
+    Cash,
+    Claim,
+    Stock,
+    Plant,
+    Goods,
+    Service(Part),
+    Gain,
+    Loss,
+    Asset,
+    Bought,
+    Mined,
+    Made,
+    Sold,
+    Gone,
+    Online,
+}
+
+struct Subject {
+    id: String,
+    actor: Option<Sym>,
+    place: Option<Sym>,
+    named: [J; 2],
+    known: bool,
+}
+
+struct Wreck<'a> {
+    at: usize,
+    credits: i128,
+    units: i128,
+    cause: Option<&'a str>,
+    ship: bool,
+}
+
+struct Scan<'a, 'b> {
+    f: &'b Frame<'a>,
+    now: &'b View,
+    backs: &'b Backs<'a>,
+    forth: &'b Forth,
+    roles: Vec<Role>,
+    orders: BTreeMap<Sym, bool>,
+    ships: Option<Vec<&'a str>>,
+}
+
+struct Fact {
+    at: usize,
+    part: Part,
+    amount: i128,
+}
+
+struct Tally {
+    line: i128,
+    trail: Trail,
+    bridge: Vec<(i128, Trail)>,
+    found: Vec<bool>,
+}
+
+type Said = BTreeMap<(usize, usize, usize), i128>;
+
+pub fn rows(f: &Frame, now: &View, backs: &Backs, forth: &Forth) -> R<Vec<J>> {
+    if !f.p.public.is_null() { f.p.public.only(&["subjects", "ships", "bridge"])?; }
+    let subjects = subjects(f, now)?;
+    let said = said(f, &subjects)?;
+    let scan = Scan::new(f, now, backs, forth)?;
+    let mut tallies: Vec<Vec<Tally>> = subjects.iter().map(|_| METRICS.iter().map(Tally::new).collect()).collect();
+    let mut wrecks: Vec<BTreeMap<Sym, Wreck>> = subjects.iter().map(|_| BTreeMap::new()).collect();
+    for at in 0..f.order.len() {
+        if !now.during(at) { continue; }
+        let links = if f.alone(at) { vec![at] } else { f.links(at).into_iter().filter(|x| now.during(*x)).collect() };
+        if links[0] != at || !scan.speaks(&links) { continue; }
+        for (k, subject) in subjects.iter().enumerate() {
+            if !subject.known { continue; }
+            let facts = scan.facts(subject, &links, &mut wrecks[k])?;
+            for tally in tallies[k].iter_mut().zip(&METRICS) { tally.0.take(f, tally.1, &facts); }
+        }
+    }
+    for (k, subject) in subjects.iter().enumerate() {
+        let mut facts = scan.fates(&wrecks[k]);
+        if subject.known && scan.unseen(subject) { facts.push(Fact { at: 0, part: Unseen, amount: 1 }); }
+        for tally in tallies[k].iter_mut().zip(&METRICS) { tally.0.take(f, tally.1, &facts); }
+    }
+    let mut out = Vec::new();
+    for (i, metric) in METRICS.iter().enumerate() {
+        for (k, subject) in subjects.iter().enumerate() {
+            let told: Vec<Option<i128>> = (0..metric.gaps.len()).map(|g| said.get(&(k, i, g)).copied()).collect();
+            out.push(tallies[k][i].show(f, now, metric, subject, &told));
+        }
+    }
+    Ok(out)
+}
+
+fn heard(f: &Frame, now: &View, pick: fn(Dims) -> Sym) -> BTreeMap<Sym, bool> {
+    let mut out = BTreeMap::new();
+    for at in 0..f.order.len() {
+        if !now.visible(at) { continue; }
+        out.insert(pick(f.entry(at).at), true);
+        for m in &f.entry(at).moves { for cell in [m.from, m.to] { out.insert(pick(f.cell(cell as usize).at), true); } }
+    }
+    out
+}
+
+fn subjects(f: &Frame, now: &View) -> R<Vec<Subject>> {
+    if f.p.public.is_null() { return Ok(vec![Subject { id: format!("faction:{}", f.j.entity), actor: None, place: None, named: [J::Null, J::Null], known: true }]); }
+    let (actors, places) = (heard(f, now, |at| at.actor), heard(f, now, |at| at.place));
+    let mut out: Vec<Subject> = Vec::new();
+    for row in f.p.public.at("subjects")?.list()? {
+        row.only(&["id", "actor", "place"])?;
+        let id = ledger::read::name(row, "id")?.to_string();
+        if out.iter().any(|x| x.id == id) { return Err(format!("The public subject {id} is listed twice")); }
+        let mut known = true;
+        let mut pick = |key: &str, heard: &BTreeMap<Sym, bool>| -> R<Option<Sym>> {
+            match row.get(key) {
+                Some(v) if !v.is_null() => {
+                    let found = f.j.names.find(v.text()?);
+                    if !found.is_some_and(|name| heard.contains_key(&name)) { known = false; }
+                    Ok(found)
+                }
+                _ => Ok(None),
+            }
+        };
+        let (actor, place) = (pick("actor", &actors)?, pick("place", &places)?);
+        let named = ["actor", "place"].map(|key| row.get(key).cloned().unwrap_or(J::Null));
+        out.push(Subject { id, actor, place, named, known });
+    }
+    Ok(out)
+}
+
+fn said(f: &Frame, subjects: &[Subject]) -> R<Said> {
+    let mut out = Said::new();
+    let rows = match f.p.public.get("bridge") { Some(rows) if !rows.is_null() => rows.list()?, _ => return Ok(out) };
+    for row in rows {
+        row.only(&["subject", "metric", "why", "amount"])?;
+        let [subject, name, why] = [ledger::read::name(row, "subject")?, ledger::read::name(row, "metric")?, ledger::read::name(row, "why")?];
+        let label = format!("The public bridge {subject}, {name}, {why}");
+        let k = subjects.iter().position(|x| x.id == subject).ok_or_else(|| format!("{label} names a subject that is not listed"))?;
+        let i = METRICS.iter().position(|x| x.name == name).ok_or_else(|| format!("{label} names an unknown metric"))?;
+        let g = METRICS[i].gaps.iter().position(|x| x.0 == why).ok_or_else(|| format!("{label}: this metric takes {}", METRICS[i].gaps.iter().map(|x| x.0).collect::<Vec<&str>>().join(", ")))?;
+        let amount = num(row, "amount").map_err(|why| format!("{label}: {why}"))?;
+        if amount.signum() == -METRICS[i].gaps[g].1 { return Err(format!("{label} has the wrong sign: it says what the counter {}", if amount > 0 { "leaves out" } else { "counts too" })); }
+        if out.insert((k, i, g), amount).is_some() { return Err(format!("{label} is listed twice")); }
+    }
+    Ok(out)
+}
+
+fn role(f: &Frame, cell: usize) -> Role {
+    if blank(f, cell) { return Role::Idle; }
+    let class = f.class(cell);
+    let word = after(f, cell);
+    match class.code {
+        "asset:stock" | "asset:writedown" => Role::Stock,
+        "asset:plant" | "asset:wear" => Role::Plant,
+        "revenue:goods" => Role::Goods,
+        "revenue:service" => Role::Service(match word { None => Plain, Some(word) if COUNTED.contains(&word) => Named, _ => Others }),
+        "revenue:gain" => Role::Gain,
+        "expense:loss" => Role::Loss,
+        "held:service" => Role::Asset,
+        "in:bought" => Role::Bought,
+        "in:mined" => Role::Mined,
+        "in:made" => Role::Made,
+        "out:sold" => Role::Sold,
+        "out:lost" => Role::Gone,
+        "time:offline" | "time:available" => Role::Idle,
+        _ if f.cash(cell) => Role::Cash,
+        _ if class.element == Element::Time => Role::Online,
+        _ if class.element == Element::Liability || ["receivables", "advances", "loans"].contains(&class.line) => Role::Claim,
+        _ => Role::Idle,
+    }
+}
+
+fn after<'a>(f: &Frame<'a>, cell: usize) -> Option<&'a str> {
+    f.text(f.cell(cell).account)[f.class(cell).code.len()..].split(':').nth(1)
+}
+
+impl Subject {
+    fn owns(&self, f: &Frame, e: &Entry, m: &Move) -> bool {
+        let (a, b) = (f.cell(m.from as usize).at, f.cell(m.to as usize).at);
+        let hit = |wanted: Option<Sym>, one: Sym, two: Sym, rest: Sym| match wanted { None => true, Some(w) => w == one || w == two || one.is_none() && two.is_none() && w == rest };
+        hit(self.actor, a.actor, b.actor, e.at.actor) && hit(self.place, a.place, b.place, e.at.place)
+    }
+}
+
+impl<'a, 'b> Scan<'a, 'b> {
+    fn new(f: &'b Frame<'a>, now: &'b View, backs: &'b Backs<'a>, forth: &'b Forth) -> R<Scan<'a, 'b>> {
+        let roles = (0..f.j.cells.len()).map(|cell| role(f, cell)).collect();
+        let mut orders = BTreeMap::new();
+        for cell in 0..f.j.cells.len() {
+            if f.class(cell).code == "memo:open" && matches!(after(f, cell), Some("ask" | "bid")) { orders.insert(f.cell(cell).at.lot, true); }
+        }
+        let ships = match f.p.public.get("ships") {
+            Some(list) if !list.is_null() => {
+                let mut names = Vec::new();
+                for name in list.list()? { names.push(name.text()?); }
+                Some(names)
+            }
+            _ => None,
+        };
+        Ok(Scan { f, now, backs, forth, roles, orders, ships })
+    }
+
+    fn speaks(&self, links: &[usize]) -> bool {
+        let quiet = |cell: u32| matches!(self.roles[cell as usize], Role::Idle | Role::Cash | Role::Claim);
+        links.iter().any(|at| self.backs.fetches(*at) || self.f.entry(*at).moves.iter().any(|m| !quiet(m.from) || !quiet(m.to)))
+    }
+
+    fn facts(&self, subject: &Subject, links: &[usize], wrecks: &mut BTreeMap<Sym, Wreck<'a>>) -> R<Vec<Fact>> {
+        let f = self.f;
+        let mut out: Vec<Fact> = Vec::new();
+        let mut left: BTreeMap<usize, i128> = BTreeMap::new();
+        let mut lent: BTreeMap<usize, i128> = BTreeMap::new();
+        let (mut missions, mut price, mut paid, mut waived) = (0i128, 0i128, 0i128, [0i128; 2]);
+        let (mut went, mut given) = (0i128, 0i128);
+        let (mut asset, mut rests, mut sends) = (false, false, false);
+        let start = f.chain(links[0]);
+        let sent = |item: Sym| self.forth.goods(f, start, item);
+        for at in links {
+            let e = f.entry(*at);
+            let undone = self.backs.lends(*at) as i128;
+            let fetched = self.backs.fetches(*at);
+            for m in &e.moves {
+                let (a, b) = (m.from as usize, m.to as usize);
+                if self.roles[a] == Role::Idle && self.roles[b] == Role::Idle || !subject.owns(f, e, m) { continue; }
+                let mut tell = |part: Part, amount: i128| out.push(Fact { at: *at, part, amount });
+                tell(Paid, self.bill(m)?);
+                sends |= goes(f, m).is_some_and(|row| row.1 > 0 && sent(row.0));
+                for (cell, delta) in ends(m) {
+                    let far = if cell == a { b } else { a };
+                    let other = self.roles[far];
+                    let paid_for = matches!(other, Role::Cash | Role::Claim);
+                    match self.roles[cell] {
+                        Role::Stock if paid_for && sent(f.cell(cell).at.item) => {
+                            went -= delta;
+                            if other == Role::Cash { given -= delta; }
+                        }
+                        Role::Gain if paid_for && sent(f.cell(cell).at.item) => went -= delta,
+                        Role::Gain if fetched && f.class(far).code == "liability:borrowed" => {}
+                        Role::Goods => {
+                            tell(Sales, -delta);
+                            *left.entry(cell).or_insert(0) -= delta;
+                            waived[0] += undone * delta;
+                        }
+                        Role::Service(part) => {
+                            tell(part, -delta);
+                            if after(f, cell) == Some("mission") { missions -= delta; }
+                        }
+                        Role::Made => {
+                            tell(Made, -delta);
+                            if other == Role::Asset { tell(Built, -delta); }
+                        }
+                        Role::Mined => tell(Mined, -delta),
+                        Role::Online => tell(Online, delta),
+                        Role::Bought if other != Role::Asset => *left.entry(cell).or_insert(0) -= delta,
+                        Role::Sold if other != Role::Asset => {
+                            *left.entry(cell).or_insert(0) += delta;
+                            *lent.entry(cell).or_insert(0) -= undone * delta;
+                        }
+                        Role::Sold => asset = true,
+                        Role::Cash if other != Role::Stock => paid -= delta,
+                        Role::Plant | Role::Gain => {
+                            asset |= self.roles[cell] == Role::Plant;
+                            if paid_for { (price, waived[1]) = (price - delta, waived[1] + undone * delta); }
+                        }
+                        Role::Loss if other == Role::Plant => self.sink(wrecks, *at, m, cell, [delta, 0]),
+                        Role::Gone if other == Role::Asset => self.sink(wrecks, *at, m, cell, [0, delta]),
+                        _ => {}
+                    }
+                }
+                rests |= [f.cell(a).at.lot, f.cell(b).at.lot, e.at.lot].iter().any(|lot| self.orders.contains_key(lot));
+            }
+        }
+        let net = |role: Role| left.iter().filter(move |x| self.roles[*x.0] == role).map(|x| *x.1);
+        let mut told = |part: Part, amount: i128| if amount != 0 { out.push(Fact { at: links[0], part, amount }); };
+        told(Returned, net(Role::Goods).map(|rest| (-rest).max(0)).sum::<i128>() + waived[0].max(0) + went.max(0));
+        told(Disposed, if asset { price.max(0) + waived[1].max(0) } else { 0 });
+        told(Missions, (missions > 0) as i128);
+        let trade = net(Role::Bought).chain(net(Role::Sold)).any(|units| units > 0);
+        let back = net(Role::Sold).any(|units| units < 0) || links.iter().any(|at| self.backs.goods(*at));
+        told(Trades, trade as i128);
+        told(Returns, (!trade && (back || sends || lent.values().any(|units| *units > 0))) as i128);
+        told(Resting, (trade && rests) as i128);
+        told(Rebought, given + if back { paid } else { 0 });
+        Ok(out)
+    }
+
+    fn bill(&self, m: &Move) -> R<i128> {
+        let (from, to, amount) = (m.from as usize, m.to as usize, m.amount as i128);
+        match (self.roles[from], self.roles[to]) {
+            (Role::Cash, Role::Stock) => return Ok(amount),
+            (Role::Stock, Role::Cash) => return Ok(-amount),
+            _ => {}
+        }
+        if m.clears.is_none() || self.roles[from] != Role::Stock && self.roles[to] != Role::Stock { return Ok(0); }
+        let (entry, root) = self.f.root(m.clears)?;
+        let ends = (self.f.cash(root.from as usize), self.f.cash(root.to as usize));
+        if stage(entry, &self.now.period) != Stage::During || ends.0 == ends.1 { return Ok(0); }
+        Ok(if ends.0 && self.roles[to] == Role::Stock { amount } else if ends.1 && self.roles[from] == Role::Stock { -amount } else { 0 })
+    }
+
+    fn sink(&self, wrecks: &mut BTreeMap<Sym, Wreck<'a>>, at: usize, m: &Move, lost: usize, [credits, units]: [i128; 2]) {
+        let f = self.f;
+        let e = f.entry(at);
+        let kept = f.cell(if m.from as usize == lost { m.to } else { m.from } as usize);
+        let lot = kept.at.lot.or(f.cell(lost).at.lot).or(e.at.lot);
+        let named = f.text(kept.unit).split_once(':').map(|x| x.1);
+        let item = named.unwrap_or(f.text(kept.at.item.or(e.at.item)));
+        let wreck = wrecks.entry(lot).or_insert(Wreck { at, credits: 0, units: 0, cause: None, ship: false });
+        wreck.credits += credits;
+        wreck.units += units;
+        wreck.ship |= self.ship(f.text(lot), item);
+        if wreck.cause.is_none() {
+            wreck.cause = if self.roles[lost] == Role::Loss { after(f, lost) } else { None }
+                .or_else(|| e.moves.iter().flat_map(|m| [m.from, m.to]).filter(|cell| self.roles[*cell as usize] == Role::Loss).find_map(|cell| after(f, cell as usize)));
+        }
+    }
+
+    fn ship(&self, lot: &str, item: &str) -> bool {
+        lot.strip_prefix("ship").is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphanumeric())) || self.ships.as_ref().is_some_and(|ships| ships.contains(&item))
+    }
+
+    fn fates(&self, wrecks: &BTreeMap<Sym, Wreck<'a>>) -> Vec<Fact> {
+        let mut out = Vec::new();
+        let mut lots: Vec<(&Sym, &Wreck)> = wrecks.iter().collect();
+        lots.sort_by_key(|x| (x.1.at, self.f.rank(*x.0)));
+        for (_, wreck) in lots {
+            let amount = if wreck.units > 0 { wreck.units } else { (wreck.credits > 0) as i128 };
+            if amount == 0 { continue; }
+            let mut tell = |part: Part| out.push(Fact { at: wreck.at, part, amount });
+            if !wreck.ship {
+                if self.ships.is_none() { tell(Unnamed); }
+                continue;
+            }
+            tell(Lost);
+            match CAUSES.iter().find(|x| Some(x.0) == wreck.cause).map(|x| x.1) {
+                Some(Fate::Fought) => {}
+                Some(Fate::Wrecked) => tell(Elsewhere),
+                Some(Fate::Taken) => tell(Taken),
+                None => tell(Uncaused),
+            }
+        }
+        out
+    }
+
+    fn unseen(&self, subject: &Subject) -> bool {
+        let gaps = hours::unseen(self.f, self.now);
+        match (subject.actor, subject.place) {
+            (_, Some(_)) => true,
+            (Some(actor), None) => gaps.get(self.f.text(actor)).is_none_or(|rest| *rest > 0),
+            (None, None) => gaps.is_empty() || gaps.values().any(|rest| *rest > 0),
+        }
+    }
+}
+
+impl Tally {
+    fn new(metric: &Metric) -> Tally {
+        Tally { line: 0, trail: Trail::new(), bridge: metric.bridge.iter().map(|_| (0, Trail::new())).collect(), found: vec![false; metric.gaps.len()] }
+    }
+
+    fn take(&mut self, f: &Frame, metric: &Metric, facts: &[Fact]) {
+        for fact in facts {
+            if metric.line.contains(&fact.part) {
+                self.line += fact.amount;
+                self.trail.add(fact.at, fact.amount, f.refs);
+            }
+            for (row, known) in self.bridge.iter_mut().zip(metric.bridge) {
+                if known.1 != fact.part { continue; }
+                row.0 += known.2 * fact.amount;
+                row.1.add(fact.at, known.2 * fact.amount, f.refs);
+            }
+            for (found, gap) in self.found.iter_mut().zip(metric.gaps) { *found |= gap.2 == Some(fact.part) && fact.amount != 0; }
+        }
+    }
+
+    fn show(&self, f: &Frame, now: &View, metric: &Metric, subject: &Subject, told: &[Option<i128>]) -> J {
+        let line = if metric.unit == "s" { self.line.div_euclid(1000) } else { self.line };
+        let mut amount = line;
+        let mut bridge = Vec::new();
+        let mut row = |why: &str, part: i128, stated: bool, trail: &Trail| {
+            amount += part;
+            let mut fields = vec![("why", s(why)), ("amount", big(part)), ("stated", J::Bool(stated))];
+            fields.extend(trail.show(f));
+            bridge.push(obj(fields));
+        };
+        for (part, known) in self.bridge.iter().zip(metric.bridge) { if part.0 != 0 { row(known.0, part.0, false, &part.1); } }
+        for (part, gap) in told.iter().zip(metric.gaps) { if let Some(part) = part { row(gap.0, *part, true, &Trail::new()); } }
+        let mut open = Vec::new();
+        for (g, gap) in metric.gaps.iter().enumerate() { if subject.known && told[g].is_none() && (gap.2.is_none() || self.found[g]) { open.push(s(gap.0)); } }
+        let sure = subject.known && open.is_empty();
+        let seen = |value: i128, yes: bool| if yes { big(value) } else { J::Null };
+        let mut fields = vec![("metric", s(metric.name)), ("subject", s(&subject.id)), ("actor", subject.named[0].clone()), ("place", subject.named[1].clone()), ("unit", s(metric.unit)),
+            ("fromMs", big(now.period.from as i128)), ("toMs", big(now.period.to as i128)), ("of", J::Arr(metric.of.iter().map(|x| s(x)).collect())),
+            ("line", seen(line, subject.known)), ("bridge", J::Arr(bridge)), ("amount", seen(amount, subject.known)), ("mustShow", seen(amount, sure)), ("notRecorded", J::Arr(open))];
+        fields.extend(self.trail.show(f));
+        obj(fields)
+    }
+}

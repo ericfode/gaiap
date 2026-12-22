@@ -1,0 +1,19 @@
+{
+ "journal": "joins.journal.ndjson",
+ "values": {
+  "status": "provisional",
+  "doubts/paid-in-lately|-|-|-|pilot-7/amount": "50000",
+  "doubts/paid-in-lately|-|-|-|pilot-7/shifts/solvent/low": "-50000",
+  "verdicts/solvent/value": "30000",
+  "verdicts/solvent/low": "-20000",
+  "verdicts/pays-debts/low": "-20000",
+  "trust/pilot-7/kind": "member",
+  "trust/pilot-7/paidIn": "50000",
+  "trust/pilot-7/paidInMoney": "50000",
+  "trust/pilot-7/paidAbove": "0",
+  "trust/pilot-7/rest": "0",
+  "doubts/paid-in-lately|-|-|-|pilot-7/why": "turns",
+  "verdicts/pays-debts/value": "30000",
+  "verdicts/earned/firm": true
+ }
+}

@@ -1,0 +1,152 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::Sym;
+use crate::forth::Forth;
+use crate::frame::{Frame, UNKNOWN, ends, good};
+use crate::friends::Step;
+use crate::goods::SERVICE;
+use crate::offers::{Match, NONE_FOUND, Offers};
+use crate::values::{part, share};
+use crate::view::View;
+
+const GIVEN: &str = "in:given";
+
+pub struct Part {
+    pub by: Option<usize>,
+    pub units: i128,
+    pub paid: i128,
+    pub offers: Match,
+}
+
+pub struct Purchase<'a> {
+    pub kind: &'a str,
+    pub given: bool,
+    pub plant: bool,
+    pub item: &'a str,
+    pub party: Sym,
+    pub place: Sym,
+    pub purpose: Sym,
+    pub units: i128,
+    pub paid: i128,
+    pub parts: Vec<Part>,
+    pub here: bool,
+    pub arrivals: Vec<(usize, usize, i128)>,
+    pub seen: Vec<Step>,
+}
+
+struct Lines {
+    plant: bool,
+    units: i128,
+    arrivals: Vec<(usize, usize, i128)>,
+    seen: Vec<Step>,
+}
+
+struct Basket<'a> {
+    rows: BTreeMap<(&'a str, bool, [u32; 3]), ([Sym; 3], i128)>,
+    lines: BTreeMap<&'a str, Lines>,
+}
+
+pub fn tied(kind: &str) -> bool { matches!(kind, "self" | "member" | "related") }
+
+pub fn gather<'a>(f: &Frame<'a>, now: &View, forth: &Forth) -> (Vec<Purchase<'a>>, Offers<'a>) {
+    let came: Vec<bool> = (0..f.j.cells.len()).map(|cell| bought(f, cell).is_some()).collect();
+    let odd: Vec<bool> = (0..came.len()).map(|cell| came[cell] && watched(f.party(f.cell(cell).at.party))).collect();
+    let mut asks = [Offers::new(f, "ask", now.period.known), Offers::new(f, "ask", now.period.known)];
+    let mut read: BTreeMap<usize, bool> = BTreeMap::new();
+    let mut out = Vec::new();
+    for at in 0..f.order.len() {
+        if !now.visible(at) || !f.entry(at).moves.iter().any(|m| odd[m.from as usize] || odd[m.to as usize]) { continue; }
+        if !f.alone(at) && read.insert(f.chain(at), true).is_some() { continue; }
+        let mut basket = Basket { rows: BTreeMap::new(), lines: BTreeMap::new() };
+        for link in f.links(at) { if now.visible(link) { basket.read(f, &came, link); } }
+        basket.bill(f, now, forth, at, &mut asks, &mut out);
+    }
+    let [_, friends] = asks;
+    (out, friends)
+}
+
+fn watched(kind: &str) -> bool { tied(kind) || kind == UNKNOWN }
+
+fn bought<'a>(f: &Frame<'a>, cell: usize) -> Option<&'a str> {
+    if !matches!(f.class(cell).code, "in:bought" | GIVEN) { return None; }
+    match good(f.text(f.cell(cell).unit)) { Some((item, false)) => Some(item), _ => None }
+}
+
+fn thing(f: &Frame, cell: usize) -> bool { matches!(f.class(cell).line, "stock" | "plant") }
+
+impl<'a> Basket<'a> {
+    fn line(&mut self, item: &'a str) -> &mut Lines {
+        self.lines.entry(item).or_insert_with(|| Lines { plant: false, units: 0, arrivals: Vec::new(), seen: Vec::new() })
+    }
+
+    fn read(&mut self, f: &Frame<'a>, came: &[bool], link: usize) {
+        for (index, m) in f.entry(link).moves.iter().enumerate() {
+            for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+                let own = f.cell(cell).at;
+                if came[cell] {
+                    let item = bought(f, cell).unwrap_or("");
+                    let line = self.line(item);
+                    line.units -= delta;
+                    line.seen.push((link, 0, -delta));
+                    if delta < 0 && f.class(other).element == Element::Held {
+                        line.arrivals.push((link, index, -delta));
+                        line.plant = line.plant || f.class(other).code == SERVICE;
+                    }
+                    self.rows.entry((item, f.class(cell).code == GIVEN, [f.rank(own.party), f.rank(own.place), f.rank(own.purpose)])).or_insert(([own.party, own.place, own.purpose], 0)).1 -= delta;
+                }
+                if !thing(f, cell) || f.class(other).element == Element::Expense || thing(f, other) && f.cell(other).at.item == own.item { continue; }
+                self.line(f.text(own.item)).seen.push((link, delta, 0));
+            }
+        }
+    }
+
+    fn bill(self, f: &Frame<'a>, now: &View, forth: &Forth, at: usize, asks: &mut [Offers<'a>; 2], out: &mut Vec<Purchase<'a>>) {
+        let time = f.entry(at).effective.unwrap_or(0);
+        let mut gone: BTreeMap<&str, Vec<(usize, i128, i128)>> = BTreeMap::new();
+        let mut told: BTreeMap<&str, (i128, i128)> = BTreeMap::new();
+        for ((item, given, _), ([party, place, purpose], units)) in self.rows {
+            let Some(line) = self.lines.get(item) else { continue };
+            let before = told.entry(item).or_insert((0, 0));
+            before.0 += units;
+            let paid = part(line.seen.iter().map(|x| x.1).sum(), before.0, line.units) - before.1;
+            before.1 += paid;
+            let backs = gone.entry(item).or_insert_with(|| f.j.names.find(item).into_iter().flat_map(|name| forth.of(f.chain(at), name)).map(|went| (went.by, went.units, went.price)).collect());
+            let mut row = Purchase { kind: f.party(party), given, plant: line.plant, item, party, place, purpose, units, paid, parts: parts(units, paid, backs), here: now.during(at),
+                arrivals: line.arrivals.clone(), seen: line.seen.clone() };
+            if !watched(row.kind) { continue; }
+            if units > 0 && paid > 0 { row.ask(&mut asks[tied(row.kind) as usize], f.chain(at), f.text(f.port(&[place], f.chain(at))), time); }
+            row.seen.extend(row.parts.iter().filter_map(|part| part.by.map(|by| (by, -part.paid, -part.units))));
+            out.push(row);
+        }
+    }
+}
+
+fn parts(units: i128, paid: i128, backs: &mut Vec<(usize, i128, i128)>) -> Vec<Part> {
+    let mut out = vec![Part { by: None, units, paid, offers: NONE_FOUND }];
+    for (by, left, price) in backs.iter_mut() {
+        let some = (*left).min(out[0].units);
+        if some <= 0 { continue; }
+        let own = part(*price, some, *left);
+        (*left, *price) = (*left - some, *price - own);
+        (out[0].units, out[0].paid) = (out[0].units - some, out[0].paid - own);
+        out.push(Part { by: Some(*by), units: some, paid: own, offers: NONE_FOUND });
+    }
+    out
+}
+
+impl<'a> Purchase<'a> {
+    fn ask(&mut self, asks: &mut Offers<'a>, start: usize, place: &str, time: u64) {
+        let mut used = Vec::new();
+        for part in self.parts.iter_mut() { part.offers = if part.by.is_none() { asks.lend(start, self.item, place, time, part.units) } else { asks.look(&mut used, self.item, place, time, part.units) }; }
+    }
+
+    pub fn stays(&self) -> &Part { &self.parts[0] }
+
+    pub fn above(&self, part: &Part) -> i128 { (part.compared() - part.offers.price).max(0) + if self.kind == UNKNOWN { 0 } else { part.paid - part.compared() } }
+}
+
+impl Part {
+    pub fn favor(&self) -> i128 { (self.offers.price - self.compared()).max(0) }
+
+    fn compared(&self) -> i128 { share(self.paid, self.offers.units, self.units) }
+}

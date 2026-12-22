@@ -1,0 +1,66 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "0",
+  "toMs": "432000000",
+  "knownByMs": "777600000"
+ },
+ "prior": null,
+ "pools": "place",
+ "materiality": "10000",
+ "purposes": [],
+ "places": [
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "refinery"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  }
+ ],
+ "parties": [
+  {
+   "id": "guests",
+   "kind": "autonomous"
+  },
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "lantern-works",
+   "kind": "self"
+  }
+ ],
+ "uses": [],
+ "quotes": [
+  {
+   "item": "ore",
+   "place": "quarry",
+   "side": "ask",
+   "price": "500",
+   "depth": "40",
+   "atMs": "345600000"
+  }
+ ],
+ "baseline": null,
+ "public": null
+}

@@ -1,0 +1,20 @@
+{
+ "journal": "journal.ndjson",
+ "values": {
+  "rates/aurora/sold": "1000",
+  "rates/aurora/fee": "50",
+  "values/plate/bids/0/net": "779",
+  "values/plate/covered": "10",
+  "values/plate/charges": "410",
+  "values/plate/brings": "7790",
+  "values/plate/travels": "0",
+  "values/plate/atMost": false,
+  "values/plate/impairment": "210",
+  "doubts/impairment-indicated|aurora|plate|-|-|-/amount": "210",
+  "verdicts/earned/value": "150",
+  "verdicts/earned/low": "-60",
+  "verdicts/earned/atLow": "no",
+  "performance/impairment/amount": null,
+  "status": "provisional"
+ }
+}

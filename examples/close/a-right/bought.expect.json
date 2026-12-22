@@ -1,0 +1,9 @@
+{
+ "journal": "bought.journal.ndjson",
+ "values": {
+  "purposes/shop/case/sales": "0",
+  "purposes/shop/case/rightsSales": "0",
+  "verdicts/pays:purpose:shop/answer": "quiet",
+  "position/rights/closing": "8000"
+ }
+}

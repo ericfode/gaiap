@@ -1,0 +1,12 @@
+{
+ "journal": "with-a-record.journal.ndjson",
+ "values": {
+  "performance/cost-of-sales/amount": "1090",
+  "verdicts/pays:purpose:shop/low": "3910",
+  "verdicts/pays:purpose:shop/value": "3910",
+  "verdicts/pays:purpose:shop/high": "3910",
+  "verdicts/pays:purpose:shop/answer": "yes",
+  "verdicts/pays:purpose:shop/firm": true,
+  "status": "closed"
+ }
+}

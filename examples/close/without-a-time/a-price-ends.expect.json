@@ -1,0 +1,9 @@
+{
+ "journal": "a-price-ends.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-8000",
+  "verdicts/pays:purpose:shop/value": "0",
+  "verdicts/pays:purpose:shop/high": "2000",
+  "verdicts/pays:purpose:shop/firm": false
+ }
+}

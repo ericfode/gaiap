@@ -1,0 +1,181 @@
+use std::collections::BTreeMap;
+use ledger::model::Sym;
+use ledger::write::{big, clock};
+use wire::{J, obj, s};
+use crate::cuts::Cut;
+use crate::frame::{Frame, Trail, ends};
+use crate::lines::{Past, pair};
+use crate::tree::Tree;
+use crate::view::View;
+
+pub const ACHIEVED: &str = "outcome:achieved";
+pub const CLAIMED: &str = "outcome:claimed";
+
+pub struct Outcome {
+    pub node: usize,
+    pub metric: String,
+    pub goal: Option<u64>,
+    pub standing: bool,
+    pub direct: i128,
+    pub achieved: i128,
+    pub claimed: i128,
+    pub to_date: i128,
+    pub claimed_to_date: i128,
+    pub then: i128,
+    pub now: i128,
+    pub cost: i128,
+    pub cost_to_date: i128,
+    pub seen: bool,
+    pub ever: bool,
+    pub set: Option<u64>,
+    pub begun: Option<u64>,
+    trail: Trail,
+}
+
+pub struct Outcomes {
+    pub rows: Vec<Outcome>,
+    index: BTreeMap<(usize, String), usize>,
+}
+
+impl Outcomes {
+    pub fn gather(f: &Frame, now: &View, past: Option<&Past>, purposes: &Cut, begun: &[Option<u64>]) -> Outcomes {
+        let tree = &purposes.tree;
+        let mut index: BTreeMap<(usize, String), usize> = BTreeMap::new();
+        let mut rows: Vec<Outcome> = Vec::new();
+        for i in 0..tree.known {
+            for goal in &f.p.purposes[i].goals {
+                index.insert((i, goal.metric.clone()), rows.len());
+                rows.push(Outcome::new(i, &goal.metric, Some(goal.amount), timed(f, tree, i)));
+            }
+        }
+        for cell in 0..f.j.cells.len() {
+            let code = f.class(cell).code;
+            if code != ACHIEVED && code != CLAIMED { continue; }
+            let metric = &f.text(f.cell(cell).unit)[7..];
+            for (depth, node) in tree.reach(cell).iter().enumerate() {
+                let at = *index.entry((*node, metric.to_string())).or_insert(rows.len());
+                if at == rows.len() {
+                    rows.push(Outcome::new(*node, metric, None, timed(f, tree, *node)));
+                }
+                let row = &mut rows[at];
+                let touched = now.debits[cell] != 0 || now.credits[cell] != 0;
+                if code == CLAIMED {
+                    row.claimed += now.turnover(cell);
+                    row.claimed_to_date += now.closing(cell);
+                    continue;
+                }
+                if depth == 0 { row.direct += now.turnover(cell); }
+                row.achieved += now.turnover(cell);
+                row.to_date += now.closing(cell);
+                row.seen = row.seen || touched;
+                row.ever = row.ever || touched || now.opening[cell] != 0;
+                if let Some(p) = past {
+                    row.then += p.then.turnover(cell);
+                    row.now += p.now.turnover(cell);
+                }
+            }
+        }
+        for row in rows.iter_mut() {
+            (row.cost, row.cost_to_date) = (purposes.parts[row.node].cost, purposes.parts[row.node].life.cost);
+            row.begun = begun[row.node];
+            if row.node < tree.known { row.set = f.p.purposes[row.node].revisions.first().map(|r| r.admitted); }
+        }
+        let mut out = Outcomes { rows, index };
+        out.follow(f, now, tree);
+        out
+    }
+
+    fn follow(&mut self, f: &Frame, now: &View, tree: &Tree) {
+        for at in 0..f.order.len() {
+            if !now.visible(at) { continue; }
+            for m in &f.entry(at).moves {
+                for (cell, delta) in ends(m) {
+                    if f.class(cell).code != ACHIEVED { continue; }
+                    for node in tree.reach(cell) {
+                        let metric = f.text(f.cell(cell).unit)[7..].to_string();
+                        if let Some(i) = self.index.get(&(*node, metric)) {
+                            let row = &mut self.rows[*i];
+                            if !row.standing || now.during(at) { row.trail.add(at, delta, f.refs); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn show(&self, f: &Frame, past: Option<&Past>, tree: &Tree) -> Vec<J> {
+        let mut out = Vec::new();
+        for i in self.order() {
+            let row = &self.rows[i];
+            let known = |amount: i128, seen: bool| if seen { big(amount) } else { J::Null };
+            let mut fields = vec![("purpose", if row.node < tree.ids.len() { s(&tree.ids[row.node]) } else { J::Null }), ("metric", s(&row.metric)),
+                ("goal", match row.goal { Some(g) => big(g as i128), None => J::Null }), ("span", s(if row.standing { "period" } else { "start" })),
+                ("achieved", known(row.achieved, row.seen)), ("direct", known(row.direct, row.seen)), ("claimed", big(row.claimed)),
+                ("toDate", known(row.to_date, row.ever)), ("claimedToDate", big(row.claimed_to_date)),
+                ("missing", match (row.aim(), row.recorded()) { (Some(g), true) => big((g as i128 - row.measure()).max(0)), _ => J::Null }),
+                ("state", s(row.state())), ("cost", big(row.cost)), ("costToDate", big(row.cost_to_date)),
+                ("setMs", clock(row.set)), ("begunMs", clock(row.begun)),
+                ("prior", if past.is_none() { J::Null } else { pair(row.then, row.now) })];
+            fields.extend(row.trail.show(f));
+            out.push(obj(fields));
+        }
+        out
+    }
+
+    pub fn order(&self) -> Vec<usize> { self.index.values().copied().collect() }
+
+    pub fn find(&self, node: usize, metric: &str) -> Option<usize> { self.index.get(&(node, metric.to_string())).copied() }
+}
+
+impl Outcome {
+    fn new(node: usize, metric: &str, goal: Option<u64>, standing: bool) -> Outcome {
+        Outcome { node, metric: metric.to_string(), goal, standing, direct: 0, achieved: 0, claimed: 0, to_date: 0, claimed_to_date: 0,
+            then: 0, now: 0, cost: 0, cost_to_date: 0, seen: false, ever: false, set: None, begun: None, trail: Trail::new() }
+    }
+
+    pub fn measure(&self) -> i128 { if self.standing { self.achieved } else { self.to_date } }
+
+    pub fn told(&self) -> i128 { if self.standing { self.claimed } else { self.claimed_to_date } }
+
+    pub fn recorded(&self) -> bool { if self.standing { self.seen } else { self.ever } }
+
+    pub fn aim(&self) -> Option<u64> { self.goal.filter(|goal| *goal > 0) }
+
+    pub fn afterwards(&self) -> bool { self.aim().is_some() && matches!((self.set, self.begun), (Some(set), Some(begun)) if set > begun) }
+
+    pub fn state(&self) -> &'static str {
+        match self.aim() {
+            None => "no-goal",
+            Some(goal) => if self.afterwards() { "set-late" } else if !self.recorded() { "unknown" } else if self.measure() >= goal as i128 { "reached" } else { "short" },
+        }
+    }
+}
+
+pub fn approved(f: &Frame, tree: &Tree, begun: &[Option<u64>]) -> Vec<Option<u64>> {
+    let mut out = begun.to_vec();
+    for purpose in &f.p.purposes {
+        let Some(approval) = purpose.revisions.iter().filter(|r| r.status == "active" && r.admitted <= f.p.period.known).map(|r| r.effective).min() else { continue };
+        for node in tree.over(&purpose.id) { out[*node] = out[*node].map(|first| first.min(approval)); }
+    }
+    out
+}
+
+fn timed(f: &Frame, tree: &Tree, node: usize) -> bool { node >= tree.known || matches!(f.p.purposes[node].level.as_str(), "initiative" | "standing") }
+
+pub fn started(f: &Frame, now: &View, tree: &Tree) -> Vec<Option<u64>> {
+    let mut out: Vec<Option<u64>> = vec![None; tree.ids.len() + 1];
+    let mut nodes: BTreeMap<Sym, usize> = BTreeMap::new();
+    let mut mark = |time: Option<u64>, chain: &[usize]| for node in chain { if out[*node].is_none() { out[*node] = time; } };
+    for at in 0..f.order.len() {
+        if !now.visible(at) { continue; }
+        let e = f.entry(at);
+        if !e.at.purpose.is_none() {
+            let node = *nodes.entry(e.at.purpose).or_insert_with(|| tree.find(f.text(e.at.purpose)));
+            mark(e.effective, tree.up(node));
+        }
+        for m in &e.moves {
+            for (cell, _) in ends(m) { if !f.cell(cell).at.purpose.is_none() { mark(e.effective, tree.reach(cell)); } }
+        }
+    }
+    out
+}

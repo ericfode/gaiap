@@ -1,0 +1,15 @@
+{
+ "journal": "week-1.journal.ndjson",
+ "values": {
+  "result/net": "0",
+  "equity/corrections/amount": "-4300",
+  "notes/correction|equity|result/amount": "-4300",
+  "notes/correction|expense|casualties/amount": "4000",
+  "notes/seen-and-not-said|-/amount": "4000",
+  "notes/seen-and-not-said|-/count": "1",
+  "notes/seen-and-not-said|-/leadMs": "86400000",
+  "notes/seen-and-not-said|-/entries/0": "raid",
+  "result/prior/then/net": "0",
+  "result/prior/now/net": "-4300"
+ }
+}

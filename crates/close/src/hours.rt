@@ -1,0 +1,62 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::{NONE, Sym};
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::frame::{Frame, Trail, ends};
+use crate::view::View;
+
+pub const ACTS: [&str; 5] = ["working", "travelling", "waiting", "idle", "offline"];
+
+struct Pilot {
+    acts: [i128; 5],
+    trail: Trail,
+}
+
+fn act(f: &Frame, cell: usize) -> Option<usize> {
+    let class = f.class(cell);
+    if class.element == Element::Time { ACTS.iter().position(|a| *a == class.line) } else { None }
+}
+
+pub fn rows(f: &Frame, now: &View) -> Vec<J> {
+    let pilots = pilots(f, now);
+    let span = (now.period.to - now.period.from) as i128;
+    let mut out = Vec::new();
+    for (name, pilot) in pilots {
+        let recorded: i128 = pilot.acts.iter().sum();
+        let nobody = name == f.text(NONE);
+        let mut row = vec![("pilot", if nobody { J::Null } else { s(name) }), ("span", if nobody { J::Null } else { big(span) })];
+        for (i, act) in ACTS.iter().enumerate() { row.push((*act, big(pilot.acts[i]))); }
+        row.extend([("recorded", big(recorded)), ("notRecorded", if nobody { J::Null } else { big(span - recorded) })]);
+        row.extend(pilot.trail.show(f));
+        out.push(obj(row));
+    }
+    out
+}
+
+pub fn unseen<'a>(f: &Frame<'a>, now: &View) -> BTreeMap<&'a str, i128> {
+    let span = (now.period.to - now.period.from) as i128;
+    pilots(f, now).into_iter().filter(|x| x.0 != f.text(NONE)).map(|x| (x.0, span - x.1.acts.iter().sum::<i128>())).collect()
+}
+
+fn pilots<'a>(f: &Frame<'a>, now: &View) -> BTreeMap<&'a str, Pilot> {
+    let mut pilots: BTreeMap<&str, Pilot> = BTreeMap::new();
+    for p in &f.p.parties { if p.kind == "member" { pilots.insert(p.id.as_str(), Pilot::new()); } }
+    for at in 0..f.order.len() {
+        if !now.during(at) { continue; }
+        for m in &f.entry(at).moves {
+            for (cell, delta) in ends(m) {
+                let i = match act(f, cell) { Some(i) => i, None => continue };
+                let actor: Sym = f.cell(cell).at.actor;
+                let pilot = pilots.entry(f.text(actor)).or_insert_with(Pilot::new);
+                pilot.acts[i] += delta;
+                pilot.trail.add(at, delta, f.refs);
+            }
+        }
+    }
+    pilots
+}
+
+impl Pilot {
+    fn new() -> Pilot { Pilot { acts: [0; 5], trail: Trail::new() } }
+}

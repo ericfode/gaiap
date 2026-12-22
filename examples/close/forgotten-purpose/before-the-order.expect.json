@@ -1,0 +1,10 @@
+{
+ "journal": "before-the-order.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "2000",
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/high": "2000",
+  "verdicts/pays:purpose:shop/firm": true,
+  "doubts/no-purpose": null
+ }
+}

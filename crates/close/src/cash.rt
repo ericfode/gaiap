@@ -1,0 +1,138 @@
+use ledger::chart::{Activity, CHART, Element};
+use ledger::model::NOWHERE;
+use ledger::write::{big, maybe};
+use wire::{J, obj, s};
+use crate::counts::Counts;
+use crate::frame::{Frame, Trail, places};
+use crate::lines::{Past, element, keep, pair};
+use crate::low::{Low, lows};
+use crate::view::View;
+
+pub const ACTIVITIES: [(Activity, &str); 5] = [
+    (Activity::Operating, "operating"), (Activity::Investing, "investing"), (Activity::Financing, "financing"),
+    (Activity::Unidentified, "unidentified"), (Activity::Internal, "brought-in"),
+];
+
+pub fn activity(a: Activity) -> &'static str {
+    for (key, name) in ACTIVITIES { if key == a { return name; } }
+    "brought-in"
+}
+
+pub fn lines(f: &Frame, now: &View, past: Option<&Past>) -> Vec<J> {
+    let mut keys: Vec<(Activity, usize)> = now.by_line.keys().copied().collect();
+    if let Some(p) = past {
+        keys.extend(p.then.by_line.keys().copied());
+        keys.extend(p.now.by_line.keys().copied());
+    }
+    keys.sort();
+    keys.dedup();
+    let mut out = Vec::new();
+    for key in keys {
+        let class = &CHART[key.1];
+        let sum = |view: &View| match view.by_line.get(&key) { Some(flow) => flow.amount.sum, None => 0 };
+        let prior = match past { None => J::Null, Some(p) => pair(sum(&p.then), sum(&p.now)) };
+        let (into, spent) = match now.by_line.get(&key) { Some(flow) => (flow.into, flow.out), None => (0, 0) };
+        if into == 0 && spent == 0 && (past.is_none() || prior.same(&pair(0, 0))) { continue; }
+        let mut row = vec![("activity", s(activity(key.0))), ("line", s(class.line)), ("element", s(element(class.element))),
+            ("amount", big(into - spent)), ("in", big(into)), ("out", big(spent)), ("prior", prior)];
+        match now.by_line.get(&key) {
+            Some(flow) => row.extend(flow.amount.show(f)),
+            None => row.extend(crate::frame::Amount::new().show(f)),
+        }
+        row.push(("detail", J::Arr(detail(f, now, key))));
+        out.push(obj(row));
+    }
+    out
+}
+
+fn detail(f: &Frame, now: &View, key: (Activity, usize)) -> Vec<J> {
+    let mut cells = Vec::new();
+    for (cell, flow) in &now.by_other {
+        let class = f.class(*cell);
+        if class.activity == key.0 && f.head(*cell) == key.1 && (flow.into != 0 || flow.out != 0) { cells.push(*cell); }
+    }
+    let weigh = |c: usize| match now.by_other.get(&c) { Some(flow) => flow.into + flow.out, None => 0 };
+    let (kept, merged) = keep(f, cells, weigh);
+    let mut rows = Vec::new();
+    for cell in kept {
+        if let Some(flow) = now.by_other.get(&cell) {
+            let mut row = vec![("account", maybe(f.j, f.cell(cell).account))];
+            row.extend(places(f, f.cell(cell).at));
+            row.extend([("amount", big(flow.into - flow.out)), ("in", big(flow.into)), ("out", big(flow.out))]);
+            row.extend(flow.amount.trail.show(f));
+            rows.push(obj(row));
+        }
+    }
+    if !merged.is_empty() {
+        let (mut into, mut out) = (0, 0);
+        for cell in &merged {
+            if let Some(flow) = now.by_other.get(cell) {
+                into += flow.into;
+                out += flow.out;
+            }
+        }
+        let mut row = vec![("account", J::Null)];
+        row.extend(places(f, NOWHERE));
+        row.extend([("amount", big(into - out)), ("in", big(into)), ("out", big(out)), ("count", J::Null),
+            ("entries", J::Arr(Vec::new())), ("merged", big(merged.len() as i128))]);
+        rows.push(obj(row));
+    }
+    rows
+}
+
+pub fn funds(f: &Frame, now: &View, trails: &[Trail], counts: &Counts) -> Vec<J> {
+    let mut rows = Vec::new();
+    let cells = own(f);
+    let mut slot = vec![usize::MAX; f.j.cells.len()];
+    for (i, cell) in cells.iter().enumerate() { slot[*cell] = i; }
+    let lowest = lows(f, now, &slot, cells.len());
+    for cell in cells {
+        let part = |map: &std::collections::BTreeMap<usize, i128>| map.get(&cell).copied().unwrap_or(0);
+        let (received, paid, moved) = (part(&now.received), part(&now.paid), part(&now.moved));
+        let (opening, closing) = (now.opening[cell], now.closing(cell));
+        if opening == 0 && closing == 0 && received == 0 && paid == 0 && moved == 0 { continue; }
+        let at = f.cell(cell).at;
+        let mut row = vec![("fund", s(if f.free(cell) { "free" } else { "restricted" })), ("place", maybe(f.j, at.place)),
+            ("lot", maybe(f.j, at.lot)), ("party", maybe(f.j, at.party)), ("opening", big(opening)), ("received", big(received)),
+            ("paid", big(paid)), ("moved", big(moved)), ("closing", big(closing)), ("lowest", lowest[slot[cell]].show())];
+        row.extend(counts.fund(f, cell));
+        row.extend(trails[cell].show(f));
+        rows.push(obj(row));
+    }
+    rows
+}
+
+pub fn lowest(f: &Frame, now: &View) -> Low {
+    let slot: Vec<usize> = (0..f.j.cells.len()).map(|cell| if f.free(cell) { 0 } else { usize::MAX }).collect();
+    lows(f, now, &slot, 1)[0]
+}
+
+pub fn summary(f: &Frame, now: &View, past: Option<&Past>) -> J {
+    let mut row = figures(f, now);
+    row.push(("lowest", lowest(f, now).show()));
+    row.push(("prior", match past {
+        None => J::Null,
+        Some(p) => obj(vec![("then", obj(figures(f, &p.then))), ("now", obj(figures(f, &p.now)))]),
+    }));
+    obj(row)
+}
+
+fn figures(f: &Frame, view: &View) -> Vec<(&'static str, J)> {
+    let sum = |pick: &dyn Fn(usize) -> i128| own(f).into_iter().map(|c| pick(c)).sum::<i128>();
+    let mut row = vec![("opening", big(sum(&|c| view.opening[c])))];
+    for (key, name) in ACTIVITIES {
+        row.push((name, big(sum(&|c| view.through.get(&(c, key)).copied().unwrap_or(0)))));
+    }
+    row.push(("closing", big(sum(&|c| view.closing(c)))));
+    row.push(("free", big(sum(&|c| if f.free(c) { view.closing(c) } else { 0 }))));
+    row.push(("restricted", big(sum(&|c| if f.held(c) { view.closing(c) } else { 0 }))));
+    row
+}
+
+pub fn own(f: &Frame) -> Vec<usize> {
+    let mut cells = Vec::new();
+    for cell in 0..f.j.cells.len() {
+        if f.class(cell).element == Element::Asset && f.cash(cell) { cells.push(cell); }
+    }
+    f.sorted(cells)
+}

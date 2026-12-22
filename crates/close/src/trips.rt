@@ -1,0 +1,218 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::model::{Entry, NONE, Sym};
+use crate::frame::{Frame, earning, ends, good};
+use crate::goods::{SERVICE, stock};
+use crate::lanes::{NEAR, apart};
+use crate::values::{PLANT, share};
+use crate::view::View;
+
+pub struct Trip<'a> {
+    pub item: &'a str,
+    pub plant: bool,
+    pub party: Sym,
+    pub place: Sym,
+    pub purpose: Sym,
+    pub friendly: bool,
+    pub here: bool,
+    pub done: bool,
+    pub early: bool,
+    pub units: i128,
+    pub sold: i128,
+    pub cost: i128,
+    pub paid: i128,
+    pub since: u64,
+    pub entries: [usize; 2],
+    pub cells: Vec<usize>,
+}
+
+struct Sale {
+    time: u64,
+    at: usize,
+    place: Sym,
+    station: Sym,
+    purpose: Sym,
+    units: i128,
+    left: i128,
+    sold: i128,
+    cost: i128,
+}
+
+struct Lane {
+    party: Sym,
+    sales: Vec<Sale>,
+    next: [usize; 2],
+}
+
+type Kind<'a> = (&'a str, bool);
+
+type Sold<'a> = (Kind<'a>, [u32; 3]);
+
+struct Trade<'a> {
+    sold: BTreeMap<Sold<'a>, ([Sym; 3], [i128; 3])>,
+    bought: BTreeMap<(Kind<'a>, u32, u32), (Sym, i128)>,
+    stored: BTreeMap<Kind<'a>, Stored>,
+    gone: BTreeMap<(&'a str, u32), Sold<'a>>,
+}
+
+struct Stored {
+    paid: i128,
+    units: i128,
+    cells: BTreeMap<usize, i128>,
+}
+
+struct Back {
+    time: u64,
+    at: usize,
+    station: Sym,
+    units: i128,
+    paid: i128,
+    named: bool,
+    cells: Vec<usize>,
+}
+
+impl Trip<'_> {
+    pub fn change(&self) -> i128 { (if self.here { self.cost - self.sold } else { 0 }) + if self.done { self.sold - self.paid } else { 0 } }
+
+    pub fn worth(&self) -> i128 { self.cost - if self.done { self.paid } else { self.sold } }
+
+    pub fn stands(&self) -> i128 { if self.done { self.worth() } else { self.cost } }
+
+    pub fn lost(&self) -> i128 { if self.done { (self.paid - self.sold).max(0) } else { 0 } }
+}
+
+pub fn round<'a>(f: &Frame<'a>, now: &View) -> Vec<Trip<'a>> {
+    let traded: Vec<bool> = (0..f.j.cells.len()).map(|cell| matches!(f.class(cell).code, "out:sold" | "in:bought") && !f.cell(cell).at.party.is_none()).collect();
+    let seen = |e: &Entry| e.effective.is_some() && matches!(e.admitted, Some(told) if told <= now.period.known);
+    let anywhere = anywhere(f, &traded, &seen);
+    let road = |(item, plant): Kind<'a>, party: u32, station: Sym| ((item, plant), party, if anywhere.contains(&(item, party)) { NONE } else { station });
+    let mut lanes: BTreeMap<(Kind<'a>, u32, Sym), Lane> = BTreeMap::new();
+    let mut read: BTreeMap<usize, bool> = BTreeMap::new();
+    let mut out = Vec::new();
+    for at in 0..f.order.len() {
+        let e = f.entry(at);
+        if !seen(e) || !e.moves.iter().any(|m| traded[m.from as usize] || traded[m.to as usize]) { continue; }
+        if !f.alone(at) && read.insert(f.chain(at), true).is_some() { continue; }
+        let time = e.effective.unwrap_or(0);
+        let mut trade = Trade { sold: BTreeMap::new(), bought: BTreeMap::new(), stored: BTreeMap::new(), gone: BTreeMap::new() };
+        for link in f.links(at) { if seen(f.entry(link)) { trade.read(f, link); } }
+        for link in f.links(at) { if seen(f.entry(link)) { trade.ships(f, f.entry(link)); } }
+        for ((kind, key), ([party, place, purpose], [units, sold, cost])) in &trade.sold {
+            let station = f.port(&[*place], f.chain(at));
+            let lane = lanes.entry(road(*kind, key[0], station)).or_insert_with(|| Lane { party: *party, sales: Vec::new(), next: [0; 2] });
+            if *units > 0 && time <= now.period.to { lane.sales.push(Sale { time, at, place: *place, station, purpose: *purpose, units: *units, left: *units, sold: *sold, cost: *cost }); }
+            if *units < 0 { lane.meet(f, now, *kind, Back { time, at, station, units: -*units, paid: -*sold, named: true, cells: Vec::new() }, &mut out); }
+        }
+        for ((kind, party, _), (station, units)) in &trade.bought {
+            let Some(stored) = trade.stored.get(kind) else { continue };
+            let cells = f.sorted(stored.cells.iter().filter(|(_, paid)| **paid > 0).map(|(cell, _)| *cell).collect());
+            if let Some(lane) = lanes.get_mut(&road(*kind, *party, *station)) { if *units > 0 { lane.meet(f, now, *kind, Back { time, at, station: *station, units: *units, paid: share(stored.paid, *units, stored.units), named: false, cells }, &mut out); } }
+        }
+    }
+    out
+}
+
+fn anywhere<'a>(f: &Frame<'a>, traded: &[bool], seen: &dyn Fn(&Entry) -> bool) -> BTreeSet<(&'a str, u32)> {
+    let mut out = BTreeSet::new();
+    for at in 0..f.order.len() {
+        let e = f.entry(at);
+        if !seen(e) { continue; }
+        for m in &e.moves {
+            for (cell, other) in [(m.from as usize, m.to as usize), (m.to as usize, m.from as usize)] {
+                let party = f.cell(cell).at.party;
+                let Some((item, false)) = good(f.text(f.cell(cell).unit)).filter(|_| traded[cell]) else { continue };
+                if !NEAR.contains(&f.party(party)) || f.port(&[f.cell(cell).at.place, f.cell(other).at.place], f.chain(at)).is_none() { out.insert((item, f.rank(party))); }
+            }
+        }
+    }
+    out
+}
+
+impl Stored {
+    fn new() -> Stored { Stored { paid: 0, units: 0, cells: BTreeMap::new() } }
+}
+
+impl<'a> Trade<'a> {
+    fn read(&mut self, f: &Frame<'a>, spot: usize) {
+        for m in &f.entry(spot).moves {
+            for (i, (cell, delta)) in ends(m).into_iter().enumerate() {
+                let other = if i == 0 { m.to } else { m.from } as usize;
+                let (code, at, plant) = (f.class(cell).code, f.cell(cell).at, f.class(other).code == SERVICE);
+                let unit = match good(f.text(f.cell(cell).unit)) { Some((item, false)) => item, _ => "" };
+                let item = if unit.is_empty() { f.text(at.item) } else { unit };
+                match code {
+                    "out:sold" | "revenue:goods" | "expense:goods" => {
+                        if at.party.is_none() || code == "out:sold" && unit.is_empty() { continue; }
+                        let own = ((item, plant), [f.rank(at.party), f.rank(at.place), f.rank(at.purpose)]);
+                        if plant { self.gone.insert((item, f.rank(at.lot)), own); }
+                        let sums = self.sold.entry(own).or_insert(([at.party, at.place, at.purpose], [0; 3]));
+                        match code { "out:sold" => sums.1[0] += delta, "revenue:goods" => sums.1[1] -= delta, _ => sums.1[2] += delta }
+                    }
+                    "in:bought" => {
+                        if unit.is_empty() { continue; }
+                        self.stored.entry((item, plant)).or_insert_with(Stored::new).units -= delta;
+                        if at.party.is_none() { continue; }
+                        let station = f.port(&[at.place, f.cell(other).at.place], f.chain(spot));
+                        self.bought.entry(((item, plant), f.rank(at.party), f.rank(station))).or_insert((station, 0)).1 -= delta;
+                    }
+                    _ => {
+                        let own = stock(f, other) && f.cell(other).at.item == at.item;
+                        if !stock(f, cell) || own || f.class(other).code == "expense:goods" { continue; }
+                        self.store((item, false), cell, delta);
+                    }
+                }
+            }
+        }
+    }
+
+    fn ships(&mut self, f: &Frame<'a>, e: &Entry) {
+        for m in &e.moves {
+            for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+                let (plant, inside, settled) = (f.class(cell).line == PLANT, f.class(other).line == PLANT, !earning(f.class(other)));
+                if inside || !plant && f.class(cell).code != "revenue:gain" { continue; }
+                let (item, lot) = (f.text(f.cell(cell).at.item), f.rank(f.cell(cell).at.lot));
+                match self.gone.get(&(item, lot)).and_then(|own| self.sold.get_mut(own)) {
+                    Some((_, [_, price, cost])) => {
+                        if settled { *price -= delta; }
+                        if plant { *cost -= delta; }
+                    }
+                    None => if plant && settled { self.store((item, true), cell, delta); },
+                }
+            }
+        }
+    }
+
+    fn store(&mut self, kind: Kind<'a>, cell: usize, delta: i128) {
+        let stored = self.stored.entry(kind).or_insert_with(Stored::new);
+        stored.paid += delta;
+        *stored.cells.entry(cell).or_insert(0) += delta;
+    }
+}
+
+impl Lane {
+    fn meet<'a>(&mut self, f: &Frame<'a>, now: &View, (item, plant): Kind<'a>, back: Back, out: &mut Vec<Trip<'a>>) {
+        let period = now.period;
+        let near = !back.named && NEAR.contains(&f.party(self.party));
+        let mut done = 0;
+        let next = &mut self.next[back.named as usize];
+        let mut k = *next;
+        while done < back.units && k < self.sales.len() {
+            let sale = &mut self.sales[k];
+            k += 1;
+            if sale.left == 0 || !back.named && back.time - sale.time > f.look() {
+                if *next + 1 == k { *next = k; }
+                continue;
+            }
+            if near && apart(sale.station, back.station) { continue; }
+            let units = sale.left.min(back.units - done);
+            let used = sale.units - sale.left;
+            let part = |whole: i128, from: i128, all: i128| share(whole, from + units, all) - share(whole, from, all);
+            let (sold, cost, paid) = (part(sale.sold, used, sale.units), part(sale.cost, used, sale.units), part(back.paid, done, back.units));
+            sale.left -= units;
+            done += units;
+            let (here, inside) = (sale.time > period.from, back.time <= period.to);
+            if back.named && inside { continue; }
+            out.push(Trip { item, plant, party: self.party, place: sale.place, purpose: sale.purpose, friendly: now.friendly(sale.at), here, done: inside, early: !here && (!inside || back.time <= period.from), units, sold, cost, paid,
+                since: sale.time, entries: [sale.at, back.at], cells: back.cells.clone() });
+        }
+    }
+}

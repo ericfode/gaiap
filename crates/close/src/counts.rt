@@ -1,0 +1,351 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::{Basis, NONE, Sym};
+use ledger::write::{big, clock, maybe};
+use wire::{J, obj, s};
+use crate::blanks::price;
+use crate::board::Scene;
+use crate::frame::{Frame, Stage, ends, good};
+use crate::goods::{JOB, SERVICE, blank};
+use crate::later::recorded;
+use crate::lots::{Lot, gather};
+use crate::values::share;
+use crate::view::View;
+
+pub const COUNTED: &str = "memo:counted";
+pub const UNKNOWN: &str = "memo:unknown";
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kept { Free, Aside, Service, Work, Right }
+
+type Key = (String, u32, u32, Kept);
+
+pub struct Count {
+    pub time: u64,
+    pub seen: i128,
+    pub before: i128,
+    pub after: i128,
+    pub entry: usize,
+}
+
+pub struct Spot {
+    pub unit: String,
+    pub place: Sym,
+    pub lot: Sym,
+    pub kept: Kept,
+    pub cells: Vec<usize>,
+    pub bare: Vec<usize>,
+    pub costs: Vec<usize>,
+    pub cost: i128,
+    pub busy: i128,
+    pub last: Option<Count>,
+    pub late: Option<usize>,
+    pub failed: Option<usize>,
+    pub closing: i128,
+    next: Option<Count>,
+    booked: i128,
+    gained: i128,
+    gone: i128,
+    shown: Option<u64>,
+    end: u64,
+    fresh: u64,
+}
+
+pub struct Look {
+    pub spot: usize,
+    pub at: usize,
+    pub time: u64,
+    pub booked: i128,
+    pub gone: bool,
+}
+
+pub struct Counts {
+    pub spots: Vec<Spot>,
+    pub looks: Vec<Look>,
+    pub of: Vec<usize>,
+    pub strays: BTreeMap<usize, bool>,
+    pub began: Option<u64>,
+    index: BTreeMap<Key, usize>,
+    jobs: BTreeMap<Sym, usize>,
+    lots: BTreeMap<usize, Lot>,
+}
+
+struct Marked {
+    of: Vec<usize>,
+    mark: Vec<usize>,
+    register: Vec<usize>,
+    whole: Vec<Vec<usize>>,
+}
+
+struct Moment {
+    time: u64,
+    books: Vec<i128>,
+    seen: Vec<i128>,
+    booked: BTreeMap<usize, i128>,
+    told: BTreeMap<(usize, bool), usize>,
+    level: Vec<i128>,
+    stood: BTreeMap<usize, bool>,
+    named: BTreeMap<usize, Vec<String>>,
+}
+
+fn unexplained(f: &Frame, cell: usize) -> bool { matches!(f.class(cell).code, "in:found" | "out:missing" | "equity:unidentified") }
+
+fn kept(f: &Frame, cell: usize) -> Option<Key> { if blank(f, cell) { None } else { lies(f, cell) } }
+
+fn lies(f: &Frame, cell: usize) -> Option<Key> {
+    let (c, class) = (f.cell(cell), f.class(cell));
+    let found = if class.element == Element::Held { good(f.text(c.unit)) } else { None };
+    if found.is_none() && !f.cash(cell) || class.code == JOB { return None; }
+    let kept = if f.free(cell) || class.code == "held:free" { Kept::Free } else if class.code == SERVICE { Kept::Service } else { Kept::Aside };
+    Some((match found { Some((name, _)) => format!("item:{name}"), None => f.text(c.unit).to_string() }, f.rank(c.at.place), f.rank(c.at.lot), kept))
+}
+
+fn named(f: &Frame, cell: usize) -> String {
+    let c = f.cell(cell);
+    let unit = f.text(c.unit);
+    if unit != "count" { unit.to_string() } else if c.at.item.is_none() { "cr".to_string() } else { format!("item:{}", f.text(c.at.item)) }
+}
+
+fn marked(f: &Frame, cell: usize, found: &BTreeMap<Key, (Sym, Sym, Vec<usize>)>, whole: bool) -> Option<Key> {
+    let at = f.cell(cell).at;
+    let spot = |kept: Kept| (named(f, cell), f.rank(at.place), f.rank(at.lot), kept);
+    for kept in [Kept::Free, Kept::Service, Kept::Aside] { if found.contains_key(&spot(kept)) { return Some(spot(kept)); } }
+    if whole { None } else { Some(spot(if at.lot.is_none() { Kept::Free } else { Kept::Aside })) }
+}
+
+fn told(f: &Frame, view: &View, at: usize, late: bool, cells: &Marked) -> BTreeMap<(usize, bool), bool> {
+    let mut told = BTreeMap::new();
+    for m in &f.entry(at).moves {
+        for (cell, delta) in ends(m) {
+            let unknown = f.class(cell).code == UNKNOWN;
+            if unknown && delta <= 0 { continue; }
+            let own = Some(cells.mark[cell]).filter(|spot| *spot != usize::MAX);
+            for spot in own.into_iter().chain(cells.whole[cell].iter().copied()) { told.insert((spot, unknown || m.basis == Basis::Asserted), true); }
+        }
+    }
+    let shown = |link: usize| f.shown(link);
+    if told.is_empty() || (if late { f.links(at).into_iter().any(shown) } else { recorded(f, view, at) }) { return told; }
+    told.into_iter().map(|((spot, _), sure)| ((spot, true), sure)).collect()
+}
+
+impl Counts {
+    pub fn gather(f: &Frame, view: &View) -> Counts {
+        let size = f.j.cells.len();
+        let mut found: BTreeMap<Key, (Sym, Sym, Vec<usize>)> = BTreeMap::new();
+        let fresh = |cell: usize| (f.cell(cell).at.place, f.cell(cell).at.lot, Vec::new());
+        for cell in 0..size { if let Some(key) = kept(f, cell) { found.entry(key).or_insert_with(|| fresh(cell)).2.push(cell); } }
+        let lots = gather(f, view);
+        let mut marks = Vec::new();
+        for cell in (0..size).filter(|cell| [COUNTED, UNKNOWN].contains(&f.class(*cell).code)) {
+            let name = f.cell(cell).at.lot;
+            if let Some(key) = marked(f, cell, &found, !name.is_none() && lots.iter().any(|lot| lot.name == name)) { marks.push((cell, key)); }
+        }
+        for (cell, key) in &marks { found.entry(key.clone()).or_insert_with(|| fresh(*cell)); }
+        let mut wholes = BTreeMap::new();
+        for lot in lots {
+            let key = ("count".to_string(), f.rank(lot.place), f.rank(lot.name), if lot.right { Kept::Right } else { Kept::Work });
+            found.insert(key.clone(), (lot.place, lot.name, Vec::new()));
+            wholes.insert(key, lot);
+        }
+        let mut counts = Counts { spots: Vec::new(), looks: Vec::new(), of: Vec::new(), strays: BTreeMap::new(), began: None, index: BTreeMap::new(), jobs: BTreeMap::new(), lots: BTreeMap::new() };
+        let mut cells = Marked { of: vec![usize::MAX; size], mark: vec![usize::MAX; size], register: vec![usize::MAX; size], whole: vec![Vec::new(); size] };
+        for (key, (place, lot, own)) in found {
+            for cell in &own { cells.of[*cell] = counts.spots.len(); }
+            counts.index.insert(key.clone(), counts.spots.len());
+            counts.spots.push(Spot { unit: key.0, place, lot, kept: key.3, cells: own.clone(), bare: Vec::new(), costs: Vec::new(), cost: 0, busy: 0, last: None, late: None, failed: None, next: None, booked: 0, gained: 0, gone: 0, shown: None,
+                closing: own.iter().map(|cell| view.closing(*cell)).sum(), end: view.period.to, fresh: f.p.limits.fresh });
+        }
+        for (cell, key) in marks {
+            cells.mark[cell] = counts.index.get(&key).copied().unwrap_or(usize::MAX);
+            if f.class(cell).code == COUNTED && f.text(f.cell(cell).unit) != "count" { cells.register[cell] = cells.mark[cell]; }
+        }
+        for (key, lot) in wholes {
+            let Some(at) = counts.index.get(&key).copied() else { continue };
+            counts.hold(f, view, at, lot, &mut cells);
+        }
+        for cell in 0..size {
+            let c = f.cell(cell);
+            if blank(f, cell) { if let Some(at) = lies(f, cell).and_then(|key| counts.index.get(&key)) { counts.spots[*at].bare.push(cell); } }
+            if f.class(cell).element != Element::Asset || f.class(cell).line != "plant" { continue; }
+            let key = (format!("item:{}", f.text(c.at.item)), f.rank(c.at.place), f.rank(c.at.lot), Kept::Service);
+            if let Some(at) = counts.index.get(&key) { counts.spots[*at].cost += view.closing(cell); counts.spots[*at].costs.push(cell); }
+        }
+        counts.follow(f, view, &cells);
+        counts.of = cells.of;
+        counts
+    }
+
+    fn hold(&mut self, f: &Frame, view: &View, at: usize, lot: Lot, cells: &mut Marked) {
+        let level: Vec<i128> = (0..f.j.cells.len()).map(|cell| view.closing(cell)).collect();
+        let spot = &mut self.spots[at];
+        (spot.closing, spot.bare, spot.costs, spot.cells) = (lot.stands(&level) as i128, lot.bare.clone(), lot.costs.clone(), lot.inside.clone());
+        (spot.cost, spot.busy) = (lot.costs.iter().map(|cell| level[*cell]).sum(), lot.inside.iter().map(|cell| level[*cell]).sum());
+        if !lot.name.is_none() {
+            for cell in 0..level.len() { if [COUNTED, UNKNOWN].contains(&f.class(cell).code) && f.cell(cell).at.lot == lot.name { cells.whole[cell].push(at); } }
+        }
+        if !lot.right { self.jobs.insert(lot.name, at); }
+        self.lots.insert(at, lot);
+    }
+
+    fn spot(&self, f: &Frame, cell: usize) -> Option<&Spot> {
+        let at = if f.class(cell).code == JOB { self.jobs.get(&f.cell(cell).at.lot) } else { kept(f, cell).and_then(|key| self.index.get(&key)) };
+        at.map(|at| &self.spots[*at])
+    }
+
+    pub fn since(&self, f: &Frame, cell: usize, time: u64) -> bool { self.spot(f, cell).and_then(|spot| spot.last.as_ref()).is_some_and(|count| count.time >= time) }
+
+    pub fn missed(&self, f: &Frame, cell: usize, at: usize) -> bool {
+        let e = f.entry(at);
+        let (Some(began), Some(time), Some(seen)) = (self.began, e.effective, e.observed.or(e.effective)) else { return false };
+        let shown = self.spot(f, cell).and_then(|spot| spot.shown);
+        seen - began > f.p.limits.fresh && shown.is_none_or(|count| count < time)
+    }
+
+    fn follow(&mut self, f: &Frame, view: &View, cells: &Marked) {
+        let size = self.spots.len();
+        let mut now = Moment { time: 0, books: vec![0; size], seen: vec![0; size], booked: BTreeMap::new(), told: BTreeMap::new(), level: vec![0; f.j.cells.len()], stood: BTreeMap::new(), named: BTreeMap::new() };
+        for at in 0..f.order.len() {
+            let e = f.entry(at);
+            let Some(time) = e.effective else { continue };
+            let (late, beyond) = (view.stages[at] == Stage::Hidden && time <= view.period.to, time > view.period.to);
+            if !view.visible(at) && !late && !(beyond && matches!(e.admitted, Some(told) if told <= view.period.known)) { continue; }
+            if time != now.time { self.settle(f, &mut now, time); }
+            if view.visible(at) && self.began.is_none() { self.began = Some(time); }
+            let told = told(f, view, at, late, cells);
+            for ((spot, failed), _) in &told {
+                if !late { now.told.insert((*spot, *failed), at); } else if !failed { self.spots[*spot].late = Some(at); }
+            }
+            if late { continue; }
+            for (spot, failed) in told.keys() { if let (false, Some(lot)) = (*failed, self.lots.get(spot)) { let stood = lot.stands(&now.level); now.stood.entry(*spot).or_insert(stood); } }
+            for m in &e.moves {
+                let ends = ends(m);
+                for (i, (cell, delta)) in ends.iter().enumerate() {
+                    now.level[*cell] += *delta;
+                    for spot in &cells.whole[*cell] { now.named.entry(*spot).or_insert_with(Vec::new).push(named(f, *cell)); }
+                    if cells.register[*cell] != usize::MAX { now.seen[cells.register[*cell]] += *delta; }
+                    if cells.of[*cell] == usize::MAX { continue; }
+                    let spot = cells.of[*cell];
+                    now.books[spot] += *delta;
+                    let row = &mut self.spots[spot];
+                    if !beyond { row.gained += (*delta).max(0); } else if row.next.is_none() { row.gone -= (*delta).min(0); }
+                    if told.contains_key(&(spot, false)) || unexplained(f, ends[1 - i].0) { *now.booked.entry(spot).or_insert(0) += *delta; }
+                }
+            }
+        }
+        self.settle(f, &mut now, 0);
+        for spot in self.spots.iter_mut() { spot.choose(); }
+    }
+
+    fn settle(&mut self, f: &Frame, now: &mut Moment, next: u64) {
+        let mut ended = Vec::new();
+        for ((spot, failed), at) in &now.told {
+            let whole = self.lots.get(spot).map(|lot| (lot.seen(f, &now.level, now.named.get(spot).map(|units| units.as_slice()).unwrap_or(&[])), lot.stands(&now.level)));
+            let inside = self.jobs.get(&self.spots[*spot].lot).and_then(|job| self.lots.get(job)).filter(|_| whole.is_none()).map(|lot| lot.within(f, &now.level, &self.spots[*spot].unit)).unwrap_or(0);
+            let row = &mut self.spots[*spot];
+            let beyond = now.time > row.end;
+            if *failed {
+                if !beyond { row.failed = Some(*at); }
+                continue;
+            }
+            let (seen, after, booked) = match whole {
+                None => ((now.seen[*spot] - inside).max(0), now.books[*spot], now.booked.get(spot).copied().unwrap_or(0)),
+                Some((None, _)) => continue,
+                Some((Some(seen), stands)) => (seen as i128, stands as i128, stands as i128 - now.stood.get(spot).copied().unwrap_or(stands) as i128),
+            };
+            if whole.is_some() { ended.push((*spot, booked)); }
+            let count = Count { time: now.time, seen, before: after - booked - row.booked, after, entry: *at };
+            if self.began.is_some_and(|began| now.time - began <= row.fresh) && seen >= count.before { row.shown = Some(now.time); }
+            if !beyond {
+                self.looks.push(Look { spot: *spot, at: *at, time: now.time, booked, gone: whole.is_some() && seen == 0 });
+                row.last = Some(count);
+                row.gained = 0;
+                continue;
+            }
+            if seen != after - booked { self.strays.insert(*at, true); }
+            if row.next.is_none() { row.next = Some(count); }
+        }
+        now.booked.extend(ended);
+        for (spot, delta) in &now.booked { if now.time > self.spots[*spot].end { self.spots[*spot].booked += *delta; } }
+        now.booked.clear();
+        now.told.clear();
+        now.stood.clear();
+        now.named.clear();
+        now.time = next;
+    }
+
+    fn at(&self, f: &Frame, unit: &str, place: Sym, lot: Sym, kept: Kept) -> Option<&Spot> {
+        self.index.get(&(unit.to_string(), f.rank(place), f.rank(lot), kept)).map(|at| &self.spots[*at])
+    }
+
+    pub fn brief(&self, f: &Frame, name: &str, place: Sym) -> Vec<(&'static str, J)> { brief(self.at(f, &format!("item:{name}"), place, NONE, Kept::Free)) }
+
+    pub fn fund(&self, f: &Frame, cell: usize) -> Vec<(&'static str, J)> {
+        let at = f.cell(cell).at;
+        brief(self.at(f, "cr", at.place, at.lot, if f.free(cell) { Kept::Free } else { Kept::Aside }))
+    }
+
+    pub fn show(&self, scene: &Scene) -> Vec<J> {
+        let f = scene.f;
+        let mut rows = Vec::new();
+        for spot in &self.spots {
+            if !spot.told() { continue; }
+            let entry = match (&spot.last, spot.late, spot.failed) { (Some(c), _, _) => Some(c.entry), (None, Some(at), _) => Some(at), (None, None, at) => at };
+            let last = spot.last.as_ref();
+            let number = |v: Option<i128>| match v { Some(v) => big(v), None => J::Null };
+            let mut row = vec![("unit", s(&spot.unit)), ("place", maybe(f.j, spot.place)), ("lot", maybe(f.j, spot.lot)),
+                ("kept", s(match spot.kept { Kept::Free => "free", Kept::Aside => "set-aside", Kept::Service => "in-service", Kept::Work => "in-work", Kept::Right => "right" })), ("books", big(spot.closing)), ("cost", big(spot.stake(scene)))];
+            row.extend(brief(Some(spot)));
+            row.extend([("ageMs", number(last.map(|c| c.time.abs_diff(spot.end) as i128))), ("unbooked", number(last.map(|c| c.seen - c.after))),
+                ("since", number(last.map(|c| spot.closing - c.after))), ("state", s(spot.state())),
+                ("entries", J::Arr(entry.iter().map(|at| s(f.text(f.entry(*at).id))).collect()))]);
+            rows.push(obj(row));
+        }
+        rows
+    }
+}
+
+impl Spot {
+    pub fn told(&self) -> bool {
+        let differs = self.last.as_ref().is_some_and(|count| count.seen != count.after || count.seen != count.before);
+        if self.whole() { return self.cost != 0 || self.busy != 0 || differs; }
+        self.last.is_some() || self.late.is_some() || self.failed.is_some() || self.closing != 0
+    }
+
+    pub fn money(&self) -> bool { self.unit == "cr" }
+
+    pub fn serves(&self) -> bool { self.kept == Kept::Service }
+
+    pub fn stake(&self, scene: &Scene) -> i128 { if self.money() { self.closing } else if self.whole() { self.cost } else { price(scene, self, self.closing) } }
+
+    pub fn worth(&self, units: i128) -> i128 { share(self.cost, units, self.closing) }
+
+    pub fn aside(&self) -> bool { self.kept == Kept::Aside }
+
+    pub fn whole(&self) -> bool { matches!(self.kept, Kept::Work | Kept::Right) }
+
+    pub fn gap(&self) -> Option<i128> { match &self.last { Some(c) if c.seen != c.after => Some(c.seen - c.after), _ => None } }
+
+    pub fn state(&self) -> &'static str {
+        let late = |other: &'static str| if self.late.is_some() { "late" } else { other };
+        match &self.last {
+            None => late("missing"),
+            Some(c) => if c.seen != c.after { "open" } else if c.time.abs_diff(self.end) > self.fresh { late("stale") } else if c.seen != c.before { "differs" } else { "agrees" },
+        }
+    }
+
+    fn choose(&mut self) {
+        let Some(next) = self.next.take() else { return };
+        if self.last.as_ref().is_some_and(|last| self.end - last.time <= next.time - self.end) { return; }
+        self.last = Some(next);
+        self.gained = self.gone;
+    }
+
+    pub fn best(&self) -> i128 { self.last.as_ref().map(|c| c.seen).unwrap_or(0) + self.gained }
+}
+
+fn brief(spot: Option<&Spot>) -> Vec<(&'static str, J)> {
+    match spot.and_then(|x| x.last.as_ref()) {
+        None => vec![("counted", J::Null), ("countedMs", J::Null), ("difference", J::Null)],
+        Some(c) => vec![("counted", big(c.seen)), ("countedMs", clock(Some(c.time))), ("difference", big(c.seen - c.before))],
+    }
+}

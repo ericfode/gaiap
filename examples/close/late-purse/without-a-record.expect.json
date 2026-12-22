@@ -1,0 +1,18 @@
+{
+ "journal": "without-a-record.journal.ndjson",
+ "values": {
+  "verdicts/solvent/low": "-20000",
+  "verdicts/solvent/value": "30000",
+  "verdicts/solvent/high": "30000",
+  "verdicts/pays-debts/low": "-20000",
+  "doubts/late-opening|purse/amount": "50000",
+  "doubts/late-opening|purse/shifts/solvent/low": "-50000",
+  "doubts/late-opening|purse/shifts/earned/high": "50000",
+  "verdicts/earned/value": "0",
+  "verdicts/earned/low": "0",
+  "verdicts/earned/high": "50000",
+  "doubts/late-opening|purse/lines/0/line": "cash",
+  "doubts/late-opening|purse/lines/0/amount": "50000",
+  "doubts/no-evidence": null
+ }
+}

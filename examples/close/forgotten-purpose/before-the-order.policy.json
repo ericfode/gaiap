@@ -1,0 +1,83 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "604800000",
+  "toMs": "1209600000",
+  "knownByMs": "1209600000"
+ },
+ "prior": null,
+ "pools": "place",
+ "materiality": "10000",
+ "purposes": [
+  {
+   "id": "shop",
+   "parent": null,
+   "title": "shop",
+   "level": "order",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  }
+ ],
+ "places": [
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "refinery"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  },
+  {
+   "id": "pilot-1",
+   "parent": null,
+   "kind": "pilot"
+  },
+  {
+   "id": "ship-1",
+   "parent": "pilot-1",
+   "kind": "ship"
+  },
+  {
+   "id": "pilot-2",
+   "parent": null,
+   "kind": "pilot"
+  },
+  {
+   "id": "ship-2",
+   "parent": "pilot-2",
+   "kind": "ship"
+  }
+ ],
+ "parties": [
+  {
+   "id": "guests",
+   "kind": "autonomous"
+  },
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  }
+ ],
+ "uses": [],
+ "quotes": [],
+ "baseline": null,
+ "public": null
+}

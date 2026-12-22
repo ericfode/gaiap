@@ -1,0 +1,23 @@
+{
+ "journal": "issued.journal.ndjson",
+ "values": {
+  "status": "restated",
+  "position/cash/closing": "13000",
+  "position/cash/basis/observed": "13000",
+  "position/cash/basis/unexplained": "0",
+  "result/net": "3000",
+  "result/prior/then/net": "0",
+  "result/prior/now/net": "3000",
+  "position/unidentified/closing": "0",
+  "performance/services/prior/then": "0",
+  "performance/services/prior/now": "3000",
+  "cash/operating|services/amount": "3000",
+  "liquidity/unidentified": "0",
+  "liquidity/closing": "13000",
+  "notes/correction|revenue|services|-/amount": "3000",
+  "notes/correction|equity|unidentified|-/amount": "-3000",
+  "notes/correction|equity|result|-/amount": "3000",
+  "equity/corrections/amount": null,
+  "equity/change-of-rules/amount": null
+ }
+}

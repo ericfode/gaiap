@@ -1,0 +1,14 @@
+{
+ "journal": "stranger.journal.ndjson",
+ "values": {
+  "result/net": "0",
+  "result/friends/deals": "0",
+  "result/friends/stays": "0",
+  "result/withoutFriends": "0",
+  "verdicts/without-friends/value": "0",
+  "verdicts/without-friends/answer": "even",
+  "friends/unknown|-|sales|plate/stays": "7000",
+  "doubts/unknown-party|-|-|-|stray/shifts/without-friends/low": "-7000",
+  "verdicts/without-friends/low": "-7000"
+ }
+}

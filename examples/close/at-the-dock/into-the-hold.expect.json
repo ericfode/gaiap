@@ -1,0 +1,10 @@
+{
+ "journal": "into-the-hold.journal.ndjson",
+ "values": {
+  "performance/sales/amount": "0",
+  "verdicts/pays:purpose:shop/low": "-1000",
+  "verdicts/pays:purpose:shop/value": "-1000",
+  "verdicts/pays:purpose:shop/high": "-1000",
+  "verdicts/pays:purpose:shop/firm": true
+ }
+}

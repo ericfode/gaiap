@@ -1,0 +1,14 @@
+{
+ "journal": "not-seen.journal.ndjson",
+ "values": {
+  "status": "provisional",
+  "counts/count|foundry|job:plates-7|in-work/state": "missing",
+  "counts/count|foundry|job:plates-7|in-work/books": "1",
+  "doubts/uncounted|foundry|-|plates|-|job:plates-7/amount": "1",
+  "open/tied-up|work-in-progress|job:plates-7|-/idleMs": "431999999",
+  "verdicts/earned/value": "0",
+  "verdicts/earned/low": "-1450",
+  "verdicts/solvent/value": "8000",
+  "verdicts/solvent/low": "4500"
+ }
+}

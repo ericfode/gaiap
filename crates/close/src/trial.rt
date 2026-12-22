@@ -1,0 +1,47 @@
+use std::collections::BTreeMap;
+use ledger::write::{big, maybe};
+use wire::{J, obj, s};
+use crate::frame::{Frame, Trail, ends};
+use crate::lines::element;
+use crate::view::View;
+
+struct Control {
+    cell: usize,
+    opening: i128,
+    debits: i128,
+    credits: i128,
+    trail: Trail,
+}
+
+pub fn rows(f: &Frame, now: &View) -> Vec<J> {
+    let mut index: BTreeMap<(usize, u32, u32), usize> = BTreeMap::new();
+    let mut controls: Vec<Control> = Vec::new();
+    let mut of = Vec::new();
+    for cell in 0..f.j.cells.len() {
+        let c = f.cell(cell);
+        let at = *index.entry((f.j.classes[cell], f.rank(c.account), f.rank(c.unit))).or_insert(controls.len());
+        if at == controls.len() { controls.push(Control { cell, opening: 0, debits: 0, credits: 0, trail: Trail::new() }); }
+        controls[at].opening += now.opening[cell];
+        controls[at].debits += now.debits[cell];
+        controls[at].credits += now.credits[cell];
+        of.push(at);
+    }
+    for at in 0..f.order.len() {
+        if !now.during(at) { continue; }
+        for m in &f.entry(at).moves {
+            for (cell, delta) in ends(m) { controls[of[cell]].trail.add(at, delta.abs(), f.refs); }
+        }
+    }
+    let mut out = Vec::new();
+    for (_, at) in index {
+        let c = &controls[at];
+        if c.opening == 0 && c.debits == 0 && c.credits == 0 { continue; }
+        let class = f.class(c.cell);
+        let mut row = vec![("account", maybe(f.j, f.cell(c.cell).account)), ("unit", maybe(f.j, f.cell(c.cell).unit)),
+            ("element", s(element(class.element))), ("line", s(class.line)), ("opening", big(c.opening)), ("debits", big(c.debits)),
+            ("credits", big(c.credits)), ("closing", big(c.opening + c.debits - c.credits))];
+        row.extend(c.trail.show(f));
+        out.push(obj(row));
+    }
+    out
+}

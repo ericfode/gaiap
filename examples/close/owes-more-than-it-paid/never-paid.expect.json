@@ -1,0 +1,27 @@
+{
+ "journal": "never-paid.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-8000",
+  "verdicts/pays:purpose:shop/value": "42000",
+  "verdicts/pays:purpose:shop/high": "42000",
+  "verdicts/pays:purpose:shop/answer": "yes",
+  "verdicts/pays:purpose:shop/firm": false,
+  "verdicts/earned/low": "-8000",
+  "verdicts/earned/value": "42000",
+  "verdicts/earned/high": "42000",
+  "verdicts/without-friends/low": "-8000",
+  "verdicts/without-friends/value": "42000",
+  "verdicts/without-friends/high": "42000",
+  "verdicts/solvent/low": "100000",
+  "verdicts/solvent/value": "150000",
+  "verdicts/solvent/high": "150000",
+  "verdicts/pays-debts/low": "100000",
+  "verdicts/pays-debts/value": "100000",
+  "verdicts/pays-debts/high": "100000",
+  "trust/vega/owesForSales": "50000",
+  "trust/vega/paidForSales": "0",
+  "trust/vega/rest": "50000",
+  "doubts/outsider-owes|-|-|-|vega/amount": "50000",
+  "status": "provisional"
+ }
+}

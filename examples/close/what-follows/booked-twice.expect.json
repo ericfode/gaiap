@@ -1,0 +1,9 @@
+{
+ "journal": "booked-twice.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-500",
+  "verdicts/pays:purpose:shop/value": "1000",
+  "verdicts/pays:purpose:shop/high": "1000",
+  "verdicts/pays:purpose:shop/firm": false
+ }
+}

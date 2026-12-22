@@ -1,0 +1,8 @@
+{
+ "journal": "given-nobody-noted-when.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-6000",
+  "verdicts/pays:purpose:shop/value": "0",
+  "verdicts/pays:purpose:shop/high": "0"
+ }
+}

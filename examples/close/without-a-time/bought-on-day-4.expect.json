@@ -1,0 +1,9 @@
+{
+ "journal": "bought-on-day-4.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "4500",
+  "verdicts/pays:purpose:shop/value": "4500",
+  "verdicts/pays:purpose:shop/high": "4500",
+  "verdicts/pays:purpose:shop/firm": true
+ }
+}

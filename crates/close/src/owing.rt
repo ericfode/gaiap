@@ -1,0 +1,211 @@
+use std::collections::BTreeMap;
+use ledger::chart::{CHART, Element};
+use wire::{J, R};
+use crate::audit::{Check, maybe, num, rows, sum, word};
+use crate::lines::line;
+use crate::ties::{folded, kinds, lost, ups, yes};
+
+pub const CLAIMS: [&str; 3] = ["receivables", "advances", "loans"];
+
+type Sums<'a> = BTreeMap<(&'a str, &'a str), i128>;
+
+struct Books<'a> {
+    full: bool,
+    owed: Sums<'a>,
+    outside: BTreeMap<&'a str, i128>,
+    away: BTreeMap<&'a str, bool>,
+    wrong: BTreeMap<&'a str, bool>,
+}
+
+struct Steady<'a> {
+    told: BTreeMap<&'a str, bool>,
+    joint: Option<bool>,
+}
+
+struct Reach<'a> {
+    rest: i128,
+    late: i128,
+    lows: BTreeMap<String, i128>,
+    lines: BTreeMap<&'a str, i128>,
+}
+
+pub fn run<'a>(doc: &'a J) -> R<Check> {
+    let mut check = Check::new("trust-faces-the-books");
+    let kinds = kinds(doc)?;
+    let mut books = books(doc, &kinds)?;
+    let mut friends: BTreeMap<&'a str, (Reach<'a>, Reach<'a>)> = BTreeMap::new();
+    let mut strangers = (Reach::new(), Reach::new());
+    let mut brought = 0;
+    let steady = steady(doc)?;
+    let trees = [("purposes", "purpose", ups(doc, "purposes")?), ("places", "place", ups(doc, "places")?)];
+    for row in rows(doc, "trust")? {
+        let (party, kind) = (word(row, "party")?, word(row, "kind")?);
+        check.same(&format!("{party}:kind"), yes(kinds.get(party).copied().unwrap_or("unknown") == kind), 1);
+        holds(&mut check, row, &mut books)?;
+        let (owes, paid) = (owes(row, &steady, &trees)?, paid(row)?);
+        if !matches!(kind, "related" | "unknown") {
+            let (owing, spent) = (maybe(row, "owesForSales")?.unwrap_or(0), maybe(row, "paidForSales")?.unwrap_or(0));
+            let risky = kind == "independent" && owing > spent;
+            check.same(&format!("{party}:owes-more-than-it-paid"), owes.rest, if risky { owing } else { 0 });
+            check.same(&format!("{party}:only-paid-in"), num(row, "paidAbove")? + if risky { 0 } else { rows(row, "owes")?.len() as i128 + rows(row, "unpaid")?.len() as i128 }, 0);
+        }
+        if kind != "unknown" { friends.insert(party, (owes, paid)); } else {
+            brought += num(row, "paidIn")? - num(row, "paidInMoney")?;
+            strangers.0.add(owes);
+            strangers.1.add(paid);
+        }
+    }
+    if books.full { for ((party, line), amount) in &books.owed { check.same(&format!("{party}:{line}"), 0, *amount); } }
+    let mut dear = 0;
+    for row in rows(doc, "dear")? { if word(row, "kind")? == "unknown" { dear += num(row, "open")?; } }
+    *strangers.1.lows.entry("solvent".to_string()).or_insert(0) += dear;
+    let loose = strangers.0.rest + brought > 0 && dear > 0 || strangers.0.rest > 0 && books.wrong.keys().any(|party| kinds.get(party).copied().unwrap_or("unknown") == "unknown");
+    doubts(doc, &mut check, &books, friends, strangers, loose)?;
+    Ok(check)
+}
+
+fn books<'a>(doc: &'a J, kinds: &BTreeMap<&'a str, &'a str>) -> R<Books<'a>> {
+    let mut out = Books { full: true, owed: Sums::new(), outside: BTreeMap::new(), away: BTreeMap::new(), wrong: BTreeMap::new() };
+    let mut less = Sums::new();
+    for row in rows(doc, "open")? { if word(row, "kind")? == "allowance" && !row.at("wrongSide")?.flag()? { *less.entry((word(row, "lot")?, word(row, "party")?)).or_insert(0) += num(row, "amount")?; } }
+    for row in rows(doc, "open")? {
+        let (kind, line, party, wrong) = (word(row, "kind")?, word(row, "line")?, word(row, "party")?, row.at("wrongSide")?.flag()?);
+        let (claim, money, goods) = (CLAIMS.contains(&line), line == "restricted", word(row, "account")?.starts_with("held:away"));
+        out.full = out.full && !(folded(row) && (kind == "allowance" || kind == "tied-up" || claim));
+        if claim && !wrong && kinds.get(party).copied() == Some("independent") { *out.outside.entry(party).or_insert(0) += num(row, "amount")?; }
+        if folded(row) || !claim && party.is_empty() || !matches!(kinds.get(party).copied().unwrap_or("unknown"), "related" | "unknown") { continue; }
+        if goods && !wrong && word(row, "unit")?.starts_with("item:") { out.away.insert(party, true); }
+        if !claim && !money || kind == "allowance" { continue; }
+        if wrong {
+            out.wrong.insert(party, true);
+            continue;
+        }
+        let mut left = num(row, "amount")?;
+        if let (Some(known), true) = (less.get_mut(&(word(row, "lot")?, party)), claim) {
+            let used = (*known).min(left);
+            *known -= used;
+            left -= used;
+        }
+        *out.owed.entry((party, line)).or_insert(0) += left;
+    }
+    Ok(out)
+}
+
+fn steady(doc: &J) -> R<Steady<'_>> {
+    let joint = doc.at("result")?.at("together")?;
+    let mut out = Steady { told: BTreeMap::new(), joint: if joint.is_null() { None } else { Some(joint.at("repeats")?.flag()?) } };
+    for row in rows(doc, "performance")? { out.told.insert(word(row, "line")?, row.at("repeats")?.flag()?); }
+    Ok(out)
+}
+
+fn holds<'a>(check: &mut Check, row: &'a J, books: &mut Books<'a>) -> R<()> {
+    let party = word(row, "party")?;
+    let (mut rest, mut billed) = (0, 0);
+    for part in rows(row, "owes")? {
+        let (line, amount, came) = (word(part, "line")?, num(part, "amount")?, num(part, "came")?);
+        check.same(&format!("{party}:{line}:came"), yes(0 <= came && came <= amount && amount > 0), 1);
+        rest += amount - came;
+        if line == "stock" {
+            check.same(&format!("{party}:goods"), yes(books.away.contains_key(party) || !books.full), 1);
+            continue;
+        }
+        billed += amount - came;
+        if !books.full { continue; }
+        if word(row, "kind")? == "independent" { check.same(&format!("{party}:{line}"), yes(amount <= books.outside.get(party).copied().unwrap_or(0)), 1); } else { check.same(&format!("{party}:{line}"), amount, books.owed.remove(&(party, line)).unwrap_or(0)); }
+    }
+    check.same(&format!("{party}:rest"), num(row, "rest")?, rest);
+    let unpaid = rows(row, "unpaid")?;
+    for part in unpaid { check.same(&format!("{party}:{}:fair", word(part, "line")?), yes(0 <= num(part, "fair")? && num(part, "fair")? <= num(part, "amount")? && num(part, "amount")? > 0), 1); }
+    for part in unpaid {
+        let own = ["place", "purpose"].iter().zip(["claimPlace", "claimPurpose"]).all(|(key, claim)| part.at(key).is_ok_and(|own| part.at(claim).is_ok_and(|claim| own.same(claim))));
+        check.same(&format!("{party}:{}:claim", word(part, "line")?), yes(own || word(part, "line")? == "disposal-gains" && (num(part, "fair")? == 0 || word(row, "kind")? == "independent")), 1);
+    }
+    check.same(&format!("{party}:unpaid"), yes(sum(unpaid, "amount")? <= billed), 1);
+    let (all, money, above, soon) = (num(row, "paidIn")?, num(row, "paidInMoney")?, num(row, "paidAbove")?, num(row, "paidAboveMoney")?);
+    check.same(&format!("{party}:paid"), yes(0 <= money && money <= all && 0 <= soon && soon <= above), 1);
+    Ok(())
+}
+
+fn owes<'a>(row: &'a J, steady: &Steady, trees: &[(&str, &str, BTreeMap<&'a str, &'a str>)]) -> R<Reach<'a>> {
+    let mut out = Reach::new();
+    out.rest = num(row, "rest")?;
+    out.lows.insert("solvent".to_string(), out.rest);
+    for part in rows(row, "owes")? { *out.lines.entry(word(part, "line")?).or_insert(0) += num(part, "amount")? - num(part, "came")?; }
+    for part in rows(row, "unpaid")? {
+        let (line, amount, fair) = (word(part, "line")?, num(part, "amount")?, num(part, "fair")?);
+        *out.lines.entry(line).or_insert(0) += if word(row, "kind")? == "unknown" { fair } else { amount };
+        *out.lows.entry("earned".to_string()).or_insert(0) += amount;
+        if steady.repeats(line) { *out.lows.entry("repeats".to_string()).or_insert(0) += amount; }
+        if word(row, "kind")? == "independent" { *out.lows.entry("without-friends".to_string()).or_insert(0) += amount; }
+        for (_, key, ups) in trees { for (up, amount) in lost(part, key, ups)? { *out.lows.entry(format!("pays:{key}:{up}")).or_insert(0) += amount; } }
+    }
+    Ok(out)
+}
+
+fn paid<'a>(row: &'a J) -> R<Reach<'a>> {
+    let mut out = Reach::new();
+    let (all, above) = (num(row, "paidIn")?, num(row, "paidAbove")?);
+    out.late = all + above;
+    out.lows.insert("solvent".to_string(), all + above);
+    out.lows.insert("pays-debts".to_string(), num(row, "paidInMoney")? + num(row, "paidAboveMoney")?);
+    out.lines.insert("contributed", all);
+    out.lines.insert("borrowings", all + above);
+    Ok(out)
+}
+
+fn doubts<'a>(doc: &'a J, check: &mut Check, books: &Books<'a>, mut friends: BTreeMap<&'a str, (Reach<'a>, Reach<'a>)>, strangers: (Reach<'a>, Reach<'a>), loose: bool) -> R<()> {
+    let mut asked: BTreeMap<&str, bool> = BTreeMap::new();
+    for row in rows(doc, "verdicts")? { asked.insert(word(row, "id")?, true); }
+    for row in rows(doc, "purposes")? { if word(row, "span")? == "start" { asked.retain(|id, _| id.strip_prefix("pays:purpose:") != word(row, "id").ok()); } }
+    let kinds = kinds(doc)?;
+    let mut unknown: BTreeMap<&str, i128> = BTreeMap::new();
+    for row in rows(doc, "doubts")? {
+        let (kind, party) = (word(row, "kind")?, word(row, "party")?);
+        if kind == "unknown-party" { for shift in rows(row, "shifts")? { *unknown.entry(word(shift, "verdict")?).or_insert(0) -= maybe(shift, "low")?.unwrap_or(0); } }
+        if !matches!(kind, "friend-owes" | "outsider-owes" | "friend-paid" | "paid-in-lately") { continue; }
+        check.same(&format!("{party}:{kind}:kind"), yes(matches!(kind, "paid-in-lately" | "outsider-owes") != (kinds.get(party).copied() == Some("related"))), 1);
+        let Some((owes, paid)) = friends.get_mut(party) else {
+            check.same(&format!("{party}:{kind}:listed"), 0, 1);
+            continue;
+        };
+        let (reach, amount) = if matches!(kind, "friend-owes" | "outsider-owes") { let rest = owes.rest; (owes, rest) } else { let late = paid.late; (paid, late) };
+        check.same(&format!("{party}:{kind}"), num(row, "amount")?, amount);
+        for line in rows(row, "lines")? { check.same(&format!("{party}:{kind}:{}", word(line, "line")?), maybe(line, "amount")?.unwrap_or(-1), reach.lines.remove(word(line, "line")?).unwrap_or(0)); }
+        for (line, rest) in &reach.lines { check.same(&format!("{party}:{kind}:{line}"), 0, *rest); }
+        for shift in rows(row, "shifts")? {
+            let id = word(shift, "verdict")?;
+            if !asked.contains_key(id) { continue; }
+            let (found, wanted) = (-maybe(shift, "low")?.unwrap_or(0), reach.lows.remove(id).unwrap_or(0));
+            check.same(&format!("{party}:{kind}:{id}"), yes(found == wanted || found < wanted && (id == "without-friends" || books.wrong.contains_key(party))), 1);
+            check.same(&format!("{party}:{kind}:{id}:high"), maybe(shift, "high")?.unwrap_or(-1), 0);
+        }
+        for (id, rest) in &reach.lows { if asked.contains_key(id.as_str()) && id != "without-friends" && !books.wrong.contains_key(party) { check.same(&format!("{party}:{kind}:{id}"), 0, *rest); } }
+        reach.rest = 0;
+        reach.late = 0;
+    }
+    for (party, (owes, paid)) in friends { check.same(&format!("{party}:doubted"), if books.wrong.contains_key(party) { 0 } else { owes.rest + paid.late }, 0); }
+    for id in ["solvent", "pays-debts", "earned", "repeats"] {
+        let wanted = strangers.0.lows.get(id).copied().unwrap_or(0) + strangers.1.lows.get(id).copied().unwrap_or(0);
+        let found = unknown.get(id).copied().unwrap_or(0);
+        check.same(&format!("unknown:{id}"), yes(found == wanted || found < wanted && loose), 1);
+    }
+    Ok(())
+}
+
+impl Steady<'_> {
+    fn repeats(&self, name: &str) -> bool {
+        let class = &CHART[line(name)];
+        self.told.get(name).copied().unwrap_or(match self.joint { None => class.repeats, Some(joint) => joint && class.element == Element::Expense })
+    }
+}
+
+impl<'a> Reach<'a> {
+    fn new() -> Reach<'a> { Reach { rest: 0, late: 0, lows: BTreeMap::new(), lines: BTreeMap::new() } }
+
+    fn add(&mut self, other: Reach<'a>) {
+        self.rest += other.rest;
+        self.late += other.late;
+        for (id, amount) in other.lows { *self.lows.entry(id).or_insert(0) += amount; }
+        for (line, amount) in other.lines { *self.lines.entry(line).or_insert(0) += amount; }
+    }
+}

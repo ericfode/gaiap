@@ -1,0 +1,17 @@
+{
+ "journal": "two-suppliers.journal.ndjson",
+ "values": {
+  "verdicts/earned/low": "-3000",
+  "verdicts/earned/value": "2000",
+  "verdicts/earned/high": "2000",
+  "verdicts/pays:purpose:shop/low": "-1000",
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/high": "2000",
+  "verdicts/pays:purpose:order-1/low": "-2000",
+  "verdicts/pays:purpose:order-1/value": "0",
+  "verdicts/pays:purpose:order-1/high": "0",
+  "doubts/unpriced-cost|aurora|water/amount": "5",
+  "doubts/unpriced-cost|aurora|water/shifts/pays:purpose:order-1": null,
+  "doubts/missing-goods|aurora|water/shifts/pays:purpose:shop": null
+ }
+}

@@ -1,0 +1,18 @@
+{
+ "journal": "bought-by-the-shop.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-500",
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/high": "2000",
+  "verdicts/pays:purpose:shop/firm": false,
+  "doubts/no-purpose|-|-|shop/amount": "2500",
+  "doubts/no-purpose|-|-|shop/shifts/pays:purpose:shop/low": "-2500",
+  "doubts/no-purpose|-|-|shop/shifts/pays:purpose:shop/high": "0",
+  "doubts/no-purpose|-|-|shop/count": "1",
+  "doubts/no-purpose|-|-|shop/turns/0": "pays:purpose:shop",
+  "verdicts/earned/value": "-500",
+  "verdicts/earned/low": "-500",
+  "purposes/-/net": "-2500",
+  "purposes/shop/inherited": "0"
+ }
+}

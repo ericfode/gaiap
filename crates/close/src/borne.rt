@@ -1,0 +1,46 @@
+use std::collections::{BTreeMap, BTreeSet};
+use wire::{J, R};
+use crate::audit::{Check, num, rows, word};
+use crate::ties::{climb, folded, ups, yes};
+
+const CARRIED: [&str; 6] = ["casualties", "impairment", "uncollectible", "idle-capacity", "waste", "recoveries"];
+
+pub fn run(doc: &J) -> R<Check> {
+    let mut check = Check::new("losses-follow-their-goods");
+    let ups = ups(doc, "purposes")?;
+    let mut booked: BTreeMap<(&str, &str), i128> = BTreeMap::new();
+    let mut short: BTreeSet<&str> = BTreeSet::new();
+    for row in rows(doc, "performance")? {
+        let (line, sign) = (word(row, "line")?, if word(row, "element")? == "revenue" { 1 } else { -1 });
+        for part in rows(row, "detail")? {
+            if folded(part) { short.insert(line); }
+            let id = word(part, "purpose")?;
+            for up in if id.is_empty() { vec![id] } else { climb(&ups, id) } { *booked.entry((up, line)).or_insert(0) += sign * num(part, "amount")?; }
+        }
+    }
+    let mut together = 0;
+    let mut verdicts: BTreeMap<String, i128> = BTreeMap::new();
+    for row in rows(doc, "purposes")? {
+        let id = word(row, "id")?;
+        let mut parts: BTreeMap<&str, i128> = BTreeMap::new();
+        for part in rows(row, "lines")? { *parts.entry(word(part, "line")?).or_insert(0) += num(part, "amount")?; }
+        for (key, amount) in booked.iter().filter(|x| x.0.0 == id) { *parts.entry(key.1).or_insert(0) -= *amount; }
+        let mut moved = 0;
+        for (line, apart) in parts {
+            if short.contains(line) { continue; }
+            if !CARRIED.contains(&line) { check.same(&format!("{id}:{line}"), apart, 0); }
+            moved += apart;
+        }
+        let inherited = num(row, "inherited")?;
+        if short.is_empty() { check.same(&format!("{id}:inherited"), inherited, moved); }
+        if row.at("parent")?.is_null() { together += inherited; }
+        for (span, part) in [("period", row), ("to-date", row.at("toDate")?)] { check.same(&format!("{id}:elsewhere:{span}"), yes(num(part, "elsewhere")? >= 0), 1); }
+        verdicts.insert(format!("pays:purpose:{id}"), num(if word(row, "span")? == "start" { row.at("toDate")? } else { row }, "elsewhere")?);
+    }
+    check.same("together", together, 0);
+    for row in rows(doc, "verdicts")? {
+        let id = word(row, "id")?;
+        check.same(&format!("{id}:elsewhere"), num(row, "elsewhere")?, verdicts.get(id).copied().unwrap_or(0));
+    }
+    Ok(check)
+}

@@ -1,0 +1,18 @@
+{
+ "journal": "for-less.journal.ndjson",
+ "values": {
+  "result/net": "4000",
+  "verdicts/earned/low": "-6000",
+  "verdicts/pays:purpose:shop/value": "4000",
+  "verdicts/pays:purpose:shop/friendly": "4000",
+  "verdicts/pays:purpose:shop/low": "-6000",
+  "doubts/friend-owes|-|-|-|pilot-5/amount": "10000",
+  "trust/pilot-5/paidAbove": "0",
+  "trust/pilot-5/unpaid/0/line": "disposal-gains",
+  "trust/pilot-5/unpaid/0/amount": "4000",
+  "trust/pilot-5/unpaid/0/fair": "0",
+  "trust/pilot-5/unpaid/1/line": "uncollectible",
+  "trust/pilot-5/unpaid/1/amount": "6000",
+  "trust/pilot-5/unpaid/1/fair": "6000"
+ }
+}

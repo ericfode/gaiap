@@ -1,0 +1,15 @@
+{
+ "journal": "no-record.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/value": "7200",
+  "verdicts/pays:purpose:shop/low": "-8000",
+  "verdicts/pays:purpose:shop/high": "7200",
+  "doubts/no-evidence|-|-|shop/shifts/pays:purpose:shop": null,
+  "verdicts/earned/low": "0",
+  "doubts/no-evidence|-|-|shop/shifts/earned/low": "-7200",
+  "verdicts/solvent/low": "100000",
+  "doubts/no-evidence|-|-|shop/shifts/solvent": null,
+  "doubts/no-evidence|-|-|shop/amount": "15200",
+  "doubts/friend-paid|-|-|-|pilot-5/amount": "15200"
+ }
+}

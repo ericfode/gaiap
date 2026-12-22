@@ -1,0 +1,15 @@
+{
+ "journal": "sale.journal.ndjson",
+ "values": {
+  "status": "provisional",
+  "verdicts/earned/value": "12000",
+  "verdicts/earned/low": "0",
+  "verdicts/earned/high": "12000",
+  "verdicts/earned/firm": false,
+  "doubts/asserted|-|-|-|-|-/shifts/earned/low": "-12000",
+  "doubts/asserted|-|-|-|-|-/shifts/earned/high": "0",
+  "doubts/asserted|-|-|-|-|-/count": "1",
+  "doubts/asserted|-|-|-|-|-/amount": "20000",
+  "doubts/no-evidence|-|-|-|-|-": null
+ }
+}

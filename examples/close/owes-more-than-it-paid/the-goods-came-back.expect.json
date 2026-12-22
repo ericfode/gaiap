@@ -1,0 +1,22 @@
+{
+ "journal": "the-goods-came-back.journal.ndjson",
+ "values": {
+  "performance/sales/amount": "0",
+  "performance/disposal-gains/amount": "44000",
+  "position/stock/closing": "8000",
+  "verdicts/pays:purpose:shop/low": "-6000",
+  "verdicts/pays:purpose:shop/value": "44000",
+  "verdicts/pays:purpose:shop/high": "44000",
+  "verdicts/pays:purpose:shop/answer": "yes",
+  "verdicts/pays:purpose:shop/firm": false,
+  "verdicts/solvent/low": "102000",
+  "verdicts/solvent/value": "152000",
+  "verdicts/solvent/high": "152000",
+  "trust/vega/owesForSales": "50000",
+  "trust/vega/paidForSales": "0",
+  "trust/vega/rest": "50000",
+  "doubts/outsider-owes|-|-|-|vega/amount": "50000",
+  "trust/vega/unpaid/0/fair": "44000",
+  "trust/vega/unpaid/1/amount": "6000"
+ }
+}

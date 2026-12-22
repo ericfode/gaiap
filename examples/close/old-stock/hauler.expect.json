@@ -1,0 +1,14 @@
+{
+ "journal": "hauler.journal.ndjson",
+ "values": {
+  "result/net": "0",
+  "result/friends/deals": "0",
+  "result/friends/stays": "7000",
+  "result/withoutFriends": "-7000",
+  "verdicts/without-friends/value": "-7000",
+  "verdicts/without-friends/answer": "no",
+  "friends/related|pilot-5|plant|hauler/cost": "8000",
+  "friends/related|pilot-5|plant|hauler/paid": "8000",
+  "friends/related|pilot-5|plant|hauler/stays": "7000"
+ }
+}

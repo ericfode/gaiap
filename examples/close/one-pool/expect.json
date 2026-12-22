@@ -1,0 +1,28 @@
+{
+ "journal": "journal.ndjson",
+ "values": {
+  "status": "provisional",
+  "resources/plate|aurora/closing": "10",
+  "resources/plate|aurora/cost": "0",
+  "resources/plate|aurora/unpriced": "0",
+  "resources/plate|-/cost": "6000",
+  "resources/plate|-/closing": "0",
+  "values/plate/units": "40",
+  "values/plate/cost": "6000",
+  "values/plate/forSale": "30",
+  "values/plate/forSaleCost": "4500",
+  "values/plate/covered": "20",
+  "values/plate/forUse": "10",
+  "values/plate/forUseCost": "1500",
+  "values/plate/supply/0/used": "0",
+  "values/plate/untested": "20",
+  "values/plate/untestedCost": "3000",
+  "values/plate/impairment": "200",
+  "doubts/uncounted|aurora|plate/amount": "10",
+  "doubts/uncounted|aurora|plate/worth": "1500",
+  "doubts/uncounted|aurora|plate/why": "turns",
+  "verdicts/earned/value": "0",
+  "verdicts/earned/low": "-1700",
+  "verdicts/in-stock:plate:aurora/atLow": "no"
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "journal": "sold-for-less.journal.ndjson",
+ "values": {
+  "purposes/shop/case/rightsSales": "5000",
+  "verdicts/pays:purpose:shop/low": "-3000",
+  "verdicts/pays:purpose:shop/value": "-3000",
+  "verdicts/pays:purpose:shop/high": "-3000",
+  "verdicts/pays:purpose:shop/answer": "no",
+  "verdicts/pays:purpose:shop/firm": true
+ }
+}

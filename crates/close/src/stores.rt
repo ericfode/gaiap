@@ -1,0 +1,90 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use crate::frame::{Frame, good};
+use crate::goods::{Goods, SERVICE, stock, stocked};
+use crate::open::{BUILDING, under};
+use crate::pooled::Home;
+use crate::values::share;
+use crate::view::View;
+
+const DISPOSAL: &str = "expense:impairment:disposal";
+
+pub struct Store {
+    pub cells: Vec<usize>,
+    pub held: Vec<usize>,
+    pub cost: i128,
+    pub units: i128,
+    pub written: i128,
+}
+
+pub struct Stores<'a> {
+    pub stock: BTreeMap<Home<'a>, Store>,
+    pub plant: BTreeMap<Home<'a>, Store>,
+    pub work: BTreeMap<&'a str, Vec<usize>>,
+}
+
+impl Store {
+    fn new() -> Store { Store { cells: Vec::new(), held: Vec::new(), cost: 0, units: 0, written: 0 } }
+
+    pub fn worth(&self, units: i128) -> i128 { share(self.cost, units, self.units) }
+}
+
+pub fn berth<'a>(f: &Frame<'a>, cell: usize) -> Home<'a> {
+    let c = f.cell(cell);
+    let item = if f.class(cell).element == Element::Asset { f.text(c.at.item) } else { good(f.text(c.unit)).map(|found| found.0).unwrap_or("") };
+    if c.at.lot.is_none() { [item, f.text(c.at.place), ""] } else { [item, "", f.text(c.at.lot)] }
+}
+
+fn equipment(f: &Frame, cell: usize) -> bool { f.class(cell).line == "plant" && !under(f.text(f.cell(cell).account), BUILDING) }
+
+fn served(f: &Frame, cell: usize) -> bool { f.class(cell).code == SERVICE && matches!(good(f.text(f.cell(cell).unit)), Some((_, false))) }
+
+pub fn written_off(f: &Frame, cell: usize) -> bool { f.class(cell).code == "expense:impairment" && !under(f.text(f.cell(cell).account), DISPOSAL) }
+
+impl<'a> Stores<'a> {
+    pub fn new(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Stores<'a> {
+        let mut out = Stores { stock: BTreeMap::new(), plant: BTreeMap::new(), work: BTreeMap::new() };
+        for cell in f.sorted((0..f.j.cells.len()).filter(|cell| matches!(f.class(*cell).element, Element::Asset | Element::Held)).collect()) {
+            let (shelved, closing) = (goods.of[cell] != usize::MAX && (stock(f, cell) || stocked(f, cell)), now.closing(cell));
+            if f.class(cell).line == "work-in-progress" { out.work.entry(f.text(f.cell(cell).at.lot)).or_insert_with(Vec::new).push(cell); }
+            let store = if shelved { out.stock.entry(goods.pooled.home(f, cell)) } else if equipment(f, cell) || served(f, cell) { out.plant.entry(berth(f, cell)) } else { continue }.or_insert_with(Store::new);
+            if f.class(cell).element == Element::Held {
+                store.held.push(cell);
+                store.units += closing;
+                continue;
+            }
+            store.cells.push(cell);
+            store.cost += closing;
+            if shelved && f.class(cell).contra { store.written -= closing; }
+        }
+        out.follow(f, now);
+        out
+    }
+
+    fn follow(&mut self, f: &Frame<'a>, now: &View) {
+        let mut stores: Vec<&mut Store> = self.plant.values_mut().collect();
+        let mut of = vec![usize::MAX; f.j.cells.len()];
+        for (i, store) in stores.iter().enumerate() { for cell in &store.cells { of[*cell] = i; } }
+        let mut holds = vec![0i128; stores.len()];
+        for at in 0..f.order.len() {
+            if !now.visible(at) { continue; }
+            for m in &f.entry(at).moves {
+                let (from, to, amount) = (m.from as usize, m.to as usize, m.amount as i128);
+                let (a, b) = (of[from], of[to]);
+                if a == b { continue; }
+                let mut gone = 0;
+                if a != usize::MAX {
+                    if written_off(f, to) { stores[a].written += amount; } else {
+                        gone = if amount >= holds[a] { stores[a].written } else { share(stores[a].written, amount, holds[a]) };
+                        stores[a].written -= gone;
+                    }
+                    holds[a] -= amount;
+                }
+                if b != usize::MAX {
+                    stores[b].written = if written_off(f, from) { (stores[b].written - amount).max(0) } else { stores[b].written + gone };
+                    holds[b] += amount;
+                }
+            }
+        }
+    }
+}

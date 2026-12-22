@@ -1,0 +1,11 @@
+{
+ "journal": "fuel-and-a-sale.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-500",
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/high": "5000",
+  "doubts/no-purpose|-|-|shop/amount": "5500",
+  "doubts/no-purpose|-|-|shop/count": "2",
+  "doubts/no-purpose|-|-|shop/inputs/scrap/units": "2"
+ }
+}

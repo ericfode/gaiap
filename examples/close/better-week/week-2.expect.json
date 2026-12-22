@@ -1,0 +1,12 @@
+{
+ "journal": "week-1.journal.ndjson",
+ "values": {
+  "performance/sales/amount": "14700",
+  "performance/sales/prior/then": "11800",
+  "performance/sales/prior/now": "12000",
+  "result/net": "12300",
+  "equity/corrections/amount": "200",
+  "position/cash/opening": "17000",
+  "position/cash/closing": "31700"
+ }
+}

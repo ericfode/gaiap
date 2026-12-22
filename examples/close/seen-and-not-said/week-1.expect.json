@@ -1,0 +1,8 @@
+{
+ "journal": "week-1.journal.ndjson",
+ "values": {
+  "result/net": "0",
+  "notes/known-later|-/count": "3",
+  "notes/seen-and-not-said|-/amount": null
+ }
+}

@@ -1,0 +1,41 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::Sym;
+use crate::frame::Frame;
+use crate::view::View;
+
+const SALES: [&str; 2] = ["revenue:goods", "revenue:service"];
+pub const THINGS: [&str; 4] = ["stock", "work-in-progress", "plant", "rights"];
+const SERVICES: [&str; 7] = ["expense:fuel", "expense:supplies", "expense:upkeep", "expense:labor", "expense:fee", "expense:freight", "expense:premium"];
+
+pub struct Both {
+    pub party: Sym,
+    pub sold: i128,
+    pub bought: i128,
+    pub entries: Vec<usize>,
+}
+
+pub fn gather(f: &Frame, now: &View) -> Vec<Both> {
+    let sale = |cell: usize| SALES.contains(&f.class(cell).code);
+    let gives = |cell: usize| sale(cell) || f.cash(cell) || f.class(cell).element == Element::Liability || f.class(cell).code == "asset:advance";
+    let thing = |cell: usize| THINGS.contains(&f.class(cell).line) || SERVICES.contains(&f.class(cell).code);
+    let mut out: BTreeMap<u32, Both> = BTreeMap::new();
+    for at in 0..f.order.len() {
+        if !now.during(at) { continue; }
+        let e = f.entry(at);
+        for m in &e.moves {
+            for (cell, other, amount) in [(m.from as usize, m.to as usize, m.amount as i128), (m.to as usize, m.from as usize, -(m.amount as i128))] {
+                let mut deal = |party: Sym, sold: i128, bought: i128| {
+                    if party.is_none() || matches!(f.party(party), "self" | "member") { return; }
+                    let row = out.entry(f.rank(party)).or_insert(Both { party, sold: 0, bought: 0, entries: Vec::new() });
+                    row.sold += sold;
+                    row.bought += bought;
+                    row.entries.push(at);
+                };
+                if sale(cell) { deal(f.cell(cell).at.party, amount, 0); }
+                if gives(cell) && thing(other) { deal(f.cell(other).at.party.or(e.at.party), 0, amount); }
+            }
+        }
+    }
+    out.into_values().filter(|row| row.sold > 0 && row.bought > 0).collect()
+}
