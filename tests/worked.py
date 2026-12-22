@@ -928,6 +928,17 @@ class Reports(Books):
             found.append(self.both_ways("shop"))
         return [found[0], found[1] == found[2], found[2][2]], [("unknown", [-10, 100], [-10, 100]), True, [-10, 100]]
 
+    def test_308_when_goods_in_a_hold_left(self):
+        self.says(308, "No record of when a ship left: its goods left when they came into the hold.")
+        hold = "hold:pilot-1"
+        carry = lambda name, time, source, target: event(name, "move", time, {"goods": [goods("water", 10)], "from": {"place": source}, "to": {"place": target}}, place="aurora")
+        trip = [begin("leaves", 2 * DAY, "run", "haul-1", "quarry", goods("water", 10)), fuel("burns", 2 * DAY, 8, "haul-1"),
+                event("lands", "yield", 2 * DAY + HOUR, {"how": "landed", "goods": [goods("water", 10)], "to": {"place": hold}, "final": True}, lot="haul-1", place="aurora")]
+        first = begins(1000, *(goods("water", 10, 100, place=there) for there in ("aurora", "quarry")), goods("fuel", 8, 8, place="aurora"))
+        for loaded, freight, each in ((DAY, 8, 100), (2 * DAY + 2 * HOUR, 0, 104)):
+            self.close(first, carry("loads", loaded, "aurora", hold), *trip, carry("unloads", 3 * DAY, hold, "aurora"), places=[*map(place, ("treasury", "aurora", "quarry")), {**place(hold), "kind": "ship"}])
+            self.assertEqual([self.earned("freight"), self.costs("water", place="aurora"), self.costs("water", place=hold)], [cr(freight), [cr(each)], [cr(each)]])
+
     def test_308_a_dearer_shelf(self):
         self.says(308, "So 4 cr are freight, and the crates cost 26 − 4 = 22 cr.")
         self.to_and_fro(10, 2, bought=[buy("more", DAY + 2 * HOUR, "crate", 10, 80, place="borealis")])

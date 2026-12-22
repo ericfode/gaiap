@@ -1021,7 +1021,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 
 | Needs | Gives | If missing |
 |---|---|---|
-| Both places, the cost of each trip, what left each place within the idle limit, how much of the cost of a pool came from trips. That part leaves with the units like their cost | Cost on arrival, freight of the period, goods on the way | No record that the goods arrived: still on the way, with their age ([318]). No record that they left before: sentence 2 alone |
+| Both places, the cost of each trip, what left each place within the idle limit, how much of the cost of a pool came from trips. That part leaves with the units like their cost | Cost on arrival, freight of the period, goods on the way | No record that the goods arrived: still on the way, with their age ([318]). No record of when a ship left: its goods left when they came into the hold. No record that they left before: sentence 2 alone |
 
 ### 309 · Losses and insurance
 
