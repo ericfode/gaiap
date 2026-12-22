@@ -45,6 +45,8 @@ mod trial;
 mod values;
 mod view;
 use ledger::model::Journal;
+use ledger::policy::Policy;
+use ledger::read::natural;
 use wire::{J, R, file, parse};
 use crate::digest::sha256;
 use crate::frame::{ALL, good};
@@ -82,8 +84,24 @@ pub fn cli(args: &[String]) -> R<String> {
         at += 2;
     }
     let (journal, policy) = (file(&args[0])?, file(&args[1])?);
-    let source = Source { journal: sha256(journal.as_bytes()), policy: sha256(policy.as_bytes()), issued, prior };
-    page(statement::close(&every_item_named(ledger::read::journal(&journal)?), &ledger::policy::read(&policy)?, refs, rows, &source)?)
+    let rules = ledger::policy::read(&policy)?;
+    let hopes = left_out(&parse(&policy)?, &rules)?;
+    let source = Source { journal: sha256(journal.as_bytes()), policy: sha256(policy.as_bytes()), issued, prior, hopes };
+    page(statement::close(&every_item_named(ledger::read::journal(&journal)?), &rules, refs, rows, &source)?)
+}
+
+fn left_out(policy: &J, rules: &Policy) -> R<Vec<String>> {
+    let (mut out, mut kept) = (Vec::new(), rules.quotes.iter().peekable());
+    let quotes = match policy.get("quotes") { Some(list) if !list.is_null() => list.list()?, _ => return Ok(out) };
+    for row in quotes {
+        let (item, place, side, price, at) = (row.at("item")?.text()?, row.at("place")?.text()?, row.at("side")?.text()?, natural(row.at("price")?)?, natural(row.at("atMs")?)?);
+        let depth = match row.get("depth") { Some(depth) if !depth.is_null() => Some(natural(depth)?), _ => None };
+        let same = kept.peek().is_some_and(|quote| (quote.item.as_str(), quote.place.as_str(), quote.side.as_str(), quote.price, quote.at, quote.depth) == (item, place, side, price, at, depth));
+        if same { kept.next(); } else if at <= rules.period.known { out.push(format!("{item}:{place}")); }
+    }
+    out.sort();
+    out.dedup();
+    Ok(out)
 }
 
 fn every_item_named(mut journal: Journal) -> Journal {

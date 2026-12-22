@@ -44,6 +44,7 @@ pub struct Source {
     pub policy: String,
     pub issued: Option<u64>,
     pub prior: Option<(J, String)>,
+    pub hopes: Vec<String>,
 }
 
 pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source) -> R<J> {
@@ -101,7 +102,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
         ("doubts", J::Arr(items.iter().enumerate().map(|(i, d)| d.show(&scene, &board, i)).collect())), ("things", J::Arr(board.things.show(f))),
     ];
     let empty = body.iter().filter(|part| matches!(&part.1, J::Arr(list) if list.is_empty())).map(|part| part.0).collect();
-    let papers = notes::Papers { lines: vec![&position, &performance, &effort], counts: &counts, opens: &opens, parties: &parties, worths: &worths, works: &works, trips: &trips, past: before, last: source.prior.as_ref().map(|x| &x.0), empty };
+    let papers = notes::Papers { lines: vec![&position, &performance, &effort], counts: &counts, opens: &opens, parties: &parties, worths: &worths, works: &works, trips: &trips, past: before, hopes: &source.hopes, last: source.prior.as_ref().map(|x| &x.0), empty };
     let told = notes::rows(&scene, &papers)?;
     body.push(("lists", J::Arr(notes::topics(&body, &told))));
     body.push(("notes", J::Arr(told)));

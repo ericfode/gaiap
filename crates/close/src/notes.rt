@@ -43,6 +43,7 @@ pub struct Papers<'c, 'd> {
     pub works: &'c [Job<'d>],
     pub trips: &'c [Trip<'d>],
     pub past: Option<&'c Past>,
+    pub hopes: &'c [String],
     pub last: Option<&'c J>,
     pub empty: Vec<&'static str>,
 }
@@ -172,7 +173,7 @@ pub const TOPICS: [Topic; 16] = [
 
 fn list_of(kind: &str, side: Option<&str>) -> Option<&'static str> {
     Some(match (kind, side.unwrap_or("")) {
-        ("unidentified" | "unexplained-goods" | "unpriced", _) | ("policy-gap", "price-not-tested" | "bid-at-most" | "bid-without-depth") => "gaps",
+        ("unidentified" | "unexplained-goods" | "unpriced", _) | ("policy-gap", "price-not-tested" | "bid-at-most" | "bid-without-depth" | "bid-below-half") => "gaps",
         ("count" | "stale-price" | "clock-missing" | "no-evidence" | "suspected-repeat" | "repeated-lines" | "uncertain", _) => "evidence",
         ("estimated" | "asserted" | "unexplained", _) => "judgment",
         ("related-party" | "both-ways" | "round-trip" | "with-others", _) => "friends",
@@ -968,6 +969,7 @@ fn gaps(scene: &Scene, papers: &Papers) -> Vec<Note> {
         "an independent bid for what is for sale, three periods of use or a floor for what is for use, what an open job will give").map(|note| note.amount(blind)));
     out.extend(gap("bid-at-most", [named(&|w| w.most()), lots(&|job| job.most())].concat(), "the fee and tax at the place of the bid, and what the way there costs"));
     out.extend(gap("bid-without-depth", named(&|w| w.bids.iter().any(|b| b.quote.depth.is_none())), "the units each bid takes"));
+    out.extend(gap("bid-below-half", papers.hopes.to_vec(), "a bid of at least half of what others ask"));
     let mut missing = |absent: bool, side: &'static str, needs: &'static str| if absent { out.extend(gap(side, vec!["policy".to_string()], needs)); };
     missing(f.p.materiality == 0, "no-materiality", "an amount, until then every open amount is material");
     missing(f.p.baseline.is_null(), "no-baseline", "the service to maintain");

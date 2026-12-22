@@ -920,6 +920,7 @@ class Judged(Lists, Trusting, Deals, Close):
         out += gap("bid-at-most", [item for item, w in self.worths().items() if w["most"]] + ["lot:" + j["lot"] for j in self.works() if j["most"]],
                    "the fee and tax at the place of the bid, and what the way there costs")
         out += gap("bid-without-depth", [item for item, w in self.worths().items() if any(q.get("depth") is None for q in w["bids"])], "the units each bid takes")
+        out += gap("bid-below-half", sorted({f"{q['item']}:{q['place']}" for q in self.hopes if int(q["atMs"]) <= self.now.known}), "a bid of at least half of what others ask")
         for side, absent, needs in (("no-materiality", self.limit == 0, "an amount, until then every open amount is material"),
                                     ("no-baseline", self.p.get("baseline") is None, "the service to maintain"),
                                     ("no-public-subjects", self.p.get("public") is None, "who the public counters belong to"),

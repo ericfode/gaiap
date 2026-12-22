@@ -345,10 +345,33 @@ def shown(table):
     return {k: str(v) if isinstance(v, int) else v for k, v in table.items()}
 
 
+def believed(quotes):
+    asks = [q for q in quotes if q["side"] == "ask"]
+    kept, hopes = [], []
+    for q in quotes:
+        (hopes if q["side"] == "bid" and is_bargain_hunter(q, [a for a in asks if a["item"] == q["item"]]) else kept).append(q)
+    return kept, hopes
+
+
+def is_bargain_hunter(bid, asks):
+    seen = [a for a in asks if 0 <= int(bid["atMs"]) - int(a["atMs"]) <= DAY]
+    newest = {place: max(int(a["atMs"]) for a in seen if a["place"] == place) for place in {a["place"] for a in seen}}
+    here, elsewhere = [], []
+    for a in seen:
+        if int(a["atMs"]) == newest[a["place"]] and int(a["price"]):
+            (here if a["place"] == bid["place"] else elsewhere).extend([(int(a["price"]), int(a.get("depth") or 0))])
+    left, twice_offered, wanted = int(bid.get("depth") or 0), 0, 0
+    for price, depth in sorted(here) + sorted(elsewhere):
+        units = min(left, depth)
+        left, twice_offered, wanted = left - units, twice_offered + 2 * units * int(bid["price"]), wanted + units * price
+    return twice_offered < wanted
+
+
 class Close:
     def __init__(self, journal, policy):
         self.text, self.source = journal, policy
         self.book, self.p = Book(journal), json.loads(policy)
+        self.p["quotes"], self.hopes = believed(self.p.get("quotes", []))
         self.now = Look(self.book, self.p["period"])
         self.then = self.again = None
         if self.p.get("prior"):

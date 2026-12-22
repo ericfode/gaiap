@@ -21,7 +21,7 @@ LISTS = {
     "capital": ("901 902 903 904", "instruments", ["terms", "disputes"]),
     "joint-work": ("1003 1005 1007", "purposes outcomes", ["shared charges"]),
     "withheld": ("608", "", [])}
-PLACED = {"gaps": "unidentified unexplained-goods unpriced policy-gap:price-not-tested policy-gap:bid-at-most policy-gap:bid-without-depth",
+PLACED = {"gaps": "unidentified unexplained-goods unpriced policy-gap:price-not-tested policy-gap:bid-at-most policy-gap:bid-without-depth policy-gap:bid-below-half",
           "evidence": "count stale-price clock-missing no-evidence suspected-repeat repeated-lines uncertain", "judgment": "estimated asserted unexplained",
           "friends": "related-party both-ways round-trip with-others", "open-items": "sits-still wrong-side insurance-claims pledged",
           "exposure": "commitments exposure concentration deposits", "boundary": "policy-gap:party-not-listed",

@@ -1429,7 +1429,7 @@
           "required": ["kind", "side", "about", "line", "subject", "unit", "amount", "of", "count", "oldestMs", "needs", "entries", "names"],
           "properties": {
             "kind": {"const": "policy-gap"},
-            "side": {"enum": ["price-not-tested", "bid-at-most", "bid-without-depth"]},
+            "side": {"enum": ["price-not-tested", "bid-at-most", "bid-without-depth", "bid-below-half"]},
             "about": {"const": "gaps"},
             "line": {"type": "null"},
             "subject": {"$ref": "#/$defs/name-or-none"},
