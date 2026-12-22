@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{CHART, Class, Element};
-use ledger::model::{BASES, Dims, Entry, Journal, Move, NONE, Sym, require};
+use ledger::model::{BASES, Basis, Cell, Dims, Entry, Journal, Move, NONE, Sym, require};
 use ledger::policy::{Policy, Pools, Purpose};
 use wire::R;
-use crate::roles::{Spot, spot};
+use crate::purposes::proven;
+use crate::roles::{Spot, falls, spot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -16,9 +17,20 @@ pub enum Kind {
     Paper,
 }
 
+pub type Gifts = BTreeMap<usize, Vec<(usize, Vec<(Sym, u64)>)>>;
+
+#[derive(Debug, Clone, Copy)]
+struct Gift {
+    purpose: Sym,
+    group: usize,
+    index: usize,
+}
+
 pub struct Scope<'a> {
     pub journal: &'a Journal,
     pub policy: &'a Policy,
+    pub cells: Vec<Cell>,
+    pub classes: Vec<usize>,
     pub order: Vec<u32>,
     pub start: usize,
     pub most: usize,
@@ -32,6 +44,10 @@ pub struct Scope<'a> {
     pub news: Vec<u32>,
     folded: Vec<Entry>,
     chains: BTreeMap<u32, Vec<u32>>,
+    undone: BTreeMap<u32, Vec<Entry>>,
+    dealt: Vec<(Entry, u32)>,
+    gifts: BTreeMap<(u32, u32), Gift>,
+    groups: Vec<Vec<Sym>>,
     spots: Vec<Spot>,
     kinds: Vec<Kind>,
     units: Vec<Sym>,
@@ -39,6 +55,7 @@ pub struct Scope<'a> {
     wares: BTreeMap<Sym, Sym>,
     items: BTreeMap<Sym, Sym>,
     apart: BTreeSet<(Sym, Sym, Sym)>,
+    opened: BTreeSet<u64>,
     kept: Option<u64>,
 }
 
@@ -55,7 +72,7 @@ pub struct Listed<'a> {
 }
 
 const SHARED: [(&str, &str); 2] = [("cr", "operator:cr"), ("ms", "operator:ms")];
-const WEEK: u64 = 7 * 86_400_000;
+pub const WEEK: u64 = 7 * 86_400_000;
 
 fn pick(at: Dims, mark: char) -> Sym {
     match mark {
@@ -105,6 +122,8 @@ pub fn generated(id: &str) -> bool {
     }
 }
 
+fn stem(id: &str) -> &str { if generated(id) { id.rsplit_once("/r").map(|cut| cut.0).unwrap_or(id) } else { id } }
+
 struct Pair {
     low: u32,
     high: u32,
@@ -150,6 +169,29 @@ fn fold(journal: &Journal, chain: &[u32]) -> R<Entry> {
     let said = all.iter().rev().find(|entry| !generated(journal.text(entry.id))).copied().unwrap_or(all[0]);
     Ok(Entry { id: said.id, evidence: said.evidence.clone(), kind: last.kind, at: last.at, revision: last.revision, corrects: NONE, moves,
         effective: all[0].effective, observed: all[0].observed, admitted: all[0].admitted })
+}
+
+fn undone(journal: &Journal, chain: &[u32]) -> R<Vec<Entry>> {
+    let entry = |at: usize| &journal.entries[chain[at] as usize];
+    let name = |at: usize| stem(journal.text(entry(at).id));
+    let (mut starts, mut seen, mut versions, mut start) = (Vec::new(), BTreeSet::new(), 0, 0);
+    while start < chain.len() {
+        let mut stop = start + 1;
+        while stop < chain.len() && name(stop) == name(start) { stop += 1; }
+        let state = fold(journal, &chain[..stop])?;
+        let said = (start..stop).rev().find(|at| !generated(journal.text(entry(*at).id))).unwrap_or(stop - 1);
+        let records = &entry(said).evidence;
+        let shown = if state.moves.is_empty() { records.iter().any(|receipt| !seen.contains(receipt)) }
+            else { !records.is_empty() && state.moves.iter().all(|m| m.basis != Basis::Asserted) };
+        if shown { starts.clear(); } else if start == 0 { starts.push(0); }
+        starts.push(stop);
+        seen.extend(records.iter().copied());
+        versions += 1;
+        start = stop;
+    }
+    starts.pop();
+    if versions < 2 { return Ok(Vec::new()); }
+    starts.into_iter().map(|start| fold(journal, &chain[start..])).collect()
 }
 
 fn head(journal: &Journal, entry: &Entry, heads: &BTreeMap<Sym, Sym>) -> Sym {
@@ -203,7 +245,7 @@ impl<'a> Scope<'a> {
         news.sort();
         timed.sort();
         let raw = journal.entries.len();
-        let (mut order, mut folded, mut chains) = (Vec::new(), Vec::new(), BTreeMap::new());
+        let (mut order, mut folded, mut chains, mut doubted) = (Vec::new(), Vec::new(), BTreeMap::new(), BTreeMap::new());
         let (mut start, mut corrections) = (0, 0);
         for (time, _, _, at) in timed {
             let inside = time > policy.period.from;
@@ -214,21 +256,90 @@ impl<'a> Scope<'a> {
             chain.push(at);
             chain.sort_by_key(|index| journal.entries[*index as usize].revision);
             chains.insert(order.len() as u32, chain.clone());
+            let undone = undone(journal, &chain)?;
+            if !undone.is_empty() { doubted.insert(order.len() as u32, undone); }
             order.push((raw + folded.len()) as u32);
             folded.push(fold(journal, &chain)?);
         }
         let none = |text: &str| journal.names.find(text).unwrap_or(NONE);
-        let mut scope = Scope { journal, policy, order, start, most, credits: none("cr"), hours: none("ms"), each: none("count"), counted: false, corrections, undated, after, news, folded, chains,
-            spots: Vec::new(), kinds: Vec::new(), units: Vec::new(), blanks: Vec::new(), wares: BTreeMap::new(), items: BTreeMap::new(), apart: BTreeSet::new(),
+        let mut scope = Scope { journal, policy, cells: journal.cells.clone(), classes: journal.classes.clone(), order, start, most, credits: none("cr"), hours: none("ms"), each: none("count"),
+            counted: false, corrections, undated, after, news, folded, chains, undone: doubted, dealt: Vec::new(), gifts: BTreeMap::new(), groups: Vec::new(), spots: Vec::new(), kinds: Vec::new(), units: Vec::new(), blanks: Vec::new(), wares: BTreeMap::new(), items: BTreeMap::new(), apart: BTreeSet::new(), opened: BTreeSet::new(),
             kept: journal.entries.iter().filter_map(|entry| entry.admitted).min() };
-        for cell in 0..journal.cells.len() { scope.settle(cell as u32); }
+        for cell in 0..scope.cells.len() { scope.settle(cell as u32); }
+        let opens = |entry: &Entry| entry.moves.iter().any(|m| [m.from, m.to].iter().any(|cell| matches!(scope.class(*cell).code, "equity:opening" | "in:opening")));
+        let opened = (0..scope.order.len()).filter(|rank| opens(scope.entry(*rank))).map(|rank| scope.time(rank)).collect();
+        scope.opened = opened;
         Ok(scope)
+    }
+
+    pub fn give(&mut self, gifts: &Gifts) {
+        if gifts.is_empty() { return; }
+        let old = self.cells.len();
+        let mut known: BTreeMap<Cell, u32> = (0..old).map(|at| (self.cells[at], at as u32)).collect();
+        for (rank, shared) in gifts {
+            let mut entry = self.entry(*rank).clone();
+            if let Some(mut undone) = self.undone.remove(&(*rank as u32)) {
+                for old in &mut undone { self.share(old, &entry, shared, &mut known); }
+                self.undone.insert(*rank as u32, undone);
+            }
+            for (index, parts) in shared {
+                let m = entry.moves[*index];
+                let group = self.groups.len();
+                self.groups.push(parts.iter().map(|part| part.0).collect());
+                for (turn, (purpose, amount)) in parts.iter().enumerate() {
+                    let at = if turn == 0 { *index } else { entry.moves.len() };
+                    let mut cell = |cell: u32| if falls(self.class(cell)) { self.named(cell, *purpose, &mut known) } else { cell };
+                    let given = Move { amount: *amount, from: cell(m.from), to: cell(m.to), ..m };
+                    if turn == 0 { entry.moves[at] = given; } else { entry.moves.push(given); }
+                    self.gifts.insert((*rank as u32, at as u32), Gift { purpose: *purpose, group, index: *index });
+                }
+            }
+            let first = self.journal.entries.len() + self.folded.len();
+            self.dealt.push((entry, self.order[*rank]));
+            self.order[*rank] = (first + self.dealt.len() - 1) as u32;
+        }
+        for cell in old..self.cells.len() { self.settle(cell as u32); }
+    }
+
+    fn share(&mut self, old: &mut Entry, now: &Entry, shared: &[(usize, Vec<(Sym, u64)>)], known: &mut BTreeMap<Cell, u32>) {
+        for at in 0..old.moves.len() {
+            let m = old.moves[at];
+            let mut parts: Vec<(Sym, u64)> = Vec::new();
+            for (index, more) in shared {
+                let like = &now.moves[*index];
+                if (m.from, m.to) != (like.from, like.to) && (m.to, m.from) != (like.from, like.to) { continue; }
+                for (purpose, amount) in more {
+                    match parts.iter_mut().find(|part| part.0 == *purpose) { Some(part) => part.1 = part.1.saturating_add(*amount), None => parts.push((*purpose, *amount)) }
+                }
+            }
+            let journal = self.journal;
+            parts.sort_by(|a, b| (a.0.is_none(), journal.text(a.0)).cmp(&(b.0.is_none(), journal.text(b.0))));
+            let weights: Vec<u64> = parts.iter().map(|part| part.1).collect();
+            let Some(cut) = tally::split(m.amount, &weights) else { continue };
+            for (turn, amount) in cut.into_iter().enumerate() {
+                let mut cell = |cell: u32| if falls(self.class(cell)) { self.named(cell, parts[turn].0, known) } else { cell };
+                let given = Move { amount, from: cell(m.from), to: cell(m.to), ..m };
+                if turn == 0 { old.moves[at] = given; } else { old.moves.push(given); }
+            }
+        }
+        old.moves.retain(|m| m.amount > 0);
+    }
+
+    fn named(&mut self, cell: u32, purpose: Sym, known: &mut BTreeMap<Cell, u32>) -> u32 {
+        let old = self.cells[cell as usize];
+        let new = Cell { at: Dims { purpose, ..old.at }, ..old };
+        if let Some(at) = known.get(&new) { return *at; }
+        let at = self.cells.len() as u32;
+        self.cells.push(new);
+        self.classes.push(self.classes[cell as usize]);
+        known.insert(new, at);
+        at
     }
 
     fn settle(&mut self, cell: u32) {
         let journal = self.journal;
         let find = |text: &str| journal.names.find(text).unwrap_or(NONE);
-        let (class, c) = (journal.class(cell), journal.cells[cell as usize]);
+        let (class, c) = (self.class(cell), self.cells[cell as usize]);
         let text = journal.text(c.unit);
         let kind = kind(class, text);
         let missing = class.code == "equity:unidentified" && !c.at.item.is_none();
@@ -250,16 +361,53 @@ impl<'a> Scope<'a> {
     }
 
     pub fn entry(&self, rank: usize) -> &Entry {
-        if rank >= self.order.len() { return &self.undated[rank - self.order.len()]; }
-        let at = self.order[rank] as usize;
-        let raw = self.journal.entries.len();
-        if at < raw { &self.journal.entries[at] } else { &self.folded[at - raw] }
+        if rank >= self.order.len() { &self.undated[rank - self.order.len()] } else { self.stored(self.order[rank] as usize) }
     }
+
+    fn stored(&self, at: usize) -> &Entry {
+        let (raw, folded) = (self.journal.entries.len(), self.folded.len());
+        if at < raw { &self.journal.entries[at] } else if at < raw + folded { &self.folded[at - raw] } else { &self.dealt[at - raw - folded].0 }
+    }
+
+    fn first(&self, rank: usize) -> usize {
+        let at = self.order[rank] as usize;
+        match at.checked_sub(self.journal.entries.len() + self.folded.len()) { Some(dealt) => self.dealt[dealt].1 as usize, None => at }
+    }
+
+    pub fn plain(&self, rank: usize) -> &Entry { if rank >= self.order.len() { self.entry(rank) } else { self.stored(self.first(rank)) } }
+
+    pub fn single(&self, rank: usize) -> bool { !self.chains.contains_key(&(rank as u32)) }
+
+    fn gift(&self, rank: usize, index: usize) -> Option<&Gift> {
+        if self.gifts.is_empty() || rank >= self.order.len() || self.first(rank) == self.order[rank] as usize { return None; }
+        self.gifts.get(&(rank as u32, index as u32))
+    }
+
+    pub fn given(&self, rank: usize, index: usize) -> Option<Sym> { self.gift(rank, index).map(|gift| gift.purpose) }
+
+    pub fn source(&self, rank: usize, index: usize) -> usize { self.gift(rank, index).map(|gift| gift.index).unwrap_or(index) }
+
+    pub fn undone(&self, rank: usize) -> &[Entry] { self.undone.get(&(rank as u32)).map(|old| old.as_slice()).unwrap_or(&[]) }
+
+    pub fn sure(&self, rank: usize, index: usize) -> u64 {
+        let entry = self.entry(rank);
+        let m = &entry.moves[index];
+        let undone = self.undone(rank);
+        if undone.is_empty() { return if proven(entry, m.basis) { m.amount } else { 0 }; }
+        let alike = |entry: &Entry| entry.moves.iter().map(|other| {
+            if (other.from, other.to) == (m.from, m.to) { other.amount as i128 } else if (other.to, other.from) == (m.from, m.to) { -(other.amount as i128) } else { 0 }
+        }).sum::<i128>();
+        let least = alike(entry) - undone.iter().map(alike).max().unwrap_or(0).max(0);
+        let before: i128 = entry.moves[..index].iter().filter(|other| (other.from, other.to) == (m.from, m.to)).map(|other| other.amount as i128).sum();
+        (least - before).clamp(0, m.amount as i128) as u64
+    }
+
+    pub fn fellows(&self, rank: usize, index: usize) -> &[Sym] { match self.gift(rank, index) { Some(gift) => &self.groups[gift.group], None => &[] } }
 
     pub fn raws(&self, rank: usize) -> Vec<&'a Entry> {
         match self.chains.get(&(rank as u32)) {
             Some(chain) => chain.iter().map(|at| &self.journal.entries[*at as usize]).collect(),
-            None => vec![&self.journal.entries[self.order[rank] as usize]],
+            None => vec![&self.journal.entries[self.first(rank)]],
         }
     }
 
@@ -281,7 +429,7 @@ impl<'a> Scope<'a> {
 
     pub fn spot(&self, cell: u32) -> Spot { self.spots[cell as usize] }
 
-    pub fn class(&self, cell: u32) -> &'static Class { self.journal.class(cell) }
+    pub fn class(&self, cell: u32) -> &'static Class { &CHART[self.classes[cell as usize]] }
 
     pub fn unit(&self, cell: u32) -> Sym { self.units[cell as usize] }
 
@@ -293,7 +441,7 @@ impl<'a> Scope<'a> {
 
     pub fn shelf(&self, cell: u32) -> (&'a str, Sym) {
         let blank = !self.blank(cell).is_none() && self.aside(cell, self.blank(cell));
-        if blank || self.pooled(cell) { ("held:free", NONE) } else { (self.text(self.journal.cells[cell as usize].account), self.own(cell, 'l')) }
+        if blank || self.pooled(cell) { ("held:free", NONE) } else { (self.text(self.cells[cell as usize].account), self.own(cell, 'l')) }
     }
 
     fn aside(&self, cell: u32, unit: Sym) -> bool {
@@ -309,7 +457,7 @@ impl<'a> Scope<'a> {
     pub fn takes(&self, cell: u32, mark: char) -> bool { self.class(cell).takes.contains(mark) }
 
     pub fn detail(&self, cell: u32) -> Sym {
-        let account = self.journal.cells[cell as usize].account;
+        let account = self.cells[cell as usize].account;
         if self.money(cell) && self.text(account).len() > self.class(cell).code.len() { account } else { NONE }
     }
 
@@ -321,7 +469,7 @@ impl<'a> Scope<'a> {
         if self.takes(cell, mark) { self.own(cell, mark) } else { pick(entry.at, mark) }
     }
 
-    pub fn own(&self, cell: u32, mark: char) -> Sym { pick(self.journal.cells[cell as usize].at, mark) }
+    pub fn own(&self, cell: u32, mark: char) -> Sym { pick(self.cells[cell as usize].at, mark) }
 
     pub fn near(&self, from: u32, to: u32, entry: &Entry, mark: char) -> Sym {
         pick(entry.at, mark).or(self.own(to, mark)).or(self.own(from, mark))
@@ -350,6 +498,8 @@ impl<'a> Scope<'a> {
         let (entry, from) = (self.entry(rank), self.policy.period.from);
         rank < self.start || rank >= self.order.len() && (entry.admitted.is_some_and(|time| time <= from) || entry.effective.is_some_and(|time| time <= from))
     }
+
+    pub fn at_least(&self, since: Option<u64>) -> bool { since.is_some_and(|since| self.opened.contains(&since)) }
 
     pub fn length(&self) -> u64 { self.policy.period.to - self.policy.period.from }
 

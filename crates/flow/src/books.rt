@@ -1,3 +1,4 @@
+use ledger::model::Sym;
 use wire::R;
 use crate::engine::{NO, Painter, Step, Tanks};
 use crate::origins::Origins;
@@ -29,6 +30,8 @@ impl Painter for Books<'_, '_> {
         self.shadows.begin(rank, pots);
         Ok(())
     }
+
+    fn owner(&self, colour: u32) -> Sym { self.origins.rows[colour as usize].origin.purpose }
 
     fn own(&mut self, step: &Step) -> Option<(u32, u32)> { self.origins.back(step) }
 

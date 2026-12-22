@@ -51,7 +51,7 @@ impl Fleet {
         let (mut trips, mut named) = (0i128, 0i128);
         for m in &entry.moves {
             for (cell, sign) in [(m.from, -(m.amount as i128)), (m.to, m.amount as i128)] {
-                let account = scope.text(scope.journal.cells[cell as usize].account);
+                let account = scope.text(scope.cells[cell as usize].account);
                 let busy = if account == "memo:open:busy" { sign } else { 0 };
                 if account == "memo:open:run" { trips += sign; }
                 named += busy;

@@ -1,0 +1,59 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::model::{Entry, Move, NONE, Sym};
+use crate::roles::Spot;
+use crate::scope::Scope;
+
+pub struct Places {
+    pub owners: BTreeMap<Sym, Sym>,
+    pub pilots: BTreeSet<Sym>,
+    doers: BTreeMap<usize, Option<Sym>>,
+}
+
+impl Places {
+    pub fn new(scope: &Scope) -> Places {
+        let (policy, find) = (scope.policy, |text: &str| scope.journal.names.find(text).unwrap_or(NONE));
+        let mut names: BTreeSet<Sym> = policy.parties.iter().filter(|party| party.kind == "member").map(|party| find(&party.id)).collect();
+        for cell in &scope.cells { names.insert(cell.at.actor); }
+        for rank in 0..scope.order.len() { names.insert(scope.entry(rank).at.actor); }
+        names.remove(&NONE);
+        let parents: BTreeMap<&str, &str> = policy.places.iter().filter_map(|place| Some((place.id.as_str(), place.parent.as_deref()?))).collect();
+        let mut out = Places { owners: BTreeMap::new(), pilots: BTreeSet::new(), doers: BTreeMap::new() };
+        for place in &policy.places {
+            let mut at = place.id.as_str();
+            for _ in 0..=policy.places.len() {
+                let pilot = find(at);
+                if names.contains(&pilot) {
+                    out.owners.insert(find(&place.id), pilot);
+                    out.pilots.insert(pilot);
+                    break;
+                }
+                let Some(up) = parents.get(at) else { break };
+                at = up;
+            }
+        }
+        out.owners.remove(&NONE);
+        if out.owners.is_empty() { return out; }
+        for rank in 0..scope.order.len() + scope.undated.len() {
+            let entry = scope.entry(rank);
+            if signed(scope, entry) { continue; }
+            let keepers: BTreeSet<Sym> = entry.moves.iter().filter_map(|m| out.keeper(scope, m)).collect();
+            if keepers.is_empty() { continue; }
+            out.doers.insert(rank, if keepers.len() == 1 { keepers.first().copied() } else { None });
+        }
+        out
+    }
+
+    pub fn who(&self, scope: &Scope, rank: usize, m: &Move, named: Sym) -> Sym {
+        if !named.is_none() { return named; }
+        match self.doers.get(&rank) { None => NONE, Some(Some(only)) => *only, Some(None) => self.keeper(scope, m).unwrap_or(NONE) }
+    }
+
+    fn keeper(&self, scope: &Scope, m: &Move) -> Option<Sym> {
+        if !matches!(scope.spot(m.from), Spot::Purse | Spot::Stock | Spot::Job | Spot::Plant | Spot::Goods) { return None; }
+        self.owners.get(&scope.own(m.from, 'p')).copied()
+    }
+}
+
+fn signed(scope: &Scope, entry: &Entry) -> bool {
+    !entry.at.actor.is_none() || entry.moves.iter().any(|m| [m.from, m.to].iter().any(|cell| !scope.own(*cell, 'a').is_none()))
+}

@@ -82,6 +82,10 @@ impl<'a> Prices<'a> {
         self.near(item, side, None, at).first().map(|index| self.levels[*index])
     }
 
+    pub fn ladder(&self, item: &str, at: u64) -> Vec<(u64, u64)> {
+        self.near(item, Side::Ask, None, at).into_iter().map(|index| (self.levels[index].price, self.levels[index].depth)).collect()
+    }
+
     pub fn cost(&self, item: &str, place: Option<&str>, at: u64, units: u64) -> Option<i128> {
         let mut rest = units;
         let mut total = 0i128;

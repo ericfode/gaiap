@@ -35,6 +35,8 @@ pub struct Step {
     pub to: u32,
     pub amount: u64,
     pub before: u64,
+    pub own: u64,
+    pub first: u64,
 }
 
 struct Turn {
@@ -45,6 +47,7 @@ struct Turn {
 pub trait Painter {
     fn turn(&mut self, pots: &[Pot]) -> R<()>;
     fn begin(&mut self, rank: usize, pots: &[Pot]) -> R<()>;
+    fn owner(&self, _colour: u32) -> Sym { NONE }
     fn own(&mut self, step: &Step) -> Option<(u32, u32)>;
     fn missing(&mut self, step: &Step, short: u64) -> R<u32>;
     fn paint(&mut self, step: &Step, parts: Parts) -> R<Parts>;
@@ -57,7 +60,7 @@ impl<'a> Tanks<'a> {
         let mut seen: BTreeMap<Key<'a>, u32> = BTreeMap::new();
         let mut keys = Vec::new();
         let mut of = Vec::new();
-        for cell in 0..scope.journal.cells.len() {
+        for cell in 0..scope.cells.len() {
             match key(scope, cell as u32) {
                 None => of.push(NO),
                 Some(k) => {
@@ -83,8 +86,8 @@ impl<'a> Tanks<'a> {
 }
 
 fn key<'a>(scope: &Scope<'a>, cell: u32) -> Option<Key<'a>> {
-    let c = scope.journal.cells[cell as usize];
-    let class = scope.journal.classes[cell as usize];
+    let c = scope.cells[cell as usize];
+    let class = scope.classes[cell as usize];
     let spot = scope.spot(cell);
     let sub = &scope.text(c.account)[scope.class(cell).code.len()..];
     let bare = Key { spot, class, unit: scope.unit(cell), sub, detail: NONE, place: c.at.place, item: c.at.item, lot: c.at.lot, purpose: NONE, party: c.at.party };
@@ -301,18 +304,19 @@ fn step<P: Painter>(scope: &Scope, tanks: &Tanks, painter: &mut P, pots: &mut Ve
     let (from, to) = (tanks.of[m.from as usize], tanks.of[m.to as usize]);
     if from == to { return Ok(()); }
     let mut parts = Vec::new();
-    let mut step = Step { rank, index, from, to, amount: m.amount, before: 0 };
+    let mut step = Step { rank, index, from, to, amount: m.amount, before: 0, own: 0, first: 0 };
     if from != NO {
         let pot = &mut pots[from as usize];
         step.before = pot.total;
         let mut held = pot.total.min(m.amount);
         let short = m.amount - held;
-        if to == NO {
-            if let Some((low, high)) = painter.own(&step) {
-                parts = pot.first(low, high, held)?;
-                held -= sum(&parts) as u64;
-            }
+        if let Some(purpose) = scope.given(rank, index).filter(|_| tanks.holds(from as usize)) {
+            (step.own, parts) = pot.sift(held, |colour| painter.owner(colour) == purpose)?;
+            step.first = sum(&parts) as u64;
+        } else if to == NO {
+            if let Some((low, high)) = painter.own(&step) { parts = pot.first(low, high, held)?; }
         }
+        held -= sum(&parts) as u64;
         if held > 0 { let more = pot.take(held)?; plus(&mut parts, &more)?; }
         if short > 0 {
             pot.hole = grown(pot.hole, short)?;

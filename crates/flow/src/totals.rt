@@ -34,6 +34,7 @@ pub struct Root {
     pub settled: i128,
     pub since: u64,
     pub rank: usize,
+    pub cell: u32,
 }
 
 pub struct Totals<'a, 'b> {
@@ -141,7 +142,7 @@ impl<'a, 'b> Totals<'a, 'b> {
             let near = |mark: char| scope.near(m.from, m.to, entry, mark);
             let at = Dims { place: near('p'), item: near('i'), lot: near('l'), party: near('w'), actor: NONE, purpose: scope.whose(m.from, m.to, entry, 'q') };
             self.roots.push(Root { at, amount: m.amount, outward: !inward, opening: if inside { 0 } else { amount }, closing: amount, settled: 0,
-                since: scope.time(rank), rank });
+                since: scope.time(rank), rank, cell: if inward { m.from } else { m.to } });
             return Ok(());
         }
         let (found, change) = self.cleared(entry, m)?;

@@ -132,7 +132,8 @@ pub fn review(scope: &Scope, registry: &Registry, open: &[Open]) -> Vec<Mandate>
         let admitted = entry.admitted.unwrap_or(period.known);
         let mut used: BTreeMap<usize, Use> = BTreeMap::new();
         if scope.inside(rank) { fees(scope, registry, entry, rank, admitted, &mut out); }
-        for m in &entry.moves {
+        for (index, m) in entry.moves.iter().enumerate() {
+            if scope.given(rank, index).is_some() { continue; }
             let Some(at) = registry.find(scope.whose(m.from, m.to, entry, 'q')) else { continue };
             let slot = used.entry(at).or_default();
             slot.charged += charge(scope, m.from, m.to, m.amount);

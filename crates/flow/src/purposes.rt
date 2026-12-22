@@ -18,6 +18,7 @@ use crate::shadows::{Balance, Carry, Landed, Shadows, Shop};
 #[derive(Debug, Clone)]
 pub struct Line {
     pub amount: i128,
+    pub given: i128,
     pub native: Vec<(Sym, i128)>,
     pub places: BTreeMap<Sym, (i128, i128)>,
     pub refs: Refs,
@@ -74,6 +75,8 @@ pub struct Whole {
     pub regained: i128,
     pub worth: i128,
     pub recovered: i128,
+    pub support: i128,
+    pub grants: i128,
     pub used: i128,
     pub lost: i128,
     pub unexplained: i128,
@@ -162,10 +165,11 @@ impl Deed {
 }
 
 impl Line {
-    pub fn new() -> Line { Line { amount: 0, native: Vec::new(), places: BTreeMap::new(), refs: Refs::new() } }
+    pub fn new() -> Line { Line { amount: 0, given: 0, native: Vec::new(), places: BTreeMap::new(), refs: Refs::new() } }
 
     pub fn join(&mut self, other: &Line, most: usize) {
         self.amount += other.amount;
+        self.given += other.given;
         self.refs.join(&other.refs, most);
         for (place, more) in &other.places {
             let spot = self.places.entry(*place).or_insert((0, 0));
@@ -206,6 +210,10 @@ impl Whole {
 
     pub fn moved(&self) -> i128 { self.sold + self.worth }
 
+    pub fn spare(&self) -> i128 { (self.recovered - self.lost - self.unexplained).max(0) }
+
+    pub fn helped(&self) -> i128 { self.support + self.grants + self.spare() }
+
     pub fn toiled(&self) -> bool { self.own != 0 || self.unpriced.values().any(|amount| *amount != 0) }
 
     pub fn worked(&self) -> bool { self.cost() != 0 || self.toiled() }
@@ -237,6 +245,8 @@ impl Whole {
         self.regained += other.regained;
         self.worth += other.worth;
         self.recovered += other.recovered;
+        self.support += other.support;
+        self.grants += other.grants;
         self.used += other.used;
         self.lost += other.lost;
         self.unexplained += other.unexplained;
@@ -358,8 +368,9 @@ impl Teller<'_, '_> {
             for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
                 if scope.spot(cell) != Spot::End { continue; }
                 let Some(deed) = page.deed(self.of(scope.dim(cell, entry, 'q'))) else { continue };
-                deed.told.entry(scope.unit(cell)).or_insert_with(Told::new)
-                    .add(scope, rank, scope.class(cell).code == "outcome:achieved" && proven(entry, m.basis), sign * m.amount as i128, counts);
+                let sure = if scope.class(cell).code == "outcome:achieved" { scope.sure(rank, index) } else { 0 };
+                let told = deed.told.entry(scope.unit(cell)).or_insert_with(Told::new);
+                for (amount, proven) in [(sure, true), (m.amount - sure, false)] { if amount > 0 { told.add(scope, rank, proven, sign * amount as i128, counts); } }
             }
             return;
         }
@@ -371,14 +382,15 @@ impl Teller<'_, '_> {
             let sign = if earned { -sign } else { sign };
             let item = if kind == Kind::Money { scope.dim(cell, entry, 'i') } else { NONE };
             let Some(deed) = page.deed(self.of(scope.dim(cell, entry, 'q'))) else { continue };
-            let line = deed.lines.entry((scope.journal.classes[cell as usize], scope.detail(cell), scope.unit(cell), item)).or_insert_with(Line::new);
+            let line = deed.lines.entry((scope.classes[cell as usize], scope.detail(cell), scope.unit(cell), item)).or_insert_with(Line::new);
             line.add(scope, rank, scope.dim(cell, entry, 'p'), m.amount, sign, native[index]);
+            if scope.given(rank, index).is_some() { line.given += sign * m.amount as i128; }
         }
         if kind == Kind::Money { self.trade(page, entry, m, trade); }
         if kind == Kind::Money && scope.spot(m.to) == Spot::Job && scope.spot(m.from) != Spot::Job {
             let item = if scope.takes(m.from, 'i') { scope.own(m.from, 'i') } else { NONE };
             if let Some(deed) = page.deed(self.of(scope.whose(m.from, m.to, entry, 'q'))) {
-                deed.into.entry((scope.journal.cells[m.to as usize].account, item)).or_insert_with(Line::new)
+                deed.into.entry((scope.cells[m.to as usize].account, item)).or_insert_with(Line::new)
                     .add(scope, rank, scope.dim(m.to, entry, 'p'), m.amount, 1, native[index]);
             }
         }
@@ -568,6 +580,8 @@ pub fn sum(scope: &Scope, deed: &Deed) -> Whole {
                     "revenue:goods" => out.goods += line.amount,
                     "revenue:service" | "revenue:interest" => out.services += line.amount,
                     "revenue:recovery" => out.recovered += line.amount,
+                    "revenue:support" => out.support += line.amount,
+                    "revenue:grant" => out.grants += line.amount,
                     _ => {}
                 }
             }

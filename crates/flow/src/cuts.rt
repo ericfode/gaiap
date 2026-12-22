@@ -1,10 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use ledger::chart::Element;
 use ledger::model::{NONE, Sym};
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::acts::near;
 use crate::graph::Sums;
+use crate::places::Places;
 use crate::refs::{Refs, name};
 use crate::roles::{End, end, toil};
 use crate::scope::Scope;
@@ -28,11 +29,6 @@ struct Slice {
 
 pub struct Cuts {
     sides: Vec<BTreeMap<Sym, Slice>>,
-}
-
-struct Places {
-    owners: BTreeMap<Sym, Sym>,
-    pilots: BTreeSet<Sym>,
 }
 
 impl Slice {
@@ -63,33 +59,6 @@ impl Slice {
     }
 }
 
-impl Places {
-    fn new(scope: &Scope) -> Places {
-        let (policy, find) = (scope.policy, |text: &str| scope.journal.names.find(text).unwrap_or(NONE));
-        let mut names: BTreeSet<Sym> = policy.parties.iter().filter(|party| party.kind == "member").map(|party| find(&party.id)).collect();
-        for cell in &scope.journal.cells { names.insert(cell.at.actor); }
-        for rank in 0..scope.order.len() { names.insert(scope.entry(rank).at.actor); }
-        names.remove(&NONE);
-        let parents: BTreeMap<&str, &str> = policy.places.iter().filter_map(|place| Some((place.id.as_str(), place.parent.as_deref()?))).collect();
-        let mut out = Places { owners: BTreeMap::new(), pilots: BTreeSet::new() };
-        for place in &policy.places {
-            let mut at = place.id.as_str();
-            for _ in 0..=policy.places.len() {
-                let pilot = find(at);
-                if names.contains(&pilot) {
-                    out.owners.insert(find(&place.id), pilot);
-                    out.pilots.insert(pilot);
-                    break;
-                }
-                let Some(up) = parents.get(at) else { break };
-                at = up;
-            }
-        }
-        out.owners.remove(&NONE);
-        out
-    }
-}
-
 fn span(scope: &Scope) -> i128 { scope.length().max(1) as i128 }
 
 fn held(scope: &Scope, sums: &[Sums]) -> Vec<i128> {
@@ -105,7 +74,7 @@ fn held(scope: &Scope, sums: &[Sums]) -> Vec<i128> {
     out
 }
 
-pub fn gather(scope: &Scope, sums: &[Sums]) -> Cuts {
+pub fn gather(scope: &Scope, sums: &[Sums], places: &Places) -> Cuts {
     let mut sides: Vec<BTreeMap<Sym, Slice>> = SIDES.iter().map(|_| BTreeMap::new()).collect();
     for rank in scope.start..scope.order.len() {
         let entry = scope.entry(rank);
@@ -116,7 +85,8 @@ pub fn gather(scope: &Scope, sums: &[Sums]) -> Cuts {
                 if !works && !matches!(class.element, Element::Revenue | Element::Expense) { continue; }
                 let amount = sign * m.amount as i128;
                 for at in 0..SIDES.len() {
-                    let slice = sides[at].entry(scope.dim(cell, entry, SIDES[at].2)).or_insert_with(Slice::new);
+                    let named = scope.dim(cell, entry, SIDES[at].2);
+                    let slice = sides[at].entry(if at == PILOT { places.who(scope, rank, m, named) } else { named }).or_insert_with(Slice::new);
                     if works { slice.worked += amount; }
                     else if class.element == Element::Revenue { slice.back -= amount; }
                     else {
@@ -131,7 +101,6 @@ pub fn gather(scope: &Scope, sums: &[Sums]) -> Cuts {
             }
         }
     }
-    let places = Places::new(scope);
     for pilot in &places.pilots { sides[PILOT].entry(*pilot).or_insert_with(Slice::new); }
     for (cell, held) in held(scope, sums).into_iter().enumerate() {
         let closing = sums[cell].closing();

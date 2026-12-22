@@ -28,18 +28,21 @@ struct Cover {
 #[derive(Default)]
 pub struct Covers {
     by: BTreeMap<(Sym, Sym), Cover>,
+    told: BTreeMap<(Sym, Sym), i128>,
     lost: Vec<Loss>,
 }
 
 type Purse = VecDeque<(Option<Sym>, u64)>;
 
 impl Covers {
-    pub fn raise(&mut self, scope: &Scope, entry: &Entry) {
+    pub fn raise(&mut self, scope: &Scope, entry: &Entry, now: bool) {
         for m in &entry.moves {
             for (cell, other, sign) in [(m.from, m.to, 1i128), (m.to, m.from, -1i128)] {
                 if scope.class(cell).code != "asset:allowance" || claims(scope.class(other)) { continue; }
-                let cover = self.by.entry((scope.own(cell, 'l'), scope.own(cell, 'w'))).or_default();
+                let key = (scope.own(cell, 'l'), scope.own(cell, 'w'));
+                let cover = self.by.entry(key).or_default();
                 let change = sign * m.amount as i128;
+                if now && scope.spot(other) == Spot::End { *self.told.entry(key).or_insert(0) += change; }
                 if scope.spot(other) == Spot::End { *cover.costs.entry(scope.dim(other, entry, 'q')).or_insert(0) += change; } else { cover.elsewhere += change; }
             }
         }
@@ -54,7 +57,7 @@ impl Covers {
     }
 
     pub fn settle(self, scope: &Scope, rest: &mut [Open]) -> Vec<Loss> {
-        let mut lost = self.lost;
+        let (mut lost, mut told) = (self.lost, self.told);
         let mut purses: BTreeMap<(Sym, Sym), Purse> = BTreeMap::new();
         for (key, cover) in self.by {
             let mut purse = cover.purse(scope);
@@ -63,8 +66,12 @@ impl Covers {
         }
         for row in rest {
             let Some(purse) = purses.get_mut(&(row.lot, row.party)) else { continue };
+            let open: i128 = row.unpaid.iter().map(|debt| debt.amount as i128).sum();
             for debt in &mut row.unpaid { draw(purse, debt, &mut lost); }
             row.unpaid.retain(|debt| debt.amount > 0);
+            let Some(left) = told.get_mut(&(row.lot, row.party)) else { continue };
+            row.told = (open - row.unpaid.iter().map(|debt| debt.amount as i128).sum::<i128>()).min(*left).max(0);
+            *left -= row.told;
         }
         lost
     }

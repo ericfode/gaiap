@@ -3,6 +3,7 @@ use ledger::chart::Element;
 use ledger::model::Sym;
 use ledger::write::big;
 use wire::{J, obj, s};
+use crate::places::Places;
 use crate::refs::{Refs, name};
 use crate::roles::Spot;
 use crate::scope::{Kind, Scope};
@@ -22,13 +23,13 @@ pub struct Pilot {
     pub away: Option<Refs>,
 }
 
-pub fn gather(scope: &Scope) -> BTreeMap<Sym, Pilot> {
+pub fn gather(scope: &Scope, places: &Places) -> BTreeMap<Sym, Pilot> {
     let mut out: BTreeMap<Sym, Pilot> = BTreeMap::new();
     let mut crews: BTreeMap<Sym, BTreeSet<Sym>> = BTreeMap::new();
     for rank in scope.start..scope.order.len() {
         let entry = scope.entry(rank);
         for m in &entry.moves {
-            let who = scope.whose(m.from, m.to, entry, 'a');
+            let who = places.who(scope, rank, m, scope.whose(m.from, m.to, entry, 'a'));
             if !who.is_none() { crews.entry(scope.whose(m.from, m.to, entry, 'q')).or_default().insert(who); }
             for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
                 let class = scope.class(cell);
@@ -36,7 +37,7 @@ pub fn gather(scope: &Scope) -> BTreeMap<Sym, Pilot> {
                 let counted = class.element == Element::Revenue || (scope.spot(cell) == Spot::End && class.element != Element::Equity
                     && scope.kind(cell) != Kind::Goods);
                 if !counted { continue; }
-                let actor = scope.dim(cell, entry, 'a');
+                let actor = places.who(scope, rank, m, scope.dim(cell, entry, 'a'));
                 if actor.is_none() { continue; }
                 let pilot = out.entry(actor).or_default();
                 match class.element {

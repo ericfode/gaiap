@@ -16,6 +16,9 @@ pub mod graph;
 pub mod average;
 pub mod totals;
 pub mod books;
+pub mod owners;
+pub mod places;
+pub mod strays;
 pub mod later;
 pub mod covers;
 pub mod open;
@@ -48,7 +51,9 @@ pub fn cli(args: &[String]) -> R<String> {
     let mut journal = read::journal(&file(&options.files[0])?)?;
     let policy = policy::read(&file(&options.files[1])?)?;
     scope::prepare(&mut journal, &policy);
-    let scope = Scope::new(&journal, &policy, options.limits.refs)?;
-    let out = match &options.ask { Some(ask) => trace::document(&scope, &options.limits, ask)?, None => report::document(&scope, &options.limits)? };
+    let mut scope = Scope::new(&journal, &policy, options.limits.refs)?;
+    let owned = owners::find(&scope)?;
+    scope.give(&owned.gifts);
+    let out = match &options.ask { Some(ask) => trace::document(&scope, &options.limits, ask)?, None => report::document(&scope, owned, &options.limits)? };
     Ok(out.render())
 }

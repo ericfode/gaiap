@@ -81,7 +81,7 @@ impl Sums {
 }
 
 pub fn sums(scope: &Scope) -> Vec<Sums> {
-    let mut out = vec![Sums::default(); scope.journal.cells.len()];
+    let mut out = vec![Sums::default(); scope.cells.len()];
     for rank in 0..scope.order.len() {
         for m in &scope.entry(rank).moves {
             let amount = m.amount as i128;
@@ -113,8 +113,8 @@ fn places(scope: &Scope, level: usize) -> (Vec<u32>, Vec<Spotted>) {
     let mut seen: BTreeMap<Spotted, u32> = BTreeMap::new();
     let mut keys = Vec::new();
     let mut of = Vec::new();
-    for cell in 0..scope.journal.cells.len() {
-        let c = scope.journal.cells[cell];
+    for cell in 0..scope.cells.len() {
+        let c = scope.cells[cell];
         let key = Spotted { account: c.account, unit: scope.unit(cell as u32), place: kept(level, "place", c.at.place), item: kept(level, "item", c.at.item),
             lot: kept(level, "lot", c.at.lot), party: kept(level, "party", c.at.party) };
         let next = keys.len() as u32;
@@ -299,7 +299,7 @@ fn worded<'a>(scope: &Scope<'a>, link: &Link) -> [&'a str; 6] {
 
 fn spelled<'a>(scope: &Scope<'a>, node: &Node) -> (&'a str, usize, &'a str, [&'a str; 4]) {
     let key = node.key;
-    (scope.text(key.unit), scope.journal.classes[node.cell as usize], scope.text(key.account),
+    (scope.text(key.unit), scope.classes[node.cell as usize], scope.text(key.account),
         [scope.text(key.place), scope.text(key.item), scope.text(key.lot), scope.text(key.party)])
 }
 

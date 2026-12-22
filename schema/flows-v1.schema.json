@@ -303,6 +303,28 @@
         {"$ref": "#/$defs/rest"}
       ]
     },
+    "harm": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["nature", "word", "unit", "item", "amount", "native", "places", "byOrigin", "count", "entries"],
+          "properties": {
+            "nature": {"allOf": [{"$ref": "#/$defs/name"}, {"not": {"const": "rest"}}]},
+            "word": {"$ref": "#/$defs/name-or-none"},
+            "unit": {"$ref": "#/$defs/name"},
+            "item": {"$ref": "#/$defs/name-or-none"},
+            "amount": {"$ref": "#/$defs/signed"},
+            "native": {"anyOf": [{"$ref": "#/$defs/native"}, {"type": "null"}]},
+            "places": {"anyOf": [{"$ref": "#/$defs/spots"}, {"type": "null"}]},
+            "byOrigin": {"$ref": "#/$defs/signed"},
+            "count": {"$ref": "#/$defs/count"},
+            "entries": {"$ref": "#/$defs/entries"}
+          }
+        },
+        {"$ref": "#/$defs/rest"}
+      ]
+    },
     "doubtful": {
       "oneOf": [
         {
@@ -349,7 +371,7 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["nature", "word", "unit", "item", "amount", "native", "places", "goal", "count", "entries"],
+          "required": ["nature", "word", "unit", "item", "amount", "native", "places", "byOrigin", "goal", "count", "entries"],
           "properties": {
             "nature": {"allOf": [{"$ref": "#/$defs/name"}, {"not": {"const": "rest"}}]},
             "word": {"$ref": "#/$defs/name-or-none"},
@@ -358,6 +380,7 @@
             "amount": {"$ref": "#/$defs/signed"},
             "native": {"anyOf": [{"$ref": "#/$defs/native"}, {"type": "null"}]},
             "places": {"anyOf": [{"$ref": "#/$defs/spots"}, {"type": "null"}]},
+            "byOrigin": {"$ref": "#/$defs/signed"},
             "goal": {"type": "null"},
             "count": {"$ref": "#/$defs/count"},
             "entries": {"$ref": "#/$defs/entries"}
@@ -463,7 +486,9 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["what", "side", "lot", "party", "place", "unit", "item", "amount", "settled", "sinceMs", "dueMs", "count", "entries"],
+          "required": [
+            "what", "side", "lot", "party", "place", "unit", "item", "amount", "settled", "sinceMs", "atLeast", "dueMs", "count", "entries"
+          ],
           "properties": {
             "what": {"$ref": "#/$defs/name"},
             "side": {"enum": ["ours", "owed-to-us", "owed-by-us", "promised", "expected", "at-risk", "unknown"]},
@@ -475,6 +500,7 @@
             "amount": {"$ref": "#/$defs/signed"},
             "settled": {"$ref": "#/$defs/signed"},
             "sinceMs": {"$ref": "#/$defs/count"},
+            "atLeast": {"type": "boolean"},
             "dueMs": {"$ref": "#/$defs/count-or-none"},
             "count": {"$ref": "#/$defs/count"},
             "entries": {"$ref": "#/$defs/entries"}
@@ -573,7 +599,7 @@
     "doubt": {
       "enum": [
         "unexplained-receipt", "unexplained-payment", "missing-goods", "unpriced-input", "no-time", "same-receipt", "no-evidence", "unknown-party",
-        "friend-price", "sits-still", "late-receipts"
+        "friend-price", "sits-still", "late-receipts", "loss-elsewhere", "no-purpose"
       ]
     },
     "range": {
@@ -721,9 +747,9 @@
     "reason": {
       "enum": [
         "cost-exceeds-revenue", "friend-price", "goal-missed", "goal-not-reached", "goal-reached", "goal-set-late", "goods-went-on", "late-receipts",
-        "missing-goods", "no-evidence", "no-goal-set", "no-purpose-named", "no-result-recorded", "no-time", "not-in-the-policy", "nothing-happened",
-        "nothing-sold", "nothing-sold-yet", "nothing-used", "result-not-proven", "revenue-covers-cost", "same-receipt", "sits-still",
-        "unexplained-payment", "unexplained-receipt", "unknown-party", "unpriced-input", "value-still-held"
+        "loss-elsewhere", "missing-goods", "no-evidence", "no-goal-set", "no-purpose", "no-purpose-named", "no-result-recorded", "no-time",
+        "not-in-the-policy", "nothing-happened", "nothing-sold", "nothing-sold-yet", "nothing-used", "result-not-proven", "revenue-covers-cost",
+        "same-receipt", "sits-still", "unexplained-payment", "unexplained-receipt", "unknown-party", "unpriced-input", "value-still-held"
       ]
     },
     "purpose": {
@@ -746,7 +772,7 @@
         "older": {"type": "boolean"},
         "endsMs": {"$ref": "#/$defs/count-or-none"},
         "in": {"type": "array", "items": {"$ref": "#/$defs/line"}},
-        "lost": {"type": "array", "items": {"$ref": "#/$defs/line"}},
+        "lost": {"type": "array", "items": {"$ref": "#/$defs/harm"}},
         "unexplained": {"type": "array", "items": {"$ref": "#/$defs/doubtful"}},
         "back": {"type": "array", "items": {"$ref": "#/$defs/brought"}},
         "into": {"type": "array", "items": {"$ref": "#/$defs/put"}},
@@ -860,11 +886,21 @@
         "atMs": {"$ref": "#/$defs/count"}
       }
     },
+    "owners": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["purpose", "amount"],
+        "properties": {"purpose": {"$ref": "#/$defs/name-or-none"}, "amount": {"$ref": "#/$defs/signed"}}
+      }
+    },
     "finding": {
       "type": "object",
       "unevaluatedProperties": false,
       "required": [
-        "kind", "purpose", "place", "item", "lot", "party", "unit", "amount", "share", "weight", "cases", "sinceMs", "count", "entries", "asks"
+        "kind", "purpose", "place", "item", "lot", "party", "unit", "amount", "share", "weight", "cases", "sinceMs", "atLeast", "count", "entries",
+        "asks"
       ],
       "properties": {
         "purpose": {"$ref": "#/$defs/name-or-none"},
@@ -881,10 +917,11 @@
           "properties": {
             "of": {
               "enum": [
-                "everything-put-in", "all-stock", "all-in-service", "cost-of-the-purpose", "fuel", "all-that-was-used", "time-worked", "time-online",
-                "all-spending", "all-cash-paid", "charged-to-the-purpose", "budgets-and-own-charges", "sales", "sales-and-favors", "sales-and-costs",
-                "all-open-jobs", "all-goods-away", "all-open-claims", "all-noted-claims", "all-we-owe", "all-we-promised", "all-we-owe-and-promised",
-                "cost-of-making", "cost-of-fetching", "paid-for-these-goods", "asked-for-these-hours", "all-that-was-told", "all-entries"
+                "everything-put-in", "all-stock", "all-in-service", "cost-of-the-purpose", "cost-of-these-purposes", "cost-with-these-losses",
+                "all-that-came-back", "fuel", "all-that-was-used", "time-worked", "time-online", "all-costs", "all-cash-paid",
+                "charged-to-the-purpose", "budgets-and-own-charges", "sales", "sales-and-favors", "sales-and-costs", "all-open-jobs",
+                "all-goods-away", "all-open-claims", "all-noted-claims", "all-we-owe", "all-we-promised", "all-we-owe-and-promised", "cost-of-making",
+                "cost-of-fetching", "paid-for-these-goods", "asked-for-these-hours", "all-that-was-told", "all-entries"
               ]
             },
             "amount": {"$ref": "#/$defs/count"}
@@ -893,6 +930,7 @@
         "weight": {"$ref": "#/$defs/count"},
         "cases": {"$ref": "#/$defs/count"},
         "sinceMs": {"$ref": "#/$defs/count-or-none"},
+        "atLeast": {"type": "boolean"},
         "count": {"$ref": "#/$defs/count"},
         "entries": {"$ref": "#/$defs/entries"},
         "asks": {"type": "string", "minLength": 1}
@@ -905,9 +943,9 @@
               "enum": [
                 "loss", "waste", "unexplained", "below-zero", "idle-time", "still-stock", "idle-asset", "unfinished-job", "late-shipment",
                 "old-claim", "overdue-debt", "overdue-promise", "unproven-result", "route-loss", "losing", "unpriced-input", "friend-price",
-                "unknown-party", "no-evidence", "same-receipt", "no-time", "late-receipts", "uncertain", "dear-make", "dear-fetch", "low-per-hour",
-                "crossed-trades", "no-result", "goal-missed", "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused",
-                "without-authority", "officer-paid", "closed-with-duties"
+                "only-with-help", "loss-elsewhere", "unknown-party", "no-evidence", "same-receipt", "no-time", "late-receipts", "uncertain",
+                "dear-make", "dear-fetch", "low-per-hour", "crossed-trades", "no-result", "goal-missed", "no-purpose", "over-budget",
+                "over-allocated", "after-close", "while-paused", "without-authority", "officer-paid", "closed-with-duties"
               ]
             },
             "rest": {"const": true}
@@ -920,12 +958,19 @@
             "cause": {"$ref": "#/$defs/name-or-none"},
             "recovered": {"$ref": "#/$defs/count"},
             "native": {"$ref": "#/$defs/native"},
+            "purposes": {"$ref": "#/$defs/owners"},
             "rest": false
           }
         },
         {
           "required": ["cause"],
-          "properties": {"kind": {"enum": ["waste"]}, "cause": {"$ref": "#/$defs/name-or-none"}, "native": {"$ref": "#/$defs/native"}, "rest": false}
+          "properties": {
+            "kind": {"enum": ["waste"]},
+            "cause": {"$ref": "#/$defs/name-or-none"},
+            "native": {"$ref": "#/$defs/native"},
+            "purposes": {"$ref": "#/$defs/owners"},
+            "rest": false
+          }
         },
         {
           "required": ["way"],
@@ -1041,6 +1086,36 @@
           }
         },
         {
+          "required": ["result", "withoutIt", "help", "span"],
+          "properties": {
+            "kind": {"enum": ["only-with-help"]},
+            "result": {"$ref": "#/$defs/signed"},
+            "withoutIt": {"$ref": "#/$defs/signed"},
+            "help": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["nature", "amount"],
+                "properties": {"nature": {"enum": ["support", "grants", "recoveries"]}, "amount": {"$ref": "#/$defs/signed"}}
+              }
+            },
+            "span": {"$ref": "#/$defs/span"},
+            "rest": false
+          }
+        },
+        {
+          "required": ["result", "withIt", "purposes", "span"],
+          "properties": {
+            "kind": {"enum": ["loss-elsewhere"]},
+            "result": {"$ref": "#/$defs/signed"},
+            "withIt": {"$ref": "#/$defs/signed-or-none"},
+            "purposes": {"type": "array", "items": {"$ref": "#/$defs/name"}},
+            "span": {"$ref": "#/$defs/span"},
+            "rest": false
+          }
+        },
+        {
           "required": ["parties", "unpaid", "unjudged"],
           "properties": {
             "kind": {"enum": ["unknown-party"]},
@@ -1110,10 +1185,12 @@
         },
         {
           "required": [],
+          "properties": {"kind": {"enum": ["no-purpose"]}, "unjudged": {"type": "array", "items": {"$ref": "#/$defs/name"}}, "rest": false}
+        },
+        {
+          "required": [],
           "properties": {
-            "kind": {
-              "enum": ["no-purpose", "without-authority", "after-close", "while-paused", "over-budget", "over-allocated", "closed-with-duties"]
-            },
+            "kind": {"enum": ["without-authority", "after-close", "while-paused", "over-budget", "over-allocated", "closed-with-duties"]},
             "rest": false
           }
         }
@@ -1614,9 +1691,9 @@
                 "enum": [
                   "loss", "waste", "unexplained", "below-zero", "idle-time", "still-stock", "idle-asset", "unfinished-job", "late-shipment",
                   "old-claim", "overdue-debt", "overdue-promise", "unproven-result", "route-loss", "losing", "unpriced-input", "friend-price",
-                  "unknown-party", "no-evidence", "same-receipt", "no-time", "late-receipts", "uncertain", "dear-make", "dear-fetch", "low-per-hour",
-                  "crossed-trades", "no-result", "goal-missed", "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused",
-                  "without-authority", "officer-paid", "closed-with-duties"
+                  "only-with-help", "loss-elsewhere", "unknown-party", "no-evidence", "same-receipt", "no-time", "late-receipts", "uncertain",
+                  "dear-make", "dear-fetch", "low-per-hour", "crossed-trades", "no-result", "goal-missed", "no-purpose", "over-budget",
+                  "over-allocated", "after-close", "while-paused", "without-authority", "officer-paid", "closed-with-duties"
                 ]
               },
               "purpose": {"$ref": "#/$defs/name-or-none"},

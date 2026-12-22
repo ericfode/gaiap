@@ -23,6 +23,7 @@ pub const HOUR: i128 = 3_600_000;
 pub struct Verdict {
     pub word: &'static str,
     pub because: &'static str,
+    pub plain: &'static str,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -94,7 +95,7 @@ pub fn verdicts(scope: &Scope, registry: &Registry, all: &Purposes, gaps: &Found
     }).collect()
 }
 
-fn say(word: &'static str, because: &'static str) -> Verdict { Verdict { word, because } }
+fn say(word: &'static str, because: &'static str) -> Verdict { Verdict { word, because, plain: word } }
 
 struct Facts<'a> {
     purpose: Option<&'a Purpose>,
@@ -130,7 +131,7 @@ fn judge(facts: &Facts, gaps: &Gaps) -> Verdict {
     }
     if !turned(&worst, &best) { return now; }
     doubts.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
-    say("unknown", doubts[0].2)
+    Verdict { plain: now.word, ..say("unknown", doubts[0].2) }
 }
 
 impl Case {
@@ -297,9 +298,9 @@ fn used<'a>(scope: &Scope<'a>, deed: &Deed, most: usize) -> Vec<(&'static str, V
         let item = if item.is_none() { scope.item(*unit) } else { *item };
         let row = vec![("nature", s(class.line)), ("word", said(scope, *detail, *at)), ("unit", name(scope, *unit)), ("item", name(scope, item)), ("amount", big(line.amount)),
             ("native", paired(scope, &line.native)), ("places", spots(scope, *unit, line, most))];
-        let item = Item { order: (*at, vec![scope.text(*unit), scope.text(item), scope.word(*detail, *at)]), unit: *unit, amount: line.amount, refs: line.refs.clone(), row };
+        let mut item = Item { order: (*at, vec![scope.text(*unit), scope.text(item), scope.word(*detail, *at)]), unit: *unit, amount: line.amount, refs: line.refs.clone(), row };
         match end(class) {
-            End::Lost | End::Wasted => lost.push(item),
+            End::Lost | End::Wasted => { item.row.push(("byOrigin", big(line.given))); lost.push(item); }
             End::Unexplained => unknown.push(with(item, "out")),
             _ => into.push(item),
         }
@@ -370,7 +371,7 @@ fn back<'a>(scope: &Scope<'a>, purpose: Option<&'a Purpose>, deed: &Deed, whole:
         let class = &CHART[*at];
         if class.element != Element::Revenue || line.amount == 0 { continue; }
         let row = vec![("nature", s(class.line)), ("word", said(scope, *detail, *at)), ("unit", name(scope, *unit)), ("item", name(scope, *item)), ("amount", big(line.amount)),
-            ("native", paired(scope, &line.native)), ("places", spots(scope, *unit, line, most)), ("goal", J::Null)];
+            ("native", paired(scope, &line.native)), ("places", spots(scope, *unit, line, most)), ("byOrigin", big(line.given)), ("goal", J::Null)];
         out.push(Item { order: (*at, vec![scope.text(*unit), scope.text(*item), scope.word(*detail, *at)]), unit: *unit, amount: line.amount, refs: line.refs.clone(), row });
     }
     for (unit, told) in &deed.told { results.insert(metric(scope.text(*unit)).unwrap_or(""), told.clone()); }
@@ -423,7 +424,7 @@ fn waiting(scope: &Scope, deed: &Deed, most: usize) -> J {
     let items = deed.open.iter().filter(|open| open.what != "unidentified").map(|open| {
         let mut row = vec![("what", s(open.what)), ("side", s(open.side)), ("lot", name(scope, open.lot)), ("party", name(scope, open.party)),
             ("place", name(scope, open.place)), ("unit", name(scope, open.unit)), ("item", name(scope, open.item)), ("amount", big(open.amount)), ("settled", big(open.settled))];
-        row.extend([("sinceMs", time(Some(open.since))), ("dueMs", time(open.due))]);
+        row.extend([("sinceMs", time(Some(open.since))), ("atLeast", J::Bool(scope.at_least(Some(open.since)))), ("dueMs", time(open.due))]);
         Item { order: (open.since as usize, vec![scope.text(open.lot), scope.text(open.party), scope.text(open.unit), open.what, scope.text(open.place)]), unit: open.unit, amount: open.amount,
             refs: open.refs.clone(), row }
     }).collect();

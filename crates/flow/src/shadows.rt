@@ -7,7 +7,7 @@ use crate::pots::{Parts, Pot, minus, plus};
 use crate::prices::{Prices, tied};
 use crate::purposes::{Input, Trips};
 use crate::refs::Refs;
-use crate::roles::{End, Nature, Spot, end, nature};
+use crate::roles::{End, Nature, Spot, end, nature, spoils};
 use crate::scope::{Kind, Scope};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -38,7 +38,7 @@ pub type Balance = BTreeMap<u32, i128>;
 impl Carry {
     pub fn effort(self) -> bool { matches!(self, Carry::Time | Carry::Operator) }
 
-    fn units(self) -> bool { matches!(self, Carry::Unpriced | Carry::Friendly) }
+    pub fn units(self) -> bool { matches!(self, Carry::Unpriced | Carry::Friendly) }
 }
 
 #[derive(Debug, Clone)]
@@ -49,6 +49,15 @@ pub struct Landed {
     pub time: i128,
     pub rests: BTreeMap<Sym, i128>,
     pub refs: Refs,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Bare {
+    pub rank: usize,
+    pub index: usize,
+    pub cell: u32,
+    pub mark: u32,
+    pub amount: i128,
 }
 
 pub struct Shadows<'a, 'b> {
@@ -68,6 +77,7 @@ pub struct Shadows<'a, 'b> {
     pub seen: Vec<BTreeMap<u32, Refs>>,
     pub past: Vec<BTreeMap<u32, Refs>>,
     pub landed: BTreeMap<(Sym, Nature, Sym), Landed>,
+    pub bare: Vec<Bare>,
     bases: BTreeMap<Sym, u64>,
     opened: BTreeSet<Shop>,
     given: BTreeMap<usize, Parts>,
@@ -101,7 +111,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
         }
         let mut lots = BTreeSet::new();
         let mut plant = BTreeSet::new();
-        for cell in 0..scope.journal.cells.len() {
+        for cell in 0..scope.cells.len() {
             let lot = scope.own(cell as u32, 'l');
             if lot.is_none() { continue; }
             if works(scope, cell as u32) { lots.insert(lot); }
@@ -111,7 +121,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
         let count = tanks.keys.len();
         Shadows { scope, tanks, lots, jobs, shelves, marks: Vec::new(), by: BTreeMap::new(), with: vec![Vec::new(); count],
             early: Vec::new(), shops: BTreeMap::new(), shut: BTreeMap::new(), stays: BTreeMap::new(), stayed: BTreeMap::new(), seen: vec![BTreeMap::new(); count],
-            past: vec![BTreeMap::new(); if ever { count } else { 0 }], landed: BTreeMap::new(), bases: BTreeMap::new(), opened: BTreeSet::new(), given: BTreeMap::new(), shared: BTreeMap::new(), spread: BTreeSet::new(), drawn: BTreeMap::new(),
+            past: vec![BTreeMap::new(); if ever { count } else { 0 }], landed: BTreeMap::new(), bare: Vec::new(), bases: BTreeMap::new(), opened: BTreeSet::new(), given: BTreeMap::new(), shared: BTreeMap::new(), spread: BTreeSet::new(), drawn: BTreeMap::new(),
             now: 0, fresh: BTreeMap::new(), owners: BTreeMap::new(), friends: friends(scope), prices: Prices::new(scope.policy) }
     }
 
@@ -234,8 +244,8 @@ impl<'a, 'b> Shadows<'a, 'b> {
             if free > 0 {
                 let mark = self.mark(Mark { carry: Carry::Unpriced, nature, unit: scope.unit(m.to), purpose });
                 plus(&mut parts, &[(mark, free)])?;
-            } else if nature == Nature::Bought && self.friends.contains(&scope.whose(m.from, m.to, entry, 'w')) {
-                if let Some(favour) = self.favour(entry, step, purpose) { plus(&mut parts, &[favour])?; }
+            } else if matches!(nature, Nature::Bought | Nature::Received) && self.friends.contains(&scope.whose(m.from, m.to, entry, 'w')) {
+                if let Some(favour) = self.favour(entry, step, nature, purpose) { plus(&mut parts, &[favour])?; }
             }
         }
         if goods && left == Spot::Goods && right == Spot::Outside {
@@ -252,6 +262,8 @@ impl<'a, 'b> Shadows<'a, 'b> {
         let scope = self.scope;
         let entry = scope.entry(step.rank);
         let m = &entry.moves[step.index];
+        self.bares(step, step.from, m.from, parts, -1);
+        self.bares(step, step.to, m.to, parts, 1);
         if let Some(shop) = self.eater(entry, m.to, m.from) {
             if !shop.lot.is_none() { self.owners.insert(shop.lot, scope.whose(m.to, m.from, entry, 'q')); }
             for (mark, amount) in parts { self.credit(shop, *mark, *amount as i128); }
@@ -271,6 +283,16 @@ impl<'a, 'b> Shadows<'a, 'b> {
             for (mark, amount) in parts { seen.entry(*mark).or_insert_with(Refs::new).note(step.rank, *amount, scope.most); }
         }
         Ok(())
+    }
+
+    fn bares(&mut self, step: &Step, tank: u32, cell: u32, parts: &[(u32, u64)], sign: i128) {
+        if tank == NO || self.tanks.holds(tank as usize) { return; }
+        let class = self.scope.class(cell);
+        if !self.tanks.keys[tank as usize].purpose.is_none() && !spoils(class) && class.code != "expense:shrinkage" { return; }
+        for (mark, amount) in parts {
+            if self.marks[*mark as usize].carry.effort() { continue; }
+            self.bare.push(Bare { rank: step.rank, index: step.index, cell, mark: *mark, amount: sign * *amount as i128 });
+        }
     }
 
     fn source(&self, entry: &Entry, index: usize) -> Option<Shop> {
@@ -293,9 +315,16 @@ impl<'a, 'b> Shadows<'a, 'b> {
         let tank = &mut self.with[step.from as usize];
         if held == 0 || tank.is_empty() { return Vec::new(); }
         if held == step.before { return std::mem::take(tank); }
+        let given = self.scope.given(step.rank, step.index).filter(|_| self.tanks.holds(step.from as usize));
+        let fellows = if given.is_some() { self.scope.fellows(step.rank, step.index) } else { &[] };
+        let unit = self.tanks.keys[step.from as usize].unit;
         let mut out = Vec::new();
         for (mark, whole) in tank.iter() {
-            let part = tally::release(*whole, step.before, held).unwrap_or(0);
+            let about = self.marks[*mark as usize];
+            let part = if given == Some(about.purpose) {
+                let part = tally::release(*whole, step.own, step.first).unwrap_or(0);
+                if about.carry.units() && about.unit == unit { part.min(step.first) } else { part }
+            } else if fellows.contains(&about.purpose) { 0 } else { tally::release(*whole, step.before, held).unwrap_or(0) };
             if part > 0 { out.push((*mark, part)); }
         }
         minus(tank, &out);
@@ -366,11 +395,11 @@ impl<'a, 'b> Shadows<'a, 'b> {
         Ok(())
     }
 
-    fn favour(&mut self, entry: &Entry, step: &Step, purpose: Sym) -> Option<(u32, u64)> {
+    fn favour(&mut self, entry: &Entry, step: &Step, nature: Nature, purpose: Sym) -> Option<(u32, u64)> {
         let scope = self.scope;
         let m = &entry.moves[step.index];
         let unit = scope.unit(m.to);
-        let mark = |carry: Carry, unit: Sym| Mark { carry, nature: Nature::Bought, unit, purpose };
+        let mark = |carry: Carry, unit: Sym| Mark { carry, nature, unit, purpose };
         let place = scope.text(scope.near(m.from, m.to, entry, 'p'));
         let Some(fair) = self.prices.cost(scope.text(scope.item(unit)), Some(place), scope.time(step.rank), step.amount) else {
             return Some((self.mark(mark(Carry::Friendly, unit)), step.amount));
@@ -382,7 +411,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
     fn blank(&mut self, entry: &Entry, step: &Step) -> u64 {
         let scope = self.scope;
         let m = &entry.moves[step.index];
-        let cell = |at: u32| scope.journal.cells[at as usize];
+        let cell = |at: u32| scope.cells[at as usize];
         let mut left = step.amount;
         for index in 0..entry.moves.len() {
             let other = &entry.moves[index];
@@ -506,7 +535,7 @@ fn friends(scope: &Scope) -> BTreeSet<Sym> {
 }
 
 fn works(scope: &Scope, cell: u32) -> bool {
-    let account = scope.text(scope.journal.cells[cell as usize].account);
+    let account = scope.text(scope.cells[cell as usize].account);
     feeds(scope, cell) || ["in:made", "in:mined", "in:salvaged", "in:looted", "held:transit", "held:job", "memo:open:job", "memo:open:run",
         "memo:open:build", "memo:open:parcel"].contains(&account)
 }

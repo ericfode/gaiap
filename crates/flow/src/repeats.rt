@@ -16,6 +16,7 @@ impl Repeats {
         let mut shown: Vec<(Sym, bool, usize)> = Vec::new();
         for rank in 0..dated + scope.undated.len() {
             if rank >= dated && !scope.earlier(rank) { continue; }
+            if scope.entry(rank).moves.is_empty() { continue; }
             for receipt in &scope.entry(rank).evidence { shown.push((*receipt, rank < dated, rank)); }
         }
         shown.sort();
@@ -26,7 +27,7 @@ impl Repeats {
             while stop < shown.len() && shown[stop].0 == shown[start].0 { stop += 1; }
             if stop > start + 1 {
                 let mut alike: BTreeMap<Print, Vec<usize>> = BTreeMap::new();
-                for (_, _, rank) in &shown[start..stop] { alike.entry(print(scope, scope.entry(*rank))).or_default().push(*rank); }
+                for (_, _, rank) in &shown[start..stop] { alike.entry(print(scope, scope.plain(*rank))).or_default().push(*rank); }
                 for ranks in alike.into_values() { if ranks.len() > 1 { out.join(&ranks); } }
             }
             start = stop;
@@ -60,6 +61,6 @@ pub fn seen(scope: &Scope, m: &Move) -> bool { !matches!(m.basis, Basis::Allocat
 fn print(scope: &Scope, entry: &Entry) -> Print {
     let whole = !entry.moves.iter().any(|m| seen(scope, m));
     let bare = |at: Dims| if whole { at } else { Dims { purpose: NONE, ..at } };
-    let side = |cell: u32| { let c = scope.journal.cells[cell as usize]; Cell { at: bare(c.at), ..c } };
+    let side = |cell: u32| { let c = scope.cells[cell as usize]; Cell { at: bare(c.at), ..c } };
     (entry.kind, entry.effective.filter(|_| whole), bare(entry.at), entry.moves.iter().filter(|m| whole || seen(scope, m)).map(|m| (side(m.from), side(m.to), m.basis, m.amount, m.clears)).collect())
 }

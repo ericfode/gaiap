@@ -79,7 +79,7 @@ pub fn born(scope: &Scope, entry: &Entry, from: u32, to: u32, class: usize) -> O
     let nature = nature(scope.class(from), scope.spot(to));
     let goods = scope.kind(to) == Kind::Goods;
     if !goods && scope.kind(to) != Kind::Money {
-        return Origin { unit, nature, class: scope.journal.classes[from as usize], detail: NONE, item: NONE, place: NONE, purpose: NONE, party: NONE };
+        return Origin { unit, nature, class: scope.classes[from as usize], detail: NONE, item: NONE, place: NONE, purpose: NONE, party: NONE };
     }
     let detail = if matches!(scope.spot(to), Spot::Job | Spot::End) { scope.detail(to) } else { NONE };
     Origin { unit, nature, class, detail, item: if goods { NONE } else { scope.dim(to, entry, 'i') }, place: scope.dim(to, entry, 'p'),
@@ -90,7 +90,7 @@ pub fn leaving(scope: &Scope, rank: usize, index: usize) -> Way {
     let entry = scope.entry(rank);
     let m = &entry.moves[index];
     let end = if scope.class(m.to).code == "equity:unidentified" { End::Unexplained } else { End::Returned };
-    Way { end, class: scope.journal.classes[m.to as usize], detail: scope.detail(m.to), item: scope.dim(m.from, entry, 'i'), place: NONE, lot: NONE,
+    Way { end, class: scope.classes[m.to as usize], detail: scope.detail(m.to), item: scope.dim(m.from, entry, 'i'), place: NONE, lot: NONE,
         purpose: scope.whose(m.from, m.to, entry, 'q') }
 }
 
