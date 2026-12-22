@@ -36,6 +36,8 @@ class Losses:
 
     def paid_out(self):
         story, fact = self.story, self.fact
+        if any(where.gap for word in (PAYOUT, CASUALTY) for _, where in self.words[word]):
+            return
         wallet = story.at(f"asset:pilot_wallet:{fact.pilot}", "cr", fact, fact.pilot)
         net = self.taken(PAYOUT) - self.taken(CASUALTY)
         topped = story.free[wallet.place, "cr"] + net == FLOOR
@@ -79,7 +81,9 @@ class Losses:
                 story.notes["a ship was lost, and nobody says whether it is one that we bought"] += 1
         if lines:
             data["goods"] = lines
-        data |= self.cash(cash)
+        data |= self.cash([part for part in cash if not part[1].gap])
+        for when, part in self.timed([part for part in cash if part[1].gap]):
+            self.put("spend/loss", "spend", {"by": self.money(part, -1, when), "into": [{"as": f"loss:{cause}"}]}, when=when)
         if len(data) > 1:
             where = {"place": self.died("wreckPoiId") or self.died("wreckSystemId") or self.base} if sunk else {}
             id = self.put(f"lose/{cause}", "lose", data, **where)

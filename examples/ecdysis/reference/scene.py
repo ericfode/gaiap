@@ -23,7 +23,7 @@ class Gap:
 
 class Scene(Losses, Jobs):
     def __init__(self, story, fact, order, deal, told, lead):
-        self.story, self.fact, self.order, self.partner, self.lead = story, fact, order, story.party(fact, deal), lead
+        self.story, self.fact, self.order, self.deal, self.partner, self.lead = story, fact, order, deal, story.party(fact, deal), lead
         self.pilot = next((pair.pilot for pair in told if pair.pilot), fact.pilot)
         self.base = next((pair.base for pair in told if pair.base), None) or fact.place
         self.passes, self.words = [], collections.defaultdict(list)
@@ -225,10 +225,16 @@ class Scene(Losses, Jobs):
         self.sold(goods, got, charge, party)
         self.handed(self.words.pop("handed", []), party)
 
+    def traded(self, *keys):
+        if self.deal:
+            return self.deal[1][5:], sum(fill.units for fill in self.fact.fills if self.story.deal(self.fact, fill) == self.deal)
+        item = self.fact.item()
+        return item, (self.fact.units(*keys) if item else 0) or 0
+
     def unseen(self, paid, party):
         story, fact = self.story, self.fact
-        fuel, item = fact.proven("fuel"), fact.item()
-        units = int((fuel or (fact.units("quantity_filled", "quantity") if item else 0)) or 0)
+        fuel, (item, units) = fact.proven("fuel"), self.traded("quantity_filled", "quantity")
+        units = int(fuel or units)
         if units > 0:
             pilot, unit = self.pilot, "item:fuel" if fuel else f"item:{item}"
             goods, when = self.spotted("found", unit, {f"tank:{pilot}"} if fuel else {f"hold:{pilot}", f"locker:{self.base}:{pilot}"}, units)
@@ -259,8 +265,8 @@ class Scene(Losses, Jobs):
         fact, lines, when = self.fact, [], None
         need(got or not charge, f"{fact.id}: a fee on a sale that brought nothing")
         if got and not goods:
-            item, units = fact.item(), fact.units("quantity_sold", "quantity_filled", "quantity")
-            goods, lines, when = self.unshown(f"item:{item}", units, got[0][0]) if item and units else ([], [], None)
+            item, units = self.traded("quantity_sold", "quantity_filled", "quantity")
+            goods, lines, when = self.unshown(f"item:{item}", units, got[0][0]) if units else ([], [], None)
         lines = lines or self.goods(goods, -1) if got else []
         if lines:
             by = self.money(got, 1, when)

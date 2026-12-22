@@ -656,6 +656,17 @@ class Ships(Books):
         self.ordered(world, "spacemolt/uninstall_mod", (hold, "expense:ship_fitting:module", "item:module", 1, "cash_realized"))
         self.assertEqual((self.results(world)[1], unexplained(self.journal)), ({"module hold:pilot-1": 1}, {}))
 
+    def test_a_module_that_nobody_saw_go_in_is_not_taken_from_another_pilot(self):
+        world = World(["pilot-1", "pilot-2"], 5000)
+        for pilot, name, sides in ("pilot-2", "install_mod", (1, 0)), ("pilot-1", "uninstall_mod", (0, 1)):
+            ends = "expense:ship_fitting:module", f"stock:pilot_cargo:{pilot}:module"
+            if pilot == "pilot-2":
+                world.fact(pilot, "command", world.command("spacemolt", "buy"), [
+                    ("expense:market_purchase", "asset:pilot_wallet:pilot-2", "cr", 500, "cash_realized"), (ends[1], "revenue:purchase_volume:module", "item:module", 1, "cash_realized")])
+            world.fact(pilot, "command", world.command("spacemolt", name), [(ends[1 - sides[0]], ends[sides[0]], "item:module", 1, "cash_realized")])
+        self.assertEqual(self.results(world)[1], {"module fitted": 1, "module hold:pilot-1": 1})
+        self.assertEqual(unexplained(self.journal), {("item:module", "hold:pilot-1"): -1})
+
     def test_a_ship_that_follows_a_lost_one_is_another_ship(self):
         world, hold = self.fitted(), "stock:pilot_cargo:pilot-1:module"
         world.fact("pilot-1", "ship_lost", {}, [])
@@ -955,6 +966,7 @@ SPENT = (
     ("spacemolt_facility/faction_build", {}, {**COST, "facility_id": "smelter-1"}, "asset:ppe:facilities:aurora", "asset:plant"),
     ("spacemolt_ship/buy_listed_ship", {}, {**COST, "ship_id": "ship-9", "seller": "vega"}, "expense:market_purchase", "asset:plant"),
     ("spacemolt/buy", {}, {"total_cost": 12}, "expense:market_purchase", "asset:advance"),
+    ("spacemolt/self_destruct", {}, {}, "expense:casualty_or_disposal", "expense:loss"),
 )
 EARNED = (
     ("spacemolt/complete_mission", {}, {"credits_earned": 12}, "revenue:mission_or_bounty", "revenue:service"),
@@ -962,6 +974,7 @@ EARNED = (
     ("spacemolt_salvage/scrap_wreck", {}, {"credits_earned": 12}, "revenue:salvage_scrap", "revenue:service"),
     ("spacemolt/sell", {}, {"credits_earned": 12}, "revenue:market_sale", "revenue:goods"),
     ("spacemolt_storage/withdraw", {"target": "faction"}, {"credits": 12}, "asset:transfer_control_in:treasury", "asset:cash"),
+    ("spacemolt/self_destruct", {}, {}, "revenue:insurance_payout", "revenue:recovery"),
 )
 
 
@@ -1047,6 +1060,24 @@ class Receipts(Books):
                     self.assertEqual(classes(journal), {**want, "equity:opening": -50_000})
                     ahead = {(row["unit"], int(row["amount"])) for row in left_out["booked_before_seen"]}
                     self.assertEqual(ahead, {("item:steel", 4)} if goods == "never" else set())
+
+    def test_a_bonus_in_a_late_answer_explains_its_part_of_the_money(self):
+        name, details, paid, moved = DEALS[2]
+        fill = {"counterparty": "vega", "price_each": 2, "quantity": 4, "reserve_bonus": 4, "subtotal": 8, "source": "exchange"}
+        journal, _ = self.closed(self.dealt(name, {**details, "fills": [fill]}, paid, moved, "with", "with"))
+        self.assertEqual((unexplained(journal), classes(journal)), (
+            {}, {"asset:cash": 51_200, "revenue:goods": -800, "revenue:support": -400, "equity:opening": -50_000}))
+
+    def test_a_late_answer_names_every_partner_and_what_each_one_traded(self):
+        fills = [{"counterparty": party, "price_each": 3, "quantity": units, "subtotal": 3 * units, "source": "exchange"} for party, units in (("vega", 1), ("kestrel", 3))]
+        for deal, kind, looks in (DEALS[0], "buy", ("with", "never")), (DEALS[2], "sell", ("with",)):
+            name, details, *ends = deal
+            for money, goods in itertools.product(("with", "receipt"), looks):
+                journal, left_out = self.closed(self.dealt(name, {**details, "fills": fills}, *ends, money, goods))
+                trades = [(entry["at"]["party"], unit, sum(int(move["amount"]) for move in entry["moves"] if move["unit"] == unit and not {move["from"]["account"], move["to"]["account"]} & {"expense:goods"}))
+                          for entry in journal if entry["kind"] == kind for unit in ("item:steel", "cr")]
+                self.assertEqual(sorted(trades), [("kestrel", "cr", 900), ("kestrel", "item:steel", 3), ("vega", "cr", 300), ("vega", "item:steel", 1)], (name, money, goods))
+                self.assertEqual((unexplained(journal), len(left_out["booked_before_seen"])), ({}, goods == "never"))
 
     def test_a_command_from_before_the_books_clears_only_what_moved_since(self):
         for way, name, account, code, sign in (
@@ -1212,6 +1243,10 @@ class Rules(Small):
         for ends in ("asset:transfer_control_out:fleet", PAID), (PAID, "asset:transfer_control_in:fleet"):
             world.fact("pilot-1", "command", world.command("spacemolt_storage", "deposit"), [(*ends, "cr", 700, "internal_transfer")])
         self.assertEqual(self.ends(world), {"asset:cash": 5000, "asset:restricted": 700, "equity:opening": -5000, "equity:unidentified": -700})
+        self.bought(world, "water", 3, 100)
+        world.fact("pilot-1", "command", world.command("spacemolt_storage", "deposit"), [("stock:gift_transit:aurora:water", WATER, "item:water", 3, "internal_transfer")])
+        self.assertEqual((self.ends(world), self.held()), (
+            {"asset:cash": 4700, "asset:stock": 300, "asset:restricted": 700, "equity:opening": -5000, "equity:unidentified": -700}, {"water gift": 3}))
 
     def test_fuel_from_another_ship_arrives_after_it_left(self):
         for first, left in (("pilot-1", {}), ("pilot-2", {("item:fuel", "tank:pilot-1"): -5, ("item:fuel", "tank:pilot-2"): 5})):
@@ -1346,6 +1381,18 @@ class Rules(Small):
             world = World(["pilot-1"], 5000)
             self.bought(world, "steel", has, 100)
             world.fact("pilot-1", "command", world.command("spacemolt", "sell", item_id="steel", quantity_sold=4), [(PAID, "revenue:market_sale", "cr", 1200, "cash_realized")])
+            sums = self.ends(world)
+            self.assertEqual((sums["revenue:goods"], sums.get("expense:goods", 0), self.held()), (-1200, cost, left))
+
+    def test_a_sale_that_nobody_saw_takes_what_its_pilot_offered_and_nothing_from_the_store(self):
+        sold = "spacemolt", "sell"
+        for offered, left, cost in (4, {"steel asks:aurora:pilot-1": 1}, 300), (0, {"steel aurora": 4}, 0):
+            world = World(["pilot-1"], 5000)
+            self.bought(world, "steel", 4, 100)
+            asked = world.command("spacemolt_market", "create_sell_order", quantity_listed=4) if offered else world.command("spacemolt_storage", "deposit")
+            away = "expense:cogs_volume:steel" if offered else "stock:lockbox:aurora:steel"
+            world.fact("pilot-1", "command", asked, [(away, STEEL, "item:steel", 4, "cash_realized")])
+            world.fact("pilot-1", "command", world.command(*sold, item_id="steel", quantity_sold=3), [(PAID, "revenue:market_sale", "cr", 1200, "cash_realized")])
             sums = self.ends(world)
             self.assertEqual((sums["revenue:goods"], sums.get("expense:goods", 0), self.held()), (-1200, cost, left))
 
@@ -1507,6 +1554,12 @@ class Rules(Small):
             self.assertEqual((self.ends(world), self.held()), ({**sums, "equity:opening": -5000}, {}))
             claims = [{**entry["at"], **move["to"]} for entry in self.journal for move in entry["moves"] if move["to"]["account"] == "asset:advance"]
             self.assertEqual([(one["lot"], one["party"]) for one in claims], [(lot, "vega")] if lot else [])
+
+    def test_a_sale_of_goods_that_nobody_can_name_keeps_its_fee(self):
+        world = World(["pilot-1"], 5000)
+        world.fact("pilot-1", "command", world.command("spacemolt", "sell", results=[{"item_id": "ore", "quantity": 2}, {"item_id": "steel", "quantity": 1}]), [
+            (PAID, "revenue:market_sale", "cr", 900, "cash_realized"), ("expense:exchange_or_service_fee", "revenue:market_sale", "cr", 100, "cash_realized")])
+        self.assertEqual(self.ends(world), {"asset:cash": 5900, "revenue:goods": -1000, "expense:fee": 100, "equity:opening": -5000})
 
     def test_a_trade_between_own_pilots_may_have_goods_or_money_only(self):
         transit, wallets = "stock:fleet_trade_transit:aurora:water", ("asset:transfer_control_out:fleet", "asset:transfer_control_in:fleet")
@@ -1726,6 +1779,25 @@ class Jobs(Small):
                 self.assertEqual((sums.get("asset:restricted", 0), stock(self.journal)), (waits, has))
             note = "a job brought several goods in parts, and each part took its share of the cost by units"
             self.assertEqual(self.noted(), {note: 1} if shares else {})
+            waits = [{one["item"]: int(one["units"]) for one in event["data"]["makes"]} for event in read_lines(self.folder / "events.ndjson") if event["kind"] == "amend"]
+            self.assertEqual(waits, [{"slag": 1}] if shares else [{"steel": 3}, {"steel": 2}])
+
+    def test_a_job_may_take_goods_or_labor_only(self):
+        for labor, ore, sums in (0, 8, {"asset:cash": 4200, "asset:stock": 800}), (1000, 0, {"asset:cash": 3200, "asset:stock": 800 + 1000}):
+            world = self.yard()
+            self.add(world, "job-1", self.paid(labor) + self.used(units=ore))
+            self.read(world, self.made("store", steel=4))
+            self.assertEqual((self.ends(world), self.open()), ({**sums, "equity:opening": -5000}, {}))
+            self.assertEqual(stock(self.journal)["steel"], labor + 100 * ore)
+
+    def test_what_is_too_little_for_every_part_goes_into_the_last_one(self):
+        world = self.yard()
+        self.add(world, "job-1", self.used(units=3))
+        for units, ore in (1, 3), (1, 2), (2, 0):
+            self.hear(world, "faction", self.made("store", steel=units), steel=units)
+            self.ends(world)
+            self.assertEqual(self.held("job"), {"ore job": ore} if ore else {})
+        self.assertEqual(stock(self.journal), {"ore": 500, "steel": 300})
 
     def test_a_message_says_what_a_job_made_and_where_it_lies(self):
         whole = {"asset:cash": 3200, "asset:stock": 1800, "equity:opening": -5000}
@@ -1887,6 +1959,25 @@ class Jobs(Small):
             world.fact("pilot-1", "command", self.order(world, "job_cancel", job_id="job-1", refunded=bill), self.back(self.paid(cash) + self.used(units=ore)))
             self.assertEqual((self.ends(world), self.closed()), ({**sums, "equity:opening": -5000}, ["job:job-1"]))
             self.assertEqual((unexplained(self.journal), self.early()), (found, {}))
+
+    def test_goods_that_a_cancelled_job_never_held_are_found(self):
+        world = self.yard()
+        self.add(world, "job-1", self.paid(1000) + self.used())
+        world.fact("pilot-1", "command", self.order(world, "job_cancel", job_id="job-1", refunded=self.bill(10, 0, 8)), [
+            *self.back(self.paid(1000) + self.used()), (STEEL, "expense:craft_input:steel", "item:steel", 2, "cash_realized")])
+        self.assertEqual((self.ends(world), self.closed()), ({"asset:cash": 4200, "asset:stock": 800, "equity:opening": -5000}, ["job:job-1"]))
+        self.assertEqual((unexplained(self.journal), self.early()), ({("item:steel", "hold:pilot-1"): -2}, {}))
+
+    def test_an_answer_with_payments_for_two_purposes_cancels_a_job_once(self):
+        world = self.yard()
+        self.add(world, "job-1", self.paid(1000) + self.used())
+        id = world.fact("pilot-1", "command", self.order(world, "job_cancel", job_id="job-1", refunded=self.bill(10, 0, 8)), [
+            ("expense:hull_repair", PAID, "cr", 200, "cash_realized"), *self.back(self.paid(1000) + self.used())])
+        for _, row in world.postings:
+            if row["event_id"] == id:
+                row["order_id"] = "order-1" if row["unit"] == "cr" and row["line_no"] in ("0", "1") else "order-2"
+        self.assertEqual((self.ends(world), self.closed(), self.early(), unexplained(self.journal)), (
+            {"asset:cash": 4000, "asset:stock": 800, "expense:upkeep": 200, "equity:opening": -5000}, ["job:job-1"], {}, {}))
 
     def test_what_a_cancelled_job_gives_back_unseen_is_what_its_answer_says(self):
         for bill, cash, ore, sums in (

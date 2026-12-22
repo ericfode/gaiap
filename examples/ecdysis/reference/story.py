@@ -118,7 +118,7 @@ class Story:
         if pair.source.held and pair.sink.held:
             return None, None
         held, cause, way = (pair.source, pair.sink, "out") if pair.source.held else (pair.sink, pair.source, "in")
-        return not held.held or "{pilot}" in held.row["account"], pair.word or Scene.word(fact, cause, way)
+        return not held.held or held.role == "gap" or "{pilot}" in held.row["account"], pair.word or Scene.word(fact, cause, way)
 
     def listed(self, fact, made):
         came = {(self.market(fact, pair)[1], pair.unit == "cr") for pair in made}
@@ -167,7 +167,8 @@ class Story:
             share = tax * passed // worth - shared if worth else 0
             shared += share
             wants[fill.side, "cr"].append([fill.worth + share, fill])
-        if any(sum(amount for amount, _ in queues[key]) != sum(amount for amount, _ in wants[key]) for key in {*queues, *wants}):
+        seen = {key for key in {*queues, *wants} if key[1] == "cr" or queues[key]}
+        if any(sum(amount for amount, _ in queues[key]) != sum(amount for amount, _ in wants[key]) for key in seen):
             self.notes["one reading shows several trades, and their messages do not explain what moved"] += 1
             return made
         dealt = [pair._replace(amount=amount, deal=self.deal(fact, fill)) for key, queue in queues.items() for amount, (_, fill), (_, pair) in met(wants[key], queue)]
@@ -189,7 +190,7 @@ class Story:
             loose = collections.OrderedDict()
             for pair in told:
                 if getattr(pair, mine).role == "gap":
-                    key = getattr(pair, other).key
+                    key = getattr(pair, other).key, pair.word, pair.deal
                     loose[key] = pair._replace(amount=pair.amount + (loose[key].amount if key in loose else 0))
             told = [pair for pair in told if getattr(pair, mine).role != "gap"]
             gaps = self.unsolved(fact, how, "cr", {wallet.place}, sum(pair.amount for pair in loose.values()))
