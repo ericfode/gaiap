@@ -364,17 +364,21 @@ def shown(page, twin, asked):
     for row in page["starts"]["rows"]:
         entry = twin.entries[ranks[row["entry"]]]
         wrong += [("shown", row)] if (row["atMs"], row["evidence"]) != (str(entry.time), twin.rows[entry.id]["evidence"]) else []
-    for row in page["back"]["rows"] + page["ahead"]["rows"]:
-        rank, ways = ranks[row["entry"]], [tuple(row[name][word] for word in ("name", "what", "place", "lot")) for name in ("from", "to")]
-        turns = [(index, turn) for index, turn in enumerate(twin.turns(rank)) if (turn.move.far.unit, str(turn.move.amount), turn.job, side(turn.near, twin.source(turn)), side(turn.far, turn.end)) == (row["unit"], row["of"], row["job"], *ways)]
-        wrong += [("shown", row)] if not turns or row["atMs"] != str(twin.entries[rank].time) or not 0 < abs(int(row["amount"])) <= int(row["of"]) else []
-        for index, turn in turns:
-            if turn.end == "sold":
-                sales[(row["unit"], *twin.way(turn.far, turn.job))].add((rank, index, turn.move.amount))
+    for name in ("back", "ahead"):
+        seen = set()
+        for row in page[name]["rows"]:
+            rank, told = ranks[row["entry"]], (row["entry"], row["unit"], row["job"], *(tuple(row[way][word] for word in ("name", "what", "place", "lot")) for way in ("from", "to")))
+            turns = [turn for turn in twin.turns(rank) if turn.near != turn.far and (row["entry"], turn.move.far.unit, turn.job, side(turn.near, twin.source(turn)), side(turn.far, turn.end)) == told]
+            wrong += [("shown", row)] if told in seen or (row["atMs"], row["of"]) != (str(twin.entries[rank].time), str(sum(turn.move.amount for turn in turns))) or not 0 < abs(int(row["amount"])) <= int(row["of"]) else []
+            seen.add(told)
+            for turn in turns:
+                if turn.end == "sold":
+                    sales[(row["unit"], *twin.way(turn.far, turn.job))].add(rank)
     for row in page["ends"]["rows"]:
-        sale = sales.get((row["unit"], *(row[name] for name in ("end", "name", "what", "item", "job", "place", "lot"))))
-        brought = sum(move.amount * (code(cell) == "revenue:goods" and good(cell) == (row["item"] or "")) * sign for rank in {rank for rank, _, _ in sale or ()} for move in twin.entries[rank].moves for cell, sign in ((move.near, 1), (move.far, -1)))
-        wrong += [("shown", row, brought)] if (row["of"], row["received"]) != ((str(sum(amount for _, _, amount in sale)), str(brought)) if sale else (None, None)) else []
+        sale = [(cell, amount) for rank in sales.get((row["unit"], *(row[name] for name in ("end", "name", "what", "item", "job", "place", "lot"))), ()) for move in twin.entries[rank].moves
+            for cell, amount in ((move.near, -move.amount), (move.far, move.amount)) if (good(cell) or None) == row["item"]]
+        whole = (str(sum(amount for cell, amount in sale if cell.unit == row["unit"] and ending(code(cell)) == "sold")), str(-sum(amount for cell, amount in sale if code(cell) == "revenue:goods"))) if sale else (None, None)
+        wrong += [("shown", row, whole)] if (row["of"], row["received"]) != whole else []
     return wrong
 
 
