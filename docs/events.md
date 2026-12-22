@@ -817,6 +817,7 @@ What stays away was sold or given alone: of 10 crates that a friend bought for 8
 | Nobody saved the name of the buyer, or it is `unknown` | It stays a sale. `gaiap close` lists both |
 | Nobody knows the price, or the goods were found before | The same |
 | It leaves and comes in the same moment | [What comes in counts first](#one-moment). So it was bought, and [goes back to its seller](#it-goes-back-to-its-seller) |
+| The same ship leaves and comes in the same moment | It cannot come in while it is here. So it was sold and comes back, as on any other day |
 
 ### It goes back to its seller
 

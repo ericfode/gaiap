@@ -796,7 +796,7 @@ impl Books {
         for own in [true, false] {
             if own && lot.is_none() { continue; }
             let mut marks = sites(&self.gone, since);
-            while let Some((deal, gone)) = oldest(&self.gone, &mut marks, When { time: now, name: 0 }) {
+            while let Some((deal, gone)) = oldest(&self.gone, &mut marks, When { time: now, name: usize::MAX }) {
                 if open >= units { break; }
                 if (gone.lot == lot) != own { continue; }
                 open += gone.units;

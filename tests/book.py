@@ -1564,6 +1564,25 @@ class Friends(Case):
                 self.assertEqual({key: amount for key, amount in balances(entries).items() if "ship-1" in key and "expense:other" not in key}, {
                     "cr asset:plant borealis hauler ship-1": 8000, "item:hauler held:service borealis ship-1": 1})
 
+    def test_a_ship_that_is_sold_and_bought_back_in_one_moment_was_not_sold(self):
+        here = {"place": "aurora", "party": "pilot-5"}
+        sold = lambda name: self.ship(name, "sell", 5, 50000, "ship-1")
+        bought = lambda name, amount: self.ship(name, "buy", 5, amount, "ship-1", item="hauler")
+        away = event("s", "close", 5, {"into": [{"as": "distributed"}]}, {**here, "lot": "ship-1"})
+        brought = event("b", "gain", 5, {"how": "contributed", "plant": [{"lot": "ship-1", "item": "hauler", "amount": None}]}, here)
+        berth = event("i", "begin", 1, {"as": "right", "cash": [{"place": "treasury", "amount": "900"}]}, {**here, "lot": "berth-1", "item": "berth", "party": "guild"})
+        gone = event("s", "sell", 5, {"plant": [{"lot": "berth-1", "amount": "1500"}], "by": [CASH]}, here)
+        again = event("b", "begin", 5, {"as": "right", "cash": [{"place": "treasury", "amount": "1500"}]}, {**here, "lot": "berth-1", "item": "berth"})
+        kept, cost = {"asset:plant aurora hauler ship-1": 8000}, lambda lot, item="hauler": f"expense:other aurora {item} {lot} pilot-5"
+        for name, rows, wanted in (("sold", [sold("s"), bought("b", 51000)], {"asset:cash treasury": 99000, **kept, cost("ship-1"): 1000}),
+                                   ("sold by an earlier name", [sold("a"), bought("b", 51000)], {"asset:cash treasury": 99000, **kept, cost("ship-1"): 1000}),
+                                   ("given", [away, brought], {"asset:cash treasury": 100000, **kept})):
+            with self.subTest(first=name):
+                self.assertEqual(self.left(self.SHIP, *rows), wanted)
+                ship = {key: amount for key, amount in balances(self.book([START, self.SHIP, *rows], parties=self.TIES)).items() if key.startswith("item:")}
+                self.assertEqual(ship, {"item:hauler in:opening aurora": -1, "item:hauler held:service aurora ship-1": 1})
+        self.assertEqual(self.left(berth, gone, again), {"asset:cash treasury": 99100, "asset:right berth-1 pilot-5": 900})
+
     def test_a_module_that_was_sold_with_its_ship_comes_back_alone(self):
         fitted = event("l", "buy", 1, {"goods": [goods("laser", 1, 2000)], "to": {"lot": "ship-1"}, "by": [CASH]}, {"place": "aurora"})
         sold = self.ship("s", "sell", 2, 15000, "ship-1")
@@ -5441,7 +5460,7 @@ class Oracle:
         other = lambda deal: bool(row.get("lot")) and row["lot"] not in deal["out"][1:-1]
         for deal in sorted(self.deals, key=lambda deal: (deal["name"] != named, other(deal), deal["time"], deal["name"])):
             some = min(deal["left"], int(row.get("units", 1)) - same)
-            if deal["item"] != row["item"] or not some or deal["name"] != named and not (party and deal["party"] == party and now - WEEK <= deal["time"] < now):
+            if deal["item"] != row["item"] or not some or deal["name"] != named and not (party and deal["party"] == party and now - WEEK <= deal["time"] <= now):
                 continue
             if deal["name"] != named and party in STRANGERS and None not in (deal["station"], station) and deal["station"] != station:
                 continue
