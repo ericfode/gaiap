@@ -74,6 +74,7 @@ pub struct Story<'a> {
     pub market: Market,
     pub recipes: BTreeMap<(Sym, Sym), Recipe>,
     pub berths: BTreeMap<Sym, i128>,
+    pub hourly: BTreeMap<Sym, [i128; 4]>,
     pub units: BTreeSet<Sym>,
     pub bases: BTreeSet<Sym>,
     pub systems: BTreeMap<Sym, Sym>,
@@ -103,7 +104,7 @@ impl<'a> Story<'a> {
             cr, fuel, treasury, now: Now { id: NONE, at: 0, seen: 0, place: NONE, purpose: NONE, actor: NONE }, proof: Vec::new(), flows: Vec::new(),
             told: Told::silent(), kind: NONE, named: NONE, deals: Vec::new(), held: BTreeMap::new(), ahead: BTreeMap::new(), tax: BTreeMap::new(),
             lots: BTreeMap::new(), guests: BTreeMap::new(), asked: BTreeMap::new(), jobs: BTreeMap::new(), delivered: BTreeMap::new(), ships: Ships::new(),
-            trips: Trips::new(), market: Market::new(), recipes: BTreeMap::new(), berths: BTreeMap::new(), units: BTreeSet::new(), bases: BTreeSet::new(), systems: BTreeMap::new(), questions: BTreeMap::new(), places: BTreeSet::new(), parties: BTreeSet::new(), purposes: BTreeSet::new(),
+            trips: Trips::new(), market: Market::new(), recipes: BTreeMap::new(), berths: BTreeMap::new(), hourly: BTreeMap::new(), units: BTreeSet::new(), bases: BTreeSet::new(), systems: BTreeMap::new(), questions: BTreeMap::new(), places: BTreeSet::new(), parties: BTreeSet::new(), purposes: BTreeSet::new(),
             touched: BTreeMap::new(), slots: BTreeMap::new(), low: BTreeMap::new(), gaps: Vec::new(), admitted: 0, closing: BTreeMap::new(),
         }
     }

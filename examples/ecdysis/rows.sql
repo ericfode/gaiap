@@ -143,7 +143,7 @@ FROM rollup_revision_pilot_hourly h, LATERAL (SELECT
     h.tokens_total,
     h.direct_cash_usd_micro
   ) r
-WHERE h.bucket_start_ms >= current_setting('gaiap.from_ms')::bigint
+WHERE h.bucket_start_ms >= current_setting('gaiap.from_ms')::bigint - 86400000
   AND h.bucket_start_ms < current_setting('gaiap.until_ms')::bigint
 ORDER BY h.bucket_start_ms, h.order_revision_id COLLATE "C", h.pilot_id COLLATE "C";
 

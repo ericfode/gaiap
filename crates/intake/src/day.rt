@@ -69,7 +69,7 @@ impl Story<'_> {
         for (rank, table, key) in [(HOURS, "rollup_revision_pilot_hourly", "bucket_start_ms"), (CYCLE, "order_cycles", "ended_at_ms"), (FIGHT, "combat_conflicts", "last_event_at_ms")] {
             for (at, line) in rows.all(table).iter().enumerate() {
                 let when = moment(sheet.read(line)?, key);
-                agenda.push((if rank == HOURS { when + HOUR - 1 } else { when }.min(end), rank, at));
+                agenda.push((if rank == HOURS { when + HOUR - 1 } else { when }.min(end).max(from), rank, at));
             }
         }
         agenda.extend(looks.iter().enumerate().map(|(at, look)| (look.at, LOOK, at)));
@@ -81,7 +81,7 @@ impl Story<'_> {
             last = at;
             match rank {
                 FACT => self.fact(rows, &mut sheet, &mut tale, index)?,
-                HOURS => self.hours(sheet.read(rows.line("rollup_revision_pilot_hourly", index))?, at),
+                HOURS => self.hours(sheet.read(rows.line("rollup_revision_pilot_hourly", index))?, at, start),
                 CYCLE => self.cycle(sheet.read(rows.line("order_cycles", index))?, at),
                 FIGHT => self.fight(sheet.read(rows.line("combat_conflicts", index))?, at),
                 _ => self.look(&looks[index], &tale),
@@ -399,17 +399,18 @@ impl Story<'_> {
         self.guests.get(&hold).map(|lots| lots.iter().map(|lot| self.has(*lot, unit)).sum()).unwrap_or(0)
     }
 
-    fn hours(&mut self, row: wire::View, at: i64) {
-        let pilot = self.names.intern(word(row, "pilot_id"));
-        let id = format!("hour:{}:{}:{}", moment(row, "bucket_start_ms"), word(row, "order_revision_id"), word(row, "pilot_id"));
-        let (from, active) = (moment(row, "bucket_start_ms"), whole(row, "active_socket_ms"));
-        let offline = (whole(row, "assigned_berth_ms") - active).max(0);
+    fn hours(&mut self, row: wire::View, at: i64, start: i64) {
+        let (from, pilot, order) = (moment(row, "bucket_start_ms"), self.names.intern(word(row, "pilot_id")), self.names.intern(word(row, "order_id")));
+        let id = format!("hour:{from}:{}:{}", word(row, "order_revision_id"), word(row, "pilot_id"));
+        let (key, active) = (self.names.intern(&id), whole(row, "active_socket_ms"));
+        let all = [active, (whole(row, "assigned_berth_ms") - active).max(0), whole(row, "tokens_total"), whole(row, "direct_cash_usd_micro")];
+        let old = self.hourly.insert(key, all).unwrap_or([0; 4]);
+        if from < start && self.periods.is_empty() { return; }
+        let [active, offline, tokens, micro] = [0, 1, 2, 3].map(|at: usize| (all[at] - old[at]).max(0));
+        let slot = if from < start { format!("late-{}", start + 1) } else { "work".to_string() };
+        if from > start { *self.berths.entry(order).or_insert(0) += active + offline; }
         let mut spent = Vec::new();
-        for (unit, amount) in [("tokens", whole(row, "tokens_total")), ("micro_usd", whole(row, "direct_cash_usd_micro"))] {
-            if amount > 0 { spent.push(obj(vec![("unit", s(unit)), ("amount", txt(amount))])); }
-        }
-        let order = self.names.intern(word(row, "order_id"));
-        *self.berths.entry(order).or_insert(0) += whole(row, "assigned_berth_ms");
+        for (unit, amount) in [("tokens", tokens), ("micro_usd", micro)] { if amount > 0 { spent.push(obj(vec![("unit", s(unit)), ("amount", txt(amount))])); } }
         self.beside(&id, at, NONE, order, pilot);
         let log: Vec<(i64, Sym)> = [(0, NONE)].into_iter().chain(self.ships.flown.get(&pilot).into_iter().flatten().copied()).collect();
         let ends: Vec<i64> = log.iter().skip(1).map(|one| one.0).chain([i64::MAX]).collect();
@@ -420,7 +421,7 @@ impl Story<'_> {
             let time = [("work", active), ("offline", offline)].iter().filter(|one| one.1 > 0).map(|one| obj(vec![("as", s(one.0)), ("amount", txt(one.1 as i128))])).collect();
             let data = with(vec![("time", time), ("spent", if *left >= from + HOUR - 1 { std::mem::take(&mut spent) } else { Vec::new() })]);
             self.now.at = at.min(*left);
-            if !data.is_empty() { self.put("work", "work", *ship, NONE, data); }
+            if !data.is_empty() { self.put(&slot, "work", *ship, NONE, data); }
         }
     }
 
