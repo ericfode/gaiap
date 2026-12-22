@@ -994,6 +994,16 @@ class Counts(Books):
         self.assertEqual([note["note"] for note in left_out["notes"]], [f"{account} held {amount} before the books" for account, amount in (
             ("asset:ppe_materials:aurora:steel", 4), ("asset:transfer_control_out:fleet", 300), ("expense:ship_fitting:laser", -1))])
 
+    def test_stations_and_facilities_open_where_they_stand(self):
+        world, stated = World(["pilot-1"]), "asset:ppe:owned_bases:aurora"
+        world.at = START - HOUR
+        world.fact("pilot-1", "command", {}, [(account, "equity:opening_balance", "cr", amount, "starter_capital") for account, amount in (
+            ("asset:ppe:facilities:aurora", 900), ("asset:ppe:facilities:borealis", 100), ("asset:ppe:bases", 5000), (stated, 7000))])
+        opened = [(one["lot"], one["item"], one["place"], one["amount"]) for event in convert([world.tables(until=START + HOUR)], "lantern")[0] for one in event["data"].get("plant", [])]
+        self.assertEqual(sorted(opened), [
+            ("facility:aurora:before", "facility", "aurora", "900"), ("facility:borealis:before", "facility", "borealis", "100"),
+            ("station:aurora", "station", "aurora", "7000"), ("station:elsewhere:before", "station", "elsewhere", "5000")])
+
     def test_a_store_that_a_new_pilot_reads_first_was_ours_before(self):
         world = World(["pilot-1", "pilot-2"])
         world.fact("pilot-1", "command", {}, [(PAID, "equity:opening_balance", "cr", 5000, "starter_capital")])
@@ -1268,6 +1278,15 @@ class Receipts(Books):
         world.answer("pilot-2", asked["pilot-2"], COST, "expense:hull_repair", "expense", 1200)
         journal, _ = self.closed(world)
         self.assertEqual(unexplained(journal), {"postgres:3/missing": 1200})
+
+    def test_the_earliest_word_about_a_command_says_when_it_was_sent(self):
+        world = World(["pilot-1"], 50_000)
+        asked = world.ask("spacemolt/repair")
+        world.fact("pilot-1", "observed", {}, [("equity:unattributed", PAID, "cr", 1200, "audit_adjustment")])
+        world.unclear("pilot-1", {name: value for name, value in asked.items() if name != "decisionAtMs"})
+        world.answer("pilot-1", asked, COST, "expense:hull_repair", "expense", 1200)
+        journal, _ = self.closed(world)
+        self.assertEqual(unexplained(journal), {})
 
     def test_a_second_answer_gives_the_reason_that_the_first_one_did_not(self):
         world, ends = World(["pilot-1"], 50_000), ("equity:unattributed", PAID, "cr", 1200, "audit_adjustment")
@@ -3023,13 +3042,16 @@ class Continued(Books):
         world.fact("pilot-1", "command", {}, [("asset:faction_treasury", "equity:opening_balance", "cr", 5000, "starter_capital")])
         for hour in range(3):
             world.at = START + hour * HOUR + 60_000
-            world.fact("pilot-1", "command", world.command("spacemolt_faction", "info"), [])
+            world.fact("pilot-1", "observed", {}, [])
+            world.at -= 1000
+            world.fact("pilot-1", "command", world.command("spacemolt_faction", "info"), [("asset:faction_treasury", "equity:unattributed", "cr", 300, "audit_adjustment")] if hour == 2 else [])
             world.audits.append((world.known, {"at_ms": str(world.at)}))
             files.append(world.tables(until=START + (hour + 1) * HOUR))
         *_, (journal, _, _) = self.grown(files)
         events = read_lines(self.folder / "events.ndjson")
-        read_at = [event["id"] for event in events if {"place": "treasury", "amount": "5000"} in event["data"].get("cash", [])]
-        self.assertEqual((read_at, [event["id"] for event in events if event["kind"] == "void"], disagreed(journal)), ([f"postgres:{number}/count" for number in (1, 2, 3, 4)], [], {}))
+        read_at = [(event["id"], one["amount"]) for event in events if event["kind"] == "count" for one in event["data"].get("cash", []) if one["place"] == "treasury"]
+        self.assertEqual((read_at, [event["id"] for event in events if event["kind"] == "void"], disagreed(journal)), (
+            [(f"postgres:{number}/count", amount) for number, amount in ((1, "5000"), (3, "5000"), (5, "5000"), (7, "5300"))], [], {}))
 
     def test_a_look_in_a_later_file_does_not_change_what_an_opening_rests_on(self):
         world = World(["pilot-1"])
