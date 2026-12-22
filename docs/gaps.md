@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 257 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 36 |
+| settled | The text decides, and nothing else is missing | 272 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 21 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 55 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
@@ -62,7 +62,7 @@ flowchart LR
 | R04 | Does a buy order set aside the fee too? | Implementer | Yes, fee and tax | [302] | settled |
 | R05 | Is escrow that comes back a gain? | Reader | No. It is your own money | [302] | settled |
 | R06 | Profit on a barter | Reader | None. What you get costs what you gave | [303] | settled |
-| R07 | Freight between own stations: cost or expense? | Reader | Cost of the goods. What comes back costs no more than when it left | [308] | settled, needs code |
+| R07 | Freight between own stations: cost or expense? | Reader | Cost of the goods. What comes back costs no more than when it left | [308] | settled |
 | R08 | May a write-down be taken back? | Reader | Never. The gain shows at the sale | [306] | settled |
 | R09 | Write-down when bids cover only some units | Lender | Only the covered units. The rest is printed as not tested | [306] | settled |
 | R10 | Is an own wreck still an asset? | Reader | No. Anyone may loot it | [309] | settled |
@@ -237,7 +237,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C24 | The baseline is lowered until the verdict is good | Lender | Set before the period. Changes are printed and earn nothing | [501] | settled, needs a format |
 | C25 | A purpose looks good because its input was free | Leader | Unpriced input can support "costs", never "pays" | [607] | settled |
 | C26 | Normal capacity set low to push rent into goods | Reader | Dated, with a reason, and never below the runs done | [305] | settled, needs a format |
-| C27 | Goods shipped to and fro, or in a circle through three places, to build up cost | Lender | What comes back to a place within the idle limit costs no more than when it left. The rest is freight | [308] | settled, needs code |
+| C27 | Goods shipped to and fro, or in a circle through three places, to build up cost | Lender | What comes back to a place within the idle limit costs no more than when it left. The rest is freight | [308] | settled |
 | C28 | Shared costs put on a purpose nobody looks at | Leader | Published driver and weights, "no purpose" shown | [1004], [607] | settled |
 | C29 | Sales to a friend who never pays | Lender | Past due: idle test. Unknown payer: named | [310], [318] | settled |
 | C30 | Entries without a time left out of the totals | Lender | Listed with amounts, and tested for materiality | [202], [805] | settled |
@@ -264,16 +264,16 @@ Every command of the public API description of 21 December 2026 was held against
 | C51 | Supplies are bought an hour before the close. Nothing is missing, so replacing them seems free | Lender | Purchases of the period are steps of the plan that are already done, at the price paid | [503] | settled |
 | C52 | A low floor lets the stock above it pay for the service | Lender | The plan brings every stock back to where it stood. If it cannot, the group draws on its capital | [503], [505] | settled |
 | C53 | An advance for next month makes this week look self-maintaining | Lender | Only what was paid for finished work and for things that left counts | [504] | settled |
-| C54 | A cent of insurance in two earlier weeks makes 100 cr of this week "repeat" | Buyer of shares | Only a period with at least a tenth of the amount counts | [602] | settled, needs code |
-| C55 | A loan to a friend is due in ten years, so nobody ever looks at it | Lender | A date counts for at most 30 days without evidence | [318] | settled, needs code |
-| C56 | A friend pays back a cent a week, and the claim stays fresh | Lender | A payment is evidence only if it was all that was due | [318] | settled, needs code |
+| C54 | A cent of insurance in two earlier weeks makes 100 cr of this week "repeat" | Buyer of shares | Only a period with at least a tenth of the amount counts | [602] | settled |
+| C55 | A loan to a friend is due in ten years, so nobody ever looks at it | Lender | A date counts for at most 30 days without evidence | [318] | settled |
+| C56 | A friend pays back a cent a week, and the claim stays fresh | Lender | A payment is evidence only if it was all that was due | [318] | settled |
 | C57 | The end of an order moves every week, so it is never late | Leader | The date set before the work counts. Without one, 30 days | [1001], [607] | settled, needs a format |
-| C58 | Everything is declared "for use", so no price is ever tested | Lender | The word covers three periods of use, or the floor. The rest is printed as not tested | [306], [607] | settled, needs code |
+| C58 | Everything is declared "for use", so no price is ever tested | Lender | The word covers three periods of use, or the floor. The rest is printed as not tested | [306], [607] | settled |
 | C59 | A station that already sells stays "under construction" and swallows running costs | Buyer of shares | It is ready when it first works | [307] | settled |
 | C60 | Repairs are called improvements | Buyer of shares | An improvement raises a number that the game shows | [307] | settled |
 | C61 | The issuer says that the operation needs no other cash | Lender | At least what the period paid for it | [504], [501] | settled |
-| C62 | A loss is seen on day 8 and booked on day 10, after the report | Lender | The next report prints which corrections had been seen before the cutoff | [806], [202] | settled, needs code |
-| C63 | Two groups sell each other different goods at twice their price, and both show a profit | Buyer of shares | Whoever both buys and sells is listed with both sums | [317], [606] | settled, needs code |
+| C62 | A loss is seen on day 8 and booked on day 10, after the report | Lender | The next report prints which corrections had been seen before the cutoff | [806], [202] | settled |
+| C63 | Two groups sell each other different goods at twice their price, and both show a profit | Buyer of shares | Whoever both buys and sells is listed with both sums | [317], [606] | settled |
 | C64 | Stock is sold to a friend over the close, with an agreement to take it back later | Lender | It was not sold. The money is a loan | [317], [310] | settled |
 | C65 | A group leaves its debts behind and starts again under a new name | Lender | If most of its pilots came from one other group, the report names it, its last report and its debts | [101] | settled, needs a format |
 | C66 | 40 gravel in the hold take most of the cost of a trip, and the crystals look cheap | Buyer of shares | Known prices come first. What has no price takes only what they leave | [403.1], [304] | settled, needs code |
@@ -350,7 +350,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L12 | Who puts in, and who takes out? | Members | One row per member | [1009] | settled, needs a format |
 | L13 | Did we nearly run dry? | Leader | Lowest cash and lowest stock, with times | [806] | settled, needs a format |
 | L14 | Do our own pilots trade against each other? | Leader | A leak of its own | [607] | settled |
-| L15 | Would buying be cheaper than making or fetching? | Leader | A leak of its own, against independent asks | [607], [403] | settled, needs code |
+| L15 | Would buying be cheaper than making or fetching? | Leader | A leak of its own, against independent asks | [607], [403] | settled |
 | L16 | Which purposes stood still? | Leader | `quiet` | [607] | settled |
 | L17 | Which station, pilot or good brings it in, and which uses it up? | Leader | Every line cut by place, pilot, item, party or purpose. Each cut has the same total | [602] | settled |
 | L18 | Water shows only costs in a cut by item, although paying guests drank it. Should we stop? | Leader | A cut shows where a result stands. Whether work pays is judged by purpose | [602], [607] | settled |
@@ -402,7 +402,7 @@ flowchart LR
   W -->|same numbers,<br/>but the row needs code| F["fails: set the row<br/>to settled"]
 ```
 
-On 21 December 2026 the work copies were joined in a trial copy and run: `tally` 6a80125, `judge` fa8f492, `seal` 18b77b9, `public` dc9375c, `ecdysis` aa19bd7, `book` 3b92d92, `flow` efd756e, `close` 857a4ab. No copy had changed `docs/formats.md`.
+On 22 December 2026 the work copies were joined in a trial copy and run: `toolchain` 1288947, `tally` 6a80125, `judge` e5c59dd, `seal` 3499ea7, `public` b1d1109, `ecdysis` 81bf62f, `book` 8d07b42, `flow` cc4e3dd, `close` c1f1fd4. No copy had changed `docs/formats.md`.
 
 | The 22 minimum cases ([804]) in that program | Cases |
 |---|---|
@@ -427,7 +427,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D12 | Small leaks, `flow` | One row with their number and sum | The same, since d3f7932 | [607] | settled |
 | D13 | The lists of the notes, `close` | Sixteen | All sixteen, since 58804d1. Each also names what the books do not keep | [606] | settled |
 | D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, how many units its pairs traded, when a goal was set, the end date of an order, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, a baseline with eleven inputs, the plan among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
-| D15 | `replacement` in `gaiap-statement/1` | Surplus with and without support, lowest cash, exposure, cycles left, what is spare or short, the two lowest prices | One surplus | [404], [504], [507], [508] | settled, needs a format |
+| D15 | `replacement` in `gaiap-statement/1` | A row for each operation and one for the group. Surplus with and without support, lowest cash and what it lacks to the floor, exposure, cycles left, what is spare or short, the two lowest prices | One surplus | [404], [500], [504], [507], [508] | settled, needs a format |
 | D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, when the books were read, the bridge to a public counter | No place for them. `close` prints some of them already | [606], [608], [801], [806], [1009], [1101] | settled, needs a format |
 | D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | Seven ends and neither verdict. `flow` already writes them | [607] | settled, needs a format |
 | D18 | `gaiap-verdict/1` | Four verdicts, and the words `unavailable` and `conflict` where there is none. Coverage has six parts and shows what was left out | `unavailable` is a fifth verdict, `conflict` is missing, coverage has five parts | [1102], [1106] | settled, needs a format |
@@ -446,14 +446,14 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D31 | An order that has begun and sold nothing yet, `close` | `unfinished`: something happened, and it can still earn | The same, since c1294c1 | [607] | settled |
 | D32 | `gaiap-event/1` and `gaiap-seal/1` in `docs/formats.md` | A reader finds every format where the standard points | Both stand in its first diagram and are described nowhere in it. `docs/events.md` and `docs/seal.md` of the work copies describe them | Annex A, [1107] | settled, needs a format |
 | D33 | A package of others whose worst cost nobody stated, `close` | Named beside the sum of exposures | The same, since c1294c1 | [316] | settled |
-| D34 | Goods that come back to a place, `book` | At most what they cost when they left. The rest is freight | They keep the cost of both ways: 20.20 cr instead of 12 in the example | [308] | settled, needs code |
-| D35 | What repeats, `close` | At least a tenth of the amount in two of three earlier periods | Anything above zero. After one cent in two weeks, 100 cr of insurance repeat | [602] | settled, needs code |
-| D36 | The age of a claim, `close` | A far date counts for 30 days, and a cent is no evidence | A loan due on day 300 never ages. A cent a week keeps a claim of 100 cr fresh | [318] | settled, needs code |
-| D37 | Stock declared for use, `close` and `flow` | What three periods of use or the floor do not cover is "not tested", and a leak if it never moves | The word ends every question. 1,000 plates that cost 3,000 cr, with a bid at 1 cr, have no note and no leak | [306], [607] | settled, needs code |
+| D34 | Goods that come back to a place, `book` | At most what they cost when they left. The rest is freight | The same, since 8d07b42 | [308] | settled |
+| D35 | What repeats, `close` | At least a tenth of the amount in two of three earlier periods | The same, since ee6cdb8 | [602] | settled |
+| D36 | The age of a claim, `close` | A far date counts for 30 days, and a cent is no evidence | The same, since ee6cdb8 | [318] | settled |
+| D37 | Stock declared for use, `close` and `flow` | What three periods of use or the floor do not cover is "not tested", and a leak if it never moves | The same, since 273348b in `close` and cc4e3dd in `flow` | [306], [607] | settled |
 | D38 | The weights of a shared cost, `book` | Independent prices first, what they leave by units | The event states them, and nobody compares them with a price | [403.1] | settled, needs code |
-| D39 | Two lists of the notes, `close` | Corrections that had been seen before the last cutoff. Parties that both bought and sold | Neither is there | [806], [317], [606] | settled, needs code |
+| D39 | Two lists of the notes, `close` | Corrections that had been seen before the last cutoff. Parties that both bought and sold | The same, since c1f1fd4 | [806], [317], [606] | settled |
 | D40 | A job at the close, `gaiap-event/1` and `close` | Tested like its product | An event does not say what the job will give or still costs, so only goods on the shelf are tested | [306] | settled, needs a format |
-| D41 | Two leaks, `flow` | Goods that were fetched at more than the ask of the place. Work that brings too little for its hours | Only goods that were made are compared with an ask | [607] | settled, needs code |
+| D41 | Two leaks, `flow` | Goods that were fetched at more than the ask of the place. Work that brings too little for its hours | The same, since cc4e3dd. The policy states the least for an hour as `perHour` in `limits` | [607] | settled |
 | D42 | `docs/funding.md` | What was sold and what brings it back both count | It leaves out what the sale of assets brought, and its plan still restores the opening stock | [504] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary

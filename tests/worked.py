@@ -692,7 +692,7 @@ class Reports(Books):
 
     def test_607_an_unknown_buyer_is_at_worst_a_friend(self):
         self.says(607, "a sale to a related or unknown party above the independent price")
-        self.says(805, "| Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [607] (10) tests its price | It is independent |")
+        self.says(805, "| Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test its price | It is independent |")
         self.assertEqual([self.shop("stranger-1", "8.75"), self.shop("stranger-1", "11.25"), self.shop("stranger-1")], ["unknown", "pays", "unknown"])
         self.settles("D23", [self.answer("earned")["low"], self.answer("without-friends")["low"]], [str(cr(20)), "0"])
 
@@ -721,9 +721,16 @@ class Reports(Books):
         landed = {"how": "landed", "goods": [goods("crate", 10)], "to": {"place": "borealis"}, "final": True}
         rows = [begins(1000, goods("fuel", 20, 20, place="aurora")), buy("b", HOUR, "crate", 10, 30), begin("go", DAY, "run", "haul-1", "aurora", goods("crate", 10)),
                 fuel("burn", DAY, 20, "haul-1"), event("land", "yield", DAY + HOUR, landed, lot="haul-1")]
-        self.close(*rows, quotes=[quote("crate", "ask", 4, 10, 7 * DAY - HOUR, "borealis")])
+        self.close(*rows, quotes=[quote("crate", "ask", 4, 10, DAY, "borealis")])
         self.assertEqual([self.pile("crate", "borealis")[key] for key in ("closing", "cost")], ["10", str(cr(30 + 20))])
         self.settles("D41", [row["amount"] for row in self.flows["findings"] if row["kind"].startswith("dear")], [str(cr(50 - 10 * 4))])
+
+    def test_607_too_little_per_hour(self):
+        self.says(607, "| Too little per hour | An `earn` purpose brought less for each hour of work than the policy asks for |")
+        rows = [begins(1000), buy("b", HOUR, "crate", 10, 20), sell("s", DAY, "crate", 10, 30, purpose="shop"), hours("h", DAY, purpose="shop", work=5)]
+        for least, short in ((3, [str(cr(5 * 3 - (30 - 20)))]), (2, [])):
+            self.close(*rows, purposes=[purpose("shop", "standing", "earn")], limits={"perHour": str(cr(least))})
+            self.assertEqual([row["amount"] for row in self.flows["findings"] if row["kind"] == "low-per-hour"], short)
 
     def test_607_hours_without_a_sale(self):
         self.says(607, "One that used only hours is not.")
