@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use ledger::policy::WHOLE;
 use ledger::write::big;
 use wire::{J, R, obj, s};
-use crate::rows::{given, list};
+use crate::rows::{list, shared};
 use crate::statement::FORMAT;
 
 pub struct Check {
@@ -62,10 +62,14 @@ pub fn rows<'a>(doc: &'a J, key: &str) -> R<&'a [J]> { doc.at(key)?.list() }
 
 fn sum(rows: &[J], key: &str) -> R<i128> { rows.iter().map(|row| Ok(maybe(row, key)?.unwrap_or(0))).sum() }
 
-fn values(row: &J, key: &str) -> R<i128> {
-    let J::Obj(fields) = row.at(key)? else { return Err(format!("{key} is no list of amounts")) };
-    fields.iter().map(|field| num(row.at(key)?, &field.0)).sum()
+fn amounts(row: &J, key: &str) -> R<Vec<i128>> {
+    match row.get(key) {
+        Some(sums @ J::Obj(fields)) => fields.iter().map(|field| num(sums, &field.0)).collect(),
+        _ => Ok(Vec::new()),
+    }
 }
+
+fn values(row: &J, key: &str) -> R<i128> { Ok(amounts(row, key)?.into_iter().sum()) }
 
 fn whole(rows: &[J]) -> bool { !rows.iter().any(|row| row.get("merged").is_some()) }
 
@@ -223,16 +227,14 @@ fn cuts(doc: &J) -> R<Check> {
 
 fn gaps(doc: &J) -> R<Check> {
     let mut check = Check::new("gaps-equal-their-lines");
-    let trust = doc.at("trust")?;
+    let (trust, mut open) = (doc.at("trust")?, [0; 2]);
     check.same("gaps", num(trust, "gaps")?, values(trust, "credits")? + values(trust, "goods")?);
     for row in rows(doc, "position")?.iter().filter(|row| row.get("gross").is_some()) {
         let gross = row.at("gross")?;
-        check.same("position", num(gross, "in")? - num(gross, "out")?, num(row, "closing")?);
+        open = [num(gross, "in")?, num(gross, "out")?];
+        check.same("position", open[0] - open[1], num(row, "closing")?);
     }
-    for row in rows(doc, "cash")?.iter().filter(|row| word(row, "activity") == "unidentified") {
-        check.most("found", num(row, "in")?, num(trust.at("credits")?, "found")?);
-        check.most("missing", num(row, "out")?, num(trust.at("credits")?, "missing")?);
-    }
+    for (way, sum) in ["found", "missing"].iter().zip(open) { check.most(way, num(trust.at("credits")?, way)?, sum); }
     Ok(check)
 }
 
@@ -271,7 +273,9 @@ fn holders(doc: &J) -> R<Check> {
         check.same(&name(row), num(row, "closing")?, num(row, "outstanding")?);
     }
     let outside = doc.at("outsiders")?;
-    if let (Some(held), Some(shares)) = (maybe(outside, "held")?, maybe(outside, "shares")?) { check.most("held", held, shares); }
+    if let (Some(held), Some(shares), Some(amount)) = (maybe(outside, "held")?, maybe(outside, "shares")?, maybe(outside, "amount")?) {
+        check.same("amount", amount, shared(num(outside, "netAssets")?, &[held, shares - held])?[0]);
+    }
     Ok(check)
 }
 
@@ -302,12 +306,13 @@ fn ages(doc: &J) -> R<Check> {
 
 fn positive(doc: &J) -> R<Check> {
     let mut check = Check::new("nothing-below-zero");
-    for row in rows(doc, "position")?.iter().filter(|row| matches!(word(row, "line"), "cash" | "restricted")) {
+    let kept = rows(doc, "position")?.iter().filter(|row| matches!(word(row, "line"), "cash" | "restricted"));
+    for row in kept.chain(rows(doc, "instruments")?) {
         for part in rows(row, "detail")? { check.most(&name(part), 0, num(part, "closing")?); }
     }
     for row in rows(doc, "resources")? {
         check.most(&name(row), 0, num(row.at("cost")?, "closing")?);
-        if let (Some(_), J::Obj(states)) = (row.get("states"), row.get("states").unwrap_or(&J::Null)) { for state in states { check.most(&name(row), 0, num(row.at("states")?, &state.0)?); } }
+        for state in amounts(row, "states")? { check.most(&name(row), 0, state); }
     }
     Ok(check)
 }

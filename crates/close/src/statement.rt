@@ -37,12 +37,13 @@ pub fn table<'a>(j: &'a Journal, p: &'a Policy, refs: usize, rows: usize, source
     if let Some((last, _)) = &source.prior { issued::fits(f, last)?; }
     let (now, past) = (View::new(f, p.period)?, history(f)?);
     let mut table = Table::gather(f, &now, past.as_ref())?;
-    let page = page(f, &now, past.as_ref(), &table, source, J::Null)?;
-    let mut checks = audit::run(&page)?;
-    if let Some((last, _)) = &source.prior { checks.push(issued::check(&page, last)?); }
+    let whole = page(&f.unmerged(), &now, past.as_ref(), &table, source, J::Null)?;
+    let mut checks = audit::run(&whole)?;
+    if let Some((last, _)) = &source.prior { checks.push(issued::check(&whole, last)?); }
     table.trust.judge(checks.iter().filter(|check| !check.holds()).map(|check| check.id).collect());
     let status = table.trust.status();
     let judged = [("status", s(status)), ("trust", table.trust.show()), ("result", table.result.show(f, past.as_ref(), status)), ("checks", J::Arr(checks.iter().map(|check| check.show(refs)).collect()))];
+    let page = if rows == ALL { whole } else { page(f, &now, past.as_ref(), &table, source, J::Null)? };
     Ok((table, put(page, judged)))
 }
 
