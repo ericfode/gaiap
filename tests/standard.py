@@ -418,6 +418,10 @@ def shares_of_a_holder(paid, paid_in):
     return paid - distributed, distributed
 
 
+def periods_paid(lowest, gap):
+    return None if gap <= 0 else 0 if lowest < 0 else 1 + lowest // gap
+
+
 def paid_from_capital(earned, distributed):
     return max(0, distributed - max(0, earned))
 
@@ -595,6 +599,19 @@ class Examples(Text):
         self.row("103.1", "Ore", "In the job", "Made into something", "3 ore")
         self.row("103.1", "Plate", "Made", "Shelf at Foundry", "1 plate")
         self.row("103.1", "Cost of ore and of fuel", "Work in progress", "Stock of plates", f"{ore} + {fuel} = {ore + fuel} cr")
+
+    def test_101_a_part_for_the_whole(self):
+        aurora, borealis, lantern = 40, 30, -100
+        self.has("101", f"A report on Aurora alone shows a result of {aurora} cr. {borealis} cr of it were earned from Borealis, so {aurora} − {borealis} = {aurora - borealis} cr "
+                 f"are left without friends. Lantern as a whole lost {-lantern} cr. The report prints all three.",
+                 "It treats the rest of the group as related, and prints the result and the net assets of the whole beside its own.")
+
+    def test_104_a_loss_in_advance(self):
+        earned, aside = [20, 0], 8
+        shown = [earned[0] - aside, earned[1] + aside]
+        self.assertEqual(sum(shown), sum(earned))
+        self.has("104", f"Week 1 earns {earned[0]} cr and books {aside} cr for raids that have not happened. It shows {earned[0]} − {aside} = {shown[0]} cr. "
+                 f"Week 2 earns nothing, takes the {aside} cr back and shows {shown[1]} cr. In fact it was {earned[0]} cr and nothing.")
 
     def test_103_2_rounding(self):
         amount, weights = 1005, [6, 1, 1, 2]
@@ -1233,6 +1250,14 @@ class Examples(Text):
                  f"The tank at Aurora holds {holds} fuel, and {there} lie there. A tanker brings {brings}. That is {there} + {brings} − {holds} = {there + brings - holds} too much, "
                  f"so the plan fails at that step. After a trip that burns {burns} it fits: {there} − {burns} + {brings} = {there - burns + brings}.")
 
+    def test_503_a_plan_that_did_not_come_true(self):
+        receipts, water, paid, fuel, price, quoted = 52, 4, 11, 8, 2, 9
+        said, cost = water * quoted + fuel * price, water * paid + fuel * price
+        self.assertEqual(receipts - said, 0)
+        self.has("503", "The next report prints what came of this plan: which floors stood at the deadline, and what the same goods cost in fact.",
+                 f"The plan said {water} × {quoted} + {fuel} × {price} = {said} cr. In fact the water cost {paid} cr each: {water} × {paid} + {fuel} × {price} = {cost}. "
+                 f"The next report prints {cost} − {said} = {cost - said} cr more than planned. With receipts of {receipts} cr that is {receipts} − {cost} = {up(receipts - cost)} cr and not 0.")
+
     def test_503_one_pilot_flies_one_ship_from_where_it_stands(self):
         hours, home = 4, {("aurora", "pilot-1"): 1, ("aurora", "hauler"): 2}
         trip = lambda name, start: staffed(Step(name, start, start + hours), "aurora", "aurora", "pilot-1", "hauler")
@@ -1562,6 +1587,21 @@ class Examples(Text):
             still = left(usable, used * cycle, period)
             self.assertTrue(still * used * cycle <= usable * period < (still + 1) * used * cycle)
 
+    def test_508_how_long_the_money_lasts(self):
+        cash, sales, water = 152, 52, 56
+        lowest, gap = cash - water, water - sales
+        self.assertEqual(periods_paid(lowest, gap), 1 + lowest // gap)
+        self.has("508", f"With water at 14 cr the station lacks {water} − {sales} = {gap} cr each period, and its cash falls to {lowest} cr before the guests pay. "
+                 f"It can pay for 1 + {lowest} ÷ {gap} = {periods_paid(lowest, gap)} periods. To divide the {cash} cr of the close by {gap} would say {cash // gap}, "
+                 "but the water has to be paid before the guests come.")
+        draw = random.Random(508)
+        for _ in range(2000):
+            cash, sales, cost = draw.randrange(200), draw.randrange(40), draw.randrange(40)
+            left, periods = cash, 0
+            while left >= cost and periods < 500:
+                left, periods = left - cost + sales, periods + 1
+            self.assertEqual(periods, 500 if cost <= sales and cash >= cost else periods_paid(cash - cost, cost - sales) or 0)
+
     def test_508_spare_and_short(self):
         self.has("508", "5. Spare = usable stock + deliveries that are agreed before the deadline of [501] − use until then, rounded up − floor. Below zero, that much is short.")
         self.row("508", "Aurora, until the next run", "Usable", "Agreed", "Use until then", "Floor", "Spare")
@@ -1883,10 +1923,28 @@ class Examples(Text):
                  f"{distributed} − {earned} = {paid_from_capital(earned, distributed)}")
         self.assertEqual([paid_from_capital(40, 12), paid_from_capital(-5, 12), paid_from_capital(12, 12)], [0, 12, 0])
 
+    def test_801_a_rule_left_out(self):
+        sales, unnamed = 60, 20
+        self.has("801", f"A report shows {sales} cr of sales and no row for friends.", f"Sales without a name: {unnamed} cr.",
+                 f"Then a reader knows that {sales} − {unnamed} = {sales - unnamed} cr had a known buyer.",
+                 "A departure that nobody names means that the report does not follow the standard.")
+        self.has("600", "rule version, profile and departures ([801])")
+
     def test_904_forgotten_debt(self):
         shows, principal, interest = 1200, 2000, 150
         self.has("904", f"a schedule that forgets {cr(principal)} cr of overdue principal and {exact(interest)} cr of interest shows a surplus of {cr(shows)} cr. "
                  f"With them it is {cr(shows)} − {cr(principal)} − {exact(interest)} = {cr(shows - principal - interest)} cr.")
+
+    def test_1001_an_easy_goal(self):
+        before, goal, moved = 20, 5, 6
+        self.assertTrue(goal <= moved < before)
+        self.has("1001", f"borealis-run moved {before} crates last week. This week its goal is {goal}. It moves {moved} and serves. "
+                 f"Beside the goal the report prints the {before}, and that the goal was lowered by {before} − {goal} = {before - goal}.")
+
+    def test_1003_the_officer_is_paid(self):
+        paid, worked = 12, 6
+        self.has("1003", f"pilot-2 answers for an order and pays pilot-2 {paid} cr for {worked} hours of it. The report prints the {paid} cr, "
+                 f"{paid} ÷ {worked} = {paid // worked} cr for each hour, and that payer and payee are one.")
 
     def test_1003_authority(self):
         authority, open_, charged, paid = 100, 30, 45, 40

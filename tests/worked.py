@@ -900,6 +900,24 @@ class Reports(Books):
         self.settles("D06", [said[0] != other for other in said[1:]], [True, True])
 
 
+    def test_1001_an_easy_goal(self):
+        self.says(1001, "Beside the goal the report prints the 20, and that the goal was lowered by 20 − 5 = 15.")
+        week = 7 * DAY
+        moved = [event(name, "achieve", when, {"results": [{"metric": "crates", "amount": amount}]}, purpose="haul") for name, when, amount in (("last", DAY, "20"), ("this", week + DAY, "6"))]
+        self.close(begins(1000), *moved, purposes=[purpose("haul", "standing", "move", crates=5)], prior={"fromMs": "0", "toMs": str(week), "knownByMs": str(week + DAY)},
+                   period={"fromMs": str(week), "toMs": str(2 * week), "knownByMs": str(2 * week + DAY)})
+        self.assertEqual(self.verdict("haul"), "serves")
+        [row] = [row for haul in self.flows["purposes"] if haul["id"] == "haul" for row in haul["back"] if row["unit"] == "metric:crates"]
+        self.assertEqual((row["amount"], row["goal"]), ("6", "5"))
+        self.settles("D51", '"20"' in json.dumps(row), True)
+
+    def test_1003_the_officer_is_paid(self):
+        self.says(1003, "7. Print each payment to the officer who answers for it, because nobody else agreed.")
+        rows = [begins(1000), spend("wage", DAY, "labor", 12, party="pilot-2", purpose="haul"), result("haul", DAY, "crates", 20)]
+        self.close(*rows, purposes=[purpose("haul", "order", "move", crates=20)])
+        self.assertEqual(self.verdict("haul"), "serves")
+        self.settles("D50", any("wage" in row["entries"] for row in self.flows["findings"]), True)
+
     def test_1003_what_is_left_to_spend(self):
         self.says(1003, "Remaining: 100 − 30 − 45 = 25 cr. Paid 40 cr of what was charged, so 45 − 40 = 5 cr are owed.")
         accepted = event("c", "begin", HOUR, {"as": "contract", "committed": str(cr(30))}, lot="crane-1", party="vega", purpose="second-tank")
