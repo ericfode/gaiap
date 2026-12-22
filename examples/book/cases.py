@@ -376,8 +376,8 @@ case("316", "316-packages-in-custody", "Kestrel's side: a package covered for 3,
 case("317", "317-round-trip", "10 units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 cr", "Sales 0, other cost 210 − 200 = 10, stock 100",
      {"cr equity:opening": -400_00, "cr asset:cash place=treasury": 290_00, "cr asset:stock place=aurora item=water": 100_00, "cr expense:other place=aurora item=water party=vega": 10_00},
      start(300_00, goods=[good("water", 10, 100_00, **AURORA)]),
-     ("sell", {"goods": [good("water", 10, 200_00)], "by": [cash()]}, {**AURORA, "party": "vega"}, {"id": "sale"}),
-     ("buy", {"goods": [good("water", 10, 210_00, of="sale")], "by": [cash()]}, {**AURORA, "party": "vega"}))
+     ("sell", {"goods": [good("water", 10, 200_00)], "by": [cash()]}, {**AURORA, "party": "vega"}),
+     ("buy", {"goods": [good("water", 10, 210_00)], "by": [cash()]}, {**AURORA, "party": "vega"}))
 
 case("317", "317-sold-for-ten-days", "10 plates that cost 80 cr go to a friend for 100 cr. Ten days later they come back for 101 cr, as agreed", "Not sold. Stock stays 80, the 100 are a loan, 101 − 100 = 1 is interest",
      {"cr equity:opening": -180_00, "cr asset:cash place=treasury": 99_00, "cr asset:stock place=aurora item=plate": 80_00, "cr expense:interest party=pilot-5": 1_00},

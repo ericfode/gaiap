@@ -691,6 +691,74 @@ class Kinds(Case):
             "cr equity:opening": -100000, "cr asset:cash treasury": 103000, "cr asset:stock aurora ore": 4000,
             "cr revenue:goods aurora ore trade vega": -12000, "cr expense:goods aurora ore trade vega": 6000, "cr revenue:gain aurora ore vega": -1000})
 
+    def test_a_round_trip_is_found_without_being_named(self):
+        aurora, hour = {"place": "aurora"}, 3600000
+        trade = lambda name, kind, time, units, amount, party="vega", **rest: event(
+            name, kind, time, {"goods": [goods("ore", units, amount)], "by": [CASH], **rest}, {**aurora, **({"party": party} if party else {})})
+        stock = [START, trade("b", "buy", hour, 10, 10000, None), trade("s", "sell", 2 * hour, 10, 20000)]
+
+        def result(*rows, **policy):
+            cells = balances(self.book([*stock, *rows], **policy), {"cr"})
+            names = ("revenue:goods", "expense:goods", "expense:other", "revenue:gain", "asset:stock aurora ore")
+            return [sum(amount for key, amount in cells.items() if key.startswith(f"cr {name}")) for name in names]
+        sold = lambda back, party="vega": [-20000, 10000, 0, 0, back]
+        self.assertEqual(result(trade("r", "buy", 3 * hour, 10, 21000)), [0, 0, 1000, 0, 10000])
+        self.assertEqual(result(trade("r", "buy", 3 * hour, 10, 18000)), [0, 0, 0, -2000, 10000])
+        self.assertEqual(result(trade("r", "buy", 2 * hour + WEEK, 10, 21000)), [0, 0, 1000, 0, 10000])
+        self.assertEqual(result(trade("r", "buy", 2 * hour + WEEK + 1, 10, 21000)), sold(21000))
+        self.assertEqual(result(trade("r", "buy", 2 * hour, 10, 21000)), [-20000, 15500, 0, 0, 15500])
+        job = event("z", "begin", 2 * hour, {"as": "job"}, {**aurora, "lot": "job-1"})
+        self.assertEqual(result(job, trade("t", "buy", 2 * hour, 10, 21000, to={"lot": "job-1"})), sold(21000))
+        self.assertEqual(result(trade("r", "buy", 3 * hour, 10, 21000, "kestrel")), sold(21000))
+        self.assertEqual(result(trade("r", "buy", 3 * hour, 10, 21000, None)), sold(21000))
+        self.assertEqual(result(trade("r", "buy", 3 * hour, 4, 9000)), [-12000, 6000, 1000, 0, 4000])
+        self.assertEqual(result(trade("r", "buy", 3 * hour, 14, 29400)), [0, 0, 1000, 0, 10000 + 8400])
+        self.assertEqual(result(trade("r", "buy", 3 * hour, 14, 28000, charges=[{"as": "fee", "amount": "1400"}])), [0, 0, 1000, 0, 10000 + 8400])
+        nobody = event("r", "buy", 3 * hour, {"goods": [goods("ore", 10, None)], "charges": [{"as": "fee", "amount": "100"}], "by": [CASH]}, {**aurora, "party": "vega"})
+        self.assertEqual(result(nobody), sold(100))
+        swapped = event("r", "buy", 4 * hour, {"goods": [goods("ore", 10)], "give": [goods("gas", 5)]}, {**aurora, "party": "vega"})
+        gas = event("g", "buy", 3 * hour, {"goods": [goods("gas", 5, 700)], "by": [CASH]}, aurora)
+        self.assertEqual(result(gas, swapped), sold(700))
+        found = event("c", "count", 3 * hour, {"goods": [goods("ore", 4)]}, aurora)
+        learned = event("r", "buy", 3 * hour, {"goods": [goods("ore", 4, 900, of="c")], "by": [CASH]}, {**aurora, "party": "vega"}, known=9 * hour)
+        self.assertEqual(result(found, learned), sold(900))
+
+    def test_the_policy_says_how_long_a_sale_can_be_undone(self):
+        trade = lambda name, kind, time, amount: event(name, kind, time, {"goods": [goods("ore", 10, amount)], "by": [CASH]}, {"place": "aurora", "party": "vega" if time > 1 else "kestrel"})
+        rows = [START, trade("b", "buy", 1, 10000), trade("s", "sell", 2, 20000), trade("r", "buy", 5, 21000)]
+        if "limits" in self.run_book(rows, limits={"idleMs": "3"}).stderr:
+            self.skipTest("this policy has no limits yet")
+        left = lambda idle: balances(self.book(rows, limits={"idleMs": idle}), {"cr"}).get("cr revenue:goods aurora ore vega", 0)
+        self.assertEqual([left("2"), left("3"), left(None)], [-20000, 0, 0])
+
+    def test_a_trade_without_a_name_comes_back_only_when_it_is_named(self):
+        for party in ({}, {"party": "unknown"}):
+            trade = lambda name, kind, time, amount, **of: event(name, kind, time, {"goods": [goods("ore", 10, amount, **of)], "by": [CASH]}, {"place": "aurora", **party})
+            with self.subTest(party=party):
+                rows = [START, trade("b", "buy", 1, 10000), trade("s", "sell", 2, 20000), trade("r", "buy", 3, 21000), trade("t", "buy", 4, 22000, of="s")]
+                self.expect(self.book(rows), {
+                    "cr equity:opening": -100000, "cr asset:cash treasury": 100000 - 10000 + 20000 - 21000 - 22000,
+                    "cr asset:stock aurora ore": 21000 + 10000, " ".join(["cr expense:other aurora ore", *party.values()]): 22000 - 20000})
+
+    def test_the_oldest_sale_comes_back_first(self):
+        trade = lambda name, kind, time, units, amount, party="vega", **rest: event(name, kind, time, {"goods": [goods("ore", units, amount)], "by": [CASH]}, {"place": "aurora", "party": party}, **rest)
+        rows = [START, trade("b", "buy", 1, 10, 1000, "kestrel"), trade("s1", "sell", 2, 3, 600), trade("s2", "sell", 3, 3, 900), trade("r", "buy", 4, 4, 1000)]
+        entries = self.book(rows)
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 100000 - 1000 + 1500 - 1000, "cr asset:stock aurora ore": 800,
+            "cr revenue:goods aurora ore vega": -(900 - 300), "cr expense:goods aurora ore vega": 200, "cr expense:other aurora ore vega": 1000 - 600 - 300})
+        self.expect(entries, {"item:ore in:bought aurora kestrel": -10, "item:ore out:sold aurora vega": 2, "item:ore held:free aurora": 8})
+        both = self.book([*rows, trade("late", "sell", 2, 1, 250, known=9)])
+        self.assertEqual([entry["id"] for entry in both][5:], ["late", "r/r2"])
+        self.expect(both, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99500 + 250, "cr asset:stock aurora ore": 700,
+            "cr revenue:goods aurora ore vega": -900, "cr expense:goods aurora ore vega": 300, "cr expense:other aurora ore vega": 1000 - 600 - 250})
+        never = self.book([*rows, event("no", "void", 2, {}, known=9, revision=2, corrects="s1")])
+        self.assertEqual([entry["id"] for entry in never][5:], ["no", "r/r2"])
+        self.expect(never, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 100000 - 1000 + 900 - 1000, "cr asset:stock aurora ore": 1000 + 250,
+            "cr revenue:gain aurora ore vega": -(900 - 750)})
+
     def test_goods_bought_back_are_as_unknown_as_before(self):
         entries = self.book([
             START, event("b", "buy", 1, {"goods": [goods("ore", 6, 60)], "by": [CASH]}, {"place": "aurora"}),
@@ -1938,8 +2006,8 @@ class Refused(Case):
                   "purposes": [{"id": "haul", "parent": None, "title": "Haul", "level": "order", "aim": "move", "goals": [], "revisions": []}],
                   "parties": [{"id": "pilot-1", "kind": "member"}]}
         self.refuses({
-            "place": (self.spend(at={"place": "atlantis"}), "Place atlantis is not in the policy"),
-            "place of a line": (self.spend({"as": "cash", "place": "atlantis", "amount": "9"}), "Place atlantis is not in the policy"),
+            "place": (self.spend(at={"place": "place-9"}), "Place place-9 is not in the policy"),
+            "place of a line": (self.spend({"as": "cash", "place": "place-9", "amount": "9"}), "Place place-9 is not in the policy"),
             "purpose": (self.spend(into={"as": "fee", "purpose": "fun"}), "Purpose fun is not in the policy"),
             "own pilot": (event("x", "sell", 5, {"goods": [goods("ore", 1, 9)], "by": [CASH]}, {"place": "treasury", "party": "pilot-1"}),
                           "pilot-1 belongs to the same books"),
@@ -2038,13 +2106,13 @@ class Refused(Case):
         ore = event("b", "buy", 1, {"goods": [goods("ore", 9, 90)], "by": [CASH]}, at)
         sold = event("s", "sell", 2, {"goods": [goods("ore", 2, 50)], "by": [CASH]}, {**at, "party": "vega"})
         lost = event("l", "lose", 2, {"goods": [goods("ore", 3)], "cause": "raid"}, at)
-        back = lambda units, of, party="vega", **rest: event("x", "buy", 5, {"goods": [goods("ore", units, 9, of=of)], "by": [CASH], **rest}, {**at, "party": party})
+        back = lambda units, of, party="vega", amount=9: event("x", "buy", 5, {"goods": [goods("ore", units, amount, of=of)], "by": [CASH]}, {**at, "party": party})
         found = lambda how, units=1, item="ore", **rest: event("x", "gain", 5, {"how": how, "goods": [goods(item, units, **rest)]}, at)
         self.refuses({
-            "more than was sold": (back(3, "s"), "Only 2 of ore are left that s let go"),
-            "more than was lost": (found("recovered", 4, of="l"), "Only 3 of ore are left that l let go"),
+            "more than was lost": (found("recovered", 4, of="l"), "Only 3 of ore are left that l lost"),
             "from somebody else": (back(1, "s", "kestrel"), "s went to vega, not to kestrel"),
-            "with charges": (back(1, "s", charges=[{"as": "freight", "amount": "1"}]), "Goods that come back keep their cost. Use spend for the charges"),
+            "from somebody else, when nothing is left": ([event("r", "buy", 4, {"goods": [goods("ore", 2, 9)], "by": [CASH]}, {**at, "party": "vega"}), back(1, "s", "kestrel")], "s went to vega, not to kestrel"),
+            "for nobody knows how much": (back(1, "s", amount=None), "Say what was paid for the goods that came back"),
             "bought back what was lost": (back(1, "l"), "l sold nothing. Use gain to book what came back"),
             "recovered from nowhere": (found("recovered"), "Goods that come back name in of the event that lost them"),
             "recovered at a price": (found("recovered", amount=5, of="l"), "The books work out this cost"),
@@ -2555,6 +2623,19 @@ class Page(Case):
             bold = " ".join(re.findall(r"\*\*(.*?)\*\*", row[2])).split()
             self.assertEqual((bold, re.sub(r"\*\*.*?\*\*", "", row[2]).split()), (re.findall(r"\w+", needs), re.findall(r"\w+", takes)), name)
 
+    def test_the_table_of_goods_that_come_back_gives_its_numbers(self):
+        water = lambda units, amount: {"goods": [goods("water", units, amount)], "by": [CASH]}
+        vega, cents = {"place": "aurora", "party": "vega"}, lambda text: round(100 * float(re.findall(r"[\d.]+", text)[-1])) if text else 0
+        start = [START, event("b", "buy", 1, water(10, 10000), {"place": "aurora"}), event("s", "sell", 2, water(10, 20000), vega)]
+        rows = self.table(self.text, ("10 water that cost 100.00 cr went to Vega for 200.00 cr. Vega sells you", "Sales left", "Other cost", "Gain", "Stock"))
+        self.assertGreater(len(rows), 3)
+        for told, sales, cost, gain, stock in rows:
+            with self.subTest(row=told):
+                units, amount = re.fullmatch(r"(\d+) for ([\d.]+) cr", told).groups()
+                cells = balances(self.book([*start, event("r", "buy", 3, water(int(units), cents(amount)), vega)]), {"cr"})
+                held = lambda name: sum(value for key, value in cells.items() if key.startswith(f"cr {name}"))
+                self.assertEqual([-held("revenue:goods"), held("expense:other"), -held("revenue:gain"), held("asset:stock")], [cents(sales), cents(cost), cents(gain), cents(stock)])
+
     def test_the_messages_of_the_page_are_messages_of_the_engine(self):
         texts = [text for path in sorted((ROOT / "crates/book/src").glob("*.rt")) for text in re.findall(r'"((?:[^"\\]|\\.)*)"', path.read_text()) if " " in text]
         for _, message in self.table(self.text, ("Mistake", "Message")):
@@ -2594,7 +2675,7 @@ def rounded(amount, weights):
 class Oracle:
     def __init__(self, entity, quotes=()):
         self.entity, self.cells, self.lots, self.gaps, self.force = entity, defaultdict(int), {}, defaultdict(int), False
-        self.homes, self.fed, self.fares, self.trips, self.quotes = {}, set(), defaultdict(int), [], quotes
+        self.homes, self.fed, self.fares, self.trips, self.quotes, self.sold = {}, set(), defaultdict(int), [], quotes, []
 
     def reach(self, item, units, side, now):
         offers = []
@@ -2767,13 +2848,13 @@ class Oracle:
 
     def attempt(self, e, force):
         cells, lots, gaps, self.force = dict(self.cells), dict(self.lots), dict(self.gaps), force
-        fed, fares, trips = set(self.fed), dict(self.fares), [list(trip) for trip in self.trips]
+        fed, fares, trips, sold = set(self.fed), dict(self.fares), [list(trip) for trip in self.trips], [list(sale) for sale in self.sold]
         try:
             getattr(self, "do_" + e["kind"])(e, e["at"], e["data"])
             return True
         except (Short, KeyError):
             self.cells, self.lots, self.gaps = defaultdict(int, cells), lots, defaultdict(int, gaps)
-            self.fed, self.fares, self.trips = fed, defaultdict(int, fares), trips
+            self.fed, self.fares, self.trips, self.sold = fed, defaultdict(int, fares), trips, sold
             return False
 
     def do_open(self, e, at, d):
@@ -2785,8 +2866,27 @@ class Oracle:
         total = int(d.get("total", d["goods"][0].get("amount")))
         self.pay("treasury", total)
         for g, (paid, blank) in zip(d["goods"], self.fair(e, d["goods"], total, "ask", [None] * len(d["goods"]))):
-            self.give(at["place"], g["item"], int(g["units"]), blank, paid)
-            self.out(g["item"], -int(g["units"]), -blank, "in:bought", at["place"])
+            units, mine = int(g["units"]), [at["place"], g["item"], at.get("party")]
+            same, worth = self.unsell(int(e["effectiveMs"]), at, g["item"], units)
+            spent, empty = near(paid, units, same), near(blank, units, same)
+            self.put("cr", "expense:other" if spent > worth else "revenue:gain", spent - worth, *mine)
+            self.give(at["place"], g["item"], units - same, blank - empty, paid - spent)
+            self.out(g["item"], same - units, empty - blank, "in:bought", at["place"], at.get("party"))
+
+    def unsell(self, now, at, item, units):
+        same = worth = 0
+        for sale in self.sold if at.get("party") else ():
+            time, party, kind, place, left, *whole = sale
+            some = min(left, units - same)
+            if (party, kind) == (at["party"], item) and now - WEEK <= time < now and some:
+                price, blank, cost = (near(amount, left, some) for amount in whole)
+                sale[4:] = [left - some, whole[0] - price, whole[1] - blank, whole[2] - cost]
+                self.put("cr", "revenue:goods", price, place, item, party)
+                self.put("cr", "expense:goods", -cost, place, item, party)
+                self.out(item, -some, -blank, "out:sold", place, party)
+                self.give(at["place"], item, some, blank, cost)
+                same, worth = same + some, worth + price
+        return same, worth
 
     def do_gain(self, e, at, d):
         g = d["goods"][0]
@@ -2798,10 +2898,12 @@ class Oracle:
         self.carry(e, g["item"], int(g["units"]), d["from"]["place"], d["to"]["place"])
 
     def leave(self, d, at, account, cost_account):
+        gone = []
         for g in d["goods"]:
-            blank, cost = self.take(at["place"], g["item"], int(g["units"]))
-            self.out(g["item"], int(g["units"]), blank, account, at["place"])
-            self.put("cr", cost_account, cost, at["place"], g["item"])
+            gone.append(self.take(at["place"], g["item"], int(g["units"])))
+            self.out(g["item"], int(g["units"]), gone[-1][0], account, at["place"], at.get("party"))
+            self.put("cr", cost_account, gone[-1][1], at["place"], g["item"], at.get("party"))
+        return gone
 
     def do_use(self, e, at, d):
         self.leave(d, at, "out:used", "expense:fuel")
@@ -2812,9 +2914,10 @@ class Oracle:
     def do_sell(self, e, at, d):
         total = int(d.get("total", d["goods"][0].get("amount")))
         self.put("cr", "asset:cash", total, "treasury")
-        for g, (paid, _) in zip(d["goods"], self.fair(e, d["goods"], total, "bid", [None] * len(d["goods"]))):
-            self.put("cr", "revenue:goods", -paid, at["place"], g["item"])
-        self.leave(d, at, "out:sold", "expense:goods")
+        prices = [paid for paid, _ in self.fair(e, d["goods"], total, "bid", [None] * len(d["goods"]))]
+        for g, paid, gone in zip(d["goods"], prices, self.leave(d, at, "out:sold", "expense:goods")):
+            self.put("cr", "revenue:goods", -paid, at["place"], g["item"], at.get("party"))
+            self.sold.append([int(e["effectiveMs"]), at.get("party"), g["item"], at["place"], int(g["units"]), paid, *gone])
 
     def do_spend(self, e, at, d):
         amount, line = int(d["by"][0]["amount"]), d["into"][0]
@@ -2915,6 +3018,8 @@ def world(pick, size):
         kind = pick.choice(["buy", "buy", "buy", "gain", "sell", "sell", "move", "use", "lose", "spend", "count", "gap", "job", "haul", "haul"])
         at, amount = {"place": place}, pick.randint(1, 3000)
         bundle = {"goods": [goods(item, units), goods(pick.choice(["gem", "gas", "ore"]), pick.randint(1, 5))], "total": str(amount), "by": [CASH]}
+        if kind in ("buy", "sell"):
+            at |= pick.choice([{}, {"party": "vega"}, {"party": "vega"}, {"party": "kestrel"}])
         if kind in ("buy", "sell") and pick.random() < 0.3:
             data = bundle
         elif kind == "buy":

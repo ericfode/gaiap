@@ -40,7 +40,7 @@
     {"id": "prospector_i", "name": "Prospector I", "description": "Mine 10,000 units of ore.", "category": "industry", "points": 10, "hidden": false, "counter": "ore_mined", "reach": 10000}
   ],
   "factions": [
-    {"key": "lantern", "tag": "LNTN", "name": "Lantern", "created": "2026-09-01T00:00:00Z", "founder": "pilot-1", "leader": "pilot-1", "description": "Water, plates and a light left on.", "colors": ["#C98A2B", "#1B2838"],
+    {"key": "lantern", "tag": "LANT", "name": "Lantern", "created": "2026-09-01T00:00:00Z", "founder": "pilot-1", "leader": "pilot-1", "description": "Water, plates and a light left on.", "colors": ["#C98A2B", "#1B2838"],
      "members": [
        {"name": "pilot-1", "role": "leader", "joined": "2026-09-01T00:00:00.514027331Z"},
        {"name": "pilot-2", "role": "officer", "joined": "2026-09-02T09:30:11.020449817Z"},

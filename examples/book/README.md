@@ -119,7 +119,7 @@ Every row of Annex A, the events that say it, and the moves they give. Moves ins
 | Barter | `buy` | `asset:stock → asset:stock`<br/>`held:free → out:sold`<br/>`in:bought → held:free` | f19 |
 | Sell intel, maps, advice or safe passage | `earn` | `revenue:service → asset:cash` | f20 |
 | Sell to a member at cost in the company store. Outside the group it is a sale to a related party | `move` | `asset:stock → asset:stock`<br/>`held:free → held:free`<br/>`asset:cash → asset:cash` | f21 to f22 |
-| Sell and buy back from the same party. `of` names the sale. Only the difference stays | `sell` + `buy` | `revenue:goods → asset:cash`<br/>`asset:stock → expense:goods`<br/>`held:free → out:sold`<br/>`asset:cash → revenue:goods`<br/>`expense:goods → asset:stock`<br/>`out:sold → held:free`<br/>`asset:cash → expense:other` | round-trip to f24 |
+| Sell and buy back from the same party. Within the idle limit nobody has to say so. Only the difference stays. `of` names a sale that is older | `sell` + `buy` | `revenue:goods → asset:cash`<br/>`asset:stock → expense:goods`<br/>`held:free → out:sold`<br/>`asset:cash → revenue:goods`<br/>`expense:goods → asset:stock`<br/>`out:sold → held:free`<br/>`asset:cash → expense:other` | f23 to f24 |
 | Sale stock would bring less than it cost | `impair` | `asset:writedown → expense:impairment` | f25 |
 
 ### Getting goods

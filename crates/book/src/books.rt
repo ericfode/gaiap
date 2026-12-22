@@ -47,10 +47,20 @@ pub struct Gone {
     pub blank: u64,
     pub cost: u64,
     pub price: u64,
-    pub income: Option<u32>,
+    pub income: u32,
     pub expense: u32,
     pub out: u32,
     pub void: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Deal {
+    pub sold: bool,
+    pub party: Sym,
+    pub item: Sym,
+    pub time: u64,
+    pub turn: u64,
+    pub event: Sym,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -64,7 +74,7 @@ pub struct Trip {
 #[derive(Debug, Clone)]
 pub enum Old {
     Lot(Sym, Option<Lot>),
-    Gone((Sym, Sym), Vec<Gone>),
+    Gone(Deal, Option<Gone>),
     Trip(Trip, Option<(u64, u64)>),
     Moved(u32, u64),
 }
@@ -117,7 +127,8 @@ pub struct Books {
     moved: BTreeMap<u32, u64>,
     trips: BTreeMap<Trip, (u64, u64)>,
     turns: u64,
-    gone: BTreeMap<(Sym, Sym), Vec<Gone>>,
+    gone: BTreeMap<Deal, Gone>,
+    deals: BTreeMap<(Sym, Sym), Vec<Deal>>,
     sums: Vec<i128>,
     lots: BTreeMap<Sym, Lot>,
     gaps: BTreeMap<(Sym, u32, bool), i128>,
@@ -129,6 +140,10 @@ impl Gone {
     fn part(&self, units: u64) -> Gone {
         let of = |amount: u64| share(amount, self.units, units);
         Gone { units, blank: of(self.blank), cost: of(self.cost), price: of(self.price), ..*self }
+    }
+
+    fn less(&self, now: Gone) -> Gone {
+        Gone { units: self.units - now.units, blank: self.blank - now.blank, cost: self.cost - now.cost, price: self.price - now.price, ..*self }
     }
 }
 
@@ -148,7 +163,7 @@ impl Books {
         let Rules { scope, idle, prices } = rules;
         Books {
             j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, late: false, moving: false, steps: Vec::new(), saved: Vec::new(), cr,
-            watched: BTreeSet::new(), full: None, idle, prices, times, asked, moved: BTreeMap::new(), trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(),
+            watched: BTreeSet::new(), full: None, idle, prices, times, asked, moved: BTreeMap::new(), trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(), deals: BTreeMap::new(),
             sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(),
         }
     }
@@ -269,7 +284,8 @@ impl Books {
             match old {
                 Old::Lot(id, None) => { self.lots.remove(id); }
                 Old::Lot(id, Some(lot)) => { self.lots.insert(*id, lot.clone()); }
-                Old::Gone(key, before) => { self.gone.insert(*key, before.clone()); }
+                Old::Gone(deal, None) => { self.forget(*deal); }
+                Old::Gone(deal, Some(before)) => { self.gone.insert(*deal, *before); }
                 Old::Trip(trip, None) => { self.trips.remove(trip); }
                 Old::Trip(trip, Some(before)) => { self.trips.insert(*trip, *before); }
                 Old::Moved(cell, before) => { self.moved.insert(*cell, *before); }
@@ -326,31 +342,50 @@ impl Books {
         self.saved.push(Old::Lot(id, old));
     }
 
-    pub fn leave(&mut self, item: Sym, gone: Gone) {
-        if !self.asked.contains(&self.id) { return; }
-        let key = (self.id, item);
-        let before = self.gone.get(&key).cloned().unwrap_or_default();
-        self.saved.push(Old::Gone(key, before));
-        self.gone.entry(key).or_insert_with(Vec::new).push(gone);
+    pub fn leave(&mut self, sold: bool, item: Sym, party: Sym, gone: Gone) {
+        let wanted = sold && self.named(party) || self.asked.contains(&self.id);
+        let time = match self.times.get(&self.id) { Some(time) if wanted => *time, _ => return };
+        self.turns += 1;
+        let deal = Deal { sold, party, item, time, turn: self.turns, event: self.id };
+        self.gone.insert(deal, gone);
+        self.deals.entry((self.id, item)).or_insert_with(Vec::new).push(deal);
+        self.saved.push(Old::Gone(deal, None));
     }
 
-    pub fn left(&self, event: Sym, item: Sym) -> bool { self.gone.contains_key(&(event, item)) }
+    fn named(&self, party: Sym) -> bool { !party.is_none() && self.j.text(party) != "unknown" }
 
-    pub fn fetch(&mut self, event: Sym, item: Sym, units: u64) -> R<Vec<Gone>> {
-        let before = self.gone.get(&(event, item)).cloned().unwrap_or_default();
-        let open: u64 = before.iter().map(|gone| gone.units).sum();
-        require(open >= units, "").map_err(|_| format!("Only {open} of {} are left that {} let go", self.j.text(item), self.j.text(event)))?;
-        let (mut rest, mut back, mut after) = (units, Vec::new(), Vec::new());
-        for gone in &before {
-            let now = gone.part(rest.min(gone.units));
-            rest -= now.units;
-            if now.units > 0 { back.push(now); }
-            after.push(Gone { units: gone.units - now.units, blank: gone.blank - now.blank, cost: gone.cost - now.cost,
-                price: gone.price - now.price, ..*gone });
+    fn forget(&mut self, deal: Deal) {
+        self.gone.remove(&deal);
+        let mut mine = self.deals.remove(&(deal.event, deal.item)).unwrap_or_default();
+        mine.pop();
+        if !mine.is_empty() { self.deals.insert((deal.event, deal.item), mine); }
+    }
+
+    pub fn deals(&self, event: Sym, item: Sym) -> Vec<Deal> { self.deals.get(&(event, item)).cloned().unwrap_or_default() }
+
+    pub fn recent(&self, party: Sym, item: Sym, units: u64) -> Vec<Deal> {
+        let now = match self.times.get(&self.id) { Some(time) if self.named(party) => *time, _ => return Vec::new() };
+        let since = Deal { sold: true, party, item, time: self.since(now), turn: 0, event: NONE };
+        let (mut deals, mut open) = (Vec::new(), 0u64);
+        for (deal, gone) in self.gone.range(since..Deal { time: now, ..since }) {
+            if open >= units { break; }
+            open += gone.units;
+            deals.push(*deal);
         }
-        self.saved.push(Old::Gone((event, item), before));
-        self.gone.insert((event, item), after);
-        Ok(back)
+        deals
+    }
+
+    pub fn back(&mut self, deals: &[Deal], units: u64) -> Vec<Gone> {
+        let (mut rest, mut back) = (units, Vec::new());
+        for deal in deals {
+            let before = match self.gone.get(deal) { Some(gone) if rest > 0 => *gone, _ => continue };
+            let now = before.part(rest.min(before.units));
+            self.saved.push(Old::Gone(*deal, Some(before)));
+            if now.units == before.units { self.gone.remove(deal); } else { self.gone.insert(*deal, before.less(now)); }
+            rest -= now.units;
+            back.push(now);
+        }
+        back
     }
 
     pub fn cells(&self, lot: Sym) -> Vec<u32> {
@@ -456,9 +491,11 @@ impl Books {
         over.min(share(load.moved + fare, load.units, back))
     }
 
+    fn since(&self, now: u64) -> u64 { now.saturating_sub(self.idle) }
+
     fn returned(&mut self, place: Sym, unit: Sym, units: u64, now: u64) -> (u64, u64) {
         let (mut back, mut before) = (0, 0);
-        let since = Trip { place, unit, time: now.saturating_sub(self.idle), turn: 0 };
+        let since = Trip { place, unit, time: self.since(now), turn: 0 };
         while back < units {
             let oldest = self.trips.range(since..=Trip { time: now, turn: u64::MAX, ..since }).next().map(|(trip, left)| (*trip, *left));
             let (trip, (left, cost)) = match oldest { None => break, Some(found) => found };

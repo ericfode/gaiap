@@ -227,7 +227,7 @@ pub fn lose(b: &mut Books, e: &Event) -> R<()> {
         let load = b.lift(&pool, g.units.unwrap_or(0))?;
         let expense = b.money(&account, b.fill(g.own))?;
         let (out, void) = b.spend(&pool, load, expense, "out:lost", pool.near(b.fill(g.own)))?;
-        b.leave(g.item, Gone { units: load.units, blank: load.blank, cost: load.cost - load.written, price: 0, income: None, expense, out, void });
+        b.leave(false, g.item, NONE, Gone { units: load.units, blank: load.blank, cost: load.cost - load.written, price: 0, income: expense, expense, out, void });
     }
     for p in &e.deed.plant {
         let at = known(b, p)?;

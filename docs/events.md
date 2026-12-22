@@ -223,13 +223,39 @@ Charges of the purchase are part of the cost ([303](../STANDARD.md)).
 | Goods given in return | *state* | `out:sold` | |
 | More money back than they cost | `revenue:goods`, `revenue:gain` | *money* | |
 | The same when the game made the swap, and `by` says `grant` | `revenue:grant` | *money* | |
-| Goods you had sold (`of` the sale), the old price | *money* | `revenue:goods` | |
-| The old price was higher | `revenue:gain` | `revenue:goods` | |
-| The new price is higher | *money* | `expense:other` | |
+| Goods that [come back](#goods-sold-and-bought-back), what the sale had brought | *money* | `revenue:goods` | |
+| You paid less than that | `revenue:gain` | `revenue:goods` | |
+| You paid more | *money* | `expense:other` | |
 | Their cost | `expense:goods` | `asset:stock` | |
 | The goods themselves | `out:sold` | *state* | |
 | Goods found before (`of` the gap) | `in:bought` | `in:found` | |
 | They are no longer unpriced | *state* | `in:found` | |
+
+#### Goods sold and bought back
+
+What the same party sells back to you within the limit was never sold ([317](../STANDARD.md)). Nobody has to point it out. The limit is `limits.idleMs` of the policy, or a week if it says nothing.
+
+```mermaid
+flowchart LR
+  B["buy with a party<br/>and a price"] --> Q{{"Sold to that party<br/>within the limit?"}}
+  Q -- "as many units as were sold,<br/>oldest sale first" --> K["back at their old cost"] --> D["price and charges<br/>− what the sale had brought<br/>= other cost, or a gain"]
+  Q -- "every other unit" --> P["an ordinary purchase"]
+```
+
+| 10 water that cost 100.00 cr went to Vega for 200.00 cr. Vega sells you | Sales left | Other cost | Gain | Stock |
+|---|---|---|---|---|
+| 10 for 210.00 cr | 0.00 | 210.00 − 200.00 = 10.00 | | 100.00 |
+| 10 for 180.00 cr | 0.00 | | 200.00 − 180.00 = 20.00 | 100.00 |
+| 4 for 90.00 cr | 120.00 | 90.00 − 80.00 = 10.00 | | 40.00 |
+| 15 for 330.00 cr | 0.00 | 220.00 − 200.00 = 20.00 | | 100.00 + 110.00 = 210.00 |
+
+| Not seen by itself | Write |
+|---|---|
+| A sale longer ago, at the same moment, or to a party whose name nobody saved (`unknown` or none) | `of` on the goods names the sale |
+| Goods you pay for with other goods | The same |
+| A price nobody knows, or goods found before (`of` names the gap) | An ordinary `buy`. `gaiap close` lists the two trades |
+
+A sale named with `of` comes back before all others.
 
 ### `sell`
 
@@ -706,7 +732,7 @@ Nothing is guessed. The message names the line or the event.
 
 | Mistake | Message |
 |---|---|
-| A name that the policy does not list | `Place atlantis is not in the policy` |
+| A name that the policy does not list | `Place place-9 is not in the policy` |
 | A field or word that does not exist | `Unknown word wallet` |
 | Two stories under one id | `Line 5: s: the same identity tells two stories` |
 | Lines that do not add up | `The lines add up to 90, not to 100` |
@@ -715,6 +741,7 @@ Nothing is guessed. The message names the line or the event.
 | Goods in a lot that nobody began | `job-1 has not begun` |
 | A lot that ends with cost inside | `job-1 has collected cost. Say in into where it goes` |
 | A sale to an own pilot | `pilot-1 belongs to the same books. Move goods instead of trading them` |
+| Goods bought back from somebody who never had them | `fill-2 went to vega, not to kestrel` |
 | An explanation larger than the gap | `count-1 leaves 800 unexplained that way here` |
 | An explanation younger than the gap | `A later event cannot explain count-1. Give it the time of count-1` |
 | An explanation older than the gap | `This happened before count-1. Write it without of` |
@@ -727,7 +754,7 @@ Nothing is guessed. The message names the line or the event.
 | `parties` | Refuses a trade with `self` or a `member` |
 | `pools` | One pool for each place, or one for all |
 | `quotes` | [Shares](#how-a-cost-is-found) one amount over several things |
-| `limits` | `freshMs`: how long a price is good. `idleMs`: how long goods may be away and still come back |
+| `limits` | `freshMs`: how long a price is good. `idleMs`: how long goods may be away, or sold, and still come back |
 
 ## Agreement with the schedules of section 1000
 

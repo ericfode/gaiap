@@ -31,7 +31,7 @@ row("The Galactic Reserve adds to the price", ["revenue:support → asset:cash"]
 row("Post a buy order", ["asset:cash → asset:restricted"],
     ("begin", {"as": "bid", "cash": [till(4040)], "committed": "4040"}, {**AURORA, "lot": "bid-1", "purpose": "trade"}))
 row("Buy order fills", ["asset:restricted → asset:stock", "in:bought → held:free"],
-    ("buy", {"goods": [good("water", 2, 1800)], "charges": [line("fee", 18)], "by": [line("escrow")]}, {"lot": "bid-1", "party": "vega"}))
+    ("buy", {"goods": [good("water", 2, 1800)], "charges": [line("fee", 18)], "by": [line("escrow")]}, {"lot": "bid-1", "party": "kestrel"}))
 row("Better price, or order cancelled", ["asset:restricted → asset:cash"],
     ("move", {"cash": [till(202)], "from": {"lot": "bid-1"}, "to": {"place": "treasury"}}, {"lot": "bid-1"}),
     ("close", {"cash": [till()]}, {"lot": "bid-1"}))
@@ -64,8 +64,9 @@ row("Sell to a member at cost in the company store", ["asset:stock → asset:sto
 row("Sell and buy back from the same party",
     ["revenue:goods → asset:cash", "asset:stock → expense:goods", "held:free → out:sold", "asset:cash → revenue:goods", "expense:goods → asset:stock",
      "out:sold → held:free", "asset:cash → expense:other"],
-    ("sell", {"goods": [good("water", 10, 20000)], "by": [cash()]}, VEGA, {"id": "round-trip"}),
-    ("buy", {"goods": [good("water", 10, 21000, of="round-trip")], "by": [cash()]}, VEGA), note="`of` names the sale. Only the difference stays")
+    ("sell", {"goods": [good("water", 10, 20000)], "by": [cash()]}, {**VEGA, "party": "kestrel"}),
+    ("buy", {"goods": [good("water", 10, 21000)], "by": [cash()]}, {**VEGA, "party": "kestrel"}),
+    note="Within the idle limit nobody has to say so. Only the difference stays. `of` names a sale that is older")
 row("Sale stock would bring less than it cost", ["asset:writedown → expense:impairment"],
     ("impair", {"goods": [good("flask", 60, 1200)], "cause": "price"}, AURORA))
 
@@ -241,7 +242,7 @@ row("Sell a ship, facility or station", ["asset:plant → asset:cash", "revenue:
     ("sell", {"plant": [asset("ship-2", 400000)], "charges": [line("fee", 4000)], "by": [cash()]}, {"party": "vega", "purpose": "fleet"}))
 row("Buy a station with everything in it", ["asset:cash → asset:plant", "asset:cash → asset:stock", "in:bought → held:service", "in:bought → held:free"],
     ("buy", {"total": "840000", "plant": [asset("farm-1", item="farm", weight="500000"), asset("ship-4", item="scout", weight="100000")],
-             "goods": [good("water", 100)], "by": [cash()]}, {"place": "borealis", "party": "vega", "purpose": "fleet"}),
+             "goods": [good("water", 100)], "by": [cash()]}, {"place": "borealis", "party": "yard", "purpose": "fleet"}),
     note="One price for all of it. The water takes part with its ask, the others with the cost of their materials in `weight`")
 row("Deliver a captured ship", ["asset:stock → asset:wip", "held:free → out:used", "asset:wip → asset:plant", "in:looted → held:service"],
     ("begin", {"as": "run"}, {**AURORA, "lot": "raid-1", "purpose": "fleet", "actor": "pilot-3"}),
