@@ -11,7 +11,7 @@ use crate::open::{Open, Opened, late};
 use crate::owed::{covered, owed};
 use crate::places::Places;
 use crate::prices::{Prices, tied};
-use crate::purposes::{Purposes, proven};
+use crate::purposes::{Purposes, Whole, proven};
 use crate::refs::Refs;
 use crate::repeats::{Repeats, seen};
 use crate::replay::{Costs, Replay};
@@ -99,6 +99,7 @@ pub struct Found {
 struct Finder<'a, 'b> {
     scope: &'b Scope<'a>,
     registry: &'b Registry<'a>,
+    all: &'b Purposes,
     replay: &'b Replay,
     turns: &'b Turns<'a>,
     keeps: Option<&'b [bool]>,
@@ -231,9 +232,9 @@ pub fn row(scope: &Scope, result: i128, gaps: &Gaps) -> J {
 
 pub fn gather<'a>(scope: &Scope<'a>, registry: &Registry<'a>, lives: &Lives, repeats: Repeats, facts: &Facts<'a, '_>) -> Found {
     let replay = Replay::new(scope, registry, &repeats, facts.turns);
-    let mut now = Finder::new(scope, registry, &replay, facts.turns, None);
+    let mut now = Finder::new(scope, registry, &replay, facts, None);
     now.look(facts, &repeats);
-    let mut ever = Finder::new(scope, registry, &replay, facts.turns, Some(&lives.judged));
+    let mut ever = Finder::new(scope, registry, &replay, facts, Some(&lives.judged));
     if lives.any() { ever.look(facts, &repeats); }
     let mut old = Vec::new();
     for (at, mut gaps) in ever.gaps.into_iter().enumerate() {
@@ -279,8 +280,8 @@ pub fn size(scope: &Scope, entry: &Entry) -> i128 {
 }
 
 impl<'a, 'b> Finder<'a, 'b> {
-    fn new(scope: &'b Scope<'a>, registry: &'b Registry<'a>, replay: &'b Replay, turns: &'b Turns<'a>, keeps: Option<&'b [bool]>) -> Finder<'a, 'b> {
-        Finder { scope, registry, replay, turns, keeps, parties: parties(scope), gaps: vec![Gaps::new(); registry.rows.len() + 1], strangers: Strangers::new(), bare: Deals::new(), twice: Deals::new(),
+    fn new(scope: &'b Scope<'a>, registry: &'b Registry<'a>, replay: &'b Replay, facts: &Facts<'a, 'b>, keeps: Option<&'b [bool]>) -> Finder<'a, 'b> {
+        Finder { scope, registry, all: facts.all, replay, turns: facts.turns, keeps, parties: parties(scope), gaps: vec![Gaps::new(); registry.rows.len() + 1], strangers: Strangers::new(), bare: Deals::new(), twice: Deals::new(),
             timeless: Deals::new(), dues: Dues::new() }
     }
 
@@ -665,7 +666,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             for swing in swings.values_mut() { swing.other += swing.result; }
             swings
         }).collect();
-        if !ways.iter().flat_map(|swings| swings.values()).any(|swing| swing.result != 0 || swing.back.sales != 0) {
+        if !self.revived(rank) && !ways.iter().flat_map(|swings| swings.values()).any(|swing| swing.result != 0 || swing.back.sales != 0) {
             for sale in sales.of(rank) { self.dearer(sale); }
             return self.before(rank);
         }
@@ -675,6 +676,28 @@ impl<'a, 'b> Finder<'a, 'b> {
         self.spread(Doubt::Unproven, &ways, &[rank]);
         self.before(rank);
     }
+
+    fn revived(&mut self, rank: usize) -> bool {
+        let scope = self.scope;
+        let mut any = false;
+        for old in scope.undone(rank) {
+            for m in &old.moves {
+                let purpose = scope.whose(m.from, m.to, old, 'q');
+                if purpose.is_none() { continue; }
+                for up in self.above(self.of(purpose)) {
+                    let Some(whole) = self.whole(up) else { continue };
+                    let (stirs, toil) = (!whole.stirred, scope.kind(m.from) == Kind::Time && !whole.toiled());
+                    if !stirs && !toil { continue; }
+                    let Some(gap) = self.gap(up, Doubt::Unproven) else { continue };
+                    gap.refs.note(rank, 0, scope.most);
+                    (gap.stirs, gap.toil, any) = (gap.stirs || stirs, gap.toil || toil, true);
+                }
+            }
+        }
+        any
+    }
+
+    fn whole(&self, at: usize) -> Option<&'b Whole> { if self.keeps.is_some() { self.all.life(at) } else { Some(&self.all.wholes[at]) } }
 
     fn before(&mut self, rank: usize) {
         let scope = self.scope;
@@ -737,7 +760,7 @@ impl<'a, 'b> Finder<'a, 'b> {
     fn unpriced(&mut self, all: &Purposes, prices: &Prices) {
         let scope = self.scope;
         for at in 0..all.wholes.len() {
-            let Some(whole) = (if self.keeps.is_some() { all.life(at) } else { Some(&all.wholes[at]) }) else { continue };
+            let Some(whole) = self.whole(at) else { continue };
             for (unit, amount) in &whole.unpriced {
                 if *amount <= 0 { continue; }
                 let units = (*amount).min(u64::MAX as i128) as u64;

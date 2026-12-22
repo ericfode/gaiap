@@ -1197,6 +1197,27 @@ class Verdicts(Case):
                 journal.add("note", 5, "begin", "place=aurora purpose=trade lot=run-9", "count 1 memo:contra > memo:open:run agreed")
             self.assertEqual(self.judge((journal, policy([purpose("trade", None, "earn", level)]))), wanted)
 
+    def test_what_was_taken_back_did_not_happen_unless_nobody_can_show_that(self):
+        rules = policy([purpose("stall", None, "earn"), purpose("order-1", "stall", "earn", "order"), purpose("shop", None, "earn"), purpose("dig", None, "make", "order", goals=[("ore", 5)])])
+        quiet, bought = ("quiet", "nothing-happened", 0, 0), "cr 30 asset:cash place=treasury > asset:stock item=crate\nitem:crate 3 in:bought > held:free"
+        for what, moves, undone, low, standing in (
+                ("buy", bought, "cr 30 asset:stock item=crate > asset:cash place=treasury\nitem:crate 3 held:free > in:bought", 0, "quiet"),
+                ("begin", "count 1 memo:contra > memo:open:run lot=run-1", "count 1 memo:open:run lot=run-1 > memo:contra", 0, "quiet"),
+                ("work", f"ms {HOURS} time:available > time:work", f"ms {HOURS} time:work > time:available", 0, "unknown"),
+                ("spend", "cr 5 asset:cash place=treasury > expense:upkeep", "cr 5 expense:upkeep > asset:cash place=treasury", -5, "unknown")):
+            for name in ("order-1", "shop", "dig"):
+                for shown in (True, False):
+                    journal = Desk()
+                    journal.add("done", 24, what, f"place=aurora purpose={name} actor=pilot-1", moves)
+                    journal.add("undone", 24, "correct", f"place=aurora purpose={name} actor=pilot-1", undone, known=40, corrects="done", evidence=["note"] if shown else [])
+                    page = self.flows(journal, rules)
+                    ends = lambda name: (*self.judged(page, name), *(int(self.purpose(page, name)["range"][end]) for end in ("low", "high")))
+                    word = "quiet" if shown else standing if name == "shop" else "unknown"
+                    with self.subTest(what, name=name, shown=shown):
+                        self.assertEqual(ends(name), quiet if word == "quiet" else ("unknown", "no-evidence", low, 0))
+                        self.assertEqual([(found["kind"], found["unjudged"]) for found in page["findings"]], [("no-evidence", [name])] if word == "unknown" else [])
+                        if name == "order-1": self.assertEqual(ends("stall")[0], "quiet" if shown else standing)
+
     def test_an_entry_without_a_time_can_wake_a_quiet_purpose(self):
         rules = policy([purpose("trade", None, "earn"), purpose("watch", None, "defend", goals=[("watches", 5)]), purpose("still", None, "earn")])
         for name, kind, moves, low, high in (

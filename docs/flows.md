@@ -218,7 +218,7 @@ The tree is in [607](../STANDARD.md#607--destinations-and-outcomes). `because` n
 | `feeds` | It sold nothing and has no goal, and all its cost went on with its goods. Judge what it fed | `goods-went-on` |
 | `unfinished` | An order or a project still runs, and what it holds can close the gap | `nothing-sold-yet` `value-still-held` `goal-not-reached` |
 | `costs` | It used more than came back, or missed its goal | `cost-exceeds-revenue` `nothing-sold` `goal-missed` |
-| `quiet` | Nothing happened in the period, or nothing was used | `nothing-happened` `nothing-used` |
+| `quiet` | Nothing happened in the period, or nothing was used. What was taken back did not happen, if a record shows the correction | `nothing-happened` `nothing-used` |
 | `unknown` | The books do not say enough | `no-goal-set` `goal-set-late` `no-result-recorded` `result-not-proven` `no-purpose-named` `not-in-the-policy`, or the gap that could turn the answer |
 
 A goal of zero is no goal. Beside a goal stands what the same purpose reached in the period before, for as many days ([1001](../STANDARD.md#1001--responsibility)). If the goal is below that, `lowered` says by how much. The verdict stays as it is. A parent is judged with everything below it. Its row shows its own amounts, and `whole` adds the children, each posting once.
