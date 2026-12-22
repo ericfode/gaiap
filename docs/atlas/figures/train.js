@@ -88,7 +88,7 @@
           priced && restore.verdict !== 'physicallyShort' && over > 0 && [
             G.box(end + 3, slab, Math.max(0, X(over) - 3), deep, { fill: 'short' }),
             X(over) > 60 ? G.text(end + X(over) / 2, slab + deep / 2, cr(over), { size: 18, weight: 800, at: 'middle', mid: true, tone: 'ground' })
-              : G.text(end + X(over) + 8, slab + deep / 2, `${cr(over)}${v.narrow ? '' : ' from savings'}`, { size: v.narrow ? 15 : 17, weight: 800, tone: 'short', mid: true }),
+              : G.text(end + X(over) + 8, slab + deep / 2, v.narrow ? cr(over) : [`${cr(over)} from savings`, cr(over)], { size: v.narrow ? 15 : 17, weight: 800, tone: 'short', mid: true, room: v.w - end - X(over) - 8 }),
           ],
           priced && fits && restore.verdict !== 'physicallyShort' && incrementFunded === false && takings - train > 0 && X(takings - train) > 30
             && G.text((seat + end) / 2, top + high / 2, amount(takings - v.now.price * needed), { size: 17, weight: 800, at: 'middle', mid: true, tone: 'soft', halo: true }),

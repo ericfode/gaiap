@@ -81,7 +81,7 @@
     return [
       G.text({ start: x, middle, end: x + p.wide }[side], p.ground + 22, words, { size: p.size, weight: 800, at: side }),
       lines.map((line, n) => G.text(middle, p.ground + 22 + (n + 1) * p.size * 1.28, line, { size: p.size - 1, tone: 'soft', at: 'middle', room })),
-      G.text(middle, up ? y - 9 : y + p.size + 5, value, { size: p.size + 1, weight: 800, at: 'middle', tone, fade }),
+      G.text(G.clamp(middle, G.width(value, p.size + 1, 800) / 2, p.w - G.width(value, p.size + 1, 800) / 2), up ? y - 9 : y + p.size + 5, value, { size: p.size + 1, weight: 800, at: 'middle', tone, fade }),
     ]
   }
   const captions = {
@@ -201,7 +201,7 @@
           i > 0 && G.rule(0, y - pitch / 2, w, y - pitch / 2, { tone: 'rule', size: 1 }),
           drawn(i, a, b, y, one, [
             G.text(0, y - 3, one.name, { size: size + 1, weight: 800 }), G.text(0, y + 17, one.note, { size: size - 2, tone: 'soft' }),
-            G.text(a - 18, y, one.stop, { size, weight: 600, at: 'end', mid: true, room: w * 0.27 }), G.text(b + 22, y, one.see, { size, weight: 700, mid: true, room: w * 0.24 }),
+            G.text(a - 18, y, one.stop, { size, weight: 600, at: 'end', mid: true, room: w * 0.27 }), G.text(b + 22, y, one.see, { size, weight: 700, mid: true, room: w - b - 22 }),
           ]),
         ])
       }),

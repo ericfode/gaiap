@@ -120,7 +120,9 @@
     const again = part(at.send, 0.12, 0.35), fade = Math.max(1 - part(at.cost, 0, 0.18), again), shut = loses(one), back = again > 0
     if (fade <= 0) return null
     const x = p.X(one.due), top = y - Math.max(0, high), rise = top - (back && shut ? 28 : back && p.tall ? 0 : p.pole)
-    const over = late(one, back ? s.fuel : T.tanker), size = over > 0 && !shut ? Math.max(p.small + 2, p.loud * over / latest) : p.size
+    const hours = other => late(other, back ? s.fuel : T.tanker), over = hours(one), behind = worth.filter(other => hours(other) > 0)
+    const loud = p.tall ? p.loud : Math.min(p.loud, ...behind.map(other => latest * (p.w - p.X(other.due) - p.flag - 10) / hours(other) / G.width(`${span(hours(other))} late`, 1, 800)))
+    const size = over > 0 && !shut ? Math.max(p.small + 1, loud * over / latest) : p.size
     const spot = [p.tall ? p.w : x + p.flag + 10, top - (p.tall ? back ? 14 : 36 : 20 + size * 0.22)]
     const look = { size, weight: 800, at: p.tall ? 'end' : 'start', halo: back }
     return G.group([

@@ -107,9 +107,9 @@
     return [G.box(x, y, wide, high, look), text(below ? -9 : 0, name, 16, 700), below && text(11, below, small, 500)]
   }
 
-  const total = ({ upright }, [x, y], value, words) => [
+  const total = ({ upright }, [x, y], value, words, w) => [
     G.text(x, y, cr(value), { size: 22, weight: 800 }),
-    upright ? G.text(x, y + 20, words, { size: 14, weight: 600 }) : G.text(x + G.width(cr(value), 22, 800) + 6, y, words, { size: 17, weight: 600 }),
+    upright ? G.text(x, y + 20, words, { size: Math.min(14, (w - x) / G.width(words, 1, 600)), weight: 600 }) : G.text(x + G.width(cr(value), 22, 800) + 6, y, words, { size: 17, weight: 600 }),
   ]
 
   const why = (at, { fresh, moved }) => {
@@ -136,7 +136,7 @@
         : block(cell(set, i, 0), { fill: 'fund' }, 'Not income', [`${amount(paid)} from ${report.from}`, `from ${report.from}`])),
       part > 0.03 && G.box(next.x + 1, next.y + 1, next.wide - 2, next.high - 2, { fill: 'ground', line: at < 0 ? sources[source].tone : 'trade' }),
       block(cell(set, 0, 1), game, amount(sum.fresh), ['from the game', 'the game']),
-      total(set, income, sum.income, 'of income'), total(set, fresh, sum.fresh, 'of new money'),
+      total(set, income, sum.income, 'of income', w), total(set, fresh, sum.fresh, 'of new money', w),
       G.text(...note, why(at, sum), { size: upright ? 14 : 15, tone: 'soft', wrap: upright ? deep : w - beside }),
     ]
   }

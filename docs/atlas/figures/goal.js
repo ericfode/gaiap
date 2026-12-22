@@ -139,7 +139,7 @@
       G.shape(drawn(free.map((money, k) => p.at(k - past, money))), { line: 'ink', size: 4, cap: 'butt' }),
       s.step < 0.1 && G.rule(x, y, ...p.at(0, price), { tone: 'ink', size: 2, dash: '2 6', fade: 1 - s.step * 10 }),
       G.stop(x, y, { r: 7, size: 4 }),
-      p.tall ? G.text(x + 13, y - 28, `${short}\nso far`, { size: 15, weight: 700, halo: true }) : G.text(x - 12, y - 14, [said, short, num(today / 100)], { size: 16, weight: 700, at: 'end', room: x - 12 }),
+      p.tall ? G.text(x + 13, y - 28, [`${short}\nso far`, `${num(today / 100)}\nsaved so far`], { size: 15, weight: 700, halo: true, room: p.line - x - 21 }) : G.text(x - 12, y - 14, [said, short, num(today / 100)], { size: 16, weight: 700, at: 'end', room: x - 12 }),
     ], { k: 'saved' })
   }
 

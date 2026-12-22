@@ -109,6 +109,11 @@
   const money = value => num(value / 100, { sign: true })
   const said = (id, span) => [jobs[id].name, id === 'idle' ? G.count(span.ships, 'ship') : money(span.value)]
 
+  const beside = (p, size) => L.room.map(({ job, ships, each }) => {
+    const words = [`${ships} more`, money(ships * each)]
+    return { x: edge(p, 3, views[3].spans[job], 'own') + 4, y: p.zero - each * p.scale - 12, words, wide: Math.max(G.width(words[0], size, 800), G.width(words[1], size, 600)) }
+  })
+
   const labels = (p, view, size) => {
     if (!view) return {}
     const all = Object.entries(views[view].spans).map(([id, span]) => {
@@ -124,6 +129,12 @@
       const lift = one.y - (two.y - size * 2.75)
       one.lead = lift
       one.y -= lift
+    }
+    if (!p.tall && view === 3) for (const near of beside(p, size)) for (const one of all) {
+      if (one.x < near.x || near.x + near.wide + 9 < one.x || Math.abs(one.y - near.y) > size * 2.1) continue
+      one.lead += one.y - near.y + size * 2.4
+      one.y = near.y - size * 2.4
+      one.x = Math.max(one.x, near.x + near.wide + 7)
     }
     return Object.fromEntries(all.map(one => [one.id, one]))
   }
@@ -174,18 +185,18 @@
   const joined = (p, s, v) => {
     const t = part(s, 2.72, 3)
     if (t <= 0) return null
-    return G.group(L.room.map(room => {
+    const size = v.wide ? 18 : 14, near = p.tall ? [] : beside(p, size)
+    return G.group(L.room.map((room, i) => {
       const span = views[3].spans[room.job], from = edge(p, 3, span, 'own'), to = edge(p, 3, span, 'to')
       const long = room.each * p.scale, wide = to - from
-      const size = v.wide ? 18 : 14
       return p.tall ? [
         G.box(p.zero, from, long, wide, { fill: 'none', line: 'trade', size: 2 }),
         long > 80 ? G.text(p.zero + 10, (from + to) / 2, `${room.ships} more`, { size: 15, weight: 700, mid: true })
           : G.text(p.zero + long + 8, (from + to) / 2, `${room.ships} more`, { size: 15, weight: 700, mid: true }),
       ] : [
         G.box(from, p.zero - long, wide - 1, long, { fill: 'none', line: 'trade', size: 2 }),
-        G.text(from + 4, p.zero - long - 12 - size * 1.17, `${room.ships} more`, { size, weight: 800 }),
-        G.text(from + 4, p.zero - long - 12, money(room.ships * room.each), { size, weight: 600 }),
+        G.text(near[i].x, near[i].y - size * 1.17, near[i].words[0], { size, weight: 800 }),
+        G.text(near[i].x, near[i].y, near[i].words[1], { size, weight: 600 }),
       ]
     }), { fade: t, k: 'joined' })
   }
@@ -237,7 +248,7 @@
     if (p.tall || fade <= 0) return null
     const [high, low] = [1000, -1000].map(each => p.zero - each * 100 * p.scale)
     return G.group([
-      G.rule(0, high, v.w, high, { tone: 'rule', size: 1 }), v.wide && G.text(v.w * 0.655, high - 8, '1,000 cr a ship', { size: 14, tone: 'soft' }),
+      G.rule(0, high, v.w, high, { tone: 'rule', size: 1 }), v.wide && G.text(v.w * 0.63, high - 8, '1,000 cr a ship', { size: 14, tone: 'soft' }),
       G.group([G.rule(0, low, v.w, low, { tone: 'rule', size: 1 }), G.text(0, low - 8, '1,000 cr lost a ship', { size: 14, tone: 'soft' })], { fade: 1 - part(s, 2.2, 2.6) }),
     ], { fade, k: 'measure' })
   }
