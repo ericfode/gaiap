@@ -3,9 +3,11 @@ use ledger::model::{Entry, NONE, Sym};
 use crate::acts::near;
 use crate::deals::trade;
 use crate::gaps::Doubt;
-use crate::prices::{Prices, Side, tied};
+use crate::open::claims;
+use crate::prices::{Offer, Prices, Side, tied};
 use crate::purposes::proven;
 use crate::scope::{Kind, Registry, Scope, WEEK, item};
+use crate::turns::{Turn, Turns, open};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Key {
@@ -27,7 +29,7 @@ pub struct Sale {
     unsure: bool,
     amount: i128,
     units: i128,
-    fair: i128,
+    offer: Offer,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -51,6 +53,7 @@ pub struct Sales {
     rows: Vec<Sale>,
     by: BTreeMap<usize, Vec<usize>>,
     kept: BTreeMap<usize, BTreeMap<usize, i128>>,
+    earlier: BTreeMap<(usize, usize), BTreeMap<usize, i128>>,
 }
 
 #[derive(Default)]
@@ -59,6 +62,7 @@ struct Line {
     amount: i128,
     units: i128,
     open: i128,
+    billed: i128,
     lost: BTreeMap<usize, i128>,
     loose: bool,
 }
@@ -68,6 +72,7 @@ pub struct Market<'a, 'b> {
     pub registry: &'b Registry<'a>,
     pub parties: &'b BTreeMap<&'a str, &'a str>,
     pub dues: &'b Dues,
+    pub turns: &'b Turns<'a>,
 }
 
 pub fn doubted(scope: &Scope, parties: &BTreeMap<&str, &str>, party: Sym) -> Option<Doubt> {
@@ -75,19 +80,28 @@ pub fn doubted(scope: &Scope, parties: &BTreeMap<&str, &str>, party: Sym) -> Opt
 }
 
 impl Sale {
-    pub fn above(&self) -> i128 { self.over(self.amount, self.fair) }
+    fn new(rank: usize, key: Key, doubt: Doubt, unsure: bool) -> Sale {
+        Sale { rank, key, doubt, open: 0, lost: BTreeMap::new(), loose: false, backs: Vec::new(), unsure, amount: 0, units: 0, offer: Offer::default() }
+    }
+
+    pub fn above(&self) -> i128 { self.over(self.amount, self.offer.price) }
 
     fn over(&self, amount: i128, fair: i128) -> i128 { amount - fair.min(amount - self.open - self.lost.values().sum::<i128>()) }
 
-    fn offered(&self, scope: &Scope, prices: &mut Prices, units: i128) -> i128 {
-        let Some(good) = item(scope.text(self.key.unit)) else { return 0 };
-        prices.take(good, Side::Bid, scope.text(self.key.place), scope.time(self.rank), units.clamp(0, u64::MAX as i128) as u64).price
+    fn offered(&self, scope: &Scope, prices: &mut Prices, units: i128) -> Offer {
+        let Some(good) = item(scope.text(self.key.unit)) else { return Offer::default() };
+        prices.take(good, Side::Bid, scope.text(self.key.place), scope.time(self.rank), units.clamp(0, u64::MAX as i128) as u64)
+    }
+
+    fn before(&self, old: &Line) -> Sale {
+        let amount = self.amount - old.amount;
+        Sale { amount, units: (self.units - old.units).max(0), open: (self.open - old.billed).clamp(0, amount.max(0)), offer: Offer::default(), ..self.clone() }
     }
 
     fn stayed(&self, scope: &Scope, prices: &mut Prices) -> Vec<(usize, i128)> {
-        let (mut amount, mut fair, mut above, mut out) = (self.amount, self.fair, self.above(), Vec::new());
+        let (mut amount, mut fair, mut above, mut out) = (self.amount, self.offer.price, self.above(), Vec::new());
         for back in self.backs.iter().filter(|back| back.loose) {
-            (amount, fair) = (amount + back.amount, fair + self.offered(scope, prices, back.units));
+            (amount, fair) = (amount + back.amount, fair + self.offered(scope, prices, back.units).price);
             let whole = self.over(amount, fair);
             out.push((back.rank, whole - above));
             above = whole;
@@ -101,6 +115,8 @@ impl Sales {
 
     pub fn kept(&self, rank: usize) -> impl Iterator<Item = (&usize, &i128)> { self.kept.get(&rank).into_iter().flatten() }
 
+    pub fn earlier(&self, rank: usize, way: usize) -> impl Iterator<Item = (&usize, &i128)> { self.earlier.get(&(rank, way)).into_iter().flatten() }
+
     fn add(&mut self, sale: Sale) {
         self.by.entry(sale.rank).or_default().push(self.rows.len());
         self.rows.push(sale);
@@ -112,7 +128,7 @@ impl<'a> Market<'a, '_> {
         let mut out = Sales::default();
         let mut queues: BTreeMap<(usize, Sym, Sym), VecDeque<usize>> = BTreeMap::new();
         for rank in ranks {
-            for (key, line) in self.lines(*rank) {
+            for (key, line) in self.lines(self.scope.entry(*rank), Some(*rank)) {
                 let queue = queues.entry((key.at, key.party, key.unit)).or_default();
                 let unsure = loose.contains(rank) || line.loose;
                 let gone = if line.units > 0 { 0 } else { line.amount.min(0) };
@@ -120,15 +136,41 @@ impl<'a> Market<'a, '_> {
                 if line.units <= 0 && line.amount <= 0 { continue; }
                 let Some(doubt) = doubted(self.scope, self.parties, key.party) else { continue };
                 queue.push_back(out.rows.len());
-                out.add(Sale { rank: *rank, key, doubt, open: line.open, lost: line.lost, loose: line.loose, backs: Vec::new(), unsure, amount: line.amount, units: line.units.max(0), fair: 0 });
+                out.add(Sale { open: line.open, lost: line.lost, loose: line.loose, amount: line.amount, units: line.units.max(0), ..Sale::new(*rank, key, doubt, unsure) });
             }
+            for turn in self.turns.of(*rank).filter(|turn| loose.contains(&turn.by) || open(self.scope, turn.by)) { self.turned(&mut out, turn, loose.contains(rank)); }
         }
         for unsure in [false, true] {
-            for sale in &mut out.rows { if sale.unsure == unsure { sale.fair = sale.offered(self.scope, prices, sale.units); } }
+            for sale in &mut out.rows { if sale.unsure == unsure { sale.offer = sale.offered(self.scope, prices, sale.units); } }
         }
         for sale in &out.rows {
             for (rank, more) in sale.stayed(self.scope, prices) { *out.kept.entry(rank).or_default().entry(sale.key.at).or_insert(0) += more; }
         }
+        for rank in ranks {
+            for (way, old) in self.scope.undone(*rank).iter().enumerate() {
+                let above = self.before(&out, *rank, old, prices);
+                if !above.is_empty() { out.earlier.insert((*rank, way), above); }
+            }
+        }
+        out
+    }
+
+    fn before(&self, sales: &Sales, rank: usize, old: &Entry, prices: &mut Prices) -> BTreeMap<usize, i128> {
+        let mut changes = self.lines(old, None);
+        let mut versions: Vec<Sale> = Vec::new();
+        for sale in sales.of(rank) {
+            let change = changes.iter().position(|row| row.0 == sale.key).map(|at| changes.remove(at).1).unwrap_or_default();
+            versions.push(sale.before(&change));
+        }
+        for (key, line) in changes { if let Some(doubt) = doubted(self.scope, self.parties, key.party) { versions.push(Sale::new(rank, key, doubt, true).before(&line)); } }
+        for sale in sales.of(rank) { prices.free(&sale.offer); }
+        let mut out = BTreeMap::new();
+        for sale in versions.iter_mut().filter(|sale| sale.amount > 0) {
+            sale.offer = sale.offered(self.scope, prices, sale.units);
+            *out.entry(sale.key.at).or_insert(0) += sale.above();
+        }
+        for sale in versions.iter().rev() { prices.free(&sale.offer); }
+        for sale in sales.of(rank) { prices.serve(&sale.offer); }
         out
     }
 
@@ -148,9 +190,19 @@ impl<'a> Market<'a, '_> {
         }
     }
 
-    fn lines(&self, rank: usize) -> Vec<(Key, Line)> {
+    fn turned(&self, out: &mut Sales, turn: &Turn, unsure: bool) {
+        for (key, line) in self.lines(turn.back, None) {
+            let Some(doubt) = doubted(self.scope, self.parties, key.party) else { continue };
+            let back = Back { rank: turn.by, loose: true, amount: -line.amount.min(0), units: -line.units.min(0) };
+            let known = out.by.get(&turn.of).into_iter().flatten().copied().find(|at| out.rows[*at].key == key);
+            let at = known.unwrap_or(out.rows.len());
+            if known.is_none() { out.add(Sale::new(turn.of, key, doubt, unsure)); }
+            out.rows[at].backs.push(back);
+        }
+    }
+
+    fn lines(&self, entry: &Entry, rank: Option<usize>) -> Vec<(Key, Line)> {
         let scope = self.scope;
-        let entry = scope.entry(rank);
         let trade = trade(scope, entry);
         let mut out: BTreeMap<Key, Line> = BTreeMap::new();
         for (index, m) in entry.moves.iter().enumerate() {
@@ -160,7 +212,8 @@ impl<'a> Market<'a, '_> {
             let line = out.entry(key).or_insert_with(|| Line { first: index, ..Line::default() });
             line.amount += sign * m.amount as i128;
             line.loose |= !proven(entry, m.basis);
-            let Some(due) = self.dues.get(&(rank, index)).filter(|_| sign > 0) else { continue };
+            if claims(scope.class(if sign > 0 { m.to } else { m.from })) { line.billed += sign * m.amount as i128; }
+            let Some(due) = rank.and_then(|rank| self.dues.get(&(rank, index))).filter(|_| sign > 0) else { continue };
             line.open += due.open;
             for (at, amount) in &due.lost { *line.lost.entry(*at).or_insert(0) += amount; }
         }

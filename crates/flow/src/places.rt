@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::Element;
 use ledger::model::{Entry, Move, NONE, Sym};
 use crate::roles::Spot;
 use crate::scope::Scope;
@@ -44,14 +45,33 @@ impl Places {
     }
 
     pub fn who(&self, scope: &Scope, rank: usize, m: &Move, named: Sym) -> Sym {
+        if looked(scope, m) {
+            let held = if matches!(scope.class(m.from).element, Element::Asset | Element::Held | Element::Liability) { m.from } else { m.to };
+            return self.owners.get(&scope.own(held, 'p')).copied().unwrap_or(NONE);
+        }
         if !named.is_none() { return named; }
         match self.doers.get(&rank) { None => NONE, Some(Some(only)) => *only, Some(None) => self.keeper(scope, m).unwrap_or(NONE) }
     }
 
     fn keeper(&self, scope: &Scope, m: &Move) -> Option<Sym> {
-        if !matches!(scope.spot(m.from), Spot::Purse | Spot::Stock | Spot::Job | Spot::Plant | Spot::Goods) { return None; }
+        if !kept(scope, m) { return None; }
         self.owners.get(&scope.own(m.from, 'p')).copied()
     }
+}
+
+fn kept(scope: &Scope, m: &Move) -> bool { matches!(scope.spot(m.from), Spot::Purse | Spot::Stock | Spot::Job | Spot::Plant | Spot::Goods) }
+
+fn looked(scope: &Scope, m: &Move) -> bool {
+    let holds = |cell: u32| matches!(scope.class(cell).element, Element::Asset | Element::Held);
+    [(m.from, m.to), (m.to, m.from)].into_iter().any(|(cell, other)| {
+        let class = scope.class(cell);
+        match class.code {
+            "equity:unidentified" | "in:found" | "out:missing" => holds(other),
+            "expense:shrinkage" | "expense:credit" => true,
+            "expense:impairment" => !scope.text(scope.cells[cell as usize].account).starts_with("expense:impairment:disposal"),
+            _ => false,
+        }
+    })
 }
 
 fn signed(scope: &Scope, entry: &Entry) -> bool {

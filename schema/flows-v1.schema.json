@@ -599,7 +599,7 @@
     "doubt": {
       "enum": [
         "unexplained-receipt", "unexplained-payment", "missing-goods", "unpriced-input", "no-time", "same-receipt", "no-evidence", "unknown-party",
-        "friend-price", "sits-still", "late-receipts", "loss-elsewhere", "no-purpose"
+        "friend-price", "friend-owes", "sits-still", "late-receipts", "loss-elsewhere", "no-purpose"
       ]
     },
     "range": {
@@ -746,10 +746,11 @@
     "verdict": {"enum": ["costs", "feeds", "pays", "quiet", "serves", "unfinished", "unknown"]},
     "reason": {
       "enum": [
-        "cost-exceeds-revenue", "friend-price", "goal-missed", "goal-not-reached", "goal-reached", "goal-set-late", "goods-went-on", "late-receipts",
-        "loss-elsewhere", "missing-goods", "no-evidence", "no-goal-set", "no-purpose", "no-purpose-named", "no-result-recorded", "no-time",
-        "not-in-the-policy", "nothing-happened", "nothing-sold", "nothing-sold-yet", "nothing-used", "result-not-proven", "revenue-covers-cost",
-        "same-receipt", "sits-still", "unexplained-payment", "unexplained-receipt", "unknown-party", "unpriced-input", "value-still-held"
+        "cost-exceeds-revenue", "friend-owes", "friend-price", "goal-missed", "goal-not-reached", "goal-reached", "goal-set-late", "goods-went-on",
+        "late-receipts", "loss-elsewhere", "missing-goods", "no-evidence", "no-goal-set", "no-purpose", "no-purpose-named", "no-result-recorded",
+        "no-time", "not-in-the-policy", "nothing-happened", "nothing-sold", "nothing-sold-yet", "nothing-used", "result-not-proven",
+        "revenue-covers-cost", "same-receipt", "sits-still", "unexplained-payment", "unexplained-receipt", "unknown-party", "unpriced-input",
+        "value-still-held"
       ]
     },
     "purpose": {
@@ -943,8 +944,8 @@
               "enum": [
                 "loss", "waste", "unexplained", "below-zero", "idle-time", "still-stock", "idle-asset", "unfinished-job", "late-shipment",
                 "old-claim", "overdue-debt", "overdue-promise", "unproven-result", "route-loss", "losing", "unpriced-input", "friend-price",
-                "only-with-help", "loss-elsewhere", "unknown-party", "no-evidence", "same-receipt", "no-time", "late-receipts", "uncertain",
-                "dear-make", "dear-fetch", "low-per-hour", "crossed-trades", "no-result", "goal-missed", "no-purpose", "over-budget",
+                "friend-owes", "only-with-help", "loss-elsewhere", "unknown-party", "no-evidence", "same-receipt", "no-time", "late-receipts",
+                "uncertain", "dear-make", "dear-fetch", "low-per-hour", "crossed-trades", "no-result", "goal-missed", "no-purpose", "over-budget",
                 "over-allocated", "after-close", "while-paused", "without-authority", "officer-paid", "closed-with-duties"
               ]
             },
@@ -1149,8 +1150,32 @@
         {
           "required": ["unjudged"],
           "properties": {
-            "kind": {"enum": ["no-evidence", "same-receipt", "no-time", "late-receipts"]},
+            "kind": {"enum": ["no-evidence", "same-receipt", "no-time"]},
             "unjudged": {"type": "array", "items": {"$ref": "#/$defs/name"}},
+            "costsOfOthers": {"$ref": "#/$defs/count"},
+            "rest": false
+          }
+        },
+        {
+          "required": ["unjudged"],
+          "properties": {"kind": {"enum": ["late-receipts"]}, "unjudged": {"type": "array", "items": {"$ref": "#/$defs/name"}}, "rest": false}
+        },
+        {
+          "required": ["result", "withoutIt", "parties", "span"],
+          "properties": {
+            "kind": {"enum": ["friend-owes"]},
+            "result": {"$ref": "#/$defs/signed"},
+            "withoutIt": {"$ref": "#/$defs/signed"},
+            "parties": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["party", "amount"],
+                "properties": {"party": {"$ref": "#/$defs/name-or-none"}, "amount": {"$ref": "#/$defs/count"}}
+              }
+            },
+            "span": {"$ref": "#/$defs/span"},
             "rest": false
           }
         },
@@ -1704,8 +1729,8 @@
                 "enum": [
                   "loss", "waste", "unexplained", "below-zero", "idle-time", "still-stock", "idle-asset", "unfinished-job", "late-shipment",
                   "old-claim", "overdue-debt", "overdue-promise", "unproven-result", "route-loss", "losing", "unpriced-input", "friend-price",
-                  "only-with-help", "loss-elsewhere", "unknown-party", "no-evidence", "same-receipt", "no-time", "late-receipts", "uncertain",
-                  "dear-make", "dear-fetch", "low-per-hour", "crossed-trades", "no-result", "goal-missed", "no-purpose", "over-budget",
+                  "friend-owes", "only-with-help", "loss-elsewhere", "unknown-party", "no-evidence", "same-receipt", "no-time", "late-receipts",
+                  "uncertain", "dear-make", "dear-fetch", "low-per-hour", "crossed-trades", "no-result", "goal-missed", "no-purpose", "over-budget",
                   "over-allocated", "after-close", "while-paused", "without-authority", "officer-paid", "closed-with-duties"
                 ]
               },

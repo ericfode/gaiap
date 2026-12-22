@@ -87,6 +87,7 @@ pub struct Shadows<'a, 'b> {
     now: u64,
     fresh: BTreeMap<Shop, Balance>,
     pub owners: BTreeMap<Sym, Sym>,
+    pub owned: BTreeMap<Sym, Sym>,
     favours: Favours,
 }
 
@@ -121,7 +122,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
         Shadows { scope, tanks, lots, jobs, shelves, marks: Vec::new(), by: BTreeMap::new(), with: vec![Vec::new(); count],
             early: Vec::new(), shops: BTreeMap::new(), shut: BTreeMap::new(), stays: BTreeMap::new(), stayed: BTreeMap::new(), seen: vec![BTreeMap::new(); count],
             past: vec![BTreeMap::new(); if ever { count } else { 0 }], landed: BTreeMap::new(), bare: Vec::new(), bases: BTreeMap::new(), opened: BTreeSet::new(), given: BTreeMap::new(), shared: BTreeMap::new(), spread: BTreeSet::new(), drawn: BTreeMap::new(),
-            now: 0, fresh: BTreeMap::new(), owners: BTreeMap::new(), favours: Favours::new() }
+            now: 0, fresh: BTreeMap::new(), owners: BTreeMap::new(), owned: BTreeMap::new(), favours: Favours::new() }
     }
 
     pub fn spread(&mut self) -> R<()> {
@@ -183,6 +184,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
         self.early = self.with.clone();
         self.shut = self.shops.clone();
         self.stayed = self.stays.clone();
+        self.owned = self.owners.clone();
     }
 
     pub fn begin(&mut self, rank: usize, pots: &[Pot]) {
@@ -262,14 +264,15 @@ impl<'a, 'b> Shadows<'a, 'b> {
     }
 
     fn rest(&mut self, step: &Step, parts: &[(u32, u64)]) -> R<()> {
-        if parts.is_empty() { return Ok(()); }
         let scope = self.scope;
         let entry = scope.entry(step.rank);
         let m = &entry.moves[step.index];
+        let eater = self.eater(entry, m.to, m.from);
+        if let Some(shop) = eater.filter(|shop| !shop.lot.is_none()) { self.owners.insert(shop.lot, scope.whose(m.to, m.from, entry, 'q')); }
+        if parts.is_empty() { return Ok(()); }
         self.bares(step, step.from, m.from, parts, -1);
         self.bares(step, step.to, m.to, parts, 1);
-        if let Some(shop) = self.eater(entry, m.to, m.from) {
-            if !shop.lot.is_none() { self.owners.insert(shop.lot, scope.whose(m.to, m.from, entry, 'q')); }
+        if let Some(shop) = eater {
             for (mark, amount) in parts { self.credit(shop, *mark, *amount as i128); }
         } else if step.to == NO {
             let shop = Shop { lot: NONE, purpose: scope.whose(m.to, m.from, entry, 'q') };

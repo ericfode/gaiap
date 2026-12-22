@@ -1,0 +1,67 @@
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use ledger::chart::Element;
+use ledger::model::Sym;
+use crate::deals::trade;
+use crate::open::{Opened, claims, late};
+use crate::scope::Scope;
+
+pub struct Owed {
+    pub rank: usize,
+    pub purpose: Sym,
+    pub party: Sym,
+    pub amount: i128,
+    pub price: bool,
+    pub earned: bool,
+}
+
+type Raised = (usize, usize);
+
+pub fn owed(scope: &Scope, opened: &Opened, doubted: impl Fn(Sym) -> bool) -> Vec<Owed> {
+    let mut found = Vec::new();
+    for row in &opened.rest {
+        if row.unit != scope.credits || !row.claimed() || late(scope, row) || !doubted(row.party) { continue; }
+        for debt in &row.unpaid { found.push((row.purpose, row.party, (debt.rank, debt.index), debt.amount as i128)); }
+    }
+    let element = |(rank, index): Raised| scope.class(scope.entry(rank).moves[index].from).element;
+    let paid = settled(scope, &found.iter().map(|row| row.2).filter(|raised| element(*raised) == Element::Liability).collect());
+    found.into_iter().filter_map(|(purpose, party, raised, open)| {
+        let entry = scope.entry(raised.0);
+        let m = &entry.moves[raised.1];
+        let amount = match element(raised) {
+            Element::Liability => open.min(paid.get(&raised).copied().unwrap_or(0)),
+            Element::Equity => if scope.class(m.from).code == "equity:opening" { open } else { 0 },
+            _ => open,
+        };
+        let price = trade(scope, entry).price(scope, m).is_some_and(|(_, sign)| sign > 0);
+        if amount == 0 { None } else { Some(Owed { rank: raised.0, purpose, party, amount, price, earned: matches!(element(raised), Element::Revenue | Element::Expense) }) }
+    }).collect()
+}
+
+fn settled(scope: &Scope, wanted: &BTreeSet<Raised>) -> BTreeMap<Raised, i128> {
+    let mut out = BTreeMap::new();
+    let mut queues: BTreeMap<u32, VecDeque<(Raised, u64)>> = wanted.iter().map(|(rank, index)| (scope.entry(*rank).moves[*index].from, VecDeque::new())).collect();
+    if queues.is_empty() { return out; }
+    for rank in 0..scope.order.len() {
+        for (index, m) in scope.entry(rank).moves.iter().enumerate() {
+            let giver = scope.class(m.from);
+            let gives = giver.element == Element::Asset && !claims(giver);
+            if let Some(queue) = queues.get_mut(&m.to) {
+                for (raised, part) in pay(queue, m.amount) { if gives { *out.entry(raised).or_insert(0) += part as i128; } }
+            }
+            if let Some(queue) = queues.get_mut(&m.from) { queue.push_back(((rank, index), m.amount)); }
+        }
+    }
+    out
+}
+
+fn pay(queue: &mut VecDeque<(Raised, u64)>, amount: u64) -> Vec<(Raised, u64)> {
+    let (mut out, mut left) = (Vec::new(), amount);
+    while left > 0 {
+        let Some(first) = queue.front_mut() else { break };
+        let part = first.1.min(left);
+        (first.1, left) = (first.1 - part, left - part);
+        out.push((first.0, part));
+        if first.1 == 0 { queue.pop_front(); }
+    }
+    out
+}

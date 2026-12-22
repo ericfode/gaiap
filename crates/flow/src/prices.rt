@@ -25,10 +25,11 @@ pub struct Prices<'a> {
     by: BTreeMap<(&'a str, Side), BTreeMap<&'a str, BTreeMap<u64, Vec<usize>>>>,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Offer {
     pub units: u64,
     pub price: i128,
+    parts: Vec<(usize, u64)>,
 }
 
 pub struct Cheaper<'a> {
@@ -112,9 +113,14 @@ impl<'a> Prices<'a> {
             self.left[index] -= part;
             out.units += part;
             out.price += part as i128 * self.levels[index].price as i128;
+            if part > 0 { out.parts.push((index, part)); }
         }
         out
     }
+
+    pub fn free(&mut self, offer: &Offer) { for (index, part) in &offer.parts { self.left[*index] += part; } }
+
+    pub fn serve(&mut self, offer: &Offer) { for (index, part) in &offer.parts { self.left[*index] -= part; } }
 
     pub fn cheaper(&mut self, item: &str, place: &str, at: u64, cost: u64, units: u64) -> Option<Cheaper<'a>> {
         let mut out: Option<Cheaper<'a>> = None;

@@ -87,7 +87,10 @@ def nodes_balance(page):
 
 
 def origins_end(page):
+    need(len({row["id"] for row in page["origins"]}) == len(page["origins"]), "an origin is listed twice")
     for row in page["origins"]:
+        ways = [tuple(way[key] for key in ("end", "line", "word", "item", "place", "lot", "purpose")) for way in row["ends"]]
+        need(len(set(ways)) == len(ways), "one end of an origin is told in two rows:", row["id"], row["ends"])
         need(number(row["opening"]) + number(row["added"]) == number(row["amount"]) == total(row["ends"]), "origin", row["id"])
         cited(row)
 

@@ -436,17 +436,20 @@ impl Teller<'_, '_> {
         shops.extend(shadows.shut.keys().copied());
         shops.extend(shadows.stays.keys().map(|purpose| Shop { lot: NONE, purpose: *purpose }));
         for shop in shops {
-            let mut marks: BTreeMap<u32, i128> = BTreeMap::new();
-            let mut add = |balance: Option<&Balance>, sign: i128| for (mark, amount) in balance.into_iter().flatten() { *marks.entry(*mark).or_insert(0) += sign * amount; };
+            let mut marks: BTreeMap<(u32, Sym), i128> = BTreeMap::new();
             let free = shop.lot.is_none();
-            if free || !jobs.now.contains(&shop.lot) { add(shadows.shops.get(&shop), 1); }
-            if free { add(shadows.stays.get(&shop.purpose), 1); }
-            if !ever && (free || !jobs.before.contains(&shop.lot)) { add(shadows.shut.get(&shop), -1); }
-            if !ever && free { add(shadows.stayed.get(&shop.purpose), -1); }
-            for (mark, amount) in marks {
+            let mut add = |balance: Option<&Balance>, owners: &BTreeMap<Sym, Sym>, sign: i128| for (mark, amount) in balance.into_iter().flatten() {
+                let about = shadows.marks[*mark as usize];
+                let owner = if free { shop.purpose } else if about.carry.effort() { about.purpose } else { owners.get(&shop.lot).copied().unwrap_or(NONE) };
+                *marks.entry((*mark, owner)).or_insert(0) += sign * amount;
+            };
+            if free || !jobs.now.contains(&shop.lot) { add(shadows.shops.get(&shop), &shadows.owners, 1); }
+            if free { add(shadows.stays.get(&shop.purpose), &shadows.owners, 1); }
+            if !ever && (free || !jobs.before.contains(&shop.lot)) { add(shadows.shut.get(&shop), &shadows.owned, -1); }
+            if !ever && free { add(shadows.stayed.get(&shop.purpose), &shadows.owned, -1); }
+            for ((mark, owner), amount) in marks {
                 let about = shadows.marks[mark as usize];
-                let owner = if about.carry.effort() { about.purpose } else { shadows.owners.get(&shop.lot).copied().unwrap_or(NONE) };
-                let Some(deed) = page.deed(self.of(if free { shop.purpose } else { owner })) else { continue };
+                let Some(deed) = page.deed(self.of(owner)) else { continue };
                 let mut refs = Refs::new();
                 for ((class, _, unit, _), line) in &deed.lines {
                     let effort = if about.carry == Carry::Time { toil(CHART[*class].code) } else { CHART[*class].code == "operator:spent" };

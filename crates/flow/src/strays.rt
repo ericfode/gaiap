@@ -63,6 +63,7 @@ struct Sorter<'a, 'b> {
     parties: BTreeMap<&'a str, &'a str>,
     prices: Prices<'a>,
     crew: BTreeMap<(u64, Sym), BTreeSet<usize>>,
+    starts: Vec<Option<u64>>,
     ladders: BTreeMap<Sym, Vec<(u64, u64)>>,
     taken: BTreeMap<(usize, Sym), i128>,
     out: Found,
@@ -76,13 +77,25 @@ impl Strays {
 
     pub fn find<'a, 'b>(&'b self, span: Span<'a, 'b>) -> Found {
         let (parties, prices) = (parties(span.scope), Prices::new(span.scope.policy));
-        let mut sorter = Sorter { span, strays: self, parties, prices, crew: BTreeMap::new(), ladders: BTreeMap::new(), taken: BTreeMap::new(), out: Found::new() };
+        let starts = starts(&span);
+        let mut sorter = Sorter { span, strays: self, parties, prices, crew: BTreeMap::new(), starts, ladders: BTreeMap::new(), taken: BTreeMap::new(), out: Found::new() };
         sorter.works();
         sorter.gone();
         sorter.elsewhere();
         sorter.nameless();
         sorter.out
     }
+}
+
+fn starts(span: &Span) -> Vec<Option<u64>> {
+    let rows = &span.registry.rows;
+    let mut out: Vec<Option<u64>> = (0..rows.len()).map(|at| span.all.wholes[at].begun).collect();
+    for at in 0..rows.len() {
+        let first = rows[at].known.and_then(|purpose| purpose.revisions.first()).filter(|first| first.admitted <= span.scope.policy.period.known);
+        let Some(first) = first else { continue };
+        for up in span.registry.path(at) { out[up] = out[up].map(|begun| begun.min(first.effective)); }
+    }
+    out
 }
 
 impl Stray {
@@ -115,7 +128,7 @@ impl<'a, 'b> Sorter<'a, 'b> {
 
     fn began(&self, at: usize, time: Option<u64>) -> bool {
         if !lasts(self.span.registry.rows[at].known) { return true; }
-        time.zip(self.span.all.wholes[at].begun).is_none_or(|(time, begun)| begun <= time)
+        time.zip(self.starts[at]).is_none_or(|(time, start)| start <= time)
     }
 
     fn who(&self, rank: usize, index: usize) -> Sym {
