@@ -1,179 +1,97 @@
-use ledger::chart::Element;
 use ledger::model::Journal;
 use ledger::policy::{Period, Policy, Pools};
 use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
-use crate::aims;
-use crate::audit;
-use crate::blanks::Blanks;
-use crate::board::{Board, Scene};
-use crate::books;
 use crate::cash;
+use crate::claims;
 use crate::counts::Counts;
-use crate::crews::Crew;
-use crate::cuts::{Cut, Trade};
-use crate::dear::{self, Shelves};
-use crate::doubts;
-use crate::equity;
-use crate::favors;
-use crate::forth::Forth;
+use crate::cuts::Cut;
+use crate::equity::{self, Result};
 use crate::frame::{ALL, Frame};
-use crate::friends;
-use crate::goods::{Goods, custody, plant};
-use crate::habit::stretch;
-use crate::holders;
+use crate::gaps;
+use crate::goods::Goods;
 use crate::hours;
-use crate::issued;
 use crate::jobs;
-use crate::lanes::Lanes;
-use crate::late;
-use crate::later::Later;
-use crate::lines::{Lines, Past};
+use crate::lines;
 use crate::members;
-use crate::notes;
-use crate::open;
-use crate::origin::Origins;
-use crate::outcomes::{Outcomes, started};
-use crate::public;
-use crate::purchases;
-use crate::rates;
-use crate::stores::Stores;
-use crate::trial;
+use crate::outcomes;
+use crate::questions::{self, Tables};
+use crate::shares;
 use crate::tree::Axis;
-use crate::trips;
-use crate::undone::Backs;
-use crate::trust;
-use crate::values;
-use crate::view::View;
-use crate::weak::Weak;
+use crate::trial;
+use crate::trust::Trust;
+use crate::view::{Past, View};
 
 pub const FORMAT: &str = "gaiap-statement/1";
-pub const STANDARD: &str = "0.3";
+const STANDARD: &str = "0.3";
 
 pub struct Source {
     pub journal: String,
     pub policy: String,
     pub issued: Option<u64>,
     pub prior: Option<(J, String)>,
-    pub hopes: Vec<String>,
 }
 
 pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source) -> R<J> {
     if j.entity != p.entity { return Err(format!("The journal is about {} and the policy about {}", j.entity, p.entity)); }
-    let frame = Frame::new(j, p, refs, rows);
-    let f = &frame;
-    if let Some((last, _)) = &source.prior { issued::fits(f, last)?; }
-    let mut now = View::new(f, p.period)?;
-    let forth = Forth::new(f, &now);
-    let (bought, asks) = purchases::gather(f, &now, &forth);
-    let favors = favors::gather(f, &now, &forth, &bought);
-    now.face(&favors);
-    now.origins = Origins::trace(f, &now);
+    let f = &Frame::new(j, p, refs, rows)?;
+    let now = &View::new(f, p.period)?;
     let past = history(f)?;
-    let before = past.as_ref();
-    let position = Lines::gather(f, &now, &[Element::Asset, Element::Liability, Element::Equity], false)?;
-    let performance = Lines::gather(f, &now, &[Element::Revenue, Element::Expense], true)?;
-    let effort = Lines::gather(f, &now, &[Element::Time, Element::Operator], true)?;
-    let counts = Counts::gather(f, &now);
-    let goods = Goods::gather(f, &now);
-    let mut later = Later::new(f, &now);
-    let roots = open::roots(f, &now, &later);
-    let (mut opens, settled) = open::gather(f, &now, &roots, &mut later);
-    open::price(&mut opens, &goods.pooled.aside(f, &now));
-    let mut weak = Weak::new(f, &now);
-    let lanes = Lanes::new(f, &now, &weak.starts);
-    weak.watch(lanes.starts());
-    let (ever, market) = friends::ever(f, &now, &weak);
-    let trade = Trade { deals: friends::gather(f, &now, &bought), ever, market, asks, favors };
-    now.stays = friends::left(trade.deals.iter());
-    let stores = Stores::new(f, &now, &goods);
-    let trusts = trust::gather(f, &now, &goods, &stores, &opens, &settled, &trade, &weak);
-    let risky = trust::risky(&trusts);
-    let purposes = Cut::new(f, &now, before, &trade, Axis::Purpose)?;
-    let places = Cut::new(f, &now, before, &trade, Axis::Place)?;
-    let parties = Cut::new(f, &now, before, &trade, Axis::Party)?;
-    let begun = started(f, &now, &purposes.tree);
-    let outcomes = Outcomes::gather(f, &now, before, &purposes, &begun);
-    let crew = Crew::new(f, &now, &purposes, &places.tree, &begun);
-    let blanks = Blanks::new(f, &now, &goods);
-    let aims = aims::gather(f, &now, &purposes, &goods, &blanks.gone, &begun);
-    let charged = rates::gather(f, &now);
-    let mut worths = values::gather(f, &now, &goods, &stores, &opens, &charged);
-    let works = jobs::gather(f, &now, &opens, &charged, &mut worths);
-    let scene = Scene { f, now: &now, purposes: &purposes, places: &places, outcomes: &outcomes, goods: &goods, roots: &roots, trade: &trade, risky: &risky, weak: &weak, crew: &crew, aims: &aims };
-    let mut board = Board::new(&scene);
-    let trips = trips::round(f, &now);
-    let backs = Backs::new(f, &now);
-    let dears = dear::gather(f, &now, &Shelves { goods: &goods, stores: &stores, worths: &worths, works: &works }, &forth, &bought);
-    let lates = late::gather(&scene, &board);
-    let found = doubts::Findings { counts: &counts, worths: &worths, works: &works, trips: &trips, opens: &opens, trusts: &trusts, dears: &dears, lates: &lates, blanks: &blanks, forth: &forth, bought: &bought };
-    let (items, unfollowed) = doubts::gather(&scene, &mut board, &found, lanes);
-    let mut lines = position.show(f, &now, before);
-    lines.push(equity::accumulated(f, &now, before)?);
-    for row in lines.iter_mut() {
-        let parts = match row.at("line")?.text()? { "stock" => goods.within(f, &now), "plant" => plant(f, &now), _ => J::Arr(Vec::new()) };
-        if let J::Obj(fields) = row { fields.push(("within".to_string(), parts)); }
-    }
-    let mut body = vec![
-        ("period", stamp(&p.period)), ("prior", match &p.prior { None => J::Null, Some(q) => stamp(q) }), ("rules", rules(f, source)?),
-        ("position", J::Arr(lines)), ("performance", J::Arr(performance.show(f, &now, before))), ("result", equity::result(f, &now, before)),
-        ("cash", J::Arr(cash::lines(f, &now, before))), ("liquidity", cash::summary(f, &now, before)),
-        ("funds", J::Arr(cash::funds(f, &now, &position.trails, &counts))), ("equity", J::Arr(equity::rows(f, &now, before)?)),
-        ("resources", J::Arr(goods.show(f, &now, before, &counts))), ("custody", J::Arr(custody(f, &now))), ("values", J::Arr(values::rows(f, &now, &worths))),
-        ("rates", J::Arr(rates::rows(f, &charged))), ("jobs", J::Arr(jobs::rows(f, &works))),
-        ("replacement", J::Null), ("outcomes", J::Arr(outcomes.show(f, before, &purposes.tree))),
-        ("purposes", J::Arr(purposes.show(f, before, &aims))), ("places", J::Arr(places.show(f, before, &aims))), ("parties", J::Arr(parties.show(f, before, &aims))), ("friends", J::Arr(friends::rows(f, &trade.deals))),
-        ("trust", J::Arr(trust::rows(f, &trusts))), ("dear", J::Arr(dear::rows(f, &dears))), ("favors", J::Arr(trade.favors.iter().filter(|favor| !favor.early).map(|favor| favor.show(f)).collect())),
-        ("members", J::Arr(members::rows(f, &now, &places, &trade.deals, &crew))), ("effort", J::Arr(effort.show(f, &now, before))), ("hours", J::Arr(hours::rows(f, &now))), ("instruments", J::Arr(holders::rows(f, &now))), ("outsiders", holders::outsiders(f, &now)),
-        ("open", J::Arr(open::rows(f, &now, &opens))), ("ageing", J::Arr(open::ageing(f, &opens))), ("counts", J::Arr(counts.show(&scene))),
-        ("public", J::Arr(public::rows(f, &now, &backs, &forth)?)), ("verdicts", J::Arr(board.verdicts.iter().map(|v| v.show()).collect())), ("late", J::Arr(lates.show(&board))),
-        ("doubts", J::Arr(items.iter().enumerate().map(|(i, d)| d.show(&scene, &board, i)).collect())), ("things", J::Arr(board.things.show(f))),
-    ];
-    let empty = body.iter().filter(|part| matches!(&part.1, J::Arr(list) if list.is_empty())).map(|part| part.0).collect();
-    let papers = notes::Papers { lines: vec![&position, &performance, &effort], counts: &counts, opens: &opens, parties: &parties, worths: &worths, works: &works, trips: &trips, backs: &backs, forth: &forth, unfollowed: &unfollowed, past: before, hopes: &source.hopes, last: source.prior.as_ref().map(|x| &x.0), empty };
-    let told = notes::rows(&scene, &papers)?;
-    body.push(("lists", J::Arr(notes::topics(&body, &told))));
-    body.push(("notes", J::Arr(told)));
-    body.push(("trial", J::Arr(trial::rows(f, &now))));
-    let body = obj(body);
-    let mut checks = books::run(f, &now)?;
-    checks.extend(audit::run(&body)?);
-    if let Some((last, _)) = &source.prior { checks.push(issued::check(&body, last)?); }
-    let shown = J::Arr(checks.iter().map(|c| c.show(refs)).collect());
-    let (status, reasons) = audit::status(&body, &shown)?;
-    let mut out = vec![("format".to_string(), s(FORMAT)), ("entity".to_string(), s(&j.entity)), ("source".to_string(), s(&j.source)), ("epoch".to_string(), s(&j.epoch)),
-        ("status".to_string(), status), ("reasons".to_string(), reasons)];
-    if let J::Obj(rest) = body { out.extend(rest); }
-    out.push(("checks".to_string(), shown));
-    Ok(J::Obj(out))
+    let past = past.as_ref();
+    let position = lines::position(f, now);
+    let performance = lines::performance(f, now);
+    let goods = Goods::gather(f, now)?;
+    let mut gaps = gaps::gather(f, now);
+    gaps::price(&mut gaps, &goods)?;
+    let counts = Counts::gather(f, now, &goods.costs, &gaps);
+    let purposes = Cut::new(f, now, past, Axis::Purpose)?;
+    let places = Cut::new(f, now, past, Axis::Place)?;
+    let parties = Cut::new(f, now, past, Axis::Party)?;
+    let claims = claims::gather(f, now)?;
+    let jobs = jobs::gather(f, now, &goods.costs);
+    let hours = hours::gather(f, now, &goods.costs);
+    let outcomes = outcomes::gather(f, now, past, &purposes)?;
+    let issues = shares::gather(f, now);
+    let questions = questions::gather(f, now, &Tables { gaps: &gaps, counts: &counts, goods: &goods, claims: &claims, jobs: &jobs, hours: &hours, outcomes: &outcomes });
+    let mut trust = Trust::new(f, now, &gaps, &counts)?;
+    trust.judge(Vec::new());
+    let open = [true, false].map(|found| gaps.iter().filter(|gap| gap.found == found).filter_map(|gap| gap.booked).sum());
+    let status = trust.status();
+    Ok(obj(vec![("format", s(FORMAT)), ("entity", s(&j.entity)), ("source", s(&j.source)), ("epoch", s(&j.epoch)), ("status", s(status)),
+        ("period", stamp(&p.period)), ("prior", p.prior.as_ref().map_or(J::Null, stamp)), ("rules", rules(f, source)?), ("trust", trust.show()),
+        ("position", position.position(f, now, past, open)), ("performance", performance.performance(f, now, past)),
+        ("result", Result::new(f, now).show(f, past, status)), ("cash", cash::lines(f, now, past)), ("liquidity", cash::summary(f, now, past)),
+        ("equity", equity::rows(f, now, past)), ("resources", goods.show(f, past, &counts)), ("custody", shares::custody(f, now)), ("jobs", jobs::rows(f, &jobs)),
+        ("hours", hours::rows(f, &hours)), ("outcomes", outcomes::rows(f, &outcomes, past)),
+        ("purposes", purposes.show(f, past)), ("places", places.show(f, past)), ("parties", parties.show(f, past)), ("members", members::rows(f, now, &places)),
+        ("instruments", shares::instruments(f, now, &issues)), ("outsiders", shares::outsiders(shares::net(f, now), &issues)?), ("funds", shares::funds(f, now)),
+        ("open", claims::rows(f, &claims)), ("ageing", claims::ageing(&claims)), ("counts", counts.show(f)), ("questions", questions::rows(f, &questions)),
+        ("public", attest::counters(j, p)?), ("trial", trial::rows(f, now))]))
 }
 
-fn stamp(p: &Period) -> J { obj(vec![("fromMs", big(p.from as i128)), ("toMs", big(p.to as i128)), ("knownByMs", big(p.known as i128))]) }
-
-fn limit(value: usize) -> J { if value == ALL { s("all") } else { big(value as i128) } }
+fn stamp(period: &Period) -> J { obj(vec![("fromMs", big(period.from as i128)), ("toMs", big(period.to as i128)), ("knownByMs", big(period.known as i128))]) }
 
 fn rules(f: &Frame, source: &Source) -> R<J> {
-    let prior = match &source.prior { Some((last, hash)) => obj(vec![("statement", s(hash)), ("status", last.at("status")?.clone())]), None => J::Null };
-    Ok(obj(vec![("issuedMs", clock(source.issued)), ("prior", prior), ("standard", s(STANDARD)), ("policy", s(&source.policy)), ("journal", s(&source.journal)), ("entries", big(f.j.entries.len() as i128)),
-        ("repeats", big(f.j.repeats as i128)), ("refs", limit(f.refs)), ("rows", limit(f.rows)),
+    if source.issued.is_some_and(|at| at < f.p.period.known) { return Err("A statement cannot be issued before its cutoff".to_string()); }
+    let limit = |value: usize| if value == ALL { s("all") } else { big(value as i128) };
+    let prior = match &source.prior {
+        Some((last, hash)) => obj(vec![("statement", s(hash)), ("status", last.at("status")?.clone())]),
+        None => J::Null,
+    };
+    let limits = &f.p.limits;
+    Ok(obj(vec![("standard", s(STANDARD)), ("policy", s(&source.policy)), ("journal", s(&source.journal)), ("issuedMs", clock(source.issued)), ("prior", prior),
+        ("entries", big(f.len() as i128)), ("repeats", big(f.j.repeats as i128)), ("refs", limit(f.refs)), ("rows", limit(f.rows)),
         ("pools", s(if f.p.pools == Pools::Place { "place" } else { "entity" })), ("materiality", big(f.p.materiality as i128)),
-        ("limits", obj(vec![("freshMs", big(f.p.limits.fresh as i128)), ("idleMs", big(f.p.limits.idle as i128)), ("lookBackMs", big(stretch(&f.p.period) as i128)),
-            ("reason", match &f.p.limits.reason { Some(text) => s(text), None => J::Null })]))]))
+        ("limits", obj(vec![("freshMs", big(limits.fresh as i128)), ("idleMs", big(limits.idle as i128)), ("unexplained", big(limits.unexplained as i128)),
+            ("reason", limits.reason.as_ref().map_or(J::Null, |reason| s(reason)))]))]))
 }
 
 fn history(f: &Frame) -> R<Option<Past>> {
     let now = f.p.period;
-    let last = match f.p.prior { None => return Ok(None), Some(q) => q };
+    let Some(last) = f.p.prior else { return Ok(None) };
     let same = last.from == now.from && last.to == now.to;
     if last.known > now.known { return Err("The prior report knew more than this one".to_string()); }
     if same && last.known == now.known { return Err("The prior report is this report".to_string()); }
     if !same && last.to > now.from { return Err("The prior period overlaps this period".to_string()); }
-    let mut then = View::new(f, last)?;
-    let mut again = View::new(f, Period { from: last.from, to: last.to, known: now.known })?;
-    for view in [&mut then, &mut again] {
-        favors::face(f, view);
-        view.stays = friends::stay(f, view);
-        view.origins = Origins::trace(f, view);
-    }
-    Ok(Some(Past { then, now: again, same, meets: last.to == now.from }))
+    Ok(Some(Past { then: View::new(f, last)?, now: View::new(f, Period { from: last.from, to: last.to, known: now.known })? }))
 }

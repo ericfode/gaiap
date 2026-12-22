@@ -1,0 +1,125 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::write::{big, clock};
+use tally::clear;
+use wire::{J, R, obj, s};
+use crate::frame::{At, Frame, Trail, ends, natural};
+use crate::rows::{heaviest, names};
+use crate::view::View;
+
+pub const OURS: &str = "owed-to-us";
+pub const THEIRS: &str = "owed-by-us";
+pub const CLAIMED: &str = "claimed";
+pub const PAY: &str = "promised-to-pay";
+pub const DELIVER: &str = "promised-to-deliver";
+const WAITS: [&str; 5] = [OURS, THEIRS, CLAIMED, PAY, DELIVER];
+const AGES: [(&str, u64); 5] = [("day", 1), ("three-days", 3), ("week", 7), ("month", 30), ("older", u64::MAX)];
+const DAY: u64 = 86_400_000;
+
+pub struct Claim<'a> {
+    pub kind: &'static str,
+    pub line: &'static str,
+    pub account: &'a str,
+    pub at: At<'a>,
+    pub unit: &'a str,
+    pub amount: i128,
+    pub late: i128,
+    pub since: Option<u64>,
+    pub due: Option<u64>,
+    pub last: Option<u64>,
+    ages: [i128; AGES.len()],
+    trail: Trail,
+}
+
+struct Story {
+    ups: Vec<(u64, u64)>,
+    downs: Vec<(u64, u64)>,
+    last: u64,
+    trail: Trail,
+}
+
+pub fn kind(f: &Frame, cell: usize) -> Option<&'static str> {
+    let class = f.class(cell);
+    let pledged = f.account(cell).strip_prefix(class.code).is_some_and(|rest| rest.starts_with(":pledge"));
+    match class.code {
+        "asset:receivable" | "asset:advance" | "asset:lent" => Some(OURS),
+        "asset:allowance" => Some("not-expected"),
+        "memo:committed" => Some(PAY),
+        "memo:promised" => Some(DELIVER),
+        "memo:claimed" => Some(if pledged { "pledged-to-us" } else { CLAIMED }),
+        "memo:exposed" => Some(if pledged { "pledged-by-us" } else { "at-risk" }),
+        _ => if class.element == Element::Liability { Some(THEIRS) } else { None },
+    }
+}
+
+pub fn gather<'a>(f: &Frame<'a>, now: &View) -> R<Vec<Claim<'a>>> {
+    let mut stories: BTreeMap<usize, Story> = BTreeMap::new();
+    let mut dues: BTreeMap<[&str; 2], i128> = BTreeMap::new();
+    for cell in f.cells().filter(|cell| now.closing(*cell) != 0) {
+        if f.class(cell).code == "memo:due" { *dues.entry([f.at(cell).lot, f.at(cell).party]).or_insert(0) += now.closing(cell); }
+        if kind(f, cell).is_some() { stories.insert(cell, Story { ups: Vec::new(), downs: Vec::new(), last: 0, trail: Trail::new() }); }
+    }
+    for at in (0..f.len()).filter(|at| now.visible(*at)) {
+        let entry = f.entry(at);
+        for (cell, delta) in entry.moves.iter().flat_map(ends) {
+            let Some(story) = stories.get_mut(&cell) else { continue };
+            let (time, amount) = (entry.effective.unwrap_or(0), delta.unsigned_abs() as u64);
+            if natural(f.class(cell).element, delta) > 0 { story.ups.push((time, amount)); } else { story.downs.push((time, amount)); }
+            story.last = time;
+            story.trail.add(at, delta, f.refs);
+        }
+    }
+    let mut out = Vec::new();
+    for cell in f.sorted(stories.keys().copied()) {
+        let due = dues.get(&[f.at(cell).lot, f.at(cell).party]).filter(|due| **due > 0).map(|due| *due as u64);
+        out.push(Claim::new(f, now, cell, &stories[&cell], due)?);
+    }
+    Ok(out)
+}
+
+pub fn rows(f: &Frame, claims: &[Claim]) -> J {
+    let rows = claims.iter().map(|own| {
+        let mut row = vec![("kind", s(own.kind)), ("line", s(own.line)), ("account", s(own.account))];
+        row.extend(names(own.at));
+        row.extend([("unit", s(own.unit)), ("amount", big(own.amount)), ("sinceMs", clock(own.since)), ("dueMs", clock(own.due)), ("lastMs", clock(own.last)), ("late", big(own.late))]);
+        row.extend(own.trail.show(f));
+        ((own.unit == "cr", own.amount.unsigned_abs()), obj(row))
+    });
+    heaviest(rows.collect(), f.rows, &[])
+}
+
+pub fn ageing(claims: &[Claim]) -> J {
+    let mut groups: BTreeMap<[&str; 3], Vec<&Claim>> = BTreeMap::new();
+    for own in claims { groups.entry([own.kind, own.line, own.unit]).or_default().push(own); }
+    J::Arr(groups.iter().map(|([kind, line, unit], group)| {
+        let sum = |pick: &dyn Fn(&Claim) -> i128| big(group.iter().map(|own| pick(own)).sum());
+        let ages = AGES.iter().enumerate().map(|(i, age)| (age.0, sum(&|own| own.ages[i]))).collect();
+        obj(vec![("kind", s(kind)), ("line", s(line)), ("unit", s(unit)), ("contracts", big(group.len() as i128)), ("amount", sum(&|own| own.amount)),
+            ("late", sum(&|own| own.late)), ("ages", obj(ages))])
+    }).collect())
+}
+
+impl<'a> Claim<'a> {
+    fn new(f: &Frame<'a>, now: &View, cell: usize, story: &Story, due: Option<u64>) -> R<Claim<'a>> {
+        let normal = kind(f, cell).unwrap_or(OURS);
+        let wrong = natural(f.class(cell).element, now.closing(cell)) < 0;
+        let (parts, gone) = if wrong { (&story.downs, &story.ups) } else { (&story.ups, &story.downs) };
+        let gone = gone.iter().try_fold(0u64, |sum, part| sum.checked_add(part.1)).ok_or_else(|| format!("{} moved too much", f.account(cell)))?;
+        let amounts: Vec<u64> = parts.iter().map(|part| part.1).collect();
+        let (cleared, _) = clear(&amounts, gone);
+        let turned = match normal { OURS => THEIRS, THEIRS => OURS, _ => normal };
+        let sign = if wrong && turned == normal { -1 } else { 1 };
+        let mut out = Claim { kind: if wrong { turned } else { normal }, line: f.class(cell).line, account: f.account(cell), at: f.at(cell), unit: f.unit(cell),
+            amount: 0, late: 0, since: None, due, last: Some(story.last), ages: [0; AGES.len()], trail: story.trail.clone() };
+        for ((time, amount), cleared) in parts.iter().zip(cleared) {
+            let rest = (amount - cleared) as i128 * sign;
+            if rest == 0 { continue; }
+            let age = now.period.to.saturating_sub(*time);
+            out.amount += rest;
+            out.since = Some(out.since.unwrap_or(*time).min(*time));
+            out.ages[AGES.iter().position(|step| age <= step.1.saturating_mul(DAY)).unwrap_or(0)] += rest;
+            if WAITS.contains(&out.kind) && due.map_or(age > f.p.limits.idle, |due| due < now.period.to) { out.late += rest; }
+        }
+        Ok(out)
+    }
+}
