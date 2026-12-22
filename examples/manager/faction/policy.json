@@ -1,0 +1,1443 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "1793577600000",
+  "toMs": "1794182400000",
+  "knownByMs": "1794182400000"
+ },
+ "pools": "place",
+ "materiality": "100000",
+ "turnMs": "604800000",
+ "reserve": "12000000",
+ "target": {
+  "title": "Second Foundry",
+  "price": "48000000"
+ },
+ "purposes": [
+  {
+   "id": "exchange",
+   "parent": null,
+   "title": "Exchange",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "guests",
+   "parent": null,
+   "title": "Guests",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "salvage",
+   "parent": null,
+   "title": "Salvage",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "freight",
+   "parent": null,
+   "title": "Freight",
+   "level": "standing",
+   "aim": "move",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "ice",
+   "parent": null,
+   "title": "Deep ice",
+   "level": "standing",
+   "aim": "make",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "vega",
+   "parent": null,
+   "title": "Vega",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "guard",
+   "parent": null,
+   "title": "Guard",
+   "level": "standing",
+   "aim": "defend",
+   "goals": [
+    {
+     "metric": "trips-escorted",
+     "amount": "200"
+    }
+   ],
+   "revisions": []
+  },
+  {
+   "id": "outer",
+   "parent": null,
+   "title": "Outer run",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  }
+ ],
+ "places": [
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "refinery"
+  },
+  {
+   "id": "quarry",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "kestrel",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "wrecks",
+   "parent": null,
+   "kind": "field"
+  },
+  {
+   "id": "ice-field",
+   "parent": null,
+   "kind": "field"
+  },
+  {
+   "id": "vega-dock",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "far-reach",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  }
+ ],
+ "parties": [
+  {
+   "id": "pilot-1",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-2",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-3",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-4",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-5",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-6",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-7",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-8",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-9",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-10",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-11",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-12",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-13",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-14",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-15",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-16",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-17",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-18",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-19",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-20",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-21",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-22",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-23",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-24",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-25",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-26",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-27",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-28",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-29",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-30",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-31",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-32",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-33",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-34",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-35",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-36",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-37",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-38",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-39",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-40",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-41",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-42",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-43",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-44",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-45",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-46",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-47",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-48",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-49",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-50",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-51",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-52",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-53",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-54",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-55",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-56",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-57",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-58",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-59",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-60",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-61",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-62",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-63",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-64",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-65",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-66",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-67",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-68",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-69",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-70",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-71",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-72",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-73",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-74",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-75",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-76",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-77",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-78",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-79",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-80",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-81",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-82",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-83",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-84",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-85",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-86",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-87",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-88",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-89",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-90",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-91",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-92",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-93",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-94",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-95",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-96",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-97",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-98",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-99",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-100",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-101",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-102",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-103",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-104",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-105",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-106",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-107",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-108",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-109",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-110",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-111",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-112",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-113",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-114",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-115",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-116",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-117",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-118",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-119",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-120",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-121",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-122",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-123",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-124",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-125",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-126",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-127",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-128",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-129",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-130",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-131",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-132",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-133",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-134",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-135",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-136",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-137",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-138",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-139",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-140",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-141",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-142",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-143",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-144",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-145",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-146",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-147",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-148",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-149",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-150",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-151",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-152",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-153",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-154",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-155",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-156",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-157",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-158",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-159",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-160",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-161",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-162",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-163",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-164",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-165",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-166",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-167",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-168",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-169",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-170",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-171",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-172",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-173",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-174",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-175",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-176",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-177",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-178",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-179",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-180",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-181",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-182",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-183",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-184",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-185",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-186",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-187",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-188",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-189",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-190",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-191",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-192",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-193",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-194",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-195",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-196",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-197",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-198",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-199",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-200",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-201",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-202",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-203",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-204",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-205",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-206",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-207",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-208",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-209",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-210",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-211",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-212",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-213",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-214",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-215",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-216",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-217",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-218",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-219",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-220",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-221",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-222",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-223",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-224",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-225",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-226",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-227",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-228",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-229",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-230",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-231",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-232",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-233",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-234",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-235",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-236",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-237",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-238",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-239",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-240",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-241",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-242",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-243",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-244",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-245",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-246",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-247",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-248",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-249",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-250",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-251",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-252",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-253",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-254",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-255",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-256",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-257",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-258",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-259",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-260",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-261",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-262",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-263",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-264",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-265",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-266",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-267",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-268",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-269",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-270",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-271",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-272",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-273",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-274",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-275",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-276",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-277",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-278",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-279",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-280",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-281",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-282",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-283",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-284",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-285",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-286",
+   "kind": "member"
+  },
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "travellers",
+   "kind": "independent"
+  },
+  {
+   "id": "yard",
+   "kind": "autonomous"
+  }
+ ],
+ "uses": [],
+ "quotes": [
+  {
+   "item": "water",
+   "place": "quarry",
+   "side": "ask",
+   "price": "840",
+   "depth": "5000",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "ore",
+   "place": "quarry",
+   "side": "ask",
+   "price": "200",
+   "depth": "40000",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "ore",
+   "place": "foundry",
+   "side": "sold",
+   "price": "250",
+   "depth": "40000",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "plate",
+   "place": "foundry",
+   "side": "sold",
+   "price": "800",
+   "depth": "20000",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "plate",
+   "place": "aurora",
+   "side": "bid",
+   "price": "910",
+   "depth": "7200",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "fare",
+   "place": "borealis",
+   "side": "bid",
+   "price": "925",
+   "depth": "4800",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "hauler",
+   "place": "aurora",
+   "side": "ask",
+   "price": "1245000",
+   "depth": "40",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "freighter",
+   "place": "aurora",
+   "side": "ask",
+   "price": "2490000",
+   "depth": "40",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "corvette",
+   "place": "aurora",
+   "side": "ask",
+   "price": "2490000",
+   "depth": "40",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "liner",
+   "place": "aurora",
+   "side": "ask",
+   "price": "1800000",
+   "depth": "40",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "cutter",
+   "place": "aurora",
+   "side": "ask",
+   "price": "900000",
+   "depth": "40",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "driller",
+   "place": "aurora",
+   "side": "ask",
+   "price": "1500000",
+   "depth": "40",
+   "atMs": "1794182400000"
+  }
+ ],
+ "ways": [
+  {
+   "id": "exchange-round",
+   "gives": {
+    "item": "plate",
+    "place": "aurora",
+    "units": "60"
+   },
+   "needs": [
+    {
+     "item": "ore",
+     "place": "quarry",
+     "units": "120"
+    }
+   ],
+   "fees": "13000",
+   "ship": "hauler",
+   "hoursMs": "118800000",
+   "most": null
+  },
+  {
+   "id": "fare-round",
+   "gives": {
+    "item": "fare",
+    "place": "borealis",
+    "units": "30"
+   },
+   "needs": [],
+   "fees": "18000",
+   "ship": "freighter",
+   "hoursMs": "147600000",
+   "most": null
+  }
+ ]
+}
