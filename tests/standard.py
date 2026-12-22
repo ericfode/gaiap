@@ -2731,6 +2731,27 @@ class Examples(Text):
             later = lambda n: sum(more for _, more in steps[n:])
             self.assertEqual(stands, max([cost + later(0), *(brings + later(n) for n, (brings, _) in enumerate(steps))]))
 
+    def test_607_does_the_watch_help(self):
+        def beside(hours, used, losses, start, end):
+            places = {place for _, place, _ in [*hours, *used] if place}
+            windows = [(2 * start - end, start), (start, end)]
+            within = lambda rows, first, last: sum(amount for day, place, amount in rows if first <= day < last and (not places or place in places))
+            return [[within(rows, *window) for window in windows] for rows in (hours, used, losses)]
+
+        losses = [(1, "quarry", 40), (5, "quarry", 24), (6, "aurora", 30), (9, "quarry", 9), (12, "aurora", 7)]
+        hours, used = [(8, "quarry", 5), (10, "quarry", 7)], [(8, "quarry", 20)]
+        rows = beside(hours, used, losses, 7, 14)
+        self.assertEqual(rows, [[0, 12], [0, 20], [40 + 24, 9]])
+        for name, row in zip(("Hours on watch", "Used, cr", "Lost to raiders at Quarry, cr"), rows):
+            self.row("607", name, *row)
+        self.assertEqual(beside([(8, None, 12)], [], losses, 7, 14)[2], [64 + 30, 9 + 7])
+        self.assertEqual(beside(hours, used, losses, 5, 8), [[0, 0], [0, 0], [0, 24]])
+        before, now = rows[2]
+        self.has("607", f"{before} − {now} = {before - now} cr less were lost, for {rows[1][1]} cr and {rows[0][1]} hours. Perhaps nobody came. The verdict stays costs, because the goal was 7 days of watch.",
+                 "What a purpose is said to have prevented is no result, because nobody can show it.",
+                 "Its places are those that its hours and entries name. If they name none, take the whole group.")
+        self.row("607", "Does our watch help?", "What was lost there before and with it, sentence 13")
+
     def test_607_a_share_of_the_rent(self):
         guests, water, rent, carries = 60, 45, 100, 25
         parts = dict(zip(("shop", "rest"), share(rent, [carries, rent - carries])))

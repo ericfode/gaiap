@@ -1648,6 +1648,19 @@ class Reports(Books):
                           [row["amount"] for row in self.flows["findings"] if row["kind"].startswith("dear")]])
         self.settles("E37", leaks, [[1, []], [0, []], [1, [str(cr(160))]], [0, []]])
 
+    def test_607_does_the_watch_help(self):
+        self.says(607, "| Hours on watch | 0 | 12 |", "| Used, cr | 0 | 20 |", "| Lost to raiders at Quarry, cr | 64 | 9 |")
+        watch = hours("h", 10 * DAY, purpose="quarry-watch", work=12)
+        rows = [begins(1000, goods("ore", 100, 100, place="quarry"), goods("ore", 50, 50, place="aurora"), goods("fuel", 20, 20, place="quarry")), use("r1", 2 * DAY, "ore", 40, "loss", place="quarry"),
+                use("r2", 5 * DAY, "ore", 24, "loss", place="quarry"), use("r3", 6 * DAY, "ore", 30, "loss"), use("f", 8 * DAY, "fuel", 20, "fuel", place="quarry", purpose="quarry-watch"),
+                use("r4", 9 * DAY, "ore", 9, "loss", place="quarry"), {**watch, "at": {**watch["at"], "place": "quarry"}}, result("quarry-watch", 10 * DAY, "days", 3)]
+        found = []
+        for first in (0, 7):
+            self.close(*rows, purposes=[purpose("quarry-watch", "standing", "defend", days=7)], period={"fromMs": str(first * DAY), "toMs": str((first + 7) * DAY), "knownByMs": str((first + 8) * DAY)})
+            quarry = next(row for cut in self.flows["cuts"] if cut["by"] == "place" for row in cut["rows"] if row["id"] == "quarry")
+            found.append([int(quarry["workMs"]) // HOUR, int(quarry["used"]) // 100, int(quarry["lost"]) // 100])
+        self.assertEqual([found, self.verdict("quarry-watch")], [[[0, 0, 40 + 24], [12, 20, 9]], "costs"])
+
     def test_607_a_share_of_the_rent(self):
         self.says(607, "Beside what it used stands its share of costs that one entry divides between it and others, such as rent ([305] (3), [1004] (3)). When the work stops, that share stays, unless the common cost falls with it.")
         works = [purpose("shop", "standing", "earn"), purpose("station", "standing", "support", days=1)]
