@@ -229,8 +229,8 @@
  },
  "305-unpriced-input": {
   "end": {
-   "asset:stock": "2700",
-   "equity:opening": "-2700",
+   "asset:stock": "2500",
+   "equity:opening": "-2500",
    "unpriced:lamp held:free": "6"
   }
  },

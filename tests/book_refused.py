@@ -37,6 +37,7 @@ EVENTS = [
     ("e2: hauler-1 is here already", ("buy", {"plant": [asset("hauler-1", item="hauler")], "by": [cash(5)]}, FOUNDRY)),
     ("e2: Say in item what hauler-9 is", ("buy", {"plant": [asset("hauler-9")], "by": [cash(5)]}, FOUNDRY)),
     ("e3: job-1 is no ship or machine", JOB, ("lose", {"cause": "raid", "plant": [asset("job-1")]})),
+    ("e3: crates-1 is no ship or machine", CRATES, ("lose", {"cause": "raid", "plant": [asset("crates-1")]})),
     ("e3: job-1 is no ship or machine", JOB, begin("trip-1", "run", **{"with": "job-1"})),
     ("e2: Say in to where hauler-1 goes, or in into what it cost", ("close", {}, {"lot": "hauler-1"})),
     ("e2: asset:stock stands at 1000, not at 1001 or more", ("impair", {"goods": ore(10, amount=10_01)}, FOUNDRY)),
