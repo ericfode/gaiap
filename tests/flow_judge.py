@@ -99,7 +99,7 @@ class Judge:
             same(row["id"], ([row[name] for name in ("parent", "title", "level", "aim")], {one["metric"]: one["goal"] for one in row["reached"] if one["goal"]}),
                 ([says[name] for name in ("parent", "title", "level", "aim")], {goal["metric"]: goal["amount"] for goal in says["goals"]}))
             same((row["id"], "told"), {one["metric"] for one in row["reached"] if one["achieved"] is not None}, {way[2] for way in self.out if way[0] == "reached" and way[1] == row["id"]})
-            same((row["id"], "verdict"), row["verdict"], self.verdict(row))
+            same((row["id"], "verdict"), (row["verdict"], row["because"]), self.verdict(row))
         return wrong
 
     def now_in_force(self, job):
@@ -117,16 +117,20 @@ class Judge:
         page, family = self.page, self.family(job["id"])
         rows = [row for row in page["jobs"] if row["id"] in family]
         amounts = lambda *names: sum(int(one["amount"]) for row in rows for name in names for one in row[name])
-        got, used = amounts("received"), amounts("costs", "lost")
-        given = sum(int(row["cost"]) for row in page["handed"]["rows"] if row["from"] in family and row["to"] not in family)
-        still = any(row["endedMs"] is None and row["job"] in family for row in page["lots"]["rows"]) or sum(int(row["stock"]) + int(row["work"]) for row in rows) > 0
+        got, used, held = amounts("received"), amounts("costs", "lost"), sum(int(row["equipment"]) for row in rows) > 0
+        gave = [int(row["cost"]) for row in page["handed"]["rows"] if row["from"] in family and row["to"] not in family]
+        runs = any(row["endedMs"] is None and row["job"] in family for row in page["lots"]["rows"])
+        still, busy = runs or sum(int(row["stock"]) + int(row["work"]) for row in rows) > 0, runs or gave or any(row["got"] or row["sold"] for row in rows) or any(row["job"] in family for row in page["hours"]["rows"])
         state = self.now_in_force(job["id"])
         ends = job["level"] in ("order", "project") and not (state and state["status"] == "closed")
         goals = [row["achieved"] and int(row["achieved"]) >= int(row["goal"]) for row in job["reached"] if row["goal"]] if job["aim"] != "earn" else []
         blank = any(int(one["unpriced"]) > 0 for row in rows for one in row["sold"])
-        return next(word for word, holds in (("unknown", not job["id"] or blank and got >= used), ("serves", goals and all(goals)), ("earns", got >= used and got > 0), ("unfinished", ends and (still or False in goals)),
-            ("costs", False in goals), ("feeds", given > 0 and given >= used), ("unknown", goals), ("costs", got > 0), ("unfinished", still), ("costs", used > 0),
-            ("serves", job["aim"] in ("build", "support") and sum(int(row["equipment"]) for row in rows) > 0), ("unknown", True)) if holds)
+        return next((word, because) for word, because, holds in (("unknown", "Nobody said what this was for", not job["id"]), ("unknown", "It sold goods, and nobody knows what they had cost", blank and got >= used),
+            ("serves", "It reached every goal", goals and all(goals)), ("earns", "It received no less than it used up", got >= used and got > 0), ("unfinished", "Its work or its goods are still open", ends and still),
+            ("unfinished", "It has not reached its goal yet", ends and False in goals), ("costs", "It did not reach its goal", False in goals), ("feeds", "Other jobs use what it brings", sum(gave) > 0 and sum(gave) >= used),
+            ("unknown", "Nobody recorded how far it came", goals), ("costs", "It used up more than it received", got > 0), ("unfinished", "What it has is not used or sold yet", still),
+            ("costs", "It used up credits and nothing came back", used > 0), ("serves", "What it built is there", held and job["aim"] in ("build", "support")), ("unknown", "It only holds equipment", held),
+            ("unknown", "It has hours or goods, and no goal says what they were for", busy), ("unknown", "Nothing happened", True)) if holds)
 
     def add(self, name, unit, amount, since, what=None, job=None, item=None, place=None, party=None, lots=(), loose=0):
         self.found.append(((name, unit, what, job, item, place, party, len(lots), tuple(sorted(lots)[:0 if len(lots) > 8 else 8])), amount, since, loose))
