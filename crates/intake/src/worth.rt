@@ -14,11 +14,12 @@ pub struct Market {
     pub bids: Levels,
     pub asks: Levels,
     pub sold: BTreeMap<(Sym, Sym), Deal>,
+    pub before: BTreeMap<(Sym, Sym), Deal>,
     pub bought: BTreeMap<(Sym, Sym), Deal>,
 }
 
 impl Market {
-    pub fn new() -> Market { Market { bids: BTreeMap::new(), asks: BTreeMap::new(), sold: BTreeMap::new(), bought: BTreeMap::new() } }
+    pub fn new() -> Market { Market { bids: BTreeMap::new(), asks: BTreeMap::new(), sold: BTreeMap::new(), before: BTreeMap::new(), bought: BTreeMap::new() } }
 
     pub fn deal(&mut self, station: Sym, unit: Sym, deal: Deal, sold: bool) {
         let all = if sold { &mut self.sold } else { &mut self.bought };
@@ -28,7 +29,7 @@ impl Market {
 
     pub fn brings(&self, station: Sym, unit: Sym, units: i128) -> Option<i128> {
         let mut steps: Vec<(i128, i128)> = self.bids.get(&(unit, station)).map(|all| all.iter().map(|one| (one.0, one.1)).collect()).unwrap_or_default();
-        if let Some(sold) = self.sold.get(&(unit, station)) { steps.push((sold.cautious(), sold.units)); }
+        if let Some(sold) = self.sold.get(&(unit, station)).or(self.before.get(&(unit, station))) { steps.push((sold.cautious(), sold.units)); }
         steps.sort_by_key(|step| -step.0);
         let ask = self.asks.get(&(unit, station)).and_then(|all| all.iter().map(|one| one.0).min());
         if steps.is_empty() { return ask.or_else(|| self.elsewhere(unit)).map(|each| each * units); }

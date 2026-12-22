@@ -117,7 +117,7 @@ impl Story<'_> {
         for (side, levels) in [("ask", &self.market.asks), ("bid", &self.market.bids)] {
             for ((unit, base), rows) in levels { for (price, depth, at) in rows { all.push((*base, *unit, side, *at, *price, *depth)); } }
         }
-        for ((unit, base), Deal { units, worth, at }) in &self.market.sold { all.push((*base, *unit, "sold", *at, worth / units, *units)); }
+        for ((unit, base), Deal { units, worth, at }) in &self.market.before { all.push((*base, *unit, "sold", *at, worth / units, *units)); }
         for ((unit, base), Deal { units, worth, at }) in &self.market.bought {
             if *unit == self.fuel && !self.market.asks.contains_key(&(*unit, *base)) { all.push((*base, *unit, "ask", *at, up(*worth, *units), 0)); }
         }

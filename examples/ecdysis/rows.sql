@@ -148,7 +148,7 @@ WHERE h.bucket_start_ms >= current_setting('gaiap.from_ms')::bigint - 86400000
 ORDER BY h.bucket_start_ms, h.order_revision_id COLLATE "C", h.pilot_id COLLATE "C";
 
 SELECT '{"table":"order_cycles","row":' || row_to_json(r)::text || '}' AS line
-FROM order_cycles c, LATERAL (SELECT c.cycle_id, c.order_id, c.pilot_id, c.is_washout, c.ended_at_ms) r
+FROM order_cycles c, LATERAL (SELECT c.cycle_id, c.order_id, c.pilot_id, c.ended_at_ms) r
 WHERE c.ended_at_ms >= current_setting('gaiap.from_ms')::bigint
   AND c.ended_at_ms < current_setting('gaiap.until_ms')::bigint
 ORDER BY c.ended_at_ms, c.cycle_id COLLATE "C";
@@ -167,9 +167,7 @@ FROM combat_conflicts c, LATERAL (SELECT
     c.system_id,
     c.last_event_at_ms,
     c.enemy_kills,
-    c.friendly_losses,
-    c.ships_captured,
-    c.ships_lost_to_capture
+    c.ships_captured
   ) r
 WHERE c.last_event_at_ms >= current_setting('gaiap.from_ms')::bigint
   AND c.last_event_at_ms < current_setting('gaiap.until_ms')::bigint
