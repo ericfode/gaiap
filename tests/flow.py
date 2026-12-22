@@ -255,6 +255,12 @@ class Rules(Case):
         self.assertEqual([(row["item"], row["units"], row["cost"], row["job"]) for row in page["stock"]["rows"]], [("plates", "5", "120", "smelt")])
         self.assertEqual([(row["how"], row["item"], row["units"]) for row in self.job(page, "smelt")["got"]], [("made", "plates", "5")])
 
+    def test_parts_that_pass_a_shelf_on_their_way_come_before_the_product(self):
+        page = self.flows(books((1, "purpose=smelt lot=job-1 place=foundry", *begun("job-1", "job"), f"cr 100 {CASH} > asset:wip"), (2, "purpose=mine place=foundry", "cr 200 equity:opening > asset:stock item=ore"),
+            (3, "purpose=smelt lot=job-1 place=foundry", "cr 200 asset:stock item=ore lot=- > asset:stock item=ore", "cr 200 asset:stock item=ore > asset:wip", "cr 90 asset:wip > asset:stock item=plates lot=-")), policy("mine", "smelt"))
+        self.assertEqual({(row["key"].split(",")[1], end["name"]): int(end["amount"]) for row in page["origins"]["rows"] for end in row["ends"]["rows"]},
+            {("paid", "stock"): 30, ("paid", "work-in-progress"): 70, ("opening", "stock"): 60, ("opening", "work-in-progress"): 140})
+
     def test_goods_that_make_more_of_themselves_are_used_before_the_new_ones_are_there(self):
         for tank, work in ("", ""), (" lot=tank-1", " lot=job-1"):
             page = self.flows(books((1, "purpose=mine place=foundry", *(line + tank for line in bought("fuel", 10, 100))),
@@ -348,6 +354,14 @@ class Rules(Case):
         made = books((1, "purpose=a", paid(100, "fee")), (2, "purpose=a", paid(7, "tax")))
         made.add("e1/r2", 1, "purpose=a", f"cr 100 expense:fee > {CASH}", corrects="e1")["admittedMs"] = None
         self.assertEqual([self.flows(made, policy("a"))[name] for name in ("undated", "entries")], [["e1"], "1"])
+
+    def test_what_explains_a_gap_without_a_time_moves_no_credits(self):
+        made = books((0, "", OPEN))
+        made.add("e2", None, "purpose=a", f"cr 50 {CASH} > equity:unidentified:missing", known=1)
+        made.add("e3", 2, "purpose=b", "cr 20 equity:unidentified:missing > expense:fee clears=e2:0")
+        page = self.flows(made, policy("a", "b"))
+        self.assertEqual((page["undated"], page["gaps"], self.lines(self.job(page, "b")["costs"])), (["e2"], {**NO_GAP, "olderExplained": "20"}, {"fees": 20}))
+        self.assertEqual(self.went(page), {("opening", "credits", None, None): 100000, ("credits", "kept", None, None): 100000})
 
     def test_a_period_begins_with_what_was_there(self):
         page = self.flows(books((1, "purpose=a place=aurora", OPEN, *bought("ore", 10, 100)), (2, "purpose=a place=aurora", *sold("ore", 4, 40, 90)), (12, "purpose=b place=aurora", *used("ore", 5, 50)),
