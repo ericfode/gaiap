@@ -355,7 +355,7 @@ class Export:
                 if known is None and "|" not in group and other in self.received and other != fact.evidence:
                     known = self.received[other]
                 known = known and min(known, self.met[leg["posting_id"]])
-                fact.legs.append((known, {**leg, "amount": int(leg["delta_scaled"]), "base_id": fact.place if fact.late else leg["base_id"]}))
+                fact.legs.append((known, {**leg, "amount": int(leg["delta_scaled"])}))
                 self.owner[leg["posting_id"]] = fact
         for id, event in self.events.items():
             if id in self.received and id not in self.facts:

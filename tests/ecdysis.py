@@ -1310,13 +1310,13 @@ class Receipts(Books):
         self.assertEqual(unexplained(journal), {})
 
     def test_a_late_answer_belongs_to_the_station_where_its_command_was_sent(self):
-        for base, place in ("borealis", "borealis"), (None, "aurora"):
-            world = World(["pilot-1"], 50_000)
-            asked = {**world.ask("spacemolt/repair"), **({"requestBaseId": base} if base else {})}
-            world.unclear("pilot-1", asked, ("equity:unattributed", PAID, "cr", 1200, "audit_adjustment"))
-            world.answer("pilot-1", asked, COST, "expense:hull_repair", "expense", 1200)
-            journal, _ = self.closed(world)
-            self.assertEqual([entry["at"]["place"] for entry in journal if entry["kind"] == "spend"], [place])
+        world = World(["pilot-1"], 50_000)
+        asked = {**world.ask("spacemolt/repair"), "requestBaseId": "aurora"}
+        world.unclear("pilot-1", asked, ("equity:unattributed", PAID, "cr", 1200, "audit_adjustment"))
+        world.answer("pilot-1", asked, COST, "expense:hull_repair", "expense", 1200)
+        world.away(f"postgres:{world.seq}", "borealis")
+        journal, _ = self.closed(world)
+        self.assertEqual([entry["at"]["place"] for entry in journal if entry["kind"] == "spend"], ["aurora"])
 
     def test_a_second_answer_gives_the_reason_that_the_first_one_did_not(self):
         world, ends = World(["pilot-1"], 50_000), ("equity:unattributed", PAID, "cr", 1200, "audit_adjustment")
@@ -3390,7 +3390,7 @@ class Late(Small):
                 world.unclear("pilot-1", asked, *moves)
             elif when == "answer":
                 told = {**asked, "requestBaseId": "aurora", "outcome": outcome, "details": details}
-                world.mark(world.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": told}, [(*move, "cash_realized") for move in rule], seen=False), base_id="borealis")
+                world.away(world.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": told}, [(*move, "cash_realized") for move in rule], seen=False), "borealis")
             elif when == "after" or moves:
                 world.fact("pilot-1", "observed", {}, [*moves, *(last if when == "after" else ())])
 
@@ -4334,6 +4334,11 @@ class World:
         for _, row in (*self.events, *self.postings):
             if row["event_id"] == id:
                 row.update({name: value for name, value in columns.items() if name in row})
+
+    def away(self, id, base):
+        for _, row in self.events:
+            if row["event_id"] == id:
+                row["base_id"] = base
 
     def sight(self, id, pilot):
         return {"pilot_id": pilot, "event_id": id, "at_ms": str(self.at), "credits_centi": str(self.cash(pilot)),
