@@ -121,7 +121,7 @@ What moves: from → to. Money above, goods below.
 
 | You write | It means |
 |---|---|
-| no `amount` | The rest. If several lines leave it out, they share it, by `units` or by `weight` |
+| no `amount` | The rest. If several lines leave it out, they share it, by `units` or by the `weight` of each |
 | `"amount":null` | Nobody knows. The goods are unpriced until they are gone. Only in `open` and `gain` |
 | `"units":null` or `"amount":null` in a `count` | It could not be read. That is not zero |
 | `"weight":"3"` | Three parts of what is shared |

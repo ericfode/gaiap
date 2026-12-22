@@ -117,10 +117,11 @@
   "given": {"$ref": "#/$defs/dims", "properties": {"units": {"$ref": "#/$defs/positive"}}, "unevaluatedProperties": false},
   "asset": {"$ref": "#/$defs/dims", "unevaluatedProperties": false},
   "part": {"$ref": "#/$defs/dims", "properties": {"weight": {"$ref": "#/$defs/natural"}}, "unevaluatedProperties": false},
+  "oldAsset": {"$ref": "#/$defs/dims", "properties": {"amount": {"anyOf": [{"$ref": "#/$defs/natural"}, {"type": "null"}]}}, "unevaluatedProperties": false},
   "priced": {
    "$ref": "#/$defs/dims",
    "not": {"required": ["amount", "weight"]},
-   "properties": {"amount": {"anyOf": [{"$ref": "#/$defs/natural"}, {"type": "null"}]}, "weight": {"$ref": "#/$defs/natural"}},
+   "properties": {"amount": {"$ref": "#/$defs/natural"}, "weight": {"$ref": "#/$defs/natural"}},
    "unevaluatedProperties": false
   },
   "lowerAsset": {"$ref": "#/$defs/dims", "required": ["amount"], "properties": {"amount": {"$ref": "#/$defs/natural"}}, "unevaluatedProperties": false},
@@ -195,7 +196,7 @@
    "properties": {
     "balances": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}},
     "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/old"}},
-    "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/priced"}},
+    "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/oldAsset"}},
     "into": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/cost"}}
    },
    "unevaluatedProperties": false
@@ -220,7 +221,7 @@
    "properties": {
     "how": {"enum": ["mined", "salvaged", "looted", "given", "contributed"]},
     "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/old"}},
-    "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/priced"}},
+    "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/oldAsset"}},
     "to": {"$ref": "#/$defs/hold"}
    },
    "unevaluatedProperties": false

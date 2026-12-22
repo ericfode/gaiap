@@ -14,8 +14,10 @@ pub fn gap(b: &mut Books, e: &Event) -> R<()> {
     let found = b.text(e.deed.word) == "found";
     for g in &e.deed.things {
         let (id, units) = (b.fill(g.own).lot, g.units.unwrap_or(0));
+        let gone = g.asset && b.lot(id).is_some_and(|lot| lot.missing);
+        if gone && found { b.live(id)?; }
+        if gone { continue; }
         if g.asset && !found { absent(b, id)?; continue; }
-        if g.asset && b.lot(id).is_some_and(|lot| lot.missing) { b.live(id)?; continue; }
         let pool = if g.asset { install(b, g, None)? } else { b.pool(b.held(g.own, None), g.item)? };
         if found { b.find(&pool, units)?; continue; }
         require(b.has(pool.units) >= units, "").map_err(|_| format!("Only {} {} are there to miss", b.has(pool.units), b.text(g.item)))?;
@@ -67,7 +69,6 @@ pub fn count(b: &mut Books, e: &Event) -> R<()> {
         let unit = b.units(g.item).0;
         if b.lot(hold.lot).is_some_and(|lot| lot.shell == PLANT && lot.at.item == g.item) {
             look(b, g, hold)?;
-            mark(b, Dims { place: hold.place, item: g.item, lot: hold.lot, ..NOWHERE }, unit, g.units)?;
         } else if b.guest(hold) {
             let has = b.of(hold.lot, "held:custody").into_iter().filter(|cell| b.j.cells[*cell as usize].unit == unit).map(|cell| b.has(cell)).sum();
             let units = g.units.unwrap_or(has);
@@ -76,11 +77,13 @@ pub fn count(b: &mut Books, e: &Event) -> R<()> {
             let pool = b.pool(hold, g.item)?;
             if let Some(units) = g.units {
                 if hold.lot.is_none() { answered(b, hold.place, Some(g), units)?; }
-                let has = b.has(pool.units);
-                if units > has { b.find(&pool, units - has)?; } else { b.vanish(&pool, has - units)?; }
+                let (more, less) = tally::gap(b.has(pool.units), units);
+                b.find(&pool, more)?;
+                b.vanish(&pool, less)?;
             }
-            mark(b, pool.at, unit, g.units)?;
         }
+        let place = b.lot(hold.lot).filter(|lot| lot.shell != UNRESOLVED).map_or(hold.place, |lot| lot.at.place);
+        mark(b, Dims { place, item: g.item, lot: hold.lot, ..NOWHERE }, unit, g.units)?;
     }
     for line in &e.deed.cash {
         let hold = b.held(line.own, None);
@@ -88,7 +91,9 @@ pub fn count(b: &mut Books, e: &Event) -> R<()> {
         let cell = till(b, line.own, None)?;
         if let Some(seen) = line.amount {
             if hold.lot.is_none() { answered(b, hold.place, None, seen)?; }
-            b.gap(cell, seen.abs_diff(b.has(cell)), seen > b.has(cell))?;
+            let (more, less) = tally::gap(b.has(cell), seen);
+            b.gap(cell, more, true)?;
+            b.gap(cell, less, false)?;
         }
         mark(b, b.dims(cell), b.cr, line.amount)?;
     }
@@ -101,6 +106,7 @@ fn look(b: &mut Books, g: &Thing, hold: Hold) -> R<()> {
     require(g.units.is_none_or(|units| units <= 1), "").map_err(|_| format!("{} is one asset, here or missing", b.text(hold.lot)))?;
     match g.units {
         Some(0) => if b.lot(hold.lot).is_some_and(|lot| lot.open) { absent(b, hold.lot) } else { Ok(()) },
+        Some(_) if hold.place.is_none() => b.live(hold.lot).map(|_| ()),
         Some(_) => berth(b, hold.lot, hold.place),
         None => Ok(()),
     }

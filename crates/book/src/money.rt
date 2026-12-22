@@ -31,13 +31,15 @@ pub fn share(takers: &[Taker], total: Option<u64>) -> R<Vec<u64>> {
     Ok(takers.iter().zip(parts).map(|(taker, part)| taker.0.unwrap_or(part)).collect())
 }
 
-pub fn goods(things: &[Thing], mixed: bool) -> Vec<Taker> {
+pub fn takers(things: &[Thing], lines: &[Line], mixed: bool) -> Vec<Taker> {
     let open: Vec<&Thing> = things.iter().filter(|thing| thing.amount.is_none()).collect();
-    let alike = mixed || open.windows(2).all(|pair| pair[0].item == pair[1].item);
-    things.iter().map(|thing| (thing.amount, thing.weight.or(if alike && !thing.asset { thing.units } else { None }))).collect()
+    let told = open.iter().any(|thing| thing.weight.is_some()) || lines.iter().any(|line| line.weight.is_some());
+    let alike = !told && (mixed || open.windows(2).all(|pair| pair[0].item == pair[1].item));
+    let units = |thing: &Thing| if alike && !thing.asset { thing.units } else { None };
+    things.iter().map(|thing| (thing.amount, thing.weight.or(units(thing)))).chain(shares(lines)).collect()
 }
 
-pub fn lines(lines: &[Line]) -> Vec<Taker> { lines.iter().map(|line| (line.amount, line.weight)).collect() }
+pub fn shares(lines: &[Line]) -> Vec<Taker> { lines.iter().map(|line| (line.amount, line.weight)).collect() }
 
 pub fn total(lines: &[Line]) -> Option<u64> {
     let mut sum = 0;
@@ -49,7 +51,7 @@ pub fn sum(ends: &[End]) -> u64 { ends.iter().map(|end| end.amount).sum() }
 
 pub fn ends(b: &mut Books, given: &[Line], total: Option<u64>) -> R<Vec<End>> {
     let mut out = Vec::new();
-    for (line, amount) in given.iter().zip(share(&lines(given), total)?) {
+    for (line, amount) in given.iter().zip(share(&shares(given), total)?) {
         let cell = purse(b, line)?;
         let agreed = b.basis == Basis::Observed && CLAIMS.contains(&b.code(cell));
         out.push(End { cell, amount, basis: if line.weight.is_some() { Basis::Allocated } else if agreed { Basis::Agreed } else { b.basis } });
@@ -110,7 +112,7 @@ pub fn spend(b: &mut Books, e: &Event) -> R<()> {
     require(back < all, "More comes back than was paid")?;
     let from = ends(b, &d.by, Some(all))?;
     let mut to = Vec::new();
-    for (line, amount) in into.iter().zip(share(&lines(&into), Some(all - back))?) {
+    for (line, amount) in into.iter().zip(share(&shares(&into), Some(all - back))?) {
         let basis = if into.len() > 1 && line.amount.is_none() { Basis::Allocated } else { b.basis };
         to.push(End { cell: aim(b, line, NONE)?.0, amount, basis });
     }
