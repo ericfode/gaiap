@@ -7,7 +7,7 @@ use crate::event::Event;
 use crate::money::{Sink, aim, aims, amounts, deal, feed, shares, sinks};
 use crate::plant::{blank, install, last, level, scrap, stow, vacate};
 use crate::shape::{Goods, Hold, Line, Price, Sort};
-use crate::trade::{carry, held, pay, place, source, till};
+use crate::trade::{bring, carry, freight, pay, place, source, till};
 use crate::words::{CUSTODY, PARCEL, PLANT, RUN, SHELLS, YIELDS, shell};
 
 pub fn begin(b: &mut Books, e: &Event) -> R<()> {
@@ -105,7 +105,7 @@ fn apply(b: &mut Books, pool: &Pool, load: Load, into: &[Line], g: &Goods) -> R<
         left -= units[i];
         unknown -= blank;
         let (cost, out, at) = aim(b, line, g.item)?;
-        let part = Load { units: units[i], blank, cost: nets[i] + written[i], written: written[i] };
+        let part = Load { units: units[i], blank, cost: nets[i] + written[i], written: written[i], moved: 0 };
         b.spend(pool, part, cost, out, if out == "held:job" { at } else { pool.near(at) })?;
     }
     Ok(())
@@ -138,24 +138,35 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
     let pots = pots(b, id);
     let asks = asks(e)?;
     let parts = shares(&asks, Some(pots.iter().map(|pot| b.has(*pot)).sum()))?;
-    let mut into = Vec::new();
-    for g in &d.goods { into.push(Sink::Cell(place(b, g, d.to)?.cost)); }
+    let (mut ways, mut stores) = (Vec::new(), Vec::new());
+    for g in &d.goods {
+        ways.push(came(b, g.how.or(d.word), shell.made)?);
+        stores.push(place(b, g, d.to)?);
+    }
+    let start = b.steps.len();
+    let (mut into, mut dealt) = (Vec::new(), Vec::new());
+    for (i, g) in d.goods.iter().enumerate() {
+        if ways[i] != "landed" { into.push(Sink::Cell(stores[i].cost)); dealt.push(parts[i]); continue; }
+        let aboard = b.pool(inside, g.item, g.unit, g.blank)?;
+        let over = bring(b, g, &aboard, &stores[i], parts[i])?;
+        if over > 0 { into.push(Sink::Cell(freight(b, g, &stores[i])?)); dealt.push(over); }
+        into.push(Sink::Fare(stores[i].cost));
+        dealt.push(parts[i] - over);
+    }
+    let brought = b.steps.len() - start;
+    dealt.extend(&parts[d.goods.len()..]);
     let origin = came(b, d.word, "made")?;
     require(d.plant.is_empty() || origin != "landed", "A plant asset cannot be landed. Use move")?;
     for p in &d.plant { into.push(Sink::Cell(install(b, p, &format!("in:{origin}"))?.0)); }
     into.extend(sinks(b, &d.into)?);
-    deal(b, &pots, &into, &parts)?;
+    deal(b, &pots, &into, &dealt)?;
     turn(b, id, &eaten, &asks, d.last)?;
+    b.steps[start..].rotate_left(brought);
     for (i, g) in d.goods.iter().enumerate() {
-        let how = came(b, g.how.or(d.word), shell.made)?;
-        if how == "landed" {
-            carry(b, g, Some(inside), Some(held(b, g, d.to)))?;
-            continue;
-        }
-        let to = place(b, g, d.to)?;
+        if ways[i] == "landed" { continue; }
         let units = g.units.unwrap_or(0);
         let blank = if g.price == Price::Unknown { units } else if asks[i].1 == Some(0) { 0 } else if !fed { units } else { worst(units, doubt) };
-        b.land(&to, &format!("in:{how}"), Dims { lot: id, ..b.fill(g.own) }, units, blank)?;
+        b.land(&stores[i], &format!("in:{}", ways[i]), Dims { lot: id, ..b.fill(g.own) }, units, blank)?;
     }
     for p in &d.plant {
         if !fed || doubt.0 > 0 { blank(b, p, &format!("in:{origin}"))?; }

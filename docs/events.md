@@ -547,6 +547,7 @@ For what has no kind of its own, such as a list of holders. It cannot turn money
 | The same on the other side | *money* | `equity:unidentified` |
 | Goods leave a pool that was written down | `asset:stock`, `asset:writedown` | `asset:writedown` |
 | A worn asset leaves | `asset:plant` | `asset:wear` |
+| Goods come back to a place they left, dearer by the trips | `asset:stock`, `asset:wip` | `expense:freight` |
 | A claim or debt gets a due date, an asset a life, a promise its amount, an uncertain result its mark | `memo:contra` | `memo:due`, `memo:life`, `memo:open` |
 | It is settled, used up or over | `memo:due`, `memo:life`, `memo:open`, `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed` | `memo:contra` |
 
@@ -570,6 +571,7 @@ flowchart TD
 | A pool is one item at one place. With `"pools":"entity"` it is one item everywhere | [303](../examples/book/cases/303-unpriced-pool.ndjson) |
 | One product takes the whole cost of its lot. Several share it by their weights | [305](../examples/book/cases/305-by-product.ndjson) |
 | Weights are prices of independent parties, else units | [304](../examples/book/cases/304-mining.ndjson) |
+| Goods that come back to a place cost no more than when they left it. What the trips added is freight. The policy says in `limits.idleMs` how long this holds, else a week | [308](../examples/book/cases/308-coming-back.ndjson) |
 
 ## One moment
 

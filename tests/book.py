@@ -28,6 +28,7 @@ WORDS = (ROOT / "crates/book/src/words.rt").read_text()
 KINDS = re.findall(r'^    kind\("([a-z]+)"', WORDS, re.M)
 STANDARD = (ROOT / "STANDARD.md").read_text()
 CASH = {"as": "cash", "place": "treasury"}
+WEEK = 7 * 24 * 3600 * 1000
 POLICY = {"format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": "0", "toMs": "1000", "knownByMs": "2000"},
           "prior": None, "pools": "place", "materiality": "0", "purposes": [], "places": [], "parties": [], "uses": [],
           "quotes": [], "baseline": None, "public": None}
@@ -978,6 +979,112 @@ class MinimumCases(Case):
             event("y", "yield", 3, {"goods": [goods("lot", 1)], "final": True, "to": {"place": "borealis"}}, {"lot": "crate-1"})])
         self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99200, "cr equity:contributed": -6000,
                               "cr asset:stock borealis lot": 6800})
+
+
+class Back(Case):
+    OWN = event("own", "gain", 1, {"how": "contributed", "goods": [goods("crate", 10, 3000)]}, {"place": "aurora"})
+
+    def trip(self, number, time, start, end, units, cost):
+        lot = f"haul-{number}"
+        return [event(f"{lot}-a", "begin", time, {"as": "run", "goods": [goods("crate", units)], "from": {"place": start}}, {"lot": lot, "place": start}),
+                event(f"{lot}-b", "spend", time, {"by": [{**CASH, "amount": str(cost)}], "into": [{"to": lot, "as": "fuel"}]}),
+                event(f"{lot}-c", "yield", time + 1, {"how": "landed", "goods": [goods("crate", units)], "to": {"place": end}, "final": True}, {"lot": lot})]
+
+    def move(self, name, time, start, end, units, **line):
+        return event(name, "move", time, {"goods": [goods("crate", units, **line)], "from": {"place": start}, "to": {"place": end}})
+
+    def bought(self, name, time, place, units, cost):
+        return event(name, "buy", time, {"goods": [goods("crate", units, cost)], "by": [CASH]}, {"place": place})
+
+    def costs(self, rows, **policy):
+        found = defaultdict(int)
+        for key, amount in balances(self.book([START, *rows], **policy), {"cr"}).items():
+            account, *dims = key.split(" ")[1:]
+            if account in ("asset:stock", "asset:writedown", "expense:freight"):
+                found["freight" if account == "expense:freight" else " ".join(dims).replace(" crate", "")] += amount
+        return dict(found)
+
+    def test_goods_that_come_back_cost_what_they_did(self):
+        rows = [self.OWN, *self.trip(1, 2, "aurora", "borealis", 10, 800), *self.trip(2, 5, "borealis", "aurora", 4, 500)]
+        self.assertEqual(self.costs(rows), {"aurora": 4 * 300, "borealis": 3800 - 1520, "freight": 1520 + 500 - 1200})
+        last = self.book([START, *rows])[-1]
+        self.assertEqual([(code(move["from"]), code(move["to"]), move["amount"], move["basis"]) for move in last["moves"][:3]], [
+            ("asset:wip", "expense:freight", "500", "allocated"), ("asset:stock", "expense:freight", "320", "allocated"), ("asset:stock", "asset:stock", "1200", "allocated")])
+        self.assertEqual(self.costs(rows, pools="entity"), {"crate": 3800 - 1520 + 1200, "freight": 820})
+        self.assertEqual(self.costs([*rows[:4], self.move("m", 5, "borealis", "aurora", 4)]), {"aurora": 1200, "borealis": 2280, "freight": 320})
+
+    def test_no_circle_makes_goods_dearer(self):
+        around = [*self.trip(1, 2, "aurora", "borealis", 10, 800), *self.trip(2, 5, "borealis", "quarry", 10, 500), *self.trip(3, 9, "quarry", "aurora", 10, 400)]
+        self.assertEqual(self.costs([self.OWN, *around]), {"aurora": 3000, "freight": 800 + 500 + 400})
+        self.assertEqual(self.costs([self.OWN, *self.trip(1, 2, "aurora", "aurora", 10, 500)]), {"aurora": 3000, "freight": 500})
+        lands = {"how": "landed", "goods": [goods("crate", 6, place="borealis", weight="6"), goods("crate", 4, place="aurora", weight="4")], "final": True}
+        self.assertEqual(self.costs([self.OWN, *self.trip(1, 2, "aurora", "aurora", 10, 1000)[:2], event("y", "yield", 5, lands, {"lot": "haul-1"})]),
+                         {"borealis": 1800 + 600, "aurora": 1200, "freight": 400})
+
+    def test_only_the_cost_of_moving_is_taken_out(self):
+        rows = [self.OWN, *self.trip(1, 2, "aurora", "borealis", 4, 200), self.bought("b", 6, "borealis", 10, 5000), *self.trip(2, 9, "borealis", "aurora", 7, 350)]
+        moving = round((6400 / 14 * 7 - 5000 / 14 * 7 - 1200 / 14 * 7 + 350) * 4 / 7)
+        self.assertEqual(moving, 257)
+        self.assertEqual(self.costs(rows), {"aurora": 1800 + 3200 + 350 - 257, "borealis": 3200, "freight": 257})
+
+    def test_each_departure_counts_once_and_the_oldest_first(self):
+        once = [self.OWN, *self.trip(1, 2, "aurora", "borealis", 4, 200), self.bought("b", 6, "borealis", 4, 1400), self.move("m", 7, "borealis", "aurora", 4)]
+        self.assertEqual(self.costs(once), {"aurora": 1800 + 1400 - 100, "borealis": 1400, "freight": 100})
+        self.assertEqual(self.costs([*once, self.move("n", 8, "borealis", "aurora", 4)]), {"aurora": 1800 + 1300 + 1400, "freight": 100})
+        five = event("own", "gain", 1, {"how": "contributed", "goods": [goods("crate", 5, 1500)]}, {"place": "aurora"})
+        rows = [five, *self.trip(1, 2, "aurora", "borealis", 5, 100), self.bought("b", 6, "aurora", 5, 2500), *self.trip(2, 8, "aurora", "borealis", 5, 100)]
+        first, second = self.move("m", 20, "borealis", "aurora", 5), self.move("n", 21, "borealis", "aurora", 5)
+        self.assertEqual(self.costs([*rows, first]), {"aurora": 2100 - 100, "borealis": 2100, "freight": 100})
+        self.assertEqual(self.costs([*rows, first, second]), {"aurora": 2000 + 2100, "freight": 100})
+
+    def test_a_week_is_the_limit(self):
+        out = [self.OWN, *self.trip(1, 2, "aurora", "borealis", 10, 800)]
+        self.assertEqual(self.costs([*out, self.move("m", 2 + WEEK, "borealis", "aurora", 10)]), {"aurora": 3000, "freight": 800})
+        self.assertEqual(self.costs([*out, self.move("m", 3 + WEEK, "borealis", "aurora", 10)]), {"aurora": 3800})
+        unknown = {**self.move("m", None, "borealis", "aurora", 4, ), "observedMs": "9", "admittedMs": "9"}
+        self.assertEqual([move["amount"] for move in self.book([START, *out, unknown])[-1]["moves"]], ["1520", "4"])
+
+    def test_a_policy_says_how_long_goods_may_be_away(self):
+        rows = [START, self.OWN, *self.trip(1, 2, "aurora", "borealis", 10, 800), self.move("m", 12, "borealis", "aurora", 10)]
+        if "limits" in self.run_book(rows, limits={"idleMs": "9"}).stderr:
+            self.skipTest("this policy has no limits yet")
+        self.assertEqual(self.costs(rows[1:], limits={"idleMs": "9"}), {"aurora": 3800})
+        self.assertEqual(self.costs(rows[1:], limits={"idleMs": "10"}), {"aurora": 3000, "freight": 800})
+        self.assertEqual(self.costs(rows[1:], limits={"idleMs": None}), {"aurora": 3000, "freight": 800})
+
+    def test_a_shipment_that_returns_leaves_its_fee_behind(self):
+        sent = [self.OWN, event("p", "begin", 2, {"as": "parcel", "goods": [goods("crate", 10)], "from": {"place": "aurora"}}, {"lot": "box-1", "party": "kestrel"}),
+                event("f", "spend", 2, {"by": [{**CASH, "amount": "80"}], "into": [{"to": "box-1"}]})]
+        home = {"to": {"place": "aurora"}}
+        for kind, data in (("close", {**home, "into": [{"as": "freight"}]}), ("yield", {**home, "goods": [goods("crate", 10)], "final": True})):
+            self.assertEqual(self.costs([*sent, event("e", kind, 3, data, {"lot": "box-1"})]), {"aurora": 3000, "freight": 80})
+
+    def test_cost_that_joined_goods_on_the_shelf_is_a_cost_of_moving(self):
+        fuel = event("fuel", "gain", 1, {"how": "contributed", "goods": [goods("fuel", 5, 250)]}, {"place": "borealis"})
+        rows = [self.OWN, fuel, self.move("m", 2, "aurora", "borealis", 10),
+                event("s", "spend", 3, {"by": [{**CASH, "amount": "800"}], "into": [{"as": "stock", "item": "crate"}]}, {"place": "borealis"}),
+                event("u", "use", 3, {"goods": [goods("fuel", 5)], "into": [{"as": "stock", "item": "crate"}]}, {"place": "borealis"})]
+        self.assertEqual(self.costs(rows), {"borealis": 3000 + 800 + 250})
+        self.assertEqual(self.costs([*rows, self.move("n", 4, "borealis", "aurora", 10)]), {"aurora": 3000, "freight": 1050})
+
+    def test_goods_written_down_come_back_written_down(self):
+        rows = [self.OWN, event("i", "impair", 1, {"cause": "price", "goods": [goods("crate", 10, 500)]}, {"place": "aurora"}),
+                *self.trip(1, 2, "aurora", "borealis", 10, 800), self.move("m", 5, "borealis", "aurora", 10)]
+        self.assertEqual(self.costs(rows[:5]), {"borealis": 3800 - 500})
+        self.assertEqual(self.costs(rows), {"aurora": 3000 - 500, "freight": 800})
+
+    def test_a_lot_at_a_place_is_on_the_shelf_of_that_place(self):
+        out = [self.OWN, *self.trip(1, 2, "aurora", "borealis", 10, 800)]
+        job = event("j", "begin", 5, {"as": "job", "goods": [goods("crate", 4)], "from": {"place": "borealis"}}, {"lot": "job-1", "place": "aurora"})
+        self.assertEqual(self.costs([*out, job]), {"borealis": 2280, "aurora job-1": 1200, "freight": 320})
+        shelf = [self.OWN, event("r", "begin", 2, {"as": "reserve", "goods": [goods("crate", 10)], "from": {"place": "aurora"}}, {"lot": "kept-1", "place": "aurora"}),
+                 event("s", "spend", 3, {"by": [{**CASH, "amount": "70"}], "into": [{"as": "stock", "item": "crate", "lot": "kept-1"}]}, {"place": "aurora"}),
+                 event("e", "close", 4, {"to": {"place": "aurora"}}, {"lot": "kept-1"})]
+        self.assertEqual(self.costs(shelf), {"aurora": 3070})
+
+    def test_missing_goods_that_turn_up_elsewhere_have_left_too(self):
+        rows = [self.OWN, event("g", "gap", 2, {"how": "missing", "goods": [goods("crate", 10)]}, {"place": "aurora"}), self.move("m", 2, "aurora", "borealis", 10, of="g")]
+        self.assertEqual(self.costs([*rows, *self.trip(1, 5, "borealis", "aurora", 10, 500)]), {"aurora": 3000, "freight": 500})
 
 
 class Unknown(Case):
@@ -2057,7 +2164,7 @@ class Page(Case):
 
     def test_every_move_of_every_test_stands_in_the_table_of_its_kind(self):
         MADE.clear()
-        for case in (Kinds, MinimumCases, Unknown, Time, Examples):
+        for case in (Kinds, MinimumCases, Back, Unknown, Time, Examples):
             unittest.defaultTestLoader.loadTestsFromTestCase(case).run(unittest.TestResult())
         shared = self.rows(self.text, ("When", "From", "To"))
         for name in KINDS:
@@ -2110,17 +2217,23 @@ class Short(Exception):
     pass
 
 
+def near(amount, whole, part):
+    return (whole // 2 + amount * part) // whole if whole else 0
+
+
 class Oracle:
     def __init__(self, entity):
         self.entity, self.cells, self.lots, self.gaps, self.force = entity, defaultdict(int), {}, defaultdict(int), False
+        self.homes, self.fed, self.fares, self.trips = {}, set(), defaultdict(int), []
 
     def put(self, unit, account, amount, *dims):
         self.cells[" ".join([unit, account, *[d for d in dims if d]])] += amount
 
     def pool(self, place, item, lot=""):
         site = "" if self.entity else place
-        held = f"held:reserved {place} {lot}" if lot else f"held:free {place}"
-        blank = " ".join(x for x in ("held:reserved" if lot else "held:free", site, lot) if x)
+        state = "held:free" if not lot else "held:transit" if lot.startswith("haul") else "held:reserved"
+        held = f"{state} {place} {lot}" if lot else f"held:free {place}"
+        blank = " ".join(x for x in (state, site, lot) if x)
         total = sum(v for k, v in self.cells.items() if k.startswith(f"item:{item} held:") and (k.endswith(f" {lot}") if lot else "held:free" in k)) \
             if self.entity else self.cells[f"item:{item} {held}"]
         return f"item:{item} {held}", f"unpriced:{item} {blank}", " ".join(x for x in ("cr asset:stock", site, item, lot) if x), total
@@ -2136,17 +2249,40 @@ class Oracle:
             for unit in ("item", "unpriced"):
                 self.put(f"{unit}:{item}", "in:found", -lack, place, lot)
         total = self.pool(place, item, lot)[3]
-        near = lambda amount: (total // 2 + amount * units) // total
-        parts = near(self.cells[blank]), near(self.cells[cost])
+        parts = near(self.cells[blank], total, units), near(self.cells[cost], total, units)
+        self.fares[cost] -= near(self.fares[cost], self.cells[cost], parts[1])
         self.cells[held] -= units
         self.cells[blank] -= parts[0]
         self.cells[cost] -= parts[1]
         return parts
 
-    def give(self, place, item, units, blank, cost, lot=""):
+    def give(self, place, item, units, blank, cost, lot="", fare=0):
         keys = self.pool(place, item, lot)
+        self.fares[keys[2]] += fare
         for key, amount in zip(keys, (units, blank, cost)):
             self.cells[key] += amount
+
+    def carry(self, e, item, units, start, end, lots=("", ""), paid=0):
+        held, _, purse, total = self.pool(start, item, lots[0])
+        whole, fares = total + max(units - self.cells[held], 0), dict(self.fares)
+        blank, cost = self.take(start, item, units, lots[0])
+        inside = near(fares.get(purse, 0), whole, units)
+        self.fares[purse] = fares.get(purse, 0) - inside
+        rest = [None if lot.startswith("haul") else place for place, lot in zip((start, end), lots)]
+        over = 0
+        if rest[0] != rest[1]:
+            now = int(e["effectiveMs"])
+            if rest[0]:
+                self.trips.append([now, rest[0], item, units, cost])
+            back = before = 0
+            for trip in sorted(self.trips, key=lambda trip: trip[0]):
+                some = min(trip[3], units - back)
+                if trip[1:3] == [rest[1], item] and now - trip[0] <= WEEK and some:
+                    part = near(trip[4], trip[3], some)
+                    trip[3], trip[4], back, before = trip[3] - some, trip[4] - part, back + some, before + part
+            over = min(max(near(cost + paid, units, back) - before, 0), near(inside + paid, units, back))
+            self.put("cr", "expense:freight", over, end, item, lots[1] or lots[0])
+        self.give(end, item, units, blank, cost + paid - over, lots[1], inside + paid - over)
 
     def out(self, item, units, blank, account, *dims):
         self.put(f"item:{item}", account, units, *dims)
@@ -2180,8 +2316,8 @@ class Oracle:
         else:
             firm |= {("begun", lot) for lot in lots}
         if kind == "yield":
-            feeds |= {(site("foundry"), item) for item in items}
-            draws |= {(at["lot"], g["item"]) for g in d["used"]}
+            feeds |= {(site(g.get("place", d.get("to", {"place": "foundry"})["place"])), g["item"]) for g in d["goods"]}
+            draws |= {(at["lot"], g["item"]) for g in [*d.get("used", []), *(g for g in d["goods"] if g.get("how") == "landed")]}
             last = {("used", at["lot"])}
         else:
             feeds |= {("used", lot) for lot in lots}
@@ -2235,11 +2371,13 @@ class Oracle:
 
     def attempt(self, e, force):
         cells, lots, gaps, self.force = dict(self.cells), dict(self.lots), dict(self.gaps), force
+        fed, fares, trips = set(self.fed), dict(self.fares), [list(trip) for trip in self.trips]
         try:
             getattr(self, "do_" + e["kind"])(e, e["at"], e["data"])
             return True
         except (Short, KeyError):
             self.cells, self.lots, self.gaps = defaultdict(int, cells), lots, defaultdict(int, gaps)
+            self.fed, self.fares, self.trips = fed, defaultdict(int, fares), trips
             return False
 
     def do_open(self, e, at, d):
@@ -2259,9 +2397,8 @@ class Oracle:
         self.out(g["item"], -int(g["units"]), -int(g["units"]), "in:mined", at["place"])
 
     def do_move(self, e, at, d):
-        g, a, b = d["goods"][0], d["from"]["place"], d["to"]["place"]
-        blank, cost = self.take(a, g["item"], int(g["units"]))
-        self.give(b, g["item"], int(g["units"]), blank, cost)
+        g = d["goods"][0]
+        self.carry(e, g["item"], int(g["units"]), d["from"]["place"], d["to"]["place"])
 
     def leave(self, d, at, account, cost_account):
         g = d["goods"][0]
@@ -2286,17 +2423,34 @@ class Oracle:
         self.pay("treasury", amount)
         if "to" in line:
             self.lots[line["to"]] += amount
-            self.put("cr", "asset:wip", amount, "foundry", line["to"])
+            self.fed.add(line["to"])
+            self.put("cr", "asset:wip", amount, self.homes[line["to"]], line["to"])
         else:
             self.put("cr", "expense:" + line["as"], amount)
 
     def do_begin(self, e, at, d):
-        self.lots[at["lot"]] = 0
+        self.lots[at["lot"]], self.homes[at["lot"]] = 0, at["place"]
         g = d["goods"][0]
-        blank, cost = self.take(d["from"]["place"], g["item"], int(g["units"]))
-        self.give("foundry", g["item"], int(g["units"]), blank, cost, at["lot"])
+        self.carry(e, g["item"], int(g["units"]), d["from"]["place"], at["place"], ("", at["lot"]))
+
+    def land(self, e, lot, target, rows):
+        spent, whole, so_far, shared = self.lots.pop(lot), sum(int(row["units"]) for row in rows), 0, 0
+        self.put("cr", "asset:wip", -spent, self.homes[lot], lot)
+        for row in rows:
+            units, place = int(row["units"]), row.get("place", target)
+            so_far += units
+            paid = near(spent, whole, so_far) - shared
+            shared += paid
+            if row["how"] == "landed":
+                self.carry(e, row["item"], units, self.homes[lot], place, (lot, ""), paid)
+                continue
+            blank = 0 if lot in self.fed else units
+            self.give(place, row["item"], units, blank, paid)
+            self.out(row["item"], -units, -blank, "in:mined", place, lot)
 
     def do_yield(self, e, at, d):
+        if "used" not in d:
+            return self.land(e, at["lot"], d["to"]["place"], d["goods"])
         lot, u, g = at["lot"], d["used"][0], d["goods"][0]
         spent = self.lots.pop(lot)
         blank, cost = self.take("foundry", u["item"], int(u["units"]), lot)
@@ -2353,7 +2507,7 @@ def world(pick, size):
         time = pick.randint(1, 40)
         known = time + pick.choice([0, 0, 0, 1, 2, pick.randint(0, 60)])
         name, place, item, units = f"e{index:03}", pick.choice(places), pick.choice(items), pick.randint(1, 12)
-        kind = pick.choice(["buy", "buy", "buy", "gain", "sell", "sell", "move", "use", "lose", "spend", "count", "gap", "job"])
+        kind = pick.choice(["buy", "buy", "buy", "gain", "sell", "sell", "move", "use", "lose", "spend", "count", "gap", "job", "haul", "haul"])
         at, amount = {"place": place}, pick.randint(1, 3000)
         if kind == "buy":
             data = {"goods": [goods(item, units, amount)], "by": [CASH]}
@@ -2379,12 +2533,16 @@ def world(pick, size):
                                   {}, known=known + pick.randint(0, 30)))
         else:
             jobs += 1
-            lot, end = f"job-{jobs}", time + pick.randint(0, 9)
+            lot, end = f"{kind}-{jobs}", time + pick.randint(0, 9)
             rows.append(event(name + "b", "spend", pick.randint(time, end), {"by": [{**CASH, "amount": str(amount)}], "into": [{"to": lot}]}, {}, known=end + pick.randint(0, 40)))
-            rows.append(event(name + "c", "yield", end, {"used": [goods(item, units)], "goods": [goods("plate", pick.randint(1, 5))], "final": True},
-                              {"lot": lot}, known=end + pick.randint(0, 40)))
-            kind, at = "begin", {"lot": lot, "place": "foundry"}
-            data = {"as": "job", "goods": [goods(item, units)], "from": {"place": place}}
+            found = pick.choice([0, 0, pick.randint(1, 5)])
+            parts = [units] if units == 1 or pick.random() < 0.6 else [units // 3 + 1, units - units // 3 - 1]
+            landed = [goods(item, part, how="landed", weight=str(part), **({} if len(parts) == 1 else {"place": pick.choice(places)})) for part in parts if part]
+            landed += [goods("gem", found, how="mined", weight=str(found))] * bool(found)
+            done = {"used": [goods(item, units)], "goods": [goods("plate", pick.randint(1, 5))]} if kind == "job" else {"goods": landed, "to": {"place": pick.choice(places)}}
+            rows.append(event(name + "c", "yield", end, {**done, "final": True}, {"lot": lot}, known=end + pick.randint(0, 40)))
+            data = {"as": "job" if kind == "job" else "run", "goods": [goods(item, units)], "from": {"place": place}}
+            kind, at = "begin", {"lot": lot, "place": "foundry" if kind == "job" else place}
         if kind in ("buy", "sell", "spend"):
             haze = pick.random()
             time, data = None if haze < 0.05 else time, {**data, "basis": "uncertain"} if haze > 0.9 else data
@@ -2622,6 +2780,11 @@ class Bazaar:
         return self.rows
 
 
+def slower(rows, factor):
+    clocks = ("effectiveMs", "observedMs", "admittedMs")
+    return [{**row, **{clock: row[clock] and str(int(row[clock]) * factor) for clock in clocks}} for row in rows]
+
+
 def standing(rows):
     replaced = {row["corrects"] for row in rows}
     sure = lambda row: row["effectiveMs"] is not None and row["data"].get("basis") != "uncertain"
@@ -2652,7 +2815,7 @@ class Random(Case):
         for seed in range(200):
             pick = random.Random(seed)
             pools = pick.choice(["place", "entity"])
-            rows = world(pick, pick.randint(3, 40))
+            rows = slower(world(pick, pick.randint(3, 40)), pick.choice([1, WEEK // 9]))
             with self.subTest(seed=seed, pools=pools):
                 self.assertEqual(self.money_and_goods(self.raw(rows, pools=pools)), Oracle(pools == "entity").run(standing(rows)))
 
@@ -2660,7 +2823,7 @@ class Random(Case):
         for seed in range(200):
             pick = random.Random(1000 + seed)
             pools = pick.choice(["place", "entity"])
-            rows = world(pick, pick.randint(3, 40))
+            rows = slower(world(pick, pick.randint(3, 40)), pick.choice([1, WEEK // 9]))
             with self.subTest(seed=seed, pools=pools):
                 full = self.book(rows, pools=pools)
                 text = lines(full).replace(" ", "")

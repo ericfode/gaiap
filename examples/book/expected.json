@@ -247,12 +247,12 @@
   "cr asset:stock place=borealis item=glass": "6800",
   "cr equity:opening": "-16000"
  },
- "308-both-ways": {
+ "308-coming-back": {
   "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=aurora item=water": "60160",
-  "cr asset:stock place=borealis item=water": "40640",
-  "cr equity:opening": "-111100",
-  "cr expense:freight place=borealis lot=haul-2 purpose=haul": "300"
+  "cr asset:stock place=aurora item=crate": "1200",
+  "cr asset:stock place=borealis item=crate": "2280",
+  "cr equity:opening": "-14300",
+  "cr expense:freight place=aurora item=crate lot=haul-2 purpose=haul": "820"
  },
  "308-back-after-insurance": {
   "cr asset:cash place=treasury": "12500",

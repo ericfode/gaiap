@@ -2,7 +2,7 @@ use ledger::chart::Element;
 use ledger::model::{Basis, Dims, NONE, NOWHERE, require};
 use tally::split;
 use wire::R;
-use crate::books::{Books, Gone, Pool};
+use crate::books::{Books, Gone, Load, Pool};
 use crate::event::Event;
 use crate::making::worst;
 use crate::money::{End, aim, amounts, due, ends, escrow, lower, pair, shares, sum};
@@ -283,19 +283,30 @@ pub fn till(b: &mut Books, line: Option<&Line>, hold: Option<Hold>) -> R<u32> {
 }
 
 pub fn carry(b: &mut Books, g: &Goods, from: Option<Hold>, to: Option<Hold>) -> R<()> {
-    let units = g.units.unwrap_or(0);
-    let out = held(b, g, from);
-    let into = to.unwrap_or(Hold { place: b.at.place, lot: NONE });
-    if b.guest(out) || b.guest(into) { return entrust(b, g, out, into, units); }
+    let (out, into) = (held(b, g, from), to.unwrap_or(Hold { place: b.at.place, lot: NONE }));
+    if b.guest(out) || b.guest(into) { return entrust(b, g, out, into); }
     let pool = source(b, g, from)?;
     let sink = b.pool(into, g.item, g.unit, g.blank)?;
-    require(pool.units != sink.units, "A move needs two different holdings")?;
-    let load = b.lift(&pool, units)?;
-    b.carry(&pool, &sink, load);
-    Ok(())
+    bring(b, g, &pool, &sink, 0).map(|_| ())
 }
 
-fn entrust(b: &mut Books, g: &Goods, out: Hold, into: Hold, units: u64) -> R<()> {
+pub fn bring(b: &mut Books, g: &Goods, from: &Pool, to: &Pool, fare: u64) -> R<u64> {
+    require(from.units != to.units, "A move needs two different holdings")?;
+    let load = b.lift(from, g.units.unwrap_or(0))?;
+    let over = b.travel(from, to, load, fare);
+    let own = over.saturating_sub(fare);
+    if own > 0 {
+        let cost = freight(b, g, to)?;
+        b.shed(own, from.cost, cost);
+    }
+    b.carry(from, to, Load { cost: load.cost - own, moved: load.moved - own, ..load });
+    Ok(over - own)
+}
+
+pub fn freight(b: &mut Books, g: &Goods, to: &Pool) -> R<u32> { b.money("expense:freight", to.near(b.fill(g.own))) }
+
+fn entrust(b: &mut Books, g: &Goods, out: Hold, into: Hold) -> R<()> {
+    let units = g.units.unwrap_or(0);
     for (hold, leaving) in [(out, true), (into, false)] {
         if !b.guest(hold) { continue; }
         let at = b.shelf(hold)?.1;

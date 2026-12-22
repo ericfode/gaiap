@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-TESTS = "Kinds MinimumCases Unknown Time Refused Examples Lantern Random".split()
+TESTS = "Kinds MinimumCases Back Unknown Time Refused Examples Lantern Random".split()
 MUTANTS = (
     ("a debt below zero goes unnoticed", "books", "Element::Liability => self.has(cell),", "Element::Liability => 0,"),
     ("a lot forgets its purpose", "books", "purpose: at.purpose.or(own.purpose), party", "purpose: at.purpose, party"),
@@ -33,6 +33,17 @@ MUTANTS = (
     ("a later event explains an earlier gap", "books", "late || seen(self.id) == seen(gap)", "late || seen(self.id) >= seen(gap)"),
     ("an event from before the gap is told to wait", "books", "require(seen(self.id) >= seen(gap), \"\")", "require(seen(self.id) <= seen(gap) || late, \"\")"),
     ("two gaps are joined at the earlier one", "books", "if seen(gaps[0]) > seen(gaps[1]) {", "if gaps[1].is_none() || !gaps[0].is_none() && seen(gaps[0]) < seen(gaps[1]) {"),
+    ("the newest departure is matched first", "books", "..since }).next().map(|(trip, left)|", "..since }).next_back().map(|(trip, left)|"),
+    ("a week has one moment less", "books", "now.saturating_sub(self.idle)", "now.saturating_sub(self.idle - 1)"),
+    ("the price of dearer goods is called freight", "books", "over.min(share(load.moved + fare, load.units, back))", "over"),
+    ("the trip home is not counted as paid", "books", "let over = share(cost + fare, load.units, back)", "let over = share(cost, load.units, back)"),
+    ("goods may come back twice", "books", "if some == left { self.trips.remove(&trip); } else { self.trips.insert(trip, (left - some, cost - part)); }", ""),
+    ("the cost of a trip counts as price once the goods move on", "books", "self.book(load.cost, load.moved, load.moved, from.cost", "self.book(load.cost, load.moved, 0, from.cost"),
+    ("a replay remembers a departure that was used", "books", "Old::Trip(trip, Some(before)) => { self.trips.insert(*trip, *before); }", "Old::Trip(_, Some(_)) => {}"),
+    ("a replay sees a departure twice", "books", "Old::Trip(trip, None) => { self.trips.remove(trip); }", "Old::Trip(_, None) => {}"),
+    ("a replay counts a fare twice", "books", "Old::Moved(cell, before) => { self.moved.insert(*cell, *before); }", "Old::Moved(_, _) => {}"),
+    ("freight that joined goods on the shelf counts as price", "money", "        b.moving = true;\n", ""),
+    ("a policy cannot say how long goods may be away", "lib", "Some(time) if !time.is_null() => natural(time), _ => Ok(WEEK)", "_ => Ok(WEEK)"),
     ("a number too large is kept", "books", "if now > MOST { self.full = Some(cell); }", "if now > 4 * MOST { self.full = Some(cell); }"),
     ("old wear is forgotten when the books open", "trade", "b.step(p.wear, wear, opening, b.basis, NONE);", ""),
     ("a barter that brings more cash than its cost shows no sale", "trade", "excess = less.saturating_sub(more);", "excess = less.saturating_sub(more).min(1);"),

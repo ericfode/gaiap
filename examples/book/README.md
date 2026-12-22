@@ -62,7 +62,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 307 | One price of 840 cr buys a facility, a stock and a ship worth 500, 100 and 100 cr | 840 × 5 ÷ 7 = 600, then 120 and 120 | [307-station-bought](cases/307-station-bought.ndjson) |
 | 308 | A lot that cost 60 cr goes to Vega for 90 cr. Kestrel carries it for 8 cr | Profit 90 − 60 − 8 = 22, no second sale at payment | [308-freight-to-a-buyer](cases/308-freight-to-a-buyer.ndjson) |
 | 308 | The same lot goes to an own station | The goods cost 60 + 8 = 68, no profit | [308-freight-inside](cases/308-freight-inside.ndjson) |
-| 308 | 50 water go to Borealis for 8 cr of fuel. In the same period 10 come back for 3 cr | The smaller way is freight: 3. The 50 cost 500 + 8 = 508 | [308-both-ways](cases/308-both-ways.ndjson) |
+| 308 | 10 crates at 3 cr go to Borealis for 8 cr of fuel. 4 come back for 5 cr | They had left with 4 × 3 = 12, so they cost 12 again. Freight 15.20 + 5 − 12 = 8.20 | [308-coming-back](cases/308-coming-back.ndjson) |
 | 308 | 10 crates that cost 30 cr are lost. The insurer pays 25 cr. Then the crates turn up at Borealis | Loss 30, recovered 30. The 25 are a debt until they are paid back | [308-back-after-insurance](cases/308-back-after-insurance.ndjson) |
 | 309 | `pilot-2` loses a ship of 80 cr with 10 crates of 30 cr. Insurance pays 60 cr. `pilot-1` picks up 4 crates | Loss 110. Recoveries 60 + 30 × 4 ÷ 10 = 72 | [309-wreck](cases/309-wreck.ndjson) |
 | 310 | Lantern lends Vega 100 cr for 10 days at 10 cr of interest. 4 days pass | Claim 100, interest 10 × 4 ÷ 10 = 4 | [310-loan](cases/310-loan.ndjson) |

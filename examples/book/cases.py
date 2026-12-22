@@ -255,16 +255,16 @@ case("308", "308-freight-inside", "The same lot goes to an own station", "The go
      ("spend", {"by": [line("escrow", 8_00)], "into": [into("crate-1", "freight")]}, {"lot": "crate-1"}),
      ("yield", {"goods": [good("glass", 5)], "to": {"place": "borealis"}, "final": True}, {"lot": "crate-1"}))
 
-case("308", "308-both-ways", "50 water go to Borealis for 8 cr of fuel. In the same period 10 come back for 3 cr", "The smaller way is freight: 3. The 50 cost 500 + 8 = 508",
-     {"cr equity:opening": -1111_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=aurora item=water": 601_60,
-      "cr asset:stock place=borealis item=water": 406_40, "cr expense:freight place=borealis lot=haul-2 purpose=haul": 3_00},
-     start(goods=[good("water", 100, 1000_00, **AURORA), good("fuel", 8, 8_00, **AURORA), good("fuel", 3, 3_00, place="borealis")]),
-     ("begin", {"as": "run", "goods": [good("water", 50)], "from": AURORA}, {**AURORA, "lot": "haul-1", "purpose": "haul"}),
+case("308", "308-coming-back", "10 crates at 3 cr go to Borealis for 8 cr of fuel. 4 come back for 5 cr", "They had left with 4 × 3 = 12, so they cost 12 again. Freight 15.20 + 5 − 12 = 8.20",
+     {"cr equity:opening": -143_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=aurora item=crate": 12_00,
+      "cr asset:stock place=borealis item=crate": 22_80, "cr expense:freight place=aurora item=crate lot=haul-2 purpose=haul": 8_20},
+     start(goods=[good("crate", 10, 30_00, **AURORA), good("fuel", 8, 8_00, **AURORA), good("fuel", 5, 5_00, place="borealis")]),
+     ("begin", {"as": "run", "goods": [good("crate", 10)], "from": AURORA}, {**AURORA, "lot": "haul-1", "purpose": "haul"}),
      ("use", {"goods": [good("fuel", 8)], "from": AURORA}, {"lot": "haul-1"}),
-     ("yield", {"how": "landed", "goods": [good("water", 50)], "to": {"place": "borealis"}, "final": True}, {"lot": "haul-1"}),
-     ("begin", {"as": "run", "goods": [good("water", 10)], "from": {"place": "borealis"}}, {"place": "borealis", "lot": "haul-2", "purpose": "haul"}),
-     ("use", {"goods": [good("fuel", 3)], "from": {"place": "borealis"}}, {"lot": "haul-2"}),
-     ("yield", {"how": "landed", "goods": [good("water", 10, weight="0")], "into": [line("freight", weight="1")], "to": AURORA, "final": True}, {"lot": "haul-2"}))
+     ("yield", {"how": "landed", "goods": [good("crate", 10)], "to": {"place": "borealis"}, "final": True}, {"lot": "haul-1"}),
+     ("begin", {"as": "run", "goods": [good("crate", 4)], "from": {"place": "borealis"}}, {"place": "borealis", "lot": "haul-2", "purpose": "haul"}),
+     ("use", {"goods": [good("fuel", 5)], "from": {"place": "borealis"}}, {"lot": "haul-2"}),
+     ("yield", {"how": "landed", "goods": [good("crate", 4)], "to": AURORA, "final": True}, {"lot": "haul-2"}))
 
 case("308", "308-back-after-insurance", "10 crates that cost 30 cr are lost. The insurer pays 25 cr. Then the crates turn up at Borealis", "Loss 30, recovered 30. The 25 are a debt until they are paid back",
      {"cr equity:opening": -130_00, "cr asset:cash place=treasury": 125_00, "cr asset:stock place=borealis item=crate": 30_00,

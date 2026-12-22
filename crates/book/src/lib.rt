@@ -15,25 +15,22 @@ mod trade;
 mod words;
 
 use ledger::model::{Journal, require};
-use ledger::policy::Policy;
-use wire::{R, file};
+use ledger::read::natural;
+use wire::{R, file, parse};
+
+const WEEK: u64 = 604_800_000;
 
 pub fn cli(args: &[String]) -> R<String> {
     let given: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
     match given.as_slice() {
-        [events, policy] => {
-            let j = book(&file(events)?, &ledger::policy::read(&file(policy)?)?)?;
-            Ok(ledger::write::journal(&j))
-        }
-        ["--prior", prior, events, policy] => {
-            let j = book(&file(events)?, &ledger::policy::read(&file(policy)?)?)?;
-            later(&ledger::read::journal(&file(prior)?)?, &j)
-        }
+        [events, policy] => Ok(ledger::write::journal(&book(&file(events)?, &file(policy)?)?)),
+        ["--prior", prior, events, policy] => later(&ledger::read::journal(&file(prior)?)?, &book(&file(events)?, &file(policy)?)?),
         _ => Err("Usage: gaiap book [--prior JOURNAL.ndjson] EVENTS.ndjson POLICY.json".to_string()),
     }
 }
 
-pub fn book(text: &str, policy: &Policy) -> R<Journal> {
+pub fn book(text: &str, rules: &str) -> R<Journal> {
+    let policy = &ledger::policy::read(rules)?;
     let head = event::header(text)?;
     require(head.entity == policy.entity, "The policy is for another entity")?;
     let mut j = Journal::new(&head.entity, &head.source, &head.epoch);
@@ -42,10 +39,15 @@ pub fn book(text: &str, policy: &Policy) -> R<Journal> {
     for e in &events { check::sound(&j, &scope, e).map_err(|why| format!("{}: {why}", j.text(e.id)))?; }
     let times = events.iter().filter_map(|e| e.effective.map(|time| (e.id, time))).collect();
     let asked = events.iter().flat_map(|e| e.deed.goods.iter().map(|g| g.of)).filter(|of| !of.is_none()).collect();
-    let j = fold::run(books::Books::new(j, policy.pools, times, asked), &events)?.j;
+    let j = fold::run(books::Books::new(j, policy.pools, idle(rules)?, times, asked), &events)?.j;
     require(!j.entries.is_empty(), "These events change nothing")?;
     ledger::read::links(&j)?;
     Ok(j)
+}
+
+fn idle(rules: &str) -> R<u64> {
+    let row = parse(rules)?;
+    match row.get("limits").and_then(|limits| limits.get("idleMs")) { Some(time) if !time.is_null() => natural(time), _ => Ok(WEEK) }
 }
 
 pub fn later(prior: &Journal, now: &Journal) -> R<String> {
