@@ -43,6 +43,7 @@ flowchart TD
 | Writes the fuel of a trip beside what the trip brought | Every trip | [304] |
 | Looks at the bids for what is for sale, and at what others paid for it | At the end | [306], [403] |
 | Copies the game's lists of open orders and jobs, and adds loans and promises, each with its age | At the end | [203], [302], [316], [318] |
+| Notes what is still owed for money that came in: a time, goods, a part of later sales | Only then | [302], [310] |
 | Copies the page and fills it in | At the end | [609] |
 
 Everything else in the tables below is work for a program, or for a group that shares its result.
