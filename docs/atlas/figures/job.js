@@ -442,7 +442,7 @@
       const [x, y, at] = place(i, value), big = p.tall ? (i === wins ? 34 : 22) : i === wins ? 42 : 26
       return [
         G.text(x, y, num(value / 100, { sign: true }), { size: big, weight: 800, at, mid: true, ...o }),
-        !p.tall && G.text(x, y + big / 2 + 15, i ? 'a week, projected' : 'this week', { size: 15, weight: 600 }),
+        !p.tall && G.text(x, y + big / 2 + 15, [['this week'], ['a week, projected'], ['its ships elsewhere, a week, projected', 'its ships elsewhere, projected', 'elsewhere, projected']][i], { size: 15, weight: 600, room: p.w - x }),
       ]
     }
     const title = (i, text, o = {}) => p.tall ? G.text(i ? 0 : 12, row(i) + high / 2, text, { size, weight: 800, mid: true, ...o }) : G.text(zero - 14, row(i) + 21, text, { size, weight: 800, at: 'end', ...o })
@@ -528,7 +528,8 @@
     const { ships, each } = L.room.find(room => room.job === id)
     return { state: 'funded', word: `Send ${ships} more`, figure: signed(ships * each, v), note: `A week, projected. About ${n(each)} a ship.`, open: ['ship', `See the ${ships} places`] }
   }
-  const closes = (id, v, open) => ({ state: 'funded', word: 'Close it', figure: signed(-jobs[id].net, v), note: 'A week, projected. The loss stops.', open })
+  const spared = id => -jobs[id].net - jobs[id].wrecks
+  const closes = (id, v, open) => ({ state: 'funded', word: 'Close it', figure: signed(-jobs[id].net, v), note: jobs[id].wrecks ? `In a week like this one. ${n(spared(id))} even if no ship is lost.` : 'A week, projected. The loss stops.', open })
   const both = G.list(L.close.map(id => jobs[id].name))
 
   const stories = {
@@ -590,7 +591,7 @@
     }),
     outer: (f, d) => ({
       claim: `Outer run loses ${n(f.per)} on the average trip`,
-      card: () => ({ does: `Close ${both}`, why: `${G.capital(G.word(f.ahead))} of ${d.job.trips} trips came home ahead.`, gain: -sum(L.close, id => jobs[id].net), each: 'a week', sure: true }),
+      card: () => ({ does: `Close ${both}`, why: `${G.capital(G.word(f.ahead))} of ${d.job.trips} trips came home ahead. Brings ${n(sum(L.close, spared))} even if no ship is lost.`, gain: -sum(L.close, id => jobs[id].net), each: 'a week', counted: true, sure: true }),
       order: (s, v) => s.step < 3 || s.real >= L.job.needed ? closes('outer', v, ['job-vega', 'Close Vega too'])
         : { state: 'holds', word: 'Turn back', figure: signed(turned, v), note: `A week, projected. Closing needs ${L.job.needed} places.` },
       say: [
@@ -599,7 +600,7 @@
           : `The average trip leaves Borealis ${n(d.cut.v)} ahead. Far Reach costs ${n(d.cut.v - sum(d.mean))} more than it sells, before the two lost ships.`,
         s => s.cut ? 'Without Far Reach the job stands on its own. It earns little, so watch the price at Borealis.' : 'Free fuel would not save it. Losing no ships would not save it. Prices would have to more than double.',
         s => s.real < L.job.needed ? `With ${G.count(s.real, 'place')}, ${found(s.real) || 'none'} of its ${d.job.ships} ships would find work. Turning back at Borealis brings home more.`
-          : h`Closed, ${found(s.real)} of its ${d.job.ships} ships find work on ${to('freight')}. Closing wins as long as at least ${L.job.needed} of the ${L.job.places} open places are real.`,
+          : h`The loss stops, and ${found(s.real)} of its ${d.job.ships} ships find work on ${to('freight')}. Their ${n(elsewhere(s.real))} is part of moving ${L.job.places} ships. Closing wins as long as at least ${L.job.needed} of the ${L.job.places} open places are real.`,
       ],
     }),
   }
@@ -680,6 +681,8 @@
             ['Projected', 'Turn back at Borealis', cr(turned), cr(G.snap(turned / job.trips, 1))],
             ['Projected', `Closed, ${L.job.found} ships on Freight at ${cr(L.room.at(-1).each)}`, cr(L.job.closed), ''],
             ['Projected', `It is part of moving ${places.length} ships`, cr(sum(places)), ''],
+            ['Projected', 'Close it, if no ship had been lost', cr(spared(job.id)), ''],
+            ['Projected', `Close ${both}, if no ship had been lost`, cr(sum(L.close, spared)), ''],
             ['Open places', `${L.room.map(room => `${room.ships} on ${jobs[room.job].name}`).join(', ')}`, L.job.places, ''],
             ['Other free ships', `${jobs.idle.ships} without a job, ${jobs.vega.ships} from Vega`, L.job.others, ''],
             ['Closing wins from', `${L.job.others} + ${L.job.needed - L.job.others} places`, L.job.needed, ''],

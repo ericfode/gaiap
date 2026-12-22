@@ -268,7 +268,7 @@
     { say: 'The wallet is up. That one number is all it can tell you.', sign: { state: 'unknown', word: 'Good week?', figure: cr(G.snap(week, 100)), note: 'You cannot steer by one number.' } },
     { say: 'Every bar is one ship: how tall, what it brought home. Outer run lost nearly everything Exchange earned.', sign: { state: 'short', word: 'Outer run', figure: cr(G.snap(jobs.outer.net, 100)), note: 'Fuel, repairs and two lost ships cost more than it sold.' } },
     { say: 'Deep ice looked like a loss because it hands its water to Guests. Priced at what Guests would pay a stranger, it earns its keep. The total does not move.', sign: { state: 'holds', word: 'Keep Deep ice', figure: cr(G.snap(fed.ice, 100)), note: 'Cut it and Guests has to buy water.' } },
-    { say: `Close ${closed}: ${money(saved)}. Send ${sent} ships to where buyers still wait: ${money(moved)}. Pale bars are projected.`, sign: { state: 'funded', word: 'Same ships', figure: cr(G.snap(pushed, 100)), note: `Projected, ${(pushed / week).toFixed(1)} times this week’s result.` } },
+    { say: `Close ${closed}: ${money(saved)}. Send ${sent} ships to where buyers still wait: ${money(moved)}. Pale bars are projected.`, sign: { state: 'funded', word: 'Same ships', figure: cr(G.snap(pushed, 100)), note: `${(pushed / week).toFixed(1)} times this week, if the next one is like it.` } },
   ]
 
   G.figure('push', {
@@ -305,8 +305,13 @@
       head: ['', 'Ships', 'Went out', 'Came back', 'Ships lost', 'Result', 'With water priced', 'Per ship'],
       rows: L.jobs.map(job => {
         const value = fed[job.id] ?? job.net
-        return [job.name, job.ships, cr(job.out), cr(job.back), cr(job.wrecks), cr(job.net), cr(value), cr(G.snap(value / job.ships, 100))]
-      }).concat([['Unexplained', '', '', '', '', cr(-L.unexplained), cr(-L.unexplained), ''], ['Week', L.ships, '', '', '', cr(week), cr(week), cr(G.snap(week / L.ships, 100))]]),
+        return [job.id === 'guard' ? `${job.name}, escort for ${G.list(Object.keys(L.escort.now).map(id => jobs[id].name))}` : job.name, job.ships, cr(job.out), cr(job.back), cr(job.wrecks), cr(job.net), cr(value), cr(G.snap(value / job.ships, 100))]
+      }).concat([['Unexplained', '', '', '', '', cr(-L.unexplained), cr(-L.unexplained), ''], ['Week', L.ships, '', '', '', cr(week), cr(week), cr(G.snap(week / L.ships, 100))]], [
+        [`Projected, close ${closed}`, G.sum(shut, id => jobs[id].ships), '', '', '', cr(saved), cr(saved), ''],
+        [`Projected, move ${sent} ships`, sent, '', '', '', cr(moved), cr(moved), ''],
+        ['The next week, if it is like this one', L.ships, '', '', '', cr(pushed), cr(pushed), cr(G.snap(pushed / L.ships, 100))],
+        [`Closing ${closed}, if no ship had been lost`, '', '', '', '', cr(saved - G.sum(shut, id => jobs[id].wrecks)), cr(saved - G.sum(shut, id => jobs[id].wrecks)), ''],
+      ]),
     }),
   })
 }

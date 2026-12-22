@@ -10,19 +10,20 @@
   const claim = id => G.figures[id].claim
   const jobOf = id => L.jobs.find(job => `job-${job.id}` === id)
 
-  const orders = G.orders.map(id => ({ id, ...G.figures[id].order() })).toSorted((a, b) => b.gain - a.gain)
+  const orders = G.orders.map(id => ({ id, ...G.figures[id].order() })).toSorted((a, b) => Boolean(b.due) - Boolean(a.due) || b.gain - a.gain)
+  const most = Math.max(...orders.map(one => one.gain)), due = orders.filter(one => one.due)
   const cards = [...orders, ...G.checks]
   const cardOf = Object.fromEntries(cards.map(card => [card.id, card]))
   const asks = id => cardOf[id].does ?? cardOf[id].asks
 
   const peek = id => h`<svg data-peek="${id}" aria-hidden="true"></svg>`
   const whole = money => G.num(Math.round(money / 100), { sign: true })
-  const order = ({ id, does, why, gain, each, sure }) => h`<li style="--share:${(gain / orders[0].gain).toFixed(4)}"${!sure && h` data-maybe`}><a href="#${id}"><h3>${does}</h3><p class="gain"><strong>${whole(gain)}</strong><span>${each}</span><i></i></p><p>${why}</p></a></li>`
+  const order = ({ id, does, why, gain, each, sure, counted }) => h`<li style="--share:${(gain / most).toFixed(4)}"${!sure && h` data-maybe`}><a href="#${id}"><h3>${does}</h3><p class="gain"><strong>${whole(gain)}</strong><span>${each}, ${counted ? 'counted above' : 'on top'}</span><i></i></p><p>${why}</p></a></li>`
   const check = ({ id, asks, chip = G.figures[id].chip() }) => h`<li><a href="#${id}"><h3>${asks}</h3>${peek(id)}<p class="chip" data-state="${chip.state}">${G.loop(chip.state, 26)}<strong>${chip.figure}</strong><span>${chip.word}</span></p></a></li>`
   const rail = line => h`<section class="rail" data-tone="${line.tone}"><h3>${line.name}</h3><ol>${line.stops.map(id => h`<li><a href="#${id}"><i></i>${claim(id)}</a></li>`)}</ol></section>`
 
   const lead = h`<section class="lead"><h1>${claim('push')}</h1><p>GAIAP is an accounting standard for factions in SpaceMolt. This is a week of ${L.name}, an invented faction. <a href="#film">Watch the film</a> or <a href="#yours">open your own books</a>.</p><div data-figure="push"></div></section>`
-  const list = h`<section class="orders" id="orders"><h2>${G.capital(G.word(orders.length))} orders, biggest first</h2><ol>${orders.map(order)}</ol></section>`
+  const list = h`<section class="orders" id="orders"><h2>${G.capital(G.word(orders.length))} orders: ${G.word(due.length)} ${due[0].due}, then biggest first</h2><ol>${orders.map(order)}</ol></section>`
   const checks = h`<section class="checks"><h2>${G.capital(G.word(G.checks.length))} checks before you push</h2><ol>${G.checks.map(check)}</ol></section>`
   const how = () => h`<details class="how" id="rules"${innerWidth > 640 && h` open`}><summary><h2>How is each number decided?</h2></summary><div class="rails">${G.lines.filter(line => !line.jobs && !line.names).map(rail)}</div></details>`
   const home = () => h`<div class="view home">${lead}${list}${checks}${G.filmBox}${G.yours.html()}${how()}</div>`
@@ -118,10 +119,12 @@
     if (!here) left = scrollY
     if (!document.startViewTransition || calm.matches) return show(id, true)
     if (shared) grow(shared)
-    document.startViewTransition(() => {
+    const passage = document.startViewTransition(() => {
       show(id, true)
       if (shared) grow(shared)
-    }).finished.finally(() => pictureOf(shared)?.style.removeProperty('view-transition-name'))
+    })
+    passage.ready.catch(() => {})
+    passage.finished.finally(() => pictureOf(shared)?.style.removeProperty('view-transition-name'))
   }
 
   const skip = document.createElement('button')

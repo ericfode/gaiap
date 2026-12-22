@@ -259,21 +259,21 @@
       : [G.text(p.w, size * 0.84, said, { size, weight: 800, at: 'end' }), G.text(p.w, size * 0.84 + 21, note.join(' '), { size: 17, weight: 600, at: 'end' })]
   }
 
-  const phrase = d => `${d.does.toLowerCase()} ${d.thing}`, tally = n => G.count(n, 'order').replace(num(n), word(n))
+  const phrase = d => `${d.does.toLowerCase()} ${d.thing}`, tally = n => G.count(n, 'decision').replace(num(n), word(n))
   const pale = 'Pale bars are projected.', limit = Math.floor(stake(orders.at(-1)) / 100) * 100
   const look = (gap, note) => ({ state: 'unknown', word: 'Look first', figure: `${doubted(gap).length} of ${orders.length}`, note })
-  const stop = gap => ({ state: 'holds', word: 'Stop looking', figure: whole(gap), note: `Note it as unexplained and act on all ${word(orders.length)}.` })
-  const verdict = gap => doubted(gap).length ? look(gap, `The smallest order is ${cr(limit)}. Look until less is missing.`) : stop(gap)
+  const stop = gap => ({ state: 'holds', word: 'Stop looking', figure: whole(gap), note: `Note it as unexplained and give all ${word(G.orders.length)} orders.` })
+  const verdict = gap => doubted(gap).length ? look(gap, `The smallest decision is about ${cr(limit)}. Look until less is missing.`) : stop(gap)
   const tried = gap => {
     const first = doubted(gap).toReversed().map(phrase), n = first.length, some = G.list(n > 2 ? [...first.slice(0, 2), `${word(n - 2)} more`] : first)
     if (gap === L.unexplained) return `${G.capital(word(found.length))} receipts explain ${whole(start - gap)}. Vega’s sale was written down twice, so its gain was a loss.`
-    if (!n) return `If ${whole(gap)} were missing, every order would still stand.`
+    if (!n) return `If ${whole(gap)} were missing, every decision would still stand.`
     return `${gap === percent ? '1% of sales sounds small, but' : `At ${whole(gap)},`} ${tally(n)} could turn: ${some}.`
   }
   const counted = sum(places, place => place.count), books = counted + start
   const scenes = [
     () => ({
-      say: `The books say ${whole(books)} in cash and goods. Sunday’s count found ${num(counted / 100)}.`,
+      say: `The books say ${whole(books)} in cash and goods. Sunday’s count found ${num(counted / 100)}. By Monday receipts explained ${num((start - L.unexplained) / 100)} of the gap.`,
       sign: { state: 'unknown', word: 'Is that a lot?', figure: `${Math.round(start / books * 100)}%`, note: 'Of the cash and goods in the books.' },
     }),
     () => ({ say: `The missing money could sit in any of these numbers, for better or worse. ${pale}`, sign: look(start, `${G.capital(tally(doubted(start).length))} are smaller than the gap. The other ${word(orders.length - doubted(start).length)} can go.`) }),
@@ -297,7 +297,7 @@
       ...found.map(find => [find.name, find.landed ? '' : cr(-find.amount), find.landed ? cr(find.amount, { sign: true }) : '', cr(-find.amount), find.proof]),
       ['Monday 08:00', cr(books - mended), cr(counted + landed), cr(L.unexplained), `Nobody can explain it. ${inDoubt(L.unexplained)}`],
       ['1% of sales', '', '', cr(percent), `Sales were ${cr(L.kinds.sales)}. ${inDoubt(percent)}`],
-      ['An order could turn at', '', '', '', ''],
+      ['A decision could turn at', '', '', '', ''],
       ...orders.map(d => [G.capital(phrase(d)), '', '', cr(stake(d)), d.why]),
     ],
   })

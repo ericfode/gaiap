@@ -241,7 +241,7 @@
     state: { step: 0, fuel: T.fetched, all: 0 },
     rest: { step: 3 },
     enter: () => G.walk(2, 3, 2200),
-    order: () => ({ does: 'Send fuel to Borealis tonight', why: `Its tank is dry, and ${pair} wait.`, gain: gain(T.fetched, 0), each: 'once', sure: true }),
+    order: () => ({ does: 'Send fuel to Borealis tonight', why: `Its tank is dry. ${pair} stand still until it comes.`, gain: gain(T.fetched, 0), each: 'once', due: 'tonight', sure: true }),
     pick: {
       step: (now, step) => {
         const way = Math.sign(step - now.step), many = Math.max(1, Math.abs(step - now.step))
@@ -264,7 +264,7 @@
     },
     controls: [{ kind: 'steps', key: 'step', label: 'From alarm to order', names: ['How late', 'What waiting costs', 'What stops them', 'Send fuel'] }],
     say: (s, v) => {
-      if (s.step === 0) return `${v.w < 640 ? 'Each flag is a promise' : 'Each bar is one load, each flag a promise'}. If nobody acts, all three jobs finish late.`
+      if (s.step === 0) return `${v.w < 640 ? 'Numbers count loads, flags are promises' : 'Each bar is one load, each flag a promise'}. If nobody acts, all three jobs finish late.`
       if (s.step === 1) return `The taller a job, the more a day of flying brings. ${closing.name} hangs below its line: it loses money when it flies.`
       if (s.step === 2) return `All three stopped on ${when(T.dry)}, when the tank at Borealis ran dry. The next tanker comes on ${when(T.tanker)}.`
       if (s.all) return `Last week ${closing.name} lost ${G.word(jobs.outer.lost.length)} ships and more money than ${pair} earned together.`
@@ -280,7 +280,7 @@
       const figure = cr(G.snap(gain(s.fuel, s.all * closing.day), 100), { sign: true })
       if (s.all) return { state: 'short', word: 'Worse than waiting', figure, note: `Projected. ${closing.name} is being closed.`, open: ['job-outer', 'See why'] }
       const word = ['Send fuel to Borealis', 'One job is late', 'Two jobs are late'][missed(s.fuel).length]
-      return { state: missed(s.fuel).length ? 'short' : 'funded', word, figure, note: `Projected, once, after ${cr(T.trip)} of fuel for the trip.` }
+      return { state: missed(s.fuel).length ? 'short' : 'funded', word, figure, note: `${(T.tanker - s.fuel) / 24 % 1 ? ((T.tanker - s.fuel) / 24).toFixed(1) : (T.tanker - s.fuel) / 24} days sooner at ${whole(daily)} a day, less ${whole(T.trip)} for the trip.` }
     },
     table: s => {
       const hours = t => `${dayOf(t).slice(0, 3)} ${hourOf(t)}`, sent = s.step === 3 ? s.fuel : T.fetched

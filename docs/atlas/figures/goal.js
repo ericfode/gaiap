@@ -283,6 +283,7 @@
     'Moving ships alone brings the money',
     'Both orders bring the money',
   ]
+  const hopes = ['the weeks stay like this one', 'it brings what it promises', 'they bring what they promise', 'they bring what they promise']
   const verdicts = [
     { state: 'unknown', word: 'As things are', open: ['job-outer', orders.close.does] },
     { state: 'holds', word: 'Half the plan', open: ['ship', orders.move.does] },
@@ -299,13 +300,13 @@
       sign: { state: 'unknown', word: 'Certain?', figure: `${straight.toFixed(1)} weeks`, note: `At ${whole(pace)} a week.` },
     }),
     () => ({
-      say: `Each line is a possible future, drawn from this week’s ${num(sum(L.jobs, job => job.trips))} trips. Its dot lands in the week the money is there.`,
+      say: `Each line is a possible future: this week’s ${num(sum(L.jobs, job => job.trips))} trips, shuffled. That tests the luck, not the orders. Its dot lands in the week the money is there.`,
       sign: { state: 'unknown', word: 'Luck', figure: `${read().low} to ${read().high} weeks`, note: `One lost ship costs ${word(Math.round(ship / pace * 7))} days.` },
     }),
     s => {
       const now = answer(s), n = caseOf(s)
       return {
-        say: `${alone[n]} by week ${now.week}. The Foundry then saves ${whole(now.saves)} a week and takes ${now.back} weeks to earn back, at best.`,
+        say: `${alone[n]} by week ${now.week}, if ${hopes[n]}. The Foundry then saves ${whole(now.saves)} a week and takes ${now.back} weeks to earn back, at best.`,
         sign: { figure: `Week ${now.week}`, note: n === 3 ? `Projected, then ${now.back} to earn it back.` : 'Projected. Still to do:', ...verdicts[n] },
       }
     },

@@ -196,7 +196,7 @@
       sign: { state: 'short', word: 'Not earned', figure: `${factions.filter(one => one.borrowed).length} of ${factions.length}`, note: `Trade alone made only ${L.name} grow.` },
     },
     {
-      say: `Put back what came from outside, and three wheels end smaller than they began. ${L.name}’s keeps every lap.`,
+      say: `Put back what came from outside, and three wheels end smaller than they began. ${L.name}’s keeps every lap, good weeks and bad: ${percent((today / opening) ** (1 / laps.length) - 1)} a week on average.`,
       sign: { state: 'grown', word: 'Turns by itself', figure: `+${percent(shares.at(-1))}`, note: `This week trade added ${cr(G.snap(laps.at(-1), 100))}.` },
     },
   ]

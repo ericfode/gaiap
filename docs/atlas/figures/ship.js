@@ -270,7 +270,7 @@
     state: { step: 0, week: span, sent: all },
     rest: { step: 3 },
     enter: () => G.walk(2, 3, 2300),
-    order: () => ({ does: `Move ${all} ships, buy none`, why: `${G.list(L.room.map(room => `${room.ships} to ${jobs[room.job].name}`))}.`, gain: Math.round(gain(all)), each: 'a week', sure: true }),
+    order: () => ({ does: `Move ${all} ships, buy none`, why: `${G.list(L.room.map(room => `${room.ships} to ${jobs[room.job].name}`))}, once it has fuel. Takes ${cr(G.snap(before(all), 100))} up front.`, gain: Math.round(gain(all)), each: 'a week', counted: true, sure: true }),
     pick: {
       step: (now, value) => value === 1 && now.step < 2 ? [{ set: { step: 1, week: 0 }, ms: 800 }, { set: { week: span }, ms: 3200, ease: flat }]
         : { set: { step: value, week: span, sent: all }, ms: (value === 3 ? 1500 : 700) + 800 * Math.abs(value - now.step), ease: flat },

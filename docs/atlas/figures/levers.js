@@ -200,7 +200,7 @@
     (now, limit) => [{ state: 'short', word: 'Too close together', figure: `${cheaper(now)}\u00a0cr less`, note: 'On average, for a plate right behind another ship.' },
       `One dot is one load of ${G.word(plates)} plates. The ${now.early.count} that landed within ${limit} minutes of the last sold at ${each(now.early.usual)} cr a plate, the other ${now.late.count} at ${each(now.late.usual)}.`],
     () => [{ state: 'funded', word: `Leave ${hold} minutes`, figure: cr(G.snap(gain, 100), { sign: true }), note: 'Between two plate loads at Aurora. Projected, a week.' },
-      `Let each ship wait until ${hold} minutes after the last. That costs it ${patience} minutes a week and leaves room for ${sent} more ships.`],
+      `Let each ship wait until ${hold} minutes after the last. That costs it ${patience} minutes a week and leaves room for the ${sent} more ships. They sell to other buyers, so both gains hold.`],
   ]
   const told = ({ step, limit }) => scenes[Math.round(step)](split(Math.round(limit)), Math.round(limit))
 
@@ -247,6 +247,6 @@
     controls: [{ kind: 'steps', key: 'step', label: 'From a push to an order', names: [`Push all ${percent}%`, 'Which price', 'Why it is weak', 'Space them out'] }],
     say: now => told(now)[1],
     sign: now => told(now)[0],
-    table: () => ({ head: ['', 'Sales', 'Average sale', 'A plate', 'Minutes', 'Together', `${percent}% of it`, 'Below average', 'They lack'], rows: numbers }),
+    table: () => ({ head: ['', 'Sales', 'Average sale', 'A plate', 'Minutes', 'Together', `${percent}% of it`, 'Below average', 'They lack'], rows: [...numbers, ...L.places.open.filter(place => place.price).map((place, i) => [`The ${sent} more ships, buyer ${i + 1}, not counted here`, num(place.plates / plates), cr(place.price * plates), cr(place.price), '', cr(place.paid), '', '', ''])] }),
   })
 }
