@@ -245,6 +245,20 @@ The answer is exact for every period. But a period that starts or ends inside a 
 
 Here the files are `0 at 1 to 3, 10 at 11 to 13, 20 at 21 to 23, 30 at 31 to 33, 40 at 41 to 43`, and each period is 20 moments long.
 
+```mermaid
+flowchart TB
+  subgraph I["The period starts after 12 and ends with 32: inside the orange files"]
+    direction LR
+    A["0 at 1 to 3"] -. "10, perhaps<br/>inside" .-> B["10 at 11 to 13"]:::cut -. "10, perhaps<br/>inside" .-> C["20 at 21 to 23"] -. "10, perhaps<br/>inside" .-> D["30 at 31 to 33"]:::cut -. "10, perhaps<br/>inside" .-> E["40 at 41 to 43"]
+  end
+  subgraph J["The period starts after 17 and ends with 37: between two files"]
+    direction LR
+    K["0 at 1 to 3"] -- "10, surely<br/>outside" --> L["10 at 11 to 13"] -. "10, perhaps<br/>inside" .-> M["20 at 21 to 23"] == "10, surely<br/>inside" ==> N["30 at 31 to 33"] -. "10, perhaps<br/>inside" .-> O["40 at 41 to 43"]
+  end
+  I ~~~ J
+  classDef cut fill:#f2b134,color:#1a1a1a,stroke:#a87410
+```
+
 | The period starts after | Where that is | The files allow |
 |---:|---|---|
 | 11 | The first moment of a stretch | 10 to 30 |

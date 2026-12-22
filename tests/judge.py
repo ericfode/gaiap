@@ -967,6 +967,13 @@ def readings(text):
     return [[int(one[2]), int(one[3] or one[2]), int(one[1]), None if one[4] else int(one[5] or 0)] for one in found]
 
 
+def place(files, at):
+    for sure, last, _, _ in files:
+        if sure <= at <= last:
+            return "The first moment of a stretch" if at == sure else "The last moment of a stretch" if at == last else "Inside a stretch"
+    return "Between two files"
+
+
 def entries(text):
     return [[1, int(at), int(amount)] for amount, at in (part.split(" at ") for part in text.split(", "))]
 
@@ -1010,7 +1017,7 @@ class Page(unittest.TestCase):
         return [int(one) for one in found]
 
     def setUp(self):
-        self.period = self.told(r"The period starts after (\d+) and ends with (\d+)")
+        self.period = self.told(r"(?m)^The period starts after (\d+) and ends with (\d+)")
 
     def check(self, cases):
         given = answers(["judge", evidence, claim, [], 0] for evidence, claim, _, _ in cases)
@@ -1032,6 +1039,29 @@ class Page(unittest.TestCase):
                   for missing, name, allowed in self.rows("Not granted", "Verdict", "The files allow")]
         self.assertGreater(len(cases), 20)
         self.check(cases)
+
+    def test_pictures_of_rises(self):
+        whole, sizes = [True, True, True], {"surely inside": (1, 1), "perhaps inside": (0, 1), "surely outside": (0, 0)}
+        edge = r'(\w+)(?:\["[^"]+"\])?(?::::\w+)? (?:-\.|==|--) "(\d+), ([a-z ]+)" (?:\.->|==>|-->) (?=(\w+))'
+        pictures = [part.replace("<br/>", " ") for block in re.findall(r"```mermaid\n(.*?)```", self.text, re.S) for part in block.split("  subgraph ")]
+        pictures = [part for part in pictures if re.search(edge, part)]
+        self.assertEqual(len(pictures), 3)
+        for picture in pictures:
+            [after], [until] = (re.findall(rf"{word} (\d+)", picture) for word in ("after", "ends with"))
+            files = {name: readings(told)[0] for name, told in re.findall(r'(\w+)\["(\d+ at [\d to]+)"\]', picture)}
+            names, rises = list(files), re.findall(edge, picture)
+            self.assertEqual({(one, other) for one, _, _, other in rises}, set(zip(names, names[1:])))
+            rows, told = [list(files.values())], []
+            for one, rise, where, other in rises:
+                self.assertEqual(files[other][2] - files[one][2], int(rise))
+                rows.append([[sure, last, int(rise) * (names.index(name) > names.index(one)), since] for name, (sure, last, _, since) in files.items()])
+                told.append([int(rise) * times for times in sizes[where]])
+            found = [ends[code_of(whole)] for ends in answers(["ranges", [1, [int(after), int(until), 0], whole, [[1, looks]], []]] for looks in rows)]
+            self.assertEqual(found, [[sum(ends) for ends in zip(*told)], *told])
+            cut = {name for name, look in files.items() for end in (after, until) if place([look], int(end)) == "Inside a stretch"}
+            self.assertEqual(cut, set(re.findall(r'(\w+)\["[^"]+"\]:::cut', picture)))
+            for where in re.findall(r"ends with \d+: (\w+)", picture):
+                self.assertEqual({place(files.values(), int(end)).split()[0].lower() for end in (after, until)}, {where})
 
     def test_lists_and_derived_amounts(self):
         bare, period = [False, False, False], [*self.period, 0]
@@ -1072,12 +1102,6 @@ class Page(unittest.TestCase):
             self.assertEqual(found, [int(low), int(high)])
 
     def test_files_made_at_an_unknown_moment(self):
-        def place(at):
-            for sure, last, _, _ in files:
-                if sure <= at <= last:
-                    return "The first moment of a stretch" if at == sure else "The last moment of a stretch" if at == last else "Inside a stretch"
-            return "Between two files"
-
         whole = [True, True, True]
         period = self.told(r"The period starts after (\d+) and ends with (\d+), as before\. The slack is (\d+)\.")
         cases = [(period, readings(cell(files)), says, name, amounts_of(allowed), why)
@@ -1085,7 +1109,7 @@ class Page(unittest.TestCase):
         files, length = re.search(r"Here the files are `(.+?)`, and each period is (\d+) moments long", self.text).groups()
         files = readings(files)
         for start, where, allowed in self.rows("The period starts after", "Where that is", "The files allow"):
-            self.assertEqual(where, place(int(start)))
+            self.assertEqual(where, place(files, int(start)))
             cases.append(([int(start), int(start) + int(length), 0], files, "20", "bounded", amounts_of(allowed), ""))
         given = answers(["judge", [1, asked, whole, [[1, looks]], []], ["plain", amounts_of(says)], [], 0] for asked, looks, says, *_ in cases)
         for (asked, looks, _, name, allowed, why), answer in zip(cases, given, strict=True):
