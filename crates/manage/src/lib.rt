@@ -37,13 +37,13 @@ pub fn report(journal: &Journal, policy: &Policy, rows: usize) -> R<(J, String)>
     let levers = levers::read(&facts, &prices, &jobs, &idle, &crafts)?;
     let wheel = wheel::turns(journal, policy, &prices).unwrap_or(J::Null);
     let questions = ask::read(&facts, &jobs, &idle, &levers, &brings);
-    let (stock, sells) = (facts.shelves.values().map(|shelf| shelf.cost).sum(), brings.values().filter_map(|row| row.amount).sum());
+    let shelves = worth::shelves(&facts, &brings);
     let period = policy.period;
     let whole = obj(vec![("format", s("gaiap-report/1")), ("entity", s(&journal.entity)), ("source", s(&journal.source)), ("epoch", s(&journal.epoch)),
         ("period", obj(vec![("fromMs", count(period.from)), ("toMs", count(period.to)), ("knownByMs", count(period.known))])), ("turnMs", count(policy.turn.unwrap_or(period.to - period.from))),
-        ("trust", money::trust(&facts)), ("result", money::result(&facts, stock, sells)), ("went", money::went(&facts)), ("jobs", page::jobs(&facts, &jobs, rows)),
+        ("trust", money::trust(&facts)), ("result", money::result(&facts, &shelves)), ("went", money::went(&facts)), ("jobs", page::jobs(&facts, &jobs, rows)),
         ("crafts", page::crafts(&facts, &crafts, rows)), ("stock", idle::stock(&facts, &prices, &brings, rows)?), ("stuck", idle.show(&facts, rows)), ("levers", levers.show(&facts, rows)), ("wheel", growth::cut(&wheel)), ("ask", ask::show(&questions, rows)), ("checks", checks::read(&facts, &jobs, &levers)?)]);
-    Ok((whole, brief::write(&Told { facts: &facts, jobs: &jobs, crafts: &crafts, idle: &idle, levers: &levers, wheel: &wheel, questions: &questions, stock: [stock, sells] })))
+    Ok((whole, brief::write(&Told { facts: &facts, jobs: &jobs, crafts: &crafts, idle: &idle, levers: &levers, wheel: &wheel, questions: &questions, shelves: &shelves })))
 }
 
 pub fn cli(args: &[String]) -> R<String> {

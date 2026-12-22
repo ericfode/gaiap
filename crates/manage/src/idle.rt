@@ -66,7 +66,7 @@ pub fn stock(facts: &Facts, prices: &Prices, brings: &BTreeMap<Spot, Brings>, mo
     for (spot, shelf) in &facts.shelves {
         let gets = prices.gets(&spot.0, &spot.1, shelf.units)?;
         let (known, sold) = (Some(gets.amount as i128).filter(|_| gets.short == 0), brings[spot].amount);
-        let body = obj(vec![("item", s(&spot.0)), ("place", name(&spot.1)), ("units", count(shelf.units)), ("setAside", count(shelf.aside)), ("underWay", count(shelf.away)), ("cost", big(shelf.cost)), ("gets", maybe(known)), ("brings", maybe(sold)), ("from", J::Arr(brings[spot].from.iter().map(|name| s(name)).collect())),
+        let body = obj(vec![("item", s(&spot.0)), ("place", name(&spot.1)), ("units", count(shelf.units)), ("setAside", count(shelf.aside)), ("underWay", count(shelf.away)), ("unpriced", count(shelf.unpriced)), ("cost", maybe(Some(shelf.cost).filter(|_| shelf.unpriced < shelf.units || shelf.units == 0))), ("gets", maybe(known)), ("brings", maybe(sold)), ("from", J::Arr(brings[spot].from.iter().map(|name| s(name)).collect())),
             ("stillMs", count(period.to - shelf.moved)), ("lastsMs", maybe(per(shelf.units as i128, shelf.used, period.to - period.from))), ("usedBy", name(&shelf.by))]);
         rows.push(Row { weight: shelf.cost.max(sold.unwrap_or(0)), name: format!("{} {}", spot.0, spot.1), sums: vec![("cost", shelf.cost), ("brings", sold.unwrap_or(0))], body });
     }

@@ -46,3 +46,14 @@ pub fn brings(facts: &Facts, prices: &Prices) -> R<BTreeMap<Spot, Brings>> {
         Ok((spot.clone(), Brings { amount, from: sum.steps.into_iter().map(|step| step.source).collect() }))
     }).collect()
 }
+
+pub struct Shelves {
+    pub cost: i128,
+    pub brings: Option<i128>,
+    pub unknown: i128,
+}
+
+pub fn shelves(facts: &Facts, brings: &BTreeMap<Spot, Brings>) -> Shelves {
+    let cost = |known: bool| facts.shelves.iter().filter(|row| brings[row.0].amount.is_some() == known).map(|row| row.1.cost).sum::<i128>();
+    Shelves { cost: cost(true) + cost(false), brings: if facts.shelves.is_empty() { Some(0) } else { brings.values().filter_map(|row| row.amount).reduce(|a, b| a + b) }, unknown: cost(false) }
+}

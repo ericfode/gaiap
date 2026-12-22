@@ -33,7 +33,7 @@ pub fn told(wheel: &J, turn: &str) -> Vec<String> {
         (_, "gaps") => "Nobody can say: too much is unexplained.".to_string(),
         _ => "Nobody can say: a price is missing.".to_string(),
     };
-    let mut first = format!("{verdict} {}", if left > 0 { format!("{} was left over", credits(left)) } else { format!("Nothing was left over, {} was missing", credits(-left)) });
+    let mut first = format!("{verdict} {}", match left { 0 => "Nothing was left over".to_string(), left if left > 0 => format!("{} was left over", credits(left)), left => format!("Nothing was left over, and {} was missing", credits(-left)) });
     first += &match number(now, "more.amount") {
         None => ".".to_string(),
         Some(0) => format!(", the same as the {turn} before."),
@@ -44,7 +44,7 @@ pub fn told(wheel: &J, turn: &str) -> Vec<String> {
         }
     };
     let mut second = Vec::new();
-    let put: Vec<String> = rows(now, "putIn.rows").iter().filter(|row| number(row, "amount").unwrap_or(0) > 0).map(|row| a(word(row, "item"))).collect();
+    let put: Vec<String> = rows(now, "putIn.rows").iter().filter(|row| number(row, "amount").unwrap_or(0) > 0).map(|row| match (word(row, "lot"), word(row, "item")) { (_, "") => "work under way".to_string(), ("", goods) => many(goods, 2), (_, ship) => a(ship) }).collect();
     if let Some(amount) = number(now, "putIn.amount").filter(|amount| *amount > 0) { second.push(format!("{} went into {}.", credits(amount), if put.is_empty() || put.len() > 3 { "more ships and stations".to_string() } else { listed(&put) })); }
     if let Some(parts) = number(now, "payback") { second.push(format!("What you added the {turn} before pays itself back in {} {turn}s.", tenths(parts))); }
     if let Some(hold) = now.get("holdsBack") { second.extend(holds(hold)); }

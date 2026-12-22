@@ -56,19 +56,19 @@ fn says(row: &Question, known: &dyn Fn(&str) -> String) -> String {
     let what = if row.unit == "cr" { credits(amount) } else { row.worth.map_or(goods(), |_| format!("{} worth {worth}", goods())) };
     let (place, due) = (title(row.place), row.since.map_or(String::new(), |since| format!(", due on {}", day(since))));
     let last = row.since.map_or("Nobody had counted there before".to_string(), |since| format!("The last count before was on {}", day(since)));
-    let count = |word: &str| if row.count == 1 { word.to_string() } else { format!("{} {}s", units(row.count as u64), word) };
-    let lot = if row.lot.is_empty() { title(row.names.first().unwrap_or(&"")) } else { title(row.lot) };
+    let entries = if row.count == 1 { format!("entry {}", row.names.first().unwrap_or(&row.lot)) } else { format!("{} entries", units(row.count as u64)) };
+    let are = if row.unit == "cr" || amount.unsigned_abs() == 1 { "is" } else { "are" };
     match row.kind {
-        "found" => format!("{what} is at {place} that nobody booked. {last}. Who brought it?"),
-        "missing" => format!("{what} is missing at {place}. {last}. Who took it, or which record is missing?"),
+        "found" => format!("{what} {are} at {place} that nobody booked. {last}. Who brought {}?", if are == "is" { "it" } else { "them" }),
+        "missing" => format!("{what} {are} missing at {place}. {last}. Who took {}, or which record is missing?", if are == "is" { "it" } else { "them" }),
         "uncounted" => format!("Nobody counted {} at {place}. The books say {worth}.", few(&row.names)),
         "unpriced" => format!("Nobody knows what {} cost. Give an estimate and the reason.", goods()),
         "late" => format!("{} owes {what}{due}. Ask for it, or agree on a new day.", title(row.party)),
         "overdue" => format!("You owe {} {what}{due}. Settle it, or agree on a new day.", title(row.party)),
         "unresolved" => format!("The answer to a command over {worth} was lost{}. Did it happen?", row.since.map_or(String::new(), |since| format!(" on {}", day(since)))),
         "unseen" => format!("Nobody has heard of {} for long: the last word was on {}. Is it still there?", ship(row.lot), row.since.map_or("no day".to_string(), day)),
-        "no-purpose" => format!("{worth} was booked without a job, in {}. What was it for?", if row.count == 1 { lot } else { count("entry").replace("entrys", "entries") }),
-        "no-time" => format!("Nobody said when {} happened. It counts nowhere until then.", if row.count == 1 { lot } else { count("entry").replace("entrys", "entries") }),
+        "no-purpose" => format!("{worth} was booked without a job, in {entries}. What was it for?"),
+        "no-time" => format!("Nobody said when {entries} happened. {} nowhere until then.", if row.count == 1 { "It counts" } else { "They count" }),
         _ => format!("Nobody recorded {} for {}. The goal is {}.", thing(row.item), known(if row.purpose.is_empty() { SHARED } else { row.purpose }), units(amount.unsigned_abs() as u64)),
     }
 }

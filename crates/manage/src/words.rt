@@ -62,7 +62,7 @@ pub fn span(ms: u64) -> Option<&'static str> { if ms == 7 * DAY { Some("week") }
 
 pub fn line(word: &str) -> String {
     const PLAIN: [(&str, &str); 24] = [("unearned", "work still to be done"), ("borrowings", "loans"), ("loans", "loans to others"), ("contributed", "shares of the owners"), ("distributions-due", "shares paid to members"), ("distributed", "shares paid to members"),
-        ("payables", "older bills"), ("receivables", "older claims"), ("advances", "goods still to come"), ("rights", "licences and cover"), ("tax-due", "tax"), ("interest-due", "interest"), ("finance-income", "interest"), ("finance-cost", "interest"), ("deposits", "deposits of others"),
+        ("payables", "older bills"), ("receivables", "older claims"), ("advances", "things paid ahead"), ("rights", "licences and cover"), ("tax-due", "tax"), ("interest-due", "interest"), ("finance-income", "interest"), ("finance-cost", "interest"), ("deposits", "deposits of others"),
         ("support", "gifts"), ("aid-given", "gifts to others"), ("recoveries", "insurance"), ("disposal-gains", "sold equipment"), ("casualties", "losses"), ("uncollectible", "claims given up"), ("penalties", "fines"), ("labor", "pay"), ("provisions", "promises kept")];
     PLAIN.iter().find(|row| row.0 == word).map_or(thing(word), |row| row.1.to_string())
 }

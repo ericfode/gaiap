@@ -327,9 +327,9 @@ fn shelves(journal: &Journal, policy: &Policy, table: &Table) -> R<(BTreeMap<Spo
             if policy.pools == Pools::Entity { *apart.entry(item).or_default() += amount; } else { out.entry((item, place)).or_default().0.cost += amount; }
         } else if class.element == Element::Held {
             let (kind, item) = journal.text(cell.unit).split_once(':').ok_or("Goods without a name lie on a shelf")?;
-            if class.code == EQUIPMENT { *service.entry(item.to_string()).or_default() += amount; continue; }
+            if class.code == EQUIPMENT { if kind == "item" { *service.entry(item.to_string()).or_default() += amount; } continue; }
             let (shelf, units) = out.entry((item.to_string(), place)).or_default();
-            if kind == "unpriced" { shelf.unpriced += size(amount); }
+            if kind == "unpriced" { shelf.unpriced += size(amount); continue; }
             *units += amount;
             match class.code { "held:transit" => shelf.away += size(amount), "held:reserved" => shelf.aside += size(amount), _ => {} }
         }
