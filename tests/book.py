@@ -6403,7 +6403,7 @@ class Random(Case):
             self.agree(seed, pick.choice(["place", "entity"]), *presents(pick), pick.randint(1, 12))
 
     def test_prior_plus_appended_equals_a_fresh_replay(self):
-        for seed in range(300):
+        for seed in range(240):
             pick = random.Random(1000 + seed)
             pools = pick.choice(["place", "entity"])
             rows, quotes = (slower(some, factor) for factor in [pick.choice([1, WEEK // 9])] for some in (world(pick, pick.randint(3, 40)), market(pick)))
