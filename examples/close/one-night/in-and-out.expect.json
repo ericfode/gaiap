@@ -1,9 +1,0 @@
-{
- "journal": "in-and-out.journal.ndjson",
- "values": {
-  "trust/pilot-7/kind": "member",
-  "trust/pilot-7/paidIn": "6000",
-  "verdicts/solvent/value": "-18000",
-  "verdicts/solvent/low": "-24000"
- }
-}

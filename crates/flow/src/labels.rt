@@ -1,0 +1,496 @@
+use std::collections::BTreeMap;
+use ledger::chart::{CHART, Element};
+use ledger::model::{Move, NONE, Sym};
+use wire::R;
+use crate::engine::{NO, Step, Tanks};
+use crate::pots::{Parts, Pot, plus, share};
+use crate::refs::{Refs, Sum};
+use crate::roles::{End, Spot, line, names};
+use crate::scope::{Gap, Kind, Scope};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Label {
+    pub origin: u32,
+    pub owner: Sym,
+    pub batch: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Origin<'a> {
+    pub unit: Sym,
+    pub source: &'a str,
+    pub what: &'a str,
+    pub place: Sym,
+    pub job: Sym,
+    pub party: Sym,
+}
+
+#[derive(Debug, Clone)]
+pub struct Source<'a> {
+    pub origin: Origin<'a>,
+    pub opening: i128,
+    pub added: Sum,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Way<'a> {
+    pub unit: Sym,
+    pub end: End,
+    pub class: usize,
+    pub detail: &'a str,
+    pub item: &'a str,
+    pub place: Sym,
+    pub lot: Sym,
+    pub job: Sym,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Part {
+    pub units: i128,
+    pub unpriced: i128,
+    pub cost: i128,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Load {
+    pub part: Part,
+    pub refs: Refs,
+}
+
+#[derive(Debug, Clone)]
+pub struct Batch<'a> {
+    pub lot: Sym,
+    pub item: &'a str,
+    pub place: Sym,
+    pub out: Part,
+    pub sold: Part,
+    pub used: Part,
+    pub passed: Part,
+    pub lost: Part,
+    pub missing: Part,
+    pub held: Part,
+    pub received: i128,
+    pub rank: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Side {
+    Received,
+    Costs,
+    Lost,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Line<'a> {
+    pub unit: Sym,
+    pub job: Sym,
+    pub class: usize,
+    pub what: &'a str,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Hole<'a> {
+    pub job: Sym,
+    pub place: Sym,
+    pub missing: bool,
+    pub item: &'a str,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Bill<'a> {
+    pub lot: Sym,
+    pub side: Side,
+    pub name: &'a str,
+    pub what: &'a str,
+    pub place: Sym,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Took<'a> {
+    pub lot: Sym,
+    pub item: &'a str,
+    pub place: Sym,
+    pub how: &'a str,
+    pub from: Sym,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Pass<'a> {
+    pub from: Sym,
+    pub to: Sym,
+    pub item: &'a str,
+    pub place: Sym,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Shelf {
+    pub last: usize,
+    pub used: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Turned {
+    pub step: Step,
+    pub strands: Vec<(u32, u32, u64)>,
+    pub born: (u32, u64),
+    pub filled: Parts,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Turn<'a> {
+    job: Sym,
+    lot: Sym,
+    within: Sym,
+    leaves: Sym,
+    was: Option<End>,
+    end: Option<End>,
+    kind: Kind,
+    gives: &'a str,
+    gets: &'a str,
+    place: Sym,
+    inside: bool,
+}
+
+pub struct Labels<'a, 'b> {
+    scope: &'b Scope<'a>,
+    tanks: &'b Tanks<'a>,
+    labels: Vec<Label>,
+    colours: BTreeMap<Label, u32>,
+    born: BTreeMap<Origin<'a>, u32>,
+    placed: BTreeMap<(Sym, &'a str, Sym), u32>,
+    sales: Vec<(&'a str, u32, u64)>,
+    taping: bool,
+    short: (u32, u64),
+    pub tape: Vec<Turned>,
+    pub origins: Vec<Source<'a>>,
+    pub ends: BTreeMap<(u32, Way<'a>), Sum>,
+    pub books: BTreeMap<Line<'a>, Sum>,
+    pub holes: BTreeMap<Hole<'a>, Sum>,
+    pub handed: BTreeMap<Pass<'a>, Load>,
+    pub batches: Vec<Batch<'a>>,
+    pub loads: BTreeMap<Took<'a>, Load>,
+    pub bills: BTreeMap<Bill<'a>, Sum>,
+    pub before: BTreeMap<Sym, i128>,
+    pub after: BTreeMap<(Sym, Spot), i128>,
+    pub shelves: Vec<Shelf>,
+    pub takers: BTreeMap<(u32, Sym), u64>,
+}
+
+impl Part {
+    pub fn add(&mut self, kind: Kind, amount: i128) {
+        match kind {
+            Kind::Money => self.cost += amount,
+            Kind::Goods => self.units += amount,
+            _ => self.unpriced += amount,
+        }
+    }
+}
+
+impl Load {
+    fn add(&mut self, rank: usize, kind: Kind, amount: i128) {
+        self.part.add(kind, amount);
+        self.refs.note(rank, amount.unsigned_abs() as u64);
+    }
+}
+
+impl<'a> Batch<'a> {
+    fn new(lot: Sym, item: &'a str, place: Sym) -> Batch<'a> {
+        let none = Part::default();
+        Batch { lot, item, place, out: none, sold: none, used: none, passed: none, lost: none, missing: none, held: none, received: 0, rank: 0 }
+    }
+
+    fn fate(&mut self, end: End) -> &mut Part {
+        match end {
+            End::Sold => &mut self.sold,
+            End::Lost | End::Wasted => &mut self.lost,
+            End::Unexplained => &mut self.missing,
+            End::Returned => &mut self.passed,
+            End::Held => &mut self.held,
+            _ => &mut self.used,
+        }
+    }
+}
+
+impl<'a, 'b> Labels<'a, 'b> {
+    pub fn new(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>, taping: bool) -> Labels<'a, 'b> {
+        Labels { scope, tanks, labels: Vec::new(), colours: BTreeMap::new(), born: BTreeMap::new(), placed: BTreeMap::new(), sales: Vec::new(), taping, short: (NO, 0), tape: Vec::new(), origins: Vec::new(),
+            ends: BTreeMap::new(), books: BTreeMap::new(), holes: BTreeMap::new(), handed: BTreeMap::new(), batches: vec![Batch::new(NONE, "", NONE)], loads: BTreeMap::new(), bills: BTreeMap::new(),
+            before: BTreeMap::new(), after: BTreeMap::new(), shelves: vec![Shelf::default(); tanks.keys.len()], takers: BTreeMap::new() }
+    }
+
+    pub fn label(&self, colour: u32) -> Label { self.labels[colour as usize] }
+
+    pub fn who(&self, step: &Step) -> (Sym, Sym) {
+        let turn = self.turn(step);
+        if turn.end == Some(End::Unexplained) { (NONE, NONE) } else { (turn.job, turn.lot) }
+    }
+
+    pub fn first(&self, colour: u32, job: Sym, lot: Sym) -> usize {
+        let label = self.label(colour);
+        if !lot.is_none() && self.batches[label.batch as usize].lot == lot { 0 } else if !job.is_none() && label.owner == job { 1 } else { 2 }
+    }
+
+    pub fn paint(&mut self, step: &Step, parts: Parts) -> R<Parts> {
+        let turn = self.turn(step);
+        let mut born = std::mem::replace(&mut self.short, (NO, 0));
+        if step.from == NO { born = (self.birth(step, &turn), step.amount); }
+        let parts = if step.from == NO { vec![born] } else { parts };
+        self.shelve(step, &turn);
+        let stays = match turn.end {
+            None | Some(End::Lost | End::Wasted | End::Returned) => turn.job.is_none(),
+            Some(end) => end == End::Unexplained,
+        };
+        let (mut out, mut strands) = (Parts::new(), Vec::new());
+        for (colour, amount) in parts {
+            let old = self.label(colour);
+            let owner = if stays { old.owner } else { turn.job };
+            let new = Label { origin: old.origin, owner, batch: self.batch(step, &turn, &old, owner) };
+            self.tell(step, &turn, &old, &new, amount)?;
+            let next = self.colour(new);
+            plus(&mut out, next, amount)?;
+            if self.taping { strands.push((colour, next, amount)); }
+        }
+        if self.taping { self.tape.push(Turned { step: *step, strands, born, filled: Parts::new() }); }
+        Ok(out)
+    }
+
+    pub fn missing(&mut self, step: &Step, short: u64) -> u32 {
+        let key = *self.tanks.key(step.from);
+        let (job, _) = self.who(step);
+        let what = if key.item.is_empty() { self.scope.names(self.moved(step).from).0 } else { key.item };
+        let added = if self.tanks.end(step.from).is_some() { 0 } else { short };
+        self.short = (self.arise(step, Origin { unit: key.unit, source: "overdrawn", what, place: key.place, job, party: NONE }, added), short);
+        self.short.0
+    }
+
+    pub fn filled(&mut self, step: &Step, parts: &[(u32, u64)]) {
+        if let Some(turned) = self.tape.last_mut() { turned.filled = parts.to_vec(); }
+        let kind = self.scope.kind(self.moved(step).to);
+        for (colour, amount) in parts {
+            let label = self.label(*colour);
+            if label.batch != 0 { self.batches[label.batch as usize].passed.add(kind, *amount as i128); }
+            if !self.scope.inside(step.rank) { continue; }
+            let way = Way { end: End::Overdrawn, ..self.way(step.to, label.owner) };
+            self.ends.entry((label.origin, way)).or_default().add(step.rank, *amount as i128);
+        }
+    }
+
+    pub fn settle(&mut self, rank: usize) -> R<()> {
+        let scope = self.scope;
+        let entry = scope.entry(rank);
+        let sales = std::mem::take(&mut self.sales);
+        let mut prices: BTreeMap<&'a str, (i128, Sym)> = BTreeMap::new();
+        for m in &entry.moves {
+            let job = scope.job(entry, m);
+            if scope.loose(m) { self.gape(rank, m, job, m.amount as i128)?; }
+            for (cell, sign) in [(m.from, 1i128), (m.to, -1i128)] {
+                let (class, item) = (scope.class(cell), scope.item(cell));
+                if class.element != Element::Revenue && class.element != Element::In { continue; }
+                let (amount, (name, what)) = (sign * m.amount as i128, scope.names(cell));
+                self.book(rank, Line { unit: scope.cell(cell).unit, job, class: scope.journal.classes[cell as usize], what: if class.element == Element::In { "" } else { what } }, amount);
+                let (lot, place) = (scope.lot(entry, m), scope.near(entry, m, |at| at.place));
+                if class.code == "revenue:goods" && sales.iter().any(|sale| sale.0 == item) { prices.entry(item).or_insert((0, place)).0 += amount; }
+                else if class.element == Element::Revenue && !lot.is_none() { self.bill(rank, Bill { lot, side: Side::Received, name, what, place }, amount); }
+            }
+        }
+        for (what, (price, place)) in prices {
+            let sold: Parts = sales.iter().filter(|sale| sale.0 == what).map(|sale| (sale.1, sale.2)).collect();
+            let size = u64::try_from(price.unsigned_abs()).map_err(|_| "The price of a sale exceeds 64 bits".to_string())?;
+            for (at, amount) in share(size, &sold)? {
+                let (batch, amount) = (&mut self.batches[at as usize], price.signum() * amount as i128);
+                if !batch.item.is_empty() { batch.received += amount; continue; }
+                let lot = batch.lot;
+                if !lot.is_none() { self.bill(rank, Bill { lot, side: Side::Received, name: "sales", what, place }, amount); }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn open(&mut self, pots: &[Pot]) {
+        for (tank, colour, amount) in held(self.tanks, pots) {
+            let label = self.label(colour);
+            self.origins[label.origin as usize].opening += amount as i128;
+            if self.tanks.keys[tank].spot != Spot::Goods { *self.before.entry(label.owner).or_insert(0) += amount as i128; }
+        }
+    }
+
+    pub fn close(&mut self, pots: &[Pot]) {
+        for (tank, colour, amount) in held(self.tanks, pots) {
+            let (label, key, size) = (self.label(colour), self.tanks.keys[tank], amount as i128);
+            self.ends.entry((label.origin, self.rests(tank as u32, label.owner))).or_default().amount += size;
+            let unit = self.scope.text(key.unit);
+            let kind = if unit == "cr" { Kind::Money } else if unit.starts_with("item:") { Kind::Goods } else { Kind::Blank };
+            self.batches[label.batch as usize].held.add(kind, size);
+            if kind == Kind::Money { *self.after.entry((label.owner, key.spot)).or_insert(0) += size; }
+        }
+    }
+
+    fn turn(&self, step: &Step) -> Turn<'a> {
+        let scope = self.scope;
+        let entry = scope.entry(step.rank);
+        let m = &entry.moves[step.index];
+        let holds = |tank: u32| if self.tanks.end(tank).is_some() { NONE } else { scope.work(self.tanks.key(tank).lot) };
+        let end = if step.to == NO && scope.class(m.to).code == "equity:unidentified" { Some(End::Unexplained) } else { self.tanks.end(step.to) };
+        Turn { job: scope.job(entry, m), lot: scope.lot(entry, m), within: holds(step.to), leaves: holds(step.from),
+            was: if step.from == NO { None } else { self.tanks.end(step.from) }, end, kind: scope.kind(m.to), gives: scope.item(m.from), gets: scope.item(m.to),
+            place: scope.near(entry, m, |at| at.place), inside: scope.inside(step.rank) }
+    }
+
+    fn birth(&mut self, step: &Step, turn: &Turn<'a>) -> u32 {
+        let scope = self.scope;
+        let entry = scope.entry(step.rank);
+        let m = &entry.moves[step.index];
+        let what = if turn.gets.is_empty() { scope.names(m.to).0 } else { turn.gets };
+        let origin = Origin { unit: scope.cell(m.to).unit, source: self.how(step), what, place: turn.place, job: turn.job, party: scope.near(entry, m, |at| at.party) };
+        self.arise(step, origin, step.amount)
+    }
+
+    pub fn how(&self, step: &Step) -> &'a str {
+        let scope = self.scope;
+        let m = self.moved(step);
+        let explained = scope.class(m.from).code == "equity:unidentified" && !m.clears.is_none();
+        if scope.spot(m.from) != Spot::Purse && !explained { return line(scope.class(m.from)); }
+        if matches!(scope.spot(m.to), Spot::Stock | Spot::Plant | Spot::Right) { "bought" } else { "paid" }
+    }
+
+    fn arise(&mut self, step: &Step, origin: Origin<'a>, amount: u64) -> u32 {
+        let next = self.origins.len() as u32;
+        let at = *self.born.entry(origin).or_insert(next);
+        if at == next { self.origins.push(Source { origin, opening: 0, added: Sum::default() }); }
+        if self.scope.inside(step.rank) { self.origins[at as usize].added.add(step.rank, amount as i128); }
+        self.colour(Label { origin: at, owner: origin.job, batch: 0 })
+    }
+
+    fn colour(&mut self, label: Label) -> u32 {
+        let next = self.labels.len() as u32;
+        let at = *self.colours.entry(label).or_insert(next);
+        if at == next { self.labels.push(label); }
+        at
+    }
+
+    fn lay(&mut self, lot: Sym, item: &'a str, place: Sym) -> u32 {
+        let next = self.batches.len() as u32;
+        let at = *self.placed.entry((lot, item, place)).or_insert(next);
+        if at == next { self.batches.push(Batch::new(lot, item, place)); }
+        at
+    }
+
+    fn batch(&mut self, step: &Step, turn: &Turn<'a>, old: &Label, owner: Sym) -> u32 {
+        let Some(end) = turn.end else {
+            if !turn.within.is_none() { return self.lay(turn.within, "", NONE); }
+            if !turn.lot.is_none() && (step.from == NO || turn.leaves == turn.lot) { return self.lay(turn.lot, turn.gets, turn.place); }
+            return if owner == old.owner { old.batch } else { 0 };
+        };
+        if old.batch != 0 && (end == End::Sold || end == End::Returned || end.loses()) {
+            let (lot, whole) = (self.batches[old.batch as usize].lot, !self.batches[old.batch as usize].item.is_empty());
+            return if whole || turn.gives.is_empty() { old.batch } else { self.lay(lot, turn.gives, turn.place) };
+        }
+        if turn.lot.is_none() { 0 } else { self.lay(turn.lot, "", NONE) }
+    }
+
+    fn tell(&mut self, step: &Step, turn: &Turn<'a>, old: &Label, new: &Label, amount: u64) -> R<()> {
+        let (rank, kind, size, m) = (step.rank, turn.kind, amount as i128, self.moved(step));
+        if kind == Kind::Money && self.scope.gaping(&m) { self.gape(rank, &m, if step.from == NO { new.owner } else { old.owner }, size)?; }
+        if let Some(was) = turn.was {
+            self.batches[old.batch as usize].fate(was).add(kind, -size);
+            if was == End::Sold && kind == Kind::Goods { self.sales.push((turn.gives, old.batch, amount)); }
+            self.tally(rank, old, self.way(step.from, old.owner), -size);
+        }
+        if old.batch != new.batch { self.pass(step, turn, old, new, size); }
+        if old.owner != new.owner && step.from != NO && self.scope.inside(rank) {
+            self.handed.entry(Pass { from: old.owner, to: new.owner, item: turn.gives, place: turn.place }).or_default().add(rank, kind, size);
+        }
+        let Some(end) = turn.end else { return Ok(()) };
+        self.batches[new.batch as usize].fate(end).add(kind, size);
+        if end == End::Sold && kind == Kind::Goods { self.sales.push((turn.gives, new.batch, amount)); }
+        self.tally(rank, new, if step.to == NO { self.way_out(step, new.owner) } else { self.way(step.to, new.owner) }, size);
+        let lot = self.batches[new.batch as usize].lot;
+        if matches!(end, End::Lost | End::Wasted) && kind == Kind::Money && !lot.is_none() {
+            let (name, what) = self.scope.names(m.to);
+            self.bill(rank, Bill { lot, side: Side::Lost, name, what, place: turn.place }, size);
+        }
+        Ok(())
+    }
+
+    fn pass(&mut self, step: &Step, turn: &Turn<'a>, old: &Label, new: &Label, size: i128) {
+        let (left, open) = (&self.batches[old.batch as usize], &self.batches[new.batch as usize]);
+        let (lot, lands, lifts) = (open.lot, !open.item.is_empty(), left.lot == open.lot && left.item.is_empty());
+        if lands {
+            let batch = &mut self.batches[new.batch as usize];
+            batch.out.add(turn.kind, size);
+            batch.rank = step.rank;
+        }
+        if lifts && !lot.is_none() { return; }
+        if old.batch != 0 { self.batches[old.batch as usize].passed.add(turn.kind, size); }
+        if lot.is_none() { return; }
+        let to = self.moved(step).to;
+        let item = if step.from != NO { turn.gives } else if self.scope.spot(to) == Spot::End { "" } else { turn.gets };
+        if item.is_empty() && turn.kind == Kind::Money {
+            let (name, what) = self.scope.names(to);
+            self.bill(step.rank, Bill { lot, side: Side::Costs, name, what, place: turn.place }, size);
+            return;
+        }
+        let how = if step.from == NO { self.how(step) } else { "stock" };
+        self.loads.entry(Took { lot, item, place: turn.place, how, from: old.owner }).or_default().add(step.rank, turn.kind, size);
+    }
+
+    fn tally(&mut self, rank: usize, label: &Label, way: Way<'a>, size: i128) {
+        if self.scope.inside(rank) { self.ends.entry((label.origin, way)).or_default().add(rank, size); }
+        if way.end == End::Returned || CHART[way.class].element == Element::Equity && way.end == End::Unexplained { return; }
+        let class = &CHART[way.class];
+        let what = names(class, way.detail, if class.element == Element::Out { "" } else { way.item }).1;
+        self.book(rank, Line { unit: self.origins[label.origin as usize].origin.unit, job: label.owner, class: way.class, what }, size);
+    }
+
+    fn book(&mut self, rank: usize, line: Line<'a>, size: i128) {
+        if self.scope.inside(rank) { self.books.entry(line).or_default().add(rank, size); }
+    }
+
+    fn gape(&mut self, rank: usize, m: &Move, job: Sym, size: i128) -> R<()> {
+        if !self.scope.inside(rank) { return Ok(()); }
+        let item = if self.scope.item(m.from).is_empty() { self.scope.item(m.to) } else { self.scope.item(m.from) };
+        let (missing, amount) = match self.scope.gap(m)? { Gap::New(missing) => (missing, size), Gap::Back(missing) => (missing, -size), Gap::Late => return Ok(()) };
+        let place = self.scope.near(self.scope.entry(rank), m, |at| at.place);
+        self.holes.entry(Hole { job, place, missing, item }).or_default().add(rank, amount);
+        Ok(())
+    }
+
+    fn bill(&mut self, rank: usize, bill: Bill<'a>, size: i128) { self.bills.entry(bill).or_default().add(rank, size); }
+
+    fn moved(&self, step: &Step) -> Move { self.scope.entry(step.rank).moves[step.index] }
+
+    fn shelve(&mut self, step: &Step, turn: &Turn<'a>) {
+        if !matches!(turn.kind, Kind::Goods | Kind::Blank) { return; }
+        if step.to != NO && step.fresh { self.shelves[step.to as usize].last = step.rank; }
+        if step.from == NO { return; }
+        let shelf = &mut self.shelves[step.from as usize];
+        shelf.last = step.rank;
+        if !turn.inside || turn.kind == Kind::Blank || turn.end.is_some_and(End::loses) { return; }
+        shelf.used += step.amount;
+        *self.takers.entry((step.from, turn.job)).or_insert(0) += step.amount;
+    }
+
+    pub fn way(&self, tank: u32, job: Sym) -> Way<'a> {
+        let key = self.tanks.key(tank);
+        Way { unit: key.unit, end: self.tanks.end(tank).unwrap_or(End::Held), class: key.class, detail: key.detail, item: key.item, place: NONE, lot: NONE, job }
+    }
+
+    pub fn rests(&self, tank: u32, job: Sym) -> Way<'a> {
+        let (way, key) = (self.way(tank, job), self.tanks.key(tank));
+        if way.end == End::Held { Way { place: key.place, lot: key.lot, ..way } } else { way }
+    }
+
+    pub fn way_out(&self, step: &Step, job: Sym) -> Way<'a> {
+        let (m, end) = (self.moved(step), self.turn(step).end.unwrap_or(End::Returned));
+        Way { unit: self.scope.cell(m.to).unit, end, class: self.scope.journal.classes[m.to as usize], detail: self.scope.detail(m.to), item: self.scope.item(m.from), place: NONE, lot: NONE, job }
+    }
+}
+
+fn held(tanks: &Tanks, pots: &[Pot]) -> Vec<(usize, u32, u64)> {
+    let mut out = Vec::new();
+    for tank in 0..pots.len() {
+        if tanks.keys[tank].spot == Spot::End { continue; }
+        for (colour, amount) in &pots[tank].parts { out.push((tank, *colour, *amount)); }
+    }
+    out
+}

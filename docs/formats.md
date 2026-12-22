@@ -105,113 +105,62 @@ Everything below may be left out.
 
 ## gaiap-statement/1
 
-What `gaiap close` prints. [Statement](statement.md) explains every line and shows how to read it. The [schema](../schema/statement-v1.schema.json) lists every field, and no other one is ever printed.
+What `gaiap close` prints. The [guide](statement.md) reads one from top to bottom, explains every line and says how to run it. The [schema](../schema/statement-v1.schema.json) lists every field, and no other one is ever printed. The test holds every page to it.
 
-This is the sale above, closed with the policy above. The opening `e1` put 100 cr into the treasury and ten water for 100 cr on the shelf. Rows and fields are left out here, but every value is the one that the program prints.
+This is a part of week 2 of the [four weeks of plates](../examples/plates/README.md). Rows and fields are left out, but every value is the one that the program prints.
 
 ```json
-{"format":"gaiap-statement/1","entity":"lantern","source":"books","epoch":"s1","status":"provisional",
- "reasons":[{"reason":"an-open-item-could-change-a-decision","count":"2","names":["d1","d2"]}],
- "period":{"fromMs":"0","toMs":"604800000","knownByMs":"691200000"},"prior":null,
- "rules":{"issuedMs":null,"prior":null,"standard":"0.3","entries":"4","repeats":"0","refs":"20","rows":"all","pools":"place","materiality":"10000",
-  "limits":{"freshMs":"86400000","idleMs":"604800000","lookBackMs":"604800000","reason":null}},
+{"format":"gaiap-statement/1","entity":"lantern","source":"books","epoch":"s1","status":"sound",
+ "period":{"fromMs":"1794182400000","toMs":"1794787200000","knownByMs":"1794787200000"},
+ "rules":{"standard":"0.3","entries":"92","repeats":"0","refs":"5","rows":"25",
+  "limits":{"freshMs":"86400000","idleMs":"604800000","unexplained":"100","reason":null}},
+ "trust":{"status":"sound","share":"0","limit":"100","gaps":"0","received":"240000","paid":"190000"},
  "position":[
-  {"line":"stock","element":"asset","unit":"cr","opening":"10000","closing":"6000","gross":"6000","contra":"0","prior":null,
-   "basis":{"observed":"10000","agreed":"0","allocated":"-4000","estimated":"0","asserted":"0","unexplained":"0"},"evidenced":"6000","count":"2","entries":["e1","e42"],
-   "detail":[{"account":"asset:stock","place":"aurora","item":"water","lot":null,"purpose":null,"actor":null,"party":null,"opening":"10000","debits":"0","credits":"4000","closing":"6000","entries":["e1","e42"]}],
-   "within":[{"part":"supply","amount":"6000"},{"part":"sale","amount":"0"}]}],
- "performance":[
-  {"line":"sales","element":"revenue","unit":"cr","group":"revenue","repeats":true,"repeatsBy":"chart","before":null,"amount":"6000","related":"0","unknown":"0","prior":null,
-   "detail":[{"account":"revenue:goods","place":"aurora","item":"water","purpose":"guest-water","actor":"pilot-3","party":"vega","amount":"6000","entries":["e42"]}]}],
- "result":{"repeatable":"1800","once":"0","net":"1800","withoutFriends":"1800","friends":{"deals":"0","stays":"0","favors":"0"}},
- "cash":[{"activity":"operating","line":"sales","amount":"6000","in":"6000","out":"0","entries":["e42"]},{"activity":"operating","line":"fees","amount":"-200","in":"0","out":"200","entries":["e42"]}],
- "liquidity":{"opening":"10000","operating":"5800","investing":"0","financing":"0","unidentified":"0","brought-in":"0","closing":"15800","free":"15800","restricted":"0","lowest":{"amount":"10000","atMs":"0"}},
- "equity":[{"line":"opening","amount":"20000","entries":["e1"]},{"line":"result","amount":"1800","entries":["e42"]},{"line":"closing","amount":"21800","entries":["e1","e42"]}],
- "resources":[
-  {"item":"water","place":"aurora","use":"supply","opening":"10","in":{"bought":"0","mined":"0","made":"0"},"out":{"sold":"4","used":"0","missing":"0"},"moved":"0","closing":"6",
-   "states":{"free":"6","reserved":"0"},"counted":null,"difference":null,"cost":"6000","earned":"6000","released":"4000","unpriced":"0","entries":["e1","e42"]}],
- "replacement":null,
- "outcomes":[{"purpose":"guest-water","metric":"guests","goal":"4","achieved":"4","missing":"0","state":"reached","cost":"4200","entries":["e44"]}],
- "counts":[{"unit":"item:water","place":"aurora","lot":null,"kept":"free","books":"6","counted":null,"state":"missing","entries":[]}],
- "verdicts":[{"id":"earned","asks":"Did the period add to net assets?","unit":"cr","span":"period","value":"1800","friendly":"0","low":"-20000","high":"2000","bar":"0","answer":"yes","atLow":"no","atHigh":"yes","firm":false,"doubts":"2"}],
- "doubts":[
-  {"id":"d2","kind":"uncounted","unit":"item:water","amount":"6","worth":"6000","place":"aurora","item":"water","material":true,"why":"turns",
-   "shifts":[{"verdict":"earned","low":"-6000","high":"0","fewer":"0","more":"0","stuck":"0","wakes":null,"takes":[]},{"verdict":"solvent","low":"-6000","high":"0","fewer":"0","more":"0","stuck":"0","wakes":null,"takes":[{"thing":"t1","amount":"6000"}]}],"needs":"a first count"}],
- "things":[{"id":"t1","line":"stock","item":"water","place":"aurora","lot":null,"party":null,"amount":"6000"}],
- "notes":[{"about":"evidence","kind":"count","side":"missing","unit":"cr","amount":"21800","count":"2","oldestMs":null,"needs":"a first count","entries":[]}],
- "trial":[{"account":"asset:stock","unit":"cr","element":"asset","line":"stock","opening":"10000","debits":"0","credits":"4000","closing":"6000","count":"1","entries":["e42"]}],
- "checks":[{"id":"assets-equal-claims","holds":true,"left":"21800","right":"21800","parts":"2","failing":"0","fails":[]}]}
+  {"line":"plant","element":"asset","opening":"410000","in":"70000","out":"0","closing":"480000","related":"0","prior":{"then":"410000","now":"410000"},"count":"3","entries":["start","hauler-3","hauler-4"],
+   "detail":[{"account":"asset:plant","place":"foundry","item":"hauler","lot":"ship:hauler-4","opening":"0","in":"70000","out":"0","closing":"70000","count":"1","entries":["hauler-4"]}]}],
+ "performance":[{"line":"sales","element":"revenue","group":"revenue","repeats":true,"amount":"240000","related":"0","prior":{"then":"120000","now":"120000"},"count":"2","entries":["sale-2-2-paid","sale-2-3-paid"]}],
+ "result":{"status":"sound","net":"120000","repeatable":"120000","once":"0"},
+ "resources":[{"item":"hauler","place":"foundry","opening":"3","in":{"bought":"1"},"out":{},"moved":"0","closing":"4","states":{"in-service":"4"},"cost":{"opening":"210000","added":"70000","released":"0","closing":"280000"}}],
+ "questions":[{"kind":"no-result","worth":null,"amount":"200","item":"plates-sold","purpose":"sell-plates","sinceMs":null,"ask":"This goal has no record. What was reached?"}],
+ "trial":[{"account":"asset:cash","unit":"cr","element":"asset","line":"cash","opening":"200000","debits":"240000","credits":"190000","closing":"250000"}],
+ "checks":[{"id":"trial-balances","holds":true,"fails":[]}]}
 ```
 
-Nobody counted the purse or the shelf, so the page is `provisional`: it earned 18 cr if both are there, and lost 200 cr if both are empty.
+The parts always stand in the same order, and none is ever missing:
 
-| Section | One row for each | To read it |
-|---|---|---|
-| `period` `prior` | | The two periods. `prior` is `null` if the policy names none |
-| `rules` | | Everything that the numbers depend on: hashes of `journal` and `policy`, number of `entries`, lines that came twice (`repeats`), the version of the `standard`, `pools`, `materiality`, `limits`, the size of the page (`refs`, `rows`), `issuedMs`, and the hash and status of the prior report |
-| `status` `reasons` | Reason | [Status](statement.md#status) |
-| `position` | Asset, liability and part of net assets | [Position](statement.md#position) |
-| `performance` `result` | Line of revenue and cost | [Performance](statement.md#performance) |
-| `cash` `liquidity` `funds` | Activity and line, and restricted fund | [Cash](statement.md#cash) |
-| `equity` `instruments` `outsiders` | Step from opening to closing, and kind of share | [Net assets](statement.md#net-assets) |
-| `resources` `custody` | Item and place | [Goods](statement.md#goods) |
-| `values` `rates` `jobs` | Item, place with bids, open job | [What would the goods bring?](statement.md#what-would-the-goods-bring) |
-| `replacement` | | `null` with a note until the schedule of section [500](../STANDARD.md#500--statement-of-replacement-and-growth) is joined |
-| `purposes` `places` `parties` `outcomes` `members` `hours` `effort` | Order or program, place, party, goal, pilot | [Purposes, places and parties](statement.md#purposes-places-and-parties) |
-| `friends` `trust` `dear` `favors` | Deal, party or thing | [Friends and strangers](statement.md#friends-and-strangers) |
-| `open` `ageing` | Contract, and kind of contract | [Open contracts](statement.md#open-contracts) |
-| `counts` | Unit, place and lot | [Counts](statement.md#counts) |
-| `public` | Metric and subject | [Public totals](statement.md#public-totals) |
-| `verdicts` `doubts` `things` `late` | Question, open item, thing that can be lost once | [Status](statement.md#status) |
-| `notes` `lists` | Fact that a sum would hide, and topic | [Notes and lists](statement.md#notes-and-lists) |
-| `trial` | Account and unit, also hours, goods and registers | `opening` + `debits` − `credits` = `closing`. All `debits` equal all `credits` |
-| `checks` | Identity | [Checks](statement.md#checks) |
-
-| In every row | Meaning |
+| Part | One row for each |
 |---|---|
-| `element` | `asset`, `liability`, `equity`, `revenue` or `expense`. In `trial` also `held`, `in`, `out`, `custody`, `time`, `operator`, `outcome` and `register` |
-| `account` and the six dimensions | In `detail`: the cell. A row that stands for many has `"account":null` and their number in `merged` |
-| `prior` | `then`: known when the prior report was made. `now`: known today |
-| `basis` `evidenced` `count` `entries` | [What stands behind a number](statement.md#how-the-parts-hold-together) |
+| `format` `entity` `source` `epoch` `status` `period` `prior` `rules` `trust` | |
+| `position` `performance` `result` `cash` `liquidity` `equity` | Line of the books, or step from the opening to the closing |
+| `resources` `custody` | Good and place |
+| `jobs` `hours` `outcomes` | Open job, ship, goal |
+| `purposes` `places` `parties` `members` | Name in the policy, and each other name with an amount |
+| `instruments` `outsiders` `funds` | Share or bond, credits set aside |
+| `open` `ageing` `counts` | Contract, kind of contract, purse or shelf |
+| `questions` `public` `notes` `trial` `checks` | Question, public counter, topic, account and unit, sum that must hold |
 
-| `line` of goods, hours and registers in `trial` | Account |
+| In a list | |
 |---|---|
-| `free` `reserved` `in-transit` `in-job` `in-service` `with-others` | `held:free` `held:reserved` `held:transit` `held:job` `held:service` `held:away` |
-| `opening` `bought` `mined` `made` `salvaged` `looted` `received` `unexplained-gain` | `in:opening` and so on. A gift is `in:given`, a surplus `in:found` |
-| `sold` `used` `made-into` `lost` `given` `unexplained-loss` | `out:sold` and so on. What went into a product is `out:spent`, what is missing `out:missing` |
-| `held-for-others` `owed-to-owners` | `held:custody` `custody:owner` |
-| `available` `working` `travelling` `waiting` `idle` `offline` | `time:available` `time:work` `time:travel` `time:wait` `time:idle` `time:offline` |
-| `budget` `spent` `imputed` | `operator:budget` `operator:spent` `operator:imputed`: credits of the model that flies |
-| `measured` `achieved` `claimed` | `outcome:measured` `outcome:achieved` `outcome:claimed` |
-| `holders` `outstanding` | `holder:register` `holder:outstanding` |
-| `open-work` `committed` `promised` `claimed` `exposed` `due` `service-left` `counted` `not-counted` `commitments` | `memo:open` `memo:committed` `memo:promised` `memo:claimed` `memo:exposed` `memo:due` `memo:life` `memo:counted` `memo:unknown` `memo:contra` |
-
-What the policy adds for this page:
-
-| Field of `gaiap-policy/1` | Meaning |
-|---|---|
-| `limits` | `freshMs`: how old a count or a price may be, a day if it is missing. `idleMs`: how long an open contract may rest, 7 days if it is missing. `perHour` is for `flows`. A longer limit needs a `reason` |
-| `parties` | The kind `unknown` says openly what a missing party says silently |
-| `places` | A locker or ship that belongs to a pilot stands below the place with the name of the pilot. Without one nobody knows what the pilot holds |
-| `quotes` | Offers of independent parties only. `ask` offers to sell, `bid` to buy. What others paid for the same thing at that time may stand as a `bid`. A quote that a friend's price was tested against stays in the policy as long as the goods are held |
-| `public` | `{"subjects":[{"id":"faction:lantern","actor":null,"place":null}],"ships":["hauler"],"bridge":[{"subject":"faction:lantern","metric":"ore_mined","why":"own-account","amount":"5"}]}`: whose counters to state, which items are ships, and what only the issuer knows about the difference |
-
-### gaiap-comparison/1
-
-What `gaiap close --compare a.json b.json` prints. [Compare two statements](statement.md#compare-two-statements) explains the parts and their order.
-
-| Field | Meaning |
-|---|---|
-| `entity` `epoch` `relation` `a` `b` | Which two pages |
-| `order` | The parts in the order in which they are taken: `altered` `restated` `method` `started` `stopped` `quantity` `mix` `place` `price` `cost` `other` |
-| `measures` | One row for each `measure`: `from` + all `amount` of its `parts` = `to` |
-| `lines` | One row for each `section` and `line` |
-| `sales` `margin` `stock` | One row for each `item` |
-| `checks` | As above |
+| Too long for `--rows` | The heaviest rows stay in their order. The last row is `{"merged":"12"}` with the sums of the rest. Only `trial` is always whole |
+| `prior` | `{"then":"0","now":"2500"}`, or `null` if the policy names no prior period |
+| A name such as `place` or `party` | Is left out where it does not apply |
 
 ### gaiap-check/1
 
-What `gaiap close --check page.json` prints: `statement` (the hash of the page), `entity`, `holds`, `says`, `status`, `reasons` and `checks`. [Checks](statement.md#checks) says what they mean.
+What `gaiap close --check week-2.json` prints:
+
+```json
+{"format":"gaiap-check/1","entity":"lantern","holds":true,"says":"sound","status":"sound",
+ "checks":[{"id":"assets-equal-claims","holds":true,"parts":"2","fails":[]}],"journal":["prior-statement-comes-out-again"]}
+```
+
+| Field | |
+|---|---|
+| `statement` | SHA-256 of the file |
+| `holds` | Every sum holds, and the file says the status that follows from its numbers |
+| `says` `status` | What the file says, and what follows from its numbers |
+| `checks` | Each sum again, with every place where it fails |
+| `journal` | Checks in the file that nobody can repeat without the journal |
 
 ## gaiap-flows/1
 
@@ -422,6 +371,61 @@ The share is never smaller than the amount. If so much came back that less than 
 | `restated` | Closing amounts that are not the opening of the next report |
 | `purposes` | `status` is `started`, `stopped` or `continued`. `lines` have the `effect` of each line on the result, and its `parts`. `made` has `costPerUnit` and `timePerUnit`. `folded` names lists that one of the reports had cut |
 | `findings` | `status`: `new` `gone` `still`, or `not-listed-before` and `not-listed-after` if a report had cut its list. `rest` marks the row for all small ones of a kind |
+
+## gaiap-report/1
+
+`gaiap report JOURNAL.ndjson POLICY.json [--brief] [--rows N|all]`. The page for the one who decides what every ship does. [The report](report.md) explains every field and rule and reads one week aloud. This is the same week, shortened. The [whole page](../examples/manager/plates/week-1.json) and [its text](../examples/manager/plates/week-1.txt) lie beside it.
+
+```json
+{"format":"gaiap-report/1","entity":"lantern","source":"books","epoch":"s1","period":{"fromMs":"1793577600000","toMs":"1794182400000","knownByMs":"1794182400000"},"turnMs":"604800000",
+ "trust":{"status":"sound","share":"0","limit":"100","gaps":"0","moved":"240000"},
+ "result":{"status":"sound","result":"70000","repeats":"70000","once":"0","before":null,"credits":{"start":"200000","received":"120000","paid":"120000","unexplained":"0","end":"200000","setAside":"0","reserve":"200000","free":"0"}},
+ "went":{"credits":{"in":{"rows":[{"source":"sales","item":"plate","job":"sell-plates","amount":"120000","count":"1"}],"rest":null}}},
+ "jobs":{"status":"sound","usual":[{"kind":"hauler","ships":"2","hoursMs":"288000000","ofMs":"1238400000","result":"60000","perHour":"750"}],
+  "rows":[{"id":"sell-plates","received":"120000","spent":"20000","lost":"0","gave":{"rows":[],"rest":null},"kept":"0","books":"70000","result":"40000","perHour":"1000","usual":"750","above":"10000","verdict":"earns","reason":"above-usual",
+    "took":{"rows":[{"from":"smelt","item":"plate","place":"foundry","units":"100","cost":"30000","price":"60000","source":"outside"}],"rest":null}}],"rest":null},
+ "crafts":{"adds":"14000","saves":"30000"},
+ "levers":{"rows":[{"kind":"open","name":"open plate aurora at 12.00","units":"100","adds":"50000","per":"turn","once":"0","needs":{"credits":"70000","ships":[{"kind":"hauler","ships":"1","idle":"1","from":[],"buy":"0"}]},"ends":"bid"}],
+  "plan":{"levers":[{"lever":"open plate aurora at 12.00","units":"100","of":"100","adds":"50000","per":"turn"}],"adds":"50000","once":"0","result":"120000"}},
+ "ask":{"rows":[{"kind":"no-result","says":"Nobody recorded plates sold for Sell plates at Aurora. The goal is 100.","worth":null}]}}
+```
+
+| Rule | |
+|---|---|
+| Sections | `trust` `result` `went` `jobs` `crafts` `stock` `stuck` `levers` `wheel` `ask` `checks`, always all of them |
+| Lists | `rows` in falling order, and `rest` with the `count` and the sums of what is not shown. 25 rows without `--rows`. If a list is cut, the largest amounts above and below zero stay |
+| Estimates | Every price names its `source`, or `from`, or stands in `evidence`. A price that nobody knows is `null`, and a row of `ask` says so |
+| `status` | `sound` or `unsure`, the same on every section with results |
+| `checks` | Nine sums, each with a `left` and a `right`. If one does not hold, the program names it and prints no page |
+
+## gaiap-wheel/1
+
+`gaiap wheel JOURNAL.ndjson POLICY.json`. The rules behind each field, with worked cases: [wheel](wheel.md). `turns` go from the oldest to the newest, at most 60. Lists show 25 rows, the largest first. `rest` has the `count` and the `amount` of the others.
+
+| A turn | Holds |
+|---|---|
+| `verdict` `reason` | `turns` `pushed` `lifted` `stands` `slows` `runs down` `unknown`, and why in one word |
+| `missing` | Prices of the turn before that nobody knows: `item`, `place`, the `side`, `bid` or `ask`, and the `amount` that counts at the price of today |
+| `received` `paid` `stock` `lost` | `amount` and `rows` with `line`, `item`, `place`, `units`, `amount` |
+| `left` | `received` − `paid` + `stock` − `lost` |
+| `once` `outside` | What does not repeat, and money from owners and lenders less what went back to lenders. Same shape |
+| `putIn` | `amount` = `own` + `saved` + `pushed`. `unpaid`: what was put in so far and no surplus has paid for yet. `ready`: all that was ever put into what came into use in this turn. Each of the `rows` has `lot`, `item`, `atMs`, `price`, the part that lay on a `shelf` before, the part that only `replaces` something, the rest as `amount`, and whether it `works` in the next turn |
+| `paidOut` | To the owners |
+| `kept` | `amount` = `credits` + `claims` + `debts` + `goods` + `toPutBack`, each as a change. Debts that grow and stock that has to be put back count below zero |
+| `hoursMs` | Ship hours at work |
+| `more` | Against the turn before: `amount` = `hours` + `use` + `prices`. `spared` is the part of `use` that comes from a loss that did not come again or from a promised service that was not given. `growth` = `amount` − `prices` − `spared`. `null` in the first turn |
+| `payback` `forecast` | Turns until what came into use in the turn before has paid for itself, in parts of 10,000 (`14000` is 1.4 turns): `ready` of the turn before ÷ `growth`, and the same with what the plan of its purpose expected |
+| `holdsBack` | `by` is `ships` `buyers` `goods` `credits` or `places`, with `item`, `place`, `units`, the price of `each`, what one more `gets`, the `way` that gives it, the kind of `ship` it needs and how many of them stood `idle`. `null` without fresh quotes |
+| `leaks` `idle` | `losses` `fees` `tolls` `tax` `gaps` `idle`, each with its amount. Then the additions that stand idle |
+| `trust` | `books` are `sound` or `unsure`, `gaps`, `share` and `limit` in parts of 10,000 |
+
+`left` + `once` + `outside` = `putIn` + `paidOut` + `kept` in every turn. Without it nothing is printed.
+
+| Beside the turns | Holds |
+|---|---|
+| `loops` | Goods we make and use ourselves in the last turn, the weakest first: `made`, `used`, `ratio` = made ÷ used in parts of 10,000, the ratio `before`, units `bought` at the price of `each`, and `back`: units that one unit of it brings back, in parts of 10,000 |
+| `target` | `title`, `price`, `saved` above the reserve and after the `refill` of `policy.keep`, `missing`, `turnsLeft` at the speed of the last turn in parts of 10,000. A `projection` |
+| `lots` | Each ship, module or station added: `lot`, `item`, since when it is in use (`atMs`, `null` while it is built), `price`, `replaces`, its hours at work (`hoursMs`), and what all turns since then left `more` than the turn in which it came into use. `more` is `null` in the last turn, and for a ship that only replaces a lost one |
 
 ## gaiap-verdict/1
 

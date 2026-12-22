@@ -1,0 +1,52 @@
+from Rattle.value.specs.Plans use Within, Works, made, spent, used
+from Rattle.value.types use plan-Source as Source
+from Prim.Native.Nat use ℕ, ◌*◌, ◌≤◌
+from RattleGenerated.Prelude use inl, inr, ◌⊎◌
+from native.Nat use mul-le-mul_right
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+abbrev pub Deeper : (most more : Option ℕ) → Type 0
+Deeper _ none = Unit
+Deeper none (some _) = ⊥
+Deeper (some most) (some more) = most ≤ more
+
+abbrev pub Cheaper : (one other : Source) → Type 0
+Cheaper one other =
+    (other.good ≡ one.good) × (other.gives ≡ one.gives) × (other.needs ≡ one.needs)
+    × (other.costs ≤ one.costs) × Deeper one.most other.most
+
+abbrev pub Better : (ones others : List Source) → Type 0
+Better [] _ = Unit
+Better (_ ∷ _) [] = ⊥
+Better (one ∷ ones) (other ∷ others) = (Cheaper one other × Better ones others) ⊎ Better (one ∷ ones) others
+
+abbrev Same : (parts : ℕ) (ones others : List Source) (runs after : List ℕ) → Type 0
+Same parts ones others runs after =
+    Within parts others after × (spent others after ≤ spent ones runs)
+    × ((good : ℕ) → (used good others after ≡ used good ones runs) × (made good others after ≡ made good ones runs))
+
+kept : (parts : ℕ) (ones others : List Source) (runs : List ℕ)
+    → Better ones others → Within parts ones runs → (after : List ℕ) × Same parts ones others runs after
+kept parts [] [] [] better within = ([], (grind, grind, λ good. (refl, refl)))
+kept parts [] (other ∷ others) [] better within =
+    let (after, (inside, paid, same)) = kept parts [] others [] better within in
+    (0 ∷ after, (grind inside, grind paid, λ good. grind (same good)))
+kept parts [] _ (_ ∷ _) better within = absurd within
+kept parts (_ ∷ _) [] _ better within = absurd better
+kept parts (_ ∷ _) (_ ∷ _) [] better within = absurd within
+kept parts (one ∷ ones) (other ∷ others) (run ∷ runs) (inl (cheaper, better)) (first, within) =
+    let (after, (inside, paid, same)) = kept parts ones others runs better within in
+    (run ∷ after, (grind (first, cheaper, inside), grind (mul-le-mul_right run cheaper.3, paid), λ good. grind (cheaper, same good)))
+kept parts (one ∷ ones) (other ∷ others) (run ∷ runs) (inr better) within =
+    let (after, (inside, paid, same)) = kept parts (one ∷ ones) others (run ∷ runs) better within in
+    (0 ∷ after, (grind inside, grind paid, λ good. grind (same good)))
+
+pub better : (parts slack target units : ℕ) (ones others : List Source) (runs : List ℕ)
+    → Better ones others
+    → Works parts slack target units ones runs
+    → (after : List ℕ) × (Works parts slack target units others after × (spent others after ≤ spent ones runs))
+better parts slack target units ones others runs market (within, enough) =
+    let (after, (inside, paid, same)) = kept parts ones others runs market within in
+    (after, ((inside, λ good. grind (same good, enough good)), paid))

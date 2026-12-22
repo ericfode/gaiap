@@ -1,10 +1,7 @@
-use std::collections::BTreeMap;
-use ledger::model::{Dims, Sym};
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::policy::Policy;
 use wire::R;
-use crate::frame::Frame;
-
-pub const ROOT: usize = usize::MAX;
+use crate::frame::{At, Frame};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Axis {
@@ -13,111 +10,76 @@ pub enum Axis {
     Party,
 }
 
-pub struct Tree {
-    pub axis: Axis,
-    pub ids: Vec<String>,
-    pub parents: Vec<usize>,
-    pub known: usize,
-    index: BTreeMap<String, usize>,
+pub struct Tree<'a> {
+    pub nodes: Vec<Node<'a>>,
+    parents: Vec<u32>,
     of: Vec<usize>,
-    chains: Vec<Vec<usize>>,
+    index: BTreeMap<&'a str, usize>,
+}
+
+pub struct Node<'a> {
+    pub name: &'a str,
+    pub listed: Option<usize>,
+    pub parent: Option<usize>,
 }
 
 impl Axis {
-    pub fn pick(self, at: Dims) -> Sym {
-        match self { Axis::Purpose => at.purpose, Axis::Place => at.place, Axis::Party => at.party }
+    fn pick(self, at: At) -> &str {
+        match self {
+            Axis::Purpose => at.purpose,
+            Axis::Place => at.place,
+            Axis::Party => at.party,
+        }
     }
 
-    pub fn name(self) -> &'static str { match self { Axis::Purpose => "purpose", Axis::Place => "place", Axis::Party => "party" } }
-
-    fn listed(self, p: &Policy) -> Vec<(String, Option<String>)> {
+    fn listed<'a>(self, p: &'a Policy) -> Vec<(&'a str, Option<&'a str>)> {
         match self {
-            Axis::Purpose => p.purposes.iter().map(|x| (x.id.clone(), x.parent.clone())).collect(),
-            Axis::Place => p.places.iter().map(|x| (x.id.clone(), x.parent.clone())).collect(),
-            Axis::Party => p.parties.iter().map(|x| (x.id.clone(), None)).collect(),
+            Axis::Purpose => p.purposes.iter().map(|own| (own.id.as_str(), own.parent.as_deref())).collect(),
+            Axis::Place => p.places.iter().map(|own| (own.id.as_str(), own.parent.as_deref())).collect(),
+            Axis::Party => p.parties.iter().map(|own| (own.id.as_str(), None)).collect(),
         }
     }
 }
 
-impl Tree {
-    pub fn new(f: &Frame, axis: Axis) -> R<Tree> {
-        let mut index: BTreeMap<String, usize> = BTreeMap::new();
-        let mut ids = Vec::new();
+impl<'a> Tree<'a> {
+    pub fn new(f: &Frame<'a>, axis: Axis) -> R<Tree<'a>> {
         let listed = axis.listed(f.p);
-        for (id, _) in &listed {
-            index.insert(id.clone(), ids.len());
-            ids.push(id.clone());
+        let known: BTreeSet<&str> = listed.iter().map(|own| own.0).collect();
+        let mut others: BTreeSet<&str> = f.cells().map(|cell| axis.pick(f.at(cell))).collect();
+        others.extend(listed.iter().filter_map(|own| own.1));
+        others.remove("");
+        let mut under: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for (at, (_, parent)) in listed.iter().enumerate() { under.entry(parent.unwrap_or("")).or_default().push(at); }
+        let below = |name: &str, parent: Option<usize>| -> Vec<Node<'a>> {
+            let own = under.get(name).into_iter().flatten().rev();
+            own.map(|at| Node { name: listed[*at].0, listed: Some(*at), parent }).collect()
+        };
+        let alone = |name: &'a str| Node { name, listed: None, parent: None };
+        let mut waiting = vec![alone("")];
+        waiting.extend(others.iter().rev().filter(|name| !known.contains(*name)).map(|name| alone(name)));
+        waiting.extend(below("", None));
+        let mut tree = Tree { nodes: Vec::new(), parents: Vec::new(), of: Vec::new(), index: BTreeMap::new() };
+        while let Some(node) = waiting.pop() {
+            let at = tree.nodes.len();
+            tree.parents.push(node.parent.unwrap_or(at) as u32);
+            tree.index.insert(node.name, at);
+            if !node.name.is_empty() { waiting.extend(below(node.name, Some(at))); }
+            tree.nodes.push(node);
         }
-        let mut parents = Vec::new();
-        for (id, parent) in &listed {
-            parents.push(match parent {
-                None => ROOT,
-                Some(up) => match index.get(up) {
-                    Some(at) => *at,
-                    None => {
-                        let at = ids.len();
-                        ids.push(up.clone());
-                        index.insert(up.clone(), at);
-                        at
-                    }
-                }
-            });
-            if parents[parents.len() - 1] == index.get(id).copied().unwrap_or(ROOT) { return Err(format!("The {} {id} contains itself", axis.name())); }
-        }
-        let known = listed.len();
-        let mut named: Vec<(u32, Sym)> = Vec::new();
-        for c in &f.j.cells {
-            let sym = axis.pick(c.at);
-            if !sym.is_none() { named.push((f.rank(sym), sym)); }
-        }
-        if axis == Axis::Purpose { for e in &f.j.entries { if !e.at.purpose.is_none() { named.push((f.rank(e.at.purpose), e.at.purpose)); } } }
-        named.sort();
-        named.dedup();
-        let mut of = Vec::new();
-        for (_, sym) in &named {
-            let text = f.text(*sym);
-            if !index.contains_key(text) {
-                index.insert(text.to_string(), ids.len());
-                ids.push(text.to_string());
-            }
-        }
-        while parents.len() < ids.len() { parents.push(ROOT); }
-        for c in &f.j.cells {
-            let sym = axis.pick(c.at);
-            of.push(if sym.is_none() { ROOT } else { index.get(f.text(sym)).copied().unwrap_or(ROOT) });
-        }
-        let mut tree = Tree { axis, ids, parents, known, index, of, chains: Vec::new() };
-        for start in 0..tree.ids.len() {
-            let chain = tree.climb(start);
-            if chain.len() > tree.ids.len() { return Err(format!("The {} {} contains itself", tree.axis.name(), tree.ids[start])); }
-            tree.chains.push(chain);
-        }
-        tree.chains.push(vec![tree.ids.len()]);
+        if let Some(own) = listed.iter().find(|own| !tree.index.contains_key(own.0)) { return Err(format!("{} contains itself", own.0)); }
+        tree.of = f.cells().map(|cell| tree.index[axis.pick(f.at(cell))]).collect();
         Ok(tree)
     }
 
     pub fn of(&self, cell: usize) -> usize { self.of[cell] }
 
-    pub fn reach(&self, cell: usize) -> &[usize] { &self.chains[if self.of[cell] == ROOT { self.ids.len() } else { self.of[cell] }] }
+    pub fn find(&self, name: &str) -> Option<usize> { self.index.get(name).copied() }
 
-    pub fn find(&self, id: &str) -> usize { self.index.get(id).copied().unwrap_or(ROOT) }
-
-    pub fn over(&self, id: &str) -> &[usize] { if id.is_empty() { &self.chains[self.ids.len()] } else { self.up(self.find(id)) } }
-
-    pub fn stands(&self, id: &str) -> bool {
-        let at = self.find(id);
-        (0..self.known).any(|own| self.up(own).contains(&at))
+    pub fn up(&self, node: usize) -> impl Iterator<Item = usize> + '_ {
+        std::iter::successors(Some(node), |at| self.nodes[*at].parent)
     }
 
-    pub fn up(&self, start: usize) -> &[usize] { if start == ROOT { &[] } else { &self.chains[start] } }
-
-    fn climb(&self, start: usize) -> Vec<usize> {
-        let mut out = Vec::new();
-        let mut at = start;
-        while at != ROOT && out.len() <= self.ids.len() {
-            out.push(at);
-            at = self.parents[at];
-        }
-        out
+    pub fn rolled(&self, direct: &[i128]) -> R<Vec<i128>> {
+        tally::rollup(direct, &self.parents).ok_or_else(|| "The amounts of a tree are too large".to_string())
     }
 }

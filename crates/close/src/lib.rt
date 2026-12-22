@@ -1,97 +1,52 @@
 #![dialect(Rust)]
 
-mod above;
-mod aims;
 mod audit;
-mod blanks;
-mod board;
-mod books;
-mod borne;
-mod both;
 mod cash;
-mod compare;
+mod claims;
 mod counts;
-mod crews;
 mod cuts;
-mod dear;
 mod digest;
-mod doubts;
 mod equity;
-mod favors;
-mod follow;
-mod forth;
 mod frame;
-mod friends;
+mod gaps;
 mod goods;
-mod habit;
-mod holders;
 mod hours;
-mod inputs;
-mod lanes;
 mod issued;
 mod jobs;
-mod late;
-mod later;
 mod lines;
-mod lots;
-mod low;
 mod members;
 mod notes;
-mod offers;
-mod open;
-mod origin;
 mod outcomes;
-mod owing;
-mod passes;
-mod pooled;
-mod public;
-mod purchases;
-mod rates;
-mod replay;
-mod rounds;
+mod questions;
+mod rows;
+mod shares;
 mod statement;
-mod states;
-mod stores;
-mod supply;
-mod things;
-mod ties;
-mod tills;
+pub mod table;
 mod tree;
-mod trips;
-mod trust;
 mod trial;
-mod undone;
-mod values;
+mod trust;
 mod view;
-mod weak;
-use ledger::model::Journal;
-use ledger::policy::Policy;
-use ledger::read::natural;
 use wire::{J, R, file, parse};
 use crate::digest::sha256;
-use crate::frame::{ALL, good};
+use crate::frame::ALL;
 use crate::statement::Source;
 
-const USAGE: &str = "Use close JOURNAL.ndjson POLICY.json [--refs N|all] [--rows N|all] [--at MS] [--prior STATEMENT.json], close --compare A.json B.json, or close --check STATEMENT.json";
+const USAGE: &str = concat!(
+    "Use close JOURNAL.ndjson POLICY.json [--refs N|all] [--rows N|all] [--at MS] [--prior STATEMENT.json], ",
+    "or close --check STATEMENT.json",
+);
 
 pub fn cli(args: &[String]) -> R<String> {
     if args.len() < 2 { return Err(USAGE.to_string()); }
-    let page = |doc: J| Ok(format!("{}\n", doc.render()));
-    if args[0] == "--compare" {
-        if args.len() != 3 { return Err(USAGE.to_string()); }
-        let (a, b) = (file(&args[1])?, file(&args[2])?);
-        return page(compare::compare(&parse(&a)?, &parse(&b)?, [sha256(a.as_bytes()), sha256(b.as_bytes())])?);
-    }
     if args[0] == "--check" {
         if args.len() != 2 { return Err(USAGE.to_string()); }
         let text = file(&args[1])?;
         return page(audit::again(&parse(&text)?, &sha256(text.as_bytes()))?);
     }
-    let (mut refs, mut rows, mut issued, mut prior) = (20, ALL, None, None);
-    let mut at = 2;
-    while at < args.len() {
-        let value = args.get(at + 1).ok_or_else(|| USAGE.to_string())?;
-        match args[at].as_str() {
+    let (mut refs, mut rows, mut issued, mut prior) = (5, 25, None, None);
+    for option in args[2..].chunks(2) {
+        let [name, value] = option else { return Err(USAGE.to_string()) };
+        match name.as_str() {
             "--refs" => refs = limit(value)?,
             "--rows" => rows = limit(value)?,
             "--at" => issued = Some(value.parse::<u64>().map_err(|_| USAGE.to_string())?),
@@ -101,37 +56,12 @@ pub fn cli(args: &[String]) -> R<String> {
             }
             _ => return Err(USAGE.to_string()),
         }
-        at += 2;
     }
     let (journal, policy) = (file(&args[0])?, file(&args[1])?);
-    let rules = ledger::policy::read(&policy)?;
-    let hopes = left_out(&parse(&policy)?, &rules)?;
-    let source = Source { journal: sha256(journal.as_bytes()), policy: sha256(policy.as_bytes()), issued, prior, hopes };
-    page(statement::close(&every_name_known(ledger::read::journal(&journal)?, &rules), &rules, refs, rows, &source)?)
+    let source = Source { journal: sha256(journal.as_bytes()), policy: sha256(policy.as_bytes()), issued, prior };
+    page(statement::table(&ledger::read::journal(&journal)?, &ledger::policy::read(&policy)?, refs, rows, &source)?.1)
 }
 
-fn left_out(policy: &J, rules: &Policy) -> R<Vec<String>> {
-    let (mut out, mut kept) = (Vec::new(), rules.quotes.iter().peekable());
-    let quotes = match policy.get("quotes") { Some(list) if !list.is_null() => list.list()?, _ => return Ok(out) };
-    for row in quotes {
-        let (item, place, side, price, at) = (row.at("item")?.text()?, row.at("place")?.text()?, row.at("side")?.text()?, natural(row.at("price")?)?, natural(row.at("atMs")?)?);
-        let depth = match row.get("depth") { Some(depth) if !depth.is_null() => Some(natural(depth)?), _ => None };
-        let same = kept.peek().is_some_and(|quote| (quote.item.as_str(), quote.place.as_str(), quote.side.as_str(), quote.price, quote.at, quote.depth) == (item, place, side, price, at, depth));
-        if same { kept.next(); } else if at <= rules.period.known { out.push(format!("{item}:{place}")); }
-    }
-    out.sort();
-    out.dedup();
-    Ok(out)
-}
+fn page(doc: J) -> R<String> { Ok(format!("{}\n", doc.render())) }
 
-fn every_name_known(mut journal: Journal, rules: &Policy) -> Journal {
-    let items: Vec<String> = journal.cells.iter().filter_map(|cell| good(journal.names.text(cell.unit))).map(|(item, _)| item.to_string()).collect();
-    for item in items { journal.names.intern(&item); }
-    for place in &rules.places { journal.names.intern(&place.id); }
-    journal
-}
-
-fn limit(text: &str) -> R<usize> {
-    if text == "all" { return Ok(ALL); }
-    text.parse::<usize>().map_err(|_| USAGE.to_string())
-}
+fn limit(text: &str) -> R<usize> { if text == "all" { Ok(ALL) } else { text.parse().map_err(|_| USAGE.to_string()) } }

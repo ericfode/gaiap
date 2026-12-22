@@ -3,23 +3,16 @@
  "entity": "lantern",
  "period": {
   "fromMs": "0",
-  "toMs": "604800000",
-  "knownByMs": "604800000"
+  "toMs": "864000000",
+  "knownByMs": "864000000"
  },
  "prior": null,
- "pools": "place",
- "materiality": "10000",
- "purposes": [],
+ "materiality": "1000",
  "places": [
   {
-   "id": "aurora",
+   "id": "treasury",
    "parent": null,
-   "kind": "station"
-  },
-  {
-   "id": "borealis",
-   "parent": null,
-   "kind": "station"
+   "kind": "account"
   },
   {
    "id": "foundry",
@@ -27,15 +20,23 @@
    "kind": "refinery"
   },
   {
-   "id": "treasury",
+   "id": "aurora",
    "parent": null,
-   "kind": "account"
+   "kind": "station"
   }
  ],
  "parties": [
   {
-   "id": "guests",
-   "kind": "autonomous"
+   "id": "pilot-1",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-2",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-3",
+   "kind": "member"
   },
   {
    "id": "vega",
@@ -44,17 +45,6 @@
   {
    "id": "kestrel",
    "kind": "independent"
-  },
-  {
-   "id": "pilot-1",
-   "kind": "member"
-  },
-  {
-   "id": "pilot-2",
-   "kind": "member"
   }
- ],
- "uses": [],
- "quotes": [],
- "public": null
+ ]
 }

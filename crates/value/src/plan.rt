@@ -1,0 +1,166 @@
+#![dialect(Rattle)]
+
+ghost { from native.List use get_or };
+
+#[derive(Clone, Copy)]
+pub struct Need {
+    pub good: usize,
+    pub units: u64,
+}
+
+#[derive(Drop)]
+pub struct Source {
+    pub good: usize,
+    pub gives: u64,
+    pub needs: Vec<Need>,
+    pub costs: u64,
+    pub most: Option<u64>,
+}
+
+#[derive(Drop)]
+pub struct Proof {
+    pub runs: Vec<u128>,
+    pub prices: Vec<u128>,
+    pub scarce: Vec<u128>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Answer {
+    pub amount: u64,
+    pub units: u64,
+}
+
+pub const FINE: u64 = 3_600_000;
+pub const WHOLE: u128 = 1_000_000_000_000_000;
+pub const GRID: u128 = 1_000_000_000;
+pub const SLACK: u128 = 1_000_000_000;
+
+#[total]
+pub fn accept(sources: &[Source], goods: usize, target: usize, units: u64, proof: &Proof) -> Option<Answer>
+    ensures works { specs.IfSome result λ it. specs.Works types.plan-WHOLE types.plan-SLACK target it.units sources.now proof.now.runs }
+    ensures pays { specs.IfSome result λ it. specs.spent sources.now proof.now.runs < (it.amount + 1) * (types.plan-FINE * types.plan-WHOLE) }
+    ensures least { specs.IfSome result λ it. (parts : ℕ) (runs : List ℕ) → 0 < parts → specs.Works parts 0 target it.units sources.now runs → it.amount * (types.plan-FINE * parts) < specs.spent sources.now runs + types.plan-FINE * parts }
+    ensures most { specs.IfSome result λ it. (parts : ℕ) (runs : List ℕ) → 0 < parts → it.units < units → ¬ specs.Works parts 0 target (it.units + 1) sources.now runs }
+    ensures within { specs.IfSome result λ it. it.units ≤ units }
+{
+    let (spent, made, used) = balance(sources, goods, &proof.runs)?;
+    let over = at(&made, target).checked_add(SLACK)?.saturating_sub(at(&used, target)) / WHOLE;
+    let given = if over < units as u128 { over as u64 } else { units };
+    let used = raise(used, target, given as u128 * WHOLE)?;
+    if !covers(&made, &used) {
+        return None;
+    }
+    if given < units && bound(sources, &proof.scarce, 0, target, given + 1)? == 0 {
+        return None;
+    }
+    let least = bound(sources, &proof.prices, GRID, target, given)?;
+    let amount = least.div_ceil(FINE as u128 * GRID);
+    if amount > u64::MAX as u128 || spent >= (amount + 1).checked_mul(FINE as u128 * WHOLE)? {
+        return None;
+    }
+    Some(Answer { amount: amount as u64, units: given })
+}
+
+#[total]
+fn balance(sources: &[Source], goods: usize, runs: &[u128]) -> Option<(u128, Vec<u128>, Vec<u128>)>
+    ensures fits { specs.IfSome result λ it. specs.Within types.plan-WHOLE sources.now runs.now }
+    ensures spent { specs.IfSome result λ it. it.0 ≡ specs.spent sources.now runs.now }
+    ensures made { specs.IfSome result λ it. (good : ℕ) → get_or it.1 good 0 ≡ specs.made good sources.now runs.now }
+    ensures used { specs.IfSome result λ it. (good : ℕ) → get_or it.2 good 0 ≡ specs.used good sources.now runs.now }
+{
+    if runs.len() != sources.len() {
+        return None;
+    }
+    let mut spent = 0u128;
+    let mut made = vec![0u128; goods];
+    let mut used = vec![0u128; goods];
+    for i in 0..sources.len() {
+        let source = &sources[i];
+        let run = runs[i];
+        let gives = (source.gives as u128).checked_mul(run)?;
+        if let Some(most) = source.most {
+            if gives > most as u128 * WHOLE {
+                return None;
+            }
+        }
+        spent = spent.checked_add((source.costs as u128).checked_mul(run)?)?;
+        made = raise(made, source.good, gives)?;
+        used = take(used, &source.needs, run)?;
+    }
+    Some((spent, made, used))
+}
+
+#[total]
+fn take(used: Vec<u128>, needs: &[Need], run: u128) -> Option<Vec<u128>>
+    ensures { specs.IfSome result λ after. (good : ℕ) → get_or after good 0 ≡ get_or used good 0 + specs.asked good needs.now * run }
+{
+    let mut after = used;
+    for need in needs {
+        after = raise(after, need.good, (need.units as u128).checked_mul(run)?)?;
+    }
+    Some(after)
+}
+
+#[total]
+fn raise(amounts: Vec<u128>, good: usize, more: u128) -> Option<Vec<u128>>
+    ensures { specs.IfSome result λ after. (cell : ℕ) → get_or after cell 0 ≡ get_or amounts cell 0 + cond (eqb good cell) more 0 }
+{
+    let mut after = amounts;
+    if good >= after.len() {
+        return None;
+    }
+    after[good] = after[good].checked_add(more)?;
+    Some(after)
+}
+
+#[total]
+fn covers(made: &[u128], used: &[u128]) -> bool
+    ensures { result ≡ true → (good : ℕ) → get_or used.now good 0 ≤ get_or made.now good 0 + types.plan-SLACK }
+{
+    for good in 0..used.len() {
+        if used[good].saturating_sub(SLACK) > at(made, good) {
+            return false;
+        }
+    }
+    true
+}
+
+#[total]
+fn bound(sources: &[Source], prices: &[u128], grid: u128, target: usize, units: u64) -> Option<u128>
+    ensures { specs.IfSome result λ least. (parts : ℕ) (runs : List ℕ) → specs.Works parts 0 target units sources.now runs → least * parts ≤ grid * specs.spent sources.now runs }
+{
+    let mut rents = 0u128;
+    for source in sources {
+        let rent = rent(source, prices, grid)?;
+        if rent > 0 {
+            let each = rent.div_ceil(source.gives as u128);
+            rents = rents.checked_add(each.checked_mul(source.most? as u128)?)?;
+        }
+    }
+    Some(at(prices, target).checked_mul(units as u128)?.saturating_sub(rents))
+}
+
+#[total]
+pub fn rent(source: &Source, prices: &[u128], grid: u128) -> Option<u128>
+    ensures { specs.IfSome result λ it. it ≡ specs.rent prices.now grid source.now }
+{
+    Some(at(prices, source.good).checked_mul(source.gives as u128)?.saturating_sub(outlay(source, prices, grid)?))
+}
+
+#[total]
+pub fn outlay(source: &Source, prices: &[u128], grid: u128) -> Option<u128>
+    ensures { specs.IfSome result λ it. it ≡ specs.outlay prices.now grid source.now }
+{
+    let mut all = (source.costs as u128).checked_mul(grid)?;
+    for need in &source.needs {
+        all = all.checked_add(at(prices, need.good).checked_mul(need.units as u128)?)?;
+    }
+    Some(all)
+}
+
+#[total]
+fn at(amounts: &[u128], good: usize) -> u128
+    ensures { result ≡ get_or amounts.now good 0 }
+{
+    if good < amounts.len() { amounts[good] } else { 0 }
+}

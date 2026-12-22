@@ -1,9 +1,0 @@
-{
- "journal": "two-buyers.journal.ndjson",
- "values": {
-  "purposes/order-1/net": "-3257",
-  "purposes/order-1/inherited": "-3257",
-  "purposes/order-2/net": "-4072",
-  "purposes/order-2/inherited": "-4072"
- }
-}

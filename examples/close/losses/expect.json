@@ -1,43 +1,85 @@
 {
- "journal": "journal.ndjson",
- "values": {
-  "status": "closed",
-  "values/relic/bids/0/place": "borealis",
-  "values/relic/bids/0/stale": true,
-  "values/relic/bids/0/used": "0",
-  "values/relic/bids/1/used": "3",
-  "values/relic/proceeds": "600",
-  "values/relic/forSaleCost": "600",
-  "values/relic/covered": "3",
-  "values/relic/untested": "0",
-  "values/relic/impairment": "0",
-  "notes/stale-price|bid/count": "1",
-  "position/plant/closing": "0",
-  "position/plant/opening": "30000",
-  "position/receivables/closing": "2400",
-  "position/receivables/gross": "3000",
-  "position/receivables/contra": "-600",
-  "position/stock/closing": "600",
-  "position/stock/gross": "900",
-  "position/stock/contra": "-300",
-  "performance/services/amount": "3000",
-  "performance/depreciation/amount": "2000",
-  "performance/casualties/amount": "28500",
-  "performance/casualties/repeats": false,
-  "performance/impairment/amount": "300",
-  "performance/uncollectible/amount": "600",
-  "performance/insurance/amount": "700",
-  "result/net": "-29100",
-  "result/repeatable": "-300",
-  "result/once": "-28800",
-  "notes/insurance-claims|asked-for|-|memo:claimed/amount": "25000",
-  "open/claimed|claimed|ship:lamp-1|kestrel/sinceMs": "345600000",
-  "open/allowance|receivables|job-3|vega/amount": "600",
-  "open/owed-to-us|receivables|job-3|vega/amount": "3000",
-  "public/ships_lost|faction:lantern/amount": "1",
-  "resources/plate|hold:lamp-1/out/lost": "5",
-  "resources/relic|aurora/cost": "600",
-  "equity/closing/amount": "10300",
-  "notes/estimated|expense|depreciation|-/amount": "2000"
+ "policy.json": {
+  "values": {
+   "status": "sound",
+   "result": {
+    "net": -54000,
+    "repeatable": -1000,
+    "once": -53000
+   },
+   "result/groups/operating-cost": {
+    "amount": -1000
+   },
+   "result/groups/loss": {
+    "amount": -73000
+   },
+   "result/groups/recovery": {
+    "amount": 40000
+   },
+   "result/groups/impairment": {
+    "amount": -20000
+   },
+   "performance/casualties": {
+    "amount": 73000,
+    "repeats": false
+   },
+   "performance/insurance": {
+    "amount": 1000,
+    "repeats": true
+   },
+   "position/plant": {
+    "closing": 180000
+   },
+   "position/stock": {
+    "closing": 0
+   },
+   "cash/operating|recoveries": {
+    "in": 40000
+   },
+   "equity/opening": {
+    "amount": 323000
+   },
+   "equity/closing": {
+    "amount": 269000
+   },
+   "resources/hauler|foundry": {
+    "out": {
+     "lost": 1
+    },
+    "closing": 0,
+    "cost": {
+     "released": 70000
+    }
+   },
+   "resources/plate|foundry": {
+    "out": {
+     "lost": 10
+    }
+   },
+   "resources/smelter|foundry": {
+    "closing": 1,
+    "cost": {
+     "closing": 180000
+    }
+   },
+   "jobs/claim-1": {
+    "kind": "claim",
+    "state": "running"
+   },
+   "open/claimed|claimed|memo:claimed|claim-1": {
+    "amount": 10000,
+    "late": 10000
+   },
+   "notes/once": {
+    "amount": -53000
+   },
+   "questions/0": {
+    "kind": "late",
+    "party": "insurer",
+    "worth": 10000,
+    "sinceMs": 518400000
+   },
+   "questions/1": null
+  }
  }
 }

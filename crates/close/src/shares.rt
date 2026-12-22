@@ -1,0 +1,128 @@
+use std::collections::BTreeMap;
+use ledger::write::big;
+use wire::{J, R, obj, s};
+use crate::frame::{Frame, Trail, ends, good};
+use crate::rows::{given, heaviest, known, names, shared, sums};
+use crate::view::View;
+
+const OUTSTANDING: &str = "holder:outstanding";
+
+#[derive(Default)]
+pub struct Issue {
+    opening: i128,
+    issued: i128,
+    retired: i128,
+    transferred: i128,
+    closing: i128,
+    outstanding: i128,
+    outside: i128,
+    holders: Vec<usize>,
+}
+
+type Issues<'a> = BTreeMap<(&'a str, &'a str), Issue>;
+
+fn holds(f: &Frame, cell: usize) -> bool { f.class(cell).code.starts_with("holder:") }
+
+pub fn gather<'a>(f: &Frame<'a>, now: &View) -> Issues<'a> {
+    let mut issues = Issues::new();
+    let key = |cell: usize| (f.unit(cell), f.at(cell).lot);
+    for cell in f.sorted(f.cells().filter(|cell| holds(f, *cell))) {
+        let (issue, closing) = (issues.entry(key(cell)).or_default(), now.closing(cell));
+        if f.class(cell).code == OUTSTANDING {
+            issue.outstanding -= closing;
+            continue;
+        }
+        issue.opening += now.opening[cell];
+        issue.closing += closing;
+        if !matches!(f.kind(f.at(cell).party), "self" | "member") { issue.outside += closing; }
+        issue.holders.push(cell);
+    }
+    if issues.is_empty() { return issues; }
+    let moves = (0..f.len()).filter(|at| now.during(*at)).flat_map(|at| &f.entry(at).moves);
+    for m in moves.filter(|m| holds(f, m.from as usize)) {
+        let Some(issue) = issues.get_mut(&key(m.from as usize)) else { continue };
+        let [from, to] = [m.from, m.to].map(|cell| f.class(cell as usize).code == OUTSTANDING);
+        let sum = if from { &mut issue.issued } else if to { &mut issue.retired } else { &mut issue.transferred };
+        *sum += m.amount as i128;
+    }
+    issues
+}
+
+pub fn instruments(f: &Frame, now: &View, issues: &Issues) -> J {
+    let rows = issues.iter().map(|((unit, lot), issue)| {
+        let live = |cell: &&usize| now.opening[**cell] != 0 || now.closing(**cell) != 0;
+        let detail = issue.holders.iter().filter(live).map(|cell| {
+            let mut row = given(&[("party", f.at(*cell).party)]);
+            row.extend(turns(now, *cell, ["in", "out"]));
+            (now.closing(*cell).unsigned_abs(), obj(row))
+        });
+        let holders = issue.holders.iter().filter(|cell| now.closing(**cell) != 0).count();
+        let mut row = given(&[("unit", unit), ("lot", lot)]);
+        row.extend(sums(&[("opening", issue.opening), ("issued", issue.issued), ("retired", issue.retired)]));
+        row.extend(sums(&[("transferred", issue.transferred), ("closing", issue.closing), ("outstanding", issue.outstanding)]));
+        row.push(("holders", big(holders as i128)));
+        row.push(("detail", heaviest(detail.collect(), f.rows, &["opening", "in", "out", "closing"])));
+        obj(row)
+    });
+    J::Arr(rows.collect())
+}
+
+pub fn outsiders(net: i128, issues: &Issues) -> R<J> {
+    let live = |own: &((&str, &str), &Issue)| own.0.0.starts_with("share:") && (own.1.closing != 0 || own.1.outstanding != 0);
+    let live: Vec<_> = issues.iter().map(|(name, issue)| (*name, issue)).filter(live).collect();
+    let mut row = vec![("netAssets", big(net))];
+    if let [((unit, _), issue)] = live[..] {
+        let inside = issue.closing - issue.outside;
+        let sure = issue.closing == issue.outstanding && issue.outside >= 0 && inside >= 0;
+        let amount = if sure { Some(shared(net, &[issue.outside, inside])?[0]) } else { None };
+        row.extend([("unit", s(unit)), ("shares", big(issue.closing)), ("held", big(issue.outside)), ("amount", known(amount))]);
+    } else {
+        let nothing = if live.is_empty() { Some(0) } else { None };
+        row.extend(["shares", "held", "amount"].map(|key| (key, known(nothing))));
+    }
+    Ok(obj(row))
+}
+
+pub fn funds(f: &Frame, now: &View) -> J {
+    let held = |cell: usize| f.class(cell).line == "restricted";
+    let mut moved: BTreeMap<usize, ([i128; 3], Trail)> = BTreeMap::new();
+    for at in (0..f.len()).filter(|at| now.during(*at)) {
+        for m in &f.entry(at).moves {
+            let [from, to] = ends(m);
+            for ((cell, delta), other) in [(from, to.0), (to, from.0)].into_iter().filter(|end| held(end.0.0)) {
+                let (sums, trail) = moved.entry(cell).or_default();
+                if f.own(other) { sums[2] += delta; } else if delta > 0 { sums[0] += delta; } else { sums[1] -= delta; }
+                trail.add(at, delta, f.refs);
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    for cell in f.sorted(f.cells().filter(|cell| held(*cell))) {
+        let ([received, paid, inside], trail) = moved.remove(&cell).unwrap_or_default();
+        let (opening, closing) = (now.opening[cell], now.closing(cell));
+        if [opening, closing, received, paid, inside] == [0; 5] { continue; }
+        let mut row = names(f.at(cell));
+        row.extend(sums(&[("opening", opening), ("received", received), ("paid", paid)]));
+        row.extend(sums(&[("moved", inside), ("closing", closing)]));
+        row.extend(trail.show(f));
+        rows.push((opening.unsigned_abs().max(closing.unsigned_abs()), obj(row)));
+    }
+    heaviest(rows, f.rows, &["opening", "received", "paid", "moved", "closing"])
+}
+
+pub fn custody(f: &Frame, now: &View) -> J {
+    let mut rows = Vec::new();
+    for cell in f.sorted(f.cells().filter(|cell| f.class(*cell).code == "held:custody")) {
+        let Some(item) = good(f.unit(cell)) else { continue };
+        if [now.opening[cell], now.debits[cell], now.credits[cell]] == [0; 3] { continue; }
+        let mut row = given(&[("item", item)]);
+        row.extend(names(f.at(cell)));
+        row.extend(turns(now, cell, ["received", "returned"]));
+        rows.push((now.closing(cell).unsigned_abs(), obj(row)));
+    }
+    heaviest(rows, f.rows, &[])
+}
+
+fn turns(now: &View, cell: usize, [into, out]: [&'static str; 2]) -> Vec<(&'static str, J)> {
+    sums(&[("opening", now.opening[cell]), (into, now.debits[cell]), (out, now.credits[cell]), ("closing", now.closing(cell))])
+}

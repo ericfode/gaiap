@@ -1,0 +1,59 @@
+use std::collections::BTreeMap;
+use value::prices::{Prices, Step};
+use wire::R;
+use crate::facts::{Facts, Lump, Spot};
+use crate::shape::part;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Price {
+    pub amount: i128,
+    pub source: &'static str,
+}
+
+pub fn handed(facts: &Facts, prices: &Prices) -> R<BTreeMap<Spot, (Lump, Price)>> {
+    let mut sums: BTreeMap<Spot, Lump> = BTreeMap::new();
+    for (hand, lump) in &facts.hands {
+        let sum = sums.entry((hand.item.clone(), hand.place.clone())).or_default();
+        *sum = Lump { units: sum.units + lump.units, cost: sum.cost + lump.cost };
+    }
+    sums.into_iter().map(|(spot, sum)| {
+        let price = outside(prices, &spot, sum)?;
+        Ok((spot, (sum, price)))
+    }).collect()
+}
+
+fn outside(prices: &Prices, spot: &Spot, sum: Lump) -> R<Price> {
+    let bought = prices.outside(&spot.0, &spot.1, sum.units)?;
+    if bought.short == 0 { return Ok(Price { amount: bought.amount as i128, source: "outside" }); }
+    let sold = prices.brings(&spot.0, &spot.1, bought.short)?;
+    let source = if sold.short == sum.units { "cost" } else if bought.short == sum.units && sold.short == 0 { "brings" } else { "mixed" };
+    Ok(Price { amount: bought.amount as i128 + sold.amount as i128 + part(sum.cost, sum.units, sold.short)?, source })
+}
+
+pub fn paid(prices: &Prices, item: &str, place: &str, units: u64) -> R<Vec<Step>> {
+    Ok(prices.brings(item, place, units)?.steps.into_iter().filter(|step| step.source != "gets").collect())
+}
+
+pub struct Brings {
+    pub amount: Option<i128>,
+    pub from: Vec<String>,
+}
+
+pub fn brings(facts: &Facts, prices: &Prices) -> R<BTreeMap<Spot, Brings>> {
+    facts.shelves.iter().map(|(spot, shelf)| {
+        let sum = prices.brings(&spot.0, &spot.1, shelf.units)?;
+        let amount = if sum.short == shelf.units && shelf.units > 0 { None } else { Some(sum.amount as i128) };
+        Ok((spot.clone(), Brings { amount, from: sum.steps.into_iter().map(|step| step.source).collect() }))
+    }).collect()
+}
+
+pub struct Shelves {
+    pub cost: i128,
+    pub brings: Option<i128>,
+    pub unknown: i128,
+}
+
+pub fn shelves(facts: &Facts, brings: &BTreeMap<Spot, Brings>) -> Shelves {
+    let cost = |known: bool| facts.shelves.iter().filter(|row| brings[row.0].amount.is_some() == known).map(|row| row.1.cost).sum::<i128>();
+    Shelves { cost: cost(true) + cost(false), brings: if facts.shelves.is_empty() { Some(0) } else { brings.values().filter_map(|row| row.amount).reduce(|a, b| a + b) }, unknown: cost(false) }
+}

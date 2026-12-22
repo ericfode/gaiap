@@ -1,172 +1,166 @@
 use std::collections::BTreeMap;
 use ledger::chart::CHART;
-use ledger::model::Sym;
-use ledger::policy::Pools;
 use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
-use crate::acts::{self, maybe};
-use crate::authority;
-use crate::books::Books;
-use crate::commons::Commons;
-use crate::cuts;
-use crate::deals::trade;
-use crate::engine::{Tanks, run};
-use crate::findings::{Finder, missed};
-use crate::fleet::{self, Fleet};
-use crate::gaps::{self, Facts, parties};
-use crate::graph;
-use crate::lives::Lives;
-use crate::open;
-use crate::owners::Owned;
-use crate::pilots;
-use crate::places::Places;
-use crate::purposes::{self, Purposes};
-use crate::refs::{Refs, name, words};
-use crate::repeats::Repeats;
-use crate::roles::Spot;
-use crate::rulings;
-use crate::scope::{Registry, Scope};
-use crate::spending;
-use crate::strays::Strays;
-use crate::totals::{Check, Side, Totals, balanced};
-use crate::turns::Turns;
-use crate::watch;
+use crate::labels::{Part, Way};
+use crate::refs::{Seen, Sum};
+use crate::roles::names;
+use crate::scope::Scope;
+use crate::table::{Asset, Check, Facts, Finding, Gave, Got, Handed, Hours, Job, Line, Lot, Metric, Sold, Stock, Table, Took, Went, table};
 
-pub struct Limits {
-    pub refs: usize,
-    pub edges: usize,
-    pub origins: usize,
-    pub ends: usize,
-    pub rows: Option<usize>,
-    pub findings: usize,
-    pub apart: usize,
-}
+type Row = Vec<(&'static str, J)>;
 
-const ROWS: usize = 20;
-const LEAST_ROWS: usize = 5;
-const FEW_PURPOSES: usize = 100;
-
-impl Limits {
-    fn room(&self, purposes: usize) -> usize {
-        self.rows.unwrap_or((ROWS * FEW_PURPOSES / purposes.max(FEW_PURPOSES)).max(LEAST_ROWS))
-    }
-}
-
-pub fn period(scope: &Scope) -> J {
-    let period = scope.policy.period;
-    obj(vec![("fromMs", clock(Some(period.from))), ("toMs", clock(Some(period.to))), ("knownByMs", clock(Some(period.known)))])
-}
-
-pub fn head(scope: &Scope, format: &str) -> Vec<(&'static str, J)> {
-    let journal = scope.journal;
-    vec![("format", s(format)), ("entity", s(&journal.entity)), ("source", s(&journal.source)), ("epoch", s(&journal.epoch)),
-        ("period", period(scope))]
-}
-
-pub fn document(scope: &Scope, mut owned: Owned, statement: Option<&str>, limits: &Limits) -> R<J> {
-    let (unused, ties) = (std::mem::take(&mut owned.unused), std::mem::take(&mut owned.ties));
-    let sums = graph::sums(scope);
-    let totals = Totals::new(scope, &sums)?;
-    let tanks = Tanks::new(scope);
-    let places = Places::new(scope);
-    let registry = Registry::new(scope)?;
-    let lives = Lives::new(scope, &registry);
-    let turns = Turns::new(scope);
-    let mut books = Books::new(scope, &tanks, &turns.forths, limits.apart, lives.any())?;
-    let pots = run(scope, &tanks, &mut books)?;
-    let rows = books.origins.finish(&pots);
-    let graph = graph::build(scope, &sums, limits.edges);
-    let (origins, count) = spending::list(scope, &rows, limits.origins, limits.ends);
-    let room = limits.room(registry.rows.len());
-    let repeats = Repeats::new(scope);
-    let opened = open::find(scope, &totals.roots, &sums, &repeats);
-    let all = purposes::gather(scope, &registry, &lives, &tanks, &sums, &rows, &pots, &books.shadows, &Commons::new(scope, &registry, &owned.lots)?, &opened, &owned.lots, &ties);
-    let strays = Strays::new(owned, books.shadows.bare.clone(), books.shadows.marks.clone());
-    let mut gaps = gaps::gather(scope, &registry, &lives, repeats, &Facts { roots: &totals.roots, all: &all, opened: &opened, places: &places, strays: &strays, turns: &turns });
-    let mut rulings = statement.map(|text| rulings::read(text, scope, &registry, &all)).transpose()?;
-    if let Some(rulings) = &mut rulings { rulings.widen(&registry, &mut gaps, &all); }
-    let mut verdicts = acts::verdicts(scope, &registry, &all, &gaps);
-    if let Some(rulings) = &rulings { rulings.rule(&mut verdicts); }
-    let mandates = authority::review(scope, &registry, &opened.rows);
-    let crew = pilots::gather(scope, &places);
-    let fleet = fleet::gather(scope, &sums);
-    let finder = Finder { scope, registry: &registry, sums: &sums, totals: &totals, rows: &rows, all: &all, mandates: &mandates, opened: &opened, crew: &crew, fleet: &fleet, places: &places,
-        unused: &unused, missed: missed(&rows), gaps: &gaps, verdicts: &verdicts, offers: &books.shadows.offers, raised: &books.shadows.raised };
-    let (findings, found) = finder.rank(finder.find(), limits.findings);
-    let mut checks = totals.checks();
-    let mut full: BTreeMap<Sym, (i128, i128)> = BTreeMap::new();
-    for row in &rows {
-        let sum = full.entry(row.origin.unit).or_insert((0, 0));
-        sum.0 += row.opening + row.added;
-        for path in &row.paths { sum.1 += path.amount; }
-    }
-    checks.extend(balanced(scope, "every-origin-ends-in-full", &full));
-    checks.extend(balanced(scope, "goods-carry-their-work", &worked(&all)));
-    let cuts = cuts::gather(scope, &sums, &places);
-    checks.extend(cuts.checks(all.owns.iter().map(|own| own.result()).sum(), ties.iter().sum()));
-    if let Some(rulings) = &rulings { checks.push(rulings.agree(&verdicts)); }
-    checks.sort_by(|a, b| a.id.cmp(&b.id));
+pub fn document(facts: &Facts, most: usize) -> R<J> {
+    let table = table(facts)?;
+    let scope = facts.scope;
     let mut out = head(scope, "gaiap-flows/1");
     out.extend([
-        ("pools", s(if scope.policy.pools == Pools::Entity { "entity" } else { "place" })), ("materiality", big(scope.policy.materiality as i128)), ("limits", asked(scope)), ("statement", match &rulings { Some(rulings) => rulings.row(), None => J::Null }),
-        ("entries", big((scope.order.len() - scope.start + scope.corrections) as i128)), ("corrections", big(scope.corrections as i128)),
-        ("undated", undated(scope)), ("nodes", graph.nodes), ("edges", graph.edges), ("sources", totals.list(Side::Source)), ("ends", totals.list(Side::End)),
-        ("origins", origins), ("purposes", acts::list(scope, &registry, &lives, &all, &gaps, &verdicts, &mandates, &watch::gather(scope, &registry, &sums), room, limits.ends)), ("pilots", pilots::list(scope, &crew, room)),
-        ("cuts", cuts.list(scope, limits.rows.unwrap_or(ROWS))), ("findings", findings), ("attributed", attributed(scope, &all, &fleet)),
-        ("checks", J::Arr(checks.iter().map(Check::row).collect())),
-        ("detail", obj([vec![("refs", limit(limits.refs)), ("rows", limit(room)), ("ends", limit(limits.ends)), ("apart", limit(limits.apart))], graph.detail,
-            vec![("origins", big(count as i128)), ("findings", big(found as i128))]].concat())),
+        ("entries", big((scope.len() - scope.start) as i128)), ("undated", J::Arr(scope.undated.iter().map(|id| s(scope.text(*id))).collect())),
+        ("gaps", obj(vec![("creditsFound", big(table.gaps.credits_found)), ("creditsMissing", big(table.gaps.credits_missing)),
+            ("goodsFound", big(table.gaps.goods_found)), ("goodsMissing", big(table.gaps.goods_missing))])),
+        ("went", list(&table.went, most, "cr", |row| if row.unit == "cr" { Some(row.amount) } else { None }, went)),
+        ("jobs", J::Arr(table.jobs.iter().map(job).collect())),
+        ("handed", list(&table.handed, most, "cr", |row| Some(row.cost), handed)),
+        ("lots", list(&table.lots, most, "cr", |row| Some(row.result), lot)),
+        ("hours", list(&table.hours, most, "ms", |row| Some(row.ms as i128), hours)),
+        ("stock", list(&table.stock, most, "cr", |row| row.cost, stock)),
+        ("assets", list(&table.assets, most, "cr", |row| Some(row.cost), asset)),
+        ("origins", origins(facts, most)),
+        ("findings", list(&table.findings, most, "cr", |row| if row.unit == "cr" { row.amount } else { None }, finding)),
+        ("checks", J::Arr(table.checks.iter().map(check).collect())),
     ]);
     Ok(obj(out))
 }
 
-fn asked(scope: &Scope) -> J {
-    let limits = &scope.policy.limits;
-    obj(vec![("freshMs", big(limits.fresh as i128)), ("idleMs", big(limits.idle as i128)), ("lookBackMs", big(scope.stretch() as i128)), ("perHour", maybe(limits.hourly.map(|least| least as i128))), ("reason", words(limits.reason.as_deref()))])
+pub fn head(scope: &Scope, format: &str) -> Row {
+    let (journal, period) = (scope.journal, scope.policy.period);
+    vec![("format", s(format)), ("entity", s(&journal.entity)), ("source", s(&journal.source)), ("epoch", s(&journal.epoch)),
+        ("period", obj(vec![("fromMs", clock(Some(period.from))), ("toMs", clock(Some(period.to))), ("knownByMs", clock(Some(period.known)))]))]
 }
 
-fn undated(scope: &Scope) -> J {
-    let mut refs = Refs::new();
-    for rank in scope.order.len()..scope.order.len() + scope.undated.len() { refs.note(rank, 0, scope.most); }
-    obj(refs.shown(scope))
+pub fn list<T>(rows: &[T], most: usize, unit: &'static str, size: impl Fn(&T) -> Option<i128>, show: impl Fn(&T) -> J) -> J {
+    let mut order: Vec<usize> = (0..rows.len()).collect();
+    if rows.len() > most { order.sort_by_key(|at| std::cmp::Reverse(size(&rows[*at]).map(|amount| amount.abs()))); }
+    let mut kept: Vec<usize> = order.iter().take(most).copied().collect();
+    kept.sort();
+    let rest: i128 = order.iter().skip(most).filter_map(|at| size(&rows[*at])).sum();
+    obj(vec![("rows", J::Arr(kept.into_iter().map(|at| show(&rows[at])).collect())),
+        ("rest", if rows.len() > most { obj(vec![("count", big((rows.len() - most) as i128)), (unit, big(rest))]) } else { J::Null })])
 }
 
-fn attributed(scope: &Scope, all: &Purposes, fleet: &Fleet) -> J {
-    let (mut sales, mut named) = (0, 0);
-    let parties = parties(scope);
-    for rank in scope.start..scope.order.len() {
-        let entry = scope.entry(rank);
-        let trade = trade(scope, entry);
-        for m in &entry.moves {
-            let Some((cell, sign)) = trade.price(scope, m) else { continue };
-            if scope.class(cell).code == "revenue:interest" { continue; }
-            sales += sign * m.amount as i128;
-            let dealer = if scope.spot(cell) == Spot::Right { scope.dealer(cell, entry) } else { scope.whose(m.from, m.to, entry, 'w') };
-            let known = parties.get(scope.text(dealer)).is_some_and(|kind| *kind != "unknown");
-            if known { named += sign * m.amount as i128; }
-        }
+pub fn word(text: &Option<String>) -> J { match text { Some(text) => s(text), None => J::Null } }
+
+fn known(text: &str) -> J { if text.is_empty() { J::Null } else { s(text) } }
+
+pub fn with(mut row: Row, seen: &Seen) -> J {
+    row.push(("count", big(seen.count as i128)));
+    row.push(("entries", J::Arr(seen.entries.iter().map(|id| s(id)).collect())));
+    obj(row)
+}
+
+fn went(row: &Went) -> J {
+    with(vec![("unit", s(&row.unit)), ("from", s(&row.from)), ("to", s(&row.to)), ("what", word(&row.what)), ("job", word(&row.job)), ("amount", big(row.amount))], &row.seen)
+}
+
+fn lines(rows: &[Line], placed: bool) -> J {
+    J::Arr(rows.iter().map(|row| {
+        let mut out = vec![("name", s(&row.name)), ("what", word(&row.what))];
+        if placed { out.push(("place", word(&row.place))); }
+        out.push(("amount", big(row.amount)));
+        with(out, &row.seen)
+    }).collect())
+}
+
+fn job(row: &Job) -> J {
+    obj(vec![("id", word(&row.id)), ("parent", word(&row.parent)), ("title", s(&row.title)), ("level", known(&row.level)), ("aim", known(&row.aim)), ("verdict", s(&row.verdict)), ("because", s(&row.because)),
+        ("received", lines(&row.received, false)), ("costs", lines(&row.costs, false)), ("lost", lines(&row.lost, false)), ("result", big(row.result)),
+        ("found", big(row.found)), ("missing", big(row.missing)), ("stock", big(row.stock)), ("work", big(row.work)), ("equipment", big(row.equipment)),
+        ("got", J::Arr(row.got.iter().map(got).collect())), ("sold", J::Arr(row.sold.iter().map(sold).collect())), ("reached", J::Arr(row.reached.iter().map(metric).collect())),
+        ("pilots", big(row.pilots as i128))])
+}
+
+fn got(row: &Got) -> J { obj(vec![("how", s(&row.how)), ("item", s(&row.item)), ("units", big(row.units)), ("unpriced", big(row.unpriced))]) }
+
+fn sold(row: &Sold) -> J {
+    obj(vec![("item", known(&row.item)), ("units", big(row.units)), ("unpriced", big(row.unpriced)), ("cost", big(row.cost)), ("received", big(row.received))])
+}
+
+fn metric(row: &Metric) -> J {
+    obj(vec![("metric", s(&row.metric)), ("achieved", big(row.achieved)), ("claimed", big(row.claimed)), ("goal", row.goal.map(big).unwrap_or(J::Null))])
+}
+
+fn handed(row: &Handed) -> J {
+    with(vec![("from", word(&row.from)), ("to", word(&row.to)), ("item", word(&row.item)), ("place", word(&row.place)), ("units", big(row.units)), ("unpriced", big(row.unpriced)), ("cost", big(row.cost))], &row.seen)
+}
+
+fn hours(row: &Hours) -> J {
+    obj(vec![("job", word(&row.job)), ("ship", word(&row.ship)), ("kind", word(&row.kind)), ("state", s(&row.state)), ("ms", big(row.ms as i128))])
+}
+
+fn lot(row: &Lot) -> J {
+    obj(vec![("id", s(&row.id)), ("kind", s(&row.kind)), ("job", word(&row.job)), ("ship", word(&row.ship)), ("begunMs", clock(Some(row.begun))), ("endedMs", clock(row.ended)), ("route", J::Arr(row.route.iter().map(|place| s(place)).collect())),
+        ("received", lines(&row.received, true)), ("costs", lines(&row.costs, true)), ("lost", lines(&row.lost, true)), ("result", big(row.result)), ("holds", big(row.holds)),
+        ("took", J::Arr(row.took.iter().map(took).collect())), ("gave", J::Arr(row.gave.iter().map(gave).collect()))])
+}
+
+fn took(row: &Took) -> J {
+    with(vec![("how", s(&row.how)), ("from", word(&row.from)), ("item", known(&row.item)), ("place", word(&row.place)), ("units", big(row.units)), ("unpriced", big(row.unpriced)), ("cost", big(row.cost))], &row.seen)
+}
+
+fn part(row: Part) -> J { obj(vec![("units", big(row.units)), ("unpriced", big(row.unpriced)), ("cost", big(row.cost))]) }
+
+fn gave(row: &Gave) -> J {
+    obj(vec![("item", s(&row.item)), ("place", word(&row.place)), ("units", big(row.units)), ("unpriced", big(row.unpriced)), ("cost", big(row.cost)), ("received", big(row.received)),
+        ("sold", part(row.sold)), ("passed", part(row.passed)), ("lost", part(row.lost)), ("missing", part(row.missing)), ("held", part(row.held))])
+}
+
+fn stock(row: &Stock) -> J {
+    obj(vec![("item", s(&row.item)), ("place", word(&row.place)), ("lot", word(&row.lot)), ("units", big(row.units)), ("unpriced", big(row.unpriced)), ("cost", row.cost.map(big).unwrap_or(J::Null)),
+        ("job", word(&row.job)), ("used", big(row.used)), ("by", word(&row.by)), ("sinceMs", clock(Some(row.since))), ("last", s(&row.last))])
+}
+
+fn asset(row: &Asset) -> J {
+    obj(vec![("id", known(&row.id)), ("kind", known(&row.kind)), ("place", word(&row.place)), ("cost", big(row.cost)), ("job", word(&row.job)), ("trip", word(&row.trip)),
+        ("sinceMs", clock(Some(row.since))), ("last", s(&row.last)), ("workedMs", big(row.worked as i128))])
+}
+
+fn finding(row: &Finding) -> J {
+    with(vec![("kind", s(&row.kind)), ("what", word(&row.what)), ("job", word(&row.job)), ("item", word(&row.item)), ("place", word(&row.place)), ("party", word(&row.party)), ("unit", s(&row.unit)),
+        ("amount", row.amount.map(big).unwrap_or(J::Null)), ("sinceMs", clock(row.since)), ("lots", names_of(&row.lots)), ("asks", s(&row.asks))], &row.seen)
+}
+
+fn names_of(lots: &Seen) -> J { if lots.count == 0 { J::Null } else { obj(vec![("count", big(lots.count as i128)), ("names", J::Arr(lots.entries.iter().map(|name| s(name)).collect()))]) } }
+
+fn check(row: &Check) -> J { obj(vec![("id", s(&row.id)), ("holds", J::Bool(row.holds)), ("left", big(row.left)), ("right", big(row.right))]) }
+
+fn origins(facts: &Facts, most: usize) -> J {
+    let (scope, labels) = (facts.scope, &facts.labels);
+    let mut ends: BTreeMap<u32, Vec<(&Way, &Sum)>> = BTreeMap::new();
+    for ((origin, way), sum) in &labels.ends { if sum.amount != 0 { ends.entry(*origin).or_default().push((way, sum)); } }
+    let mut rows: Vec<(String, u32)> = labels.origins.iter().enumerate().filter(|(at, source)| source.opening + source.added.amount != 0 || ends.contains_key(&(*at as u32)))
+        .map(|(at, _)| (facts.key(at as u32), at as u32)).collect();
+    rows.sort();
+    let size = |row: &(String, u32)| { let source = &labels.origins[row.1 as usize]; if row.0.starts_with("cr,") { Some(source.opening + source.added.amount) } else { None } };
+    list(&rows, most, "cr", size, |(key, at)| {
+        let source = &labels.origins[*at as usize];
+        let seen = source.added.refs.seen(scope);
+        with(vec![("key", s(key)), ("opening", big(source.opening)), ("added", big(source.added.amount)),
+            ("ends", list(ends.get(at).map(|rows| rows.as_slice()).unwrap_or(&[]), most, "amount", |row| Some(row.1.amount), |row| end(facts, row.0, row.1, Vec::new())))], &seen)
+    })
+}
+
+pub fn end(facts: &Facts, way: &Way, sum: &Sum, more: Row) -> J {
+    let (name, what) = names(&CHART[way.class], way.detail, way.item);
+    let mut row = vec![("end", s(way.end.name())), ("name", s(name)), ("what", word(&facts.maybe(what))), ("item", word(&facts.maybe(way.item))), ("job", word(&facts.named(way.job))),
+        ("place", word(&facts.named(way.place))), ("lot", word(&facts.named(way.lot))), ("amount", big(sum.amount))];
+    row.extend(more);
+    with(row, &sum.refs.seen(facts.scope))
+}
+
+impl Facts<'_, '_> {
+    pub fn key(&self, at: u32) -> String {
+        let origin = &self.labels.origins[at as usize].origin;
+        let text = |sym| self.scope.text(sym);
+        [text(origin.unit), origin.source, origin.what, text(origin.place), text(origin.job), text(origin.party)].join(",")
     }
-    let cost: i128 = all.owns.iter().map(|own| own.cost()).sum();
-    let hours: i128 = all.owns.iter().map(|own| own.own).sum();
-    let (free, idle) = all.owns.last().map(|own| (own.cost(), own.own)).unwrap_or((0, 0));
-    J::Arr([("costs", "purpose", scope.credits, cost, cost - free), ("hours", "purpose", scope.hours, hours, hours - idle), ("sales", "party", scope.credits, sales, named),
-        ("trips", "ship", scope.each, fleet.trips, fleet.named), ("assets", "use", scope.credits, fleet.worth, fleet.known())]
-        .iter().filter(|row| row.3 != 0 || row.4 != 0)
-        .map(|(what, by, unit, amount, known)| obj(vec![("what", s(what)), ("by", s(by)), ("unit", name(scope, *unit)), ("amount", big(*amount)), ("known", big(*known))])).collect())
 }
-
-fn worked(all: &Purposes) -> BTreeMap<Sym, (i128, i128)> {
-    let mut out = all.carried.clone();
-    for deed in &all.deeds {
-        for (input, (amount, _)) in &deed.inputs {
-            if input.carry.effort() { out.entry(input.unit).or_insert((0, 0)).1 += amount; }
-        }
-        for ((class, _, unit, _), line) in &deed.lines {
-            let effort = matches!(CHART[*class].code, "time:work" | "time:travel" | "time:wait" | "operator:spent");
-            if effort { out.entry(*unit).or_insert((0, 0)).0 += line.amount; }
-        }
-    }
-    out
-}
-
-pub fn limit(most: usize) -> J { if most == usize::MAX { s("all") } else { big(most as i128) } }

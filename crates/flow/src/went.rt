@@ -1,0 +1,133 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::Element;
+use ledger::model::{Entry, Move, NONE, Sym};
+use wire::R;
+use crate::refs::Sum;
+use crate::roles::Spot;
+use crate::scope::{Gap, Kind, Scope};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Arrow<'a> {
+    pub unit: Sym,
+    pub out: bool,
+    pub name: &'a str,
+    pub what: &'a str,
+    pub job: Sym,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Hour<'a> {
+    pub job: Sym,
+    pub ship: Sym,
+    pub state: &'a str,
+}
+
+#[derive(Debug, Default)]
+pub struct Went<'a> {
+    pub arrows: BTreeMap<Arrow<'a>, Sum>,
+    pub opening: i128,
+    pub closing: i128,
+    pub hours: BTreeMap<Hour<'a>, i128>,
+    pub latest: BTreeMap<Sym, usize>,
+    pub idle: BTreeMap<Sym, Sum>,
+    pub aimless: BTreeMap<(Sym, &'a str), Sum>,
+    pub metrics: BTreeMap<(Sym, &'a str), (i128, i128)>,
+    pub actors: BTreeSet<(Sym, Sym)>,
+}
+
+pub fn read<'a>(scope: &Scope<'a>) -> R<Went<'a>> {
+    let mut went = Went::default();
+    for rank in 0..scope.len() {
+        let entry = scope.entry(rank);
+        for m in &entry.moves {
+            if scope.inside(rank) { went.act(scope, entry, m); }
+            match scope.kind(m.to) {
+                Kind::Money => went.pay(scope, rank, m).map_err(|e| format!("{}: {}", scope.id(rank), e))?,
+                Kind::Time => went.spend(scope, rank, entry, m),
+                Kind::Operator if scope.inside(rank) => went.think(scope, rank, entry, m),
+                Kind::Metric if scope.inside(rank) => went.reach(scope, entry, m),
+                _ => {}
+            }
+        }
+    }
+    went.closing += went.opening;
+    Ok(went)
+}
+
+fn credits(scope: &Scope, cell: u32) -> bool { ["asset:cash", "asset:restricted"].contains(&scope.class(cell).code) }
+
+fn side<'a>(scope: &Scope<'a>, cell: u32) -> (&'a str, &'a str) {
+    let class = scope.class(cell);
+    if scope.spot(cell) != Spot::Purse { return scope.names(cell); }
+    (if class.element == Element::Liability { "debts" } else { "claims" }, class.line)
+}
+
+impl<'a> Went<'a> {
+    fn point(&mut self, scope: &Scope<'a>, rank: usize, cell: u32, m: &Move, out: bool, amount: i128) {
+        let (name, what) = side(scope, cell);
+        let (unit, job) = (scope.cell(cell).unit, scope.job(scope.entry(rank), m));
+        self.arrows.entry(Arrow { unit, out, name, what, job }).or_default().add(rank, amount);
+        if out && job.is_none() && !["claims", "debts", "unexplained", "distributed", "contributed"].contains(&name) { self.aimless.entry((unit, name)).or_default().add(rank, amount); }
+    }
+
+    fn pay(&mut self, scope: &Scope<'a>, rank: usize, m: &Move) -> R<()> {
+        let size = m.amount as i128;
+        let (pays, gets) = (credits(scope, m.from), credits(scope, m.to));
+        if pays != gets {
+            let change = if gets { size } else { -size };
+            if !scope.inside(rank) { self.opening += change; return Ok(()); }
+            self.closing += change;
+        }
+        if !scope.inside(rank) || (pays && gets) { return Ok(()); }
+        let unknown = if scope.class(m.from).code == "equity:unidentified" { m.from } else { m.to };
+        if let (true, Gap::Back(missing)) = (scope.gaping(m), scope.gap(m)?) {
+            let touched = scope.rooted(m)?.is_some_and(|old| credits(scope, old.0.from) || credits(scope, old.0.to));
+            if touched || pays != gets { self.point(scope, rank, unknown, m, missing, -size); }
+            if touched && pays == gets { self.point(scope, rank, if unknown == m.from { m.to } else { m.from }, m, missing, size); }
+            return Ok(());
+        }
+        if pays == gets { return Ok(()); }
+        let far = if pays { m.to } else { m.from };
+        let back = if pays { scope.class(far).element == Element::Revenue } else { scope.class(far).element == Element::Expense || scope.spot(far) == Spot::Job };
+        self.point(scope, rank, far, m, pays != back, if back { -size } else { size });
+        Ok(())
+    }
+
+    fn spend(&mut self, scope: &Scope<'a>, rank: usize, entry: &Entry, m: &Move) {
+        for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
+            if scope.spot(cell) != Spot::Beside || scope.class(cell).code == "time:available" { continue; }
+            let named = scope.cell(cell).at.lot.or(entry.at.lot);
+            let ship = scope.works.get(&named).map(|work| work.ship).unwrap_or(named);
+            let state = scope.class(cell).code.strip_prefix("time:").unwrap_or("");
+            let (rests, job, size) = (["idle", "offline"].contains(&state), scope.job(entry, m), sign * m.amount as i128);
+            if sign > 0 && !rests && !ship.is_none() { self.latest.insert(ship, rank); }
+            if !scope.inside(rank) { continue; }
+            *self.hours.entry(Hour { job, ship, state }).or_insert(0) += size;
+            if state == "idle" { self.idle.entry(job).or_default().add(rank, size); }
+            if !rests && job.is_none() { self.aimless.entry((scope.cell(cell).unit, state)).or_default().add(rank, size); }
+        }
+    }
+
+    fn act(&mut self, scope: &Scope<'a>, entry: &Entry, m: &Move) {
+        let actor = scope.near(entry, m, |at| at.actor);
+        if !actor.is_none() { self.actors.insert((scope.job(entry, m), actor)); }
+    }
+
+    fn think(&mut self, scope: &Scope<'a>, rank: usize, entry: &Entry, m: &Move) {
+        let unit = scope.cell(m.to).unit;
+        if !["tokens", "micro_usd"].contains(&scope.text(unit)) { return; }
+        for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
+            if scope.class(cell).code != "operator:spent" { continue; }
+            self.arrows.entry(Arrow { unit, out: true, name: "spent", what: "", job: scope.job(entry, m) }).or_default().add(rank, sign * m.amount as i128);
+        }
+    }
+
+    fn reach(&mut self, scope: &Scope<'a>, entry: &Entry, m: &Move) {
+        for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
+            let claimed = match scope.class(cell).code { "outcome:achieved" => false, "outcome:claimed" => true, _ => continue };
+            let unit = scope.text(scope.cell(cell).unit);
+            let row = self.metrics.entry((scope.job(entry, m), unit.strip_prefix("metric:").unwrap_or(unit))).or_insert((0, 0));
+            if claimed { row.1 += sign * m.amount as i128; } else { row.0 += sign * m.amount as i128; }
+        }
+    }
+}

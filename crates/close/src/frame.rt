@@ -1,412 +1,134 @@
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
+use std::ops::Range;
 use ledger::chart::{CHART, Class, Element};
-use ledger::model::{BASES, Basis, Cell, Dims, Entry, Journal, Move, NONE, Sym};
-use ledger::policy::{Period, Place, Policy};
-use ledger::write::{big, maybe};
-use wire::{J, R, obj, s};
-use crate::habit::WEEK;
-use crate::values::SUPPLY;
+use ledger::model::{Cell, Dims, Entry, Journal, Move, NONE, Sym};
+use ledger::policy::{Period, Policy};
+use ledger::write::big;
+use wire::R;
+use crate::rows::{Fields, list};
 
 pub const ALL: usize = usize::MAX;
-pub const UNKNOWN: &str = "unknown";
-pub const RELATED: &str = "related";
-pub const INDEPENDENT: &str = "independent";
-pub const METHOD: &str = "method";
+const CIRCLE: [&str; 3] = ["self", "member", "related"];
 
+#[derive(Clone)]
 pub struct Frame<'a> {
     pub j: &'a Journal,
     pub p: &'a Policy,
     pub refs: usize,
     pub rows: usize,
-    pub order: Vec<u32>,
+    order: Vec<u32>,
     rank: Vec<u32>,
-    uses: BTreeMap<(&'a str, &'a str), &'a str>,
-    parties: BTreeMap<&'a str, &'a str>,
-    stations: BTreeMap<Sym, Sym>,
     heads: Vec<usize>,
-    chains: Vec<u32>,
-    later: BTreeMap<u32, Vec<u32>>,
-    shown: Vec<bool>,
-    proven: Vec<bool>,
-    sure: BTreeMap<u32, usize>,
-    causes: BTreeMap<u32, Vec<u32>>,
-    related: Vec<bool>,
+    kinds: BTreeMap<&'a str, &'a str>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub struct At<'a> {
+    pub place: &'a str,
+    pub item: &'a str,
+    pub lot: &'a str,
+    pub purpose: &'a str,
+    pub actor: &'a str,
+    pub party: &'a str,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
     Hidden,
-    Loose,
+    Undated,
     Before,
     During,
 }
 
-#[derive(Clone)]
-pub struct Trail {
-    count: u64,
-    at: u32,
-    moved: i128,
-    kept: Vec<(u128, u32)>,
-}
-
-#[derive(Clone)]
-pub struct Amount {
-    pub sum: i128,
-    pub basis: [i128; 6],
-    pub evidenced: i128,
-    pub trail: Trail,
-    pub soft: [Trail; 4],
-}
-
-pub const BARE: usize = 3;
-
-fn stations(j: &Journal, p: &Policy) -> BTreeMap<Sym, Sym> {
-    let places: BTreeMap<&str, &Place> = p.places.iter().map(|place| (place.id.as_str(), place)).collect();
-    let named = |id: &str| j.names.find(id).unwrap_or(NONE);
-    p.places.iter().map(|place| (named(&place.id), station(p, &places, place).map(named).unwrap_or(NONE))).collect()
-}
-
-fn station<'a>(p: &'a Policy, places: &BTreeMap<&'a str, &'a Place>, place: &'a Place) -> Option<&'a str> {
-    let mut at = place;
-    for _ in 0..places.len() {
-        if at.kind == "ship" { return None; }
-        if at.kind == "station" { return Some(at.id.as_str()); }
-        let Some(above) = at.parent.as_deref() else { break };
-        if p.parties.iter().any(|party| party.kind == "member" && party.id == above) { return None; }
-        let Some(next) = places.get(above) else { break };
-        at = *next;
-    }
-    Some(place.id.as_str())
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Book {
+    Money,
+    Goods,
+    Custody,
+    Time,
+    Operator,
+    Results,
+    Register,
 }
 
 impl<'a> Frame<'a> {
-    pub fn new(j: &'a Journal, p: &'a Policy, refs: usize, rows: usize) -> Frame<'a> {
+    pub fn new(j: &'a Journal, p: &'a Policy, refs: usize, rows: usize) -> R<Frame<'a>> {
+        apart(j)?;
         let mut order: Vec<u32> = (0..j.entries.len() as u32).collect();
-        order.sort_by(|a, b| {
-            let (x, y) = (&j.entries[*a as usize], &j.entries[*b as usize]);
-            let times = clocks(x).cmp(&clocks(y));
-            if times == Ordering::Equal { j.text(x.id).cmp(j.text(y.id)) } else { times }
-        });
-        let mut uses = BTreeMap::new();
-        for u in &p.uses {
-            let place = match &u.place { Some(place) => place.as_str(), None => "" };
-            uses.entry((u.item.as_str(), place)).or_insert(u.designation.as_str());
-        }
-        let parties = p.parties.iter().map(|x| (x.id.as_str(), x.kind.as_str())).collect();
-        let heads = CHART.iter().map(|c| first(c)).collect();
-        let mut frame = Frame { j, p, refs, rows, order, rank: ranks(j), uses, parties, stations: stations(j, p), heads, chains: Vec::new(), later: BTreeMap::new(), shown: Vec::new(), proven: Vec::new(), sure: BTreeMap::new(), causes: BTreeMap::new(), related: Vec::new() };
-        frame.link();
-        frame
+        order.sort_by_key(|at| in_time(j, &j.entries[*at as usize]));
+        let heads = CHART.iter().map(head).collect();
+        let kinds = p.parties.iter().map(|party| (party.id.as_str(), party.kind.as_str())).collect();
+        Ok(Frame { j, p, refs, rows, order, rank: ranks(j), heads, kinds })
     }
 
-    pub fn port(&self, places: &[Sym], at: usize) -> Sym {
-        let station = |place: Sym| self.stations.get(&place).copied().unwrap_or(place);
-        places.iter().copied().chain([self.entry(at).at.place]).map(station).find(|station| !station.is_none()).unwrap_or(NONE)
+    pub fn unmerged(&self) -> Frame<'a> {
+        let mut whole = self.clone();
+        whole.rows = ALL;
+        whole
     }
 
-    fn link(&mut self) {
-        let mut spots = vec![u32::MAX; self.j.entries.iter().map(|e| e.id.0 as usize + 1).max().unwrap_or(0)];
-        for at in 0..self.order.len() { spots[self.entry(at).id.0 as usize] = at as u32; }
-        let mut revised: Vec<usize> = (0..self.order.len()).filter(|at| !self.entry(*at).corrects.is_none()).collect();
-        revised.sort_by_key(|at| self.entry(*at).revision);
-        let mut chains: Vec<u32> = (0..self.order.len() as u32).collect();
-        for at in &revised { chains[*at] = chains[spots[self.entry(*at).corrects.0 as usize] as usize]; }
-        for at in &revised { self.later.entry(chains[*at]).or_insert_with(Vec::new).push(*at as u32); }
-        let spot = |sym: Sym| spots.get(sym.0 as usize).copied().unwrap_or(u32::MAX);
-        let record = |sym: Sym| spot(sym) == u32::MAX;
-        for at in revised {
-            let told = &self.entry(at).evidence;
-            let events: Vec<usize> = told.iter().map(|x| spot(*x)).filter(|other| *other != u32::MAX).map(|other| other as usize).filter(|other| chains[*other] != chains[at] && self.placed(*other)).collect();
-            let named = |x: &Sym| events.iter().map(|other| self.entry(*other)).any(|event| *x == event.id || event.evidence.contains(x));
-            if events.is_empty() || !told.iter().all(named) { continue; }
-            let mut causes: Vec<u32> = events.iter().map(|other| chains[*other]).collect();
-            causes.sort();
-            causes.dedup();
-            self.causes.insert(at as u32, causes);
-        }
-        let shown: Vec<bool> = (0..self.order.len()).map(|at| self.entry(at).evidence.iter().any(|x| record(*x))).collect();
-        self.chains = chains;
-        let mut proven = shown.clone();
-        let mut sure = BTreeMap::new();
-        for start in self.later.keys() {
-            let links: Vec<usize> = self.booked(*start as usize).into_iter().filter(|at| !self.causes.contains_key(&(*at as u32))).collect();
-            let last = self.settled(&links, record);
-            for at in &links { proven[*at] = last == links.len(); }
-            sure.insert(*start, last);
-        }
-        for (at, causes) in &self.causes { proven[*at as usize] = proven[self.chains[*at as usize] as usize] && causes.iter().all(|cause| proven[*cause as usize]); }
-        let tied: Vec<bool> = (0..self.j.cells.len()).map(|cell| earning(self.class(cell)) && self.dealing(cell) == RELATED).collect();
-        self.related = (0..self.order.len()).map(|at| self.entry(at).moves.iter().any(|m| tied[m.from as usize] || tied[m.to as usize])).collect();
-        (self.shown, self.proven, self.sure) = (shown, proven, sure);
-    }
-
-    fn settled(&self, links: &[usize], record: impl Fn(Sym) -> bool) -> usize {
-        let mut left: BTreeMap<usize, i128> = BTreeMap::new();
-        let mut named: Vec<Sym> = Vec::new();
-        let mut last = 0;
-        for (k, at) in links.iter().enumerate() {
-            let e = self.entry(*at);
-            for m in &e.moves { for (cell, delta) in ends(m) { *left.entry(cell).or_insert(0) += delta; } }
-            let gone = k > 0 && left.values().all(|v| *v == 0);
-            if e.evidence.iter().any(|x| record(*x) && !(gone && named.contains(x))) { last = k + 1; }
-            named.extend(e.evidence.iter().copied());
-        }
-        last
-    }
-
-    pub fn changed(&self) -> impl Iterator<Item = usize> + '_ { self.later.keys().map(|start| *start as usize) }
-
-    pub fn chain(&self, at: usize) -> usize { self.chains[at] as usize }
-
-    pub fn alone(&self, at: usize) -> bool { !self.later.contains_key(&self.chains[at]) }
-
-    pub fn shown(&self, at: usize) -> bool { self.shown[at] }
-
-    pub fn bare(&self, at: usize) -> bool { !self.proven[at] }
-
-    pub fn sure(&self, at: usize) -> usize { self.sure.get(&self.chains[at]).copied().unwrap_or(self.shown[at] as usize) }
-
-    pub fn ties(&self) -> impl Iterator<Item = (usize, usize)> + '_ { self.causes.iter().flat_map(|(link, causes)| causes.iter().map(|cause| (*link as usize, *cause as usize))) }
-
-    pub fn tied(&self, at: usize) -> bool { self.causes.contains_key(&(at as u32)) }
-
-    pub fn booked(&self, at: usize) -> Vec<usize> { self.links(at).into_iter().filter(|link| self.placed(*link)).collect() }
-
-    fn placed(&self, at: usize) -> bool { matches!(stage(self.entry(at), &self.p.period), Stage::Before | Stage::During) }
-
-    pub fn related(&self, at: usize) -> bool { self.related[at] }
-
-    pub fn links(&self, at: usize) -> Vec<usize> {
-        let start = self.chains[at];
-        let rest = match self.later.get(&start) { Some(rest) => rest.as_slice(), None => &[] };
-        std::iter::once(start).chain(rest.iter().copied()).map(|x| x as usize).collect()
-    }
-
-    pub fn dealt(&self, links: &[usize], kind: &str) -> Vec<Sym> { self.dealt_in(&links.iter().flat_map(|at| &self.entry(*at).moves).collect::<Vec<&Move>>(), kind) }
-
-    pub fn dealt_in(&self, moves: &[&Move], kind: &str) -> Vec<Sym> {
-        let mut left: BTreeMap<usize, i128> = BTreeMap::new();
-        for m in moves { for (cell, delta) in ends(m) { if earning(self.class(cell)) && self.dealing(cell) == kind { *left.entry(cell).or_insert(0) += delta; } } }
-        let mut parties: Vec<Sym> = left.into_iter().filter(|x| x.1 != 0).map(|x| self.cell(x.0).at.party).collect();
-        parties.sort_by_key(|party| self.rank(*party));
-        parties.dedup();
-        parties
-    }
-
-    pub fn undone(&self, start: usize, seen: impl Fn(usize) -> bool) -> bool {
-        let rest = match self.later.get(&(start as u32)) { Some(rest) => rest, None => return false };
-        let mut left: BTreeMap<u32, i128> = BTreeMap::new();
-        for at in std::iter::once(start).chain(rest.iter().map(|x| *x as usize)) {
-            if !seen(at) { continue; }
-            for m in &self.entry(at).moves {
-                *left.entry(m.from).or_insert(0) -= m.amount as i128;
-                *left.entry(m.to).or_insert(0) += m.amount as i128;
-            }
-        }
-        left.values().all(|v| *v == 0)
-    }
-
-    pub fn party(&self, id: Sym) -> &'a str { self.parties.get(self.text(id)).copied().unwrap_or(UNKNOWN) }
-
-    pub fn dealing(&self, cell: usize) -> &'a str {
-        let party = self.cell(cell).at.party;
-        if !party.is_none() { self.party(party) } else if self.class(cell).element == Element::Revenue { UNKNOWN } else { "" }
-    }
-
-    pub fn head(&self, cell: usize) -> usize { self.heads[self.j.classes[cell]] }
-
-    pub fn look(&self) -> u64 { self.p.limits.idle.max(WEEK) }
-
-    pub fn method(&self, at: usize) -> bool { self.text(self.entry(at).kind) == METHOD }
-
-    pub fn usage(&self, item: &str, place: &str) -> Option<&'a str> {
-        self.uses.get(&(item, place)).or_else(|| self.uses.get(&(item, ""))).copied()
-    }
-
-    pub fn supplied(&self, item: &str, place: &'a str) -> Option<&'a str> {
-        if self.usage(item, place) != Some(SUPPLY) { return None; }
-        Some(if self.uses.contains_key(&(item, place)) { place } else { "" })
-    }
+    pub fn len(&self) -> usize { self.order.len() }
 
     pub fn entry(&self, at: usize) -> &'a Entry { &self.j.entries[self.order[at] as usize] }
 
+    pub fn id(&self, at: usize) -> &'a str { self.text(self.entry(at).id) }
+
+    pub fn cells(&self) -> Range<usize> { 0..self.j.cells.len() }
+
     pub fn cell(&self, cell: usize) -> Cell { self.j.cells[cell] }
+
+    pub fn at(&self, cell: usize) -> At<'a> { self.names(self.j.cells[cell].at) }
+
+    pub fn names(&self, at: Dims) -> At<'a> {
+        let [place, item, lot] = [at.place, at.item, at.lot].map(|name| self.text(name));
+        let [purpose, actor, party] = [at.purpose, at.actor, at.party].map(|name| self.text(name));
+        At { place, item, lot, purpose, actor, party }
+    }
+
+    pub fn actor(&self, at: usize) -> &'a str { self.text(self.entry(at).at.actor) }
+
+    pub fn unit(&self, cell: usize) -> &'a str { self.text(self.j.cells[cell].unit) }
+
+    pub fn account(&self, cell: usize) -> &'a str { self.text(self.j.cells[cell].account) }
 
     pub fn class(&self, cell: usize) -> &'static Class { &CHART[self.j.classes[cell]] }
 
+    pub fn head(&self, cell: usize) -> usize { self.heads[self.j.classes[cell]] }
+
     pub fn text(&self, sym: Sym) -> &'a str { self.j.names.text(sym) }
 
-    pub fn rank(&self, sym: Sym) -> u32 {
-        let at = sym.0 as usize;
-        if at < self.rank.len() { self.rank[at] } else { u32::MAX }
+    pub fn rank(&self, sym: Sym) -> u32 { self.rank.get(sym.0 as usize).copied().unwrap_or(u32::MAX) }
+
+    pub fn sorted(&self, cells: impl Iterator<Item = usize>) -> Vec<usize> {
+        let mut out: Vec<usize> = cells.collect();
+        out.sort_by_key(|cell| self.key(*cell));
+        out
     }
 
-    pub fn key(&self, cell: usize) -> [u32; 9] {
-        let c = self.cell(cell);
-        [self.j.classes[cell] as u32, self.rank(c.unit), self.rank(c.account), self.rank(c.at.place), self.rank(c.at.item),
-            self.rank(c.at.lot), self.rank(c.at.purpose), self.rank(c.at.actor), self.rank(c.at.party)]
+    fn key(&self, cell: usize) -> [u32; 9] {
+        let Cell { unit, account, at } = self.cell(cell);
+        let names = [unit, account, at.place, at.item, at.lot, at.purpose, at.actor, at.party].map(|name| self.rank(name));
+        let [a, b, c, d, e, f, g, h] = names;
+        [self.j.classes[cell] as u32, a, b, c, d, e, f, g, h]
     }
 
-    pub fn purposeless(&self, cell: usize) -> [u32; 9] {
-        let [class, unit, account, place, item, lot, _, actor, party] = self.key(cell);
-        [class, unit, account, place, item, lot, 0, actor, party]
+    pub fn gap(&self, key: Sym) -> R<(&'a Entry, &'a Move)> { ledger::legs::root(self.j, key).map(|root| root.0) }
+
+    pub fn own(&self, cell: usize) -> bool { matches!(self.class(cell).line, "cash" | "restricted") }
+
+    pub fn kind(&self, party: &str) -> &'a str { self.kinds.get(party).copied().unwrap_or("unknown") }
+
+    pub fn keeper(&self, place: &str) -> Option<&'a str> {
+        let name = place.rsplit_once(':').map_or(place, |parts| parts.1);
+        self.kinds.get_key_value(name).map(|own| *own.0)
     }
 
-    pub fn sorted(&self, mut cells: Vec<usize>) -> Vec<usize> {
-        cells.sort_by_key(|c| self.key(*c));
-        cells
-    }
-
-    pub fn money(&self, cell: usize) -> bool {
-        matches!(self.class(cell).element, Element::Asset | Element::Liability | Element::Equity | Element::Revenue | Element::Expense)
-    }
-
-    pub fn credits(&self, at: usize) -> i128 {
-        let mut sum = 0;
-        for m in &self.entry(at).moves { if self.money(m.from as usize) { sum += m.amount as i128; } }
-        sum
-    }
-
-    pub fn cash(&self, cell: usize) -> bool { self.free(cell) || self.held(cell) }
-
-    pub fn free(&self, cell: usize) -> bool { self.class(cell).line == "cash" }
-
-    pub fn held(&self, cell: usize) -> bool { self.class(cell).line == "restricted" }
-
-    pub fn open(&self, cell: usize) -> bool { self.class(cell).line == "unidentified" }
-
-    pub fn root(&self, key: Sym) -> R<(&'a Entry, &'a Move)> {
-        let ((entry, _), _) = ledger::legs::root(self.j, key)?;
-        let text = self.text(key);
-        let (_, at) = text.rsplit_once(':').ok_or_else(|| "Malformed clearing reference".to_string())?;
-        let index = at.parse::<usize>().map_err(|_| "Malformed clearing reference".to_string())?;
-        Ok((entry, &entry.moves[index]))
-    }
-
-    pub fn cleared(&self, m: &Move) -> R<Option<&'a Move>> {
-        if m.clears.is_none() { Ok(None) } else { Ok(Some(self.root(m.clears)?.1)) }
-    }
-
-    pub fn basis(&self, m: &Move, root: Option<&Move>, cell: usize) -> Basis {
-        match root { Some(r) if self.open(cell) => r.basis, _ => m.basis }
-    }
+    pub fn circle(&self, cell: usize) -> bool { CIRCLE.contains(&self.kind(self.at(cell).party)) }
 }
 
-pub fn latest(e: &Entry) -> Option<u64> { e.effective.or(e.observed).or(e.admitted) }
+pub fn money(element: Element) -> bool { book(element) == Book::Money }
 
-pub fn stage(e: &Entry, p: &Period) -> Stage {
-    let past = |time: Option<u64>, end: u64| matches!(time, Some(t) if t > end);
-    if past(e.admitted, p.known) || past(e.effective, p.to) { return Stage::Hidden; }
-    match (e.effective, e.admitted) {
-        (Some(t), Some(_)) => if t <= p.from { Stage::Before } else { Stage::During },
-        _ => Stage::Loose,
-    }
-}
-
-pub fn good(unit: &str) -> Option<(&str, bool)> {
-    match unit.split_once(':') {
-        Some(("item", name)) => Some((name, false)),
-        Some(("unpriced", name)) => Some((name, true)),
-        _ => None,
-    }
-}
-
-impl Trail {
-    pub fn new() -> Trail { Trail { count: 0, at: u32::MAX, moved: 0, kept: Vec::new() } }
-
-    pub fn add(&mut self, at: usize, amount: i128, limit: usize) {
-        if self.at != at as u32 {
-            self.settle(limit);
-            self.at = at as u32;
-        }
-        self.moved += amount;
-    }
-
-    fn settle(&mut self, limit: usize) {
-        let size = self.moved.unsigned_abs();
-        self.moved = 0;
-        if size == 0 { return; }
-        self.count += 1;
-        if self.kept.len() < limit {
-            self.kept.push((size, self.at));
-            return;
-        }
-        if limit == 0 { return; }
-        let mut least = 0;
-        for i in 1..self.kept.len() {
-            let (this, that) = (self.kept[i], self.kept[least]);
-            if this.0 < that.0 || this.0 == that.0 && this.1 > that.1 { least = i; }
-        }
-        if self.kept[least].0 < size { self.kept[least] = (size, self.at); }
-    }
-
-    pub fn total(&self) -> i128 { self.count as i128 + (self.moved != 0) as i128 }
-
-    pub fn kept(&self, limit: usize) -> Vec<usize> {
-        let mut done = self.clone();
-        done.settle(limit);
-        done.kept.sort_by_key(|k| k.1);
-        done.kept.iter().map(|k| k.1 as usize).collect()
-    }
-
-    pub fn show(&self, f: &Frame) -> [(&'static str, J); 2] {
-        let ids = self.kept(f.refs).into_iter().map(|at| s(f.text(f.entry(at).id))).collect();
-        [("count", big(self.total())), ("entries", J::Arr(ids))]
-    }
-}
-
-impl Amount {
-    pub fn new() -> Amount {
-        Amount { sum: 0, basis: [0; 6], evidenced: 0, trail: Trail::new(), soft: [Trail::new(), Trail::new(), Trail::new(), Trail::new()] }
-    }
-
-    pub fn add(&mut self, f: &Frame, at: usize, basis: Basis, signed: i128) {
-        self.sum += signed;
-        self.measure(f, at, basis, signed);
-        if f.bare(at) { self.soft[BARE].add(at, signed, f.refs); } else { self.evidenced += signed; }
-        self.trail.add(at, signed, f.refs);
-    }
-
-    pub fn shift(&mut self, f: &Frame, at: usize, from: Basis, to: Basis, signed: i128) {
-        self.measure(f, at, from, -signed);
-        self.measure(f, at, to, signed);
-    }
-
-    fn measure(&mut self, f: &Frame, at: usize, basis: Basis, signed: i128) {
-        self.basis[basis as usize] += signed;
-        if let Some(i) = weak(basis) { self.soft[i].add(at, signed, f.refs); }
-    }
-
-    pub fn told(&self) -> bool { self.trail.total() > 0 || self.soft.iter().any(|trail| trail.total() > 0) }
-
-    pub fn show(&self, f: &Frame) -> Vec<(&'static str, J)> {
-        let mut bases = Vec::new();
-        for (name, basis) in BASES { bases.push((name, big(self.basis[basis as usize]))); }
-        let [count, entries] = self.trail.show(f);
-        vec![("basis", obj(bases)), ("evidenced", big(self.evidenced)), count, entries]
-    }
-}
-
-pub fn weak(basis: Basis) -> Option<usize> {
-    match basis { Basis::Estimated => Some(0), Basis::Asserted => Some(1), Basis::Unexplained => Some(2), _ => None }
-}
-
-pub fn places(f: &Frame, at: Dims) -> Vec<(&'static str, J)> {
-    vec![("place", maybe(f.j, at.place)), ("item", maybe(f.j, at.item)), ("lot", maybe(f.j, at.lot)),
-        ("purpose", maybe(f.j, at.purpose)), ("actor", maybe(f.j, at.actor)), ("party", maybe(f.j, at.party))]
-}
-
-pub fn ends(m: &Move) -> [(usize, i128); 2] { [(m.from as usize, -(m.amount as i128)), (m.to as usize, m.amount as i128)] }
-
-pub fn first(class: &Class) -> usize {
-    for i in 0..CHART.len() {
-        if CHART[i].line == class.line && CHART[i].element == class.element { return i; }
-    }
-    CHART.len()
-}
-
-pub fn earning(class: &Class) -> bool { matches!(class.element, Element::Revenue | Element::Expense) }
+pub fn earning(element: Element) -> bool { matches!(element, Element::Revenue | Element::Expense) }
 
 pub fn natural(element: Element, balance: i128) -> i128 {
     match element {
@@ -415,25 +137,105 @@ pub fn natural(element: Element, balance: i128) -> i128 {
     }
 }
 
-fn clocks(e: &Entry) -> (u64, u64) {
-    let last = u64::MAX;
-    (latest(e).unwrap_or(last), e.admitted.or(e.observed).or(e.effective).unwrap_or(last))
+pub fn ends(m: &Move) -> [(usize, i128); 2] { [(m.from as usize, -(m.amount as i128)), (m.to as usize, m.amount as i128)] }
+
+pub fn good(unit: &str) -> Option<&str> { unit.strip_prefix("item:") }
+
+pub fn stage(entry: &Entry, period: &Period) -> Stage {
+    let past = |time: Option<u64>, end: u64| time.is_some_and(|time| time > end);
+    if past(entry.admitted, period.known) || past(entry.effective, period.to) { return Stage::Hidden; }
+    match (entry.effective, entry.admitted) {
+        (Some(time), Some(_)) => if time <= period.from { Stage::Before } else { Stage::During },
+        _ => Stage::Undated,
+    }
+}
+
+fn head(class: &Class) -> usize {
+    CHART.iter().position(|other| other.line == class.line && other.element == class.element).unwrap_or(0)
+}
+
+fn book(element: Element) -> Book {
+    match element {
+        Element::Asset | Element::Liability | Element::Equity | Element::Revenue | Element::Expense => Book::Money,
+        Element::Held | Element::In | Element::Out => Book::Goods,
+        Element::Custody => Book::Custody,
+        Element::Time => Book::Time,
+        Element::Operator => Book::Operator,
+        Element::Outcome => Book::Results,
+        Element::Register => Book::Register,
+    }
+}
+
+fn apart(j: &Journal) -> R<()> {
+    for entry in &j.entries {
+        for m in &entry.moves {
+            if book(j.element(m.from)) == book(j.element(m.to)) { continue; }
+            let [from, to] = [m.from, m.to].map(|cell| j.text(j.cells[cell as usize].account));
+            return Err(format!("{}: nothing can move from {from} to {to}, they are separate books", j.text(entry.id)));
+        }
+    }
+    Ok(())
+}
+
+fn in_time<'a>(j: &'a Journal, entry: &Entry) -> ([Option<u64>; 2], &'a str) {
+    ([entry.effective, entry.admitted], j.text(entry.id))
 }
 
 fn ranks(j: &Journal) -> Vec<u32> {
     let mut used = vec![NONE];
-    for c in &j.cells {
-        used.extend([c.unit, c.account, c.at.place, c.at.item, c.at.lot, c.at.purpose, c.at.actor, c.at.party]);
-        used.extend(good(j.text(c.unit)).and_then(|(item, _)| j.names.find(item)));
-    }
-    for e in &j.entries {
-        used.extend([e.kind, e.at.place, e.at.item, e.at.lot, e.at.purpose, e.at.actor, e.at.party]);
-    }
+    let mut name = |at: Dims| used.extend([at.place, at.item, at.lot, at.purpose, at.actor, at.party]);
+    for cell in &j.cells { name(cell.at); }
+    for entry in &j.entries { name(entry.at); }
+    for cell in &j.cells { used.extend([cell.unit, cell.account]); }
     used.sort();
     used.dedup();
-    let last = used[used.len() - 1].0 as usize;
+    let mut out = vec![u32::MAX; used.last().map_or(0, |last| last.0 as usize + 1)];
     used.sort_by(|a, b| j.text(*a).cmp(j.text(*b)));
-    let mut out = vec![u32::MAX; last + 1];
-    for (place, sym) in used.iter().enumerate() { out[sym.0 as usize] = place as u32; }
+    for (rank, name) in used.iter().enumerate() { out[name.0 as usize] = rank as u32; }
     out
+}
+
+#[derive(Clone, Default)]
+pub struct Trail {
+    count: u64,
+    at: Option<u32>,
+    moved: i128,
+    kept: Vec<(u128, u32)>,
+}
+
+impl Trail {
+    pub fn add(&mut self, at: usize, amount: i128, limit: usize) {
+        if self.at != Some(at as u32) {
+            self.settle(limit);
+            self.at = Some(at as u32);
+        }
+        self.moved += amount;
+    }
+
+    pub fn show(&self, f: &Frame) -> Fields {
+        let done = self.settled(f);
+        vec![("count", big(done.count as i128)), ("entries", list(done.kept(f)))]
+    }
+
+    pub fn names<'a>(&self, f: &Frame<'a>) -> Vec<&'a str> { self.settled(f).kept(f).collect() }
+
+    fn kept<'a>(&self, f: &Frame<'a>) -> impl Iterator<Item = &'a str> { self.kept.iter().map(|entry| f.id(entry.1 as usize)) }
+
+    fn settled(&self, f: &Frame) -> Trail {
+        let mut done = self.clone();
+        done.settle(f.refs);
+        done.kept.sort_by_key(|entry| entry.1);
+        done
+    }
+
+    fn settle(&mut self, limit: usize) {
+        let size = self.moved.unsigned_abs();
+        self.moved = 0;
+        if size == 0 { return; }
+        self.count += 1;
+        let Some(at) = self.at else { return };
+        if self.kept.len() < limit { return self.kept.push((size, at)); }
+        let least = self.kept.iter_mut().min_by_key(|entry| (entry.0, u32::MAX - entry.1));
+        if let Some(least) = least.filter(|least| least.0 < size) { *least = (size, at); }
+    }
 }

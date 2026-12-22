@@ -1,0 +1,99 @@
+use wire::J;
+use crate::words::{a, credits, listed, many, signed, some, title, units};
+
+const WHOLE: i128 = 10_000;
+const TURNS: usize = 8;
+const SHOWN: [&str; 4] = ["turns", "loops", "target", "lots"];
+
+pub fn cut(wheel: &J) -> J {
+    let J::Obj(fields) = wheel else { return J::Null };
+    let short = |name: &str, value: &J| match value {
+        J::Arr(turns) if name == "turns" => J::Arr(turns[turns.len().saturating_sub(TURNS)..].to_vec()),
+        value => value.clone(),
+    };
+    J::Obj(fields.iter().filter(|field| SHOWN.contains(&field.0.as_str())).map(|(name, value)| (name.clone(), short(name, value))).collect())
+}
+
+pub fn last(wheel: &J) -> Option<&J> { wheel.get("turns")?.list().ok()?.last() }
+
+pub fn word<'a>(row: &'a J, path: &str) -> &'a str { find(row, path).and_then(|own| own.text().ok()).unwrap_or("") }
+
+pub fn told(wheel: &J, turn: &str) -> Vec<String> {
+    let Some(now) = last(wheel) else { return Vec::new() };
+    let left = number(now, "left").unwrap_or(0);
+    let verdict = match (word(now, "verdict"), word(now, "reason")) {
+        ("turns", _) => "Yes.".to_string(),
+        ("pushed", "outside") => "Only with money from outside.".to_string(),
+        ("pushed", _) => "Only by eating your savings.".to_string(),
+        ("lifted", why) => format!("Not yet. The rise came from {}.", match why { "prices" => "better prices", "losses" => "losses that did not come again", "service" => "a service you owe and did not give", _ => "ships that stand idle now" }),
+        ("stands", _) => "No, it stands still.".to_string(),
+        ("slows", _) => "No, it slows down.".to_string(),
+        ("runs down", _) => "No, it runs down.".to_string(),
+        (_, "first") => format!("Nobody can say yet: this is the first {turn}."),
+        (_, "gaps") => unclear(wheel, turn),
+        _ => "Nobody can say: a price is missing.".to_string(),
+    };
+    let mut first = format!("{verdict} {}", match left { 0 => "Nothing was left over".to_string(), left if left > 0 => format!("{} was left over", credits(left)), left => format!("Nothing was left over, and {} was missing", credits(-left)) });
+    first += &match number(now, "more.amount") {
+        None => ".".to_string(),
+        Some(0) => format!(", the same as the {turn} before."),
+        Some(more) => {
+            let causes = [("more.hours", "more ship hours", "fewer ship hours"), ("more.use", "better use of them", "worse use of them"), ("more.prices", "better prices", "worse prices")];
+            let parts: Vec<String> = causes.iter().filter_map(|(path, up, down)| number(now, path).filter(|part| *part != 0).map(|part| format!("{} from {}", signed(part), if part > 0 { up } else { down }))).collect();
+            format!(", {} {} than the {turn} before: {}.", credits(more.abs()), if more > 0 { "more" } else { "less" }, listed(&parts))
+        }
+    };
+    let mut second = Vec::new();
+    let put: Vec<String> = rows(now, "putIn.rows").iter().filter(|row| number(row, "amount").unwrap_or(0) > 0).map(|row| match (word(row, "lot"), word(row, "item")) { (_, "") => "work under way".to_string(), ("", goods) => many(goods, 2), (_, ship) => a(ship) }).collect();
+    if let Some(amount) = number(now, "putIn.amount").filter(|amount| *amount > 0) { second.push(format!("{} went into {}.", credits(amount), if put.is_empty() || put.len() > 3 { "more ships and stations".to_string() } else { listed(&put) })); }
+    if let Some(parts) = number(now, "payback") { second.push(format!("What you added the {turn} before pays itself back in {} {turn}s.", tenths(parts))); }
+    if let Some(hold) = now.get("holdsBack") { second.extend(holds(hold)); }
+    [vec![first], if second.is_empty() { Vec::new() } else { vec![second.join(" ")] }, target(wheel, turn, left).into_iter().collect()].concat()
+}
+
+fn unclear(wheel: &J, turn: &str) -> String {
+    let blind = rows(wheel, "turns").iter().enumerate().rev().find(|row| word(row.1, "trust.books") == "unsure");
+    let which = if blind.is_some_and(|row| row.0 + 1 == rows(wheel, "turns").len()) { format!("this {turn}") } else { format!("the {turn} before") };
+    match blind.and_then(|row| number(row.1, "trust.share")) {
+        Some(share) => format!("Nobody can say: {}% of what moved in {which} is unexplained.", credits(share)),
+        None => format!("Nobody can say: too much of {which} is unexplained."),
+    }
+}
+
+fn holds(hold: &J) -> Option<String> {
+    let (item, place, count) = (word(hold, "item"), title(word(hold, "place")), number(hold, "units").unwrap_or(0) as u64);
+    let waits = || format!("a bid for {} more {} at {place} waits", units(count), many(item, count));
+    match word(hold, "by") {
+        "ships" => Some(match number(hold, "idle").filter(|idle| *idle > 0) {
+            Some(idle) => format!("Ships without work hold you back: {} stand idle while {}.", some(word(hold, "ship"), idle as u64), waits()),
+            None => format!("Ships hold you back: {}.", waits()),
+        }),
+        "goods" => Some(match (number(hold, "each"), number(hold, "gets")) {
+            (Some(each), Some(gets)) => format!("{} holds you back: you paid {} each at {place} and can get it for {}.", title(item), credits(each), credits(gets)),
+            _ => format!("{} holds you back: nobody gives more of it at {place}.", title(item)),
+        }),
+        "credits" => Some(format!("Credits hold you back: {}, and your purse is at its reserve.", waits())),
+        "places" => Some(format!("{} holds you back: it gives no more, and {}.", title(word(hold, "way")), waits())),
+        "buyers" => Some(if item.is_empty() { "Buyers hold you back: no bid is open.".to_string() } else { format!("Buyers hold you back: nobody at {place} bids for more {}.", many(item, 2)) }),
+        _ => None,
+    }
+}
+
+fn target(wheel: &J, turn: &str, left: i128) -> Option<String> {
+    let target = wheel.get("target")?;
+    let (price, saved, missing) = (number(target, "price")?, number(target, "saved")?, number(target, "missing")?);
+    let what = format!("{} costs {}, and {} of it is saved.", word(target, "title"), credits(price), if saved == 0 { "nothing".to_string() } else { credits(saved) });
+    Some(match number(target, "turnsLeft").filter(|_| left > 0) {
+        _ if missing <= 0 => format!("{} costs {}, and you have saved enough.", word(target, "title"), credits(price)),
+        Some(parts) => { let turns = (parts + WHOLE - 1) / WHOLE; format!("{what} The rest takes {} more {turn}{} like this one, if nothing else is bought.", units(turns as u64), if turns == 1 { "" } else { "s" }) }
+        None => what,
+    })
+}
+
+fn tenths(parts: i128) -> String { let tenths = (parts + 999) / 1_000; format!("{}.{}", units((tenths / 10) as u64), tenths % 10) }
+
+fn find<'a>(row: &'a J, path: &str) -> Option<&'a J> { path.split('.').try_fold(row, |row, name| row.get(name)) }
+
+fn number(row: &J, path: &str) -> Option<i128> { find(row, path)?.text().ok()?.parse().ok() }
+
+fn rows<'a>(row: &'a J, path: &str) -> &'a [J] { find(row, path).and_then(|own| own.list().ok()).unwrap_or(&[]) }

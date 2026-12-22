@@ -1,0 +1,368 @@
+"""Work out the jobs, the hand-overs, the usual hours, the levers and the plan of an invented faction a second time."""
+
+import itertools
+import math
+from collections import defaultdict
+from fractions import Fraction
+
+from manage_world import HOUR, PRICES, SERVING, SHARED
+
+HAIRCUT, WHOLE = 2_000, 10_000
+
+
+def nearest(value):
+    size = math.floor(abs(Fraction(value)) + Fraction(1, 2))
+    return -size if value < 0 else size
+
+
+def split(total, weights):
+    whole, done, out = sum(weights), 0, []
+    for ran in itertools.accumulate(weights):
+        up = nearest(Fraction(abs(total) * ran, whole)) if whole else 0
+        out.append((up - done) if total >= 0 else done - up)
+        done = up
+    return out
+
+
+class Market:
+    def __init__(self, world, pace=None, outside=False):
+        self.asks = [row for row in world.quotes if row[2] == "ask"]
+        self.ways = [way for way in world.ways if not outside or any(need[0] == way["gives"][0] and need[1] != way["gives"][1] for need in way["needs"])]
+        self.pace = pace or {}
+        self.bids = [row for row in world.quotes if row[2] == "bid"]
+        self.sold = {(item, place): [price * depth, depth] for item, place, side, price, depth in world.quotes if side == "sold"}
+        for spot, (units, amount) in world.sold.items():
+            row = self.sold.setdefault(spot, [0, 0])
+            self.sold[spot] = [row[0] + amount, row[1] + units]
+
+    def tiers(self, item, place):
+        out = [(Fraction(price), depth, [("ask", item, place, Fraction(1), Fraction(price), None, Fraction(0))]) for what, where, _, price, depth in self.asks if (what, where) == (item, place)]
+        for way in self.ways:
+            if way["gives"][:2] != (item, place):
+                continue
+            gives, chains = way["gives"][2], [(Fraction(way["fees"]), way["most"] or math.inf, [])]
+            for what, where, count in way["needs"]:
+                chains = [(cost + each * count, min(runs, Fraction(units, count) if units != math.inf else units), uses + [(*use[:3], use[3] * count, use[4] * count, use[5], use[6] * count) for use in chain])
+                          for cost, runs, uses in chains for each, units, chain in self.tiers(what, where)]
+            hourly = self.pace.get(way["ship"], 0) * way["hours"]
+            for cost, runs, uses in chains:
+                own = (way["id"], item, place, Fraction(gives), Fraction(way["fees"]), way["ship"], Fraction(way["hours"]))
+                out.append(((cost + hourly) / gives, runs * gives, [(*use[:3], use[3] / gives, use[4] / gives, use[5], use[6] / gives) for use in [*uses, own]]))
+        return sorted(out, key=lambda row: row[0])
+
+    def fill(self, item, place, units, below=math.inf):
+        cost, left, uses = Fraction(0), units, defaultdict(lambda: [Fraction(0), Fraction(0), Fraction(0)])
+        for each, most, chain in self.tiers(item, place):
+            count = min(left, most) if each < below else 0
+            cost, left = cost + each * count, left - count
+            for source, what, where, many, amount, ship, hours in chain if count else ():
+                row = uses[source, what, where, ship]
+                row[:] = row[0] + many * count, row[1] + amount * count, row[2] + hours * count
+        return math.ceil(cost), left, uses
+
+    def paid(self, item, place, units):
+        blocks = [(Fraction(price), "bid", depth) for what, where, _, price, depth in self.bids if (what, where) == (item, place)]
+        if (item, place) in self.sold:
+            amount, count = self.sold[item, place]
+            blocks.append((Fraction(amount * (WHOLE - HAIRCUT), count * WHOLE), "sold", count))
+        out = []
+        for each, source, depth in sorted(blocks, key=lambda row: (-row[0], row[1])):
+            count = min(units, depth)
+            units -= count
+            if count:
+                out.append((source, count, math.floor(each * count)))
+        return out, units, min((row[0] for row in blocks), default=None)
+
+    def brings(self, item, place, units):
+        steps, rest, least = self.paid(item, place, units)
+        cost, short, _ = self.fill(item, place, rest)
+        most = cost if least is None else min(cost, math.floor(least * (rest - short)))
+        return sum(step[2] for step in steps) + most, short
+
+
+class Twin:
+    def __init__(self, world, wrong=()):
+        self.world, self.wrong = world, wrong
+        self.scale = Fraction(world.turn, 168)
+        self.free, self.outside = Market(world), Market(world, outside=True)
+        self.jobs()
+        self.levers()
+
+    def price(self, item, place, units, cost):
+        bought, short, _ = self.outside.fill(item, place, units)
+        if "cost" in self.wrong:
+            return cost, "cost"
+        if not short:
+            return bought, "outside"
+        sold, rest = self.free.brings(item, place, short)
+        return bought + sold + nearest(Fraction(cost * rest, units)), "cost" if rest == units else "brings" if short == units and not rest else "mixed"
+
+    def jobs(self):
+        world, spots = self.world, defaultdict(list)
+        for hand, (units, cost) in sorted(world.hands.items()):
+            spots[hand[2:]].append((hand, units, cost))
+        self.hands, self.result = {}, {name: job.books for name, job in world.jobs.items()}
+        self.result.setdefault(SHARED, 0)
+        for (item, place), rows in spots.items():
+            price, source = self.price(item, place, sum(row[1] for row in rows), sum(row[2] for row in rows))
+            for (hand, units, cost), amount in zip(rows, split(price, [row[1] for row in rows])):
+                self.hands[hand] = (units, cost, amount, source)
+                self.result[hand[0]] += amount - cost
+                self.result[hand[1]] -= amount - cost
+        fleet, sums, crews = world.ships, defaultdict(int), defaultdict(list)
+        self.crew = {name: defaultdict(lambda: [0, 0]) for name in world.jobs}
+        for name, job in sorted(world.jobs.items()):
+            for ship, hours in job.hours.items():
+                row = self.crew[name][fleet[ship]["kind"]]
+                row[0], row[1] = row[0] + 1, row[1] + hours
+            kinds = sorted(self.crew[name].items())
+            for (kind, (_, hours)), part in zip(kinds, split(self.result[name] if "books" not in self.wrong else job.books, [row[1][1] for row in kinds])):
+                sums[kind] += part
+                crews[kind].append((name, hours))
+        self.usual, self.kinds = defaultdict(int), {}
+        for kind, rows in crews.items():
+            for (name, _), part in zip(rows, split(sums[kind], [row[1] for row in rows])):
+                self.usual[name] += part
+            worked = sorted(sum(ship["hours"].values()) for ship in fleet.values() if ship["kind"] == kind and ship["hours"])
+            self.kinds[kind] = {"ships": len(worked), "hours": sum(worked), "of": sum(int(ship["until"] * HOUR) - ship["since"] * HOUR for ship in fleet.values() if ship["kind"] == kind), "result": sums[kind], "each": worked[len(worked) // 2]}
+        self.pace = {kind: max(0, nearest(Fraction(row["result"], row["hours"]))) for kind, row in self.kinds.items()}
+        self.above = {name: self.result[name] - self.usual[name] for name in world.jobs if world.jobs[name].hours}
+
+    def order(self):
+        return sorted(self.world.jobs, key=lambda name: (-self.result[name], name))
+
+    def levers(self):
+        world = self.world
+        self.rows, self.stops, self.room = {}, [], defaultdict(int)
+        for item, place, side, price, depth in world.quotes:
+            self.room[{"bid": ("bid", item, place, price), "ask": ("ask", item, place)}.get(side)] += depth
+        for way in world.ways:
+            self.room["way", way["id"]] = way["most"] or math.inf
+        for ship in world.ships.values():
+            if ship["here"]:
+                self.room["ships", ship["kind"], max(ship["hours"], key=ship["hours"].get) if ship["hours"] else ""] += 1
+        for _, _, name in world.crafts:
+            self.room["craft", name] = 1
+        self.purse = world.purse + world.cash + world.gap - world.aside
+        self.room["credits"] = self.purse
+        for name in reversed(self.order()):
+            self.stop(name)
+        self.craft()
+        for item, place, side, price, depth in world.quotes:
+            if side == "bid":
+                self.open(item, place, price, depth)
+        for (item, place), (units, amount) in world.bought.items():
+            self.make(item, place, units, amount)
+        self.once()
+
+    def push(self, name, adds, units=1, uses=(), **rest):
+        if adds > self.world.materiality:
+            wants = defaultdict(int)
+            for key, count in uses:
+                wants[key] += count
+            self.rows[name] = {"adds": adds, "units": units, "uses": {key: count for key, count in wants.items() if count}, "credits": 0, "after": [], "crew": {}, "buy": 0, "again": True, **rest}
+        return adds > self.world.materiality
+
+    def stop(self, name):
+        job, result = self.world.jobs[name], self.result[name]
+        if job.aim in SERVING or result + job.lost_all >= 0 or any(hand[0] == name and row[3] != "outside" for hand, row in self.hands.items()):
+            return
+        unsold = sum(price - min(price, sum(step[2] for step in self.free.paid(*hand[2:], units)[0])) for hand, (units, _, price, _) in self.hands.items() if hand[1] == name)
+        wants = [(("craft", name), 1)] if name == "smelt" and self.world.crafts else []
+        for hand, (units, *_) in self.hands.items():
+            wants += self.drained(self.outside.fill(*hand[2:], units)[2]) if hand[0] == name else []
+        if self.push(f"stop {name}", nearest((-result - unsold) * self.scale), uses=wants):
+            self.stops.append(name)
+
+    def craft(self):
+        for (item, place, name), row in self.world.crafts.items():
+            brings, short = self.free.brings(item, place, row["units"])
+            parts, lack = self.free.brings("ore", "foundry", row["ore"])
+            bought, none, _ = self.outside.fill(item, place, row["units"])
+            self.adds = None if short or lack else brings - parts - row["fees"]
+            self.saves = None if none else bought - row["cost"]
+            stays = row["units"] if "craft" in self.wrong else min(row["units"], sum(lot[1] for lot in self.world.shelf[item, place]))
+            (buys, nobody, uses), (sells, unsold) = self.outside.fill(item, place, row["units"] - stays), self.free.brings(item, place, stays)
+            if not nobody and not unsold:
+                took = max(row["cost"], 0 if lack else parts + row["fees"])
+                self.push(f"{'buy' if stays < row['units'] else 'stop making'} {item} {place} {name}", nearest((took - buys - sells) * self.scale), uses=[(("craft", name), 1), *self.drained(uses)])
+
+    def drained(self, uses):
+        rows = [(use_key(source, item, place, self.world), nearest(count * self.scale)) for (source, item, place, _), (count, amount, _) in uses.items() if amount]
+        return [row for row in rows if row[0]]
+
+    def open(self, item, place, price, depth):
+        full = Market(self.world, self.pace)
+        market = next((market for market in (full, self.free) if market.tiers(item, place) and market.tiers(item, place)[0][0] < price), None)
+        if market is None:
+            return
+        units = depth - market.fill(item, place, depth, price)[1]
+        _, _, uses = market.fill(item, place, units)
+        gain = price * units - sum(row[1] for row in uses.values())
+        hourly = sum(row[2] * self.pace.get(key[3], 0) for key, row in uses.items())
+        self.send("open", f"{item} {place} at {price // 100}.{price % 100:02}", units, price * units, uses, gain >= hourly, [(("bid", item, place, price), units)])
+
+    def make(self, item, place, units, amount):
+        count = nearest(units * self.scale)
+        _, short, uses = self.free.fill(item, place, count)
+        if not count or short or all(key[0] == "ask" and key[1] == item for key in uses):
+            return
+        cost = Fraction(amount * count, units)
+        usual = sum(row[2] * self.pace.get(key[3], 0) for key, row in uses.items())
+        self.send("make", f"{item} {place}", count, cost, uses, cost - sum(row[1] for row in uses.values()) >= usual, [])
+
+    def send(self, kind, name, units, brings, uses, better, wants):
+        need, left = {}, defaultdict(int)
+        for (_, _, _, ship, *_), row in uses.items():
+            if ship:
+                need[ship] = need.get(ship, 0) + row[2]
+        need = {ship: max(1, nearest(hours / (each_of(self.kinds, ship) * self.scale))) for ship, hours in need.items()}
+        spots = lambda ship: [("ships", ship, ""), *(("ships", ship, job) for job in self.stops)]
+        fits = min((math.floor(Fraction(units * min(count, sum(self.room[key] for key in spots(ship))), count)) for ship, count in need.items()), default=units)
+        costs = sum(row[1] for row in uses.values())
+        rows = [(key, row[0]) for key, row in ((use_key(source, item, place, self.world), row) for (source, item, place, _), row in uses.items()) if key]
+
+        def lever(label, count, crew, move=None):
+            part = Fraction(count, units)
+            taken, after, buy = [], [], {}
+            for ship, ships in crew.items():
+                for key in spots(ship) if move is None else [("ships", ship, move)]:
+                    some = min(ships, self.room[key] - left[key])
+                    if some > 0:
+                        ships -= some
+                        taken.append((key, some))
+                        if move is None:
+                            left[key] += some
+                            after += [f"stop {key[2]}"] if key[2] else []
+                buy.update({ship: ships} if ships else {})
+            earned = 0
+            if move:
+                hours = sum(row[2] for row in uses.values()) * part
+                own = self.world.jobs[move]
+                earned = Fraction((self.result[move] + ("lost" not in self.wrong and own.lost_all)) * hours, sum(own.hours.values()))
+            first = 0 if kind == "make" else nearest(costs * part)
+            offered = {row[0] for row in self.world.quotes if row[2] == "ask"}
+            once = sum(PRICES[ship] * ships for ship, ships in buy.items()) if set(buy) <= offered else None
+            wanted = [*taken, *((key, nearest(count_ * part)) for key, count_ in [*wants, *rows]), *([("credits", first)] if first > 0 else [])]
+            self.push(label, nearest((brings - costs) * part - earned), count, wanted, credits=first, after=after, crew=dict(taken), buy=sum(buy.values()), once=once)
+
+        if fits:
+            lever(f"{kind} {name}", fits, {ship: math.ceil(Fraction(count * fits, units)) for ship, count in need.items()})
+        if fits < units and better:
+            lever(f"{kind} {name} with new ships", units - fits, {ship: count - math.ceil(Fraction(count * fits, units)) for ship, count in need.items()})
+        if len(need) == 1:
+            (ship, count), = need.items()
+            from_ = min((job for job in self.above if self.world.jobs[job].aim not in SERVING and job not in self.stops and self.room["ships", ship, job]), key=lambda job: (self.above[job], job), default=None)
+            if from_:
+                ships = min(count, self.room["ships", ship, from_])
+                some = units * ships // count
+                if some:
+                    lever(f"move {from_} to {name}", some, {ship: ships}, from_)
+
+    def once(self):
+        for (item, place), rows in self.world.shelf.items():
+            units = sum(row[1] for row in rows)
+            if units and (item, place) not in self.world.used:
+                steps, rest, _ = self.free.paid(item, place, units)
+                if steps:
+                    price = next((row[3] for row in self.world.quotes if row[:3] == (item, place, "bid")), 0)
+                    self.push(f"sell {item} {place}", sum(step[2] for step in steps), units - rest, [(("bid", item, place, price), step[1]) for step in steps if step[0] == "bid"], again=False)
+        for amount in self.world.claims:
+            self.push("collect claim-1", amount, again=False)
+        for amount in self.world.bids:
+            self.push("free bid-1", amount, again=False)
+
+    def fill(self, order):
+        room, taken = dict(self.room), {}
+        order, waits = list(order), []
+        while order:
+            name = order.pop(0)
+            row = self.rows[name]
+            if any(stop not in taken for stop in row["after"]):
+                waits.append(name)
+                continue
+            units = 0 if row["buy"] else min((row["units"] * min(room[key], count) // count for key, count in row["uses"].items()), default=row["units"])
+            adds = nearest(Fraction(row["adds"] * units, row["units"]))
+            if adds > self.world.materiality:
+                for key, count in row["uses"].items():
+                    room[key] -= math.ceil(Fraction(count * units, row["units"]))
+                taken[name] = (units, adds)
+                order, waits = waits + order, []
+        return taken
+
+    def best(self):
+        return max(sum(row[1] for row in self.fill(order).values()) for order in itertools.permutations(self.rows))
+
+
+def each_of(kinds, ship):
+    return kinds[ship]["each"] if ship in kinds else 168
+
+
+def use_key(source, item, place, world):
+    if source == "ask":
+        return ("ask", item, place)
+    return ("way", source) if any(way["id"] == source and way["most"] for way in world.ways) else None
+
+
+def differences(report, twin):
+    out = []
+
+    def same(name, ours, theirs, slack=0):
+        if ours != theirs and (ours is None or theirs is None or not slack or abs(ours - theirs) > slack):
+            out.append(f"{name}: {theirs} in the report, {ours} here")
+
+    whole = lambda value: None if value is None else int(value)
+    found = {row["id"]: row for row in report["jobs"]["rows"]}
+    for name, job in twin.world.jobs.items():
+        row, hours = found.pop(name), sum(job.hours.values())
+        for word in ("received", "spent", "lost"):
+            same(f"{name} {word}", sum(getattr(job, word).values()), int(row[word]))
+        same(f"{name} spent on", dict(job.spent), {part["what"]: int(part["amount"]) for part in row["spentOn"]})
+        same(f"{name} received for", dict(job.received), {part["what"]: int(part["amount"]) for part in row["receivedFor"]})
+        same(f"{name} lost goods", dict(job.lost_goods), {part["item"]: int(part["units"]) for part in row["lostGoods"]})
+        same(f"{name} books", job.books, int(row["books"]))
+        same(f"{name} result", twin.result[name], int(row["result"]))
+        same(f"{name} pilots", len(job.pilots), int(row["pilots"]))
+        same(f"{name} ships", {kind: tuple(own) for kind, own in twin.crew[name].items()}, {part["kind"]: (int(part["ships"]), int(part["hoursMs"]) // HOUR) for part in row["ships"]})
+        same(f"{name} per hour", nearest(Fraction(twin.result[name], hours)) if hours else None, whole(row["perHour"]))
+        same(f"{name} usual", nearest(Fraction(twin.usual[name], hours)) if hours else None, whole(row["usual"]))
+        same(f"{name} above", twin.above.get(name), whole(row["above"]))
+    same("shared", twin.result[SHARED], int(found[SHARED]["result"]) if SHARED in found else 0)
+    hands = {(row["id"], own["to"], own["item"], own["place"]): (int(own["units"]), int(own["cost"]), int(own["price"]), own["source"]) for row in report["jobs"]["rows"] for own in row["gave"]["rows"]}
+    same("hand-overs", twin.hands, hands)
+    same("kinds", {kind: tuple(row[key] for key in ("ships", "hours", "of", "result")) for kind, row in twin.kinds.items()},
+         {row["kind"]: (int(row["ships"]), int(row["hoursMs"]) // HOUR, int(row["ofMs"]), int(row["result"])) for row in report["jobs"]["usual"]})
+    world, result, trust = twin.world, report["result"], report["trust"]
+    received, paid = sum(sum(job.received.values()) for job in world.jobs.values()), sum(sum(job.spent.values()) for job in world.jobs.values())
+    share = math.ceil(Fraction(abs(world.gap) * WHOLE, received + paid + abs(world.gap)))
+    same("trust", (abs(world.gap), share, "sound" if share <= 100 else "unsure"), (int(trust["gaps"]), int(trust["share"]), trust["status"]))
+    same("credits", (world.purse, received, paid, world.gap, world.purse + received - paid + world.gap, world.aside), tuple(int(result["credits"][key]) for key in ("start", "received", "paid", "unexplained", "end", "setAside")))
+    same("owns", (world.owns, twin.result[SHARED] + sum(twin.result[name] for name in world.jobs)), (int(result["owns"]["start"]), int(result["result"])))
+    shelves = {spot: (sum(row[1] for row in rows), sum(row[2] for row in rows)) for spot, rows in world.shelf.items() if rows}
+    same("stock", {spot: (units, cost, *((None,) if (sold := twin.free.brings(*spot, units))[1] == units else (sold[0],))) for spot, (units, cost) in shelves.items()},
+         {(row["item"], row["place"]): (int(row["units"]), int(row["cost"]), whole(row["brings"])) for row in report["stock"]["rows"]})
+    same("idle ships", {key[1]: count for key, count in twin.room.items() if key and key[0] == "ships" and key[2] == "" and count}, {row["kind"]: int(row["ships"]) for row in report["stuck"]["ships"]})
+    same("crafts", [(twin.adds, twin.saves)] if world.crafts else [], [(whole(row["adds"]), whole(row["saves"])) for row in report["crafts"]["rows"]])
+    levers = {row["name"]: row for row in report["levers"]["rows"]}
+    same("levers", sorted(twin.rows), sorted(levers))
+    for name, row in twin.rows.items():
+        if name in levers:
+            theirs, slack = levers[name], len(levers[name]["evidence"]) + 1
+            crew = {}
+            for own in theirs["needs"]["ships"]:
+                crew.update({("ships", own["kind"], part["job"]): int(part["ships"]) for part in own["from"]})
+                crew.update({("ships", own["kind"], ""): int(own["idle"])} if own["idle"] != "0" else {})
+            same(f"{name} adds", row["adds"], int(theirs["adds"]), slack)
+            same(f"{name} units", row["units"], int(theirs["units"]))
+            same(f"{name} credits", row["credits"], int(theirs["needs"]["credits"]), slack)
+            same(f"{name} ships", row["crew"], crew)
+            same(f"{name} new ships", row["buy"], sum(int(own["buy"]) for own in theirs["needs"]["ships"]))
+            same(f"{name} after", row["after"], theirs["after"])
+            if row["again"]:
+                same(f"{name} once", row.get("once", 0), whole(theirs["once"]))
+    plan = {row["lever"]: int(row["units"]) for row in report["levers"]["plan"]["levers"]}
+    if plan.keys() <= twin.rows.keys():
+        same("levers that the plan cannot have yet", [], [name for name in plan if twin.rows[name]["buy"] or not set(twin.rows[name]["after"]) <= plan.keys()])
+        used = {key: sum(Fraction(twin.rows[name]["uses"].get(key, 0) * units, twin.rows[name]["units"]) for name, units in plan.items()) for key in twin.room}
+        same("what the plan uses twice", [], [key for key, count in used.items() if count > twin.room[key] + len(plan)])
+    return out
