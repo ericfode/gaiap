@@ -102,7 +102,6 @@ impl Story<'_> {
         if over == Some(true) && self.cargo(pilot, now.place).is_empty() {
             self.now.purpose = self.trips.duty(pilot);
             self.fold(pilot);
-            self.now.purpose = now.purpose;
         }
         if self.trips.base.insert(pilot, now.place).is_some() || over.is_some() { return; }
         let hold = self.names.intern(&format!("hold:{}", self.names.text(pilot)));
@@ -117,7 +116,6 @@ impl Story<'_> {
 
     pub fn land(&mut self) {
         let (pilot, base) = (self.now.actor, self.now.place);
-        if pilot.is_none() || base.is_none() || !self.trips.on.contains_key(&pilot) { return; }
         let hold = self.names.intern(&format!("hold:{}", self.names.text(pilot)));
         let leaves = self.flows.iter().any(|flow| flow.from.name == hold && flow.to.kind != Kind::Fitted && !flow.word.starts_with("use:") && !flow.word.starts_with("lose:"));
         if !leaves { return; }
