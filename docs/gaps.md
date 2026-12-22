@@ -17,8 +17,8 @@ flowchart LR
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 499 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 62 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
-| refused | No rule, on purpose | 20 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 68 |
+| refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
 
 In each table below, rows that still need something come first. The settled ones stand in the fold.
@@ -293,6 +293,8 @@ Every command of the public API description of 21 December 2026 was held against
 | T75 | A round trip in the other order: first ten units are bought from Vega for 210 cr, then ten are sold to Vega for 200 cr, or both in one tick. The average with old stock turns the loss of 10 cr into a gain of 45 | Lender, buyer of shares | Nothing was bought or sold. What goes back leaves at the price it came for | [317], [303], [205] | settled, needs code |
 | T76 | Somebody types a cheap purchase in 1,490 parts. No program tries every mix of so many, so it stops early, and the shop is sure to `pay` | Lender, implementer | What a program did not try is named. It has no limit, unless an end holds in any case | [805] | settled, needs code |
 | T77 | The store sells Vega ten plates for 200 cr. Two days later a ship that is docked there buys them back for 210 cr. In the books its hold is another place, so both deals stand, and the shop is sure to `pay` | Lender, buyer of shares | Where a rule compares places, the place is the station, with every locker and every docked ship | [108], [317], [308] | settled, needs code |
+| T78 | Two pilots of one faction sell each other 1,000 plates just below the lowest ask. Neither has a tie to the group, so the group's own plates seem to be worth that | Lender | All pilots on one public roster are one party. What they pay each other is no price | [101], [403] | settled, needs a format |
+| T79 | The shop sells ten plates to one pilot of Vega and buys ten back from another one for more. The list of parties that did both names neither | Lender, buyer of shares | An organization stands there on one line. Both deals stand (N21), and stock that came back too dear is tested | [101], [317], [306] | settled, needs a format |
 
 <details><summary><b>128 more rows, all settled</b></summary>
 
@@ -605,6 +607,7 @@ Every command of the public API description of 21 December 2026 was held against
 | N18 | A result for each ship and each route | Leader | What a trip brings is shared by ship, pilot and goods, and any split is invented. A purpose for each route or kind of ship answers it | [1001], [607] | refused |
 | N19 | Where else the goods that we sold would have brought more | Leader | The way, its time and its risk are guesses, and a full hold moves the price there. A trip that was made is judged | [607], [402] | refused |
 | N20 | The best product for a slot, the best cargo for a hold | Leader | One plan can be tested, all plans cannot. Two plans can be compared | [503], [505] | refused |
+| N21 | Taking all pilots of an outside organization for one party when goods come back | Shops at a hub | A shop that buys plates from some pilots of a large faction and sells plates to others would have sold nothing. The report prints the faction with both sums | [317] | refused |
 
 ## Open
 
@@ -644,7 +647,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 
 | Id | Where | The text says | The program or page says | Section | Status |
 |---|---|---|---|---|---|
-| D14 | `gaiap-policy/1` | The game version, who controls the group, members and ties with dates and who is left out, under which wing a pilot stands and since when, the record that shows a party to be independent or run by the game, what is private and since when, since when an item is for use, at which station a locker is, normal runs, who posted a quote, which record shows it, how many units its pairs traded, when aim and goals were set, the item and place that a goal counts, the end date of an order and what it still costs to finish it, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, how many pilots may withdraw what, the rules it departs from and why, the whole that a part belongs to, who checked what, a baseline with eleven inputs, the plan and the limits of stores and tanks, and what a way costs among them | None of these fields, and `baseline` has no shape. The limits stand there since `close` 4a06a1f | [101], [206], [305], [318], [403], [501], [507], [1001] | settled, needs a format |
+| D14 | `gaiap-policy/1` | The game version, who controls the group, members and ties with dates and who is left out, under which wing a pilot stands and since when, the record that shows a party to be independent or run by the game, what is private and since when, since when an item is for use, at which station a locker is, on which public roster a party stands, normal runs, who posted a quote, which record shows it, how many units its pairs traded, when aim and goals were set, the item and place that a goal counts, the end date of an order and what it still costs to finish it, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, how many pilots may withdraw what, the rules it departs from and why, the whole that a part belongs to, who checked what, a baseline with eleven inputs, the plan and the limits of stores and tanks, and what a way costs among them | None of these fields, and `baseline` has no shape. The limits stand there since `close` 4a06a1f | [101], [206], [305], [318], [403], [501], [507], [1001] | settled, needs a format |
 | D15 | `replacement` in `gaiap-statement/1` | A row for each operation and one for the group. Surplus with and without support, lowest cash and what it lacks to the floor, exposure, cycles left, what is spare or short, the two lowest prices, what came of the last plan, for how many periods the cash lasts | One surplus | [404], [500], [504], [507], [508] | settled, needs a format |
 | D16 | `gaiap-statement/1` | Withheld rows and how many things stand behind aliases, items at the edge, since when the books run, all that was ever earned and paid out, each issue with its price, what a member disputes | No place for them. The rest that the text asks for stands there since `close` 4a06a1f | [310], [606], [608], [801], [806], [902], [1009], [1101] | settled, needs a format |
 | D18 | `gaiap-verdict/1` | Four verdicts, and the words `unavailable` and `conflict` where there is none. Coverage has six parts and shows what was left out, prices too | `unavailable` is a fifth verdict, `conflict` is missing, coverage has five parts. The crate `judge` already has six, and both words | [1102], [1106] | settled, needs a format |

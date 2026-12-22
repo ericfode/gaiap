@@ -168,6 +168,7 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 11. If most of its pilots came from one other group in the same epoch, the report names that group, its last report and what it still owed.
 12. A report about a part of a group says so in its first line. It treats the rest of the group as `related`, and prints the result and the net assets of the whole beside its own.
 13. What a pilot inside does for themselves is outside only if a record from before the deal says so, such as an order or a wallet that is named as private. Everything else is the group's, whether it went well or badly. The private side of a pilot is a related party: its money in a wallet of the group is a deposit ([310]), and its goods in a store of the group are held for others ([102]). Print the number and the sum of the private deals.
+14. Each pilot outside has a kind of their own. Where a rule asks for a price ([403]), a list of parties ([317] (9)) or what depends on one party ([801]), all pilots on the public roster of one outside organization are one party, by the roster of that day. Goods that come back ([317] (6)) are matched name by name, because a shop buys from some of them and sells to others.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -219,7 +220,7 @@ Whoever stands on the faction's public roster is `member` or `related`, never `i
 
 | Needs | Gives | If missing |
 |---|---|---|
-| Who is directed and whose results are kept, with dates; the kind of each party, with dates and with the record for `independent`, `autonomous` and `authority`; what is private, since when; the public roster; who holds its shares | Inside or outside for every entry. What belongs to outsiders | No date: outside until the first evidence of both tests. No kind, or no record for one of these three: `unknown`. A tie without a date: it was always there. A deal that no earlier record calls private: the group's. Shares without a register of holders: what belongs to outsiders is unknown |
+| Who is directed and whose results are kept, with dates; the kind of each party, with dates and with the record for `independent`, `autonomous` and `authority`; what is private, since when; the public roster; who holds its shares | Inside or outside for every entry. What belongs to outsiders | No date: outside until the first evidence of both tests. No kind, or no record for one of these three: `unknown`. A tie without a date: it was always there. A deal that no earlier record calls private: the group's. No roster of an outside organization: each name is a party of its own, and the report says so. Shares without a register of holders: what belongs to outsiders is unknown |
 
 ### 102 · Rights
 
@@ -1210,7 +1211,7 @@ flowchart LR
 6. What is sold or given to a party and comes back from it within the idle limit ([318]) was neither sold nor given. In the other order it is the same: what was bought from a party and goes back to it was not bought. This holds for goods, and for ships, facilities and rights of one kind. The oldest deal is matched first, and each unit once. What comes back keeps its old cost. What goes back leaves at the price it came for, as priced units, at most with all that its pool holds. Only the difference between the two prices counts, for all matched units of one deal together: as other cost, or as a one-time gain. The table shows the special cases.
 7. A party that only passes goods or money on to a related party is itself related.
 8. What is sold with an agreement to take it back was not sold either, however late that is. Nor was what the buyer may still return. The money is a loan ([310]).
-9. Print every party that both bought from the group and sold to it in the period, with both sums. Two prices that are too high pay for each other, and both sides show a profit.
+9. Print every party that both bought from the group and sold to it in the period, with both sums, an organization with all its pilots on one line ([101] (14)). Two prices that are too high pay for each other, and both sides show a profit.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -1247,7 +1248,7 @@ Ten units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 c
 
 > **Example, bought first.** Ten units that cost 100 cr are on the shelf. Vega sells Lantern ten more for 210 cr and buys ten for 200 cr, a day later or in the same tick. At the average they would cost 10 × 310 ÷ 20 = 155 cr, and two trades that change nothing would earn 200 − 155 = 45 cr. They leave at the price they came for: 200 − 210 = −10 cr. The shelf holds 100 + 210 − 210 = 100 cr as before.
 
-<details><summary><b>7 more cases</b>: one partner at two stations, through a hold, half of it comes back, a buyer who joins, sold for ten days, two good deals, a ship for one credit</summary>
+<details><summary><b>8 more cases</b>: one partner at two stations, through a hold, half of it comes back, a buyer who joins, sold for ten days, two good deals, two pilots of one faction, a ship for one credit</summary>
 
 > **Example, one partner at two stations.** Three times in a week the shop buys 10 plates from Kestrel at Aurora for 80 cr, brings them to Borealis and sells them to Kestrel for 120 cr. Each trip earns 120 − 80 = 40 cr, all three 3 × 40 = 120 cr, and the shop `pays`. Matched, the same week would show no sale, and 120 cr of one-time gains.
 
@@ -1260,6 +1261,8 @@ Ten units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 c
 > **Example, sold for ten days.** On the last day of the period 10 plates that cost 80 cr go to a friend for 100 cr. Ten days later they come back for 101 cr, as agreed. Stock stays 80 cr, and the group owes 100 cr. Nothing is earned, and 101 − 100 = 1 cr is interest.
 
 > **Example, two good deals.** Lantern sells Vega plates that cost 100 cr for 200 cr, and buys crates from Vega for 200 cr. Its cash is as before, and its profit is 200 − 100 = +100 cr. The report prints Vega with both sums, 200 and 200, and the independent prices beside them.
+
+> **Example, two pilots of one faction.** The shop sells 10 plates that cost 100 cr to one pilot of Vega for 200 cr, and buys 10 from another one for 210 cr. Nobody can tell whether the two are one hand, and Vega is `independent`, so both deals stand. The report prints Vega on one line with both sums, 200 and 210. Others bid 90 cr for 10 plates, so 210 − 90 = 120 cr are written off ([306]), and 200 − 100 − 120 = −20 cr are left.
 
 > **Example, a ship for one credit.** The second pilot of an officer buys a hauler that cost Lantern 80 cr. The price is 1 cr. Vega had offered 90 cr. The books show what was paid: 1 − 80 = −79 cr. The list of related parties shows what the price cost Lantern: 90 − 1 = 89 cr.
 
@@ -1400,7 +1403,7 @@ flowchart TD
 
 1. Use bids for what you would sell and asks for what you would buy. Go down the order book to the quantity you need.
 2. Own orders, the price list of an own station, offers of `related` parties, prices set by a treaty and forecasts never count. A price of zero is no price.
-3. Orders and trades of `unknown` parties count only when at least three different pairs of buyer and seller, none of them related, have traded that item at that station in the last 7 days, and only for as many units as those pairs traded. The [public list of fills](https://spacemolt.com/api/market/fills) names both sides and reaches back that far.
+3. Orders and trades of `unknown` parties count only when at least three different pairs of buyer and seller, none of them related, have traded that item at that station in the last 7 days, and only for as many units as those pairs traded. The [public list of fills](https://spacemolt.com/api/market/fills) names both sides and reaches back that far. Two pilots of one organization are one party ([101] (14)), and what they pay each other is no price.
 4. The game's own [market value](https://spacemolt.com/docs/markets) asks for three pairs too, over the whole galaxy. Without them it shows what the item costs to make, which is not a price.
 5. A price in a contract counts for the units of that contract.
 6. Print the price, its place, the record that shows it, the time and the depth. A price without a record does not count.
@@ -1426,7 +1429,7 @@ flowchart TD
 
 > **Example, two places.** A friend sells Lantern 10 water at Aurora for 10 cr. Vega asks 6 cr there, and somebody asks 2 cr at the far Quarry. The friend gave 10 × 6 − 10 = 50 cr. Beside the price of the Quarry it would look like 10 × 2 − 10 = 10 cr, but somebody would have to fetch that water. If Vega had only 4, the other 6 would take the far price: 4 × 6 + 6 × 2 − 10 = 26 cr, and the report says "at least".
 
-<details><summary><b>4 more cases</b>: one offer for two deals, three small trades, a bargain hunter, what others paid</summary>
+<details><summary><b>5 more cases</b>: one offer for two deals, three small trades, a bargain hunter, what others paid, one faction among itself</summary>
 
 > **Example, one offer for two deals.** A friend sells Lantern 10 plates for 50 cr, and some hours later 10 more for 60 cr. Vega asks 7 cr each for 10 plates. The first ten were 10 × 7 − 50 = 20 cr too cheap. For the second ten nobody else had any, so what the friend gave with them is unknown.
 
@@ -1435,6 +1438,8 @@ flowchart TD
 > **Example, a bargain hunter.** Lantern holds 10 plates that cost 80 cr. The best bid is 0.10 cr for 1,000 plates. Kestrel sells plates for 9 cr. Half of that is 4.50 cr, so the bid is no price, and the price of the plates stays untested ([306]). If the bid counted, 80 − 10 × 0.10 = 79 cr would be written off. For 1,000 × 0.10 = 100 cr a rival could do that to every group.
 
 > **Example, what others paid.** The same day Vega buys 30 plates from Kestrel for 8.50 cr each. Lantern sells its 10 plates to a friend for 85 cr. The price that Vega paid gives 10 × 8.50 − 80 = +5 cr as well, so the purpose `pays`. With the bargain bid alone nobody could tell. Had the plates cost 100 cr and stayed on the shelf, 100 − 85 = 15 cr would be written off.
+
+> **Example, one faction among itself.** Lantern holds 10 plates that cost 80 cr. Kestrel asks 9 cr and bids 5 cr for 10. Two pilots of Vega sell each other 10 plates for 8.50 cr each. That is no price. The plates would bring 10 × 5 = 50 cr, and 80 − 50 = 30 cr are written off. If it were one, they would bring 10 × 8.50 = 85 cr, and nothing would be written off.
 
 </details>
 
@@ -3414,7 +3419,7 @@ A group without earlier books starts the same way. Its first report has no compa
 
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
-| [101] | Name who controls. A roster does not decide | Two tests with dates, seven kinds of party with dates, `unknown` by default and for 7 days around each tie. Everybody on the public roster is inside or listed. How pilots join, with goods of the group too, and how they leave, how a group ends, and which group came before. A report about a part shows the whole. Whoever counts as an outsider needs a record, and so does a private deal | Forward. Classify old parties once | A friend buys for 90 cr and it reads like any other sale. Now it stands on the line of related parties |
+| [101] | Name who controls. A roster does not decide | Two tests with dates, seven kinds of party with dates, `unknown` by default and for 7 days around each tie. Everybody on the public roster is inside or listed. How pilots join, with goods of the group too, and how they leave, how a group ends, and which group came before. When an outside organization is one party. A report about a part shows the whole. Whoever counts as an outsider needs a record, and so does a private deal | Forward. Classify old parties once | A friend buys for 90 cr and it reads like any other sale. Now it stands on the line of related parties |
 | [102] | Keep roles apart | Book by who gains. Goods with others or out of reach have their own line. Ships, facilities and rights are goods too | Shown only | 30 cr of plates in a friend's locker look sold or lost. They are still 30 cr of stock |
 | [103] | Tokens and time in schedules of their own | The same, with one table per purpose and actual apart from modeled | Shown only | A result of 18 cr for 4 guests hides 2 h of pilot time |
 | [103.1](#1031--double-entry) | Debits equal credits | Each amount moves from one cell to one other cell | Forward | Four debits against three credits do not say what paid for what. Moves do |
@@ -3466,7 +3471,7 @@ A group without earlier books starts the same way. Its first report has no compa
 |---|---|---|---|---|
 | [400](#400--what-a-resource-is-worth) | Five questions | The same, and "total wealth" kept apart | Shown only | Goods at market prices make a poor faction look rich |
 | [402] | Declare an order | One fixed order of six steps | Shown only | The same +29 cr is mostly price in one report and mostly quantity in the next |
-| [403] | Reachable demand | Who may set a price, how many pairs it takes, for how many units, which place and moment count, what the way does to a price, that a bid below half of the asks is none, and that what others paid counts too | Forward | A friend's high bid keeps a stock from being written down |
+| [403] | Reachable demand | Who may set a price, how many pairs it takes, that one faction is one party, for how many units, which place and moment count, what the way does to a price, that a bid below half of the asks is none, and that what others paid counts too | Forward | A friend's high bid keeps a stock from being written down |
 | [403.1] | none | One way to share an amount over things with and without a price, also when they come in parts | Forward | 40 gravel take 40 of the 50 cr of a trip, and 10 crystals look cheap |
 | [404] | none | Two lowest prices for what is for sale: one returns its cost, one pays for the next unit | Shown only | A sale at 11 cr shows 0.96 cr of profit and cannot pay for the next unit at 12 cr |
 | [500](#500--statement-of-replacement-and-growth) | Verdicts in a table | The path to each verdict. A row for each operation and one for the group | Shown only | Two readers give "unknown" and "draws on capital" to the same plan |

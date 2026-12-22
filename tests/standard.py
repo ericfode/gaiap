@@ -1591,6 +1591,16 @@ class Examples(Text):
         self.row("317", "At another place ([108] (6))", "Both deals stand if the party is independent, autonomous or authority ([101]): what lies at another station is another thing, also a ship or a facility. "
                  "From anybody else, or if nobody wrote the station down, they are matched")
 
+    def test_317_two_pilots_of_one_faction(self):
+        units, cost, sold, back, bids = 10, 100, 200, 210, 90
+        stands = to_and_fro({"aurora": (units, cost)}, [(1, "out", units, sold, "aurora"), (3, "in", units, back, "aurora", "another pilot")])
+        [(held, worth)] = stands["shelf"].values()
+        self.assertEqual((stands["result"], held, worth), (sold - cost, units, back))
+        self.has("317", "an organization with all its pilots on one line ([101] (14)).",
+                 f"The shop sells {units} plates that cost {cost} cr to one pilot of Vega for {sold} cr, and buys {units} from another one for {back} cr. Nobody can tell whether the two are one hand, and Vega is independent, so both deals stand. "
+                 f"The report prints Vega on one line with both sums, {sold} and {back}. Others bid {bids} cr for {units} plates, so {back} − {bids} = {back - bids} cr are written off ([306]), "
+                 f"and {sold} − {cost} − {back - bids} = {up(sold - cost - (back - bids))} cr are left.")
+
     def test_317_through_a_hold(self):
         units, cost, sold, back = 10, 100, 200, 210
         store = {"aurora": (units, cost)}
@@ -1803,6 +1813,19 @@ class Examples(Text):
                  f"The price that Vega paid gives {units} × {cr(paid)} − {cr(cost)} = +{cr(units * paid - cost)} cr as well, so the purpose pays. With the bargain bid alone nobody could tell. "
                  f"Had the plates cost {cr(dear)} cr and stayed on the shelf, {cr(dear)} − {cr(got)} = {cr(dear - units * paid)} cr would be written off.",
                  "in which neither side has a tie to the group, each for its units, and never above the lowest independent ask there.")
+
+    def test_403_one_faction_among_itself(self):
+        units, cost, ask, bid, inside = 10, 80, 900, 500, 850
+        trades = [("vega-1", "vega-2", inside)]
+        roster = {"vega-1": "vega", "vega-2": "vega"}
+        prices = [bid] * (2 * bid >= ask) + [price for buyer, seller, price in trades if roster.get(buyer, buyer) != roster.get(seller, seller)]
+        self.assertEqual(max(prices), bid)
+        brings, would = units * bid // 100, units * inside // 100
+        self.assertGreater(would, cost)
+        self.has("403", "Two pilots of one organization are one party ([101] (14)), and what they pay each other is no price.",
+                 f"Lantern holds {units} plates that cost {cost} cr. Kestrel asks {cr(ask)} cr and bids {cr(bid)} cr for {units}. Two pilots of Vega sell each other {units} plates for {exact(inside)} cr each. That is no price. "
+                 f"The plates would bring {units} × {cr(bid)} = {brings} cr, and {cost} − {brings} = {cost - brings} cr are written off. "
+                 f"If it were one, they would bring {units} × {exact(inside)} = {would} cr, and nothing would be written off.")
 
     def test_4031_known_prices_come_first(self):
         trip = by_price(5000, {}, {"ore": 24, "gas": 16})

@@ -886,6 +886,13 @@ class Reports(Books):
             self.close(begins(100), cover("old", HOUR, "policy-1", 14), *rows)
             self.assertEqual((self.holds("cash"), self.holds("advances"), self.earned("insurance")), tuple(cr(amount) for amount in left))
 
+    def test_317_two_pilots_of_one_faction(self):
+        self.says(317, "Nobody can tell whether the two are one hand, and Vega is `independent`, so both deals stand.", "Others bid 90 cr for 10 plates, so 210 − 90 = 120 cr are written off ([306]), and 200 − 100 − 120 = −20 cr are left.")
+        kinds = [{"id": name, "kind": kind} for name, kind in {**PARTIES, "vega-1": "independent", "vega-2": "independent"}.items()]
+        rows = [sell("s", DAY, "plate", 10, 200, purpose="shop", party="vega-1"), buy("b", 3 * DAY, "plate", 10, 210, purpose="shop", party="vega-2"), shelf(plate=10)]
+        self.close(begins(1000, goods("plate", 10, 100, place="aurora")), *rows, purposes=[purpose("shop", "standing", "earn")], parties=kinds, quotes=[quote("plate", "bid", 9, 10, 7 * DAY), quote("plate", "ask", 11, 10, 7 * DAY)])
+        self.assertEqual([self.earned("sales"), self.both_ends("pays:purpose:shop")], [cr(200), [-20, 100]])
+
     def test_317_through_a_hold(self):
         self.says(317, "Store and ship are at one station, so the plates came back: 200 − 210 = −10 cr.")
         self.says(308, "They cost 208 × 10 ÷ 20 = 104 cr, and none of it is freight.")
