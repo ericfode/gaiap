@@ -230,7 +230,7 @@ flowchart LR
 | `unexplained-receipt` | | the amount |
 | `unexplained-payment`, `missing-goods` | the amount | |
 | `unpriced-input` | the units at the independent ask, or without a limit if there is none | |
-| `friend-price`, `unknown-party` | what a sale brought above the independent bid, or above what was paid by the cutoff, whichever is more. All of it if there is no bid. For an input from a friend: what was taken off the ask, or without a limit if there is none. Asks at the place of the purchase come first, and those of other places fill what is left | |
+| `friend-price`, `unknown-party` | what a sale brought above the independent bid, or above what was paid by the cutoff, whichever is more. All of it if there is no bid. A bid below half of what others ask is none ([403](../STANDARD.md#403--independent-price)). For an input from a friend: what was taken off the ask, or without a limit if there is none. Asks at the place of the purchase come first, and those of other places fill what is left | |
 | `no-evidence`, `same-receipt` | what the entry brought | what it cost |
 | `no-time` | what the entries cost | what they brought |
 | `sits-still` | jobs and claims past their limit ([318](../STANDARD.md#318--nothing-sits-still)) | |

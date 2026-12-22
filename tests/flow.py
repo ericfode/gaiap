@@ -722,7 +722,8 @@ def order(holds, level, own=True):
     return journal, policy([purpose("trade", None, "earn", level)])
 
 
-def deal(kind, bid):
+def deal(kind, bid, ask=None):
+    asks = [("water", "aurora", "ask", ask, 4, 2)] if ask else []
     journal = Journal()
     journal.add("open", 0, "open", "", f"""
         {OPENING}
@@ -732,7 +733,7 @@ def deal(kind, bid):
         cr 6000 revenue:goods item=water > asset:cash place=treasury
         cr 4000 asset:stock item=water > expense:goods item=water allocated
         item:water 4 held:free > out:sold""")
-    return journal, policy([purpose("trade", None, "earn")], quotes=[("water", "aurora", "bid", bid, 4, 3)] if bid else [], parties=[("pal", kind)])
+    return journal, policy([purpose("trade", None, "earn")], quotes=asks + [("water", "aurora", "bid", bid, 4, 3)] * (bid is not None), parties=[("pal", kind)])
 
 
 def bargain(ask):
@@ -837,6 +838,10 @@ class Verdicts(Case):
 
     def paid(self, amount, hour, lot="bill-1"):
         return f"paid-{hour}", hour, f"cr {amount} asset:receivable lot={lot} > asset:cash place=treasury"
+
+    def test_a_bid_that_only_hopes_for_a_bargain_is_no_price(self):
+        self.assertEqual(self.judge(deal("related", 1100, 2200)), ("pays", "revenue-covers-cost", 6000 - 4000, 4 * 1100 - 4000))
+        self.assertEqual(self.judge(deal("related", 1100, 2201), "trade", "friend-price"), ("unknown", "friend-price", 6000 - 4000, 0 - 4000))
 
     def test_what_a_friend_or_a_stranger_has_not_paid_yet_may_never_come(self):
         told, sure = ("unknown", "friend-price", 2000), ("pays", "revenue-covers-cost", 2000)
