@@ -20,6 +20,10 @@ def taken(case, amount):
     return [till(amount * CR)]
 
 
+def raid(case, ship, hour=1):
+    case.tell(f"raid-{case.week}", case.at(hour), "lose", {"plant": [asset(f"ship:hauler-{ship}")], "cause": "combat"}, purpose=TRADE)
+
+
 @told(1)
 def owners(case):
     case.trips(1)
@@ -27,7 +31,7 @@ def owners(case):
     pays(case, 250, "distributed", "pilot-6")
     case.close(hauler=None)
     case.trips(1, 2)
-    case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-2")], "cause": "combat"}, purpose=TRADE)
+    raid(case, 2, 120)
     case.cash += 600 * CR
     case.tell("cover", case.at(130), "collect", {"from": [line("recovery", 500 * CR)], "to": [cash()]}, party="yard", purpose=TRADE)
     case.tell("prize", case.at(131), "collect", {"from": [line("grant", 100 * CR)], "to": [cash()]}, party="yard", purpose=TRADE)
@@ -204,7 +208,7 @@ def leaks(case):
     site(case, "build-2", 60, 0)
     case.tell("given-up", case.at(9), "close", {"into": [line("waste")]}, lot="build-2", purpose=TRADE)
     case.tell("away", case.at(110), "move", {"plant": [asset("ship:hauler-2")], "from": FOUNDRY, "to": AURORA}, purpose=TRADE)
-    case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-2")], "cause": "combat"}, purpose=TRADE)
+    raid(case, 2, 120)
     case.close(offers=[("hauler", "aurora", 950 * CR, 9)], hauler=900 * CR)
 
 
@@ -225,9 +229,27 @@ def better_ship(case):
     for ships in ((1, 2), (1,), (1,), (1, 3)):
         case.trips(*ships)
         if case.week == 2:
-            case.tell("raid", case.at(1), "lose", {"plant": [asset("ship:hauler-2")], "cause": "combat"}, purpose=TRADE)
+            raid(case, 2)
         if case.week == 3:
             case.ship(3, each=1400 * CR)
+        case.close()
+
+
+@told(2)
+def sold_later(case):
+    case.trips(1, 2)
+    case.close()
+    case.trips(1)
+    raid(case, 2)
+    case.ship(3)
+    case.close()
+    for sold in (0, 100):
+        case.trips(1)
+        case.buy("plate", 100, 6 * CR, name="more")
+        case.buy("fuel", 40, 5 * CR, name="more")
+        case.carry(3, "plate", 100)
+        if sold:
+            case.sell("plate", sold, 12 * CR, "later", hour=2)
         case.close()
 
 
@@ -266,6 +288,11 @@ better-ship   verdict   reason received paid lost left put own saved pushed read
               runs-down losses 1200     800  700  -300 0   0   0     0      0     400     -700 -1100 -400  -700 0      -1100  -
               lifted    losses 1200     800  0    400  700 400 300   0      700   -1000   700  700   0     700  700    0      -
               turns     hours  2400     1600 0    800  0   0   0     0      0     800     0    400   400   0    200    200    3.5
+sold-later    verdict   reason received paid stock lost left put own saved credits back more  hours use  spared growth
+              unknown   first  2400     1600 0     0    800  0   0   0     800     0    -     -     -    -      -
+              runs-down losses 1200     800  0     700  -300 0   0   0     -300    0    -1100 -400  -700 0      -1100
+              lifted    losses 1200     1600 800   0    400  800 400 400   -400    0    700   400   300  700    0
+              lifted    losses 2400     1600 0     0    800  0   0   0     800     0    400   0     400  400    0
 closed        verdict reason  received paid left more use spared growth
               unknown first   2400     2100 300  -    -   -      -
               lifted  service 2400     1600 800  500  500 500    0

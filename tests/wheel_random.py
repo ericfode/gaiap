@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 import random
 
-from wheel_cases import CR, FREE, HOUR, START, TRADE, WEEK, Case, asset, cash, good, line, taken
+from wheel_cases import CR, FREE, HOUR, START, TRADE, WEEK, Case, cash, good, line, raid, taken
 
 BASE = {"fuel": 500, "plate": 600, "steel": 400}
 LEAST, LIMIT, TRIP = 10 * CR, 100, 40 * HOUR
@@ -65,7 +65,7 @@ class Story(Case):
         if repair:
             self.tell(f"repair-{self.week}", self.at(4), "use", {"goods": [good("steel", repair)], "into": [line("upkeep")]}, **FREE)
         for word in [word for word in ("upkeep", "fee", "fee:toll", "tax") if rng.random() < 0.1]:
-            facts.costs += self.cost(word.replace(":", "-"), 5, word, rng.randint(1, 90) * CR)
+            facts.costs += self.cost(word.replace(":", "-"), 5, word, rng.choice((9, 90, 900)) * CR)
         self.money()
         self.lamps()
         each, sold = self.near(1500), rng.randint(0, self.shelf["aurora"] // 10) * 10
@@ -81,11 +81,11 @@ class Story(Case):
         self.shelf["aurora"] += facts.units["aurora"]
         self.flown, self.fuel = self.flown + plates * len(ships), self.fuel + facts.hours
         facts.trip = (100, 40) if self.mapped else (self.flown or 1, self.fuel)
-        if rng.random() < 0.15 and self.fleet:
+        if rng.random() < 0.3 and self.fleet:
             ship = rng.choice(sorted(self.fleet))
             self.fleet.remove(ship)
             facts.lost.append(ship)
-            self.tell(f"raid-{self.week}", self.at(120), "lose", {"plant": [asset(f"ship:hauler-{ship}")], "cause": "combat"}, purpose=TRADE)
+            raid(self, ship, 120)
         for name in [name for name, units in self.shelf.items() if units > 0 and rng.random() < 0.2]:
             facts.burnt[name] = rng.randint(1, self.shelf[name])
             self.shelf[name] -= facts.burnt[name]

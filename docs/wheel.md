@@ -181,7 +181,7 @@ flowchart LR
 | What was there at the start | Is no flow. Credits from before the first turn are no savings of a turn |
 | A gap that is explained later | No longer counts in the turn in which it was found |
 | Average cost, prices, what a trip or a job took | To the nearest hundredth. A trip or a job is shared by units among all that it brought, in thousandths of a unit. The parts add up to the whole |
-| What a lost ship had brought | What was missing without its hours, at most what these hours took in. It comes back with the hours, but not with the hours of additions |
+| What a lost ship had brought | What was missing without its hours, at most what these hours took in. It comes back with the hours or one turn later, but not with the hours of additions |
 | Hours at the old pace | Toward zero. The rest stays in use, so the three parts always add up |
 | Payback | Up, to a full part of 10,000 |
 
