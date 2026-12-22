@@ -1,0 +1,35 @@
+use std::cmp::Ordering;
+
+const ROOM: i128 = 1 << 62;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Part {
+    pub up: i128,
+    pub down: i128,
+}
+
+pub const NONE: Part = Part { up: 0, down: 1 };
+pub const ONE: Part = Part { up: 1, down: 1 };
+
+pub fn part(up: i128, down: i128) -> Part {
+    let by = shared(up.abs(), down.abs()) * down.signum();
+    let (mut up, mut down) = (up / by, down / by);
+    while up.abs() > ROOM || down > ROOM { (up, down) = (up / 2, down / 2); }
+    if down == 0 { Part { up: ROOM * up.signum(), down: 1 } } else { Part { up, down } }
+}
+
+fn shared(a: i128, b: i128) -> i128 {
+    let (mut a, mut b) = (a, b);
+    while b != 0 { (a, b) = (b, a % b); }
+    a
+}
+
+impl Part {
+    pub fn plus(self, other: Part) -> Part { part(self.up * other.down + other.up * self.down, self.down * other.down) }
+    pub fn minus(self, other: Part) -> Part { part(self.up * other.down - other.up * self.down, self.down * other.down) }
+    pub fn times(self, other: Part) -> Part { part(self.up * other.up, self.down * other.down) }
+    pub fn over(self, other: Part) -> Part { part(self.up * other.down, self.down * other.up) }
+    pub fn parts(self, whole: u128) -> u128 { (self.up.max(0) * whole as i128 / self.down) as u128 }
+    pub fn below(self, other: Part) -> bool { self.against(other) == Ordering::Less }
+    pub fn against(self, other: Part) -> Ordering { (self.up * other.down).cmp(&(other.up * self.down)) }
+}

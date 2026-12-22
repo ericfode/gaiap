@@ -1,0 +1,164 @@
+use std::cmp::Ordering::{Equal, Less};
+use crate::market::{Market, lower};
+use crate::part::{NONE, ONE, Part, part};
+use crate::plan::{FINE, GRID, Proof, WHOLE};
+
+struct Column {
+    source: Option<usize>,
+    cells: Vec<(usize, i128)>,
+    costs: Part,
+    most: Option<Part>,
+}
+
+struct Board {
+    columns: Vec<Column>,
+    rows: Vec<usize>,
+    level: Vec<Part>,
+    full: Vec<bool>,
+    shares: Vec<Vec<Part>>,
+}
+
+const TURNS: usize = 20_000;
+const PATIENCE: usize = 50;
+const TRIFLE: i128 = 1 << 40;
+
+pub fn search(market: &Market, target: usize, units: u64) -> Option<Proof> {
+    let mut goods = vec![target];
+    loop {
+        let mut board = Board::new(market, &goods, units);
+        let nobody = board.columns.len() - 1;
+        let lacks: Vec<Part> = (0..=nobody).map(|column| if column == nobody { ONE } else { NONE }).collect();
+        let scarce = board.settle(&lacks)?;
+        let short = board.runs()[nobody];
+        board.columns[nobody].most = Some(part((short.up + short.down - 1 - short.down / 1_000_000) / short.down, 1));
+        let costs: Vec<Part> = board.columns.iter().map(|column| column.costs).collect();
+        let prices = board.settle(&costs)?;
+        let runs = board.runs();
+        let mut more = Vec::new();
+        for (column, run) in board.columns.iter().zip(&runs) {
+            let Some(source) = column.source.filter(|_| run.up > 0) else { continue; };
+            for need in &market.sources[source].needs {
+                if !goods.contains(&need.good) && !more.contains(&need.good) { more.push(need.good); }
+            }
+        }
+        if more.is_empty() { return board.proof(market, &goods, &runs, &prices, &scarce); }
+        goods.extend(more);
+    }
+}
+
+impl Board {
+    fn new(market: &Market, goods: &[usize], units: u64) -> Board {
+        let row = |good: usize| goods.iter().position(|inside| *inside == good);
+        let mut columns = Vec::new();
+        for (at, good) in goods.iter().enumerate() {
+            for &giver in &market.givers[*good] {
+                let source = &market.sources[giver];
+                let (mut cells, mut costs) = (vec![(at, source.gives as i128)], part(source.costs as i128, FINE as i128));
+                for need in &source.needs {
+                    match row(need.good) {
+                        Some(row) => cells.push((row, -(need.units as i128))),
+                        None => costs = costs.plus(part(market.least[need.good] as i128, (FINE as u128 * GRID) as i128).times(part(need.units as i128, 1))),
+                    }
+                }
+                columns.push(Column { source: Some(giver), cells, costs, most: source.most.map(|most| part(most as i128, 1)) });
+            }
+        }
+        let first = columns.len();
+        for at in 1..goods.len() { columns.push(Column { source: None, cells: vec![(at, -1)], costs: NONE, most: None }); }
+        columns.push(Column { source: None, cells: vec![(0, 1)], costs: NONE, most: None });
+        let rows: Vec<usize> = (0..goods.len()).map(|at| if at == 0 { columns.len() - 1 } else { first + at - 1 }).collect();
+        let level = (0..goods.len()).map(|at| if at == 0 { part(units as i128, 1) } else { NONE }).collect();
+        let sign = |at: usize| if at == 0 { ONE } else { part(-1, 1) };
+        let shares = (0..goods.len()).map(|at| (0..goods.len()).map(|other| if other == at { sign(at) } else { NONE }).collect()).collect();
+        Board { full: vec![false; columns.len()], columns, rows, level, shares }
+    }
+
+    fn settle(&mut self, costs: &[Part]) -> Option<Vec<Part>> {
+        let mut still = 0;
+        for _ in 0..TURNS {
+            let prices: Vec<Part> = (0..self.rows.len()).map(|at| sum(self.rows.iter().zip(&self.shares).map(|(column, share)| (costs[*column], share[at])))).collect();
+            let Some((enters, up)) = self.enters(&prices, costs, still > PATIENCE) else { return Some(prices); };
+            let sign = if up { 1 } else { -1 };
+            let rates: Vec<Part> = self.shares.iter().map(|share| sum(self.columns[enters].cells.iter().map(|(row, units)| (share[*row], part(sign * units, 1))))).collect();
+            let (mut step, mut leaves) = (self.columns[enters].most, None);
+            for (row, rate) in rates.iter().enumerate() {
+                if rate.up == 0 { continue; }
+                let room = match self.columns[self.rows[row]].most {
+                    _ if rate.up > 0 => self.level[row],
+                    None => continue,
+                    Some(most) => self.level[row].minus(most),
+                };
+                let reach = if room.up.signum() == rate.up.signum() { room.over(*rate) } else { NONE };
+                let order = step.map_or(Less, |step| reach.against(step));
+                if order == Less || order == Equal && leaves.is_some_and(|last: usize| self.rows[row] < self.rows[last]) { (step, leaves) = (Some(reach), Some(row)); }
+            }
+            let step = step?;
+            still = if step.up == 0 { still + 1 } else { 0 };
+            for (level, rate) in self.level.iter_mut().zip(&rates) { *level = level.minus(rate.times(step)); }
+            match leaves {
+                None => self.full[enters] = up,
+                Some(row) => {
+                    self.full[self.rows[row]] = rates[row].up < 0;
+                    self.full[enters] = false;
+                    self.level[row] = if up { step } else { self.columns[enters].most?.minus(step) };
+                    self.rows[row] = enters;
+                    self.turn(row, &rates, sign);
+                }
+            }
+        }
+        None
+    }
+
+    fn enters(&self, prices: &[Part], costs: &[Part], first: bool) -> Option<(usize, bool)> {
+        let mut best: Option<(Part, usize, bool)> = None;
+        for (at, column) in self.columns.iter().enumerate() {
+            if self.rows.contains(&at) || column.most.is_some_and(|most| most.up <= 0) { continue; }
+            let value = sum(column.cells.iter().map(|(row, units)| (prices[*row], part(*units, 1))));
+            let (up, trifle) = (!self.full[at], costs[at].times(part(1, TRIFLE)));
+            let gain = if up { value.minus(costs[at]) } else { costs[at].minus(value) };
+            if gain.up <= 0 || gain.below(trifle) { continue; }
+            if first { return Some((at, up)); }
+            if best.is_none_or(|(most, ..)| most.below(gain)) { best = Some((gain, at, up)); }
+        }
+        best.map(|(_, at, up)| (at, up))
+    }
+
+    fn turn(&mut self, row: usize, rates: &[Part], sign: i128) {
+        let turned: Vec<Part> = self.shares[row].iter().map(|share| share.over(rates[row]).times(part(sign, 1))).collect();
+        for (at, share) in self.shares.iter_mut().enumerate() {
+            if at == row || rates[at].up == 0 { continue; }
+            for (cell, new) in share.iter_mut().zip(&turned) {
+                if new.up != 0 { *cell = cell.minus(rates[at].times(*new).times(part(sign, 1))); }
+            }
+        }
+        self.shares[row] = turned;
+    }
+
+    fn runs(&self) -> Vec<Part> {
+        let mut runs: Vec<Part> = self.columns.iter().zip(&self.full).map(|(column, full)| if *full { column.most.unwrap_or(NONE) } else { NONE }).collect();
+        for (column, level) in self.rows.iter().zip(&self.level) { runs[*column] = *level; }
+        runs
+    }
+
+    fn proof(&self, market: &Market, goods: &[usize], runs: &[Part], prices: &[Part], scarce: &[Part]) -> Option<Proof> {
+        let mut proof = Proof { runs: vec![0; market.sources.len()], prices: market.least.clone(), scarce: vec![0; market.goods.len()] };
+        for (column, run) in self.columns.iter().zip(runs) {
+            if let Some(source) = column.source { proof.runs[source] = run.parts(WHOLE); }
+        }
+        for (at, good) in goods.iter().enumerate() {
+            proof.prices[*good] = prices[at].parts(FINE as u128 * GRID);
+            proof.scarce[*good] = scarce[at].parts(WHOLE);
+        }
+        proof.prices = lower(&market.sources, proof.prices, true, true)?;
+        proof.scarce = lower(&market.sources, proof.scarce, false, true)?;
+        Some(proof)
+    }
+}
+
+fn sum(terms: impl Iterator<Item = (Part, Part)>) -> Part {
+    let mut all = NONE;
+    for (one, other) in terms {
+        if one.up != 0 && other.up != 0 { all = all.plus(one.times(other)); }
+    }
+    all
+}
