@@ -2,7 +2,8 @@ use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
 use crate::books::{Books, Load, Lot, MISSING, Pool};
 use crate::event::{Event, Hold, Thing};
-use crate::money::{aims, deal, kind, share, shares, till};
+use crate::making::sink;
+use crate::money::{known, pot, share, shares, till};
 use crate::trade::{entrust, lift};
 use crate::words::PLANT;
 
@@ -82,11 +83,7 @@ pub fn dismiss(b: &mut Books, e: &Event) -> R<()> {
     let pots: Vec<u32> = parts.iter().map(|part| part.0.cost).collect();
     for (pool, load) in &parts { b.out(pool, *load, "out:used", b.at)?; }
     let costs = share(&shares(&d.into), Some(parts.iter().map(|part| part.1.cost).sum()))?;
-    for (line, amount) in aims(b, &d.into)?.iter().zip(costs) {
-        let at = b.fill(line.own);
-        let account = b.text(line.account).to_string();
-        deal(b, &pots, amount, |b, pot| if account.is_empty() { kind(b, pot, at) } else { b.money(&account, at) })?;
-    }
+    for (line, amount) in d.into.iter().zip(costs) { sink(b, line, &pots, amount)?; }
     Ok(())
 }
 
@@ -119,15 +116,13 @@ pub fn impair(b: &mut Books, e: &Event) -> R<()> {
     let account = if d.word.is_none() { "expense:impairment".to_string() } else { format!("expense:impairment:{}", b.text(d.word)) };
     for g in &d.things {
         let own = b.fill(g.own);
-        let from = if g.asset { crate::money::pot(b, own.lot, NONE)? } else { b.pool(b.held(g.own, None), g.item)?.cost };
+        let from = if g.asset { pot(b, own.lot, NONE)? } else { b.pool(b.held(g.own, None), g.item)?.cost };
         let to = b.money(&account, Dims { item: b.dims(from).item, ..own })?;
         write(b, from, to, g.amount.unwrap_or(0))?;
     }
     for line in &d.claims {
-        let at = b.fill(line.own);
-        let (account, party) = (b.text(line.account).to_string(), at.party.or(b.lot(at.lot).map(|lot| lot.at.party).unwrap_or(NONE)));
-        let from = b.money(&account, Dims { party, ..at })?;
-        let to = b.money("expense:credit", Dims { party, ..at })?;
+        let (account, at) = (b.text(line.account).to_string(), known(b, b.fill(line.own)));
+        let (from, to) = (b.money(&account, at)?, b.money("expense:credit", at)?);
         write(b, from, to, line.amount.unwrap_or(0))?;
     }
     Ok(())
