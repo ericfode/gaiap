@@ -1076,7 +1076,7 @@ class Examples(Text):
 
     def test_203_a_lost_ship(self):
         haulers, cost, named = 3, 80, 2
-        self.has("203", "Count money and goods by amount, wherever they are: on a shelf, in a hold, set aside, in a job, on their way or with others ([302] (8)). Count ships, facilities and rights one by one, by their number.")
+        self.has("203", "Count money and goods by amount, wherever they are: on a shelf, in a hold, set aside, in a job, on their way or with others ([302] (8)). Count ships, facilities and rights one by one, by their number, also those under construction.")
         self.has("203", f"The books hold three haulers of {cost} cr, {haulers} × {cost} = {haulers * cost} cr. The game's list names two of them. "
                  f"{haulers * cost} − {named} × {cost} = {haulers * cost - named * cost} cr are missing, and stay open until the notice of the loss turns up. "
                  f"Had nobody looked, the report would say that {haulers * cost} cr were not checked.")

@@ -457,7 +457,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 to E42, E48, E49, E53 to E55, E57 | [607], [801] | settled, needs code |
 | P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
 | P89 | An order is older than the books, and nobody knows when it sold something. May that have been before the books began? | Implementer | No. The opening holds all that happened before it | [805], [202] | settled, needs code |
-| P90 | A job runs. What is a count of it? | Implementer | The runs that are left, by the game's list of jobs. `book` takes a count that names the job for goods that still wait for it | [203], [302], [305] | settled, needs a format |
+| P90 | A job runs, or a yard builds a ship. What is a count of it? | Implementer | That it is still on the game's list, with what is still to come. `book` takes a count that names the lot for goods that still wait for it | [203], [302], [305], [307] | settled, needs a format |
 
 <details><summary><b>74 more rows, all settled</b></summary>
 
