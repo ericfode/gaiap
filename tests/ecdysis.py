@@ -50,37 +50,47 @@ OPEN = {"lantern": {("gift", "item:water"): -1}, "every-rule": {
     ("ship-bids", "cr"): 700, ("job", "item:water"): 4, ("shipment", "cr"): 700, ("job", "cr"): 1000, ("shipment", "item:ore"): 3, ("gift", "item:water"): -2, ("commission", "cr"): 700,
     ("commission", "item:ore"): 3, ("gift", "cr"): 200, ("gift", "item:ore"): 3, ("mission", "cr"): 700, ("mission", "item:ore"): 3}}
 
-BALANCE, INCOME, FLOW, WEALTH = "balance_sheet", "income_statement", "cash_flow", "wealth"
-COMPARED = {
-    "Credits at the start": ([(FLOW, "openingCashCenti")], 631_100),
-    "Credits that owners paid in": ([(FLOW, "financingCashFlowCenti")], 10_000),
-    "Credits at the end": ([(FLOW, "closingCashCenti")], ["asset:cash"]),
-    "In the treasury": ([(WEALTH, "treasuryCenti")], 524_455),
-    "In wallets": ([(WEALTH, "walletsCenti")], 81_850),
-    "Set aside with a parcel": ([("trial_balance", "Assets — Committed Funds")], ["asset:restricted"]),
-    "Tax paid ahead": ([("trial_balance", "Assets — Tax Prepayments")], ["asset:advance:tax"]),
-    "Stock": ([(BALANCE, "currentAssetsCenti"), -606_305, -2000, -2500], ["asset:stock"]),
-    "Ships and stations": ([(BALANCE, "capitalAssetsCenti")], ["asset:plant"]),
-    "**All that is owned**": ([(BALANCE, "totalAssetsCenti")], ["asset:"]),
-    "Revenue": ([(INCOME, "totalRevenueCenti")], ["revenue:"]),
-    "Goods": ([("trial_balance", "COGS — Market Purchases")], ["expense:goods", "expense:fee:listing"]),
-    "Fuel": ([("trial_balance", "COGS — Fuel")], ["expense:fuel"]),
-    "Work in plants": ([("trial_balance", "COGS — Facility Labor")], []),
-    "Market fees": ([("trial_balance", "COGS — Market & Service Fees")], ["expense:fee"]),
-    "Insurance": ([("trial_balance", "OpEx — Other")], ["expense:premium"]),
-    "Upkeep of the station": ([("trial_balance", "OpEx — Station Active MRO"), ("trial_balance", "OpEx — Station MRO Variance")], ["expense:upkeep:station"]),
-    "Goods that vanished": ([("trial_balance", "OpEx — Lockbox Physical Shrinkage")], []),
-    "Goods given away": ([], ["expense:aid"]),
-    "Goods lost with a ship": ([], ["expense:loss:pirate"]),
-    "Price changes of the stock": ([(INCOME, "netNonOperatingCenti")], []),
-    "**Result**": ([(INCOME, "netIncomeCenti")], ["revenue:", "expense:"]),
-    "Trade water into Aurora": ("trade-water", "trade-water"),
-    "Make steel at Foundry": ("lantern-steel", "lantern-steel"),
-    "Guard the lanes": ("guard-lanes", "guard-lanes"),
-    "Carry freight for others": ("carry-freight", "carry-freight"),
-    "Without an order": ([], "-"),
-}
-COSTS = {"Goods", "Fuel", "Work in plants", "Market fees", "Insurance", "Upkeep of the station", "Goods that vanished", "Goods given away", "Goods lost with a ship"}
+COMPARED = """
+In the treasury | wealth.treasuryCenti | purse:treasury
+In wallets | wealth.walletsCenti | purse:wallet:
+Set aside for a parcel, and tax paid ahead | trial_balance.Assets — Committed Funds + trial_balance.Assets — Tax Prepayments | asset:restricted + asset:advance:tax
+Stock | balance_sheet.currentAssetsCenti - cash_flow.closingCashCenti - trial_balance.Assets — Committed Funds - trial_balance.Assets — Tax Prepayments | asset:stock
+Ships and stations | balance_sheet.capitalAssetsCenti | asset:plant
+**Together** | balance_sheet.totalAssetsCenti | asset:
+Paid in, or there at the start | balance_sheet.contributedStarterCapitalCenti | equity:opening + equity:contributed
+Found, less missing | trial_balance.Equity — Unattributed (Audit) | equity:unidentified:
+Changed beside the result | trial_balance.Equity — PP&E Material Capitalization + trial_balance.OpEx — Tax & Bounties | nothing
+Result | income_statement.netIncomeCenti | revenue: + expense:
+**Together** | equity_bridge.actualClosingEquityCenti | asset:
+Revenue | income_statement.totalRevenueCenti | revenue:
+Goods | trial_balance.COGS — Market Purchases | expense:goods + expense:fee:listing
+Fuel | trial_balance.COGS — Fuel | expense:fuel
+Fees of plants | trial_balance.COGS — Facility Labor | nothing
+Fees of markets | trial_balance.COGS — Market & Service Fees | expense:fee
+Insurance | trial_balance.OpEx — Other | expense:premium
+Upkeep of the station | trial_balance.OpEx — Station Active MRO + trial_balance.OpEx — Station MRO Variance | expense:upkeep:station
+Goods that vanished | trial_balance.OpEx — Lockbox Physical Shrinkage | nothing
+Goods given away | balance_sheet.totalLiabilitiesCenti | expense:aid
+Goods lost with a ship | balance_sheet.totalLiabilitiesCenti | expense:loss:pirate
+Stock at the price of today | income_statement.netNonOperatingCenti | nothing
+**Together** | income_statement.netIncomeCenti | revenue: + expense:
+At the start | cash_flow.openingCashCenti | flow:equity:opening
+From owners | cash_flow.financingCashFlowCenti | flow:equity:contributed
+For ships and stations | cash_flow.investingCashFlowCenti | flow:asset:plant + flow:asset:plant:building
+For all other work | cash_flow.operatingCashFlowCenti | flow:asset:advance: + flow:asset:advance + flow:asset:stock + flow:expense: + flow:liability: + flow:revenue: + flow:asset:restricted + asset:restricted + asset:advance:tax
+Not explained | cash_flow.unidentifiedCashFlowCenti | flow:equity:unidentified:
+Set aside | cash_flow.cashCommittedNetCenti | nothing - asset:restricted - asset:advance:tax
+**At the end** | cash_flow.closingCashCenti | asset:cash
+Guard the lanes | order_economics.guard-lanes.cashCenti | job:guard-lanes
+Make steel at Foundry | order_economics.lantern-steel.cashCenti | job:lantern-steel
+Trade water into Aurora | order_economics.trade-water.cashCenti | job:trade-water
+Carry freight for others | order_economics.carry-freight.cashCenti | job:carry-freight
+The three others | order_economics.mine-ore.cashCenti + order_economics.grow-foundry.cashCenti + orders.keep-aurora.earnedCenti | job:mine-ore + job:grow-foundry + job:keep-aurora
+Without an order | balance_sheet.totalLiabilitiesCenti | job:-
+**Together** | wealth.totalEarnedCr - wealth.totalSpentCr | job:
+With what the orders delivered | order_economics.*.realizedCenti | job:
+Hours of all orders | orders.*.berthHours | hours
+"""
 
 LEVEL = {"itemId": "ore", "priceCenti": 300, "qty": 40}
 ORE_RUN = f"""
@@ -131,7 +141,20 @@ WORDS = (
 
 
 def credits(amount):
-    return f"{'-' if amount < 0 else ''}{abs(amount) // 100:,}.{abs(amount) % 100:02}"
+    return f"{'−' if amount < 0 else ''}{abs(amount) // 100:,}.{abs(amount) % 100:02}"
+
+
+def added(text, value):
+    terms = re.split(r" ([+-]) ", f"nothing + {text}")
+    return sum((-1 if sign == "-" else 1) * value(name) for sign, name in zip(["+", *terms[1::2]], terms[::2]) if name != "nothing")
+
+
+def reported(reports, path):
+    found = [reports]
+    for key in path.split("."):
+        found = [inner for one in found for inner in (one.values() if key == "*" else [one[key]])]
+    credit = path.startswith(("trial_balance.COGS", "trial_balance.OpEx", "trial_balance.Equity"))
+    return (-1 if credit else 1) * (sum(map(int, found)) if isinstance(found[0], str) else round(100 * sum(found)))
 
 
 class Case(unittest.TestCase):
@@ -218,24 +241,36 @@ class Lantern(Case):
         dearer = {"equity:opening": -3 * 600, "equity:unidentified:missing": 600, "asset:stock": 2 * 600}
         self.assertEqual({name: two[name] - one[name] for name in {*one, *two} if two[name] != one[name]}, dearer)
 
+    def totals(self, books):
+        sums = Counter({account: amount if account.startswith("asset:") else -amount for account, amount in books.sums().items()})
+        for (account, place), amount in books.sums(lambda entry, end: (end.get("place"),)).items():
+            sums[f"purse:{place}"] += amount if account == "asset:cash" else 0
+        for purpose, amount in self.orders(books).items():
+            sums[f"job:{purpose}"] = amount
+        for entry in books.journal:
+            for move in entry["moves"]:
+                source, target = move["from"]["account"], move["to"]["account"]
+                if target == "asset:cash" != source:
+                    sums[f"flow:{source}"] += int(move["amount"])
+                if source == "asset:cash" != target:
+                    sums[f"flow:{target}"] -= int(move["amount"])
+                if source == "time:available":
+                    sums["hours"] += int(move["amount"])
+        sums["hours"] //= HOUR // 100
+        return sums
+
     def test_every_total_of_ecdysis_beside_ours(self):
-        books, _ = self.world("one file")
-        sums, orders, reports = books.sums(), self.orders(books), json.loads((WORLDS / "lantern/reports.json").read_text())
-        rows = dict(re.findall(r"^\| ([^|]+) \| ([-0-9.,]+ \| [-0-9.,]+) \| [^|]+ \|$", PAGE, re.M))
-        for name, (theirs, ours) in COMPARED.items():
-            sign = -1 if name in COSTS or name in ("Revenue", "**Result**") and ours else 1
-            if isinstance(theirs, str):
-                there = int(reports["orders"][theirs]["earnedCenti"]) - int(reports["orders"][theirs]["spentCenti"])
-            else:
-                there = sum(one if isinstance(one, int) else int(reports[one[0]][one[1]]) for one in theirs) * (-1 if name in COSTS else 1)
-            if isinstance(ours, str):
-                here = orders[ours]
-            else:
-                exact = lambda account: any(account.startswith(one) if one.endswith(":") else account == one for one in ours)
-                here = ours if isinstance(ours, int) else sign * sum(amount for account, amount in sums.items() if exact(account))
-            with self.subTest(case=name):
-                self.assertEqual(rows.get(name), f"{credits(there)} | {credits(here)}")
-        self.assertEqual(list(rows), list(COMPARED))
+        sums, reports = self.totals(self.world("one file")[0]), json.loads((WORLDS / "lantern/reports.json").read_text())
+        ours = lambda name: sum(amount for account, amount in sums.items() if account == name or name.endswith(":") and account.startswith(name))
+        wanted, parts = [], [0, 0]
+        for line in COMPARED.strip().splitlines():
+            name, there, here = line.split(" | ")
+            pair = [added(there, lambda path: reported(reports, path)), added(here, ours)]
+            wanted.append((name, *map(credits, pair)))
+            if name.startswith("**"):
+                self.assertEqual(parts, pair, name)
+            parts = [0, 0] if name.startswith("**") else [one + other for one, other in zip(parts, pair)]
+        self.assertEqual(re.findall(r"^\| ([^|]+) \| (−?[\d,.]+) \| (−?[\d,.]+) \|", PAGE, re.M), wanted)
 
     def test_the_policy_holds_ways_and_prices(self):
         policy = self.world("one file")[0].policy

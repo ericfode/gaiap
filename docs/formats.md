@@ -334,3 +334,36 @@ What `gaiap value JOURNAL.ndjson POLICY.json hauler=750` prints. [Value](value.m
 | `crafts` | `count`: jobs. `raises`: what comes out ÷ what goes in, in parts of 10,000. `adds`, `raises` and `saves` are `null` if a price is missing |
 | `best` | `sales`: where the units go and what they bring there. `amount`: that, less the `chain` of the way. `adds`: the same sum as `adds` beside it, with the product and the parts at their best |
 | `openings` | `first`: credits before the bid pays. `hoursMs`: by kind of ship. `ends`: `bid`, `credits`, `most of WAY`, `ITEM at PLACE` or `price` |
+
+## gaiap-ecdysis/1, one JSON object per line
+
+What [rows.sql](../examples/ecdysis/rows.sql) takes out of [ecdysis](ecdysis.md) in one snapshot, and what `gaiap import` reads. Each line is `{"table":"postings","row":{…}}`. No row is changed or left out within the hours of the file.
+
+| `table` | Holds |
+|---|---|
+| `export` | The first line: `format`, `from_ms` and `until_ms` in full hours, `snapshot_ms` |
+| `postings`, `events` | What moved and what was seen in these hours. The full state of a pilot and long market answers stay out |
+| `balances` | Each account, unit and basis: `before_scaled` the hours of the file and `within_scaled` them |
+| `sights`, `storage_observation_latest`, `market_books` | The last reading of each pilot, store and market |
+| `orders`, `order_revisions` | What was ordered, by whom, when, and the flows an order expects |
+| `rollup_revision_pilot_hourly`, `order_cycles`, `combat_conflicts` | Hours, rounds and fights |
+| `rollup_base_hourly` | Rent and guests of our stations |
+| `game_epochs`, `pilot_checkpoints` | Versions of the game and names of pilots |
+| `end` | The last line. It counts the postings and events, so a file that was cut short is refused |
+
+## gaiap-ecdysis-questions/1
+
+What `gaiap import` could not place. The journal cannot show these, and nothing here is booked twice.
+
+```json
+{"format":"gaiap-ecdysis-questions/1",
+ "questions":[{"what":"a sale, and nobody saw which goods left","place":"aurora","item":null,"units":null,"amount":"2800","times":"1","worth":"2800","sinceMs":"1800000060000","whom":"pilot-1","first":"postgres:14"}],
+ "notCountedYet":[{"place":"aurora","item":"water","units":"6","amount":null}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `amount` or `units` of `item` | How much, over all `times` it happened at this place |
+| `worth` | The credits, or what the goods would bring. `null` if nobody knows. The largest comes first |
+| `whom`, `first`, `sinceMs` | Who may know the answer, the first record and its time |
+| `notCountedYet` | What a sure record names and no reading has shown yet. It is booked |
