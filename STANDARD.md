@@ -1851,7 +1851,7 @@ flowchart TD
 | Against each other | Members bought an item at a place for more than other members sold it there ([317]) | Do they know of each other? |
 | Idle pilots | A quarter or more of the recorded hours online are idle ([108]) | What are they waiting for? |
 | Stock that never moves | None of it left since the middle of the period, nor for half the limit of [318], and it is more than "for use" covers ([306] (1)) | Who is it for? |
-| Ships that never fly | No trip and no hour of work names the ship since the middle of the period. If nothing names any ship, say only that | Who needs it? What would it bring? |
+| Ships that never fly | No trip, job or hour of work names the ship or machine since the middle of the period, nor for half the limit of [318], and it stayed where it was. If nothing names any of its kind, say only that | Who needs it? What would it bring? |
 | Waits too long | A job, claim, shipment or debt is past its due date. A claim that is only noted counts too, such as one against an insurer ([309]). Without a date: it is open longer than every one of its kind that ended in the period. If fewer than three ended: longer than half its limit ([318]) | What does it still need? |
 | Too little per hour | An `earn` purpose brought less than the policy asks for each of its hours, those behind its goods included (sentence 6) | Is there better work for these pilots? |
 | Past its authority | Spending above the ceiling, after the end or before the approval, or a payment to the officer who answers for it ([1003]) | Who agreed? |

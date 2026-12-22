@@ -886,7 +886,7 @@ class Reports(Books):
             self.assertEqual([row["amount"] for row in self.flows["findings"] if row["kind"] == "low-per-hour"], short)
 
     def test_607_ships_that_never_fly(self):
-        self.says(607, "| Ships that never fly | No trip and no hour of work names the ship since the middle of the period.")
+        self.says(607, "| Ships that never fly | No trip, job or hour of work names the ship or machine since the middle of the period, nor for half the limit of [318], and it stayed where it was.")
         ships = [event(name, "buy", HOUR, {"plant": [{"lot": name, "item": "hauler", "amount": str(cr(40))}], "by": [CASH]}, place="aurora", party="vega", purpose="haul") for name in ("ship-1", "ship-2")]
         trip = [event("go", "begin", 5 * DAY, {"as": "run", "with": "ship-1"}, lot="trip-1", place="aurora", purpose="haul"), event("back", "close", 6 * DAY, {}, lot="trip-1")]
         self.close(begins(1000), *ships, *trip, purposes=[purpose("haul", "standing", "move")])

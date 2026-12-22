@@ -15,9 +15,9 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 310 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 35 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
+| settled | The text decides, and nothing else is missing | 317 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 29 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 65 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
 
@@ -314,7 +314,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C93 | A friend pays back each loan with the next one | Lender | The new loan is as old as the one it pays for | [318] | settled, needs code |
 | C94 | Goods are sold on the last day, and the buyer may return them for a month | Buyer of shares | They were not sold while the buyer may return them | [317] | settled |
 | C95 | A report says that it follows this standard, and leaves out the rule that hurts | Lender | It names every rule it departs from, with the reason and the effect. If it does not, it does not follow the standard | [801], [600] | settled, needs a format |
-| C96 | The officer who answers for an order pays its money to themself | Members | Each such payment is printed. Beside a payment to a related party stands the officer | [1003], [607] | settled, needs code |
+| C96 | The officer who answers for an order pays its money to themself | Members | Each such payment is printed. Beside a payment to a related party stands the officer | [1003], [607] | settled |
 | C97 | A report shows only the station that did well | Lender, buyer of shares | It says so in its first line, treats the rest as related, and prints the result and net assets of the whole | [101] | settled, needs a format |
 | C98 | "Checked", says the report, and the checker is the issuer's second pilot | Lender | The checker is named with their kind. The word of a friend counts like the issuer's own | [904] | settled, needs a format |
 | C99 | A good week books losses in advance, and a bad week takes them back | Buyer of shares | Nothing is booked for what may still happen. A write-off is as high as its rule says | [104], [805] | settled |
@@ -399,12 +399,12 @@ Every command of the public API description of 21 December 2026 was held against
 | L23 | Up to which price may we buy? The break-even price counted the goods and forgot the rent | Leader | What the collections leave for replacement, for each unit | [505] | settled |
 | L24 | One station earned 40 cr, another 15. Which of them should get the next credit? | Leader | The result of each place beside what it ties up | [602] | settled |
 | L25 | Who could empty the treasury tonight? | Members, lender | How many pilots hold the keys, and the most that one of them could take | [507], [606] | settled, needs a format |
-| L26 | Which ships does nobody fly? | Leader | A leak of its own | [607] | settled, needs code |
+| L26 | Which ships does nobody fly? | Leader | A leak of its own | [607] | settled |
 | L27 | A report of one day asks about every crate that lay still for half of it | Leader | Stock is still only after half the idle limit too | [607] | settled |
-| L28 | The goal was 5 crates and was reached. Last week it was 20 | Leader | What was reached the period before stands beside each goal | [1001] | settled, needs code |
+| L28 | The goal was 5 crates and was reached. Last week it was 20 | Leader | What was reached the period before stands beside each goal | [1001] | settled |
 | L29 | Do our plans come true? | Leader, lender | The next report says which floors stood, and what the same goods cost in fact | [503], [605] | settled, needs a format |
 | L30 | How many weeks can we go on like this? | Leader | The lowest cash on the way ÷ the gap that comes back each period | [508] | settled, needs a format |
-| L31 | What stops when one pilot leaves? | Leader | Beside each pilot stand the purposes that nobody else worked on | [1009] | settled, needs a format |
+| L31 | What stops when one pilot leaves? | Leader | Beside each pilot stand the purposes that nobody else worked on | [1009] | settled |
 | L32 | The books say something about me that is wrong | Pilot | Members see every entry that names them. What they dispute is printed with both numbers | [1009] | settled, needs a format |
 | L33 | How many hours are in a plate? The shop sells it in an hour, and nobody counts the mine | Leader | Hours and tokens go into what they gave, beside the cost. Behind a sale stand all of them | [607] | settled |
 
@@ -511,10 +511,10 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D46 | A goal of zero, `flow` | No goal: `unknown` | The same, since 20b9066 | [607] | settled |
 | D47 | A name twice in the policy, `ledger` | Refused, with both meanings | The same, since `close` 12e4a68 changed the shared reader | [801] | settled |
 | D48 | A new loan to a party that has just paid back an old one, `close` | As old as the first loan | It starts a new age | [318] | settled, needs code |
-| D49 | The ships that nobody flies, `flow` | A leak of their own | Not asked about. The journal names the ship of a trip since `book` 097b50d | [607], [108] | settled, needs code |
-| D50 | A payment to the officer who answers for it, `flow` | Asked about under "past its authority" | Not asked about | [1003], [607] | settled, needs code |
-| D51 | A goal beside the result of the period before, `flow` | Printed for as many days | `--compare` sets two reports beside each other. The report on one period says nothing about the one before | [1001] | settled, needs code |
-| D52 | The price beside a friend's cheap offer, `close` and `flow` | The asks at the place of the purchase first, then those of other places | The cheapest ask of any place | [403], [607] | settled, needs code |
+| D49 | The ships that nobody flies, `flow` | A leak of their own | The same, since 88530cf | [607], [108] | settled |
+| D50 | A payment to the officer who answers for it, `flow` | Asked about under "past its authority" | The same, since 735954f. For a payment to a friend the row names the purpose, and the purpose its officer | [1003], [607] | settled |
+| D51 | A goal beside the result of the period before, `flow` | Printed for as many days | The same, since 735954f | [1001] | settled |
+| D52 | The price beside a friend's cheap offer, `close` | The asks at the place of the purchase first, then those of other places, as in `flow` since 88530cf | The cheapest ask of any place | [403], [607] | settled, needs code |
 | D53 | Stock for sale at the close, `close` | The bids less fee, tax and the way. What nobody knows is left out, and the report says "at most" | It compares the bids as they stand and says nothing | [306], [403] | settled, needs code |
 | D54 | Stock at several places, `close` | Each pool is tested by itself, the dearest first | It tests the average of all places, so cheap ore at the mine hides dear ore on the shelf | [306] | settled, needs code |
 | D55 | A count and a bid soon after the end, `close` | They count like those before it, up to the limit | It does not see them: nobody counted, and there is no price | [206], [403] | settled, needs code |
