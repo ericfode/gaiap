@@ -131,7 +131,7 @@ In each table below, rows that still need something come first. The settled ones
 | R55 | A ship is bought. Does the count of hulls end there? | Leader | No. It is counted as "in service" and carried at cost | [307], Annex B | settled |
 | R56 | A profit changes. Is it the price or the cost? | Reader | Price first, unit cost after it | [402] | settled |
 | R58 | A mine whose ore goes to another purpose: does it pay? | Leader | It `feeds`, if all its cost went on with the ore. Judge the purposes it fed | [607] | settled |
-| R59 | Goods handed to somebody who may never pay | Buyer of shares | Not sold. With others until the money comes | [301], [102] | settled |
+| R59 | Goods handed to somebody who may never pay | Buyer of shares | Sold, once the amount is fixed. At worst the money never comes, unless the party has paid as much before | [301], [805] | settled |
 | R60 | Which surplus decides, with or without support? | Lender | The one without | [504], [505] | settled |
 | R61 | No independent price: may a rule use something else? | Implementer | Only where the rule names it, and printed | [403] | settled |
 | R62 | How many entries of a short journal must a verifier see? | Verifier | Drawn without repeats: 19 of 20, 45 of 100, never more than 59 | [1107] | settled |
@@ -151,7 +151,7 @@ In each table below, rows that still need something come first. The settled ones
 | R77 | Which inputs must be fixed before the period? | Implementer | Service, its use, deadlines, floors and step. Stock, offers, capacity, payments and plan are known at the close | [501] | settled |
 | R79 | What are "usual losses" in a plan? | Implementer | Losses in at least two of the last three periods: at least their average, also in a quiet one | [503], [602] | settled |
 | R80 | The largest step of growth that can be paid needs a search | Implementer | One declared step is tested like the baseline | [505], [501] | settled |
-| R81 | How long is a cycle, and how much does one use? | Implementer | The baseline says it, else it is the period. Observed use is scaled to it and rounded up | [501], [508] | settled |
+| R81 | How long is a cycle, and how much does one use? | Implementer | The baseline says it, else it is the period. The higher of scheduled and observed use counts, and only the answer is rounded | [501], [508] | settled |
 | R82 | Two trades without a name: a round trip? | Implementer | Not matched. Both stand among the unknown parties already | [317] | settled |
 | R83 | Which text says who was a friend and what the goals were? | Verifier | The policy. The seal fixes it together with the report | [1107] | settled |
 | R84 | A gap is seen on day 2. The receipt that explains it only says that it was written on day 5 | Implementer | The event happened at the latest when the gap was first seen | [203], [202] | settled |
@@ -330,7 +330,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C21 | The issuer picks the entries the auditor sees | Lender | Drawn from the seal and a later public value | [1107] | settled |
 | C22 | Two friends confirm each other | Lender | Agreement of related parties shows nothing | [1108] | settled |
 | C23 | Weights chosen to move cost to a by-product | Buyer of shares | Independent prices first, what they leave by units. No free choice. What the issuer thinks a thing is worth is no price | [403.1] | settled |
-| C25 | A purpose looks good because its input was free | Leader | Unpriced input can support "costs", never "pays" | [607] | settled |
+| C25 | A purpose looks good because its input was free | Leader | Unpriced input counts at what others ask for it. If the purpose then no longer pays, or nobody asks a price, the answer is `unknown` | [607], [805] | settled |
 | C27 | Goods shipped to and fro, or in a circle through three places, to build up cost | Lender | What comes back to a place within the idle limit costs no more than when it left. The rest is freight | [308] | settled |
 | C28 | Shared costs put on a purpose nobody looks at | Leader | Published driver and weights, "no purpose" shown | [1004], [607] | settled |
 | C29 | Sales to a friend who never pays | Lender | Past due: idle test. Unknown payer: named | [310], [318] | settled |
@@ -364,7 +364,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C60 | Repairs are called improvements | Buyer of shares | An improvement raises a number that the game shows | [307] | settled |
 | C61 | The issuer says that the operation needs no other cash | Lender | At least what the period paid for it | [504], [501] | settled |
 | C62 | A loss is seen on day 8 and booked on day 10, after the report | Lender | The next report prints which corrections had been seen before the cutoff | [806], [202] | settled |
-| C63 | Two groups sell each other different goods at twice their price, and both show a profit | Buyer of shares | Whoever both buys and sells is listed with both sums | [317], [606] | settled |
+| C63 | Two groups sell each other different goods at twice their price, and both show a profit | Buyer of shares | Whoever both buys and sells is listed with both sums. At worst the smaller of the two excesses only went to and fro, see T92 | [317], [606], [805] | settled |
 | C64 | Stock is sold to a friend over the close, with an agreement to take it back later | Lender | It was not sold. The money is a loan | [317], [310] | settled |
 | C66 | 40 gravel in the hold take most of the cost of a trip, and the crystals look cheap | Buyer of shares | Known prices come first. What has no price takes only what they leave | [403.1], [304] | settled |
 | C67 | A badge without a price in a bundle changes how the rest is shared | Buyer of shares | The same rule | [403.1], [301] | settled |
