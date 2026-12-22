@@ -115,7 +115,7 @@
       sign: { state: 'unknown', word: 'One ship left', figure: cr(ship), note: `Guard itself lost ${cr(guard.wrecks)} this week.` },
     },
     {
-      say: `Guard pays only if it saves ${word(needed)} ${exchange.name} ships a week. Projected: its ${num(kept)} escorts cover ${covered} trips there.`,
+      say: `Guard pays only if it saves ${word(needed)} ${exchange.name} ships a week. Its ${num(kept)} escorts cover ${covered} trips there, and half once ${L.room[0].ships} more ships fly.`,
       sign: { state: 'unknown', word: 'Try Exchange', figure: G.count(L.guard.escort.exchange, 'trip'), note: 'Fly there next week, then count again.' },
     },
     {

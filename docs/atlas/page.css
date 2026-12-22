@@ -112,7 +112,7 @@
 .rail a:hover i { background: var(--ink); scale: 1.12 }
 
 .stop { padding: 0 var(--side) clamp(40px, 5vw, 72px) }
-.stop h1 { font-size: clamp(1.875rem, 4vw, 3rem); margin: clamp(16px, 2.2vw, 28px) 0 clamp(14px, 1.8vw, 24px) }
+.stop h1 { font-size: clamp(1.875rem, min(4vw, 5.6vh), 3rem); margin: clamp(16px, 2.2vw, 28px) 0 clamp(14px, 1.8vw, 24px) }
 .stop h1:has(+ .whose) { margin-bottom: 6px }
 .whose { font-size: 1.0625rem; color: var(--soft); margin-bottom: clamp(12px, 1.6vw, 20px) }
 .strip { display: flex; align-items: center; gap: clamp(16px, 3vw, 36px); padding-top: 18px }

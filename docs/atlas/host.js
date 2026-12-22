@@ -247,8 +247,7 @@ globalThis.G ??= {}
       svg.style.visibility = 'hidden'
       const watch = new IntersectionObserver(([entry]) => {
         svg.style.visibility = ''
-        const { intersectionRatio: part, intersectionRect: box, rootBounds: screen } = entry
-        if (part < 0.6 && box.height < screen.height * 0.25) return
+        if (entry.intersectionRect.height < 40) return
         watch.disconnect()
         if (G.states[id]) return
         G.states[id] = now

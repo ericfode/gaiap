@@ -12,14 +12,15 @@
   }
   const crew = 8, load = 10, wanted = crew * exchange.trips / exchange.ships * load, cost = (exchange.out + exchange.wrecks) / exchange.ships * crew
   const buyer = paid => ({ job: exchange.id, ships: crew, plates: wanted, price: Math.round(paid / wanted), paid, cost, left: paid - cost, each: Math.round((paid - cost) / crew) })
-  const sure = [6600, 6000].map(each => each * wanted), rest = plates.ships * plates.each + plates.ships / crew * cost - sum(sure)
+  const sure = [6200, 5800].map(each => each * wanted), rest = plates.ships * plates.each + plates.ships / crew * cost - sum(sure)
   L.places = {
     open: [...[...sure, rest].map(buyer), { job: freight.id, ships: loads.ships, loads: loads.ships * freight.trips / freight.ships, left: loads.ships * loads.each, each: loads.each }],
     next: buyer(4000 * wanted), plate: Math.ceil(cost / wanted),
     free: [...L.close, 'idle'].map(id => ({ job: id, ships: jobs[id].ships })),
     first: [exchange, freight].map(job => ({ job: job.id, each: upFront(job) })),
   }
-  L.ship = { price, lost, again: { paid: wrecks - 600000, owed: 600000 } }
+  const docking = -G.steps(freight).find(step => step.name === 'Docking').total, owed = jobs.vega.back - docking
+  L.ship = { price, lost, again: { paid: wrecks - owed, owed } }
 
   const { open, next, plate, first } = L.places, { again } = L.ship
   const work = open.flatMap(place => range(place.ships).map(() => place.left / place.ships)), all = work.length
@@ -136,7 +137,7 @@
       G.shape(red.join(''), { line: 'short', size: 1.8, fade: 0.8, k: 'gone' }),
       fleet.filter(({ end }) => !end.paid && s.week > end.u).map(({ path, end: { u } }) => G.icon('burst', p.x(u), p.y(path.at(-1)[1]), (p.tall ? 20 : 24) * lerp(1.7, 1, part(s.week, u, u + 0.3)), { tone: 'short' })),
       ships([[hx, hy - (p.tall ? 8 : 10) * landed]], p.tall ? 18 : 22, lerp(Math.atan2(-p.deep, p.x(pays) - p.x(0)) * 180 / Math.PI, -90, landed), { fill: 'trade', k: 'next' }),
-      G.text(p.x(pays) + (p.tall ? 0 : 17), p.top - (p.tall ? 24 : 10), 'The next ship', { size: p.name, weight: 800, at: p.tall ? 'middle' : 'start', fade: landed }),
+      G.text(p.tall ? p.w : p.x(pays) - 17, p.top - (p.tall ? 24 : 10), 'The next ship', { size: p.name, weight: 800, at: 'end', fade: landed }),
       G.text(p.x(0) + 6, p.top - 11, 'Paid for itself', { size: p.note, weight: 600 }),
       G.text(p.x(0) + 8, p.top + 28, cr(price), { size: p.name, weight: 800, halo: 'zone' }), G.text(p.x(0) + 8, p.top + 48, 'to earn back', { size: p.note, halo: 'zone' }),
       G.text(p.w - 14, p.top + p.deep * 0.78, `${G.capital(G.word(gone.length))} of ${fleet.length} are${p.tall ? '\n' : ' '}lost on the way`, { size: p.name, weight: 700, tone: 'short', at: 'end', halo: 'zone', fade: part(s.week, Math.max(...gone), Math.max(...gone) + 0.6) }),
@@ -189,17 +190,17 @@
   const tell = (p, s) => during(s, 'tell', [1.75, 2], [4, 5], () => {
     const first = i => i ? ends[i - 1] : 0, edge = i => p.slot(first(i)) - p.bar / 2, middle = i => (p.slot(first(i)) + p.slot(ends[i] - 1)) / 2
     const notes = [
-      `Buyer pays ${whole(open[0].price)} cr${p.tall ? '' : ' a plate'}`, `Next pays ${whole(open[1].price)} cr`, `Next pays ${Math.floor(open[2].price / 100)} cr`,
+      `Buyer pays ${whole(open[0].price)} cr`, `Next pays ${whole(open[1].price)} cr`, `Next pays ${Math.floor(open[2].price / 100)} cr`,
       `${open[3].loads} loads wait${p.tall ? '' : ' at Kestrel'}`, p.w > 1000 ? `The next buyer pays ${whole(next.price)} cr,\na plate costs ${Math.ceil(plate / 100)} to bring` : `Next buyer pays ${whole(next.price)},\na plate costs ${Math.ceil(plate / 100)}`,
     ]
     return [
       [...open, next].map(({ each }, i) => {
-        const loses = each < 0, calm = loses ? 0 : ease(part(s.step, 2.08, 2.3)), room = i === 2 && !p.tall ? edge(3) - edge(2) - 8 : p.w
+        const loses = each < 0, calm = loses ? 0 : ease(part(s.step, 2.08, 2.3)), room = i < 3 && !p.tall ? edge(i + 1) - edge(i) - 8 : p.w
         const [x, y] = p.tall ? [0, middle(i) + 14] : [edge(i), p.base - Math.max(0, each) * p.k - (loses ? p.note * 1.25 + 19 : p.ship + 8)]
         const lift = p.tall ? lerp(17, 9, calm) : lerp(p.note * 1.45, 0, calm)
         return [
           G.text(x, y - lift, `${cr(G.snap(each, 100))}${i ? '' : p.tall ? ' a week' : ' a week each'}`, { size: p.name, weight: 800, tone: loses ? 'short' : 'ink' }),
-          G.text(x, y, [notes[i], notes[i].replace('Next p', 'P')], { size: p.note, room, fade: loses ? 1 : 1 - part(s.step, 2, 2.1) }),
+          G.text(x, y, [notes[i], notes[i].replace(/^(Next|Buyer) p/, 'P')], { size: p.note, room, fade: loses ? 1 : 1 - part(s.step, 2, 2.1) }),
         ]
       }),
       L.room.map(({ job, ships }, i) => {
@@ -301,7 +302,7 @@
           per(now, 'Exchange now, lost ship counted'), [`${span} weeks like this one: paid back`, back.length, '', '', '', '', between(back)], [`${span} weeks like this one: lost`, gone.length, '', '', '', '', between(gone)],
           ...lost.map(ship => [`Lost this week, ${jobs[ship.job].name}`, 1, '', cr(ship.value), '', '', '']), ['All four lost ships', lost.length, '', cr(wrecks), '', '', ''],
           ['Bought again, paid', '', '', cr(again.paid), '', '', ''], ['Bought again, still to pay', '', '', cr(again.owed), '', '', ''],
-          ['Result of the week', '', '', '', cr(L.result), '', ''], ['Wallet: result, lost ships back in, new ships paid, Vega’s ore not paid yet', '', cr(L.result + wrecks), cr(again.paid + jobs.vega.back), cr(L.result + wrecks - again.paid - jobs.vega.back), '', ''],
+          ['Result of the week', '', '', '', cr(L.result), '', ''], ['Wallet: result, lost ships back in, new ships paid, Vega and Kestrel not settled yet', '', cr(L.result + wrecks + docking), cr(again.paid + jobs.vega.back), cr(L.result + wrecks + docking - again.paid - jobs.vega.back), '', ''],
         ],
       }
     },
