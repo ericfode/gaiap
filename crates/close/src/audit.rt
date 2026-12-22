@@ -141,6 +141,10 @@ fn below(doc: &J) -> R<Check> {
             for (state, _) in states { check.same(&format!("{name}:{state}"), num(row.at("states")?, state)?.min(0), 0); }
         }
     }
+    for row in rows(doc, "counts")? {
+        let name = [word(row, "unit")?, word(row, "place")?, word(row, "lot")?, "counted"].join(":");
+        if let Some(counted) = maybe(row, "counted")? { check.same(&name, counted.min(0), 0); }
+    }
     Ok(check)
 }
 
@@ -402,6 +406,9 @@ fn cuts(doc: &J) -> R<Check> {
     let mut check = Check::new("cuts-sum-to-result");
     let net = num(doc.at("result")?, "net")?;
     for part in ["purposes", "places", "parties"] { check.same(part, sum(rows(doc, part)?, "direct")?, net); }
+    let mut ever = 0;
+    for row in rows(doc, "purposes")? { ever += num(row.at("toDate")?, "direct")?; }
+    check.same("purposes:to-date", ever, line_of(doc, "equity", "result", "closing")?);
     check.main("held-by-place", sum(rows(doc, "places")?, "directHolds")?, of(doc, &["asset"], "closing")?);
     Ok(check)
 }
@@ -672,7 +679,7 @@ fn verdicts(doc: &J) -> R<Check> {
             "without-friends" => num(doc.at("result")?, "net")? - fields(doc.at("result")?, "friends")?,
             "solvent" => of(doc, &["asset"], "closing")? - owed,
             "pays-debts" => num(doc.at("liquidity")?, "free")? - owed,
-            _ => if id.starts_with("pays:purpose:") { cut(doc, "purposes", subject)? } else if id.starts_with("pays:place:") { cut(doc, "places", subject)? }
+            _ => if id.starts_with("pays:purpose:") { cut(doc, "purposes", subject, word(row, "span")?)? } else if id.starts_with("pays:place:") { cut(doc, "places", subject, "period")? }
                 else if id.starts_with("in-stock:") { shelf(doc, word(row, "unit")?, subject)? } else { continue },
         };
         check.same(id, value, shown);
@@ -680,8 +687,8 @@ fn verdicts(doc: &J) -> R<Check> {
     Ok(check)
 }
 
-fn cut(doc: &J, part: &str, id: &str) -> R<i128> {
-    for row in rows(doc, part)? { if word(row, "id")? == id { return num(row, "net"); } }
+fn cut(doc: &J, part: &str, id: &str, span: &str) -> R<i128> {
+    for row in rows(doc, part)? { if word(row, "id")? == id { return num(if span == "start" { row.at("toDate")? } else { row }, "net"); } }
     Err(format!("{id} has a verdict and no row in {part}"))
 }
 

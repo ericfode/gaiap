@@ -123,7 +123,7 @@ def two_sites():
         "values/plate/units": 20, "values/plate/reachable": 10, "values/plate/proceeds": 2000, "values/plate/unmatched": 10,
         "values/plate/impairment": 0, "values/plate/covered": 10, "values/plate/untested": 10, "notes/policy-gap|price-not-tested/names/0": "plate", "values/relic/proceeds": 1200, "values/relic/impairment": 400,
         "result/net": 0, "position/stock/closing": 3600,
-        "doubts/impairment-indicated|-|relic|-/amount": 400, "doubts/impairment-indicated|-|relic|-/material": True,
+        "doubts/impairment-indicated|aurora|relic|-/amount": 400, "doubts/impairment-indicated|aurora|relic|-/material": True,
         "verdicts/earned/low": -400, "verdicts/earned/high": 0, "verdicts/earned/answer": "even", "verdicts/earned/atLow": "no"}
     return [("", books, rules, expect)]
 
@@ -853,12 +853,12 @@ def bid_less_fee():
     same_place = [entry("open", "open", 0, cash(100000) + stock("plate", 11, 8800, "aurora")), sell("sold", 1, 1, 1000, 50, 800, "aurora"),
                   count("count-cash", 7, 100950, "cr", "treasury"), count_plates(10, "aurora")]
     here = {"rates/aurora/sold": 1000, "rates/aurora/fee": 50, "values/plate/bids/0/net": 820 - 41, "values/plate/covered": 10, "values/plate/charges": 410, "values/plate/brings": 8200 - 410,
-            "values/plate/travels": 0, "values/plate/atMost": False, "values/plate/impairment": 8000 - 7790, "doubts/impairment-indicated|-|plate|-|-|-/amount": 210,
+            "values/plate/travels": 0, "values/plate/atMost": False, "values/plate/impairment": 8000 - 7790, "doubts/impairment-indicated|aurora|plate|-|-|-/amount": 210,
             "verdicts/earned/value": 1000 - 50 - 800, "verdicts/earned/low": 150 - 210, "verdicts/earned/atLow": "no", "performance/impairment/amount": None, "status": "provisional"}
     elsewhere = [entry("open", "open", 0, cash(100000) + stock("plate", 10, 8000, "quarry") + stock("plate", 1, 800, "aurora")), sell("sold", 1, 1, 1000, 50, 800, "aurora"),
                  count("count-cash", 7, 100950, "cr", "treasury"), count_plates(10, "quarry")]
     there = {"values/plate/charges": 450, "values/plate/brings": 9000 - 450, "values/plate/travels": 10, "values/plate/atMost": True, "values/plate/impairment": 0, "notes/policy-gap|bid-at-most/names/0": "plate",
-             "doubts/impairment-indicated|-|plate|-|-|-/amount": None}
+             "doubts/impairment-indicated|quarry|plate|-|-|-/amount": None}
     dear = [entry("open", "open", 0, cash(100000) + stock("plate", 12, 9600, "aurora") + stock("plate", 1, 800, "borealis")), sell("sold-1", 1, 1, 1000, 100, 800, "aurora"),
             sell("sold-2", 2, 1, 1000, 200, 800, "aurora"), sell("sold-3", 2, 1, 900, 0, 800, "borealis"), entry("sold-2-back", "correct", 2 * DAY, [
                 mv(1000, "cr", "asset:cash place=treasury", "revenue:goods item=plate"), mv(200, "cr", "expense:fee item=plate", "asset:cash place=treasury"),
@@ -902,7 +902,7 @@ def open_work():
     untold = {f"jobs/job-{n}/impairment": None for n in (1, 2, 3)} | {f"jobs/job-{n}/worth": None for n in (1, 2, 3)} | {
         "jobs/job-3/products/plate/use": "supply", "jobs/job-3/products/plate/covered": 0, "jobs/job-2/products/relic/covered": 0, "notes/policy-gap|price-not-tested/count": 3,
         "notes/policy-gap|price-not-tested/names/0": "lot:job-1", "notes/policy-gap|price-not-tested/amount": 600, "position/work-in-progress/closing": 600}
-    old = {row + "impairment": 1500, row + "pastAmount": 7000, "doubts/sits-still|foundry|-|plates|-|job-1/amount": 7000, odd + "amount": None, "verdicts/earned/low": -7000}
+    old = {row + "impairment": 0, row + "pastAmount": 7000, "doubts/sits-still|foundry|-|plates|-|job-1/amount": 7000, odd + "amount": None, "verdicts/earned/low": -7000}
     plates = [{"item": "plate", "place": "foundry", "designation": "supply"}]
     return [("", one(7), rules(7, bid(6)), tested), ("two-products", two, rules(7, *bids), shared), ("not-said", blind, rules(7, bid(6), uses=plates), untold), ("waits-too-long", one(12), rules(12, bid(11)), old)]
 

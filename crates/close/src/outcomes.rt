@@ -45,7 +45,7 @@ impl Outcomes {
         for i in 0..tree.known {
             for goal in &f.p.purposes[i].goals {
                 index.insert((i, goal.metric.clone()), rows.len());
-                rows.push(Outcome::new(i, &goal.metric, Some(goal.amount), f.p.purposes[i].level == "standing"));
+                rows.push(Outcome::new(i, &goal.metric, Some(goal.amount), timed(f, tree, i)));
             }
         }
         for cell in 0..f.j.cells.len() {
@@ -55,7 +55,7 @@ impl Outcomes {
             for (depth, node) in tree.reach(cell).iter().enumerate() {
                 let at = *index.entry((*node, metric.to_string())).or_insert(rows.len());
                 if at == rows.len() {
-                    rows.push(Outcome::new(*node, metric, None, *node >= tree.known || f.p.purposes[*node].level == "standing"));
+                    rows.push(Outcome::new(*node, metric, None, timed(f, tree, *node)));
                 }
                 let row = &mut rows[at];
                 let touched = now.debits[cell] != 0 || now.credits[cell] != 0;
@@ -159,6 +159,8 @@ impl Outcome {
         }
     }
 }
+
+fn timed(f: &Frame, tree: &Tree, node: usize) -> bool { node >= tree.known || matches!(f.p.purposes[node].level.as_str(), "initiative" | "standing") }
 
 fn started(f: &Frame, now: &View, tree: &Tree) -> Vec<Option<u64>> {
     let mut out: Vec<Option<u64>> = vec![None; tree.ids.len() + 1];

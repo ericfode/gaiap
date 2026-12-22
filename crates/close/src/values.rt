@@ -1,9 +1,12 @@
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
+use ledger::model::{NONE, Sym};
 use ledger::policy::{Pools, Quote};
-use ledger::write::big;
+use ledger::write::{big, maybe};
 use wire::{J, obj, s};
 use crate::frame::Frame;
-use crate::goods::Goods;
+use crate::goods::{FREE, Goods, stocked};
+use crate::open::{Open, TIED};
 use crate::rates::Rates;
 use crate::supply::{self, Depot};
 use crate::view::View;
@@ -29,6 +32,18 @@ pub struct Sold {
 
 pub const NOTHING: Sold = Sold { units: 0, brings: 0, charges: 0, travels: 0, most: false };
 
+pub struct Pool<'a> {
+    pub place: Sym,
+    pub lot: Sym,
+    names: [&'a str; 2],
+    units: i128,
+    cost: i128,
+    written: i128,
+    late: i128,
+    lies: BTreeMap<&'a str, i128>,
+    sold: Sold,
+}
+
 pub struct Worth<'a> {
     pub item: &'a str,
     pub units: i128,
@@ -36,12 +51,12 @@ pub struct Worth<'a> {
     pub cost: i128,
     pub bids: Vec<Offer<'a>>,
     pub asks: Vec<Offer<'a>>,
-    pub loose: Sold,
-    pub sale: i128,
-    pub sale_cost: i128,
-    pub sold: Sold,
-    lies: BTreeMap<&'a str, [i128; 2]>,
-    pub depots: Vec<Depot<'a>>,
+    loose: Sold,
+    lies: BTreeMap<&'a str, i128>,
+    written: i128,
+    late: i128,
+    pub pools: Vec<Pool<'a>>,
+    depots: Vec<Depot<'a>>,
 }
 
 pub fn share(cost: i128, units: i128, all: i128) -> i128 {
@@ -71,15 +86,27 @@ pub fn sell(bids: &[Offer], taken: &[i128], rates: &Rates, lies: impl Fn(&str) -
     out
 }
 
-fn quoted<'a>(f: &Frame<'a>, end: u64, side: &str) -> Vec<Offer<'a>> {
-    let mut last: BTreeMap<(&'a str, &'a str), u64> = BTreeMap::new();
-    let known = || f.p.quotes.iter().filter(|quote| quote.side == side && quote.at <= end);
+pub fn draw(bids: &mut [Offer], units: i128) -> Vec<i128> {
+    let mut rest = units.max(0);
+    bids.iter_mut().map(|bid| {
+        let part = bid.left.min(rest);
+        bid.left -= part;
+        rest -= part;
+        part
+    }).collect()
+}
+
+fn quoted<'a>(f: &Frame<'a>, now: &View, side: &str) -> Vec<Offer<'a>> {
+    let end = now.period.to;
+    let mut best: BTreeMap<(&'a str, &'a str), (u64, u64)> = BTreeMap::new();
+    let known = || f.p.quotes.iter().filter(|quote| quote.side == side && quote.at <= now.period.known);
     for quote in known() {
-        let newest = last.entry((quote.item.as_str(), quote.place.as_str())).or_insert(quote.at);
-        *newest = quote.at.max(*newest);
+        let near = (quote.at.abs_diff(end), quote.at);
+        let nearest = best.entry((quote.item.as_str(), quote.place.as_str())).or_insert(near);
+        *nearest = near.min(*nearest);
     }
-    known().filter(|quote| last.get(&(quote.item.as_str(), quote.place.as_str())) == Some(&quote.at))
-        .map(|quote| Offer { quote, stale: end - quote.at > f.p.limits.fresh, used: 0, net: quote.price as i128, left: 0 }).collect()
+    known().filter(|quote| best.get(&(quote.item.as_str(), quote.place.as_str())).is_some_and(|near| near.1 == quote.at))
+        .map(|quote| Offer { quote, stale: quote.at.abs_diff(end) > f.p.limits.fresh, used: 0, net: quote.price as i128, left: 0 }).collect()
 }
 
 pub fn dearest(worths: &[Worth], item: &str, units: i128) -> Option<i128> {
@@ -93,7 +120,7 @@ pub fn dearest(worths: &[Worth], item: &str, units: i128) -> Option<i128> {
     if rest > 0 { None } else { Some(cost) }
 }
 
-pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>, rates: &Rates) -> Vec<Worth<'a>> {
+pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>, opens: &[Open], rates: &Rates) -> Vec<Worth<'a>> {
     let mut items: BTreeMap<&'a str, Worth<'a>> = BTreeMap::new();
     for at in &goods.order {
         let pile = &goods.piles[*at];
@@ -101,17 +128,32 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>, rates: &Rates) -
         let row = items.entry(pile.name).or_insert_with(|| Worth::new(pile.name));
         row.units += pile.stocked();
         row.cost += pile.cost.closing;
-        row.free += pile.state("held:free");
-        let lies = row.lies.entry(f.text(pile.place)).or_insert([0; 2]);
-        lies[0] += pile.state("held:free");
-        if f.usage(pile.name, f.text(pile.place)) != Some(SUPPLY) {
-            row.sale += pile.stocked();
-            row.sale_cost += pile.cost.closing;
-            lies[1] += pile.stocked();
+        row.free += pile.state(FREE);
+        row.lies.insert(f.text(pile.place), pile.state(FREE));
+    }
+    let mut late: BTreeMap<usize, i128> = BTreeMap::new();
+    for open in opens { if open.kind == TIED && !open.wrong { late.insert(open.cell, open.late); } }
+    for cell in 0..goods.of.len() {
+        let (amount, cost) = (now.closing(cell), f.class(cell).line == "stock");
+        if amount == 0 || !cost && !stocked(f, cell) { continue; }
+        let (pile, lot) = (&goods.piles[goods.of[cell]], f.cell(cell).at.lot);
+        let Some(row) = items.get_mut(pile.name) else { continue };
+        let (written, waits) = (if f.class(cell).contra { -amount } else { 0 }, if cost { late.get(&cell).copied().unwrap_or(0) } else { 0 });
+        row.written += written;
+        row.late += waits;
+        if f.usage(pile.name, f.text(pile.place)) == Some(SUPPLY) { continue; }
+        let pool = row.pool(f, pile.place, lot);
+        if !cost {
+            pool.units += amount;
+            *pool.lies.entry(f.text(pile.place)).or_insert(0) += amount;
+            continue;
         }
+        pool.cost += amount;
+        pool.written += written;
+        pool.late += waits;
     }
     for (bid, side) in [(true, "bid"), (false, "ask")] {
-        for offer in quoted(f, now.period.to, side) {
+        for offer in quoted(f, now, side) {
             let item = offer.quote.item.as_str();
             let row = items.entry(item).or_insert_with(|| Worth::new(item));
             if bid { row.bids.push(offer); } else { row.asks.push(offer); }
@@ -121,7 +163,8 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>, rates: &Rates) -
     let mut out = Vec::new();
     for (_, mut row) in items {
         row.depots.sort_by(|a, b| a.place.cmp(b.place));
-        if f.p.pools == Pools::Entity { row.spread(); }
+        if f.p.pools == Pools::Entity { row.join(); }
+        row.pools.retain(|pool| pool.units != 0 || pool.cost != 0);
         row.walk(rates);
         out.push(row);
     }
@@ -132,24 +175,84 @@ impl<'a> Offer<'a> {
     pub fn depth(&self) -> i128 { if self.stale { 0 } else { self.quote.depth.unwrap_or(0) as i128 } }
 
     fn show(&self, end: u64, bid: bool) -> J {
+        let age = self.quote.at.abs_diff(end);
         let depth = match self.quote.depth { Some(d) => big(d as i128), None => J::Null };
         let mut row = vec![("place", s(&self.quote.place)), ("price", big(self.quote.price as i128))];
         if bid { row.push(("net", big(self.net))); }
         row.push(("depth", depth));
         if bid { row.push(("used", big(self.used))); }
-        row.extend([("atMs", big(self.quote.at as i128)), ("ageMs", big((end - self.quote.at) as i128)), ("stale", J::Bool(self.stale))]);
+        row.extend([("atMs", big(self.quote.at as i128)), ("ageMs", big(age as i128)), ("stale", J::Bool(self.stale))]);
         obj(row)
     }
 }
 
-impl<'a> Worth<'a> {
-    fn new(item: &'a str) -> Worth<'a> {
-        Worth { item, units: 0, free: 0, cost: 0, bids: Vec::new(), asks: Vec::new(), loose: NOTHING, sale: 0, sale_cost: 0, sold: NOTHING, lies: BTreeMap::new(), depots: Vec::new() }
+impl<'a> Pool<'a> {
+    fn before(&self) -> i128 { self.cost + self.written }
+
+    fn covered(&self) -> i128 { share(self.before(), self.sold.units, self.units) }
+
+    pub fn loss(&self) -> Option<i128> { if self.sold.units > 0 && self.cost >= 0 { Some((self.covered() - self.sold.brings - self.written - self.late).max(0)) } else { None } }
+
+    fn untested(&self) -> i128 { (self.units - self.sold.units).max(0) }
+
+    fn untested_cost(&self) -> i128 { if self.untested() > 0 { self.cost.min(self.before() - self.covered()) } else { 0 } }
+
+    fn dearer(&self, other: &Pool) -> Ordering {
+        let there = (other.units > 0).cmp(&(self.units > 0));
+        there.then((other.before() * self.units.max(0)).cmp(&(self.before() * other.units.max(0)))).then(self.names.cmp(&other.names))
     }
 
-    fn spread(&mut self) {
-        self.sale_cost = part(self.cost, self.sale, self.units);
-        let (kept, cost, last) = (self.kept(), self.cost - self.sale_cost, self.depots.len());
+    fn show(&self, f: &Frame) -> J {
+        let mut row = vec![("place", maybe(f.j, self.place)), ("lot", maybe(f.j, self.lot)), ("units", big(self.units)), ("cost", big(self.cost)), ("written", big(self.written)), ("pastAmount", big(self.late))];
+        row.extend(self.sold.show());
+        row.extend([("untested", big(self.untested())), ("untestedCost", big(self.untested_cost())), ("impairment", number(self.loss())), ("atMost", J::Bool(self.sold.most))]);
+        obj(row)
+    }
+}
+
+impl Sold {
+    fn add(&mut self, other: &Sold) {
+        self.units += other.units;
+        self.brings += other.brings;
+        self.charges += other.charges;
+        self.travels += other.travels;
+        self.most = self.most || other.most;
+    }
+
+    pub fn show(&self) -> [(&'static str, J); 4] { [("covered", big(self.units)), ("charges", big(self.charges)), ("travels", big(self.travels)), ("brings", big(self.brings))] }
+}
+
+pub fn number(amount: Option<i128>) -> J { match amount { Some(amount) => big(amount), None => J::Null } }
+
+impl<'a> Worth<'a> {
+    fn new(item: &'a str) -> Worth<'a> {
+        Worth { item, units: 0, free: 0, cost: 0, bids: Vec::new(), asks: Vec::new(), loose: NOTHING, lies: BTreeMap::new(), written: 0, late: 0, pools: Vec::new(), depots: Vec::new() }
+    }
+
+    fn pool(&mut self, f: &Frame<'a>, place: Sym, lot: Sym) -> &mut Pool<'a> {
+        let names = [f.text(place), f.text(lot)];
+        let at = match self.pools.iter().position(|pool| pool.names == names) { Some(at) => at, None => self.pools.len() };
+        if at == self.pools.len() { self.pools.push(Pool { place, lot, names, units: 0, cost: 0, written: 0, late: 0, lies: BTreeMap::new(), sold: NOTHING }); }
+        &mut self.pools[at]
+    }
+
+    fn sale(&self) -> i128 { self.pools.iter().map(|pool| pool.units).sum() }
+
+    fn sale_cost(&self) -> i128 { self.pools.iter().map(|pool| pool.cost).sum() }
+
+    fn join(&mut self) {
+        let units = self.sale();
+        let mut homes: BTreeMap<&str, [i128; 2]> = BTreeMap::new();
+        for pool in &self.pools {
+            let sums = homes.entry(pool.names[0]).or_insert([0; 2]);
+            *sums = [sums[0] + pool.units, sums[1] + pool.cost];
+        }
+        let any = homes.values().any(|sums| *sums != [0; 2]);
+        let mine = |amount: i128| if any { part(amount, units, self.units) } else { 0 };
+        let (cost, written, late) = (mine(self.cost), mine(self.written), mine(self.late));
+        let lies = homes.iter().map(|(place, sums)| (*place, sums[0])).collect();
+        self.pools = if any { vec![Pool { place: NONE, lot: NONE, names: [""; 2], units, cost, written, late: late.min(cost), lies, sold: NOTHING }] } else { Vec::new() };
+        let (kept, cost, last) = (self.units - units, self.cost - cost, self.depots.len());
         let (mut before, mut spent) = (0, 0);
         for (i, depot) in self.depots.iter_mut().enumerate() {
             before += depot.units;
@@ -159,51 +262,48 @@ impl<'a> Worth<'a> {
     }
 
     fn walk(&mut self, rates: &Rates) {
-        for bid in self.bids.iter_mut() { if let Some(rate) = rates.get(bid.quote.place.as_str()) { bid.net -= rate.charge(bid.net); } }
+        for bid in self.bids.iter_mut() {
+            if let Some(rate) = rates.get(bid.quote.place.as_str()) { bid.net -= rate.charge(bid.net); }
+            bid.left = bid.depth();
+        }
         self.bids.sort_by(|a, b| (b.net, &a.quote.place, b.quote.price, a.quote.depth).cmp(&(a.net, &b.quote.place, a.quote.price, b.quote.depth)));
         self.asks.sort_by(|a, b| (a.quote.price, &a.quote.place, a.quote.depth).cmp(&(b.quote.price, &b.quote.place, b.quote.depth)));
-        let (mut rest, mut sale) = (self.free.max(0), self.sale.max(0));
-        let (mut taken, mut sold) = (Vec::new(), Vec::new());
-        for bid in self.bids.iter_mut() {
-            bid.used = bid.depth().min(rest);
-            rest -= bid.used;
-            taken.push(bid.used);
-            let units = bid.depth().min(sale);
-            sale -= units;
-            bid.left = bid.depth() - units;
-            sold.push(units);
+        self.pools.sort_by(|a, b| a.dearer(b));
+        let taken = draw(&mut self.bids, self.free);
+        self.loose = sell(&self.bids, &taken, rates, |place| self.lies.get(place).copied().unwrap_or(0));
+        for (bid, units) in self.bids.iter_mut().zip(taken) {
+            bid.used = units;
+            bid.left += units;
         }
-        let lies = |place: &str, part: usize| self.lies.get(place).map(|units| units[part]).unwrap_or(0);
-        self.loose = sell(&self.bids, &taken, rates, |place| lies(place, 0));
-        self.sold = sell(&self.bids, &sold, rates, |place| lies(place, 1));
+        for pool in self.pools.iter_mut() {
+            let taken = draw(&mut self.bids, pool.units);
+            pool.sold = sell(&self.bids, &taken, rates, |place| pool.lies.get(place).copied().unwrap_or(0));
+        }
     }
 
-    fn covered(&self) -> Option<i128> { if self.sold.units > 0 && self.sale_cost >= 0 { Some(share(self.sale_cost, self.sold.units, self.sale)) } else { None } }
+    fn shortfall(&self) -> Option<i128> { self.pools.iter().filter_map(|pool| pool.loss()).reduce(|a, b| a + b) }
 
-    pub fn shortfall(&self) -> Option<i128> { self.covered().map(|cost| (cost - self.sold.brings).max(0)) }
+    pub fn most(&self) -> bool { self.loose.most || self.pools.iter().any(|pool| pool.sold.most) }
 
-    pub fn most(&self) -> bool { self.loose.most || self.sold.most }
+    pub fn untested(&self) -> i128 { self.pools.iter().map(|pool| pool.untested()).sum::<i128>() + self.depots.iter().map(|depot| depot.untested()).sum::<i128>() }
 
-    fn kept(&self) -> i128 { self.units - self.sale }
+    pub fn untested_cost(&self) -> i128 { self.pools.iter().map(|pool| pool.untested_cost()).sum::<i128>() + self.depots.iter().map(|depot| depot.untested_cost()).sum::<i128>() }
 
-    pub fn untested(&self) -> i128 { (self.sale - self.sold.units).max(0) + self.depots.iter().map(|depot| depot.untested()).sum::<i128>() }
-
-    pub fn untested_cost(&self) -> i128 {
-        let sale = if self.sale > self.sold.units { self.sale_cost - self.covered().unwrap_or(0) } else { 0 };
-        sale + self.depots.iter().map(|depot| depot.untested_cost()).sum::<i128>()
+    fn show(&self, f: &Frame, end: u64) -> J {
+        let (sale, sale_cost) = (self.sale(), self.sale_cost());
+        let mut sold = NOTHING;
+        for pool in &self.pools { sold.add(&pool.sold); }
+        let mut row = vec![("item", s(self.item)), ("units", big(self.units)), ("free", big(self.free)), ("cost", big(self.cost)), ("reachable", big(self.loose.units)),
+            ("proceeds", big(self.loose.brings)), ("unmatched", big(self.free - self.loose.units)), ("forSale", big(sale)), ("forSaleCost", big(sale_cost))];
+        row.extend(sold.show());
+        row.extend([("pools", J::Arr(self.pools.iter().map(|pool| pool.show(f)).collect())), ("forUse", big(self.units - sale)), ("forUseCost", big(self.cost - sale_cost)),
+            ("supply", J::Arr(self.depots.iter().map(|depot| depot.show()).collect())), ("untested", big(self.untested())), ("untestedCost", big(self.untested_cost())),
+            ("impairment", number(self.shortfall())), ("atMost", J::Bool(self.most())),
+            ("bids", J::Arr(self.bids.iter().map(|b| b.show(end, true)).collect())), ("asks", J::Arr(self.asks.iter().map(|a| a.show(end, false)).collect()))]);
+        obj(row)
     }
 }
 
-pub fn rows(now: &View, worths: &[Worth]) -> Vec<J> {
-    let end = now.period.to;
-    let mut out = Vec::new();
-    for w in worths {
-        if w.bids.is_empty() && w.asks.is_empty() && w.untested() == 0 { continue; }
-        out.push(obj(vec![("item", s(w.item)), ("units", big(w.units)), ("free", big(w.free)), ("cost", big(w.cost)), ("reachable", big(w.loose.units)),
-            ("proceeds", big(w.loose.brings)), ("unmatched", big(w.free - w.loose.units)), ("forSale", big(w.sale)), ("forSaleCost", big(w.sale_cost)),
-            ("covered", big(w.sold.units)), ("charges", big(w.sold.charges)), ("travels", big(w.sold.travels)), ("brings", big(w.sold.brings)), ("forUse", big(w.kept())), ("forUseCost", big(w.cost - w.sale_cost)), ("supply", J::Arr(w.depots.iter().map(|depot| depot.show()).collect())),
-            ("untested", big(w.untested())), ("untestedCost", big(w.untested_cost())), ("impairment", match w.shortfall() { Some(short) => big(short), None => J::Null }), ("atMost", J::Bool(w.most())),
-            ("bids", J::Arr(w.bids.iter().map(|b| b.show(end, true)).collect())), ("asks", J::Arr(w.asks.iter().map(|a| a.show(end, false)).collect()))]));
-    }
-    out
+pub fn rows(f: &Frame, now: &View, worths: &[Worth]) -> Vec<J> {
+    worths.iter().filter(|w| !w.bids.is_empty() || !w.asks.is_empty() || w.untested() != 0).map(|w| w.show(f, now.period.to)).collect()
 }

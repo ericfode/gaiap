@@ -33,15 +33,17 @@ mod purchases;
 mod rates;
 mod statement;
 mod supply;
+mod things;
 mod ties;
 mod tree;
 mod trips;
 mod trial;
 mod values;
 mod view;
+use ledger::model::Journal;
 use wire::{J, R, file, parse};
 use crate::digest::sha256;
-use crate::frame::ALL;
+use crate::frame::{ALL, good};
 use crate::statement::Source;
 
 const USAGE: &str = "Use close JOURNAL.ndjson POLICY.json [--refs N|all] [--rows N|all] [--at MS] [--prior STATEMENT.json], close --compare A.json B.json, or close --check STATEMENT.json";
@@ -77,7 +79,13 @@ pub fn cli(args: &[String]) -> R<String> {
     }
     let (journal, policy) = (file(&args[0])?, file(&args[1])?);
     let source = Source { journal: sha256(journal.as_bytes()), policy: sha256(policy.as_bytes()), issued, prior };
-    page(statement::close(&ledger::read::journal(&journal)?, &ledger::policy::read(&policy)?, refs, rows, &source)?)
+    page(statement::close(&every_item_named(ledger::read::journal(&journal)?), &ledger::policy::read(&policy)?, refs, rows, &source)?)
+}
+
+fn every_item_named(mut journal: Journal) -> Journal {
+    let items: Vec<String> = journal.cells.iter().filter_map(|cell| good(journal.names.text(cell.unit))).map(|(item, _)| item.to_string()).collect();
+    for item in items { journal.names.intern(&item); }
+    journal
 }
 
 fn limit(text: &str) -> R<usize> {

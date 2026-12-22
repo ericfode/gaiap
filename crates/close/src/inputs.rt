@@ -43,7 +43,7 @@ struct Tracker<'a, 'b> {
 pub fn unpriced<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Vec<Gone<'a>> {
     let mut tracker = Tracker::new(f, now, None);
     for at in 0..f.order.len() {
-        if !now.during(at) { continue; }
+        if !now.visible(at) { continue; }
         for (cell, units) in goods.unsupported(f, f.entry(at)) {
             if !tracker.own[cell] { tracker.gone.push(Gone { at, cell, units, inputs: only(goods.piles[goods.of[cell]].name, units) }); }
         }
@@ -185,7 +185,7 @@ impl<'a, 'b> Tracker<'a, 'b> {
     }
 
     fn leave(&mut self, at: usize, cell: usize, units: i128, inputs: Bag<'a>) {
-        if self.now.during(at) && (self.gifts.is_none() || !inputs.is_empty()) { self.gone.push(Gone { at, cell, units, inputs }); }
+        if self.gifts.is_none() || !inputs.is_empty() { self.gone.push(Gone { at, cell, units, inputs }); }
     }
 
     fn unbuys(&self, e: &Entry, cell: usize) -> bool { self.gifts.is_some() && self.f.class(cell).element == Element::In && !e.corrects.is_none() }

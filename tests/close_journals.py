@@ -496,7 +496,9 @@ class Story(Maker):
         sold = r.choice(live)
         row, key, units, paid, cost, blank, at = sold
         back = r.randrange(0, units + 1)
-        parts = [back, *(share(v, back, units) for v in (paid, cost, blank))] if back else [0, r.randrange(1, paid + 1), 0, 0]
+        parts = [back, *(share(v, back, units) for v in (paid, cost, blank))] if back else [0, r.randrange(0, paid) + 1 if paid else 0, 0, 0]
+        if not any(parts):
+            return self.sells()
         self.cash -= parts[1]
         self.give(key, parts[0], parts[2], parts[3])
         if r.random() < 0.4:
@@ -635,9 +637,34 @@ class Story(Maker):
             if principal + interest:
                 self.put("receive", [move(principal, "cr", body, purse), move(interest, "cr", rent, purse)], at=at)
 
-    def looks(self, key="any"):
+    def writes_down(self):
+        r, live = self.r, [job for job in self.jobs if job["cost"] and job["stands"] == "held:job"]
+        if live and r.random() < 0.4:
+            job = r.choice(live)
+            lost = r.randrange(1, job["cost"] + 1)
+            job["cost"] -= lost
+            return self.put("write-down", [move(lost, "cr", end("asset:wip", place=job["place"]), end("expense:impairment", place=job["place"]), "estimated")], at={"lot": job["lot"], "purpose": job["purpose"]})
+        dear = [key for key in self.filled() if self.stock[key][1]]
+        if not dear:
+            return self.buys()
+        item, place = key = r.choice(dear)
+        contra, loss = end("asset:writedown", place=place, item=item), end("expense:impairment", place=place, item=item)
+        lost = r.randrange(1, self.stock[key][1] + 1)
+        self.put("write-down", [move(lost, "cr", *((contra, loss) if r.random() < 0.8 else (loss, contra)), "estimated")])
+
+    def sets_aside(self):
+        r, keys = self.r, self.filled()
+        if not keys:
+            return self.buys()
+        key = r.choice(keys)
+        units = r.randrange(1, self.stock[key][0] + 1)
+        (cost, blank), (shelf, stock), lot = self.take(key, units), self.shelf(key), f"order-{len(self.rows)}"
+        self.put("set-aside", [*self.goods(key[0], units, blank, shelf, {**shelf, "account": r.choice(("held:reserved", "held:free")), "lot": lot}), move(cost, "cr", stock, {**stock, "lot": lot})],
+                 at={"purpose": r.choice(PURPOSES)})
+
+    def looks(self, key="any", error=0):
         key = self.r.choice([None, *self.stock]) if key == "any" else key
-        size = self.stock[key][0] if key else self.cash
+        size = max((self.stock[key][0] if key else self.cash) + error, 0)
         place, unit = (key[1], f"item:{key[0]}") if key else ("treasury", "cr")
         before = self.level.get(key, 0)
         self.level[key] = size
@@ -656,13 +683,16 @@ class Story(Maker):
             self.give(key, units, units * 4, blank)
         self.put("open", moves, late=(0,))
         steps = (self.buys, self.buys, self.buys, self.begins, self.begins, self.feeds, self.yields, self.works, self.works, self.sells, self.sells, self.returns, self.buys_back, self.spreads, self.passes_on, self.passes_on,
-                 self.serves, self.spends, self.promises, self.looks, self.lends, self.lends, self.lends, self.lends_again, self.lends_again, self.equips, self.equips, self.lists, self.clocks)
+                 self.serves, self.spends, self.promises, self.looks, self.writes_down, self.sets_aside, self.lends, self.lends, self.lends, self.lends_again, self.lends_again, self.equips, self.equips, self.lists, self.clocks)
         for moment in sorted(r.randrange(0, self.end + HALF) for _ in range(r.choice((5, 15, 30, 50)))):
             self.clock = moment
             r.choice(steps)()
         self.clock = self.end
         for _ in range(r.choice((0, 3, 9))):
             self.looks()
+        for moment in sorted(self.end + r.randrange(1, DAY) for _ in range(r.choice((0, 0, 2, 5)))):
+            self.clock = moment
+            self.looks(error=r.choice((0, 0, 0, 0, 1, -1, 5)))
         return "\n".join(json.dumps(row, separators=(",", ":")) for row in self.rows) + "\n"
 
     def policy(self):
@@ -688,7 +718,7 @@ class Story(Maker):
 class Tidy(Story):
     sloppy, bare, crowd = 0, 0, PARTIES[:4]
 
-    def looks(self, key="any"):
+    def looks(self, key="any", error=0):
         for key in (None, *self.stock):
             super().looks(key)
 

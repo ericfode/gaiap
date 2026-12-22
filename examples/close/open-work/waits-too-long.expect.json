@@ -1,7 +1,7 @@
 {
  "journal": "waits-too-long.journal.ndjson",
  "values": {
-  "jobs/job-1/impairment": "1500",
+  "jobs/job-1/impairment": "0",
   "jobs/job-1/pastAmount": "7000",
   "doubts/sits-still|foundry|-|plates|-|job-1/amount": "7000",
   "doubts/impairment-indicated|foundry|plate|plates|-|job-1/amount": null,

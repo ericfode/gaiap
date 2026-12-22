@@ -20,7 +20,7 @@ pub struct Rate {
 pub type Rates<'a> = BTreeMap<&'a str, Rate>;
 
 pub fn gather<'a>(f: &Frame<'a>, now: &View) -> Rates<'a> {
-    let mut wanted: BTreeMap<&str, bool> = f.p.quotes.iter().filter(|quote| quote.side == "bid" && quote.at <= now.period.to).map(|quote| (quote.place.as_str(), true)).collect();
+    let mut wanted: BTreeMap<&str, bool> = f.p.quotes.iter().filter(|quote| quote.side == "bid" && quote.at <= now.period.known).map(|quote| (quote.place.as_str(), true)).collect();
     let mut read: BTreeMap<usize, bool> = BTreeMap::new();
     let mut out = BTreeMap::new();
     for at in (0..f.order.len()).rev() {

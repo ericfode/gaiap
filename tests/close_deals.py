@@ -107,9 +107,15 @@ class Deals:
         return of(cell).code in codes and self.dealing(cell) in ("related", "unknown")
 
     @functools.lru_cache(None)
+    def ever_sold(self):
+        out = collections.defaultdict(lambda: None)
+        self.sales(out, self.now.all)
+        return dict(out)
+
+    @functools.lru_cache(None)
     def trades(self):
         out = collections.defaultdict(lambda: None)
-        self.sales(out)
+        self.sales(out, self.now.during)
         self.services(out)
         for b in self.purchases(self.now):
             if b.here:
@@ -131,15 +137,15 @@ class Deals:
     def handed(self, c, other):
         return (of(other).code, of(c).code) == ("held:service", "out:sold") and real(c) and self.kind_of(c.party) in ("related", "unknown")
 
-    def sales(self, out):
+    def sales(self, out, entries):
         now, bids, done = self.now, Offers(self, "bid", self.now.known), set()
         plant = head_of("plant", "asset")
-        for e in now.during:
+        for e in entries:
             start = self.book.starts[e.id]
             if start in done or not any(self.odd(c, SALES) or self.handed(c, other) for _, _, c, _, other in self.sides([e])):
                 continue
             done.add(start)
-            parts = list(self.sides(x for x in self.deals(now)[start] if x.effective > now.start))
+            parts = list(self.sides(x for x in self.deals(now)[start] if x in entries))
             pieces, ships = {}, {}
             for x, _, c, d, other in parts:
                 if self.odd(c, SALES):
@@ -226,7 +232,7 @@ class Deals:
         for e, cell, units, bag in Favoring(self, look, gifts).run() if any(any(bag.values()) for bag in gifts.values()) else []:
             if any(bag.values()):
                 way = WAYS.get(of(cell).code, "used")
-                key = (list(WAYS.values()).index(way), good(cell.unit)[0], cell.place or e.at["place"], cell.purpose or e.at["purpose"], self.friendly(e, look))
+                key = (list(WAYS.values()).index(way), good(cell.unit)[0], cell.place or e.at["place"], cell.purpose or e.at["purpose"], self.friendly(e, look), e.effective <= look.start)
                 bags, trail = rows.setdefault(key, (collections.Counter(), []))
                 bags.update(bag)
                 trail.append((e, units))
@@ -234,27 +240,27 @@ class Deals:
                 if any(bag.values())}
 
     def favor(self, look):
-        mine = [row for key, row in self.favored(look).items() if not key[4]]
+        mine = [row for key, row in self.favored(look).items() if not key[4] and not key[5]]
         return sum(amount for amount, _, _ in mine), any(units > 0 for _, blind, _ in mine for units in blind.values())
 
     def favors(self):
         return [{"way": tuple(WAYS.values())[way], "item": item, "place": word(place), "purpose": word(purpose), "toFriend": aside, "amount": str(amount),
                  "unpriced": [{"item": name, "units": str(units)} for name, units in blind.items()], **followed(trail)}
-                for (way, item, place, purpose, aside), (amount, blind, trail) in self.favored(self.now).items()]
+                for (way, item, place, purpose, aside, early), (amount, blind, trail) in self.favored(self.now).items() if not early]
 
-    def above(self, axis, name, kind):
+    def above(self, axis, name, kind, ever=False):
         at = {"party": 2, "place": 4, "purpose": 5}[axis]
-        return sum(deal.above() for key, deal in self.trades().items() if name in self.up(axis, key[at]) and (kind is None or self.kind_of(key[2]) == kind))
+        return sum(deal.above() for key, deal in (self.ever_sold() if ever else self.trades()).items() if name in self.up(axis, key[at]) and (kind is None or self.kind_of(key[2]) == kind))
 
     def prices(self, party):
         mine = [deal.prices() for key, deal in self.trades().items() if (key[2] or None) == party]
         return tuple(sum(pair[i] for pair in mine) for i in (0, 1))
 
-    def leaning(self, axis, name):
-        rows = [row for key, row in self.favored(self.now).items() if name in self.up(axis, key[{"place": 2, "purpose": 3}[axis]])]
+    def leaning(self, axis, name, ever=False):
+        rows = [row for key, row in self.favored(self.now).items() if name in self.up(axis, key[{"place": 2, "purpose": 3}[axis]]) and (ever or not key[5])]
         if any(units > 0 for _, blind, _ in rows for units in blind.values()):
             return None
-        return self.above(axis, name, "related") + sum(amount for amount, _, _ in rows)
+        return self.above(axis, name, "related", ever) + sum(amount for amount, _, _ in rows)
 
     def friends(self):
         rows = {}
@@ -326,13 +332,13 @@ class Deals:
             sale["left"] -= step
             done += step
             here, inside = sale["sale"].effective > now.start, back.effective <= now.end
-            if not (named and inside) and (here or inside and back.effective > now.start):
-                yield {"item": item, "party": party, "place": sale["place"], "purpose": sale["purpose"], "here": here, "done": inside, "units": step, "sold": p, "cost": c, "paid": q,
+            if not (named and inside):
+                yield {"early": not here and not (inside and back.effective > now.start), "item": item, "party": party, "place": sale["place"], "purpose": sale["purpose"], "here": here, "done": inside, "units": step, "sold": p, "cost": c, "paid": q,
                        "worth": c - q if inside else c - p, "change": here * (c - p) + inside * (p - q), "ends": (sale["sale"], back)}
 
     @functools.lru_cache(None)
     def inputs(self):
-        gone = [(e, cell, units, collections.Counter({good(cell.unit)[0]: units})) for e in self.now.during for cell, units in self.unsupported(e) if real(cell)]
+        gone = [(e, cell, units, collections.Counter({good(cell.unit)[0]: units})) for e in self.now.all for cell, units in self.unsupported(e) if real(cell)]
         return [row for row in gone + Tracing(self, self.now).run() if not (of(row[1]).code == "out:given" and self.kind_of(row[1].party) in TIED)]
 
 
@@ -392,8 +398,7 @@ class Tracing:
         return cell.lot if waits else None
 
     def leave(self, e, cell, units, bag):
-        if e.effective > self.now.start:
-            self.gone.append((e, cell, units, bag))
+        self.gone.append((e, cell, units, bag))
 
     def step(self, e, index, m):
         name, kept = good(m.a.unit)[0], lambda c: of(c).element in ("held", "out")

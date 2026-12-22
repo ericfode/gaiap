@@ -233,7 +233,7 @@ pub fn rows(scene: &Scene, papers: &Papers) -> R<Vec<J>> {
     notes.extend(reissue(scene, papers.past));
     notes.extend(unsaid(f, papers.past));
     notes.extend(clocks(scene));
-    notes.extend(outside(scene));
+    notes.extend(outside(scene, papers.counts));
     notes.extend(limits(scene));
     notes.extend(switched(f, papers.last)?);
     notes.extend(gaps(scene, papers));
@@ -329,7 +329,7 @@ fn counted(scene: &Scene, counts: &Counts) -> Vec<Note> {
         for spot in &counts.spots {
             if !spot.told() || spot.state() != state { continue; }
             let cost = if spot.money() { spot.closing } else {
-                match scene.goods.find(good(&spot.unit).map(|g| g.0).unwrap_or(""), f.text(spot.place)) { Some(at) => scene.goods.cost(at, spot.closing), None => 0 }
+                match scene.goods.find(good(&spot.unit).map(|g| g.0).unwrap_or(""), f.text(spot.place)) { Some(at) => scene.goods.cost(at, spot.lot, spot.closing), None => 0 }
             };
             note.amount = Some(note.amount.unwrap_or(0) + cost.abs());
             match (&spot.last, spot.late) {
@@ -584,7 +584,7 @@ impl<'a> Tie<'a> {
 
 fn returned(f: &Frame, trips: &[Trip]) -> Vec<Note> {
     let mut sums: BTreeMap<(usize, &str, u32), (Note, [i128; 4])> = BTreeMap::new();
-    for trip in trips {
+    for trip in trips.iter().filter(|trip| !trip.early) {
         let (rank, side) = match (trip.here, trip.done) { (true, true) => (0, "sold-and-bought-back"), (false, _) => (1, "sold-before"), _ => (2, "undone-after-the-end") };
         let (note, parts) = sums.entry((rank, trip.item, f.rank(trip.party))).or_insert_with(|| (Note::new("round-trip")
             .side(side).about(f.text(trip.party)).unit(&format!("item:{}", trip.item)).amount(0).needs("the two trades as one, without a sale"), [0; 4]));
@@ -821,7 +821,7 @@ fn clocks(scene: &Scene) -> Vec<Note> {
     out
 }
 
-const AFTER: [&str; 5] = ["asset-lost", "loan-repaid", "came-back", "went-back", "other"];
+const AFTER: [&str; 6] = ["asset-lost", "loan-repaid", "came-back", "went-back", "counted-otherwise", "other"];
 
 fn dealt(f: &Frame, now: &View, code: &str) -> BTreeMap<(Sym, Sym), bool> {
     (0..f.j.cells.len()).filter(|cell| f.class(*cell).code == code && now.turnover(*cell) != 0 && !f.cell(*cell).at.party.is_none()).map(|cell| ((f.cell(cell).unit, f.cell(cell).at.party), true)).collect()
@@ -837,13 +837,13 @@ fn aftermath(f: &Frame, sold: &BTreeMap<(Sym, Sym), bool>, bought: &BTreeMap<(Sy
             else if a.line == "loans" && f.cash(to) || f.cash(from) && b.line == "borrowings" { 1 }
             else if b.element == Element::Held && (matches!(a.code, "out:sold" | "out:given") || a.code == AWAY && b.code != AWAY || a.code == "in:bought" && known(from, sold)) { 2 }
             else if a.element == Element::Held && (matches!(b.code, "in:bought" | "in:given") || b.code == "out:sold" && known(to, bought)) || a.code == "held:custody" && b.code == "custody:owner" { 3 }
-            else { 4 };
+            else { AFTER.len() - 1 };
         found = found.min(side);
     }
     found
 }
 
-fn outside(scene: &Scene) -> Vec<Note> {
+fn outside(scene: &Scene, counts: &Counts) -> Vec<Note> {
     let (f, now) = (scene.f, scene.now);
     let (mut twice, mut late, mut unseen) = (Batch::new(), Batch::new(), Batch::new());
     let mut after: Vec<Batch> = AFTER.iter().map(|_| Batch::new()).collect();
@@ -853,7 +853,7 @@ fn outside(scene: &Scene) -> Vec<Note> {
         let told = f.entry(at).admitted.unwrap_or(0);
         if now.during(at) && told > now.period.to { late.add(f, at); }
         if now.stages[at] != Stage::Hidden { continue; }
-        if told > now.period.known { unseen.add(f, at); } else { after[aftermath(f, &sold, &bought, at)].add(f, at); }
+        if told > now.period.known { unseen.add(f, at); } else { after[aftermath(f, &sold, &bought, at).min(if counts.strays.contains_key(&at) { 4 } else { 5 })].add(f, at); }
     }
     let same = Note::new("repeated-lines").count(f.j.repeats as i128).needs("nothing, each was read once");
     let mut found = vec![twice.note(f, "suspected-repeat", "proof that these are two events and not one"), late.note(f, "admitted-late", "nothing, they are counted")];

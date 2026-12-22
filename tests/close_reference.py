@@ -1,6 +1,7 @@
 """A second close in plain Python, written from docs/statement.md, to compare with gaiap close"""
 
 import collections
+import fractions
 import functools
 import hashlib
 import itertools
@@ -178,9 +179,11 @@ class Look:
     def __init__(self, book, period):
         self.book = book
         self.start, self.end, self.known = (int(period[k]) for k in ("fromMs", "toMs", "knownByMs"))
+        self.stretch = max(self.end - self.start, 7 * DAY)
         after = lambda time, limit: time is not None and time > limit
         hidden = lambda e: after(e.admitted, self.known) or after(e.effective, self.end)
         self.hidden = [e for e in book.entries if hidden(e)]
+        self.later = [e for e in self.hidden if after(e.effective, self.end) and e.admitted is not None and e.admitted <= self.known]
         clocked = lambda e: e.effective is not None and e.admitted is not None
         self.loose = [e for e in book.entries if not hidden(e) and not clocked(e)]
         self.all = [e for e in book.entries if not hidden(e) and clocked(e)]
@@ -218,8 +221,8 @@ class Look:
 
     @functools.lru_cache(None)
     def before_this(self, at):
-        span = self.end - self.start
-        if not span or not self.all or self.start - self.all[0].effective < 3 * span:
+        span = self.stretch
+        if not self.all or self.start - self.all[0].effective < 3 * span:
             return None
         sums = [0, 0, 0]
         for e in self.all:
@@ -574,26 +577,42 @@ class Close:
         return dict(sorted(kept.items()))
 
     @functools.lru_cache(None)
+    def looked(self, key):
+        now, (cells, marks) = self.now, self.spots()[key]
+        line = sorted(now.all + now.later, key=Entry.key)
+        tells = lambda e: e.touches(lambda c: c in marks and of(c).code == "memo:counted")
+        level = lambda upto, wanted: sum(d for e in line if e.effective <= upto for m in e.moves for c, d in ends(m) if c in wanted)
+        strange = lambda c: of(c).code in ("in:found", "out:missing", "equity:unidentified")
+        said = [c for c in marks if of(c).code == "memo:counted" and c.unit != "count"]
+        out = []
+        for time in sorted({e.effective for e in line if tells(e)}):
+            settled = lambda start: sum(d for e in line if start < e.effective <= time for m in e.moves for (c, d), other in zip(ends(m), (m.b, m.a))
+                                        if c in cells and (tells(e) or strange(other)))
+            books, alone = level(time, cells), settled(time - 1)
+            out.append((Count([e for e in line if e.effective == time and tells(e)][-1], time, level(time, said), books - (settled(now.end) if time > now.end else alone), books), books - alone))
+        return out
+
+    @functools.lru_cache(None)
     def count_of(self, key):
         now, (cells, marks) = self.now, self.spots()[key]
         tells = lambda e: e.touches(lambda c: c in marks and of(c).code == "memo:counted")
         fails = lambda e: any(m.b in marks and of(m.b).code == "memo:unknown" for m in e.moves)
-        level = lambda entries, wanted: sum(d for e in entries for m in e.moves for c, d in ends(m) if c in wanted)
-        last = failed = None
-        for time, moment in itertools.groupby(now.all, key=lambda e: e.effective):
-            moment = list(moment)
-            failed = next((e for e in reversed(moment) if fails(e)), failed)
-            told = [e for e in moment if tells(e)]
-            if told:
-                upto = [e for e in now.all if e.effective <= time]
-                strange = lambda c: of(c).code in ("in:found", "out:missing", "equity:unidentified")
-                booked = sum(d for e in moment for m in e.moves for (c, d), other in zip(ends(m), (m.b, m.a)) if c in cells and (e in told or strange(other)))
-                after = level(upto, cells)
-                last = Count(told[-1], time, level(upto, [c for c in marks if of(c).code == "memo:counted" and c.unit != "count"]), after - booked, after)
+        counts = [count for count, _ in self.looked(key)]
+        before = next((c for c in reversed(counts) if c.time <= now.end), None)
+        after = next((c for c in counts if c.time > now.end), None)
+        last = min((c for c in (before, after) if c), key=lambda c: abs(c.time - now.end), default=None)
         late = next((e for e in reversed(now.hidden) if e.effective is not None and e.effective <= now.end and tells(e)), None)
-        since = [e for e in now.all if last is None or e.effective > last.time]
-        gained = sum(max(d, 0) for e in since for m in e.moves for c, d in ends(m) if c in cells)
-        return last, late, failed, sum(now.last[c] for c in cells), gained
+        failed = next((e for e in reversed(now.all) if fails(e)), None)
+        turned = lambda entries: [d for e in entries for m in e.moves for c, d in ends(m) if c in cells]
+        if last and last.time > now.end:
+            more = -sum(min(d, 0) for d in turned(e for e in now.later if e.effective <= last.time))
+        else:
+            more = sum(max(d, 0) for d in turned(e for e in now.all if last is None or e.effective > last.time))
+        return last, late, failed, sum(now.last[c] for c in cells), more
+
+    @functools.lru_cache(None)
+    def strays(self):
+        return {count.entry.id for key in self.spots() for count, books in self.looked(key) if count.time > self.now.end and count.seen != books}
 
     def state(self, key):
         last, late, failed, closing, gained = self.count_of(key)
@@ -601,7 +620,7 @@ class Close:
             return "late" if late else "missing"
         if last.seen != last.after:
             return "open"
-        if self.now.end - last.time > self.fresh:
+        if abs(self.now.end - last.time) > self.fresh:
             return "late" if late else "stale"
         return "agrees" if last.seen == last.before else "differs"
 
@@ -621,7 +640,7 @@ class Close:
             last, late, failed, closing, _ = self.count_of(key)
             told = last.entry if last else late or failed
             out.append({"unit": unit, "place": word(place), "lot": word(lot), "kept": "set-aside" if tied else "free", "books": str(closing), **self.brief(key),
-                        "ageMs": str(self.now.end - last.time) if last else None, "unbooked": str(last.seen - last.after) if last else None,
+                        "ageMs": str(abs(self.now.end - last.time)) if last else None, "unbooked": str(last.seen - last.after) if last else None,
                         "since": str(closing - last.after) if last else None, "state": self.state(key), "entries": [told.id] if told else []})
         return out
 
@@ -664,10 +683,9 @@ class Close:
     def stocked_at(self, look, cells):
         return sum(look.last[c] for c in cells if real(c) and of(c).code not in ("held:service", "held:job"))
 
-    def cost_of(self, name, place, units):
-        pools = [cells for (item, at), cells in self.piles().items() if item == name and (self.wide or at == place)]
-        cost = sum(self.now.last[c] for cells in pools for c in cells if of(c).line == "stock")
-        return share(cost, units, sum(self.stocked(cells) for cells in pools))
+    def cost_of(self, name, place, lot, units):
+        mine = [c for (item, at), cells in self.piles().items() if item == name and (self.wide or at == place) for c in cells if self.wide or c.lot == lot]
+        return share(sum(self.now.last[c] for c in mine if of(c).line == "stock"), units, self.stocked(mine))
 
     def figures(self, look, item, cells):
         held = [c for c in cells if of(c).element == "held"]
@@ -733,13 +751,13 @@ class Close:
         return out
 
     def quotes(self, side):
-        known = [q for q in self.p.get("quotes", []) if q["side"] == side and int(q["atMs"]) <= self.now.end]
-        newest = lambda q: max(int(x["atMs"]) for x in known if (x["item"], x["place"]) == (q["item"], q["place"]))
+        known = [q for q in self.p.get("quotes", []) if q["side"] == side and int(q["atMs"]) <= self.now.known]
+        nearest = lambda q: min((int(x["atMs"]) for x in known if (x["item"], x["place"]) == (q["item"], q["place"])), key=lambda at: (abs(at - self.now.end), at))
         way = -1 if side == "bid" else 1
-        return sorted((q for q in known if int(q["atMs"]) == newest(q)), key=lambda q: (way * int(q["price"]), q["place"], -1 if q.get("depth") is None else int(q["depth"])))
+        return sorted((q for q in known if int(q["atMs"]) == nearest(q)), key=lambda q: (way * int(q["price"]), q["place"], -1 if q.get("depth") is None else int(q["depth"])))
 
     def depth(self, q):
-        return 0 if self.now.end - int(q["atMs"]) > self.fresh else int(q.get("depth") or 0)
+        return 0 if abs(self.now.end - int(q["atMs"])) > self.fresh else int(q.get("depth") or 0)
 
     @functools.lru_cache(None)
     def depots(self):
@@ -753,20 +771,25 @@ class Close:
                 d = out.setdefault(scope(item, place), collections.Counter())
                 d["units"] += self.stocked(cells)
                 d["cost"] += sum(self.now.last[c] for c in cells if of(c).line == "stock")
-        sent = collections.Counter()
+        sent, eaten = collections.Counter(), collections.Counter()
         for e in self.now.all:
-            if e.effective <= self.now.start - 2 * (self.now.end - self.now.start):
+            if e.effective <= self.now.end - 3 * self.now.stretch:
                 continue
             for m in e.moves:
                 for a, b, units in ((m.a, m.b, m.amount), (m.b, m.a, -m.amount)):
+                    into = of(b).code in ("out:used", "out:spent", "held:service", "held:job")
+                    if shelved(a) and into:
+                        eaten[good(a.unit)[0]] += units
                     if not shelved(a) or not home(a):
                         continue
-                    if of(b).code in ("out:used", "out:spent", "held:service", "held:job"):
+                    if into:
                         out[home(a)]["used"] += units
                     elif shelved(b) and home(b) != home(a):
                         sent[(home(a), b.place)] += units
         for (key, _), units in sent.items():
             out[key]["used"] += max(units, 0)
+        for (item, _), d in out.items():
+            d["used"] = min(d["used"], eaten[item])
         return out
 
     def supplies(self, item, cost):
@@ -788,34 +811,59 @@ class Close:
             if not item:
                 continue
             w = items.setdefault(item, fresh())
-            units, cost = self.stocked(cells), sum(self.now.last[c] for c in cells if of(c).line == "stock")
-            w["units"] += units
-            w["cost"] += cost
+            w["units"] += self.stocked(cells)
+            w["cost"] += sum(self.now.last[c] for c in cells if of(c).line == "stock")
             w["free"] += sum(self.now.last[c] for c in cells if of(c).code == "held:free" and real(c))
-            if self.usage(item, place) != "supply":
-                w["sale"] += units
-                w["sale_cost"] += cost
         for side in ("bid", "ask"):
             for q in self.quotes(side):
                 items.setdefault(q["item"], fresh())[side + "s"].append(q)
         for item, w in items.items():
-            if self.wide:
-                w["sale_cost"] = w["cost"] if w["sale"] == w["units"] else share(w["cost"], w["sale"], w["units"])
-            free, sale = max(w["free"], 0), max(w["sale"], 0)
             w["bids"] = sorted(w["bids"], key=lambda q: (-self.left_of(q), q["place"], -int(q["price"])))
-            here = {place: cells for (name, place), cells in self.piles().items() if name == item}
-            loose = {place: sum(self.now.last[c] for c in cells if of(c).code == "held:free" and real(c)) for place, cells in here.items()}
-            stands = {place: self.stocked(cells) for place, cells in here.items() if self.usage(item, place) != "supply"}
-            w["left"] = [[q, self.depth(q)] for q in w["bids"]]
-            w["used"] = [n for _, n in self.fill([[q, self.depth(q)] for q in w["bids"]], free)]
-            w["loose"], w["sold"] = self.brings(zip(w["bids"], w["used"]), loose), self.brings(self.fill(w["left"], sale), stands)
-            w["covered"] = w["sold"]["units"]
+            loose = {place: sum(self.now.last[c] for c in cells if of(c).code == "held:free" and real(c)) for (name, place), cells in self.piles().items() if name == item}
+            w["used"] = [n for _, n in self.fill([[q, self.depth(q)] for q in w["bids"]], max(w["free"], 0))]
+            w["loose"] = self.brings(zip(w["bids"], w["used"]), loose)
+            w["pools"], w["left"] = self.pools(item, w["units"], w["cost"]), [[q, self.depth(q)] for q in w["bids"]]
+            for p in w["pools"]:
+                self.test(p, w["left"])
+            w["sale"], w["sale_cost"] = (sum(p[k] for p in w["pools"]) for k in ("units", "cost"))
+            w["sold"] = {k: sum(p["sold"][k] for p in w["pools"]) for k in ("units", "charges", "travels", "brings")}
             w["supply"] = self.supplies(item, w["cost"] - w["sale_cost"])
-            bare = max(w["sale"] - w["covered"], 0)
-            w["untested"] = bare + sum(int(d["untested"]) for d in w["supply"])
-            w["blind"] = (w["sale_cost"] - share(w["sale_cost"], w["covered"], w["sale"]) if bare else 0) + sum(int(d["untestedCost"]) for d in w["supply"])
-            w["impairment"] = max(0, share(w["sale_cost"], w["covered"], w["sale"]) - w["sold"]["brings"]) if w["covered"] > 0 and w["sale_cost"] >= 0 else None
+            w["most"] = w["loose"]["most"] or any(p["sold"]["most"] for p in w["pools"])
+            w["untested"] = sum(p["bare"] for p in w["pools"]) + sum(int(d["untested"]) for d in w["supply"])
+            w["blind"] = sum(p["blind"] for p in w["pools"]) + sum(int(d["untestedCost"]) for d in w["supply"])
+            known = [p["loss"] for p in w["pools"] if p["loss"] is not None]
+            w["impairment"] = sum(known) if known else None
         return dict(sorted(items.items()))
+
+    def pools(self, item, units, cost):
+        late = collections.Counter({o.cell: o.late for o in self.opens() if o.kind == "tied-up"})
+        shelves = [(place, [c for c in cells if of(c).line == "stock" or of(c).element == "held"]) for (name, place), cells in self.piles().items() if name == item]
+        lost, waits = (lambda cells: -sum(self.now.last[c] for c in cells if of(c).contra)), (lambda cells: sum(late[c] for c in cells if of(c).line == "stock"))
+        paid = lambda cells: sum(self.now.last[c] for c in cells if of(c).line == "stock")
+        sale = [(place, cells) for place, cells in shelves if self.usage(item, place) != "supply" and any(self.now.last[c] for c in cells)]
+        if self.wide:
+            sale = [(place, cells) for place, cells in sale if self.stocked(cells) or paid(cells)]
+            whole, lies = [c for _, cells in shelves for c in cells], {place: self.stocked(cells) for place, cells in sale}
+            mine = sum(lies.values())
+            part = lambda amount: amount if mine == units else share(amount, mine, units)
+            found = [{"place": "", "lot": "", "units": mine, "cost": part(cost), "written": part(lost(whole)), "late": min(part(waits(whole)), part(cost)), "lies": lies}] if sale else []
+        else:
+            found = []
+            for place, cells in sale:
+                for lot in sorted({c.lot for c in cells}):
+                    own = [c for c in cells if c.lot == lot]
+                    found.append({"place": place, "lot": lot, "units": self.stocked(own), "cost": paid(own), "written": lost(own),
+                                  "late": waits(own), "lies": {place: self.stocked(own)}})
+        dear = lambda p: (p["units"] <= 0, -fractions.Fraction(p["cost"] + p["written"], p["units"]) if p["units"] > 0 else 0, p["place"], p["lot"])
+        return sorted((p for p in found if p["units"] or p["cost"]), key=dear)
+
+    def test(self, p, bids):
+        p["sold"] = self.brings(self.fill(bids, max(p["units"], 0)), p["lies"])
+        covered, before = p["sold"]["units"], p["cost"] + p["written"]
+        met = share(before, covered, p["units"])
+        p["bare"] = max(p["units"] - covered, 0)
+        p["blind"] = min(p["cost"], before - met) if p["bare"] else 0
+        p["loss"] = max(0, met - p["sold"]["brings"] - p["written"] - p["late"]) if covered > 0 and p["cost"] >= 0 else None
 
     def fill(self, levels, wanted):
         out = []
@@ -891,28 +939,43 @@ class Close:
                 products.append({"item": item, "place": place, "units": units, **{f"sold-{k}": v for k, v in self.brings(self.fill(book, units), {place: units}).items()}})
             sure = bool(products) and all(p["sold-units"] > 0 for p in products)
             worth = sum((2 * p["sold-brings"] * p["units"] + p["sold-units"]) // (2 * p["sold-units"]) for p in products) if sure else None
-            short = max(0, min(cost, cost + aside + owed - worth)) if sure else None
-            loss = None if short is None else short if worth == 0 else share(short, sum(p["sold-brings"] for p in products), worth)
+            written = self.written_off(lot)
+            short = max(0, min(cost + written, cost + written + aside + owed - worth)) if sure else None
             late = sum(o.late for o in self.opens() if o.kind == "tied-up" and roles[o.cell] == "cost" and o.cell.lot == lot)
+            loss = None if short is None else max(0, (share(short, sum(p["sold-brings"] for p in products), worth) if worth else short) - written - late)
             trail = [(e, abs(d)) for e in now.all for m in e.moves for c, d in ends(m) if roles[c] and c.lot == lot]
-            out.append({"lot": lot, "place": stands.pop() if len(stands) == 1 else "", "purpose": purposes.get(lot, ""), "cost": cost, "late": late, "aside": aside, "owed": owed, "products": products,
+            out.append({"lot": lot, "place": stands.pop() if len(stands) == 1 else "", "purpose": purposes.get(lot, ""), "cost": cost, "written": written, "late": late, "aside": aside, "owed": owed, "products": products,
                         "worth": worth, "loss": loss, "most": any(p["sold-most"] for p in products), "trail": trail})
         return out
+
+    def written_off(self, lot):
+        holds = lost = 0
+        inside = lambda c: of(c).code == "asset:wip" and c.lot == lot
+        for m in (m for e in self.now.all for m in e.moves if inside(m.a) != inside(m.b)):
+            into, other = (m.amount, m.a) if inside(m.b) else (-m.amount, m.b)
+            if of(other).code == "expense:impairment":
+                lost = max(0, lost - into)
+            elif into < 0:
+                lost -= lost if -into >= holds else share(lost, -into, holds)
+            holds += into
+        return lost
 
     def jobs(self):
         ware = lambda p: {"item": p["item"], "place": word(p["place"]), "units": str(p["units"]), "use": self.usage(p["item"], p["place"]), "covered": str(p["sold-units"]),
                           **{k: str(p[f"sold-{k}"]) for k in ("charges", "travels", "brings")}}
-        return [{"lot": word(j["lot"]), "place": word(j["place"]), "purpose": word(j["purpose"]), "cost": str(j["cost"]), "pastAmount": str(j["late"]), "aside": str(j["aside"]), "toPay": str(j["owed"]),
+        return [{"lot": word(j["lot"]), "place": word(j["place"]), "purpose": word(j["purpose"]), "cost": str(j["cost"]), "written": str(j["written"]), "pastAmount": str(j["late"]), "aside": str(j["aside"]), "toPay": str(j["owed"]),
                  "products": [ware(p) for p in j["products"]], "worth": big(j["worth"]), "impairment": big(j["loss"]), "atMost": j["most"], **followed(j["trail"])} for j in self.works()]
 
     def values(self):
         def offer(q, *used):
-            age = self.now.end - int(q["atMs"])
+            age = abs(self.now.end - int(q["atMs"]))
             more = {"net": str(self.left_of(q)), "used": str(used[0])} if used else {}
             return {"place": q["place"], "price": q["price"], "depth": q.get("depth"), **more, "atMs": q["atMs"], "ageMs": str(age), "stale": age > self.fresh}
+        sold = lambda s: {"covered": str(s["units"]), **{k: str(s[k]) for k in ("charges", "travels", "brings")}}
+        pool = lambda p: {"place": word(p["place"]), "lot": word(p["lot"]), "units": str(p["units"]), "cost": str(p["cost"]), "written": str(p["written"]), "pastAmount": str(p["late"]), **sold(p["sold"]),
+                          "untested": str(p["bare"]), "untestedCost": str(p["blind"]), "impairment": big(p["loss"]), "atMost": p["sold"]["most"]}
         return [{"item": item, "units": str(w["units"]), "free": str(w["free"]), "cost": str(w["cost"]), "reachable": str(w["loose"]["units"]), "proceeds": str(w["loose"]["brings"]),
-                 "unmatched": str(w["free"] - w["loose"]["units"]), "forSale": str(w["sale"]), "forSaleCost": str(w["sale_cost"]), "covered": str(w["covered"]),
-                 **{k: str(w["sold"][k]) for k in ("charges", "travels", "brings")}, "atMost": w["loose"]["most"] or w["sold"]["most"],
+                 "unmatched": str(w["free"] - w["loose"]["units"]), "forSale": str(w["sale"]), "forSaleCost": str(w["sale_cost"]), **sold(w["sold"]), "pools": [pool(p) for p in w["pools"]], "atMost": w["most"],
                  "forUse": str(w["units"] - w["sale"]), "forUseCost": str(w["cost"] - w["sale_cost"]), "supply": w["supply"],
                  "untested": str(w["untested"]), "untestedCost": str(w["blind"]), "impairment": big(w["impairment"]), "bids": [offer(q, u) for q, u in zip(w["bids"], w["used"])],
                  "asks": [offer(q) for q in w["asks"]]} for item, w in self.worths().items() if w["bids"] or w["asks"] or w["untested"]]
@@ -948,8 +1011,29 @@ class Close:
             side = lambda cells, element: natural(element, sum(now.turn(c) for c in cells if of(c).element == element))
             yield {"id": name, "known": rows.get(name), "under": under, "own": own, "revenue": side(under, "revenue"), "cost": side(under, "expense"),
                    "directRevenue": side(own, "revenue"), "holds": sum(now.last[c] for c in under if of(c).element == "asset"),
-                   "directHolds": sum(now.last[c] for c in own if of(c).element == "asset"), "above": self.above(axis, name, None if axis == "party" else "related"), "owedToUs": sum(now.last[c] for c in under if KINDS.get(of(c).code) == "owed-to-us"),
+                   "directHolds": sum(now.last[c] for c in own if of(c).element == "asset"),
+                   "average": sum(self.waited(axis, x) for x in [*self.tree(axis), None] if name in self.up(axis, x)), "directAverage": self.waited(axis, name), "above": self.above(axis, name, None if axis == "party" else "related"), "owedToUs": sum(now.last[c] for c in under if KINDS.get(of(c).code) == "owed-to-us"),
                    "owedByUs": -sum(now.last[c] for c in under if of(c).element == "liability"), "tied": sum(now.last[c] for c in under if of(c).line == "restricted")}
+
+    @functools.lru_cache(None)
+    def waited(self, axis, name):
+        now, mine = self.now, {c for c in self.book.cells if of(c).element == "asset" and (getattr(c, axis) or None) == name}
+        level, marks = sum(now.first[c] for c in mine), sorted({now.start, *(e.effective for e in now.during), now.end})
+        if now.start == now.end:
+            return level
+        held = 0
+        for start, end in zip(marks, marks[1:]):
+            held += level * (end - start)
+            level += sum(d for e in now.during if e.effective == end for m in e.moves for c, d in ends(m) if c in mine)
+        return (2 * abs(held) + now.end - now.start) // (2 * (now.end - now.start)) * (1 if held > 0 else -1)
+
+    def lives(self, name):
+        return any(p["id"] == name and p["level"] in ("order", "project") for p in self.listed("purpose")) and self.active(name)
+
+    def whole_life(self, name, under, own):
+        last = lambda cells, element: natural(element, sum(self.now.last[c] for c in cells if of(c).element == element))
+        revenue, cost = last(under, "revenue"), last(under, "expense")
+        return {"revenue": revenue, "cost": cost, "net": revenue - cost, "direct": last(own, "revenue") - last(own, "expense"), "friendly": self.leaning("purpose", name, True)}
 
     def in_force(self, known):
         rows = [r for r in known["revisions"] if int(r["effectiveMs"]) <= self.now.end and int(r["admittedMs"]) <= self.now.known]
@@ -968,7 +1052,9 @@ class Close:
             live = any(now.moved(c) for c in under if earning(c)) or any(self.net_of(look, under) for look in self.looks())
             busy = any(now.turn(c) for c in under if of(c).element == "time")
             committed = sum(now.last[c] for c in under if of(c).code == "memo:committed" and c.unit == "cr")
-            live = live or {"purpose": busy or committed != 0, "place": part["holds"] != 0, "party": any(part[k] for k in ("owedToUs", "owedByUs", "tied")) or axis == "party" and any(self.prices(name))}[axis]
+            ever = self.whole_life(name, under, part["own"]) if axis == "purpose" else {}
+            leans = axis != "party" and (self.leaning(axis, name) != 0 or axis == "purpose" and ever["friendly"] != 0)
+            live = live or leans or {"purpose": busy or committed != 0 or any(ever.get(k) for k in ("revenue", "cost")), "place": part["holds"] != 0 or part["average"] != 0, "party": any(part[k] for k in ("owedToUs", "owedByUs", "tied")) or axis == "party" and any(self.prices(name))}[axis]
             if known is None and not live:
                 continue
             row = {"id": name}
@@ -990,9 +1076,9 @@ class Close:
                 row.update(zip(("above", "gained", "lost"), map(str, (part["above"], *self.prices(name)))))
             else:
                 row["friendly"] = big(self.leaning(axis, name))
-            row.update({k: str(part[k]) for k in {"purpose": (), "place": ("holds", "directHolds"), "party": ("owedToUs", "owedByUs", "tied")}[axis]})
+            row.update({k: str(part[k]) for k in {"purpose": (), "place": ("holds", "directHolds", "average", "directAverage"), "party": ("owedToUs", "owedByUs", "tied")}[axis]})
             if axis == "purpose":
-                row.update(committed=str(committed), active=self.active(name))
+                row.update(committed=str(committed), active=self.active(name), span="start" if self.lives(name) else "period", toDate={k: big(v) for k, v in ever.items()})
             row["prior"] = self.prior(lambda look: self.net_of(look, under))
             row.update(followed((p.entry, p.delta) for p in now.posts(now.during, lambda c: earning(c) and c in under)))
             out.append(row)
@@ -1012,7 +1098,7 @@ class Close:
         return self.cut("party")
 
     def standing(self, name):
-        return next((p["level"] for p in self.listed("purpose") if p["id"] == name), "standing") == "standing"
+        return next((p["level"] for p in self.listed("purpose") if p["id"] == name), "standing") in ("initiative", "standing")
 
     @functools.lru_cache(None)
     def goals(self):
@@ -1180,4 +1266,4 @@ class Close:
     def rules(self):
         return {"issuedMs": None, "prior": None, "standard": "0.3", "policy": digest(self.source), "journal": digest(self.text), "entries": str(len(self.book.entries)), "repeats": str(self.book.repeats),
                 "refs": "all", "rows": "all", "pools": self.p.get("pools", "place"), "materiality": str(self.limit),
-                "limits": {"freshMs": str(self.fresh), "idleMs": str(self.idle), "reason": self.reason}}
+                "limits": {"freshMs": str(self.fresh), "idleMs": str(self.idle), "lookBackMs": str(self.now.stretch), "reason": self.reason}}

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use ledger::chart::CHART;
-use ledger::model::Sym;
+use ledger::model::{NONE, Sym};
 use ledger::write::{big, maybe};
 use wire::{J, obj, s};
 use crate::both::THINGS;
@@ -44,11 +44,11 @@ type Deals<'a> = BTreeMap<Key, Deal<'a>>;
 
 pub fn gather<'a>(f: &Frame<'a>, now: &View, purchases: &[Purchase<'a>]) -> Vec<Deal<'a>> {
     let mut out = BTreeMap::new();
-    sales(f, now, &mut out);
+    sales(f, now.period.known, |at| now.during(at), &mut out);
     services(f, now, &mut out);
     for bill in purchases {
         if !bill.here { continue; }
-        let Some(item) = f.j.names.find(bill.item) else { continue };
+        let item = f.j.names.find(bill.item).unwrap_or(NONE);
         let head = line(if bill.plant { "plant" } else { "stock" });
         let deal = out.entry([1, head as u32, f.rank(bill.party), f.rank(item), f.rank(bill.place), f.rank(bill.purpose)])
             .or_insert_with(|| Deal::new(bill.kind, true, head, [bill.party, item, bill.place, bill.purpose]));
@@ -58,15 +58,21 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, purchases: &[Purchase<'a>]) -> Vec<
     out.into_values().collect()
 }
 
-fn sales<'a>(f: &Frame<'a>, now: &View, out: &mut Deals<'a>) {
+pub fn ever<'a>(f: &Frame<'a>, now: &View) -> Vec<Deal<'a>> {
+    let mut out = BTreeMap::new();
+    sales(f, now.period.known, |at| now.visible(at), &mut out);
+    out.into_values().collect()
+}
+
+fn sales<'a>(f: &Frame<'a>, known: u64, within: impl Fn(usize) -> bool, out: &mut Deals<'a>) {
     let sold: Vec<bool> = (0..f.j.cells.len()).map(|cell| SALES.contains(&f.class(cell).code) && [RELATED, UNKNOWN].contains(&f.dealing(cell))).collect();
     let sales = line("sales");
-    let mut bids = Offers::new(f, "bid", now.period.known);
+    let mut bids = Offers::new(f, "bid", known);
     let mut read: BTreeMap<usize, bool> = BTreeMap::new();
     for at in 0..f.order.len() {
-        if !now.during(at) || !f.entry(at).moves.iter().any(|m| sold[m.from as usize] || sold[m.to as usize] || handed(f, m.from, m.to).is_some()) { continue; }
+        if !within(at) || !f.entry(at).moves.iter().any(|m| sold[m.from as usize] || sold[m.to as usize] || handed(f, m.from, m.to).is_some()) { continue; }
         if !f.alone(at) && read.insert(f.chain(at), true).is_some() { continue; }
-        let links: Vec<usize> = f.links(at).into_iter().filter(|x| now.during(*x)).collect();
+        let links: Vec<usize> = f.links(at).into_iter().filter(|x| within(*x)).collect();
         let mut pieces: BTreeMap<Key, (i128, i128)> = BTreeMap::new();
         for link in &links {
             for m in &f.entry(*link).moves {

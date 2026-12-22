@@ -344,6 +344,7 @@ fn ranks(j: &Journal) -> Vec<u32> {
     let mut used = vec![NONE];
     for c in &j.cells {
         used.extend([c.unit, c.account, c.at.place, c.at.item, c.at.lot, c.at.purpose, c.at.actor, c.at.party]);
+        used.extend(good(j.text(c.unit)).and_then(|(item, _)| j.names.find(item)));
     }
     for e in &j.entries {
         used.extend([e.kind, e.at.place, e.at.item, e.at.lot, e.at.purpose, e.at.actor, e.at.party]);

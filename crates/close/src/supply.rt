@@ -4,6 +4,7 @@ use ledger::write::big;
 use wire::{J, obj, s};
 use crate::frame::Frame;
 use crate::goods::{Goods, JOB, SERVICE, blank, physical};
+use crate::habit::stretch;
 use crate::values::share;
 use crate::view::View;
 
@@ -35,21 +36,25 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Vec<Depot<'a>
     if depots.is_empty() { return depots; }
     let spots: Vec<usize> = (0..f.j.cells.len()).map(|cell| if physical(f, cell) && !blank(f, cell) { goods.of[cell] } else { usize::MAX }).collect();
     let stored = |cell: usize| spots[cell] != usize::MAX && f.class(cell).element == Element::Held && !matches!(f.class(cell).code, SERVICE | JOB);
-    let start = now.period.from as i128 - (SPANS - 1) * (now.period.to - now.period.from) as i128;
+    let start = now.period.to as i128 - SPANS * stretch(&now.period) as i128;
     let mut sent: BTreeMap<(usize, usize), i128> = BTreeMap::new();
+    let mut eaten: BTreeMap<&str, i128> = BTreeMap::new();
     for at in 0..f.order.len() {
         let e = f.entry(at);
         if !now.visible(at) || e.effective.unwrap_or(0) as i128 <= start { continue; }
         for m in &e.moves {
             for (cell, other, amount) in [(m.from as usize, m.to as usize, m.amount as i128), (m.to as usize, m.from as usize, -(m.amount as i128))] {
-                if !stored(cell) || of[spots[cell]] == usize::MAX { continue; }
-                let depot = of[spots[cell]];
-                if USED.contains(&f.class(other).code) { depots[depot].used += amount; }
+                if !stored(cell) { continue; }
+                let (depot, used) = (of[spots[cell]], USED.contains(&f.class(other).code));
+                if used { *eaten.entry(goods.piles[spots[cell]].name).or_insert(0) += amount; }
+                if depot == usize::MAX { continue; }
+                if used { depots[depot].used += amount; }
                 if stored(other) && of[spots[other]] != depot { *sent.entry((depot, spots[other])).or_insert(0) += amount; }
             }
         }
     }
     for ((depot, _), units) in sent { depots[depot].used += units.max(0); }
+    for depot in depots.iter_mut() { depot.used = depot.used.min(eaten.get(depot.item).copied().unwrap_or(0)); }
     depots
 }
 

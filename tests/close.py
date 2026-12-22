@@ -22,10 +22,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CASES = ROOT / "examples" / "close"
 KEYS = {
     "position": ("line",), "performance": ("line",), "cash": ("activity", "line"), "equity": ("line",), "funds": ("fund", "place", "lot"),
-    "resources": ("item", "place"), "custody": ("item", "place", "lot", "party"), "values": ("item",), "rates": ("place",), "jobs": ("lot",), "products": ("item",), "outcomes": ("purpose", "metric"),
+    "resources": ("item", "place"), "custody": ("item", "place", "lot", "party"), "values": ("item",), "pools": ("place", "lot"), "rates": ("place",), "jobs": ("lot",), "products": ("item",), "outcomes": ("purpose", "metric"),
     "purposes": ("id",), "places": ("id",), "parties": ("id",), "friends": ("kind", "party", "line", "item", "way", "place", "purpose"), "favors": ("way", "item", "place", "purpose", "toFriend"), "effort": ("line", "unit"), "instruments": ("unit",),
     "open": ("kind", "line", "lot", "party"), "ageing": ("kind", "line", "unit"), "counts": ("unit", "place", "lot", "kept"), "public": ("metric", "subject"),
-    "verdicts": ("id",), "doubts": ("kind", "place", "item", "purpose", "party", "lot"), "hours": ("pilot",), "notes": ("kind", "side", "line", "subject"), "trial": ("account", "unit"),
+    "verdicts": ("id",), "doubts": ("kind", "place", "item", "purpose", "party", "lot", "earlier"), "things": ("id",), "shifts": ("verdict",), "takes": ("thing",), "hours": ("pilot",), "notes": ("kind", "side", "line", "subject"), "trial": ("account", "unit"),
     "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "parts": ("part",), "sales": ("item",), "margin": ("item",), "stock": ("item",),
     "within": ("part",), "members": ("member",), "lists": ("about",)}
 ONLY_THE_JOURNAL = re.compile("|".join((
@@ -150,7 +150,7 @@ def compared_by_hand(program):
 
 def agrees(doc, journal, policy, where):
     c = close_judgement.Judged(journal, policy)
-    mine = {name: getattr(c, name)() for name in ("rules", "result", "liquidity", *close_judgement.SECTIONS, "verdicts", "doubts", "lists", "notes", "trial")}
+    mine = {name: getattr(c, name)() for name in ("rules", "result", "liquidity", *close_judgement.SECTIONS, "verdicts", "doubts", "things", "lists", "notes", "trial")}
     mine["status"], mine["reasons"] = c.status()
     theirs = {k: doc[k] for k in mine}
     theirs["reasons"] = [{**r, "names": sorted(r["names"])} if r["reason"] == "a-check-fails" else r for r in doc["reasons"]]

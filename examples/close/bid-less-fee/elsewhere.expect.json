@@ -7,6 +7,6 @@
   "values/plate/atMost": true,
   "values/plate/impairment": "0",
   "notes/policy-gap|bid-at-most/names/0": "plate",
-  "doubts/impairment-indicated|-|plate|-|-|-/amount": null
+  "doubts/impairment-indicated|quarry|plate|-|-|-/amount": null
  }
 }

@@ -68,7 +68,7 @@ class Lists:
     def stock_within(self):
         last, sums = self.now.last, collections.Counter()
         ready = [c for c in self.book.cells if of(c).element == "held" and real(c) and of(c).code not in ("held:service", "held:custody")]
-        held = [c for c in self.book.cells if of(c).element == "held" and real(c) and of(c).code != "held:service"]
+        held = [c for c in self.book.cells if of(c).element == "held" and real(c) and of(c).code not in ("held:service", "held:job")]
         stock = [c for c in self.book.cells if of(c).line == "stock"]
         lots = {(good(c.unit)[0], c.lot) for c in ready if of(c).code == "held:away" and c.lot and last[c]}
         use = lambda item, place: self.usage(item, place) or "undesignated"

@@ -18,6 +18,7 @@ pub struct Favor<'a> {
     pub place: Sym,
     pub purpose: Sym,
     pub aside: bool,
+    pub early: bool,
     pub amount: i128,
     unpriced: Bag<'a>,
     trail: Trail,
@@ -31,13 +32,13 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, purchases: &[Purchase<'a>]) -> Vec<
         spread(&mut gifts, bill, bill.item, bill.units - bill.offers.units);
     }
     if gifts.is_empty() { return Vec::new(); }
-    let mut out: BTreeMap<(usize, &'a str, u32, u32, bool), Favor<'a>> = BTreeMap::new();
+    let mut out: BTreeMap<(usize, &'a str, u32, u32, bool, bool), Favor<'a>> = BTreeMap::new();
     for gone in inputs::favors(f, now, gifts) {
         let (e, cell) = (f.entry(gone.at), f.cell(gone.cell));
         let way = WAYS.iter().position(|way| way.0 == f.class(gone.cell).code).unwrap_or(USED);
         let item = good(f.text(cell.unit)).map(|found| found.0).unwrap_or("");
-        let (place, purpose, aside) = (cell.at.place.or(e.at.place), cell.at.purpose.or(e.at.purpose), now.friendly(gone.at));
-        let favor = out.entry((way, item, f.rank(place), f.rank(purpose), aside)).or_insert_with(|| Favor { way, item, place, purpose, aside, amount: 0, unpriced: Bag::new(), trail: Trail::new() });
+        let (place, purpose, aside, early) = (cell.at.place.or(e.at.place), cell.at.purpose.or(e.at.purpose), now.friendly(gone.at), !now.during(gone.at));
+        let favor = out.entry((way, item, f.rank(place), f.rank(purpose), aside, early)).or_insert_with(|| Favor { way, item, place, purpose, aside, early, amount: 0, unpriced: Bag::new(), trail: Trail::new() });
         for (name, amount) in &gone.inputs { if name.is_empty() { favor.amount += *amount; } else { put(&mut favor.unpriced, name, *amount); } }
         favor.trail.add(gone.at, gone.units, f.refs);
     }

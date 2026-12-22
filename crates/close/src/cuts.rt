@@ -11,6 +11,22 @@ use crate::open::{OURS, THEIRS, kind};
 use crate::tree::{Axis, ROOT, Tree};
 use crate::view::View;
 
+pub struct Trade<'a> {
+    pub deals: Vec<Deal<'a>>,
+    pub ever: Vec<Deal<'a>>,
+    pub favors: Vec<Favor<'a>>,
+}
+
+#[derive(Clone)]
+pub struct Life {
+    pub revenue: i128,
+    pub cost: i128,
+    pub direct: i128,
+    pub toil: bool,
+    friendly: i128,
+    endless: bool,
+}
+
 #[derive(Clone)]
 pub struct Part {
     pub lines: BTreeMap<usize, i128>,
@@ -21,6 +37,8 @@ pub struct Part {
     pub now: i128,
     pub holds: i128,
     pub direct_holds: i128,
+    pub average: i128,
+    pub direct_average: i128,
     pub direct_revenue: i128,
     pub ours: i128,
     pub theirs: i128,
@@ -31,8 +49,9 @@ pub struct Part {
     favors: i128,
     endless: bool,
     pub trail: Trail,
-    pub used: bool,
-    pub busy: bool,
+    pub life: Life,
+    used: bool,
+    busy: bool,
     pub active: bool,
     pub committed: i128,
 }
@@ -42,27 +61,41 @@ pub struct Cut {
     pub parts: Vec<Part>,
 }
 
+impl Life {
+    fn new() -> Life { Life { revenue: 0, cost: 0, direct: 0, toil: false, friendly: 0, endless: false } }
+
+    pub fn net(&self) -> i128 { self.revenue - self.cost }
+
+    pub fn friendly(&self) -> Option<i128> { if self.endless { None } else { Some(self.friendly) } }
+
+    pub fn quiet(&self) -> bool { self.revenue == 0 && self.cost == 0 && !self.toil }
+
+    fn show(&self) -> J { obj(vec![("revenue", big(self.revenue)), ("cost", big(self.cost)), ("net", big(self.net())), ("direct", big(self.direct)), ("friendly", limit(self.friendly()))]) }
+}
+
 impl Part {
     fn new() -> Part {
-        Part { lines: BTreeMap::new(), revenue: 0, cost: 0, direct: 0, then: 0, now: 0, holds: 0, direct_holds: 0, direct_revenue: 0, ours: 0, theirs: 0, tied: 0, above: 0, gained: 0, lost: 0, favors: 0, endless: false,
-            trail: Trail::new(), used: false, busy: false, active: false, committed: 0 }
+        Part { lines: BTreeMap::new(), revenue: 0, cost: 0, direct: 0, then: 0, now: 0, holds: 0, direct_holds: 0, average: 0, direct_average: 0, direct_revenue: 0, ours: 0, theirs: 0, tied: 0, above: 0, gained: 0, lost: 0, favors: 0, endless: false,
+            trail: Trail::new(), life: Life::new(), used: false, busy: false, active: false, committed: 0 }
     }
 
     pub fn net(&self) -> i128 { self.revenue - self.cost }
 
     pub fn friendly(&self) -> Option<i128> { if self.endless { None } else { Some(self.above + self.favors) } }
 
+    pub fn span(&self) -> Life { Life { revenue: self.revenue, cost: self.cost, direct: self.direct, toil: self.busy, friendly: self.above + self.favors, endless: self.endless } }
+
     fn live(&self, axis: Axis) -> bool {
         self.used || self.then != 0 || self.now != 0 || match axis {
-            Axis::Purpose => self.busy || self.committed != 0,
-            Axis::Place => self.holds != 0,
+            Axis::Purpose => self.busy || self.committed != 0 || self.life.revenue != 0 || self.life.cost != 0 || self.friendly() != Some(0) || self.life.friendly() != Some(0),
+            Axis::Place => self.holds != 0 || self.average != 0 || self.friendly() != Some(0),
             Axis::Party => [self.ours, self.theirs, self.tied, self.gained, self.lost].iter().any(|sum| *sum != 0),
         }
     }
 }
 
 impl Cut {
-    pub fn new(f: &Frame, now: &View, past: Option<&Past>, deals: &[Deal], favors: &[Favor], axis: Axis) -> R<Cut> {
+    pub fn new(f: &Frame, now: &View, past: Option<&Past>, trade: &Trade, axis: Axis) -> R<Cut> {
         let tree = Tree::new(f, axis)?;
         let nobody = tree.ids.len();
         let mut parts = vec![Part::new(); nobody + 1];
@@ -75,18 +108,23 @@ impl Cut {
             let side = kind(f, cell);
             for at in all {
                 let part = &mut parts[*at];
-                if class.element == Element::Time && now.turnover(cell) != 0 { part.busy = true; }
+                if class.element == Element::Time {
+                    part.busy |= now.turnover(cell) != 0;
+                    part.life.toil |= closing != 0 || now.opening[cell] != 0;
+                }
                 if class.code == "memo:committed" && f.text(f.cell(cell).unit) == "cr" { part.committed += closing; }
                 if earning(class) {
                     if now.debits[cell] != 0 || now.credits[cell] != 0 { part.used = true; }
                     *part.lines.entry(f.head(cell)).or_insert(0) += signed;
                     if class.element == Element::Revenue { part.revenue += signed; } else { part.cost -= signed; }
+                    if class.element == Element::Revenue { part.life.revenue -= closing; } else { part.life.cost += closing; }
                     if let Some(p) = past {
                         part.then -= p.then.turnover(cell);
                         part.now -= p.now.turnover(cell);
                     }
                     if *at == direct {
                         part.direct += signed;
+                        part.life.direct -= closing;
                         if class.element == Element::Revenue { part.direct_revenue += signed; }
                     }
                 } else if class.element == Element::Asset {
@@ -114,7 +152,8 @@ impl Cut {
                 }
             }
         }
-        for deal in deals {
+        if axis == Axis::Place { waiting(f, now, &tree, &mut parts); }
+        for deal in &trade.deals {
             if !deal.known() && axis != Axis::Party { continue; }
             let id = match axis { Axis::Purpose => deal.purpose, Axis::Place => deal.place, Axis::Party => deal.party };
             for node in tree.over(f.text(id)) {
@@ -124,19 +163,28 @@ impl Cut {
                 part.lost += deal.lost();
             }
         }
-        for favor in favors {
+        for favor in &trade.favors {
             let id = match axis { Axis::Purpose => favor.purpose, Axis::Place => favor.place, Axis::Party => break };
             for node in tree.over(f.text(id)) {
-                parts[*node].favors += favor.amount;
-                parts[*node].endless = parts[*node].endless || favor.endless();
+                let part = &mut parts[*node];
+                part.life.friendly += favor.amount;
+                part.life.endless |= favor.endless();
+                if favor.early { continue; }
+                part.favors += favor.amount;
+                part.endless |= favor.endless();
             }
+        }
+        for deal in &trade.ever {
+            if axis != Axis::Purpose || !deal.known() { continue; }
+            for node in tree.over(f.text(deal.purpose)) { parts[*node].life.friendly += deal.above(); }
         }
         Ok(Cut { tree, parts })
     }
 
+    pub fn lives(&self, f: &Frame, i: usize) -> bool { i < self.tree.known && self.parts[i].active && matches!(f.p.purposes[i].level.as_str(), "project" | "order") }
+
     pub fn show(&self, f: &Frame, past: Option<&Past>) -> Vec<J> {
         let mut out = Vec::new();
-        let friendly = |part: &Part| match part.friendly() { Some(amount) => big(amount), None => J::Null };
         for (i, part) in self.parts.iter().enumerate() {
             if i >= self.tree.known && !part.live(self.tree.axis) { continue; }
             let mut row = self.head(f, i);
@@ -147,9 +195,9 @@ impl Cut {
             row.extend([("lines", J::Arr(lines)), ("revenue", big(part.revenue)), ("cost", big(part.cost)), ("net", big(part.net())),
                 ("direct", big(part.direct))]);
             match self.tree.axis {
-                Axis::Place => row.extend([("friendly", friendly(part)), ("holds", big(part.holds)), ("directHolds", big(part.direct_holds))]),
+                Axis::Place => row.extend([("friendly", limit(part.friendly())), ("holds", big(part.holds)), ("directHolds", big(part.direct_holds)), ("average", big(part.average)), ("directAverage", big(part.direct_average))]),
                 Axis::Party => row.extend([("above", big(part.above)), ("gained", big(part.gained)), ("lost", big(part.lost)), ("owedToUs", big(part.ours)), ("owedByUs", big(part.theirs)), ("tied", big(part.tied))]),
-                Axis::Purpose => row.extend([("friendly", friendly(part)), ("committed", big(part.committed)), ("active", J::Bool(part.active))]),
+                Axis::Purpose => row.extend([("friendly", limit(part.friendly())), ("committed", big(part.committed)), ("active", J::Bool(part.active)), ("span", s(if self.lives(f, i) { "start" } else { "period" })), ("toDate", part.life.show())]),
             }
             row.push(("prior", if past.is_none() { J::Null } else { pair(part.then, part.now) }));
             row.extend(part.trail.show(f));
@@ -181,3 +229,24 @@ impl Cut {
         row
     }
 }
+
+fn waiting(f: &Frame, now: &View, tree: &Tree, parts: &mut [Part]) {
+    let span = (now.period.to - now.period.from) as i128;
+    let own: Vec<usize> = (0..f.j.cells.len()).map(|cell| if f.class(cell).element == Element::Asset { tree.reach(cell)[0] } else { usize::MAX }).collect();
+    let mut held = vec![0i128; parts.len()];
+    for (cell, node) in own.iter().enumerate() { if *node != usize::MAX { held[*node] += if span == 0 { now.closing(cell) } else { now.opening[cell] * span }; } }
+    for at in 0..f.order.len() {
+        let e = f.entry(at);
+        let left = match e.effective { Some(time) if now.during(at) => (now.period.to - time) as i128, _ => continue };
+        for m in &e.moves { for (cell, delta) in ends(m) { if own[cell] != usize::MAX { held[own[cell]] += delta * left; } } }
+    }
+    for (node, sum) in held.into_iter().enumerate() {
+        let average = nearest(sum, span.max(1));
+        parts[node].direct_average = average;
+        for up in if node < tree.ids.len() { tree.up(node) } else { tree.over("") } { parts[*up].average += average; }
+    }
+}
+
+fn nearest(sum: i128, by: i128) -> i128 { sum.signum() * ((sum.abs() * 2 + by) / (by * 2)) }
+
+fn limit(amount: Option<i128>) -> J { match amount { Some(amount) => big(amount), None => J::Null } }

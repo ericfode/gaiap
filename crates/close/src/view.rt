@@ -84,7 +84,7 @@ impl View {
 
     pub fn face(&mut self, favors: &[Favor]) {
         for favor in favors {
-            if favor.aside { continue; }
+            if favor.aside || favor.early { continue; }
             self.favors += favor.amount;
             self.endless = self.endless || favor.endless();
         }

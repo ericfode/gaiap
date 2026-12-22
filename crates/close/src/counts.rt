@@ -28,13 +28,17 @@ pub struct Spot {
     pub late: Option<usize>,
     pub failed: Option<usize>,
     pub closing: i128,
-    pub gained: i128,
+    next: Option<Count>,
+    booked: i128,
+    gained: i128,
+    gone: i128,
     end: u64,
     fresh: u64,
 }
 
 pub struct Counts {
     pub spots: Vec<Spot>,
+    pub strays: BTreeMap<usize, bool>,
     index: BTreeMap<Key, usize>,
 }
 
@@ -81,12 +85,12 @@ impl Counts {
         let mut marks = Vec::new();
         for cell in 0..size { if let Some(key) = marked(f, cell, &found) { marks.push((cell, key)); } }
         for (cell, key) in &marks { found.entry(key.clone()).or_insert_with(|| fresh(*cell)); }
-        let mut counts = Counts { spots: Vec::new(), index: BTreeMap::new() };
+        let mut counts = Counts { spots: Vec::new(), strays: BTreeMap::new(), index: BTreeMap::new() };
         let mut cells = Marked { of: vec![usize::MAX; size], mark: vec![usize::MAX; size], register: vec![usize::MAX; size] };
         for (key, (place, lot, own)) in found {
             for cell in &own { cells.of[*cell] = counts.spots.len(); }
             counts.index.insert(key.clone(), counts.spots.len());
-            counts.spots.push(Spot { unit: key.0, place, lot, tied: key.3, last: None, late: None, failed: None, gained: 0,
+            counts.spots.push(Spot { unit: key.0, place, lot, tied: key.3, last: None, late: None, failed: None, next: None, booked: 0, gained: 0, gone: 0,
                 closing: own.iter().map(|cell| view.closing(*cell)).sum(), end: view.period.to, fresh: f.p.limits.fresh });
         }
         for (cell, key) in marks {
@@ -102,9 +106,9 @@ impl Counts {
         let mut now = Moment { time: 0, books: vec![0; size], seen: vec![0; size], booked: BTreeMap::new(), told: BTreeMap::new() };
         for at in 0..f.order.len() {
             let e = f.entry(at);
-            let time = e.effective.unwrap_or(u64::MAX);
-            let late = view.stages[at] == Stage::Hidden && time <= view.period.to;
-            if !view.visible(at) && !late { continue; }
+            let Some(time) = e.effective else { continue };
+            let (late, beyond) = (view.stages[at] == Stage::Hidden && time <= view.period.to, time > view.period.to);
+            if !view.visible(at) && !late && !(beyond && matches!(e.admitted, Some(told) if told <= view.period.known)) { continue; }
             if time != now.time { self.settle(&mut now, time); }
             let mut told: BTreeMap<(usize, bool), bool> = BTreeMap::new();
             for m in &e.moves {
@@ -124,25 +128,35 @@ impl Counts {
                     if cells.of[*cell] == usize::MAX { continue; }
                     let spot = cells.of[*cell];
                     now.books[spot] += *delta;
-                    self.spots[spot].gained += (*delta).max(0);
+                    let row = &mut self.spots[spot];
+                    if !beyond { row.gained += (*delta).max(0); } else if row.next.is_none() { row.gone -= (*delta).min(0); }
                     if told.contains_key(&(spot, false)) || unexplained(f, ends[1 - i].0) { *now.booked.entry(spot).or_insert(0) += *delta; }
                 }
             }
         }
         self.settle(&mut now, 0);
+        for spot in self.spots.iter_mut() { spot.choose(); }
     }
 
     fn settle(&mut self, now: &mut Moment, next: u64) {
         for ((spot, failed), at) in &now.told {
             let row = &mut self.spots[*spot];
+            let beyond = now.time > row.end;
             if *failed {
-                row.failed = Some(*at);
+                if !beyond { row.failed = Some(*at); }
                 continue;
             }
-            let (seen, after) = (now.seen[*spot], now.books[*spot]);
-            row.last = Some(Count { time: now.time, seen, before: after - now.booked.get(spot).copied().unwrap_or(0), after, entry: *at });
-            row.gained = 0;
+            let (seen, after, booked) = (now.seen[*spot], now.books[*spot], now.booked.get(spot).copied().unwrap_or(0));
+            let count = Count { time: now.time, seen, before: after - booked - row.booked, after, entry: *at };
+            if !beyond {
+                row.last = Some(count);
+                row.gained = 0;
+                continue;
+            }
+            if seen != after - booked { self.strays.insert(*at, true); }
+            if row.next.is_none() { row.next = Some(count); }
         }
+        for (spot, delta) in &now.booked { if now.time > self.spots[*spot].end { self.spots[*spot].booked += *delta; } }
         now.booked.clear();
         now.told.clear();
         now.time = next;
@@ -169,7 +183,7 @@ impl Counts {
             let mut row = vec![("unit", s(&spot.unit)), ("place", maybe(f.j, spot.place)), ("lot", maybe(f.j, spot.lot)),
                 ("kept", s(if spot.tied { "set-aside" } else { "free" })), ("books", big(spot.closing))];
             row.extend(brief(Some(spot)));
-            row.extend([("ageMs", number(last.map(|c| (spot.end - c.time) as i128))), ("unbooked", number(last.map(|c| c.seen - c.after))),
+            row.extend([("ageMs", number(last.map(|c| c.time.abs_diff(spot.end) as i128))), ("unbooked", number(last.map(|c| c.seen - c.after))),
                 ("since", number(last.map(|c| spot.closing - c.after))), ("state", s(spot.state())),
                 ("entries", J::Arr(entry.iter().map(|at| s(f.text(f.entry(*at).id))).collect()))]);
             rows.push(obj(row));
@@ -189,8 +203,15 @@ impl Spot {
         let late = |other: &'static str| if self.late.is_some() { "late" } else { other };
         match &self.last {
             None => late("missing"),
-            Some(c) => if c.seen != c.after { "open" } else if self.end - c.time > self.fresh { late("stale") } else if c.seen != c.before { "differs" } else { "agrees" },
+            Some(c) => if c.seen != c.after { "open" } else if c.time.abs_diff(self.end) > self.fresh { late("stale") } else if c.seen != c.before { "differs" } else { "agrees" },
         }
+    }
+
+    fn choose(&mut self) {
+        let Some(next) = self.next.take() else { return };
+        if self.last.as_ref().is_some_and(|last| self.end - last.time <= next.time - self.end) { return; }
+        self.last = Some(next);
+        self.gained = self.gone;
     }
 
     pub fn best(&self) -> i128 { self.last.as_ref().map(|c| c.seen).unwrap_or(0) + self.gained }

@@ -66,6 +66,7 @@ pub struct Goods<'a> {
     pub of: Vec<usize>,
     index: BTreeMap<(&'a str, &'a str), usize>,
     marked: BTreeMap<&'a str, bool>,
+    pools: BTreeMap<(usize, Sym), (i128, i128)>,
     whole: BTreeMap<&'a str, (i128, i128)>,
 }
 
@@ -74,6 +75,8 @@ pub fn physical(f: &Frame, cell: usize) -> bool { matches!(f.class(cell).element
 pub fn stock(f: &Frame, cell: usize) -> bool { f.class(cell).line == "stock" }
 
 pub fn blank(f: &Frame, cell: usize) -> bool { matches!(good(f.text(f.cell(cell).unit)), Some((_, true))) }
+
+pub fn stocked(f: &Frame, cell: usize) -> bool { f.class(cell).element == Element::Held && !matches!(f.class(cell).code, SERVICE | JOB) && !blank(f, cell) }
 
 pub fn way(class: usize) -> &'static str { CHART[class].code.rsplit_once(':').map(|p| p.1).unwrap_or("") }
 
@@ -118,7 +121,13 @@ impl<'a> Goods<'a> {
                 sums.1 += pile.stocked();
             }
         }
-        let mut goods = Goods { piles, order, of, index, marked, whole };
+        let mut pools = BTreeMap::new();
+        for cell in 0..f.j.cells.len() {
+            if of[cell] == usize::MAX || !stock(f, cell) && !stocked(f, cell) { continue; }
+            let sums = pools.entry((of[cell], f.cell(cell).at.lot)).or_insert((0, 0));
+            if stock(f, cell) { sums.0 += view.closing(cell); } else { sums.1 += view.closing(cell); }
+        }
+        let mut goods = Goods { piles, order, of, index, marked, pools, whole };
         for at in 0..f.order.len() {
             if !view.visible(at) { continue; }
             let e = f.entry(at);
@@ -134,9 +143,8 @@ impl<'a> Goods<'a> {
 
     pub fn find(&self, name: &str, place: &str) -> Option<usize> { self.index.get(&(name, place)).copied() }
 
-    pub fn cost(&self, at: usize, units: i128) -> i128 {
-        let pile = &self.piles[at];
-        let (cost, all) = self.whole.get(pile.name).copied().unwrap_or((pile.cost.closing, pile.stocked()));
+    pub fn cost(&self, at: usize, lot: Sym, units: i128) -> i128 {
+        let (cost, all) = self.whole.get(self.piles[at].name).or(self.pools.get(&(at, lot))).copied().unwrap_or((0, 0));
         share(cost, units, all)
     }
 

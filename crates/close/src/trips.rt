@@ -13,6 +13,7 @@ pub struct Trip<'a> {
     pub friendly: bool,
     pub here: bool,
     pub done: bool,
+    pub early: bool,
     pub units: i128,
     pub sold: i128,
     pub cost: i128,
@@ -35,7 +36,7 @@ struct Sale {
 struct Lane {
     party: Sym,
     sales: Vec<Sale>,
-    head: usize,
+    next: [usize; 2],
 }
 
 struct Trade<'a> {
@@ -74,7 +75,7 @@ pub fn round<'a>(f: &Frame<'a>, now: &View) -> Vec<Trip<'a>> {
         let mut trade = Trade { sold: BTreeMap::new(), bought: BTreeMap::new(), stored: BTreeMap::new() };
         for link in f.links(at) { if seen(f.entry(link)) { trade.read(f, f.entry(link)); } }
         for ((item, key), ([party, place, purpose], [units, sold, cost])) in &trade.sold {
-            let lane = lanes.entry((*item, key[0])).or_insert_with(|| Lane { party: *party, sales: Vec::new(), head: 0 });
+            let lane = lanes.entry((*item, key[0])).or_insert_with(|| Lane { party: *party, sales: Vec::new(), next: [0; 2] });
             if *units > 0 && time <= now.period.to { lane.sales.push(Sale { time, at, place: *place, purpose: *purpose, units: *units, left: *units, sold: *sold, cost: *cost }); }
             if *units < 0 { lane.meet(f, now, item, Back { time, at, units: -*units, paid: -*sold, named: true }, &mut out); }
         }
@@ -119,10 +120,11 @@ impl Lane {
     fn meet<'a>(&mut self, f: &Frame<'a>, now: &View, item: &'a str, back: Back, out: &mut Vec<Trip<'a>>) {
         let period = now.period;
         let mut done = 0;
-        while done < back.units && self.head < self.sales.len() {
-            let sale = &mut self.sales[self.head];
+        let next = &mut self.next[back.named as usize];
+        while done < back.units && *next < self.sales.len() {
+            let sale = &mut self.sales[*next];
             if sale.left == 0 || !back.named && back.time - sale.time > f.p.limits.idle {
-                self.head += 1;
+                *next += 1;
                 continue;
             }
             let units = sale.left.min(back.units - done);
@@ -132,8 +134,8 @@ impl Lane {
             sale.left -= units;
             done += units;
             let (here, inside) = (sale.time > period.from, back.time <= period.to);
-            if back.named && inside || !here && (!inside || back.time <= period.from) { continue; }
-            out.push(Trip { item, party: self.party, place: sale.place, purpose: sale.purpose, friendly: now.friendly(sale.at), here, done: inside, units, sold, cost, paid,
+            if back.named && inside { continue; }
+            out.push(Trip { item, party: self.party, place: sale.place, purpose: sale.purpose, friendly: now.friendly(sale.at), here, done: inside, early: !here && (!inside || back.time <= period.from), units, sold, cost, paid,
                 since: sale.time, entries: [sale.at, back.at] });
         }
     }
