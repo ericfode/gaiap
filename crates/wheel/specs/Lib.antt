@@ -1,0 +1,5 @@
+pub mod Laws
+pub mod Theorems
+
+pub from Laws use *
+pub from Rattle.posting.specs.Options use IfSome

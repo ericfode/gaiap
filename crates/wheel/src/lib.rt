@@ -1,24 +1,26 @@
 #![dialect(Rust)]
 
+pub mod aims;
 pub mod flows;
 pub mod holds;
 pub mod laws;
 pub mod loops;
 pub mod page;
 pub mod turns;
+pub mod views;
 pub mod worth;
 
 use ledger::model::Journal;
 use ledger::policy::Policy;
 use value::prices::Prices;
 use wire::{J, R, file};
-use crate::worth::View;
+use crate::views::{View, dated};
 
 const USAGE: &str = "Usage: gaiap wheel JOURNAL.ndjson POLICY.json";
 
 pub fn turns(journal: &Journal, policy: &Policy, prices: &Prices) -> R<J> {
     let past = flows::read(journal, policy)?;
-    let books: Vec<Policy> = past.flows.iter().map(|flow| worth::dated(policy, flow)).collect();
+    let books: Vec<Policy> = past.flows.iter().map(|flow| dated(policy, flow)).collect();
     let mut markets = Vec::new();
     for book in &books { markets.push(Prices::new(journal, book)?); }
     let views: Vec<View> = past.flows.iter().zip(&books).zip(&markets).map(|((flow, policy), prices)| View { flow, policy, prices }).collect();

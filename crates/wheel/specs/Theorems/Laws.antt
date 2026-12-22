@@ -1,0 +1,14 @@
+from Rattle.wheel.specs.Laws use Says, Verdict
+from Rattle.wheel.types use Lifted, Pushed, RunsDown, Slows, Stands, Turns, Unknown, laws-Facts as Facts
+from RattleIntegers.Proofs.Integer use integers
+from std.Path use refl, ◌≡◌
+
+pub one-verdict : (facts : Facts) (one other : Verdict) → Says facts one → Says facts other → one ≡ other
+one-verdict facts Unknown Unknown _ _ = refl
+one-verdict facts RunsDown RunsDown _ _ = refl
+one-verdict facts Slows Slows _ _ = refl
+one-verdict facts Stands Stands _ _ = refl
+one-verdict facts Lifted Lifted _ _ = refl
+one-verdict facts Pushed Pushed _ _ = refl
+one-verdict facts Turns Turns _ _ = refl
+one-verdict facts _ _ this that = absurd (grind (integers, this, that))

@@ -1,0 +1,40 @@
+use std::collections::BTreeSet;
+use ledger::policy::Policy;
+use crate::flows::{Flow, Past};
+use crate::turns::Put;
+
+pub fn spared(policy: &Policy, before: &Flow, now: &Flow) -> i128 {
+    let mut broken: Vec<&str> = Vec::new();
+    for purpose in &policy.purposes {
+        for goal in &purpose.goals {
+            let reached = |flow: &Flow| flow.reached.iter().filter(|((of, metric), _)| *metric == goal.metric && below(policy, *of, &purpose.id)).map(|(_, units)| *units).sum::<i128>();
+            if reached(now) < reached(before) && reached(now) < scaled(policy, now, goal.amount as i128) && !broken.contains(&purpose.id.as_str()) { broken.push(&purpose.id); }
+        }
+    }
+    let tops = broken.iter().filter(|id| !broken.iter().any(|top| top != *id && below(policy, **id, *top)));
+    tops.map(|id| (result(policy, now, *id) - result(policy, before, *id)).max(0)).sum()
+}
+
+pub fn planned(policy: &Policy, past: &Past, flow: &Flow, put: &[Put]) -> Option<i128> {
+    let named: BTreeSet<&str> = put.iter().filter_map(|row| past.aims.get(row.lot).copied()).collect();
+    let mut more = None;
+    for purpose in policy.purposes.iter().filter(|purpose| named.contains(purpose.id.as_str())) {
+        for plan in purpose.plan.iter().filter(|plan| plan.measure == "result") {
+            more = Some(more.unwrap_or(0) + scaled(policy, flow, plan.amount) - result(policy, flow, &purpose.id));
+        }
+    }
+    more
+}
+
+fn scaled(policy: &Policy, flow: &Flow, amount: i128) -> i128 { amount * (flow.to - flow.from) as i128 / (policy.period.to - policy.period.from).max(1) as i128 }
+
+fn result(policy: &Policy, flow: &Flow, top: &str) -> i128 { flow.results.iter().filter(|(of, _)| below(policy, **of, top)).map(|(_, amount)| *amount).sum() }
+
+fn below(policy: &Policy, of: &str, top: &str) -> bool {
+    let mut at = Some(of);
+    while let Some(id) = at {
+        if id == top { return true; }
+        at = policy.purposes.iter().find(|purpose| purpose.id == id).and_then(|purpose| purpose.parent.as_deref());
+    }
+    false
+}
