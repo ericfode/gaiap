@@ -200,7 +200,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 |---|---|
 | `entries` `corrections` | Entries that took effect in the period, and how many of them correct an older one |
 | `undated` | Entries without a time. They are in no amount, but they can make a verdict `unknown` |
-| `statement` | The statement whose verdicts were taken with `--statement`: the hashes of its `journal` and `policy`, how many purposes it `judged`, and for how many its range was `wider` than the one found here. `null` without that option. [One verdict in both reports](flows.md#one-verdict-in-both-reports) |
+| `statement` | The statement whose verdicts were taken with `--statement`: the hashes of its `journal` and `policy`, how many purposes it `judged`, and for how many its range was `wider` than the one found here. `narrower` lists each `purpose` for which this report finds a wider end itself, with the `low` and `high` of the statement: one of the two reports is wrong. `null` without that option: the verdicts are provisional. [One verdict in both reports](flows.md#one-verdict-in-both-reports) |
 | `pools` `materiality` `limits` | What the policy says and this report used. `pools` is one average cost for each `place`, or for the whole `entity`. `perHour` is `null` if the policy asks for nothing. Where the report looks back, each period before it is `lookBackMs` long: as long as this one, and at least 7 days |
 | `detail` | The limits of this print, and what it joined: `edges.keeps` names what still sets two edges apart, `rest` has the exact sums of what is not shown |
 | `count` | All entries behind a row. `entries` lists the largest of them, 8 unless `--refs` says more |

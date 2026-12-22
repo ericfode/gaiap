@@ -1375,12 +1375,25 @@
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["journal", "policy", "judged", "wider"],
+              "required": ["journal", "policy", "judged", "wider", "narrower"],
               "properties": {
                 "journal": {"$ref": "#/$defs/hash"},
                 "policy": {"$ref": "#/$defs/hash"},
                 "judged": {"$ref": "#/$defs/count"},
-                "wider": {"$ref": "#/$defs/count"}
+                "wider": {"$ref": "#/$defs/count"},
+                "narrower": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["purpose", "low", "high"],
+                    "properties": {
+                      "purpose": {"$ref": "#/$defs/name"},
+                      "low": {"$ref": "#/$defs/signed-or-none"},
+                      "high": {"$ref": "#/$defs/signed-or-none"}
+                    }
+                  }
+                }
               }
             },
             {"type": "null"}

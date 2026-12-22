@@ -84,7 +84,7 @@ pub fn document(scope: &Scope, mut owned: Owned, statement: Option<&str>, limits
     let strays = Strays::new(owned, books.shadows.bare.clone(), books.shadows.marks.clone());
     let mut gaps = gaps::gather(scope, &registry, &lives, repeats, &Facts { roots: &totals.roots, all: &all, opened: &opened, places: &places, strays: &strays, turns: &turns });
     let mut rulings = statement.map(|text| rulings::read(text, scope, &registry, &all)).transpose()?;
-    if let Some(rulings) = &mut rulings { rulings.widen(&mut gaps, &all); }
+    if let Some(rulings) = &mut rulings { rulings.widen(&registry, &mut gaps, &all); }
     let mut verdicts = acts::verdicts(scope, &registry, &all, &gaps);
     if let Some(rulings) = &rulings { rulings.rule(&mut verdicts); }
     let mandates = authority::review(scope, &registry, &opened.rows);

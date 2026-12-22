@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use ledger::write::big;
 use wire::{J, R, obj, parse, s};
-use crate::acts::Verdict;
+use crate::acts::{Verdict, maybe};
 use crate::compare::{num, word};
 use crate::gaps::{Doubt, Found, Gap, range};
 use crate::purposes::Purposes;
@@ -22,6 +22,7 @@ pub struct Rulings {
     of: BTreeMap<usize, Ruling>,
     made_from: Vec<(&'static str, J)>,
     wider: usize,
+    narrower: Vec<J>,
 }
 
 pub fn read(text: &str, scope: &Scope, registry: &Registry, all: &Purposes) -> R<Rulings> {
@@ -30,7 +31,7 @@ pub fn read(text: &str, scope: &Scope, registry: &Registry, all: &Purposes) -> R
         if !doc.at(key)?.same(&ours) { return Err(format!("The statement has another {key} than this report: {} and not {}", doc.at(key)?.render(), ours.render())); }
     }
     let rules = doc.at("rules")?;
-    let mut out = Rulings { of: BTreeMap::new(), made_from: vec![("journal", s(rules.at("journal")?.text()?)), ("policy", s(rules.at("policy")?.text()?))], wider: 0 };
+    let mut out = Rulings { of: BTreeMap::new(), made_from: vec![("journal", s(rules.at("journal")?.text()?)), ("policy", s(rules.at("policy")?.text()?))], wider: 0, narrower: Vec::new() };
     for row in doc.at("verdicts")?.list()? {
         let Some(id) = word(row, "id")?.strip_prefix(PAYS) else { continue };
         let wrong = |e: String| format!("The statement about the purpose {id}: {e}");
@@ -53,9 +54,11 @@ fn judged(row: &J, ours: i128) -> R<Ruling> {
 }
 
 impl Rulings {
-    pub fn widen(&mut self, found: &mut Found, all: &Purposes) {
+    pub fn widen(&mut self, registry: &Registry, found: &mut Found, all: &Purposes) {
         for (at, theirs) in &self.of {
             let (low, high) = range(all.judged(*at).result(), found.judged(*at));
+            let beyond = theirs.low.is_some_and(|theirs| low.is_none_or(|ours| ours < theirs)) || theirs.high.is_some_and(|theirs| high.is_none_or(|ours| ours > theirs));
+            if beyond { self.narrower.push(obj(vec![("purpose", s(registry.rows[*at].id)), ("low", maybe(theirs.low)), ("high", maybe(theirs.high))])); }
             let less = match (low, theirs.low) { (None, _) => Some(0), (_, None) => None, (Some(ours), Some(theirs)) => Some((theirs - ours).min(0)) };
             let more = match (high, theirs.high) { (None, _) => Some(0), (_, None) => None, (Some(ours), Some(theirs)) => Some((theirs - ours).max(0)) };
             if (less, more) == (Some(0), Some(0)) { continue; }
@@ -77,7 +80,7 @@ impl Rulings {
 
     pub fn row(&self) -> J {
         let mut out = self.made_from.clone();
-        out.extend([("judged", big(self.of.len() as i128)), ("wider", big(self.wider as i128))]);
+        out.extend([("judged", big(self.of.len() as i128)), ("wider", big(self.wider as i128)), ("narrower", J::Arr(self.narrower.clone()))]);
         obj(out)
     }
 }

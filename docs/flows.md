@@ -316,17 +316,17 @@ flowchart TD
 
 ### One verdict in both reports
 
-The [statement](formats.md#gaiap-statement1) judges the same purposes. It tries open entries together, not one by one, and runs every deal again without them. With `--statement` this report takes that into account, so no two reports of one period say different things about one purpose.
+The [statement](formats.md#gaiap-statement1) decides the verdict of each purpose. It tries open entries together, not one by one, and runs every deal again without them. With `--statement` this report takes the verdicts from there, with both ends. Without it each open entry was tried alone, and the verdicts here are provisional.
 
 | The statement says | This report alone | With the statement |
 |---|---|---|
 | −10 to 20 cr, not sure | 20 cr, `pays` | −10 to 20 cr, `unknown`, because `statement` |
 | 5 cr or more, without a limit, sure | 20 cr, `pays` | 5 cr or more, `pays` |
-| 20 cr, sure | −30 to 20 cr, `unknown`, because `friend-price` | The same: the wider end counts |
+| 20 cr, sure | −30 to 20 cr, `unknown`, because `friend-price` | The same: the wider end counts. `narrower` names the purpose, because one of the two reports is wrong |
 | Sure of `costs` | 20 cr, `pays` | The check `verdicts-agree-with-the-statement` fails |
 | Another amount, entity, epoch or period | | It is refused |
 
-`statement` at the top names the journal and the policy that the statement was made from, how many purposes it `judged`, and for how many its range was `wider`. Without `--statement` it is `null`, and each open entry was tried alone.
+`statement` at the top names the journal and the policy that the statement was made from. It counts how many purposes the statement `judged` and for how many its range was `wider`. Without `--statement` it is `null`.
 
 ## What stands beside a verdict
 
@@ -587,7 +587,7 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 | A loss without a purpose | Goods: whoever bought or made them, by their shares in the pool. A lot: whoever began it, which is the first entry that names it. What a lot lacks belongs to them too |
 | What came back for it | Goes to the same purposes as the loss of the same lot, or else of the same item |
 | Who did it | The pilot of the entry, or else the pilot whose place the goods left. Whoever counts, or writes something down, is not the one who lost it |
-| A cost without a purpose | At worst it was for every purpose that this pilot worked for in that period, and began before it. What no such pilot did is shared by the goods that it took |
+| A cost without a purpose | At worst it was for every purpose that this pilot worked for in that period. An order or a project counts only if it had begun by then. What no such pilot did is shared by the goods that it took |
 | Income that is no sale | Support, grants, gains without a deal and debts that were let off never count as a sale, at either end of the range |
 
 </details>

@@ -3693,7 +3693,7 @@ class Rulings(Case):
                 self.assertEqual(self.judged(page, "shop"), judged)
                 self.assertEqual((number(row["range"]["low"]), number(row["range"]["high"]), [(number(gap["low"]), number(gap["high"])) for gap in row["range"]["gaps"]]), ends)
                 self.assertEqual({gap["what"] for gap in row["range"]["gaps"]}, {"statement"} if ends[2] else set())
-                self.assertEqual(page["statement"], {"journal": "sha256:" + "a" * 64, "policy": "sha256:" + "b" * 64, "judged": "1", "wider": str(len(ends[2]))})
+                self.assertEqual(page["statement"], {"journal": "sha256:" + "a" * 64, "policy": "sha256:" + "b" * 64, "judged": "1", "wider": str(len(ends[2])), "narrower": []})
 
     def test_a_loss_may_be_a_profit_in_the_more_careful_report(self):
         rules = policy([purpose("shop", None, "earn")])
@@ -3715,8 +3715,10 @@ class Rulings(Case):
         rules = policy([purpose("shop", None, "earn")], parties=[("pal", "related")])
         page = self.ruled(self.shop(to="pal"), rules, ("shop", 20, 20, 20, "yes", True))
         self.assertEqual((self.judged(page, "shop"), self.purpose(page, "shop")["range"]["low"]), (("unknown", "friend-price"), "-30"))
+        self.assertEqual(page["statement"]["narrower"], [{"purpose": "shop", "low": "20", "high": "20"}])
         page = self.ruled(self.shop(to="pal"), rules, ("shop", -31, 20, None, "yes", False))
         self.assertEqual([(gap["what"], gap["low"], gap["high"]) for gap in self.purpose(page, "shop")["range"]["gaps"]], [("statement", "-1", None), ("friend-price", "-50", "0")])
+        self.assertEqual(page["statement"]["narrower"], [])
         books = self.shop()
         books.add("rent", 40, "spend", "purpose=shop place=aurora", "cr 5 asset:cash place=treasury > expense:upkeep asserted")
         books.add("dug", 41, "make", "purpose=shop place=aurora", "item:ore 4 in:mined > held:free\nunpriced:ore 4 in:mined > held:free")
@@ -3724,6 +3726,18 @@ class Rulings(Case):
         page = self.ruled(books, rules, ("shop", 5, 15, 15, "yes", True))
         self.assertEqual({gap["what"]: (gap["low"], gap["high"]) for gap in self.purpose(page, "shop")["range"]["gaps"]}, {"no-evidence": ("0", "5"), "unpriced-input": (None, "0")})
         self.assertEqual((self.purpose(page, "shop")["range"]["low"], self.purpose(page, "shop")["range"]["high"], page["statement"]["wider"]), (None, "20", "0"))
+        self.assertEqual(page["statement"]["narrower"], [{"purpose": "shop", "low": "5", "high": "15"}])
+
+    def test_a_purpose_is_named_when_the_statement_missed_an_end(self):
+        rules = policy([purpose(name, None, "earn") for name in ("arcade", "bakery", "cellar", "depot")], parties=[("pal", "related")])
+        books = Store(1000)
+        for at, name in enumerate(("arcade", "bakery", "cellar", "depot")):
+            books.buy(f"b{at}", 24 + at, "crate", 3, 30, f"purpose={name}")
+            books.sell(f"s{at}", 30 + at, "crate", 3, 30, 50, f"purpose={name} party=pal")
+        page = self.ruled(books, rules, ("arcade", -30, 20, 20, "yes", False), ("bakery", -29, 20, 21, "yes", False), ("cellar", None, 20, 20, "yes", False), ("depot", -31, 20, 20, "yes", False))
+        self.assertEqual({row["id"]: (row["range"]["low"], row["range"]["high"], row["verdict"]) for row in page["purposes"]},
+            {"arcade": ("-30", "20", "unknown"), "bakery": ("-30", "21", "unknown"), "cellar": (None, "20", "unknown"), "depot": ("-31", "20", "unknown")})
+        self.assertEqual(page["statement"], {"journal": "sha256:" + "a" * 64, "policy": "sha256:" + "b" * 64, "judged": "4", "wider": "3", "narrower": [{"purpose": "bakery", "low": "-29", "high": "21"}]})
 
     def test_a_verdict_that_neither_doubts_must_be_the_same(self):
         rules = policy([purpose("shop", None, "earn")])
