@@ -9,19 +9,9 @@ from make import AURORA, CASES, CR, FOUNDRY, HOUR, START, TRADE, WEEK, Case, sta
 from say import asset, cash, good, into, line, till
 
 STEEL, SCANNER, FREE = {"steel": 30 * CR}, {"scanner": 100 * CR}, {"place": "foundry", "purpose": TRADE}
-
-
-def pays(case, amount, word, party="yard"):
-    case.tell(f"{word.replace(':', '-')}-{case.week}", case.at(5), "spend", {"by": case.pays(amount * CR), "into": [line(word)]}, party=party, **FREE)
-
-
-def taken(case, amount):
-    case.cash -= amount * CR
-    return [till(amount * CR)]
-
-
-def raid(case, ship, hour=1):
-    case.tell(f"raid-{case.week}", case.at(hour), "lose", {"plant": [asset(f"ship:hauler-{ship}")], "cause": "combat"}, purpose=TRADE)
+pays = lambda case, amount, word, party="yard": case.tell(f"{word.replace(':', '-')}-{case.week}", case.at(5), "spend", {"by": case.pays(amount * CR), "into": [line(word)]}, party=party, **FREE)
+taken = lambda case, amount: [till(int(row["amount"])) for row in case.pays(amount * CR)]
+raid = lambda case, ship, hour=1: case.tell(f"raid-{case.week}", case.at(hour), "lose", {"plant": [asset(f"ship:hauler-{ship}")], "cause": "combat"}, purpose=TRADE)
 
 
 @told(1)
@@ -298,6 +288,10 @@ sold-later    verdict   reason  received paid stock lost left  put own pushed un
               runs-down losses  1200     1800 0     700  -1300 0   0   0      500    -1300   0    -2100 -400  -1700 0      -2100
               runs-down costs   1200     2600 800   0    -600  800 0   800    1900   -1400   0    700   0     700   700    0
               pushed    savings 2400     1600 0     0    800   0   0   0      1100   800     0    1400  0     1400  1200   200
+dock          verdict reason received paid left put own saved ready credits more hours use growth payback
+              unknown first  1200     800  400  0   0   0     0     400     -    -     -   -      -
+              stands  buyers 1200     800  400  600 400 200   600   -200    0    0     0   0      -
+              turns   use    1500     800  700  0   0   0     0     700     300  0     300 300    2
 closed        verdict reason  received paid left more use spared growth
               unknown first   2400     2100 300  -    -   -      -
               lifted  service 2400     1600 800  500  500 500    0
@@ -411,7 +405,7 @@ LOTS = {"weeks": [lot("ship:hauler-3", "hauler", 1, 160, 700, 120, 1900), lot("s
         "swap": [lot("ship:hauler-2", "hauler", 1, 3, 700, 0, None)]}
 TARGETS = {"weeks": {"title": "Second smelter", "price": "400000", "saved": "330000", "refill": "0", "missing": "70000", "turnsLeft": "5000", "projection": True}, "loan": None,
            "saved-up": {"title": "Two more haulers", "price": "140000", "saved": "-50000", "refill": "0", "missing": "190000", "turnsLeft": "11875", "projection": True}}
-PUT = {("yard", 1): [put(None, "steel", 1, 168, 300, 0, 0, None), put("ship:hauler-2", "hauler", 1, 4, 100, 0, 0, None)],
+PUT = {("dock", 2): [put("dock-1", "dock", 2, 150, 500, 0, 0, True), put("depot-1", "depot", 2, 150, 100, 0, 0, None)], ("yard", 1): [put(None, "steel", 1, 168, 300, 0, 0, None), put("ship:hauler-2", "hauler", 1, 4, 100, 0, 0, None)],
        ("yard", 2): [put("ship:hauler-2", "hauler", 2, 4, 50, 0, 0, True), put("ship:hauler-2", "hauler", 2, 4, 300, 300, 0, True)],
        ("fitted", 2): [put("ship:hauler-1", "scanner", 2, 3, 100, 100, 0, True)], ("replaced", 3): [put("ship:hauler-4", "hauler", 3, 160, 700, 0, 700, True)]}
 ONCE = {("trade-up", 2): [row("equipment-sold", "hauler", "foundry", None, 500), row("traded-in", None, None, None, -500)], ("apart", 1): [row("from-equipment", "steel", "foundry", 30, 900), row("equipment-sold", "hauler", "foundry", None, 800), row("given", "fuel", "foundry", 20, 100)]}

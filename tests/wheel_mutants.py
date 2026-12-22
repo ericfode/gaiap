@@ -67,6 +67,8 @@ MUTANTS = (
     ("a loss slows every hour", "turns", "(before.left as i128 + before.lines.lost)", "(before.left as i128)"),
     ("a week of losses has a pace below zero", "turns", "(before.left as i128 + before.lines.lost).max(0)", "(before.left as i128 + before.lines.lost)"),
     ("a payback is shown for what nobody saw at work", "turns", "ready > 0 && 2 * part(true) >= ready", "ready > 0"),
+    ("what guests pay for shows nothing", "turns", "is_some_and(|place| flow.serves(*place))", "is_none()"),
+    ("guests at any place show it", "flows", "line.place == place && deal.amount > 0", "deal.amount > 0"),
     ("a prize is no push", "turns", "(\"once\", once)", "(\"once\", 0 * once)"),
     ("a loss that did not come again is growth", "turns", "cr(parts.hours + parts.usage - losses - service)?", "cr(parts.hours + parts.usage - service)?"),
     ("a ship that only takes the place of a lost one is growth", "turns", "rest.clamp(0, due + part)", "rest.clamp(0, 0 * (due + part))"),

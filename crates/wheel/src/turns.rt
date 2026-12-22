@@ -273,7 +273,7 @@ pub fn works<'a>(past: &Past<'a>, policy: &Policy, lot: &'a str, flow: &Flow<'a>
     if !past.there(lot, flow) { return None; }
     let kind = past.gear.get(lot).copied();
     let watched = past.marked.iter().any(|other| past.gear.get(other).copied() == kind) || policy.ways.iter().any(|way| way.ship.as_deref() == kind);
-    if watched { Some(false) } else { None }
+    if watched { Some(false) } else if past.home.get(lot).is_some_and(|place| flow.serves(*place)) { Some(true) } else { None }
 }
 
 fn ready<'a>(past: &Past<'a>, at: usize, earlier: &[Turn<'a>], put: &[Put<'a>]) -> Vec<(&'a str, u64)> {

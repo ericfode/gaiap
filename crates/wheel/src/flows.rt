@@ -91,6 +91,7 @@ pub struct Past<'a> {
     pub batches: BTreeMap<&'a str, Batch<'a>>,
     pub flown: BTreeMap<&'a str, &'a str>,
     pub gear: BTreeMap<&'a str, &'a str>,
+    pub home: BTreeMap<&'a str, &'a str>,
     pub marked: BTreeSet<&'a str>,
     pub became: BTreeMap<&'a str, &'a str>,
     pub aims: BTreeMap<&'a str, &'a str>,
@@ -217,8 +218,9 @@ impl<'a> Past<'a> {
 
     fn end(&mut self, turn: usize) { (self.flows[turn].shelf, self.flows[turn].aside) = (self.free.clone(), self.aside); }
 
-    fn serve(&mut self, lot: &'a str, item: &'a str, x: i128) {
+    fn serve(&mut self, lot: &'a str, (item, place): Spot<'a>, x: i128) {
         self.gear.entry(lot).or_insert(item);
+        if x > 0 { self.home.insert(lot, place); }
         let there = self.there.entry(lot).or_default();
         *there += x;
         if *there > 0 { self.ended.remove(lot); } else { self.ended.insert(lot, self.now); }
@@ -330,7 +332,7 @@ impl<'a> Past<'a> {
         for (cell, sign) in [(m.from, -x), (m.to, x)] {
             let at = j.cells[cell as usize].at;
             if j.element(cell) == Element::Held { self.hold((item, j.text(at.place)), turn, sign, 0); }
-            if j.class(cell).code == SERVICE { self.serve(j.text(at.lot), item, sign); }
+            if j.class(cell).code == SERVICE { self.serve(j.text(at.lot), (item, j.text(at.place)), sign); }
             if j.class(cell).code == "held:free" { *self.free.entry((item, j.text(at.place))).or_default() += sign; }
         }
         let end = |cell: u32| End { code: j.class(cell).code, lot: j.text(j.cells[cell as usize].at.lot), spot: (item, j.text(j.cells[cell as usize].at.place)) };
@@ -436,6 +438,8 @@ impl<'a> End<'a> {
 }
 
 impl<'a> Flow<'a> {
+    pub fn serves(&self, place: &str) -> bool { !place.is_empty() && self.received.iter().any(|(line, deal)| line.name == "service" && line.place == place && deal.amount > 0) }
+
     pub fn traded(&self, side: &'static str, spot: Spot<'a>) -> Vec<Deal> {
         let mut rows: Vec<Deal> = self.deals.get(&(side, spot)).into_iter().flat_map(|deals| deals.values().copied()).collect();
         let all = rows.iter().fold(Deal::default(), |sum, deal| Deal { units: sum.units + deal.units, amount: sum.amount + deal.amount });

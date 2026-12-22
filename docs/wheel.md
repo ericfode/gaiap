@@ -86,7 +86,7 @@ Left over + what does not repeat + outside money = put in + paid out + kept. Thi
 | Other prices | Left over − the same goods at the prices of the turn before |
 | Better or worse use | The rest |
 
-**Growth** = difference − other prices − `spared`. Spared is a loss that did not come again, what only makes up for the hours of a lost ship, and a promised service that was not given. **Payback** = all that was put into what came into use in the turn before ÷ growth. It is observed, so it shows only if at least half of that was seen at work. If the purpose has a plan, the payback of the plan stands beside it as `forecast`.
+**Growth** = difference − other prices − `spared`. Spared is a loss that did not come again, what only makes up for the hours of a lost ship, and a promised service that was not given. **Payback** = all that was put into what came into use in the turn before ÷ growth. It is observed, so it shows only if at least half of that was seen at work: by its hours, by a trip or a job that names it, or by guests who paid where it stands. If the purpose has a plan, the payback of the plan stands beside it as `forecast`.
 
 The prices of the turn before are, unit by unit and the best first: what it paid or got itself for the same goods at the same place, else the best quote that was fresh at its end, else the nearest one. More units than that count at the last of these prices or at the price of today, whichever is worse. So a lower bid that we reach only because we sell more is no change of prices. If a missing price could change the verdict, the verdict is `unknown` and `missing` names the price.
 
@@ -121,7 +121,7 @@ flowchart LR
 
 ## Cases to check by hand
 
-One trip of a hauler takes 40 hours. It buys 100 plates for 600 and 40 fuel for 200 and sells for 1,200. So a trip leaves 400, or 10.00 for each hour. A hauler costs 700.
+One trip of a hauler takes 40 hours. It buys 100 plates for 600 and 40 fuel for 200 and sells for 1,200. So a trip leaves 400, or 10.00 for each hour. A hauler costs 700. The first verdict is always `unknown`, so the verdicts here start with the second week.
 
 | Case | What happens | Left over | Verdict | The sum |
 |---|---|---:|---|---|
@@ -134,14 +134,13 @@ One trip of a hauler takes 40 hours. It buys 100 plates for 600 and 40 fuel for 
 | `idle` | Two haulers fly, a third is bought and never flies | 800, 800 | `stands` | +0 for 700. The 700 are a leak |
 | `replaced` | Three haulers fly, and the yard takes a rent of 100. A raid destroys one hauler and 50 plates worth 300. Two fly on, then the hauler is replaced and three fly again | 1,100, 100, 700, 1,100 | `slows`, `lifted`, `lifted` | Lost 700 + 300, put in 700 − 700 = 0. Spared are first the 1,000, then the 1,100 − 700 = 400 that were missing without the hauler |
 | `trade-up` | Two haulers fly. One is sold for 500, and a freighter for 1,400 that carries twice as much takes its place | 800, 800, 1,400 | `stands`, `turns` | Put in 1,400 − 500 = 900, as if it were one deal. Payback 900 ÷ 600 = 1.5 |
+| `dock` | One hauler flies. A dock for 500 is bought at Foundry, and a depot for 100 at Aurora. Then guests pay 300 a week at Foundry | 400, 400, 700 | `stands`, `turns` | Payback 600 ÷ 300 = 2. It shows because guests paid where the dock stands, and the dock is more than half of the 600 |
 | `closed` | The station serves 100 guests with supplies for 500. Then it closes | 300, 800 | `lifted` | +500, all of it spared: the guests were promised |
 | `two-haulers` | Two haulers carry the 100 plates that one carried | 400, 200 | `slows` | 40 hours more × 10.00 = +400, worse use −600 |
 | `own-fuel` | 40 fuel bring 200 ore, which make 120 fuel. The week burns 160 | 1,540 | `unknown` | Made ÷ used = 120 ÷ 160 = 0.75. One unit of fuel brings back 120 ÷ 40 = 3 |
 | `water` | Guests pay 52 for 4 water. Water gets dearer, from 10.00 to 14.00 | 12, −4 | `runs down` | 52 − 40 = 12, then 52 − 56 = −4 |
 | `unsure` | One trip a week. At the end 100 are missing | 400, 400 | `unknown` | 100 ÷ (1,200 + 800 + 100) = 4.8%, more than 1% |
 | `unpriced` | The second week also trades spice, which had no price before | 400, 700 | `unknown` | `missing` names the bid and the ask for spice |
-
-The verdicts start with the second week. The first is always `unknown`.
 
 ```sh
 python3 examples/wheel/make.py FOLDER
