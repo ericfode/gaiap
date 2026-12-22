@@ -87,7 +87,7 @@ pub struct Batch<'a> {
 pub struct Past<'a> {
     pub flows: Vec<Flow<'a>>,
     pub batches: BTreeMap<&'a str, Batch<'a>>,
-    pub again: BTreeSet<Spot<'a>>,
+    pub flown: BTreeMap<&'a str, &'a str>,
     pub gear: BTreeMap<&'a str, &'a str>,
     pub marked: BTreeSet<&'a str>,
     pub became: BTreeMap<&'a str, &'a str>,
@@ -147,7 +147,6 @@ pub fn read<'a>(j: &'a Journal, policy: &Policy) -> R<Past<'a>> {
         }
     }
     past.begin(spans.len());
-    past.repeat(policy);
     Ok(past)
 }
 
@@ -228,6 +227,8 @@ impl<'a> Past<'a> {
             valued: met(&|cell| matches!(side(j.class(cell)), Side::Income | Side::Luck | Side::Outside), &|cell| matches!(side(j.class(cell)), Side::Stock | Side::Gear)),
             apart: met(&|cell| code(cell) == SERVICE, &|cell| j.element(cell) == Element::Out),
         };
+        let open = |name: &str| entry.moves.iter().map(|m| j.cells[m.to as usize]).find(|cell| j.text(cell.account) == name).map(|cell| j.text(cell.at.lot));
+        if let (Some(trip), Some(ship)) = (open("memo:open:run"), open("memo:open:busy")) { self.flown.insert(trip, ship); }
         for m in &entry.moves {
             let lot = j.text(j.cells[m.to as usize].at.lot);
             if side(j.class(m.to)) == Side::Gear && !entry.at.purpose.is_none() { self.aims.entry(lot).or_insert(j.text(entry.at.purpose)); }
@@ -278,23 +279,6 @@ impl<'a> Past<'a> {
             *pool = Deal { units: pool.units + units.max(0), amount: pool.amount + amount.max(0) };
         }
         *held = Deal { units: held.units + units, amount: held.amount + amount };
-    }
-
-    fn repeat(&mut self, policy: &Policy) {
-        let known = |spot: &Spot<'a>| policy.quotes.iter().any(|quote| quote.side == "ask" && quote.item == spot.0 && quote.place == spot.1)
-            || policy.ways.iter().any(|way| way.gives.item == spot.0 && way.gives.place == spot.1);
-        let firm: BTreeSet<Spot<'a>> = self.held.keys().copied().filter(|spot| self.again.contains(spot) || known(spot)).collect();
-        let mut again: BTreeSet<Spot<'a>> = self.held.keys().copied().collect();
-        loop {
-            let mut next = firm.clone();
-            for batch in self.batches.values() {
-                let whole = batch.ins.iter().all(|(spot, units)| *units <= 0 || again.contains(spot) || batch.outs.contains_key(spot));
-                if whole { next.extend(batch.outs.iter().filter(|(spot, units)| **units > 0 && again.contains(spot) && !batch.ins.contains_key(spot)).map(|(spot, _)| *spot)); }
-            }
-            if next == again { break; }
-            again = next;
-        }
-        self.again = again;
     }
 
     fn credits(&mut self, j: &'a Journal, m: &Move, turn: Option<usize>) {
@@ -356,24 +340,14 @@ impl<'a> Past<'a> {
             self.flows[turn].add(a.0, to.lot, now);
             self.flows[turn].thing(Change::Fitted, to.lot, a, x);
         } }
-        if from.code == SERVICE || to.code == SERVICE { return; }
-        if away(&to) && from.lot != to.lot {
-            *self.batches.entry(to.lot).or_default().ins.entry(a).or_default() += x;
-            if let Some(turn) = turn { *self.flows[turn].uses.entry(a).or_default().entry(to.lot).or_default() += x; }
-        }
-        if away(&from) && from.lot != to.lot {
-            *self.batches.entry(from.lot).or_default().outs.entry(b).or_default() += x;
-            if let Some(turn) = turn { self.flows[turn].done.insert(from.lot); }
-        }
-        if a == b { return; }
-        let hand = !away(&from) && !away(&to);
-        if hand {
-            let batch = self.batches.entry(self.deed.id).or_default();
-            *batch.ins.entry(a).or_default() += x;
-            *batch.outs.entry(b).or_default() += x;
-        }
+        if from.code == SERVICE || to.code == SERVICE || a == b { return; }
+        let lot = if away(&from) && !from.lot.is_empty() { from.lot } else { self.deed.id };
+        let batch = self.batches.entry(lot).or_default();
+        *batch.ins.entry(a).or_default() += x;
+        *batch.outs.entry(b).or_default() += x;
         let Some(flow) = turn.map(|turn| &mut self.flows[turn]) else { return };
-        if hand { *flow.uses.entry(a).or_default().entry(self.deed.id).or_default() += x; }
+        flow.done.insert(lot);
+        *flow.uses.entry(a).or_default().entry(lot).or_default() += x;
         flow.thing(Change::Stock, "", a, -x);
         flow.thing(Change::Stock, "", b, x);
         if !away(&to) { *flow.came.entry(b).or_default() += x; }
@@ -385,8 +359,8 @@ impl<'a> Past<'a> {
         let makes = !["in:opening", "in:bought", "in:given", "in:found"].contains(&how);
         if site && serves { self.became.insert(from.lot, ship); }
         if how == "in:opening" && serves { self.began.insert(ship, 0); }
-        if how == "in:bought" && !swap || makes && from.lot.is_empty() { self.again.insert(spot); }
-        let batch = if how == "in:bought" && swap { id } else if makes && !apart && !site { from.lot } else { "" };
+        let work = if from.lot.is_empty() { id } else { from.lot };
+        let batch = if how == "in:bought" && swap { id } else if makes && !apart && !site { work } else { "" };
         if !batch.is_empty() { *self.batches.entry(batch).or_default().outs.entry(spot).or_default() += x; }
         let Some(flow) = turn.map(|turn| &mut self.flows[turn]) else { return };
         if serves { flow.add(spot.0, ship, now); }
@@ -404,7 +378,7 @@ impl<'a> Past<'a> {
         if makes && kind != Change::Apart {
             *flow.made.entry(spot.0).or_default() += x;
             *flow.came.entry(spot).or_default() += x;
-            flow.done.insert(from.lot);
+            flow.done.insert(work);
         }
         flow.thing(kind, ship, spot, x);
     }
