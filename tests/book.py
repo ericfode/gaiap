@@ -106,7 +106,7 @@ class Case(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
-    def run_book(self, rows, prior=None, **policy):
+    def run_book(self, rows, prior=None, seconds=None, **policy):
         (self.folder / "events.ndjson").write_text(rows if isinstance(rows, str) else lines(rows))
         (self.folder / "policy.json").write_text(json.dumps({**POLICY, **policy}))
         flags = []
@@ -114,7 +114,7 @@ class Case(unittest.TestCase):
             (self.folder / "prior.ndjson").write_text(prior)
             flags = ["--prior", self.folder / "prior.ndjson"]
         return subprocess.run([BINARY, "book", *flags, self.folder / "events.ndjson", self.folder / "policy.json"],
-                              text=True, capture_output=True)
+                              text=True, capture_output=True, timeout=seconds)
 
     def raw(self, rows, prior=None, **policy):
         result = self.run_book(rows, prior, **policy)
@@ -1908,6 +1908,16 @@ class Time(Case):
         cells = balances(self.book(rows))
         self.assertEqual((cells["cr asset:cash treasury"], cells["cr expense:goods aurora ore"], cells["cr asset:stock aurora ore"]), (500, 450, 450))
         self.assertFalse([key for key in cells if "unidentified" in key or "found" in key])
+
+    def test_a_crowded_moment_is_booked_at_once(self):
+        pick, rows = random.Random(8), [START]
+        for index in range(4000):
+            kind, here = pick.choice(["buy", "sell", "use", "move"]), pick.choice(["aurora", "borealis", "foundry", "quarry"])
+            line = goods(pick.choice(["ore", "gas", "water"]), pick.randint(1, 9), *[pick.randint(1, 9999)] * (kind in ("buy", "sell")))
+            rest = {"use": {"into": [{"as": "fuel"}]}, "move": {"from": {"place": here}, "to": {"place": "quarry" if here == "aurora" else "aurora"}}}
+            rows.append(event(f"e{index}", kind, 1, {"goods": [line], **rest.get(kind, {"by": [CASH]})}, {} if kind == "move" else {"place": here}))
+        done = self.run_book(rows, seconds=20)
+        self.assertEqual((done.returncode, len(done.stdout.splitlines())), (0, len(rows)), done.stderr)
 
     def test_goods_that_come_back_can_go_out_at_once(self):
         entries = self.book([

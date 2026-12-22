@@ -195,6 +195,7 @@ MUTANTS = (
     ("new terms come after their use", "order", "if kind == \"amend\" { tie.amends(e.at.lot); }", ""),
     ("goods of a closed lot come home too late", "order", "if kind == \"close\" { tie.feeds.push(", "if kind == \"closed\" { tie.feeds.push("),
     ("raw goods come too late", "order", "if kind == \"post\" { self.raws(&mut tie, e); }", ""),
+    ("a circle does not wait for goods that are short", "order", ".find(|i| !stuck.contains(i))", ".find(|i| stuck.len() < 9999 || !stuck.contains(i))"),
     ("a circle takes all its events at once", "order", "let chosen = if free.is_empty() {", "let chosen = if free.len() < 99 {"),
     ("the newest gap is explained first", "issue", "for piece in pieces.iter_mut() {", "for piece in pieces.iter_mut().rev() {"),
     ("a changed place is corrected at the new place only", "issue", "let moved = !chain.booked.is_empty() && chain.at != at;", "let moved = chain.booked.is_empty() && chain.at != at;"),

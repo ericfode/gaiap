@@ -88,19 +88,16 @@ impl Queue {
     }
 
     pub fn circle(&mut self) -> Vec<usize> {
-        for start in self.blocked.iter().copied().collect::<Vec<usize>>() {
-            let mut from = start;
-            loop {
-                let ahead = self.reach(from, None, true);
-                if ahead.iter().any(|i| !self.blocked.contains(i)) { break; }
-                let back = self.reach(from, Some(&ahead), false);
-                match ahead.iter().find(|i| !back.contains(i)) {
-                    Some(other) => from = *other,
-                    None => return self.untie(ahead),
-                }
+        let stuck = self.reach(self.deferred(), None, false);
+        let Some(mut from) = self.blocked.iter().copied().find(|i| !stuck.contains(i)) else { return Vec::new() };
+        loop {
+            let ahead = self.reach(vec![from], None, true);
+            let back = self.reach(vec![from], Some(&ahead), false);
+            match ahead.iter().find(|i| !back.contains(i)) {
+                Some(other) => from = *other,
+                None => return self.untie(ahead),
             }
         }
-        Vec::new()
     }
 
     fn untie(&mut self, circle: BTreeSet<usize>) -> Vec<usize> {
@@ -111,11 +108,10 @@ impl Queue {
         chosen
     }
 
-    fn reach(&self, from: usize, within: Option<&BTreeSet<usize>>, ahead: bool) -> BTreeSet<usize> {
-        let mut found = BTreeSet::new();
+    fn reach(&self, from: Vec<usize>, within: Option<&BTreeSet<usize>>, ahead: bool) -> BTreeSet<usize> {
+        let mut open = from;
+        let mut found: BTreeSet<usize> = open.iter().copied().collect();
         let mut wells = BTreeSet::new();
-        let mut open = vec![from];
-        found.insert(from);
         while let Some(i) = open.pop() {
             let (mine, next) = if ahead { (&self.ties[i].draws, &self.feeders) } else { (&self.ties[i].feeds, &self.drawers) };
             for well in mine {
