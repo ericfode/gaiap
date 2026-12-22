@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 373 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 39 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 40 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -586,6 +586,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D77 | What a friend paid in and got back within the idle limit, `book` | A loan from the start, so a debt at a close in between | A contribution, and later a distribution. The close shows no debt | [312], [318] | settled, needs code |
 | D78 | Goods that are set aside for an order, a contract or a job, `book` | They stay in the pool of their place | They keep the cost of the moment when they were set aside. The issuer chooses which cost leaves: +30 cr instead of −20 cr | [303], [302] | settled, needs code |
 | D79 | What a friend paid above the independent price shortly before the end, `close` | At worst it goes back. The result stays | "Are the assets worth at least the debts" and "does free cash cover every debt" stay a plain yes | [805], [403] | settled, needs code |
+| D80 | Goods that come back with a fee, `book` | Price and fee are shared as one amount | Each by itself: one centi-cr can land elsewhere | [103.2], [317] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

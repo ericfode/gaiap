@@ -477,8 +477,21 @@ class Reports(Books):
         self.close(begins(100, goods("plate", 10, 80, place="aurora")), sell("s", DAY, "plate", 10, 100, party="pilot-5"), back, parties=friends)
         self.settles("C02", [self.earned("sales"), self.earned("other-costs"), self.holds("stock")], [0, cr(1), cr(80)])
 
+    def test_317_one_purchase_two_sales(self):
+        self.says(317, "for all matched units of one purchase together")
+        shelf = begins(1000, goods("plate", 20, 200, place="aurora"))
+        self.close(shelf, sell("a", DAY, "plate", 10, 200), sell("c", 2 * DAY, "plate", 10, 100), buy("b", 3 * DAY, "plate", 20, 300))
+        self.assertEqual([self.statement["result"]["net"], self.earned("other-costs"), self.earned("disposal-gains"), self.holds("stock")], ["0", 0, 0, cr(200)])
+
+    def test_317_back_with_a_fee(self):
+        self.says("103.2", "An amount made of parts, such as the kinds of cost in a job, is shared as a whole first.")
+        both, sold, cost = 101 + 1, 100, 80
+        back = event("b", "buy", 3 * DAY, {"goods": [goods("plate", 2, "1.01")], "charges": [line("fee", "0.01")], "by": [CASH]}, place="aurora", party="vega")
+        self.close(begins(1000, goods("plate", 1, "0.80", place="aurora")), sell("s", DAY, "plate", 1, 1), back)
+        self.settles("D80", [self.net(), self.holds("stock")], [sold - both // 2, cost + both // 2])
+
     def test_317_special_cases(self):
-        self.says(317, "| With a fee | The fee is part of the difference |", "It came before the sale, and nothing came back |")
+        self.says(317, "| With a fee | Price and fee are one amount ([103.2](#1032--rounding)). The fee is part of the difference |", "It came before the sale, and nothing came back |")
         shelf = begins(1000, goods("plate", 10, 100, place="aurora"))
         fee = event("b", "buy", 2 * DAY, {"goods": [goods("plate", 10, 210)], "charges": [line("fee", 2)], "by": [CASH]}, place="aurora", party="vega")
         self.close(shelf, sell("s", DAY, "plate", 10, 200), fee)

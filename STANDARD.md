@@ -1136,14 +1136,14 @@ flowchart LR
 3. Save the name of the other side with every fill. The answer to a trade and the notice of a fill give it. The public list of fills shows both names for about 7 days. The action log does not keep it. Without a name the party is `unknown` ([101]). An exchange is a place, never a party.
 4. For each related party print sales, purchases, loans, balances and goods held. Beside each price print the independent price ([403]), or say there is none. Add up what the group gained by the difference, and what it lost. This is printed, not booked.
 5. Do the same for all unknown parties together.
-6. What is sold or given to a party and comes back from it within the idle limit ([318]) was neither sold nor given. This holds for goods, and for ships, facilities and rights of one kind. The oldest deal is matched first, whatever the place. What is matched keeps its cost. Only the credits lost or gained between the two deals count, as other cost or as a one-time gain. The table shows the special cases.
+6. What is sold or given to a party and comes back from it within the idle limit ([318]) was neither sold nor given. This holds for goods, and for ships, facilities and rights of one kind. The oldest deal is matched first, whatever the place. What is matched keeps its cost. Only the difference between what it had brought and what it costs now counts, for all matched units of one purchase together: as other cost, or as a one-time gain. The table shows the special cases.
 7. A party that only passes goods or money on to a related party is itself related.
 8. What is sold with an agreement to take it back was not sold either, however late that is. Nor was what the buyer may still return. The money is a loan ([310]).
 9. Print every party that both bought from the group and sold to it in the period, with both sums. Two prices that are too high pay for each other, and both sides show a profit.
 
 | It comes back | Then |
 |---|---|
-| With a fee | The fee is part of the difference |
+| With a fee | Price and fee are one amount ([103.2](#1032--rounding)). The fee is part of the difference |
 | At the moment of the sale | What comes in counts first ([205]). It came before the sale, and nothing came back |
 | And a price or a name is missing | Listed, not matched. A party without a name already stands among the unknown ones |
 | From another friend | Matched if the entry names the sale |
