@@ -1153,6 +1153,9 @@ class Receipts(Books):
         journal, _ = self.closed(world)
         self.assertEqual(unexplained(journal), {("item:steel", "hold:pilot-1"): -1})
         self.assertEqual(classes(journal), {"asset:cash": 50_300, "asset:stock": 540, "revenue:goods": -1200, "expense:goods": 900 * 4 // 10, "equity:opening": -50_000})
+        world.fact("pilot-1", "command", world.command("spacemolt", "sell", item_id="steel", quantity=7), [(PAID, "revenue:market_sale", "cr", 600, "cash_realized")])
+        journal, left_out = self.closed(world)
+        self.assertEqual((classes(journal)["asset:stock"], left_out["booked_before_seen"]), (540, []))
 
     def test_goods_that_were_seen_once_are_those_of_one_receipt(self):
         world = World(["pilot-1"], 50_000)
@@ -1754,7 +1757,7 @@ class Jobs(Small):
             world = self.yard()
             self.add(world, "job-1", self.paid(1000) + self.used(), runs=1, produces=both)
             self.hear(world, storage, moves, *more, **goods)
-            self.assertEqual((self.ends(world), self.held(), self.early()), ({"asset:cash": 3200, "asset:stock": 1800, "equity:opening": -5000}, held, early))
+            self.assertEqual((self.ends(world), self.held(), self.early(), self.noted()), ({"asset:cash": 3200, "asset:stock": 1800, "equity:opening": -5000}, held, early, {}))
 
     def test_one_reading_may_name_the_same_goods_in_two_places(self):
         world = self.yard()
@@ -1824,6 +1827,7 @@ class Jobs(Small):
         both = {("aurora", "item:steel"): -4}
         for names, listed, still, facility, has, opened, early, notes in (
             (["job-1"], 4, (), "mill-1", 4, [], both, {self.TWICE: 1}),
+            (["job-1"], 3, (), "mill-1", 4, [], {("aurora", "item:steel"): -3}, {self.TWICE: 1}),
             (["job-1", "job-2"], 8, (), "mill-1", 8, [], both, {self.TWICE: 1}),
             (["job-1", "job-2"], 4, ("job-2",), "mill-1", 4, ["job-2"], both, {self.TWICE: 1}),
             (["job-1", "job-2"], 4, (), "mill-2", 4, ["job-2"], both, {self.TWICE: 1}),
@@ -1837,6 +1841,10 @@ class Jobs(Small):
             self.ends(world)
             self.assertEqual((self.held("aurora"), sorted(self.open()), self.early(), self.noted()), ({"steel aurora": has}, opened, early, notes))
             self.assertEqual(stock(self.journal)["steel"], 1800 * (len(names) - len(opened)))
+            self.read(world, self.made("store", steel=6), *still)
+            self.ends(world)
+            left = (4 - listed) * (listed < 4)
+            self.assertEqual((self.held("aurora"), self.early()), ({"steel aurora": has + 6 - left}, {place: amount - left for place, amount in early.items()}))
 
     def test_what_a_job_made_lies_where_the_job_ran(self):
         for moves, early in (self.made("away", steel=4), {("borealis", "item:steel"): -4, ("aurora", "item:steel"): 4}), ([], {("aurora", "item:steel"): 4}):
