@@ -45,6 +45,13 @@ impl Refs {
     }
 }
 
+impl Seen {
+    pub fn join(&mut self, other: Seen) {
+        self.count += other.count;
+        for id in other.entries { if self.entries.len() < SHOWN && !self.entries.contains(&id) { self.entries.push(id); } }
+    }
+}
+
 impl Sum {
     pub fn add(&mut self, rank: usize, amount: i128) {
         self.amount += amount;

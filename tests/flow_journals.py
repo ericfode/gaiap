@@ -1,15 +1,15 @@
-"""Write small journals by hand, one line per move, for tests/flow.py."""
+"""Write small journals and policies by hand, one line per move, for tests/flow.py."""
 
 import json
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples" / "flow"))
-
-from world import HOUR, policy, purpose, text
-
+HOUR, DAY = 3_600_000, 86_400_000
 DIMS = ("place", "item", "lot", "purpose", "actor", "party")
 KINDS = ("observed", "agreed", "allocated", "estimated", "asserted", "unexplained")
+PLACES = (("quarry", "mine"), ("foundry", "refinery"), ("aurora", "station"), ("borealis", "station"), ("treasury", "account"))
+
+
+def text(value):
+    return None if value is None else str(int(value))
 
 
 def dims(words):
@@ -32,15 +32,27 @@ class Journal:
     def __init__(self):
         self.rows = []
 
-    def add(self, name, hour, kind, at, moves, known=None, corrects=None, evidence=True, receipt=None):
-        when = None if hour is None else int(hour * HOUR)
-        seen = when if known is None else int(known * HOUR)
-        earlier = next((row for row in self.rows if row["id"] == corrects), {"revision": 0})
-        self.rows.append({
-            "format": "gaiap-ledger/2", "entity": "lantern", "source": "books", "epoch": "s1", "id": name, "kind": kind,
-            "effectiveMs": text(when), "observedMs": text(seen), "admittedMs": text(seen), "revision": earlier["revision"] + 1, "corrects": corrects,
-            "evidence": [receipt or f"receipt-{name}"] if evidence else [], "at": dims(at.split()),
-            "moves": [move(line.strip()) for line in moves.strip().splitlines()]})
+    def add(self, name, hour, at, *lines, known=None, corrects=None, kind="note"):
+        when = None if hour is None else hour * HOUR
+        seen = when if known is None else known * HOUR
+        revision = next((row["revision"] for row in self.rows if row["id"] == corrects), 0) + 1
+        self.rows.append({"format": "gaiap-ledger/2", "entity": "lantern", "source": "books", "epoch": "s1", "id": name, "kind": kind, "effectiveMs": text(when), "observedMs": text(seen),
+            "admittedMs": text(seen), "revision": revision, "corrects": corrects, "evidence": [f"receipt-{name}"], "at": dims(at.split()), "moves": [move(line) for line in lines]})
+        return self.rows[-1]
 
     def text(self):
         return "".join(json.dumps(row, separators=(",", ":")) + "\n" for row in self.rows)
+
+
+def purpose(name, parent=None, aim="make", level="standing", goals=(), revisions=()):
+    return {"id": name, "parent": parent, "title": name.replace("-", " ").capitalize(), "level": level, "aim": aim, "goals": [{"metric": metric, "amount": str(amount)} for metric, amount in goals],
+        "revisions": [{"revision": at + 1, "effectiveMs": text(hour * HOUR), "admittedMs": text(hour * HOUR), "status": status, "officer": "steward", "authority": f"vote-{at + 1}", "ceiling": text(ceiling)}
+            for at, (hour, status, ceiling) in enumerate(revisions)]}
+
+
+def policy(*purposes, start=0, stop=168, known=None, quotes=(), keep=(), idle=None, places=(), pools="place"):
+    return {"format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": text(start * HOUR), "toMs": text(stop * HOUR), "knownByMs": text((known or stop) * HOUR)}, "pools": pools,
+        "purposes": [row if isinstance(row, dict) else purpose(row) for row in purposes], "places": [{"id": name, "parent": parent, "kind": kind} for name, kind, parent in
+            (*((name, kind, None) for name, kind in PLACES), *places)], **({"limits": {"idleMs": text(idle * HOUR)}} if idle is not None else {}),
+        "keep": [{"item": item, "place": place, "units": str(units)} for item, place, units in keep],
+        "quotes": [{"item": item, "place": place, "side": side, "price": str(price), "depth": text(depth), "atMs": text(hour * HOUR)} for item, place, side, price, depth, hour in quotes]}

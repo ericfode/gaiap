@@ -127,7 +127,7 @@ impl<'a> Finder<'_, 'a, '_> {
         let facts = self.facts;
         let mut busy: BTreeSet<Sym> = facts.scope.works.values().map(|work| work.ship).collect();
         busy.extend(facts.went.latest.keys().copied());
-        let kinds: BTreeSet<&str> = facts.tanks.keys.iter().filter(|key| busy.contains(&key.lot) && !key.lot.is_none()).map(|key| key.item).collect();
+        let kinds: BTreeSet<&str> = facts.kinds().into_iter().filter(|row| busy.contains(&row.0)).map(|row| row.1).collect();
         let mut rests: BTreeMap<(&str, &Option<String>, &Option<String>), Vec<&Asset>> = BTreeMap::new();
         for ship in &self.table.assets {
             let works = kinds.contains(ship.kind.as_str()) || ship.id.starts_with("ship:");
