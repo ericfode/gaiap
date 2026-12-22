@@ -159,7 +159,7 @@
     "left":"40000",
     "once":{"amount":"0","rows":[],"rest":null},
     "outside":{"amount":"0","rows":[],"rest":null},
-    "putIn":{"amount":"0","own":"0","saved":"0","pushed":"0","unpaid":"0","ready":"0","rows":[]},
+    "putIn":{"amount":"0","own":"0","saved":"0","pushed":"0","unpaid":"0","ready":"0","rows":[],"rest":null},
     "paidOut":"0",
     "kept":{"amount":"40000","credits":"40000","claims":"0","debts":"0","goods":"0","toPutBack":"0"},
     "hoursMs":"576000000",
@@ -168,13 +168,13 @@
     "forecast":null,
     "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"aurora","units":"60","each":"1200","gets":"867","way":"carry-plates","ship":"hauler","idle":"0"},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"0"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
-    "idle":[],
+    "idle":{"amount":"0","rows":[],"rest":null},
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
    }
   ],
   "loops":[],
   "target":null,
-  "lots":[]
+  "lots":{"amount":"0","rows":[],"rest":null}
  },
  "ask":{"rows":[{"kind":"no-price","says":"Nobody knows what a hauler costs. 1 more hauler would add 200.00 a week.","worth":null,"place":null,"names":["hauler"],"sinceMs":null,"whom":[]}],"rest":null},
  "checks":[

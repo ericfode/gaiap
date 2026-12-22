@@ -1880,7 +1880,8 @@
       {"lot":"ship:freighter-289","item":"freighter","atMs":"1793690100000","price":"2490000","shelf":"0","replaces":"2490000","amount":"0","works":null},
       {"lot":"ship:freighter-290","item":"freighter","atMs":"1793900520000","price":"2490000","shelf":"0","replaces":"2490000","amount":"0","works":null},
       {"lot":"ship:hauler-65","item":"hauler","atMs":"1793917320000","price":"1245000","shelf":"0","replaces":"1245000","amount":"0","works":null}
-     ]
+     ],
+     "rest":null
     },
     "paidOut":"0",
     "kept":{"amount":"3451040","credits":"3451040","claims":"0","debts":"0","goods":"0","toPutBack":"0"},
@@ -1890,18 +1891,22 @@
     "forecast":null,
     "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"aurora","units":"7200","each":"910","gets":"544","way":"exchange-99","ship":"hauler","idle":"26"},
     "leaks":[{"leak":"losses","amount":"8715000"},{"leak":"fees","amount":"5357465"},{"leak":"tolls","amount":"690000"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"121845"},{"leak":"idle","amount":"0"}],
-    "idle":[],
+    "idle":{"amount":"0","rows":[],"rest":null},
     "trust":{"books":"sound","gaps":"121845","share":"13","limit":"100"}
    }
   ],
   "loops":[{"item":"ore","made":"3600","used":"38400","ratio":"938","before":null,"bought":"38400","each":"200","back":null},{"item":"water","made":"2850","used":"2850","ratio":"10000","before":null,"bought":"0","each":null,"back":null}],
   "target":{"title":"Second Foundry","price":"48000000","saved":"12000000","refill":"0","missing":"36000000","turnsLeft":"100759","projection":true},
-  "lots":[
-   {"lot":"ship:freighter-289","item":"freighter","atMs":"1793690100000","price":"2490000","replaces":"2490000","hoursMs":"395880000","more":null},
-   {"lot":"ship:corvette-242","item":"corvette","atMs":"1793826120000","price":"2490000","replaces":"2490000","hoursMs":"197940000","more":null},
-   {"lot":"ship:freighter-290","item":"freighter","atMs":"1793900520000","price":"2490000","replaces":"2490000","hoursMs":"197940000","more":null},
-   {"lot":"ship:hauler-65","item":"hauler","atMs":"1793917320000","price":"1245000","replaces":"1245000","hoursMs":"237480000","more":null}
-  ]
+  "lots":{
+   "amount":"8715000",
+   "rows":[
+    {"lot":"ship:corvette-242","item":"corvette","atMs":"1793826120000","price":"2490000","replaces":"2490000","hoursMs":"197940000","more":null},
+    {"lot":"ship:freighter-289","item":"freighter","atMs":"1793690100000","price":"2490000","replaces":"2490000","hoursMs":"395880000","more":null},
+    {"lot":"ship:freighter-290","item":"freighter","atMs":"1793900520000","price":"2490000","replaces":"2490000","hoursMs":"197940000","more":null},
+    {"lot":"ship:hauler-65","item":"hauler","atMs":"1793917320000","price":"1245000","replaces":"1245000","hoursMs":"237480000","more":null}
+   ],
+   "rest":null
+  }
  },
  "ask":{"rows":[{"kind":"missing","says":"1,218.45 is missing at Treasury, counted on 9 November. Nobody had counted there before. Who took it, or which record is missing?","worth":"121845","place":"treasury","names":["count"],"sinceMs":null,"whom":["pilot-118","pilot-1","pilot-44"]}],"rest":null},
  "checks":[

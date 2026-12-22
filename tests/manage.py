@@ -327,8 +327,8 @@ class Small(unittest.TestCase):
     def test_ships_and_goods_that_were_put_in_are_told_apart(self):
         at = {"purpose": "mine", "actor": "pilot-1", "place": "foundry", "party": "yard"}
         policy = pilot.policy(quotes=[quote("ore", "bid", "foundry", 9, 40), quote("ore", "ask", "foundry", 3, 40)])
-        for other, says, keep in (("hauler", "1,450.00 went into 2 haulers, ore and water.", 0), ("miner", "1,400.00 went into more ships and stations, and 50.00 into more goods.", 4)):
-            plant = [asset(f"ship:{number}", 700 * CR, item=kind, place="foundry") for number, kind in enumerate(("hauler", other))]
+        for others, says, keep in ((["hauler"], "1,450.00 went into 2 haulers, ore and water.", 0), (["miner"], "1,400.00 went into more ships and stations, and 50.00 into more goods.", 4), (["hauler"] * 27, "1,450.00 went into more ships, stations and goods.", 0)):
+            plant = [asset(f"ship:{number}", 1400 * CR // (1 + len(others)), item=kind, place="foundry") for number, kind in enumerate(["hauler", *others])]
             events = [event("start", 0, "open", {"balances": [cash(3000 * CR)]}), event("ships", 2, "buy", {"by": [cash(1400 * CR)], "plant": plant}, **at),
                       event("goods", 3, "buy", {"by": [cash(50 * CR)], "goods": [good("ore", 10, 30 * CR), good("water", 5, 20 * CR)]}, **at)]
             text = " ".join(brief(booked("put-in", events, {**policy, "keep": [{"item": "ore", "place": "foundry", "units": str(keep)}]})).split())
@@ -497,7 +497,7 @@ class Pages(unittest.TestCase):
     def compare(self, own, full, most, name=""):
         if isinstance(own, dict) and isinstance(full, dict):
             if isinstance(own.get("rows"), list) and "rest" in own:
-                self.assertLessEqual(len(own["rows"]), most, name)
+                self.assertLessEqual(len(own["rows"]), 25 if name.startswith(".wheel") else most, name)
                 counts, sums = ([len(part["rows"]) + int((part["rest"] or {"count": 0})["count"]) for part in (own, full)], lambda part, key: sum(int(line[key]) for line in [*part["rows"], part["rest"] or {key: 0}]))
                 self.assertEqual(*counts, name)
                 for key in {"result", "price", "amount"} & (own["rows"][0].keys() if own["rows"] else set()):

@@ -289,7 +289,7 @@
     "left":"70000",
     "once":{"amount":"0","rows":[],"rest":null},
     "outside":{"amount":"0","rows":[],"rest":null},
-    "putIn":{"amount":"70000","own":"70000","saved":"0","pushed":"0","unpaid":"0","ready":"70000","rows":[{"lot":"ship:hauler-3","item":"hauler","atMs":"1794153600000","price":"70000","shelf":"0","replaces":"0","amount":"70000","works":true}]},
+    "putIn":{"amount":"70000","own":"70000","saved":"0","pushed":"0","unpaid":"0","ready":"70000","rows":[{"lot":"ship:hauler-3","item":"hauler","atMs":"1794153600000","price":"70000","shelf":"0","replaces":"0","amount":"70000","works":true}],"rest":null},
     "paidOut":"0",
     "kept":{"amount":"0","credits":"0","claims":"0","debts":"0","goods":"0","toPutBack":"0"},
     "hoursMs":"288000000",
@@ -298,7 +298,7 @@
     "forecast":null,
     "holdsBack":null,
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"10000"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
-    "idle":[],
+    "idle":{"amount":"0","rows":[],"rest":null},
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
    },
    {
@@ -314,7 +314,7 @@
     "left":"120000",
     "once":{"amount":"0","rows":[],"rest":null},
     "outside":{"amount":"0","rows":[],"rest":null},
-    "putIn":{"amount":"70000","own":"70000","saved":"0","pushed":"0","unpaid":"0","ready":"70000","rows":[{"lot":"ship:hauler-4","item":"hauler","atMs":"1794758400000","price":"70000","shelf":"0","replaces":"0","amount":"70000","works":null}]},
+    "putIn":{"amount":"70000","own":"70000","saved":"0","pushed":"0","unpaid":"0","ready":"70000","rows":[{"lot":"ship:hauler-4","item":"hauler","atMs":"1794758400000","price":"70000","shelf":"0","replaces":"0","amount":"70000","works":null}],"rest":null},
     "paidOut":"0",
     "kept":{"amount":"50000","credits":"50000","claims":"0","debts":"0","goods":"0","toPutBack":"0"},
     "hoursMs":"432000000",
@@ -323,13 +323,13 @@
     "forecast":null,
     "holdsBack":{"by":"goods","side":"ask","item":"ore","place":"foundry","units":"200","each":"200","gets":"100","way":"mine-ore","ship":"hauler","idle":"0"},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"20000"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
-    "idle":[],
+    "idle":{"amount":"0","rows":[],"rest":null},
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
    }
   ],
   "loops":[{"item":"ore","made":"200","used":"400","ratio":"5000","before":"10000","bought":"200","each":"200","back":null}],
   "target":{"title":"Second smelter","price":"400000","saved":"50000","refill":"0","missing":"350000","turnsLeft":"29167","projection":true},
-  "lots":[{"lot":"ship:hauler-3","item":"hauler","atMs":"1794153600000","price":"70000","replaces":"0","hoursMs":"144000000","more":"50000"},{"lot":"ship:hauler-4","item":"hauler","atMs":"1794758400000","price":"70000","replaces":"0","hoursMs":"0","more":null}]
+  "lots":{"amount":"140000","rows":[{"lot":"ship:hauler-3","item":"hauler","atMs":"1794153600000","price":"70000","replaces":"0","hoursMs":"144000000","more":"50000"},{"lot":"ship:hauler-4","item":"hauler","atMs":"1794758400000","price":"70000","replaces":"0","hoursMs":"0","more":null}],"rest":null}
  },
  "ask":{"rows":[{"kind":"no-result","says":"Nobody recorded plates sold for Sell plates at Aurora. The goal is 200.","worth":null,"place":null,"names":["sell-plates"],"sinceMs":null,"whom":[]}],"rest":null},
  "checks":[
