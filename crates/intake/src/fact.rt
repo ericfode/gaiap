@@ -76,7 +76,10 @@ impl Facts {
         }
         let homes: BTreeMap<i64, Sym> = if settled.is_empty() { BTreeMap::new() } else { facts.all.iter().flat_map(|fact| fact.legs.iter().map(|leg| (leg.number, fact.id))).collect() };
         for (at, number) in settled { facts.post(sheet.read(rows.line("postings", at))?, names, homes.get(&number).copied().unwrap_or(NONE)); }
-        facts.before(names);
+        for at in 0..facts.all.len() {
+            let (late, seen) = (facts.all[at].also, facts.all[at].at);
+            if let Some(own) = facts.number.get(&late) { facts.all[*own].at = facts.all[*own].at.min(seen - 1); }
+        }
         facts.all.sort_by_key(|fact| (fact.at, fact.seq, fact.id));
         Ok(facts)
     }
@@ -88,8 +91,7 @@ impl Facts {
         let (mut head, job) = full.split_once(JOB).unwrap_or((full, ""));
         for one in CORRECTS { head = head.strip_prefix(one).unwrap_or(head); }
         let id = if home.is_none() { names.intern(head) } else { home };
-        let source = head.rfind("postgres:").map(|at| &head[at..]).filter(|_| head.starts_with("postgres:") || head.starts_with(STORE));
-        let witness = source.map(|id| names.intern(id)).unwrap_or(NONE);
+        let witness = head.rfind("postgres:").map(|at| names.intern(&head[at..])).unwrap_or(NONE);
         let own = self.open(names, id, witness, moment(row, "at_ms"));
         let root = word(row, "suspense_root_id");
         let leg = Leg {
@@ -105,13 +107,6 @@ impl Facts {
         fact.base = fact.base.or(leg.base);
         fact.pilot = fact.pilot.or(leg.pilot);
         fact.legs.push(leg);
-    }
-
-    fn before(&mut self, names: &Names) {
-        let known: Vec<(Sym, i64)> = self.all.iter().filter(|fact| !fact.also.is_none() && names.text(fact.id).starts_with(STORE)).map(|fact| (fact.also, fact.at)).collect();
-        for (late, at) in known {
-            if let Some(own) = self.number.get(&late) { self.all[*own].at = self.all[*own].at.min(at - 1); }
-        }
     }
 
     fn open(&mut self, names: &Names, id: Sym, witness: Sym, at: i64) -> usize {

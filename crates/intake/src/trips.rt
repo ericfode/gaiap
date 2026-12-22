@@ -82,12 +82,11 @@ impl Story<'_> {
 
     pub fn turn(&mut self) {
         let (now, pilot) = (self.now, self.now.actor);
-        if pilot.is_none() { return; }
         let kind = self.text(self.kind).to_string();
         let old = self.trips.duty(pilot);
-        let left = !now.purpose.is_none() && !old.is_none() && old != now.purpose || kind == "released";
+        let left = !now.purpose.is_none() && old != now.purpose || kind == "released";
         if left || kind == "cycle_marked" {
-            self.now.purpose = old.or(now.purpose);
+            self.now.purpose = old;
             let aboard = self.cargo(pilot, now.place);
             if aboard.is_empty() { self.fold(pilot); } else if left { self.lands(pilot, aboard); }
             self.now.purpose = now.purpose;
@@ -98,10 +97,10 @@ impl Story<'_> {
 
     pub fn returns(&mut self) {
         let (now, pilot) = (self.now, self.now.actor);
-        if pilot.is_none() || now.place.is_none() { return; }
+        if now.place.is_none() { return; }
         let over = self.trips.on.get(&pilot).map(|trip| trip.from.is_none() || trip.from == now.place);
         if over == Some(true) && self.cargo(pilot, now.place).is_empty() {
-            self.now.purpose = self.trips.duty(pilot).or(now.purpose);
+            self.now.purpose = self.trips.duty(pilot);
             self.fold(pilot);
             self.now.purpose = now.purpose;
         }

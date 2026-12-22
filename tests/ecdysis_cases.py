@@ -136,6 +136,7 @@ had 9 ore shelf
   20 ore revenue:purchase_volume > hold
 300 spacemolt/travel
   5 fuel tank > expense:fuel_burn
+  700 cr wallet > expense:crew_payroll
 900 spacemolt_storage/deposit
   20 ore hold > shelf
 1200 spacemolt/refuel
@@ -168,7 +169,7 @@ quotes item(fuel) place(aurora) side(ask) price(45) depth(50) atMs(0)
 quotes item(ore) place(aurora) side(ask) price(400) depth(9) atMs(-0.005)
 quotes item(ore) place(aurora) side(bid) price(300) depth(40) atMs(-0.005)
 quotes item(ore) place(foundry) side(ask) price(500) depth(2) atMs(0)
-ways id(carry:ore:borealis:aurora) gives(ore aurora 20) needs(fuel borealis 5, ore borealis 20) fees(0) ship(hauler) hoursMs(600000)
+ways id(carry:ore:borealis:aurora) gives(ore aurora 20) needs(fuel borealis 5, ore borealis 20) fees(700) ship(hauler) hoursMs(600000)
 places id(aurora) parent(dawn) kind(station)
 places id(borealis) parent(dawn) kind(station)
 places id(dawn) parent(?) kind(space)
@@ -716,7 +717,6 @@ had 10000 cr wallet
 had 10000 cr wallet
 60 spacemolt_market/create_buy_order {"item_id":"water","order_id":"b1","quantity":5,"price_each":9,"quantity_filled":3,"remaining":2,"remaining_escrowed":18.1,"fills":[{"quantity":3,"price_each":8,"counterparty":"vega"}]}
   4225 cr wallet > expense:market_purchase
-  1800 cr expense:market_purchase > bids
   3 water revenue:purchase_volume > locker
 = 60 buy <vega> by(cash wallet:pilot-1 2415) goods(water 3 locker:aurora:pilot-1)
 = 60 begin bids:pilot-1 as(bid) cash(wallet:pilot-1 1810)
@@ -726,10 +726,16 @@ had 10 water hold
 60 spacemolt_market/create_sell_order {"item_id":"water","order_id":"a1","quantity":10,"price_each":5,"quantity_filled":3,"fills":[{"quantity":2,"price_each":6,"counterparty":"vega"},{"quantity":1,"price_each":5,"counterparty":"kestrel"}]}
   1700 cr revenue:market_sale > wallet
   10 water hold > expense:cogs_volume
-  7 water expense:cogs_volume > asks
 = 60 sell <vega> goods(water 2 hold:pilot-1) by(cash wallet:pilot-1 1200)
 = 60 sell <kestrel> goods(water 1 hold:pilot-1) by(cash wallet:pilot-1 500)
 = 60 begin asks:aurora:pilot-1 as(ask) goods(water 7 hold:pilot-1)
+== one answer names several offers and a refused one
+had 10 water hold
+60 spacemolt_market/create_sell_order {"results":[{"item_id":"water","order_id":"a1","quantity":4},{"item_id":"water","order_id":"a2","quantity":6,"quantity_filled":1},{"success":false,"item_id":"water","quantity":9,"order_id":"a3"}]}
+  900 cr revenue:market_sale > wallet
+  10 water hold > expense:cogs_volume
+= 60 sell goods(water 1 hold:pilot-1) by(cash wallet:pilot-1 900)
+= 60 begin asks:aurora:pilot-1 as(ask) goods(water 9 hold:pilot-1)
 == an offer changes: goods come back, more go in for a fee, some vanish, and some are found
 had 10 water hold
 had 1000 cr wallet
@@ -1166,15 +1172,22 @@ had 9 steel hold
 60 spacemolt_ship/commission_ship {"commission_id":"c1"}
   5000 cr wallet > asset:ship_commission
   6 steel hold > stock:commission_materials
-120 spacemolt_ship/cancel_commission {"commission_id":"c1","refund":30,"materials_returned":[{"item_id":"steel","quantity":4}]}
+120 spacemolt_ship/cancel_commission {"refund":30,"materials_returned":[{"item_id":"steel","quantity":4}]}
+  args {"id":"c1"}
 apart commission cr -5000
 apart commission steel -6
 = 60 begin commission:c1 as(build) goods(steel 6 hold:pilot-1) cash(wallet:pilot-1 5000)
 = 120 spend by(escrow commission:c1 2000) into(waste)
 = 120 use goods(steel 2 commission:c1) into(waste)
-= 120 move cash(commission:c1 3000) to(treasury)
+= 120 move cash(commission:c1 3000) to(wallet:pilot-1)
 = 120 move goods(steel 4 commission:c1) to(locker:aurora:pilot-1)
 = 120 close commission:c1
+== a commission without a number is not named after the ship that was asked for
+had 900 cr wallet
+60 spacemolt_ship/commission_ship
+  args {"id":"hauler"}
+  500 cr wallet > asset:ship_commission
+= 60 begin commission:postgres:1 as(build) cash(wallet:pilot-1 500)
 == a plant is built from goods and credits, then taken apart
 had 100000 cr treasury
 had 5 steel shelf
@@ -1776,6 +1789,33 @@ had 20 water shelf
 120 spacemolt_storage/withdraw
   10 water shelf > hold
 = 59.999 move goods(water 10 aurora) to(hold:pilot-1)
+== what a count of a shelf lacks has the order, the station and the proof of its posting
+had 20 water shelf:borealis
+60 nobody read @borealis #keep
+  in station-storage:borealis:postgres:N
+  4 water shelf > expense:lockbox_shrinkage_volume:borealis
+= 60 @borealis #keep nobody gap how(missing) goods(water 4 borealis) seen(postgres:1, 60)
+== fuel that nobody's ship burned is a cost without a trip
+had 9 fuel shelf
+60 nobody read
+  5 fuel shelf > expense:fuel_burn
+= 60 nobody use goods(fuel 5 aurora) into(fuel)
+== cargo that is unloaded in the moment of the last cost leaves that cost to the job
+had 20 fuel tank
+60 spacemolt/travel @-
+  2 fuel tank > expense:fuel_burn
+300 spacemolt/mine @-
+  5 ore revenue:extraction_volume > hold
+600 spacemolt/travel
+  3 fuel tank > expense:fuel_burn
+600 spacemolt_storage/deposit
+  5 ore hold > shelf
+= 60 @- begin trip:postgres:1 as(run) with(ship:pilot-1)
+= 60 @- use goods(fuel 2 tank:pilot-1) into(trip:postgres:1 fuel)
+= 300 @- gain how(mined) goods(ore 5 hold:pilot-1)
+= 600 use goods(fuel 3 tank:pilot-1) into(trip:postgres:1 fuel)
+= 600 move goods(ore 5 hold:pilot-1) to(aurora)
+= 600 close trip:postgres:1 into(kind)
 == what ecdysis writes only to compare is no money
 had 500 cr wallet
 apart wallet:pilot-1 cr -300
@@ -2381,6 +2421,36 @@ had 10 fuel tank
 = 900 @borealis #sell use goods(fuel 2 tank:pilot-1) into(trip:postgres:5 fuel)
 = 959.999 @borealis #sell close trip:postgres:5 into(stock ore hold:pilot-1 10)
 = 960 @borealis #sell sell goods(ore 10 hold:pilot-1) by(cash wallet:pilot-1 5000)
+== an open trip ends with the round, with the order, and when a pilot without an order gets one
+had 40 fuel tank
+30 read #dig
+60 spacemolt/travel @- #dig
+  3 fuel tank > expense:fuel_burn
+90 read @- #-
+120 cycle_marked @- #dig
+180 spacemolt/travel @- #dig
+  4 fuel tank > expense:fuel_burn
+240 released @- #dig
+300 spacemolt/travel @- #-
+  5 fuel tank > expense:fuel_burn
+360 assigned @- #sell
+420 spacemolt/travel @- #sell
+  2 fuel tank > expense:fuel_burn
+480 spacemolt/travel #-
+  1 fuel tank > expense:fuel_burn
+= 60 @- #dig begin trip:postgres:2 as(run) with(ship:pilot-1)
+= 60 @- #dig use goods(fuel 3 tank:pilot-1) into(trip:postgres:2 fuel)
+= 120 @- #dig close trip:postgres:2 into(kind)
+= 180 @- #dig begin trip:postgres:5 as(run) with(ship:pilot-1)
+= 180 @- #dig use goods(fuel 4 tank:pilot-1) into(trip:postgres:5 fuel)
+= 240 @- #dig close trip:postgres:5 into(kind)
+= 300 @- #- begin trip:postgres:7 as(run) with(ship:pilot-1)
+= 300 @- #- use goods(fuel 5 tank:pilot-1) into(trip:postgres:7 fuel)
+= 360 @- #- close trip:postgres:7 into(kind)
+= 420 @- #sell begin trip:postgres:9 as(run) with(ship:pilot-1)
+= 420 @- #sell use goods(fuel 2 tank:pilot-1) into(trip:postgres:9 fuel)
+= 480 #- use goods(fuel 1 tank:pilot-1) into(trip:postgres:9 fuel)
+= 480 #sell close trip:postgres:9 into(kind)
 == old goods count at what they would bring at their station, block by block
 book aurora 0 {"bids":[{"itemId":"ore","priceCenti":300,"qty":10},{"itemId":"ore","priceCenti":200,"qty":5}],"asks":[{"itemId":"ore","priceCenti":400,"qty":99}]}
 had 20 ore shelf

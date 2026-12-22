@@ -279,7 +279,7 @@ impl Story<'_> {
             for (unit, amount) in self.inside(lot) {
                 let shown = sum(&self.flows, |flow| flow.from.name == lot && flow.unit == unit);
                 let back = (want.get(self.text(unit)).copied().unwrap_or(0) - shown).clamp(0, amount - shown.min(amount));
-                let home = if unit == self.cr { Spot { kind: Kind::Cash, name: self.treasury } } else { self.shelf(self.now.actor) };
+                let home = if unit == self.cr { self.spot(Kind::Cash, &format!("wallet:{}", self.text(self.now.actor).to_string())) } else { self.shelf(self.now.actor) };
                 if back > 0 {
                     self.early(home, unit, back);
                     self.flows.push(Flow::moved(unit, back, Spot { kind: Kind::Build, name: lot }, home));

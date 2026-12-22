@@ -71,7 +71,15 @@ impl Told {
         let all = [self.details.clone()];
         let rows: &[J] = match self.details.get("results") { Some(J::Arr(items)) if !items.is_empty() => items.as_slice(), _ => &all };
         let asked = filled(&self.args, "item_id").or_else(|| filled(&self.args, "id"));
-        rows.iter().filter(|one| matches!(one, J::Obj(_)) && succeeded(one)).map(|one| listing(one, asked)).collect()
+        let mut out = Vec::new();
+        for one in rows {
+            let J::Obj(fields) = one else { continue };
+            if matches!(one.get("success"), Some(J::Bool(false))) { continue; }
+            let mut fields = fields.clone();
+            if let (None, Some(item)) = (filled(one, "item_id"), asked) { fields.insert(0, ("item_id".to_string(), item.clone())); }
+            out.push(J::Obj(fields));
+        }
+        out
     }
 
     pub fn proven(&self, key: &str) -> Option<J> {
@@ -168,23 +176,6 @@ fn heard(load: View) -> Vec<(String, J)> {
     all
 }
 
-fn succeeded(one: &J) -> bool { !matches!(one.get("success"), Some(J::Bool(false))) }
-
-fn listing(one: &J, asked: Option<&J>) -> J {
-    let (J::Obj(own), mut fields) = (one, Vec::new()) else { return J::Null };
-    if let Some(J::Obj(rest)) = one.get("auto_listed") {
-        fields.extend(rest.iter().cloned());
-        fields.push(("quantity_filled".to_string(), field(one, if one.get("quantity_sold").is_some() { "quantity_sold" } else { "quantity" })));
-        for (key, into) in [("quantity", "quantity_listed"), ("escrow", "remaining_escrowed")] {
-            if let Some(value) = rest.iter().find(|row| row.0.as_str() == key) { fields.push((into.to_string(), value.1.clone())); }
-        }
-    }
-    let known: Vec<String> = fields.iter().map(|row| row.0.clone()).collect();
-    fields.extend(own.iter().filter(|row| !known.contains(&row.0)).cloned());
-    if let (None, Some(item)) = (filled(one, "item_id"), asked) { fields.insert(0, ("item_id".to_string(), item.clone())); }
-    J::Obj(fields)
-}
-
 #[derive(Debug, Clone)]
 pub struct Fill {
     pub said: bool,
@@ -212,10 +203,9 @@ impl Told {
         let (buys, sells) = (action.contains("buy"), action.contains("sell"));
         let rows = if buys || sells { self.results() } else { Vec::new() };
         let own = !self.did.starts_with(DESK);
-        let several = rows.iter().any(|one| text(&field(one, "item_id")) != text(&field(&rows[0], "item_id")));
         for one in &rows {
             let unit = format!("item:{}", text(&field(one, "item_id")));
-            let fills = list(one, "fills");
+            let (fills, worth) = (list(one, "fills"), filled(one, "total_spent").or_else(|| filled(one, "total_earned")));
             for fill in fills {
                 let units = units(&field(fill, "quantity"));
                 all.push(Fill {
@@ -223,11 +213,8 @@ impl Told {
                     party: text(&field(fill, "counterparty")),
                 });
             }
-            let worth = filled(one, "total_spent").or_else(|| filled(one, "total_earned"));
-            if let Some(worth) = worth {
-                if fills.is_empty() && sold(one) > 0 && (several || !own) {
-                    all.push(Fill { said: false, own, buys, base: String::new(), unit, units: sold(one), worth: centi(worth), bonus: 0, party: String::new() });
-                }
+            if let (true, Some(worth)) = (fills.is_empty() && sold(one) > 0, worth) {
+                all.push(Fill { said: false, own, buys, base: String::new(), unit, units: sold(one), worth: centi(worth), bonus: 0, party: String::new() });
             }
         }
         for one in self.messages("exchange_fill") {
