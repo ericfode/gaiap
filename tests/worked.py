@@ -2438,6 +2438,17 @@ class Reports(Books):
         self.assertEqual([found[0], found[1][:2]], [("costs", [-4, -1], [-4, -1], True), ("costs", [-4, -1])])
         self.settles("E55", found[1], found[0])
 
+    def test_302_an_order_that_is_gone(self):
+        self.says(302, "If nobody looks at it, these 900 cr were not checked, and at worst 1,000 − 900 = 100 cr are left ([805]).")
+        posted = event("o", "begin", DAY, {"as": "bid", "cash": [{"place": "treasury", "amount": str(cr(900))}]}, lot="order-7", place="aurora", purpose="shop")
+        seen = lambda *held: event("c", "count", 7 * DAY, {"cash": [{"place": "treasury", "amount": str(cr(100 + 20))}, *({"lot": "order-7", "amount": str(cr(amount))} for amount in held)]})
+        found = []
+        for look in (seen(900), seen()):
+            self.close(begins(1000), posted, earn("g", 2 * DAY, 20, party="kestrel", purpose="shop"), look, purposes=[purpose("shop", "standing", "earn")])
+            found.append([self.both_ends("solvent"), *self.both_ways("shop")[1:]])
+        self.assertEqual(found.pop(0), [[1020, 1020], [20, 20], [20, 20]])
+        self.settles("E56", found[0], [[1020 - 900, 1020], [20 - 900, 20], [20 - 900, 20]])
+
     def test_805_a_sale_without_a_time(self):
         self.says(805, "On day 1 they cost 9 × 80 ÷ 10 = 72 cr, and 10 + 60 − 72 = −2 cr. Since day 2 they cost 9 × 120 ÷ 30 = 36 cr, and 10 + 60 − 36 = +34 cr.")
         works, water = [purpose("shop", "standing", "earn"), purpose("mine", "standing", "make", water=10)], goods("water", 10, 80, place="aurora")

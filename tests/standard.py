@@ -1076,11 +1076,11 @@ class Examples(Text):
 
     def test_203_a_lost_ship(self):
         haulers, cost, named = 3, 80, 2
-        self.has("203", "Count money and goods by amount, and ships, facilities and rights one by one, by their number.")
+        self.has("203", "Count money and goods by amount, also what is set aside ([302] (8)), and ships, facilities and rights one by one, by their number.")
         self.has("203", f"The books hold three haulers of {cost} cr, {haulers} × {cost} = {haulers * cost} cr. The game's list names two of them. "
                  f"{haulers * cost} − {named} × {cost} = {haulers * cost - named * cost} cr are missing, and stay open until the notice of the loss turns up. "
                  f"Had nobody looked, the report would say that {haulers * cost} cr were not checked.")
-        self.row("201", "A count of a wallet, tank, store or fleet", "The quantity at that moment", "Price, owner or cause")
+        self.row("201", "A count of a wallet, tank, store or fleet, or of what open orders hold", "The quantity at that moment", "Price, owner or cause")
 
     def test_203_an_event_known_only_by_the_time_of_its_record(self):
         self.row("203", "An event of which only the time of its record is known", "That of the line, the latest possible moment ([202] (3))", "Cleared as far as the event goes")
@@ -1225,6 +1225,17 @@ class Examples(Text):
         self.row("302", "Comes back: set aside for two, less paid", f"{exact(two)} − {exact(paid)} = {exact(two - paid)}")
         self.row("302", "Still set aside for two", exact(aside - two))
         self.has("302", f"{exact(paid)} + {exact(two - paid)} + {exact(aside - two)} = {exact(aside)}.")
+
+    def test_302_an_order_that_is_gone(self):
+        def left(purse, books, looked):
+            return purse + (books if looked is None else looked), purse + (looked or 0)
+
+        whole, aside = 1000, 900
+        purse = whole - aside
+        self.assertEqual([left(purse, aside, looked) for looked in (aside, 0, None)], [(whole, whole), (purse, purse), (whole, purse)])
+        self.has("302", "The receipt of an order shows that something was set aside, not that it still is. So count it like a purse, by the game's list of open orders ([203] (8)).",
+                 f"An officer sets {aside} of 1,000 cr aside for a purchase and shows the receipt. An hour later the officer cancels the order and takes the credits. The purse holds {purse} cr, just as the books say. "
+                 f"Only the list of open orders shows that {aside} cr are missing. If nobody looks at it, these {aside} cr were not checked, and at worst 1,000 − {aside} = {whole - aside} cr are left ([805]).")
 
     def test_303_for_nothing(self):
         free, paid, cost, sold, price, ask = 10, 10, 80, 10, 100, 6

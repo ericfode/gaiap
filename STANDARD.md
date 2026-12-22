@@ -478,7 +478,7 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 | An accepted order or contract | Money or goods set aside, a promise made | A sale |
 | A fill, a delivery, a finished service, a notice of loss | Rights changed | Who stands behind the other name |
 | A payment | A claim ended, or an advance was made | What it was for |
-| A count of a wallet, tank, store or fleet | The quantity at that moment | Price, owner or cause |
+| A count of a wallet, tank, store or fleet, or of what open orders hold | The quantity at that moment | Price, owner or cause |
 | A public counter | An increase between two snapshots | Which event caused it |
 
 1. Give each economic event one stable identity within its source and epoch.
@@ -545,7 +545,7 @@ flowchart LR
 5. Evidence clears a line in full or in part, never beyond what is open. What remains keeps its age.
 6. Match specific evidence first. Among like items that cannot be told apart, clear the oldest first. A later action cannot explain an earlier movement. The table says which time an explanation gets.
 7. The books never go below zero. If more leaves than the books hold, the shortage was there all along: book it as found, unpriced, at that moment, and go on. The same holds for a ship, a facility or a job that nobody saw begin.
-8. Count money and goods by amount, and ships, facilities and rights one by one, by their number. A count that nobody took is not a difference. Say that the amount was not checked. A count without a record ([201]) checks nothing either: book the difference that it reports, and the amount stays unchecked.
+8. Count money and goods by amount, also what is set aside ([302] (8)), and ships, facilities and rights one by one, by their number. A count that nobody took is not a difference. Say that the amount was not checked. A count without a record ([201]) checks nothing either: book the difference that it reports, and the amount stays unchecked.
 9. The first count of a place that was yours at the start completes the opening: what was counted, less what came in since, plus what went out. For a pilot who joined later it completes what they brought ([101] (6)). Neither is income. If the sum is below zero, nothing was there and the rest is missing. Money completes nothing unless the count is fresh ([206]) at the start or at the joining, or the log shows the balance of that day ([201] (7)). Money that somebody saw only later was found.
 
 | What explains the line | Its time | The line |
@@ -766,6 +766,7 @@ After the meal and before the trip: revenue 18, unearned 72, together 18 + 72 = 
 5. What the station or the builder keeps after a cancellation is a cost.
 6. An advance you received is a debt (unearned) until the work is finished. An advance you paid is a claim.
 7. An order that outlives its assignment stays restricted, with a responsible officer, until it is cancelled, filled or handed over in writing.
+8. The receipt of an order shows that something was set aside, not that it still is. So count it like a purse, by the [game's list of open orders](https://spacemolt.com/docs/markets) ([203] (8)).
 
 | Buy order: 4 water at 10 cr, fee 1 % | cr |
 |---|---:|
@@ -775,6 +776,8 @@ After the meal and before the trip: revenue 18, unearned 72, together 18 + 72 = 
 | Still set aside for two | 20.20 |
 
 18.18 + 2.02 + 20.20 = 40.40.
+
+> **Example, an order that is gone.** An officer sets 900 of 1,000 cr aside for a purchase and shows the receipt. An hour later the officer cancels the order and takes the credits. The purse holds 100 cr, just as the books say. Only the list of open orders shows that 900 cr are missing. If nobody looks at it, these 900 cr were not checked, and at worst 1,000 − 900 = 100 cr are left ([805]).
 
 ### 303 · Buying, and the cost of a pool
 
@@ -3480,7 +3483,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
 | [301] | Allocate a bundle on a documented basis | One way to share a price ([403.1]). Bonus when fixed. Reserve money apart | Forward | A meal today and a trip next week for 90 cr: all 90 count today instead of 18 |
-| [302] | Escrow is restricted | Fee and tax in escrow, what comes back is no income | Forward | 2.02 cr of returned escrow look like a gain |
+| [302] | Escrow is restricted | Fee and tax in escrow, what comes back is no income, and an open order is counted like a purse | Forward | 2.02 cr of returned escrow look like a gain |
 | [303] | Moving average, missing costs disclosed | Pool per place, with what is set aside there, fixed for an epoch. Unpriced units travel with the pool, and what came for nothing is unpriced. One fee for several goods follows their prices | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
 | [304] | Cost of fuel and labor to output | A trip lot until the first goods leave the ship, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
 | [305] | Overhead at normal production | The formula, the least that may be called normal, and what to do without it | Forward | With 8 of 12 runs done, 20 of 60 cr of idle rent hide in the goods |
