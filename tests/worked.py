@@ -1401,6 +1401,21 @@ class Reports(Books):
         self.assertEqual(self.favor("pilot-5", far=[2]), "pays")
         self.settles("D52", [self.favor("pilot-5", 6, far=[2]), self.answer("pays:purpose:guest-water")["low"], self.net("withoutFriends")], ["unknown", str(-cr(10)), -cr(10)])
 
+    def one_partner(self, party):
+        self.close(begins(1000), buy("b", DAY, "plate", 10, 80, party=party, purpose="shop"), sell("s", 3 * DAY, "plate", 10, 120, party=party, purpose="shop"), spend("u", 4 * DAY, "upkeep", 5, purpose="shop"),
+                   count("c", 7 * DAY, 1035), shelf(plate=0), purposes=[purpose("shop", "standing", "earn")])
+        self.assertEqual((self.net(), self.earned("sales")), (cr(35), 0))
+        return self.both_ways("shop")
+
+    def test_607_one_partner_for_both_deals(self):
+        self.says(607, "So does what somebody outside paid for a ship, a facility or a right, and a gain on something that went to and fro ([317] (6)).",
+                  "With 5 cr of upkeep the shop has 40 − 5 = +35 cr. The gain came from outside and counts as a sale, so the shop `pays`.")
+        self.settles("E48", self.one_partner("vega"), ("pays", [35, 35], [35, 35]))
+
+    def test_607_a_friend_takes_it_back(self):
+        self.says(607, "If Vega were a friend, at worst nothing was gained: 0 − 5 = −5 cr, and the verdict would be `unknown`.")
+        self.settles("E49", self.one_partner("pilot-5"), ("unknown", [-5, 35], [-5, 35]))
+
     def test_607_a_friend_s_round_trip(self):
         self.says(607, '−20 + 40 = +20 cr is "at most", because the friend set both prices.', "With the same price both times nothing is gained, and the shop stands at −20 cr. The verdict is `unknown`.",
                   "| A gain on goods that went to and fro with a related or unknown party ([317] (6)) | The price of the first of the two deals | There is no gain |")
@@ -2230,6 +2245,16 @@ class Reports(Books):
         self.assertEqual(none, ("costs", [-50, -50], [-50, -50]))
         self.settles("E23", [flows for _, flows, _ in typed], [[-50, 120]] * 2)
 
+    def test_805_a_typed_purchase_in_front_of_a_real_sale(self):
+        self.says(805, "Without the typed purchase the shop sold plates of its own: 90 − 100 = −10 cr. The verdict is `unknown`.", "the deals that it undoes or that undo it ([317] (6))")
+        found = []
+        for typed in ([], [{**buy("b", DAY, "plate", 10, 10, party="vega", purpose="shop"), "evidence": []}]):
+            self.close(begins(1000, goods("plate", 10, 100, place="aurora")), *typed, sell("s", 2 * DAY, "plate", 10, 90, purpose="shop"),
+                       count("c", 7 * DAY, 1090 - 10 * len(typed)), shelf(plate=10 * len(typed)), purposes=[purpose("shop", "standing", "earn")])
+            found.append(self.both_ways("shop"))
+        self.assertEqual(found[0], ("costs", [-10, -10], [-10, -10]))
+        self.settles("E47", found[1], ("unknown", [-10, 80], [-10, 80]))
+
     def two_halves(self):
         typed = [{**buy(f"b{number}", DAY + number * HOUR, "plate", 45, "4.50", purpose="order-1"), "evidence": []} for number in range(2)]
         self.close(begins(1000, goods("plate", 10, 100, place="aurora")), *typed, sell("s", 2 * DAY, "plate", 10, 50, purpose="shop"), count("c", 7 * DAY, 1041), shelf(plate=90),
@@ -2516,6 +2541,20 @@ class Reports(Books):
         sales = self.counter("exchange_credits_earned")
         self.assertEqual({row["why"]: int(row["amount"]) for row in sales["bridge"]}, {"taken-back": cr(20), **{why: cr(amount) for why, amount in told.items()}})
         self.assertEqual([sales["line"], sales["mustShow"], sales["notRecorded"]], [str(cr(90)), str(cr(100)), []])
+
+    def test_1101_goods_that_went_back_to_their_seller(self):
+        self.says(1101, "| On an exchange and matched with a purchase. The report takes them out ([317] (6)) | 20 |")
+        self.says(606, "what their prices gave the group and cost it, round trips, parties that both bought and sold")
+        about, reasons = {"subject": "faction:lantern", "metric": "exchange_credits_earned"}, ("by-faction-orders", "away-from-exchanges", "between-members", "own-account")
+        public, found = {"subjects": [{"id": "faction:lantern"}], "bridge": [{**about, "why": why, "amount": "0"} for why in reasons]}, []
+        for start, week, left in ((begins(1000), [buy("b", DAY, "plate", 10, 80, party="vega"), sell("s", 3 * DAY, "plate", 10, 120)], 0),
+                                  (begins(1000, goods("plate", 10, 100, place="aurora")), [sell("s", DAY, "plate", 10, 120), buy("b", 3 * DAY, "plate", 10, 80, party="vega")], 10)):
+            self.close(start, *week, count("c", 7 * DAY, 1040), shelf(plate=left), public=public)
+            sales = self.counter("exchange_credits_earned")
+            found.append([sales["line"], sales["mustShow"], [row["subject"] for row in self.notes("round-trip")]])
+        want = ["0", str(cr(120)), ["vega"]]
+        self.assertEqual(found[1], want)
+        self.settles("E50", found[0], want)
 
 
 if __name__ == "__main__":

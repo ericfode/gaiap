@@ -1995,6 +1995,8 @@ flowchart LR
 | Several purposes share a cost | Each has its part, by a published rule ([1004]) |
 | Anything else that names no purpose | None. It stands under "no purpose" |
 
+Interest counts as a sale here. So does what somebody outside paid for a ship, a facility or a right, and a gain on something that went to and fro ([317] (6)). Support, grants, what came back for a loss and debts that somebody gave up do not.
+
 If a purpose sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed. If all its goods still lie on the shelf, it has fed nobody, and the tree goes on.
 
 6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, used and lost, tokens ([103]), what is still open, what was lost, what it ties up ([602] (10)), and the verdict. Beside what it used stands its share of costs that one entry divides between it and others, such as rent ([305] (3), [1004] (3)). When the work stops, that share stays, unless the common cost falls with it. Every report that names the verdict of a purpose gives this one.
@@ -2045,7 +2047,7 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 | A gain on goods that went to and fro with a related or unknown party ([317] (6)) | The price of the first of the two deals | There is no gain |
 | Losses of its own goods and lots that stand under another purpose (5) | These losses too | The cost has no limit |
 
-Thirteen ways in which a purpose looks better or worse than it is:
+Fourteen ways in which a purpose looks better or worse than it is:
 
 | Case | It looks like | It is | Verdict |
 |---|---|---|---|
@@ -2054,6 +2056,7 @@ Thirteen ways in which a purpose looks better or worse than it is:
 | A friend's price | +20 cr | −5 cr at Vega's price | `unknown` |
 | A friend's favor | +40 cr | −10 cr at Vega's price | `unknown` |
 | A friend's round trip | +20 cr | −20 cr without the friend | `unknown` |
+| One partner for both deals | It sold nothing | +35 cr from Vega | `pays` |
 | To and fro | 3 × 10 crates brought | 10 crates have arrived | 20 are missing |
 | Bought too dear | +10 cr | −50 cr with what was written off | `costs` |
 | A forgotten purpose | +20 cr | −5 cr with the fuel | `unknown` |
@@ -2074,6 +2077,8 @@ Thirteen ways in which a purpose looks better or worse than it is:
 > **Example, a friend's favor.** A friend sells Lantern 10 water for 10 cr, and guests pay 50 cr for it. Vega asks 6 cr for each. 50 − 10 = +40 cr is "at most", because at Vega's price it is 50 − 10 × 6 = −10 cr. The verdict is `unknown`. With an ask of 4 cr, 50 − 10 × 4 = +10 cr would still pay. It is the same if the friend gives the water, with a receipt for 10 cr.
 
 > **Example, a friend's round trip.** Vega pays the shop 10 cr for water that cost 30 cr: 10 − 30 = −20 cr. Then a friend buys 10 crates for 100 cr, and sells them back two days later for 60 cr. Nothing was sold, and the 100 − 60 = 40 cr are a gain ([317] (6)). −20 + 40 = +20 cr is "at most", because the friend set both prices. With the same price both times nothing is gained, and the shop stands at −20 cr. The verdict is `unknown`.
+
+> **Example, one partner for both deals.** The shop buys 10 plates from Vega for 80 cr. Two days later Vega pays 120 cr for them at the same station. By [317] (6) nothing was bought or sold, and 120 − 80 = 40 cr are a gain. With 5 cr of upkeep the shop has 40 − 5 = +35 cr. The gain came from outside and counts as a sale, so the shop `pays`. If Vega were a friend, at worst nothing was gained: 0 − 5 = −5 cr, and the verdict would be `unknown`.
 
 > **Example, to and fro.** An order has to bring 30 crates to Borealis. It takes the same 10 crates there three times and back twice. 3 × 10 − 2 × 10 = 10 crates have arrived, and 30 − 10 = 20 are missing.
 
@@ -2416,6 +2421,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | A sale that nobody can show | +120 | 0, and nothing sold | `unknown` | The shop |
 | A return that nobody can show | −5 | +30 | `unknown` | The shop |
 | A typed sale in front of a real one | +120 | −50 | `unknown` | The shop |
+| A typed purchase in front of a real sale | +80 | −10 | `unknown` | The shop |
 | An opening that nobody can show | +300 | −200 | open | Assets less debts |
 | Stock that nobody counted | +20 | −60 | `unknown` | The shop |
 | One receipt twice | +100 | +50 | yes, at both ends | The result |
@@ -2440,7 +2446,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | Many small gaps | 0.80 each | 2.40 together | material | Three gaps, with a limit of 2 cr |
 | Lost only once | 100 | nothing | 100 less, and not 140 | 10 crates |
 
-<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 12 cases</summary>
+<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 13 cases</summary>
 
 > **Example, a purchase that nobody can show.** The shop holds 10 plates that cost 100 cr. Somebody books 90 more for 9 cr, without a record. Now ten plates cost 10 × 109 ÷ 100 = 10.90 cr, and the shop sells ten for 50 cr: 50 − 10.90 = +39.10 cr. At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`.
 
@@ -2459,6 +2465,8 @@ What each kind of open item does to an answer. The sums stand in the folds below
 > **Example, a return that nobody can show.** The shop sells Vega 5 water that cost 20 cr for 50 cr: 50 − 20 = +30 cr. Somebody books that the shop bought 5 water from Vega for 55 cr, without a record. That undoes the sale, and 50 − 55 = −5 cr is left. If the purchase did not happen, the sale stands, and so do the 30 cr. The verdict is `unknown`.
 
 > **Example, a typed sale in front of a real one.** Somebody types that the shop sold Kestrel 10 crates for 250 cr on day 1. On day 3 the shop really sells Kestrel 10 crates that cost 80 cr, for 200 cr. On day 5 it buys 10 back for 250 cr. That undoes the oldest sale, the typed one ([317] (6)), and the real one stands: 200 − 80 = +120 cr. Without the typed sale the real one is undone, and 200 − 250 = −50 cr. The verdict is `unknown`.
+
+> **Example, a typed purchase in front of a real sale.** The shop sells Vega 10 plates that cost 100 cr, for 90 cr. Somebody types that it had bought 10 from Vega the day before, for 10 cr. Then these go back to Vega ([317] (6)), and 90 − 10 = +80 cr. Without the typed purchase the shop sold plates of its own: 90 − 100 = −10 cr. The verdict is `unknown`.
 
 > **Example, an opening that nobody can show.** The first entry of the books names 100 cr, a hauler of 500 cr and a loan of 300 cr. No record stands behind it, and later somebody counts the 100 cr. The books show 100 + 500 − 300 = 300 cr. At worst there was no hauler, and the loan is real: 100 − 300 = −200 cr.
 

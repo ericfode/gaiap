@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 502 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 64 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 70 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 68 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
@@ -294,6 +294,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T77 | The store sells Vega ten plates for 200 cr. Two days later a ship that is docked there buys them back for 210 cr. In the books its hold is another place, so both deals stand, and the shop is sure to `pay` | Lender, buyer of shares | Where a rule compares places, the place is the station, with every locker and every docked ship | [108], [317], [308] | settled, needs code |
 | T78 | Two pilots of one faction sell each other 1,000 plates just below the lowest ask. Neither has a tie to the group, so the group's own plates seem to be worth that | Lender | All pilots on one public roster are one party. What they pay each other is no price | [101], [403] | settled, needs a format |
 | T79 | The shop sells ten plates to one pilot of Vega and buys ten back from another one for more. The list of parties that did both names neither | Lender, buyer of shares | An organization stands there on one line. Both deals stand (N21), and stock that came back too dear is tested | [101], [317], [306] | settled, needs a format |
+| T80 | Somebody types a cheap purchase from Vega in front of a real sale to Vega. The plates seem to go back at that price, and a loss of 10 cr becomes a sure gain of 80 | Leader, implementer | Without the typed purchase the shop sold plates of its own, at their cost | [805], [317] | settled, needs code |
 
 <details><summary><b>129 more rows, all settled</b></summary>
 
@@ -447,7 +448,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
-| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 to E42, E46 | [607], [801] | settled, needs code |
+| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 to E42, E46, E47 | [607], [801] | settled, needs code |
 | P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
 | P84 | A ship is sold, and no entry says how it came. Does the report stop there? | Big group, implementer | No. The ship is found at that moment, without a price, and stands among the gaps | [203] | settled, needs code |
 | P87 | The shop sells to a friend on credit, an order buys half of it back, and the friend never pays. Who loses the claim? | Leader, implementer | The shop, all of it, because the claim began with its sale. What the order gained is "at most" | [805], [607] | settled, needs code |
@@ -547,6 +548,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L41 | We have 600 pilots in twelve wings. Which wing brings it in, and which uses it up? | Leader | The rows of a name are added up under the one above it, as it stood at the time | [602] | settled, needs a format |
 | L42 | The shop `costs` 10 cr, because it carries 25 cr of the rent. What do we save if we close it? | Leader | Its share of a divided cost stands beside what it used. That share stays | [607], [1004] | settled, needs code |
 | L44 | A trading order earns 20 cr with a hauler that is never long at one station. Do its credits earn more than those in the shop? | Leader | What each purpose ties up on average stands beside its result, too. Things stand with the purpose that bought or began them | [602], [607] | settled, needs code |
+| L45 | The shop bought plates from Vega and sold them back to Vega for 40 cr more. The report says that nothing was sold, so the shop `costs`. Did it not earn them? | Leader | It did. A gain from outside on what went to and fro counts as a sale when a purpose is judged. The line of sales stays without it | [607], [317] | settled, needs code |
 
 <details><summary><b>31 more rows, all settled</b></summary>
 
@@ -686,6 +688,10 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E44 | Two deals without a time that only together undo each other, `close` | The rounds begin with every open entry in the books, and each one is also tried right after the other ([805] (10), (11)) | It never tries the second. Two receipts have no time: the shop sold Kestrel 10 crates for 200 cr, and the mine bought 10 from Kestrel for 250 cr. If the sale came first, the crates came back, and the mine has 200 − 250 = −50 cr. A count finds all the crates, and `close` is sure of 0 cr | [805], [317] | settled, needs code |
 | E45 | What a purpose ties up, `flow` and `close` | The average over the period, for each purpose | `flow` gives `capital`, what is left at the end of the money that the purpose spent, also inside the work of others. `close` gives an `average` for places only | [602], [607] | settled, needs code |
 | E46 | A claim on a friend for goods that another purpose bought back, `flow` and `close` | The purpose of the sale loses all of the claim, and the gain of the other one is "at most" | Of 100 cr that a friend owes the shop, `close` takes 80: what the order gained comes off. `flow` takes all of it, and is sure of the gain of the order | [805], [607] | settled, needs code |
+| E47 | Goods that go back to their seller, when that purchase is open, `close` and `flow` | Without the purchase they left at the average, as in any sale | Neither works them out again. In the case of T80 both are sure of +80 cr. A gift to the seller and a deal without a time are no better | [805], [317] | settled, needs code |
+| E48 | A purpose that only gained on what went to and fro, `flow` and `close` | That gain counts as a sale when the purpose is judged | It sold nothing. A shop with a gain of 40 cr from Vega and 5 cr of upkeep has +35 cr, and both say `costs`. Without the upkeep they say `quiet` | [607], [317] | settled, needs code |
+| E49 | A gain on goods that a friend sells and takes back, `flow` and `close` | It is "at most", as in the other order (E21) | A friend sells the shop plates for 80 cr and takes them back for 120 cr. Both are sure of the gain of 40 cr | [607], [317] | settled, needs code |
+| E50 | Goods that went back to their seller, in the list of round trips and in the bridge to a public counter, `close` | They stand in both, as those that came back do | They stand in neither. Vega sells the shop plates for 80 cr and buys them back for 120 cr on the exchange. The counter of sales rises by 120 cr, and `close` says that it must show 0 | [1101], [606], [317] | settled, needs code |
 
 <details><summary><b>108 more rows, all settled</b></summary>
 

@@ -2569,6 +2569,18 @@ class Examples(Text):
                  f"With the same price both times nothing is gained, and the shop stands at {up(shop + none)} cr. The verdict is unknown.")
         self.row("607", "A gain on goods that went to and fro with a related or unknown party ([317] (6))", "The price of the first of the two deals", "There is no gain")
 
+    def test_607_one_partner_for_both_deals(self):
+        units, paid, price, upkeep = 10, 80, 120, 5
+        real, level = (to_and_fro({}, [(1, "in", units, paid, "aurora"), (3, "out", units, back, "aurora")]) for back in (price, paid))
+        gain, none = real["result"], level["result"]
+        self.assertEqual((real["sold"], gain, none), (0, 40, 0))
+        self.has("607", "Interest counts as a sale here. So does what somebody outside paid for a ship, a facility or a right, and a gain on something that went to and fro ([317] (6)). "
+                 "Support, grants, what came back for a loss and debts that somebody gave up do not.",
+                 f"The shop buys {units} plates from Vega for {paid} cr. Two days later Vega pays {price} cr for them at the same station. By [317] (6) nothing was bought or sold, and {price} − {paid} = {gain} cr are a gain. "
+                 f"With {upkeep} cr of upkeep the shop has {gain} − {upkeep} = {up(gain - upkeep)} cr. The gain came from outside and counts as a sale, so the shop pays. "
+                 f"If Vega were a friend, at worst nothing was gained: {none} − {upkeep} = {up(none - upkeep)} cr, and the verdict would be unknown.")
+        self.row("607", "One partner for both deals", "It sold nothing", f"{up(gain - upkeep)} cr from Vega", "pays")
+
     def test_607_to_and_fro(self):
         def reached(there, back, limit=7):
             return sum(units for _, units in there) - sum(units for day, units in back if any(0 < day - came <= limit for came, _ in there))
@@ -3008,6 +3020,15 @@ class Examples(Text):
         self.has("805", f"Somebody types that the shop sold Kestrel 10 crates for {typed} cr on day 1. On day 3 the shop really sells Kestrel 10 crates that cost {cost} cr, for {real} cr. On day 5 it buys 10 back for {back} cr. "
                  f"That undoes the oldest sale, the typed one ([317] (6)), and the real one stands: {real} − {cost} = {up(shop(1))} cr. "
                  f"Without the typed sale the real one is undone, and {real} − {back} = {up(shop(0))} cr. The verdict is unknown.")
+
+    def test_805_a_typed_purchase_in_front_of_a_real_sale(self):
+        units, cost, typed, real = 10, 100, 10, 90
+        shop = lambda *deals: to_and_fro({"aurora": (units, cost)}, [*deals, (2, "out", units, real, "aurora")])["result"]
+        shown, without = shop((1, "in", units, typed, "aurora")), shop()
+        self.assertEqual((shown, without), (80, -10))
+        self.has("805", f"The shop sells Vega {units} plates that cost {cost} cr, for {real} cr. Somebody types that it had bought {units} from Vega the day before, for {typed} cr. "
+                 f"Then these go back to Vega ([317] (6)), and {real} − {typed} = {up(shown)} cr. Without the typed purchase the shop sold plates of its own: {real} − {cost} = {up(without)} cr. The verdict is unknown.")
+        self.row("805", "A typed purchase in front of a real sale", up(shown), up(without), "unknown", "The shop")
 
     def test_805_rounds_find_what_every_combination_finds(self):
         draw, ends, found, added, better = random.Random(805), 0, 0, 0, 0
