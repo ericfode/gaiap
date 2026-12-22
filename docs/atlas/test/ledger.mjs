@@ -1,58 +1,93 @@
 import assert from 'node:assert/strict'
 import '../kit.js'
 import '../ledger.js'
+import '../reader.js'
 
-const { ledger, range, sum } = globalThis.G
-const week = `Job\tShips\tWent out\tCame back\tShips lost
-Plates\t6\t22,900\t41,300\t0
-Ore\t12\t18,400\t31,250\t0
-Ice\t5\t9,800\t6,150\t0
-Far run\t8\t14,700\t19,900\t12,450
-Wallet before\t60,000
-Wallet after\t79,480
-Ships bought\t12,450`
-const answer = text => ledger.reckon(ledger.read(text))
+const { ledger, reader, range, sum } = globalThis.G
+const cents = value => value === null ? null : value * 100
+const job = (name, ships, out, back, lost = 0, kept = null) => ({ name, ships, out: cents(out), back: cents(back), lost: cents(lost), kept: cents(kept) })
+const purse = (before, after, more = {}) => Object.fromEntries(Object.entries({ before, after, ...more }).map(([key, value]) => [key, value * 100]))
+const example = [job('Plates', 6, 22900, 41300), job('Ore', 12, 18400, 31250), job('Ice', 5, 9800, 6150), job('Far run', 8, 14700, 19900, 12450)]
+const week = (jobs, wallet, last) => ledger.reckon({ jobs, wallet, last })
 const results = found => Object.values(found.bars).map(bar => [bar.name, bar.value / 100])
+const chain = found => found.chain.map(({ id, value }) => [id, value / 100])
+const kinds = found => found.doubts.map(({ kind, job }) => [kind, job])
+const swapped = (jobs, name, change) => jobs.map(one => one.name === name ? { ...one, ...change } : one)
 
-const own = answer(week)
+const own = week(example, purse(60000, 79480, { bought: 12450 }))
 assert.deepEqual(results(own), [['Plates', 18400], ['Ore', 12850], ['Ice', -3650], ['Far run', -7250]])
 assert.deepEqual([own.earned, own.says, own.gap], [2035000, 1948000, -87000])
-assert.deepEqual(own.first, { look: 'job', name: 'Far run', steady: true })
+assert.deepEqual(own.first, { look: 'job', name: 'Far run', loss: 725000, minor: false })
+assert.deepEqual(chain(own), [['wallet', 19480], ['bought', 12450], ['lost', -12450], ['week', 19480], ['jobs', 20350], ['gap', -870]])
+assert.deepEqual(chain(week(example)), [['jobs', 20350]])
+assert.deepEqual(week(example, purse(60000, 90000, { bought: 12450 })).first, { look: 'gap', name: 'Far run', loss: 725000, minor: false })
+assert.equal(week(swapped(example, 'Far run', { lost: null })).first, null)
+assert.deepEqual(week(swapped(example, 'Far run', { out: null })).empty, [{ job: 'Far run', key: 'out' }])
+assert.equal(week(swapped(example, 'Far run', { back: null })).told, false)
 
-const pilots = `${ledger.pilots}
-Asa, Ore, 1200, 4650, 0
-Ivo, Far run, 6300, 7900, 12450
-Pilot, Job, Went out, Came back, Ships lost
-Uma, Ice, 900, 0, 0
-Eli, Ore, 1000, 3000, 0`
-assert.deepEqual(results(answer(pilots)), [['Ore', 5450], ['Ice', -900], ['Far run', -10850]])
-assert.equal(answer(pilots).bars.Ore.ships, 2)
+const calm = [job('Mining', 12, 15500, 48000), job('Trading', 5, 118000, 130000), job('Escort', 9, 9000, 22000)]
+assert.deepEqual(week(calm).first, { look: 'job', name: 'Escort', loss: 0, minor: false })
+assert.deepEqual(week(calm, purse(100000, 157499)).first, { look: 'job', name: 'Escort', loss: 0, minor: true })
+assert.equal(week(calm, purse(100000, 155500)).first.look, 'job')
+assert.equal(week(calm, purse(100000, 147500)).first.look, 'gap')
 
-const journal = `Day;Job;What;Amount;Ships lost
-Mon;Ore;Fuel;-1.200;
-Mon;Ore;Ore sold;4.650;
-Wed;Far run;Ship lost;;12.450
-Thu;;Docking;-150;`
-assert.deepEqual(results(answer(journal)), [['Ore', 3450], ['No job named', -150], ['Far run', -12450]])
+const loose = week([...calm, job('Fuel cells', null, 200, 90000), job('Tax', null, 4000, 0)])
+assert.deepEqual(results(loose).map(([name]) => name), ['Mining', 'Trading', 'Escort', 'Fuel cells', 'Tax'])
+assert.ok(loose.bars['Fuel cells'].each < loose.bars.Mining.each)
+assert.ok(Math.abs(loose.bars['Fuel cells'].each * loose.bars['Fuel cells'].units - 8980000) < 1)
 
-assert.equal(answer(week.replace('12,450\nWallet', '\nWallet')).first, null)
-assert.deepEqual(answer(week.replace('14,700', '')).blank, ['Far run'])
-assert.deepEqual(answer(week.replace('79,480', '90,000')).first, { look: 'gap', loss: 725000 })
-assert.deepEqual(ledger.read(week.replace('9,800', 'lots')).problems, ['Line 4, Went out: \u201clots\u201d is not a number'])
-assert.deepEqual(ledger.read('Job\tShips\tWent out\nOre\t3').problems, ['Line 2 has 2 cells, the first line has 3'])
-assert.equal(ledger.read('Fuel\t300\nRent\t20'), null)
-assert.deepEqual(['1,200', '1.200', "1'200", '1200.50', '1.2k', '3m', '(75)', '\u221275 cr', '1,2,3', 'abc'].map(ledger.money), [120000, 120000, 120000, 120050, 120000, 300000000, -7500, -7500, null, null])
+assert.deepEqual(kinds(week([...calm, job('Loan from Asa', null, 0, 20000)])), [['loan', 'Loan from Asa']])
+assert.deepEqual(kinds(week([...calm, job('Hull plates', 4, 22000, 0)])), [['goods', 'Hull plates']])
+assert.deepEqual(kinds(week([...calm, job('Hull plates', 4, 22000, 0, 0, 22000)])), [])
+assert.deepEqual([kinds(week([...calm, job('Tax', null, 4000, 0)])), week([...calm, job('Tax', null, 4000, 0)]).first.name], [[], 'Escort'])
+assert.deepEqual(kinds(week(swapped(example, 'Far run', { lost: 0 }), purse(60000, 79480, { bought: 12450 }))), [['unsold', 'Ice'], ['replaced', 'w']])
+
+const slip = (jobs, more = {}) => {
+  const true_ = purse(200000, 200000 + 20350 + 12450 + (more.shift ?? 0), more.wallet)
+  return week(jobs, true_).suspects.map(({ job, key, why, value }) => [job, key, why, value / 100])
+}
+assert.deepEqual(slip(swapped(example, 'Ice', { out: 890000 })), [['Ice', 'out', 'swap', 9800]])
+assert.deepEqual(slip(swapped(example, 'Ore', { back: 312500 })), [['Ore', 'back', 'zero', 31250]])
+assert.deepEqual(slip(swapped(example, 'Plates', { out: 0, back: 4130000 + 2290000 })), [])
+assert.deepEqual(slip(example, { shift: -12450 }), [['Far run', 'lost', 'replaced', 12450]])
+assert.deepEqual(slip([...example, job('Taxi', 1, 0, 3170)]), [['Taxi', 'back', 'twice', 0]])
+assert.deepEqual(slip(example), [])
+assert.deepEqual(slip(example, { shift: -1234 }), [])
+
+const move = ledger.trade(week(calm), 'Escort', 'Mining', 3)
+assert.deepEqual([move.ships, Math.round(move.each), Math.round(move.gain)], [3, 270833, 379167])
+assert.equal(ledger.trade(week(calm), 'Trading', 'Mining', 40).ships, 5)
+
+const later = week(swapped(calm, 'Mining', { ships: 15, back: 5900000 }), {}, { week: week(calm), promise: { from: 'Escort', to: 'Mining', ships: 3, each: 270833 } })
+assert.deepEqual([later.change, Math.round(later.last.promise.came), Math.round(later.last.promise.old)], [1100000, 290000, 144444])
+
+const wild = week([job('Ore', 2, 0, 200)], undefined, week([job('Ore', 2, 0, 90000)]))
+assert.deepEqual([wild.last.eachs.Ore, Math.round(wild.up), wild.down], [4500000, 14000, 0])
+assert.equal(week(calm, {}, { ...week(calm), promise: null }).change, 0)
 
 let seed = 7
 const roll = most => (seed = seed * 48271 % 2147483647) % most
 for (const _ of range(400)) {
-  const jobs = range(1 + roll(9)).map(i => ({ name: `Job ${i}`, ships: 1 + roll(40), out: roll(9e6), back: roll(9e6), lost: roll(3) ? 0 : roll(4e6), kept: null }))
+  const jobs = range(1 + roll(9)).map(i => ({ name: `Job ${i}`, ships: roll(6) ? 1 + roll(40) : null, out: roll(9e6), back: roll(9e6), lost: roll(3) ? 0 : roll(4e6), kept: roll(4) ? null : roll(5e6) - 2e6 }))
   const wallet = { before: roll(9e7), after: roll(9e7), bought: roll(4e6), otherIn: roll(4e6), otherOut: roll(4e6) }
-  const found = ledger.reckon({ jobs, wallet }), bars = Object.values(found.bars)
+  const found = ledger.reckon({ jobs, wallet }), bars = Object.values(found.bars), links = Object.fromEntries(found.chain.map(({ id, value }) => [id, value]))
   assert.equal(found.earned + found.gap, found.says)
   assert.equal(found.gap, wallet.after - wallet.before - wallet.otherIn + wallet.otherOut + wallet.bought - sum(jobs, job => job.back - job.out))
-  assert.ok(bars.every((bar, i) => bar.start === sum(bars.slice(0, i), one => one.units) && (!i || bar.each <= bars[i - 1].each)))
-  const again = ledger.read(ledger.write({ jobs, wallet }))
-  assert.deepEqual([again.problems, again.jobs, again.wallet], [[], jobs, wallet])
+  assert.equal(sum(['wallet', 'bought', 'lost', 'other', 'kept'], id => links[id] ?? 0), links.week)
+  assert.equal(links.jobs + links.gap, links.week)
+  assert.ok(found.chain.every(({ id, value }) => value || ['wallet', 'week', 'jobs', 'gap'].includes(id)))
+  assert.ok(bars.every((bar, i) => Math.abs(bar.start - sum(bars.slice(0, i), one => one.units)) < 1e-6 && Math.abs(bar.each * bar.units - bar.value) < 1e-3))
+  const flown = bars.filter(bar => bar.ships), bare = bars.filter(bar => !bar.ships)
+  assert.ok(flown.every((bar, i) => !i || bar.each <= flown[i - 1].each))
+  if (flown.length) assert.ok(bare.every(bar => bars.indexOf(bar) > 0 || flown.every(one => one.value < 0)))
+  if (found.first && !found.first.loss && flown.length) assert.ok(flown.every(bar => bar.each >= found.bars[found.first.name].each))
+  for (const { job, key, value, was } of found.suspects) {
+    if (key === 'lost') continue
+    const fixed = job === 'w' ? ledger.reckon({ jobs, wallet: { ...wallet, [key]: value } }) : ledger.reckon({ jobs: jobs.map(one => one.name === job ? value < 0 ? { ...one, [key]: 0, [key === 'out' ? 'back' : 'out']: one[key === 'out' ? 'back' : 'out'] + was } : { ...one, [key]: value } : one), wallet })
+    assert.equal(fixed.gap, 0)
+  }
+  const whole = jobs.map(job => ({ ...job, kept: jobs.some(one => one.kept !== null) ? job.kept ?? 0 : null }))
+  const again = reader.read(ledger.write({ jobs: whole, wallet }))
+  assert.deepEqual([again.problems, again.jobs, again.wallet], [[], whole, wallet])
 }
 console.log('Own books add up')

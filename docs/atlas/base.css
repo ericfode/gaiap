@@ -61,7 +61,8 @@ h1:focus { outline: none }
 .sign strong { font-size: 1.375rem; font-weight: 700; line-height: 1.1 }
 .sign b { font-size: 1.625rem; font-weight: 800; line-height: 1; white-space: nowrap }
 .sign span { grid-column: 2; font-size: 0.9375rem; line-height: 1.35 }
-.sign a { font-weight: 700; white-space: nowrap; text-decoration-color: currentColor }
+.sign :is(a, button) { font-weight: 700; white-space: nowrap; text-decoration-color: currentColor }
+.sign button { padding: 0; border: 0; background: none; color: inherit; font-size: inherit; line-height: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
 .sign[data-state="short"] .loop, .sign[data-state="draws"] .loop, .sign[data-state="refused"] .loop { color: #ff6a61 }
 .sign[data-state="funded"] .loop, .sign[data-state="grown"] .loop { color: #37d394 }
 

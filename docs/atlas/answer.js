@@ -29,7 +29,7 @@ globalThis.G ??= {}
     owner = fig
     const [sign, say] = ['.fig-sign', '.say'].map(name => G.raw(fig.querySelector(name).innerHTML))
     G.paint(card, h`${topic && h`<strong>${topic}</strong>`}${sign}<p>${say}</p>`)
-    for (const link of card.querySelectorAll('a')) link.tabIndex = -1
+    for (const link of card.querySelectorAll('a, button')) link.tabIndex = -1
     const { left, width } = place(fig)
     Object.assign(card.style, { left: `${left}px`, width: `${Math.min(width, widest)}px`, top: low ? `${roof() + gap}px` : 'auto', bottom: low ? 'auto' : `${gap}px` })
     card.hidden = false

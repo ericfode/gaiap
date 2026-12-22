@@ -100,40 +100,72 @@
 
 .yours { padding: clamp(36px, 5vw, 72px) var(--side) 0; scroll-margin-top: 40px }
 .yours > p { max-width: none; font-size: 1.125rem; margin: 10px 0 clamp(18px, 2vw, 28px) }
-.books { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 10fr); gap: clamp(28px, 3.4vw, 52px); align-items: start }
-.sheet table { width: 100%; border-collapse: collapse; table-layout: fixed }
+.books { display: grid; grid-template-columns: minmax(min-content, 11fr) minmax(0, 10fr); gap: clamp(28px, 3.4vw, 52px); align-items: start }
+.begin button { margin-bottom: 14px }
+.read { contain: inline-size }
+.roles { margin-bottom: 22px; padding: 16px 16px 14px; background: var(--zone); border-radius: 4px }
+.roles h3 { font-size: 1.125rem }
+.roles p { max-width: none; margin-top: 10px; font-size: 1rem; line-height: 1.35 }
+.roles .ask { font-size: 1.125rem; font-weight: 700 }
+.roles .ask::before { content: "?"; display: inline-grid; place-items: center; width: 26px; height: 26px; margin-right: 8px; padding-top: 2px; border-radius: 50%; background: var(--sign); color: var(--sign-ink); font-weight: 800 }
+.roles > button { margin-top: 14px }
+.columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 12px 8px; margin-top: 12px }
+.columns label { display: grid; align-content: end; line-height: 1.2 }
+.columns :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.columns small { font-size: 0.9375rem; color: var(--soft) }
+.columns select { width: 100%; height: 44px; margin-top: 4px; padding: 3px 6px 0; border: 2px solid var(--ink); border-radius: 4px; background: var(--ground); font-weight: 600 }
+.columns [data-left] { color: var(--soft) }
+.columns [data-left] b { font-weight: 600 }
+.columns [data-left] select { border-color: var(--rule); font-weight: 400 }
+.sheet table { width: 100%; border-collapse: collapse }
 .sheet th { padding: 0 8px 6px; border-bottom: 2px solid var(--ink); font-size: 0.9375rem; font-weight: 700; line-height: 1.15; text-align: end; vertical-align: bottom }
 .sheet th[data-tip] { cursor: help }
-.sheet th[data-key="job"] { width: 25%; text-align: start }
-.sheet th[data-key="ships"] { width: 10% }
-.sheet th:nth-last-child(2) { width: 17% }
+.sheet th[data-key="job"] { width: 40%; text-align: start }
 .sheet thead td { width: 32px; border-bottom: 2px solid var(--ink) }
 .sheet tbody td { padding: 2px 1px 0; vertical-align: middle }
 .sheet input { width: 100%; height: 42px; margin: 0; padding: 4px 7px 0; border: 0; border-radius: 0; background: var(--zone); font-size: 1.0625rem; text-align: end }
+.lines input { min-width: calc(var(--most) * 1ch + 15px) }
+.sheet [data-key="job"] { --most: max(8, var(--job)) }
+.sheet [data-key="ships"] { --most: var(--ships) }
+.sheet [data-key="out"] { --most: var(--out) }
+.sheet [data-key="back"] { --most: var(--back) }
+.sheet [data-key="lost"] { --most: var(--lost) }
+.sheet [data-key="kept"] { --most: var(--kept) }
 .sheet [data-key="job"] input { text-align: start; font-weight: 700 }
 .sheet input:hover { box-shadow: inset 0 -2px 0 var(--soft) }
 .sheet input:focus { outline: 3px solid var(--trade); outline-offset: -3px; border-radius: 0 }
 .sheet [aria-invalid] { box-shadow: inset 0 0 0 2px var(--short) }
 .sheet [data-here] input { background: color-mix(in oklab, var(--trade) 16%, var(--ground)) }
 .sheet [data-new] input { background: none; box-shadow: inset 0 -1px 0 var(--rule) }
-.sheet .result { padding: 6px 7px 0; font-size: 1.0625rem; font-weight: 800; text-align: end; white-space: nowrap }
+.sheet .result { padding: 6px 9px 0 7px; font-size: 1.0625rem; font-weight: 800; text-align: end; white-space: nowrap }
 .sheet .result[data-low] { color: var(--short) }
 .away button { width: 32px; height: 42px; padding: 4px 0 0; border: 0; background: none; color: var(--soft); font-size: 1.25rem; line-height: 1 }
 .away button:hover { color: var(--ink) }
-.purse { margin-top: 20px }
+.help { margin-top: 10px }
+.help summary { min-height: 32px; font-weight: 600; cursor: pointer }
+.help dl { margin: 4px 0 0; display: grid; gap: 7px }
+.help div { display: grid; grid-template-columns: 9.5em 1fr; gap: 12px; line-height: 1.35 }
+.help dt { font-weight: 700 }
+.help dd { margin: 0 }
+.purse { margin-top: 24px }
 .purse h3 { font-size: 1.0625rem; margin-bottom: 6px }
 .purses { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px }
 .purses label { display: grid; align-content: end; gap: 4px }
 .purses span { padding: 0 7px; font-size: 0.9375rem; line-height: 1.15; text-align: end }
 .proof { margin: 18px 0 0; padding-top: 8px; border-top: 2px solid var(--ink); font-size: 1.0625rem }
-.proof div { display: flex; justify-content: space-between; padding: 3px 40px 0 0 }
-.proof dd { margin: 0; font-weight: 700 }
-.proof [data-gap] { margin-top: 5px; padding-top: 6px; border-top: 1px solid var(--rule); font-weight: 800 }
-.proof [data-gap] dd { font-weight: 800 }
+.proof div { display: flex; justify-content: space-between; gap: 16px; padding: 3px 40px 0 0 }
+.proof dd { margin: 0; font-weight: 600; white-space: nowrap }
+.proof [data-line="week"] { margin-top: 5px; padding-top: 6px; border-top: 1px solid var(--rule); font-weight: 700 }
+.proof [data-line="week"] dd { font-weight: 700 }
+.proof [data-line="gap"] { margin-top: 5px; padding-top: 6px; border-top: 1px solid var(--rule); font-weight: 800 }
+.proof [data-line="gap"] dd { font-weight: 800 }
+.sheet .aside { margin-top: 6px; font-size: 1rem; line-height: 1.35; color: var(--soft) }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px }
-.tools button { min-height: 44px; border: 2px solid var(--ink); background: var(--ground); border-radius: 22px; padding: 6px 16px 4px; font-weight: 600; font-size: 1rem; line-height: 1.15 }
-.tools button:hover { background: var(--zone) }
-.tools [aria-pressed="true"] { background: var(--ink); color: var(--ground) }
+.quick { min-height: 44px; margin-top: 10px }
+.sheet button[data-do] { min-height: 44px; border: 2px solid var(--ink); background: var(--ground); border-radius: 22px; padding: 6px 16px 4px; font-weight: 600; font-size: 1rem; line-height: 1.15 }
+.sheet button[data-do]:not([aria-disabled], [data-look="strong"]):hover { background: var(--zone) }
+.sheet button[data-look="strong"], .sheet button[data-look="strong"]:hover { background: var(--ink); color: var(--ground); font-weight: 700 }
+.sheet button[data-look="strong"]:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
 .note { min-height: 1.5em; margin-top: 10px; font-weight: 600 }
 .note textarea { display: block; width: 100%; height: 7em; margin-top: 6px; font: 400 0.9375rem/1.35 "Overpass Mono", ui-monospace, monospace; color: inherit; background: var(--zone); border: 0; padding: 10px }
 
@@ -243,14 +275,27 @@
   .sheet td[data-key]:not([data-key="job"]) { display: grid; align-content: end }
   .sheet td[data-key]:not([data-key="job"])::before { content: attr(data-name); padding: 4px 5px 0; font-size: 0.9375rem; line-height: 1.15 }
   .sheet td[data-key="job"] { grid-column: 1 / 3; grid-row: 1 }
-  .sheet .result { grid-column: 3 / 5; grid-row: 1; align-self: center; padding-right: 40px; font-size: 1.25rem }
+  .sheet .result { grid-column: 3 / 5; grid-row: 1; align-self: center; padding-right: 50px; font-size: 1.25rem }
   .sheet .away { position: absolute; right: 0; top: 0 }
+  .away button { width: 44px; height: 44px }
   .sheet td[data-key="kept"] { grid-column: 3 / 5 }
   .sheet input { height: 44px; padding-inline: 4px }
+  .lines input { min-width: 0 }
+  .sheet [data-long] tr { grid-template-columns: 1fr 1fr }
+  .sheet [data-long] td[data-key="job"] { grid-column: 1 / 3; margin-right: 44px }
+  .sheet [data-long] .result { grid-column: 1 / 3; grid-row: 2; justify-self: end; padding: 6px 4px 0 }
+  .sheet [data-long] td[data-key="kept"] { grid-column: 1 / 3 }
   .purses { grid-template-columns: repeat(6, 1fr); row-gap: 8px }
   .purses label { grid-column: span 2 }
   .purses label:nth-child(n + 4) { grid-column: span 3 }
-  .proof div { padding-right: 30px }
+  .purses[data-long] label { grid-column: span 3 }
+  .purses[data-long] label:last-child { grid-column: span 6 }
+  .proof div { padding-right: 0 }
+  .sign [data-do] { position: relative }
+  .sign [data-do]::after { content: ''; position: absolute; inset: -12px -8px }
+  .begin button, .roles > button { width: 100% }
+  .columns { grid-template-columns: 1fr 1fr }
+  .help div { grid-template-columns: 1fr; gap: 0 }
   .chip { padding: 12px 10px 8px; column-gap: 8px }
   .chip span { grid-column: 1 / -1 }
   .bar nav a:nth-child(n + 4) { display: none }

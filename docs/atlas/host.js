@@ -61,7 +61,7 @@ globalThis.G ??= {}
     press: c => h`<button type="button" class="press" data-press="${c.name}"${c.off && h` aria-disabled="true"`}>${c.label}</button>`,
   }
 
-  G.sign = ({ state, word, figure, note, open }) => h`<div class="sign" data-state="${state}">${G.loop(state, 34)}<div><strong>${word}</strong>${figure != null && h`<b>${figure}</b>`}</div>${(note || open) && h`<span>${note}${open && h` <a href="#${open[0]}">${open[1]}</a>`}</span>`}</div>`
+  G.sign = ({ state, word, figure, note, open, act }) => h`<div class="sign" data-state="${state}">${G.loop(state, 34)}<div><strong>${word}</strong>${figure != null && h`<b>${figure}</b>`}</div>${(note || open || act) && h`<span>${note}${open && h` <a href="#${open[0]}">${open[1]}</a>`}${act && h` <button type="button" data-do="${act[0]}">${act[1]}</button>`}</span>`}</div>`
 
   G.grid = ({ head, rows }) => h`<div class="grid"><table><thead><tr>${head.map(cell => h`<th scope="col">${cell}</th>`)}</tr></thead><tbody>${rows.map(([first, ...rest]) => h`<tr><th scope="row">${first}</th>${rest.map(cell => h`<td>${cell}</td>`)}</tr>`)}</tbody></table></div>`
 
