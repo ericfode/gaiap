@@ -57,8 +57,11 @@ class Fact:
         self.told = collections.defaultdict(list)
         for one in payload.get("events") or []:
             self.told[one["name"]].append(one.get("detail") or {})
-        self.seen = {name: told[-1] for name, told in self.told.items()}
         self.details = asked.get("details") or {}
+        arrived = self.details.get("passenger_arrivals")
+        if arrived and "passenger_arrivals" not in self.told:
+            self.told["passenger_arrivals"].append({"fareCollected": arrived.get("fare_collected"), "reserveBonus": arrived.get("reserve_bonus")})
+        self.seen = {name: told[-1] for name, told in self.told.items()}
         self.args = asked.get("args") or {}
         self.request = asked.get("requestId")
         self.sent = min(at, int(asked.get("decisionAtMs") or at))

@@ -41,7 +41,7 @@ def units(listed):
 
 class Hearing:
     def hear(self):
-        self.spoken, self.named, beside = collections.defaultdict(collections.Counter), collections.Counter(), collections.defaultdict(list)
+        self.spoken, self.named, self.fares, beside = collections.defaultdict(collections.Counter), collections.Counter(), {}, collections.defaultdict(list)
         for fact in self.facts:
             beside[fact.pilot].append(fact)
         at = operator.attrgetter("at")
@@ -65,7 +65,8 @@ class Hearing:
     def statements(self, fact):
         for name, (key, word, account) in SUMS.items():
             for one in fact.told.get(name, ()):
-                yield self.some(Said("cr", centi(one.get(key) or 0), word, account))
+                if name != "passenger_arrivals" or self.new_fare(fact, one.get(key)):
+                    yield self.some(Said("cr", centi(one.get(key) or 0), word, account), Said("cr", centi(one.get("reserveBonus") or 0), "collect:support"))
         if fact.did("spacemolt/refuel"):
             yield self.some(Said("cr", fact.total("rescue_reward"), "earn:rescue", "revenue:mission_or_bounty"))
         if fact.did(ORDERED):
@@ -76,6 +77,11 @@ class Hearing:
                 yield self.some(Said("item:fuel", int(one.get("fuel") or 0), "received", None, (giver, None, None)))
         for one in fact.told.get("trade_complete", ()):
             yield self.agreed(fact, one, self.export.offers.get(one["tradeId"]))
+
+    def new_fare(self, fact, fare):
+        last = self.fares.get((fact.pilot, fare))
+        self.fares[fact.pilot, fare] = fact.at
+        return last is None or fact.at - last > TICK
 
     @staticmethod
     def some(*said):
@@ -123,16 +129,19 @@ class Hearing:
             own, word = self.market(fact, pair)
             sums[pair.unit, word] += pair.amount if own else 0
         sums.subtract(self.spoken[fact.id])
-        shown = [(sums[one.unit, one.word] if one.account and one.word else 0, sums[one.unit, "found" if one.amount > 0 else "missing"]) for one in said]
-        if fact is not teller and any(abs(one.amount) not in both for one, both in zip(said, shown)):
+        shown, whole, rest = [], collections.Counter(), []
+        for one in said:
+            whole[one.unit, one.amount > 0] += abs(one.amount)
+            shown.append((sums[one.unit, one.word] if one.account and one.word else 0, "found" if one.amount > 0 else "missing"))
+        if fact is not teller and any(abs(one.amount) != told and whole[one.unit, one.amount > 0] != sums[one.unit, how] for one, (told, how) in zip(said, shown)):
             return said
-        rest = []
-        for one, (told, loose) in zip(said, shown):
+        for one, (told, how) in zip(said, shown):
             told = min(max(told, 0), abs(one.amount))
-            new = min(loose, abs(one.amount) - told)
+            new = min(sums[one.unit, how], abs(one.amount) - told)
+            sums[one.unit, how] -= new
             self.reword(fact, one, new)
             self.spoken[fact.id][one.unit, one.word] += told + new
-            self.named[fact.at, fact.pilot, one.word] += new if one.unit == "cr" else 0
+            self.named[fact.at, fact.pilot, one.word] += new if one.account and one.word else 0
             left = abs(one.amount) - told - new
             if new and fact is not teller:
                 self.rests[fact.id].append(teller)

@@ -44,7 +44,8 @@
         "results",
         "fills",
         "jobs",
-        "contract"
+        "contract",
+        "passenger_arrivals"
       ],
       "fields": {
         "base_id": "where",

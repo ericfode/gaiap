@@ -2430,6 +2430,32 @@ class Said(Small):
             world.fact("pilot-1", "observed", {"events": [{"name": "pirate_destroyed", "detail": {"creditsEarned": 15}}, {"name": "pirate_destroyed", "detail": {"creditsEarned": 25}}]}, self.loose("pilot-1", came))
             self.assertEqual((self.ends(world).get("revenue:service"), self.ends(world).get("equity:unidentified", 0), self.noted()), (-4000, -left, {}))
 
+    def test_guests_that_arrive_pay_once_however_often_it_is_said(self):
+        message, answer = {"events": [{"name": "passenger_arrivals", "detail": {"station": "borealis", "delivered": 1, "stranded": 0, "fareCollected": 12}}]}, {"passenger_arrivals": {"fare_collected": 12, "reserve_bonus": 1.5}}
+        for facts, support, open, noted in (
+            ([("answer", 1350)], 150, 0, {}), ([("answer", 1500)], 150, 150, {}), ([("answer", 1200)], 0, 0, {self.SILENT: 1}), ([("answer", 0), (None, 1350)], 150, 0, {}),
+            ([("message", 1200), ("answer", 0)], 0, 0, {}), ([("answer", 1350), ("message", 0)], 150, 0, {}), ([("both", 1200)], 0, 0, {}),
+            ([("message", 1200), ("later", 1200)], 0, 0, {}),
+        ):
+            world = World(["pilot-1"], 10_000)
+            for said, came in facts:
+                world.at += 20_000 * (said == "later")
+                payload = {**world.command("spacemolt", "dock", **(answer if said in ("answer", "both") else {})), **(message if said in ("message", "both", "later") else {})}
+                world.fact("pilot-1", "command", payload, self.loose("pilot-1", came))
+            sums = self.ends(world)
+            earned = sum(came for _, came in facts) - support - open
+            self.assertEqual((sums.get("revenue:service", 0), sums.get("revenue:support", 0), sums.get("equity:unidentified", 0), self.noted()), (-earned, -support, -open, noted), facts)
+
+    def test_a_trade_does_not_stand_in_for_a_receipt_of_the_same_size(self):
+        world = World(["pilot-1"], 10_000)
+        asked = world.ask("spacemolt/buy", item_id="ore", quantity=2)
+        world.unclear("pilot-1", asked, *self.loose("pilot-1", -1000))
+        self.offers(world, "pilot-1", "vega", offer_credits=10, request_items=self.items(water=1))
+        self.hears(world, "pilot-1", "trade_complete", -1000, detail={"tradeId": "trade-1"}, water=1)
+        world.answer("pilot-1", asked, {"item_id": "ore", "quantity": 2}, "expense:market_purchase", "expense", 1000)
+        self.assertEqual((self.ends(world), self.noted(), unexplained(self.journal)), ({"asset:cash": 8000, "asset:stock": 2000, "equity:opening": -10_000}, {}, {}))
+        self.assertEqual(self.held(), {"ore locker:aurora": 2, "water hold:pilot-1": 1})
+
     def test_a_message_explains_the_reading_beside_it_only_in_full_and_within_ten_seconds(self):
         for wait, came, first, named in (1, 2500, True, True), (9, 2500, True, True), (9, 2500, False, True), (10, 2500, True, False), (1, 2600, True, False), (1, 2400, False, False):
             world = World(["pilot-1", "pilot-2"], 10_000)
