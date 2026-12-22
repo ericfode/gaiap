@@ -1,9 +1,0 @@
-{
- "journal": "asked-for-less.journal.ndjson",
- "values": {
-  "verdicts/solvent/value": "60000",
-  "verdicts/solvent/low": "60000",
-  "verdicts/solvent/high": "60000",
-  "dear/stranger-1|plant|hauler|-|ship-1": null
- }
-}

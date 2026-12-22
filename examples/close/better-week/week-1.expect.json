@@ -1,8 +1,0 @@
-{
- "journal": "week-1.journal.ndjson",
- "values": {
-  "performance/sales/amount": "11800",
-  "result/net": "9800",
-  "position/cash/closing": "16800"
- }
-}

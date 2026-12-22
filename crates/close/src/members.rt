@@ -1,71 +1,64 @@
 use std::collections::BTreeMap;
 use ledger::chart::Element;
 use ledger::write::big;
-use wire::{J, obj, s};
-use crate::crews::Crew;
+use wire::{J, obj};
+use crate::claims::{OURS, kind};
 use crate::cuts::Cut;
 use crate::frame::{Frame, Trail, ends};
-use crate::friends::Deal;
-use crate::open::{OURS, kind};
-use crate::values::number;
+use crate::rows::{given, heaviest, known};
 use crate::view::View;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tie {
-    In,
-    Out,
-    Work,
-    Owed,
-}
+const PAID_IN: usize = 0;
+const TAKEN_OUT: usize = 1;
+const FOR_WORK: usize = 2;
+const OWED: usize = 3;
 
 struct Member<'a> {
     sums: [i128; 4],
-    prices: [i128; 2],
-    purposes: BTreeMap<&'a str, bool>,
+    worked: i128,
+    spent: BTreeMap<&'a str, i128>,
     trail: Trail,
 }
 
-fn tie(f: &Frame, cell: usize) -> Option<Tie> {
+fn tie(f: &Frame, cell: usize) -> Option<usize> {
     let class = f.class(cell);
     match class.code {
-        "equity:contributed" => Some(Tie::In),
-        "equity:distributed" => Some(Tie::Out),
-        "expense:labor" => Some(Tie::Work),
-        _ => if class.element == Element::Liability || kind(f, cell) == Some(OURS) { Some(Tie::Owed) } else { None },
+        "equity:contributed" => Some(PAID_IN),
+        "equity:distributed" => Some(TAKEN_OUT),
+        "expense:labor" => Some(FOR_WORK),
+        _ => if class.element == Element::Liability || kind(f, cell) == Some(OURS) { Some(OWED) } else { None },
     }
 }
 
-pub fn rows(f: &Frame, now: &View, places: &Cut, deals: &[Deal], crew: &Crew) -> Vec<J> {
+pub fn rows<'a>(f: &Frame<'a>, now: &View, places: &Cut<'a>) -> J {
     let mut members: BTreeMap<&str, Member> = BTreeMap::new();
-    for p in &f.p.parties { if p.kind == "member" { members.insert(p.id.as_str(), Member { sums: [0; 4], prices: [0; 2], purposes: BTreeMap::new(), trail: Trail::new() }); } }
-    for cell in 0..f.j.cells.len() {
-        let own = match tie(f, cell) { Some(own) => own, None => continue };
-        if let Some(member) = members.get_mut(f.text(f.cell(cell).at.party)) {
-            member.sums[own as usize] += if own == Tie::Owed { now.closing(cell) } else { now.turnover(cell) };
+    for party in f.p.parties.iter().filter(|party| party.kind == "member") {
+        members.insert(&party.id, Member { sums: [0; 4], worked: 0, spent: BTreeMap::new(), trail: Trail::new() });
+    }
+    for cell in f.cells() {
+        let (class, at, turnover) = (f.class(cell), f.at(cell), now.turnover(cell));
+        if let (Some(tie), Some(member)) = (tie(f, cell), members.get_mut(at.party)) {
+            member.sums[tie] += match tie { TAKEN_OUT | FOR_WORK => turnover, OWED => -now.closing(cell), _ => -turnover };
+        }
+        let Some(member) = members.get_mut(at.actor) else { continue };
+        if matches!(class.line, "working" | "travelling") { member.worked += turnover; }
+        if class.code == "operator:spent" && turnover != 0 { *member.spent.entry(f.unit(cell)).or_insert(0) += turnover; }
+    }
+    for at in (0..f.len()).filter(|at| now.during(*at)) {
+        for (cell, delta) in f.entry(at).moves.iter().flat_map(ends).filter(|end| tie(f, end.0).is_some()) {
+            if let Some(member) = members.get_mut(f.at(cell).party) { member.trail.add(at, delta, f.refs); }
         }
     }
-    for at in 0..f.order.len() {
-        if !now.during(at) { continue; }
-        for m in &f.entry(at).moves {
-            for (cell, delta) in ends(m) {
-                let own = f.cell(cell).at;
-                if tie(f, cell).is_some() { if let Some(member) = members.get_mut(f.text(own.party)) { member.trail.add(at, delta, f.refs); } }
-                if own.purpose.is_none() { continue; }
-                if let Some(member) = crew.who(f, at, m).and_then(|who| members.get_mut(who)) { member.purposes.insert(f.text(own.purpose), true); }
-            }
-        }
+    let mut rows = Vec::new();
+    for (name, own) in members {
+        let holds = places.kept_by(f, name);
+        let credits: u128 = own.sums.iter().chain(holds.iter()).map(|sum| sum.unsigned_abs()).sum();
+        if credits == 0 && own.worked == 0 && own.spent.is_empty() { continue; }
+        let mut row = given(&[("member", name)]);
+        row.extend([("paidIn", big(own.sums[PAID_IN])), ("takenOut", big(own.sums[TAKEN_OUT])), ("paidForWork", big(own.sums[FOR_WORK])), ("owed", big(own.sums[OWED])),
+            ("holds", known(holds)), ("worked", big(own.worked)), ("spent", obj(own.spent.iter().map(|(unit, amount)| (*unit, big(*amount))).collect()))]);
+        row.extend(own.trail.show(f));
+        rows.push(((credits, own.worked.unsigned_abs()), obj(row)));
     }
-    for deal in deals {
-        if let Some(member) = members.get_mut(f.text(deal.party)) { for (sum, part) in member.prices.iter_mut().zip([deal.gained(), deal.lost()]) { *sum += part; } }
-    }
-    let mut out = Vec::new();
-    for (name, member) in members {
-        let ([paid, taken, work, owed], [gained, lost]) = (member.sums, member.prices);
-        let holds = if places.tree.stands(name) { Some(places.parts[places.tree.find(name)].holds) } else { None };
-        let mut row = vec![("member", s(name)), ("paidIn", big(-paid)), ("takenOut", big(taken)), ("net", big(-paid - taken)), ("paidForWork", big(work)),
-            ("owed", big(-owed)), ("holds", number(holds)), ("gained", big(gained)), ("lost", big(lost)), ("purposes", J::Arr(member.purposes.keys().map(|x| s(x)).collect()))];
-        row.extend(member.trail.show(f));
-        out.push(obj(row));
-    }
-    out
+    heaviest(rows, f.rows, &["paidIn", "takenOut", "paidForWork", "owed", "holds", "worked"])
 }

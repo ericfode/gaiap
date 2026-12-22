@@ -1,8 +1,0 @@
-{
- "journal": "one-percent.journal.ndjson",
- "values": {
-  "status": "closed",
-  "doubts/unidentified-payment|till-2/material": false,
-  "doubts/unidentified-payment|till-2/why": null
- }
-}

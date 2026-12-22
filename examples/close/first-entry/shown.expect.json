@@ -1,9 +1,0 @@
-{
- "journal": "shown.journal.ndjson",
- "values": {
-  "verdicts/solvent/value": "30000",
-  "verdicts/solvent/low": "30000",
-  "verdicts/solvent/high": "30000",
-  "doubts/no-evidence": null
- }
-}

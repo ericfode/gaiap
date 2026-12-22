@@ -1,0 +1,93 @@
+{
+ "policy.json": {
+  "values": {
+   "status": "sound",
+   "result": {
+    "net": 99000
+   },
+   "liquidity": {
+    "closing": 95000
+   },
+   "equity/closing": {
+    "amount": 182000
+   },
+   "position/receivables": {
+    "closing": 82000
+   },
+   "position/loans": {
+    "closing": 5000
+   },
+   "position/payables": {
+    "closing": 10000
+   },
+   "cash/operating|receivables": {
+    "in": 50000
+   },
+   "cash/investing|loans": {
+    "out": 5000
+   },
+   "open/owed-to-us|receivables|asset:receivable|bill-1": {
+    "amount": 70000,
+    "late": 70000,
+    "sinceMs": 86400000,
+    "dueMs": 259200000,
+    "lastMs": 432000000
+   },
+   "open/owed-to-us|receivables|asset:receivable|bill-2": {
+    "amount": 12000,
+    "late": 0,
+    "dueMs": 1296000000
+   },
+   "open/owed-to-us|loans|asset:lent|loan-1": {
+    "amount": 5000,
+    "late": 0
+   },
+   "open/owed-by-us|payables|liability:payable|fuel-bill": {
+    "amount": 10000,
+    "late": 10000,
+    "dueMs": null
+   },
+   "open/promised-to-deliver|promised|memo:promised|order-1": {
+    "amount": 50,
+    "unit": "item:plate",
+    "late": 0
+   },
+   "ageing/owed-to-us|receivables|cr": {
+    "contracts": 2,
+    "amount": 82000,
+    "late": 70000,
+    "ages": {
+     "three-days": 12000,
+     "month": 70000
+    }
+   },
+   "parties/vega": {
+    "owedToUs": 82000,
+    "owedByUs": 0,
+    "revenue": 132000
+   },
+   "parties/kestrel": {
+    "owedToUs": 5000,
+    "owedByUs": 10000
+   },
+   "questions/0": {
+    "kind": "late",
+    "worth": 70000,
+    "party": "vega",
+    "lot": "bill-1",
+    "sinceMs": 259200000,
+    "whom": [
+     "vega"
+    ]
+   },
+   "questions/1": {
+    "kind": "overdue",
+    "worth": 10000,
+    "party": "kestrel",
+    "lot": "fuel-bill",
+    "sinceMs": 172800000
+   },
+   "questions/2": null
+  }
+ }
+}
