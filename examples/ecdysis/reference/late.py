@@ -62,7 +62,7 @@ class Recall:
         told = late.order()[:2]
         later = [order(row) for row in self.export.events.values() if row["pilot_id"] == late.pilot and row["payload_json"].get("signal") not in RECEIPTS]
         since, until = self.export.since(late), min((at for at in later if at > told), default=told)
-        return [fact for fact in self.facts if fact.pilot == late.pilot and since <= fact.at and fact.order()[:2] <= until]
+        return [fact for fact in self.facts if since <= fact.at and fact.order()[:2] <= until]
 
     def shows(self, late, fact, pair, spot, up):
         mine, far = (pair.sink, pair.source) if up else (pair.source, pair.sink)

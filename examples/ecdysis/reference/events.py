@@ -1,4 +1,6 @@
 """Tells the story again at every moment something new became known, and turns the differences into revisions."""
+import collections
+
 import policy
 from export import HOUR, Export
 from story import Story
@@ -22,9 +24,17 @@ class Teller:
         self.known = max(export.snapshot, *(event["admittedMs"] for event in self.events))
         self.periods.append(self.period())
 
-    def compare(self, told, now):
+    def compare(self, told, start):
+        reasons = collections.Counter()
         for id, event in told.items():
-            event = {**event, "data": renamed(event["data"], self.roots)}
+            for fact in event["evidence"] if id not in self.chains else ():
+                reasons[fact] = max(reasons[fact], event["known"])
+
+        def since(event):
+            return max([start, *(reasons[fact] for fact in event["evidence"])]) if event["known"] <= start else start
+
+        for id, event in told.items():
+            event, now = {**event, "data": renamed(event["data"], self.roots)}, since(event)
             old = self.chains.get(id)
             if old and old["kind"] != "void":
                 if all(old[field] == event[field] for field in FIELDS):
@@ -37,7 +47,7 @@ class Teller:
             self.link(id, event, now)
         for id, old in list(self.chains.items()):
             if id not in told and old["kind"] != "void":
-                self.link(id, taken_back(old, now), now)
+                self.link(id, taken_back(old, since(old)), start)
 
     def link(self, id, event, now):
         old, name = self.chains.get(id), self.roots.get(id, id)

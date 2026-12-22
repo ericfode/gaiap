@@ -6,7 +6,7 @@ from fleet import Fleet
 from late import Recall
 from pairs import HELD, NOBODY, Gap, Lot, add, cell, line, met, pairs
 from rows import centi, need
-from said import MARKET, Hearing
+from said import MARKET, TICK, Hearing
 from scene import Scene
 
 FUELED = "fuel from another ship"
@@ -586,7 +586,7 @@ class Story(Hearing, Recall):
             taker = get[2].pilot or get[0].pilot
             for give in gives[get[2].unit, get[2].amount]:
                 giver = give[2].pilot or give[0].pilot
-                known = give[3] == taker and give[0].at <= get[0].at if get[3] == FUELED else get[3] in (None, giver) and give[3] in (None, taker)
+                known = give[3] == taker and give[0].at <= get[0].at + TICK if get[3] == FUELED else get[3] in (None, giver) and give[3] in (None, taker)
                 if giver != taker and known:
                     gives[get[2].unit, get[2].amount].remove(give)
                     moves.setdefault((give[0], get[0]), []).append((give[2].amount, give[2], get[2]))

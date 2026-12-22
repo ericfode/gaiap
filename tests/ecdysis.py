@@ -1459,14 +1459,16 @@ class Rules(Small):
         self.assertEqual((self.ends(world), self.held()), (
             {"asset:cash": 4700, "asset:stock": 300, "asset:restricted": 700, "equity:opening": -5000, "equity:unidentified": -700}, {"water gift": 3}))
 
-    def test_fuel_from_another_ship_arrives_after_it_left(self):
-        for first, left in (("pilot-1", {}), ("pilot-2", {("item:fuel", "tank:pilot-1"): -5, ("item:fuel", "tank:pilot-2"): 5})):
+    def test_fuel_from_another_ship_arrives_at_most_a_tick_before_it_left(self):
+        apart = {("item:fuel", "tank:pilot-1"): -5, ("item:fuel", "tank:pilot-2"): 5}
+        for first, wait, left in ("pilot-1", 1000, {}), ("pilot-1", HOUR, {}), ("pilot-2", 1000, {}), ("pilot-2", 10_000, {}), ("pilot-2", 10_001, apart):
             world, fuel = World(["pilot-1", "pilot-2"]), "equity:unattributed:fuel"
             for pilot in world.pilots:
                 world.fact(pilot, "command", {}, [(f"stock:ship_tank:{pilot}:fuel", "equity:opening_balance:fuel", "item:fuel", 20, "starter_capital")])
             for pilot in sorted(world.pilots, key=lambda pilot: pilot != first):
                 payload = {**world.command("spacemolt", "refuel"), "args": {"target": "pilot-2", "item_id": "fuel", "quantity": 5}} if pilot == "pilot-1" else {}
                 ends = (fuel, f"stock:ship_tank:{pilot}:fuel")[::1 if pilot == "pilot-1" else -1]
+                world.at += (wait - 1000) * (pilot != first)
                 world.fact(pilot, "command" if payload else "observed", payload, [(*ends, "item:fuel", 5, "audit_adjustment")])
             self.ends(world)
             self.assertEqual(self.held(), {"fuel tank:pilot-1": 15, "fuel tank:pilot-2": 25})
@@ -2482,12 +2484,12 @@ class Said(Small):
         for facts, support, open, noted in (
             ([("answer", 1350)], 150, 0, {}), ([("answer", 1500)], 150, 150, {}), ([("answer", 1200)], 0, 0, {self.SILENT: 1}), ([("answer", 0), (None, 1350)], 150, 0, {}),
             ([("message", 1200), ("answer", 0)], 0, 0, {}), ([("answer", 1350), ("message", 0)], 150, 0, {}), ([("both", 1200)], 0, 0, {}),
-            ([("message", 1200), ("later", 1200)], 0, 0, {}),
+            ([("message", 1200), ("later", 1200)], 0, 0, {}), ([("message", 1200), ("tick", 0)], 0, 0, {}), ([("message", 1200), ("tick", 1200)], 0, 1200, {}),
         ):
             world = World(["pilot-1"], 10_000)
             for said, came in facts:
-                world.at += 20_000 * (said == "later")
-                payload = {**world.command("spacemolt", "dock", **(answer if said in ("answer", "both") else {})), **(message if said in ("message", "both", "later") else {})}
+                world.at += {"later": 9001, "tick": 9000}.get(said, 0)
+                payload = {**world.command("spacemolt", "dock", **(answer if said in ("answer", "both") else {})), **(message if said in ("message", "both", "later", "tick") else {})}
                 world.fact("pilot-1", "command", payload, self.loose("pilot-1", came))
             sums = self.ends(world)
             earned = sum(came for _, came in facts) - support - open
@@ -2655,13 +2657,28 @@ class Said(Small):
         id, name = "sourcePlayerId", "sourceUsername"
         for keys, giver, fuel, came, want, noted in (
             ((id, name), "vega", 30, 30, [("vega", "30")], {}), ((id,), "vega", 30, 30, [("vega", "30")], {}), ((name,), "vega", 30, 30, [("vega", "30")], {}), ((), "vega", 30, 30, [], {}),
-            ((id, name), "vega", 30, 25, [("vega", "25")], {self.SILENT: 1}), ((id, name), "pilot-2", 30, 30, [], {}),
+            ((id, name), "vega", 30, 25, [("vega", "25")], {self.SILENT: 1}), ((id, name), "pilot-2", 30, 30, [], {}), ((id, name), "vega", None, 30, [], {}),
         ):
             world = self.stocked("pilot-1", "pilot-2")
             self.hears(world, "pilot-1", "refueled_by", fuel=came, detail={**dict.fromkeys(keys, giver), "fuel": fuel})
             self.ends(world)
             self.assertEqual(([(event["at"]["party"], event["data"]["goods"][0]["units"]) for event in self.events("gain")], self.noted()), (want, noted))
             self.assertEqual(len(self.events("gap")), 0 if want else 1)
+
+    def test_fuel_from_a_pilot_of_ours_is_one_move_whoever_is_seen_first(self):
+        fuel, detail = "spacemolt/refuel", {"sourcePlayerId": "pilot-2", "sourceUsername": "pilot-2", "fuel": 30}
+        for wait, kinds in (-60_000, ["move"]), (-1000, ["move"]), (1000, ["move"]), (10_000, ["move"]), (10_001, ["gap", "gap"]):
+            for named in True, False:
+                world = self.stocked("pilot-1", "pilot-2")
+                world.fact("pilot-2", "command", world.command(*fuel.split("/"), item_id="fuel", quantity=40), [
+                    ("expense:fuel_purchase", "asset:pilot_wallet:pilot-2", "cr", 800, "cash_realized"), ("stock:ship_tank:pilot-2:fuel", "revenue:purchase_volume:fuel", "item:fuel", 40, "cash_realized")])
+                sides = [lambda: world.fact("pilot-2", "command", {**world.command(*fuel.split("/"), fuel=30), "args": {"target": "pilot-1"}}, self.loose("pilot-2", fuel=-30)),
+                         lambda: self.hears(world, "pilot-1", "refueled_by" if named else None, fuel=30, detail=detail)]
+                for at, side in enumerate(sides if wait < 0 else sides[::-1]):
+                    world.at += (abs(wait) - 1000) * at
+                    side()
+                self.ends(world)
+                self.assertEqual(([event["kind"] for event in self.events("move", "gap", "gain")], disagreed(self.journal)), (kinds, {}), (wait, named))
 
 
     def ordered(self, *answers, outcome="ok", **details):
@@ -3434,6 +3451,18 @@ class Late(Small):
             world.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": {**asked, "outcome": "acknowledged", "details": self.SALE}}, [], seen=False)
             self.stands(world, {"asset:cash": 51_000, "revenue:goods": -2000, "expense:goods": 1000}, {})
             self.assertEqual(self.times(world, "sell"), [(4, 6, 6)])
+            between = START + 4500
+            self.journal, self.left_out = self.booked(world.tables(until=between, snapshot=between), world.tables(begin=between))
+            self.assertEqual((disagreed(self.journal), self.noted(), self.times(world, "sell")), ({}, {}, [(4, 6, 6)]))
+
+    def test_messages_beside_a_late_answer_are_told_once_and_not_with_its_trade(self):
+        world = self.stocked()
+        asked, fill = world.ask("spacemolt/sell"), {"side": "sell", "itemId": "water", "quantity": 1, "priceEach": 3, "counterpartyPilotId": "kestrel"}
+        world.fact("pilot-1", "observed", {}, Said.loose("pilot-1", 2000, ore=-5))
+        world.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": {**asked, "outcome": "acknowledged", "details": {**self.SALE, "fills": [{"counterparty": "vega", "quantity": 5, "price_each": 4}]}},
+                                         "events": [{"name": "exchange_fill", "detail": fill}, {"name": "pirate_destroyed", "detail": {"creditsEarned": 7}}]}, Said.loose("pilot-1", 700), seen=False)
+        self.stands(world, {"asset:cash": 51_700, "revenue:goods": -2000, "expense:goods": 1000, "revenue:service": -700}, {})
+        self.assertEqual([entry["at"].get("party") for entry in self.journal if entry["kind"] in ("sell", "earn")], ["vega", None])
 
     def test_money_that_comes_and_goes_with_one_answer_does_not_date_the_trade(self):
         world, details = self.stocked(), {"item_id": "ore", "quantity": 5, "price_each": 4, "quantity_filled": 1, "quantity_listed": 4, "total_earned": 4, "listing_fee": 4}
@@ -3524,6 +3553,15 @@ class Late(Small):
                 world.fact("pilot-1", "observed", {}, moves)
             self.assertNotIn("revenue:goods", self.ends(world))
             self.assertEqual(self.noted(), {self.OPEN: 1})
+
+    def test_a_reading_one_millisecond_after_the_command_counts(self):
+        for after, named in (1, True), (0, False):
+            world = self.stocked()
+            asked = world.ask("spacemolt/sell")
+            world.at += after - 1000
+            world.fact("pilot-1", "observed", {}, Said.loose("pilot-1", 2000, ore=-5))
+            world.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": {**asked, "outcome": "acknowledged", "details": self.SALE}}, [], seen=False)
+            self.assertEqual((self.ends(world).get("revenue:goods"), self.noted()), (-2000, {}) if named else (None, {self.OPEN: 1}))
 
     def test_what_another_pilot_does_next_does_not_end_the_search(self):
         world = self.stocked()
