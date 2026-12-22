@@ -51,8 +51,8 @@ class Hearing:
                 near = row[bisect.bisect_left(row, fact.at - TICK, key=at):bisect.bisect_right(row, fact.at + TICK, key=at)]
                 for other in sorted(near, key=lambda other: (other is not fact, abs(other.at - fact.at), other.order())):
                     said = said and self.meet(fact, other, said)
-                if deal:
-                    self.join(deal, [other for other in near if any(pair.deal == deal for pair in self.pairs[other.id])])
+                if deal and deal[2]:
+                    self.join(deal, [other for other in near if any(pair.deal == deal for pair in self.pairs[other.id])], [fact, self.export.offers[deal[2]].fact])
                 if said:
                     self.notes["a message states money or goods that the books do not show at that time"] += 1
 
@@ -144,21 +144,20 @@ class Hearing:
             self.spoken[fact.id][one.unit, one.word] += told + new
             self.named[fact.at, fact.pilot, one.word] += new if one.account else 0
             left = abs(one.amount) - told - new
-            if new:
+            if new and not (one.deal and one.deal[2]):
                 self.rests[fact.id].append(teller)
-                if one.deal and one.deal[2]:
-                    self.rests[fact.id].append(self.export.offers[one.deal[2]].fact)
             if left:
                 rest.append(one._replace(amount=left if one.amount > 0 else -left))
         return rest
 
-    def join(self, deal, shown):
+    def join(self, deal, shown, behind):
         for later in shown[1:]:
             for pair in [pair for pair in self.pairs[later.id] if pair.deal == deal]:
                 self.pairs[later.id].remove(pair)
                 self.pairs[shown[0].id].append(pair)
                 self.travels.append(((pair.sink if pair.sink.held else pair.source).place, pair.unit, shown[0].at, later.at))
-            self.rests[shown[0].id].append(later)
+        for first in shown[:1]:
+            self.rests[first.id] += [*shown[1:], *behind]
 
     def reword(self, fact, one, left):
         rows, how = [], "found" if one.amount > 0 else "missing"

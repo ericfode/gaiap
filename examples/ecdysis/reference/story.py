@@ -479,11 +479,11 @@ class Story(Hearing, Recall):
     def lent(parts, guests):
         custody, own = [], []
         for where, unit, amount in parts:
-            part = min(amount, guests[unit]) if (where.place or "").startswith("hold:") else 0
-            if part > 0:
+            part = max(min(amount, guests[unit]), 0) if (where.place or "").startswith("hold:") else 0
+            if part:
                 guests[unit] -= part
                 custody.append((where.place, unit, part))
-            own.append((where, unit, amount - max(part, 0)))
+            own.append((where, unit, amount - part))
         return [one for one in own if one[2]], custody
 
     def roots(self, start, parts):
