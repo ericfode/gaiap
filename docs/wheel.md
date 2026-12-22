@@ -54,7 +54,7 @@ Lantern mines ore, makes plates and sells them to Vega. [The example](../example
 |---|---|---|
 | Received | Goods and services that outsiders took, also those they will pay later | Their price |
 | − Paid | Fuel, fees, tolls, taxes, repairs, goods bought, also those we will pay later | What it cost |
-| ± Stock | Every unit more or less than at the start, also units on the way and in open jobs. Lost units stand below | The least it takes to get it again |
+| ± Stock | Every unit more or less than at the start, also units on the way and in open jobs. What was lost or went to the owners stands below | The least it takes to get it again |
 | − Lost | Ships, modules, stations and goods that are gone | What it takes to get them again, else what they had cost |
 
 | A unit of stock counts at | So |
@@ -75,7 +75,7 @@ Left over + what does not repeat + outside money = put in + paid out + kept. Thi
 | `own` part | The smaller of put in and left over |
 | `saved` part | Then what earlier turns left over and kept |
 | `pushed` part | The rest. A loan, the owners, a prize or credits from before the first turn paid it. `unpaid` falls with every later surplus |
-| Paid out | To the owners |
+| Paid out | To the owners. Goods count at what it takes to get them again |
 | Kept | The change of credits and claims, less new debts and less what an empty shelf still needs |
 
 ## Against the turn before
@@ -179,6 +179,7 @@ flowchart LR
 |---|---|
 | Turns | Counted back from the end of the period, at most 60. An entry at the border belongs to the turn that ends there. What is left at the start of the journal and fills no whole turn is not shown. Without `turnMs` a turn is as long as the period |
 | What was there at the start | Is no flow. Credits from before the first turn are no savings of a turn |
+| A weak turn | Counts as it is. After a dear repair, a gift or a week without flights the next usual turn reads `turns`: it left more than the turn before. So look at the turn before that too |
 | A gap that is explained later | No longer counts in the turn in which it was found |
 | Average cost, prices, what a trip or a job took | To the nearest hundredth. A trip or a job is shared by units among all that it brought, in thousandths of a unit. The parts add up to the whole |
 | What a lost ship had brought | What was missing without its hours, at most what these hours took in. It comes back with the hours or one turn later, but not with the hours of additions |

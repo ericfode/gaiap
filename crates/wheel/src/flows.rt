@@ -37,6 +37,7 @@ pub enum Change {
     Missing,
     Given,
     Apart,
+    Shared,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -191,6 +192,8 @@ fn side(class: &Class) -> Side {
     }
 }
 
+fn shared(j: &Journal, m: &Move) -> bool { [(m.from, m.to), (m.to, m.from)].iter().any(|(one, other)| j.class(*one).code == "asset:stock" && side(j.class(*other)) == Side::Owners) }
+
 fn physical(side: Side) -> bool { matches!(side, Side::Stock | Side::Gear | Side::Cost | Side::Harm | Side::Gap) }
 
 fn name(account: &str) -> &str {
@@ -236,6 +239,7 @@ impl<'a> Past<'a> {
             id: j.text(entry.id), swap, ship,
             valued: met(&|cell| matches!(side(j.class(cell)), Side::Income | Side::Luck | Side::Outside), &|cell| matches!(side(j.class(cell)), Side::Stock | Side::Gear)),
             apart: met(&|cell| code(cell) == SERVICE, &|cell| j.element(cell) == Element::Out),
+            shared: entry.moves.iter().any(|m| shared(j, m)),
         };
         let open = |name: &str| entry.moves.iter().map(|m| j.cells[m.to as usize]).find(|cell| j.text(cell.account) == name).map(|cell| j.text(cell.at.lot));
         if let (Some(trip), Some(ship)) = (open("memo:open:run"), open("memo:open:busy")) { self.flown.insert(trip, ship); }
@@ -317,7 +321,7 @@ impl<'a> Past<'a> {
             let of = j.text(c.at.purpose);
             if !of.is_empty() && matches!(side(j.class(cell)), Side::Income | Side::Cost) { *flow.results.entry(of).or_insert(0) -= sign; }
             if sign < 0 && account.starts_with("asset:plant:building") && matches!(b, Side::Cost | Side::Harm) { *flow.wasted.entry(j.text(c.at.lot)).or_default() += x; }
-            if physical(a) && physical(b) { continue; }
+            if physical(a) && physical(b) || shared(j, m) { continue; }
             if side(j.class(cell)) == Side::Gear {
                 let added = flow.add(j.text(c.at.item), j.text(c.at.lot), now);
                 if sign > 0 || !self.deed.apart && added.amount >= x { added.amount += sign; continue; }
@@ -409,6 +413,7 @@ impl<'a> Past<'a> {
         match out {
             "out:missing" => flow.thing(Change::Missing, ship, spot, x),
             "out:lost" => flow.thing(Change::Lost, ship, spot, x),
+            "out:given" if deed.shared => flow.thing(Change::Shared, ship, spot, x),
             _ if serves => {}
             _ if site => flow.thing(Change::Built, to.lot, spot, x),
             _ if swap && !deed.ship.is_empty() => flow.thing(Change::Built, deed.ship, spot, x),
@@ -425,6 +430,7 @@ struct Deed<'a> {
     ship: &'a str,
     valued: bool,
     apart: bool,
+    shared: bool,
 }
 
 struct End<'a> {
