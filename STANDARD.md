@@ -2198,6 +2198,7 @@ flowchart TD
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
+8. An entry moves the cost of all that leaves its pools after it ([303]). If it is open, work these costs out again: without it if nobody can show it, and with it from the start of the period if its time is missing. The difference concerns the purpose that used the units, whatever purpose the entry names.
 
 | Open item | At its worst | At its best |
 |---|---|---|
@@ -2210,7 +2211,7 @@ flowchart TD
 | Thing still held for use above the independent price ([403]). Credits that an independent party took for it are not in doubt | It is worth that price. Without one, the part of its cost that a related party took, at whatever step, is worth nothing, and so is what anybody brought in. The rest keeps its cost, printed as "price not tested". What the group gave above that was a cost of the period in which the thing came in, and of the purpose that it came from ([607] (5)) | It is worth its cost |
 | What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
 | What came within the idle limit ([318]) before the end, or after it up to the cutoff to pay a claim: all that anybody paid in ([312]), also who joined, and all that a related or unknown party paid or gave up beyond independent prices ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
-| Entry, correction ([204]) or result without a record, or that somebody only asserts | It did not happen. Work out again what left its pools later ([303]), without it. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |
+| Entry, correction ([204]) or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |
 | Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged ([607] (8)): by a pilot who then also worked for it, or of goods that came from it | It was for that purpose, if that makes the answer worse | It was for that purpose, if that makes the answer better |
 | Two entries with the same receipt that differ in nothing but id, time or purpose | The later one did not happen | Both happened |
 | Write-off above what its rule said at that moment, or a cost for what has not happened ([104] (7)) | It stays | It is taken back |
@@ -2242,7 +2243,9 @@ The verdict changes, so 5 cr are material here.
 
 > **Example, two rows at once.** A friend pays the shop 152 cr for 10 crates that cost 80 cr. Nobody else bids for crates, and the sale has no record. The shop shows 152 − 80 = 72 cr. If the friend's price is worth nothing, it made 0 − 80 = −80 cr. If there was no sale, it made 0 cr. At worst it is −80 cr. To add both would count the same 152 cr twice: 72 − 152 − 72 = −152 cr.
 
-> **Example, a purchase that nobody can show.** The shop holds 10 plates that cost 100 cr. Somebody books 90 more for 9 cr, without a record. Now ten plates cost 10 × 109 ÷ 100 = 10.90 cr, and the shop sells ten for 50 cr: 50 − 10.90 = +39.10 cr. At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`, whatever purpose the purchase names.
+> **Example, a purchase that nobody can show.** The shop holds 10 plates that cost 100 cr. Somebody books 90 more for 9 cr, without a record. Now ten plates cost 10 × 109 ÷ 100 = 10.90 cr, and the shop sells ten for 50 cr: 50 − 10.90 = +39.10 cr. At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`.
+
+> **Example, a purchase without a time.** The shop holds 10 plates that cost 10 cr, and sells ten for 50 cr: 50 − 10 = +40 cr. An undated receipt says that 10 more came for 100 cr. It is in no total ([202] (4)). If they were there at the start, ten plates cost 10 × 110 ÷ 20 = 55 cr, and 50 − 55 = −5 cr. The verdict is `unknown` again.
 
 > **Example, back on the eighth day.** A friend buys a hauler that cost 80 cr for 500 cr, and sells it back for 500 cr after the limit of [317] (6). The gain of 500 − 80 = 420 cr is a deal with a friend. Vega asks 90 cr for such a ship. At worst the assets are 500 − 90 = 410 cr lower.
 

@@ -2447,9 +2447,13 @@ class Examples(Text):
         self.assertEqual((shown, worst), (1090, 10000))
         self.has("805", f"The shop holds {old} plates that cost {old * 10} cr. Somebody books {more} more for {cheap} cr, without a record. "
                  f"Now ten plates cost {sold} × {old * 10 + cheap} ÷ {old + more} = {exact(shown)} cr, and the shop sells ten for {price} cr: {price} − {exact(shown)} = +{exact(price * 100 - shown)} cr. "
-                 f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown, whatever purpose the purchase names.")
-        row = next(row for head, rows in tables(self.rules["805"]) if head[0] == "Open item" for row in rows if row[0].startswith("Entry, correction"))
-        self.assertIn("It did not happen. Work out again what left its pools later ([303]), without it.", row[1])
+                 f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown.")
+        self.has("805", "An entry moves the cost of all that leaves its pools after it ([303]). If it is open, work these costs out again: without it if nobody can show it, and with it from the start of the period if its time is missing. "
+                 "The difference concerns the purpose that used the units, whatever purpose the entry names.")
+        cheap, dear = [("in", 10, 1000), ("out", 10, 0)], ("in", 10, 10000)
+        costs = [cost(steps)[0] for steps in (cheap, [cheap[0], dear, cheap[1]])]
+        self.has("805", f"The shop holds 10 plates that cost 10 cr, and sells ten for {price} cr: {price} − {costs[0] // 100} = {up(price - costs[0] // 100)} cr. An undated receipt says that 10 more came for 100 cr. "
+                 f"It is in no total ([202] (4)). If they were there at the start, ten plates cost 10 × 110 ÷ 20 = {costs[1] // 100} cr, and {price} − {costs[1] // 100} = {up(price - costs[1] // 100)} cr. The verdict is unknown again.")
         dear, brings = [("in", 10, 10000), ("out", 10, 0), ("in", 10, 1000), ("out", 10, 0)], 3000
         self.assertEqual([brings - cost(dear)[-1], brings - cost(dear[:1] + dear[2:])[-1]], [2000, -2500])
 
@@ -2509,7 +2513,7 @@ class Examples(Text):
         worst = lambda counted: (cash if counted else 0) - loan
         self.assertEqual([worst(True), worst(False)], [-200, -300])
         self.row("805", "Entry, correction ([204]) or result without a record, or that somebody only asserts",
-                 "It did not happen. Work out again what left its pools later ([303]), without it. Of an opening, every debt was there, and of the assets only the money that was counted since", "It happened")
+                 "It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since", "It happened")
         self.has("805", f"The first entry of the books names {cash} cr, a hauler of {ship} cr and a loan of {loan} cr. No record stands behind it, and later somebody counts the {cash} cr. "
                  f"The books show {cash} + {ship} − {loan} = {cash + ship - loan} cr. At worst there was no hauler, and the loan is real: {cash} − {loan} = {up(worst(True))} cr.")
 

@@ -1592,7 +1592,7 @@ class Reports(Books):
         self.settles("D90", [int(self.answer("solvent")[key]) for key in ("value", "low")], [cr(300), cr(300 - 410)])
 
     def test_805_an_entry_without_a_record(self):
-        self.says(805, "| Entry, correction ([204]) or result without a record, or that somebody only asserts | It did not happen. Work out again what left its pools later ([303]), without it. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |")
+        self.says(805, "| Entry, correction ([204]) or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |")
         told = {**sell("s", DAY, "plate", 10, 200, party="kestrel"), "evidence": []}
         self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), told, count("c", 7 * DAY, 1000 - 80 + 200))
         self.settles("D91", [int(self.answer("earned")[end]) for end in ("low", "value", "high")], [0, cr(200 - 80), cr(200 - 80)])
@@ -1734,7 +1734,8 @@ class Reports(Books):
         self.settles("E09", found[0], want)
 
     def test_805_a_purchase_that_nobody_can_show(self):
-        self.says(805, "At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`, whatever purpose the purchase names.")
+        self.says(805, "At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`.")
+        self.says(805, "If they were there at the start, ten plates cost 10 × 110 ÷ 20 = 55 cr, and 50 − 55 = −5 cr.")
         works, plates = [purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")], goods("plate", 10, 100, place="aurora")
         shelf = lambda units: event("shelf", "count", 7 * DAY, {"goods": [{"item": "plate", "units": units}]}, place="aurora")
         found = []
@@ -1745,8 +1746,11 @@ class Reports(Books):
         gone = {**sell("x", HOUR, "plate", 10, 100, purpose="order-1"), "evidence": []}
         self.close(begins(1000, plates), gone, buy("b", DAY, "plate", 10, 10, purpose="shop"), sell("s", 2 * DAY, "plate", 10, 30, purpose="shop"), count("c", 7 * DAY, 1120), shelf("0"), purposes=works)
         found.append(self.both_ways("shop"))
+        undated = {**buy("b", DAY, "plate", 10, 100, purpose="order-1"), "effectiveMs": None}
+        self.close(begins(1000, goods("plate", 10, 10, place="aurora")), undated, sell("s", 3 * DAY, "plate", 10, 50, purpose="shop"), count("c", 7 * DAY, 950), shelf("10"), purposes=works)
+        found.append(self.both_ways("shop"))
         self.assertEqual(found.pop(0), ("pays", [39, 39], [39, 39]))
-        self.settles("E10", found, [("unknown", [-50, 39], [-50, 39]), ("unknown", [-25, 20], [-25, 20])])
+        self.settles("E10", found, [("unknown", [-50, 39], [-50, 39]), ("unknown", [-25, 20], [-25, 20]), ("unknown", [-5, 40], [-5, 40])])
 
     def test_805_nobody_counted_anything(self):
         self.says(805, "A thing can be lost only once: together its open items take at most its carrying amount.")
