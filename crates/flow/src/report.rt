@@ -86,7 +86,8 @@ fn sold(row: &Sold) -> J {
 }
 
 fn metric(row: &Metric) -> J {
-    obj(vec![("metric", s(&row.metric)), ("achieved", big(row.achieved)), ("claimed", big(row.claimed)), ("goal", row.goal.map(big).unwrap_or(J::Null))])
+    let achieved = if row.told { big(row.achieved) } else { J::Null };
+    obj(vec![("metric", s(&row.metric)), ("achieved", achieved), ("claimed", big(row.claimed)), ("goal", row.goal.map(big).unwrap_or(J::Null))])
 }
 
 fn handed(row: &Handed) -> J {

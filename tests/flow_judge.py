@@ -2,7 +2,7 @@
 
 from collections import Counter, defaultdict
 
-from flow_twin import WORK, Twin, apart, asset_of, code, element, ending, flat, good, key, kind, kind_of, moves, rounding, serves, spot, tables, tail, turned
+from flow_twin import WORK, Twin, apart, asset_of, code, element, ending, flat, good, key, kind, kind_of, moves, rounding, serves, spot, tables, tail, turned, where
 
 DAY, REST = 86_400_000, ("idle", "offline")
 HELD = {"asset:restricted": "aside", "memo:claimed": "noted", "memo:due": "due", "asset:receivable": "owed", "asset:allowance": "owed", "asset:advance": "owed", "asset:lent": "owed"}
@@ -85,6 +85,7 @@ class Judge:
             says = purposes.get(row["id"], {"parent": None, "title": row["id"] or "No purpose", "level": None, "aim": None, "goals": []})
             same(row["id"], ([row[name] for name in ("parent", "title", "level", "aim")], {one["metric"]: one["goal"] for one in row["reached"] if one["goal"]}),
                 ([says[name] for name in ("parent", "title", "level", "aim")], {goal["metric"]: goal["amount"] for goal in says["goals"]}))
+            same((row["id"], "told"), {one["metric"] for one in row["reached"] if one["achieved"] is not None}, {way[2] for way in self.out if way[0] == "reached" and way[1] == row["id"] and way[3] == "achieved"})
             same((row["id"], "verdict"), row["verdict"], self.verdict(row))
         return wrong
 
@@ -108,10 +109,10 @@ class Judge:
         still = any(row["endedMs"] is None and row["job"] in family for row in page["lots"]["rows"]) or sum(int(row["stock"]) + int(row["work"]) for row in rows) > 0
         state = self.now_in_force(job["id"])
         ends = job["level"] in ("order", "project") and not (state and state["status"] == "closed")
-        goals = [int(row["achieved"]) >= int(row["goal"]) for row in job["reached"] if row["goal"]] if job["aim"] != "earn" else []
+        goals = [row["achieved"] and int(row["achieved"]) >= int(row["goal"]) for row in job["reached"] if row["goal"]] if job["aim"] != "earn" else []
         blank = any(int(one["unpriced"]) > 0 for row in rows for one in row["sold"])
-        return next(word for word, holds in (("unknown", not job["id"] or blank and got >= used), ("serves", goals and all(goals)), ("earns", got >= used and got > 0), ("unfinished", ends and (still or goals)),
-            ("costs", goals or got > 0), ("feeds", given > 0 and given >= used), ("unfinished", still), ("costs", used > 0),
+        return next(word for word, holds in (("unknown", not job["id"] or blank and got >= used), ("serves", goals and all(goals)), ("earns", got >= used and got > 0), ("unfinished", ends and (still or False in goals)),
+            ("costs", False in goals), ("feeds", given > 0 and given >= used), ("unknown", goals), ("costs", got > 0), ("unfinished", still), ("costs", used > 0),
             ("serves", job["aim"] in ("build", "support") and sum(int(row["equipment"]) for row in rows) > 0), ("unknown", True)) if holds)
 
     def add(self, name, unit, amount, since, what=None, job=None, item=None, place=None, party=None, lots=(), loose=0):
@@ -278,7 +279,7 @@ class Judge:
                 sells, buys = code(far) == "out:sold" or code(near) == "revenue:goods", code(near) == "in:bought" or spot(near) == "purse" and spot(far) in ("stock", "plant")
                 if (sells or buys) and sort != "unpriced":
                     item = good(near) if sort == "cost" and sells else good(far)
-                    row = rows.setdefault((item, sells), [self.twin.job(entry, move), entry.at["place"] or far.place or near.place, 0, 0])
+                    row = rows.setdefault((item, sells), [self.twin.job(entry, move), where(entry, near if sells else far), 0, 0])
                     row[3 if sort == "cost" else 2] += move.amount
             yield from ((rank, item, sells, *row) for (item, sells), row in rows.items() if row[2] and row[3])
         for way in [way for way in self.out if way[0] == "lot" and way[-2:] == ("out", "units")]:

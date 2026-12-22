@@ -70,7 +70,7 @@
     },
     "metric": {
       "type": "object", "additionalProperties": false, "required": ["metric", "achieved", "claimed", "goal"],
-      "properties": {"metric": {"$ref": "#/$defs/name"}, "achieved": {"$ref": "#/$defs/signed"}, "claimed": {"$ref": "#/$defs/signed"}, "goal": {"$ref": "#/$defs/whole"}}
+      "properties": {"metric": {"$ref": "#/$defs/name"}, "achieved": {"$ref": "#/$defs/sum"}, "claimed": {"$ref": "#/$defs/signed"}, "goal": {"$ref": "#/$defs/whole"}}
     },
     "job": {
       "type": "object", "additionalProperties": false,

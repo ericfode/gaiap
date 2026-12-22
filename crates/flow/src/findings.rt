@@ -295,7 +295,7 @@ impl<'a> Finder<'_, 'a, '_> {
                 let sells = gets == "out:sold" || gives == "revenue:goods";
                 if !(buys || sells) || kind == Kind::Blank { continue; }
                 let item = if kind == Kind::Money && sells { scope.item(m.from) } else { scope.item(m.to) };
-                let row = rows.entry((sells, item)).or_insert(Deal { bid: sells, time: scope.time(rank), rank, job: scope.job(entry, m), item, place: scope.near(entry, m, |at| at.place), units: 0, amount: 0 });
+                let row = rows.entry((sells, item)).or_insert(Deal { bid: sells, time: scope.time(rank), rank, job: scope.job(entry, m), item, place: scope.place(entry, if sells { m.from } else { m.to }), units: 0, amount: 0 });
                 if kind == Kind::Money { row.amount += m.amount as i128; } else { row.units += m.amount as i128; }
             }
             out.extend(rows.into_values().filter(|deal| deal.units > 0 && deal.amount > 0));

@@ -231,7 +231,7 @@ impl<'a> Scope<'a> {
 
     pub fn names(&self, at: u32) -> (&'a str, &'a str) { names(self.class(at), self.detail(at), self.item(at)) }
 
-    fn unknown(&self, at: u32) -> bool { self.class(at).code == "equity:unidentified" }
+    pub fn unknown(&self, at: u32) -> bool { self.class(at).code == "equity:unidentified" }
 
     pub fn gaping(&self, m: &Move) -> bool { self.unknown(m.from) || self.unknown(m.to) }
 
@@ -273,6 +273,8 @@ impl<'a> Scope<'a> {
     pub fn lot(&self, entry: &Entry, m: &Move) -> Sym {
         self.work(self.cell(m.to).at.lot).or(self.work(self.cell(m.from).at.lot)).or(self.work(entry.at.lot))
     }
+
+    pub fn place(&self, entry: &Entry, cell: u32) -> Sym { self.cell(cell).at.place.or(entry.at.place) }
 
     pub fn near(&self, entry: &Entry, m: &Move, pick: fn(Dims) -> Sym) -> Sym {
         pick(entry.at).or(pick(self.cell(m.to).at)).or(pick(self.cell(m.from).at))

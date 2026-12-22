@@ -23,6 +23,13 @@ pub struct Hour<'a> {
 }
 
 #[derive(Debug, Default)]
+pub struct Reached {
+    pub achieved: i128,
+    pub claimed: i128,
+    pub told: bool,
+}
+
+#[derive(Debug, Default)]
 pub struct Went<'a> {
     pub arrows: BTreeMap<Arrow<'a>, Sum>,
     pub opening: i128,
@@ -31,7 +38,7 @@ pub struct Went<'a> {
     pub latest: BTreeMap<Sym, usize>,
     pub idle: BTreeMap<Sym, Sum>,
     pub aimless: BTreeMap<(Sym, &'a str), Sum>,
-    pub metrics: BTreeMap<(Sym, &'a str), (i128, i128)>,
+    pub metrics: BTreeMap<(Sym, &'a str), Reached>,
     pub actors: BTreeSet<(Sym, Sym)>,
 }
 
@@ -78,7 +85,7 @@ impl<'a> Went<'a> {
             if !scope.inside(rank) { self.opening += change; return Ok(()); }
             self.closing += change;
         }
-        if !scope.inside(rank) || (pays && gets) { return Ok(()); }
+        if !scope.inside(rank) { return Ok(()); }
         let unknown = if scope.class(m.from).code == "equity:unidentified" { m.from } else { m.to };
         if let (true, Gap::Back(missing)) = (scope.gaping(m), scope.gap(m)?) {
             let touched = scope.rooted(m)?.is_some_and(|old| credits(scope, old.0.from) || credits(scope, old.0.to));
@@ -126,8 +133,8 @@ impl<'a> Went<'a> {
         for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
             let claimed = match scope.class(cell).code { "outcome:achieved" => false, "outcome:claimed" => true, _ => continue };
             let unit = scope.text(scope.cell(cell).unit);
-            let row = self.metrics.entry((scope.job(entry, m), unit.strip_prefix("metric:").unwrap_or(unit))).or_insert((0, 0));
-            if claimed { row.1 += sign * m.amount as i128; } else { row.0 += sign * m.amount as i128; }
+            let row = self.metrics.entry((scope.job(entry, m), unit.strip_prefix("metric:").unwrap_or(unit))).or_default();
+            if claimed { row.claimed += sign * m.amount as i128; } else { (row.achieved, row.told) = (row.achieved + sign * m.amount as i128, true); }
         }
     }
 }
