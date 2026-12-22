@@ -2451,15 +2451,22 @@ class Said(Small):
             world.fact("pilot-1", "command", {**world.command("spacemolt", "attack"), **({} if beside else message)}, [(PAID, "revenue:mission_or_bounty", "cr", 2500, "cash_realized")])
             self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 12_500, "equity:opening": -10_000, "revenue:service": -2500}, {}))
 
-    def test_a_receipt_for_the_same_money_comes_before_the_message(self):
-        world = World(["pilot-1"], 10_000)
-        asked = world.ask("spacemolt/attack")
-        world.unclear("pilot-1", asked, *self.loose("pilot-1", 2500))
-        self.hears(world, "pilot-1", "pirate_destroyed", detail={"creditsEarned": 25})
-        self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 12_500, "equity:opening": -10_000, "revenue:service": -2500}, {}))
-        world.answer("pilot-1", asked, {}, "revenue:mission_or_bounty", "income", 2500)
-        self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 12_500, "equity:opening": -10_000, "revenue:service": -2500}, {}))
-        self.assertEqual(([event["evidence"] for event in self.events("gap")], unexplained(self.journal)), ([["postgres:2"]], {}))
+    def test_a_receipt_that_repeats_a_message_is_booked_once(self):
+        for told, came, more in (25, 2500, 0), (25, 2500, 400), (10, 2500, 0), (10, 1000, 0):
+            for sent_first in True, False:
+                world = World(["pilot-1"], 10_000)
+                asked = world.ask("spacemolt/attack") if sent_first else None
+                world.fact("pilot-1", "command", {**(asked or world.ask("spacemolt/hunt")), "outcome": "ambiguous", "events": [{"name": "pirate_destroyed", "detail": {"creditsEarned": told}}]}, self.loose("pilot-1", came))
+                self.assertEqual((self.ends(world).get("equity:unidentified", 0), self.noted()), (100 * told - came, {}))
+                world.at += 1
+                asked = asked or world.ask("spacemolt/attack")
+                world.answer("pilot-1", asked, {}, "revenue:mission_or_bounty", "income", came)
+                if more:
+                    world.fact("pilot-1", "observed", {}, self.loose("pilot-1", more))
+                sums, twice = self.ends(world), 0 if sent_first else came
+                self.assertEqual(sums["revenue:service"], -(came if sent_first else 100 * told + came), (told, came, more, sent_first))
+                self.assertEqual(sums.get("equity:unidentified", 0), -more if sent_first else 100 * told - more, (told, came, more, sent_first))
+                self.assertEqual(self.noted(), {} if sent_first else {"a receipt names more money than was seen to move since its command": 1})
 
     def test_the_bonus_of_a_fare_and_of_a_delivery_is_support(self):
         for name, account, details, came, support, noted in (
@@ -2541,6 +2548,17 @@ class Said(Small):
                     side()
                 self.assertEqual((self.ends(world), self.noted(), self.early()), ({"asset:cash": 18_000, "asset:stock": 2000, "equity:opening": -20_000}, {}, {}), (terms, late))
                 self.assertEqual({key: amount for key, amount in held_by_gaiap(self.journal, self.left_out).items() if key[0] != "item:fuel"}, some(world.held))
+
+    def test_a_purchase_at_the_market_is_not_the_other_side_of_an_offer(self):
+        world = self.stocked("pilot-1", "pilot-2")
+        world.fact("pilot-2", "command", world.command("spacemolt", "buy", item_id="water", quantity=2), [
+            ("expense:market_purchase", "asset:pilot_wallet:pilot-2", "cr", 2800, "cash_realized"), ("stock:pilot_cargo:pilot-2:water", "revenue:purchase_volume:water", "item:water", 2, "cash_realized")])
+        self.offers(world, "pilot-1", "pilot-2", offer_items=self.items(water=2), request_credits=28)
+        sold = self.hears(world, "pilot-1", "trade_complete", 2800, detail={"tradeId": "trade-1"}, water=-2)
+        self.assertEqual((self.ends(world)["revenue:goods"], self.noted()), (-2800, {Fills.ALONE: 1}))
+        bought = self.accepts(world, "pilot-2", cr=-2800, water=2)
+        self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 15_200, "asset:stock": 4800, "equity:opening": -20_000}, {}))
+        self.assertEqual([event["id"] for event in self.events("move")], [f"{sold}/give/{bought}"])
 
     def test_who_made_the_offer_that_we_accept_stands_in_its_message(self):
         for message, details, moved, want in (
@@ -3023,6 +3041,15 @@ class Fills(Books):
             self.struck(world, "buy", "pilot-2", "water", (named, 2, 14))
             trades = self.trades(world)
             self.assertEqual(([event["id"] for event in self.events("move")], trades, self.notes()), ([want], [("sell", "", [("water", "2")], 2800)], {self.ALONE: 1}))
+
+    def test_a_sale_goes_to_the_purchase_that_names_it_or_else_to_the_nearest(self):
+        for names, taken in (("pilot-1", None), 0), ((None, "pilot-1"), 1), ((None, None), 1):
+            world = self.full("pilot-1", "pilot-2", water=5)
+            buys = [self.struck(world, "buy", "pilot-2", "water", (names[0], 2, 14))]
+            world.at += 5000
+            sale = self.read(world, "pilot-1", ("sell", "water", 2, 14, "pilot-2"))
+            buys.append(self.struck(world, "buy", "pilot-2", "water", (names[1], 2, 14)))
+            self.assertEqual((self.trades(world), [event["id"] for event in self.events("move")]), ([("buy", "", [("water", "2")], 2800)], [f"{sale}/give/{buys[taken]}"]), names)
 
     def test_one_side_of_an_own_trade_stands_alone_and_is_listed(self):
         for sell in ("pilot-2", 3, 14), ("pilot-3", 2, 14), ("pilot-2", 2, 15), None:
@@ -3994,7 +4021,7 @@ class Random(World):
                 (f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", self.dice.randint(50_000, 90_000), "starter_capital"),
                 (f"stock:ship_tank:{pilot}:fuel", "equity:opening_balance:fuel", "item:fuel", self.dice.randint(20, 90), "starter_capital")])
         acts = (self.buy, self.sell, self.refuel, self.travel, self.mine, self.deposit, self.withdraw, self.stray, self.stray, self.gift, self.gift,
-                self.arrive, self.bank, self.audit, self.inspect, self.whistle, self.whistle, self.hear, self.hear, self.reread_one)
+                self.arrive, self.bank, self.audit, self.inspect, self.whistle, self.whistle, self.hear, self.hear, self.reread_one, self.bounty, self.deal)
         for _ in range(self.dice.randint(30, 90)):
             self.dice.choice(acts)(self.dice.choice(self.pilots))
         while self.away:
@@ -4123,6 +4150,31 @@ class Random(World):
     def arrive(self, _=None):
         if self.away:
             self.receive(*self.away.pop(self.dice.randrange(len(self.away))), seen=self.dice.random() < 0.5)
+
+    def bounty(self, pilot):
+        came, told = self.dice.randint(1, 500), self.dice.randint(1, 500)
+        self.fact(pilot, "observed", {"events": [{"name": "pirate_destroyed", "detail": {"creditsEarned": told / 100}}]}, Said.loose(pilot, came))
+        self.results["revenue:service"] -= self.counts(min(came, told))
+        self.found += max(came - told, 0)
+
+    def deal(self, pilot):
+        stock, price = self.stock(f"hold:{pilot}"), self.dice.randint(1, 5000)
+        other = self.dice.choice([*(one for one in self.pilots if one != pilot and self.cash(one) >= price), "vega"])
+        if not stock or not self.counts(1):
+            return
+        unit, has = self.dice.choice(stock)
+        units, item, id = self.dice.randint(1, has), unit[5:], f"trade-{self.seq}"
+        self.fact(pilot, "command", {**self.command("spacemolt_transfer", "trade_offer", trade_id=id), "args": {
+            "target": other, "offer_items": [{"item_id": item, "quantity": units}], "request_credits": price / 100}}, [])
+        sides = [lambda: self.fact(pilot, "observed", {"events": [{"name": "trade_complete", "detail": {"tradeId": id}}]}, Said.loose(pilot, price, **{item: -units}))]
+        if other == "vega":
+            self.results["revenue:goods"] -= price
+        else:
+            sides.append(lambda: self.fact(other, "command", {**self.command("spacemolt_transfer", "trade_accept"), "args": {"trade_id": id}}, [
+                ("expense:player_trade", f"asset:pilot_wallet:{other}", "cr", price, "cash_realized"),
+                (f"stock:pilot_cargo:{other}:{item}", f"revenue:player_trade_volume:{item}", unit, units, "cash_realized")]))
+        for side in self.dice.sample(sides, len(sides)):
+            side()
 
     def bank(self, pilot):
         amount = self.dice.randint(1, 5000)

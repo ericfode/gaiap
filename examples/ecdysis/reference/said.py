@@ -1,5 +1,7 @@
 """Hears what answers and messages say and ecdysis does not use: sums that were paid, offers that were accepted, fuel from others."""
+import bisect
 import collections
+import operator
 
 from rows import centi
 
@@ -39,26 +41,26 @@ def units(listed):
 
 class Hearing:
     def hear(self):
-        self.spoken, self.settled, beside = collections.defaultdict(collections.Counter), self.receipts(), collections.defaultdict(list)
+        self.spoken, self.named, beside = collections.defaultdict(collections.Counter), collections.Counter(), collections.defaultdict(list)
         for fact in self.facts:
             beside[fact.pilot].append(fact)
+        at = operator.attrgetter("at")
         for fact in self.facts:
             for said in self.statements(fact):
-                near = [other for other in beside[fact.pilot] if abs(other.at - fact.at) <= TICK]
+                row = beside[fact.pilot]
+                near = row[bisect.bisect_left(row, fact.at - TICK, key=at):bisect.bisect_right(row, fact.at + TICK, key=at)]
                 for other in sorted(near, key=lambda other: (other is not fact, abs(other.at - fact.at), other.order())):
                     said = said and self.meet(fact, other, said)
                 if said:
                     self.notes["a message states money or goods that the books do not show at that time"] += 1
 
-    def receipts(self):
-        opened = {row["root_id"]: row["source_group_id"].partition("|")[0] for row in self.export.tables["suspense_roots"]}
-        settled = set()
-        for fact in self.facts:
-            for known, leg in fact.legs:
-                source = self.export.facts.get(opened.get(leg.get("suspense_root_id")))
-                if source and (known is None or known <= self.now) and self.export.sent.get(fact.request, fact.sent) <= source.at:
-                    settled.add(source.id)
-        return settled
+    def repeated(self, fact, pair):
+        word, since, left = self.market(fact, pair)[1], self.export.sent.get(fact.request, fact.sent), pair.amount
+        for (at, pilot, told), amount in sorted(self.named.items()):
+            part = min(left, amount) if at >= since and (pilot, told) == (fact.pilot, word) else 0
+            self.named[at, pilot, told] -= part
+            left -= part
+        return pair.amount - left
 
     def statements(self, fact):
         for name, (key, word, account) in SUMS.items():
@@ -116,8 +118,6 @@ class Hearing:
         return rows
 
     def meet(self, teller, fact, said):
-        if fact.id in self.settled:
-            return said
         sums = collections.Counter()
         for pair in self.pairs[fact.id]:
             own, word = self.market(fact, pair)
@@ -132,6 +132,7 @@ class Hearing:
             new = min(loose, abs(one.amount) - told)
             self.reword(fact, one, new)
             self.spoken[fact.id][one.unit, one.word] += told + new
+            self.named[fact.at, fact.pilot, one.word] += new if one.unit == "cr" else 0
             left = abs(one.amount) - told - new
             if new and fact is not teller:
                 self.rests[fact.id].append(teller)

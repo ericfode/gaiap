@@ -10,7 +10,7 @@ from scene import Scene
 
 FUELED = "fuel from another ship"
 FACTION = "treasury"
-Trade = collections.namedtuple("Trade", "fact side who named goods cash spots")
+Trade = collections.namedtuple("Trade", "fact side who named offer goods cash spots")
 
 
 class Story(Hearing):
@@ -38,7 +38,7 @@ class Story(Hearing):
             for where, unit, amount, received in self.gifts[fact.id]:
                 self.hears = received
                 self.shift(where, unit, amount)
-            self.hears = fact.received
+            self.hears = max(one.received for one in (fact, *self.rests[fact.id]))
             self.tell(fact)
         for look in looks:
             self.count(look)
@@ -198,8 +198,9 @@ class Story(Hearing):
                     key = getattr(pair, other).key, pair.word, pair.deal
                     loose[key] = pair._replace(amount=pair.amount + (loose[key].amount if key in loose else 0))
             told = [pair for pair in told if getattr(pair, mine).role != "gap"]
-            gaps = self.unsolved(fact, how, "cr", {wallet.place}, sum(pair.amount for pair in loose.values()))
-            for pair in loose.values():
+            loose = [pair._replace(amount=pair.amount - self.repeated(fact, pair)) for pair in loose.values()]
+            gaps = self.unsolved(fact, how, "cr", {wallet.place}, sum(pair.amount for pair in loose))
+            for pair in loose:
                 left = pair.amount
                 for gap in gaps:
                     part = min(left, gap.left)
@@ -454,19 +455,21 @@ class Story(Hearing):
             for _, pair in at:
                 goods[pair.unit] += pair.amount if pair.source.held or pair.sink.held else 0
             cash = goods.pop("cr", 0)
-            trades.append(Trade(fact, side, fact.pilot if own else FACTION, pilots.get(named, named), tuple(sorted(goods.items())), cash, at))
+            offer = deal[2] if deal and deal[1] is None else None
+            trades.append(Trade(fact, side, fact.pilot if own else FACTION, pilots.get(named, named), offer, tuple(sorted(goods.items())), cash, at))
         called = {trade.named for trade in trades}
         sold = collections.defaultdict(list)
         inside = [trade for trade in trades if trade.who == FACTION or trade.who in called or self.export.member(trade.named, trade.fact.at)]
-        for trade in inside:
+        for at, trade in enumerate(inside):
             if trade.side == "sell":
-                sold[trade.goods].append(trade)
-        for buy in inside:
-            fits = [sell for sell in sold[buy.goods] if buy.side == "buy" and self.fits(sell, buy)]
-            if fits:
-                sell = min(fits, key=lambda one: ((one.named != buy.who) + (buy.named != one.who), abs(one.fact.at - buy.fact.at)))
-                sold[buy.goods].remove(sell)
-                self.exchange(sell, buy)
+                sold[trade.offer, trade.goods].append((at, trade))
+        fits = [((sell.named != buy.who) + (buy.named != sell.who), abs(sell.fact.at - buy.fact.at), to, at) for to, buy in enumerate(inside) if buy.side == "buy"
+                for at, sell in sold[buy.offer, buy.goods] if self.fits(sell, buy)]
+        done = set()
+        for _, _, to, at in sorted(fits):
+            if not done & {to, at}:
+                done |= {to, at}
+                self.exchange(inside[at], inside[to])
 
     def one_sided(self):
         alone = {(fact.id, pair.deal) for fact in self.facts for pair in self.pairs[fact.id]
