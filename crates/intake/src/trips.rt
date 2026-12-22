@@ -29,7 +29,7 @@ pub struct Way {
 }
 
 pub struct Trips {
-    pub order: BTreeMap<Sym, Sym>,
+    duties: BTreeMap<Sym, Vec<(i64, Sym)>>,
     pub loaded: BTreeMap<(Sym, Sym), Sym>,
     pub ways: BTreeMap<(Sym, Sym, Sym), Way>,
     on: BTreeMap<Sym, Trip>,
@@ -37,7 +37,18 @@ pub struct Trips {
 }
 
 impl Trips {
-    pub fn new() -> Trips { Trips { order: BTreeMap::new(), loaded: BTreeMap::new(), ways: BTreeMap::new(), on: BTreeMap::new(), base: BTreeMap::new() } }
+    pub fn new() -> Trips { Trips { duties: BTreeMap::new(), loaded: BTreeMap::new(), ways: BTreeMap::new(), on: BTreeMap::new(), base: BTreeMap::new() } }
+
+    pub fn duty(&self, pilot: Sym) -> Sym { self.duties.get(&pilot).and_then(|log| log.last()).map(|one| one.1).unwrap_or(NONE) }
+
+    pub fn served(&self, pilot: Sym, order: Sym, from: i64, until: i64) -> i64 {
+        let (mut sum, mut end) = (0, i64::MAX);
+        for (since, own) in self.duties.get(&pilot).into_iter().flatten().rev() {
+            if *own == order { sum += (end.min(until) - (*since).max(from)).max(0); }
+            end = *since;
+        }
+        sum
+    }
 }
 
 impl Story<'_> {
@@ -73,7 +84,7 @@ impl Story<'_> {
         let (now, pilot) = (self.now, self.now.actor);
         if pilot.is_none() { return; }
         let kind = self.text(self.kind).to_string();
-        let old = self.trips.order.get(&pilot).copied().unwrap_or(NONE);
+        let old = self.trips.duty(pilot);
         let left = !now.purpose.is_none() && !old.is_none() && old != now.purpose || kind == "released";
         let home = !now.place.is_none() && self.trips.on.get(&pilot).is_some_and(|trip| trip.from == now.place);
         if left || home || kind == "cycle_marked" {
@@ -82,8 +93,8 @@ impl Story<'_> {
             if aboard.is_empty() { self.fold(pilot); } else if left { self.lands(pilot, aboard); }
             self.now.purpose = now.purpose;
         }
-        if !now.purpose.is_none() { self.trips.order.insert(pilot, now.purpose); }
-        if kind == "released" { self.trips.order.remove(&pilot); }
+        let duty = if kind == "released" { NONE } else { now.purpose.or(old) };
+        if duty != old { self.trips.duties.entry(pilot).or_default().push((now.at, duty)); }
         if now.place.is_none() || self.trips.base.insert(pilot, now.place).is_some() || self.trips.on.contains_key(&pilot) { return; }
         let hold = self.names.intern(&format!("hold:{}", self.names.text(pilot)));
         for (unit, _) in self.inside(hold) { self.trips.loaded.insert((hold, unit), now.place); }

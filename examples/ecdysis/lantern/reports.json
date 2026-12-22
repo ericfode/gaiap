@@ -82,7 +82,7 @@
   "escrowCenti": "0",
   "inventoryCenti": "70300",
   "totalEarnedCr": 706,
-  "totalSpentCr": 662.95
+  "totalSpentCr": 702.95
  },
  "orders": {
   "trade-water": {
@@ -90,15 +90,15 @@
    "spentCenti": "46095",
    "berthHours": 2.25
   },
-  "lantern-steel": {
-   "earnedCenti": "16000",
-   "spentCenti": "3700",
-   "berthHours": 2.8
-  },
   "guard-lanes": {
    "earnedCenti": "28500",
    "spentCenti": "16500",
    "berthHours": 1.8
+  },
+  "lantern-steel": {
+   "earnedCenti": "16000",
+   "spentCenti": "7700",
+   "berthHours": 2.8
   },
   "carry-freight": {
    "earnedCenti": "1200",
@@ -150,12 +150,12 @@
    "socketUtilizationRatio": 1
   },
   "lantern-steel": {
-   "cashCenti": "12300",
-   "realizedCenti": "20300",
-   "riskAdjustedCenti": "20300",
-   "operationalCenti": "20300",
-   "riskAdjustedRateCentiPerHr": "7250",
-   "operationalRateCentiPerHr": "7250",
+   "cashCenti": "8300",
+   "realizedCenti": "16300",
+   "riskAdjustedCenti": "16300",
+   "operationalCenti": "16300",
+   "riskAdjustedRateCentiPerHr": "5821",
+   "operationalRateCentiPerHr": "5821",
    "socketUtilizationRatio": 0.6130952380952381
   },
   "mine-ore": {

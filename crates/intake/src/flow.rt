@@ -19,6 +19,7 @@ pub struct Flow {
     pub word: &'static str,
     pub root: i64,
     pub deal: usize,
+    pub job: Sym,
     pub early: [bool; 2],
 }
 
@@ -28,6 +29,7 @@ struct Cell {
     came: &'static str,
     gone: &'static str,
     root: i64,
+    job: Sym,
 }
 
 pub const FOUND: &str = "found";
@@ -70,15 +72,15 @@ impl Spot {
 
 impl Flow {
     pub fn came(unit: Sym, amount: i128, to: Spot, word: &'static str) -> Flow {
-        Flow { unit, amount, from: Spot::cause(), to, word, root: 0, deal: 0, early: [false; 2] }
+        Flow { unit, amount, from: Spot::cause(), to, word, root: 0, deal: 0, job: NONE, early: [false; 2] }
     }
 
     pub fn went(unit: Sym, amount: i128, from: Spot, word: &'static str) -> Flow {
-        Flow { unit, amount, from, to: Spot::cause(), word, root: 0, deal: 0, early: [false; 2] }
+        Flow { unit, amount, from, to: Spot::cause(), word, root: 0, deal: 0, job: NONE, early: [false; 2] }
     }
 
     pub fn moved(unit: Sym, amount: i128, from: Spot, to: Spot) -> Flow {
-        Flow { unit, amount, from, to, word: "", root: 0, deal: 0, early: [false; 2] }
+        Flow { unit, amount, from, to, word: "", root: 0, deal: 0, job: NONE, early: [false; 2] }
     }
 
     pub fn comes(&self) -> bool { self.from.kind == Kind::Cause }
@@ -126,11 +128,12 @@ impl Pairing<'_> {
         let account = self.register.find(self.names, leg.account, goods);
         if account.kind == Kind::Estimate { return None; }
         let (came, gone) = self.register.words(&account, causes);
-        let name = if account.holes.is_empty() { account.name } else { self.filled(&account.holes, leg, (leg.amount > 0) != (account.kind == Kind::Guest)) };
-        Some(Cell { left: leg.amount, spot: Spot { kind: account.kind, name }, came, gone, root: leg.root })
+        let name = if account.holes.is_empty() { account.name } else { self.filled(&account.holes, leg) };
+        let kind = if account.kind == Kind::Guest { Kind::Cause } else { account.kind };
+        Some(Cell { left: leg.amount, spot: Spot { kind, name }, came, gone, root: leg.root, job: leg.job })
     }
 
-    fn filled(&mut self, holes: &str, leg: &Leg, new: bool) -> Sym {
+    fn filled(&mut self, holes: &str, leg: &Leg) -> Sym {
         let mut name = holes.to_string();
         let from = holes.find('{').unwrap_or(0);
         let hole = &holes[from + 1..holes.find('}').unwrap_or(from + 1)];
@@ -143,7 +146,7 @@ impl Pairing<'_> {
             "commission_id" => self.told.commission(),
             _ => self.told.named(&[hole]),
         };
-        let value = if !known.is_empty() { known } else if new { self.names.text(self.fact.id).to_string() } else { "?".to_string() };
+        let value = if !known.is_empty() { known } else if leg.amount > 0 { self.names.text(self.fact.id).to_string() } else { "?".to_string() };
         name = name.replace(&holes[from..from + hole.len() + 2], &value);
         self.names.intern(&name)
     }
@@ -152,7 +155,7 @@ impl Pairing<'_> {
         let left = run.iter().map(|one| one.left).sum::<i128>();
         if left != 0 {
             let nobody = self.names.intern("equity:unattributed");
-            run.push(Cell { left: -left, spot: Spot { kind: Kind::Cause, name: nobody }, came: FOUND, gone: MISSING, root: 0 });
+            run.push(Cell { left: -left, spot: Spot { kind: Kind::Cause, name: nobody }, came: FOUND, gone: MISSING, root: 0, job: NONE });
         }
         for (gives, takes) in [(false, true), (true, true), (true, false), (false, false)] {
             for give in 0..run.len() {
@@ -170,7 +173,8 @@ impl Pairing<'_> {
 
     fn pair(&mut self, unit: Sym, amount: i128, give: &Cell, take: &Cell, made: &mut Vec<Flow>) {
         let word = if give.spot.kind == Kind::Cause { give.came } else if take.spot.kind == Kind::Cause { take.gone } else { "" };
-        let flow = Flow { unit, amount, from: give.spot, to: take.spot, word, root: 0, deal: 0, early: [false; 2] };
+        let flow = Flow { word, job: give.job.or(take.job), ..Flow::moved(unit, amount, give.spot, take.spot) };
+        if flow.comes() && flow.goes() && give.came == take.gone { return; }
         if !flow.comes() || !flow.goes() {
             made.push(flow);
         } else if give.root + take.root != 0 && (give.came == FOUND || take.gone == MISSING) {

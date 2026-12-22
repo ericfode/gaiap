@@ -155,7 +155,7 @@ ORDER BY c.ended_at_ms, c.cycle_id COLLATE "C";
 
 SELECT '{"table":"rollup_base_hourly","row":' || row_to_json(r)::text || '}' AS line
 FROM rollup_base_hourly b, LATERAL (SELECT b.bucket_start_ms, b.base_id, b.rent_centi, b.tourism_delta_centi) r
-WHERE b.bucket_start_ms >= current_setting('gaiap.from_ms')::bigint
+WHERE b.bucket_start_ms >= current_setting('gaiap.from_ms')::bigint - 86400000
   AND b.bucket_start_ms < current_setting('gaiap.until_ms')::bigint
 ORDER BY b.bucket_start_ms, b.base_id COLLATE "C";
 

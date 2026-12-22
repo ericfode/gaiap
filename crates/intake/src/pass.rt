@@ -4,8 +4,8 @@ use wire::{J, obj, s};
 use crate::accounts::Kind;
 use crate::claim::{CASUALTY, SUPPORT};
 use crate::day::OPEN;
-use crate::flow::{FOUND, Flow, MISSING, Spot, pick};
-use crate::story::{Lot, Story, merged, txt, with, with_to};
+use crate::flow::{FOUND, Flow, Spot, pick};
+use crate::story::{Data, Lot, Story, merged, txt, with, with_to};
 
 const PAYERS: [(&str, &str); 10] = [
     ("earn:bounty", ""),
@@ -61,32 +61,38 @@ impl Story<'_> {
     }
 
     pub fn custody(&mut self) {
-        let lent = pick(&mut self.flows, |flow| flow.word == "lent" || flow.from.kind == Kind::Guest);
-        if let Some(first) = lent.first().copied() {
-            let (mission, fact) = (self.told.named(&["mission_id"]), self.text(self.now.id).to_string());
-            let mut lot = if first.from.kind == Kind::Guest { first.from.name } else { self.names.intern(&format!("entrusted:{}", if mission.is_empty() { fact.clone() } else { mission })) };
-            if self.lots.contains_key(&lot) { lot = self.names.intern(&format!("entrusted:{fact}")); }
-            let party = self.outsider(self.named);
-            let mut data = vec![("as", s("custody")), ("goods", J::Arr(merged(&lent, true).iter().map(|row| self.item(row.1, row.2)).collect()))];
+        let lent = pick(&mut self.flows, |flow| flow.word == "lent");
+        let load = self.told.named(&["shipment_id", "mission_id", "id"]);
+        let named = self.names.intern(&format!("carried:{load}"));
+        if !lent.is_empty() {
+            let fact = format!("carried:{}", self.text(self.now.id));
+            let lot = if load.is_empty() || self.lots.contains_key(&named) { self.names.intern(&fact) } else { named };
+            let mut more = Vec::new();
             for (key, own) in [("promised", "reward"), ("exposed", "replacement_cost")] {
                 let sum = self.told.proven(own).map(|sum| crate::read::centi(&sum)).unwrap_or(0);
-                if sum > 0 { data.push((key, txt(sum))); }
+                if sum > 0 { more.push((key, txt(sum))); }
             }
-            self.put("begin", "begin", lot, party, data);
-            self.lots.insert(lot, Lot { kind: "custody", place: first.to.name, party });
-            self.guests.entry(first.to.name).or_default().insert(lot);
-            for flow in &lent { self.shift(Spot { kind: Kind::Guest, name: lot }, flow.unit, flow.amount); }
+            let party = self.outsider(self.named);
+            self.lend(lot, party, &lent, more);
         }
-        let back = pick(&mut self.flows, |flow| flow.word == "handed" || flow.word == "lose:forfeit" || flow.to.kind == Kind::Guest);
+        let back = pick(&mut self.flows, |flow| flow.word == "handed" || flow.word == "lose:forfeit");
         if back.is_empty() { return; }
-        let named = self.names.intern(&format!("entrusted:{}", self.told.named(&["mission_id", "id"])));
         let mut lines = Vec::new();
         for flow in back {
-            let left = self.returned(&flow, if flow.to.kind == Kind::Guest { flow.to.name } else { named }, &mut lines);
-            let word = if flow.word == "handed" { "use:goods" } else if flow.word.is_empty() { MISSING } else { flow.word };
-            if left > 0 { self.flows.push(Flow { amount: left, to: Spot::cause(), word, ..flow }); }
+            let left = self.returned(&flow, named, &mut lines);
+            if left > 0 { self.flows.push(Flow { amount: left, word: if flow.word == "handed" { "use:goods" } else { flow.word }, ..flow }); }
         }
         if !lines.is_empty() { self.put("handed", "move", NONE, NONE, vec![("goods", J::Arr(lines))]); }
+    }
+
+    pub fn lend(&mut self, lot: Sym, party: Sym, lent: &[Flow], more: Data) {
+        let mut data = vec![("as", s("custody")), ("goods", J::Arr(merged(lent, true).iter().map(|row| self.item(row.1, row.2)).collect()))];
+        data.extend(more);
+        self.put("begin", "begin", lot, party, data);
+        let place = lent[0].to.name;
+        self.lots.insert(lot, Lot { kind: "custody", place, party });
+        self.guests.entry(place).or_default().insert(lot);
+        for flow in lent { self.shift(Spot { kind: Kind::Guest, name: lot }, flow.unit, flow.amount); }
     }
 
     fn returned(&mut self, flow: &Flow, named: Sym, lines: &mut Vec<J>) -> i128 {
@@ -145,6 +151,7 @@ impl Story<'_> {
             let part = pick(&mut flows, |flow| flow.to == first.to);
             for flow in &part { self.ensure(flow.from); }
             if !first.to.kind.lot().is_empty() && !self.lots.contains_key(&first.to.name) {
+                let party = if first.to.kind == Kind::Parcel { self.outsider(self.named) } else { party };
                 self.begin(first.to.name, first.to.kind.lot(), party, &part, Vec::new());
                 continue;
             }
