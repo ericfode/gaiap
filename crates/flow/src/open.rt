@@ -24,6 +24,7 @@ pub struct Open {
     pub seen: u64,
     pub due: Option<u64>,
     pub refs: Refs,
+    pub unpaid: Vec<(usize, u64)>,
 }
 
 pub const MONTH: u64 = 30 * 86_400_000;
@@ -113,17 +114,22 @@ impl Open {
 
 fn natural(class: &Class) -> i128 { if class.element == Element::Liability { -1 } else { 1 } }
 
+fn pledged(scope: &Scope, cell: u32) -> bool {
+    let word = scope.text(scope.journal.cells[cell as usize].account).strip_prefix(scope.class(cell).code).unwrap_or("");
+    word == ":pledge" || word.starts_with(":pledge:")
+}
+
 fn awaited(scope: &Scope, cell: u32) -> bool {
     let class = scope.class(cell);
     let paper = scope.kind(cell) == Kind::Paper && class.element != Element::Register;
-    !paper && (class.element == Element::Liability || matches!(class.code, "asset:restricted" | "asset:receivable" | "asset:advance" | "asset:lent"
+    !paper && !pledged(scope, cell) && (class.element == Element::Liability || matches!(class.code, "asset:restricted" | "asset:receivable" | "asset:advance" | "asset:lent"
         | "held:transit" | "held:away" | "held:reserved" | "held:job" | "memo:committed" | "memo:promised" | "memo:claimed" | "memo:exposed"))
 }
 
 fn side(class: &Class, ahead: bool) -> (&'static str, i128) {
     let side = match class.code {
-        "memo:committed" => "promised",
-        "memo:promised" | "memo:claimed" => "expected",
+        "memo:committed" | "memo:promised" => "promised",
+        "memo:claimed" => "expected",
         "memo:exposed" => "at-risk",
         "held:transit" | "held:reserved" | "held:job" | "asset:restricted" => "ours",
         _ => return (if (class.element == Element::Liability) != ahead { "owed-by-us" } else { "owed-to-us" }, 1),
@@ -265,7 +271,7 @@ impl<'c> Witness<'c> {
                 let lot = scope.dim(cell, entry, 'l');
                 if !self.seen.contains_key(&lot) { continue; }
                 let claims = turned.entry(lot).or_default();
-                if !owed(scope.class(cell)) { continue; }
+                if !owed(scope.class(cell)) || pledged(scope, cell) { continue; }
                 *claims.entry(cell).or_insert(0) += sign * m.amount as i128;
                 *self.levels.entry(lot).or_default().entry(cell).or_insert(0) += sign * m.amount as i128;
             }
@@ -288,12 +294,14 @@ pub fn find(scope: &Scope, roots: &[Root], sums: &[Sums]) -> Opened {
     for rank in 0..scope.order.len() { shelf.read(rank); }
     let (queues, mut lives) = (shelf.queues, shelf.lives);
     let marks = marks(scope, &mut lives);
+    let paid = paid(scope);
     let mut rows = Vec::new();
     for (cell, queue) in &queues {
         let class = scope.class(*cell);
         let own = |mark: char| scope.own(*cell, mark);
         let mut by: BTreeMap<Sym, Vec<&Piece>> = BTreeMap::new();
         for piece in &queue.pieces { by.entry(piece.purpose).or_default().push(piece); }
+        let mut left = if claims(class) { unpaid(queue, paid.get(cell).copied().unwrap_or(0)) } else { BTreeMap::new() };
         for (purpose, pieces) in by {
             let mut told: BTreeMap<usize, u64> = BTreeMap::new();
             for piece in &pieces {
@@ -307,7 +315,8 @@ pub fn find(scope: &Scope, roots: &[Root], sums: &[Sums]) -> Opened {
             let unit = scope.unit(*cell);
             let (side, sign) = side(class, queue.ahead);
             rows.push(Open { what: class.line, side, life: class.line, unit, item: scope.item(unit), place: own('p'), lot: own('l'),
-                party: own('w'), purpose, amount: sign * pieces.iter().map(|piece| piece.amount as i128).sum::<i128>(), since, seen, due: due.get(&(own('l'), own('w'))).copied(), refs });
+                party: own('w'), purpose, amount: sign * pieces.iter().map(|piece| piece.amount as i128).sum::<i128>(), since, seen, due: due.get(&(own('l'), own('w'))).copied(), refs,
+                unpaid: if queue.ahead { Vec::new() } else { left.remove(&purpose).unwrap_or_default() } });
         }
     }
     let mut jobs = Jobs::default();
@@ -319,12 +328,36 @@ pub fn find(scope: &Scope, roots: &[Root], sums: &[Sums]) -> Opened {
         let mut refs = Refs::new();
         refs.note(root.rank, root.amount, scope.most);
         rows.push(Open { what: "unidentified", side: if root.outward { "unknown-out" } else { "unknown-in" }, life: "unidentified", unit: scope.credits,
-            item: root.at.item, place: root.at.place, lot: root.at.lot, party: root.at.party, purpose: root.at.purpose, amount: root.closing, since: root.since, seen: root.since, due: None, refs });
+            item: root.at.item, place: root.at.place, lot: root.at.lot, party: root.at.party, purpose: root.at.purpose, amount: root.closing, since: root.since, seen: root.since, due: None, refs,
+            unpaid: Vec::new() });
     }
     for durations in lives.values_mut() { durations.sort(); }
     shown(scope, &due, &mut rows);
     rows.sort_by(|a, b| spelled(scope, a).cmp(&spelled(scope, b)));
     Opened { rows, lives, jobs, aside }
+}
+
+fn paid(scope: &Scope) -> BTreeMap<u32, i128> {
+    let period = scope.policy.period;
+    let mut out: BTreeMap<u32, i128> = BTreeMap::new();
+    for entry in &scope.journal.entries {
+        if entry.effective.is_none_or(|time| time <= period.to) || entry.admitted.is_none_or(|time| time > period.known) { continue; }
+        for m in entry.moves.iter().filter(|m| !renamed(scope, m)) {
+            for (cell, sign) in [(m.from, 1i128), (m.to, -1i128)] { if claims(scope.class(cell)) { *out.entry(cell).or_insert(0) += sign * m.amount as i128; } }
+        }
+    }
+    out
+}
+
+fn unpaid(queue: &Queue, paid: i128) -> BTreeMap<Sym, Vec<(usize, u64)>> {
+    let mut out: BTreeMap<Sym, Vec<(usize, u64)>> = BTreeMap::new();
+    let mut paid = paid.clamp(0, u64::MAX as i128) as u64;
+    for piece in &queue.pieces {
+        let part = piece.amount.min(paid);
+        paid -= part;
+        if piece.amount > part { out.entry(piece.purpose).or_default().push((piece.rank, piece.amount - part)); }
+    }
+    out
 }
 
 pub fn late(scope: &Scope, row: &Open) -> bool { scope.policy.period.to - row.falls().unwrap_or(row.seen).min(scope.policy.period.to) > scope.policy.limits.idle }
@@ -353,10 +386,9 @@ fn shown(scope: &Scope, dues: &BTreeMap<(Sym, Sym), u64>, rows: &mut [Open]) {
     for row in rows { row.seen = row.seen.max(witness.last(row.lot, row.life == "parcel" || strict(row.what))); }
 }
 
-fn family(class: &Class) -> &'static str {
-    if class.element == Element::Liability { return "debts"; }
-    if matches!(class.code, "asset:receivable" | "asset:advance" | "asset:lent") { "claims" } else { class.line }
-}
+pub fn claims(class: &Class) -> bool { matches!(class.code, "asset:receivable" | "asset:advance" | "asset:lent") }
+
+fn family(class: &Class) -> &'static str { if class.element == Element::Liability { "debts" } else if claims(class) { "claims" } else { class.line } }
 
 fn lent(scope: &Scope, cell: u32) -> bool { scope.class(cell).code == "asset:lent" && !scope.own(cell, 'w').is_none() }
 
@@ -393,7 +425,7 @@ fn unsure(scope: &Scope, rows: &mut Vec<Open>) {
         if amount <= 0 { continue; }
         let own = |mark: char| scope.own(cell, mark);
         rows.push(Open { what: "uncertain", side: "unknown", life: "uncertain", unit: scope.unit(cell), item: NONE, place: own('p'), lot: own('l'), party: own('w'),
-            purpose: own('q'), amount, since, seen: since, due: None, refs });
+            purpose: own('q'), amount, since, seen: since, due: None, refs, unpaid: Vec::new() });
     }
 }
 
@@ -453,7 +485,7 @@ fn marked(scope: &Scope, marks: &Marks, sums: &[Sums], due: &BTreeMap<(Sym, Sym)
         if amount == 0 { continue; }
         if !mark.works { *aside.entry(mark.purpose).or_insert(0) += amount; continue; }
         rows.push(Open { what: "work-in-progress", side: "ours", life: mark.life, unit: scope.credits, item: NONE, place: mark.place, lot: *lot, party: mark.party,
-            purpose: mark.purpose, amount, since: mark.since, seen: mark.since, due: due.get(&(*lot, mark.party)).copied(), refs });
+            purpose: mark.purpose, amount, since: mark.since, seen: mark.since, due: due.get(&(*lot, mark.party)).copied(), refs, unpaid: Vec::new() });
     }
     aside
 }
@@ -502,7 +534,7 @@ fn guessed(scope: &Scope, marks: &Marks, rows: &mut Vec<Open>, lives: &mut Lives
         jobs.now.insert(lot.0);
         jobs.busy.insert(job.purpose);
         let mut row = Open { what: "work-in-progress", side: "ours", life: "work-in-progress", unit: scope.credits, item: NONE, place: job.place, lot: lot.0, party: NONE,
-            purpose: job.purpose, amount: slot.0, since: job.since, seen: job.since, due: None, refs: job.refs };
+            purpose: job.purpose, amount: slot.0, since: job.since, seen: job.since, due: None, refs: job.refs, unpaid: Vec::new() };
         if slot.0 != 0 { rows.push(row.clone()); }
         for (unit, amount) in &slot.1 {
             if *amount <= 0 { continue; }

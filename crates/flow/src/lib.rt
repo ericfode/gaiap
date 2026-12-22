@@ -16,6 +16,7 @@ pub mod graph;
 pub mod totals;
 pub mod books;
 pub mod open;
+pub mod lives;
 pub mod purposes;
 pub mod prices;
 pub mod gaps;

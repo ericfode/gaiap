@@ -117,12 +117,24 @@ def purposes_add_up(page):
             for name in ("result", "capital", "ownMs", "fullMs"):
                 need(number(whole[name]) == sum(number(rows[child][name]) for child in below[key]), "the", name, "of all below", key)
             need(number(whole["back"]) - sum(number(whole[name]) for name in ("used", "lost", "unexplained")) == number(whole["result"]), "the whole of", key)
-        ranged(key, row)
+        ranged(key, row, number((whole or row)["result"]))
+        lasted(key, row, rows)
         allowed(key, row["authority"])
 
 
-def ranged(key, row):
-    result = number((row["whole"] or row)["result"])
+def lasted(key, row, rows):
+    long = row["level"] in ("order", "project")
+    need(row["span"] == ("start" if long else "period"), "the span of", key)
+    need((row["endsMs"] is not None) == (long and row["begunMs"] is not None), "the end of", key)
+    need(not row["older"] or row["parent"] is None or rows[row["parent"]]["older"], key, "is older than the books and its parent is not")
+    since = row["toDate"]
+    need(since is None or long, key, "is judged for the period and shows sums since its first entry")
+    if since:
+        need(number(since["back"]) - sum(number(since[name]) for name in ("used", "lost", "unexplained")) == number(since["result"]), "the sums to date of", key)
+        ranged(key, since, number(since["result"]))
+
+
+def ranged(key, row, result):
     low, high = row["range"]["low"], number(row["range"]["high"])
     gaps = row["range"]["gaps"]
     need(high == result + total(gaps, "high"), "the high end of", key)
@@ -141,10 +153,17 @@ def cuts_agree(page):
     for cut in page["cuts"]:
         need(total(cut["rows"], "result") == result, "the cut by", cut["by"], "gives", total(cut["rows"], "result"), "not", result)
     need(len({total(cut["rows"], "capital") for cut in page["cuts"]}) == 1, "the cuts tie up different amounts")
+    lay = [(total(cut["rows"], "average"), len(cut["rows"])) for cut in page["cuts"]]
+    need(all(2 * abs(one - other) <= many + few for one, many in lay for other, few in lay), "the cuts tie up different averages", lay)
 
 
 def findings_ask(page):
+    rows = {row["id"]: row for row in page["purposes"]}
     for row in page["findings"]:
+        if "span" in row:
+            need(row["span"] == rows[row["purpose"]]["span"], "a finding about another span:", row)
+            need(row["sinceMs"] in (None, rows[row["purpose"]]["begunMs"]), "a finding with another start:", row)
+        need(number(row.get("stillRunning", "0")) <= number(row["amount"]), "more still runs than is asked about:", row)
         need(number(row["amount"]) > 0 and row["entries"], "a finding without an amount or an entry:", row)
         need(row["asks"].endswith("?"), "a finding that does not ask:", row)
         cited(row)

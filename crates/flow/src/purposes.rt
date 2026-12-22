@@ -4,10 +4,11 @@ use ledger::model::{Basis, Entry, Move, NONE, Sym};
 use ledger::policy::Pools;
 use crate::engine::Tanks;
 use crate::graph::Sums;
-use crate::native::natives;
+use crate::lives::Lives;
+use crate::native::{Native, natives};
 use crate::open::{Open, Opened};
 use crate::origins::{NOTHING, Path, Row};
-use crate::pots::Parts;
+use crate::pots::{Parts, Pot};
 use crate::refs::Refs;
 use crate::roles::{End, Nature, Spot, end, toil};
 use crate::scope::{Kind, Registry, Scope};
@@ -110,6 +111,37 @@ pub struct Purposes {
     pub owns: Vec<Whole>,
     pub wholes: Vec<Whole>,
     pub carried: BTreeMap<Sym, (i128, i128)>,
+    lives: Vec<Deed>,
+    spans: Vec<Option<Whole>>,
+}
+
+struct Page<'b> {
+    deeds: Vec<Deed>,
+    keeps: &'b [bool],
+    ever: bool,
+}
+
+struct Teller<'a, 'b> {
+    scope: &'b Scope<'a>,
+    registry: &'b Registry<'a>,
+    opened: &'b Opened,
+    shelves: Shelves<'a, 'b>,
+}
+
+impl Purposes {
+    pub fn life(&self, at: usize) -> Option<&Whole> { self.spans[at].as_ref() }
+
+    pub fn judged(&self, at: usize) -> &Whole { self.spans[at].as_ref().unwrap_or(&self.wholes[at]) }
+
+    pub fn lived(&self, at: usize) -> &Deed { &self.lives[at] }
+
+    pub fn behind(&self, at: usize, below: usize) -> &Deed { if self.spans[at].is_some() { &self.lives[below] } else { &self.deeds[below] } }
+}
+
+impl<'b> Page<'b> {
+    fn new(keeps: &'b [bool], ever: bool) -> Page<'b> { Page { deeds: keeps.iter().map(|_| Deed::default()).collect(), keeps, ever } }
+
+    fn deed(&mut self, at: usize) -> Option<&mut Deed> { if self.keeps[at] { self.deeds.get_mut(at) } else { None } }
 }
 
 impl Deed {
@@ -161,6 +193,24 @@ impl Whole {
     pub fn toiled(&self) -> bool { self.own != 0 || self.unpriced.values().any(|amount| *amount != 0) }
 
     pub fn worked(&self) -> bool { self.cost() != 0 || self.toiled() }
+
+    fn take(&mut self, own: &Whole, deed: &Deed, busy: bool) {
+        self.join(own);
+        self.went |= deed.sent;
+        self.shows |= !deed.moved.is_empty() || busy;
+    }
+
+    fn follow(&mut self, end: End, ours: bool, known: bool) {
+        let taken = matches!(end, End::Sold | End::Used | End::MadeInto | End::Given) && !ours;
+        self.went |= taken;
+        self.shows |= known && (taken || matches!(end, End::Held | End::Sold | End::Given));
+    }
+
+    fn stand(&mut self, now: &Whole) {
+        let ever = std::mem::take(self);
+        *self = Whole { purposes: now.purposes, results: now.results.clone(), claims: now.claims.clone(), early: now.early.clone(), capital: now.capital, stock: now.stock,
+            shelf: now.shelf, jobs: now.jobs, stirred: now.stirred, begun: now.begun, woke: now.woke, ..ever };
+    }
 
     fn join(&mut self, other: &Whole) {
         self.purposes += other.purposes;
@@ -257,12 +307,11 @@ impl<'a, 'b> Shelves<'a, 'b> {
 impl Told {
     pub fn new() -> Told { Told { amount: 0, total: 0, early: 0, claimed: 0, hoped: 0, refs: Refs::new(), bare: Refs::new() } }
 
-    fn add(&mut self, scope: &Scope, rank: usize, proven: bool, amount: i128) {
-        let inside = scope.inside(rank);
+    fn add(&mut self, scope: &Scope, rank: usize, proven: bool, amount: i128, counts: bool) {
         let (now, all) = if proven { (&mut self.amount, &mut self.total) } else { (&mut self.claimed, &mut self.hoped) };
         *all += amount;
         if proven && scope.term(rank) == 1 { self.early += amount; }
-        if !inside { return; }
+        if !counts { return; }
         *now += amount;
         let size = amount.unsigned_abs().min(u64::MAX as u128) as u64;
         self.refs.note(rank, size, scope.most);
@@ -283,131 +332,172 @@ fn change(now: &Parts, before: &Parts) -> BTreeMap<u32, i128> {
     out
 }
 
-pub fn gather(scope: &Scope, registry: &Registry, tanks: &Tanks, sums: &[Sums], rows: &[Row], shadows: &Shadows, opened: &Opened) -> Purposes {
-    let count = registry.rows.len() + 1;
-    let of = |sym: Sym| registry.find(sym).unwrap_or(count - 1);
-    let mut deeds: Vec<Deed> = Vec::new();
-    for _ in 0..count { deeds.push(Deed::default()); }
-    let mut trips = Trips::default();
-    let shelves = Shelves::new(scope, sums, &opened.jobs.now);
-    for rank in 0..scope.order.len() {
+impl Teller<'_, '_> {
+    fn of(&self, sym: Sym) -> usize { self.registry.find(sym).unwrap_or(self.registry.rows.len()) }
+
+    fn book(&self, page: &mut Page, rank: usize, index: usize, native: &[Native], arrives: bool) {
+        let scope = self.scope;
         let entry = scope.entry(rank);
-        let inside = scope.inside(rank);
-        for m in &entry.moves { trips.leaves(scope, m); }
-        let native = if inside { natives(scope, entry) } else { Vec::new() };
-        for index in 0..entry.moves.len() {
-            let m = &entry.moves[index];
-            let kind = scope.kind(m.to);
-            let deed = &mut deeds[of(scope.whose(m.from, m.to, entry, 'q'))];
-            deed.begun = first(deed.begun, Some(scope.time(rank)));
-            if inside { deed.woke = first(deed.woke, Some(scope.time(rank))); }
-            if kind == Kind::Goods { shelves.passed(m, &mut deed.brought); }
-            if kind == Kind::Metric {
-                for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
-                    if scope.spot(cell) != Spot::End { continue; }
-                    deeds[of(scope.dim(cell, entry, 'q'))].told.entry(scope.unit(cell)).or_insert_with(Told::new)
-                        .add(scope, rank, scope.class(cell).code == "outcome:achieved" && proven(entry, m.basis), sign * m.amount as i128);
-                }
-                continue;
-            }
-            if !inside { continue; }
+        let m = &entry.moves[index];
+        let (kind, counts, now) = (scope.kind(m.to), page.ever || scope.inside(rank), Some(scope.time(rank)));
+        for (turn, name) in scope.names(m.from, m.to, entry).into_iter().enumerate() {
+            if turn > 0 && name.is_none() { continue; }
+            let Some(deed) = page.deed(self.of(name)) else { continue };
+            deed.begun = first(deed.begun, now);
+            if counts { deed.woke = first(deed.woke, now); }
+        }
+        if kind == Kind::Goods { if let Some(deed) = page.deed(self.of(scope.whose(m.from, m.to, entry, 'q'))) { self.shelves.passed(m, &mut deed.brought); } }
+        if kind == Kind::Metric {
             for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
-                let class = scope.class(cell);
-                let earned = class.element == Element::Revenue;
-                if !earned && (scope.spot(cell) != Spot::End || class.element == Element::Equity) { continue; }
-                let sign = if earned { -sign } else { sign };
-                let item = if kind == Kind::Money { scope.dim(cell, entry, 'i') } else { NONE };
-                let line = deeds[of(scope.dim(cell, entry, 'q'))].lines.entry((scope.journal.classes[cell as usize], scope.detail(cell), scope.unit(cell), item))
-                    .or_insert_with(Line::new);
-                line.add(scope, rank, scope.dim(cell, entry, 'p'), m.amount, sign, native[index]);
+                if scope.spot(cell) != Spot::End { continue; }
+                let Some(deed) = page.deed(self.of(scope.dim(cell, entry, 'q'))) else { continue };
+                deed.told.entry(scope.unit(cell)).or_insert_with(Told::new)
+                    .add(scope, rank, scope.class(cell).code == "outcome:achieved" && proven(entry, m.basis), sign * m.amount as i128, counts);
             }
-            if kind == Kind::Money && scope.spot(m.to) == Spot::Job && scope.spot(m.from) != Spot::Job {
-                let item = if scope.takes(m.from, 'i') { scope.own(m.from, 'i') } else { NONE };
-                let deed = &mut deeds[of(scope.whose(m.from, m.to, entry, 'q'))];
+            return;
+        }
+        if !counts { return; }
+        for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
+            let class = scope.class(cell);
+            let earned = class.element == Element::Revenue;
+            if !earned && (scope.spot(cell) != Spot::End || class.element == Element::Equity) { continue; }
+            let sign = if earned { -sign } else { sign };
+            let item = if kind == Kind::Money { scope.dim(cell, entry, 'i') } else { NONE };
+            let Some(deed) = page.deed(self.of(scope.dim(cell, entry, 'q'))) else { continue };
+            let line = deed.lines.entry((scope.journal.classes[cell as usize], scope.detail(cell), scope.unit(cell), item)).or_insert_with(Line::new);
+            line.add(scope, rank, scope.dim(cell, entry, 'p'), m.amount, sign, native[index]);
+        }
+        if kind == Kind::Money && scope.spot(m.to) == Spot::Job && scope.spot(m.from) != Spot::Job {
+            let item = if scope.takes(m.from, 'i') { scope.own(m.from, 'i') } else { NONE };
+            if let Some(deed) = page.deed(self.of(scope.whose(m.from, m.to, entry, 'q'))) {
                 deed.into.entry((scope.journal.cells[m.to as usize].account, item)).or_insert_with(Line::new)
                     .add(scope, rank, scope.dim(m.to, entry, 'p'), m.amount, 1, native[index]);
             }
-            if kind == Kind::Goods && trips.arrives(scope, m) {
-                let deed = &mut deeds[of(scope.dim(m.from, entry, 'q'))];
-                deed.sent |= !opened.jobs.now.contains(&scope.own(m.to, 'l'));
-                let slot = deed.moved.entry(scope.unit(m.to)).or_insert_with(|| (0, Refs::new()));
-                slot.0 += m.amount as i128;
-                slot.1.note(rank, m.amount, scope.most);
+        }
+        if !arrives { return; }
+        let Some(deed) = page.deed(self.of(scope.dim(m.from, entry, 'q'))) else { return };
+        deed.sent |= !self.opened.jobs.now.contains(&scope.own(m.to, 'l'));
+        let slot = deed.moved.entry(scope.unit(m.to)).or_insert_with(|| (0, Refs::new()));
+        slot.0 += m.amount as i128;
+        slot.1.note(rank, m.amount, scope.most);
+    }
+
+    fn carry(&self, page: &mut Page, tanks: &Tanks, shadows: &Shadows) {
+        let (ever, most) = (page.ever, self.scope.most);
+        let none = Parts::new();
+        for tank in 0..tanks.keys.len() {
+            let key = tanks.keys[tank];
+            if key.spot != Spot::End { continue; }
+            let Some(deed) = page.deed(self.of(key.purpose)) else { continue };
+            for (mark, amount) in change(&shadows.with[tank], if ever { &none } else { &shadows.early[tank] }) {
+                let slot = deed.inputs.entry(shadows.input(mark)).or_insert_with(|| (0, Refs::new()));
+                slot.0 += amount;
+                if let Some(refs) = shadows.seen[tank].get(&mark) { slot.1.join(refs, most); }
+                if !ever { continue; }
+                if let Some(refs) = shadows.past[tank].get(&mark) { slot.1.join(refs, most); }
             }
         }
     }
-    for row in rows { spending(scope, row, &mut deeds, &of); }
-    for tank in 0..tanks.keys.len() {
-        let key = tanks.keys[tank];
-        if key.spot != Spot::End { continue; }
-        for (mark, amount) in change(&shadows.with[tank], &shadows.early[tank]) {
-            let about = shadows.marks[mark as usize];
-            let slot = deeds[of(key.purpose)].inputs.entry(Input { carry: about.carry, nature: about.nature, unit: about.unit, purpose: about.purpose })
-                .or_insert_with(|| (0, Refs::new()));
-            slot.0 += amount;
-            if let Some(refs) = shadows.seen[tank].get(&mark) { slot.1.join(refs, scope.most); }
-        }
-    }
-    let mut shops: BTreeSet<Shop> = shadows.shops.keys().copied().collect();
-    shops.extend(shadows.shut.keys().copied());
-    shops.extend(shadows.stays.keys().map(|purpose| Shop { lot: NONE, purpose: *purpose }));
-    for shop in shops {
-        let mut marks: BTreeMap<u32, i128> = BTreeMap::new();
-        let mut add = |balance: Option<&Balance>, sign: i128| for (mark, amount) in balance.into_iter().flatten() { *marks.entry(*mark).or_insert(0) += sign * amount; };
-        if !opened.jobs.now.contains(&shop.lot) || shop.lot.is_none() { add(shadows.shops.get(&shop), 1); }
-        if !opened.jobs.before.contains(&shop.lot) || shop.lot.is_none() { add(shadows.shut.get(&shop), -1); }
-        if shop.lot.is_none() {
-            add(shadows.stays.get(&shop.purpose), 1);
-            add(shadows.stayed.get(&shop.purpose), -1);
-        }
-        for (mark, amount) in marks {
-            let about = shadows.marks[mark as usize];
-            let owner = if about.carry.effort() { about.purpose } else { shadows.owners.get(&shop.lot).copied().unwrap_or(NONE) };
-            let deed = &mut deeds[of(if shop.lot.is_none() { shop.purpose } else { owner })];
-            let mut refs = Refs::new();
-            for ((class, _, unit, _), line) in &deed.lines {
-                let effort = if about.carry == Carry::Time { toil(CHART[*class].code) }
-                    else { CHART[*class].code == "operator:spent" };
-                if effort && *unit == about.unit && amount != 0 && about.carry.effort() { refs.join(&line.refs, scope.most); }
+
+    fn stay(&self, page: &mut Page, shadows: &Shadows) {
+        let (ever, most, jobs) = (page.ever, self.scope.most, &self.opened.jobs);
+        let mut shops: BTreeSet<Shop> = shadows.shops.keys().copied().collect();
+        shops.extend(shadows.shut.keys().copied());
+        shops.extend(shadows.stays.keys().map(|purpose| Shop { lot: NONE, purpose: *purpose }));
+        for shop in shops {
+            let mut marks: BTreeMap<u32, i128> = BTreeMap::new();
+            let mut add = |balance: Option<&Balance>, sign: i128| for (mark, amount) in balance.into_iter().flatten() { *marks.entry(*mark).or_insert(0) += sign * amount; };
+            let free = shop.lot.is_none();
+            if free || !jobs.now.contains(&shop.lot) { add(shadows.shops.get(&shop), 1); }
+            if free { add(shadows.stays.get(&shop.purpose), 1); }
+            if !ever && (free || !jobs.before.contains(&shop.lot)) { add(shadows.shut.get(&shop), -1); }
+            if !ever && free { add(shadows.stayed.get(&shop.purpose), -1); }
+            for (mark, amount) in marks {
+                let about = shadows.marks[mark as usize];
+                let owner = if about.carry.effort() { about.purpose } else { shadows.owners.get(&shop.lot).copied().unwrap_or(NONE) };
+                let Some(deed) = page.deed(self.of(if free { shop.purpose } else { owner })) else { continue };
+                let mut refs = Refs::new();
+                for ((class, _, unit, _), line) in &deed.lines {
+                    let effort = if about.carry == Carry::Time { toil(CHART[*class].code) } else { CHART[*class].code == "operator:spent" };
+                    if effort && *unit == about.unit && amount != 0 && about.carry.effort() { refs.join(&line.refs, most); }
+                }
+                let slot = deed.inputs.entry(shadows.input(mark)).or_insert_with(|| (0, Refs::new()));
+                slot.0 += amount;
+                slot.1.join(&refs, most);
             }
-            let slot = deed.inputs.entry(Input { carry: about.carry, nature: about.nature, unit: about.unit, purpose: about.purpose })
-                .or_insert_with(|| (0, Refs::new()));
-            slot.0 += amount;
-            slot.1.join(&refs, scope.most);
         }
     }
+}
+
+pub fn gather(scope: &Scope, registry: &Registry, lives: &Lives, tanks: &Tanks, sums: &[Sums], rows: &[Row], pots: &[Pot], shadows: &Shadows, opened: &Opened) -> Purposes {
+    let count = registry.rows.len() + 1;
+    let every = vec![true; count];
+    let (mut now, mut ever) = (Page::new(&every, false), Page::new(&lives.kept, true));
+    let teller = Teller { scope, registry, opened, shelves: Shelves::new(scope, sums, &opened.jobs.now) };
+    let of = |sym: Sym| teller.of(sym);
+    let lived = |entry: &Entry| lives.any() && entry.moves.iter().any(|m| scope.names(m.from, m.to, entry).iter().any(|name| lives.kept[of(*name)]));
+    let mut trips = Trips::default();
+    for rank in 0..scope.order.len() {
+        let entry = scope.entry(rank);
+        let (inside, lived) = (scope.inside(rank), lived(entry));
+        for m in &entry.moves { trips.leaves(scope, m); }
+        let native = if inside || lived { natives(scope, entry) } else { Vec::new() };
+        for index in 0..entry.moves.len() {
+            let arrives = (inside || lived) && scope.kind(entry.moves[index].to) == Kind::Goods && trips.arrives(scope, &entry.moves[index]);
+            teller.book(&mut now, rank, index, &native, arrives);
+            if lived { teller.book(&mut ever, rank, index, &native, arrives); }
+        }
+    }
+    for row in rows { spending(scope, row, &mut now.deeds, &of); }
+    for page in [&mut now, &mut ever] {
+        if page.ever && !lives.any() { continue; }
+        teller.carry(page, tanks, shadows);
+        teller.stay(page, shadows);
+    }
+    let mut deeds = now.deeds;
     for ((purpose, nature, unit), landed) in &shadows.landed { deeds[of(*purpose)].landed.push((*nature, *unit, landed.clone())); }
     for row in &opened.rows { deeds[of(row.purpose)].open.push(row.clone()); }
     let mut owns: Vec<Whole> = deeds.iter().map(|deed| sum(scope, deed)).collect();
     for (purpose, amount) in &opened.aside { owns[of(*purpose)].jobs += amount; }
     let mut wholes = vec![Whole::default(); count];
+    let mut spans: Vec<Option<Whole>> = lives.judged.iter().map(|judged| if *judged { Some(Whole::default()) } else { None }).collect();
     let mut nets: Vec<Nets> = vec![Nets::new(); count];
     let above = |at: usize| if at + 1 == count { vec![at] } else { registry.path(at) };
     let busy: BTreeSet<usize> = opened.jobs.busy.iter().map(|purpose| of(*purpose)).collect();
     for at in 0..count {
-        owns[at].shelf = shelves.worth(&deeds[at].brought);
+        owns[at].shelf = teller.shelves.worth(&deeds[at].brought);
+        let life = if lives.kept[at] { Some(sum(scope, &ever.deeds[at])) } else { None };
         for up in above(at) {
-            wholes[up].join(&owns[at]);
-            wholes[up].went |= deeds[at].sent;
-            wholes[up].shows |= !deeds[at].moved.is_empty() || busy.contains(&at);
+            wholes[up].take(&owns[at], &deeds[at], busy.contains(&at));
+            if let (Some(span), Some(life)) = (&mut spans[up], &life) { span.take(life, &ever.deeds[at], busy.contains(&at)); }
             for (key, amount) in &deeds[at].brought { *nets[up].entry(*key).or_insert(0) += amount; }
         }
     }
-    for at in 0..count { wholes[at].shelf = shelves.worth(&nets[at]); }
+    for at in 0..count { wholes[at].shelf = teller.shelves.worth(&nets[at]); }
     for row in rows {
         let from = above(of(row.origin.purpose));
-        let fresh = row.added > 0 && row.origin.nature != Nature::Unexplained;
+        let known = row.origin.nature != Nature::Unexplained;
         for path in &row.paths {
             if path.amount <= 0 { continue; }
             let to = above(of(path.way.purpose));
             for up in &from {
-                let taken = matches!(path.way.end, End::Sold | End::Used | End::MadeInto | End::Given) && !to.contains(up);
-                wholes[*up].went |= taken;
-                wholes[*up].shows |= fresh && (taken || matches!(path.way.end, End::Held | End::Sold | End::Given));
+                wholes[*up].follow(path.way.end, to.contains(up), known && row.added > 0);
+                if let Some(span) = &mut spans[*up] { if path.way.end == End::Held { span.follow(End::Held, false, known); } }
             }
         }
     }
-    Purposes { carried: carried(tanks, shadows, opened), deeds, owns, wholes }
+    if lives.any() {
+        for tank in 0..tanks.keys.len() {
+            if tanks.holds(tank) { continue; }
+            let to = above(of(tanks.keys[tank].purpose));
+            for (colour, _) in pots[tank].parts.iter().filter(|part| part.1 > 0) {
+                let origin = &rows[*colour as usize].origin;
+                for up in above(of(origin.purpose)) { if let Some(span) = &mut spans[up] { span.follow(tanks.end(tank), to.contains(&up), origin.nature != Nature::Unexplained); } }
+            }
+        }
+    }
+    for at in 0..count { if let Some(span) = &mut spans[at] { span.stand(&wholes[at]); } }
+    Purposes { carried: carried(tanks, shadows, opened), deeds, owns, wholes, lives: ever.deeds, spans }
 }
 
 fn carried(tanks: &Tanks, shadows: &Shadows, opened: &Opened) -> BTreeMap<Sym, (i128, i128)> {

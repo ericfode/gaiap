@@ -5,8 +5,9 @@ use ledger::policy::{Goal, Purpose};
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::authority::{Mandate, in_force};
-use crate::gaps::{self, Gap, Gaps};
+use crate::gaps::{self, Found, Gap, Gaps};
 use crate::graph::paired;
+use crate::lives::{Lives, lasts};
 use crate::open::MONTH;
 use crate::purposes::{Deed, Line, Purposes, Told, Whole};
 use crate::refs::{Refs, name, time, words};
@@ -52,13 +53,12 @@ pub fn goals(purpose: Option<&Purpose>) -> Vec<&Goal> {
 }
 
 pub fn aims(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> Vec<Aimed> {
-    let standing = purpose.is_some_and(|purpose| purpose.level == "standing");
     let mut out = Vec::new();
     for goal in goals(purpose) {
         let unit = scope.journal.names.find(&format!("metric:{}", goal.metric)).unwrap_or(NONE);
         let counted = |all: &BTreeMap<Sym, (i128, i128)>| {
             let (amount, total) = if unit.is_none() { (0, 0) } else { all.get(&unit).copied().unwrap_or((0, 0)) };
-            (amount, if standing { amount } else { total })
+            (amount, if lasts(purpose) { total } else { amount })
         };
         let (amount, total) = counted(&whole.results);
         let claimed = counted(&whole.claims).1;
@@ -68,7 +68,7 @@ pub fn aims(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> Vec<Aime
 }
 
 fn early(scope: &Scope, whole: &Whole, unit: Sym) -> Option<i128> {
-    if scope.reaches(1) { Some(whole.early.get(&unit).copied().unwrap_or(0)) } else { None }
+    if scope.reaches(scope.policy.period.from.checked_sub(scope.length())) { Some(whole.early.get(&unit).copied().unwrap_or(0)) } else { None }
 }
 
 pub fn set(purpose: Option<&Purpose>) -> Option<u64> {
@@ -76,20 +76,20 @@ pub fn set(purpose: Option<&Purpose>) -> Option<u64> {
 }
 
 pub fn begun(purpose: Option<&Purpose>, whole: &Whole) -> Option<u64> {
-    if purpose.is_some_and(|p| p.level == "standing") { whole.woke } else { whole.begun }
+    if purpose.is_none() || lasts(purpose) { whole.begun } else { whole.woke }
 }
 
 fn until(purpose: Option<&Purpose>, whole: &Whole) -> Option<u64> {
-    if !purpose.is_some_and(|p| matches!(p.level.as_str(), "order" | "project")) { return None; }
+    if !lasts(purpose) { return None; }
     whole.begun.map(|begun| begun.saturating_add(MONTH))
 }
 
-pub fn verdicts(scope: &Scope, registry: &Registry, all: &Purposes, gaps: &[Gaps]) -> Vec<Verdict> {
+pub fn verdicts(scope: &Scope, registry: &Registry, all: &Purposes, gaps: &Found) -> Vec<Verdict> {
     (0..all.wholes.len()).map(|at| match registry.rows.get(at) {
-        Some(row) => judge(&Facts::new(scope, row.known, &all.wholes[at]), &gaps[at]),
+        Some(row) => judge(&Facts::new(scope, row.known, all.judged(at)), gaps.judged(at)),
         None => {
             let whole = &all.wholes[at];
-            if whole.worked() || whole.revenue != 0 || gaps[at].values().any(Gap::open) { say("unknown", "no-purpose-named") } else { say("quiet", "nothing-used") }
+            if whole.worked() || whole.revenue != 0 || gaps.gaps[at].values().any(Gap::open) { say("unknown", "no-purpose-named") } else { say("quiet", "nothing-used") }
         }
     }).collect()
 }
@@ -141,14 +141,14 @@ impl<'a> Case<'a> {
         let dearer = gap.low.map(|low| (-low - gap.fewer).max(0));
         Case {
             result: self.result.zip(gap.low).map(|(sum, low)| sum + low), cost: self.cost.zip(dearer).map(|(sum, more)| sum + more), sales: self.sales - gap.fewer, holds: self.holds - gap.stuck,
-            stirred: self.stirred || gap.stirs || gap.low != Some(0), toiled: self.toiled || gap.toil, results: if gap.doubtful.is_empty() { self.results } else { Some(&gap.doubtful) }, ..*self
+            stirred: self.stirred || gap.wakes[0], toiled: self.toiled || gap.toil, results: if gap.doubtful.is_empty() { self.results } else { Some(&gap.doubtful) }, ..*self
         }
     }
 
     fn high(&self, gap: &'a Gap) -> Case<'a> {
         Case {
             result: self.result.map(|sum| sum + gap.high), cost: self.cost.map(|sum| sum - (gap.high - gap.more).max(0)), sales: self.sales + gap.more,
-            stirred: self.stirred || gap.stirs || gap.high > 0 || gap.more > 0,
+            stirred: self.stirred || gap.wakes[1],
             results: if gap.likely.is_empty() { self.results } else { Some(&gap.likely) }, ..*self
         }
     }
@@ -164,7 +164,7 @@ impl<'a> Facts<'a> {
         let closed = purpose.and_then(|p| in_force(p, period.to, period.known)).is_some_and(|r| r.status == "closed");
         let late = set(purpose).zip(begun(purpose, whole)).is_some_and(|(set, begun)| set > begun);
         let over = until(purpose, whole).is_some_and(|end| end < period.to);
-        Facts { purpose, whole, aims: aims(scope, purpose, whole), running: !closed && !over && purpose.is_some_and(|p| p.level != "standing"), late }
+        Facts { purpose, whole, aims: aims(scope, purpose, whole), running: !closed && !over && lasts(purpose), late }
     }
 
     fn answer(&self, case: &Case) -> Verdict {
@@ -234,7 +234,7 @@ fn cut(scope: &Scope, mut items: Vec<Item>, most: usize) -> Vec<J> {
     }).collect()
 }
 
-pub fn list(scope: &Scope, registry: &Registry, all: &Purposes, gaps: &[Gaps], verdicts: &[Verdict], mandates: &[Mandate], most: usize, ends: usize) -> J {
+pub fn list(scope: &Scope, registry: &Registry, lives: &Lives, all: &Purposes, gaps: &Found, verdicts: &[Verdict], mandates: &[Mandate], most: usize, ends: usize) -> J {
     let mut out = Vec::new();
     for at in 0..all.deeds.len() {
         let listed = registry.rows.get(at);
@@ -249,7 +249,8 @@ pub fn list(scope: &Scope, registry: &Registry, all: &Purposes, gaps: &[Gaps], v
         let mut row = vec![("id", match listed { Some(row) => s(row.id), None => s("unassigned") }),
             ("parent", words(purpose.and_then(|p| p.parent.as_deref()))), ("title", words(purpose.map(|p| p.title.as_str()))),
             ("kind", words(purpose.map(|p| p.aim.as_str()))), ("level", words(purpose.map(|p| p.level.as_str()))),
-            ("known", J::Bool(purpose.is_some())), ("setMs", time(set(purpose))), ("begunMs", time(begun(purpose, whole))), ("endsMs", time(until(purpose, whole)))];
+            ("known", J::Bool(purpose.is_some())), ("setMs", time(set(purpose))), ("begunMs", time(begun(purpose, whole))), ("older", J::Bool(lives.older[at])),
+            ("endsMs", time(until(purpose, whole)))];
         for (key, items) in used(scope, deed, most) {
             let mut rows = cut(scope, items, most);
             if key == "unexplained" { rows.extend(unidentified(scope, deed, most)); }
@@ -264,9 +265,11 @@ pub fn list(scope: &Scope, registry: &Registry, all: &Purposes, gaps: &[Gaps], v
         for (key, items) in full(scope, deed) { row.push((key, J::Arr(cut(scope, items, most)))); }
         row.extend([("capital", big(own.capital)), ("holds", big(own.holds())), ("ownMs", big(own.own)), ("fullMs", big(own.full)), ("result", big(own.result()))]);
         row.push(("perHour", maybe(near(own.result().saturating_mul(HOUR), own.full))));
-        row.push(("perUnit", per_unit(scope, whole)));
+        row.push(("perUnit", per_unit(scope, whole, |counted| counted.0)));
         row.push(("whole", if whole.purposes > 1 { rolled(scope, purpose, whole) } else { J::Null }));
-        row.push(("range", gaps::row(scope, whole.result(), &gaps[at])));
+        row.push(("range", gaps::row(scope, whole.result(), &gaps.gaps[at])));
+        row.push(("span", s(if lasts(purpose) { "start" } else { "period" })));
+        row.push(("toDate", match (all.life(at), gaps.life(at)) { (Some(life), Some(gaps)) => ever(scope, life, gaps), _ => J::Null }));
         row.push(("verdict", s(verdict.word)));
         row.push(("because", s(verdict.because)));
         row.push(("authority", match (purpose, mandates.get(at)) { (Some(purpose), Some(mandate)) => mandate.row(scope, purpose), _ => J::Null }));
@@ -435,8 +438,8 @@ fn full<'a>(scope: &Scope<'a>, deed: &Deed) -> Vec<(&'static str, Vec<Item<'a>>)
     vec![("full", paid), ("unpriced", free)]
 }
 
-fn per_unit(scope: &Scope, whole: &Whole) -> J {
-    let mut rows: Vec<(&str, i128)> = whole.results.iter().filter(|r| r.1.0 > 0).map(|(unit, r)| (metric(scope.text(*unit)).unwrap_or(""), r.0)).collect();
+fn per_unit(scope: &Scope, whole: &Whole, counted: impl Fn(&(i128, i128)) -> i128) -> J {
+    let mut rows: Vec<(&str, i128)> = whole.results.iter().map(|(unit, all)| (metric(scope.text(*unit)).unwrap_or(""), counted(all))).filter(|row| row.1 > 0).collect();
     rows.sort();
     J::Arr(rows.iter().map(|(metric, amount)| obj(vec![("metric", s(metric)), ("cost", maybe(near(whole.cost(), *amount))),
         ("result", maybe(near(whole.result(), *amount)))])).collect())
@@ -447,9 +450,21 @@ fn rolled(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> J {
         obj(vec![("metric", s(&goal.metric)), ("amount", big(aim.amount)), ("total", big(aim.total)), ("claimed", big(aim.claimed)), ("goal", big(aim.goal)),
             ("before", maybe(aim.before)), ("lowered", maybe(aim.lowered()))])
     }).collect();
-    obj(vec![("purposes", big(whole.purposes as i128)), ("back", big(whole.revenue)), ("used", big(whole.used)), ("lost", big(whole.lost)),
-        ("unexplained", big(whole.unexplained)), ("result", big(whole.result())), ("capital", big(whole.capital)), ("holds", big(whole.holds())), ("ownMs", big(whole.own)),
-        ("fullMs", big(whole.full)), ("idleMs", big(whole.idle)), ("perHour", maybe(near(whole.result().saturating_mul(HOUR), whole.full))),
-        ("operator", amounts(scope, &whole.operator)), ("unpriced", amounts(scope, &whole.unpriced)), ("goals", J::Arr(goals))])
+    let mut row = vec![("purposes", big(whole.purposes as i128)), ("capital", big(whole.capital)), ("holds", big(whole.holds()))];
+    row.extend(added(scope, whole));
+    row.push(("goals", J::Arr(goals)));
+    obj(row)
+}
+
+fn added(scope: &Scope, whole: &Whole) -> Vec<(&'static str, J)> {
+    vec![("back", big(whole.revenue)), ("used", big(whole.used)), ("lost", big(whole.lost)), ("unexplained", big(whole.unexplained)), ("result", big(whole.result())),
+        ("ownMs", big(whole.own)), ("fullMs", big(whole.full)), ("idleMs", big(whole.idle)), ("perHour", maybe(near(whole.result().saturating_mul(HOUR), whole.full))),
+        ("operator", amounts(scope, &whole.operator)), ("unpriced", amounts(scope, &whole.unpriced))]
+}
+
+fn ever(scope: &Scope, life: &Whole, gaps: &Gaps) -> J {
+    let mut row = added(scope, life);
+    row.extend([("perUnit", per_unit(scope, life, |counted| counted.1)), ("range", gaps::row(scope, life.result(), gaps))]);
+    obj(row)
 }
 

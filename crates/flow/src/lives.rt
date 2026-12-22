@@ -1,0 +1,47 @@
+use ledger::model::Move;
+use ledger::policy::Purpose;
+use crate::scope::{Registry, Scope};
+
+pub struct Lives {
+    pub judged: Vec<bool>,
+    pub kept: Vec<bool>,
+    pub older: Vec<bool>,
+}
+
+pub fn lasts(purpose: Option<&Purpose>) -> bool { purpose.is_some_and(|purpose| matches!(purpose.level.as_str(), "order" | "project")) }
+
+fn opens(scope: &Scope, m: &Move) -> bool { [m.from, m.to].iter().any(|cell| matches!(scope.class(*cell).code, "equity:opening" | "in:opening")) }
+
+impl Lives {
+    pub fn new(scope: &Scope, registry: &Registry) -> Lives {
+        let count = registry.rows.len();
+        let mut early = vec![false; count];
+        let mut there = vec![false; count];
+        for rank in 0..scope.order.len() + scope.undated.len() {
+            let entry = scope.entry(rank);
+            let earlier = scope.earlier(rank);
+            for m in &entry.moves {
+                let opens = opens(scope, m);
+                if !earlier && !opens { continue; }
+                for name in scope.names(m.from, m.to, entry) {
+                    let Some(at) = registry.find(name) else { continue };
+                    early[at] |= earlier;
+                    there[at] |= opens;
+                }
+            }
+        }
+        let begins = if scope.order.is_empty() { 0 } else { scope.time(0) };
+        for at in 0..count { there[at] |= registry.rows[at].known.and_then(|purpose| purpose.revisions.first()).is_some_and(|first| first.effective < begins); }
+        let mut out = Lives { judged: vec![false; count + 1], kept: vec![false; count + 1], older: vec![false; count + 1] };
+        for at in 0..count {
+            for up in registry.path(at) {
+                out.judged[up] |= early[at] && lasts(registry.rows[up].known);
+                out.older[up] |= there[at];
+            }
+        }
+        for at in 0..count { out.kept[at] = registry.path(at).iter().any(|up| out.judged[*up]); }
+        out
+    }
+
+    pub fn any(&self) -> bool { self.judged.iter().any(|judged| *judged) }
+}

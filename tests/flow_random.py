@@ -5,6 +5,7 @@ import random
 from flow_journals import Journal, policy, purpose
 from flow_twin import CHART, MARKS, Entry
 
+LEVELS = ("standing", "initiative", "project", "order", "order")
 PLACES, ITEMS = ("aurora", "borealis", "quarry", "foundry"), ("fuel", "ore", "plates", "water")
 PURPOSES = ("mining", "hauling", "selling", "upkeep", "trading", "side-job", "-")
 LOTS = {"job": ("job-1", "job-2", "job-3"), "run": ("run-1", "run-2"), "trip": ("trip-1", "trip-2"), "bill": ("bill-1", "bill-2"), "ship": ("ship-1", "ship-2"),
@@ -286,8 +287,16 @@ class World:
         return "achieve", self.at(), f"metric:{self.pick(METRICS)} {self.r.randint(1, 9)} {way}"
 
     def register(self):
-        way = self.pick(("memo:contra > memo:committed", "memo:committed > memo:contra"))
-        return "promise", self.at(lot="bill-1", party="vega"), f"cr {self.r.randint(1, 400)} {way}"
+        account = self.pick(("memo:committed", "memo:committed", "memo:promised", "memo:claimed", "memo:exposed", "memo:claimed:pledge", "memo:exposed:pledge"))
+        way = self.pick((f"memo:contra > {account}", f"memo:contra > {account}", f"{account} > memo:contra"))
+        return "promise", self.at(lot=self.pick(LOTS["loan"]), party=self.pick(("vega", *PILOTS[:2]))), f"cr {self.r.randint(1, 400)} {way}"
+
+    def kept(self):
+        place, item, units, cost, lot, spent = self.pick(PLACES), self.pick(ITEMS), self.r.randint(1, 40), self.r.randint(1, 400), self.pick(LOTS["job"]), self.r.randint(1, 200)
+        self.put(place, item, units, cost)
+        self.jobs[lot] += spent
+        goods = f"cr {cost} equity:opening > asset:stock item={item}\nitem:{item} {units} in:opening > held:free"
+        return self.pick((goods, f"cr {spent} equity:opening > asset:wip:goods lot={lot}", f"{goods}\ncr {spent} equity:opening > asset:wip:goods lot={lot}"))
 
     def shell(self):
         lot = self.pick(LOTS["job"][2:] + LOTS["run"][1:])
@@ -371,6 +380,8 @@ def book(seed, size=60, only=None):
     start, hour = r.choice((0, 0, 30, 60)), 0
     journal.add("a-start", 0, "open", "", "cr 5000 equity:opening > asset:cash place=treasury\ncr 900 equity:opening > asset:stock place=aurora item=fuel\nitem:fuel 90 in:opening place=aurora > held:free place=aurora")
     world.put("aurora", "fuel", 90, 900)
+    for number in range(r.choice((0, 0, 1, 2))):
+        journal.add(f"a-start-{number}", 0, "open", world.at(world.pick(PLACES)), world.kept())
     acts = only or ACTS + tuple(r.sample(ACTS, 5)) * 6
     for number in range(size):
         hour += r.choice((0, 0, 0, 1, 2, 5))
@@ -388,6 +399,8 @@ def book(seed, size=60, only=None):
     goals = lambda: [(metric, r.choice((0, 1, 2, 9))) for metric in METRICS if r.random() < 0.5]
     rules = policy([purpose("trading", None, "earn", goals=goals(), revisions=revisions()), purpose("mining", "trading", goals=goals(), revisions=revisions()), purpose("hauling", "trading", "move"),
         purpose("selling", "trading", "earn", revisions=revisions()), purpose("upkeep", None, "support", goals=[("visits", 5)])], start=start, stop=stop, known=r.choice((stop, stop + 5, stop + 60)))
+    for row in rules["purposes"]:
+        row["level"] = r.choice(LEVELS)
     rules["pools"] = r.choice(("place", "place", "entity"))
     if r.random() < 0.6:
         rules["limits"] = {"idleMs": str(r.choice((1, 3)) * 24 * 3_600_000)}

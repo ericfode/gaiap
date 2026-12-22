@@ -210,14 +210,25 @@ impl<'a, 'b> Origins<'a, 'b> {
         let m = &entry.moves[step.index];
         let tank = self.tanks.keys[step.from as usize];
         let purpose = self.scope.whose(m.from, m.to, entry, 'q');
-        let mut key = Origin { unit: tank.unit, nature: Nature::Overdrawn, class: tank.class, detail: tank.detail, item: tank.item, place: tank.place,
+        let key = Origin { unit: tank.unit, nature: Nature::Overdrawn, class: tank.class, detail: tank.detail, item: tank.item, place: tank.place,
             purpose, party: NONE };
-        let known = self.short.get(&tank.unit).copied().unwrap_or(0);
-        if self.colour(&key).is_none() && known >= self.apart { key = rest(tank.unit, Nature::Overdrawn, purpose); }
-        if self.colour(&key).is_none() { self.short.insert(tank.unit, known + 1); }
-        let colour = self.row(key);
+        let colour = match self.colour(&key) {
+            Some(at) => at,
+            None => {
+                let known = self.short.get(&tank.unit).copied().unwrap_or(0);
+                self.short.insert(tank.unit, known + 1);
+                if known < self.apart { self.row(key) } else { self.joined(key, rest(tank.unit, Nature::Overdrawn, purpose)) }
+            }
+        };
         self.grow(colour, step, short);
         colour
+    }
+
+    fn joined(&mut self, key: Origin, rest: Origin) -> u32 {
+        let at = self.row(rest);
+        self.rows[at as usize].merged += 1;
+        self.by.insert(key, at);
+        at
     }
 
     fn grow(&mut self, colour: u32, step: &Step, amount: u64) {
@@ -297,7 +308,7 @@ fn settle(scope: &Scope, unit: &mut Vec<(Origin, usize, u128)>, apart: usize, na
     if all.len() > apart { all.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| key(scope, &a.0).cmp(&key(scope, &b.0)))); }
     for at in 0..all.len() {
         let (key, first, _) = all[at];
-        let target = if at < apart { key } else { rest(key.unit, Nature::Rest, key.purpose) };
+        let target = if at < apart { key } else { rest(key.unit, if key.nature == Nature::Unexplained { key.nature } else { Nature::Rest }, key.purpose) };
         into.push((key, target));
         let slot = named.entry(target).or_insert((first, 0));
         slot.0 = slot.0.min(first);

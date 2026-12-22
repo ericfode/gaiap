@@ -305,8 +305,8 @@
    "aim": "build",
    "goals": [
     {
-     "metric": "rooms",
-     "amount": "8"
+     "metric": "plans",
+     "amount": "2"
     }
    ],
    "revisions": [

@@ -283,6 +283,7 @@ def week(right):
     buy("panels", 30, panels, "panels", 10, 700)
     books.add("panels-carried", 35, "move", place("panel-shop"), {"goods": [goods("panels", 10)], "from": spot("borealis"), "to": spot("aurora")})
     sell("panels-sold", 40, place("panel-shop"), "panels", 10, 900)
+    books.add("panels-promised", 41, "begin", f"{place('panel-shop')} lot=contract-5 party=vega", {"as": "contract", "promised": text(cr(450)), "dueMs": text((400 if right else 150) * HOUR)})
     where = "borealis" if right else "aurora"
     buy("dock-panels", 42, place("dock", where), "panels", 10, 700 if right else 1100, "kestrel")
     books.add("dock-start", 43, "begin", f"{dock} lot=dock-build", {"as": "build"})
@@ -332,6 +333,8 @@ def week(right):
     spend("plan-a", 50, place("wing-a"), 100, "fee")
     spend("plan-b", 51, place("wing-b"), 100, "fee", "kestrel" if right else "pilot-5")
     books.work("plan-hours", 50, f"{place('wing-b')} actor=pilot-5", "work", 4)
+    reach("plan-a-drawn", 52, place("wing-a"), "plans", 1)
+    reach("plan-b-drawn", 53, place("wing-b"), "plans", 1)
     spend("old-dock-bill", 45 if right else 90, place("old-dock"), 120, "upkeep")
     reach("old-dock-ships", 40, place("old-dock"), "ships-docked", 2)
     spend("outpost-bill", 35 if right else 60, place("outpost", "borealis"), 75, "upkeep")
@@ -354,7 +357,7 @@ def week(right):
         purpose("workshop", "home", "make", goals=[("hulls-mended", 2)]), purpose("ferry", "home", "move", goals=[("passengers", 20)]),
         purpose("survey", None, "explore", goals=[("systems-mapped", 3)]), purpose("guard-gate", None, "defend", goals=[("watches", 5)]),
         purpose("dock", None, "build", "project", goals=[("docks-open", 1)], revisions=active),
-        purpose("expansion", None, "build", "initiative", goals=[("rooms", 8)], revisions=[(0, None, "active", cr(10000))]),
+        purpose("expansion", None, "build", "initiative", goals=[("plans", 2)], revisions=[(0, None, "active", cr(10000))]),
         purpose("wing-a", "expansion", "build", "project", goals=[("rooms", 4)], revisions=active),
         purpose("wing-b", "expansion", "build", "project", goals=[("rooms", 4)], revisions=[(0, None, "active", cr(4000 if right else 7000), "pilot-5")]),
         purpose("old-dock", None, "serve", "project", goals=[("ships-docked", 2)], revisions=[(0, None, "active", cr(1000)), (50, None, "closed", cr(1000))]),

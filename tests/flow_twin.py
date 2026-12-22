@@ -221,9 +221,13 @@ class Entry:
         return self.at[name] or getattr(target, name) or getattr(source, name)
 
 
+def pledged(cell):
+    return about(cell).element == "Register" and tail(cell).split(":")[0] == "pledge"
+
+
 def awaited(cell):
     element = about(cell).element
-    return (element == "Liability" or code(cell) in AWAITED) and (element == "Register" or kind(cell) != "paper")
+    return (element == "Liability" or code(cell) in AWAITED) and (element == "Register" or kind(cell) != "paper") and not pledged(cell)
 
 
 def kin(cell):
@@ -329,8 +333,8 @@ def merge(*many):
 
 
 class Twin:
-    def __init__(self, rows, policy):
-        self.policy = policy
+    def __init__(self, rows, policy, ever=False):
+        self.rows, self.policy, self.ever = rows, policy, ever
         self.start, self.stop, self.known = (int(policy["period"][key]) for key in ("fromMs", "toMs", "knownByMs"))
         self.choose([Entry(row) for row in rows])
         self.cells = {cell for entry in self.raw for move in entry.moves for cell in (move.source, move.target)}
@@ -365,7 +369,7 @@ class Twin:
         return all(about(move.target).element in ("Time", "Operator") for move in entry.moves)
 
     def inside(self, entry):
-        return entry.time > self.start
+        return self.ever or entry.time > self.start
 
     def workshops(self):
         lots = {cell.lot for cell in self.every if cell.lot and (feeds(cell) or cell.account in WORKSHOPS)}
@@ -490,7 +494,7 @@ class Twin:
         self.stays_before = dict(self.stays)
 
     def term(self, entry):
-        return 0 if self.inside(entry) else 1 + (self.start - entry.time) // max(1, self.stop - self.start)
+        return 0 if entry.time > self.start else 1 + (self.start - entry.time) // max(1, self.stop - self.start)
 
     def divide(self):
         keepers = {None} | {row["id"] for row in self.policy["purposes"] if row["aim"] not in PRODUCERS}
@@ -1152,6 +1156,32 @@ class Twin:
                 sums[up]["purposes"] += 1
         return {name: filled(row) for name, row in sums.items()}
 
+    def spans(self):
+        first = self.entries[0].time if self.entries else 0
+        lasts = lambda name: self.known_as.get(name, {"level": "order"})["level"] in ("order", "project")
+        older = {name for name, row in self.known_as.items() if row["revisions"] and int(row["revisions"][0]["effectiveMs"]) < first}
+        begun, early = {}, set()
+        for entry in self.entries + self.loose:
+            dated = None not in (entry.time, entry.known)
+            before = any(time is not None and time <= self.start for time in ([entry.time] if dated else [entry.time, entry.known]))
+            for move in entry.moves:
+                names = {entry.whose(move.source, move.target, "purpose")} | {cell.purpose for cell in (move.source, move.target) if cell.purpose}
+                if any(code(cell) in ("equity:opening", "in:opening") for cell in (move.source, move.target)):
+                    older |= names - {None}
+                for up in (up for name in names for up in (self.path(name) if name else [None])):
+                    if before:
+                        early.add(up)
+                    if dated and (lasts(up) or not before):
+                        begun[up] = min(begun.get(up, entry.time), entry.time)
+        return begun, {name for name in early if name in self.known_as and lasts(name)}, {up for name in older for up in self.path(name)}
+
+    def to_date(self, judged):
+        if not judged:
+            return {}
+        life = Twin(self.rows, self.policy, ever=True)
+        sums = life.rolled(life.works())
+        return {name: {key: amount for key, amount in sums.get(name, {}).items() if key not in ("capital", "purposes")} for name in judged}
+
     def pilots(self):
         out = defaultdict(lambda: {"back": 0, "cost": 0, "recordedMs": 0, "idleMs": 0, "purposes": defaultdict(int), "entries": set()})
         crews = defaultdict(set)
@@ -1214,9 +1244,19 @@ class Twin:
                         continue
                     for name, mark in CUTS.items():
                         out[name][entry.dim(cell, mark)][side] += sign * move.amount
-        for cell, amount in self.balances()[1].items():
-            for name, mark in CUTS.items() if about(cell).element == "Asset" and amount else ():
-                out[name][getattr(cell, mark)]["capital"] += amount
+        span, held = max(1, self.stop - self.start), defaultdict(int)
+        for cell, amount in self.balances()[0].items():
+            held[cell] += amount * span
+        for entry in filter(self.inside, self.entries):
+            for move in entry.moves:
+                held[move.source] -= move.amount * (self.stop - entry.time)
+                held[move.target] += move.amount * (self.stop - entry.time)
+        for sums, side in ((self.balances()[1], "capital"), (held, "average")):
+            for cell, amount in sums.items():
+                for name, mark in CUTS.items() if about(cell).element == "Asset" and amount else ():
+                    out[name][getattr(cell, mark)][side] += amount
+        for row in (row for rows in out.values() for row in rows.values() if "average" in row):
+            row["average"] = nearest(abs(row["average"]), 1, span) * (1 if row["average"] > 0 else -1)
         return {name: {key: filled(row) for key, row in rows.items()} for name, rows in out.items()}
 
     def charges(self):
@@ -1289,7 +1329,7 @@ class Twin:
         ends = [(cell, amount) for move in entry.moves for cell, amount in ((move.source, -move.amount), (move.target, move.amount)) if entry.dim(cell, "lot") == lot]
         changes = defaultdict(int)
         for cell, amount in ends:
-            if code(cell) in OWED_US + ("memo:claimed", "held:away"):
+            if code(cell) in OWED_US + ("memo:claimed", "held:away") and not pledged(cell):
                 changes[cell] += amount
                 levels[lot, cell] += amount
         short = any(by < 0 for by in changes.values()) and any(level > 0 for (name, _), level in levels.items() if name == lot)
@@ -1392,11 +1432,12 @@ class Twin:
     def report(self):
         sources, ends = self.totals()
         works = self.works()
+        begun, judged, older = self.spans()
         return {
             "entries": sum(self.inside(entry) for entry in self.entries) + self.corrections, "corrections": self.corrections, "undated": self.undated,
             "sources": sources, "ends": ends, "nodes": self.nodes(), "edges": self.edges(), "origins": self.origins(),
             "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates(), "results": self.results(),
-            "waiting": self.waiting(), **self.fleet()}
+            "waiting": self.waiting(), **self.fleet(), "toDate": self.to_date(judged), "begun": begun, "older": {name: name in older for name in works}}
 
 
 WEEK = 7 * 86_400_000
@@ -1441,9 +1482,12 @@ def told(page):
             **{("unpriced", more["unit"]): int(more["amount"]) for more in row["whole"]["unpriced"]}}) for name, row in works.items() if row["whole"]},
         "waiting": {(name, *(row[key] for key in ("what", "lot", "party", "place", "unit"))): (int(row["amount"]) * (-1 if row["side"] == WRONG.get(row["what"]) else 1), int(row["sinceMs"]))
             for name, work in works.items() for row in work["waiting"] if row["what"] in WAITS},
+        "toDate": {name: filled({**{key: int(row["toDate"][key]) for key in ROLLED if key != "capital"}, **{("unpriced", more["unit"]): int(more["amount"]) for more in row["toDate"]["unpriced"]}})
+            for name, row in works.items() if row["toDate"]},
+        "begun": {name: clock(row["begunMs"]) for name, row in works.items()}, "older": {name: row["older"] for name, row in works.items()},
         "pilots": {row["pilot"]: {**{key: int(row[key]) for key in ("back", "cost", "recordedMs", "idleMs")}, "purposes": {part["purpose"]: (int(part["amount"]), part["alone"])
             for part in row["purposes"]}, "entries": set(row["entries"])} for row in page["pilots"]},
-        "cuts": {cut["by"]: {row["id"]: filled({key: int(row[key]) for key in ("back", "used", "lost", "unexplained", "workMs", "capital")}) for row in cut["rows"]} for cut in page["cuts"]},
+        "cuts": {cut["by"]: {row["id"]: filled({key: int(row[key]) for key in ("back", "used", "lost", "unexplained", "workMs", "capital", "average")}) for row in cut["rows"]} for cut in page["cuts"]},
         "authority": {name: {**{key: clock(row["authority"][key]) for key in ("charged", "committed", "remaining", "delegated")},
             **{key: tuple(int(row["authority"][key][part]) for part in ("charged", "committed")) for key in ("direct", "inPeriod")},
             "toOfficer": {fee["officer"]: (int(fee["amount"]), int(fee["timeMs"])) for fee in row["authority"]["toOfficer"]}} for name, row in works.items() if row["authority"]},
@@ -1461,7 +1505,7 @@ def differences(page, twin):
             ours = {name: {key: ours.get(name, {}).get(key, 0) for key in row} for name, row in theirs.items()}
         if part == "whole":
             ours = {name: ours.get(name, {}) for name in theirs}
-        if part == "parked":
+        if part in ("parked", "begun", "older"):
             ours = {name: ours.get(name) for name in theirs}
         found += [f"{part} {name}: program {theirs.get(name)} twin {ours.get(name)}" for name in ours.keys() | theirs.keys() if theirs.get(name) != ours.get(name)] \
             if isinstance(ours, dict) else [f"{part}: program {theirs} twin {ours}"] * (theirs != ours)

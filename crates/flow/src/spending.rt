@@ -72,7 +72,7 @@ fn print(scope: &Scope, row: &Row, most: usize) -> J {
     let mut refs = row.refs.clone();
     if row.opening != 0 { refs.join(&row.early, scope.most); }
     let mut out = vec![("id", s(&key(scope, &row.origin))), ("unit", name(scope, row.origin.unit)), ("origin", obj(source(scope, &row.origin)))];
-    if row.origin.nature == Nature::Rest { out.push(("merged", big(row.merged as i128))); }
+    if row.merged > 0 { out.push(("merged", big(row.merged as i128))); }
     out.extend([("opening", big(row.opening)), ("added", big(row.added)), ("amount", big(size(row)))]);
     out.extend(refs.shown(scope));
     out.push(("ends", ways(scope, &row.paths, most)));

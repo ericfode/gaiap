@@ -124,7 +124,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 ```json
 {"format":"gaiap-flows/1","entity":"lantern","source":"books","epoch":"s1",
  "period":{"fromMs":"0","toMs":"604800000","knownByMs":"691200000"},"pools":"place","materiality":"10000",
- "limits":{"freshMs":"86400000","idleMs":"604800000","perHour":null,"reason":null},"entries":"3","corrections":"0","undated":{"count":"0","entries":[]},
+ "limits":{"freshMs":"86400000","idleMs":"604800000","lookBackMs":"604800000","perHour":null,"reason":null},"entries":"3","corrections":"0","undated":{"count":"0","entries":[]},
  "nodes":[
   {"id":"n2","role":"holding","account":"asset:stock","line":"stock","unit":"cr","place":"aurora","item":"water","lot":null,"party":null,"in":"0","out":"4000","opening":"10000","closing":"6000"},
   {"id":"n4","role":"destination","account":"expense:goods","line":"cost-of-sales","unit":"cr","place":"aurora","item":"water","lot":null,"party":"vega","in":"4000","out":"0","opening":"0","closing":"0"}],
@@ -146,7 +146,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
     {"end":"held","line":"stock","word":null,"item":"water","place":"aurora","lot":null,"purpose":null,"amount":"6000","count":"1","entries":["e1"]},
     {"end":"sold","line":"cost-of-sales","word":null,"item":"water","place":null,"lot":null,"purpose":"guest-water","amount":"4000","count":"1","entries":["e42"]}]}],
  "purposes":[
-  {"id":"guest-water","parent":"aurora-station","title":"Water for guests","kind":"serve","level":"standing","known":true,"setMs":"0","begunMs":"900","endsMs":null,
+  {"id":"guest-water","parent":"aurora-station","title":"Water for guests","kind":"serve","level":"standing","known":true,"setMs":"0","begunMs":"900","older":false,"endsMs":null,
    "in":[
     {"nature":"cost-of-sales","word":null,"unit":"cr","item":"water","amount":"4000","native":{"unit":"item:water","amount":"4"},"places":[{"place":"aurora","amount":"4000","native":"4"}],"count":"1","entries":["e42"]},
     {"nature":"fees","word":null,"unit":"cr","item":null,"amount":"200","native":null,"places":[{"place":"aurora","amount":"200","native":null}],"count":"1","entries":["e42"]},
@@ -163,15 +163,15 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
     {"purpose":"guest-water","unit":"cr","amount":"200","count":"1","entries":["e42"]},
     {"purpose":"guest-water","unit":"ms","amount":"3600000","count":"1","entries":["e43"]}],
    "capital":"0","holds":"0","ownMs":"3600000","fullMs":"3600000","result":"1800","perHour":"1800","perUnit":[{"metric":"guests","cost":"1050","result":"450"}],
-   "whole":null,"range":{"low":"1800","high":"1800","gaps":[]},"verdict":"serves","because":"goal-reached",
+   "whole":null,"range":{"low":"1800","high":"1800","gaps":[]},"span":"period","toDate":null,"verdict":"serves","because":"goal-reached",
    "authority":{"revision":"1","status":"active","officer":"steward","authority":"vote-1","fromMs":"0","first":{"revision":"1","officer":"steward","authority":"vote-1","ceiling":"500000","fromMs":"0"},
     "ceiling":"500000","delegated":"0","charged":"200","committed":"0","remaining":"499800","direct":{"charged":"200","committed":"0"},"inPeriod":{"charged":"200","committed":"0"},"toOfficer":[],"exceptions":[]}}],
  "pilots":[
   {"pilot":"pilot-3","recordedMs":"3600000","idleMs":"0","notRecordedMs":"601200000","time":{"working":"3600000"},"purposes":[{"purpose":"guest-water","amount":"3600000","alone":true}],"back":"6000","cost":"4200","operator":[],"results":[{"unit":"metric:guests","amount":"4"}],"count":"3","entries":["e42","e43","e44"]}],
  "cuts":[
   {"by":"item","rows":[
-    {"id":"water","back":"6000","used":"4000","lost":"0","unexplained":"0","result":"2000","capital":"6000","workMs":"0","count":"1","entries":["e42"]},
-    {"id":null,"back":"0","used":"200","lost":"0","unexplained":"0","result":"-200","capital":"15800","workMs":"3600000","count":"2","entries":["e42","e43"]}]}],
+    {"id":"water","back":"6000","used":"4000","lost":"0","unexplained":"0","result":"2000","capital":"6000","average":"6000","workMs":"0","count":"1","entries":["e42"]},
+    {"id":null,"back":"0","used":"200","lost":"0","unexplained":"0","result":"-200","capital":"15800","average":"15800","workMs":"3600000","count":"2","entries":["e42","e43"]}]}],
  "findings":[],
  "attributed":[
   {"what":"costs","by":"purpose","unit":"cr","amount":"4200","known":"4200"}],
@@ -191,7 +191,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `origins` | way in, item, place, purpose and party | `id` is what `--origin` takes. `opening` was there, `added` came in. `amount` is both and equals the sum of `ends` |
 | `purposes` | purpose in the policy or in the journal. `unassigned` is what names none | See below |
 | `pilots` | `actor` | `time` for each activity: `working` `travelling` `waiting` `idle` `offline`. `purposes` are those it worked for. `alone` means that nobody else is named in the entries of that purpose. `back` and `cost` are of the entries that name the pilot |
-| `cuts` | `by` place, pilot, item and party | Each cut has the same `result` as the whole. `capital` is what the group has there at the end, at cost. `id` is `null` for what names none |
+| `cuts` | `by` place, pilot, item and party | Each cut has the same `result` as the whole. `capital` is what the group has there at the end, at cost, and `average` what it had there on average over the period. `id` is `null` for what names none |
 | `findings` | leak, the largest share first | See below |
 | `attributed` | `costs`, `hours`, `sales`, `trips` and `assets` | How much of it is `known`: costs and hours that name a purpose, sales to a party of a known kind, trips that name a `ship`, and the cost of ships, machines and buildings of a kind whose `use` the books name |
 | `checks` | sum that must meet | [Checks](flows.md#checks) |
@@ -200,7 +200,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 |---|---|
 | `entries` `corrections` | Entries that took effect in the period, and how many of them correct an older one |
 | `undated` | Entries without a time. They are in no amount, but they can make a verdict `unknown` |
-| `pools` `materiality` `limits` | What the policy says and this report used. `pools` is one average cost for each `place`, or for the whole `entity`. `perHour` is `null` if the policy asks for nothing |
+| `pools` `materiality` `limits` | What the policy says and this report used. `pools` is one average cost for each `place`, or for the whole `entity`. `perHour` is `null` if the policy asks for nothing. Where the report looks back, each period before it is `lookBackMs` long: as long as this one, and at least 7 days |
 | `detail` | The limits of this print, and what it joined: `edges.keeps` names what still sets two edges apart, `rest` has the exact sums of what is not shown |
 | `count` | All entries behind a row. `entries` lists the largest of them, 8 unless `--refs` says more |
 
@@ -229,17 +229,20 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `back` | What came back: credits, and results in their own unit against `goal`, which is `null` if none above zero was set. `total` counts from the first entry, `whole…` adds the children, `claimed` is only told. `wholeBefore` was reached in the period before, for as many days, and is `null` if the books begin later. `lowered` is how far the goal is below that |
 | `into` | Credits it put into jobs, trips and buildings |
 | `made` `moved` | Goods it brought onto a shelf, and ships and buildings it put into service, with what they cost. Goods it carried to another place. `restsOn` names units without a price inside |
-| `waiting` | What is open: `side` is `ours` `owed-to-us` `owed-by-us` `promised` `expected` `at-risk` or `unknown`. An amount below zero: more came back, or was released, than the books ever sent or promised |
+| `waiting` | What is open. `side` is `ours`, `owed-to-us`, `owed-by-us`, `promised` (what the group is to pay or deliver), `expected` (claimed and not booked, such as from an insurer), `at-risk` or `unknown`. An amount below zero: more came back, or was released, than the books ever sent or promised |
 | `spent` | Where everything ended that it put in |
 | `full` | Whose money, hours and tokens are in what ended in its name |
 | `unpriced` | The same for goods without a price and for what friends took off |
 | `capital` `holds` | What it put in and is still there, and what it holds now |
 | `ownMs` `fullMs` `perHour` | Hours it worked. Hours behind what it sold, used and lost, [also those of others](flows.md#what-travels-with-the-goods). Its result for one of these |
 | `result` `perUnit` | Credits back less used, lost and unexplained, and the same for one unit of each result |
-| `whole` | The same sums with all that is below it. `null` without children. In its `goals`, `before` is what `wholeBefore` is in `back` |
+| `whole` | The same sums with all that is below it. `null` without children. In its `goals`, `total` is what counts against the goal: all since the first entry or only the period, as `span` says. `before` is what `wholeBefore` is in `back` |
 | `range` | The least and the greatest result that the `gaps` allow. `null` is no limit |
+| `span` | What the verdict looks at. `start`: all since the first entry, for an order or a project. `period`: the period alone, for an initiative or a standing service |
+| `toDate` | The sums of `whole` since the first entry, with their own `range`. `null` if `span` is `period`, or if nothing came before the period |
 | `verdict` `because` | `pays`, `costs`, `serves` (it reached a goal in native units), `feeds` (its cost went on to others), `unfinished`, `quiet` or `unknown`, and [why](flows.md#how-a-purpose-is-judged) |
 | `setMs` `begunMs` `endsMs` | When its goal was set, its first entry, and the end of an order or a project |
+| `older` | The work is older than the books: its sums start where the books start |
 | `authority` | The revision in force, with its `status` `active` `paused` or `closed`, the first one, what was used of the ceiling, `toOfficer`, the cash that went to the officer who answers for it, and `exceptions` |
 
 ### A finding
@@ -247,7 +250,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 ```json
 {"kind":"route-loss","purpose":"far-run",
  "place":null,"item":null,"lot":null,"party":null,"unit":"cr","amount":"60000",
- "share":{"of":"fuel","amount":"90000"},"weight":"5187","cases":"1","sinceMs":"39600000","timeMs":"0","count":"2","entries":["far-fuel","spice-sold"],
+ "share":{"of":"fuel","amount":"90000"},"weight":"5187","cases":"1","sinceMs":"39600000","timeMs":"0","stillRunning":"0","span":"period","count":"2","entries":["far-fuel","spice-sold"],
  "asks":"Why does this route burn more fuel than it brings home?"}
 ```
 
@@ -259,11 +262,12 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `idle-time` | `pilots` |
 | `still-stock` | `native`, and for goods declared for use `forUse` |
 | `idle-asset` | `lots`: at most ten ships or machines, each with its cost and `sinceMs`, the time of its last use |
-| `unfinished-job` `late-shipment` `old-claim` `overdue-debt` | `what`: its line, such as `loans` or `payables`. `seenMs` `dueMs` `longestMs` `pastLimit` |
-| `route-loss` `losing` `no-result` `goal-missed` | `timeMs` if it is in credits, and `goals` for a missed goal |
-| `unpriced-input` | `unpriced`: the units, each with a `quote` if there is one. `breakEven` if it is one item |
-| `friend-price` | `result` `withoutIt` `noAsk` |
-| `unknown-party` | `parties` `unjudged` |
+| `unfinished-job` `late-shipment` `old-claim` `overdue-debt` `overdue-promise` | `what`: its line, such as `loans` or `payables`. `seenMs` `dueMs` `longestMs` `pastLimit` |
+| `route-loss` `losing` `goal-missed` `no-result` | `span`, and `timeMs` if it is in credits. `stillRunning`, but not for `no-result`: how much of the amount belongs to unfinished orders below it. `goals` for a missed goal |
+| `unproven-result` | `span` |
+| `unpriced-input` | `span`. `unpriced`: the units, each with a `quote` if there is one. `breakEven` if it is one item |
+| `friend-price` | `span` `result` `withoutIt` `noAsk`. `unpaid`: what the friends had not paid by the cutoff |
+| `unknown-party` | `parties` `unpaid` `unjudged` |
 | `no-evidence` `same-receipt` `no-time` | `unjudged` |
 | `uncertain` | `purposes` |
 | `dear-make` `dear-fetch` | `native` `quote` |

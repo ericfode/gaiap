@@ -51,7 +51,7 @@ impl<'a> Prices<'a> {
         let mut out = Prices { fresh: policy.limits.fresh, levels: Vec::new(), left: Vec::new(), by: BTreeMap::new() };
         for quote in &policy.quotes {
             let (Some(side), Some(depth)) = (Side::named(&quote.side), quote.depth) else { continue };
-            if depth == 0 || quote.at > policy.period.known { continue; }
+            if depth == 0 || quote.price == 0 || quote.at > policy.period.known { continue; }
             out.by.entry((quote.item.as_str(), side)).or_default().entry(quote.place.as_str()).or_default().entry(quote.at).or_default().push(out.levels.len());
             out.levels.push(Level { side, place: quote.place.as_str(), price: quote.price, depth, at: quote.at });
             out.left.push(depth);

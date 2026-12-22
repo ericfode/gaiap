@@ -5,7 +5,7 @@ use wire::R;
 use crate::engine::{NO, Step, Tanks, feeds};
 use crate::pots::{Parts, Pot, minus, plus};
 use crate::prices::{Prices, tied};
-use crate::purposes::Trips;
+use crate::purposes::{Input, Trips};
 use crate::refs::Refs;
 use crate::roles::{End, Nature, Spot, end, nature};
 use crate::scope::{Kind, Scope};
@@ -66,6 +66,7 @@ pub struct Shadows<'a, 'b> {
     pub stays: BTreeMap<Sym, Balance>,
     pub stayed: BTreeMap<Sym, Balance>,
     pub seen: Vec<BTreeMap<u32, Refs>>,
+    pub past: Vec<BTreeMap<u32, Refs>>,
     pub landed: BTreeMap<(Sym, Nature, Sym), Landed>,
     bases: BTreeMap<Sym, u64>,
     opened: BTreeSet<Shop>,
@@ -90,7 +91,7 @@ struct Taker {
 const PRODUCERS: [&str; 3] = ["build", "make", "move"];
 
 impl<'a, 'b> Shadows<'a, 'b> {
-    pub fn new(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>) -> Shadows<'a, 'b> {
+    pub fn new(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>, ever: bool) -> Shadows<'a, 'b> {
         let mut jobs: BTreeMap<Sym, Vec<u32>> = BTreeMap::new();
         let mut shelves: BTreeMap<Sym, Vec<u32>> = BTreeMap::new();
         for at in 0..tanks.keys.len() {
@@ -110,7 +111,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
         let count = tanks.keys.len();
         Shadows { scope, tanks, lots, jobs, shelves, marks: Vec::new(), by: BTreeMap::new(), with: vec![Vec::new(); count],
             early: Vec::new(), shops: BTreeMap::new(), shut: BTreeMap::new(), stays: BTreeMap::new(), stayed: BTreeMap::new(), seen: vec![BTreeMap::new(); count],
-            landed: BTreeMap::new(), bases: BTreeMap::new(), opened: BTreeSet::new(), given: BTreeMap::new(), shared: BTreeMap::new(), spread: BTreeSet::new(), drawn: BTreeMap::new(),
+            past: vec![BTreeMap::new(); if ever { count } else { 0 }], landed: BTreeMap::new(), bases: BTreeMap::new(), opened: BTreeSet::new(), given: BTreeMap::new(), shared: BTreeMap::new(), spread: BTreeSet::new(), drawn: BTreeMap::new(),
             now: 0, fresh: BTreeMap::new(), owners: BTreeMap::new(), friends: friends(scope), prices: Prices::new(scope.policy) }
     }
 
@@ -161,6 +162,11 @@ impl<'a, 'b> Shadows<'a, 'b> {
         let built = scope.spot(m.from) == Spot::Job && scope.spot(m.to) == Spot::Plant;
         if made || built { return Some(scope.whose(m.from, m.to, entry, 'q')); }
         if trips.arrives(scope, m) { Some(scope.dim(m.from, entry, 'q')) } else { None }
+    }
+
+    pub fn input(&self, mark: u32) -> Input {
+        let about = self.marks[mark as usize];
+        Input { carry: about.carry, nature: about.nature, unit: about.unit, purpose: about.purpose }
     }
 
     pub fn turn(&mut self) {
@@ -257,11 +263,12 @@ impl<'a, 'b> Shadows<'a, 'b> {
                 self.credit(shop, *mark, *amount as i128);
             }
         } else {
-            plus(&mut self.with[step.to as usize], parts)?;
-            if !scope.inside(step.rank) { return Ok(()); }
-            for (mark, amount) in parts {
-                self.seen[step.to as usize].entry(*mark).or_insert_with(Refs::new).note(step.rank, *amount, scope.most);
-            }
+            let to = step.to as usize;
+            plus(&mut self.with[to], parts)?;
+            let inside = scope.inside(step.rank);
+            if !inside && (self.past.is_empty() || self.tanks.holds(to)) { return Ok(()); }
+            let seen = if inside { &mut self.seen[to] } else { &mut self.past[to] };
+            for (mark, amount) in parts { seen.entry(*mark).or_insert_with(Refs::new).note(step.rank, *amount, scope.most); }
         }
         Ok(())
     }

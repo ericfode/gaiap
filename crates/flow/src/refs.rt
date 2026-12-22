@@ -22,6 +22,8 @@ impl Refs {
 
     pub fn none(&self) -> bool { self.all.is_empty() }
 
+    pub fn every(&self) -> impl Iterator<Item = usize> + '_ { self.all.iter().map(|rank| *rank as usize) }
+
     pub fn count(&self) -> usize {
         if (1..self.all.len()).all(|at| self.all[at - 1] < self.all[at]) { return self.all.len(); }
         let mut seen = vec![0u64; self.all.iter().max().map(|rank| *rank as usize / 64 + 1).unwrap_or(0)];
