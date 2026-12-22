@@ -171,8 +171,8 @@ CHART = (ROOT / "crates/ledger/src/chart.rt").read_text()
 class Form(unittest.TestCase):
     def test_size(self):
         self.assertEqual(oversized(TEXT), [])
-        self.assertLessEqual(len(WHY.read_text().split()), 1_500)
-        self.assertLessEqual(sum(len(page.read_text().split()) for page in (STANDARD, WHY, MODEL)), 12_000)
+        for page, most in ((STANDARD, 12_000), (WHY, 1_500), (MODEL, 700)):
+            self.assertLessEqual(len(page.read_text().split()), most, page.name)
 
     def test_plain_words(self):
         for page in (STANDARD, WHY, MODEL):

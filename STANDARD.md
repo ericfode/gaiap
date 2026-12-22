@@ -71,7 +71,7 @@ A trip takes 4 hours and 4 fuel. A hauler costs 700 and makes 10 trips a week. L
 
 ### Can I rely on it? · `trust`
 
-**805 · Add up everything that nobody can explain, credits and goods, found and missing, and never set one against the other.** Goods count at the cost of their shelf. The share is these gaps ÷ (credits received + credits paid). Up to 1% the books are `sound`. Above it they are `unsure`: the period closes all the same, and every result carries the mark.
+**805 · Add up everything that nobody can explain, credits and goods, found and missing, and never set one against the other.** Goods count at the cost of their shelf. The share is these gaps ÷ (credits received + credits paid). Up to 1% the books are `sound`. Above it they are `unsure`: the period closes all the same, and every result carries the mark. Gaps show only where somebody counts, so the page also says what was counted, and when.
 
 Lantern has no gaps. But if some of its 1,200 received + 1,200 paid = 2,400 could not be explained:
 
@@ -128,7 +128,14 @@ In the books only the last job earns, because only it meets a buyer. With ore at
 
 **Usual** is what a kind of ship made per hour at work in the period, all jobs together: (200 + 400) ÷ 80 = 7.50. Above usual is the result less usual × hours.
 
-**Do:** Bringing ore makes 200 and still costs you 100, because 40 usual hours make 300. Send ships from the job furthest below usual to one above it, as long as somebody buys there. The page also lists the trips of each job, so you see which one fell behind. A job that is not there to earn, such as a guard, is measured by its goal (1006).
+Bringing ore makes 200 and still costs you 100, because 40 usual hours make 300.
+
+| The page says | When | Do |
+|---|---|---|
+| `earns` | More came of it than went into it | Above usual: more of it, as long as somebody buys. Below usual: send its ships elsewhere |
+| `serves` | It is there for a goal, such as a guard | Look at the goal, and at what each unit of it cost (1006) |
+| `costs` | More went into it than came of it | Look at its trips, one by one. Change it or stop it |
+| `unfinished` | It runs, and nothing has come of it yet | Wait until its date |
 
 ### Do we craft at a loss? · `crafts`
 
@@ -164,7 +171,7 @@ In the books only the last job earns, because only it meets a buyer. With ore at
 
 Mined ore takes 1.00 in fuel, and with its ship hours 2.50. So buy it at 2.00 while your ships have better work. A price that nobody knows stays empty, and what depends on it is `unknown`.
 
-**Do:** Order what runs out before the next trip lands. Sell what nobody uses and somebody buys.
+**Do:** The page says for how many days each shelf lasts, and since when nothing moved. Order what runs out before the next trip lands. Sell what nobody uses and somebody buys.
 
 ### What is idle? · `stuck`
 
@@ -213,9 +220,9 @@ A faction grows when what one turn leaves over buys what makes the next turn lar
 ```mermaid
 flowchart LR
   A["Ships, stations, stock"] -- work --> B["Received<br/>from outsiders"]
-  B -- "pay the running costs, be ready<br/>to do the same again" --> S["<b>Left over</b>"]
-  S -- "put in" --> C["More ships,<br/>stations, stock"] --> A
-  S -- kept --> K["Credits"]
+  B -- "pay the running costs,<br/>be ready to do<br/>the same again" --> S["<b>Left over</b>"]
+  S --> C["<b>Put in</b><br/>more ships,<br/>stations, stock"] --> A
+  S --> K["<b>Kept</b><br/>more credits"]
   O["Outside money"] -.-> C
   X["Savings"] -.-> C
 ```
@@ -285,8 +292,8 @@ One list holds every open question, the most expensive first (203): what is miss
 
 | Question | Worth | Where, since | Ask |
 |---|---:|---|---|
-| Who took 10 cr? | 10.00 | Treasury, day 3 | Everybody who paid from it since the last count |
 | Did the order for ore arrive? No answer came | 40.00 | Foundry, day 5 | The game's own log |
+| Who took 10 cr? | 10.00 | Treasury, day 3 | Everybody who paid from it since the last count |
 | Where are 2 plates? | 6.00 | Smelter shelf, day 6 | `pilot-5`, who made them |
 
 **Do:** Answer the first one.
@@ -308,7 +315,7 @@ Vega takes 100 plates. The books say so in one entry with three moves:
 | | Rule | At Lantern |
 |---|---|---|
 | **101** | **One set of books covers all that works for the faction with its credits or its ships.** Allies, customers and the private purse of a member are outside | `pilot-1` flies for Lantern: inside. Vega: outside |
-| **102** | **Say of each thing who owns it, who holds it and who owes what to whom.** A chain of duties gets one line for each link | Kestrel carries a crate of Vega, and `pilot-1` flies it. Vega owns it, Kestrel owes it to Vega, `pilot-1` owes it to Kestrel |
+| **102** | **Say of each thing who owns it, who holds it and who owes what to whom,** one line for each link. Cargo that a mission lends you is never your stock | A mission lends a crate of Vega, and `pilot-1` flies it. Vega owns it, Lantern owes it to Vega, `pilot-1` owes it to Lantern |
 | **103** | **Every amount moves from one account to another.** Credits, goods, hours and tokens each balance alone and are never added up | The three moves above |
 | **103.2** | **To share an amount, round the running total to the nearest hundredth, halves up, in the order of the entry.** The parts always add up | 10.00 for three trips: 3.33, 3.34, 3.33 |
 | **104** | **Show what you own, owe, earned and spent in full, never one less the other.** Nothing is booked for what may happen one day | 700 borrowed and 700 in the purse are two lines |
@@ -388,15 +395,13 @@ flowchart LR
 | **308** | **Goods on the way are yours until the deal says otherwise,** and the trip joins their cost. Lost on the way: the owner books the loss, the carrier a debt for what was agreed | 100 plates of 300 cr and 200 of fuel: 5.00 each at Aurora |
 | **309** | **A loss counts in full on the day, with its cause. Help gets its own line** when it is paid. Lost goods that come back cost the trip that brings them | A hauler of 700 with 10 plates is shot down: a loss of 730. Insurance pays 500: recoveries 500 |
 | **310** | **What must go back is not earned, what you lent is not spent,** until it is clear that it will not return. Only interest is income or cost. Deposits are debts | You borrow 700 and pay back 735: a cost of 35 |
-| **311** | **Tax belongs to the period that caused it,** on a line of its own | |
-| **312** | **What owners and members put in is paid in, never earned. What others give is support, once.** What you give to others leaves at its cost | |
+| **311** | **Tax belongs to the period that caused it,** on a line of its own. Tax on what you buy is part of its price | 12 for week 1, paid in week 2, is a cost of week 1 |
+| **312** | **What owners and members put in is paid in, never earned. What others give is support, and does not repeat.** What you give away leaves at its cost | 100 from `pilot-1`: paid in. 100 from Kestrel: support |
 | **313** | **A right is yours only while nobody can take it away.** Its price moves to cost day by day until its end. A treaty or a permission that others can end is a cost at once | A berth for 30 days at 60 cr costs 2 a day |
-| **314** | **Rent, upkeep and pay count when their cycle ends,** paid or not | |
-| **315** | **A fine counts as far as it is really taken.** Seized goods are lost | |
-| **316** | **A promise is no debt until the other side has done its part, and it is never hidden.** List it with the worst it can cost | A package on board: what you owe if you lose it |
+| **314** | **Rent, upkeep and pay count when their cycle ends,** paid or not | A rent of 70 for a week, paid on day 9: a cost of day 7 |
+| **315** | **A fine counts as far as it is really taken.** Seized goods are lost | The police want 50 and take 20: a cost of 20 |
+| **316** | **A promise is no debt until the other side has done its part, and it is never hidden.** List it with the worst it can cost | A package of Kestrel is on board, and losing it costs 300: no debt, and 300 on the list |
 | **317** | **What moves between your own purses, shelves and ships earns nothing.** Sales to allies are real sales, and a line says how much of it they are | `pilot-2` hands 10 plates to `pilot-1`: no sale |
-
-A mission may lend you cargo. It belongs to the giver until you hand it in: goods held for others, no stock and no gain on the day it arrives. The reward is a service, earned when the mission is done.
 
 ### 700 · Special activities
 
@@ -530,7 +535,7 @@ flowchart TD
 | **1008** | **A cost counts once, however many levels show it.** What several jobs share stays on one line, `shared`, unless a bill says who used how much | The 400 of fuel under Plates are the 400 of its jobs |
 | **1009** | **Every member can see what they paid in, took out, were paid, are owed, hold and flew** | |
 
-**402 · A difference splits into quantity first, then place, then price.** The plan for week 2 was 200 plates at 12.00. Say it had been 180 at 11.50:
+**402 · A difference splits into quantity first, then place, then price.** The plan for week 2 was 200 plates at 12.00. If only 180 had been sold, at 11.50:
 
 | Sell plates | Plan | Actual | Difference | From quantity | From price |
 |---|---:|---:|---:|---:|---:|
@@ -562,6 +567,8 @@ flowchart TD
 | Each day | Count the purses, save the logs of the game | `trust`, `stuck`, `ask` |
 | Each week | Close. Read the page from the top. Pull one or two levers, not ten | `jobs`, `levers`, `wheel` |
 | Before you buy a ship | Look at what holds you back. If it is not ships, buy none | 506 |
+| Before you build a machine | Look at what crafting adds, at who buys the product, and at the payback of the last addition | 406, 505 |
+| Before a fight | Write down what you win, what you may lose and what that takes to replace | 309, 707 |
 | Something is lost | Book it the same day, with its cause | 309, 507 |
 | Somebody leaves | Count what they hold, and give their jobs a new officer | 1007, 1009 |
 
@@ -572,8 +579,8 @@ With 300 ships, read jobs and not ships. The page lists at most 25 rows and puts
 For a pilot who has to decide now:
 
 1. List what you could carry, mine or serve from here.
-2. For each: what the load is worth there − what it would cost you here − fuel, tolls and fees. Divide by the hours of the round, with the way back. For your own jobs a load is worth what they would pay outside (405).
-3. Take the best. Below usual, take it only if your order says so.
+2. For each: what the load is worth there − what it would cost you here − fuel, tolls and fees. Where ships are lost, take off the chance of it × ship and load. Divide by the hours, with the way back. A load for your own jobs is worth what they would pay outside (405).
+3. Take the best. Any gain beats waiting (404). If the best is below usual, tell the officer of your job.
 4. Check that the bid is still open, reaches for your load, and that nobody else flies for it.
 5. Name the job. Keep the receipts for fuel, goods and the sale, and your hours.
 
@@ -586,6 +593,12 @@ For a pilot who has to decide now:
 | Per hour | 10.00 | 5.00 |
 
 Usual is 7.50. So carry plates while Vega buys, then mine.
+
+Without a program one line for each trip is enough to answer most of the ten questions:
+
+| Job | Ship | From, to | Hours | Load | Received | Paid | Receipt |
+|---|---|---|---:|---|---:|---:|---|
+| Sell plates | `hauler-2` | Foundry, Aurora | 4 | 10 plates | 120 | 20 for fuel | The game's log |
 
 ## Annex A · Finder
 
@@ -637,12 +650,12 @@ Find what happened. The word in the middle is the kind of event for `gaiap book`
 | A ship is lost with its cargo. Goods are stolen, spoiled or thrown out | `lose` | All of the cost, with the cause | 309 |
 | You insure something | `begin` `prepaid` | The price moves to cost day by day | 313 |
 | Insurance pays | `collect` | Recoveries, on their own line | 309 |
-| Lost goods are back | `gain` | The same. The loss stays | 309 |
+| Lost goods are back | `gain` | They cost nothing, or the trip. The loss stays | 309 |
 | Something is worth less for good | `impair` | Written down, dated, once | 306 |
 
 | Missions | Event | In the books | Rule |
 |---|---|---|---|
-| A mission lends you cargo | `begin` `custody` | The giver's. No gain | 304 |
+| A mission lends you cargo | `begin` `custody` | The giver's until you hand it in. No gain | 102 |
 | You finish it | `earn`, `gain` for goods | Services. The goods share the cost of the trip | 301 |
 | You post one | `begin` `contract` | The reward is set aside | 302 |
 | Somebody finishes yours | `spend` | Pay | 314 |

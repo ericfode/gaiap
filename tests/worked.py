@@ -19,7 +19,7 @@ NUMBER = r"[+−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 OUTSIDE = {"vega": "independent", "kestrel": "independent", "yard": "autonomous", "insurer": "autonomous"}
 PEOPLE = {"pilot-1": "member", "pilot-2": "member", "pilot-5": "member", **OUTSIDE}
 EXAMPLES, CASES, TABLES, COLUMNS = {}, {}, {}, {}
-FREE = {"202": [9], "203": [5, 62, 6], "306": [Fraction(12, 5)], "317": [10]}
+FREE = {"202": [9], "203": [5, 62, 6], "306": [Fraction(12, 5)], "311": [12, 2], "312": [100], "314": [70, 9], "315": [50], "317": [10]}
 
 
 def example(rule):
@@ -325,6 +325,42 @@ def paid_back(borrowed, back, cost):
     story.tell("repaid", 6, "pay", at={"party": "vega"}, to=[owed("borrowed", "loan-1", borrowed), owed("interest", "loan-1", back - borrowed)], **{"from": [cash(back)]})
     journal = story.journal()
     same([journal.moved("expense"), journal.moved("liability"), journal.moved("asset:cash")], [cr(cost), 0, cr(10_000 - cost)])
+
+
+def owed_and_paid(word, cost, amount, day, paid):
+    story = Faction(days=14).tell("owed", day, "spend", at={"party": "yard"}, by=[owed(word, "bill-1", amount)], into=[{"as": cost}])
+    return story.tell("paid", paid, "pay", at={"party": "yard"}, to=[owed(word, "bill-1", amount)], **{"from": [cash()]}).journal()
+
+
+@example("311")
+def taxed(tax, week, paid, belongs):
+    journal = owed_and_paid("tax", "tax", tax, 7 * week, 7 * paid)
+    same([journal.moved("expense:tax"), int(journal.entry("owed")["effectiveMs"])], [cr(tax), 7 * belongs * DAY])
+
+
+@example("312")
+def given(member, ally):
+    story = Faction().tell("dues", 1, "collect", at={"party": "pilot-1"}, to=[cash(member)], **{"from": [{"as": "contributed"}]})
+    journal = story.tell("gift", 2, "collect", at={"party": "kestrel"}, to=[cash(ally)], **{"from": [{"as": "support"}]}).journal()
+    same([-journal.moved("equity:contributed"), -journal.moved("revenue")], [cr(member), cr(ally)])
+
+
+@example("314")
+def rent(amount, paid, day):
+    journal = owed_and_paid("payable", "upkeep", amount, 7, paid)
+    same([entry["id"] for entry in journal.entries if int(entry["effectiveMs"]) == day * DAY], ["owed"])
+
+
+@example("315")
+def fined(_, taken, cost):
+    same(Faction().tell("fine", 1, "spend", by=[cash(taken)], into=[{"as": "penalty"}]).journal().moved("expense:penalty"), cr(cost))
+
+
+@example("316")
+def package(worst, listed):
+    story = Faction().tell("package", 1, "begin", at={"lot": "package-1", "place": "foundry", "party": "kestrel"}, goods=[good("crate", 1)], exposed=str(cr(worst)), **{"as": "custody"})
+    journal = story.journal()
+    same([journal.moved("liability"), journal.moved("memo:exposed")], [0, cr(listed)])
 
 
 @example("317")
