@@ -41,7 +41,7 @@ svg text { user-select: none }
 
 .fig { container-type: inline-size }
 .fig-draw { width: 100% }
-.fig-draw svg { overflow: visible; max-width: 100% }
+.fig-draw svg { overflow: visible; max-width: 100%; overflow-anchor: none }
 .fig-draw [data-grab] { display: block; cursor: grab; touch-action: none }
 .fig-draw [data-grab]:active { cursor: grabbing }
 .fig-draw [data-grab][data-way="h"] { touch-action: pan-y }
@@ -129,6 +129,14 @@ h1:focus { outline: none }
 .grid tbody th { font-weight: 600 }
 
 .tip { position: fixed; z-index: 30; pointer-events: none; max-width: 280px; background: var(--sign); color: var(--sign-ink); padding: 9px 12px 7px; border-radius: 4px; font-size: 0.9375rem; line-height: 1.35; white-space: pre-line }
+
+.answer { position: fixed; z-index: 18; container-type: inline-size; max-height: 50vh; overflow-y: auto; background: var(--sign); color: var(--sign-ink); border-radius: 4px; box-shadow: 0 0 0 2px var(--ground), 0 12px 32px rgb(0 0 0 / 0.4); cursor: pointer; animation: rises 0.16s ease-out }
+.answer[hidden] { display: none }
+.answer .sign { background: none }
+.answer p { padding: 1px 18px 14px; font-size: 1rem; line-height: 1.4 }
+.answer p:first-child { padding-top: 15px }
+.answer > strong { display: block; padding: 14px 18px 8px; font-size: 1.125rem; font-weight: 800; line-height: 1.15 }
+@keyframes rises { from { opacity: 0; translate: 0 8px } }
 
 .fig-body { display: grid }
 @container (min-width: 40rem) {

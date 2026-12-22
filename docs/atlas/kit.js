@@ -116,15 +116,16 @@ globalThis.G ??= {}
     })
   }
 
-  const stops = node => [...node.querySelectorAll('[tabindex],button,input')]
+  const stops = node => [...node?.querySelectorAll('[tabindex],button,input') ?? []]
+  const stays = held => held.isConnected && held.tabIndex >= 0
   const returnTo = (node, held, was) => {
     const left = stops(node), key = keyOf(held), twins = list => list.filter(one => key && keyOf(one) === key)
-    return held.isConnected ? held : twins(left)[twins(was).indexOf(held)] ?? left[Math.min(was.indexOf(held), left.length - 1)]
+    return stays(held) ? held : twins(left)[twins(was).indexOf(held)] ?? left[Math.min(was.indexOf(held), left.length - 1)] ?? stops(node.closest('.fig'))[0]
   }
 
   G.paint = (node, markup) => {
     const held = document.activeElement, was = held !== node && node.contains(held) ? stops(node) : null
     children(node, parse(markup, node instanceof SVGElement))
-    if (was && document.activeElement !== held) returnTo(node, held, was)?.focus({ preventScroll: true })
+    if (was && !(document.activeElement === held && stays(held))) returnTo(node, held, was)?.focus({ preventScroll: true })
   }
 }

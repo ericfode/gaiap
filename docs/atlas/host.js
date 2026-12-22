@@ -18,6 +18,7 @@ globalThis.G ??= {}
   const shown = (c, now) => c.show ? c.show(now[c.key]) : now[c.key]
   const calm = () => still?.matches
   const zoom = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16
+  const least = 320
 
   const stages = (change, now) => {
     const list = Array.isArray(change) ? change : 'set' in change ? [change] : [{ set: change }]
@@ -81,7 +82,8 @@ globalThis.G ??= {}
     G.paint(el, shell(spec, id))
     const part = name => el.querySelector(`.${name}`)
     const svg = el.querySelector('svg')
-    const across = () => Math.floor((part('fig-draw')?.clientWidth ?? width * zoom()) / zoom())
+    const scale = () => Math.min(zoom(), Math.max(1, (part('fig-draw')?.clientWidth ?? 0) / least))
+    const across = () => Math.floor((part('fig-draw')?.clientWidth ?? width * scale()) / scale())
     let now = { ...structuredClone(spec.state), ...spec.rest, ...G.states[id] }
     let seen = now, told = now, stop = () => {}, width = across(), used = false, quiet, tall = 0, measured = 0
 
@@ -92,8 +94,8 @@ globalThis.G ??= {}
       if (!width) return
       const { h: high, body } = spec.draw(seen, view())
       const tall = Math.ceil(high)
-      svg.setAttribute('width', width * zoom())
-      svg.setAttribute('height', tall * zoom())
+      svg.setAttribute('width', width * scale())
+      svg.setAttribute('height', tall * scale())
       svg.setAttribute('viewBox', `0 0 ${width} ${tall}`)
       G.paint(svg, h`${body}`)
     }
@@ -125,7 +127,7 @@ globalThis.G ??= {}
     }
 
     const words = () => {
-      const v = view(), list = listed(v)
+      const v = view(), list = listed(v), top = part('fig-draw').getBoundingClientRect().top
       if (measured !== width && width) reserve(list, v)
       hear(...write(told, v))
       part('say').style.minHeight = tall ? `${tall - (stacked() ? part('fig-sign').offsetHeight : 0)}px` : ''
@@ -133,6 +135,9 @@ globalThis.G ??= {}
       for (const input of el.querySelectorAll('input[data-key]')) if (Number(input.value) !== told[input.dataset.key]) input.value = told[input.dataset.key]
       G.paint(part('tries'), h`${(spec.tries ?? []).map((t, i) => h`<button type="button" data-try="${i}" aria-pressed="${String(matches(t.set, told))}">${t.name}</button>`)}`)
       if (spec.table) G.paint(part('fig-table'), G.grid(spec.table(told, v)))
+      const moved = part('fig-draw').getBoundingClientRect().top - top
+      if (used && Math.abs(moved) >= 1) scrollBy(0, moved)
+      if (used) G.answer?.(el, spec.topic?.(told, v))
     }
 
     const travel = {
@@ -146,14 +151,17 @@ globalThis.G ??= {}
       },
     }
 
-    const go = change => {
-      if (!change) return
-      used = true
+    const show = change => {
       const path = stages(change, now)
       now = path.at(-1).state
       G.states[id] = now
       stop()
       stop = ride(path, seen, travel)
+    }
+    const go = change => {
+      if (!change) return
+      used = true
+      show(change)
     }
 
     const choose = (key, value) => go(spec.pick?.[key]?.(now, value, view()) ?? { [key]: value })
@@ -256,9 +264,20 @@ globalThis.G ??= {}
       watch.observe(part('fig-draw'))
     }
 
+    const redraw = rest => {
+      if (rest) {
+        stop()
+        now = seen = told = { ...now, ...rest }
+        if (G.states[id]) G.states[id] = now
+      }
+      measured = 0
+      draw()
+      words()
+    }
+
     draw()
     words()
-    return { go, redraw: () => { draw(); words() }, get now() { return now } }
+    return { go, show, redraw, get now() { return now } }
   }
 
   const bare = draw => {
