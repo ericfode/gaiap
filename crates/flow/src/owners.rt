@@ -144,7 +144,8 @@ impl<'a, 'b> Owners<'a, 'b> {
     fn give(&mut self, rank: usize, index: usize, parts: &[(u32, u64)]) {
         if parts.iter().all(|part| part.0 >= self.none || part.1 == 0) { return; }
         let shares = self.shares(parts);
-        self.out.gifts.entry(rank).or_default().push((index, shares));
+        let shared = self.out.gifts.entry(rank).or_default();
+        if !shared.iter().any(|row| row.0 == index) { shared.push((index, shares)); }
     }
 
     fn owed(&mut self, rank: usize, index: usize) -> Option<Vec<Debt>> {

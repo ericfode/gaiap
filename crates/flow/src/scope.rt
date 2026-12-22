@@ -272,8 +272,8 @@ impl<'a> Scope<'a> {
         Ok(scope)
     }
 
-    pub fn give(&mut self, gifts: &Gifts) {
-        if gifts.is_empty() { return; }
+    pub fn give(&mut self, gifts: &Gifts) -> R<()> {
+        if gifts.is_empty() { return Ok(()); }
         let old = self.cells.len();
         let mut known: BTreeMap<Cell, u32> = (0..old).map(|at| (self.cells[at], at as u32)).collect();
         for (rank, shared) in gifts {
@@ -284,6 +284,7 @@ impl<'a> Scope<'a> {
             }
             for (index, parts) in shared {
                 let m = entry.moves[*index];
+                if parts.iter().map(|part| part.1 as u128).sum::<u128>() != m.amount as u128 { return Err(format!("entry {}: the shares of move {index} do not sum to it", self.text(entry.id))); }
                 let group = self.groups.len();
                 self.groups.push(parts.iter().map(|part| part.0).collect());
                 for (turn, (purpose, amount)) in parts.iter().enumerate() {
@@ -299,6 +300,7 @@ impl<'a> Scope<'a> {
             self.order[*rank] = (first + self.dealt.len() - 1) as u32;
         }
         for cell in old..self.cells.len() { self.settle(cell as u32); }
+        Ok(())
     }
 
     fn share(&mut self, old: &mut Entry, now: &Entry, shared: &[(usize, Vec<(Sym, u64)>)], known: &mut BTreeMap<Cell, u32>) {

@@ -58,7 +58,7 @@ pub fn cli(args: &[String]) -> R<String> {
     scope::prepare(&mut journal, &policy);
     let mut scope = Scope::new(&journal, &policy, options.limits.refs)?;
     let owned = owners::find(&scope)?;
-    scope.give(&owned.gifts);
+    scope.give(&owned.gifts)?;
     let out = match &options.ask { Some(ask) => trace::document(&scope, &options.limits, ask)?, None => report::document(&scope, owned, &options.limits)? };
     Ok(out.render())
 }

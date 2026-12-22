@@ -2115,6 +2115,10 @@ class Astray:
         self.friends = any(move.source.account in ("in:bought", "in:given") and self.risky(entry.whose(move.source, move.target, "party")) for entry in twin.entries for move in entry.moves)
         self.taken, self.out, self.vague = defaultdict(int), defaultdict(lambda: [0, 0, set()]), defaultdict(int)
         self.crews = self.crewed()
+        twin.waiting()
+        self.settled = Counter()
+        for _, piece, _, _ in twin.paid:
+            self.settled[twin.entries[piece.first].id, piece.index] += piece.amount
         self.missing()
         self.elsewhere()
         for entry in self.looked:
@@ -2249,6 +2253,7 @@ class Astray:
         for at, move in enumerate(entry.moves):
             who = self.twin.doer(entry, move, entry.whose(move.source, move.target, "actor"))
             parts[who] = parts[who].plus(self.heap(entry, move, free))._replace(units=summed(parts[who].units, *(Counter({row[3].unit: row[4]}) for row in rows if row[1] == at)))
+            parts[who] = parts[who]._replace(maybe=parts[who].maybe + self.settled[entry.id, at] * any((parts[who].risky, parts[who].maybe)))
         parts = {who: part for who, part in parts.items() if any(map(bool, part))}
         whole = Heap()
         for part in parts.values():
@@ -2273,7 +2278,7 @@ class Astray:
             sales += sign * move.amount if cell and free(cell) else 0
             cell, sign = price(entry, move) or (None, 0)
             if cell and free(cell) and self.risky(entry.dim(cell, "party")):
-                risky, maybe = (0, sign * move.amount) if self.testable(entry, cell) else (sign * move.amount, 0)
+                risky, maybe = (0, max(0, sign) * move.amount) if self.testable(entry, cell) else (sign * move.amount, 0)
             risky += move.amount if regained(move) and free(move.source) and self.risky(entry.dim(move.source, "party")) else 0
         return Heap(result, sales, risky, maybe, Counter(), results)
 
@@ -2300,7 +2305,7 @@ class Astray:
     def weigh(self, entry, name, part):
         goals = {f"metric:{goal['metric']}" for goal in self.twin.known_as.get(name, {}).get("goals", []) if int(goal["amount"])}
         cost, high = self.cost(name, part.units), max(0, part.result)
-        least, low = (None if cost is None else min(0, min(part.result, part.result - risky) - cost) for risky in (part.risky + part.maybe, part.risky))
+        least, low = (None, None) if cost is None else sorted(min(0, min(part.result, part.result - risky) - cost) for risky in (part.risky + part.maybe, part.risky))
         if part.maybe and low != least:
             self.vague[name] += WEEK * WEEK if part.units else low - least
         if low == 0 and not high and not part.sales and not any(amount and what in goals for what, amount in part.results.items()):

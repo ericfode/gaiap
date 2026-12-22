@@ -2057,6 +2057,18 @@ class Owners(Case):
         traced = self.trace(books, policy(ORDERS), "--trace", "off")["forward"]["ends"]
         self.assertEqual([(row["purpose"], row["line"], row["amount"]) for row in traced], [("order-1", "impairment", "25"), ("order-2", "impairment", "15")])
 
+    def test_a_recovery_booked_against_a_loss_is_shared_once(self):
+        books = Store()
+        books.buy("one", 24, "crate", 10, 100, "purpose=order-1")
+        books.buy("two", 25, "crate", 10, 60, "purpose=order-2")
+        books.lose("raid", 48, "crate", 5, 40)
+        books.add("cover", 72, "recover", "place=aurora party=insurer", "cr 32 revenue:recovery item=crate > expense:loss:raid item=crate")
+        page = self.flows(books, policy(ORDERS))
+        lost = [line["amount"] for name in ("order-1", "order-2", "unassigned") for line in self.purpose(page, name)["lost"] if line["unit"] == "cr"]
+        first, second = round(32 * 25 / (40 + 32)), round(32 * 40 / (40 + 32))
+        self.assertEqual((self.ends(page, "order-1", "order-2"), lost), ([("unfinished", -25, -25), ("unfinished", -15, -15)], [str(25 + first), str(15 + second - first), str(32 - second)]))
+        self.assertEqual([row["amount"] for row in page["ends"] if (row["unit"], row["end"]) == ("cr", "lost")], [str(40 + 32)])
+
     def test_what_is_lost_in_a_job_or_with_a_ship_belongs_to_who_began_or_bought_it(self):
         for at in ("place=aurora lot=job-1", "lot=job-1"):
             books = Store()
