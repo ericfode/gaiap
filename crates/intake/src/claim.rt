@@ -239,9 +239,14 @@ impl<'a> Teller<'a> {
         if told.lost { self.asked.insert(told.request.clone(), at); }
         let first = self.asked.get(&told.request).copied().filter(|_| told.late);
         if let Some(first) = first { tale.lost[first] = false; }
-        let named = told.other(&["target", "senderId", "sender"], &who.pilot);
-        tale.named.push(self.known(&named));
-        self.refueled(tale, at, told);
+        let named = self.known(&told.other(&["target", "senderId", "sender"], &who.pilot));
+        let deal = tale.deal(named, NONE, "");
+        tale.named.push(named);
+        let (fuel, between, gives) = (self.names.intern("item:fuel"), self.spot(Kind::Between, String::new()), told.ok("spacemolt/refuel") && filled(&told.args, "target").is_some());
+        for flow in tale.flows[at].iter_mut() {
+            if gives && flow.unit == fuel && flow.word == MISSING { *flow = Flow { to: between, word: "", ..*flow }; }
+            if flow.from.kind == Kind::Between || flow.to.kind == Kind::Between { flow.deal = deal; }
+        }
         let (said, shared): (Vec<Fill>, Vec<Fill>) = told.fills().into_iter().partition(|fill| fill.said && fill.own);
         let shown = std::mem::take(&mut tale.flows[at]);
         tale.flows[at] = self.shares(tale, at, &who, &shared, shown);
@@ -288,12 +293,6 @@ impl<'a> Teller<'a> {
         flows
     }
 
-    fn refueled(&mut self, tale: &mut Tale, at: usize, told: &Told) {
-        if !told.ok("spacemolt/refuel") || !self.ours(&text(&field(&told.args, "target"))) { return; }
-        let (fuel, between) = (self.names.intern("item:fuel"), self.spot(Kind::Between, String::new()));
-        for flow in tale.flows[at].iter_mut() { if flow.unit == fuel && flow.word == MISSING { *flow = Flow { to: between, word: "", ..*flow }; } }
-    }
-
     fn filled(&mut self, tale: &mut Tale, at: usize, fills: &[Fill], who: &Person) -> Vec<Flow> {
         let (cr, purse, bids) = (self.names.intern("cr"), self.spot(Kind::Cash, format!("wallet:{}", who.pilot)), self.spot(Kind::Bid, format!("bids:{}", who.pilot)));
         let mut flows = Vec::new();
@@ -338,7 +337,7 @@ impl<'a> Teller<'a> {
         for (fill, tax) in side.iter().zip(taxes) {
             let (party, unit) = (self.known(&fill.party), self.names.intern(&fill.unit));
             let deal = tale.deal(party, unit, word);
-            for flow in carve(&mut mine, fill.bonus, |flow| flow.unit == cr) { flows.push(Flow { deal, word: SUPPORT, ..flow }); }
+            for flow in carve(&mut mine, fill.bonus, |flow| flow.unit == cr) { flows.push(Flow { word: SUPPORT, ..flow }); }
             for flow in carve(&mut mine, fill.worth + tax as i128, |flow| flow.unit == cr) { flows.push(Flow { deal, ..flow }); }
             for flow in carve(&mut mine, fill.units, |flow| flow.unit == unit) { flows.push(Flow { deal, ..flow }); }
         }
