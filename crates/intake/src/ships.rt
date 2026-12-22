@@ -131,12 +131,18 @@ impl Story<'_> {
 
     pub fn unknown(&mut self, id: &str, item: &str) -> Sym {
         if let Some(lot) = self.ships.known.get(id) { return *lot; }
-        let lot = self.names.intern(&format!("ship:{id}"));
+        let lot = self.parked(item).unwrap_or(self.names.intern(&format!("ship:{id}")));
         self.ships.known.insert(id.to_string(), lot);
         if self.lots.contains_key(&lot) { return lot; }
         let line = self.priceless(lot, item);
         self.put(&format!("ship/{id}"), "open", NONE, NONE, vec![("plant", J::Arr(vec![line]))]);
         lot
+    }
+
+    fn parked(&self, item: &str) -> Option<Sym> {
+        let named: BTreeSet<Sym> = self.ships.known.values().copied().chain([self.ships.of(self.now.actor)]).collect();
+        let mut all = self.ships.flown.get(&self.now.actor)?.iter().rev().map(|one| one.1);
+        all.find(|lot| !named.contains(lot) && self.lots.contains_key(lot) && ["ship".to_string(), item.to_string()].contains(&self.ships.kind(*lot)))
     }
 
     fn bought(&mut self, id: &str, item: &str) -> Sym {
@@ -193,7 +199,7 @@ impl Story<'_> {
             for (unit, amount) in cargo {
                 let unit = self.names.intern(&unit);
                 let shown = sum(&self.flows, |flow| flow.unit == unit && flow.comes());
-                if amount > shown { self.early(locker, unit, amount - shown); self.flows.push(Flow::came(unit, amount - shown, locker, "gain:salvaged")); }
+                if amount > shown { self.flows.push(Flow { early: [false, true], ..Flow::came(unit, amount - shown, locker, "gain:salvaged") }); }
             }
             self.passes();
             self.uncover(lot);

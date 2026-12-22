@@ -77,12 +77,17 @@ impl Story<'_> {
         }
         let back = pick(&mut self.flows, |flow| flow.word == "handed" || flow.word == "lose:forfeit");
         if back.is_empty() { return; }
-        let mut lines = Vec::new();
-        for flow in back {
-            let left = self.returned(&flow, named, &mut lines);
-            if left > 0 { self.flows.push(Flow { amount: left, word: if flow.word == "handed" { "use:goods" } else { flow.word }, ..flow }); }
+        let (mut gone, place) = ([Vec::new(), Vec::new()], self.now.place);
+        for flow in &back {
+            let lost = flow.word != "handed";
+            let left = self.returned(flow, named, &mut gone[lost as usize]);
+            if left > 0 { self.flows.push(Flow { amount: left, word: if lost { flow.word } else { "use:goods" }, ..*flow }); }
         }
-        if !lines.is_empty() { self.put("handed", "move", NONE, NONE, vec![("goods", J::Arr(lines))]); }
+        let [handed, lost] = gone;
+        self.now.place = place.or(back[0].from.name);
+        if !handed.is_empty() { self.put("handed", "move", NONE, NONE, vec![("goods", J::Arr(handed))]); }
+        self.now.place = place;
+        if !lost.is_empty() { self.put("forfeit", "lose", NONE, NONE, vec![("cause", s("forfeit")), ("goods", J::Arr(lost))]); }
     }
 
     pub fn lend(&mut self, lot: Sym, party: Sym, lent: &[Flow], more: Data) {
@@ -228,6 +233,7 @@ impl Story<'_> {
             data.extend(self.takes(flows));
             return self.put(word, "lose", NONE, party, data);
         }
+        if word.starts_with("earn:") { self.served_others(); }
         let trip = if into { NONE } else { self.bears(word, total) };
         let lines = self.lines(flows, into);
         let lines = J::Arr(if cash { lines.1 } else { lines.0 });

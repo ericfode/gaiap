@@ -422,14 +422,13 @@ impl<'a> Teller<'a> {
         let paid = sum(&mine, |flow| flow.unit == cr);
         let (worth, bonus): (i128, i128) = (fills.iter().map(|fill| fill.worth).sum(), fills.iter().map(|fill| fill.bonus).sum());
         let tax = if word == BUY && worth > 0 { paid - worth } else { 0 };
-        let one = fills.iter().all(|fill| fill.party == fills[0].party);
-        let mut whole = tax >= 0 && (paid == worth + bonus + tax || one && bonus == 0) || paid == 0 && one;
+        let mut exact = tax >= 0 && paid == worth + bonus + tax;
         for fill in &fills {
             let unit = names.find(&fill.unit).unwrap_or(NONE);
-            let wanted: i128 = fills.iter().filter(|other| other.unit == fill.unit).map(|other| other.units).sum();
-            whole &= one || sum(&mine, |flow| flow.unit == unit) == wanted;
+            exact &= sum(&mine, |flow| flow.unit == unit) == fills.iter().filter(|other| other.unit == fill.unit).map(|other| other.units).sum::<i128>();
         }
-        if !whole || mine.is_empty() || paid == 0 && !one {
+        let one = fills.iter().all(|fill| fill.party == fills[0].party) && (paid == 0 || tax >= 0 && bonus == 0);
+        if mine.is_empty() || !exact && !one {
             if mine.len() > 0 && paid > 0 { tale.doubt(MIXED, at, mine[0].own(), cr, paid); }
             flows.append(&mut mine);
             return;
@@ -440,10 +439,11 @@ impl<'a> Teller<'a> {
             let (party, unit) = (self.known(&fill.party), self.names.intern(&fill.unit));
             let deal = tale.deal(party);
             for flow in carve(&mut mine, fill.bonus, |flow| flow.unit == cr) { flows.push(Flow { deal, word: SUPPORT, ..flow }); }
-            let share = if one { i128::MAX } else { fill.worth + taxes[number] as i128 };
+            let [share, units] = if exact { [fill.worth + taxes[number] as i128, fill.units] } else { [i128::MAX; 2] };
             for flow in carve(&mut mine, share, |flow| flow.unit == cr) { flows.push(Flow { deal, ..flow }); }
-            for flow in carve(&mut mine, if one { i128::MAX } else { fill.units }, |flow| flow.unit == unit || one && flow.unit != cr) { flows.push(Flow { deal, ..flow }); }
+            for flow in carve(&mut mine, units, |flow| flow.unit == unit || !exact && flow.unit != cr) { flows.push(Flow { deal, ..flow }); }
         }
+        flows.append(&mut mine);
     }
 
     fn offered(&mut self, tale: &mut Tale, at: usize, told: &Told, who: &Person) {
