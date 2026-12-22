@@ -744,4 +744,4 @@ flowchart LR
 | `seal::agrees(seal, statement)` | Checks both and gives the number of the seal and of the one before |
 | `seal::unpack(bytes)`, `seal::sha256(bytes)` | The same as the commands above |
 
-Unpacking uses the proven inflate from the examples of Rattle, Copyright 2026 Anthropic PBC, Apache License 2.0. Its [notice](../crates/seal/NOTICE) goes with the program.
+Unpacking uses the proven inflate from the examples of Rattle, Copyright 2026 Anthropic PBC, Apache License 2.0. Its [notice](../crates/attest/NOTICE) goes with the program.

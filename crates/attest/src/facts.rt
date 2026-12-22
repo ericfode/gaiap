@@ -57,6 +57,8 @@ pub struct Fact {
     pub entry: Sym,
 }
 
+pub fn kept(counter: usize, told: &[Fact]) -> bool { counter < TIME || told.iter().any(|fact| fact.counter == counter) }
+
 pub fn facts(j: &Journal, known: u64) -> Vec<Fact> {
     let heard = |e: &Entry| e.admitted.is_none_or(|at| at <= known);
     let mut later: BTreeMap<Sym, Vec<&Entry>> = BTreeMap::new();

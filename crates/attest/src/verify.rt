@@ -1,0 +1,181 @@
+use std::collections::{BTreeMap, BTreeSet};
+use judge::{Claim, Files, Look, Looks, Outcome, Period, Range, Trust};
+use ledger::model::{Journal, Sym};
+use ledger::policy::{Policy, WHOLE};
+use wire::R;
+use crate::facts::{COUNTERS, Fact, LEFT_OUT, TIME, Why, facts, kept};
+use crate::files::{Build, spelled};
+
+const SHOWN: usize = 3;
+
+pub struct Table {
+    pub pilots: usize,
+    pub apart: Vec<(String, &'static str)>,
+    pub strangers: Vec<String>,
+    pub rows: Vec<Row>,
+}
+
+pub struct Row {
+    pub counter: usize,
+    pub ours: i128,
+    pub theirs: Option<i128>,
+    pub share: Option<i128>,
+    pub verdict: &'static str,
+    pub reason: Option<&'static str>,
+    pub look: Vec<Place>,
+}
+
+pub struct Place {
+    pub pilot: Option<String>,
+    pub ours: i128,
+    pub theirs: i128,
+    pub entries: Vec<String>,
+}
+
+impl Row {
+    pub fn gap(&self) -> Option<i128> { self.theirs.map(|theirs| self.ours - theirs) }
+}
+
+impl Place {
+    fn gap(&self) -> i128 { (self.ours - self.theirs).abs() }
+}
+
+struct Pair {
+    name: String,
+    before: Vec<Option<u64>>,
+    after: Vec<Option<u64>>,
+}
+
+struct Case<'a> {
+    j: &'a Journal,
+    limit: i128,
+    before: &'a Build,
+    after: &'a Build,
+    pairs: Vec<Pair>,
+    told: Vec<Fact>,
+    covered: bool,
+}
+
+pub fn compare(j: &Journal, p: &Policy, before: &Build, after: &Build) -> R<Table> {
+    if before.at >= after.at { return Err(format!("The second folder is not later than the first: {} and {}", before.built, after.built)); }
+    let mut told = facts(j, u64::MAX);
+    let mut names: BTreeSet<String> = p.parties.iter().filter(|party| p.inside(&party.id)).map(|party| party.id.clone()).collect();
+    names.extend(told.iter().filter(|fact| !fact.pilot.is_none()).map(|fact| j.text(fact.pilot).to_string()));
+    let home = home(&names, after);
+    let (mut pairs, mut apart) = (Vec::new(), Vec::new());
+    for name in &names { match pair(name, before, after, &home) { Ok(pair) => pairs.push(pair), Err(why) => apart.push((name.clone(), why)) } }
+    if pairs.is_empty() { return Err(format!("None of our {} pilots stands in both public files under the name that the books use", names.len())); }
+    let strange = |row: &(&String, &crate::files::Pilot)| row.1.faction.is_some() && row.1.faction == home && !names.iter().any(|name| shown(name, after).is_some_and(|key| key == *row.0));
+    let strangers = after.pilots.iter().filter(strange).map(|row| row.0.clone()).collect();
+    told.retain(|fact| fact.pilot.is_none() || !apart.iter().any(|row| row.0 == j.text(fact.pilot)));
+    let times = || j.entries.iter().filter_map(|e| e.effective);
+    let covered = times().min().unwrap_or(p.period.from).min(p.period.from) <= before.at && times().max().unwrap_or(p.period.to).max(p.period.to) >= after.at;
+    let case = Case { j, limit: p.limits.unexplained as i128, before, after, pairs, told, covered };
+    let mut rows = (0..COUNTERS.len()).filter(|counter| kept(*counter, &case.told)).map(|counter| case.row(counter)).collect::<R<Vec<Row>>>()?;
+    if let [all, exchange, ..] = rows.as_mut_slice() {
+        if all.verdict == "differs" && exchange.verdict == "differs" && all.gap() == exchange.gap() { (all.reason, all.look) = (Some("in-the-exchange"), Vec::new()); }
+    }
+    Ok(Table { pilots: case.pairs.len(), apart, strangers, rows })
+}
+
+fn shown(name: &str, build: &Build) -> Option<String> { [name.to_string(), spelled(name)].into_iter().find(|key| build.pilots.contains_key(key)) }
+
+fn home(names: &BTreeSet<String>, build: &Build) -> Option<String> {
+    let mut found: BTreeMap<&String, usize> = BTreeMap::new();
+    for name in names {
+        if let Some(tag) = shown(name, build).and_then(|key| build.pilots[&key].faction.as_ref()) { *found.entry(tag).or_insert(0) += 1; }
+    }
+    found.into_iter().max_by_key(|row| (row.1, std::cmp::Reverse(row.0))).map(|row| row.0.clone())
+}
+
+fn pair(name: &str, before: &Build, after: &Build, home: &Option<String>) -> Result<Pair, &'static str> {
+    let Some(new) = shown(name, after).map(|key| &after.pilots[&key]) else { return Err("not-in-the-files") };
+    let Some(old) = shown(name, before).map(|key| &before.pilots[&key]) else {
+        if new.created < before.surely_in() { return Err("new-name"); }
+        return Ok(Pair { name: name.to_string(), before: vec![Some(0); COUNTERS.len()], after: new.stats.clone() });
+    };
+    if old.created != new.created { return Err("another-pilot"); }
+    if old.faction != new.faction && new.faction == *home { return Err("joined"); }
+    if old.faction != new.faction && old.faction == *home { return Err("left"); }
+    Ok(Pair { name: name.to_string(), before: old.stats.clone(), after: new.stats.clone() })
+}
+
+impl<'a> Case<'a> {
+    fn row(&self, counter: usize) -> R<Row> {
+        let ours = self.ours(counter, self.before.at, self.after.at);
+        let looks: Option<Vec<(u64, u64)>> = self.pairs.iter().map(|pair| Some((pair.before[counter]?, pair.after[counter]?))).collect();
+        let no_word = |reason: &'static str| Row { counter, ours, theirs: None, share: None, verdict: "cannot say", reason: Some(reason), look: Vec::new() };
+        let Some(looks) = looks else { return Ok(no_word("not-in-the-files")) };
+        if looks.iter().any(|(old, new)| new < old) { return Ok(no_word("counter-fell")); }
+        let theirs = looks.iter().map(|(old, new)| scale(counter) * (*new - *old) as i128).sum::<i128>();
+        let (gap, larger) = ((ours - theirs).abs(), ours.max(theirs));
+        let close = |gap: i128| gap * WHOLE as i128 <= self.limit * larger;
+        let share = if gap == 0 { 0 } else { (gap * WHOLE as i128 + larger - 1) / larger };
+        let verdict = if close(gap) { "agrees" } else if self.refuted(counter, &looks)? { "differs" } else { "cannot say" };
+        let mut look = self.places(counter);
+        let left = |why: Why| self.sum(counter, why, self.before.at, self.after.at);
+        let missed = LEFT_OUT.iter().find(|(why, _)| ours < theirs && left(*why) > 0 && close((theirs - ours - left(*why)).abs()));
+        let single = ours > theirs && self.told.iter().filter(|fact| self.counts(fact, counter, Why::Counts) && fact.amount == gap).count() == 1;
+        let most = look.first().is_some_and(|first| first.gap() >= 9 * look[1..].iter().map(|place| place.gap()).sum::<i128>());
+        let reason = match (verdict, missed) {
+            _ if gap == 0 => None,
+            ("cannot say", _) => Some(if self.covered { "at-the-edges" } else { "books-too-short" }),
+            (_, Some((_, name))) => Some(*name),
+            _ => Some(if ours == 0 { "nothing-booked" } else if single { "one-entry" } else if most { "one-pilot" } else { "many-pilots" }),
+        };
+        look.truncate(if gap == 0 { 0 } else { SHOWN });
+        let (why, exactly) = (missed.map(|x| x.0).unwrap_or(Why::Counts), if reason == Some("one-entry") { Some(gap) } else { None });
+        for place in &mut look { place.entries = self.entries(counter, why, place, exactly); }
+        Ok(Row { counter, ours, theirs: Some(theirs), share: Some(share), verdict, reason, look })
+    }
+
+    fn counts(&self, fact: &Fact, counter: usize, why: Why) -> bool { fact.counter == counter && fact.why == why && fact.at.is_none_or(|at| at > self.before.at && at <= self.after.at) }
+
+    fn sum(&self, counter: usize, why: Why, from: u64, to: u64) -> i128 {
+        let sum = self.told.iter().filter(|fact| fact.counter == counter && fact.why == why && fact.at.is_none_or(|at| at > from && at <= to)).map(|fact| fact.amount).sum::<i128>();
+        if counter == TIME { sum.div_euclid(1000) } else { sum }
+    }
+
+    fn ours(&self, counter: usize, from: u64, to: u64) -> i128 { self.sum(counter, Why::Counts, from, to) }
+
+    fn refuted(&self, counter: usize, looks: &[(u64, u64)]) -> R<bool> {
+        let (early, late) = ((self.before.surely_in(), self.before.surely_out()), (self.after.surely_in(), self.after.surely_out()));
+        let bounds = |after: u64, until: u64| -> R<Range> {
+            let look = |at: (u64, u64), count: u64| Look { sure: at.0, last: at.1, count: Some(count), since: Some(0) };
+            let pilots = looks.iter().enumerate().map(|(who, count)| Looks { who: who as u64, looks: vec![look(early, count.0), look(late, count.1)] }).collect();
+            let trust = Trust { only_this: true, all_of_this: true, roster_complete: true };
+            match (Files { metric: 0, period: Period { after, until, slack: 0 }, trust, pilots, lists: Vec::new() }).judge(Claim::plain(Range::natural())) {
+                Outcome::Judged(found) => Ok(found.range),
+                Outcome::Clash(trouble) | Outcome::Refused(trouble) => Err(format!("{}: {}", COUNTERS[counter].name, trouble.flaw.name())),
+            }
+        };
+        let most = bounds(early.1, late.0)?.high.map(|most| scale(counter) * most);
+        let least = bounds(early.0, late.1)?.low.map(|least| scale(counter) * least);
+        Ok(most.is_some_and(|most| self.ours(counter, early.1, late.0) > most) || self.covered && least.is_some_and(|least| self.ours(counter, early.0, late.1) < least))
+    }
+
+    fn places(&self, counter: usize) -> Vec<Place> {
+        let mut own: BTreeMap<Sym, i128> = BTreeMap::new();
+        for fact in self.told.iter().filter(|fact| self.counts(fact, counter, Why::Counts)) { *own.entry(fact.pilot).or_insert(0) += fact.amount; }
+        let amount = |ours: i128| if counter == TIME { ours.div_euclid(1000) } else { ours };
+        let mut out = Vec::new();
+        for pair in &self.pairs {
+            let ours = self.j.names.find(&pair.name).and_then(|pilot| own.remove(&pilot)).unwrap_or(0);
+            let theirs = scale(counter) * (pair.after[counter].unwrap_or(0) - pair.before[counter].unwrap_or(0)) as i128;
+            out.push(Place { pilot: Some(pair.name.clone()), ours: amount(ours), theirs, entries: Vec::new() });
+        }
+        for ours in own.values() { out.push(Place { pilot: None, ours: amount(*ours), theirs: 0, entries: Vec::new() }); }
+        out.retain(|place| place.ours != place.theirs);
+        out.sort_by_key(|place| std::cmp::Reverse(place.gap()));
+        out
+    }
+
+    fn entries(&self, counter: usize, why: Why, place: &Place, exactly: Option<i128>) -> Vec<String> {
+        let named = |fact: &Fact| match &place.pilot { None => fact.pilot.is_none(), Some(name) => self.j.text(fact.pilot) == name };
+        let mut found: Vec<&Fact> = self.told.iter().filter(|fact| self.counts(fact, counter, why) && named(fact) && exactly.is_none_or(|amount| fact.amount == amount)).collect();
+        found.sort_by_key(|fact| std::cmp::Reverse(fact.amount));
+        found.iter().take(SHOWN).map(|fact| self.j.text(fact.entry).to_string()).collect()
+    }
+}
+
+fn scale(counter: usize) -> i128 { if COUNTERS[counter].unit == "cr" { 100 } else { 1 } }

@@ -1,13 +1,21 @@
 #![dialect(Rust)]
 
+mod brief;
 mod facts;
+mod files;
+mod gzip;
+mod verify;
 
 use std::collections::BTreeMap;
 use ledger::model::Journal;
 use ledger::policy::Policy;
 use ledger::write::big;
-use wire::{J, R, obj, s};
-use crate::facts::{COUNTERS, LEFT_OUT, TIME, Why, facts};
+use wire::{J, R, file, obj, s};
+use crate::facts::{COUNTERS, LEFT_OUT, TIME, Why, facts, kept};
+use crate::files::Build;
+use crate::verify::{Place, Row, Table, compare};
+
+const USAGE: &str = "Usage: gaiap verify JOURNAL POLICY BEFORE/ AFTER/ [--brief]";
 
 pub fn counters(j: &Journal, p: &Policy) -> R<J> {
     let told = facts(j, p.period.known);
@@ -17,19 +25,47 @@ pub fn counters(j: &Journal, p: &Policy) -> R<J> {
         *sums.entry((fact.counter, fact.why)).or_insert(0) += fact.amount;
     }
     let mut rows = Vec::new();
-    for (at, counter) in COUNTERS.iter().enumerate() {
-        if at >= TIME && !told.iter().any(|fact| fact.counter == at) { continue; }
-        let sum = |why: Why| shown(at, sums.get(&(at, why)).copied().unwrap_or(0));
+    for (at, counter) in COUNTERS.iter().enumerate().filter(|row| kept(row.0, &told)) {
+        let sum = |why: Why| {
+            let sum = sums.get(&(at, why)).copied().unwrap_or(0);
+            if at == TIME { sum.div_euclid(1000) } else { sum }
+        };
         let left: Vec<J> = LEFT_OUT.iter().map(|(why, name)| (*name, sum(*why))).filter(|row| row.1 != 0).map(|row| obj(vec![("why", s(row.0)), ("amount", big(row.1))])).collect();
         rows.push(obj(vec![("counter", s(counter.name)), ("unit", s(counter.unit)), ("amount", big(sum(Why::Counts))), ("leftOut", J::Arr(left))]));
     }
     Ok(J::Arr(rows))
 }
 
-pub fn shown(counter: usize, amount: i128) -> i128 { if counter == TIME { amount.div_euclid(1000) } else { amount } }
-
 pub fn cli(args: &[String]) -> R<String> {
-    let [journal, policy] = args else { return Err("Usage: gaiap verify JOURNAL POLICY BEFORE/ AFTER/".to_string()) };
-    let j = ledger::read::journal(&wire::file(journal)?)?;
-    Ok(counters(&j, &ledger::policy::read(&wire::file(policy)?)?)?.render())
+    let (paths, words): (Vec<&String>, Vec<&String>) = args.iter().partition(|word| !word.starts_with("--"));
+    let ([journal, policy, before, after], true) = (paths.as_slice(), words.len() <= 1 && words.iter().all(|word| word.as_str() == "--brief")) else { return Err(USAGE.to_string()) };
+    let (j, p) = (ledger::read::journal(&file(journal)?)?, ledger::policy::read(&file(policy)?)?);
+    if j.entity != p.entity { return Err(format!("The journal is about {} and the policy about {}", j.entity, p.entity)); }
+    let (before, after) = (Build::read(before)?, Build::read(after)?);
+    let table = compare(&j, &p, &before, &after)?;
+    if words.is_empty() { Ok(format!("{}\n", page(&j.entity, &before, &after, &table).render())) } else { Ok(brief::page(&j.entity, &before, &after, &table)) }
+}
+
+fn page(entity: &str, before: &Build, after: &Build, table: &Table) -> J {
+    let build = |build: &Build| obj(vec![("builtAt", s(&build.built)), ("sha256", s(&build.print))]);
+    let apart = table.apart.iter().map(|(pilot, why)| obj(vec![("pilot", s(pilot)), ("why", s(why))])).collect();
+    let verdict = ["differs", "cannot say", "agrees"].into_iter().find(|word| table.rows.iter().any(|row| row.verdict == *word)).unwrap_or("cannot say");
+    obj(vec![("format", s("gaiap-verdict/1")), ("entity", s(entity)), ("verdict", s(verdict)), ("before", build(before)), ("after", build(after)), ("pilots", big(table.pilots as i128)),
+        ("rows", J::Arr(table.rows.iter().map(row).collect())), ("apart", J::Arr(apart)), ("strangers", J::Arr(table.strangers.iter().map(|name| s(name)).collect())),
+        ("notKept", J::Arr(table.unkept().map(|name| s(name)).collect()))])
+}
+
+fn row(row: &Row) -> J {
+    let maybe = |amount: Option<i128>| amount.map(big).unwrap_or(J::Null);
+    let place = |place: &Place| obj(vec![("pilot", place.pilot.as_ref().map(|name| s(name)).unwrap_or(J::Null)), ("ours", big(place.ours)), ("theirs", big(place.theirs)),
+        ("entries", J::Arr(place.entries.iter().map(|id| s(id)).collect()))]);
+    obj(vec![("counter", s(COUNTERS[row.counter].name)), ("unit", s(COUNTERS[row.counter].unit)), ("ours", big(row.ours)), ("theirs", maybe(row.theirs)),
+        ("difference", maybe(row.gap())), ("share", maybe(row.share)), ("verdict", s(row.verdict)), ("reason", row.reason.map(s).unwrap_or(J::Null)),
+        ("look", J::Arr(row.look.iter().map(place).collect()))])
+}
+
+impl Table {
+    pub fn unkept(&self) -> impl Iterator<Item = &'static str> + '_ {
+        COUNTERS.iter().enumerate().filter(|counter| !self.rows.iter().any(|row| row.counter == counter.0)).map(|counter| counter.1.name)
+    }
 }
