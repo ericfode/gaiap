@@ -1,0 +1,101 @@
+#[derive(Clone, Copy)]
+pub struct Move {
+    pub amount: u64,
+    pub from: u32,
+    pub to: u32,
+}
+
+#[derive(Clone, Copy)]
+pub struct Dated {
+    pub at: u64,
+    pub moved: Move,
+}
+
+#[derive(Drop)]
+pub struct Period {
+    pub opening: Vec<i128>,
+    pub into: Vec<u128>,
+    pub out: Vec<u128>,
+    pub closing: Vec<i128>,
+}
+
+#[total]
+pub fn balances(moves: &[Move], cells: &[i128]) -> Option<Vec<i128>>
+    ensures answered { (result ≢ None) ↔ (specs.Placed (length cells.now) moves.now × specs.Fit moves.now cells.now) }
+    ensures exact { specs.IfSome result λ closing. specs.Closes moves.now cells.now closing }
+    ensures conserved { specs.IfSome result λ closing. specs.total closing ≡ specs.total cells.now }
+    ensures apart { specs.IfSome result λ closing. (Here : ℕ → Bool) → specs.Stays Here moves.now → specs.within Here closing ≡ specs.within Here cells.now }
+{
+    let (into, out) = turnover(moves, cells.len())?;
+    settle(cells, &into, &out)
+}
+
+#[total]
+pub fn period(moves: &[Dated], since: u64, until: u64, cells: &[i128]) -> Option<Period>
+    ensures answered { (result ≢ None) ↔ ((since ≤ until) × specs.Placed (length cells.now) (specs.upto until moves.now) × specs.Fit (specs.upto since moves.now) cells.now × specs.Fit (specs.upto until moves.now) cells.now) }
+    ensures opening { specs.IfSome result λ it. specs.Closes (specs.upto since moves.now) cells.now it.opening }
+    ensures into { specs.IfSome result λ it. specs.PerCell 0 it.into (length cells.now) λ cell. specs.received cell (specs.between since until moves.now) }
+    ensures out { specs.IfSome result λ it. specs.PerCell 0 it.out (length cells.now) λ cell. specs.given cell (specs.between since until moves.now) }
+    ensures rolled { specs.IfSome result λ it. specs.PerCell (pos 0) it.closing (length cells.now) (specs.settled it.opening it.into it.out) }
+    ensures closing { specs.IfSome result λ it. specs.Closes (specs.upto until moves.now) cells.now it.closing }
+    ensures during { specs.IfSome result λ it. specs.Closes (specs.between since until moves.now) it.opening it.closing }
+{
+    if until < since {
+        return None;
+    }
+    let mut before = Vec::new();
+    let mut during = Vec::new();
+    for m in moves {
+        if m.at <= since {
+            before.push(m.moved);
+        } else if m.at <= until {
+            during.push(m.moved);
+        }
+    }
+    let opening = balances(&before, cells)?;
+    let (into, out) = turnover(&during, cells.len())?;
+    let closing = settle(&opening, &into, &out)?;
+    Some(Period { opening, into, out, closing })
+}
+
+#[total]
+fn turnover(moves: &[Move], count: usize) -> Option<(Vec<u128>, Vec<u128>)>
+    ensures answered { (result ≢ None) ↔ specs.Placed count moves.now }
+    ensures into { specs.IfSome result λ sides. specs.PerCell 0 sides.0 count λ cell. specs.received cell moves.now }
+    ensures out { specs.IfSome result λ sides. specs.PerCell 0 sides.1 count λ cell. specs.given cell moves.now }
+{
+    let mut into = vec![0u128; count];
+    let mut out = vec![0u128; count];
+    for m in moves {
+        let from = m.from as usize;
+        let to = m.to as usize;
+        if from >= count || to >= count {
+            return None;
+        }
+        into[to] += m.amount as u128;
+        out[from] += m.amount as u128;
+    }
+    Some((into, out))
+}
+
+#[total]
+fn settle(opening: &[i128], into: &[u128], out: &[u128]) -> Option<Vec<i128>>
+    requires gains { length into.now ≡ length opening.now }
+    requires losses { length out.now ≡ length opening.now }
+    ensures answered { (result ≢ None) ↔ specs.Settles opening.now into.now out.now }
+    ensures exact { specs.IfSome result λ closing. specs.PerCell (pos 0) closing (length opening.now) (specs.settled opening.now into.now out.now) }
+{
+    let mut closing = Vec::new();
+    for i in 0..opening.len() {
+        let Some(amount) = settled(opening[i], into[i], out[i]) else { return None };
+        closing.push(amount);
+    }
+    Some(closing)
+}
+
+#[total]
+fn settled(opening: i128, into: u128, out: u128) -> Option<i128>
+    ensures { specs.SomeIf result (specs.Fits 128 (opening +ℤ specs.difference into out)) (opening +ℤ specs.difference into out) }
+{
+    if into < out { opening.checked_sub_unsigned(out - into) } else { opening.checked_add_unsigned(into - out) }
+}

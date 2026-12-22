@@ -1,5 +1,7 @@
 #![dialect(Rust)]
 
+mod probe;
+
 use wire::{R, file};
 
 fn cli(args: &[String]) -> R<String> {
@@ -13,6 +15,7 @@ fn cli(args: &[String]) -> R<String> {
         "restore" => restore::cli(rest),
         "seal" => seal::cli(rest),
         "verify" => attest::cli(rest),
+        "tally" => probe::cli(rest),
         _ => topics::cli(if args.len() > 1 { &args[1..] } else { args }),
     }
 }

@@ -1,0 +1,180 @@
+from Rattle.posting.specs.Books use total
+from Rattle.views.specs.Lines use weight
+from Rattle.views.specs.Trees use picked
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use Bool, cond, eqb, false, leb, length, ltb, not, pos, true, ℤ, ◌&&◌, ◌||◌, ◌+ℤ◌
+from RattleIntegers.Integer use magnitude
+from RattleIntegers.Proofs.Integer use integers
+from native.List use get_elem?, set
+from std.List use List, [], map, ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌∙◌, ◌≡◌
+
+pub picked-set : (Pick : (node up : ℕ) → Bool) (worth : ℤ → ℤ) (ups : List ℕ) (amounts : List ℤ)
+    (node at up : ℕ) (before after : ℤ)
+    → get_elem? ups at ≡ some up
+    → get_elem? amounts at ≡ some before
+    → picked Pick worth node ups (set amounts at after) +ℤ cond (Pick (node + at) up) (worth before) (pos 0)
+      ≡ picked Pick worth node ups amounts +ℤ cond (Pick (node + at) up) (worth after) (pos 0)
+picked-set Pick worth [] amounts node at up before after above held = absurd grind
+picked-set Pick worth (one ∷ ups) [] node at up before after above held = absurd grind
+picked-set Pick worth (one ∷ ups) (amount ∷ amounts) node zero up before after above held =
+    let here : node + 0 ≡ node = omega in rw here (grind (integers, above, held))
+picked-set Pick worth (one ∷ ups) (amount ∷ amounts) node (suc at) up before after above held =
+    let there : node + suc at ≡ suc node + at = omega in
+    rw there (grind (integers, picked-set Pick worth ups amounts (suc node) at up before after above held))
+
+pub picked-same : (One Other : (node up : ℕ) → Bool) (worth : ℤ → ℤ) (ups : List ℕ) (amounts : List ℤ) (node : ℕ)
+    → ((one above : ℕ) → node ≤ one → one < node + length ups → One one above ≡ Other one above)
+    → picked One worth node ups amounts ≡ picked Other worth node ups amounts
+picked-same One Other worth [] amounts node alike = refl
+picked-same One Other worth (one ∷ ups) [] node alike = refl
+picked-same One Other worth (one ∷ ups) (amount ∷ amounts) node alike =
+    grind (alike node one omega omega,
+      picked-same One Other worth ups amounts (suc node) (λ other above later inside. alike other above omega omega))
+
+pub picked-moved : (One Other : (node up : ℕ) → Bool) (worth : ℤ → ℤ) (ups : List ℕ) (amounts : List ℤ)
+    (node at up : ℕ) (amount : ℤ)
+    → ((one above : ℕ) → (one ≡ node + at → ⊥) → One one above ≡ Other one above)
+    → get_elem? ups at ≡ some up
+    → get_elem? amounts at ≡ some amount
+    → picked One worth node ups amounts +ℤ cond (Other (node + at) up) (worth amount) (pos 0)
+      ≡ picked Other worth node ups amounts +ℤ cond (One (node + at) up) (worth amount) (pos 0)
+picked-moved One Other worth [] amounts node at up amount alike above held = absurd grind
+picked-moved One Other worth (one ∷ ups) [] node at up amount alike above held = absurd grind
+picked-moved One Other worth (one ∷ ups) (first ∷ amounts) node zero up amount alike above held =
+    let here : node + 0 ≡ node = omega in 
+    rw here (grind (integers, above, held, picked-same One Other worth ups amounts (suc node) (λ other upper later inside. alike other upper omega)))
+picked-moved One Other worth (one ∷ ups) (first ∷ amounts) node (suc at) up amount alike above held =
+    let there : node + suc at ≡ suc node + at = omega in
+    rw there (grind (integers, alike node one omega,
+      picked-moved One Other worth ups amounts (suc node) at up amount
+        (λ other upper away. alike other upper (λ same. away (same ∙ there))) above held))
+
+abbrev pub same : ℤ → ℤ
+same amount = amount
+
+abbrev pub size : ℤ → ℤ
+size amount = pos (magnitude amount)
+
+abbrev pub Open : (from : ℕ) → (node up : ℕ) → Bool
+Open from one up = ltb one from || eqb up one
+
+abbrev pub Child : (from node : ℕ) → (one up : ℕ) → Bool
+Child from node one up = leb from one && (eqb up node && not (eqb one node))
+
+everything : (worth : ℤ → ℤ) (ups : List ℕ) (amounts : List ℤ) (node : ℕ)
+    → length ups ≡ length amounts
+    → picked (λ _ _. true) worth node ups amounts ≡ total (map worth amounts)
+everything worth [] [] node sized = refl
+everything worth [] (amount ∷ amounts) node sized = absurd omega
+everything worth (one ∷ ups) [] node sized = absurd omega
+everything worth (one ∷ ups) (amount ∷ amounts) node sized = grind (integers, everything worth ups amounts (suc node) omega)
+
+nothing : (worth : ℤ → ℤ) (ups : List ℕ) (amounts : List ℤ) (node : ℕ) → picked (λ _ _. false) worth node ups amounts ≡ pos 0
+nothing worth [] amounts node = refl
+nothing worth (one ∷ ups) [] node = refl
+nothing worth (one ∷ ups) (amount ∷ amounts) node = grind (integers, nothing worth ups amounts (suc node))
+
+pub all-open : (worth : ℤ → ℤ) (parents : List ℕ) (totals : List ℤ)
+    → length parents ≡ length totals
+    → picked (Open (length totals)) worth 0 parents totals ≡ total (map worth totals)
+all-open worth parents totals sized =
+    picked-same (Open (length totals)) (λ _ _. true) worth parents totals 0 (λ one above later inside. grind)
+    ∙ everything worth parents totals 0 sized
+
+pub no-child : (node : ℕ) (parents : List ℕ) (totals : List ℤ)
+    → length parents ≡ length totals
+    → picked (Child (length totals) node) same 0 parents totals ≡ pos 0
+no-child node parents totals sized =
+    picked-same (Child (length totals) node) (λ _ _. false) same parents totals 0 (λ one above later inside. grind)
+    ∙ nothing same parents totals 0
+
+pub total-same : (amounts : List ℤ) → total (map same amounts) ≡ total amounts
+total-same [] = refl
+total-same (amount ∷ amounts) = grind (total-same amounts)
+
+pub total-size : (amounts : List ℤ) → total (map size amounts) ≡ pos (weight amounts)
+total-size [] = refl
+total-size (amount ∷ amounts) = grind (integers, total-size amounts)
+
+pub open-stepped : (worth : ℤ → ℤ) (parents : List ℕ) (totals : List ℤ) (node up above : ℕ) (value other after : ℤ)
+    → up < node
+    → get_elem? parents node ≡ some up
+    → get_elem? parents up ≡ some above
+    → get_elem? totals node ≡ some value
+    → get_elem? totals up ≡ some other
+    → picked (Open node) worth 0 parents (set totals up after) +ℤ worth other +ℤ worth value
+      ≡ picked (Open (suc node)) worth 0 parents totals +ℤ worth after
+open-stepped worth parents totals node up above value other after before one two three four =
+    let raised = picked-set (Open node) worth parents totals 0 up above other after two four in
+    let closed = picked-moved (Open node) (Open (suc node)) worth parents totals 0 node up value (λ one above away. grind) one three in
+    let higher : Open node (0 + up) above ≡ true = grind in
+    let counted : Open (suc node) (0 + node) up ≡ true = grind in
+    let shut : Open node (0 + node) up ≡ false = grind in
+    grind (integers, rw higher at raised, rw (counted, shut) at closed)
+
+pub open-rested : (worth : ℤ → ℤ) (parents : List ℕ) (totals : List ℤ) (node : ℕ) (value : ℤ)
+    → get_elem? parents node ≡ some node
+    → get_elem? totals node ≡ some value
+    → picked (Open node) worth 0 parents totals ≡ picked (Open (suc node)) worth 0 parents totals
+open-rested worth parents totals node value one three =
+    let closed = picked-moved (Open node) (Open (suc node)) worth parents totals 0 node node value (λ one above away. grind) one three in
+    let counted : Open (suc node) (0 + node) node ≡ true = grind in
+    let still : Open node (0 + node) node ≡ true = grind in
+    grind (integers, rw (counted, still) at closed)
+
+pub child-stepped : (parents : List ℕ) (totals : List ℤ) (node up above one : ℕ) (value other after : ℤ)
+    → up < node
+    → get_elem? parents node ≡ some up
+    → get_elem? parents up ≡ some above
+    → get_elem? totals node ≡ some value
+    → get_elem? totals up ≡ some other
+    → picked (Child node one) same 0 parents (set totals up after)
+      ≡ picked (Child (suc node) one) same 0 parents totals +ℤ cond (eqb up one) value (pos 0)
+child-stepped parents totals node up above one value other after before first two three four =
+    let raised = picked-set (Child node one) same parents totals 0 up above other after two four in
+    let closed = picked-moved (Child node one) (Child (suc node) one) same parents totals 0 node up value (λ other above away. grind) first three in
+    let early : Child node one (0 + up) above ≡ false = grind in
+    let later : Child (suc node) one (0 + node) up ≡ false = grind in
+    let here : cond (Child node one (0 + node) up) value (pos 0) ≡ cond (eqb up one) value (pos 0) = grind in
+    grind (integers, rw early at raised, rw (later, here) at closed)
+
+pub child-rested : (parents : List ℕ) (totals : List ℤ) (node one : ℕ) (value : ℤ)
+    → get_elem? parents node ≡ some node
+    → get_elem? totals node ≡ some value
+    → picked (Child node one) same 0 parents totals ≡ picked (Child (suc node) one) same 0 parents totals
+child-rested parents totals node one value first three =
+    let closed = picked-moved (Child node one) (Child (suc node) one) same parents totals 0 node node value (λ other above away. grind) first three in
+    let later : Child (suc node) one (0 + node) node ≡ false = grind in
+    let here : Child node one (0 + node) node ≡ false = grind in
+    grind (integers, rw (later, here) at closed)
+
+natural : (Pick : (node up : ℕ) → Bool) (ups : List ℕ) (amounts : List ℤ) (node : ℕ)
+    → (whole : ℕ) × (picked Pick size node ups amounts ≡ pos whole)
+natural Pick [] amounts node = (0, refl)
+natural Pick (one ∷ ups) [] node = (0, refl)
+natural Pick (one ∷ ups) (amount ∷ amounts) node =
+    let rest = natural Pick ups amounts (suc node) in
+    (cond (Pick node one) (magnitude amount) 0 + rest.0, grind (integers, rest.1))
+
+pub open-room : (parents : List ℕ) (totals : List ℤ) (node up above whole : ℕ) (value other : ℤ)
+    → up < node
+    → get_elem? parents node ≡ some up
+    → get_elem? parents up ≡ some above
+    → get_elem? totals node ≡ some value
+    → get_elem? totals up ≡ some other
+    → picked (Open (suc node)) size 0 parents totals ≡ pos whole
+    → (magnitude other + magnitude value ≤ whole)
+      × ((left : ℕ) × (picked (Open node) size 0 parents (set totals up (other +ℤ value)) ≡ pos left) × (left ≤ whole))
+open-room parents totals node up above whole value other before first two three four is =
+    let bare = open-stepped size parents totals node up above value other (pos 0) before first two three four in
+    let raised = open-stepped size parents totals node up above value other (other +ℤ value) before first two three four in
+    let empty = natural (Open node) parents (set totals up (pos 0)) 0 in
+    let left = natural (Open node) parents (set totals up (other +ℤ value)) 0 in
+    (grind (integers, is, empty.1, bare), (left.0, left.1, grind (integers, is, left.1, raised)))
+
+pub found : {A : Type 0} (items : List A) (at : ℕ) → at < length items → (one : A) × (get_elem? items at ≡ some one)
+found [] at inside = absurd omega
+found (item ∷ items) zero inside = (item, refl)
+found (item ∷ items) (suc at) inside = found items at omega

@@ -6,9 +6,17 @@ deps = ["core"]
 path = "crates/judge"
 deps = ["core"]
 
+[crate.posting]
+path = "crates/posting"
+deps = ["core", "std"]
+
+[crate.views]
+path = "crates/views"
+deps = ["core", "std", "posting"]
+
 [crate.tally]
 path = "crates/tally"
-deps = ["core", "std"]
+deps = ["core", "std", "posting", "views"]
 
 [crate.wire]
 path = "crates/wire"
@@ -16,7 +24,7 @@ deps = ["core", "std"]
 
 [crate.ledger]
 path = "crates/ledger"
-deps = ["core", "std", "wire"]
+deps = ["core", "std", "wire", "posting"]
 
 [crate.book]
 path = "crates/book"
@@ -52,5 +60,5 @@ deps = ["core", "std", "witness", "wire"]
 
 [crate.gaiap]
 path = "crates/gaiap"
-deps = ["core", "std", "wire", "ledger", "topics", "book", "close", "flow", "restore", "seal", "attest", "intake"]
+deps = ["core", "std", "wire", "ledger", "tally", "topics", "book", "close", "flow", "restore", "seal", "attest", "intake"]
 binary = true

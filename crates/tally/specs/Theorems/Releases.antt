@@ -1,0 +1,76 @@
+from Rattle.tally.specs.Pools use Pool, Runs, Step, final, issue, issued, receive, received, stepped
+from Rattle.tally.specs.Shares use IsNearest, released
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from native.Nat use div-add-mod', div-eq_of_lt-le, div-mul-le_self, div-zero, le-div_iff_mul-le, mod-lt, mul-le-mul_right
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ◌≡◌
+
+pub released-grows : (cost stock out more : ℕ) → out ≤ more → released cost stock out ≤ released cost stock more
+released-grows cost zero out more later = omega (div-zero (out * cost), div-zero (more * cost))
+released-grows cost (suc stock) out more later =
+    (le-div_iff_mul-le omega).1 (omega (div-mul-le_self (suc stock / 2 + out * cost) (suc stock), mul-le-mul_right cost later))
+
+pub released-whole : (cost stock : ℕ) → 0 < stock → released cost stock stock ≡ cost
+released-whole cost stock some = div-eq_of_lt-le stock omega omega
+
+pub released-bounded : (cost stock out : ℕ) → 0 < stock → out ≤ stock → released cost stock out ≤ cost
+released-bounded cost stock out some within =
+    omega (released-grows cost stock out stock within, released-whole cost stock some)
+
+pub released-near : (cost stock out : ℕ) → 0 < stock → IsNearest (released cost stock out) stock (out * cost)
+released-near cost stock out some =
+    let whole = div-add-mod' (stock / 2 + out * cost) stock in
+    let left = mod-lt (stock / 2 + out * cost) some in
+    (omega, omega)
+
+pub released-turned : (cost stock out : ℕ) → released cost stock out ≡ released out stock cost
+released-turned cost stock out =
+    let turned : stock / 2 + out * cost ≡ stock / 2 + cost * out = omega in ap (λ n. n / stock) turned
+
+overlap : (both cost_only out_only : ℕ) → both * (both + cost_only + out_only) ≤ (both + out_only) * (both + cost_only)
+overlap both cost_only out_only = omega
+
+pub released-fitting : (cost stock out : ℕ)
+    → 0 < stock
+    → out ≤ stock
+    → cost ≤ stock
+    → (released cost stock out ≤ out) × (cost - released cost stock out ≤ stock - out)
+released-fitting cost stock out some within small =
+    (omega (released-turned cost stock out, released-bounded out stock cost some small),
+      omega ((le-div_iff_mul-le some).1 room))
+  where
+    meeting : (cost + out ≤ stock) ⊎ (stock < cost + out)
+    meeting = omega
+    room : (cost + out - stock) * stock ≤ stock / 2 + out * cost
+    room = elim meeting [
+      | inl apart ↦ let none : cost + out - stock ≡ 0 = omega in rw none omega
+      | inr over ↦
+        let all : cost + out - stock + (stock - out) + (stock - cost) ≡ stock = omega in
+        let leaves : cost + out - stock + (stock - cost) ≡ out = omega in
+        let costs : cost + out - stock + (stock - out) ≡ cost = omega in
+        omega (rw (all, leaves, costs) at (overlap (cost + out - stock) (stock - out) (stock - cost)))
+    ]
+
+pub conserved : (pool : Pool) (steps : List Step)
+    → Runs pool steps
+    → pool.cost + received steps ≡ issued pool steps + (final pool steps).cost
+conserved pool [] runs = omega
+conserved pool (receive cost stock ∷ steps) runs = omega (conserved (stepped pool (receive cost stock)) steps runs.1)
+conserved pool (issue out ∷ steps) runs =
+    omega (conserved (stepped pool (issue out)) steps runs.1,
+      released-bounded pool.cost pool.stock out runs.0.0 runs.0.1)
+
+pub emptied : (pool : Pool) (steps : List Step)
+    → (pool.stock ≡ 0 → pool.cost ≡ 0)
+    → Runs pool steps
+    → (final pool steps).stock ≡ 0
+    → (final pool steps).cost ≡ 0
+emptied pool [] sound runs = sound
+emptied pool (receive cost stock ∷ steps) sound runs = emptied (stepped pool (receive cost stock)) steps runs.0 runs.1
+emptied pool (issue out ∷ steps) sound runs = emptied (stepped pool (issue out)) steps nothing runs.1
+  where
+    nothing : pool.stock - out ≡ 0 → pool.cost - released pool.cost pool.stock out ≡ 0
+    nothing none =
+        let last : out ≡ pool.stock = omega in
+        omega (ap (released pool.cost pool.stock) last, released-whole pool.cost pool.stock runs.0.0)

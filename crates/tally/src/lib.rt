@@ -1,22 +1,20 @@
-#![dialect(Rust)]
+#![targets("x86_64-linux")]
 
-pub fn release(cost: u64, stock: u64, out: u64) -> Option<u64> {
-    if out > stock || stock == 0 { return None; }
-    Some(((stock as u128 / 2 + out as u128 * cost as u128) / stock as u128) as u64)
-}
+pub mod limits;
+pub mod queues;
+pub mod shares;
 
-pub fn split(total: u64, weights: &[u64]) -> Option<Vec<u64>> {
-    let mut all = 0u128;
-    for w in weights { all += *w as u128; }
-    if all == 0 { return None; }
-    let mut parts = Vec::new();
-    let mut seen = 0u128;
-    let mut given = 0u128;
-    for w in weights {
-        seen += *w as u128;
-        let upto = (total as u128 * seen + all / 2) / all;
-        parts.push((upto - given) as u64);
-        given = upto;
-    }
-    Some(parts)
-}
+pub use posting::Dated;
+pub use posting::Move;
+pub use posting::Period;
+pub use posting::balances;
+pub use posting::period;
+pub use limits::gap;
+pub use limits::lower;
+pub use limits::wear;
+pub use queues::clear;
+pub use queues::cover;
+pub use shares::release;
+pub use shares::split;
+pub use views::gather;
+pub use views::rollup;

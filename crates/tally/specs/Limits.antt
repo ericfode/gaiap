@@ -1,0 +1,20 @@
+from Rattle.tally.specs.Shares use released
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from RattleGenerated.Prelude use min
+from std.List use List, [], ◌∷◌
+
+abbrev pub worn : (cost salvage life used : ℕ) → ℕ
+worn cost salvage life used = released (cost - salvage) life (min used life)
+
+abbrev pub charges : (cost salvage life age : ℕ) → List ℕ → List ℕ
+charges _ _ _ _ [] = []
+charges cost salvage life age (step ∷ steps) =
+    (worn cost salvage life (age + step) - worn cost salvage life age) ∷ charges cost salvage life (age + step) steps
+
+abbrev pub carried : (cost : ℕ) → List ℕ → ℕ
+carried cost [] = cost
+carried cost (net ∷ nets) = carried (min cost net) nets
+
+abbrev pub written : (cost : ℕ) → List ℕ → ℕ
+written _ [] = 0
+written cost (net ∷ nets) = (cost - net) + written (min cost net) nets

@@ -1,0 +1,65 @@
+from Rattle.tally.specs.Limits use carried, charges, worn, written
+from Rattle.tally.specs.Lists use sum
+from Rattle.tally.specs.Theorems.Releases use released-bounded, released-grows, released-whole
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use min
+from native.Nat use div-eq_of_lt
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+pub tests-whole : (nets : List ℕ) (cost : ℕ) → carried cost nets + written cost nets ≡ cost
+tests-whole [] cost = omega
+tests-whole (net ∷ nets) cost = omega (tests-whole nets (min cost net))
+
+pub tests-fall : (nets : List ℕ) (cost : ℕ) → carried cost nets ≤ cost
+tests-fall nets cost = omega (tests-whole nets cost)
+
+pub tests-lowest : (before after : List ℕ) (cost net : ℕ) → carried cost (before ++ net ∷ after) ≤ net
+tests-lowest [] after cost net = omega (tests-fall after (min cost net))
+tests-lowest (first ∷ before) after cost net = tests-lowest before after (min cost first) net
+
+worn-grows : (cost salvage life used more : ℕ)
+    → used ≤ more
+    → worn cost salvage life used ≤ worn cost salvage life more
+worn-grows cost salvage life used more later = released-grows (cost - salvage) life (min used life) (min more life) omega
+
+pub charges-sum : (steps : List ℕ) (cost salvage life age : ℕ)
+    → worn cost salvage life age + sum (charges cost salvage life age steps) ≡ worn cost salvage life (age + sum steps)
+charges-sum [] cost salvage life age = let same : age + 0 ≡ age = omega in rw same omega
+charges-sum (step ∷ steps) cost salvage life age =
+    let same : age + (step + sum steps) ≡ age + step + sum steps = omega in
+    rw same (omega (charges-sum steps cost salvage life (age + step), worn-grows cost salvage life age (age + step) omega))
+
+unused : (cost salvage life : ℕ) → 0 < life → worn cost salvage life 0 ≡ 0
+unused cost salvage life some = let none : min 0 life ≡ 0 = omega in rw none (div-eq_of_lt omega)
+
+pub charges-worn : (steps : List ℕ) (cost salvage life : ℕ)
+    → 0 < life
+    → sum (charges cost salvage life 0 steps) ≡ worn cost salvage life (sum steps)
+charges-worn steps cost salvage life some =
+    let same : 0 + sum steps ≡ sum steps = omega in
+    omega (rw same at (charges-sum steps cost salvage life 0), unused cost salvage life some)
+
+pub charges-bounded : (steps : List ℕ) (cost salvage life : ℕ)
+    → 0 < life
+    → salvage ≤ cost
+    → sum (charges cost salvage life 0 steps) + salvage ≤ cost
+charges-bounded steps cost salvage life some above =
+    omega (charges-worn steps cost salvage life some, released-bounded (cost - salvage) life (min (sum steps) life) some omega)
+
+pub charges-finished : (steps : List ℕ) (cost salvage life : ℕ)
+    → 0 < life
+    → salvage ≤ cost
+    → life ≤ sum steps
+    → sum (charges cost salvage life 0 steps) + salvage ≡ cost
+charges-finished steps cost salvage life some above ended =
+    let full : min (sum steps) life ≡ life = omega in
+    omega (rw full at (charges-worn steps cost salvage life some), released-whole (cost - salvage) life some)
+
+pub charges-revised : (steps : List ℕ) (cost charged salvage life : ℕ)
+    → 0 < life
+    → charged + salvage ≤ cost
+    → life ≤ sum steps
+    → charged + sum (charges (cost - charged) salvage life 0 steps) + salvage ≡ cost
+charges-revised steps cost charged salvage life some above ended =
+    omega (charges-finished steps (cost - charged) salvage life some omega ended)

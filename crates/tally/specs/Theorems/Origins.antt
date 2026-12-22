@@ -1,0 +1,179 @@
+from Rattle.posting.specs.Books use Closes, given, received
+from Rattle.posting.types use books-Move as Move
+from Rattle.tally.specs.Lists use Each, sum
+from Rattle.tally.specs.Origins use
+    Covered, Draws, came, changed, everywhere, flowed, joined, only_one, poured, reduced, tank
+from Rattle.tally.specs.Shares use shared
+from Rattle.tally.specs.Theorems.Splits use shared-sum, shares-capped
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use Bool, cond, eqb, false, inl, inr, length, pos, true, ℤ, ◌&&◌, ◌⊎◌
+from RattleIntegers.Proofs.Integer use integers
+from native.List use get_or
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+joined-sum : (amounts parts : List ℕ) → sum (joined amounts parts) ≡ sum amounts + sum parts
+joined-sum [] parts = omega
+joined-sum (amount ∷ amounts) [] = omega
+joined-sum (amount ∷ amounts) (part ∷ parts) = omega (joined-sum amounts parts)
+
+joined-at : (amounts parts : List ℕ) (one : ℕ) → get_or (joined amounts parts) one 0 ≡ get_or amounts one 0 + get_or parts one 0
+joined-at [] parts one = omega
+joined-at (amount ∷ amounts) [] one = omega
+joined-at (amount ∷ amounts) (part ∷ parts) zero = refl
+joined-at (amount ∷ amounts) (part ∷ parts) (suc one) = joined-at amounts parts one
+
+abbrev Within : (parts amounts : List ℕ) → Type 0
+Within = Each λ part amount. part ≤ amount
+
+reduced-sum : (amounts parts : List ℕ) → Within parts amounts → sum (reduced amounts parts) + sum parts ≡ sum amounts
+reduced-sum [] [] within = refl
+reduced-sum [] (part ∷ parts) within = absurd within
+reduced-sum (amount ∷ amounts) [] within = absurd within
+reduced-sum (amount ∷ amounts) (part ∷ parts) within = omega (reduced-sum amounts parts within.1, within.0)
+
+reduced-at : (amounts parts : List ℕ) (one : ℕ)
+    → Within parts amounts
+    → get_or (reduced amounts parts) one 0 + get_or parts one 0 ≡ get_or amounts one 0
+reduced-at [] [] one within = refl
+reduced-at [] (part ∷ parts) one within = absurd within
+reduced-at (amount ∷ amounts) [] one within = absurd within
+reduced-at (amount ∷ amounts) (part ∷ parts) zero within = omega within.0
+reduced-at (amount ∷ amounts) (part ∷ parts) (suc one) within = reduced-at amounts parts one within.1
+
+only-sum : (origin amount : ℕ) → sum (only_one origin amount) ≡ amount
+only-sum zero amount = omega
+only-sum (suc origin) amount = omega (only-sum origin amount)
+
+only-at : (origin amount one : ℕ) → get_or (only_one origin amount) one 0 ≡ cond (eqb origin one) amount 0
+only-at zero amount zero = refl
+only-at zero amount (suc one) = grind
+only-at (suc origin) amount zero = grind
+only-at (suc origin) amount (suc one) = grind (only-at origin amount one)
+
+changed-length : (cell : ℕ) (change : List ℕ → List ℕ) (tanks : List (List ℕ)) → length (changed cell change tanks) ≡ length tanks
+changed-length cell change [] = refl
+changed-length zero change (held ∷ tanks) = refl
+changed-length (suc cell) change (held ∷ tanks) = ap suc (changed-length cell change tanks)
+
+added-everywhere : (cell one : ℕ) (parts : List ℕ) (tanks : List (List ℕ))
+    → cell < length tanks
+    → everywhere one (changed cell (λ held. joined held parts) tanks) ≡ everywhere one tanks + get_or parts one 0
+added-everywhere cell one parts [] inside = absurd omega
+added-everywhere zero one parts (held ∷ tanks) inside = omega (joined-at held parts one)
+added-everywhere (suc cell) one parts (held ∷ tanks) inside = omega (added-everywhere cell one parts tanks omega)
+
+taken-everywhere : (cell one : ℕ) (parts : List ℕ) (tanks : List (List ℕ))
+    → cell < length tanks
+    → Within parts (tank cell tanks)
+    → everywhere one (changed cell (λ held. reduced held parts) tanks) + get_or parts one 0 ≡ everywhere one tanks
+taken-everywhere cell one parts [] inside within = absurd omega
+taken-everywhere zero one parts (held ∷ tanks) inside within = omega (reduced-at held parts one within)
+taken-everywhere (suc cell) one parts (held ∷ tanks) inside within = omega (taken-everywhere cell one parts tanks omega within)
+
+added-tank : (cell at : ℕ) (parts : List ℕ) (tanks : List (List ℕ))
+    → cell < length tanks
+    → sum (tank at (changed cell (λ held. joined held parts) tanks)) ≡ sum (tank at tanks) + cond (eqb cell at) (sum parts) 0
+added-tank cell at parts [] inside = absurd omega
+added-tank zero zero parts (held ∷ tanks) inside = joined-sum held parts
+added-tank zero (suc at) parts (held ∷ tanks) inside = grind
+added-tank (suc cell) zero parts (held ∷ tanks) inside = grind
+added-tank (suc cell) (suc at) parts (held ∷ tanks) inside = grind (added-tank cell at parts tanks omega)
+
+taken-tank : (cell at : ℕ) (parts : List ℕ) (tanks : List (List ℕ))
+    → cell < length tanks
+    → Within parts (tank cell tanks)
+    → sum (tank at (changed cell (λ held. reduced held parts) tanks)) + cond (eqb cell at) (sum parts) 0 ≡ sum (tank at tanks)
+taken-tank cell at parts [] inside within = absurd omega
+taken-tank zero zero parts (held ∷ tanks) inside within = reduced-sum held parts within
+taken-tank zero (suc at) parts (held ∷ tanks) inside within = grind
+taken-tank (suc cell) zero parts (held ∷ tanks) inside within = grind
+taken-tank (suc cell) (suc at) parts (held ∷ tanks) inside within = grind (taken-tank cell at parts tanks omega within)
+
+apart : (Source : ℕ → Bool) (from cell amount : ℕ)
+    → Source from ≡ true
+    → Source cell ≡ false
+    → cond (eqb from cell) amount 0 ≡ 0
+apart Source from cell amount one other =
+    let cases : (from ≡ cell) ⊎ (from < cell) ⊎ (cell < from) = omega in elim cases [
+      | inl same ↦ absurd (grind (sym one ∙ ap Source same ∙ other))
+      | inr away ↦ grind
+    ]
+
+drawn-within : (move : Move) (tanks : List (List ℕ))
+    → Draws tanks move
+    → Within (shared move.amount (tank move.from tanks)) (tank move.from tanks)
+drawn-within move tanks (inside, some, enough) =
+    shares-capped move.amount (sum (tank move.from tanks)) (tank move.from tanks) (sum (tank move.from tanks) / 2) omega enough
+
+poured-kept : (Source : ℕ → Bool) (origin : Move → ℕ) (one : ℕ) (move : Move) (tanks : List (List ℕ))
+    → move.to < length tanks
+    → (Source move.from ≡ false → Draws tanks move)
+    → everywhere one (poured Source origin move tanks)
+      ≡ everywhere one tanks + cond (Source move.from && eqb (origin move) one) move.amount 0
+poured-kept Source origin one move tanks inside draws = by_source (Source move.from) refl
+  where
+    parts : List ℕ
+    parts = shared move.amount (tank move.from tanks)
+    drained : List (List ℕ)
+    drained = changed move.from (λ held. reduced held parts) tanks
+    by_source : (source : Bool) → Source move.from ≡ source
+        → everywhere one (poured Source origin move tanks)
+          ≡ everywhere one tanks + cond (Source move.from && eqb (origin move) one) move.amount 0
+    by_source true is = rw is (added-everywhere move.to one (only_one (origin move) move.amount) tanks inside
+      ∙ ap (λ n. everywhere one tanks + n) (only-at (origin move) move.amount one))
+    by_source false is =
+        let landed = added-everywhere move.to one parts drained (rw (changed-length move.from (λ held. reduced held parts) tanks) inside) in
+        rw is (omega (landed, taken-everywhere move.from one parts tanks (draws is).0 (drawn-within move tanks (draws is))))
+
+pub origins-kept : (Source : ℕ → Bool) (origin : Move → ℕ) (one : ℕ) (moves : List Move) (tanks : List (List ℕ))
+    → Covered Source origin moves tanks
+    → everywhere one (flowed Source origin moves tanks) ≡ everywhere one tanks + came Source origin one moves
+origins-kept Source origin one [] tanks covered = omega
+origins-kept Source origin one (move ∷ moves) tanks (inside, draws, covered) =
+    omega (origins-kept Source origin one moves (poured Source origin move tanks) covered,
+      poured-kept Source origin one move tanks inside draws)
+
+poured-booked : (Source : ℕ → Bool) (origin : Move → ℕ) (cell : ℕ) (move : Move) (tanks : List (List ℕ))
+    → Source cell ≡ false
+    → move.to < length tanks
+    → (Source move.from ≡ false → Draws tanks move)
+    → sum (tank cell (poured Source origin move tanks)) + cond (eqb move.from cell) move.amount 0
+      ≡ sum (tank cell tanks) + cond (eqb move.to cell) move.amount 0
+poured-booked Source origin cell move tanks here inside draws = by_source (Source move.from) refl
+  where
+    parts : List ℕ
+    parts = shared move.amount (tank move.from tanks)
+    drained : List (List ℕ)
+    drained = changed move.from (λ held. reduced held parts) tanks
+    by_source : (source : Bool) → Source move.from ≡ source
+        → sum (tank cell (poured Source origin move tanks)) + cond (eqb move.from cell) move.amount 0
+          ≡ sum (tank cell tanks) + cond (eqb move.to cell) move.amount 0
+    by_source true is =
+        let landed = added-tank move.to cell (only_one (origin move) move.amount) tanks inside in
+        rw (is, apart Source move.from cell move.amount is here) (omega (rw (only-sum (origin move) move.amount) at landed))
+    by_source false is =
+        let whole = shared-sum move.amount (tank move.from tanks) (draws is).1 in
+        let landed = added-tank move.to cell parts drained (rw (changed-length move.from (λ held. reduced held parts) tanks) inside) in
+        let taken = taken-tank move.from cell parts tanks (draws is).0 (drawn-within move tanks (draws is)) in
+        rw is (omega (rw whole at landed, rw whole at taken))
+
+pub tanks-booked : (Source : ℕ → Bool) (origin : Move → ℕ) (cell : ℕ) (moves : List Move) (tanks : List (List ℕ))
+    → Source cell ≡ false
+    → Covered Source origin moves tanks
+    → sum (tank cell (flowed Source origin moves tanks)) + given cell moves ≡ sum (tank cell tanks) + received cell moves
+tanks-booked Source origin cell [] tanks here covered = refl
+tanks-booked Source origin cell (move ∷ moves) tanks here (inside, draws, covered) =
+    omega (tanks-booked Source origin cell moves (poured Source origin move tanks) here covered,
+      poured-booked Source origin cell move tanks here inside draws)
+
+pub tanks-close : (Source : ℕ → Bool) (origin : Move → ℕ) (moves : List Move) (tanks : List (List ℕ))
+    (opening closing : List ℤ) (cell : ℕ)
+    → Source cell ≡ false
+    → Covered Source origin moves tanks
+    → Closes moves opening closing
+    → cell < length opening
+    → get_or opening cell (pos 0) ≡ pos (sum (tank cell tanks))
+    → get_or closing cell (pos 0) ≡ pos (sum (tank cell (flowed Source origin moves tanks)))
+tanks-close Source origin moves tanks opening closing cell here covered closes inside opened =
+    grind (integers, closes.1 cell inside, opened, tanks-booked Source origin cell moves tanks here covered)

@@ -1,0 +1,58 @@
+from Rattle.posting.specs.Books use
+    Closes, PerCell, Placed, between, closed, given, received, settled, tallied, upto
+from Rattle.posting.types use books-Dated as Dated, books-Move as Move
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use length, pos, ℤ, ◌↔◌
+from RattleIntegers.Proofs.Integer use integers
+from native.List use get_or
+from std.List use List, [], ◌∷◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+
+pub upto-parts : (end : Move → ℕ) (cell since until : ℕ) (moves : List Dated)
+    → since ≤ until
+    → tallied end cell (upto until moves) ≡ tallied end cell (upto since moves) + tallied end cell (between since until moves)
+upto-parts end cell since until [] later = refl
+upto-parts end cell since until (dated ∷ moves) later = grind (upto-parts end cell since until moves later)
+
+pub between-parts : (end : Move → ℕ) (cell since middle until : ℕ) (moves : List Dated)
+    → since ≤ middle
+    → middle ≤ until
+    → tallied end cell (between since until moves)
+      ≡ tallied end cell (between since middle moves) + tallied end cell (between middle until moves)
+between-parts end cell since middle until [] early late = refl
+between-parts end cell since middle until (dated ∷ moves) early late =
+    grind (between-parts end cell since middle until moves early late)
+
+pub upto-placed : (count since until : ℕ) (moves : List Dated)
+    → since ≤ until
+    → Placed count (upto until moves) ↔ (Placed count (upto since moves) × Placed count (between since until moves))
+upto-placed count since until [] later = grind
+upto-placed count since until (dated ∷ moves) later = grind (upto-placed count since until moves later)
+
+pub rolled : (moves : List Dated) (cells opening : List ℤ) (into out : List ℕ) (since until : ℕ)
+    → since ≤ until
+    → Closes (upto since moves) cells opening
+    → PerCell 0 into (length cells) (λ cell. received cell (between since until moves))
+    → PerCell 0 out (length cells) (λ cell. given cell (between since until moves))
+    → (cell : ℕ) → cell < length cells → settled opening into out cell ≡ closed (upto until moves) cells cell
+rolled moves cells opening into out since until later opened gains losses cell inside =
+    grind (integers, opened.1 cell inside, gains.1 cell inside, losses.1 cell inside,
+      upto-parts (λ move. move.to) cell since until moves later,
+      upto-parts (λ move. move.from) cell since until moves later)
+
+alike : (one other : List ℤ)
+    → length one ≡ length other
+    → ((cell : ℕ) → cell < length one → get_or one cell (pos 0) ≡ get_or other cell (pos 0))
+    → one ≡ other
+alike [] [] sized same = refl
+alike [] (after ∷ other) sized same = absurd omega
+alike (before ∷ one) [] sized same = absurd omega
+alike (before ∷ one) (after ∷ other) sized same =
+    rw (same zero omega, alike one other omega (λ cell inside. same (suc cell) omega)) refl
+
+pub closes-once : (moves : List Move) (cells one other : List ℤ)
+    → Closes moves cells one
+    → Closes moves cells other
+    → one ≡ other
+closes-once moves cells one other (sized, held) (fits, holds) =
+    alike one other omega (λ cell inside. held cell omega ∙ sym (holds cell omega))

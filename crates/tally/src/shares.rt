@@ -1,0 +1,78 @@
+#[total]
+pub fn release(cost: u64, stock: u64, out: u64) -> Option<u64>
+    ensures refused { (result ≡ None) ↔ ((stock ≡ 0) ⊎ (stock < out)) }
+    ensures exact { specs.IfSome result λ part. part ≡ specs.released cost stock out }
+    ensures bounded { specs.IfSome result λ part. part ≤ cost }
+    ensures whole { out ≡ stock → specs.IfSome result λ part. part ≡ cost }
+    ensures nothing { out ≡ 0 → specs.IfSome result λ part. part ≡ 0 }
+    ensures fitting { cost ≤ stock → specs.IfSome result λ part. (part ≤ out) × (cost - part ≤ stock - out) }
+    ensures near { specs.IfSome result λ part. specs.IsNearest part stock (out * cost) }
+{
+    if stock == 0 || out > stock {
+        return None;
+    }
+    let whole = stock as u128;
+    Some(((whole / 2 + out as u128 * cost as u128) / whole) as u64)
+}
+
+#[total]
+pub fn split(total: u64, weights: &[u64]) -> Option<Vec<u64>>
+    ensures refused { (result ≡ None) ↔ (specs.sum weights.now ≡ 0) }
+    ensures exact { specs.IfSome result λ parts. parts ≡ specs.shared total weights.now }
+    ensures aligned { specs.IfSome result λ parts. length parts ≡ length weights.now }
+    ensures running { specs.IfSome result λ parts. (count : ℕ) → specs.sum (take count parts) ≡ specs.released total (specs.sum weights.now) (specs.sum (take count weights.now)) }
+    ensures conserved { specs.IfSome result λ parts. specs.sum parts ≡ total }
+    ensures idle { specs.IfSome result λ parts. specs.Each (λ part weight. weight ≡ 0 → part ≡ 0) parts weights.now }
+    ensures near { specs.IfSome result λ parts. specs.Each (λ part weight. specs.IsWithinOne part (specs.sum weights.now) (total * weight)) parts weights.now }
+    ensures capped { total ≤ specs.sum weights.now → specs.IfSome result λ parts. specs.Each (λ part weight. part ≤ weight) parts weights.now }
+{
+    let mut all = 0u128;
+    for &weight in weights {
+        all += weight as u128;
+    }
+    if all == 0 {
+        return None;
+    }
+    let mut parts = Vec::new();
+    let mut rest = all / 2;
+    for &weight in weights {
+        let (part, left) = portion(total, weight, all, rest);
+        parts.push(part);
+        rest = left;
+    }
+    Some(parts)
+}
+
+#[total]
+fn portion(total: u64, weight: u64, all: u128, rest: u128) -> (u64, u128)
+    requires within { weight ≤ all }
+    requires small { rest < all }
+    requires fits { all < 2 ^ 127 }
+    ensures part { result.0 ≡ (total * weight + rest) / all }
+    ensures left { result.1 ≡ (total * weight + rest) % all }
+{
+    if all <= u64::MAX as u128 {
+        let owed = total as u128 * weight as u128 + rest;
+        return ((owed / all) as u64, owed % all);
+    }
+    let mut parts = 0u64;
+    let mut left = rest;
+    let mut step = weight as u128;
+    let mut times = total;
+    while times > 0 {
+        if times % 2 == 1 {
+            left += step;
+            if left >= all {
+                left -= all;
+                parts += 1;
+            }
+        }
+        times /= 2;
+        step += step;
+        if step >= all {
+            step -= all;
+            parts += times;
+        }
+    }
+    (parts, left)
+}

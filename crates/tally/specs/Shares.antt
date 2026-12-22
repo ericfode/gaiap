@@ -1,0 +1,25 @@
+from Rattle.tally.specs.Lists use sum
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from std.List use List, [], ◌∷◌
+
+abbrev pub released : (cost stock out : ℕ) → ℕ
+released cost stock out = (stock / 2 + out * cost) / stock
+
+abbrev pub IsWithinOne : (part whole exact : ℕ) → Type 0
+IsWithinOne part whole exact = (part * whole < exact + whole) × (exact < part * whole + whole)
+
+abbrev pub IsNearest : (part whole exact : ℕ) → Type 0
+IsNearest part whole exact =
+    (2 * (part * whole) ≤ 2 * exact + whole) × (2 * exact ≤ 2 * (part * whole) + whole)
+
+abbrev pub shares : (total all rest : ℕ) → List ℕ → List ℕ
+shares _ _ _ [] = []
+shares total all rest (weight ∷ weights) =
+    (total * weight + rest) / all ∷ shares total all ((total * weight + rest) % all) weights
+
+abbrev pub left_over : (total all rest : ℕ) → List ℕ → ℕ
+left_over _ _ rest [] = rest
+left_over total all rest (weight ∷ weights) = left_over total all ((total * weight + rest) % all) weights
+
+abbrev pub shared : (total : ℕ) → List ℕ → List ℕ
+shared total weights = shares total (sum weights) (sum weights / 2) weights

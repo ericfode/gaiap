@@ -1,0 +1,17 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from RattleGenerated.Prelude use cond, eqb, pos, ℤ, ◌+ℤ◌
+from RattleIntegers.Integer use magnitude
+from std.List use List, [], ◌∷◌
+
+abbrev pub weight : List ℤ → ℕ
+weight [] = 0
+weight (amount ∷ amounts) = magnitude amount + weight amounts
+
+abbrev pub Lined : (count : ℕ) → List ℕ → Type 0
+Lined _ [] = Unit
+Lined count (line ∷ lines) = (line < count) × Lined count lines
+
+abbrev pub drawn : (line : ℕ) → List ℕ → List ℤ → ℤ
+drawn _ [] _ = pos 0
+drawn _ (_ ∷ _) [] = pos 0
+drawn line (at ∷ lines) (amount ∷ amounts) = cond (eqb at line) amount (pos 0) +ℤ drawn line lines amounts

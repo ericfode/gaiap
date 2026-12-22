@@ -1,0 +1,12 @@
+from Prim.Native.Nat use ℕ, ◌+◌
+from std.List use List, [], ◌∷◌
+
+abbrev pub Each : (ℕ → ℕ → Type 0) → List ℕ → List ℕ → Type 0
+Each _ [] [] = Unit
+Each _ [] (_ ∷ _) = ⊥
+Each _ (_ ∷ _) [] = ⊥
+Each Holds (left ∷ lefts) (right ∷ rights) = Holds left right × Each Holds lefts rights
+
+abbrev pub sum : List ℕ → ℕ
+sum [] = 0
+sum (amount ∷ amounts) = amount + sum amounts

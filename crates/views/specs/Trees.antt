@@ -1,0 +1,24 @@
+from Rattle.posting.specs.Books use PerCell
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use Bool, cond, eqb, length, not, pos, ℤ, ◌&&◌, ◌+ℤ◌
+from native.List use get_or
+from std.List use List, [], ◌∷◌
+
+abbrev pub picked : (Pick : (node up : ℕ) → Bool) (worth : ℤ → ℤ) (node : ℕ) → List ℕ → List ℤ → ℤ
+picked _ _ _ [] _ = pos 0
+picked _ _ _ (_ ∷ _) [] = pos 0
+picked Pick worth node (up ∷ ups) (amount ∷ amounts) =
+    cond (Pick node up) (worth amount) (pos 0) +ℤ picked Pick worth (suc node) ups amounts
+
+abbrev pub under : (node : ℕ) (parents : List ℕ) (totals : List ℤ) → ℤ
+under node = picked (λ one up. eqb up node && not (eqb one node)) (λ amount. amount) 0
+
+abbrev pub at_top : (parents : List ℕ) (totals : List ℤ) → ℤ
+at_top = picked (λ one up. eqb up one) (λ amount. amount) 0
+
+abbrev pub Ordered : (parents : List ℕ) → Type 0
+Ordered parents = (node : ℕ) → node < length parents → get_or parents node 0 ≤ node
+
+abbrev pub Rolls : (parents : List ℕ) (direct totals : List ℤ) → Type 0
+Rolls parents direct totals =
+    PerCell (pos 0) totals (length direct) λ node. get_or direct node (pos 0) +ℤ under node parents totals
