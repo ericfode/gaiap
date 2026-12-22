@@ -190,7 +190,9 @@ impl Story<'_> {
         all.sort();
         all.dedup();
         all.into_iter().map(|name| {
-            let kind = if self.names.find(name).is_some_and(|party| self.pilots.contains_key(&party)) { "member" } else if name == self.entity { "self" } else if name == "empire" { "authority" } else if GAME.contains(&name) { "autonomous" } else { "independent" };
+            let member = self.names.find(name).is_some_and(|party| self.pilots.contains_key(&party));
+            let other = if name == "empire" { "authority" } else if GAME.contains(&name) { "autonomous" } else { "independent" };
+            let kind = if member { "member" } else if name == self.entity { "self" } else { other };
             obj(vec![("id", s(name)), ("kind", s(kind))])
         }).collect()
     }

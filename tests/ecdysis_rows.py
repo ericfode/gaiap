@@ -126,8 +126,8 @@ class World:
             for account, amount in zip(words[2::2], words[3::2]):
                 self.tables["postings"].append(self.leg(self.at["at"], self.group, words[1], account, int(amount)))
         else:
-            root = words[5][1:] if len(words) > 5 else None
-            self.post(self.at["at"], self.group, words[0], words[1], words[2], words[4], root=root)
+            basis, words = ("cash_realized", words) if first.isdigit() else (first, words[1:])
+            self.post(self.at["at"], self.group, words[0], words[1], words[2], words[4], basis, words[5][1:] if len(words) > 5 else None)
 
     def post(self, at, group, amount, name, source, target, basis="cash_realized", root=None):
         for account, sign in ((source, -1), (target, 1)):
@@ -259,8 +259,12 @@ def shown(value):
     return {None: "?", True: "yes"}.get(value, value) if not isinstance(value, str) else value
 
 
+def second(text):
+    return f"{(int(text) - START) / 1000:.3f}".rstrip("0").rstrip(".")
+
+
 def short(event):
-    second = (int(event["effectiveMs"]) - START) / 1000
-    at = event["at"]
-    words = [f"{second:.3f}".rstrip("0").rstrip("."), event["kind"], at.get("lot"), f"<{at['party']}>" if "party" in at else None]
-    return " ".join([word for word in words if word] + [f"{key}({shown(value)})" for key, value in event["data"].items()])
+    at, seen = event["at"], event["evidence"]
+    words = [second(event["effectiveMs"]), event["kind"], at.get("lot"), f"<{at['party']}>" if "party" in at else None]
+    data = {**event["data"], **({"seen": [*seen, second(event["observedMs"])]} if len(seen) > 1 else {})}
+    return " ".join([word for word in words if word] + [f"{key}({shown(value)})" for key, value in data.items()])

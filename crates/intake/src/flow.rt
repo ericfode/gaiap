@@ -124,8 +124,7 @@ impl Pairing<'_> {
     }
 
     fn cell(&mut self, leg: &Leg, causes: &[String]) -> Option<Cell> {
-        let goods = self.names.text(leg.unit) != "cr";
-        let account = self.register.find(self.names, leg.account, goods);
+        let account = self.register.find(self.names, leg.account);
         if account.kind == Kind::Estimate { return None; }
         let (came, gone) = self.register.words(&account, causes);
         let name = if account.holes.is_empty() { account.name } else { self.filled(&account.holes, leg) };

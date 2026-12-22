@@ -1,0 +1,118 @@
+"""Plant one mistake at a time in gaiap import and see a test refuse it: tc check --only ecdysis_mutants --with K/N"""
+
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+MUTANTS = (
+    ("a repair is a fee", "accounts.txt", "expense:hull_repair cause found spend:upkeep:repair", "expense:hull_repair cause found spend:fee:repair"),
+    ("the last line of the table that fits wins", "accounts.rt", "self.rules.iter().position(|", "self.rules.iter().rposition(|"),
+    ("half a cent is dropped", "read.rt", "if digit(part, places) >= 5 { value += 1; }", ""),
+    ("rows that are missing are no error", "read.rt", "if count != held {", "if count < held {"),
+    ("a file that is cut short is read", "read.rt", "if last != \"end\" {", "if last == \"none\" {"),
+    ("a part of an answer that failed counts", "told.rt", "!matches!(one.get(\"success\"), Some(J::Bool(false)))", "matches!(one, J::Obj(_))"),
+    ("a bid pays its tax when it is placed", "told.rt", "tax += (held - units * price).max(0);", "tax += 0 * (held - units * price).max(0);"),
+    ("a message explains only its own moment", "claim.rt", "Reach::Near => (teller.at - TICK, teller.at + TICK)", "Reach::Near => (teller.at, teller.at)"),
+    ("two buyers of one price are one", "claim.rt", "(&old.party, &old.unit) == (&fill.party, &fill.unit)", "old.unit == fill.unit"),
+    ("tax is shared by heads", "claim.rt", "fill.worth.max(0) as u64", "fill.worth.min(1) as u64"),
+    ("parts that do not add up are booked", "claim.rt", "if mine.is_empty() || !exact && !one {", "if mine.is_empty() {"),
+    ("a late answer happened when it came", "claim.rt", "home = home.min(*first);", "home = home.max(*first);"),
+    ("what a later file explains counts twice", "claim.rt", "Flow::went(cr, left, purse, MISSING)]", "Flow::went(cr, 0 * left, purse, MISSING)]"),
+    ("fuel from our own pilot is a gift", "claim.rt", "let came = if self.ours(&giver) {", "let came = if giver.is_empty() {"),
+    ("the first half of a trade that fits is joined", "cross.rt", "for sure in [true, false] {", "for sure in [false] {"),
+    ("a seller gets more than the buyer paid", "cross.rt", "gives.cash <= gets.cash && ", ""),
+    ("the fee of a trade between our pilots is lost", "cross.rt", "if give.amount > 0 { tale", "if give.amount < 0 { tale"),
+    ("a correction is a fact of its own", "fact.rt", "again: tail.starts_with('v'),", "again: tail == \"v\","),
+    ("the answer behind a reading comes after it", "fact.rt", ".at.min(at - 1);", ".at.max(at - 1);"),
+    ("an estimate of ecdysis is money", "fact.rt", "if NO_BOOKS.contains(&word(row, \"basis\")) { return; }", ""),
+    ("our own offers are prices", "day.rt", "if self.own(one) { continue; }", "if self.own(one) && units(one) < 0 { continue; }"),
+    ("a hole between two files is no error", "day.rt", "if last.1 != start {", "if last.1 > start {"),
+    ("an older file may come last", "day.rt", "if last.2 >= snapshot {", "if last.2 == i64::MAX {"),
+    ("who comes later was there at the start", "day.rt", "if fact.at > since { fresh", "if fact.at < 0 { fresh"),
+    ("a shelf that ecdysis reads for the first time was empty", "day.rt", "if *amount > then {", "if *amount < then {"),
+    ("rent is asked again in every file", "day.rt", "if all[at] != old[at] { self.ask(what, base, cr, all[at] - old[at]); }", "if all[at] != 0 { self.ask(what, base, cr, all[at]); }"),
+    ("a fight that goes on has ended", "day.rt", "if word(row, \"status\") != \"ended\" { return; }", ""),
+    ("hours of an earlier file count again", "day.rt", "(all[at] - old[at]).max(0));", "all[at].max(old[at]));"),
+    ("a lost command is never answered", "day.rt", " else if known || !self.told.did.is_empty() && !self.told.late { self.asked", " else if known && !known { self.asked"),
+    ("goods of others are ours at the start", "day.rt", "self.guests_at_start(&mut sums);", "sums.retain(|spot, _| spot.0.kind != Kind::Guest);"),
+    ("a reading counts goods of others as ours", "day.rt", "(amount - self.lodged(spot.name, unit)).max(0);", "amount;"),
+    ("a reading shows again what a message told", "day.rt", "self.absorb();", ""),
+    ("one price is shared by units", "deal.rt", "(if known { worth } else { amount })", "(if known { amount } else { amount })"),
+    ("a sale without goods is no question", "deal.rt", "self.ask(UNNAMED, self.now.place, cr, sum(&got, |_| true));", "let _ = UNNAMED;"),
+    ("a sale to our own pilot is a sale", "deal.rt", "if deal != 0 && party.is_none() && !named.is_none() {", "if deal == usize::MAX {"),
+    ("the listing fee is part of the bid", "deal.rt", "(self.told.total(\"listing_fee\") - ", "(0 * self.told.total(\"listing_fee\") - "),
+    ("every purchase on a bid takes its whole tax", "deal.rt", "} else { pool.tax * all / pool.price - pool.levied };", "} else { tax };"),
+    ("a bid is filled before its tax is known", "deal.rt", "let levy = if filled { tax.min(rest - price) } else { rest - price };", "let levy = tax.min(rest - price);"),
+    ("a bid that vanishes leaves its tax", "deal.rt", "let along = flow.word == BUY || flow.word == MISSING;", "let along = flow.word == BUY;"),
+    ("the fee of a job is forgotten", "craft.rt", "takes: takes.clone(), fees });", "takes: takes.clone(), fees: 0 * fees });"),
+    ("a job ends with its first part", "craft.rt", "if left > 0 { return; }", ""),
+    ("a refund gives back everything", "craft.rt", "if amount > want {", "if amount < want {"),
+    ("a job that nobody saw begin is no question", "craft.rt", "self.ask(UNKNOWN, spot.name, *unit, *amount);", "let _ = (UNKNOWN, spot, unit, amount);"),
+    ("fuel made from cells is bought", "craft.rt", "refuels && (burns", "refuels && flow.amount < 0 && (burns"),
+    ("goods in the way of a cancelled ship come back", "craft.rt", "if rest > 0 {", "if rest < 0 {"),
+    ("a parcel for nobody is aid", "pass.rt", "let new = if to.is_none() {", "let new = if to.is_none() && flow.amount < 0 {"),
+    ("lent goods that are gone are no question", "pass.rt", "if flow.word == \"lose:forfeit\" { self.ask(LENT, flow.from.name, flow.unit, part); }", ""),
+    ("a building that was bought was built", "pass.rt", "if !known && goods.is_empty() {", "if !known && goods.len() == usize::MAX {"),
+    ("one loss heard twice is two losses", "ships.rt", "if same {", "if same && signs.is_empty() {"),
+    ("a cover outlives its ship", "ships.rt", "self.uncover(ship);\n        self.fold(pilot);", "self.fold(pilot);"),
+    ("a cover never ends", "ships.rt", "row.1.1 <= end", "row.1.1 < 0"),
+    ("any payment after a loss is a grant", "ships.rt", "if after != FLOOR ||", "if"),
+    ("the modules of a scrapped ship are scrap", "ships.rt", "self.strip(lot, self.now.actor, Some(modules));", "let _ = modules;"),
+    ("a ship we flew is a new ship", "ships.rt", "self.parked(item).unwrap_or(", "self.parked(item).filter(|lot| lot.is_none()).unwrap_or("),
+    ("all that is aboard a new ship is a gift", "ships.rt", "if unit != self.fuel {", "if unit != self.fuel && amount < 0 {"),
+    ("a drone is lost as often as it is told", "ships.rt", "if !self.ships.gone.insert(id) ||", "if !self.ships.gone.insert(id) && self.now.at < 0 ||"),
+    ("what vanishes after a lost command is missing", "story.rt", "let missing = self.unanswered(missing);", ""),
+    ("what was set aside stays aside", "story.rt", "let found = self.answered(found);", ""),
+    ("goods that nobody saw come are used at once", "story.rt", "Now { at: now.at - 1, ..now }", "Now { at: now.at, ..now }"),
+    ("an offer that vanished is still open", "story.rt", "self.enter(back, NONE);", "let _ = back;"),
+    ("a trip ends only where it began", "trips.rt", "trip.from.is_none() || trip.from == now.place", "trip.from == now.place"),
+    ("a trip that served others pays for the goods", "trips.rt", "trip.from = NONE;", "trip.last += 0;"),
+    ("the cost of a trip is shared by kinds", "trips.rt", "J::Str(amount.to_string())", "J::Str((amount / amount).to_string())"),
+    ("goods that stay aboard pay for the trip", "trips.rt", "if base.is_none() || base != but {", "if base.is_none() || !but.is_none() {"),
+    ("a bid has no depth", "worth.rt", "let part = left.min(depth);", "let part = left.max(depth.min(0));"),
+    ("what others paid counts in full", "worth.rt", "self.worth * 8 / (self.units * 10)", "self.worth / self.units"),
+    ("goods beyond the depth bring the last step", "worth.rt", "ask.unwrap_or(last).min(last)", "ask.unwrap_or(last).max(last)"),
+    ("an order stands without its parent", "policy.rt", "wanted.insert(above.parent.clone());", ""),
+    ("the plan counts one pilot", "policy.rt", "whole(order, \"budget_pilots\") * ran", "whole(order, \"budget_pilots\").min(1) * ran"),
+    ("a way needs no fuel", "policy.rt", "if way.fuel > 0 {", "if way.fuel < 0 {"),
+    ("our own policy is not read", "lib.rt", "keys.extend(own);", ""),
+    ("the questions come by name", "lib.rt", "rows.sort_by_key(|row| -row.0);", ""),
+)
+
+
+def run(folder, *words):
+    return subprocess.run(words, cwd=folder, text=True, capture_output=True)
+
+
+def refused(folder, words, module, old, new):
+    path = folder / f"crates/intake/src/{module}"
+    text = path.read_text()
+    if text.count(old) != 1:
+        sys.exit(f"{words}: {old} is not there once")
+    path.write_text(text.replace(old, new))
+    built = run(folder, "tc", "build")
+    if built.returncode:
+        sys.exit(f"{words}: {built.stderr}")
+    tested = run(folder, sys.executable, "-B", "tests/ecdysis.py", "build/inside/gaiap", "0-6")
+    path.write_text(text)
+    return tested.returncode != 0, "; ".join(sorted({case or name for name, case in re.findall(r"^(?:FAIL|ERROR): (\w+).*?(?:case='([^']+)'|$)", tested.stderr, re.M)}))
+
+
+if __name__ == "__main__":
+    part, parts = map(int, (sys.argv[1] if sys.argv[1:] else "1/1").split("/"))
+    with tempfile.TemporaryDirectory() as home:
+        folder = Path(home) / "gaiap"
+        for name in ("crates", "docs", "examples", "tests", "toolchain"):
+            shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(ROOT / "crates.toml", folder)
+        run(folder, "git", "init", "-q")
+        seen = [refused(folder, "nothing", "lib.rt", "mod accounts;", "mod accounts;")[0]]
+        for mutant in MUTANTS[part - 1::parts]:
+            fine, cases = refused(folder, *mutant)
+            seen.append(not fine)
+            print("ok  " if fine else "FAIL", f"{mutant[0]}: {cases}", flush=True)
+    sys.exit(any(seen))

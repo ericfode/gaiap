@@ -106,7 +106,7 @@ impl Story<'_> {
     fn taken(&mut self, flow: Flow, pools: &mut BTreeMap<Sym, Pool>) {
         let lot = flow.from;
         let own = self.stall(Kind::Bid, flow.to) == lot;
-        if own && !flow.early[0] || flow.word == MISSING || flow.word == FOUND { return self.flows.push(flow); }
+        if own && !flow.early[0] { return self.flows.push(flow); }
         let pool = self.pool(lot, pools);
         let (tax, price, all) = (pool.tax - pool.levied, pool.price - pool.gone, pool.gone + flow.amount);
         let part = if own { flow.amount * tax / (tax + price).max(1) } else if all >= pool.price { tax } else { pool.tax * all / pool.price - pool.levied };
@@ -117,7 +117,8 @@ impl Story<'_> {
             self.flows.push(Flow { amount: part, early: [false, flow.early[1]], ..flow });
             return self.flows.push(Flow { amount: flow.amount - part, ..flow });
         }
-        self.flows.push(if flow.word == BUY { Flow { amount: part, early: [false; 2], ..flow } } else { Flow::went(flow.unit, part, lot, "spend:fee:market") });
+        let along = flow.word == BUY || flow.word == MISSING;
+        self.flows.push(if along { Flow { amount: part, early: [false; 2], ..flow } } else { Flow::went(flow.unit, part, lot, "spend:fee:market") });
         self.flows.push(flow);
     }
 

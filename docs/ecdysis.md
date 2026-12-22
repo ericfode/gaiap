@@ -163,6 +163,7 @@ The importer never guesses. What it cannot place shows up in one of two ways.
 | Sales that the game lists only when a pilot docks | The credits are found |
 | What a shipyard of the faction used for a ship | The ship has no cost |
 | Which job made the goods, when one answer speaks of several | The job stays open, and the goods come without a cost |
+| Credits that one file finds and only the next file explains | They stay found on the first day, and count as missing on the day of the answer |
 | Limits, stock to keep, reserve, turns, what you save for | Write them into a file of your own and give it with `--policy`. Its keys replace ours |
 
 ## What the policy gets
