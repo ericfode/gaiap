@@ -153,7 +153,7 @@ impl<'a> Market<'a, '_> {
                 let unsure = loose.contains(rank) || line.loose;
                 let gone = if line.units > 0 { 0 } else { line.amount.min(0) };
                 if line.units < 0 || gone < 0 { self.back(&mut out.rows, queue, Back { rank: *rank, loose: unsure, amount: -gone, units: -line.units.min(0) }); }
-                if line.units <= 0 && line.amount <= 0 { continue; }
+                if line.units <= 0 && line.amount + line.covered <= 0 { continue; }
                 let Some(doubt) = doubted(self.scope, self.parties, key.party) else { continue };
                 queue.push_back(out.rows.len());
                 out.add(Sale { open: line.open, lost: line.lost, loose: line.loose, amount: line.amount, units: line.units.max(0), covered: line.covered, moves: line.moves, vias: line.vias, ..Sale::new(*rank, key, doubt, unsure) });
@@ -231,7 +231,7 @@ impl<'a> Market<'a, '_> {
             let key = self.key(cell, entry, if gain.is_some() { scope.credits } else { self.sold(cell, entry) });
             if doubted(scope, self.parties, key.party).is_none() { continue; }
             let line = out.entry(key).or_default();
-            line.moves.push((index, if sign > 0 { m.amount } else { 0 }));
+            line.moves.push((index, m.amount));
             let covered = rank.and_then(|rank| self.covered.get(&(rank, index))).copied().unwrap_or(0);
             line.amount += sign * (m.amount as i128 - covered);
             line.covered += sign * covered;
