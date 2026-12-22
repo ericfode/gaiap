@@ -23,7 +23,7 @@ class Wreck:
 class Fleet:
     def __init__(self, story):
         self.story, self.flown, self.losses = story, {}, collections.Counter()
-        self.berths, self.parked, self.policies, self.wrecks = {}, {}, {}, {}
+        self.berths, self.parked, self.policies, self.wrecks, self.gone = {}, {}, {}, {}, set()
 
     def board(self, fact):
         left = self.flown.get(fact.pilot)

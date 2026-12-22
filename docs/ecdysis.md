@@ -130,6 +130,8 @@ Nobody had looked, so the first count says what was there when the books began.
 | 4 water, although 10 came in | Nothing at the start, and 6 missing |
 | 7 water in the locker of a pilot who joined later | The pilot brought them |
 
+ecdysis can hold less than nothing in a place when the books begin. Such a place opens empty, and `booked_before_seen` lists the difference.
+
 ## One story, two books
 
 Buying is not a cost. Pilot 2 had 40 fuel in the tank, bought 10 for 20.00 cr and burned 6.
@@ -204,6 +206,32 @@ flowchart LR
 | More or less money came than the price, and nobody says why | One sum. `notes` counts it |
 | A new offer finds a taker at once | That part is a trade. The rest waits, together with its tax |
 | The name has a space or another odd sign | `Station Market` becomes `Station.20Market`. Two names never become one |
+| A gift to a pilot who joined us only later | Given to an outsider. No move |
+
+### A message
+
+Some things happen without a command of ours. ecdysis keeps the messages about them and does not read them, so the money stays unexplained there.
+
+```mermaid
+flowchart LR
+  O["we offer<br/>2 water for 28.00"] --> C["message:<br/>offer accepted"]
+  C -- "28.00 came,<br/>2 water went" --> S["a sale to the pilot<br/>that the offer names"]
+  B["message:<br/>pirate destroyed, 25.00"] -- "31.00 came" --> E["25.00 earned<br/>6.00 unexplained"]
+```
+
+| Case | In the books |
+|---|---|
+| A message or an answer states a bounty, a fare or the reward for a rescue | Earned, up to what came in |
+| The money shows a few seconds earlier or later than the message | The same, if both sums are equal and not more than ten seconds apart |
+| Another faction's pilot accepts our offer | A sale, a purchase, or a swap in which the new goods take the cost of the old ones |
+| A pilot of ours accepts it | One move |
+| Nothing is asked, or nothing is given | A gift. Ours is a cost. Theirs is contributed, no income |
+| The offer sells safe passage | `revenue:service`. For the one who pays it is a fee |
+| A ship that we ordered is ready | One asset, at all that was paid and supplied for it |
+| The order is called off | What does not come back is waste |
+| A launched drone or an outpost is destroyed | Lost at cost. With the outpost go its store and its buildings |
+| Fuel comes from a stranger's ship | A gift |
+| A message states more than the books show | `notes` counts it |
 
 ### A ship
 
@@ -351,6 +379,7 @@ A name stands for every account that begins with it. The longer name wins. [acco
 |---|---|---|
 | `estimates` | Credits that ecdysis made from a quoted price | No receipt says them |
 | `stations` | Rent and guest income by station | ecdysis keeps sums by the hour and no receipts |
+| `rent_owed` | What the last warning of each station says that we owe | ecdysis books no rent |
 | `not_recorded` | Columns that are zero in every row, such as tokens | A zero here means that nobody measured |
 | `booked_before_seen` | Money and goods that a receipt shows and ecdysis posts later, twice, at the wrong station or never | The two books differ by them at the end |
 | `held_back` | Reserves and floors of an account | A plan. Nothing moved |
@@ -370,6 +399,9 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | What a job made, and from what | Goods in and goods out, no link. A job of the faction delivers twice: at the message, and when the queue is read | `job_id`, `produces`, `runs`, and the message `crafting_update` | The oldest open job that expects these goods. If it delivers in parts, each part takes its share by units |
 | What a job will still give | Nothing | `produces`, `runs` | The job stands without a product |
 | What a cancelled job gave back | Nothing for the faction | `refunded`. The rest is waste | All of it, until a count says otherwise |
+| What a bounty or a fare paid when no command caused it | Money that nobody can explain | `pirate_destroyed`, `passenger_arrivals`, `rescue_reward` | It stays unexplained |
+| What became of an offer to another pilot | Money and goods that nobody can explain. The command that accepts one names only its number | `trade_offer` with its terms, `trade_offer_received`, `trade_complete` | The same |
+| What became of an ordered ship, a drone, an outpost | Nothing | `ship_commission_complete`, `cancel_commission`, `drone_destroyed`, `base_destroyed` | They stay in the books |
 | Which ship was lost | Its cargo | `switch_ship`, `buy_listed_ship` | A note in `left-out.json` |
 | Payout, clone and help after a loss | One sum | `insurancePayout`, `cloneCost` | What lifts the wallet to 100 cr is help |
 | Whose goods are on board | Freight only | `accept_mission`, `shipment_id` | |
@@ -409,7 +441,7 @@ Whole numbers are text. A missing value is `null`. The tables come in the order 
 |---|---|---|
 | who | A pilot, a player, an officer, a faction | Same name, same alias, in every column and document |
 | where | A base, a system, a place | The same |
-| thing | A ship, wreck, facility, job, shipment, mission or commission. Others can look it up in the game | The same |
+| thing | A ship, drone, wreck, facility, job, shipment, mission, trade or commission. Others can look it up in the game | The same |
 | plan | An order, a revision, a procedure | The same |
 | mixed | An id built from other ids, such as `asset:pilot_wallet:PILOT` | Replace each part, keep the shape |
 | document | JSON that can name anyone and anything | Keep the fields that columns.json lists, drop the rest |
@@ -445,7 +477,7 @@ Some words are no names. Keep `self` and `station` in an offer, and the word bef
 
 | Document | Names someone | Names a place | Names a thing | Built from ids |
 |---|---|---|---|---|
-| `events.payload_json` | `target`, `target_id`, `partner_id`, `counterparty_id`, `counterparty`, `counterpartyPilotId`, `from_player_id`, `to_player_id`, `player_id`, `sender`, `senderId`, `seller`, `shipper`, `carrier`, `formerOwnerId` | `base_id`, `wreckPoiId`, `wreckSystemId` | `ship_id`, `active_ship_id`, `stored_ship_id`, `old_ship_id`, `scrapped_ship_id`, `wreck_id`, `wreckId`, `job_id`, `facility_id`, `shipment_id`, `mission_id`, `commission_id` | `id`, `source`, `deliver_to` |
+| `events.payload_json` | `target`, `target_id`, `partner_id`, `counterparty_id`, `counterparty`, `counterpartyPilotId`, `from_player_id`, `to_player_id`, `player_id`, `sender`, `senderId`, `seller`, `shipper`, `carrier`, `formerOwnerId`, `ownerId`, `offererId`, `sourcePlayerId`, `sourceUsername` | `base_id`, `baseId`, `stationId`, `wreckPoiId`, `wreckSystemId` | `ship_id`, `active_ship_id`, `stored_ship_id`, `old_ship_id`, `scrapped_ship_id`, `shipId`, `droneId`, `wreck_id`, `wreckId`, `job_id`, `facility_id`, `shipment_id`, `mission_id`, `commission_id`, `commissionId`, `trade_id`, `tradeId` | `id`, `source`, `deliver_to` |
 | `market_books.book_json` | `ownerTag`, `source` | | | |
 | `audit_actions.args_json` | | | | `sourceGroupId` |
 

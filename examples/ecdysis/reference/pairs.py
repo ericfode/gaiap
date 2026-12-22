@@ -44,6 +44,16 @@ class Cell:
         return (self.role, self.place, self.lot) if self.held else (self.role, self.account, None)
 
 
+class Lot:
+    def __init__(self, begins, place=None, party=None):
+        self.begins, self.place, self.party, self.holds = begins, place, party, collections.Counter()
+
+
+class Gap:
+    def __init__(self, id, at, how, where, unit, left):
+        self.id, self.at, self.how, self.where, self.unit, self.left = id, at, how, where, unit, left
+
+
 def cell(register, fact, leg):
     row, names = register.find(leg["account_id"], leg["unit"])
     same = next((case["same"] for case in row.get("when", []) if "same" in case and fact.causes & set(case["causes"])), None)
@@ -53,8 +63,8 @@ def cell(register, fact, leg):
         return Cell("gap", leg["account_id"], row)
     fill = {**names, "by": leg["pilot_id"] or fact.pilot or fact.nobody, "base_id": fact.named("base_id") or leg["base_id"] or fact.place or fact.nowhere}
     new = (leg["amount"] > 0) != (row["role"] == "guest")
-    for key in ("shipment_id", "mission_id", "commission_id", "facility_id"):
-        fill[key] = fact.named(key) or (fact.id if new else "?")
+    named = {"commission_id": fact.commission, **{key: fact.named(key) for key in ("shipment_id", "mission_id", "facility_id")}}
+    fill |= {key: id or (fact.id if new else "?") for key, id in named.items()}
     for hole in re.findall(r"\{(\w+)\}", (row.get("place") or "") + (row.get("lot") or "")):
         need(fill.get(hole), f"{fact.id}: nobody says the {hole} of {leg['account_id']}")
     place, lot = (row[key].format(**fill) if row.get(key) else None for key in ("place", "lot"))

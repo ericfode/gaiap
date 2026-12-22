@@ -4,6 +4,7 @@ import json
 import re
 
 from rows import HERE, TABLES, centi, in_order, joined, need, some, summed, whole
+from said import CALLED_OFF, HEARD, NEWS, SUPPLIED, offers
 
 HOUR = 3_600_000
 KEPT = 6 * 24 * HOUR
@@ -53,7 +54,10 @@ class Fact:
         payload = self.event.get("payload_json") or {}
         later = payload.get("detail") or {} if payload.get("signal") == "command_resolved" else {}
         asked = payload if payload.get("tool") else later
-        self.seen = {one["name"]: one.get("detail") or {} for one in payload.get("events") or []}
+        self.told = collections.defaultdict(list)
+        for one in payload.get("events") or []:
+            self.told[one["name"]].append(one.get("detail") or {})
+        self.seen = {name: told[-1] for name, told in self.told.items()}
         self.details = asked.get("details") or {}
         self.args = asked.get("args") or {}
         self.request = asked.get("requestId")
@@ -63,12 +67,9 @@ class Fact:
         self.place = self.event.get("base_id") or self.event.get("poi_id") or self.event.get("system_id")
         self.causes = {self.event.get("kind"), *self.seen, f"{asked.get('tool')}/{asked.get('action')}"}
         self.done = asked.get("outcome") in (None, "ok", "acknowledged")
-        told = collections.defaultdict(list)
-        for one in payload.get("events") or []:
-            told[one["name"]].append(one.get("detail") or {})
-        self.fills = [Fill(number, *fill) for number, fill in enumerate((*self.answered(asked.get("action") or ""), *self.heard(told["exchange_fill"])))]
+        self.fills = [Fill(number, *fill) for number, fill in enumerate((*self.answered(asked.get("action") or ""), *self.heard(self.told["exchange_fill"])))]
         self.landed = collections.Counter()
-        for one in told["crafting_update"]:
+        for one in self.told["crafting_update"]:
             for part in one.get("outputs") or []:
                 self.landed[one.get("storage") or "station", f"item:{part['itemId']}"] += int(part["quantity"])
 
@@ -90,6 +91,16 @@ class Fact:
         for one in told:
             units, price = int(one.get("quantity") or 0), centi(one.get("priceEach") or 0)
             yield not one.get("factionOrder"), one.get("side"), f"item:{one.get('itemId')}", units, units * price, 0, one.get("counterpartyPilotId")
+
+    def prices(self):
+        sold, contract = [fill for fill in self.fills if fill.own and fill.side == "sell"], self.details.get("contract") or {}
+        if sold and all(fill.worth for fill in sold):
+            yield "sell", sum(fill.worth for fill in sold), sum(fill.bonus for fill in sold)
+        if self.did("spacemolt/unload_passenger") and self.proven("fare_collected") is not None:
+            yield "earn:fare", self.total("fare_collected"), self.total("reserve_bonus")
+        if self.did("spacemolt_shipping/deliver") and contract.get("carrier_payout") is not None:
+            bonus = centi(contract.get("reserve_bonus") or 0)
+            yield "earn:freight", centi(contract["carrier_payout"]) - bonus, bonus
 
     def did(self, name):
         return self.done and name in self.causes
@@ -117,8 +128,12 @@ class Fact:
         return [(f"job:{one['job_id']}", self.bill(one, "refunded")) for one in jobs if one.get("job_id")]
 
     @property
+    def commission(self):
+        return self.named("commission_id") or (self.args.get("id") if self.causes & {SUPPLIED, CALLED_OFF} else None)
+
+    @property
     def works(self):
-        return bool(self.queued() or self.cancelled() or self.landed)
+        return bool(self.queued() or self.cancelled() or self.landed or self.causes & NEWS or self.did(CALLED_OFF))
 
     def named(self, *keys):
         return self.found(keys, (*self.results(), self.details, *self.seen.values(), self.args))
@@ -179,7 +194,9 @@ class Export:
         self.met = {**dict.fromkeys((leg["posting_id"] for leg in file["postings"]), self.snapshot), **(last.met if last else {})}
         self.received = {f"postgres:{row['seq']}": int(row["received_at_ms"]) for row in self.tables["game_facts"]}
         self.events = {row["event_id"]: row for row in self.tables["events"]}
-        self.sent = self.requests()
+        facts = [Fact(id, int(row["at_ms"]), self.received.get(id, self.snapshot), id, row) for id, row in self.events.items()]
+        self.sent, self.offers = self.requests(facts), offers(facts)
+        self.owed = {one["baseId"]: (fact.at, centi(one.get("creditsOwed") or 0)) for fact in sorted(facts, key=Fact.order) for one in fact.told.get("facility_rent_warning", ())}
         self.versions = collections.defaultdict(list)
         for row in self.tables["fact_interpretations"]:
             self.versions[row["source_group_id"]].append((int(row["interpretation_version"]), int(row["updated_at_ms"])))
@@ -250,10 +267,10 @@ class Export:
     def spelled(self, name):
         return self.pilots.get(name) or ODD.sub(lambda odd: "".join(f".{byte:02X}" for byte in odd[0].encode()), name)
 
-    def requests(self):
+    @staticmethod
+    def requests(facts):
         sent = {}
-        for id, row in self.events.items():
-            fact = Fact(id, int(row["at_ms"]), None, id, row)
+        for fact in facts:
             if fact.request:
                 sent[fact.request] = min(fact.sent, sent.get(fact.request, fact.sent))
         return sent
@@ -308,7 +325,7 @@ class Export:
         for id, event in self.events.items():
             if id in self.received and id not in self.facts:
                 fact = Fact(id, int(event["at_ms"]), self.received[id], id, event)
-                if fact.sunk or fact.causes & FLIGHTS or fact.works:
+                if fact.sunk or fact.causes & (FLIGHTS | HEARD) or fact.works:
                     self.facts[id] = fact
         for id, at in self.before.items():
             if id in self.facts:

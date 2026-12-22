@@ -1,0 +1,154 @@
+"""Hears what answers and messages say and ecdysis does not use: sums that were paid, offers that were accepted, fuel from others."""
+import collections
+
+from rows import centi
+
+TICK = 10_000
+MARKET = ("sell", "buy")
+OFFERED, ACCEPTED = "spacemolt_transfer/trade_offer", "spacemolt_transfer/trade_accept"
+ORDERED, SUPPLIED, CALLED_OFF = "spacemolt_ship/commission_ship", "spacemolt_ship/supply_commission", "spacemolt_ship/cancel_commission"
+SUMS = {"pirate_destroyed": ("creditsEarned", "earn:bounty", "revenue:mission_or_bounty"),
+        "passenger_arrivals": ("fareCollected", "earn:fare", "revenue:passenger_fare")}
+NEWS = {"ship_commission_complete", "drone_destroyed", "base_destroyed"}
+HEARD = {*SUMS, "trade_complete", "refueled_by"}
+Offer = collections.namedtuple("Offer", "fact by to gives takes toll")
+Said = collections.namedtuple("Said", "unit amount word account deal", defaults=[None, None])
+
+
+def offers(facts):
+    made = {}
+    for fact in facts:
+        for one in fact.told.get("trade_offer_received", ()):
+            made.setdefault(one["tradeId"], Offer(fact, one["offererId"], fact.pilot, None, None, one.get("offerSafePassage")))
+        if fact.did(OFFERED) and fact.details.get("trade_id"):
+            made[fact.details["trade_id"]] = Offer(
+                fact, fact.pilot, fact.args.get("target"), load(fact.args, "offer"), load(fact.args, "request"), fact.args.get("offer_safe_passage"))
+    return made
+
+
+def load(args, side):
+    return +collections.Counter(cr=centi(args.get(f"{side}_credits") or 0)) + units(args.get(f"{side}_items"))
+
+
+def units(listed):
+    held = collections.Counter()
+    for one in listed or []:
+        held[f"item:{one['item_id']}"] += int(one["quantity"])
+    return held
+
+
+class Hearing:
+    def hear(self):
+        self.spoken, self.settled, beside = collections.defaultdict(collections.Counter), self.receipts(), collections.defaultdict(list)
+        for fact in self.facts:
+            beside[fact.pilot].append(fact)
+        for fact in self.facts:
+            for said in self.statements(fact):
+                near = [other for other in beside[fact.pilot] if abs(other.at - fact.at) <= TICK]
+                for other in sorted(near, key=lambda other: (other is not fact, abs(other.at - fact.at), other.order())):
+                    said = said and self.meet(fact, other, said)
+                if said:
+                    self.notes["a message states money or goods that the books do not show at that time"] += 1
+
+    def receipts(self):
+        opened = {row["root_id"]: row["source_group_id"].partition("|")[0] for row in self.export.tables["suspense_roots"]}
+        settled = set()
+        for fact in self.facts:
+            for known, leg in fact.legs:
+                source = self.export.facts.get(opened.get(leg.get("suspense_root_id")))
+                if source and (known is None or known <= self.now) and self.export.sent.get(fact.request, fact.sent) <= source.at:
+                    settled.add(source.id)
+        return settled
+
+    def statements(self, fact):
+        for name, (key, word, account) in SUMS.items():
+            for one in fact.told.get(name, ()):
+                yield self.some(Said("cr", centi(one.get(key) or 0), word, account))
+        if fact.did("spacemolt/refuel"):
+            yield self.some(Said("cr", fact.total("rescue_reward"), "earn:rescue", "revenue:mission_or_bounty"))
+        if fact.did(ORDERED):
+            yield self.some(*(Said(unit, -amount, None, f"stock:commission_materials:{unit[5:]}") for unit, amount in units(fact.details.get("materials_supplied")).items()))
+        for one in fact.told.get("refueled_by", ()):
+            giver = one.get("sourcePlayerId") or one.get("sourceUsername")
+            if giver and not self.export.member(giver, fact.at):
+                yield self.some(Said("item:fuel", int(one.get("fuel") or 0), "received", None, (giver, None, None)))
+        for one in fact.told.get("trade_complete", ()):
+            yield self.agreed(fact, one, self.export.offers.get(one["tradeId"]))
+
+    @staticmethod
+    def some(*said):
+        return [one for one in said if one.amount]
+
+    def agreed(self, fact, told, offer):
+        if told.get("stationId"):
+            self.notes["a station was sold, and ecdysis does not book it"] += 1
+            return []
+        if offer is None or offer.gives is None:
+            self.notes["somebody accepted an offer of ours, and no file says what it was"] += 1
+            return []
+        paid = told.get("paidCredits")
+        net = collections.Counter(offer.takes if paid is None else {"cr": centi(paid)})
+        net.subtract(offer.gives)
+        both = bool(offer.gives and offer.takes)
+        return self.some(*(Said(unit, amount, self.meant(offer.to, fact.at, amount > 0, unit == "cr", offer.toll, both), None, (offer.to, None, told["tradeId"]))
+                           for unit, amount in sorted(net.items())))
+
+    def meant(self, name, at, came, money, toll, both):
+        if name and not self.export.member(name, at):
+            if toll:
+                return "earn:passage" if came else "spend:fee:toll"
+            if not both:
+                return "received" if came else "given"
+        return "sell" if came == money else "buy"
+
+    def accepted(self, fact, made):
+        id = fact.named("trade_id")
+        offer = self.export.offers.get(id) if fact.did(ACCEPTED) else None
+        if offer is None:
+            return made
+        toll, rows = fact.proven("pass_until_tick") is not None, []
+        for pair in made:
+            own, word = self.market(fact, pair)
+            if own and word in MARKET:
+                money = pair.unit == "cr"
+                pair = pair._replace(deal=(offer.by, None, id), word=self.meant(offer.by, fact.at, (word == "sell") == money, money, toll, True))
+            rows.append(pair)
+        return rows
+
+    def meet(self, teller, fact, said):
+        if fact.id in self.settled:
+            return said
+        sums = collections.Counter()
+        for pair in self.pairs[fact.id]:
+            own, word = self.market(fact, pair)
+            sums[pair.unit, word] += pair.amount if own else 0
+        sums.subtract(self.spoken[fact.id])
+        shown = [(sums[one.unit, one.word] if one.account and one.word else 0, sums[one.unit, "found" if one.amount > 0 else "missing"]) for one in said]
+        if fact is not teller and any(abs(one.amount) not in both for one, both in zip(said, shown)):
+            return said
+        rest = []
+        for one, (told, loose) in zip(said, shown):
+            told = min(max(told, 0), abs(one.amount))
+            new = min(loose, abs(one.amount) - told)
+            self.reword(fact, one, new)
+            self.spoken[fact.id][one.unit, one.word] += told + new
+            left = abs(one.amount) - told - new
+            if new and fact is not teller:
+                self.rests[fact.id].append(teller)
+            if new and one.deal and one.deal[2]:
+                self.rests[fact.id].append(self.export.offers[one.deal[2]].fact)
+            if left:
+                rest.append(one._replace(amount=left if one.amount > 0 else -left))
+        return rest
+
+    def reword(self, fact, one, left):
+        rows, how = [], "found" if one.amount > 0 else "missing"
+        for pair in self.pairs[fact.id]:
+            part = min(left, pair.amount) if pair.unit == one.unit and self.market(fact, pair) == (True, how) else 0
+            if part:
+                left -= part
+                new = pair._replace(amount=part, word=one.word, deal=one.deal)
+                rows.append(new._replace(**{"source" if one.amount > 0 else "sink": self.at(one.account, one.unit, fact, pair.pilot)}) if one.account else new)
+            if pair.amount > part:
+                rows.append(pair._replace(amount=pair.amount - part))
+        self.pairs[fact.id] = rows

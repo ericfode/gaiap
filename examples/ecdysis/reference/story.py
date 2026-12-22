@@ -3,29 +3,30 @@ import collections
 
 from export import REFITTED, SCRAPPED, TREASURY, WALLET, Fact
 from fleet import Fleet
-from pairs import HELD, add, cell, line, met, pairs
+from pairs import HELD, Gap, Lot, add, cell, line, met, pairs
 from rows import centi, need
-from scene import Gap, Lot, Scene
+from said import MARKET, Hearing
+from scene import Scene
 
-MARKET = ("sell", "buy")
 FUELED = "fuel from another ship"
 FACTION = "treasury"
 Trade = collections.namedtuple("Trade", "fact side who named goods cash spots")
 
 
-class Story:
+class Story(Hearing):
     def __init__(self, export, now):
         self.export, self.now = export, now
         self.events, self.lots, self.jobs, self.gaps = {}, {}, collections.OrderedDict(), []
         self.free, self.ahead, self.marks, self.notes, self.renamed = (collections.Counter() for _ in range(5))
         self.gifts, self.travels, self.doubted, self.counted = collections.defaultdict(list), [], {}, set()
-        self.heard, self.hears, self.delivered = collections.Counter(), 0, collections.Counter()
+        self.heard, self.hears, self.delivered, self.rests = collections.Counter(), 0, collections.Counter(), collections.defaultdict(list)
         self.fleet = Fleet(self)
         self.facts = sorted(export.facts.values(), key=Fact.order)
         self.pairs = {}
         for fact in self.facts:
             legs = [leg for known, leg in fact.legs if known is None or known <= now]
-            self.pairs[fact.id] = self.dealt(fact, pairs(export.register, fact, legs, self.marks))
+            self.pairs[fact.id] = self.accepted(fact, self.dealt(fact, pairs(export.register, fact, legs, self.marks)))
+        self.hear()
         self.open()
         self.crossed()
         self.between()
@@ -44,7 +45,7 @@ class Story:
         self.fleet.expire(export.end)
 
     def put(self, fact, slot, kind, data, at=None, rests=(), effective=None, observed=None, known=0):
-        id, number = f"{fact.id}/{slot}", 2
+        id, number, rests = f"{fact.id}/{slot}", 2, (*rests, *self.rests[fact.id])
         while id in self.events:
             id, number = f"{fact.id}/{slot}/{number}", number + 1
         evidence = sorted({one.evidence for one in (fact, *rests) if one.evidence})
@@ -139,20 +140,20 @@ class Story:
                     yield pair._replace(amount=amount, word=said)
 
     def helped(self, fact, made):
-        def sold(pair):
-            return pair.unit == "cr" and self.market(fact, pair) == (True, "sell")
-        fills = [fill for fill in fact.fills if fill.own and fill.side == "sell"]
-        bonus, more = sum(fill.bonus for fill in fills), sum(pair.amount for pair in made if sold(pair)) - sum(fill.worth for fill in fills)
-        if fills and all(fill.worth for fill in fills) and more != bonus:
-            self.notes["a sale brought another sum than its price, so a fee or a bonus of the Galactic Reserve may hide in it"] += 1
-        if not bonus or more != bonus:
-            return made
-        parts = []
-        for pair in made:
-            part = min(bonus, pair.amount) if sold(pair) and pair.sink.held else 0
-            bonus -= part
-            parts += [pair._replace(amount=amount, word=word) for amount, word in ((pair.amount - part, pair.word), (part, "collect:support")) if amount]
-        return parts
+        def paid(pair, word):
+            return pair.unit == "cr" and self.market(fact, pair) == (True, word)
+        for word, price, bonus in fact.prices():
+            more = sum(pair.amount for pair in made if paid(pair, word)) - price
+            if more != bonus:
+                self.notes["a sale, a fare or a delivery brought another sum than its answer says, so a fee or a bonus of the Galactic Reserve may hide in it"] += 1
+            elif bonus:
+                parts = []
+                for pair in made:
+                    part = min(bonus, pair.amount) if paid(pair, word) and pair.sink.held else 0
+                    bonus -= part
+                    parts += [pair._replace(amount=amount, word=said) for amount, said in ((pair.amount - part, pair.word), (part, "collect:support")) if amount]
+                made = parts
+        return made
 
     def deal(self, fact, fill):
         return fill.party, fill.unit, fill.number if self.export.member(fill.party, fact.at) else None

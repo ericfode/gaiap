@@ -2,7 +2,8 @@
 import collections
 
 from export import LISTED, TREASURY
-from pairs import Pair
+from pairs import Lot, Pair, line
+from said import CALLED_OFF, units
 
 
 class Job:
@@ -245,6 +246,39 @@ class Jobs:
             homes.setdefault((unit == "cr", where.key), []).append((self.pair(unit, amount), where))
         self.closed(id, job, homes)
         return rest
+
+    def launched(self):
+        story = self.story
+        for one in self.fact.told.get("ship_commission_complete", ()) if self.lead else ():
+            lot, ship, place = f"commission:{one['commissionId']}", one.get("shipId") or one["commissionId"], one.get("baseId") or self.base
+            held = story.lots.pop(lot, None)
+            if held is None:
+                story.notes["a ship that was ordered is ready, and no file says what it cost"] += 1
+                continue
+            cash, used = held.holds.pop("cr", 0), [line(unit, units, {}) for unit, units in sorted((+held.holds).items())]
+            if cash:
+                self.put(f"spend/{lot}", "spend", {"by": [{"as": "escrow", "amount": str(cash)}]}, lot=lot, place=place)
+            self.put(f"yield/{lot}", "yield", {**({"used": used} if used else {}), "plant": [{"lot": f"ship:{ship}", "item": one.get("shipClass") or "ship"}], "final": True}, lot=lot, place=place)
+            story.lots[f"ship:{ship}"], story.fleet.parked[ship] = Lot("plant"), place
+
+    def called_off(self):
+        story, fact, lot = self.story, self.fact, f"commission:{self.fact.commission}"
+        if not self.lead or not fact.did(CALLED_OFF) or lot not in story.lots or fact.proven("refund") is None:
+            return
+        back = collections.Counter(cr=fact.total("refund")) + units(fact.details.get("materials_returned"))
+        for pair in self.passes:
+            back[pair.unit] -= pair.amount if pair.source.lot == lot else 0
+        for unit, amount in sorted((+back).items()):
+            accounts = ("asset:ship_commission", TREASURY) if unit == "cr" else (f"stock:commission_materials:{unit[5:]}", self.shelf("station", unit[5:], self.base))
+            source, sink = (story.at(account, unit, fact, self.pilot) for account in accounts)
+            story.early(sink, unit, amount)
+            self.passes.append(self.pair(unit, amount)._replace(source=source, sink=sink))
+        self.passed()
+        lost = +story.lots[lot].holds
+        if lost:
+            self.waste(lot, self, lost)
+            self.put(f"close/{lot}", "close", {}, lot=lot)
+        del story.lots[lot]
 
     def waste(self, id, job, lost):
         goods = [{"item": unit[5:], "units": str(units), "lot": id} for unit, units in sorted(lost.items()) if unit != "cr"]

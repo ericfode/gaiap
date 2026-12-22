@@ -31,6 +31,34 @@ class Losses:
         self.lose(self.died("cause") if self.died("cause") in CAUSES else self.fact.sunk, goods, cash, True)
         self.story.fleet.sink(self.fact)
 
+    def shot_down(self):
+        story = self.story
+        for one in self.fact.told.get("drone_destroyed", ()) if self.lead else ():
+            pilot, lot = story.export.pilots.get(one.get("ownerId") or self.pilot), None
+            if one["droneId"] in story.fleet.gone or not pilot:
+                continue
+            story.fleet.gone.add(one["droneId"])
+            lot = story.lots.get(f"drones:{pilot}")
+            flying = sorted(unit for unit, units in lot.holds.items() if units) if lot else []
+            unit = next((unit for unit in flying if unit == f"item:{one.get('droneType')}" or len(flying) == 1), None)
+            if unit:
+                lot.holds[unit] -= 1
+                self.put(f"lose/{one['droneId']}", "lose", {"cause": "combat", "goods": [line(unit, 1, {"lot": f"drones:{pilot}"})]}, actor=pilot)
+            else:
+                story.notes["a drone was lost, and nobody says which one it was"] += 1
+
+    def razed(self):
+        story = self.story
+        for base in dict.fromkeys(one.get("baseId") for one in self.fact.told.get("base_destroyed", ()) if self.lead):
+            plant = [{"lot": id} for id, lot in story.lots.items() if id == f"station:{base}" or id.startswith("facility:") and lot.place == base]
+            goods = [line(unit, units, {"place": place}) for (place, unit), units in sorted(story.free.items()) if place in (base, f"bunker:{base}") and units > 0]
+            if plant or goods:
+                self.put(f"lose/{base}", "lose", {"cause": "combat", **({"goods": goods} if goods else {}), **({"plant": plant} if plant else {})}, place=base)
+            for one in plant:
+                del story.lots[one["lot"]]
+            for one in goods:
+                story.free[one["place"], f"item:{one['item']}"] = 0
+
     def died(self, key):
         return (self.fact.seen.get("player_died") or {}).get(key)
 

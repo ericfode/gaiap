@@ -33,6 +33,7 @@
    "guests": "5500"
   }
  ],
+ "rent_owed": [],
  "not_recorded": [
   "direct_cash_usd_micro",
   "direct_shadow_usd_micro",
