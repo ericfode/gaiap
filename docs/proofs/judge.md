@@ -259,12 +259,15 @@ flowchart TB
   classDef cut fill:#f2b134,color:#1a1a1a,stroke:#a87410
 ```
 
-| The period starts after | Where that is | The files allow |
-|---:|---|---|
-| 11 | The first moment of a stretch | 10 to 30 |
-| 12 | Inside a stretch | 0 to 40 |
-| 13 | The last moment of a stretch | 10 to 30 |
-| 17 | Between two files | 10 to 30 |
+| The period starts after | Where that is | The files allow | If nothing happens during a stretch |
+|---:|---|---|---|
+| 11 | The first moment of a stretch | 10 to 30 | 20 |
+| 12 | Inside a stretch | 0 to 40 | 20 |
+| 13 | The last moment of a stretch | 10 to 30 | 20 |
+| 17 | Between two files | 10 to 30 | 10 to 30 |
+
+- So let a period end with the last moment of a stretch, not inside it.
+- For the last column, take the edge of the period as the only moment of the file, and print the premise `quiet-at-edges`. A verdict that rests on it may confirm a claim, never refute it: one act in those moments would make an honest claim look false.
 
 ### Several pilots in one file
 

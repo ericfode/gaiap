@@ -1109,9 +1109,13 @@ class Page(unittest.TestCase):
                  for files, says, name, allowed, why in self.rows("Files", "Says", "Verdict", "The files allow", "Why")]
         files, length = re.search(r"Here the files are `(.+?)`, and each period is (\d+) moments long", self.text).groups()
         files = readings(files)
-        for start, where, allowed in self.rows("The period starts after", "Where that is", "The files allow"):
+        for start, where, allowed, quiet in self.rows(
+                "The period starts after", "Where that is", "The files allow", "If nothing happens during a stretch"):
             self.assertEqual(where, place(files, int(start)))
-            cases.append(([int(start), int(start) + int(length), 0], files, "20", "bounded", amounts_of(allowed), ""))
+            ends = [int(start), int(start) + int(length)]
+            still = [next(([end, end, count, since] for end in ends if sure <= end <= last), [sure, last, count, since]) for sure, last, count, since in files]
+            for looks, amounts in ((files, amounts_of(allowed)), (still, amounts_of(quiet))):
+                cases.append(([*ends, 0], looks, "20", "verified" if amounts == (20, 20) else "bounded", amounts, ""))
         given = answers(["judge", [1, asked, whole, [[1, looks]], []], ["plain", amounts_of(says)], [], 0] for asked, looks, says, *_ in cases)
         for (asked, looks, _, name, allowed, why), answer in zip(cases, given, strict=True):
             with self.subTest(period=asked, looks=looks):
@@ -1169,7 +1173,8 @@ class Page(unittest.TestCase):
         self.assertEqual([cell(row[0]) for row in self.rows("Printed", "It says", "Then")], names["flaws"])
         self.assertEqual([cell(row[0]) for row in self.rows("Answer", "When", "Proven")], ["always", "never", "sometimes"])
         known = {name for name, _ in names["premises"]} | set(names["flaws"]) | {"pilot-1", "pilot-2", "pilot-3"}
-        self.assertEqual(set(re.findall("`([a-z]+(?:-[a-z0-9]+)+)`", self.text)) - known, set())
+        given_by_the_standard = {"quiet-at-edges"}
+        self.assertEqual(set(re.findall("`([a-z]+(?:-[a-z0-9]+)+)`", self.text)) - known, given_by_the_standard)
 
     def test_every_proof_named_exists(self):
         theorems = set(re.findall(r"`([A-Z]\w+)\.([\w-]+)`", self.text))
