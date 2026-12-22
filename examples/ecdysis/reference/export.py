@@ -66,7 +66,7 @@ class Fact:
         self.seen = {name: told[-1] for name, told in self.told.items()}
         self.args = asked.get("args") or {}
         self.request = asked.get("requestId")
-        self.sent = min(at, int(asked.get("decisionAtMs") or at))
+        self.since = min(at, int(asked.get("decisionAtMs") or at) + 1)
         self.nobody, self.nowhere = (None, None) if evidence else ("before", "elsewhere")
         self.pilot = self.event.get("pilot_id")
         self.place = later.get("requestBaseId") or self.event.get("base_id") or self.event.get("poi_id") or self.event.get("system_id")
@@ -226,7 +226,7 @@ class Export:
         self.received = {f"postgres:{row['seq']}": int(row["received_at_ms"]) for row in self.tables["game_facts"]}
         self.events = {row["event_id"]: row for row in self.tables["events"]}
         facts = [Fact(id, int(row["at_ms"]), self.received.get(id, self.snapshot), id, row) for id, row in self.events.items()]
-        self.sent, self.offers = self.requests(facts), offers(facts)
+        self.asked, self.offers = self.requests(facts), offers(facts)
         self.owed = {one["baseId"]: (fact.at, centi(one.get("creditsOwed") or 0)) for fact in sorted(facts, key=Fact.order) for one in fact.told.get("facility_rent_warning", ())}
         self.versions = collections.defaultdict(list)
         for row in self.tables["fact_interpretations"]:
@@ -300,11 +300,14 @@ class Export:
 
     @staticmethod
     def requests(facts):
-        sent = {}
+        asked = {}
         for fact in facts:
             if fact.request:
-                sent[fact.request] = min(fact.sent, sent.get(fact.request, fact.sent))
-        return sent
+                asked[fact.request] = min(fact.since, asked.get(fact.request, fact.since))
+        return asked
+
+    def since(self, fact):
+        return self.asked.get(fact.request, fact.since)
 
     def sights(self):
         for row in self.tables["sights"]:

@@ -266,8 +266,8 @@ class Story(Hearing, Recall):
         return told
 
     def unsolved(self, fact, how, unit, places, amount):
-        sent = self.export.sent.get(fact.request, fact.sent)
-        fits = [gap for gap in self.gaps if gap.left and gap.at >= sent and (gap.how, gap.unit) == (how, unit) and gap.where.place in places]
+        since = self.export.since(fact)
+        fits = [gap for gap in self.gaps if gap.left and gap.at >= since and (gap.how, gap.unit) == (how, unit) and gap.where.place in places]
         return sorted(fits, key=lambda gap: (gap.left != amount, gap.at, gap.id))
 
     def shown(self, look):
@@ -478,7 +478,7 @@ class Story(Hearing, Recall):
             for _, leg in fact.legs:
                 if leg.get("suspense_root_id") and leg["amount"] > 0:
                     cleared[leg["suspense_root_id"]] += leg["amount"]
-                    since[fact.pilot] = min(self.export.sent.get(fact.request, fact.sent), since.get(fact.pilot, fact.at))
+                    since[fact.pilot] = min(self.export.since(fact), since.get(fact.pilot, fact.at))
         for row in self.export.tables["suspense_roots"]:
             amount = int(row["remaining_scaled"]) + cleared[row["root_id"]]
             if amount and since.get(row["scope_key"], start.at + 1) <= int(row["opened_at_ms"]) <= start.at:

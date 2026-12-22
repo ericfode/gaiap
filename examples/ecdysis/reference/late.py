@@ -19,7 +19,7 @@ class Recall:
 
     def recalled(self, late):
         made, near = pairs(self.export.register, late, list(self.legs(late)), collections.Counter()), self.around(late)
-        older = self.asked(late) <= self.export.start
+        older = self.export.since(late) <= self.export.start
         moved, cells, spots = collections.Counter(), collections.defaultdict(list), {}
         for pair in made:
             for where, way in (pair.sink, 1), (pair.source, -1):
@@ -35,8 +35,6 @@ class Recall:
             elif not cells[spot][0].place.startswith("locker:"):
                 self.notes["an answer that came late states a trade that the readings around it do not show"] += 1
                 return False
-        if all(spots.get(spot) is late for spot in moved):
-            return False
         first = min([late, *spots.values()], key=Fact.order)
         new = late if first is late else self.again(late, first)
         for spot, amount in moved.items():
@@ -45,7 +43,7 @@ class Recall:
                 self.travels.append((cells[spot][0].place, spot[1], new.at, spots[spot].at))
             for where in cells[spot]:
                 where.early = spot not in spots
-        self.rests[new.id] += [fact for fact in dict.fromkeys(spots.values()) if fact is not late]
+        self.rests[new.id] += spots.values()
         if new is not late:
             self.facts.append(new)
         self.pairs[new.id] = self.dealt(new, made) + self.pairs.get(new.id, [])
@@ -63,11 +61,8 @@ class Recall:
             return int(row["at_ms"]), int(row["event_id"].split(":")[1])
         told = late.order()[:2]
         later = [order(row) for row in self.export.events.values() if row["pilot_id"] == late.pilot and row["payload_json"].get("signal") not in RECEIPTS]
-        since, until = self.asked(late), min((at for at in later if at > told), default=told)
+        since, until = self.export.since(late), min((at for at in later if at > told), default=told)
         return [fact for fact in self.facts if fact.pilot == late.pilot and since <= fact.at and fact.order()[:2] <= until]
-
-    def asked(self, late):
-        return self.export.sent.get(late.request, late.sent)
 
     def shows(self, late, fact, pair, spot, up):
         mine, far = (pair.sink, pair.source) if up else (pair.source, pair.sink)

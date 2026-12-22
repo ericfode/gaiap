@@ -55,7 +55,7 @@ class Hearing:
                     self.notes["a message states money or goods that the books do not show at that time"] += 1
 
     def repeated(self, fact, pair):
-        word, since, left = self.market(fact, pair)[1], self.export.sent.get(fact.request, fact.sent), pair.amount
+        word, since, left = self.market(fact, pair)[1], self.export.since(fact), pair.amount
         for (at, pilot, told), amount in sorted(self.named.items()):
             part = min(left, amount) if at >= since and (pilot, told) == (fact.pilot, word) else 0
             self.named[at, pilot, told] -= part
@@ -67,8 +67,7 @@ class Hearing:
             for one in fact.told.get(name, ()):
                 if name != "passenger_arrivals" or self.new_fare(fact, one.get(key)):
                     yield self.some(Said("cr", centi(one.get(key) or 0), word, account), Said("cr", centi(one.get("reserveBonus") or 0), "collect:support"))
-        if fact.did("spacemolt/refuel"):
-            yield self.some(Said("cr", fact.total("rescue_reward"), "earn:rescue", "revenue:mission_or_bounty"))
+        yield self.some(Said("cr", fact.total("rescue_reward"), "earn:rescue", "revenue:mission_or_bounty"))
         if fact.did(ORDERED):
             yield self.some(*(Said(unit, -amount, None, f"stock:commission_materials:{unit[5:]}") for unit, amount in units(fact.details.get("materials_supplied")).items()))
         for one in fact.told.get("refueled_by", ()):
