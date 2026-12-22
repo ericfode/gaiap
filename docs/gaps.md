@@ -15,9 +15,9 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 327 |
+| settled | The text decides, and nothing else is missing | 330 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 26 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 65 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 62 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
 
@@ -310,7 +310,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C89 | Holders are paid with the money of the next holders | Buyer of shares | All that was ever paid out stands beside all that was ever earned | [902], [606] | settled, needs a format |
 | C90 | A friend signs for shares and never pays, and the capital rises at once | Buyer of shares, lender | Shares count when they are paid for | [902], [316] | settled |
 | C91 | An officer gets shares for a cent. A week later outsiders pay 5 cr | Buyer of shares | Each issue with its number, its price and whether the buyer is related | [902], [317] | settled, needs a format |
-| C92 | One ship is pledged for two loans | Lender | It is printed with both | [310] | settled, needs a format |
+| C92 | One ship is pledged for two loans | Lender | It is printed with both | [310] | settled |
 | C93 | A friend pays back each loan with the next one | Lender | The new loan is as old as the one it pays for | [318] | settled |
 | C94 | Goods are sold on the last day, and the buyer may return them for a month | Buyer of shares | They were not sold while the buyer may return them | [317] | settled |
 | C95 | A report says that it follows this standard, and leaves out the rule that hurts | Lender | It names every rule it departs from, with the reason and the effect. If it does not, it does not follow the standard | [801], [600] | settled, needs a format |
@@ -334,7 +334,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P09 | The three periods before | Implementer | Earlier statements, or the journal itself | [602] | settled |
 | P10 | Lowest cash inside a period | Implementer | Running balance after each moment | [806], [205] | settled |
 | P11 | Unpriced units in a pool | Implementer | A register beside the pool | [303] | settled |
-| P12 | Which recipe version a job used | Implementer | On the job. Without a recipe, say so | [305] | settled, needs a format |
+| P12 | Which recipe version a job used | Implementer | On the job. Without a recipe, say so | [305] | settled |
 | P13 | Where a leaving pilot's goods belong | Members | A list of what a pilot may keep | [1009] | settled, needs a format |
 | P14 | Why should a public counter give an upper limit? | Verifier | A premise of its own: the counter counts all of this | [1104] | settled |
 | P15 | Public pages that show only the present or the last days | Verifier | Save them in time. A copy counts when a second party has the same one | [1101] | settled |
@@ -346,7 +346,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P21 | What does an order still hold? | Implementer | The cost of everything in its open lots | [607] | settled |
 | P22 | A corrected entry never equals the entry of the other side | Partners | An entry and its corrections are one deal | [1108] | settled |
 | P23 | Public counters also count sales between members, sales bought back and what pilots sell for themselves. They leave out the faction's own orders. An honest report looks false | Everybody | The report prints the number that the counter must show, and the bridge to it | [1101], [1106] | settled |
-| P24 | What did one member pay another? The transfer has no price | Verifier | The price is kept with the transfer | [317] | settled, needs a format |
+| P24 | What did one member pay another? The transfer has no price | Verifier | The price is kept with the transfer | [317] | settled |
 | P25 | Whom does a claim mean, if tags and names change hands? | Verifier | The id in the public file. A pilot has none: name and date of creation | [1101] | settled |
 | P26 | A claim speaks of a pilot under an alias, and nobody can check it | Verifier | It names the id, or it is no claim | [1101], [608] | settled |
 | P27 | Can an outsider see that a pilot is missing from the report? | Buyer of shares | Yes. Everybody on the public roster is inside or listed as left out, so the numbers must sum | [101], [1109] | settled, needs a format |

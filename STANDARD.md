@@ -2961,11 +2961,11 @@ Goods accounts keep two units: `item:water` for every unit, and `unpriced:water`
 |---|---|---|---|---|
 | `holder:register` | Shares and notes by holder | holders | `lw` | [903] |
 | `holder:outstanding` | All shares and notes issued | outstanding | `l` | [903] |
-| `memo:open` (new) | Work that has begun and not ended: jobs, trips, shipments, orders. Below it `product`, what a job will give, and `busy`, the ship or machine it takes | open-work | `plqw` | [318] |
+| `memo:open` (new) | Work that has begun and not ended: jobs, trips, shipments, orders. Below it `product`, what a job will give and by which recipe, and `busy`, the ship or machine it takes | open-work | `plqw` | [318] |
 | `memo:committed` | What the group has promised to pay | committed | `lqw` | [316] |
 | `memo:promised` (new) | What the group has promised to deliver | promised | `lqw` | [316] |
-| `memo:claimed` (new) | Asked for and not yet certain, such as an insurance claim | claimed | `lqw` | [309] |
-| `memo:exposed` (new) | The most a promise could cost | exposed | `lqw` | [316] |
+| `memo:claimed` (new) | Asked for and not yet certain, such as an insurance claim. Below it `pledge`, a thing that secures what others owe | claimed | `lqw` | [309] |
+| `memo:exposed` (new) | The most a promise could cost. Below it `pledge`, a thing that secures what the group owes | exposed | `lqw` | [316] |
 | `memo:due` (new) | When it falls due | due | `lw` | [318] |
 | `memo:life` (new) | Uses or days left in an asset that wears | service-left | `l` | [307] |
 | `memo:counted` (new) | What the last count showed | counted | `pil` | [203] |
