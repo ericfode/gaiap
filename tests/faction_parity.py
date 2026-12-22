@@ -455,7 +455,7 @@ class Parity(unittest.TestCase):
     def sample(self, name):
         if name == "initiative":
             return self.first
-        rows = OTHER if name == "other" else json.loads((DEMO / f"{name}.json").read_text())
+        rows = OWN[name] if name in OWN else json.loads((DEMO / f"{name}.json").read_text())
         return {**self.first, "work": json.loads((DEMO / "work.json").read_text()), "counts": [], "events": [self.first["events"][0], *rows]}
 
     def command(self, *args):
@@ -494,7 +494,27 @@ class Parity(unittest.TestCase):
                 if move["unit"].startswith("life:") and entry["kind"] == "wear":
                     total[f"usage:{entry['at']['lot']}", f"stock:service:{entry['at']['purpose']}"] += int(move["amount"])
                     total[f"usage:{entry['at']['lot']}", "contra:meter"] -= int(move["amount"])
+        self.give_what_is_set_aside_its_share(desk, entries, total)
         return {key: value for key, value in total.items() if value}
+
+    def give_what_is_set_aside_its_share(self, desk, entries, total):
+        pools = defaultdict(lambda: defaultdict(int))
+        for entry in entries:
+            for move in entry["moves"]:
+                for sign, end in ((-1, move["from"]), (1, move["to"])):
+                    account, at = cell(entry, end)
+                    place, lot = dict(at).get("place"), dict(at).get("lot")
+                    if move["unit"].startswith("item:") and (account == "held:reserved" or account == "held:free" and not lot):
+                        pools[place, move["unit"].removeprefix("item:")][lot] += sign * int(move["amount"])
+        for (place, item), units in pools.items():
+            pool = "cr", f"asset:stock:{place}:{item}"
+            cost = total[pool]
+            for lot in units:
+                if lot and units[lot]:
+                    share, rest = divmod(cost * units[lot], sum(units.values()))
+                    self.assertEqual(rest, 0, (place, item, lot))
+                    total[pool] -= share
+                    total[desk.named("cr", "asset:stock", {"place": place, "item": item, "lot": lot})] += share
 
     def trial(self, result):
         rows = defaultdict(int)
@@ -572,6 +592,13 @@ class Parity(unittest.TestCase):
             with self.subTest(sample=name), self.assertRaises(AssertionError):
                 self.agree(desk, entries, self.theirs(changed, counts=[]))
 
+    def test_a_delivery_in_between_is_shared_with_what_is_set_aside(self):
+        data = self.sample("delivery")
+        desk, entries = self.ours(data)
+        ours, theirs = self.closing(desk, entries), self.trial(self.theirs(data))
+        self.assertEqual({key: (ours.get(key, 0), theirs.get(key, 0)) for key in {*ours, *theirs} if ours.get(key, 0) != theirs.get(key, 0)},
+                         {("cr", "asset:stock:port:ore"): (2250, 2500), ("cr", "asset:wip:build:kiln"): (790, 540)})
+
     def test_counts_agree_and_leave_no_open_difference(self):
         _, entries = self.ours(self.first)
         counted = next(entry for entry in entries if entry["kind"] == "count")
@@ -623,15 +650,21 @@ def step(index, action, work=None):
             "revision": 1 if work else None, "pilot": None, "site": "port", "action": action}
 
 
-OTHER = [step(index, action, work) for index, (action, work) in enumerate([
-    ({"grant": {"amount": 700}}, None), ({"service": {"amount": 900}}, "haul"), ({"reserve": {"amount": 300}}, None), ({"reserve": {"amount": 40}}, None),
-    ({"unreserve": {"amount": 100}}, None), ({"distribute": {"amount": 250}}, None), ({"taxPaid": {"amount": 60}}, None),
-    ({"unidentifiedIn": {"amount": 90, "owner": "treasurer", "needed": "receipt"}}, None),
-    ({"identify": {"entry": "other-7", "amount": 30, "classification": "grant"}}, None),
-    ({"identify": {"entry": "other-7", "amount": 20, "classification": "capital"}}, None),
-    ({"unidentifiedOut": {"amount": 50, "owner": "treasurer", "needed": "invoice"}}, None),
-    ({"identify": {"entry": "other-10", "amount": 10, "classification": "tax"}}, "build"),
-    ({"identify": {"entry": "other-10", "amount": 15, "classification": "overhead"}}, None)])]
+OWN = {name: [step(index, action, work) for index, (action, work) in enumerate(rows)] for name, rows in {
+    "delivery": [
+        ({"purchase": {"place": "port", "item": "ore", "units": 10, "landed": 1000}}, "build"),
+        ({"issueStock": {"job": "kiln", "place": "port", "item": "ore", "units": 5}}, "build"),
+        ({"purchase": {"place": "port", "item": "ore", "units": 10, "landed": 2000}}, "build"),
+        ({"convertJob": {"job": "kiln", "cost": 40, "inputs": [{"item": "ore", "units": 5}]}}, "build")],
+    "other": [
+        ({"grant": {"amount": 700}}, None), ({"service": {"amount": 900}}, "haul"), ({"reserve": {"amount": 300}}, None), ({"reserve": {"amount": 40}}, None),
+        ({"unreserve": {"amount": 100}}, None), ({"distribute": {"amount": 250}}, None), ({"taxPaid": {"amount": 60}}, None),
+        ({"unidentifiedIn": {"amount": 90, "owner": "treasurer", "needed": "receipt"}}, None),
+        ({"identify": {"entry": "other-7", "amount": 30, "classification": "grant"}}, None),
+        ({"identify": {"entry": "other-7", "amount": 20, "classification": "capital"}}, None),
+        ({"unidentifiedOut": {"amount": 50, "owner": "treasurer", "needed": "invoice"}}, None),
+        ({"identify": {"entry": "other-10", "amount": 10, "classification": "tax"}}, "build"),
+        ({"identify": {"entry": "other-10", "amount": 15, "classification": "overhead"}}, None)]}.items()}
 NAMES = ["initiative", "stores", "contracts", "fleet", "assignments", "other"]
 
 

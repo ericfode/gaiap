@@ -896,4 +896,5 @@ Nothing is guessed. The message names the line or the event.
 |---|---|---|
 | Hours available | One account for idle and one for productive time | One pool |
 | Cancelled jobs | A register of their own | `out:lost` or `out:used` of the job |
+| Goods set aside | They keep the cost of the day they were set aside | They keep their share of the [pool](#how-a-cost-is-found), so a delivery in between counts |
 | An explained difference | Dated when it was explained | Dated when it arose |
