@@ -28,9 +28,11 @@ use crate::outcomes::Outcomes;
 use crate::public;
 use crate::purchases;
 use crate::rates;
+use crate::stores::Stores;
 use crate::trial;
 use crate::tree::Axis;
 use crate::trips;
+use crate::trust;
 use crate::values;
 use crate::view::View;
 
@@ -61,8 +63,10 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let counts = Counts::gather(f, &now);
     let goods = Goods::gather(f, &now);
     let roots = open::roots(f, &now);
-    let opens = open::gather(f, &now, &roots);
+    let (opens, settled) = open::gather(f, &now, &roots);
     let trade = Trade { deals: friends::gather(f, &now, &bought), ever: friends::ever(f, &now), favors };
+    let stores = Stores::new(f, &now, &goods);
+    let trusts = trust::gather(f, &now, &stores, &opens, &settled, &trade);
     let purposes = Cut::new(f, &now, before, &trade, Axis::Purpose)?;
     let places = Cut::new(f, &now, before, &trade, Axis::Place)?;
     let parties = Cut::new(f, &now, before, &trade, Axis::Party)?;
@@ -73,7 +77,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let scene = Scene { f, now: &now, purposes: &purposes, places: &places, outcomes: &outcomes, goods: &goods, roots: &roots, trade: &trade };
     let mut board = Board::new(&scene);
     let trips = trips::round(f, &now);
-    let items = doubts::gather(&scene, &mut board, &counts, &worths, &works, &trips, &opens);
+    let items = doubts::gather(&scene, &mut board, &counts, &worths, &works, &trips, &opens, &trusts);
     let mut lines = position.show(f, &now, before);
     lines.push(equity::accumulated(f, &now, before)?);
     for row in lines.iter_mut() {
@@ -89,7 +93,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
         ("rates", J::Arr(rates::rows(f, &charged))), ("jobs", J::Arr(jobs::rows(f, &works))),
         ("replacement", restore::schedule(j, p)?), ("outcomes", J::Arr(outcomes.show(f, before, &purposes.tree))),
         ("purposes", J::Arr(purposes.show(f, before))), ("places", J::Arr(places.show(f, before))), ("parties", J::Arr(parties.show(f, before))), ("friends", J::Arr(friends::rows(f, &trade.deals))),
-        ("favors", J::Arr(trade.favors.iter().filter(|favor| !favor.early).map(|favor| favor.show(f)).collect())),
+        ("trust", J::Arr(trust::rows(f, &trusts))), ("favors", J::Arr(trade.favors.iter().filter(|favor| !favor.early).map(|favor| favor.show(f)).collect())),
         ("members", J::Arr(members::rows(f, &now, &places, &trade.deals))), ("effort", J::Arr(effort.show(f, &now, before))), ("hours", J::Arr(hours::rows(f, &now))), ("instruments", J::Arr(holders::rows(f, &now))),
         ("open", J::Arr(open::rows(f, &now, &opens))), ("ageing", J::Arr(open::ageing(f, &opens))), ("counts", J::Arr(counts.show(f))),
         ("public", J::Arr(public::rows(f, &now)?)), ("verdicts", J::Arr(board.verdicts.iter().map(|v| v.show()).collect())),

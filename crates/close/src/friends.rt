@@ -34,6 +34,7 @@ pub struct Deal<'a> {
     lost: i128,
     above: i128,
     seen: Vec<Step>,
+    pub bills: Vec<(usize, i128, i128)>,
 }
 
 pub type Step = (usize, i128, i128);
@@ -100,7 +101,9 @@ fn sales<'a>(f: &Frame<'a>, known: u64, within: impl Fn(usize) -> bool, out: &mu
         for (key, (paid, units)) in pieces {
             let Some(deal) = out.get_mut(&key) else { continue };
             let offers = if units > 0 { bids.take(f.text(deal.item), f.text(deal.place), f.entry(at).effective.unwrap_or(0), units) } else { NONE_FOUND };
+            let before = deal.above();
             deal.trade(paid, units, offers);
+            deal.bills.push((f.chain(at), paid, deal.above() - before));
         }
     }
 }
@@ -198,7 +201,7 @@ pub fn rows(f: &Frame, deals: &[Deal]) -> Vec<J> {
 
 impl<'a> Deal<'a> {
     fn new(kind: &'a str, bought: bool, line: usize, [party, item, place, purpose]: [Sym; 4]) -> Deal<'a> {
-        Deal { kind, bought, line, party, item, place, purpose, units: 0, paid: 0, priced: 0, elsewhere: 0, compared: 0, independent: 0, gained: 0, lost: 0, above: 0, seen: Vec::new() }
+        Deal { kind, bought, line, party, item, place, purpose, units: 0, paid: 0, priced: 0, elsewhere: 0, compared: 0, independent: 0, gained: 0, lost: 0, above: 0, seen: Vec::new(), bills: Vec::new() }
     }
 
     pub fn known(&self) -> bool { self.kind != UNKNOWN }

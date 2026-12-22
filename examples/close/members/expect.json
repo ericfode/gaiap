@@ -1,7 +1,15 @@
 {
  "journal": "journal.ndjson",
  "values": {
-  "status": "closed",
+  "status": "provisional",
+  "trust/pilot-5/owes/stock/amount": "3000",
+  "trust/pilot-5/owes/stock/came": "0",
+  "trust/pilot-5/rest": "3000",
+  "trust/pilot-5/paidIn": "0",
+  "doubts/friend-owes|-|-|-|pilot-5/amount": "3000",
+  "doubts/friend-owes|-|-|-|pilot-5/why": "amount",
+  "verdicts/solvent/value": "17700",
+  "verdicts/solvent/low": "14700",
   "members/pilot-1/paidIn": "4000",
   "members/pilot-1/takenOut": "1000",
   "members/pilot-1/net": "3000",

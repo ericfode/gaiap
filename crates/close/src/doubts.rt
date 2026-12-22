@@ -12,6 +12,7 @@ use crate::lines::{line, top};
 use crate::open::{Open, OURS, TIED, errands};
 use crate::things::{Takes, Things};
 use crate::trips::Trip;
+use crate::trust::Trust;
 use crate::values::{Worth, dearest, share};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -27,6 +28,8 @@ pub enum Kind {
     Unproven,
     Twice,
     Stranger,
+    Owes,
+    Paid,
     Returned,
     Unpriced,
     Impaired,
@@ -34,7 +37,7 @@ pub enum Kind {
     Claimed,
 }
 
-pub const KINDS: [(Kind, &str, &str); 16] = [
+pub const KINDS: [(Kind, &str, &str); 18] = [
     (Kind::Receipt, "unidentified-receipt", "the receipt, or who paid and why"),
     (Kind::Payment, "unidentified-payment", "the receipt, or who was paid and why"),
     (Kind::Gone, "missing-goods", "a record that shows where the goods went"),
@@ -46,6 +49,8 @@ pub const KINDS: [(Kind, &str, &str); 16] = [
     (Kind::Unproven, "no-evidence", "a record for the entry"),
     (Kind::Twice, "suspected-repeat", "proof that these are two events and not one"),
     (Kind::Stranger, "unknown-party", "the kind of this party, in the policy"),
+    (Kind::Owes, "friend-owes", "the payment or the goods, by the cutoff"),
+    (Kind::Paid, "friend-paid", "a record that it stays, or a close after the idle limit"),
     (Kind::Returned, "round-trip", "the purchase booked as the return of the sale"),
     (Kind::Unpriced, "unpriced-cost", "what the goods cost"),
     (Kind::Impaired, "impairment-indicated", "a write-down, or a better price that can be reached"),
@@ -139,7 +144,10 @@ impl Doubt {
         self.amount += small.amount;
         self.count += small.count;
         self.since = match (self.since, small.since) { (Some(a), Some(b)) => Some(a.min(b)), (a, b) => a.or(b) };
-        for shift in small.shifts { self.push(shift.verdict, shift.down, shift.up); }
+        for shift in small.shifts {
+            self.push(shift.verdict, shift.down, shift.up);
+            for (thing, amount) in shift.takes { self.grab(shift.verdict, amount, Some(thing)); }
+        }
         for (line, amount) in small.lines { self.touch(line, amount); }
         for name in small.over { if !self.over.contains(&name) { self.over.push(name); } }
     }
@@ -185,6 +193,48 @@ impl Doubt {
         if let Some(shift) = self.shifts.iter_mut().find(|shift| shift.verdict == verdict) { *shift.takes.entry(thing).or_insert(0) += amount; }
     }
 
+    fn least(&mut self, verdict: usize, down: i128) {
+        match self.shifts.iter_mut().find(|shift| shift.verdict == verdict) {
+            Some(shift) => shift.down = shift.down.map(|old| old.min(down)),
+            None => self.push(verdict, Some(down), Some(0)),
+        }
+    }
+
+    fn give(&mut self, verdict: usize, amount: i128, takes: &Takes) {
+        self.push(verdict, Some(-amount), Some(0));
+        for (thing, part) in takes { self.grab(verdict, *part, Some(*thing)); }
+    }
+
+    fn owe(&mut self, scene: &Scene, board: &Board, trust: &Trust) {
+        for rest in &trust.rests {
+            let takes = board.things.spread(&rest.cells, rest.amount);
+            self.give(board.solvent, rest.amount, &takes);
+            self.touch(rest.line, Some(rest.amount));
+            self.entries.extend(&rest.entries);
+        }
+        for loss in &trust.losses {
+            let orders = board.orders(scene, scene.f.text(loss.purpose));
+            let fair = loss.draw(&board.things, loss.fair);
+            if loss.whole {
+                for v in orders { self.give(v, loss.fair, &fair); }
+                continue;
+            }
+            self.touch(loss.line, Some(if self.kind == Kind::Stranger { loss.fair } else { loss.amount }));
+            let all = loss.draw(&board.things, loss.amount);
+            self.give(board.earned, loss.amount, &all);
+            if scene.now.habits.repeats(loss.line) { self.give(board.repeats, loss.amount, &all); }
+            for v in board.cuts(scene, scene.f.text(loss.purpose), scene.f.text(loss.place)) { if !orders.contains(&v) { self.give(v, loss.fair, &fair); } }
+        }
+    }
+
+    fn pay(&mut self, board: &Board, trust: &Trust) {
+        self.push(board.solvent, Some(-trust.paid - trust.above), Some(0));
+        self.push(board.debts, Some(-trust.cash - trust.above), Some(0));
+        self.touch(line("contributed"), Some(trust.paid));
+        self.touch(line("borrowings"), Some(trust.paid + trust.above));
+        self.entries.extend(&trust.lately);
+    }
+
     fn cap(&mut self, things: &Things) {
         for shift in self.shifts.iter_mut() {
             let twice = things.twice(&shift.takes);
@@ -220,12 +270,13 @@ fn owner(scene: &Scene, purpose: &str) -> J {
     J::Null
 }
 
-pub fn gather(scene: &Scene, board: &mut Board, counts: &Counts, worths: &[Worth], works: &[Job], trips: &[Trip], opens: &[Open]) -> Vec<Doubt> {
+pub fn gather(scene: &Scene, board: &mut Board, counts: &Counts, worths: &[Worth], works: &[Job], trips: &[Trip], opens: &[Open], trusts: &[Trust]) -> Vec<Doubt> {
     let mut out = Vec::new();
     unidentified(scene, board, &mut out);
     uncounted(scene, board, counts, &mut out);
     unsupported(scene, board, &mut out);
-    strangers(scene, board, &mut out);
+    strangers(scene, board, trusts, &mut out);
+    friends(scene, board, trusts, &mut out);
     returned(scene, board, trips, &mut out);
     unpriced(scene, board, worths, &mut out);
     impaired(scene, board, worths, works, &mut out);
@@ -534,7 +585,7 @@ fn print(e: &Entry) -> (Option<u64>, Sym, Sym, Vec<(u64, u32, u32, Basis, Sym)>)
 
 fn twins(a: &Entry, b: &Entry) -> bool { a.kind == b.kind && a.effective == b.effective && a.corrects == b.corrects && a.moves == b.moves }
 
-fn strangers(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
+fn strangers(scene: &Scene, board: &Board, trusts: &[Trust], out: &mut Vec<Doubt>) {
     let (f, now) = (scene.f, scene.now);
     let mut sums: BTreeMap<u32, Doubt> = BTreeMap::new();
     let fresh = |party: Sym| {
@@ -572,12 +623,36 @@ fn strangers(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
             doubt.touch(if CHART[deal.line].line == "plant" { line("disposal-gains") } else { deal.line }, Some(above));
         }
     }
+    for trust in trusts {
+        if trust.kind != UNKNOWN { continue; }
+        let doubt = sums.entry(f.rank(trust.party)).or_insert_with(|| fresh(trust.party));
+        let unpaid: i128 = trust.losses.iter().filter(|loss| !loss.whole && !loss.friendly).map(|loss| loss.amount).sum();
+        doubt.least(board.apart, -unpaid);
+        doubt.owe(scene, board, trust);
+        doubt.pay(board, trust);
+    }
     for mut doubt in sums.into_values() {
         doubt.either();
         if doubt.shifts.is_empty() && doubt.lines.is_empty() { continue; }
         doubt.settle(f);
-        doubt.early = !doubt.entries.iter().any(|at| now.during(*at));
+        doubt.early = !doubt.entries.iter().any(|at| now.during(*at)) && !doubt.shifts.iter().any(|shift| shift.verdict == board.solvent || shift.verdict == board.debts);
         doubt.amount = doubt.reach();
+        out.push(doubt);
+    }
+}
+
+fn friends(scene: &Scene, board: &Board, trusts: &[Trust], out: &mut Vec<Doubt>) {
+    let known = || trusts.iter().filter(|trust| trust.kind != UNKNOWN);
+    for trust in known() {
+        let mut doubt = Doubt::new(Kind::Owes, "cr", trust.rest());
+        doubt.party = trust.party;
+        doubt.owe(scene, board, trust);
+        out.push(doubt);
+    }
+    for trust in known() {
+        let mut doubt = Doubt::new(Kind::Paid, "cr", trust.paid + trust.above);
+        doubt.party = trust.party;
+        doubt.pay(board, trust);
         out.push(doubt);
     }
 }

@@ -65,7 +65,7 @@ class Deal:
     def __init__(self, way):
         self.sign = 1 if way == "sold" else -1
         self.units = self.paid = self.priced = self.far = self.compared = self.independent = self.gained = self.over = 0
-        self.trail = []
+        self.trail, self.bills = [], []
 
     def better(self):
         return self.sign * (self.compared - self.independent)
@@ -169,7 +169,9 @@ class Deals:
                     self.row(out, key).trail.append((x, -d, 0))
             for key in sorted(pieces):
                 paid, units = pieces[key]
+                before = out[key].above()
                 out[key].book(paid, units, *(bids.take(key[3], e.effective, units, key[4], False) if units > 0 else (0, 0, 0)))
+                out[key].bills.append((start, paid, out[key].above() - before))
 
     def services(self, out):
         settles = lambda c: of(c).element in ("asset", "liability", "equity") and of(c).line not in THINGS

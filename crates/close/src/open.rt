@@ -5,6 +5,7 @@ use ledger::write::{big, clock, maybe};
 use wire::{J, obj, s};
 use crate::frame::{Frame, ends, good, places};
 use crate::lines::top;
+use crate::trust::real;
 use crate::view::View;
 
 pub const DAY: u64 = 86_400_000;
@@ -49,6 +50,7 @@ pub struct Open {
     pub ages: [i128; 5],
     pub pieces: Vec<usize>,
     pub rests: Vec<usize>,
+    parts: Vec<(usize, i128)>,
 }
 
 pub struct Root {
@@ -67,6 +69,8 @@ struct Part {
 
 type Key = (u64, u32);
 
+pub type Settled = BTreeMap<(usize, Sym), i128>;
+
 struct Friendly {
     given: BTreeMap<(Key, [u32; 9]), (usize, i128)>,
     repaid: BTreeMap<(Key, u64), i128>,
@@ -81,6 +85,7 @@ struct Shelf {
     dues: BTreeMap<(Sym, Sym), i128>,
     lots: BTreeMap<Sym, u64>,
     shown: BTreeMap<Sym, u64>,
+    paid: Settled,
 }
 
 pub fn kind(f: &Frame, cell: usize) -> Option<&'static str> {
@@ -153,9 +158,10 @@ pub fn roots(f: &Frame, now: &View) -> Vec<Root> {
     out
 }
 
-pub fn gather(f: &Frame, now: &View, roots: &[Root]) -> Vec<Open> {
+pub fn gather(f: &Frame, now: &View, roots: &[Root]) -> (Vec<Open>, Settled) {
     let mut shelf = Shelf::new(f);
-    for at in 0..f.order.len() { if now.visible(at) { shelf.read(f, at); } }
+    let since = now.period.to.saturating_sub(f.p.limits.idle);
+    for at in 0..f.order.len() { if now.visible(at) { shelf.read(f, at, since); } }
     let mut out = Vec::new();
     for cell in f.sorted(shelf.parts.keys().copied().collect()) {
         let closing = now.closing(cell);
@@ -171,7 +177,7 @@ pub fn gather(f: &Frame, now: &View, roots: &[Root]) -> Vec<Open> {
         out.push(row);
     }
     out.extend(unexplained(f, now, roots));
-    out
+    (out, shelf.paid)
 }
 
 fn unexplained(f: &Frame, now: &View, roots: &[Root]) -> Vec<Open> {
@@ -188,10 +194,21 @@ fn strict(f: &Frame, cell: usize, kind: &str) -> bool { matches!(kind, OURS | CL
 
 impl Open {
     fn new(kind: &'static str, cell: usize, wrong: bool) -> Open {
-        Open { kind, cell, amount: 0, wrong, since: None, due: None, evidence: None, runs: u64::MAX, idle: 0, late: 0, renewed: 0, ages: [0; 5], pieces: Vec::new(), rests: Vec::new() }
+        Open { kind, cell, amount: 0, wrong, since: None, due: None, evidence: None, runs: u64::MAX, idle: 0, late: 0, renewed: 0, ages: [0; 5], pieces: Vec::new(), rests: Vec::new(), parts: Vec::new() }
     }
 
     pub fn past(&self) -> bool { self.late > 0 }
+
+    pub fn newest(&self, amount: i128) -> Vec<(usize, i128)> {
+        let mut settled = self.amount - amount;
+        let mut out = Vec::new();
+        for (at, part) in &self.parts {
+            let gone = settled.min(*part);
+            settled -= gone;
+            if *part > gone { out.push((*at, *part - gone)); }
+        }
+        out
+    }
 
     fn take(&mut self, f: &Frame, now: &View, (since, at): Key, part: i128, seen: Option<u64>) {
         let at = at as usize;
@@ -204,6 +221,7 @@ impl Open {
         if runs < self.runs { (self.runs, self.idle, self.evidence) = (runs, idle, shown); }
         if self.since.is_none() || self.since > Some(booked) { self.since = Some(booked); }
         self.amount += part;
+        self.parts.push((at, part));
         self.ages[bucket(now.period.to, Some(since))] += part;
         if self.pieces.last() != Some(&at) { self.pieces.push(at); }
         if !RESTS.contains(&self.kind) || self.wrong || idle <= f.p.limits.idle { return; }
@@ -224,10 +242,10 @@ impl Shelf {
             let lot = f.cell(cell).at.lot;
             if !lot.is_none() && kind.is_some_and(|name| strict(f, cell, name)) { claims.entry(lot).or_insert_with(Vec::new).push(cell); }
         }
-        Shelf { kinds, parts: BTreeMap::new(), loans: BTreeMap::new(), claims, levels: BTreeMap::new(), dues: BTreeMap::new(), lots: BTreeMap::new(), shown: BTreeMap::new() }
+        Shelf { kinds, parts: BTreeMap::new(), loans: BTreeMap::new(), claims, levels: BTreeMap::new(), dues: BTreeMap::new(), lots: BTreeMap::new(), shown: BTreeMap::new(), paid: BTreeMap::new() }
     }
 
-    fn read(&mut self, f: &Frame, at: usize) {
+    fn read(&mut self, f: &Frame, at: usize, since: u64) {
         let e = f.entry(at);
         let time = e.effective.unwrap_or(0);
         let seen = if outside(f, e) { Some(time) } else { None };
@@ -243,22 +261,33 @@ impl Shelf {
                 if self.kinds[from] != self.kinds[to] { *nets.entry(cell).or_insert(0) += delta; }
             }
         }
-        let loans = self.lending(f, e);
+        let real = self.dealt(f, e);
         for (cell, delta) in nets {
             let gone = self.settle(cell, delta, (time, at as u32), seen);
-            let loan = loans.get(&cell).copied().unwrap_or(0);
+            let dealt = real.get(&cell).copied().unwrap_or(0);
+            if time >= since { self.receive(f.cell(cell).at.party, -dealt, &gone); }
+            let loan = if f.class(cell).code == LENT && !f.cell(cell).at.party.is_none() { dealt } else { 0 };
             if loan > 0 { self.lend(f, cell, (time, at as u32), loan); } else if loan < 0 && e.corrects.is_none() { self.repay(f, cell, (time, at as u32), -loan, gone); }
         }
         for party in self.borrowers(f, e) { self.renew(f, party, time); }
         if seen.is_some() { self.witness(f, e, time); }
     }
 
-    fn lending(&self, f: &Frame, e: &Entry) -> BTreeMap<usize, i128> {
+    fn receive(&mut self, party: Sym, amount: i128, gone: &[(Key, Part)]) {
+        let mut rest = amount;
+        for (own, part) in gone {
+            let came = part.amount.min(rest);
+            if came <= 0 { continue; }
+            *self.paid.entry((own.1 as usize, party)).or_insert(0) += came;
+            rest -= came;
+        }
+    }
+
+    fn dealt(&self, f: &Frame, e: &Entry) -> BTreeMap<usize, i128> {
         let mut out = BTreeMap::new();
         for m in &e.moves {
             for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
-                let real = matches!(f.class(other).element, Element::Asset | Element::Liability) && self.kinds[other] != Some(OURS);
-                if real && f.class(cell).code == LENT && !f.cell(cell).at.party.is_none() { *out.entry(cell).or_insert(0) += delta; }
+                if self.kinds[cell] == Some(OURS) && real(f, other) { *out.entry(cell).or_insert(0) += delta; }
             }
         }
         out

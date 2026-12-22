@@ -6,6 +6,7 @@ import itertools
 
 from close_deals import Deals
 from close_lists import Lists, about
+from close_trust import Trusting
 from close_reference import (ACTS, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, Close, big, earning, ends, first, good, head, is_cash, is_contract, is_open, line_at, natural, of, netted, pair, real,
                              share, sort_key, weak_parts, word)
 
@@ -16,7 +17,7 @@ ASKS = {"earned": "Did the period add to net assets?", "repeats": "Would it with
         "pays:place": "Does this place bring back what it uses?", "reached": "Is the goal reached?", "in-stock": "Is any of this supply left?"}
 ORDER = tuple(NEEDS)
 AFTER = ("asset-lost", "loan-repaid", "came-back", "went-back", "counted-otherwise", "other")
-SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "rates", "jobs", "outcomes", "purposes", "places", "parties", "friends", "favors", "members", "effort", "hours",
+SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "rates", "jobs", "outcomes", "purposes", "places", "parties", "friends", "trust", "favors", "members", "effort", "hours",
             "instruments", "open", "ageing", "counts", "public")
 TRADES = {"in:bought": "bought", "out:sold": "sold", "in:given": "received", "out:given": "given"}
 SOFT = {"estimated": "the method behind the estimate", "asserted": "a game record in place of the statement", "unexplained": "the cause", "no-evidence": "a record for each entry"}
@@ -26,7 +27,7 @@ IDENTITIES = ("every-entry-balances", "every-move-counted-once", "books-stay-apa
               "open-items-equal-unidentified", "opening-equals-prior-closing", "corrections-explain-the-prior", "contracts-equal-lines", "custody-rolls-forward",
               "effort-sums-to-zero", "counts-face-the-books", "lowest-is-lowest", "what-came-in-ended-or-is-held", "verdicts-match-statement", "listed-entries-match-counts", "weak-parts-equal-their-notes",
               "parts-add-up-to-their-parents", "payers-equal-detail", "ages-fit-the-period", "doubts-explain-verdicts", "small-doubts-turn-nothing", "members-equal-lines",
-              "outcomes-face-their-goals", "prices-face-the-stock", "friends-face-the-price", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes", "public-totals-equal-lines")
+              "outcomes-face-their-goals", "prices-face-the-stock", "friends-face-the-price", "trust-faces-the-books", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes", "public-totals-equal-lines")
 
 
 def plus(a, b):
@@ -98,7 +99,7 @@ class Doubt:
         self.entries = sorted({e.id: e for e in [*self.entries, *entries]}.values(), key=lambda e: e.key())
 
 
-class Judged(Lists, Deals, Close):
+class Judged(Lists, Trusting, Deals, Close):
     def __init__(self, journal, policy):
         super().__init__(journal, policy)
         self.board = self.build_board()
@@ -205,7 +206,7 @@ class Judged(Lists, Deals, Close):
         return [e for i, e in enumerate(seen) if any(set(e.evidence) & set(x.evidence) and shape(e) == shape(x) for x in seen[:i])]
 
     def gather(self):
-        out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(), *self.stranger_doubts(), *self.trip_doubts(), *self.unpriced_doubts(), *self.price_doubts(),
+        out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(), *self.stranger_doubts(), *self.friend_doubts(), *self.trip_doubts(), *self.unpriced_doubts(), *self.price_doubts(),
                *self.still_doubts(), *self.claim_doubts()]
         for d in out:
             for v, takes in d.takes.items():
@@ -400,10 +401,28 @@ class Judged(Lists, Deals, Close):
                 for v in self.orders(purpose):
                     about(party).push(v, -deal.above(), 0)
                     about(party).saw(*(e for e, *_ in deal.trail))
+        for party, row in self.trusted().items():
+            if self.kind_of(party) == "unknown":
+                d, unpaid = about(party), sum(x.amount for x in row.losses if not x.whole and not x.friendly)
+                low, high = d.shifts.get("without-friends", (0, 0))
+                if min(low, -unpaid) or high:
+                    d.shifts["without-friends"] = min(low, -unpaid), high
+                self.may_never_come(d, row)
+                self.may_go_back(d, row)
         for d in groups.values():
-            d.earlier = all(e.effective <= self.now.start for e in d.entries)
+            d.earlier = all(e.effective <= self.now.start for e in d.entries) and not {"solvent", "pays-debts"} & set(d.shifts)
             d.amount = max([abs(x) for v, s in d.shifts.items() if v in self.board for x in s] + [*d.lines.values()], default=0)
         return [groups[party] for party in sorted(groups)]
+
+    def friend_doubts(self):
+        out = []
+        friends = {party: row for party, row in self.trusted().items() if self.kind_of(party) == "related"}
+        for kind, amount, fill in (("friend-owes", lambda row: row.rest(), self.may_never_come), ("friend-paid", lambda row: row.paid + row.above, self.may_go_back)):
+            for party, row in friends.items():
+                d = Doubt(kind, "cr", amount(row), party=party)
+                fill(d, row)
+                out.append(d)
+        return out
 
     def trip_doubts(self):
         groups = {}

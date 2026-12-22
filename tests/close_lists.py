@@ -11,7 +11,7 @@ LISTS = {
     "gaps": ("203 303 306", "values jobs", ["what the way to another place costs"]),
     "evidence": ("201 202 205 206", "counts", ["records that disagree", "items at the edge of the period", "circles in one tick"]),
     "judgment": ("106 403 803", "values", ["the method behind each estimate"]),
-    "friends": ("102 317", "parties friends favors", []),
+    "friends": ("102 317", "parties friends trust favors", []),
     "open-items": ("302 308 310 318", "open ageing", ["what a thing is worth that others pledged"]),
     "exposure": ("310 313 316 507", "custody", ["dependence on rights and treaties"]),
     "equipment": ("307 314", "", ["repair bills", "upkeep that was needed and not delivered"]),
@@ -137,8 +137,9 @@ class Lists:
                 debts = sorted({":".join(o.cell.account.split(":")[3:]) for o in mine})
                 owed = sum(natural(of(c).element, last[c]) for c in self.book.cells if self.kind(c) == owes and c.lot in debts)
                 worth = sum(last[c] for c in self.book.cells if of(c).element == "asset" and c.lot == thing) if owes == "owed-by-us" else None
-                out.append(self.note("pledged", side, None, thing or None, "cr", owed, worth, len(debts), min(o.since for o in mine), needs, [e for o in mine for e in o.pieces],
-                                     names=debts, uncovered=None if worth is None else str(max(0, owed - max(worth, 0)))))
+                clear = "" not in debts
+                out.append(self.note("pledged", side, None, thing or None, "cr", owed if clear else None, worth, len([debt for debt in debts if debt]), min(o.since for o in mine), needs, [e for o in mine for e in o.pieces],
+                                     names=[debt for debt in debts if debt], uncovered=str(max(0, owed - max(worth, 0))) if clear and worth is not None else None))
         return out
 
     def handed_notes(self):

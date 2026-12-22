@@ -251,7 +251,7 @@ impl<'a> Worth<'a> {
         let mine = |amount: i128| if any { part(amount, units, self.units) } else { 0 };
         let (cost, written, late) = (mine(self.cost), mine(self.written), mine(self.late));
         let lies = homes.iter().map(|(place, sums)| (*place, sums[0])).collect();
-        self.pools = if any { vec![Pool { place: NONE, lot: NONE, names: [""; 2], units, cost, written, late: late.min(cost), lies, sold: NOTHING }] } else { Vec::new() };
+        self.pools = if any { vec![Pool { place: NONE, lot: NONE, names: [""; 2], units, cost, written, late: late.min(cost).max(0), lies, sold: NOTHING }] } else { Vec::new() };
         let (kept, cost, last) = (self.units - units, self.cost - cost, self.depots.len());
         let (mut before, mut spent) = (0, 0);
         for (i, depot) in self.depots.iter_mut().enumerate() {

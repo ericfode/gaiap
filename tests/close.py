@@ -23,11 +23,11 @@ CASES = ROOT / "examples" / "close"
 KEYS = {
     "position": ("line",), "performance": ("line",), "cash": ("activity", "line"), "equity": ("line",), "funds": ("fund", "place", "lot"),
     "resources": ("item", "place"), "custody": ("item", "place", "lot", "party"), "values": ("item",), "pools": ("place", "lot"), "rates": ("place",), "jobs": ("lot",), "products": ("item",), "outcomes": ("purpose", "metric"),
-    "purposes": ("id",), "places": ("id",), "parties": ("id",), "friends": ("kind", "party", "line", "item", "way", "place", "purpose"), "favors": ("way", "item", "place", "purpose", "toFriend"), "effort": ("line", "unit"), "instruments": ("unit",),
+    "purposes": ("id",), "places": ("id",), "parties": ("id",), "friends": ("kind", "party", "line", "item", "way", "place", "purpose"), "trust": ("party",), "favors": ("way", "item", "place", "purpose", "toFriend"), "effort": ("line", "unit"), "instruments": ("unit",),
     "open": ("kind", "line", "lot", "party"), "ageing": ("kind", "line", "unit"), "counts": ("unit", "place", "lot", "kept"), "public": ("metric", "subject"),
     "verdicts": ("id",), "doubts": ("kind", "place", "item", "purpose", "party", "lot", "earlier"), "things": ("id",), "shifts": ("verdict",), "takes": ("thing",), "hours": ("pilot",), "notes": ("kind", "side", "line", "subject"), "trial": ("account", "unit"),
     "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "parts": ("part",), "sales": ("item",), "margin": ("item",), "stock": ("item",),
-    "within": ("part",), "members": ("member",), "lists": ("about",)}
+    "owes": ("line",), "unpaid": ("line", "place", "purpose"), "within": ("part",), "members": ("member",), "lists": ("about",)}
 ONLY_THE_JOURNAL = re.compile("|".join((
     r"period/knownByMs", r"prior/\w+", r"rules/.*", r"cash/evidenced", r"doubts/(amount|inputs/units|lines/amount|merged|shifts/low|sinceMs)", r"favors/unpriced/units", r"friends/(bought/(elsewhere|paid|units)|sold/units)",
     r"(funds|liquidity)/lowest/\w+", r"lists/rules", r"notes/.*/(count|goods/\w+|leadMs|method|oldestMs|parties)",

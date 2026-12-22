@@ -26,7 +26,7 @@ Move = collections.namedtuple("Move", "amount a b basis clears")
 Post = collections.namedtuple("Post", "entry move cell delta basis")
 Root = collections.namedtuple("Root", "entry index rest inward open end")
 Count = collections.namedtuple("Count", "entry time seen before after")
-Open = collections.namedtuple("Open", "kind cell amount wrong since due evidence runs idle late renewed ages pieces rests")
+Open = collections.namedtuple("Open", "kind cell amount wrong since due evidence runs idle late renewed ages pieces rests parts")
 GROUPS = {"revenue": "sales services", "support": "support grants", "cost-of-sales": "cost-of-sales",
           "operating-cost": "fuel supplies upkeep labor fees freight insurance depreciation idle-capacity waste uncollectible penalties aid-given other-costs",
           "impairment": "impairment", "loss": "casualties shrinkage", "recovery": "recoveries", "windfall": "disposal-gains",
@@ -45,7 +45,8 @@ NEEDS = {"unidentified-receipt": "the receipt, or who paid and why", "unidentifi
          "missing-goods": "a record that shows where the goods went", "uncounted": "a first count", "stale-count": "a count younger than the age limit",
          "count-not-booked": "an entry for the difference between the count and the books", "no-clock": "the time it happened and the time it entered the books",
          "asserted": "a game record in place of the statement", "no-evidence": "a record for the entry", "suspected-repeat": "proof that these are two events and not one",
-         "unknown-party": "the kind of this party, in the policy", "round-trip": "the purchase booked as the return of the sale", "unpriced-cost": "what the goods cost",
+         "unknown-party": "the kind of this party, in the policy", "friend-owes": "the payment or the goods, by the cutoff",
+         "friend-paid": "a record that it stays, or a close after the idle limit", "round-trip": "the purchase booked as the return of the sale", "unpriced-cost": "what the goods cost",
          "impairment-indicated": "a write-down, or a better price that can be reached", "sits-still": "outside evidence that it will come back, or a write-down",
          "claimed-result": "a record of the result"}
 
@@ -873,7 +874,7 @@ class Close:
             whole, lies = [c for _, cells in shelves for c in cells], {place: self.stocked(cells) for place, cells in sale}
             mine = sum(lies.values())
             part = lambda amount: amount if mine == units else share(amount, mine, units)
-            found = [{"place": "", "lot": "", "units": mine, "cost": part(cost), "written": part(lost(whole)), "late": min(part(waits(whole)), part(cost)), "lies": lies}] if sale else []
+            found = [{"place": "", "lot": "", "units": mine, "cost": part(cost), "written": part(lost(whole)), "late": max(0, min(part(waits(whole)), part(cost))), "lies": lies}] if sale else []
         else:
             found = []
             for place, cells in sale:
@@ -1232,9 +1233,12 @@ class Close:
         return "owed-by-us" if of(c).element == "liability" else None
 
     @functools.lru_cache(None)
+    def waiting(self):
+        return Waiting(self.now.all, self.kind, lambda c: of(c).code, self.solid, self.now.end, self.idle, sort_key)
+
+    @functools.lru_cache(None)
     def opens(self):
-        now, out = self.now, []
-        waiting = Waiting(now.all, self.kind, lambda c: of(c).code, lambda c: of(c).element, self.idle, sort_key)
+        now, out, waiting = self.now, [], self.waiting()
         once = lambda entries: sorted({e.id: e for e in entries}.values(), key=lambda e: e.key())
 
         def finish(kind, c, wrong, due, pieces):
@@ -1247,7 +1251,7 @@ class Close:
             runs, _, evidence = min((runs_from(start, spoken, due), i, spoken) for i, (_, start, _, spoken) in enumerate(pieces))
             renewed = sum(part for e, start, part, _ in pieces if start < e.effective)
             out.append(Open(kind, c, sum(part for _, _, part, _ in pieces), wrong, min(e.effective for e, _, _, _ in pieces), due, evidence, runs, max(now.end - runs, 0), late, renewed, ages,
-                            once(e for e, _, _, _ in pieces), once(rests)))
+                            once(e for e, _, _, _ in pieces), once(rests), [(e, part) for e, _, part, _ in pieces]))
         for c in self.book.cells:
             kind, closing = self.kind(c), now.last[c]
             if not kind or not closing:

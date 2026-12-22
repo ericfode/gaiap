@@ -1,7 +1,15 @@
 {
  "journal": "journal.ndjson",
  "values": {
-  "status": "closed",
+  "status": "provisional",
+  "trust/lantern-works/paidAbove": "2000",
+  "trust/lantern-works/rest": "0",
+  "doubts/friend-paid|-|-|-|lantern-works/amount": "2000",
+  "doubts/friend-paid|-|-|-|lantern-works/why": "amount",
+  "verdicts/solvent/value": "13200",
+  "verdicts/solvent/low": "11200",
+  "verdicts/pays-debts/low": "9800",
+  "verdicts/earned/low": "1200",
   "result/net": "1200",
   "result/repeatable": "700",
   "result/once": "500",

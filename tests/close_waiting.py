@@ -32,12 +32,12 @@ def later(*times):
 
 
 class Waiting:
-    def __init__(self, entries, kind, code, element, limit, order):
-        self.kind, self.code, self.element, self.limit, self.order = kind, code, element, limit, order
+    def __init__(self, entries, kind, code, solid, end, limit, order):
+        self.kind, self.code, self.solid, self.end, self.limit, self.order = kind, code, solid, end, limit, order
         self.loans, self.returns = collections.defaultdict(list), collections.defaultdict(list)
         self.parts = collections.defaultdict(list)
         self.level, self.due_at = collections.Counter(), collections.Counter()
-        self.touched, self.vouched = {}, {}
+        self.touched, self.vouched, self.settled = {}, {}, collections.Counter()
         for e in entries:
             self.follow(e)
 
@@ -60,26 +60,36 @@ class Waiting:
             else:
                 change[m.a] -= m.amount
                 change[m.b] += m.amount
-        lent = self.lent_in(e)
+        dealt = self.dealt(e)
         for c, delta in change.items():
             if self.kind(c):
                 gone = self.add(c, delta, e, when)
-                if lent[c] > 0:
-                    self.loans[c.party].append(Loan(e, c, lent[c]))
-                elif lent[c] < 0 and not e.corrects:
-                    self.paid_back(c, e, -lent[c], gone)
+                if self.end - e.effective <= self.limit:
+                    self.settle(c.party, -dealt[c], gone)
+                lent = dealt[c] if self.code(c) == "asset:lent" and c.party else 0
+                if lent > 0:
+                    self.loans[c.party].append(Loan(e, c, lent))
+                elif lent < 0 and not e.corrects:
+                    self.paid_back(c, e, -lent, gone)
         for party in {c.party for m in e.moves for c in (m.a, m.b) if self.code(c) == "asset:lent"}:
             self.renew(party)
         if when is not None:
             self.vouch(e, when)
 
-    def lent_in(self, e):
+    def dealt(self, e):
         out = collections.Counter()
         for m in e.moves:
             for c, other, delta in ((m.a, m.b, -m.amount), (m.b, m.a, m.amount)):
-                if self.code(c) == "asset:lent" and c.party and self.element(other) in ("asset", "liability") and self.kind(other) != "owed-to-us":
+                if self.kind(c) == "owed-to-us" and self.solid(other):
                     out[c] += delta
         return out
+
+    def settle(self, party, amount, gone):
+        for p in gone:
+            size = min(p.amount, amount)
+            if size > 0:
+                self.settled[p.entry.id, party] += size
+                amount -= size
 
     def paid_back(self, c, e, amount, gone):
         for p in gone:

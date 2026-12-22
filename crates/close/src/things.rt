@@ -40,6 +40,18 @@ impl Things {
 
     pub fn find(&self, f: &Frame, line: usize, at: Dims) -> Option<usize> { self.index.get(&key(f, line, at)).copied() }
 
+    pub fn spread(&self, cells: &[usize], amount: i128) -> Takes {
+        let mut out = Takes::new();
+        let mut rest = amount;
+        for cell in cells {
+            let Some(thing) = self.of[*cell] else { continue };
+            let part = if out.contains_key(&thing) { 0 } else { self.amount(thing).min(rest) };
+            if part > 0 { out.insert(thing, part); }
+            rest -= part;
+        }
+        out
+    }
+
     pub fn free(&self, thing: usize) -> bool { self.rows[thing].free }
 
     pub fn amount(&self, thing: usize) -> i128 { self.rows[thing].amount.max(0) }

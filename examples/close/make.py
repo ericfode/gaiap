@@ -948,7 +948,7 @@ def strangers():
         odd + "vega/amount": 2000, odd + "vega/worth": 2000, odd + "vega/why": "turns", odd + "vega/turns/0": "pays:place:aurora", odd + "-/amount": 300, odd + "-/why": None,
         trip + "amount": 2, trip + "worth": 700, trip + "why": "jointly", trip + "owner": "steward",
         "verdicts/earned/value": 1800, "verdicts/earned/low": 1800 - 700, "verdicts/earned/firm": True, "verdicts/without-friends/low": 1800 - (2000 - 500) - 300 - 700,
-        "verdicts/pays:place:aurora/low": 1800 - 2000 - 300 - 700, "verdicts/pays:place:aurora/firm": False, "verdicts/solvent/low": 11400 + 900 - 700,
+        "verdicts/pays:place:aurora/low": 1800 - 2000 - 300 - 700, "verdicts/pays:place:aurora/firm": False, "verdicts/solvent/low": 11400 + 900 - 700 - 2000 - 300, "verdicts/pays-debts/low": 11400 - 2000 - 300, "trust/vega/paidAbove": 2000, "trust/-/paidAbove": 300,
         "notes/round-trip|sold-and-bought-back|-|vega/sold": 2 * 400, "notes/round-trip|sold-and-bought-back|-|vega/cost": 2 * 100,
         "notes/round-trip|sold-and-bought-back|-|vega/paid": 900, "notes/round-trip|sold-and-bought-back|-|vega/change": 2 * 100 - 900,
         "notes/round-trip|sold-and-bought-back|-|vega/amount": 2, "notes/round-trip|sold-and-bought-back|-|vega/unit": "item:relic",
@@ -1218,7 +1218,9 @@ def friends():
     rules = policy(4 * DAY, materiality="100", places=PLACES, parties=[*PARTIES, {"id": "lantern-works", "kind": "related"}, {"id": "reserve", "kind": "authority"}],
                    uses=[{"item": "water", "place": "aurora", "designation": "supply"}])
     expect = {
-        "status": "closed", "result/net": 2000 - 600 + 500 - 700, "result/repeatable": 1200 - 500, "result/once": 500, "result/withoutFriends": 1200 - 2000 + 600,
+        "status": "provisional", "trust/lantern-works/paidAbove": 2000, "trust/lantern-works/rest": 0, "doubts/friend-paid|-|-|-|lantern-works/amount": 2000,
+        "doubts/friend-paid|-|-|-|lantern-works/why": "amount", "verdicts/solvent/value": 11800 + 1400, "verdicts/solvent/low": 11800 + 1400 - 2000, "verdicts/pays-debts/low": 11800 - 2000,
+        "verdicts/earned/low": 2000 - 600 + 500 - 700, "result/net": 2000 - 600 + 500 - 700, "result/repeatable": 1200 - 500, "result/once": 500, "result/withoutFriends": 1200 - 2000 + 600,
         "result/paidBy/related": 2000, "result/paidBy/authority": 500, "result/paidBy/independent": 0, "performance/sales/related": 2000,
         "verdicts/earned/answer": "yes", "verdicts/repeats/answer": "yes", "verdicts/without-friends/value": -200, "verdicts/without-friends/answer": "no",
         "notes/related-party|related|-|lantern-works/revenue": 2000, "parties/lantern-works/revenue": 2000, "parties/lantern-works/net": 2000 - 600, "parties/lantern-works/kind": "related",
@@ -1354,7 +1356,9 @@ def members():
     parties = [*PARTIES, {"id": "pilot-1", "kind": "member"}, {"id": "pilot-2", "kind": "member"}, {"id": "pilot-5", "kind": "related"}]
     rules = policy(7 * DAY, materiality="200", places=places, parties=parties, purposes=[purpose("guard", aim="earn"), purpose("escort", aim="earn")])
     expect = {
-        "status": "closed", "members/pilot-1/paidIn": 4000, "members/pilot-1/takenOut": 1000, "members/pilot-1/net": 3000, "members/pilot-1/paidForWork": 1200,
+        "status": "provisional", "trust/pilot-5/owes/stock/amount": 3000, "trust/pilot-5/owes/stock/came": 0, "trust/pilot-5/rest": 3000, "trust/pilot-5/paidIn": 0,
+        "doubts/friend-owes|-|-|-|pilot-5/amount": 3000, "doubts/friend-owes|-|-|-|pilot-5/why": "amount", "verdicts/solvent/value": 7300 + 3000 + 8000 - 600,
+        "verdicts/solvent/low": 7300 + 8000 - 600, "members/pilot-1/paidIn": 4000, "members/pilot-1/takenOut": 1000, "members/pilot-1/net": 3000, "members/pilot-1/paidForWork": 1200,
         "members/pilot-1/owed": 0, "members/pilot-1/holds": 8000, "members/pilot-1/purposes/0": "guard", "members/pilot-2/paidIn": 0, "members/pilot-2/takenOut": 2500,
         "members/pilot-2/net": -2500, "members/pilot-2/paidForWork": 600, "members/pilot-2/owed": 600, "members/pilot-2/holds": 6000, "members/pilot-2/purposes/0": "escort",
         "hours/pilot-1/working": 40 * HOUR, "hours/pilot-2/working": 6 * HOUR, "hours/pilot-1/notRecorded": 128 * HOUR, "performance/labor/amount": 1800, "result/net": 4200,
