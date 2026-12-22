@@ -148,6 +148,13 @@ case("203", "203-lost-ship", "The books hold three haulers of 80 cr. The game's 
      start(plant=[asset(f"hauler-{n}", 80_00, item="hauler", **AURORA) for n in (1, 2, 3)]),
      ("count", {"goods": [good("hauler", units, lot=f"hauler-{n}") for n, units in ((1, 1), (2, 1), (3, 0))]}, AURORA))
 
+case("203", "203-ship-notice", "The notice of the loss turns up: raiders took the third hauler the day before the list was read", "The loss of 80 cr stands on its own day. On the day of the list 240 − 80 = 160 cr are in the books, as on the list, and nothing is open",
+     {"cr equity:opening": -340_00, "cr asset:cash place=treasury": 100_00, "cr asset:plant place=aurora item=hauler lot=hauler-1": 80_00,
+      "cr asset:plant place=aurora item=hauler lot=hauler-2": 80_00, "cr expense:loss:raid place=aurora item=hauler lot=hauler-3": 80_00},
+     start(plant=[asset(f"hauler-{n}", 80_00, item="hauler", **AURORA) for n in (1, 2, 3)]),
+     ("count", {"goods": [good("hauler", units, lot=f"hauler-{n}") for n, units in ((1, 1), (2, 1), (3, 0))]}, AURORA, {"t": 172_800_000}),
+     ("lose", {"cause": "raid", "plant": [asset("hauler-3")]}, {}, {"id": "notice", "t": 86_400_000, "known": 259_200_000}))
+
 case("204", "204-late-receipt", "A week closed with a profit of 12 cr. A fuel receipt of 3 cr for that week arrives", "12 as known then, 12 − 3 = 9 as known now",
      {"cr equity:opening": -140_00, "cr asset:cash place=treasury": 149_00, "cr revenue:service:guest place=aurora party=guests": -52_00,
       "cr expense:supplies place=aurora item=water": 40_00, "cr expense:fuel": 3_00},

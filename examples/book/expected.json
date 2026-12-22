@@ -143,6 +143,13 @@
   "cr equity:opening": "-34000",
   "cr equity:unidentified place=aurora item=hauler lot=hauler-3": "8000"
  },
+ "203-ship-notice": {
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:plant place=aurora item=hauler lot=hauler-1": "8000",
+  "cr asset:plant place=aurora item=hauler lot=hauler-2": "8000",
+  "cr equity:opening": "-34000",
+  "cr expense:loss:raid place=aurora item=hauler lot=hauler-3": "8000"
+ },
  "204-late-receipt": {
   "cr asset:cash place=treasury": "14900",
   "cr equity:opening": "-14000",

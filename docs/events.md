@@ -512,7 +512,7 @@ An insurance payment is a `collect` from `recovery`. It never makes the loss sma
 | What | From | To | Here |
 |---|---|---|---|
 | Cost of the goods, 69 × 2 ÷ 10 | `asset:stock` | `expense:loss`, `expense:shrinkage` | 13.80 cr |
-| Carrying amount of an asset | `asset:plant` | `expense:loss` | |
+| Carrying amount of an asset | `asset:plant` | `expense:loss`, `expense:shrinkage` | |
 | The goods or the asset | *state* | `out:lost` | 2 plate |
 | Money | *till* | `expense:loss` | |
 | Goods of others | `held:custody` | `custody:owner` | |
@@ -580,6 +580,27 @@ The books hold 21 water and 929 cr. `null` units mean that nobody could count.
 | `evidence`, such as the answer of the game | `observed` | was checked |
 | No `evidence`: [somebody typed it](../examples/book/cases/203-typed-count.ndjson) | `asserted` | was not checked ([203](../STANDARD.md)). The difference is booked all the same |
 
+Ships, facilities, rights and policies are counted one by one, by their number: `{"item":"hauler","units":"1","lot":"ship-1"}`.
+
+```mermaid
+flowchart LR
+  H["there"] -- "count 0, gap" --> M["missing<br/>its cost waits"]
+  M -- "count 1, gap, or any<br/>event that uses it" --> H
+  H -- "sell, lose, close" --> S["sold, lost, ended"]
+  S -- "count 1" --> H
+```
+
+| The count says | The books have it | So |
+|---|---|---|
+| `"1"` | There | Both agree |
+| `"1"` | At another place, or at none | It has moved, with its cost, its wear and its modules |
+| `"1"` | Missing | It is back as it was: cost, wear, life and modules. Its line is cleared |
+| `"1"` | Sold, lost or ended | It is found, and nobody knows its price |
+| `"0"` | There | It is [missing](../examples/book/cases/203-lost-ship.ndjson), with its modules. What is pledged stays pledged |
+| `"0"` | At another place, sold, lost, ended or missing | Both agree |
+
+A count without a `place` has looked everywhere. A right stays at its place, and one that has ended is not found again: a new one is a `begin`.
+
 ### `gap`
 
 A difference that came to light without a count.
@@ -631,6 +652,8 @@ Finished work can get [another purpose](../examples/book/cases/1001-another-purp
 | Goods leave a pool that was written down | `asset:stock`, `asset:writedown` | `asset:writedown` |
 | A worn asset leaves | `asset:plant` | `asset:wear` |
 | Goods come back to a place they left, dearer by the trips | `asset:stock`, `asset:wip` | `expense:freight` |
+| A [missing](#count) ship, facility or right is used after all: its old cost | `equity:unidentified` | `asset:plant`, `asset:right`, `asset:advance` |
+| The asset | `out:missing` | `held:service` |
 | A claim or debt gets a due date, an asset a life, a promise its amount, an uncertain result its mark | `memo:contra` | `memo:due`, `memo:life`, `memo:open` |
 | It is settled, used up or over | `memo:due`, `memo:life`, `memo:open`, `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed` | `memo:contra` |
 
@@ -814,8 +837,9 @@ The 8 cr of `count-1` were a guest who paid at the bar. The event has the time o
 | Missing money paid a cost | `spend`, `by` a `gap` |
 | Missing and found money were one own transfer | `apply` from one `gap` to the other |
 | Found goods were bought or mined | `buy` or `gain`, `of` on the goods |
-| Missing goods were used, sold, moved or stolen | `use`, `sell`, `move` or `lose`, `of` on the goods |
-| Nobody will ever know where it went | `spend`, `by` a `gap`, `into` `shrinkage`. For goods `lose`, `cause` `shrinkage`, `of` on the goods |
+| Missing goods were used, sold, moved or stolen | `use`, `sell`, `move` or `lose`, `of` on the goods. For modules also the `lot` of their ship |
+| A missing ship, facility or right was sold, moved, used or lost | [The event itself](../examples/book/cases/203-ship-notice.ndjson), with its `lot` and without `of`. If it is later than the count, the thing was there all along: first it comes back |
+| Nobody will ever know where it went | `spend`, `by` a `gap`, `into` `shrinkage`. For goods `lose`, `cause` `shrinkage`, `of` on the goods. For a ship the same with its `lot` |
 
 | `of` names | The event has the time of |
 |---|---|
@@ -833,6 +857,7 @@ What an event does not explain stays open and keeps its age. If several gaps fit
 | It arrives late | The event, with its true time and today's `admittedMs` | Its entry, and one balanced correction for each later cost that it changes |
 | An amount, a price or a purpose was wrong | The event again, `revision` + 1 | One correction with the difference. If who, where or what for changed, all of it back and again |
 | It never happened, or its time or kind was wrong | `void`, and a new event | All of it back |
+| It was given up, and then its cause turns up | `void`, and the event that explains it, with `of` | All of it back, then the cause. One more correction joins the two, if the cause arrives later |
 | Nobody knows when it happened | `"effectiveMs":null` | An entry without a time, listed and in no total |
 | The server does not know whether it happened | `"basis":"uncertain"` | One mark in `memo:open:uncertain`, no value |
 | Two records of one event disagree | What both support, with both in `evidence`. The rest is an event of its own, `"basis":"uncertain"` | [The sure part, and one open mark](../examples/book/cases/201-two-records.ndjson) |

@@ -118,7 +118,7 @@ fn pledge(b: &mut Books, at: Dims, things: &[Sym]) -> R<()> {
     let mut marks: Vec<(u32, u64)> = b.pledges(at.lot, at.party).into_iter().map(|cell| (cell, 0)).collect();
     for thing in things {
         let text = b.j.text(*thing);
-        let known = b.lot(*thing).map(|lot| lot.open).unwrap_or(false);
+        let known = b.lot(*thing).is_some_and(|lot| lot.open || lot.missed.is_some());
         require(known || ours, "").map_err(|_| format!("{text} is no lot of these books"))?;
         require(!known || !ours, "").map_err(|_| format!("{text} is yours. Nobody can pledge it to you"))?;
         let cell = b.cell(count, &account, Dims { lot: *thing, ..at })?;

@@ -10,6 +10,7 @@ use crate::words::KINDS;
 use crate::{facts, folk, making, money, plant, trade};
 
 pub struct Chain {
+    pub own: usize,
     pub event: usize,
     pub fresh: bool,
     pub booked: Vec<Step>,
@@ -62,7 +63,7 @@ impl<'a> Fold<'a> {
             let mut chain = self.chains.len();
             if e.corrects.is_none() {
                 if let Some(time) = e.effective { self.times.entry(time).or_insert_with(Vec::new).push(chain); }
-                self.chains.push(Chain { event: *i, fresh: true, booked: Vec::new(), at: NOWHERE, entry: NONE, revision: 0 });
+                self.chains.push(Chain { own: chain, event: *i, fresh: true, booked: Vec::new(), at: NOWHERE, entry: NONE, revision: 0 });
             } else {
                 chain = self.owner.get(&e.corrects).copied().ok_or_else(|| "The corrected event is missing".to_string())?;
                 self.chains[chain].event = *i;
@@ -205,7 +206,7 @@ impl<'a> Fold<'a> {
             let at = self.chains[chain].at;
             self.issue.entry(&mut self.books.j, &self.events[self.chains[chain].event], &mut self.chains[chain], at, Vec::new())?;
         }
-        Ok(())
+        self.issue.join(&mut self.books.j, self.events, &mut self.chains)
     }
 
     fn stirred(&mut self, first: usize) -> Vec<usize> {
@@ -226,6 +227,7 @@ impl<'a> Fold<'a> {
 fn act(b: &mut Books, e: &Event) -> R<()> {
     if e.deed.doubt { return facts::doubt(b, e.root); }
     if !e.told { folk::fair(b, e)?; }
+    if !["count", "gap", "post"].contains(&KINDS[e.kind].name) { plant::wake(b, e); }
     match KINDS[e.kind].name {
         "open" => trade::open(b, e)?,
         "begin" => making::begin(b, e)?,

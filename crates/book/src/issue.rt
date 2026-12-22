@@ -1,5 +1,5 @@
-use std::collections::BTreeMap;
-use ledger::model::{Dims, Entry, Journal, Move, NONE, Sym};
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::model::{Dims, Entry, Journal, Move, NONE, NOWHERE, Sym};
 use wire::R;
 use crate::books::Step;
 use crate::event::Event;
@@ -8,19 +8,22 @@ use crate::words::KINDS;
 
 struct Piece {
     root: Sym,
-    inward: bool,
+    chain: usize,
+    time: Option<u64>,
+    step: Step,
     left: u64,
 }
 
 pub struct Issue {
     pieces: BTreeMap<(Sym, u32, bool), Vec<Piece>>,
+    split: BTreeSet<(Sym, u32, bool)>,
     dirt: BTreeMap<u32, Sym>,
     first: Sym,
     now: u64,
 }
 
 impl Issue {
-    pub fn new() -> Issue { Issue { pieces: BTreeMap::new(), dirt: BTreeMap::new(), first: NONE, now: 0 } }
+    pub fn new() -> Issue { Issue { pieces: BTreeMap::new(), split: BTreeSet::new(), dirt: BTreeMap::new(), first: NONE, now: 0 } }
 
     pub fn open(&mut self, first: Sym, now: u64) {
         self.dirt.clear();
@@ -56,35 +59,55 @@ impl Issue {
         Ok(())
     }
 
+    pub fn join(&mut self, j: &mut Journal, events: &[Event], chains: &mut [Chain]) -> R<()> {
+        for key in std::mem::take(&mut self.split) {
+            while let Some((chain, moves)) = self.pieces.get_mut(&key).and_then(|pieces| pair(pieces, key.1)) {
+                let (e, evidence) = (&events[chains[chain].event], self.dirt.get(&key.1).copied().into_iter().collect());
+                let (id, at) = (self.next(j, e, &chains[chain], false), chains[chain].at);
+                self.add(j, e, &mut chains[chain], Entry { at, moves, evidence, ..blank(id) })?;
+            }
+        }
+        Ok(())
+    }
+
     fn write(&mut self, j: &mut Journal, e: &Event, chain: &mut Chain, at: Dims, steps: Vec<Step>, evidence: Vec<Sym>, named: bool) -> R<()> {
-        let revision = chain.revision + 1;
-        let id = if named { e.id } else {
-            let text = format!("{}/r{revision}", j.text(e.id));
-            j.names.intern(&text)
-        };
-        let mut moves = Vec::new();
-        for step in steps { self.moves(j, id, step, &mut moves); }
+        let (id, mut moves) = (self.next(j, e, chain, named), Vec::new());
+        for step in steps { self.moves(j, id, (chain.own, e.effective), step, &mut moves); }
+        self.add(j, e, chain, Entry { at, moves, evidence, ..blank(id) })
+    }
+
+    fn next(&self, j: &mut Journal, e: &Event, chain: &Chain, named: bool) -> Sym {
+        if named { return e.id; }
+        let text = format!("{}/r{}", j.text(e.id), chain.revision + 1);
+        j.names.intern(&text)
+    }
+
+    fn add(&self, j: &mut Journal, e: &Event, chain: &mut Chain, entry: Entry) -> R<()> {
         let kind = j.names.intern(KINDS[e.kind].name);
         let kind = match j.find(chain.entry) { Some(old) => old.kind, None => kind };
-        j.add(Entry { id, kind, effective: e.effective, observed: e.observed, admitted: Some(self.now), revision,
-            corrects: chain.entry, evidence, at, moves })?;
+        let (id, revision) = (entry.id, chain.revision + 1);
+        j.add(Entry { kind, effective: e.effective, observed: e.observed, admitted: Some(self.now), revision, corrects: chain.entry, ..entry })?;
         chain.entry = id;
         chain.revision = revision;
         Ok(())
     }
 
-    fn moves(&mut self, j: &mut Journal, id: Sym, step: Step, out: &mut Vec<Move>) {
+    fn moves(&mut self, j: &mut Journal, id: Sym, own: (usize, Option<u64>), step: Step, out: &mut Vec<Move>) {
         let (from, to, basis) = (step.from, step.to, step.basis);
         let open = |cell: u32| j.class(cell).code == "equity:unidentified";
         if step.gap.is_none() || open(from) == open(to) {
             out.push(Move { amount: step.amount, from, to, basis, clears: NONE });
             return;
         }
-        let inward = open(to);
-        let pieces = self.pieces.entry((step.gap, if inward { to } else { from }, step.found)).or_insert_with(Vec::new);
+        let key = (step.gap, if open(to) { to } else { from }, step.found);
+        let pieces = self.pieces.entry(key).or_insert_with(Vec::new);
         let mut rest = step.amount;
         for piece in pieces.iter_mut() {
-            if piece.inward == inward || piece.left == 0 || rest == 0 { continue; }
+            if (piece.step.to == key.1) == (to == key.1) || piece.left == 0 || rest == 0 { continue; }
+            if piece.time > own.1 {
+                self.split.insert(key);
+                continue;
+            }
             let amount = rest.min(piece.left);
             out.push(Move { amount, from, to, basis, clears: piece.root });
             piece.left -= amount;
@@ -92,7 +115,7 @@ impl Issue {
         }
         if rest == 0 { return; }
         let root = format!("{}:{}", j.text(id), out.len());
-        pieces.push(Piece { root: j.names.intern(&root), inward, left: rest });
+        pieces.push(Piece { root: j.names.intern(&root), chain: own.0, time: own.1, step, left: rest });
         out.push(Move { amount: rest, from, to, basis, clears: NONE });
     }
 
@@ -108,6 +131,21 @@ impl Issue {
         if out.is_empty() && !self.first.is_none() { out.push(self.first); }
         out
     }
+}
+
+fn pair(pieces: &mut [Piece], cell: u32) -> Option<(usize, Vec<Move>)> {
+    let open = |inward: bool| pieces.iter().position(|piece| (piece.step.to == cell) == inward && piece.left > 0);
+    let (one, other) = (open(true)?, open(false)?);
+    let (first, last) = if pieces[one].time <= pieces[other].time { (one, other) } else { (other, one) };
+    let amount = pieces[one].left.min(pieces[other].left);
+    for at in [one, other] { pieces[at].left -= amount; }
+    let Step { from, to, basis, .. } = pieces[last].step;
+    let moves = vec![Move { amount, from: to, to: from, basis, clears: pieces[last].root }, Move { amount, from, to, basis, clears: pieces[first].root }];
+    Some((pieces[last].chain, moves))
+}
+
+fn blank(id: Sym) -> Entry {
+    Entry { id, kind: NONE, effective: None, observed: None, admitted: None, revision: 0, corrects: NONE, evidence: Vec::new(), at: NOWHERE, moves: Vec::new() }
 }
 
 fn flip(steps: &[Step]) -> Vec<Step> {

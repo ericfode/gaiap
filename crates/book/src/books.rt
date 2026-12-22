@@ -34,6 +34,13 @@ pub struct Lot {
     pub residual: u64,
     pub worn: Worn,
     pub handed: bool,
+    pub missed: Option<Missed>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Missed {
+    pub gap: Sym,
+    pub steps: Vec<Step>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -227,7 +234,7 @@ impl Pool {
 
 impl Lot {
     pub fn new(shell: usize, at: Dims) -> Lot {
-        Lot { shell, open: true, fed: false, at, with: NONE, recipe: NONE, life: NONE, residual: 0, worn: Worn { base: 0, residual: 0, span: 0, used: 0, charged: 0 }, handed: false }
+        Lot { shell, open: true, fed: false, at, with: NONE, recipe: NONE, life: NONE, residual: 0, worn: Worn { base: 0, residual: 0, span: 0, used: 0, charged: 0 }, handed: false, missed: None }
     }
 }
 
@@ -628,7 +635,8 @@ impl Books {
     }
 
     pub fn missing(&mut self, gap: Sym, hold: Hold, g: &Goods) -> R<Pool> {
-        let at = Dims { place: hold.place, item: g.item, lot: hold.lot, ..NOWHERE };
+        let home = self.lots.get(&hold.lot).map(|lot| lot.at.place).unwrap_or(NONE);
+        let at = Dims { place: hold.place.or(home), item: g.item, lot: hold.lot, ..NOWHERE };
         let cost = self.money("equity:unidentified", at)?;
         Ok(Pool { units: self.cell(g.unit, "out:missing", at)?, blank: self.cell(g.blank, "out:missing", at)?, cost, written: cost,
             place: at.place, rests: if hold.lot.is_none() { hold.place } else { NONE }, gap })

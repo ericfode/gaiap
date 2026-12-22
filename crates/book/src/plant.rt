@@ -1,7 +1,7 @@
 use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use tally::split;
 use wire::R;
-use crate::books::{Books, Gone, Lot, Pool, Worn, share, whole};
+use crate::books::{Books, Gone, Lot, Missed, Pool, Step, Worn, share, whole};
 use crate::event::Event;
 use crate::gift::{Cut, cuts, gives, hand, refund, shares};
 use crate::making::{pots, whole_of};
@@ -10,6 +10,8 @@ use crate::price::Taker;
 use crate::shape::{Goods, Hold, Life, Line, Plant};
 use crate::trade::{carry, held, pay, source, till};
 use crate::words::{BUSY, PLANT, PLEDGE, SHELLS};
+
+const KEPT: [&str; 3] = ["memo:contra", "memo:counted", "memo:unknown"];
 
 #[derive(Debug, Clone, Copy)]
 pub struct Thing {
@@ -56,7 +58,7 @@ pub fn known(b: &Books, p: &Plant) -> R<Dims> {
 pub fn same(b: &Books, id: Sym, stated: Dims) -> R<Lot> {
     let lot = b.live(id)?;
     for (said, own, word) in [(stated.item, lot.at.item, ""), (stated.place, lot.at.place, "at ")] {
-        require(said.is_none() || said == own, "")
+        require([NONE, own].contains(&said) || own.is_none(), "")
             .map_err(|_| format!("{} is {word}{}, not {word}{}", b.j.text(id), b.j.text(own), b.j.text(said)))?;
     }
     Ok(lot)
@@ -156,9 +158,57 @@ pub fn stow(b: &mut Books, e: &Event) -> R<()> {
 }
 
 pub fn absent(b: &mut Books, id: Sym) -> R<()> {
-    let at = Dims { lot: id, ..b.live(id)?.at };
-    let gap = b.money("equity:unidentified", at)?;
-    for thing in vacate(b, id, "out:missing", at)? { b.step(thing.net, thing.pot, gap, Basis::Unexplained, NONE); }
+    let (lot, first) = (b.live(id)?, b.steps.len());
+    let at = Dims { lot: id, ..lot.at };
+    for thing in vacate(b, id, "out:missing", at)? {
+        let gap = b.money("equity:unidentified", Dims { item: thing.item, ..at })?;
+        b.step(thing.net, thing.pot, gap, Basis::Unexplained, NONE);
+    }
+    let missed = Missed { gap: b.id, steps: b.steps[first..].to_vec() };
+    b.put(id, Lot { open: false, handed: false, missed: Some(missed), ..lot });
+    Ok(())
+}
+
+pub fn again(b: &mut Books, id: Sym, g: &Goods, place: Sym) -> R<()> {
+    let old = b.lot(id).cloned().ok_or_else(|| format!("{} has not begun", b.j.text(id)))?;
+    if !returned(b, id) && old.shell == PLANT {
+        b.put(id, Lot { open: true, handed: false, missed: None, at: Dims { place: place.or(old.at.place), ..old.at }, ..old });
+        let pool = b.pool(Hold { place: NONE, lot: id }, g.item, g.unit, g.blank)?;
+        return b.find(&pool, 1);
+    }
+    let now = b.live(id)?;
+    if now.shell == PLANT && ![NONE, now.at.place].contains(&place) { berth(b, id, place)?; }
+    Ok(())
+}
+
+pub fn wake(b: &mut Books, e: &Event) {
+    let d = &e.deed;
+    let holds = [d.from, d.to].into_iter().flatten().chain(d.goods.iter().chain(&d.used).filter(|g| g.of.is_none()).filter_map(|g| g.hold)).map(|hold| hold.lot);
+    let assets = d.plant.iter().chain(&d.traded).map(|p| p.lot);
+    let lines = d.by.iter().chain(&d.back).filter(|line| line.of.is_none()).map(|line| line.own.lot).chain(d.into.iter().map(|line| line.to));
+    let named: Vec<Sym> = [b.at.lot, d.with].into_iter().chain(holds).chain(assets).chain(lines).collect();
+    for id in named { returned(b, id); }
+}
+
+pub fn returned(b: &mut Books, id: Sym) -> bool {
+    let Some(old) = b.lot(id).cloned() else { return false };
+    let Some(missed) = old.missed.clone() else { return false };
+    let (costs, units): (Vec<&Step>, Vec<&Step>) = missed.steps.iter().filter(|step| b.loose(step.to)).partition(|step| b.j.cells[step.to as usize].unit == b.cr);
+    let line = if costs.is_empty() { units } else { costs };
+    if line.iter().all(|step| b.lost(missed.gap, step.to) == 0) { return false; }
+    b.put(id, Lot { open: true, missed: None, ..old });
+    for step in missed.steps.iter().rev() {
+        if b.loose(step.to) { b.step(step.amount.min(b.lost(missed.gap, step.to)), step.to, step.from, b.basis, missed.gap); }
+        else { b.step(step.amount, step.to, step.from, step.basis, NONE); }
+    }
+    true
+}
+
+fn unbind(b: &mut Books, id: Sym) -> R<()> {
+    for cell in b.cells(id) {
+        let account = b.j.text(b.j.cells[cell as usize].account);
+        if account == BUSY || account.contains(PLEDGE) { b.set(cell, 0)?; }
+    }
     Ok(())
 }
 
@@ -181,8 +231,9 @@ pub fn vacate(b: &mut Books, id: Sym, out: &str, at: Dims) -> R<Vec<Thing>> {
             b.step(b.has(cell), cell, to, basis, NONE);
         }
         let account = b.j.text(b.j.cells[cell as usize].account);
-        if account == BUSY || account.contains(PLEDGE) || lot.shell > PLANT && account.starts_with("memo:") && !account.starts_with("memo:contra") { b.set(cell, 0)?; }
+        if lot.shell > PLANT && account.starts_with("memo:") && !account.contains(PLEDGE) && !KEPT.contains(&b.code(cell)) { b.set(cell, 0)?; }
     }
+    if out != "out:missing" { unbind(b, id)?; }
     last(b, id, None)?;
     b.put(id, Lot { open: false, handed: ["out:sold", "out:given"].contains(&out), ..lot });
     Ok(things)

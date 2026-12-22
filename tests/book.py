@@ -2013,6 +2013,36 @@ class Unknown(Case):
                      post("expense:fee")):
             self.refuse([*rows, late], "g: A later event cannot explain ")
 
+    def test_a_line_that_was_given_up_too_early_is_explained_after_all(self):
+        at, till = {"place": "aurora"}, {"as": "gap", "of": "down", "place": "treasury"}
+        bought = event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "plant": [{"lot": "ship-1", "item": "hauler", "amount": "9000"}], "by": [CASH]}, at)
+        ship = lambda name, time, units, **rest: event(name, "count", time, {"goods": [goods("hauler", units, lot="ship-1")]}, at, **rest)
+        base = {"cr equity:opening": -100000, "cr asset:cash treasury": 90000, "cr asset:stock aurora ore": 1000, "cr asset:plant aurora hauler ship-1": 9000}
+        for name, amount, gap, given_up, cause, wanted, left in (
+                ("goods", 300, event("down", "gap", 2, {"how": "missing", "goods": [goods("ore", 4)]}, at),
+                 event("h", "lose", 9, {"cause": "shrinkage", "goods": [goods("ore", 4, of="down")]}, at),
+                 event("u", "use", 2, {"goods": [goods("ore", 3, of="down")], "into": [{"as": "upkeep"}]}, at, known=11),
+                 {"cr asset:stock aurora ore": 600, "cr expense:upkeep aurora ore": 300, "cr equity:unidentified aurora ore": 100}, [("missing", 100)]),
+                ("money", 90, event("down", "gap", 2, {"how": "missing", "cash": [{"place": "treasury", "amount": "90"}]}),
+                 event("h", "spend", 9, {"by": [{**till, "amount": "90"}], "into": [{"as": "shrinkage"}]}),
+                 event("u", "spend", 2, {"by": [{**till, "amount": "90"}], "into": [{"as": "fee"}]}, known=11),
+                 {"cr asset:cash treasury": 89910, "cr expense:fee": 90}, []),
+                ("a ship", 9000, ship("down", 2, 0), event("h", "lose", 9, {"cause": "shrinkage", "plant": [{"lot": "ship-1"}]}),
+                 event("u", "move", 4, {"plant": [{"lot": "ship-1"}], "to": {"place": "borealis"}}, known=11),
+                 {"cr asset:plant aurora hauler ship-1": None, "cr asset:plant borealis hauler ship-1": 9000}, [])):
+            with self.subTest(what=name):
+                taken_back = event("no", "void", 9, {}, known=10, revision=2, corrects="h")
+                rows = [START, bought, gap, given_up, taken_back, cause]
+                entries = self.book(rows)
+                self.expect(entries, {key: value for key, value in {**base, **wanted}.items() if value is not None})
+                self.assertEqual(list(open_items(entries).values()), left)
+                joined = entries[-1]
+                self.assertEqual((joined["id"], joined["evidence"], [int(move["amount"]) for move in joined["moves"]]), ("no/r3", ["u"], [amount, amount]))
+                before = self.raw(rows[:-1])
+                self.assertEqual(before + self.raw(rows, prior=before), lines(entries).replace(" ", ""))
+                at_once = self.book([*rows[:4], {**taken_back, "admittedMs": "11"}, cause])
+                self.assertEqual((balances(at_once), list(open_items(at_once).values())), (balances(entries), left))
+
     def test_found_and_missing_goods_are_explained(self):
         entries = self.book([
             START, event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
@@ -2053,6 +2083,243 @@ class Unknown(Case):
                               "unpriced:ore held:free": 16, "unpriced:ore out:sold borealis": 4, "unpriced:ore in:mined quarry": -20,
                               "item:ore in:bought aurora": -10, "item:ore in:bought borealis": -10, "item:ore in:mined quarry": -20,
                               "item:ore out:sold borealis": 8})
+
+
+class Things(Case):
+    AURORA, BOREALIS = {"place": "aurora"}, {"place": "borealis"}
+    SHIP = event("b", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "9000", "residual": "1000", "life": {"in": "jumps", "units": "8"}}],
+                                 "by": [CASH]}, {"place": "aurora"})
+    OWNED = "cr asset:plant aurora hauler ship-1"
+    WORN = "cr asset:wear aurora hauler ship-1"
+    WAITS = "cr equity:unidentified aurora hauler ship-1"
+    USED = "cr expense:wear aurora ship-1 haul"
+
+    def seen(self, name, time, units, at=None, **rest):
+        return event(name, "count", time, {"goods": [goods("hauler", units, lot="ship-1")]}, at, **rest)
+
+    def flown(self, name, time, jumps):
+        return event(name, "wear", time, {"units": str(jumps), "into": [{"as": "wear"}]}, {"lot": "ship-1", "purpose": "haul"})
+
+    def fleet(self, *rows):
+        return self.book([START, self.SHIP, self.flown("w1", 2, 2), *rows])
+
+    def money(self, entries):
+        return {key: value for key, value in balances(entries, {"cr"}).items() if key not in ("cr equity:opening", self.USED)}
+
+    def units(self, entries, unit="item:hauler"):
+        return {key.split(" ", 1)[1]: value for key, value in balances(entries, {unit}).items() if "memo:" not in key and ":bought" not in key}
+
+    def test_a_missing_ship_waits_and_comes_back_as_it_was(self):
+        gone = self.seen("gone", 5, 0)
+        waiting = self.fleet(gone)
+        self.expect(waiting, {"cr equity:opening": -100000, "cr asset:cash treasury": 91000, self.USED: 2000, self.WAITS: 7000})
+        self.expect(waiting, {"item:hauler in:bought aurora ship-1": -1, "item:hauler out:missing aurora ship-1": 1,
+                              "count memo:counted aurora hauler ship-1": 1, "count memo:contra ship-1": -1}, "item:hauler", "count", "life:jumps")
+        self.assertEqual(list(open_items(waiting).values()), [("missing", 7000)])
+        back = self.fleet(gone, self.seen("here", 9, 1), self.flown("w2", 10, 3))
+        self.expect(back, {"cr equity:opening": -100000, "cr asset:cash treasury": 91000, self.USED: 5000, self.OWNED: 9000, self.WORN: -5000})
+        self.expect(back, {"item:hauler in:bought aurora ship-1": -1, "item:hauler held:service aurora ship-1": 1, "item:hauler memo:counted aurora hauler ship-1": 1,
+                           "item:hauler memo:contra ship-1": -1, "life:jumps memo:life ship-1": 3, "life:jumps memo:contra ship-1": -3}, "item:hauler", "life:jumps")
+        self.assertEqual(open_items(back), {})
+
+    def test_what_a_count_of_one_ship_says(self):
+        gone, sold = self.seen("gone", 5, 0), event("s", "sell", 3, {"plant": [{"lot": "ship-1", "amount": "9500"}], "by": [CASH]}, {**self.AURORA, "party": "vega"})
+        lost = event("s", "lose", 3, {"cause": "raid", "plant": [{"lot": "ship-1"}]})
+        aurora, borealis, cash = "aurora ship-1", "borealis ship-1", {"cr asset:cash treasury": 91000}
+        here, held = {**cash, self.OWNED: 9000, self.WORN: -2000}, {f"held:service {aurora}": 1}
+        there, moved = {**cash, "cr asset:plant borealis hauler ship-1": 9000, "cr asset:wear borealis hauler ship-1": -2000}, {f"held:service {borealis}": 1}
+        paid, handed = {"cr asset:cash treasury": 100500, "cr revenue:gain aurora hauler ship-1 vega": -2500}, {f"out:sold {aurora} vega": 1}
+        raided, wrecked = {**cash, "cr expense:loss:raid aurora hauler ship-1": 7000}, {f"out:lost {aurora}": 1}
+        waiting, missing, line = {**cash, self.WAITS: 7000}, {f"out:missing {aurora}": 1}, [("missing", 7000)]
+        for name, before, count, money, units, blank, waits in (
+                ("where the books have it", [], (1, self.AURORA), here, held, 0, []),
+                ("somewhere", [], (1, None), here, held, 0, []),
+                ("at another place", [], (1, self.BOREALIS), there, moved, 0, []),
+                ("missing, and now at another place", [gone], (1, self.BOREALIS), there, moved, 0, []),
+                ("sold, and still there", [sold], (1, self.AURORA), paid, {**handed, f"in:found {aurora}": -1, **held}, 1, []),
+                ("lost, and still there", [lost], (1, self.BOREALIS), raided, {**wrecked, f"in:found {borealis}": -1, **moved}, 1, []),
+                ("lost, and still somewhere", [lost], (1, None), raided, {**wrecked, f"in:found {aurora}": -1, **held}, 1, []),
+                ("not where it is not", [], (0, self.BOREALIS), here, held, 0, []),
+                ("not here", [], (0, self.AURORA), waiting, missing, 0, line),
+                ("missing twice", [gone], (0, None), waiting, missing, 0, line),
+                ("sold, and not there", [sold], (0, self.AURORA), paid, handed, 0, []),
+                ("lost, and not there", [lost], (0, None), raided, wrecked, 0, []),
+                ("nobody could look", [], (None, None), here, held, 0, [])):
+            with self.subTest(count=name):
+                entries = self.fleet(*before, self.seen("n", 9, *count))
+                self.assertEqual(self.money(entries), money)
+                self.assertEqual(self.units(entries), units)
+                self.assertEqual(sum(value for key, value in self.units(entries, "unpriced:hauler").items() if key.startswith("held:")), blank)
+                self.assertEqual(list(open_items(entries).values()), waits)
+
+    def test_a_ship_at_an_unknown_place_is_placed_by_the_count_that_sees_it(self):
+        ship = event("b", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "9000"}], "by": [CASH]})
+        for units, at, wanted in ((1, self.AURORA, {self.OWNED: 9000}), (0, self.AURORA, {"cr asset:plant hauler ship-1": 9000}),
+                                  (1, None, {"cr asset:plant hauler ship-1": 9000}), (0, None, {"cr equity:unidentified hauler ship-1": 9000})):
+            with self.subTest(units=units, at=at):
+                self.expect(self.book([START, ship, self.seen("n", 5, units, at)]), {"cr equity:opening": -100000, "cr asset:cash treasury": 91000, **wanted})
+
+    def test_a_ship_that_the_books_do_not_know_is_found_until_its_receipt_arrives(self):
+        seen, late = self.seen("n", 5, 1, self.AURORA), {**self.SHIP, "admittedMs": "8"}
+        self.assertEqual(self.units(self.book([START, seen])), {"in:found aurora ship-1": -1, "held:free aurora ship-1": 1})
+        entries = self.book([START, seen, late])
+        self.assertEqual([entry["id"] for entry in entries], ["start", "n", "b", "n/r2"])
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 91000, self.OWNED: 9000})
+        self.assertEqual(self.units(entries), {"held:service aurora ship-1": 1})
+        self.refuse([START, self.seen("n", 5, 1)], "n: ship-1 has not begun")
+
+    def test_a_later_event_that_uses_a_missing_ship_shows_that_it_was_there(self):
+        gone, party = self.seen("gone", 5, 0), {**self.AURORA, "party": "vega"}
+        cash, there = {"cr asset:cash treasury": 91000}, {"cr asset:plant borealis hauler ship-1": 9000, "cr asset:wear borealis hauler ship-1": -2000}
+        here = {self.OWNED: 9000, self.WORN: -2000}
+        for name, row, wanted in (
+                ("sold", event("x", "sell", 9, {"plant": [{"lot": "ship-1", "amount": "9500"}], "by": [CASH]}, party), {"cr asset:cash treasury": 100500, "cr revenue:gain aurora hauler ship-1 vega": -2500}),
+                ("swapped", event("x", "buy", 9, {"goods": [goods("plate", 4)], "give": [{"lot": "ship-1"}]}, party), {**cash, "cr asset:stock aurora plate": 7000}),
+                ("lost", event("x", "lose", 9, {"cause": "raid", "plant": [{"lot": "ship-1"}]}), {**cash, "cr expense:loss:raid aurora hauler ship-1": 7000}),
+                ("given up", event("x", "lose", 9, {"cause": "shrinkage", "plant": [{"lot": "ship-1"}]}), {**cash, "cr expense:shrinkage aurora hauler ship-1": 7000}),
+                ("scrapped", event("x", "close", 9, {"into": [{"as": "disposal"}]}, {"lot": "ship-1"}), {**cash, "cr expense:impairment:disposal aurora hauler ship-1": 7000}),
+                ("moved", event("x", "move", 9, {"plant": [{"lot": "ship-1"}], "to": self.BOREALIS}), {**cash, **there}),
+                ("repaired", event("x", "spend", 9, {"by": [{**CASH, "amount": "500"}], "into": [{"to": "ship-1"}]}), {"cr asset:cash treasury": 90500, self.OWNED: 9500, self.WORN: -2000}),
+                ("on a trip", event("x", "begin", 9, {"as": "run", "with": "ship-1"}, {"lot": "trip-1", **self.AURORA}), {**cash, **here}),
+                ("found", event("x", "gap", 9, {"how": "found", "goods": [goods("hauler", 1, lot="ship-1")]}), {**cash, **here}),
+                ("found elsewhere", event("x", "gap", 9, {"how": "found", "goods": [goods("hauler", 1, lot="ship-1")]}, self.BOREALIS), {**cash, **there})):
+            with self.subTest(use=name):
+                entries = self.fleet(gone, row)
+                self.assertEqual(self.money(entries), wanted)
+                self.assertEqual(open_items(entries), {})
+                self.assertNotIn("out:missing aurora ship-1", self.units(entries))
+        flown = self.fleet(gone, self.flown("w2", 9, 3))
+        self.expect(flown, {"cr equity:opening": -100000, **cash, self.USED: 5000, self.OWNED: 9000, self.WORN: -5000})
+        self.assertEqual(open_items(flown), {})
+
+    def test_a_late_notice_closes_the_line_of_a_missing_ship(self):
+        gone, party = self.seen("gone", 5, 0), {**self.AURORA, "party": "vega"}
+        lost = lambda time: event("x", "lose", time, {"cause": "raid", "plant": [{"lot": "ship-1"}]}, known=8)
+        sold = event("x", "sell", 4, {"plant": [{"lot": "ship-1", "amount": "9500"}], "by": [CASH]}, party, known=8)
+        raided = {"cr asset:cash treasury": 91000, "cr expense:loss:raid aurora hauler ship-1": 7000}
+        for name, notice, wanted in (("lost before the count", lost(4), raided), ("lost at some time before the count", lost(5), raided),
+                                     ("sold before the count", sold, {"cr asset:cash treasury": 100500, "cr revenue:gain aurora hauler ship-1 vega": -2500})):
+            with self.subTest(notice=name):
+                entries = self.fleet(gone, notice)
+                self.assertEqual([entry["id"] for entry in entries[-2:]], ["x", "gone/r2"])
+                self.assertEqual(self.money(entries), wanted)
+                self.assertEqual(open_items(entries), {})
+                self.assertNotIn("out:missing aurora ship-1", self.units(entries))
+
+    def test_a_ship_whose_cost_was_explained_as_money_is_found_without_one(self):
+        paid = event("x", "spend", 5, {"by": [{"as": "gap", "of": "gone", **self.AURORA, "item": "hauler", "lot": "ship-1", "amount": "7000"}],
+                                       "into": [{"as": "loss:raid", **self.AURORA, "item": "hauler", "lot": "ship-1"}]}, known=8)
+        entries = self.fleet(self.seen("gone", 5, 0), paid)
+        self.assertEqual(open_items(entries), {})
+        entries = self.fleet(self.seen("gone", 5, 0), paid, self.seen("here", 9, 1))
+        self.assertEqual(self.money(entries), {"cr asset:cash treasury": 91000, "cr expense:loss:raid aurora hauler ship-1": 7000})
+        self.assertEqual(self.units(entries), {"out:missing aurora ship-1": 1, "in:found aurora ship-1": -1, "held:service aurora ship-1": 1})
+        self.assertEqual(self.units(entries, "unpriced:hauler"), {"in:found aurora ship-1": -1, "held:service aurora ship-1": 1})
+
+    def test_the_modules_of_a_ship_are_missing_with_it(self):
+        fitted = [START, event("b", "buy", 1, {"goods": [goods("laser", 2, 1000)], "plant": [{"lot": "ship-1", "item": "hauler", "amount": "9000"}], "by": [CASH]}, self.AURORA),
+                  event("f", "move", 2, {"goods": [goods("laser", 2)], "from": self.AURORA, "to": {"lot": "ship-1"}})]
+        both = lambda name, time, ship, lasers, at=None: event(name, "count", time, {"goods": [goods("laser", lasers, lot="ship-1"), goods("hauler", ship, lot="ship-1")]}, at)
+        gone, cash, waits = both("gone", 5, 0, 0), {"cr asset:cash treasury": 90000}, "cr equity:unidentified aurora laser ship-1"
+        self.assertEqual(self.money(self.book([*fitted, gone])), {**cash, self.WAITS: 9000, waits: 1000})
+        self.assertEqual(sorted(open_items(self.book([*fitted, gone])).values()), [("missing", 1000), ("missing", 9000)])
+        whole = {**cash, self.OWNED: 9000, "cr asset:plant aurora laser ship-1": 1000}
+        for name, row, wanted, waiting in (
+                ("back", self.seen("here", 9, 1), whole, []), ("both are back", both("here", 9, 1, 2), whole, []),
+                ("a module shows the ship", event("here", "count", 9, {"goods": [goods("laser", 2, lot="ship-1")]}), whole, []),
+                ("elsewhere, and one module less", both("here", 9, 1, 1, self.BOREALIS), {
+                    **cash, "cr asset:plant borealis hauler ship-1": 9000, "cr asset:plant borealis laser ship-1": 500, "cr equity:unidentified borealis laser ship-1": 500}, [("missing", 500)])):
+            with self.subTest(count=name):
+                entries = self.book([*fitted, gone, row])
+                self.assertEqual(self.money(entries), wanted)
+                self.assertEqual(list(open_items(entries).values()), waiting)
+        spare = event("s", "buy", 3, {"goods": [goods("laser", 2, 600)], "by": [CASH]}, self.AURORA)
+        fits = event("t", "move", 9, {"goods": [goods("laser", 2)], "from": self.AURORA, "to": {"lot": "ship-1"}})
+        self.assertEqual(self.money(self.book([*fitted, spare, gone, fits])), {"cr asset:cash treasury": 89400, self.OWNED: 9000, "cr asset:plant aurora laser ship-1": 1600})
+        off = {**cash, self.OWNED: 9000, "cr asset:plant aurora laser ship-1": 500, "cr asset:stock aurora laser": 500}
+        self.assertEqual(self.money(self.book([*fitted, gone, event("t", "move", 9, {"goods": [goods("laser", 1)], "from": {"lot": "ship-1"}, "to": self.AURORA})])), off)
+        taken = event("t", "move", 5, {"goods": [goods("laser", 1, lot="ship-1", of="gone")], "to": self.AURORA}, known=8)
+        self.assertEqual(self.money(self.book([*fitted, gone, taken])), {**cash, self.WAITS: 9000, waits: 500, "cr asset:stock aurora laser": 500})
+        entries = self.book([*fitted, gone, taken, self.seen("here", 9, 1)])
+        self.assertEqual(self.money(entries), off)
+        self.assertEqual(self.units(entries, "item:laser"), {"held:free aurora": 1, "held:service aurora ship-1": 1})
+
+    def test_a_ship_that_cost_nothing_comes_back_too(self):
+        gift = event("b", "gain", 1, {"how": "looted", "plant": [{"lot": "ship-1", "item": "hauler", "amount": None}]}, self.AURORA)
+        entries = self.book([START, gift, self.seen("gone", 5, 0), self.seen("here", 9, 1)])
+        self.assertEqual((self.money(entries), self.units(entries)), ({"cr asset:cash treasury": 100000}, {"in:looted aurora ship-1": -1, "held:service aurora ship-1": 1}))
+
+    def test_a_ship_is_found_before_it_is_sold_and_used_before_it_is_missed(self):
+        found = lambda name: event(name, "gap", 9, {"how": "found", "goods": [goods("hauler", 1, lot="ship-1")]})
+        missed = lambda name: event(name, "gap", 9, {"how": "missing", "goods": [goods("hauler", 1, lot="ship-1")]})
+        sold = lambda name: event(name, "sell", 9, {"plant": [{"lot": "ship-1", "amount": "9500"}], "by": [CASH]}, {**self.AURORA, "party": "vega"})
+        flown = lambda name: {**self.flown(name, 9, 3)}
+        for one, other in (("x", "y"), ("y", "x")):
+            with self.subTest(first=one):
+                entries = self.fleet(self.seen("gone", 5, 0), found(one), sold(other))
+                self.assertEqual(self.money(entries), {"cr asset:cash treasury": 100500, "cr revenue:gain aurora hauler ship-1 vega": -2500})
+                self.assertEqual(self.units(entries), {"out:sold aurora ship-1 vega": 1})
+                entries = self.fleet(missed(one), flown(other))
+                self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 91000, self.USED: 5000, self.WAITS: 4000})
+
+    def test_a_missing_ship_keeps_its_trip_and_its_pledge(self):
+        gone, here = self.seen("gone", 5, 0), self.seen("here", 9, 1)
+        trip = event("t", "begin", 3, {"as": "run", "with": "ship-1"}, {**self.AURORA, "lot": "trip-1", "purpose": "haul"})
+        over = lambda time: event("u", "close", time, {}, {"lot": "trip-1"})
+        loan = event("l", "collect", 3, {"from": [{"as": "borrowed"}], "to": [{**CASH, "amount": "500"}]}, {"lot": "loan-1", "party": "bank"})
+        bond = lambda name, time, *things: event(name, "amend", time, {"pledged": list(things)}, {"lot": "loan-1"})
+        paid = event("q", "pay", 7, {"from": [CASH], "to": [{"as": "borrowed", "amount": "500"}]}, {"lot": "loan-1", "party": "bank"})
+        given_up = event("x", "lose", 9, {"cause": "shrinkage", "plant": [{"lot": "ship-1"}]})
+        marks = lambda *rows: sum(value for key, value in balances(self.fleet(*rows), {"count"}).items() if "memo:open:busy" in key or ":pledge:" in key)
+        for name, wanted, *rows in (
+                ("on its trip", 1, trip, gone), ("back on its trip", 1, trip, gone, here), ("back when the trip is over", 0, trip, gone, over(6), here),
+                ("given up on its trip", 0, trip, gone, given_up), ("given up, and then the trip ends", 0, trip, gone, given_up, over(10)),
+                ("pledged", 1, loan, bond("p", 4, "ship-1"), gone), ("pledged and back", 1, loan, bond("p", 4, "ship-1"), gone, here),
+                ("pledged again while it is missing", 1, loan, bond("p", 4, "ship-1"), gone, bond("p2", 6, "ship-1")), ("free while it is missing", 0, loan, bond("p", 4, "ship-1"), gone, bond("p2", 6)),
+                ("paid while it is missing", 0, loan, bond("p", 4, "ship-1"), gone, paid, here), ("pledged and given up", 0, loan, bond("p", 4, "ship-1"), gone, given_up)):
+            with self.subTest(ship=name):
+                self.assertEqual(marks(*rows), wanted)
+
+    def test_rights_are_counted_by_their_number(self):
+        berth = event("i", "begin", 1, {"as": "right", "cash": [{"place": "treasury", "amount": "400"}], "life": {"in": "days", "units": "8"}}, {**self.AURORA, "lot": "berth-1", "party": "empire"})
+        worn = lambda name, time, days: event(name, "wear", time, {"units": str(days), "into": [{"as": "upkeep"}]}, {"lot": "berth-1"})
+        look = lambda name, time, units, at=None: event(name, "count", time, {"goods": [goods("berth", units, lot="berth-1")]}, at)
+        rows = [START, berth, worn("w1", 2, 2)]
+        used, held, waits = "cr expense:upkeep aurora berth-1 empire", "cr asset:right berth-1 empire", "cr equity:unidentified aurora berth-1"
+        whole = {"cr equity:opening": -100000, "cr asset:cash treasury": 99600, used: 100}
+        for name, counts, wanted, waiting in (
+                ("there", [look("n", 5, 1)], {held: 300}, []), ("not at another place", [look("n", 5, 0, self.BOREALIS)], {held: 300}, []),
+                ("gone", [look("n", 5, 0)], {waits: 300}, [("missing", 300)]), ("gone twice", [look("n", 5, 0), look("m", 6, 0)], {waits: 300}, [("missing", 300)]),
+                ("back", [look("n", 5, 0), look("m", 9, 1)], {held: 300}, [])):
+            with self.subTest(right=name):
+                entries = self.book([*rows, *counts])
+                self.expect(entries, {**whole, **wanted})
+                self.assertEqual(list(open_items(entries).values()), waiting)
+                self.assertEqual(sum(value for key, value in balances(entries, {"count"}).items() if "memo:counted" in key), len(counts))
+                self.expect(entries, {}, "item:berth")
+        self.expect(self.book([*rows, look("n", 5, 0), worn("w2", 9, 3)]), {**whole, used: 250, held: 150})
+        loan = [event("l", "collect", 3, {"from": [{"as": "borrowed"}], "to": [{**CASH, "amount": "50"}]}, {"lot": "loan-1", "party": "bank"}),
+                event("p", "amend", 4, {"pledged": ["berth-1"]}, {"lot": "loan-1"})]
+        self.assertEqual(balances(self.book([*rows, *loan, look("n", 5, 0)]), {"count"})["count memo:exposed:pledge:loan-1 berth-1 bank"], 1)
+        policy = event("i", "begin", 1, {"as": "prepaid", "cash": [{"place": "treasury", "amount": "400"}]}, {**self.AURORA, "lot": "berth-1", "party": "empire"})
+        self.expect(self.book([START, policy, look("n", 5, 0)]), {"cr equity:opening": -100000, "cr asset:cash treasury": 99600, "cr equity:unidentified aurora berth-1": 400})
+        self.expect(self.book([START, policy, look("n", 5, 0), look("m", 9, 1)]), {"cr equity:opening": -100000, "cr asset:cash treasury": 99600, "cr asset:advance berth-1 empire": 400})
+        anywhere = event("i", "begin", 1, {"as": "right", "cash": [{"place": "treasury", "amount": "400"}]}, {"lot": "berth-1", "party": "empire"})
+        self.expect(self.book([START, anywhere, look("n", 5, 1, self.AURORA)]), {"cr equity:opening": -100000, "cr asset:cash treasury": 99600, held: 400})
+        self.expect(self.book([START, anywhere, look("n", 5, 0, self.AURORA)]), {"cr equity:opening": -100000, "cr asset:cash treasury": 99600, "cr equity:unidentified berth-1": 400})
+
+    def test_nothing_is_left_in_what_has_ended(self):
+        trip = [START, event("b", "buy", 1, {"goods": [goods("ore", 5, 50)], "by": [CASH]}, self.AURORA),
+                event("t", "begin", 2, {"as": "run", "goods": [goods("ore", 5)], "from": self.AURORA}, {**self.AURORA, "lot": "trip-1"}),
+                event("u", "close", 3, {"to": self.AURORA}, {"lot": "trip-1"})]
+        bid = [START, event("t", "begin", 2, {"as": "bid", "cash": [{"place": "treasury", "amount": "400"}]}, {**self.AURORA, "lot": "bid-1"}),
+               event("u", "close", 3, {"cash": [{"place": "treasury"}]}, {"lot": "bid-1"})]
+        for name, rows, count in (("goods", trip, {"goods": [goods("ore", 0, lot="trip-1")]}), ("escrow", bid, {"cash": [{"lot": "bid-1", "amount": "0"}]}),
+                                  ("goods nobody could count", trip, {"goods": [goods("ore", None, lot="trip-1")]})):
+            with self.subTest(what=name):
+                before, after = self.book(rows), self.book([*rows, event("n", "count", 5, count)])
+                self.assertEqual(balances(before, {"cr", "item:ore"}), balances(after, {"cr", "item:ore"}))
+                self.assertEqual([move["to"]["account"] for move in after[-1]["moves"]], ["memo:unknown" if name.endswith("count") else "memo:counted"])
 
 
 class Time(Case):
@@ -2695,6 +2962,7 @@ class Refused(Case):
         ship = event("b", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "90"}], "by": [CASH]}, {"place": "aurora"})
         dock = event("d", "buy", 1, {"plant": [{"lot": "dock-1", "item": "dock", "amount": "90", "life": {"in": "days", "units": "9"}}], "by": [CASH]}, {"place": "aurora"})
         at = {"lot": "ship-1"}
+        berth = event("a", "begin", 1, {"as": "right", "cash": [{"place": "treasury", "amount": "90"}]}, {"place": "aurora", "lot": "berth-1", "item": "berth", "party": "empire"})
         self.refuses({
             "no lot": (event("x", "buy", 5, {"plant": [{"item": "hauler", "amount": "90"}], "by": [CASH]}), "A plant asset needs its own lot"),
             "no item": (event("x", "buy", 5, {"plant": [{"lot": "ship-2", "amount": "90"}], "by": [CASH]}), "Say which item ship-2 is"),
@@ -2711,12 +2979,20 @@ class Refused(Case):
             "ends in itself": (event("x", "close", 5, {"into": [{"to": "ship-1"}]}, at), "ship-1 is closed"),
             "counted twice": (event("x", "count", 5, {"goods": [goods("hauler", 2, lot="ship-1")]}), "ship-1 is one asset that is here or missing"),
             "found again": (event("x", "gap", 5, {"how": "found", "goods": [goods("hauler", 1, lot="ship-1")]}), "ship-1 is one asset that is here or missing"),
+            "missing twice": ([event("w", "gap", 4, {"how": "missing", "goods": [goods("hauler", 1, lot="ship-1")]}), event("x", "gap", 5, {"how": "missing", "goods": [goods("hauler", 1, lot="ship-1")]})], "ship-1 is closed"),
+            "half a right": (event("x", "count", 5, {"goods": [goods("berth", 2, lot="berth-1")]}), "berth-1 is one asset that is here or missing"),
+            "a right at another place": (event("x", "count", 5, {"goods": [goods("berth", 1, lot="berth-1")]}, {"place": "borealis"}), "berth-1 is at aurora, not at borealis"),
+            "a right of another kind": (event("x", "count", 5, {"goods": [goods("licence", 1, lot="berth-1")]}), "berth-1 is berth, not licence"),
+            "goods in a trip that has ended": ([event("t", "begin", 2, {"as": "run"}, {"lot": "trip-1", "place": "aurora"}), event("u", "close", 3, {}, {"lot": "trip-1"}),
+                                                event("x", "count", 5, {"goods": [goods("ore", 1, lot="trip-1")]})], "trip-1 is closed"),
+            "a right that has ended": ([event("w", "close", 4, {"into": [{"as": "upkeep"}]}, {"lot": "berth-1"}), event("x", "count", 5, {"goods": [goods("berth", 1, lot="berth-1")]})], "berth-1 is closed"),
+            "a right that has ended, found": ([event("w", "close", 4, {"into": [{"as": "upkeep"}]}, {"lot": "berth-1"}), event("x", "gap", 5, {"how": "found", "goods": [goods("berth", 1, lot="berth-1")]})], "berth-1 is closed"),
             "nowhere": (event("x", "move", 5, {"plant": [{"lot": "ship-1"}]}), "Say in to where the asset goes"),
             "a purse": (event("x", "move", 5, {"cash": [{**{"place": "treasury"}, "amount": "9"}], "to": {"lot": "ship-1"}}), "ship-1 is an asset and holds no escrow"),
             "a hold": ([event("r", "begin", 2, {"as": "right"}, {"lot": "permit-1"}), event("x", "move", 5, {"goods": [goods("ore", 1)], "to": {"lot": "permit-1"}}, {"place": "aurora"})],
                        "permit-1 holds no goods"),
             "life of a run": ([event("r", "begin", 2, {"as": "run"}, {"lot": "run-1"}), event("x", "amend", 5, {"life": {"in": "days", "units": "9"}}, {"lot": "run-1"})],
-                              "Only an asset, a right or something prepaid has a life")}, [ship, dock])
+                              "Only an asset, a right or something prepaid has a life")}, [ship, dock, berth])
 
     def test_goods_that_come_back(self):
         at = {"place": "aurora"}
@@ -3370,6 +3646,7 @@ class Oracle:
     def __init__(self, entity, quotes=()):
         self.entity, self.cells, self.lots, self.gaps, self.force = entity, defaultdict(int), {}, defaultdict(int), False
         self.homes, self.fed, self.fares, self.trips, self.deals, self.lent, self.nights, self.dues = {}, set(), defaultdict(int), [], [], [], [], []
+        self.strays = {}
         self.quotes = [quote for quote in quotes if quote["side"] == "ask" or not hopes(quote, quotes)]
 
     def reach(self, item, units, side, now, keeps=lambda place, amount: amount):
@@ -3576,6 +3853,8 @@ class Oracle:
     def attempt(self, e, force):
         kept, self.force = copy.deepcopy({name: value for name, value in vars(self).items() if name not in ("quotes", "entity", "force")}), force
         try:
+            for lot in [e["at"].get("lot"), *(ship["lot"] for ship in e["data"].get("plant", []))]:
+                self.back(lot)
             getattr(self, "do_" + e["kind"])(e, e["at"], e["data"])
             self.learn(e, kept["cells"])
             return True
@@ -3828,8 +4107,37 @@ class Oracle:
         self.put("cr", "equity:unidentified", int(line["amount"]), line["place"])
         self.put("cr", "revenue:service:berth", -int(line["amount"]))
 
+    def back(self, lot):
+        if lot not in self.strays:
+            return False
+        (place, item), (blank, cost) = self.homes[lot], self.strays.pop(lot)
+        self.out(item, -1, -blank, "out:missing", place, lot)
+        self.put("cr", "equity:unidentified", -cost, place, item, lot)
+        self.stow(self.home({"place": place}, {"item": item, "lot": lot}), 1, blank, cost)
+        return True
+
+    def look(self, lot, seen, spot):
+        def berth(place):
+            return self.home({"place": place}, {"item": item, "lot": lot})
+
+        home, item = self.homes[lot]
+        if seen and not self.back(lot) and not self.cells.get(berth(home)[0]):
+            home = spot or home
+            self.stow(berth(home), 1, 1, 0)
+            self.out(item, -1, -1, "in:found", home, lot)
+        elif seen and spot not in (None, home):
+            left = [self.cells.pop(key, 0) for key in berth(home)]
+            self.stow(berth(spot), *left)
+        elif not seen and spot in (None, home) and self.cells.get(berth(home)[0]):
+            _, *self.strays[lot] = (self.cells.pop(key, 0) for key in berth(home))
+            self.out(item, 1, self.strays[lot][0], "out:missing", home, lot)
+            self.put("cr", "equity:unidentified", self.strays[lot][1], home, item, lot)
+
     def do_count(self, e, at, d):
         for g in d.get("goods", []):
+            if "lot" in g:
+                self.look(g["lot"], g["units"] == "1", at.get("place"))
+                continue
             has = self.cells[self.pool(at["place"], g["item"])[0]]
             self.vary(at["place"], g["item"], abs(int(g["units"]) - has), int(g["units"]) > has)
         for line in d.get("cash", []):
@@ -3903,7 +4211,18 @@ def world(pick, size):
             rows.append(event(name + "v", "void" if void else kind, time, {} if void else json.loads(text), {} if void else at,
                               known=known + pick.randint(0, 50), revision=2, corrects=name))
     more = random.Random(json.dumps(rows))
-    return charged(more, rows + relays(more) + favours(more))
+    rows = charged(more, rows + relays(more) + favours(more))
+    return rows + looks(more, rows)
+
+
+def looks(pick, rows):
+    counts = []
+    for row, ship in [(row, ship) for row in rows if row["kind"] in ("buy", "gain") for ship in row["data"].get("plant", [])]:
+        for _ in range(pick.choice([0, 1, 2, 4])):
+            time, at = int(row["effectiveMs"]) + pick.choice([0, 1, pick.randint(1, 30)]), pick.choice([{}, {"place": pick.choice(["aurora", "quarry", "foundry"])}])
+            counts.append(event(f"look-{len(counts):02}", "count", time, {"goods": [goods(ship["item"], pick.choice([0, 0, 1]), lot=ship["lot"])]}, at,
+                                known=max(time, int(row["admittedMs"])) + pick.choice([0, 0, 3, 30])))
+    return counts
 
 
 def charged(pick, rows):
@@ -4039,21 +4358,32 @@ class Bazaar:
         self.add("amend", t(), {"exposed": self.some(2000)}, {"lot": lot})
         self.add("close", t(), {}, {"lot": lot})
 
+    def look(self, t, item, lot, *others, home=None):
+        if self.pick.random() < 0.4:
+            rows = [goods(item, self.pick.choice([None, 0, 0, 1, 1]), lot=lot), *(goods(other, self.pick.randint(0, 2), lot=lot) for other in others)]
+            self.add("count", t(), {"goods": self.pick.sample(rows, self.pick.randint(1, len(rows)))}, self.pick.choice([{}, {"place": home or self.place()}]))
+
     def ship(self, t):
         lot, at = self.name("ship"), {"purpose": "haul", "actor": "pilot-1"}
         self.add("buy", t(), {"plant": [{"lot": lot, "item": "hauler", "amount": self.some(3000), "residual": "50",
                                          "life": {"in": "jumps", "units": "20"}}], "by": [CASH]}, {"place": "aurora"})
         self.add("wear", t(), {"units": self.some(6), "into": [{"as": "wear", "weight": "3"}, {"as": "idle", "weight": "2"}]}, {"lot": lot, **at})
         self.add("spend", t(), {"by": [{"as": "payable", "lot": self.name("bill"), "amount": self.some(300)}], "into": [{"to": lot}]}, at)
+        self.look(t, "hauler", lot)
         self.add("use", t(), {"goods": [goods("kit", 1)], "from": {"place": "aurora"}, "into": [{"to": lot}]}, at)
+        self.look(t, "hauler", lot)
         self.add("amend", t(), {"life": {"in": "jumps", "units": "15"}, "residual": "10"}, {"lot": lot})
+        self.look(t, "hauler", lot)
         self.add("wear", t(), {"units": self.some(9), "into": [{"as": "wear"}]}, {"lot": lot, **at})
+        self.look(t, "hauler", lot)
         self.add("move", t(), {"plant": [{"lot": lot}], "to": {"place": "borealis"}})
+        self.look(t, "hauler", lot)
         end = self.pick.choice(["sell", "lose", "keep"])
         if end == "sell":
             self.add("sell", t(), {"plant": [{"lot": lot, "amount": self.some(3000)}], "by": [CASH]}, {"party": "vega"})
         if end == "lose":
             self.add("lose", t(), {"cause": "raid", "plant": [{"lot": lot}]}, at)
+        self.look(t, "hauler", lot)
 
     def trip(self, t):
         lot, at = self.name("run"), {"purpose": "mine", "actor": "pilot-2"}
@@ -4178,6 +4508,7 @@ class Bazaar:
         self.add("move", t(), {"goods": [goods("kit", 3), goods("ore", 2)], "from": {"place": place}, "to": {"lot": lot}}, solid=True)
         self.add("move", t(), {"goods": [goods("kit", 1)], "from": {"lot": lot}, "to": {"place": place}})
         self.add("count", t(), {"goods": [goods("ore", self.pick.randint(0, 3), lot=lot), goods("scout", 1, lot=lot)]})
+        self.look(t, "scout", lot, "ore", "kit")
         self.pick.choice([
             lambda: self.add("sell", t(1), {"plant": [{"lot": lot, "amount": self.some(2000)}], "by": [CASH]}, {"party": "vega"}),
             lambda: self.add("lose", t(1), {"cause": "raid", "plant": [{"lot": lot}]}),
@@ -4210,7 +4541,9 @@ class Bazaar:
         lot, at = self.name("permit"), {"place": self.place(), "party": "guild", "purpose": "water"}
         self.add("begin", t(), {"as": self.pick.choice(["right", "prepaid"]), "cash": [{"place": "treasury", "amount": self.some(900)}],
                                 "life": {"in": "days", "units": "30"}}, {"lot": lot, **at})
+        self.look(t, "permit", lot, home=at["place"])
         self.add("wear", t(), {"units": self.some(12), "into": [{"as": "upkeep"}]}, {"lot": lot})
+        self.look(t, "permit", lot, home=at["place"])
         self.add("spend", t(), {"by": [{"as": "payable", "lot": self.name("bill"), "amount": self.some(60)}]}, {"lot": lot}, solid=True)
         self.add("amend", t(), {"life": {"in": "days", "units": "15"}}, {"lot": lot})
         self.add("wear", t(), {"units": self.some(20), "into": [{"as": "premium"}]}, {"lot": lot})

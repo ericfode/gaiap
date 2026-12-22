@@ -214,7 +214,9 @@ impl<'a> Moment<'a> {
             let (out, sink) = (self.shelf(g.hold.or(d.from).unwrap_or(here)), into.map(|hold| self.shelf(hold)));
             if sink.map(|to| to.key) == Some(out.key) { continue; }
             let alike = sink.map(|to| to.pool) == Some(out.pool);
-            if kind == "gap" && takes && self.berth(g.own.lot).map(|berth| berth.shell) == Some(PLANT) { tie.ends(g.own.lot); }
+            if kind == "gap" && self.berth(g.own.lot).is_some_and(|berth| berth.shell >= PLANT) {
+                if takes { tie.ends(g.own.lot); } else { tie.opens(g.own.lot); }
+            }
             if takes && g.of.is_none() { tie.takes(out, g.item, !alike); }
             if landed { tie.takes(self.shelf(inside), g.item, true); }
             if gives { tie.gives(self.shelf(g.hold.or(d.to).unwrap_or(here)), g.item, true); }
