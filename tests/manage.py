@@ -313,7 +313,7 @@ class Small(unittest.TestCase):
                 own, result = job(whole, "hall"), received - spent - lost + kept
                 self.assertEqual([int(own[name]) for name in ("received", "spent", "lost", "kept", "result")], [amount * CR for amount in (received, spent, lost, kept, result)])
                 self.assertEqual((own["goals"][0]["each"], whole["result"]["result"], whole["result"]["owns"]["owners"]), (str(each * CR), str(result * CR), str(-30 * CR)))
-                self.assertIn(f"{price}.00 came in for sold equipment." if price else "Nothing came in.", brief(books))
+                self.assertRegex(brief(books), rf"(?s)\n{abs(result)}\.00 {'lost' if result < 0 else 'earned'} this week\..*{f'{price}.00 came in for sold equipment' if price else 'Nothing came in'}\.")
 
     def test_goods_between_two_jobs_say_what_they_count_at(self):
         events = [pilot.event("start", 0, "open", {"balances": [cash(100 * CR)], "goods": [good("water", 20, 40 * CR, place="aurora")]}),
