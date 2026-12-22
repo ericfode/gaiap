@@ -1233,7 +1233,7 @@ class Examples(Text):
         whole, aside = 1000, 900
         purse = whole - aside
         self.assertEqual([left(purse, aside, looked) for looked in (aside, 0, None)], [(whole, whole), (purse, purse), (whole, purse)])
-        self.has("302", "The receipt of an order shows that something was set aside, not that it still is. So count it like a purse, by the game's list of open orders ([203] (8)).",
+        self.has("302", "A receipt shows that an order or a job set something aside, not that it still does. So count that like a purse or a shelf, by the game's lists of open orders and queued jobs ([203] (8)).",
                  f"An officer sets {aside} of 1,000 cr aside for a purchase and shows the receipt. An hour later the officer cancels the order and takes the credits. The purse holds {purse} cr, just as the books say. "
                  f"Only the list of open orders shows that {aside} cr are missing. If nobody looks at it, these {aside} cr were not checked, and at worst 1,000 − {aside} = {whole - aside} cr are left ([805]).")
 

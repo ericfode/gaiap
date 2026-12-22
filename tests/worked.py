@@ -2447,7 +2447,14 @@ class Reports(Books):
             self.close(begins(1000), posted, earn("g", 2 * DAY, 20, party="kestrel", purpose="shop"), look, purposes=[purpose("shop", "standing", "earn")])
             found.append([self.both_ends("solvent"), *self.both_ways("shop")[1:]])
         self.assertEqual(found.pop(0), [[1020, 1020], [20, 20], [20, 20]])
-        self.settles("E56", found[0], [[1020 - 900, 1020], [20 - 900, 20], [20 - 900, 20]])
+        for kind in ("ask", "job"):
+            held = event("o", "begin", DAY, {"as": kind, "goods": [goods("plate", 8)], "from": {"place": "aurora"}, "makes": [goods("lamp", 1)] * (kind == "job")}, lot="order-7", place="aurora", purpose="shop")
+            for lots in ({"order-7": 8}, {}):
+                look = event("look", "count", 7 * DAY, {"goods": [goods("plate", 2, place="aurora"), *(goods("plate", units, place="aurora", lot=lot) for lot, units in lots.items())]})
+                self.close(begins(1000, goods("plate", 10, 100, place="aurora")), held, count("c", 7 * DAY, 1000), look, quotes=[quote("plate", "bid", 10, 10, 7 * DAY)])
+                found.append(self.both_ends("solvent"))
+        self.assertEqual([found.pop(1), found.pop(2)], [[1000 + 100] * 2] * 2)
+        self.settles("E56", found, [[[1020 - 900, 1020], [20 - 900, 20], [20 - 900, 20]], *[[1000 + 100 - 8 * 10, 1000 + 100]] * 2])
 
     def test_805_a_sale_without_a_time(self):
         self.says(805, "On day 1 they cost 9 × 80 ÷ 10 = 72 cr, and 10 + 60 − 72 = −2 cr. Since day 2 they cost 9 × 120 ÷ 30 = 36 cr, and 10 + 60 − 36 = +34 cr.")
