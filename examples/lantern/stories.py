@@ -49,8 +49,8 @@ CLOSING = {
     "asset:stock place=quarry item=fuel": (60 + 100 - 5 * 20 - 3 * 10) * FUEL,
     "asset:stock place=quarry item=ammo": 60 * AMMO,
     "asset:writedown place=borealis item=relic": -8000,
-    "asset:wip place=foundry lot=hull-1": 3 * SMELTED // 4,
-    "asset:wip:fee place=foundry lot=hull-1": 4500,
+    "asset:plant:building place=foundry lot=hull-1": 3 * SMELTED // 4,
+    "asset:plant:building:fee place=foundry lot=hull-1": 4500,
     "asset:plant place=aurora item=hall lot=aurora-hall": 600000,
     "asset:plant place=aurora item=tank lot=tank-2": SMELTED // 4 + 4000,
     "asset:plant place=aurora item=scout lot=ship:scout-1": 60000,
@@ -163,7 +163,7 @@ def closing(*heads, side=1):
     return side * sum(amount for cell, amount in CLOSING.items() if cell.split(" ")[0].startswith(heads))
 
 
-RESULT = results()
+RESULT, HULL = results(), closing("asset:plant:building")
 NET = sum(RESULT.values())
 CRYSTALS_AT_THE_ASK, LAMPS_AT_THE_ASK = 20 * 1500, 20 * 2300
 LOSS = RAIDED_SHIP + SMELTED // 2 + TRIP
@@ -178,12 +178,12 @@ STORIES = [
         "leaks": [{"kind": "route-loss", "amount": -RESULT["night-route"], "purpose": "night-route"}],
     },
     {
-        "title": "A job never finishes",
+        "title": "A ship is never finished",
         "tale": "Thirty plates wait for an engine that nobody ordered.",
         "events": ["hull-start", "hull-run", "hull-fee"],
-        "close": f"Work in progress 180 + 45 = {money(closing('asset:wip'))}, lot `hull-1`, open since 4 December",
-        "flows": f"`new-hauler` is `unfinished`, 0 of 1. Leaks `unfinished-job` {money(closing('asset:wip'))} and `over-budget` {money(4500 - 4000)}: 45 spent, 40 allowed",
-        "leaks": [{"kind": "unfinished-job", "amount": closing("asset:wip"), "lot": "hull-1"}, {"kind": "over-budget", "amount": 500}],
+        "close": f"Under construction 180 + 45 = {money(HULL)}, lot `hull-1`, open since 4 December",
+        "flows": f"`new-hauler` is `unfinished`, 0 of 1. Leaks `unfinished-job` {money(HULL)} and `over-budget` {money(4500 - 4000)}: 45 spent, 40 allowed",
+        "leaks": [{"kind": "unfinished-job", "amount": HULL, "lot": "hull-1"}, {"kind": "over-budget", "amount": 500}],
     },
     {
         "title": "A loss, and a claim that is still open",
@@ -290,8 +290,7 @@ LINES = [
     ("Set aside", 0, closing("asset:restricted"), "`reserve:water`"),
     ("Claims", 9000, 0, "Vega's bill of November"),
     ("Stock", 229500, closing("asset:stock", "asset:writedown"), ""),
-    ("Work in progress", 0, closing("asset:wip"), "`hull-1`"),
-    ("Ships, stations, machines", 1230000, closing("asset:plant", "asset:wear"), "One hauler lost, one bought, one tank built"),
+    ("Ships, stations, machines", 1230000, closing("asset:plant", "asset:wear"), "One hauler lost, one bought, one tank built, `hull-1` begun"),
     ("Rights", 0, closing("asset:right"), "Licence with 20 days left"),
     ("Debts", -106000, closing("liability:"), "Loan 800, yard 1,060, interest 15"),
 ]

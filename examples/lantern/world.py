@@ -212,7 +212,7 @@ def fuel_stores(world):
 
 def unfinished_job(world):
     at = "place=foundry purpose=new-hauler actor=pilot-3 lot=hull-1"
-    world.tell("hull-start", "4 10:00", "begin", {"as": "job", "goods": [good("plate", 30)], "from": FOUNDRY, "makes": [good("hauler", 1)], "recipe": "hauler-from-plates"}, at, {"foundry plate": -30})
+    world.tell("hull-start", "4 10:00", "begin", {"as": "build", "goods": [good("plate", 30)], "from": FOUNDRY}, at, {"foundry plate": -30})
     world.tell("hull-run", "4 10:00", "use", {"goods": [good("plate", 30)], "from": {"lot": "hull-1"}}, at)
     world.tell("hull-fee", "4 10:00", "spend", {"by": [cash(45 * CR)], "into": [into("hull-1", "fee")], "note": "It waits for an engine that nobody ordered"}, f"{at} party=yard", {"treasury": -45 * CR})
 

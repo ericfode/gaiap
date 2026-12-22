@@ -83,7 +83,7 @@ The numbers in brackets are the stories below.
 | # | Story | Events | `close` shows | `flows` shows |
 | ---: | --- | --- | --- | --- |
 | 1 | **A route burns more than it brings home.** Pilot-5 carries tea to Borealis by night. It costs 50 and sells for 80, but each trip burns 48 of fuel. | `tea-1-*`<br/>`tea-2-*`<br/>`tea-3-*`<br/>`tea-4-*` | `night-route` does not pay: 4 × (80 − 50 − 48 − 10 − 1) = −116.00 | `costs`. Leak `route-loss` 116.00, fuel 192.00 |
-| 2 | **A job never finishes.** Thirty plates wait for an engine that nobody ordered. | `hull-start`<br/>`hull-run`<br/>`hull-fee` | Work in progress 180 + 45 = 225.00, lot `hull-1`, open since 4 December | `new-hauler` is `unfinished`, 0 of 1. Leaks `unfinished-job` 225.00 and `over-budget` 5.00: 45 spent, 40 allowed |
+| 2 | **A ship is never finished.** Thirty plates wait for an engine that nobody ordered. | `hull-start`<br/>`hull-run`<br/>`hull-fee` | Under construction 180 + 45 = 225.00, lot `hull-1`, open since 4 December | `new-hauler` is `unfinished`, 0 of 1. Leaks `unfinished-job` 225.00 and `over-budget` 5.00: 45 spent, 40 allowed |
 | 3 | **A loss, and a claim that is still open.** Pirates take a hauler with 20 plates. The claim of 1,250.00 was due on 9 December and is not paid. | `trip-3-start`<br/>`trip-3-fuel`<br/>`trip-3-wear`<br/>`raid`<br/>`trip-3-lost`<br/>`claim`<br/>`claim-cut`<br/>`cover-end` | Casualties 1,395 + 120 + 35 = 1,550.00. No recovery. Open claim 1,250.00, only a note. With it the result would be 53.67 | Leaks `loss` 1,395.00, 120.00 and 35.00, recovered 0, and `old-claim` 1,250.00. `sell-plates` waits for `claim-1` |
 | 4 | **Two receipts nobody can explain, and one is explained later.** On day 7 Vega shows that the first was its bill of November. The second stays a riddle. | `mystery-1`<br/>`mystery-1-solved`<br/>`mystery-2` | The 90.00 are no income: the claim on Vega is gone. 31.00 stay on their own line in net assets. With `day-3.policy.json`: claim and unexplained money 90.00 each then, both 0.00 now | Leak `unexplained` 31.00. The first one leaves no trace among the leaks |
 | 5 | **A move between own stations.** Aurora sends water to Borealis, and Borealis sends money home. | `own-water`<br/>`own-money` | No sale, no cost, no change in net assets. 30 water leave Aurora at 10.00 and arrive at 10.00 | Two arrows between own places: 300.00 of water and 300.00 of cash |
@@ -130,8 +130,7 @@ Together −1,196.33. `mine-ore`, `make-plates` and `fuel-stores` pass all their
 | Set aside | 0.00 | 500.00 | `reserve:water` |
 | Claims | 90.00 | 0.00 | Vega's bill of November |
 | Stock | 2,295.00 | 1,673.67 |  |
-| Work in progress | 0.00 | 225.00 | `hull-1` |
-| Ships, stations, machines | 12,300.00 | 12,604.00 | One hauler lost, one bought, one tank built |
+| Ships, stations, machines | 12,300.00 | 12,829.00 | One hauler lost, one bought, one tank built, `hull-1` begun |
 | Rights | 0.00 | 60.00 | Licence with 20 days left |
 | Debts | −1,060.00 | −1,875.00 | Loan 800, yard 1,060, interest 15 |
 | **Net assets** | **19,225.00** | **18,339.67** |  |
