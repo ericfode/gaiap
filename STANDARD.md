@@ -1985,7 +1985,7 @@ flowchart TD
 4. Four things are different claims: the sums hold, the evidence is complete, the issuer says it follows this standard, somebody independent checked it. Never let one stand for another.
 5. A policy that says two things about one name, such as a party with two kinds, is refused. Name both.
 6. A report follows this standard if it follows every rule of its version and of its [profile](#two-ways-to-use-it). Where it departs from one, it names the section, the reason and, if anyone can tell, what the rule would have given. A departure that nobody names means that the report does not follow the standard.
-7. What the close itself finds, such as a write-down ([306], [318]), interest ([310]), tax ([311]) or a duty that runs with time ([314]), is booked with the time of the end. Until somebody books it, it stands among the open items ([805]).
+7. What the close itself finds, such as a write-down ([306], [318]), interest ([310]), tax ([311]) or a duty that runs with time ([314]), is booked with the time of the end, less what was booked for it before. Until somebody books it, it stands among the open items ([805]).
 
 > **Example, a rule left out.** A report shows 60 cr of sales and no row for friends. It has to say: "Departs from [317]. Nobody saved the names. Sales without a name: 20 cr." Then a reader knows that 60 − 20 = 40 cr had a known buyer.
 

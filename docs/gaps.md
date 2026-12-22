@@ -370,7 +370,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P45 | A tank is counted and a bid is seen five minutes after the end. Do they count? | Small operator, implementer | Before or after, up to the limit. A count is compared with the books of its own moment | [206], [403], [806] | settled, needs code |
 | P46 | Is what was carried on, or went into a job, "used" at a place? | Implementer, lender | Yes, less what came back, and never more than the whole group used up | [306] | settled, needs code |
 | P47 | Two pools are equally dear, or two bids equally good. Which comes first? | Implementer | The name decides | [103.2] | settled |
-| P48 | The close finds a write-down or a tax that nobody booked. Who books it, and for which day? | Implementer | Somebody, with the time of the end. Until then it is an open item | [801], [805] | settled |
+| P48 | The close finds a write-down or a tax that nobody booked. Who books it, and for which day? | Implementer | Somebody, with the time of the end, less what was booked for it before. Until then it is an open item | [801], [805] | settled |
 | P49 | Bids cover a part of a pool. Every new test with the same bids writes off a little more | Implementer, leader | Each test starts from the cost before any write-off and takes what is still missing | [306] | settled, needs code |
 | P50 | Bids cover 6 of the 10 plates that a job will give. How much of the job is tested? | Implementer | The share of the 6 in what it has cost and still costs | [306] | settled |
 
