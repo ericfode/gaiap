@@ -135,7 +135,6 @@
   "office": "serves",
   "quarry-watch": "serves",
   "mine-ore": "feeds",
-  "haul-ore": "feeds",
   "make-plates": "feeds",
   "fuel-stores": "feeds",
   "plates": "costs",
@@ -144,6 +143,7 @@
   "new-hauler": "unfinished",
   "deep-search": "unfinished",
   "lamps": "unknown",
+  "haul-ore": "unknown",
   "unassigned": "unknown"
  },
  "leaks": [

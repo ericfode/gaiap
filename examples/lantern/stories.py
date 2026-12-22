@@ -134,9 +134,9 @@ HELD = {
 VERDICTS = {
     "aurora": "pays", "guest-water": "pays", "errands": "pays",
     "aurora-tank": "serves", "aurora-upkeep": "serves", "borealis-upkeep": "serves", "fleet": "serves", "office": "serves", "quarry-watch": "serves",
-    "mine-ore": "feeds", "haul-ore": "feeds", "make-plates": "feeds", "fuel-stores": "feeds",
+    "mine-ore": "feeds", "make-plates": "feeds", "fuel-stores": "feeds",
     "plates": "costs", "sell-plates": "costs", "night-route": "costs",
-    "new-hauler": "unfinished", "deep-search": "unfinished", "lamps": "unknown", "unassigned": "unknown",
+    "new-hauler": "unfinished", "deep-search": "unfinished", "lamps": "unknown", "haul-ore": "unknown", "unassigned": "unknown",
 }
 
 DAY_THREE = {
@@ -267,7 +267,7 @@ TRAPS = [
     ("`contract-1`", "A promise to buy 100 water: a commitment of 1,000.00, no debt"),
     ("`reserve:water`", "500.00 set aside. It is counted, so nobody calls it forgotten"),
     ("`share`, `share-paid`", "120.00 for the members. No cost. Pilot-6 had paid in 100.00 less than a week before, so these 20.00 are a loan that goes back, and 100 − 20 = 80 stay paid in"),
-    ("`toll`", "4.00 without a purpose. The flows ask what it was for"),
+    ("`toll`", "4.00 without a purpose. The flows ask what it was for. Pilot-4 paid it and also hauled ore, so they cannot say what came of `haul-ore`"),
 ]
 
 WORKINGS = [
@@ -388,7 +388,7 @@ def guide(events):
         f'  S -- "6.00 each" --> T["Ship 20 of them<br/>120 + 5 fuel × 4 + 15<br/>= {money(SMELTED // 2 + TRIP)}"]',
         '  T -- "7.75 each" --> P["Sell for 10.00"]', "```", "",
         "## What came of each purpose", "", *table(("Purpose", "Result", "What the numbers are", "Verdict of `flows`"), purposes, (1,)), "",
-        f"Together {money(NET)}. `mine-ore`, `haul-ore`, `make-plates` and `fuel-stores` pass all their cost on: `feeds`. `aurora-tank` built its tank: `serves`. `new-hauler` is `unfinished`.", "",
+        f"Together {money(NET)}. `mine-ore`, `make-plates` and `fuel-stores` pass all their cost on: `feeds`. `haul-ore` does so too, unless the toll of pilot-4 was for it. Those 4.00 did not go on with the ore: `unknown`. `aurora-tank` built its tank: `serves`. `new-hauler` is `unfinished`.", "",
         "## What is there", "", *table(("Line", "1 December", "11 December", "What it is"), lines, (1, 2)), "",
         f"19,225 + 380 brought by pilot-6 − 100 shared out + 31 unexplained − 1,196.33 = {money(1922500 + 38000 - 10000 + 3100 + NET)}.", "",
         "## What an outsider can check", "", "```mermaid", "flowchart LR",

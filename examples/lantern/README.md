@@ -120,7 +120,7 @@ flowchart LR
 | `sell-plates` | 1,040 − 748.33 − 11 − 30 − 1,550 = −1,299.33 | 100 plates, their cost, fees, licence, the raid | `costs` |
 | None named | −4 − 80 = −84.00 | The toll, the relics | `unknown` |
 
-Together −1,196.33. `mine-ore`, `haul-ore`, `make-plates` and `fuel-stores` pass all their cost on: `feeds`. `aurora-tank` built its tank: `serves`. `new-hauler` is `unfinished`.
+Together −1,196.33. `mine-ore`, `make-plates` and `fuel-stores` pass all their cost on: `feeds`. `haul-ore` does so too, unless the toll of pilot-4 was for it. Those 4.00 did not go on with the ore: `unknown`. `aurora-tank` built its tank: `serves`. `new-hauler` is `unfinished`.
 
 ## What is there
 
@@ -185,7 +185,7 @@ The rules are in [Public data](../../docs/public-data.md). `public/` holds the f
 | `contract-1` | A promise to buy 100 water: a commitment of 1,000.00, no debt |
 | `reserve:water` | 500.00 set aside. It is counted, so nobody calls it forgotten |
 | `share`, `share-paid` | 120.00 for the members. No cost. Pilot-6 had paid in 100.00 less than a week before, so these 20.00 are a loan that goes back, and 100 − 20 = 80 stay paid in |
-| `toll` | 4.00 without a purpose. The flows ask what it was for |
+| `toll` | 4.00 without a purpose. The flows ask what it was for. Pilot-4 paid it and also hauled ore, so they cannot say what came of `haul-ore` |
 
 ## Change the world
 
