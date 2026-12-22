@@ -94,7 +94,7 @@ impl<'a> Fold<'a> {
             let mut ready: BTreeSet<usize> = (0..chains.len()).filter(|at| (KINDS[self.event(chains[*at]).kind].rank >= LOOKS) == looks).collect();
             let mut waits: BTreeMap<usize, Wait> = BTreeMap::new();
             loop {
-                let short = |waits: &BTreeMap<usize, Wait>| waits.iter().find(|row| matches!(row.1, Wait::Cell(_))).map(|row| *row.0);
+                let short = |waits: &BTreeMap<usize, Wait>| waits.iter().find(|row| matches!(row.1, Wait::Goods(..))).map(|row| *row.0);
                 let strict = !ready.is_empty();
                 let Some(at) = ready.pop_first().or_else(|| short(&waits)) else { break };
                 match self.attempt(chains[at], strict) {
@@ -144,9 +144,10 @@ impl<'a> Fold<'a> {
 
 impl Applied {
     fn wakes(&self, wait: Wait) -> bool {
+        let changed = |id: Sym| self.saved.iter().any(|row| row.0 == id);
         match wait {
-            Wait::Cell(cell) => self.steps.iter().any(|step| step.to == cell),
-            Wait::Lot(id) => self.saved.iter().any(|row| row.0 == id),
+            Wait::Goods(cell, id) => changed(id) || self.steps.iter().any(|step| step.to == cell),
+            Wait::Lot(id) => changed(id),
             Wait::Other => true,
         }
     }
