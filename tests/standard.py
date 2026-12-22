@@ -2601,6 +2601,7 @@ class Examples(Text):
                  f"On day 1 they cost 9 × 80 ÷ 10 = {early // 100} cr, and {made} + {brings} − {early // 100} = {up(ends[0] // 100)} cr. "
                  f"Since day 2 they cost 9 × 120 ÷ 30 = {late // 100} cr, and {made} + {brings} − {late // 100} = {up(ends[1] // 100)} cr. "
                  f"The receipt is in no total. So the shop shows {up(made)} cr, and its verdict is unknown.")
+        self.row("805", "Entry without time", "It happened at the moment that hurts most, or outside this period ((10))", "It happened at the moment that hurts least, or outside this period")
         plates = [("in", 10, 1000), ("out", 9, 0), ("out", 1, 0)]
         last = moments(plates, ("in", 10, 10000), of=2)
         self.assertEqual((last, costs(plates)[2]), ([550, 550, 918, 100], 100))

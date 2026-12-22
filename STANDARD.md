@@ -2319,7 +2319,7 @@ flowchart TD
 | Two entries with the same receipt that differ in nothing but id, time or purpose | The later one did not happen | Both happened |
 | Write-off above what its rule said at that moment, or a cost for what has not happened ([104] (7)) | It stays | It is taken back |
 | Write-down that [306] or [318] asks for and nobody booked | It is booked in full | It is not needed |
-| Entry without time | In the period where it hurts more | In the period where it hurts less |
+| Entry without time | It happened at the moment that hurts most, or outside this period ((10)) | It happened at the moment that hurts least, or outside this period |
 | Receipts that still come, if corrections of earlier periods repeat ([602] (3)) | This period is corrected by as much as the last one. For gains the other way round | None come |
 
 | Verdicts of a report | Rule |
