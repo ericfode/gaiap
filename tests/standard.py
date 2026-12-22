@@ -1011,6 +1011,14 @@ class Examples(Text):
         self.row("302", "Still set aside for two", exact(aside - two))
         self.has("302", f"{exact(paid)} + {exact(two - paid)} + {exact(aside - two)} = {exact(aside)}.")
 
+    def test_303_for_nothing(self):
+        free, paid, cost, sold, price, ask = 10, 10, 80, 10, 100, 6
+        known, blank = share(cost, [sold, free + paid - sold])[0], share(free, [sold, free + paid - sold])[0]
+        self.has("303", "What came for a price of zero is a gift, and unpriced as well.",
+                 f"Vega lets Lantern have {free} water for 0 cr, and {paid} more cost {cost} cr. Then {sold} of the {free + paid} are sold for {price} cr. "
+                 f"Their known cost is {sold} × {cost} ÷ {free + paid} = {known} cr, and {sold} × {free} ÷ {free + paid} = {blank} of them are unpriced. {price} − {known} = {up(price - known)} cr is \"at most\". "
+                 f"With water at {ask} cr it is {price - known} − {blank} × {ask} = {up(price - known - blank * ask)} cr ([805]).")
+
     def test_303_cost_of_a_purchase(self):
         parts = {"Price": 100, "Market fee": 1, "Sales tax": 3, "Freight inward": 6}
         self.row("303", "10 units bought", "cr")

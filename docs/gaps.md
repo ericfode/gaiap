@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 453 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 38 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 40 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 8 |
@@ -372,6 +372,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T51 | A friend promises 900 cr if Aurora falls, and the exposure shrinks from 980 cr to 80 | Lender | Insurance counts only from somebody without a tie | [507] | settled, needs a format |
 | T52 | An officer leaves the pilot off the fuel receipt too, and nobody seems to have burned it | Leader, lender | An entry without a pilot belongs to the pilot whose wallet, locker or ship it took from | [108], [1009], [805] | settled, needs code |
 | T53 | An officer types one line that takes back a bill of 50 cr. The bill has a receipt, so the pair looks proven, and the shop `pays` | Lender, leader | A correction needs a record too, and one that only takes back needs another one than the bill. Without it the bill stands at worst | [204], [805] | settled |
+| T54 | A friend sells the water for 0 cr instead of giving it. Its cost is known, zero, and the margin is a plain number | Lender, leader | What came for a price of zero is a gift, and unpriced | [303] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -666,6 +667,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E06 | Units without a price that came from two origins, `flow` | The parts add up | Of pools of 30 and 10 units 14 are used. It takes 11 and 4 of them, one too many, and prices all 15 | [103.2], [607] | settled, needs code |
 | E07 | A friend's cheap goods are sold for one purpose and fetched back for another, `close` | The low price concerns the purpose that used them | It is given to the one that fetched them back, as if it helped. The shop shows −14 cr and −6 cr at worst | [607] | settled, needs code |
 | E08 | Two purchases from friends beside one offer, `flow` | The offer serves each of its units once | Each purchase takes the whole offer again. Lantern pays 50 cr and 60 cr for 10 plates each, and Vega offers 10 at 7 cr. The second ten have no price, so the worst has no limit. `flow` says 30 cr less | [401], [403] | settled, needs code |
+| E09 | Goods for a price of zero, `book` and `close` | They are unpriced | `book` puts them into the pool at a cost of zero. Beside 10 water for 80 cr nothing is unpriced any more, and `close` says that a sale of 10 earned 60 cr for sure. `flow` finds 5 units without a price, and 30 cr at worst | [303] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

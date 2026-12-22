@@ -1721,6 +1721,18 @@ class Reports(Books):
         said = self.answer("pays:purpose:shop")
         self.settles("E07", [int(said["low"]), int(said["value"])], [cr(2 * 2 - 18)] * 2)
 
+    def test_303_for_nothing(self):
+        self.says(303, "What came for a price of zero is a gift, and unpriced as well.", "With water at 6 cr it is 60 − 5 × 6 = +30 cr ([805]).")
+        found = []
+        for amount in (None, 0):
+            gift = event("g", "buy", HOUR, {"goods": [goods("water", 10, amount)]}, place="aurora", party="vega", purpose="shop")
+            self.close(begins(1000), gift, buy("b", 2 * HOUR, "water", 10, 80, purpose="shop"), sell("s", DAY, "water", 10, 100, purpose="shop"),
+                       purposes=[purpose("shop", "standing", "earn")], quotes=[quote("water", "ask", 6, 50, 7 * DAY)])
+            found.append([self.earned("cost-of-sales"), [row["amount"] for row in self.notes("unpriced", side="used")], *self.both_ways("shop")[1:]])
+        want = [cr(40), ["5"], [30, 60], [30, 60]]
+        self.assertEqual(found.pop(0), want)
+        self.settles("E09", found[0], want)
+
     def test_805_one_receipt_twice(self):
         self.says(805, "The books show 50 + 50 = 100 cr. At worst it was one deal, 100 − 50 = 50 cr.")
         found = []

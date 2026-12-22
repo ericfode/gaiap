@@ -751,7 +751,7 @@ After the meal and before the trip: revenue 18, unearned 72, together 18 + 72 = 
 1. Cost is the price plus fees, taxes and freight inward, less discounts. Book what was really paid. A quoted value never changes it. Charges for several things together follow the price of each. If one of these prices is unknown, share by [403.1].
 2. All units of one item in one place are one pool, also those that are set aside there for an order, a contract or a job. An entity may choose one pool per item for everything instead. Choose once per epoch, print the choice, and change it only by [803].
 3. Units that leave take the average cost of the pool: cost × units leaving ÷ units held ([103.2](#1032--rounding)).
-4. A pool also carries the number of its unpriced units ([107] (5)). They move with the goods in the same entry. Units that leave take the same share of them. Unknown cost is never zero cost.
+4. A pool also carries the number of its unpriced units ([107] (5)). They move with the goods in the same entry. Units that leave take the same share of them. Unknown cost is never zero cost. What came for a price of zero is a gift, and unpriced as well.
 5. Ships, facilities and other lots with a number keep their own cost. They are never pooled.
 6. Goods moved between own places keep their cost and their unpriced share ([308]).
 7. In a barter, what you get costs what you gave, plus credits paid, less credits received. There is no profit. If the credits received exceed the cost given, the excess is revenue.
@@ -773,6 +773,8 @@ After the meal and before the trip: revenue 18, unearned 72, together 18 + 72 = 
 The sale has a known cost of 30 cr, and 2 of its 5 units rest on no cost at all. Its profit is "at most", never a plain number.
 
 > **Example, set aside.** 10 plates that cost 50 cr are set aside, and 10 more are bought for 150 cr. Then 10 of the 20 are sold for 80 cr. Whichever they are, they cost 10 × 200 ÷ 20 = 100 cr, and 80 − 100 = −20 cr. Who could choose would sell the old ones and show 80 − 50 = +30 cr.
+
+> **Example, for nothing.** Vega lets Lantern have 10 water for 0 cr, and 10 more cost 80 cr. Then 10 of the 20 are sold for 100 cr. Their known cost is 10 × 80 ÷ 20 = 40 cr, and 10 × 10 ÷ 20 = 5 of them are unpriced. 100 − 40 = +60 cr is "at most". With water at 6 cr it is 60 − 5 × 6 = +30 cr ([805]).
 
 > **Example, one fee for two goods.** Ore for 6 cr and gas for 3 cr come with one fee of 0.90 cr. The ore takes 0.90 × 6 ÷ 9 = 0.60 cr and the gas 0.90 − 0.60 = 0.30 cr.
 
@@ -3199,7 +3201,7 @@ A group without earlier books starts the same way. Its first report has no compa
 |---|---|---|---|---|
 | [301] | Allocate a bundle on a documented basis | One way to share a price ([403.1]). Bonus when fixed. Reserve money apart | Forward | A meal today and a trip next week for 90 cr: all 90 count today instead of 18 |
 | [302] | Escrow is restricted | Fee and tax in escrow, what comes back is no income | Forward | 2.02 cr of returned escrow look like a gain |
-| [303] | Moving average, missing costs disclosed | Pool per place, with what is set aside there, fixed for an epoch. Unpriced units travel with the pool. One fee for several goods follows their prices | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
+| [303] | Moving average, missing costs disclosed | Pool per place, with what is set aside there, fixed for an epoch. Unpriced units travel with the pool, and what came for nothing is unpriced. One fee for several goods follows their prices | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
 | [304] | Cost of fuel and labor to output | A trip lot, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
 | [305] | Overhead at normal production | The formula, the least that may be called normal, and what to do without it | Forward | With 8 of 12 runs done, 20 of 60 cr of idle rent hide in the goods |
 | [306] | Lower of cost and net proceeds | Pool by pool, only as deep as the bids, less fee, tax and the way there, never written up and never written off twice for the same bids. Undeclared stock is for sale, and "for use" covers three periods of use by the group. A job is tested like its product, and jobs count toward the limit of what is for use | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
