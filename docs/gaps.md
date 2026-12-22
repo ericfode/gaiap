@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 484 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 61 |
+| settled | The text decides, and nothing else is missing | 486 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 59 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 9 |
@@ -282,10 +282,8 @@ Every command of the public API description of 21 December 2026 was held against
 | T60 | Somebody types that Lantern bought the water back. The sale of last week is gone, and its gain with it, as if that were certain | Leader | If the purchase did not happen, the sale stands. What follows from an entry is open with it | [805], [317] | settled, needs code |
 | T61 | Lantern lends an independent customer 500 cr, and the customer pays 500 cr for plates that cost 80 cr. No price is a friend's price, nothing comes back, and 420 cr of profit are certain | Lender, buyer of shares | At worst the customer paid with the group's own money, as far as it still holds some | [805] | settled, needs code |
 | T63 | An order sells plates for two weeks, and the receipt of a dear purchase has no time. The report of the second week says that the order `pays`, the one over both weeks says `unknown` | Leader, reader of two reports | Both judge the order since it began, so at worst the plates were there since then | [805], [607] | settled, needs code |
-| T64 | A friend takes 10 crates for 100 cr, payable later, and sells them back for 60 cr. The group has its crates again, a claim, and 40 cr of profit for certain | Lender, buyer of shares | At worst the claim never comes, and the group paid 60 cr for its own crates | [805], [317] | settled, needs code |
 | T65 | Somebody leaves the time off a sale. Its water had cost 72 cr on day 1, and only 36 cr after a cheap purchase on day 2 | Implementer, leader | Every moment until it was seen is tried. The worst and the best answer are the two ends | [805], [202] | settled, needs code |
 | T66 | Recruiting gives newcomers credits, and they spend them in the shop. The shop `pays`, and the leader builds a second one | Leader | At worst the shop sold for the group's own money. The group as a whole stands the same either way | [805], [607] | settled, needs code |
-| T67 | The shop loses 20 cr on its water. A friend buys 10 crates from it for 100 cr and sells them back for 60 cr, all in cash, and the shop `pays` | Leader, lender | A gain on what a friend sold back is worth no more than a sale to that friend. At worst there is none | [607], [317] | settled, needs code |
 | T68 | Somebody types a cheap purchase in two halves. Without one of them the shop still pays, and without both it loses 50 cr | Leader, implementer | All open items together go in rounds. What hurts is turned at once, until nothing gets worse. What each one changes alone is never added up | [805] | settled, needs code |
 | T69 | Somebody types an older sale to the same buyer. What comes back later undoes that one, and the real sale stands with its profit | Leader, implementer | Without the typed sale, what comes back undoes the real one | [805], [317] | settled, needs code |
 | T70 | A friend sells the shop ten water for 10 cr, and the water is gone. So little was lost that the shop `pays`, though others ask 100 cr for it | Leader, lender | What a friend sold too cheap counts at the independent ask, whether it was sold, used or lost | [607], [805] | settled, needs code |
@@ -295,7 +293,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T74 | Somebody types that the group has paid 100 cr of its debt. The debt is gone from the books, and the money from the till | Lender | At worst the debt is still there, and the money is gone | [805], [310] | settled, needs code |
 | T75 | A round trip in the other order: first ten units are bought from Vega for 210 cr, then ten are sold to Vega for 200 cr, or both in one tick. The average with old stock turns the loss of 10 cr into a gain of 45 | Lender, buyer of shares | Nothing was bought or sold. What goes back leaves at the price it came for | [317], [303], [205] | settled, needs code |
 
-<details><summary><b>123 more rows, all settled</b></summary>
+<details><summary><b>125 more rows, all settled</b></summary>
 
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -422,6 +420,8 @@ Every command of the public API description of 21 December 2026 was held against
 | T58 | A pilot burns fuel for the way out, names no purpose, and makes the first entry of the order only then | Leader | An order begins with its approval if that came first. What its pilots did since then may belong to it | [607], [805] | settled |
 | T59 | An officer counts every store and also works for two orders. Whatever is missing anywhere opens the verdict of both, and a list by pilot blames the one who counted | Pilots, leader | Who counts, writes down or gives up looking did not lose it. The actor is the pilot whose own place it is, or nobody | [108], [805] | settled |
 | T62 | Lantern buys a third of Vega and sells it plates at any price. Vega holds no part of Lantern, so it counts as `independent` | Buyer of shares | A right to part of what is left is a tie, whichever of the two holds it | [101] | settled |
+| T64 | A friend takes 10 crates for 100 cr, payable later, and sells them back for 60 cr. The group has its crates again, a claim, and 40 cr of profit for certain | Lender, buyer of shares | At worst the claim never comes, and the group paid 60 cr for its own crates | [805], [317] | settled |
+| T67 | The shop loses 20 cr on its water. A friend buys 10 crates from it for 100 cr and sells them back for 60 cr, all in cash, and the shop `pays` | Leader, lender | A gain on what a friend sold back is worth no more than a sale to that friend. At worst there is none | [607], [317] | settled |
 
 </details>
 
@@ -441,7 +441,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
-| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E05, E10, E12, E18 to E26, E30, E31 and E35 | [607], [801] | settled, needs code |
+| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E10, E12, E18, E20, E22 to E26, E30, E31, E35 and E36 | [607], [801] | settled, needs code |
 | P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
 | P84 | A ship is sold, and no entry says how it came. Does the report stop there? | Big group, implementer | No. The ship is found at that moment, without a price, and stands among the gaps | [203] | settled, needs code |
 | P85 | A trader buys plates from Kestrel at Aurora and sells plates to Kestrel at Borealis, all week. Did they come back each time? | Pilot, implementer | No. Goods at another place are other goods, unless the partner is a friend or unknown | [317] | settled, needs code |
