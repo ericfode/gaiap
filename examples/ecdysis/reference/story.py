@@ -596,9 +596,9 @@ class Story(Hearing, Recall):
                     gets.append((fact, at, pair, FUELED))
         moves = collections.OrderedDict()
         for get in gets:
-            taker = get[2].pilot or get[0].pilot
+            taker = get[0].pilot
             for give in gives[get[2].unit, get[2].amount]:
-                giver = give[2].pilot or give[0].pilot
+                giver = give[0].pilot
                 known = give[3] == taker and give[0].at <= get[0].at + TICK if get[3] == FUELED else get[3] in (None, giver) and give[3] in (None, taker)
                 if giver != taker and known:
                     gives[get[2].unit, get[2].amount].remove(give)

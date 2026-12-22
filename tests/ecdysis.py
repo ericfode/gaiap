@@ -21,6 +21,7 @@ from events import convert
 from export import Fact, Register
 from pairs import pairs
 from rows import Refused, read
+from story import Story
 
 COLUMNS = json.loads((HERE / "columns.json").read_text())
 REGISTER = json.loads((HERE / "accounts.json").read_text())
@@ -2525,6 +2526,12 @@ class Said(Small):
         world.fact("pilot-1", "command", world.command("spacemolt", "refuel", rescue_completed=True, rescue_reward=40, fuel=9), self.loose("pilot-1", 4000))
         self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 14_000, "equity:opening": -10_000, "revenue:service": -4000}, {}))
 
+    def test_a_message_about_money_names_no_goods(self):
+        world = World(["pilot-1"], 10_000)
+        world.fact("pilot-1", "observed", {"events": [{"name": "pirate_destroyed", "detail": {"creditsEarned": 25}}]}, self.loose("pilot-1", 2500, ore=3)[::-1])
+        self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 12_500, "equity:opening": -10_000, "revenue:service": -2500}, {}))
+        self.assertEqual([event["data"] for event in self.events("gap")], [{"how": "found", "goods": [{"item": "ore", "units": "3", "place": "hold:pilot-1"}]}])
+
     def test_two_messages_in_one_reading_add_up(self):
         for came, told, left in (4000, (15, 25), 0), (4500, (15, 25), 500), (4000, (20, 20), 0), (4000, (40, None), 0):
             world = World(["pilot-1"], 10_000)
@@ -2838,6 +2845,15 @@ class Said(Small):
                 self.ends(world)
                 self.assertEqual(([event["kind"] for event in self.events("move", "gap", "gain")], disagreed(self.journal)), (kinds, {}), (wait, named))
 
+
+    def test_fuel_that_a_pilot_buys_is_not_the_fuel_that_a_friend_gives(self):
+        world, bought = self.stocked("pilot-1", "pilot-2"), lambda pilot, units: [
+            ("expense:fuel_purchase", f"asset:pilot_wallet:{pilot}", "cr", 20 * units, "cash_realized"), (f"stock:ship_tank:{pilot}:fuel", "revenue:purchase_volume:fuel", "item:fuel", units, "cash_realized")]
+        world.fact("pilot-2", "command", world.command("spacemolt", "refuel", item_id="fuel", quantity=40), bought("pilot-2", 40))
+        world.fact("pilot-2", "command", {**world.command("spacemolt", "refuel", fuel=30), "args": {"target": "pilot-1"}}, self.loose("pilot-2", fuel=-30))
+        world.fact("pilot-1", "command", world.command("spacemolt", "refuel", item_id="fuel", quantity=30), bought("pilot-1", 30))
+        self.ends(world)
+        self.assertEqual([(event["kind"], event["data"]["goods"][0]["units"]) for event in self.events("move", "gap", "gain", "buy")], [("buy", "5"), ("buy", "40"), ("gap", "30"), ("buy", "30")])
 
     def ordered(self, *answers, outcome="ok", **details):
         world = self.stocked()
@@ -3249,6 +3265,12 @@ class Fills(Books):
                 "to": {"place": "hold:pilot-2"}}]), {}))
             self.assertEqual(classes(self.journal), {"asset:cash": 20_000 - tax, "equity:opening": -20_000, **({"expense:fee": tax} if tax else {})})
             self.assertEqual(int(super().told()["result"]["net"]), -tax)
+
+    def test_two_purchases_are_no_trade_between_the_two_pilots(self):
+        world = self.full("pilot-1", "pilot-2")
+        self.struck(world, "buy", "pilot-2", "water", ("pilot-1", 2, 14))
+        world.fact("pilot-1", "command", world.command("spacemolt", "buy", item_id="water", quantity=2, total_cost=28), self.moves("buy", "pilot-1", "water", 2, 2800))
+        self.assertEqual((self.trades(world), self.notes()), ([("buy", "", [("water", "2")], 2800)] * 2, {self.ALONE: 1}))
 
     def test_each_fill_of_an_own_order_finds_its_own_other_side(self):
         for split in (False, True), (True, False), (True, True):
@@ -3947,6 +3969,14 @@ class Handed(Small):
                 self.late(world, self.GIVE, details, look, (*leg, "internal_transfer"), rule=rule, last=Said.loose("pilot-1", -700, ore=-2), target="faction", **args)
                 self.stands(world, [ends], sums={"asset:cash": 23_300, "asset:stock": 600, "equity:opening": -25_000, "equity:unidentified": 1100})
 
+    def test_a_gap_that_ecdysis_calls_a_gift_stays_apart_from_what_the_other_pilot_got(self):
+        world = self.full()
+        asked = world.ask(self.GIVE, target="pilot-2", credits=5)
+        world.unclear("pilot-1", asked, *Said.loose("pilot-1", -500))
+        world.receive("pilot-1", "pilot-2", 500)
+        world.answer("pilot-1", asked, {}, "asset:transfer_control_out:fleet", "expense", 500)
+        self.stands(world, [], sums={**self.HELD, "asset:restricted": 500, "equity:unidentified": -500})
+
     def test_an_equal_move_after_the_answer_is_another_move(self):
         world, ore = self.full(), {"item_id": "ore", "quantity": 1}
         self.late(world, self.GIVE, ore, "with", *Said.loose("pilot-1", ore=-1), last=[(self.STORE, ORE, "item:ore", 1, "internal_transfer")], target="faction", **ore)
@@ -3968,6 +3998,12 @@ class Handed(Small):
 
 
 class Pairs(unittest.TestCase):
+    def test_money_that_is_too_little_for_an_offer_waits_for_its_price_first(self):
+        details = {"quantity": 9, "quantity_filled": 4, "quantity_listed": 5, "price_each": 10, "remaining_escrowed": 52.22, "listing_fee": 1}
+        fact = Fact("postgres:1", START, START, None, {"payload_json": {"tool": "spacemolt_market", "action": "create_buy_order", "outcome": "ok", "details": details}})
+        for left, fee, waits, tax, bought in (8664, 100, 5000, 222, 3342), (5201, 100, 5000, 101, 0), (5100, 100, 5000, 0, 0), (200, 100, 100, 0, 0), (50, 50, 0, 0, 0):
+            self.assertEqual(dict(map(reversed, Story.bid(fact, left, False, False))), {"spend:fee": fee, "set": waits, "levy": tax, "buy": bought})
+
     ASK, BID, COGS, FLEET = "stock:market_escrow:pilot-1:aurora:water", "asset:escrow:pilot:pilot-1", "expense:cogs_volume:water", "asset:escrow:faction"
     LOCKER, STORE, TILL = "stock:pilot_storage:pilot-1:aurora:water", "stock:lockbox:aurora:water", "asset:faction_treasury"
 
