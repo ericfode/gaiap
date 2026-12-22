@@ -651,7 +651,7 @@ flowchart LR
   W -->|same numbers,<br/>but the row needs code| F["fails: set the row<br/>to settled"]
 ```
 
-On 22 December 2026 the work copies were joined in a trial copy and run: `toolchain` 9186983, `tally` 6a80125, `judge` 88542ce, `seal` 3499ea7, `public` b1d1109, `ecdysis` bfac0a3, `book` d284e85, `flow` 0352057, `close` 9fb4d44. In `docs/formats.md` only `flow` and `close` had changed something, each its own formats.
+On 22 December 2026 the work copies were joined in a trial copy and run: `toolchain` 9186983, `tally` 6a80125, `judge` 88542ce, `seal` 3499ea7, `public` b1d1109, `ecdysis` bfac0a3, `book` d8c283f, `flow` 0352057, `close` 1e1647b. In `docs/formats.md` only `flow` and `close` had changed something, each its own formats.
 
 | The 22 minimum cases ([804]) in that program | Cases |
 |---|---|
