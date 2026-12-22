@@ -111,7 +111,7 @@ flowchart LR
 
 | Lever | When | Adds |
 |---|---|---|
-| `open` | A bid pays more than its units cost to get there | The bid − what the units cost, for all that the bid still takes. What lies there free is not counted: it serves the best bid first |
+| `open` | A bid pays more than its units cost to get there | The bid − what the units cost, for all that the bid still takes. What lies there free, beyond the stock to `keep`, is not counted: it serves the best bid first |
 | `move` | The same, with ships from the job that is furthest below the usual hour. Others can buy outside what it gave | The same − what the ships earned there |
 | `stop` | A job lost credits even without its lost ships, and others can buy outside what it gave | Its loss − what nobody else would pay for the goods it took |
 | `stop`, `buy` | Goods that we make bring less than their parts and fees, wherever our own ways carry them. Where another job needs them, they cost less to buy | The difference |
@@ -166,7 +166,7 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | | `best` | The same if our own ways carry the goods to where they bring most: `amount` = `sales` − `chain`, the costs of the way. `short`: units that nobody takes |
 | `stock` | `units` `setAside` `underWay` `unpriced` | On the shelf, of them promised, on the way or with a carrier, and of unknown cost |
 | | `gets` `brings` `from` | What it takes to get them again, what they would bring, and the sources of that price |
-| | `stillMs` `lastsMs` `usedBy` | Since the last move, how long they last at the present use, and who uses most |
+| | `stillMs` `lastsMs` `usedBy` | Since the last move. How long they last if as much leaves the place as in this period, losses apart. Who takes most |
 | `stuck` | `ships` `goods` | Idle ships with `names`, and goods that nobody uses, with the places `at` which they sell best |
 | | `orders` `claims` `unfinished` `unresolved` | `lot` `kind` `party` `amount`, its age (`ageMs`), since the last word (`quietMs`), when it is due (`dueMs`) |
 | `levers` | `kind` `name` `says` `units` | What to do, in one sentence |

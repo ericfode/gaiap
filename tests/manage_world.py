@@ -33,7 +33,7 @@ class World:
         self.seed, self.events, self.first = seed, [], seed % 2
         self.jobs, self.ships, self.shelf = {}, {}, defaultdict(list)
         self.hands, self.bought = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
-        self.trips, self.sold, self.crafts, self.claims, self.bids, self.old = {}, defaultdict(lambda: [0, 0]), {}, [], [], set()
+        self.trips, self.sold, self.used, self.crafts, self.claims, self.bids, self.old = {}, defaultdict(lambda: [0, 0]), defaultdict(lambda: defaultdict(int)), {}, [], [], set()
         self.cash, self.gap, self.aside, self.owns = 0, 0, 0, 0
         self.build()
         self.purse = sum(sum(job.spent.values()) for job in self.jobs.values()) + self.aside + self.few(20, 3_000) * 100
@@ -78,6 +78,7 @@ class World:
                 hand[1] += part
             row[1], row[2], cost = row[1] - count, row[2] - part, cost + part
         self.shelf[item, place] = [row for row in rows if row[1]]
+        self.used[item, place][job] += units
         self.old.discard((item, place))
         return cost
 
@@ -125,7 +126,8 @@ class World:
             own.lost["raid"] += price + load
             own.lost_goods[self.ships[ship]["kind"]] += 1
             if sells:
-                own.lost_goods[sells[0]] += sells[2]
+                own.lost_goods[item] += units
+                self.used[item, "foundry"][job] -= units
             own.books -= cost + price + load
             own.kept += load
             self.tell(f"{trip}-end", home, "close", {"into": [line("kind")]}, **at)
@@ -142,6 +144,7 @@ class World:
             own.books += units * price - load - cost
             self.sold[item, place][0] += units
             self.sold[item, place][1] += units * price
+            self.used[item, place][job] += units
             self.tell(f"{trip}-land", home, "yield", {"how": "landed", "goods": [good(item, units)], "to": {"place": place}, "final": True}, **{**at, "place": place})
             self.tell(f"{trip}-sale", home, "sell", {"goods": [good(item, units, units * price)], "by": [cash()], "from": {"place": place}}, **{**at, "place": place, "party": "vega"})
         else:
@@ -181,14 +184,9 @@ class World:
         sellers = {f"sell-{n}": (crew(self.few(1, 2)), self.few(4, 24), self.roll.choice(["aurora", "borealis"]), self.few(700, 1_600)) for n in range(1, self.few(2, 3))}
         fares, guards, outer = (crew(self.few(1, most)) if self.coin(chance) else [] for most, chance in ((3, 0.5), (2, 0.5), (3, 0.6)))
         crew(self.few(0, 4))
-        for name in mines:
-            self.job(name, "make")
-        self.job("smelt", "make")
-        for name in sellers:
-            self.job(name, "earn")
         store = self.coin()
-        if store:
-            self.job("fuel-store", "support")
+        for name, aim in [*((name, "make") for name in (*mines, "smelt")), *((name, "earn") for name in sellers), *([("fuel-store", "support")] if store else [])]:
+            self.job(name, aim)
         if self.coin(0.4):
             self.put(SHARED, "ore", "foundry", old := self.few(5, 60) * 2, cost := old * self.few(50, 300))
             opening.append(good("ore", old, cost, place="foundry"))

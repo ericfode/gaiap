@@ -45,10 +45,9 @@ pub fn read(facts: &Facts, prices: &Prices, jobs: &Jobs) -> R<Idle> {
     let mut ships: Vec<Fleet> = fleets.into_iter().map(|(kind, (names, ms, fit))| Fleet { kind: kind.clone(), names, ms, worth: jobs.kind(kind).and_then(|own| per(own.result.max(0), own.ms, fit)) }).collect();
     ships.sort_by(|a, b| (b.worth, b.ms, &a.kind).cmp(&(a.worth, a.ms, &b.kind)));
     let supply = |item: &str, place: &str| policy.uses.iter().any(|row| row.item == item && row.place.as_deref().unwrap_or(place) == place && row.designation == "supply");
-    let keep = |item: &str, place: &str| policy.keep.iter().filter(|row| row.item == item && row.place == place).map(|row| row.units).sum::<u64>();
     let mut goods = Vec::new();
     for (spot, shelf) in facts.shelves.iter().filter(|(spot, shelf)| shelf.still && !supply(&spot.0, &spot.1)) {
-        let units = shelf.free().saturating_sub(keep(&spot.0, &spot.1));
+        let units = facts.spare(spot);
         let best = prices.best(&spot.0, &spot.1, units)?;
         let sales: Vec<Use> = best.sales.into_iter().filter(|row| row.source != "gets").collect();
         let sum = |rows: &[Use]| rows.iter().map(|row| row.amount as i128).sum::<i128>();

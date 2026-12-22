@@ -130,10 +130,8 @@ class Plates(unittest.TestCase):
         for name, *values in map(str.split, PLATES.strip().splitlines()):
             for number, value in zip(WEEKS, values, strict=True):
                 with self.subTest(week=number, line=name):
-                    if name in SAID:
-                        self.assertEqual(SAID[name](self.pages[number]), value)
-                    else:
-                        self.assertEqual(whole(READ[name](self.pages[number])), cents(value))
+                    own = self.pages[number]
+                    self.assertEqual(*((SAID[name](own), value) if name in SAID else (whole(READ[name](own)), cents(value))))
 
     def test_the_levers_are_the_ones_worked_out_by_hand(self):
         for number, own in self.pages.items():
@@ -346,11 +344,13 @@ class Small(unittest.TestCase):
     def test_ships_and_goods_that_were_put_in_are_told_apart(self):
         at = {"purpose": "mine", "actor": "pilot-1", "place": "foundry", "party": "yard"}
         policy = pilot.policy(quotes=[quote("ore", "bid", "foundry", 9, 40), quote("ore", "ask", "foundry", 3, 40)])
-        for other, says in (("hauler", "1,450.00 went into 2 haulers, ore and water."), ("miner", "1,400.00 went into more ships and stations, and 50.00 into more goods.")):
+        for other, says, keep in (("hauler", "1,450.00 went into 2 haulers, ore and water.", 0), ("miner", "1,400.00 went into more ships and stations, and 50.00 into more goods.", 4)):
             plant = [asset(f"ship:{number}", 700 * CR, item=kind, place="foundry") for number, kind in enumerate(("hauler", other))]
             events = [event("start", 0, "open", {"balances": [cash(3000 * CR)]}), event("ships", 2, "buy", {"by": [cash(1400 * CR)], "plant": plant}, **at),
                       event("goods", 3, "buy", {"by": [cash(50 * CR)], "goods": [good("ore", 10, 30 * CR), good("water", 5, 20 * CR)]}, **at)]
-            self.assertIn(f"{says} Ore holds you back: a bid for 30 more ore at Foundry waits. It pays 9.00 each, and you can get it for 3.00.", " ".join(brief(booked("put-in", events, policy)).split()))
+            text = " ".join(brief(booked("put-in", events, {**policy, "keep": [{"item": "ore", "place": "foundry", "units": str(keep)}]})).split())
+            self.assertIn(f"{says} Ore holds you back: a bid for {30 + keep} more ore at Foundry waits. It pays 9.00 each, and you can get it for 3.00.", text)
+            self.assertIn(f"sell {30 + keep} more ore at Foundry for 9.00 each.", text)
 
     def test_a_page_about_many_things_still_fits(self):
         halls, letters = [f"hall-{number}" for number in range(14)], "abcdefghijklmnopqrstuvwxyz"
@@ -430,14 +430,15 @@ class Aboard(unittest.TestCase):
             event("start", 0, "open", {"balances": [cash(500 * CR)], "goods": [good("water", 3, 30 * CR, place="store:aurora")], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}),
             event("buy", 2, "buy", {"by": [cash(100 * CR)], "goods": [good("water", 10, **hold)]}, place="borealis", party="vega", **trade),
             event("sale", 9, "sell", {"goods": [good("water", 4, **hold)], "by": [cash(60 * CR)]}, place="aurora", party="kestrel", **trade),
-            event("count", 168, "count", {"cash": [till(460 * CR)], "goods": [good("water", 5, **hold), good("water", 3, place="store:aurora")]}, place="foundry", actor="pilot-1")]
+            event("tidy", 20, "move", {"goods": [good("water", 2, place="store:aurora")], "to": {"place": "aurora"}}, place="aurora", **trade),
+            event("count", 168, "count", {"cash": [till(460 * CR)], "goods": [good("water", 5, **hold), good("water", 1, place="store:aurora"), good("water", 2, place="aurora")]}, place="foundry", actor="pilot-1")]
         places = (("aurora", None, "station"), ("borealis", None, "station"), ("foundry", None, "station"), ("hold:hauler-1", "foundry", "ship"), ("store:aurora", "aurora", "storage"), ("treasury", None, "account"))
         policy = pilot.policy(purposes=[purpose("trade", "Trade water")], places=[{"id": name, "parent": parent, "kind": kind} for name, parent, kind in places], quotes=[quote("fuel", "ask", "borealis", 5, 100)],
                               ways=[way("draw-water", ("water", "borealis", 10), ("fuel", "borealis", 2), ship="hauler", hours=1)])
         books = booked("aboard", events, policy)
         own = page(books)
-        self.assertEqual({line["place"]: [line[name] for name in ("units", "cost", "gets", "brings", "from")] for line in own["stock"]["rows"]},
-                         {"foundry": ["5", "5000", None, None, []], "aurora": ["3", "3000", None, "3600", ["sold"]]})
+        self.assertEqual({line["place"]: [line[name] for name in ("units", "cost", "gets", "brings", "from", "lastsMs", "usedBy")] for line in own["stock"]["rows"]},
+                         {"foundry": ["5", "5000", None, None, [], str(210 * HOUR), "trade"], "aurora": ["3", "3000", None, "3600", ["sold"], None, None]})
         self.assertEqual([[lever[name] for name in ("name", "adds", "units")] for lever in own["levers"]["rows"]], [["make water borealis", "9000", "10"], ["sell water aurora", "3600", "3"]])
         self.assertEqual([line["says"] for line in own["ask"]["rows"]], ["Nobody wrote down a price for water at Foundry. The 5 there cost 50.00.",
                          "1 water worth 10.00 is missing in the hold of hauler-1, counted on 9 November. Nobody had counted there before. Who took it, or which record is missing?"])

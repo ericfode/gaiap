@@ -64,7 +64,7 @@ fn room(facts: &Facts, jobs: &Jobs, idle: &Idle, crafts: &[Craft]) -> BTreeMap<K
 }
 
 fn unserved(facts: &Facts) -> Policy {
-    let mut there: BTreeMap<&Spot, u64> = facts.shelves.iter().map(|(spot, shelf)| (spot, shelf.free())).collect();
+    let mut there: BTreeMap<&Spot, u64> = facts.shelves.keys().map(|spot| (spot, facts.spare(spot))).collect();
     let mut bids = offers(facts.policy, "bid");
     bids.sort_by_key(|bid| Reverse(bid.price));
     let mut quotes: Vec<Quote> = offers(facts.policy, "ask").into_iter().cloned().collect();

@@ -409,8 +409,9 @@ def differences(report, twin):
     same("credits", (world.purse, received, paid, world.gap, world.purse + received - paid + world.gap, world.aside), tuple(int(result["credits"][key]) for key in ("start", "received", "paid", "unexplained", "end", "setAside")))
     same("owns", (world.owns, twin.result[SHARED] + sum(twin.result[name] for name in world.jobs)), (int(result["owns"]["start"]), int(result["result"])))
     shelves = {spot: (sum(row[1] for row in rows), sum(row[2] for row in rows)) for spot, rows in world.shelf.items() if rows}
-    same("stock", {spot: (units, cost, *((None,) if (sold := twin.free.brings(*spot, units))[1] == units else (sold[0],))) for spot, (units, cost) in shelves.items()},
-         {(row["item"], row["place"]): (int(row["units"]), int(row["cost"]), whole(row["brings"])) for row in report["stock"]["rows"]})
+    lasts = lambda units, used: (nearest(Fraction(units * 168 * HOUR, sum(used.values()))), min(used, key=lambda job: (-used[job], job))) if any(used.values()) else (None, None)
+    same("stock", {spot: (units, cost, *((None,) if (sold := twin.free.brings(*spot, units))[1] == units else (sold[0],)), *lasts(units, world.used[spot])) for spot, (units, cost) in shelves.items()},
+         {(row["item"], row["place"]): (int(row["units"]), int(row["cost"]), whole(row["brings"]), whole(row["lastsMs"]), row["usedBy"]) for row in report["stock"]["rows"]})
     for spot, (units, cost) in shelves.items():
         twin.blind[spot] += cost if twin.free.brings(*spot, units)[1] == units else 0
     same("prices to ask for", {spot: cost for spot, cost in twin.blind.items() if cost > world.materiality}, {(ask["names"][0], ask["place"]): int(ask["worth"]) for ask in report["ask"]["rows"] if "a price for" in ask["says"]})
