@@ -563,6 +563,9 @@ class Rounds:
             out.faces[start] = self.close.face(left)
             if loose[start]:
                 out.cases.append(self.close.freed(list(loose[start].values()), kept, left))
+        for deal in {row.by for row in [*fresh, *sent] if row.by.start not in gone and not loose[row.by.start]}:
+            kind = self.close.kind_of(deal.party)
+            out.faces[deal.start] = Face(kind == "related", deal.party if kind == "unknown" else None, 0)
         for key in sorted(key for key in {*run.legs, *group.legs} if key[0] >= 0):
             was, leg = group.legs.get(key), run.legs.get(key)
             name = self.deck.entries[key[0]].id

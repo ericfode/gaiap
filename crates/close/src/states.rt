@@ -169,6 +169,8 @@ impl Face {
         Face { friendly, guest: if friendly { None } else { f.dealt_in(&new, UNKNOWN).first().copied() }, result }
     }
 
+    pub fn with(f: &Frame, party: Sym) -> Face { Face { friendly: f.party(party) == RELATED, guest: (f.party(party) == UNKNOWN).then_some(party), result: 0 } }
+
     pub fn booked(scene: &Scene, start: usize) -> Face {
         let f = scene.f;
         let seen = f.links(start).into_iter().filter(|at| scene.now.visible(*at));

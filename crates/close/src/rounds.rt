@@ -489,6 +489,9 @@ impl<'a, 'b> Rounds<'a, 'b> {
             }
             let ways: BTreeMap<usize, (&Case, Option<u64>)> = turned.iter().map(|(i, way)| (self.items[*i].start, (&self.items[*i].cases[way.case], way.spot.map(|spot| self.time(g, *i, spot))))).collect();
             for (start, _) in &ways { if !gone.contains(start) { out.faces.insert(*start, Face::of(scene, &self.kept(*start, ways.get(start).map(|way| way.0)))); } }
+            for deal in turn.fresh.iter().map(|fresh| fresh.by).chain(turn.sent.iter().map(|sent| sent.by)).map(|by| &self.lanes.deals[by]) {
+                if !gone.contains(&deal.start) { out.faces.insert(deal.start, Face::with(f, deal.party)); }
+            }
             for (start, links) in &loose {
                 if gone.contains(start) { continue; }
                 let kept = self.kept(*start, ways.get(start).map(|way| way.0));
