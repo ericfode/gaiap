@@ -4,7 +4,7 @@ use crate::refs::Refs;
 use crate::roles::Spot;
 use crate::scope::{Scope, WORKS};
 
-const HELD: [&str; 7] = ["asset:restricted", "asset:receivable", "asset:allowance", "asset:advance", "asset:lent", "memo:claimed", "memo:due"];
+const HELD: [&str; 6] = ["asset:restricted", "asset:receivable", "asset:advance", "asset:lent", "memo:claimed", "memo:due"];
 
 #[derive(Debug, Clone)]
 pub struct Open<'a> {

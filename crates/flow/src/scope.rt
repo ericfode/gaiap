@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{CHART, Class, Element};
 use ledger::legs::root;
 use ledger::model::{Cell, Dims, Entry, Journal, Move, NONE, Sym};
-use ledger::policy::{Policy, Pools};
+use ledger::policy::Policy;
 use wire::R;
 use crate::roles::{Spot, names, spot};
 
@@ -17,11 +17,12 @@ pub enum Kind {
     Paper,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Gap {
-    New(bool),
-    Back(bool),
-    Late,
+#[derive(Debug, Clone, Copy)]
+pub struct Gap {
+    pub m: Move,
+    pub root: Option<(usize, usize)>,
+    pub missing: bool,
+    pub back: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -42,6 +43,8 @@ pub struct Scope<'a> {
     pub start: usize,
     pub undated: Vec<Sym>,
     pub works: BTreeMap<Sym, Work<'a>>,
+    pub gaps: BTreeMap<(usize, usize), Gap>,
+    ranks: BTreeMap<Sym, usize>,
     order: Vec<u32>,
     folded: Vec<Entry>,
     kinds: Vec<Kind>,
@@ -68,30 +71,40 @@ fn item<'a>(journal: &'a Journal, cell: &Cell) -> &'a str {
     unit.strip_prefix("item:").or_else(|| unit.strip_prefix("unpriced:")).unwrap_or_else(|| journal.text(cell.at.item))
 }
 
+fn stem<'j>(journal: &'j Journal, mut entry: &'j Entry) -> &'j Entry {
+    while let Some(old) = journal.find(entry.corrects) { entry = old; }
+    entry
+}
+
 fn repeated(id: &str) -> bool {
     id.rsplit_once("/r").is_some_and(|cut| !cut.1.is_empty() && cut.1.bytes().all(|c| c.is_ascii_digit()))
 }
 
 fn fold(journal: &Journal, chain: &[u32]) -> R<Entry> {
     let all: Vec<&Entry> = chain.iter().map(|at| &journal.entries[*at as usize]).collect();
-    let mut at: BTreeMap<(u32, u32, Sym), usize> = BTreeMap::new();
-    let mut sums: Vec<(Move, i128)> = Vec::new();
-    for m in all.iter().flat_map(|entry| entry.moves.iter()) {
-        let own = !m.clears.is_none() && all.iter().any(|entry| Some(journal.text(entry.id)) == journal.text(m.clears).rsplit_once(':').map(|cut| cut.0));
-        let clears = if own { NONE } else { m.clears };
-        let next = sums.len();
-        let place = *at.entry((m.from.min(m.to), m.from.max(m.to), clears)).or_insert(next);
-        if place == next { sums.push((Move { clears, ..*m }, 0)); }
-        let sign = if m.from == sums[place].0.from { 1 } else { -1 };
-        sums[place].1 += sign * m.amount as i128;
+    let mut rows: Vec<(Move, Sym, usize)> = Vec::new();
+    let mut pairs: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
+    for (turn, entry) in all.iter().enumerate() {
+        for m in &entry.moves {
+            let opened = if m.clears.is_none() { NONE } else { stem(journal, root(journal, m.clears)?.0.0).id };
+            let (clears, opened) = if opened == all[0].id { (NONE, NONE) } else { (m.clears, opened) };
+            let (known, mut left) = (pairs.entry((m.from.min(m.to), m.from.max(m.to))).or_default(), m.amount);
+            for at in known.iter().rev() {
+                let row = &mut rows[*at];
+                if row.0.from != m.to || row.1 != opened && !(opened.is_none() && row.2 < turn) { continue; }
+                let part = left.min(row.0.amount);
+                (row.0.amount, left) = (row.0.amount - part, left - part);
+            }
+            if left == 0 { continue; }
+            if let Some(at) = known.iter().find(|at| rows[**at].0.from == m.from && rows[**at].1 == opened) {
+                rows[*at].0.amount = rows[*at].0.amount.checked_add(left).ok_or_else(|| format!("{}: its corrections exceed 64 bits", journal.text(all[0].id)))?;
+                continue;
+            }
+            known.push(rows.len());
+            rows.push((Move { amount: left, clears, ..*m }, opened, turn));
+        }
     }
-    let mut moves = Vec::new();
-    for (m, sum) in sums {
-        if sum == 0 { continue; }
-        let amount = u64::try_from(sum.unsigned_abs()).map_err(|_| format!("{}: its corrections exceed 64 bits", journal.text(all[0].id)))?;
-        let (from, to) = if sum > 0 { (m.from, m.to) } else { (m.to, m.from) };
-        moves.push(Move { amount, from, to, ..m });
-    }
+    let moves = rows.into_iter().map(|row| row.0).filter(|m| m.amount > 0).collect();
     let last = all[all.len() - 1];
     let said = all.iter().rev().find(|entry| !repeated(journal.text(entry.id))).copied().unwrap_or(all[0]);
     Ok(Entry { id: said.id, evidence: said.evidence.clone(), kind: last.kind, at: last.at, revision: last.revision, corrects: NONE, moves,
@@ -137,8 +150,10 @@ impl<'a> Scope<'a> {
         timed.sort();
         let start = timed.partition_point(|one| one.0 <= policy.period.from);
         let order = timed.iter().map(|one| stands.get(&one.1).copied().unwrap_or(one.1)).collect();
-        let mut scope = Scope { journal, policy, start, undated, works: BTreeMap::new(), order, folded, kinds: Vec::new(), spots: Vec::new(), items: Vec::new(), apart: BTreeSet::new() };
+        let ranks = timed.iter().enumerate().map(|(rank, one)| (journal.entries[one.1 as usize].id, rank)).collect();
+        let mut scope = Scope { journal, policy, start, undated, works: BTreeMap::new(), gaps: BTreeMap::new(), ranks, order, folded, kinds: Vec::new(), spots: Vec::new(), items: Vec::new(), apart: BTreeSet::new() };
         for at in 0..journal.cells.len() { scope.settle(at as u32); }
+        for rank in 0..scope.len() { scope.open(rank)?; }
         for rank in 0..scope.len() { scope.follow(rank); }
         Ok(scope)
     }
@@ -149,12 +164,30 @@ impl<'a> Scope<'a> {
         let item = item(self.journal, &cell);
         let spot = if !matches!(kind, Kind::Money | Kind::Goods | Kind::Blank) { Spot::Beside }
             else if self.text(cell.account).starts_with("asset:plant:building") { Spot::Job }
-            else if class.code == "equity:unidentified" && !cell.at.item.is_none() { Spot::End }
             else { spot(class) };
-        if spot == Spot::Stock && !cell.at.lot.is_none() { self.apart.insert((self.basin(cell.at.place), item, cell.at.lot)); }
+        if spot == Spot::Stock && !cell.at.lot.is_none() { self.apart.insert((cell.at.place, item, cell.at.lot)); }
         self.kinds.push(kind);
         self.spots.push(spot);
         self.items.push(item);
+    }
+
+    fn open(&mut self, rank: usize) -> R<()> {
+        for index in 0..self.entry(rank).moves.len() {
+            let m = self.entry(rank).moves[index];
+            let missing = self.spot(m.to) == Spot::Gap;
+            if missing == (self.spot(m.from) == Spot::Gap) { continue; }
+            let mut gap = Gap { m, root: Some((rank, index)), missing, back: false };
+            if !m.clears.is_none() {
+                let ((entry, old), _) = root(self.journal, m.clears)?;
+                let same = |m: &Move| m.clears.is_none() && [(m.from, m.to), (m.to, m.from)].contains(&(old.from, old.to));
+                let root = self.ranks.get(&stem(self.journal, entry).id).and_then(|rank| self.entry(*rank).moves.iter().position(same).map(|index| (*rank, index)));
+                let old = root.map(|(rank, index)| self.entry(rank).moves[index]).unwrap_or(*old);
+                let lost = self.spot(old.to) == Spot::Gap;
+                if lost != missing { gap = Gap { m: old, root, missing: lost, back: true }; }
+            }
+            self.gaps.insert((rank, index), gap);
+        }
+        Ok(())
     }
 
     fn follow(&mut self, rank: usize) {
@@ -193,17 +226,9 @@ impl<'a> Scope<'a> {
 
     pub fn rank(&self, id: &str) -> R<usize> {
         let missing = || format!("No entry {id} in these books and this period");
-        let mut at = self.journal.names.find(id).and_then(|sym| self.journal.find(sym)).ok_or_else(missing)?;
-        while let Some(old) = self.journal.find(at.corrects) { at = old; }
-        if self.undated.contains(&at.id) { return Err(format!("Entry {id} has no time, so it is left out of every total")); }
-        let stem = self.text(at.id);
-        (0..self.len()).find(|rank| self.id(*rank) == stem || self.first(*rank) == Some(at.id)).ok_or_else(missing)
-    }
-
-    fn first(&self, rank: usize) -> Option<Sym> {
-        let mut at = self.journal.find(self.entry(rank).id)?;
-        while let Some(old) = self.journal.find(at.corrects) { at = old; }
-        Some(at.id)
+        let first = stem(self.journal, self.journal.names.find(id).and_then(|sym| self.journal.find(sym)).ok_or_else(missing)?).id;
+        if self.undated.contains(&first) { return Err(format!("Entry {id} has no time, so it is left out of every total")); }
+        self.ranks.get(&first).copied().ok_or_else(missing)
     }
 
     pub fn time(&self, rank: usize) -> u64 { self.entry(rank).effective.unwrap_or(0) }
@@ -231,30 +256,18 @@ impl<'a> Scope<'a> {
 
     pub fn names(&self, at: u32) -> (&'a str, &'a str) { names(self.class(at), self.detail(at), self.item(at)) }
 
-    pub fn unknown(&self, at: u32) -> bool { self.class(at).code == "equity:unidentified" }
-
-    pub fn gaping(&self, m: &Move) -> bool { self.unknown(m.from) || self.unknown(m.to) }
-
-    pub fn loose(&self, m: &Move) -> bool {
-        self.gaping(m) && [m.from, m.to].iter().all(|at| matches!(self.spot(*at), Spot::Outside | Spot::Purse | Spot::Beside))
+    pub fn real(&self, rank: usize, index: usize) -> (u32, u32) {
+        let m = &self.entry(rank).moves[index];
+        match self.gaps.get(&(rank, index)).filter(|gap| gap.back && gap.root.is_some()) {
+            Some(gap) if gap.missing => (gap.m.from, m.to),
+            Some(gap) => (m.from, gap.m.to),
+            None => (m.from, m.to),
+        }
     }
-
-    pub fn gap(&self, m: &Move) -> R<Gap> {
-        Ok(match self.rooted(m)? { None => Gap::New(self.unknown(m.to)), Some((old, true)) => Gap::Back(self.unknown(old.to)), Some((_, false)) => Gap::Late })
-    }
-
-    pub fn rooted(&self, m: &Move) -> R<Option<(Move, bool)>> {
-        if m.clears.is_none() { return Ok(None); }
-        let ((entry, _), _) = root(self.journal, m.clears)?;
-        let index = self.text(m.clears).rsplit_once(':').and_then(|cut| cut.1.parse::<usize>().ok()).unwrap_or(0);
-        Ok(entry.moves.get(index).map(|old| (*old, entry.effective.is_some_and(|time| time > self.policy.period.from))))
-    }
-
-    pub fn basin(&self, place: Sym) -> Sym { if self.policy.pools == Pools::Entity { NONE } else { place } }
 
     pub fn pooled(&self, at: u32) -> bool {
         let cell = self.cell(at).at;
-        self.class(at).code == "held:reserved" && !self.apart.contains(&(self.basin(cell.place), self.item(at), cell.lot))
+        self.class(at).code == "held:reserved" && !self.apart.contains(&(cell.place, self.item(at), cell.lot))
     }
 
     fn whose(&self, entry: &Entry, m: &Move) -> Sym {

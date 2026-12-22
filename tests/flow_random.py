@@ -8,14 +8,14 @@ from flow_twin import CHART, Cell, moves
 
 PLACES, ITEMS, KINDS = ("aurora", "borealis", "quarry", "foundry"), ("fuel", "ore", "plates", "water"), ("hauler", "miner")
 JOBS, PARTIES = ("mining", "hauling", "selling", "upkeep", "side-job"), ("vega", "kestrel")
-CASH = "asset:cash place=treasury"
+CASH, GAPS = "asset:cash place=treasury", ("equity:unidentified", "in:found", "out:missing")
 PAIRS = (f"equity:contributed > {CASH}", f"{CASH} > equity:distributed", f"liability:borrowed lot=loan-1 > {CASH}", f"{CASH} > liability:borrowed lot=loan-1", f"revenue:grant > {CASH}",
     f"{CASH} > asset:lent lot=loan-2", f"asset:lent lot=loan-2 > {CASH}", f"{CASH} > asset:advance lot=bill-2", f"{CASH} > asset:right lot=berth-1", "asset:right lot=berth-1 > expense:upkeep",
     f"revenue:service > asset:receivable lot=bill-1", f"asset:receivable lot=bill-1 > {CASH}", "asset:receivable lot=bill-1 > expense:credit", f"{CASH} > asset:restricted place=treasury lot=bid-1",
     f"asset:restricted place=treasury lot=bid-1 > {CASH}", f"liability:unearned lot=bill-3 > {CASH}", "revenue:service:berth > liability:unearned lot=bill-3", f"{CASH} > asset:cash place=aurora",
     f"asset:cash place=aurora > {CASH}", "liability:payable lot=bill-1 > expense:upkeep", f"{CASH} > liability:payable lot=bill-1", "liability:declared > equity:distributed",
     f"{CASH} > liability:declared", f"revenue:goods item=water > {CASH}", f"{CASH} > revenue:service", "revenue:recovery > asset:receivable lot=claim-1", f"revenue:gain > {CASH}")
-COSTS = ("fuel", "fee", "upkeep", "tax", "interest", "penalty:late", "aid", "idle", "labor", "loss:storm", "other")
+COSTS = ("fuel", "fee", "upkeep", "tax", "interest", "penalty:late", "aid", "labor", "loss:storm", "other")
 FATES = (("supplies", "used"), ("fuel", "used"), ("waste", "used"), ("loss:leak", "lost"), ("aid", "given"), ("shrinkage", "missing"))
 MARKS = ("bid", "ask", "contract", "claim", "reserve", "custody", "uncertain", "unresolved")
 STATES = ("work", "work", "travel", "wait", "idle", "offline")
@@ -134,7 +134,7 @@ class World:
         lot, place = self.name(kind), self.pick(PLACES)
         ship = self.pick(("ship:1", "hauler-2", None)) if kind == "run" else None
         work = {"kind": kind, "place": place, "job": self.pick((*JOBS, None)), "ship": ship, "marked": self.often(.8), "cargo": self.pick(("asset:stock", "pot")),
-            "hold": "held:job" if kind in ("job", "build") else "held:transit", "pot": "asset:plant:building" if kind == "build" else "asset:wip"}
+            "hold": "held:transit", "pot": "asset:plant:building" if kind == "build" else "asset:wip"}
         self.works[lot] = work
         self.say("begin", self.on(lot), work["marked"] and f"count 1 memo:contra > memo:open:{kind}", ship and f"count 1 memo:contra lot={ship} > memo:open:busy lot={ship}")
 
@@ -228,7 +228,7 @@ class World:
             (f"cr {worth} asset:plant lot={lot} item={kind} > asset:plant lot={lot} item={kind} place={there}", f"item:{kind} 1 held:service lot={lot} > held:service lot={lot} place={there}"),
             (f"cr {worth} asset:plant lot={lot} item={kind} > {end}", f"item:{kind} 1 held:service lot={lot} > out:{fate}"),
             (f"cr {part} asset:stock item={module} > asset:plant lot={lot} item={module}", f"item:{module} {units} held:free > held:service lot={lot}"),
-            (f"cr {self.part(worth)} asset:plant lot={lot} item={kind} > expense:impairment",), (f"cr {self.part(worth)} asset:wear lot={lot} item={kind} > expense:wear",))))
+            (f"cr {self.part(worth)} asset:plant lot={lot} item={kind} > expense:impairment",))))
 
     def aside(self):
         lot, word = self.pick(("bid-1", "ask-2", "deal-3", "claim-1")), self.pick(MARKS)
@@ -244,32 +244,39 @@ class World:
         place, item = self.shelf()
         units, cost = self.lift(place, item)
         lot = self.pick((*self.works, None))
-        row = self.say("gap", self.at(place, lot=lot), *self.pick(((f"cr {self.size(90)} {CASH} > equity:unidentified",), (f"cr {self.size(90)} equity:unidentified > {CASH}",),
-            (f"cr {cost} asset:stock item={item} lot=- > equity:unidentified item={item}", f"item:{item} {units} held:free lot=- > out:missing"),
+        self.doubt(self.say("gap", self.at(place, lot=lot), *self.pick(((f"cr {self.size(90)} {CASH} > equity:unidentified",), (f"cr {self.size(90)} equity:unidentified > {CASH}",),
+            (f"cr {cost} asset:stock item={item} lot=- > equity:unidentified item={item}", f"item:{item} {units} held:free lot=- > out:missing"), (f"item:{item} {units} held:free lot=- > out:missing",),
             (f"cr {self.size(90)} equity:unidentified item={item} > asset:stock item={item} lot=-", f"item:{item} {units} in:found > held:free lot=-"), (f"cr {self.size(50)} asset:wip:fuel > equity:unidentified",),
-            (f"cr {self.size(50)} equity:unidentified > asset:receivable lot=bill-1",), (f"item:{item} {units} in:found > held:free lot=-", f"unpriced:{item} {units} in:found > held:free lot=-"))))
+            (f"cr {self.size(50)} equity:unidentified > asset:receivable lot=bill-1",), (f"item:{item} {units} in:found > held:free lot=-", f"unpriced:{item} {units} in:found > held:free lot=-")))))
+
+    def doubt(self, row):
         for index, one in enumerate(row["moves"] if row else ()):
-            if "equity:unidentified" in (one["from"]["account"], one["to"]["account"]):
-                self.gaps.append([row, index, int(one["amount"]), one["to"]["account"] == "equity:unidentified"])
+            sides = [":".join(one[side]["account"].split(":")[:2]) for side in ("from", "to")]
+            if one["clears"] is None and (sides[0] in GAPS) != (sides[1] in GAPS):
+                self.gaps.append([row, index, int(one["amount"]), sides[1] if sides[1] in GAPS else None, sides[0]])
 
     def clear(self):
         if not self.gaps:
             return
-        gap = self.pick(self.gaps)
-        row, index, left, missing = gap
-        amount, item = self.r.randint(1, left) if self.often(.5) else left, self.pick(ITEMS)
-        other = self.pick((CASH, CASH, "expense:fee", "expense:loss:thief", f"asset:stock item={item} lot=-", "asset:receivable lot=bill-1", "revenue:service", "asset:wip:fee"))
-        pair = f"equity:unidentified lot=- > {other}" if missing else f"{other} > equity:unidentified lot=-"
-        self.say("explain", self.at(self.pick(PLACES), lot=self.pick((*self.works, None))), f"cr {amount} {pair} clears={row['id']}:{index}")
-        gap[2] -= amount
+        row, near = self.pick(self.gaps)[0], self.pick(PLACES)
+        lines, whole = [], self.often(.5)
+        for gap in [gap for gap in self.gaps if gap[0] is row and (whole or self.often(.6))]:
+            _, index, left, missing, found = gap
+            unit, item = row["moves"][index]["unit"], self.pick(ITEMS)
+            amount = left if whole else self.r.randint(1, left)
+            known = self.pick((CASH, CASH, "expense:fee", "expense:loss:thief", f"asset:stock item={item} lot=-", "asset:receivable lot=bill-1", "revenue:service", "asset:wip:fee")) if unit == "cr" else \
+                self.pick(("held:free lot=-", f"held:free lot=- place={near}", "out:used", "out:lost", "in:bought", "in:mined"))
+            lines.append(f"{unit} {amount} " + (f"{missing} lot=- > {known}" if missing else f"{known} > {found} lot=-") + f" clears={row['id']}:{index}")
+            gap[2] -= amount
+        self.say("explain", self.at(self.pick(PLACES), lot=self.pick((*self.works, None))), *lines)
         self.gaps = [gap for gap in self.gaps if gap[2] > 0]
 
     def spell(self):
         lot = self.pick(("ship:1", "hauler-2", "smelter-3", *self.works))
-        self.say("work", self.at(self.pick(PLACES)), *(f"ms {self.r.randint(1, 90) * HOUR // 10} time:available > time:{state}{f' lot={lot}' if state not in ('idle', 'offline') else ''}" for state in self.r.sample(STATES, 2)))
+        self.say("work", self.at(self.pick(PLACES)), *(f"ms {self.r.randint(1, 90) * HOUR // 10} time:available > time:{state}{f' lot={lot}' if state != 'offline' else ''}" for state in self.r.sample(STATES, 2)))
 
     def think(self):
-        reached = f"metric:{self.pick(('bars', 'visits'))} {self.r.randint(1, 9)} outcome:measured > outcome:{self.pick(('achieved', 'achieved', 'claimed'))}"
+        reached = f"metric:{self.pick(('bars', 'visits'))} {self.r.randint(1, 9)} outcome:measured > outcome:achieved"
         self.say("think", self.at(), f"{self.pick(('tokens', 'micro_usd'))} {self.size(9)} operator:budget > operator:spent", self.often(.5) and reached)
         self.say("guard", self.at(purpose="guarding"), self.often(.5) and f"cr {self.size(9)} {CASH} > expense:upkeep", reached)
 
@@ -287,7 +294,7 @@ class World:
     def correct(self):
         named = {row["corrects"] for row in self.book.rows}
         old = self.pick([row for row in self.book.rows[-12:] if row["id"] not in named] or [None])
-        if not old or any(old is gap[0] for gap in self.gaps) or any(one["clears"] for one in old["moves"]):
+        if not old:
             return
         words = lambda side: " ".join(word if name == "account" else f"{name}={word or '-'}" for name, word in side.items())
         lines = self.net.get(old["id"], [f"{one['unit']} {one['amount']} {words(one['from'])} > {words(one['to'])}" for one in old["moves"]])
@@ -300,11 +307,11 @@ class World:
         name = name if self.often(.7) else f"fix-{len(self.book.rows)}"
         self.net[name] = grown
         if lines:
-            self.note(self.book.add(name, when, at, *(self.back(line) for line in lines), *grown, kind=old["kind"], corrects=old["id"], known=self.hour))
+            self.doubt(self.note(self.book.add(name, when, at, *(self.back(line) for line in lines), *grown, kind=old["kind"], corrects=old["id"], known=self.hour)))
 
     def live(self, steps):
         deeds = ((self.buy, 9), (self.sell, 7), (self.work, 28), (self.use, 4), (self.spend, 4), (self.pay, 4), (self.gain, 3), (self.carry, 5), (self.unbuy, 1), (self.unsell, 1), (self.ship, 4), (self.aside, 4),
-            (self.gap, 2), (self.clear, 2), (self.spell, 4), (self.think, 2), (self.correct, 3), (self.nonsense, 40 * self.odd))
+            (self.gap, 3), (self.clear, 4), (self.spell, 4), (self.think, 2), (self.correct, 3), (self.nonsense, 40 * self.odd))
         self.say("open", "", f"cr {self.size(9000)} equity:opening > {CASH}", *(line for place in PLACES for item in self.r.sample(ITEMS, 2) for line in (
             f"cr {self.size(500)} equity:opening > asset:stock place={place} item={item}", f"item:{item} {self.size(50)} in:opening place={place} > held:free place={place}")))
         self.hour += 1
@@ -321,8 +328,7 @@ class World:
             goals = [(metric, r.randint(1, 9)) for metric in r.sample(("bars", "visits"), r.choice((0, 0, 1, 2)))]
             rows.append(purpose(name, r.choice((None, rows[-1]["id"], "fleet")), r.choice(("earn", "make", "move", "build", "defend", "support")), r.choice(("standing", "order", "project", "initiative")), goals, state()))
         quotes = [(item, r.choice(PLACES), side, r.randint(1, 40), self.size(30), r.randint(0, last)) for item in ITEMS for side in [r.choice(("bid", "ask"))] for _ in range(r.randint(0, 4))]
-        return policy(*rows, start=start, stop=stop, known=r.randint(stop, last + 9), quotes=quotes, keep=[(item, r.choice(PLACES), self.size(9)) for item in r.sample(ITEMS, 2)], idle=r.choice((None, 6, 24, 99)),
-            pools=r.choice(("place", "place", "entity")))
+        return policy(*rows, start=start, stop=stop, known=r.randint(stop, last + 9), quotes=quotes, keep=[(item, r.choice(PLACES), self.size(9)) for item in r.sample(ITEMS, 2)], idle=r.choice((None, 6, 24, 99)))
 
 
 def world(seed, scale=1_000_003, steps=None):

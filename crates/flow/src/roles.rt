@@ -11,6 +11,7 @@ pub enum Spot {
     Right,
     Goods,
     End,
+    Gap,
     Beside,
 }
 
@@ -47,11 +48,12 @@ impl End {
 
 pub fn spot(class: &Class) -> Spot {
     match class.code {
-        "asset:stock" | "asset:writedown" => Spot::Stock,
+        "asset:stock" => Spot::Stock,
         "asset:wip" => Spot::Job,
-        "asset:plant" | "asset:wear" => Spot::Plant,
+        "asset:plant" => Spot::Plant,
         "asset:right" => Spot::Right,
         "equity:distributed" => Spot::End,
+        "equity:unidentified" | "in:found" | "out:missing" => Spot::Gap,
         "time:available" | "operator:budget" | "outcome:measured" => Spot::Outside,
         _ => match class.element {
             Element::Asset | Element::Liability => Spot::Purse,
@@ -70,7 +72,7 @@ pub fn end(class: &Class) -> End {
         "expense:aid" | "out:given" => End::Given,
         "expense:tax" | "expense:penalty" => End::Taxed,
         "expense:interest" | "equity:distributed" => End::PaidOut,
-        "expense:idle" | "expense:waste" => End::Wasted,
+        "expense:waste" => End::Wasted,
         "expense:loss" | "expense:shrinkage" | "expense:impairment" | "expense:credit" | "out:lost" => End::Lost,
         "out:missing" | "equity:unidentified" => End::Unexplained,
         _ => End::Used,
