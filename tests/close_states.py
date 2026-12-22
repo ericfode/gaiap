@@ -273,12 +273,17 @@ class States:
 
     def weak_doubts(self, doubt):
         groups = {}
+        told = lambda case: case.low or case.high or case.wakes or any(case.lines.values())
         for start, cases in self.weighed().items():
+            quiet = not any(map(told, cases))
             for case in cases:
-                if not (case.low or case.high or case.wakes or any(case.lines.values())):
+                if not quiet and not told(case):
                     continue
                 purpose = max(case.entries, key=lambda e: e.revision).at["purpose"]
                 d = groups.setdefault((UNDOES.index(case.kind), purpose), doubt(case.kind, purpose=purpose))
+                if quiet:
+                    d.quiet[start] += case.entries
+                    continue
                 for v, (down, fewer, takes) in case.low.items():
                     if v != "without-friends" or start not in self.facing():
                         d.push(v, down, 0)

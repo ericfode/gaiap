@@ -127,12 +127,13 @@ pub struct Doubt {
     pub joint: bool,
     pub large: bool,
     early: bool,
+    quiet: BTreeMap<usize, Vec<usize>>,
 }
 
 impl Doubt {
     fn new(kind: Kind, unit: &str, amount: i128) -> Doubt {
         Doubt { kind, unit: unit.to_string(), amount, item: String::new(), place: NONE, lot: NONE, purpose: String::new(), party: NONE, since: None, count: 0, merged: 0, share: 0,
-            entries: Vec::new(), inputs: BTreeMap::new(), lines: BTreeMap::new(), shifts: Vec::new(), turns: Vec::new(), over: Vec::new(), joint: false, large: false, early: false }
+            entries: Vec::new(), inputs: BTreeMap::new(), lines: BTreeMap::new(), shifts: Vec::new(), turns: Vec::new(), over: Vec::new(), joint: false, large: false, early: false, quiet: BTreeMap::new() }
     }
 
     pub fn material(&self) -> bool { self.large || self.joint || !self.turns.is_empty() || !self.over.is_empty() }
@@ -195,7 +196,7 @@ impl Doubt {
 
     fn size(&self, board: &Board) -> i128 { self.worth(board).unwrap_or(0).max(self.widest()) }
 
-    fn reach(&self) -> i128 { self.shifts.iter().map(|shift| shift.size()).max().unwrap_or(0).max(self.widest()) }
+    fn reach(&self) -> i128 { self.shifts.iter().flat_map(|shift| [shift.down, shift.up]).flatten().map(|bound| bound.abs()).max().unwrap_or(0).max(self.widest()) }
 
     fn touch(&mut self, line: usize, amount: Option<i128>) {
         if amount == Some(0) { return; }
@@ -440,12 +441,12 @@ pub fn gather(scene: &Scene, board: &mut Board, found: &Findings) -> (Vec<Doubt>
         if matches!(doubt.kind, Kind::Clockless | Kind::Asserted | Kind::Unproven | Kind::Twice) { doubt.amount = doubt.size(board); }
         if doubt.kind == Kind::Stranger { doubt.amount = doubt.reach(); }
     }
+    joined(scene, board, &mut rounds, &ladder, &mut out, &aside);
     out.retain(|doubt: &Doubt| doubt.kind == Kind::Returned && !doubt.early || !doubt.shifts.is_empty() || !doubt.lines.is_empty());
     for doubt in out.iter_mut() {
         doubt.settle(scene.f);
         doubt.shifts.sort_by_key(|x| x.verdict);
     }
-    joined(scene, board, &mut rounds, &ladder, &mut out, &aside);
     once(board, &mut out);
     judge(scene, board, &mut out);
     for v in out.iter().flat_map(|doubt| doubt.turns.iter()) { board.verdicts[*v].alone = true; }
@@ -485,9 +486,9 @@ fn joined<'a, 'b>(scene: &Scene<'a, 'b>, board: &mut Board, rounds: &mut Rounds<
         if together.idle() { continue; }
         board.verdicts[v].together = together;
         for doubt in doubts.iter_mut().filter(|doubt| doubt.kind.undoes()) {
+            for start in &starts { if let Some(entries) = doubt.quiet.remove(start) { doubt.entries.extend(entries); } }
             if doubt.shifts.iter().any(|shift| shift.verdict == v) || !doubt.entries.iter().any(|at| starts.contains(&scene.f.chain(*at))) { continue; }
             doubt.shifts.push(Shift::none(v));
-            doubt.shifts.sort_by_key(|shift| shift.verdict);
         }
     }
 }
@@ -752,8 +753,9 @@ fn unsupported(scene: &Scene, board: &Board, rounds: &mut Rounds, ladder: &Ladde
     let mut aside = BTreeSet::new();
     for (start, rows) in rounds.rows(board, ladder) {
         if held.facing.get(&start).is_some_and(|party| odd.contains_key(&f.rank(*party))) { aside.insert(start); }
+        let quiet = !rows.iter().any(|found| found.told());
         for found in rows {
-            if !found.told() { continue; }
+            if !quiet && !found.told() { continue; }
             let mut newest = found.entries[0];
             for at in &found.entries { if f.entry(*at).revision > f.entry(newest).revision { newest = *at; } }
             let purpose = f.entry(newest).at.purpose;
@@ -762,6 +764,10 @@ fn unsupported(scene: &Scene, board: &Board, rounds: &mut Rounds, ladder: &Ladde
                 fresh.purpose = f.text(purpose).to_string();
                 fresh
             });
+            if quiet {
+                doubt.quiet.entry(start).or_insert_with(Vec::new).extend(found.entries);
+                continue;
+            }
             let mut stranger = held.facing.get(&start).and_then(|party| odd.get_mut(&f.rank(*party)));
             for (v, low) in found.lows {
                 if let (Some(stranger), true) = (&mut stranger, v == board.apart) {

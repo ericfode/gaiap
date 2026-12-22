@@ -93,7 +93,7 @@ class Doubt:
         self.shifts, self.lines, self.inputs, self.entries, self.takes = {}, {}, collections.Counter(), [], collections.defaultdict(collections.Counter)
         self.sales, self.stuck, self.wakes = collections.defaultdict(lambda: [0, 0]), collections.Counter(), {}
         self.turns, self.over, self.joint, self.large, self.earlier = [], [], False, False, False
-        self.starts, self.costs = collections.Counter(), {}
+        self.starts, self.costs, self.quiet = collections.Counter(), {}, collections.defaultdict(list)
 
     def push(self, verdict, low, high):
         if low != 0 or high != 0:
@@ -261,13 +261,13 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deal
             d.shifts = {v: d.shifts.get(v, (0, 0)) for v in d.moved() if v in self.board}
             for v in set(d.takes) - set(d.shifts):
                 del d.takes[v]
-        out = [d for d in out if d.kind == "round-trip" and not d.earlier or d.shifts or d.lines]
         for d in out:
             if d.kind in UNDOES:
                 d.amount = max(self.worth(d) or 0, *(amount or 0 for amount in d.lines.values()), 0)
             if d.kind == "unknown-party":
-                d.amount = max([abs(x) for s in d.shifts.values() for x in s] + [*d.lines.values()], default=0)
+                d.amount = max([abs(x) for s in d.shifts.values() for x in s if x is not None] + [*d.lines.values()], default=0)
         self.join_up(out)
+        out = [d for d in out if d.kind == "round-trip" and not d.earlier or d.shifts or d.lines]
         for name, v in self.board.items():
             mine = [d for d in out if name in d.shifts]
             v.rows, v.weak = len(mine), sum(1 for d in mine if d.kind in UNDOES)
@@ -309,6 +309,7 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deal
                 continue
             v.together = low, high, fewer, more
             for d in doubts:
+                d.saw(*(e for start in starts for e in d.quiet.pop(start, ())))
                 if d.kind in UNDOES and any(self.book.starts[e.id] in starts for e in d.entries):
                     d.shifts.setdefault(name, (0, 0))
 
@@ -566,8 +567,9 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deal
         for party, d in groups.items():
             unpaid = sum(x.amount for x in self.trusted()[party].losses if not x.whole and not x.friendly) if party in self.trusted() else 0
             (low, high), (down, up) = d.shifts.get("without-friends", (0, 0)), self.without_them(party)
-            low, high = min(low, down - unpaid), max(high, up)
-            if low or high:
+            low = None if None in (low, down) else min(low, down - unpaid)
+            high = None if None in (high, up) else max(high, up)
+            if (low, high) != (0, 0):
                 d.shifts["without-friends"] = low, high
             d.earlier = all(e.effective <= self.now.start for e in d.entries) and not {"solvent", "pays-debts"} & set(d.shifts)
         return [groups[party] for party in sorted(groups)]

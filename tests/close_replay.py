@@ -9,11 +9,16 @@ RIDES, MAKES, POURS = ("held:transit", "held:away"), ("in:made", "in:mined", "in
 Row = collections.namedtuple("Row", "at entry index move amount")
 Leg = collections.namedtuple("Leg", "row booked cost parts tags", defaults=(0, 0, {}, {}))
 Came = collections.namedtuple("Came", "home units cost owner tags backs")
+Parting = collections.namedtuple("Parting", "key home start units back price cells")
 
 money = lambda c: c.unit == "cr" and of(c).element in MONEY
 blank = lambda c: bool(good(c.unit)) and good(c.unit)[1]
 crafts = lambda m: of(m.a).code in MAKES and not m.a.lot
 work = lambda home: home is not None and home[0] == "work"
+
+
+def amounts(rows):
+    return sum(row.amount for row in rows)
 
 
 def told(c):
@@ -68,10 +73,21 @@ class Pool:
     def cost(self):
         return max(0, sum(self.pot.parts.values()))
 
-    def rule(self, units, paid):
+    def rule(self, back, price, units, paid):
+        gone = 0 if back <= 0 else self.cost() if back >= self.units else min(price, self.cost())
+        cost, held = self.cost() - gone, self.units - back
         if not units:
-            return min(paid, self.cost())
-        return 0 if self.units <= 0 else self.cost() if units >= self.units else share(self.cost(), units, self.units)
+            return 0 if back else min(paid, cost), gone
+        return 0 if held <= 0 else cost if units >= held else share(cost, units, held), gone
+
+    def send(self, name, units):
+        stays, held = max(0, self.units - units), self.units
+        bare = {key: amount for key, amount in self.tags.items() if key[:2] == ("bare", name)}
+        rest = {key: amount for key, amount in self.tags.items() if key not in bare}
+        every = sum(bare.values())
+        taken(bare, every - stays, every)
+        taken(rest, units, held)
+        self.units, self.tags = stays, {**bare, **rest}
 
     def add(self, units, parts, tags):
         self.units += units
@@ -93,16 +109,18 @@ class Deck:
         for c in cells:
             if self.homes[c] and money(c) and not of(c).contra:
                 self.shelves.setdefault(self.homes[c], c)
-        self.links = {}
+        self.links, self.sends = {}, {}
         for start in close.chains:
             at_once = collections.defaultdict(list)
             for e in close.booked(start):
                 at_once[e.effective].append(e)
             self.links.update({links[0].id: links for links in at_once.values()})
+        self.leads = {link.id: links[0].id for links in self.links.values() for link in links}
         leads = [e for e in close.now.all if e.id in self.links and (self.touched(e) or e.id in watched)]
         self.turns = sorted(leads, key=lambda e: (e.effective, self.order(e), self.at[e.id]))
-        self.whole = Run(self, None, None)
-        self.whole.play(self.turns)
+
+    def play(self):
+        self.whole = Run(self, None, None).play(self.turns)
 
     def find(self, c):
         cls = of(c)
@@ -119,6 +137,9 @@ class Deck:
     def linked(self, e):
         return self.links.get(e.id, [e])
 
+    def leading(self, e):
+        return self.close.book.by_id[self.leads.get(e.id, e.id)]
+
     def meets(self, e):
         pairs = [(self.homes[m.a], self.homes[m.b]) for link in self.linked(e) for m in link.moves]
         return {home for pair in pairs if pair[0] != pair[1] for home in pair if home is not None}
@@ -132,6 +153,8 @@ class Deck:
         turn = 3
         for row in self.rows(e, lambda e, i: True):
             a, b = self.homes[row.move.a], self.homes[row.move.b]
+            if of(row.move.a).element == "in" and of(row.move.b).code == "held:service":
+                return 0
             if a == b:
                 continue
             if a is None and not work(b):
@@ -171,7 +194,7 @@ class Deck:
 
 class Change:
     def __init__(self):
-        self.cuts, self.drops, self.placed, self.fresh = set(), set(), [], collections.defaultdict(list)
+        self.cuts, self.drops, self.placed, self.fresh, self.sent = set(), set(), [], collections.defaultdict(list), collections.defaultdict(list)
 
 
 class Run:
@@ -219,6 +242,8 @@ class Run:
             self.arrive(lead, row)
         for home, own in outs:
             self.leave(lead, home, own, pot)
+        for parting in self.change.sent.get(lead.id, ()):
+            self.depart(lead, parting)
         rest = [row for row in ins if not work(deck.homes[row.move.b])]
         left = sum(row.amount for row in rest if crafts(row.move) and not blank(row.move.a))
         for row in rest:
@@ -337,7 +362,7 @@ class Run:
         self.pools[home].add(units, {owner: sum(parts.values())} if owner else parts, moved)
 
     def sorted_out(self, rows):
-        paid, fixed, goods, made, typed, sent = [], [], [], [], [], 0
+        paid, fixed, goods, made, typed, sent = [], [], [], [], [], []
         for row in rows:
             a, b = row.move.a, row.move.b
             if money(a):
@@ -348,11 +373,12 @@ class Run:
             elif self.goods(row):
                 goods.append(row)
             elif not blank(a):
-                sent += row.amount
-        return paid, fixed, goods, made, typed, sent
+                sent.append(row)
+        over = [row for row in paid if of(row.move.b).code == "expense:other"] if sent else []
+        return [row for row in paid if row not in over], fixed, goods, made, typed, sent, over
 
     def pass_on(self, lead, home, rows, units, booked, pot, tags):
-        paid, fixed, goods, _, _, sent = self.sorted_out(rows)
+        paid, fixed, goods, _, _, sent, _ = self.sorted_out(rows)
         cost, legs = max(0, sum(row.amount for row in paid) + sum(pot.parts.values()) - booked), []
         for row, part in zip(paid, split(cost, [row.amount for row in paid])):
             legs.append((row, row.amount, drawn(pot, part), {}, 0))
@@ -360,11 +386,15 @@ class Run:
             legs.append((row, 0, {}, taken(tags, row.amount, units), row.amount))
             units -= row.amount
         self.pools[home].add(0, pot.parts, tags)
-        self.fix(home, fixed, sent, legs)
+        self.fix(home, fixed, legs)
+        if sent:
+            pool = self.pools[home]
+            pool.units = max(0, pool.units - amounts(sent))
+            pool.tags = pool.tags if pool.units else {}
         for leg in legs:
             self.land(lead, *leg, None)
 
-    def fix(self, home, fixed, sent, legs):
+    def fix(self, home, fixed, legs):
         pool = self.pools[home]
         for row in fixed:
             own = self.deck.named(row.entry, row.move)
@@ -374,21 +404,42 @@ class Run:
             for owner, part in drawn(pool.pot, row.amount - first).items():
                 parts.add(owner, part)
             legs.append((row, row.amount, parts.parts, {}, 0))
-        if sent:
-            pool.units = max(0, pool.units - sent)
-            if not pool.units:
-                pool.tags.clear()
 
-    def cost_now(self, lead, home, paid, made, rule):
+    def cost_now(self, lead, home, paid, every, made, rule, back):
         whole = work(home)
         if whole and not paid and not made:
-            return 0
+            return 0, 0, 0, 0
         if not self.loose and not self.books:
-            return paid
-        before, booked = self.books.rules.get((lead.id, home), (None, None)) if self.books and not self.loose else (None, None)
-        if before is None:
-            return min(rule, paid) if whole else rule
-        return max(0, booked + (rule - before if not whole or booked >= before else signed(rule - before, booked, before)))
+            gone = 0 if back is None else min(back, every)
+            return every - gone, every - gone, gone, gone
+        known = self.books.rules.get((lead.id, home)) if self.books and not self.loose else None
+        if known is None:
+            return min(rule, paid) if whole else rule, paid, back or 0, 0
+        before, booked, sent, gone = known
+        return max(0, booked + (rule - before if not whole or booked >= before else signed(rule - before, booked, before))), booked, max(0, gone + (back or 0) - sent), gone
+
+    def depart(self, lead, row):
+        pool, units, known = self.pools[row.home], row.units - row.back, self.books.rules.get((lead.id, row.home)) if not self.loose else None
+        plain, gone = pool.rule(row.back, row.price, units, 0)
+        whole = max(0, plain + gone + known[1] - known[0] + known[3] - known[2]) if known else plain + gone
+        gone = min(gone, whole) if units else whole
+        drawn(pool.pot, gone)
+        parts = drawn(pool.pot, whole - gone)
+        self.short += max(0, row.back - pool.units)
+        pool.send(row.home[1], row.back)
+        ready = min(units, pool.units)
+        tags = taken(pool.tags, ready, pool.units)
+        pool.units -= ready
+        added(tags, {("bare", row.home[1], ""): units - ready} if units > ready else {})
+        self.short += units - ready
+        keys = [Row(-1 - 3 * row.key - k, None, 0, None, 0) for k in range(3)]
+        for key, leg in zip(keys, (Leg(keys[0], 0, gone, {}, {}), Leg(keys[1], 0, whole - gone, dict(parts), {}), Leg(keys[2], 0, 0, {}, dict(tags)))):
+            self.legs[key[:3:2]] = leg
+        for key, c, some, cost, own in ((keys[1], row.cells[0], 0, parts, {}), (keys[2], row.cells[1], units, {}, tags)):
+            pot = Pot()
+            for owner, part in cost.items():
+                pot.add(owner, part)
+            self.stood[row.start, c] = {"home": row.home, "row": key, "units": some, "pot": pot, "tags": dict(own)}
 
     def divided(self, lead, cost, whole, paid, goods):
         way = lambda row: self.deck.homes[row.move.b]
@@ -409,13 +460,25 @@ class Run:
         return [next(own[way(row)]) for row in paid]
 
     def leave(self, lead, home, rows, pot):
-        paid, fixed, goods, made, typed, sent = self.sorted_out(rows)
+        paid, fixed, goods, made, typed, sent, over = self.sorted_out(rows)
         pool, whole, legs = self.pools[home], work(home), []
-        units, price = sum(row.amount for row in goods), sum(row.amount for row in paid)
-        rule = pool.cost() if whole else pool.rule(units, price)
+        units, back, price = amounts(goods), amounts(sent), self.deck.sends.get((lead.id, home), amounts(fixed) + amounts(over))
+        rule, gone = (pool.cost(), 0) if whole else pool.rule(back, price, units, amounts(paid))
+        every = amounts(paid) + (amounts(fixed) + amounts(over) if sent else 0)
+        cost, booked, now, before = self.cost_now(lead, home, amounts(paid), every, made, rule, gone if sent else None)
         if not self.books:
-            self.rules[lead.id, home] = rule, price
-        cost = self.cost_now(lead, home, price, made, rule)
+            self.rules[lead.id, home] = rule, booked, gone, before
+        if sent:
+            drawn(pool.pot, now)
+            self.short += max(0, back - pool.units)
+            pool.send(home[1], back)
+            self.legs[sent[0][:3:2]] = Leg(sent[0], before, now, {}, {})
+            left, less = max(0, before - amounts(over) - amounts(fixed)), []
+            for row in paid:
+                cut = min(left, row.amount) if of(row.move.b).code in ("expense:aid", "equity:distributed") else 0
+                left -= cut
+                less += [row._replace(amount=row.amount - cut)] if row.amount > cut else []
+            paid = less
         for row, part in zip(paid, self.divided(lead, cost, whole, paid, goods)):
             legs.append((row, row.amount, drawn(pool.pot, part), {}, 0))
         rest = iter(split(0 if paid else cost, [row.amount for row in goods + made]))
@@ -433,7 +496,8 @@ class Run:
                 left -= row.amount
         for row in typed if made and not pool.fed else ():
             legs.append((row, 0, {}, {("bare", told(row.move.a), self.deck.owner(row.entry, row.move)): row.amount}, 0))
-        self.fix(home, fixed, sent, legs)
+        if not sent:
+            self.fix(home, fixed, legs)
         for leg in legs:
             self.land(lead, *leg, pot)
 

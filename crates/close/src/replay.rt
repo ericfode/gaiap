@@ -692,7 +692,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         let all: i128 = cells.iter().filter(|cell| !f.money(**cell)).filter_map(|cell| self.stood.get(&(chain, *cell))).map(|stood| stood.units).sum();
         for cell in cells {
             self.stirred.insert((chain, cell));
-            let Some(stood) = self.stood.get_mut(&(chain, cell)) else { continue };
+            let Some(stood) = self.stood.get_mut(&(chain, cell)).filter(|stood| stood.units != 0 || !stood.cost.is_empty()) else { continue };
             let mut row = self.lands.get(&stood.key).cloned().or_else(|| self.reach.and_then(|reach| reach.lands.get(&stood.key).cloned())).unwrap_or_default();
             let whole = total(&stood.cost).max(0);
             let cost = if units >= all { whole } else { share(whole, units, all) };

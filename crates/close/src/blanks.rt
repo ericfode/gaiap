@@ -86,7 +86,10 @@ impl<'a, 'b> Ladder<'a, 'b> {
     pub fn more(&self, verdict: usize, name: &str, units: i128) -> Option<i128> {
         let cost = |units: i128| if units <= 0 { Some(0) } else { dearest(self.worths, name, units) };
         let below = self.taken.get(&(verdict, name)).copied().unwrap_or(0);
-        cost(below + units).zip(cost(below)).map(|(upto, told)| upto - told)
+        match (cost(below + units), cost(below)) {
+            (Some(upto), Some(told)) => Some(upto - told),
+            _ => if units < 0 { Some(0) } else { None },
+        }
     }
 
     pub fn take(&mut self, verdict: usize, bag: &Bag<'a>) {
