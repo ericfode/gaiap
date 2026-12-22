@@ -1,0 +1,25 @@
+from Rattle.value.types use plan-Need as Need, plan-Source as Source
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌
+from native.List use get_or
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+abbrev pub worth : (prices : List ℕ) → List Need → ℕ
+worth _ [] = 0
+worth prices (need ∷ needs) = get_or prices need.good 0 * need.units + worth prices needs
+
+abbrev pub rent : (prices : List ℕ) (grid : ℕ) (source : Source) → ℕ
+rent prices grid source = get_or prices source.good 0 * source.gives - (source.costs * grid + worth prices source.needs)
+
+abbrev pub limit : Option ℕ → ℕ
+limit none = 0
+limit (some most) = most
+
+abbrev pub rents : (prices : List ℕ) (grid : ℕ) → List Source → ℕ
+rents _ _ [] = 0
+rents prices grid (source ∷ sources) = rent prices grid source * limit source.most + rents prices grid sources
+
+abbrev pub Free : (prices : List ℕ) (grid : ℕ) → List Source → Type 0
+Free _ _ [] = Unit
+Free prices grid (source ∷ sources) = (source.most ≡ none → rent prices grid source ≡ 0) × Free prices grid sources

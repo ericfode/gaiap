@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{Journal, NONE};
 use ledger::policy::{Policy, Quote, WHOLE, Way};
 use wire::R;
-use crate::market::{Market, Origin};
-use crate::plan::{FINE, GRID, Proof, accept, near};
+use crate::market::{Market, Origin, near};
+use crate::plan::{FINE, GRID, Proof, accept};
 use crate::search::search;
 
 #[derive(Debug, Clone)]

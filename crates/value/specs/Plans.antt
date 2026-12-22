@@ -1,0 +1,36 @@
+from Rattle.tally.specs use IfSome
+from Rattle.value.types use plan-Need as Need, plan-Source as Source
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from RattleGenerated.Prelude use cond, eqb
+from native.List use get_or
+from std.List use List, [], ◌∷◌
+
+abbrev pub asked : (good : ℕ) → List Need → ℕ
+asked _ [] = 0
+asked good (need ∷ needs) = cond (eqb need.good good) need.units 0 + asked good needs
+
+abbrev pub used : (good : ℕ) → List Source → List ℕ → ℕ
+used _ [] _ = 0
+used _ (_ ∷ _) [] = 0
+used good (source ∷ sources) (run ∷ runs) = asked good source.needs * run + used good sources runs
+
+abbrev pub made : (good : ℕ) → List Source → List ℕ → ℕ
+made _ [] _ = 0
+made _ (_ ∷ _) [] = 0
+made good (source ∷ sources) (run ∷ runs) = cond (eqb source.good good) (source.gives * run) 0 + made good sources runs
+
+abbrev pub spent : List Source → List ℕ → ℕ
+spent [] _ = 0
+spent (_ ∷ _) [] = 0
+spent (source ∷ sources) (run ∷ runs) = source.costs * run + spent sources runs
+
+abbrev pub Within : (parts : ℕ) → List Source → List ℕ → Type 0
+Within _ [] [] = Unit
+Within _ [] (_ ∷ _) = ⊥
+Within _ (_ ∷ _) [] = ⊥
+Within parts (source ∷ sources) (run ∷ runs) = IfSome source.most (λ most. run ≤ most * parts) × Within parts sources runs
+
+abbrev pub Works : (parts slack target units : ℕ) → List Source → List ℕ → Type 0
+Works parts slack target units sources runs =
+    Within parts sources runs
+    × ((good : ℕ) → used good sources runs + cond (eqb target good) (units * parts) 0 ≤ made good sources runs + slack)

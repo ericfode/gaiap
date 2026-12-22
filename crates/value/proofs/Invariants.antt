@@ -1,0 +1,46 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.value.crate.given use plan-balance-given, plan-bound-given, plan-covers-given, plan-rent-given, plan-take-given
+from Rattle.value.specs.Plans use Within, asked, made, spent, used
+from Rattle.value.specs.Rents use Free, rents, worth
+from Rattle.value.types use plan-SLACK as SLACK, plan-WHOLE as WHOLE
+from RattleGenerated.Prelude use drop, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
+from native.List use get_or
+
+abbrev pub plan-balance {𝓁} : plan-balance-given {𝓁, _}
+plan-balance = record {
+  loop-i = λ now.
+      let sources = drop now.i now.sources.now in
+      let runs = drop now.i now.runs.now in
+      (now.spent + spent sources runs ≡ spent now.sources.now now.runs.now)
+      × ((good : ℕ) → get_or now.made good 0 + made good sources runs ≡ made good now.sources.now now.runs.now)
+      × ((good : ℕ) → get_or now.used good 0 + used good sources runs ≡ used good now.sources.now now.runs.now)
+      × (Within WHOLE sources runs → Within WHOLE now.sources.now now.runs.now);
+}
+
+abbrev pub plan-take {𝓁} : plan-take-given {𝓁, _}
+plan-take = record {
+  loop-need = λ now. (good : ℕ)
+      → get_or now.after good 0 + asked good now.need-iterator * now.run
+        ≡ get_or now.args.used good 0 + asked good now.needs.now * now.run;
+}
+
+abbrev pub plan-covers {𝓁} : plan-covers-given {𝓁, _}
+plan-covers = record {
+  loop-good = λ now. (cell : ℕ) → cell < now.good → get_or now.used.now cell 0 ≤ get_or now.made.now cell 0 + SLACK;
+}
+
+abbrev pub plan-bound {𝓁} : plan-bound-given {𝓁, _}
+plan-bound = record {
+  loop-source = λ now.
+      (now.rents + rents now.prices.now now.grid now.source-iterator ≡ rents now.prices.now now.grid now.sources.now)
+      × (Free now.prices.now now.grid now.source-iterator → Free now.prices.now now.grid now.sources.now);
+}
+
+abbrev pub plan-rent {𝓁} : plan-rent-given {𝓁, _}
+plan-rent = record {
+  loop-need = λ now.
+      now.costs + worth now.prices.now now.need-iterator
+        ≡ now.source.now.costs * now.grid + worth now.prices.now now.source.now.needs;
+}

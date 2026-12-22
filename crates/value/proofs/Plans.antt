@@ -1,0 +1,55 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Plans ⦃this_target : ThisTarget⦄ where
+
+from Rattle.value.crate.needs use
+    plan-at-returns-goal, plan-balance-loop-i-init-goal, plan-balance-loop-i-preserved-goal, plan-bound-returns-goal,
+    plan-covers-loop-good-preserved-goal, plan-covers-returns-goal, plan-raise-returns-goal
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Rattle.posting.specs.Theorems.Cells use blank, posted, valued
+from Rattle.value.specs.Theorems.Least use least
+from Prim.Native.Nat use suc
+from RattleGenerated.Prelude use inl, inr, length, ◌%◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleLanguage.Target use address_space
+from native.List use get_or-eq_default
+
+pub plan-at-returns {𝓁} : plan-at-returns-goal {𝓁}
+plan-at-returns known = elim known.if-good-len.branch [
+    | inl way ↦ grind (valued 0 known.args.amounts.now known.args.good way.element-amounts.is)
+    | inr way ↦ grind (get_or-eq_default known.args.amounts.now 0 {n = known.args.good} grind)
+  ]
+
+pub plan-raise-returns {𝓁} : plan-raise-returns-goal {𝓁}
+plan-raise-returns known cell =
+    grind (posted known.args.amounts known.args.good known.args.more {value = known.element-value-2.value} grind cell)
+
+pub plan-balance-loop-i-init {𝓁} : plan-balance-loop-i-init-goal {𝓁}
+plan-balance-loop-i-init known =
+    (grind, λ good. grind (blank known.args.goods good), λ good. grind (blank known.args.goods good), grind)
+
+pub plan-balance-loop-i-preserved {𝓁} : plan-balance-loop-i-preserved-goal {𝓁}
+plan-balance-loop-i-preserved known =
+    let sources = drop_next known.args.sources.now known.loop-i.i known.element-sources.is in
+    let runs = drop_next known.args.runs.now known.loop-i.i known.element-runs.is in
+    let next : (known.loop-i.i + 1) % address_space known.target ≡ known.loop-i.i + 1 = grind in
+    rw next (grind (sources, runs), λ good. grind (sources, runs, known.loop-i.invariant.1 good),
+      λ good. grind (sources, runs, known.loop-i.invariant.2 good), grind (sources, runs))
+
+pub plan-covers-loop-good-preserved {𝓁} : plan-covers-loop-good-preserved-goal {𝓁}
+plan-covers-loop-good-preserved known =
+    let next : (known.loop-good.good + 1) % address_space known.target ≡ suc known.loop-good.good = grind in
+    rw next (λ cell inside.
+      let cases : (cell < known.loop-good.good) ⊎ (cell ≡ known.loop-good.good) = omega in elim cases [
+        | inl before ↦ known.loop-good.invariant cell before
+        | inr now ↦ rw now (grind (valued 0 known.args.used.now known.loop-good.good known.element-used.is))
+      ])
+
+pub plan-covers-returns {𝓁} : plan-covers-returns-goal {𝓁}
+plan-covers-returns known _ good =
+    let cases : (good < known.loop-good.good) ⊎ (length known.args.used.now ≤ good) = grind in elim cases [
+      | inl inside ↦ known.loop-good.invariant good inside
+      | inr outside ↦ grind (get_or-eq_default known.args.used.now 0 outside)
+    ]
+
+pub plan-bound-returns {𝓁} : plan-bound-returns-goal {𝓁}
+plan-bound-returns known parts runs works =
+    grind (least known.args.prices.now known.args.grid parts known.args.target known.args.units known.args.sources.now runs grind works)
