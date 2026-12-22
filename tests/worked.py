@@ -1355,6 +1355,34 @@ class Reports(Books):
         self.close(begins(1000), water, sell("s", 6 * DAY + HOUR, "water", 10, 50), count("c", 7 * DAY, 1040), shelf(water=0), quotes=asks)
         self.settles("E29", [*found, self.both_ends("solvent")], [[-220, 270], [-220, 270], [990, 1040]])
 
+    def test_805_a_loan_to_a_friend(self):
+        self.says(805, "At worst the friend never pays, so the loan was a gift: 20 − 80 = −60 cr.", "A report that begins after the loan tests it by [318], like any claim.")
+        lent = event("l", "pay", 5 * DAY, {"from": [CASH], "to": [line("lent", 80, lot="claim-1")]}, party="pilot-5", purpose="shop")
+        guests = [earn(f"g{day}", day * DAY, 20, party="kestrel", purpose="shop") for day in (4, 10)]
+        found = []
+        for start, stop in ((0, 7), (7, 11)):
+            self.close(begins(1000), lent, *guests, count("c", 7 * DAY, 940), count("d", 11 * DAY, 960), purposes=[purpose("shop", "standing", "earn")],
+                       period={"fromMs": str(start * DAY), "toMs": str(stop * DAY), "knownByMs": str((stop + 1) * DAY)})
+            self.assertEqual([self.net(), self.both_ends("without-friends")], [cr(20), [20, 20]])
+            found += [*self.both_ways("shop")[1:], self.both_ends("earned")]
+        self.settles("E30", found, [[-60, 20]] * 3 + [[20, 20]] * 3)
+
+    def test_805_a_payment_that_nobody_can_show(self):
+        self.says(805, "the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays.")
+        sale = event("s", "sell", 2 * DAY, {"goods": [goods("plate", 10, 80)], "by": [line("receivable", 80, lot="claim-1")]}, party="pilot-5", place="aurora", purpose="shop")
+        came = event("r", "collect", 4 * DAY, {"from": [{"as": "receivable", "lot": "claim-1"}], "to": [cash(80)]}, party="pilot-5", purpose="shop")
+        owing = event("start", "open", 0, {"balances": [cash(1000), line("borrowed", 300, lot="loan-1", party="vega")]})
+        repaid = event("r", "pay", 4 * DAY, {"from": [CASH], "to": [line("borrowed", 100, lot="loan-1")]}, party="vega")
+        found = []
+        for records in (["receipt-r"], []):
+            self.close(begins(1000, goods("plate", 10, 30, place="aurora")), sale, {**came, "evidence": records}, count("c", 7 * DAY, 1080), shelf(plate=0),
+                       purposes=[purpose("shop", "standing", "earn")], quotes=[quote("plate", "bid", 4, 50, day * DAY) for day in (2, 7)])
+            shop = [*self.both_ways("shop")[1:], self.both_ends("earned"), self.both_ends("solvent")]
+            self.close(owing, {**repaid, "evidence": records}, count("c", 7 * DAY, 900))
+            found.append([*shop, self.both_ends("solvent")])
+        self.assertEqual(found[0], [[10, 50], [10, 50], [50, 50], [1040, 1080], [700, 700]])
+        self.settles("E31", found[1], [[-30, 50], [-30, 50], [-30, 50], [1000, 1080], [600, 700]])
+
     def test_805_the_only_purchase(self):
         self.says(805, "Others ask 6 cr each, so at worst it is 50 − 10 × 6 = −10 cr.", "If a pool then holds too little, the rest came in without a price ([203] (7)).")
         typed = {**buy("b", DAY, "water", 10, 1, party="kestrel", purpose="shop"), "evidence": []}
@@ -1955,7 +1983,7 @@ class Reports(Books):
         undated = {**buy("b", DAY, "plate", 10, 100, purpose="order-1"), "effectiveMs": None}
         self.close(begins(1000, goods("plate", 10, 10, place="aurora")), undated, sell("s", 3 * DAY, "plate", 10, 50, purpose="shop"), count("c", 7 * DAY, 950), shelf(plate=10), purposes=works)
         found.append(self.both_ways("shop"))
-        self.says(805, "Work both out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing.")
+        self.says(805, "Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing.")
         told = buy("b", DAY, "plate", 10, 10, purpose="order-1")
         again = {**buy("b2", DAY + 60_000, "plate", 10, 10, purpose="order-1"), "evidence": told["evidence"]}
         self.close(begins(1000, plates), told, again, sell("s", 2 * DAY, "plate", 10, 50, purpose="shop"), count("c", 7 * DAY, 1030), shelf(plate=20), purposes=works)

@@ -2291,7 +2291,7 @@ flowchart TD
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
-8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). Work both out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. If a pool then holds too little, the rest came in without a price ([203] (7)). A purchase that had undone it then undoes the next sale, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
+8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. If a pool then holds too little, the rest came in without a price ([203] (7)). A purchase that had undone it then undoes the next sale, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
 10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). The worst and the best answer of all these cases are its two ends. It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party. Of two moments with the same answer the earlier counts.
 11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Do it twice: start from the books with every open entry in them, one without a time at the start, and from the books with none. Once all that hurt the answer are turned, look at every item again. Every answer on the way counts, also those with a single item turned. Never add up what each of them changes. The best end is found the same way.
@@ -2325,7 +2325,7 @@ flowchart LR
 | Stock, a ship for sale or a job whose price nobody tested ([306]) | Nobody buys it, so it is worth nothing. The result stays | It is worth its cost |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer, a high one is tested below | It is independent |
 | Thing still held for use above the independent price ([403]). Credits that an independent party took for it are not in doubt | It is worth that price. Without one, the part of its cost that a related party took, at whatever step, is worth nothing, and so is what anybody brought in. The rest keeps its cost, printed as "price not tested". What the group gave above that was a cost of the period in which the thing came in | It is worth its cost |
-| What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing, even if the goods are back | All of it comes |
+| What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it arose in what is judged, it is a loss there: a sale brought nothing, even if the goods are back, and a loan or an advance was a gift | All of it comes |
 | A customer that the game does not run holds money of the group at the close, or gets some by the cutoff: a loan, an advance, or what the group paid for a right or a share | What it paid since it got that money, and within the idle limit ([318]) before that, came out of it, up to its sum and the earliest sale first. These sales brought nothing, and that money does not come back | It paid with money of its own |
 | Aid in credits to a customer that the game does not run, less than the idle limit ([318]) before or after it paid for something | It paid with that money, the earliest sale first. The sale brought nothing, and the aid cost nothing | It paid with money of its own |
 | What came within the idle limit ([318]) before the end, or after it up to the cutoff to pay a claim: all that anybody paid in ([312]), also who joined, and all that a related or unknown party paid or gave up beyond independent prices ([403]). A friend's low price counts once the goods are sold, used or lost | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
@@ -2374,6 +2374,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | A sale on own money | +420 | −80 | open | The result |
 | A customer on aid | +420 | −80 | `unknown` | The shop |
 | A friend owes for what is back | +40 | −60 | open | The result |
+| A loan to a friend | +20 | −60 | `unknown` | The shop |
 | Sold on the last day | +420 | −80 | open | The result |
 | A dear ship for one night | +300 | −110 | open | Assets less debts |
 | A cheap ship for one day | +270 | −220 | open | Assets less debts |
@@ -2411,7 +2412,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 
 </details>
 
-<details><summary><b>A friend, a stranger or own money made the price</b>: 8 cases</summary>
+<details><summary><b>A friend, a stranger or own money made the price</b>: 9 cases</summary>
 
 > **Example, two rows at once.** A friend pays the shop 152 cr for 10 crates that cost 80 cr. Nobody else bids for crates, and the sale has no record. The shop shows 152 − 80 = 72 cr. If the friend's price is worth nothing, it made 0 − 80 = −80 cr. If there was no sale, it made 0 cr. At worst it is −80 cr. To add both would count the same 152 cr twice: 72 − 152 − 72 = −152 cr.
 
@@ -2428,6 +2429,8 @@ What each kind of open item does to an answer. The sums stand in the folds below
 > **Example, a customer on aid.** The recruiting officer gives a newcomer 500 cr. Two days later the newcomer pays the shop 500 cr for plates that cost 80 cr. The shop shows 500 − 80 = +420 cr. At worst it was the group's own money that came back: 420 − 500 = −80 cr for the shop, and no cost for recruiting. The group gave plates away for 80 cr either way.
 
 > **Example, a friend owes for what is back.** A friend takes 10 crates that cost 80 cr for 100 cr, payable later. Two days later the group buys them back for 60 cr. The sale is undone ([317] (6)), and the difference is a gain: 100 − 60 = +40 cr. At worst the friend never pays. Then the group gave 60 cr for its own crates, and 40 − 100 = −60 cr.
+
+> **Example, a loan to a friend.** The shop earns 20 cr and lends a friend 80 cr. At worst the friend never pays, so the loan was a gift: 20 − 80 = −60 cr. The verdict of the shop is `unknown`. A report that begins after the loan tests it by [318], like any claim.
 
 </details>
 

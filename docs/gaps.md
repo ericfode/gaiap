@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 481 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 52 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 56 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 9 |
@@ -291,6 +291,8 @@ Every command of the public API description of 21 December 2026 was held against
 | T70 | A friend sells the shop ten water for 10 cr, and the water is gone. So little was lost that the shop `pays`, though others ask 100 cr for it | Leader, lender | What a friend sold too cheap counts at the independent ask, whether it was sold, used or lost | [607], [805] | settled, needs code |
 | T71 | The shelf is empty. Somebody types that the shop bought ten water for 1 cr, and the shop sells them for 50 cr. It is sure to `pay`, though others ask 60 cr | Leader, lender | Without that purchase the water came in without a price, and at worst it cost what others ask | [805], [203] | settled, needs code |
 | T72 | On the last day a friend sells the group a hauler for 10 cr, and Vega buys it for 480 cr. Others ask 500 cr for such ships. The report says that the assets cover every debt, and nothing about the friend | Lender | What a friend gave up on a price is tested like what a friend paid, once the thing is sold, used or lost | [805], [403] | settled, needs code |
+| T73 | The shop earns 20 cr and lends a friend 80 cr. The statement is sure that the period added to net assets and that the shop `pays`. The flow report is not | Leader, lender | At worst such a loan was a gift, on the day when it was given and by the purpose that gave it | [805], [310] | settled, needs code |
+| T74 | Somebody types that the group has paid 100 cr of its debt. The debt is gone from the books, and the money from the till | Lender | At worst the debt is still there, and the money is gone | [805], [310] | settled, needs code |
 
 <details><summary><b>123 more rows, all settled</b></summary>
 
@@ -438,7 +440,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
-| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E05, E10, E12, E18, E19, E20, E22 to E26 | [607], [801] | settled, needs code |
+| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E05, E10, E12, E18, E19, E20, E22 to E26, E30 and E31 | [607], [801] | settled, needs code |
 | P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
 
 <details><summary><b>69 more rows, all settled</b></summary>
@@ -653,6 +655,8 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E27 | The third answer, for goods without a price or from a friend that go to a friend or a stranger, `close` | The sale goes with its cost. Only what that cost is above other bids stays | It takes the cost once more. Ten water without a price go to a friend for 80 cr. Others ask 60 cr and bid 40 cr, so at worst 60 − 40 = 20 cr stay. `close` says 60. If a friend had sold that water for 10 cr and a stranger buys it, the worst is 0 cr, and `close` says −50 cr | [602], [805] | settled, needs code |
 | E28 | Goods that a friend brought in shortly before the end and nobody counted, `close` | At worst they are gone and still owed | It takes one of the two. On day 6 a friend brings ten water for 10 cr. The assets are 1,010 cr, and 990 at worst. `close` says 1,000. If somebody counts and finds none, it says 990 | [805] | settled, needs code |
 | E29 | A friend's low price shortly before the end, `close` | At worst the group owes the rest of the price, once the goods are sold, used or lost | Nothing is said. On day 6 a friend sells ten water for 10 cr, others ask 60 cr, and Vega pays 50 cr. The assets are 1,040 cr, and 990 at worst. `close` is sure of 1,040 | [805], [403] | settled, needs code |
+| E30 | A loan or an advance to a friend, `close` and `flow` | At worst it was a gift of the period in which it was given, and of the purpose that gave it | `close` takes it from the assets alone, `flow` from the purpose in every later period too. The shop earns 20 cr and lends a friend 80 cr. At worst that is 20 − 80 = −60 cr, and `close` is sure of +20 cr. A report that begins after the loan has +20 cr at both ends, until the loan has sat still for too long ([318]). `flow` says −60 cr at worst | [805], [310] | settled, needs code |
+| E31 | A payment of a claim or a debt that nobody can show, `close` and `flow` | At worst it was not made: a friend still owes and never pays, and the debt of the group is still there | Both take it as made. A friend owes 80 cr for plates that cost 30 cr, and somebody types that they came. At worst that is 50 − 80 = −30 cr for the shop, and both say +10 cr. A typed payment of 100 cr on a debt leaves assets less debts 100 cr lower at worst. `close` is sure that nothing changed | [805] | settled, needs code |
 
 <details><summary><b>100 more rows, all settled</b></summary>
 

@@ -30,9 +30,9 @@ flowchart TD
 | What comes back costs no more than when it left, and what goes back was never given | [302], [305], [307], [308], [309], [312], [317], [805] | R05, R12, R34, R48, C02, C27, T01, T02, T06, T08, T18, T43, T47, T49, T61, P80 |
 | Unknown is an answer | [101], [203], [206], [303], [607] | K16, K24, R31, R51, R69, R73, M36, P11, P54, P69, C18, C25, C38, C39, T03, T04, T19, L11 |
 | Say it before you see the result | [101], [303], [305], [306], [501], [806], [1001] | C07, C08, C09, C13, C24, C26, T20, P01, P03 |
-| Only an outsider can set a price or keep an item alive | [317], [318], [403], [507], [607], [805] | C01, C03, C04, C05, C16, C29, C32, T16, T17, T22, T23, T24, T26, T27, T36, T37, T40, T41, T42, T44, T48, T51, T62, T64, T66, T67, T70, T72, M53, P06, P74, P76, P81, P83 |
+| Only an outsider can set a price or keep an item alive | [317], [318], [403], [507], [607], [805] | C01, C03, C04, C05, C16, C29, C32, T16, T17, T22, T23, T24, T26, T27, T36, T37, T40, T41, T42, T44, T48, T51, T62, T64, T66, T67, T70, T72, T73, M53, P06, P74, P76, P81, P83 |
 | A word, a cent or a far date passes no test | [203], [206], [207], [306], [307], [318], [403], [504], [602], [607], [805], [902] | C54, C55, C56, C57, C58, C59, C60, C61, C68, C90, C93, T25, T28, T29, T32, T33, T38, T45, T46, T50, T53, T54, T55, T56, T57, T60, T63, T65 |
-| A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103], [1105] | K05, K22, R67, R68, C11, C30, C35, P14, P16, P18, P19, P23, P28 to P34, P36, P66, P67, P78, P79, P82, T31, T35, T52, T58, T59, T68, T69, T71 |
+| A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103], [1105] | K05, K22, R67, R68, C11, C30, C35, P14, P16, P18, P19, P23, P28 to P34, P36, P66, P67, P78, P79, P82, T31, T35, T52, T58, T59, T68, T69, T71, T74 |
 
 ## What it costs the smallest operator
 
