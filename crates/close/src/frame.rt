@@ -5,8 +5,8 @@ use ledger::chart::{CHART, Class, Element};
 use ledger::model::{Cell, Dims, Entry, Journal, Move, NONE, Sym};
 use ledger::policy::{Period, Policy};
 use ledger::write::big;
-use wire::{J, R, s};
-use crate::rows::Fields;
+use wire::R;
+use crate::rows::{Fields, list};
 
 pub const ALL: usize = usize::MAX;
 const CIRCLE: [&str; 3] = ["self", "member", "related"];
@@ -215,9 +215,14 @@ impl Trail {
     pub fn show(&self, f: &Frame) -> Fields {
         let mut done = self.clone();
         done.settle(f.refs);
+        vec![("count", big(done.count as i128)), ("entries", list(done.names(f).into_iter()))]
+    }
+
+    pub fn names<'a>(&self, f: &Frame<'a>) -> Vec<&'a str> {
+        let mut done = self.clone();
+        done.settle(f.refs);
         done.kept.sort_by_key(|entry| entry.1);
-        let ids = done.kept.iter().map(|entry| s(f.id(entry.1 as usize))).collect();
-        vec![("count", big(done.count as i128)), ("entries", J::Arr(ids))]
+        done.kept.iter().map(|entry| f.id(entry.1 as usize)).collect()
     }
 
     fn settle(&mut self, limit: usize) {

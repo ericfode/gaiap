@@ -12,13 +12,21 @@ const ACTIVITIES: [(Activity, &str); 5] = [
     (Activity::Unidentified, "unidentified"), (Activity::Internal, "brought-in"),
 ];
 
+pub struct Credits {
+    pub opening: i128,
+    pub flows: [i128; ACTIVITIES.len()],
+    pub free: i128,
+    pub restricted: i128,
+    pub lowest: (i128, u64),
+}
+
 struct Sum {
     into: i128,
     out: i128,
     trail: Trail,
 }
 
-pub fn key(f: &Frame, flow: &Flow) -> (Activity, usize) { (f.class(flow.other).activity, f.head(flow.other)) }
+fn key(f: &Frame, flow: &Flow) -> (Activity, usize) { (f.class(flow.other).activity, f.head(flow.other)) }
 
 pub fn lines(f: &Frame, now: &View, past: Option<&Past>) -> J {
     let mut sums: BTreeMap<(Activity, usize), (Sum, BTreeMap<usize, Sum>)> = BTreeMap::new();
@@ -56,26 +64,19 @@ fn detail(f: &Frame, parts: &BTreeMap<usize, Sum>) -> J {
     heaviest(rows, f.rows, &["in", "out", "amount"])
 }
 
-pub fn summary(f: &Frame, now: &View, past: Option<&Past>) -> J {
-    let mut row = figures(f, now);
-    let (amount, at) = lowest(f, now);
-    row.push(("lowest", obj(vec![("amount", big(amount)), ("atMs", big(at as i128))])));
-    row.push(("prior", past.map_or(J::Null, |past| obj(vec![("then", obj(figures(f, &past.then))), ("now", obj(figures(f, &past.now)))]))));
-    obj(row)
+pub fn credits(f: &Frame, view: &View) -> Credits {
+    let sums = totals(f, view);
+    let held = |line: &str| f.cells().filter(|cell| f.class(*cell).line == line).map(|cell| view.closing(cell)).sum::<i128>();
+    Credits { opening: f.cells().filter(|cell| f.own(*cell)).map(|cell| view.opening[cell]).sum(), free: held("cash"), restricted: held("restricted"), lowest: lowest(f, view),
+        flows: ACTIVITIES.map(|kind| sums.iter().filter(|sum| sum.0.0 == kind.0).map(|sum| *sum.1).sum()) }
 }
 
-pub fn closing(f: &Frame, view: &View, line: &str) -> i128 { f.cells().filter(|cell| f.class(*cell).line == line).map(|cell| view.closing(cell)).sum() }
-
-fn figures(f: &Frame, view: &View) -> Fields {
-    let opening: i128 = f.cells().filter(|cell| f.own(*cell)).map(|cell| view.opening[cell]).sum();
-    let (free, restricted) = (closing(f, view, "cash"), closing(f, view, "restricted"));
-    let sums = totals(f, view);
-    let mut row = vec![("opening", big(opening))];
-    for (kind, name) in ACTIVITIES {
-        row.push((name, big(sums.iter().filter(|sum| sum.0.0 == kind).map(|sum| *sum.1).sum())));
-    }
-    row.extend([("closing", big(free + restricted)), ("free", big(free)), ("restricted", big(restricted))]);
-    row
+pub fn summary(f: &Frame, credits: &Credits, past: Option<&Past>) -> J {
+    let mut row = credits.show();
+    row.push(("lowest", obj(vec![("amount", big(credits.lowest.0)), ("atMs", big(credits.lowest.1 as i128))])));
+    let before = past.map(|past| [&past.then, &past.now].map(|view| obj(self::credits(f, view).show())));
+    row.push(("prior", before.map_or(J::Null, |[then, now]| obj(vec![("then", then), ("now", now)]))));
+    obj(row)
 }
 
 fn totals(f: &Frame, view: &View) -> BTreeMap<(Activity, usize), i128> {
@@ -103,6 +104,17 @@ fn lowest(f: &Frame, now: &View) -> (i128, u64) {
 }
 
 fn activity(kind: Activity) -> &'static str { ACTIVITIES.iter().find(|name| name.0 == kind).map_or("brought-in", |name| name.1) }
+
+impl Credits {
+    pub fn closing(&self) -> i128 { self.free + self.restricted }
+
+    fn show(&self) -> Fields {
+        let mut row = vec![("opening", big(self.opening))];
+        row.extend(ACTIVITIES.iter().zip(self.flows).map(|(kind, sum)| (kind.1, big(sum))));
+        row.extend([("closing", big(self.closing())), ("free", big(self.free)), ("restricted", big(self.restricted))]);
+        row
+    }
+}
 
 impl Sum {
     fn new() -> Sum { Sum { into: 0, out: 0, trail: Trail::new() } }

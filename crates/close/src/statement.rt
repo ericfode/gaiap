@@ -2,29 +2,28 @@ use ledger::model::Journal;
 use ledger::policy::{Period, Policy, Pools};
 use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
+use crate::audit::{self, Check};
 use crate::cash;
 use crate::claims;
-use crate::counts::Counts;
-use crate::cuts::Cut;
-use crate::equity::{self, Result};
+use crate::equity;
 use crate::frame::{ALL, Frame};
-use crate::gaps;
-use crate::goods::Goods;
 use crate::hours;
+use crate::issued;
 use crate::jobs;
 use crate::lines;
 use crate::members;
+use crate::notes;
 use crate::outcomes;
-use crate::questions::{self, Tables};
+use crate::questions;
 use crate::shares;
-use crate::tree::Axis;
+use crate::table::Table;
 use crate::trial;
-use crate::trust::Trust;
 use crate::view::{Past, View};
 
 pub const FORMAT: &str = "gaiap-statement/1";
 const STANDARD: &str = "0.3";
 
+#[derive(Default)]
 pub struct Source {
     pub journal: String,
     pub policy: String,
@@ -32,41 +31,47 @@ pub struct Source {
     pub prior: Option<(J, String)>,
 }
 
-pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source) -> R<J> {
+pub fn table<'a>(j: &'a Journal, p: &'a Policy, refs: usize, rows: usize, source: &Source) -> R<(Table<'a>, J)> {
     if j.entity != p.entity { return Err(format!("The journal is about {} and the policy about {}", j.entity, p.entity)); }
     let f = &Frame::new(j, p, refs, rows)?;
-    let now = &View::new(f, p.period)?;
-    let past = history(f)?;
-    let past = past.as_ref();
-    let position = lines::position(f, now);
-    let performance = lines::performance(f, now);
-    let goods = Goods::gather(f, now)?;
-    let mut gaps = gaps::gather(f, now);
-    gaps::price(&mut gaps, &goods)?;
-    let counts = Counts::gather(f, now, &goods.costs, &gaps);
-    let purposes = Cut::new(f, now, past, Axis::Purpose)?;
-    let places = Cut::new(f, now, past, Axis::Place)?;
-    let parties = Cut::new(f, now, past, Axis::Party)?;
-    let claims = claims::gather(f, now)?;
-    let jobs = jobs::gather(f, now, &goods.costs);
-    let hours = hours::gather(f, now, &goods.costs);
-    let outcomes = outcomes::gather(f, now, past, &purposes)?;
+    if let Some((last, _)) = &source.prior { issued::fits(f, last)?; }
+    let (now, past) = (View::new(f, p.period)?, history(f)?);
+    let mut table = Table::gather(f, &now, past.as_ref())?;
+    let page = page(f, &now, past.as_ref(), &table, source, J::Null)?;
+    let mut checks = audit::run(&page)?;
+    checks.push(balances(f, &now)?);
+    if let Some((last, _)) = &source.prior { checks.push(issued::check(&page, last)?); }
+    table.trust.judge(checks.iter().filter(|check| !check.holds()).map(|check| check.id).collect());
+    let status = table.trust.status();
+    let judged = [("status", s(status)), ("trust", table.trust.show()), ("result", table.result.show(f, past.as_ref(), status)), ("checks", J::Arr(checks.iter().map(|check| check.show(refs)).collect()))];
+    Ok((table, put(page, judged)))
+}
+
+fn page(f: &Frame, now: &View, past: Option<&Past>, table: &Table, source: &Source, later: J) -> R<J> {
+    let (j, p) = (f.j, f.p);
+    let open = [true, false].map(|found| table.gaps.iter().filter(|gap| gap.found == found).filter_map(|gap| gap.booked).sum());
     let issues = shares::gather(f, now);
-    let questions = questions::gather(f, now, &Tables { gaps: &gaps, counts: &counts, goods: &goods, claims: &claims, jobs: &jobs, hours: &hours, outcomes: &outcomes });
-    let mut trust = Trust::new(f, now, &gaps, &counts)?;
-    trust.judge(Vec::new());
-    let open = [true, false].map(|found| gaps.iter().filter(|gap| gap.found == found).filter_map(|gap| gap.booked).sum());
-    let status = trust.status();
-    Ok(obj(vec![("format", s(FORMAT)), ("entity", s(&j.entity)), ("source", s(&j.source)), ("epoch", s(&j.epoch)), ("status", s(status)),
-        ("period", stamp(&p.period)), ("prior", p.prior.as_ref().map_or(J::Null, stamp)), ("rules", rules(f, source)?), ("trust", trust.show()),
-        ("position", position.position(f, now, past, open)), ("performance", performance.performance(f, now, past)),
-        ("result", Result::new(f, now).show(f, past, status)), ("cash", cash::lines(f, now, past)), ("liquidity", cash::summary(f, now, past)),
-        ("equity", equity::rows(f, now, past)), ("resources", goods.show(f, past, &counts)), ("custody", shares::custody(f, now)), ("jobs", jobs::rows(f, &jobs)),
-        ("hours", hours::rows(f, &hours)), ("outcomes", outcomes::rows(f, &outcomes, past)),
-        ("purposes", purposes.show(f, past)), ("places", places.show(f, past)), ("parties", parties.show(f, past)), ("members", members::rows(f, now, &places)),
-        ("instruments", shares::instruments(f, now, &issues)), ("outsiders", shares::outsiders(shares::net(f, now), &issues)?), ("funds", shares::funds(f, now)),
-        ("open", claims::rows(f, &claims)), ("ageing", claims::ageing(&claims)), ("counts", counts.show(f)), ("questions", questions::rows(f, &questions)),
-        ("public", attest::counters(j, p)?), ("trial", trial::rows(f, now))]))
+    Ok(obj(vec![("format", s(FORMAT)), ("entity", s(&j.entity)), ("source", s(&j.source)), ("epoch", s(&j.epoch)), ("status", later.clone()),
+        ("period", stamp(&p.period)), ("prior", p.prior.as_ref().map_or(J::Null, stamp)), ("rules", rules(f, source)?), ("trust", table.trust.show()),
+        ("position", lines::position(f, now, past, open)), ("performance", lines::performance(f, now, past)), ("result", table.result.show(f, past, "")),
+        ("cash", cash::lines(f, now, past)), ("liquidity", cash::summary(f, &table.credits, past)), ("equity", equity::rows(f, now, past, &table.net)),
+        ("resources", table.goods.show(f, past, &table.counts)), ("custody", shares::custody(f, now)), ("jobs", jobs::rows(f, &table.jobs)), ("hours", hours::rows(f, &table.hours)),
+        ("outcomes", outcomes::rows(f, &table.outcomes, past)), ("purposes", table.purposes.show(f, past)), ("places", table.places.show(f, past)), ("parties", table.parties.show(f, past)),
+        ("members", members::rows(f, now, &table.places)), ("instruments", shares::instruments(f, now, &issues)), ("outsiders", shares::outsiders(table.net.closing, &issues)?),
+        ("funds", shares::funds(f, now)), ("open", claims::rows(f, &table.claims)), ("ageing", claims::ageing(&table.claims)), ("counts", table.counts.show(f)),
+        ("questions", questions::rows(f, &table.questions)), ("public", attest::counters(j, p)?), ("notes", notes::rows(f, now, past, table)), ("trial", trial::rows(f, now)), ("checks", later)]))
+}
+
+fn put(page: J, judged: [(&str, J); 4]) -> J {
+    let J::Obj(mut fields) = page else { return page };
+    for (key, value) in judged { for field in fields.iter_mut().filter(|field| field.0 == key) { field.1 = value.clone(); } }
+    J::Obj(fields)
+}
+
+fn balances(f: &Frame, now: &View) -> R<Check> {
+    let mut check = Check::new("balances-come-out-again");
+    for (cell, balance) in f.j.balances(now.period.to, now.period.known)?.into_iter().enumerate() { check.same(f.account(cell), now.closing(cell), balance); }
+    Ok(check)
 }
 
 fn stamp(period: &Period) -> J { obj(vec![("fromMs", big(period.from as i128)), ("toMs", big(period.to as i128)), ("knownByMs", big(period.known as i128))]) }

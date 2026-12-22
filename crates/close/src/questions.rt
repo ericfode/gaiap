@@ -6,12 +6,11 @@ use wire::{J, obj, s};
 use crate::claims::{CLAIMED, Claim, DELIVER, OURS, PAY, THEIRS};
 use crate::counts::{Counts, Spot};
 use crate::frame::{Frame, Stage, earning, ends, good};
-use crate::gaps::{Gap, Pile};
+use crate::gaps::Pile;
 use crate::goods::Goods;
 use crate::hours::Hours;
-use crate::jobs::Job;
-use crate::outcomes::Outcome;
 use crate::rows::{given, known, list, merged};
+use crate::table::Table;
 use crate::view::View;
 
 const WHOM: usize = 3;
@@ -35,16 +34,6 @@ pub struct Question<'a> {
     pub whom: Vec<&'a str>,
 }
 
-pub struct Tables<'x, 'a> {
-    pub gaps: &'x [Gap<'a>],
-    pub counts: &'x Counts<'a>,
-    pub goods: &'x Goods<'a>,
-    pub claims: &'x [Claim<'a>],
-    pub jobs: &'x [Job<'a>],
-    pub hours: &'x [Hours<'a>],
-    pub outcomes: &'x [Outcome<'a>],
-}
-
 type Movers<'a> = BTreeMap<&'a str, u128>;
 
 fn ask(kind: &str) -> &'static str {
@@ -64,18 +53,18 @@ fn ask(kind: &str) -> &'static str {
     }
 }
 
-pub fn gather<'a>(f: &Frame<'a>, now: &View, tables: &Tables<'_, 'a>) -> Vec<Question<'a>> {
-    let mut out = gaps(f, now, tables);
-    out.extend(uncounted(f, now, tables.counts));
-    out.extend(unpriced(tables.goods));
-    out.extend(tables.claims.iter().filter(|own| own.late != 0).filter_map(late));
-    out.extend(tables.jobs.iter().filter(|job| job.state != "running").map(|job| Question { kind: job.state, worth: Some(job.stake()), place: job.place, lot: job.lot,
+pub fn gather<'a>(f: &Frame<'a>, now: &View, table: &Table<'a>) -> Vec<Question<'a>> {
+    let mut out = gaps(f, now, table);
+    out.extend(uncounted(f, now, &table.counts));
+    out.extend(unpriced(&table.goods));
+    out.extend(table.claims.iter().filter(|own| own.late != 0).filter_map(late));
+    out.extend(table.jobs.iter().filter(|job| job.state != "running").map(|job| Question { kind: job.state, worth: Some(job.stake()), place: job.place, lot: job.lot,
         purpose: job.purpose, party: job.party, since: job.last, count: 1, whom: some(job.actor), ..Question::default() }));
     let silent = |own: &&Hours| own.owned != 0 && own.last.is_some_and(|last| last.saturating_add(f.p.limits.idle) < now.period.to);
-    out.extend(tables.hours.iter().filter(silent).map(|own| Question { kind: "unseen", worth: Some(own.cost), place: own.place, item: own.kind, lot: own.ship, since: own.last, count: 1, ..Question::default() }));
+    out.extend(table.hours.iter().filter(silent).map(|own| Question { kind: "unseen", worth: Some(own.cost), place: own.place, item: own.kind, lot: own.ship, since: own.last, count: 1, ..Question::default() }));
     out.extend(aimless(f, now));
     out.extend(undated(f, now));
-    out.extend(tables.outcomes.iter().filter(|own| own.state == "unknown").filter_map(|own| {
+    out.extend(table.outcomes.iter().filter(|own| own.state == "unknown").filter_map(|own| {
         let rule = f.p.in_force(own.purpose, f.p.period.to, f.p.period.known);
         if rule.map_or(f.p.purpose(own.purpose)?.revisions.len() > 0, |rule| rule.status != "active") { return None; }
         Some(Question { kind: "no-result", amount: own.goal, item: own.metric, purpose: own.purpose, count: 1, whom: rule.map_or(Vec::new(), |rule| some(&rule.officer)), ..Question::default() })
@@ -117,12 +106,12 @@ fn pile<'a>(f: &Frame<'a>, cell: usize) -> Option<Pile<'a>> {
     Some(Pile { item: if held { Some(good(f.unit(cell))?) } else { None }, place: f.at(cell).place, lot: f.at(cell).lot })
 }
 
-fn gaps<'a>(f: &Frame<'a>, now: &View, tables: &Tables<'_, 'a>) -> Vec<Question<'a>> {
+fn gaps<'a>(f: &Frame<'a>, now: &View, table: &Table<'a>) -> Vec<Question<'a>> {
     let mut rows: BTreeMap<(Pile<'a>, bool), Question<'a>> = BTreeMap::new();
-    for gap in tables.gaps {
+    for gap in &table.gaps {
         let (pile, time) = (gap.pile, f.entry(gap.at).effective);
         let row = rows.entry((pile, gap.found)).or_insert_with(|| Question { kind: if gap.found { "found" } else { "missing" }, worth: Some(0), amount: Some(0), unit: if pile.item.is_none() { "cr" } else { UNITS },
-            place: pile.place, item: pile.item.unwrap_or(""), lot: pile.lot, since: tables.counts.find(pile).and_then(|spot| spot.times.iter().rev().find(|count| Some(**count) < time).copied()), ..Question::default() });
+            place: pile.place, item: pile.item.unwrap_or(""), lot: pile.lot, since: table.counts.find(pile).and_then(|spot| spot.times.iter().rev().find(|count| Some(**count) < time).copied()), ..Question::default() });
         row.worth = row.worth.zip(gap.worth).map(|(sum, worth)| sum + worth);
         row.amount = row.amount.map(|sum| sum + gap.units);
         row.seen = time;

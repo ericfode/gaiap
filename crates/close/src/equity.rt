@@ -7,9 +7,17 @@ use crate::rows::{Fields, pair};
 use crate::view::{Past, View};
 
 const PARTS: [&str; 8] = ["opening", "corrections", "brought-in", "contributed", "distributed", "result", "unidentified", "closing"];
-const OPENING: usize = 0;
 const CORRECTIONS: usize = 1;
-const CLOSING: usize = 7;
+
+pub struct Net {
+    pub opening: i128,
+    pub brought_in: i128,
+    pub contributed: i128,
+    pub distributed: i128,
+    pub result: i128,
+    pub unidentified: i128,
+    pub closing: i128,
+}
 
 pub struct Result {
     pub repeatable: i128,
@@ -17,31 +25,14 @@ pub struct Result {
     pub groups: [i128; GROUPS.len()],
 }
 
-pub fn rows(f: &Frame, now: &View, past: Option<&Past>) -> J {
-    let issued = past.filter(|past| past.then.period.to == now.period.from).map(|past| &past.then);
+pub fn net(f: &Frame, view: &View) -> Net {
     let mut sums = [0i128; PARTS.len()];
-    let mut trails: Vec<Trail> = PARTS.iter().map(|_| Trail::new()).collect();
-    for at in (0..f.len()).filter(|at| now.visible(*at)) {
-        let late = issued.is_some_and(|then| !then.visible(at));
-        for (cell, delta) in f.entry(at).moves.iter().flat_map(ends) {
-            let Some(own) = part(f.class(cell)) else { continue };
-            let slot = if now.during(at) { own } else if late { CORRECTIONS } else { OPENING };
-            for slot in [slot, CLOSING] {
-                sums[slot] -= delta;
-                trails[slot].add(at, delta, f.refs);
-            }
-        }
+    for cell in f.cells() {
+        let Some(own) = part(f.class(cell)) else { continue };
+        for (slot, amount) in [(0, view.opening[cell]), (own, view.turnover(cell)), (PARTS.len() - 1, view.closing(cell))] { sums[slot] -= amount; }
     }
-    let before = past.map(|past| [&past.then, &past.now].map(|view| figures(f, view)));
-    let mut rows = Vec::new();
-    for (i, name) in PARTS.iter().enumerate() {
-        let apart = i == CORRECTIONS;
-        let prior = before.as_ref().filter(|_| !apart).map_or(J::Null, |then| pair(then[0][i], then[1][i]));
-        let mut row = vec![("line", s(name)), ("amount", if apart && issued.is_none() { J::Null } else { big(sums[i]) }), ("prior", prior)];
-        row.extend(trails[i].show(f));
-        rows.push(obj(row));
-    }
-    J::Arr(rows)
+    let [opening, _, brought_in, contributed, distributed, result, unidentified, closing] = sums;
+    Net { opening, brought_in, contributed, distributed, result, unidentified, closing }
 }
 
 fn part(class: &Class) -> Option<usize> {
@@ -55,15 +46,34 @@ fn part(class: &Class) -> Option<usize> {
     }
 }
 
-fn figures(f: &Frame, view: &View) -> [i128; PARTS.len()] {
-    let mut out = [0i128; PARTS.len()];
-    for cell in f.cells() {
-        let Some(own) = part(f.class(cell)) else { continue };
-        out[OPENING] -= view.opening[cell];
-        out[own] -= view.turnover(cell);
-        out[CLOSING] -= view.closing(cell);
+pub fn rows(f: &Frame, now: &View, past: Option<&Past>, net: &Net) -> J {
+    let issued = past.filter(|past| past.then.period.to == now.period.from).map(|past| &past.then);
+    let mut trails: Vec<Trail> = PARTS.iter().map(|_| Trail::new()).collect();
+    let mut corrections = 0;
+    for at in (0..f.len()).filter(|at| now.visible(*at)) {
+        let late = !now.during(at) && issued.is_some_and(|then| !then.visible(at));
+        for (cell, delta) in f.entry(at).moves.iter().flat_map(ends) {
+            let Some(own) = part(f.class(cell)) else { continue };
+            if late { corrections -= delta; }
+            for slot in [if now.during(at) { own } else { usize::from(late) }, PARTS.len() - 1] { trails[slot].add(at, delta, f.refs); }
+        }
     }
-    out
+    let amounts = Net { opening: net.opening - corrections, ..*net }.all(corrections);
+    let before = past.map(|past| [&past.then, &past.now].map(|view| self::net(f, view).all(0)));
+    let rows = PARTS.iter().enumerate().map(|(i, name)| {
+        let apart = i == CORRECTIONS;
+        let prior = before.as_ref().filter(|_| !apart).map_or(J::Null, |then| pair(then[0][i], then[1][i]));
+        let mut row = vec![("line", s(name)), ("amount", if apart && issued.is_none() { J::Null } else { big(amounts[i]) }), ("prior", prior)];
+        row.extend(trails[i].show(f));
+        obj(row)
+    });
+    J::Arr(rows.collect())
+}
+
+impl Net {
+    fn all(&self, corrections: i128) -> [i128; PARTS.len()] {
+        [self.opening, corrections, self.brought_in, self.contributed, self.distributed, self.result, self.unidentified, self.closing]
+    }
 }
 
 impl Result {
@@ -73,7 +83,7 @@ impl Result {
             let (class, gained) = (f.class(cell), -view.turnover(cell));
             if class.repeats { out.repeatable += gained; } else { out.once += gained; }
             let name = group(class.line, class.element);
-            for (at, other) in GROUPS.iter().enumerate() { if *other == name { out.groups[at] += gained; } }
+            for (sum, _) in out.groups.iter_mut().zip(GROUPS).filter(|own| own.1 == name) { *sum += gained; }
         }
         out
     }

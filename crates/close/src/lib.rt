@@ -1,5 +1,6 @@
 #![dialect(Rust)]
 
+mod audit;
 mod cash;
 mod claims;
 mod counts;
@@ -10,14 +11,17 @@ mod frame;
 mod gaps;
 mod goods;
 mod hours;
+mod issued;
 mod jobs;
 mod lines;
 mod members;
+mod notes;
 mod outcomes;
 mod questions;
 mod rows;
 mod shares;
 mod statement;
+pub mod table;
 mod tree;
 mod trial;
 mod trust;
@@ -31,6 +35,11 @@ const USAGE: &str = "Use close JOURNAL.ndjson POLICY.json [--refs N|all] [--rows
 
 pub fn cli(args: &[String]) -> R<String> {
     if args.len() < 2 { return Err(USAGE.to_string()); }
+    if args[0] == "--check" {
+        if args.len() != 2 { return Err(USAGE.to_string()); }
+        let text = file(&args[1])?;
+        return page(audit::again(&parse(&text)?, &sha256(text.as_bytes()))?);
+    }
     let (mut refs, mut rows, mut issued, mut prior) = (5, 25, None, None);
     for option in args[2..].chunks(2) {
         let [name, value] = option else { return Err(USAGE.to_string()) };
@@ -47,7 +56,7 @@ pub fn cli(args: &[String]) -> R<String> {
     }
     let (journal, policy) = (file(&args[0])?, file(&args[1])?);
     let source = Source { journal: sha256(journal.as_bytes()), policy: sha256(policy.as_bytes()), issued, prior };
-    page(statement::close(&ledger::read::journal(&journal)?, &ledger::policy::read(&policy)?, refs, rows, &source)?)
+    page(statement::table(&ledger::read::journal(&journal)?, &ledger::policy::read(&policy)?, refs, rows, &source)?.1)
 }
 
 fn page(doc: J) -> R<String> { Ok(format!("{}\n", doc.render())) }

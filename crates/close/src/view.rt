@@ -63,23 +63,28 @@ impl View {
 
     fn follow(&mut self, f: &Frame, at: usize, m: &Move) -> R<()> {
         let (from, to, amount) = (m.from as usize, m.to as usize, m.amount as i128);
-        match (f.own(from), f.own(to)) {
-            (false, true) => self.flows.push(Flow { at, own: to, other: from, amount, inward: true }),
-            (true, false) => self.flows.push(Flow { at, own: from, other: to, amount, inward: false }),
-            (true, true) => {}
-            (false, false) => if !m.clears.is_none() { self.explain(f, at, m)?; }
+        let (gives, takes) = (f.own(from), f.own(to));
+        if gives && takes { return Ok(()); }
+        if let Some(gap) = self.gap(f, m)? {
+            let undo = Flow { at, amount: -amount, own: if gives { from } else if takes { to } else { gap.own }, ..gap };
+            self.flows.push(undo);
+            if !gives && !takes { self.flows.push(Flow { amount, other: if gap.inward { from } else { to }, ..undo }); }
+        } else if gives {
+            self.flows.push(Flow { at, own: from, other: to, amount, inward: false });
+        } else if takes {
+            self.flows.push(Flow { at, own: to, other: from, amount, inward: true });
         }
         Ok(())
     }
 
-    fn explain(&mut self, f: &Frame, at: usize, m: &Move) -> R<()> {
+    fn gap(&self, f: &Frame, m: &Move) -> R<Option<Flow>> {
+        if m.clears.is_none() { return Ok(None); }
         let (entry, gap) = f.gap(m.clears)?;
-        let (from, to, amount) = (gap.from as usize, gap.to as usize, m.amount as i128);
-        if stage(entry, &self.period) != Stage::During || f.own(from) == f.own(to) { return Ok(()); }
-        let (own, open, other, inward) = if f.own(to) { (to, from, m.from, true) } else { (from, to, m.to, false) };
-        self.flows.push(Flow { at, own, other: open, amount: -amount, inward });
-        self.flows.push(Flow { at, own, other: other as usize, amount, inward });
-        Ok(())
+        let (from, to) = (gap.from as usize, gap.to as usize);
+        if stage(entry, &self.period) != Stage::During || f.own(from) == f.own(to) { return Ok(None); }
+        let inward = f.own(to);
+        let (own, other) = if inward { (to, from) } else { (from, to) };
+        Ok(Some(Flow { at: 0, own, other, amount: 0, inward }))
     }
 }
 
