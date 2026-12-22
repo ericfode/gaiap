@@ -1112,6 +1112,9 @@ class Twin:
                         continue
                     for name, mark in CUTS.items():
                         out[name][entry.dim(cell, mark)][side] += sign * move.amount
+        for cell, amount in self.balances()[1].items():
+            for name, mark in CUTS.items() if about(cell).element == "Asset" and amount else ():
+                out[name][getattr(cell, mark)]["capital"] += amount
         return {name: {key: filled(row) for key, row in rows.items()} for name, rows in out.items()}
 
     def charges(self):
@@ -1202,7 +1205,7 @@ def told(page):
             **{("unpriced", more["unit"]): int(more["amount"]) for more in row["whole"]["unpriced"]}}) for name, row in works.items() if row["whole"]},
         "pilots": {row["pilot"]: {**{key: int(row[key]) for key in ("back", "cost", "recordedMs", "idleMs")}, "purposes": {part["purpose"]: int(part["amount"])
             for part in row["purposes"]}, "entries": set(row["entries"])} for row in page["pilots"]},
-        "cuts": {cut["by"]: {row["id"]: filled({key: int(row[key]) for key in ("back", "used", "lost", "unexplained", "workMs")}) for row in cut["rows"]} for cut in page["cuts"]},
+        "cuts": {cut["by"]: {row["id"]: filled({key: int(row[key]) for key in ("back", "used", "lost", "unexplained", "workMs", "capital")}) for row in cut["rows"]} for cut in page["cuts"]},
         "authority": {name: {**{key: clock(row["authority"][key]) for key in ("charged", "committed", "remaining", "delegated")},
             **{key: tuple(int(row["authority"][key][part]) for part in ("charged", "committed")) for key in ("direct", "inPeriod")}} for name, row in works.items() if row["authority"]}}
 

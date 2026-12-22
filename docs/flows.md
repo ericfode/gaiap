@@ -27,6 +27,7 @@ gaiap flows --compare week-1.json week-2.json
 | Where does it leak? | `findings`. [Leaks](#where-it-leaks) |
 | What changed since last week, and why? | `--compare`. [Two weeks](#compare-two-weeks) |
 | Which station, pilot, item or party brings it in, and which uses it up? | `cuts` |
+| Where does a credit earn most? | `result` beside `capital` in `cuts` |
 | Who may spend, and how much is left? | `authority` of a purpose. [Authority](#who-may-spend) |
 | What do we not know? | `range` of a purpose, `attributed`, `undated` and `detail` |
 
@@ -322,6 +323,7 @@ Each limit takes a number or `all`. **What is cut is never dropped.** It stands 
 | Which sale paid for this ship? | Cash is one purse |
 | What caused the result at Aurora? | A cut shows where a result stands, not what caused it. Water that paying guests drank is a cost of the item water, and their payment names no item. Judge work by purpose ([602](../STANDARD.md#602--performance)) |
 | What will it cost to finish? | The policy has no estimate |
+| Which ships does nobody fly? | A trip names its pilot and itself, not its ship |
 | Is there more stock than the floor? | The policy has no floors. Stock declared for use is held against what was used |
 | Did a friend post this quote, and what shows it? | A quote in the policy names neither its sender nor a record. Each one counts as independent |
 | Does this work bring enough for an hour? | Only if the policy sets `limits.perHour`. The report repeats the limits it used |

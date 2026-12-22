@@ -81,7 +81,7 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
     }
     checks.extend(balanced(scope, "every-origin-ends-in-full", &full));
     checks.extend(balanced(scope, "goods-carry-their-work", &worked(&all)));
-    let cuts = cuts::gather(scope);
+    let cuts = cuts::gather(scope, &sums);
     checks.extend(cuts.checks(all.owns.iter().map(|own| own.result()).sum()));
     checks.sort_by(|a, b| a.id.cmp(&b.id));
     let mut out = head(scope, "gaiap-flows/1");

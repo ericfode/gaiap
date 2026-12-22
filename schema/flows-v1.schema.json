@@ -757,7 +757,7 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["id", "back", "used", "lost", "unexplained", "result", "workMs", "count", "entries"],
+            "required": ["id", "back", "used", "lost", "unexplained", "result", "capital", "workMs", "count", "entries"],
             "properties": {
               "id": {"$ref": "#/$defs/name-or-none"},
               "back": {"$ref": "#/$defs/signed"},
@@ -765,6 +765,7 @@
               "lost": {"$ref": "#/$defs/signed"},
               "unexplained": {"$ref": "#/$defs/signed"},
               "result": {"$ref": "#/$defs/signed"},
+              "capital": {"$ref": "#/$defs/signed"},
               "workMs": {"$ref": "#/$defs/signed"},
               "count": {"$ref": "#/$defs/count"},
               "entries": {"$ref": "#/$defs/entries"},

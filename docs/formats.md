@@ -170,8 +170,8 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
   {"pilot":"pilot-3","recordedMs":"3600000","idleMs":"0","notRecordedMs":"601200000","time":{"working":"3600000"},"purposes":[{"purpose":"guest-water","amount":"3600000"}],"back":"6000","cost":"4200","operator":[],"results":[{"unit":"metric:guests","amount":"4"}],"count":"3","entries":["e42","e43","e44"]}],
  "cuts":[
   {"by":"item","rows":[
-    {"id":"water","back":"6000","used":"4000","lost":"0","unexplained":"0","result":"2000","workMs":"0","count":"1","entries":["e42"]},
-    {"id":null,"back":"0","used":"200","lost":"0","unexplained":"0","result":"-200","workMs":"3600000","count":"2","entries":["e42","e43"]}]}],
+    {"id":"water","back":"6000","used":"4000","lost":"0","unexplained":"0","result":"2000","capital":"6000","workMs":"0","count":"1","entries":["e42"]},
+    {"id":null,"back":"0","used":"200","lost":"0","unexplained":"0","result":"-200","capital":"15800","workMs":"3600000","count":"2","entries":["e42","e43"]}]}],
  "findings":[],
  "attributed":[
   {"what":"costs","by":"purpose","unit":"cr","amount":"4200","known":"4200"}],
@@ -191,7 +191,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `origins` | way in, item, place, purpose and party | `id` is what `--origin` takes. `opening` was there, `added` came in. `amount` is both and equals the sum of `ends` |
 | `purposes` | purpose in the policy or in the journal. `unassigned` is what names none | See below |
 | `pilots` | `actor` | `time` for each activity: `working` `travelling` `waiting` `idle` `offline`. `back` and `cost` are of the entries that name the pilot |
-| `cuts` | `by` place, pilot, item and party | Each cut has the same `result` as the whole. `id` is `null` for what names none |
+| `cuts` | `by` place, pilot, item and party | Each cut has the same `result` as the whole. `capital` is what the group has there at the end, at cost. `id` is `null` for what names none |
 | `findings` | leak, the largest share first | See below |
 | `attributed` | `costs`, `hours` and `sales` | How much of it is `known`: costs and hours that name a purpose, sales to a party of a known kind |
 | `checks` | sum that must meet | [Checks](flows.md#checks) |

@@ -676,9 +676,10 @@ impl<'a, 'b> Finder<'a, 'b> {
             let whole = &self.all.wholes[at];
             let earns = self.registry.rows[at].known.is_some_and(|purpose| purpose.aim == "earn");
             if !earns || !matches!(self.verdicts[at].word, "pays" | "costs" | "unknown") { continue; }
-            let Some(asked) = near(whole.full.saturating_mul(least as i128), HOUR) else { continue };
+            let due = whole.full.saturating_mul(least as i128);
+            let Some(asked) = near(due, HOUR) else { continue };
             let short = asked - whole.result().max(0) - told[at];
-            if range(whole.result(), &self.gaps.gaps[at]).1 >= asked || short <= 0 { continue; }
+            if range(whole.result(), &self.gaps.gaps[at]).1.saturating_mul(HOUR) >= due || short <= 0 { continue; }
             for up in self.registry.path(at) { told[up] += short; }
             let mut refs = Refs::new();
             for below in 0..self.registry.rows.len() {
@@ -733,8 +734,8 @@ impl<'a, 'b> Finder<'a, 'b> {
             if trade.bought <= 0 || trade.sold <= 0 || trade.paid * trade.sold <= trade.earned * trade.bought { continue; }
             if trade.buyers.iter().all(|b| trade.sellers.contains(b)) { continue; }
             let both = trade.bought.min(trade.sold);
-            let amount = both * trade.paid / trade.bought - both * trade.earned / trade.sold;
-            if amount <= 0 { continue; }
+            let more = trade.paid * trade.sold - trade.earned * trade.bought;
+            let Some(amount) = near(both.saturating_mul(more), trade.bought * trade.sold).filter(|amount| *amount > 0) else { continue };
             let mut found = self.new("crossed-trades", Dims { place, item: scope.item(unit), ..NOWHERE }, scope.credits, amount, "paid-for-these-goods", trade.paid,
                 trade.refs.unwrap_or_else(Refs::new));
             found.more.push(("native", obj(vec![("unit", name(scope, unit)), ("amount", big(both))])));

@@ -140,6 +140,7 @@ def cuts_agree(page):
     result = total(page["purposes"], "result")
     for cut in page["cuts"]:
         need(total(cut["rows"], "result") == result, "the cut by", cut["by"], "gives", total(cut["rows"], "result"), "not", result)
+    need(len({total(cut["rows"], "capital") for cut in page["cuts"]}) == 1, "the cuts tie up different amounts")
 
 
 def findings_ask(page):

@@ -810,8 +810,20 @@ class Standard(Case):
 
     def test_the_week_of_section_607_cut_by_place(self):
         [cut] = of(self.flows(*self.week())["cuts"], by="place")
-        rows = {row["id"]: tuple(int(row[key]) for key in ("back", "used", "lost", "result")) for row in cut["rows"]}
-        self.assertEqual(rows, {"aurora": (6000, 4200, 1100, 700), "borealis": (0, 3500, 0, -3500), "quarry": (0, 2000, 0, -2000), None: (500, 0, 0, 500)})
+        rows = {row["id"]: tuple(int(row[key]) for key in ("back", "used", "lost", "result", "capital")) for row in cut["rows"]}
+        self.assertEqual(rows, {"aurora": (6000, 4200, 1100, 700, 0), "borealis": (0, 3500, 0, -3500, 0), "quarry": (0, 2000, 0, -2000, 0), None: (500, 0, 0, 500, 0), "treasury": (0, 0, 0, 0, 25700)})
+
+    def test_what_each_place_ties_up_stands_beside_its_result(self):
+        books = Desk(5)
+        books.add("dock", 0, "open", "place=aurora lot=dock-1", "cr 1600 equity:opening > asset:plant item=dock")
+        books.add("wear", 9, "wear", "place=aurora lot=dock-1 purpose=store", "cr 100 asset:wear item=dock > expense:wear")
+        for place, cost, fee in (("aurora", 500, 140), ("borealis", 300, 15)):
+            books.add(f"stock-{place}", 0, "open", f"place={place}", f"cr {cost} equity:opening > asset:stock item=water\nitem:water 5 in:opening > held:free")
+            books.add(f"berth-{place}", 9, "earn", f"place={place} purpose=store party=guest", f"cr {fee} revenue:service > asset:receivable lot=bill-1 place=-")
+        cuts = {cut["by"]: {row["id"]: (int(row["result"]), int(row["capital"])) for row in cut["rows"]} for cut in self.flows(books, RULES)["cuts"]}
+        self.assertEqual(cuts["place"], {"aurora": (40, 2000), "borealis": (15, 300), "treasury": (0, 5), None: (0, 155)})
+        self.assertEqual({name: cuts["item"][name][1] for name in ("dock", "water")}, {"dock": 1500, "water": 800})
+        self.assertEqual(cuts["party"], {"guest": (155, 155), None: (-100, 2305)})
 
     def test_the_leaks_of_the_week_of_section_607(self):
         page = self.flows(*self.week())
