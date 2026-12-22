@@ -5,7 +5,7 @@ import subprocess
 import sys
 import tempfile
 
-from notation import DAY, PURSE, begins, buys, earns, event, lines, looks, page, pays, policy, purpose, purse, sells, thing, uses
+from notation import DAY, PURSE, begins, buys, earns, event, lines, looks, page, pays, policy, purpose, purse, raids, sells, thing, uses
 
 STORIES = {}
 HOUR = 3_600_000
@@ -48,6 +48,12 @@ def what_follows():
     made = lambda proof: event("job-ends", "yield", 3 * DAY, {"used": [thing("water", 10)], "goods": [thing("plate", 10)], "final": True, "to": {"place": "aurora"}}, evidence=proof, purpose="shop", lot="job-1")
     input_of = [begins(100000), buys("water", DAY, "water", 10, 3000), job]
     output_of = [earns("guests", 4 * DAY, 2000), sells("sale", 5 * DAY, "plate", 10, 5000), purse(7 * DAY, 104000), looks("shelf", 7 * DAY, "aurora", water=0, plate=0)]
+    shared = [begins(100000), buys("ours", DAY, "plate", 30, 30000), buys("theirs", 2 * DAY, "plate", 30, 30000, purpose="order-1", evidence=[]), raids("raid", 3 * DAY, "plate", 30),
+              earns("guests", 5 * DAY, 20000), purse(7 * DAY, 60000), looks("shelf", 7 * DAY, "aurora", plate=30)]
+    left = [begins(100000, thing("plate", 30, 30000)), buys("bought", DAY, "plate", 30, 30000, party="vega", evidence=[]), sells("back", 2 * DAY, "plate", 20, 20000), raids("raid", 3 * DAY, "plate", 10),
+            earns("guests", 5 * DAY, 10000), purse(7 * DAY, 100000), looks("shelf", 7 * DAY, "aurora", plate=30)]
+    bare = [begins(100000), buys("typed", DAY, "plate", 10, 1000, purpose="order-1", evidence=[]), sells("to-a-friend", 2 * DAY, "plate", 10, 6000, party="pilot-5", purpose="order-1"),
+            buys("back", 3 * DAY, "plate", 10, 4000, party="pilot-5"), raids("raid", 4 * DAY, "plate", 1), purse(7 * DAY, 101000), looks("shelf", 7 * DAY, "aurora", plate=9)]
     return [
         ("with-a-record", [first, cheap(), sale, *seen], both, {
             "performance/cost-of-sales/amount": cost, **ends("shop", 5000 - cost, 5000 - cost, 5000 - cost, answer="yes", firm=True), "status": "closed"}),
@@ -57,6 +63,9 @@ def what_follows():
             **ends("shop", 5000 - 11000 // 2, 5000 - 12000 // 3, 5000 - 12000 // 3, firm=False)}),
         ("nobody-noted-when", [begins(100000, thing("plate", 10, 1000)), late, sells("sale", 3 * DAY, "plate", 10, 5000), purse(7 * DAY, 105000), looks("shelf", 7 * DAY, "aurora", plate=0)], rules(SHOP, MINE), {
             **ends("shop", 5000 - 11000 // 2, 5000 - 1000, 5000 - 1000, firm=False), "doubts/no-clock|-|-|mine/shifts/pays:purpose:shop/low": 1000 - 11000 // 2}),
+        ("whose-goods-were-lost", shared, both, {**ends("shop", 20000 - 30000, 20000 - 15000, 20000 - 15000, firm=False), **ends("order-1", -15000, -15000, 0)}),
+        ("some-went-back-before", left, both, ends("shop", 10000 - 10000 * 10 // 40, 10000 - 10000 * 10 // 40, 10000, firm=True)),
+        ("lost-after-it-came-back", bare, rules(SHOP, ORDER, quotes=[ask]), {**ends("order-1", 0 - 900, 0 - 100, 0), **ends("shop", 0, 6000 - 4000, 6000 - 4000)}),
         ("a-product", [*input_of, made(None), *output_of], rules(SHOP, quotes=[ask]), {**ends("shop", 4000, 2000 + 5000 - 3000, 4000, firm=True)}),
         ("a-product-that-nobody-saw", [*input_of, made([]), *output_of], rules(SHOP, quotes=[ask]), {**ends("shop", 2000 + 5000 - 10 * 900, 2000 + 5000 - 3000, 2000 + 5000, firm=False)})]
 

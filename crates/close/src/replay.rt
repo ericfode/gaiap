@@ -6,14 +6,13 @@ use crate::forth::goes;
 use crate::frame::{Frame, ends, good};
 use crate::goods::{JOB, SERVICE, blank, stock, subject};
 use crate::inputs::{self, Gifts, MAKES};
-use crate::origin::{Bag, draw, named, put, total, unnamed};
+use crate::origin::{Bag, GIFTS, draw, fetch, named, put, total, unnamed};
 use crate::passes::RIDES;
 use crate::values::{WORK, share, signed, split};
 use crate::view::View;
 
 pub const NO: usize = usize::MAX;
 
-const GIFTS: [&str; 2] = ["expense:aid", "equity:distributed"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Mark {
@@ -46,6 +45,8 @@ pub struct Parting {
     pub price: i128,
     pub cells: [usize; 2],
     pub own: Tags,
+    pub who: Sym,
+    pub mixed: bool,
 }
 
 #[derive(Clone, Default)]
@@ -913,7 +914,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         let known = self.reach.and_then(|reach| reach.rules.get(&(at, row.home)).copied()).filter(|_| !self.loose);
         let all = known.map(|[before, booked, sent, back]| (plain + gone + booked - before + back - sent).max(0)).unwrap_or(plain + gone);
         let gone = if units == 0 { all } else { gone.min(all) };
-        draw(f, &mut load.cost, gone);
+        if row.mixed { draw(f, &mut load.cost, gone); } else { fetch(f, &mut load.cost, row.who, gone); }
         let parts = draw(f, &mut load.cost, all - gone);
         let mut short = (row.back - load.units).max(0);
         let left = load.send(deck.names[row.home], row.back, Some(&row.own));
@@ -921,7 +922,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         let mut tags = take(&mut load.tags, part, load.units);
         load.units -= part;
         if units > part {
-            tag(&mut tags, (Mark::Bare, deck.names[row.home], NONE), units - part);
+            tag(&mut tags, (Mark::Bare, deck.names[row.home], row.who), units - part);
             short += units - part;
         }
         if short != 0 { *self.short.entry(row.home).or_insert(0) += short; }
@@ -981,7 +982,8 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         let [cost, own, gone, before] = self.cost(at, home, out, [rule, back]);
         if self.reach.is_none() && self.kept(home) { self.rules.insert((at, home), [rule, own, back, before]); }
         if let Some((key, _)) = out.sent.first() {
-            draw(f, &mut load.cost, gone);
+            let gift = out.paid.iter().any(|row| GIFTS.contains(&f.class(deck.mover(row.0).to as usize).code));
+            if gift && units > 0 { draw(f, &mut load.cost, gone); } else { fetch(f, &mut load.cost, named(f, f.entry(key.0), deck.mover(*key)), gone); }
             if sent > load.units { *self.short.entry(home).or_insert(0) += sent - load.units; }
             let tags = load.send(deck.names[home], sent, deck.own(at, &out.sent, |key| self.stands(key)).as_ref());
             if self.own != NO || self.kept(home) { self.lands.insert(*key, Land { booked: before, cost: gone, tags, ..Land::default() }); }
@@ -996,7 +998,8 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         let mut tags = take(&mut load.tags, part, load.units);
         load.units -= part;
         if units > part && !works {
-            tag(&mut tags, (Mark::Bare, deck.names[home], NONE), units - part);
+            let finder = out.goods.first().map(|(key, _)| deck.owner(f.entry(key.0), deck.mover(*key))).unwrap_or(NONE);
+            tag(&mut tags, (Mark::Bare, deck.names[home], finder), units - part);
             *self.short.entry(home).or_insert(0) += units - part;
         }
         let mut left = units;

@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 use ledger::chart::Element;
 use ledger::model::{Entry, Move, NONE, Sym};
-use crate::frame::{Frame, ends};
+use crate::forth::sent;
+use crate::frame::{Frame, ends, good};
 use crate::passes::{NOWHERE_YET, Passes};
 use crate::values::{PLANT, STOCK, WORK};
 use crate::view::View;
@@ -40,6 +41,7 @@ struct Tracer<'a, 'b> {
 
 pub const NOTHING: Origins = Origins { drawn: Vec::new(), passes: NOWHERE_YET, owners: BTreeMap::new(), homes: Vec::new(), held: Vec::new(), roots: BTreeMap::new() };
 
+pub const GIFTS: [&str; 2] = ["expense:aid", "equity:distributed"];
 const NO: usize = usize::MAX;
 
 pub fn spoils(f: &Frame, cell: usize) -> bool { matches!(f.class(cell).line, "casualties" | "impairment" | "uncollectible" | "idle-capacity" | "waste") }
@@ -87,6 +89,23 @@ pub fn draw(f: &Frame, bag: &mut Bag, amount: i128) -> Bag {
     for (who, part) in &out { put(f, bag, *who, -*part); }
     put(f, &mut out, NONE, amount - took);
     out
+}
+
+pub fn fetch(f: &Frame, bag: &mut Bag, who: Sym, amount: i128) -> Bag {
+    let first = bag.iter().find(|part| part.0 == who).map(|part| part.1.min(amount)).unwrap_or(0);
+    let mut out = Bag::new();
+    put(f, &mut out, who, first);
+    put(f, bag, who, -first);
+    for (who, part) in draw(f, bag, amount - first) { put(f, &mut out, who, part); }
+    out
+}
+
+fn sends(f: &Frame, e: &Entry, m: &Move) -> bool {
+    let (item, code) = (f.cell(m.from as usize).at.item, f.class(m.to as usize).code);
+    let gift = GIFTS.contains(&code);
+    if !gift && code != "expense:other" || !sent(f, e.moves.iter()).contains(&item) { return false; }
+    let plain = |m: &Move| f.class(m.to as usize).code == "out:given" && good(f.text(f.cell(m.to as usize).unit)).is_some_and(|found| f.j.names.find(found.0) == Some(item));
+    !gift || !e.moves.iter().any(plain)
 }
 
 fn homes(f: &Frame) -> Vec<usize> {
@@ -237,13 +256,8 @@ impl<'a, 'b> Tracer<'a, 'b> {
             return match told { Some(root) => draw(f, root, amount), None => draw(f, self.stood.entry(from).or_insert_with(Bag::new), amount) };
         }
         if home != NO && !f.class(from).contra {
-            let goes_back = self.homes[to] == NO && !self.ends_there(to);
-            let first = if goes_back { self.held[home].iter().find(|part| part.0 == own).map(|part| part.1.min(amount)).unwrap_or(0) } else { 0 };
-            let mut out = Bag::new();
-            put(f, &mut out, own, first);
-            put(f, &mut self.held[home], own, -first);
-            for (who, part) in draw(f, &mut self.held[home], amount - first) { put(f, &mut out, who, part); }
-            return out;
+            let goes_back = self.homes[to] == NO && !self.ends_there(to) || sends(f, e, m);
+            return if goes_back { fetch(f, &mut self.held[home], own, amount) } else { draw(f, &mut self.held[home], amount) };
         }
         if home != NO {
             let mut out = cut(&self.held[home], amount.min(total(&self.held[home])));

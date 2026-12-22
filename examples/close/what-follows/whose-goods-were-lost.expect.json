@@ -1,0 +1,12 @@
+{
+ "journal": "whose-goods-were-lost.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-10000",
+  "verdicts/pays:purpose:shop/value": "5000",
+  "verdicts/pays:purpose:shop/high": "5000",
+  "verdicts/pays:purpose:shop/firm": false,
+  "verdicts/pays:purpose:order-1/low": "-15000",
+  "verdicts/pays:purpose:order-1/value": "-15000",
+  "verdicts/pays:purpose:order-1/high": "0"
+ }
+}

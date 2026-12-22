@@ -10,7 +10,7 @@ RIDES, MAKES, POURS = ("held:transit", "held:away"), ("in:made", "in:mined", "in
 Row = collections.namedtuple("Row", "at entry index move amount")
 Leg = collections.namedtuple("Leg", "row booked cost parts tags", defaults=(0, 0, {}, {}))
 Came = collections.namedtuple("Came", "home units cost owner tags backs")
-Parting = collections.namedtuple("Parting", "key home start units back price cells own")
+Parting = collections.namedtuple("Parting", "key home start units back price cells own who mixed")
 
 money = lambda c: c.unit == "cr" and of(c).element in MONEY
 blank = lambda c: bool(good(c.unit)) and good(c.unit)[1]
@@ -44,8 +44,8 @@ def favors(bag):
     return {("blind" if name else "favor", name, ""): amount for name, amount in bag.items() if amount}
 
 
-def drawn(pot, amount):
-    return {owner: part for owner, part in pot.take(amount).items() if part}
+def drawn(pot, amount, first=None):
+    return {owner: part for owner, part in (pot.take(amount) if first is None else pot.fetch(first, amount)).items() if part}
 
 
 def split(amount, weights):
@@ -444,14 +444,14 @@ class Run:
         plain, gone = pool.rule(row.back, row.price, units, 0)
         whole = max(0, plain + gone + known[1] - known[0] + known[3] - known[2]) if known else plain + gone
         gone = min(gone, whole) if units else whole
-        drawn(pool.pot, gone)
+        drawn(pool.pot, gone, None if row.mixed else row.who)
         parts = drawn(pool.pot, whole - gone)
         self.short += max(0, row.back - pool.units)
         rest = pool.send(row.home[1], row.back, row.own)
         ready = min(units, pool.units)
         tags = taken(pool.tags, ready, pool.units)
         pool.units -= ready
-        added(tags, {("bare", row.home[1], ""): units - ready} if units > ready else {})
+        added(tags, {("bare", row.home[1], row.who): units - ready} if units > ready else {})
         self.short += units - ready
         keys = [Row(-1 - 3 * row.key - k, None, 0, None, 0) for k in range(3)]
         for key, leg in zip(keys, (Leg(keys[0], 0, gone, {}, rest), Leg(keys[1], 0, whole - gone, dict(parts), {}), Leg(keys[2], 0, 0, {}, dict(tags)))):
@@ -490,7 +490,8 @@ class Run:
         if not self.books:
             self.rules[lead.id, home] = rule, booked, gone, before
         if sent:
-            drawn(pool.pot, now)
+            gift = any(of(row.move.b).code in ("expense:aid", "equity:distributed") for row in paid)
+            drawn(pool.pot, now, None if gift and units else self.deck.named(sent[0].entry, sent[0].move))
             self.short += max(0, back - pool.units)
             self.legs[sent[0][:3:2]] = Leg(sent[0], before, now, {}, pool.send(home[1], back, self.deck.came_with(lead, sent, self.stands)))
             left, less = max(0, before - amounts(over) - amounts(fixed)), []
@@ -506,7 +507,7 @@ class Run:
         tags = taken(pool.tags, ready, pool.units)
         pool.units -= ready
         if units > ready and not whole:
-            added(tags, {("bare", home[1], ""): units - ready})
+            added(tags, {("bare", home[1], self.deck.owner(goods[0].entry, goods[0].move)): units - ready})
             self.short += units - ready
         for left, some in ((units, goods), (sum(row.amount for row in made), made)):
             if some is made and made:

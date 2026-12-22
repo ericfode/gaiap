@@ -37,6 +37,14 @@ class Pot:
         out.add("", amount - found)
         return out.parts
 
+    def fetch(self, owner, amount):
+        first, out = min(self.parts.get(owner, 0), amount), Pot()
+        out.add(owner, first)
+        self.add(owner, -first)
+        for name, part in self.take(amount - first).items():
+            out.add(name, part)
+        return out.parts
+
 
 class Origin:
     def __init__(self, close, look):
@@ -118,6 +126,13 @@ class Origin:
     def pass_on(self, parts, taker, during, sign, unit="cr"):
         self.gave.update({(owner, taker, during, unit): sign * part for owner, part in parts.items() if owner and part > 0 and owner != taker})
 
+    def goes_home(self, e, m):
+        moves = [x for x in e.moves if x.a.unit == f"item:{m.a.item}"]
+        came = lambda c: of(c).code in ("in:bought", "in:given")
+        units = sum(x.amount * (came(x.b) - came(x.a)) for x in moves if "held" in (of(x.a).element, of(x.b).element))
+        gift = of(m.b).code in ("expense:aid", "equity:distributed")
+        return units > 0 and (of(m.b).code == "expense:other" or gift and not any(of(x.b).code == "out:given" for x in moves))
+
     def leave(self, e, m):
         home, own = self.home(m.a), self.named(e, m)
         if self.is_end(m.a):
@@ -132,12 +147,8 @@ class Origin:
             return out.parts
         if home:
             pot, out = self.pots[home], Pot()
-            back = 0 if self.home(m.b) or self.is_end(m.b) else min(pot.parts.get(own, 0), m.amount)
-            out.add(own, back)
-            pot.add(own, -back)
-            for owner, part in pot.take(m.amount - back).items():
-                out.add(owner, part)
-            return out.parts
+            back = (self.home(m.b) is None and not self.is_end(m.b)) or self.goes_home(e, m)
+            return pot.fetch(own, m.amount) if back else pot.take(m.amount)
         lots = [self.owners[lot] for lot in (m.a.lot, m.b.lot, e.at["lot"]) if self.owners.get(lot)]
         founder = lots[0] if lots else ""
         return {founder if self.is_end(m.b) or not own else own: m.amount}

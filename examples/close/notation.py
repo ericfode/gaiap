@@ -94,6 +94,10 @@ def pays(key, at, word, amount, **dims):
     return event(key, "spend", at, {"by": [PURSE], "into": [{"as": word, "amount": str(amount)}]}, **{"purpose": "shop", **dims})
 
 
+def raids(key, at, item, units, place="aurora", **dims):
+    return event(key, "lose", at, {"cause": "raid", "goods": [thing(item, units)]}, place=place, **dims)
+
+
 def looks(key, at, place, **units):
     return event(key, "count", at, {"goods": [thing(item, number) for item, number in units.items()]}, place=place)
 

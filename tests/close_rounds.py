@@ -575,7 +575,8 @@ class Rounds:
             deal, home = row.by, self.home_of(row.by)
             assert home and self.deck.shelves.get(home)
             goods = next(c for c in sorted(deal.cells, key=sort_key) if not money(c))
-            out.sent[deal.first if deal.loose else deal.start].append(Parting(i, home, deal.start, deal.units, row.units, row.price, (self.deck.shelves[home], goods), self.marks(deal.item, row.backs, given)))
+            out.sent[deal.first if deal.loose else deal.start].append(Parting(i, home, deal.start, deal.units, row.units, row.price, (self.deck.shelves[home], goods), self.marks(deal.item, row.backs, given),
+                self.book.by_id[deal.start].at["purpose"], deal.gift and deal.units > row.units))
         for row in fresh:
             deal, e, tags = row.by, self.book.by_id[row.by.start], given[row.by][0]
             backs = [(sale.start, deal.item, units) for sale, units, _ in row.backs]

@@ -621,7 +621,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
             if home == NO { continue; }
             self.drop(deal, &mut out.drops);
             let cells = [self.deck.shelves[home], deal.cells.iter().copied().find(|cell| !f.money(*cell)).unwrap_or(NO)];
-            out.sent.entry(if deal.loose { deal.first } else { deal.start }).or_insert_with(Vec::new).push(Parting { key, home, chain: deal.start, units: deal.units, back: sent.units, price: sent.price, cells, own: self.marks(deal.item, &sent.backs, &given) });
+            out.sent.entry(if deal.loose { deal.first } else { deal.start }).or_insert_with(Vec::new).push(Parting { key, home, chain: deal.start, units: deal.units, back: sent.units, price: sent.price, cells, own: self.marks(deal.item, &sent.backs, &given), who: f.entry(deal.start).at.purpose, mixed: deal.gift && deal.units > sent.units });
         }
         out.sort();
         (out, turn)
