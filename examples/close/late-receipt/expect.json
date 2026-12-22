@@ -1,0 +1,81 @@
+{
+ "week-1.policy.json": {
+  "values": {
+   "status": "sound",
+   "prior": null,
+   "result": {
+    "net": 9000
+   },
+   "equity/corrections": {
+    "amount": null
+   },
+   "equity/closing": {
+    "amount": 112000
+   },
+   "notes/later": {
+    "amount": 2500,
+    "names": [
+     "repair-1"
+    ]
+   }
+  }
+ },
+ "week-2.policy.json": {
+  "after": "week-1.policy.json",
+  "values": {
+   "status": "sound",
+   "rules/prior": {
+    "status": "sound"
+   },
+   "result": {
+    "net": 0,
+    "prior": {
+     "then": {
+      "net": 9000
+     },
+     "now": {
+      "net": 11500
+     }
+    }
+   },
+   "equity/opening": {
+    "amount": 112000
+   },
+   "equity/corrections": {
+    "amount": 2500,
+    "entries": [
+     "repair-1"
+    ]
+   },
+   "equity/closing": {
+    "amount": 114500,
+    "prior": {
+     "then": 112000,
+     "now": 114500
+    }
+   },
+   "position/receivables": {
+    "opening": 2500,
+    "closing": 0,
+    "prior": {
+     "then": 0,
+     "now": 2500
+    }
+   },
+   "performance/services": {
+    "amount": 0,
+    "prior": {
+     "then": 0,
+     "now": 2500
+    }
+   },
+   "notes/corrections": {
+    "amount": 2500
+   },
+   "liquidity": {
+    "opening": 112000,
+    "closing": 104500
+   }
+  }
+ }
+}

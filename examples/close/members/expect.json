@@ -1,54 +1,72 @@
 {
- "journal": "journal.ndjson",
- "values": {
-  "status": "provisional",
-  "trust/pilot-5/owes/stock/amount": "3000",
-  "trust/pilot-5/owes/stock/came": "0",
-  "trust/pilot-5/rest": "3000",
-  "trust/pilot-5/paidIn": "0",
-  "doubts/friend-owes|-|-|-|pilot-5/amount": "3000",
-  "doubts/friend-owes|-|-|-|pilot-5/why": "amount",
-  "verdicts/solvent/value": "17700",
-  "verdicts/solvent/low": "11700",
-  "trust/pilot-1/paidIn": "3000",
-  "members/pilot-1/paidIn": "4000",
-  "members/pilot-1/takenOut": "1000",
-  "members/pilot-1/net": "3000",
-  "members/pilot-1/paidForWork": "1200",
-  "members/pilot-1/owed": "0",
-  "members/pilot-1/holds": "8000",
-  "members/pilot-1/purposes/0": "guard",
-  "members/pilot-2/paidIn": "0",
-  "members/pilot-2/takenOut": "2500",
-  "members/pilot-2/net": "-2500",
-  "members/pilot-2/paidForWork": "600",
-  "members/pilot-2/owed": "600",
-  "members/pilot-2/holds": "6000",
-  "members/pilot-2/purposes/0": "escort",
-  "hours/pilot-1/working": "144000000",
-  "hours/pilot-2/working": "21600000",
-  "hours/pilot-1/notRecorded": "460800000",
-  "performance/labor/amount": "1800",
-  "result/net": "4200",
-  "position/payables/closing": "600",
-  "position/stock/closing": "3000",
-  "position/stock/within/with-others/amount": "3000",
-  "position/stock/within/undesignated/amount": "0",
-  "resources/plate|borealis/states/free": "0",
-  "resources/plate|borealis/states/away": "20",
-  "resources/plate|borealis/aside/units": "20",
-  "notes/with-others|-|-|pilot-5/amount": "20",
-  "notes/with-others|-|-|pilot-5/oldestMs": "259200000",
-  "position/plant/within/in-service/amount": "8000",
-  "notes/without-wear|-|plant|-/amount": "8000",
-  "notes/without-wear|-|plant|-/names/0": "ship:lamp-1",
-  "notes/without-wear|-|plant|-/oldestMs": "172800000",
-  "notes/falls-due|no-date|-|-/amount": "600",
-  "verdicts/pays:purpose:guard/answer": "no",
-  "verdicts/pays:purpose:guard/bar": "0",
-  "verdicts/pays:purpose:escort/answer": "yes",
-  "verdicts/pays:purpose:escort/value": "5400",
-  "lists/equipment/says": "listed",
-  "lists/boundary/notes": "0"
+ "policy.json": {
+  "values": {
+   "status": "sound",
+   "result": {
+    "net": 22000
+   },
+   "performance/sales": {
+    "amount": 34000,
+    "related": 10000
+   },
+   "performance/labor": {
+    "amount": 3000,
+    "related": 3000
+   },
+   "position/loans": {
+    "related": 1500
+   },
+   "position/payables": {
+    "related": 1000
+   },
+   "members/pilot-1": {
+    "paidIn": 120000,
+    "takenOut": 5000,
+    "paidForWork": 0,
+    "owed": 0,
+    "holds": 4000,
+    "worked": 36000000
+   },
+   "members/pilot-2": {
+    "paidIn": 0,
+    "takenOut": 0,
+    "paidForWork": 3000,
+    "owed": -500,
+    "holds": null,
+    "worked": 0
+   },
+   "equity/opening": {
+    "amount": 29000
+   },
+   "equity/contributed": {
+    "amount": 120000
+   },
+   "equity/distributed": {
+    "amount": -5000
+   },
+   "equity/closing": {
+    "amount": 166000
+   },
+   "liquidity": {
+    "opening": 20000,
+    "operating": 32000,
+    "investing": -1500,
+    "financing": 45000,
+    "closing": 95500
+   },
+   "parties/lantern-works": {
+    "kind": "related",
+    "revenue": 10000
+   },
+   "notes/related": {
+    "amount": 10000
+   },
+   "notes/buyers": {
+    "names": [
+     "vega"
+    ]
+   },
+   "questions/0": null
+  }
  }
 }

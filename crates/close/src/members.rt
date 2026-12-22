@@ -51,7 +51,7 @@ pub fn rows<'a>(f: &Frame<'a>, now: &View, places: &Cut<'a>) -> J {
     }
     let mut rows = Vec::new();
     for (name, own) in members {
-        let holds = places.purse(name);
+        let holds = places.kept_by(f, name);
         let credits: u128 = own.sums.iter().chain(holds.iter()).map(|sum| sum.unsigned_abs()).sum();
         if credits == 0 && own.worked == 0 && own.spent.is_empty() { continue; }
         let mut row = given(&[("member", name)]);

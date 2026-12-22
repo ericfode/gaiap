@@ -52,10 +52,8 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> Vec<Job<'a>> {
         if class.line == "restricted" { job.credits += closing; }
         if class.code == "memo:committed" { job.to_pay += closing; }
         let Some(item) = good(f.unit(cell)) else { continue };
-        if class.element == Element::Held {
-            job.goods += costs[cell];
-            job.inside.push((item, closing));
-        }
+        if class.element == Element::Held { job.goods += costs[cell]; }
+        if class.element == Element::Held || class.code == "held:custody" { job.inside.push((item, closing)); }
         if f.account(cell).starts_with(PRODUCT) { job.makes.push((item, closing)); }
     }
     for at in (0..f.len()).filter(|at| now.visible(*at)) {

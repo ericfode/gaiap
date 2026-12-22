@@ -60,8 +60,8 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, table: &Table<'a>) -> Vec<Question<
     out.extend(table.claims.iter().filter(|own| own.late != 0).filter_map(late));
     out.extend(table.jobs.iter().filter(|job| job.state != "running").map(|job| Question { kind: job.state, worth: Some(job.stake()), place: job.place, lot: job.lot,
         purpose: job.purpose, party: job.party, since: job.last, count: 1, whom: some(job.actor), ..Question::default() }));
-    let silent = |own: &&Hours| own.owned != 0 && own.last.is_some_and(|last| last.saturating_add(f.p.limits.idle) < now.period.to);
-    out.extend(table.hours.iter().filter(silent).map(|own| Question { kind: "unseen", worth: Some(own.cost), place: own.place, item: own.kind, lot: own.ship, since: own.last, count: 1, ..Question::default() }));
+    let silent = |own: &&Hours| own.here && own.last.is_some_and(|last| last.saturating_add(f.p.limits.idle) < now.period.to);
+    out.extend(table.hours.iter().filter(silent).map(|own| Question { kind: "unseen", worth: Some(own.cost), place: own.place, item: own.kind, lot: own.ship, since: own.last, count: 1, whom: some(own.flown_by), ..Question::default() }));
     out.extend(aimless(f, now));
     out.extend(undated(f, now));
     out.extend(table.outcomes.iter().filter(|own| own.state == "unknown").filter_map(|own| {
@@ -94,10 +94,11 @@ impl Question<'_> {
 
 fn some(name: &str) -> Vec<&str> { if name.is_empty() { Vec::new() } else { vec![name] } }
 
-fn most<'a>(movers: Option<&Movers<'a>>) -> Vec<&'a str> {
-    let mut order: Vec<(&str, u128)> = movers.into_iter().flatten().map(|own| (*own.0, *own.1)).collect();
-    order.sort_by_key(|own| (Reverse(own.1), own.0));
-    order.into_iter().take(WHOM).map(|own| own.0).collect()
+fn whom<'a>(f: &Frame<'a>, place: &str, movers: Option<&Movers<'a>>) -> Vec<&'a str> {
+    let keeper = f.keeper(place);
+    let mut others: Vec<(&str, u128)> = movers.into_iter().flatten().map(|own| (*own.0, *own.1)).filter(|own| Some(own.0) != keeper).collect();
+    others.sort_by_key(|own| (Reverse(own.1), own.0));
+    keeper.into_iter().chain(others.into_iter().map(|own| own.0)).take(WHOM).collect()
 }
 
 fn pile<'a>(f: &Frame<'a>, cell: usize) -> Option<Pile<'a>> {
@@ -129,7 +130,7 @@ fn gaps<'a>(f: &Frame<'a>, now: &View, table: &Table<'a>) -> Vec<Question<'a>> {
             }
         }
     }
-    rows.into_iter().map(|(key, row)| Question { whom: most(movers.get(&key)), ..row }).collect()
+    rows.into_iter().map(|(key, row)| Question { whom: whom(f, key.0.place, movers.get(&key)), ..row }).collect()
 }
 
 fn uncounted<'a>(f: &Frame<'a>, now: &View, counts: &Counts<'a>) -> Vec<Question<'a>> {
@@ -146,7 +147,7 @@ fn uncounted<'a>(f: &Frame<'a>, now: &View, counts: &Counts<'a>) -> Vec<Question
         spots.sort_by_key(|spot| Reverse(spot.cost));
         let last: Option<Vec<u64>> = spots.iter().map(|spot| spot.times.last().copied()).collect();
         Question { kind: "uncounted", worth: Some(spots.iter().map(|spot| spot.cost).sum()), place, since: last.and_then(|times| times.into_iter().min()), count: spots.len() as i128,
-            names: spots.iter().map(|spot| if spot.thing { spot.pile.lot } else { spot.pile.item.unwrap_or("credits") }).collect(), whom: most(movers.get(place)), ..Question::default() }
+            names: spots.iter().map(|spot| if spot.thing { spot.pile.lot } else { spot.pile.item.unwrap_or("credits") }).collect(), whom: whom(f, place, movers.get(place)), ..Question::default() }
     }).collect()
 }
 

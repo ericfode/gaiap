@@ -1,42 +1,62 @@
 {
- "journal": "journal.ndjson",
- "values": {
-  "status": "provisional",
-  "trust/pilot-1/paidIn": "30000",
-  "trust/pilot-2/paidIn": "17500",
-  "verdicts/solvent/value": "44000",
-  "verdicts/solvent/low": "-3500",
-  "verdicts/pays-debts/low": "-3500",
-  "doubts/paid-in-lately|-|-|-|pilot-1/why": "jointly",
-  "doubts/paid-in-lately|-|-|-|pilot-2/amount": "17500",
-  "position/cash/closing": "61000",
-  "position/borrowings/closing": "15000",
-  "position/interest-due/closing": "0",
-  "position/distributions-due/closing": "2000",
-  "position/contributed/closing": "47500",
-  "position/distributed/closing": "-3000",
-  "liquidity/financing": "61000",
-  "liquidity/operating": "0",
-  "cash/financing|contributed/amount": "47500",
-  "cash/financing|borrowings/amount": "15000",
-  "cash/financing|interest-due/amount": "-500",
-  "cash/financing|distributions-due/amount": "-1000",
-  "performance/finance-cost/amount": "500",
-  "equity/contributed/amount": "47500",
-  "equity/distributed/amount": "-3000",
-  "equity/result/amount": "-500",
-  "equity/closing/amount": "44000",
-  "instruments/share:lantern-a/issued": "1000",
-  "instruments/share:lantern-a/retired": "50",
-  "instruments/share:lantern-a/transferred": "100",
-  "instruments/share:lantern-a/closing": "950",
-  "instruments/share:lantern-a/outstanding": "950",
-  "instruments/share:lantern-a/holders": "2",
-  "instruments/share:lantern-a/detail/0/closing": "500",
-  "instruments/share:lantern-a/detail/1/closing": "450",
-  "open/owed-by-us|borrowings|loan-1|vega/amount": "15000",
-  "open/owed-by-us|distributions-due|dividend-1|-/amount": "2000",
-  "verdicts/pays-debts/value": "44000",
-  "verdicts/earned/answer": "no"
+ "policy.json": {
+  "values": {
+   "status": "sound",
+   "result": {
+    "net": -1000
+   },
+   "result/groups/finance": {
+    "amount": -1000
+   },
+   "equity/closing": {
+    "amount": 375000
+   },
+   "liquidity": {
+    "financing": 125000,
+    "investing": -30000,
+    "closing": 196000,
+    "free": 151000,
+    "restricted": 45000
+   },
+   "position/borrowings": {
+    "closing": 50000
+   },
+   "position/interest-due": {
+    "closing": 1000
+   },
+   "position/plant": {
+    "closing": 230000
+   },
+   "funds/treasury|hall-fund": {
+    "opening": 0,
+    "received": 75000,
+    "paid": 30000,
+    "closing": 45000
+   },
+   "instruments/share:lantern-a": {
+    "opening": 1000,
+    "issued": 500,
+    "transferred": 100,
+    "closing": 1500,
+    "outstanding": 1500,
+    "holders": 3
+   },
+   "outsiders": {
+    "netAssets": 375000,
+    "shares": 1500,
+    "held": 800,
+    "amount": 200000
+   },
+   "open/owed-by-us|borrowings|liability:borrowed|loan-1": {
+    "amount": 50000,
+    "dueMs": 2592000000,
+    "late": 0
+   },
+   "jobs/hall-1": {
+    "kind": "build",
+    "cost": 30000
+   },
+   "questions/0": null
+  }
  }
 }

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use ledger::chart::UNEXPLAINED;
 use ledger::model::Sym;
 use wire::R;
 use crate::frame::{Frame, ends, good};
@@ -21,7 +22,7 @@ pub struct Pile<'a> {
     pub lot: &'a str,
 }
 
-fn open(f: &Frame, cell: usize) -> bool { matches!(f.class(cell).code, "in:found" | "out:missing" | "equity:unidentified") }
+fn open(f: &Frame, cell: usize) -> bool { UNEXPLAINED.contains(&f.class(cell).code) }
 
 pub fn gather<'a>(f: &Frame<'a>, now: &View) -> Vec<Gap<'a>> {
     let mut cleared: BTreeMap<Sym, i128> = BTreeMap::new();

@@ -1,0 +1,127 @@
+{
+ "policy.json": {
+  "values": {
+   "status": "sound",
+   "result": {
+    "net": 0
+   },
+   "position/cash": {
+    "closing": 93000
+   },
+   "position/restricted": {
+    "closing": 2000
+   },
+   "position/stock": {
+    "closing": 50000
+   },
+   "position/work-in-progress": {
+    "closing": 15000
+   },
+   "position/plant": {
+    "closing": 270000
+   },
+   "jobs/trip-1": {
+    "kind": "run",
+    "state": "unfinished",
+    "cost": 10000,
+    "with": "ship:hauler-1",
+    "sinceMs": 86400000,
+    "lastMs": 86400000,
+    "actor": "pilot-1"
+   },
+   "jobs/parcel-1": {
+    "state": "running",
+    "goods": 12000,
+    "credits": 2000,
+    "party": "kestrel",
+    "inside": [
+     {
+      "item": "plate",
+      "units": 40
+     }
+    ]
+   },
+   "jobs/plates-7": {
+    "state": "running",
+    "cost": 5000,
+    "goods": 10000,
+    "with": "smelter-1",
+    "inside": [
+     {
+      "item": "ore",
+      "units": 100
+     }
+    ],
+    "makes": [
+     {
+      "item": "plate",
+      "units": 50
+     }
+    ]
+   },
+   "jobs/sale-9": {
+    "kind": "unresolved",
+    "state": "unresolved",
+    "goods": 3000,
+    "inside": [
+     {
+      "item": "plate",
+      "units": 10
+     }
+    ]
+   },
+   "jobs/crates-1": {
+    "kind": "custody",
+    "state": "running",
+    "goods": 0,
+    "inside": [
+     {
+      "item": "medicine",
+      "units": 10
+     }
+    ]
+   },
+   "custody/medicine|aurora": {
+    "party": "vega",
+    "received": 30,
+    "returned": 20,
+    "closing": 10
+   },
+   "resources/plate|foundry": {
+    "closing": 100,
+    "states": {
+     "free": 50,
+     "with-others": 40,
+     "reserved": 10
+    }
+   },
+   "questions/0": {
+    "kind": "unseen",
+    "lot": "ship:hauler-1",
+    "worth": 70000,
+    "sinceMs": 86400000,
+    "whom": [
+     "pilot-1"
+    ]
+   },
+   "questions/1": {
+    "kind": "unfinished",
+    "lot": "trip-1",
+    "worth": 10000,
+    "sinceMs": 86400000,
+    "whom": [
+     "pilot-1"
+    ]
+   },
+   "questions/2": {
+    "kind": "unresolved",
+    "lot": "sale-9",
+    "worth": 3000,
+    "whom": [
+     "pilot-2"
+    ]
+   },
+   "questions/3": null
+  }
+ }
+}

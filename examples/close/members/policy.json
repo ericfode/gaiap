@@ -7,38 +7,12 @@
   "knownByMs": "604800000"
  },
  "prior": null,
- "pools": "place",
- "materiality": "200",
- "purposes": [
-  {
-   "id": "guard",
-   "parent": null,
-   "title": "guard",
-   "level": "standing",
-   "aim": "earn",
-   "goals": [],
-   "revisions": []
-  },
-  {
-   "id": "escort",
-   "parent": null,
-   "title": "escort",
-   "level": "standing",
-   "aim": "earn",
-   "goals": [],
-   "revisions": []
-  }
- ],
+ "materiality": "1000",
  "places": [
   {
-   "id": "aurora",
+   "id": "treasury",
    "parent": null,
-   "kind": "station"
-  },
-  {
-   "id": "borealis",
-   "parent": null,
-   "kind": "station"
+   "kind": "account"
   },
   {
    "id": "foundry",
@@ -46,30 +20,23 @@
    "kind": "refinery"
   },
   {
-   "id": "treasury",
+   "id": "aurora",
    "parent": null,
-   "kind": "account"
-  },
-  {
-   "id": "pilot-1",
-   "parent": null,
-   "kind": "wallet"
-  },
-  {
-   "id": "hold:lamp",
-   "parent": "pilot-1",
-   "kind": "ship"
-  },
-  {
-   "id": "pilot-2",
-   "parent": null,
-   "kind": "wallet"
+   "kind": "station"
   }
  ],
  "parties": [
   {
-   "id": "guests",
-   "kind": "autonomous"
+   "id": "pilot-1",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-2",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-3",
+   "kind": "member"
   },
   {
    "id": "vega",
@@ -80,19 +47,8 @@
    "kind": "independent"
   },
   {
-   "id": "pilot-1",
-   "kind": "member"
-  },
-  {
-   "id": "pilot-2",
-   "kind": "member"
-  },
-  {
-   "id": "pilot-5",
+   "id": "lantern-works",
    "kind": "related"
   }
- ],
- "uses": [],
- "quotes": [],
- "public": null
+ ]
 }
