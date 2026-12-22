@@ -9,7 +9,9 @@ HOUR = 3_600_000
 KEPT = 6 * 24 * HOUR
 NAME = re.compile(r"[A-Za-z0-9:_./-]{1,192}")
 CONTROLS = {"prior_cash": "reclassify_prior_cash", "bounty": "reclassify_detention_bounties"}
-FLIGHTS = {"spacemolt_ship/switch_ship", "spacemolt_ship/scrap_ship", "spacemolt_ship/sell_ship_to_order"}
+SCRAPPED, REFITTED, SOLD = "spacemolt_ship/scrap_ship", "spacemolt_ship/refit_ship", "spacemolt_ship/sell_ship_to_order"
+BOARDED = {"spacemolt_ship/switch_ship", "spacemolt_ship/buy_listed_ship"}
+FLIGHTS = {*BOARDED, SCRAPPED, REFITTED, SOLD}
 SUNK, SCUTTLED = {"ship_lost", "player_died"}, {"spacemolt/self_destruct", "spacemolt_battle/self_destruct"}
 WALLET, TREASURY = "asset:pilot_wallet:", "asset:faction_treasury"
 STORES = {"lockbox": "{base}", "bunker": "bunker:{base}", "personal_storage": "locker:{base}:{owner}"}
@@ -64,6 +66,9 @@ class Fact:
         if self.causes & SUNK or self.done and self.causes & SCUTTLED:
             return "casualty"
         return "capture" if self.pilot and (self.seen.get("ship_captured") or {}).get("formerOwnerId") == self.pilot else None
+
+    def did(self, name):
+        return self.done and name in self.causes
 
     def results(self):
         return [one for one in self.details.get("results") or [self.details] if isinstance(one, dict)]

@@ -1,7 +1,7 @@
 """Tells what every fact did as gaiap events, one fact after the other, with a small shadow of the books."""
 import collections
 
-from export import TREASURY, WALLET, Fact
+from export import REFITTED, SCRAPPED, TREASURY, WALLET, Fact
 from fleet import Fleet
 from pairs import HELD, add, cell, line, pairs
 from rows import centi, need
@@ -94,7 +94,7 @@ class Story:
         scenes = collections.OrderedDict()
         for pair in told:
             scenes.setdefault(pair.order or (orders[0] if len(orders) == 1 else None), []).append(pair)
-        if fact.sunk and not scenes:
+        if (fact.sunk or fact.did(SCRAPPED) or fact.did(REFITTED)) and not scenes:
             scenes[fact.event.get("order_id")] = []
         for order, part in scenes.items():
             Scene(self, fact, order, part).tell()
@@ -179,8 +179,9 @@ class Story:
 
     def unloaded(self, fact):
         stored = collections.Counter({f"item:{one['item_id']}": int(one["quantity"]) for one in fact.proven("cargo_to_storage") or []})
+        everything = fact.did(REFITTED)
         for pair in filter(None, self.pairs[fact.id]):
-            part = min(pair.amount, stored[pair.unit]) if (pair.sink.lot or "").startswith("fitted:") else 0
+            part = min(pair.amount, pair.amount if everything else stored[pair.unit]) if (pair.sink.lot or "").startswith("fitted:") else 0
             if part:
                 stored[pair.unit] -= part
                 locker = self.at(f"stock:pilot_storage:{fact.pilot}:{fact.place}:{pair.unit[5:]}", pair.unit, fact, fact.pilot)

@@ -1,8 +1,9 @@
-"""Tells what a lost ship cost, what came back from its wreck, and what became of goods that a mission handed out."""
+"""Tells what a ship cost that was lost, sold or scrapped, what came back, and what became of goods that a mission handed out."""
 import collections
 
+from export import REFITTED, SCRAPPED
 from fleet import Wreck
-from pairs import Pair, line
+from pairs import Cell, Pair, line
 from rows import centi
 
 FLOOR = 10_000
@@ -87,15 +88,80 @@ class Losses:
 
     def aboard(self):
         story, pilot = self.story, self.fact.pilot
-        bay, fitted = f"bay:{pilot}", ":".join(filter(None, ("fitted", pilot, story.fleet.flown.get(pilot))))
+        bay, (fitted, holds) = f"bay:{pilot}", self.rack(story.fleet.flown.get(pilot))
         for unit, amount in sorted((unit, amount) for (place, unit), amount in story.free.items() if place == bay and amount > 0):
             story.free[bay, unit] = 0
             yield unit, amount, {"place": bay}
-        holds = story.lots[fitted].holds if fitted in story.lots else {}
         for unit, amount in sorted(holds.items()):
             if amount > 0:
                 holds[unit] = 0
                 yield unit, amount, {"lot": fitted}
+
+    def rack(self, ship):
+        lot = self.story.fleet.rack(self.fact.pilot, ship)
+        return lot, self.story.lots[lot].holds if lot in self.story.lots else collections.Counter()
+
+    def ship_sold(self, got, charge, party):
+        fleet, lots = self.story.fleet, self.story.lots
+        ship = fleet.named(self.fact)
+        lot, (rack, holds) = f"ship:{ship}", self.rack(fleet.known(ship))
+        aboard = [line(unit, units, {"lot": rack}) for unit, units in sorted((+holds).items())]
+        by = self.money(got, 1)
+        by[0]["amount"] = total = str(int(by[0]["amount"]) + charge)
+        if lot in lots or aboard:
+            if lot in lots and aboard:
+                self.put("join", "move", {"goods": aboard, "to": {"lot": lot}})
+            charges = {"charges": [{"as": "fee", "amount": str(charge)}]} if charge else {}
+            self.put("sell/ship", "sell", {"plant": [{"lot": lot if lot in lots else rack, "amount": total}], "by": by, **charges}, party=party)
+            lots.pop(lot, None), lots.pop(rack, None)
+        else:
+            self.put("collect/ship", "collect", {"from": [{"as": "gain:ship"}], "to": by}, party=party)
+            if charge:
+                self.put("spend/fee", "spend", {"by": [{**by[0], "amount": str(charge)}], "into": [{"as": "fee"}]}, party=party)
+
+    def stored(self, unit, units, base):
+        where = self.story.at(f"stock:pilot_storage:{self.fact.pilot}:{base}:{unit[5:]}", unit, self.fact, self.fact.pilot)
+        self.story.early(where, unit, units)
+        return unit, units, where
+
+    def unfit(self, rack, holds, parts):
+        rest = []
+        for unit, units, where in parts:
+            part = min(units, holds[unit])
+            if part:
+                holds[unit] -= part
+                self.story.shift(where, unit, part)
+                self.put("unfit", "move", {"goods": [line(unit, part, {"lot": rack})], "to": where.hold})
+            if units > part:
+                rest.append((Pair(unit, units - part, where, where, self.order, self.base, self.fact.pilot), where))
+        return rest
+
+    def refitted(self):
+        if self.fact.did(REFITTED) and int(self.fact.proven("modules_returned") or 0):
+            rack, holds = self.rack(self.story.fleet.flown.get(self.fact.pilot))
+            self.unfit(rack, holds, [self.stored(unit, units, self.fact.place) for unit, units in sorted((+holds).items())])
+
+    def scrapped(self):
+        fact, story = self.fact, self.story
+        if not fact.did(SCRAPPED):
+            return
+        ship, listed = story.fleet.named(fact), fact.proven("modules_to_storage")
+        rack, holds = self.rack(story.fleet.known(ship))
+        back = collections.Counter(f"item:{one['module_type']}" for one in listed or [])
+        for one in fact.proven("cargo_to_storage") or []:
+            back[f"item:{one['item_id']}"] += int(one["quantity"])
+        seen = [(pair.unit, pair.amount, where) for pair, where in self.words.pop("gain:salvaged", [])]
+        for unit, units, _ in seen:
+            back[unit] -= min(units, back[unit])
+        base = story.fleet.parked.get(ship)
+        parts = [*seen, *(self.stored(unit, units, base) for unit, units in sorted((+back).items()) if base)]
+        self.words["gain:salvaged"] = self.unfit(rack, holds, parts)
+        astray = {unit: units if listed is None else 0 if base else min(units, back[unit]) for unit, units in (+holds).items()}
+        where = Cell("goods", rack, {"begins": "plant"}, lot=rack)
+        story.strange(fact, "missing", [(where, unit, units) for unit, units in sorted(astray.items()) if units], self.dims())
+        for lot, left in (rack, any(holds.values())), (f"ship:{ship}", True):
+            if story.lots.pop(lot, None) and left:
+                self.put(f"close/{lot}", "close", {"into": [{"as": "disposal"}]}, lot=lot)
 
     def recovered(self, goods):
         wreck = self.story.fleet.wrecks.get(self.fact.args.get("id") or self.fact.named("wreck_id"))

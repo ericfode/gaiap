@@ -1,11 +1,11 @@
-"""Keeps what every pilot flies, which policy covers it, and what a wreck of ours still holds."""
+"""Keeps what every pilot flies, where the other ships are parked, which policy covers each, and what a wreck of ours still holds."""
 import collections
 
+from export import BOARDED, SCRAPPED, SOLD
 from rows import centi
 
 DAY = 86_400_000
-SWITCHED = "spacemolt_ship/switch_ship"
-GIVEN_UP = {"spacemolt_ship/scrap_ship", "spacemolt_ship/sell_ship_to_order"}
+UNFITTED = "spacemolt/uninstall_mod"
 
 
 class Policy:
@@ -24,18 +24,31 @@ class Wreck:
 class Fleet:
     def __init__(self, story):
         self.story, self.flown, self.losses = story, {}, collections.Counter()
-        self.berths, self.policies, self.wrecks = {}, {}, {}
+        self.berths, self.parked, self.policies, self.wrecks = {}, {}, {}, {}
 
     def board(self, fact):
         left = self.flown.get(fact.pilot)
-        if SWITCHED in fact.causes and fact.done:
-            self.berths[fact.named("stored_ship_id")] = left
+        if any(map(fact.did, BOARDED)):
+            stored = fact.named("stored_ship_id", "old_ship_id")
+            if stored:
+                self.berths[stored], self.parked[stored] = left, fact.place
             ship = fact.named("active_ship_id", "ship_id", "id")
             self.flown[fact.pilot] = self.berths.get(ship, ship)
-        if fact.causes & GIVEN_UP and fact.done:
-            ship = fact.named("ship_id", "id")
-            self.end(fact, (fact.pilot, self.berths.get(ship, ship)))
-        return left, self.flown.get(fact.pilot)
+        if fact.did(SCRAPPED) or fact.did(SOLD):
+            self.end(fact, (fact.pilot, self.known(self.named(fact))))
+        named = fact.args.get("ship_id") if UNFITTED in fact.causes else None
+        return left, self.known(named) if named else self.flown.get(fact.pilot)
+
+    @staticmethod
+    def named(fact):
+        return fact.named("scrapped_ship_id", "ship_id", "id")
+
+    def known(self, ship):
+        return self.berths.get(ship, ship)
+
+    @staticmethod
+    def rack(pilot, ship):
+        return ":".join(filter(None, ("fitted", pilot, ship)))
 
     @staticmethod
     def fitted(where, ship):

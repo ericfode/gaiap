@@ -23,7 +23,7 @@ class Gap:
 class Job:
     def __init__(self, order, base, expected, inputs, cash, source, purse):
         self.order, self.base, self.expected, self.inputs, self.cash = order, base, expected, inputs, cash
-        self.source, self.purse = source, purse
+        self.source, self.purse, self.parts = source, purse, 0
 
 
 class Scene(Losses):
@@ -86,6 +86,8 @@ class Scene(Losses):
         self.gifts()
         self.reserves()
         self.passed()
+        self.refitted()
+        self.scrapped()
         self.plain()
         for how in ("found", "missing"):
             parts = [(where, pair.unit, pair.amount) for pair, where in self.words.pop(how, [])]
@@ -113,11 +115,10 @@ class Scene(Losses):
             lines.append(line(pair.unit, pair.amount, where.hold, **more))
         return lines
 
-    def weighed(self, lines):
-        if len(lines) > 1:
+    def weighed(self, lines, later=()):
+        if len({one["item"] for one in lines} | {unit[5:] for unit in later}) > 1:
             self.story.notes["a price shared by units over several items"] += 1
-            return [{**one, "weight": one["units"]} for one in lines]
-        return lines
+        return [{**one, "weight": one["units"]} for one in lines] if len(lines) > 1 else lines
 
     def money(self, parts, way, when=None):
         when = self.fact.at if when is None else when
@@ -298,13 +299,17 @@ class Scene(Losses):
         used = {unit: amount * done // (done + rest) for unit, amount in sorted(job.inputs.items())}
         job.cash -= cash
         job.inputs.subtract(used)
+        lot, here = id, {}
+        if rest:
+            job.parts += 1
+            lot, here = f"{id}/{job.parts}", {"lot": id}
+            self.put(f"begin/{lot}", "begin", {"as": "job"}, lot=lot, purpose=job.order)
         if cash:
-            self.put(f"spend/{id}", "spend", {"by": [{"as": "escrow", "amount": str(cash)}]}, lot=id, purpose=job.order)
-        lines = [{"item": unit[5:], "units": str(amount)} for unit, amount in used.items() if amount]
-        end = {"left": str(rest)} if rest else {"final": True}
+            self.put(f"spend/{lot}", "spend", {"by": [{"as": "escrow", **here, "amount": str(cash)}]}, lot=lot, purpose=job.order)
+        lines = [{"item": unit[5:], "units": str(amount), **here} for unit, amount in used.items() if amount]
         data = {"used": lines} if lines else {}
-        weighed = self.weighed(self.goods(goods, 1)) if len(goods) > 1 or not rest else self.goods(goods, 1, weight=str(done))
-        self.put(f"yield/{id}", "yield", {**data, "goods": weighed, **end}, lot=id, purpose=job.order)
+        weighed = self.weighed(self.goods(goods, 1), [unit for unit, amount in job.expected.items() if amount])
+        self.put(f"yield/{lot}", "yield", {**data, "goods": weighed, "final": True}, lot=lot, purpose=job.order)
         if not rest:
             del self.story.jobs[id]
 
@@ -362,19 +367,6 @@ class Scene(Losses):
         goods, got = self.split("sell")
         self.sold(goods, got, charge, party)
         self.handed(self.words.pop("handed", []), party)
-
-    def ship_sold(self, got, charge, party):
-        lot = f"ship:{self.fact.named('ship_id')}"
-        by = self.money(got, 1)
-        by[0]["amount"] = total = str(int(by[0]["amount"]) + charge)
-        if lot in self.story.lots:
-            charges = {"charges": [{"as": "fee", "amount": str(charge)}]} if charge else {}
-            self.put("sell/ship", "sell", {"plant": [{"lot": lot, "amount": total}], "by": by, **charges}, party=party)
-            del self.story.lots[lot]
-        else:
-            self.put("collect/ship", "collect", {"from": [{"as": "gain:ship"}], "to": by}, party=party)
-            if charge:
-                self.put("spend/fee", "spend", {"by": [{**by[0], "amount": str(charge)}], "into": [{"as": "fee"}]}, party=party)
 
     def unseen(self, paid, party):
         story, fact = self.story, self.fact
