@@ -2332,6 +2332,16 @@ class Reports(Books):
         self.assertEqual(found[0], ("costs", [-10, -10], [-10, -10]))
         self.settles("E47", found[1], ("unknown", [-10, 80], [-10, 80]))
 
+    def test_805_a_purchase_without_a_time_that_goes_back(self):
+        self.says(805, "the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing.")
+        found, bought = [], {**buy("b", DAY, "plate", 10, 10, party="vega", purpose="shop"), "effectiveMs": None}
+        given = event("g", "use", 2 * DAY, {"goods": [goods("plate", 10)], "from": {"place": "aurora"}, "into": [{"as": "aid"}]}, place="aurora", party="vega", purpose="shop")
+        for leaves, price in ((sell("s", 2 * DAY, "plate", 10, 90, purpose="shop"), 90), (given, 0)):
+            self.close(begins(1000, goods("plate", 10, 100, place="aurora")), earn("e", HOUR, 50, purpose="shop"), bought, leaves,
+                       count("c", 7 * DAY, 1000 + 50 - 10 + price), shelf(plate=10), purposes=[purpose("shop", "standing", "earn")])
+            found.append(self.both_ways("shop"))
+        self.settles("E57", found, [("pays", [50 + 90 - 100, 50 + 90 - 10], [50 + 90 - 100, 50 + 90 - 10]), ("unknown", [50 - 100, 50 - 10], [50 - 100, 50 - 10])])
+
     def two_halves(self):
         typed = [{**buy(f"b{number}", DAY + number * HOUR, "plate", 45, "4.50", purpose="order-1"), "evidence": []} for number in range(2)]
         self.close(begins(1000, goods("plate", 10, 100, place="aurora")), *typed, sell("s", 2 * DAY, "plate", 10, 50, purpose="shop"), count("c", 7 * DAY, 1041), shelf(plate=90),
