@@ -1,0 +1,67 @@
+{
+ "format": "gaiap-report/1", "entity": "lantern", "source": "books", "epoch": "s1",
+ "period": {"fromMs": "1794182400000", "toMs": "1794787200000", "knownByMs": "1794787200000"}, "turnMs": "604800000",
+ "trust": {
+  "books": "sound", "gaps": "0", "share": "0", "limit": "100", "received": "240000", "paid": "190000",
+  "credits": {"found": "0", "missing": "0"}, "goods": {"found": "0", "missing": "0"},
+  "counted": [{"what": "credits", "of": "250000", "counted": "250000", "lastMs": "1794787200000"}, {"what": "goods", "of": "0", "counted": "0", "lastMs": "1794787200000"}]
+ },
+ "result": {
+  "result": "120000", "repeats": "120000", "once": "0", "before": "70000", "more": "50000",
+  "credits": {"start": "200000", "received": "240000", "paid": "190000", "end": "250000", "setAside": "0", "reserve": "200000", "free": "50000"},
+  "owns": {"start": "610000", "result": "120000", "owners": "0", "unexplained": "0", "end": "730000"},
+  "stock": {"cost": "0", "brings": "0"}
+ },
+ "went": {
+  "credits": {
+   "in": [{"source": "sales", "item": "plate", "job": "sell-plates", "amount": "240000", "count": "2"}],
+   "out": [{"job": "plates", "use": "hauler", "amount": "70000", "count": "1"}, {"job": "sell-plates", "use": "fuel", "amount": "40000", "count": "2"},
+           {"job": "smelt", "use": "ore", "amount": "40000", "count": "1"}, {"job": "bring-ore", "use": "fuel", "amount": "20000", "count": "1"},
+           {"job": "smelt", "use": "fee", "amount": "20000", "count": "1"}],
+   "other": null},
+  "goods": [
+   {"item": "plate", "start": "0", "in": [{"source": "made", "job": "smelt", "units": "200"}], "between": [{"from": "smelt", "to": "sell-plates", "units": "200"}], "out": [{"job": "sell-plates", "use": "sold", "units": "200"}], "end": "0", "other": null},
+   {"item": "ore", "start": "0", "in": [{"source": "bought", "job": "smelt", "units": "200"}, {"source": "mined", "job": "bring-ore", "units": "200"}], "between": [{"from": "bring-ore", "to": "smelt", "units": "200"}], "out": [{"job": "smelt", "use": "made-into", "units": "400"}], "end": "0", "other": null},
+   {"item": "fuel", "start": "0", "in": [{"source": "bought", "job": "sell-plates", "units": "80"}, {"source": "bought", "job": "bring-ore", "units": "40"}], "between": [], "out": [{"job": "sell-plates", "use": "used", "units": "80"}, {"job": "bring-ore", "use": "used", "units": "40"}], "end": "0", "other": null}]
+ },
+ "jobs": {
+  "usual": [{"kind": "hauler", "ships": "3", "hoursMs": "432000000", "ofMs": "1843200000", "result": "100000", "perHour": "833"}],
+  "rows": [
+   {"id": "sell-plates", "title": "Sell plates at Aurora", "parent": "plates", "aim": "earn", "ships": [{"kind": "hauler", "ships": "2", "hoursMs": "288000000"}], "pilots": "2", "hoursMs": "288000000",
+    "received": "240000", "spent": [{"kind": "fuel", "amount": "40000"}], "lost": "0", "gave": [],
+    "took": [{"item": "plate", "place": "foundry", "from": "smelt", "units": "200", "cost": "80000", "price": "120000", "source": "outside"}],
+    "kept": "0", "books": "120000", "result": "80000", "perHour": "1000", "usual": "833", "above": "13333",
+    "plan": [{"measure": "units:plate", "plan": "200", "actual": "200", "more": "0", "quantity": null, "price": null}, {"measure": "received", "plan": "240000", "actual": "240000", "more": "0", "quantity": "0", "price": "0"}],
+    "goals": [{"metric": "plates-sold", "goal": "200", "reached": null, "each": null}],
+    "trip": {"count": "2", "hoursMs": "144000000", "steps": [{"place": "foundry", "what": "plate", "as": "took", "each": "-60000"}, {"place": "foundry", "what": "fuel", "as": "spent", "each": "-20000"}, {"place": "aurora", "what": "plate", "as": "received", "each": "120000"}]},
+    "trips": {"rows": [{"id": "sale-2-2", "ship": "ship:hauler-2", "hoursMs": "144000000", "received": "120000", "spent": "20000", "gave": "0", "took": "60000", "lost": "0", "result": "40000"},
+                       {"id": "sale-2-3", "ship": "ship:hauler-3", "hoursMs": "144000000", "received": "120000", "spent": "20000", "gave": "0", "took": "60000", "lost": "0", "result": "40000"}], "rest": null},
+    "verdict": "earns", "reason": "above-usual"},
+   {"id": "bring-ore", "title": "Bring ore to Foundry", "parent": "plates", "aim": "make", "ships": [{"kind": "hauler", "ships": "1", "hoursMs": "144000000"}], "pilots": "1", "hoursMs": "144000000",
+    "received": "0", "spent": [{"kind": "fuel", "amount": "20000"}], "lost": "0",
+    "gave": [{"item": "ore", "place": "foundry", "to": "smelt", "units": "200", "cost": "20000", "price": "40000", "source": "outside"}], "took": [],
+    "kept": "0", "books": "0", "result": "20000", "perHour": "500", "usual": "833", "above": "-13333", "verdict": "earns", "reason": "below-usual"},
+   {"id": "smelt", "title": "Make plates", "parent": "plates", "aim": "make", "ships": [], "pilots": "1", "hoursMs": "0",
+    "received": "0", "spent": [{"kind": "ore", "amount": "40000"}, {"kind": "fee", "amount": "20000"}], "lost": "0",
+    "gave": [{"item": "plate", "place": "foundry", "to": "sell-plates", "units": "200", "cost": "80000", "price": "120000", "source": "outside"}],
+    "took": [{"item": "ore", "place": "foundry", "from": "bring-ore", "units": "200", "cost": "20000", "price": "40000", "source": "outside"}],
+    "kept": "0", "books": "0", "result": "20000", "perHour": null, "usual": null, "above": null, "verdict": "earns", "reason": "no-ships"},
+   {"id": "plates", "title": "Plates from our own ore", "parent": null, "aim": "earn", "ships": [], "pilots": "1", "hoursMs": "0",
+    "received": "0", "spent": [{"kind": "hauler", "amount": "70000"}], "lost": "0", "gave": [], "took": [], "kept": "70000", "books": "0", "result": "0",
+    "perHour": null, "usual": null, "above": null, "whole": {"jobs": "3", "result": "120000", "hoursMs": "432000000"}, "verdict": "quiet", "reason": "nothing-yet"}],
+  "rest": null
+ },
+ "crafts": {"rows": [{"recipe": "plate-from-ore", "item": "plate", "place": "foundry", "job": "smelt", "units": "200", "brings": "112000", "parts": "64000", "fees": "20000", "adds": "28000"}], "rest": null},
+ "stock": {"rows": [], "rest": null},
+ "stuck": {"ships": [{"kind": "hauler", "ships": "1", "hoursMs": "28800000", "names": ["ship:hauler-4"]}], "goods": [], "orders": [], "claims": [], "unfinished": [], "unresolved": []},
+ "levers": {
+  "rows": [{"id": "l1", "do": "make", "item": "ore", "place": "foundry", "job": "smelt", "units": "200", "adds": "20000", "per": "turn", "once": "0", "credits": "20000",
+            "ships": {"kind": "hauler", "need": "1", "free": "1", "hoursMs": "144000000"}, "perHour": "500", "ends": "goods", "shares": [],
+            "evidence": [{"what": "bought", "units": "200", "each": "200"}, {"what": "mine-ore", "units": "200", "each": "100"}]}],
+  "rest": null,
+  "plan": {"adds": "20000", "once": "0", "steps": [{"lever": "l1", "adds": "20000", "ships": "1"}]}
+ },
+ "wheel": {},
+ "ask": {"rows": [{"about": "goal", "says": "Nobody recorded plates-sold for Sell plates at Aurora. The goal is 200.", "worth": null, "names": ["sell-plates"]}], "rest": null},
+ "checks": [{"id": "jobs-add-up-to-the-result", "holds": true, "left": "120000", "right": "120000"}]
+}
