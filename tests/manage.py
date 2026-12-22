@@ -29,7 +29,7 @@ HOME = tempfile.TemporaryDirectory()
 DESK = Desk(sys.argv.pop(1), HOME.name)
 run, told, booked, page, brief = DESK.run, DESK.told, DESK.booked, DESK.page, DESK.brief
 CR, DAY, WEEKS = 100, 24 * HOUR, (1, 2, 3, 4)
-NEVER = r"null|None|_| \n| [,.;:]|\.\.|\(\)|\b1 [a-z]+s (at|in|are)\b|(?m:^(?! +-?[\d.,]+  ).*\S  \S)|counted [^.]*\b([\w-]+),[^.]* \2\b"
+NEVER = r"null|None|_| \n| [,.;:]|\.\.|\(\)|\b1 [a-z]+s (at|in|are)\b|(?m:^(?! +-?[\d.,]+  ).*\S  \S)|counted (?:[^.]* )?([\w-]+),[^.]* \2(?![\w-])"
 
 PLATES = """
 received      1200   2400   2400   2400
@@ -515,12 +515,14 @@ class Pages(unittest.TestCase):
             for key in own.keys() & full.keys():
                 self.compare(own[key], full[key], most, f"{name}.{key}")
 
-    def test_words_that_nobody_knows_are_refused(self):
+    def test_words_that_nobody_knows_and_goods_that_never_came_are_refused(self):
         journal, policy = booked("pilot", pilot.events(), pilot.policy())
         for words in ((), (journal,), (journal, policy, "--short"), (journal, policy, "--rows"), (journal, policy, "--rows", "few")):
             done = run("report", *words)
             self.assertNotEqual(done.returncode, 0)
             self.assertIn("Usage: gaiap report JOURNAL.ndjson POLICY.json [--brief] [--rows N|all]", done.stderr)
+        Path(journal).write_text(Path(journal).read_text().replace('"unit":"item:ore","amount":"60"', '"unit":"item:ore","amount":"50"', 1))
+        self.assertIn("trip-10-sale: More ore left foundry than ever came: 10", run("report", journal, policy).stderr)
 
 
 class Factions(unittest.TestCase):

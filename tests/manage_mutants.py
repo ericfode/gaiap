@@ -114,6 +114,7 @@ MUTANTS = (
     ("an open bid is a purchase that was too dear", "growth", 'word(hold, "side") == "bid"', 'word(hold, "side") == "none"'),
     ("a reserve that is not full is credits that are saved", "growth", "credits(-lacks)", "credits(lacks)"),
     ("the stock to keep is not told beside the reserve", "growth", "if refill > 0 {", "if refill > price {"),
+    ("goods that never came are named by the first entry that took some", "facts", "seen.entries.iter().rev().find(", "seen.entries.iter().find("),
     ("a bill for a ship that is gone brings it back", "facts", "filter(|row| row.units > 0 && ", "filter(|row| "),
     ("two ships that were put in are one", "growth", "(_, ship) if count(ship) == 1 => one(ship)", "(_, ship) if count(ship) > 0 => one(ship)"),
     ("ships that were put in are goods", "growth", "credits(ships), credits(goods))", "credits(goods), credits(ships))"),

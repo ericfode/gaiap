@@ -25,10 +25,6 @@ def split(total, weights):
     return out
 
 
-def nothing():
-    return [Fraction(0)] * 3
-
-
 def load(uses, chain, count):
     for source, item, place, units, amount, ship, hours in chain if count else ():
         row = uses[source, item, place, ship]
@@ -63,7 +59,7 @@ class Market:
         return sorted(out, key=lambda row: row[0])
 
     def fill(self, item, place, units, below=math.inf):
-        cost, left, uses = Fraction(0), units, defaultdict(nothing)
+        cost, left, uses = Fraction(0), units, defaultdict(lambda: [Fraction(0)] * 3)
         for each, most, chain in self.tiers(item, place):
             count = min(left, most) if each < below else 0
             cost, left = cost + each * count, left - count
@@ -106,7 +102,7 @@ class Market:
         steps += [("gets", rest - short, whole - sum(step[2] for step in steps))] if rest > short else []
         pile.asks = [(item, place, "ask", 0, units), *(row for row in self.asks if row[0] != item)]
         pile.ways = [way for way in self.ways if way["gives"][0] != item or item in (need[0] for need in way["needs"])]
-        shops, sales, uses = [(Fraction(amount, count), 0, source, place, count, []) for source, count, amount in steps], [], defaultdict(nothing)
+        shops, sales, uses = [(Fraction(amount, count), 0, source, place, count, []) for source, count, amount in steps], [], defaultdict(lambda: [Fraction(0)] * 3)
         for there in sorted({way["gives"][1] for way in pile.ways if way["gives"][0] == item}):
             for cost, _, chain in pile.tiers(item, there)[:1]:
                 shops += [(each, cost, source, there, depth, [use for use in chain if use[:3] != ("ask", item, place)]) for each, source, depth in self.buyers(item, there)]

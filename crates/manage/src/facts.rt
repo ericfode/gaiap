@@ -398,6 +398,10 @@ fn shelves(seen: &Journal, policy: &Policy, table: &Table, notes: &Notes, used: 
             out.entry((seen.text(cell.at.item).to_string(), place)).or_default().0.cost += amount;
         } else if class.element == Element::Held {
             let (kind, item) = seen.text(cell.unit).split_once(':').ok_or("Goods without a name lie on a shelf")?;
+            if kind == "item" && amount < 0 {
+                let last = seen.entries.iter().rev().find(|entry| entry.effective <= Some(policy.period.to) && entry.moves.iter().any(|m| m.from == at as u32)).map_or("", |entry| seen.text(entry.id));
+                return Err(format!("{last}: More {item} left {} than ever came: {}", if place.is_empty() { "a place without a name" } else { &place }, size(amount)));
+            }
             if class.code == EQUIPMENT { if kind == "item" { *service.entry(item.to_string()).or_default() += amount; } continue; }
             let (shelf, units) = out.entry((item.to_string(), place)).or_default();
             if kind == "unpriced" { shelf.unpriced += size(amount); continue; }
@@ -412,12 +416,7 @@ fn shelves(seen: &Journal, policy: &Policy, table: &Table, notes: &Notes, used: 
         shelf.by = jobs.into_iter().filter(|row| row.1 > 0).min_by_key(|row| -row.1).map_or(String::new(), |row| row.0);
     }
     let old = still(seen, policy)?;
-    let shelves = out.into_iter().map(|((item, place), (shelf, units))| {
-        let units = u64::try_from(units).map_err(|_| format!("The books hold {units} {item} at {place}. More left than ever came"))?;
-        let still = old.contains(&(item.clone(), place.clone()));
-        Ok(((item, place), Shelf { units, still, ..shelf }))
-    }).collect::<R<BTreeMap<Spot, Shelf>>>()?;
-    Ok((shelves, service))
+    Ok((out.into_iter().map(|(spot, (shelf, units))| { let still = old.contains(&spot); (spot, Shelf { units: size(units), still, ..shelf }) }).collect(), service))
 }
 
 fn still(seen: &Journal, policy: &Policy) -> R<BTreeSet<Spot>> {
