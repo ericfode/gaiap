@@ -1918,6 +1918,16 @@ class Examples(Text):
         self.row("806", "At 00:00 UTC", "The balance of every wallet, in the game's own log ([201] (7))")
         self.has("609", "At 00:00 UTC the log has the wallet ([201] (7))")
 
+    def test_805_lost_only_once(self):
+        units, cost, bids = 10, 100, 60
+        def worst(late, brings):
+            left = units - late
+            return cost * late // units + max(cost * left // units - brings * left // units, 0)
+        self.assertEqual([worst(late, bids) for late in (0, 4, 10)], [40, 40 + 24, 100])
+        self.assertTrue(all(worst(late, brings) <= cost for late in range(units + 1) for brings in range(0, 200, 10)))
+        self.has("805", f"{units} crates that cost {cost} cr have been on the way for nine days, and bids would bring {bids} cr for them.",
+                 f"At worst the crates cost {cost} cr, not {cost} + {cost} − {bids} = {cost + cost - bids} cr.")
+
     def test_805_an_input_without_a_price(self):
         units, wire, crystal, lamp, sold = 10, 20, 3, 9, 60
         worst = wire + units * crystal

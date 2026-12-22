@@ -957,6 +957,17 @@ class Reports(Books):
             self.close(begins(188), earn("s", DAY, 12), *found, event("c", "count", 7 * DAY, {"cash": [{"place": "treasury", "amount": str(cr(200) + gaps * cr("0.80"))}]}), materiality=str(cr(2)))
             self.assertEqual(self.statement["status"], status)
 
+    def test_805_lost_only_once(self):
+        self.says(805, "At worst the crates cost 100 cr, not 100 + 100 − 60 = 140 cr.")
+        self.says(318, "This rule comes before [306]: what it writes off is not tested against bids any more.")
+        away = begin("p", DAY, "parcel", "parcel-1", "aurora", goods("crate", 10), party="kestrel")
+        self.close(begins(1000), buy("b", HOUR, "crate", 10, 100), away, count("c", 10 * DAY, 900), quotes=[quote("crate", "bid", 6, 10, 10 * DAY)], days=10)
+        self.assertEqual([row["amount"] for row in self.notes("sits-still", unit="cr")], [str(cr(100))])
+        low = [int(self.answer("earned")["low"])]
+        self.says(805, "A thing can be lost only once: together its open items take at most its carrying amount.")
+        self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), count("c", 7 * DAY, 920), quotes=[quote("plate", "bid", 6, 6, 7 * DAY)])
+        self.settles("D58", [*low, int(self.answer("earned")["low"])], [-cr(100), -cr(80)])
+
     def test_805_an_input_without_a_price(self):
         self.says(805, "At worst the lamps cost 20 + 10 × 3 = 50 cr, and 60 − 50 = +10 cr still pays.")
         used, end = [goods("wire", 10), goods("crystal", 10)], 7 * DAY - HOUR

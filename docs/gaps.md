@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 327 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 24 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 26 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 65 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -373,6 +373,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P48 | The close finds a write-down or a tax that nobody booked. Who books it, and for which day? | Implementer | Somebody, with the time of the end, less what was booked for it before. Until then it is an open item | [801], [805] | settled |
 | P49 | Bids cover a part of a pool. Every new test with the same bids writes off a little more | Implementer, leader | Each test starts from the cost before any write-off and takes what is still missing | [306] | settled, needs code |
 | P50 | Bids cover 6 of the 10 plates that a job will give. How much of the job is tested? | Implementer | The share of the 6 in what it has cost and still costs | [306] | settled |
+| P51 | Goods are past their limit, and bids are below their cost. Are both write-downs booked? | Implementer, lender | What sits still comes first, and only the rest is tested against bids. Nothing is lost twice | [318], [306], [805] | settled, needs code |
 
 ## The leader asks, the report was silent
 
@@ -524,6 +525,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D55 | A count and a bid soon after the end, `close` | They count like those before it, up to the limit | It does not see them: nobody counted, and there is no price | [206], [403] | settled, needs code |
 | D56 | What was used at a place, `close` | Never more than the whole group used up, as in `flow` since 92df551 | All that was carried away counts, even if it was sold | [306], [607] | settled, needs code |
 | D57 | Stock that was written down before, `close` | The same bids take nothing twice | After 12 cr it asks for 4.80 cr, then for 1.92 cr. The cost before any write-off is in the journal | [306] | settled, needs code |
+| D58 | Goods past their limit that would also bring less than they cost, `close` | Doubted once | Twice: 140 cr of goods that cost 100 cr | [318], [805] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

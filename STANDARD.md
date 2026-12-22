@@ -1134,7 +1134,7 @@ flowchart TD
 1. This rule covers jobs, assets under construction, goods on the way or with others, claims, advances, money set aside, assets out of reach and unexplained lines.
 2. The age runs from the last outside evidence: a game record or a count, never a statement of the group itself. If a date is agreed, such as the due date of a loan, the age runs from that date.
 3. The limit is 7 days. The policy may set less for a kind, or up to 30 days with a reason that is printed.
-4. Past the limit, keep only what a refund right, a count or a payment record shows will come back. The rest becomes a cost: impairment, uncollectible, waste, or shrinkage for goods and money that are missing.
+4. Past the limit, keep only what a refund right, a count or a payment record shows will come back. The rest becomes a cost: impairment, uncollectible, waste, or shrinkage for goods and money that are missing. This rule comes before [306]: what it writes off is not tested against bids any more.
 5. Unexplained goods or money that were found never become income by waiting.
 6. A new name, a new purpose, a split or a move to another own place does not restart the age. Nor does a new loan to a party that paid back an old one within the limit before or after, up to what it paid back.
 7. If something comes back after all, it is a recovery. If evidence shows later what it was, correct the entry ([204]).
@@ -2067,7 +2067,7 @@ flowchart TD
 1. Everything is booked and shown, whatever its size. Materiality only decides the status of the report ([801]) and which verdicts are blocked.
 2. For each open item find the worst and the best value it could have for the group (table below).
 3. Recompute every verdict of the report (second table) with the worst value, then with the best. If one verdict differs, the item is material. Where a side has no limit, take the answer that holds beyond every number: a cost without a limit turns each "yes" and leaves each "no".
-4. Do the same with all open items together, once all at their worst and once all at their best.
+4. Do the same with all open items together, once all at their worst and once all at their best. A thing can be lost only once: together its open items take at most its carrying amount.
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
@@ -2104,6 +2104,8 @@ The verdict changes, so 5 cr are material here.
 > **Example, an input without a price.** 10 lamps took wire for 20 cr and 10 crystals that nobody priced. They are sold for 60 cr. Crystals are offered at 3 cr, lamps at 9 cr. At worst the lamps cost 20 + 10 × 3 = 50 cr, and 60 − 50 = +10 cr still pays. To put the price of a lamp on top would count the wire twice: 60 − 20 − 10 × 9 = −50 cr.
 
 > **Example, many small gaps.** Opening net assets are 200 cr and the limit is 1 %, 200 × 1 ÷ 100 = 2 cr. Three gaps of 0.80 cr on one line are 3 × 0.80 = 2.40 cr. Each is small. Together they are material.
+
+> **Example, lost only once.** 10 crates that cost 100 cr have been on the way for nine days, and bids would bring 60 cr for them. [318] doubts all 100 cr, so nothing is left to compare with the bids. At worst the crates cost 100 cr, not 100 + 100 − 60 = 140 cr.
 
 ### 806 · An honest calendar
 
