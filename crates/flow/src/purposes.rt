@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{CHART, Element};
 use ledger::model::{Basis, Entry, Move, NONE, Sym};
-use ledger::policy::Pools;
+use crate::average::Average;
 use crate::deals::{Trade, trade};
 use crate::engine::Tanks;
 use crate::graph::Sums;
@@ -99,11 +99,16 @@ pub struct Whole {
     pub woke: Option<u64>,
 }
 
-struct Shelves<'a, 'b> {
+#[derive(Clone, Copy)]
+struct Rack<'a, 'b> {
     scope: &'b Scope<'a>,
     jobs: &'b BTreeSet<Sym>,
+}
+
+struct Shelves<'a, 'b> {
+    rack: Rack<'a, 'b>,
     units: Nets,
-    value: BTreeMap<(Sym, Sym), (i128, i128)>,
+    average: Average<'a, 'b>,
 }
 
 #[derive(Default)]
@@ -152,7 +157,7 @@ impl<'b> Page<'b> {
 impl Deed {
     pub fn empty(&self) -> bool {
         self.lines.values().all(|line| line.amount == 0) && self.into.is_empty() && self.moved.is_empty() && self.landed.is_empty() && self.told.is_empty() && self.open.is_empty()
-            && self.added == 0 && self.put == 0
+            && self.added == 0 && self.put == 0 && self.paid.values().all(|row| row.0 == 0) && self.inputs.values().all(|row| row.0 == 0)
     }
 }
 
@@ -277,44 +282,32 @@ impl Trips {
     }
 }
 
-impl<'a, 'b> Shelves<'a, 'b> {
-    fn new(scope: &'b Scope<'a>, sums: &[Sums], jobs: &'b BTreeSet<Sym>) -> Shelves<'a, 'b> {
-        let mut out = Shelves { scope, jobs, units: BTreeMap::new(), value: BTreeMap::new() };
-        for cell in 0..sums.len() {
-            let closing = sums[cell].closing();
-            let place = if scope.policy.pools == Pools::Entity { NONE } else { scope.own(cell as u32, 'p') };
-            if let Some(key) = out.at(cell as u32) {
-                *out.units.entry(key).or_insert(0) += closing;
-                out.value.entry((place, key.1)).or_insert((0, 0)).1 += closing;
-            } else if scope.spot(cell as u32) == Spot::Stock && !jobs.contains(&scope.own(cell as u32, 'l')) {
-                out.value.entry((place, scope.ware(scope.own(cell as u32, 'i')))).or_insert((0, 0)).0 += closing;
-            }
-        }
-        out
-    }
-
+impl<'a, 'b> Rack<'a, 'b> {
     fn at(&self, cell: u32) -> Option<(Sym, Sym)> {
         let place = self.scope.own(cell, 'p');
         let shelf = matches!(self.scope.class(cell).code, "held:free" | "held:reserved") && self.scope.kind(cell) == Kind::Goods;
-        if shelf && !place.is_none() && !self.jobs.contains(&self.scope.own(cell, 'l')) { Some((place, self.scope.unit(cell))) } else { None }
+        if shelf && !place.is_none() && !self.busy(cell) { Some((place, self.scope.unit(cell))) } else { None }
+    }
+
+    fn busy(&self, cell: u32) -> bool { self.jobs.contains(&self.scope.own(cell, 'l')) && !self.scope.pooled(cell) }
+}
+
+impl<'a, 'b> Shelves<'a, 'b> {
+    fn new(scope: &'b Scope<'a>, sums: &[Sums], jobs: &'b BTreeSet<Sym>) -> Shelves<'a, 'b> {
+        let (rack, mut units) = (Rack { scope, jobs }, Nets::new());
+        for cell in 0..sums.len() { if let Some(key) = rack.at(cell as u32) { *units.entry(key).or_insert(0) += sums[cell].closing(); } }
+        let average = Average::new(scope, sums, |cell| rack.at(cell).is_some() || scope.spot(cell) == Spot::Stock && !rack.busy(cell));
+        Shelves { rack, units, average }
     }
 
     fn passed(&self, m: &Move, nets: &mut Nets) {
-        let (from, to) = (self.at(m.from), self.at(m.to));
+        let (from, to) = (self.rack.at(m.from), self.rack.at(m.to));
         if from == to { return; }
         for (key, sign) in [(from, -1i128), (to, 1i128)] { if let Some(key) = key { *nets.entry(key).or_insert(0) += sign * m.amount as i128; } }
     }
 
     fn worth(&self, nets: &Nets) -> i128 {
-        let mut total = 0;
-        for ((place, unit), brought) in nets {
-            let left = (*brought).min(self.units.get(&(*place, *unit)).copied().unwrap_or(0));
-            let pool = if self.scope.policy.pools == Pools::Entity { NONE } else { *place };
-            let (cost, units) = self.value.get(&(pool, *unit)).copied().unwrap_or((0, 0));
-            if left <= 0 || cost <= 0 || units < left { continue; }
-            total += tally::release(cost as u64, units as u64, left as u64).unwrap_or(0) as i128;
-        }
-        total
+        nets.iter().map(|(key, brought)| self.average.price(key.0, key.1, (*brought).min(self.units.get(key).copied().unwrap_or(0)))).sum()
     }
 }
 

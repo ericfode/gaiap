@@ -188,7 +188,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `nodes` | account, with its place, item, lot and party | `in` and `out` are all that passed in the period. For a holding, `opening` + `in` − `out` = `closing`. A debt, goods of others and unidentified money stand as what is still owed. Every other node opens and closes at 0 |
 | `edges` | pair of nodes, kind of event, place, purpose, lot, actor and party | `native` is what the credits stand for. `evidenced` is the part with a receipt, `basis` splits the amount by its basis |
 | `sources` `ends` | unit, nature or end, and line | For each unit both lists have the same sum |
-| `origins` | way in, item, place, purpose and party | `id` is what `--origin` takes. `opening` was there, `added` came in. `amount` is both and equals the sum of `ends` |
+| `origins` | way in, item, place, purpose and party | `id` is what `--origin` takes. `opening` was there, `added` came in. `amount` is both and equals the sum of `ends`. Goods that are set aside in a pool stand there as `free` |
 | `purposes` | purpose in the policy or in the journal. `unassigned` is what names none | See below |
 | `pilots` | `actor` | `time` for each activity: `working` `travelling` `waiting` `idle` `offline`. `purposes` are those it worked for. `alone` means that nobody else is named in the entries of that purpose. `back` and `cost` are of the entries that name the pilot |
 | `cuts` | `by` place, pilot, item and party | Each cut has the same `result` as the whole. `capital` is what the group has there at the end, at cost, and `average` what it had there on average over the period. `id` is `null` for what names none |

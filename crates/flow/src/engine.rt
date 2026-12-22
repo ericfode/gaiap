@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::CHART;
 use ledger::model::{Entry, NONE, Sym};
-use ledger::policy::Pools;
 use wire::R;
 use crate::pots::{Parts, Pot, grown, plus, sum};
 use crate::roles::{End, Spot, end};
@@ -90,10 +89,8 @@ fn key<'a>(scope: &Scope<'a>, cell: u32) -> Option<Key<'a>> {
     let sub = &scope.text(c.account)[scope.class(cell).code.len()..];
     let bare = Key { spot, class, unit: scope.unit(cell), sub, detail: NONE, place: c.at.place, item: c.at.item, lot: c.at.lot, purpose: NONE, party: c.at.party };
     match spot {
-        Spot::Stock => {
-            let place = if scope.policy.pools == Pools::Entity { NONE } else { c.at.place };
-            Some(Key { class: base("asset:stock"), place, ..bare })
-        }
+        Spot::Stock => Some(Key { class: base("asset:stock"), place: scope.basin(c.at.place), ..bare }),
+        Spot::Goods if scope.pooled(cell) => Some(Key { class: base("held:free"), sub: "", lot: NONE, party: NONE, ..bare }),
         Spot::Plant => Some(Key { class: base("asset:plant"), ..bare }),
         Spot::Job | Spot::Right | Spot::Goods => Some(Key { detail: scope.detail(cell), ..bare }),
         Spot::End => Some(Key { detail: scope.detail(cell), place: NONE, lot: NONE, party: NONE, purpose: c.at.purpose, ..bare }),

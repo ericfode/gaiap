@@ -339,6 +339,7 @@ class Twin:
         self.choose([Entry(row) for row in rows])
         self.cells = {cell for entry in self.raw for move in entry.moves for cell in (move.source, move.target)}
         self.counted = any(cell.unit.startswith("unpriced:") for cell in self.every)
+        self.apart = {(self.basin(cell), cell.item, cell.lot) for cell in self.every if spot(cell) == "stock" and cell.lot}
         self.lots = self.workshops()
         self.purposes()
         self.jobs()
@@ -388,13 +389,24 @@ class Twin:
             out.append(name)
         return out
 
+    def basin(self, cell):
+        return None if self.policy["pools"] == "entity" else cell.place
+
+    def aside(self, cell):
+        return code(cell) == "held:reserved" and (self.basin(cell), cell.unit.partition(":")[2], cell.lot) not in self.apart
+
+    def shelf(self, cell):
+        return ("held:free", None) if self.aside(cell) else (cell.account, cell.lot)
+
     def tank(self, cell):
         where, base = spot(cell), code(cell)
         if where in ("outside", "purse", "beside"):
             return None
         place, lot, purpose, party = cell.place, cell.lot, None, cell.party
+        if self.aside(cell):
+            return Tank(where, "held:free", "", unit(cell), place, cell.item, None, None, None)
         if where == "stock":
-            base, place = "asset:stock", None if self.policy["pools"] == "entity" else place
+            base, place = "asset:stock", self.basin(cell)
         if where == "plant":
             base = "asset:plant"
         if where == "end":
@@ -753,7 +765,7 @@ class Twin:
     def explain(self, move):
         wanted, left = "item:" + move.source.unit.removeprefix("unpriced:"), move.amount
         for tank in self.shelves(wanted):
-            if tank.lot != move.source.lot or move.source.place not in (None, tank.place):
+            if tank.lot != self.shelf(move.source)[1] or move.source.place not in (None, tank.place):
                 continue
             for mark in sorted(self.carried[tank], key=self.marks.get):
                 if mark.carry == "unpriced" and mark.unit == wanted and left:
@@ -918,8 +930,8 @@ class Twin:
     def blank(self, entry, move):
         wanted, left = "unpriced:" + unit(move.target).removeprefix("item:"), move.amount
         for index, other in enumerate(entry.moves):
-            same = other.target.unit == wanted and other.source.account == move.source.account and other.target.account == move.target.account \
-                and other.source[2:] == move.source[2:] and other.target.lot == move.target.lot and other.target.place in (None, move.target.place)
+            same = other.target.unit == wanted and other.source.account == move.source.account and self.shelf(other.target) == self.shelf(move.target) \
+                and other.source[2:] == move.source[2:] and other.target.place in (None, move.target.place)
             if same and left:
                 part = min(left, other.amount - self.drawn[index])
                 self.drawn[index] += part

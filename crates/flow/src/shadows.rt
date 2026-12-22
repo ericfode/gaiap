@@ -387,9 +387,9 @@ impl<'a, 'b> Shadows<'a, 'b> {
         for index in 0..entry.moves.len() {
             let other = &entry.moves[index];
             if left == 0 { break; }
-            if scope.blank(other.to) != scope.unit(m.to) || cell(other.from).account != cell(m.from).account || cell(other.to).account != cell(m.to).account { continue; }
+            if scope.blank(other.to) != scope.unit(m.to) || cell(other.from).account != cell(m.from).account || scope.shelf(other.to) != scope.shelf(m.to) { continue; }
             let place = scope.own(other.to, 'p');
-            let same = cell(other.from).at == cell(m.from).at && scope.own(other.to, 'l') == scope.own(m.to, 'l') && (place.is_none() || place == scope.own(m.to, 'p'));
+            let same = cell(other.from).at == cell(m.from).at && (place.is_none() || place == scope.own(m.to, 'p'));
             if !same { continue; }
             let drawn = self.drawn.entry(index).or_insert(0);
             let part = left.min(other.amount - *drawn);
@@ -401,7 +401,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
 
     fn explained(&mut self, m: &Move) {
         let unit = self.scope.blank(m.from);
-        let (place, lot) = (self.scope.own(m.from, 'p'), self.scope.own(m.from, 'l'));
+        let (place, lot) = (self.scope.own(m.from, 'p'), self.scope.shelf(m.from).1);
         let mut left = m.amount;
         let Some(tanks) = self.shelves.get(&unit) else { return };
         for tank in tanks {

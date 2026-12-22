@@ -367,6 +367,12 @@ class Desk(Journal):
             cr {cost} asset:stock item={item} place={source} > asset:stock item={item} place={target} allocated
             item:{item} {units} held:free place={source} > held:free place={target}""")
 
+    def aside(self, name, hour, item, units, lot, cost=0, word="contract"):
+        own = f"cr {cost} asset:stock item={item} lot=- > asset:stock item={item} allocated" if cost else ""
+        self.add(name, hour, "begin", f"place=aurora purpose=store lot={lot}", f"""count 1 memo:contra > memo:open:{word} agreed
+            item:{item} {units} held:free lot=- > held:reserved
+            {own}""")
+
 
 RULES = policy([purpose("store", None, "earn"), purpose("shop", None, "earn")])
 
@@ -391,6 +397,35 @@ class Rules(Case):
         page = self.flows(books, RULES)
         shares = {name: self.origin(page, f"cr,bought,stock,water,aurora,store,{name}") for name in ("guest", "kestrel", "vega")}
         self.assertEqual({name: (row["sold", "cost-of-sales"], row["held", "stock"]) for name, row in shares.items()}, {"guest": (33, 66), "kestrel": (33, 67), "vega": (34, 67)})
+
+    def test_goods_set_aside_stay_in_the_pool_of_their_place(self):
+        def sold(own, lot, cost):
+            books = Desk(100000)
+            books.buy("cheap", 1, "plate", 10, 5000, party="kestrel")
+            books.aside("aside", 2, "plate", 10, "set-1", own)
+            books.buy("dear", 3, "plate", 10, 15000)
+            books.add("sold", 4, "sell", "place=aurora purpose=store party=guest", f"""
+                cr 8000 revenue:goods item=plate > asset:cash place=treasury
+                cr {cost} asset:stock item=plate lot={lot if own else "-"} > expense:goods item=plate allocated
+                item:plate 10 {"held:free" if lot == "-" else "held:reserved"} lot={lot} > out:sold""")
+            page = self.flows(books, RULES)
+            parts = [[self.origin(page, f"{key},plate,aurora,store,{party}") for party in ("kestrel", "vega")] for key in ("cr,bought,stock", "item:plate,bought,free")]
+            return int(self.purpose(page, "store")["result"]), [part.get(("sold", "cost-of-sales"), 0) for part in parts[0]], [part.get(("sold", "sold"), 0) for part in parts[1]]
+
+        self.assertEqual([sold(0, lot, 10000) for lot in ("-", "set-1")], [(8000 - 10000, [2500, 7500], [5, 5])] * 2)
+        self.assertEqual(sold(5000, "set-1", 5000), (8000 - 5000, [5000, 0], [10, 0]))
+        self.assertEqual(sold(5000, "-", 15000), (8000 - 15000, [0, 15000], [0, 10]))
+
+    def test_what_a_pool_does_not_know_and_the_hours_in_it_reach_what_is_set_aside_too(self):
+        for home in ("held:free lot=-", "held:reserved"):
+            books = Desk(100000)
+            books.buy("bought", 1, "ore", 10, 5000)
+            books.add("gift", 2, "gain", "place=aurora purpose=store lot=set-1 party=kestrel", f"item:ore 10 in:given > held:reserved\nunpriced:ore 10 in:given > {home}")
+            books.add("dig", 3, "work", "place=quarry purpose=shop lot=run-1 actor=pilot-1", f"ms {8 * HOURS} time:available > time:work")
+            books.add("land", 3, "yield", "place=aurora purpose=shop lot=run-1", "item:ore 20 in:mined > held:free lot=-")
+            books.sell("sold", 4, "ore", 20, 2500, 8000)
+            store = self.purpose(self.flows(books, RULES), "store")
+            self.assertEqual((amounts(store["unpriced"], "unit", "nature"), store["fullMs"]), ({("item:ore", "received"): 5}, str(4 * HOURS)))
 
     def test_a_refund_takes_its_own_purchase_first(self):
         books = Desk()
@@ -664,7 +699,8 @@ class Rules(Case):
             if row["id"] == rest], [(rest, "320", "2")])
 
 
-def order(holds, level):
+def order(holds, level, own=True):
+    lot, cost = ("", f"cr {2000 + holds} asset:stock item=water lot=- > asset:stock item=water allocated") if own else (" lot=-", "")
     journal = Journal()
     journal.add("open", 0, "open", "", f"""
         {OPENING}
@@ -674,14 +710,14 @@ def order(holds, level):
         item:fuel 25 in:opening place=aurora > held:free place=aurora""")
     journal.add("aside", 1, "begin", "place=aurora lot=set-1 purpose=trade", f"""
         count 1 memo:contra > memo:open:reserve agreed
-        cr {2000 + holds} asset:stock item=water lot=- > asset:stock item=water allocated
-        item:water {(2000 + holds) // 100} held:free lot=- > held:reserved""")
+        item:water {(2000 + holds) // 100} held:free lot=- > held:reserved
+        {cost}""")
     journal.add("burn", 2, "use", "place=aurora purpose=trade", """
         cr 2500 asset:stock item=fuel > expense:fuel item=fuel allocated
         item:fuel 25 held:free > out:used""")
-    journal.add("sold", 3, "sell", "place=aurora lot=set-1 purpose=trade party=vega", """
+    journal.add("sold", 3, "sell", "place=aurora lot=set-1 purpose=trade party=vega", f"""
         cr 3000 revenue:goods item=water > asset:cash place=treasury
-        cr 2000 asset:stock item=water > expense:goods item=water allocated
+        cr 2000 asset:stock item=water{lot} > expense:goods item=water allocated
         item:water 20 held:reserved > out:sold""")
     return journal, policy([purpose("trade", None, "earn", level)])
 
@@ -774,8 +810,9 @@ class Verdicts(Case):
         return row["verdict"], row["because"], int(row["result"]), row["range"]["low"] and int(row["range"]["low"])
 
     def test_what_an_order_still_holds_can_close_the_gap(self):
-        self.assertEqual(self.judge(order(4000, "order")), ("unfinished", "value-still-held", -1500, -1500))
-        self.assertEqual(self.judge(order(2000, "order"), "trade", "route-loss"), ("costs", "cost-exceeds-revenue", -1500, -1500))
+        for own in (True, False):
+            self.assertEqual(self.judge(order(4000, "order", own)), ("unfinished", "value-still-held", -1500, -1500))
+            self.assertEqual(self.judge(order(2000, "order", own), "trade", "route-loss"), ("costs", "cost-exceeds-revenue", -1500, -1500))
         self.assertEqual(self.judge(order(4000, "standing"), "trade", "route-loss"), ("costs", "cost-exceeds-revenue", -1500, -1500))
 
     def test_work_without_an_end_runs_for_thirty_days(self):
@@ -1110,6 +1147,16 @@ class Standard(Case):
 
         self.assertEqual([still(day) for day in (1, 2, 3, 4, 9)], [[], [], [], [str(HOURS)], [str(HOURS)]])
         self.assertEqual([still(day, 2) for day in (1, 2, 3)], [[], [str(HOURS)], [str(HOURS)]])
+
+    def test_what_waits_for_a_job_is_asked_about_with_the_job(self):
+        for cost, word, asked in ((0, "job", [("still-stock", None, "5000"), ("unfinished-job", "job-1", "5000")]), (0, "contract", [("still-stock", None, "10000")])):
+            for own in (cost, 5000):
+                books = Desk(100000)
+                books.buy("plates", 1, "plate", 20, 10000)
+                books.aside("queue", 2, "plate", 10, "job-1", own, word)
+                page = self.flows(books, RULES)
+                self.assertEqual(sorted((row["kind"], row["lot"], row["amount"]) for row in page["findings"]), asked)
+                self.assertEqual([(row["what"], row["amount"], row["entries"]) for row in self.purpose(page, "store")["waiting"] if row["unit"] == "cr"], [("work-in-progress", "5000", ["queue"])] * (word == "job"))
 
     def test_a_sale_or_a_round_trip_is_no_use(self):
         kept = ("plate", "aurora", "supply")

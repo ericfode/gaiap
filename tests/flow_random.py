@@ -9,7 +9,7 @@ LEVELS = ("standing", "initiative", "project", "order", "order")
 PLACES, ITEMS = ("aurora", "borealis", "quarry", "foundry"), ("fuel", "ore", "plates", "water")
 PURPOSES = ("mining", "hauling", "selling", "upkeep", "trading", "side-job", "-")
 LOTS = {"job": ("job-1", "job-2", "job-3"), "run": ("run-1", "run-2"), "trip": ("trip-1", "trip-2"), "bill": ("bill-1", "bill-2"), "ship": ("ship-1", "ship-2"),
-    "loan": ("loan-1", "loan-2", "bill-1")}
+    "loan": ("loan-1", "loan-2", "bill-1"), "set": ("set-1", "set-2"), "own": ("own-1", "own-2")}
 PILOTS, PARTIES, METRICS = ("pilot-1", "pilot-2", "pilot-3", "-"), ("vega", "kestrel", "guest"), ("bars", "visits")
 MONEY = ("asset:cash", "asset:restricted", "asset:receivable", "asset:advance", "asset:stock", "asset:writedown", "asset:wip:goods", "asset:wip:labor", "asset:plant", "asset:wear",
     "asset:plant:building:goods", "asset:right", "liability:payable", "liability:borrowed", "liability:unearned", "equity:contributed", "equity:distributed",
@@ -33,7 +33,7 @@ class World:
         self.stock = {(place, item): [0, 0] for place in PLACES for item in ITEMS}
         self.jobs = {lot: 0 for lot in LOTS["job"] + LOTS["run"]}
         self.receipts, self.blank = {}, self.r.random() < 0.3
-        self.bought, self.free, self.things, self.tours = [], [], {}, {}
+        self.bought, self.free, self.things, self.tours, self.aside = [], [], {}, {}, []
         self.odd = self.r.choice((0, 0.05, 0.4))
 
     def pick(self, options):
@@ -104,6 +104,57 @@ class World:
         place, item, units = self.pick(PLACES), self.pick(ITEMS), self.r.randint(1, 20)
         self.put(place, item, units, 0)
         return "arrive", self.at(place, self.pick(LOTS["trip"])), f"item:{item} {units} held:transit place=- > held:free lot=-"
+
+    def reserve(self):
+        place, item = self.shelf()
+        own, (units, cost) = self.r.random() < 0.35, self.take(place, item)
+        lot, word = self.pick(LOTS["own" if own else "set"]), self.pick(("reserve", "ask", "contract", "job"))
+        if not own:
+            self.put(place, item, units, cost)
+        self.aside.append([lot, place, item, units, cost if own else None])
+        money = self.paid(cost if own else 0, f"cr {cost} asset:stock item={item} lot=- > asset:stock item={item} allocated\n")
+        mark = f"\ncount 1 memo:contra > memo:open:{word}" if self.r.random() < 0.7 else ""
+        return "begin", self.at(place, lot), f"{money}item:{item} {units} held:free lot=- > held:reserved{mark}"
+
+    def earmark(self):
+        place, item, units, how = self.pick(PLACES), self.pick(ITEMS), self.r.randint(1, 40), self.pick(("in:bought", "in:bought", "in:given", "in:made"))
+        own, cost = self.r.random() < 0.35, self.r.randint(1, 500) if how == "in:bought" and self.r.random() < 0.6 else 0
+        lot = self.pick(LOTS["own" if own else "set"])
+        if not own:
+            self.put(place, item, units, cost)
+        self.aside.append([lot, place, item, units, cost if own else None])
+        money = self.paid(cost, f"cr {cost} asset:cash place=treasury lot=- > asset:stock item={item}{'' if own else ' lot=-'}\n")
+        home = self.pick(("held:free lot=-", "held:free lot=-", "held:reserved"))
+        paper = f"\nunpriced:{item} {self.r.randint(1, units)} {how} > {home}" if self.blank and not cost else ""
+        return "buy", self.at(place, lot, party=self.pick(PARTIES)), f"{money}item:{item} {units} {how} > held:reserved{paper}"
+
+    def hand(self):
+        if not self.aside:
+            return self.reserve()
+        row = self.aside.pop(self.r.randrange(len(self.aside)))
+        lot, place, item, held, own = row
+        units = held if self.r.random() < 0.6 else self.r.randint(1, held)
+        pool = self.stock[place, item] if own is None else [held, own]
+        cost = (2 * pool[1] * units + pool[0]) // (2 * pool[0]) if units <= pool[0] else pool[1]
+        if own is None:
+            self.stock[place, item] = [max(pool[0] - units, 0), pool[1] - cost]
+        if units < held:
+            self.aside.append([lot, place, item, held - units, None if own is None else own - cost])
+        stock, there, act = f"asset:stock item={item}{' lot=-' if own is None else ''}", self.pick(PLACES), self.r.random()
+        if act < 0.3:
+            self.put(place, item, units, cost)
+            money = self.paid(0 if own is None else cost, f"cr {cost} {stock} > asset:stock item={item} lot=- allocated\n")
+            return "close", self.at(place, lot), f"{money}item:{item} {units} held:reserved > held:free lot=-"
+        if act < 0.45 and there != place:
+            self.put(there, item, units, cost)
+            money = self.paid(cost, f"cr {cost} {stock} > asset:stock item={item} place={there} lot=- allocated\n")
+            return "move", self.at(place, lot), f"{money}item:{item} {units} held:reserved > held:free place={there} lot=-"
+        job = self.pick(LOTS["job"])
+        way, word = self.pick((("out:sold", "expense:goods"), ("out:sold", "expense:goods"), ("out:lost", "expense:loss:raid"), ("out:used", "expense:supplies"), (f"out:spent lot={job}", f"asset:wip:goods lot={job}")))
+        self.jobs[job] += cost if word.startswith("asset") else 0
+        money = self.paid(cost, f"cr {cost} {stock} > {word if ' ' in word else f'{word} item={item}'} allocated\n")
+        price = f"cr {self.r.randint(1, 900)} revenue:goods item={item} > asset:cash place=treasury lot=-\n" if way == "out:sold" else ""
+        return "sell", self.at(place, lot, party=self.pick(PARTIES)), f"{price}{money}item:{item} {units} held:reserved > {way}"
 
     def feed(self):
         place, item = self.shelf()
@@ -339,7 +390,7 @@ class World:
         return "gap", self.at(), f"cr {amount} equity:unidentified > asset:cash place=treasury" if name.startswith("gift") else f"cr {amount} asset:cash place=treasury > equity:unidentified"
 
 
-ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "fly", "fly", "gain", "bill", "carry", "carry", "depart", "arrive", "feed", "feed", "burn", "pay", "make", "make", "scrap", "sell", "sell", "lose", "found", "refund", "refund", "swap", "swap", "work", "work",
+ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "fly", "fly", "gain", "bill", "carry", "carry", "depart", "arrive", "feed", "feed", "burn", "pay", "make", "make", "scrap", "sell", "sell", "lose", "found", "refund", "refund", "swap", "swap", "reserve", "reserve", "earmark", "hand", "hand", "work", "work",
     "work", "purse", "purse", "wage", "wage", "wage", "results", "results", "register", "shell", "custody", "receipt", "lend", "lend", "lend", "rename")
 
 

@@ -13,6 +13,7 @@ pub mod origins;
 pub mod shadows;
 pub mod native;
 pub mod graph;
+pub mod average;
 pub mod totals;
 pub mod books;
 pub mod open;

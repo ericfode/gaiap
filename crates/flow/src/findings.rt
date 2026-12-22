@@ -98,6 +98,7 @@ pub struct Finder<'a, 'b> {
 struct Shelf {
     units: [i128; 2],
     value: [i128; 2],
+    busy: [i128; 2],
     moved: bool,
     used: i128,
     since: u64,
@@ -170,7 +171,12 @@ fn shortfall(whole: &Whole) -> i128 { -whole.result() - (whole.lost + whole.unex
 
 impl Shelf {
     fn new(since: u64) -> Shelf {
-        Shelf { units: [0; 2], value: [0; 2], moved: false, used: 0, since, trips: BTreeMap::new(), refs: Refs::new() }
+        Shelf { units: [0; 2], value: [0; 2], busy: [0; 2], moved: false, used: 0, since, trips: BTreeMap::new(), refs: Refs::new() }
+    }
+
+    fn worth(&self) -> i128 {
+        let own = |at: usize| if self.busy[at] > 0 { near(self.value[at].saturating_mul(self.units[at]), self.units[at] + self.busy[at]).unwrap_or(0) } else { self.value[at] };
+        own(0).min(own(1))
     }
 
     fn leaves(&mut self, scope: &Scope, rank: usize, to: u32, units: i128, counts: bool) {
@@ -381,10 +387,15 @@ impl<'a, 'b> Finder<'a, 'b> {
             for m in &scope.entry(rank).moves {
                 if recent { *eaten.entry(scope.item(scope.unit(m.to))).or_insert(0) += (self.eats(m.from, m.to) as i128 - self.eats(m.to, m.from) as i128) * m.amount as i128; }
                 for (cell, other, sign) in [(m.from, m.to, -1i128), (m.to, m.from, 1i128)] {
+                    let change = sign * m.amount as i128;
+                    if scope.pooled(cell) && self.opened.jobs.now.contains(&scope.own(cell, 'l')) {
+                        let row = shelves.entry((scope.own(cell, 'p'), scope.item(scope.unit(cell)))).or_insert_with(|| Shelf::new(scope.time(rank)));
+                        row.busy[1] += change;
+                        if early { row.busy[0] += change; }
+                    }
                     let Some(key) = shelf(cell) else { continue };
                     if shelf(other) == Some(key) { continue; }
                     let row = shelves.entry(key).or_insert_with(|| Shelf::new(scope.time(rank)));
-                    let change = sign * m.amount as i128;
                     let goods = scope.spot(cell) == Spot::Goods;
                     let sums = if goods { &mut row.units } else { &mut row.value };
                     sums[1] += change;
@@ -401,7 +412,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         let stock = piles.values().map(|value| (*value).max(0)).sum();
         for ((place, item), mut row) in shelves {
             row.settle();
-            let (all, worth) = (row.units[0].min(row.units[1]), row.value[0].min(row.value[1]));
+            let (all, worth) = (row.units[0].min(row.units[1]), row.worth());
             let supply = self.supply(place, item);
             if row.moved || all <= 0 || supply && !known { continue; }
             let used = row.used.min(eaten.get(&item).copied().unwrap_or(0)).max(0);

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{CHART, Class, Element};
 use ledger::model::{BASES, Dims, Entry, Journal, Move, NONE, Sym, require};
-use ledger::policy::{Policy, Purpose};
+use ledger::policy::{Policy, Pools, Purpose};
 use wire::R;
 use crate::roles::{Spot, spot};
 
@@ -36,6 +36,7 @@ pub struct Scope<'a> {
     blanks: Vec<Sym>,
     wares: BTreeMap<Sym, Sym>,
     items: BTreeMap<Sym, Sym>,
+    apart: BTreeSet<(Sym, Sym, Sym)>,
 }
 
 pub struct Registry<'a> {
@@ -202,7 +203,7 @@ impl<'a> Scope<'a> {
         }
         let none = |text: &str| journal.names.find(text).unwrap_or(NONE);
         let mut scope = Scope { journal, policy, order, start, most, credits: none("cr"), hours: none("ms"), each: none("count"), counted: false, corrections, undated, folded, chains,
-            spots: Vec::new(), kinds: Vec::new(), units: Vec::new(), blanks: Vec::new(), wares: BTreeMap::new(), items: BTreeMap::new() };
+            spots: Vec::new(), kinds: Vec::new(), units: Vec::new(), blanks: Vec::new(), wares: BTreeMap::new(), items: BTreeMap::new(), apart: BTreeSet::new() };
         for cell in 0..journal.cells.len() { scope.settle(cell as u32); }
         Ok(scope)
     }
@@ -219,6 +220,7 @@ impl<'a> Scope<'a> {
         self.spots.push(if kind == Kind::Paper { Spot::Beside } else if growing { Spot::Job } else if missing { Spot::End } else { spot(class) });
         let own = if kind == Kind::Operator { SHARED.iter().find(|pair| pair.0 == text).map(|pair| find(pair.1)) } else { None };
         self.units.push(own.unwrap_or(c.unit));
+        if spot(class) == Spot::Stock && !c.at.lot.is_none() { self.apart.insert((self.basin(c.at.place), c.at.item, c.at.lot)); }
         let blank = match text.strip_prefix("unpriced:") { Some(name) => find(&format!("item:{name}")), None => NONE };
         self.counted |= !blank.is_none();
         self.blanks.push(blank);
@@ -267,6 +269,19 @@ impl<'a> Scope<'a> {
     pub fn unit(&self, cell: u32) -> Sym { self.units[cell as usize] }
 
     pub fn blank(&self, cell: u32) -> Sym { self.blanks[cell as usize] }
+
+    pub fn basin(&self, place: Sym) -> Sym { if self.policy.pools == Pools::Entity { NONE } else { place } }
+
+    pub fn pooled(&self, cell: u32) -> bool { self.kind(cell) == Kind::Goods && self.aside(cell, self.unit(cell)) }
+
+    pub fn shelf(&self, cell: u32) -> (&'a str, Sym) {
+        let blank = !self.blank(cell).is_none() && self.aside(cell, self.blank(cell));
+        if blank || self.pooled(cell) { ("held:free", NONE) } else { (self.text(self.journal.cells[cell as usize].account), self.own(cell, 'l')) }
+    }
+
+    fn aside(&self, cell: u32, unit: Sym) -> bool {
+        self.class(cell).code == "held:reserved" && !self.apart.contains(&(self.basin(self.own(cell, 'p')), self.item(unit), self.own(cell, 'l')))
+    }
 
     pub fn text(&self, sym: Sym) -> &'a str { self.journal.text(sym) }
 

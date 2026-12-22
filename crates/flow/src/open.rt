@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use ledger::chart::{Class, Element};
 use ledger::model::{Basis, Entry, Move, NONE, Sym};
+use crate::average::Average;
 use crate::engine::feeds;
 use crate::graph::Sums;
 use crate::refs::Refs;
@@ -462,16 +463,18 @@ fn due(scope: &Scope, sums: &[Sums]) -> BTreeMap<(Sym, Sym), u64> {
 
 fn marked(scope: &Scope, marks: &Marks, sums: &[Sums], due: &BTreeMap<(Sym, Sym), u64>, rows: &mut Vec<Open>, jobs: &mut Jobs) -> BTreeMap<Sym, i128> {
     let mut aside: BTreeMap<Sym, i128> = BTreeMap::new();
-    let inside = |cell: u32| scope.money(cell) && matches!(scope.spot(cell), Spot::Job | Spot::Stock)
+    let inside = |cell: u32| (scope.money(cell) && matches!(scope.spot(cell), Spot::Job | Spot::Stock) || scope.pooled(cell))
         && marks.get(&scope.own(cell, 'l')).is_some_and(|mark| mark.count > 0);
+    let pool = Average::pool(scope, sums);
+    let price = |cell: u32, amount: i128| if scope.pooled(cell) { pool.price(scope.own(cell, 'p'), scope.unit(cell), amount) } else { amount };
     let mut worth: BTreeMap<Sym, (i128, Refs)> = BTreeMap::new();
-    for cell in 0..sums.len() {
-        if inside(cell as u32) { worth.entry(scope.own(cell as u32, 'l')).or_insert_with(|| (0, Refs::new())).0 += sums[cell].closing(); }
+    for cell in 0..sums.len() as u32 {
+        if inside(cell) { worth.entry(scope.own(cell, 'l')).or_insert_with(|| (0, Refs::new())).0 += price(cell, sums[cell as usize].closing()); }
     }
     for rank in 0..scope.order.len() {
         for m in &scope.entry(rank).moves {
             if !inside(m.to) { continue; }
-            if let Some(row) = worth.get_mut(&scope.own(m.to, 'l')) { row.1.note(rank, m.amount, scope.most); }
+            if let Some(row) = worth.get_mut(&scope.own(m.to, 'l')) { row.1.note(rank, price(m.to, m.amount as i128) as u64, scope.most); }
         }
     }
     for (lot, mark) in marks {

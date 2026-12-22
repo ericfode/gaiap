@@ -365,6 +365,8 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 | Waiting | At one time an entry waits while another one still brings something into a pool that it draws from. In a closed circle those that find enough go first, by id. If none finds enough, only the first goes |
 | Inside an entry | First what comes from outside or from the purse, then what feeds a job, then the rest. A move waits until its pool holds enough |
 | Pools | Stock: item and lot at a place, or for the whole faction with `"pools":"entity"`. Jobs, ships and rights: each lot. Goods: each shelf |
+| Goods set aside | They stay in the pool of their place: like units cannot be told apart. So an origin's `ends` count them under `free`, and `nodes` says how many are set aside for which lot. Only if the books moved their cost to a lot of its own are they a pool of their own |
+| What an order holds | The largest of three, at cost: its open jobs with all that is set aside for them, its own money that is still in stock or in jobs, and the goods it brought to a shelf that nobody took. Goods of a pool count at its average |
 | Shares | Origins stand in the order in which they entered the pool. The running total of each is rounded to the nearest unit, halves up. Taking everything takes every part |
 | More than there is | The missing part gets the origin `overdrawn`. What comes in later fills that hole first and ends as `overdrawn` |
 | Refunds | What goes back to the purse or to a seller takes its own origin first, then a share of the others |
