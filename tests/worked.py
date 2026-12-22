@@ -893,6 +893,12 @@ class Reports(Books):
         self.close(begins(1000, goods("plate", 10, 100, place="aurora")), *rows, purposes=[purpose("shop", "standing", "earn")], parties=kinds, quotes=[quote("plate", "bid", 9, 10, 7 * DAY), quote("plate", "ask", 11, 10, 7 * DAY)])
         self.assertEqual([self.earned("sales"), self.both_ends("pays:purpose:shop")], [cr(200), [-20, 100]])
 
+    def test_317_bought_to_give_back(self):
+        self.says(317, "what is bought with an agreement to give it back is a loan that the group gives, and the goods are not its own ([102]).", "the friend would owe 100 cr, and Lantern would hold plates of a friend.")
+        pledge = event("c", "begin", DAY, {"as": "custody", "goods": [goods("plate", 10)], "exposed": "0"}, lot="pledge-1", place="aurora", party="pilot-5")
+        self.close(begins(1000), pledge, event("l", "pay", DAY, {"from": [cash(100)], "to": [line("lent", 100, lot="loan-1", dueMs=str(11 * DAY))]}, party="pilot-5"), count("p", 7 * DAY, 900))
+        self.assertEqual([self.net(), self.earned("sales"), self.holds("stock"), self.holds("loans"), [row["closing"] for row in self.statement["custody"]]], [0, 0, 0, cr(100), ["10"]])
+
     def test_317_through_a_hold(self):
         self.says(317, "Store and ship are at one station, so the plates came back: 200 − 210 = −10 cr.")
         self.says(308, "They cost 208 × 10 ÷ 20 = 104 cr, and none of it is freight.")
