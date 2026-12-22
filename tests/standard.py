@@ -1539,7 +1539,7 @@ class Examples(Text):
         self.has("317", f"Three times in a week the shop buys {units} plates from Kestrel at Aurora for {paid} cr, brings them to Borealis and sells them to Kestrel for {brought} cr. "
                  f"Each trip earns {brought} − {paid} = {brought - paid} cr, all three {trips} × {brought - paid} = {trips * (brought - paid)} cr, and the shop pays. "
                  f"Matched, the same week would show no sale, and {trips * (brought - paid)} cr of one-time gains.")
-        self.row("317", "As goods at another place", "Both deals stand if the party is independent, autonomous or authority ([101]): goods at another place are other goods. From anybody else they are matched")
+        self.row("317", "At another place", "Both deals stand if the party is independent, autonomous or authority ([101]): what lies at another place is another thing, also a ship or a facility. From anybody else they are matched")
 
     def test_317_the_order_changes_nothing(self):
         draw = random.Random(3170)
@@ -2718,6 +2718,25 @@ class Examples(Text):
         self.assertTrue(each < opening < 3 * each)
         self.has("805", f"Opening net assets are {opening} cr and the limit is 1 %, {opening} × 1 ÷ 100 = {cr(opening)} cr. "
                  f"Three gaps of {exact(each)} cr on one line are 3 × {exact(each)} = {exact(3 * each)} cr.")
+
+    def test_805_what_to_find_out_first(self):
+        shown, takes = 20, [60, 25, 5]
+        after = [shown - sum(takes[n:]) for n in range(len(takes) + 1)]
+        self.assertTrue(after[1] < 0 <= after[2])
+        self.has("805", "Under each open verdict list the items that could change it, the one that moves it furthest first, each with what would settle it and whom to ask. What can no longer change the verdict needs no search.")
+        self.row("805", f"The shop shows {up(shown)} cr. What to find out first", "It takes at worst, cr", "Left at worst, cr")
+        self.row("805", "Three things are open", f"{' + '.join(map(str, takes))} = {sum(takes)}", f"{shown} − {sum(takes)} = {up(after[0])}")
+        self.row("805", "1. Somebody counts the 10 plates on its shelf", takes[0], f"{up(after[0])} + {takes[0]} = {up(after[1])}")
+        self.row("805", f"2. The receipt of a guest who paid {takes[1]} cr turns up", takes[1], f"{up(after[1])} + {takes[1]} = {up(after[2])}. The shop pays")
+        self.row("805", f"3. What were {takes[2]} cr of fuel for?", takes[2], "Nobody needs to know")
+        self.row("607", "Which of it should we find out first?", "[805] (12)")
+        chance = random.Random(43)
+        for _ in range(300):
+            margin, open_items = chance.randint(0, 60), sorted((chance.randint(1, 50) for _ in range(chance.randint(1, 7))), reverse=True)
+            sure = lambda left: margin - sum(left) >= 0
+            first = next(n for n in range(len(open_items) + 1) if sure(open_items[n:]))
+            fewest = min(len(open_items) - len(left) for size in range(len(open_items) + 1) for left in itertools.combinations(open_items, size) if sure(left))
+            self.assertEqual(first, fewest)
 
     def test_201_the_free_daily_count_has_one_moment(self):
         self.has("201", "writes down the balance of every wallet at the start of each UTC day")

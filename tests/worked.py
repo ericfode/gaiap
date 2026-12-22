@@ -570,7 +570,7 @@ class Reports(Books):
         self.settles("E33", found, [whole, whole, whole, part, [0, cr(80)]])
 
     def test_317_one_partner_at_two_stations(self):
-        self.says(317, "Each trip earns 120 − 80 = 40 cr, all three 3 × 40 = 120 cr, and the shop `pays`.", "goods at another place are other goods. From anybody else they are matched |")
+        self.says(317, "Each trip earns 120 − 80 = 40 cr, all three 3 × 40 = 120 cr, and the shop `pays`.", "what lies at another place is another thing, also a ship or a facility. From anybody else they are matched |")
         found, places = [], [place("treasury"), place("aurora"), place("borealis")]
         for sold in (3, 2):
             rows = []
@@ -583,6 +583,18 @@ class Reports(Books):
             result = self.statement["result"]
             found.append([self.net(), self.earned("sales"), int(result["once"]), *self.both_ways("shop")])
         self.settles("E34", found, [[cr(120), cr(360), 0, "pays", [120, 120], [120, 120]], [cr(80), cr(240), 0, "pays", [80, 80], [80, 80]]])
+
+    def test_317_a_workshop_at_another_place(self):
+        self.says(317, "what lies at another place is another thing, also a ship or a facility.")
+        found, places = [], [place("treasury"), place("aurora"), place("borealis")]
+        workshop = lambda lot, amount: {"plant": [{"lot": lot, "item": "workshop", "amount": str(cr(amount))}], "by": [CASH]}
+        first = event("start", "open", 0, {"balances": [cash(1000)], "plant": [{"lot": "shop-1", "item": "workshop", "place": "aurora", "amount": str(cr(700))}]})
+        for party, there in (("kestrel", "borealis"), ("kestrel", "aurora"), ("pilot-5", "borealis")):
+            gone = event("s", "sell", DAY, {"plant": [{"lot": "shop-1", "amount": str(cr(840))}], "by": [CASH]}, place="aurora", party=party)
+            self.close(first, gone, event("b", "buy", 3 * DAY, workshop("shop-2", 900), place=there, party=party), places=places)
+            found.append([self.net(), self.holds("plant")])
+        matched = [cr(840 - 900), cr(700)]
+        self.settles("E39", found, [[cr(840 - 700), cr(900)], matched, matched])
 
     def test_317_a_ship_on_a_round_trip(self):
         self.says(317, "The two trades bring 500 − 500 = 0 cr, and the ship stands at 80 cr as before.")
@@ -2078,6 +2090,19 @@ class Reports(Books):
             found.append(self.both_ways("shop"))
         self.assertEqual(found.pop(0), ("pays", [20, 20], [20, 20]))
         self.settles("E12", found, [("unknown", [-60, 20], [-60, 20]), ("unknown", [-20, 20], [-20, 20])])
+
+    def test_805_what_to_find_out_first(self):
+        self.says(805, "| 2. The receipt of a guest who paid 25 cr turns up | 25 | −10 + 25 = +15. The shop `pays` |", "| 3. What were 5 cr of fuel for? | 5 | Nobody needs to know |")
+        guest, found = earn("g", 2 * DAY, 25, purpose="shop"), []
+        for counted, shown in ((False, False), (True, False), (True, True)):
+            self.close(begins(1000, goods("fuel", 10, 5, place="aurora")), buy("b", DAY, "plate", 10, 60, party="kestrel", purpose="shop"), earn("h", DAY, 10, purpose="shop"), guest if shown else {**guest, "evidence": []},
+                       spend("u", 2 * DAY, "upkeep", 15, party="kestrel", purpose="shop", actor="pilot-1"), use("f", 3 * DAY, "fuel", 10, "fuel", actor="pilot-1"), count("c", 7 * DAY, 960),
+                       *([shelf(plate=10, fuel=0)] if counted else []), purposes=[purpose("shop", "standing", "earn")])
+            told = self.answer("pays:purpose:shop")
+            items = [(-int(shift["low"]), bool(row["needs"])) for row in self.statement["doubts"] for shift in row["shifts"] if shift["verdict"] == told["id"]]
+            found.append([told["value"], told["low"], told["firm"], sorted(items, reverse=True)])
+        self.assertEqual(found, [[str(cr(20)), str(cr(-70)), False, [(cr(60), True), (cr(25), True), (cr(5), True)]], [str(cr(20)), str(cr(-10)), False, [(cr(25), True), (cr(5), True)]],
+                                 [str(cr(20)), str(cr(15)), True, [(cr(5), True)]]])
 
     def test_805_lost_without_a_price(self):
         self.says(805, "| Unpriced units that were used, sold or lost, or are missing | They cost the independent ask of what came in without a price.")

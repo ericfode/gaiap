@@ -1221,7 +1221,7 @@ flowchart TD
 | With a fee | Price and fee are one amount ([103.2](#1032--rounding)). The fee is part of the difference |
 | At the same moment | What comes in counts first ([205]). So it was bought and goes back, before anything else leaves |
 | In part | What stays away is a sale of its own, at its share of the price. The independent price tests those units alone ([403]) |
-| As goods at another place | Both deals stand if the party is `independent`, `autonomous` or `authority` ([101]): goods at another place are other goods. From anybody else they are matched |
+| At another place | Both deals stand if the party is `independent`, `autonomous` or `authority` ([101]): what lies at another place is another thing, also a ship or a facility. From anybody else they are matched |
 | And a price or a name is missing | Listed, not matched. A party without a name already stands among the unknown ones |
 | From another friend | Matched if the entry names the sale |
 | For nothing, or because the buyer joins the group | Matched at the price of the sale. That price is what the buyer gave or paid in ([312], [101]) |
@@ -2114,6 +2114,7 @@ Thirteen ways in which a purpose looks better or worse than it is:
 | Did the last plan come true? | [503] (11) |
 | What can we sell, what must we get, and at which price? | [508] (5), [404] |
 | What do we not know? | [203], [303], [805] |
+| Which of it should we find out first? | [805] (12) |
 | Who puts in and who takes out? | [1009] |
 | What can an outsider check? | [1106] |
 
@@ -2319,6 +2320,7 @@ flowchart TD
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
 10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). The worst and the best answer of all these cases are its two ends. It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party. Of two moments with the same answer the earlier counts.
 11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Do it twice: start from the books with every open entry in them, one without a time at the start, and from the books with none. Once all that hurt the answer are turned, look at every item again. Every answer on the way counts, also those with a single item turned. Never add up what each of them changes. The best end is found the same way.
+12. Under each open verdict list the items that could change it, the one that moves it furthest first, each with what would settle it and whom to ask. What can no longer change the verdict needs no search.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -2374,6 +2376,13 @@ flowchart LR
 | At its best: 52 − 48 | +4 | Self-maintaining |
 
 The verdict changes, so 5 cr are material here.
+
+| The shop shows +20 cr. What to find out first | It takes at worst, cr | Left at worst, cr |
+|---|---:|---|
+| Three things are open | 60 + 25 + 5 = 90 | 20 − 90 = −70 |
+| 1. Somebody counts the 10 plates on its shelf | 60 | −70 + 60 = −10 |
+| 2. The receipt of a guest who paid 25 cr turns up | 25 | −10 + 25 = +15. The shop `pays` |
+| 3. What were 5 cr of fuel for? | 5 | Nobody needs to know |
 
 What each kind of open item does to an answer. The sums stand in the folds below.
 
@@ -3472,7 +3481,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
-| [805] | Could it change a decision? | Compute the verdict at both ends of each open item, and of all together in rounds, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, of what friends owe or hold, of sales that the group paid for itself, and of what came in at the last moment | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
+| [805] | Could it change a decision? | Compute the verdict at both ends of each open item, and of all together in rounds, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, of what friends owe or hold, of sales that the group paid for itself, and of what came in at the last moment. What moves a verdict furthest stands first | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
 | [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was settled by the cutoff and what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
 | [902] | Shares are capital, notes are debts | Shares count when paid for. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |
