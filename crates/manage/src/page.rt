@@ -8,11 +8,11 @@ use crate::jobs::{Flight, Given, Jobs, Work};
 use crate::shape::{Row, count, hourly, largest, list, maybe, name, per};
 
 pub fn jobs(facts: &Facts, jobs: &Jobs, most: usize) -> J {
-    let usual = jobs.kinds.iter().map(|kind| obj(vec![("kind", s(&kind.kind)), ("ships", count(kind.ships)), ("hoursMs", count(kind.ms)), ("ofMs", count(kind.of)),
-        ("result", big(kind.result)), ("perHour", maybe(hourly(kind.result, kind.ms)))])).collect();
+    let usual = jobs.kinds.iter().map(|kind| Row { weight: kind.result, name: kind.kind.clone(), sums: vec![("ships", kind.ships as i128), ("hoursMs", kind.ms as i128), ("ofMs", kind.of as i128), ("result", kind.result)],
+        body: obj(vec![("kind", s(&kind.kind)), ("ships", count(kind.ships)), ("hoursMs", count(kind.ms)), ("ofMs", count(kind.of)), ("result", big(kind.result)), ("perHour", maybe(hourly(kind.result, kind.ms)))]) }).collect();
     let rows = jobs.works.iter().map(|work| Row { weight: work.result, name: work.id.clone(), sums: vec![("result", work.result), ("hoursMs", work.ms as i128)], body: job(facts, jobs, work, most) }).collect();
     let J::Obj(fields) = list(rows, most) else { return J::Null };
-    J::Obj([vec![("status".to_string(), s(facts.trust().status())), ("usual".to_string(), J::Arr(usual))], fields].concat())
+    J::Obj([vec![("status".to_string(), s(facts.trust().status())), ("usual".to_string(), list(usual, most))], fields].concat())
 }
 
 pub fn crafts(facts: &Facts, crafts: &[Craft], most: usize) -> J {

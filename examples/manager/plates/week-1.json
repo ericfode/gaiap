@@ -56,7 +56,7 @@
  },
  "jobs":{
   "status":"sound",
-  "usual":[{"kind":"hauler","ships":"2","hoursMs":"288000000","ofMs":"1238400000","result":"60000","perHour":"750"}],
+  "usual":{"rows":[{"kind":"hauler","ships":"2","hoursMs":"288000000","ofMs":"1238400000","result":"60000","perHour":"750"}],"rest":null},
   "rows":[
    {
     "id":"sell-plates",
@@ -207,7 +207,7 @@
   "rest":null
  },
  "stock":{"rows":[],"rest":null},
- "stuck":{"ships":[{"kind":"hauler","ships":"1","hoursMs":"28800000","worth":"6000","names":["ship:hauler-3"]}],"goods":{"rows":[],"rest":null},"orders":{"rows":[],"rest":null},"claims":{"rows":[],"rest":null},"unfinished":{"rows":[],"rest":null},"unresolved":{"rows":[],"rest":null}},
+ "stuck":{"ships":{"rows":[{"kind":"hauler","ships":"1","hoursMs":"28800000","worth":"6000","names":["ship:hauler-3"]}],"rest":null},"goods":{"rows":[],"rest":null},"orders":{"rows":[],"rest":null},"claims":{"rows":[],"rest":null},"unfinished":{"rows":[],"rest":null},"unresolved":{"rows":[],"rest":null}},
  "levers":{
   "status":"sound",
   "rows":[

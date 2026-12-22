@@ -232,7 +232,7 @@ What `--trace`, `--origin` or `--end` print: the way of one amount. The same wee
  "trust":{"status":"sound","share":"0","limit":"100","gaps":"0","moved":"240000"},
  "result":{"status":"sound","result":"70000","repeats":"70000","once":"0","before":null,"credits":{"start":"200000","received":"120000","paid":"120000","unexplained":"0","end":"200000","setAside":"0","reserve":"200000","free":"0"}},
  "went":{"credits":{"in":{"rows":[{"source":"sales","item":"plate","job":"sell-plates","amount":"120000","count":"1"}],"rest":null}}},
- "jobs":{"status":"sound","usual":[{"kind":"hauler","ships":"2","hoursMs":"288000000","ofMs":"1238400000","result":"60000","perHour":"750"}],
+ "jobs":{"status":"sound","usual":{"rows":[{"kind":"hauler","ships":"2","hoursMs":"288000000","ofMs":"1238400000","result":"60000","perHour":"750"}],"rest":null},
   "rows":[{"id":"sell-plates","received":"120000","spent":"20000","lost":"0","gave":{"rows":[],"rest":null},"kept":"0","books":"70000","result":"40000","perHour":"1000","usual":"750","above":"10000","verdict":"earns","reason":"above-usual",
     "took":{"rows":[{"from":"smelt","item":"plate","place":"foundry","units":"100","cost":"30000","price":"60000","source":"outside"}],"rest":null}}],"rest":null},
  "crafts":{"adds":"14000","saves":"30000"},

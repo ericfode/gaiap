@@ -373,7 +373,7 @@ def differences(report, twin):
     hands = {(row["id"], own["to"], own["item"], own["place"]): (int(own["units"]), int(own["cost"]), int(own["price"]), own["source"]) for row in report["jobs"]["rows"] for own in row["gave"]["rows"]}
     same("hand-overs", twin.hands, hands)
     same("kinds", {kind: tuple(row[key] for key in ("ships", "hours", "of", "result")) for kind, row in twin.kinds.items()},
-         {row["kind"]: (int(row["ships"]), int(row["hoursMs"]) // HOUR, int(row["ofMs"]), int(row["result"])) for row in report["jobs"]["usual"]})
+         {row["kind"]: (int(row["ships"]), int(row["hoursMs"]) // HOUR, int(row["ofMs"]), int(row["result"])) for row in report["jobs"]["usual"]["rows"]})
     world, result, trust = twin.world, report["result"], report["trust"]
     received, paid = sum(sum(job.received.values()) for job in world.jobs.values()), sum(sum(job.spent.values()) for job in world.jobs.values())
     share = math.ceil(Fraction(abs(world.gap) * WHOLE, received + paid + abs(world.gap)))
@@ -391,7 +391,7 @@ def differences(report, twin):
         idle[ship["kind"]] += [168 - ship["since"]] if ship["here"] and not ship["hours"] else []
     worth = lambda own, hours: nearest(Fraction(max(0, own["result"]) * sum(min(each, own["each"]) for each in hours), own["hours"]))
     same("idle ships", {kind: (len(hours), sum(hours), worth(twin.kinds[kind], hours) if kind in twin.kinds else None) for kind, hours in idle.items() if hours},
-         {row["kind"]: (int(row["ships"]), int(row["hoursMs"]) // HOUR, whole(row["worth"])) for row in report["stuck"]["ships"]})
+         {row["kind"]: (int(row["ships"]), int(row["hoursMs"]) // HOUR, whole(row["worth"])) for row in report["stuck"]["ships"]["rows"]})
     same("crafts", [(twin.adds, twin.saves)] if world.crafts else [], [(whole(row["adds"]), whole(row["saves"])) for row in report["crafts"]["rows"]])
     levers = {row["name"]: row for row in report["levers"]["rows"]}
     same("levers", sorted(twin.rows), sorted(levers))

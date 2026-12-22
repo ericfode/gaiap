@@ -40,7 +40,8 @@ pub fn read(facts: &Facts, prices: &Prices, jobs: &Jobs) -> R<Idle> {
         row.1 += ship.owned;
         row.2 += ship.owned.min(jobs.kind(&ship.kind).map_or(0, |own| own.each));
     }
-    let ships = fleets.into_iter().map(|(kind, (names, ms, fit))| Fleet { kind: kind.clone(), names, ms, worth: jobs.kind(kind).and_then(|own| per(own.result.max(0), own.ms, fit)) }).collect();
+    let mut ships: Vec<Fleet> = fleets.into_iter().map(|(kind, (names, ms, fit))| Fleet { kind: kind.clone(), names, ms, worth: jobs.kind(kind).and_then(|own| per(own.result.max(0), own.ms, fit)) }).collect();
+    ships.sort_by(|a, b| (b.worth, b.ms, &a.kind).cmp(&(a.worth, a.ms, &b.kind)));
     let supply = |item: &str, place: &str| policy.uses.iter().any(|row| row.item == item && row.place.as_deref().unwrap_or(place) == place && row.designation == "supply");
     let keep = |item: &str, place: &str| policy.keep.iter().filter(|row| row.item == item && row.place == place).map(|row| row.units).sum::<u64>();
     let mut goods = Vec::new();
@@ -63,13 +64,14 @@ impl Idle {
 
     pub fn show(&self, facts: &Facts, most: usize) -> J {
         let to = facts.policy.period.to;
-        let ships = self.ships.iter().map(|row| obj(vec![("kind", s(&row.kind)), ("ships", count(row.names.len() as u64)), ("hoursMs", count(row.ms)), ("worth", maybe(row.worth)), ("names", J::Arr(row.names.iter().take(most).map(|name| s(name)).collect()))])).collect();
+        let ships = self.ships.iter().enumerate().map(|(at, row)| Row { weight: (self.ships.len() - at) as i128, name: String::new(), sums: vec![("ships", row.names.len() as i128), ("hoursMs", row.ms as i128), ("worth", row.worth.unwrap_or(0))],
+            body: obj(vec![("kind", s(&row.kind)), ("ships", count(row.names.len() as u64)), ("hoursMs", count(row.ms)), ("worth", maybe(row.worth)), ("names", J::Arr(row.names.iter().take(most).map(|name| s(name)).collect()))]) }).collect();
         let goods = self.goods.iter().map(|row| Row { weight: row.brings, name: format!("{} {}", row.item, row.place), sums: vec![("cost", row.cost), ("brings", row.brings)],
             body: obj(vec![("item", s(&row.item)), ("place", s(&row.place)), ("units", count(row.units)), ("cost", big(row.cost)), ("brings", big(row.brings))]) }).collect();
         let open = |rows: &[Open]| list(rows.iter().map(|open| Row { weight: open.amount, name: open.lot.clone(), sums: vec![("amount", open.amount)],
             body: obj(vec![("lot", s(&open.lot)), ("kind", s(&open.kind)), ("job", name(&open.job)), ("party", name(&open.party)), ("place", name(&open.place)), ("amount", big(open.amount)),
                 ("ageMs", count(to - open.since)), ("quietMs", count(to - open.last)), ("dueMs", clock(open.due))]) }).collect(), most);
-        obj(vec![("ships", J::Arr(ships)), ("goods", list(goods, most)), ("orders", open(&self.orders)), ("claims", open(&self.claims)), ("unfinished", open(&self.unfinished)), ("unresolved", open(&self.unresolved))])
+        obj(vec![("ships", list(ships, most)), ("goods", list(goods, most)), ("orders", open(&self.orders)), ("claims", open(&self.claims)), ("unfinished", open(&self.unfinished)), ("unresolved", open(&self.unresolved))])
     }
 }
 

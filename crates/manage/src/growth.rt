@@ -108,7 +108,7 @@ fn holds(hold: &J) -> Option<String> {
         }
         "credits" => Some(format!("Credits hold you back: {}, and your purse is at its reserve.", waits())),
         "places" => Some(format!("{} holds you back: it gives no more, and {}.", title(&word(hold, "way").replace(':', " ")), waits())),
-        "buyers" => Some(if item.is_empty() { "Buyers hold you back: no bid is open.".to_string() } else { format!("Buyers hold you back: nobody bids for more {} {place}.", many(item, 2)) }),
+        "buyers" => Some(if item.is_empty() { "Buyers hold you back: nobody bids for what you can make or bring.".to_string() } else { format!("Buyers hold you back: nobody bids for more {} {place}.", many(item, 2)) }),
         _ => None,
     }
 }

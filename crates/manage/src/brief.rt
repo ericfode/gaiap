@@ -6,7 +6,7 @@ use crate::ask::Ask;
 use crate::facts::{Facts, SHARED, Trust};
 use crate::growth::{last, told, word};
 use crate::idle::Idle;
-use crate::jobs::{Jobs, SERVING, Work};
+use crate::jobs::{Jobs, Kind, SERVING, Work};
 use crate::money::{arrows, sum};
 use crate::plan::{Lever, Levers, Taken};
 use crate::shape::{HOUR, hourly};
@@ -53,6 +53,12 @@ impl Page {
     }
 
     fn say(&mut self, text: String) { self.put(format!("  {text}"), 2); }
+
+    fn few(&mut self, rows: Vec<String>, what: &str) {
+        let others = rows.len().saturating_sub(self.most);
+        for text in rows.into_iter().take(self.most) { self.say(text); }
+        if others > 0 { self.say(more(others, what)); }
+    }
 
     fn head(&mut self, text: &str) { self.lines.push(String::new()); self.lines.push(text.to_string()); }
 
@@ -129,16 +135,15 @@ impl Page {
         if shown.is_empty() { return self.say("No job had work or credits.".to_string()); }
         let most = 2 * self.most + 2;
         let low = if shown.len() > most { most / 3 } else { 0 };
+        let middle = if low > 0 { &shown[most - low..shown.len() - low] } else { &shown[..0] };
+        let between = credits(middle.iter().map(|work| work.result).sum());
         let wide = |rows: &mut dyn Iterator<Item = String>| rows.map(|text| text.chars().count()).max().unwrap_or(0);
-        let left = wide(&mut shown.iter().map(|work| credits(work.result)));
+        let left = wide(&mut shown.iter().map(|work| credits(work.result)).chain(std::iter::once(between.clone())));
         let (name, hang) = (wide(&mut shown.iter().map(|work| work.title.clone())), left + 4);
         let fleet = |work: &Work| if work.ships.is_empty() { "no ships".to_string() } else { listed(&work.ships.iter().map(|(kind, row)| some(kind, row.0)).collect::<Vec<_>>()) };
         let flown = wide(&mut shown.iter().map(|work| fleet(work)));
         for (at, work) in shown.iter().enumerate() {
-            if low > 0 && at == most - low {
-                let middle = &shown[at..shown.len() - low];
-                self.say(format!("{:>left$}  {} more jobs in between", credits(middle.iter().map(|work| work.result).sum()), middle.len()));
-            }
+            if low > 0 && at == most - low { self.say(format!("{between:>left$}  {} more jobs in between", middle.len())); }
             if low > 0 && at >= most - low && at < shown.len() - low { continue; }
             let peers = jobs.works.iter().filter(|other| other.ships.keys().any(|kind| work.ships.contains_key(kind))).count();
             let pace = match (work.hourly(), work.above().and_then(|above| hourly(above, work.ms))) {
@@ -149,10 +154,13 @@ impl Page {
             self.say(format!("{:>left$}  {:<name$}  {:<flown$}  {pace}", credits(work.result), work.title, fleet(work)));
             let gone: Vec<String> = facts.lost(&work.id).into_iter().map(|(what, count)| format!("{} lost {}", units(count), many(&what, count))).collect();
             if SERVING.contains(&work.aim.as_str()) {
-                for goal in &work.goals {
-                    if let (Some(reached), Some(each), Some(aim)) = (goal.reached, goal.each, goal.goal) { self.put(format!("{:hang$}{}: {}, at a cost of {} each. The goal was {}.", "", title(&goal.metric), whole(reached), credits(each), units(aim)), hang); }
+                let mut others = Vec::new();
+                for (at, goal) in work.goals.iter().enumerate() {
+                    let Some(reached) = goal.reached else { continue };
+                    let Some(aim) = goal.goal.filter(|_| at < self.most) else { others.push(format!("{} {}", thing(&goal.metric), whole(reached))); continue };
+                    let cost = goal.each.map_or(String::new(), |each| format!(", at a cost of {} each", credits(each)));
+                    self.put(format!("{:hang$}{}: {}{cost}. The goal was {}.", "", title(&goal.metric), whole(reached), units(aim)), hang);
                 }
-                let others: Vec<String> = work.goals.iter().filter(|goal| goal.goal.is_none()).filter_map(|goal| Some(format!("{} {}", thing(&goal.metric), whole(goal.reached?)))).collect();
                 if !others.is_empty() { self.put(format!("{:hang$}Also recorded: {}.", "", listed(&others)), hang); }
             }
             if work.lost > 0 { self.put(format!("{:hang$}That counts {} for {}.", "", credits(work.lost), if gone.is_empty() { "losses".to_string() } else { listed(&gone) }), hang); }
@@ -168,8 +176,13 @@ impl Page {
         if let [kind] = &jobs.kinds[..] {
             self.say(format!("{} usually earned {} an hour. It was at work for {} of {} {word}.", capital(&a(&kind.kind)), credits(hourly(kind.result, kind.ms).unwrap_or(0)), time(kind.ms, kind.ships), time(whole, 1)));
         } else if !jobs.kinds.is_empty() {
-            self.say(format!("What an hour usually earned: {}.", listed(&jobs.kinds.iter().map(|kind| format!("{} {}", thing(&kind.kind), credits(hourly(kind.result, kind.ms).unwrap_or(0)))).collect::<Vec<_>>())));
-            self.say(format!("At work, of {} {word}: {}.", time(whole, 1), listed(&jobs.kinds.iter().map(|kind| format!("{} {}", thing(&kind.kind), time(kind.ms, kind.ships))).collect::<Vec<_>>())));
+            let mut kinds: Vec<&Kind> = jobs.kinds.iter().collect();
+            kinds.sort_by(|a, b| b.result.abs().cmp(&a.result.abs()));
+            let others = kinds.split_off(kinds.len().min(self.most + 1)).len();
+            kinds.sort_by(|a, b| a.kind.cmp(&b.kind));
+            self.say(format!("What an hour usually earned: {}.", listed(&kinds.iter().map(|kind| format!("{} {}", thing(&kind.kind), credits(hourly(kind.result, kind.ms).unwrap_or(0)))).collect::<Vec<_>>())));
+            self.say(format!("At work, of {} {word}: {}.", time(whole, 1), listed(&kinds.iter().map(|kind| format!("{} {}", thing(&kind.kind), time(kind.ms, kind.ships))).collect::<Vec<_>>())));
+            if others > 0 { self.say(more(others, " kind")); }
         }
         if jobs.works.iter().any(|work| work.id == SHARED && work.active()) { self.say("Shared by all jobs: costs without a job, and goods from before that cost less than they do today.".to_string()); }
     }
@@ -196,16 +209,16 @@ impl Page {
     fn idle(&mut self, facts: &Facts, jobs: &Jobs, idle: &Idle) {
         self.head("WHAT STANDS IDLE");
         let (before, most, to) = (self.lines.len(), self.most, facts.policy.period.to);
-        for row in &idle.ships {
+        self.few(idle.ships.iter().map(|row| {
             let few = if row.names.len() > most { String::new() } else { format!(": {}", listed(&row.names.iter().map(|name| ship(name).to_string()).collect::<Vec<_>>())) };
             let worth = row.worth.filter(|worth| *worth > 0).map_or(String::new(), |worth| format!(" Usually {} would have earned {}.", if row.names.len() > 1 { "they" } else { "it" }, credits(worth)));
-            self.say(format!("{} without work{few}, for {}{}.{worth}", some(&row.kind, row.names.len() as u64), long(row.ms / row.names.len() as u64), if row.names.len() > 1 { " each" } else { "" }));
-        }
-        for row in idle.goods.iter().take(most) { self.say(format!("{} {} that nobody uses. {} would bring {}.", some(&row.item, row.units), at(&row.place), if row.units == 1 { "It" } else { "They" }, credits(row.brings))); }
-        for open in idle.orders.iter().take(most) { self.say(format!("{} set aside for a bid {} that nobody has filled for {}.", credits(open.amount), at(&open.place), long(to - open.last))); }
-        for open in idle.claims.iter().take(most) { self.say(format!("{} that {} still owes.", credits(open.amount), title(&open.party))); }
-        for open in idle.unfinished.iter().take(most) { self.say(format!("{} began {} ago and has not ended.", open.called(), long(to - open.since))); }
-        for open in idle.unresolved.iter().take(most) { self.say(format!("{} held for a command whose answer was lost {} ago.", credits(open.amount), long(to - open.since))); }
+            format!("{} without work{few}, for {}{}.{worth}", some(&row.kind, row.names.len() as u64), long(row.ms / row.names.len() as u64), if row.names.len() > 1 { " each" } else { "" })
+        }).collect(), " kind");
+        self.few(idle.goods.iter().map(|row| format!("{} {} that nobody uses. {} would bring {}.", some(&row.item, row.units), at(&row.place), if row.units == 1 { "It" } else { "They" }, credits(row.brings))).collect(), " good");
+        self.few(idle.orders.iter().map(|open| format!("{} set aside for a bid {} that nobody has filled for {}.", credits(open.amount), at(&open.place), long(to - open.last))).collect(), " bid");
+        self.few(idle.claims.iter().map(|open| format!("{} that {} still owes.", credits(open.amount), title(&open.party))).collect(), " claim");
+        self.few(idle.unfinished.iter().map(|open| format!("{} began {} ago and has not ended.", open.called(), long(to - open.since))).collect(), " unfinished job");
+        self.few(idle.unresolved.iter().map(|open| format!("{} held for a command whose answer was lost {} ago.", credits(open.amount), long(to - open.since))).collect(), " lost answer");
         if self.lines.len() == before { self.say(if jobs.kinds.is_empty() { "Nothing." } else { "Nothing. Every ship had work." }.to_string()); }
     }
 
@@ -245,8 +258,7 @@ impl Page {
     fn ask(&mut self, questions: &[Ask]) {
         self.head("WHAT TO FIND OUT FIRST");
         if questions.is_empty() { return self.say("Nothing. The books answer every question of this page.".to_string()); }
-        for row in questions.iter().take(self.most) { self.say(row.says.clone()); }
-        if questions.len() > self.most { self.say(more(questions.len() - self.most, " question")); }
+        self.few(questions.iter().map(|row| row.says.clone()).collect(), " question");
     }
 }
 

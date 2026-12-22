@@ -148,7 +148,7 @@ READ = {
     "free": lambda own: own["result"]["credits"]["free"], "owns": lambda own: own["result"]["owns"]["end"],
     "carry": lambda own: job(own, "sell-plates")["result"], "carry-hour": lambda own: job(own, "sell-plates")["perHour"],
     "mine": lambda own: job(own, "bring-ore")["result"], "mine-hour": lambda own: job(own, "bring-ore")["perHour"], "smelt": lambda own: job(own, "smelt")["result"],
-    "usual": lambda own: own["jobs"]["usual"][0]["perHour"], "crafting": lambda own: own["crafts"]["adds"], "saving": lambda own: own["crafts"]["saves"],
+    "usual": lambda own: own["jobs"]["usual"]["rows"][0]["perHour"], "crafting": lambda own: own["crafts"]["adds"], "saving": lambda own: own["crafts"]["saves"],
     "left": lambda own: own["wheel"]["turns"][-1]["left"], "more": lambda own: at(own["wheel"]["turns"][-1], "more.amount"),
     "payback": lambda own: None if own["wheel"]["turns"][-1]["payback"] is None else Fraction(own["wheel"]["turns"][-1]["payback"]) / 100,
 }
@@ -259,8 +259,8 @@ class Large(unittest.TestCase):
     def test_the_faction_adds_up_to_its_own_totals(self):
         money, own = self.page["result"]["credits"], self.page
         self.assertEqual((money["start"], money["end"], money["free"], own["trust"]["gaps"]), ("20548960", "24000000", "12000000", str(faction.UNEXPLAINED)))
-        self.assertEqual(sum(int(kind["ships"]) for kind in own["stuck"]["ships"]) + sum(faction.JOBS[key]["ships"] for key in faction.JOBS), 312)
-        self.assertEqual([(kind["kind"], kind["ships"]) for kind in own["stuck"]["ships"]], [("hauler", "26")])
+        self.assertEqual(sum(int(kind["ships"]) for kind in own["stuck"]["ships"]["rows"]) + sum(faction.JOBS[key]["ships"] for key in faction.JOBS), 312)
+        self.assertEqual([(kind["kind"], kind["ships"]) for kind in own["stuck"]["ships"]["rows"]], [("hauler", "26")])
         hands = [(own["id"], hand["to"], hand["item"], hand["units"], hand["price"]) for own in own["jobs"]["rows"] for hand in own["gave"]["rows"]]
         self.assertEqual(hands, [("ice", "guests", "water", "2850", str(2_850 * faction.WATER_ASK))])
         self.assertEqual([lever["lever"] for lever in own["levers"]["plan"]["rows"]], ["stop outer", "open plate aurora at 9.10", "open fare borealis at 9.25", "stop vega"])
@@ -372,18 +372,22 @@ class Small(unittest.TestCase):
                       pilot.event("goods", 3, "buy", {"by": [cash(50 * CR)], "goods": [good("ore", 10, 30 * CR), good("water", 5, 20 * CR)]}, **at)]
             self.assertIn(says, " ".join(brief(booked("put-in", events, pilot.policy())).split()))
 
-    def test_a_page_about_many_jobs_still_fits(self):
-        halls = [f"hall-{number}" for number in range(14)]
-        events = [pilot.event("start", 0, "open", {"balances": [cash(900 * CR)]})]
+    def test_a_page_about_many_things_still_fits(self):
+        halls, letters = [f"hall-{number}" for number in range(14)], "abcdefghijklmnopqrstuvwxyz"
+        events = [pilot.event("start", 0, "open", {"balances": [cash(900 * CR)], "goods": [good(f"stone-{name}", 10, 10 * CR, place="aurora") for name in letters], "plant": [asset(f"ship:{name}", 10 * CR, item=f"boat-{name}", place="aurora") for name in letters]})]
+        events += [pilot.event(f"bid-{number}", 5, "begin", {"as": "bid", "cash": [till(10 * CR)]}, lot=f"bid-{number}", purpose="hall-1", actor="pilot-1", place="aurora") for number in range(9)]
         for number, name in enumerate(halls):
             at = {"purpose": name, "actor": "pilot-1", "place": "aurora"}
             events += [pilot.event(f"{name}-rent", 2, "spend", {"by": [cash((10 + number) * CR)], "into": [line("upkeep")]}, party="yard", **at),
                        pilot.event(f"{name}-days", 9, "achieve", {"results": [{"metric": metric, "amount": "5"} for metric in ("open-days", "guests", "meals", "beds")]}, **at)]
         goals = [{"metric": metric, "amount": "7"} for metric in ("open-days", "guests", "meals")]
-        books = booked("halls", events, {**pilot.policy(), "purposes": [{**pilot.policy()["purposes"][0], "id": name, "title": name.replace("-", " ").capitalize(), "aim": "support", "goals": goals} for name in halls]})
-        text = brief(books)
+        quotes = [{"item": f"stone-{name}", "place": "aurora", "side": "bid", "price": "300", "depth": "10", "atMs": pilot.policy()["period"]["toMs"]} for name in letters]
+        books = booked("halls", events, {**pilot.policy(), "quotes": quotes, "purposes": [{**pilot.policy()["purposes"][0], "id": name, "title": name.replace("-", " ").capitalize(), "aim": "support", "goals": goals} for name in halls]})
+        text, own = brief(books), page(books)
         self.assertLessEqual(len(text.splitlines()), 80)
-        self.assertEqual(len(page(books)["jobs"]["rows"]), 14)
+        self.assertEqual([(len(part["rows"]), part["rest"] and part["rest"]["count"]) for part in (own["stuck"]["ships"], own["stuck"]["goods"], own["levers"], own["jobs"])], [(25, "1"), (25, "1"), (25, "1"), (14, None)])
+        for what in ("kinds", "goods", "bids"):
+            self.assertRegex(text, rf"\d+ more {what} are in the full report\.")
         self.assertRegex(text, r"-\d+\.00  \d+ more jobs in between")
         self.assertEqual(sum(int(amount) for amount in re.findall(r"^ +-(\d+)\.00  (?:Hall \d+|\d+ more jobs)", text, re.M)), sum(10 + number for number in range(14)))
 
@@ -399,7 +403,7 @@ class Small(unittest.TestCase):
         self.assertEqual([(open["lot"], open["amount"], int(open["quietMs"]) // HOUR) for open in own["stuck"]["orders"]["rows"]], [("old", "5000", 68)])
         self.assertEqual([(open["lot"], int(open["ageMs"]) // HOUR) for open in own["stuck"]["unfinished"]["rows"]], [("late", 25)])
         self.assertEqual([(lever["name"], lever["adds"]) for lever in own["levers"]["rows"] if not lever["per"] == "turn"], [("free old", "5000")])
-        self.assertEqual((own["result"]["credits"]["setAside"], own["result"]["credits"]["free"], own["stuck"]["ships"]), ("10000", "38000", []))
+        self.assertEqual((own["result"]["credits"]["setAside"], own["result"]["credits"]["free"], own["stuck"]["ships"]["rows"]), ("10000", "38000", []))
 
     def test_goods_that_nobody_took_for_a_week_are_stuck(self):
         at, water = {"purpose": "hall", "actor": "pilot-1", "place": "aurora"}, {"item": "water", "place": "aurora"}

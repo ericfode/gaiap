@@ -41,7 +41,9 @@ pub fn thing(item: &str) -> String { item.replace('_', " ").replace('-', " ") }
 pub fn many(item: &str, count: u64) -> String {
     let word = thing(item);
     let last = word.rsplit(' ').next().unwrap_or("");
-    if count == 1 || UNCOUNTED.contains(&last) || last.ends_with('s') || last.ends_with("um") { word } else { format!("{word}s") }
+    if count == 1 || UNCOUNTED.contains(&last) || last.ends_with('s') || last.ends_with("um") { return word; }
+    if ["x", "ch", "sh"].iter().any(|end| last.ends_with(end)) { return format!("{word}es"); }
+    match last.strip_suffix('y') { Some(stem) if !stem.ends_with(['a', 'e', 'o', 'u']) => format!("{}ies", &word[..word.len() - 1]), _ => format!("{word}s") }
 }
 
 pub fn a(item: &str) -> String {

@@ -87,14 +87,17 @@
  },
  "jobs":{
   "status":"sound",
-  "usual":[
-   {"kind":"corvette","ships":"29","hoursMs":"16475220000","ofMs":"16930800000","result":"-2490000","perHour":"-544"},
-   {"kind":"cutter","ships":"22","hoursMs":"12669360000","ofMs":"13305600000","result":"1047865","perHour":"298"},
-   {"kind":"driller","ships":"30","hoursMs":"12305160000","ofMs":"18144000000","result":"1022735","perHour":"299"},
-   {"kind":"freighter","ships":"100","hoursMs":"57833880000","ofMs":"59263200000","result":"-5383610","perHour":"-335"},
-   {"kind":"hauler","ships":"71","hoursMs":"41537280000","ofMs":"58057200000","result":"8108235","perHour":"703"},
-   {"kind":"liner","ships":"38","hoursMs":"20508600000","ofMs":"22982400000","result":"1267660","perHour":"223"}
-  ],
+  "usual":{
+   "rows":[
+    {"kind":"hauler","ships":"71","hoursMs":"41537280000","ofMs":"58057200000","result":"8108235","perHour":"703"},
+    {"kind":"liner","ships":"38","hoursMs":"20508600000","ofMs":"22982400000","result":"1267660","perHour":"223"},
+    {"kind":"cutter","ships":"22","hoursMs":"12669360000","ofMs":"13305600000","result":"1047865","perHour":"298"},
+    {"kind":"driller","ships":"30","hoursMs":"12305160000","ofMs":"18144000000","result":"1022735","perHour":"299"},
+    {"kind":"corvette","ships":"29","hoursMs":"16475220000","ofMs":"16930800000","result":"-2490000","perHour":"-544"},
+    {"kind":"freighter","ships":"100","hoursMs":"57833880000","ofMs":"59263200000","result":"-5383610","perHour":"-335"}
+   ],
+   "rest":null
+  },
   "rows":[
    {
     "id":"exchange",
@@ -1661,42 +1664,45 @@
  },
  "stock":{"rows":[],"rest":null},
  "stuck":{
-  "ships":[
-   {
-    "kind":"hauler",
-    "ships":"26",
-    "hoursMs":"15724800000",
-    "worth":"3013205",
-    "names":[
-     "ship:hauler-291",
-     "ship:hauler-292",
-     "ship:hauler-293",
-     "ship:hauler-294",
-     "ship:hauler-295",
-     "ship:hauler-296",
-     "ship:hauler-297",
-     "ship:hauler-298",
-     "ship:hauler-299",
-     "ship:hauler-300",
-     "ship:hauler-301",
-     "ship:hauler-302",
-     "ship:hauler-303",
-     "ship:hauler-304",
-     "ship:hauler-305",
-     "ship:hauler-306",
-     "ship:hauler-307",
-     "ship:hauler-308",
-     "ship:hauler-309",
-     "ship:hauler-310",
-     "ship:hauler-311",
-     "ship:hauler-312",
-     "ship:hauler-313",
-     "ship:hauler-314",
-     "ship:hauler-315",
-     "ship:hauler-316"
-    ]
-   }
-  ],
+  "ships":{
+   "rows":[
+    {
+     "kind":"hauler",
+     "ships":"26",
+     "hoursMs":"15724800000",
+     "worth":"3013205",
+     "names":[
+      "ship:hauler-291",
+      "ship:hauler-292",
+      "ship:hauler-293",
+      "ship:hauler-294",
+      "ship:hauler-295",
+      "ship:hauler-296",
+      "ship:hauler-297",
+      "ship:hauler-298",
+      "ship:hauler-299",
+      "ship:hauler-300",
+      "ship:hauler-301",
+      "ship:hauler-302",
+      "ship:hauler-303",
+      "ship:hauler-304",
+      "ship:hauler-305",
+      "ship:hauler-306",
+      "ship:hauler-307",
+      "ship:hauler-308",
+      "ship:hauler-309",
+      "ship:hauler-310",
+      "ship:hauler-311",
+      "ship:hauler-312",
+      "ship:hauler-313",
+      "ship:hauler-314",
+      "ship:hauler-315",
+      "ship:hauler-316"
+     ]
+    }
+   ],
+   "rest":null
+  },
   "goods":{"rows":[],"rest":null},
   "orders":{"rows":[],"rest":null},
   "claims":{"rows":[],"rest":null},

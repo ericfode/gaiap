@@ -145,11 +145,14 @@
  },
  "jobs":{
   "status":"sound",
-  "usual":[
-   {"kind":"hauler","ships":"2","hoursMs":"234000000","ofMs":"788400000","result":"-122056","perHour":"-1878"},
-   {"kind":"miner","ships":"1","hoursMs":"252000000","ofMs":"864000000","result":"62000","perHour":"886"},
-   {"kind":"scout","ships":"2","hoursMs":"255600000","ofMs":"1267980000","result":"-100","perHour":"-1"}
-  ],
+  "usual":{
+   "rows":[
+    {"kind":"miner","ships":"1","hoursMs":"252000000","ofMs":"864000000","result":"62000","perHour":"886"},
+    {"kind":"scout","ships":"2","hoursMs":"255600000","ofMs":"1267980000","result":"-100","perHour":"-1"},
+    {"kind":"hauler","ships":"2","hoursMs":"234000000","ofMs":"788400000","result":"-122056","perHour":"-1878"}
+   ],
+   "rest":null
+  },
   "rows":[
    {
     "id":"mine-ore",
@@ -981,7 +984,7 @@
   "rest":null
  },
  "stuck":{
-  "ships":[],
+  "ships":{"rows":[],"rest":null},
   "goods":{"rows":[{"item":"relic","place":"borealis","units":"40","cost":"40000","brings":"40000"}],"rest":null},
   "orders":{"rows":[],"rest":null},
   "claims":{"rows":[{"lot":"claim-1","kind":"claimed","job":"sell-plates","party":"insurer","place":null,"amount":"125000","ageMs":"396780000","quietMs":"321180000","dueMs":"1796817600000"}],"rest":null},

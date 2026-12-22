@@ -48,7 +48,7 @@
  },
  "jobs":{
   "status":"sound",
-  "usual":[{"kind":"hauler","ships":"4","hoursMs":"576000000","ofMs":"2419200000","result":"120000","perHour":"750"}],
+  "usual":{"rows":[{"kind":"hauler","ships":"4","hoursMs":"576000000","ofMs":"2419200000","result":"120000","perHour":"750"}],"rest":null},
   "rows":[
    {
     "id":"sell-plates",
@@ -213,7 +213,7 @@
   "rest":null
  },
  "stock":{"rows":[],"rest":null},
- "stuck":{"ships":[],"goods":{"rows":[],"rest":null},"orders":{"rows":[],"rest":null},"claims":{"rows":[],"rest":null},"unfinished":{"rows":[],"rest":null},"unresolved":{"rows":[],"rest":null}},
+ "stuck":{"ships":{"rows":[],"rest":null},"goods":{"rows":[],"rest":null},"orders":{"rows":[],"rest":null},"claims":{"rows":[],"rest":null},"unfinished":{"rows":[],"rest":null},"unresolved":{"rows":[],"rest":null}},
  "levers":{"status":"sound","rows":[],"rest":null,"plan":{"rows":[],"rest":null,"adds":"0","once":"0","result":null}},
  "wheel":{
   "turns":[
