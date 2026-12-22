@@ -80,7 +80,8 @@ fn plain(f: &Frame, line: usize, at: Dims) -> Dims {
     let none = ledger::model::NOWHERE;
     match CHART[line].line {
         "stock" if f.p.pools == Pools::Entity => Dims { item: at.item, ..none },
-        "work-in-progress" if !at.lot.is_none() => Dims { lot: at.lot, ..none },
+        "work-in-progress" if at.lot.is_none() => Dims { place: at.place, ..none },
+        "work-in-progress" => Dims { lot: at.lot, ..none },
         _ => Dims { item: at.item, place: at.place, lot: at.lot, party: at.party, ..none },
     }
 }

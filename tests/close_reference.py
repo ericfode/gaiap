@@ -1297,7 +1297,8 @@ class Close:
                 row["friendly"] = big(self.leaning(axis, name))
             row.update({k: str(part[k]) for k in {"purpose": (), "place": ("holds", "directHolds", "average", "directAverage"), "party": ("owedToUs", "owedByUs", "tied")}[axis]})
             if axis == "purpose":
-                row.update(inherited=str(-sum(amount for _, _, amount in passed)), elsewhere=str(self.elsewhere(name)), committed=str(committed), active=self.active(name), span="start" if self.lives(name) else "period", toDate={k: big(v) for k, v in ever.items() if k != "friendly"})
+                row.update(inherited=str(-sum(amount for _, _, amount in passed)), elsewhere=str(self.elsewhere(name)), committed=str(committed), active=self.active(name), span="start" if self.lives(name) else "period", toDate={k: big(v) for k, v in ever.items() if k != "friendly"},
+                           case=self.aim_of(name).show() if self.aim_of(name) else None)
             row["prior"] = self.prior(net_in)
             row.update(followed([*((p.entry, p.delta) for p in now.posts(now.during, lambda c: earning(c) and c in under)), *((e, amount) for e, _, amount in passed)]))
             out.append(row)
@@ -1305,7 +1306,7 @@ class Close:
 
     def active(self, name):
         about = lambda purpose: name in self.up("purpose", purpose)
-        return any(about(e.at["purpose"]) and (e.at["purpose"] in self.tree("purpose") or not e.at["purpose"]) or e.touches(lambda c: about(c.purpose)) for e in self.now.during) or bool(self.passed_on(self.now, name))
+        return any(about(e.at["purpose"]) and (e.at["purpose"] in self.tree("purpose") or not e.at["purpose"]) or e.touches(lambda c: about(c.purpose)) for e in self.now.during) or bool(self.passed_on(self.now, name)) or bool(name) and self.stirred(name)
 
     def purposes(self):
         return self.cut("purpose")

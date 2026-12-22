@@ -3,6 +3,7 @@ use ledger::model::Journal;
 use ledger::policy::{Period, Policy, Pools};
 use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
+use crate::aims;
 use crate::audit;
 use crate::board::{Board, Scene};
 use crate::books;
@@ -20,6 +21,7 @@ use crate::goods::{Goods, custody, plant};
 use crate::habit::stretch;
 use crate::holders;
 use crate::hours;
+use crate::inputs;
 use crate::issued;
 use crate::jobs;
 use crate::late;
@@ -29,7 +31,7 @@ use crate::members;
 use crate::notes;
 use crate::open;
 use crate::origin::Origins;
-use crate::outcomes::Outcomes;
+use crate::outcomes::{Outcomes, started};
 use crate::public;
 use crate::purchases;
 use crate::rates;
@@ -81,18 +83,21 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let purposes = Cut::new(f, &now, before, &trade, Axis::Purpose)?;
     let places = Cut::new(f, &now, before, &trade, Axis::Place)?;
     let parties = Cut::new(f, &now, before, &trade, Axis::Party)?;
-    let outcomes = Outcomes::gather(f, &now, before, &purposes);
-    let crew = Crew::new(f, &now, &purposes, &places.tree);
+    let begun = started(f, &now, &purposes.tree);
+    let outcomes = Outcomes::gather(f, &now, before, &purposes, &begun);
+    let crew = Crew::new(f, &now, &purposes, &places.tree, &begun);
+    let blanks = inputs::unpriced(f, &now, &goods);
+    let aims = aims::gather(f, &now, &purposes, &goods, &blanks, &begun);
     let charged = rates::gather(f, &now);
     let mut worths = values::gather(f, &now, &goods, &stores, &opens, &charged);
     let works = jobs::gather(f, &now, &opens, &charged, &mut worths);
-    let scene = Scene { f, now: &now, purposes: &purposes, places: &places, outcomes: &outcomes, goods: &goods, roots: &roots, trade: &trade, crew: &crew };
+    let scene = Scene { f, now: &now, purposes: &purposes, places: &places, outcomes: &outcomes, goods: &goods, roots: &roots, trade: &trade, crew: &crew, aims: &aims };
     let mut board = Board::new(&scene);
     let trips = trips::round(f, &now);
     let backs = Backs::new(f, &now);
     let dears = dear::gather(f, &now, &Shelves { goods: &goods, stores: &stores, worths: &worths, works: &works }, &bought);
     let lates = late::gather(&scene, &board);
-    let found = doubts::Findings { counts: &counts, worths: &worths, works: &works, trips: &trips, opens: &opens, trusts: &trusts, dears: &dears, lates: &lates };
+    let found = doubts::Findings { counts: &counts, worths: &worths, works: &works, trips: &trips, opens: &opens, trusts: &trusts, dears: &dears, lates: &lates, blanks: &blanks };
     let items = doubts::gather(&scene, &mut board, &found);
     let mut lines = position.show(f, &now, before);
     lines.push(equity::accumulated(f, &now, before)?);
@@ -108,7 +113,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
         ("resources", J::Arr(goods.show(f, &now, before, &counts))), ("custody", J::Arr(custody(f, &now))), ("values", J::Arr(values::rows(f, &now, &worths))),
         ("rates", J::Arr(rates::rows(f, &charged))), ("jobs", J::Arr(jobs::rows(f, &works))),
         ("replacement", restore::schedule(j, p)?), ("outcomes", J::Arr(outcomes.show(f, before, &purposes.tree))),
-        ("purposes", J::Arr(purposes.show(f, before))), ("places", J::Arr(places.show(f, before))), ("parties", J::Arr(parties.show(f, before))), ("friends", J::Arr(friends::rows(f, &trade.deals))),
+        ("purposes", J::Arr(purposes.show(f, before, &aims))), ("places", J::Arr(places.show(f, before, &aims))), ("parties", J::Arr(parties.show(f, before, &aims))), ("friends", J::Arr(friends::rows(f, &trade.deals))),
         ("trust", J::Arr(trust::rows(f, &trusts))), ("dear", J::Arr(dear::rows(f, &dears))), ("favors", J::Arr(trade.favors.iter().filter(|favor| !favor.early).map(|favor| favor.show(f)).collect())),
         ("members", J::Arr(members::rows(f, &now, &places, &trade.deals, &crew))), ("effort", J::Arr(effort.show(f, &now, before))), ("hours", J::Arr(hours::rows(f, &now))), ("instruments", J::Arr(holders::rows(f, &now))), ("outsiders", holders::outsiders(f, &now)),
         ("open", J::Arr(open::rows(f, &now, &opens))), ("ageing", J::Arr(open::ageing(f, &opens))), ("counts", J::Arr(counts.show(f))),

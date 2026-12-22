@@ -378,10 +378,57 @@ Three cuts of the same result. In each of them the rows without a parent add up 
 | `committed` | purposes | Promised to pay and not yet paid |
 | `span` | purposes | `start`: judged by everything since the first entry, for orders and projects. `period`: judged by the period |
 | `toDate` `active` | purposes | The same sums since the first entry, and whether anything happened in the period |
+| `case` | purposes | The numbers behind [its answer](#did-it-pay). `null` if its aim is not `earn` |
 | `holds` `directHolds` | places | Assets at the end, less what is taken off |
 | `average` `directAverage` | places | Assets on average over the period. `net` ÷ `average` is what a place earns on what it ties up |
 | `owedToUs` `owedByUs` | parties | Claims and debts, never netted |
 | `gained` `lost` `above` `tied` | parties | See [friends](#friends-and-strangers) |
+
+### Did it pay?
+
+A purpose with the aim `earn` is asked the same questions three times: with the numbers of the books, at the worst and at the best that the open items allow. Only if all three give one word, the answer is `firm`.
+
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
+flowchart TD
+  P(["A purpose that is to earn,<br/>with all that is below it"]) --> H{{"happened?"}}
+  H -- no --> Q["quiet"]
+  H -- yes --> F{{"feeds: nothing sold, no goal,<br/>and all its cost went on?"}}
+  F -- yes ---> E["feeds"]
+  F -- no --> S{{"sales above 0, and<br/>net at least 0?"}}
+  S -- yes --> Y["yes"]
+  S -- no --> R{{"runs, and could what it holds<br/>close the gap?"}}
+  R -- yes --> U["unfinished"]
+  R -- no --> C{{"cost, worked,<br/>or net below 0?"}}
+  C -- yes --> N["no"]
+  C -- no --> J["quiet"]
+```
+
+`yes` is what the standard calls `pays`, and `no` is `costs`. The numbers stand in `purposes[].case`:
+
+| Field | Meaning |
+|---|---|
+| `happened` | Something was used, sold, lost, reached or worked for it in the period |
+| `runs` `endsMs` | An order or project runs for 30 days from its first entry, or until somebody closes it. The others have no end and are never `unfinished` |
+| `sales` | Goods, services, interest and ships. Support, grants and recoveries are no sales |
+| `goodsSales` `goodsCost` | The part that was goods or ships, and what these had cost |
+| `cost` `worked` | What it used in credits. Whether it used hours, or goods that nobody priced |
+| `feeds` | It has no goal, and goods of it went to another purpose |
+| `holds` | What it can still sell, by cost |
+| `fromFriends` | The part of `sales` that friends paid above the independent price |
+
+`net` and these sums are those of the `span`. The story is [does-it-pay](../examples/close/does-it-pay):
+
+| What happened | Where | Answer |
+|---|---|---|
+| A patron gives 39 cr, and nobody buys | `patron-alone/verdicts/pays:purpose:shop/answer` | `quiet` |
+| The shop also pays 30 cr of rent | `patron-and-rent/verdicts/pays:purpose:shop/answer` | `no` |
+| One guest pays 1 cr | `patron-and-a-guest/verdicts/pays:purpose:shop/answer` | `yes` |
+| Nobody can show that guest. At worst there was none | `guest-without-a-record/verdicts/pays:purpose:shop/firm` | `false` |
+| An order is 15 cr short. It holds crates for 40 cr, and at the margin so far they bring 20 cr more | `order-that-holds-enough/verdicts/pays:purpose:order-1/answer` | `unfinished` |
+| It holds crates for 20 cr, and they bring 10 cr more | `order-that-holds-too-little/verdicts/pays:purpose:order-1/answer` | `no` |
+| It holds enough, but its 30 days are over | `order-after-its-month/verdicts/pays:purpose:order-1/answer` | `no` |
+| One purpose bought water, and the shop sold it | `supply-for-the-shop/verdicts/pays:purpose:supply/answer` | `feeds` |
 
 ### Whose loss, whose work?
 
@@ -394,6 +441,8 @@ A loss follows the goods, not the purpose that somebody typed. In [whose-loss](.
 | The write-off names another purpose: 50 − 40 | `under-the-watch/purposes/order-1/net` | 10.00 |
 | The loss of its goods, shown beside it | `under-the-watch/purposes/order-1/elsewhere` | 60.00 |
 | At worst it is a loss of this order | `under-the-watch/verdicts/pays:purpose:order-1/low` | −50.00 |
+| It earned 10 cr with half of the crates. Nobody counted the others, which cost 50 cr | `never-counted/verdicts/pays:purpose:order-1/low` | −40.00 |
+| They are there, but bids bring only 20 cr, and nobody wrote off the rest | `not-written-off/verdicts/pays:purpose:order-1/low` | −20.00 |
 
 A cost that names no purpose may belong to the one that its pilot worked for. In [forgotten-purpose](../examples/close/forgotten-purpose) a shop earns 20 cr, and somebody burns fuel for 25 cr.
 
@@ -403,6 +452,8 @@ A cost that names no purpose may belong to the one that its pilot worked for. In
 | Another pilot, and nobody's fuel | `by-another-pilot/verdicts/pays:purpose:shop/low` | 20.00 |
 | Another pilot, and the shop had bought it | `bought-by-the-shop/verdicts/pays:purpose:shop/low` | −5.00 |
 | Nobody knows who, from the ship of the shop's pilot | `from-the-pilots-ship/verdicts/pays:purpose:shop/low` | −5.00 |
+| The pilot of an order, after its approval and before its first entry | `on-the-way-out/verdicts/pays:purpose:order-1/low` | −5.00 |
+| The order was approved only after that | `approved-after-the-way-out/verdicts/pays:purpose:order-1/low` | 20.00 |
 
 ### What was reached?
 
@@ -632,14 +683,14 @@ flowchart TD
 | `without-friends` | Would it without the deals with related parties? | `result/withoutFriends` | above 0 | is out |
 | `solvent` | Are the assets worth at least the debts? | Assets less debts | at least 0 | stays |
 | `pays-debts` | Does free cash cover every debt? | Free cash less debts | at least 0 | stays |
-| `pays:purpose:<id>` | Does this purpose bring back what it uses? | Its `net`, or that since its start | at least 0. If it never sold anything: above 0 | lowers `low` |
+| `pays:purpose:<id>` | Does this purpose bring back what it uses? | Its `net`, or that since its start | at least 0, and [more questions](#did-it-pay) | lowers `low` |
 | `pays:place:<id>` | Does this place bring back what it uses? | Its `net` | at least 0 | lowers `low` |
 | `reached:<purpose>:<metric>` | Is the goal reached? | What was reached | the goal | |
 | `in-stock:<item>:<place>` | Is any of this supply left? | Units held | at least 1 | |
 
 | Field | Meaning |
 |---|---|
-| `answer` | `yes`, `no`, `even` (exactly 0), `quiet` (nothing happened there) or `unknown` |
+| `answer` | `yes`, `no`, `even` (exactly 0) or `unknown`. For purposes also `quiet` (nothing happened there), `unfinished` (it still runs) and `feeds` (another purpose earns with its goods) |
 | `low` `high` | The value if every open item ends in the worst way, and in the best |
 | `atLow` `atHigh` | The answer there |
 | `firm` | All three answers are the same |
@@ -687,6 +738,9 @@ Each open item stands in `doubts` once, with its worst and its best end for ever
 | `sinceMs` | The oldest entry of it |
 | `earlier` | It lies before the period and matters only for an order that began then |
 | `owner` | The officer of its purpose |
+| `low` `high` of a shift | What it does to that value at its worst and at its best. `null` if nobody knows how much |
+| `fewer` `more` `stuck` | For the answer of a purpose: sales that are gone at worst, sales that come on top at best, and what it no longer holds at worst |
+| `wakes` | It is an entry for this purpose that may or may not have happened. `hours` if it logged hours, else `work` |
 | `takes` | What it takes from which thing. A thing can be lost only once: if several items take from it, `things` says how much there is |
 | `merged` | How many small items this row stands for |
 
@@ -819,6 +873,7 @@ The program recomputes each sum from the finished document and prints both sides
 | `parts-add-up-to-their-parents` | A purpose or place | Itself and all below it |
 | `losses-follow-their-goods` | What each purpose took over from losses without one | Its lines less those that name it. 0 over all purposes |
 | `outcomes-face-their-goals` | What was reached | The goal, the state, the cost |
+| `cases-fit-their-purposes` | The `case` of a purpose | Its cost, its lines, what friends paid, and when it ends |
 | `members-equal-lines` | Members | The lines with their names |
 | `own-dealings-eliminated` | Sales to own places | 0 |
 | `effort-sums-to-zero` `hours-fit-the-period` | Hours and model credits | 0, and not more than the period has |
@@ -1003,11 +1058,25 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | Which losses | Casualties, impairment, uncollectible claims, waste and idle capacity, if they name no purpose |
 | Recoveries | If they name none: by the losses of their lot, else of their item |
 | `elsewhere` | The same shares of losses that name a purpose, unless the owner is that purpose or stands above it |
-| Whose loss a doubt is | `missing-goods` and `count-not-booked` move the verdicts of the purposes that the goods came from. What nobody counted or wrote down yet moves only those of the group and of the place |
+| Whose loss a doubt is | What is missing, not counted, not written down or waits too long moves the verdicts of the purposes that the goods came from, by the same shares. A claim that waits belongs to the owner of its lot |
 | Who did it | The actor of the move, else of the entry. If the entry names none: the pilot whose name the place has from which money or goods left, or a place above it |
-| Who worked for a purpose | Whoever has a move that names it, or one below it, in the time by which it is judged |
+| Who worked for a purpose | Whoever has a move that names it, or one below it, in the time by which it is judged. For an order or project that time begins with its approval, if that came before its first entry |
 | `no-purpose` | One row for each purpose. From every entry that names none, with its corrections: all of its result if somebody who worked for the purpose did it. Else the part of it that goods of the purpose have in all the goods it used |
 | Its worst and best end | Only what costs, and only what earns. What a friend or somebody unknown paid above the independent price is no earning at the worst end |
+
+### The answer of a purpose
+
+| Topic | Rule |
+|---|---|
+| `sales` | Lines `sales`, `services` and `finance-income`, and what ships and facilities brought that were sold |
+| `worked` | A move of time that is not idle, offline or available, or unpriced units that were sold, used, lost or given |
+| `feeds` | No goal above 0, and in the span units of it were sold, used, lost or given under another purpose, went into another one's lot, or arrived at another place |
+| `holds` | The largest of three, at least 0. Its shares of stock and work, less write-offs. Its open lots, with the cost of what is set aside in them. The units it brought to a place less those that it took away there, as far as they still lie there, at the cost of that pool |
+| Does it close the gap? | `holds` × (`goodsSales` − `goodsCost`) ≥ gap × `goodsCost`, with a margin above 0. If only services were sold, it is enough that it holds something |
+| Nothing sold yet | It is `unfinished` while it runs, if it holds something or has no `cost` |
+| At its worst | `net` + all `low` − `friendly` − `elsewhere`. `sales` − all `fewer` − `fromFriends`. `holds` − all `stuck`. `cost` + what each `low` takes beyond its `fewer`. Without a limit the net is below 0 |
+| At its best | `net` + all `high`. `sales` + all `more`. `cost` − what each `high` adds beyond its `more` |
+| `happened` at both ends | Also if an open item moves the net or `wakes` it. Only `no-purpose` does not |
 
 ### Ages
 

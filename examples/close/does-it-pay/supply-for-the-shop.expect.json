@@ -1,0 +1,25 @@
+{
+ "journal": "supply-for-the-shop.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:supply/answer": "feeds",
+  "verdicts/pays:purpose:supply/value": "0",
+  "verdicts/pays:purpose:supply/firm": true,
+  "verdicts/pays:purpose:supply/low": "0",
+  "verdicts/pays:purpose:supply/high": "0",
+  "purposes/supply/case/happened": true,
+  "purposes/supply/case/feeds": true,
+  "purposes/supply/case/cost": "0",
+  "purposes/supply/case/sales": "0",
+  "purposes/supply/case/holds": "0",
+  "verdicts/pays:purpose:shop/answer": "yes",
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/firm": true,
+  "verdicts/pays:purpose:shop/low": "2000",
+  "verdicts/pays:purpose:shop/high": "2000",
+  "purposes/shop/case/cost": "4000",
+  "purposes/shop/case/sales": "6000",
+  "purposes/shop/case/goodsSales": "6000",
+  "purposes/shop/case/goodsCost": "4000",
+  "purposes/shop/case/feeds": false
+ }
+}

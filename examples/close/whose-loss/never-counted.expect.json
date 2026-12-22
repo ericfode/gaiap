@@ -1,9 +1,12 @@
 {
  "journal": "never-counted.journal.ndjson",
  "values": {
-  "verdicts/pays:purpose:order-1/low": "1000",
+  "verdicts/pays:purpose:order-1/low": "-4000",
   "verdicts/pays:purpose:order-1/value": "1000",
   "verdicts/pays:purpose:order-1/high": "1000",
+  "doubts/uncounted|aurora|crate/shifts/pays:purpose:order-1/low": "-5000",
+  "doubts/uncounted|aurora|crate/shifts/pays:purpose:order-1/stuck": "5000",
+  "verdicts/pays:purpose:order-1/firm": false,
   "verdicts/earned/low": "-4000"
  }
 }

@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use ledger::chart::Element;
 use ledger::model::{Entry, Move, NONE, Sym};
 use crate::frame::{Frame, ends};
+use crate::passes::{NOWHERE_YET, Passes};
 use crate::values::{PLANT, STOCK, WORK};
 use crate::view::View;
 
@@ -16,6 +17,8 @@ pub struct Drawn {
 
 pub struct Origins {
     pub drawn: Vec<Drawn>,
+    pub passes: Passes,
+    owners: BTreeMap<Sym, Sym>,
     homes: Vec<usize>,
     held: Vec<Bag>,
     roots: BTreeMap<(usize, usize), Bag>,
@@ -32,9 +35,10 @@ struct Tracer<'a, 'b> {
     keys: BTreeMap<Sym, (usize, usize)>,
     harm: BTreeMap<(bool, Sym), Bag>,
     drawn: Vec<Drawn>,
+    passes: Passes,
 }
 
-pub const NOTHING: Origins = Origins { drawn: Vec::new(), homes: Vec::new(), held: Vec::new(), roots: BTreeMap::new() };
+pub const NOTHING: Origins = Origins { drawn: Vec::new(), passes: NOWHERE_YET, owners: BTreeMap::new(), homes: Vec::new(), held: Vec::new(), roots: BTreeMap::new() };
 
 const NO: usize = usize::MAX;
 
@@ -44,9 +48,9 @@ pub fn returns(f: &Frame, cell: usize) -> bool { f.class(cell).line == "recoveri
 
 pub fn inherits(f: &Frame, row: &Drawn) -> bool { f.cell(row.cell).at.purpose.is_none() && (spoils(f, row.cell) || returns(f, row.cell)) }
 
-fn named(f: &Frame, e: &Entry, m: &Move) -> Sym { f.cell(m.to as usize).at.purpose.or(f.cell(m.from as usize).at.purpose).or(e.at.purpose) }
+pub fn named(f: &Frame, e: &Entry, m: &Move) -> Sym { f.cell(m.to as usize).at.purpose.or(f.cell(m.from as usize).at.purpose).or(e.at.purpose) }
 
-fn put(bag: &mut Bag, who: Sym, amount: i128) {
+pub fn put(bag: &mut Bag, who: Sym, amount: i128) {
     if amount == 0 { return; }
     match bag.iter_mut().find(|part| part.0 == who) { Some(part) => part.1 += amount, None => bag.push((who, amount)) }
     bag.retain(|part| part.1 != 0);
@@ -68,7 +72,7 @@ fn cut(bag: &Bag, amount: i128) -> Bag {
     out
 }
 
-fn draw(bag: &mut Bag, amount: i128) -> Bag {
+pub fn draw(bag: &mut Bag, amount: i128) -> Bag {
     let took = amount.min(sum(bag));
     let mut out = cut(bag, took);
     for (who, part) in &out { put(bag, *who, -*part); }
@@ -91,17 +95,30 @@ impl Origins {
         if f.j.cells.iter().all(|cell| cell.at.purpose.is_none()) && f.j.entries.iter().all(|e| e.at.purpose.is_none()) { return NOTHING; }
         let homes = homes(f);
         let size = homes.iter().filter(|home| **home != NO).map(|home| *home + 1).max().unwrap_or(0);
-        let mut tracer = Tracer { f, now, homes, held: vec![Bag::new(); size], owners: BTreeMap::new(), stood: BTreeMap::new(), roots: BTreeMap::new(), keys: BTreeMap::new(), harm: BTreeMap::new(), drawn: Vec::new() };
+        let mut tracer = Tracer { f, now, homes, held: vec![Bag::new(); size], owners: BTreeMap::new(), stood: BTreeMap::new(), roots: BTreeMap::new(), keys: BTreeMap::new(), harm: BTreeMap::new(), drawn: Vec::new(), passes: NOWHERE_YET };
         tracer.own();
         for at in tracer.turns() { tracer.read(at); }
         tracer.drawn.sort_by_key(|row| (row.at, row.index, row.cell));
-        Origins { drawn: tracer.drawn, homes: tracer.homes, held: tracer.held, roots: tracer.roots }
+        tracer.passes.walk(f, now, &tracer.owners);
+        Origins { drawn: tracer.drawn, passes: tracer.passes, owners: tracer.owners, homes: tracer.homes, held: tracer.held, roots: tracer.roots }
     }
 
     pub fn of(&self, at: usize, index: usize) -> &[Drawn] {
         let first = self.drawn.partition_point(|row| (row.at, row.index) < (at, index));
         let last = first + self.drawn[first..].partition_point(|row| (row.at, row.index) == (at, index));
         &self.drawn[first..last]
+    }
+
+    pub fn owner(&self, lot: Sym) -> Sym { self.owners.get(&lot).copied().unwrap_or(NONE) }
+
+    pub fn keeps(&self, f: &Frame, lines: &[&str]) -> BTreeMap<Sym, i128> {
+        let mut seen = vec![false; self.held.len()];
+        let mut out = BTreeMap::new();
+        for (cell, home) in self.homes.iter().enumerate() {
+            if *home == NO || !lines.contains(&f.class(cell).line) || std::mem::replace(&mut seen[*home], true) { continue; }
+            for (who, part) in &self.held[*home] { if !who.is_none() { *out.entry(*who).or_insert(0) += *part; } }
+        }
+        out
     }
 
     pub fn home(&self, cell: usize) -> bool { self.homes.get(cell).is_some_and(|home| *home != NO) }
@@ -179,7 +196,12 @@ impl<'a, 'b> Tracer<'a, 'b> {
             }
             let own = named(f, e, m);
             let parts = self.leave(e, m, own);
-            if b != NO && !less { self.place(from, to, own, amount, &parts); }
+            let during = self.now.during(at);
+            if a != NO && self.ends_there(to) {
+                self.passes.end(&parts, during);
+                if !spoils(f, to) && !f.open(to) { self.passes.give(&parts, own, during); }
+            }
+            if b != NO && !less { self.place(from, to, own, amount, &parts, during); }
             if self.ends_there(from) { self.note(at, index, from, -1, &parts); }
             if self.ends_there(to) {
                 let stood = self.stood.entry(to).or_insert_with(Bag::new);
@@ -223,13 +245,18 @@ impl<'a, 'b> Tracer<'a, 'b> {
         vec![(if self.ends_there(to) || own.is_none() { owner } else { own }, amount)]
     }
 
-    fn place(&mut self, from: usize, to: usize, own: Sym, amount: i128, parts: &Bag) {
+    fn place(&mut self, from: usize, to: usize, own: Sym, amount: i128, parts: &Bag, during: bool) {
         let f = self.f;
         let home = self.homes[to];
         let owner = if f.class(to).line == STOCK { NONE } else { self.owners.get(&f.cell(to).at.lot).copied().unwrap_or(NONE) };
         let turned = self.homes[from] != NO && f.class(from).line == STOCK && f.class(to).line == STOCK && f.cell(from).at.item != f.cell(to).at.item;
         let whole = if !owner.is_none() { owner } else if turned { own } else { NONE };
-        if whole.is_none() { for (who, part) in parts { put(&mut self.held[home], *who, *part); } } else { put(&mut self.held[home], whole, amount); }
+        if whole.is_none() {
+            for (who, part) in parts { put(&mut self.held[home], *who, *part); }
+            return;
+        }
+        self.passes.give(parts, whole, during);
+        put(&mut self.held[home], whole, amount);
     }
 
     fn note(&mut self, at: usize, index: usize, cell: usize, sign: i128, parts: &Bag) {

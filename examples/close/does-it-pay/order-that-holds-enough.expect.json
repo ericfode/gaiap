@@ -1,0 +1,19 @@
+{
+ "journal": "order-that-holds-enough.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:order-1/answer": "unfinished",
+  "verdicts/pays:purpose:order-1/value": "-1500",
+  "verdicts/pays:purpose:order-1/firm": true,
+  "verdicts/pays:purpose:order-1/low": "-1500",
+  "verdicts/pays:purpose:order-1/high": "-1500",
+  "purposes/order-1/case/holds": "4000",
+  "purposes/order-1/case/runs": true,
+  "purposes/order-1/case/endsMs": "2678400000",
+  "purposes/order-1/case/sales": "3000",
+  "purposes/order-1/case/goodsSales": "3000",
+  "purposes/order-1/case/goodsCost": "2000",
+  "purposes/order-1/case/cost": "4500",
+  "purposes/order-1/case/worked": false,
+  "purposes/order-1/case/feeds": false
+ }
+}

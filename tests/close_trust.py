@@ -3,6 +3,7 @@
 import collections
 import functools
 
+from close_aims import SELLS
 from close_deals import THINGS
 from close_reference import BY_CODE, CHART, earning, ends, followed, good, head, line_at, of, real, share, sort_key, word
 
@@ -261,6 +262,7 @@ class Trusting:
         for x in row.losses:
             for v in self.orders(x.purpose) if x.whole else self.steady(x.purpose, x.place):
                 self.give(d, v, x.fair, self.drawn(x.owed, x.fair))
+                d.sell(v, x.fair if self.pays(v) and (CHART[x.line].code in SELLS or CHART[x.line].line == "disposal-gains") else 0, 0)
             if not x.whole:
                 for v in ["earned", *(["repeats"] if self.now.repeats(x.line) else [])]:
                     self.give(d, v, x.amount, self.drawn(x.owed, x.amount))

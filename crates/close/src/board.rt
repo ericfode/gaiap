@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use ledger::chart::Element;
 use ledger::write::big;
 use wire::{J, obj, s};
+use crate::aims::{Aim, Aims, HIGH, LOW, Sway};
 use crate::crews::Crew;
 use crate::cuts::{Cut, Trade};
 use crate::equity::net;
@@ -25,13 +26,14 @@ pub struct Verdict {
     pub bar: i128,
     pub strict: bool,
     pub span: &'static str,
-    pub quiet: bool,
+    pub runs: bool,
     pub blind: bool,
     pub solid: bool,
     pub elsewhere: i128,
     pub friendly: Option<i128>,
-    pub down: Option<i128>,
-    pub up: Option<i128>,
+    pub aim: Option<Aim>,
+    pub sway: Sway,
+    pub alone: bool,
     pub doubts: usize,
 }
 
@@ -61,11 +63,12 @@ pub struct Scene<'a, 'b> {
     pub roots: &'b [Root],
     pub trade: &'b Trade<'a>,
     pub crew: &'b Crew<'a>,
+    pub aims: &'b Aims,
 }
 
 impl Verdict {
     fn new(id: String, asks: &'static str, unit: &str, value: i128) -> Verdict {
-        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, span: "period", quiet: false, blind: false, solid: false, elsewhere: 0, friendly: Some(0), down: Some(0), up: Some(0), doubts: 0 }
+        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, span: "period", runs: false, blind: false, solid: false, elsewhere: 0, friendly: Some(0), aim: None, sway: Sway::default(), alone: false, doubts: 0 }
     }
 
     fn about(mut self, subject: &str) -> Verdict {
@@ -84,45 +87,48 @@ impl Verdict {
         self
     }
 
-    fn answer(&self, shift: Option<i128>, endless: &'static str) -> &'static str {
-        match shift.map(|d| self.value + d) {
-            _ if self.blind => "unknown",
-            None => endless,
-            Some(v) => if self.quiet && v == 0 { "quiet" } else if v > self.bar || v == self.bar && !self.strict { "yes" } else if v == self.bar { "even" } else { "no" },
+    fn answer(&self, by: &Sway, side: usize) -> &'static str {
+        if self.blind { return "unknown"; }
+        if let Some(aim) = &self.aim { return aim.word(self.value, by, side); }
+        match if side == LOW { by.low() } else { by.high() }.map(|shift| self.value + shift) {
+            None => if side == LOW { "no" } else { "yes" },
+            Some(v) => if v > self.bar || v == self.bar && !self.strict { "yes" } else if v == self.bar { "even" } else if self.runs { "unfinished" } else { "no" },
         }
     }
 
-    pub fn now(&self) -> &'static str { self.answer(Some(0), "") }
+    pub fn now(&self) -> &'static str { self.answer(&Sway::default(), LOW) }
 
-    fn below(&self, down: Option<i128>) -> &'static str { self.answer(down, "no") }
-
-    fn beyond(&self, up: Option<i128>) -> &'static str { self.answer(up, "yes") }
-
-    fn less(&self) -> Option<i128> { self.friendly.map(|amount| -amount - self.elsewhere) }
-
-    fn floor(&self, down: Option<i128>) -> Option<i128> { if self.solid { down.map(|down| down.max(-self.value.max(0))) } else { down } }
-
-    fn leans(&self) -> bool { self.below(self.less()) != self.now() }
-
-    pub fn turned(&self, down: Option<i128>, up: Option<i128>) -> bool {
-        let less = if self.leans() { Some(0) } else { self.less() };
-        self.below(plus(self.floor(down), less)) != self.now() || self.beyond(up) != self.now()
+    fn less(&self) -> Sway {
+        let above = self.aim.as_ref().map(|aim| aim.above).unwrap_or(0);
+        let given = self.friendly.unwrap_or(0) + self.elsewhere;
+        Sway { down: -given, bottomless: self.friendly.is_none() as i128, fewer: above, dearer: (given - above).max(0), ..Sway::default() }
     }
 
-    pub fn shift(&mut self, down: Option<i128>, up: Option<i128>) {
-        self.down = plus(self.down, down);
-        self.up = plus(self.up, up);
+    fn worst(&self, by: &Sway, less: &Sway) -> Sway {
+        let mut out = *by;
+        if self.solid { out.down = out.down.max(-self.value.max(0)); }
+        out.add(less, 1);
+        out
+    }
+
+    fn leans(&self) -> bool { self.answer(&self.less(), LOW) != self.now() }
+
+    pub fn turned(&self, by: &Sway) -> bool {
+        let less = if self.leans() { Sway::default() } else { self.less() };
+        self.answer(&self.worst(by, &less), LOW) != self.now() || self.answer(by, HIGH) != self.now()
+    }
+
+    pub fn shift(&mut self, by: &Sway) {
+        self.sway.add(by, 1);
         self.doubts += 1;
     }
 
-    pub fn spare(&mut self, amount: i128) { self.down = self.down.map(|down| down + amount); }
-
     pub fn show(&self) -> J {
         let bound = |shift: Option<i128>| match shift { Some(d) => big(self.value + d), None => J::Null };
-        let down = plus(self.floor(self.down), self.less());
+        let worst = self.worst(&self.sway, &self.less());
         obj(vec![("id", s(&self.id)), ("asks", s(self.asks)), ("subject", match &self.subject { Some(x) => s(x), None => J::Null }), ("unit", s(&self.unit)), ("span", s(self.span)),
-            ("value", big(self.value)), ("friendly", match self.friendly { Some(amount) => big(amount), None => J::Null }), ("elsewhere", big(self.elsewhere)), ("low", bound(down)), ("high", bound(self.up)), ("bar", big(self.bar)), ("answer", s(self.now())),
-            ("atLow", s(self.below(down))), ("atHigh", s(self.beyond(self.up))), ("firm", J::Bool(!self.blind && !self.leans() && !self.turned(self.down, self.up))),
+            ("value", big(self.value)), ("friendly", match self.friendly { Some(amount) => big(amount), None => J::Null }), ("elsewhere", big(self.elsewhere)), ("low", bound(worst.low())), ("high", bound(self.sway.high())), ("bar", big(self.bar)), ("answer", s(self.now())),
+            ("atLow", s(self.answer(&worst, LOW))), ("atHigh", s(self.answer(&self.sway, HIGH))), ("firm", J::Bool(!self.blind && !self.alone && !self.leans() && !self.turned(&self.sway))),
             ("doubts", big(self.doubts as i128))])
     }
 }
@@ -167,9 +173,9 @@ impl Board {
             let part = &scene.purposes.parts[i];
             let sums = if board.lives[i] { part.life.clone() } else { part.span() };
             let mut verdict = Verdict::new(format!("pays:purpose:{id}"), "Does this purpose bring back what it uses?", "cr", sums.net()).about(id)
-                .at_least(if sums.revenue > 0 { 0 } else { 1 });
+                .at_least(0);
             if board.lives[i] { verdict.span = "start"; }
-            verdict.quiet = sums.quiet() && !board.lives[i];
+            verdict.aim = scene.aims.rows[i].clone();
             verdict.friendly = sums.friendly();
             verdict.elsewhere = sums.elsewhere.max(0);
             verdicts.push(verdict);
@@ -190,6 +196,7 @@ impl Board {
             let mut verdict = Verdict::new(format!("reached:{id}:{}", row.metric), "Is the goal reached?", &format!("metric:{}", row.metric), row.measure())
                 .about(id).at_least(goal as i128);
             if !row.standing { verdict.span = "start"; }
+            verdict.runs = scene.aims.runs[row.node];
             verdict.blind = row.afterwards();
             verdicts.push(verdict);
         }
@@ -245,6 +252,18 @@ impl Board {
             }
         }
     }
+
+    pub fn sold(&self, scene: &Scene, [at, index]: [usize; 2], sign: i128, during: bool, out: &mut BTreeMap<usize, i128>) {
+        let tree = &scene.purposes.tree;
+        for (cell, who, price) in scene.aims.sales.of(scene.f, at, index) {
+            for node in match cell { Some(cell) => tree.reach(cell), None => tree.over(scene.f.text(who)) } {
+                let verdict = self.purposes[*node];
+                if verdict != NOWHERE && (during || self.lives[*node]) { *out.entry(verdict).or_insert(0) += sign * price; }
+            }
+        }
+    }
+
+    pub fn pays(&self, verdict: usize) -> bool { self.verdicts.get(verdict).is_some_and(|verdict| verdict.aim.is_some()) }
 
     pub fn owners(&self, scene: &Scene, bag: &Bag) -> Vec<(usize, i128)> {
         let mut out = Vec::new();

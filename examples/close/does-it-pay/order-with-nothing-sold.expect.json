@@ -1,0 +1,14 @@
+{
+ "journal": "order-with-nothing-sold.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:order-1/answer": "unfinished",
+  "verdicts/pays:purpose:order-1/value": "-2500",
+  "verdicts/pays:purpose:order-1/firm": true,
+  "verdicts/pays:purpose:order-1/low": "-2500",
+  "verdicts/pays:purpose:order-1/high": "-2500",
+  "purposes/order-1/case/holds": "4000",
+  "purposes/order-1/case/cost": "2500",
+  "purposes/order-1/case/sales": "0",
+  "purposes/order-1/case/runs": true
+ }
+}

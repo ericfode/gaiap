@@ -41,7 +41,7 @@
     "line": {"anyOf": [{"$ref": "#/$defs/balance-line"}, {"$ref": "#/$defs/performance-line"}, {"$ref": "#/$defs/other-line"}]},
     "entries": {"type": "array", "items": {"$ref": "#/$defs/name"}, "uniqueItems": true},
     "status": {"enum": ["provisional", "closed", "restated", null]},
-    "answer": {"enum": ["yes", "no", "even", "quiet", "unknown"]},
+    "answer": {"enum": ["yes", "no", "even", "unfinished", "feeds", "quiet", "unknown"]},
     "topic": {
       "enum": [
         "boundary", "choices", "purposes", "gaps", "evidence", "judgment", "friends", "open-items", "exposure", "equipment", "tax-and-penalties", "free-help", "calendar",
@@ -57,9 +57,9 @@
         "contracts-equal-lines", "custody-rolls-forward", "registers-agree", "effort-sums-to-zero", "hours-fit-the-period", "counts-face-the-books",
         "unpriced-within-stock", "lowest-is-lowest", "what-came-in-ended-or-is-held", "verdicts-match-statement", "own-dealings-eliminated",
         "listed-entries-match-counts", "weak-parts-equal-their-notes", "parts-add-up-to-their-parents", "payers-equal-detail", "ages-fit-the-period",
-        "doubts-explain-verdicts", "small-doubts-turn-nothing", "members-equal-lines", "outcomes-face-their-goals", "prices-face-the-stock", "friends-face-the-price",
-        "trust-faces-the-books", "dear-things-face-their-cost", "losses-follow-their-goods", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines",
-        "lists-cover-the-notes", "late-receipts-repeat", "public-totals-equal-lines", "prior-report-comes-out-again"
+        "doubts-explain-verdicts", "small-doubts-turn-nothing", "members-equal-lines", "outcomes-face-their-goals", "cases-fit-their-purposes", "prices-face-the-stock",
+        "friends-face-the-price", "trust-faces-the-books", "dear-things-face-their-cost", "losses-follow-their-goods", "unpriced-cost-is-the-ask", "prior-columns-add-up",
+        "notes-equal-lines", "lists-cover-the-notes", "late-receipts-repeat", "public-totals-equal-lines", "prior-report-comes-out-again"
       ]
     },
     "period": {
@@ -794,7 +794,7 @@
       "additionalProperties": false,
       "required": [
         "id", "parent", "title", "level", "aim", "standing", "officer", "authority", "ceiling", "listed", "lines", "revenue", "cost", "net", "direct", "friendly",
-        "inherited", "elsewhere", "committed", "active", "span", "toDate", "prior", "count", "entries"
+        "inherited", "elsewhere", "committed", "active", "span", "toDate", "case", "prior", "count", "entries"
       ],
       "properties": {
         "id": {"$ref": "#/$defs/name-or-none"},
@@ -830,9 +830,28 @@
             "elsewhere": {"$ref": "#/$defs/count"}
           }
         },
+        "case": {"anyOf": [{"$ref": "#/$defs/case"}, {"type": "null"}]},
         "prior": {"anyOf": [{"$ref": "#/$defs/then-and-now"}, {"type": "null"}]},
         "count": {"$ref": "#/$defs/count"},
         "entries": {"$ref": "#/$defs/entries"}
+      }
+    },
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["happened", "runs", "endsMs", "feeds", "worked", "cost", "sales", "goodsSales", "goodsCost", "holds", "fromFriends"],
+      "properties": {
+        "happened": {"$ref": "#/$defs/flag"},
+        "runs": {"$ref": "#/$defs/flag"},
+        "endsMs": {"$ref": "#/$defs/count-or-none"},
+        "feeds": {"$ref": "#/$defs/flag"},
+        "worked": {"$ref": "#/$defs/flag"},
+        "cost": {"$ref": "#/$defs/signed"},
+        "sales": {"$ref": "#/$defs/signed"},
+        "goodsSales": {"$ref": "#/$defs/signed"},
+        "goodsCost": {"$ref": "#/$defs/signed"},
+        "holds": {"$ref": "#/$defs/count"},
+        "fromFriends": {"$ref": "#/$defs/count"}
       }
     },
     "place": {
@@ -1334,11 +1353,15 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["verdict", "low", "high", "takes"],
+            "required": ["verdict", "low", "high", "fewer", "more", "stuck", "wakes", "takes"],
             "properties": {
               "verdict": {"$ref": "#/$defs/name"},
               "low": {"$ref": "#/$defs/signed-or-none"},
               "high": {"$ref": "#/$defs/signed-or-none"},
+              "fewer": {"$ref": "#/$defs/signed"},
+              "more": {"$ref": "#/$defs/signed"},
+              "stuck": {"$ref": "#/$defs/signed"},
+              "wakes": {"enum": ["work", "hours", null]},
               "takes": {
                 "type": "array",
                 "items": {

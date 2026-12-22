@@ -1,0 +1,19 @@
+{
+ "journal": "patron-alone.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/answer": "quiet",
+  "verdicts/pays:purpose:shop/value": "3900",
+  "verdicts/pays:purpose:shop/firm": true,
+  "verdicts/pays:purpose:shop/low": "3900",
+  "verdicts/pays:purpose:shop/high": "3900",
+  "purposes/shop/case/happened": true,
+  "purposes/shop/case/runs": false,
+  "purposes/shop/case/endsMs": null,
+  "purposes/shop/case/feeds": false,
+  "purposes/shop/case/worked": false,
+  "purposes/shop/case/cost": "0",
+  "purposes/shop/case/sales": "0",
+  "purposes/shop/case/holds": "0",
+  "purposes/shop/case/fromFriends": "0"
+ }
+}

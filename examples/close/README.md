@@ -81,8 +81,9 @@ A folder with several reports names each one: `week-1.policy.json` goes with `we
 
 | Story | What happens |
 |---|---|
+| [does-it-pay](does-it-pay) | Support alone, one guest, an order that still runs, a purpose that only feeds another: the word for each |
 | [whose-loss](whose-loss) | An order loses its crates to a raid, a write-off, a buyer who never pays. Nobody typed which order |
-| [forgotten-purpose](forgotten-purpose) | A pilot of the shop burns fuel and does not say what for |
+| [forgotten-purpose](forgotten-purpose) | A pilot of the shop burns fuel and does not say what for. Another does it on the way out |
 
 ## Doubt and status
 

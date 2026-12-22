@@ -799,10 +799,10 @@ def quiet_and_unsaid():
         count("count-cash", 7, 10000, "cr", "treasury")]
     aims = (("still", "standing"), ("watch", "standing"), ("crate-order", "order"), ("later-order", "order"))
     rules = policy(7 * DAY, places=PLACES, parties=PARTIES + [{"id": "pilot-1", "kind": "member"}], purposes=[purpose(name, aim="earn", level=level) for name, level in aims])
-    expect = {f"verdicts/pays:purpose:{name}/answer": word for name, word in (("still", "quiet"), ("watch", "no"), ("crate-order", "no"), ("later-order", "quiet"))}
+    expect = {f"verdicts/pays:purpose:{name}/answer": word for name, word in (("still", "quiet"), ("watch", "no"), ("crate-order", "unfinished"), ("later-order", "quiet"))}
     unsaid = "notes/exposure|not-stated|-|-/"
     expect.update({
-        "purposes/still/active": False, "purposes/watch/active": True, "purposes/crate-order/active": True, "purposes/later-order/active": False, "verdicts/pays:purpose:watch/bar": 1,
+        "purposes/still/active": False, "purposes/watch/active": True, "purposes/crate-order/active": True, "purposes/later-order/active": False, "verdicts/pays:purpose:watch/bar": 0, "purposes/watch/case/worked": True,
         "verdicts/pays:purpose:still/firm": True, "resources/crate|aurora/states/reserved": 2, unsaid + "count": 2, unsaid + "names/0": "deal-2", unsaid + "names/1": "parcel-2", unsaid + "oldestMs": 3 * DAY,
         "notes/exposure|at-most|-|memo:exposed/amount": 700, "notes/uncertain|-|-|-/count": 1, "notes/uncertain|-|-|-/oldestMs": 5 * DAY, "result/net": 0})
     return [("", books, rules, expect)]
@@ -1441,7 +1441,7 @@ def members():
         "position/stock/within/undesignated/amount": 0, "resources/plate|borealis/states/free": 0, "resources/plate|borealis/states/away": 20,
         "resources/plate|borealis/aside/units": 20, "notes/with-others|-|-|pilot-5/amount": 20, "notes/with-others|-|-|pilot-5/oldestMs": 3 * DAY,
         "position/plant/within/in-service/amount": 8000, "notes/without-wear|-|plant|-/amount": 8000, "notes/without-wear|-|plant|-/names/0": "ship:lamp-1",
-        "notes/without-wear|-|plant|-/oldestMs": 2 * DAY, "notes/falls-due|no-date|-|-/amount": 600, "verdicts/pays:purpose:guard/answer": "no", "verdicts/pays:purpose:guard/bar": 1,
+        "notes/without-wear|-|plant|-/oldestMs": 2 * DAY, "notes/falls-due|no-date|-|-/amount": 600, "verdicts/pays:purpose:guard/answer": "no", "verdicts/pays:purpose:guard/bar": 0,
         "verdicts/pays:purpose:escort/answer": "yes", "verdicts/pays:purpose:escort/value": 5400, "lists/equipment/says": "listed", "lists/boundary/notes": 0}
     return [("", books, rules, expect)]
 
@@ -1656,6 +1656,43 @@ def dear_stranger():
 
 
 @case
+def does_it_pay():
+    purse, crates, water = "asset:cash place=treasury", "asset:stock item=crate", "asset:stock item=water"
+    comes = lambda key, day, source, amount, who="shop", **more: entry(key, "receive", day * DAY, [mv(amount, "cr", source, purse)], place="aurora", party="vega", purpose=who, **more)
+    goes = lambda key, day, target, amount, who="shop", **more: entry(key, "pay", day * DAY, [mv(amount, "cr", purse, target)], place="aurora", party="kestrel", purpose=who, **more)
+    buy = lambda item, units, cost, who, day=1: entry("buy", "buy", day * DAY, [mv(cost, "cr", purse, f"asset:stock item={item}"), mv(units, f"item:{item}", "in:bought", "held:free")], place="aurora", party="kestrel", purpose=who)
+    sell = lambda item, units, price, cost, who, day=2: entry("sell", "sell", day * DAY, [
+        mv(price, "cr", f"revenue:goods item={item}", purse), mv(cost, "cr", f"asset:stock item={item}", f"expense:goods item={item}", "allocated"), mv(units, f"item:{item}", "held:free", "out:sold")],
+        place="aurora", party="vega", purpose=who)
+    start, support, guest = entry("open", "open", 0, cash(100000)), comes("patron", 1, "revenue:support", 3900), lambda **more: comes("guest", 3, "revenue:service", 100, **more)
+    rent, fuel = lambda **more: goes("rent", 2, "expense:upkeep", 3000, **more), lambda day=3: goes("fuel", day, "expense:fuel", 2500, "order-1")
+    seen = lambda left, day=7, **shelf: [count("count-cash", day, left, "cr", "treasury"), *(count(f"count-{item}", day, units, f"item:{item}", "aurora") for item, units in shelf.items())]
+    names = [purpose("shop", aim="earn"), purpose("supply", aim="earn"), purpose("order-1", level="order", aim="earn")]
+    rules = lambda day=7, first=0: policy(day * DAY, start=first * DAY, places=PLACES, parties=PARTIES, purposes=names, quotes=[quote("crate", "aurora", "bid", 500, 20, day)])
+
+    def says(who, word, value, firm=True, low=None, high=None, **case):
+        row = f"verdicts/pays:purpose:{who}"
+        return {f"{row}/answer": word, f"{row}/value": value, f"{row}/firm": firm, f"{row}/low": value if low is None else low, f"{row}/high": value if high is None else high,
+                **{f"purposes/{who}/case/{key}": told for key, told in case.items()}}
+
+    kept = {"runs": True, "endsMs": 31 * DAY, "sales": 3000, "goodsSales": 3000, "goodsCost": 2000, "cost": 4500, "worked": False, "feeds": False}
+    month = [buy("crate", 12, 6000, "order-1"), sell("crate", 4, 3000, 2000, "order-1", 31), fuel(32)]
+    lost = "doubts/no-evidence|-|-|shop/shifts/pays:purpose:shop"
+    return [("patron-alone", [start, support, *seen(103900)], rules(), says("shop", "quiet", 3900, happened=True, runs=False, endsMs=None, feeds=False, worked=False, cost=0, sales=0, holds=0, fromFriends=0)),
+            ("patron-and-rent", [start, support, rent(), *seen(100900)], rules(), says("shop", "no", 900, cost=3000, sales=0)),
+            ("patron-and-a-guest", [start, support, rent(), guest(), *seen(101000)], rules(), says("shop", "yes", 1000, cost=3000, sales=100, goodsSales=0)),
+            ("guest-without-a-record", [start, support, rent(), guest(evidence=[]), *seen(101000)], rules(), {
+                **says("shop", "yes", 1000, False, 900), f"{lost}/low": -100, f"{lost}/fewer": 100, f"{lost}/high": 0, f"{lost}/more": 0, f"{lost}/stuck": 0, f"{lost}/wakes": None}),
+            ("rent-without-a-record", [start, support, rent(evidence=[]), *seen(100900)], rules(), {**says("shop", "no", 900, False, 900, 3900), f"{lost}/low": 0, f"{lost}/high": 3000}),
+            ("order-that-holds-enough", [start, buy("crate", 12, 6000, "order-1"), sell("crate", 4, 3000, 2000, "order-1"), fuel(), *seen(94500, crate=8)], rules(), says("order-1", "unfinished", -1500, holds=4000, **kept)),
+            ("order-that-holds-too-little", [start, buy("crate", 8, 4000, "order-1"), sell("crate", 4, 3000, 2000, "order-1"), fuel(), *seen(96500, crate=4)], rules(), says("order-1", "no", -1500, holds=2000, **kept)),
+            ("order-with-nothing-sold", [start, buy("crate", 8, 4000, "order-1"), fuel(), *seen(93500, crate=8)], rules(), says("order-1", "unfinished", -2500, holds=4000, cost=2500, sales=0, runs=True)),
+            ("order-after-its-month", [start, *month, *seen(94500, 37, crate=8)], rules(37, 30), says("order-1", "no", -1500, holds=4000, **{**kept, "runs": False})),
+            ("supply-for-the-shop", [start, buy("water", 10, 4000, "supply"), sell("water", 10, 6000, 4000, "shop"), *seen(102000, water=0)], rules(), {
+                **says("supply", "feeds", 0, happened=True, feeds=True, cost=0, sales=0, holds=0), **says("shop", "yes", 2000, cost=4000, sales=6000, goodsSales=6000, goodsCost=4000, feeds=False)})]
+
+
+@case
 def whose_loss():
     purse, crates = "asset:cash place=treasury", "item=crate place=aurora"
     buy = lambda key, cost, order: entry(key, "buy", DAY, [mv(cost, "cr", purse, f"asset:stock {crates}"), mv(10, "item:crate", "in:bought", "held:free")], place="aurora", party="vega", purpose=order)
@@ -1694,8 +1731,10 @@ def whose_loss():
             ("under-the-watch", books(95000, first, off(6000, purpose="watch"), sell("sale", 5000, 4000, 6000)), rules, {
                 **ends(-5000, 1000, 1000), "verdicts/pays:purpose:order-1/elsewhere": 6000, "verdicts/pays:purpose:order-1/friendly": 0, "verdicts/pays:purpose:order-1/firm": False,
                 "purposes/order-1/inherited": 0, "purposes/order-1/elsewhere": 6000, "purposes/order-1/toDate/elsewhere": 6000, "purposes/watch/net": -6000}),
-            ("never-counted", books(96000, first, rest), rules, {**ends(1000, 1000, 1000), "verdicts/earned/low": 1000 - 5000}),
-            ("not-written-off", [*books(96000, first, rest), count("count-crates", 7, 5, "item:crate", "aurora")], rules, {**ends(1000, 1000, 1000), "doubts/impairment-indicated|aurora|crate/amount": 5000 - 5 * 400})]
+            ("never-counted", books(96000, first, rest), rules, {**ends(1000 - 5000, 1000, 1000), **share(-5000, "uncounted"), "doubts/uncounted|aurora|crate/shifts/pays:purpose:order-1/stuck": 5000,
+                "verdicts/pays:purpose:order-1/firm": False, "verdicts/earned/low": 1000 - 5000}),
+            ("not-written-off", [*books(96000, first, rest), count("count-crates", 7, 5, "item:crate", "aurora")], rules, {
+                **ends(1000 - 3000, 1000, 1000), **share(-3000, "impairment-indicated"), "verdicts/pays:purpose:order-1/firm": False, "doubts/impairment-indicated|aurora|crate/amount": 5000 - 5 * 400})]
 
 
 @case
@@ -1725,6 +1764,11 @@ def forgotten_purpose():
     guest = lambda key, amount, **who: entry(key, "serve", 5 * DAY, [mv(amount, "metric:guests", "outcome:measured", "outcome:achieved")], place="aurora", **who)
     order = lambda at: [begin("aurora"), burn(at=at, actor="pilot-1"), entry("start", "log", 2 * DAY, [mv(3600000, "ms", "time:available", "time:work")], actor="pilot-1", purpose="shop"),
                         sale("sale", 8 * DAY, "water", 4, 6000, 4000, actor="pilot-1", purpose="shop"), till(106000, 14)]
+    crates, asked = {"actor": "pilot-1", "purpose": "order-1"}, lambda at: [{"revision": 1, "effectiveMs": str(at), "admittedMs": str(at), "status": "active", "officer": "steward", "authority": "vote-1", "ceiling": None}]
+    fetch = entry("crates", "buy", 3 * DAY, [mv(4000, "cr", purse, "asset:stock item=crate"), mv(10, "item:crate", "in:bought", "held:free")], place="aurora", party="vega", **crates)
+    way = [begin("aurora"), burn(actor="pilot-1"), fetch, sale("sale", 4 * DAY, "crate", 10, 6000, 4000, **crates), till(102000)]
+    trip = lambda at: rules(purposes=[purpose("order-1", level="order", aim="earn", revisions=asked(at))])
+    goal = lambda low: {f"verdicts/pays:purpose:order-1/{end}": amount for end, amount in (("low", low), ("value", 2000), ("high", 2000))}
     since = rules(purposes=[purpose("shop", level="order", aim="earn")], period={"fromMs": str(7 * DAY), "toMs": str(14 * DAY), "knownByMs": str(14 * DAY)})
     return [("by-the-shops-pilot", [begin("aurora"), water, burn(actor="pilot-1"), till(106000)], rules(), found),
             ("by-another-pilot", [begin("aurora"), water, burn(actor="pilot-2"), till(106000)], rules(), sure),
@@ -1738,7 +1782,9 @@ def forgotten_purpose():
                 "verdicts/reached:shop:guests/value": 3, "verdicts/reached:shop:guests/low": 3, "verdicts/reached:shop:guests/high": 4, "verdicts/reached:shop:guests/firm": False,
                 f"{row}/unit": "metric:guests", f"{row}/amount": 1}),
             ("before-the-order", order(DAY), since, sure),
-            ("after-its-first-entry", order(3 * DAY), since, {**ends(-500, 2000, 2000), "verdicts/pays:purpose:shop/span": "start", "verdicts/earned/value": 2000})]
+            ("after-its-first-entry", order(3 * DAY), since, {**ends(-500, 2000, 2000), "verdicts/pays:purpose:shop/span": "start", "verdicts/earned/value": 2000}),
+            ("on-the-way-out", way, trip(DAY), {**goal(-500), "verdicts/pays:purpose:order-1/firm": False, "doubts/no-purpose|-|-|order-1/shifts/pays:purpose:order-1/low": -2500}),
+            ("approved-after-the-way-out", way, trip(3 * DAY), {**goal(2000), "verdicts/pays:purpose:order-1/firm": True, "doubts/no-purpose": None})]
 
 
 def files():

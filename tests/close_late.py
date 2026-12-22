@@ -41,5 +41,10 @@ class Lately:
         moved = {v for v, row in rows.items() if row[2]}
         return rows, [e for e, found in touched.items() if found & moved]
 
+    def sold_late(self, verdict):
+        if not self.lateness()[0][verdict][1]:
+            return 0
+        return nearest(sum(self.sales_of(e, during=True).get(verdict, 0) for slot, e in self.came_late() if slot == 2), self.now.end - self.now.start, self.now.stretch)
+
     def late(self):
         return [{"verdict": v, "unit": self.board[v].unit, "before": [str(x) for x in before], "repeats": repeats, "amount": str(amount)} for v, (before, repeats, amount) in self.lateness()[0].items()]

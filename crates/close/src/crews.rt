@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
-use ledger::model::{Move, Sym};
+use ledger::model::{Move, NONE, Sym};
+use crate::aims::Sales;
 use crate::cuts::Cut;
 use crate::frame::{Frame, earning, ends};
 use crate::friends::Deal;
 use crate::origin::{Drawn, inherits};
-use crate::outcomes::{ACHIEVED, started};
+use crate::outcomes::{ACHIEVED, approved};
 use crate::tree::Tree;
 use crate::view::View;
 
@@ -19,6 +20,8 @@ pub struct Stray {
     pub metric: Sym,
     pub down: i128,
     pub up: i128,
+    pub fewer: i128,
+    pub more: i128,
     pub amount: i128,
     pub entries: Vec<usize>,
 }
@@ -29,20 +32,22 @@ type Doer<'a> = (Option<&'a str>, Sym);
 struct Loose<'a> {
     whole: i128,
     cost: i128,
+    sold: i128,
     owned: BTreeMap<Sym, i128>,
     by: BTreeMap<Doer<'a>, i128>,
+    sales: BTreeMap<Doer<'a>, i128>,
     done: BTreeMap<(Doer<'a>, Sym), i128>,
 }
 
 fn keeps(f: &Frame, cell: usize) -> bool { f.cash(cell) || matches!(f.class(cell).line, "stock" | "work-in-progress" | "plant") || f.class(cell).code.starts_with("held:") }
 
 impl<'a> Crew<'a> {
-    pub fn new(f: &Frame<'a>, now: &View, purposes: &Cut, places: &Tree) -> Crew<'a> {
+    pub fn new(f: &Frame<'a>, now: &View, purposes: &Cut, places: &Tree, begun: &[Option<u64>]) -> Crew<'a> {
         let mut pilots: BTreeSet<&'a str> = f.p.parties.iter().filter(|party| party.kind == "member").map(|party| party.id.as_str()).collect();
         for at in 0..f.order.len() { if now.visible(at) { pilots.extend(signed(f, at).map(|who| f.text(who))); } }
         let own = |cell: usize| places.reach(cell).iter().find_map(|node| places.ids.get(*node).and_then(|id| pilots.get(id.as_str()).copied()));
         let keepers = (0..f.j.cells.len()).map(|cell| if keeps(f, cell) { own(cell) } else { None }).collect();
-        let mut out = Crew { keepers, worked: BTreeSet::new(), since: started(f, now, &purposes.tree) };
+        let mut out = Crew { keepers, worked: BTreeSet::new(), since: approved(f, begun) };
         for at in 0..f.order.len() {
             if !now.visible(at) { continue; }
             let e = f.entry(at);
@@ -73,7 +78,7 @@ impl<'a> Crew<'a> {
 
     fn begun(&self, node: usize, time: Option<u64>, purposes: &Cut, f: &Frame) -> bool { !purposes.lives(f, node) || matches!((self.since[node], time), (Some(since), Some(time)) if since <= time) }
 
-    pub fn strays(&self, f: &Frame<'a>, now: &View, purposes: &Cut, deals: [&[Deal<'a>]; 2]) -> Vec<Stray> {
+    pub fn strays(&self, f: &Frame<'a>, now: &View, purposes: &Cut, deals: [&[Deal<'a>]; 2], priced: &Sales) -> Vec<Stray> {
         let loose: Vec<bool> = (0..f.j.cells.len()).map(|cell| f.cell(cell).at.purpose.is_none() && (earning(f.class(cell)) || f.class(cell).code == ACHIEVED)).collect();
         let above = deals.map(|deals| {
             let mut sums: BTreeMap<usize, i128> = BTreeMap::new();
@@ -85,16 +90,18 @@ impl<'a> Crew<'a> {
             if f.chain(start) != start || f.alone(start) && !f.entry(start).moves.iter().any(|m| loose[m.from as usize] || loose[m.to as usize]) { continue; }
             let links: Vec<usize> = f.links(start).into_iter().filter(|at| now.visible(*at)).collect();
             let mut spans = [Loose::default(), Loose::default()];
-            for at in &links { self.read(f, now, *at, &loose, &mut spans); }
+            for at in &links { self.read(f, now, *at, &loose, priced, &mut spans); }
             for node in 0..purposes.tree.known {
                 let lives = purposes.lives(f, node);
                 if !self.begun(node, f.entry(start).effective, purposes, f) { continue; }
                 let sums = &spans[lives as usize];
-                for (metric, effect, risky) in self.effects(f, node, purposes, sums) {
-                    let less = if risky { above[lives as usize].get(&start).copied().unwrap_or(0) } else { 0 };
+                for (metric, effect, sold) in self.effects(f, node, purposes, sums) {
+                    let less = if metric.is_none() { above[lives as usize].get(&start).copied().unwrap_or(0) } else { 0 };
                     let (down, up) = ((effect - less).min(0), effect.max(0));
                     if down == 0 && up == 0 { continue; }
-                    let row = out.entry((node, if metric.is_none() { 0 } else { f.rank(metric) + 1 })).or_insert_with(|| Stray { node, metric, down: 0, up: 0, amount: 0, entries: Vec::new() });
+                    let row = out.entry((node, if metric.is_none() { 0 } else { f.rank(metric) + 1 })).or_insert_with(|| Stray { node, metric, down: 0, up: 0, fewer: 0, more: 0, amount: 0, entries: Vec::new() });
+                    row.fewer += (-sold).max(0);
+                    row.more += sold.max(0);
                     row.down += down;
                     row.up += up;
                     row.amount += up.max(-down);
@@ -105,10 +112,17 @@ impl<'a> Crew<'a> {
         out.into_values().collect()
     }
 
-    fn read(&self, f: &Frame<'a>, now: &View, at: usize, loose: &[bool], spans: &mut [Loose<'a>; 2]) {
+    fn read(&self, f: &Frame<'a>, now: &View, at: usize, loose: &[bool], priced: &Sales, spans: &mut [Loose<'a>; 2]) {
         let e = f.entry(at);
         let first = if now.during(at) { 0 } else { 1 };
         for (index, m) in e.moves.iter().enumerate() {
+            for (cell, who, price) in priced.of(f, at, index) {
+                if !cell.map(|cell| f.cell(cell).at.purpose).unwrap_or(who).is_none() { continue; }
+                for sums in spans[first..].iter_mut() {
+                    sums.sold += price;
+                    *sums.sales.entry((self.who(f, at, m), e.at.purpose)).or_insert(0) += price;
+                }
+            }
             for (cell, delta) in ends(m) {
                 if !loose[cell] { continue; }
                 let doer = (self.who(f, at, m), e.at.purpose);
@@ -131,18 +145,19 @@ impl<'a> Crew<'a> {
         }
     }
 
-    fn effects(&self, f: &Frame, node: usize, purposes: &Cut, sums: &Loose) -> Vec<(Sym, i128, bool)> {
+    fn effects(&self, f: &Frame, node: usize, purposes: &Cut, sums: &Loose) -> Vec<(Sym, i128, i128)> {
         let ours = |doer: &Doer| doer.0.is_some_and(|who| self.worked.contains(&(who, node))) || !doer.1.is_none() && purposes.tree.over(f.text(doer.1)).contains(&node);
         let mut out = Vec::new();
         if sums.by.keys().any(|doer| ours(doer)) {
-            out.push((ledger::model::NONE, sums.by.iter().filter(|x| ours(x.0)).map(|x| *x.1).sum(), true));
+            let all = |by: &BTreeMap<Doer, i128>| by.iter().filter(|x| ours(x.0)).map(|x| *x.1).sum();
+            out.push((NONE, all(&sums.by), all(&sums.sales)));
         } else if sums.cost != 0 {
             let part: i128 = sums.owned.iter().filter(|x| purposes.tree.over(f.text(*x.0)).contains(&node)).map(|x| *x.1).sum();
-            if part != 0 { out.push((ledger::model::NONE, near(sums.whole * part, sums.cost), true)); }
+            if part != 0 { out.push((NONE, near(sums.whole * part, sums.cost), near(sums.sold * part, sums.cost))); }
         }
         let mut done: BTreeMap<Sym, i128> = BTreeMap::new();
         for ((doer, unit), amount) in &sums.done { if ours(doer) { *done.entry(*unit).or_insert(0) += *amount; } }
-        out.extend(done.into_iter().map(|(unit, amount)| (unit, amount, false)));
+        out.extend(done.into_iter().map(|(unit, amount)| (unit, amount, 0)));
         out
     }
 }

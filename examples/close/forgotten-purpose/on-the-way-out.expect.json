@@ -1,0 +1,10 @@
+{
+ "journal": "on-the-way-out.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:order-1/low": "-500",
+  "verdicts/pays:purpose:order-1/value": "2000",
+  "verdicts/pays:purpose:order-1/high": "2000",
+  "verdicts/pays:purpose:order-1/firm": false,
+  "doubts/no-purpose|-|-|order-1/shifts/pays:purpose:order-1/low": "-2500"
+ }
+}

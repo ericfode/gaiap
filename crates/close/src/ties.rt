@@ -1,10 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{CHART, class, code};
 use wire::{J, R, s};
 use crate::above;
+use crate::aims::{self, Aim, HIGH, LOW, Sway};
 use crate::borne;
 use crate::audit::{Check, line_of, maybe, num, rows, sum, word};
 use crate::cash::ACTIVITIES;
+use crate::doubts::WAKES;
 use crate::habit::WEEK;
 use crate::late;
 use crate::open::{BUILDING, FAR, RESTS, under};
@@ -21,7 +23,7 @@ const NAMES: [&str; 13] = ["id", "activity", "line", "account", "metric", "subje
 const WEAK: [&str; 4] = ["estimated", "asserted", "unexplained", "no-evidence"];
 
 pub fn run(doc: &J) -> R<Vec<Check>> {
-    Ok(vec![listed(doc)?, weak(doc)?, nested(doc)?, payers(doc)?, ages(doc)?, doubts(doc)?, small(doc)?, members(doc)?, goals(doc)?, prices(doc)?, friends(doc)?, owing::run(doc)?, above::run(doc)?, unpriced(doc)?, columns(doc)?, told(doc)?, lists(doc)?, late::run(doc)?, public(doc)?, borne::run(doc)?])
+    Ok(vec![listed(doc)?, weak(doc)?, nested(doc)?, payers(doc)?, ages(doc)?, doubts(doc)?, small(doc)?, members(doc)?, goals(doc)?, aims::run(doc)?, prices(doc)?, friends(doc)?, owing::run(doc)?, above::run(doc)?, unpriced(doc)?, columns(doc)?, told(doc)?, lists(doc)?, late::run(doc)?, public(doc)?, borne::run(doc)?])
 }
 
 fn name(part: &str, row: &J) -> R<String> {
@@ -228,8 +230,9 @@ struct Case<'a> {
     credits: bool,
     strict: bool,
     blind: bool,
-    quiet: bool,
+    runs: bool,
     solid: bool,
+    aim: Option<Aim>,
     least: Option<i128>,
     row: &'a J,
 }
@@ -238,59 +241,70 @@ type Things<'a> = BTreeMap<&'a str, i128>;
 
 #[derive(Clone)]
 struct Reach<'a> {
-    low: Option<i128>,
-    high: Option<i128>,
+    sway: Sway,
     takes: Things<'a>,
     count: i128,
 }
 
 impl Case<'_> {
-    fn answer(&self, value: Option<i128>, endless: &'static str) -> &'static str {
-        match value {
-            _ if self.blind => "unknown",
-            None => endless,
-            Some(v) => if self.quiet && v == 0 { "quiet" } else if v > self.bar || v == self.bar && !self.strict { "yes" } else if v == self.bar { "even" } else { "no" },
+    fn answer(&self, by: &Sway, side: usize) -> &'static str {
+        if self.blind { return "unknown"; }
+        if let Some(aim) = &self.aim { return aim.word(self.value, by, side); }
+        match self.reach(if side == LOW { by.low() } else { by.high() }) {
+            None => if side == LOW { "no" } else { "yes" },
+            Some(v) => if v > self.bar || v == self.bar && !self.strict { "yes" } else if v == self.bar { "even" } else if self.runs { "unfinished" } else { "no" },
         }
     }
 
-    fn now(&self) -> &'static str { self.answer(Some(self.value), "") }
+    fn now(&self) -> &'static str { self.answer(&Sway::default(), LOW) }
 
-    fn reach(&self, shift: Option<i128>, friendly: Option<i128>) -> Option<i128> { plus(shift, friendly.map(|less| self.value - less)) }
+    fn reach(&self, shift: Option<i128>) -> Option<i128> { shift.map(|shift| self.value + shift) }
 
-    fn leans(&self) -> bool { self.answer(self.reach(Some(0), self.friendly), "no") != self.now() }
+    fn less(&self) -> Sway {
+        let (given, above) = (self.friendly.unwrap_or(0), self.aim.as_ref().map(|aim| aim.above).unwrap_or(0));
+        Sway { down: -given, bottomless: yes(self.friendly.is_none()), fewer: above, dearer: (given - above).max(0), ..Sway::default() }
+    }
 
-    fn worst(&self, things: &Things, reach: &Reach) -> Option<i128> {
-        let twice: i128 = reach.takes.iter().map(|(thing, taken)| (*taken - things.get(thing).copied().unwrap_or(0)).max(0)).sum();
-        let low = reach.low.map(|low| low + twice);
-        if self.solid { low.map(|low| low.max(-self.value.max(0))) } else { low }
+    fn leans(&self) -> bool { self.answer(&self.less(), LOW) != self.now() }
+
+    fn worst(&self, things: &Things, reach: &Reach, less: &Sway) -> Sway {
+        let mut out = reach.sway;
+        out.spare(reach.takes.iter().map(|(thing, taken)| (*taken - things.get(thing).copied().unwrap_or(0)).max(0)).sum());
+        if self.solid { out.down = out.down.max(-self.value.max(0)); }
+        out.add(less, 1);
+        out
     }
 
     fn turned(&self, things: &Things, reach: &Reach) -> bool {
-        let friendly = if self.leans() { Some(0) } else { self.friendly };
-        self.answer(self.reach(self.worst(things, reach), friendly), "no") != self.now() || self.answer(self.reach(reach.high, Some(0)), "yes") != self.now()
+        let less = if self.leans() { Sway::default() } else { self.less() };
+        self.answer(&self.worst(things, reach, &less), LOW) != self.now() || self.answer(&reach.sway, HIGH) != self.now()
     }
 }
 
 impl<'a> Reach<'a> {
-    fn new() -> Reach<'a> { Reach { low: Some(0), high: Some(0), takes: BTreeMap::new(), count: 0 } }
+    fn new() -> Reach<'a> { Reach { sway: Sway::default(), takes: BTreeMap::new(), count: 0 } }
 
-    fn add(&mut self, shift: &'a J) -> R<()> {
+    fn add(&mut self, kind: &str, shift: &'a J) -> R<()> {
         let mut takes = BTreeMap::new();
         for take in rows(shift, "takes")? { takes.insert(word(take, "thing")?, num(take, "amount")?); }
-        *self = self.with(&Reach { low: maybe(shift, "low")?, high: maybe(shift, "high")?, takes, count: 1 });
+        let wakes = if shift.at("wakes")?.is_null() { 0 } else { 1 + yes(word(shift, "wakes")? == WAKES[1]) as usize };
+        let sway = Sway::of(maybe(shift, "low")?, maybe(shift, "high")?, [num(shift, "fewer")?, num(shift, "more")?, num(shift, "stuck")?], wakes, kind != "no-purpose");
+        *self = self.with(&Reach { sway, takes, count: 1 });
         Ok(())
     }
 
     fn with(&self, other: &Reach<'a>) -> Reach<'a> {
-        let mut takes = self.takes.clone();
-        for (thing, amount) in &other.takes { *takes.entry(*thing).or_insert(0) += *amount; }
-        Reach { low: plus(self.low, other.low), high: plus(self.high, other.high), takes, count: self.count + other.count }
+        let mut out = self.clone();
+        for (thing, amount) in &other.takes { *out.takes.entry(*thing).or_insert(0) += *amount; }
+        out.sway.add(&other.sway, 1);
+        out.count += other.count;
+        out
     }
 
-    fn size(&self) -> i128 { match (self.low, self.high) { (Some(low), Some(high)) => low.abs().max(high.abs()), _ => i128::MAX } }
+    fn size(&self) -> i128 { match (self.sway.low(), self.sway.high()) { (Some(low), Some(high)) => low.abs().max(high.abs()), _ => i128::MAX } }
 }
 
-fn turning(case: &Case, things: &Things, mut parts: Vec<(usize, bool, Reach)>) -> Vec<usize> {
+fn jointly(case: &Case, things: &Things, mut parts: Vec<(usize, bool, Reach)>) -> Vec<usize> {
     parts.sort_by(|a, b| (a.1, b.2.size(), a.0).cmp(&(b.1, a.2.size(), b.0)));
     let mut left = vec![Reach::new()];
     for part in parts.iter().rev() { left.push(left[left.len() - 1].with(&part.2)); }
@@ -310,21 +324,22 @@ fn turning(case: &Case, things: &Things, mut parts: Vec<(usize, bool, Reach)>) -
 fn plus(a: Option<i128>, b: Option<i128>) -> Option<i128> { match (a, b) { (Some(x), Some(y)) => Some(x + y), _ => None } }
 
 fn cases(doc: &J) -> R<BTreeMap<&str, Case<'_>>> {
-    let mut late: BTreeMap<String, bool> = BTreeMap::new();
-    for row in rows(doc, "outcomes")? { if word(row, "state")? == "set-late" { late.insert(format!("reached:{}:{}", word(row, "purpose")?, word(row, "metric")?), true); } }
-    let (mut idle, mut poor): (BTreeMap<String, bool>, BTreeMap<String, bool>) = (BTreeMap::new(), BTreeMap::new());
+    let end = num(doc.at("period")?, "toMs")?;
+    let (mut aims, mut shut, mut late, mut runs) = (BTreeMap::new(), BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     for row in rows(doc, "purposes")? {
-        let id = format!("pays:purpose:{}", word(row, "id")?);
-        let sums = if word(row, "span")? == "start" { row.at("toDate")? } else { row };
-        if word(row, "span")? == "period" && num(sums, "revenue")? == 0 && num(sums, "cost")? == 0 { idle.insert(id.clone(), true); }
-        if num(sums, "revenue")? <= 0 { poor.insert(id, true); }
+        if word(row, "standing")? == "closed" { shut.insert(word(row, "id")?); }
+        if !row.at("case")?.is_null() { aims.insert(format!("pays:purpose:{}", word(row, "id")?), Aim::read(row.at("case")?)?); }
+    }
+    for row in rows(doc, "outcomes")? {
+        let id = format!("reached:{}:{}", word(row, "purpose")?, word(row, "metric")?);
+        if word(row, "span")? == "start" && !shut.contains(word(row, "purpose")?) && maybe(row, "begunMs")?.is_none_or(|time| time + FAR as i128 >= end) { runs.insert(id.clone()); }
+        if word(row, "state")? == "set-late" { late.insert(id); }
     }
     let mut out = BTreeMap::new();
     for row in rows(doc, "verdicts")? {
         let id = word(row, "id")?;
-        let quiet = idle.contains_key(id) && word(row, "answer")? == "quiet";
         out.insert(id, Case { value: num(row, "value")?, friendly: plus(maybe(row, "friendly")?, Some(num(row, "elsewhere")?)), bar: num(row, "bar")?, credits: word(row, "unit")? == "cr", strict: matches!(id, "earned" | "repeats" | "without-friends"),
-            blind: late.contains_key(id), quiet, solid: id.starts_with("in-stock:"), least: if id.starts_with("reached:") { None } else { Some(yes(id.starts_with("in-stock:") || poor.contains_key(id))) }, row });
+            blind: late.contains(id), runs: runs.contains(id), solid: id.starts_with("in-stock:"), aim: aims.get(id).cloned(), least: if id.starts_with("reached:") { None } else { Some(yes(id.starts_with("in-stock:"))) }, row });
     }
     Ok(out)
 }
@@ -379,16 +394,21 @@ fn doubts(doc: &J) -> R<Check> {
     let mut sums: BTreeMap<String, Option<i128>> = BTreeMap::new();
     let mut touching: BTreeMap<&str, Vec<(usize, bool, Reach)>> = BTreeMap::new();
     let mut found = Vec::new();
+    let mut turning: BTreeSet<&str> = BTreeSet::new();
     for row in rows(doc, "doubts")? {
         let (mut worth, mut turns, mut wide) = (Some(0), Vec::new(), 0);
         for shift in rows(row, "shifts")? {
             let id = word(shift, "verdict")?;
             let case = case(&cases, id)?;
-            reached.entry(id).or_insert_with(Reach::new).add(shift)?;
+            let kind = word(row, "kind")?;
+            reached.entry(id).or_insert_with(Reach::new).add(kind, shift)?;
             let mut alone = Reach::new();
-            alone.add(shift)?;
-            let (low, high) = (alone.low, alone.high);
-            if case.turned(&things, &alone) { turns.push(id); } else { touching.entry(id).or_insert_with(Vec::new).push((found.len(), folded(row), alone)); }
+            alone.add(kind, shift)?;
+            let (low, high) = (alone.sway.low(), alone.sway.high());
+            if case.turned(&things, &alone) {
+                turns.push(id);
+                turning.insert(id);
+            } else { touching.entry(id).or_insert_with(Vec::new).push((found.len(), folded(row), alone)); }
             if !case.credits || word(row, "kind")? == "unknown-party" && id == "without-friends" { continue; }
             worth = match (worth, low, high) { (Some(most), Some(low), Some(high)) => Some(most.max(low.abs()).max(high.abs())), _ => None };
             wide += low.unwrap_or(0).abs() + high.unwrap_or(0).abs();
@@ -411,17 +431,18 @@ fn doubts(doc: &J) -> R<Check> {
     }
     for (id, case) in &cases {
         let reach = reached.get(id).cloned().unwrap_or(Reach::new());
-        for (key, bound, answer, endless) in [("low", case.reach(case.worst(&things, &reach), case.friendly), "atLow", "no"), ("high", case.reach(reach.high, Some(0)), "atHigh", "yes")] {
-            check.same(&format!("{id}:{key}"), yes(maybe(case.row, key)? == bound), 1);
-            check.same(&format!("{id}:{answer}"), yes(word(case.row, answer)? == case.answer(bound, endless)), 1);
+        let worst = case.worst(&things, &reach, &case.less());
+        for (key, sway, bound, answer, side) in [("low", &worst, worst.low(), "atLow", LOW), ("high", &reach.sway, reach.sway.high(), "atHigh", HIGH)] {
+            check.same(&format!("{id}:{key}"), yes(maybe(case.row, key)? == case.reach(bound)), 1);
+            check.same(&format!("{id}:{answer}"), yes(word(case.row, answer)? == case.answer(sway, side)), 1);
         }
         if let Some(least) = case.least { check.same(&format!("{id}:bar"), case.bar, least); }
         check.same(&format!("{id}:answer"), yes(word(case.row, "answer")? == case.now()), 1);
-        check.same(&format!("{id}:firm"), yes(case.row.at("firm")?.flag()?), yes(!case.blind && !case.leans() && !case.turned(&things, &reach)));
+        check.same(&format!("{id}:firm"), yes(case.row.at("firm")?.flag()?), yes(!case.blind && !case.leans() && !turning.contains(id) && !case.turned(&things, &reach)));
         check.same(&format!("{id}:doubts"), num(case.row, "doubts")?, reach.count);
     }
     let mut joint: BTreeMap<usize, bool> = BTreeMap::new();
-    for (id, parts) in touching { for i in turning(case(&cases, id)?, &things, parts) { joint.insert(i, true); } }
+    for (id, parts) in touching { for i in jointly(case(&cases, id)?, &things, parts) { joint.insert(i, true); } }
     for (i, (row, worth, turns, mine, sized)) in found.into_iter().enumerate() {
         let id = word(row, "id")?;
         let over: Vec<&String> = mine.iter().filter(|share| above(sums.get(&share.0).copied().unwrap_or(Some(0)))).map(|share| &share.0).collect();
@@ -456,7 +477,7 @@ fn small(doc: &J) -> R<Check> {
     let mut reached: BTreeMap<&str, Reach> = BTreeMap::new();
     for row in rows(doc, "doubts")? {
         if row.at("material")?.flag()? { continue; }
-        for shift in rows(row, "shifts")? { reached.entry(word(shift, "verdict")?).or_insert_with(Reach::new).add(shift)?; }
+        for shift in rows(row, "shifts")? { reached.entry(word(shift, "verdict")?).or_insert_with(Reach::new).add(word(row, "kind")?, shift)?; }
     }
     for (id, reach) in reached { check.same(id, yes(case(&cases, id)?.turned(&things, &reach)), 0); }
     Ok(check)
@@ -915,13 +936,14 @@ pub fn climb<'a>(ups: &BTreeMap<&'a str, &'a str>, start: &'a str) -> Vec<&'a st
 
 struct Ties<'a> {
     more: BTreeMap<(&'a str, &'a str, &'a str), i128>,
+    sold: BTreeMap<&'a str, i128>,
     endless: BTreeMap<(&'a str, &'a str), bool>,
     prices: BTreeMap<&'a str, [i128; 2]>,
     stays: i128,
 }
 
 fn paid<'a>(doc: &'a J, check: &mut Check) -> R<Ties<'a>> {
-    let mut out = Ties { more: BTreeMap::new(), endless: BTreeMap::new(), prices: BTreeMap::new(), stays: 0 };
+    let mut out = Ties { more: BTreeMap::new(), sold: BTreeMap::new(), endless: BTreeMap::new(), prices: BTreeMap::new(), stays: 0 };
     let mut told: BTreeMap<(&str, &str), i128> = BTreeMap::new();
     for row in rows(doc, "friends")? {
         let (kind, line, sold) = (word(row, "kind")?, word(row, "line")?, word(row, "way")? == "sold");
@@ -951,6 +973,7 @@ fn paid<'a>(doc: &'a J, check: &mut Check) -> R<Ties<'a>> {
         if !sold { continue; }
         if line != "plant" { *told.entry((line, kind)).or_insert(0) += got; }
         for part in ["purpose", "place", "party"] { *out.more.entry((kind, part, word(row, part)?)).or_insert(0) += more; }
+        if kind == "related" { *out.sold.entry(word(row, "purpose")?).or_insert(0) += more; }
         *out.more.entry((kind, "line", if line == "plant" { "disposal-gains" } else { line })).or_insert(0) += more;
     }
     for row in rows(doc, "performance")? {
@@ -1035,6 +1058,13 @@ fn friends(doc: &J) -> R<Check> {
         for ((kind, id), rest) in sums { if kind == "related" { check.same(&format!("{part}:{id}"), 0, rest); } }
     }
     for (id, shown) in verdicts { check.same(&format!("{id}:friendly"), yes(shown == Some(0)), 1); }
+    let ups = ups(doc, "purposes")?;
+    let mut sold: BTreeMap<&str, i128> = BTreeMap::new();
+    for (id, more) in &ties.sold { for up in climb(&ups, id) { *sold.entry(up).or_insert(0) += *more; } }
+    for row in rows(doc, "purposes")? {
+        if row.at("case")?.is_null() || word(row, "span")? == "start" { continue; }
+        check.same(&format!("{}:from-friends", word(row, "id")?), num(row.at("case")?, "fromFriends")?, sold.get(word(row, "id")?).copied().unwrap_or(0));
+    }
     let mut nobody = [0; 3];
     for row in rows(doc, "parties")? {
         let (id, kind) = (word(row, "id")?, word(row, "kind")?);

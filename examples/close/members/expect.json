@@ -45,7 +45,7 @@
   "notes/without-wear|-|plant|-/oldestMs": "172800000",
   "notes/falls-due|no-date|-|-/amount": "600",
   "verdicts/pays:purpose:guard/answer": "no",
-  "verdicts/pays:purpose:guard/bar": "1",
+  "verdicts/pays:purpose:guard/bar": "0",
   "verdicts/pays:purpose:escort/answer": "yes",
   "verdicts/pays:purpose:escort/value": "5400",
   "lists/equipment/says": "listed",

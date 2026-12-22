@@ -41,7 +41,7 @@ class Origin:
     def __init__(self, close, look):
         self.close, self.look = close, look
         self.pots, self.stood, self.harm = (collections.defaultdict(Pot) for _ in range(3))
-        self.unknown, self.shares = {}, collections.defaultdict(list)
+        self.unknown, self.shares, self.gave, self.ended = {}, collections.defaultdict(list), set(), set()
         self.owners = self.founders()
         for e in sorted(look.all, key=lambda e: (e.effective, self.turn(e))):
             for i, m in enumerate(e.moves):
@@ -88,11 +88,17 @@ class Origin:
             if lessens and not of(m.a).contra:
                 self.pots[a].take(m.amount)
             return
-        parts = self.leave(e, m)
+        parts, during = self.leave(e, m), e in self.look.during
+        if a and self.is_end(m.b):
+            self.ended |= {owner for owner, part in parts.items() if owner and part > 0 and during}
+            if of(m.b).line not in LOST and not is_open(m.b):
+                self.pass_on(parts, self.named(e, m), during)
         if b and not lessens:
             whole = "" if b[0] == "stock" else self.owners.get(m.b.lot, "")
             if not whole and a and a[0] == b[0] == "stock" and m.a.item != m.b.item:
                 whole = self.named(e, m)
+            if whole:
+                self.pass_on(parts, whole, during)
             for owner, part in ({whole: m.amount} if whole else parts).items():
                 self.pots[b].add(owner, part)
         if self.is_end(m.a):
@@ -105,6 +111,9 @@ class Origin:
                 for owner, part in parts.items():
                     pot.add(owner, part)
             self.note(e, i, m, m.b, parts)
+
+    def pass_on(self, parts, taker, during):
+        self.gave |= {(owner, taker, during) for owner, part in parts.items() if owner and part > 0 and owner != taker}
 
     def leave(self, e, m):
         home, own = self.home(m.a), self.named(e, m)
@@ -239,7 +248,10 @@ class Owning:
         if not self.lives(name):
             return None
         about = lambda purpose: purpose and name in self.up("purpose", purpose)
-        return next((e.effective for e in self.now.all if about(e.at["purpose"]) or e.touches(lambda c: about(c.purpose))), None)
+        first = next((e.effective for e in self.now.all if about(e.at["purpose"]) or e.touches(lambda c: about(c.purpose))), None)
+        known = next(p for p in self.listed("purpose") if p["id"] == name)
+        approved = [int(r["effectiveMs"]) for r in known["revisions"] if r["status"] == "active" and int(r["admittedMs"]) <= self.now.known]
+        return first if first is None else min([first, *approved])
 
     def judged(self, name):
         return self.now.all if self.lives(name) else self.now.during
@@ -264,23 +276,27 @@ class Owning:
             for start, links in chains:
                 if since is not None and self.book.by_id[start].effective < since:
                     continue
-                for unit, effect, above in self.meant_for(name, [e for e in links if self.lives(name) or e in self.now.during], nameless, start):
+                for unit, effect, above, sold in self.meant_for(name, [e for e in links if self.lives(name) or e in self.now.during], nameless, start):
                     low, high = min(effect - above, 0), max(effect, 0)
                     verdict = f"pays:purpose:{name}" if unit == "cr" else f"reached:{name}:{unit[7:]}"
                     if (low or high) and verdict in self.board:
                         d = out.setdefault(verdict, doubt("no-purpose", unit, purpose=name))
                         d.amount += max(high, -low)
                         d.push(verdict, low, high)
+                        d.sell(verdict, max(-sold, 0), max(sold, 0))
                         d.saw(*links)
         rank = {p["id"]: i for i, p in enumerate(self.listed("purpose"))}
         return sorted(out.values(), key=lambda d: (rank[d.about["purpose"]], d.unit != "cr", d.unit))
 
     def meant_for(self, name, links, nameless, start):
-        ours, whole, cost, drawn, results = None, 0, 0, 0, collections.Counter()
+        ours, whole, cost, drawn, results, sold = None, 0, 0, 0, collections.Counter(), [0, 0]
         about = lambda purpose: purpose and name in self.up("purpose", purpose)
         for e in links:
             for i, m in enumerate(e.moves):
                 mine = about(e.at["purpose"]) or self.who(e, m) in self.crew(name)
+                for purpose, price in self.sold_in(e, i):
+                    if not purpose:
+                        sold = [sold[0] + price, sold[1] + (price if mine else 0)]
                 for c, d in ends(m):
                     if not nameless(c):
                         continue
@@ -298,8 +314,8 @@ class Owning:
                     ours = (ours or 0) - d if mine else ours
         above = self.dear_part(name, start)
         if ours is not None:
-            yield "cr", ours, above
+            yield "cr", ours, above, sold[1]
         elif cost and drawn:
-            size = (2 * abs(whole * drawn) + abs(cost)) // (2 * abs(cost))
-            yield "cr", size if (whole * drawn > 0) == (cost > 0) else -size, above
-        yield from ((unit, amount, 0) for unit, amount in results.items() if amount)
+            near = lambda sum_: (2 * abs(sum_ * drawn) + abs(cost)) // (2 * abs(cost)) * (1 if (sum_ * drawn > 0) == (cost > 0) else -1)
+            yield "cr", near(whole), above, near(sold[0])
+        yield from ((unit, amount, 0, 0) for unit, amount in results.items() if amount)

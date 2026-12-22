@@ -10,6 +10,7 @@ use crate::ties::yes;
 pub struct Late {
     pub verdict: usize,
     pub amount: i128,
+    pub sold: i128,
     before: [i128; 3],
     repeats: bool,
 }
@@ -31,6 +32,7 @@ pub fn gather(scene: &Scene, board: &Board) -> Lates {
     let first = f.j.entries.iter().filter_map(|e| e.admitted).min().unwrap_or(0) as i128;
     let last = f.p.prior.as_ref().filter(|last| last.to == period.from);
     let mut sums: BTreeMap<usize, [i128; 3]> = BTreeMap::new();
+    let mut sales: BTreeMap<usize, i128> = BTreeMap::new();
     let mut newest: Vec<(usize, Vec<usize>)> = Vec::new();
     for at in 0..f.order.len() {
         let e = f.entry(at);
@@ -43,6 +45,7 @@ pub fn gather(scene: &Scene, board: &Board) -> Lates {
         for (index, m) in e.moves.iter().enumerate() {
             for (cell, delta) in ends(m) { board.effect(scene, cell, delta, true, scene.now.friendly(at), &mut found); }
             board.borne(scene, [at, index], 1, true, &mut found);
+            if age < whole { board.sold(scene, [at, index], 1, true, &mut sales); }
         }
         found.retain(|_, amount| *amount != 0);
         for (verdict, amount) in &found { sums.entry(*verdict).or_insert([0; 3])[2 - (age / whole) as usize] += *amount; }
@@ -50,7 +53,8 @@ pub fn gather(scene: &Scene, board: &Board) -> Lates {
     }
     let rows: Vec<Late> = sums.into_iter().filter(|(_, before)| *before != [0; 3]).map(|(verdict, before)| {
         let repeats = before[2] != 0 && habit(&before, before[2]);
-        Late { verdict, before, repeats, amount: if repeats { part(before[2], span, whole) } else { 0 } }
+        let told = |amount: i128| if repeats { part(amount, span, whole) } else { 0 };
+        Late { verdict, before, repeats, amount: told(before[2]), sold: told(sales.get(&verdict).copied().unwrap_or(0)) }
     }).collect();
     let entries = newest.into_iter().filter(|(_, touched)| rows.iter().any(|row| row.amount != 0 && touched.contains(&row.verdict))).map(|x| x.0).collect();
     Lates { rows, entries }
