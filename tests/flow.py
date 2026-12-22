@@ -7,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
