@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use ledger::chart::{CHART, Element};
 use ledger::model::Move;
-use ledger::policy::Pools;
 use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
 use crate::counts::Counts;
@@ -168,25 +167,20 @@ impl Cost {
     }
 }
 
-fn costs<'a>(f: &Frame<'a>, now: &View) -> R<Vec<i128>> {
-    let whole = f.p.pools == Pools::Entity;
+fn costs(f: &Frame, now: &View) -> R<Vec<i128>> {
     let mut pools: BTreeMap<(bool, [&str; 3]), (i128, Vec<usize>)> = BTreeMap::new();
-    let home = |plant: bool, item: &'a str, place: &'a str, lot: &'a str| (plant, [item, if lot.is_empty() && !whole { place } else { "" }, lot]);
-    for cell in f.cells().filter(|cell| worth(f, *cell) && now.closing(*cell) != 0) {
-        let at = f.at(cell);
-        pools.entry(home(f.class(cell).line == "plant", at.item, at.place, at.lot)).or_insert((0, Vec::new())).0 += now.closing(cell);
-    }
-    for cell in f.sorted(f.cells().filter(|cell| f.class(*cell).element == Element::Held && now.closing(*cell) > 0)) {
-        let (at, code) = (f.at(cell), f.class(cell).code);
-        let Some(item) = good(f.unit(cell)).filter(|_| code != "held:job") else { continue };
-        let own = home(code == "held:service", item, at.place, at.lot);
-        let key = if pools.contains_key(&own) { own } else { home(false, item, at.place, "") };
-        if let Some(pool) = pools.get_mut(&key) { pool.1.push(cell); }
+    for cell in f.sorted(f.cells().filter(|cell| now.closing(*cell) != 0)) {
+        let (class, at) = (f.class(cell), f.at(cell));
+        if worth(f, cell) {
+            pools.entry((class.line == "plant", [at.item, at.place, at.lot])).or_default().0 += now.closing(cell);
+        } else if let Some(item) = good(f.unit(cell)).filter(|_| class.element == Element::Held && now.closing(cell) > 0) {
+            pools.entry((class.line == "in-service", [item, at.place, at.lot])).or_default().1.push(cell);
+        }
     }
     let mut out = vec![0; f.cells().len()];
-    for (cost, cells) in pools.values() {
-        let weights: Vec<i128> = cells.iter().map(|cell| now.closing(*cell)).collect();
-        for (cell, part) in cells.iter().zip(shared(*cost, &weights)?) { out[*cell] = part; }
+    for (cost, cells) in pools.values().filter(|pool| !pool.1.is_empty()) {
+        let units: Vec<i128> = cells.iter().map(|cell| now.closing(*cell)).collect();
+        for (cell, part) in cells.iter().zip(shared(*cost, &units)?) { out[*cell] = part; }
     }
     Ok(out)
 }

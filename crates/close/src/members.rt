@@ -8,52 +8,55 @@ use crate::frame::{Frame, Trail, ends};
 use crate::rows::{given, heaviest, known};
 use crate::view::View;
 
+const PAID_IN: usize = 0;
+const TAKEN_OUT: usize = 1;
+const FOR_WORK: usize = 2;
+const OWED: usize = 3;
+
 struct Member<'a> {
-    paid_in: i128,
-    taken_out: i128,
-    work: i128,
-    owed: i128,
+    sums: [i128; 4],
     worked: i128,
     spent: BTreeMap<&'a str, i128>,
     trail: Trail,
 }
 
+fn tie(f: &Frame, cell: usize) -> Option<usize> {
+    let class = f.class(cell);
+    match class.code {
+        "equity:contributed" => Some(PAID_IN),
+        "equity:distributed" => Some(TAKEN_OUT),
+        "expense:labor" => Some(FOR_WORK),
+        _ => if class.element == Element::Liability || kind(f, cell) == Some(OURS) { Some(OWED) } else { None },
+    }
+}
+
 pub fn rows<'a>(f: &Frame<'a>, now: &View, places: &Cut<'a>) -> J {
     let mut members: BTreeMap<&str, Member> = BTreeMap::new();
     for party in f.p.parties.iter().filter(|party| party.kind == "member") {
-        members.insert(&party.id, Member { paid_in: 0, taken_out: 0, work: 0, owed: 0, worked: 0, spent: BTreeMap::new(), trail: Trail::new() });
+        members.insert(&party.id, Member { sums: [0; 4], worked: 0, spent: BTreeMap::new(), trail: Trail::new() });
     }
     for cell in f.cells() {
         let (class, at, turnover) = (f.class(cell), f.at(cell), now.turnover(cell));
-        if let Some(member) = members.get_mut(at.party) {
-            match class.code {
-                "equity:contributed" => member.paid_in -= turnover,
-                "equity:distributed" => member.taken_out += turnover,
-                "expense:labor" => member.work += turnover,
-                _ => if class.element == Element::Liability || kind(f, cell) == Some(OURS) { member.owed -= now.closing(cell); }
-            }
+        if let (Some(tie), Some(member)) = (tie(f, cell), members.get_mut(at.party)) {
+            member.sums[tie] += match tie { TAKEN_OUT | FOR_WORK => turnover, OWED => -now.closing(cell), _ => -turnover };
         }
-        if let Some(member) = members.get_mut(at.actor) {
-            if matches!(class.line, "working" | "travelling") { member.worked += turnover; }
-            if class.code == "operator:spent" && turnover != 0 { *member.spent.entry(f.unit(cell)).or_insert(0) += turnover; }
-        }
+        let Some(member) = members.get_mut(at.actor) else { continue };
+        if matches!(class.line, "working" | "travelling") { member.worked += turnover; }
+        if class.code == "operator:spent" && turnover != 0 { *member.spent.entry(f.unit(cell)).or_insert(0) += turnover; }
     }
     for at in (0..f.len()).filter(|at| now.during(*at)) {
-        for (cell, delta) in f.entry(at).moves.iter().flat_map(ends) {
-            let class = f.class(cell);
-            let tied = matches!(class.code, "equity:contributed" | "equity:distributed" | "expense:labor") || class.element == Element::Liability || kind(f, cell) == Some(OURS);
-            if !tied { continue; }
+        for (cell, delta) in f.entry(at).moves.iter().flat_map(ends).filter(|end| tie(f, end.0).is_some()) {
             if let Some(member) = members.get_mut(f.at(cell).party) { member.trail.add(at, delta, f.refs); }
         }
     }
     let mut rows = Vec::new();
     for (name, own) in members {
         let holds = places.purse(name);
-        let credits = [own.paid_in, own.taken_out, own.work, own.owed, holds.unwrap_or(0)].map(|sum| sum.unsigned_abs()).iter().sum::<u128>();
+        let credits: u128 = own.sums.iter().chain(holds.iter()).map(|sum| sum.unsigned_abs()).sum();
         if credits == 0 && own.worked == 0 && own.spent.is_empty() { continue; }
         let mut row = given(&[("member", name)]);
-        row.extend([("paidIn", big(own.paid_in)), ("takenOut", big(own.taken_out)), ("paidForWork", big(own.work)), ("owed", big(own.owed)), ("holds", known(holds)),
-            ("worked", big(own.worked)), ("spent", obj(own.spent.iter().map(|(unit, amount)| (*unit, big(*amount))).collect()))]);
+        row.extend([("paidIn", big(own.sums[PAID_IN])), ("takenOut", big(own.sums[TAKEN_OUT])), ("paidForWork", big(own.sums[FOR_WORK])), ("owed", big(own.sums[OWED])),
+            ("holds", known(holds)), ("worked", big(own.worked)), ("spent", obj(own.spent.iter().map(|(unit, amount)| (*unit, big(*amount))).collect()))]);
         row.extend(own.trail.show(f));
         rows.push(((credits, own.worked.unsigned_abs()), obj(row)));
     }

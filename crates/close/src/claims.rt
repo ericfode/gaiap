@@ -43,7 +43,6 @@ pub fn kind(f: &Frame, cell: usize) -> Option<&'static str> {
     let pledged = f.account(cell).strip_prefix(class.code).is_some_and(|rest| rest.starts_with(":pledge"));
     match class.code {
         "asset:receivable" | "asset:advance" | "asset:lent" => Some(OURS),
-        "asset:allowance" => Some("not-expected"),
         "memo:committed" => Some(PAY),
         "memo:promised" => Some(DELIVER),
         "memo:claimed" => Some(if pledged { "pledged-to-us" } else { CLAIMED }),

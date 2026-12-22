@@ -41,7 +41,7 @@ impl<'a> Counts<'a> {
             };
             let pile = Pile { item, place: at.place, lot: at.lot };
             let must = matches!(code, "asset:cash" | "held:free");
-            if code == "held:job" || !must && counts.find(pile).is_none() { continue; }
+            if !must && counts.find(pile).is_none() { continue; }
             let spot = counts.spot(pile);
             if now.closing(cell) != 0 { spot.pile.place = at.place; }
             spot.books += now.closing(cell);
