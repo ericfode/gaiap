@@ -915,10 +915,18 @@ class Reports(Books):
         first = begins(1000, goods("plate", 10, 100, place="aurora"))
         back = event("b", "buy", 3 * DAY, {"goods": [goods("plate", 10, 210)], "by": [CASH], "to": {"place": hold}}, place="aurora", party="vega", purpose="shop")
         self.close(first, sell("s", DAY, "plate", 10, 200, purpose="shop"), back, **rest)
-        found += [self.earned("sales"), self.both_ways("shop")]
-        friendly = event("f", "sell", DAY, {"goods": [goods("plate", 10, 200)], "from": {"place": hold}, "by": [CASH]}, place="aurora", party="pilot-5", purpose="shop")
-        self.close(first, carry("loads", HOUR, "plate", "aurora", hold), friendly, **rest)
-        self.settles("E42", [*found, self.both_ways("shop")], [0, [cr(104)], 0, ("costs", [-10, -10], [-10, -10]), ("unknown", [-10, 100], [-10, 100])])
+        self.assertEqual([*found, self.earned("sales"), self.both_ways("shop")], [0, [cr(104)], 0, ("costs", [-10, -10], [-10, -10])])
+        self.settles("E42", *self.beside_the_hold(first, carry("loads", HOUR, "plate", "aurora", hold), rest))
+
+    def beside_the_hold(self, first, loads, rest):
+        out = event("f", "sell", DAY, {"goods": [goods("plate", 10, 200)], "from": {"place": "hold:pilot-1"}, "by": [CASH]}, place="aurora", party="pilot-5", purpose="shop")
+        self.close(first, loads, out, **rest)
+        found = [self.both_ways("shop")]
+        for spot in ("aurora", "hold:pilot-1"):
+            back = event("b", "buy", 3 * DAY, {"goods": [goods("plate", 10, 210)], "by": [CASH], "to": {"place": spot}}, place="aurora", party="vega", purpose="shop")
+            self.close(first, sell("s", DAY, "plate", 10, 200, purpose="shop"), {**back, "effectiveMs": None}, **rest)
+            found.append(self.both_ways("shop"))
+        return [found[0], found[1] == found[2], found[2][2]], [("unknown", [-10, 100], [-10, 100]), True, [-10, 100]]
 
     def test_308_a_dearer_shelf(self):
         self.says(308, "So 4 cr are freight, and the crates cost 26 − 4 = 22 cr.")
