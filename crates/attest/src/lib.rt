@@ -1,11 +1,35 @@
 #![dialect(Rust)]
 
+mod facts;
+
+use std::collections::BTreeMap;
 use ledger::model::Journal;
 use ledger::policy::Policy;
-use wire::{J, R};
+use ledger::write::big;
+use wire::{J, R, obj, s};
+use crate::facts::{COUNTERS, LEFT_OUT, TIME, Why, facts};
 
-pub fn counters(_: &Journal, _: &Policy) -> R<J> { Ok(J::Arr(Vec::new())) }
+pub fn counters(j: &Journal, p: &Policy) -> R<J> {
+    let told = facts(j, p.period.known);
+    let mut sums: BTreeMap<(usize, Why), i128> = BTreeMap::new();
+    for fact in &told {
+        if fact.at.is_some_and(|at| at <= p.period.from || at > p.period.to) { continue; }
+        *sums.entry((fact.counter, fact.why)).or_insert(0) += fact.amount;
+    }
+    let mut rows = Vec::new();
+    for (at, counter) in COUNTERS.iter().enumerate() {
+        if at >= TIME && !told.iter().any(|fact| fact.counter == at) { continue; }
+        let sum = |why: Why| shown(at, sums.get(&(at, why)).copied().unwrap_or(0));
+        let left: Vec<J> = LEFT_OUT.iter().map(|(why, name)| (*name, sum(*why))).filter(|row| row.1 != 0).map(|row| obj(vec![("why", s(row.0)), ("amount", big(row.1))])).collect();
+        rows.push(obj(vec![("counter", s(counter.name)), ("unit", s(counter.unit)), ("amount", big(sum(Why::Counts))), ("leftOut", J::Arr(left))]));
+    }
+    Ok(J::Arr(rows))
+}
+
+pub fn shown(counter: usize, amount: i128) -> i128 { if counter == TIME { amount.div_euclid(1000) } else { amount } }
 
 pub fn cli(args: &[String]) -> R<String> {
-    Err(format!("attest is not built yet, {} arguments given", args.len()))
+    let [journal, policy] = args else { return Err("Usage: gaiap verify JOURNAL POLICY BEFORE/ AFTER/".to_string()) };
+    let j = ledger::read::journal(&wire::file(journal)?)?;
+    Ok(counters(&j, &ledger::policy::read(&wire::file(policy)?)?)?.render())
 }
