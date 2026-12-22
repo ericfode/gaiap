@@ -14,7 +14,7 @@ class Facts:
     def __init__(self):
         self.received, self.paid = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
         self.units, self.asks, self.bid = Counter(), {}, None
-        self.costs = self.outside = self.once = self.out = self.claims = self.debts = self.purse = self.gaps = self.turnover = self.fee = self.hours = 0
+        self.costs = self.outside = self.once = self.out = self.claims = self.debts = self.purse = self.gaps = self.turnover = self.fee = self.hours = self.away = 0
         self.ships, self.lost, self.worked, self.there = [], [], set(), set()
 
 
@@ -23,6 +23,8 @@ class Story(Case):
         self.rng = random.Random(seed)
         super().__init__(2, stock=[("crystal", 900, 0)])
         self.fleet, self.shelf, self.weeks, self.bids, self.calm, self.number, self.due = {1, 2}, Counter(), [], self.rng.random() < 0.5, self.rng.random() < 0.4, 2, str(START + 99 * WEEK)
+        self.way, self.away = self.rng.choice((4, 99)), 0
+        self.fuel = self.way
         for _ in range(self.rng.randint(2, 6)):
             self.live()
 
@@ -69,14 +71,17 @@ class Story(Case):
                 facts.costs += self.cost(word.replace(":", "-"), 5, word, rng.randint(1, 90) * CR)
         self.money()
         self.lamps()
-        each = self.near(1500)
+        each, sold = self.near(1500), rng.randint(0, self.away // 10) * 10
         for ship in ships:
-            self.carry(ship, "plate", plates, each)
-            self.moved(plates * each)
-            facts.received["plate", "aurora"][0] += plates
-            facts.received["plate", "aurora"][1] += plates * each
+            self.carry(ship, "plate", plates)
+            self.fuel, sold = min(self.way, 400 // plates), sold + plates - rng.choice((0, 0, 10, 30)) * rich
             facts.worked.add(ship)
-        facts.hours = 40 * len(ships)
+        if sold:
+            self.sell("plate", sold, each, f"plates-{self.week}")
+            self.moved(sold * each)
+            facts.received["plate", "aurora"] = [sold, sold * each]
+        facts.hours, facts.fuel, facts.away = 40 * len(ships), self.fuel, plates * len(ships) - sold
+        self.away += facts.away
         if rng.random() < 0.15 and self.fleet:
             ship = rng.choice(sorted(self.fleet))
             self.fleet.remove(ship)
@@ -149,6 +154,13 @@ class Story(Case):
         self.weeks.append(facts)
 
 
+    def policy(self):
+        return super().policy(**{} if self.way == 4 else {"ways": []})
+
+    def told(self):
+        return worked_out(self.weeks, self.way == 4 or any(facts.worked for facts in self.weeks))
+
+
 def part(amount, units, of):
     return (amount * of + units // 2) // units
 
@@ -161,8 +173,16 @@ def cover(rows, owed):
     return out, owed
 
 
+def again(facts):
+    return {item: min(ask, facts.paid[item, "foundry"][1] // facts.paid[item, "foundry"][0]) if facts.paid[item, "foundry"][0] else ask for item, ask in facts.asks.items()}
+
+
+def grown(facts, asks, item):
+    return facts.units[item] * asks[item] + (facts.away * asks["plate"] + facts.away // 10 * facts.fuel * asks["fuel"]) * (item == "plate")
+
+
 def left(now, asks, old, lamps):
-    stock = sum(units * asks[item] for item, units in now.units.items()) - lamps
+    stock = sum(grown(now, asks, item) for item in GOODS) - lamps
     lost = len(now.lost) * asks["hauler"]
     return stock, lost, sum(amount for _, amount in old.received.values()) - sum(amount for _, amount in old.paid.values()) - now.costs + stock - lost
 
@@ -188,15 +208,16 @@ def verdict(known, left, before, growth, works, paid):
             return name
 
 
-def worked_out(weeks):
+def worked_out(weeks, watched):
     owed, savings, prices, turns = Counter(), 0, {}, []
     for at, now in enumerate(weeks):
         brought = lambda facts: max(0, facts.received["lamp", "foundry"][1] - now.fee) if now.received["lamp", "foundry"][0] else 0
-        stock, lost, over = left(now, now.asks, now, brought(now))
+        asks = again(now)
+        stock, lost, over = left(now, asks, now, brought(now))
         rows, back = [], 0
         for item in ("hauler", *GOODS):
-            added = [(ship, price) for ship, price in now.ships] if item == "hauler" else [(None, max(0, now.units[item] * now.asks[item]))]
-            gone = lost if item == "hauler" else max(0, -now.units[item] * now.asks[item])
+            added = [(ship, price) for ship, price in now.ships] if item == "hauler" else [(None, max(0, grown(now, asks, item)))]
+            gone = lost if item == "hauler" else max(0, -grown(now, asks, item))
             covers, rest = cover([price for _, price in added], owed[item] + gone)
             back += owed[item] - rest
             owed[item] = rest
@@ -209,7 +230,7 @@ def worked_out(weeks):
         fits = savings >= 0 and savings + max(0, over) >= early
         rest = savings + over - put
         savings = max(0, rest - now.out) if rest > 0 else rest
-        lazy = {ship for ship in prices if ship in now.there - now.worked - set(now.lost)}
+        lazy = {ship for ship in prices if watched and ship in now.there - now.worked - set(now.lost)}
         sound = now.gaps * 10_000 <= now.turnover * LIMIT
         turn = {"received": sum(amount for _, amount in now.received.values()), "paid": sum(amount for _, amount in now.paid.values()) + now.costs, "stock": stock, "lost": lost, "left": over,
                 "once": now.once + brought(now), "outside": now.outside, "put": put, "own": own, "saved": saved, "pushed": put - own - saved, "unpaid": max(0, -savings), "ready": put, "out": now.out,
@@ -218,16 +239,16 @@ def worked_out(weeks):
         if at:
             before, last = weeks[at - 1], turns[-1]
             old, missing = repriced(now, before)
-            _, dear, same = left(now, before.asks, old, brought(old))
-            pace, step = last["left"] + last["lost"], now.hours - before.hours
+            _, dear, same = left(now, again(before), old, brought(old))
+            pace, step = max(0, last["left"] + last["lost"]), now.hours - before.hours
             hours = 0 if not before.hours else abs(pace * step) // before.hours * (1 if pace * step > 0 else -1)
             total, change = over - last["left"], over - same
             spared = max(0, last["lost"] - dear)
             growth = total - change - spared
             needed = missing > 0 and over > 0 and total > LEAST and abs(growth - LEAST) <= missing
-            asleep = sum(new for ship, _, new in last["rows"] if ship in lazy)
+            asleep, awake = (sum(new for ship, _, new in last["rows"] if ship in ships) for ships in (lazy, now.worked))
             turn |= {"more": total, "hours": hours, "prices": change, "use": total - change - hours, "spared": spared, "growth": growth,
-                     "payback": -(-last["put"] * 10_000 // growth) if growth > 0 and last["put"] else None,
+                     "payback": -(-last["put"] * 10_000 // growth) if growth > 0 and 0 < last["put"] <= 2 * awake else None,
                      "verdict": verdict(sound and last["sound"] and not needed, over, last["left"], growth, asleep * 2 <= last["put"], fits)}
         turns.append(turn)
     return turns

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use value::prices::Prices;
 use wire::R;
 use crate::flows::{Batch, Change, Deal, Flow, Line, Past, Spot};
 use crate::views::View;
@@ -13,6 +14,7 @@ pub struct Scale<'a, 'p> {
     pub work: &'p Flow<'a>,
     pub past: &'p Past<'a>,
     pub view: &'p View<'a, 'p>,
+    pub prices: &'p Prices<'p>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -66,15 +68,15 @@ impl<'a, 'p> Scale<'a, 'p> {
         Ok(out)
     }
 
-    pub fn before(&self, now: &Left<'a>, today: &View<'a, 'p>) -> R<Left<'a>> {
+    pub fn before(&self, now: &Left<'a>, today: &Prices) -> R<Left<'a>> {
         let mut out = Left { stock: self.work.unfinished, lost: self.wasted(), ..Left::default() };
         out.received = self.repriced("bid", &self.work.received, &mut out.missing);
         out.paid = self.repriced("ask", &self.work.paid, &mut out.missing);
         let mut brought = BTreeMap::new();
         for (thing, units) in &self.work.things {
             let spot = thing.2;
-            let short = |view: &View<'a, 'p>| view.prices.gets(spot.0, spot.1, small(units.abs())?).map(|sum| sum.short);
-            let (then, today) = (short(self.view)?, short(today)?);
+            let short = |prices: &Prices| prices.gets(spot.0, spot.1, small(units.abs())?).map(|sum| sum.short);
+            let (then, today) = (short(self.prices)?, short(today)?);
             let worth = if then > today { now.worths[thing] } else { self.thing(*thing, *units, &mut brought)? };
             let sign = match thing.0 { Change::Stock | Change::Raised => 1, Change::Dropped | Change::Lost => -1, _ => 0 };
             if then > today { *out.missing.entry((spot, "ask")).or_default() += sign * worth.all(); }
@@ -110,19 +112,18 @@ impl<'a, 'p> Scale<'a, 'p> {
 
     fn worth(&self, spot: Spot<'a>, units: i128, leaves: bool, brought: &mut Brought<'a>) -> R<Worth> {
         if units <= 0 { return Ok(Worth::default()); }
-        let sum = self.view.prices.gets(spot.0, spot.1, small(units)?)?;
+        let sum = self.prices.gets(spot.0, spot.1, small(units)?)?;
         let (got, short, cost) = (sum.amount as i128, sum.short as i128, self.work.pools.get(&spot).copied().unwrap_or_default());
         if short == 0 { return Ok(Worth { again: got, old: 0 }); }
-        if self.past.again.contains(&spot) { return Ok(Worth { again: got + part(cost.amount.max(0), cost.units, short), old: 0 }); }
         if leaves { if let Some(deal) = self.brought(spot, brought)? { return Ok(Worth { again: got, old: part(deal.amount, deal.units, short) }); } }
-        let bids = self.view.prices.brings(spot.0, spot.1, sum.short)?;
+        let bids = self.prices.brings(spot.0, spot.1, sum.short)?;
         Ok(Worth { again: got, old: bids.amount as i128 + part(cost.amount.max(0), cost.units, bids.short as i128) })
     }
 
     fn replaced(&self, spot: Spot<'a>, units: i128) -> R<Worth> {
         let (mut got, mut short) = (0, small(units)?);
-        for (item, place) in self.view.prices.known().into_iter().filter(|(item, _)| item == spot.0) {
-            let there = self.view.prices.gets(&item, &place, small(units)?)?;
+        for (item, place) in self.prices.known().into_iter().filter(|(item, _)| item == spot.0) {
+            let there = self.prices.gets(&item, &place, small(units)?)?;
             if there.short < short || there.short == short && short < units as u64 && there.amount < got { (got, short) = (there.amount, there.short); }
         }
         let cost = self.work.pools.get(&spot).copied().unwrap_or_default();
