@@ -266,9 +266,8 @@ class Story(Hearing, Recall):
     def entering(self, fact, told):
         came = collections.Counter()
         for pair in told:
-            aside = pair.source.open and self.market(fact, pair)[1] in ("set", "levy")
-            if aside or pair.source.held:
-                came[self.pledged(fact, pair.unit).lot if aside else pair.sink.lot, pair.unit] += pair.amount
+            aside = self.market(fact, pair)[1] in ("set", "levy")
+            came[self.pledged(fact, pair.unit).lot if aside else pair.sink.lot, pair.unit] += pair.amount * pair.source.held
         return came
 
     def drained(self, fact, deals):
@@ -385,7 +384,7 @@ class Story(Hearing, Recall):
         waits = list(fact.waiting())
         worth, tax = (sum(one[at] for one in waits) for at in (1, 2))
         left = amount - fee
-        short = max(worth - seen, 0) if not seen or left >= worth - seen + tax else 0
+        short = max(worth - seen, 0)
         if not fact.repriced() and (came or fact.units("quantity_filled")):
             tax = min(tax, max(left - short, 0))
             rest = min(left - tax, short)

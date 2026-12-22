@@ -223,10 +223,31 @@ flowchart LR
 | The names and prices do not add up to what moved, or more goods moved than the only message says | One trade with nobody. `notes` counts it |
 | The Galactic Reserve added a bonus | Support, on a line of its own |
 | More or less money came than the price, and nobody says why | One sum. `notes` counts it |
-| A new offer finds a taker at once | That part is a trade. The rest waits |
-| The station takes the sales tax of a purchase in advance | It waits with its offer. Each fill takes its share into the cost of its goods, and the last one takes the rest. ecdysis counts only units times price as waiting |
 | The name has a space or another odd sign | `Station Market` becomes `Station.20Market`. Two names never become one |
 | A gift to a pilot who joined us only later | Given to an outsider. No move |
+
+### An offer
+
+When we offer to buy, the station takes the price and its sales tax at once. ecdysis counts only the price as waiting, and the tax as spent. In GAIAP both wait until goods come or the offer ends.
+
+```mermaid
+flowchart LR
+  W["wallet"] -- "9 ore at 10.00<br/>and 4.00 tax" --> O["the offer<br/>94.00"]
+  O -- "4 ore come:<br/>40.00 and 1.78 tax" --> S["stock<br/>41.78"]
+  O -- "it ends" --> B["back in the wallet<br/>52.22"]
+  O -. "only 52.00 come back:<br/>the tax was higher" .-> F["a fee<br/>0.22"]
+```
+
+| Case | In the books |
+|---|---|
+| It finds a taker at once | That part is a trade. The rest waits |
+| It is filled in parts | Each part takes its share of the tax from the running total, and the last one takes the rest |
+| It ends, and a little more or less comes back than the books hold for it | The game counts the tax in whole credits. Up to 1.00 for each part is a fee of that day, or less of one. More than that stays open |
+| It ends before the message about its last part comes | What did not come back is missing. The message makes it the cost of those goods |
+| Its price changes | What was filled before costs the old price, what is filled after it the new one. If no message comes, the sums say how many units are missing |
+| One answer calls off all offers | It names none of them, so the oldest end first |
+| Nobody saw it placed | It never uses the money of another offer. What it gives back is found |
+| We offer goods | The same. What did not come back is missing until the message about the sale comes |
 
 ### A message
 
@@ -593,6 +614,7 @@ The first command needs a copy of ecdysis with its packages installed. It writes
 | A price for the goods at the start | They stand in the books without one, and the statement says how many |
 | Ships that are given away, sold through a listing or put into a garage | Their cost stays in the books. Post the change yourself |
 | Ships that nobody saw come and that are still ours | They enter the books when they go |
+| Rounds that are loaded and not yet fired, and mines that are not yet laid | They count as used when they are loaded. ecdysis does not book what is left in a weapon |
 | Goals in numbers | ecdysis has none. Write them into the policy |
 | Rent and guest income | Only listed in `left-out.json` |
 | Replacement, days of supply, raid risk | Section 500 of the [standard](../STANDARD.md) has the rules |
