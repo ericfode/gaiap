@@ -1144,7 +1144,8 @@ class Page(unittest.TestCase):
         self.assertEqual([cell(row[0]) for row in self.rows("Printed", "It says", "Then")], names["flaws"])
         self.assertEqual([cell(row[0]) for row in self.rows("Answer", "When", "Proven")], ["always", "never", "sometimes"])
         known = {name for name, _ in names["premises"]} | set(names["flaws"]) | {"pilot-1", "pilot-2", "pilot-3"}
-        self.assertEqual(set(re.findall("`([a-z]+(?:-[a-z0-9]+)+)`", self.text)) - known, set())
+        asked_of_the_reader = {"one-moment"}
+        self.assertEqual(set(re.findall("`([a-z]+(?:-[a-z0-9]+)+)`", self.text)) - known, asked_of_the_reader)
 
     def test_every_proof_named_exists(self):
         theorems = set(re.findall(r"`([A-Z]\w+)\.([\w-]+)`", self.text))

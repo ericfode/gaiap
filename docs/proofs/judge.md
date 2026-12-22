@@ -266,7 +266,7 @@ The first file does not show `pilot-2`, who joined at 9. So it was made at 8, be
 - Without it the range can be too wide, never too narrow.
 - Files that leave no moment get a `conflict`.
 - In a period of one or two moments, two pilots of one file could need different moments. So the judge raises a slack of 0 to 1 there.
-- That the counters and the roster of a file show the same moment is a premise of the program that reads the files. Print it.
+- That the counters and the roster of a file show the same moment is a premise of the program that reads the files. Print it as `one-moment`.
 
 ### Rosters
 
