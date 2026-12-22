@@ -1083,7 +1083,7 @@ flowchart LR
 3. Save the name of the other side with every fill. The answer to a trade and the notice of a fill give it. The public list of fills shows both names for about 7 days. The action log does not keep it. Without a name the party is `unknown` ([101]). An exchange is a place, never a party.
 4. For each related party print sales, purchases, loans, balances and goods held. Beside each price print the independent price ([403]), or say there is none. Add up what the group gained by the difference, and what it lost. This is printed, not booked.
 5. Do the same for all unknown parties together.
-6. Goods sold and bought back from the same party within the idle limit ([318]) were not sold. The matched units keep their cost. Only the credits lost or gained between the two trades count, as other cost or as a one-time gain. Trades without a name are not matched. They already stand among the unknown parties.
+6. Goods sold and bought back from the same party within the idle limit ([318]) were not sold. The oldest sale is matched first, whatever the place. The matched units keep their cost. Only the credits lost or gained between the two trades count, as other cost or as a one-time gain. Trades without a name are not matched. They already stand among the unknown parties.
 7. A party that only passes goods or money on to a related party is itself related.
 8. Goods sold with an agreement to take them back were not sold either, however late that is. Nor were goods that the buyer may still return. The money is a loan ([310]).
 9. Print every party that both bought from the group and sold to it in the period, with both sums. Two prices that are too high pay for each other, and both sides show a profit.
@@ -1765,10 +1765,10 @@ flowchart LR
 | `settled` | Gave back what was owed | Debts paid or worked off | Goods of others, given back |
 | `unexplained` | Nobody knows | Unexplained amounts, shrinkage | Missing |
 
-3. Follow a mixed pool in proportion. When goods or costs of several origins lie in one pool, every withdrawal takes its share of each origin ([103.2](#1032--rounding)).
+3. Follow a mixed pool in proportion. When goods or costs of several origins lie in one pool, every withdrawal takes its share of each origin ([103.2](#1032--rounding)). Hours and tokens travel beside the cost in the same way, into what their job or trip gave. If they name only a purpose that is to `make`, `move` or `build`, they go into all that it made, built or brought to another place in the period, by cost, or by units where nothing has a cost. All others stay with their purpose.
 4. Free cash is one pool. Never say that a certain sale paid for a certain purchase.
 5. Give each cost to the purpose that used it ([108]). A purpose that feeds another passes its cost on with its goods. If it sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed. Shared costs are shared only by a published rule ([1004]). The rest stays "no purpose".
-6. For each purpose print what it used, what came back in credits, results against goals in their own unit, hours ([304]), tokens ([103]), what is still open, what was lost, and the verdict.
+6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, tokens ([103]), what is still open, what was lost, and the verdict.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -1818,6 +1818,8 @@ flowchart TD
 
 > **Example, a friend's favor.** A friend sells Lantern 10 water for 10 cr, and guests pay 50 cr for it. Vega asks 6 cr for each. 50 − 10 = +40 cr is "at most", because at Vega's price it is 50 − 10 × 6 = −10 cr. The verdict is `unknown`. With an ask of 4 cr, 50 − 10 × 4 = +10 cr would still pay.
 
+> **Example, hours in goods.** The mine works 4 hours, and the refinery 2 hours to turn all the ore into 10 plates. The shop needs 1 hour to sell 5 of them, 40 cr above their cost. Behind the sale stand (4 + 2) × 5 ÷ 10 + 1 = 4 hours, so an hour brings 40 ÷ 4 = 10 cr. With the hour of the shop alone it would look like 40 cr.
+
 11. List the leaks below with amount and entries. A leak is a question to the leader, never an instruction ([802]). Leaks below the limit of [805] may stand in one row, with their number and sum. A program may split a row into finer kinds. It leaves none out.
 
 | Leak | Found when | Question |
@@ -1834,7 +1836,7 @@ flowchart TD
 | Stock that never moves | None of it left since the middle of the period, nor for half the limit of [318], and it is more than "for use" covers ([306] (1)) | Who is it for? |
 | Ships that never fly | No trip and no hour of work names the ship since the middle of the period. If nothing names any ship, say only that | Who needs it? What would it bring? |
 | Waits too long | A job, claim, shipment or debt is past its due date. A claim that is only noted counts too, such as one against an insurer ([309]). Without a date: it is open longer than every one of its kind that ended in the period. If fewer than three ended: longer than half its limit ([318]) | What does it still need? |
-| Too little per hour | An `earn` purpose brought less for each hour of work than the policy asks for | Is there better work for these pilots? |
+| Too little per hour | An `earn` purpose brought less than the policy asks for each hour behind what it sold | Is there better work for these pilots? |
 | Past its authority | Spending above the ceiling, after the end or before the approval, or a payment to the officer who answers for it ([1003]) | Who agreed? |
 
 | A leader asks | Look at |

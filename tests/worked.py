@@ -815,11 +815,22 @@ class Reports(Books):
         self.settles("D41", [row["amount"] for row in self.flows["findings"] if row["kind"].startswith("dear")], [str(cr(50 - 10 * 4))])
 
     def test_607_too_little_per_hour(self):
-        self.says(607, "| Too little per hour | An `earn` purpose brought less for each hour of work than the policy asks for |")
+        self.says(607, "| Too little per hour | An `earn` purpose brought less than the policy asks for each hour behind what it sold |")
         rows = [begins(1000), buy("b", HOUR, "crate", 10, 20), sell("s", DAY, "crate", 10, 30, purpose="shop"), hours("h", DAY, purpose="shop", work=5)]
         for least, short in ((3, [str(cr(5 * 3 - (30 - 20)))]), (2, [])):
             self.close(*rows, purposes=[purpose("shop", "standing", "earn")], limits={"perHour": str(cr(least))})
             self.assertEqual([row["amount"] for row in self.flows["findings"] if row["kind"] == "low-per-hour"], short)
+
+    def test_607_hours_in_goods(self):
+        self.says(607, "Behind the sale stand (4 + 2) × 5 ÷ 10 + 1 = 4 hours, so an hour brings 40 ÷ 4 = 10 cr.")
+        melted = {"used": [goods("ore", 30)], "goods": [goods("plate", 10)], "final": True, "to": {"place": "foundry"}}
+        rows = [begins(1000, goods("fuel", 5, 20, place="aurora")), begin("out", HOUR, "run", "run-1", "quarry", purpose="mining"), fuel("burn", HOUR, 5, "run-1", purpose="mining"),
+                lands("ore", 5 * HOUR, "run-1", "foundry", goods("ore", 30), purpose="mining"), hours("dig", 5 * HOUR, purpose="mining", work=4),
+                begin("melt", 6 * HOUR, "job", "job-1", "foundry", goods("ore", 30), purpose="refining"), event("plates", "yield", 8 * HOUR, melted, lot="job-1", purpose="refining"),
+                hours("watch", 8 * HOUR, purpose="refining", work=2), sell("sale", DAY, "plate", 5, 50, purpose="shop", place="foundry"), hours("talk", DAY, purpose="shop", work=1)]
+        self.close(*rows, purposes=[purpose("mining", "standing", "make"), purpose("refining", "standing", "make"), purpose("shop", "standing", "earn")])
+        [shop] = [row for row in self.flows["purposes"] if row["id"] == "shop"]
+        self.assertEqual([shop["ownMs"], shop["fullMs"], shop["perHour"], shop["verdict"]], [str(HOUR), str(4 * HOUR), str(cr(10)), "pays"])
 
     def test_607_hours_without_a_sale(self):
         self.says(607, "One that used only hours is not.")

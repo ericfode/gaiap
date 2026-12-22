@@ -1758,6 +1758,16 @@ class Examples(Text):
                  f'is "at most", because at Vega\'s price it is {guests} − {units} × {ask} = {up(guests - units * ask)} cr. The verdict is unknown. '
                  f"With an ask of {lower} cr, {guests} − {units} × {lower} = {up(guests - units * lower)} cr would still pay.")
 
+    def test_607_hours_in_goods(self):
+        mine, refinery, shop, made, sold, margin = 4, 2, 1, 10, 5, 40
+        gone, left = share(mine + refinery, [sold, made - sold])
+        behind = gone + shop
+        self.assertEqual((behind + left, margin % behind), (mine + refinery + shop, 0))
+        self.has("607", f"The mine works {mine} hours, and the refinery {refinery} hours to turn all the ore into {made} plates. "
+                 f"The shop needs {shop} hour to sell {sold} of them, {margin} cr above their cost. "
+                 f"Behind the sale stand ({mine} + {refinery}) × {sold} ÷ {made} + {shop} = {behind} hours, so an hour brings {margin} ÷ {behind} = {margin // behind} cr. "
+                 f"With the hour of the shop alone it would look like {margin // shop} cr.")
+
     def test_607_what_a_margin_may_rest_on(self):
         sale, nothing = [("independent", 50, None)], []
         for rests, again, missing in (("Unpriced goods", at_worst(sale, [("unpriced", 0, 60)]), at_worst(sale, [("unpriced", 0, None)])),

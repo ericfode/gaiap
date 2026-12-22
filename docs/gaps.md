@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 297 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 31 |
+| settled | The text decides, and nothing else is missing | 302 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 28 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 70 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -302,7 +302,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C82 | Two groups count the same pilot, and one wallet backs two loans | Lender | Nothing is inside two groups at one time. Partners can compare their lists | [101], [1108] | settled |
 | C83 | A price that nobody can show makes a friend's price look fair, or saves a stock from its write-down | Lender | A price without a record does not count | [403] | settled, needs a format |
 | C84 | The policy calls evidence fresh for a year | Lender | One day, or up to three with a reason that is printed | [206] | settled, needs code |
-| C85 | A goal of zero is always reached | Leader | It is no goal | [607] | settled, needs code |
+| C85 | A goal of zero is always reached | Leader | It is no goal | [607] | settled |
 | C86 | Work that was to earn loses money, and afterwards its aim is called `serve` | Leader | What is set or changed afterwards is printed as such and cannot support `serves` | [1001], [607] | settled, needs a format |
 | C87 | Goods are bought before the close and go back to the seller after it. The stores looked full | Lender | The report lists what went back after its end | [806], [606] | settled |
 | C88 | A group buys back its own shares and shows them as an asset. Or two groups buy shares of each other, and both look richer | Buyer of shares, lender | Own shares are no asset. Those of a holder count as own ones, up to what it paid in | [902] | settled |
@@ -362,6 +362,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P38 | Is a surplus of zero a surplus? | Implementer | Zero is enough. A result of zero added nothing | [500], [505], [602] | settled |
 | P39 | On which account stand a share of another group and what it pays out? | Implementer | A right, and interest earned. A note is a loan | [902], [313], [310] | settled |
 | P40 | Two programs round a share before they test it, and give two answers | Implementer | Tests multiply whole amounts | [103.2] | settled |
+| P41 | Three sales to Vega and one repurchase. Which of the sales never was? | Implementer | The oldest within the limit, whatever the place | [317] | settled |
 
 ## The leader asks, the report was silent
 
@@ -399,6 +400,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L30 | How many weeks can we go on like this? | Leader | The lowest cash on the way ÷ the gap that comes back each period | [508] | settled, needs a format |
 | L31 | What stops when one pilot leaves? | Leader | Beside each pilot stand the purposes that nobody else worked on | [1009] | settled, needs a format |
 | L32 | The books say something about me that is wrong | Pilot | Members see every entry that names them. What they dispute is printed with both numbers | [1009] | settled, needs a format |
+| L33 | How many hours are in a plate? The shop sells it in an hour, and nobody counts the mine | Leader | Hours and tokens go into what they gave, beside the cost. Behind a sale stand all of them | [607] | settled |
 
 ## Refused
 
@@ -449,9 +451,8 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 
 | The 22 minimum cases ([804]) in that program | Cases |
 |---|---|
-| Give the numbers of the standard | 1 to 7, 10 to 17, 19, 20, 21 |
+| Give the numbers of the standard | 1 to 7, 10 to 21 |
 | Give them in part: earnings yes, surplus not yet | 8 |
-| Give another answer: see D04 | 18 |
 | Wait for the program of [500] | 9, 22 |
 
 | Id | Where | The text says | The program or page says | Section | Status |
@@ -459,7 +460,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D01 | A party nobody classified, `ledger` | `unknown` | The shared policy reader answers `independent`. `close` and `flow` ask their own table and say `unknown` | [101] | settled, needs code |
 | D02 | An entry without a time, `flow` | Listed and left out of the totals | The same, since 1209302 | [202] | settled |
 | D03 | A failing sum, `close` | Do not issue the report | The same, since c1294c1 | [801] | settled |
-| D04 | A round trip nobody named, `close` | No sale. The difference in price is another cost | The sale stays in the lines. Since c1294c1 an open item with both answers keeps the report provisional. Right in the lines only if the repurchase names the sale | [317] | settled, needs code |
+| D04 | A round trip nobody named, `book` | No sale. The difference in price is another cost | The same, since d572885. A purchase from a named party first takes back what was sold to it, the oldest sale first | [317] | settled |
 | D05 | The result without friends, `close` | Three answers | All three, since 87d3d5a | [602] | settled |
 | D06 | A hole between two periods, or another length, `close` | A change of a choice, shown | The same, since c1294c1 | [806], [803] | settled |
 | D07 | A running order without a goal, `flow` | `unknown` | The same, since d3f7932 | [607] | settled |
@@ -501,7 +502,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D43 | Goods without any price, `book` | Shared by units, whatever the issuer thinks they are worth | The same, since ab3b879. An event that states a worth for goods is refused | [403.1] | settled |
 | D44 | Friends, `close` | What a friend took off the independent price lowers the answer without friends and the least that a purpose earned. The list of friends adds up what their prices gave the group and cost it, for sales and purchases | Only sales are compared, and only what was paid above the price. `flow` tests a purpose as the text says, since 1209302 | [317], [602], [607] | settled, needs code |
 | D45 | `limits` in the policy, `ledger` | Evidence is fresh for one day, or for up to three with a reason | `freshMs` takes any length. For `idleMs` both limits are checked | [206] | settled, needs code |
-| D46 | A goal of zero, `flow` | No goal: `unknown` | `serves` | [607] | settled, needs code |
+| D46 | A goal of zero, `flow` | No goal: `unknown` | The same, since 20b9066 | [607] | settled |
 | D47 | A name twice in the policy, `ledger` | Refused, with both meanings | The shared reader takes a party, a purpose and the use of a good twice. `close` refuses the first two, `flow` the second, `book` none | [801] | settled, needs code |
 | D48 | A new loan to a party that has just paid back an old one, `close` | As old as the first loan | It starts a new age | [318] | settled, needs code |
 | D49 | The ship of a trip, `gaiap-event/1` | Named, so that the ships that nobody flies can be found | A trip names its pilot and itself. Nothing says which ship flew | [607], [108] | settled, needs a format |
