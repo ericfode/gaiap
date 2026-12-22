@@ -6,7 +6,7 @@ use crate::facts::{Facts, Hand, Job, Lump, SHARED, Step, Trip};
 use crate::shape::{HOUR, hourly, part, parts, per};
 use crate::worth::handed;
 
-const SERVING: [&str; 5] = ["build", "defend", "serve", "explore", "support"];
+pub const SERVING: [&str; 5] = ["build", "defend", "serve", "explore", "support"];
 const GAINED: [&str; 7] = ["mined", "made", "salvaged", "looted", "given", "received", "bought"];
 
 #[derive(Debug, Clone)]

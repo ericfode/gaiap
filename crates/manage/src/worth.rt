@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use value::prices::Prices;
+use value::prices::{Prices, Step};
 use wire::R;
 use crate::facts::{Facts, Lump, Spot};
 use crate::shape::part;
@@ -28,6 +28,10 @@ fn outside(prices: &Prices, spot: &Spot, sum: Lump) -> R<Price> {
     let sold = prices.brings(&spot.0, &spot.1, bought.short)?;
     let source = if sold.short == sum.units { "cost" } else if bought.short == sum.units && sold.short == 0 { "brings" } else { "mixed" };
     Ok(Price { amount: bought.amount as i128 + sold.amount as i128 + part(sum.cost, sum.units, sold.short)?, source })
+}
+
+pub fn paid(prices: &Prices, item: &str, place: &str, units: u64) -> R<Vec<Step>> {
+    Ok(prices.brings(item, place, units)?.steps.into_iter().filter(|step| step.source != "gets").collect())
 }
 
 pub fn brings(facts: &Facts, prices: &Prices) -> R<BTreeMap<Spot, Option<i128>>> {

@@ -1,0 +1,157 @@
+use std::collections::BTreeMap;
+use ledger::write::big;
+use wire::{J, R, obj, s};
+use crate::shape::{Row, count, hourly, list, maybe, name, part};
+
+const OTHERS: usize = 5;
+
+pub type Key = (&'static str, String);
+
+#[derive(Debug, Clone, Default)]
+pub struct Proof {
+    pub what: String,
+    pub item: String,
+    pub place: String,
+    pub units: u64,
+    pub ship: String,
+    pub ms: u64,
+    pub amount: i128,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Crew {
+    pub kind: String,
+    pub ships: u64,
+    pub idle: u64,
+    pub from: Vec<(String, u64)>,
+    pub buy: u64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Lever {
+    pub kind: &'static str,
+    pub name: String,
+    pub says: String,
+    pub job: String,
+    pub item: String,
+    pub place: String,
+    pub units: u64,
+    pub again: bool,
+    pub once: Option<i128>,
+    pub first: i128,
+    pub crew: Vec<Crew>,
+    pub ends: String,
+    pub uses: Vec<(Key, u64)>,
+    pub after: Vec<String>,
+    pub shares: Vec<(String, &'static str)>,
+    pub proof: Vec<Proof>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Taken {
+    pub lever: usize,
+    pub units: u64,
+    pub adds: i128,
+}
+
+pub struct Levers {
+    pub rows: Vec<Lever>,
+    pub plan: Vec<Taken>,
+    room: BTreeMap<Key, u64>,
+}
+
+pub fn share(whole: u64, units: u64, of: u64) -> u64 { (whole as u128 * units as u128).div_ceil(of as u128) as u64 }
+
+impl Lever {
+    pub fn adds(&self) -> i128 { self.proof.iter().map(|row| row.amount).sum() }
+
+    fn buys(&self) -> u64 { self.crew.iter().map(|row| row.buy).sum() }
+
+    fn ships(&self) -> i128 { self.crew.iter().map(|row| row.ships as i128).sum::<i128>().max(1) }
+
+    fn needs(&self, units: u64) -> Vec<(Key, u64)> { self.uses.iter().map(|(key, whole)| (key.clone(), share(*whole, units, self.units))).collect() }
+
+    fn fits(&self, left: &BTreeMap<Key, u64>) -> u64 {
+        self.uses.iter().map(|(key, whole)| (self.units as u128 * left.get(key).copied().unwrap_or(0).min(*whole) as u128 / *whole as u128) as u64).min().unwrap_or(self.units)
+    }
+}
+
+impl Levers {
+    pub fn new(mut rows: Vec<Lever>, room: BTreeMap<Key, u64>, least: u64) -> R<Levers> {
+        rows.sort_by(|a, b| b.adds().cmp(&a.adds()).then_with(|| a.name.cmp(&b.name)));
+        shared(&mut rows, &room);
+        let first: Vec<usize> = (0..rows.len()).collect();
+        let mut second = first.clone();
+        second.sort_by(|a, b| (rows[*b].adds() * rows[*a].ships()).cmp(&(rows[*a].adds() * rows[*b].ships())).then(a.cmp(b)));
+        let (first, second) = (plan(&rows, &room, first, least)?, plan(&rows, &room, second, least)?);
+        let sum = |plan: &[Taken]| plan.iter().map(|row| row.adds).sum::<i128>();
+        let mut plan = if sum(&second) > sum(&first) { second } else { first };
+        plan.sort_by_key(|row| row.lever);
+        Ok(Levers { rows, plan, room })
+    }
+
+    pub fn sum(&self, again: bool) -> i128 { self.plan.iter().filter(|row| self.rows[row.lever].again == again).map(|row| row.adds).sum() }
+
+    pub fn twice(&self) -> u64 {
+        let mut used: BTreeMap<Key, u64> = BTreeMap::new();
+        for row in &self.plan { for (key, count) in self.rows[row.lever].needs(row.units) { *used.entry(key).or_default() += count; } }
+        used.into_iter().map(|(key, count)| count.saturating_sub(self.room.get(&key).copied().unwrap_or(0))).sum()
+    }
+
+    pub fn show(&self, status: &str, then: Option<i128>, most: usize) -> J {
+        let rows = self.rows.iter().map(|row| Row { weight: row.adds(), name: row.name.clone(), sums: vec![("adds", row.adds())], body: lever(row) }).collect();
+        let plan = self.plan.iter().map(|own| { let row = &self.rows[own.lever]; obj(vec![("lever", s(&row.name)), ("units", count(own.units)), ("of", count(row.units)), ("adds", big(own.adds)), ("per", s(per(row)))]) }).collect();
+        let J::Obj(fields) = list(rows, most) else { return J::Null };
+        let plan = obj(vec![("levers", J::Arr(plan)), ("adds", big(self.sum(true))), ("once", big(self.sum(false))), ("result", maybe(then))]);
+        J::Obj([vec![("status".to_string(), s(status))], fields, vec![("plan".to_string(), plan)]].concat())
+    }
+}
+
+fn shared(rows: &mut [Lever], room: &BTreeMap<Key, u64>) {
+    let mut wants: BTreeMap<Key, (u128, Vec<usize>)> = BTreeMap::new();
+    for (at, row) in rows.iter().enumerate() {
+        for (key, count) in row.uses.iter().filter(|row| row.0.0 != "credits") {
+            let sum = wants.entry(key.clone()).or_default();
+            sum.0 += *count as u128;
+            sum.1.push(at);
+        }
+    }
+    for (key, (_, users)) in wants.iter().filter(|(key, row)| row.0 > room.get(*key).copied().unwrap_or(0) as u128) {
+        for at in users {
+            for other in users.iter().filter(|other| *other != at) {
+                let named = (rows[*other].name.clone(), key.0);
+                let shares = &mut rows[*at].shares;
+                if shares.len() < OTHERS && !shares.iter().any(|row| row.0 == named.0) { shares.push(named); }
+            }
+        }
+    }
+}
+
+fn plan(rows: &[Lever], room: &BTreeMap<Key, u64>, mut order: Vec<usize>, least: u64) -> R<Vec<Taken>> {
+    let (mut left, mut out): (BTreeMap<Key, u64>, Vec<Taken>) = (room.clone(), Vec::new());
+    loop {
+        let mut next = None;
+        for (at, lever) in order.iter().enumerate() {
+            let row = &rows[*lever];
+            let ready = row.buys() == 0 && row.after.iter().all(|name| out.iter().any(|own| rows[own.lever].name == *name));
+            let units = if ready { row.fits(&left) } else { 0 };
+            let adds = part(row.adds(), row.units, units)?;
+            if adds > least as i128 { next = Some((at, Taken { lever: *lever, units, adds })); break; }
+        }
+        let Some((at, taken)) = next else { return Ok(out) };
+        for (key, count) in rows[taken.lever].needs(taken.units) { if let Some(free) = left.get_mut(&key) { *free -= count; } }
+        order.remove(at);
+        out.push(taken);
+    }
+}
+
+pub fn per(row: &Lever) -> &'static str { if row.again { "turn" } else { "once" } }
+
+fn lever(row: &Lever) -> J {
+    let crew = row.crew.iter().map(|own| obj(vec![("kind", s(&own.kind)), ("ships", count(own.ships)), ("idle", count(own.idle)), ("from", J::Arr(own.from.iter().map(|(job, ships)| obj(vec![("job", s(job)), ("ships", count(*ships))])).collect())), ("buy", count(own.buy))])).collect();
+    let ms = row.proof.iter().map(|own| own.ms).sum();
+    let proof = row.proof.iter().map(|own| obj(vec![("what", s(&own.what)), ("item", name(&own.item)), ("place", name(&own.place)), ("units", if own.units == 0 { J::Null } else { count(own.units) }), ("amount", big(own.amount))])).collect();
+    obj(vec![("kind", s(row.kind)), ("name", s(&row.name)), ("says", s(&row.says)), ("job", name(&row.job)), ("item", name(&row.item)), ("place", name(&row.place)), ("units", count(row.units)), ("adds", big(row.adds())), ("per", s(per(row))),
+        ("once", maybe(row.once)), ("needs", obj(vec![("credits", big(row.first)), ("ships", J::Arr(crew))])), ("hoursMs", count(ms)), ("perHour", maybe(hourly(row.adds(), ms))), ("ends", name(&row.ends)),
+        ("after", J::Arr(row.after.iter().map(|name| s(name)).collect())), ("shares", J::Arr(row.shares.iter().map(|(lever, what)| obj(vec![("lever", s(lever)), ("what", s(what))])).collect())), ("evidence", J::Arr(proof))])
+}
