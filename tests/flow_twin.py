@@ -1827,7 +1827,7 @@ class Twin:
         return {
             "entries": sum(self.inside(entry) for entry in self.entries) + self.corrections, "corrections": self.corrections, "undated": self.undated,
             "sources": sources, "ends": ends, "nodes": self.nodes(), "edges": self.edges(), "origins": self.origins(),
-            "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates(), "results": self.results(),
+            "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates(), "results": self.results(), "ties": self.owned.averages(),
             "waiting": self.waiting(), **self.fleet(), "toDate": life, "again": {**{(name, "period", what): found for (name, what), found in Again(self).found().items()}, **again}, "begun": begun, "older": {name: name in older for name in works}, "late": self.late(works),
             "astray": {**{(name, "period", what): found for (name, what), found in strays.found().items()}, **ever}, "friends": strays.friends}
 
@@ -1839,8 +1839,49 @@ class Owners(Twin):
         self.lot_of, self.queues, self.covered = self.beginners(), defaultdict(list), defaultdict(int)
         self.harm, self.explained = defaultdict(lambda: defaultdict(int)), {}
         self.shares, self.used, self.lacking = defaultdict(dict), [], defaultdict(dict)
+        self.ties, self.purse, was = defaultdict(int), defaultdict(int), {}
         for entry in self.entries:
             self.apply(entry)
+            for move in entry.moves:
+                self.purse[move.source] -= move.amount
+                self.purse[move.target] += move.amount
+            now = self.stands()
+            for owner in {**was, **now}:
+                self.ties[owner] += (now.get(owner, 0) - was.get(owner, 0)) * (self.stop - max(self.start, entry.time))
+            was = now
+
+    def stands(self):
+        out = defaultdict(int)
+        for tank, pot in self.pots.items():
+            if tank.unit == "cr" and tank.spot in ("stock", "job", "plant", "right"):
+                out[None] -= pot.hole
+                for owner, amount in pot.parts.items():
+                    out[owner] += amount
+        claims, cover = defaultdict(int), defaultdict(int)
+        for cell, amount in self.purse.items():
+            if code(cell) == "asset:restricted":
+                out[self.lot_of.get(cell.lot)] += amount
+            if code(cell) in OWED_US:
+                claims[cell.lot, cell.party] += amount
+            if code(cell) == "asset:allowance":
+                cover[cell.lot, cell.party] -= amount
+        for lot, party in claims.keys() | cover.keys():
+            first, rows, left = self.lot_of.get(lot), self.queues[lot, party], max(0, cover[lot, party])
+            out[first] += claims[lot, party] - cover[lot, party] - sum(row[1] for row in rows) + left
+            for owner, amount, _ in rows:
+                part = min(left, amount)
+                left -= part
+                out[first or owner] += amount - part
+            out[first] -= left
+        return out
+
+    def averages(self):
+        length, whole = max(1, self.stop - self.start), defaultdict(int)
+        for name in self.numbers:
+            for up in self.path(name) if name else [None]:
+                whole[up] += self.ties[name]
+        rounded = lambda amount: nearest(abs(amount), 1, length) * (1 if amount > 0 else -1)
+        return {**{(name, "own"): rounded(self.ties[name]) for name in self.numbers}, **{(name, "whole"): rounded(whole[name]) for name in self.numbers}}
 
     def shared(self):
         order = lambda row: self.numbers[row[0]]
@@ -1897,6 +1938,7 @@ class Owners(Twin):
             gone += [(None, left, (entry.id, at))] * (left > 0)
         if code(target) in OWED_US:
             self.queues[target.lot, target.party] += gone if gone is not None else [(self.buyer(entry, move), move.amount, (entry.id, at))]
+            self.covered[source.lot, source.party] += move.amount * (code(source) == "asset:allowance")
         elif code(source) == "asset:allowance":
             past, gone = self.covered[source.lot, source.party], []
             for owner, amount, root in self.queues[source.lot, source.party]:
@@ -2728,6 +2770,7 @@ def told(page):
         "authority": {name: {**{key: clock(row["authority"][key]) for key in ("charged", "committed", "remaining", "delegated")},
             **{key: tuple(int(row["authority"][key][part]) for part in ("charged", "committed")) for key in ("direct", "inPeriod")},
             "toOfficer": {fee["officer"]: (int(fee["amount"]), int(fee["timeMs"])) for fee in row["authority"]["toOfficer"]}} for name, row in works.items() if row["authority"]},
+        "ties": {**{(name, "own"): int(row["average"]) for name, row in works.items()}, **{(name, "whole"): int(row["whole"]["average"]) for name, row in works.items() if row["whole"]}},
         "results": {(name, line["unit"]): tuple(clock(line[key]) for key in ("amount", "total", "claimed", "wholeAmount", "wholeTotal", "wholeBefore", "goal", "lowered"))
             for name, row in works.items() for line in row["back"] if line["unit"].startswith("metric:")}}
 
@@ -2751,7 +2794,7 @@ def differences(page, twin):
             within = lambda key, low, high: (theirs.get(key) or (0, 0))[1] == high and (theirs.get(key) or (0, 0))[0] is not None and low[0] <= (theirs.get(key) or (0, 0))[0] <= low[1]
             near = {key for key, row in ours.items() if isinstance(row[0], tuple) and within(key, *row[:2])}
             ours, theirs = ({key: row for key, row in side.items() if key not in near} for side in (ours, theirs))
-        if part in ("parked", "begun", "older"):
+        if part in ("parked", "begun", "older", "ties"):
             ours = {name: ours.get(name) for name in theirs}
         found += [f"{part} {name}: program {theirs.get(name)} twin {ours.get(name)}" for name in ours.keys() | theirs.keys() if theirs.get(name) != ours.get(name)] \
             if isinstance(ours, dict) else [f"{part}: program {theirs} twin {ours}"] * (theirs != ours)

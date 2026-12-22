@@ -577,8 +577,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "purposes", "back", "used", "lost", "unexplained", "result", "capital", "holds", "ownMs", "fullMs", "idleMs", "perHour", "operator",
-        "unpriced", "forgone", "shared", "goals"
+        "purposes", "back", "used", "lost", "unexplained", "result", "capital", "average", "holds", "ownMs", "fullMs", "idleMs", "perHour",
+        "operator", "unpriced", "forgone", "shared", "goals"
       ],
       "properties": {
         "purposes": {"$ref": "#/$defs/count"},
@@ -588,6 +588,7 @@
         "unexplained": {"$ref": "#/$defs/signed"},
         "result": {"$ref": "#/$defs/signed"},
         "capital": {"$ref": "#/$defs/signed"},
+        "average": {"$ref": "#/$defs/signed"},
         "holds": {"$ref": "#/$defs/signed"},
         "ownMs": {"$ref": "#/$defs/signed"},
         "fullMs": {"$ref": "#/$defs/signed"},
@@ -781,8 +782,8 @@
       "additionalProperties": false,
       "required": [
         "id", "parent", "title", "kind", "level", "known", "setMs", "begunMs", "older", "endsMs", "in", "lost", "unexplained", "back", "into", "made",
-        "moved", "waiting", "spent", "full", "unpriced", "forgone", "shared", "capital", "holds", "ownMs", "fullMs", "result", "perHour", "perUnit",
-        "whole", "range", "span", "toDate", "verdict", "because", "authority"
+        "moved", "waiting", "spent", "full", "unpriced", "forgone", "shared", "capital", "average", "holds", "ownMs", "fullMs", "result", "perHour",
+        "perUnit", "whole", "range", "span", "toDate", "verdict", "because", "authority"
       ],
       "properties": {
         "id": {"$ref": "#/$defs/name"},
@@ -824,6 +825,7 @@
           }
         },
         "capital": {"$ref": "#/$defs/signed"},
+        "average": {"$ref": "#/$defs/signed"},
         "holds": {"$ref": "#/$defs/signed"},
         "ownMs": {"$ref": "#/$defs/signed"},
         "fullMs": {"$ref": "#/$defs/signed"},
@@ -1585,8 +1587,8 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "id", "parent", "title", "status", "verdict", "because", "ownMs", "fullMs", "perHour", "capital", "result", "whole", "lines", "native",
-              "made", "folded"
+              "id", "parent", "title", "status", "verdict", "because", "ownMs", "fullMs", "perHour", "capital", "average", "result", "whole", "lines",
+              "native", "made", "folded"
             ],
             "properties": {
               "id": {"$ref": "#/$defs/name"},
@@ -1630,6 +1632,12 @@
                 "properties": {"before": {"$ref": "#/$defs/signed-or-none"}, "after": {"$ref": "#/$defs/signed-or-none"}}
               },
               "capital": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["before", "after"],
+                "properties": {"before": {"$ref": "#/$defs/signed-or-none"}, "after": {"$ref": "#/$defs/signed-or-none"}}
+              },
+              "average": {
                 "type": "object",
                 "additionalProperties": false,
                 "required": ["before", "after"],

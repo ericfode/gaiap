@@ -5,6 +5,7 @@ use ledger::policy::{Goal, Purpose};
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::authority::{Mandate, in_force};
+use crate::cuts::span;
 use crate::gaps::{self, Found, Gap, Gaps};
 use crate::graph::paired;
 use crate::lives::{Lives, lasts};
@@ -247,10 +248,10 @@ pub fn list(scope: &Scope, registry: &Registry, lives: &Lives, all: &Purposes, g
         let listed = registry.rows.get(at);
         let purpose = listed.and_then(|row| row.known);
         let deed = &all.deeds[at];
-        if listed.is_none() && deed.empty() { continue; }
+        let own = &all.owns[at];
+        if listed.is_none() && deed.empty() && own.ties == 0 { continue; }
         let whole = &all.wholes[at];
         let verdict = verdicts[at];
-        let own = &all.owns[at];
         let made = deed.landed.iter().filter(|l| l.2.units != 0).map(|(nature, unit, landed)| made(scope, nature.name(), *unit, landed)).collect();
         let moved = deed.moved.iter().map(|(unit, (amount, refs))| flat(scope, "moved", *unit, *amount, refs)).collect();
         let mut row = vec![("id", match listed { Some(row) => s(row.id), None => s("unassigned") }),
@@ -271,7 +272,7 @@ pub fn list(scope: &Scope, registry: &Registry, lives: &Lives, all: &Purposes, g
         row.push(("spent", obj(vec![("unit", s("cr")), ("amount", big(deed.put)), ("ends", spending::ways(scope, &deed.paths, ends))])));
         for (key, items) in full(scope, deed) { row.push((key, J::Arr(cut(scope, items, most)))); }
         row.push(("shared", obj([vec![("unit", s("cr")), ("amount", big(own.shared))], deed.shared.shown(scope)].concat())));
-        row.extend([("capital", big(own.capital)), ("holds", big(own.holds())), ("ownMs", big(own.own)), ("fullMs", big(own.full)), ("result", big(own.result()))]);
+        row.extend([("capital", big(own.capital)), ("average", maybe(near(own.ties, span(scope)))), ("holds", big(own.holds())), ("ownMs", big(own.own)), ("fullMs", big(own.full)), ("result", big(own.result()))]);
         row.push(("perHour", maybe(near(own.result().saturating_mul(HOUR), own.full))));
         row.push(("perUnit", per_unit(scope, whole, |counted| counted.0)));
         row.push(("whole", if whole.purposes > 1 { rolled(scope, purpose, whole) } else { J::Null }));
@@ -466,7 +467,7 @@ fn rolled(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> J {
         obj(vec![("metric", s(&goal.metric)), ("amount", big(aim.amount)), ("total", big(aim.total)), ("claimed", big(aim.claimed)), ("goal", big(aim.goal)),
             ("before", maybe(aim.before)), ("lowered", maybe(aim.lowered()))])
     }).collect();
-    let mut row = vec![("purposes", big(whole.purposes as i128)), ("capital", big(whole.capital)), ("holds", big(whole.holds()))];
+    let mut row = vec![("purposes", big(whole.purposes as i128)), ("capital", big(whole.capital)), ("average", maybe(near(whole.ties, span(scope)))), ("holds", big(whole.holds()))];
     row.extend(added(scope, whole));
     row.push(("goals", J::Arr(goals)));
     obj(row)

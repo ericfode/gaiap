@@ -344,7 +344,7 @@ fn shown<'a>(a: &Page<'a>, b: &Page<'a>, change: Change<'a>, wholes: &BTreeMap<&
     let title = match y.or(x) { Some(row) => row.at("title")?.clone(), None => J::Null };
     let mut row = vec![("id", s(change.id)), ("parent", or(parent(a, b, change.id)?)), ("title", title),
         ("status", s(if !was { "started" } else if !is { "stopped" } else { "continued" }))];
-    for key in ["verdict", "because", "ownMs", "fullMs", "perHour", "capital"] { row.push((key, both(x, y, key)?)); }
+    for key in ["verdict", "because", "ownMs", "fullMs", "perHour", "capital", "average"] { row.push((key, both(x, y, key)?)); }
     row.push(("result", obj(vec![("before", big(change.before)), ("after", big(change.after)), ("change", big(change.after - change.before)), ("parts", change.parts.show())])));
     row.push(("whole", wholes.get(change.id).cloned().unwrap_or(J::Null)));
     row.push(("lines", J::Arr(change.lines)));

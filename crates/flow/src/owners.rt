@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use ledger::chart::Element;
 use ledger::model::{Entry, Move, NONE, Sym};
 use wire::R;
@@ -28,6 +28,7 @@ pub struct Owned {
     pub missing: BTreeMap<(usize, u32), Shares>,
     pub unused: BTreeMap<Sym, i128>,
     pub lots: BTreeMap<Sym, Sym>,
+    pub ties: Vec<i128>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -64,7 +65,7 @@ pub fn find(scope: &Scope) -> R<Owned> {
     let (tanks, registry) = (Tanks::new(scope), Registry::new(scope)?);
     let none = registry.rows.len() as u32;
     let mut owners = Owners { scope, tanks: &tanks, registry: &registry, none, fresh: none + 1, lots: BTreeMap::new(), debts: BTreeMap::new(), harm: BTreeMap::new(),
-        known: BTreeMap::new(), owed: BTreeMap::new(), roots: BTreeMap::new(), out: Owned::default() };
+        known: BTreeMap::new(), owed: BTreeMap::new(), roots: BTreeMap::new(), out: Owned { ties: vec![0; none as usize + 1], ..Owned::default() } };
     owners.begins();
     let pots = run(scope, &tanks, &mut owners)?;
     let mut out = owners.out;
@@ -150,7 +151,48 @@ impl<'a, 'b> Owners<'a, 'b> {
         if !shared.iter().any(|row| row.0 == index) { shared.push((index, shares)); }
     }
 
+    fn tie(&mut self, rank: usize, owner: u32, amount: i128) {
+        let period = self.scope.policy.period;
+        self.out.ties[owner.min(self.none) as usize] += amount * (period.to - self.scope.time(rank).max(period.from)) as i128;
+    }
+
+    fn ties(&mut self, rank: usize, parts: &[(u32, u64)], sign: i128) { for (owner, amount) in parts { self.tie(rank, *owner, sign * *amount as i128); } }
+
+    fn holder(&self, lot: Sym, owner: u32) -> u32 { self.began(lot).unwrap_or(owner) }
+
+    fn doubts(&self, key: (Sym, Sym)) -> Vec<(u32, i128)> {
+        let mut out = Vec::new();
+        let Some(debts) = self.debts.get(&key) else { return out };
+        let mut left = debts.covered;
+        for debt in &debts.open {
+            if left == 0 { break; }
+            let part = debt.amount.min(left);
+            left -= part;
+            out.push((self.holder(key.0, debt.owner), part as i128));
+        }
+        if left > 0 { out.push((self.holder(key.0, self.none), left as i128)); }
+        out
+    }
+
+    fn apart(&mut self, rank: usize, m: &Move) {
+        for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
+            if self.scope.class(cell).code == "asset:restricted" { self.tie(rank, self.holder(self.scope.own(cell, 'l'), self.none), sign * m.amount as i128); }
+        }
+    }
+
     fn owed(&mut self, rank: usize, index: usize) -> Option<Vec<Debt>> {
+        let scope = self.scope;
+        let m = &scope.entry(rank).moves[index];
+        let doubtful = |cell: u32| claims(scope.class(cell)) || scope.class(cell).code == "asset:allowance";
+        let keys: BTreeSet<(Sym, Sym)> = [m.from, m.to].into_iter().filter(|cell| doubtful(*cell)).map(|cell| (scope.own(cell, 'l'), scope.own(cell, 'w'))).collect();
+        if keys.is_empty() { return None; }
+        for key in &keys { for (owner, amount) in self.doubts(*key) { self.tie(rank, owner, amount); } }
+        let out = self.passes(rank, index);
+        for key in &keys { for (owner, amount) in self.doubts(*key) { self.tie(rank, owner, -amount); } }
+        out
+    }
+
+    fn passes(&mut self, rank: usize, index: usize) -> Option<Vec<Debt>> {
         let scope = self.scope;
         let entry = scope.entry(rank);
         let m = &entry.moves[index];
@@ -170,11 +212,14 @@ impl<'a, 'b> Owners<'a, 'b> {
                 if first.amount == 0 { debts.open.pop_front(); }
             }
             if left > 0 { gone.push(Debt { amount: left, ..other }); }
+            for debt in &gone { self.tie(rank, self.holder(key(m.from).0, debt.owner), -(debt.amount as i128)); }
             parts = Some(gone);
         }
         if claims(to) {
             let more = match &parts { Some(parts) => parts.clone(), None => vec![Debt { owner: self.buyer(entry, m), amount: m.amount, root: (rank, index) }] };
+            for debt in &more { self.tie(rank, self.holder(key(m.to).0, debt.owner), debt.amount as i128); }
             self.debts.entry(key(m.to)).or_default().open.extend(more);
+            if from.code == "asset:allowance" { self.cover(key(m.from), m.amount); }
         }
         if from.code == "asset:allowance" && !claims(to) {
             let debts = self.debts.entry(key(m.from)).or_default();
@@ -187,14 +232,21 @@ impl<'a, 'b> Owners<'a, 'b> {
                 if part > 0 { gone.push(Debt { amount: part, ..*debt }); }
             }
             if left > 0 { gone.push(Debt { amount: left, ..other }); }
-            debts.covered = debts.covered.saturating_add(m.amount);
+            self.cover(key(m.from), m.amount);
             parts = Some(gone);
         }
         if to.code == "asset:allowance" {
             let debts = self.debts.entry(key(m.to)).or_default();
+            let over = m.amount.saturating_sub(debts.covered);
             debts.covered = debts.covered.saturating_sub(m.amount);
+            self.tie(rank, self.holder(key(m.to).0, self.none), over as i128);
         }
         parts
+    }
+
+    fn cover(&mut self, key: (Sym, Sym), amount: u64) {
+        let debts = self.debts.entry(key).or_default();
+        debts.covered = debts.covered.saturating_add(amount);
     }
 
     fn bears(&self, entry: &Entry, index: usize, cell: u32, other: u32, pots: &[Pot]) -> R<Parts> {
@@ -296,6 +348,7 @@ impl Painter for Owners<'_, '_> {
         self.owed.clear();
         for index in 0..entry.moves.len() {
             let m = &entry.moves[index];
+            self.apart(rank, m);
             let Some(mut owed) = self.owed(rank, index) else { continue };
             let cell = if claims(self.scope.class(m.from)) || self.scope.class(m.from).code == "asset:allowance" { m.from } else { m.to };
             if let Some(owner) = self.began(self.scope.own(cell, 'l')) { for debt in &mut owed { debt.owner = owner; } }
@@ -325,6 +378,14 @@ impl Painter for Owners<'_, '_> {
     fn paint(&mut self, step: &Step, parts: Parts) -> R<Parts> {
         let entry = self.scope.entry(step.rank);
         let m = &entry.moves[step.index];
+        let kept = |tank: u32| tank != NO && self.tanks.holds(tank as usize) && self.scope.money(m.to);
+        let (leaves, arrives, short) = (kept(step.from), kept(step.to), step.amount.saturating_sub(step.before));
+        if leaves { self.ties(step.rank, &parts, -1); }
+        if leaves && short > 0 {
+            let owner = self.missing(step, short)?;
+            self.ties(step.rank, &[(owner, short)], 1);
+            self.ties(step.rank, &[(self.none, short)], -1);
+        }
         let mut parts = if step.from != NO { parts } else {
             match self.known.get(&step.index) { Some(known) => known.clone(), None => {
                 let lot = if spoils(self.scope.class(m.to)) { self.began(self.scope.own(m.from, 'l')).unwrap_or(self.none) } else { self.payer(step.rank, step.index) };
@@ -333,8 +394,15 @@ impl Painter for Owners<'_, '_> {
         };
         if let Some(told) = self.told(m) { parts = cut(told, step.amount, self.none)?; }
         self.tell(step, &parts);
-        Ok(match self.taker(entry, m) { Some(owner) => vec![(owner, step.amount)], None => parts })
+        let parts = match self.taker(entry, m) { Some(owner) => vec![(owner, step.amount)], None => parts };
+        if arrives { self.ties(step.rank, &parts, 1); }
+        Ok(parts)
     }
 
-    fn filled(&mut self, _step: &Step, _parts: &[(u32, u64)]) -> R<()> { Ok(()) }
+    fn filled(&mut self, step: &Step, parts: &[(u32, u64)]) -> R<()> {
+        if !self.tanks.holds(step.to as usize) || self.tanks.keys[step.to as usize].unit != self.scope.credits { return Ok(()); }
+        self.ties(step.rank, parts, -1);
+        self.ties(step.rank, &[(self.none, sum(parts) as u64)], 1);
+        Ok(())
+    }
 }

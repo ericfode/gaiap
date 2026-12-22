@@ -29,6 +29,7 @@ struct Slice {
 
 pub struct Cuts {
     sides: Vec<BTreeMap<Sym, Slice>>,
+    tied: i128,
 }
 
 impl Slice {
@@ -59,7 +60,7 @@ impl Slice {
     }
 }
 
-fn span(scope: &Scope) -> i128 { scope.length().max(1) as i128 }
+pub fn span(scope: &Scope) -> i128 { scope.length().max(1) as i128 }
 
 fn held(scope: &Scope, sums: &[Sums]) -> Vec<i128> {
     let owned: Vec<bool> = (0..sums.len()).map(|cell| scope.class(cell as u32).element == Element::Asset).collect();
@@ -102,9 +103,11 @@ pub fn gather(scope: &Scope, sums: &[Sums], places: &Places) -> Cuts {
         }
     }
     for pilot in &places.pilots { sides[PILOT].entry(*pilot).or_insert_with(Slice::new); }
+    let mut tied = 0;
     for (cell, held) in held(scope, sums).into_iter().enumerate() {
-        let closing = sums[cell].closing();
-        if scope.class(cell as u32).element != Element::Asset || closing == 0 && held == 0 { continue; }
+        let (class, closing) = (scope.class(cell as u32), sums[cell].closing());
+        if class.element != Element::Asset || closing == 0 && held == 0 { continue; }
+        if class.code != "asset:cash" { tied += held; }
         for at in 0..SIDES.len() {
             let own = if at == PILOT { places.owners.get(&scope.own(cell as u32, 'p')).copied().unwrap_or(NONE) } else { scope.own(cell as u32, SIDES[at].2) };
             let slice = sides[at].entry(own).or_insert_with(Slice::new);
@@ -113,12 +116,13 @@ pub fn gather(scope: &Scope, sums: &[Sums], places: &Places) -> Cuts {
         }
     }
     for at in 0..SIDES.len() { for (name, slice) in &mut sides[at] { slice.placed = at != PILOT || name.is_none() || places.pilots.contains(name); } }
-    Cuts { sides }
+    Cuts { sides, tied }
 }
 
 impl Cuts {
-    pub fn checks(&self, result: i128) -> Vec<Check> {
-        (0..SIDES.len()).map(|at| Check::new(SIDES[at].1, result, self.sides[at].values().map(Slice::result).sum())).collect()
+    pub fn checks(&self, result: i128, ties: i128) -> Vec<Check> {
+        (0..SIDES.len()).map(|at| Check::new(SIDES[at].1, result, self.sides[at].values().map(Slice::result).sum()))
+            .chain([Check::new("purposes-tie-up-all-but-cash", self.tied, ties)]).collect()
     }
 
     pub fn list(&self, scope: &Scope, most: usize) -> J {

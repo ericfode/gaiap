@@ -2556,6 +2556,69 @@ class Owners(Case):
         for lines in (((25, cash, trip), (70, cash, rent), (5, cash, tax)), ((25, cash, trip), (75, bank, rent)), ((25, cash, trip), (75, cash, rent.replace("station", "mine"))), ((25, cash, trip), (75, rent, cash))):
             self.assertEqual(shares(*lines), [0, 0, 0])
 
+    def tied(self, books, *names, works=None, **span):
+        page = self.flows(books, policy(works or [purpose("firm", None, "earn"), purpose("shop", "firm", "earn"), purpose("order-1", "firm", "earn", "order")], **span))
+        rows = {row["id"]: row for row in page["purposes"]}
+        return [int(rows[name]["average"]) for name in names]
+
+    def test_a_hauler_without_a_home_is_tied_up_by_the_purpose_that_bought_it(self):
+        books, works = Store(1000), [purpose(name, "firm", "earn") for name in ("trade-loop", "guest-water")]
+        books.add("ship", 0, "buy", "purpose=trade-loop party=kestrel", "cr 160 asset:cash place=treasury > asset:plant item=hauler lot=ship-1\nitem:hauler 1 in:bought > held:service lot=ship-1")
+        books.buy("crates", 0, "crate", 4, 40, "purpose=trade-loop")
+        books.buy("water", 0, "water", 9, 90, "purpose=guest-water")
+        page = self.flows(books, policy([purpose("firm", None, "earn"), *works]))
+        self.assertEqual({row["id"]: row["average"] for row in page["purposes"]}, {"firm": "0", "trade-loop": str(160 + 40), "guest-water": "90"})
+        self.assertEqual(self.purpose(page, "firm")["whole"]["average"], str(160 + 40 + 90))
+        self.assertEqual([row["average"] for cut in page["cuts"] if cut["by"] == "place" for row in cut["rows"] if row["id"] == "treasury"], [str(1000 - 160 - 40 - 90)])
+
+    def test_what_is_tied_up_counts_for_as_long_as_it_was(self):
+        half, rest = 168 // 2, 168 // 4
+        def shop(*rows, names=("shop",)):
+            books = Store(1000)
+            for name, hour, kind, at, moves in rows:
+                books.add(name, hour, kind, f"place=aurora {at}", moves)
+            return self.tied(books, *names)
+        crates = ("b", half, "buy", "purpose=shop party=vega", "cr 40 asset:cash place=treasury > asset:stock item=crate\nitem:crate 4 in:bought > held:free")
+        sold = ("s", half + rest, "sell", "purpose=shop party=vega", "cr {} revenue:goods item=crate > {}\ncr 40 asset:stock item=crate > expense:goods item=crate allocated\nitem:crate 4 held:free > out:sold")
+        paid, owed = "asset:cash place=treasury", "asset:receivable lot=claim-1"
+        sale = lambda price, purse: (*sold[:4], sold[4].format(price, purse))
+        self.assertEqual(shop(crates), [40 // 2])
+        self.assertEqual(shop(crates, sale(80, paid)), [40 // 4])
+        self.assertEqual(shop(crates, sale(80, owed)), [40 // 4 + 80 // 4])
+        doubt = ("d", half + rest, "impair", "party=vega", f"cr 60 asset:allowance lot=claim-1 > expense:credit estimated")
+        self.assertEqual(shop(crates, sale(80, owed), doubt), [40 // 4 + (80 - 60) // 4])
+        gone = ("g", half + rest, "impair", "party=vega", f"cr 60 {owed} > asset:allowance lot=claim-1")
+        self.assertEqual(shop(crates, sale(80, owed), doubt, gone), [40 // 4 + (80 - 60) // 4])
+        self.assertEqual(shop(("o", half, "order", "purpose=order-1", f"cr 80 {paid} > asset:restricted lot=offer-1"), names=("shop", "order-1")), [0, 80 // 2])
+        job = ("j", half + rest, "begin", "purpose=order-1", "cr 40 asset:stock item=crate > asset:wip:goods lot=job-1 allocated\nitem:crate 4 held:free > held:job lot=job-1")
+        self.assertEqual(shop(crates, job, names=("shop", "order-1")), [40 // 4, 40 // 4])
+        right = ("r", half, "begin", "purpose=order-1 party=kestrel", f"cr 80 {paid} > asset:right lot=berth-1")
+        self.assertEqual(shop(right, names=("order-1",)), [80 // 2])
+
+    def test_an_allowance_stands_against_the_oldest_claims(self):
+        def told(*rows, names=("shop", "order-1"), start=0):
+            books = Store(1000)
+            for at, (hour, purpose, kind, line) in enumerate(rows):
+                books.add(f"e{at}", hour, kind, f"party=vega{purpose and ' purpose=' + purpose}", f"cr {line}")
+            return self.tied(books, *names, start=start, stop=start + 168)
+        claim, doubt = "asset:receivable", "asset:allowance"
+        two = (0, "shop", "sell", f"40 revenue:service > {claim}"), (0, "order-1", "sell", f"40 revenue:service > {claim}")
+        self.assertEqual(told(*two), [40, 40])
+        self.assertEqual(told(*two, (0, "", "impair", f"60 {doubt} > expense:credit")), [0, 80 - 60])
+        self.assertEqual(told(*two, (0, "", "impair", f"60 {doubt} > expense:credit"), (84, "", "impair", f"30 expense:credit > {doubt}")), [(40 - 30) // 2, (80 - 60 + 40) // 2])
+        self.assertEqual(told(*two, (0, "", "impair", f"60 {doubt} > expense:credit"), (0, "", "impair", f"40 {claim} > {doubt}"), (84, "", "collect", f"10 {claim} > asset:cash place=treasury")), [0, 80 - 60 - 10 // 2])
+        self.assertEqual(told(two[0], (1, "", "impair", f"40 {doubt} > expense:credit"), (2, "", "impair", f"40 {claim} > {doubt}"), (3, "", "impair", f"40 {doubt} > {claim}"), names=("shop",), start=84), [0])
+        self.assertEqual(told(two[0], (84, "", "impair", f"10 expense:credit > {doubt}"), names=("shop", "unassigned")), [40, 10 // 2])
+        self.assertEqual(told(*two, (0, "", "collect", f"90 {claim} > asset:cash place=treasury"), names=("shop", "order-1", "unassigned")), [0, 0, 80 - 90])
+
+    def test_a_shelf_below_zero_ties_up_nobodys_money(self):
+        books = Store(1000)
+        books.buy("b", 0, "crate", 4, 40, "purpose=shop")
+        books.sell("s", 84, "crate", 6, 60, 90, "purpose=shop")
+        self.assertEqual(self.tied(books, "shop", "unassigned"), [40 // 2, -20 // 2])
+        books.buy("c", 126, "crate", 4, 40, "purpose=order-1")
+        self.assertEqual(self.tied(books, "shop", "order-1", "unassigned"), [40 // 2, 20 // 4, -20 // 4])
+
     def test_a_refund_of_a_shared_bill_takes_the_share_back_first(self):
         shop, rest = (25, "expense:upkeep purpose=shop"), (75, "expense:upkeep purpose=station")
         own = lambda books: books.add("bill", 50, "spend", "place=aurora party=yard purpose=shop", "cr 15 asset:cash place=treasury > expense:upkeep")

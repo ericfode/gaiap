@@ -97,6 +97,7 @@ pub struct Whole {
     pub claims: BTreeMap<Sym, (i128, i128)>,
     pub early: BTreeMap<Sym, i128>,
     pub capital: i128,
+    pub ties: i128,
     pub stock: i128,
     pub shelf: i128,
     pub jobs: i128,
@@ -255,6 +256,7 @@ impl Whole {
         self.full += other.full;
         self.idle += other.idle;
         self.capital += other.capital;
+        self.ties += other.ties;
         self.stock += other.stock;
         self.jobs += other.jobs;
         self.stirred |= other.stirred;
@@ -447,7 +449,7 @@ impl Teller<'_, '_> {
     }
 }
 
-pub fn gather(scope: &Scope, registry: &Registry, lives: &Lives, tanks: &Tanks, sums: &[Sums], rows: &[Row], pots: &[Pot], shadows: &Shadows, commons: &Commons, opened: &Opened) -> Purposes {
+pub fn gather(scope: &Scope, registry: &Registry, lives: &Lives, tanks: &Tanks, sums: &[Sums], rows: &[Row], pots: &[Pot], shadows: &Shadows, commons: &Commons, opened: &Opened, ties: &[i128]) -> Purposes {
     let count = registry.rows.len() + 1;
     let every = vec![true; count];
     let (mut now, mut ever) = (Page::new(&every, false), Page::new(&lives.kept, true));
@@ -483,6 +485,7 @@ pub fn gather(scope: &Scope, registry: &Registry, lives: &Lives, tanks: &Tanks, 
     let above = |at: usize| if at + 1 == count { vec![at] } else { registry.path(at) };
     let busy: BTreeSet<usize> = opened.jobs.busy.iter().map(|purpose| of(*purpose)).collect();
     for at in 0..count {
+        owns[at].ties = ties[at];
         owns[at].shelf = teller.shelves.worth(&deeds[at].brought);
         let life = if lives.kept[at] { Some(sum(scope, &ever.deeds[at])) } else { None };
         for up in above(at) {

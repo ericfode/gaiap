@@ -62,7 +62,7 @@ pub fn head(scope: &Scope, format: &str) -> Vec<(&'static str, J)> {
 }
 
 pub fn document(scope: &Scope, mut owned: Owned, limits: &Limits) -> R<J> {
-    let unused = std::mem::take(&mut owned.unused);
+    let (unused, ties) = (std::mem::take(&mut owned.unused), std::mem::take(&mut owned.ties));
     let sums = graph::sums(scope);
     let totals = Totals::new(scope, &sums)?;
     let tanks = Tanks::new(scope);
@@ -78,7 +78,7 @@ pub fn document(scope: &Scope, mut owned: Owned, limits: &Limits) -> R<J> {
     let room = limits.room(registry.rows.len());
     let repeats = Repeats::new(scope);
     let opened = open::find(scope, &totals.roots, &sums, &repeats);
-    let all = purposes::gather(scope, &registry, &lives, &tanks, &sums, &rows, &pots, &books.shadows, &Commons::new(scope, &registry, &owned.lots)?, &opened);
+    let all = purposes::gather(scope, &registry, &lives, &tanks, &sums, &rows, &pots, &books.shadows, &Commons::new(scope, &registry, &owned.lots)?, &opened, &ties);
     let strays = Strays::new(owned, books.shadows.bare.clone(), books.shadows.marks.clone());
     let gaps = gaps::gather(scope, &registry, &lives, repeats, &Facts { roots: &totals.roots, all: &all, opened: &opened, places: &places, strays: &strays, turns: &turns });
     let verdicts = acts::verdicts(scope, &registry, &all, &gaps);
@@ -98,7 +98,7 @@ pub fn document(scope: &Scope, mut owned: Owned, limits: &Limits) -> R<J> {
     checks.extend(balanced(scope, "every-origin-ends-in-full", &full));
     checks.extend(balanced(scope, "goods-carry-their-work", &worked(&all)));
     let cuts = cuts::gather(scope, &sums, &places);
-    checks.extend(cuts.checks(all.owns.iter().map(|own| own.result()).sum()));
+    checks.extend(cuts.checks(all.owns.iter().map(|own| own.result()).sum(), ties.iter().sum()));
     checks.sort_by(|a, b| a.id.cmp(&b.id));
     let mut out = head(scope, "gaiap-flows/1");
     out.extend([
