@@ -180,12 +180,14 @@ def idle(case):
     case.close()
 
 
-@told(3)
+@told(3, stock=[("plate", 50, 6 * CR)])
 def replaced(case):
     case.trips(1, 2, 3)
     case.close()
     case.trips(1, 2, 3)
-    case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-3")], "cause": "combat"}, purpose=TRADE, actor="pilot-3")
+    case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-3")], "goods": [good("plate", 50, **FOUNDRY)], "cause": "combat"}, purpose=TRADE, actor="pilot-3")
+    case.close()
+    case.trips(1, 2)
     case.ship(4)
     case.close()
     case.trips(1, 2, 4)

@@ -193,13 +193,13 @@ def early(case):
     case.close()
 
 
-@told(2)
+@told(2, stock=[("crystal", 5, 10 * CR)])
 def leaks(case):
     case.trips(1, 2)
     for amount, word in ((10, "fee"), (20, "fee:toll"), (30, "tax")):
         pays(case, amount, word)
     case.buy("plate", 10, 6 * CR, name="spare")
-    case.tell("spoiled", case.at(6), "lose", {"goods": [good("plate", 10)], "cause": "fire"}, **FREE)
+    case.tell("spoiled", case.at(6), "lose", {"goods": [good("plate", 10), good("crystal", 5)], "cause": "fire"}, **FREE)
     case.tell("robbed", case.at(7), "lose", {"cash": taken(case, 40), "cause": "theft"}, purpose=TRADE)
     site(case, "build-2", 60, 0)
     case.tell("given-up", case.at(9), "close", {"into": [line("waste")]}, lot="build-2", purpose=TRADE)
@@ -257,10 +257,11 @@ unknown first  2400     1600 800  700 700 100     -    -      -       0
 stands  idle   2400     1600 800  0   0   800     0    0      -       700
 """,
 "replaced": """
-verdict reason received paid lost left put ready credits back more hours use  spared growth payback losses
-unknown first  3600     2400 0    1200 0   0     1200    0    -    -     -    -      -      -       0
-slows   losses 3600     2400 700  500  0   0     500     0    -700 0     -700 0      -700   -       700
-lifted  losses 3600     2400 0    1200 0   0     1200    0    700  0     700  700    0      -       0
+verdict reason received paid lost left put ready credits back more  hours use   spared growth payback losses
+unknown first  3600     2400 0    1200 0   0     1200    0    -     -     -     -      -      -       0
+slows   losses 3600     2400 1000 200  0   0     1200   -1000 -1000 0     -1000 0      -1000  -       1000
+lifted  losses 2400     1600 0    800  0   0     100     700  600   -400  1000  1000   -400   -       0
+lifted  losses 3600     2400 0    1200 0   0     1200    0    400   400   0     400    0      -       0
 """,
 "closed": """
 verdict reason  received paid left more use spared growth
@@ -372,7 +373,7 @@ pushed  savings 2400     1600 800  1300 800 300   200    200    0   -500    400 
 """,
 "leaks": """
 verdict reason received paid stock lost left once credits back losses fees tolls tax
-unknown first  2400     1720 0     960  -280 -40  580     -900 1060   10   20    30
+unknown first  2400     1720 60    1070 -330 -40  580     -950 1110   10   20    30
 """,
 "planned": """
 verdict reason received paid left put own ready more hours growth payback forecast
@@ -394,7 +395,7 @@ def held():
     lamps.make("lamp", 5, 5 * CR, ("crystal", 5))
     lamps.sell("lamp", 5, 12 * CR, "lamps", place="foundry")
     cases = {"ships": (base(), wide, {}), "idle": (two, wide, {}), "credits": (tied, wide, {"reserve": str(4400 * CR)}), "places": (base(), wide, {"most": (60, 40)}), "room": (base(), wide, {"most": (60, 41)}),
-             "goods": (lamps, [("lamp", "foundry", 20 * CR, 10)], {}), "spot": (base(stock=[("plate", 120, 6 * CR)]), [("plate", "foundry", 850, 200), ("plate", "foundry", 9 * CR, 100)], {}), "buyers": (base(), [("plate", "aurora", 802, 500)], {}), "unsold": (base(), [("plate", "aurora", 12 * CR, 100)], {"each": None}), "unquoted": (base(), wide, {"quotes": []})}
+             "goods": (lamps, [("lamp", "foundry", 20 * CR, 10)], {}), "spot": (base(stock=[("plate", 150, 6 * CR)]), [("plate", "foundry", 850, 200), ("plate", "foundry", 9 * CR, 100)], {"keep": [{"item": "plate", "units": "30", **FOUNDRY}]}), "buyers": (base(), [("plate", "aurora", 802, 500)], {}), "unsold": (base(), [("plate", "aurora", 12 * CR, 100)], {"each": None}), "unquoted": (base(), wide, {"quotes": []})}
     for case, bids, more in cases.values():
         case.trips(1, each=more.pop("each", 12 * CR))
         case.close(bids=bids)
@@ -433,13 +434,13 @@ def row(name, item, place, units, amount):
 
 LOOPS = {"own-fuel": [loop("fuel", 120, 160, 7500, bought=40, each="500", back="30000"), loop("ore", 200, 200, 10000, back="30000")], "weeks": [loop("ore", 400, 400, 10000, before="10000")], "loan": []}
 LOTS = {"weeks": [lot("ship:hauler-3", "hauler", 1, 160, 700, 120, 1900), lot("ship:hauler-4", "hauler", 2, 160, 700, 80, 400)],
-        "replaced": [lot("ship:hauler-4", "hauler", 2, 160, 700, 40, None, replaces=700)], "yard": [lot("ship:hauler-2", "hauler", 2, 9, 450, 40, 400)],
+        "replaced": [lot("ship:hauler-4", "hauler", 3, 160, 700, 40, None, replaces=700)], "yard": [lot("ship:hauler-2", "hauler", 2, 9, 450, 40, 400)],
         "fitted": [lot("ship:hauler-1", "scanner", 2, 3, 100, 80, -10)], "leaks": [lot("build-2", None, None, 0, 60, 0, None, replaces=60)], "idle": [lot("ship:hauler-3", "hauler", 1, 160, 700, 0, 0)],
         "swap": [lot("ship:hauler-2", "hauler", 1, 3, 700, 0, None)]}
 TARGETS = {"weeks": {"title": "Second smelter", "price": "400000", "saved": "330000", "refill": "0", "missing": "70000", "turnsLeft": "5000", "projection": True}, "loan": None,
            "saved-up": {"title": "Two more haulers", "price": "140000", "saved": "-50000", "refill": "0", "missing": "190000", "turnsLeft": "11875", "projection": True}}
 PUT = {("yard", 1): [put("ship:hauler-2", "hauler", 1, 4, 100, 0, 0, None), put(None, "steel", 1, 168, 300, 0, 0, None)],
        ("yard", 2): [put("ship:hauler-2", "hauler", 2, 4, 50, 0, 0, True), put("ship:hauler-2", "hauler", 2, 4, 300, 300, 0, True)],
-       ("fitted", 2): [put("ship:hauler-1", "scanner", 2, 3, 100, 100, 0, True)], ("replaced", 2): [put("ship:hauler-4", "hauler", 2, 160, 700, 0, 700, True)]}
+       ("fitted", 2): [put("ship:hauler-1", "scanner", 2, 3, 100, 100, 0, True)], ("replaced", 3): [put("ship:hauler-4", "hauler", 3, 160, 700, 0, 700, True)]}
 ONCE = {("apart", 1): [row("from-equipment", "steel", "foundry", 30, 900), row("equipment-sold", "hauler", "foundry", None, 500), row("given", "fuel", "foundry", 20, 100)]}
 MISSING = {("unpriced", 2): [{"item": "spice", "place": "foundry", "side": "bid", "amount": "50000"}, {"item": "spice", "place": "foundry", "side": "ask", "amount": "-20000"}]}

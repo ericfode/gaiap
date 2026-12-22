@@ -64,7 +64,7 @@ fn things(flow: &Flow, turn: &Turn, kinds: &[(Change, &str)]) -> Vec<Row> {
     let mut out = Vec::new();
     for (thing, worth) in &turn.lines.worths {
         let Some((kind, name)) = kinds.iter().find(|row| row.0 == thing.0) else { continue };
-        let (units, sign) = (flow.things[thing], if matches!(kind, Change::Dropped | Change::Missing) { -1 } else { 1 });
+        let (units, sign) = (flow.things[thing], if *kind == Change::Missing { -1 } else { 1 });
         if units != 0 { out.push(row(name, thing.2.0, thing.2.1, Some(sign * units), sign * worth.all())); }
     }
     out
@@ -72,7 +72,7 @@ fn things(flow: &Flow, turn: &Turn, kinds: &[(Change, &str)]) -> Vec<Row> {
 
 fn show(policy: &Policy, past: &Past, at: usize, turn: &Turn) -> R<J> {
     let (flow, all) = (&past.flows[at], &turn.sum);
-    let mut stock = things(flow, turn, &[(Change::Stock, "stock"), (Change::Dropped, "lost"), (Change::Raised, "made")]);
+    let mut stock = things(flow, turn, &[(Change::Stock, "stock"), (Change::Raised, "made")]);
     if flow.unfinished != 0 { stock.push(row("unfinished", "", "", None, flow.unfinished)); }
     let mut lost = things(flow, turn, &[(Change::Lost, "lost")]);
     if !flow.wasted.is_empty() { lost.push(row("given-up", "", "", None, flow.wasted.values().sum())); }

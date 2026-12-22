@@ -28,7 +28,10 @@ MUTANTS = (
     ("goods at a building site are lost", "flows", "_ if site => flow.thing(Change::Built, to.lot, spot, x),", ""),
     ("parts of a scrapped ship were made", "flows", "_ if apart => Change::Apart,", ""),
     ("old stock is worth what it cost", "worth", "if leaves { if let Some(deal) = self.brought(spot, brought)?", "if !leaves && leaves { if let Some(deal) = self.brought(spot, brought)?"),
-    ("a lost ship is worth what it cost", "worth", "if kind == Change::Lost { self.replaced(spot, units.abs())? }", "if kind == Change::Lost { Worth { again: part(self.work.pools[&spot].amount, self.work.pools[&spot].units, units.abs()), old: 0 } }"),
+    ("a lost ship is worth what it cost", "worth", "if kind == Change::Lost { self.replaced(spot, !lot.is_empty(), units.abs())? }", "if kind == Change::Lost { Worth { again: part(self.work.pools[&spot].amount, self.work.pools[&spot].units, units.abs()), old: 0 } }"),
+    ("goods in a fire are only less stock", "worth", "Change::Lost => self.lost += worth.all(),", "Change::Lost => if thing.1.is_empty() { self.stock -= worth.all() } else { self.lost += worth.all() },"),
+    ("what nobody gives again is lost for nothing", "worth", "got as i128 + part(cost.amount.max(0), cost.units, short as i128), old: 0", "got as i128, old: 0"),
+    ("lost goods count at the cheapest place", "worth", "(anywhere || place == spot.1)", "(anywhere || !place.is_empty())"),
     ("a ship is as dear as the dearest yard", "worth", "&& there.amount < got", "&& there.amount > got"),
     ("a price that nobody knew does not matter", "worth", "if traded && known.is_none() { *missing", "if traded && known.is_none() && all < 0 { *missing"),
     ("quotes come before what we paid ourselves", "views", "own.copied().filter(Deal::real).or_else(|| self.quoted(side, spot))", "self.quoted(side, spot).or_else(|| own.copied().filter(Deal::real))"),
@@ -57,15 +60,19 @@ MUTANTS = (
     ("a payback is shown for what nobody saw at work", "turns", "ready > 0 && 2 * part(true) >= ready", "ready > 0"),
     ("a prize is no push", "turns", "(\"once\", once)", "(\"once\", 0 * once)"),
     ("a loss that did not come again is growth", "turns", "cr(parts.hours + parts.usage - losses - service)?", "cr(parts.hours + parts.usage - service)?"),
+    ("a ship that only takes the place of a lost one is growth", "turns", "rest.clamp(0, before.behind)", "rest.clamp(0, 0 * before.behind)"),
+    ("whoever stays on the ground was shot down", "turns", ".clamp(0, grounded(old, flow))", ".clamp(0, grounded(old, flow).max(i64::MAX as i128))"),
+    ("a lost ship is missed although nothing less is left over", "turns", "(earned * fell / before.hours as i128).min(-rest).max(0)", "(earned * fell / before.hours as i128)"),
     ("a service that stopped is growth", "turns", "cr(parts.hours + parts.usage - losses - service)?", "cr(parts.hours + parts.usage - losses)?"),
-    ("spoiled goods and stolen money are no leak", "turns", "(\"losses\", lines.lost + dropped + cash)", "(\"losses\", lines.lost + 0 * (dropped + cash))"),
+    ("stolen money is no leak", "turns", "(\"losses\", lines.lost + cash)", "(\"losses\", lines.lost + 0 * cash)"),
     ("a gap within the limit is too much", "turns", "flow.gaps * WHOLE as i128 <= flow.turnover", "flow.gaps * WHOLE as i128 * 2 <= flow.turnover"),
     ("the reserve may be spent", "holds", "credits - (policy.reserve as i128) < first", "credits < first"),
     ("two ways to one place have no common limit", "holds", "(&other.gives.item, &other.gives.place) == (&way.gives.item, &way.gives.place)", "other.id == way.id"),
     ("a way has no most", "holds", "most(way).is_none_or(|most| done(way) < most)", "most(way).is_none_or(|most| done(way) < most + 1)"),
     ("the highest price is the best offer", "holds", "let adds = (each - gets.unwrap_or(0)) * units;", "let adds = each - gets.unwrap_or(0);"),
     ("what lies there already is still missing", "holds", "(depth - taken, bid.price", "(depth, bid.price"),
-    ("an open bid looks like what we paid", "holds", "side: \"bid\"", "side: \"ask\""),
+    ("goods to keep serve a bid", "holds", "-= goods.units as i128", "-= 0 * goods.units as i128"),
+    ("an open bid looks like what we paid", "holds", "by: \"goods\", side: \"bid\"", "by: \"goods\", side: \"ask\""),
     ("an idle ship is not seen", "holds", "works(past, policy, **lot, flow) == Some(false)", "works(past, policy, **lot, flow) == None"),
     ("an offer that costs more than it brings counts", "holds", "adds <= least ||", "adds == 0 ||"),
     ("a loop is as good as before", "loops", "ratio(&past.flows[now - 1], item)", "ratio(flow, item)"),
@@ -92,12 +99,9 @@ run = lambda folder, *words: subprocess.run(words, cwd=folder, text=True, captur
 def tried(folder, words, module, old, new):
     path = folder / f"crates/wheel/src/{module}.rt"
     text = path.read_text()
-    if text.count(old) != 1:
-        sys.exit(f"{words}: {old} is not there once")
     path.write_text(text.replace(old, new))
     built = run(folder, "tc", "build")
-    if built.returncode:
-        sys.exit(f"{words}: {built.stderr}")
+    assert not built.returncode, f"{words}: {built.stderr}"
     tested = run(folder, sys.executable, "-B", "tests/wheel.py", "build/inside/gaiap")
     proven = module == "laws" and run(folder, "tc", "trial", "wheel", "--only", "laws-").returncode == 0
     path.write_text(text)
@@ -106,14 +110,15 @@ def tried(folder, words, module, old, new):
 
 if __name__ == "__main__":
     part, parts = map(int, (sys.argv[1] if sys.argv[1:] else "1/1").split("/"))
+    lost = [words for words, module, old, _ in MUTANTS if (ROOT / f"crates/wheel/src/{module}.rt").read_text().count(old) != 1]
+    assert not lost, f"The code has no single place for {lost}"
     with tempfile.TemporaryDirectory() as home:
         folder = Path(home) / "gaiap"
         for name in ("crates", "toolchain", "tests", "examples", "docs"):
             shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copy(ROOT / "crates.toml", folder)
         run(folder, "git", "init", "-q")
-        if tried(folder, "nothing", "laws", "pub enum Verdict", "pub enum Verdict")[:2] != (True, True):
-            sys.exit("The program as it is does not pass its own tests and proofs")
+        assert tried(folder, "nothing", "laws", "pub enum Verdict", "pub enum Verdict")[:2] == (True, True), "The program as it is does not pass its own tests and proofs"
         seen = []
         for mutant in MUTANTS[part - 1::parts]:
             passed, proven, cases = tried(folder, *mutant)

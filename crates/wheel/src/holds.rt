@@ -26,6 +26,7 @@ pub fn holds(past: &Past, policy: &Policy, view: &View, at: usize, credits: i128
     if !policy.quotes.iter().any(|quote| fresh(policy, quote, flow.to)) { return Ok(None); }
     let (mut best, mut served): (Option<(i128, Hold, Sum)>, Hold) = (None, Hold { by: "buyers", ..Hold::default() });
     let mut shelf: BTreeMap<(&str, &str), i128> = flow.shelf.clone();
+    for goods in &policy.keep { *shelf.entry((&goods.item, &goods.place)).or_default() -= goods.units as i128; }
     let mut bids: Vec<&Quote> = offers(view.policy, "bid").into_iter().filter(seen).collect();
     bids.sort_by(|a, b| b.price.cmp(&a.price));
     for bid in bids {
