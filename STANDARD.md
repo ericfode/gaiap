@@ -2138,7 +2138,7 @@ flowchart TD
 2. For each open item find the worst and the best value it could have for the group (table below).
 3. Recompute every verdict of the report (second table) with the worst value, then with the best. If one verdict differs, the item is material. Where a side has no limit, take the answer that holds beyond every number: a cost without a limit turns each "yes" and leaves each "no".
 4. Do the same with all open items together, once all at their worst and once all at their best. A thing can be lost only once: together its open items take at most its carrying amount.
-5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero.
+5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. Stock whose price nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
 

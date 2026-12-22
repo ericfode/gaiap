@@ -2194,6 +2194,7 @@ class Examples(Text):
         best, worst = held + plates - owed, held - owed
         self.assertLess(worst, 0)
         self.row("805", "Stock whose price nobody tested ([306])", "Nobody buys it, so it is worth nothing. The result stays", "It is worth its cost")
+        self.has("805", "Stock whose price nobody tested does not count here: its cost is certain, and only its worth is open.")
         self.has("805", f"Lantern has {held} cr and 10 plates that cost {plates} cr, and owes {owed} cr. The assets are worth {held} + {plates} − {owed} = {up(best)} cr more than the debts. "
                  f"Nobody bids for plates. At worst that stays so, {held} − {owed} = {up(worst)} cr, and the answer is open.")
 

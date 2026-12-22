@@ -1273,7 +1273,10 @@ class Reports(Books):
         self.assertEqual([int(self.answer("solvent")[end]) for end in ("low", "value")], [cr(50)] * 2)
         self.close(first, *seen)
         self.assertEqual([self.net(), int(self.answer("solvent")["value"])], [0, cr(100 + 100 - 150)])
-        self.settles("D82", int(self.answer("solvent")["low"]), cr(100 - 150))
+        self.assertEqual([int(self.answer("solvent")["low"]), self.statement["status"]], [cr(100 - 150), "provisional"])
+        self.says(805, "Stock whose price nobody tested does not count here: its cost is certain, and only its worth is open.")
+        self.close(begins(100, goods("plate", 10, 100, place="aurora")), *seen)
+        self.assertEqual([int(self.answer("solvent")["low"]), self.statement["status"]], [cr(100), "closed"])
 
     def one_night(self, *more, known=8):
         first = event("start", "open", 0, {"balances": [cash(100), line("borrowed", 300, lot="loan-1", party="vega")]})
