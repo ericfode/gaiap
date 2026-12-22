@@ -844,7 +844,7 @@ flowchart LR
 | Its pool holds less than that price, or nothing stays in the pool | All that the pool holds leaves |
 | You paid a fee, a tax or freight when you bought it | It is part of the price it came for |
 | A ship, a facility or a module with a number of its own | It goes back for its own purchase first, then for the oldest one of its kind |
-| [Another ship](../examples/book/cases/317-another-ship.ndjson) of the kind goes back | The one that stays takes over the old cost |
+| [Another ship](../examples/book/cases/317-another-ship.ndjson) of the kind goes back | The one that stays takes over the old cost and, if it had one, the old mark "without a price" |
 | The party gave it to you, and you sell it back | An ordinary sale. It had cost nothing, or it was paid in |
 | The purchase had no price, was longer ago or from an outsider at another [station](#where-things-are), or nobody saved the name | An ordinary sale, as with what [comes back](#it-comes-back) |
 
