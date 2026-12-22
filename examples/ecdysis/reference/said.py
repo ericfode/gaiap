@@ -3,6 +3,7 @@ import bisect
 import collections
 import operator
 
+from pairs import NOBODY, Pair, common
 from rows import about, centi
 
 TICK = 10_000
@@ -46,16 +47,18 @@ def units(listed):
 class Hearing:
     def hear(self):
         self.spoken, self.named, self.fares, beside = collections.defaultdict(collections.Counter), collections.Counter(), {}, collections.defaultdict(list)
-        self.answered = {fact.request for fact in self.facts if fact.late}
+        self.answered, self.said = {fact.request for fact in self.facts if fact.late}, {}
         for fact in self.facts:
             beside[fact.pilot].append(fact)
+            with about(fact.id):
+                self.said[fact.id] = list(self.statements(fact))
         for death in dict.fromkeys(self.deaths.values()):
             if death.teller:
                 with about(death.teller.id):
                     self.settled(death, self.near(death.teller, beside[death.teller.pilot]))
         for fact in self.facts:
             with about(fact.id):
-                for said in self.statements(fact):
+                for said in self.said[fact.id]:
                     self.place(fact, said, self.near(fact, beside[fact.pilot]))
 
     @staticmethod
@@ -64,32 +67,52 @@ class Hearing:
         return row[bisect.bisect_left(row, fact.at - TICK, key=at):bisect.bisect_right(row, fact.at + TICK, key=at)]
 
     def settled(self, death, near):
-        teller, shown = death.teller, {*death.facts}
-        rest = death.sums[0] - death.sums[1] - sum(self.change(one, SETTLED) for one in shown)
-        own, others = self.change(teller, UNKNOWN), sorted((one for one in near if one.id not in self.deaths), key=lambda one: self.closeness(teller, one))
-        fits = [teller] * (0 < rest * own <= own * own) + [one for one in others if self.change(one, UNKNOWN) == rest]
-        if rest and fits:
-            self.reword(fits[0], Said("cr", rest, SETTLED[rest < 0], CAUSED[rest < 0]), abs(rest))
-            self.named[fits[0].at, teller.pilot, SETTLED[rest < 0]] += abs(rest)
-            self.deaths[fits[0].id] = death
-            shown.add(fits[0])
-        else:
-            death.later = sum(self.change(one, SETTLED, True) for one in death.facts)
-        self.shared(death, [(one, seen) for one in sorted(shown, key=lambda one: one.order()) if (seen := self.change(one, SETTLED))])
+        teller, (paid, cost) = death.teller, death.sums
+        known = [one for one in death.facts if one.signs != {"player_died"}]
+        rest, late = paid - cost - sum(map(self.seen, known)), sum(self.change(one, SETTLED, True) for one in death.facts)
+        own = 0 if teller in known else common(self.seen(teller), rest)
+        others = sorted((one for one in near if one.id not in self.deaths and self.seen(one) == rest), key=lambda one: self.closeness(teller, one))
+        fits = [*[teller] * (own == rest), *others, *[teller] * (own != 0)][:1] if rest else []
+        answered = common(common(late, rest), paid if late > 0 else -cost)
+        later = answered - common((own if fits == [teller] else rest * len(fits)) + answered - rest, rest)
+        self.named[teller.at, teller.pilot, SETTLED[late < 0]] += abs(late - later)
+        self.deaths |= {one.id: death for one in fits}
+        last = [*fits, *filter(self.seen, reversed(known)), teller][0]
+        self.shared([*(one for one in known if one is not last), last], paid - max(later, 0), cost + min(later, 0), teller)
 
-    def shared(self, death, shown):
-        (paid, cost), last = death.sums, shown[-1][0] if shown else death.teller
-        for one, seen in shown:
-            part = min(max(seen, 0), paid), min(max(-seen, 0), cost)
-            paid, cost = paid - part[0], cost - part[1]
-            death.parts[one.id] = part
-        old = death.parts.get(last.id, (0, 0))
-        death.parts[last.id] = old[0] + paid, old[1] + cost
-        for one, seen in shown:
-            over = seen - death.parts[one.id][0] + death.parts[one.id][1]
-            if 0 < over * seen <= seen * seen:
-                self.reword(one, Said("cr", over, UNKNOWN[over < 0]), abs(over), SETTLED[over < 0])
-            self.rests[one.id] += [death.teller] * (one is not death.teller)
+    def shared(self, shown, paid, cost, teller):
+        for one in shown:
+            seen, last = self.seen(one), one is shown[-1]
+            came, gone = (paid, cost) if last else (common(seen, paid), -common(seen, -cost))
+            paid, cost = paid - came, cost - gone
+            self.retell(one, came, gone)
+            self.rests[one.id] += [teller] * (one is not teller)
+
+    def retell(self, fact, came, gone):
+        old = [pair for pair in self.pairs[fact.id] if self.meant_by(fact, pair, SETTLED + UNKNOWN)]
+        rest, order = self.change(fact, SETTLED + UNKNOWN) - came + gone, next((pair.order for pair in old), None)
+        self.pairs[fact.id] = [pair for pair in self.pairs[fact.id] if pair not in old]
+        for amount, word, account in (came, PAYOUT, CAUSED[0]), (-gone, CASUALTY, CAUSED[1]), (rest, UNKNOWN[rest < 0], NOBODY):
+            if amount:
+                ends = (self.at(account, "cr", fact, fact.pilot), self.wallet(fact))[::1 if amount > 0 else -1]
+                self.pairs[fact.id].append(Pair("cr", abs(amount), *ends, order, fact.place, fact.pilot, word=word))
+
+    def seen(self, fact):
+        sums, left = self.sums(fact), self.change(fact, SETTLED + UNKNOWN)
+        for one in (one for said in self.said[fact.id] for one in said if one.unit == "cr"):
+            left -= one.amount - min(self.stands(sums, one), abs(one.amount))
+        return left
+
+    def sums(self, fact):
+        sums = collections.Counter()
+        for pair in self.pairs[fact.id]:
+            own, word = self.market(fact, pair)
+            sums[pair.unit, word] += pair.amount if own else 0
+        return sums
+
+    @staticmethod
+    def stands(sums, one):
+        return sums[one.unit, one.word] if one.account else 0
 
     def closeness(self, fact, other):
         return other is not fact, other.request in self.answered, abs(other.at - fact.at), other.order()
@@ -179,15 +202,12 @@ class Hearing:
         return rows
 
     def meet(self, teller, fact, said):
-        sums = collections.Counter()
-        for pair in self.pairs[fact.id]:
-            own, word = self.market(fact, pair)
-            sums[pair.unit, word] += pair.amount if own else 0
+        sums = self.sums(fact)
         sums.subtract(self.spoken[fact.id])
         shown, whole, rest = [], collections.Counter(), []
         for one in said:
             whole[one.unit, one.amount > 0] += abs(one.amount)
-            shown.append((sums[one.unit, one.word] if one.account and one.word else 0, UNKNOWN[one.amount < 0]))
+            shown.append((self.stands(sums, one), UNKNOWN[one.amount < 0]))
         if fact is not teller and any(abs(one.amount) != told and whole[one.unit, one.amount > 0] != sums[one.unit, how] for one, (told, how) in zip(said, shown)):
             return said
         for one, (told, how) in zip(said, shown):

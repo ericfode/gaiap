@@ -293,7 +293,9 @@ flowchart LR
 | Case | In the books |
 |---|---|
 | The money shows in a reading beside, not more than ten seconds away | It belongs to the loss, if the sum is exactly what is still open |
-| More came or went than the message says | The rest is unexplained, or what another message says: a bounty, a trade |
+| The same reading holds a bounty or a trade, and only the balance shows | Each in full. Where 2.00 went, 5.00 are earned and 7.00 are lost |
+| More came or went than all messages say | The rest is unexplained |
+| The message names no sums | The money keeps the word that ecdysis gave it |
 | Two orders, two messages, or an order that was sent after the loss | Two losses |
 | `self_destruct` in a fight | No loss yet. It only starts a countdown |
 | The ship is captured | The ship and all in it, without a payout |

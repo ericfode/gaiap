@@ -28,10 +28,10 @@ class Losses:
         if len(fact.told.get("player_died", ())) > 1:
             story.notes["one reading tells of several deaths, and only the last one is in the books"] += 1
         new = death.facts[0] is fact
-        self.paid_out(death)
+        self.helped_up(death)
         (goods, cash), aboard = self.split(CASUALTY), {f"{place}:{fact.pilot}" for place in ABOARD}
-        self.words["gain:given"] += self.taken("found", False, aboard)
-        self.lose(death.cause if death.cause in CAUSES else fact.sunk or "casualty", goods + self.taken("missing", False, aboard), cash, death, new)
+        self.words["gain:given"] += self.taken("found", aboard)
+        self.lose(death.cause if death.cause in CAUSES else fact.sunk or "casualty", goods + self.taken("missing", aboard), cash, death, new)
         if "wreckId" in death.died:
             story.fleet.wrecks[death.died["wreckId"]] = death.lost
         if new:
@@ -65,20 +65,16 @@ class Losses:
             for one in goods:
                 story.free[one["place"], f"item:{one['item']}"] = 0
 
-    def paid_out(self, death):
-        story, fact = self.story, self.fact
-        wallet = story.at(f"asset:pilot_wallet:{fact.pilot}", "cr", fact, fact.pilot)
-        words = [(PAYOUT, 1), (CASUALTY, -1), *([("found", 1), ("missing", -1)] if fact.id in death.parts else [])]
-        net = sum(way * pair.amount for word, way in words for pair, _ in self.taken(word, True, {wallet.place}))
-        topped, insured = story.free[wallet.place, "cr"] + net == FLOOR, story.fleet.insured(fact) and death.cause != "self_destruct"
-        paid, cost = death.parts.get(fact.id) or (0 if topped and not insured else max(net, 0), max(-net, 0))
-        rest = net - paid + cost
-        for word, amount in ((PAYOUT, paid), (GRANT if topped else "found", rest), (CASUALTY, cost), ("missing", -rest)):
-            if amount > 0:
-                self.words[word].append((Pair("cr", amount, wallet, wallet, self.order, self.base, fact.pilot), wallet))
+    def helped_up(self, death):
+        fact, place = self.fact, f"wallet:{self.fact.pilot}"
+        moved = [(pair, where) for parts in self.words.values() for pair, where in parts if where.place == place]
+        after = self.story.free[place, "cr"] + sum(pair.amount if where is pair.sink else -pair.amount for pair, where in moved)
+        insured = self.story.fleet.insured(fact) and death.cause != "self_destruct"
+        if after == FLOOR and (death.teller or not insured):
+            self.words[GRANT] += self.taken("found" if death.teller else PAYOUT, {place})
 
-    def taken(self, word, money, places):
-        taken = [part for part in self.words[word] if (part[0].unit == "cr") == money and part[1].place in places]
+    def taken(self, word, places):
+        taken = [part for part in self.words[word] if part[1].place in places]
         self.words[word] = [part for part in self.words[word] if part not in taken]
         return taken
 
@@ -161,7 +157,7 @@ class Losses:
         return rest
 
     def refitted(self):
-        if self.lead and self.fact.did(REFITTED) and int(self.fact.proven("modules_returned") or 0):
+        if self.fact.did(REFITTED) and int(self.fact.proven("modules_returned") or 0):
             rack, holds = self.rack(self.story.fleet.flown.get(self.fact.pilot))
             self.unfit(rack, holds, [self.stored(unit, units, self.fact.place) for unit, units in sorted((+holds).items())])
 

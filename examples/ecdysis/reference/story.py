@@ -72,6 +72,9 @@ class Story(Hearing, Recall):
             "known": max(known, *(one.received for one in (fact, *rests)))}
         return id
 
+    def wallet(self, fact):
+        return self.at(f"{WALLET}{fact.pilot}", "cr", fact, fact.pilot)
+
     def nobody(self, fact, unit):
         return self.at(NOBODY if unit == "cr" else f"{NOBODY}:{unit[5:]}", unit, fact, fact.pilot)
 
@@ -269,7 +272,7 @@ class Story(Hearing, Recall):
     def cleared(self, fact, told):
         if not any("gap" in (pair.source.role, pair.sink.role) for pair in told):
             return told
-        wallet, nobody = self.at(f"{WALLET}{fact.pilot}", "cr", fact, fact.pilot), self.nobody(fact, "cr")
+        wallet, nobody = self.wallet(fact), self.nobody(fact, "cr")
         told = [pair for pair in told if {pair.source.role, pair.sink.role} != {"gap"}]
         for how, mine, other in (("missing", "source", "sink"), ("found", "sink", "source")):
             loose = collections.OrderedDict()

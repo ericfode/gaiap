@@ -15,6 +15,10 @@ def line(unit, amount, hold, /, **more):
     return {"item": unit[5:], "units": str(amount), **hold, **more}
 
 
+def common(one, other):
+    return max(min(one, other), 0) or min(max(one, other), 0)
+
+
 def add(data, unit, one):
     data.setdefault("cash" if unit == "cr" else "goods", []).append(one)
 

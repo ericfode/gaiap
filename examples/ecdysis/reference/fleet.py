@@ -6,6 +6,9 @@ from pairs import line
 from rows import centi
 
 
+SUMS = "insurancePayout", "cloneCost", "selfDestructFee"
+
+
 class Policy:
     def __init__(self, fact, lot, days, cost):
         self.fact, self.lot, self.days, self.cost, self.worn = fact, lot, days, cost, 0
@@ -16,7 +19,7 @@ class Policy:
 
 class Death:
     def __init__(self):
-        self.facts, self.signs, self.died, self.teller, self.later, self.parts, self.lost = [], set(), {}, None, 0, {}, []
+        self.facts, self.signs, self.died, self.teller, self.lost = [], set(), {}, None, []
 
     def covers(self, fact):
         wreck, signs, cause = self.died.get("wreckId"), self.signs | fact.signs, fact.died.get("cause") or self.died.get("cause")
@@ -32,7 +35,7 @@ class Death:
         self.facts.append(fact)
         self.signs |= fact.signs
         self.died |= fact.died
-        self.teller = self.teller or (fact if "player_died" in fact.seen else None)
+        self.teller = self.teller or (fact if any(key in fact.died for key in SUMS) else None)
 
     @property
     def cause(self):
@@ -40,8 +43,8 @@ class Death:
 
     @property
     def sums(self):
-        paid, *costs = (centi(self.died.get(key) or 0) for key in ("insurancePayout", "cloneCost", "selfDestructFee"))
-        return paid - max(self.later, 0), sum(costs) - max(-self.later, 0)
+        paid, *costs = (centi(self.died.get(key) or 0) for key in SUMS)
+        return paid, sum(costs)
 
 
 def deaths(facts):
