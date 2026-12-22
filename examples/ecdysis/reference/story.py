@@ -21,7 +21,7 @@ class Story(Hearing, Recall):
         self.free, self.ahead, self.marks, self.notes, self.renamed = (collections.Counter() for _ in range(5))
         self.gifts, self.travels, self.doubted, self.counted = collections.defaultdict(list), [], {}, set()
         self.heard, self.hears, self.delivered, self.rests = collections.Counter(), 0, collections.Counter(), collections.defaultdict(list)
-        self.bids, self.veiled = collections.defaultdict(collections.OrderedDict), collections.Counter()
+        self.bids, self.veiled, self.nameless = collections.defaultdict(collections.OrderedDict), collections.Counter(), set()
         self.fleet = Fleet(self)
         self.facts = sorted(export.facts.values(), key=Fact.order)
         self.pairs = {}
@@ -148,7 +148,19 @@ class Story(Hearing, Recall):
             fills = [fill for fill in fact.fills if fill.own == own]
             if len({self.deal(fact, fill) for fill in fills}) >= fewest:
                 made = self.split(fact, own, fills, made)
+        if fact.partner and self.beyond(fact, made):
+            self.nameless.add(fact.id)
+            self.notes["one reading shows several trades, and their messages do not explain what moved"] += 1
         return made
+
+    def beyond(self, fact, made):
+        told, more = [fill for fill in fact.fills if fill.own], collections.Counter()
+        for pair in made:
+            own, side = self.market(fact, pair)
+            more[side, pair.unit] += pair.amount if own and side in {fill.side for fill in told} and pair.unit != "cr" else 0
+        for fill in told:
+            more[fill.side, fill.unit] -= fill.units
+        return +more
 
     @staticmethod
     def market(fact, pair):
@@ -595,9 +607,8 @@ class Story(Hearing, Recall):
         for (giver, taker), goods in moves.items():
             self.carry(giver, taker, giver.pilot, goods)
 
-    @staticmethod
-    def peer(fact, deal):
-        return deal[0] if deal else fact.other() or fact.partner
+    def peer(self, fact, deal):
+        return deal[0] if deal else fact.other() or (None if fact.id in self.nameless else fact.partner)
 
     def party(self, fact, deal=None):
         return self.outsider(self.peer(fact, deal), fact.at)

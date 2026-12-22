@@ -135,7 +135,7 @@ class Hearing:
         if fact is not teller and any(abs(one.amount) != told and whole[one.unit, one.amount > 0] != sums[one.unit, how] for one, (told, how) in zip(said, shown)):
             return said
         for one, (told, how) in zip(said, shown):
-            told = min(max(told, 0), abs(one.amount))
+            told = min(told, abs(one.amount))
             new = min(sums[one.unit, how], abs(one.amount) - told)
             sums[one.unit, how] -= new
             self.reword(fact, one, new)

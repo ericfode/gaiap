@@ -82,7 +82,7 @@ class Recall:
 
     def legs(self, late):
         for number, (unit, source, sink, amount) in enumerate(self.due(late)):
-            for account, change in ((source, -amount), (sink, amount)) if amount else ():
+            for account, change in (source, -amount), (sink, amount):
                 yield {"group_id": f"{late.id}/{number}", "unit": unit, "account_id": account, "amount": change,
                        "order_id": late.event.get("order_id"), "base_id": late.place, "pilot_id": late.pilot}
 
@@ -92,7 +92,7 @@ class Recall:
         came = late.total("total_earned") + sum(amount for _, amount in late.returned())
         for one in late.results():
             back = one.get("returned_items") or {}
-            item = back.get("item_id") or one.get("item_id") or late.args.get("item_id") or late.args.get("id")
+            item = back.get("item_id") or one.get("item_id")
             unit, hold, locker = f"item:{item}", f"stock:pilot_cargo:{late.pilot}:{item}", f"stock:pilot_storage:{late.pilot}:{late.place}:{item}"
             filled = late.filled(one)
             if late.did(CANCEL):

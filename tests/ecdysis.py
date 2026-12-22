@@ -2462,6 +2462,13 @@ class Said(Small):
             world.fact("pilot-1", "observed", {"events": [{"name": "pirate_destroyed", "detail": {} if one is None else {"creditsEarned": one}} for one in told]}, self.loose("pilot-1", came))
             self.assertEqual((self.ends(world).get("revenue:service"), self.ends(world).get("equity:unidentified", 0), self.noted()), (-4000, -left, {}))
 
+    def test_what_ecdysis_already_named_for_two_messages_is_not_taken_twice(self):
+        for named, loose, left in (4000, 0, 0), (1500, 2500, 0), (4000, 500, 500), (3000, 1000, 0):
+            world = World(["pilot-1"], 10_000)
+            world.fact("pilot-1", "command", {**world.command("spacemolt", "attack"), "events": [{"name": "pirate_destroyed", "detail": {"creditsEarned": one}} for one in (15, 25)]}, [
+                (PAID, "revenue:mission_or_bounty", "cr", named, "cash_realized"), *self.loose("pilot-1", loose)])
+            self.assertEqual((self.ends(world), self.noted()), (some({"asset:cash": 14_000 + left, "equity:opening": -10_000, "revenue:service": -4000, "equity:unidentified": -left}), {}))
+
     def test_each_message_stands_for_one_receipt(self):
         for last, sums in (1500, {"revenue:service": -5500}), (1200, {"revenue:service": -5200, "equity:unidentified": -300}):
             world = World(["pilot-1"], 10_000)
@@ -2627,6 +2634,15 @@ class Said(Small):
             made(world)
             self.hears(world, "pilot-1", "trade_complete", 2800, detail=detail)
             self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 10_800, "asset:stock": 2000, "equity:opening": -10_000, "equity:unidentified": -2800}, {note: 1}))
+
+    def test_an_offer_and_an_order_that_trade_in_one_reading_stay_one_sale(self):
+        world = self.stocked()
+        self.offers(world, "pilot-1", "vega", offer_items=self.items(water=2), request_credits=28)
+        world.fact("pilot-1", "observed", {"events": [
+            {"name": "trade_complete", "detail": {"tradeId": "trade-1"}}, {"name": "exchange_fill", "detail": {"side": "sell", "itemId": "water", "quantity": 1, "priceEach": 10, "counterpartyPilotId": "kestrel"}}]},
+            [(PAID, "revenue:market_sale", "cr", 3800, "cash_realized"), ("expense:cogs_volume:water", WATER, "item:water", 3, "cash_realized")])
+        self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 11_800, "asset:stock": 800, "revenue:goods": -3800, "expense:goods": 1200, "equity:opening": -10_000}, {self.SILENT: 1, Fills.HIDDEN: 1, Fills.UNCLEAR: 1}))
+        self.assertEqual([event["at"].get("party") for event in self.events("sell")], [None])
 
     def test_a_trade_between_own_pilots_through_an_offer_is_a_move(self):
         for terms, gives, gets in (
@@ -3018,6 +3034,18 @@ class Fills(Books):
             world = Rules.full(water=5)
             self.read(world, "pilot-1", *fills, moves=[(PAID, "revenue:market_sale", "cr", 4300, "cash_realized"), *moved])
             self.assertEqual((self.trades(world), self.notes(), self.left_out["booked_before_seen"]), ([("sell", "", [("water", "3")], 4300)], {self.UNCLEAR: 1}, ahead))
+
+    def test_more_goods_than_the_only_message_says_name_nobody(self):
+        for side, item, told, moved, party in (
+            ("sell", "water", 1, {"water": 1}, "vega"), ("sell", "water", 1, {"water": 3}, ""), ("sell", "water", 1, {"water": 1, "ore": 2}, ""), ("sell", "water", 3, {"water": 1}, "vega"),
+            ("buy", "ore", 1, {"ore": 1}, "vega"), ("buy", "ore", 1, {"ore": 3}, ""), ("buy", "ore", 1, {"ore": 1, "steel": 1}, ""),
+        ):
+            with self.subTest(side=side, told=told, moved=moved):
+                world = self.full("pilot-1", water=5, ore=5)
+                cash, *_ = self.moves(side, "pilot-1", item, 1, 1000 * told)
+                self.read(world, "pilot-1", (side, item, told, 10, "vega"), moves=[cash, *(self.moves(side, "pilot-1", one, units, 1)[1] for one, units in moved.items())])
+                self.assertEqual((self.trades(world), self.notes()), (
+                    [(side, party, sorted((one, str(units)) for one, units in moved.items()), 1000 * told)], {} if party else {self.UNCLEAR: 1}))
 
     def test_a_purchase_and_a_sale_in_one_reading_stay_two_trades(self):
         world = self.full("pilot-1", water=5)
@@ -3542,6 +3570,12 @@ class Late(Small):
             world = self.stocked(5, 2)
             self.late(world, self.SELL, details, look, *Said.loose("pilot-1", 800, ore=-3), rule=[(self.ASKS, self.SOLD, "item:ore", 4), (self.SOLD, self.LOCKER, "item:ore", 2)], item_id="ore", quantity=5, price_each=9)
             self.stands(world, {"asset:cash": 49_800, "asset:stock": 800, "revenue:goods": -900, "expense:goods": 200, "expense:fee": 100}, {"ore asks:aurora:pilot-1": 4})
+
+    def test_a_late_answer_that_names_only_the_whole_offer_still_moves_its_goods(self):
+        for look in "before", "with", "after":
+            world = self.stocked()
+            self.late(world, self.SELL, {"item_id": "ore", "quantity": 5, "price_each": 9, "listing_fee": 1}, look, *Said.loose("pilot-1", -100, ore=-5), rule=[(self.ASKS, self.SOLD, "item:ore", 5)], item_id="ore", quantity=5, price_each=9)
+            self.stands(world, {"asset:cash": 48_900, "asset:stock": 1000, "expense:fee": 100}, {"ore asks:aurora:pilot-1": 5})
 
     def test_a_cancelled_offer_gives_back_its_money_and_its_tax_whenever_the_answer_came(self):
         falls = ("equity:unattributed", Fills.BID, "cr", 9000, "audit_adjustment")
