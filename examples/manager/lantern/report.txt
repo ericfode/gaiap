@@ -22,15 +22,15 @@ WHAT EACH JOB EARNED
              That counts 80.00 for losses.
      115.00  Missions and freight for others         1 scout    3.11 an hour, 3.12 above the usual hour
       90.00  Hall and berths of Aurora               no ships
-             10 open days for 12.00 each, the goal was 10.
+             Open days: 10, at a cost of 12.00 each. The goal was 10.
       -1.82  Keep the fuel stores full               no ships
      -20.00  Guard Quarry                            1 miner    -0.57 an hour, 9.43 below the usual hour
-             10 days watched for 2.00 each, the goal was 10.
+             Days watched: 10, at a cost of 2.00 each. The goal was 10.
      -40.00  Search the deep field for ore           1 scout    -6.67 an hour, 6.65 below the usual hour
     -369.81  5 more jobs in between
     -198.00  Haul ore to Foundry                     2 haulers  -4.40 an hour, 14.52 above the usual hour
     -240.00  Keep Borealis open                      no ships
-             10 open days for 24.00 each, the goal was 10.
+             Open days: 10, at a cost of 24.00 each. The goal was 10.
     -383.12  Smelt plates                            no ships
   -1,031.74  Bring plates to Borealis and sell them  2 haulers  -51.59 an hour, 32.67 below the usual hour
              That counts 1,604.00 for 1 lost hauler and 20 lost plates.
@@ -62,11 +62,11 @@ DOES IT GROW BY ITSELF?
 
 WHAT TO FIND OUT FIRST
   Insurer owes 1,250.00, due on 9 December. Ask for it, or agree on a new day.
-  Nobody knows what a plate costs outside at Foundry. Between your jobs it counts at its cost of 692.50 until
+  Nobody wrote down a price for a plate at Foundry. Between your jobs it counts at its cost of 692.50 until
   then.
-  Nobody knows what ore costs outside at Foundry. Between your jobs it counts at its cost of 670.00 until
-  then.
-  Nobody knows what fuel costs outside at Foundry. Between your jobs it counts at its cost of 320.00 until
-  then.
-  Nobody knows what ore costs outside at Quarry. Between your jobs it counts at its cost of 320.00 until then.
-  12 more questions are in the full report.
+  Nobody wrote down a price for ore at Foundry. Between your jobs it counts at its cost of 670.00 until then.
+  Nobody wrote down a price for fuel at Foundry. The 20 there cost 80.00. Between your jobs it counts at its
+  cost of 320.00 until then.
+  Nobody wrote down a price for water at Borealis. The 6 there cost 60.00. Between your jobs it counts at its
+  cost of 300.00 until then.
+  11 more questions are in the full report.

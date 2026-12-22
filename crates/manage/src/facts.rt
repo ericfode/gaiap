@@ -10,7 +10,7 @@ use ledger::policy::{Policy, Pools};
 use wire::R;
 use crate::dock::Homes;
 use crate::shape::parts;
-use crate::words::span;
+use crate::words::{span, title};
 pub use close::table::{Question, Trust};
 
 pub const SHARED: &str = "shared";
@@ -112,6 +112,14 @@ pub struct Open {
     pub last: u64,
     pub due: Option<u64>,
     pub amount: i128,
+}
+
+impl Open {
+    pub fn called(&self) -> String {
+        let name = title(&self.lot);
+        if name.bytes().any(|c| c.is_ascii_alphabetic()) { return name; }
+        format!("{} {name}", match self.kind.as_str() { "run" => "Trip", "job" => "Craft", "build" => "Building", _ => "Shipment" })
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -233,7 +241,7 @@ impl<'a> Notes<'a> {
 
     fn scene(&self, place: &Option<String>, seen: &Seen) -> String {
         let met = seen.entries.first().and_then(|id| self.met.get(id.as_str())).map_or("", |own| own.1);
-        if met.is_empty() || !place.as_ref().is_some_and(|own| self.homes.contains_key(own)) { self.home(place) } else { met.to_string() }
+        if met.is_empty() || !place.as_ref().is_some_and(|own| self.homes.contains_key(own)) { self.home(place) } else { self.home(&Some(met.to_string())) }
     }
 }
 

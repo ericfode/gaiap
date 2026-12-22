@@ -20,11 +20,13 @@ sys.path.insert(0, str(EXAMPLES / "manager"))
 
 import faction
 import pilot
+from say import asset, cash, good, till
 
 PROGRAM, WRITE = Path(sys.argv.pop(1)).resolve(), "--write" in sys.argv
 sys.argv = [word for word in sys.argv if word != "--write"]
 HOME = tempfile.TemporaryDirectory()
 CR, DAY, WEEKS = 100, 24 * HOUR, (1, 2, 3, 4)
+NEVER = r"null|None|_| \n| [,.;:]|\.\.|\(\)|\b1 [a-z]+s (at|in|are)\b"
 
 PLATES = """
 received      1200   2400   2400   2400
@@ -267,6 +269,35 @@ class Small(unittest.TestCase):
         self.assertEqual([(ask["kind"], ask["worth"]) for ask in own["ask"]["rows"]], [("no-price", None)])
 
 
+class Aboard(unittest.TestCase):
+    def test_a_store_counts_as_the_station_it_is_in(self):
+        for number in WEEKS:
+            events, policy = week(number)
+            inside = json.loads(re.sub(r'"place": "(foundry|aurora)"', r'"place": "store:\1"', json.dumps(events)))
+            places = policy["places"] + [{"id": f"store:{name}", "parent": name, "kind": "storage"} for name in ("foundry", "aurora")]
+            self.assertEqual(page(booked(f"inside-{number}", inside, {**policy, "places": places})), page(booked(f"week-{number}", *week(number))))
+
+    def test_a_hold_counts_where_the_ship_lies_and_its_deals_where_they_were_made(self):
+        hold, trade = {"place": "hold:hauler-1"}, {"purpose": "trade", "actor": "pilot-1"}
+        events = [
+            pilot.event("start", 0, "open", {"balances": [cash(500 * CR)], "goods": [good("water", 3, 30 * CR, place="store:aurora")], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}),
+            pilot.event("buy", 2, "buy", {"by": [cash(100 * CR)], "goods": [good("water", 10, **hold)]}, place="borealis", party="vega", **trade),
+            pilot.event("sale", 9, "sell", {"goods": [good("water", 4, **hold)], "by": [cash(60 * CR)]}, place="aurora", party="kestrel", **trade),
+            pilot.event("count", 168, "count", {"cash": [till(460 * CR)], "goods": [good("water", 5, **hold), good("water", 3, place="store:aurora")]}, place="foundry", actor="pilot-1")]
+        spot = lambda item, place, units: {"item": item, "place": place, "units": str(units)}
+        policy = {**pilot.policy(), "purposes": [{**pilot.policy()["purposes"][0], "id": "trade", "title": "Trade water"}],
+                  "places": [{"id": name, "parent": parent, "kind": kind} for name, parent, kind in (("aurora", None, "station"), ("borealis", None, "station"), ("foundry", None, "station"), ("hold:hauler-1", "foundry", "ship"), ("store:aurora", "aurora", "storage"), ("treasury", None, "account"))],
+                  "quotes": [{"item": "fuel", "place": "borealis", "side": "ask", "price": "500", "depth": "100", "atMs": pilot.policy()["period"]["toMs"]}],
+                  "ways": [{"id": "draw-water", "gives": spot("water", "borealis", 10), "needs": [spot("fuel", "borealis", 2)], "fees": "0", "ship": "hauler", "hoursMs": "3600000", "most": None}]}
+        books = booked("aboard", events, policy)
+        own = page(books)
+        self.assertEqual({line["place"]: [line[name] for name in ("units", "cost", "gets", "brings", "from")] for line in own["stock"]["rows"]},
+                         {"foundry": ["5", "5000", None, None, []], "aurora": ["3", "3000", None, "3600", ["sold"]]})
+        self.assertEqual([[lever[name] for name in ("name", "adds", "units")] for lever in own["levers"]["rows"]], [["make water borealis", "9000", "10"], ["sell water aurora", "3600", "3"]])
+        self.assertEqual([line["says"] for line in own["ask"]["rows"]], ["Nobody wrote down a price for water at Foundry. The 5 there cost 50.00.",
+                         "1 water worth 10.00 is missing in the hold of hauler-1. Nobody had counted there before. Who took it, or which record is missing?"])
+
+
 class Pages(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -286,12 +317,24 @@ class Pages(unittest.TestCase):
                 self.assertLessEqual(len(text.splitlines()), 80)
                 self.assertLessEqual(max(map(len, text.splitlines())), 110)
                 self.assertTrue(all(check["left"] == check["right"] for check in own["checks"]) and len(own["checks"]) == 9)
-                self.assertNotRegex(text, r"null|None|_| \n|\.\.|\(\)")
+                self.assertNotRegex(text, NEVER)
                 close, flows, value, wheel = (json.loads(told(word, *books)) for word in ("close", "flows", "value", "wheel"))
                 self.assertEqual((own["result"]["result"], own["trust"]["share"], own["result"]["owns"]["end"]), (close["result"]["net"], close["trust"]["share"], close["equity"][-1]["amount"]))
                 self.assertEqual({found["id"]: found["books"] for found in own["jobs"]["rows"] if found["books"] != "0"}, {found["id"] or "shared": found["result"] for found in flows["jobs"] if found["result"] != "0"})
                 self.assertEqual(own["wheel"]["turns"], wheel["turns"][-8:])
                 self.assertEqual(len([craft for craft in value["crafts"] if not craft["item"].startswith("unpriced:")]), len(own["crafts"]["rows"]) + int((own["crafts"]["rest"] or {"count": 0})["count"]))
+
+    def test_books_from_a_game_can_be_read(self):
+        for path in sorted((EXAMPLES / "ecdysis").glob("*/rows.ndjson")):
+            with self.subTest(path.parent.name):
+                folder = Path(HOME.name) / "game" / path.parent.name
+                folder.parent.mkdir(exist_ok=True)
+                told("import", path, "--entity", "lantern", "--out", folder)
+                books = booked(f"game/{path.parent.name}", folder / "events.ndjson", loaded(folder / "policy.json"))
+                text, own = brief(books), page(books)
+                self.assertLessEqual((len(text.splitlines()), max(map(len, text.splitlines()))), (80, 110))
+                self.assertNotRegex(text, NEVER)
+                self.assertFalse([line["place"] for line in own["stock"]["rows"] if re.match("hold:|tank:|locker:|bunker:", line["place"] or "")])
 
     def test_no_list_is_longer_than_asked_and_the_rest_is_summed(self):
         books = booked("faction", faction.Week().write(), faction.policy())

@@ -13,14 +13,15 @@ WEEK, START = 168 * HOUR, 1_793_577_600_000
 SHIP, TRIPS, TIME, FUEL, ORE, PRICE = "ship:hauler-1", 10, 16, 80 * CR, 60, 2 * CR
 
 
+def event(name, hour, kind, data, **at):
+    when = str(int(START + hour * HOUR))
+    return {"format": "gaiap-event/1", "entity": "pilot-1", "source": "books", "epoch": "s1", "id": name, "kind": kind, "effectiveMs": when, "observedMs": when, "admittedMs": when,
+            "revision": 1, "corrects": None, "evidence": [f"receipt-{name}"], "at": at, "data": data}
+
+
 def events():
     out = []
-
-    def tell(name, hour, kind, data, **at):
-        when = str(int(START + hour * HOUR))
-        out.append({"format": "gaiap-event/1", "entity": "pilot-1", "source": "books", "epoch": "s1", "id": name, "kind": kind, "effectiveMs": when, "observedMs": when, "admittedMs": when,
-                    "revision": 1, "corrects": None, "evidence": [f"receipt-{name}"], "at": at, "data": data})
-
+    tell = lambda *row, **at: out.append(event(*row, **at))
     tell("start", 0, "open", {"balances": [cash(400 * CR)], "plant": [asset(SHIP, 700 * CR, item="hauler", place="foundry")]})
     for i in range(TRIPS):
         trip, begin = f"trip-{i + 1}", 1 + TIME * i

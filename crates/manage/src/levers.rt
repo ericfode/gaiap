@@ -7,7 +7,7 @@ use crate::idle::Idle;
 use crate::jobs::{Jobs, SERVING, Work, scaled};
 use crate::plan::{Crew, Key, Lever, Levers, Proof, share};
 use crate::shape::{HOUR, part};
-use crate::words::{credits, day, listed, long, many, ship, some, title, units};
+use crate::words::{at, credits, day, listed, long, many, ship, some, title, units};
 use crate::worth::paid;
 
 const NAMES: usize = 3;
@@ -89,8 +89,8 @@ fn until(ends: &str) -> String {
         ("bid", ..) => "the bid is filled".to_string(),
         ("credits", ..) => "your credits are spent".to_string(),
         ("need", ..) => "you need no more of it".to_string(),
-        (_, Some(way), _) => format!("{} gives no more", title(way)),
-        (_, _, Some((item, place))) => format!("nobody at {} offers more {}", title(place), many(item, 2)),
+        (_, Some(way), _) => format!("{} gives no more", title(&way.replace(':', " "))),
+        (_, _, Some((item, place))) => format!("nobody offers more {} {}", many(item, 2), at(place)),
         _ => "it costs more than it brings".to_string(),
     }
 }
@@ -142,7 +142,7 @@ impl Yard<'_, '_> {
         for row in crafts {
             let spot = (row.item.clone(), row.place.clone());
             let stays = row.units.min(self.facts.sold.get(&spot).copied().unwrap_or(0) + self.facts.shelves.get(&spot).map_or(0, |shelf| shelf.units));
-            let (away, key, at) = (row.units - stays, craft(row), title(&row.place));
+            let (away, key, at) = (row.units - stays, craft(row), at(&row.place));
             let (buys, brings) = (self.prices.outside(&row.item, &row.place, away)?, self.prices.brings(&row.item, &row.place, stays)?);
             if buys.short + brings.short > 0 { continue; }
             let good = |what: &str, item: &str, place: &str, units: u64, amount: i128| Proof { item: item.to_string(), place: place.to_string(), units, ..line(what, amount) };
@@ -151,9 +151,10 @@ impl Yard<'_, '_> {
             proof.extend([line("fees", row.fees), good("brings", &row.item, &row.place, stays, -(brings.amount as i128))].into_iter().chain(chain(&buys.chain)));
             let proof = self.paced(proof);
             let (some, credits) = (|item: &str, units: u64| some(item, self.pace(units as i128) as u64), |amount: i128| credits(self.pace(amount)));
-            let mut says = if away > 0 { format!("buy {} at {at} for {} instead of making them.", some(&row.item, away), credits(buys.amount as i128)) } else { format!("stop making {} at {at}.", many(&row.item, 2)) };
+            let them = |units: u64| if self.pace(units as i128) == 1 { "it" } else { "them" };
+            let mut says = if away > 0 { format!("buy {} {at} for {} instead of making {}.", some(&row.item, away), credits(buys.amount as i128), them(away)) } else { format!("stop making {} {at}.", many(&row.item, 2)) };
             if stays > 0 { says += &format!(" {} would bring only {} there.", if away > 0 { format!("The other {}", units(self.pace(stays as i128) as u64)) } else { some(&row.item, stays) }, credits(brings.amount as i128)); }
-            says += &if sold > cost { format!(" The {} in them would have brought {}, and the fees were {}.", listed(&row.parts.iter().map(|part| some(&part.item, part.units)).collect::<Vec<_>>()), credits(sold), credits(row.fees)) } else { format!(" Making {} took {}.", some(&row.item, row.units), credits(row.cost)) };
+            says += &if sold > cost { format!(" The {} in {} would have brought {}, and the fees were {}.", listed(&row.parts.iter().map(|part| some(&part.item, part.units)).collect::<Vec<_>>()), them(row.units), credits(sold), credits(row.fees)) } else { format!(" Making {} took {}.", some(&row.item, row.units), credits(row.cost)) };
             let (kind, word) = if away > 0 { ("buy", "buy") } else { ("stop", "stop making") };
             self.push(Lever { kind, name: format!("{word} {}", key.1), says, job: row.job.clone().unwrap_or_default(), item: row.item.clone(), place: row.place.clone(), units: 1, again: true, once: Some(0), uses: [vec![(key, 1)], self.drains(&proof)].concat(), proof, ..Lever::default() });
         }
@@ -164,7 +165,7 @@ impl Yard<'_, '_> {
         for row in self.prices.openings(&self.jobs.pace())? {
             let price = credits(row.price as i128);
             let sells = Proof { what: "bid".to_string(), item: row.item.clone(), place: row.place.clone(), units: row.units, amount: row.price as i128 * row.units as i128, ..Proof::default() };
-            let says = |count: u64| format!("sell {} more {} at {} for {price} each", units(count), many(&row.item, count), title(&row.place));
+            let says = |count: u64| format!("sell {} more {} {} for {price} each", units(count), many(&row.item, count), at(&row.place));
             self.send(Lever { kind: "open", name: format!("{} {} at {price}", row.item, row.place), item: row.item.clone(), place: row.place.clone(), units: row.units, ends: row.ends.clone(), proof: [vec![sells], chain(&row.chain)].concat(), ..Lever::default() }, row.above >= 0, &says)?;
         }
         Ok(())
@@ -181,7 +182,7 @@ impl Yard<'_, '_> {
             let proof = [vec![saved], chain(&sum.chain)].concat();
             let usual: i128 = hours(&proof).iter().map(|(kind, ms)| scaled(pace.get(kind).copied().unwrap_or(0) as i128, *ms as i128, HOUR as i128)).sum();
             let better = cost - sum.amount as i128 >= usual;
-            let says = |count: u64| format!("get {} at {} yourself instead of buying", some(item, count), title(place));
+            let says = |count: u64| format!("get {} {} yourself instead of buying", some(item, count), at(place));
             self.send(Lever { kind: "make", name: format!("{item} {place}"), item: item.clone(), place: place.clone(), units: count, ends: "need".to_string(), proof, ..Lever::default() }, better, &says)?;
         }
         Ok(())
@@ -252,7 +253,7 @@ impl Yard<'_, '_> {
     fn sources(&self, lever: &Lever) -> String {
         let mut buys: BTreeMap<(&str, &str), u64> = BTreeMap::new();
         for row in lever.proof.iter().filter(|row| row.what == "ask" && row.item != "fuel") { *buys.entry((&row.item, &row.place)).or_default() += row.units; }
-        let buys: Vec<String> = buys.into_iter().map(|((item, place), count)| format!("{} at {}", some(item, count), title(place))).collect();
+        let buys: Vec<String> = buys.into_iter().map(|((item, place), count)| format!("{} {}", some(item, count), at(place))).collect();
         if buys.is_empty() || buys.len() > NAMES { String::new() } else { format!(" Buy {} for it.", listed(&buys)) }
     }
 
@@ -303,12 +304,12 @@ impl Yard<'_, '_> {
             let proof = sales(&good.item, &good.place, &paid(self.prices, &good.item, &good.place, good.units)?);
             let count: u64 = proof.iter().map(|row| row.units).sum();
             let uses = proof.iter().filter(|row| row.what == "bid").map(|row| (bid(&row.item, &row.place, (row.amount / row.units.max(1) as i128) as u64), row.units)).collect();
-            self.push(Lever { kind: "sell", name: format!("sell {} {}", good.item, good.place), says: format!("sell {} at {} that nobody uses.", some(&good.item, count), title(&good.place)), item: good.item.clone(), place: good.place.clone(), units: count, once: Some(0), uses, proof, ..Lever::default() });
+            self.push(Lever { kind: "sell", name: format!("sell {} {}", good.item, good.place), says: format!("sell {} {} that nobody uses.", some(&good.item, count), at(&good.place)), item: good.item.clone(), place: good.place.clone(), units: count, once: Some(0), uses, proof, ..Lever::default() });
         }
         let to = self.facts.policy.period.to;
         let single = |kind: &'static str, open: &Open, says: String| Lever { kind, name: format!("{kind} {}", if open.lot.is_empty() { &open.party } else { &open.lot }), says, job: open.job.clone(), place: open.place.clone(), units: 1, once: Some(0), proof: vec![line(if kind == "free" { "order" } else { "claim" }, open.amount)], ..Lever::default() };
         for open in &self.idle.claims { self.push(single("collect", open, format!("ask {} for it{}.", title(&open.party), open.due.map_or(String::new(), |due| format!(". It was due on {}", day(due)))))); }
-        for open in &self.idle.orders { self.push(single("free", open, format!("take back the bid at {} that nobody has filled for {}.", title(&open.place), long(to - open.last)))); }
+        for open in &self.idle.orders { self.push(single("free", open, format!("take back the bid {} that nobody has filled for {}.", at(&open.place), long(to - open.last)))); }
         Ok(())
     }
 }

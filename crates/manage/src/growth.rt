@@ -1,5 +1,5 @@
 use wire::J;
-use crate::words::{a, credits, listed, many, signed, some, title, units};
+use crate::words::{a, at, credits, listed, many, signed, some, title, units};
 
 const WHOLE: i128 = 10_000;
 const TURNS: usize = 8;
@@ -61,8 +61,8 @@ fn unclear(wheel: &J, turn: &str) -> String {
 }
 
 fn holds(hold: &J) -> Option<String> {
-    let (item, place, count) = (word(hold, "item"), title(word(hold, "place")), number(hold, "units").unwrap_or(0) as u64);
-    let waits = || format!("a bid for {} more {} at {place} waits", units(count), many(item, count));
+    let (item, place, count) = (word(hold, "item"), at(word(hold, "place")), number(hold, "units").unwrap_or(0) as u64);
+    let waits = || format!("a bid for {} more {} {place} waits", units(count), many(item, count));
     match word(hold, "by") {
         "ships" => Some(match number(hold, "idle").filter(|idle| *idle > 0) {
             Some(idle) => format!("Ships without work hold you back: {} stand idle while {}.", some(word(hold, "ship"), idle as u64), waits()),
@@ -72,13 +72,13 @@ fn holds(hold: &J) -> Option<String> {
             let goods = many(item, 2);
             let (holds, it) = if goods == many(item, 1) { ("holds", "it") } else { ("hold", "them") };
             Some(match (number(hold, "each"), number(hold, "gets")) {
-                (Some(each), Some(gets)) => format!("{} {holds} you back: you paid {} each at {place} and can get {it} for {}.", title(&goods), credits(each), credits(gets)),
-                _ => format!("{} {holds} you back: nobody gives more of {it} at {place}.", title(&goods)),
+                (Some(each), Some(gets)) => format!("{} {holds} you back: you paid {} each {place} and can get {it} for {}.", title(&goods), credits(each), credits(gets)),
+                _ => format!("{} {holds} you back: nobody gives more of {it} {place}.", title(&goods)),
             })
         }
         "credits" => Some(format!("Credits hold you back: {}, and your purse is at its reserve.", waits())),
-        "places" => Some(format!("{} holds you back: it gives no more, and {}.", title(word(hold, "way")), waits())),
-        "buyers" => Some(if item.is_empty() { "Buyers hold you back: no bid is open.".to_string() } else { format!("Buyers hold you back: nobody at {place} bids for more {}.", many(item, 2)) }),
+        "places" => Some(format!("{} holds you back: it gives no more, and {}.", title(&word(hold, "way").replace(':', " ")), waits())),
+        "buyers" => Some(if item.is_empty() { "Buyers hold you back: no bid is open.".to_string() } else { format!("Buyers hold you back: nobody bids for more {} {place}.", many(item, 2)) }),
         _ => None,
     }
 }

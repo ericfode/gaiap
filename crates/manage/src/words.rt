@@ -53,7 +53,22 @@ pub fn some(item: &str, count: u64) -> String { format!("{} {}", units(count), m
 
 pub fn hours(ms: u64) -> u64 { (ms + HOUR / 2) / HOUR }
 
+pub fn at(place: &str) -> String {
+    let own = |name: &str| if name.bytes().any(|c| c.is_ascii_digit()) { name.to_string() } else { title(name) };
+    match place.split(':').collect::<Vec<_>>()[..] {
+        [""] => "somewhere".to_string(),
+        [kind, name] => format!("in the {} of {}", thing(kind), own(name)),
+        [kind, station, .., name] => format!("in the {} of {} at {}", thing(kind), own(name), title(station)),
+        _ => format!("at {}", title(place)),
+    }
+}
+
+pub fn more(count: usize, what: &str) -> String {
+    if count == 1 { format!("1 more{what} is in the full report.") } else { format!("{} more{what}{} in the full report.", units(count as u64), if what.is_empty() { " are" } else { "s are" }) }
+}
+
 pub fn long(ms: u64) -> String {
+    if ms < 60_000 { return "less than a minute".to_string(); }
     let (count, word) = if ms >= 2 * DAY && ms % DAY == 0 || ms >= 14 * DAY { (ms / DAY, "day") } else if ms >= HOUR { (hours(ms), "hour") } else { (ms / 60_000, "minute") };
     format!("{} {word}{}", units(count), if count == 1 { "" } else { "s" })
 }
@@ -61,7 +76,7 @@ pub fn long(ms: u64) -> String {
 pub fn span(ms: u64) -> Option<&'static str> { if ms == 7 * DAY { Some("week") } else if ms == DAY { Some("day") } else { None } }
 
 pub fn line(word: &str) -> String {
-    const PLAIN: [(&str, &str); 24] = [("unearned", "work still to be done"), ("borrowings", "loans"), ("loans", "loans to others"), ("contributed", "shares of the owners"), ("distributions-due", "shares paid to members"), ("distributed", "shares paid to members"),
+    const PLAIN: [(&str, &str); 24] = [("unearned", "work still to be done"), ("borrowings", "loans"), ("loans", "loans to others"), ("contributed", "from the owners"), ("distributions-due", "to the members"), ("distributed", "to the members"),
         ("payables", "older bills"), ("receivables", "older claims"), ("advances", "things paid ahead"), ("rights", "licences and cover"), ("tax-due", "tax"), ("interest-due", "interest"), ("finance-income", "interest"), ("finance-cost", "interest"), ("deposits", "deposits of others"),
         ("support", "gifts"), ("aid-given", "gifts to others"), ("recoveries", "insurance"), ("disposal-gains", "sold equipment"), ("casualties", "losses"), ("uncollectible", "claims given up"), ("penalties", "fines"), ("labor", "pay"), ("provisions", "promises kept")];
     PLAIN.iter().find(|row| row.0 == word).map_or(thing(word), |row| row.1.to_string())
@@ -85,7 +100,8 @@ pub fn day(ms: u64) -> String {
 
 pub fn days(from: u64, to: u64) -> String {
     let ((a, first, start), (b, last, end)) = (date(from), date(to));
-    if start != end { format!("{a} {first} {start} to {b} {last} {end}") } else if first != last { format!("{a} {first} to {b} {last} {end}") } else { format!("{a} to {b} {last} {end}") }
+    let clock = |ms: u64| { let minutes = (ms + 30_000) / 60_000; format!("{:02}:{:02}", minutes / 60 % 24, minutes % 60) };
+    if to - from < DAY { format!("{a} {first} {start}, {} to {} UTC", clock(from), clock(to)) } else if start != end { format!("{a} {first} {start} to {b} {last} {end}") } else if first != last { format!("{a} {first} to {b} {last} {end}") } else { format!("{a} to {b} {last} {end}") }
 }
 
 pub fn listed(parts: &[String]) -> String {
