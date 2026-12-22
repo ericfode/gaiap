@@ -676,7 +676,7 @@ prior=
 
 `journal` and `ledger` are the hashes of the two roots. Their sums follow from `entries` and `postings`. `chart` is the SHA-256 of the lines `code|element|line|dimensions`. `statement` is the SHA-256 of the statement's text, unpacked if the file is a `.gz`. `books` and `growth` in the file are not part of the number. They only open what the number fixes.
 
-The statement names the policy by its hash. So the seal also fixes the purposes and goals of that policy. Show the policy file, and anyone can compare it with `gaiap seal --hash`.
+The statement names the policy by its hash. So the seal also fixes who is inside, the kind of each party, and the purposes, goals and limits. Show the policy file, and anyone can compare its `gaiap seal --hash` with `rules.policy` in the statement.
 
 </details>
 
