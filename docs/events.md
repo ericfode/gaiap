@@ -281,7 +281,7 @@ Charges of the purchase are part of the cost ([303](../STANDARD.md)): `fee`, `ta
 | What comes back at once | *money* | *money* | |
 | Goods | `in:bought` | *state* | 10 water |
 | Goods given in return, their cost | `asset:stock`, `asset:plant` | `asset:stock`, `asset:plant`, *money* | |
-| Goods given in return | *state* | `out:sold` | |
+| Goods given in return. If `of` names a gap, they had been missing | *state*, `out:missing` | `out:sold` | |
 | More money back than they cost | `revenue:goods`, `revenue:gain` | *money* | |
 | The same when the game made the swap, and `by` says `grant` | `revenue:grant` | *money* | |
 | Goods found before (`of` the gap) | `in:bought` | `in:found` | |

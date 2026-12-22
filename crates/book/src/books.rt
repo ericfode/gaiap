@@ -180,6 +180,23 @@ pub struct Load {
     pub moved: u64,
 }
 
+impl Load {
+    pub fn net(&self) -> u64 { self.cost.saturating_sub(self.written) }
+
+    fn average(&self, units: u64) -> Load {
+        let part = |amount: u64| share(amount, self.units, units);
+        let (net, written) = (part(self.net()), part(self.written));
+        Load { units, blank: part(self.blank), cost: net + written, written, moved: part(self.moved) }
+    }
+
+    fn less(&self, part: &Load) -> Load {
+        Load {
+            units: self.units.saturating_sub(part.units), blank: self.blank.saturating_sub(part.blank), cost: self.cost.saturating_sub(part.cost),
+            written: self.written.saturating_sub(part.written), moved: self.moved.saturating_sub(part.moved),
+        }
+    }
+}
+
 pub struct Rules {
     pub scope: Pools,
     pub idle: u64,
@@ -210,6 +227,7 @@ pub struct Books {
     prices: Prices,
     times: BTreeMap<Sym, When>,
     asked: BTreeSet<Sym>,
+    lifted: Vec<(Pool, Load)>,
     moved: BTreeMap<u32, u64>,
     trips: BTreeMap<Trip, (u64, u64)>,
     turns: u64,
@@ -312,7 +330,7 @@ impl Books {
         let Rules { scope, idle, prices, folk } = rules;
         Books {
             j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, late: false, proven: true, dawn: None, moving: false, steps: Vec::new(), saved: Vec::new(), cr,
-            watched: BTreeSet::new(), folk, stirred: BTreeSet::new(), full: None, idle, prices, times, asked, moved: BTreeMap::new(), trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(),
+            watched: BTreeSet::new(), folk, stirred: BTreeSet::new(), full: None, idle, prices, times, asked, lifted: Vec::new(), moved: BTreeMap::new(), trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(),
             deals: BTreeMap::new(), gifts: BTreeMap::new(), loans: BTreeMap::new(), tolls: BTreeMap::new(), served: BTreeMap::new(),
             sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(), pledges: BTreeMap::new(),
         }
@@ -392,6 +410,7 @@ impl Books {
         self.basis = basis;
         self.strict = strict;
         self.moving = false;
+        self.lifted = Vec::new();
         self.steps = Vec::new();
         self.saved = if at.lot.is_none() { Vec::new() } else { vec![Old::Seen(Mark::Lot(at.lot))] };
         self.full = None;
@@ -801,29 +820,36 @@ impl Books {
     }
 
     pub fn value(&self, pool: &Pool, units: u64) -> u64 {
-        share(whole(self.balance(pool.cost) + self.balance(pool.written)), self.stock(pool).max(units), units)
+        let all = self.rest(pool);
+        share(all.net(), all.units.max(units), units)
     }
 
     pub fn lift(&mut self, pool: &Pool, units: u64) -> R<Load> {
-        if !pool.gap.is_none() { return self.reclaim(pool, units); }
-        let here = self.has(pool.units);
+        if !pool.gap.is_none() { self.explains([pool.gap, NONE], self.late)?; }
+        let here = self.here(pool);
         if here < units {
+            require(pool.gap.is_none(), "").map_err(|_| format!("{} leaves only {here} missing here", self.j.text(pool.gap)))?;
             require(!self.strict, SHORT)?;
             self.find(pool, units - here)?;
         }
-        let (all, written) = (self.stock(pool), self.owes(pool.written));
-        let part = |amount: u64| share(amount, all, units);
-        let net = part(whole(self.balance(pool.cost) + self.balance(pool.written)));
-        Ok(Load { units, blank: part(self.has(pool.blank)), cost: net + part(written), written: part(written), moved: part(self.moved(pool.cost)) })
+        Ok(self.rest(pool).average(units))
     }
 
-    fn reclaim(&mut self, pool: &Pool, units: u64) -> R<Load> {
-        self.explains([pool.gap, NONE], self.late)?;
-        let all = self.stock(pool);
-        require(units <= all, "").map_err(|_| format!("{} leaves only {all} missing here", self.j.text(pool.gap)))?;
-        let blank = self.lost(pool.gap, pool.blank);
-        let cost = self.lost(pool.gap, pool.cost);
-        Ok(Load { units, blank: share(blank, all, units), cost: share(cost, all, units), written: 0, moved: 0 })
+    pub fn hold(&mut self, pool: &Pool, load: Load) { self.lifted.push((*pool, load)); }
+
+    pub fn drop(&mut self) { self.lifted = Vec::new(); }
+
+    fn here(&self, pool: &Pool) -> u64 {
+        let all = if pool.gap.is_none() { self.has(pool.units) } else { self.stock(pool) };
+        self.lifted.iter().filter(|(from, _)| (from.units, from.gap) == (pool.units, pool.gap)).fold(all, |left, (_, load)| left - load.units)
+    }
+
+    fn rest(&self, pool: &Pool) -> Load {
+        let lost = |cell: u32| self.lost(pool.gap, cell);
+        let all = if pool.gap.is_none() {
+            Load { units: self.stock(pool), blank: self.has(pool.blank), cost: self.has(pool.cost), written: self.owes(pool.written), moved: self.moved(pool.cost) }
+        } else { Load { units: self.stock(pool), blank: lost(pool.blank), cost: lost(pool.cost), written: 0, moved: 0 } };
+        self.lifted.iter().filter(|(from, _)| (from.cost, from.gap) == (pool.cost, pool.gap)).fold(all, |left, (_, load)| left.less(load))
     }
 
     pub fn find(&mut self, pool: &Pool, units: u64) -> R<()> {
@@ -879,19 +905,21 @@ impl Books {
     }
 
     pub fn spend(&mut self, from: &Pool, load: Load, cost: u32, out: &str, at: Dims) -> R<(u32, u32)> {
-        self.step(load.cost - load.written, from.cost, cost, Basis::Allocated, from.gap);
-        self.release(from, load, out, at)
+        self.step(load.net(), from.cost, cost, Basis::Allocated, from.gap);
+        let to = self.exits(from, out, at)?;
+        self.release(from, load, to);
+        Ok(to)
     }
 
-    pub fn release(&mut self, from: &Pool, load: Load, out: &str, at: Dims) -> R<(u32, u32)> {
+    pub fn exits(&mut self, from: &Pool, out: &str, at: Dims) -> R<(u32, u32)> {
+        let [unit, blank] = [from.units, from.blank].map(|cell| self.j.cells[cell as usize].unit);
+        Ok((self.cell(unit, out, at)?, self.cell(blank, out, at)?))
+    }
+
+    pub fn release(&mut self, from: &Pool, load: Load, to: (u32, u32)) {
         self.step(load.written, from.cost, from.written, Basis::Allocated, from.gap);
-        let unit = self.j.cells[from.units as usize].unit;
-        let blank = self.j.cells[from.blank as usize].unit;
-        let whole = self.cell(unit, out, at)?;
-        self.step(load.units, from.units, whole, self.basis, from.gap);
-        let empty = self.cell(blank, out, at)?;
-        self.step(load.blank, from.blank, empty, Basis::Allocated, from.gap);
-        Ok((whole, empty))
+        self.step(load.units, from.units, to.0, self.basis, from.gap);
+        self.step(load.blank, from.blank, to.1, Basis::Allocated, from.gap);
     }
 
     pub fn land(&mut self, to: &Pool, source: &str, at: Dims, units: u64, blank: u64) -> R<()> {

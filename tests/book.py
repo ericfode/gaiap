@@ -834,6 +834,21 @@ class Kinds(Case):
             "cr equity:opening": -100000, "cr asset:cash treasury": 93000, "cr asset:stock foundry ore": 4000, "cr asset:stock foundry plate": 2000,
             "cr asset:stock foundry gas": 1000})
 
+    def test_a_swap_takes_goods_on_two_lines_out_of_one_pool(self):
+        stock = [START, event("b", "buy", 1, {"goods": [goods("ore", 20, 8000)], "by": [CASH]}, {"place": "foundry"})]
+        swap = lambda time, *given: event("x", "buy", time, {"goods": [goods("plate", 3)], "give": list(given)}, {"place": "foundry", "party": "vega"})
+        self.expect(self.book([*stock, swap(2, goods("ore", 10), goods("ore", 6, purpose="trade"))]), {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 92000, "cr asset:stock foundry ore": 1600, "cr asset:stock foundry plate": 6400})
+        self.expect(self.book([*stock, swap(2, goods("ore", 10), goods("ore", 10))]), {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 92000, "cr asset:stock foundry plate": 8000})
+        ask = event("k", "begin", 1, {"as": "ask", "goods": [goods("ore", 10)], "from": {"place": "foundry"}}, {"lot": "ask-1", "place": "foundry"})
+        self.expect(self.book([*stock, ask, swap(2, goods("ore", 10, lot="ask-1"), goods("ore", 6))]), {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 92000, "cr asset:stock foundry ore": 1600, "cr asset:stock foundry plate": 6400})
+        gone = event("n", "gap", 2, {"how": "missing", "goods": [goods("ore", 10)]}, {"place": "foundry"})
+        self.expect(self.book([*stock, gone, swap(2, goods("ore", 6, of="n"), goods("ore", 4, of="n"))]), {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 92000, "cr asset:stock foundry ore": 4000, "cr asset:stock foundry plate": 4000})
+        self.refuse([*stock, gone, swap(2, goods("ore", 6, of="n"), goods("ore", 5, of="n"))], "x: n leaves only 4 missing here")
+
     def test_barter_hands_on_what_nobody_knows(self):
         rows = [
             START, event("b", "buy", 1, {"goods": [goods("ore", 6, 60), goods("gas", 5, 50)], "by": [CASH]}, {"place": "foundry"}),

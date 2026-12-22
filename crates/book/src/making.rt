@@ -205,7 +205,8 @@ fn apply(b: &mut Books, pool: &Pool, load: Load, line: &Line, item: Sym, test: &
     refund(b, pool.cost, pool.gap, at, load.cost - load.written - net, owed.1)?;
     let units = load.units - owed.0;
     let expense = give(b, pool.cost, pool.gap, (cost, at), net, brings(test, units, net))?;
-    let gone = b.release(pool, load, out, near)?;
+    let gone = b.exits(pool, out, near)?;
+    b.release(pool, load, gone);
     b.leave(true, item, pool.spot(at), Gone { units, blank: part(load.blank), plain: 0, income: Vec::new(), expense, out: Some(gone), pot: pool.cost, lot: NONE, test: Some(test.to_vec()) });
     Ok(())
 }

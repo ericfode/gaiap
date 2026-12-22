@@ -15,6 +15,7 @@ use crate::words::SHELLS;
 struct Trade {
     ends: Vec<End>,
     things: Vec<Handed>,
+    loads: Vec<(Pool, Load, (u32, u32))>,
     doubt: (u64, u64),
 }
 
@@ -106,6 +107,8 @@ pub fn buy(b: &mut Books, e: &Event) -> R<()> {
     from.extend(brought(b, trade.things, &gift, excess)?);
     from.extend(ends(b, &by, if by.is_empty() { None } else { Some(paid) })?);
     pair(b, from, to)?;
+    b.drop();
+    for (pool, load, to) in trade.loads { b.release(&pool, load, to); }
     for (pool, g, blank) in &fresh { arrive(b, pool, g, "in:bought", *blank)?; }
     lower(b, "memo:committed", paid)?;
     due(b, &d.by)?;
@@ -121,13 +124,15 @@ fn homes(b: &mut Books, e: &Event) -> R<Vec<(Pool, Goods)>> {
 }
 
 fn give(b: &mut Books, e: &Event) -> R<Trade> {
-    let mut trade = Trade { ends: Vec::new(), things: Vec::new(), doubt: (0, 1) };
+    let mut trade = Trade { ends: Vec::new(), things: Vec::new(), loads: Vec::new(), doubt: (0, 1) };
     for g in &e.deed.used {
         let at = b.fill(g.own);
         let pool = source(b, g, None)?;
         let load = b.lift(&pool, g.units.unwrap_or(0))?;
+        b.hold(&pool, load);
         trade.doubts(load.blank, load.units);
-        let (cost, out) = (load.cost - load.written, b.release(&pool, load, "out:sold", pool.near(at))?);
+        let (cost, out) = (load.net(), b.exits(&pool, "out:sold", pool.near(at))?);
+        trade.loads.push((pool, load, out));
         trade.ends.push(End { cell: pool.cost, amount: cost, basis: Basis::Allocated, gap: pool.gap });
         let gone = Gone { units: load.units, blank: load.blank, plain: cost, income: Vec::new(), expense: Vec::new(), out: Some(out), pot: pool.cost, lot: NONE, test: None };
         let mut taker = Taker::goods(g);
