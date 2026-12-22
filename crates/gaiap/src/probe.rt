@@ -13,12 +13,11 @@ fn answer(call: &[J]) -> R<J> {
     let args = &call[1..];
     match (call[0].text()?, args.len()) {
         ("release", 3) => Ok(maybe(tally::release(whole(&args[0])?, whole(&args[1])?, whole(&args[2])?).map(natural))),
+        ("scale", 3) => Ok(maybe(tally::scale(whole(&args[0])?, whole(&args[1])?, whole(&args[2])?).map(natural))),
         ("split", 2) => Ok(maybe(tally::split(whole(&args[0])?, &wholes(&args[1])?).map(naturals))),
         ("clear", 2) => Ok(filled(tally::clear(&wholes(&args[0])?, whole(&args[1])?))),
         ("cover", 2) => Ok(filled(tally::cover(whole(&args[0])?, &wholes(&args[1])?))),
-        ("lower", 2) => Ok(pair(tally::lower(whole(&args[0])?, whole(&args[1])?))),
         ("gap", 2) => Ok(pair(tally::gap(whole(&args[0])?, whole(&args[1])?))),
-        ("wear", 4) => Ok(maybe(tally::wear(whole(&args[0])?, whole(&args[1])?, whole(&args[2])?, whole(&args[3])?).map(natural))),
         ("balances", 2) => Ok(maybe(tally::balances(&moves(&args[0])?, &amounts(&args[1])?).map(signed))),
         ("period", 4) => rolled(args),
         ("gather", 3) => Ok(maybe(tally::gather(&amounts(&args[0])?, &places(&args[1])?, whole(&args[2])? as usize).map(signed))),

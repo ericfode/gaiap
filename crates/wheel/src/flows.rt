@@ -171,9 +171,9 @@ fn settled(j: &Journal, m: &Move) -> Option<u64> {
 fn side(class: &Class) -> Side {
     match class.code {
         "asset:cash" | "asset:restricted" => Side::Purse,
-        "asset:receivable" | "asset:allowance" | "asset:advance" | "asset:lent" => Side::Claim,
-        "asset:stock" | "asset:writedown" | "asset:wip" => Side::Stock,
-        "asset:plant" | "asset:wear" | "asset:right" => Side::Gear,
+        "asset:receivable" | "asset:advance" | "asset:lent" | "asset:right" => Side::Claim,
+        "asset:stock" | "asset:wip" => Side::Stock,
+        "asset:plant" => Side::Gear,
         "liability:borrowed" | "equity:contributed" => Side::Outside,
         "equity:opening" => Side::Opening,
         "equity:distributed" => Side::Owners,
@@ -193,9 +193,10 @@ fn name(account: &str) -> &str {
     let mut parts = account.split(':');
     let (head, line, detail) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
     match (head, line) {
-        ("asset", "stock") | ("asset", "writedown") => "goods",
+        ("asset", "stock") => "goods",
         ("asset", "wip") => if detail.is_empty() { "work" } else if account.starts_with("asset:wip:fee:toll") { "toll" } else { detail },
         (_, "fee") => if detail == "toll" { "toll" } else { "fee" },
+        (_, "unidentified") => detail,
         _ => line,
     }
 }
@@ -300,7 +301,7 @@ impl<'a> Past<'a> {
         for (cell, sign) in [(m.from, -x), (m.to, x)] {
             let c = j.cells[cell as usize];
             if side(j.class(cell)) == Side::Purse { self.cash += sign; }
-            if ["asset:stock", "asset:writedown", "asset:plant", "asset:wear"].contains(&j.class(cell).code) {
+            if ["asset:stock", "asset:plant"].contains(&j.class(cell).code) {
                 self.worth((j.text(c.at.item), j.text(c.at.place)), turn, Deal { units: 0, amount: sign });
             }
         }

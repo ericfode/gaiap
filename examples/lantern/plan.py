@@ -17,26 +17,28 @@ START, END, KNOWN = moment("1 04:13"), moment("11 04:13"), moment("11 12:00")
 DAY_THREE, DAY_THREE_KNOWN = (moment("3 04:13"), moment("4 04:13")), moment("4 05:00")
 
 
-def purpose(name, title, aim, parent=None, level="standing", goals=(), begins=START, ceiling=None, closes=None):
+def purpose(name, title, aim, parent=None, level="standing", goals=(), plan=(), begins=START, ceiling=None, closes=None):
     first = {"revision": 1, "effectiveMs": str(begins), "admittedMs": str(begins), "status": "active", "officer": "pilot-1", "authority": f"vote-{name}", "ceiling": ceiling and str(ceiling)}
     last = {**first, "revision": 2, "effectiveMs": str(closes), "admittedMs": str(closes), "status": "closed", "authority": f"vote-{name}-end"}
     return {"id": name, "parent": parent, "title": title, "level": level, "aim": aim,
-            "goals": [{"metric": metric, "amount": str(amount)} for metric, amount in goals], "revisions": [first, last] if closes else [first]}
+            "goals": [{"metric": metric, "amount": str(amount)} for metric, amount in goals], "plan": [{"measure": measure, "amount": str(amount)} for measure, amount in plan],
+            "revisions": [first, last] if closes else [first]}
 
 
 PURPOSES = [
     purpose("aurora", "Keep Aurora open", "earn", level="initiative"),
-    purpose("guest-water", "Water for guests", "earn", "aurora", goals=[("guests", 120)]),
+    purpose("guest-water", "Water for guests", "earn", "aurora", goals=[("guests", 120)], plan=[("metric:guests", 120), ("received", 1800 * CR), ("result", 500 * CR)]),
     purpose("aurora-upkeep", "Hall and berths of Aurora", "support", "aurora", goals=[("open-days", 10)]),
     purpose("aurora-tank", "A second water tank", "build", "aurora", "project", [("tanks", 1)], ceiling=150 * CR),
     purpose("borealis-upkeep", "Keep Borealis open", "support", goals=[("open-days", 10)]),
     purpose("plates", "Plates from our own ore", "earn", level="initiative"),
-    purpose("mine-ore", "Mine ore at Quarry", "make", "plates"),
+    purpose("mine-ore", "Mine ore at Quarry", "make", "plates", plan=[("units:ore", 1000), ("hours", 40)]),
     purpose("haul-ore", "Haul ore to Foundry", "move", "plates"),
     purpose("make-plates", "Smelt plates", "make", "plates"),
-    purpose("sell-plates", "Bring plates to Borealis and sell them", "earn", "plates", goals=[("plates-sold", 100)]),
+    purpose("sell-plates", "Bring plates to Borealis and sell them", "earn", "plates", goals=[("plates-sold", 100)],
+            plan=[("units:plate", 100), ("received", 1000 * CR), ("result", 440 * CR)]),
     purpose("lamps", "Lamps with crystal light", "earn", level="order", goals=[("lamps-sold", 20)]),
-    purpose("night-route", "Tea to Borealis by night", "earn", closes=moment("9 12:00")),
+    purpose("night-route", "Tea to Borealis by night", "earn", plan=[("units:tea", 40), ("received", 320 * CR), ("result", 116 * CR)], closes=moment("9 12:00")),
     purpose("errands", "Missions and freight for others", "earn"),
     purpose("quarry-watch", "Guard Quarry", "defend", goals=[("days-watched", 10)]),
     purpose("fuel-stores", "Keep the fuel stores full", "support"),
@@ -51,7 +53,7 @@ PLACES = [("aurora", "station"), ("borealis", "station"), ("foundry", "refinery"
 PARTIES = [("vega", "independent"), ("kestrel", "independent"), ("guests", "independent"), ("bank", "independent"),
            ("yard", "autonomous"), ("insurer", "autonomous"), ("reserve", "autonomous"), ("empire", "authority")]
 USES = [("water", "supply"), ("filter", "supply"), ("fuel", "supply"), ("ammo", "supply"), ("ore", "supply"), ("crystal", "supply"),
-        ("plate", "sale"), ("lamp", "sale"), ("tea", "sale"), ("relic", "sale")]
+        ("scanner", "supply"), ("plate", "sale"), ("lamp", "sale"), ("tea", "sale"), ("relic", "sale")]
 
 SEEN = sorted([(moment(f"{day} 20:00"), "") for day in (1, 2, 4, 6, 8, 10)] + [(moment(f"{day} 19:00"), "borealis") for day in (4, 8)])
 QUOTES = [
@@ -60,21 +62,34 @@ QUOTES = [
     ("crystal", "borealis", "ask", 15, 30), ("plate", "borealis", "bid", 10, 60), ("plate", "borealis", "ask", 11, 40), ("lamp", "borealis", "bid", 20, 10),
     ("lamp", "borealis", "ask", 23, 30), ("tea", "borealis", "bid", 8, 20), ("relic", "borealis", "bid", 10, 60)]
 
+SOLD = [("3 20:00", "plate", 10, 20), ("3 20:00", "tea", 8, 20), ("10 20:00", "plate", 10, 80), ("10 20:00", "tea", 8, 20), ("10 20:00", "lamp", 20, 20)]
+WAYS = [
+    ("mine-ore", ("ore", "quarry", 200), [("fuel", "quarry", 20)], 0, "miner", 7),
+    ("haul-ore", ("ore", "foundry", 200), [("ore", "quarry", 200), ("fuel", "quarry", 10)], 0, "hauler", 6),
+    ("smelt-plates", ("plate", "foundry", 40), [("ore", "foundry", 200), ("fuel", "foundry", 10)], 0, None, 0),
+    ("make-lamps", ("lamp", "foundry", 10), [("plate", "foundry", 10), ("crystal", "foundry", 10)], 10, None, 0),
+    ("carry-plates", ("plate", "borealis", 30), [("plate", "foundry", 30), ("fuel", "foundry", 6)], 0, "hauler", 5),
+    ("carry-lamps", ("lamp", "borealis", 30), [("lamp", "foundry", 30), ("fuel", "foundry", 6)], 0, "hauler", 5),
+    ("carry-tea", ("tea", "borealis", 10), [("tea", "aurora", 10), ("fuel", "aurora", 12)], 0, "scout", 6)]
 KEEP = [("water", "aurora", 24), ("filter", "aurora", 2)]
 
 
 def policy(span, known, prior=None):
     dates = lambda ends, cutoff: {"fromMs": str(ends[0]), "toMs": str(ends[1]), "knownByMs": str(cutoff)}
     members = [f"pilot-{number}" for number in range(1, 7)]
+    spot = lambda item, place, units: {"item": item, "place": place, "units": str(units)}
+    seen = [(time, item, place, side, price, depth) for time, station in SEEN for item, place, side, price, depth in QUOTES if station in ("", place)]
+    seen += [(moment(when), item, "borealis", "sold", price, depth) for when, item, price, depth in SOLD]
     return {
         "format": "gaiap-policy/1", "entity": "lantern", "period": dates(span, known), "prior": prior and dates(span, prior), "pools": "place", "materiality": str(50 * CR),
         "purposes": PURPOSES,
         "places": [{"id": name, "parent": None, "kind": kind} for name, kind in PLACES],
         "parties": [{"id": name, "kind": "member"} for name in members] + [{"id": name, "kind": kind} for name, kind in PARTIES],
         "uses": [{"item": item, "place": None, "designation": what} for item, what in USES],
-        "quotes": [{"item": item, "place": place, "side": side, "price": str(price * CR), "depth": str(depth), "atMs": str(time)}
-                   for time, station in SEEN for item, place, side, price, depth in QUOTES if station in ("", place)],
-        "keep": [{"item": item, "place": place, "units": str(units)} for item, place, units in KEEP], "reserve": str(500 * CR), "turnMs": str(2 * DAY),
+        "quotes": [{"item": item, "place": place, "side": side, "price": str(price * CR), "depth": str(depth), "atMs": str(time)} for time, item, place, side, price, depth in seen],
+        "ways": [{"id": name, "gives": spot(*gives), "needs": [spot(*need) for need in needs], "fees": str(fees * CR), "ship": ship, "hoursMs": str(hours * HOUR), "most": None}
+                 for name, gives, needs, fees, ship, hours in WAYS],
+        "keep": [spot(*row) for row in KEEP], "reserve": str(500 * CR), "turnMs": str(2 * DAY), "target": {"title": "A second smelter", "price": str(3000 * CR)},
         "public": {"subjects": [{"id": "faction:lantern", "actor": None, "place": None}] + [{"id": f"player:{name}", "actor": name, "place": None} for name in members]}}
 
 
