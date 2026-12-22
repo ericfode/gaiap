@@ -39,7 +39,7 @@ This is the page of the faction Lantern after its first week with books:
 | 5 | Ships keep their cost. What runs out is their hours | 307, 405 |
 | 6 | A loss counts in full, on the day. Help gets a line of its own | 309 |
 | 7 | What nobody can explain is shown, never netted | 203, 805 |
-| 8 | Unknown is unknown, never zero | 403 |
+| 8 | Unknown is unknown, never zero | 108, 403 |
 | 9 | Prices and plans stand beside the books, never in them | 306, 1004 |
 | 10 | One credit, one good, one ship, one buyer: one use at a time | 401 |
 
@@ -109,7 +109,7 @@ flowchart LR
   P -- "700" --> H["One more hauler"]
 ```
 
-**Do:** Follow the thickest arrow. A third of all receipts went into fuel, so cheaper fuel beats any haggling over the smelter's fee.
+**Do:** Start with the largest number. A third of all receipts went into fuel, so cheaper fuel beats any haggling over the smelter's fee.
 
 ### Which jobs earn? · `jobs`
 
@@ -240,7 +240,9 @@ That is why a profit is not enough. A small station receives 52 cr and uses 4 wa
 | 10.00 | 52 − 40 = 12 | can spare 12 |
 | 14.00 | 52 − 56 = −4 | `runs down`, with a profit |
 
-**504 · Left over + outside money + what does not repeat = put in + paid out + change of free credits.** This is exact in every turn. Put in are ships, stations and more stock. Your own part of it is the smaller of put in and left over. Loans, gifts and savings paid the rest.
+**504 · Left over + outside money + what does not repeat = put in + paid out + kept.** This is exact in every turn. Put in are ships, stations and more stock. Kept is the change of your free credits, with what others owe you and less what you owe them.
+
+Your own part of what was put in is the smaller of put in and left over. What earlier turns kept may pay the rest. If a loan, a gift or savings from before the first turn paid it, you were pushed.
 
 **505 · More than the turn before = more ship hours at the old pace + better or worse use of them + other prices.** This is exact too.
 
@@ -267,7 +269,7 @@ The first new hauler paid for itself in 700 ÷ 500 = 1.4 turns, the second in 70
 | `slows` | Less is left over than the turn before | Look at worse use, at leaks and at prices |
 | `stands` | No difference that matters to you | Remove what holds it back |
 | `lifted` | More is left over, but not at the old prices, or what you added does not work yet | Keep the credits, buy no ships on it |
-| `pushed` | More at the old prices too, but a loan, a gift or old savings paid for what was put in | Let it earn its price before you add more |
+| `pushed` | More at the old prices too, but others or old savings paid for what was put in (504) | Let it earn its price before you add more |
 | `turns` | More at the old prices, and what was put in came from what was left over | Put what is left over where `levers` points |
 
 **506 · What holds the wheel back is what is missing first for one more: ships, goods, buyers, credits or places.**
