@@ -2049,6 +2049,23 @@ class Examples(Text):
         self.assertEqual([loss(pools, 600, 10) for pools in (apart, mixed)], [4000, 0])
         self.has("306", "The ore at Aurora is dearer and comes first: 100 − 10 × 6 = 40 cr are written off.", "10 ore would cost 10 × 200 ÷ 100 = 20 cr, and the loss would not show.")
 
+    def test_1032_the_name_decides(self):
+        self.has("103.2", "Where a rule takes things one after the other and two of them stand equal, the name decides, letter by letter.")
+
+        def loss(pools, bids):
+            left, out = [list(bid) for bid in bids], 0
+            for _, units, cost in pools:
+                brings, covered = 0, 0
+                for bid in left:
+                    took = min(bid[2], units - covered)
+                    bid[2], covered, brings = bid[2] - took, covered + took, brings + took * bid[1]
+                out += max(cost * covered // units - brings, 0)
+            return out
+        named = lambda pools, bids: loss(sorted(pools, key=lambda p: (Fraction(-p[2], p[1]), p[0])), sorted(bids, key=lambda b: (-b[1], b[0])))
+        pools, bids = [("aurora", 10, 60), ("borealis", 5, 30)], [("quarry", 8, 5), ("foundry", 5, 10)]
+        self.assertEqual([loss(order, bids) for order in itertools.permutations(pools)], [5, 10])
+        self.assertEqual({named(pile, offers) for pile in itertools.permutations(pools) for offers in itertools.permutations(bids)}, {5})
+
     def test_306_a_bid_elsewhere(self):
         bids, fee, way, cost = 10 * 900, 5, 950, 8000
         lost = [max(cost - (bids - bids * fee // 100 - less), 0) for less in (way, 0)]

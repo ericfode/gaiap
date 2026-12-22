@@ -264,6 +264,7 @@ Whoever stands on the faction's public roster is `member` or `related`, never `i
 5. Withdrawals at the same moment follow each other in the order of their entry ids.
 6. If all weights are zero, refuse the split and name the entry.
 7. Unit prices, shares and other ratios are rounded for reading only. A test such as "at least a tenth" multiplies whole amounts.
+8. Where a rule takes things one after the other and two of them stand equal, the name decides, letter by letter.
 
 | Share 1,005 centi-cr over | 6 | 1 | 1 | 2 | Sum |
 |---|---:|---:|---:|---:|---:|
