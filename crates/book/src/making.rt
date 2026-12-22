@@ -8,7 +8,7 @@ use crate::books::{Books, Came, Gone, Load, Lot, Pool, share};
 use crate::event::{Deed, Event};
 use crate::forth;
 use crate::gift::{give, gives, tests};
-use crate::money::{End, Sink, aim, aims, amounts, bonds, deal, feed, pair, sinks};
+use crate::money::{End, Sink, aim, aims, amounts, bonds, deal, feed, grows, pair, sinks};
 use crate::plant::{KEPT, install, last, leaves, level, scrap, stow, vacate};
 use crate::price::{Bid, Taker, brings, open, rest, weigh};
 use crate::shape::{Goods, Hold, Line, Price, Sort};
@@ -104,6 +104,11 @@ pub fn amend(b: &mut Books, e: &Event) -> R<()> {
     if let Some(now) = terms.due {
         let clock = b.j.names.intern("clock");
         register(b, "memo:due", clock, bond(b)?, now)?;
+    }
+    if let Some(all) = terms.evenly {
+        let lot = bond(b)?.lot;
+        require(b.lot(lot).is_none_or(|lot| lot.shell < PLANT), "An asset has a life. Only a claim, a debt or a promise builds up evenly")?;
+        grows(b, lot, all)?;
     }
     if let Some(things) = &e.deed.pledged { pledge(b, side(b)?, things)?; }
     require(terms.life.is_none() && terms.residual.is_none() || b.live(id)?.shell >= PLANT, "Only an asset, a right or something prepaid has a life")?;

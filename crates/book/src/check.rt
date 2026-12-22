@@ -121,7 +121,7 @@ fn priced<'a>(kind: &str, lines: impl Iterator<Item = &'a Goods>) -> R<()> {
 
 fn says(e: &Event) -> bool {
     let (d, t) = (&e.deed, &e.deed.terms);
-    let terms = [t.committed, t.promised, t.claimed, t.exposed, t.due, t.residual].iter().any(|v| v.is_some()) || t.life.is_some();
+    let terms = [t.committed, t.promised, t.claimed, t.exposed, t.due, t.evenly, t.residual].iter().any(|v| v.is_some()) || t.life.is_some();
     let lists = d.goods.len() + d.used.len() + d.makes.len() + d.plant.len() + d.traded.len() + d.services.len() + d.balances.len() + d.claims.len() + d.by.len()
         + d.into.len() + d.cash.len() + d.raws.len();
     lists > 0 || terms || d.pledged.is_some() || d.units.is_some() || ["begin", "close", "yield"].contains(&KINDS[e.kind].name)

@@ -59,6 +59,7 @@ pub struct Terms {
     pub claimed: Option<u64>,
     pub exposed: Option<u64>,
     pub due: Option<u64>,
+    pub evenly: Option<u64>,
     pub life: Option<Option<Life>>,
     pub residual: Option<u64>,
 }
@@ -280,7 +281,7 @@ fn terms(desk: &mut Desk, data: &J) -> R<Terms> {
     let life = match data.get("life") { None => None, Some(v) => Some(desk.life(v)?) };
     Ok(Terms {
         committed: amount(data, "committed")?, promised: amount(data, "promised")?, claimed: amount(data, "claimed")?,
-        exposed: amount(data, "exposed")?, due: amount(data, "dueMs")?, life, residual: amount(data, "residual")?,
+        exposed: amount(data, "exposed")?, due: amount(data, "dueMs")?, evenly: amount(data, "evenly")?, life, residual: amount(data, "residual")?,
     })
 }
 

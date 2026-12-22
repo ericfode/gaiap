@@ -254,6 +254,12 @@ case("302", "302-buy-order", "A buy order for 4 water at 10 cr with a fee of 1 %
      start(), ("begin", {"as": "bid", "cash": [till(40_40)]}, {**AURORA, "lot": "bid-1"}),
      ("buy", {"goods": [good("water", 2, 18_00)], "charges": [line("fee", 18)], "by": [line("escrow", 20_20)], "back": [cash(2_02)]}, {"lot": "bid-1", "party": "vega"}))
 
+case("302", "302-berth", "Vega pays Lantern 60 cr for a berth at Aurora for 30 days. 10 days pass", "60 × 10 ÷ 30 = 20 are earned, and 60 − 20 = 40 are still owed in time",
+     {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 160_00, "cr liability:unearned lot=berth-1 party=vega": -40_00, "cr revenue:service:berth place=aurora party=vega": -20_00,
+      "cr memo:life:evenly lot=berth-1": 60_00, "cr memo:contra lot=berth-1": -60_00, "clock memo:due lot=berth-1 party=vega": 2_592_010_000, "clock memo:contra lot=berth-1": -2_592_010_000},
+     start(), ("collect", {"from": [line("unearned", lot="berth-1", dueMs="2592010000", evenly="6000")], "to": [cash(60_00)]}, {**AURORA, "party": "vega"}),
+     ("earn", {"services": [line("berth")], "by": [line("unearned", 20_00, lot="berth-1")]}, {**AURORA, "party": "vega"}, {"t": 864_010_000}))
+
 case("302", "302-order-that-is-gone", "An officer sets 900 of 1,000 cr aside for a purchase, shows the receipt, cancels the order and takes the credits. The purse agrees with the books. The game lists no open order",
      "The purse was counted: 1,000 - 900 = 100 cr. The order was counted too: 0 of its 900 cr are there",
      {"cr equity:opening": -1000_00, "cr asset:cash place=treasury": 100_00, "cr equity:unidentified place=aurora lot=bid-1": 900_00,
@@ -518,8 +524,9 @@ case("309", "309-a-new-policy", "14 cr of a premium are left when a policy for 2
      ("begin", {"as": "prepaid", "cash": [till(21_00)], "life": life("days", 7)}, {"lot": "policy-2", "party": "insurer"}))
 
 case("310", "310-loan", "Lantern lends Vega 100 cr for 10 days at 10 cr of interest. 4 days pass", "Claim 100, interest 10 × 4 ÷ 10 = 4",
-     {"cr equity:opening": -100_00, "cr asset:lent lot=note-1 party=vega": 100_00, "cr asset:receivable lot=note-1 party=vega": 4_00, "cr revenue:interest party=vega": -4_00},
-     start(), ("pay", {"from": [cash()], "to": [line("lent", 100_00, lot="note-1", dueMs="864010000")]}, {"party": "vega"}),
+     {"cr equity:opening": -100_00, "cr asset:lent lot=note-1 party=vega": 100_00, "cr asset:receivable lot=note-1 party=vega": 4_00, "cr revenue:interest party=vega": -4_00,
+      "cr memo:life:evenly lot=note-1": 10_00, "cr memo:contra lot=note-1": -10_00, "clock memo:due lot=note-1 party=vega": 864_010_000, "clock memo:contra lot=note-1": -864_010_000},
+     start(), ("pay", {"from": [cash()], "to": [line("lent", 100_00, lot="note-1", dueMs="864010000", evenly="1000")]}, {"party": "vega"}),
      ("earn", {"services": [line("interest")], "by": [line("receivable", 4_00, lot="note-1")]}, {"party": "vega"}, {"t": 345_610_000}))
 
 case("310", "310-nobody-pays", "`pilot-5` buys 10 plates that cost 80 cr for 200 cr and never pays. Lantern gives the claim up", "200 − 80 − 200 = −80 cr. As a gift to the friend it would read +120",
@@ -610,6 +617,12 @@ case("314", "314-rent", "86 cycles of rent at 3 cr end in the period. 200 cr are
       "cr liability:payable lot=rent-1 party=yard": -58_00},
      start(300_00), ("spend", {"by": [line("payable", 258_00, lot="rent-1")], "into": [line("upkeep")]}, {**FOUNDRY, "party": "yard", "purpose": "refining"}),
      ("pay", {"from": [cash()], "to": [line("payable", 200_00, lot="rent-1")]}, {"party": "yard"}))
+
+case("314", "314-stay", "Whoever stays 28 days gets a hauler of 84 cr. `pilot-2` has stayed for 7", "84 × 7 ÷ 28 = 21 cr are earned and owed. 84 − 21 = 63 are still a promise",
+     {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 100_00, "cr liability:payable lot=stay-2 party=pilot-2": -21_00, "cr expense:labor lot=stay-2 party=pilot-2": 21_00,
+      "cr memo:committed lot=stay-2 party=pilot-2": 63_00, "cr memo:life:evenly lot=stay-2": 84_00, "cr memo:contra lot=stay-2": -147_00},
+     start(), ("begin", {"as": "contract", "committed": "8400", "evenly": "8400", "dueMs": "2419210000"}, {"lot": "stay-2", "party": "pilot-2"}),
+     ("spend", {"by": [line("payable", 21_00)], "into": [line("labor")]}, {"lot": "stay-2", "party": "pilot-2"}, {"t": 604_810_000}))
 
 case("314", "314-pay", "`pilot-2` sells goods of the group for 60 cr and may keep one tenth", "Sales 60, pay 6, of the wallet 54 belong to the group",
      {"cr equity:opening": -140_00, "cr asset:cash place=treasury": 100_00, "cr asset:cash place=wallet:pilot-2": 60_00,

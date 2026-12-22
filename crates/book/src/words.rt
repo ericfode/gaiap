@@ -14,8 +14,8 @@ const fn kind(name: &'static str, about: bool, needs: &'static [&'static str], t
 
 pub static KINDS: [Kind; 24] = [
     kind("open", false, &[], &["balances", "goods", "plant", "into"]),
-    kind("begin", true, &["as"], &["goods", "cash", "from", "makes", "recipe", "with", "committed", "promised", "claimed", "exposed", "dueMs", "life", "residual"]),
-    kind("amend", true, &[], &["makes", "pledged", "committed", "promised", "claimed", "exposed", "dueMs", "life", "residual"]),
+    kind("begin", true, &["as"], &["goods", "cash", "from", "makes", "recipe", "with", "committed", "promised", "claimed", "exposed", "dueMs", "evenly", "life", "residual"]),
+    kind("amend", true, &[], &["makes", "pledged", "committed", "promised", "claimed", "exposed", "dueMs", "evenly", "life", "residual"]),
     kind("gap", false, &["how"], &["goods", "cash"]),
     kind("buy", false, &[], &["goods", "plant", "give", "charges", "by", "back", "to", "total"]),
     kind("gain", false, &["how"], &["goods", "plant", "to"]),
@@ -79,6 +79,7 @@ pub const PRODUCT: &str = "memo:open:product";
 pub const PLEDGE: &str = ":pledge:";
 pub const LEFT: &str = "memo:life";
 pub const REST: &str = "memo:life:end";
+pub const EVENLY: &str = "memo:life:evenly";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Table {

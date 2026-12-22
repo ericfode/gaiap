@@ -84,12 +84,12 @@ Amounts are whole centi-credits, units are whole numbers, both as text. `basis` 
 | We finished a service | [`earn`](#earn) | **services by** charges total |
 | We got something without paying | [`gain`](#gain) | **how** goods plant to |
 | Own things changed their place | [`move`](#move) | goods plant cash from to |
-| Something starts that will take time | [`begin`](#begin) | **as** goods cash from makes recipe with committed promised claimed exposed dueMs life residual |
+| Something starts that will take time | [`begin`](#begin) | **as** goods cash from makes recipe with committed promised claimed exposed dueMs evenly life residual |
 | Goods were used up | [`use`](#use) | **goods** from into |
 | A cost was paid or is now owed | [`spend`](#spend) | **by** into back |
 | Work brought something | [`yield`](#yield) | how goods plant used into left final to |
 | It is over | [`close`](#close) | to cash into |
-| Its terms changed | [`amend`](#amend) | makes pledged committed promised claimed exposed dueMs life residual |
+| Its terms changed | [`amend`](#amend) | makes pledged committed promised claimed exposed dueMs evenly life residual |
 | Part of its life is used up | [`wear`](#wear) | **units** into |
 | Money came in for something else than a sale | [`collect`](#collect) | **from to** |
 | Money went out for something else than a cost | [`pay`](#pay) | **from to** |
@@ -126,6 +126,7 @@ Amounts are whole centi-credits, units are whole numbers, both as text. `basis` 
 | `"weight":"8000"` on an asset, a service or `kind` | 80.00 cr: what its materials cost, its posted price, or what the trip earned |
 | `"weight":"0"` on an asset | Nobody can say what it is worth. It takes no share and is unpriced |
 | `weight` on goods | Refused. What you think goods are worth is no price |
+| `"dueMs":"95000","evenly":"300"` | It falls due then, and until then 3.00 cr [build up](#what-builds-up-with-time) |
 | `"of":"count-1"` | This explains part of what `count-1` could not |
 | `"of":"fill-2"` on goods or a ship | They [come back](#it-comes-back) from that sale, gift or loss |
 
@@ -278,6 +279,32 @@ Every open job, trip, order and shipment leaves a mark in `memo:open`, so that t
 | Which ship or machine does it | `"with":"ship-1"` | One for `ship-1` in `memo:open:busy` | When the job or trip ends, or the ship is lost |
 
 These marks are neither stock nor cost. They are there so that a report can test a job by what its products would bring ([306](../STANDARD.md)), and find ships that nobody flies ([607](../STANDARD.md)). `amend` states anew what is still to come.
+
+### What builds up with time
+
+Interest, a berth and pay for staying grow evenly from day to day ([310](../STANDARD.md), [302](../STANDARD.md), [314](../STANDARD.md)). Say once, in `evenly`, how much it will be from this event until `dueMs`.
+
+```mermaid
+flowchart LR
+  A["The event says it:<br/>evenly 10.00, due in 10 days"] -- "4 days" --> B["10.00 × 4 ÷ 10<br/>= 4.00 have built up"] -- "6 days" --> C["dueMs:<br/>all 10.00"]
+```
+
+| You agreed on | Say it with | When some of it has built up, book |
+|---|---|---|
+| [Interest of 10.00 cr](../examples/book/cases/310-loan.ndjson) on what you lend | `lent`, `"evenly":"1000"` | `earn` `interest` `by` `receivable` |
+| Interest on what you borrow | `borrowed` | `spend` `by` `interest` `into` `interest` |
+| [A berth for 30 days](../examples/book/cases/302-berth.ndjson), and 60.00 cr came in ahead | `unearned`, `"evenly":"6000"` | `earn` `berth` `by` `unearned` |
+| [A hauler of 84.00 cr](../examples/book/cases/314-stay.ndjson) for a pilot who stays 28 days | `begin` `as` `contract`, `"committed":"8400","evenly":"8400"` | `spend` `by` `payable` `into` `labor` |
+| A berth that you paid ahead | `begin` `as` `right` or `prepaid`, with a `life` | [`wear`](#wear) |
+
+The books keep the figure in `memo:life:evenly`, beside the date in `memo:due`. They book nothing for it by themselves. A report can work out what has built up, and list what nobody has booked.
+
+| Then | The terms |
+|---|---|
+| [`amend`](#amend) says `evenly` again | Start anew with this event. Book first what had built up before. `0` ends them |
+| [`amend`](#amend) says only `dueMs` | The same amount since the same start, until the new date |
+| The claim or debt is paid, or the lot ends | Are over |
+| A second part has terms of its own | Need a second lot. One lot has one `evenly` and one `dueMs` |
 
 ## Each kind and its moves
 
@@ -512,7 +539,7 @@ The ship will last 60 more jumps and then bring 60 cr.
 
 | What | From | To | Here |
 |---|---|---|---|
-| A figure rises. What an asset will still be worth stands in `memo:life:end` | `memo:contra` | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed`, `memo:due`, `memo:life`, `memo:open` | 60.00 cr |
+| A figure rises. What an asset will still be worth stands in `memo:life:end`, what [builds up evenly](#what-builds-up-with-time) in `memo:life:evenly` | `memo:contra` | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed`, `memo:due`, `memo:life`, `memo:open` | 60.00 cr |
 | A figure falls | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed`, `memo:due`, `memo:life`, `memo:open` | `memo:contra` | 40 jumps |
 | Something is `pledged` for a debt or a claim | `memo:contra` | `memo:exposed`, `memo:claimed` | |
 

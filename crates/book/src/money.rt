@@ -7,7 +7,7 @@ use crate::books::{Books, Came, Lot, Pool, Want};
 use crate::event::Event;
 use crate::price::{Taker, fill, open, rest};
 use crate::shape::{Hold, Line, Price, Sort};
-use crate::words::{PLANT, SHELLS, Table, account};
+use crate::words::{EVENLY, PLANT, SHELLS, Table, account};
 
 #[derive(Debug, Clone, Copy)]
 pub enum Sink {
@@ -212,7 +212,7 @@ pub fn aims(b: &Books, into: &[Line]) -> R<Vec<Line>> {
     require(!b.at.lot.is_none(), "Say in into what this was for")?;
     let lot = b.live(b.at.lot)?;
     require(!SHELLS[lot.shell].cost.is_empty(), "Say in into what this was for")?;
-    Ok(vec![Line { sort: Sort::Lot, account: NONE, word: NONE, to: b.at.lot, price: Price::Silent, weight: None, own: NOWHERE, due: None, of: NONE, onward: None }])
+    Ok(vec![Line { sort: Sort::Lot, account: NONE, word: NONE, to: b.at.lot, price: Price::Silent, weight: None, own: NOWHERE, due: None, evenly: None, of: NONE, onward: None }])
 }
 
 pub fn costs(b: &mut Books, into: &[Line], total: u64) -> R<Vec<End>> {
@@ -334,6 +334,38 @@ pub fn due(b: &mut Books, lines: &[Line]) -> R<()> {
             require([0, time].contains(&old), "").map_err(|_| format!("{} falls due at {old}. Give this part a lot of its own, or change the date with amend", b.j.text(at.lot)))?;
             b.note(time - old, contra, mark);
         }
+        if let Some(all) = line.evenly {
+            let (at, account) = (b.fill(line.own), ledger::chart::code(b.j.text(line.account)));
+            require(CLAIMS.contains(&account), "Only a claim or a debt builds up evenly")?;
+            require(!at.lot.is_none(), "What builds up evenly needs a lot")?;
+            let more = evenly(b, at.lot);
+            require(more.is_none(), "").map_err(|_| format!("{} builds up evenly already. Give this part a lot of its own, or change the terms with amend", b.j.text(at.lot)))?;
+            grows(b, at.lot, all)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn grows(b: &mut Books, lot: Sym, all: u64) -> R<()> {
+    let cell = b.money(EVENLY, Dims { lot, ..NOWHERE })?;
+    b.set(cell, 0)?;
+    b.set(cell, all)
+}
+
+fn evenly(b: &Books, lot: Sym) -> Option<u32> { b.cells(lot).into_iter().find(|cell| b.has(*cell) > 0 && b.j.text(b.j.cells[*cell as usize].account) == EVENLY) }
+
+fn dates(b: &Books, lot: Sym) -> Vec<u64> { b.cells(lot).into_iter().filter(|cell| b.code(*cell) == "memo:due").map(|cell| b.has(cell)).filter(|date| *date > 0).collect() }
+
+fn timed(b: &Books) -> R<()> {
+    let about = |cell: u32| ["memo:due", "memo:life"].contains(&b.code(cell));
+    for step in b.steps.iter().filter(|step| about(step.from) || about(step.to)) {
+        let lot = b.j.cells[step.to as usize].at.lot;
+        let Some(cell) = evenly(b, lot) else { continue };
+        let (name, dates) = (b.j.text(lot), dates(b, lot));
+        require(dates.len() < 2, "").map_err(|_| format!("{name} builds up evenly and falls due with two parties. Give each a lot of its own"))?;
+        let end = dates.first().copied().ok_or_else(|| format!("{name} builds up evenly until when? Say it in dueMs"))?;
+        let late = step.to == cell && b.time(b.id).is_some_and(|now| now >= end);
+        require(!late, "").map_err(|_| format!("{name} falls due at {end}. Nothing builds up after that"))?;
     }
     Ok(())
 }
@@ -356,6 +388,7 @@ pub fn settled(b: &mut Books) -> R<()> {
         for cell in b.pledges(lot, party) { b.set(cell, 0)?; }
         if matches!(b.lot(lot), Some(found) if found.open) { continue; }
         for cell in mine { if b.code(cell) == "memo:due" { b.set(cell, 0)?; } }
+        if let Some(cell) = evenly(b, lot).filter(|_| dates(b, lot).is_empty()) { b.set(cell, 0)?; }
     }
-    Ok(())
+    timed(b)
 }

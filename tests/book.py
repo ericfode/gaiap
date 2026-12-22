@@ -634,6 +634,45 @@ class Kinds(Case):
         for due in (899, 901):
             self.refuse([*first, bill("b", 2, due)], "b: bill-1 falls due at 900. Give this part a lot of its own, or change the date with amend")
 
+    def terms(self, *rows):
+        return {key: amount for key, amount in balances(self.book([START, *rows])).items() if "memo:" in key and "memo:contra" not in key}
+
+    def test_what_builds_up_evenly_stands_beside_its_end_until_the_debt_is_settled(self):
+        at, note = {"party": "vega", "lot": "note-1"}, {"lot": "note-1"}
+        story = [event("a", "pay", 100, {"from": [{**CASH, "amount": "10000"}], "to": [{"as": "lent", "dueMs": "1000", "evenly": "900"}]}, at),
+                 event("b", "earn", 400, {"services": [{"as": "interest"}], "by": [{"as": "receivable", "amount": "300"}]}, at),
+                 event("c", "amend", 500, {"dueMs": "2000"}, note), event("d", "amend", 600, {"evenly": "900"}, note), event("e", "amend", 700, {"evenly": "50", "dueMs": "3000"}, note),
+                 event("f", "collect", 800, {"from": [{"as": "lent"}], "to": [{**CASH, "amount": "10000"}]}, at),
+                 event("g", "collect", 900, {"from": [{"as": "receivable"}], "to": [{**CASH, "amount": "300"}]}, at)]
+        stands = lambda due, amount: {"clock memo:due note-1 vega": due, "cr memo:life:evenly note-1": amount}
+        wanted = [stands(1000, 900), stands(1000, 900), stands(2000, 900), stands(2000, 900), stands(3000, 50), stands(3000, 50), {}]
+        for count, terms in enumerate(wanted, 1):
+            with self.subTest(events=count):
+                self.assertEqual(self.terms(*story[:count]), terms)
+        anew = self.book([START, *story[:4]])[-1]["moves"]
+        self.assertEqual([(move["amount"], move["from"]["account"], move["to"]["account"], move["basis"]) for move in anew],
+                         [("900", "memo:life:evenly", "memo:contra", "agreed"), ("900", "memo:contra", "memo:life:evenly", "agreed")])
+        self.assertEqual(self.terms(story[0], event("z", "amend", 500, {"dueMs": "0", "evenly": "0"}, note)), {})
+
+    def test_time_that_is_sold_and_pay_for_staying_build_up_evenly_too(self):
+        berth, stay = {"party": "vega", "lot": "berth-1"}, {"party": "pilot-2", "lot": "stay-2"}
+        sold = event("a", "collect", 100, {"from": [{"as": "unearned", "dueMs": "3100", "evenly": "6000"}], "to": [CASH | {"amount": "6000"}]}, berth)
+        used = lambda name, time, amount: event(name, "earn", time, {"services": [{"as": "berth"}], "by": [{"as": "unearned", "amount": str(amount)}]}, berth)
+        stands = {"clock memo:due berth-1 vega": 3100, "cr memo:life:evenly berth-1": 6000}
+        self.assertEqual([self.terms(sold), self.terms(sold, used("b", 1100, 2000)), self.terms(sold, used("b", 1100, 2000), used("c", 3100, 4000))], [stands, stands, {}])
+        promise = event("a", "begin", 100, {"as": "contract", "committed": "8400", "evenly": "8400", "dueMs": "2900"}, stay)
+        paid = event("b", "spend", 800, {"by": [{"as": "payable", "amount": "2100"}], "into": [{"as": "labor"}]}, stay)
+        over = event("c", "close", 900, {}, {"lot": "stay-2"})
+        stands = {"count memo:open:contract stay-2 pilot-2": 1, "clock memo:due stay-2 pilot-2": 2900, "cr memo:life:evenly stay-2": 8400}
+        self.assertEqual([self.terms(promise), self.terms(promise, paid), self.terms(promise, paid, over)],
+                         [{**stands, "cr memo:committed stay-2 pilot-2": 8400}, {**stands, "cr memo:committed stay-2 pilot-2": 8400 - 2100}, {}])
+
+    def test_a_claim_that_changes_hands_takes_new_terms(self):
+        lend = event("a", "pay", 100, {"from": [{**CASH, "amount": "10000"}], "to": [{"as": "lent", "dueMs": "1000", "evenly": "900"}]}, {"party": "vega", "lot": "note-1"})
+        over = lambda **terms: event("b", "apply", 500, {"from": [{"as": "lent", "amount": "10000"}], "to": [{"as": "lent", "party": "kestrel", **terms}]}, {"party": "vega", "lot": "note-1"})
+        self.assertEqual(self.terms(lend, over()), {})
+        self.assertEqual(self.terms(lend, over(dueMs="2000")), {"clock memo:due note-1 kestrel": 2000, "cr memo:life:evenly note-1": 900})
+
     def test_a_new_ship_stands_where_the_event_says_it_goes(self):
         aurora, borealis = {"place": "aurora"}, {"to": {"place": "borealis"}}
         ship = [{"lot": "ship-1", "item": "hauler", "amount": "8000"}]
@@ -4362,6 +4401,8 @@ class Refused(Case):
             "measure": (event("x", "achieve", 5, {"results": [{"metric": "guests", "amount": "0"}]}), "A measure needs a positive amount"),
             "due": (self.spend({"as": "payable", "lot": "bill-1", "amount": "9", "dueMs": "0"}), "A due time is after zero"),
             "due without a lot": (self.spend({"as": "payable", "amount": "9", "dueMs": "50"}), "A claim with a due time needs a lot"),
+            "nothing builds up": (self.spend({"as": "payable", "lot": "bill-1", "amount": "9", "dueMs": "50", "evenly": "0"}), "What builds up evenly is above zero"),
+            "builds up without a lot": (self.spend({"as": "payable", "amount": "9", "evenly": "5"}), "What builds up evenly needs a lot"),
             "empty list": (event("x", "use", 5, {"goods": []}), "goods: an empty list says nothing"),
             "nothing": (event("x", "move", 5, {}), "The event says nothing")})
 
@@ -4500,6 +4541,16 @@ class Refused(Case):
         self.refuses({
             "a due time for nothing": (terms("loan-9", {"dueMs": "9"}), "loan-9 is no open claim or debt"),
             "a due time with somebody else": (terms("loan-1", {"dueMs": "9"}, party="vega"), "loan-1 is no open claim or debt"),
+            "interest of nothing": (terms("loan-9", {"evenly": "9"}), "loan-9 is no open claim or debt"),
+            "interest without an end": (terms("loan-1", {"evenly": "9"}), "loan-1 builds up evenly until when? Say it in dueMs"),
+            "interest without an end from the start": (event("x", "pay", 5, {"from": [{**CASH, "amount": "40"}], "to": [{"as": "lent", "lot": "note-2", "evenly": "9"}]}), "note-2 builds up evenly until when? Say it in dueMs"),
+            "interest whose end is taken away": (terms("note-3", {"dueMs": "0"}), "note-3 builds up evenly until when? Say it in dueMs"),
+            "interest after its end": (terms("loan-1", {"evenly": "9", "dueMs": "5"}), "loan-1 falls due at 5. Nothing builds up after that"),
+            "interest twice in one lot": (event("x", "pay", 5, {"from": [{**CASH, "amount": "40"}], "to": [{"as": "lent", "lot": "note-3", "dueMs": "90", "evenly": "9"}]}, {"party": "vega"}),
+                                          "note-3 builds up evenly already. Give this part a lot of its own, or change the terms with amend"),
+            "interest until two ends": (event("x", "pay", 5, {"from": [{**CASH, "amount": "40"}], "to": [{"as": "lent", "lot": "note-3", "dueMs": "80"}]}, {"party": "kestrel"}),
+                                        "note-3 builds up evenly and falls due with two parties. Give each a lot of its own"),
+            "interest of a ship": (terms("ship-1", {"evenly": "9", "dueMs": "90"}), "An asset has a life. Only a claim, a debt or a promise builds up evenly"),
             "a pledge for nothing": (terms("loan-9", {"pledged": ["ship-1"]}), "loan-9 is no open claim or debt"),
             "a pledge for a promise that owes nothing": (terms("deal-1", {"pledged": ["ship-1"]}), "deal-1 is no open claim or debt"),
             "a pledge for one of two": (terms("loan-2", {"pledged": ["ship-1"]}), "loan-2 is open with several parties. Say in party with whom"),
@@ -4510,6 +4561,7 @@ class Refused(Case):
             "a pledge that is no name": (terms("loan-1", {"pledged": ["ship 1"]}), "Invalid public identifier")},
             [owed("a", "loan-1", "bank"), owed("b", "loan-2", "bank"), owed("c", "loan-2", "vega"), lent("d", "note-1", "vega"), owed("e", "swap-1", "vega"), lent("f", "swap-1", "vega"),
              event("g", "begin", 1, {"as": "contract"}, {"lot": "deal-1", "party": "vega"}),
+             event("i", "pay", 1, {"from": [{**CASH, "amount": "40"}], "to": [{"as": "lent", "lot": "note-3", "dueMs": "90", "evenly": "6"}]}, {"party": "vega"}),
              event("h", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "80"}], "by": [CASH]}, {"place": "aurora"})])
 
     def test_names_as_long_as_an_account_can_be(self):
@@ -4724,6 +4776,8 @@ class Refused(Case):
             "amount and weight": (self.spend(into={"as": "fee", "amount": "9", "weight": "1"}), "Say an amount or a weight, not both"),
             "cost that falls due": (self.spend(into={"as": "fee", "dueMs": "9"}), "into: ", "Only a claim or a debt falls due"),
             "cash that falls due": (self.spend({**cash, "dueMs": "9"}), "Only a claim or a debt falls due"),
+            "cost that builds up": (self.spend(into={"as": "fee", "evenly": "9"}), "into: ", "Only a claim or a debt builds up evenly"),
+            "cash that builds up": (self.spend({**cash, "evenly": "9"}), "Only a claim or a debt builds up evenly"),
             "cost that explains": (self.spend(into={"as": "fee", "of": "b"}), "Only a gap names another event"),
             "cash into a lot": (self.spend({**cash, "to": "job-1"}), "by: Only a cost goes to a lot"),
             "cost to its own kind": (self.spend(into={"as": "kind"}), "Only the cost of a lot goes to its own kind"),
@@ -6713,7 +6767,7 @@ class Bazaar:
 
     def deal(self, t):
         lot, at = self.name("deal"), {"party": "vega", "purpose": "water"}
-        self.add("begin", t(), {"as": "contract", "promised": "4000", "committed": "500"}, {"lot": lot, **at})
+        self.add("begin", t(), {"as": "contract", "promised": "4000", "committed": "500", **self.pick.choice([{}, {"dueMs": "70", "evenly": self.some(500)}])}, {"lot": lot, **at})
         self.add("collect", t(), {"from": [{"as": "unearned"}], "to": [CASH | {"amount": "900"}]}, {"lot": lot, **at})
         self.add("earn", t(), {"services": [{"as": "water", "weight": "2"}, {"as": "berth", "weight": "1"}], "total": "1000",
                                "by": [{"as": "unearned", "amount": "600"}, {"as": "receivable", "dueMs": "70"}]}, {"lot": lot, **at}, solid=True)
@@ -6724,8 +6778,9 @@ class Bazaar:
 
     def loan(self, t):
         lot, at = self.name("loan"), {"party": "bank"}
-        self.add("collect", t(), {"from": [{"as": "borrowed", "lot": lot, "dueMs": "95"}], "to": [CASH | {"amount": "1000"}]}, at, solid=True)
-        self.add("amend", t(), {"pledged": ["tug-1"], "dueMs": "99"}, {"lot": lot})
+        grows = lambda: self.pick.choice([{}, {"evenly": self.some(300)}])
+        self.add("collect", t(), {"from": [{"as": "borrowed", "lot": lot, "dueMs": "95", **grows()}], "to": [CASH | {"amount": "1000"}]}, at, solid=True)
+        self.add("amend", t(), {"pledged": ["tug-1"], "dueMs": "99", **grows()}, {"lot": lot})
         self.add("spend", t(), {"by": [{"as": "interest", "lot": lot, "amount": "20"}], "into": [{"as": "interest"}]}, at)
         self.add("amend", t(), {"pledged": self.pick.choice([[], ["tug-1"]])}, {"lot": lot, **at})
         self.add("pay", t(), {"from": [CASH], "to": [{"as": "interest", "lot": lot, "amount": "20"}, {"as": "borrowed", "lot": lot, "amount": self.pick.choice(["1000", self.some(999)])}]}, at)

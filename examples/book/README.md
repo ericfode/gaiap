@@ -63,6 +63,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 207 | Lantern has 100 cr and buys 10 ore for 40 cr. After a restart the 100 cr are back, and the ore is still there | The ore cost 40 cr. 100 − 60 = 40 cr are a one-time grant | [207-half-a-purchase](cases/207-half-a-purchase.ndjson) |
 | 301 | A trip and a meal are sold together for 90 cr. Alone they cost 80 and 20. The meal is served | Revenue 18, unearned 72 | [301-bundle](cases/301-bundle.ndjson) |
 | 302 | A buy order for 4 water at 10 cr with a fee of 1 % fills 2 at 9 cr | Paid 18.18, back 2.02, still set aside 20.20 | [302-buy-order](cases/302-buy-order.ndjson) |
+| 302 | Vega pays Lantern 60 cr for a berth at Aurora for 30 days. 10 days pass | 60 × 10 ÷ 30 = 20 are earned, and 60 − 20 = 40 are still owed in time | [302-berth](cases/302-berth.ndjson) |
 | 302 | An officer sets 900 of 1,000 cr aside for a purchase, shows the receipt, cancels the order and takes the credits. The purse agrees with the books. The game lists no open order | The purse was counted: 1,000 - 900 = 100 cr. The order was counted too: 0 of its 900 cr are there | [302-order-that-is-gone](cases/302-order-that-is-gone.ndjson) |
 | 303 | 10 units for 100 cr, fee 1, tax 3, freight 6 | Cost 100 + 1 + 3 + 6 = 110 | [303-landed-cost](cases/303-landed-cost.ndjson) |
 | 303 | Ore for 6 cr and gas for 3 cr come with one fee of 0.90 cr | Ore 0.90 × 6 ÷ 9 = 0.60, gas 0.30 | [303-one-fee](cases/303-one-fee.ndjson) |
@@ -110,6 +111,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 313 | A treaty costs 50 cr, a berth fixed for 30 days 60 cr. 10 days pass | Treaty 50 at once. Berth 20 used, 40 left | [313-treaty-and-berth](cases/313-treaty-and-berth.ndjson) |
 | 313 | The right to build one kind of hull costs 500 cr and has no end date. The first ship takes materials of 300 cr, work of 40 cr and the empire's share of 30 cr | The right stays 500. The ship costs 300 + 40 + 30 = 370 | [313-licence](cases/313-licence.ndjson) |
 | 314 | 86 cycles of rent at 3 cr end in the period. 200 cr are paid | Cost 258, still owed 58 | [314-rent](cases/314-rent.ndjson) |
+| 314 | Whoever stays 28 days gets a hauler of 84 cr. `pilot-2` has stayed for 7 | 84 × 7 ÷ 28 = 21 cr are earned and owed. 84 − 21 = 63 are still a promise | [314-stay](cases/314-stay.ndjson) |
 | 314 | `pilot-2` sells goods of the group for 60 cr and may keep one tenth | Sales 60, pay 6, of the wallet 54 belong to the group | [314-pay](cases/314-pay.ndjson) |
 | 315 | Customs assess 50 cr, collect 30 cr and seize goods that cost 12 cr | Cost 30 + 12 = 42. The other 20 are only a note | [315-customs](cases/315-customs.ndjson) |
 | 316 | Kestrel's side: a package covered for 3,000 cr, one covered for 200 cr and one without cover | At the worst 3,300 + 300 + 500 = 4,100 | [316-packages-in-custody](cases/316-packages-in-custody.ndjson) |

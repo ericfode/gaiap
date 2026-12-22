@@ -77,6 +77,7 @@ pub struct Line {
     pub weight: Option<u64>,
     pub own: Dims,
     pub due: Option<u64>,
+    pub evenly: Option<u64>,
     pub of: Sym,
     pub onward: Option<Hold>,
 }
@@ -199,7 +200,7 @@ impl Desk<'_> {
     }
 
     pub fn line(&mut self, row: &J, table: Table) -> R<Line> {
-        only(row, &DIMS, &["as", "to", "amount", "weight", "dueMs", "of"])?;
+        only(row, &DIMS, &["as", "to", "amount", "weight", "dueMs", "evenly", "of"])?;
         let own = self.dims(row)?;
         let to = self.sym(row, "to")?;
         require(to.is_none() || table == Table::Cost, "Only a cost goes to a lot")?;
@@ -214,12 +215,14 @@ impl Desk<'_> {
         };
         let price = Price::read(row, "amount")?;
         require(price != Price::Unknown && price != Price::Is(0), "Money needs a known positive amount")?;
-        let due = amount(row, "dueMs")?;
+        let (due, evenly) = (amount(row, "dueMs")?, amount(row, "evenly")?);
         require(due != Some(0), "A due time is after zero")?;
+        require(evenly != Some(0), "What builds up evenly is above zero")?;
         require(due.is_none() || table == Table::Money, "Only a claim or a debt falls due")?;
+        require(evenly.is_none() || table == Table::Money, "Only a claim or a debt builds up evenly")?;
         require(price == Price::Silent || row.get("weight").is_none(), BOTH)?;
         require(row.get("of").is_none() || table == Table::Money, "Only a gap names another event")?;
-        Ok(Line { sort, account, word, to, price, weight: amount(row, "weight")?, own, due, of: self.sym(row, "of")?, onward: None })
+        Ok(Line { sort, account, word, to, price, weight: amount(row, "weight")?, own, due, evenly, of: self.sym(row, "of")?, onward: None })
     }
 
     pub fn cash(&mut self, row: &J, kind: &str) -> R<Line> {
@@ -231,7 +234,7 @@ impl Desk<'_> {
         let word = self.j.names.intern("cash");
         let account = self.j.names.intern("asset:cash");
         let onward = match row.get("to") { None => None, Some(v) => Some(self.hold(v)?) };
-        Ok(Line { sort: Sort::Account, account, word, to: NONE, price, weight: None, own, due: None, of: NONE, onward })
+        Ok(Line { sort: Sort::Account, account, word, to: NONE, price, weight: None, own, due: None, evenly: None, of: NONE, onward })
     }
 
     pub fn measure(&mut self, row: &J, unit: &str, from: &str, to: &str) -> R<Raw> {

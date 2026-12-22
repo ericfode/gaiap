@@ -248,6 +248,16 @@
   "cr asset:stock place=aurora item=water": "1818",
   "cr equity:opening": "-10000"
  },
+ "302-berth": {
+  "clock memo:contra lot=berth-1": "-2592010000",
+  "clock memo:due lot=berth-1 party=vega": "2592010000",
+  "cr asset:cash place=treasury": "16000",
+  "cr equity:opening": "-10000",
+  "cr liability:unearned lot=berth-1 party=vega": "-4000",
+  "cr memo:contra lot=berth-1": "-6000",
+  "cr memo:life:evenly lot=berth-1": "6000",
+  "cr revenue:service:berth place=aurora party=vega": "-2000"
+ },
  "302-order-that-is-gone": {
   "count memo:contra": "-1",
   "count memo:contra lot=bid-1": "-2",
@@ -485,9 +495,13 @@
   "cr expense:premium lot=policy-1 party=insurer": "100"
  },
  "310-loan": {
+  "clock memo:contra lot=note-1": "-864010000",
+  "clock memo:due lot=note-1 party=vega": "864010000",
   "cr asset:lent lot=note-1 party=vega": "10000",
   "cr asset:receivable lot=note-1 party=vega": "400",
   "cr equity:opening": "-10000",
+  "cr memo:contra lot=note-1": "-1000",
+  "cr memo:life:evenly lot=note-1": "1000",
   "cr revenue:interest party=vega": "-400"
  },
  "310-nobody-pays": {
@@ -573,6 +587,15 @@
   "cr equity:opening": "-30000",
   "cr expense:upkeep place=foundry purpose=refining party=yard": "25800",
   "cr liability:payable lot=rent-1 party=yard": "-5800"
+ },
+ "314-stay": {
+  "cr asset:cash place=treasury": "10000",
+  "cr equity:opening": "-10000",
+  "cr expense:labor lot=stay-2 party=pilot-2": "2100",
+  "cr liability:payable lot=stay-2 party=pilot-2": "-2100",
+  "cr memo:committed lot=stay-2 party=pilot-2": "6300",
+  "cr memo:contra lot=stay-2": "-14700",
+  "cr memo:life:evenly lot=stay-2": "8400"
  },
  "314-pay": {
   "cr asset:cash place=treasury": "10000",
