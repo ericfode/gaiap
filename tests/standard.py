@@ -858,6 +858,14 @@ class Examples(Text):
         self.has("203", "A count without a record ([201]) checks nothing either: book the difference that it reports, and the amount stays unchecked.")
         self.row("805", "No count, a stale one or one without a record", "0 units are there", "The last count that has a record, and all that came in since, are there")
 
+    def test_203_a_lost_ship(self):
+        haulers, cost, named = 3, 80, 2
+        self.has("203", "Count money and goods by amount, and ships, facilities and rights one by one, by their number.")
+        self.has("203", f"The books hold three haulers of {cost} cr, {haulers} × {cost} = {haulers * cost} cr. The game's list names two of them. "
+                 f"{haulers * cost} − {named} × {cost} = {haulers * cost - named * cost} cr are missing, and stay open until the notice of the loss turns up. "
+                 f"Had nobody looked, the report would say that {haulers * cost} cr were not checked.")
+        self.row("201", "A count of a wallet, tank, store or fleet", "The quantity at that moment", "Price, owner or cause")
+
     def test_203_an_event_known_only_by_the_time_of_its_record(self):
         self.row("203", "An event of which only the time of its record is known", "That of the line, the latest possible moment ([202] (3))", "Cleared as far as the event goes")
         self.has("202", "When only an interval is known, use its latest possible moment, and keep the interval.")
@@ -2177,6 +2185,7 @@ class Examples(Text):
         self.row("609", f"Closing: {cash + fuel} + {result} − {-gap}", closing, "")
         self.row("609", f"Made up of cash {counted}, {tank} fuel at {fuel - cost} + {paid} = {kept}, insurance left {policy} − {premium} = {unused}",
                  f"{counted} + {kept} + {unused} = {closing}", "")
+        self.row("609", "Ship", "The one that every new pilot gets for nothing. It is still there, and it stands at 0 cr")
         self.row("609", "Runs out first", f"Fuel: {tank} ÷ {burned} = {tank // burned} more trips")
         self.row("609", "Not known", f"Where {-gap} cr went")
         limit = cash + fuel
@@ -2272,9 +2281,30 @@ class Examples(Text):
 
     def test_805_back_on_the_eighth_day(self):
         cost, sold, back, ask = 80, 500, 500, 90
-        self.row("805", "Thing still held for use that a related party sold above the independent price ([403])", "It is worth that price, or nothing if there is none", "It is worth what was paid")
+        self.row("805", "Thing still held for use that a related or unknown party sold above the independent price ([403])",
+                 "It is worth that price. Without one, what a related party sold is worth nothing, and what an unknown one sold keeps its cost", "It is worth what was paid")
         self.has("805", f"A friend buys a hauler that cost {cost} cr for {sold} cr, and sells it back for {back} cr after the limit of [317] (6). The gain of {sold} − {cost} = {sold - cost} cr is a deal with a friend. "
                  f"Vega asks {ask} cr for such a ship. At worst the assets are {back} − {ask} = {back - ask} cr lower.")
+
+    def test_805_a_ship_from_a_stranger(self):
+        def worst(paid, ask, seller):
+            if seller == "independent":
+                return paid
+            return min(paid, ask) if ask else {"related": 0, "unknown": paid}[seller]
+
+        paid, ask = 500, 90
+        self.assertEqual([[worst(paid, price, seller) for price in (ask, None)] for seller in ("independent", "unknown", "related")], [[500, 500], [90, 500], [90, 0]])
+        self.has("805", f"An unknown seller takes {paid} cr for a hauler, and Vega offers one for {ask} cr. At worst it is worth those {ask} cr, and the assets are {paid} − {ask} = {paid - ask} cr lower. "
+                 "Without Vega's offer the hauler keeps its cost, at worst too.")
+
+    def test_805_an_opening_that_nobody_can_show(self):
+        cash, ship, loan = 100, 500, 300
+        worst = lambda counted: (cash if counted else 0) - loan
+        self.assertEqual([worst(True), worst(False)], [-200, -300])
+        self.row("805", "Entry or result without a record, or that somebody only asserts",
+                 "It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since", "It happened")
+        self.has("805", f"The first entry of the books names {cash} cr, a hauler of {ship} cr and a loan of {loan} cr. No record stands behind it, and later somebody counts the {cash} cr. "
+                 f"The books show {cash} + {ship} − {loan} = {cash + ship - loan} cr. At worst there was no hauler, and the loan is real: {cash} − {loan} = {up(worst(True))} cr.")
 
     def test_805_sold_on_the_last_day(self):
         cost, price = 80, 500

@@ -99,6 +99,10 @@ def count(name, time, amount):
     return event(name, "count", time, {"cash": [{"place": "treasury", "amount": str(cr(amount))}]})
 
 
+def fleet(time, **found):
+    return event("fleet", "count", time, {"goods": [{"item": "hauler", "units": units, "lot": f"ship-{name}"} for name, units in found.items()]}, place="aurora")
+
+
 def begin(name, time, kind, lot, place, *stock, **at):
     return event(name, "begin", time, {"as": kind, "goods": list(stock), "from": {"place": place}}, lot=lot, place=place, **at)
 
@@ -1344,13 +1348,13 @@ class Reports(Books):
                                            "plant": [{"lot": "ship-1", "item": "hauler", "place": "aurora", "amount": str(cr(80))}]})
         gone = event("s", "sell", DAY, {"plant": [{"lot": "ship-1", "amount": str(cr(500))}], "by": [CASH]}, place="aurora", party="pilot-5")
         back = event("b", "buy", 9 * DAY, {"plant": [{"lot": "ship-2", "item": "hauler", "amount": str(cr(500))}], "by": [CASH]}, place="aurora", party="pilot-5")
-        self.close(first, gone, back, count("c", 10 * DAY, 1000), days=10, quotes=[quote("hauler", "ask", 90, 1, 9 * DAY)])
+        self.close(first, gone, back, count("c", 10 * DAY, 1000), fleet(10 * DAY, **{"2": "1"}), days=10, quotes=[quote("hauler", "ask", 90, 1, 9 * DAY)])
         self.assertEqual([self.holds("plant"), self.earned("disposal-gains")], [cr(500), cr(420)])
         said = self.answer("solvent")
         self.settles("D74", [int(said["low"]), said["firm"]], [cr(1000 + 500 - 1300 - 410), False])
 
     def test_805_dear_plates(self):
-        self.says(805, "| Thing still held for use that a related party sold above the independent price ([403]) | It is worth that price, or nothing if there is none |")
+        self.says(805, "| Thing still held for use that a related or unknown party sold above the independent price ([403]) | It is worth that price. Without one, what a related party sold is worth nothing, and what an unknown one sold keeps its cost |")
         first = event("start", "open", 0, {"balances": [cash(1000), line("borrowed", 700, lot="loan-1", party="vega")]})
         rows = [first, buy("b", DAY, "plate", 20, 400, party="pilot-5"), use("u", 2 * DAY, "plate", 10, "supplies"),
                 count("c", 7 * DAY, 600), event("shelf", "count", 7 * DAY, {"goods": [goods("plate", 10)]}, place="aurora")]
@@ -1361,6 +1365,26 @@ class Reports(Books):
             found[word, len(quotes)] = [int(self.answer("solvent")[end]) for end in ("low", "value")]
         value = 600 + 10 * 20 - 700
         self.assertEqual(found, {("supply", 1): [cr(value - 10 * (20 - 8)), cr(value)], ("sale", 2): [cr(value - 10 * (20 - 6)), cr(value)], ("sale", 1): [cr(value - 10 * 20), cr(value)]})
+
+    def test_805_a_ship_from_a_stranger(self):
+        self.says(805, "At worst it is worth those 90 cr, and the assets are 500 − 90 = 410 cr lower. Without Vega's offer the hauler keeps its cost, at worst too.")
+        ship = {"plant": [{"lot": "ship-1", "item": "hauler", "amount": str(cr(500))}], "by": [CASH]}
+        found = {}
+        for seller, quotes in [(seller, quotes) for seller in ("vega", "stranger-1") for quotes in ([quote("hauler", "ask", 90, 1, DAY)], [])]:
+            self.close(begins(600), event("b", "buy", DAY, ship, place="aurora", party=seller), count("c", 7 * DAY, 100), fleet(7 * DAY, **{"1": "1"}), quotes=quotes)
+            found[seller, len(quotes)] = int(self.answer("solvent")["low"])
+        self.settles("D97", found, {("vega", 1): cr(600), ("vega", 0): cr(600), ("stranger-1", 1): cr(600 - 410), ("stranger-1", 0): cr(600)})
+
+    def test_805_an_opening_that_nobody_can_show(self):
+        self.says(805, "At worst there was no hauler, and the loan is real: 100 − 300 = −200 cr.")
+        first = event("start", "open", 0, {"balances": [cash(100), line("borrowed", 300, lot="loan-1", party="vega")],
+                                           "plant": [{"lot": "ship-1", "item": "hauler", "place": "aurora", "amount": str(cr(500))}]})
+        found = []
+        for evidence in (["receipt"], []):
+            self.close({**first, "evidence": evidence}, count("c", 7 * DAY, 100), fleet(7 * DAY, **{"1": "1"}))
+            found.append([int(self.answer("solvent")[end]) for end in ("low", "value", "high")])
+        self.assertEqual(found.pop(0), [cr(300)] * 3)
+        self.settles("D98", found, [[cr(100 - 300), cr(300), cr(300)]])
 
     def test_805_sold_on_the_last_day(self):
         self.says(805, "At worst nobody pays: the gain becomes 420 − 500 = −80 cr, and the assets are 500 cr lower.")
@@ -1421,7 +1445,7 @@ class Reports(Books):
         self.settles("D90", [int(self.answer("solvent")[key]) for key in ("value", "low")], [cr(300), cr(300 - 410)])
 
     def test_805_an_entry_without_a_record(self):
-        self.says(805, "| Entry or result without a record, or that somebody only asserts | It did not happen | It happened |")
+        self.says(805, "| Entry or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |")
         told = {**sell("s", DAY, "plate", 10, 200, party="kestrel"), "evidence": []}
         self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), told, count("c", 7 * DAY, 1000 - 80 + 200))
         self.settles("D91", [int(self.answer("earned")[end]) for end in ("low", "value", "high")], [0, cr(200 - 80), cr(200 - 80)])
@@ -1435,6 +1459,17 @@ class Reports(Books):
             found.append([int(self.answer("solvent")[end]) for end in ("low", "value", "high")])
         self.assertEqual(found[:2], [[cr(100)] * 3, [0, cr(100), cr(100)]])
         self.settles("D93", found[2:], [[0, cr(100), cr(100)]] * 2)
+
+    def test_203_a_lost_ship(self):
+        self.says(203, "240 − 2 × 80 = 80 cr are missing, and stay open until the notice of the loss turns up. Had nobody looked, the report would say that 240 cr were not checked.")
+        first = event("start", "open", 0, {"balances": [cash(100)], "plant": [{"lot": f"ship-{name}", "item": "hauler", "place": "aurora", "amount": str(cr(80))} for name in "123"]})
+        found = []
+        for last in ("1", "0", None):
+            seen = [fleet(7 * DAY, **{"1": "1", "2": "1", "3": last})] if last else []
+            self.close(first, count("c", 7 * DAY, 100), *seen)
+            found.append([int(self.answer("solvent")[end]) for end in ("low", "value", "high")])
+        self.assertEqual(found[:2], [[cr(100 + 240)] * 3, [cr(100 + 160), cr(100 + 160), cr(100 + 240)]])
+        self.settles("D99", found[2], [cr(100), cr(100 + 240), cr(100 + 240)])
 
     def test_805_one_receipt_twice(self):
         self.says(805, "The books show 50 + 50 = 100 cr. At worst it was one deal, 100 − 50 = 50 cr.")
