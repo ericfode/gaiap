@@ -321,6 +321,7 @@ MUTANTS = (
     ("a ship that nobody finds stays pledged", "plant", "if out != \"out:missing\" { unbind(b, id)?; }", ""),
     ("a missing ship is no longer pledged", "plant", "if out != \"out:missing\" { unbind(b, id)?; }", "unbind(b, id)?;"),
     ("a missing right was never counted", "plant", "&& !KEPT.contains(&b.code(cell)) { b.set(cell, 0)?; }", "&& b.code(cell) != \"memo:contra\" { b.set(cell, 0)?; }"),
+    ("nobody could look at a right that came back", "plant", "const KEPT: [&str; 3] = [\"memo:contra\", \"memo:counted\", \"memo:unknown\"];", "const KEPT: [&str; 2] = [\"memo:contra\", \"memo:counted\"];"),
     ("a missing right is no longer pledged", "plant", "account.starts_with(\"memo:\") && !account.contains(PLEDGE) &&", "account.starts_with(\"memo:\") &&"),
     ("a missing ship cannot stay pledged", "making", "b.lot(*thing).is_some_and(|lot| lot.open || lot.missed.is_some())", "b.lot(*thing).is_some_and(|lot| lot.open)"),
     ("a ship that is not at one place is missing", "facts", "Some(_) => if lot.open && here { absent(b, id)?; },", "Some(_) => if lot.open { absent(b, id)?; },"),

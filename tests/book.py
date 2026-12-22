@@ -2253,12 +2253,14 @@ class Things(Case):
         found = lambda name: event(name, "gap", 9, {"how": "found", "goods": [goods("hauler", 1, lot="ship-1")]})
         missed = lambda name: event(name, "gap", 9, {"how": "missing", "goods": [goods("hauler", 1, lot="ship-1")]})
         sold = lambda name: event(name, "sell", 9, {"plant": [{"lot": "ship-1", "amount": "9500"}], "by": [CASH]}, {**self.AURORA, "party": "vega"})
-        flown = lambda name: {**self.flown(name, 9, 3)}
+        flown = lambda name: self.flown(name, 9, 3)
         for one, other in (("x", "y"), ("y", "x")):
             with self.subTest(first=one):
                 entries = self.fleet(self.seen("gone", 5, 0), found(one), sold(other))
                 self.assertEqual(self.money(entries), {"cr asset:cash treasury": 100500, "cr revenue:gain aurora hauler ship-1 vega": -2500})
                 self.assertEqual(self.units(entries), {"out:sold aurora ship-1 vega": 1})
+                entries = self.fleet(self.seen("gone", 5, 0), found(one), flown(other))
+                self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 91000, self.USED: 5000, self.OWNED: 9000, self.WORN: -5000})
                 entries = self.fleet(missed(one), flown(other))
                 self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 91000, self.USED: 5000, self.WAITS: 4000})
 
@@ -2290,13 +2292,18 @@ class Things(Case):
         for name, counts, wanted, waiting in (
                 ("there", [look("n", 5, 1)], {held: 300}, []), ("not at another place", [look("n", 5, 0, self.BOREALIS)], {held: 300}, []),
                 ("gone", [look("n", 5, 0)], {waits: 300}, [("missing", 300)]), ("gone twice", [look("n", 5, 0), look("m", 6, 0)], {waits: 300}, [("missing", 300)]),
-                ("back", [look("n", 5, 0), look("m", 9, 1)], {held: 300}, [])):
+                ("there, and then gone", [look("n", 4, 1), look("m", 5, 0)], {waits: 300}, [("missing", 300)]),
+                ("back", [look("n", 5, 0), look("m", 9, 1)], {held: 300}, []),
+                ("nobody could look, then gone, then back", [look("k", 4, None), look("n", 5, 0), look("m", 9, 1)], {held: 300}, [])):
             with self.subTest(right=name):
                 entries = self.book([*rows, *counts])
                 self.expect(entries, {**whole, **wanted})
                 self.assertEqual(list(open_items(entries).values()), waiting)
-                self.assertEqual(sum(value for key, value in balances(entries, {"count"}).items() if "memo:counted" in key), len(counts))
+                told = sum(count["data"]["goods"][0]["units"] is not None for count in counts)
+                self.assertEqual({key.split(" ")[1]: value for key, value in balances(entries, {"count"}).items() if "contra" not in key}, {"memo:counted": told})
                 self.expect(entries, {}, "item:berth")
+        used_again = self.book([*rows, look("k", 4, None), look("n", 5, 0), worn("w2", 9, 3)])
+        self.expect(used_again, {"count memo:counted aurora berth berth-1": 1, "count memo:contra berth-1": -1})
         self.expect(self.book([*rows, look("n", 5, 0), worn("w2", 9, 3)]), {**whole, used: 250, held: 150})
         loan = [event("l", "collect", 3, {"from": [{"as": "borrowed"}], "to": [{**CASH, "amount": "50"}]}, {"lot": "loan-1", "party": "bank"}),
                 event("p", "amend", 4, {"pledged": ["berth-1"]}, {"lot": "loan-1"})]
