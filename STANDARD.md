@@ -840,7 +840,7 @@ flowchart LR
 
 **Stock for use keeps its cost until it is used. Stock for sale may never stand above what it would bring.**
 
-1. Say for each item and place whether it is for use or for sale, with a date. What nobody declared is for sale. "For use" covers what the last three periods ([806] (6)) used, or the floor of [501] if that is more. Print the rest as "price not tested".
+1. Say for each item and place whether it is for use or for sale, with a date. What nobody declared is for sale, also what a job makes. "For use" covers what the last three periods ([806] (6)) used, or the floor of [501] if that is more. Print the rest as "price not tested".
 2. At the close, compare stock for sale with what it would bring: independent bids ([403]) for as many units as they cover, less fees, tax and freight to get there. If nobody stated the rate of a fee or tax, take what the last own sale there paid. What is still unknown is left out, and the report says "at most".
 3. Test each pool ([303]) by itself, the one with the dearest units first. Each takes the best bids that are left. If the covered units would bring less than their cost, write the difference off. What leaves the pool later leaves at the lower cost.
 4. Units that no bid covers keep their cost. Print them as "price not tested".
@@ -848,8 +848,9 @@ flowchart LR
 6. Goods for use become a cost when they are used: of the period, or of the trip or job they serve ([304], [305]). Write them down only if they can no longer serve.
 7. Fuel is used when the trip starts, because the game takes all of it then. Ammunition is used when fired, a mine when laid.
 8. Moving goods from "for use" to "for sale", or back, is dated and named in the notes. It never changes their cost.
-9. A job whose product is for sale is tested like the product, after the goods on the shelf, job by job in the order of their names. Take what the bids that are left would bring for the units they cover, less fees, tax, freight and the share of these units in what the job still costs. If that is below their share in what the job has cost so far, write the difference off (`asset:wip → expense:impairment`).
+9. A job whose product is for sale is tested like the product, after the goods on the shelf, job by job in the order of their names. Take what the bids that are left would bring for the units they cover, less fees, tax, freight and the share of these units in what the job still costs. If that is below their share in what the job has cost so far, write the difference off (`asset:wip → expense:impairment`). Print the share of the other units as "price not tested".
 10. Used at a place is what was consumed there, went into a job or into service, or was carried on and not brought back. No place counts more than the whole group used up: ore that is carried away and sold was not used.
+11. Products for use count toward the limit of (1) after the goods on the shelf. A job with such a product is not written down before it ends. Print as "price not tested" the share of its cost that its least covered product leaves open. What the group builds to keep, such as a ship, is no such job but under construction ([307] (1)).
 
 | 10 plates for sale, cost 80 cr | Units | Cost, cr | Would bring, cr |
 |---|---:|---:|---:|
@@ -864,7 +865,9 @@ Write off 48 − 36 = 12. Carry 80 − 12 = 68, of which 32 are not tested. Test
 
 > **Example, for use.** 1,000 plates that cost 3,000 cr are declared for use. The last three periods used 20, 30 and 10, and there is no floor. So 20 + 30 + 10 = 60 plates are for use. The other 940, 940 × 3 = 2,820 cr, are printed as "price not tested". Had 500 more been carried to Borealis and sold there, it would still be 60. Had Borealis used up 40 of them, it would be 60 + 40 = 100.
 
-> **Example, a job.** A job for 10 plates has cost 70 cr and still needs 5 cr. The bids would bring 60 cr. That leaves 60 − 5 = 55 cr, and 70 − 55 = 15 cr are written off now, not when the plates are sold. If the bids took only 6 plates for 36 cr, those would leave 36 − 5 × 6 ÷ 10 = 33 cr of the 70 × 6 ÷ 10 = 42 cr they cost, and 42 − 33 = 9 cr are written off.
+> **Example, a job.** A job for 10 plates has cost 70 cr and still needs 5 cr. The bids would bring 60 cr. That leaves 60 − 5 = 55 cr, and 70 − 55 = 15 cr are written off now, not when the plates are sold. If the bids took only 6 plates for 36 cr, those would leave 36 − 5 × 6 ÷ 10 = 33 cr of the 70 × 6 ÷ 10 = 42 cr they cost, and 42 − 33 = 9 cr are written off. The other 70 − 42 = 28 cr are printed as "price not tested".
+
+> **Example, for use in a job.** Of the plates 60 are for use, and 40 lie on the shelf. A job for 100 more has cost 300 cr. 60 − 40 = 20 of them are for use. The other 80 stand for 300 × 80 ÷ 100 = 240 cr, printed as "price not tested".
 
 ### 307 · Ships, stations and facilities
 
@@ -2138,7 +2141,7 @@ flowchart TD
 2. For each open item find the worst and the best value it could have for the group (table below).
 3. Recompute every verdict of the report (second table) with the worst value, then with the best. If one verdict differs, the item is material. Where a side has no limit, take the answer that holds beyond every number: a cost without a limit turns each "yes" and leaves each "no".
 4. Do the same with all open items together, once all at their worst and once all at their best. A thing can be lost only once: together its open items take at most its carrying amount.
-5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. Stock whose price nobody tested does not count here: its cost is certain, and only its worth is open.
+5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
 
@@ -2148,7 +2151,7 @@ flowchart TD
 | Unexplained payment, missing goods, or less counted than booked | It was a cost of this period | It comes back |
 | Unpriced units used or sold | They cost the independent ask of what came in without a price. For a product that is the input, and the known part of its cost stays. Without an ask their cost has no limit | They cost nothing |
 | Missing or stale count | 0 units are there | The last count and all that came in since are there |
-| Stock whose price nobody tested ([306]) | Nobody buys it, so it is worth nothing. The result stays | It is worth its cost |
+| Stock, a ship for sale or a job whose price nobody tested ([306]) | Nobody buys it, so it is worth nothing. The result stays | It is worth its cost |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer | It is independent |
 | Thing still held for use that a related party sold above the independent price ([403]) | It is worth that price, or nothing if there is none | It is worth what was paid |
 | What a related or unknown party owes the group or holds for it, if nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
@@ -3118,7 +3121,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [303] | Moving average, missing costs disclosed | Pool per place, with what is set aside there, fixed for an epoch. Unpriced units travel with the pool. One fee for several goods follows their prices | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
 | [304] | Cost of fuel and labor to output | A trip lot, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
 | [305] | Overhead at normal production | The formula, the least that may be called normal, and what to do without it | Forward | With 8 of 12 runs done, 20 of 60 cr of idle rent hide in the goods |
-| [306] | Lower of cost and net proceeds | Pool by pool, only as deep as the bids, less fee, tax and the way there, never written up and never written off twice for the same bids. Undeclared stock is for sale, and "for use" covers three periods of use by the group. A job is tested like its product | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
+| [306] | Lower of cost and net proceeds | Pool by pool, only as deep as the bids, less fee, tax and the way there, never written up and never written off twice for the same bids. Undeclared stock is for sale, and "for use" covers three periods of use by the group. A job is tested like its product, and jobs count toward the limit of what is for use | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
 | [307] | Wear by a supported life | Only by a rule others can check. No life, no wear. Ready when it first works. What is offered for sale is tested | Forward. Stop wear without a rule, keep what was charged | A hull written off over an invented 30 days shows a cost nobody has |
 | [308] | Custody apart from ownership | Freight to an own place is cost, to a buyer it is expense. What comes back costs no more than when it left | Forward | 4 crates that went out and came back cost 20.20 cr instead of 12 |
 | [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |

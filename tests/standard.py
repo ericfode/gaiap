@@ -2194,8 +2194,8 @@ class Examples(Text):
         held, plates, owed = 100, 100, 150
         best, worst = held + plates - owed, held - owed
         self.assertLess(worst, 0)
-        self.row("805", "Stock whose price nobody tested ([306])", "Nobody buys it, so it is worth nothing. The result stays", "It is worth its cost")
-        self.has("805", "Stock whose price nobody tested does not count here: its cost is certain, and only its worth is open.")
+        self.row("805", "Stock, a ship for sale or a job whose price nobody tested ([306])", "Nobody buys it, so it is worth nothing. The result stays", "It is worth its cost")
+        self.has("805", "What nobody tested does not count here: its cost is certain, and only its worth is open.")
         self.has("805", f"Lantern has {held} cr and 10 plates that cost {plates} cr, and owes {owed} cr. The assets are worth {held} + {plates} − {owed} = {up(best)} cr more than the debts. "
                  f"Nobody bids for plates. At worst that stays so, {held} − {owed} = {up(worst)} cr, and the answer is open.")
 
@@ -2437,8 +2437,16 @@ class Examples(Text):
         few, part = 6, 36
         leaves, cost = part - still * few // plates, spent * few // plates
         self.has("306", f"If the bids took only {few} plates for {part} cr, those would leave {part} − {still} × {few} ÷ {plates} = {leaves} cr of the {spent} × {few} ÷ {plates} = {cost} cr they cost, "
-                 f"and {cost} − {leaves} = {cost - leaves} cr are written off.")
+                 f"and {cost} − {leaves} = {cost - leaves} cr are written off. The other {spent} − {cost} = {spent - cost} cr are printed as \"price not tested\".")
         self.has("306", "9. A job whose product is for sale is tested like the product")
+
+    def test_306_for_use_in_a_job(self):
+        used, shelf, made, spent = 60, 40, 100, 300
+        left = max(0, used - shelf)
+        covered = min(made, left)
+        above = made - covered
+        self.has("306", f"Of the plates {used} are for use, and {shelf} lie on the shelf. A job for {made} more has cost {spent} cr. {used} − {shelf} = {left} of them are for use. "
+                 f"The other {above} stand for {spent} × {above} ÷ {made} = {spent * above // made} cr, printed as \"price not tested\".")
 
     def test_1101_a_purchase(self):
         price, tax, fee = 100, 3, 2

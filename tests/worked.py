@@ -847,6 +847,25 @@ class Reports(Books):
             off.append(self.short("plate"))
         self.settles("D40", off, [cr(15), cr(9)])
 
+    def test_306_for_use_in_a_job(self):
+        self.says(306, 'The other 80 stand for 300 × 80 ÷ 100 = 240 cr, printed as "price not tested".')
+        week = 7 * DAY
+        terms = {"as": "job", "goods": [goods("ore", 100)], "from": {"place": "aurora"}, "makes": [goods("plate", 100)]}
+        rows = [begins(1000, goods("plate", 100, 300, place="aurora")), *(use(f"u{number}", number * week + DAY, "plate", units, "supplies") for number, units in enumerate((20, 30, 10)))]
+        rows += [buy("b", 2 * week + 2 * DAY, "ore", 100, 300), event("j", "begin", 2 * week + 3 * DAY, terms, lot="job-1", place="aurora"),
+                 event("run", "use", 2 * week + 4 * DAY, {"goods": [goods("ore", 100)], "from": {"lot": "job-1"}}, lot="job-1")]
+        self.close(*rows, uses=[{"item": "plate", "place": "aurora", "designation": "supply"}], period={"fromMs": str(2 * week), "toMs": str(3 * week), "knownByMs": str(3 * week + DAY)})
+        self.assertEqual([self.holds("work-in-progress"), self.pile("plate")["closing"]], [cr(300), "40"])
+        self.settles("D85", sum(int(row["amount"]) for row in self.statement["doubts"] if (row["kind"], row["lot"]) == ("price-not-tested", "job-1")), cr(240))
+
+    def test_306_a_ship_to_keep(self):
+        self.says(306, "What the group builds to keep, such as a ship, is no such job but under construction ([307] (1)).")
+        for word, more, line, open_items in (("build", {}, "plant", 0), ("job", {"makes": [goods("hauler", 1)]}, "work-in-progress", 1)):
+            terms = {"as": word, "goods": [goods("ore", 100)], "from": {"place": "aurora"}, **more}
+            self.close(begins(1000), buy("b", HOUR, "ore", 100, 300), event("j", "begin", DAY, terms, lot="hull-1", place="aurora"),
+                       event("run", "use", 2 * DAY, {"goods": [goods("ore", 100)], "from": {"lot": "hull-1"}}, lot="hull-1"))
+            self.assertEqual([self.holds(line), len([row for row in self.statement["doubts"] if row["lot"] == "hull-1"])], [cr(300), open_items])
+
     def test_317_who_buys_and_sells(self):
         self.says(317, "The report prints Vega with both sums, 200 and 200, and the independent prices beside them.")
         deals = [begins(1000, goods("plate", 10, 100, place="aurora")), sell("s", DAY, "plate", 10, 200)]
@@ -1287,7 +1306,7 @@ class Reports(Books):
         self.close(first, *seen)
         self.assertEqual([self.net(), int(self.answer("solvent")["value"])], [0, cr(100 + 100 - 150)])
         self.assertEqual([int(self.answer("solvent")["low"]), self.statement["status"]], [cr(100 - 150), "provisional"])
-        self.says(805, "Stock whose price nobody tested does not count here: its cost is certain, and only its worth is open.")
+        self.says(805, "What nobody tested does not count here: its cost is certain, and only its worth is open.")
         self.close(begins(100, goods("plate", 10, 100, place="aurora")), *seen)
         self.assertEqual([int(self.answer("solvent")["low"]), self.statement["status"]], [cr(100), "closed"])
 

@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 409 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 13 |
+| settled | The text decides, and nothing else is missing | 410 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 15 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -343,6 +343,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T22 | Money for one night need not be a gift. A friend pays 500 cr for a ship that is worth 90, and sells it back after the report. The debts seem covered | Lender | At worst what a friend paid above the independent price goes back, too | [805], [403] | settled |
 | T23 | A rival bids 0.10 cr for 1,000 plates, and every honest group has to write off its own | Everybody who reports | A bid below half of what others ask is no price | [403], [306] | settled |
 | T24 | Plates that nobody wants stand at the 1,000 cr they cost, and the debts seem covered | Lender | At worst nobody ever buys them, and they are worth nothing | [805], [306] | settled |
+| T25 | Plates are "for use", but only 60 of them. On the last day of each period 1,000 dear ones lie in a job | Lender | The shelf and the jobs share one limit | [306] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -415,6 +416,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P65 | Goods come back with a fee, at the moment of the sale, or at a price nobody saved | Implementer | A table of special cases | [317] | settled |
 | P66 | A file was made at some time around the start. On which side does it stand? | Verifier | The joinings that it shows, and those that only the next one shows, narrow its time | [1105] | settled |
 | P67 | Nearly every group holds goods that nobody tested. Added up against 1 % of its net assets, no report could ever be closed | Implementer, issuer | Such goods do not count by their size, only by the verdict that they turn | [805] | settled |
+| P68 | A job builds a ship for the group itself. Is that ship for sale, like all that nobody declared? | Implementer | No. What is built to keep is under construction and no job | [306], [307] | settled |
 
 ## The leader asks, the report was silent
 
@@ -596,6 +598,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D82 | Stock whose price nobody tested, `close` | At worst it is worth nothing. It can turn "are the assets worth at least the debts" | The same, since 594f8a2 | [805], [306] | settled |
 | D83 | The second books in `tests/book.py` | They take the same prices as the program. The second close does since 0590e29 | The same, since e5c53e3 | [403] | settled |
 | D84 | What a purpose got from friends since its first entry, `close` | A sum that fails stops the report, so every number is tied to another | One more in `toDate.friendly` goes unnoticed, and `tests/close.py` stops at `every_number_is_tied` | [801], [607] | settled, needs code |
+| D85 | A job for more than the group uses, `close` | What the goods on the shelf leave of the limit covers the jobs. The rest is "price not tested" | If the product is for use, nothing is said about the job | [306], [805] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
