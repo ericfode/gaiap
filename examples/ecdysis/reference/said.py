@@ -3,7 +3,7 @@ import bisect
 import collections
 import operator
 
-from rows import centi
+from rows import about, centi
 
 TICK = 10_000
 MARKET = ("sell", "buy")
@@ -20,11 +20,12 @@ Said = collections.namedtuple("Said", "unit amount word account deal", defaults=
 def offers(facts):
     made = {}
     for fact in facts:
-        for one in fact.told.get("trade_offer_received", ()):
-            made.setdefault(one["tradeId"], Offer(fact, one["offererId"], fact.pilot, None, None, one.get("offerSafePassage")))
-        if fact.did(OFFERED) and fact.details.get("trade_id"):
-            made[fact.details["trade_id"]] = Offer(
-                fact, fact.pilot, fact.args.get("target"), load(fact.args, "offer"), load(fact.args, "request"), fact.args.get("offer_safe_passage"))
+        with about(fact.id):
+            for one in fact.told.get("trade_offer_received", ()):
+                made.setdefault(one["tradeId"], Offer(fact, one["offererId"], fact.pilot, None, None, one.get("offerSafePassage")))
+            if fact.did(OFFERED) and fact.details.get("trade_id"):
+                made[fact.details["trade_id"]] = Offer(
+                    fact, fact.pilot, fact.args.get("target"), load(fact.args, "offer"), load(fact.args, "request"), fact.args.get("offer_safe_passage"))
     return made
 
 
@@ -44,17 +45,20 @@ class Hearing:
         self.spoken, self.named, self.fares, beside = collections.defaultdict(collections.Counter), collections.Counter(), {}, collections.defaultdict(list)
         for fact in self.facts:
             beside[fact.pilot].append(fact)
-        at = operator.attrgetter("at")
         for fact in self.facts:
-            for said in self.statements(fact):
-                row, deal = beside[fact.pilot], said[0].deal if said else None
-                near = row[bisect.bisect_left(row, fact.at - TICK, key=at):bisect.bisect_right(row, fact.at + TICK, key=at)]
-                for other in sorted(near, key=lambda other: (other is not fact, abs(other.at - fact.at), other.order())):
-                    said = said and self.meet(fact, other, said)
-                if deal and deal[2]:
-                    self.join(deal, [other for other in near if any(pair.deal == deal for pair in self.pairs[other.id])], [fact, self.export.offers[deal[2]].fact])
-                if said:
-                    self.notes["a message states money or goods that the books do not show at that time"] += 1
+            with about(fact.id):
+                for said in self.statements(fact):
+                    self.place(fact, said, beside[fact.pilot])
+
+    def place(self, fact, said, row):
+        at, deal = operator.attrgetter("at"), said[0].deal if said else None
+        near = row[bisect.bisect_left(row, fact.at - TICK, key=at):bisect.bisect_right(row, fact.at + TICK, key=at)]
+        for other in sorted(near, key=lambda other: (other is not fact, abs(other.at - fact.at), other.order())):
+            said = said and self.meet(fact, other, said)
+        if deal and deal[2]:
+            self.join(deal, [other for other in near if any(pair.deal == deal for pair in self.pairs[other.id])], [fact, self.export.offers[deal[2]].fact])
+        if said:
+            self.notes["a message states money or goods that the books do not show at that time"] += 1
 
     def repeated(self, fact, pair):
         word, since, left = self.market(fact, pair)[1], self.export.since(fact), pair.amount

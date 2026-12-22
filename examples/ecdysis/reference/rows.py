@@ -1,5 +1,6 @@
 """Reads gaiap-ecdysis/1 files, refuses one that lacks rows, and joins files that follow each other."""
 import collections
+import contextlib
 import json
 from decimal import Decimal
 from pathlib import Path
@@ -15,6 +16,14 @@ class Refused(Exception):
 def need(holds, text):
     if not holds:
         raise Refused(text)
+
+
+@contextlib.contextmanager
+def about(id):
+    try:
+        yield
+    except (LookupError, TypeError, ValueError, AttributeError, ArithmeticError) as why:
+        raise Refused(f"{id}: its details have another shape than ecdysis writes: {why!r}") from why
 
 
 def centi(value):

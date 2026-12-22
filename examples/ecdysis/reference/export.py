@@ -3,7 +3,7 @@ import collections
 import json
 import re
 
-from rows import HERE, TABLES, centi, in_order, joined, need, some, summed, whole
+from rows import HERE, TABLES, about, centi, in_order, joined, need, some, summed, whole
 from said import CALLED_OFF, HEARD, NEWS, SUPPLIED, offers
 
 HOUR = 3_600_000
@@ -231,9 +231,11 @@ class Export:
         self.met = {**dict.fromkeys((leg["posting_id"] for leg in file["postings"]), self.snapshot), **(last.met if last else {})}
         self.received = {f"postgres:{row['seq']}": int(row["received_at_ms"]) for row in self.tables["game_facts"]}
         self.events = {row["event_id"]: row for row in self.tables["events"]}
-        facts = [Fact(id, int(row["at_ms"]), self.received.get(id, self.snapshot), id, row) for id, row in self.events.items()]
-        self.asked, self.offers = self.requests(facts), offers(facts)
-        self.owed = {one["baseId"]: (fact.at, centi(one.get("creditsOwed") or 0)) for fact in sorted(facts, key=Fact.order) for one in fact.told.get("facility_rent_warning", ())}
+        facts = []
+        for id, row in self.events.items():
+            with about(id):
+                facts.append(Fact(id, int(row["at_ms"]), self.received.get(id, self.snapshot), id, row))
+        self.asked, self.offers, self.owed = self.requests(facts), offers(facts), self.rents(facts)
         self.versions = collections.defaultdict(list)
         for row in self.tables["fact_interpretations"]:
             self.versions[row["source_group_id"]].append((int(row["interpretation_version"]), int(row["updated_at_ms"])))
@@ -303,6 +305,14 @@ class Export:
 
     def spelled(self, name):
         return self.pilots.get(name) or ODD.sub(lambda odd: "".join(f".{byte:02X}" for byte in odd[0].encode()), name)
+
+    @staticmethod
+    def rents(facts):
+        owed = {}
+        for fact in sorted(facts, key=Fact.order):
+            with about(fact.id):
+                owed |= {one["baseId"]: (fact.at, centi(one.get("creditsOwed") or 0)) for one in fact.told.get("facility_rent_warning", ())}
+        return owed
 
     @staticmethod
     def requests(facts):

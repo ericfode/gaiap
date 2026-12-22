@@ -3,7 +3,7 @@ import collections
 
 from export import BID, CANCEL, GIVES, RECEIPTS, WALLET, Fact
 from pairs import GUESSED, NOBODY, pairs
-from rows import centi
+from rows import about, centi
 
 
 class Recall:
@@ -12,8 +12,9 @@ class Recall:
         for late in [fact for fact in self.facts if fact.unread]:
             rows = self.pairs[late.id]
             request = late.request or late.id
-            if request in asked or not self.recalled(late):
-                self.pairs[late.id] = self.dealt(late, rows) if rows else rows
+            with about(late.id):
+                if request in asked or not self.recalled(late):
+                    self.pairs[late.id] = self.dealt(late, rows) if rows else rows
             asked.add(request)
         self.facts.sort(key=Fact.order)
 

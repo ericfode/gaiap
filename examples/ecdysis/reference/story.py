@@ -5,7 +5,7 @@ from export import DAY, REFITTED, SCRAPPED, TREASURY, WALLET, Fact
 from fleet import Fleet
 from late import Recall
 from pairs import HELD, NOBODY, Gap, Lot, add, cell, line, met, pairs
-from rows import centi, need
+from rows import about, centi, need
 from said import MARKET, TICK, Hearing
 from scene import Scene
 
@@ -28,7 +28,8 @@ class Story(Hearing, Recall):
         for fact in self.facts:
             legs = [leg for known, leg in fact.legs if known is None or known <= now]
             rows = pairs(export.register, fact, legs, self.marks)
-            self.pairs[fact.id] = rows if fact.unread else self.accepted(fact, self.dealt(fact, rows))
+            with about(fact.id):
+                self.pairs[fact.id] = rows if fact.unread else self.accepted(fact, self.dealt(fact, rows))
         self.hear()
         self.recall()
         self.open()
@@ -47,7 +48,8 @@ class Story(Hearing, Recall):
                     self.put(fact, "tax", "spend", {"by": [{"as": "escrow", "lot": where.lot, "amount": str(tax)}], "into": [{"as": "fee:market"}]}, owner, known=received)
                 self.shift(where, unit, amount)
             self.hears = max(one.received for one in (fact, *self.rests[fact.id]))
-            self.tell(fact)
+            with about(fact.id):
+                self.tell(fact)
         for look in looks:
             self.count(look)
         self.fleet.expire(export.end)

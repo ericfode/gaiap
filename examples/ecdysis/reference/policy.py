@@ -2,7 +2,7 @@
 import collections
 
 from export import NAME
-from rows import need
+from rows import about, need
 
 AIMS = {"revenue": "earn", "production": "make", "investment": "build", "logistics": "move", "defense": "defend", "upkeep": "support"}
 ENDS = {"ended": "ended_at_ms", "withdrawn": "withdrawn_at_ms"}
@@ -75,14 +75,19 @@ def revisions(order, made):
 def levels(export, entity):
     ours = {"self", entity, *export.pilots}
     for row in export.tables["market_books"]:
-        book = row["book_json"]
-        earlier = {one["itemId"]: one["atMs"] for one in book.get("observedAtByItem") or []}
-        for side, name in (("asks", "ask"), ("bids", "bid")):
-            for one in book.get(side) or []:
-                standing = ("ours" if ours & {one.get("ownerTag"), one.get("source")} else "cut-short" if one.get("truncated") else
-                            "station" if one.get("source") == "station" else "named" if one.get("ownerTag") else "unnamed")
-                yield standing, {"item": one["itemId"], "place": row["base_id"], "side": name, "price": str(one["priceCenti"]), "depth": str(one["qty"]),
-                                 "atMs": str(earlier.get(one["itemId"], row["observed_at_ms"]))}
+        with about(f"market_books of {row['base_id']}"):
+            yield from standings(row, ours)
+
+
+def standings(row, ours):
+    book = row["book_json"]
+    earlier = {one["itemId"]: one["atMs"] for one in book.get("observedAtByItem") or []}
+    for side, name in (("asks", "ask"), ("bids", "bid")):
+        for one in book.get(side) or []:
+            standing = ("ours" if ours & {one.get("ownerTag"), one.get("source")} else "cut-short" if one.get("truncated") else
+                        "station" if one.get("source") == "station" else "named" if one.get("ownerTag") else "unnamed")
+            yield standing, {"item": one["itemId"], "place": row["base_id"], "side": name, "price": str(one["priceCenti"]), "depth": str(one["qty"]),
+                             "atMs": str(earlier.get(one["itemId"], row["observed_at_ms"]))}
 
 
 def quotes(export, entity):

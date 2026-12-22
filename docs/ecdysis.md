@@ -119,7 +119,7 @@ flowchart LR
 | The receipt names 4 steel, and only 3 came | 4 bought, and 1 is missing |
 | ecdysis cannot sort the receipt either | The amount stays open |
 
-ecdysis leaves some late answers aside: about a sale, about an offer, about an offer that was called off, and about money that left a wallet in space for the treasury or another pilot. The importer reads them as if they had come in time.
+ecdysis leaves some late answers aside: about a sale, about an offer, about an offer that was called off, and about money that a pilot in space gave away, paid into the treasury or took from it. The importer reads them as if they had come in time.
 
 ```mermaid
 flowchart LR

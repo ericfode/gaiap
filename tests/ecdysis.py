@@ -2526,6 +2526,17 @@ class Said(Small):
         world.fact("pilot-1", "command", world.command("spacemolt", "refuel", rescue_completed=True, rescue_reward=40, fuel=9), self.loose("pilot-1", 4000))
         self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 14_000, "equity:opening": -10_000, "revenue:service": -4000}, {}))
 
+    def test_a_message_without_details_explains_nothing(self):
+        world = World(["pilot-1"], 10_000)
+        world.fact("pilot-1", "observed", {"events": [{"name": "pirate_destroyed"}, {"name": "refueled_by"}, {"name": "passenger_arrivals"}]}, self.loose("pilot-1", 2500))
+        self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 12_500, "equity:opening": -10_000, "equity:unidentified": -2500}, {}))
+
+    def test_a_fare_that_the_answer_and_the_message_state_counts_once(self):
+        for said in {}, {"events": [{"name": "passenger_arrivals", "detail": {"fareCollected": 25}}]}:
+            world = World(["pilot-1"], 10_000)
+            world.fact("pilot-1", "command", {**world.command("spacemolt", "dock", passenger_arrivals={"fare_collected": 25}), **said}, self.loose("pilot-1", 6000))
+            self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 16_000, "equity:opening": -10_000, "revenue:service": -2500, "equity:unidentified": -3500}, {}))
+
     def test_a_message_about_money_names_no_goods(self):
         world = World(["pilot-1"], 10_000)
         world.fact("pilot-1", "observed", {"events": [{"name": "pirate_destroyed", "detail": {"creditsEarned": 25}}]}, self.loose("pilot-1", 2500, ore=3)[::-1])
@@ -3243,6 +3254,16 @@ class Fills(Books):
             self.assertEqual((self.trades(world), self.notes()), (want, {}))
             given = [(move["amount"], move["from"].get("party")) for entry in self.journal for move in entry["moves"] if move["from"]["account"] == "revenue:support"]
             self.assertEqual((given, classes(self.journal)["revenue:goods"]), ([(str(support), "reserve")], -sum(one[3] for one in want)))
+
+    def test_a_bonus_of_the_reserve_is_taken_from_the_money_of_the_sale(self):
+        money = [(PAID, "revenue:mission_or_bounty", "cr", 300, "cash_realized"), ("expense:exchange_or_service_fee", "revenue:market_sale", "cr", 50, "cash_realized"), (PAID, "revenue:market_sale", "cr", 2850, "cash_realized")]
+        for rows in itertools.permutations(money):
+            world = self.full("pilot-1", water=5)
+            world.fact("pilot-1", "command", world.command("spacemolt", "sell", item_id="water", quantity_sold=2, total_earned=28, fills=self.fills(("vega", 2, 14, 1))), [
+                *rows, ("expense:cogs_volume:water", WATER, "item:water", 2, "cash_realized")])
+            self.journal, self.left_out = self.booked(world.tables())
+            self.assertEqual((classes(self.journal), self.notes()), (
+                {"asset:cash": 13_150, "equity:opening": -10_000, "revenue:goods": -2800, "revenue:support": -100, "revenue:service": -300, "expense:fee": 50}, {}))
 
     def test_a_sale_that_brought_more_than_its_price_says_so(self):
         for fill, came, noted in (("water", 2, 14), 2900, 1), (("water", 2, 14), 2700, 1), (("water", 2, 14), 2800, 0), (("water", 2, 0), 2800, 0):
@@ -3990,14 +4011,27 @@ class Handed(Small):
             sums = some({**self.HELD, "asset:cash": 24_000 - left, "equity:unidentified": left})
             self.stands(world, moves, {("treasury", "cr"): 500} if moves else {}, sums)
 
-    def test_an_answer_that_names_no_target_or_was_refused_moves_nothing(self):
-        for args, outcome in ({}, "acknowledged"), ({"target": "faction"}, "refused"):
+    def test_an_answer_that_names_no_target_was_refused_or_is_about_the_treasury_alone_moves_nothing(self):
+        for args, outcome in ({}, "acknowledged"), ({"target": "faction"}, "refused"), ({"target": "faction", "source": "faction"}, "acknowledged"):
             world = self.full()
             self.late(world, self.GIVE, {"amount": 5}, "before", *Said.loose("pilot-1", -500), outcome=outcome, item_id="credits", quantity=5, **args)
             self.stands(world, [], sums={**self.HELD, "asset:cash": 23_500, "equity:unidentified": 500})
 
 
 class Pairs(unittest.TestCase):
+    def test_which_late_answers_are_read_again(self):
+        gives, takes, gift = "spacemolt_storage/deposit", "spacemolt_storage/withdraw", {"credits_sent": 5}
+        for name, args, details, outcome, read in (
+            (gives, {"target": "vega"}, gift, "acknowledged", True), (takes, {"target": "faction"}, {"amount": 5}, "acknowledged", True), (gives, {}, gift, "acknowledged", False),
+            (gives, {"target": "vega"}, gift, "refused", False), ("spacemolt/repair", {"target": "vega"}, {"item_id": "kit", "quantity": 1}, "acknowledged", False),
+            ("spacemolt/sell", {}, {"quantity_sold": 5, "total_earned": 20}, "acknowledged", True), ("spacemolt/sell", {}, {"quantity_sold": 5}, "acknowledged", False),
+            ("spacemolt_market/cancel_order", {}, {"returned_credits": 5}, "acknowledged", True), ("spacemolt_market/modify_order", {}, {"returned_credits": 5}, "acknowledged", False),
+        ):
+            tool, action = name.split("/")
+            told = {"tool": tool, "action": action, "args": args, "outcome": outcome, "details": details, "requestId": "request-1", "decisionAtMs": START}
+            late, soon = ({"signal": "command_resolved", "detail": told}, told)
+            self.assertEqual([bool(Fact("postgres:1", START, START, None, {"payload_json": payload}).unread) for payload in (late, soon)], [read, False], (name, args, outcome))
+
     def test_money_that_is_too_little_for_an_offer_waits_for_its_price_first(self):
         details = {"quantity": 9, "quantity_filled": 4, "quantity_listed": 5, "price_each": 10, "remaining_escrowed": 52.22, "listing_fee": 1}
         fact = Fact("postgres:1", START, START, None, {"payload_json": {"tool": "spacemolt_market", "action": "create_buy_order", "outcome": "ok", "details": details}})
@@ -4665,6 +4699,24 @@ class Mistakes(unittest.TestCase):
             world.fact("pilot-1", "command", {}, [(*(account, "equity:opening_balance")[::1 if amount > 0 else -1], "cr", 90, "starter_capital")])
             with self.assertRaisesRegex(Refused, wrong):
                 convert([world.tables(until=START + HOUR)], "lantern")
+
+    def test_details_that_have_another_shape(self):
+        sold, late = World.command(None, "spacemolt", "sell"), {"tool": "spacemolt", "action": "sell", "args": {}, "outcome": "acknowledged"}
+        for kind, payload in (
+            ("command", {**sold, "details": {"item_id": "ore", "fills": [{"quantity": 5}]}}), ("command", {**sold, "details": {"item_id": "ore", "fills": [{"quantity": 5, "price_each": "much"}]}}),
+            ("command", {**sold, "details": {"results": 7}}), ("observed", {"events": [{"name": "trade_complete"}]}), ("observed", {"events": [{"name": "trade_offer_received", "detail": {"tradeId": "trade-1"}}]}),
+            ("observed", {"events": [{"name": "facility_rent_warning", "detail": {"creditsOwed": 3}}]}), ("observed", {"events": [{"name": "drone_destroyed", "detail": {}}]}),
+            ("signal", {"signal": "command_resolved", "detail": {**late, "details": {"item_id": "ore", "quantity_sold": 5, "total_earned": []}}}),
+        ):
+            world = World(["pilot-1"], 5000)
+            id = world.fact("pilot-1", kind, payload, [(PAID, "revenue:market_sale", "cr", 900, "cash_realized")])
+            with self.assertRaisesRegex(Refused, f"^{id}: its details have another shape than ecdysis writes: ", msg=str(payload)):
+                convert([world.tables()], "lantern")
+
+    def test_a_list_of_prices_that_has_another_shape(self):
+        def change(tables):
+            tables["market_books"][0]["book_json"] = {"asks": [{"itemId": "ore"}]}
+        self.refused(change, f"market_books of {read(STORY)['market_books'][0]['base_id']}: its details have another shape")
 
     def test_a_name_that_must_stay_private(self):
         def change(tables):
