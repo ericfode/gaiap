@@ -58,7 +58,7 @@ A rule has a **bold number**. Numbers that are missing are gone.
 
 ## The manager's page
 
-`gaiap report` prints it. Lantern is the example in all of this text:
+`gaiap report` prints it, with `--brief` as a page of text. Lantern is the example in all that follows:
 
 ```mermaid
 flowchart LR
@@ -163,7 +163,7 @@ Bringing ore makes 200 and still costs you 100, because 40 usual hours make 300.
 | `gets` | What does it take to have these units here again? | The cheapest chain of open offers and own ways, in credits. Units that nobody can give are `short` |
 | `brings` | What would outsiders pay here, to be careful? | Open bids, the highest first, each as far as it reaches. Then what outsiders really paid, less 20%, for as many units as they took. The rest at `gets`, but no higher than the step before |
 | `usual` | What is an hour of this ship worth? | What ships of its kind made per hour at work, all jobs together (405) |
-| `full` | What does it take, if ship hours count too? | Like `gets`, plus the usual for each ship hour |
+| `full` | What does it take, if ship hours count too? | Like `gets`, plus the usual for each ship hour, or 0 if that kind of ship loses credits |
 
 | Week 1, each | Ore at Foundry | Plate at Foundry | Plate at Aurora |
 |---|---:|---:|---:|
