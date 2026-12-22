@@ -1,0 +1,12 @@
+{
+ "journal": "for-nobody.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "0",
+  "verdicts/pays:purpose:shop/value": "0",
+  "verdicts/pays:purpose:shop/high": "0",
+  "verdicts/pays:purpose:shop/firm": false,
+  "doubts/no-purpose|-|-|shop/shifts/pays:purpose:shop/more": "8000",
+  "doubts/no-purpose|-|-|shop/shifts/pays:purpose:shop/low": "0",
+  "doubts/no-purpose|-|-|shop/shifts/pays:purpose:shop/high": "0"
+ }
+}

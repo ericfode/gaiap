@@ -141,6 +141,18 @@ def hand_worked(program):
     return f"{checked} numbers worked out by hand"
 
 
+def booked_from_events(program):
+    sys.path.insert(0, str(CASES))
+    import booked
+    told = [path.removesuffix(".events.ndjson") for path in booked.files() if path.endswith(".events.ndjson")]
+    answer = booked.book(program.path, *(CASES / f"{told[0]}.{end}" for end in ("events.ndjson", "policy.json")))
+    if "book is not built yet" in answer.stderr:
+        return f"{len(told)} stories left out, this program cannot book events yet"
+    changed = [path for path, text in booked.journals(program.path).items() if (CASES / path).read_text() != text]
+    assert not changed, f"gaiap book writes other journals now, look at the change and run examples/close/make.py --book gaiap: {', '.join(changed[:12])}"
+    return f"{len(told)} journals are what gaiap book writes"
+
+
 def compared_by_hand(program):
     wrong, checked = [], 0
     for path, expect in told(True):
@@ -517,7 +529,7 @@ def pages(program):
     return close_docs.pages(program, find)
 
 
-CHECKS = (hand_worked, compared_by_hand, agrees_with_second_close, random_closes, random_comparisons, prior_report, issue_time, fits_the_schema, refusals, planted_mistakes, every_number_is_tied, pages)
+CHECKS = (hand_worked, booked_from_events, compared_by_hand, agrees_with_second_close, random_closes, random_comparisons, prior_report, issue_time, fits_the_schema, refusals, planted_mistakes, every_number_is_tied, pages)
 
 
 def main():

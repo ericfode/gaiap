@@ -839,7 +839,7 @@
     "case": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["happened", "runs", "endsMs", "feeds", "worked", "cost", "sales", "goodsSales", "goodsCost", "holds", "fromFriends"],
+      "required": ["happened", "runs", "endsMs", "feeds", "worked", "cost", "sales", "goodsSales", "goodsCost", "returnGains", "rightsSales", "holds", "fromFriends"],
       "properties": {
         "happened": {"$ref": "#/$defs/flag"},
         "runs": {"$ref": "#/$defs/flag"},
@@ -850,6 +850,8 @@
         "sales": {"$ref": "#/$defs/signed"},
         "goodsSales": {"$ref": "#/$defs/signed"},
         "goodsCost": {"$ref": "#/$defs/signed"},
+        "returnGains": {"$ref": "#/$defs/signed"},
+        "rightsSales": {"$ref": "#/$defs/signed"},
         "holds": {"$ref": "#/$defs/count"},
         "fromFriends": {"$ref": "#/$defs/count"}
       }
@@ -1004,11 +1006,13 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["line", "place", "purpose", "amount", "fair"],
+            "required": ["line", "place", "purpose", "claimPlace", "claimPurpose", "amount", "fair"],
             "properties": {
               "line": {"enum": ["sales", "services", "finance-income", "support", "grants", "recoveries", "disposal-gains", "uncollectible"]},
               "place": {"$ref": "#/$defs/name-or-none"},
               "purpose": {"$ref": "#/$defs/name-or-none"},
+              "claimPlace": {"$ref": "#/$defs/name-or-none"},
+              "claimPurpose": {"$ref": "#/$defs/name-or-none"},
               "amount": {"$ref": "#/$defs/count"},
               "fair": {"$ref": "#/$defs/count"}
             }
@@ -1294,7 +1298,7 @@
     "verdict": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "asks", "subject", "unit", "span", "value", "friendly", "elsewhere", "low", "high", "bar", "answer", "atLow", "atHigh", "firm", "doubts"],
+      "required": ["id", "asks", "subject", "unit", "span", "value", "friendly", "elsewhere", "low", "high", "bar", "answer", "atLow", "atHigh", "firm", "doubts", "together"],
       "properties": {
         "id": {"$ref": "#/$defs/name"},
         "asks": {"$ref": "#/$defs/text"},
@@ -1311,8 +1315,15 @@
         "atLow": {"$ref": "#/$defs/answer"},
         "atHigh": {"$ref": "#/$defs/answer"},
         "firm": {"$ref": "#/$defs/flag"},
-        "doubts": {"$ref": "#/$defs/count"}
+        "doubts": {"$ref": "#/$defs/count"},
+        "together": {"$ref": "#/$defs/joint"}
       }
+    },
+    "joint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["low", "high", "fewer", "more"],
+      "properties": {"low": {"$ref": "#/$defs/signed-or-none"}, "high": {"$ref": "#/$defs/signed-or-none"}, "fewer": {"$ref": "#/$defs/signed"}, "more": {"$ref": "#/$defs/signed"}}
     },
     "doubt": {
       "type": "object",
@@ -1638,6 +1649,26 @@
           "properties": {
             "kind": {"const": "uncertain"},
             "side": {"type": "null"},
+            "about": {"const": "evidence"},
+            "line": {"type": "null"},
+            "subject": {"$ref": "#/$defs/name-or-none"},
+            "unit": {"$ref": "#/$defs/name-or-none"},
+            "amount": {"$ref": "#/$defs/signed-or-none"},
+            "of": {"$ref": "#/$defs/signed-or-none"},
+            "count": {"$ref": "#/$defs/count-or-none"},
+            "oldestMs": {"$ref": "#/$defs/count-or-none"},
+            "needs": {"$ref": "#/$defs/text-or-none"},
+            "entries": {"$ref": "#/$defs/entries"}
+          }
+        },
+        {
+          "title": "what follows from it is not worked out",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "side", "about", "line", "subject", "unit", "amount", "of", "count", "oldestMs", "needs", "entries"],
+          "properties": {
+            "kind": {"const": "not-followed"},
+            "side": {"enum": ["late-sale", "too-many"]},
             "about": {"const": "evidence"},
             "line": {"type": "null"},
             "subject": {"$ref": "#/$defs/name-or-none"},

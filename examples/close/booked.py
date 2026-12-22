@@ -1,0 +1,192 @@
+"""Stories told as events. gaiap book turns them into journals: python3 examples/close/make.py --book gaiap"""
+
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+from notation import DAY, PURSE, begins, buys, earns, event, lines, looks, page, pays, policy, purpose, purse, sells, thing, uses
+
+STORIES = {}
+HOUR = 3_600_000
+SHOP, ORDER = purpose("shop", aim="earn"), purpose("order-1", level="order", aim="earn")
+MINE = purpose("mine", aim="make", goals=[("water", 10)])
+STATIONS = [{"id": name, "parent": None, "kind": kind} for name, kind in (("treasury", "account"), ("aurora", "station"), ("borealis", "station"), ("quarry", "station"))]
+HOLD = {"id": "hold:pilot-1", "parent": None, "kind": "ship"}
+KINDS = {"guests": "autonomous", "vega": "independent", "kestrel": "independent", "pilot-5": "related"}
+UNSEEN = {"at": None}
+
+
+def story(make):
+    STORIES[make.__name__.replace("_", "-")] = make
+    return make
+
+
+def rules(*purposes, days=7, places=STATIONS, **more):
+    return policy(days * DAY, known=(days + 1) * DAY, purposes=list(purposes), places=list(places), parties=[{"id": name, "kind": kind} for name, kind in KINDS.items()], **more)
+
+
+def ends(name, low, value, high, **more):
+    kept = {"low": low, "value": value, "high": high, **more}
+    return {f"verdicts/{name if name in ('earned', 'solvent', 'pays-debts', 'without-friends') else f'pays:purpose:{name}'}/{key}": amount for key, amount in kept.items()}
+
+
+def bid(item, price, depth, day, place="aurora", side="bid"):
+    return {"item": item, "place": place, "side": side, "price": str(price), "depth": str(depth), "atMs": str(day * DAY)}
+
+
+@story
+def what_follows():
+    first, sale = begins(100000, thing("plate", 10, 10000)), sells("sale", 2 * DAY, "plate", 10, 5000)
+    cheap = lambda **more: buys("cheap", DAY, "plate", 90, 900, purpose="order-1", **more)
+    seen, row = [purse(7 * DAY, 100000 - 900 + 5000), looks("shelf", 7 * DAY, "aurora", plate=90)], "doubts/asserted|-|-|order-1/shifts/pays:purpose:shop"
+    cost, both = 10900 * 10 // 100, rules(SHOP, ORDER)
+    late = buys("late", None, "plate", 10, 10000, purpose="mine", seen=6 * DAY)
+    twice = [buys(name, DAY + minute * 60000, "plate", 10, 1000, purpose="order-1", evidence=["proof-of-one"]) for minute, name in enumerate(("cheap", "again"))]
+    ask = bid("plate", 900, 50, 7, side="ask")
+    job = event("job-begins", "begin", 2 * DAY, {"as": "job", "goods": [thing("water", 10)], "from": {"place": "aurora"}}, place="aurora", purpose="shop", lot="job-1")
+    made = lambda proof: event("job-ends", "yield", 3 * DAY, {"used": [thing("water", 10)], "goods": [thing("plate", 10)], "final": True, "to": {"place": "aurora"}}, evidence=proof, purpose="shop", lot="job-1")
+    input_of = [begins(100000), buys("water", DAY, "water", 10, 3000), job]
+    output_of = [earns("guests", 4 * DAY, 2000), sells("sale", 5 * DAY, "plate", 10, 5000), purse(7 * DAY, 104000), looks("shelf", 7 * DAY, "aurora", water=0, plate=0)]
+    return [
+        ("with-a-record", [first, cheap(), sale, *seen], both, {
+            "performance/cost-of-sales/amount": cost, **ends("shop", 5000 - cost, 5000 - cost, 5000 - cost, answer="yes", firm=True), "status": "closed"}),
+        ("nobody-can-show-it", [first, cheap(evidence=[]), sale, *seen], both, {
+            **ends("shop", 5000 - 10000, 5000 - cost, 5000 - cost, answer="yes", atLow="no", firm=False), f"{row}/low": cost - 10000, f"{row}/high": 0, "status": "provisional"}),
+        ("booked-twice", [first, *twice, sale, purse(7 * DAY, 103000), looks("shelf", 7 * DAY, "aurora", plate=20)], both, {
+            **ends("shop", 5000 - 11000 // 2, 5000 - 12000 // 3, 5000 - 12000 // 3, firm=False)}),
+        ("nobody-noted-when", [begins(100000, thing("plate", 10, 1000)), late, sells("sale", 3 * DAY, "plate", 10, 5000), purse(7 * DAY, 105000), looks("shelf", 7 * DAY, "aurora", plate=0)], rules(SHOP, MINE), {
+            **ends("shop", 5000 - 11000 // 2, 5000 - 1000, 5000 - 1000, firm=False), "doubts/no-clock|-|-|mine/shifts/pays:purpose:shop/low": 1000 - 11000 // 2}),
+        ("a-product", [*input_of, made(None), *output_of], rules(SHOP, quotes=[ask]), {**ends("shop", 4000, 2000 + 5000 - 3000, 4000, firm=True)}),
+        ("a-product-that-nobody-saw", [*input_of, made([]), *output_of], rules(SHOP, quotes=[ask]), {**ends("shop", 2000 + 5000 - 10 * 900, 2000 + 5000 - 3000, 2000 + 5000, firm=False)})]
+
+
+@story
+def without_a_time():
+    water = [begins(100000, thing("water", 90, 9000)), earns("guests", HOUR, 1000, party="vega"), uses("mine-drinks", 2 * DAY, "water", 80, "supplies", purpose="mine")]
+    pair = [buys("dear", None, "water", 10, 11000, seen=6 * DAY), sells("sale", None, "water", 10, 4000, seen=6 * DAY)]
+    plates = lambda **when: [begins(100000, thing("plate", 10, 10000)), buys("from-vega", item="plate", units=10, amount=21000, party="vega", **when), sells("to-vega", 12 * DAY, "plate", 10, 20000),
+                             looks("shelf", 14 * DAY, "aurora", plate=10)]
+    crates = lambda **when: [begins(100000, thing("crate", 10, 8000)), sells("to-a-friend", item="crate", units=10, amount=10000, party="pilot-5", **when)]
+    bids = rules(SHOP, quotes=[bid("crate", 1200, 10, 1), bid("crate", 300, 10, 6)])
+    since = {"revision": 1, "effectiveMs": "0", "admittedMs": "0", "status": "active", "officer": "pilot-1", "authority": "vote-1", "ceiling": "10000"}
+    young = [begins(100000, thing("water", 5, 4000)), sells("three", None, "water", 3, 2700, seen=4 * DAY, purpose="order-1"),
+             sells("one", 4 * DAY, "water", 1, 400, party="kestrel", purpose="order-1"), looks("shelf", 7 * DAY, "aurora", water=1)]
+    pool = [begins(100000, thing("water", 10, 8000)), earns("guests", HOUR, 1000, party="vega"), buys("cheap", 2 * DAY, "water", 20, 4000, purpose="mine"),
+            sells("sale", None, "water", 9, 6000, seen=3 * DAY), looks("shelf", 7 * DAY, "aurora", water=30)]
+    limit, name = rules(SHOP, days=14), "verdicts/pays:purpose:shop"
+    return [
+        ("two-that-only-hurt-together", [*water, *pair, looks("shelf", 7 * DAY, "aurora", water=10)], rules(SHOP, MINE), {
+            **ends("shop", 1000 + 4000 - 12000 // 2, 1000, 1000 + 4000 - 1000, answer="yes", atLow="no", firm=False), "doubts/no-clock|-|-|shop/shifts/pays:purpose:shop/low": 0,
+            "doubts/no-clock|-|-|shop/shifts/pays:purpose:shop/high": 3000, f"{name}/together/low": -2000, f"{name}/together/high": 0}),
+        ("the-pool-changes", pool, rules(SHOP, MINE), {**ends("shop", 1000 + 6000 - 9 * 800, 1000, 1000 + 6000 - 9 * 400, firm=False)}),
+        ("bought-on-day-4", plates(at=4 * DAY), limit, {**ends("shop", 20000 - 31000 // 2, 20000 - 31000 // 2, 20000 - 31000 // 2, firm=True)}),
+        ("bought-on-day-5", plates(at=5 * DAY), limit, {**ends("shop", 20000 - 21000, 20000 - 21000, 20000 - 21000, firm=True)}),
+        ("a-limit-begins", plates(at=None, seen=11 * DAY), limit, {**ends("shop", 20000 - 21000, 20000 - 10000, 20000 - 10000, firm=False)}),
+        ("sold-on-day-1", crates(at=DAY), bids, {**ends("shop", 10000 - 8000, 10000 - 8000, 10000 - 8000, firm=True)}),
+        ("sold-on-day-6", crates(at=6 * DAY), bids, {**ends("shop", 3000 - 8000, 10000 - 8000, 10000 - 8000, firm=False)}),
+        ("a-price-ends", crates(at=None, seen=7 * DAY), bids, {**ends("shop", -8000, 0, 10000 - 8000, firm=False)}),
+        ("since-the-opening", young, rules({**ORDER, "revisions": [since]}), {**ends("order-1", 400 - 800, 400 - 800, 400 - 800 + 2700 - 2400, answer="no", firm=True)})]
+
+
+@story
+def to_and_fro():
+    crates, shop = begins(100000, thing("crate", 40, 32000)), rules(SHOP)
+    plates, name = begins(100000, thing("plate", 10, 10000)), "verdicts/pays:purpose:shop"
+    away = lambda **more: sells("away", item="crate", units=10, amount=20000, party="kestrel", **more)
+    left = lambda units, item="crate": looks("shelf", 7 * DAY, "aurora", **{item: units})
+    owed = {"as": "receivable"}
+    ten = begins(100000, thing("crate", 10, 8000))
+    return [
+        ("sold-nobody-noted-when", [crates, away(at=None, seen=DAY), buys("back", 3 * DAY, "crate", 10, 15000), left(50)], shop, {**ends("shop", 0, 0, 20000 - 15000)}),
+        ("given-nobody-noted-when", [crates, uses("away", None, "crate", 10, "aid", party="kestrel", purpose="shop", seen=DAY), buys("back", 3 * DAY, "crate", 10, 6000), left(50)], shop, {**ends("shop", -6000, 0, 0)}),
+        ("back-nobody-noted-when", [crates, away(at=DAY), buys("back", None, "crate", 10, 15000, seen=6 * DAY), left(30)], shop, {**ends("shop", 20000 - 15000, 20000 - 8000, 20000 - 8000, firm=True)}),
+        ("goes-back-to-its-seller", [plates, buys("ten", DAY, "plate", 10, 1000, party="vega"), sells("goes-back", 2 * DAY, "plate", 10, 9000), left(10, "plate")], shop, {
+            **ends("shop", 9000 - 1000, 9000 - 1000, 9000 - 1000, firm=True), "purposes/shop/case/returnGains": 8000, "purposes/shop/case/sales": 8000, "position/stock/closing": 10000}),
+        ("the-purchase-is-typed", [plates, buys("ten", DAY, "plate", 10, 1000, party="vega", evidence=[]), sells("goes-back", 2 * DAY, "plate", 10, 9000), left(10, "plate")], shop, {
+            **ends("shop", 9000 - 10000, 9000 - 1000, 9000 - 1000, firm=False)}),
+        ("bought-nobody-noted-when", [plates, earns("guests", HOUR, 5000), buys("ten", None, "plate", 10, 1000, party="vega", seen=DAY), sells("goes-back", 2 * DAY, "plate", 10, 9000), left(0, "plate")], shop, {
+            **ends("shop", 5000 + 9000 - 10000, 5000 + 9000 - 10000, 5000 + 9000 - 1000, firm=True)}),
+        ("a-friend-sells-back", [ten, sells("on-credit", DAY, "crate", 10, 10000, party="pilot-5", by=owed), buys("half-back", 3 * DAY, "crate", 5, 3000, party="pilot-5", purpose="order-1"),
+                                 purse(7 * DAY, 97000), left(5)], rules(SHOP, ORDER), {
+            **ends("shop", 5000 - 4000 - 10000, 5000 - 4000, 5000 - 4000), **ends("order-1", 0, 5000 - 3000, 5000 - 3000), **ends("earned", 1000 + 2000 - 10000, 1000 + 2000, 1000 + 2000),
+            "purposes/order-1/case/returnGains": 2000, "purposes/order-1/case/sales": 2000}),
+        ("a-friend-buys-back", [begins(100000), buys("ten", DAY, "plate", 10, 10000, party="pilot-5"), sells("goes-back", 2 * DAY, "plate", 10, 15000, party="pilot-5", by=owed), purse(7 * DAY, 90000), left(0, "plate")], shop, {
+            **ends("shop", 5000 - 15000, 5000, 5000, firm=False), "purposes/shop/case/returnGains": 5000}),
+        ("at-another-station", [plates, sells("here", DAY, "plate", 10, 20000), buys("there", 3 * DAY, "plate", 10, 21000, party="vega", place="borealis"), purse(7 * DAY, 99000),
+                                left(0, "plate"), looks("far-shelf", 7 * DAY, "borealis", plate=10)], shop, {
+            **ends("shop", 20000 - 10000, 20000 - 10000, 20000 - 10000, firm=True), "performance/sales/amount": 20000}),
+        ("a-friend-at-another-station", [plates, sells("here", DAY, "plate", 10, 20000, party="pilot-5"), buys("there", 3 * DAY, "plate", 10, 21000, party="pilot-5", place="borealis"), purse(7 * DAY, 99000),
+                                         left(0, "plate"), looks("far-shelf", 7 * DAY, "borealis", plate=10)], shop, {
+            **ends("shop", 20000 - 21000, 20000 - 21000, 20000 - 21000, firm=True), "performance/sales/amount": 0, "position/stock/closing": 10000}),
+        ("feeds-nobody", [begins(100000), buys("ten", HOUR, "crate", 10, 6000), sells("three", DAY, "crate", 3, 3000, purpose="order-1"), buys("three-back", 3 * DAY, "crate", 3, 2700, party="vega", purpose="order-1"),
+                          left(10)], rules(SHOP, ORDER), {
+            f"{name}/answer": "quiet", "purposes/shop/case/feeds": False, "verdicts/pays:purpose:order-1/value": 3000 - 2700, "position/stock/closing": 6000}),
+        ("comes-back-elsewhere", [plates, sells("here", DAY, "plate", 10, 20000, party="pilot-5"), buys("there", 2 * DAY, "plate", 10, 21000, party="pilot-5", place="borealis"),
+                                  sells("on-there", 3 * DAY, "plate", 10, 11800, place="borealis", evidence=[]), purse(7 * DAY, 110800), left(0, "plate"), looks("far-shelf", 7 * DAY, "borealis", plate=0)], shop, {
+            **ends("shop", 20000 - 21000, 20000 - 21000 + 11800 - 10000, 20000 - 21000 + 11800 - 10000), "doubts/asserted|-|-|shop/shifts/solvent/low": 10000 - 11800, "verdicts/solvent/together/low": 0})]
+
+
+@story
+def at_the_dock():
+    places, hold = [*STATIONS, HOLD], "hold:pilot-1"
+    loads = event("loads", "move", HOUR, {"goods": [thing("plate", 10)], "from": {"place": "aurora"}, "to": {"place": hold}})
+    first, quotes = begins(100000, thing("plate", 10, 10000)), [bid("plate", 900, 100, day) for day in (1, 3, 7)]
+    sold = sells("to-vega", DAY, "plate", 10, 20000)
+    back = lambda **more: buys("from-vega", item="plate", units=10, amount=21000, party="vega", to=hold, **more)
+    return [
+        ("out-of-the-hold", [first, loads, sells("to-a-friend", DAY, "plate", 10, 20000, party="pilot-5", out_of=hold)], rules(SHOP, places=places, quotes=quotes), {
+            "friends/related|pilot-5|sales|plate|sold/priced": 10, "friends/related|pilot-5|sales|plate|sold/above": 20000 - 9000, **ends("shop", 9000 - 10000, 20000 - 10000, 20000 - 10000, firm=False)}),
+        ("into-the-hold", [first, sold, back(at=3 * DAY)], rules(SHOP, places=places, quotes=quotes), {"performance/sales/amount": 0, **ends("shop", 20000 - 21000, 20000 - 21000, 20000 - 21000, firm=True)}),
+        ("into-the-hold-nobody-noted-when", [first, sold, back(at=None, seen=3 * DAY)], rules(SHOP, places=places, quotes=quotes), {**ends("shop", 20000 - 21000, 20000 - 10000, 20000 - 10000, firm=False)})]
+
+
+@story
+def a_right():
+    take = lambda amount: event("berth", "begin", DAY, {"as": "right", "cash": [{"place": "treasury", "amount": str(amount)}]}, lot="berth-1", place="aurora", party="kestrel", purpose="shop")
+    pass_on = lambda amount, party: event("passed-on", "sell", 3 * DAY, {"plant": [{"lot": "berth-1", "amount": str(amount)}], "by": [PURSE]}, place="aurora", party=party, purpose="shop")
+    case, shop = "purposes/shop/case", rules(SHOP)
+    return [
+        ("bought", [begins(100000), take(8000)], shop, {f"{case}/sales": 0, f"{case}/rightsSales": 0, "verdicts/pays:purpose:shop/answer": "quiet", "position/rights/closing": 8000}),
+        ("sold-to-another", [begins(100000), take(8000), pass_on(12000, "vega")], shop, {f"{case}/rightsSales": 12000, f"{case}/sales": 12000, **ends("shop", 4000, 4000, 4000, answer="yes", firm=True)}),
+        ("sold-for-less", [begins(100000), take(8000), pass_on(5000, "vega")], shop, {f"{case}/rightsSales": 5000, **ends("shop", -3000, -3000, -3000, answer="no", firm=True)}),
+        ("given-back", [begins(100000), take(8000), pass_on(12000, "kestrel")], shop, {f"{case}/rightsSales": 0, f"{case}/returnGains": 4000, **ends("shop", 4000, 4000, 4000, answer="yes", firm=True)})]
+
+
+@story
+def just_its_cost():
+    helped = event("patron", "collect", HOUR, {"from": [{"as": "support", "amount": "500"}], "to": [PURSE]}, place="aurora", party="kestrel", purpose="shop")
+    typed = [begins(100000), helped, buys("plates", DAY, "plate", 10, 8000), sells("sale", 2 * DAY, "plate", 10, 7600, evidence=[]), looks("shelf", 7 * DAY, "aurora", plate=0)]
+    nameless = [begins(100000), buys("plates", DAY, "plate", 10, 8000), sells("sale", 2 * DAY, "plate", 10, 8000, purpose=None), looks("shelf", 7 * DAY, "aurora", plate=0)]
+    row = "doubts/no-purpose|-|-|shop/shifts/pays:purpose:shop"
+    return [
+        ("a-typed-sale", typed, rules(SHOP), {**ends("shop", 500 - 400, 500 - 400, 500, answer="yes", firm=False), "doubts/asserted|-|-|shop/shifts/pays:purpose:shop/fewer": 7600}),
+        ("for-nobody", nameless, rules(SHOP), {**ends("shop", 0, 0, 0, firm=False), f"{row}/more": 8000, f"{row}/low": 0, f"{row}/high": 0})]
+
+
+def files():
+    out = {}
+    for name, make in STORIES.items():
+        for part, events, told, expect in make():
+            stem = f"{name}/{part}."
+            out[f"{stem}events.ndjson"], out[f"{stem}policy.json"] = lines(events), page(told)
+            values = {key: value if value is None or isinstance(value, (bool, str)) else str(value) for key, value in expect.items()}
+            out[f"{stem}expect.json"] = page({"journal": f"{part}.journal.ndjson", "values": values})
+    return out
+
+
+def book(program, events, rules):
+    return subprocess.run([program, "book", str(events), str(rules)], capture_output=True, text=True)
+
+
+def journals(program):
+    out, home = {}, pathlib.Path(tempfile.mkdtemp())
+    for path, text in files().items():
+        (home / path.replace("/", "-")).write_text(text)
+    for path in (path for path in files() if path.endswith(".events.ndjson")):
+        stem = path.removesuffix(".events.ndjson")
+        done = book(program, *(home / f"{stem.replace('/', '-')}.{end}" for end in ("events.ndjson", "policy.json")))
+        if done.returncode:
+            sys.exit(f"{stem}: {done.stderr or done.stdout}")
+        out[f"{stem}.journal.ndjson"] = done.stdout
+    return out

@@ -1,0 +1,10 @@
+{
+ "journal": "since-the-opening.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:order-1/low": "-400",
+  "verdicts/pays:purpose:order-1/value": "-400",
+  "verdicts/pays:purpose:order-1/high": "-100",
+  "verdicts/pays:purpose:order-1/answer": "no",
+  "verdicts/pays:purpose:order-1/firm": true
+ }
+}

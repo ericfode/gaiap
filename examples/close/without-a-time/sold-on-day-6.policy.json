@@ -1,0 +1,84 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "0",
+  "toMs": "604800000",
+  "knownByMs": "691200000"
+ },
+ "prior": null,
+ "pools": "place",
+ "materiality": "10000",
+ "purposes": [
+  {
+   "id": "shop",
+   "parent": null,
+   "title": "shop",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  }
+ ],
+ "places": [
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  },
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "quarry",
+   "parent": null,
+   "kind": "station"
+  }
+ ],
+ "parties": [
+  {
+   "id": "guests",
+   "kind": "autonomous"
+  },
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "pilot-5",
+   "kind": "related"
+  }
+ ],
+ "uses": [],
+ "quotes": [
+  {
+   "item": "crate",
+   "place": "aurora",
+   "side": "bid",
+   "price": "1200",
+   "depth": "10",
+   "atMs": "86400000"
+  },
+  {
+   "item": "crate",
+   "place": "aurora",
+   "side": "bid",
+   "price": "300",
+   "depth": "10",
+   "atMs": "518400000"
+  }
+ ],
+ "baseline": null,
+ "public": null
+}

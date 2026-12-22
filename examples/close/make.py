@@ -1,8 +1,10 @@
-"""Write the hand-worked closes of the Lantern world: python3 examples/close/make.py"""
+"""Write the hand-worked closes of the Lantern world: python3 examples/close/make.py [--book gaiap]"""
 
 import json
 import pathlib
+import sys
 
+import booked
 from notation import DAY, entry, lines, mv, page, policy, purpose
 
 HERE = pathlib.Path(__file__).parent
@@ -1976,12 +1978,13 @@ def files():
                 out[shared] = text
             out[f"{stem}policy.json"] = page(rules)
             out[f"{stem}expect.json"] = page({"journal": shared.split("/")[1], "values": values})
-    return out
+    return {**out, **booked.files()}
 
 
 if __name__ == "__main__":
-    for path, text in files().items():
+    written = {**files(), **(booked.journals(sys.argv[2]) if sys.argv[1:2] == ["--book"] else {})}
+    for path, text in written.items():
         target = HERE / path
         target.parent.mkdir(exist_ok=True)
         target.write_text(text)
-    print(json.dumps({"files": len(files()), "cases": len(CASES)}))
+    print(json.dumps({"files": len(written), "cases": len(CASES) + len(booked.STORIES)}))

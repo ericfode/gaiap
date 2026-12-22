@@ -1,0 +1,11 @@
+{
+ "journal": "out-of-the-hold.journal.ndjson",
+ "values": {
+  "friends/related|pilot-5|sales|plate|sold/priced": "10",
+  "friends/related|pilot-5|sales|plate|sold/above": "11000",
+  "verdicts/pays:purpose:shop/low": "-1000",
+  "verdicts/pays:purpose:shop/value": "10000",
+  "verdicts/pays:purpose:shop/high": "10000",
+  "verdicts/pays:purpose:shop/firm": false
+ }
+}

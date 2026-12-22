@@ -1,0 +1,9 @@
+{
+ "journal": "sold-on-day-6.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-5000",
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/high": "2000",
+  "verdicts/pays:purpose:shop/firm": false
+ }
+}
