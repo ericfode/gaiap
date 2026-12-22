@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 499 |
+| settled | The text decides, and nothing else is missing | 500 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 64 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 68 |
 | refused | No rule, on purpose | 21 |
@@ -451,7 +451,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
 | P84 | A ship is sold, and no entry says how it came. Does the report stop there? | Big group, implementer | No. The ship is found at that moment, without a price, and stands among the gaps | [203] | settled, needs code |
 
-<details><summary><b>70 more rows, all settled</b></summary>
+<details><summary><b>71 more rows, all settled</b></summary>
 
 | Id | Missing input | Who is hurt | Where it now comes from | Section | Status |
 |---|---|---|---|---|---|
@@ -525,6 +525,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P81 | A friend sells to us twice in one day. Vega offers as many units as one of the two deals. Does that price test both? | Implementer | Only as many units as Vega has, the earlier deal first | [401], [403] | settled |
 | P83 | One friend sells the group water, and another one buys it. What does the third answer say about it? | Implementer | Nothing, because both deals go. A friend's low price is replaced only for what was used, lost or sold to others | [602] | settled |
 | P85 | A trader buys plates from Kestrel at Aurora and sells plates to Kestrel at Borealis, all week. Did they come back each time? | Pilot, implementer | No. What lies at another place is another thing, unless the partner is a friend or unknown | [317] | settled |
+| P86 | An order earned 20 cr and nobody recorded an hour. What did it earn for each hour? | Implementer | There is no such number. Both amounts are printed. Zero would say that the work was worth nothing | [103] | settled |
 
 </details>
 

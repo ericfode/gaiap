@@ -85,6 +85,7 @@ Use the faction profile as soon as people share the result, outside money is rai
 | Count | The amount was not checked | [203] |
 | Fresh evidence | Old evidence is shown and decides nothing | [206] |
 | Agreed term: interest, due date, life | No interest, no due date, no wear | [310], [318], [307] |
+| Hour, unit or tied-up credit to divide by | There is no ratio. The amounts stand beside each other | [103] |
 | Limit in the policy | One day for evidence, 7 days for open items, 30 days for an order, zero for gaps | [206], [318], [1001], [805] |
 | Goal or baseline | The results are printed, and the verdict is `unknown` | [607], [501] |
 | Public file | `unavailable`, and no verdict | [1102] |
@@ -254,7 +255,7 @@ Whoever stands on the faction's public roster is `member` or `related`, never `i
 
 1. Keep exact whole amounts: credits in hundredths (centi-cr), goods in units by item, state and place, pilot time in milliseconds, operator cost in tokens and millionths of a dollar, results in their own unit.
 2. Reconcile each unit by itself.
-3. Never add two units together or turn one into the other. Show them side by side. A ratio may connect them. It never makes credits.
+3. Never add two units together or turn one into the other. Show them side by side. A ratio may connect them, if there is something to divide by. It never makes credits.
 4. Record operator cost when it is used, by pilot and purpose. Keep what was really paid apart from what a model estimates.
 
 | `guest-water`, one week, 4 guests | Total | Per guest |

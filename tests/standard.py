@@ -3894,6 +3894,7 @@ class Shape(Text):
             "Count": {"203": "Say that the amount was not checked."},
             "Fresh evidence": {"206": "Old evidence is shown, but it decides nothing."},
             "Agreed term: interest, due date, life": {"310": "Without agreed terms there is none.", "318": "The age runs from the last outside evidence", "307": "Where the life is not known, charge no wear."},
+            "Hour, unit or tied-up credit to divide by": {"103": "A ratio may connect them, if there is something to divide by."},
             "Limit in the policy": {"206": "The limit of age is one day.", "318": "The limit is 7 days.", "1001": "or for 30 days after its first entry if none was set.", "805": "A policy without a limit has a limit of zero."},
             "Goal or baseline": {"607": "No goal where one is needed: unknown, with the results.", "501": "The verdict is unknown"},
             "Public file": {"1102": "The file that would decide is missing, late or unreadable"},
