@@ -26,7 +26,6 @@
 {"table":"balances","row":{"account_id":"equity:opening_balance:water","unit":"item:water","basis":"starter_capital","before_scaled":0,"within_scaled":-45}}
 {"table":"balances","row":{"account_id":"expense:cogs_volume:water","unit":"item:water","basis":"cash_realized","before_scaled":0,"within_scaled":4}}
 {"table":"balances","row":{"account_id":"expense:combat_ammo:round","unit":"item:round","basis":"cash_realized","before_scaled":0,"within_scaled":5}}
-{"table":"balances","row":{"account_id":"expense:craft_input:ore","unit":"item:ore","basis":"cash_realized","before_scaled":0,"within_scaled":20}}
 {"table":"balances","row":{"account_id":"expense:exchange_or_service_fee","unit":"cr","basis":"cash_realized","before_scaled":0,"within_scaled":295}}
 {"table":"balances","row":{"account_id":"expense:facility_labor:foundry","unit":"cr","basis":"cash_realized","before_scaled":0,"within_scaled":3000}}
 {"table":"balances","row":{"account_id":"expense:fuel_burn:fuel","unit":"item:fuel","basis":"cash_realized","before_scaled":0,"within_scaled":24}}
@@ -42,13 +41,13 @@
 {"table":"balances","row":{"account_id":"revenue:salvage_scrap","unit":"cr","basis":"cash_realized","before_scaled":0,"within_scaled":-1000}}
 {"table":"balances","row":{"account_id":"revenue:salvage_scrap:steel","unit":"item:steel","basis":"cash_realized","before_scaled":0,"within_scaled":-1}}
 {"table":"balances","row":{"account_id":"stock:bunker:aurora:fuel","unit":"item:fuel","basis":"starter_capital","before_scaled":0,"within_scaled":100}}
+{"table":"balances","row":{"account_id":"stock:craft_wip:foundry:ore","unit":"item:ore","basis":"internal_transfer","before_scaled":0,"within_scaled":20}}
 {"table":"balances","row":{"account_id":"stock:gift_transit:aurora:water","unit":"item:water","basis":"internal_transfer","before_scaled":0,"within_scaled":3}}
 {"table":"balances","row":{"account_id":"stock:lockbox:aurora:steel","unit":"item:steel","basis":"starter_capital","before_scaled":0,"within_scaled":3}}
 {"table":"balances","row":{"account_id":"stock:lockbox:aurora:water","unit":"item:water","basis":"internal_transfer","before_scaled":0,"within_scaled":16}}
 {"table":"balances","row":{"account_id":"stock:lockbox:aurora:water","unit":"item:water","basis":"starter_capital","before_scaled":0,"within_scaled":40}}
 {"table":"balances","row":{"account_id":"stock:lockbox:borealis:water","unit":"item:water","basis":"cash_realized","before_scaled":0,"within_scaled":6}}
-{"table":"balances","row":{"account_id":"stock:lockbox:foundry:ore","unit":"item:ore","basis":"cash_realized","before_scaled":0,"within_scaled":-20}}
-{"table":"balances","row":{"account_id":"stock:lockbox:foundry:ore","unit":"item:ore","basis":"internal_transfer","before_scaled":0,"within_scaled":20}}
+{"table":"balances","row":{"account_id":"stock:lockbox:foundry:ore","unit":"item:ore","basis":"internal_transfer","before_scaled":0,"within_scaled":0}}
 {"table":"balances","row":{"account_id":"stock:pilot_cargo:pilot-1:ore","unit":"item:ore","basis":"cash_realized","before_scaled":0,"within_scaled":20}}
 {"table":"balances","row":{"account_id":"stock:pilot_cargo:pilot-1:ore","unit":"item:ore","basis":"internal_transfer","before_scaled":0,"within_scaled":-20}}
 {"table":"balances","row":{"account_id":"stock:pilot_cargo:pilot-2:water","unit":"item:water","basis":"cash_realized","before_scaled":0,"within_scaled":16}}
@@ -146,8 +145,8 @@
 {"table":"postings","row":{"posting_id":48,"group_id":"postgres:21","at_ms":1800000720000,"unit":"item:ore","line_no":1,"account_id":"stock:lockbox:foundry:ore","delta_scaled":20,"order_id":"mine-ore","base_id":"foundry","pilot_id":"pilot-1","basis":"internal_transfer","suspense_root_id":null}}
 {"table":"postings","row":{"posting_id":51,"group_id":"postgres:23","at_ms":1800000840000,"unit":"cr","line_no":2,"account_id":"expense:facility_labor:foundry","delta_scaled":3000,"order_id":"lantern-steel","base_id":"foundry","pilot_id":"pilot-1","basis":"cash_realized","suspense_root_id":null}}
 {"table":"postings","row":{"posting_id":52,"group_id":"postgres:23","at_ms":1800000840000,"unit":"cr","line_no":3,"account_id":"asset:treasury_clearing","delta_scaled":-3000,"order_id":"lantern-steel","base_id":"foundry","pilot_id":"pilot-1","basis":"cash_realized","suspense_root_id":null}}
-{"table":"postings","row":{"posting_id":49,"group_id":"postgres:23","at_ms":1800000840000,"unit":"item:ore","line_no":0,"account_id":"expense:craft_input:ore","delta_scaled":20,"order_id":"lantern-steel","base_id":"foundry","pilot_id":"pilot-1","basis":"cash_realized","suspense_root_id":null}}
-{"table":"postings","row":{"posting_id":50,"group_id":"postgres:23","at_ms":1800000840000,"unit":"item:ore","line_no":1,"account_id":"stock:lockbox:foundry:ore","delta_scaled":-20,"order_id":"lantern-steel","base_id":"foundry","pilot_id":"pilot-1","basis":"cash_realized","suspense_root_id":null}}
+{"table":"postings","row":{"posting_id":49,"group_id":"postgres:23","at_ms":1800000840000,"unit":"item:ore","line_no":0,"account_id":"stock:craft_wip:foundry:ore","delta_scaled":20,"order_id":"lantern-steel","base_id":"foundry","pilot_id":"pilot-1","basis":"internal_transfer","suspense_root_id":null}}
+{"table":"postings","row":{"posting_id":50,"group_id":"postgres:23","at_ms":1800000840000,"unit":"item:ore","line_no":1,"account_id":"stock:lockbox:foundry:ore","delta_scaled":-20,"order_id":"lantern-steel","base_id":"foundry","pilot_id":"pilot-1","basis":"internal_transfer","suspense_root_id":null}}
 {"table":"postings","row":{"posting_id":55,"group_id":"postgres:26","at_ms":1800001200000,"unit":"cr","line_no":0,"account_id":"asset:pilot_wallet:pilot-3","delta_scaled":7500,"order_id":"guard-lanes","base_id":null,"pilot_id":"pilot-3","basis":"cash_realized","suspense_root_id":null}}
 {"table":"postings","row":{"posting_id":56,"group_id":"postgres:26","at_ms":1800001200000,"unit":"cr","line_no":1,"account_id":"revenue:mission_or_bounty","delta_scaled":-7500,"order_id":"guard-lanes","base_id":null,"pilot_id":"pilot-3","basis":"cash_realized","suspense_root_id":null}}
 {"table":"postings","row":{"posting_id":57,"group_id":"postgres:26","at_ms":1800001200000,"unit":"item:fuel","line_no":2,"account_id":"stock:ship_tank:pilot-3:fuel","delta_scaled":-1,"order_id":"guard-lanes","base_id":null,"pilot_id":"pilot-3","basis":"cash_realized","suspense_root_id":null}}

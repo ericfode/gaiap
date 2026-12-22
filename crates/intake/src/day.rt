@@ -4,7 +4,7 @@ use wire::{J, R, Sheet, obj, s};
 use crate::accounts::Kind;
 use crate::claim::{Tale, Teller, personal, pilots, told};
 use crate::cross::cross;
-use crate::fact::{Facts, NO_BOOKS};
+use crate::fact::{Facts, NO_BOOKS, STORE};
 use crate::flow::{BUY, FOUND, Flow, MISSING, SELL, Spot, pick};
 use crate::read::{Rows, moment, units, whole, word};
 use crate::story::{Gap, Now, Story, stored, txt, with};
@@ -247,9 +247,16 @@ impl Story<'_> {
     }
 
     fn first_seen(&mut self, looks: &[Look], tale: &Tale, sums: &mut Sums) {
-        let mut first: BTreeMap<Sym, i64> = BTreeMap::new();
+        let (mut first, mut read): (BTreeMap<Sym, i64>, BTreeMap<&str, i64>) = (BTreeMap::new(), BTreeMap::new());
+        for fact in &tale.facts.all {
+            let Some((base, _)) = self.names.text(fact.id).strip_prefix(STORE).and_then(|rest| rest.split_once(':')) else { continue };
+            read.entry(base).or_insert(fact.at);
+        }
         for look in looks.iter().filter(|look| look.actor.is_none()) {
-            for spot in &look.places { if self.counted.insert(spot.name) { first.insert(spot.name, look.at); } }
+            for spot in &look.places {
+                let known = read.get(self.names.text(spot.name)).is_some_and(|at| *at < look.at);
+                if self.counted.insert(spot.name) && !known { first.insert(spot.name, look.at); }
+            }
         }
         let mut moved: BTreeMap<(Sym, Sym), i128> = BTreeMap::new();
         for fact in &tale.facts.all {
@@ -303,17 +310,27 @@ impl Story<'_> {
     }
 
     fn guests_at_start(&mut self, sums: &mut Sums) {
+        let mut lent: BTreeMap<String, Vec<Flow>> = BTreeMap::new();
         for ((spot, unit), amount) in sums.clone() {
             if spot.kind != Kind::Guest { continue; }
             sums.remove(&(spot, unit));
+            let parts: Vec<&str> = self.names.text(spot.name).split(':').collect();
             let mut left = -amount;
             for ((hold, own), units) in sums.iter_mut() {
+                let Some(pilot) = self.names.text(hold.name).strip_prefix("hold:") else { continue };
                 let part = left.min(*units);
-                if *own != unit || part <= 0 || !self.names.text(hold.name).starts_with("hold:") { continue; }
+                if *own != unit || part <= 0 || parts.len() == 4 && parts[2] != pilot { continue; }
                 *units -= part;
                 left -= part;
+                lent.entry(pilot.to_string()).or_default().push(Flow::came(unit, part, *hold, "lent"));
             }
         }
+        for (pilot, flows) in lent {
+            let lot = self.names.intern(&format!("carried:before:{pilot}"));
+            self.now.actor = self.names.intern(&pilot);
+            self.lend(lot, NONE, &flows, Vec::new());
+        }
+        self.now.actor = NONE;
     }
 
     fn stand(&mut self, sums: Sums) {

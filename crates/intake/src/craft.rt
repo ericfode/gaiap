@@ -58,11 +58,11 @@ impl Story<'_> {
         self.instants();
         let mut put = pick(&mut self.flows, |flow| flow.word == PRODUCT && flow.goes());
         let mut got = pick(&mut self.flows, |flow| flow.word == PRODUCT);
-        let refund = {
-            let names = &*self.names;
-            pick(&mut got, |flow| names.text(flow.from.name).starts_with("expense:"))
-        };
-        if !refund.is_empty() || self.told.did == "spacemolt_facility/job_cancel" || text(&field(&self.told.details, "action")) == "job_cancel" { self.cancel(refund); }
+        let names = &*self.names;
+        let back = pick(&mut got, |flow| !names.text(flow.from.name).starts_with("revenue:"));
+        let ends = |key: &str, word: &str| text(&field(&self.told.details, key)) == word;
+        if !back.is_empty() || self.told.did == "spacemolt_facility/job_cancel" || ends("action", "job_cancel") || ends("kind", "cancel") { self.cancel(back); }
+        let ended = self.heard(&mut got);
         let bills = self.bills();
         let last = bills.len();
         for (number, bill) in bills.into_iter().enumerate() {
@@ -79,11 +79,10 @@ impl Story<'_> {
         }
         if !put.is_empty() {
             let name = self.text(self.now.id).to_string();
-            let makes: Bag = got.iter().map(|flow| (self.text(flow.unit).to_string(), flow.amount)).collect();
+            let makes: Bag = got.iter().filter(|flow| flow.job.is_none()).map(|flow| (self.text(flow.unit).to_string(), flow.amount)).collect();
             self.start(&name, "", &makes, put);
         }
-        self.heard(&mut got);
-        if !got.is_empty() { self.deliver(got); }
+        if !got.is_empty() || !ended.is_empty() { self.deliver(got, &ended); }
     }
 
     fn instants(&mut self) {
@@ -129,46 +128,54 @@ impl Story<'_> {
         for (unit, gives) in makes { self.recipes.insert((*unit, base), Recipe { gives: *gives, takes: takes.clone(), fees }); }
     }
 
-    fn heard(&mut self, got: &mut Vec<Flow>) {
+    fn heard(&mut self, got: &mut Vec<Flow>) -> BTreeSet<Sym> {
         let messages: Vec<J> = self.told.messages("crafting_update").into_iter().cloned().collect();
-        for one in messages {
-            let (venue, pilot) = (text(&field(&one, "storage")), self.now.actor);
+        let (mut ended, mut all) = (BTreeSet::new(), Vec::new());
+        for one in messages.iter().flat_map(|one| if list(one, "jobs").is_empty() { vec![one.clone()] } else { list(one, "jobs").to_vec() }) {
+            let (name, venue, pilot) = (text(&field(&one, "jobId")), text(&field(&one, "storage")), self.now.actor);
+            let job = if name.is_empty() { NONE } else { self.names.intern(&format!("job:{name}")) };
+            if matches!(one.get("completed"), Some(J::Bool(true))) { ended.insert(job); }
             let faction = venue.starts_with("faction");
             let place = if faction { self.shelf(NONE) } else if venue == "cargo" { self.spot(Kind::Goods, &format!("hold:{}", self.names.text(pilot).to_string())) } else { self.shelf(pilot) };
             for (unit, amount) in bag(list(&one, "outputs"), 1) {
                 let unit = self.names.intern(&unit);
-                let shown = sum(got, |flow| flow.unit == unit).min(amount);
+                let shown = carve(got, amount, |flow| flow.unit == unit && (flow.job == job || flow.job.is_none()));
+                let left = amount - sum(&shown, |_| true);
                 if faction { *self.delivered.entry((pilot, unit)).or_insert(0) += amount; }
-                if shown < amount {
-                    self.early(place, unit, amount - shown);
-                    got.push(Flow { early: [false, true], ..Flow::came(unit, amount - shown, place, PRODUCT) });
-                }
+                all.extend(shown.iter().map(|flow| Flow { job, ..*flow }));
+                if left == 0 { continue; }
+                self.early(place, unit, left);
+                all.push(Flow { job, early: [false, true], ..Flow::came(unit, left, place, PRODUCT) });
             }
         }
+        got.append(&mut all);
+        ended
     }
 
-    fn deliver(&mut self, got: Vec<Flow>) {
+    fn deliver(&mut self, got: Vec<Flow>, ended: &BTreeSet<Sym>) {
         let mut got = got;
         let open: BTreeSet<String> = list(&self.told.details, "jobs").iter().map(|one| format!("job:{}", text(&field(one, "job_id")))).collect();
+        let named: BTreeSet<Sym> = got.iter().map(|flow| flow.job).chain(ended.iter().copied()).collect();
         let now = self.now;
-        let mut lots: Vec<(bool, bool, bool, Sym)> = self.jobs.iter().map(|(lot, job)| (*lot != self.current(), job.pilot != now.actor, job.base != now.place, *lot)).collect();
-        lots.retain(|row| !(row.1 && row.2) && !open.contains(self.text(row.3)));
+        let mut lots: Vec<(bool, bool, bool, bool, Sym)> = self.jobs.iter().map(|(lot, job)| (!named.contains(lot), *lot != self.current(), job.pilot != now.actor, job.base != now.place, *lot)).collect();
+        lots.retain(|row| !row.0 || !(row.2 && row.3) && !open.contains(self.text(row.4)));
         lots.sort();
-        for (_, _, _, lot) in lots {
+        for (_, _, _, _, lot) in lots {
             let Some(job) = self.jobs.get_mut(&lot) else { continue };
-            let mut goods = Vec::new();
+            let mut goods = pick(&mut got, |flow| flow.job == lot);
             for (unit, left) in job.makes.iter_mut() {
-                let part = carve(&mut got, *left, |flow| flow.unit == *unit);
+                *left = (*left - sum(&goods, |flow| flow.unit == *unit)).max(0);
+                let part = carve(&mut got, *left, |flow| flow.unit == *unit && flow.job.is_none());
                 *left -= sum(&part, |_| true);
                 goods.extend(part);
             }
-            job.makes.retain(|_, left| *left > 0);
-            if !goods.is_empty() { self.finish(lot, goods); }
+            job.makes.retain(|_, left| *left > 0 && !ended.contains(&lot));
+            if !goods.is_empty() { self.finish(lot, goods); } else if ended.contains(&lot) { self.stop(lot, Some(Bag::new()), &mut Vec::new()); }
         }
         let listed = self.told.details.get("jobs").is_some();
         let mut rest = Vec::new();
         for flow in got {
-            let twice = if listed { self.delivered.get(&(now.actor, flow.unit)).copied().unwrap_or(0).min(flow.amount) } else { 0 };
+            let twice = if listed && flow.job.is_none() { self.delivered.get(&(now.actor, flow.unit)).copied().unwrap_or(0).min(flow.amount) } else { 0 };
             if twice > 0 {
                 self.early(flow.to, flow.unit, -twice);
                 self.delivered.insert((now.actor, flow.unit), 0);
@@ -206,16 +213,27 @@ impl Story<'_> {
 
     fn cancel(&mut self, back: Vec<Flow>) {
         let mut back = back;
-        let named = self.told.named(&["job_id"]);
-        let lot = self.names.intern(&format!("job:{named}"));
-        let same = |lot: &Sym| back.iter().all(|flow| self.has(*lot, flow.unit) == flow.amount);
-        let lot = if self.jobs.contains_key(&lot) { lot } else { self.jobs.keys().copied().find(same).unwrap_or(NONE) };
-        let Some(job) = self.jobs.remove(&lot) else { return self.flows.extend(back.iter().map(|flow| Flow { word: crate::flow::FOUND, ..*flow })) };
-        let refund = self.told.results().iter().find(|one| filled(one, "refunded").is_some()).map(|one| escrowed(one, "refunded"));
+        let refund = |one: &J| filled(one, "refunded").map(|_| escrowed(one, "refunded"));
+        let mut all: Vec<(String, Option<Bag>)> = self.told.results().iter().map(|one| (text(&field(one, "job_id")), refund(one))).collect();
+        if all.len() < 2 { all = vec![(self.told.named(&["job_id"]), all.pop().and_then(|one| one.1))]; }
+        let mut known = false;
+        for (name, refund) in all {
+            let lot = self.names.intern(&format!("job:{name}"));
+            let same = |lot: &Sym| back.iter().all(|flow| self.has(*lot, flow.unit) == flow.amount);
+            let lot = if self.jobs.contains_key(&lot) { lot } else { self.jobs.keys().copied().find(same).unwrap_or(NONE) };
+            if lot.is_none() { continue; }
+            known = true;
+            self.stop(lot, refund, &mut back);
+        }
+        self.flows.extend(back.iter().map(|flow| Flow { word: if known { "collect:recovery:job" } else { crate::flow::FOUND }, ..*flow }));
+    }
+
+    fn stop(&mut self, lot: Sym, refund: Option<Bag>, back: &mut Vec<Flow>) {
+        let Some(job) = self.jobs.remove(&lot) else { return };
         let spot = Spot { kind: Kind::Build, name: lot };
         for (unit, amount) in self.inside(lot) {
             let want = refund.as_ref().map(|bag| bag.get(self.text(unit)).copied().unwrap_or(0)).unwrap_or(amount).min(amount);
-            let shown = carve(&mut back, want, |flow| flow.unit == unit);
+            let shown = carve(back, want, |flow| flow.unit == unit && (flow.job == lot || flow.job.is_none()));
             let mut left = want - sum(&shown, |_| true);
             self.flows.extend(shown.iter().map(|flow| Flow { from: spot, word: "", ..*flow }));
             for home in job.homes.iter().filter(|flow| flow.unit == unit) {
@@ -229,13 +247,12 @@ impl Story<'_> {
         }
         if job.started {
             let cr = self.cr;
-            let goods = pick(&mut back, |flow| flow.unit != cr);
+            let goods = pick(back, |flow| flow.unit != cr && (flow.job == lot || flow.job.is_none()));
             let mut data = if goods.is_empty() { vec![("into", J::Arr(vec![obj(vec![("as", s("waste"))])]))] } else { self.shared(&goods, true) };
             if !goods.is_empty() { data.extend(vec![("how", s("salvaged")), ("final", J::Bool(true))]); }
             self.put("cancel", if goods.is_empty() { "close" } else { "yield" }, lot, NONE, data);
             self.lots.remove(&lot);
         }
-        self.flows.extend(back.iter().map(|flow| Flow { word: "collect:recovery:job", ..*flow }));
     }
 
     pub fn commissions(&mut self) {

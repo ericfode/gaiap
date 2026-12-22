@@ -1,5 +1,6 @@
 asset:pilot_wallet:{pilot} cash wallet:{pilot}
 asset:faction_treasury cash treasury
+asset:faction_treasury:{faction} cash treasury:{faction}
 asset:treasury_clearing cash treasury
 asset:transfer_control_in:treasury cash treasury
 asset:transfer_control_out:treasury cash treasury
@@ -35,7 +36,12 @@ stock:commission_materials:{item} build commission:{commission_id}
 stock:faction_mission_escrow:{item} contract mission:{mission_id}
 stock:gift_transit:{base}:{item} between
 stock:fleet_trade_transit:{base}:{item} between
-stock:carried_freight:{item} guest carried:{shipment_id}
+stock:carried_freight:{pilot}:{item} guest lent lose:forfeit
+ spacemolt/complete_mission lent handed
+ mission_completed lent handed
+ spacemolt/abandon_mission lent handed
+ spacemolt_shipping/deliver lent handed
+stock:carried_freight:{item} guest lent handed
 expense:ship_fitting:{item} fitted
 equity:opening_balance cause open open
 equity:opening_balance:{item} cause open open
@@ -73,6 +79,7 @@ revenue:player_trade_volume:{item} cause buy missing
 expense:exchange_or_service_fee cause found spend:fee
 expense:facility_labor:{base} cause job job
 expense:craft_input:{item} cause job job
+stock:craft_wip:{base}:{item} cause job job
 revenue:crafting_output:{item} cause job job
 revenue:consumable_yield:{item} cause job missing
 revenue:extraction_volume:{item} cause gain:mined missing
