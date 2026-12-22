@@ -30,19 +30,19 @@ pub fn report(journal: &Journal, policy: &Policy, rows: usize) -> R<(J, String)>
     let facts = facts::read(journal, policy)?;
     let jobs = jobs::read(&facts, &prices)?;
     let brings = worth::brings(&facts, &prices)?;
-    let idle = idle::read(&facts, &brings);
+    let idle = idle::read(&facts, &prices)?;
     let mut crafts = prices.crafts()?;
     crafts.retain(|row| !row.item.starts_with("unpriced:"));
     crafts.sort_by_key(|row| (!row.loses, row.adds.is_none(), -row.adds.unwrap_or(0).abs(), row.item.clone(), row.place.clone()));
     let levers = levers::read(&facts, &prices, &jobs, &idle, &crafts)?;
     let wheel = wheel::turns(journal, policy, &prices).unwrap_or(J::Null);
     let questions = ask::read(&facts, &jobs, &idle, &levers, &brings);
-    let (stock, sells) = (facts.shelves.values().map(|shelf| shelf.cost).sum(), brings.values().flatten().sum());
+    let (stock, sells) = (facts.shelves.values().map(|shelf| shelf.cost).sum(), brings.values().filter_map(|row| row.amount).sum());
     let period = policy.period;
     let whole = obj(vec![("format", s("gaiap-report/1")), ("entity", s(&journal.entity)), ("source", s(&journal.source)), ("epoch", s(&journal.epoch)),
         ("period", obj(vec![("fromMs", count(period.from)), ("toMs", count(period.to)), ("knownByMs", count(period.known))])), ("turnMs", count(policy.turn.unwrap_or(period.to - period.from))),
         ("trust", money::trust(&facts)), ("result", money::result(&facts, stock, sells)), ("went", money::went(&facts)), ("jobs", page::jobs(&facts, &jobs, rows)),
-        ("crafts", page::crafts(&facts, &crafts, rows)), ("stock", idle::stock(&facts, &prices, &brings, rows)?), ("stuck", idle.show(&facts, rows)), ("levers", levers.show(&facts, rows)), ("wheel", wheel.clone()), ("ask", ask::show(&questions, rows)), ("checks", checks::read(&facts, &jobs, &levers)?)]);
+        ("crafts", page::crafts(&facts, &crafts, rows)), ("stock", idle::stock(&facts, &prices, &brings, rows)?), ("stuck", idle.show(&facts, rows)), ("levers", levers.show(&facts, rows)), ("wheel", growth::cut(&wheel)), ("ask", ask::show(&questions, rows)), ("checks", checks::read(&facts, &jobs, &levers)?)]);
     Ok((whole, brief::write(&Told { facts: &facts, jobs: &jobs, crafts: &crafts, idle: &idle, levers: &levers, wheel: &wheel, questions: &questions, stock: [stock, sells] })))
 }
 

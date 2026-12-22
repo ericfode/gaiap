@@ -34,9 +34,15 @@ pub fn paid(prices: &Prices, item: &str, place: &str, units: u64) -> R<Vec<Step>
     Ok(prices.brings(item, place, units)?.steps.into_iter().filter(|step| step.source != "gets").collect())
 }
 
-pub fn brings(facts: &Facts, prices: &Prices) -> R<BTreeMap<Spot, Option<i128>>> {
+pub struct Brings {
+    pub amount: Option<i128>,
+    pub from: Vec<String>,
+}
+
+pub fn brings(facts: &Facts, prices: &Prices) -> R<BTreeMap<Spot, Brings>> {
     facts.shelves.iter().map(|(spot, shelf)| {
         let sum = prices.brings(&spot.0, &spot.1, shelf.units)?;
-        Ok((spot.clone(), if sum.short == shelf.units && shelf.units > 0 { None } else { Some(sum.amount as i128) }))
+        let amount = if sum.short == shelf.units && shelf.units > 0 { None } else { Some(sum.amount as i128) };
+        Ok((spot.clone(), Brings { amount, from: sum.steps.into_iter().map(|step| step.source).collect() }))
     }).collect()
 }

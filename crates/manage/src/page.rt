@@ -16,7 +16,7 @@ pub fn jobs(facts: &Facts, jobs: &Jobs, most: usize) -> J {
 }
 
 pub fn crafts(facts: &Facts, crafts: &[Craft], most: usize) -> J {
-    let rows = crafts.iter().enumerate().map(|(at, row)| Row { weight: -(at as i128), name: String::new(), sums: vec![("adds", row.adds.unwrap_or(0)), ("saves", row.saves.unwrap_or(0))], body: craft(row) }).collect();
+    let rows = crafts.iter().enumerate().map(|(at, row)| Row { weight: (crafts.len() - at) as i128, name: String::new(), sums: vec![("adds", row.adds.unwrap_or(0)), ("saves", row.saves.unwrap_or(0))], body: craft(row) }).collect();
     let J::Obj(fields) = list(rows, most) else { return J::Null };
     let sum = |part: &dyn Fn(&Craft) -> Option<i128>| maybe(crafts.iter().filter_map(part).reduce(|a, b| a + b));
     let unknown = crafts.iter().filter(|row| row.adds.is_none()).count() as u64;

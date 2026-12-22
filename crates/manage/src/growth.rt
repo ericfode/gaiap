@@ -2,6 +2,17 @@ use wire::J;
 use crate::words::{a, credits, listed, many, signed, some, title, units};
 
 const WHOLE: i128 = 10_000;
+const TURNS: usize = 8;
+const SHOWN: [&str; 4] = ["turns", "loops", "target", "lots"];
+
+pub fn cut(wheel: &J) -> J {
+    let J::Obj(fields) = wheel else { return J::Null };
+    let short = |name: &str, value: &J| match value {
+        J::Arr(turns) if name == "turns" => J::Arr(turns[turns.len().saturating_sub(TURNS)..].to_vec()),
+        value => value.clone(),
+    };
+    J::Obj(fields.iter().filter(|field| SHOWN.contains(&field.0.as_str())).map(|(name, value)| (name.clone(), short(name, value))).collect())
+}
 
 pub fn last(wheel: &J) -> Option<&J> { wheel.get("turns")?.list().ok()?.last() }
 
