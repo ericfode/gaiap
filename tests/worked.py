@@ -710,7 +710,7 @@ class Reports(Books):
         self.assertEqual([found[name] for name in ("netAssets", "shares", "held", "amount")], [str(cr(130)), "100", "30", str(cr(39))])
 
     def test_103_kinds_of_cost(self):
-        self.says("103.2", "Half of what it brought has landed and takes 6 ÷ 2 = 3 centi-cr. \"Fees\" comes first by name, so these are 2 of fees and 1 of fuel.")
+        self.says("103.2", "Half of what it makes is done and takes 6 ÷ 2 = 3 centi-cr. \"Fees\" comes first by name, so these are 2 of fees and 1 of fuel.")
         paid = [event(word, "spend", DAY, {"by": [CASH], "into": [{"to": "run-1", "as": word, "amount": "3"}]}, lot="run-1") for word in ("fuel", "fee")]
         half = event("y", "yield", 2 * DAY, {"goods": [goods("ore", 1)], "left": "1", "to": {"place": "foundry"}}, lot="run-1")
         ends = event("z", "close", 3 * DAY, {"into": [{"as": "kind"}]}, lot="run-1")
@@ -2254,6 +2254,14 @@ class Reports(Books):
         right = [[0, 200 - 150], [-60, 0], [200 - 150, 200 - 80]]
         self.assertEqual([close for _, close in found], right)
         self.settles("E41", [flow for flow, _ in found], right)
+
+    def test_805_two_deals_without_a_time(self):
+        self.says(805, "It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party.",
+                  "start from the books with every open entry in them, one without a time at the start, and from the books with none.")
+        seen = lambda row: {**row, "effectiveMs": None, "observedMs": str(6 * DAY), "admittedMs": str(6 * DAY)}
+        deals = [seen(sell("s", DAY, "crate", 10, 200, party="kestrel", purpose="shop")), seen(buy("b", 3 * DAY, "crate", 10, 250, party="kestrel", purpose="mine"))]
+        self.close(begins(1000, goods("crate", 40, 320, place="aurora")), *deals, shelf(crate=40), purposes=[purpose(name, "standing", "earn") for name in ("shop", "mine")])
+        self.settles("E44", self.both_ways("mine")[2], [200 - 250, 0])
 
     def two_weeks_of_an_order(self):
         week, works, found = 7 * DAY, [purpose("order-1", "order", "earn"), purpose("mine", "standing", "make", plate=10)], []

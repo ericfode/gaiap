@@ -879,7 +879,7 @@ class Examples(Text):
         whole, names = sum(cost.values()), sorted(cost)
         [taken, _] = share(whole, [1, 1])
         parts, alone = dict(zip(names, share(taken, [cost[name] for name in names]))), [share(kind, [1, 1])[0] for kind in cost.values()]
-        self.has("103.2", f"A trip cost {cost['fuel']} centi-cr of fuel and {cost['fees']} of fees. Half of what it brought has landed and takes {whole} ÷ 2 = {taken} centi-cr. "
+        self.has("103.2", f"A job has cost {cost['fuel']} centi-cr of fuel and {cost['fees']} of fees. Half of what it makes is done and takes {whole} ÷ 2 = {taken} centi-cr. "
                  f"\"Fees\" comes first by name, so these are {parts['fees']} of fees and {parts['fuel']} of fuel. Rounded kind by kind it would take {alone[0]} + {alone[1]} = {sum(alone)}.",
                  "Where no order is given, sort by name.")
         chance = random.Random(1032)

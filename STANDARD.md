@@ -303,7 +303,7 @@ Whoever stands on the faction's public roster is `member` or `related`, never `i
 
 > **Example.** Two units cost 5 centi-cr. The first to leave takes 3 and the second takes 2. 3 + 2 = 5.
 
-> **Example, kinds of cost.** A trip cost 3 centi-cr of fuel and 3 of fees. Half of what it brought has landed and takes 6 ÷ 2 = 3 centi-cr. "Fees" comes first by name, so these are 2 of fees and 1 of fuel. Rounded kind by kind it would take 2 + 2 = 4.
+> **Example, kinds of cost.** A job has cost 3 centi-cr of fuel and 3 of fees. Half of what it makes is done and takes 6 ÷ 2 = 3 centi-cr. "Fees" comes first by name, so these are 2 of fees and 1 of fuel. Rounded kind by kind it would take 2 + 2 = 4.
 
 > **Example, a test.** Is 33 cr at least a third of 100 cr? 3 × 33 = 99 and not 100, so no. Rounded to 33 % the two would look the same.
 
