@@ -1,0 +1,67 @@
+pub struct Need {
+    pub good: usize,
+    pub units: u64,
+}
+
+pub struct Source {
+    pub good: usize,
+    pub gives: u64,
+    pub needs: Vec<Need>,
+    pub costs: u64,
+    pub most: Option<u64>,
+}
+
+pub struct Proof {
+    pub runs: Vec<u128>,
+    pub prices: Vec<u128>,
+    pub scarce: Vec<u128>,
+}
+
+pub struct Answer {
+    pub amount: u64,
+    pub units: u64,
+}
+
+pub const FINE: u64 = 3_600_000;
+pub const WHOLE: u128 = 1_000_000_000_000_000;
+pub const GRID: u128 = 1_000_000;
+pub const SLACK: u128 = 1_000_000_000;
+
+pub fn accept(sources: &[Source], goods: usize, target: usize, units: u64, proof: &Proof) -> Option<Answer> {
+    let (spent, left) = plan(sources, goods, &proof.runs)?;
+    for good in 0..goods {
+        if good != target && left[good] < -(SLACK as i128) { return None; }
+    }
+    let given = ((left[target] + SLACK as i128) / WHOLE as i128).clamp(0, units as i128) as u64;
+    if given < units && bound(sources, &proof.scarce, target, given + 1, false)? <= 0 { return None; }
+    let hundredth = FINE as u128 * GRID;
+    let least = bound(sources, &proof.prices, target, given, true)?.max(0) as u128;
+    let amount = least.div_ceil(hundredth);
+    if spent >= (amount + 1).checked_mul(FINE as u128 * WHOLE)? { return None; }
+    Some(Answer { amount: u64::try_from(amount).ok()?, units: given })
+}
+
+pub fn plan(sources: &[Source], goods: usize, runs: &[u128]) -> Option<(u128, Vec<i128>)> {
+    if runs.len() != sources.len() { return None; }
+    let (mut spent, mut left) = (0u128, vec![0i128; goods]);
+    for (source, &run) in sources.iter().zip(runs) {
+        if source.most.is_some_and(|most| run > most as u128 * WHOLE) { return None; }
+        spent = spent.checked_add(run.checked_mul(source.costs as u128)?)?;
+        let run = i128::try_from(run).ok()?;
+        left[source.good] = left[source.good].checked_add(run.checked_mul(source.gives as i128)?)?;
+        for need in &source.needs { left[need.good] = left[need.good].checked_sub(run.checked_mul(need.units as i128)?)?; }
+    }
+    Some((spent, left))
+}
+
+pub fn bound(sources: &[Source], prices: &[u128], target: usize, units: u64, paid: bool) -> Option<i128> {
+    let mut least = i128::try_from(prices[target].checked_mul(units as u128)?).ok()?;
+    for source in sources {
+        let mut costs = if paid { source.costs as u128 * GRID } else { 0 };
+        for need in &source.needs { costs = costs.checked_add(prices[need.good].checked_mul(need.units as u128)?)?; }
+        let rent = prices[source.good].checked_mul(source.gives as u128)?.saturating_sub(costs);
+        if rent == 0 { continue; }
+        least = least.checked_sub(i128::try_from(rent.checked_mul(source.most? as u128)?).ok()?)?;
+    }
+    Some(least)
+}
