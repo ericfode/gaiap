@@ -76,9 +76,11 @@ fn fold(journal: &Journal, chain: &[u32]) -> R<Entry> {
     let mut at: BTreeMap<(u32, u32, Sym), usize> = BTreeMap::new();
     let mut sums: Vec<(Move, i128)> = Vec::new();
     for m in all.iter().flat_map(|entry| entry.moves.iter()) {
+        let own = !m.clears.is_none() && all.iter().any(|entry| Some(journal.text(entry.id)) == journal.text(m.clears).rsplit_once(':').map(|cut| cut.0));
+        let clears = if own { NONE } else { m.clears };
         let next = sums.len();
-        let place = *at.entry((m.from.min(m.to), m.from.max(m.to), m.clears)).or_insert(next);
-        if place == next { sums.push((*m, 0)); }
+        let place = *at.entry((m.from.min(m.to), m.from.max(m.to), clears)).or_insert(next);
+        if place == next { sums.push((Move { clears, ..*m }, 0)); }
         let sign = if m.from == sums[place].0.from { 1 } else { -1 };
         sums[place].1 += sign * m.amount as i128;
     }
