@@ -1133,18 +1133,27 @@ class Examples(Text):
         self.has("201", f"The store holds {store} plates. An officer takes {taken} out and says nothing. An hour before the count a friend puts {taken} in, and an hour after it takes them out again. "
                  f"The count finds {store} − {taken} + {taken} = {lies(log[:2])} plates, just as the books say. The log of the store holds three records that stand in no entry, and the first one names the officer. "
                  f"At worst {store} − {taken} = {worst} plates are left.")
-        self.has("201", "List what differs, and each record that moved something and stands in no entry and among no private deals ([101] (13)). It happened, so it is an open item until somebody books it ([805]).")
+        self.has("201", "List what differs, and each record that moved or counted something and stands in no entry and among no private deals ([101] (13)). It happened, so it is an open item until somebody books it ([805]).")
         self.has("201", "A log that nobody read, or only a part of it: the report says whose")
         self.row("607", "Do the books say what the game wrote down, and all of it?", "[201] (9)")
 
     def test_201_the_right_receipt_and_the_wrong_name(self):
         paid, cost, worst = 152, 80, 0
         self.has("201", f"A friend pays {paid} cr for 10 crates that cost {cost} cr. An officer books Kestrel as the buyer, names the true receipt, and shows {paid} − {cost} = {up(paid - cost)} cr. "
-                        "The purse agrees with its count. But the log names the friend. "
+                        "The purse agrees with its count. But the public list of fills names the friend ([317] (3)). "
                         f"If nobody else bids for crates, the friend's price is worth nothing at worst ([805]): {worst} − {cost} = {up(worst - cost)} cr.")
         self.has("201", "Compare each record with the entries that name it, all of them together: amount, item, place, other side and time. The record is right.")
         self.row("805", "Entry that says something else than its record ([201] (9))", "The worse of the two is true", "The better of the two is true")
         self.has("805", f"If the friend's price is worth nothing, it made {worst} − {cost} = {up(worst - cost)} cr.")
+        self.has("317", "The public list of fills shows both names for about 7 days. The action log does not keep it.")
+
+    def test_201_a_log_with_a_hole(self):
+        morning, records, next_morning = 150, (75, 30, -25, -7), 221
+        moved = sum(records)
+        self.has("201", f"The log gives pilot-1 {morning} cr at the start of day 3 and {next_morning} cr at the start of day 4. "
+                        f"The records in between add up to 75 + 30 − 25 − 7 = {up(moved)} cr, and {morning} + {moved} = {morning + moved}. "
+                        f"So the log has a hole on day 3, and {morning + moved} − {next_morning} = {morning + moved - next_morning} cr went through it.")
+        self.has("201", "The records between two daily balances ((7)) add up to their difference. Where they do not, a part of the log is missing, and the report names the days.")
         self.has("1107", "To look for a missing one, draw records from the game's log and ask for the entry of each ([201] (9)).")
 
     def test_203_a_count_without_a_record(self):

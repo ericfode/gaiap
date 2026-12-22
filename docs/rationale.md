@@ -28,7 +28,7 @@ flowchart TD
 | Every amount moves from one place to another | [104], [106], [107], [203], [607] | K01, K03, K04, K06, C17, R55, L01, L02 |
 | Cost follows the thing until the thing ends, and like things share it | [303], [304], [305], [307], [308], [309] | K08, K09, K12, R03, R06, R12, R47, M18, M19, M24, M54, M55, P68, T21, T30, T34 |
 | What comes back costs no more than when it left, and what goes back was never given | [108], [302], [305], [307], [308], [309], [312], [317], [805] | R05, R12, R34, R48, C02, C27, T01, T02, T06, T08, T18, T43, T47, T49, T61, T75, T77, T88, T89, P80, P85 |
-| Unknown is an answer | [101], [201], [203], [206], [303], [607] | K16, K24, R31, R51, R69, R73, M36, P11, P54, P69, C18, C25, C38, C39, T03, T04, T19, L11, L46, L49 |
+| Unknown is an answer | [101], [201], [203], [206], [303], [607] | K16, K24, R31, R51, R69, R73, M36, P11, P54, P69, C18, C25, C38, C39, T03, T04, T19, L11, L46, L49, L51 |
 | Say it before you see the result | [101], [303], [305], [306], [501], [806], [1001] | C07, C08, C09, C13, C24, C26, T20, P01, P03 |
 | Only an outsider can set a price or keep an item alive | [317], [318], [403], [507], [607], [805] | C01, C03, C04, C05, C16, C29, C32, T16, T17, T22, T23, T24, T26, T27, T36, T37, T40, T41, T42, T44, T48, T51, T62, T64, T66, T67, T70, T72, T73, T78, T79, T92, L38, M53, P06, P74, P76, P81, P83 |
 | A word, a cent or a far date passes no test | [203], [206], [207], [302], [306], [307], [318], [403], [504], [602], [607], [805], [902] | C54, C55, C56, C57, C58, C59, C60, C61, C68, C90, C93, T25, T28, T29, T32, T33, T38, T45, T46, T50, T53, T54, T55, T56, T57, T60, T63, T65, T85, T86, T93, T97, T99, L50 |
