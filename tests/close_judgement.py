@@ -207,7 +207,8 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
         return entry.corrects is None and not any(left.values())
 
     def twins(self):
-        shape = lambda e: (e.effective, e.kind, e.corrects, e.moves)
+        aimless = lambda cell: cell._replace(purpose="")
+        shape = lambda e: (e.kind, e.corrects, {k: v for k, v in e.at.items() if k != "purpose"}, [m._replace(a=aimless(m.a), b=aimless(m.b)) for m in e.moves])
         seen = [e for e in self.now.all if not self.undone(e)]
         return [e for i, e in enumerate(seen) if any(set(e.evidence) & set(x.evidence) and shape(e) == shape(x) for x in seen[:i])]
 
@@ -375,10 +376,11 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
             loose = [e for e in chain if e in self.now.loose]
             clear = [e for e in chain if e in self.now.all]
             posts = lambda entries, wanted: [(c, d, e in self.now.loose or e.effective > self.now.start, self.friendly(e)) for e in entries for m in e.moves if wanted(m) for c, d in ends(m)]
-            told, rest = (lambda m: m.basis == "asserted"), (lambda m: m.basis != "asserted")
-            for kind, entries, wanted, sign in (("no-clock", loose, lambda m: True, 1), ("asserted", [e for e in clear if any(map(told, e.moves))], told, -1),
-                                                ("no-evidence", [e for e in clear if not e.proven and any(map(rest, e.moves))], rest, -1),
-                                                ("suspected-repeat", clear if start in twins else [], lambda m: True, -1)):
+            whole, told = (lambda m: True), (lambda m: m.basis == "asserted")
+            said = [e for e in clear if any(map(told, e.moves))]
+            shown = any(e.proven for e in clear)
+            for kind, entries, wanted, sign in (("no-clock", loose, whole, 1), ("asserted", said if shown else clear if said else [], told if shown else whole, -1),
+                                                ("no-evidence", [] if shown or said else clear, whole, -1), ("suspected-repeat", clear if start in twins else [], whole, -1)):
                 if self.changes(posts(entries, wanted)):
                     purpose = max(entries, key=lambda e: e.revision).at["purpose"]
                     d = groups.setdefault((ORDER.index(kind), purpose), Doubt(kind, purpose=purpose))

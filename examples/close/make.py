@@ -1390,6 +1390,26 @@ def shares_of_others():
             ("in-debt", [fund, raid], rules, shown(netAssets=13000 - 14000, unit="share:lantern", shares=100, held=30, amount=0))]
 
 
+@case
+def no_record():
+    purse = "asset:cash place=treasury"
+    buy = entry("buy", "buy", DAY, [mv(8000, "cr", purse, "asset:stock item=plate"), mv(10, "item:plate", "in:bought", "held:free")], place="aurora", party="vega")
+    said = entry("sell", "sell", 2 * DAY, [
+        mv(20000, "cr", "revenue:goods item=plate", purse, "asserted"), mv(8000, "cr", "asset:stock item=plate", "expense:goods item=plate", "allocated"),
+        mv(10, "item:plate", "held:free", "out:sold", "asserted")], evidence=[], place="aurora", party="kestrel")
+    berth = lambda key, time: entry(key, "serve", time, [mv(5000, "cr", "revenue:service", "asset:receivable")], evidence=["receipt-1"], lot="berth-1", party="vega", place="aurora")
+    other = {**berth("rent-3", 3 * DAY), "at": {"lot": "berth-1", "party": "kestrel", "place": "aurora"}}
+    rules = policy(7 * DAY, places=PLACES, parties=PARTIES, materiality="100000")
+    return [("sale", [entry("open", "open", 0, cash(100000)), buy, said, count("count-cash", 7, 100000 - 8000 + 20000, "cr", "treasury")], rules, {
+                "status": "provisional", "verdicts/earned/value": 12000, "verdicts/earned/low": 0, "verdicts/earned/high": 12000, "verdicts/earned/firm": False,
+                "doubts/asserted|-|-|-|-|-/shifts/earned/low": -12000, "doubts/asserted|-|-|-|-|-/shifts/earned/high": 0, "doubts/asserted|-|-|-|-|-/count": 1,
+                "doubts/asserted|-|-|-|-|-/amount": 20000, "doubts/no-evidence|-|-|-|-|-": None}),
+            ("one-receipt-twice", [entry("open", "open", 0, cash(100000)), berth("rent-1", 2 * DAY), berth("rent-2", 2 * DAY + 60000), other,
+                                   count("count-cash", 7, 100000, "cr", "treasury")], rules, {
+                "verdicts/earned/value": 15000, "verdicts/earned/low": 10000, "doubts/suspected-repeat|-|-|-|-|-/amount": 5000, "doubts/suspected-repeat|-|-|-|-|-/count": 1,
+                "doubts/suspected-repeat|-|-|-|-|-/entries/0": "rent-2", "notes/suspected-repeat|-|-|-/count": 1})]
+
+
 def files():
     out = {}
     for name, make in CASES.items():

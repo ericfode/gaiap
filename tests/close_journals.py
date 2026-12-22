@@ -227,8 +227,13 @@ class Maker:
         if self.rows:
             row = self.r.choice(self.rows)
             if row["corrects"] is None and row["evidence"] and all(m["clears"] is None for m in row["moves"]):
-                self.rows.append({**row, "id": f"e{len(self.rows):03}"})
-                self.note_open(self.rows[-1])
+                again, way = {**row, "id": f"e{len(self.rows):03}"}, self.r.choice(("same", "same", "later", "purpose", "actor"))
+                if way == "later":
+                    again.update({key: str(int(row[key]) + HALF) for key in ("effectiveMs", "observedMs", "admittedMs") if row[key] is not None})
+                if way in ("purpose", "actor"):
+                    again["at"] = {**row["at"], way: self.r.choice(PURPOSES if way == "purpose" else ACTORS)}
+                self.rows.append(again)
+                self.note_open(again)
 
     def journal(self):
         r = self.r
