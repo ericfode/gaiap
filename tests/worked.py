@@ -458,6 +458,15 @@ class Reports(Books):
         self.assertEqual([self.net(), [row["amount"] for row in self.notes("clock-missing")]], [0, [str(cr(7))]])
         self.settles("D02", self.gaiap("flows", "journal", "policy").stderr, "")
 
+    def test_203_a_first_look_completes_the_opening(self):
+        self.says(203, "The opening was 40 − 10 = 30 water, unpriced.", "Neither is income.")
+        looked = event("look", "open", 0, {"goods": [goods("water", 30, None, place="borealis")]}, known=3 * DAY)
+        seen = event("seen", "count", 3 * DAY, {"goods": [goods("water", 40, place="borealis")]})
+        self.close(begins(1000), buy("b", 2 * DAY, "water", 10, 100, place="borealis"), looked, seen)
+        store = self.pile("water", "borealis")
+        self.assertEqual([store["opening"], store["closing"], store["unpriced"]], ["30", "40", "30"])
+        self.assertEqual([self.net(), self.change("unidentified")], [0, 0])
+
     def test_204_a_receipt_for_a_closed_week(self):
         self.says(204, "This week shows −3 cr as a correction. The old week now reads 12 as known then and 12 − 3 = 9 as known now.")
         periods = [{"fromMs": str(first * DAY), "toMs": str((first + 7) * DAY), "knownByMs": str((first + 8) * DAY)} for first in (0, 7)]
@@ -706,6 +715,15 @@ class Reports(Books):
         self.says(607, "Without one, print the results and answer `unknown`")
         self.close(begins(1000), buy("b", HOUR, "ore", 10, 40, place="foundry"), begin("j", DAY, "job", "job-1", "foundry", goods("ore", 10), purpose="spare-parts"), purposes=[purpose("spare-parts", "order", "make")])
         self.settles("D07", self.verdict("spare-parts"), "unknown")
+
+    def test_607_dear_to_fetch(self):
+        self.says(607, "| Dear to make or fetch | Goods that were made at a place, or brought there, cost more than the lowest independent ask at that place ([403]) |")
+        landed = {"how": "landed", "goods": [goods("crate", 10)], "to": {"place": "borealis"}, "final": True}
+        rows = [begins(1000, goods("fuel", 20, 20, place="aurora")), buy("b", HOUR, "crate", 10, 30), begin("go", DAY, "run", "haul-1", "aurora", goods("crate", 10)),
+                fuel("burn", DAY, 20, "haul-1"), event("land", "yield", DAY + HOUR, landed, lot="haul-1")]
+        self.close(*rows, quotes=[quote("crate", "ask", 4, 10, 7 * DAY - HOUR, "borealis")])
+        self.assertEqual([self.pile("crate", "borealis")[key] for key in ("closing", "cost")], ["10", str(cr(30 + 20))])
+        self.settles("D41", [row["amount"] for row in self.flows["findings"] if row["kind"].startswith("dear")], [str(cr(50 - 10 * 4))])
 
     def test_607_hours_without_a_sale(self):
         self.says(607, "One that used only hours is not.")

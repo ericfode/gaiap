@@ -547,6 +547,19 @@ class Examples(Text):
         self.has("203", f"The treasury rises {gap} cr and later falls {gap} cr without explanation. The net is zero. "
                  f"The report shows {gap} found and {gap} missing, {gap} + {gap} = {2 * gap} cr of open lines.")
 
+    def test_203_a_first_look_completes_the_opening(self):
+        def opened(counted, came, went):
+            before = counted - came + went
+            return max(before, 0), max(-before, 0)
+
+        counted, came, few = 40, 10, 4
+        self.has("203", f"It holds {counted} water, and {came} of them came in on day 2. The opening was {counted} − {came} = {opened(counted, came, 0)[0]} water, unpriced. "
+                 f"Had it held only {few}, the opening was zero, and {came} − {few} = {opened(few, came, 0)[1]} are missing.")
+        for counted, came, went in itertools.product(range(6), repeat=3):
+            opening, missing = opened(counted, came, went)
+            self.assertEqual(opening + came - went - missing, counted)
+            self.assertTrue(opening >= 0 and missing >= 0 and not (opening and missing))
+
     def test_203_an_event_known_only_by_the_time_of_its_record(self):
         self.has("203", "If only the time of its record is known, the event that explains a line happened at the latest when the line was first seen ([202] (3)).")
         self.has("202", "When only an interval is known, use its latest possible moment, and keep the interval.")
@@ -1155,13 +1168,36 @@ class Examples(Text):
         self.row("507", "Free cash elsewhere", up(-cash))
         self.row("507", f"Could not be replaced: {whole - insured} − {cash}", whole - insured - cash)
 
+    def test_507_a_ship_on_its_way(self):
+        hull, cargo, aurora = 160, 900, 120 + 800 + 160
+        self.assertTrue(aurora * 9 // 10 < hull + cargo < aurora)
+        self.has("507", "A ship on its way is a place of its own, with its cargo.",
+                 f"A hauler of {hull} cr flies with goods of {cargo} cr. That is {hull} + {cargo} = {hull + cargo:,} cr in one place, nearly as much as all of Aurora.")
+
     def test_508_cycles_left(self):
         for name, units, use in (("Water", 6, 4), ("Fuel", 90, 20)):
             self.row("508", name, units, use, units // use)
         self.row("508", "Oxygen", "not counted", 5, "unknown")
-        self.has("508", "Observed use per cycle is units used × length of a cycle ÷ length of the period, rounded up.")
-        observed = lambda used, cycle, period: -(-used * cycle // period)
-        self.assertEqual([observed(4, 7, 7), observed(4, 1, 7), observed(15, 1, 7), observed(0, 1, 7)], [4, 1, 3, 0])
+        self.has("508", "each as units ÷ cycles. A period has as many cycles as its length ÷ the length of a cycle. Never round the use, only the answer.")
+        left = lambda usable, units, cycles: usable * cycles // units
+        self.assertEqual([left(units, use, 1) for units, use in ((6, 4), (90, 20))], [1, 4])
+        filters, each, lasts = 6, 1, 10
+        self.has("508", f"One filter lasts {lasts} cycles. {filters} filters last {filters} × {lasts} ÷ {each} = {left(filters, each, lasts)} cycles. "
+                 f"With the use rounded up to one a cycle they would seem to last {filters} ÷ 1 = {left(filters, 1, 1)}.")
+        for usable, used, cycle, period in itertools.product(range(0, 40, 7), range(1, 9), (1, 2, 3), (6, 7)):
+            still = left(usable, used * cycle, period)
+            self.assertTrue(still * used * cycle <= usable * period < (still + 1) * used * cycle)
+
+    def test_508_spare_and_short(self):
+        self.has("508", "5. Spare = usable stock + deliveries that are agreed before the deadline of [501] − use until then, rounded up − floor. Below zero, that much is short.")
+        self.row("508", "Aurora, until the next run", "Usable", "Agreed", "Use until then", "Floor", "Spare")
+        for name, usable, agreed, use, floor in (("Water", 6, 0, 0, 10), ("Fuel", 90, 0, 20, 40)):
+            spare = usable + agreed - use - floor
+            working = " − ".join(str(part) for part in (usable, use, floor) if part or part is usable)
+            self.row("508", name, usable, agreed, use, floor, f"{working} = {spare}" if spare >= 0 else f"{working} = {up(spare)}: {-spare} are short")
+        self.row("508", "Oxygen", "not counted", 0, 5, 10, "unknown")
+        self.has("501", "| Floors for stock and cash | Before the period | 10 water, 100 cr |")
+        self.assertIn("Buy 4 water at Aurora", self.words("501"))
 
     def test_602_labels_are_earned(self):
         kinds = {"Ships lost": ([4000, 0, 3500], 5500), "Insurance received": ([0, 0, 3000], 2500), "Support": ([1, 1, 0], 10000)}
@@ -1491,6 +1527,27 @@ class Examples(Text):
             self.assertEqual(line - elsewhere + inside + undone + private, counter)
             fooled += line != counter
         self.assertGreater(fooled, 1000)
+
+    def test_404_two_prices(self):
+        cost, renewed, between = 960, 1200, 1100
+        fee = lambda price: (2 * price * 4 + 100) // 200
+        least = lambda target: next(price for price in range(10_000) if price - fee(price) >= target)
+        head = f"Water: cost {exact(cost)} cr, a new one {cr(renewed)} cr, fee 4 %"
+        self.row("404", head, "Price", "Left after the fee", "Profit", "Against a new one")
+        for name, price in (("Returns its cost", least(cost)), ("Between the two", between), ("Pays for a new one", least(renewed))):
+            rest = price - fee(price)
+            signed = lambda amount: "0" if amount == 0 else ("+" if amount > 0 else "−") + exact(abs(amount))
+            short = lambda amount: cr(amount) if amount % 100 == 0 else exact(amount)
+            self.row("404", name, short(price), f"{short(price)} − {exact(fee(price))} = {short(rest)}",
+                     f"{short(rest)} − {exact(cost)} = {signed(rest - cost)}", f"{short(rest)} − {cr(renewed)} = {signed(rest - renewed)}")
+        rows = {re.sub(r"[\[\]]", "", r[0]): r[4] for _, rows in tables(self.rules["Annex C"]) for r in rows if len(r) == 5}
+        self.assertIn(f"A sale at {cr(between)} cr shows {exact(between - fee(between) - cost)} cr of profit and cannot pay for the next unit at {cr(renewed)} cr", rows["404"])
+
+    def test_306_a_job_at_the_close(self):
+        plates, spent, still, bids = 10, 70, 5, 60
+        self.has("306", f"A job for {plates} plates has cost {spent} cr and still needs {still} cr. The bids would bring {bids} cr. "
+                 f"That leaves {bids} − {still} = {bids - still} cr, and {spent} − {bids - still} = {spent - (bids - still)} cr are written off now")
+        self.has("306", "9. A job whose product is for sale is tested like the product")
 
     def test_1101_a_purchase(self):
         price, tax, fee = 100, 3, 2

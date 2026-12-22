@@ -16,8 +16,8 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 245 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 33 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 47 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 35 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 54 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
 
@@ -140,6 +140,8 @@ flowchart LR
 | R82 | Two trades without a name: a round trip? | Implementer | Not matched. Both stand among the unknown parties already | [317] | settled |
 | R83 | Which text says who was a friend and what the goals were? | Verifier | The policy. The seal fixes it together with the report | [1107] | settled |
 | R84 | A gap is seen on day 2. The receipt that explains it only says that it was written on day 5 | Implementer | The event happened at the latest when the gap was first seen | [203], [202] | settled |
+| R85 | A store of ours is read for the first time on day 3. Is its content found, or was it there all along? | Implementer | A first count completes the opening. It is never income | [203], [101] | settled |
+| R86 | One filter lasts ten cycles. Is the use per cycle 0 or 1? | Implementer | Neither. Two whole numbers, and only the answer is rounded | [508] | settled, needs a format |
 
 ## The game does it, the standard did not
 
@@ -275,6 +277,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C72 | A new entry says that it was known long ago, so that nobody draws it | Verifier | What was known before the last cutoff must stand under the last seal | [1107] | settled |
 | C73 | Amounts without a time, or after the end, vanish under the seal | Reader | The first have a line of their own, the others are counted | [1107], [202] | settled |
 | C74 | A partner is shown entries that stand under no seal | Partners | Entries from the published seal, and how many stay closed | [1108] | settled |
+| C75 | Dear inputs go into a long job on the last day, so nobody tests their price | Lender | A job is tested like its product | [306] | settled, needs a format |
 
 ## The standard asks, no program can answer
 
@@ -334,10 +337,14 @@ Every command of the public API description of 21 December 2026 was held against
 | L12 | Who puts in, and who takes out? | Members | One row per member | [1009] | settled, needs a format |
 | L13 | Did we nearly run dry? | Leader | Lowest cash and lowest stock, with times | [806] | settled, needs a format |
 | L14 | Do our own pilots trade against each other? | Leader | A leak of its own | [607] | settled |
-| L15 | Would buying be cheaper than making? | Leader | A leak of its own, against independent asks | [607], [403] | settled |
+| L15 | Would buying be cheaper than making or fetching? | Leader | A leak of its own, against independent asks | [607], [403] | settled, needs code |
 | L16 | Which purposes stood still? | Leader | `quiet` | [607] | settled |
 | L17 | Which station, pilot or good brings it in, and which uses it up? | Leader | Every line cut by place, pilot, item, party or purpose. Each cut has the same total | [602] | settled |
 | L18 | Water shows only costs in a cut by item, although paying guests drank it. Should we stop? | Leader | A cut shows where a result stands. Whether work pays is judged by purpose | [602], [607] | settled |
+| L19 | At which price may we sell? A sale can show a profit and still not pay for the next unit | Leader | Two prices for each item for sale: one returns its cost, one pays for a new unit | [404] | settled, needs a format |
+| L20 | What can we sell, and what must we get? | Leader | Stock and agreed deliveries, less use until the deadline, less the floor | [508] | settled, needs a format |
+| L21 | What does it cost if one ship does not arrive? | Leader | A ship on its way is a place of its own, with its cargo | [507] | settled, needs a format |
+| L22 | Which work brings too little for the hours it takes? | Leader | A leak of its own, against the least that the policy asks for | [607] | settled, needs a format |
 
 ## Refused
 
@@ -406,8 +413,8 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D11 | Hours of work and no sale, `flow` | `costs`, and a leak | The same, since 1209302 | [607] | settled |
 | D12 | Small leaks, `flow` | One row with their number and sum | The same, since d3f7932 | [607] | settled |
 | D13 | The lists of the notes, `close` | Sixteen | All sixteen, since 58804d1. Each also names what the books do not keep | [606] | settled |
-| D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, how many units its pairs traded, when a goal was set, the end date of an order, how late evidence is let in, what a pilot may keep, refund rules, a baseline with eleven inputs, the plan among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
-| D15 | `replacement` in `gaiap-statement/1` | Surplus with and without support, lowest cash, exposure, cycles left | One surplus | [504], [507], [508] | settled, needs a format |
+| D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, how many units its pairs traded, when a goal was set, the end date of an order, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, a baseline with eleven inputs, the plan among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
+| D15 | `replacement` in `gaiap-statement/1` | Surplus with and without support, lowest cash, exposure, cycles left, what is spare or short, the two lowest prices | One surplus | [404], [504], [507], [508] | settled, needs a format |
 | D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, when the books were read, the bridge to a public counter | No place for them. `close` prints some of them already | [606], [608], [801], [806], [1009], [1101] | settled, needs a format |
 | D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | Seven ends and neither verdict. `flow` already writes them | [607] | settled, needs a format |
 | D18 | `gaiap-verdict/1` | Four verdicts, and the words `unavailable` and `conflict` where there is none. Coverage has six parts and shows what was left out | `unavailable` is a fifth verdict, `conflict` is missing, coverage has five parts | [1102], [1106] | settled, needs a format |
@@ -432,6 +439,8 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D37 | Stock declared for use, `close` and `flow` | What three periods of use or the floor do not cover is "not tested", and a leak if it never moves | The word ends every question. 1,000 plates that cost 3,000 cr, with a bid at 1 cr, have no note and no leak | [306], [607] | settled, needs code |
 | D38 | The weights of a shared cost, `book` | Independent prices first, what they leave by units | The event states them, and nobody compares them with a price | [403.1] | settled, needs code |
 | D39 | Two lists of the notes, `close` | Corrections that had been seen before the last cutoff. Parties that both bought and sold | Neither is there | [806], [317], [606] | settled, needs code |
+| D40 | A job at the close, `gaiap-event/1` and `close` | Tested like its product | An event does not say what the job will give or still costs, so only goods on the shelf are tested | [306] | settled, needs a format |
+| D41 | Two leaks, `flow` | Goods that were fetched at more than the ask of the place. Work that brings too little for its hours | Only goods that were made are compared with an ask | [607] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
@@ -471,6 +480,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 [402]: ../STANDARD.md#402--explaining-a-change
 [403]: ../STANDARD.md#403--independent-price
 [403.1]: ../STANDARD.md#4031--sharing-by-price
+[404]: ../STANDARD.md#404--the-lowest-price-to-sell-at
 [500]: ../STANDARD.md#500--statement-of-replacement-and-growth
 [501]: ../STANDARD.md#501--declare-the-baseline-before-scoring-it
 [503]: ../STANDARD.md#503--price-a-feasible-plan

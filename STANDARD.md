@@ -497,10 +497,13 @@ flowchart LR
 6. Match specific evidence first. Among like items that cannot be told apart, clear the oldest first, and only items first seen at or after the time of the event that explains them. A later action cannot explain an earlier movement. If only the time of its record is known, the event that explains a line happened at the latest when the line was first seen ([202] (3)).
 7. The books never go below zero. If more leaves than the books hold, the shortage was there all along: book it as found, unpriced, at that moment, and go on.
 8. A count that nobody took is not a difference. Say that the amount was not checked.
+9. The first count of a place that was yours at the start completes the opening: what was counted, less what came in since, plus what went out. For a pilot who joined later it completes what they brought ([101] (6)). Neither is income. If the sum is below zero, nothing was there and the rest is missing.
 
 > **Example.** On day 2 the treasury is 100 cr higher than the books. On day 5 a fill of 62 cr from day 2 turns up. 62 becomes a sale and 100 − 62 = 38 stays open, aged from day 2.
 
 > **Example.** The treasury rises 100 cr and later falls 100 cr without explanation. The net is zero. The report shows 100 found and 100 missing, 100 + 100 = 200 cr of open lines.
+
+> **Example, a first look.** On day 3 somebody reads a store that was yours all along. It holds 40 water, and 10 of them came in on day 2. The opening was 40 − 10 = 30 water, unpriced. Had it held only 4, the opening was zero, and 10 − 4 = 6 are missing.
 
 ### 204 · Corrections
 
@@ -795,6 +798,7 @@ flowchart LR
 6. Goods for use become a cost when they are used: of the period, or of the trip or job they serve ([304], [305]). Write them down only if they can no longer serve.
 7. Fuel is used when the trip starts, because the game takes all of it then. Ammunition is used when fired, a mine when laid.
 8. Moving goods from "for use" to "for sale", or back, is dated and named in the notes. It never changes their cost.
+9. A job whose product is for sale is tested like the product: what the bids that are left would bring for it, less fees, tax, freight and what the job still costs. If that is below what the job has cost so far, write the difference off (`asset:wip → expense:impairment`).
 
 | 10 plates for sale, cost 80 cr | Units | Cost, cr | Would bring, cr |
 |---|---:|---:|---:|
@@ -804,6 +808,8 @@ flowchart LR
 Write off 48 − 36 = 12. Carry 80 − 12 = 68, of which 32 are not tested.
 
 > **Example, for use.** 1,000 plates that cost 3,000 cr are declared for use. The last three periods used 20, 30 and 10, and there is no floor. So 20 + 30 + 10 = 60 plates are for use. The other 940, 940 × 3 = 2,820 cr, are printed as "price not tested".
+
+> **Example, a job.** A job for 10 plates has cost 70 cr and still needs 5 cr. The bids would bring 60 cr. That leaves 60 − 5 = 55 cr, and 70 − 55 = 15 cr are written off now, not when the plates are sold.
 
 ### 307 · Ships, stations and facilities
 
@@ -1221,6 +1227,7 @@ flowchart TD
 | [403.1] | Sharing one amount over several things |
 | [306] | Write-down of sale stock |
 | [317] | Showing what a friend's price should have been |
+| [404] | What the next unit costs |
 | [503], [505] | Pricing the plan |
 
 > **Example.** Lantern needs 5 water. The asks are 3 at 12 cr from a game station, 10 at 14 cr from Vega and 50 at 9 cr from a pilot on Lantern's roster. The price of five is 3 × 12 + 2 × 14 = 64 cr. The cheap offer is printed as a friend's price and does not count.
@@ -1248,6 +1255,27 @@ flowchart TD
 | A bundle with advice in it | 150 | Meal 20, trip 80 | Advice | 20, 80 and 150 − 20 − 80 = 50 |
 
 If one kind without a price made everything share by units, 40 gravel would take 50 × 40 ÷ 50 = 40 cr of the trip. Sold for 100 cr, the crystals would seem to earn 100 − 10 = 90 cr instead of 100 − 50 = 50 cr.
+
+### 404 · The lowest price to sell at
+
+*New in 0.3.*
+
+**One price returns what a thing cost. Another pays for the next one.**
+
+1. For each item for sale print both prices for one unit. Each is the least price that leaves the amount after fees, tax and freight to the buyer.
+2. The first leaves the average cost of the pool ([303]). Below it the sale is a loss.
+3. The second leaves what a new unit costs where this one stands: in the plan of [503], else the lowest independent ask there ([403]). Below it the sale draws on capital, even with a profit.
+4. These prices inform. They forbid nothing ([802]).
+
+| Water: cost 9.60 cr, a new one 12 cr, fee 4 % | Price | Left after the fee | Profit | Against a new one |
+|---|---:|---:|---:|---:|
+| Returns its cost | 10 | 10 − 0.40 = 9.60 | 9.60 − 9.60 = 0 | 9.60 − 12 = −2.40 |
+| Between the two | 11 | 11 − 0.44 = 10.56 | 10.56 − 9.60 = +0.96 | 10.56 − 12 = −1.44 |
+| Pays for a new one | 12.50 | 12.50 − 0.50 = 12 | 12 − 9.60 = +2.40 | 12 − 12 = 0 |
+
+| Needs | Gives | If missing |
+|---|---|---|
+| Cost and unpriced units of the pool, rates of fee and tax, the price of a new unit | Two prices for each item for sale | Unpriced units in the pool: the first price is "at least". No price of a new unit: the second is unknown |
 
 ## 500 · Statement of Replacement and Growth
 
@@ -1447,7 +1475,7 @@ In the station example, four units break even at 52 ÷ 4 = **13 cr**. Funding a 
 
 **For each place: what would it cost to replace everything there, and could the group pay?**
 
-1. Add the cost to replace the stock, facilities and ships at one place. Without an independent price, use the carrying amount and say so. Name what has neither.
+1. Add the cost to replace the stock, facilities and ships at one place. A ship on its way is a place of its own, with its cargo. Without an independent price, use the carrying amount and say so. Name what has neither.
 2. Take off insurance that is in force. Then take off free cash held elsewhere.
 3. Print the place with the largest rest, and the share of all assets that stands there.
 4. This is not a forecast. It says what one bad day costs, not how likely it is.
@@ -1460,6 +1488,8 @@ In the station example, four units break even at 52 ÷ 4 = **13 cr**. Funding a 
 | Free cash elsewhere | −152 |
 | Could not be replaced: 980 − 152 | 828 |
 
+> **Example, on the way.** A hauler of 160 cr flies with goods of 900 cr. That is 160 + 900 = 1,060 cr in one place, nearly as much as all of Aurora.
+
 ### 508 · How long it lasts
 
 *New in 0.3.*
@@ -1467,9 +1497,10 @@ In the station example, four units break even at 52 ÷ 4 = **13 cr**. Funding a 
 **With no new supply, which stock runs out first, and when?**
 
 1. Full cycles left = usable stock ÷ use per cycle, rounded down.
-2. Use the higher of scheduled and observed use. Observed use per cycle is units used × length of a cycle ÷ length of the period, rounded up.
+2. Use the higher of scheduled and observed use, each as units ÷ cycles. A period has as many cycles as its length ÷ the length of a cycle. Never round the use, only the answer.
 3. The smallest number decides. Name its item and place.
 4. A stock without a fresh count ([206]) or without a known use is unknown. It is never "enough".
+5. Spare = usable stock + deliveries that are agreed before the deadline of [501] − use until then, rounded up − floor. Below zero, that much is short. What is spare can be sold. What is short must be bought, made or fetched.
 
 | Aurora | Usable | Use per cycle | Full cycles left |
 |---|---:|---:|---:|
@@ -1478,6 +1509,16 @@ In the station example, four units break even at 52 ÷ 4 = **13 cr**. Funding a 
 | Oxygen | not counted | 5 | unknown |
 
 Water runs out first, as far as anybody knows. Oxygen must be counted.
+
+> **Example, a slow use.** One filter lasts 10 cycles. 6 filters last 6 × 10 ÷ 1 = 60 cycles. With the use rounded up to one a cycle they would seem to last 6 ÷ 1 = 6.
+
+| Aurora, until the next run | Usable | Agreed | Use until then | Floor | Spare |
+|---|---:|---:|---:|---:|---|
+| Water | 6 | 0 | 0 | 10 | 6 − 10 = −4: 4 are short |
+| Fuel | 90 | 0 | 20 | 40 | 90 − 20 − 40 = 30 |
+| Oxygen | not counted | 0 | 5 | 10 | unknown |
+
+The 4 water are what the plan of [503] buys.
 
 ## 600 · What to publish
 
@@ -1587,7 +1628,8 @@ flowchart LR
 | What the first run still lacks | [506] |
 | Surplus without and with support, lowest cash on the way | [504] |
 | What one raid would cost, place by place | [507] |
-| Full cycles left, item by item | [508] |
+| Full cycles left, and what is spare or short, item by item | [508] |
+| The two lowest prices of what is for sale | [404] |
 
 ### 606 · Notes and exceptions
 
@@ -1707,11 +1749,12 @@ flowchart TD
 | No result | A purpose with the verdict `costs` missed its goal, or nobody can show what came of what it used | What came of it? Who can show it? |
 | Uses more than it brings | An `earn` purpose has the verdict `costs` | Is it the route, the price or the input? |
 | Looks good | A purpose would pay only because an input is unpriced ([303]), or because a related or unknown party paid more than the independent price ([403]) | What would the margin be at an independent price? |
-| Dear to make | A product cost more than the lowest independent ask ([403]) | What does making it give that buying does not? |
+| Dear to make or fetch | Goods that were made at a place, or brought there, cost more than the lowest independent ask at that place ([403]) | What does it give that buying does not? |
 | Against each other | Members bought an item at a place for more than other members sold it there ([317]) | Do they know of each other? |
 | Idle pilots | A quarter or more of the recorded hours online are idle ([108]) | What are they waiting for? |
 | Stock that never moves | None of it left since the middle of the period, and it is more than "for use" covers ([306] (1)) | Who is it for? |
 | Waits too long | A job, claim, shipment or debt is past its due date. A claim that is only noted counts too, such as one against an insurer ([309]). Without a date: it is open longer than every one of its kind that ended in the period. If fewer than three ended: longer than half its limit ([318]) | What does it still need? |
+| Too little per hour | An `earn` purpose brought less for each hour of work than the policy asks for | Is there better work for these pilots? |
 | Past its authority | Spending above the ceiling, after the end or before the approval ([1003]) | Who agreed? |
 
 | A leader asks | Look at |
@@ -1725,6 +1768,7 @@ flowchart TD
 | Who is idle, and what never moves? | [108] (4), [318] |
 | Can we do it again? Can we do more? | [605] |
 | What would hurt most? How long do we last? | [507], [508] |
+| What can we sell, what must we get, and at which price? | [508] (5), [404] |
 | What do we not know? | [203], [303], [805] |
 | Who puts in and who takes out? | [1009] |
 | What can an outsider check? | [1106] |
@@ -2821,7 +2865,7 @@ A group without earlier books starts the same way. Its first report has no compa
 |---|---|---|---|---|
 | [201] | One identity per event | Also uncertain results, conflicts, expiring logs and lists, summed events | Forward | A log entry from 31 days ago is gone, and with it the proof of a sale |
 | [202] | Effective, observed, admitted time | The exact edges of a period. Entries without time are listed and do not stop the close | Forward | One undated entry of 3 cr blocks a whole report |
-| [203] | Open lines, gross | Booked at the count, cleared in part, oldest first, never below zero | Forward | 100 cr appear, 62 are explained. 38 stay open with their first date |
+| [203] | Open lines, gross | Booked at the count, cleared in part, oldest first, never below zero. A first count completes the opening | Forward | 100 cr appear, 62 are explained. 38 stay open with their first date |
 | [204] | Reverse and correct | A table of six cases, and when to issue again | Forward | A late receipt of 3 cr reads like a new cost of this week |
 | [205] | none | What comes in counts first | Forward | Sold before or after the purchase in the same tick: 4 × 10 = 40 or 4 × 12 = 48 cr. Both look right |
 | [206] | State the age | One day, or what the policy says. Stale evidence decides nothing | Forward | A price from last week makes a stock look sound |
@@ -2836,7 +2880,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [303] | Moving average, missing costs disclosed | Pool per place, fixed for an epoch, unpriced units travel with the pool | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
 | [304] | Cost of fuel and labor to output | A trip lot, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
 | [305] | Overhead at normal production | The formula, and what to do without a normal | Forward | With 8 of 12 runs done, 20 of 60 cr of idle rent hide in the goods |
-| [306] | Lower of cost and net proceeds | Only as deep as the bids, never written up. Undeclared stock is for sale, and "for use" covers three periods of use | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
+| [306] | Lower of cost and net proceeds | Only as deep as the bids, never written up. Undeclared stock is for sale, and "for use" covers three periods of use. A job is tested like its product | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
 | [307] | Wear by a supported life | Only by a rule others can check. No life, no wear. Ready when it first works | Forward. Stop wear without a rule, keep what was charged | A hull written off over an invented 30 days shows a cost nobody has |
 | [308] | Custody apart from ownership | Freight to an own place is cost, to a buyer it is expense. What comes back costs no more than when it left | Forward | 4 crates that went out and came back cost 20.20 cr instead of 12 |
 | [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |
@@ -2858,14 +2902,15 @@ A group without earlier books starts the same way. Its first report has no compa
 | [402] | Declare an order | One fixed order of six steps | Shown only | The same +29 cr is mostly price in one report and mostly quantity in the next |
 | [403] | Reachable demand | Who may set a price, how many pairs it takes, and for how many units | Forward | A friend's high bid keeps a stock from being written down |
 | [403.1] | none | One way to share an amount over things with and without a price | Forward | 40 gravel take 40 of the 50 cr of a trip, and 10 crystals look cheap |
+| [404] | none | Two lowest prices for what is for sale: one returns its cost, one pays for the next unit | Shown only | A sale at 11 cr shows 0.96 cr of profit and cannot pay for the next unit at 12 cr |
 | [500](#500--statement-of-replacement-and-growth) | Verdicts in a table | The path to each verdict | Shown only | Two readers give "unknown" and "draws on capital" to the same plan |
 | [501] | Declare it | A list of eleven inputs: when each is fixed, and what happens without it | Forward | A floor that nobody named reads as zero |
 | [503] | Include what replacements use | The plan is a list of dated steps that a program follows. Without one: buy at the place. What was bought before the close is part of it, and so are losses that repeat | Shown only | One station is −4 with one plan and 0 with another, and no report says which it used |
 | [504] | Show support in a separate column | Surplus with and without support, and the lowest cash. The books set the least for other cash and payments due | Shown only | −4 without and +1 with support are different answers |
 | [505] | The largest step that can be paid. Six results | One declared step. The same six results, with codes | Shown only | Two programs look for the largest step and find two |
 | [506] | none | Runs from net output and the chain's own use | Shown only | Two runs deliver 34 of 40 units |
-| [507] | none | One bad day at each place | Shown only | 828 cr could not be replaced, and no report says so |
-| [508] | none | Cycles left | Shown only | 212 cr of net assets hide that water lasts one cycle |
+| [507] | none | One bad day at each place, also for a ship on its way | Shown only | 828 cr could not be replaced, and no report says so |
+| [508] | none | Cycles left, and what is spare or short | Shown only | 212 cr of net assets hide that water lasts one cycle |
 
 ### Sections 600 to 1100
 
@@ -2875,7 +2920,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [601] | Position | Own lines for what is away, out of reach, unfinished or unpriced | Shown only | 30 cr with a friend count as ready |
 | [602] | Extraordinary apart | "Repeats" is computed: at least a tenth in two of three earlier periods. The result without one-time lines and without friends. Any line cut by place, pilot, item or party | Forward. Use the chart default until there is history | Ships lost every week are called one-time |
 | [604] | Net assets | Lines for corrections and unexplained amounts | Shown only | 207 is not 212, and no line says why |
-| [605] | Section 500 | Also exposure and cycles left | Shown only | See [507] |
+| [605] | Section 500 | Also exposure, cycles left, what is spare or short, and the lowest prices | Shown only | See [507] |
 | [606] | A list of topics | Sixteen lists, each with its rule. An empty one says "none" | Shown only | Nobody can tell an empty list from a forgotten one |
 | [607] | none | Ends, purposes, verdicts, leaks | Shown only | 11 of 108 cr have no purpose, and nobody notices |
 | [608] | Routes and sites may be redacted | What may be hidden and what may not | Shown only | A report without its unexplained line looks clean |
@@ -2934,6 +2979,7 @@ A group without earlier books starts the same way. Its first report has no compa
 [402]: #402--explaining-a-change
 [403]: #403--independent-price
 [403.1]: #4031--sharing-by-price
+[404]: #404--the-lowest-price-to-sell-at
 [501]: #501--declare-the-baseline-before-scoring-it
 [502]: #502--reconcile-physical-stock
 [503]: #503--price-a-feasible-plan
