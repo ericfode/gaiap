@@ -145,11 +145,20 @@ impl Change {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Placed {
+    pub spot: usize,
+    pub late: bool,
+    pub time: u64,
+    pub turn: usize,
+    pub at: usize,
+}
+
 #[derive(Default)]
 pub struct Change {
     pub cuts: Vec<Key>,
     pub drops: Vec<Key>,
-    pub placed: Vec<(usize, bool, u64, usize, usize)>,
+    pub placed: Vec<Placed>,
     pub marks: BTreeMap<Key, Tags>,
     pub fresh: BTreeMap<usize, Vec<Arrival>>,
     pub sent: BTreeMap<usize, Vec<Parting>>,
@@ -461,7 +470,7 @@ impl<'a, 'b> Deck<'a, 'b> {
         loop {
             let turn = queue.iter().next().copied();
             steps += 1;
-            if let Some((spot, _, _, _, at)) = change.placed.get(next).copied().filter(|row| turn.is_none_or(|turn| row.0 <= turn)) {
+            if let Some(Placed { spot, at, .. }) = change.placed.get(next).copied().filter(|row| turn.is_none_or(|turn| row.spot <= turn)) {
                 next += 1;
                 (run.spot, run.loose) = (spot, true);
                 run.meet(at);

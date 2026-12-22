@@ -12,7 +12,7 @@ use crate::goods::blank;
 use crate::inputs::Gifts;
 use crate::lanes::{Back, CAME, Deal, Lanes, Seat, Turn};
 use crate::purchases::tied;
-use crate::replay::{Again, Arrival, Change, Deck, Land, Mark, NO, Parting, Reach, Tags, tag};
+use crate::replay::{Again, Arrival, Change, Deck, Land, Mark, NO, Parting, Placed, Reach, Tags, tag};
 use crate::states::{Case, Face, Finding, Guests, Item, Low, anew, freed, gain, guest, host, trim};
 use crate::things::{Takes, Things, spared};
 use crate::trust::odd;
@@ -513,7 +513,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
         for (i, way) in turned {
             let case = &self.items[*i].cases[way.case];
             out.cuts.extend(case.cuts.iter().copied());
-            if let Some(spot) = way.spot { out.placed.extend(case.adds.iter().map(|at| (spot, way.late, way.time, self.deck.turn(*at), *at))); }
+            if let Some(spot) = way.spot { out.placed.extend(case.adds.iter().map(|at| Placed { spot, late: way.late, time: way.time, turn: self.deck.turn(*at), at: *at })); }
             for deal in self.lanes.find(self.items[*i].start) {
                 if case.gone { moved.insert(*deal, None); }
                 let (Some(spot), true) = (way.spot, self.lanes.deals[*deal].loose) else { continue };
@@ -599,7 +599,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
                 out.cases.push(freed(scene, board, &kept, links));
             }
             let (reach, spots) = (&self.groups[g].reach, &self.groups[g].spots);
-            let placed: BTreeSet<usize> = change.placed.iter().map(|row| row.3).collect();
+            let placed: BTreeSet<usize> = change.placed.iter().map(|row| row.at).collect();
             let Again { lands, steps, .. } = self.deck.again(&self.of, g, reach, spots, &change);
             spent = steps;
             for (key, land) in lands.iter().filter(|row| row.0.0 != NO) { out.read(scene, board, &self.deck, *key, if placed.contains(&key.0) { None } else { reach.lands.get(key) }, land); }

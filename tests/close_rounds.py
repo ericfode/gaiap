@@ -292,7 +292,7 @@ class Returns:
         shelf.put(deal, deal.units - units, deal.paid - share(deal.paid, units, deal.units))
 
     def seated(self, lane, seat):
-        return sorted((deal for deal in self.every if (deal.party, deal.item) == lane and seat(deal)), key=lambda deal: (seat(deal)[0], deal.out, self.rank[deal]))
+        return sorted((deal for deal in self.every if (deal.party, deal.item) == lane and seat(deal)), key=lambda deal: (*seat(deal), deal.out, self.rank[deal]))
 
     def draw(self, shelf, by, units, seat):
         found, now, near = [], seat(by)[1], self.close.kind_of(by.party) in NEAR
@@ -581,7 +581,7 @@ class Rounds:
     def marks(self, item, backs, given):
         out = {}
         for back in backs:
-            brought, units = self.deck.brought(back.of.start, item)
+            brought, units = given.get(back.of) or self.deck.brought(back.of.start, item)
             for key, amount in brought.items():
                 part = signed(amount, back.units, units)
                 added(out, {key: part} if part else {})
