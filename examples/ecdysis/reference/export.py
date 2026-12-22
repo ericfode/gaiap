@@ -109,7 +109,17 @@ class Fact:
         return self.done and name in self.causes
 
     def results(self):
-        return [one for one in self.details.get("results") or [self.details] if isinstance(one, dict) and one.get("success") is not False]
+        return [self.listing(one) for one in self.details.get("results") or [self.details] if isinstance(one, dict) and one.get("success") is not False]
+
+    @staticmethod
+    def listing(one):
+        rest = one.get("auto_listed")
+        done = {"quantity_filled": one.get("quantity_sold", one.get("quantity"))}
+        return {**one, **done, **rest, "quantity_listed": rest.get("quantity"), "remaining_escrowed": rest.get("escrow")} if rest else one
+
+    @property
+    def listed(self):
+        return any(one.get("auto_listed") for one in self.results())
 
     @staticmethod
     def bill(one, name):
@@ -172,10 +182,10 @@ class Fact:
     def waiting(self):
         for one in self.results():
             units, price = one.get("quantity_listed"), one.get("price_each", self.args.get("price_each"))
-            if one.get("remaining_escrowed") is not None:
-                yield centi(one["remaining_escrowed"])
-            elif units is not None and price is not None:
-                yield int(units) * centi(price)
+            worth = int(units) * centi(price) if units is not None and price is not None else None
+            due = worth if one.get("remaining_escrowed") is None else centi(one["remaining_escrowed"])
+            if due is not None:
+                yield (due, 0) if worth is None or worth > due else (worth, due - worth)
 
     def order(self):
         digits = re.findall(r"\d+", self.id)

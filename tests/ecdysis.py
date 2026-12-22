@@ -3178,6 +3178,115 @@ class Orders(Books):
         self.assertEqual({event["epoch"] for event in convert([tables], "lantern")[0]}, {"now"})
 
 
+class Offers(Small):
+    POT, TILL, SPENT = "asset:escrow:faction", "asset:treasury_clearing", "expense:market_purchase"
+
+    def bid(self, world, shown=True, pilot="pilot-1", units=9, tax=400):
+        worth, purse = 1000 * units, f"asset:pilot_wallet:{pilot}"
+        world.fact(pilot, "command", world.command("spacemolt_market", "create_buy_order", item_id="ore", quantity=units, price_each=10, quantity_listed=units, remaining_escrowed=(worth + tax) / 100), [
+            (self.SPENT, purse, "cr", worth + tax, "cash_realized"), *([(f"asset:escrow:pilot:{pilot}", self.SPENT, "cr", worth, "cash_realized")] if shown else [])])
+
+    def taken(self, world, units, pilot="pilot-1", party="vega"):
+        world.fact(pilot, "observed", {"events": Fills.told(("buy", "ore", units, 10, party))}, [
+            (self.SPENT, f"asset:escrow:pilot:{pilot}", "cr", 1000 * units, "cash_realized"), (f"stock:pilot_storage:{pilot}:aurora:ore", "revenue:purchase_volume:ore", "item:ore", units, "cash_realized")])
+
+    def back(self, world, amount, worth, shown=True):
+        world.fact("pilot-1", "command", world.command("spacemolt_market", "cancel_order", returned_credits=amount / 100), [
+            (PAID, "revenue:market_sale", "cr", amount, "cash_realized"), *([("revenue:market_sale", Fills.BID, "cr", worth, "cash_realized")] if shown else [])])
+
+    @staticmethod
+    def shows(world, amount):
+        ends = (Fills.BID, "equity:unattributed") if amount > 0 else ("equity:unattributed", Fills.BID)
+        world.fact("pilot-1", "observed", {}, [(*ends, "cr", abs(amount), "audit_adjustment")])
+
+    def stands(self, world, cash, waits, cost, hidden, **more):
+        self.assertEqual(self.ends(world), some({"asset:cash": cash, "asset:restricted": waits, "asset:stock": cost, "equity:opening": -50_000, **more}))
+        self.assertEqual((self.early(), self.noted()), ({("bids:pilot-1", "cr"): hidden} if hidden else {}, {}))
+
+    def test_the_tax_of_an_offer_waits_with_it_and_each_fill_takes_its_share(self):
+        for shown in True, False:
+            world = World(["pilot-1"], 50_000)
+            self.bid(world, shown)
+            self.stands(world, 40_600, 9400, 0, 400 if shown else 9400)
+            if not shown:
+                self.shows(world, 9000)
+            self.taken(world, 4)
+            self.stands(world, 40_600, 5223, 4177, 223)
+            half = copy.deepcopy(world)
+            self.taken(world, 5)
+            self.stands(world, 40_600, 0, 9400, 0)
+            for told in True, False:
+                rest = copy.deepcopy(half)
+                self.back(rest, 5223, 5000, told)
+                if not told:
+                    self.stands(rest, 45_823, 0, 4177, -5000)
+                    self.shows(rest, -5000)
+                self.stands(rest, 45_823, 0, 4177, 0)
+
+    def test_an_offer_that_is_partly_filled_at_once_pays_tax_on_that_part_only(self):
+        for shown in True, False:
+            world = World(["pilot-1"], 50_000)
+            world.fact("pilot-1", "command", world.command(
+                "spacemolt_market", "create_buy_order", item_id="ore", quantity=9, price_each=10, quantity_filled=4, quantity_listed=5, total_spent=33.42, remaining_escrowed=52.22), [
+                    (self.SPENT, PAID, "cr", 8564, "cash_realized"), (ORE, "revenue:purchase_volume:ore", "item:ore", 4, "cash_realized"),
+                    *([(Fills.BID, self.SPENT, "cr", 5000, "cash_realized")] if shown else [])])
+            self.stands(world, 41_436, 5222, 3342, 222 if shown else 5222)
+
+    def test_a_changed_offer_takes_and_gives_back_its_tax(self):
+        for change, cash, waits, hidden in (900, 39_660, 10_340, 440), (-900, 41_540, 8460, 360):
+            for shown in True, False:
+                world, ends = World(["pilot-1"], 50_000), [(self.SPENT, PAID), (Fills.BID, self.SPENT)]
+                self.bid(world)
+                rows = [(*(end if change > 0 else end[::-1]), "cr", amount, "cash_realized") for end, amount in zip(ends, (940, 900))]
+                world.fact("pilot-1", "command", world.command("spacemolt_market", "modify_order", old_price=10, new_price=10 + change // 900), rows if shown else rows[:1])
+                if not shown:
+                    self.shows(world, change)
+                self.stands(world, cash, waits, 0, hidden)
+
+    def test_the_faction_pays_the_tax_of_its_offers_too(self):
+        world = World([])
+        world.fact(None, "command", {}, [("asset:faction_treasury", "equity:opening_balance", "cr", 50_000, "starter_capital")], seen=False)
+        world.fact("pilot-1", "command", world.command("spacemolt_faction_commerce", "create_buy_order", item_id="ore", quantity=9, price_each=10, quantity_listed=9, total_escrowed=94, remaining_escrowed=94), [
+            (self.POT, self.TILL, "cr", 9400, "internal_transfer")], seen=False)
+        self.assertEqual((self.ends(world), self.early()), ({"asset:cash": 40_600, "asset:restricted": 9400, "equity:opening": -50_000}, {}))
+        world.fact("pilot-1", "observed", {"events": Fills.told(("buy", "ore", 4, 10, "vega"), factionOrder=True)}, [
+            (self.SPENT, self.POT, "cr", 4000, "cash_realized"), ("stock:lockbox:aurora:ore", "revenue:purchase_volume:ore", "item:ore", 4, "cash_realized")], seen=False)
+        self.assertEqual((self.ends(world), self.early()), ({"asset:cash": 40_600, "asset:restricted": 5223, "asset:stock": 4177, "equity:opening": -50_000}, {("bids:faction", "cr"): -177}))
+        world.fact("pilot-1", "command", world.command("spacemolt_market", "cancel_order", faction_order=True, returned_credits=52.23), [(self.TILL, self.POT, "cr", 5223, "internal_transfer")], seen=False)
+        self.assertEqual((self.ends(world), self.early()), ({"asset:cash": 45_823, "asset:stock": 4177, "equity:opening": -50_000}, {("bids:faction", "cr"): -177}))
+
+    def test_tax_on_a_trade_between_own_pilots_is_a_cost(self):
+        world = World(["pilot-1", "pilot-2"], 25_000)
+        self.bought(world, "ore", 4, 200)
+        self.bid(world, pilot="pilot-2")
+        world.fact("pilot-1", "command", world.command("spacemolt", "sell", item_id="ore", quantity_sold=4, total_earned=40, fills=Fills.fills(("pilot-2", 4, 10))), [
+            (PAID, "revenue:market_sale", "cr", 4000, "cash_realized"), ("expense:cogs_volume:ore", ORE, "item:ore", 4, "cash_realized")])
+        self.taken(world, 4, "pilot-2", "pilot-1")
+        self.assertEqual(self.ends(world), {"asset:cash": 50_000 - 800 - 9400 + 4000, "asset:restricted": 5223, "asset:stock": 800, "expense:fee": 177, "equity:opening": -50_000})
+        self.assertEqual((self.held(), self.early(), self.noted()), ({"ore locker:aurora": 4}, {("bids:pilot-2", "cr"): 223}, {}))
+
+    def test_what_a_trade_left_over_and_offered_by_itself_is_set_aside(self):
+        for shown in True, False:
+            world = World(["pilot-1"], 50_000)
+            world.fact("pilot-1", "command", world.command("spacemolt", "buy", item_id="ore", quantity=4, total_cost=56, auto_listed={"quantity": 9, "price_each": 10, "escrow": 94, "listing_fee": 1}), [
+                (self.SPENT, PAID, "cr", 15_100, "cash_realized"), (ORE, "revenue:purchase_volume:ore", "item:ore", 4, "cash_realized"), *([(Fills.BID, self.SPENT, "cr", 9000, "cash_realized")] if shown else [])])
+            self.stands(world, 34_900, 9400, 5600, 400 if shown else 9400, **{"expense:fee": 100})
+            world.fact("pilot-1", "command", world.command("spacemolt", "sell", item_id="ore", quantity_sold=1, total_earned=20, auto_listed={"quantity": 3, "price_each": 20}), [
+                (PAID, "revenue:market_sale", "cr", 2000, "cash_realized"), ("expense:cogs_volume:ore", ORE, "item:ore", 4, "cash_realized"),
+                *([("stock:market_escrow:pilot-1:aurora:ore", "expense:cogs_volume:ore", "item:ore", 3, "cash_realized")] if shown else [])])
+            self.assertEqual(self.ends(world), {"asset:cash": 36_900, "asset:restricted": 9400, "asset:stock": 4200, "expense:fee": 100, "expense:goods": 1400, "revenue:goods": -2000, "equity:opening": -50_000})
+            self.assertEqual(self.held(), {"ore asks:aurora:pilot-1": 3})
+
+    def test_goods_offered_from_two_places_are_sold_once(self):
+        world, locker, sold = World(["pilot-1"], 50_000), "stock:pilot_storage:pilot-1:aurora:ore", "expense:cogs_volume:ore"
+        self.bought(world, "ore", 5, 200)
+        world.fact("pilot-1", "command", world.command("spacemolt_storage", "deposit"), [(locker, ORE, "item:ore", 2, "internal_transfer")])
+        world.fact("pilot-1", "command", world.command("spacemolt_market", "create_sell_order", item_id="ore", quantity=5, quantity_filled=1, quantity_listed=4, total_earned=9), [
+            (PAID, "revenue:market_sale", "cr", 900, "cash_realized"), (sold, ORE, "item:ore", 3, "cash_realized"), (sold, locker, "item:ore", 2, "cash_realized")])
+        self.assertEqual(self.ends(world), {"asset:cash": 49_900, "asset:stock": 800, "expense:goods": 200, "revenue:goods": -900, "equity:opening": -50_000})
+        self.assertEqual((self.held(), self.noted()), ({"ore asks:aurora:pilot-1": 4}, {}))
+
+
 class Pairs(unittest.TestCase):
     ASK, BID, COGS, FLEET = "stock:market_escrow:pilot-1:aurora:water", "asset:escrow:pilot:pilot-1", "expense:cogs_volume:water", "asset:escrow:faction"
     LOCKER, STORE, TILL = "stock:pilot_storage:pilot-1:aurora:water", "stock:lockbox:aurora:water", "asset:faction_treasury"

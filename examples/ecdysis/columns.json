@@ -45,7 +45,8 @@
         "fills",
         "jobs",
         "contract",
-        "passenger_arrivals"
+        "passenger_arrivals",
+        "auto_listed"
       ],
       "fields": {
         "base_id": "where",
@@ -119,6 +120,7 @@
         "priceEach": "credits",
         "reserve_bonus": "credits",
         "remaining_escrowed": "credits",
+        "escrow": "credits",
         "listing_fee": "credits",
         "cost": "credits",
         "reward": "credits",

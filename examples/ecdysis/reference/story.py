@@ -20,6 +20,7 @@ class Story(Hearing):
         self.free, self.ahead, self.marks, self.notes, self.renamed = (collections.Counter() for _ in range(5))
         self.gifts, self.travels, self.doubted, self.counted = collections.defaultdict(list), [], {}, set()
         self.heard, self.hears, self.delivered, self.rests = collections.Counter(), 0, collections.Counter(), collections.defaultdict(list)
+        self.taxes, self.veiled = collections.Counter(), collections.Counter()
         self.fleet = Fleet(self)
         self.facts = sorted(export.facts.values(), key=Fact.order)
         self.pairs = {}
@@ -37,6 +38,10 @@ class Story(Hearing):
                 self.count(looks.popleft())
             for where, unit, amount, received in self.gifts[fact.id]:
                 self.hears = received
+                if tax := self.taxed(where, -amount):
+                    self.shift(where, unit, -tax)
+                    owner = {"actor": self.export.pilots.get(where.lot.split(":")[1])}
+                    self.put(fact, "tax", "spend", {"by": [{"as": "escrow", "lot": where.lot, "amount": str(tax)}], "into": [{"as": "fee:market"}]}, owner, known=received)
                 self.shift(where, unit, amount)
             self.hears = max(one.received for one in (fact, *self.rests[fact.id]))
             self.tell(fact)
@@ -76,6 +81,20 @@ class Story(Hearing):
 
     def early(self, where, unit, amount):
         self.ahead[where.key, unit] += amount
+
+    def levy(self, where, amount):
+        self.taxes[where.lot] += amount
+        self.veiled[where.key, "cr"] += amount
+
+    def share(self, lot, part, whole):
+        return self.taxes[lot] if part >= whole else self.taxes[lot] * part // whole
+
+    def taxed(self, where, amount, gone=0):
+        if where.role != "escrow" or amount <= 0 or not self.taxes[where.lot]:
+            return 0
+        tax = self.share(where.lot, amount, self.lots[where.lot].holds["cr"] - self.taxes[where.lot] - gone)
+        self.levy(where, -tax)
+        return tax
 
     def explained(self, where, unit, amount):
         ahead = self.ahead[where.key, unit]
@@ -124,20 +143,34 @@ class Story(Hearing):
     def listed(self, fact, made):
         came = {(self.market(fact, pair)[1], pair.unit == "cr") for pair in made}
         seen = {pair.unit for pair in made if pair.source.held and pair.sink.held and pair.sink.lot}
+        filled = {}
         for pair in made:
-            if self.market(fact, pair)[1] != "set":
+            word = self.market(fact, pair)[1]
+            if word != "set" and not (word in MARKET and pair.source.held and fact.listed):
                 yield pair
                 continue
             if pair.unit == "cr":
-                word, fee, waits = "buy", min(pair.amount, fact.total("listing_fee")), list(fact.waiting())
-                rest = sum(waits) if waits else 0 if ("buy", False) in came else pair.amount
+                parts = self.bid(fact, pair.amount, ("buy", False) in came, "cr" in seen)
             else:
-                word, fee, filled = "sell", 0, fact.units("quantity_filled", item=pair.unit[5:])
-                rest = max(pair.amount - filled, 0) if filled is not None else 0 if ("sell", True) in came else pair.amount
-            rest = 0 if pair.unit in seen else min(pair.amount - fee, rest)
-            for amount, said in (fee, "spend:fee"), (rest, "set"), (pair.amount - fee - rest, word):
+                sold = filled.setdefault(pair.unit, fact.units("quantity_filled", item=pair.unit[5:]))
+                rest = 0 if pair.unit in seen or sold is None and ("sell", True) in came else max(pair.amount - (sold or 0), 0)
+                filled[pair.unit] = sold and max(sold - pair.amount, 0)
+                parts = (rest, "set"), (pair.amount - rest, "sell")
+            for amount, said in parts:
                 if amount:
                     yield pair._replace(amount=amount, word=said)
+
+    @staticmethod
+    def bid(fact, amount, came, seen):
+        fee, (worth, tax) = min(amount, fact.total("listing_fee")), map(sum, zip((0, 0), *fact.waiting()))
+        left = amount - fee
+        if came or fact.units("quantity_filled"):
+            tax = min(tax, max(left - worth * (not seen), 0))
+        else:
+            tax = max(left - worth, 0) if worth and not seen else left * seen
+            worth = left
+        rest = 0 if seen else min(left - tax, worth)
+        return (fee, "spend:fee"), (rest, "set"), (tax, "levy"), (left - rest - tax, "buy")
 
     def helped(self, fact, made):
         def paid(pair, word):

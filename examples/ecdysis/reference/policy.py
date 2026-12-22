@@ -112,7 +112,9 @@ def left_out(export, entity, story):
         sums["guests"] += int(row["tourism_delta_centi"])
     hours = export.tables["rollup_revision_pilot_hourly"]
     spent = {key: sum(int(row[key]) for row in hours) for key in ("tokens_total", "direct_cash_usd_micro", "direct_shadow_usd_micro")}
-    seen = [{"place": key[1], "lot": key[2], "unit": unit, "amount": str(amount)} for (key, unit), amount in sorted(story.ahead.items(), key=str) if amount]
+    ahead = collections.Counter(story.ahead)
+    ahead.update(story.veiled)
+    seen = [{"place": key[1], "lot": key[2], "unit": unit, "amount": str(amount)} for (key, unit), amount in sorted(ahead.items(), key=str) if amount]
     standings = collections.Counter(standing for standing, _ in levels(export, entity))
     held = [{"account": row["account_id"], "reserved": row["reserved_out_scaled"], "floor": row["survival_floor_scaled"]}
             for row in export.tables["accounts"] if int(row["reserved_out_scaled"]) or int(row["survival_floor_scaled"])]

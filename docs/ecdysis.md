@@ -204,7 +204,8 @@ flowchart LR
 | The names and prices do not add up to what moved | One trade with nobody. `notes` counts it |
 | The Galactic Reserve added a bonus | Support, on a line of its own |
 | More or less money came than the price, and nobody says why | One sum. `notes` counts it |
-| A new offer finds a taker at once | That part is a trade. The rest waits, together with its tax |
+| A new offer finds a taker at once | That part is a trade. The rest waits |
+| The station takes the sales tax of a purchase in advance | It waits with the offer. Each fill takes its share into the cost of its goods, and the last one takes the rest. ecdysis counts only units times price as waiting |
 | The name has a space or another odd sign | `Station Market` becomes `Station.20Market`. Two names never become one |
 | A gift to a pilot who joined us only later | Given to an outsider. No move |
 
