@@ -182,16 +182,14 @@ def idle(case):
 
 @told(3, stock=[("plate", 50, 6 * CR)])
 def replaced(case):
-    case.trips(1, 2, 3)
-    case.close()
-    case.trips(1, 2, 3)
-    case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-3")], "goods": [good("plate", 50, **FOUNDRY)], "cause": "combat"}, purpose=TRADE, actor="pilot-3")
-    case.close()
-    case.trips(1, 2)
-    case.ship(4)
-    case.close()
-    case.trips(1, 2, 4)
-    case.close()
+    for ships in ((1, 2, 3), (1, 2, 3), (1, 2), (1, 2, 4)):
+        case.trips(*ships)
+        case.tell(f"rent-{case.week}", case.at(5), "spend", {"by": case.pays(100 * CR), "into": [line("upkeep")]}, place="foundry", purpose=TRADE, party="yard")
+        if case.week == 2:
+            case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-3")], "goods": [good("plate", 50, **FOUNDRY)], "cause": "combat"}, purpose=TRADE, actor="pilot-3")
+        if case.week == 3:
+            case.ship(4)
+        case.close()
 
 
 def station(case, *weeks):

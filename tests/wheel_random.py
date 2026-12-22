@@ -3,10 +3,10 @@
 from collections import Counter, defaultdict
 import random
 
-from wheel_cases import CR, FREE, START, TRADE, WEEK, Case, asset, cash, good, line, taken
+from wheel_cases import CR, FREE, HOUR, START, TRADE, WEEK, Case, asset, cash, good, line, taken
 
 BASE = {"fuel": 500, "plate": 600, "steel": 400}
-LEAST, LIMIT = 10 * CR, 100
+LEAST, LIMIT, TRIP = 10 * CR, 100, 40 * HOUR
 
 
 class Facts:
@@ -202,7 +202,7 @@ def verdict(known, left, before, growth, works, paid):
 
 
 def worked_out(weeks, watched):
-    owed, savings, behind, prices, turns = Counter(), 0, 0, {}, []
+    owed, savings, away, missed, due, prices, on_top, turns = Counter(), 0, 0, 0, 0, {}, {}, []
     for at, now in enumerate(weeks):
         brought = lambda facts: max(0, facts.received["lamp", "foundry"][1] - now.fee) if now.received["lamp", "foundry"][0] else 0
         asks = again(now)
@@ -216,6 +216,7 @@ def worked_out(weeks, watched):
             owed[item] = rest
             rows += [(ship, price, price - part) for (ship, price), part in zip(added, covers)]
         prices |= {ship: price for ship, price in now.ships}
+        on_top |= {ship: TRIP * new // price for ship, price, new in rows if ship}
         put = sum(new for _, _, new in rows)
         own = min(put, max(0, over))
         saved = min(put - own, max(0, savings))
@@ -227,7 +228,7 @@ def worked_out(weeks, watched):
         sound = now.gaps * 10_000 <= now.turnover * LIMIT
         turn = {"received": sum(amount for _, amount in now.received.values()), "paid": sum(amount for _, amount in now.paid.values()) + now.costs, "stock": stock, "lost": lost, "left": over,
                 "once": now.once + brought(now), "outside": now.outside, "put": put, "own": own, "saved": saved, "pushed": put - own - saved, "unpaid": max(0, -savings), "ready": put, "out": now.out,
-                "credits": now.purse, "claims": now.claims, "debts": now.debts, "back": back, "gaps": now.gaps, "idle": sum(prices[ship] for ship in lazy), "work": now.hours * 3_600_000,
+                "credits": now.purse, "claims": now.claims, "debts": now.debts, "back": back, "gaps": now.gaps, "idle": sum(prices[ship] for ship in lazy), "work": now.hours * HOUR,
                 "verdict": "unknown", "rows": rows, "sound": sound, **dict.fromkeys(("more", "hours", "use", "prices", "spared", "growth", "payback"))}
         if at:
             before, last = weeks[at - 1], turns[-1]
@@ -237,9 +238,13 @@ def worked_out(weeks, watched):
             hours = 0 if not before.hours else abs(pace * step) // before.hours * (1 if pace * step > 0 else -1)
             total, change = over - last["left"], over - same
             rest = total - change + dear - last["lost"]
-            back = min(max(0, rest), behind)
-            fell = min(max(0, -step), 40 * len({*before.lost, *now.lost} & (before.worked - now.worked)))
-            behind += (min(pace * fell // before.hours, max(0, -rest)) if fell else 0) - back
+            flown = TRIP * (len(now.worked) - len(before.worked)) - sum(on_top.get(ship, 0) for ship in now.worked - before.worked)
+            home, gone = min(max(0, flown), away), min(max(0, -flown), TRIP * len({*before.lost, *now.lost} & (before.worked - now.worked)))
+            part = missed * home // away if home else 0
+            back = min(max(0, rest), due + part)
+            took = max(0, last["left"] + last["lost"] + last["paid"])
+            fell = min(max(0, -rest) * gone // -flown, took * gone // (TRIP * len(before.worked))) if gone else 0
+            away, missed, due = away - home + gone, missed - part + fell, min(part, due + part - back)
             spared = max(0, last["lost"] - dear) + back
             growth = total - change - spared
             needed = missing > 0 and over > 0 and total > LEAST and abs(growth - LEAST) <= missing

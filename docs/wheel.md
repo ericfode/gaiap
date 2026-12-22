@@ -71,7 +71,7 @@ Left over + what does not repeat + outside money = put in + paid out + kept. Thi
 
 | | Rule |
 |---|---|
-| Put in | What is there on top of before: ships, modules, stations, stock. What only takes the place of something lost or used up is no part of it |
+| Put in | What is there on top of before: ships, modules, stations, stock. What only takes the place of something of the same kind that was lost or used up is no part of it |
 | `own` part | The smaller of put in and left over |
 | `saved` part | Then what earlier turns left over and kept |
 | `pushed` part | The rest. A loan, the owners, a prize or credits from before the first turn paid it. `unpaid` falls with every later surplus |
@@ -115,7 +115,7 @@ flowchart LR
 | `runs down` | The largest of `costs`, `losses`, `stock` |
 | `slows` | The largest of `losses`, `prices`, `hours`, `use` |
 | `stands` | An addition is `idle`, the surplus is old `stock`, worse `prices` or `use` ate it, else what holds it back, or `same` without fresh quotes |
-| `lifted` | `prices`, `losses` that did not come again, a `service` not given, an addition stands `idle` |
+| `lifted` | `prices`, `losses` that did not come again or were made good, a `service` not given, an addition stands `idle` |
 | `pushed` | The larger of `outside` money and money that came `once`, like a prize. Without both `savings` |
 | `turns` | More `hours` or better `use` |
 
@@ -131,7 +131,7 @@ One trip of a hauler takes 40 hours. It buys 100 plates for 600 and 40 fuel for 
 | `dear` | Every price doubles | 400, 800 | `lifted` | +400, all of it other prices |
 | `carried` | 400 ore, worth 2.00 each, fly to Aurora for 400 of fuel. There ore is offered at 9.00, but nobody buys ours. Then plates fly and are sold | 0, 500 | `pushed` | The ore counts 2.00 + 1.00 = 3.00, not 9.00: +400 stock − 400 fuel = 0 |
 | `idle` | Two haulers fly, a third is bought and never flies | 800, 800 | `stands` | +0 for 700. The 700 are a leak |
-| `replaced` | Three haulers fly. A raid destroys one of them and 50 plates worth 300. Two fly on, then the hauler is replaced and three fly again | 1,200, 200, 800, 1,200 | `slows`, `lifted`, `lifted` | Lost 700 + 300, put in 700 − 700 = 0. Spared are first the 1,000, then the 40 hours × 10.00 = 400 of the lost hauler |
+| `replaced` | Three haulers fly, and the yard takes a rent of 100. A raid destroys one hauler and 50 plates worth 300. Two fly on, then the hauler is replaced and three fly again | 1,100, 100, 700, 1,100 | `slows`, `lifted`, `lifted` | Lost 700 + 300, put in 700 − 700 = 0. Spared are first the 1,000, then the 1,100 − 700 = 400 that were missing without the hauler |
 | `closed` | The station serves 100 guests with supplies for 500. Then it closes | 300, 800 | `lifted` | +500, all of it spared: the guests were promised |
 | `two-haulers` | Two haulers carry the 100 plates that one carried | 400, 200 | `slows` | 40 hours more × 10.00 = +400, worse use −600 |
 | `own-fuel` | 40 fuel bring 200 ore, which make 120 fuel. The week burns 160 | 1,540 | `unknown` | Made ÷ used = 120 ÷ 160 = 0.75. One unit of fuel brings back 120 ÷ 40 = 3 |
@@ -180,8 +180,8 @@ flowchart LR
 | An entry at the border | Belongs to the turn that ends there |
 | What was there at the start | Is no flow. Credits from before the first turn are no savings of a turn |
 | A gap that is explained later | No longer counts in the turn in which it was found |
-| Average cost and prices | To the nearest hundredth |
-| What a trip or a job took | Shared by units among all that it brought, in thousandths of a unit. The parts add up to the whole |
+| Average cost, prices, what a trip or a job took | To the nearest hundredth. A trip or a job is shared by units among all that it brought, in thousandths of a unit. The parts add up to the whole |
+| What a lost ship had brought | What was missing without its hours, at most what these hours took in. It comes back with the hours, but not with the hours of additions |
 | Hours at the old pace | Toward zero. The rest stays in use, so the three parts always add up |
 | Payback | Up, to a full part of 10,000 |
 
