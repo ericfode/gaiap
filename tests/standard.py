@@ -2284,6 +2284,7 @@ class Shape(Text):
             "Goal or baseline": {"607": "No goal where one is needed: unknown, with the results.", "501": "The verdict is unknown"},
             "Public file": {"1102": "The file that would decide is missing, late or unreadable"},
             "Account, item or amount of an entry": {"107": "An account outside the chart is an error", "108": "The entry is refused"},
+            "One answer: the policy says two things about one name": {"801": "is refused. Name both."},
             "Anything else": {"606": "| Gaps |"}}
         self.assertEqual([row[0] for row in rows], list(words))
         for name, _, rules in rows:

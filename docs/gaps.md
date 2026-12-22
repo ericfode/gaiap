@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 284 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 25 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 27 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 56 |
 | refused | No rule, on purpose | 14 |
 | open | Nobody can settle it with what is known | 7 |
@@ -344,6 +344,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P34 | Somebody left before the first file, so "at most" comes out too low | Issuer | No "at most" for a group without a file on each side | [1105] | settled |
 | P35 | The buyer pays tax and fee on top, so purchases never equal the public list | Issuer | Both are rows of the bridge | [1101] | settled |
 | P36 | A counter and a list speak of one amount, and each allows something else | Verifier | The highest least and the lowest greatest | [1103], [1104] | settled |
+| P37 | One party stands in the policy with two kinds, or one good with two words | Implementer | The policy is refused, and the program names both | [801] | settled, needs code |
 
 ## The leader asks, the report was silent
 
@@ -473,6 +474,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D44 | Friends, `close` | What a friend took off the independent price lowers the answer without friends and the least that a purpose earned. The list of friends adds up what their prices gave the group and cost it, for sales and purchases | Only sales are compared, and only what was paid above the price. `flow` tests a purpose as the text says, since 1209302 | [317], [602], [607] | settled, needs code |
 | D45 | `limits` in the policy, `ledger` | Evidence is fresh for one day, or for up to three with a reason | `freshMs` takes any length. For `idleMs` both limits are checked | [206] | settled, needs code |
 | D46 | A goal of zero, `flow` | No goal: `unknown` | `serves` | [607] | settled, needs code |
+| D47 | A name twice in the policy, `ledger` | Refused, with both meanings | The shared reader takes a party, a purpose and the use of a good twice. `close` refuses the first two, `flow` the second, `book` none | [801] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

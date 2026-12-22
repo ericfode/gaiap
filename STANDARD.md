@@ -89,6 +89,7 @@ Use the faction profile as soon as people share the result, outside money is rai
 | Goal or baseline | The results are printed, and the verdict is `unknown` | [607], [501] |
 | Public file | `unavailable`, and no verdict | [1102] |
 | Account, item or amount of an entry | The program refuses it and names the entry | [107], [108] |
+| One answer: the policy says two things about one name | The program refuses it and names both | [801] |
 | Anything else | The figure stays open and stands among the gaps | [606] |
 
 ### Words used
@@ -1927,6 +1928,7 @@ flowchart TD
 2. Print the limits next to the figure they affect. Other supported figures stay usable.
 3. A material gap blocks any unqualified claim about the figure it touches.
 4. Four things are different claims: the sums hold, the evidence is complete, the issuer says it follows this standard, somebody independent checked it. Never let one stand for another.
+5. A policy that says two things about one name, such as a party with two kinds, is refused. Name both.
 
 ### 802 · Decision rights
 

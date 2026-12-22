@@ -512,18 +512,29 @@ class Reports(Books):
         self.assertEqual(self.pile("crate", "borealis")["cost"], str(cr("22.80")))
         self.settles("D34", [self.pile("crate")["cost"], self.earned("freight")], [str(cr(12)), cr("8.20")])
 
-    def takes(self, **limits):
+    def takes(self, **choices):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (self.home / "events").write_text(json.dumps(begins(1000)) + "\n")
-        (self.home / "policy").write_text(json.dumps(policy(limits=limits)))
+        (self.home / "policy").write_text(json.dumps(policy(**choices)))
         return self.gaiap("book", "events", "policy").returncode == 0
+
+    def lasts(self, reason=None, **days):
+        return self.takes(limits={**{f"{name}Ms": str(many * DAY) for name, many in days.items()}, **({"reason": reason} if reason else {})})
 
     def test_206_how_long_evidence_may_stay_fresh(self):
         self.says(206, "The limit of age is one day. The policy may set less, or up to three days with a reason that is printed.")
-        why = {"reason": "Counted by hand twice a week"}
-        self.assertEqual([self.takes(), self.takes(freshMs=str(HOUR)), self.takes(freshMs=str(3 * DAY), **why)], [True] * 3)
-        self.assertEqual([self.takes(idleMs=str(8 * DAY)), self.takes(idleMs=str(30 * DAY), **why), self.takes(idleMs=str(31 * DAY), **why)], [False, True, False])
-        self.settles("D45", [self.takes(freshMs=str(2 * DAY)), self.takes(freshMs=str(365 * DAY), **why)], [False, False])
+        why = "Counted by hand twice a week"
+        self.assertEqual([self.lasts(), self.lasts(fresh=0), self.lasts(why, fresh=3)], [True] * 3)
+        self.assertEqual([self.lasts(idle=8), self.lasts(why, idle=30), self.lasts(why, idle=31)], [False, True, False])
+        self.settles("D45", [self.lasts(fresh=2), self.lasts(why, fresh=365)], [False, False])
+
+    def test_801_one_name_one_meaning(self):
+        self.says(801, "5. A policy that says two things about one name, such as a party with two kinds, is refused.")
+        use = {"item": "water", "place": "aurora"}
+        twice = {"parties": [{"id": "vega", "kind": kind} for kind in ("independent", "related")], "purposes": [purpose("watch", "standing", aim, days=7) for aim in ("defend", "serve")],
+                 "uses": [{**use, "designation": word} for word in ("supply", "sale")]}
+        self.assertEqual([self.takes(**{name: rows[:1]}) for name, rows in twice.items()], [True] * 3)
+        self.settles("D47", [self.takes(**{name: rows}) for name, rows in twice.items()], [False] * 3)
 
     def test_306_a_word_covers_what_was_used(self):
         self.says(306, 'The other 940, 940 × 3 = 2,820 cr, are printed as "price not tested".')
