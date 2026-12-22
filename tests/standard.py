@@ -1257,7 +1257,9 @@ class Examples(Text):
 
     def test_203_a_lost_ship(self):
         haulers, cost, named = 3, 80, 2
-        self.has("203", "Count money and goods by amount, wherever they are: on a shelf, in a hold, fitted to a ship, set aside, in a job, on their way or with others ([302] (8)). Count ships, facilities and rights one by one, by their number, also those under construction.")
+        self.has("203", "Count all that you have, as the next table says. A count that nobody took is not a difference.")
+        self.row("203", "Money and goods, wherever they are: on a shelf, in a hold, fitted to a ship, set aside, on their way or with others ([302] (8))", "Amount", "What the count lacks")
+        self.row("203", "Ships, facilities and rights, also those under construction", "Number, one by one", "Each one that the game's list does not show")
         self.has("203", f"The books hold three haulers of {cost} cr, {haulers} × {cost} = {haulers * cost} cr. The game's list names two of them. "
                  f"{haulers * cost} − {named} × {cost} = {haulers * cost - named * cost} cr are missing, and stay open until the notice of the loss turns up. "
                  f"Had nobody looked, the report would say that {haulers * cost} cr were not checked.")
@@ -1272,7 +1274,8 @@ class Examples(Text):
             self.assertEqual((gone[-1], gone[0], gone), (0, held, sorted(gone, reverse=True)))
             landed = lambda whole, listed: share(whole, [1] * plates)[: plates - listed]
             self.assertTrue(all(sum(landed(held, listed)) == gone[listed] for listed in range(plates)))
-        self.has("203", "Count a job by what it still has to give. The goods in it and what it has cost go with that, in the same share ([403.1] (8)). So what the game's list no longer shows as still to come is missing, and if it does not show the job, all of it.")
+        self.row("203", "A job, whether it runs or still waits", "What it still has to give. The goods in it and what it has cost go with that, in the same share ([403.1] (8))",
+                 "What the list no longer shows as still to come, with its share. If the list does not show the job, all of it")
         self.has("403.1", "If only a part has arrived, first take the share of its units in all that is still to come.")
         self.has("203", f"The shop puts ten ore that cost {ore} cr into a job and pays a fee of {fee} cr. Five plates are to come. On day 7 the game's list of jobs does not show it, and nobody has seen a plate. "
                  f"{ore} + {fee} = {ore + fee} cr are missing. At worst they are lost, and the loss is one of the shop, which began the job ([607] (5)). Had the list shown the job with five plates to come, nothing would be open, whether it runs or still waits. "
@@ -3362,10 +3365,14 @@ class Examples(Text):
         self.has("805", f"The 90 plates were typed as two purchases of 45 for 4.50 cr each. Without one of them ten plates cost 10 × 104.50 ÷ 55 = {(5000 - one) // 100} cr, and 50 − {(5000 - one) // 100} = {up(one // 100)} cr. "
                  f"That is less than {exact(shown)}, so the first round leaves both out, and 50 − 100 = {up(both // 100)} cr. "
                  f"Whoever adds up what each half changes gets {exact(shown)} − 2 × {exact(shown - one)} = +{exact(shown - 2 * (shown - one))} cr, and calls it certain.",
-                 "Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows.",
-                 "Do it twice: start from the books with every open entry in them, one without a time at its first moment, and from the books with none.",
-                 "In each round try every item alone and every two together. Then turn all that hurt the answer alone, or the two that hurt it most, whichever is worse, and look at every item again.",
-                 "Every answer on the way counts, also those with a single item turned. Never add up what each of them changes, except for items whose consequences never meet ((8)). The best end is found the same way.")
+                 "Several open items can do together what none does alone, so (4) goes in rounds, as the second chart and the fifth table show.")
+        for step, does in (("Begin twice", "From the books with every open entry in them, one without a time at its first moment, and from the books with none"),
+                           ("In each round", "Try every item alone and every two together"),
+                           ("At its end", "Turn all that hurt the answer alone, or the two that hurt it most, whichever is worse, and look at every item again"),
+                           ("What counts", "Every answer on the way, also those with a single item turned"),
+                           ("What nobody adds up", "What each item changes, except for items whose consequences never meet ((8))"),
+                           ("The best end", "It is found the same way")):
+            self.row("805", step, does)
         self.drawn('T["Try every item alone<br/>and every two together"]', 'U["Turn all that hurt alone,<br/>or the two that<br/>hurt most"]', "W -- yes --> T", "W -- no --> E")
 
     def test_805_a_search_that_stops_early(self):
@@ -3564,10 +3571,15 @@ class Examples(Text):
         ends = [made * 100 + brings * 100 - cost for cost in (early, late)]
         self.assertEqual([early, late, *ends], [7200, 3600, -200, 3400])
         self.assertEqual(moments([("out", 9, 0)], ("in", 10, 8000), of=0), [7200])
-        self.has("805", "An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)), but never before the books began ([202]). "
-                 "Goods cannot leave before they came: a moment at which the books would run short ([203] (7)) counts only if they would at every moment. "
-                 "The worst and the best answer of all these cases are its two ends. The answer changes only where something else does: at an entry in its pools or with its party, where a limit in days begins or ends ([318]), and where another price or another kind of party counts ([403], [101]). "
-                 "So it is enough to leave the entry out, and to try one moment between each two of these. Of two moments with the same answer the earlier counts.",
+        for moment, which in (("None", "It is left out, because it belongs to another period"),
+                              ("The first one", "The start of what is judged. For an order that is its beginning, not that of the period ([607] (8)), but never before the books began ([202])"),
+                              ("One between each two changes", "A change is an entry in its pools or with its party, the beginning or the end of a limit in days ([318]), another price ([403]) or another kind of party ([101])"),
+                              ("The last one", "When it was seen"),
+                              ("Not when the books would run short ([203] (7))", "Goods cannot leave before they came. Such a moment counts only if the books would run short at every one"),
+                              ("Of two with the same answer", "The earlier")):
+            self.row("805", moment, which)
+        self.has("805", "An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. "
+                 "The worst and the best answer of all these cases are its two ends. The answer changes only where something else does, so the fourth table names the few moments to try.",
                  f"The shop made {made} cr with crates and holds 10 water that cost 80 cr. On day 2 it buys 20 more for 40 cr. A receipt says that 9 water brought {brings} cr, but not when. "
                  f"On day 1 they cost 9 × 80 ÷ 10 = {early // 100} cr, and {made} + {brings} − {early // 100} = {up(ends[0] // 100)} cr. "
                  f"Since day 2 they cost 9 × 120 ÷ 30 = {late // 100} cr, and {made} + {brings} − {late // 100} = {up(ends[1] // 100)} cr. "

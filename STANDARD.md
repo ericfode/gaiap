@@ -563,10 +563,16 @@ flowchart LR
 3. Give no cause without evidence. A manager's word does not clear a line, and an entry without a record does not keep one from opening ([805] (14)).
 4. Show found and missing apart, each with amount, number, oldest age, who is looking into it and what evidence is needed.
 5. Evidence clears a line in full or in part, never beyond what is open. What remains keeps its age.
-6. Match specific evidence first. Among like items that cannot be told apart, clear the oldest first. A later action cannot explain an earlier movement. The table says which time an explanation gets.
+6. Match specific evidence first. Among like items that cannot be told apart, clear the oldest first. A later action cannot explain an earlier movement. The second table says which time an explanation gets.
 7. The books never go below zero. If more leaves than the books hold, the shortage was there all along: book it as found, unpriced, at that moment, and go on. The same holds for a ship, a facility or a job that nobody saw begin.
-8. Count money and goods by amount, wherever they are: on a shelf, in a hold, fitted to a ship, set aside, in a job, on their way or with others ([302] (8)). Count ships, facilities and rights one by one, by their number, also those under construction. Count a job by what it still has to give. The goods in it and what it has cost go with that, in the same share ([403.1] (8)). So what the game's list no longer shows as still to come is missing, and if it does not show the job, all of it. A count that nobody took is not a difference. Say that the amount was not checked. A count without a record ([201]) checks nothing either: book the difference that it reports, and the amount stays unchecked.
+8. Count all that you have, as the next table says. A count that nobody took is not a difference. Say that the amount was not checked. A count without a record ([201]) checks nothing either: book the difference that it reports, and the amount stays unchecked.
 9. The first count of a place that was yours at the start completes the opening: what was counted, less what came in since, plus what went out. For a pilot who joined later it completes what they brought ([101] (6)). Neither is income. If the sum is below zero, nothing was there and the rest is missing. Money completes nothing unless the count is fresh ([206]) at the start or at the joining, or the log shows the balance of that day ([201] (7)). Money that somebody saw only later was found.
+
+| What you have | Is counted by | Is missing |
+|---|---|---|
+| Money and goods, wherever they are: on a shelf, in a hold, fitted to a ship, set aside, on their way or with others ([302] (8)) | Amount | What the count lacks |
+| Ships, facilities and rights, also those under construction | Number, one by one | Each one that the game's list does not show |
+| A job, whether it runs or still waits | What it still has to give. The goods in it and what it has cost go with that, in the same share ([403.1] (8)) | What the list no longer shows as still to come, with its share. If the list does not show the job, all of it |
 
 | What explains the line | Its time | The line |
 |---|---|---|
@@ -2425,8 +2431,8 @@ flowchart TD
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
 8. What follows from an open entry is open with it. Work it out again as the third table says: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
-10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)), but never before the books began ([202]). Goods cannot leave before they came: a moment at which the books would run short ([203] (7)) counts only if they would at every moment. The worst and the best answer of all these cases are its two ends. The answer changes only where something else does: at an entry in its pools or with its party, where a limit in days begins or ends ([318]), and where another price or another kind of party counts ([403], [101]). So it is enough to leave the entry out, and to try one moment between each two of these. Of two moments with the same answer the earlier counts.
-11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Do it twice: start from the books with every open entry in them, one without a time at its first moment, and from the books with none. In each round try every item alone and every two together. Then turn all that hurt the answer alone, or the two that hurt it most, whichever is worse, and look at every item again. Every answer on the way counts, also those with a single item turned. Never add up what each of them changes, except for items whose consequences never meet ((8)). The best end is found the same way. So up to five open entries are tried in every combination, where one without a time counts as two. Where more of them meet, the report says how many: the rounds can miss a case there, and whoever finds a worse one has shown that the answer is open.
+10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. The worst and the best answer of all these cases are its two ends. The answer changes only where something else does, so the fourth table names the few moments to try.
+11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart and the fifth table show. So up to five open entries are tried in every combination, where one without a time counts as two. Where more of them meet, the report says how many: the rounds can miss a case there, and whoever finds a worse one has shown that the answer is open.
 12. Under each open verdict list the items that could change it, alone or with others, each with what would settle it and whom to ask. Take each one at its best and the rest at their worst: the one that lifts the answer most stands first. What can no longer change the verdict needs no search.
 13. A program that cannot try all of this names the entries that it left out, and takes an end for them that holds in any case. If it knows none, that side has no limit ((3)). Where two reports differ for that reason, both show the wider end ([801]).
 14. Each of these cases is a full set of books, and every count stands in it. What a count misses or finds there, and what nobody counted there, is open too ([203]). So the two ends are the widest of several reports: one with the entry for each moment that it may have had, and one without it. An entry that nobody can show never makes an answer surer than silence.
@@ -2491,6 +2497,24 @@ flowchart LR
 | The deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4)) | They stand, or are matched with the next deal that fits, if there is one |
 | The claims and debts that it pays | They are open again |
 | What it took back, if it is a correction ([204]) | It is in the books again, with all that follows from it |
+
+| Moments to try for an entry without a time | |
+|---|---|
+| None | It is left out, because it belongs to another period |
+| The first one | The start of what is judged. For an order that is its beginning, not that of the period ([607] (8)), but never before the books began ([202]) |
+| One between each two changes | A change is an entry in its pools or with its party, the beginning or the end of a limit in days ([318]), another price ([403]) or another kind of party ([101]) |
+| The last one | When it was seen |
+| Not when the books would run short ([203] (7)) | Goods cannot leave before they came. Such a moment counts only if the books would run short at every one |
+| Of two with the same answer | The earlier |
+
+| The rounds | |
+|---|---|
+| Begin twice | From the books with every open entry in them, one without a time at its first moment, and from the books with none |
+| In each round | Try every item alone and every two together |
+| At its end | Turn all that hurt the answer alone, or the two that hurt it most, whichever is worse, and look at every item again |
+| What counts | Every answer on the way, also those with a single item turned |
+| What nobody adds up | What each item changes, except for items whose consequences never meet ((8)) |
+| The best end | It is found the same way |
 
 | Station: replacement costs 4 × 12 = 48 cr, collections 52 cr, 5 of them unexplained | cr | Verdict |
 |---|---:|---|

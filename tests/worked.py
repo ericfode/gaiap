@@ -2184,7 +2184,7 @@ class Reports(Books):
 
     def test_805_a_receipt_that_explains_a_count(self):
         self.says(805, "Before day 1 there was no water that could leave. If the receipt belongs to another period, at worst the 3 are lost: 100 − 18 = +82 cr. The shop `pays` for certain.",
-                  "Goods cannot leave before they came: a moment at which the books would run short ([203] (7)) counts only if they would at every moment.")
+                  "Goods cannot leave before they came. Such a moment counts only if the books would run short at every one")
         late = {**sell("s", DAY, "water", 3, 6, purpose="shop"), "effectiveMs": None, "observedMs": str(6 * DAY), "admittedMs": str(6 * DAY)}
         found = []
         for left in (5, 2, 0):
@@ -2597,7 +2597,7 @@ class Reports(Books):
 
     def test_805_a_typed_sale_in_front_of_a_real_one(self):
         self.says(805, "Without the typed sale the real one is undone, and 200 − 250 = −50 cr. The count then misses ten crates, but no purpose had brought them in. The verdict is `unknown`.", "They stand, or are matched with the next deal that fits, if there is one",
-                  "start from the books with every open entry in them, one without a time at its first moment, and from the books with none.")
+                  "From the books with every open entry in them, one without a time at its first moment, and from the books with none")
         none, *typed = self.typed_sales(0, 1, 2)
         self.assertEqual(none, ("costs", [-50, -50], [-50, -50]))
         self.settles("E23", [flows for _, flows, _ in typed], [[-50, 120]] * 2)
@@ -2694,15 +2694,15 @@ class Reports(Books):
         self.settles("E41", [flow for flow, _ in found], right)
 
     def test_805_two_deals_without_a_time(self):
-        self.says(805, "So it is enough to leave the entry out, and to try one moment between each two of these.",
-                  "start from the books with every open entry in them, one without a time at its first moment, and from the books with none.")
+        self.says(805, "One between each two changes | A change is an entry in its pools or with its party",
+                  "From the books with every open entry in them, one without a time at its first moment, and from the books with none")
         seen = lambda row: {**row, "effectiveMs": None, "observedMs": str(6 * DAY), "admittedMs": str(6 * DAY)}
         deals = [seen(sell("s", DAY, "crate", 10, 200, party="kestrel", purpose="shop")), seen(buy("b", 3 * DAY, "crate", 10, 250, party="kestrel", purpose="mine"))]
         self.close(begins(1000, goods("crate", 40, 320, place="aurora")), *deals, shelf(crate=40), purposes=[purpose(name, "standing", "earn") for name in ("shop", "mine")])
         self.settles("E44", self.both_ways("mine")[2], [200 - 250, 0])
 
     def test_805_two_that_only_hurt_together(self):
-        self.says(805, "In each round try every item alone and every two together.", "The 10 that it sold cost 10 × 120 ÷ 20 = 60 cr, and 10 + 40 − 60 = −10 cr. Every other case gives +10 cr or more.")
+        self.says(805, "In each round | Try every item alone and every two together", "The 10 that it sold cost 10 × 120 ÷ 20 = 60 cr, and 10 + 40 − 60 = −10 cr. Every other case gives +10 cr or more.")
         undated = lambda row: {**row, "effectiveMs": None, "observedMs": str(6 * DAY), "admittedMs": str(6 * DAY)}
         deals = [buy("b", 3 * DAY, "water", 10, 110, purpose="shop"), sell("s", 4 * DAY, "water", 10, 40, purpose="shop")]
         works, found = [purpose("shop", "standing", "earn"), purpose("mine", "standing", "make", water=10)], []
@@ -2713,7 +2713,7 @@ class Reports(Books):
         self.settles("E52", found, [([-10, 40],) * 2] * 2)
 
     def test_805_what_changes_between_two_entries(self):
-        self.says(805, "at an entry in its pools or with its party, where a limit in days begins or ends ([318]), and where another price or another kind of party counts ([403], [101])", "If it was later, the plates went back to Vega ([317] (6)), and 200 − 210 = −10 cr.")
+        self.says(805, "A change is an entry in its pools or with its party, the beginning or the end of a limit in days ([318]), another price ([403]) or another kind of party ([101])", "If it was later, the plates went back to Vega ([317] (6)), and 200 − 210 = −10 cr.")
         at = lambda row, day, seen: {**row, "effectiveMs": day and str(day * DAY), "observedMs": str(seen * DAY), "admittedMs": str(seen * DAY)}
         shop, bought, sold = [purpose("shop", "standing", "earn")], buy("b", 0, "plate", 10, 210, party="vega", purpose="shop"), sell("s", 12 * DAY, "plate", 10, 200, purpose="shop")
         bids, friend = [quote("crate", "bid", 12, 10, DAY), quote("crate", "bid", 3, 10, 6 * DAY)], sell("f", 0, "crate", 10, 100, party="pilot-5", purpose="shop")
@@ -2741,7 +2741,7 @@ class Reports(Books):
         return found
 
     def test_805_no_time_in_an_order_of_two_weeks(self):
-        self.says(805, "For an order that start is its beginning, not that of the period ([607] (8)), but never before the books began ([202]).",
+        self.says(805, "For an order that is its beginning, not that of the period ([607] (8)), but never before the books began ([202])",
                   "An order that sells five of them last week and five this week gets the same two answers, in the report of this week and in one over both weeks.")
         last, both = [flows for _, flows in self.two_weeks_of_an_order()]
         self.assertEqual(both, ("unknown", [-5, 40]))
@@ -2771,7 +2771,7 @@ class Reports(Books):
         self.assertEqual(found[0], [[1020 - 900, 1020], [20 - 900, 20], [20 - 900, 20]])
 
     def test_203_a_job_that_is_gone(self):
-        self.says(203, "So what the game's list no longer shows as still to come is missing, and if it does not show the job, all of it.", "40 + 3 = 43 cr are missing.")
+        self.says(203, "What the list no longer shows as still to come, with its share. If the list does not show the job, all of it", "40 + 3 = 43 cr are missing.")
         start = event("j", "begin", DAY, {"as": "job", "goods": [goods("ore", 10)], "from": {"place": "foundry"}, "makes": [goods("plate", 5)]}, lot="job-1", place="foundry", purpose="shop")
         rows = [begins(1000, goods("ore", 10, 40, place="foundry")), start, event("u", "use", DAY, {"goods": [goods("ore", 10)], "from": {"lot": "job-1"}}, lot="job-1", purpose="shop"),
                 event("f", "spend", DAY, {"by": [cash(3)], "into": [{"to": "job-1", "as": "fee"}]}, purpose="shop"), count("c", 7 * DAY, 997)]
@@ -2785,7 +2785,7 @@ class Reports(Books):
         self.assertEqual([row[3:] for row in gone], [[[-43, 0]] * 3] * 2)
 
     def test_203_a_job_that_waits(self):
-        self.says(203, "Count a job by what it still has to give. The goods in it and what it has cost go with that, in the same share ([403.1] (8)).", "Had the list shown the job with five plates to come, nothing would be open, whether it runs or still waits.")
+        self.says(203, "What it still has to give. The goods in it and what it has cost go with that, in the same share ([403.1] (8))", "Had the list shown the job with five plates to come, nothing would be open, whether it runs or still waits.")
         start = event("j", "begin", DAY, {"as": "job", "goods": [goods("ore", 10)], "from": {"place": "foundry"}, "makes": [goods("plate", 5)]}, lot="job-1", place="foundry", purpose="shop")
         fee = event("f", "spend", DAY, {"by": [cash(3)], "into": [{"to": "job-1", "as": "fee"}]}, purpose="shop")
         rows, found = [begins(1000, goods("ore", 10, 40, place="foundry")), start, fee, count("c", 7 * DAY, 997)], []
@@ -2809,7 +2809,7 @@ class Reports(Books):
         self.settles("E80", found, [[cr(43) - 2580, -2580, "-2580", "0"], [cr(800), -cr(200), str(-cr(200)), "0"]])
 
     def test_203_what_is_fitted_to_a_ship(self):
-        self.says(203, "Count money and goods by amount, wherever they are: on a shelf, in a hold, fitted to a ship,")
+        self.says(203, "Money and goods, wherever they are: on a shelf, in a hold, fitted to a ship,")
         ship = event("b", "buy", HOUR, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": str(cr(300))}], "by": [CASH]}, place="aurora", party="kestrel")
         fitted = event("f", "move", 3 * HOUR, {"goods": [goods("laser", 4)], "to": {"lot": "ship-1"}}, place="aurora")
         found = []
@@ -2820,7 +2820,7 @@ class Reports(Books):
         self.assertEqual(found, [[1000, 1000], [1000 - 400 * 3 // 4, 1000], [1000 - 400, 1000]])
 
     def test_203_gone_on_the_way(self):
-        self.says(203, "Count money and goods by amount, wherever they are: on a shelf, in a hold, fitted to a ship, set aside, in a job, on their way or with others ([302] (8)).",
+        self.says(203, "Money and goods, wherever they are: on a shelf, in a hold, fitted to a ship, set aside, on their way or with others ([302] (8)) | Amount",
                   "So 100 × 8 ÷ 10 = 80 cr were not checked, and at worst 100 − 80 = 20 cr are left ([805]).")
         seen, unseen = [], []
         for kind, more in (("run", {}), ("parcel", {"party": "kestrel"}), ("ask", {}), ("job", {})):
