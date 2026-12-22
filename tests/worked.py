@@ -1252,6 +1252,17 @@ class Reports(Books):
         self.assertEqual((row["net"], row["holds"]), (str(cr(18)), "0"))
         self.settles("D61", row.get("average"), str(cr(900)))
 
+    def test_602_what_a_purpose_ties_up(self):
+        self.says(602, "20 × 100 ÷ (160 + 40) = 10 cr and 18 × 100 ÷ 90 = 20 cr", "On average it was 1,000 × 9 ÷ 10 = 900 cr")
+        works = [purpose(name, "standing", "earn") for name in ("trade-loop", "guest-water")]
+        ties = lambda name: next(row for row in self.flows["purposes"] if row["id"] == name).get("average")
+        hauler = event("h", "buy", 0, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": str(cr(160))}], "by": [CASH]}, place="aurora", party="vega", purpose="trade-loop")
+        self.close(begins(1000), hauler, buy("c", 0, "crate", 20, 40, purpose="trade-loop"), buy("w", 0, "water", 9, 90, purpose="guest-water"),
+                   earn("t", DAY, 20, purpose="trade-loop"), earn("g", DAY, 18, purpose="guest-water"), purposes=works)
+        week = [ties("trade-loop"), ties("guest-water")]
+        self.close(begins(1000), buy("c", 0, "crate", 100, 1000, place="borealis", purpose="trade-loop"), sell("s", 9 * DAY, "crate", 100, 1018, place="borealis", purpose="trade-loop"), days=10, purposes=works)
+        self.settles("E45", [*week, ties("trade-loop")], [str(cr(amount)) for amount in (160 + 40, 90, 900)])
+
     def test_602_a_cent_makes_nothing_repeat(self):
         self.says(602, "| Support | 0.01, 0.01, 0 | 100 | 10 | One-time: 0 of 3 |")
         rows, week = [begins(1000)], 7 * DAY
