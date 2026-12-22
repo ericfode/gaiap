@@ -125,7 +125,7 @@ impl Checked {
         let nodes = self.growth.as_ref().ok_or("The seal carries no growth nodes")?;
         match grow(old.entries, now.entries, nodes) {
             Some((before, after)) if before == old.journal_root() && after == now.journal_root() => Ok(()),
-            _ => Err("The journal under the seal does not start with the journal under the prior seal. Compare seal --canon of both journals".to_string()),
+            _ => Err("The journal under the seal does not start with the journal under the prior seal".to_string()),
         }
     }
 }
