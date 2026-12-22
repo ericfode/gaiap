@@ -720,6 +720,18 @@ class Reports(Books):
         self.close(begins(1000), owed, leaves, days=9)
         self.assertEqual([self.holds("payables"), self.net(), self.holds("contributed"), self.holds("cash")], [0, -cr(21), cr(21), cr(1000)])
 
+    def test_310_borrowed_fuel(self):
+        self.says(310, "That took 40 × 2.50 = 100 cr: 80 for what was burned, and 100 − 80 = 20 cr as another cost.")
+        debt = line("payable", 80, lot="fuel-owed")
+        lent = event("c", "begin", HOUR, {"as": "custody", "goods": [goods("fuel", 100)], "exposed": "0"}, lot="fuel-vega", place="aurora", party="vega")
+        taken = event("t", "move", 2 * HOUR, {"goods": [goods("fuel", 40)], "from": {"lot": "fuel-vega"}}, party="vega")
+        owed = event("b", "buy", 2 * HOUR, {"goods": [goods("fuel", 40, 80)], "by": [debt]}, place="aurora", party="vega")
+        back = event("g", "sell", 2 * DAY, {"goods": [goods("fuel", 40, 80)], "by": [debt]}, place="aurora", party="vega")
+        self.close(begins(1000), lent, taken, owed, use("u", 3 * HOUR, "fuel", 40, "fuel"))
+        self.assertEqual([[row["closing"] for row in self.statement["custody"]], self.earned("fuel"), self.holds("payables")], [["60"], cr(80), cr(80)])
+        self.close(begins(1000), lent, taken, owed, use("u", 3 * HOUR, "fuel", 40, "fuel"), buy("n", DAY, "fuel", 40, 100), back, event("r", "close", 2 * DAY, {}, lot="fuel-vega", party="vega"))
+        self.assertEqual([[row["closing"] for row in self.statement["custody"]], self.earned("fuel"), self.earned("other-costs"), self.earned("sales"), self.holds("payables"), self.holds("cash")], [["0"], cr(80), cr(20), 0, 0, cr(900)])
+
     def test_310_a_bill_that_nobody_pays(self):
         self.says(310, "The result is 200 − 80 − 200 = −80 cr.")
         claim = line("receivable", 200, lot="bill-1")

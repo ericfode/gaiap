@@ -1622,6 +1622,13 @@ class Examples(Text):
         interest = whole * passed // term
         self.has("310", f"If Vega builds a ship with the {lent} cr, the ship costs {lent} and not {lent} + {interest} = {lent + interest} cr.")
 
+    def test_310_borrowed_fuel(self):
+        lent, burned, price, later = 100, 40, 2, Fraction(5, 2)
+        debt, paid = burned * price, burned * later
+        self.has("310", f"Vega lends Lantern {lent} fuel. Lantern burns {burned} of them while others ask {price} cr: {burned} × {price} = {debt} cr of fuel, and a debt of {debt} cr. Two days later it buys {burned} for {cr(int(later * 100))} cr each and gives all {lent} back. "
+                        f"That took {burned} × {cr(int(later * 100))} = {paid} cr: {debt} for what was burned, and {paid} − {debt} = {paid - debt} cr as another cost.")
+        self.has("301", "in return for work or goods, the debt cancelled is the price.")
+
     def test_314_for_those_who_stay(self):
         hauler, days, stayed = 84, 28, 7
         owed = Fraction(hauler * stayed, days)

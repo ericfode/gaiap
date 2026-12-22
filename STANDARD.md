@@ -740,7 +740,7 @@ Goods keep their cost in every square state. They give it up only at a round end
 4. For several promises at one price, share the price by [403.1]. A promise that has neither a price nor a cost waits until all are kept.
 5. A bonus, tip or speed reward counts when its amount is fixed, not before.
 6. Payment in goods brings no profit. The goods received take over the cost of what was given ([303]).
-7. When someone cancels a debt of the group in return for work, the debt cancelled is the price.
+7. When someone cancels a debt of the group in return for work or goods, the debt cancelled is the price.
 8. A passenger fare is earned on arrival, by the ship that finishes the trip. A fare that expires earns nothing.
 9. A bonus that the Galactic Reserve adds is support ([312]), also when the game pays it in one sum with the price. If the receipt does not show the split, say so.
 
@@ -1080,14 +1080,17 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 6. A guarantee is a debt once the borrower has stopped paying. Until then show the most it could cost ([316]).
 7. Whoever owns a station with a mission service insures the freight posted there, [since version 0.611.0](https://spacemolt.com/changelog). That cover is a guarantee. Fee and premium are revenue when the game pays them. A cover paid out is a cost. What the carrier pays back is a recovery.
 8. Money for a part of later sales or output is a loan. So is the price of a thing that the group sells and goes on using ([317] (8)). If a total is agreed, each payment pays back loan ÷ total of itself, at most all of it, and the rest is interest. Without a total all of it is interest. What is left of the loan when the deal ends is a one-time gain ([314] (4)).
+9. Goods that the group borrows are held for others ([102]). What it uses up or sells of them it has bought on credit, at the independent price of that day ([403]), and without one they are unpriced. When it gives back others of the same kind, the debt that this ends is their price ([301] (7), [317] (6)).
 
 > **Example.** Lantern lends Vega 100 cr for 10 days at 10 cr of interest. After 4 days Lantern has a claim of 100 and interest of 10 × 4 ÷ 10 = 4. Vega's books show the same 4 as a cost. If Vega builds a ship with the 100 cr, the ship costs 100 and not 100 + 4 = 104 cr.
 
 > **Example, a tenth of the sales.** Vega pays 1,000 cr for a tenth of the plate sales until 1,500 cr have come back. Sales of 3,000 cr bring Vega 3,000 ÷ 10 = 300 cr. Of these 300 × 1,000 ÷ 1,500 = 200 pay the loan back, and 300 − 200 = 100 cr are interest. As a sale, the 1,000 cr would be profit on the day they came.
 
-<details><summary><b>3 more cases</b>: sold and still in use, a bill that nobody pays, pledged twice</summary>
+<details><summary><b>4 more cases</b>: sold and still in use, borrowed fuel, a bill that nobody pays, pledged twice</summary>
 
 > **Example, sold and still in use.** A refinery that cost 80 cr goes to Vega for 500 cr. Lantern goes on using it for 100 cycles at 5 cr each, while others pay 1 cr. So it was not sold. Lantern still has the refinery and owes 500 cr, and each cycle pays back 5 × 500 ÷ 500 = 5 cr. As a sale it would show 500 − 80 = +420 cr now, and 100 × 5 = 500 cr of rent later.
+
+> **Example, borrowed fuel.** Vega lends Lantern 100 fuel. Lantern burns 40 of them while others ask 2 cr: 40 × 2 = 80 cr of fuel, and a debt of 80 cr. Two days later it buys 40 for 2.50 cr each and gives all 100 back. That took 40 × 2.50 = 100 cr: 80 for what was burned, and 100 − 80 = 20 cr as another cost.
 
 > **Example, a bill that nobody pays.** A friend buys plates that cost 80 cr for 200 cr and never pays. Lantern gives the claim up. The result is 200 − 80 − 200 = −80 cr. As a gift to the friend it would read 200 − 80 = +120 cr.
 
@@ -3522,7 +3525,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [307] | Wear by a supported life | Only by a rule others can check. No life, no wear. Ready when it first works. What is offered for sale is tested | Forward. Stop wear without a rule, keep what was charged | A hull written off over an invented 30 days shows a cost nobody has |
 | [308] | Custody apart from ownership | Freight to an own place is cost, to a buyer it is expense. What comes back costs no more than when it left | Forward | 4 crates that went out and came back cost 20.20 cr instead of 12 |
 | [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss, and who did it. The premium ends with the policy | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |
-| [310] | Principal and interest | Interest by time passed, bad claims by the idle test, claims that are given up as a cost, cover for freight as a guarantee, things pledged twice, money for a part of later sales as a loan | Forward | After 4 of 10 days nobody has booked the 4 of 10 cr that are earned |
+| [310] | Principal and interest | Interest by time passed, bad claims by the idle test, claims that are given up as a cost, cover for freight as a guarantee, things pledged twice, money for a part of later sales as a loan, borrowed goods as held for others | Forward | After 4 of 10 days nobody has booked the 4 of 10 cr that are earned |
 | [311] | Accrue what is assessed or estimable | The game's estimate at each close, days for property tax | Opening. Book tax earned but not assessed | A good week looks 5 cr better until the tax bill comes |
 | [312] | By terms | Friends give capital, also by forgiving a debt, others give support. What goes back soon was a loan. A gift to a friend hides no loss | Forward. Reclassify gifts in the comparison if known | 50 cr from a friend make a loss look like a profit |
 | [313] | Capitalize identifiable rights | Four tests. What the other side can end is a cost | Opening. Write off rights that fail | A treaty of 50 cr is an asset until the partner leaves the next day |

@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 523 |
+| settled | The text decides, and nothing else is missing | 524 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 73 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 70 |
 | refused | No rule, on purpose | 21 |
@@ -183,7 +183,7 @@ Every command of the public API description of 21 December 2026 was held against
 | M47 | Whoever owns a station insures the freight posted there, and nobody told the treasury | Leader, lender | The cover is a guarantee: shown while the package is on its way, a cost when paid, a recovery when the carrier pays back | [310], [316] | settled, needs code |
 | M50 | A tank or a store is full, and the plan pours more into it | Leader, implementer | Nothing holds more than the game lets it. The step that would is the one that fails | [503], [501] | settled, needs a format |
 
-<details><summary><b>55 more rows, all settled</b></summary>
+<details><summary><b>56 more rows, all settled</b></summary>
 
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -242,6 +242,7 @@ Every command of the public API description of 21 December 2026 was held against
 | M57 | A berth, a cover or an option is paid ahead. When is it earned? | Implementer | As the time passes, just as the buyer uses it up. Without an end, when nobody can call on it any more | [302] | settled |
 | M58 | A loan pays for a station that is being built. Is the interest a part of the station? | Reader, lender | No. It is a cost of its period | [310] | settled |
 | M59 | Whoever stays four weeks gets a hauler. When does it cost something? | Implementer, members | It is earned day by day. If the pilot leaves before, what was earned is a contribution, because nobody paid for the work | [314], [312] | settled |
+| M60 | A pilot borrows 100 fuel, burns 40 and gives back 100. Whose fuel was it, and what did it cost? | Implementer, lender | It is held for others. What is used was bought on credit at the independent price. What it costs to give back more than that is another cost | [310], [301], [317] | settled |
 
 </details>
 
