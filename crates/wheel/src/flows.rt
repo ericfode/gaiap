@@ -70,6 +70,8 @@ pub struct Flow<'a> {
     pub uses: BTreeMap<Spot<'a>, BTreeMap<&'a str, i128>>,
     pub done: BTreeSet<&'a str>,
     pub pools: BTreeMap<Spot<'a>, Deal>,
+    pub shelf: BTreeMap<Spot<'a>, i128>,
+    pub aside: i128,
     pub results: BTreeMap<&'a str, i128>,
     pub reached: BTreeMap<(&'a str, &'a str), i128>,
     pub gaps: i128,
@@ -96,9 +98,11 @@ pub struct Past<'a> {
     pub ended: BTreeMap<&'a str, u64>,
     pub held: BTreeMap<Spot<'a>, Deal>,
     pub cash: i128,
+    pub aside: i128,
     sites: BTreeSet<&'a str>,
     there: BTreeMap<&'a str, i128>,
     open: BTreeMap<&'a str, i128>,
+    free: BTreeMap<Spot<'a>, i128>,
     begun: usize,
     now: u64,
     deed: Deed<'a>,
@@ -147,6 +151,7 @@ pub fn read<'a>(j: &'a Journal, policy: &Policy) -> R<Past<'a>> {
         }
     }
     past.begin(spans.len());
+    past.end(spans.len() - 1);
     Ok(past)
 }
 
@@ -204,10 +209,13 @@ impl<'a> Past<'a> {
 
     fn begin(&mut self, turns: usize) {
         while self.begun < turns {
+            if self.begun > 0 { self.end(self.begun - 1); }
             self.flows[self.begun].busy.extend(self.open.iter().filter(|(_, open)| **open > 0).map(|(lot, _)| *lot));
             self.begun += 1;
         }
     }
+
+    fn end(&mut self, turn: usize) { (self.flows[turn].shelf, self.flows[turn].aside) = (self.free.clone(), self.aside); }
 
     fn serve(&mut self, lot: &'a str, item: &'a str, x: i128) {
         self.gear.entry(lot).or_insert(item);
@@ -286,6 +294,7 @@ impl<'a> Past<'a> {
         for (cell, sign) in [(m.from, -x), (m.to, x)] {
             let c = j.cells[cell as usize];
             if side(j.class(cell)) == Side::Purse { self.cash += sign; }
+            if j.class(cell).code == "asset:restricted" { self.aside += sign; }
             if ["asset:stock", "asset:plant"].contains(&j.class(cell).code) {
                 self.hold((j.text(c.at.item), j.text(c.at.place)), turn, 0, sign);
             }
@@ -321,6 +330,7 @@ impl<'a> Past<'a> {
             let at = j.cells[cell as usize].at;
             if j.element(cell) == Element::Held { self.hold((item, j.text(at.place)), turn, sign, 0); }
             if j.class(cell).code == SERVICE { self.serve(j.text(at.lot), item, sign); }
+            if j.class(cell).code == "held:free" { *self.free.entry((item, j.text(at.place))).or_default() += sign; }
         }
         let end = |cell: u32| End { code: j.class(cell).code, lot: j.text(j.cells[cell as usize].at.lot), spot: (item, j.text(j.cells[cell as usize].at.place)) };
         let (from, to) = (end(m.from), end(m.to));
