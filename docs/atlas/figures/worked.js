@@ -152,9 +152,10 @@
     ], { fade, k: 'better' })
   }
 
-  const spots = (p, s) => items.map((one, i) => {
-    if (s.step % 1 || s.step > 3 || !(i < orders.length ? s.step >= 1 : s.step >= 3)) return null
-    const [x, y] = p.tall ? [0, p.top(i + 1) - 2] : [p.at(i + 1, 0)[0] - p.gap / 2, 50]
+  const bars = [{ id: 'first', name: ['Week before'], came: last }, ...items, { id: 'last', name: ['This week'], came: now }]
+  const spots = (p, s) => bars.map((one, i) => {
+    if (s.step % 1 || s.step > 3 || !(i === 0 || i === end || (i <= orders.length ? s.step >= 1 : s.step >= 3))) return null
+    const [x, y] = p.tall ? [0, p.top(i) - 2] : [p.at(i, 0)[0] - p.gap / 2, 50]
     return G.box(x, y, p.tall ? p.w : p.pitch, p.tall ? 54 : p.h - 50, { fill: 'transparent', tap: `look:${one.id}`, on: s.look === one.id, label: `${one.name[0]}, ${signed(one.came)}` })
   })
 
@@ -208,15 +209,18 @@
   }
 
   const verdict = one => one.came >= one.promise ? 'and brought more' : one.came >= one.promise * 0.9 ? 'and brought nearly all of it' : one.came >= 0 ? 'and brought less' : 'and did the opposite'
+  const idle = L.ships - sum(old, one => one.ships), wrecked = L.jobs.flatMap(job => job.lost).length - 1
+  const weekOf = one => one.id === 'first' ? { state: 'unknown', brief: `Week before, ${idle} ships idle`, figure: cr(whole(last)), note: 'Before last Monday’s orders.', say: `${idle} ships had no job then, plates sold at ${cr(before.plate)} and ${G.word(wrecked)} ships were lost.` }
+    : { state: 'unknown', brief: `This week, ${jobs.idle.ships} ships idle`, figure: cr(whole(now)), note: `${signed(more)} on the week before.`, open: ['', 'See every job'], say: `${jobs.idle.ships} ships have no job now, plates sold at ${cr(Math.round(plate))} and ${G.word(wrecked + 1)} ships were lost.` }
   const reason = one => {
-    if (one.id === 'price') return { note: `${num(sold)} plates at ${cr(Math.round(plate))}, after ${cr(before.plate)}.`, open: ['levers', 'What moves the price?'], say: 'Buyers bid more this week, and next week they can bid less. New ships are counted at the old price, so no order gets credit for this.' }
-    if (one.id === 'wreck') return { note: `One rich find among ${jobs.salvage.trips} trips.`, open: ['job-salvage', 'See the trip'], say: 'Nobody can order the next one.' }
-    if (one.id === 'lost') return { note: `${G.capital(G.word(lost))} ships, one more than the week before.`, open: ['ship', 'What they cost'], say: `${G.capital(G.word(bad.gone))} of them were new on ${bad.name[0]}. They count here and not in the order, which lost money even without them.` }
-    if (one === rest) return { note: 'Trips that no order changed.', say: 'Some jobs earned a little more than the week before, some a little less.' }
-    if (one === gap) return { note: 'No job owns up to it.', open: ['trust', 'How it was searched'], say: least.came > -gap.came ? `Even if all of it was missing from ${least.name[0]}, that order would still be ahead.` : `It could change what we say about ${least.name[0]}.` }
+    if (one.id === 'price') return { brief: 'Luck, plates sold dearer', note: `${num(sold)} plates at ${cr(Math.round(plate))}, after ${cr(before.plate)}.`, open: ['levers', 'What moves the price?'], say: 'Buyers bid more this week, and next week they can bid less. New ships are counted at the old price, so no order gets credit for this.' }
+    if (one.id === 'wreck') return { brief: 'Luck, one rich wreck', note: `One rich find among ${jobs.salvage.trips} trips.`, open: ['job-salvage', 'See the trip'], say: 'Nobody can order the next one.' }
+    if (one.id === 'lost') return { brief: 'Luck, one more ship lost', note: `${G.capital(G.word(lost))} ships, one more than the week before.`, open: ['ship', 'What they cost'], say: `${G.capital(G.word(bad.gone))} of them were new on ${bad.name[0]}. They count here and not in the order, which lost money even without them.` }
+    if (one === rest) return { brief: 'Trips no order changed', note: 'Trips that no order changed.', say: 'Some jobs earned a little more than the week before, some a little less.' }
+    if (one === gap) return { brief: 'Nobody can explain it', note: 'No job owns up to it.', open: ['trust', 'How it was searched'], say: least.came > -gap.came ? `Even if all of it was missing from ${least.name[0]}, that order would still be ahead.` : `It could change what we say about ${least.name[0]}.` }
     return {
-      note: `Promised ${brief(one.promise)}, ${verdict(one)}.`, open: [one.page, `Open ${one.name[0]}`],
-      say: `Its ${one.ships} new ships flew ${one.flown} trips. Each ship was to bring ${cr(whole(one.each))} and ${one.real < 0 ? `lost ${cr(whole(-one.real))}, lost ships not counted` : `brought ${cr(whole(one.real))}${one.id === 'exchange' ? ' at the old plate price' : ''}`}.`,
+      brief: `Promised ${plain(one.promise)}, brought`, note: `Promised ${brief(one.promise)}, ${verdict(one)}.`, open: [one.page, `Open ${one.name[0]}`],
+      say: `Its ${one.ships} new ships flew ${one.flown} trips. Each ship was to bring ${cr(whole(one.each))} and ${one.real < 0 ? `lost about ${cr(whole(-one.real))}, lost ships not counted` : `brought about ${cr(whole(one.real))}${one.id === 'exchange' ? ' at the old plate price' : ''}`}.`,
     }
   }
   const [low, high] = [-luck.at(-1).came, sum(luck.slice(0, -1), one => one.came)]
@@ -224,15 +228,19 @@
   const scenes = [
     { sign: { state: 'unknown', word: 'Was that us?', figure: signed(more), note: 'Better than the week before.' }, say: `The week before ended at ${cr(whole(last))}, this week at ${cr(whole(now))}. A better week does not prove that the orders were good.` },
     { sign: { state: 'unknown', word: 'Promised', figure: signed(promised), note: 'Written down before the ships left.' }, say: `Last Monday ${sum(orders, order => order.ships)} idle ships got work on ${G.word(orders.length)} jobs. Each order said what it should bring, so now it can be checked.` },
-    { sign: { state: 'short', word: bad.name[0], figure: signed(bad.came), note: `It was to bring ${signed(bad.promise)}.`, open: [bad.page, 'What went wrong?'] }, say: `${G.list(over)} brought more than promised${near.length ? `, ${G.list(near)} nearly all of it` : ''}. Each new ${bad.name[0]} ship lost ${cr(whole(-bad.real))}, and the ships that never came back are not even counted.` },
+    { sign: { state: 'short', word: bad.name[0], figure: signed(bad.came), note: `It was to bring ${signed(bad.promise)}.`, open: [bad.page, 'What went wrong?'] }, say: `${G.list(over)} brought more than promised${near.length ? `, ${G.list(near)} nearly all of it` : ''}. Each new ${bad.name[0]} ship lost about ${cr(whole(-bad.real))}, and the ships that never came back are not even counted.` },
     { sign: { state: 'holds', word: `${G.capital(G.word(good.length))} of ${G.word(orders.length)} worked`, figure: signed(ours), note: `${bad.name[0]} ate ${cr(whole(-bad.came))} of what the others made.`, open: [bad.page, 'Close it'] }, say: `Good and bad luck nearly cancel out: plates and a wreck brought ${plain(high)}, one more lost ship took ${plain(low)}. So the better week is our own work.` },
     { sign: { state: 'holds', word: 'Write these down', note: 'What to see on each job, and where to stop.' }, say: 'Every order gets two numbers before the ships leave: what you should see next Monday, and where you call it back. Anything between the two gets one more week.' },
   ]
   const told = s => {
-    const one = s.look && s.step <= 3 && items.find(item => item.id === s.look)
+    const one = s.look && s.step <= 3 && bars.find(bar => bar.id === s.look)
     if (!one) return scenes[Math.round(s.step)]
-    const { note, open, say } = reason(one)
-    return { sign: { state: one === gap ? 'unknown' : one.came < 0 ? 'short' : 'funded', word: one.name[0], figure: signed(one.came), note, open }, say }
+    if (!items.includes(one)) {
+      const { say, ...sign } = weekOf(one)
+      return { sign: { word: one.name[0], ...sign }, say }
+    }
+    const { note, open, say, ...more } = reason(one)
+    return { sign: { state: one === gap ? 'unknown' : one.came < 0 ? 'short' : 'funded', word: one.name[0], figure: signed(one.came), note, open, ...more }, say }
   }
 
   G.figure('worked', {

@@ -213,7 +213,7 @@
     ['How much less', '', cr(less), cr(less / plates), '', '', '', '', ''],
     [`Projected gain, ${early.count} loads at ${cr(less)} more`, num(early.count), '', '', '', cr(gain), '', '', ''],
     row(`After ${hold} to ${hold * 2} minutes`, waited(hold, hold * 2)),
-    row(`After more than ${hold * 2} minutes`, waited(hold * 2)),
+    row(`After more than ${hold * 2} minutes`, { ...waited(hold * 2), minutes: late.minutes - waited(hold, hold * 2).minutes }),
     span(`This week’s loads, ${hold} minutes apart`, plate.count),
     span(`With ${sent} more ships, ${hold} minutes apart`, more),
     ['Minutes in the week', '', '', '', num(week), '', '', '', ''],

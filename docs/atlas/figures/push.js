@@ -268,7 +268,7 @@
     { say: 'The wallet is up. That one number is all it can tell you.', sign: { state: 'unknown', word: 'Good week?', figure: cr(G.snap(week, 100)), note: 'You cannot steer by one number.' } },
     { say: 'Every bar is one ship: how tall, what it brought home. Outer run lost nearly everything Exchange earned.', sign: { state: 'short', word: 'Outer run', figure: cr(G.snap(jobs.outer.net, 100)), note: 'Fuel, repairs and two lost ships cost more than it sold.' } },
     { say: 'Deep ice looked like a loss because it hands its water to Guests. Priced at what Guests would pay a stranger, it earns its keep. The total does not move.', sign: { state: 'holds', word: 'Keep Deep ice', figure: cr(G.snap(fed.ice, 100)), note: 'Cut it and Guests has to buy water.' } },
-    { say: `Close ${closed}: ${money(saved)}. Send ${sent} ships to where buyers still wait: ${money(moved)}. Pale bars are projected.`, sign: { state: 'funded', word: 'Same ships', figure: cr(G.snap(pushed, 100)), note: `${(pushed / week).toFixed(1)} times this week, if the next one is like it.` } },
+    { say: `Close ${closed}: ${money(saved)}. Send ${sent} ships to where buyers still wait: ${money(moved)}. Pale bars are projected.`, sign: { state: 'funded', word: 'Next week, same ships', figure: cr(G.snap(pushed, 100)), note: `${(pushed / week).toFixed(1)} times this week, if the next one is like it.` } },
   ]
 
   G.figure('push', {
@@ -298,7 +298,7 @@
         ],
       }
     },
-    controls: [{ kind: 'steps', key: 'step', label: 'From one number to a decision', names: ['The wallet', 'Job by job', 'Who feeds whom', 'Push'] }],
+    controls: [{ kind: 'steps', key: 'step', label: 'From one number to a decision', names: ['The wallet', 'Job by job', 'Who feeds whom', 'Push'], start: 'Start here' }],
     say: s => scenes[Math.round(s.step)].say,
     sign: s => scenes[Math.round(s.step)].sign,
     table: () => ({

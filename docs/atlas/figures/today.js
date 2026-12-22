@@ -7,7 +7,7 @@
     const { name, trips, net, fuel, lost } = jobs[id]
     return {
       id, name, all, done, due, left: all - done, hours: 168 / trips, fuel: -sum(fuel) / trips,
-      day: Math.round(net / 7), spared: Math.round((net + sum(lost, ship => ship.value)) / 7),
+      day: G.snap(net / 7, 100), spared: G.snap((net + sum(lost, ship => ship.value)) / 7, 100),
     }
   }
   const T = L.today = {
@@ -27,7 +27,9 @@
   const worth = lanes.filter(one => !loses(one)), closing = lanes.find(loses), pair = G.list(worth.map(one => one.name))
   const daily = sum(worth, one => one.day), latest = Math.max(...worth.map(one => late(one, T.tanker)))
   const missed = fuel => worth.filter(one => late(one, fuel) > 0)
-  const gain = (fuel, extra) => (T.tanker - fuel) / 24 * (daily + extra) - T.trip
+  const settled = centi => Math.ceil(centi / 100 - 0.5) * 100
+  const gain = (fuel, extra) => settled((T.tanker - fuel) / 24 * (daily + extra) - T.trip)
+  const later = fuel => settled((fuel - T.fetched) / 24 * daily)
 
   const week = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
   const dayOf = t => week[(Math.floor((t + 8) / 24) % 7 + 7) % 7]
@@ -38,6 +40,10 @@
   }
   const when = t => `${t > 0 && t < 16 ? 'tonight' : dayOf(t)} at ${hourOf(t)}`
   const span = hours => hours < 36 ? count(Math.max(1, Math.round(hours)), 'hour') : `${(hours / 24).toFixed(1)} days`
+  const exact = hours => {
+    const all = Math.round(Math.abs(hours)), days = Math.floor(all / 24), rest = all % 24
+    return rest === 12 && days ? `${days}.5 days` : [days > 0 && count(days, 'day'), (rest > 0 || !days) && count(rest, 'hour')].filter(Boolean).join(' ')
+  }
   const whole = centi => num(Math.abs(centi) / 100)
   const crew = `${G.word(T.ships)} ships`
 
@@ -154,16 +160,19 @@
   }
   const choice = (p, s, at) => {
     if (at.send <= 0.85) return null
-    const { y } = p.seats[closing.id].cost, end = p.X(ready(closing, T.fetched)) + 14, on = s.all, loss = `loses ${whole(closing.day)}`
-    const text = p.tall ? 'Fuel it too' : `Fuel ${closing.name} too`, wide = 54 + G.width(text, p.small, 600), x = p.wide ? p.w - wide : end, middle = y + (p.wide ? 0 : 74)
+    const { y } = p.seats[closing.id].cost, on = s.all, loss = `loses ${whole(closing.day)}`, look = { size: p.size, weight: 800, tone: 'short', fade: part(on, 0.5, 1) }
+    const text = `Fuel ${closing.name} too`, wide = 54 + G.width(text, p.small, 600), x = p.w - wide, middle = y - p.gap / 2
+    const from = p.X(s.fuel), end = p.X(ready(closing, s.fuel)) + 14, long = `${span(late(closing, s.fuel))} late, and ${loss} cr a day`, short = `${loss}\na day`, fits = words => end + G.width(words, p.size, 800) < p.w
     return [
-      G.text(end, y + (p.wide ? 44 : 28), p.wide ? `${span(late(closing, T.fetched))} late, and ${loss} cr a day` : `${loss}\na day`, { size: p.size, weight: 800, tone: 'short', mid: true, fade: part(on, 0.5, 1) }),
-      G.group([
+      p.tall ? G.text(p.w, y - 14, `${loss} a day`, { ...look, at: 'end', halo: true })
+        : p.wide && fits(long) ? G.text(end, y + 44, long, { ...look, mid: true })
+        : fits(loss) ? G.text(end, y + 34, short, { ...look, mid: true }) : G.text(from - 12, y + 34, short, { ...look, mid: true, at: 'end' }),
+      p.wide && G.group([
         G.box(x - 4, middle - 22, wide + 8, 44, { fill: 'transparent' }),
         G.box(x + 1.5, middle - 12, 43, 24, { r: 12, fill: on > 0.5 ? 'ink' : 'ground', line: 'ink', size: 3 }),
         G.dot(x + lerp(13.5, 32.5, on), middle, 7.5, { fill: on > 0.5 ? 'ground' : 'ink' }),
         G.text(x + 54, middle, text, { size: p.small, weight: 600, mid: true }),
-      ], { tap: 'all', on: on > 0.5, label: `Fuel ${closing.name} too`, fade: part(at.send, 0.85, 1) }),
+      ], { tap: 'all', on: on > 0.5, label: text, fade: part(at.send, 0.85, 1) }),
     ]
   }
 
@@ -209,7 +218,7 @@
     const fade = part(at.cause, 0.85, 1) * Math.abs(1 - 2 * at.send)
     return G.group([
       p.tall ? G.text(p.w, p.roof - 7, said, { size: ours ? 16 : p.small, weight, at: 'end', fade }) : G.text(x + 12, y, said, { size, weight, fade, halo: true }),
-      ours && !p.tall && G.text(next, y, `${((T.tanker - t) / 24).toFixed(1)} days before the tanker`, { size: p.small, room: p.w - next, fade }),
+      ours && !p.tall && t < T.tanker && G.text(next, y, `${exact(T.tanker - t)} before the tanker`, { size: p.small, room: p.w - next, fade }),
       at.send > 0.85 && G.knob(x, p.base, { r: 15, grab: 'fuel', label: 'Fuel arrives', said: hour, now: t, low: T.fetched, high: T.tanker, fade: part(at.send, 0.85, 1) }),
       ours && x - p.X(0) > 60 && G.group([32, 52].map(back => h`<g transform="translate(${x - back} ${p.base - 22}) rotate(90)">${G.icon('ship', 0, 0, 19)}</g>`), { fade: part(at.send, 0.5, 0.75) }),
     ], { k: 'arrival' })
@@ -232,8 +241,8 @@
     ], { k: 'debts' })
   }
 
-  const move = (now, fuel) => ({ fuel: clamp(fuel, T.fetched, T.tanker), all: 0 })
-  const flip = now => ({ set: { all: now.all ? 0 : 1, fuel: T.fetched }, ms: 1100 })
+  const move = (now, fuel) => ({ fuel: clamp(fuel, T.fetched, T.tanker) })
+  const flip = now => ({ set: { all: now.all ? 0 : 1 }, ms: 1100 })
 
   G.figure('today', {
     claim: 'One dry tank holds up two jobs that pay',
@@ -250,6 +259,7 @@
           return { set: { step: to, fuel: to === 3 ? T.fetched : now.fuel, all: 0 }, ms: many > 1 ? 1100 : 1800, ease: Math.max(to, to - way) === 3 ? ease : flat }
         })
       },
+      all: flip,
     },
     tap: { open: (now, id) => { location.hash = `job-${id}` }, all: flip },
     grab: { fuel: (now, { x }, arg, v) => move(now, Math.round((x - plan(v).from) / plan(v).px + first)) },
@@ -262,7 +272,10 @@
         rows.map(([one, lane]) => label(p, one, at, lane)), call(p, s, at), choice(p, s, at), arrival(p, s, at), debts(p),
       ] }
     },
-    controls: [{ kind: 'steps', key: 'step', label: 'From alarm to order', names: ['How late', 'What waiting costs', 'What stops them', 'Send fuel'] }],
+    controls: (s, v) => [
+      { kind: 'steps', key: 'step', label: 'From alarm to order', names: ['How late', 'What waiting costs', 'What stops them', 'Send fuel'] },
+      s.step === 3 && !v.wide && { kind: 'switch', key: 'all', label: `Fuel ${closing.name} too` },
+    ],
     say: (s, v) => {
       if (s.step === 0) return `${v.w < 640 ? 'Numbers count loads, flags are promises' : 'Each bar is one load, each flag a promise'}. If nobody acts, all three jobs finish late.`
       if (s.step === 1) return `The taller a job, the more a day of flying brings. ${closing.name} hangs below its line: it loses money when it flies.`
@@ -271,20 +284,20 @@
       if (s.fuel === T.fetched) return `${G.capital(crew)} without a job can bring it. ${pair} finish on time, projected. ${closing.name} closes, so it needs a call, no fuel.`
       const behind = missed(s.fuel)
       const kept = behind.length === 0 ? 'both still finish on time' : `${G.list(behind.map(one => one.name))} ${behind.length > 1 ? 'finish' : 'finishes'} late`
-      return `With fuel ${s.fuel < 16 ? '' : 'on '}${when(s.fuel)}, ${kept}. Every hour of waiting costs ${whole(daily / 24)} cr.`
+      return `With fuel ${s.fuel < 16 ? '' : 'on '}${when(s.fuel)}, ${kept}. Every day of waiting costs ${whole(daily)} cr.`
     },
     sign: s => {
       if (s.step === 0) return { state: 'short', word: 'All three are late', note: `Two of them pay. ${closing.name} is being closed.`, open: ['job-outer', 'See why'] }
       if (s.step === 1) return { state: 'short', word: 'Waiting costs', figure: `${whole(daily)} cr`, note: `Every day that ${pair} stand still.` }
       if (s.step === 2) return { state: 'short', word: 'One dry tank', figure: `${(T.tanker - T.dry) / 24} days`, note: 'Without fuel until the next tanker, if nobody acts.' }
-      const figure = cr(G.snap(gain(s.fuel, s.all * closing.day), 100), { sign: true })
-      if (s.all) return { state: 'short', word: 'Worse than waiting', figure, note: `Projected. ${closing.name} is being closed.`, open: ['job-outer', 'See why'] }
-      const word = ['Send fuel to Borealis', 'One job is late', 'Two jobs are late'][missed(s.fuel).length]
-      return { state: missed(s.fuel).length ? 'short' : 'funded', word, figure, note: `${(T.tanker - s.fuel) / 24 % 1 ? ((T.tanker - s.fuel) / 24).toFixed(1) : (T.tanker - s.fuel) / 24} days sooner at ${whole(daily)} a day, less ${whole(T.trip)} for the trip.` }
+      if (s.all) return { state: 'short', word: 'Worse than waiting', figure: cr(gain(s.fuel, closing.day), { sign: true }), note: `Projected. ${closing.name} is being closed.`, open: ['job-outer', 'See why'] }
+      const sooner = `${exact(T.tanker - s.fuel)} sooner at ${whole(daily)} a day, less ${whole(T.trip)} for the trip.`
+      if (s.fuel === T.fetched) return { state: 'funded', word: 'Send fuel to Borealis', figure: cr(gain(s.fuel, 0), { sign: true }), note: sooner }
+      const word = ['Later, but on time', 'One job is late', 'Two jobs are late'][missed(s.fuel).length]
+      return { state: missed(s.fuel).length ? 'short' : 'unknown', word, brief: 'Costs against tonight', figure: cr(-later(s.fuel)), note: `Against fuel tonight: ${exact(s.fuel - T.fetched)} later, at ${whole(daily)} a day.` }
     },
     table: s => {
       const hours = t => `${dayOf(t).slice(0, 3)} ${hourOf(t)}`, sent = s.step === 3 ? s.fuel : T.fetched
-      const exact = one => { const all = Math.round(Math.abs(one)); return [all >= 24 && count(Math.floor(all / 24), 'day'), all % 24 && count(all % 24, 'hour')].filter(Boolean).join(' ') }
       const behind = (one, fuel) => `${exact(late(one, fuel))} ${late(one, fuel) > 0 ? 'late' : 'early'}`
       const each = (name, tell) => [name, ...lanes.map(tell)], one = (name, value) => [name, value, '', '']
       const sooner = (T.tanker - sent) / 24
@@ -297,7 +310,7 @@
           each(`Ready with the tanker on ${hours(T.tanker)}`, one => hours(ready(one, T.tanker))), each('Against the promise', one => behind(one, T.tanker)),
           each(`Ready with fuel on ${hours(sent)}`, one => hours(ready(one, sent))), each('Against the promise', one => behind(one, sent)),
           each('Fuel for the loads still owed, counted above', one => cr(Math.round(one.left * one.fuel))),
-          each(`Fuel ${sooner} days sooner brings`, one => cr(Math.round(sooner * one.day))),
+          each(`Fuel ${exact(T.tanker - sent)} sooner brings`, one => cr(Math.round(sooner * one.day))),
           one('The extra trip burns', cr(T.trip)), one(`Gain with ${pair} fueled, projected`, cr(Math.round(gain(sent, 0)))), one(`The same if ${jobs[L.supply.to].name} paid ${cr(L.supply.price)} for each water`, cr(Math.round(gain(sent, -T.water)))),
           one('Gain with all three fueled, projected', cr(Math.round(gain(sent, closing.day)))), one('The same if no ship is lost', cr(Math.round(gain(sent, closing.spared)))),
           one(G.list(T.calm), 'on time'), one(`${T.owed.by} owes, due ${T.owed.due}`, cr(T.owed.amount)), one(`Owed to ${T.owing.to}, due ${T.owing.due}`, cr(T.owing.amount)),

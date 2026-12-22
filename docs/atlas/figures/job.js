@@ -21,7 +21,6 @@
   const lerp = (a, b, t) => a + (b - a) * t
   const part = (t, from, to) => clamp((t - from) / (to - from), 0, 1)
   const flat = t => t
-  const each = (centi, trips) => num(centi / trips / 100, { sign: true })
   const memo = make => {
     const kept = new Map()
     return (...keys) => {
@@ -128,7 +127,7 @@
 
   const lag = trip => trip.i * 0.618 % 1 * 0.34
   const crowd = (d, p, s) => {
-    const seat = seats(d, p, s.water), lanes = {}, dots = [], falls = []
+    const seat = seats(d, p, s.water), lanes = {}, dots = [], falls = [], spots = []
     for (const trip of d.trips) {
       const run = s.run * 1.62 - lag(trip), sit = seat.get(trip.i)
       if (run <= 0) continue
@@ -141,12 +140,13 @@
         dots.push(h`<circle cx="${lerp(x, sit.x, fly)}" cy="${lerp(y, sit.y, fly)}" r="${p.dot * 0.42}" fill="${G.ink(tone)}"${s.step === 0 && s.run === 1 && h` data-tip="Trip ${trip.i + 1}: ${cr(G.snap(sit.end, 100), { sign: true })}"`}/>`)
       } else if (run >= end) {
         const fall = ease(part(run - end, 0, 0.3))
-        falls.push(G.rule(x, y, p.tall ? lerp(x, p.from, fall) : x, p.tall ? y : lerp(y, p.to, fall), { tone: 'short', size: 3 }), G.icon('burst', x, y, 26 * Math.min(1, fall * 3 + 0.3), { tone: 'short' }))
+        falls.push(G.rule(x, y, p.tall ? lerp(x, p.from, fall) : x, p.tall ? y : lerp(y, p.to, fall), { tone: 'short', size: 3 }), G.icon('burst', x, y, (s.look === trip.i ? 38 : 26) * Math.min(1, fall * 3 + 0.3), { tone: 'short' }))
+        if (s.step === 0 && s.run === 1) spots.push(G.box(x - 22, y - 22, 44, 44, { fill: 'transparent', tap: `lost:${trip.i}`, on: s.look === trip.i, label: `Lost ship, trip ${trip.i + 1}` }))
       }
     }
     return [
       Object.entries(lanes).toSorted(([a], [b]) => a < b ? -1 : 1).map(([k, lines]) => G.shape(lines.join(''), { line: k.split('-')[0], size: 1.3, fade: 0.36, k })),
-      h`<g data-k="dots" opacity="${1 - part(s.step, 0, 0.5)}">${dots}</g>`, falls,
+      h`<g data-k="dots" opacity="${1 - part(s.step, 0, 0.5)}">${dots}</g>`, falls, spots,
     ]
   }
 
@@ -177,7 +177,9 @@
     const gone = u => d.cut && u > d.cut.u + 0.01 ? 1 - 0.75 * s.cut : 1
     const turns = spot => d.cut && s.cut > 0.5 && spot.leg === d.job.short.stops - 1
     const cost = spot => spot.kind === 'given' ? d.given * s.water : turns(spot) ? d.job.short.home : spot.total
-    const told = spot => `${spot.name} ${each(cost(spot), d.job.trips)}`
+    const exact = d.spots.map(spot => cost(spot) / d.job.trips / 100), loss = d.loss / 100
+    const parts = s.cut > 0.5 ? exact.map(Math.round) : G.settle(exact, Math.round(sum(exact) - loss) + Math.round(loss))
+    const amount = spot => num(parts[d.spots.indexOf(spot)], { sign: true }), told = spot => `${spot.name} ${amount(spot)}`
     const spans = d.stops.map((stop, i) => {
       const said = d.spots.filter(spot => spot.stop === i).map(told), mid = (p.U(stop.from) + p.U(stop.to)) / 2
       const half = Math.max(G.width(stop.name, 17, 700), ...said.map(text => G.width(text, 15, 600))) / 2, x = clamp(mid, half, p.U(1) - half)
@@ -200,7 +202,7 @@
     })
     const legs = d.spots.filter(spot => spot.leg != null && spot.total).map(spot => {
       const mid = (p.U(spot.from) + p.U(spot.to)) / 2, left = spans[spot.leg].right, right = spans[spot.leg + 1].left
-      const text = [told(spot), each(cost(spot), d.job.trips)], half = G.width(text[0], 15, 600) / 2 + 9
+      const text = [told(spot), amount(spot)], half = G.width(text[0], 15, 600) / 2 + 9
       return p.tall ? G.text(32, mid + 5, text[0], { size: 14, weight: 600, fade: gone(spot.from) })
         : G.text(right - left < half * 2 ? (left + right) / 2 : clamp(mid, left + half, right - half), y + 32, text, { size: 15, weight: 600, at: 'middle', room: right - left - 14, fade: gone(spot.from) })
     })
@@ -235,7 +237,7 @@
     })
     if (d.job.wrecks && s.cut < 0.5) rows.ships = { kind: 'ships', total: -d.job.wrecks, names: new Set([wrecked(Math.round(s.m.ships * d.job.lost.length))]), pieces: [{ j: 'ships', total: -d.job.wrecks }] }
     const now = kind => kind === 'given' ? s.water : s.m[kind]
-    const list = Object.values(rows), result = sum(list, row => row.total * now(row.kind))
+    const list = Object.values(rows), result = sum(list, row => G.snap(row.total * now(row.kind), 100))
     return {
       result,
       rows: list.toSorted((a, b) => (b.kind === 'sales') - (a.kind === 'sales') || Math.abs(b.total) - Math.abs(a.total))
@@ -613,26 +615,37 @@
     return s.still ? 0 : (lerp(rowed(d, a, v), rowed(d, Math.ceil(s.step), v), s.step - a) - rowed(d, v.now.step, v)) * 58
   }
 
+  const fallen = (d, s) => {
+    const trip = s.step === 0 && d.trips[s.look]
+    if (!trip?.lost) return null
+    const [from, to] = [d.stops[trip.lost.leg].name, d.stops[trip.lost.leg + 1].name], spent = sum(trip.parts)
+    return {
+      sign: { state: 'short', word: 'Lost ship', brief: `Lost after ${from}`, figure: cr(-trip.lost.value), note: `Trip ${trip.i + 1}, between ${from} and ${to}.`, open: ['ship', 'Every lost ship'] },
+      say: `The ship was worth ${cr(trip.lost.value)}. ${spent < 0 ? `What it had spent on the trip, ${cr(G.snap(-spent, 100))}, is gone too.` : `It was ${cr(G.snap(spent, 100))} ahead when it was lost.`}`,
+    }
+  }
+
   for (const job of L.jobs.filter(job => stories[job.id])) {
     const d = studied(job.id), f = facts(d), story = stories[job.id](f, d), marked = books(d, { m: ones, water: 0, cut: 0 }).rows.map(row => [row.name, limit(row, job)])
+    const fell = d.trips.filter(trip => trip.lost).map(trip => trip.i), paid = d.spots.filter(spot => spot.total), single = G.settle([...paid.map(spot => spot.total), -job.wrecks].map(total => total / job.trips))
     const helpless = marked.filter(([, said]) => said === 'never').map(([name]) => name), names = ['Every trip', 'The average trip', 'What changes it', ...(d.cut ? ['Three ways out'] : [])]
     G.figure(`job-${job.id}`, {
       claim: story.claim,
       rule: ['400', '505'],
-      state: { step: 0, run: 1, water: 0, cut: 0, m: ones, real: L.job.places, still: 0 },
+      state: { step: 0, run: 1, water: 0, cut: 0, m: ones, real: L.job.places, still: 0, look: -1 },
       rest: { step: d.cut ? 3 : 0, still: 0 },
       ...(story.card && { order: story.card }),
       enter: () => d.cut ? G.walk(2, 3, 2200).map(stage => ({ ...stage, set: { ...stage.set, still: 1 } })) : [{ set: { run: 0 }, ms: 0 }, { set: { run: 1 }, ms: 3000, ease: flat }],
       pick: {
         step: (now, value) => [
           ...(value === 3 && now.cut ? [{ set: { cut: 0, m: ones }, ms: 500 }] : []),
-          { set: { step: value, run: 1, m: ones, real: L.job.places }, ms: 500 + 900 * Math.abs(value - now.step) + (value === 3 ? 700 : 0), ease: flat },
+          { set: { step: value, run: 1, m: ones, real: L.job.places, look: -1 }, ms: 500 + 900 * Math.abs(value - now.step) + (value === 3 ? 700 : 0), ease: flat },
         ],
         water: (now, on) => ({ set: { water: on ? 1 : 0 }, ms: 900 }),
         cut: (now, on) => ({ set: { cut: on ? 1 : 0 }, ms: 900 }),
       },
       press: { reset: () => ({ m: ones, water: 0, cut: 0 }) },
-      tap: { open: (now, id) => { location.hash = `job-${id}` } },
+      tap: { open: (now, id) => { location.hash = `job-${id}` }, lost: (now, i) => ({ set: { look: now.look !== Number(i) ? Number(i) : fell.length > 1 ? fell[(fell.indexOf(now.look) + 1) % fell.length] : -1 }, ms: 0 }) },
       draw(s, v) {
         const p = plan(d, v), t0 = table(d, p, s), dim = lerp(1, 0.2, part(s.step, 0, 0.6)) * (1 - part(s.step, 1, 1.3)) * (1 - 0.5 * s.cut)
         return { h: p.h, body: G.group([
@@ -655,8 +668,10 @@
         turns(d, s.step) && { kind: 'switch', key: 'cut', label: 'Turn back at Borealis' },
         s.step === 2 && { kind: 'press', name: 'reset', label: d.cut && v.narrow ? 'Reset' : 'Back to this week', off: !moved(s) },
       ],
-      say: s => typeof story.say[s.step] === 'function' ? story.say[s.step](s) : story.say[s.step],
+      say: s => fallen(d, s)?.say ?? (typeof story.say[s.step] === 'function' ? story.say[s.step](s) : story.say[s.step]),
       sign: (s, v) => {
+        const gone = fallen(d, s)
+        if (gone) return gone.sign
         if (s.step !== 2 || !moved(s)) return story.order(s, v)
         const { result } = books(d, s), pays = result >= 0
         return {
@@ -666,8 +681,8 @@
       },
       table: () => ({
         head: ['Stop', 'What', 'Week', 'One trip'],
-        rows: [...d.spots.filter(spot => spot.total).map(spot => [spot.leg != null ? `${d.stops[spot.leg].name} to ${d.stops[spot.leg + 1].name}` : spot.place, spot.name, cr(spot.total), cr(G.snap(spot.total / job.trips, 1))]),
-          ...(job.wrecks ? [['', wrecked(job.lost.length), cr(-job.wrecks), cr(G.snap(-d.loss, 1))]] : []),
+        rows: [...paid.map((spot, i) => [spot.leg != null ? `${d.stops[spot.leg].name} to ${d.stops[spot.leg + 1].name}` : spot.place, spot.name, cr(spot.total), cr(single[i])]),
+          ...(job.wrecks ? [['', wrecked(job.lost.length), cr(-job.wrecks), cr(single.at(-1))]] : []),
           [G.count(job.trips, 'trip'), 'Result', cr(f.net), cr(G.snap(f.per, 1))],
           ...(d.given ? [['', `Result with water at ${cr(L.supply.price)}`, cr(f.watered), cr(G.snap(f.watered / job.trips, 1))]] : []),
           ['', 'Trips home ahead', f.ahead, ''], ['', 'Trips home behind', job.trips - job.lost.length - f.ahead, ''],

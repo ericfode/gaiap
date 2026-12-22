@@ -50,10 +50,10 @@ globalThis.G ??= {}
 
   const controls = {
     range: (c, now, id) => h`<label class="range" for="${id}-${c.key}"><span>${c.label}</span><output>${shown(c, now)}</output><input type="range" id="${id}-${c.key}" data-key="${c.key}" min="${c.min}" max="${c.max}" step="${c.step ?? 1}" value="${now[c.key]}" aria-label="${c.label}" aria-valuetext="${shown(c, now)}"></label>`,
-    steps: (c, now) => {
-      const here = Math.round(now[c.key]), last = c.names.length - 1
+    steps: (c, now, id, used) => {
+      const here = Math.round(now[c.key]), last = c.names.length - 1, invites = c.start && !used && here === last
       const arrow = (by, name, sign, off) => h`<button type="button" class="arrow" data-add="${c.key}:${by}:0:${last}" aria-label="${name}"${off && h` aria-disabled="true"`}>${sign}</button>`
-      return h`<div class="steps" role="group" aria-label="${c.label ?? 'Steps'}">${arrow(-1, 'Back', '\u2190', here <= 0)}<ol>${c.names.map((name, i) => h`<li><button type="button" data-pick="${c.key}:${i}"${i === here && h` aria-current="step"`}${i < here && h` data-past`}><i></i><span>${name}</span></button></li>`)}</ol>${arrow(1, 'Next', '\u2192', here >= last)}<strong aria-hidden="true">${c.names[here]}</strong></div>`
+      return h`<div class="steps" role="group" aria-label="${c.label ?? 'Steps'}">${arrow(-1, 'Back', '\u2190', here <= 0)}<ol>${c.names.map((name, i) => h`<li${invites && i === 0 && h` data-start`}><button type="button" data-pick="${c.key}:${i}"${i === here && h` aria-current="step"`}${i < here && h` data-past`}${invites && i === 0 && h` aria-label="${c.start}: ${name}"`}><i></i><span>${invites && i === 0 ? c.start : name}</span></button></li>`)}</ol>${arrow(1, 'Next', '\u2192', here >= last)}<strong aria-hidden="true">${c.names[here]}</strong></div>`
     },
     choice: (c, now) => h`<div class="choice" role="group" aria-label="${c.label}">${c.label && !c.quiet && h`<span>${c.label}</span>`}<div>${c.options.map(([value, name]) => h`<button type="button" aria-pressed="${String(now[c.key] === value)}" data-pick="${c.key}:${value}">${name}</button>`)}</div></div>`,
     switch: (c, now) => h`<button type="button" class="switch" role="switch" aria-checked="${String(!!now[c.key])}" data-flip="${c.key}"><i></i><span>${c.label}</span></button>`,
@@ -61,7 +61,7 @@ globalThis.G ??= {}
     press: c => h`<button type="button" class="press" data-press="${c.name}"${c.off && h` aria-disabled="true"`}>${c.label}</button>`,
   }
 
-  G.sign = ({ state, word, figure, note, open, act }) => h`<div class="sign" data-state="${state}">${G.loop(state, 34)}<div><strong>${word}</strong>${figure != null && h`<b>${figure}</b>`}</div>${(note || open || act) && h`<span>${note}${open && h` <a href="#${open[0]}">${open[1]}</a>`}${act && h` <button type="button" data-do="${act[0]}">${act[1]}</button>`}</span>`}</div>`
+  G.sign = ({ state, word, figure, note, open, act, brief }) => h`<div class="sign" data-state="${state}"${brief && h` data-brief="${brief}"`}>${G.loop(state, 34)}<div><strong>${word}</strong>${figure != null && h`<b>${figure}</b>`}</div>${(note || open || act) && h`<span>${note}${open && h` <a href="#${open[0]}">${open[1]}</a>`}${act && h` <button type="button" data-do="${act[0]}">${act[1]}</button>`}</span>`}</div>`
 
   G.grid = ({ head, rows }) => h`<div class="grid"><table><thead><tr>${head.map(cell => h`<th scope="col">${cell}</th>`)}</tr></thead><tbody>${rows.map(([first, ...rest]) => h`<tr><th scope="row">${first}</th>${rest.map(cell => h`<td>${cell}</td>`)}</tr>`)}</tbody></table></div>`
 
@@ -126,15 +126,19 @@ globalThis.G ??= {}
       })) : 0
     }
 
+    const edge = () => {
+      for (const grid of el.querySelectorAll('.grid')) grid.toggleAttribute('data-more', grid.scrollWidth - grid.clientWidth - grid.scrollLeft > 2)
+    }
     const words = () => {
       const v = view(), list = listed(v), top = part('fig-draw').getBoundingClientRect().top
       if (measured !== width && width) reserve(list, v)
       hear(...write(told, v))
       part('say').style.minHeight = tall ? `${tall - (stacked() ? part('fig-sign').offsetHeight : 0)}px` : ''
-      G.paint(part('fig-controls'), h`${list.map(c => controls[c.kind](c, told, id))}`)
+      G.paint(part('fig-controls'), h`${list.map(c => controls[c.kind](c, told, id, used))}`)
       for (const input of el.querySelectorAll('input[data-key]')) if (Number(input.value) !== told[input.dataset.key]) input.value = told[input.dataset.key]
       G.paint(part('tries'), h`${(spec.tries ?? []).map((t, i) => h`<button type="button" data-try="${i}" aria-pressed="${String(matches(t.set, told))}">${t.name}</button>`)}`)
       if (spec.table) G.paint(part('fig-table'), G.grid(spec.table(told, v)))
+      if (part('fig-foot').querySelector('[open]')) edge()
       const moved = part('fig-draw').getBoundingClientRect().top - top
       if (used && Math.abs(moved) >= 1) scrollBy(0, moved)
       if (used) G.answer?.(el, spec.topic?.(told, v))
@@ -149,6 +153,7 @@ globalThis.G ??= {}
         seen = state
         draw()
       },
+      done: () => used && G.answer?.(el, spec.topic?.(told, view())),
     }
 
     const show = change => {
@@ -191,6 +196,8 @@ globalThis.G ??= {}
       const act = Object.keys(acts).find(name => target.dataset[name] != null)
       acts[act](target.dataset[act])
     })
+
+    for (const kind of ['toggle', 'scroll']) el.addEventListener(kind, edge, true)
 
     el.addEventListener('input', event => {
       const { key } = event.target.dataset

@@ -63,8 +63,8 @@ h1:focus { outline: none }
 .sign span { grid-column: 2; font-size: 0.9375rem; line-height: 1.35 }
 .sign :is(a, button) { font-weight: 700; white-space: nowrap; text-decoration-color: currentColor }
 .sign button { padding: 0; border: 0; background: none; color: inherit; font-size: inherit; line-height: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
-.sign[data-state="short"] .loop, .sign[data-state="draws"] .loop, .sign[data-state="refused"] .loop { color: #ff6a61 }
-.sign[data-state="funded"] .loop, .sign[data-state="grown"] .loop { color: #37d394 }
+:is(.sign, .line):is([data-state="short"], [data-state="draws"], [data-state="refused"]) .loop { color: #ff6a61 }
+:is(.sign, .line):is([data-state="funded"], [data-state="grown"]) .loop { color: #37d394 }
 
 .fig-controls { container-type: inline-size; display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: end }
 .fig-controls:has(.steps) { grid-column: 1 / -1 }
@@ -109,6 +109,8 @@ h1:focus { outline: none }
 .steps li [data-past] i, .steps li [aria-current] i { border: 5px solid var(--ink) }
 .steps li [aria-current] i { background: var(--trade) }
 .steps li [aria-current] span { -webkit-text-stroke: 0.45px }
+.steps [data-start] button i { background: var(--trade); box-shadow: 0 0 0 4px color-mix(in srgb, var(--trade) 30%, transparent) }
+.steps [data-start] span { font-weight: 800; text-decoration: underline; text-decoration-color: var(--trade); text-decoration-thickness: 2px; text-underline-offset: 3px }
 
 .fig-foot { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 16px }
 .fig-foot:empty { display: none }
@@ -128,6 +130,7 @@ h1:focus { outline: none }
 .grid th, .grid td { text-align: start; vertical-align: top; padding: 7px 18px 6px 0; border-bottom: 1px solid var(--rule); font-weight: 400 }
 .grid thead th { font-weight: 700; border-bottom: 2px solid var(--ink) }
 .grid tbody th { font-weight: 600 }
+.grid[data-more] { mask-image: linear-gradient(90deg, #000 calc(100% - 64px), transparent) }
 
 .tip { position: fixed; z-index: 30; pointer-events: none; max-width: 280px; background: var(--sign); color: var(--sign-ink); padding: 9px 12px 7px; border-radius: 4px; font-size: 0.9375rem; line-height: 1.35; white-space: pre-line }
 
@@ -137,6 +140,13 @@ h1:focus { outline: none }
 .answer p { padding: 1px 18px 14px; font-size: 1rem; line-height: 1.4 }
 .answer p:first-child { padding-top: 15px }
 .answer > strong { display: block; padding: 14px 18px 8px; font-size: 1.125rem; font-weight: 800; line-height: 1.15 }
+.answer[data-thin] { max-height: none; overflow: hidden; border-radius: 0; box-shadow: 0 0 0 2px var(--ground) }
+.line { display: flex; align-items: center; gap: 10px; height: 44px; padding: 4px max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left)); font-size: 1.0625rem; line-height: 1.2; white-space: nowrap }
+.line svg { flex: none; margin-top: -4px }
+.line strong { overflow: hidden; text-overflow: ellipsis; font-weight: 700 }
+.line b { font-weight: 800; margin-inline-start: auto }
+.line::after { content: "\d7"; content: "\d7" / ""; font-size: 1.375rem; font-weight: 500; opacity: 0.7 }
+.line strong:last-child { flex: 1 }
 @keyframes rises { from { opacity: 0; translate: 0 8px } }
 
 .fig-body { display: grid }
@@ -157,5 +167,7 @@ h1:focus { outline: none }
   .steps li + li::before { top: 19px }
   .steps li span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
   .steps strong { display: block; flex: 1 1 100%; text-align: center; font-size: 1rem; font-weight: 800; line-height: 1.2 }
+  .steps:has([data-start]) strong { text-align: end; padding-inline-end: calc(12.5% + 25.5px) }
+  .steps [data-start] span { top: 47px; left: 50%; translate: -50% 0; width: auto; height: auto; overflow: visible; clip-path: none; font-size: 1rem; line-height: 1.2; white-space: nowrap }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }

@@ -148,6 +148,11 @@ globalThis.G ??= {}
     wallet: { opening: 11389000, laps: [1760000, 830000, 1830000, 2610000, 2130000, result], floor: 12000000 },
     goal: { name: 'Second Foundry', price: 48000000 },
   }
+  G.settle = (parts, total = Math.round(sum(parts))) => {
+    const whole = parts.map(Math.round), left = total - sum(whole), miss = i => (parts[i] - whole[i]) * Math.sign(left)
+    for (const i of range(parts.length).toSorted((a, b) => miss(b) - miss(a) || a - b).slice(0, Math.abs(left))) whole[i] += Math.sign(left)
+    return whole
+  }
   G.steps = steps
   G.trips = week
 }

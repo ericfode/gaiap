@@ -119,10 +119,14 @@
       G.shape(drawn([p.at(-past, -wallet.floor), p.at(weeks, -wallet.floor), p.at(weeks, 0), p.at(-past, 0)]), { fill: 'zone' }),
       G.rule(...p.at(-past, 0), ...p.at(weeks, 0), { tone: 'ink', size: 2 }),
       p.tall ? [
-        G.text(5, p.T(weeks) - 25, 'must\nstay', { ...look, tone: 'soft' }),
+        G.text(4, p.T(weeks) - 25, 'for\nbills', { ...look, tone: 'soft' }),
+        G.group([
+          G.text(p.zero, p.T(-past) - 9, 'money', { size: 14, weight: 700 }), G.arrow([[p.zero + 48, p.T(-past) - 14], [p.zero + 76, p.T(-past) - 14]], { size: 2.5 }),
+          G.text(p.w, p.T(0) + 23, 'weeks', { size: 14, weight: 700, at: 'end' }), G.arrow([[p.w - 7, p.T(0) + 31], [p.w - 7, p.T(0) + 56]], { size: 2.5 }),
+        ], { fade: 1 - part(s.step, 0, 0.1) }),
         weekly.slice(0, 3).map(([week, name]) => G.text(p.w, p.T(week), name, { ...look, at: 'end', mid: true, fade: clear(week) })),
       ] : [
-        G.text(10, p.zero + 23, `${cr(wallet.floor)} must stay`, { size: 16, weight: 600, tone: 'soft', mid: true }),
+        G.text(10, p.zero + 23, `${cr(wallet.floor)} kept for next week’s bills`, { size: 16, weight: 600, tone: 'soft', mid: true }),
         G.text(0, p.h - 5, `${past} weeks ago`, look),
         weekly.map(([week, name]) => G.text(Math.min(p.T(week), p.w - G.width(name, 14) / 2), p.h - 5, name, { ...look, at: 'middle' })),
       ],
@@ -130,12 +134,12 @@
   }
 
   const saved = (p, s) => {
-    const [x, y] = p.at(0, today), said = `${cr(today)} free`
+    const [x, y] = p.at(0, today), said = `${num(today / 100)} saved so far`, short = `${num(today / 100)} saved`
     return G.group([
       G.shape(drawn(free.map((money, k) => p.at(k - past, money))), { line: 'ink', size: 4, cap: 'butt' }),
       s.step < 0.1 && G.rule(x, y, ...p.at(0, price), { tone: 'ink', size: 2, dash: '2 6', fade: 1 - s.step * 10 }),
       G.stop(x, y, { r: 7, size: 4 }),
-      p.tall ? G.text(x + 13, y - 10, [said, num(today / 100)], { size: 15, weight: 700, room: p.line - x - 18 }) : G.text(x - 12, y - 14, [said, `${num(today / 100)} free`, num(today / 100)], { size: 16, weight: 700, at: 'end', room: x - 12 }),
+      p.tall ? G.text(x + 13, y - 28, `${short}\nso far`, { size: 15, weight: 700, halo: true }) : G.text(x - 12, y - 14, [said, short, num(today / 100)], { size: 16, weight: 700, at: 'end', room: x - 12 }),
     ], { k: 'saved' })
   }
 
@@ -254,9 +258,9 @@
     const fade = part(s.step, 2.75, 3), base = p.crest + p.big * 0.68, before = fade * Math.max(s.close, s.move)
     if (!fade) return null
     const later = 'to earn it back, at best', room = p.w - G.width(later, p.note, 600) - p.left - 20, met = there(times, week)
-    const wide = [`projected, ${met} of ${futures} futures are there by then`, `projected, ${met} of ${futures} are there by then`, `projected, in ${met} of ${futures}`]
+    const wide = [`projected, ${met} of ${futures} replays are there by then`, `projected, ${met} of ${futures} are there by then`, `projected, in ${met} of ${futures}`]
     return G.group([
-      tell(p, p.left, base, [`Week ${week}`, p.tall ? `projected, in ${met}\nof ${futures} futures` : G.fit(wide, room, p.note, 600)], { tone: 'build' }),
+      tell(p, p.left, base, [`Week ${week}`, p.tall ? `projected, in ${met}\nof ${futures} replays` : G.fit(wide, room, p.note, 600)], { tone: 'build' }),
       ['close', 'move'].map((key, i) => toggle(p, key, i, s)),
       p.tall ? [
         G.text(p.line + 12, p.T(25.6), `${back} weeks`, { size: 26, weight: 800 }),
@@ -269,7 +273,7 @@
 
   const headline = (p, s, guess) => {
     const gone = part(s.step, 0, 0.1), base = p.crest + p.big * 0.68, r = read()
-    const told = s.step > 1.5 ? [`${r.low} to ${r.high} weeks`, 'projected, in 8 of 10 futures']
+    const told = s.step > 1.5 ? [`${r.low} to ${r.high} weeks`, 'projected, in 8 of 10 replays']
       : [`${((price - guess.money) / guess.pace).toFixed(1)} weeks`, guess.week < 0 ? 'at that week’s pace' : 'projected, at this week’s pace']
     return [
       gone < 1 && tell(p, p.tall ? 0 : p.T(0) + 22, p.tall ? base : p.line + 80, [whole(price - today), 'still to save'], { fade: 1 - gone, k: 'missing' }),
@@ -292,7 +296,7 @@
   ]
   const scenes = [
     () => ({
-      say: `${cr(wallet.floor)} must stay in the wallet to keep the wheel turning. A second Foundry costs ${word(price / today)} times what is free.`,
+      say: `${cr(wallet.floor)} stays in the wallet for next week’s fuel, ore and repairs. The other ${num(today / 100)} is saved. A second Foundry costs ${word(price / today)} times that.`,
       sign: { state: 'unknown', word: 'When?', figure: whole(price - today), note: 'Still to save for the Foundry.' },
     }),
     () => ({
@@ -300,7 +304,7 @@
       sign: { state: 'unknown', word: 'Certain?', figure: `${straight.toFixed(1)} weeks`, note: `At ${whole(pace)} a week.` },
     }),
     () => ({
-      say: `Each line is a possible future: this week’s ${num(sum(L.jobs, job => job.trips))} trips, shuffled. That tests the luck, not the orders. Its dot lands in the week the money is there.`,
+      say: `We replayed this week’s ${num(sum(L.jobs, job => job.trips))} trips ${futures} times with other luck. Each line is one replay, and its dot lands in the week the money is there.`,
       sign: { state: 'unknown', word: 'Luck', figure: `${read().low} to ${read().high} weeks`, note: `One lost ship costs ${word(Math.round(ship / pace * 7))} days.` },
     }),
     s => {
@@ -317,14 +321,14 @@
     const r = read(), wait = (money, each) => ((price - money) / each).toFixed(1), row = (...cells) => range(6).map(i => cells[i] ?? '')
     const both = r.times.map((times, n) => String(there(times, r.middle[n])))
     return { head: ['', 'Amount', 'As things are', 'Closing alone', 'Moving alone', 'Both'], rows: [
-      row('Must stay in the wallet', cr(wallet.floor)),
-      row('Free now', cr(today)),
+      row('Kept for next week’s bills', cr(wallet.floor)),
+      row('Saved so far', cr(today)),
       row(goal.name, cr(price)),
       row('Still to save', cr(price - today)),
       row('Result a week, projected', '', ...cases.map(([a, b]) => cr(pace + a * orders.close.worth + b * orders.move.worth))),
       row('Weeks in a straight line', '', ...cases.map(([a, b]) => wait(today, pace + a * orders.close.worth + b * orders.move.worth))),
-      row(`Week in which half of ${futures} futures are there`, '', ...r.middle.map(String)),
-      row('Futures there by that week', '', ...both),
+      row(`Week in which half of ${futures} replays are there`, '', ...r.middle.map(String)),
+      row('Replays there by that week', '', ...both),
       row('Work Exchange pays the Foundry for, a week', '', ...cases.map(([, b]) => cr(pays(b)))),
       row(`Weeks to earn ${whole(price)} back from that, at best`, '', ...cases.map(([, b]) => (price / pays(b)).toFixed(1))),
       row('Result with the plan, projected', cr(pushed)),
@@ -333,7 +337,7 @@
       row(`Ships lost a week, if there by week ${r.low}`, String(r.few)),
       row(`Ships lost a week, if there in week ${r.high} or later`, String(r.many)),
       ...mondays.map(({ week, money, pace }) => row(`Result ${week ? `${count(-week, 'week')} ago` : 'this week'}, and weeks to go at that pace`, cr(pace), wait(money, pace))),
-      ...range(weeks, 1).map(week => row(week < weeks ? `Futures there in week ${week}` : `Futures there in week ${week} or later`, '', ...r.times.map(times => String(times.filter(t => inWeek(t) === week).length)))),
+      ...range(weeks, 1).map(week => row(week < weeks ? `Replays there in week ${week}` : `Replays there in week ${week} or later`, '', ...r.times.map(times => String(times.filter(t => inWeek(t) === week).length)))),
     ] }
   }
 
@@ -353,7 +357,7 @@
       const begin = sum(mixed(shut, moved).map((share, n) => share * read().middle[n])), saves = pays(s.move)
       return { h: p.h, body: [ground(p, s), guesses(p, s, guess), payback(p, s, begin, saves), body, saved(p, s), target(p), heap(p, s, guess, shut, moved), luckTells(p, s), s.step > 2.5 && planTells(p, s, times, by(times, 0.5), Math.ceil(price / saves)), headline(p, s, guess)] }
     },
-    controls: [{ kind: 'steps', key: 'step', label: 'From the wallet to a date', names: ['Six weeks so far', 'Straight on', `${futures} futures`, 'With the plan'] }],
+    controls: [{ kind: 'steps', key: 'step', label: 'From the wallet to a date', names: ['Six weeks so far', 'Straight on', 'With other luck', 'With the plan'] }],
     say: s => scene(s).say,
     sign: s => scene(s).sign,
     table,

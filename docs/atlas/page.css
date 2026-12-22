@@ -22,16 +22,17 @@
 .orders ol, .checks ol { list-style: none; margin: clamp(18px, 2vw, 28px) 0 0; padding: 0; display: grid; gap: 0 var(--gap) }
 .orders a, .checks a { text-decoration: none; border-radius: 4px }
 .orders h3, .checks h3 { font-size: clamp(1.125rem, 1.7vw, 1.375rem); line-height: 1.12 }
-:is(.orders, .checks) a:hover h3 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
+:is(.orders, .checks) h3 { text-decoration: underline; text-decoration-color: var(--trade); text-decoration-thickness: 2px; text-underline-offset: 4px }
+:is(.orders, .checks) a:hover h3 { text-decoration-color: currentColor }
 [data-peek] { width: 100%; aspect-ratio: 2 }
 
-.orders ol { grid-template-columns: repeat(5, 1fr); grid-template-rows: 172px auto auto }
+.orders ol { grid-template-columns: repeat(5, 1fr); grid-template-rows: 190px auto auto }
 .orders li, .orders a { display: grid; grid-row: span 3; grid-template-rows: subgrid }
 .orders h3 { grid-row: 2; padding: 12px 0 5px }
 .orders p { line-height: 1.35; text-wrap: balance }
 .orders .gain { grid-row: 1; display: grid; align-content: end; justify-items: start; line-height: 1.15; border-bottom: 2px solid var(--ink) }
 .gain strong { font-size: clamp(1.3125rem, 2vw, 1.6875rem); font-weight: 800; white-space: nowrap }
-.gain span { font-size: 1rem }
+.gain span { font-size: 1rem; text-wrap: balance }
 .gain i { justify-self: stretch; margin-top: 8px; height: calc(var(--share) * 104px); min-height: 3px; background: color-mix(in oklab, var(--build) 40%, var(--ground)); border: 2px solid var(--build); border-bottom: 0 }
 [data-maybe] .gain i { background: none; border-style: dashed }
 

@@ -10,7 +10,7 @@
     const steps = G.steps(job)
     return -sum(steps.slice(0, steps.findIndex(step => step.total > 0)), step => step.total) / job.trips
   }
-  const crew = 8, load = 10, wanted = crew * exchange.trips / exchange.ships * load, cost = (exchange.out + exchange.wrecks) / exchange.ships * crew
+  const crew = 8, load = 10, wanted = crew * exchange.trips / exchange.ships * load, cost = Math.round((exchange.out + exchange.wrecks) / exchange.ships * crew)
   const buyer = paid => ({ job: exchange.id, ships: crew, plates: wanted, price: Math.round(paid / wanted), paid, cost, left: paid - cost, each: Math.round((paid - cost) / crew) })
   const sure = [6200, 5800].map(each => each * wanted), rest = plates.ships * plates.each + plates.ships / crew * cost - sum(sure)
   L.places = {
@@ -62,7 +62,7 @@
   const plan = v => {
     const tall = v.w < 640, gap = tall ? 11 : v.wide ? 22 : 14, h = tall ? 486 : 400, top = tall ? 112 : 140, deep = h - top - 32
     const from = tall ? 94 : 0, pitch = ((tall ? h - from - 12 : v.w) - gap * ends.length) / (free + 1)
-    const base = tall ? 140 : 272, k = (tall ? v.w - base - 40 : 196) / work[0], up = tall ? 180 : -90
+    const base = tall ? 140 : 272, k = tall ? Math.min((v.w - base - 40) / work[0], (v.w - base - 40 - G.width(jobs[L.room[0].job].name, 15, 800)) / open[2].each) : 196 / work[0], up = tall ? 180 : -90
     const slot = n => from + (n + 0.5) * pitch + gap * ends.filter(end => n >= end).length
     const thin = 14, x = u => thin + 4 + u * (v.w - thin - 4) / span, y = m => top - m / price * deep
     return {
@@ -106,8 +106,13 @@
           i !== small && amber(0, one.y, one.end, one.high),
           amber(shop, one.y, p.w - shop, one.high - (i ? 0 : debt)),
           one.end < 120 ? G.text(one.end + 22, one.y + 24, label, look) : G.text(12, one.y + one.high / 2, [label, label.replace(', ', '\n')], { ...look, tone: 'on-goods', mid: true, room: one.end - 28 }),
+          s.look === i && G.box(1.5, one.y + 1.5, one.end - 3, one.high - 3, { fill: 'none', line: 'ink', size: 3 }),
           G.icon('burst', one.end, one.y + one.high / 2, p.tall ? 30 : 38, { tone: 'short' }),
         ]
+      }),
+      s.step === 0 && list.map((one, i) => {
+        const high = Math.max(one.high, 44)
+        return G.box(0, one.y + one.high / 2 - high / 2, p.w, high, { fill: 'transparent', tap: `lost:${i}`, on: s.look === i, label: `${jobs[one.job].name}, ${cr(one.value)}` })
       }),
       G.box(shop + 1, list[0].y + list[0].high - debt, p.w - shop - 2, debt - 1, { fill: 'ground', line: 'goods-edge', size: 2 }),
       G.text(shop - 10, list[0].y + list[0].high - debt / 2, [`${cr(again.owed)} still to pay`, `${whole(again.owed)} still to pay`], { ...look, at: 'end', mid: true, room: shop - list[0].end - 34 }),
@@ -126,7 +131,7 @@
   const climb = (p, s) => during(s, 'climb', [0.65, 1], [1, 1.25], () => {
     const lanes = {}, trail = path => until(path, s.week).map(([u, m]) => [p.x(u), p.y(m)])
     fleet.forEach(({ path, end }, i) => (lanes[end.paid ? i % 8 : 'gone'] ??= []).push(drawn(trail(path))))
-    const { gone: red, ...blue } = lanes, line = trail([[0, -price], [pays, 0]]), [hx, hy] = line.at(-1), landed = part(s.week, pays, pays + 0.6)
+    const { gone: red, ...blue } = lanes, line = trail([[0, -price], [pays, 0]]), [hx, hy] = line.at(-1), landed = part(s.week, pays, span)
     return [
       range(span).map(i => {
         const strong = i + 1 === Math.ceil(pays)
@@ -232,7 +237,7 @@
     ])
     return [
       show('h0', [-1, 0], [0, 0.35], cr(wrecks), `for ${G.word(lost.length)} lost ships this week`),
-      show('h1', [0.7, 1], [1, 1.3], G.count(clamp(Math.ceil(s.week), 1, Math.ceil(pays)), 'week'), 'until the next ship has paid for itself', { fade: part(s.week, pays, pays + 0.4) }),
+      show('h1', [0.7, 1], [1, 1.3], G.count(clamp(Math.ceil(s.week), 1, Math.ceil(pays)), 'week'), 'until the next ship has paid for itself', { fade: part(s.week, pays, span) }),
       show('h2', [1.7, 2], [2, 2.15], `${all} places`, 'where a ship would still earn, projected'),
       show('h3', [2.15, 2.3], [4, 5], `${num(made / 100, { sign: true })}\u00a0cr`, 'a week, projected, and no ship bought', { tone: 'build' }),
     ]
@@ -262,20 +267,25 @@
       sign: ({ sent }) => !sent ? { state: 'holds', word: 'Move none', figure: cr(0), note: `${free} ships go on earning nothing.` } : ({ state: 'funded', word: sent < all ? `Move ${sent}` : `Move ${all}, buy none`, figure: cr(G.snap(gain(sent), 100), { sign: true }), note: `A week, projected. ${cr(before(sent))} up front.`, open: ['job-outer', `Close ${jobs.outer.name} first`] }),
     },
   ]
-  const scene = s => scenes[Math.round(s.step)]
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+  const wreck = one => ({
+    say: () => `It stood in the books at ${cr(one.value)} until that day, however old it was. ${G.capital(G.word(jobs[one.job].lost.length))} of ${jobs[one.job].name}’s ${jobs[one.job].ships} ships ${jobs[one.job].lost.length > 1 ? 'were' : 'was'} lost this week.`,
+    sign: () => ({ state: 'short', word: jobs[one.job].name, brief: `${jobs[one.job].name}, lost on ${days[Math.floor(one.day)]}`, figure: cr(-one.value), note: `Lost on ${days[Math.floor(one.day)]}, bought again on Sunday.`, open: [`job-${one.job}`, `Open ${jobs[one.job].name}`] }),
+  })
+  const scene = s => s.step === 0 && lost[s.look] ? wreck(lost[s.look]) : scenes[Math.round(s.step)]
 
   G.figure('ship', {
     claim: `Do not buy a ship yet. ${free} of ${L.name}’s earn nothing`,
     rule: ['401', '505'],
-    state: { step: 0, week: span, sent: all },
+    state: { step: 0, week: span, sent: all, look: -1 },
     rest: { step: 3 },
     enter: () => G.walk(2, 3, 2300),
     order: () => ({ does: `Move ${all} ships, buy none`, why: `${G.list(L.room.map(room => `${room.ships} to ${jobs[room.job].name}`))}, once it has fuel. Takes ${cr(G.snap(before(all), 100))} up front.`, gain: Math.round(gain(all)), each: 'a week', counted: true, sure: true }),
     pick: {
-      step: (now, value) => value === 1 && now.step < 2 ? [{ set: { step: 1, week: 0 }, ms: 800 }, { set: { week: span }, ms: 3200, ease: flat }]
-        : { set: { step: value, week: span, sent: all }, ms: (value === 3 ? 1500 : 700) + 800 * Math.abs(value - now.step), ease: flat },
+      step: (now, value) => value === 1 && now.step < 2 ? [{ set: { step: 1, week: 0, look: -1 }, ms: 800 }, { set: { week: span }, ms: 3200, ease: flat }]
+        : { set: { step: value, week: span, sent: all, look: -1 }, ms: (value === 3 ? 1500 : 700) + 800 * Math.abs(value - now.step), ease: flat },
     },
-    tap: { open: (now, id) => { location.hash = `job-${id}` } },
+    tap: { open: (now, id) => { location.hash = `job-${id}` }, lost: (now, i) => ({ set: { look: now.look === Number(i) ? -1 : Number(i) }, ms: 0 }) },
     draw(s, v) {
       const p = plan(v)
       return { h: p.h, body: [

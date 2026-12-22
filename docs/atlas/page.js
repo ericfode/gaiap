@@ -17,8 +17,8 @@
   const asks = id => cardOf[id].does ?? cardOf[id].asks
 
   const peek = id => h`<svg data-peek="${id}" aria-hidden="true"></svg>`
-  const whole = money => G.num(Math.round(money / 100), { sign: true })
-  const order = ({ id, does, why, gain, each, sure, counted }) => h`<li style="--share:${(gain / most).toFixed(4)}"${!sure && h` data-maybe`}><a href="#${id}"><h3>${does}</h3><p class="gain"><strong>${whole(gain)}</strong><span>${each}, ${counted ? 'counted above' : 'on top'}</span><i></i></p><p>${why}</p></a></li>`
+  const whole = money => G.num(Math.round(money / 100), { sign: true }), plan = G.num(L.pushed / 100)
+  const order = ({ id, does, why, gain, each, sure, counted }) => h`<li style="--share:${(gain / most).toFixed(4)}"${!sure && h` data-maybe`}><a href="#${id}"><h3>${does}</h3><p class="gain"><strong>${whole(gain)}</strong><span>${each}, ${counted ? 'already in' : 'on top of'} the ${plan}</span><i></i></p><p>${why}</p></a></li>`
   const check = ({ id, asks, chip = G.figures[id].chip() }) => h`<li><a href="#${id}"><h3>${asks}</h3>${peek(id)}<p class="chip" data-state="${chip.state}">${G.loop(chip.state, 26)}<strong>${chip.figure}</strong><span>${chip.word}</span></p></a></li>`
   const rail = line => h`<section class="rail" data-tone="${line.tone}"><h3>${line.name}</h3><ol>${line.stops.map(id => h`<li><a href="#${id}"><i></i>${claim(id)}</a></li>`)}</ol></section>`
 
