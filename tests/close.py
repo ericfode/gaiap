@@ -337,6 +337,19 @@ class Corners(unittest.TestCase):
             trust = self.closed([start, relics, *gaps], note.policy(7))["trust"]
             self.assertEqual([trust[key] for key in ("status", "share", "gaps", "unknown")], [status, share, worth, unknown])
 
+    def test_four_weeks_follow_each_other(self):
+        weeks, before, last = [], None, []
+        with tempfile.TemporaryDirectory() as folder:
+            for week in range(1, 5):
+                policy = {**json.loads((WEEKS / f"week-{week}.policy.json").read_text()), "prior": before}
+                journal, rules = saved(folder, [], policy)
+                journal.write_text(gaiap("book", WEEKS / "events.ndjson", rules).stdout)
+                page = close(journal, rules, *last)
+                weeks.append([page["status"], failing(page), page["result"]["net"], page["liquidity"]["closing"]])
+                before, last = policy["period"], ["--prior", Path(folder) / "last.json"]
+                last[1].write_text(json.dumps(page))
+        self.assertEqual(weeks, [["sound", [], str(net), str(credits)] for net, credits in ((70_000, 200_000), (120_000, 250_000), (140_000, 390_000), (140_000, 530_000))])
+
     def test_one_buyer_stands_out_only_above_half(self):
         for more, names in ((0, []), (1, ["vega"])):
             sale = lambda party, amount: note.entry(f"sale-{party}", "earn", 1, note.credits(amount, "revenue:service", note.TILL), party=party)
