@@ -172,6 +172,11 @@ def disagreed(journal):
     return wrong
 
 
+def explained(journal):
+    pairs = [(entry["id"], move["clears"].rsplit(":", 1)[0]) for entry in journal for move in entry["moves"] if move["clears"]]
+    return [(id, gap) for id, gap in pairs if not id.startswith(f"{gap}/")]
+
+
 def unexplained(journal):
     left = Counter()
     for entry in journal:
@@ -469,19 +474,24 @@ class Importer(Books):
                          {"ours": "1", "cut-short": "1", "station": "1", "named": "1", "unnamed": "6"})
 
     def test_random_worlds_hold_the_same_money_and_goods(self):
-        for seed in range(60):
-            world = Random(seed)
-            tables = world.tables()
-            journal, left_out = self.booked(tables)
+        matched = 0
+        for seed in range(80):
+            world = Random(seed, early=seed % 2 * 900_000)
+            journal, left_out = self.booked(world.tables())
             with self.subTest(seed=seed):
                 self.assertEqual(held_by_gaiap(journal, left_out), some(world.held))
-                self.assertGreaterEqual(len(counted(journal)), len(world.pilots))
                 self.assertEqual(disagreed(journal), {})
-                sums = classes(journal)
+                sums, when = classes(journal), {entry["id"]: int(entry["effectiveMs"]) for entry in journal}
                 for code, amount in world.results.items():
                     self.assertEqual(sums.get(code, 0), amount, code)
-                costs = sum(sums.get(code, 0) for code in ("asset:stock", "expense:goods", "expense:fuel", "expense:loss"))
-                self.assertEqual(costs - world.spent, -sums.get("equity:unidentified", 0) - world.found)
+                if seed % 2 == 0:
+                    self.assertGreaterEqual(len(counted(journal)), len(world.pilots))
+                    costs = sum(sums.get(code, 0) for code in ("asset:stock", "expense:goods", "expense:fuel", "expense:loss"))
+                    self.assertEqual(costs - world.spent, -sums.get("equity:unidentified", 0) - world.found)
+                for id, gap in explained(journal):
+                    matched += 1
+                    self.assertGreaterEqual(when[gap], world.sent[id.split("/")[0]])
+        self.assertGreater(matched, 100)
 
 
 class Ships(Books):
@@ -1379,9 +1389,10 @@ UNCLEAR = (
 
 
 class Random(World):
-    def __init__(self, seed, pace=1):
+    def __init__(self, seed, pace=1, early=0):
         self.dice, self.pace = random.Random(seed), pace
         super().__init__([f"pilot-{number}" for number in range(1, self.dice.randint(2, 5))])
+        self.at -= early
         self.gaps, self.results, self.spent, self.found, self.away, self.waiting = [], Counter(), 0, 0, [], []
         for pilot in self.pilots:
             self.fact(pilot, "command", {}, [
@@ -1397,13 +1408,16 @@ class Random(World):
     def step(self):
         return self.dice.randint(1, 40_000 * self.pace), self.dice.randint(0, 5000 * self.pace)
 
+    def counts(self, amount):
+        return amount if self.at >= START else 0
+
     def buy(self, pilot):
         item, units, price = self.dice.choice(("water", "ore", "steel")), self.dice.randint(1, 20), self.dice.randint(1, 900)
         if self.cash(pilot) >= units * price:
-            self.spent += units * price
             self.fact(pilot, "command", self.command("spacemolt", "buy", item_id=item, quantity=units), [
                 ("expense:market_purchase", f"asset:pilot_wallet:{pilot}", "cr", units * price, "cash_realized"),
                 (f"stock:pilot_cargo:{pilot}:{item}", f"revenue:purchase_volume:{item}", f"item:{item}", units, "cash_realized")])
+            self.spent += self.counts(units * price)
 
     def sell(self, pilot):
         if stock := self.stock(f"hold:{pilot}"):
@@ -1411,21 +1425,21 @@ class Random(World):
             units, price = self.dice.randint(1, has), self.dice.randint(1, 900)
             total, item = units * price, unit[5:]
             fee = self.dice.choice((0, total // 100))
-            self.results["revenue:goods"] -= total
-            self.results["expense:fee"] += fee
             moves = [(f"asset:pilot_wallet:{pilot}", "revenue:market_sale", "cr", total - fee, "cash_realized")]
             if fee:
                 moves.append(("expense:exchange_or_service_fee", "revenue:market_sale", "cr", fee, "cash_realized"))
             moves.append((f"expense:cogs_volume:{item}", f"stock:pilot_cargo:{pilot}:{item}", unit, units, "cash_realized"))
             self.fact(pilot, "command", self.command("spacemolt", "sell", item_id=item, quantity_sold=units), moves)
+            self.results["revenue:goods"] -= self.counts(total)
+            self.results["expense:fee"] += self.counts(fee)
 
     def refuel(self, pilot):
         units, price = self.dice.randint(1, 30), self.dice.randint(1, 300)
         if self.cash(pilot) >= units * price:
-            self.spent += units * price
             self.fact(pilot, "command", self.command("spacemolt", "refuel", fuel=units), [
                 ("expense:fuel_purchase", f"asset:pilot_wallet:{pilot}", "cr", units * price, "cash_realized"),
                 (f"stock:ship_tank:{pilot}:fuel", "revenue:purchase_volume:fuel", "item:fuel", units, "cash_realized")])
+            self.spent += self.counts(units * price)
 
     def travel(self, pilot):
         if has := self.held["item:fuel", f"tank:{pilot}"]:
@@ -1491,7 +1505,7 @@ class Random(World):
             *receipt, code = self.waiting.pop(self.dice.randrange(len(self.waiting)))
             told = self.answer(*receipt) * (1 if receipt[4] == "expense" else -1)
             self.found += told
-            self.results[code] += told
+            self.results[code] += self.counts(told)
 
     def reread_one(self, _):
         gaps = [name for name, root in self.roots.items() if name in self.gaps and not self.taken(self.known)[name]]
@@ -1499,7 +1513,7 @@ class Random(World):
             name = self.dice.choice(gaps)
             known, root = self.at + 6000 + len(self.reread), self.roots.pop(name)
             self.found -= root.amount
-            self.results["revenue:service"] -= root.amount
+            self.results["revenue:service"] -= root.amount if root.at >= START else 0
             moves = [("equity:unattributed", "revenue:mission_or_bounty", "cr", root.amount, "cash_realized")]
             self.post(f"{root.group}|v2", root.group, root.at, root.pilot, moves, corrects=root.group, known=known)
             self.reread.append((known, {"source_group_id": root.group, "interpretation_version": "2", "updated_at_ms": str(known)}))
