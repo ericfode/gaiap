@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use ledger::chart::{Activity, CHART};
 use ledger::write::big;
 use wire::{J, obj, s};
-use crate::frame::{Frame, Stage};
+use crate::frame::Frame;
 use crate::lines::element;
 use crate::rows::{Fields, heaviest, names, pair, sums};
 use crate::trail::Trail;
@@ -96,7 +96,7 @@ fn lowest(f: &Frame, now: &View) -> (i128, u64) {
     let mut sum: i128 = f.cells().filter(|cell| free(*cell)).map(|cell| now.opening[cell]).sum();
     let mut low = (sum, now.period.from);
     let mut last = now.period.from;
-    for at in (0..f.len()).filter(|at| now.stage(*at) == Stage::During) {
+    for at in (0..f.len()).filter(|at| now.during(*at)) {
         let entry = f.entry(at);
         let time = entry.effective.unwrap_or(last);
         if time != last && sum < low.0 { low = (sum, last); }

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use ledger::chart::Element;
+use ledger::write::big;
 use wire::{J, obj};
 use crate::claims::{OURS, kind};
 use crate::cuts::Cut;
@@ -63,12 +64,11 @@ impl Member<'_> {
 
     fn show(&self, f: &Frame, name: &str) -> J {
         let [paid_in, taken_out, for_work, owed] = self.credits;
-        let spent: Vec<(&str, i128)> = self.spent.iter().map(|(unit, amount)| (*unit, *amount)).collect();
         let mut row = given(&[("member", name)]);
         row.extend(sums(&[("paidIn", paid_in), ("takenOut", taken_out), ("paidForWork", for_work), ("owed", owed)]));
         row.push(("holds", known(self.holds)));
         row.extend(sums(&[("worked", self.worked)]));
-        row.push(("spent", obj(spent.iter().map(|own| (own.0, ledger::write::big(own.1))).collect())));
+        row.push(("spent", obj(self.spent.iter().map(|(unit, amount)| (*unit, big(*amount))).collect())));
         row.extend(self.trail.show(f));
         obj(row)
     }
