@@ -2050,6 +2050,10 @@ class Divided(Twin):
             if at in entry.given or kind(move.target) != "money" or spot(cell) in ("purse", "outside") or code(move.source) == "equity:opening" or self.bought(entry, move):
                 continue
             groups[purse, back, "work" if spot(cell) != "end" or code(cell) == "expense:idle" else cell._replace(purpose=None)].append(at)
+        for purse, back in {key[:2] for key in groups}:
+            costs = [key for key in groups if key[:2] == (purse, back) and key[2] != "work"]
+            if len(costs) == 1 and (purse, back, "work") in groups:
+                groups[costs[0]] = sorted(groups[costs[0]] + groups.pop((purse, back, "work")))
         for turns in groups.values():
             giver, names = entry.moves[turns[0]].source, {self.taker(entry, entry.moves[at]) for at in turns}
             keeps = sum(((move.target == giver) - (move.source == giver)) * move.amount for move in entry.moves)

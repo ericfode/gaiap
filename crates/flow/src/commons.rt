@@ -10,6 +10,7 @@ use crate::scope::{Kind, Registry, Scope};
 
 const OWN: u32 = 0;
 const APART: u32 = 1;
+const WORK: usize = CHART.len();
 
 pub struct Part {
     pub amount: i128,
@@ -114,6 +115,7 @@ fn divide(scope: &Scope, registry: &Registry, lots: &BTreeMap<Sym, Sym>) -> Turn
             if scope.given(rank, index).is_some() { continue; }
             if let Some(key) = alike(scope, entry, &entry.moves[index]) { groups.entry(key).or_default().push(index); }
         }
+        join(&mut groups);
         for moves in groups.values() {
             let mut names: BTreeSet<Sym> = moves.iter().map(|index| taker(scope, lots, entry, &entry.moves[*index])).collect();
             let giver = entry.moves[moves[0]].from;
@@ -126,13 +128,23 @@ fn divide(scope: &Scope, registry: &Registry, lots: &BTreeMap<Sym, Sym>) -> Turn
     out
 }
 
+fn join(groups: &mut BTreeMap<Alike, Vec<usize>>) {
+    let works: Vec<Alike> = groups.keys().filter(|key| key.class == WORK).copied().collect();
+    for work in works {
+        let costs: Vec<Alike> = groups.keys().filter(|key| key.class != WORK && key.source == work.source && key.back == work.back).copied().collect();
+        if costs.len() != 1 { continue; }
+        let more = groups.remove(&work).unwrap_or_default();
+        groups.entry(costs[0]).or_default().extend(more);
+    }
+}
+
 fn alike(scope: &Scope, entry: &Entry, m: &Move) -> Option<Alike> {
     if !scope.money(m.to) || scope.class(m.from).code == "equity:opening" || bought(scope, entry, m) { return None; }
     let (left, right) = (scope.spot(m.from), scope.spot(m.to));
     let back = left == Spot::End && right == Spot::Purse;
     let (source, cell) = if back { (m.to, m.from) } else { (m.from, m.to) };
     if !matches!(scope.spot(cell), Spot::End | Spot::Job | Spot::Plant | Spot::Right | Spot::Stock) { return None; }
-    if scope.spot(cell) != Spot::End || scope.class(cell).code == "expense:idle" { return Some(Alike { source, back, class: CHART.len(), detail: NONE, about: [NONE; 5] }); }
+    if scope.spot(cell) != Spot::End || scope.class(cell).code == "expense:idle" { return Some(Alike { source, back, class: WORK, detail: NONE, about: [NONE; 5] }); }
     Some(Alike { source, back, class: scope.classes[cell as usize], detail: scope.detail(cell), about: ['p', 'i', 'l', 'a', 'w'].map(|mark| scope.own(cell, mark)) })
 }
 

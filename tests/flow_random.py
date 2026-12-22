@@ -486,6 +486,7 @@ class World:
         for lot, line in zip(lots, lines):
             self.jobs[lot] += int(line.split()[1])
         lines += [f"cr {self.r.randint(1, 30)} asset:cash place=treasury > expense:idle purpose={self.pick(PURPOSES)}"] * (self.r.random() < 0.6)
+        lines += [f"cr {self.r.randint(1, 40)} asset:cash place=treasury > expense:{word} purpose={self.pick(PURPOSES)}" for word in ("upkeep", "tax") if self.r.random() < 0.3]
         if self.r.random() < 0.4:
             place, item, units, cost = self.pick(PLACES), self.pick(ITEMS), self.r.randint(0, 5), self.r.randint(1, 90)
             self.put(place, item, units, cost)

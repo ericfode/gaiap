@@ -2540,6 +2540,22 @@ class Owners(Case):
             with self.subTest(idle=idle, jobs=jobs):
                 self.assertEqual(told, [shares[0], shares[1] + (0 if waste else shares[3]), shares[3] if waste else 0, shares[4]])
 
+    def test_a_bill_for_a_trip_and_for_the_rent_is_one_divided_cost(self):
+        works = [purpose(name, None, aim) for name, aim in (("shop", "earn"), ("station", "support"), ("mine", "make"))]
+        def shares(*lines):
+            books = Store(1000)
+            books.add("trip", 1, "begin", "place=quarry purpose=mine lot=run-1", "count 1 memo:contra > memo:open:run")
+            books.add("bill", 2, "spend", "place=aurora party=yard", "\n".join(f"cr {amount} {purse} > {cost}" for amount, purse, cost in lines))
+            books.add("lands", 3, "arrive", "place=aurora purpose=mine lot=run-1", "cr 25 asset:wip:labor place=quarry > asset:stock item=ore lot=- allocated\nitem:ore 25 in:mined > held:free lot=-")
+            books.sell("s", 24, "ore", 10, 10, 80, "purpose=shop")
+            return self.shared(self.flows(books, policy(works)), "shop", "station", "mine")
+        cash, bank, trip = "asset:cash place=treasury", "asset:cash place=wallet-1", "asset:wip:labor lot=run-1 place=quarry"
+        rent, tax = "expense:upkeep purpose=station", "expense:tax purpose=station"
+        self.assertEqual(shares((25, cash, trip), (75, cash, rent)), [25 * 10 // 25, 75, 0])
+        self.assertEqual(shares((25, cash, trip), (40, cash, rent), (35, cash, rent.replace("station", "shop"))), [35 + 10, 40, 0])
+        for lines in (((25, cash, trip), (70, cash, rent), (5, cash, tax)), ((25, cash, trip), (75, bank, rent)), ((25, cash, trip), (75, cash, rent.replace("station", "mine"))), ((25, cash, trip), (75, rent, cash))):
+            self.assertEqual(shares(*lines), [0, 0, 0])
+
     def test_a_refund_of_a_shared_bill_takes_the_share_back_first(self):
         shop, rest = (25, "expense:upkeep purpose=shop"), (75, "expense:upkeep purpose=station")
         own = lambda books: books.add("bill", 50, "spend", "place=aurora party=yard purpose=shop", "cr 15 asset:cash place=treasury > expense:upkeep")
