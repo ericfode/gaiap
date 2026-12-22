@@ -32,7 +32,7 @@ flowchart TD
 | Say it before you see the result | [101], [303], [305], [306], [501], [806], [1001] | C07, C08, C09, C13, C24, C26, T20, P01, P03 |
 | Only an outsider can set a price or keep an item alive | [317], [318], [403], [507], [607], [805] | C01, C03, C04, C05, C16, C29, C32, T16, T17, T22, T23, T24, T26, T27, T36, T37, T40, T41, T42, T44, T48, T51, T62, T64, T66, T67, T70, T72, T73, T78, T79, T92, L38, M53, P06, P74, P76, P81, P83 |
 | A word, a cent or a far date passes no test | [203], [206], [207], [302], [306], [307], [318], [403], [504], [602], [607], [805], [902] | C54, C55, C56, C57, C58, C59, C60, C61, C68, C90, C93, T25, T28, T29, T32, T33, T38, T45, T46, T50, T53, T54, T55, T56, T57, T60, T63, T65, T85, T86, T93 |
-| A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103], [1105] | K05, K22, R67, R68, P84, C11, C30, C35, P14, P16, P18, P19, P23, P28 to P34, P36, P66, P67, P78, P79, P82, P89, T31, T35, T52, T58, T59, T68, T69, T71, T74, T76, T80, T82, T83, T84, L43 |
+| A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103], [1105] | K05, K22, R67, R68, P84, C11, C30, C35, P14, P16, P18, P19, P23, P28 to P34, P36, P66, P67, P78, P79, P82, P89, T31, T35, T52, T58, T59, T68, T69, T71, T74, T76, T80, T82, T83, T84, T94, L43 |
 
 ## What it costs the smallest operator
 

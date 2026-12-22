@@ -1143,6 +1143,15 @@ class Examples(Text):
             for amount in (0, 3):
                 self.assertEqual(revised([*versions, (amount, {"d"})]), (amount, amount, amount))
 
+    def test_204_a_purchase_typed_away(self):
+        units, cost, bought, sold, days = 10, 100, 210, 200, 2
+        deals = [(1, "in", units, bought, "aurora"), (1 + days, "out", units, sold, "aurora")]
+        stands, gone = (to_and_fro({"aurora": (units, cost)}, rows) for rows in (deals, deals[1:]))
+        self.assertEqual([(end["sold"], end["result"]) for end in (stands, gone)], [(0, sold - bought), (sold, sold - cost)])
+        self.has("204", f"The shop's ten plates cost {cost} cr. It buys ten more from Vega for {bought} cr, and two days later Vega buys ten for {sold} cr. "
+                 f"So nothing was bought or sold ([317] (6)), and {sold} − {bought} = {up(stands['result'])} cr. Then somebody types that the purchase never was, and names its receipt. "
+                 f"The books say {sold} − {cost} = {up(gone['result'])} cr. At worst the purchase stands, and it is {up(stands['result'])} cr.")
+
     def test_204_a_late_receipt(self):
         profit, fuel = 12, 3
         self.has("204", f"reported a profit of {profit} cr. A fuel receipt of {fuel} cr for that week arrives. This week shows −{fuel} cr as a correction. "
@@ -3103,6 +3112,7 @@ class Examples(Text):
                  f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown.")
         self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays. "
                  "Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. "
+                 "A correction that did not happen leaves the entry that it took back in the books ([204]), with all that follows from it. "
                  "If a pool then holds too little, the rest came in without a price ([203] (7)). "
                  "What had been matched with it is matched with the next deal that fits, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.")
         cheap, dear = [("in", 10, 1000), ("out", 10, 0)], ("in", 10, 10000)

@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 536 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 70 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 72 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 71 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
@@ -306,6 +306,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T87 | The plan flies a hauler that nobody has, and the station seems to keep itself | Lender | A pilot is there if they are inside, a ship or a facility if it was counted, and what is hired if a record shows the deal | [501], [503], [203] | settled, needs a format |
 | T92 | Vega pays the shop 200 cr for plates that others would take for 50, and two days later sells Lantern a hauler for 240 cr that others offer for 100. Vega is independent, so both prices stand, and the shop surely `pays` | Lender, buyer of shares | At worst the smaller of the two excesses only went to and fro | [805], [317] | settled, needs code |
 | T93 | On the last day the shop sells Vega plates for 500 cr, payable later. Vega is independent and has once paid 5 cr, so it has "a record of paying". The shop surely `pays`, and Vega never does | Lender, buyer of shares | What is owed is certain only if the party has paid at least as much in all, or the game enforces it. Else it is lost at worst | [805], [301] | settled, needs code |
+| T94 | The shop buys ten plates from a partner for 210 cr and sells them back for 200. An officer types that the purchase never was, and names its own receipt. Now the shop has +100 cr and surely `pays` | Lender, buyer of shares | At worst the purchase stands, and the two deals undo each other again | [204], [805], [317] | settled, needs code |
 
 <details><summary><b>136 more rows, all settled</b></summary>
 
@@ -466,7 +467,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
-| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 to E42, E52, E53, E57, E60, E61 | [607], [801] | settled, needs code |
+| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 to E42, E52, E53, E57, E60 to E62 | [607], [801] | settled, needs code |
 | P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
 | P90 | A job runs, or a yard builds a ship. What is a count of it? | Implementer | That it is still on the game's list, with what is still to come. `book` takes a count that names the lot for goods that still wait for it | [203], [302], [305], [307] | settled, needs a format |
 | P91 | A loan has cost 4 cr of interest by the close, and of a berth 20 cr are earned. Nobody booked either. How does a program find out? | Implementer, lender | From the terms: the amount for the whole time, its start and its end. The report shows them for each loan. Until it is booked, it is an open item | [310], [302], [806] | settled, needs a format |
@@ -716,6 +717,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E59 | What an independent party owes for a sale, `close` and `flow` | If it is more than all that the party has paid for sales by the cutoff, it is lost at worst | Both take it as sure. In the case of T93 the shop earns +420 cr for certain, although −80 cr is possible | [805], [301] | settled, needs code |
 | E60 | Goods of a purpose that were sold and came back, `close` | They lie on the shelf as before, so it has fed nobody | The same in `flow`. The shop buys ten crates for 60 cr. An order sells three of them to Vega for 30 cr and buys them back two days later for 27 cr. The shop is `quiet`, and `close` says `feeds` | [607], [317] | settled, needs code |
 | E61 | Goods in a job of another purpose that runs, `flow` | They went on with their cost, so the purpose that made them `feeds` | The same in `close`. The mine digs 25 ore with fuel for 50 cr, and at the close a job of the foundry runs with them. `flow` says that the mine used nothing, or that it needs a goal, until the plates are there | [607], [305] | settled, needs code |
+| E62 | An entry that was taken back or changed without a record, beside deals that undo each other, `close` and `flow` | At worst the old entry stands, and is matched like any other deal | In the case of T94 both are sure of at least +45 cr: the plates leave at their average. If they went back to Vega as a gift and that is typed away, `close` is sure of 0 cr, although −210 cr is possible. In other orders it finds no end, or a wrong one. Where nothing undoes another deal it has every end | [805], [204], [317] | settled, needs code |
 
 <details><summary><b>121 more rows, all settled</b></summary>
 

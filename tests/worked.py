@@ -879,6 +879,24 @@ class Reports(Books):
         self.assertEqual([row[:2] for row in found[3:]], [[[-30, 20, 20]] * 2] * 2 + [[[-30, 15, 15]] * 2])
         self.settles("E01", [row[2] for row in found[3:]], [[-30, 20, 20]] * 2 + [[-30, 15, 15]])
 
+    def test_204_a_deal_typed_away(self):
+        self.says(204, "The books say 200 − 100 = +100 cr. At worst the purchase stands, and it is −10 cr.")
+        self.says(805, "A correction that did not happen leaves the entry that it took back in the books ([204]), with all that follows from it.")
+        plates = goods("plate", 10, 100, place="aurora")
+        first, back = buy("b", DAY, "plate", 10, 210, party="vega", purpose="shop"), sell("s", 3 * DAY, "plate", 10, 200, purpose="shop")
+        sold, again = sell("s", DAY, "plate", 10, 200, purpose="shop"), buy("b", 3 * DAY, "plate", 10, 210, party="vega", purpose="shop")
+        gift = event("g", "use", 3 * DAY, {"goods": [goods("plate", 10)], "from": {"place": "aurora"}, "into": [{"as": "aid"}]}, place="aurora", party="vega", purpose="shop")
+        found = {shown: [] for shown in ("note", "its own", "nothing")}
+        for shown, said in found.items():
+            for one, two, gone, left in ((first, back, first, 0), (first, back, back, 20), (sold, again, again, 0), (sold, again, sold, 20), (first, gift, gift, 20)):
+                undo = event("v", "void", int(gone["effectiveMs"]), {}, known=5 * DAY, corrects=gone["id"], revision=2)
+                self.close(begins(1000, plates), one, two, {**undo, "evidence": {"note": ["note"], "its own": gone["evidence"], "nothing": []}[shown]}, shelf(plate=left), purposes=[purpose("shop", "standing", "earn")])
+                said.append(self.both_ways("shop"))
+        ways = lambda word, low, high: (word, [low, high], [low, high])
+        self.assertEqual(found.pop("note"), [ways("pays", 100, 100), ways("quiet", 0, 0)] * 2 + [ways("quiet", 0, 0)])
+        open_ends = [ways("unknown", 200 - 210, high) for high in (200 - 100, 0)] * 2 + [ways("unknown", -210, 0)]
+        self.settles("E62", list(found.values()), [open_ends, open_ends])
+
     def test_204_a_receipt_for_a_closed_week(self):
         self.says(204, "This week shows −3 cr as a correction. The old week now reads 12 as known then and 12 − 3 = 9 as known now.")
         periods = [{"fromMs": str(first * DAY), "toMs": str((first + 7) * DAY), "knownByMs": str((first + 8) * DAY)} for first in (0, 7)]
