@@ -600,7 +600,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
             }
             let (reach, spots) = (&self.groups[g].reach, &self.groups[g].spots);
             let placed: BTreeSet<usize> = change.placed.iter().map(|row| row.at).collect();
-            let Again { lands, steps, .. } = self.deck.again(&self.of, g, reach, spots, &change);
+            let Again { lands, hauls, steps, .. } = self.deck.again(&self.of, g, reach, spots, &change);
             spent = steps;
             for (key, land) in lands.iter().filter(|row| row.0.0 != NO) { out.read(scene, board, &self.deck, *key, if placed.contains(&key.0) { None } else { reach.lands.get(key) }, land); }
             let leads: BTreeSet<usize> = change.cuts.iter().chain(&change.drops).filter(|key| !gone.contains(&f.chain(key.0))).map(|key| self.deck.lead(key.0)).collect();
@@ -614,6 +614,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
             }
             let parted: BTreeSet<usize> = turn.sent.iter().map(|sent| sent.by).collect();
             for fresh in &turn.fresh { out.trade(scene, board, (&self.lanes, &self.deck), fresh, &parted); }
+            for ((from, to), cost) in hauls { out.haul(board, [from, to].map(|home| self.deck.shelves[home]), cost); }
             for (key, sent) in turn.sent.iter().enumerate() {
                 let none = Land::default();
                 let land = |i: usize| lands.get(&(NO, 3 * key + i)).unwrap_or(&none);

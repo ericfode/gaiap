@@ -222,7 +222,7 @@ class Run:
     def __init__(self, deck, homes, change):
         self.deck, self.homes, self.change, self.books = deck, homes, change or Change(), homes is not None and deck.whole
         self.pools, self.stood, self.legs, self.short = collections.defaultdict(Pool), {}, {}, 0
-        self.rules, self.backs, self.came, self.loose = {}, {}, {}, False
+        self.rules, self.backs, self.came, self.loose, self.hauls = {}, {}, {}, False, collections.Counter()
 
     def play(self, turns):
         placed = collections.defaultdict(list)
@@ -277,8 +277,9 @@ class Run:
             self.arrive(lead, row, tags)
         for came in self.change.fresh.get(lead.id, ()):
             for start, item, units in came.backs:
-                got, _, parts, tags = self.give_back(start, item, units)
+                got, sources, parts, tags = self.give_back(start, item, units)
                 if came.home:
+                    self.hauls.update({(home, came.home): cost for home, cost in sources.items() if home != came.home and cost})
                     self.pools[came.home].add(got, parts, tags)
             if came.home:
                 self.pools[came.home].add(came.units, {came.owner: came.cost} if came.cost else {}, came.tags)
@@ -309,10 +310,11 @@ class Run:
 
     def give_back(self, start, item, units):
         mine = [(at, stood) for at, stood in self.stood.items() if at[0] == start and told(at[1]) == item]
-        whole, got, parts, tags = sum(stood["units"] for (_, c), stood in mine if not money(c)), 0, Pot(), {}
+        whole, got, parts, tags, sources = sum(stood["units"] for (_, c), stood in mine if not money(c)), 0, Pot(), {}, collections.Counter()
         for (_, c), stood in mine:
             leg, cost = self.legs[stood["row"][:3:2]], max(0, sum(stood["pot"].parts.values()))
             out = drawn(stood["pot"], cost if units >= whole else share(cost, units, whole))
+            sources[stood["home"]] += sum(out.values())
             for owner, part in out.items():
                 parts.add(owner, part)
             moved = {}
@@ -327,7 +329,7 @@ class Run:
             rest = dict(leg.tags)
             added(rest, moved, -1)
             self.legs[stood["row"][:3:2]] = leg._replace(cost=leg.cost - sum(out.values()), parts=less.parts, tags=rest)
-        return got, 0, parts.parts, tags
+        return got, sources, parts.parts, tags
 
     def arrive(self, lead, row, more=()):
         units, _, parts, tags = self.come(lead, row)

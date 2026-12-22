@@ -210,6 +210,10 @@ impl Follow {
         }
     }
 
+    pub fn haul(&mut self, board: &Board, shelves: [usize; 2], cost: i128) {
+        for (shelf, sign) in shelves.into_iter().zip([1, -1]) { if let Some(thing) = board.things.of(shelf) { count(&mut self.things, thing, sign * cost); } }
+    }
+
     fn store(&mut self, scene: &Scene, board: &Board, spot: &Spot, shelf: usize, delta: i128) { if shelf == NO { count(&mut self.gains, board.solvent, delta); } else { self.shift(scene, board, spot, shelf, delta); } }
 
     fn shift(&mut self, scene: &Scene, board: &Board, spot: &Spot, cell: usize, delta: i128) {

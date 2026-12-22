@@ -164,8 +164,11 @@ pub struct Change {
     pub sent: BTreeMap<usize, Vec<Parting>>,
 }
 
+pub type Hauls = BTreeMap<(usize, usize), i128>;
+
 pub struct Again {
     pub lands: Lands,
+    pub hauls: Hauls,
     pub short: i128,
     pub steps: usize,
 }
@@ -186,6 +189,7 @@ struct Run<'a, 'b, 'c> {
     backs: BTreeMap<Key, i128>,
     carried: Lands,
     lands: Lands,
+    hauls: Hauls,
     short: BTreeMap<usize, i128>,
 }
 
@@ -489,7 +493,7 @@ impl<'a, 'b> Deck<'a, 'b> {
             short -= reach.shorts.get(&spot).copied().unwrap_or(0);
         }
         short += run.short.values().sum::<i128>();
-        Again { lands: run.lands, short, steps }
+        Again { lands: run.lands, hauls: run.hauls, short, steps }
     }
 
     fn owner(&self, e: &Entry, m: &Move) -> Sym {
@@ -592,7 +596,7 @@ impl Out {
 
 impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
     fn new(deck: &'c Deck<'a, 'b>, of: &'c [usize], own: usize, reach: Option<&'c Reach>, change: &'c Change) -> Run<'a, 'b, 'c> {
-        Run { deck, of, own, reach, change, loose: false, spot: 0, used: BTreeSet::new(), stirred: BTreeSet::new(), loads: BTreeMap::new(), stood: BTreeMap::new(), rules: BTreeMap::new(), backs: BTreeMap::new(), carried: Lands::new(), lands: Lands::new(), short: BTreeMap::new() }
+        Run { deck, of, own, reach, change, loose: false, spot: 0, used: BTreeSet::new(), stirred: BTreeSet::new(), loads: BTreeMap::new(), stood: BTreeMap::new(), rules: BTreeMap::new(), backs: BTreeMap::new(), carried: Lands::new(), lands: Lands::new(), hauls: Hauls::new(), short: BTreeMap::new() }
     }
 
     fn load(&mut self, home: usize) -> &mut Load {
@@ -727,17 +731,19 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
 
     fn renew(&mut self, row: &Arrival) {
         for (chain, item, units) in &row.backs {
-            let cargo = self.back(*chain, *item, *units);
-            if row.home != NO { self.merge(row.home, cargo); }
+            let (cargo, from) = self.back(*chain, *item, *units);
+            if row.home == NO { continue; }
+            for (home, cost) in from.into_iter().filter(|own| own.0 != row.home && own.1 != 0) { *self.hauls.entry((home, row.home)).or_insert(0) += cost; }
+            self.merge(row.home, cargo);
         }
         let parts = if row.cost == 0 { Bag::new() } else { vec![(row.owner, row.cost)] };
         if row.home != NO { self.merge(row.home, Cargo { units: row.units, booked: 0, parts, tags: row.tags.clone() }); }
     }
 
-    fn back(&mut self, chain: usize, item: Sym, units: i128) -> Cargo {
+    fn back(&mut self, chain: usize, item: Sym, units: i128) -> (Cargo, Vec<(usize, i128)>) {
         let f = self.deck.f;
         self.remember(chain);
-        let mut out = Cargo::default();
+        let (mut out, mut from) = (Cargo::default(), Vec::new());
         let own = |cell: usize| if f.money(cell) { f.cell(cell).at.item == item } else { good(f.text(f.cell(cell).unit)).and_then(|found| f.j.names.find(found.0)) == Some(item) };
         let cells: Vec<usize> = self.stood.range((chain, 0)..=(chain, usize::MAX)).map(|row| row.0.1).filter(|cell| own(*cell)).collect();
         let all: i128 = cells.iter().filter(|cell| !f.money(**cell)).filter_map(|cell| self.stood.get(&(chain, *cell))).map(|stood| stood.units).sum();
@@ -748,6 +754,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
             let whole = total(&stood.cost).max(0);
             let cost = if units >= all { whole } else { share(whole, units, all) };
             let parts = draw(f, &mut stood.cost, cost);
+            from.push((stood.home, cost));
             row.cost -= cost;
             for (who, part) in &parts {
                 put(f, &mut out.parts, *who, *part);
@@ -764,7 +771,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
             }
             self.lands.insert(stood.key, row);
         }
-        out
+        (out, from)
     }
 
     fn arrive(&mut self, at: usize, index: Key, amount: i128) {

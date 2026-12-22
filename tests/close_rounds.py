@@ -627,6 +627,9 @@ class Rounds:
                 self.reach(out.gains, [touch for touch in self.close.touches(e, {i}) if touch.owner is not None], 1)
         for row in fresh:
             self.trade(out, row, {row.by for row in sent})
+        for (source, home), cost in run.hauls.items():
+            for own, sign in ((source, 1), (home, -1)):
+                out.things[self.close.thing_of(self.deck.shelves[own])] += sign * cost
         for i, row in enumerate(sent):
             self.part(out, row, *(run.legs[-1 - 3 * i - k, 0] for k in range(3)), sums(back for other in fresh for back in other.backs if back.of == row.by))
         for start, way in turned:
