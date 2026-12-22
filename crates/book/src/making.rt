@@ -151,10 +151,9 @@ fn pledge(b: &mut Books, at: Dims, things: &[Sym]) -> R<()> {
 fn plan(b: &mut Books, makes: &[Goods]) -> R<()> {
     let lot = b.live(b.at.lot)?;
     require([JOB, BUILD].contains(&lot.shell), "Only a job or a building site says what it makes")?;
-    let account = if lot.recipe.is_none() { PRODUCT.to_string() } else { format!("{PRODUCT}:{}", b.j.text(lot.recipe)) };
     let mut wanted: Vec<(u32, u64)> = awaited(b, b.at.lot).into_iter().map(|cell| (cell, 0)).collect();
     for g in makes {
-        let (cell, units) = (b.cell(g.unit, &account, Dims { lot: b.at.lot, ..lot.at })?, g.units.unwrap_or(0));
+        let (cell, units) = (coming(b, b.at.lot, g.unit)?, g.units.unwrap_or(0));
         match wanted.iter_mut().find(|row| row.0 == cell) { Some(row) => row.1 += units, None => wanted.push((cell, units)) }
     }
     for (cell, units) in wanted { b.set(cell, units)?; }
@@ -163,9 +162,15 @@ fn plan(b: &mut Books, makes: &[Goods]) -> R<()> {
     Ok(())
 }
 
+pub fn coming(b: &mut Books, id: Sym, unit: Sym) -> R<u32> {
+    let lot = b.live(id)?;
+    let account = if lot.recipe.is_none() { PRODUCT.to_string() } else { format!("{PRODUCT}:{}", b.j.text(lot.recipe)) };
+    b.cell(unit, &account, Dims { lot: id, ..lot.at })
+}
+
 pub fn awaited(b: &Books, id: Sym) -> Vec<u32> { b.cells(id).into_iter().filter(|cell| product(b, *cell) && b.has(*cell) > 0).collect() }
 
-pub fn product(b: &Books, cell: u32) -> bool { b.j.text(b.j.cells[cell as usize].account).starts_with(PRODUCT) }
+fn product(b: &Books, cell: u32) -> bool { b.j.text(b.j.cells[cell as usize].account).starts_with(PRODUCT) }
 
 fn arrived(b: &mut Books, id: Sym, g: &Goods) -> R<()> {
     for cell in awaited(b, id) {
@@ -213,13 +218,13 @@ pub fn consume(b: &mut Books, e: &Event) -> R<()> {
         if rest == 0 { continue; }
         let weights = if Some(rest) == g.units { &weights } else { units };
         let load = b.take(pool, rest, b.fill(g.own))?;
-        let (nets, written) = (divide(load.net(), weights)?, divide(load.written, weights)?);
+        let (nets, written, moved) = (divide(load.net(), weights)?, divide(load.written, weights)?, divide(load.moved, weights)?);
         let (mut left, mut unknown) = (load.units, load.blank);
         for (k, line) in into.iter().enumerate() {
             let blank = share(unknown, left, units[k]);
             left -= units[k];
             unknown -= blank;
-            let part = Load { units: units[k], blank, cost: nets[k] + written[k], written: written[k], moved: 0 };
+            let part = Load { units: units[k], blank, cost: nets[k] + written[k], written: written[k], moved: moved[k] };
             apply(b, pool, part, line, g.item, &tests[i * into.len() + k])?;
         }
     }
@@ -235,7 +240,7 @@ fn apply(b: &mut Books, pool: &Pool, load: Load, line: &Line, item: Sym, test: &
     let expense = give(b, pool.cost, pool.gap, (cost, at), load.net(), brings(test, load.units, load.net()))?;
     let gone = b.exits(pool, out, near)?;
     b.release(pool, load, gone);
-    b.leave(true, item, b.port(at, pool.rests, pool.place), Gone { units: load.units, blank: load.blank, plain: 0, income: Vec::new(), expense, out: Some(gone), pot: pool.cost, lot: NONE, test: Some(test.to_vec()) });
+    b.leave(true, item, b.port(at, pool.rests, pool.place), Gone { expense, test: Some(test.to_vec()), ..Gone::goods(load, gone, pool.cost) });
     Ok(())
 }
 

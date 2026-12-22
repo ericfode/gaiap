@@ -103,7 +103,7 @@ pub fn retire(b: &mut Books, p: &Plant, price: u64, legs: &mut Vec<Leg>) -> R<Ve
         more += price - paid;
         b.step(thing.net - paid, thing.pot, loss, basis, NONE);
         ends.push(End { cell: thing.pot, amount: paid, basis, gap: NONE });
-        let gone = Gone { units: thing.units, blank: thing.blank, plain: paid, income: vec![(gain, price - paid)], expense: vec![(loss, thing.net - paid)], out: thing.out, pot: thing.pot, lot: p.lot, test: None };
+        let gone = Gone { units: thing.units, blank: thing.blank, moved: 0, plain: paid, income: vec![(gain, price - paid)], expense: vec![(loss, thing.net - paid)], out: thing.out, pot: thing.pot, lot: p.lot, test: None };
         b.leave(true, thing.item, b.port(at, NONE, NONE), gone);
     }
     clear(b, p.lot, "out:sold", at)?;
@@ -432,7 +432,7 @@ pub fn lose(b: &mut Books, e: &Event) -> R<()> {
         let load = b.take(&pool, g.units.unwrap_or(0), b.fill(g.own))?;
         let expense = b.money(&account, b.fill(g.own))?;
         let (out, void) = b.spend(&pool, load, expense, "out:lost", pool.near(b.fill(g.own)))?;
-        b.leave(false, g.item, NOWHERE, Gone { units: load.units, blank: load.blank, plain: 0, income: Vec::new(), expense: vec![(expense, load.cost - load.written)], out: Some((out, void)), pot: pool.cost, lot: NONE, test: None });
+        b.leave(false, g.item, NOWHERE, Gone { expense: vec![(expense, load.net())], ..Gone::goods(load, (out, void), pool.cost) });
     }
     for p in &e.deed.plant {
         let at = known(b, p)?;

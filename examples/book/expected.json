@@ -449,6 +449,12 @@
   "cr expense:goods place=aurora item=crate party=vega": "10000",
   "cr revenue:goods place=aurora item=crate party=vega": "-20000"
  },
+ "308-sold-and-back": {
+  "cr asset:cash place=treasury": "20000",
+  "cr asset:stock place=aurora item=crate": "10000",
+  "cr equity:opening": "-30800",
+  "cr expense:freight place=aurora item=crate": "800"
+ },
  "308-back-after-insurance": {
   "cr asset:cash place=treasury": "12500",
   "cr asset:stock place=borealis item=crate": "3000",

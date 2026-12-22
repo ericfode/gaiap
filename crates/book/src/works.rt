@@ -3,7 +3,7 @@ use wire::R;
 use crate::books::{Books, Lot, Missed};
 use crate::event::Event;
 use crate::facts::{drift, vanish};
-use crate::making::{awaited, end, pots, product, whole_of};
+use crate::making::{awaited, coming, end, pots, whole_of};
 use crate::shape::{Goods, Hold};
 use crate::trade::held;
 use crate::words::{ASIDE, BUILD, JOB};
@@ -11,8 +11,9 @@ use crate::words::{ASIDE, BUILD, JOB};
 struct Work {
     waits: u64,
     inside: u64,
-    comes: Option<u32>,
     due: u64,
+    makes: bool,
+    waited: bool,
     nameless: bool,
 }
 
@@ -21,8 +22,9 @@ fn work(b: &Books, g: &Goods) -> Option<Work> {
     let lot = b.lot(id).filter(|lot| lot.open && [JOB, BUILD].contains(&lot.shell))?;
     let own = |cell: &u32| b.j.cells[*cell as usize].unit == g.unit;
     let sum = |code: &str| b.cells(id).into_iter().filter(own).filter(|cell| b.code(*cell) == code).map(|cell| b.has(cell)).sum();
-    let comes = if lot.makes.contains(&g.unit) { b.cells(id).into_iter().filter(own).find(|cell| product(b, *cell)) } else { None };
-    Some(Work { waits: sum(ASIDE), inside: sum("held:job"), comes, due: comes.map(|cell| b.has(cell)).unwrap_or(0), nameless: lot.makes.is_empty() })
+    let due = awaited(b, id).into_iter().filter(own).map(|cell| b.has(cell)).sum();
+    let waited = b.cells(id).into_iter().any(|cell| own(&cell) && b.waited(cell));
+    Some(Work { waits: sum(ASIDE), inside: sum("held:job"), due, makes: lot.makes.contains(&g.unit), waited, nameless: lot.makes.is_empty() })
 }
 
 pub fn there(b: &Books, g: &Goods) -> bool { work(b, g).is_none_or(|work| work.waits + work.inside > 0) }
@@ -32,8 +34,10 @@ pub fn listed(b: &mut Books, e: &Event, id: Sym, g: &Goods, units: u64) -> R<Opt
     let (name, item, there) = (b.j.text(id), b.j.text(g.item), work.waits + work.inside);
     require(work.inside == 0 || units == there, "").map_err(|_| format!("{name} has {} {item} in work. Count all {there}, or what is still to come", work.inside))?;
     if there > 0 { return Ok(Some(work.inside)); }
-    let Some(cell) = work.comes else { return require(units == 0 && !work.nameless, "").map(|_| Some(0)).map_err(|_| nobody(name, item)) };
+    if !work.makes { return require(work.waited || units == 0 && !work.nameless, "").map(|_| Some(0)).map_err(|_| nobody(name, item)); }
+    let cell = coming(b, id, g.unit)?;
     if units > 0 || work.due == 0 || !over(b, e, id) { return b.set(cell, units).map(|_| None); }
+    let name = b.j.text(id);
     let goods = e.deed.goods.iter().any(|g| g.units.unwrap_or(0) > 0 && held(b, g, None).lot == id);
     require(!goods && !e.deed.cash.iter().any(|line| line.own.lot == id && line.price.known() > 0), "").map_err(|_| format!("This count says that {name} is gone and that something is in it"))?;
     gone(b, id, g.item).map(|_| None)

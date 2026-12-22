@@ -473,6 +473,17 @@ case("308", "308-sold-from-the-hold", "`pilot-1` buys 10 crates into the hold at
      ("yield", {"how": "landed", "goods": [good("crate", 10)], "to": HOLD, "final": True}, {"place": "borealis", "lot": "haul-1"}),
      ("sell", {"goods": [good("crate", 10, 200_00)], "from": HOLD, "by": [cash()]}, {**AURORA, "party": "vega"}))
 
+case("308", "308-sold-and-back", "The same trip. Vega buys the crates out of the hold at Borealis for 200 cr and sells them back for 200 cr. Then `pilot-1` brings them home to Aurora", "They were never sold. What the trip added came back with them: they cost 100 again, and the trip was freight, 8",
+     {"cr equity:opening": -308_00, "cr asset:cash place=treasury": 200_00, "cr asset:stock place=aurora item=crate": 100_00, "cr expense:freight place=aurora item=crate": 8_00},
+     start(300_00, goods=[good("fuel", 8, 8_00, **AURORA)]),
+     ("buy", {"goods": [good("crate", 10, 100_00)], "by": [cash()], "to": HOLD}, {**AURORA, "party": "kestrel"}),
+     ("begin", {"as": "run", "goods": [good("crate", 10)], "from": HOLD}, {**AURORA, "lot": "haul-1"}),
+     ("use", {"goods": [good("fuel", 8)], "from": AURORA}, {"lot": "haul-1"}),
+     ("yield", {"how": "landed", "goods": [good("crate", 10)], "to": HOLD, "final": True}, {"place": "borealis", "lot": "haul-1"}),
+     ("sell", {"goods": [good("crate", 10, 200_00)], "from": HOLD, "by": [cash()]}, {"place": "borealis", "party": "vega"}),
+     ("buy", {"goods": [good("crate", 10, 200_00)], "by": [cash()], "to": HOLD}, {"place": "borealis", "party": "vega"}),
+     ("move", {"goods": [good("crate", 10)], "from": HOLD, "to": AURORA}))
+
 case("308", "308-back-after-insurance", "10 crates that cost 30 cr are lost. The insurer pays 25 cr. Then the crates turn up at Borealis", "Loss 30, recovered 30. The 25 are a debt until they are paid back",
      {"cr equity:opening": -130_00, "cr asset:cash place=treasury": 125_00, "cr asset:stock place=borealis item=crate": 30_00,
       "cr expense:loss:raid place=aurora item=crate purpose=haul actor=pilot-2": 30_00, "cr revenue:recovery place=borealis item=crate purpose=haul actor=pilot-1": -30_00,

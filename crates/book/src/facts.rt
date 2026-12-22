@@ -7,7 +7,7 @@ use crate::money::vague;
 use crate::plant::{absent, again, berth, returned, same};
 use crate::shape::{Goods, Price};
 use crate::trade::{held, source, till};
-use crate::words::PLANT;
+use crate::words::{PLANT, SHELLS};
 use crate::works::{listed, there, whole};
 
 pub fn gap(b: &mut Books, e: &Event) -> R<()> {
@@ -40,9 +40,13 @@ pub fn count(b: &mut Books, e: &Event) -> R<()> {
     for g in things { look(b, g.own.lot, g)?; }
     goods.sort_by_key(|g| there(b, g));
     for g in goods {
-        let hold = held(b, g, None).lot;
-        if g.units.unwrap_or(0) > 0 { returned(b, hold)?; }
-        if let Some(at) = ended(b, hold, g.units) {
+        let (hold, place) = (held(b, g, None).lot, b.fill(g.own).place);
+        if g.units.unwrap_or(0) > 0 {
+            returned(b, hold)?;
+            moved(b, hold, place)?;
+        }
+        let apart = (!here(b, hold, place)).then_some(Dims { place, lot: hold, ..NOWHERE });
+        if let Some(at) = apart.or(ended(b, hold, g.units)) {
             mark(b, Dims { item: g.item, ..at }, g.unit, g.units)?;
             continue;
         }
@@ -114,23 +118,34 @@ fn ended(b: &Books, id: Sym, units: Option<u64>) -> Option<Dims> {
     match b.lot(id) { Some(lot) if !lot.open && units.unwrap_or(0) == 0 => Some(Dims { lot: id, ..lot.at }), _ => None }
 }
 
+fn here(b: &Books, id: Sym, place: Sym) -> bool {
+    let Some(lot) = b.lot(id) else { return true };
+    let travels = ["held:transit", "held:away"].contains(&SHELLS[lot.shell].held);
+    travels || [NONE, lot.at.place].contains(&place) || lot.shell != PLANT && lot.at.place.is_none()
+}
+
+fn moved(b: &mut Books, id: Sym, place: Sym) -> R<()> {
+    if here(b, id, place) { return Ok(()); }
+    let lot = b.live(id)?;
+    require(lot.shell == PLANT, "").map_err(|_| format!("{} is at {}, not at {}", b.j.text(id), b.j.text(lot.at.place), b.j.text(place)))?;
+    berth(b, id, place)
+}
+
 fn look(b: &mut Books, id: Sym, g: &Goods) -> R<()> {
     let lot = b.lot(id).cloned().ok_or_else(|| format!("{} has not begun", b.j.text(id)))?;
     let place = b.fill(g.own).place;
-    let whole = lot.shell == PLANT;
-    let here = [NONE, lot.at.place].contains(&place) || !whole && lot.at.place.is_none();
     require(g.units.unwrap_or(0) <= 1, "").map_err(|_| format!("{} is one asset that is here or missing", b.j.text(id)))?;
     require([NONE, g.item].contains(&lot.at.item), "").map_err(|_| format!("{} is {}, not {}", b.j.text(id), b.j.text(lot.at.item), b.j.text(g.item)))?;
     match g.units {
         Some(1) => {
-            require(whole || here, "").map_err(|_| format!("{} is at {}, not at {}", b.j.text(id), b.j.text(lot.at.place), b.j.text(place)))?;
-            if !lot.open { again(b, id, g, place)?; } else if !here { berth(b, id, place)?; }
+            if !lot.open { again(b, id, g, place)?; }
+            moved(b, id, place)?;
         }
-        Some(_) => if lot.open && here { absent(b, id)?; },
+        Some(_) => if lot.open && here(b, id, place) { absent(b, id)?; },
         None => {}
     }
     let at = Dims { place: place.or(lot.at.place), item: g.item, lot: id, ..NOWHERE };
-    if whole { mark(b, at, g.unit, g.units) } else { times(b, at, g.units.is_some()) }
+    if lot.shell == PLANT { mark(b, at, g.unit, g.units) } else { times(b, at, g.units.is_some()) }
 }
 
 pub fn vanish(b: &mut Books, pool: &Pool, g: &Goods, units: u64) -> R<()> {

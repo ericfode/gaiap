@@ -2313,6 +2313,27 @@ class Holds(Case):
                 freight = {key: found.pop(key) for key in list(found) if key.startswith("expense:freight")}
                 self.assertEqual((found, sum(freight.values())), ({**cash, **left}, 800))
 
+    def test_what_the_trips_added_comes_back_with_the_goods(self):
+        rows, there, plates = [self.own(self.HOLD), *self.trip("out-1", 2, 800, self.HOLD, self.HOLD, "aurora", "borealis")], {"place": "borealis"}, lambda units, **more: {"goods": [goods("plate", units, **more)]}
+        out, into, friend, at_home = {"from": {"place": self.HOLD}}, {"to": {"place": self.HOLD}}, {**there, "party": "pilot-5"}, {"place": "aurora"}
+        sale = lambda units, amount: [self.trade("s", "sell", 4, units, amount, "borealis", self.HOLD), self.trade("t", "buy", 5, units, amount, "borealis", self.HOLD)]
+        gone = event("n", "count", 4, plates(0), {"place": self.HOLD})
+        found = lambda units: event("f", "move", 4, {**plates(units, of="n", place=self.HOLD), "to": at_home})
+        job = [event("j", "begin", 4, {"as": "job", **plates(10), **out, "makes": [goods("gear", 1)]}, {"lot": "job-1", **there}), *(event(name, "count", time, {"goods": [goods("gear", units, lot="job-1")]}) for name, time, units in (("n", 5, 0), ("m", 6, 1))),
+               event("k", "close", 7, {**into, "into": [{"as": "waste"}]}, {"lot": "job-1"})]
+        ways = {"never left": [], "sold": sale(10, 20000), "sold in part": sale(4, 7000),
+                "given to a friend": [event("g", "use", 4, {**plates(10), **out, "into": [{"as": "distributed"}]}, friend), event("r", "gain", 5, {"how": "contributed", **plates(10, amount=None), **into}, friend)],
+                "given in part": [event("g", "use", 4, {**plates(9), **out, "into": [{"as": "distributed", "weight": "2"}, {"as": "aid", "weight": "1", "party": "vega"}]}, friend),
+                                  event("r", "gain", 5, {"how": "contributed", **plates(6, amount=None), **into}, friend), event("q", "gain", 5, {"how": "given", **plates(3, amount=None), **into}, {**there, "party": "vega"})],
+                "lost": [event("l", "lose", 4, {**plates(10), **out, "cause": "raid"}, there), event("r", "gain", 5, {"how": "recovered", **plates(10, of="l"), **into}, there)],
+                "missing": [gone, found(10)], "waiting in a missing job": job}
+        for way, more in ways.items():
+            with self.subTest(way=way):
+                left = self.left(*rows, *more, *([] if way == "missing" else [self.carry("h", 9, self.HOLD, "aurora")]))
+                self.assertEqual({key: amount for key, amount in left.items() if "stock" in key or "freight" in key}, {"asset:stock aurora plate": 10000, "expense:freight aurora plate": 800})
+        used = event("u", "use", 4, {**plates(4, of="n", place=self.HOLD), "into": [{"as": "supplies"}]}, there)
+        self.assertEqual(self.left(*rows, gone, used, found(6)), {"asset:cash treasury": 89200, "expense:supplies borealis plate": 4320, "asset:stock aurora plate": 6000, "expense:freight aurora plate": 480})
+
     def test_what_is_sold_at_the_station_never_left_it(self):
         haul = [self.trade("more", "buy", 3, 10, 12000, "borealis", party="kestrel"), *self.trip("haul-1", 4, 800, "borealis", "aurora", "borealis")]
         left = lambda place, *rows: self.left(*rows, self.trade("s", "sell", 2, 10, 20000, place, self.HOLD), *haul)
@@ -3092,6 +3113,17 @@ class Things(Case):
                 self.assertEqual(sum(value for key, value in self.units(entries, "unpriced:hauler").items() if key.startswith("held:")), blank)
                 self.assertEqual(list(open_items(entries).values()), waits)
 
+    def test_goods_seen_in_a_ship_say_where_the_ship_is(self):
+        load = [event("k", "buy", 1, {"goods": [goods("kit", 4, 400)], "by": [CASH]}, self.AURORA), event("m", "move", 3, {"goods": [goods("kit", 4)], "from": self.AURORA, "to": {"lot": "ship-1"}})]
+        look = lambda units, at: event("n", "count", 9, {"goods": [goods("kit", units, lot="ship-1")]}, at)
+        cash, here = {"cr asset:cash treasury": 90600, **self.WORTH}, {self.OWNED: 9000, self.WORN: -2000, "cr asset:plant aurora kit ship-1": 400}
+        there = {"cr asset:plant borealis hauler ship-1": 9000, "cr asset:wear borealis hauler ship-1": -2000, "cr asset:plant borealis kit ship-1": 300, "cr equity:unidentified borealis kit ship-1": 100}
+        for units, at, wanted in ((3, self.BOREALIS, there), (0, self.BOREALIS, here), (None, self.BOREALIS, here), (4, self.AURORA, here), (4, None, here)):
+            with self.subTest(units=units, at=at):
+                self.assertEqual(self.money(self.fleet(*load, look(units, at))), {**cash, **wanted})
+        gone = self.fleet(*load, self.seen("gone", 5, 0), look(3, self.BOREALIS))
+        self.assertEqual((self.money(gone), list(open_items(gone).values())), ({**cash, **there}, [("missing", 100)]))
+
     def test_a_ship_at_an_unknown_place_is_placed_by_the_count_that_sees_it(self):
         ship = event("b", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "9000"}], "by": [CASH]})
         for units, at, wanted in ((1, self.AURORA, {self.OWNED: 9000}), (0, self.AURORA, {"cr asset:plant hauler ship-1": 9000}),
@@ -3413,6 +3445,22 @@ class Works(Case):
             self.assertEqual(self.marks(entries, "open"), {"count :job foundry job-1": 1, **({"item:plate :product foundry job-1": plates} if plates else {})})
             self.assertEqual((self.units(entries)[self.WAITS], open_items(entries)), (6, {}))
 
+    def test_a_job_is_counted_where_it_began_and_a_trip_anywhere(self):
+        there = lambda *rows, **more: self.seen("n", 9, *rows, at={"place": "borealis"}, **more)
+        own = event("n", "count", 9, {"goods": [goods("ore", 0, lot="job-1", place="borealis")]})
+        for name, row, item in (("not on the list", there(("plate", 0)), "plate"), ("no ore of it", there(("ore", 0)), "ore"), ("the line names the place", own, "ore")):
+            with self.subTest(count=name):
+                entries = self.runs(row)
+                self.assertEqual((self.money(entries), self.units(entries), open_items(entries)), (self.HERE, {self.WAITS: 6, self.INSIDE: 4}, {}))
+                self.assertEqual(self.marks(entries, "counted"), {f"count borealis {item} job-1": 1})
+        blind = self.runs(there(("plate", None)))
+        self.assertEqual((self.marks(blind, "unknown"), self.marks(blind, "open")["item:plate :product foundry job-1"]), ({"count borealis plate job-1": 1}, 5))
+        for row in (("plate", 5), ("ore", 10)):
+            self.refuse([START, self.BUY, self.begin(), self.USE, there(row)], "n: job-1 is at foundry, not at borealis")
+        trip = event("t", "begin", 2, {"as": "run", "goods": [goods("ore", 10)], "from": self.FOUNDRY}, {"lot": "trip-1", **self.FOUNDRY})
+        entries = self.book([START, self.BUY, trip, there(("ore", 9), lot="trip-1")])
+        self.assertEqual(self.money(entries), {"cr asset:stock foundry ore trip-1": 900, "cr equity:unidentified foundry ore trip-1": 100})
+
     def test_a_ship_under_construction_is_counted_by_its_site(self):
         site = [event("s", "begin", 2, {"as": "build", "goods": [goods("ore", 4)], "from": self.FOUNDRY, "makes": [goods("hauler", 1)]}, {**self.SITE, **self.FOUNDRY}),
                 event("p", "spend", 3, {"by": [{**CASH, "amount": "500"}], "into": [{"to": "slip-1", "as": "labor"}]})]
@@ -3450,6 +3498,15 @@ class Works(Case):
         purse = self.book([START, event("n", "count", 9, {"cash": [{"lot": "job-1", "amount": "80"}]}, self.FOUNDRY), {**ends, "data": {"goods": [goods("plate", 5)], "left": "1"}}])
         self.assertEqual(self.money(purse), {"cr asset:restricted foundry job-1": 80, "cr equity:unidentified foundry job-1": -80})
 
+    def test_a_beginning_that_comes_to_light_late_changes_what_a_count_said(self):
+        plan = event("a", "amend", 5, {"makes": [goods("plate", 3), goods("slag", 2)]}, self.JOB)
+        some = event("y", "yield", 6, {"goods": [goods("plate", 2)], "left": "1", "to": self.FOUNDRY}, self.JOB)
+        rows = [START, self.BUY, plan, some, self.seen("n", 9, ("plate", 0), ("slag", 0))]
+        before, after = self.book(rows), self.book([*rows, {**self.begin(), "admittedMs": "30"}])
+        self.assertEqual((self.marks(before, "open"), self.units(before)), ({}, {"item:ore held:free foundry": 10}))
+        self.assertEqual((self.marks(after, "open"), self.units(after)), ({}, {self.LOST: 10}))
+        self.assertEqual(self.money(after)["cr equity:unidentified foundry ore job-1"], 1000)
+
     def test_what_a_count_of_a_job_cannot_say(self):
         bare = event("j", "begin", 2, {"as": "build"}, {**self.JOB, **self.FOUNDRY})
         rows = [START, self.BUY, self.begin(), self.USE]
@@ -3476,6 +3533,17 @@ class Works(Case):
                 entries = self.runs(row)
                 self.assertEqual({key: value for key, value in self.units(entries).items() if "held:" in key}, {self.WAITS: left, self.INSIDE: 4})
                 self.assertEqual(self.marks(entries, "open"), {"count :job foundry job-1": 1, "item:plate :product foundry job-1": 5})
+
+    def test_what_once_waited_in_a_job_can_be_seen_there_again(self):
+        none, some = self.seen("n", 9, ("ore", 0)), self.seen("m", 12, ("ore", 7))
+        moved = event("x", "move", 9, {"goods": [goods("ore", 10)], "from": self.JOB, "to": self.FOUNDRY})
+        for name, row, wanted in (
+                ("counted as missing", none, {self.LOST: 10, "item:ore in:found foundry job-1": -7, self.WAITS: 7}),
+                ("moved out", moved, {"item:ore held:free foundry": 10, "item:ore in:found foundry job-1": -7, self.WAITS: 7})):
+            with self.subTest(before=name):
+                self.assertEqual(self.units(self.book([START, self.BUY, self.begin(), row, some])), wanted)
+                never = event("j", "begin", 2, {"as": "job", "makes": [goods("plate", 5)]}, {**self.JOB, **self.FOUNDRY})
+                self.refuse([START, self.BUY, never, some], "m: job-1 holds no ore, and nobody said that any is to come. Say it in makes")
 
     def test_goods_under_the_name_of_what_begins_go_into_it(self):
         store, named = {"place": "foundry"}, lambda item, units, lot: goods(item, units, 300, lot=lot)
@@ -5391,7 +5459,7 @@ class Oracle:
     def __init__(self, entity, quotes=()):
         self.entity, self.cells, self.lots, self.gaps, self.force = entity, defaultdict(int), {}, defaultdict(int), False
         self.homes, self.fed, self.fares, self.trips, self.deals, self.came, self.nights, self.dues = {}, set(), defaultdict(int), [], [], [], [], []
-        self.strays, self.undone, self.served, self.waiting = {}, {}, defaultdict(int), []
+        self.strays, self.undone, self.served, self.waiting, self.rode = {}, {}, defaultdict(int), [], 0
         self.found, self.over, self.labels, self.inside = set(), set(), {}, defaultdict(list)
         self.quotes = [quote for quote in quotes if quote["side"] == "ask" or not hopes(quote, quotes)]
 
@@ -5543,6 +5611,7 @@ class Oracle:
         over = self.unloads(e, place, item, units, paid, rides, site) if e else 0
         self.stow((held, blank, cost), -units, -empty, over - paid)
         self.fares[cost] -= rides - over
+        self.rode = rides - over
         return empty, paid - over, rides - over
 
     def settle(self, e, rows):
@@ -5649,7 +5718,7 @@ class Oracle:
         if comes or kind == "gap" and d["how"] == "found":
             feeds |= whole(rows, self.shelf(e, {}, "to"))
         if goes or kind == "gap" and d["how"] == "missing":
-            draws |= whole(rows, self.shelf(e, {}, "from"))
+            draws |= whole(rows, *(("foundry", d["from"]["lot"]) if "lot" in d.get("from", {}) else (self.shelf(e, {}, "from"),)))
         draws |= whole(d.get("give", []), at.get("place"))
         if kind in ("move", "begin") and rows:
             here, there = (rows, d["from"]["place"]), (rows, at["place"], own) if kind == "begin" else (rows, d["to"]["place"])
@@ -5746,7 +5815,7 @@ class Oracle:
         self.undone = defaultdict(int)
         kept, self.force = twin({name: value for name, value in vars(self).items() if name not in ("quotes", "entity", "force", "waiting")}), force
         try:
-            for lot in [e["at"].get("lot"), *(ship["lot"] for ship in e["data"].get("plant", []))]:
+            for lot in [e["at"].get("lot"), *(ship["lot"] for ship in e["data"].get("plant", [])), *(line.get("to") for line in e["data"].get("into", []))]:
                 self.back(lot)
             getattr(self, "do_" + e["kind"])(e, e["at"], e["data"])
             self.learn(e, kept["cells"])
@@ -5796,8 +5865,8 @@ class Oracle:
             return [self.key(f"{unit}:{item}", "held:service", place, lot) for unit in ("item", "unpriced")] + [self.key("cr", "asset:plant", place, item, lot)]
         return self.pool(place, item)
 
-    def keep(self, e, item, units, gone, place, **amounts):
-        self.deals.append({"time": int(e["effectiveMs"]), "name": e["id"], "lot": e["corrects"] or e["id"], "party": e["at"].get("party"), "item": item, "left": units, "blank": gone,
+    def keep(self, e, item, units, gone, place, fare=0, **amounts):
+        self.deals.append({"time": int(e["effectiveMs"]), "name": e["id"], "lot": e["corrects"] or e["id"], "party": e["at"].get("party"), "item": item, "left": units, "blank": gone, "fare": fare,
                            "out": place, "station": self.port(place[0], e["at"].get("place")), "plain": 0, "income": {}, "expense": {}, **amounts})
 
     def away(self, deal):
@@ -5817,7 +5886,8 @@ class Oracle:
             if deal["name"] != named and party in STRANGERS and None not in (deal["station"], station) and deal["station"] != station:
                 continue
             part = lambda amount: near(amount, deal["left"], some)
-            plain, void, had = part(deal["plain"]), part(deal["blank"]), cost
+            plain, void, fare, had = part(deal["plain"]), part(deal["blank"]), part(deal["fare"]), cost
+            self.fares[home[2]] += fare
             lot = next(filter(None, deal["out"][1:-1]), deal["lot"])
             owed, left = self.key("cr", "liability:borrowed", lot, deal["party"]), [self.key(f"{unit}:{deal['item']}", "out:sold" if deal["sold"] else "out:given", *deal["out"]) for unit in ("item", "unpriced")]
             units, hollow, purse = self.away(deal)
@@ -5833,7 +5903,7 @@ class Oracle:
                 worth, cost = (worth + whole, cost) if side == "income" else (worth, cost + whole)
             self.out(row["item"], -some, -void, "out:sold" if deal["sold"] else "out:given", *deal["out"])
             self.nights += [(deal["time"], now, *shift) for shift in shifts]
-            deal.update(left=deal["left"] - some, plain=deal["plain"] - plain, blank=deal["blank"] - void)
+            deal.update(left=deal["left"] - some, plain=deal["plain"] - plain, blank=deal["blank"] - void, fare=deal["fare"] - fare)
             same, blank, worth, cost = same + some, blank + void, worth + plain, cost + plain
             self.boards(e, spot, row["item"], some, cost - had)
         self.stow(home, same, blank, cost)
@@ -5865,7 +5935,7 @@ class Oracle:
             self.put("cr", "revenue:gain", -gain, spot, g["item"], party)
             self.cells[word] -= income
             self.pay("treasury", -back)
-            sale = [(e, g["item"], rest, blank, (spot, party), {"sold": True, "plain": cost, "income": {word: income}})] if more and rest else []
+            sale = [(e, g["item"], rest, blank, (spot, party), {"sold": True, "plain": cost, "income": {word: income}, "fare": self.rode})] if more and rest else []
         self.pay("treasury", 0 if "give" in d else total + fee)
         parts, unsaid = self.fair(e, rows, total, "ask", [None] * len(rows)), [None] * len(rows)
         extras = rounded(fee, [paid for paid, _ in parts]) if all(paid for paid, _ in parts) else [more for more, _ in self.fair(e, rows, fee, "ask", unsaid)]
@@ -5930,7 +6000,7 @@ class Oracle:
         for key, amount in ends.items():
             self.cells[key] += amount
         self.out(item, left, void, "out:given", shelf or place, lot, party)
-        self.keep(e, item, left, void, (shelf or place, lot, party), sold=False, expense=ends, bids=bids, keeps=keeps)
+        self.keep(e, item, left, void, (shelf or place, lot, party), self.rode if shelf else 0, sold=False, expense=ends, bids=bids, keeps=keeps)
 
     def do_close(self, e, at, d):
         lot = at["lot"]
@@ -5958,16 +6028,17 @@ class Oracle:
         gone, at = [], e["at"]
         for g in rows:
             spot = self.shelf(e, g, "from")
-            gone.append(self.take(spot, g["item"], int(g["units"]), e=e) if int(g["units"]) else (0, 0))
+            gone.append(self.lift(spot, g["item"], int(g["units"]), e=e) if int(g["units"]) else (0, 0, 0))
             self.out(g["item"], int(g["units"]), gone[-1][0], account, spot, at.get("party"))
             self.put("cr", cost_account, gone[-1][1], at["place"], g["item"], at.get("party"))
         return gone
 
     def do_use(self, e, at, d):
-        if "to" in d["into"][0]:
-            lot, g = d["into"][0]["to"], d["goods"][0]
+        own = d.get("from", {}).get("lot")
+        if own or "to" in d["into"][0]:
+            lot, g = own or d["into"][0]["to"], d["goods"][0]
             self.enter(lot)
-            blank, cost = self.take(self.shelf(e, g, "from"), g["item"], int(g["units"]), e=e)
+            blank, cost = self.take(self.homes[lot] if own else self.shelf(e, g, "from"), g["item"], int(g["units"]), own or "", e=None if own else e)
             self.out(g["item"], int(g["units"]), blank, "held:job", self.homes[lot], lot)
             self.put("cr", "asset:wip", cost, self.homes[lot], lot)
             self.lots[lot] += cost
@@ -6025,10 +6096,10 @@ class Oracle:
         sent = [self.forth(e, spot, g["item"], int(g["units"])) for spot, g in zip(spots, rows)]
         legs = charge(sent, prices, [(at["place"], g["item"], party) for g in rows])
         rest = [{**g, "units": int(g["units"]) - one["units"]} for g, one in zip(rows, sent)]
-        for spot, g, paid, leg, (blank, cost) in zip(spots, rest, prices, legs, self.leave(e, rest, "out:sold", "expense:goods")):
+        for spot, g, paid, leg, (blank, cost, fare) in zip(spots, rest, prices, legs, self.leave(e, rest, "out:sold", "expense:goods")):
             word = self.key("cr", "revenue:goods", at["place"], g["item"], party)
             self.cells[word] -= paid - leg
-            self.keep(e, g["item"], g["units"], blank, (spot, party), sold=True, income={word: paid - leg},
+            self.keep(e, g["item"], g["units"], blank, (spot, party), fare, sold=True, income={word: paid - leg},
                       expense={self.key("cr", "expense:goods", at["place"], g["item"], party): cost})
 
     def do_spend(self, e, at, d):
@@ -6102,14 +6173,14 @@ class Oracle:
         self.put("cr", "equity:unidentified", -amount if found else amount, place)
         self.gaps[name] += amount
 
-    def vary(self, place, item, units, found):
+    def vary(self, place, item, units, found, lot=""):
         if found:
-            self.give(place, item, units, units, 0)
-            self.out(item, -units, -units, "in:found", place)
+            self.give(place, item, units, units, 0, lot)
+            self.out(item, -units, -units, "in:found", place, lot)
         elif units:
-            blank, cost = self.take(place, item, units)
-            self.out(item, units, blank, "out:missing", place)
-            self.put("cr", "equity:unidentified", cost, place, item)
+            blank, cost = self.take(place, item, units, lot)
+            self.out(item, units, blank, "out:missing", place, lot)
+            self.put("cr", "equity:unidentified", cost, place, item, lot)
 
     def do_gap(self, e, at, d):
         for line in d.get("cash", []):
@@ -6128,11 +6199,33 @@ class Oracle:
     def back(self, lot):
         if lot not in self.strays:
             return False
-        (place, item), (blank, cost) = self.homes[lot], self.strays.pop(lot)
-        self.out(item, -1, -blank, "out:missing", place, lot)
-        self.put("cr", "equity:unidentified", -cost, place, item, lot)
-        self.stow(self.home({"place": place}, {"item": item, "lot": lot}), 1, blank, cost)
+        spent, *held = self.strays.pop(lot)
+        for book, gone in zip((self.cells, self.fares), held):
+            for key, amount in gone.items():
+                book[key] += amount
+        self.lots.update({} if spent is None else {lot: spent})
         return True
+
+    def stray(self, lot, spent, *before):
+        self.strays[lot] = (spent, *({key: old[key] - new[key] for key in {*old, *new} if old[key] != new[key]} for old, new in zip(before, (self.cells, self.fares))))
+
+    def queue(self, lot, seen):
+        if any(seen.values()):
+            self.back(lot)
+        if lot not in self.lots:
+            return
+        place, before = self.homes[lot], (self.cells.copy(), self.fares.copy())
+        waits = {item: self.cells[self.pool(place, item, lot)[0]] for item in ("ore", "gas")}
+        for item, units in (waits if seen.get("plate") == 0 else {item: units for item, units in seen.items() if item != "plate"}).items():
+            self.vary(place, item, units if seen.get("plate") == 0 else abs(units - waits[item]), seen.get("plate") != 0 and units > waits[item], lot)
+        if seen.get("plate") == 0:
+            for item, units, blank in self.inside[lot]:
+                self.out(item, -units, -blank, "held:job", place, lot)
+                self.out(item, units, blank, "out:missing", place, lot)
+            spent = self.lots.pop(lot)
+            self.put("cr", "asset:wip", -spent, place, lot)
+            self.put("cr", "equity:unidentified", spent, place, "plate", lot)
+            self.stray(lot, spent, *before)
 
     def look(self, lot, seen, spot):
         def berth(place):
@@ -6153,12 +6246,17 @@ class Oracle:
             left = [self.cells.pop(key, 0) for key in berth(home)]
             self.stow(berth(spot), *left)
         elif not seen and spot in (None, home) and self.cells.get(berth(home)[0]):
-            _, *self.strays[lot] = (self.cells.pop(key, 0) for key in berth(home))
-            self.out(item, 1, self.strays[lot][0], "out:missing", home, lot)
-            self.put("cr", "equity:unidentified", self.strays[lot][1], home, item, lot)
+            before = self.cells.copy(), self.fares.copy()
+            _, blank, cost = (self.cells.pop(key, 0) for key in berth(home))
+            self.out(item, 1, blank, "out:missing", home, lot)
+            self.put("cr", "equity:unidentified", cost, home, item, lot)
+            self.stray(lot, None, *before)
 
     def do_count(self, e, at, d):
-        for g in d.get("goods", []):
+        jobs = [g for g in d.get("goods", []) if g.get("lot", "").startswith("job")]
+        if jobs and at.get("place") in (None, self.homes.get(jobs[0]["lot"])):
+            self.queue(jobs[0]["lot"], {g["item"]: int(g["units"]) for g in jobs if g["units"] is not None})
+        for g in d.get("goods", []) if not jobs else []:
             if "lot" in g:
                 self.look(g["lot"], g["units"] == "1", at.get("place"))
                 continue
@@ -6240,7 +6338,38 @@ def world(pick, size):
     sea = random.Random(json.dumps(rows))
     rows += charged(sea, voyages(sea))
     fog = random.Random(json.dumps(rows))
-    return rows + charged(fog, strangers(fog))
+    rows += charged(fog, strangers(fog))
+    return queues(random.Random(json.dumps(rows)), rows)
+
+
+def queues(pick, rows):
+    ends, told, less = {row["at"]["lot"]: row for row in rows if row["kind"] == "yield"}, [], {}
+
+    def planned(row):
+        lot, (load,), start = row["at"]["lot"], row["data"]["goods"], int(row["effectiveMs"])
+        item, units, end = load["item"], int(load["units"]), int(ends[lot]["effectiveMs"])
+
+        def add(kind, time, data, at):
+            told.append(event(f"{pick.choice('aqy')}{len(told):02}", kind, time, data, at, known=max(time, int(row["admittedMs"])) + pick.choice([0, 0, 3, 30])))
+
+        runs = pick.randint(1, units - 1) if units > 1 and pick.random() < 0.4 else 0
+        if runs:
+            add("use", pick.randint(start, end), {"goods": [goods(item, runs)], "from": {"lot": lot}}, {"lot": lot})
+            less[ends[lot]["id"]] = pick.choice([0, runs, runs])
+        for _ in range(pick.choice([1, 1, 2, 3])):
+            time, spot = start + pick.choice([0, 0, 1, 2, 5, 9]), pick.choice([None, None, "foundry", "aurora"])
+            plates, left = pick.choice([None, 0, 0, pick.randint(1, 6)]), pick.choice([None, 0, pick.randint(0, units)])
+            if spot == "aurora" or time >= end:
+                plates, left = pick.choice([(0, None), (0, 0), (None, 0)])
+            if plates == 0 and left or runs and (left or plates != 0):
+                left = None
+            seen = [goods(name, count, lot=lot) for name, count in (("plate", plates), (item, left)) if count is not None]
+            add("count", time, {"goods": seen or [goods("plate", None, lot=lot)]}, {"place": spot} if spot else {})
+        return {**row, "data": {**row["data"], "makes": [goods("plate", pick.randint(1, 5))]}}
+
+    rows = [planned(row) if row["kind"] == "begin" and re.fullmatch(r"job-\d+", row["at"]["lot"]) and pick.random() < 0.6 else row for row in rows]
+    fewer = lambda row: {**row, "data": {**row["data"], "used": [{**used, "units": str(int(used["units"]) - less[row["id"]])} for used in row["data"]["used"]]}}
+    return [fewer(row) if less.get(row["id"]) else row for row in rows] + told
 
 
 def looks(pick, rows):
@@ -6551,16 +6680,28 @@ class Bazaar:
         self.add("yield", t(), {"goods": [goods("ore", 7), goods("gas", 3)], "left": "4", "to": {"place": "quarry"}}, {"lot": lot, **at})
         self.add("yield", t(), {"goods": [goods("ore", 5)], "final": True, "to": {"place": "quarry"}}, {"lot": lot, **at})
 
+    def queue(self, t, lot, item="plate", *others):
+        if self.pick.random() < 0.35:
+            some = [self.pick.choice([None, 0, 1, 3]), *(self.pick.choice([None, 0]) for _ in others)]
+            rows = [goods(name, units, lot=lot) for name, units in zip((item, *others), some)]
+            self.add("count", t(), {"goods": self.pick.sample(rows, len(rows))}, self.pick.choice([{}, {"actor": "pilot-1"}]))
+
     def job(self, t):
         lot = self.name("job")
         self.add("begin", t(), {"as": "job", "goods": [goods("ore", 16), goods("fuel", 2)], "from": {"place": "foundry"}, "makes": [goods("plate", self.pick.randint(1, 5))], "recipe": "plate-2", "committed": "40"},
                  {"lot": lot, "place": "foundry", "purpose": "plates"})
+        self.queue(t, lot, self.pick.choice(["plate", "fuel"]))
         self.add("use", t(), {"goods": [goods("ore", 4)], "from": {"lot": lot}}, {"lot": lot}, solid=True)
+        self.queue(t, lot)
         self.add("impair", t(), {"plant": [{"lot": lot, "amount": self.some(9)}], "cause": "price"})
-        self.add("amend", t(), {"makes": [goods("plate", 3), goods("slag", 2)]}, {"lot": lot})
+        self.queue(t, lot, "fuel")
+        self.add("amend", t(), {"makes": [goods("plate", 3), goods("slag", 2)]}, {"lot": lot}, solid=True)
+        self.queue(t, lot, "plate", "slag")
         self.add("yield", t(), {"used": [goods("ore", 6), goods("fuel", 1)], "goods": [goods("plate", 2), goods("slag", 1)], "left": "6"}, {"lot": lot})
+        self.queue(t, lot, "plate", "slag")
+        self.queue(t, lot, "fuel")
         if self.pick.random() < 0.7:
-            self.add("close", t(), {"to": {"place": "foundry"}, "into": [{"as": "waste", "weight": "1"}, {"as": "idle", "weight": "2"}]}, {"lot": lot})
+            self.add("close", t(1), {"to": {"place": "foundry"}, "into": [{"as": "waste", "weight": "1"}, {"as": "idle", "weight": "2"}]}, {"lot": lot})
 
     def claim(self, t):
         lot, at = self.name("claim"), {"party": "insurer", "purpose": "haul"}
@@ -6739,8 +6880,11 @@ class Bazaar:
         at, start, bill = {"lot": job, "place": place, "purpose": "plates"}, t(), {"by": [CASH | {"amount": self.some(99)}], "into": [{"to": job, "as": "labor"}]}
         self.add("spend", t(), bill)
         self.add("use", t(), {"goods": [goods("ore", 4)], "from": {"place": there}, "into": [{"to": job}]})
+        self.add("amend", t(), {"makes": [goods("plate", 5)]}, at, solid=True)
+        self.queue(t, job)
         self.add("yield", t(), {"goods": [goods("plate", 3)], "left": "2", "to": {"place": place}}, at)
-        self.add("yield", t(), {"goods": [goods("plate", 2)], "final": True, "to": {"place": place}}, at)
+        self.queue(t, job)
+        self.add("yield", t(1), {"goods": [goods("plate", 2)], "final": True, "to": {"place": place}}, at)
         if self.pick.random() < 0.3:
             self.add("begin", start, {"as": "job"}, at)
         if self.pick.random() < 0.3:

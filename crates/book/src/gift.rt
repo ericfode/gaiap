@@ -32,5 +32,5 @@ pub fn tests(b: &mut Books, goods: &[Goods], into: &[Line], parts: &[Vec<u64>]) 
 }
 
 pub fn hand(b: &mut Books, at: Dims, lot: Sym, thing: &Thing, expense: Costs, test: Option<Vec<Bid>>) {
-    b.leave(true, thing.item, b.port(at, NONE, NONE), Gone { units: thing.units, blank: thing.blank, plain: 0, income: Vec::new(), expense, out: thing.out, pot: thing.pot, lot, test });
+    b.leave(true, thing.item, b.port(at, NONE, NONE), Gone { units: thing.units, blank: thing.blank, moved: 0, plain: 0, income: Vec::new(), expense, out: thing.out, pot: thing.pot, lot, test });
 }

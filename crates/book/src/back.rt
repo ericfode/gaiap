@@ -37,6 +37,7 @@ pub fn undo(b: &mut Books, to: &Pool, at: Dims, back: &[(Deal, Gone)], price: u6
         ends.push(End { cell: debt, amount: paid, basis: b.basis, gap: NONE });
         b.step(gone.price() - paid, gain, debt, b.basis, NONE);
         b.step(gone.cost(), away.cost, to.cost, Basis::Allocated, NONE);
+        b.again(to, gone);
         if gone.out.is_none() { continue; }
         b.step(gone.units, away.units, to.units, b.basis, NONE);
         b.step(gone.blank, away.blank, to.blank, Basis::Allocated, NONE);

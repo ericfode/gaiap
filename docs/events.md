@@ -677,7 +677,7 @@ flowchart LR
 | The count says | The books have it | So |
 |---|---|---|
 | `"1"` | There | Both agree |
-| `"1"` | At another place, or at none | It has moved, with its cost, its wear and its modules |
+| `"1"` | At another place, or at none | It has moved, with its cost, its wear and its modules. So has a ship with goods in it that are seen there |
 | `"1"` | Missing | It is back as it was: cost, wear, life and modules. Its line is cleared. This needs `evidence` |
 | `"1"` | Sold, lost or ended | It is found, and nobody knows its price |
 | `"0"` | There | It is [missing](../examples/book/cases/203-lost-ship.ndjson), with its modules. What is pledged stays pledged |
@@ -707,6 +707,7 @@ flowchart LR
 | The ore that waits in it | It is counted like goods on a shelf |
 | Ore that is in work | Only all of it can be counted. No list of the game shows it |
 | Something that nobody said it holds or makes | Refused. Say it first in `makes` of a `begin` or an `amend` |
+| Something at a place where it did not begin | Refused. A job cannot move. `0` there: both agree |
 
 A missing job comes back as it was, with its cost, its goods and its money: when a count sees it again, when a `gap` finds all of it, or when an event uses it. This needs `evidence`.
 
@@ -761,7 +762,7 @@ Finished work can get [another purpose](../examples/book/cases/1001-another-purp
 | The same on the other side | *money* | `equity:unidentified` |
 | Goods leave a pool that was written down | `asset:stock`, `asset:writedown` | `asset:writedown` |
 | A worn asset leaves | `asset:plant` | `asset:wear` |
-| Goods come back to a station they left, dearer by the trips | `asset:stock`, `asset:wip` | `expense:freight` |
+| Goods come back to a station they left, dearer by the trips. Missing goods too, once somebody says that they are there | `asset:stock`, `asset:wip`, `equity:unidentified` | `expense:freight` |
 | A [missing](#count) ship, facility, right or job is used after all: its old cost and its money | `equity:unidentified` | `asset:plant`, `asset:right`, `asset:advance`, `asset:wip`, `asset:stock`, `asset:restricted` |
 | The asset, and what the job holds | `out:missing` | `held:service`, `held:reserved`, `held:job` |
 | What it had lost by wear | `asset:wear` | `asset:plant` |
@@ -964,7 +965,7 @@ Keep old quotes in the policy. The books work out the past again and need the pr
 | A pool is one item at one place, [with what is set aside there](../examples/book/cases/303-set-aside.ndjson). With `"pools":"entity"` it is one item everywhere | 10 plates of 50 cr wait for a contract, 10 more cost 150 cr. Any 10 of them cost 200 × 10 ÷ 20 = 100 |
 | What is on the way, with others, or on the shelf under a lot of its own is a pool by itself | [308](../examples/book/cases/308-freight-inside.ndjson) |
 | Unpriced units leave a pool [in proportion](../examples/book/cases/303-unpriced-pool.ndjson). What a lot makes is as unpriced as its worst input, rounded up | [305](../examples/book/cases/305-input-without-a-cost.ndjson) |
-| Goods that come back to a [station](#where-things-are) cost no more than when they left it. What the trips added is freight. This holds for a week, or for longer if `limits.idleMs` of the policy says so | [They come back](../examples/book/cases/308-coming-back.ndjson), also from [a dearer shelf](../examples/book/cases/308-dearer-shelf.ndjson). [The hold of a ship](../examples/book/cases/308-same-ship-twice.ndjson) is no station |
+| Goods that come back to a [station](#where-things-are) cost no more than when they left it. What the trips added is freight. It stays a part of their cost until then, also when they are sold, lost or missing and [come back](../examples/book/cases/308-sold-and-back.ndjson). This holds for a week, or for longer if `limits.idleMs` of the policy says so | [They come back](../examples/book/cases/308-coming-back.ndjson), also from [a dearer shelf](../examples/book/cases/308-dearer-shelf.ndjson). [The hold of a ship](../examples/book/cases/308-same-ship-twice.ndjson) is no station |
 | For that, a cost of moving belongs to the trip or shipment. Put on the shelf with `stock` when the goods are back, it stays there | |
 
 ## One moment
