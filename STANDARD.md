@@ -1207,9 +1207,9 @@ flowchart LR
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
 flowchart TD
   I(["Goods, a ship or a right<br/>come in from somebody,<br/>or go out to somebody"]) --> S{{"Did the same kind go<br/>the other way between<br/>the same two within<br/>the idle limit?"}}
-  S -- no --> B["A purchase<br/>or a sale"]
+  S -- no ---> B["A purchase<br/>or a sale"]
   S -- yes --> M["Match the oldest<br/>deal first"]
-  M --> O["What is matched was neither<br/>bought nor sold. The shelf<br/>costs what it cost before"]
+  M --> O["Matched units were<br/>neither bought nor sold.<br/>The shelf costs<br/>what it cost before"]
   M --> D["The difference in price is<br/>a cost or a one-time gain"]
   M --> R["The rest of the deal stands<br/>and is tested alone"]
 ```
