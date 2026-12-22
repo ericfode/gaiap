@@ -516,6 +516,8 @@ class Findings(Case):
         self.assertEqual(told(("ore", "borealis", "ask", 7, 4, 30), ("ore", "aurora", "bid", 5, 4, 30), ("ore", "aurora", "ask", 10, 4, 30)), [])
         self.assertEqual(told(("ore", "desk", "bid", 8, 40, 30), places=[("desk", "counter", "aurora")]), [("better-bid", 30, "cr", 31, "job=b item=ore place=aurora")])
         self.assertEqual(told(("ore", "aurora", "bid", 9, 2, 30), ("ore", "aurora", "bid", 7, 3, 30)), [("better-bid", 14, "cr", 31, "job=b item=ore place=aurora")])
+        late = (30, "purpose=a", f"cr 100 {CASH} > equity:unidentified"), (31, "purpose=a place=aurora", "cr 100 equity:unidentified > asset:stock item=ore clears=e1:0", "item:ore 10 in:bought > held:free")
+        self.assertEqual([row[:5] for row in self.found(*late, quotes=[("ore", "aurora", "ask", 7, 40, 30)])], [("cheaper-source", 30, "cr", 31, "job=a item=ore place=aurora")])
 
 
 class Trails(Case):
