@@ -2300,6 +2300,20 @@ class Examples(Text):
         self.has("1105", f"A file is stated at {stated}. It holds everything until {holds} and nothing after {ends}. "
                  f"For a period that starts at {edge} it stands on neither side.")
 
+    def test_1105_where_to_cut(self):
+        slack, counts = 2, [0, 10, 20, 30, 40]
+        files = [(100 * number, count) for number, count in enumerate(counts)]
+        def limits(start, end):
+            before = lambda moment: [count for stated, count in files if stated + slack <= moment][-1]
+            after = lambda moment: [count for stated, count in files if stated - slack >= moment][0]
+            return before(end), after(start), after(end), before(start)
+        between, inside, quiet = limits(150, 350), limits(100, 300), counts[3] - counts[1]
+        for a, b, c, d in (between, inside):
+            self.has("1105", f"{a} − {b} = {a - b} to {c} − {d} = {c - d}")
+        self.assertTrue(inside[0] - inside[1] < between[0] - between[1] <= quiet <= between[2] - between[3] < inside[2] - inside[3])
+        self.has("1105", f"or exactly {counts[3]} − {counts[1]} = {quiet} if those minutes are quiet.",
+                 "If something does happen then, the limits are wider than for an end between two files.")
+
     def test_1105_limits_hold_in_random_histories(self):
         early, late = 14, 15
         pick, tried, fooled, exact_ones = random.Random(1105), 0, 0, 0

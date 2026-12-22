@@ -2128,7 +2128,7 @@ The verdict changes, so 5 cr are material here.
 | The period ends | What you get for nothing |
 |---|---|
 | At 00:00 UTC | The balance of every wallet, in the game's own log ([201] (7)) |
-| While the nightly public file is built | One exact public amount instead of two limits ([1105] (7)) |
+| While the nightly public file is built, if nothing that counts happens then | One exact public amount instead of two limits ([1105] (7)) |
 
 Goods, tanks and the treasury need a count of your own either way.
 
@@ -2500,7 +2500,7 @@ flowchart LR
 4. If a file is missing, use the table below.
 5. If the counter went down, the premise `counter-only-grows` is false and there is no verdict from it.
 6. For a pilot who joined in the period, the date of joining is its start. No file dates a departure. For at least, stop at the last file that still lists the pilot. For at most, stop at the first one that does not.
-7. An issuer who ends periods while a file is built, and lets nothing that counts happen in those minutes, gets one exact amount instead of two limits. It rests on `quiet-at-edges`. It may confirm a claim. It never refutes one.
+7. An issuer who ends periods while a file is built, and lets nothing that counts happen in those minutes, gets one exact amount instead of two limits. It rests on `quiet-at-edges`. It may confirm a claim. It never refutes one. If something does happen then, the limits are wider than for an end between two files.
 8. What is no counter follows the second table. The files around a moment are all of them from the last one before it to the first one after it.
 
 | Missing | Then |
@@ -2517,6 +2517,8 @@ flowchart LR
 | An amount that rises and falls, such as a treasury | No limit | No limit | 90 cr on a page of 00:01 do not refute 110 cr at 00:00. The same number would confirm it, as in sentence 7 |
 
 > **Example.** A file is stated at 04:14. It holds everything until 04:00 and nothing after 04:29. For a period that starts at 04:20 it stands on neither side. Take the files of the night before and the night after.
+
+> **Example, where to cut.** A counter stands at 0, 10, 20, 30 and 40 in five nightly files. Two days that start and end between files get 30 − 20 = 10 to 40 − 10 = 30. Two days that start and end while a file is built get 20 − 20 = 0 to 40 − 0 = 40, or exactly 30 − 10 = 20 if those minutes are quiet.
 
 ### 1106 · Coverage
 
