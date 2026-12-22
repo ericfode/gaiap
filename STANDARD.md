@@ -2546,6 +2546,7 @@ Where there is no verdict, one of two words says why.
 | `sources-tell-the-same` | All sources for one amount speak of that amount | Several sources |
 | `roster-complete` | Every stay of every member shows on a roster that was read | At most |
 | `joined-dates-true` | A date of joining starts a stay without a break | Both |
+| `one-moment` | The roster and all counters of one file show the same moment | Both |
 | `names-match` | The public name and the party in the report are the same, and nobody else held the name only between two files | Both |
 | `short-lag` | The time stated for a file is right within a stated slack ([1105]) | Both |
 | `private-part-within` | What only the issuer states, such as a row of a bridge ([1101]), lies within the limits it states | Both |
@@ -2570,7 +2571,7 @@ flowchart LR
 6. For a pilot who joined in the period, the date of joining is its start. No file dates a departure. For at least, stop at the last file that still lists the pilot. For at most, stop at the first one that does not.
 7. An issuer who ends periods while a file is built, and lets nothing that counts happen in those minutes, gets one exact amount instead of two limits. It rests on `quiet-at-edges`. It may confirm a claim. It never refutes one. If something does happen then, the limits are wider than for an end between two files.
 8. What is no counter follows the second table. The files around a moment are all of them from the last one before it to the first one after it.
-9. A file also says something about its own time. It is not older than the newest joining that it shows. It is older than any joining that only the next file shows. That narrows its time for every pilot in it.
+9. A file also says something about its own time. It is not older than the newest joining that it shows. It is older than any joining that only the next file shows. That narrows its time for every pilot in it, and rests on `one-moment` and `joined-dates-true`.
 
 | Missing | Then |
 |---|---|
