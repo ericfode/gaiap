@@ -88,7 +88,7 @@ fn show(policy: &Policy, past: &Past, at: usize, turn: &Turn) -> R<J> {
         ("amount", big(more.total)), ("hours", big(more.parts.hours)), ("use", big(more.parts.usage)), ("prices", big(more.parts.prices)), ("spared", big(more.spared)), ("growth", big(more.steady as i128)),
     ]));
     let holds = turn.holds.as_ref().map_or(J::Null, |hold| obj(vec![
-        ("by", s(hold.by)), ("item", text(&hold.item)), ("place", text(&hold.place)), ("units", big(hold.units)), ("each", some(hold.each)), ("gets", some(hold.gets)), ("way", name(&hold.way)), ("ship", name(&hold.ship)), ("idle", some(hold.idle)),
+        ("by", s(hold.by)), ("side", text(hold.side)), ("item", text(&hold.item)), ("place", text(&hold.place)), ("units", big(hold.units)), ("each", some(hold.each)), ("gets", some(hold.gets)), ("way", name(&hold.way)), ("ship", name(&hold.ship)), ("idle", some(hold.idle)),
     ]));
     let mut missing: Vec<_> = turn.missing.iter().filter(|(_, amount)| **amount != 0).collect();
     missing.sort_by_key(|(key, amount)| (-amount.abs(), *key));
@@ -123,7 +123,7 @@ fn target(policy: &Policy, prices: &Prices, past: &Past, turns: &[Turn]) -> R<J>
         fill += prices.gets(&goods.item, &goods.place, goods.units.saturating_sub(held as u64))?.amount as i128;
     }
     let saved = past.cash - policy.reserve as i128 - fill;
-    let missing = (target.price as i128 - saved.max(0)).max(0);
+    let missing = (target.price as i128 - saved).max(0);
     let wait = if missing == 0 { Some(0) } else { payback(cr(missing)? as u64, turns[turns.len() - 1].left).map(|parts| parts as i128) };
     Ok(obj(vec![("title", s(&target.title)), ("price", big(target.price as i128)), ("saved", big(saved)), ("refill", big(fill)), ("missing", big(missing)), ("turnsLeft", some(wait)), ("projection", J::Bool(true))]))
 }

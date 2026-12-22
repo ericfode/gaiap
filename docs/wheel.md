@@ -59,11 +59,11 @@ Lantern mines ore, makes plates and sells them to Vega. [The example](../example
 
 | A unit of stock counts at | So |
 |---|---|
-| The cheapest of: a fresh offer, what we paid in this turn, an own way, and what our own trips and jobs took for it on average so far. Ways, trips and jobs count with what they use at the prices of this turn | Digging, making and carrying earn nothing until somebody buys |
+| The cheapest of: a fresh offer, what we paid in this turn, a way of the policy, and what our own trips and jobs took for it on average so far. What ways, trips and jobs use counts at the prices of this turn | Digging, making and carrying earn nothing until somebody buys |
 | Nothing, if it was looted and nobody else gives it | Loot counts when it is sold |
 | What it brought when it was sold or used up, if nobody can give it again. What still lies there counts at the open bids, else at its cost | Selling old stock adds nothing |
 
-What does not repeat stands apart: old stock that nobody can give again, grants, insurance, fines, stolen credits, sold ships, and everything found or missing at a count.
+What does not repeat stands apart: old stock that nobody can give again, grants, gifts, insurance, fines, stolen credits, sold ships, and everything found or missing at a count.
 
 ## Where it goes, and who paid
 
@@ -169,7 +169,7 @@ flowchart LR
 |---|---|
 | Leaks | Losses, fees, tolls, tax, gaps, and additions that stood idle, for each turn |
 | Loops | For each good that we make and use ourselves: made ÷ used, what was bought beside it and at which price, and how many units one unit of it brings back. The weakest first |
-| Target | Credits above the reserve and above what `keep` still needs, what is missing for the price, and how many turns that takes at the present speed. A projection |
+| Target | Credits above the reserve and above what `keep` still needs. What is missing for the price, with what the reserve lacks. How many turns that takes at the present speed. A projection |
 | Lots | Each ship, module and station that was added: its price, its hours, and what all turns since then left more than the turn in which it came into use |
 
 ## Borders and rounding

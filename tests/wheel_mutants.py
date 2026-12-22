@@ -57,13 +57,13 @@ MUTANTS = (
     ("a prize is no push", "turns", "(\"once\", once)", "(\"once\", 0 * once)"),
     ("a loss that did not come again is growth", "turns", "cr(parts.hours + parts.usage - losses - service)?", "cr(parts.hours + parts.usage - service)?"),
     ("a service that stopped is growth", "turns", "cr(parts.hours + parts.usage - losses - service)?", "cr(parts.hours + parts.usage - losses)?"),
-    ("goods that spoiled are no leak", "turns", "(\"losses\", lines.lost + dropped + cash)", "(\"losses\", lines.lost + 0 * dropped + cash)"),
-    ("stolen money is no leak", "turns", "(\"losses\", lines.lost + dropped + cash)", "(\"losses\", lines.lost + dropped + 0 * cash)"),
-    ("an equal gap is too much", "turns", "flow.gaps * WHOLE as i128 <= flow.turnover", "flow.gaps * WHOLE as i128 * 2 <= flow.turnover"),
+    ("spoiled goods and stolen money are no leak", "turns", "(\"losses\", lines.lost + dropped + cash)", "(\"losses\", lines.lost + 0 * (dropped + cash))"),
+    ("a gap within the limit is too much", "turns", "flow.gaps * WHOLE as i128 <= flow.turnover", "flow.gaps * WHOLE as i128 * 2 <= flow.turnover"),
     ("the reserve may be spent", "holds", "credits - (policy.reserve as i128) < first", "credits < first"),
     ("two ways to one place have no common limit", "holds", "(&other.gives.item, &other.gives.place) == (&way.gives.item, &way.gives.place)", "other.id == way.id"),
     ("a way has no most", "holds", "most(way).is_none_or(|most| done(way) < most)", "most(way).is_none_or(|most| done(way) < most + 1)"),
     ("the highest price is the best offer", "holds", "let adds = (each - gets.unwrap_or(0)) * units;", "let adds = each - gets.unwrap_or(0);"),
+    ("an open bid looks like what we paid", "holds", "side: \"bid\"", "side: \"ask\""),
     ("an idle ship is not seen", "holds", "works(past, policy, **lot, flow) == Some(false)", "works(past, policy, **lot, flow) == None"),
     ("an offer that costs more than it brings counts", "holds", "adds <= least ||", "adds == 0 ||"),
     ("a loop is as good as before", "loops", "ratio(&past.flows[now - 1], item)", "ratio(flow, item)"),
@@ -72,6 +72,7 @@ MUTANTS = (
     ("the plan of the whole period holds in every turn", "aims", "amount * (flow.to - flow.from) as i128 / (policy.period.to - policy.period.from).max(1) as i128", "amount * (flow.to - flow.from).min(1) as i128"),
     ("a service that did all it promised has stopped", "aims", "reached(now) < reached(before) && reached(now) < scaled(policy, now, goal.amount as i128)", "reached(now) < reached(before)"),
     ("the reserve is saved for the target", "page", "past.cash - policy.reserve as i128 - fill", "past.cash - fill"),
+    ("what the reserve lacks is forgotten", "page", "(target.price as i128 - saved).max(0)", "(target.price as i128 - saved.max(0)).max(0)"),
     ("a new ship in the last turn has shown what it brings", "page", "first + 1 < turns.len() && lot.price > lot.replaces", "lot.price > lot.replaces"),
     ("a loss is a gain", "laws", "sum.stock as i128 - sum.lost as i128", "sum.stock as i128 + sum.lost as i128"),
     ("what does not repeat is forgotten", "laws", "left(sum) + sum.once as i128 + sum.outside as i128", "left(sum) + sum.outside as i128"),
@@ -100,7 +101,7 @@ def refused(folder, words, module, old, new):
     tested = run(folder, sys.executable, "-B", "tests/wheel.py", "build/inside/gaiap", "20")
     proven = module != "laws" or run(folder, "tc", "trial", "wheel", "--only", "laws-").returncode == 0
     path.write_text(text)
-    return tested.returncode != 0 and not (module == "laws" and proven), ", ".join(sorted({case or "a random week" for case, _ in re.findall(r"case='([^']+)'|(seed)=", tested.stderr)}))
+    return tested.returncode != 0 and not (module == "laws" and proven), ", ".join(sorted({case or "a random week" for case, _ in re.findall(r"case='([^']+)'|(seed)=", tested.stderr)} or re.findall(r"^(?:FAIL|ERROR): (\w+)", tested.stderr, re.M)))
 
 
 if __name__ == "__main__":

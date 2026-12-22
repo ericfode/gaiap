@@ -266,7 +266,7 @@ What `--trace`, `--origin` or `--end` print: the way of one amount. The same wee
 | `hoursMs` | Ship hours at work |
 | `more` | Against the turn before: `amount` = `hours` + `use` + `prices`. `spared` is the part of `use` that comes from a loss that did not come again or from a promised service that was not given. `growth` = `amount` − `prices` − `spared`. `null` in the first turn |
 | `payback` `forecast` | Turns until what came into use in the turn before has paid for itself, in parts of 10,000 (`14000` is 1.4 turns): `ready` of the turn before ÷ `growth`, and the same with what the plan of its purpose expected. `null` if less than half of it was seen at work, or without growth |
-| `holdsBack` | `by` is `ships` `buyers` `goods` `credits` or `places`, with `item`, `place`, `units`, the price of `each`, what one more `gets`, the `way` that gives it (of the policy, or the last trip or job of our own), the kind of `ship` it needs and how many of them stood `idle`. `null` without fresh quotes |
+| `holdsBack` | `by` is `ships` `buyers` `goods` `credits` or `places`, with `item`, `place`, `units`, the price of `each` and its `side` (an open `bid`, `ask` if we paid it, `sold` if we got it), what one more `gets`, the `way` that gives it (of the policy, or the last trip or job of our own), the kind of `ship` it needs and how many of them stood `idle`. `null` without fresh quotes |
 | `leaks` `idle` | `losses` `fees` `tolls` `tax` `gaps` `idle`, each with its amount. Then the additions that stand idle |
 | `trust` | `books` are `sound` or `unsure`, `gaps`, `share` and `limit` in parts of 10,000 |
 
@@ -275,7 +275,7 @@ What `--trace`, `--origin` or `--end` print: the way of one amount. The same wee
 | Beside the turns | Holds |
 |---|---|
 | `loops` | Goods we make and use ourselves in the last turn, the weakest first: `made`, `used`, `ratio` = made ÷ used in parts of 10,000, the ratio `before`, units `bought` at the price of `each`, and `back`: units that one unit of it brings back, in parts of 10,000 |
-| `target` | `title`, `price`, `saved` above the reserve and after the `refill` of `policy.keep`, `missing`, `turnsLeft` at the speed of the last turn in parts of 10,000. A `projection` |
+| `target` | `title`, `price`, `saved`: credits above the reserve and after the `refill` of `policy.keep`, below zero while the reserve is not full, `missing` = `price` − `saved`, `turnsLeft` at the speed of the last turn in parts of 10,000. A `projection` |
 | `lots` | Each ship, module or station added: `lot`, `item`, since when it is in use (`atMs`, `null` while it is built), `price`, `replaces`, its hours at work (`hoursMs`), and what all turns since then left `more` than the turn in which it came into use. `more` is `null` in the last turn, and for a ship that only replaces a lost one |
 
 ## gaiap-verdict/1
