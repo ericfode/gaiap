@@ -85,7 +85,7 @@
       set.small
         ? rows.map(i => G.box(x(k) - r, y(i) - r, r * 2, r * 2, look))
         : G.box(x(k) - r, y(rows[0]) - r, r * 2, y(rows.at(-1)) - y(rows[0]) + r * 2, look),
-    ], { tap: `evidence:${k}`, label: `${e.name.join(' ')}, ${here ? 'in hand' : 'missing'}` })
+    ], { tap: `evidence:${k}`, label: `${e.name.join(' ')}, ${here ? `${[e.shows(v.now.late ? second : first)].flat()[0]}, in hand` : 'missing'}` })
   }
 
   const stories = [

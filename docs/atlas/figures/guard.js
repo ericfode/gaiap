@@ -70,7 +70,7 @@
 
   const label = (p, { job, x, y, room }, open, chosen) => {
     const closed = staying(job, open) < 0.5, said = closed ? 'closed' : tally(job), tone = closed ? 'soft' : job.lost.length ? 'short' : 'ink'
-    const trips = G.count(job.trips, 'trip'), choice = job === outer && chosen > 0 && G.group(toggle(p, p.tall ? [78, y - 23] : [x, y - 22], open), { fade: chosen, tap: 'keep', on: open > 0.5, label: 'Keep Outer run', k: 'keep' })
+    const trips = G.count(job.trips, 'trip'), choice = job === outer && chosen > 0 && G.group(toggle(p, p.tall ? [78, y - 23] : [x, y - 22], open), { fade: chosen, tap: 'keep', on: open > 0.5, label: 'Keep it: Outer run', k: 'keep' })
     return p.tall ? [
       G.text(0, y - 8, job.name, { size: 16, weight: 800, halo: true }),
       G.text(p.w, y - 8, [`${trips}, ${said}`, `${trips}, ${said.split(',')[0]}`], { room: choice ? p.w - 180 : p.w - 90, weight: 600, at: 'end', tone, halo: true }),

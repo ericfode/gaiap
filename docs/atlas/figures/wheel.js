@@ -118,7 +118,7 @@
       away > 0 && rider(c, away, p.row.r < 110),
       G.text(c.x, c.y - r0 * 0.1 * alone, whole(grown, s.step > 1 || r0 > 50), { size: Math.max(13, Math.round(r0 * lerp(0.31, 0.35, part(s.step, 1.36, 1.94)))), weight: 800, at: 'middle', mid: true, tone: grown < 0 ? 'short' : 'ink' }),
       G.text(c.x, c.y + r0 * 0.4, 'by trade', { size: p.note, weight: 600, at: 'middle', fade: alone }),
-    ], { k: `wheel-${one.id}`, tip: s.step >= 1 && tips[one.id] })
+    ], { k: `wheel-${one.id}`, ...s.step >= 1 && { tip: tips[one.id], label: `${whole(grown, true)} by trade. ${tips[one.id]}` } })
   }
 
   const rider = (c, fade, small) => {

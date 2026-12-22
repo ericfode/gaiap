@@ -81,7 +81,7 @@ globalThis.G ??= {}
     k && h` data-k="${k}"`,
     tap && h` data-tap="${tap}" role="button" tabindex="0"${on != null && h` aria-pressed="${String(!!on)}"`}`,
     grab && h` data-grab="${grab}"${!tap && h` role="slider" tabindex="0"${now != null && h` aria-valuenow="${now}" aria-valuemin="${low}" aria-valuemax="${high}"${said && h` aria-valuetext="${said}"`}`}`}${way && h` data-way="${way}"${way === 'v' && !tap && h` aria-orientation="vertical"`}`}`,
-    tip && h` data-tip="${tip}"${!tap && !grab && h` tabindex="0"`}`,
+    tip && h` data-tip="${tip}"${!tap && !grab && h` role="img" tabindex="0"`}`,
     (label || tip) && h` aria-label="${label || tip}"`,
   ]
   G.hooks = hooks
