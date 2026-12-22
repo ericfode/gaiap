@@ -450,6 +450,7 @@ No function asks for anything first. A bad input gets an answer that says so. Ev
 |---|---|
 | `Files` | All files for one amount: the period, the premises that you grant, the readings of each pilot, and the lists. The counter has a number, and each list a higher one. |
 | A statement's period, from `fromMs` up to but not including `toMs` | Add one to every moment. Then `after` is `fromMs` and `until` is `toMs`. |
+| A period that is cut [with the last moment of a file](#which-period-to-choose) | `fromMs` or `toMs` is one more than that moment. |
 | A pilot on no roster, but on a list | A row that is away on every roster. Without it the judge does not know that the rosters were read. |
 | A roster was read and the counter was not | A reading without a count. It narrows the stays only. |
 | A counter was read and the roster was not | Ask `members` about each moment at which it can have been read. Only `always`: take the joined date of the next roster. Only `never`: write it as away. Else leave the reading out. |
