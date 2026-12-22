@@ -13,8 +13,9 @@ MONEY = ("asset:cash", "asset:restricted", "asset:receivable", "asset:advance", 
     "asset:plant:building:goods", "asset:right", "liability:payable", "liability:borrowed", "liability:unearned", "equity:contributed", "equity:distributed",
     "revenue:goods", "revenue:service", "revenue:recovery", "revenue:grant", "expense:goods", "expense:fuel", "expense:loss:storm", "expense:shrinkage", "expense:waste",
     "expense:tax", "expense:interest", "expense:aid", "expense:wear", "expense:idle", "expense:labor")
-GOODS = ("held:free", "held:reserved", "held:transit", "held:job", "held:away", "in:bought", "in:mined", "in:made", "in:given", "in:found", "out:sold", "out:used",
+GOODS = ("held:free", "held:reserved", "held:transit", "held:job", "held:away", "held:service", "in:bought", "in:mined", "in:made", "in:given", "in:found", "out:sold", "out:used",
     "out:spent", "out:lost", "out:missing", "out:given")
+THINGS = ("hauler", "tank")
 EFFORT = ("time:available", "time:work", "time:travel", "time:wait", "time:idle", "time:offline")
 
 
@@ -24,7 +25,7 @@ class World:
         self.stock = {(place, item): [0, 0] for place in PLACES for item in ITEMS}
         self.jobs = {lot: 0 for lot in LOTS["job"] + LOTS["run"]}
         self.receipts, self.blank = {}, self.r.random() < 0.3
-        self.bought, self.free = [], []
+        self.bought, self.free, self.things = [], [], {}
         self.odd = self.r.choice((0, 0.05, 0.4))
 
     def pick(self, options):
@@ -166,6 +167,59 @@ class World:
         money = self.paid(cost, f"cr {cost} asset:stock item={item} place={place} > asset:cash place=treasury\n")
         return "refund", at, f"{money}item:{item} {units} held:free place={place} > in:bought"
 
+    def barter(self):
+        place, item = self.shelf()
+        units, cost = self.take(place, item)
+        other, count = self.pick(ITEMS), self.r.randint(1, 30)
+        if other == item:
+            return self.work()
+        self.put(place, other, count, cost)
+        way, where = self.pick((("out:sold", "in:bought"), ("out:sold", "in:bought"), ("out:spent", "in:made")))
+        money = self.paid(cost, f"cr {cost} asset:stock item={item} > asset:stock item={other} allocated\n")
+        return "buy", self.at(place, party=self.pick(PARTIES)), f"{money}item:{item} {units} held:free > {way}\nitem:{other} {count} {where} > held:free"
+
+    def launch(self):
+        thing, place, cost = self.pick(THINGS), self.pick(PLACES), self.r.randint(1, 900)
+        lot, job = f"{thing}-{self.r.randint(1, 99)}", self.pick(LOTS["job"])
+        self.things[lot] = [thing, place, cost]
+        how = self.pick(("in:bought", "in:bought", "in:made", "in:made", "in:given", "in:looted"))
+        near = f"item={thing} lot={lot}"
+        if how == "in:made" and self.jobs[job]:
+            self.things[lot][2] = cost = self.r.randint(1, self.jobs[job])
+            self.jobs[job] -= cost
+            first = self.r.randint(0, cost)
+            money = "\n".join(f"cr {part} asset:wip:{word} > asset:plant {near}" for part, word in ((first, "goods"), (cost - first, "labor")) if part)
+        elif how == "in:bought":
+            money = f"cr {cost} asset:cash place=treasury lot=- > asset:plant {near}"
+        else:
+            self.things[lot][2], money = 0, ""
+        if money and self.r.random() < 0.3:
+            fitted, units = self.shelf(), None
+            if self.stock[fitted][1]:
+                units, more = self.take(*fitted)
+                self.things[lot][2] += more
+                money += self.paid(more, f"\ncr {more} asset:stock item={fitted[1]} place={fitted[0]} lot=- > asset:plant {near}") + f"\nitem:{fitted[1]} {units} held:free place={fitted[0]} lot=- > out:spent"
+        return "buy", self.at(place, job, party=self.pick(PARTIES)), f"{money}\nitem:{thing} 1 {how} lot={lot} > held:service lot={lot}"
+
+    def retire(self):
+        if not self.things:
+            return self.launch()
+        lot = self.pick(sorted(self.things))
+        thing, place, cost = self.things.pop(lot)
+        near, act = f"item={thing} lot={lot}", self.r.random()
+        if act < 0.35 and cost > 1:
+            part = self.r.randint(1, cost - 1)
+            self.things[lot] = [thing, place, cost - part]
+            return "wear", self.at(place, self.pick(LOTS["run"])), f"cr {part} asset:wear {near} > {self.pick(('expense:wear', 'asset:wip:goods'))}"
+        if act < 0.5:
+            there, new = self.pick(PLACES), f"{thing}-{self.r.randint(100, 199)}"
+            self.things[new] = [thing, there, cost]
+            money = self.paid(cost, f"cr {cost} asset:plant {near} > asset:plant item={thing} lot={new} place={there}\n")
+            return "buy", self.at(place, party=self.pick(PARTIES)), f"{money}item:{thing} 1 held:service lot={lot} > out:sold\nitem:{thing} 1 in:bought lot={new} place={there} > held:service lot={new} place={there}"
+        way, word = self.pick((("out:lost", "expense:loss:raid"), ("out:sold", "expense:goods"), ("in:bought", "asset:cash place=treasury"), ("out:given", "expense:aid")))
+        money = self.paid(cost, f"cr {cost} asset:plant {near} > {word}\n")
+        return "lose", self.at(place, party=self.pick(PARTIES)), f"{money}item:{thing} 1 held:service lot={lot} > {way}"
+
     def swap(self):
         (here, item), there = self.shelf(), self.pick(PLACES)
         held = self.stock[here, item][0] + self.stock[there, item][0]
@@ -222,7 +276,7 @@ class World:
         return "gap", self.at(), f"cr {amount} equity:unidentified > asset:cash place=treasury" if name.startswith("gift") else f"cr {amount} asset:cash place=treasury > equity:unidentified"
 
 
-ACTS = ("buy", "buy", "gain", "bill", "carry", "carry", "depart", "arrive", "feed", "feed", "burn", "pay", "make", "make", "scrap", "sell", "sell", "lose", "found", "refund", "refund", "swap", "swap", "work", "work",
+ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "gain", "bill", "carry", "carry", "depart", "arrive", "feed", "feed", "burn", "pay", "make", "make", "scrap", "sell", "sell", "lose", "found", "refund", "refund", "swap", "swap", "work", "work",
     "work", "purse", "purse", "results", "register", "shell", "custody", "receipt")
 
 

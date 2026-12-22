@@ -218,6 +218,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
             if let Some(more) = self.given.remove(&step.index) { plus(&mut parts, &more)?; }
         }
         if let Some(more) = self.shared.remove(&(step.rank, step.index)) { plus(&mut parts, &more)?; }
+        if !goods && right == Spot::Plant && left != Spot::Plant { self.built(step, &parts); }
         if goods && left == Spot::Outside {
             let nature = nature(scope.class(m.from), right);
             let purpose = scope.whose(m.from, m.to, entry, 'q');
@@ -365,7 +366,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
         let Some(fair) = self.prices.cost(scope.text(scope.item(unit)), scope.time(step.rank), step.amount) else {
             return Some((self.mark(mark(Carry::Friendly, unit)), step.amount));
         };
-        let short = (fair - cost(scope, entry, step.index, NONE) as i128).clamp(0, u64::MAX as i128) as u64;
+        let short = (fair - paid(scope, entry, step.index) as i128).clamp(0, u64::MAX as i128) as u64;
         if short == 0 { None } else { Some((self.mark(mark(Carry::Cheap, scope.credits)), short)) }
     }
 
@@ -411,17 +412,32 @@ impl<'a, 'b> Shadows<'a, 'b> {
 
     fn land(&mut self, step: &Step, key: (Sym, Nature, Sym), sign: i128, free: u64, parts: &[(u32, u64)]) {
         if !self.scope.inside(step.rank) { return; }
-        let cost = cost(self.scope, self.scope.entry(step.rank), step.index, NONE);
+        let cost = paid(self.scope, self.scope.entry(step.rank), step.index);
+        self.behind(key, sign, parts);
+        let Some(row) = self.landed.get_mut(&key) else { return };
+        row.units += sign * step.amount as i128;
+        row.cost += sign * cost as i128;
+        row.unpriced += sign * free as i128;
+        row.refs.note(step.rank, step.amount, self.scope.most);
+    }
+
+    fn built(&mut self, step: &Step, parts: &[(u32, u64)]) {
+        let scope = self.scope;
+        if parts.is_empty() || !scope.inside(step.rank) { return; }
+        let entry = scope.entry(step.rank);
+        let plant = entry.moves[step.index].to;
+        let unit = scope.ware(scope.own(plant, 'i'));
+        let Some(m) = entry.moves.iter().find(|m| scope.unit(m.to) == unit && serves(scope, m) && scope.spot(m.from) == Spot::Outside && agree(scope, m.to, plant)) else { return };
+        self.behind((scope.whose(m.from, m.to, entry, 'q'), nature(scope.class(m.from), Spot::Goods), unit), 1, parts);
+    }
+
+    fn behind(&mut self, key: (Sym, Nature, Sym), sign: i128, parts: &[(u32, u64)]) {
         let row = self.landed.entry(key).or_insert_with(|| Landed { units: 0, cost: 0, unpriced: 0, time: 0, rests: BTreeMap::new(), refs: Refs::new() });
         for (mark, amount) in parts {
             let about = self.marks[*mark as usize];
             if about.carry == Carry::Time { row.time += sign * *amount as i128; }
             if about.carry == Carry::Unpriced && about.unit != key.2 { *row.rests.entry(about.unit).or_insert(0) += sign * *amount as i128; }
         }
-        row.units += sign * step.amount as i128;
-        row.cost += sign * cost as i128;
-        row.unpriced += sign * free as i128;
-        row.refs.note(step.rank, step.amount, self.scope.most);
     }
 
     fn billed(&mut self, entry: &Entry, stock: u32) {
@@ -488,6 +504,33 @@ fn works(scope: &Scope, cell: u32) -> bool {
 
 fn wins(scope: &Scope, from: u32) -> bool { matches!(scope.class(from).code, "in:made" | "in:mined" | "in:salvaged" | "in:looted") }
 
+fn serves(scope: &Scope, m: &Move) -> bool { [m.from, m.to].iter().any(|cell| scope.class(*cell).code == "held:service") }
+
+fn agree(scope: &Scope, one: u32, two: u32) -> bool {
+    let (one, two) = (scope.own(one, 'l'), scope.own(two, 'l'));
+    one.is_none() || two.is_none() || one == two
+}
+
+fn paid(scope: &Scope, entry: &Entry, index: usize) -> u64 {
+    let goods = &entry.moves[index];
+    if !serves(scope, goods) { return cost(scope, entry, index, NONE); }
+    let near = |m: &Move| if scope.spot(goods.to) == Spot::Goods { m.to } else { m.from };
+    let far = |m: &Move| if scope.spot(goods.to) == Spot::Goods { m.from } else { m.to };
+    let holds = |cell: u32| scope.spot(cell) == Spot::Plant && scope.ware(scope.own(cell, 'i')) == scope.unit(goods.to) && agree(scope, cell, near(goods));
+    let mut total = 0i128;
+    let mut units = Vec::new();
+    let mut place = 0;
+    for at in 0..entry.moves.len() {
+        let m = &entry.moves[at];
+        if scope.unit(m.to) == scope.unit(goods.to) && serves(scope, m) && scope.spot(near(m)) == Spot::Goods && scope.spot(far(m)) == scope.spot(far(goods)) && agree(scope, near(m), near(goods)) {
+            if at == index { place = units.len(); }
+            units.push(m.amount);
+        }
+        if scope.money(m.to) { total += (holds(near(m)) as i128 - holds(far(m)) as i128) * m.amount as i128; }
+    }
+    match tally::split(total.clamp(0, u64::MAX as i128) as u64, &units) { Some(cut) => cut[place], None => 0 }
+}
+
 pub fn cost(scope: &Scope, entry: &Entry, index: usize, job: Sym) -> u64 {
     let goods = &entry.moves[index];
     let unit = scope.unit(goods.to);
@@ -509,8 +552,10 @@ pub fn cost(scope: &Scope, entry: &Entry, index: usize, job: Sym) -> u64 {
 
 pub fn priced(scope: &Scope, entry: &Entry, unit: Sym) -> bool {
     entry.moves.iter().any(|m| {
-        if !scope.money(m.to) || scope.spot(m.from) == Spot::Stock || matches!(scope.spot(m.to), Spot::Purse | Spot::Outside) { return false; }
+        let (left, right) = (scope.spot(m.from), scope.spot(m.to));
+        if !scope.money(m.to) || matches!(right, Spot::Purse | Spot::Outside) { return false; }
+        if left == Spot::Stock && (!matches!(right, Spot::Stock | Spot::Plant) || scope.own(m.from, 'i') == scope.own(m.to, 'i')) { return false; }
         let what = scope.dim(m.to, entry, 'i');
-        scope.ware(what) == unit || (what.is_none() && scope.spot(m.to) == Spot::Stock)
+        scope.ware(what) == unit || (what.is_none() && right == Spot::Stock)
     })
 }

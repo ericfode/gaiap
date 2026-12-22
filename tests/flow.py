@@ -574,6 +574,43 @@ class Rules(Case):
         books.add("raid", 30, "lose", "purpose=watch lot=dock-1", "cr 200 asset:plant > expense:loss:raid")
         self.assertEqual(self.hours(books), {"dock": 0, "watch": 1.5})
 
+    def test_a_thing_that_goes_into_service_shows_its_cost_its_hours_and_what_it_rests_on(self):
+        books = Desk(3000)
+        books.buy("panels", 1, "panel", 4, 600)
+        books.add("wreck", 1, "gain", "place=aurora purpose=watch", "item:scrap 3 in:salvaged > held:free")
+        dock = "place=aurora purpose=dock lot=dock-1"
+        books.add("start", 2, "begin", dock, """
+            cr 600 asset:stock item=panel lot=- > asset:plant:building allocated
+            item:panel 4 held:free lot=- > out:spent
+            cr 400 asset:cash place=treasury lot=- > asset:plant:building:fee""")
+        books.add("toil", 3, "work", f"{dock} actor=pilot-1", f"ms {2 * HOURS} time:available > time:work")
+        for hour, thing, more in ((4, "tank", ""), (5, "shed", "item:scrap 3 held:free lot=- > out:spent")):
+            books.add(f"{thing}-ready", hour, "yield", dock, f"""{more}
+                item:{thing} 1 in:made lot={thing} > held:service lot={thing}
+                cr 300 asset:plant:building > asset:plant item={thing} lot={thing}
+                cr 200 asset:plant:building:fee > asset:plant item={thing} lot={thing}""")
+        self.shift(books, "shift", 20, "dock", 6)
+        books.add("hull", 30, "buy", "place=aurora purpose=store party=vega", "cr 900 asset:cash place=treasury > asset:plant item=hull lot=hull-1\nitem:hull 1 in:bought lot=hull-1 > held:service lot=hull-1")
+        page = self.flows(books, policy(self.yard()))
+        rows = {row["item"]: row for name in ("dock", "store") for row in self.purpose(page, name)["made"]}
+        self.assertEqual({item: (row["cost"], int(row["timeMs"]) / HOURS, row["restsOn"], row["perUnit"]["cost"]) for item, row in rows.items()}, {
+            "panel": ("600", 0, [], "150"), "tank": ("500", 1 + 3, [], "500"), "shed": ("500", 1 + 3, [{"unit": "item:scrap", "amount": "3"}], None), "hull": ("900", 0, [], "900")})
+
+    def test_a_swap_and_a_conversion_in_one_entry_hand_their_cost_on(self):
+        books = Desk()
+        books.buy("buy-ore", 1, "ore", 10, 500)
+        books.add("swap", 2, "buy", "place=aurora purpose=store party=vega", """
+            cr 200 asset:stock item=ore > asset:stock item=water allocated
+            item:ore 4 held:free > out:sold
+            item:water 5 in:bought > held:free""")
+        books.add("melt", 3, "yield", "place=aurora purpose=store", """
+            cr 300 asset:stock item=ore > asset:stock item=plates allocated
+            item:ore 6 held:free > out:spent
+            item:plates 2 in:made > held:free""")
+        page = self.flows(books, RULES)
+        self.assertEqual({row["item"]: (row["cost"], row["unpriced"], row["perUnit"]["cost"]) for row in self.purpose(page, "store")["made"]},
+            {"ore": ("500", "0", "50"), "water": ("200", "0", "40"), "plates": ("300", "0", "150")})
+
     def test_part_of_a_job_takes_the_same_part_of_its_hours(self):
         books = Desk()
         make = "place=foundry purpose=shop lot=job-1"
@@ -698,6 +735,20 @@ class Verdicts(Case):
         self.assertEqual(self.judge(bargain(900)), ("pays", "revenue-covers-cost", 1500, 300))
         self.assertEqual(self.judge(bargain(None), "trade", "friend-price"), ("unknown", "friend-price", 1500, None))
         self.assertEqual(self.judge(bargain(900), "stock-up"), ("feeds", "goods-went-on", 0, 0))
+
+    def test_a_ship_from_a_friend_is_tried_at_the_independent_price(self):
+        journal = Journal()
+        journal.add("open", 0, "open", "", OPENING)
+        journal.add("bought", 1, "buy", "place=aurora purpose=trade party=pal", """
+            cr 2000 asset:cash place=treasury > asset:plant item=hull lot=hull-1
+            item:hull 1 in:bought lot=hull-1 > held:service lot=hull-1""")
+        journal.add("sold", 3, "sell", "place=aurora purpose=trade party=vega", """
+            cr 3000 revenue:goods item=hull > asset:cash place=treasury
+            cr 2000 asset:plant item=hull lot=hull-1 > expense:goods item=hull allocated
+            item:hull 1 held:service lot=hull-1 > out:sold""")
+        for ask, wanted, told in ((2000, ("pays", "revenue-covers-cost", 1000, 1000), []), (2600, ("pays", "revenue-covers-cost", 1000, 400), []), (3500, ("unknown", "friend-price", 1000, -500), ["friend-price"])):
+            rules = policy([purpose("trade", None, "earn")], quotes=[("hull", "aurora", "ask", ask, 4, 1)], parties=[("pal", "related")])
+            self.assertEqual(self.judge((journal, rules), "trade", *told), wanted)
 
     def test_a_gift_stays_visible_until_the_sale_that_rests_on_it(self):
         self.assertEqual(self.judge(gift(), "ore-run", "unpriced-input"), ("unknown", "unpriced-input", 900, None))
@@ -1424,7 +1475,7 @@ class Random(Case):
     def test_a_question_is_new_or_gone_only_if_the_other_report_would_have_shown_it(self):
         said = Counter()
         keys = ("kind", "purpose", "place", "item", "lot", "party", "unit")
-        for seed in range(770, 810):
+        for seed in range(770, 860):
             with self.subTest(seed):
                 journal, rules = book(seed)
                 period = lambda start, stop, least: {**rules, "materiality": least, "period": {"fromMs": str(start * HOURS), "toMs": str(stop * HOURS), "knownByMs": str(200 * HOURS)}}

@@ -228,7 +228,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `in` `lost` `unexplained` | What ended in its name: used, lost, not known. `nature` is the line of the statement for credits, the end for goods and the activity for hours, and `word` is the detail after it, such as `rent` in `other-costs`. `way` says if an unexplained amount came `in` or went `out` |
 | `back` | What came back: credits, and results in their own unit against `goal`, which is `null` if none above zero was set. `total` counts from the first entry, `whole…` adds the children, `claimed` is only told |
 | `into` | Credits it put into jobs, trips and buildings |
-| `made` `moved` | Goods it brought onto a shelf, with what they cost, and goods it carried to another place. `restsOn` names units without a price inside |
+| `made` `moved` | Goods it brought onto a shelf, and ships and buildings it put into service, with what they cost. Goods it carried to another place. `restsOn` names units without a price inside |
 | `waiting` | What is open: `side` is `ours` `owed-to-us` `owed-by-us` `promised` `expected` `at-risk` or `unknown` |
 | `spent` | Where everything ended that it put in |
 | `full` | Whose money, hours and tokens are in what ended in its name |

@@ -344,6 +344,8 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 | Refunds | What goes back to the purse or to a seller takes its own origin first, then a share of the others |
 | Jobs | What travels beside the cost waits in the job. It is shared over what leaves by cost, or by units if no cost leaves |
 | Hours and tokens without a job | Shared over what the purpose mined, made, salvaged, looted, finished building or brought to another place in the same period, by the cost it arrived with, or by units if nothing has a cost. Time before the report is cut into periods of the same length. Goods that come back to the place they left count for nothing. A purpose that the policy does not list counts as one that makes |
+| Goods without a price | Goods that no credits reached in the entry that brought them, except from their own stock. A later bill for goods that were bought takes the mark off. Books that count `unpriced:` units are taken at their word |
+| Ships and buildings | What came straight into service cost what its line took in with that entry, for the same lot. Its hours, and what it rests on, came with that money |
 | Entries of an end | Those that put something in, and those that took something back out |
 | Cuts and rest rows | The largest rows stay. The others are summed, one row for each kind of unit |
 

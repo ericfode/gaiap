@@ -13,6 +13,7 @@ EFFORT = ("time:work", "time:travel", "time:wait")
 REST = ("time:idle", "time:offline")
 WON = ("in:made", "in:mined", "in:salvaged", "in:looted")
 UNDERWAY = ("held:transit", "held:away")
+IN_SERVICE = "held:service"
 PRODUCERS = ("build", "make", "move")
 SHELLS = {"job": True, "run": True, "build": True, "parcel": True, "bid": False, "ask": False, "reserve": False, "contract": False, "claim": False}
 WORKSHOPS = WON + ("held:transit", "held:job", "memo:open:job", "memo:open:run", "memo:open:build", "memo:open:parcel")
@@ -180,6 +181,10 @@ def split(total, weights):
         out.append(upto - given)
         given = upto
     return out
+
+
+def alike(one, two):
+    return None in (one, two) or one == two
 
 
 def nearest(amount, part, whole):
@@ -733,6 +738,11 @@ class Twin:
             self.hand_out(entry, shop)
             parts = merge(parts, self.gifts.pop(at, {}))
         parts = merge(parts, self.presents.pop((entry.id, at), {}))
+        if not goods and right == "plant" and left != "plant" and self.inside(entry):
+            things = [other for other in entry.moves if code(other.target) == IN_SERVICE and spot(other.source) == "outside"
+                and unit(other.target) == f"item:{move.target.item}" and alike(other.target.lot, move.target.lot)]
+            for other in things[:1]:
+                self.behind((entry.whose(other.source, other.target, "purpose"), nature(other.source, "goods"), unit(other.target)), 1, parts)
         if goods and left == "outside":
             near, purpose = nature(move.source, right), entry.whose(move.source, move.target, "purpose")
             through = code(move.source) in WON and any(mark.carry == "unpriced" for mark in parts)
@@ -830,9 +840,23 @@ class Twin:
         total = sum(move.amount for move in money if spot(getattr(move, side)) == "stock" and f"item:{getattr(move, side).item}" == wanted)
         return split(total, [entry.moves[index].amount for index in like])[like.index(at)]
 
+    def worth(self, entry, at):
+        thing = entry.moves[at]
+        if IN_SERVICE not in (code(thing.source), code(thing.target)):
+            return self.cost(entry, at)
+        here, there = ("target", "source") if spot(thing.target) == "goods" else ("source", "target")
+        wanted, lot = unit(thing.target), getattr(thing, here).lot
+        sign = lambda cell: spot(cell) == "plant" and f"item:{cell.item}" == wanted and alike(cell.lot, lot)
+        total = sum((sign(getattr(move, here)) - sign(getattr(move, there))) * move.amount for move in entry.moves if kind(move.target) == "money")
+        like = [index for index, move in enumerate(entry.moves) if unit(move.target) == wanted and IN_SERVICE in (code(move.source), code(move.target))
+            and spot(getattr(move, here)) == "goods" and spot(getattr(move, there)) == spot(getattr(thing, there)) and alike(getattr(move, here).lot, lot)]
+        return split(max(total, 0), [entry.moves[index].amount for index in like])[like.index(at)]
+
     def priced(self, entry, wanted):
         for move in entry.moves:
-            if kind(move.target) != "money" or spot(move.source) == "stock" or spot(move.target) in ("purse", "outside"):
+            if kind(move.target) != "money" or spot(move.target) in ("purse", "outside"):
+                continue
+            if spot(move.source) == "stock" and (spot(move.target) not in ("stock", "plant") or move.source.item == move.target.item):
                 continue
             item = entry.dim(move.target, "item")
             if f"item:{item}" == wanted or item is None and spot(move.target) == "stock":
@@ -864,8 +888,12 @@ class Twin:
             return
         row = self.landed[key]
         row["amount"] += sign * entry.moves[at].amount
-        row["cost"] += sign * self.cost(entry, at)
+        row["cost"] += sign * self.worth(entry, at)
         row["unpriced"] += sign * free
+        self.behind(key, sign, parts)
+
+    def behind(self, key, sign, parts):
+        row = self.landed[key]
         for mark, amount in parts.items():
             if mark.carry == "time":
                 row["timeMs"] += sign * amount
