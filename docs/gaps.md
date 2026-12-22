@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 330 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 34 |
+| settled | The text decides, and nothing else is missing | 334 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 30 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 62 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -87,7 +87,7 @@ flowchart LR
 | R29 | Which of several withdrawals gets the odd cent? | Implementer | Entry id decides | [103.2] | settled |
 | R30 | Only an interval of time is known | Implementer | Latest moment, and a list of edge items | [202] | settled, needs a format |
 | R31 | An entry has no time | Implementer | Not in the totals, listed, does not stop the close | [202] | settled |
-| R32 | Two records of one event disagree | Implementer | Book what both support. The rest is unexplained | [201] | settled, needs code |
+| R32 | Two records of one event disagree | Implementer | Book what both support. The rest is unexplained | [201] | settled |
 | R33 | The order of explaining a change is free | Reader | Six steps in one order | [402] | settled |
 | R34 | A cancelled job gives back a part | Reader | What comes back keeps its cost. The rest is waste | [305] | settled |
 | R35 | Interest inside a period | Lender | By time passed ÷ term | [310] | settled |
@@ -118,7 +118,7 @@ flowchart LR
 | R60 | Which surplus decides, with or without support? | Lender | The one without | [504], [505] | settled |
 | R61 | No independent price: may a rule use something else? | Implementer | Only where the rule names it, and printed | [403] | settled |
 | R62 | How many entries of a short journal must a verifier see? | Verifier | Drawn without repeats: 19 of 20, 45 of 100, never more than 59 | [1107] | settled |
-| R63 | Summing like events can hide their order | Implementer | Only if nothing else touched those cells in between | [201] | settled, needs code |
+| R63 | Summing like events can hide their order | Implementer | Only if nothing else touched those cells in between | [201] | settled |
 | R64 | A trip brings credits, and goods of which some have no price | Implementer | The goods without a price take no cost and are unpriced | [304] | settled |
 | R65 | Is a sale to somebody unknown worse than one to a known friend? | Everybody who trades on an exchange | At its worst an unknown party is a friend, never less. At the independent price its deals count | [101], [607], [805] | settled |
 | R66 | A group ends, or two become one | Members, lender | A last report. What people take over is a distribution, what nobody takes over is a loss, and what the leader was handed for the others stays a debt. Joining works as for one pilot | [101] | settled |
@@ -169,7 +169,7 @@ Every command of the public API description of 21 December 2026 was held against
 | M05 | Shipping to yourself through the freight market | Reader | Own transfer. Outside fees stay | [308] | settled |
 | M06 | Lost freight comes back after insurance paid | Partners | The payment becomes a debt | [308] | settled |
 | M07 | A carrier owes cover + 10 %, at least 100 cr more, or a fixed sum without cover | Lender | Print the most it could cost | [316] | settled |
-| M08 | An onboard refinery leaves no record | Implementer | A job from two counts and the recipe | [305] | settled, needs code |
+| M08 | An onboard refinery leaves no record | Implementer | A job from two counts and the recipe | [305] | settled |
 | M09 | One carrier ship is lost with the ships of five owners | Partners | Each owner books its own loss. The carrier books its ship and what it owes | [102], [309] | settled |
 | M10 | Circuit boards burned for every active member | Leader | Upkeep per cycle | [314] | settled |
 | M11 | Company store sells to members at cost | Reader | Inside: transfer. Outside: related sale | [317] | settled |
@@ -220,7 +220,7 @@ Every command of the public API description of 21 December 2026 was held against
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
 | C01 | Wash sales with a friend | Buyer of shares | Related and unknown parties on their own lines | [317], [101] | settled, needs a format |
-| C02 | A round trip through a go-between | Buyer of shares | A go-between is related. The round trip is no sale | [317] | settled, needs code |
+| C02 | A round trip through a go-between | Buyer of shares | A go-between is related. The round trip is no sale | [317] | settled |
 | C03 | Own station's price list as "the market" | Lender | Own prices never count | [403] | settled, needs a format |
 | C04 | Losses parked in jobs that never finish | Lender | Seven days without outside evidence, then write down | [318] | settled |
 | C05 | Goods parked in a friend's locker | Lender | Still in the books, "with others", with an age | [102], [318] | settled |

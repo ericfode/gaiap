@@ -449,6 +449,34 @@ class Reports(Books):
         row = next(row for row in self.statement["hours"] if row["pilot"] == "pilot-1")
         self.assertEqual([int(row[key]) // HOUR for key in ("working", "travelling", "waiting", "idle", "notRecorded", "span")], [150, 40, 20, 10, 20, 240])
 
+    def test_201_two_records_disagree(self):
+        self.says(201, "When two records of the same event disagree, book what both support. The rest is unexplained")
+        rest = event("rest", "collect", DAY, {"from": [line("receivable", 10)], "to": [CASH], "basis": "uncertain"}, party="vega")
+        self.close(begins(100, goods("water", 10, 50, place="aurora")), {**sell("s", DAY, "water", 10, 90), "evidence": ["wallet-log-7", "fill-7"]}, rest)
+        self.assertEqual([self.earned("sales"), self.holds("cash")], [cr(90), cr(190)])
+        self.settles("R32", [row["lot"] for row in self.statement["open"] if row["account"].endswith(":uncertain")], ["rest"])
+
+    def test_201_like_sales_in_one_entry(self):
+        self.says(201, "Like events may be one entry when they share every cell, the pilot, the purpose and the price")
+        self.close(begins(100, goods("water", 10, 30, place="aurora")), {**sell("s", DAY, "water", 3, 45), "evidence": ["fill-1", "fill-2", "fill-3"]})
+        self.settles("R63", [self.earned("sales"), self.earned("cost-of-sales"), self.journal[-1]["evidence"]], [cr(45), cr(9), ["fill-1", "fill-2", "fill-3"]])
+
+    def test_305_a_machine_without_a_record(self):
+        self.says(305, "count before and after, and book the job by its recipe. What the recipe does not explain is unexplained")
+        guess = {"basis": "estimated"}
+        start = event("b", "begin", DAY, {"as": "job", "goods": [goods("ore", 30)], "from": {"place": "quarry"}, "makes": [goods("plate", 10)], "recipe": "plate-from-ore", **guess}, lot="job-1", place="quarry")
+        ends = event("y", "yield", DAY + HOUR, {"used": [goods("ore", 30)], "goods": [goods("plate", 10)], "final": True, **guess}, lot="job-1")
+        seen = event("c", "count", 7 * DAY, {"goods": [goods("ore", 0), goods("plate", 9)]}, place="quarry")
+        self.close(begins(100, goods("ore", 30, 60, place="quarry")), start, ends, seen)
+        self.settles("M08", [self.pile("plate", "quarry")["closing"], self.holds("stock"), self.change("unidentified")], ["9", cr(54), -cr(6)])
+
+    def test_317_a_go_between(self):
+        self.says(317, "A party that only passes goods or money on to a related party is itself related.")
+        friends = [{"id": name, "kind": kind} for name, kind in {**PARTIES, "pilot-6": "related"}.items()]
+        back = event("b", "buy", 2 * DAY, {"goods": [goods("plate", 10, 101, of="s")], "by": [CASH]}, place="aurora", party="pilot-6")
+        self.close(begins(100, goods("plate", 10, 80, place="aurora")), sell("s", DAY, "plate", 10, 100, party="pilot-5"), back, parties=friends)
+        self.settles("C02", [self.earned("sales"), self.earned("other-costs"), self.holds("stock")], [0, cr(1), cr(80)])
+
     def test_202_the_knowledge_cutoff(self):
         self.says(202, "| Booked on day 8 at 03:00 | Admitted | Yes, before the cutoff |", "| Had it been booked on day 9 | Admitted | No. It becomes a correction ([204]) |")
         filled = 6 * DAY + 23 * HOUR
