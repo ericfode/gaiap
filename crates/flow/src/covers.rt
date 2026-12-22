@@ -1,0 +1,98 @@
+use std::collections::{BTreeMap, VecDeque};
+use ledger::model::{Entry, Sym};
+use crate::later::lossy;
+use crate::open::{Open, claims};
+use crate::roles::{Spot, end};
+use crate::scope::Scope;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Debt {
+    pub rank: usize,
+    pub index: usize,
+    pub amount: u64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Loss {
+    pub debt: Debt,
+    pub purpose: Sym,
+}
+
+#[derive(Default)]
+struct Cover {
+    elsewhere: i128,
+    costs: BTreeMap<Sym, i128>,
+    written: Vec<Debt>,
+}
+
+#[derive(Default)]
+pub struct Covers {
+    by: BTreeMap<(Sym, Sym), Cover>,
+    lost: Vec<Loss>,
+}
+
+type Purse = VecDeque<(Option<Sym>, u64)>;
+
+impl Covers {
+    pub fn raise(&mut self, scope: &Scope, entry: &Entry) {
+        for m in &entry.moves {
+            for (cell, other, sign) in [(m.from, m.to, 1i128), (m.to, m.from, -1i128)] {
+                if scope.class(cell).code != "asset:allowance" || claims(scope.class(other)) { continue; }
+                let cover = self.by.entry((scope.own(cell, 'l'), scope.own(cell, 'w'))).or_default();
+                let change = sign * m.amount as i128;
+                if scope.spot(other) == Spot::End { *cover.costs.entry(scope.dim(other, entry, 'q')).or_insert(0) += change; } else { cover.elsewhere += change; }
+            }
+        }
+    }
+
+    pub fn leave(&mut self, scope: &Scope, entry: &Entry, to: u32, gone: impl Iterator<Item = Debt>) {
+        let class = scope.class(to);
+        if class.code == "asset:allowance" { self.by.entry((scope.own(to, 'l'), scope.own(to, 'w'))).or_default().written.extend(gone); return; }
+        if scope.spot(to) != Spot::End || !lossy(end(class)) { return; }
+        let purpose = scope.dim(to, entry, 'q');
+        self.lost.extend(gone.map(|debt| Loss { debt, purpose }));
+    }
+
+    pub fn settle(self, scope: &Scope, rest: &mut [Open]) -> Vec<Loss> {
+        let mut lost = self.lost;
+        let mut purses: BTreeMap<(Sym, Sym), Purse> = BTreeMap::new();
+        for (key, cover) in self.by {
+            let mut purse = cover.purse(scope);
+            for mut debt in cover.written { draw(&mut purse, &mut debt, &mut lost); }
+            purses.insert(key, purse);
+        }
+        for row in rest {
+            let Some(purse) = purses.get_mut(&(row.lot, row.party)) else { continue };
+            for debt in &mut row.unpaid { draw(purse, debt, &mut lost); }
+            row.unpaid.retain(|debt| debt.amount > 0);
+        }
+        lost
+    }
+}
+
+impl Cover {
+    fn purse(&self, scope: &Scope) -> Purse {
+        let mut costs: Vec<(&str, Sym, i128)> = self.costs.iter().filter(|cost| *cost.1 > 0).map(|(purpose, amount)| (scope.text(*purpose), *purpose, *amount)).collect();
+        costs.sort();
+        let mut short = (-self.elsewhere).max(0);
+        let mut out = Purse::new();
+        if self.elsewhere > 0 { out.push_back((None, self.elsewhere as u64)); }
+        for (_, purpose, amount) in costs {
+            let part = amount.min(short);
+            short -= part;
+            if amount > part { out.push_back((Some(purpose), (amount - part) as u64)); }
+        }
+        out
+    }
+}
+
+fn draw(purse: &mut Purse, debt: &mut Debt, lost: &mut Vec<Loss>) {
+    while debt.amount > 0 {
+        let Some((purpose, left)) = purse.front_mut() else { return };
+        let part = debt.amount.min(*left);
+        debt.amount -= part;
+        *left -= part;
+        if let Some(purpose) = purpose { lost.push(Loss { debt: Debt { amount: part, ..*debt }, purpose: *purpose }); }
+        if *left == 0 { purse.pop_front(); }
+    }
+}

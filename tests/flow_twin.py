@@ -346,17 +346,19 @@ class Twin:
         self.follow()
 
     def choose(self, entries):
-        self.said, named, chains = entries, {entry.id: entry for entry in entries}, defaultdict(list)
+        self.said, named, chains, news = entries, {entry.id: entry for entry in entries}, defaultdict(list), defaultdict(list)
         self.every = {cell for entry in entries for move in entry.moves for cell in (move.source, move.target)}
         for entry in entries:
-            if (entry.time or 0) > self.stop or (entry.known or 0) > self.known:
-                continue
             first = entry
             while first.corrects:
                 first = named[first.corrects]
-            chains[first.id].append(entry)
-        for chain in chains.values():
+            if (entry.time or 0) <= self.stop and (entry.known or 0) <= self.known:
+                chains[first.id].append(entry)
+            elif entry.known is not None and entry.known <= self.known:
+                news[first.id].append(entry)
+        for chain in [*chains.values(), *news.values()]:
             chain.sort(key=lambda entry: entry.revision)
+        self.news = [fold(chain) for chain in news.values()]
         whole = {name: all(None not in (entry.time, entry.known) for entry in chain) for name, chain in chains.items()}
         timed = sorted((chain for name, chain in chains.items() if whole[name]), key=lambda chain: (chain[0].time, not self.toil(chain[0]), chain[0].id))
         self.raw = [entry for chain in timed for entry in chain]
@@ -1348,6 +1350,21 @@ class Twin:
         outside = entry.evidence and any(move.basis in ("observed", "agreed", "unexplained") and code(move.source) != code(move.target) for move in entry.moves)
         return bool(ends and outside) and not short and not any(by > 0 for by in changes.values())
 
+    def ended(self):
+        out = defaultdict(int)
+        for entry in (entry for entry in self.news if entry.evidence):
+            changes = defaultdict(int)
+            for move in (move for move in entry.moves if move.basis != "asserted"):
+                source, target = move.source, move.target
+                if awaited(source) and awaited(target) and kin(source) == kin(target):
+                    continue
+                for cell, other, amount in ((source, target, -move.amount), (target, source, move.amount)):
+                    nothing = spot(other) == "outside" or code(other) == "asset:allowance" or spot(other) == "end" and end(code(other)) in ("lost", "wasted", "given", "unexplained")
+                    changes[cell, "nothing" if nothing else "value"] += amount
+            for (cell, what), amount in changes.items():
+                out[cell, what, amount > 0] += abs(amount)
+        return out
+
     def waiting(self):
         piles, given, repaid, signs, levels = defaultdict(Pile), defaultdict(int), [], defaultdict(int), defaultdict(int)
         idle, lots = int(self.policy.get("limits", {}).get("idleMs", WEEK)), {cell.lot for cell in self.cells if code(cell) in OWED_US} - {None}
@@ -1376,11 +1393,17 @@ class Twin:
                 self.renew(piles, given, repaid, friend, entry.time - idle)
             for lot in sorted(lots):
                 signs[lot] = entry.time if self.alive(entry, lot, levels) else signs[lot]
-        out = {}
-        for cell, pile in piles.items():
-            for purpose in {piece.purpose for piece in pile.pieces if about(cell).line in WAITS}:
-                mine = [piece for piece in pile.pieces if piece.purpose == purpose]
-                out[purpose, about(cell).line, cell.lot, cell.party, cell.place, cell.unit] = pile.sign * sum(piece.amount for piece in mine), self.entries[mine[0].first].time
+        out, ended = {}, self.ended()
+        for cell, pile in ((cell, pile) for cell, pile in piles.items() if about(cell).line in WAITS):
+            grows = (about(cell).element == "Liability") == (pile.sign > 0)
+            asks = code(cell) in OURS or about(cell).element != "Register" and not grows
+            left, sums = ended[cell, "value", grows] + (0 if asks else ended[cell, "nothing", grows]), defaultdict(lambda: [0, None, 0])
+            for piece in pile.pieces:
+                part, row = min(left, piece.amount), sums[piece.purpose]
+                row[:] = row[0] + pile.sign * piece.amount, row[1] if row[0] else self.entries[piece.first].time, row[2] + pile.sign * part
+                left -= part
+            for purpose, row in sums.items():
+                out[purpose, about(cell).line, cell.lot, cell.party, cell.place, cell.unit] = tuple(row)
         return out
 
     def renew(self, piles, given, repaid, friend, since):
@@ -1497,6 +1520,7 @@ WEEK = 7 * 86_400_000
 ROLLED = ("back", "used", "lost", "unexplained", "result", "capital", "ownMs", "idleMs", "fullMs")
 CUTS = {"place": "place", "pilot": "actor", "item": "item", "party": "party"}
 CLAIMS = ("asset:receivable", "asset:allowance", "asset:advance", "asset:lent")
+OURS = ("asset:restricted", "held:transit", "held:reserved", "held:job")
 SPENT = {row.line for row in CHART.values() if row.element == "Expense"}
 WAITS = {row.line for name, row in CHART.items() if row.element == "Liability" or name in AWAITED} - {"in-job"}
 WRONG = {"receivables": "owed-by-us", "advances": "owed-by-us", "loans": "owed-by-us", "with-others": "owed-by-us", **{row.line: "owed-to-us" for row in CHART.values() if row.element == "Liability"}}
@@ -1533,8 +1557,8 @@ def told(page):
             **{key: int(row[key]) for key in ("result", "ownMs", "fullMs", "capital")}} for name, row in works.items()},
         "whole": {name: filled({**{key: int(row["whole"][key]) for key in ROLLED}, "purposes": int(row["whole"]["purposes"]),
             **{("unpriced", more["unit"]): int(more["amount"]) for more in row["whole"]["unpriced"]}}) for name, row in works.items() if row["whole"]},
-        "waiting": {(name, *(row[key] for key in ("what", "lot", "party", "place", "unit"))): (int(row["amount"]) * (-1 if row["side"] == WRONG.get(row["what"]) else 1), int(row["sinceMs"]))
-            for name, work in works.items() for row in work["waiting"] if row["what"] in WAITS},
+        "waiting": {(name, *(row[key] for key in ("what", "lot", "party", "place", "unit"))): (int(row["amount"]) * sign, int(row["sinceMs"]), int(row["settled"]) * sign)
+            for name, work in works.items() for row in work["waiting"] if row["what"] in WAITS for sign in (-1 if row["side"] == WRONG.get(row["what"]) else 1,)},
         "toDate": {name: filled({**{key: int(row["toDate"][key]) for key in ROLLED if key != "capital"}, **{("unpriced", more["unit"]): int(more["amount"]) for more in row["toDate"]["unpriced"]}})
             for name, row in works.items() if row["toDate"]},
         "begun": {name: clock(row["begunMs"]) for name, row in works.items()}, "older": {name: row["older"] for name, row in works.items()},

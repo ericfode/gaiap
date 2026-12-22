@@ -313,35 +313,37 @@ fn with<'a>(mut item: Item<'a>, way: &'static str) -> Item<'a> {
 }
 
 fn unidentified(scope: &Scope, deed: &Deed, most: usize) -> Vec<J> {
-    let mut sums: BTreeMap<(&'static str, Sym), Line> = BTreeMap::new();
+    let mut sums: BTreeMap<(&'static str, Sym), (Line, i128)> = BTreeMap::new();
     for open in deed.open.iter().filter(|open| open.what == "unidentified") {
-        let line = sums.entry((if open.side == "unknown-in" { "in" } else { "out" }, open.item)).or_insert_with(Line::new);
+        let (line, settled) = sums.entry((if open.side == "unknown-in" { "in" } else { "out" }, open.item)).or_insert_with(|| (Line::new(), 0));
         line.amount += open.amount;
         line.places.entry(open.place).or_insert((0, 0)).0 += open.amount;
         line.refs.join(&open.refs, scope.most);
+        *settled += open.settled;
     }
-    let mut rows: Vec<(&str, &'static str, Sym, Line)> = sums.into_iter().map(|((way, item), line)| (scope.text(item), way, item, line)).collect();
-    rows.sort_by(|a, b| (a.1, b.3.amount, a.0).cmp(&(b.1, a.3.amount, b.0)));
+    let mut rows: Vec<(&str, &'static str, Sym, (Line, i128))> = sums.into_iter().map(|((way, item), line)| (scope.text(item), way, item, line)).collect();
+    rows.sort_by(|a, b| (a.1, b.3.0.amount, a.0).cmp(&(b.1, a.3.0.amount, b.0)));
     let mut out = Vec::new();
     for way in ["in", "out"] {
-        let mut all: Vec<(Sym, Line)> = rows.iter().filter(|row| row.1 == way).map(|row| (row.2, row.3.clone())).collect();
+        let mut all: Vec<(Sym, (Line, i128))> = rows.iter().filter(|row| row.1 == way).map(|row| (row.2, row.3.clone())).collect();
         let rest = all.split_off(if all.len() > most { most.saturating_sub(1) } else { all.len() });
         out.extend(all.iter().map(|(item, line)| doubtful(scope, name(scope, *item), way, line, 0, most)));
         if rest.is_empty() { continue; }
-        let mut sum = Line::new();
-        for (_, line) in &rest {
-            sum.amount += line.amount;
-            sum.refs.join(&line.refs, scope.most);
-            for (place, part) in &line.places { sum.places.entry(*place).or_insert((0, 0)).0 += part.0; }
+        let mut sum = (Line::new(), 0);
+        for (_, (line, settled)) in &rest {
+            sum.0.amount += line.amount;
+            sum.0.refs.join(&line.refs, scope.most);
+            for (place, part) in &line.places { sum.0.places.entry(*place).or_insert((0, 0)).0 += part.0; }
+            sum.1 += settled;
         }
         out.push(doubtful(scope, J::Null, way, &sum, rest.len(), most));
     }
     out
 }
 
-fn doubtful(scope: &Scope, item: J, way: &'static str, line: &Line, merged: usize, most: usize) -> J {
+fn doubtful(scope: &Scope, item: J, way: &'static str, (line, settled): &(Line, i128), merged: usize, most: usize) -> J {
     let mut row = vec![("nature", s("unidentified")), ("word", J::Null), ("unit", name(scope, scope.credits)), ("item", item), ("amount", big(line.amount)),
-        ("native", J::Null), ("places", spots(scope, scope.credits, line, most)), ("way", s(way))];
+        ("native", J::Null), ("places", spots(scope, scope.credits, line, most)), ("way", s(way)), ("settled", big(*settled))];
     if merged > 0 { row.push(("merged", big(merged as i128))); }
     row.extend(line.refs.shown(scope));
     obj(row)
@@ -420,7 +422,7 @@ fn amounts(scope: &Scope, all: &BTreeMap<Sym, i128>) -> J {
 fn waiting(scope: &Scope, deed: &Deed, most: usize) -> J {
     let items = deed.open.iter().filter(|open| open.what != "unidentified").map(|open| {
         let mut row = vec![("what", s(open.what)), ("side", s(open.side)), ("lot", name(scope, open.lot)), ("party", name(scope, open.party)),
-            ("place", name(scope, open.place)), ("unit", name(scope, open.unit)), ("item", name(scope, open.item)), ("amount", big(open.amount))];
+            ("place", name(scope, open.place)), ("unit", name(scope, open.unit)), ("item", name(scope, open.item)), ("amount", big(open.amount)), ("settled", big(open.settled))];
         row.extend([("sinceMs", time(Some(open.since))), ("dueMs", time(open.due))]);
         Item { order: (open.since as usize, vec![scope.text(open.lot), scope.text(open.party), scope.text(open.unit), open.what, scope.text(open.place)]), unit: open.unit, amount: open.amount,
             refs: open.refs.clone(), row }

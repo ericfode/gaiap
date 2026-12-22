@@ -439,10 +439,15 @@ def named(journal, hour, r):
     return out
 
 
+def early(r, period):
+    stop = int(period["fromMs"]) + r.choice((5, 20, 40)) * 3_600_000
+    period.update(toMs=str(stop), knownByMs=str(stop + r.choice((10, 40, 90)) * 3_600_000))
+
+
 def slower(seed, journal, rules):
     r = random.Random(f"weeks {seed}")
     if r.random() < 0.6:
-        return
+        return early(r, rules["period"]) if r.random() < 0.5 else None
     times = [(row, key) for row in journal.rows for key in ("effectiveMs", "observedMs", "admittedMs")] + [(row, "atMs") for row in rules["quotes"]]
     times += [(row, key) for one in rules["purposes"] for row in one["revisions"] for key in ("effectiveMs", "admittedMs")]
     for row, key in times:

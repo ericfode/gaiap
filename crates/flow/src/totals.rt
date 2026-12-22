@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
 use ledger::chart::{Class, Element};
 use ledger::legs;
-use ledger::model::{Dims, Entry, NONE, Sym};
+use ledger::model::{Dims, Entry, Move, NONE, Sym};
 use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::graph::Sums;
+use crate::purposes::proven;
 use crate::refs::{Refs, name};
 use crate::roles::{End, Spot, end, funding};
 use crate::scope::{Kind, Scope};
@@ -30,6 +31,7 @@ pub struct Root {
     pub outward: bool,
     pub opening: i128,
     pub closing: i128,
+    pub settled: i128,
     pub since: u64,
     pub rank: usize,
 }
@@ -70,6 +72,7 @@ impl<'a, 'b> Totals<'a, 'b> {
                 }
             }
         }
+        for at in &scope.news { this.explain(&scope.journal.entries[*at as usize])?; }
         for rank in 0..scope.order.len() {
             let entry = scope.entry(rank);
             for index in 0..entry.moves.len() {
@@ -137,18 +140,31 @@ impl<'a, 'b> Totals<'a, 'b> {
             self.index.insert((entry.id, index), self.roots.len());
             let near = |mark: char| scope.near(m.from, m.to, entry, mark);
             let at = Dims { place: near('p'), item: near('i'), lot: near('l'), party: near('w'), actor: NONE, purpose: scope.whose(m.from, m.to, entry, 'q') };
-            self.roots.push(Root { at, amount: m.amount, outward: !inward, opening: if inside { 0 } else { amount }, closing: amount,
+            self.roots.push(Root { at, amount: m.amount, outward: !inward, opening: if inside { 0 } else { amount }, closing: amount, settled: 0,
                 since: scope.time(rank), rank });
             return Ok(());
         }
-        let ((source, _), outward) = legs::root(scope.journal, m.clears).map_err(|e| format!("{}: {}", scope.id(rank), e))?;
-        let at = scope.text(m.clears).rsplit_once(':').and_then(|t| t.1.parse::<usize>().ok()).unwrap_or(0);
-        let found = self.index.get(&(source.id, at)).copied()
-            .ok_or_else(|| format!("{}: it explains an amount that is not in these books", scope.id(rank)))?;
-        let change = if inward == outward { -amount } else { amount };
+        let (found, change) = self.cleared(entry, m)?;
+        let found = found.ok_or_else(|| format!("{}: it explains an amount that is not in these books", scope.id(rank)))?;
         let root = &mut self.roots[found];
         root.closing += change;
         if !inside { root.opening += change; }
+        Ok(())
+    }
+
+    fn cleared(&self, entry: &Entry, m: &Move) -> R<(Option<usize>, i128)> {
+        let scope = self.scope;
+        let ((source, _), outward) = legs::root(scope.journal, m.clears).map_err(|e| format!("{}: {}", scope.text(entry.id), e))?;
+        let at = scope.text(m.clears).rsplit_once(':').and_then(|t| t.1.parse::<usize>().ok()).unwrap_or(0);
+        let inward = scope.class(m.from).code == "equity:unidentified";
+        Ok((self.index.get(&(source.id, at)).copied(), if inward == outward { -(m.amount as i128) } else { m.amount as i128 }))
+    }
+
+    fn explain(&mut self, entry: &Entry) -> R<()> {
+        for m in &entry.moves {
+            if m.clears.is_none() || !proven(entry, m.basis) { continue; }
+            if let (Some(found), change) = self.cleared(entry, m)? { self.roots[found].settled -= change; }
+        }
         Ok(())
     }
 

@@ -821,6 +821,24 @@ def belated(*weeks, now=(10000, 8000), wait=48, unit="cr"):
     return books, policy([purpose("trade", None, "earn")], start=504, stop=672, known=696)
 
 
+def bill(*later, kind="related", other=10000, bid=None, into="asset:receivable lot=bill-1", hour=3, stop=48, known=None, **rest):
+    journal = Journal()
+    journal.add("open", 0, "open", "", f"""
+        {OPENING}
+        cr 16000 equity:opening > asset:stock place=aurora item=plate
+        item:plate 20 in:opening place=aurora > held:free place=aurora""")
+    journal.add("sold", hour, "sell", "place=aurora purpose=trade party=pal", f"""
+        cr 20000 revenue:goods item=plate > {into}
+        cr 8000 asset:stock item=plate > expense:goods item=plate allocated
+        item:plate 10 held:free > out:sold""", known=4 if hour is None else None, **rest)
+    if other:
+        journal.add("guest", 4, "earn", "place=aurora purpose=trade party=vega", f"cr {other} revenue:service > asset:cash place=treasury")
+    for name, when, work, moves in later:
+        journal.add(name, when, "collect", f"place=aurora purpose={work} party=pal", moves)
+    quotes = [("plate", "aurora", "bid", bid, 10, 3)] if bid else []
+    return journal, policy([purpose("shop", None, "support"), purpose("trade", "shop", "earn"), purpose("office", "shop", "support")], stop=stop, known=known, quotes=quotes, parties=[("pal", kind)])
+
+
 class Verdicts(Case):
     def judge(self, made, name="trade", *findings):
         page = self.flows(*made)
@@ -931,7 +949,89 @@ class Verdicts(Case):
 
     def test_a_claim_that_is_doubted_for_its_age_is_not_doubted_twice(self):
         lows = [self.judge(self.credit("related", stop=24 * days), "trade", *asked)[3] for days, asked in ((3, ["friend-price"]), (4, ["friend-price", "old-claim"]), (8, ["old-claim"]))]
-        self.assertEqual(lows, [-4000, -4000, 400 - 6000])
+        self.assertEqual(lows, [0 - 4000] * 3)
+
+    def test_a_claim_that_was_given_up_is_lost_only_once(self):
+        gone, worst = "cr 20000 asset:receivable lot=bill-1 > expense:credit agreed", 0 - 8000 + 10000
+        doubted, written = "cr 20000 asset:allowance lot=bill-1 > expense:credit estimated", "cr 20000 asset:receivable lot=bill-1 > asset:allowance lot=bill-1"
+        for later in ((("gone", 5, "trade", gone),), (("doubted", 5, "trade", doubted),), (("doubted", 5, "trade", doubted), ("gone", 6, "trade", written))):
+            self.assertEqual(self.judge(bill(*later), "trade", "loss"), ("pays", "revenue-covers-cost", 20000 - 8000 - 20000 + 10000, worst), later)
+        half = ("doubted", 5, "trade", doubted.replace("20000", "15000"))
+        self.assertEqual(self.judge(bill(half), "trade", "loss"), ("pays", "revenue-covers-cost", 20000 - 8000 - 15000 + 10000, worst))
+        freed = ("freed", 6, "trade", "cr 5000 expense:credit > asset:allowance lot=bill-1 estimated")
+        self.assertEqual(self.judge(bill(("doubted", 5, "trade", doubted), freed), "trade", "loss"), ("pays", "revenue-covers-cost", 20000 - 8000 - 15000 + 10000, worst))
+
+    def test_what_a_friend_paid_and_what_was_given_up_stand_beside_each_other(self):
+        paid, gone = ("paid", 5, "trade", "cr 5000 asset:receivable lot=bill-1 > asset:cash place=treasury"), ("gone", 6, "trade", "cr 15000 asset:receivable lot=bill-1 > expense:credit agreed")
+        for bid, brings in ((900, 5000), (400, 4000), (None, 0)):
+            self.assertEqual(self.judge(bill(paid, gone, bid=bid), "trade", "loss"), ("pays", "revenue-covers-cost", 20000 - 8000 - 15000 + 10000, brings - 8000 + 10000), bid)
+
+    def test_a_claim_given_up_for_another_purpose_leaves_the_sale_open(self):
+        page = self.flows(*bill(("gone", 5, "office", "cr 20000 asset:receivable lot=bill-1 > expense:credit agreed"), other=5000))
+        self.assertEqual({row["id"]: (row["verdict"], int((row["whole"] or row)["result"]), int(row["range"]["low"])) for row in page["purposes"] if row["id"] != "unassigned"}, {
+            "trade": ("unknown", 20000 - 8000 + 5000, 0 - 8000 + 5000), "office": ("unknown", -20000, -20000), "shop": ("unknown", 20000 - 8000 + 5000 - 20000, 0 - 8000 + 5000)})
+        [asked] = of(page["findings"], kind="friend-price")
+        self.assertEqual([asked[key] for key in ("purpose", "amount", "result", "withoutIt", "entries")], ["trade", "20000", "17000", "-3000", ["sold"]])
+
+    def test_only_what_a_stranger_can_still_take_away_is_asked_about(self):
+        made = bill(("doubted", 5, "trade", "cr 15000 asset:allowance lot=bill-1 > expense:credit estimated"), kind="unknown", other=5000)
+        self.assertEqual(self.judge(made, "trade", "loss"), ("unknown", "unknown-party", 20000 - 8000 - 15000 + 5000, 0 - 8000 + 5000))
+        [asked] = of(self.flows(*made)["findings"], kind="unknown-party")
+        self.assertEqual([asked[key] for key in ("amount", "unpaid", "entries")], ["5000", "5000", ["sold"]])
+
+    def test_an_old_claim_counts_with_what_did_not_come_by_the_cutoff(self):
+        end, whole = 24 * 9, 20000 - 8000 + 5000
+        paid = lambda amount, hour=end + 5: ("paid", hour, "trade", f"cr {amount} asset:receivable lot=bill-1 > asset:cash place=treasury")
+        late = lambda *later, known=end + 10, **more: bill(*later, kind="independent", other=5000, stop=end, known=known, **more)
+        self.assertEqual(self.judge(late(), "trade", "old-claim"), ("unknown", "sits-still", whole, whole - 20000))
+        self.assertEqual(self.judge(late(paid(20000))), ("pays", "revenue-covers-cost", whole, whole))
+        self.assertEqual(self.judge(late(paid(10000)), "trade", "old-claim"), ("pays", "revenue-covers-cost", whole, whole - 10000))
+        self.assertEqual(self.judge(late(paid(20000), known=end + 4), "trade", "old-claim"), ("unknown", "sits-still", whole, whole - 20000))
+        for lost in ("expense:credit agreed", "asset:allowance lot=bill-1", "revenue:goods item=plate"):
+            self.assertEqual(self.judge(late(("lost", end + 5, "trade", f"cr 20000 asset:receivable lot=bill-1 > {lost}")), "trade", "old-claim"), ("unknown", "sits-still", whole, whole - 20000), lost)
+        journal, rules = late(paid(20000))
+        journal.rows[-1]["evidence"] = []
+        self.assertEqual(self.judge((journal, rules), "trade", "old-claim"), ("unknown", "sits-still", whole, whole - 20000))
+        journal, rules = late(paid(20000))
+        journal.add("taken-back", end + 5, "collect", "place=aurora purpose=trade party=pal", "cr 15000 asset:cash place=treasury > asset:receivable lot=bill-1", known=end + 6, corrects="paid")
+        self.assertEqual(self.judge((journal, rules), "trade", "old-claim"), ("pays", "revenue-covers-cost", whole, whole - 15000))
+
+    def test_an_old_claim_of_a_friend_is_lost_only_once(self):
+        end, whole = 24 * 9, 20000 - 8000 + 10000
+        self.assertEqual(self.judge(bill(stop=end), "trade", "old-claim"), ("pays", "revenue-covers-cost", whole, whole - 20000))
+        paid = ("paid", end + 5, "trade", "cr 20000 asset:receivable lot=bill-1 > asset:cash place=treasury")
+        for bid, brings in ((1500, 15000), (None, 0)):
+            self.assertEqual(self.judge(bill(paid, stop=end, known=end + 10, bid=bid)), ("pays", "revenue-covers-cost", whole, whole - 20000 + brings), bid)
+
+    def test_a_sale_without_a_record_looks_no_better_than_with_one(self):
+        cash, whole = "asset:cash place=treasury", 20000 - 8000 + 5000
+        for evidence, doubt in ((True, "friend-price"), (False, "no-evidence")):
+            asked = ["friend-price"] * evidence
+            self.assertEqual(self.judge(bill(other=5000, into=cash, evidence=evidence), "trade", *asked), ("unknown", doubt, whole, 0 - 8000 + 5000))
+            self.assertEqual(self.judge(bill(other=5000, bid=1500, evidence=evidence), "trade", *asked), ("unknown", doubt, whole, 0 - 8000 + 5000))
+        self.assertEqual(self.judge(bill(other=5000, into=cash, bid=1500)), ("pays", "revenue-covers-cost", whole, 15000 - 8000 + 5000))
+        self.assertEqual(self.judge(bill(other=5000, into=cash, bid=1500, evidence=False)), ("pays", "revenue-covers-cost", whole, 5000))
+        self.assertEqual(self.judge(bill(other=5000, into=cash, bid=1100, evidence=False)), ("pays", "revenue-covers-cost", whole, 5000))
+        self.assertEqual(self.judge(bill(other=5000, into=cash, bid=700, evidence=False)), ("pays", "revenue-covers-cost", whole, 7000 - 8000 + 5000))
+        self.assertEqual(self.judge(bill(other=5000, into=cash, kind="independent", evidence=False)), ("pays", "revenue-covers-cost", whole, 5000))
+
+    def test_a_small_claim_without_a_record_hides_no_price_of_a_friend(self):
+        journal, rules = bill(other=5000, into="asset:cash place=treasury")
+        journal.rows[1]["moves"].append({"unit": "cr", "amount": "100", "from": {"account": "asset:cash", "place": "treasury"}, "to": {"account": "expense:fee"}, "basis": "asserted", "clears": None})
+        self.assertEqual(self.judge((journal, rules), "trade", "friend-price"), ("unknown", "friend-price", 20000 - 8000 + 5000 - 100, 0 - 8000 + 5000 - 100))
+
+    def test_a_sale_without_a_time_can_have_been_a_friend_s_in_this_period(self):
+        cash = "asset:cash place=treasury"
+        self.assertEqual(self.judge(bill(other=5000, into=cash, hour=None)), ("unknown", "no-time", 5000, 5000 - 8000))
+        self.assertEqual(self.judge(bill(other=5000, into=cash, hour=None, kind="independent")), ("pays", "revenue-covers-cost", 5000, 5000))
+
+    def test_an_old_claim_from_a_sale_without_a_record_is_lost_only_once(self):
+        end, whole = 24 * 9, 20000 - 8000
+        for evidence in (True, False):
+            self.assertEqual(self.judge(bill(kind="independent", stop=end, evidence=evidence), "trade", "old-claim"), ("pays", "revenue-covers-cost", whole + 10000, whole + 10000 - 20000))
+        journal, rules = bill(kind="independent", stop=end, receipt="r-1", other=1000)
+        journal.rows.insert(2, {**journal.rows[1], "id": "sold-again"})
+        self.assertEqual(self.judge((journal, rules), "trade", "old-claim"), ("unknown", "sits-still", 2 * whole + 1000, 2 * whole + 1000 - 2 * 20000))
 
     def test_a_price_of_zero_is_no_price(self):
         self.assertEqual(self.judge(gift(0), "ore-run", "unpriced-input"), self.judge(gift(None), "ore-run", "unpriced-input"))
@@ -1623,6 +1723,44 @@ class Standard(Case):
         rows, _ = self.waits(loans(first, (30, "loan-1", -60), (31, "loan-2", 100)), 32)
         self.assertEqual(rows, [("loan-1", "40", 1), ("loan-2", "100", 1)])
 
+    def test_what_was_settled_by_the_cutoff_raises_no_question(self):
+        end = 24 * 9
+        began = {"old-claim": "cr 500 revenue:service > asset:receivable", "overdue-debt": "cr 500 liability:payable > expense:upkeep",
+            "overdue-promise": f"cr 500 memo:contra > memo:promised agreed\nclock {48 * HOURS} memo:contra > memo:due agreed", "unfinished-job": "cr 500 asset:stock item=fuel lot=- > asset:wip:fuel allocated",
+            "late-shipment": "item:water 500 held:free item=water lot=- > held:transit", "unexplained": "cr 500 equity:unidentified lot=- > asset:cash place=treasury lot=-",
+            "uncertain": "count 500 memo:contra > memo:open:uncertain"}
+        ended = {"old-claim": "asset:receivable > asset:cash place=treasury lot=-", "overdue-debt": "asset:cash place=treasury lot=- > liability:payable", "overdue-promise": "memo:promised > memo:contra agreed",
+            "unfinished-job": "asset:wip:fuel > asset:stock item=ore lot=- allocated", "late-shipment": "held:transit > held:free lot=-", "unexplained": "revenue:service > equity:unidentified lot=- clears=began:0",
+            "uncertain": "memo:open:uncertain > memo:contra"}
+        units = {"late-shipment": "item:water", "uncertain": "count"}
+        for kind, opening in began.items():
+            for amount, known, evidence, left in ((0, 5, True, 500), (200, 5, True, 300), (500, 5, True, 0), (500, 3, True, 500), (500, 5, False, 500)):
+                books = Desk(20000)
+                books.buy("water", 0, "water", 500, 500)
+                books.buy("fuel", 0, "fuel", 500, 500)
+                books.add("began", 1, "begin", "place=aurora purpose=store lot=deal-1 party=vega", opening)
+                if amount:
+                    books.add("ended", end + 4, "end", "place=aurora purpose=store lot=deal-1 party=vega", f"{units.get(kind, 'cr')} {amount} {ended[kind]}", evidence=evidence)
+                page = self.flows(books, policy([purpose("store", None, "support")], stop=end, known=end + known), "--all")
+                asked = [int(row["amount"]) for row in page["findings"] if row["kind"] == kind]
+                self.assertEqual(asked, [left] * (left > 0), (kind, amount, known, evidence))
+                row = self.purpose(page, "store")
+                [told] = [line for line in row["waiting"] + row["unexplained"] if line["amount"] == "500" and "settled" in line and line["unit"] == units.get(kind, "cr")]
+                self.assertEqual(int(told["settled"]), 500 - left, (kind, amount, known, evidence))
+
+    def test_the_rest_of_a_claim_is_as_old_as_what_is_left_of_it(self):
+        end = 24 * 9
+        books = Desk(20000)
+        books.add("old", 1, "sell", "place=aurora purpose=store party=vega", "cr 500 revenue:service > asset:receivable lot=bill-1")
+        books.add("new", end - 24, "sell", "place=aurora purpose=store party=vega", "cr 70 revenue:service > asset:receivable lot=bill-1")
+        books.add("paid", end + 4, "collect", "place=aurora purpose=store party=vega", "cr 500 asset:receivable lot=bill-1 > asset:cash place=treasury")
+        books.add("more", end + 4, "sell", "place=aurora purpose=store party=vega", "cr 900 revenue:service > asset:receivable lot=bill-1")
+        for known, asked in ((end + 3, [("570", "0", True)]), (end + 5, [])):
+            page = self.flows(books, policy([purpose("store", None, "support")], stop=end, known=known), "--all")
+            self.assertEqual([(row["amount"], row["sinceMs"], row["pastLimit"]) for row in page["findings"] if row["kind"] == "old-claim"], [(amount, str(HOURS), late) for amount, _, late in asked])
+            [told] = self.purpose(page, "store")["waiting"]
+            self.assertEqual((told["amount"], told["settled"], told["sinceMs"]), ("570", "500" if not asked else "0", str(HOURS)))
+
     def test_goods_that_change_the_ship_are_on_the_way_since_they_left(self):
         def trip(swaps, stop):
             books = Desk(20000)
@@ -2035,6 +2173,17 @@ class Docs(Case):
         change = json.loads((STORIES / "weeks.change.json").read_text())["result"]["parts"]
         hundredths = {part: int(Decimal(amount.replace(",", "").replace("−", "-")) * 100) for part, amount in steps}
         self.assertEqual(hundredths, {part["part"]: int(part["amount"]) for part in change})
+
+    def test_the_table_of_a_claim_that_is_lost_once_is_what_the_program_says(self):
+        [table] = re.findall(r"^\| What became of the 200 cr .*?\n\n", self.PAGES[1], re.M | re.S)
+        number = lambda text: int(Decimal(re.search(r"−?[\d,.]+$", text.strip())[0].replace("−", "-")) * 100)
+        shown = [(number(result), number(worst), dict(re.findall(r"`([a-z-]+)` (−?\d+)", gaps))) for _, result, worst, gaps in (line.strip("|").split("|") for line in table.strip().splitlines()[2:])]
+        doubted, gone = "cr {} asset:allowance lot=bill-1 > expense:credit estimated", "cr 20000 asset:receivable lot=bill-1 > expense:credit agreed"
+        paid = "cr 20000 asset:receivable lot=bill-1 > asset:cash place=treasury"
+        made = (bill(other=0), bill(other=0, stop=24 * 9), bill(("doubted", 5, "trade", doubted.format(15000)), other=0), bill(("gone", 5, "trade", gone), other=0),
+            bill(("paid", 96, "trade", paid), other=0, stop=48, known=120, bid=1500))
+        rows = [self.purpose(self.flows(*one), "trade") for one in made]
+        self.assertEqual([(int(row["result"]), int(row["range"]["low"]), {gap["what"]: str(int(gap["low"]) // 100).replace("-", "−") for gap in row["range"]["gaps"]}) for row in rows], shown)
 
 
 class Refusals(Case):

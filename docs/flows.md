@@ -230,11 +230,21 @@ flowchart LR
 | `unexplained-receipt` | | the amount |
 | `unexplained-payment`, `missing-goods` | the amount | |
 | `unpriced-input` | the units at the independent ask, or without a limit if there is none | |
-| `friend-price`, `unknown-party` | what a sale brought above the independent bid, or above what was paid by the cutoff, whichever is more. All of it if there is no bid. A bid below half of what others ask is none ([403](../STANDARD.md#403--independent-price)). For an input from a friend: what was taken off the ask, or without a limit if there is none. Asks at the place of the purchase come first, and those of other places fill what is left | |
-| `no-evidence`, `same-receipt` | what the entry brought | what it cost |
-| `no-time` | what the entries cost | what they brought |
-| `sits-still` | jobs and claims past their limit ([318](../STANDARD.md#318--nothing-sits-still)) | |
+| `friend-price`, `unknown-party` | what a sale brought above the independent bid, or above what was paid by the cutoff, whichever is more, less what is lost already. All of it if there is no bid. A bid below half of what others ask is none ([403](../STANDARD.md#403--independent-price)). For an input from a friend: what was taken off the ask, or without a limit if there is none. Asks at the place of the purchase come first, and those of other places fill what is left | |
+| `no-evidence`, `same-receipt` | what the entry brought. For a sale to a friend or an unknown party without a record what `friend-price` would take, if that is more | what it cost |
+| `no-time` | what the entries cost, and what a friend or an unknown party is said to have paid | what they brought |
+| `sits-still` | jobs and claims past their limit ([318](../STANDARD.md#318--nothing-sits-still)), as far as nothing came back by the cutoff | |
 | `late-receipts` | what came too late for the last report, if that happened again and again ([805](../STANDARD.md#805--materiality)) | the same, if it was income |
+
+A thing can be lost only once ([805](../STANDARD.md#805--materiality)). Lantern sells plates that cost 80 cr to a friend, who promises 200 cr. Nobody else bids for plates:
+
+| What became of the 200 cr | Result, cr | At worst, cr | `gaps` |
+|---|---:|---:|---|
+| Still open | 200 − 80 = 120 | 0 − 80 = −80 | `friend-price` −200 |
+| Past the limit | 200 − 80 = 120 | 0 − 80 = −80 | `sits-still` −200, `friend-price` 0 |
+| 150 given up, 50 open | 200 − 80 − 150 = −30 | 0 − 80 = −80 | `friend-price` −50 |
+| All given up | 200 − 80 − 200 = −80 | 0 − 80 = −80 | `friend-price` 0 |
+| Paid two days after the end, known by the cutoff. Vega bids 150 | 200 − 80 = 120 | 150 − 80 = 70 | `friend-price` −50 |
 
 An event marked `uncertain` moves nothing and widens no range. It is a question in `findings`. An entry without a time that was known before the period began belongs to an earlier report. It counts only for an order that is judged since its first entry.
 
@@ -277,6 +287,7 @@ A finding is a question to the leader, never an instruction ([802](../STANDARD.m
 | What still runs is marked | `stillRunning` is how much of the amount belongs to unfinished orders below. It may still come back |
 | Small amounts stand together | At most 5 rows of a kind are shown, none below `materiality`. The others share one row marked `rest`, with their number, their sum and what they have in common |
 | The largest share comes first | `weight` is the amount in millionths of all that was there or came in, in the same unit. Credits and hours come before goods |
+| What was settled in time is no question | A claim that was paid, a job that ended, a debt or a promise that was met, or an amount that was explained after the end: if it has a receipt and was known by the cutoff, `settled` in the row says so, and the question is only about the rest |
 | Nothing fires on a guess | No entry, no finding. A finding about a price needs a quote not older than `limits.freshMs` |
 
 ## Compare two weeks
@@ -354,6 +365,7 @@ Each limit takes a number or `all`. **What is cut is never dropped.** It stands 
 | Is there more stock than the floor? | The policy has no floors. Stock declared for use is held against what was used |
 | Did a friend post this quote, and what shows it? | A quote in the policy names neither its sender nor a record. Each one counts as independent |
 | Since when is this party independent, and what shows it? | The policy names one kind for each party, without a date or a record |
+| Would the stock still bring what it cost? | A verdict looks at what was sold. `gaiap close` holds stock for sale against the bids ([306](../STANDARD.md#306--stock-for-use-and-stock-for-sale)) |
 | Does this work bring enough for an hour? | Only if the policy sets `limits.perHour`. The report repeats the limits it used |
 
 ## The exact rules
@@ -382,7 +394,10 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 | Receipts that keep coming | Looks at the three periods of `lookBackMs` before the report. An entry came late if the report of its own time could not know it: it came after `prior.knownByMs`, or longer after the end than this report waits. If at least two of the three changed the result the same way, each by at least a tenth of the last one, this report may still change by as much as the last one. If it is shorter than those periods, by the same part of it. Nothing is expected of a purpose that did nothing in the period, and nothing counts from before the books were kept. Results in native units follow the same rule |
 | First entry of a purpose | The first that names it or something below it |
 | On average | Each amount times the time it lay there, ÷ the length of the period. Each row is rounded for itself, to the nearest unit, halves up |
-| Not paid by the cutoff | What is still open of the claim that the sale made. The oldest claim is paid first. A payment after the end counts if it was known by the cutoff. A new name or a loan is no payment. A claim past its limit is doubted for that alone |
+| Not paid by the cutoff | What is still open of the claim that the sale made. The oldest claim is paid first. A new name or a loan is no payment |
+| Settled after the end | What left the open account after the end, if the entry has a receipt, was not only asserted and was known by the cutoff. Each entry counts with its corrections, and the oldest part goes first. What Lantern holds or is owed is settled only by what came back for it, never by a loss, an allowance or a credit note. The age of the rest is that of its oldest part. Doubts about claims and jobs look at the rest alone. An amount that was explained after the end still widens the range, because the books count it later |
+| Lost only once | A claim that was given up, stands behind an allowance or is past its limit is taken out of what `friend-price`, `unknown-party`, `no-evidence` and `same-receipt` take from its sale. If its loss stands under another purpose, the purpose of the sale stays open, and a parent of both counts the loss once |
+| A friend's deal without a record | The worse of two: it did not happen, or it did at a friend's price. Deals with a record take the bids first. Without a time no bid can be the nearest one, so such a sale brings nothing at worst |
 | No price, no claim | A price of zero is no price. What only secures a loan is no claim that waits |
 | Paid to an officer | Cash that left the faction to the officer in force at that time, as far as it was known when the entry was booked. A purpose without a revision has the officer of the next one above it. Nothing is set off against it. The hours are those that the officer worked in the period for the same purpose, or for one below it without a revision of its own |
 | Alone | Nobody else is named in an entry of that purpose in the period |

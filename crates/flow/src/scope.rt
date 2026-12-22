@@ -28,6 +28,8 @@ pub struct Scope<'a> {
     pub counted: bool,
     pub corrections: usize,
     pub undated: Vec<Entry>,
+    pub after: Vec<Entry>,
+    pub news: Vec<u32>,
     folded: Vec<Entry>,
     chains: BTreeMap<u32, Vec<u32>>,
     spots: Vec<Spot>,
@@ -165,6 +167,7 @@ impl<'a> Scope<'a> {
         let mut heads: BTreeMap<Sym, Sym> = BTreeMap::new();
         let mut later: BTreeMap<Sym, Vec<u32>> = BTreeMap::new();
         let mut loose: BTreeMap<Sym, Vec<u32>> = BTreeMap::new();
+        let mut next: BTreeMap<Sym, Vec<u32>> = BTreeMap::new();
         let period = policy.period;
         let beyond = |entry: &Entry| entry.effective.is_some_and(|time| time > period.to) || entry.admitted.is_some_and(|time| time > period.known);
         for entry in &journal.entries {
@@ -174,8 +177,11 @@ impl<'a> Scope<'a> {
         }
         for at in 0..journal.entries.len() {
             let entry = &journal.entries[at];
-            if beyond(entry) { continue; }
             let first = heads.get(&entry.id).copied().unwrap_or(entry.id);
+            if beyond(entry) {
+                if entry.admitted.is_some_and(|time| time <= period.known) { next.entry(first).or_default().push(at as u32); }
+                continue;
+            }
             if let Some(chain) = loose.get_mut(&first) { chain.push(at as u32); }
             else if entry.corrects.is_none() { timed.push((entry.effective.unwrap_or(0), !effort(journal, entry), journal.text(entry.id), at as u32)); }
             else { later.entry(first).or_default().push(at as u32); }
@@ -186,6 +192,14 @@ impl<'a> Scope<'a> {
             undated.push(fold(journal, &chain)?);
         }
         undated.sort_by(|a, b| journal.text(a.id).cmp(journal.text(b.id)));
+        let (mut after, mut news) = (Vec::new(), Vec::new());
+        for (_, mut chain) in next {
+            chain.sort_by_key(|index| journal.entries[*index as usize].revision);
+            after.push(fold(journal, &chain)?);
+            news.extend(chain);
+        }
+        after.sort_by(|a, b| a.effective.cmp(&b.effective).then(journal.text(a.id).cmp(journal.text(b.id))));
+        news.sort();
         timed.sort();
         let raw = journal.entries.len();
         let (mut order, mut folded, mut chains) = (Vec::new(), Vec::new(), BTreeMap::new());
@@ -203,7 +217,7 @@ impl<'a> Scope<'a> {
             folded.push(fold(journal, &chain)?);
         }
         let none = |text: &str| journal.names.find(text).unwrap_or(NONE);
-        let mut scope = Scope { journal, policy, order, start, most, credits: none("cr"), hours: none("ms"), each: none("count"), counted: false, corrections, undated, folded, chains,
+        let mut scope = Scope { journal, policy, order, start, most, credits: none("cr"), hours: none("ms"), each: none("count"), counted: false, corrections, undated, after, news, folded, chains,
             spots: Vec::new(), kinds: Vec::new(), units: Vec::new(), blanks: Vec::new(), wares: BTreeMap::new(), items: BTreeMap::new(), apart: BTreeSet::new(),
             kept: journal.entries.iter().filter_map(|entry| entry.admitted).min() };
         for cell in 0..journal.cells.len() { scope.settle(cell as u32); }

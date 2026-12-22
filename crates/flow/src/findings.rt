@@ -304,7 +304,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             if unit == scope.credits { self.native(&mut found, units.get(&at).copied()); }
             out.push(found);
         }
-        for row in &self.opened.rows {
+        for row in &self.opened.rest {
             if row.what != "unidentified" { continue; }
             let at = Dims { place: row.place, item: row.item, party: row.party, purpose: row.purpose, ..NOWHERE };
             let mut found = self.new("unexplained", at, row.unit, row.amount, "everything-put-in", self.put(row.unit), row.refs.clone());
@@ -497,7 +497,7 @@ impl<'a, 'b> Finder<'a, 'b> {
     fn late(&self, out: &mut Vec<Finding>) {
         let scope = self.scope;
         let end = scope.policy.period.to;
-        let rows: Vec<&Open> = self.opened.rows.iter().filter(|row| row.amount > 0 || row.what == "work-in-progress").collect();
+        let rows: Vec<&Open> = self.opened.rest.iter().filter(|row| row.amount > 0 || row.what == "work-in-progress").collect();
         let away = |row: &Open| row.life == "parcel" || matches!(row.what, "in-transit" | "with-others");
         for row in rows.iter().copied() {
             let (kind, of) = match row.what {
@@ -776,7 +776,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         }
         let mut open: Option<Finding> = None;
         let mut names: Vec<&str> = Vec::new();
-        for row in self.opened.rows.iter().filter(|row| row.what == "uncertain") {
+        for row in self.opened.rest.iter().filter(|row| row.what == "uncertain") {
             let sum = open.get_or_insert_with(|| self.new("uncertain", NOWHERE, row.unit, 0, "all-entries", (scope.order.len() - scope.start) as i128, Refs::new()));
             sum.amount += row.amount;
             sum.cases = sum.amount as usize;

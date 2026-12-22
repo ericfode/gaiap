@@ -225,11 +225,11 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 
 | Field | Meaning |
 |---|---|
-| `in` `lost` `unexplained` | What ended in its name: used, lost, not known. `nature` is the line of the statement for credits, the end for goods and the activity for hours, and `word` is the detail after it, such as `rent` in `other-costs`. `way` says if an unexplained amount came `in` or went `out` |
+| `in` `lost` `unexplained` | What ended in its name: used, lost, not known. `nature` is the line of the statement for credits, the end for goods and the activity for hours, and `word` is the detail after it, such as `rent` in `other-costs`. `way` says if an unexplained amount came `in` or went `out`, and `settled` how much of it was explained after the end |
 | `back` | What came back: credits, and results in their own unit against `goal`, which is `null` if none above zero was set. `total` counts from the first entry, `whole…` adds the children, `claimed` is only told. `wholeBefore` was reached in the period before, for as many days, and is `null` if the books begin later. `lowered` is how far the goal is below that |
 | `into` | Credits it put into jobs, trips and buildings |
 | `made` `moved` | Goods it brought onto a shelf, and ships and buildings it put into service, with what they cost. Goods it carried to another place. `restsOn` names units without a price inside |
-| `waiting` | What is open. `side` is `ours`, `owed-to-us`, `owed-by-us`, `promised` (what the group is to pay or deliver), `expected` (claimed and not booked, such as from an insurer), `at-risk` or `unknown`. An amount below zero: more came back, or was released, than the books ever sent or promised |
+| `waiting` | What is open. `side` is `ours`, `owed-to-us`, `owed-by-us`, `promised` (what the group is to pay or deliver), `expected` (claimed and not booked, such as from an insurer), `at-risk` or `unknown`. An amount below zero: more came back, or was released, than the books ever sent or promised. `settled`: how much of the amount was paid, came back or was released after the end and was known by the cutoff. Findings ask about the rest |
 | `spent` | Where everything ended that it put in |
 | `full` | Whose money, hours and tokens are in what ended in its name |
 | `unpriced` | The same for goods without a price and for what friends took off |
@@ -266,7 +266,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `route-loss` `losing` `goal-missed` `no-result` | `span`, and `timeMs` if it is in credits. `stillRunning`, but not for `no-result`: how much of the amount belongs to unfinished orders below it. `goals` for a missed goal |
 | `unproven-result` | `span` `goals` |
 | `unpriced-input` | `span`. `unpriced`: the units, each with a `quote` if there is one. `breakEven` if it is one item |
-| `friend-price` | `span` `result` `withoutIt` `noAsk`. `unpaid`: what the friends had not paid by the cutoff |
+| `friend-price` | `span` `result` `withoutIt` `noAsk`. `unpaid`: how much of the amount the friends had not paid by the cutoff, without what is given up or past its limit |
 | `unknown-party` | `parties` `unpaid` `unjudged` |
 | `no-evidence` `same-receipt` `no-time` `late-receipts` | `unjudged` |
 | `uncertain` | `purposes` |

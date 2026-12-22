@@ -122,6 +122,13 @@ def purposes_add_up(page):
         allowed(key, row["authority"])
 
 
+def settled_since(page):
+    for row in page["purposes"]:
+        for line in [*row["waiting"], *row["unexplained"]]:
+            settled, amount = number(line.get("settled", "0")), number(line["amount"] or "0")
+            need(settled * amount >= 0 and abs(settled) <= abs(amount), "more was settled than was open:", line)
+
+
 def lasted(key, row, rows):
     long = row["level"] in ("order", "project")
     need(row["span"] == ("start" if long else "period"), "the span of", key)
@@ -157,6 +164,11 @@ def cuts_agree(page):
     need(all(2 * abs(one - other) <= many + few for one, many in lay for other, few in lay), "the cuts tie up different averages", lay)
 
 
+def still_open(found, waiting):
+    left = {number(line["amount"]) - number(line["settled"]) for line in waiting if "what" in line and all(line[name] == found[name] for name in ("what", "lot", "party", "place", "unit"))}
+    return number(found["amount"]) in left or any("what" not in line for line in waiting)
+
+
 def findings_ask(page):
     rows = {row["id"]: row for row in page["purposes"]}
     for row in page["findings"]:
@@ -167,12 +179,13 @@ def findings_ask(page):
         need(number(row["amount"]) > 0 and row["entries"], "a finding without an amount or an entry:", row)
         need(number(row["amount"]) <= number(row["share"]["amount"]), "a finding larger than what it is a share of:", row)
         need(row["asks"].endswith("?"), "a finding that does not ask:", row)
+        need("what" not in row or still_open(row, rows[row["purpose"] or "unassigned"]["waiting"]), "a question about something that is not open to that amount:", row)
         cited(row)
 
 
 def audit(page):
     broken = [check for check in page["checks"] if not check["holds"]]
     need(not broken, "checks that do not hold:", broken)
-    for test in (ends_once, nodes_balance, origins_end, purposes_add_up, cuts_agree, findings_ask):
+    for test in (ends_once, nodes_balance, origins_end, purposes_add_up, settled_since, cuts_agree, findings_ask):
         test(page)
     return page
