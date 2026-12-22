@@ -413,6 +413,17 @@ def loan_ages(dealings, limit=7):
     return dict(sorted((+ages).items()))
 
 
+def kind_on(when, kind, begins, ends=math.inf, near=7):
+    if begins <= when < ends:
+        return "related"
+    return "unknown" if 0 < begins - when <= near or 0 <= when - ends < near else kind
+
+
+def undone(cost, sold, back=None):
+    joined = back is None
+    return {"stock": cost, "result": 0 if joined else sold - back, "paid in": sold if joined else 0}
+
+
 def shares_of_a_holder(paid, paid_in):
     distributed = min(paid, paid_in)
     return paid - distributed, distributed
@@ -606,6 +617,16 @@ class Examples(Text):
                  f"are left without friends. Lantern as a whole lost {-lantern} cr. The report prints all three.",
                  "It treats the rest of the group as related, and prints the result and the net assets of the whole beside its own.")
 
+    def test_101_a_later_friend(self):
+        gave, given, late, soon = 5, 3, 12, 9
+        self.assertEqual([kind_on(given, "independent", joins) for joins in (late, soon, given)], ["independent", "unknown", "related"])
+        self.assertEqual([kind_on(when, "independent", 20, 30) for when in (12, 13, 19, 20, 29, 30, 36, 37)],
+                         ["independent", "unknown", "unknown", "related", "related", "unknown", "unknown", "independent"])
+        self.has("101", f"`pilot-7` is independent, gives Lantern {gave} cr on day {given} and joins on day {late}. That is {late} − {given} = {late - given} days later, so the {gave} cr stay support. "
+                 f"Had the pilot joined on day {soon}, only {soon} − {given} = {soon - given} days later, nobody could tell. The kind on day {given} would be `unknown`, and the {gave} cr a contribution ([312]).".replace("`", ""),
+                 "everybody in the 7 days before a tie begins and after it ends")
+        self.has("312", "From an owner, a related or an unknown party: a contribution.")
+
     def test_104_a_loss_in_advance(self):
         earned, aside = [20, 0], 8
         shown = [earned[0] - aside, earned[1] + aside]
@@ -623,6 +644,26 @@ class Examples(Text):
         self.row("103.2", "Part", *parts, f"{amount:,}")
         first, second = share(5, [1, 1])
         self.has("103.2", f"Two units cost 5 centi-cr. The first to leave takes {first} and the second takes {second}. {first} + {second} = 5.")
+
+    def test_103_2_kinds_of_cost(self):
+        cost = {"fuel": 3, "fees": 3}
+        whole, names = sum(cost.values()), sorted(cost)
+        [taken, _] = share(whole, [1, 1])
+        parts, alone = dict(zip(names, share(taken, [cost[name] for name in names]))), [share(kind, [1, 1])[0] for kind in cost.values()]
+        self.has("103.2", f"A trip cost {cost['fuel']} centi-cr of fuel and {cost['fees']} of fees. Half of what it brought has landed and takes {whole} ÷ 2 = {taken} centi-cr. "
+                 f"\"Fees\" comes first by name, so these are {parts['fees']} of fees and {parts['fuel']} of fuel. Rounded kind by kind it would take {alone[0]} + {alone[1]} = {sum(alone)}.",
+                 "Where no order is given, sort by name.")
+        chance = random.Random(1032)
+        for _ in range(500):
+            kinds, units = [chance.randrange(0, 40) for _ in range(chance.randrange(1, 6))], chance.randrange(1, 30)
+            whole = sum(kinds)
+            while units and sum(kinds):
+                out = chance.randrange(1, units + 1)
+                [taken, _] = share(sum(kinds), [out, units - out])
+                parts = share(taken, kinds)
+                self.assertTrue(sum(parts) == taken and all(0 <= part <= kind for part, kind in zip(parts, kinds)))
+                kinds, units, whole = [kind - part for kind, part in zip(kinds, parts)], units - out, whole - taken
+            self.assertEqual((sum(kinds), whole), (0, 0))
 
     def test_103_2_a_test_compares_whole_amounts(self):
         part, whole = 33, 100
@@ -726,12 +767,25 @@ class Examples(Text):
             self.assertTrue(opening >= 0 and missing >= 0 and not (opening and missing))
 
     def test_203_an_event_known_only_by_the_time_of_its_record(self):
-        self.has("203", "If only the time of its record is known, the event that explains a line happened at the latest when the line was first seen ([202] (3)).")
+        self.row("203", "An event of which only the time of its record is known", "That of the line, the latest possible moment ([202] (3))", "Cleared as far as the event goes")
         self.has("202", "When only an interval is known, use its latest possible moment, and keep the interval.")
         happened = lambda recorded, seen: min(recorded, seen)
         for seen, recorded in itertools.product(range(9), repeat=2):
             possible = [at for at in range(9) if at <= recorded and at <= seen]
             self.assertEqual(happened(recorded, seen), max(possible))
+
+    def test_203_a_cause_from_before_the_count(self):
+        books, counted, fee, count_day, fee_day = 100, 90, 10, 4, 2
+        self.assertTrue(fee_day < count_day and books - fee == counted)
+        self.has("203", f"On day {count_day} somebody counts {counted} cr, and the books say {books}. Then a receipt turns up for a fee of {fee} cr on day {fee_day}. It is booked on day {fee_day}. "
+                 f"The books now say {books} − {fee} = {books - fee} on day {count_day} as well, and nothing is open.")
+        self.row("203", "One event for two lines, such as goods missing here and found there", "That of the later line", "Both cleared")
+        self.row("203", "Something that happened after the count", "", "Stays open")
+
+    def test_204_two_mistakes(self):
+        booked, true = 3, 2
+        self.has("204", f"A fee was booked with {booked} cr and was in fact {true} cr. The difference comes back, {booked} − {true} = {booked - true} cr. "
+                 f"Another fee of {booked} cr was for a different purpose. Its {booked} cr come back, and {booked} cr are booked there.")
 
     def test_204_a_late_receipt(self):
         profit, fuel = 12, 3
@@ -747,6 +801,11 @@ class Examples(Text):
         self.row("205", "Average", units + more, f"{cost + paid} ÷ {units + more} = {each} each")
         self.row("205", "Sold", up(-gone), f"{gone} × {each} = {cr(out)}")
         self.row("205", "After", units + more - gone, f"{cost + paid} − {cr(out)} = {cr(left)}")
+        lost = 32
+        self.row("205", "Written down", "", up(-lost))
+        self.row("205", "Left", units + more - gone, f"{cr(left)} − {lost} = {cr(left - lost * 100)}")
+        early = share((cost + paid - lost) * 100, [gone, units + more - gone])[0]
+        self.has("205", f"With the write-down first, the sale would cost {gone} × ({cost + paid} − {lost}) ÷ {units + more} = {cr(early)} cr instead of {cr(out)}.")
 
     def test_206_age(self):
         end, count, price = 7 * 24, 6 * 24 + 12, 5 * 24
@@ -802,6 +861,12 @@ class Examples(Text):
         for name, amount in parts.items():
             self.row("303", name, amount)
         self.row("303", "Cost: " + " + ".join(map(str, parts.values())), sum(parts.values()))
+
+    def test_303_one_fee_for_two_goods(self):
+        ore, gas, fee = 600, 300, 90
+        parts = share(fee, [ore, gas])
+        self.has("303", f"Ore for {cr(ore)} cr and gas for {cr(gas)} cr come with one fee of {cr(fee)} cr. "
+                 f"The ore takes {cr(fee)} × {cr(ore)} ÷ {cr(ore + gas)} = {cr(parts[0])} cr and the gas {cr(fee)} − {cr(parts[0])} = {cr(parts[1])} cr.")
 
     def test_303_pool_with_unpriced_units(self):
         units, cost, blind, sold = 10, 60, 4, 5
@@ -889,7 +954,11 @@ class Examples(Text):
         self.assertGreater(large, small)
         self.row("307", f"A tank for {tank} cr raises storage from {small} to {large}. A repair costs {repair} cr", f"The station carries {tank} more. The {repair} are upkeep of the period")
         self.row("307", f"Permit for {days} days, cost {price} cr",
-                 f"{price} ÷ {days} = {price // days} a day. After {gone} days {price} − {price // days * gone} = {price - price // days * gone} is left")
+                 f"{price} ÷ {days} = {price // days} a day. After {gone} days {price} − {price // days * gone} = {price - price // days * gone} is left. "
+                 f"After {days + 1} days it has cost {min(price, price // days * (days + 1))}, not {price // days * (days + 1)}")
+        held, bid, charge = 80, 50, 1
+        self.row("307", f"A hauler carried at {held} cr is offered for sale. An independent bid is {bid} cr, the fee {charge} cr",
+                 f"It would bring {bid} − {charge} = {bid - charge}. Written off {held} − {bid - charge} = {held - (bid - charge)}")
         whole, core = 160, 60
         self.row("307", f"Station of {whole} cr (core {core}, founding fee {whole - core}) is dismantled, the core comes back",
                  f"Core returns at {core}. Loss {whole} − {core} = {whole - core}")
@@ -1067,6 +1136,22 @@ class Examples(Text):
         self.row("317", "Profit", f"{sold} − {cost} = {sold - cost}", f"{sold} − {back} = {up(sold - back)}")
         self.row("317", "Stock", back, cost)
 
+    def test_317_a_ship_on_a_round_trip(self):
+        cost, sold, back = 80, 500, 500
+        true = undone(cost, sold, back)
+        self.assertEqual(sold - back, true["result"])
+        self.has("317", f"A hauler that cost {cost} cr goes to a friend for {sold} cr and comes back two days later for {back} cr. The two trades bring {sold} − {back} = {true['result']} cr, "
+                 f"and the ship stands at {true['stock']} cr as before. Without the rule Lantern earned {sold} − {cost} = {sold - cost} cr and owned a ship of {back} cr.",
+                 "This holds for goods, and for ships, facilities and rights of one kind.")
+
+    def test_317_a_buyer_who_joins(self):
+        cost, sold = 80, 100
+        true = undone(cost, sold)
+        self.assertEqual(sold + true["stock"] - cost, true["result"] + true["paid in"])
+        self.has("317", f"10 plates that cost {cost} cr go to pilot-7 for {sold} cr. Two days later the pilot joins and brings them along. Nothing was sold. "
+                 f"The plates cost {true['stock']} cr as before, and the {true['paid in']} cr are what the pilot paid in. Without the rule Lantern earned {sold} − {cost} = {sold - cost} cr and owned plates of {sold} cr.")
+        self.has("101", "What they had bought from the group comes back as in [317] (6).")
+
     def test_317_agreed_to_come_back(self):
         cost, paid, back = 80, 100, 101
         self.has("317", f"10 plates that cost {cost} cr go to a friend for {paid} cr. Ten days later they come back for {back} cr, as agreed. "
@@ -1186,6 +1271,8 @@ class Examples(Text):
         self.row("403.1", "A trip with own goods on board", 12, "10 lamps worth 80", "20 crates that cost 40", f"12 × 80 ÷ 120 = {cr(loaded['lamps'])} and 12 × 40 ÷ 120 = {cr(loaded['crates'])}")
         job = by_price(4800, {"scrap": 400}, {"plates": 10})
         self.row("403.1", "A job whose plates have no bid", 48, "Scrap worth 4", "10 plates", f"Scrap {cr(job['scrap'])} and plates 48 − 4 = {cr(job['plates'])}")
+        now, later = share(48, [10, 30])
+        self.row("403.1", "A job that gives 10 of its 40 plates today", 48, "", "10 plates now, 30 later", f"Now 48 × 10 ÷ 40 = {now} and later 48 − {now} = {later}")
         bundle = by_price(15000, {"meal": 2000, "trip": 8000}, {"advice": 1})
         self.row("403.1", "A bundle with advice in it", 150, "Meal 20, trip 80", "Advice", f"{cr(bundle['meal'])}, {cr(bundle['trip'])} and 150 − 20 − 80 = {cr(bundle['advice'])}")
         taken = share(5000, [40, 10])

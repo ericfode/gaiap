@@ -477,6 +477,119 @@ class Reports(Books):
         self.close(begins(100, goods("plate", 10, 80, place="aurora")), sell("s", DAY, "plate", 10, 100, party="pilot-5"), back, parties=friends)
         self.settles("C02", [self.earned("sales"), self.earned("other-costs"), self.holds("stock")], [0, cr(1), cr(80)])
 
+    def test_317_special_cases(self):
+        self.says(317, "| With a fee | The fee is part of the difference |", "It came before the sale, and nothing came back |")
+        shelf = begins(1000, goods("plate", 10, 100, place="aurora"))
+        fee = event("b", "buy", 2 * DAY, {"goods": [goods("plate", 10, 210)], "charges": [line("fee", 2)], "by": [CASH]}, place="aurora", party="vega")
+        self.close(shelf, sell("s", DAY, "plate", 10, 200), fee)
+        self.assertEqual([self.earned("sales"), self.earned("other-costs"), self.holds("stock")], [0, cr(212 - 200), cr(100)])
+        self.close(shelf, sell("s", DAY, "plate", 10, 200), buy("b", DAY, "plate", 10, 210))
+        self.assertEqual([self.earned("sales"), self.earned("cost-of-sales"), self.holds("stock")], [cr(200), cr("155"), cr("155")])
+
+    def test_317_a_ship_on_a_round_trip(self):
+        self.says(317, "The two trades bring 500 − 500 = 0 cr, and the ship stands at 80 cr as before.")
+        ship = event("start", "open", 0, {"balances": [cash(1000)], "plant": [{"lot": "ship-1", "item": "hauler", "place": "aurora", "amount": str(cr(80))}]})
+        gone = event("s", "sell", DAY, {"plant": [{"lot": "ship-1", "amount": str(cr(500))}], "by": [CASH]}, place="aurora", party="pilot-5")
+        back = event("b", "buy", 3 * DAY, {"plant": [{"lot": "ship-2", "item": "hauler", "amount": str(cr(500))}], "by": [CASH]}, place="aurora", party="pilot-5")
+        self.close(ship, gone, back)
+        self.assertEqual(self.holds("cash"), cr(1000))
+        self.settles("D65", [self.net(), self.holds("plant")], [0, cr(80)])
+
+    def test_317_a_buyer_who_joins(self):
+        self.says(317, "The plates cost 80 cr as before, and the 100 cr are what the pilot paid in.")
+        joins = event("j", "gain", 3 * DAY, {"how": "contributed", "goods": [goods("plate", 10, 100)]}, place="aurora", party="pilot-5")
+        self.close(begins(1000, goods("plate", 10, 80, place="aurora")), sell("s", DAY, "plate", 10, 100, party="pilot-5"), joins)
+        self.assertEqual(self.holds("cash"), cr(1100))
+        self.settles("D66", [self.net(), self.holds("stock"), self.holds("contributed")], [0, cr(80), cr(100)])
+
+    def test_307_a_ship_for_sale(self):
+        self.says(307, "It would bring 50 − 1 = 49. Written off 80 − 49 = 31")
+        ship = event("start", "open", 0, {"balances": [cash(1000)], "plant": [{"lot": "ship-1", "item": "hauler", "place": "aurora", "amount": str(cr(80))}]})
+        self.close(ship, quotes=[quote("hauler", "bid", 50, 1, 6 * DAY)], uses=[{"item": "hauler", "place": "aurora", "designation": "sale"}])
+        self.settles("D67", self.short("hauler"), cr(80 - 50))
+
+    def test_307_beyond_the_life(self):
+        self.says(307, "After 31 days it has cost 60, not 62")
+        permit = event("p", "begin", HOUR, {"as": "right", "cash": [{"place": "treasury", "amount": str(cr(60))}], "life": {"in": "days", "units": "30"}}, lot="permit-1", party="insurer")
+        used = event("w", "wear", 31 * DAY, {"units": "31", "into": [{"as": "upkeep"}]}, lot="permit-1")
+        self.close(begins(1000), permit, used, days=35)
+        self.assertEqual([self.earned("upkeep"), self.holds("rights")], [cr(60), 0])
+
+    def test_310_what_stands_behind_a_loan(self):
+        self.says(310, "A thing pledged for two debts is printed with both.")
+        owed = [event(f"loan-{name}", "collect", DAY, {"from": [line("borrowed", 100, lot=name)], "to": [CASH]}, party=party) for name, party in (("loan-1", "vega"), ("loan-2", "kestrel"))]
+        behind = [event(f"pledge-{name}", "amend", DAY + HOUR, {"pledged": ["ship-1"]}, lot=name) for name in ("loan-1", "loan-2")]
+        ship = event("start", "open", 0, {"balances": [cash(1000)], "plant": [{"lot": "ship-1", "item": "hauler", "place": "aurora", "amount": str(cr(80))}]})
+        self.close(ship, *owed, *behind)
+        self.assertEqual({row["account"].rpartition(":")[2] for row in self.statement["open"] if row["lot"] == "ship-1"}, {"loan-1", "loan-2"})
+        lent = event("lend", "pay", HOUR, {"from": [CASH], "to": [line("lent", 100, lot="loan-3", dueMs=str(40 * DAY))]}, party="vega")
+        self.close(begins(1000), lent, event("theirs", "amend", 2 * HOUR, {"pledged": ["their-hauler"]}, lot="loan-3"), days=10)
+        asked = [note["subject"] for note in self.notes("insurance-claims")] + [row["lot"] for row in self.flows["findings"] if row["kind"] == "old-claim"]
+        self.settles("D63", asked, [])
+
+    def test_316_what_the_group_has_to_deliver(self):
+        self.says(316, "List open orders, contracts, guarantees and freight in custody: what is promised, to whom, until when.")
+        order = event("o", "begin", HOUR, {"as": "contract", "promised": str(cr(90)), "dueMs": str(5 * DAY)}, lot="contract-1", place="aurora", party="vega")
+        self.close(begins(1000), order, days=10)
+        self.assertEqual([row["kind"] for row in self.statement["open"] if row["account"] == "memo:promised"], ["promised-to-deliver"])
+        self.settles("D64", [row["kind"] for row in self.flows["findings"] if row["lot"] == "contract-1" and row["kind"] == "old-claim"], [])
+
+    def test_101_somebody_pays_a_bill(self):
+        self.says(101, "If not, it is a contribution or support ([312]).")
+        told = []
+        for party, word in (("vega", "support"), ("pilot-5", "contributed")):
+            self.close(begins(1000), event("bill", "spend", DAY, {"by": [line(word, 5)], "into": [line("fee", 5)]}, party=party))
+            told.append([self.net(), self.holds("contributed"), self.holds("cash")])
+        self.assertEqual(told, [[0, 0, cr(1000)], [-cr(5), cr(5), cr(1000)]])
+
+    def test_103_kinds_of_cost(self):
+        self.says("103.2", "Half of what it brought has landed and takes 6 ÷ 2 = 3 centi-cr. \"Fees\" comes first by name, so these are 2 of fees and 1 of fuel.")
+        paid = [event(word, "spend", DAY, {"by": [CASH], "into": [{"to": "run-1", "as": word, "amount": "3"}]}, lot="run-1") for word in ("fuel", "fee")]
+        half = event("y", "yield", 2 * DAY, {"goods": [goods("ore", 1)], "left": "1", "to": {"place": "foundry"}}, lot="run-1")
+        ends = event("z", "close", 3 * DAY, {"into": [{"as": "kind"}]}, lot="run-1")
+        self.close(begins(1000), begin("r", HOUR, "run", "run-1", "quarry"), *paid, half, ends)
+        self.assertEqual([self.earned("fuel"), self.earned("fees"), self.holds("stock")], [3 - 1, 3 - 2, 3])
+
+    def test_203_a_cause_from_before_the_count(self):
+        self.says(203, "The books now say 100 − 10 = 90 on day 4 as well, and nothing is open.")
+        fee = spend("fee", 2 * DAY, "fee", 10, known=5 * DAY)
+        self.close(begins(100), count("c", 4 * DAY, 90), fee)
+        self.assertEqual([[row["amount"] for row in self.notes("unidentified")], self.net(), self.holds("cash")], [["0"], -cr(10), cr(90)])
+
+    def test_204_two_mistakes(self):
+        self.says(204, "The difference comes back, 3 − 2 = 1 cr.", "Its 3 cr come back, and 3 cr are booked there.")
+        moved = []
+        for amount, purpose_now in ((2, "haul"), (3, "scout")):
+            self.close(begins(100), spend("fee", DAY, "fee", 3, purpose="haul"), spend("again", DAY, "fee", amount, purpose=purpose_now, known=2 * DAY, corrects="fee", revision=2),
+                       purposes=[purpose(name, "order", "move") for name in ("haul", "scout")])
+            moved.append(sorted(int(move["amount"]) for entry in self.journal[2:] for move in entry["moves"] if move["unit"] == "cr"))
+        self.assertEqual(moved, [[cr(1)], [cr(3), cr(3)]])
+
+    def test_205_a_write_down_comes_last(self):
+        self.says(205, "With the write-down first, the sale would cost 4 × (240 − 32) ÷ 20 = 41.60 cr instead of 48.")
+        off = event("a", "impair", DAY, {"cause": "price", "goods": [goods("water", 16, 32)]}, place="aurora")
+        self.close(begins(1000, goods("water", 10, 100, place="aurora")), off, buy("b", DAY, "water", 10, 140), sell("s", DAY, "water", 4, 60))
+        self.assertEqual([self.earned("cost-of-sales"), self.earned("impairment"), self.holds("stock")], [cr(48), cr(32), cr(160)])
+
+    def test_303_one_fee_for_two_goods(self):
+        self.says(303, "The ore takes 0.90 × 6 ÷ 9 = 0.60 cr and the gas 0.90 − 0.60 = 0.30 cr.")
+        both = {"goods": [goods("ore", 2, 6), goods("gas", 5, 3)], "charges": [line("fee", "0.90")], "by": [CASH]}
+        self.close(begins(1000), event("b", "buy", DAY, both, place="aurora", party="vega"))
+        self.assertEqual(self.costs("ore", "gas", place="aurora"), [cr("6.60"), cr("3.30")])
+
+    def test_403_a_job_that_delivers_in_parts(self):
+        self.says("403.1", "Now 48 × 10 ÷ 40 = 12 and later 48 − 12 = 36")
+        rows = [begins(1000), buy("b", HOUR, "ore", 30, 48, place="foundry"), begin("j", DAY, "job", "job-1", "foundry", goods("ore", 30)),
+                event("run", "use", DAY + HOUR, {"goods": [goods("ore", 30)], "from": {"lot": "job-1"}}, lot="job-1"),
+                event("first", "yield", 2 * DAY, {"goods": [goods("plate", 10)], "left": "30", "to": {"place": "foundry"}}, lot="job-1")]
+        self.close(*rows)
+        self.assertEqual([self.costs("plate"), self.holds("work-in-progress")], [[cr(12)], cr(36)])
+
+    def test_403_a_bid_of_zero(self):
+        self.says(403, "A price of zero is no price.")
+        self.trip(goods("crystal", 10), goods("gravel", 40), quotes=[quote("crystal", "bid", 10, 10, 6 * HOUR, "foundry"), quote("gravel", "bid", 0, 40, 6 * HOUR, "foundry")])
+        self.assertEqual([self.costs("crystal", "gravel"), self.pile("gravel", "foundry")["unpriced"]], [[cr(50), 0], "40"])
+
     def test_202_the_knowledge_cutoff(self):
         self.says(202, "| Booked on day 8 at 03:00 | Admitted | Yes, before the cutoff |", "| Had it been booked on day 9 | Admitted | No. It becomes a correction ([204]) |")
         filled = 6 * DAY + 23 * HOUR

@@ -15,9 +15,9 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 334 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 30 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 62 |
+| settled | The text decides, and nothing else is missing | 346 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 38 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
 
@@ -318,6 +318,11 @@ Every command of the public API description of 21 December 2026 was held against
 | C97 | A report shows only the station that did well | Lender, buyer of shares | It says so in its first line, treats the rest as related, and prints the result and net assets of the whole | [101] | settled, needs a format |
 | C98 | "Checked", says the report, and the checker is the issuer's second pilot | Lender | The checker is named with their kind. The word of a friend counts like the issuer's own | [904] | settled, needs a format |
 | C99 | A good week books losses in advance, and a bad week takes them back | Buyer of shares | Nothing is booked for what may still happen. A write-off is as high as its rule says | [104], [805] | settled |
+| T01 | A ship that cost 80 cr goes to a friend for 500 cr and comes back for 500 cr. The group "earned" 420 cr and owns a ship of 500 cr | Lender, buyer of shares | What comes back was not sold. That holds for ships, facilities and rights too | [317] | settled, needs code |
+| T02 | A friend pays too much for plates, joins two days later and brings them along | Lender | They come back as if nothing had been sold, and the price is what the friend paid in | [317], [101] | settled, needs code |
+| T03 | A friend is called independent until the day after the deal | Lender | In the 7 days before and after a tie everybody is `unknown`, and at worst a friend | [101], [805] | settled, needs a format |
+| T04 | A new member brings a ship with a receipt from their own second pilot | Buyer of shares | Only what was paid to somebody without a tie supports a cost. Else the ship is unpriced | [101], [902] | settled |
+| T05 | Old ships are offered for half of what they stand for in the books | Lender | What is offered for sale is tested like stock for sale | [307], [306] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -376,6 +381,18 @@ Every command of the public API description of 21 December 2026 was held against
 | P51 | Goods are past their limit, and bids are below their cost. Are both write-downs booked? | Implementer, lender | What sits still comes first, and only the rest is tested against bids. Nothing is lost twice | [318], [306], [805] | settled, needs code |
 | P52 | An initiative has no end. Is it `unfinished` for ever? | Implementer, leader | Never. Like a standing service it is judged for the period alone | [607], [1001] | settled, needs code |
 | P53 | A report for each day: what comes once a week is one-time in every one of them | Lender, implementer | Look-backs take at least 7 days for each period | [806], [602] | settled, needs code |
+| P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
+| P55 | Somebody outside pays a bill of the group. One sentence said contribution, another said support | Implementer | A debt if repayment was agreed. If not, [312] decides by who paid | [101], [312] | settled |
+| P56 | At which time is an event booked that explains an open line? | Implementer | A table of five cases | [203] | settled |
+| P57 | Is a mistake corrected by the difference, or is the entry taken back? | Implementer | An amount by the difference. The time, or who, where and what for, by taking all of it back | [204] | settled |
+| P58 | Goods are sold, written down and counted at one moment | Implementer | First what moves, then the write-down, last the count | [205] | settled |
+| P59 | Two goods come with one fee | Implementer | It follows the price of each | [303] | settled |
+| P60 | A job delivers in two parts, and nobody knows the prices of the second | Implementer | The units say what the first part takes, and its prices divide that | [403.1] | settled |
+| P61 | The fuel and the fees of a trip are rounded one by one, and the sum misses the whole | Implementer | First the whole, then its parts | [103.2] | settled |
+| P62 | A permit for 30 days is used for 31 | Implementer | Nothing loses more than it can | [307] | settled |
+| P63 | Somebody bids zero | Implementer | That is no price. The goods are unpriced, not free | [403] | settled |
+| P64 | Goods are gone, and nobody knows since when. What did they cost? | Implementer | The average when it was booked. Listed, and in no total | [202] | settled |
+| P65 | Goods come back with a fee, at the moment of the sale, or at a price nobody saved | Implementer | A table of special cases | [317] | settled |
 
 ## The leader asks, the report was silent
 
@@ -485,7 +502,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D11 | Hours of work and no sale, `flow` | `costs`, and a leak | The same, since 1209302 | [607] | settled |
 | D12 | Small leaks, `flow` | One row with their number and sum | The same, since d3f7932 | [607] | settled |
 | D13 | The lists of the notes, `close` | Sixteen | All sixteen, since 58804d1. Each also names what the books do not keep | [606] | settled |
-| D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, which record shows it, how many units its pairs traded, when aim and goals were set, the end date of an order and what it still costs to finish it, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, how many pilots may withdraw what, the rules it departs from and why, the whole that a part belongs to, who checked what, a baseline with eleven inputs, the plan and the limits of stores and tanks, and what a way costs among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [507], [1001] | settled, needs a format |
+| D14 | `gaiap-policy/1` | Age and idle limits, members and ties with dates and who is left out, normal runs, who posted a quote, which record shows it, how many units its pairs traded, when aim and goals were set, the end date of an order and what it still costs to finish it, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, how many pilots may withdraw what, the rules it departs from and why, the whole that a part belongs to, who checked what, a baseline with eleven inputs, the plan and the limits of stores and tanks, and what a way costs among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [507], [1001] | settled, needs a format |
 | D15 | `replacement` in `gaiap-statement/1` | A row for each operation and one for the group. Surplus with and without support, lowest cash and what it lacks to the floor, exposure, cycles left, what is spare or short, the two lowest prices, what came of the last plan, for how many periods the cash lasts | One surplus | [404], [500], [504], [507], [508] | settled, needs a format |
 | D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, when the books were read, the bridge to a public counter, all that was ever earned and paid out, each issue with its price, all debts that a pledged thing secures, what a member disputes, the purposes that hang on one pilot | No place for them. `close` prints some of them already | [310], [606], [608], [801], [806], [902], [1009], [1101] | settled, needs a format |
 | D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | The same, since afb9d71 | [607] | settled |
@@ -534,6 +551,11 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D60 | An initiative that misses its goal, `flow` | Judged for the period, `costs` | `unfinished` in every report | [607], [1001] | settled, needs code |
 | D61 | What a place ties up, `close` | The average over the period. The test looks for it as `average` beside `holds` | What lies there at the end | [602] | settled, needs code |
 | D62 | Reports shorter than a week, `close` and `flow` | Each of the three periods before is at least 7 days long | As short as the report. A weekly loss is one-time every day, and three days of use are all that "for use" covers | [806], [602], [306] | settled, needs code |
+| D63 | A thing of others behind a claim of the group, `close` and `flow` | It stands beside the loan. It is no claim itself and has no age | `close` lists it as an insurance claim that waits for "payment or refusal". `flow` asks why it has not come back yet | [310], Annex B | settled, needs code |
+| D64 | What the group has promised to deliver, `flow` | The group owes it | A claim of the group: "Why has this not come back yet?" | [316], Annex B | settled, needs code |
+| D65 | A ship that is sold and bought back, `book` | Nothing was sold, as with goods | A gain of 420 cr, and a ship of 500 cr. `close` names the round trip with zero for each amount | [317] | settled, needs code |
+| D66 | A buyer who joins and brings the goods, `book` | Nothing was sold, and the price was paid in | A profit of 20 cr, and plates of 100 cr | [317], [101] | settled, needs code |
+| D67 | A ship that is offered for sale, `close` | Tested like stock for sale | Not tested | [307], [306] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
