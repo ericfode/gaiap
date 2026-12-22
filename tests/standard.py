@@ -357,6 +357,27 @@ def at_worst(sales, inputs):
     return sum(itertools.starmap(tied, sales)) - sum(itertools.starmap(dear, inputs))
 
 
+def in_rounds(answer, loose):
+    out, best, alone = frozenset(), answer(frozenset()), [answer(frozenset([item])) for item in loose]
+    while True:
+        now = answer(out)
+        turned = out ^ frozenset(item for item in loose if answer(out ^ {item}) < now)
+        if turned == out or answer(turned) >= best:
+            return min([best, *alone])
+        out, best = turned, answer(turned)
+
+
+def one_pool(steps, out=frozenset()):
+    units, held, made = 0, 0, 0
+    for at, (kind, amount, paid, counts) in enumerate(steps):
+        if at in out:
+            continue
+        cost = paid if kind == "in" else round_alone(held * amount, units)
+        units, held = (units + amount, held + paid) if kind == "in" else (units - amount, held - cost)
+        made += (paid - cost) * (kind == "out" and counts)
+    return made
+
+
 def revised(versions):
     seen, possible = set(), [0]
     for amount, records in versions:
@@ -2584,6 +2605,36 @@ class Examples(Text):
         self.assertEqual([sum(cost(steps)) for steps in ([cheap[0], *halves], [cheap[0], dear, *halves], late)], [*costs, 500 + 3500])
         dear, brings = [("in", 10, 10000), ("out", 10, 0), ("in", 10, 1000), ("out", 10, 0)], 3000
         self.assertEqual([brings - cost(dear)[-1], brings - cost(dear[:1] + dear[2:])[-1]], [2000, -2500])
+
+    def test_805_a_purchase_in_two_halves(self):
+        old, half, sold = ("in", 10, 10000, False), ("in", 45, 450, False), ("out", 10, 5000, True)
+        steps = [old, half, half, sold]
+        shown, one, both = (one_pool(steps, frozenset(out)) for out in ([], [1], [1, 2]))
+        self.assertEqual([shown, one, both, in_rounds(lambda out: one_pool(steps, out), [1, 2])], [3910, 3100, -5000, -5000])
+        self.has("805", f"The 90 plates were typed as two purchases of 45 for 4.50 cr each. Without one of them ten plates cost 10 × 104.50 ÷ 55 = {(5000 - one) // 100} cr, and 50 − {(5000 - one) // 100} = {up(one // 100)} cr. "
+                 f"That is less than {exact(shown)}, so the first round leaves both out, and 50 − 100 = {up(both // 100)} cr. "
+                 f"Whoever adds up what each half changes gets {exact(shown)} − 2 × {exact(shown - one)} = +{exact(shown - 2 * (shown - one))} cr, and calls it certain.",
+                 "Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows.", "Never add up what each of them changes. The best end is found the same way.")
+        self.drawn('T["Turn at once every item<br/>whose other end alone<br/>makes it worse"]', "W -- yes --> T", "W -- no --> E")
+
+    def test_805_rounds_find_what_every_combination_finds(self):
+        draw, ends, found, added, better = random.Random(805), 0, 0, 0, 0
+        for _ in range(500):
+            steps = [("in", 60, draw.randint(0, 60_000), False)]
+            for _ in range(draw.randint(2, 9)):
+                kind = draw.choice(("in", "in", "out"))
+                steps.append((kind, draw.randint(1, 40 if kind == "in" else 6), draw.randint(0, draw.choice((4_000, 40_000))), draw.random() < 0.7))
+            loose = [at for at in range(1, len(steps)) if draw.random() < 0.6]
+            every = [one_pool(steps, frozenset(some)) for many in range(len(loose) + 1) for some in itertools.combinations(loose, many)]
+            for sign, true in ((1, min(every)), (-1, -max(every))):
+                answer = lambda out: sign * one_pool(steps, out)
+                shown = answer(frozenset())
+                total = shown + sum(min(0, answer(frozenset([item])) - shown) for item in loose)
+                self.assertGreaterEqual(in_rounds(answer, loose), true)
+                ends, found, added, better = ends + 1, found + (in_rounds(answer, loose) == true), added + (total == true), better + (total > true)
+        self.assertEqual(found, ends)
+        self.assertIn(f"of {ends:,} ends in random weeks it finds {added}, and {better} look better than they are. The rounds find all {found:,}.", RATIONALE.read_text())
+        self.assertGreater(2 ** 20, 1_000_000)
 
     def test_805_an_entry_without_a_time(self):
         def costs(steps):

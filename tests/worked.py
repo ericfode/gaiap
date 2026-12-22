@@ -1898,9 +1898,19 @@ class Reports(Books):
         sold = {**sell("s", DAY, "crate", 10, 100, purpose="shop"), "evidence": []}
         self.close(begins(1000, goods("crate", 10, 80, place="aurora")), sold, buy("b", 3 * DAY, "crate", 10, 60, purpose="shop"), count("c", 7 * DAY, 1040), shelf(crate=10), purposes=works)
         found.append(self.both_ways("shop"))
-        found += [closing for closing, _ in self.two_weeks_of_an_order()]
+        found += [closing for closing, _ in self.two_weeks_of_an_order()] + [self.two_halves()[2]]
         self.settles("E10", found, [("unknown", [-50, 39], [-50, 39]), ("unknown", [-25, 20], [-25, 20]), ("unknown", [-5, 40], [-5, 40]), ("unknown", [-5, 10], [-5, 10]),
-                                    ("unknown", [-5, 30], [-5, 30]), ("costs", [-25, -20], [-25, -20]), ("unknown", [0, 40], [0, 40]), [-5, 40], [-5, 40]])
+                                    ("unknown", [-5, 30], [-5, 30]), ("costs", [-25, -20], [-25, -20]), ("unknown", [0, 40], [0, 40]), [-5, 40], [-5, 40], [-50, 39]])
+
+    def two_halves(self):
+        typed = [{**buy(f"b{number}", DAY + number * HOUR, "plate", 45, "4.50", purpose="order-1"), "evidence": []} for number in range(2)]
+        self.close(begins(1000, goods("plate", 10, 100, place="aurora")), *typed, sell("s", 2 * DAY, "plate", 10, 50, purpose="shop"), count("c", 7 * DAY, 1041), shelf(plate=90),
+                   purposes=[purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")])
+        return self.both_ways("shop")
+
+    def test_805_a_purchase_in_two_halves(self):
+        self.says(805, "That is less than 39.10, so the first round leaves both out, and 50 − 100 = −50 cr.", "Whoever adds up what each half changes gets 39.10 − 2 × 8.10 = +22.90 cr, and calls it certain.")
+        self.settles("E22", self.two_halves()[:2], ("unknown", [-50, 39]))
 
     def two_weeks_of_an_order(self):
         week, works, found = 7 * DAY, [purpose("order-1", "order", "earn"), purpose("mine", "standing", "make", plate=10)], []

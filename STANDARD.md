@@ -2285,13 +2285,14 @@ flowchart TD
 1. Everything is booked and shown, whatever its size. Materiality only decides the status of the report ([801]) and which verdicts are blocked.
 2. For each open item find the worst and the best value it could have for the group (table below). If several rows fit, take the worst and the best of all of them, never their sum. What was paid, came back or was finished by the knowledge cutoff is open no more ([806] (4)).
 3. Recompute every verdict of the report (second table) with the worst value, then with the best. If one verdict differs, the item is material. Where a side has no limit, take the answer that holds beyond every number: a cost without a limit turns each "yes" and leaves each "no".
-4. Do the same with all open items together, once all at their worst and once all at their best. A thing can be lost only once: together its open items take at most its carrying amount.
+4. Do the same with all open items together, once all at their worst and once all at their best, in the rounds of (11). A thing can be lost only once: together its open items take at most its carrying amount.
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
 8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). Work both out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
-10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). The worst and the best answer of all these cases are its two ends. It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party.
+10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). The worst and the best answer of all these cases are its two ends. It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party. Of two moments with the same answer the earlier counts.
+11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Once all that hurt the answer are turned, look at every item again. The answers with one item alone count too. Never add up what each of them changes. The best end is found the same way.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -2303,6 +2304,14 @@ flowchart TD
   V --> S{{"The same answer<br/>at both ends?"}}
   S -- yes --> A["The answer stands.<br/>The item is printed"]
   S -- no --> U["The answer is unknown.<br/>The item is material"]
+```
+
+```mermaid
+flowchart LR
+  A(["The answer<br/>as shown"]) --> T["Turn at once every item<br/>whose other end alone<br/>makes it worse"]
+  T --> W{{"Worse than the<br/>round before?"}}
+  W -- yes --> T
+  W -- no --> E(["The worst answer<br/>on the way"])
 ```
 
 | Open item | At its worst | At its best |
@@ -2345,6 +2354,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | Case | Shown, cr | The other end, cr | Answer | What is judged |
 |---|---:|---:|---|---|
 | A purchase that nobody can show | +39.10 | −50 | `unknown` | The shop |
+| A purchase in two halves | +39.10 | −50 | `unknown` | The shop |
 | A purchase without a time | +40 | −5 | `unknown` | The shop |
 | A sale without a time | +10 | −2 | `unknown` | The shop |
 | A sale that nobody can show | +120 | 0, and nothing sold | `unknown` | The shop |
@@ -2370,9 +2380,11 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | Many small gaps | 0.80 each | 2.40 together | material | Three gaps, with a limit of 2 cr |
 | Lost only once | 100 | nothing | 100 less, and not 140 | 10 crates |
 
-<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 8 cases</summary>
+<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 9 cases</summary>
 
 > **Example, a purchase that nobody can show.** The shop holds 10 plates that cost 100 cr. Somebody books 90 more for 9 cr, without a record. Now ten plates cost 10 × 109 ÷ 100 = 10.90 cr, and the shop sells ten for 50 cr: 50 − 10.90 = +39.10 cr. At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`.
+
+> **Example, a purchase in two halves.** The 90 plates were typed as two purchases of 45 for 4.50 cr each. Without one of them ten plates cost 10 × 104.50 ÷ 55 = 19 cr, and 50 − 19 = +31 cr. That is less than 39.10, so the first round leaves both out, and 50 − 100 = −50 cr. Whoever adds up what each half changes gets 39.10 − 2 × 8.10 = +22.90 cr, and calls it certain.
 
 > **Example, a purchase without a time.** The shop holds 10 plates that cost 10 cr, and sells ten for 50 cr: 50 − 10 = +40 cr. An undated receipt says that 10 more came for 100 cr. It is in no total ([202] (4)). If they were there before the sale, ten plates cost 10 × 110 ÷ 20 = 55 cr, and 50 − 55 = −5 cr. The verdict is `unknown` again. An order that sells five of them last week and five this week gets the same two answers, in the report of this week and in one over both weeks.
 
@@ -3422,7 +3434,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
-| [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, of what friends owe or hold, of sales that the group paid for itself, and of what came in at the last moment | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
+| [805] | Could it change a decision? | Compute the verdict at both ends of each open item, and of all together in rounds, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, of what friends owe or hold, of sales that the group paid for itself, and of what came in at the last moment | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
 | [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was settled by the cutoff and what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
 | [902] | Shares are capital, notes are debts | Shares count when paid for. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |

@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 476 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 42 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 44 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 8 |
@@ -286,6 +286,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T65 | Somebody leaves the time off a sale. Its water had cost 72 cr on day 1, and only 36 cr after a cheap purchase on day 2 | Implementer, leader | Every moment until it was seen is tried. The worst and the best answer are the two ends | [805], [202] | settled, needs code |
 | T66 | Recruiting gives newcomers credits, and they spend them in the shop. The shop `pays`, and the leader builds a second one | Leader | At worst the shop sold for the group's own money. The group as a whole stands the same either way | [805], [607] | settled, needs code |
 | T67 | The shop loses 20 cr on its water. A friend buys 10 crates from it for 100 cr and sells them back for 60 cr, all in cash, and the shop `pays` | Leader, lender | A gain on what a friend sold back is worth no more than a sale to that friend. At worst there is none | [607], [317] | settled, needs code |
+| T68 | Somebody types a cheap purchase in two halves. Without one of them the shop still pays, and without both it loses 50 cr | Leader, implementer | All open items together go in rounds. What hurts is turned at once, until nothing gets worse. What each one changes alone is never added up | [805] | settled, needs code |
 
 <details><summary><b>123 more rows, all settled</b></summary>
 
@@ -433,7 +434,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
-| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E04, E05, E10, E12, E18, E19 and E20 | [607], [801] | settled, needs code |
+| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E04, E05, E10, E12, E18, E19, E20 and E22 | [607], [801] | settled, needs code |
 | P79 | Two rows of the table of worst cases fit one deal. Do I add them? | Implementer | No. The worst of all of them, once | [805] | settled, needs code |
 | P80 | Half of what a friend bought comes back. Which units does the independent price test? | Implementer | Those that stay away, as a sale of their own | [317], [403] | settled, needs code |
 
@@ -639,6 +640,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E19 | A friend's price in a sale that names no purpose, `flow` | It counts as far as others bid | It counts for nothing. The shop has 20 water for 80 cr and used 10 cr of upkeep. A friend pays 60 cr for ten of them, and others bid 9 cr each. If it was the shop's sale, it earned 60 − 40 − 10 = +10 cr. If not, the shop has −10 cr. `flow` says −50 cr at worst | [403], [805] | settled, needs code |
 | E20 | The moment of an entry without a time, `close` and `flow` | Each one between the start of what is judged and the moment when it was seen, and the worst and the best of them | Both take the cost of a sale on the day when it was booked. The shop made 10 cr. Ten water had cost 80 cr, and on day 2 come 20 more for 40 cr. For nine that brought 60 cr nobody noted the day. On day 1 the shop has −2 cr, later +34 cr. Both say 10 to 34 cr, and `pays`. In `flow` a purchase was there from the start, but for one purpose a later day can be worse | [805], [303] | settled, needs code |
 | E21 | A gain on what a friend sold back, `close` and `flow` | It is "at most" | Both take it for certain. Vega pays 10 cr for water that cost 30 cr. A friend buys 10 crates for 100 cr and sells them back for 60 cr. Both say +20 cr and `pays`, though the shop has −20 cr without the friend | [607], [317] | settled, needs code |
+| E22 | Several entries that nobody can show, `flow` | They are left out together, in rounds | It leaves out one at a time and adds up what each changes. 90 plates for 9 cr, typed at once, give the shop −50 cr at worst. Typed in two halves they give +22.90 cr, and it `pays` | [805] | settled, needs code |
 
 <details><summary><b>98 more rows, all settled</b></summary>
 
