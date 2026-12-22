@@ -386,7 +386,7 @@ def walked(ask, twin, wrong, *words):
     for name, way in (("starts", lambda row: (row["key"], row["entry"])), ("ahead", lambda row: (row["entry"], row["unit"])), ("back", lambda row: (row["entry"], row["unit"])), ("ends", ends)):
         for row in page[name]["rows"]:
             out[name][way(row)] += int(row["amount"])
-    return out
+    return {**out, "times": {name: Counter(row["entry"] for row in page[name]["rows"]) for name in ("back", "ahead")}}
 
 
 def unlike(one, other, least):
@@ -395,17 +395,20 @@ def unlike(one, other, least):
 
 def trails(ask, page, text, policy, pick):
     twin = Twin(text, policy)
-    wrong, least = [], rounding(twin)
+    wrong, least, ranks = [], rounding(twin), {entry.id: rank for rank, entry in enumerate(twin.entries)}
     same = lambda what, one, other: wrong.extend((what, *row) for row in unlike(one, Counter(other), least))
     entry = pick(twin.entries).id
     one, other = walked(ask, twin, wrong, "--trace", entry), followed(Twin(text, policy, entry))
     for name in ("starts", "ahead", "ends"):
         same((entry, name), one[name], other[name])
-    turns = Counter(way[0] for way in one["back"])
-    earlier = pick([way for way in one["back"] if turns[way[0]] == 1 and way[0] != entry] or [None])
-    if earlier and len([row for row in ask("--trace", earlier[0])["ahead"]["rows"] if row["entry"] == entry]) == 1 == len([row for row in ask("--trace", entry)["back"]["rows"] if row["entry"] == earlier[0]]):
-        there = next((size for way, size in walked(ask, twin, wrong, "--trace", earlier[0])["ahead"].items() if way[0] == entry), 0)
-        wrong += [((entry, "back"), earlier, one["back"][earlier], there)] if abs(there - one["back"][earlier]) > least else []
+
+    def alone(what, later, one, reach):
+        way = pick([way for way, size in one["back"].items() if size > 0 and one["times"]["back"][way[0]] == 1 and way[0] != later and ranks[way[0]] >= (0 if later else twin.start)] or [None])
+        trail = way and walked(ask, twin, wrong, "--trace", way[0])
+        if way and trail["times"]["ahead"][later or way[0]] == 1:
+            same((what, "back"), {way: one["back"][way]}, {way: reach(trail)})
+
+    alone(entry, entry, one, lambda trail: sum(size for way, size in trail["ahead"].items() if way[0] == entry))
     rows = page["origins"]["rows"]
     if rows:
         row = pick(rows)
@@ -413,6 +416,10 @@ def trails(ask, page, text, policy, pick):
         unit = row["key"].split(",")[0]
         same((row["key"], "ends"), one["ends"], {(unit, *(end[name] for name in ("end", "name", "what", "item", "job", "place", "lot"))): int(end["amount"]) for end in row["ends"]["rows"]})
         same((row["key"], "starts"), Counter({None: sum(one["starts"].values())}), {None: int(row["added"])})
+        ahead = Counter()
+        for turn, old, _, size, filled in twin.parts:
+            ahead[twin.entries[turn.rank].id, unit] += size if turn.inside and not filled and key(old.origin) == row["key"] else 0
+        same((row["key"], "ahead"), one["ahead"], ahead)
         end = pick([end for row in rows for end in row["ends"]["rows"]] or [{"end": "sold", "job": None}])
         for job in {None, end["job"]}:
             one = walked(ask, twin, wrong, "--end", end["end"], *(("--purpose", job) if job else ()))
@@ -423,6 +430,7 @@ def trails(ask, page, text, policy, pick):
                         sums[(row["key"].split(",")[0], *(found[name] for name in ("end", "name", "what", "item", "job", "place", "lot")))] += int(found["amount"])
             same((end["end"], job, "ends"), one["ends"], sums)
             same((end["end"], job, "starts"), one["starts"], ended(twin, end["end"], job))
+            alone((end["end"], job), None, one, lambda trail: sum(size for way, size in trail["ends"].items() if way[1] == end["end"] and job in (None, way[5])))
     return wrong
 
 
