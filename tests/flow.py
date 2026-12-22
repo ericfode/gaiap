@@ -578,11 +578,11 @@ class Findings(Case):
         self.assertEqual([[row[5] for row in self.found(*sorted(before), trip("run-9", 10), stop=stop)] for stop in (16, 14)], [[["run-9"]], []])
         self.assertEqual(self.found(*sorted(before[:4]), trip("run-9", 10), stop=99), [])
 
-    def trip(self, name, price, *more):
+    def trip(self, name, price, *more, hour=5):
         at, ore = f"purpose=a lot={name}", "asset:stock item=ore lot=-"
-        return ((5, f"{at} place=quarry", *begun(name), f"cr 50 {CASH} > asset:wip:fuel", "item:ore 10 in:mined > held:free lot=-", f"cr 50 asset:wip:fuel > {ore}"),
-            (6, at, f"cr 50 {ore} place=quarry > {ore} place=aurora", "item:ore 10 held:free lot=- place=quarry > held:free lot=- place=aurora"),
-            (7, f"{at} place=aurora", f"cr {price} revenue:goods item=ore > {CASH}", f"cr 50 {ore} > expense:goods item=ore", "item:ore 10 held:free lot=- > out:sold", *more, *done(name)))
+        return ((hour, f"{at} place=quarry", *begun(name), f"cr 50 {CASH} > asset:wip:fuel", "item:ore 10 in:mined > held:free lot=-", f"cr 50 asset:wip:fuel > {ore}"),
+            (hour + 1, at, f"cr 50 {ore} place=quarry > {ore} place=aurora", "item:ore 10 held:free lot=- place=quarry > held:free lot=- place=aurora"),
+            (hour + 2, f"{at} place=aurora", f"cr {price} revenue:goods item=ore > {CASH}", f"cr 50 {ore} > expense:goods item=ore", "item:ore 10 held:free lot=- > out:sold", *more, *done(name)))
 
     def test_a_route_loses_without_its_accidents(self):
         trip = self.trip
@@ -592,13 +592,13 @@ class Findings(Case):
         self.assertEqual(self.found(*trip("run-1", 60, paid(30, "loss:pirates"))), [("loss", 30, "cr", 7, "what=pirates job=a", [], ["e3"])])
 
     def test_a_question_names_the_eight_largest_and_each_entry_once(self):
-        nine, behind = range(1, 10), lambda *rows, **words: [(row[0], *row[5:]) for row in self.found(*rows, **words)]
+        nine, behind = range(1, 10), lambda *rows: [(row[0], row[3], *row[5:]) for row in self.found(*rows, idle=24)]
         runs, last = [f"run-{at}" for at in nine[1:]], [f"e{at}" for at in nine[1:]]
-        self.assertEqual(behind(*((at, "purpose=a", f"cr {10 * at} {CASH} > equity:unidentified") for at in nine)), [("unexplained", [], last)])
-        self.assertEqual(behind(*((at, f"purpose=a lot=run-{at}", *begun(f"run-{at}"), f"cr {10 * at} {CASH} > asset:wip:fuel") for at in nine), idle=24), [("unfinished-job", runs, last)])
-        self.assertEqual(behind(*(row for at in nine for row in self.trip(f"run-{at}", 50 - at))), [("losing-route", runs, [f"e{at}" for at in range(4, 26, 3)])])
-        self.assertEqual(behind(*((0, "purpose=a place=aurora", *ship(f"ship:{at}", 10 * at)) for at in nine)), [("idle-ship", [f"ship:{at}" for at in nine[1:]], last)])
-        self.assertEqual(behind((0, "purpose=a place=aurora", *ship("ship:1", 100), *ship("ship:3", 100)), (0, "purpose=a place=aurora", *ship("ship:2", 100))), [("idle-ship", ["ship:1", "ship:2", "ship:3"], ["e1", "e2"])])
+        self.assertEqual(behind(*((at, "purpose=a", f"cr {10 * at} {CASH} > equity:unidentified") for at in nine)), [("unexplained", 1, [], last)])
+        self.assertEqual(behind(*((at, f"purpose=a lot=run-{at}", *begun(f"run-{at}"), f"cr {10 * at} {CASH} > asset:wip:fuel") for at in nine)), [("unfinished-job", 9, runs, last)])
+        self.assertEqual(behind(*(row for at in nine for row in self.trip(f"run-{at}", 50 - at, hour=3 * at))), [("losing-route", 3, runs, [f"e{at}" for at in range(4, 26, 3)])])
+        self.assertEqual(behind(*((at, "purpose=a place=aurora", *ship(f"ship:{at}", 10 * at)) for at in nine)), [("idle-ship", 9, [f"ship:{at}" for at in nine[1:]], last)])
+        self.assertEqual(behind((1, "purpose=a place=aurora", *ship("ship:1", 100), *ship("ship:3", 100)), (2, "purpose=a place=aurora", *ship("ship:2", 100))), [("idle-ship", 2, ["ship:1", "ship:2", "ship:3"], ["e1", "e2"])])
 
     def test_only_what_is_spent_needs_a_purpose(self):
         self.assertEqual(self.found((1, "", paid(90, "fee")), (2, "", f"ms {HOUR} time:available > time:work"), (3, "", f"cr 40 {CASH} > equity:distributed"), (4, "", f"cr 30 {CASH} > asset:lent lot=loan-1", f"clock {900 * HOUR} memo:contra lot=loan-1 > memo:due lot=loan-1"),
@@ -667,6 +667,8 @@ class Trails(Case):
         self.assertEqual(self.trail("--end", "used")[1], {("cr", "a", "e1"): 50, ("cr", "b", "e2"): 250, ("item:ore", "a", "e1"): 5, ("item:ore", "b", "e2"): 15})
         self.assertEqual(self.trail("--end", "held", "--purpose", "a")[1], {("cr", "a", "e1"): 50, ("item:ore", "a", "e1"): 5})
         self.assertEqual(self.trail("--purpose", "a", "--end", "sold")[1:], ({}, {}))
+        empty = (1, "purpose=a place=aurora", "item:ore 10 held:free > out:used"), (2, "purpose=b place=aurora", *bought("ore", 15, 150))
+        self.assertEqual(self.trail("--end", "overdrawn", rows=empty)[1:], ({("item:ore", "b", "e2"): 10}, {"item:ore": {("overdrawn", "b"): 10}}))
 
     def test_each_kind_of_goods_brought_its_own_price(self):
         rows = (*self.ROWS[:2], (3, "purpose=b place=aurora", *bought("tea", 1, 7)), (4, "purpose=b place=aurora", *sold("ore", 40, 600, 900), *sold("tea", 1, 7, 50)))
