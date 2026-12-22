@@ -566,6 +566,54 @@ def three_moves():
     return {next(label for label in table("| What | From | To |") if label.startswith(amount)): accounts for amount, accounts in found.items()}
 
 
+def station(price):
+    quotes = [{"item": "water", "place": "aurora", "side": "ask", "price": str(cr(price)), "depth": "100", "atMs": str(14 * DAY)}]
+    story = Faction(days=14, turnMs=str(7 * DAY), quotes=quotes)
+    for week in range(2):
+        story.buy(f"water-{week}", 7 * week + 1, "water", 4, 40, place="aurora")
+    for week in range(2):
+        story.tell(f"used-{week}", 7 * week + 3, "use", at={"place": "aurora"}, goods=[good("water", 4)], into=[{"as": "supplies"}])
+        story.tell(f"guests-{week}", 7 * week + 4, "earn", at={"place": "aurora", "party": "vega"}, services=[{"as": "docking"}], by=[cash(52)])
+    return story
+
+
+@drawn("| Water now takes | Left over |")
+def dearer_water():
+    out = {}
+    for label in table("| Water now takes | Left over |"):
+        turn = station(*numbers(label)).report("wheel")["turns"][-1]
+        out[label] = [*money(turn, "left"), *([turn["verdict"]] if turn["verdict"] == "runs down" else [12])]
+    return out
+
+
+@drawn("| cr | Week 1 | Week 2 |")
+def four_turns():
+    turns = WHEELS[4]["turns"]
+    each = lambda *names, sign=1: [sign * amount for turn in turns for part in [turn[names[0]] if len(names) > 1 else turn] if part for amount in money(part, names[-1])]
+    crews = [len({move["to"]["lot"] for entry in WEEKS[week].entries for move in entry["moves"] if move["to"]["account"] == "time:work" and entry["at"]["purpose"] == job})
+             for week in WEEKS for job in ("bring-ore", "sell-plates")]
+    return {"Haulers that mine, that carry": crews, "Received": each("received", "amount"), "Fuel, smelter, bought ore": each("paid", "amount", sign=-1), "Left over": each("left"),
+            "Put into a hauler": each("putIn", "amount"), "Kept": each("kept", "amount"), "More than the turn before": each("more", "amount"),
+            "of it more ship hours, at the old pace": each("more", "hours"), "of it better or worse use": each("more", "use"),
+            "What holds it back": [WHEELS[week]["turns"][-1]["holdsBack"]["by"] for week in WEEKS], "Verdict": [turn["verdict"] for turn in turns]}
+
+
+@case(6)
+def old_pile():
+    story = Faction(days=21, turnMs=str(7 * DAY)).tell("pile", 0, "open", at={"place": "aurora"}, goods=[good("relic", 100, 100)])
+    for week in range(3):
+        story.tell(f"guests-{week}", 7 * week + 2, "earn", at={"place": "aurora", "party": "vega"}, services=[{"as": "docking"}], by=[cash(100)])
+        story.sell(f"relics-{week}", 7 * week + 3, "relic", 10 * (week + 1), 100 * (week + 1))
+    turns = story.report("wheel")["turns"]
+    same([[int(turn["received"]["amount"]) for turn in turns], [turn["verdict"] for turn in turns[1:]]], [[20_000, 30_000, 40_000], ["stands", "stands"]])
+
+
+@case(11)
+def profit_and_less(water, cost, received, price, profit, left):
+    report = station(price)
+    same([int(report.report("close")["result"]["net"]), report.report("wheel")["turns"][-1]["left"], water * cost], [2 * cr(profit), str(cr(left)), received - profit])
+
+
 @drawn("| One hauler, one week | cr |")
 def alone():
     ship, work = "ship:hauler-2", {"purpose": "sell-plates", "actor": "pilot-2"}
@@ -631,4 +679,6 @@ if __name__ == "__main__":
     WEEKS = {week: WHOLE.within(policy["period"]) for week, policy in POLICIES.items()}
     WEEK = PROGRAM.save("week-1.ndjson", PROGRAM.run("book", PLATES / "events.ndjson", PLATES / "week-1.policy.json"))
     CLOSED, REPORT = [json.loads(PROGRAM.run(command, WEEK, PLATES / "week-1.policy.json")) for command in ("close", "report")]
+    BOOKS = PROGRAM.save("week-4.ndjson", PROGRAM.run("book", PLATES / "events.ndjson", PLATES / "week-4.policy.json"))
+    WHEELS = {week: json.loads(PROGRAM.run("wheel", BOOKS, PLATES / f"week-{week}.policy.json")) for week in POLICIES}
     unittest.main()

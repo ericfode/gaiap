@@ -238,7 +238,7 @@ That is why a profit is not enough. A small station receives 52 cr and uses 4 wa
 | Water now takes | Left over | The station |
 |---:|---:|---|
 | 10.00 | 52 − 40 = 12 | can spare 12 |
-| 14.00 | 52 − 56 = −4 | runs down, with a profit |
+| 14.00 | 52 − 56 = −4 | `runs down`, with a profit |
 
 **504 · Left over + outside money + what does not repeat = put in + paid out + change of free credits.** This is exact in every turn. Put in are ships, stations and more stock. Your own part of it is the smaller of put in and left over. Loans, gifts and savings paid the rest.
 
@@ -255,7 +255,7 @@ That is why a profit is not enough. A small station receives 52 cr and uses 4 wa
 | More than the turn before | | +500 | +200 | 0 |
 | of it more ship hours, at the old pace | | +350 | +400 | 0 |
 | of it better or worse use | | +150 | −200 | 0 |
-| What holds it back | ships | goods | buyers | buyers |
+| What holds it back | `ships` | `goods` | `buyers` | `buyers` |
 | **Verdict** | `unknown` | `turns` | `turns` | `stands` |
 
 The first new hauler paid for itself in 700 ÷ 500 = 1.4 turns, the second in 700 ÷ 200 = 3.5. This **payback** is observed at the old prices, never promised. The page lists each addition: since when, its hours, and what the turns had more since then.
@@ -264,11 +264,11 @@ The first new hauler paid for itself in 700 ÷ 500 = 1.4 turns, the second in 70
 |---|---|---|
 | `unknown` | The books are `unsure`, a price is missing, or there is no turn before | Answer `ask` |
 | `runs down` | Nothing is left over. The next turn needs savings or old stock | End what costs more than it brings |
-| `turns` | At the old prices more is left over than the turn before, by more than the smallest amount that matters to you. What was put in before came from what was left over, and is at work | Put what is left over where `levers` points |
-| `pushed` | The same, but outside money or savings paid for it | Let it earn its price before you add more |
-| `lifted` | More is left over, but only through other prices or what does not repeat | Keep the credits, buy no ships on it |
-| `stands` | No difference that matters | Remove what holds it back |
-| `slows` | Less is left over, still above zero | Look at worse use and at leaks |
+| `slows` | Less is left over than the turn before | Look at worse use, at leaks and at prices |
+| `stands` | No difference that matters to you | Remove what holds it back |
+| `lifted` | More is left over, but not at the old prices, or what you added does not work yet | Keep the credits, buy no ships on it |
+| `pushed` | More at the old prices too, but a loan, a gift or old savings paid for what was put in | Let it earn its price before you add more |
+| `turns` | More at the old prices, and what was put in came from what was left over | Put what is left over where `levers` points |
 
 **506 · What holds the wheel back is what is missing first for one more: ships, goods, buyers, credits or places.**
 
