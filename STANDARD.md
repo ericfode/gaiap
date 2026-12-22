@@ -488,13 +488,16 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 5. Save the game's receipts before they expire. The action log keeps 30 days, the [public list of fills](https://game.spacemolt.com/api/market/fills) about 7. An entry whose receipt is gone and was never saved is `asserted`.
 6. Like events may be one entry when they share every cell, the pilot, the purpose and the price, fall inside one facility cycle (100 ticks) of the same period, and nothing else touched those cells in between. The entry takes the time of the last one. Give their number and keep the receipts.
 7. The action log also writes down the balance of every wallet at the start of each UTC day, [since version 0.551.0](https://spacemolt.com/changelog). That is a count ([203]), and it is free.
-8. The game writes down [every movement of credits](https://spacemolt.com/docs/economy), and [all that goes into and out of a faction's store](https://spacemolt.com/docs/storage). Read these logs from end to end, for the group and for each pilot inside, and say whose log was read and since when. A record that moves something, and stands in no entry and among no private deals ([101] (13)), is listed. It happened, so it is an open item until somebody books it ([805]).
+8. The game writes down [every movement of credits](https://spacemolt.com/docs/economy), and [all that goes into and out of a faction's store](https://spacemolt.com/docs/storage). Read these logs from end to end, for the group and for each pilot inside, and say whose log was read and since when.
+9. Compare each record with the entries that name it, all of them together: amount, item, place, other side and time. The record is right. List what differs, and each record that moved something and stands in no entry and among no private deals ([101] (13)). It happened, so it is an open item until somebody books it ([805]). An entry that names a record which the log should hold, and does not, is `asserted`.
 
 > **Example, borrowed for the count.** The store holds 100 plates. An officer takes 90 out and says nothing. An hour before the count a friend puts 90 in, and an hour after it takes them out again. The count finds 100 − 90 + 90 = 100 plates, just as the books say. The log of the store holds three records that stand in no entry, and the first one names the officer. At worst 100 − 90 = 10 plates are left.
 
+> **Example, the right receipt and the wrong name.** A friend pays 152 cr for 10 crates that cost 80 cr. An officer books Kestrel as the buyer, names the true receipt, and shows 152 − 80 = +72 cr. The purse agrees with its count. But the log names the friend. If nobody else bids for crates, the friend's price is worth nothing at worst ([805]): 0 − 80 = −80 cr.
+
 | Needs | Gives | If missing |
 |---|---|---|
-| A record with source, id and time for each event. The logs of the group and of each pilot inside | Entries that name their evidence. Records that stand in no entry | No record: `asserted`, and it clears nothing ([203]). A log that nobody read, or only a part of it: the report says whose |
+| A record with source, id and time for each event. The logs of the group and of each pilot inside | Entries that name their evidence. Records that stand in no entry or say something else | No record: `asserted`, and it clears nothing ([203]). A log that nobody read, or only a part of it: the report says whose |
 
 ### 202 · Time and cutoff
 
@@ -1966,7 +1969,7 @@ Aurora earns more. A credit at Borealis earns more: there the 300 cr are earned 
 | Choices | Policy, limits, cost pools, changes of a rule or a choice | [303], [318], [803] |
 | Purposes | Baseline and goals with the date they were set, what was moved to another purpose, share of costs with a purpose, share of sales with a known party | [108], [501], [1001], [1002] |
 | Gaps | Unexplained lines, what nobody counted, unpriced goods, stock and things for use whose price was not tested | [203], [303], [306], [805] |
-| Evidence | Whose log was read and since when, records that stand in no entry, uncertain results, conflicts, entries without time, edge items, circles in one tick, stale counts and prices | [201], [202], [205], [206] |
+| Evidence | Whose log was read and since when, records that stand in no entry or say something else, uncertain results, conflicts, entries without time, edge items, circles in one tick, stale counts and prices | [201], [202], [205], [206] |
 | Judgment | Estimates and assertions by line, each independent price that was used, every place where a rule says "say so" | [106], [403], [803] |
 | Friends | Related and unknown parties, what their prices gave the group and cost it, round trips, parties that both bought and sold, goods with others | [102], [317] |
 | Open items | Jobs, orders, shipments, claims, loans with their collateral, escrow, by age and due date | [302], [308], [310], [318] |
@@ -2199,7 +2202,7 @@ Fourteen ways in which a purpose looks better or worse than it is:
 | What would hurt most? How long do we last? | [507], [508] |
 | Did the last plan come true? | [503] (11) |
 | What can we sell, what must we get, and at which price? | [508] (5), [404] |
-| Did we book all that the game wrote down? | [201] (8) |
+| Do the books say what the game wrote down, and all of it? | [201] (9) |
 | What do we not know? | [203], [303], [805] |
 | Which of it should we find out first? | [805] (12) |
 | Who puts in and who takes out? | [1009] |
@@ -2455,6 +2458,7 @@ flowchart LR
 | Two entries with the same receipt that differ in nothing but id, time or purpose | The later one did not happen | Both happened |
 | Write-off above what its rule said at that moment, or a cost for what has not happened ([104] (7)) | It stays | It is taken back |
 | What nobody booked: what the close finds by itself ([801] (7)), such as a write-down, or interest, rent or a berth that has built up with time. A record of the game that stands in no entry, or a result that the server calls uncertain ([201]) | It is booked in full, if that makes the answer worse | It is booked in full, if that makes the answer better |
+| Entry that says something else than its record ([201] (9)) | The worse of the two is true | The better of the two is true |
 | Entry without time | The worst of all cases in (10) | The best of them |
 | Receipts that still come, if corrections of earlier periods repeat ([602] (3)) | This period is corrected by as much as the last one. For gains the other way round | None come |
 
@@ -3084,7 +3088,7 @@ flowchart LR
 7. Nothing is drawn twice. Enough is drawn when the chance that all of it is good is at most 1 − confidence, computed in whole numbers.
 8. A draw of entries finds many small lies. For one large lie draw credits of the line: every credit has the same chance, so a large entry is found sooner than a small one. How many there are to draw from stands in the seal, not only in the answer.
 9. Draw from the entries that became known since the last seal. Old ones water the sample down. An entry that says it was known before the cutoff of that seal must already stand under it. So must a goal, a baseline, a use or a kind of party that says it was set before then, in the policy under it.
-10. A seal proves that nothing was changed later. It does not prove that the entries are true or that none is missing. To look for a missing one, draw records from the game's log and ask for the entry of each ([201] (8)). That the totals hold an entry as it says is proven only for entries that were opened.
+10. A seal proves that nothing was changed later. It does not prove that the entries are true or that none is missing. To look for a missing one, draw records from the game's log and ask for the entry of each ([201] (9)). That the totals hold an entry as it says is proven only for entries that were opened.
 
 | To catch 5 % false entries with 95 % confidence | False | Drawn | Chance that all are good |
 |---|---:|---:|---|
@@ -3545,7 +3549,7 @@ A group without earlier books starts the same way. Its first report has no compa
 
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
-| [201] | One identity per event | Also uncertain results, conflicts, expiring logs and lists, summed events. Logs are read from end to end, and what nobody booked is listed | Forward | A log entry from 31 days ago is gone, and with it the proof of a sale |
+| [201] | One identity per event | Also uncertain results, conflicts, expiring logs and lists, summed events. Logs are read from end to end and compared with the entries. What nobody booked, or booked differently, is listed | Forward | A log entry from 31 days ago is gone, and with it the proof of a sale |
 | [202] | Effective, observed, admitted time | The exact edges of a period. Entries without time are listed with their cost and do not stop the close | Forward | One undated entry of 3 cr blocks a whole report |
 | [203] | Open lines, gross | Booked at the count, cleared in part, oldest first, never below zero. A time for each kind of explanation. A first count completes the opening, for money only if it is fresh. Everything is counted wherever it is: ships, what a job still has to give, and what is set aside, on its way or with others. A count without a record checks nothing | Forward | 100 cr appear, 62 are explained. 38 stay open with their first date |
 | [204] | Reverse and correct | A table of six cases, when to issue again, when the whole entry goes back, and a record for each correction. What was taken back did not happen | Forward | A late receipt of 3 cr reads like a new cost of this week |

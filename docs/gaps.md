@@ -17,7 +17,7 @@ flowchart LR
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 573 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 62 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 71 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 72 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
 
@@ -578,6 +578,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L39 | How much can we pay out tonight? | Leader | Once what the lowest cash on the way leaves above the floor, every period the surplus | [504] | settled, needs a format |
 | L41 | We have 600 pilots in twelve wings. Which wing brings it in, and which uses it up? | Leader | The rows of a name are added up under the one above it, as it stood at the time | [602] | settled, needs a format |
 | L49 | Did we book all that the game wrote down? An officer takes 90 plates from the store, and a friend lends 90 for the hour of the count | Leader, lender | The logs are read from end to end. A record that moves something and stands in no entry is listed, and it is an open item until somebody books it | [201], [606], [805] | settled, needs a format |
+| L50 | An officer books a sale to a friend as one to a stranger, and names the true receipt. The purse agrees with its count, and the shop surely `pays` | Leader, lender | Each record is compared with the entries that name it: amount, item, place, other side and time. The record is right, and what differs is an open item | [201], [606], [805] | settled, needs a format |
 
 <details><summary><b>37 more rows, all settled</b></summary>
 
@@ -721,7 +722,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E78 | What has built up with time and nobody booked, `close` | It is worked out from the terms and stands among the open items | `book` keeps the terms since 4951368, as `evenly` beside the due date. `close` does not read them. In the case of P91 the books show a profit of 20 cr, and `close` is sure of it, although 16 to 40 cr is right | [801], [805], [310], [302] | settled, needs code |
 | E79 | A job that still waits in the queue, `close` | The goods that wait in it go with what it still has to give | It asks for a count of these goods as well. The shop queues ten ore that cost 40 cr, and the list shows five plates to come. `close` says that 40 cr may be gone. That is too careful, so it misleads nobody, but it costs a count that no list of the game offers apart | [203], [302], [805] | settled, needs code |
 | E80 | A job of which a part is done, and nobody booked that, `book` | What the list no longer shows as still to come is missing, with its share of the goods and of the cost | It only notes that less is to come. Ore for 1,000 cr went into a job for 100 plates, and the list shows 80 still to come. So 1,000 × 20 ÷ 100 = 200 cr are missing, but nothing is open, and with a good price for plates `close` is sure of all 1,000 cr | [203], [403.1] | settled, needs code |
-| E81 | What the game wrote down and nobody booked, all formats | Whose log was read and since when, and each record that stands in no entry. Such a record, and a result that the server calls uncertain, is booked at the end where it hurts | No field says which logs were read. An event with the basis `uncertain` leaves one mark without its amounts, so no program can say what it would change | [201], [606], [805] | settled, needs a format |
+| E81 | What the game wrote down and nobody booked, or booked differently, all formats | Whose log was read and since when, and each record that stands in no entry or says something else than its entry. Such a record, and a result that the server calls uncertain, is booked at the end where it hurts | No field says which logs were read or what a record says, so a true receipt under a false entry looks proven. An event with the basis `uncertain` leaves one mark without its amounts, so no program can say what it would change | [201], [606], [805] | settled, needs a format |
 
 <details><summary><b>144 more rows, all settled</b></summary>
 
