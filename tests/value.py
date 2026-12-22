@@ -43,7 +43,9 @@ ANSWERS = [
      "ask 100 fuel 5.00; ask 900 fuel 15.00; ask 900 ore 2.00; mine: 4 fuel > 20 ore; make: 2 ore > 1 plate, fee 1.00; carry: 10 plate + 4 fuel > 10 plate@aurora",
      "200 plate@aurora", {"gets": "1300.00 = 200 carry 1300.00"}),
     ("fuel that fetches fuel", "ask 10 fuel 5.00; drill: 1 fuel > 10 gas; refine: 2 gas > 1 fuel, fee 1.60", "100 fuel", {"gets": "200.00 = 100 refine 200.00"}),
-    ("a loop that nobody can start", "drill: 1 fuel > 10 gas; refine: 2 gas > 1 fuel, fee 1.60", "100 fuel", {"gets": "nobody, short 100"}),
+    ("a loop that feeds itself, and nobody sells any of it", "drill: 1 fuel > 10 gas; refine: 2 gas > 1 fuel, fee 1.60", "100 fuel", {"gets": "200.00 = 100 refine 200.00"}),
+    ("what such a loop feeds", "drill: 1 fuel > 10 gas; refine: 2 gas > 1 fuel, fee 1.60; mine: 4 fuel > 20 ore; make: 2 ore > 1 plate, fee 1.00", "10 plate", {"gets": "18.00 = 10 make 18.00"}),
+    ("a loop that eats more than it gives", "drill: 6 fuel > 10 gas; refine: 2 gas > 1 fuel", "100 fuel", {"gets": "nobody, short 100"}),
     ("a loop that costs nothing", "ask 10 fuel 5.00; drill: 1 fuel > 10 gas; refine: 2 gas > 1 fuel", "100 fuel", {"gets": "0.00 = 100 refine 0.00"}),
     ("a loop that goes round and brings nothing", "ask 9 ore 3.00; pack: 1 ore > 1 crate; open: 1 crate > 1 ore", "12 crate", {"gets": "27.00 = 9 pack 27.00, short 3"}),
     ("a loop that brings little more than it takes", "ask 1 fuel 50.00; drill: 999 fuel > 1000 gas; refine: 1 gas > 1 fuel, fee 0.01", "5 fuel", {"gets": "50.00 = 5 refine 50.00"}),
@@ -203,13 +205,10 @@ def fresh(rules, side):
 
 
 def sources(rules, usual=0, only=lambda way: True):
-    asks = [{"gives": (place, 1), "needs": [], "costs": Fraction(price), "most": depth} for place, price, depth in fresh(rules, "ask")]
-    have, ways = {source["gives"][0] for source in asks if source["most"]}, [way for way in rules["ways"] if only(way)]
-    while more := {spot(way["gives"]) for way in ways if way["most"] != "0" and all(spot(need) in have for need in way["needs"])} - have:
-        have |= more
-    return asks + [{"gives": (spot(way["gives"]), int(way["gives"]["units"])), "needs": [(spot(need), int(need["units"])) for need in way["needs"]],
-                    "costs": int(way["fees"]) + Fraction(int(way["hoursMs"]) * (usual if way["ship"] == "hauler" else 0), HOUR), "most": way["most"] and int(way["most"])}
-                   for way in ways if all(spot(need) in have for need in way["needs"])]
+    return [{"gives": (place, 1), "needs": [], "costs": Fraction(price), "most": depth} for place, price, depth in fresh(rules, "ask")] + [
+        {"gives": (spot(way["gives"]), int(way["gives"]["units"])), "needs": [(spot(need), int(need["units"])) for need in way["needs"]],
+         "costs": int(way["fees"]) + Fraction(int(way["hoursMs"]) * (usual if way["ship"] == "hauler" else 0), HOUR), "most": way["most"] and int(way["most"])}
+        for way in rules["ways"] if only(way)]
 
 
 def least(sources, target, units):
@@ -272,11 +271,11 @@ def second(rules, target, units):
 
 def invented(draw, tag, large):
     number = lambda small, big: draw.choice([draw.randint(1, small), draw.randint(1, big)])
-    limit, size = (1_000_000, 5000) if large else (400, 37)
+    limit, size, asks = *((1_000_000, 5000) if large else (400, 37)), draw.choice([[0, 1, 1, 2, 3], [0, 1, 1, 2, 3], [0, 0, 0, 1]])
     goods = [(f"good-{tag}-{n}", place) for n in range(draw.randint(2, 8 if large else 4)) for place in draw.choice([["foundry"], ["foundry", "aurora"]])]
     quotes, ways = [], []
     for item, place in goods:
-        for side, chances in (("ask", [0, 1, 1, 2, 3]), ("bid", [0, 0, 1, 2]), ("sold", [0, 0, 1])):
+        for side, chances in (("ask", asks), ("bid", [0, 0, 1, 2]), ("sold", [0, 0, 1])):
             for _ in range(draw.choice(chances)):
                 depth = draw.choice([number(30, limit)] * 4 + ([1] if side == "sold" else [0, None]))
                 quotes.append({"item": item, "place": place, "side": side, "price": str(number(20, 3000)), "depth": None if depth is None else str(depth),
