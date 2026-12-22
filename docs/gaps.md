@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 506 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 69 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 71 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 68 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
@@ -295,6 +295,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T78 | Two pilots of one faction sell each other 1,000 plates just below the lowest ask. Neither has a tie to the group, so the group's own plates seem to be worth that | Lender | All pilots on one public roster are one party. What they pay each other is no price | [101], [403] | settled, needs a format |
 | T79 | The shop sells ten plates to one pilot of Vega and buys ten back from another one for more. The list of parties that did both names neither | Lender, buyer of shares | An organization stands there on one line. Both deals stand (N21), and stock that came back too dear is tested | [101], [317], [306] | settled, needs a format |
 | T80 | Somebody types a cheap purchase from Vega in front of a real sale to Vega. The plates seem to go back at that price, and a loss of 10 cr becomes a sure gain of 80 | Leader, implementer | Without the typed purchase the shop sold plates of its own, at their cost | [805], [317] | settled, needs code |
+| T82 | The time is missing on two receipts: a dear purchase and a sale. Alone neither hurts, so the shop is sure to `pay`. Together, after others took most of the stock, they make a loss | Lender, implementer | Each round also tries every two together. Up to five open entries are tried in every combination | [805] | settled, needs code |
 
 <details><summary><b>130 more rows, all settled</b></summary>
 
@@ -628,7 +629,7 @@ Every command of the public API description of 21 December 2026 was held against
 | O06 | Are 7 days, one day and 1 % the right limits? | Everybody | They are judgment. Real books should tune them | [318], [206], [805] | open |
 | O07 | Sharing by units treats a crate of ore like a crate of gas | Reader of a margin | Used only when nothing has a price, or for what the known prices leave. Volume or time may be better | [403.1] | open |
 | O08 | Was a receipt for the purpose that it names? | Leader | Only the pilot knows. A loss follows the thing, a trip its lot, and what names nothing is tested. Another name on the receipt of a fee stays possible | [1001], [607] | open |
-| O09 | Do the rounds find every end? | Verifier | Measured, not proven. With up to five open entries in a week they found all 5,828 ends that every combination finds. With up to three entries without a time they found 5,947 of 6,000, and the largest miss was 13.44 cr. With two of them among deals that undo each other they found 3,223 of 3,236, and the largest miss was 0.90 cr | [805] | open |
+| O09 | Do the rounds find every end? | Verifier | Up to five open entries are tried in every combination, where one without a time counts as two. Beyond that it is measured, not proven: in random weeks with six or seven of them the rounds find 2,996 of 3,000 ends, and the largest miss is 4.07 cr | [805] | open |
 
 ## Where the text and the programs differ
 
@@ -693,6 +694,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E49 | A gain on goods that a friend sells and takes back, `flow` and `close` | It is "at most", as in the other order (E21) | The same in `flow`, since 779874a. A friend sells the shop plates for 80 cr and takes them back for 120 cr, and `close` is sure of the 40 cr. Both go wrong if the friend takes more than that. Ten plates of the shop cost 80 cr, a friend sells it ten more for 40 cr and takes all twenty for 300 cr. What goes back takes the friend's own ten first ([607] (3)), and others bid 90 cr for the rest. So the worst is 90 − 80 = +10 cr. `flow` says −20 and `close` +90 cr | [607], [317] | settled, needs code |
 | E50 | Goods that went back to their seller, in the list of round trips and in the bridge to a public counter, `close` | They stand in both, as those that came back do | They stand in neither. Vega sells the shop plates for 80 cr and buys them back for 120 cr on the exchange. The counter of sales rises by 120 cr, and `close` says that it must show 0 | [1101], [606], [317] | settled, needs code |
 | E51 | A friend owes for goods that went back to the friend, `close` | The friend may never pay, and that is a loss of the period and of the purpose, as in the other order (E05) | It lowers only the assets. The shop buys plates from a friend for 100 cr and gives them back for 60 cr, payable later. That is −40 cr, at worst −100 cr. `flow` says so, and `close` is sure of −40 cr | [805], [317] | settled, needs code |
+| E52 | Two open entries that only hurt together, `close` and `flow` | Each round tries every two together, next to each one alone | Both try each one alone, and `close` then all that hurt at once. The shop made 10 cr with crates. On its shelf lie 90 water that cost 90 cr, and the mine takes 80 of them on day 2. Two receipts have no time: the shop bought 10 water for 110 cr, and it sold 10 for 40 cr. If both are later, it has 10 + 40 − 60 = −10 cr. Both are sure of +10 cr | [805] | settled, needs code |
 
 <details><summary><b>110 more rows, all settled</b></summary>
 

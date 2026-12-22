@@ -2,6 +2,7 @@
 
 import collections
 from fractions import Fraction
+import functools
 import itertools
 import math
 from pathlib import Path
@@ -357,24 +358,49 @@ def at_worst(sales, inputs):
     return sum(itertools.starmap(tied, sales)) - sum(itertools.starmap(dear, inputs))
 
 
-def in_rounds(answer, loose):
-    met = []
-    for out in (frozenset(), frozenset(loose)):
+def ways(line, item, lost):
+    rest = tuple(at for at in line if at != item)
+    clock = next((spot for spot, at in enumerate(rest) if at not in lost and at > item), len(rest))
+    return [rest, *((*rest[:spot], item, *rest[spot:]) for spot in (range(1, len(rest) + 1) if item in lost else [clock]))]
+
+
+def turned(line, item, alone, lost):
+    rest, *others = ways(line, item, lost)
+    if item not in alone:
+        return rest
+    before = alone[alone.index(item) - 1] if item in lost else None
+    return others[0] if before is None else others[rest.index(before)] if before in rest else line
+
+
+def in_rounds(answer, books, loose, lost=(), together=True):
+    met, opened = [], [*loose, *lost]
+    for line in (tuple(books), tuple(at for at in books if at not in opened)):
         while True:
-            now, single = answer(out), {item: answer(out ^ {item}) for item in loose}
-            met += [now, *single.values()]
-            turned = out ^ frozenset(item for item in loose if single[item] < now)
-            if answer(turned) >= now:
+            now, at_once = answer(line), line
+            for item in opened:
+                alone = min(ways(line, item, lost), key=answer)
+                met.append(answer(alone))
+                if answer(alone) < now:
+                    at_once = turned(at_once, item, alone, lost)
+            both = [second for one, other in itertools.combinations(opened, 2) for first in ways(line, one, lost) for second in ways(first, other, lost)]
+            met.append(now)
+            line = min([at_once, *both * together], key=answer)
+            if answer(line) >= now:
                 break
-            out = turned
     return min(met)
 
 
-def one_pool(steps, out=frozenset()):
+def every_line(books, loose, lost=()):
+    lines = {tuple(at for at in books if at not in lost and at not in out) for many in range(len(loose) + 1) for out in itertools.combinations(loose, many)}
+    for item in lost:
+        lines = {way for line in lines for way in ways(line, item, lost)}
+    return lines
+
+
+def one_pool(steps, line):
     units, held, made = 0, 0, 0
-    for at, (kind, amount, paid, counts) in enumerate(steps):
-        if at in out:
-            continue
+    for at in line:
+        kind, amount, paid, counts = steps[at]
         cost = paid if kind == "in" else round_alone(held * amount, units)
         units, held = (units + amount, held + paid) if kind == "in" else (units - amount, held - cost)
         made += (paid - cost) * (kind == "out" and counts)
@@ -2983,25 +3009,26 @@ class Examples(Text):
     def test_805_a_purchase_in_two_halves(self):
         old, half, sold = ("in", 10, 10000, False), ("in", 45, 450, False), ("out", 10, 5000, True)
         steps = [old, half, half, sold]
-        shown, one, both = (one_pool(steps, frozenset(out)) for out in ([], [1], [1, 2]))
-        self.assertEqual([shown, one, both, in_rounds(lambda out: one_pool(steps, out), [1, 2])], [3910, 3100, -5000, -5000])
+        shown, one, both = (one_pool(steps, line) for line in ((0, 1, 2, 3), (0, 2, 3), (0, 3)))
+        self.assertEqual([shown, one, both, in_rounds(lambda line: one_pool(steps, line), range(4), [1, 2])], [3910, 3100, -5000, -5000])
         self.has("805", f"The 90 plates were typed as two purchases of 45 for 4.50 cr each. Without one of them ten plates cost 10 × 104.50 ÷ 55 = {(5000 - one) // 100} cr, and 50 − {(5000 - one) // 100} = {up(one // 100)} cr. "
                  f"That is less than {exact(shown)}, so the first round leaves both out, and 50 − 100 = {up(both // 100)} cr. "
                  f"Whoever adds up what each half changes gets {exact(shown)} − 2 × {exact(shown - one)} = +{exact(shown - 2 * (shown - one))} cr, and calls it certain.",
                  "Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows.",
                  "Do it twice: start from the books with every open entry in them, one without a time at the start, and from the books with none.",
-                 "Every answer on the way counts, also those with a single item turned. Never add up what each of them changes. The best end is found the same way.")
-        self.drawn('T["Turn at once every item<br/>whose other end alone<br/>makes the answer worse"]', "W -- yes --> T", "W -- no --> E")
+                 "In each round try every item alone and every two together. Then turn all that hurt the answer alone, or the two that hurt it most, whichever is worse, and look at every item again.",
+                 "Every answer on the way counts, also those with a single item turned. Never add up what each of them changes, except for items whose consequences never meet ((8)). The best end is found the same way.")
+        self.drawn('T["Try every item alone<br/>and every two together"]', 'U["Turn all that hurt alone,<br/>or the two that<br/>hurt most"]', "W -- yes --> T", "W -- no --> E")
 
     def test_805_a_search_that_stops_early(self):
-        parts, turned, each, brings = 90, 60, 10, 5000
+        parts, tried, each, brings = 90, 60, 10, 5000
         steps = [("in", 10, 10000, False), *[("in", 1, each, False)] * parts, ("out", 10, brings, True)]
-        answer = lambda out: one_pool(steps, frozenset(out))
-        shown, early, true = answer([]), answer(range(1, turned + 1)), answer(range(1, parts + 1))
-        left, held = parts - turned, 10000 + (parts - turned) * each
-        self.assertEqual([shown, early, true, in_rounds(answer, list(range(1, parts + 1)))], [3910, 2425, -5000, -5000])
+        answer = functools.cache(lambda line: one_pool(steps, line))
+        shown, early, true = (answer((0, *range(1 + out, parts + 2))) for out in (0, tried, parts))
+        left, held = parts - tried, 10000 + (parts - tried) * each
+        self.assertEqual([shown, early, true, in_rounds(answer, range(parts + 2), range(1, parts + 1))], [3910, 2425, -5000, -5000])
         self.has("805", f"The {parts} plates were typed one by one, for {exact(each)} cr each, and the shop shows +{exact(shown)} cr again. "
-                 f"A program that turns only {turned} of them keeps {10 + left} plates for 100 + {left} × {exact(each)} = {cr(held)} cr. "
+                 f"A program that turns only {tried} of them keeps {10 + left} plates for 100 + {left} × {exact(each)} = {cr(held)} cr. "
                  f"Ten cost 10 × {cr(held)} ÷ {10 + left} = {exact(brings - early)} cr, and 50 − {exact(brings - early)} = +{exact(early)} cr would look certain. "
                  f"The true end is {up(true // 100)} cr. So it names the {left} entries that it left out. It knows no end for them, and the verdict is unknown.",
                  "A program that cannot try all of this names the entries that it left out, and takes an end for them that holds in any case. If it knows none, that side has no limit ((3)). Where two reports differ for that reason, both show the wider end ([801]).")
@@ -3016,9 +3043,7 @@ class Examples(Text):
 
         back_for = lambda price: undone(cost, price, back)["result"]
         self.assertEqual([shop(fakes) for fakes in (0, 1, 2)], [-50, 120, 120])
-        answer = lambda out: shop(2 - len(out))
-        self.assertEqual([answer(frozenset(some)) for some in ([], [1], [2], [1, 2])], [120, 120, 120, -50])
-        self.assertEqual(in_rounds(answer, [1, 2]), -50)
+        self.assertEqual(in_rounds(lambda line: shop(len(line)), (1, 2), [1, 2]), -50)
         self.has("805", f"Somebody types that the shop sold Kestrel 10 crates for {typed} cr on day 1. On day 3 the shop really sells Kestrel 10 crates that cost {cost} cr, for {real} cr. On day 5 it buys 10 back for {back} cr. "
                  f"That undoes the oldest sale, the typed one ([317] (6)), and the real one stands: {real} − {cost} = {up(shop(1))} cr. "
                  f"Without the typed sale the real one is undone, and {real} − {back} = {up(shop(0))} cr. The verdict is unknown.")
@@ -3040,16 +3065,62 @@ class Examples(Text):
                 kind = draw.choice(("in", "in", "out"))
                 steps.append((kind, draw.randint(1, 40 if kind == "in" else 6), draw.randint(0, draw.choice((4_000, 40_000))), draw.random() < 0.7))
             loose = [at for at in range(1, len(steps)) if draw.random() < 0.6]
-            every = [one_pool(steps, frozenset(some)) for many in range(len(loose) + 1) for some in itertools.combinations(loose, many)]
+            books = tuple(range(len(steps)))
+            every = [one_pool(steps, line) for line in every_line(books, loose)]
             for sign, true in ((1, min(every)), (-1, -max(every))):
-                answer = lambda out: sign * one_pool(steps, out)
-                shown = answer(frozenset())
-                total = shown + sum(min(0, answer(frozenset([item])) - shown) for item in loose)
-                self.assertGreaterEqual(in_rounds(answer, loose), true)
-                ends, found, added, better = ends + 1, found + (in_rounds(answer, loose) == true), added + (total == true), better + (total > true)
+                answer = functools.cache(lambda line: sign * one_pool(steps, line))
+                shown = answer(books)
+                total = shown + sum(min(0, answer((*books[:item], *books[item + 1:])) - shown) for item in loose)
+                self.assertGreaterEqual(in_rounds(answer, books, loose), true)
+                ends, found, added, better = ends + 1, found + (in_rounds(answer, books, loose) == true), added + (total == true), better + (total > true)
         self.assertEqual(found, ends)
         self.assertIn(f"of {ends:,} ends in random weeks it finds {added}, and {better} look better than they are. The rounds find all {found:,}.", RATIONALE.read_text())
         self.assertGreater(2 ** 20, 1_000_000)
+
+    def test_805_up_to_five_open_entries_are_tried_completely(self):
+        self.has("805", "So up to five open entries are tried in every combination, where one without a time counts as two.")
+        for dated in (1, 4):
+            for lost, loose in ((0, 5), (1, 3), (2, 1), (0, 6), (3, 0)):
+                books, asked = tuple(range(1 + lost + loose + dated)), set()
+                undated, typed = books[1:1 + lost], books[1 + lost:1 + lost + loose]
+                in_rounds(lambda line: asked.add(line) or 0, books, typed, undated)
+                self.assertEqual(every_line(books, typed, undated) <= asked, 2 * lost + loose <= 5, (dated, lost, loose))
+
+    def test_805_rounds_beyond_five_open_entries(self):
+        draw, ends, missed, largest = random.Random(805), 0, {True: 0, False: 0}, {True: 0, False: 0}
+        for _ in range(1500):
+            lost, loose = draw.choice(((3, 0), (3, 1), (2, 2), (2, 3), (1, 4), (1, 5)))
+            rows = [(draw.choice(("in", "out", "out")), draw.randint(1, draw.choice((6, 40))), draw.randint(0, draw.choice((4_000, 40_000))), draw.random() < 0.6) for _ in range(lost + loose + draw.randint(1, 3))]
+            steps = [("in", sum(row[1] for row in rows if row[0] == "out") + draw.randint(0, 60), draw.randint(0, 60_000), False), *rows]
+            marked = draw.sample(range(1, len(steps)), lost + loose)
+            undated, typed = marked[:lost], sorted(marked[lost:])
+            books = (0, *undated, *(at for at in range(1, len(steps)) if at not in undated))
+            every = [one_pool(steps, line) for line in every_line(books, typed, undated)]
+            for sign, true in ((1, min(every)), (-1, -max(every))):
+                ends += 1
+                answer = functools.cache(lambda line: sign * one_pool(steps, line))
+                for together in missed:
+                    miss = in_rounds(answer, books, typed, undated, together) - true
+                    self.assertGreaterEqual(miss, 0)
+                    missed[together], largest[together] = missed[together] + (miss > 0), max(largest[together], miss)
+        self.assertIn(f"in random weeks with six or seven of them the rounds find {ends - missed[True]:,} of {ends:,} ends, and the largest miss is {exact(largest[True])} cr", GAPS.read_text())
+        self.assertIn(f"of {ends:,} ends in weeks with six or seven open entries it misses {missed[False]}, by up to {exact(largest[False])} cr. With every two it misses {missed[True]}.", RATIONALE.read_text())
+
+    def test_805_two_without_a_time(self):
+        made, shelf, taken, bought, paid, brings = 10, 90, 80, 10, 110, 40
+        steps = [("in", shelf, shelf * 100, False), ("in", bought, paid * 100, False), ("out", bought, brings * 100, True), ("out", taken, 0, False)]
+        answer = lambda line: made * 100 + one_pool(steps, line)
+        every = {line: answer(line) for line in every_line(range(4), [], [1, 2])}
+        after = (0, 3, 1, 2)
+        self.assertEqual([min(every, key=every.get), every[after], answer((0, 3)), answer((0, 1, 2, 3))], [after, -1000, 1000, 3000])
+        self.assertEqual(min(amount for line, amount in every.items() if line != after), made * 100)
+        self.assertEqual([in_rounds(answer, range(4), [], [1, 2], together) for together in (True, False)], [-1000, 1000])
+        both, units = shelf - taken + paid, shelf - taken + bought
+        self.has("805", f"The shop made {made} cr with crates. On its shelf lie {shelf} water that cost {shelf} cr, and on day 2 the mine takes {taken} of them. "
+                 f"Two receipts have no time: the shop bought {bought} water for {paid} cr, and it sold {bought} for {brings} cr. "
+                 f"If both are later than that, {units} water stand at {shelf - taken} + {paid} = {both} cr. The {bought} that it sold cost {bought} × {both} ÷ {units} = {bought * both // units} cr, "
+                 f"and {made} + {brings} − {bought * both // units} = {up(every[after] // 100)} cr. Every other case gives {up(made)} cr or more. So whoever moves one entry at a time calls the shop sure to pay. The verdict is unknown.")
+        self.row("805", "Two without a time", up(made), up(every[after] // 100), "unknown", "The shop")
 
     def test_805_an_entry_without_a_time(self):
         def costs(steps):

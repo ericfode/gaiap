@@ -2353,6 +2353,17 @@ class Reports(Books):
         self.close(begins(1000, goods("crate", 40, 320, place="aurora")), *deals, shelf(crate=40), purposes=[purpose(name, "standing", "earn") for name in ("shop", "mine")])
         self.settles("E44", self.both_ways("mine")[2], [200 - 250, 0])
 
+    def test_805_two_that_only_hurt_together(self):
+        self.says(805, "In each round try every item alone and every two together.", "The 10 that it sold cost 10 × 120 ÷ 20 = 60 cr, and 10 + 40 − 60 = −10 cr. Every other case gives +10 cr or more.")
+        undated = lambda row: {**row, "effectiveMs": None, "observedMs": str(6 * DAY), "admittedMs": str(6 * DAY)}
+        deals = [buy("b", 3 * DAY, "water", 10, 110, purpose="shop"), sell("s", 4 * DAY, "water", 10, 40, purpose="shop")]
+        works, found = [purpose("shop", "standing", "earn"), purpose("mine", "standing", "make", water=10)], []
+        for told in (deals, [undated(row) for row in deals], [undated(row) for row in reversed(deals)]):
+            self.close(begins(1000, goods("water", 90, 90, place="aurora")), earn("e", HOUR, 10, purpose="shop"), use("u", 2 * DAY, "water", 80, "supplies", purpose="mine"), *told, shelf(water=10), purposes=works)
+            found.append(self.both_ways("shop")[1:])
+        self.assertEqual(found.pop(0), ([-10, -10],) * 2)
+        self.settles("E52", found, [([-10, 40],) * 2] * 2)
+
     def two_weeks_of_an_order(self):
         week, works, found = 7 * DAY, [purpose("order-1", "order", "earn"), purpose("mine", "standing", "make", plate=10)], []
         undated = {**buy("b", 8 * DAY, "plate", 10, 100, purpose="mine"), "effectiveMs": None}
