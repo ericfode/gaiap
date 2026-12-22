@@ -553,12 +553,25 @@ class Reports(Books):
         self.assertEqual([row["units"], row["cost"]], ["1000", str(cr(3000))])
         self.settles("D37", row["untested"], "940")
 
+    def short(self, item):
+        return next(row["impairment"] for row in self.statement["values"] if row["item"] == item)
+
+    def test_306_what_bids_would_bring(self):
+        self.says(306, "Write off 48 − 36 = 12. Carry 80 − 12 = 68, of which 32 are not tested.")
+        self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), quotes=[quote("plate", "bid", 6, 6, 6 * DAY)])
+        [row] = [row for row in self.statement["values"] if row["item"] == "plate"]
+        self.assertEqual([self.short("plate"), row["covered"], row["untested"], row["untestedCost"]], [str(cr(12)), "6", "4", str(cr(32))])
+
     def test_306_a_bid_less_the_fee(self):
         self.says(306, "If nobody stated the rate of a fee or tax, take what the last own sale there paid.")
         rows = [begins(1000), buy("b", HOUR, "plate", 11, 88), sell("s", DAY, "plate", 1, 10, line("fee", "0.50"))]
         self.close(*rows, quotes=[quote("plate", "bid", "8.20", 10, 6 * DAY)])
-        self.assertEqual(self.holds("stock") + self.earned("impairment"), cr(80))
-        self.settles("D53", self.earned("impairment"), cr(80) - (cr(82) - cr("4.10")))
+        self.settles("D53", self.short("plate"), str(cr(80) - (cr(82) - cr("4.10"))))
+
+    def test_306_dear_and_cheap(self):
+        self.says(306, "The ore at Aurora is dearer and comes first: 100 − 10 × 6 = 40 cr are written off.")
+        self.close(begins(1000), buy("a", HOUR, "ore", 10, 100), buy("q", HOUR, "ore", 90, 100, place="quarry"), quotes=[quote("ore", "bid", 6, 10, 6 * DAY)])
+        self.settles("D54", self.short("ore"), str(cr(100 - 10 * 6)))
 
     def test_306_a_job_is_tested_like_its_product(self):
         self.says(306, "That leaves 60 − 5 = 55 cr, and 70 − 55 = 15 cr are written off now, not when the plates are sold.")
@@ -567,7 +580,7 @@ class Reports(Books):
         self.close(begins(1000), buy("b", HOUR, "ore", 35, 70, place="foundry"), event("j", "begin", DAY, terms, lot="job-1", place="foundry"), run,
                    quotes=[quote("plate", "bid", 6, 10, 6 * DAY, "foundry")])
         self.assertEqual(self.holds("work-in-progress") + self.earned("impairment"), cr(70))
-        self.settles("D40", self.earned("impairment"), cr(15))
+        self.settles("D40", self.short("plate"), str(cr(15)))
 
     def test_317_who_buys_and_sells(self):
         self.says(317, "The report prints Vega with both sums, 200 and 200, and the independent prices beside them.")

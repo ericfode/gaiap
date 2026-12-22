@@ -2022,6 +2022,18 @@ class Examples(Text):
             fooled += line != counter
         self.assertGreater(fooled, 1000)
 
+    def test_306_dear_and_cheap(self):
+        def loss(pools, price, depth):
+            out = 0
+            for units, cost in sorted(pools, key=lambda pool: Fraction(-pool[1], pool[0])):
+                took = min(units, depth)
+                depth -= took
+                out += max(cost * took // units - took * price, 0)
+            return out
+        apart, mixed = [(90, 10000), (10, 10000)], [(100, 20000)]
+        self.assertEqual([loss(pools, 600, 10) for pools in (apart, mixed)], [4000, 0])
+        self.has("306", "The ore at Aurora is dearer and comes first: 100 − 10 × 6 = 40 cr are written off.", "10 ore would cost 10 × 200 ÷ 100 = 20 cr, and the loss would not show.")
+
     def test_306_a_bid_elsewhere(self):
         bids, fee, way, cost = 10 * 900, 5, 950, 8000
         lost = [max(cost - (bids - bids * fee // 100 - less), 0) for less in (way, 0)]

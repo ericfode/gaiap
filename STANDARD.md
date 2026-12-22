@@ -806,7 +806,7 @@ flowchart LR
 
 1. Say for each item and place whether it is for use or for sale, with a date. What nobody declared is for sale. "For use" covers what the last three periods used, or the floor of [501] if that is more. Print the rest as "price not tested".
 2. At the close, compare stock for sale with what it would bring: independent bids ([403]) for as many units as they cover, less fees, tax and freight to get there. If nobody stated the rate of a fee or tax, take what the last own sale there paid. What is still unknown is left out, and the report says "at most".
-3. If the covered units would bring less than their cost, write the difference off. The lower amount is their new cost.
+3. Test each pool ([303]) by itself, the one with the dearest units first. Each takes the best bids that are left. If the covered units would bring less than their cost, write the difference off. The lower amount is their new cost.
 4. Units that no bid covers keep their cost. Print them as "price not tested".
 5. A write-off is never taken back. A higher price shows when the goods are sold.
 6. Goods for use become a cost when they are used: of the period, or of the trip or job they serve ([304], [305]). Write them down only if they can no longer serve.
@@ -820,6 +820,8 @@ flowchart LR
 | No bid | 4 | 32 | not tested |
 
 Write off 48 − 36 = 12. Carry 80 − 12 = 68, of which 32 are not tested.
+
+> **Example, dear and cheap.** 10 ore at Aurora cost 100 cr, and 90 ore at Quarry cost 100 cr. Vega bids 6 cr for 10. The ore at Aurora is dearer and comes first: 100 − 10 × 6 = 40 cr are written off. By the average of both places 10 ore would cost 10 × 200 ÷ 100 = 20 cr, and the loss would not show.
 
 > **Example, a bid elsewhere.** 10 plates that cost 80 cr lie at Quarry. Vega bids 9 cr at Aurora. The last sale there paid a fee of 5 %, and the way costs 9.50 cr. The plates would bring 90 − 4.50 − 9.50 = 76 cr, so 80 − 76 = 4 cr are written off. If nobody knows what the way costs, they bring "at most" 90 − 4.50 = 85.50 cr, and nothing is written off.
 
@@ -3012,7 +3014,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [303] | Moving average, missing costs disclosed | Pool per place, fixed for an epoch, unpriced units travel with the pool | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
 | [304] | Cost of fuel and labor to output | A trip lot, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
 | [305] | Overhead at normal production | The formula, and what to do without a normal | Forward | With 8 of 12 runs done, 20 of 60 cr of idle rent hide in the goods |
-| [306] | Lower of cost and net proceeds | Only as deep as the bids, less fee, tax and the way there, never written up. Undeclared stock is for sale, and "for use" covers three periods of use. A job is tested like its product | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
+| [306] | Lower of cost and net proceeds | Pool by pool, only as deep as the bids, less fee, tax and the way there, never written up. Undeclared stock is for sale, and "for use" covers three periods of use. A job is tested like its product | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
 | [307] | Wear by a supported life | Only by a rule others can check. No life, no wear. Ready when it first works | Forward. Stop wear without a rule, keep what was charged | A hull written off over an invented 30 days shows a cost nobody has |
 | [308] | Custody apart from ownership | Freight to an own place is cost, to a buyer it is expense. What comes back costs no more than when it left | Forward | 4 crates that went out and came back cost 20.20 cr instead of 12 |
 | [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |

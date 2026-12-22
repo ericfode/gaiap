@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 310 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 29 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 31 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -366,6 +366,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P41 | Three sales to Vega and one repurchase. Which of the sales never was? | Implementer | The oldest within the limit, whatever the place | [317] | settled |
 | P42 | At which place, and at which moment, is an independent price taken? | Implementer | One table for all uses. The place comes first, and nothing seen later books an event | [403] | settled, needs code |
 | P43 | The best bid is ten jumps away. What would the goods bring? | Implementer, lender | The bid less fee, tax and the way. What nobody knows is left out, and the report says "at most" | [306], [403] | settled, needs code |
+| P44 | The same ore lies cheap at the mine and dear on the shelf. Which of it does a bid cover? | Implementer, lender | Pool by pool, the dearest units first. Each takes the best bids that are left | [306] | settled, needs code |
 
 ## The leader asks, the report was silent
 
@@ -513,6 +514,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D51 | A goal beside the result of the period before, `flow` | Printed for as many days | `--compare` sets two reports beside each other. The report on one period says nothing about the one before | [1001] | settled, needs code |
 | D52 | The price beside a friend's cheap offer, `close` and `flow` | The asks at the place of the purchase first, then those of other places | The cheapest ask of any place | [403], [607] | settled, needs code |
 | D53 | Stock for sale at the close, `close` | The bids less fee, tax and the way. What nobody knows is left out, and the report says "at most" | It compares the bids as they stand and says nothing | [306], [403] | settled, needs code |
+| D54 | Stock at several places, `close` | Each pool is tested by itself, the dearest first | It tests the average of all places, so cheap ore at the mine hides dear ore on the shelf | [306] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
