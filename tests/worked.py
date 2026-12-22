@@ -2087,6 +2087,14 @@ class Reports(Books):
         found += [[low for low, _ in self.both_ways("shop")[1:]], int(self.answer("earned")["low"]) // 100]
         self.settles("E05", found, [[15 - 40] * 2, [-80] * 2, [0] * 2, [40 - 100] * 2, 40 - 100])
 
+    def test_805_one_claim_and_two_purposes(self):
+        self.says(805, "The books show 50 − 40 = +10 cr for the shop and 50 − 30 = +20 cr for the order.", "so the shop loses all of it, as it would if somebody gave it up ([607] (5)): 10 − 100 = −90 cr.")
+        owed = event("s", "sell", DAY, {"goods": [goods("crate", 10, 100)], "by": [line("receivable", 100, lot="claim-1")]}, place="aurora", party="pilot-5", purpose="shop")
+        self.close(begins(1000, goods("crate", 10, 80, place="aurora")), owed, buy("b", 3 * DAY, "crate", 5, 30, party="pilot-5", purpose="order-1"), count("c", 7 * DAY, 970), shelf(crate=5),
+                   purposes=[purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")], quotes=[quote("crate", side, 10, 100, time) for side in ("bid", "ask") for time in (DAY, 3 * DAY, 7 * DAY)])
+        self.assertEqual([self.net(), self.both_ends("earned")], [cr(10 + 20), [30 - 100, 30]])
+        self.settles("E46", [self.both_ways("shop")[1:], self.both_ways("order-1")[1:]], [([-90, 10], [-90, 10]), ([0, 20], [0, 20])])
+
     def test_805_a_friend_s_price_without_a_purpose(self):
         bought, works, found = buy("b", HOUR, "water", 20, 80, purpose="shop"), [purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")], []
         for bids in ([], [quote("water", "bid", 9, 10, 2 * DAY)]):

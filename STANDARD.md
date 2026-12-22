@@ -2427,6 +2427,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | A sale on own money | +420 | −80 | open | The result |
 | A customer on aid | +420 | −80 | `unknown` | The shop |
 | A friend owes for what is back | +40 | −60 | open | The result |
+| One claim and two purposes | +10 | −90 | `unknown` | The shop |
 | A loan to a friend | +20 | −60 | `unknown` | The shop |
 | Sold on the last day | +420 | −80 | open | The result |
 | A dear ship for one night | +300 | −110 | open | Assets less debts |
@@ -2467,7 +2468,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 
 </details>
 
-<details><summary><b>A friend, a stranger or own money made the price</b>: 9 cases</summary>
+<details><summary><b>A friend, a stranger or own money made the price</b>: 10 cases</summary>
 
 > **Example, two rows at once.** A friend pays the shop 152 cr for 10 crates that cost 80 cr. Nobody else bids for crates, and the sale has no record. The shop shows 152 − 80 = 72 cr. If the friend's price is worth nothing, it made 0 − 80 = −80 cr. If there was no sale, it made 0 cr. At worst it is −80 cr. To add both would count the same 152 cr twice: 72 − 152 − 72 = −152 cr.
 
@@ -2484,6 +2485,8 @@ What each kind of open item does to an answer. The sums stand in the folds below
 > **Example, a customer on aid.** The recruiting officer gives a newcomer 500 cr. Two days later the newcomer pays the shop 500 cr for plates that cost 80 cr. The shop shows 500 − 80 = +420 cr. At worst it was the group's own money that came back: 420 − 500 = −80 cr for the shop, and no cost for recruiting. The group gave plates away for 80 cr either way.
 
 > **Example, a friend owes for what is back.** A friend takes 10 crates that cost 80 cr for 100 cr, payable later. Two days later the group buys them back for 60 cr. The sale is undone ([317] (6)), and the difference is a gain: 100 − 60 = +40 cr. At worst the friend never pays. Then the group gave 60 cr for its own crates, and 40 − 100 = −60 cr.
+
+> **Example, one claim and two purposes.** The shop sells a friend 10 crates that cost 80 cr for 100 cr, payable later. Two days later an order buys 5 of them back for 30 cr. The books show 50 − 40 = +10 cr for the shop and 50 − 30 = +20 cr for the order. At worst the friend never pays. The claim began with the shop, so the shop loses all of it, as it would if somebody gave it up ([607] (5)): 10 − 100 = −90 cr. The order gained by the two prices of a friend, so at worst it gained nothing ([607] (10)).
 
 > **Example, a loan to a friend.** The shop earns 20 cr and lends a friend 80 cr. At worst the friend never pays, so the loan was a gift: 20 − 80 = −60 cr. The verdict of the shop is `unknown`. A report that begins after the loan tests it by [318], like any claim.
 

@@ -785,6 +785,18 @@ class Examples(Text):
         self.row("805", "What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff",
                  "It never comes. If it arose in what is judged, it is a loss there: a sale brought nothing, even if the goods are back, and a loan or an advance was a gift", "All of it comes")
 
+    def test_805_one_claim_and_two_purposes(self):
+        cost, price, back, units, again = 80, 100, 30, 10, 5
+        (returned, stays), (kept, gone) = share(price, [again, units - again]), share(cost, [again, units - again])
+        shop, order = stays - gone, undone(kept, returned, back)["result"]
+        lost, trip = shop - price, undone(kept, returned, returned)["result"]
+        self.assertEqual([shop + order, lost + order], [undone(cost, price, back)["result"] - gone, back - price])
+        self.assertEqual([lost, trip], [-90, 0])
+        self.has("805", f"The shop sells a friend {units} crates that cost {cost} cr for {price} cr, payable later. Two days later an order buys {again} of them back for {back} cr. "
+                 f"The books show {stays} − {gone} = {up(shop)} cr for the shop and {returned} − {back} = {up(order)} cr for the order. At worst the friend never pays. "
+                 f"The claim began with the shop, so the shop loses all of it, as it would if somebody gave it up ([607] (5)): {shop} − {price} = {up(lost)} cr. "
+                 "The order gained by the two prices of a friend, so at worst it gained nothing ([607] (10)).")
+
     def test_805_a_loan_to_a_friend(self):
         earns, lent = 20, 80
         worst = lambda before: earns - (0 if before else lent)
