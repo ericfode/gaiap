@@ -1372,6 +1372,24 @@ def members():
     return [("", books, rules, expect)]
 
 
+@case
+def shares_of_others():
+    register = lambda units, name, party: mv(units, name, "holder:outstanding", f"holder:register party={party}")
+    fund = entry("fund", "fund", DAY, [
+        mv(9100, "cr", "equity:contributed party=pilot-1", "asset:cash place=treasury"), register(70, "share:lantern", "pilot-1"),
+        mv(3900, "cr", "equity:contributed party=vega", "asset:cash place=treasury"), register(30, "share:lantern", "vega")])
+    founders = entry("founders", "fund", 2 * DAY, [register(10, "share:founders", "pilot-1")])
+    nobody = entry("nobody", "fund", 2 * DAY, [mv(20, "share:lantern", "holder:outstanding", "holder:register")])
+    raid = entry("raid", "lose", 3 * DAY, [mv(14000, "cr", "liability:payable party=kestrel", "expense:loss")])
+    parties = [{"id": "pilot-1", "kind": "member"}, {"id": "vega", "kind": "related"}, {"id": "kestrel", "kind": "independent"}]
+    rules = policy(7 * DAY, places=PLACES, parties=parties)
+    shown = lambda **fields: {f"outsiders/{key}": value for key, value in fields.items()}
+    return [("one-class", [fund], rules, shown(netAssets=13000, unit="share:lantern", shares=100, held=30, amount=13000 * 30 // 100)),
+            ("two-classes", [fund, founders], rules, shown(netAssets=13000, unit=None, shares=None, held=None, amount=None)),
+            ("holder-unknown", [fund, nobody], rules, shown(netAssets=13000, unit=None, shares=None, held=None, amount=None)),
+            ("in-debt", [fund, raid], rules, shown(netAssets=13000 - 14000, unit="share:lantern", shares=100, held=30, amount=0))]
+
+
 def files():
     out = {}
     for name, make in CASES.items():

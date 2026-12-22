@@ -1335,6 +1335,25 @@ class Close:
                                     **followed((p.entry, p.delta) for p in now.posts(now.all, lambda x: x == c))} for c in live]})
         return out
 
+    def outsiders(self):
+        last = self.now.last
+        net = sum(last[c] for c in self.book.cells if of(c).element in ("asset", "liability"))
+        issues = {}
+        for c in self.book.cells:
+            if c.unit.startswith("share:") and of(c).code.startswith("holder:") and last[c]:
+                issues.setdefault(c.unit, []).append(c)
+        issues = {unit: ({c: last[c] for c in cells if of(c).code == "holder:register"}, -sum(last[c] for c in cells if of(c).code == "holder:outstanding")) for unit, cells in issues.items()}
+        issues = {unit: x for unit, x in issues.items() if x[1] or sum(units for c, units in x[0].items() if c.party)}
+        row = {"netAssets": str(net), "unit": None, "shares": None, "held": None, "amount": None}
+        if not issues:
+            return {**row, "shares": "0", "held": "0", "amount": "0"}
+        unit, (holders, issued) = next(iter(issues.items()))
+        shares = sum(units for c, units in holders.items() if c.party)
+        if len(issues) > 1 or shares != issued:
+            return row
+        held = sum(units for c, units in holders.items() if c.party and self.kinds.get(c.party, "unknown") not in ("self", "member"))
+        return {**row, "unit": unit, "shares": str(shares), "held": str(held), "amount": str(share(net, held, shares))}
+
     @functools.lru_cache(None)
     def roots(self):
         cleared = collections.Counter()

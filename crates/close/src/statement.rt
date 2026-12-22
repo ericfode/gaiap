@@ -101,7 +101,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
         ("replacement", restore::schedule(j, p)?), ("outcomes", J::Arr(outcomes.show(f, before, &purposes.tree))),
         ("purposes", J::Arr(purposes.show(f, before))), ("places", J::Arr(places.show(f, before))), ("parties", J::Arr(parties.show(f, before))), ("friends", J::Arr(friends::rows(f, &trade.deals))),
         ("trust", J::Arr(trust::rows(f, &trusts))), ("dear", J::Arr(dear::rows(f, &dears))), ("favors", J::Arr(trade.favors.iter().filter(|favor| !favor.early).map(|favor| favor.show(f)).collect())),
-        ("members", J::Arr(members::rows(f, &now, &places, &trade.deals))), ("effort", J::Arr(effort.show(f, &now, before))), ("hours", J::Arr(hours::rows(f, &now))), ("instruments", J::Arr(holders::rows(f, &now))),
+        ("members", J::Arr(members::rows(f, &now, &places, &trade.deals))), ("effort", J::Arr(effort.show(f, &now, before))), ("hours", J::Arr(hours::rows(f, &now))), ("instruments", J::Arr(holders::rows(f, &now))), ("outsiders", holders::outsiders(f, &now)),
         ("open", J::Arr(open::rows(f, &now, &opens))), ("ageing", J::Arr(open::ageing(f, &opens))), ("counts", J::Arr(counts.show(f))),
         ("public", J::Arr(public::rows(f, &now)?)), ("verdicts", J::Arr(board.verdicts.iter().map(|v| v.show()).collect())), ("late", J::Arr(lates.show(&board))),
         ("doubts", J::Arr(items.iter().enumerate().map(|(i, d)| d.show(&scene, &board, i)).collect())), ("things", J::Arr(board.things.show(f))),

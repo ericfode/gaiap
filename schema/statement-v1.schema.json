@@ -1068,6 +1068,18 @@
         "entries": {"$ref": "#/$defs/entries"}
       }
     },
+    "outsiders": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["netAssets", "unit", "shares", "held", "amount"],
+      "properties": {
+        "netAssets": {"$ref": "#/$defs/signed"},
+        "unit": {"$ref": "#/$defs/name-or-none"},
+        "shares": {"$ref": "#/$defs/signed-or-none"},
+        "held": {"$ref": "#/$defs/signed-or-none"},
+        "amount": {"$ref": "#/$defs/signed-or-none"}
+      }
+    },
     "instrument": {
       "type": "object",
       "additionalProperties": false,
@@ -2419,7 +2431,8 @@
       "required": [
         "format", "entity", "source", "epoch", "status", "reasons", "period", "prior", "rules", "position", "performance", "result", "cash", "liquidity", "funds",
         "equity", "resources", "custody", "values", "rates", "jobs", "replacement", "outcomes", "purposes", "places", "parties", "friends", "trust", "dear", "favors",
-        "members", "effort", "hours", "instruments", "open", "ageing", "counts", "public", "verdicts", "late", "doubts", "things", "lists", "notes", "trial", "checks"
+        "members", "effort", "hours", "instruments", "outsiders", "open", "ageing", "counts", "public", "verdicts", "late", "doubts", "things", "lists", "notes", "trial",
+        "checks"
       ],
       "properties": {
         "format": {"const": "gaiap-statement/1"},
@@ -2456,6 +2469,7 @@
         "effort": {"type": "array", "items": {"$ref": "#/$defs/effort"}},
         "hours": {"type": "array", "items": {"$ref": "#/$defs/hours"}},
         "instruments": {"type": "array", "items": {"$ref": "#/$defs/instrument"}},
+        "outsiders": {"$ref": "#/$defs/outsiders"},
         "open": {"type": "array", "items": {"$ref": "#/$defs/open"}},
         "ageing": {"type": "array", "items": {"$ref": "#/$defs/ageing"}},
         "counts": {"type": "array", "items": {"$ref": "#/$defs/count-row"}},

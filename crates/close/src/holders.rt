@@ -1,10 +1,14 @@
 use std::collections::BTreeMap;
+use ledger::chart::Element;
 use ledger::model::Sym;
 use ledger::write::{big, maybe};
-use wire::{J, obj};
+use wire::{J, obj, s};
 use crate::frame::{Frame, Trail, ends};
 use crate::lines::keep;
+use crate::values::{number, share};
 use crate::view::View;
+
+pub const SHARE: &str = "share:";
 
 struct Issue {
     unit: Sym,
@@ -18,6 +22,38 @@ struct Issue {
     registered: i128,
     outstanding: i128,
     trail: Trail,
+}
+
+#[derive(Default)]
+struct Shares {
+    issued: i128,
+    named: i128,
+    outside: i128,
+}
+
+pub fn inside(kind: &str) -> bool { matches!(kind, "self" | "member") }
+
+pub fn theirs(net: i128, held: i128, all: i128) -> i128 { share(net, held, all) }
+
+pub fn outsiders(f: &Frame, now: &View) -> J {
+    let (mut net, mut classes) = (0, BTreeMap::new());
+    for cell in 0..f.j.cells.len() {
+        let (c, closing) = (f.cell(cell), now.closing(cell));
+        if matches!(f.class(cell).element, Element::Asset | Element::Liability) { net += closing; }
+        if !f.text(c.unit).starts_with(SHARE) || !registered(f, cell) && !outstanding(f, cell) { continue; }
+        let class: &mut Shares = classes.entry(f.text(c.unit)).or_default();
+        if outstanding(f, cell) { class.issued -= closing; } else if !c.at.party.is_none() {
+            class.named += closing;
+            if !inside(f.party(c.at.party)) { class.outside += closing; }
+        }
+    }
+    classes.retain(|_, class| class.issued != 0 || class.named != 0);
+    let (unit, all, held) = match classes.first_key_value() {
+        None => (J::Null, Some(0), Some(0)),
+        Some((unit, class)) => if classes.len() == 1 && class.issued == class.named { (s(unit), Some(class.named), Some(class.outside)) } else { (J::Null, None, None) },
+    };
+    let amount = match (all, held) { (Some(all), Some(held)) => Some(theirs(net, held, all)), _ => None };
+    obj(vec![("netAssets", big(net)), ("unit", unit), ("shares", number(all)), ("held", number(held)), ("amount", number(amount))])
 }
 
 fn registered(f: &Frame, cell: usize) -> bool { f.class(cell).code == "holder:register" }

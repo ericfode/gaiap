@@ -4,9 +4,10 @@ use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::cash::ACTIVITIES;
 use crate::habit::habit;
+use crate::holders::{SHARE, inside, theirs};
 use crate::hours::ACTS;
 use crate::lines::SOLID;
-use crate::ties;
+use crate::ties::{self, kinds, yes};
 
 pub struct Check {
     pub id: &'static str,
@@ -570,7 +571,40 @@ fn registers(doc: &J) -> R<Check> {
         }
         check.same(&format!("{unit}:outstanding"), num(row, "outstanding")?, num(row, "closing")?);
     }
+    outsiders(doc, &mut check)?;
     Ok(check)
+}
+
+fn outsiders(doc: &J, check: &mut Check) -> R<()> {
+    let (row, kinds) = (doc.at("outsiders")?, kinds(doc)?);
+    let mut units: BTreeMap<&str, [i128; 3]> = BTreeMap::new();
+    let mut merged = false;
+    for issue in rows(doc, "instruments")? {
+        if !word(issue, "unit")?.starts_with(SHARE) { continue; }
+        let sums = units.entry(word(issue, "unit")?).or_insert([0; 3]);
+        sums[0] += num(issue, "outstanding")?;
+        for part in rows(issue, "detail")? {
+            let (party, units) = (word(part, "party")?, num(part, "closing")?);
+            merged = merged || part.get("merged").is_some();
+            if party.is_empty() { continue; }
+            sums[1] += units;
+            if !inside(kinds.get(party).copied().unwrap_or("unknown")) { sums[2] += units; }
+        }
+    }
+    units.retain(|_, sums| sums[0] != 0 || sums[1] != 0);
+    let net = num(row, "netAssets")?;
+    let closing = rows(doc, "equity")?.iter().find(|line| word(line, "line") == Ok("closing")).map(|line| num(line, "amount")).unwrap_or(Ok(0))?;
+    check.same("outsiders:net-assets", net, closing);
+    let (all, held, amount) = (maybe(row, "shares")?, maybe(row, "held")?, maybe(row, "amount")?);
+    let [issued, named, outside] = units.values().next().copied().unwrap_or([0; 3]);
+    let told = all.is_some() && held.is_some() && amount.is_some();
+    check.same("outsiders:known", yes(told), if merged && units.len() < 2 { yes(told) } else { yes(units.len() < 2 && issued == named) });
+    if !told { return Ok(()); }
+    check.same("outsiders:unit", yes(word(row, "unit")? == units.keys().next().copied().unwrap_or("")), 1);
+    check.same("outsiders:shares", all.unwrap_or(0), issued);
+    if !merged { check.same("outsiders:held", held.unwrap_or(0), outside); }
+    check.same("outsiders:amount", amount.unwrap_or(0), theirs(net, held.unwrap_or(0), all.unwrap_or(0)));
+    Ok(())
 }
 
 fn effort(doc: &J) -> R<Check> {

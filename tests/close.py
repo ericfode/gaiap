@@ -150,8 +150,9 @@ def compared_by_hand(program):
 
 def agrees(doc, journal, policy, where):
     c = close_judgement.Judged(journal, policy)
-    mine = {name: getattr(c, name)() for name in ("rules", "result", "liquidity", *close_judgement.SECTIONS, "verdicts", "doubts", "things", "lists", "notes", "trial")}
+    mine = {name: getattr(c, name)() for name in close_judgement.EVERYTHING}
     mine["status"], mine["reasons"] = c.status()
+    assert set(doc) == {*mine, "format", "entity", "source", "epoch", "period", "prior", "replacement", "checks"}
     theirs = {k: doc[k] for k in mine}
     theirs["reasons"] = [{**r, "names": sorted(r["names"])} if r["reason"] == "a-check-fails" else r for r in doc["reasons"]]
     same(mine, theirs, where)

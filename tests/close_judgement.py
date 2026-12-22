@@ -21,6 +21,7 @@ ORDER = tuple(NEEDS)
 AFTER = ("asset-lost", "loan-repaid", "came-back", "went-back", "counted-otherwise", "other")
 SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "rates", "jobs", "outcomes", "purposes", "places", "parties", "friends", "trust", "dear", "favors", "members", "effort", "hours",
             "instruments", "open", "ageing", "counts", "public")
+EVERYTHING = ("rules", "result", "liquidity", *SECTIONS, "outsiders", "verdicts", "late", "doubts", "things", "lists", "notes", "trial")
 TRADES = {"in:bought": "bought", "out:sold": "sold", "in:given": "received", "out:given": "given"}
 SOFT = {"estimated": "the method behind the estimate", "asserted": "a game record in place of the statement", "unexplained": "the cause", "no-evidence": "a record for each entry"}
 IDENTITIES = ("every-entry-balances", "every-move-counted-once", "books-stay-apart", "assets-equal-claims", "position-equals-detail", "performance-equals-detail",
