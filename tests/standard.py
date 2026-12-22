@@ -1608,7 +1608,7 @@ class Examples(Text):
         self.assertEqual([bought("aurora"), bought(None)], [{"sold": 0, "result": sold - back, "shelf": {"aurora": (0, 0), "hold:ship-1": (units, cost)}}] * 2)
         self.assertEqual([bought()["result"], bought("borealis")["result"]], [sold - cost] * 2)
         self.has("108", "In the books a store, a locker and the hold of a ship are places of their own, each with its own pool ([303]). An entry about one of them names the station too. Where a rule asks what comes back to a place, or what others bid there "
-                 "([308] (3), [317] (6), [403] (8)), the place is the station, with every locker and every docked ship. A ship on its way is at no place.")
+                 "([308] (3), [317] (6), [403] (8)), the place is the station, with every locker and every docked ship. A ship on its way is at no station.")
         self.has("317", f"The store at Aurora sells Vega {units} plates that cost {cost} cr for {sold} cr. Two days later a ship that is docked there buys them back for {back} cr. "
                  f"Store and ship are at one station, so the plates came back: {sold} − {back} = {up(sold - back)} cr. "
                  f"If the hold were another place, both deals would stand, and the shop would show {sold} − {cost} = {up(sold - cost)} cr.")

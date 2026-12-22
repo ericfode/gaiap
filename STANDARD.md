@@ -447,7 +447,7 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 3. Every report says which share of its costs has a purpose and which share of its sales has a known party.
 4. For each pilot, the hours by activity sum to the time they were inside. Hours nobody recorded are shown as not recorded. They are not idle time.
 5. Who counts something, writes down its value or gives up looking for it is not the one who lost it. The actor of such an entry is the pilot whose own place it is, or nobody.
-6. In the books a store, a locker and the hold of a ship are places of their own, each with its own pool ([303]). An entry about one of them names the station too. Where a rule asks what comes back to a place, or what others bid there ([308] (3), [317] (6), [403] (8)), the place is the station, with every locker and every docked ship. A ship on its way is at no place.
+6. In the books a store, a locker and the hold of a ship are places of their own, each with its own pool ([303]). An entry about one of them names the station too. Where a rule asks what comes back to a place, or what others bid there ([308] (3), [317] (6), [403] (8)), the place is the station, with every locker and every docked ship. A ship on its way is at no station.
 
 | One pilot, ten days | Means | Hours |
 |---|---|---:|
@@ -895,7 +895,7 @@ flowchart LR
 4. Units that no bid covers keep their cost. Print them as "price not tested".
 5. A write-off is never taken back. A higher price shows when the goods are sold. Each new test starts from the cost before any write-off and takes only what was not written off yet, so the same bids take nothing twice.
 6. Goods for use become a cost when they are used: of the period, or of the trip or job they serve ([304], [305]). Write them down only if they can no longer serve.
-7. Fuel is used when the trip starts, because the game takes all of it then. Ammunition is used when fired, a mine when laid.
+7. Fuel is used when the ship sets off, because the game takes all that the way needs at that moment. Ammunition is used when fired, a mine when laid.
 8. Moving goods from "for use" to "for sale", or back, is dated and named in the notes. It never changes their cost.
 9. A job whose product is for sale is tested like the product, after the goods on the shelf, job by job in the order of their names. Take what the bids that are left would bring for the units they cover, less fees, tax, freight and the share of these units in what the job still costs. If that is below their share in what the job has cost so far, write the difference off (`asset:wip → expense:impairment`). Print the share of the other units as "price not tested".
 10. Used at a place is what was consumed there, went into a job or into service, or was carried on and not brought back. No place counts more than the whole group used up: ore that is carried away and sold was not used.
@@ -3103,7 +3103,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 
 | What happened | Credits | Goods and other units | Rule |
 |---|---|---|---|
-| Move goods between own places | `asset:stock → asset:stock`. The cost of the trip `asset:wip → asset:stock`. If they come back, what exceeds their old cost goes to `expense:freight` | `held:free → held:transit`, `held:transit → held:free` | [308] |
+| Move goods between own places | `asset:stock → asset:stock`. The cost of the trip `asset:wip → asset:stock`. If they come back, what trips have added above their old cost goes to `expense:freight` | `held:free → held:transit`, `held:transit → held:free` | [308] |
 | Hand a package to an outside carrier | Reward `asset:cash → asset:restricted`, service fee `asset:cash → asset:wip`, lot = the shipment | `held:free → held:away` | [308] |
 | It arrives at an own place | `asset:restricted → asset:stock`, `asset:wip → asset:stock` | `held:away → held:free` | [308] |
 | It arrives at the buyer | `revenue:goods → asset:receivable`, `asset:stock → expense:goods`, `asset:restricted → expense:freight`, `asset:wip → expense:freight` | `held:away → out:sold` | [308] |
