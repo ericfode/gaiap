@@ -31,10 +31,11 @@ pub fn run<'a>(doc: &'a J) -> R<Check> {
     let trees = [("purposes", "purpose", ups(doc, "purposes")?), ("places", "place", ups(doc, "places")?)];
     for row in rows(doc, "trust")? {
         let (party, kind) = (word(row, "party")?, word(row, "kind")?);
-        check.same(&format!("{party}:kind"), yes(kinds.get(party).copied().unwrap_or("unknown") == kind && matches!(kind, "related" | "unknown")), 1);
+        check.same(&format!("{party}:kind"), yes(kinds.get(party).copied().unwrap_or("unknown") == kind), 1);
         holds(&mut check, row, &mut books)?;
         let (owes, paid) = (owes(row, &steady, &trees)?, paid(row)?);
-        if kind == "related" { friends.insert(party, (owes, paid)); } else {
+        if !matches!(kind, "related" | "unknown") { check.same(&format!("{party}:only-paid-in"), owes.rest + num(row, "paidAbove")? + rows(row, "owes")?.len() as i128 + rows(row, "unpaid")?.len() as i128, 0); }
+        if kind != "unknown" { friends.insert(party, (owes, paid)); } else {
             strangers.0.add(owes);
             strangers.1.add(paid);
         }
@@ -133,11 +134,13 @@ fn doubts<'a>(doc: &'a J, check: &mut Check, books: &Books<'a>, mut friends: BTr
     let mut asked: BTreeMap<&str, bool> = BTreeMap::new();
     for row in rows(doc, "verdicts")? { asked.insert(word(row, "id")?, true); }
     for row in rows(doc, "purposes")? { if word(row, "span")? == "start" { asked.retain(|id, _| id.strip_prefix("pays:purpose:") != word(row, "id").ok()); } }
+    let kinds = kinds(doc)?;
     let mut unknown: BTreeMap<&str, i128> = BTreeMap::new();
     for row in rows(doc, "doubts")? {
         let (kind, party) = (word(row, "kind")?, word(row, "party")?);
         if kind == "unknown-party" { for shift in rows(row, "shifts")? { *unknown.entry(word(shift, "verdict")?).or_insert(0) -= maybe(shift, "low")?.unwrap_or(0); } }
-        if kind != "friend-owes" && kind != "friend-paid" { continue; }
+        if !matches!(kind, "friend-owes" | "friend-paid" | "paid-in-lately") { continue; }
+        check.same(&format!("{party}:{kind}:kind"), yes((kind == "paid-in-lately") != (kinds.get(party).copied() == Some("related"))), 1);
         let Some((owes, paid)) = friends.get_mut(party) else {
             check.same(&format!("{party}:{kind}:listed"), 0, 1);
             continue;

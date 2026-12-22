@@ -26,6 +26,7 @@ A folder with several reports names each one: `week-1.policy.json` goes with `we
 | [faction](faction) | Several purposes, places and pilots in one week, with hours and a result that was only told |
 | [one-pilot](one-pilot) | The first evening of a pilot without a faction |
 | [members](members) | What pilots paid in, took out, were paid and hold |
+| [one-night](one-night) | Somebody pays in a lot of money an hour before the end: a new pilot, an owner, a friend who calls it insurance. All of it can go back |
 
 ## Time and reports
 

@@ -291,7 +291,7 @@ class Maker:
         uses = [{"item": i, "place": place, "designation": r.choice(("supply", "sale"))} for i in ITEMS for place in r.sample((None, "aurora", "borealis", "treasury"), 2) if r.random() < 0.6]
         quotes = [{"item": r.choice(ITEMS), "place": r.choice(("aurora", "borealis")), "side": r.choice(("bid", "ask")), "price": str(r.randrange(0, 30)),
                    "depth": r.choice((None, "0", "5", "50")), "atMs": str(max(self.end - r.randrange(-2, r.choice((3, 7, 40))) * HALF // 2, 0))} for _ in range(r.randrange(0, 25))]
-        limits = r.choice((None, None, {"freshMs": str(HALF), "idleMs": str(DAY)}, {"freshMs": "0", "idleMs": "0"}, {"idleMs": str(20 * DAY), "reason": "slow lanes"},
+        limits = r.choice((None, None, {"freshMs": str(DAY), "idleMs": str(HALF)}, {"idleMs": "0"}, {"idleMs": str(20 * DAY), "reason": "slow lanes"},
                            {"freshMs": str(r.choice((2, 3)) * DAY), "reason": "few traders"}))
         subjects = [{"id": "faction:lantern"}, {"id": "player:pilot-1", "actor": "pilot-1"}, {"id": "station:aurora", "place": "aurora"}, {"id": "player:pilot-9", "actor": "pilot-9"}]
         out = {"format": "gaiap-policy/1", "entity": "lantern", "period": period, "prior": prior, "pools": r.choice(("place", "place", "entity")),

@@ -414,6 +414,7 @@ A friend may pay any price, and may leave. Four sections show what depends on th
 flowchart LR
   F(["friend or stranger"]) -- "bought or sold" --> A["<b>friends</b><br/>against the independent price"]
   F -- "owes, holds for us,<br/>paid shortly before the end" --> B["<b>trust</b><br/>what if they left?"]
+  G(["pilot or owner"]) -- "paid in shortly<br/>before the end" --> B
   F -- "sold us a thing<br/>above that price" --> C["<b>dear</b><br/>where it stands now"]
   F -- "sold to us<br/>below that price" --> D["<b>favors</b><br/>what it saved, when used"]
 ```
@@ -429,11 +430,12 @@ flowchart LR
 
 The independent price of a sale is what the bids at that place would have paid, highest first. That of a purchase is what the asks would have cost, those of the same place first. Bids and asks count that were seen nearest to the deal and within the age limit.
 
-| `trust`: one row for each related or unknown party | Meaning |
+| `trust`: one row for each related or unknown party, and for whoever else paid in lately | Meaning |
 |---|---|
 | `owes` | What it owes and what it holds, by line. `came` is what arrived after the end and before the cutoff. `rest` adds up what is still open |
 | `unpaid` | The part of the period's result that rests on such a claim. `fair` is the part of it that is not above the independent price |
-| `paidIn` `paidAbove` | Paid in as capital, and paid above the independent price, within the idle limit. It could be asked back |
+| `paidIn` | Paid in as capital within the last 7 days, or within the idle limit if that is longer. Anybody could ask it back: a pilot who joined, an owner, a friend |
+| `paidAbove` | What a related or unknown party paid or gave up beyond independent prices in the same days, whatever it is called: a price, support, a grant, insurance, a gain |
 | `paidInMoney` `paidAboveMoney` | The part of both that lies in free cash at the end |
 
 | `dear`: one row for each party and thing | Meaning |
@@ -456,6 +458,16 @@ The story is [friends](../examples/close/friends):
 | Nobody else bids for it | `friends/related\|lantern-works/above` | 20 |
 | Result | `result/net` | 12 |
 | Result without that party | `result/withoutFriends` | −2 |
+
+Money that came an hour before the end may leave an hour after it. In the story [one-night](../examples/close/one-night) the group has 100 cr and owes 300 cr:
+
+| What | Where | cr |
+|---|---|---:|
+| Pilot 7 joins on the last evening and pays in | `joins/trust/pilot-7/paidIn` | 500 |
+| Assets less debts | `joins/verdicts/solvent/value` | 300 |
+| The same if the pilot leaves again | `joins/verdicts/solvent/low` | −200 |
+| A friend pays as much and calls it insurance | `insurance/trust/pilot-5/paidAbove` | 500 |
+| The same if the friend asks it back | `insurance/verdicts/solvent/low` | −200 |
 
 ## Open contracts
 
@@ -615,7 +627,8 @@ Each open item stands in `doubts` once, with its worst and its best end for ever
 | `suspected-repeat` | It is the same event booked twice | Two events | Proof that they are two |
 | `unknown-party` | A friend who paid too much, owes and never pays, and takes back what it paid in | An independent party | Its kind in the policy |
 | `friend-owes` | It never comes, and what was earned with it neither | It comes | The payment by the cutoff |
-| `friend-paid` | What it paid in or paid too much goes back | It stays | A record, or a later close |
+| `friend-paid` | What a friend paid in or paid too much goes back | It stays | A record, or a later close |
+| `paid-in-lately` | What a pilot, an owner or somebody without a tie paid in goes back. It counts only if it turns an answer, whatever its size | It stays | A record, or a later close |
 | `dear-from-friend` | The thing is worth the independent price | It is worth what was paid | An independent price, or a write-down |
 | `round-trip` | Sale and purchase were one return: the gain of the sale is gone | They were two deals | The purchase booked as the return |
 | `unpriced-cost` | The goods cost what others ask, or nobody knows what | They cost nothing | What they cost |
@@ -859,8 +872,9 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 
 | Limit | Value |
 |---|---|
-| Fresh: counts, bids, asks | `limits.freshMs`. A day without it, at most three days, and above a day only with a `reason` |
-| Idle: contracts, round trips, payments of friends | `limits.idleMs`. 7 days without it, more only with a `reason` and at most 30 days |
+| Fresh: counts, bids, asks | `limits.freshMs`. A day without it, never less, at most three days, and above a day only with a `reason` |
+| Idle: contracts that wait | `limits.idleMs`. 7 days without it, more only with a `reason` and at most 30 days |
+| Idle: round trips, and what was paid shortly before the end | The same, but never less than 7 days |
 | Look-back | As long as the period, at least 7 days. Three of them before the start for `before` and `late`, three that end at the end for the use of supplies |
 | Materiality | `materiality` of the policy, in hundredths. `null` means 0 |
 | Concentration | A party or place with at least a tenth of the sum |
@@ -914,7 +928,8 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | Where a favor goes | It stays with the units in the pool of their place, and leaves with them in proportion |
 | `withoutFriends` | `net` − `friends.deals` − `friends.favors`, over all rows that are not `toFriend` |
 | `unpaid` | At most what the party still owes for that very deal, and at most what the deal earned |
-| `paidAbove` | At most what the party itself paid within the idle limit before the end or by the cutoff, and at most what lies above the independent price and is not owed |
+| `paidIn` | Contributions within the limit less what was paid out to the same party after them, never below 0. At one moment what comes in counts first. What is only promised does not count |
+| `paidAbove` | At most what the party itself paid within the limit before the end or by the cutoff, and at most what lies above the independent price and is not owed. Support, grants, recoveries, gains without a ship or facility and the price of a right have no independent price |
 
 ### Ages
 

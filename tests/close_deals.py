@@ -338,7 +338,7 @@ class Deals:
     def met(self, lane, item, plant, party, back, units, paid, named):
         now, done = self.now, 0
         for sale in lane:
-            step = 0 if not named and back.effective - sale["sale"].effective > self.idle else min(sale["left"], units - done)
+            step = 0 if not named and back.effective - sale["sale"].effective > self.back else min(sale["left"], units - done)
             if step == 0:
                 continue
             used = sale["units"] - sale["left"]

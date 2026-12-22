@@ -19,6 +19,7 @@ ASKS = {"earned": "Did the period add to net assets?", "repeats": "Would it with
         "pays-debts": "Does free cash cover every debt?", "pays:purpose": "Does this purpose bring back what it uses?",
         "pays:place": "Does this place bring back what it uses?", "reached": "Is the goal reached?", "in-stock": "Is any of this supply left?"}
 ORDER = tuple(NEEDS)
+CERTAIN = ("price-not-tested", "paid-in-lately")
 AFTER = ("asset-lost", "loan-repaid", "came-back", "went-back", "counted-otherwise", "other")
 SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "rates", "jobs", "outcomes", "purposes", "places", "parties", "friends", "trust", "dear", "favors", "members", "effort", "hours",
             "instruments", "open", "ageing", "counts", "public")
@@ -273,11 +274,11 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
             if d.about["party"]:
                 mine[f"party:{d.about['party']}"] = self.worth(d)
             mine.update({f"line:{CHART[at].line}": amount for at, amount in sorted(d.lines.items())})
-            shares.append({name: amount for name, amount in mine.items() if amount != 0 and d.kind != "price-not-tested"})
+            shares.append({name: amount for name, amount in mine.items() if amount != 0 and d.kind not in CERTAIN})
             for name, amount in shares[-1].items():
                 sums[name] = plus(sums.get(name, 0), amount)
         for d, mine in zip(doubts, shares):
-            d.large, d.over = d.kind != "price-not-tested" and above(self.worth(d)), [name for name in mine if above(sums[name])]
+            d.large, d.over = d.kind not in CERTAIN and above(self.worth(d)), [name for name in mine if above(sums[name])]
         for name, v in self.board.items():
             d_all = [d for d in doubts if name in d.shifts]
             for d in d_all:
@@ -445,12 +446,13 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
 
     def friend_doubts(self):
         out = []
-        friends = {party: row for party, row in self.trusted().items() if self.kind_of(party) == "related"}
-        for kind, amount, fill in (("friend-owes", lambda row: row.rest(), self.may_never_come), ("friend-paid", lambda row: row.paid + row.above, self.may_go_back)):
-            for party, row in friends.items():
-                d = Doubt(kind, "cr", amount(row), party=party)
-                fill(d, row)
-                out.append(d)
+        came = lambda row: row.paid + row.above
+        for kind, friend, amount, fill in (("friend-owes", True, lambda row: row.rest(), self.may_never_come), ("friend-paid", True, came, self.may_go_back), ("paid-in-lately", False, came, self.may_go_back)):
+            for party, row in self.trusted().items():
+                if self.kind_of(party) != "unknown" and (self.kind_of(party) == "related") == friend:
+                    d = Doubt(kind, "cr", amount(row), party=party)
+                    fill(d, row)
+                    out.append(d)
         return out
 
     def late_doubts(self):

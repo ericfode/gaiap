@@ -259,13 +259,13 @@ def prior_report(program):
         assert holds(doc)["prior-report-comes-out-again"], f"seed {seed}"
         assert doc["rules"]["prior"] == {"statement": digest(text), "status": last["status"]}, f"seed {seed}"
         assert not changed_rules(doc), f"seed {seed}: a rule changed that did not"
-        other = {**earlier(policy), "materiality": str(int(policy["materiality"]) + 5), "pools": "entity" if policy["pools"] == "place" else "place", "limits": {"freshMs": "7", "idleMs": "9"}}
+        other = {**earlier(policy), "materiality": str(int(policy["materiality"]) + 5), "pools": "entity" if policy["pools"] == "place" else "place", "limits": {"freshMs": str(DAY + 7), "idleMs": "9", "reason": "few traders"}}
         old = json.loads(program.close(books, program.save("last.policy.json", other)))
         old["rules"]["standard"] = "0.2"
         doc = json.loads(program.close(books, rules, "--prior", program.save("last.json", old)))
         now = {"freshMs": str(DAY), "idleMs": str(7 * DAY), **policy.get("limits", {})}
         steps = {"standard": (None, "0.2", "0.3"), "pools": (None, other["pools"], policy["pools"]), "materiality": ("cr", other["materiality"], policy["materiality"]),
-                 "fresh-limit": ("ms", "7", now["freshMs"]), "idle-limit": ("ms", "9", now["idleMs"])}
+                 "fresh-limit": ("ms", str(DAY + 7), now["freshMs"]), "idle-limit": ("ms", "9", now["idleMs"])}
         same({side: (unit, now if unit else None, then if unit else None, then, now) for side, (unit, then, now) in steps.items()}, changed_rules(doc), f"seed {seed}, changed rules")
         assert holds(doc)["prior-report-comes-out-again"], f"seed {seed}: other rules changed the amounts of the journal"
         section = random.Random(seed).choice([name for name in ("position", "performance", "resources") if last[name]])
@@ -356,6 +356,7 @@ def refusals(program):
         "one goal twice": (changed(purposes=[{"id": "ghost", "parent": None, "title": "x", "level": "order", "aim": "earn", "revisions": [], "goals": [{"metric": "guests", "amount": n} for n in ("1", "2")]}]),
                            "guests of ghost twice, as 1 and as 2"),
         "evidence that stays fresh too long": (changed(limits={"freshMs": str(3 * DAY + 1), "reason": "slow lanes"}), "Evidence may not stay fresh for more than 3 days"),
+        "evidence that goes stale within a day": (changed(limits={"freshMs": str(DAY - 1)}), "Evidence stays fresh for a day at least"),
         "evidence that stays fresh for longer without a reason": (changed(limits={"freshMs": str(DAY + 1)}), "Evidence that stays fresh for more than a day needs a reason"),
         "a designation without a rule": (changed(uses=[{"item": "ice", "place": None, "designation": "gift"}]), "gift"),
         "a side without a rule": (changed(quotes=[{**quote, "side": "swap"}]), "swap"),

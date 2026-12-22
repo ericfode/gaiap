@@ -1022,7 +1022,8 @@ def capital():
         count("count-cash", 7, 61000, "cr", "treasury")]
     rules = policy(7 * DAY, places=PLACES, parties=PARTIES + [{"id": "pilot-1", "kind": "member"}, {"id": "pilot-2", "kind": "member"}])
     expect = {
-        "status": "closed",
+        "status": "provisional", "trust/pilot-1/paidIn": 30000, "trust/pilot-2/paidIn": 20000 - 2500, "verdicts/solvent/value": 44000, "verdicts/solvent/low": 44000 - 47500,
+        "verdicts/pays-debts/low": 44000 - 47500, "doubts/paid-in-lately|-|-|-|pilot-1/why": "jointly", "doubts/paid-in-lately|-|-|-|pilot-2/amount": 17500,
         "position/cash/closing": 61000, "position/borrowings/closing": 15000, "position/interest-due/closing": 0,
         "position/distributions-due/closing": 2000, "position/contributed/closing": 47500, "position/distributed/closing": -3000,
         "liquidity/financing": 61000, "liquidity/operating": 0, "cash/financing|contributed/amount": 47500, "cash/financing|borrowings/amount": 15000,
@@ -1364,7 +1365,7 @@ def members():
     expect = {
         "status": "provisional", "trust/pilot-5/owes/stock/amount": 3000, "trust/pilot-5/owes/stock/came": 0, "trust/pilot-5/rest": 3000, "trust/pilot-5/paidIn": 0,
         "doubts/friend-owes|-|-|-|pilot-5/amount": 3000, "doubts/friend-owes|-|-|-|pilot-5/why": "amount", "verdicts/solvent/value": 7300 + 3000 + 8000 - 600,
-        "verdicts/solvent/low": 7300 + 8000 - 600, "members/pilot-1/paidIn": 4000, "members/pilot-1/takenOut": 1000, "members/pilot-1/net": 3000, "members/pilot-1/paidForWork": 1200,
+        "verdicts/solvent/low": 7300 + 8000 - 600 - 3000, "trust/pilot-1/paidIn": 4000 - 1000, "members/pilot-1/paidIn": 4000, "members/pilot-1/takenOut": 1000, "members/pilot-1/net": 3000, "members/pilot-1/paidForWork": 1200,
         "members/pilot-1/owed": 0, "members/pilot-1/holds": 8000, "members/pilot-1/purposes/0": "guard", "members/pilot-2/paidIn": 0, "members/pilot-2/takenOut": 2500,
         "members/pilot-2/net": -2500, "members/pilot-2/paidForWork": 600, "members/pilot-2/owed": 600, "members/pilot-2/holds": 6000, "members/pilot-2/purposes/0": "escort",
         "hours/pilot-1/working": 40 * HOUR, "hours/pilot-2/working": 6 * HOUR, "hours/pilot-1/notRecorded": 128 * HOUR, "performance/labor/amount": 1800, "result/net": 4200,
@@ -1375,6 +1376,37 @@ def members():
         "notes/without-wear|-|plant|-/oldestMs": 2 * DAY, "notes/falls-due|no-date|-|-/amount": 600, "verdicts/pays:purpose:guard/answer": "no", "verdicts/pays:purpose:guard/bar": 1,
         "verdicts/pays:purpose:escort/answer": "yes", "verdicts/pays:purpose:escort/value": 5400, "lists/equipment/says": "listed", "lists/boundary/notes": 0}
     return [("", books, rules, expect)]
+
+
+@case
+def one_night():
+    purse, late, owed = "asset:cash place=treasury", 7 * DAY - HOUR, "liability:borrowed lot=loan-1 party=kestrel"
+    first = entry("open", "open", 0, [*cash(10000), mv(30000, "cr", owed, "equity:opening")])
+    seen = lambda amount: count("count-cash", 7, amount, "cr", "treasury")
+    came = lambda source, party, into=purse: entry("in", "collect", late, [mv(50000, "cr", source, into)], party=party, lot="bill-1", place="aurora")
+    ship = entry("in", "receive", late, [mv(50000, "cr", "equity:contributed party=pilot-5", "asset:plant item=hauler"), mv(1, "item:hauler", "in:given", "held:service")], place="aurora", lot="ship-1", party="pilot-5")
+    out = entry("out", "pay", 3 * DAY, [mv(4000, "cr", purse, "equity:distributed")], party="pilot-7")
+    again = entry("back", "receive", 4 * DAY, [mv(6000, "cr", "equity:contributed", purse)], party="pilot-7")
+    parties = [*PARTIES, {"id": "pilot-7", "kind": "member"}, {"id": "pilot-5", "kind": "related"}, {"id": "lantern", "kind": "self"}]
+    rules = lambda **more: policy(7 * DAY, places=PLACES, parties=parties, materiality="100000", **more)
+    row = lambda party, kind, **fields: {f"trust/{party}/kind": kind, **{f"trust/{party}/{key}": value for key, value in fields.items()}}
+    goes = lambda kind, party, low, debts, amount=50000: {f"doubts/{kind}|-|-|-|{party}/amount": amount, f"doubts/{kind}|-|-|-|{party}/shifts/solvent/low": -amount, "verdicts/solvent/value": 30000,
+                                                          "verdicts/solvent/low": low, "verdicts/pays-debts/low": debts}
+    joins = [first, came("equity:contributed", "pilot-7"), seen(60000)]
+    joined = {"status": "provisional", **goes("paid-in-lately", "pilot-7", 10000 - 30000, 10000 - 30000), **row("pilot-7", "member", paidIn=50000, paidInMoney=50000, paidAbove=0, rest=0),
+              "doubts/paid-in-lately|-|-|-|pilot-7/why": "turns", "verdicts/pays-debts/value": 30000, "verdicts/earned/firm": True}
+    cover = {**goes("friend-paid", "pilot-5", 10000 - 30000, 10000 - 30000), **row("pilot-5", "related", paidIn=0, paidAbove=50000, paidAboveMoney=50000),
+             "verdicts/earned/value": 50000, "verdicts/earned/low": 50000, "result/withoutFriends": 0}
+    vow = {**row("pilot-5", "related", paidIn=0, paidAbove=0, rest=50000), "trust/pilot-5/unpaid/0/line": "support", "trust/pilot-5/unpaid/0/amount": 50000, "trust/pilot-5/unpaid/0/fair": 50000,
+           "verdicts/earned/value": 50000, "verdicts/earned/low": 0, "verdicts/solvent/low": 10000 - 30000, "doubts/friend-paid|-|-|-|pilot-5": None}
+    return [("joins", joins, rules(), joined), ("short-limit", joins, rules(limits={"idleMs": str(HOUR // 60)}), joined),
+            ("owner", [first, came("equity:contributed", "lantern"), seen(60000)], rules(), {**goes("paid-in-lately", "lantern", 10000 - 30000, 10000 - 30000), **row("lantern", "self", paidIn=50000)}),
+            ("insurance", [first, came("revenue:recovery", "pilot-5"), seen(60000)], rules(), cover),
+            ("stranger", [first, came("revenue:grant", "stranger-1"), seen(60000)], rules(), {**row("stranger-1", "unknown", paidIn=0, paidAbove=50000), "doubts/unknown-party|-|-|-|stranger-1/shifts/solvent/low": -50000,
+                                                                                              "verdicts/solvent/low": 10000 - 30000, "verdicts/pays-debts/low": 10000 - 30000}),
+            ("brings-a-ship", [first, ship, seen(10000)], rules(), {**goes("friend-paid", "pilot-5", 10000 - 30000, 10000 - 30000), **row("pilot-5", "related", paidIn=50000, paidInMoney=0), "verdicts/pays-debts/value": 10000 - 30000}),
+            ("promise", [first, came("revenue:support", "pilot-5", "asset:receivable"), seen(10000)], rules(), vow),
+            ("in-and-out", [first, out, again, seen(12000)], rules(), {**row("pilot-7", "member", paidIn=6000), "verdicts/solvent/value": 12000 - 30000, "verdicts/solvent/low": 12000 - 30000 - 6000})]
 
 
 @case

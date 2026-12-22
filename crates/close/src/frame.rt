@@ -5,6 +5,7 @@ use ledger::model::{BASES, Basis, Cell, Dims, Entry, Journal, Move, NONE, Sym};
 use ledger::policy::{Period, Policy};
 use ledger::write::{big, maybe};
 use wire::{J, R, obj, s};
+use crate::habit::WEEK;
 use crate::values::SUPPLY;
 
 pub const ALL: usize = usize::MAX;
@@ -144,6 +145,8 @@ impl<'a> Frame<'a> {
     }
 
     pub fn head(&self, cell: usize) -> usize { self.heads[self.j.classes[cell]] }
+
+    pub fn look(&self) -> u64 { self.p.limits.idle.max(WEEK) }
 
     pub fn method(&self, at: usize) -> bool { self.text(self.entry(at).kind) == METHOD }
 

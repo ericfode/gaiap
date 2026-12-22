@@ -6,7 +6,7 @@ use wire::{J, obj, s};
 use crate::board::{Board, NOWHERE, Scene, plus};
 use crate::counts::{Counts, Kept};
 use crate::dear::Dear;
-use crate::frame::{Frame, Stage, UNKNOWN, earning, ends, good, latest, natural};
+use crate::frame::{Frame, RELATED, Stage, UNKNOWN, earning, ends, good, latest, natural};
 use crate::inputs;
 use crate::jobs::Job;
 use crate::late::Lates;
@@ -32,6 +32,7 @@ pub enum Kind {
     Stranger,
     Owes,
     Paid,
+    Joined,
     Dear,
     Returned,
     Unpriced,
@@ -42,7 +43,7 @@ pub enum Kind {
     Late,
 }
 
-pub const KINDS: [(Kind, &str, &str); 21] = [
+pub const KINDS: [(Kind, &str, &str); 22] = [
     (Kind::Receipt, "unidentified-receipt", "the receipt, or who paid and why"),
     (Kind::Payment, "unidentified-payment", "the receipt, or who was paid and why"),
     (Kind::Gone, "missing-goods", "a record that shows where the goods went"),
@@ -56,6 +57,7 @@ pub const KINDS: [(Kind, &str, &str); 21] = [
     (Kind::Stranger, "unknown-party", "the kind of this party, in the policy"),
     (Kind::Owes, "friend-owes", "the payment or the goods, by the cutoff"),
     (Kind::Paid, "friend-paid", "a record that it stays, or a close after the idle limit"),
+    (Kind::Joined, "paid-in-lately", "a record that it stays, or a close after the idle limit"),
     (Kind::Dear, "dear-from-friend", "an independent price as high as what was paid, or a write-down"),
     (Kind::Returned, "round-trip", "the purchase booked as the return of the sale"),
     (Kind::Unpriced, "unpriced-cost", "what the goods cost"),
@@ -71,7 +73,7 @@ impl Kind {
 
     pub fn needs(self) -> &'static str { KINDS[self as usize].2 }
 
-    fn sized(self) -> bool { self != Kind::Untested }
+    fn sized(self) -> bool { self != Kind::Untested && self != Kind::Joined }
 }
 
 pub struct Shift {
@@ -240,7 +242,14 @@ impl Doubt {
     }
 
     fn pay(&mut self, board: &Board, trust: &Trust) {
-        self.push(board.solvent, Some(-trust.paid - trust.above), Some(0));
+        let mut takes = Takes::new();
+        for (cell, amount) in &trust.brought {
+            let Some(thing) = board.things.of(*cell) else { continue };
+            let taken = takes.entry(thing).or_insert(0);
+            *taken = (*taken + *amount).min(board.things.amount(thing));
+        }
+        takes.retain(|_, taken| *taken > 0);
+        self.give(board.solvent, trust.paid + trust.above, &takes);
         self.push(board.debts, Some(-trust.cash - trust.soon), Some(0));
         self.touch(line("contributed"), Some(trust.paid));
         self.touch(line("borrowings"), Some(trust.paid + trust.above));
@@ -685,17 +694,19 @@ fn strangers(scene: &Scene, board: &Board, trusts: &[Trust], dears: &[Dear], out
 
 fn friends(scene: &Scene, board: &Board, trusts: &[Trust], out: &mut Vec<Doubt>) {
     let known = || trusts.iter().filter(|trust| trust.kind != UNKNOWN);
-    for trust in known() {
+    for trust in known().filter(|trust| trust.kind == RELATED) {
         let mut doubt = Doubt::new(Kind::Owes, "cr", trust.rest());
         doubt.party = trust.party;
         doubt.owe(scene, board, trust);
         out.push(doubt);
     }
-    for trust in known() {
-        let mut doubt = Doubt::new(Kind::Paid, "cr", trust.paid + trust.above);
-        doubt.party = trust.party;
-        doubt.pay(board, trust);
-        out.push(doubt);
+    for kind in [Kind::Paid, Kind::Joined] {
+        for trust in known().filter(|trust| (trust.kind == RELATED) == (kind == Kind::Paid)) {
+            let mut doubt = Doubt::new(kind, "cr", trust.paid + trust.above);
+            doubt.party = trust.party;
+            doubt.pay(board, trust);
+            out.push(doubt);
+        }
     }
 }
 

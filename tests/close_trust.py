@@ -1,27 +1,34 @@
-"""The second close on what related and unknown parties owe, hold and paid shortly before the end"""
+"""The second close on what related and unknown parties owe and hold, and on what came in shortly before the end"""
 
 import collections
 import functools
 
 from close_deals import THINGS
-from close_reference import BY_CODE, CHART, earning, ends, followed, good, line_at, of, real, share, sort_key, word
+from close_reference import BY_CODE, CHART, earning, ends, followed, good, head, line_at, of, real, share, sort_key, word
 
 Loss = collections.namedtuple("Loss", "whole friendly line place purpose amount fair owed")
 Rest = collections.namedtuple("Rest", "line cells amount entries")
+Came = collections.namedtuple("Came", "entry amount claim thing")
+GIFTS = ("revenue:support", "revenue:grant", "revenue:recovery", "revenue:gain")
 
 
 class Party:
     def __init__(self):
         self.owes, self.came, self.rests, self.bills, self.losses = collections.Counter(), collections.Counter(), [], collections.defaultdict(list), []
         self.paid = self.money = self.above = self.soon = 0
-        self.after = collections.Counter()
-        self.trail, self.late = [], []
+        self.after, self.used, self.failed = collections.Counter(), collections.Counter(), collections.Counter()
+        self.trail, self.late, self.brought = [], [], []
 
     def rest(self):
         return sum(r.amount for r in self.rests)
 
     def owed(self, start):
         return sum(amount for _, amount in self.bills.get(start, []))
+
+    def never_paid(self, start, most):
+        part = max(0, min(most, self.owed(start) - self.used[start]))
+        self.used[start] += part
+        return part
 
 
 def oldest_first(parts, *sizes):
@@ -52,7 +59,7 @@ class Trusting:
         return of(c).element in ("asset", "liability", "held") and self.kind(c) != "owed-to-us" and of(c).code != "asset:allowance" and not self.rests_on_them(c)
 
     def lately(self, e):
-        return self.now.end - e.effective <= self.idle
+        return self.now.end - e.effective <= self.back
 
     def cost_cells(self, c):
         home = self.pool_of(self.now, good(c.unit)[0], c.place, c.lot)
@@ -63,9 +70,10 @@ class Trusting:
     def trusted(self):
         out = collections.defaultdict(Party)
         self.what_they_owe(out)
-        self.what_they_paid_in(out)
+        self.what_came_in(out)
         for deals, whole in ((self.trades(), False), (self.ever_sold(), True)):
             self.what_they_bought(out, deals, whole)
+            self.what_they_promised(out, whole)
         told = {party: row for party, row in out.items() if row.paid or row.above or any(row.owes.values())}
         return dict(sorted(told.items(), key=lambda x: (self.kind_of(x[0]) == "unknown", x[0])))
 
@@ -76,7 +84,7 @@ class Trusting:
                 less[c.lot, c.party] -= self.now.last[c]
         for o in sorted(self.opens(), key=lambda o: sort_key(o.cell)):
             c = o.cell
-            if o.wrong or not self.rests_on_them(c):
+            if o.wrong or not self.rests_on_them(c) and o.kind != "owed-to-us":
                 continue
             left = o.amount
             if o.kind == "owed-to-us":
@@ -85,65 +93,120 @@ class Trusting:
                 left -= given_up
             came = min(o.came, left)
             row, goods = out[c.party], of(c).element == "held"
+            _, later, parts = oldest_first(o.parts, o.amount - left, came, left - came)
+            for e, amount in [] if goods else later:
+                row.after[self.book.starts[e.id]] += amount
+            for e, amount in [] if goods else parts:
+                row.bills[self.book.starts[e.id]].append((c, amount))
+            if not self.rests_on_them(c):
+                continue
             cells, units = self.cost_cells(c) if goods else ([c], 1)
             cost = sum(self.now.last[x] for x in cells)
             worth = (lambda amount: share(cost, amount, units)) if goods else (lambda amount: amount)
             line = "stock" if goods else of(c).line
             row.owes[line] += worth(left)
             row.came[line] += worth(left) - worth(left - came)
-            _, later, parts = oldest_first(o.parts, o.amount - left, came, left - came)
             row.trail += parts
-            for e, amount in [] if goods else later:
-                row.after[self.book.starts[e.id]] += amount
-            for e, amount in [] if goods else parts:
-                row.bills[self.book.starts[e.id]].append((c, amount))
             if worth(left - came):
                 row.rests.append(Rest(line, cells, worth(left - came), [e for e, _ in parts]))
 
-    def what_they_paid_in(self, out):
-        levels = {}
-        for e in (e for e in self.now.all if self.lately(e)):
+    def gift_of(self, e, c, other):
+        thing = of(other).line in THINGS
+        if of(other).element == "equity" or earning(other):
+            return []
+        if of(c).line == "rights":
+            return [e.at["party"]] if e.at["party"] not in ("", None, c.party) and self.outside(e.at["party"]) and not thing else []
+        if of(c).code not in GIFTS or not self.outside(c.party) or thing and not c.party:
+            return []
+        return [] if of(c).code == "revenue:gain" and self.sold_with(e, c) else [c.party]
+
+    def sold_with(self, e, gain):
+        ships = [c for x in self.deals(self.now)[self.book.starts[e.id]] for m in x.moves for c, other in ((m.a, m.b), (m.b, m.a)) if self.handed(c, other)]
+        return any(c.lot == gain.lot if gain.lot else not c.lot and good(c.unit)[0] == gain.item for c in ships)
+
+    def what_came_in(self, out):
+        levels, steps = {}, []
+        for e in filter(self.lately, self.now.all):
             for m in e.moves:
                 for (c, d), other in zip(ends(m), (m.b, m.a)):
-                    gives = of(c).code == "equity:contributed" or of(c).code == "equity:distributed" and d > 0
-                    if gives and of(other).element != "equity" and self.outside(c.party):
-                        whole, money, seen = levels.get(c.party, (0, 0, []))
-                        whole, money = max(0, whole - d), max(0, money - d) if of(other).line not in THINGS else money
-                        levels[c.party] = whole, money, (seen + [(e, -d)] if d < 0 else seen) if whole else []
-        for party, (whole, money, seen) in levels.items():
-            if whole:
-                row = out[party]
-                starts = {self.book.starts[e.id] for e, _ in seen}
-                with_them, later = sum(map(row.owed, starts)), sum(row.after[start] for start in starts)
-                row.paid, row.money = max(0, whole - with_them), max(0, min(whole, money) - with_them - later)
-                if row.paid:
-                    row.trail += seen
-                    row.late += [e for e, _ in seen]
+                    capital = of(other).element != "equity" and (of(c).code == "equity:contributed" or of(c).code == "equity:distributed" and d > 0)
+                    steps += [(e, d, other, free, party) for free, party in [(True, p) for p in self.gift_of(e, c, other)] or [(False, c.party)] * capital]
+        for e, d, other, free, party in sorted(steps, key=lambda step: (step[0].effective, step[1] > 0)):
+            whole, money, seen = levels.get((free, party), (0, 0, []))
+            thing = of(other).line in THINGS
+            seen = seen + [Came(e, -d, self.kind(other) == "owed-to-us", other if thing else None)] if d < 0 else seen
+            levels[free, party] = max(0, whole - d), money if thing else max(0, money - d), seen if whole - d > 0 else []
+        for free, party in sorted(levels, key=lambda key: (key[0], key[1] or "")):
+            whole, money, seen = levels[free, party]
+            if not whole:
+                continue
+            row, promised = out[party], collections.Counter()
+            for came in seen:
+                promised[self.book.starts[came.entry.id]] += came.amount if came.claim else 0
+            open_, later = 0, 0
+            for start in sorted(promised):
+                part = row.never_paid(start, promised[start])
+                open_ += part
+                later += min(row.after[start], promised[start] - part)
+            stays, cash = max(0, whole - open_), max(0, min(whole, money) - open_ - later)
+            if not stays:
+                continue
+            if free:
+                row.above, row.soon = row.above + stays, row.soon + cash
+            else:
+                row.paid, row.money = stays, cash
+            things = min(stays, max(0, whole - money))
+            for came in seen:
+                row.trail.append((came.entry, came.amount))
+                row.late.append(came.entry)
+                if came.thing and min(things, came.amount):
+                    row.brought.append((came.thing, min(things, came.amount)))
+                    things -= min(things, came.amount)
 
     def what_they_bought(self, out, deals, whole):
         bills = collections.defaultdict(list)
         for key in sorted(deals):
             for start, paid, above in deals[key].bills:
-                bills[key[2], start].append((key, max(0, paid), max(0, above)))
+                line = line_at("disposal-gains") if CHART[key[1]].line == "plant" else key[1]
+                bills[key[2], start].append(((line, key[4], key[5]), max(0, paid), max(0, above)))
         for (party, start), pieces in sorted(bills.items()):
-            owed, price, first = out[party].owed(start) if party in out else 0, sum(paid for _, paid, _ in pieces), self.book.by_id[start]
-            lost, done, told = min(owed, price), 0, 0
-            for (_, at, _, _, place, purpose), paid, above in pieces:
-                done += paid
-                part = share(lost, done, price) - told
-                told += part
-                if part:
-                    line = line_at("disposal-gains") if CHART[at].line == "plant" else at
-                    out[party].losses.append(Loss(whole, self.friendly(first), line, place, purpose, part, max(0, part - above), out[party].bills[start]))
+            price, first = sum(paid for _, paid, _ in pieces), self.book.by_id[start]
+            if party in out:
+                self.brings_nothing(out[party], start, whole, min(out[party].owed(start), price), pieces)
             if whole == (first.effective > self.now.start):
                 continue
-            above, before = max(0, sum(x for _, _, x in pieces) - owed), self.arrived(party, start, price)
-            back = min(above, before + (out[party].after[start] if party in out else 0))
+            open_, later = (out[party].owed(start) - out[party].used[start], out[party].after[start]) if party in out else (0, 0)
+            above, before = max(0, sum(x for _, _, x in pieces) - open_), self.arrived(party, start, price)
+            back = min(above, before + later)
             if back > 0:
                 out[party].above += back
                 out[party].soon += min(above, before)
                 out[party].trail.append((first, back))
                 out[party].late.append(first)
+
+    def brings_nothing(self, row, start, whole, lost, pieces):
+        done = told = 0
+        for (line, place, purpose), paid, above in pieces:
+            done += paid
+            part = (share(lost, done, sum(paid for _, paid, _ in pieces)) if lost else 0) - told
+            told += part
+            if part:
+                row.losses.append(Loss(whole, self.friendly(self.book.by_id[start]), line, place, purpose, part, max(0, part - above), row.bills[start]))
+        row.failed[whole, start] += lost
+
+    def what_they_promised(self, out, whole):
+        for party, row in out.items():
+            for start in sorted(row.bills) if self.outside(party) else []:
+                left, sums = row.owed(start) - row.failed[whole, start], collections.Counter()
+                if left <= 0 or not whole and self.book.by_id[start].effective <= self.now.start:
+                    continue
+                for e in self.deals(self.now)[start]:
+                    for m in e.moves:
+                        for (c, d), other in zip(ends(m), (m.b, m.a)):
+                            if earning(c) and self.kind(other) == "owed-to-us" and other.party == party and self.gift_of(e, c, other):
+                                sums[head(c), c.place, c.purpose] -= d
+                pieces = [(key, amount, 0) for key, amount in sorted(sums.items()) if amount > 0]
+                self.brings_nothing(row, start, whole, min(left, sum(amount for _, amount, _ in pieces)), pieces)
 
     def arrived(self, party, start, price):
         links = self.deals(self.now)[start]
@@ -204,7 +267,11 @@ class Trusting:
                 d.touch(x.line, x.fair if d.kind == "unknown-party" else x.amount)
 
     def may_go_back(self, d, row):
-        d.push("solvent", -row.paid - row.above, 0)
+        there = collections.Counter()
+        for c, amount in row.brought:
+            thing = self.thing_of(c)
+            there[thing] = min(self.held(thing), there[thing] + amount)
+        self.give(d, "solvent", row.paid + row.above, +there)
         d.push("pays-debts", -row.money - row.soon, 0)
         d.touch(line_at("contributed"), row.paid)
         d.touch(line_at("borrowings"), row.paid + row.above)

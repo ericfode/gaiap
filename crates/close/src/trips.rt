@@ -171,7 +171,7 @@ impl Lane {
         let next = &mut self.next[back.named as usize];
         while done < back.units && *next < self.sales.len() {
             let sale = &mut self.sales[*next];
-            if sale.left == 0 || !back.named && back.time - sale.time > f.p.limits.idle {
+            if sale.left == 0 || !back.named && back.time - sale.time > f.look() {
                 *next += 1;
                 continue;
             }

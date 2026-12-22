@@ -952,7 +952,7 @@
       "required": ["party", "kind", "owes", "rest", "unpaid", "paidIn", "paidInMoney", "paidAbove", "paidAboveMoney", "count", "entries"],
       "properties": {
         "party": {"$ref": "#/$defs/name-or-none"},
-        "kind": {"enum": ["related", "unknown"]},
+        "kind": {"enum": ["self", "member", "related", "independent", "autonomous", "authority", "unknown"]},
         "owes": {
           "type": "array",
           "items": {
@@ -970,7 +970,7 @@
             "additionalProperties": false,
             "required": ["line", "place", "purpose", "amount", "fair"],
             "properties": {
-              "line": {"enum": ["sales", "services", "finance-income", "disposal-gains"]},
+              "line": {"enum": ["sales", "services", "finance-income", "support", "grants", "recoveries", "disposal-gains"]},
               "place": {"$ref": "#/$defs/name-or-none"},
               "purpose": {"$ref": "#/$defs/name-or-none"},
               "amount": {"$ref": "#/$defs/count"},
@@ -1289,8 +1289,8 @@
         "kind": {
           "enum": [
             "unidentified-receipt", "unidentified-payment", "missing-goods", "uncounted", "stale-count", "count-not-booked", "no-clock", "asserted", "no-evidence",
-            "suspected-repeat", "unknown-party", "friend-owes", "friend-paid", "dear-from-friend", "round-trip", "unpriced-cost", "impairment-indicated",
-            "price-not-tested", "sits-still", "claimed-result", "late-receipts"
+            "suspected-repeat", "unknown-party", "friend-owes", "friend-paid", "paid-in-lately", "dear-from-friend", "round-trip", "unpriced-cost",
+            "impairment-indicated", "price-not-tested", "sits-still", "claimed-result", "late-receipts"
           ]
         },
         "unit": {"$ref": "#/$defs/name"},

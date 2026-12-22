@@ -1,7 +1,14 @@
 {
  "journal": "journal.ndjson",
  "values": {
-  "status": "closed",
+  "status": "provisional",
+  "trust/pilot-1/paidIn": "30000",
+  "trust/pilot-2/paidIn": "17500",
+  "verdicts/solvent/value": "44000",
+  "verdicts/solvent/low": "-3500",
+  "verdicts/pays-debts/low": "-3500",
+  "doubts/paid-in-lately|-|-|-|pilot-1/why": "jointly",
+  "doubts/paid-in-lately|-|-|-|pilot-2/amount": "17500",
   "position/cash/closing": "61000",
   "position/borrowings/closing": "15000",
   "position/interest-due/closing": "0",

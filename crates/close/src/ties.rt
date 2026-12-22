@@ -11,6 +11,7 @@ use crate::owing;
 use crate::public::COUNTED;
 use crate::values::{part, share};
 
+const CERTAIN: [&str; 2] = ["price-not-tested", "paid-in-lately"];
 const TRAILED: [&str; 23] = ["position", "performance", "cash", "funds", "equity", "resources", "custody", "rates", "jobs", "outcomes", "purposes", "places", "parties", "friends", "trust", "favors", "members",
     "effort", "hours", "instruments", "open", "public", "trial"];
 
@@ -396,7 +397,7 @@ fn doubts(doc: &J) -> R<Check> {
             check.same(&format!("{}:shared", word(row, "id")?), yes(told.is_some_and(|sum| worth.is_some_and(|least| least <= sum) && sum <= wide)), 1);
             worth = told;
         }
-        let sized = word(row, "kind")? != "price-not-tested";
+        let sized = !CERTAIN.contains(&word(row, "kind")?);
         let mut mine = vec![(format!("kind:{}", word(row, "kind")?), worth)];
         if !row.at("party")?.is_null() { mine.push((format!("party:{}", word(row, "party")?), worth)); }
         for line in rows(row, "lines")? { mine.push((format!("line:{}", word(line, "line")?), maybe(line, "amount")?)); }

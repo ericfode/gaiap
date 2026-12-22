@@ -102,10 +102,13 @@ def stories(program, find):
         for row in rows if head[:2] == ["What", "Where"] else ():
             path = re.fullmatch(r"`([a-z]+(?:/[^`]+)?)`", row[1])
             assert path and name, f"docs/statement.md: {row} names no place in the statement of a story"
-            if name not in seen:
-                folder = ROOT / "examples" / "close" / name
-                seen[name] = json.loads(program.close(folder / "journal.ndjson", folder / "policy.json"))
-            found, told = find(seen[name], path[1].replace("\\|", "|")), row[-1]
+            folder, where = ROOT / "examples" / "close" / name, path[1].replace("\\|", "|")
+            first, _, rest = where.partition("/")
+            part = f"{first}." if (folder / f"{first}.policy.json").exists() else ""
+            if (name, part) not in seen:
+                books = json.loads((folder / f"{part}expect.json").read_text())["journal"] if part else "journal.ndjson"
+                seen[name, part] = json.loads(program.close(folder / books, folder / f"{part}policy.json"))
+            found, told = find(seen[name, part], rest if part else where), row[-1]
             wanted = told.strip("`") if told.startswith("`") else str(int(number(told) * (100 if head[-1] == "cr" else 1)))
             assert found == wanted, f"docs/statement.md, {name}, {path[1]}: the page says {told}, the program {found}"
             checked += 1

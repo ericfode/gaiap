@@ -165,6 +165,12 @@ fn handed(f: &Frame, from: u32, to: u32) -> Option<(usize, i128)> {
     if real(f, cell).is_some() && [RELATED, UNKNOWN].contains(&f.party(f.cell(cell).at.party)) { Some((cell, sign)) } else { None }
 }
 
+pub fn handover(f: &Frame, now: &View, at: usize, cell: usize) -> bool {
+    let own = f.cell(cell).at;
+    let same = |thing: usize| if own.lot.is_none() { f.cell(thing).at.lot.is_none() && real(f, thing) == Some(own.item) } else { f.cell(thing).at.lot == own.lot };
+    f.links(at).into_iter().any(|link| now.visible(link) && f.entry(link).moves.iter().any(|m| handed(f, m.from, m.to).is_some_and(|(thing, _)| same(thing))))
+}
+
 fn key(f: &Frame, line: usize, cell: usize, item: Sym) -> Key {
     let at = f.cell(cell).at;
     [0, line as u32, f.rank(at.party), f.rank(item), f.rank(at.place), f.rank(at.purpose)]

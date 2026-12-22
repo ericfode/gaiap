@@ -48,7 +48,7 @@ NEEDS = {"unidentified-receipt": "the receipt, or who paid and why", "unidentifi
          "count-not-booked": "an entry for the difference between the count and the books", "no-clock": "the time it happened and the time it entered the books",
          "asserted": "a game record in place of the statement", "no-evidence": "a record for the entry", "suspected-repeat": "proof that these are two events and not one",
          "unknown-party": "the kind of this party, in the policy", "friend-owes": "the payment or the goods, by the cutoff",
-         "friend-paid": "a record that it stays, or a close after the idle limit", "dear-from-friend": "an independent price as high as what was paid, or a write-down",
+         "friend-paid": "a record that it stays, or a close after the idle limit", "paid-in-lately": "a record that it stays, or a close after the idle limit", "dear-from-friend": "an independent price as high as what was paid, or a write-down",
          "round-trip": "the purchase booked as the return of the sale", "unpriced-cost": "what the goods cost",
          "impairment-indicated": "a write-down, or a better price that can be reached", "price-not-tested": "an independent bid for what is for sale, or use within three periods",
          "sits-still": "outside evidence that it will come back, or a write-down",
@@ -399,6 +399,7 @@ class Close:
         self.same = bool(self.then) and (self.then.start, self.then.end) == (self.now.start, self.now.end)
         limits = self.p.get("limits") or {}
         self.fresh, self.idle = (int(first(limits.get(k), usual)) for k, usual in (("freshMs", DAY), ("idleMs", 7 * DAY)))
+        self.back = max(self.idle, 7 * DAY)
         self.reason = limits.get("reason")
         self.limit = int(self.p.get("materiality", "0"))
         self.wide = self.p.get("pools", "place") == "entity"
