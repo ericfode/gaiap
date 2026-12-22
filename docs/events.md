@@ -121,6 +121,7 @@ Amounts are whole centi-credits, units are whole numbers, both as text. `basis` 
 | `"amount":"9600"` | 96.00 cr |
 | No `amount` | The rest. Several such lines [share it](#how-a-cost-is-found) |
 | `"amount":null` | Nobody knows. The units are unpriced |
+| `"amount":"0"` on what you buy | [It came for nothing](../examples/book/cases/303-for-nothing.ndjson), so it is unpriced too. In `open` it says that the books carry it at zero |
 | `"weight":"8"` on a cost | Its part of what is shared: 8 runs, 8 hours |
 | `"weight":"8000"` on an asset, a service or `kind` | 80.00 cr: what its materials cost, its posted price, or what the trip earned |
 | `"weight":"0"` on an asset | Nobody can say what it is worth. It takes no share and is unpriced |
@@ -181,6 +182,8 @@ A friend gets no more than the goods would still have brought. The rest is a los
 | Fee and tax | Come off at the rate that the last own sale at the place of the bid had paid ([306](../STANDARD.md)). A sale of the same moment does not count. No sale there yet: nothing comes off |
 | The way to the bid | Nothing comes off, because no record says what it costs. So the friend got this much at most |
 | What no bid covers | Its cost, marked `allocated`: nobody tested it. What a bid tested is `estimated` |
+| [Two gifts](../examples/book/cases/312-two-gifts.ndjson) and one bid | The bid serves each of its units once, the earlier gift first ([403](../STANDARD.md)). So two gifts of 10 give the same as one of 20. A later look at the place starts anew |
+| Part of a gift [comes back](#it-comes-back) | What stays away is tested as a gift of its own, and the bids that it no longer needs are free for later gifts |
 | A claim on somebody else | All of it, marked `allocated`: nobody tested whether it would have been paid |
 
 ## Lots
@@ -704,9 +707,11 @@ So a report for days 1 to 7 shows no sale if it lets evidence in until day 8 ([8
 
 | The first entry now says | From | To |
 |---|---|---|
+| The party only had the goods or the ship | *state* | `held:away` |
+| They kept their cost | `asset:stock`, `asset:plant` | `asset:stock`, `asset:plant` |
 | The money was owed | `liability:borrowed` | *money*, `asset:stock` |
-| The goods kept their cost, under the `id` of that entry as their lot | `asset:stock`, `asset:plant` | `asset:stock`, `asset:plant` |
-| The party only had them, or the ship | *state* | `held:away` |
+
+All three name the same lot: the `id` of that entry, or the ship, facility or right itself.
 
 | On the day it comes back | From | To |
 |---|---|---|
@@ -716,7 +721,7 @@ So a report for days 1 to 7 shows no sale if it lets evidence in until day 8 ([8
 | Its old cost | `asset:stock`, `asset:plant`, `asset:right` | `asset:stock`, `asset:plant`, `asset:right` |
 | The goods, the ship | `held:away` | *state* |
 
-What stays away was sold: of 10 crates that a friend bought for 80.00 cr and [half of which came back](../examples/book/cases/317-half.ndjson), 5 were sold for 40.00 cr.
+What stays away was sold or given alone: of 10 crates that a friend bought for 80.00 cr and [half of which came back](../examples/book/cases/317-half.ndjson), 5 were sold for 40.00 cr.
 
 | Not seen by itself | Then |
 |---|---|
@@ -784,6 +789,7 @@ flowchart TD
 | Where | Any place. The best first, each for as many units as its `depth` |
 | When | Seen at most a day before the event, or up to three, if `limits.freshMs` says so. Of each place only the newest |
 | Never | A price seen later, a price of zero, a price without a `depth`, any price for an event without a time |
+| Again | To share an amount, a price is only a weight, so the same bid can weigh the goods of two trips. Only [gifts](#who-gives-and-who-gets) use it up |
 | Nor | A bid that [only hopes for a bargain](../examples/book/cases/403-bargain.ndjson): below half of what others ask for as many units ([403](../STANDARD.md)) |
 
 Keep old quotes in the policy. The books work out the past again and need the prices of that time.

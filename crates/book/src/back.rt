@@ -30,7 +30,7 @@ pub fn undo(b: &mut Books, to: &Pool, at: Dims, back: &[(Deal, Gone)], price: u6
     let gain = b.money("revenue:gain", at)?;
     let (mut rest, mut ends) = (price, Vec::new());
     for (deal, gone) in back {
-        let debt = b.money("liability:borrowed", Dims { party: deal.party, ..NOWHERE })?;
+        let debt = b.money("liability:borrowed", Dims { lot: gone.lot, party: deal.party, ..NOWHERE })?;
         let away = keep(b, deal, gone, debt)?;
         let paid = gone.price().min(rest);
         rest -= paid;
@@ -49,16 +49,15 @@ fn keep(b: &mut Books, deal: &Deal, gone: &Gone, debt: u32) -> R<Pool> {
     let pot = b.j.cells[gone.pot as usize];
     let account = if b.j.element(gone.pot) == Element::Asset { b.j.text(pot.account).to_string() } else { "asset:stock".to_string() };
     let mut away = Pool::plain(b.money(&account, Dims { lot: gone.lot, ..pot.at })?);
-    let mut kept = gone.expense.iter().map(|(cell, amount)| (*cell, away.cost, *amount)).collect::<Vec<_>>();
+    for (cell, amount) in &gone.expense { b.lend(deal.event, Loan { from: *cell, to: away.cost, amount: *amount, way: Way::Kept(Some(gone.pot)) }); }
     if let Some((out, void)) = gone.out {
         let (units, blank) = (b.j.cells[out as usize], b.j.cells[void as usize]);
         let at = Dims { lot: gone.lot, ..units.at };
         away = Pool { units: b.cell(units.unit, "held:away", at)?, blank: b.cell(blank.unit, "held:away", at)?, ..away };
-        kept.extend([(out, away.units, gone.units), (void, away.blank, gone.blank)]);
+        for (from, to, amount) in [(out, away.units, gone.units), (void, away.blank, gone.blank)] { b.lend(deal.event, Loan { from, to, amount, way: Way::Kept(None) }); }
     }
     b.lend(deal.event, Loan { from: debt, to: away.cost, amount: gone.plain, way: Way::Through(gone.pot) });
     for (cell, amount) in &gone.income { b.lend(deal.event, Loan { from: debt, to: *cell, amount: *amount, way: Way::Paid }); }
-    for (from, to, amount) in kept { b.lend(deal.event, Loan { from, to, amount, way: Way::Kept }); }
     Ok(away)
 }
 

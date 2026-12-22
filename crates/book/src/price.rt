@@ -8,8 +8,31 @@ use crate::shape::{Goods, Line, Plant, Price};
 
 const UNSAID: &str = "Lines without an amount need weights";
 
+pub trait View {
+    fn fee(&mut self, place: Sym) -> Fee;
+    fn left(&mut self, offer: usize, depth: u64) -> u64;
+}
+
+struct Weigh;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Fee {
+    pub sold: u64,
+    pub paid: u64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Bid {
+    pub offer: usize,
+    pub place: Sym,
+    pub units: u64,
+    pub price: u64,
+    pub fee: Fee,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Offer {
+    id: usize,
     place: Sym,
     time: u64,
     price: u64,
@@ -54,11 +77,6 @@ impl Taker {
         Taker { price: Price::Silent, cost: Some(cost), item, units, weight: None, solid: true, seen: 0, worth: 0 }
     }
 
-    pub fn brings(&self, cost: u64) -> [u64; 2] {
-        let seen = share(cost, self.units, self.seen);
-        [seen.min(self.worth), cost - seen]
-    }
-
     pub fn silent(self) -> Taker {
         let paid = Some(self.price.known()).filter(|paid| self.solid && *paid > 0);
         Taker { price: Price::Silent, weight: self.weight.or(paid), ..self }
@@ -75,12 +93,22 @@ impl Taker {
     fn bare(&self, worth: u64) -> u64 { if self.solid && worth == 0 { self.units } else { self.free() } }
 }
 
+impl View for Weigh {
+    fn fee(&mut self, _: Sym) -> Fee { Fee { sold: 1, paid: 0 } }
+
+    fn left(&mut self, _: usize, depth: u64) -> u64 { depth }
+}
+
+impl Fee {
+    fn of(self, amount: u64) -> u64 { share(amount, self.sold, self.paid) }
+}
+
 impl Prices {
     pub fn new(names: &mut Names, quotes: &[Quote], fresh: u64) -> Prices {
         let mut offers = BTreeMap::new();
-        for q in quotes {
+        for (id, q) in quotes.iter().enumerate() {
             let key = (names.intern(&q.item), q.side == "bid", q.place.clone());
-            offers.entry(key).or_insert_with(Vec::new).push(Offer { place: names.intern(&q.place), time: q.at, price: q.price, depth: q.depth.unwrap_or(0) });
+            offers.entry(key).or_insert_with(Vec::new).push(Offer { id, place: names.intern(&q.place), time: q.at, price: q.price, depth: q.depth.unwrap_or(0) });
         }
         Prices { fresh, offers }
     }
@@ -88,21 +116,21 @@ impl Prices {
     pub fn fair(&self, takers: &[Taker], amount: u64, bid: bool, now: Option<u64>) -> R<Vec<Part>> {
         let mut open = open(takers);
         let alike = open.iter().all(|t| !t.solid && t.item == open[0].item);
-        if let (false, Some(now)) = (alike, now) { self.look(&mut open, bid, now, &mut |_, _| 0)?; }
+        if let (false, Some(now)) = (alike, now) { self.look(&mut open, bid, now)?; }
         fill(takers, amount, &open)
     }
 
-    pub fn test(&self, takers: &mut [Taker], now: Option<u64>, toll: &mut impl FnMut(Sym, u64) -> u64) -> R<()> {
-        match now { None => Ok(()), Some(now) => self.look(takers, true, now, toll) }
+    pub fn test(&self, item: Sym, units: u64, now: Option<u64>, view: &mut impl View) -> R<Vec<Bid>> {
+        match now { None => Ok(Vec::new()), Some(now) => self.walk(item, true, units, now, view) }
     }
 
-    fn look(&self, takers: &mut [Taker], bid: bool, now: u64, toll: &mut impl FnMut(Sym, u64) -> u64) -> R<()> {
+    fn look(&self, takers: &mut [Taker], bid: bool, now: u64) -> R<()> {
         for first in 0..takers.len() {
             let item = takers[first].item;
             if item.is_none() || takers[first].units == 0 || takers[..first].iter().any(|t| t.item == item && t.units > 0) { continue; }
             let units: Vec<u64> = takers.iter().map(|t| if t.item == item { t.units } else { 0 }).collect();
-            let (seen, worth) = self.walk(item, bid, units.iter().sum(), now, toll)?;
-            let (seen, worth) = (split(seen, &units).unwrap_or_default(), split(worth, &units).unwrap_or_default());
+            let bids = self.walk(item, bid, units.iter().sum(), now, &mut Weigh)?;
+            let (seen, worth) = (split(count(&bids), &units).unwrap_or_default(), split(worth(&bids), &units).unwrap_or_default());
             for (i, taker) in takers.iter_mut().enumerate() {
                 if taker.item != item { continue; }
                 taker.seen = seen[i];
@@ -112,24 +140,52 @@ impl Prices {
         Ok(())
     }
 
-    fn walk(&self, item: Sym, bid: bool, units: u64, now: u64, toll: &mut impl FnMut(Sym, u64) -> u64) -> R<(u64, u64)> {
-        let mut found: Vec<(u64, usize, Offer)> = Vec::new();
+    fn walk(&self, item: Sym, bid: bool, units: u64, now: u64, view: &mut impl View) -> R<Vec<Bid>> {
+        let mut found: Vec<(u64, usize, Offer, Fee)> = Vec::new();
         let near = self.offers.range((item, bid, String::new())..).take_while(|(key, _)| (key.0, key.1) == (item, bid));
         for (at, (_, offers)) in near.enumerate() {
             let last = offers.iter().map(|offer| offer.time).filter(|time| *time <= now).max();
             let fresh = offers.iter().filter(|offer| Some(offer.time) == last && now - offer.time <= self.fresh && offer.price > 0);
-            found.extend(fresh.map(|offer| (offer.price - toll(offer.place, offer.price), at, *offer)));
+            for offer in fresh {
+                let fee = view.fee(offer.place);
+                found.push((offer.price - fee.of(offer.price), at, *offer, fee));
+            }
         }
-        found.sort_by_key(|(net, at, offer)| if bid { (u64::MAX - net, *at, u64::MAX - offer.price) } else { (*net, *at, offer.price) });
-        let (mut seen, mut sums) = (0u64, BTreeMap::new());
-        for (_, _, offer) in found {
-            let some = offer.depth.min(units - seen);
+        found.sort_by_key(|(net, at, offer, _)| if bid { (u64::MAX - net, *at, u64::MAX - offer.price) } else { (*net, *at, offer.price) });
+        let (mut seen, mut sum, mut bids) = (0u64, 0u128, Vec::new());
+        for (_, _, offer, fee) in found {
+            let some = view.left(offer.id, offer.depth).min(units - seen);
+            if some == 0 { continue; }
             seen += some;
-            *sums.entry(offer.place).or_insert(0u128) += some as u128 * offer.price as u128;
+            sum += some as u128 * offer.price as u128;
+            bids.push(Bid { offer: offer.id, place: offer.place, units: some, price: offer.price, fee });
         }
-        require(sums.values().sum::<u128>() <= MOST, "These prices add up to more than the books can keep")?;
-        Ok((seen, sums.into_iter().map(|(place, sum)| sum as u64 - toll(place, sum as u64)).sum()))
+        require(sum <= MOST, "These prices add up to more than the books can keep")?;
+        Ok(bids)
     }
+}
+
+fn count(bids: &[Bid]) -> u64 { bids.iter().map(|bid| bid.units).sum() }
+
+fn worth(bids: &[Bid]) -> u64 {
+    let mut sums: BTreeMap<Sym, (u64, Fee)> = BTreeMap::new();
+    for bid in bids { sums.entry(bid.place).or_insert((0, bid.fee)).0 += bid.units * bid.price; }
+    sums.values().map(|(sum, fee)| sum - fee.of(*sum)).sum()
+}
+
+pub fn best(bids: &[Bid], units: u64) -> Vec<Bid> {
+    let (mut rest, mut out) = (units, Vec::new());
+    for bid in bids {
+        let some = bid.units.min(rest);
+        rest -= some;
+        if some > 0 { out.push(Bid { units: some, ..*bid }); }
+    }
+    out
+}
+
+pub fn brings(bids: &[Bid], units: u64, cost: u64) -> [u64; 2] {
+    let tested = share(cost, units, count(bids));
+    [tested.min(worth(bids)), cost - tested]
 }
 
 pub fn open(takers: &[Taker]) -> Vec<Taker> { takers.iter().filter(|t| t.price == Price::Silent).copied().collect() }

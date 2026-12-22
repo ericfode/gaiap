@@ -232,6 +232,14 @@ case("303", "303-unpriced-pool", "A pool of 10 cost 60 cr and 4 of its units hav
      start(goods=[good("ore", 6, 60_00, **AURORA), good("ore", 4, None, **AURORA)]),
      ("sell", {"goods": [good("ore", 5, 50_00)], "by": [cash()]}, {**AURORA, "party": "vega"}))
 
+case("303", "303-for-nothing", "Vega lets Lantern have 10 water for 0 cr, and 10 more cost 80 cr. 10 of the 20 are sold for 100 cr", "Known cost 10 × 80 ÷ 20 = 40 cr. 10 × 10 ÷ 20 = 5 of those sold are unpriced, and 5 stay",
+     {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 120_00, "cr asset:stock place=aurora item=water": 40_00,
+      "cr revenue:goods place=aurora item=water party=kestrel": -100_00, "cr expense:goods place=aurora item=water party=kestrel": 40_00,
+      "unpriced:water in:bought place=aurora party=vega": -10, "unpriced:water held:free place=aurora": 5, "unpriced:water out:sold place=aurora party=kestrel": 5},
+     start(), ("buy", {"goods": [good("water", 10, 0)]}, {**AURORA, "party": "vega"}),
+     ("buy", {"goods": [good("water", 10, 80_00)], "by": [cash()]}, AURORA),
+     ("sell", {"goods": [good("water", 10, 100_00)], "by": [cash()]}, {**AURORA, "party": "kestrel"}))
+
 case("303", "303-set-aside", "10 plates that cost 50 cr wait for a contract. 10 more are bought for 150 cr, and 10 are sold for 80 cr", "One pool: 200 × 10 ÷ 20 = 100 cr leave. 80 − 100 = −20, and the 10 that wait cost 100",
      {"cr equity:opening": -250_00, "cr asset:cash place=treasury": 130_00, "cr asset:stock place=aurora item=plate": 100_00,
       "cr revenue:goods place=aurora item=plate party=vega": -80_00, "cr expense:goods place=aurora item=plate party=vega": 100_00,
@@ -465,6 +473,12 @@ case("312", "312-old-plates", "10 old plates cost 80 cr and would bring 10 cr. `
      start(goods=[good("old-plate", 10, 80_00, **AURORA)]),
      ("use", {"goods": [good("old-plate", 10)], "into": [line("distributed")]}, {**AURORA, "party": "pilot-5"}))
 
+case("312", "312-two-gifts", "20 old plates cost 160 cr. `pilot-5` gets 10 of them, and later the other 10. Others bid 1 cr each for 10", "The bid tests the first 10: 10 are a distribution, 80 − 10 = 70 a loss. Nobody bids for the rest, so all 80 are a distribution. One gift of 20 gives the same",
+     {"cr equity:opening": -260_00, "cr asset:cash place=treasury": 100_00, "cr equity:distributed party=pilot-5": 90_00,
+      "cr expense:impairment:price place=aurora item=old-plate party=pilot-5": 70_00},
+     start(goods=[good("old-plate", 20, 160_00, **AURORA)]),
+     *(("use", {"goods": [good("old-plate", 10)], "into": [line("distributed")]}, {**AURORA, "party": "pilot-5"}) for _ in range(2)))
+
 case("313", "313-treaty-and-berth", "A treaty costs 50 cr, a berth fixed for 30 days 60 cr. 10 days pass", "Treaty 50 at once. Berth 20 used, 40 left",
      {"cr equity:opening": -200_00, "cr asset:cash place=treasury": 90_00, "cr expense:other party=vega": 50_00, "cr asset:right lot=berth-1 party=empire": 40_00,
       "cr expense:upkeep place=borealis lot=berth-1 party=empire": 20_00},
@@ -534,7 +548,7 @@ case("317", "317-half", "`pilot-5` pays 80 cr for 10 crates that cost 80 cr. Two
      start(goods=[good("crate", 10, 80_00, **AURORA)]),
      ("sell", {"goods": [good("crate", 10, 80_00)], "by": [cash()]}, {**AURORA, "party": "pilot-5"}),
      ("buy", {"goods": [good("crate", 5, 40_00)], "by": [cash()]}, {**AURORA, "party": "pilot-5"}, {"t": 172_820_000}),
-     then={86_400_000: {"cr equity:opening": -180_00, "cr asset:cash place=treasury": 180_00, "cr asset:stock place=aurora item=crate lot=e2": 40_00, "cr liability:borrowed party=pilot-5": -40_00,
+     then={86_400_000: {"cr equity:opening": -180_00, "cr asset:cash place=treasury": 180_00, "cr asset:stock place=aurora item=crate lot=e2": 40_00, "cr liability:borrowed lot=e2 party=pilot-5": -40_00,
                         "cr revenue:goods place=aurora item=crate party=pilot-5": -40_00, "cr expense:goods place=aurora item=crate party=pilot-5": 40_00}})
 
 case("317", "317-joins", "10 plates that cost 80 cr go to `pilot-7` for 100 cr. Two days later the pilot joins and brings them along", "Not sold. The plates cost 80 cr as before, and the 100 cr are what the pilot paid in",
@@ -660,7 +674,8 @@ case("806", "806-next-day", "On day 7 10 plates that cost 80 cr go to Vega for 1
      start(goods=[good("plate", 10, 80_00, **AURORA)]),
      ("sell", {"goods": [good("plate", 10, 100_00)], "by": [cash()]}, {**AURORA, "party": "vega"}, {"t": 600_000_000}),
      ("buy", {"goods": [good("plate", 10, 101_00)], "by": [cash()]}, {**AURORA, "party": "vega"}, {"t": 640_000_000}),
-     then={604_800_000: {"cr equity:opening": -180_00, "cr asset:cash place=treasury": 200_00, "cr asset:stock place=aurora item=plate lot=e2": 80_00, "cr liability:borrowed party=vega": -100_00}})
+     then={604_800_000: {"cr equity:opening": -180_00, "cr asset:cash place=treasury": 200_00, "cr asset:stock place=aurora item=plate lot=e2": 80_00, "cr liability:borrowed lot=e2 party=vega": -100_00,
+                        "item:plate in:opening place=aurora": -10, "item:plate held:away place=aurora lot=e2 party=vega": 10}})
 
 case("1001", "1001-another-purpose", "A haul burned fuel for 9 cr. Afterwards the leader gives 3 cr of it to the guests", "Haul 9 − 3 = 6, guests 3. The entry names the decision, and the first one stays as it was",
      {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 91_00, "cr expense:fuel purpose=haul": 6_00, "cr expense:fuel purpose=guest-water": 3_00},

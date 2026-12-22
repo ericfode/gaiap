@@ -61,6 +61,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 303 | 10 units for 100 cr, fee 1, tax 3, freight 6 | Cost 100 + 1 + 3 + 6 = 110 | [303-landed-cost](cases/303-landed-cost.ndjson) |
 | 303 | Ore for 6 cr and gas for 3 cr come with one fee of 0.90 cr | Ore 0.90 × 6 ÷ 9 = 0.60, gas 0.30 | [303-one-fee](cases/303-one-fee.ndjson) |
 | 303 | A pool of 10 cost 60 cr and 4 of its units have no price. 5 are sold for 50 cr | Known cost 30, 2 of the 5 sold are unpriced, 2 stay | [303-unpriced-pool](cases/303-unpriced-pool.ndjson) |
+| 303 | Vega lets Lantern have 10 water for 0 cr, and 10 more cost 80 cr. 10 of the 20 are sold for 100 cr | Known cost 10 × 80 ÷ 20 = 40 cr. 10 × 10 ÷ 20 = 5 of those sold are unpriced, and 5 stay | [303-for-nothing](cases/303-for-nothing.ndjson) |
 | 303 | 10 plates that cost 50 cr wait for a contract. 10 more are bought for 150 cr, and 10 are sold for 80 cr | One pool: 200 × 10 ÷ 20 = 100 cr leave. 80 − 100 = −20, and the 10 that wait cost 100 | [303-set-aside](cases/303-set-aside.ndjson) |
 | 303 | 10 ore that cost 40 cr and 10 cr go for 8 plates | The plates cost 40 + 10 = 50 | [303-barter](cases/303-barter.ndjson) |
 | 304 | A trip that cost 50 cr lands 24 ore and 16 gas, without prices | Ore 50 × 24 ÷ 40 = 30, gas 20 | [304-mining](cases/304-mining.ndjson) |
@@ -92,6 +93,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 312 | Lantern loses 40 cr in a week. `pilot-5` forgives a loan of 500 cr | The result stays −40. The 500 are a contribution | [312-forgiven](cases/312-forgiven.ndjson) |
 | 312 | Lantern has 100 cr and owes 300 cr. `pilot-5` pays in 500 cr on day 7 and gets them back on day 9 | It was a loan, so nothing was paid in or out. At the close of day 7: 100 + 500 − 300 − 500 = −200 | [312-one-night](cases/312-one-night.ndjson) |
 | 312 | 10 old plates cost 80 cr and would bring 10 cr. `pilot-5` gets them for nothing | The distribution is 10, and 80 − 10 = 70 are a loss | [312-old-plates](cases/312-old-plates.ndjson) |
+| 312 | 20 old plates cost 160 cr. `pilot-5` gets 10 of them, and later the other 10. Others bid 1 cr each for 10 | The bid tests the first 10: 10 are a distribution, 80 − 10 = 70 a loss. Nobody bids for the rest, so all 80 are a distribution. One gift of 20 gives the same | [312-two-gifts](cases/312-two-gifts.ndjson) |
 | 313 | A treaty costs 50 cr, a berth fixed for 30 days 60 cr. 10 days pass | Treaty 50 at once. Berth 20 used, 40 left | [313-treaty-and-berth](cases/313-treaty-and-berth.ndjson) |
 | 313 | The right to build one kind of hull costs 500 cr and has no end date. The first ship takes materials of 300 cr, work of 40 cr and the empire's share of 30 cr | The right stays 500. The ship costs 300 + 40 + 30 = 370 | [313-licence](cases/313-licence.ndjson) |
 | 314 | 86 cycles of rent at 3 cr end in the period. 200 cr are paid | Cost 258, still owed 58 | [314-rent](cases/314-rent.ndjson) |

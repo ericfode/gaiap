@@ -3,10 +3,10 @@ use tally::split;
 use wire::R;
 use crate::books::{Books, Gone, Lot, Missed, Pool, Step, Worn, share, whole};
 use crate::event::Event;
-use crate::gift::{Cut, cuts, gives, hand, refund, shares};
+use crate::gift::{give, gives, hand, refund, shares};
 use crate::making::{pots, whole_of};
 use crate::money::{End, aim, aims, amounts, costs, deal, purse_of, sink};
-use crate::price::Taker;
+use crate::price::{Taker, brings};
 use crate::shape::{Goods, Hold, Life, Line, Plant};
 use crate::trade::{carry, held, pay, source, till};
 use crate::words::{BUSY, PLANT, PLEDGE, SHELLS};
@@ -87,7 +87,7 @@ pub fn retire(b: &mut Books, p: &Plant, price: u64) -> R<Vec<End>> {
         more += price - paid;
         b.step(thing.net - paid, thing.pot, loss, basis, NONE);
         ends.push(End { cell: thing.pot, amount: paid, basis, gap: NONE });
-        let gone = Gone { units: thing.units, blank: thing.blank, plain: paid, income: vec![(gain, price - paid)], expense: vec![(loss, thing.net - paid)], out: thing.out, pot: thing.pot, lot: p.lot };
+        let gone = Gone { units: thing.units, blank: thing.blank, plain: paid, income: vec![(gain, price - paid)], expense: vec![(loss, thing.net - paid)], out: thing.out, pot: thing.pot, lot: p.lot, test: None };
         b.leave(true, thing.item, at.party, gone);
     }
     ends.push(End { cell: gain, amount: more, basis, gap: NONE });
@@ -116,33 +116,31 @@ pub fn scrap(b: &mut Books, e: &Event) -> R<()> {
         *thing = Thing { units: thing.units - units, blank: thing.blank - blank, net: thing.net - loan, ..*thing };
     }
     parts = split(things.iter().map(|thing| thing.net).sum(), &parts).unwrap_or(parts);
-    let worths = worths(b, &things, &into, &parts)?;
+    let shared = into.iter().any(|line| shares(b, line));
+    let mut tests = Vec::new();
+    for thing in &things { tests.push(if shared { b.test(thing.item, thing.units)? } else { Vec::new() }); }
     let pots: Vec<u32> = things.iter().map(|thing| thing.pot).collect();
     let mut costs = vec![Vec::new(); things.len()];
-    for ((line, part), worth) in into.iter().zip(parts).zip(worths) {
+    for (line, part) in into.iter().zip(parts) {
+        if !shares(b, line) {
+            let sink = sink(b, line)?;
+            for (at, cell, amount) in deal(b, &pots, &[sink], &[part], Basis::Allocated)? { costs[at].push((cell, amount)); }
+            continue;
+        }
         let (cell, _, to) = aim(b, line, item)?;
-        let cuts = if shares(b, line) { cuts(b, cell, to, part, worth)? } else { vec![Cut { sink: sink(b, line)?, amount: part, basis: Basis::Allocated }] };
-        for cut in cuts {
-            for (at, cell, amount) in deal(b, &pots, &[cut.sink], &[cut.amount], cut.basis)? { costs[at].push((cell, amount)); }
+        let held: Vec<u64> = pots.iter().map(|pot| b.has(*pot)).collect();
+        for (at, amount) in split(part, &held).unwrap_or(vec![0; held.len()]).into_iter().enumerate() {
+            let thing = &things[at];
+            let worth = brings(&tests[at], thing.units, thing.net).map(|worth| share(worth, thing.net, amount));
+            costs[at].extend(give(b, thing.pot, NONE, (cell, to), amount, worth)?);
         }
     }
     if !alone { return Ok(()); }
-    for (thing, costs) in things.iter().zip(costs) { hand(b, at.party, id, thing, costs); }
-    Ok(())
-}
-
-fn worths(b: &mut Books, things: &[Thing], into: &[Line], parts: &[u64]) -> R<Vec<[u64; 2]>> {
-    let mut takers = weighed(things);
-    b.test(&mut takers)?;
-    let (mut known, mut open) = (0, 0);
-    for (taker, thing) in takers.iter().zip(things) {
-        let brings = taker.brings(thing.net);
-        known += brings[0];
-        open += brings[1];
+    for ((thing, costs), test) in things.iter().zip(costs).zip(tests) {
+        let test = if shared && into.len() == 1 { Some(test) } else { None };
+        hand(b, at.party, id, thing, costs, test);
     }
-    let weights: Vec<u64> = into.iter().zip(parts).map(|(line, part)| if shares(b, line) { *part } else { 0 }).collect();
-    let cut = |worth: u64| split(worth, &weights).unwrap_or(vec![0; weights.len()]);
-    Ok(cut(known).into_iter().zip(cut(open)).map(|(known, open)| [known, open]).collect())
+    Ok(())
 }
 
 pub fn stow(b: &mut Books, e: &Event) -> R<()> {
@@ -346,7 +344,7 @@ pub fn lose(b: &mut Books, e: &Event) -> R<()> {
         let load = b.lift(&pool, g.units.unwrap_or(0))?;
         let expense = b.money(&account, b.fill(g.own))?;
         let (out, void) = b.spend(&pool, load, expense, "out:lost", pool.near(b.fill(g.own)))?;
-        b.leave(false, g.item, NONE, Gone { units: load.units, blank: load.blank, plain: 0, income: Vec::new(), expense: vec![(expense, load.cost - load.written)], out: Some((out, void)), pot: pool.cost, lot: NONE });
+        b.leave(false, g.item, NONE, Gone { units: load.units, blank: load.blank, plain: 0, income: Vec::new(), expense: vec![(expense, load.cost - load.written)], out: Some((out, void)), pot: pool.cost, lot: NONE, test: None });
     }
     for p in &e.deed.plant {
         let at = known(b, p)?;

@@ -6,10 +6,10 @@ use wire::R;
 use crate::back::{free, undo};
 use crate::books::{Books, Gone, Load, Lot, Pool, share};
 use crate::event::{Deed, Event};
-use crate::gift::{cuts, gives, owed, refund, shares, tests};
+use crate::gift::{give, gives, owed, refund, tests};
 use crate::money::{End, Sink, aim, aims, amounts, bonds, deal, feed, pair, sinks};
 use crate::plant::{install, last, level, scrap, stow, vacate};
-use crate::price::{Taker, open, rest, weigh};
+use crate::price::{Bid, Taker, brings, open, rest, weigh};
 use crate::shape::{Goods, Hold, Line, Price, Sort};
 use crate::trade::{bring, carry, freight, pay, place, source, till};
 use crate::words::{BUSY, CUSTODY, JOB, PARCEL, PLANT, PLEDGE, PRODUCT, RUN, SHELLS, YIELDS, shell};
@@ -197,22 +197,17 @@ pub fn consume(b: &mut Books, e: &Event) -> R<()> {
 
 fn divide(total: u64, weights: &[u64]) -> R<Vec<u64>> { split(total, weights).ok_or_else(|| "The weights add up to zero".to_string()) }
 
-fn apply(b: &mut Books, pool: &Pool, load: Load, line: &Line, item: Sym, test: &Taker, owed: (u64, u64)) -> R<()> {
+fn apply(b: &mut Books, pool: &Pool, load: Load, line: &Line, item: Sym, test: &[Bid], owed: (u64, u64)) -> R<()> {
     let (cost, out, at) = aim(b, line, item)?;
     let near = if out == "held:job" { at } else { pool.near(at) };
     if !gives(b, line) { return b.spend(pool, load, cost, out, near).map(|_| ()); }
     let part = |amount: u64| amount - share(amount, load.units, owed.0);
     let net = part(load.cost - load.written);
     refund(b, pool.cost, pool.gap, at, load.cost - load.written - net, owed.1)?;
-    let worth = if shares(b, line) { test.brings(net) } else { [0, net] };
-    let mut costs = Vec::new();
-    for cut in cuts(b, cost, at, net, worth)? {
-        let Sink::Cell(cell) = cut.sink else { continue };
-        b.step(cut.amount, pool.cost, cell, cut.basis, pool.gap);
-        costs.push((cell, cut.amount));
-    }
+    let units = load.units - owed.0;
+    let expense = give(b, pool.cost, pool.gap, (cost, at), net, brings(test, units, net))?;
     let gone = b.release(pool, load, out, near)?;
-    b.leave(true, item, at.party, Gone { units: load.units - owed.0, blank: part(load.blank), plain: 0, income: Vec::new(), expense: costs, out: Some(gone), pot: pool.cost, lot: NONE });
+    b.leave(true, item, at.party, Gone { units, blank: part(load.blank), plain: 0, income: Vec::new(), expense, out: Some(gone), pot: pool.cost, lot: NONE, test: Some(test.to_vec()) });
     Ok(())
 }
 
@@ -316,7 +311,7 @@ fn kept(amount: u64, scale: Option<[u64; 2]>) -> u64 {
 
 pub fn unsure(g: &Goods, none: u64, doubt: (u64, u64)) -> u64 {
     let units = g.units.unwrap_or(0);
-    if g.price == Price::Unknown { return units; }
+    if g.price != Price::Silent && g.price.known() == 0 { return units; }
     none + (((units - none) as u128 * doubt.0 as u128 + doubt.1 as u128 - 1) / doubt.1 as u128) as u64
 }
 

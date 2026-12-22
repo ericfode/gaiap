@@ -5,7 +5,7 @@ use ledger::policy::Pools;
 use tally::{release, split};
 use wire::R;
 use crate::folk::Folk;
-use crate::price::{Part, Prices, Taker};
+use crate::price::{Bid, Fee, Part, Prices, Taker, View, best, brings};
 use crate::shape::{Goods, Hold};
 use crate::words::{ASIDE, CUSTODY, SHELLS};
 
@@ -62,6 +62,7 @@ pub struct Gone {
     pub out: Option<(u32, u32)>,
     pub pot: u32,
     pub lot: Sym,
+    pub test: Option<Vec<Bid>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -103,7 +104,7 @@ pub enum Way {
     Given(u32),
     Paid,
     Through(u32),
-    Kept,
+    Kept(Option<u32>),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -125,8 +126,7 @@ pub struct Trip {
 #[derive(Debug, Clone, Copy)]
 struct Toll {
     time: u64,
-    sold: u64,
-    taken: u64,
+    fee: Fee,
 }
 
 #[derive(Debug, Clone)]
@@ -137,6 +137,7 @@ pub enum Old {
     Gift(Gift, Option<Given>),
     Loan(Sym, Loan),
     Toll(Sym),
+    Offer(usize, Option<u64>),
     Moved(u32, u64),
     Seen(Mark),
 }
@@ -150,7 +151,13 @@ pub enum Mark {
     Trip(Sym, Sym, When),
     Loan(Sym),
     Toll(Sym),
+    Offer(usize),
     Pool(Sym, Sym, Sym),
+}
+
+struct Visit<'a> {
+    books: &'a Books,
+    seen: BTreeSet<Mark>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -209,6 +216,7 @@ pub struct Books {
     gifts: BTreeMap<Gift, Given>,
     loans: BTreeMap<Sym, Vec<Loan>>,
     tolls: BTreeMap<Sym, Vec<Toll>>,
+    served: BTreeMap<usize, u64>,
     sums: Vec<i128>,
     lots: BTreeMap<Sym, Lot>,
     gaps: BTreeMap<(Sym, u32, bool), i128>,
@@ -230,14 +238,25 @@ impl Gone {
         let of = |amount: u64| share(amount, self.units, units);
         let plain = of(self.plain);
         let cut = |ends: &[(u32, u64)]| cut(ends, of(self.plain + sum(ends)) - plain);
-        Gone { units, blank: of(self.blank), plain, income: cut(&self.income), expense: cut(&self.expense), ..self.clone() }
+        let cost = of(sum(&self.expense));
+        let expense = match &self.test { None => cut(&self.expense), Some(bids) => self.untested(cost, best(bids, self.units - units), self.units - units) };
+        Gone { units, blank: of(self.blank), plain, income: cut(&self.income), expense, ..self.clone() }
+    }
+
+    fn untested(&self, cost: u64, bids: Vec<Bid>, stays: u64) -> Vec<(u32, u64)> {
+        let [(given, held), (lost, loss)] = [self.expense[0], self.expense[1]];
+        let rest = held + loss - cost;
+        let still = rest - brings(&bids, stays, rest).iter().sum::<u64>();
+        let back = loss.saturating_sub(still).min(cost);
+        vec![(given, cost - back), (lost, back)]
     }
 
     fn less(&self, now: &Gone) -> Gone {
         let rest = |all: &[(u32, u64)], some: &[(u32, u64)]| all.iter().zip(some).map(|(all, some)| (all.0, all.1 - some.1)).collect();
+        let units = self.units - now.units;
         Gone {
-            units: self.units - now.units, blank: self.blank - now.blank, plain: self.plain - now.plain,
-            income: rest(&self.income, &now.income), expense: rest(&self.expense, &now.expense), ..self.clone()
+            units, blank: self.blank - now.blank, plain: self.plain - now.plain, income: rest(&self.income, &now.income), expense: rest(&self.expense, &now.expense),
+            test: self.test.as_ref().map(|bids| best(bids, units)), ..self.clone()
         }
     }
 }
@@ -258,6 +277,7 @@ impl Old {
             Old::Gift(gift, _) => Mark::Gift(gift.event, gift.item),
             Old::Loan(event, _) => Mark::Loan(*event),
             Old::Toll(place) => Mark::Toll(*place),
+            Old::Offer(offer, _) => Mark::Offer(*offer),
             Old::Moved(cell, _) => Mark::Cell(*cell),
             Old::Seen(mark) => *mark,
         }
@@ -289,7 +309,7 @@ impl Books {
         Books {
             j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, late: false, moving: false, steps: Vec::new(), saved: Vec::new(), cr,
             watched: BTreeSet::new(), folk, stirred: BTreeSet::new(), full: None, idle, prices, times, asked, moved: BTreeMap::new(), trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(),
-            deals: BTreeMap::new(), gifts: BTreeMap::new(), loans: BTreeMap::new(), tolls: BTreeMap::new(),
+            deals: BTreeMap::new(), gifts: BTreeMap::new(), loans: BTreeMap::new(), tolls: BTreeMap::new(), served: BTreeMap::new(),
             sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(), pledges: BTreeMap::new(),
         }
     }
@@ -438,6 +458,8 @@ impl Books {
                 Old::Gift(gift, Some(before)) => { self.gifts.insert(*gift, *before); }
                 Old::Loan(event, loan) => { self.owe(*event, *loan, false); }
                 Old::Toll(place) => { if let Some(tolls) = self.tolls.get_mut(place) { tolls.pop(); } }
+                Old::Offer(offer, None) => { self.served.remove(offer); }
+                Old::Offer(offer, Some(before)) => { self.served.insert(*offer, *before); }
                 Old::Moved(cell, before) => { self.moved.insert(*cell, *before); }
                 Old::Seen(_) => {}
             }
@@ -509,16 +531,29 @@ impl Books {
         self.prices.fair(takers, amount, bid, self.now())
     }
 
-    pub fn test(&mut self, takers: &mut [Taker]) -> R<()> {
-        let mut seen = BTreeSet::new();
-        self.prices.test(takers, self.now(), &mut |place, amount| { seen.insert(place); self.toll(place, amount) })?;
-        self.saved.extend(seen.into_iter().map(|place| Old::Seen(Mark::Toll(place))));
-        Ok(())
+    pub fn test(&mut self, item: Sym, units: u64) -> R<Vec<Bid>> {
+        if item.is_none() || units == 0 { return Ok(Vec::new()); }
+        let mut visit = Visit { books: &*self, seen: BTreeSet::new() };
+        let bids = self.prices.test(item, units, self.now(), &mut visit)?;
+        let seen = visit.seen;
+        self.saved.extend(seen.into_iter().map(Old::Seen));
+        for bid in &bids { self.serve(bid.offer, |served| served + bid.units); }
+        Ok(bids)
     }
 
-    fn toll(&self, place: Sym, amount: u64) -> u64 {
-        let last = self.tolls.get(&place).and_then(|tolls| tolls.iter().rev().find(|toll| Some(toll.time) < self.now()));
-        last.map(|toll| share(amount, toll.sold, toll.taken)).unwrap_or(0)
+    fn serve(&mut self, offer: usize, now: impl Fn(u64) -> u64) {
+        let before = self.served.get(&offer).copied();
+        self.saved.push(Old::Offer(offer, before));
+        self.served.insert(offer, now(before.unwrap_or(0)));
+    }
+
+    fn free(&mut self, before: &[Bid], units: u64) {
+        let mut rest = units;
+        for bid in before {
+            let stays = bid.units.min(rest);
+            rest -= stays;
+            if stays < bid.units { self.serve(bid.offer, |served| served + stays - bid.units); }
+        }
     }
 
     pub fn learn(&mut self) {
@@ -536,7 +571,7 @@ impl Books {
         let all = whole(sold.values().sum());
         for (place, amount) in sold {
             if amount <= 0 || all == 0 { continue; }
-            self.tolls.entry(place).or_insert_with(Vec::new).push(Toll { time, sold: all, taken: whole(taken).min(all) });
+            self.tolls.entry(place).or_insert_with(Vec::new).push(Toll { time, fee: Fee { sold: all, paid: whole(taken).min(all) } });
             self.saved.push(Old::Toll(place));
         }
     }
@@ -600,6 +635,7 @@ impl Books {
             let before = match self.gone.get(deal) { Some(gone) if rest > 0 => gone.clone(), _ => continue };
             let now = before.part(rest.min(before.units));
             if now.units == before.units { self.gone.remove(deal); } else { self.gone.insert(*deal, before.less(&now)); }
+            if let Some(bids) = &before.test { self.free(bids, before.units - now.units); }
             self.saved.push(Old::Gone(*deal, Some(before)));
             rest -= now.units;
             back.push((*deal, now));
@@ -659,20 +695,22 @@ impl Books {
     pub fn lent(&self, event: Sym, steps: Vec<Step>) -> Vec<Step> {
         let mut loans = match self.loans.get(&event) { Some(loans) if !loans.is_empty() => loans.clone(), _ => return steps };
         let mut out = Vec::new();
-        for step in steps {
-            let mut left = step.amount;
+        for step in steps.into_iter().rev() {
+            let (mut left, mut now) = (step.amount, Vec::new());
             for loan in &mut loans {
                 let some = loan.amount.min(left);
                 if some == 0 || !self.concerns(loan, &step) { continue; }
                 let kept = match loan.way { Way::Through(pot) => Some(pot), _ => None };
-                let paid = if loan.way == Way::Kept { Step { to: loan.to, ..step } } else { Step { from: loan.from, ..step } };
+                let paid = if matches!(loan.way, Way::Kept(_)) { Step { to: loan.to, ..step } } else { Step { from: loan.from, ..step } };
                 let stays = kept.map(|pot| Step { from: pot, to: loan.to, basis: Basis::Allocated, ..step });
-                out.extend([Some(paid), stays].into_iter().flatten().filter(|step| step.from != step.to).map(|step| Step { amount: some, ..step }));
+                now.extend([Some(paid), stays].into_iter().flatten().filter(|step| step.from != step.to).map(|step| Step { amount: some, ..step }));
                 loan.amount -= some;
                 left -= some;
             }
-            if left > 0 { out.push(Step { amount: left, ..step }); }
+            if left > 0 { now.push(Step { amount: left, ..step }); }
+            out.extend(now.into_iter().rev());
         }
+        out.reverse();
         let rest = loans.into_iter().filter(|loan| loan.amount > 0);
         out.extend(rest.map(|loan| Step { amount: loan.amount, from: loan.from, to: loan.to, basis: Basis::Allocated, gap: NONE, found: false }));
         out
@@ -682,7 +720,7 @@ impl Books {
         match loan.way {
             Way::Given(into) => step.from == loan.to && step.to == into,
             Way::Paid => step.from == loan.to,
-            Way::Kept => step.to == loan.from,
+            Way::Kept(pot) => step.to == loan.from && pot.unwrap_or(step.from) == step.from,
             Way::Through(pot) => step.from == pot && !self.j.class(step.to).contra && self.j.element(step.to) != Element::Expense,
         }
     }
@@ -851,6 +889,20 @@ impl Books {
             if kept && self.balance(cell) != 0 && self.j.text(self.j.cells[cell as usize].unit).starts_with("item:") { found.push(cell); }
         }
         found
+    }
+}
+
+impl View for Visit<'_> {
+    fn fee(&mut self, place: Sym) -> Fee {
+        self.seen.insert(Mark::Toll(place));
+        let last = self.books.tolls.get(&place).and_then(|tolls| tolls.iter().rev().find(|toll| Some(toll.time) < self.books.now()));
+        last.map(|toll| toll.fee).unwrap_or(Fee { sold: 1, paid: 0 })
+    }
+
+    fn left(&mut self, offer: usize, depth: u64) -> u64 {
+        let served = self.books.served.get(&offer).copied();
+        if served.is_some() { self.seen.insert(Mark::Offer(offer)); }
+        depth - served.unwrap_or(0)
     }
 }
 

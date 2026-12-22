@@ -208,7 +208,37 @@ class Kinds(Case):
         self.assertEqual(costs(half, quote("gas", 60, side="ask")), [0, 390, 0])
         self.assertEqual(costs(half, quote("gas", 60)), [60, 330, 0])
         self.assertEqual(costs([goods("ore", 10, 0), goods("gas", 5, 0)]), [60, 30, 0])
+        self.assertEqual(costs([goods("ore", 10, 0), goods("gas", 5, 300)]), [60, 330, 0])
         self.assertEqual(costs([goods("ore", 10, None)], plant=[{"lot": "ship-1", "item": "hauler", "amount": "50"}]), [40, 0, 100])
+
+    def test_what_came_for_a_price_of_zero_is_unpriced(self):
+        at, vega = {"place": "aurora"}, {"place": "aurora", "party": "vega"}
+        water = lambda name, kind, time, units, amount, party="kestrel": event(name, kind, time, {"goods": [goods("water", units, amount)], "by": [CASH]}, {**at, "party": party})
+        shop = lambda amount: self.book([START, water("g", "buy", 1, 10, amount, "vega"), water("b", "buy", 2, 10, 8000), water("s", "sell", 3, 10, 10000)])
+        self.assertEqual(shop(0), shop(None))
+        left = balances(shop(0))
+        self.assertEqual([left[f"cr {name} aurora water{party}"] for name, party in (("asset:stock", ""), ("expense:goods", " kestrel"))], [10 * 8000 // 20] * 2)
+        self.assertEqual([left[f"unpriced:water {name}"] for name in ("held:free aurora", "out:sold aurora kestrel")], [10 * 10 // 20] * 2)
+
+        def held(*rows, unit):
+            found = balances(self.book([START, *rows]))
+            return found.get(f"{unit} held:free aurora", 0), found.get(f"unpriced:{unit[5:]} held:free aurora", 0), found.get(f"cr asset:stock aurora {unit[5:]}", 0)
+
+        opened = event("o", "open", 0, {"goods": [goods("water", 10, 5000)]}, at)
+        self.assertEqual(held(event("o", "open", 0, {"goods": [goods("water", 10, 0)]}, at), unit="item:water"), (10, 0, 0))
+        self.assertEqual(held(event("g", "gain", 1, {"how": "contributed", "goods": [goods("water", 10, 0)]}, {**at, "party": "pilot-5"}), unit="item:water"), (10, 10, 0))
+        self.assertEqual(held(opened, water("s", "sell", 1, 10, 8000, "vega"), water("b", "buy", 2, 15, 0, "vega"), unit="item:water"), (15, 5, 5000))
+        cash = {**CASH, "amount": "5000"}
+        self.assertEqual(held(event("b", "buy", 1, {"goods": [goods("water", 10)], "by": [cash], "back": [cash]}, vega), unit="item:water"), (10, 10, 0))
+        cent = event("b", "buy", 1, {"goods": [goods("water", 5), goods("tea", 5)], "total": "1", "by": [CASH]}, vega)
+        self.assertEqual([held(cent, unit="item:water"), held(cent, unit="item:tea")], [(5, 0, 1), (5, 5, 0)])
+        ship = {"lot": "ship-1", "item": "hauler"}
+        free = event("f", "buy", 1, {"plant": [{**ship, "amount": "0"}]}, vega)
+        swap = event("x", "buy", 3, {"give": [{"lot": "ship-1"}], "goods": [goods("plate", 8)]}, vega)
+        self.assertEqual(balances(self.book([START, free]))["unpriced:hauler held:service aurora ship-1"], 1)
+        self.assertEqual(held(free, swap, unit="item:plate"), (8, 8, 0))
+        written = [event("f", "buy", 1, {"plant": [{**ship, "amount": "900"}], "by": [CASH]}, vega), event("w", "impair", 2, {"plant": [{"lot": "ship-1", "amount": "900"}]})]
+        self.assertEqual(held(*written, swap, unit="item:plate"), (8, 0, 0))
 
     def test_buy_a_bundle_for_one_price(self):
         entries = self.book([START, event("b", "buy", 10, {"goods": [goods("ore", 1), goods("gas", 1)], "total": "101", "by": [CASH]}, {"place": "aurora"})])
@@ -1534,6 +1564,73 @@ class Friends(Case):
         self.assertEqual(self.left(self.SHIP, away, quotes=[quote("hauler", 500, 1)]), {
             "asset:cash treasury": 100000, "equity:distributed pilot-5": 500, "expense:impairment:price aurora hauler ship-1 pilot-5": 7500})
 
+    def test_a_bid_serves_each_of_its_units_once(self):
+        many = event("own", "gain", 1, {"how": "contributed", "goods": [goods("plate", 20, 16000)]}, {"place": "aurora", "party": "pilot-6"})
+        first, second, bid = self.gift("a", 2, 10), self.gift("b", 3, 10), quote("plate", 100, 15)
+
+        def given(*rows, bids=(bid,)):
+            left = self.left(many, *rows, quotes=list(bids))
+            return [left["equity:distributed pilot-5"], left["expense:impairment:price aurora plate pilot-5"]]
+
+        tested, short = [1000, 7000], [500 + 4000, 4000 - 500]
+        both = [a + b for a, b in zip(tested, short)]
+        self.assertEqual([given(first), given(first, second), given(self.gift("a", 2, 20)), given(second, self.gift("a", 3, 10))], [tested, both, both, both])
+        self.assertEqual(given(first, second, bids=[bid, {**bid, "atMs": "3"}]), [2000, 14000])
+        self.assertEqual(given(first, second, bids=[bid, quote("plate", 100, 3)]), [1000 + 800 + 1600, 7000 + 6400 - 800])
+        self.assertEqual(given(self.gift("a", 2, 10, "vega", "aid"), second), tested)
+        home, third = self.back("home", 3, 10), self.gift("c", 4, 10)
+        self.assertEqual(given(first, home, third), tested)
+        self.assertEqual(given(self.gift("a", 2, 20), home), tested)
+        self.assertEqual(given(self.gift("a", 2, 20), home, third), both)
+        self.assertEqual(given(self.gift("a", 2, 20), self.back("home", 3, 4)), [15 * 100 + 1 * 800, 15 * (800 - 100)])
+        entries = self.book([START, many, second, {**first, "admittedMs": "9"}, event("no", "void", 2, {}, known=12, revision=2, corrects="a")], parties=self.TIES, quotes=[bid])
+        self.assertEqual([(entry["id"], entry["evidence"]) for entry in entries][2:], [("b", ["receipt-b"]), ("a", ["receipt-a"]), ("b/r2", ["a", "receipt-a"]), ("no", ["receipt-no"]), ("b/r3", ["no", "receipt-no"])])
+        held = lambda until: [balances([entry for entry in entries if int(entry["admittedMs"]) <= until]).get(f"cr {name}", 0) for name in ("equity:distributed pilot-5", "expense:impairment:price aurora plate pilot-5")]
+        self.assertEqual([held(8), held(9), held(12)], [tested, both, tested])
+        fee = lambda time: event("a0", "spend", time, {"by": [{**CASH, "amount": "100"}], "into": [{"as": "fee"}]}, known=9)
+        self.assertEqual(given(first, second, fee(3)), both)
+        self.assertEqual(given(self.gift("a", 2, 20), home, self.back("home-2", 4, 10), self.gift("c", 5, 20)), both)
+        own = event("own", "gain", 1, {"how": "contributed", "goods": [goods("plate", 10, 8000, place=place) for place in ("aurora", "quarry")]}, {"party": "pilot-6"})
+        far = {**first, "at": {**first["at"], "place": "quarry"}, "admittedMs": "9"}
+        entries = self.book([START, own, second, far, fee(2)], parties=self.TIES, quotes=[bid])
+        self.assertEqual([(entry["id"], entry["evidence"]) for entry in entries][3:], [("a", ["receipt-a"]), ("a0", ["receipt-a0"]), ("b/r2", ["a", "receipt-a"])])
+
+    def test_only_what_is_given_uses_a_bid(self):
+        ship = lambda name: {"lot": name, "item": "hauler", "place": "aurora", "amount": "8000"}
+        ends = lambda name, time, word, **who: event(name, "close", time, {"into": [{"as": word}]}, {"lot": name, **who})
+        left = self.left(event("own", "open", 0, {"plant": [ship("ship-1"), ship("ship-2")]}), ends("ship-1", 2, "disposal"), ends("ship-2", 3, "distributed", party="pilot-5"), quotes=[quote("hauler", 500, 1)])
+        self.assertEqual([left["equity:distributed pilot-5"], left["expense:impairment:price aurora hauler ship-2 pilot-5"]], [500, 7500])
+
+    def test_what_stays_of_a_gift_is_as_sure_as_a_gift_of_its_own(self):
+        many = event("own", "gain", 1, {"how": "contributed", "goods": [goods("plate", 20, 16000)]}, {"place": "aurora", "party": "pilot-6"})
+
+        def told(*rows):
+            total = defaultdict(int)
+            for entry in self.book([START, many, *rows], parties=self.TIES, quotes=[quote("plate", 100, 15)]):
+                for move in entry["moves"] if entry["id"].split("/")[0] == "a" else []:
+                    for end, sign in ((move["to"], 1), (move["from"], -1)):
+                        total[code(end), move["basis"]] += sign * int(move["amount"]) if move["unit"] == "cr" else 0
+            return {key: amount for key, amount in total.items() if amount and key[0] != "asset:stock"}
+
+        friend, loss = "equity:distributed", ("expense:impairment", "estimated")
+        self.assertEqual(told(self.gift("a", 2, 20)), {(friend, "estimated"): 1500, (friend, "allocated"): 4000, loss: 10500})
+        self.assertEqual(told(self.gift("a", 2, 20), self.back("home", 3, 10)), {(friend, "estimated"): 1000, loss: 7000})
+        self.assertEqual(told(self.gift("a", 2, 10)), {(friend, "estimated"): 1000, loss: 7000})
+
+    def test_a_ship_and_its_module_are_tested_one_by_one(self):
+        fitted = event("l", "buy", 1, {"goods": [goods("laser", 1, 2000)], "to": {"lot": "ship-1"}, "by": [CASH]}, {"place": "aurora"})
+        away = event("g", "close", 3, {"into": [{"as": "distributed"}]}, {"lot": "ship-1", "party": "pilot-5"})
+        rows, rules = [self.SHIP, fitted, away], {"quotes": [quote("hauler", 1000, 1)]}
+        given = lambda *more: {key: amount for key, amount in self.left(*rows, *more, **rules).items() if key.endswith("pilot-5")}
+        friend, loss = "equity:distributed pilot-5", "expense:impairment:price aurora hauler ship-1 pilot-5"
+        self.assertEqual(given(), {friend: 1000 + 2000, loss: 8000 - 1000})
+        home = lambda **what: event("home", "gain", 4, {"how": "contributed", **what}, {"place": "aurora", "party": "pilot-5"})
+        laser, hull = home(goods=[goods("laser", 1, None)]), home(plant=[{"lot": "ship-2", "item": "hauler", "amount": None}])
+        self.assertEqual([given(laser), given(hull)], [{friend: 1000, loss: 7000}, {friend: 2000}])
+        told = [entry for entry in self.book([START, *rows, hull], parties=self.TIES, **rules) if entry["id"].startswith("g")][-1]
+        self.assertEqual([(cell(told, move["to"]), int(move["amount"]), move["basis"]) for move in told["moves"] if move["unit"] == "cr"],
+                         [("asset:plant aurora hauler ship-1", amount, "estimated") for amount in (1000, 7000)])
+
     def test_a_gift_would_have_paid_what_the_last_sale_there_paid(self):
         gas = [event(f"gas-{place}", "gain", 1, {"how": "mined", "goods": [goods("gas", 9, None)]}, {"place": place}) for place in ("aurora", "quarry")]
 
@@ -2597,7 +2694,7 @@ class Time(Case):
         self.assertEqual(self.causes([deal("ore", "buy", 2, 10, 100), moved, deal("sale", "sell", 6, 5, 90, "borealis")], [deal("gas", "buy", 3, 10, 700, item="gas"), deal("late", "buy", 3, 10, 300)]),
                          {"moved/r2": (behind("late"), [50]), "sale/r2": (behind("late"), [50])})
         self.assertEqual(self.causes([deal("ore", "buy", 2, 10, 100), deal("sale", "sell", 6, 5, 90)], [event("free", "buy", 3, {"goods": [goods("ore", 10, 0)]}, aurora)]),
-                         {"sale/r2": (behind("free"), [100 * 5 // 10 - 100 * 5 // 20])})
+                         {"sale/r2": (behind("free"), [100 * 5 // 10 - 100 * 5 // 20, near(10, 20, 5)])})
         ship = event("ship", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "1000", "life": {"in": "jumps", "units": "10"}}], "by": [CASH]}, aurora)
         worn = event("worn", "wear", 5, {"units": "5", "into": [{"as": "wear"}]}, {"lot": "ship-1"})
         rest = lambda **more: event("rest", "amend", 3, {"residual": "200"}, {"lot": "ship-1"}, **more)
@@ -3326,8 +3423,8 @@ class Examples(Case):
             entries = self.journal(f"cases/{name}.ndjson")
             for time, wanted in times.items():
                 with self.subTest(example=name, time=time):
-                    got = self.named([entry for entry in entries if int(entry["effectiveMs"]) <= int(time)])
-                    self.assertEqual({cell: str(amount) for cell, amount in got.items() if cell.startswith("cr ") and " memo:" not in cell}, wanted)
+                    got, units = self.named([entry for entry in entries if int(entry["effectiveMs"]) <= int(time)]), {cell.split(" ")[0] for cell in wanted}
+                    self.assertEqual({cell: str(amount) for cell, amount in got.items() if cell.split(" ")[0] in units and " memo:" not in cell}, wanted)
 
     def test_every_row_of_the_event_finder_gives_its_moves(self):
         entries = defaultdict(list)
@@ -3664,7 +3761,7 @@ class Page(Case):
             held = lambda last, *heads: sum(amount for key, amount in sums(last).items() if key.startswith(tuple(f"cr {head}" for head in heads)))
             result = held(until - 1, "revenue", "expense") - held(until, "revenue", "expense")
             with self.subTest(row=name):
-                self.assertEqual(rows[name], [result, held(until, "asset:stock"), held(until, "asset:stock aurora plate e2"), -held(until, "liability:borrowed")])
+                self.assertEqual(rows[name], [result, held(until, "asset:stock"), held(until, "asset:stock aurora plate e2"), -held(until, "liability:borrowed e2 vega")])
 
     def test_the_table_of_gifts_to_friends_gives_its_numbers(self):
         rows, cents = self.table(self.text, ("10 plates that cost 80.00 cr go to a friend for nothing", "`distributed`", "`expense:impairment:price`")), self.cents
@@ -3747,19 +3844,22 @@ class Oracle:
     def __init__(self, entity, quotes=()):
         self.entity, self.cells, self.lots, self.gaps, self.force = entity, defaultdict(int), {}, defaultdict(int), False
         self.homes, self.fed, self.fares, self.trips, self.deals, self.lent, self.nights, self.dues = {}, set(), defaultdict(int), [], [], [], [], []
-        self.strays, self.undone = {}, {}
+        self.strays, self.undone, self.served = {}, {}, defaultdict(int)
         self.quotes = [quote for quote in quotes if quote["side"] == "ask" or not hopes(quote, quotes)]
 
-    def reach(self, item, units, side, now, keeps=lambda place, amount: amount):
+    def taken(self, item, units, side, now, keeps=lambda place, amount: amount, once=False):
         offers = []
         for place in {quote["place"] for quote in self.quotes}:
-            seen = [quote for quote in self.quotes if (quote["item"], quote["side"], quote["place"]) == (item, side, place) and int(quote["atMs"]) <= now]
-            newest = max((int(quote["atMs"]) for quote in seen), default=0)
+            seen = [(mark, quote) for mark, quote in enumerate(self.quotes) if (quote["item"], quote["side"], quote["place"]) == (item, side, place) and int(quote["atMs"]) <= now]
+            newest = max((int(quote["atMs"]) for _, quote in seen), default=0)
             if now - newest <= 24 * 3600 * 1000:
-                prices = [int(quote["price"]) for quote in seen if int(quote["atMs"]) == newest and quote["price"] != "0" for _ in range(int(quote["depth"] or 0))]
-                offers += [(-keeps(place, price), place, -price) if side == "bid" else (price, place, price) for price in prices]
-        taken = sorted(offers)[:units]
-        return len(taken), sum(keeps(spot, sum(abs(price) for _, place, price in taken if place == spot)) for spot in {place for _, place, _ in taken})
+                prices = [(int(quote["price"]), mark) for mark, quote in seen if int(quote["atMs"]) == newest and quote["price"] != "0"
+                          for _ in range(int(quote["depth"] or 0) - (self.served[mark] if once else 0))]
+                offers += [(-keeps(place, price), place, -price, mark) if side == "bid" else (price, place, price, mark) for price, mark in prices]
+        return [(place, abs(price), mark) for _, place, price, mark in sorted(offers)[:units]]
+
+    def worth(self, taken, keeps=lambda place, amount: amount):
+        return sum(keeps(spot, sum(price for place, price, _ in taken if place == spot)) for spot in {place for place, *_ in taken})
 
     def keeps(self, now):
         last = lambda place: [due for due in self.dues if due[1] == place and due[0] < now][-1:]
@@ -3780,9 +3880,9 @@ class Oracle:
         seen, worth = [0] * len(rows), [0] * len(rows)
         for kind in set(kinds) if len(set(kinds)) > 1 else ():
             mine = [count if own == kind else 0 for own, count in zip(kinds, units)]
-            reached, value = self.reach(kind, sum(mine), side, int(e["effectiveMs"]))
-            seen = [old + new for old, new in zip(seen, rounded(reached, mine))]
-            worth = [old + new for old, new in zip(worth, rounded(value, mine))]
+            taken = self.taken(kind, sum(mine), side, int(e["effectiveMs"]))
+            seen = [old + new for old, new in zip(seen, rounded(len(taken), mine))]
+            worth = [old + new for old, new in zip(worth, rounded(self.worth(taken), mine))]
         if not any(seen):
             return [(part, 0) for part in rounded(amount, units)]
         free = [0 if cost is not None else count - known for count, known, cost in zip(units, seen, costs)]
@@ -3995,12 +4095,14 @@ class Oracle:
                 continue
             part = lambda amount: near(amount, deal["left"], some)
             plain, void = part(deal["plain"]), part(deal["blank"])
-            owed, left = self.key("cr", "liability:borrowed", deal["party"]), [self.key(f"{unit}:{deal['item']}", "out:sold" if deal["sold"] else "out:given", *deal["out"]) for unit in ("item", "unpriced")]
+            lot = next(filter(None, deal["out"][1:-1]), deal["lot"])
+            owed, left = self.key("cr", "liability:borrowed", lot, deal["party"]), [self.key(f"{unit}:{deal['item']}", "out:sold" if deal["sold"] else "out:given", *deal["out"]) for unit in ("item", "unpriced")]
             units, hollow, purse = self.away(deal)
             shifts = [(purse, owed, plain), (units, left[0], some), (hollow, left[1], void)]
             for side, sign in (("income", 1), ("expense", -1)):
                 whole = part(deal["plain"] + sum(deal[side].values())) - plain
-                for (key, held), amount in zip(list(deal[side].items()), rounded(whole, list(deal[side].values()))):
+                parts = rounded(whole, list(deal[side].values())) if deal["sold"] or side == "income" else self.release(deal, deal["left"] - some, whole)
+                for (key, held), amount in zip(list(deal[side].items()), parts):
                     self.cells[key] += sign * amount
                     self.undone[key] += sign * amount
                     shifts.append((key, owed, amount) if side == "income" else (purse, key, amount))
@@ -4012,6 +4114,17 @@ class Oracle:
             same, blank, worth, cost = same + some, blank + void, worth + plain, cost + plain
         self.stow(home, same, blank, cost)
         return same, worth
+
+    def loss(self, cost, units, bids, keeps):
+        return max(near(cost, units, len(bids)) - self.worth(bids, keeps), 0) if units else 0
+
+    def release(self, deal, stays, back):
+        for *_, mark in deal["bids"][stays:]:
+            self.served[mark] -= 1
+        deal["bids"] = deal["bids"][:stays]
+        given, lost = deal["expense"].values()
+        less = min(max(lost - self.loss(given + lost - back, stays, deal["bids"], deal["keeps"]), 0), back)
+        return [back - less, less]
 
     def do_buy(self, e, at, d):
         rows, fee, place, party = [*d.get("goods", []), *d.get("plant", [])], sum(int(line["amount"]) for line in d.get("charges", [])), at["place"], at.get("party")
@@ -4025,12 +4138,14 @@ class Oracle:
             self.pay("treasury", -back)
             sale = [(e, g["item"], whole, void, (place, party), {"sold": True, "plain": cost, "income": {word: more}})] if more else []
         self.pay("treasury", 0 if "give" in d else total + fee)
-        parts = self.fair(e, rows, total, "ask", [None] * len(rows))
-        for row, (paid, blank), extra in zip(rows, parts, rounded(fee, [paid for paid, _ in parts])):
+        parts, unsaid = self.fair(e, rows, total, "ask", [None] * len(rows)), [None] * len(rows)
+        extras = rounded(fee, [paid for paid, _ in parts]) if all(paid for paid, _ in parts) else [more for more, _ in self.fair(e, rows, fee, "ask", unsaid)]
+        for row, (paid, blank), extra in zip(rows, parts, extras):
             units, home, lot = int(row.get("units", 1)), self.home(at, row), row.get("lot")
             same, worth = self.undo(e, row, home) if not void else (0, 0)
             spent, empty = near(paid + extra, units, same), blank - near(blank, units, same)
             empty -= -(units - same - empty) * void // whole
+            empty = empty if paid or "give" in d else units - same
             self.put("cr", "expense:other" if spent > worth else "revenue:gain", spent - worth, place, row["item"], lot, party)
             self.stow(home, units - same, empty, paid + extra - spent)
             self.out(row["item"], same - units, -empty, "in:bought", place, lot, party)
@@ -4081,15 +4196,17 @@ class Oracle:
         left, loan = units - same, near(cost, units, same)
         net, void = cost - loan, blank - near(blank, units, same)
         self.put("cr", "expense:other" if loan > owed else "revenue:gain", loan - owed, place, item, lot, party)
-        now = int(e["effectiveMs"])
-        seen, worth = self.reach(item, left, "bid", now, self.keeps(now)) if word == "distributed" else (0, 0)
-        tested = near(net, left, seen)
-        ends = {self.key("cr", "equity:distributed", party) if word == "distributed" else self.key("cr", "expense:aid", place, item, lot, party): net - max(tested - worth, 0),
-                self.key("cr", "expense:impairment:price", place, item, lot, party): max(tested - worth, 0)}
+        keeps = self.keeps(int(e["effectiveMs"]))
+        bids = self.taken(item, left, "bid", int(e["effectiveMs"]), keeps, True) if word == "distributed" else []
+        for *_, mark in bids:
+            self.served[mark] += 1
+        loss = self.loss(net, left, bids, keeps)
+        ends = {self.key("cr", "equity:distributed", party) if word == "distributed" else self.key("cr", "expense:aid", place, item, lot, party): net - loss,
+                self.key("cr", "expense:impairment:price", place, item, lot, party): loss}
         for key, amount in ends.items():
             self.cells[key] += amount
         self.out(item, units, blank, "out:given", place, lot, party)
-        self.keep(e, item, left, void, (place, lot, party), sold=False, expense=ends)
+        self.keep(e, item, left, void, (place, lot, party), sold=False, expense=ends, bids=bids, keeps=keeps)
 
     def do_close(self, e, at, d):
         lot = at["lot"]
@@ -4279,7 +4396,7 @@ def world(pick, size):
         if kind in ("buy", "sell") and pick.random() < 0.3:
             data = bundle
         elif kind == "buy":
-            data = {"goods": [goods(item, units, amount)], "by": [CASH]}
+            data = {"goods": [goods(item, units, pick.choice([amount] * 9 + [0]))], "by": [CASH], **pick.choice([{}, {}, {"charges": [{"as": "fee", "amount": "40"}]}])}
         elif kind == "gain":
             data = {"how": "mined", "goods": [goods(item, units, None)]}
         elif kind == "sell":
@@ -4772,7 +4889,7 @@ class Random(Case):
             self.agree(seed, pick.choice(["place", "entity"]), *presents(pick), pick.randint(1, 12))
 
     def test_prior_plus_appended_equals_a_fresh_replay(self):
-        for seed in range(200):
+        for seed in range(400):
             pick = random.Random(1000 + seed)
             pools = pick.choice(["place", "entity"])
             rows, quotes = (slower(some, factor) for factor in [pick.choice([1, WEEK // 9])] for some in (world(pick, pick.randint(3, 40)), market(pick)))
@@ -4781,12 +4898,8 @@ class Random(Case):
                 full = self.book(rows, **rules)
                 text = lines(full).replace(" ", "")
                 moments = sorted({int(row["admittedMs"]) for row in rows})
-                early = []
-                for until in moments[1:]:
-                    trial = self.known(rows, until)
-                    if self.run_book(trial, **rules).returncode == 0:
-                        early.append(until)
-                until = pick.choice(early) if early else moments[-1]
+                works = lambda until: self.run_book(self.known(rows, until), **rules).returncode == 0
+                until = next(filter(works, pick.sample(moments[1:], len(moments) - 1)), moments[-1])
                 first = self.raw(self.known(rows, until), **rules)
                 self.assertEqual(self.money_and_goods(first), Oracle(pools == "entity", quotes).run(standing(self.known(rows, until))))
                 self.assertEqual(first + self.raw(rows, prior=first, **rules), text)
