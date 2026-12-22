@@ -28,8 +28,8 @@
       "name": "factions",
       "url": "https://feed.example/public/v1/2026-11-02-041345/factions.ndjson.gz",
       "rows": 2,
-      "bytes": 574,
-      "sha256": "09084acd985cabc2688a29e6c5172c84763918556def689d4e05c7a117a91600"
+      "bytes": 557,
+      "sha256": "45fdf59e7032f265ffe73400c1aec24ab2c905eb99378645c9352aeac775e753"
     }
   ],
   "battles": [
@@ -37,8 +37,8 @@
       "month": "2026-11",
       "url": "https://feed.example/public/v1/battles/2026-11.ndjson.gz",
       "rows": 1,
-      "bytes": 377,
-      "sha256": "851016f1d381d4bce71a1c9b52baa98ba3048da8ea628906a5529a0ecffd805c"
+      "bytes": 369,
+      "sha256": "a68ac69686ff8991b1db072a3103176786e73d3cfe4d2f1dfeaf21a4faed6c63"
     }
   ],
   "format": "gzipped newline-delimited JSON (one object per line)",

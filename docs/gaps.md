@@ -671,7 +671,7 @@ The text decides. Each row is a change for the owner of the program, the page or
 
 ```mermaid
 flowchart LR
-  T["The rule and its example"] --> W["python3 tests/worked.py PROGRAM"]
+  T["The rule and its example"] --> W["toolchain/tc check --only worked"]
   P["The program"] --> W
   W -->|same numbers| S["passes"]
   W -->|other numbers,<br/>and the row needs code| K["skipped, with<br/>both answers"]

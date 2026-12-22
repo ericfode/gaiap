@@ -288,8 +288,8 @@ flowchart LR
 
 | Drawn | Numbers | Entries shown |
 |---|---|---|
-| 5 of 12 entries | 0, 4, 8, 10, 11 | `open`, `ship-1`, `interest-1`, `note-1`, `sell-2` |
-| 6 of 47000 centi-credits of sales | 12666, 26274, 28817, 34129, 34472, 43290 | `sell-1`, `deliver-1`, `fix-1` |
+| 5 of 12 entries | 0, 1, 2, 5, 6 | `open`, `buy-1`, `lend-1`, `deliver-1`, `use-1` |
+| 6 of 47000 centi-credits of sales | 23627, 25189, 33775, 40647, 45208, 46691 | `deliver-1` |
 
 An entry and its corrections are always shown together.
 

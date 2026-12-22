@@ -213,11 +213,11 @@ A move is written as its amount, the cell it leaves and the cell it enters. In `
 
 ## Check it yourself
 
-`RATTLE` is the full path of the source tree with the compiler, and `CACHE` the full path of a directory that starts empty. [MODEL.md](../../MODEL.md) says how to get the compiler.
+`toolchain/tc` fetches the compiler and runs everything in a jail. [AGENTS.md](../../AGENTS.md) lists its steps.
 
 | Command | Shows |
 |---|---|
-| `python3 toolchain/build.py RATTLE --cache CACHE prove tally` | Every proof on this page holds |
-| `python3 toolchain/build.py RATTLE --cache CACHE build --output gaiap` | The program links |
-| `python3 tests/tally.py gaiap` | The compiled functions agree with Python's integers on worked, random and extreme numbers. Every number and every proof name on this page is right. |
-| `python3 tests/tally.py --planted python3 toolchain/build.py RATTLE --cache CACHE` | Each mistake planted in the code still compiles, and a proof refuses it |
+| `toolchain/tc prove tally` | Every proof on this page holds |
+| `toolchain/tc build` | The program links |
+| `toolchain/tc check --only tally` | The compiled functions agree with Python's integers on worked, random and extreme numbers. Every number and every proof name on this page is right. |
+| `toolchain/tc check --only tally --with --planted tc` | Each mistake planted in the code still compiles, and a proof refuses it |

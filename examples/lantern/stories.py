@@ -398,7 +398,7 @@ def guide(events):
         "## Small traps", "", *table(("Where", "What is right"), TRAPS), "",
         "## Change the world", "", "```mermaid", "flowchart LR",
         '  W["world.py<br/>what happened"] & P["plan.py<br/>purposes, prices"] & S["stories.py<br/>amounts by hand"] & O["public/world.json,<br/>claims.json"] --> R{{"python3<br/>world.py"}}',
-        '  R --> E["events, policies,<br/>public files, this page"] --> T{{"python3 tests/book.py<br/>PROGRAM Lantern"}}', "```", "",
+        '  R --> E["events, policies,<br/>public files, this page"] --> T{{"toolchain/tc check<br/>--only book"}}', "```", "",
         "The test compares the program with the amounts in `stories.py`. After a change, work them out again by hand first.", ""])
 
 

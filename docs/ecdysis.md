@@ -600,7 +600,7 @@ flowchart LR
 
 ```sh
 examples/ecdysis/oracle.sh ECDYSIS_DIR out
-python3 tests/ecdysis.py PROGRAM
+toolchain/tc check --only ecdysis
 ```
 
 The first command needs a copy of ecdysis with its packages installed. It writes a folder `gaiap-oracle` into that copy and nothing else. It writes the same bytes every time, except `currentUtcDayStartMs` in the reports, where ecdysis looks at the clock of the machine.

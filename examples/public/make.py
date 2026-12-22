@@ -27,7 +27,7 @@ def clock(text):
 
 
 def ident(name):
-    return hashlib.sha256(f"gaiap example {name}".encode()).hexdigest()[:32]
+    return "0" * 8 + hashlib.sha256(f"gaiap example {name}".encode()).hexdigest()[:24]
 
 
 def instant(at, name):

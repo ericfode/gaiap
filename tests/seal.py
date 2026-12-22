@@ -1445,7 +1445,7 @@ class Examples(Case):
     def test_stored_files_and_commands(self):
         stored = {name: (EXAMPLES / name).read_text() for name in example_files()}
         if json.loads(stored["seal.json"])["chart"] != ref.CHART_PRINT.hex():
-            self.fail("The chart of accounts changed. Run: python3 tests/seal.py PROGRAM --write")
+            self.fail("The chart of accounts changed. Run: toolchain/tc check --only seal --with --write")
         for name, text in example_files().items():
             self.assertEqual(stored[name], text, name)
         seen = set()
