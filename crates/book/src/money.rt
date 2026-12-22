@@ -241,7 +241,7 @@ pub fn aim(b: &mut Books, line: &Line, item: Sym) -> R<(u32, &'static str, Dims)
     let head = ledger::chart::code(&account);
     let out = match head {
         "expense:aid" | "expense:labor" | "equity:distributed" => "out:given",
-        "expense:waste" | "expense:loss" => "out:lost",
+        "expense:waste" | "expense:loss" | "expense:shrinkage" => "out:lost",
         _ => "out:used",
     };
     Ok((b.money(&account, at)?, out, at))

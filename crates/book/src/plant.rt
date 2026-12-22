@@ -9,7 +9,7 @@ use crate::money::{End, aim, aims, amounts, costs, deal, purse_of, sink};
 use crate::price::{Taker, brings};
 use crate::shape::{Goods, Hold, Life, Line, Plant};
 use crate::trade::{carry, held, pay, source, till};
-use crate::words::{BUSY, PLANT, PLEDGE, SHELLS, SHRUNK};
+use crate::words::{BUSY, PLANT, PLEDGE, SHELLS};
 
 const KEPT: [&str; 3] = ["memo:contra", "memo:counted", "memo:unknown"];
 
@@ -169,7 +169,7 @@ pub fn absent(b: &mut Books, id: Sym) -> R<()> {
 
 pub fn again(b: &mut Books, id: Sym, g: &Goods, place: Sym) -> R<()> {
     let old = b.lot(id).cloned().ok_or_else(|| format!("{} has not begun", b.j.text(id)))?;
-    if !returned(b, id) && old.shell == PLANT {
+    if !returned(b, id)? && old.shell == PLANT {
         b.put(id, Lot { open: true, handed: false, missed: None, at: Dims { place: place.or(old.at.place), ..old.at }, ..old });
         let pool = b.pool(Hold { place: NONE, lot: id }, g.item, g.unit, g.blank)?;
         return b.find(&pool, 1);
@@ -179,27 +179,29 @@ pub fn again(b: &mut Books, id: Sym, g: &Goods, place: Sym) -> R<()> {
     Ok(())
 }
 
-pub fn wake(b: &mut Books, e: &Event) {
+pub fn wake(b: &mut Books, e: &Event) -> R<()> {
     let d = &e.deed;
     let holds = [d.from, d.to].into_iter().flatten().chain(d.goods.iter().chain(&d.used).filter(|g| g.of.is_none()).filter_map(|g| g.hold)).map(|hold| hold.lot);
     let assets = d.plant.iter().chain(&d.traded).map(|p| p.lot);
     let lines = d.by.iter().chain(&d.back).filter(|line| line.of.is_none()).map(|line| line.own.lot).chain(d.into.iter().map(|line| line.to));
     let named: Vec<Sym> = [b.at.lot, d.with].into_iter().chain(holds).chain(assets).chain(lines).collect();
-    for id in named { returned(b, id); }
+    for id in named { returned(b, id)?; }
+    Ok(())
 }
 
-pub fn returned(b: &mut Books, id: Sym) -> bool {
-    let Some(old) = b.lot(id).cloned() else { return false };
-    let Some(missed) = old.missed.clone() else { return false };
+pub fn returned(b: &mut Books, id: Sym) -> R<bool> {
+    let Some(old) = b.lot(id).cloned() else { return Ok(false) };
+    let Some(missed) = old.missed.clone() else { return Ok(false) };
     let (costs, units): (Vec<&Step>, Vec<&Step>) = missed.steps.iter().filter(|step| b.loose(step.to)).partition(|step| b.j.cells[step.to as usize].unit == b.cr);
     let line = if costs.is_empty() { units } else { costs };
-    if line.iter().all(|step| b.lost(missed.gap, step.to) == 0) { return false; }
+    if line.iter().all(|step| b.lost(missed.gap, step.to) == 0) { return Ok(false); }
+    require(b.proven || b.late, "").map_err(|_| format!("{} is missing since {}. Only a record brings it back. Name a receipt in evidence", b.j.text(id), b.j.text(missed.gap)))?;
     b.put(id, Lot { open: true, missed: None, ..old });
     for step in missed.steps.iter().rev() {
         if b.loose(step.to) { b.step(step.amount.min(b.lost(missed.gap, step.to)), step.to, step.from, b.basis, missed.gap); }
         else { b.step(step.amount, step.to, step.from, step.basis, NONE); }
     }
-    true
+    Ok(true)
 }
 
 fn unbind(b: &mut Books, id: Sym) -> R<()> {
@@ -332,7 +334,6 @@ fn fits(net: u64, amount: u64) -> R<()> { require(amount <= net, "").map_err(|_|
 
 pub fn lose(b: &mut Books, e: &Event) -> R<()> {
     let cause = b.j.text(e.deed.word).to_string();
-    b.late = cause == SHRUNK;
     let account = if b.late { "expense:shrinkage".to_string() } else { format!("expense:loss:{cause}") };
     for g in &e.deed.goods {
         let hold = held(b, g, e.deed.from);

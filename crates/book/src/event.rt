@@ -24,6 +24,8 @@ pub struct Deed {
     pub word: Sym,
     pub doubt: bool,
     pub basis: Option<Basis>,
+    pub proven: bool,
+    pub given_up: bool,
     pub goods: Vec<Goods>,
     pub used: Vec<Goods>,
     pub makes: Vec<Goods>,
@@ -183,7 +185,7 @@ fn linked(events: &[Event], seen: &BTreeMap<Sym, usize>, j: &Journal) -> R<()> {
     Ok(())
 }
 
-fn deed(desk: &mut Desk, kind: &Kind, proven: bool, data: &J) -> R<Deed> {
+fn deed(desk: &mut Desk, kind: &Kind, shown: bool, data: &J) -> R<Deed> {
     let mut keys = vec!["note", "basis"];
     for key in kind.needs { keys.push(*key); }
     for key in kind.takes { keys.push(*key); }
@@ -194,10 +196,14 @@ fn deed(desk: &mut Desk, kind: &Kind, proven: bool, data: &J) -> R<Deed> {
     let settles = ["pay", "collect", "apply"].contains(&kind.name);
     let whole = |v: &J| v.get("units").is_none();
     let sure = match data.get("basis") { None => None, Some(v) => Some(v.text()?) };
+    let basis = match sure { None | Some("uncertain") => None, Some(text) => Some(Basis::named(text)?) };
+    let proven = shown && basis != Some(Basis::Asserted);
     let mut d = Deed {
         word: word(desk, data)?,
         doubt: sure == Some("uncertain"),
-        basis: match sure { None | Some("uncertain") => None, Some(text) => Some(Basis::named(text)?) },
+        basis,
+        proven,
+        given_up: given_up(data),
         goods: list(desk, data, "goods", |d, v| d.goods(v))?,
         used: some(desk, data, if kind.name == "buy" { "give" } else { "used" }, |v| kind.name != "buy" || !whole(v), |d, v| d.goods(v))?,
         makes: list(desk, data, "makes", |d, v| v.only(&["item", "units"]).and_then(|_| d.goods(v)))?,
@@ -225,6 +231,8 @@ fn deed(desk: &mut Desk, kind: &Kind, proven: bool, data: &J) -> R<Deed> {
     };
     require(d.basis != Some(Basis::Unexplained), "Only the books can call something unexplained")?;
     d.raws = raws(desk, data, proven)?;
+    let known = |basis: &Option<Basis>| [Some(Basis::Observed), Some(Basis::Agreed)].contains(basis);
+    require(shown || !known(&d.basis) && !d.raws.iter().any(|raw| known(&raw.basis)), "Without a record this is only asserted")?;
     Ok(d)
 }
 

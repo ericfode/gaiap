@@ -35,7 +35,7 @@ pub fn count(b: &mut Books, e: &Event) -> R<()> {
     for g in things { look(b, g.own.lot, g)?; }
     for g in goods {
         let hold = held(b, g, None).lot;
-        if g.units.unwrap_or(0) > 0 { returned(b, hold); }
+        if g.units.unwrap_or(0) > 0 { returned(b, hold)?; }
         if let Some(at) = ended(b, hold, g.units) {
             mark(b, Dims { item: g.item, ..at }, g.unit, g.units)?;
             continue;
@@ -73,6 +73,7 @@ pub fn record(b: &mut Books, e: &Event) -> R<()> {
         let to = b.j.cell(raw.unit, raw.to.0, b.fill(raw.to.1))?;
         b.grow();
         require(b.loose(from) || b.loose(to) || raw.of.is_none(), "Only an unexplained amount names another event")?;
+        b.proven = e.deed.proven && basis != Basis::Asserted;
         b.explains([raw.of, NONE], ["expense:shrinkage", "out:lost"].contains(&b.code(to)))?;
         let open = b.lost(raw.of, from).max(b.found(raw.of, to));
         require(raw.of.is_none() || open >= raw.amount, "").map_err(|_| vague(b, raw.of, open))?;

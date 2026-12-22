@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use ledger::model::{Basis, Sym};
+use ledger::model::Sym;
 use crate::books::Mark;
 use crate::event::Event;
 
@@ -22,7 +22,7 @@ impl Trail {
     pub fn new() -> Trail { Trail { left: BTreeMap::new(), found: BTreeMap::new(), shown: BTreeMap::new(), told: Vec::new() } }
 
     pub fn tell(&mut self, e: &Event, changed: bool, wrote: Vec<Mark>) {
-        let cause = Cause { event: e.id, sure: !e.evidence.is_empty() && e.deed.basis != Some(Basis::Asserted) };
+        let cause = Cause { event: e.id, sure: e.deed.proven };
         let receipts = e.evidence.iter().take(if changed { 1 } else { e.evidence.len() }).copied();
         self.shown.insert(e.id, changed.then_some(e.id).into_iter().chain(receipts).collect());
         join(&mut self.told, cause);

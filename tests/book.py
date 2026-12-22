@@ -1172,6 +1172,7 @@ class Kinds(Case):
                                    "imputed": [{"unit": "cr", "amount": "230"}]}, at),
             event("r", "achieve", 2, {"results": [{"metric": "guests", "amount": "4"}]}, at),
             event("s", "achieve", 3, {"results": [{"metric": "guests", "amount": "1"}]}, at, evidence=False),
+            event("t", "achieve", 3, {"results": [{"metric": "guests", "amount": "2"}], "basis": "asserted"}, at),
             event("p", "post", 4, {"moves": [{"unit": "share:common", "amount": "10", "from": {"account": "holder:outstanding", "lot": "common"},
                                               "to": {"account": "holder:register", "lot": "common", "party": "pilot-9"}}]})])
         self.expect(entries, {
@@ -1179,8 +1180,8 @@ class Kinds(Case):
             "ms time:idle aurora guest-water pilot-1": 30, "tokens operator:budget guest-water": -2000,
             "tokens operator:spent guest-water pilot-1": 2000, "micro_usd operator:budget guest-water": -3200,
             "micro_usd operator:spent guest-water pilot-1": 3200, "cr operator:budget guest-water": -230,
-            "cr operator:imputed guest-water pilot-1": 230, "metric:guests outcome:measured": -5,
-            "metric:guests outcome:achieved aurora guest-water pilot-1": 4, "metric:guests outcome:claimed aurora guest-water pilot-1": 1,
+            "cr operator:imputed guest-water pilot-1": 230, "metric:guests outcome:measured": -7,
+            "metric:guests outcome:achieved aurora guest-water pilot-1": 4, "metric:guests outcome:claimed aurora guest-water pilot-1": 1 + 2,
             "share:common holder:outstanding common": -10, "share:common holder:register common pilot-9": 10})
 
     def test_contract_commitments_fall_as_work_is_billed(self):
@@ -2154,6 +2155,52 @@ class Unknown(Case):
                      post("expense:fee")):
             self.refuse([*rows, late], "g: A later event cannot explain ")
 
+    def test_only_a_record_explains_a_line(self):
+        at, thing = {"place": "aurora"}, {"plant": [{"lot": "ship-1"}]}
+        rows = [START, event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "plant": [{"lot": "ship-1", "item": "hauler", "amount": "9000", "life": {"in": "jumps", "units": "9"}}], "by": [CASH]}, at),
+                event("hole", "gap", 2, {"how": "missing", "goods": [goods("ore", 4), goods("hauler", 1, lot="ship-1")], "cash": [{"place": "treasury", "amount": "90"}]}, at),
+                event("more", "gap", 2, {"how": "found", "goods": [goods("gas", 3)], "cash": [{"place": "aurora", "amount": "50"}]}, at)]
+        ore, ship, cash, more = ("missing", 400), ("missing", 9000), ("missing", 90), ("found", 50)
+        self.assertEqual(sorted(open_items(self.book(rows)).values()), sorted([ore, ship, cash, more]))
+        line = lambda of, place, amount: {"as": "gap", "of": of, "place": place, "amount": str(amount)}
+        hole = {"goods": [goods("ore", 4, of="hole")]}
+        free = lambda account: {"moves": [{"unit": "cr", "amount": "90", "from": {"account": "equity:unidentified", "place": "treasury"}, "to": {"account": account}, "of": "hole"}]}
+        why, back = "x: Only a record explains {}. Name a receipt in evidence", "x: ship-1 is missing since hole. Only a record brings it back. Name a receipt in evidence"
+        for name, kind, time, data, own, said, left in (
+                ("a cost", "spend", 2, {"by": [line("hole", "treasury", 90)], "into": [{"as": "fee"}]}, {}, why.format("hole"), [ore, ship, more]),
+                ("a cost, and the rest given up", "spend", 2, {"by": [line("hole", "treasury", 90)], "into": [{"as": "shrinkage", "amount": "40"}, {"as": "fee", "amount": "50"}]}, {}, why.format("hole"), [ore, ship, more]),
+                ("income", "earn", 2, {"services": [{"as": "berth"}], "by": [line("more", "aurora", 50)]}, at, why.format("more"), [ore, ship, cash]),
+                ("a raid", "lose", 2, {"cause": "raid", **hole}, at, why.format("hole"), [ship, cash, more]),
+                ("a use", "use", 2, {**hole, "into": [{"as": "upkeep"}]}, at, why.format("hole"), [ship, cash, more]),
+                ("a way", "move", 2, {**hole, "to": {"place": "borealis"}}, at, why.format("hole"), [ship, cash, more]),
+                ("a purchase", "buy", 2, {"goods": [goods("gas", 3, 60, of="more")], "by": [CASH]}, at, why.format("more"), [ore, ship, cash, more]),
+                ("a free move", "post", 2, free("expense:fee"), {}, why.format("hole"), [ore, ship, more]),
+                ("a flight", "wear", 5, {"units": "2", "into": [{"as": "wear"}]}, {"lot": "ship-1"}, back, [ore, cash, more]),
+                ("a trip", "begin", 5, {"as": "run", "with": "ship-1"}, {"lot": "trip-1", **at}, back, [ore, cash, more]),
+                ("a look", "count", 5, {"goods": [goods("hauler", 1, lot="ship-1")]}, at, back, [ore, cash, more]),
+                ("a look into the hold", "count", 5, {"goods": [goods("ore", 2, lot="ship-1")]}, {}, back, [ore, cash, more]),
+                ("a ship found", "gap", 5, {"how": "found", "goods": [goods("hauler", 1, lot="ship-1")]}, at, back, [ore, cash, more]),
+                ("a sale of the ship", "sell", 5, {"plant": [{"lot": "ship-1", "amount": "9500"}], "by": [CASH]}, {"party": "vega"}, back, [ore, cash, more]),
+                ("the loss of the ship", "lose", 5, {"cause": "raid", **thing}, {}, back, [ore, cash, more])):
+            with self.subTest(what=name):
+                told = lambda said=None, **rest: [*rows, event("x", kind, time, {**data, **({"basis": said} if said else {})}, own, known=9, **rest)]
+                self.refuse(told(evidence=False), said)
+                self.refuse(told("asserted"), said)
+                self.assertEqual(sorted(open_items(self.book(told())).values()), sorted(left))
+        said = free("expense:fee")
+        said["moves"][0]["basis"] = "asserted"
+        self.refuse([*rows, event("x", "post", 2, said, known=9)], why.format("hole"))
+        for name, kind, data, own, left, cost, units in (
+                ("goods", "lose", {"cause": "shrinkage", **hole}, at, [ship, cash, more], 400, 4), ("goods, in another way", "use", {**hole, "into": [{"as": "shrinkage"}]}, at, [ship, cash, more], 400, 4),
+                ("money", "spend", {"by": [line("hole", "treasury", 90)], "into": [{"as": "shrinkage"}]}, {}, [ore, ship, more], 90, 0), ("money, freely", "post", free("expense:shrinkage"), {}, [ore, ship, more], 90, 0),
+                ("the ship", "lose", {"cause": "shrinkage", **thing}, {}, [ore, cash, more], 9000, 1), ("the ship, in another way", "close", {"into": [{"as": "shrinkage"}]}, {"lot": "ship-1"}, [ore, cash, more], 9000, 1)):
+            for proof in (False, True):
+                with self.subTest(given_up=name, record=proof):
+                    entries = self.book([*rows, event("x", kind, 5, data, own, evidence=proof)])
+                    self.assertEqual(sorted(open_items(entries).values()), sorted(left))
+                    total = lambda unit, account: sum(value for key, value in balances(entries).items() if key.startswith(unit) and f" {account}" in key)
+                    self.assertEqual((total("cr", "expense:"), total("cr", "expense:shrinkage"), total("item:", "out:lost")), (cost, cost, units))
+
     def test_a_line_that_was_given_up_too_early_is_explained_after_all(self):
         at, till = {"place": "aurora"}, {"as": "gap", "of": "down", "place": "treasury"}
         bought = event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "plant": [{"lot": "ship-1", "item": "hauler", "amount": "9000"}], "by": [CASH]}, at)
@@ -2872,6 +2919,10 @@ class Refused(Case):
             "activity": (event("x", "work", 5, {"time": [{"as": "daydream", "amount": "9"}]}, {"actor": "pilot-1"}), "Unknown activity of a pilot"),
             "basis": (event("x", "spend", 5, {"by": [{**CASH, "amount": "9"}], "into": [{"as": "fee"}], "basis": "unexplained"}),
                       "Only the books can call something unexplained"),
+            **{f"{basis} without a record": (event("x", "spend", 5, {"by": [{**CASH, "amount": "9"}], "into": [{"as": "fee"}], "basis": basis}, evidence=False), "Without a record this is only asserted")
+               for basis in ("observed", "agreed")},
+            "a move observed without a record": (event("x", "post", 5, {"moves": [{"unit": "cr", "amount": "1", "from": {"account": "asset:cash", "place": "treasury"}, "to": {"account": "expense:fee"}, "basis": "observed"}]}, evidence=False),
+                                                 "Without a record this is only asserted"),
             "account": (event("x", "post", 5, {"moves": [{"unit": "cr", "amount": "1", "from": {"account": "asset:gold"},
                                                           "to": {"account": "asset:cash"}}]}), "outside the standard chart")})
 
@@ -4942,16 +4993,29 @@ class Random(Case):
                 self.assertEqual(balances(fresh), balances(full))
                 self.assertEqual(gross(fresh), gross(full))
 
+    def shown(self, rows, **rules):
+        asked = 0
+        while (done := self.run_book(rows, **rules)).returncode:
+            bare = re.fullmatch(r"GAIAP: (\S+): (?:Only a record explains \S+|\S+ is missing since \S+ Only a record brings it back)\. Name a receipt in evidence\n", done.stderr)
+            self.assertTrue(bare, done.stderr)
+            self.assertEqual([row["evidence"] for row in rows if row["id"] == bare[1]], [[]])
+            rows, asked = [{**row, "evidence": [f"receipt-{bare[1]}"]} if row["id"] == bare[1] else row for row in rows], asked + 1
+        return rows, asked
+
     def test_every_kind_replays_to_the_same_books(self):
-        seen, tried = set(), 0
+        seen, tried, bare = set(), 0, 0
         for seed in range(150):
             pick = random.Random(7000 + seed)
             rules = {"pools": pick.choice(["place", "entity"]), "quotes": [*market(pick), *(quote("scout", pick.randint(1, 900)), quote("kit", pick.randint(1, 90), 4))[:pick.randint(0, 2)]]}
             rows = Bazaar(pick).tell(pick.randint(1, 9))
             with self.subTest(seed=seed, pools=rules["pools"]):
-                full = self.book(rows, **rules)
+                rows, asked = self.shown(rows, **rules)
+                full, bare = self.book(rows, **rules), bare + asked
                 text = lines(full).replace(" ", "")
                 seen |= {row["kind"] for row in rows}
+                for entry in full:
+                    if entry["evidence"] or entry["revision"] > 1: continue
+                    self.assertEqual([move for move in entry["moves"] if move["clears"]], [])
                 moments = sorted({int(row["admittedMs"]) for row in rows})
                 for until in pick.sample(moments, min(3, len(moments))):
                     first = self.run_book(self.known(rows, until), **rules)
@@ -4964,6 +5028,7 @@ class Random(Case):
                 self.assertEqual(balances(fresh), balances(full))
                 self.assertEqual(gross(fresh), gross(full))
         self.assertGreater(tried, 200)
+        self.assertGreater(bare, 20)
         self.assertEqual(seen, set(KINDS))
 
     def chains(self, text):
@@ -4980,7 +5045,7 @@ class Random(Case):
         for seed in range(80):
             pick = random.Random(7000 + seed)
             rules = {"pools": pick.choice(["place", "entity"]), "quotes": market(pick)}
-            rows = Bazaar(pick).tell(pick.randint(1, 9))
+            rows = self.shown(Bazaar(pick).tell(pick.randint(1, 9)), **rules)[0]
             told, fixes = {row["id"] for row in rows}, defaultdict(list)
             for entry in self.book(rows, **rules):
                 if entry["id"] not in told: fixes[int(entry["admittedMs"])].append(entry)

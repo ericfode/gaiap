@@ -196,6 +196,7 @@ pub struct Books {
     pub strict: bool,
     pub looped: bool,
     pub late: bool,
+    pub proven: bool,
     pub moving: bool,
     pub steps: Vec<Step>,
     pub saved: Vec<Old>,
@@ -307,7 +308,7 @@ impl Books {
         let cr = j.names.intern("cr");
         let Rules { scope, idle, prices, folk } = rules;
         Books {
-            j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, late: false, moving: false, steps: Vec::new(), saved: Vec::new(), cr,
+            j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, late: false, proven: true, moving: false, steps: Vec::new(), saved: Vec::new(), cr,
             watched: BTreeSet::new(), folk, stirred: BTreeSet::new(), full: None, idle, prices, times, asked, moved: BTreeMap::new(), trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(),
             deals: BTreeMap::new(), gifts: BTreeMap::new(), loans: BTreeMap::new(), tolls: BTreeMap::new(), served: BTreeMap::new(),
             sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(), pledges: BTreeMap::new(),
@@ -375,7 +376,6 @@ impl Books {
         };
         self.basis = basis;
         self.strict = strict;
-        self.late = false;
         self.moving = false;
         self.steps = Vec::new();
         self.saved = if at.lot.is_none() { Vec::new() } else { vec![Old::Seen(Mark::Lot(at.lot))] };
@@ -525,7 +525,8 @@ impl Books {
         if gap.is_none() { return Ok(()); }
         let name = self.j.text(gap);
         require(seen(self.id) >= seen(gap), "").map_err(|_| format!("This happened before {name}. Write it without of"))?;
-        require(late || seen(self.id) == seen(gap), "").map_err(|_| format!("A later event cannot explain {name}. Give it the time of {name}"))
+        require(late || seen(self.id) == seen(gap), "").map_err(|_| format!("A later event cannot explain {name}. Give it the time of {name}"))?;
+        require(late || self.proven, "").map_err(|_| format!("Only a record explains {name}. Name a receipt in evidence"))
     }
 
     pub fn fair(&self, takers: &[Taker], amount: u64, bid: bool) -> R<Vec<Part>> {

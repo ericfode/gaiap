@@ -68,11 +68,11 @@ flowchart LR
 | `effectiveMs` | When it happened. `null` if nobody knows |
 | `observedMs`, `admittedMs` | When it was seen, and when it entered the books |
 | `revision`, `corrects` | 1 and `null` at first. A correction counts up and names the version before it |
-| `evidence` | Receipts. Without one, the entry is `asserted` |
+| `evidence` | Receipts. Without one, the entry is `asserted` and closes no [open line](#what-nobody-can-explain) |
 | `at` | Where, for what, by whom, with whom, and which lot. It holds for every line that says nothing else. A `count`, a `gap`, an `impair` and `shrinkage` name no `actor`: who looks, or gives up looking, did not do it ([108](../STANDARD.md)) |
 | `data` | The lines of this kind. Every kind also takes `basis` and `note` |
 
-Amounts are whole centi-credits, units are whole numbers, both as text. `basis` is a word of the [journal format](formats.md) or `uncertain`.
+Amounts are whole centi-credits, units are whole numbers, both as text. `basis` is a word of the [journal format](formats.md) or `uncertain`. Without a receipt nothing is `observed` or `agreed`.
 
 ## The 24 kinds
 
@@ -597,7 +597,7 @@ flowchart LR
 |---|---|---|
 | `"1"` | There | Both agree |
 | `"1"` | At another place, or at none | It has moved, with its cost, its wear and its modules |
-| `"1"` | Missing | It is back as it was: cost, wear, life and modules. Its line is cleared |
+| `"1"` | Missing | It is back as it was: cost, wear, life and modules. Its line is cleared. This needs `evidence` |
 | `"1"` | Sold, lost or ended | It is found, and nobody knows its price |
 | `"0"` | There | It is [missing](../examples/book/cases/203-lost-ship.ndjson), with its modules. What is pledged stays pledged |
 | `"0"` | At another place, sold, lost, ended or missing | Both agree |
@@ -836,7 +836,7 @@ If two sales, gifts or departures of one moment could both come back, the smalle
 ```mermaid
 flowchart LR
   C["count or gap"] --> U["equity:unidentified<br/>in:found, out:missing"]
-  U -- "a line with of" --> E["what it really was"]
+  U -- "a receipt, and<br/>a line with of" --> E["what it really was"]
   U -- "nobody finds out" --> O["stays open,<br/>with its age"]
   O -- "missing for too long" --> S["expense:shrinkage<br/>out:lost"]
 ```
@@ -863,6 +863,13 @@ The 8 cr of `count-1` were a guest who paid at the bar. The event has the time o
 | Missing goods were used, sold, moved or stolen | `use`, `sell`, `move` or `lose`, `of` on the goods. For modules also the `lot` of their ship |
 | A missing ship, facility or right was sold, moved, used or lost | [The event itself](../examples/book/cases/203-ship-notice.ndjson), with its `lot` and without `of`. If it is later than the count, the thing was there all along: first it comes back |
 | Nobody will ever know where it went | `spend`, `by` a `gap`, `into` `shrinkage`. For goods `lose`, `cause` `shrinkage`, `of` on the goods. For a ship the same with its `lot` |
+
+| Who says what it was | The open line |
+|---|---|
+| A record, named in `evidence` | Closes, as far as the event goes |
+| Somebody, without a record or with `"basis":"asserted"` | Stays open. The event is [refused](#what-is-refused), also if it uses a ship that is missing. A word does not clear a line ([203](../STANDARD.md)) |
+| Somebody without a record, about something from before the `count` | The count is compared again, and its correction names no receipt. What was said stays open until a record comes ([805](../STANDARD.md)) |
+| Nobody ever will | Becomes a cost with `shrinkage`. That needs no record |
 
 | `of` names | The event has the time of |
 |---|---|
@@ -954,6 +961,9 @@ Nothing is guessed. The message names the line or the event.
 | An explanation larger than the gap | `count-1 leaves 800 unexplained that way here` |
 | An explanation younger than the gap | `A later event cannot explain count-1. Give it the time of count-1` |
 | An explanation older than the gap | `This happened before count-1. Write it without of` |
+| An explanation without a record | `Only a record explains count-1. Name a receipt in evidence` |
+| A missing ship, used without a record | `ship-1 is missing since count-1. Only a record brings it back. Name a receipt in evidence` |
+| Something `observed` or `agreed` without a record | `Without a record this is only asserted` |
 | An event booked into the past of `--prior` | `The prior journal covers 5 but tells another story at x` |
 | A name that makes an account longer than 192 characters | `revenue:service:… is too long for the name of an account` |
 | A holding above 2<sup>63</sup> − 1 | `asset:cash would pass the largest number the books can keep` |

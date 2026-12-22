@@ -183,6 +183,8 @@ impl<'a> Fold<'a> {
         let basis = e.deed.basis.unwrap_or(if e.evidence.is_empty() { Basis::Asserted } else { Basis::Observed });
         self.books.start(e.root, e.at, basis, strict);
         self.books.looped = looped;
+        self.books.proven = e.deed.proven;
+        self.books.late = e.deed.given_up;
         let done = act(&mut self.books, e).and_then(|_| self.books.room());
         let steps = std::mem::take(&mut self.books.steps);
         let saved = std::mem::take(&mut self.books.saved);
@@ -253,7 +255,7 @@ impl<'a> Fold<'a> {
 fn act(b: &mut Books, e: &Event) -> R<()> {
     if e.deed.doubt { return facts::doubt(b, e.root); }
     if !e.told { folk::fair(b, e)?; }
-    if !["count", "gap", "post"].contains(&KINDS[e.kind].name) { plant::wake(b, e); }
+    if !["count", "gap", "post"].contains(&KINDS[e.kind].name) { plant::wake(b, e)?; }
     match KINDS[e.kind].name {
         "open" => trade::open(b, e)?,
         "begin" => making::begin(b, e)?,
