@@ -2,19 +2,25 @@
 import collections
 
 from export import LISTED, TREASURY
-from pairs import Pair, Plant, line
+from pairs import Pair, Plant, line, nearest
 from said import CALLED_OFF, units
 
 
 class Job:
     def __init__(self, pilot, order, base, facility, expected):
         self.pilot, self.order, self.base, self.facility, self.expected = pilot, order, base, facility, expected
-        self.holds, self.homes, self.parts = collections.Counter(), {}, 0
+        self.whole, self.holds, self.made, self.homes, self.parts = collections.Counter(), collections.Counter(), 0, {}, 0
 
     @property
     def makes(self):
         rest = [{"item": unit[5:], "units": str(units)} for unit, units in sorted(self.expected.items()) if units]
         return {"makes": rest} if rest else {}
+
+    def gives(self, made):
+        self.made += made
+        whole, before = self.made + sum(self.expected.values()), self.holds
+        self.holds = collections.Counter({unit: amount - nearest(amount, self.made, whole) for unit, amount in self.whole.items()})
+        return before - self.holds
 
 
 class Jobs:
@@ -127,6 +133,7 @@ class Jobs:
         for pair, where in parts:
             job.holds[pair.unit] += pair.amount
             job.homes.setdefault(pair.unit, where.gap.where if where.gap else where)
+        job.whole = job.holds
         self.story.jobs[id] = job
         goods = {"goods": self.goods(used, -1)} if used else {}
         self.begun("begin", {"as": "job", **goods, **job.makes}, labor, {"as": "escrow", "lot": id}, lot=id)
@@ -200,9 +207,7 @@ class Jobs:
             self.instant([], [], rest)
 
     def finish(self, id, job, goods):
-        done, rest = sum(pair.amount for pair, _ in goods), sum(job.expected.values())
-        used = {unit: amount * done // (done + rest) for unit, amount in sorted(job.holds.items())}
-        job.holds.subtract(used)
+        used, rest = job.gives(sum(pair.amount for pair, _ in goods)), sum(job.expected.values())
         cash = used.pop("cr", 0)
         lot, here = id, {}
         kinds = {pair.unit for pair, _ in goods} | {unit for unit, amount in job.expected.items() if amount}
@@ -214,7 +219,7 @@ class Jobs:
             self.put(f"begin/{lot}", "begin", {"as": "job"}, lot=lot, purpose=job.order)
         if cash:
             self.put(f"spend/{lot}", "spend", {"by": [{"as": "escrow", **here, "amount": str(cash)}]}, lot=lot, purpose=job.order)
-        lines = [{"item": unit[5:], "units": str(amount), **here} for unit, amount in used.items() if amount]
+        lines = [{"item": unit[5:], "units": str(amount), **here} for unit, amount in sorted(used.items())]
         data = {"used": lines} if lines else {}
         self.put(f"yield/{lot}", "yield", {**data, "goods": self.goods(goods, 1), "final": True}, lot=lot, purpose=job.order)
         if rest:

@@ -8,6 +8,7 @@ from rows import need
 from said import ACCEPTED, MARKET
 
 STAYS = ("bid", "ask", "reserve", "plant")
+FEE = "expense:exchange_or_service_fee"
 PAYERS = {"grant": "reserve", "support": "reserve", "recovery:insurance": "insurer"}
 CLAIMS = {(-1, True): "advance", (-1, False): "payable", (1, True): "unearned", (1, False): "receivable"}
 
@@ -75,6 +76,7 @@ class Scene(Losses, Jobs):
         self.reserves()
         self.called_off()
         self.passed()
+        self.cheaper()
         self.launched()
         self.refitted()
         self.scrapped()
@@ -188,40 +190,76 @@ class Scene(Losses, Jobs):
                 else:
                     levied += pair.amount
                     story.veiled[lot.key, "cr"] += pair.amount
+        ends, passes, self.passes = {}, self.passes, []
+        for pair in passes:
+            part = self.within(ends, pair.source, pair, pair.sink, pair.amount)
+            self.passes += [pair._replace(amount=part)] * (part > 0)
+            story.early(pair.source, pair.unit, pair.amount - part)
         for pair, where in self.words.pop("unset", []):
             lot = waiting(pair)
             gone = sum(one.amount for one in self.passes if (one.source.key, one.unit) == (lot.key, pair.unit))
             has = story.lots[lot.lot].holds[pair.unit] - gone if lot.lot in story.lots and where.key != lot.key else 0
-            part = min(pair.amount, max(has, 0))
+            part = self.within(ends, lot, pair, where, max(has, 0))
             if part:
                 self.passes.append(pair._replace(amount=part, source=lot))
                 story.early(lot, pair.unit, -part)
-            if pair.amount > part:
-                self.words["found"].append((pair._replace(amount=pair.amount - part), where))
+        for end in filter(None, ends.values()):
+            if end.most and end.purse:
+                pair = Pair("cr", end.most, end.lot, end.purse, None, None, None)
+                self.passes.append(pair)
+                self.words["missing"].append((pair, end.purse))
+                story.early(end.lot, "cr", -end.most)
         self.offered(levied)
         self.words["buy"] = [(pair._replace(amount=pair.amount + story.taxed(fact, where, pair.amount, pair.deal)), where) for pair, where in self.words["buy"]]
+
+    def within(self, ends, lot, pair, where, has):
+        if lot.key not in ends:
+            ends[lot.key] = self.story.ending(lot, self.fact)
+        part, less = ends[lot.key].take(pair.amount, where) if ends[lot.key] else (min(pair.amount, has), 0)
+        for word, amount in ("less", less), ("found", pair.amount - part - less):
+            if amount:
+                self.words[word].append((pair._replace(amount=amount), where))
+        return part
+
+    def cheaper(self):
+        parts = self.words.pop("less", [])
+        if parts:
+            moves = [{"unit": "cr", "amount": one["amount"], "from": {"account": "expense:fee"}, "to": {"account": "asset:cash", "place": one["place"]}} for one in self.money(parts, 1)]
+            self.put("less", "post", {"moves": moves, "note": "What this offer gave back shows that its fills took less tax than estimated"})
 
     def offered(self, levied):
         story, fact, name, sums = self.story, self.fact, self.fact.named("order_id"), collections.Counter()
         for pair in self.passes:
             for where, way in (pair.sink, 1), (pair.source, -1):
-                if (where.lot or "").startswith("bids:"):
+                if where.bids:
                     sums[where.key] += way * pair.amount
+        for pair, where in self.words["spend:fee"]:
+            if where.bids:
+                sums[where.key] -= pair.amount
         for key, put in sums.items():
             lot, left = key[2], put
-            if put > 0:
-                for order, worth, tax in list(fact.waiting()) or [(name, put - levied, levied)]:
+            taxed = story.reprice(lot, fact, put)
+            back = 0 if taxed is None else levied - taxed
+            if taxed is None and put > 0:
+                waits = list(fact.waiting())
+                if not waits and not levied:
+                    story.notes["an offer was placed or raised, and nothing says which part of the money is tax, so all of it counts as price"] += 1
+                for order, worth, tax in waits or [(name, put - levied, levied)]:
                     worth = min(worth, left)
                     tax = min(tax, left - worth)
                     left -= worth + tax
                     story.offer(lot, order, worth, tax)
                 story.offer(lot, order, 0, left)
-            else:
-                for order, amount in fact.returned() or [(name, -put)]:
-                    tax = story.share(lot, order, amount, True)
-                    if lot != "bids:faction":
-                        story.ahead[key, "cr"] += tax
-                        story.veiled[key, "cr"] -= tax
+            elif taxed is None:
+                told = [story.withdrawn(lot, order, amount) for order, amount in fact.returned()] or [(story.share(lot, name, -put, True), 0)]
+                back, kept = map(sum, zip(*told))
+                if kept:
+                    where = next(pair.source for pair in self.passes if pair.source.key == key)
+                    self.words["spend:fee"].append((Pair("cr", kept, where, story.at(FEE, "cr", fact, self.pilot), None, None, None), where))
+                    story.veiled[key, "cr"] -= kept
+            if lot != "bids:faction":
+                story.ahead[key, "cr"] += back
+                story.veiled[key, "cr"] -= back
 
     def custody(self):
         story, fact = self.story, self.fact

@@ -2,7 +2,7 @@
 import collections
 
 from export import BLOWN, BOARDED, BOUGHT, DAY, HOUR, SCRAPPED, SOLD
-from pairs import line
+from pairs import line, nearest
 from rows import centi
 
 
@@ -14,7 +14,7 @@ class Policy:
         self.fact, self.lot, self.days, self.cost, self.worn = fact, lot, days, cost, 0
 
     def left(self):
-        return self.cost - (self.days // 2 + self.worn * self.cost) // self.days
+        return self.cost - nearest(self.cost, self.worn, self.days)
 
 
 class Death:

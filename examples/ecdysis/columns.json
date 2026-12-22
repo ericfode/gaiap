@@ -127,6 +127,8 @@
         "modules_returned": "count",
         "pass_until_tick": "count",
         "price_each": "credits",
+        "old_price": "credits",
+        "new_price": "credits",
         "priceEach": "credits",
         "reserve_bonus": "credits",
         "remaining_escrowed": "credits",

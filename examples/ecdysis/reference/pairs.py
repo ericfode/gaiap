@@ -6,6 +6,7 @@ from rows import need
 
 HELD = {"cash", "escrow", "claim", "goods", "plant", "between", "guest", "gap"}
 NOBODY, GUESSED = "equity:unattributed", "guessed"
+CREDIT = 100
 Pair = collections.namedtuple("Pair", "unit amount source sink order base pilot deal word", defaults=[None, None])
 
 
@@ -17,6 +18,10 @@ def line(unit, amount, hold, /, **more):
 
 def common(one, other):
     return max(min(one, other), 0) or min(max(one, other), 0)
+
+
+def nearest(amount, part, whole):
+    return (2 * amount * part + whole) // (2 * whole)
 
 
 def add(data, unit, one):
@@ -43,6 +48,10 @@ class Cell:
         return self.role in HELD
 
     @property
+    def bids(self):
+        return (self.lot or "").startswith("bids:")
+
+    @property
     def key(self):
         if self.role == "gap":
             return self.role, self.gap and self.gap.id, None
@@ -52,6 +61,42 @@ class Cell:
 class Lot:
     def __init__(self, begins, place=None, party=None):
         self.begins, self.place, self.party, self.holds = begins, place, party, collections.Counter()
+
+
+class Offer:
+    def __init__(self, worth, tax, old=None):
+        self.worth, self.tax, self.gone = worth, tax, 0
+        self.fills, self.spent = (old.fills, old.spent) if old else (0, 0)
+
+    @property
+    def waits(self):
+        return self.worth - self.gone, self.tax - nearest(self.tax, self.gone, self.worth or 1)
+
+    def fill(self, part):
+        tax = self.waits[1]
+        self.gone += part
+        self.fills += 1
+        self.spent += tax - self.waits[1]
+        return tax - self.waits[1]
+
+    def over(self, back):
+        worth, tax = self.waits
+        more = back - worth - tax
+        return more if -min(tax, CREDIT * self.fills) <= more <= min(self.spent, CREDIT * self.fills) else 0
+
+
+class Ending:
+    def __init__(self, lot, offers):
+        self.lot, self.purse = lot, None
+        self.most = sum(min(back, sum(offer.waits)) for offer, back in offers)
+        self.less = sum(max(offer.over(back), 0) for offer, back in offers)
+
+    def take(self, amount, where):
+        part, less = min(amount, self.most), 0
+        if where.role == "cash":
+            self.purse, less = where, min(amount - part, self.less)
+        self.most, self.less = self.most - part, self.less - less
+        return part, less
 
 
 class Plant(Lot):

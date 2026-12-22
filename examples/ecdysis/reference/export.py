@@ -208,7 +208,9 @@ class Fact:
 
     def waiting(self):
         for one in self.results():
-            units, price = one.get("quantity_listed"), one.get("price_each", self.args.get("price_each"))
+            units, price, asked = one.get("quantity_listed"), one.get("price_each", self.args.get("price_each")), one.get("quantity")
+            if units is None and asked is not None and one.get("order_id"):
+                units = int(asked) - int(one.get("quantity_filled") or 0)
             worth = int(units) * centi(price) if units is not None and price is not None else None
             due = worth if one.get("remaining_escrowed") is None else centi(one["remaining_escrowed"])
             if due is not None:
@@ -217,6 +219,10 @@ class Fact:
     def returned(self):
         name = self.args.get("order_id")
         return [(one.get("order_id") or name, centi(one["returned_credits"])) for one in self.results() if one.get("returned_credits") is not None]
+
+    def repriced(self):
+        rows = [(one.get("order_id") or self.args.get("order_id"), centi(one.get("old_price") or 0), centi(one.get("new_price") or 0)) for one in self.results()]
+        return [(name, old, new) for name, old, new in rows if old and new]
 
     def order(self):
         digits = re.findall(r"\d+", self.id)

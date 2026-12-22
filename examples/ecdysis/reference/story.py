@@ -4,7 +4,7 @@ import collections
 from export import DAY, REFITTED, SCRAPPED, TREASURY, WALLET, Fact
 from fleet import Fleet, deaths
 from late import Recall
-from pairs import NOBODY, Gap, Lot, Plant, add, cell, line, met, pairs
+from pairs import CREDIT, NOBODY, Ending, Gap, Lot, Offer, Plant, add, cell, line, met, nearest, pairs
 from rows import about, centi, need
 from said import MARKET, TICK, Hearing
 from scene import Scene
@@ -100,19 +100,48 @@ class Story(Hearing, Recall):
         self.ahead[where.key, unit] += amount
 
     def offer(self, lot, order, worth, tax):
-        old = self.bids[lot].get(order, (0, 0))
-        self.bids[lot][order] = old[0] + worth, old[1] + tax
+        old = self.bids[lot].get(order, Offer(0, 0))
+        self.bids[lot][order] = Offer(old.waits[0] + worth, old.waits[1] + tax, old)
+
+    def reprice(self, lot, fact, put):
+        rows = [(order, old, new, self.bids[lot][order]) for order, old, new in fact.repriced() if order in self.bids[lot]]
+        taxes = [nearest(offer.waits[1], new, old) - offer.waits[1] for _, old, new, offer in rows]
+        prices = [offer.waits[0] * new // old - offer.waits[0] for _, old, new, offer in rows]
+        rest = put - sum(prices) - sum(taxes)
+        if not rows or abs(rest) > sum(CREDIT * (offer.fills + 1) * (old + new) // old for _, old, new, offer in rows):
+            return None
+        taxes[-1] += rest
+        for (order, *_), worth, tax in zip(rows, prices, taxes):
+            self.offer(lot, order, worth, tax)
+        return sum(taxes)
+
+    def ending(self, lot, fact):
+        offers = [(self.bids[lot.lot].get(order), back) for order, back in fact.returned()] if lot.bids else []
+        return Ending(lot, offers) if offers and all(offer for offer, _ in offers) else None
+
+    def withdrawn(self, lot, order, amount):
+        offer = self.bids[lot].get(order, Offer(0, 0))
+        worth, tax = offer.waits
+        if not offer.worth or amount - offer.over(amount) != worth + tax:
+            if amount < worth + tax:
+                self.notes["an offer that was called off gave back less than the books still held for it"] += 1
+            return self.share(lot, order, amount, True), 0
+        del self.bids[lot][order]
+        return min(amount - worth, tax), max(-offer.over(amount), 0)
 
     def share(self, lot, order, part, gross=False):
         bids, total = self.bids[lot], 0
         for name in [order] if order else list(bids):
-            worth, tax = bids.get(name, (0, 0))
-            size = worth + tax * gross
-            gone = min(part, size)
-            if gone:
-                mine = tax * gone // size
-                bids[name] = worth - gone + mine * gross, tax - mine
-                part, total = part - gone, total + mine
+            offer = bids.get(name, Offer(0, 0))
+            worth, tax = offer.waits
+            gone = min(part, worth + tax * gross)
+            mine = 0
+            if gone and gross:
+                mine = nearest(tax, gone, worth + tax)
+                bids[name] = Offer(worth - gone + mine, tax - mine, offer)
+            elif gone:
+                mine = offer.fill(gone)
+            part, total = part - gone, total + mine
         return total
 
     def taxed(self, fact, where, amount, deal=None):
@@ -188,14 +217,15 @@ class Story(Hearing, Recall):
     def listed(self, fact, made):
         came = {(self.market(fact, pair)[1], pair.unit == "cr") for pair in made}
         seen = {pair.unit for pair in made if pair.source.held and pair.sink.held and pair.sink.lot}
-        filled = {}
+        filled, fee = {}, max(fact.total("listing_fee") - sum(pair.amount for pair in made if self.market(fact, pair)[1] == "spend:fee"), 0)
         for pair in made:
             word = self.market(fact, pair)[1]
             if word != "set" and not (word in MARKET and pair.source.held and fact.listed):
                 yield pair
                 continue
             if pair.unit == "cr":
-                parts = self.bid(fact, pair.amount, ("buy", False) in came, "cr" in seen)
+                parts = self.bid(fact, pair.amount, min(pair.amount, fee), ("buy", False) in came, "cr" in seen)
+                fee -= parts[0][0]
             else:
                 sold = filled.setdefault(pair.unit, fact.units("quantity_filled", item=pair.unit[5:]))
                 rest = 0 if pair.unit in seen or sold is None and ("sell", True) in came else max(pair.amount - (sold or 0), 0)
@@ -206,8 +236,8 @@ class Story(Hearing, Recall):
                     yield pair._replace(amount=amount, word=said)
 
     @staticmethod
-    def bid(fact, amount, came, seen):
-        fee, waits = min(amount, fact.total("listing_fee")), list(fact.waiting())
+    def bid(fact, amount, fee, came, seen):
+        waits = list(fact.waiting())
         worth, tax = (sum(one[at] for one in waits) for at in (1, 2))
         left = amount - fee
         if came or fact.units("quantity_filled"):
@@ -248,7 +278,7 @@ class Story(Hearing, Recall):
         for fill in fills:
             wants[fill.side, fill.unit].append([fill.units, fill])
             passed += fill.worth if fill.side == "buy" else 0
-            share = tax * passed // worth - shared if worth else 0
+            share = nearest(tax, passed, worth) - shared if worth else 0
             shared += share
             wants[fill.side, "cr"].append([fill.worth + share, fill])
         seen = {key for key in {*queues, *wants} if key[1] == "cr" or queues[key]}
