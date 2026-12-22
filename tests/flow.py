@@ -38,26 +38,27 @@ def answer(*words):
     return done.stdout
 
 
-def differences(journal, rules, close=True, pick=None):
+def judged(journal, rules, close=True, pick=None):
     with tempfile.TemporaryDirectory() as home:
         books, says = Path(home) / "journal.ndjson", Path(home) / "policy.json"
         books.write_text(journal)
         says.write_text(json.dumps(rules))
         flows = lambda *words: json.loads(answer("flows", books, says, "--rows", "all", *words))
         page = flows()
-        wrong = against(page, Twin(journal, rules), close)
-        return wrong + (trails(flows, page, journal, rules, pick) if pick else [])
+        wrong = against(page, Twin(journal, rules), close) + (trails(flows, page, journal, rules, pick) if pick else [])
+        told = {row["kind"] for row in page["findings"]["rows"]} | {row["because"] for row in page["jobs"]} | {end["end"] for row in page["origins"]["rows"] for end in row["ends"]["rows"]}
+        return wrong[:5], told
 
 
 def drawn(seed):
     scale = (1_000_003, 1_000_003, 1_000_003, 1)[seed % 4]
     made, rules = world(seed, scale)
-    return seed, differences(made.book.text(), rules, scale > 1, random.Random(seed).choice if scale > 1 else None)[:5]
+    return seed, *judged(made.book.text(), rules, scale > 1, random.Random(seed).choice if scale > 1 else None)
 
 
 def booked(case):
     events, rules = case
-    return events.name, differences(answer("book", events, rules), json.loads(rules.read_text()), pick=random.Random(events.name).choice)[:5]
+    return events.name, *judged(answer("book", events, rules), json.loads(rules.read_text()), pick=random.Random(events.name).choice)
 
 
 def books(*rows):
@@ -448,6 +449,94 @@ class Findings(Case):
         self.assertEqual(told(("ore", "borealis", "ask", 7, 4, 30), ("ore", "aurora", "bid", 5, 4, 30), ("ore", "aurora", "ask", 10, 4, 30)), [])
         self.assertEqual(told(("ore", "desk", "bid", 8, 40, 30), places=[("desk", "counter", "aurora")]), [("better-bid", 30, "cr", 31, "job=b item=ore place=aurora")])
         self.assertEqual(told(("ore", "aurora", "bid", 9, 2, 30), ("ore", "aurora", "bid", 7, 3, 30)), [("better-bid", 14, "cr", 31, "job=b item=ore place=aurora")])
+
+
+class Trails(Case):
+    ROWS = ((1, "purpose=a place=aurora party=vega", *bought("ore", 10, 100)), (2, "purpose=b place=aurora", *bought("ore", 30, 500)), (3, "purpose=c place=aurora", *used("ore", 20, 300)),
+        (4, "purpose=b place=aurora", *sold("ore", 4, 60, 90)))
+
+    def trail(self, *words, rows=ROWS, **rules):
+        page = self.flows(books(*rows), policy("a", "b", "c", **rules), *words)
+        units = [unit for unit in ("cr", "item:ore") if any(row["key"].startswith(f"{unit},") for row in page["starts"]["rows"]) or any(row["unit"] == unit for row in page["ends"]["rows"])]
+        starts = {(row["key"].split(",")[0], row["key"].split(",")[4], row["entry"]): int(row["amount"]) for row in page["starts"]["rows"]}
+        return page, starts, {unit: {way[:1] + way[2:3]: amount for way, amount in ends(page["ends"]["rows"], unit).items()} for unit in units}
+
+    def test_an_entry_shows_what_came_before_it_and_what_came_of_it(self):
+        page, starts, came = self.trail("--trace", "e1")
+        self.assertEqual((starts, came), ({("cr", "a", "e1"): 100, ("item:ore", "a", "e1"): 10}, {"cr": {("held", "a"): 50, ("used", "c"): 50}, "item:ore": {("held", "a"): 5, ("used", "c"): 5}}))
+        self.assertEqual((page["asked"], page["entry"]["id"], [move["amount"] for move in page["entry"]["moves"]], page["starts"]["rows"][0]["evidence"]), ({"trace": "e1"}, "e1", ["100", "10"], ["receipt-e1"]))
+        self.assertEqual([(row["entry"], row["amount"], row["of"]) for row in page["ahead"]["rows"]], [("e1", "100", "100"), ("e1", "10", "10"), ("e3", "50", "300"), ("e3", "5", "20")])
+        page, starts, came = self.trail("--trace", "e3")
+        self.assertEqual((starts, came), ({("cr", "a", "e1"): 50, ("cr", "b", "e2"): 250, ("item:ore", "a", "e1"): 5, ("item:ore", "b", "e2"): 15}, {"cr": {("used", "c"): 300}, "item:ore": {("used", "c"): 20}}))
+
+    def test_an_origin_goes_forward_and_an_end_goes_back(self):
+        page, starts, came = self.trail("--origin", "cr,bought,ore,aurora,b,")
+        self.assertEqual((starts, came, page["back"]["rows"]), ({("cr", "b", "e2"): 500}, {"cr": {("held", "b"): 190, ("used", "c"): 250, ("sold", "b"): 60}}, []))
+        [sale] = [row for row in page["ends"]["rows"] if row["end"] == "sold"]
+        self.assertEqual((sale["amount"], sale["of"], sale["received"]), ("60", "60", "90"))
+        self.assertEqual(self.trail("--end", "used")[1], {("cr", "a", "e1"): 50, ("cr", "b", "e2"): 250, ("item:ore", "a", "e1"): 5, ("item:ore", "b", "e2"): 15})
+        self.assertEqual(self.trail("--end", "held", "--purpose", "a")[1], {("cr", "a", "e1"): 50, ("item:ore", "a", "e1"): 5})
+        self.assertEqual(self.trail("--purpose", "a", "--end", "sold")[1:], ({}, {}))
+
+    def test_what_came_back_after_the_period_began_is_taken_off(self):
+        back = (5, "purpose=b place=aurora", f"cr 45 {CASH} > revenue:goods item=ore", "cr 30 expense:goods item=ore > asset:stock item=ore", "item:ore 2 out:sold > held:free")
+        self.assertEqual(self.trail("--end", "sold", rows=(*self.ROWS, back))[1:], ({("cr", "b", "e2"): 30, ("item:ore", "b", "e2"): 2}, {"cr": {("sold", "b"): 30}, "item:ore": {("sold", "b"): 2}}))
+        self.assertEqual(self.trail("--end", "sold", rows=(*self.ROWS, back), start=4)[1:], ({("cr", "b", "e2"): -30, ("item:ore", "b", "e2"): -2}, {"cr": {("sold", "b"): -30}, "item:ore": {("sold", "b"): -2}}))
+
+
+class Words(Case):
+    def test_a_question_it_cannot_answer_is_refused_by_name(self):
+        rows = books((1, "purpose=a place=aurora", *bought("ore", 10, 100)), (None, "purpose=a", paid(5, "fee")), (200, "purpose=a", paid(5, "fee")))
+        for words, says in ((("--odd", "1"), "Unknown option --odd"), (("--rows",), "--rows needs a value"), (("--rows", "few"), "Expected a count or all, not few"), (("--trace", "e9"), "No entry e9 in these books and this period"),
+                (("--trace", "e3"), "No entry e3 in these books and this period"), (("--trace", "e2"), "Entry e2 has no time"), (("--origin", "cr,bought"), "No origin cr,bought. The report lists every key under origins"),
+                (("--end", "eaten"), "Unknown end eaten. Known ends: held, sold, used, made-into, given, taxed, paid-out, returned, wasted, lost, unexplained, overdrawn"), (("--purpose", "a"), "Ask one question at a time"),
+                (("--end", "held", "--trace", "e1"), "Ask one question at a time"), (("--end", "held", "--purpose", "z"), "The books never name the purpose z"), (("more.ndjson",), "Usage: gaiap flows")):
+            with self.subTest(words=words):
+                self.assertIn(says, self.refused(rows, policy("a"), *words))
+        self.assertIn("The journal is about lantern, the policy about kestrel", self.refused(rows, {**policy("a"), "entity": "kestrel"}))
+
+    def test_an_amount_that_cannot_be_is_refused_with_its_entry(self):
+        hours = books((1, "purpose=a", f"ms {HOUR} time:available > time:work lot=ship:1"), (2, "purpose=a", f"ms {2 * HOUR} time:work lot=ship:1 > time:available"))
+        self.assertIn("Corrections leave less than no time as work for a with ship:1", self.refused(hours, policy("a")))
+        self.assertIn("e3: ", self.refused(books(*((at, "purpose=a place=aurora", *bought("ore", 1, 2 ** 63 - 1)) for at in (1, 2, 3))), policy("a")))
+
+    def test_a_long_list_keeps_the_largest_and_sums_the_rest(self):
+        rows = books(*((at, f"purpose=job-{at} place=aurora", *bought("ore", at, 100 * at)) for at in range(1, 7)), (7, "purpose=a", f"ms {HOUR} time:available > time:work", f"ms {2 * HOUR} time:available > time:wait"))
+        page = self.flows(rows, policy("a"), "--rows", "1")
+        self.assertEqual([(page[name]["rest"], len(page[name]["rows"])) for name in ("went", "hours", "stock", "origins")], [({"count": "13", "cr": "2100"}, 1), ({"count": "1", "ms": str(HOUR)}, 1), (None, 1), ({"count": "11", "cr": "1500"}, 1)])
+        self.assertEqual((page["went"]["rows"][0]["amount"], page["hours"]["rows"][0]["state"], page["origins"]["rows"][0]["added"]), ("2100", "wait", "600"))
+        self.assertEqual(self.flows(rows, policy("a"), "--rows", "all"), self.flows(rows, policy("a")))
+
+    def test_the_same_books_print_the_same_bytes(self):
+        made, rules = world(7)
+        first = self.files(made.book, rules)[:2]
+        for name in ("purposes", "places", "quotes", "keep"):
+            random.Random(name).shuffle(rules[name])
+        again = self.files(made.book, rules)[:2]
+        self.assertEqual(len({answer("flows", *files) for files in (first, first, again)}), 1)
+        self.assertEqual(len({answer("flows", *files, "--end", "used") for files in (first, first, again)}), 1)
+
+
+class Second(unittest.TestCase):
+    maxDiff = None
+
+    def told(self, work, cases):
+        with ProcessPoolExecutor(4) as pool:
+            rows = list(pool.map(work, cases))
+        self.assertEqual([row[:2] for row in rows if row[1]], [])
+        return set().union(*(row[2] for row in rows))
+
+    def test_every_booked_example_is_told_the_same_way_twice(self):
+        cases = [(PLATES / "events.ndjson", PLATES / f"week-{week}.policy.json") for week in (1, 2, 3, 4)] + [(ROOT / "examples" / "lantern" / "events.ndjson", ROOT / "examples" / "lantern" / "policy.json")]
+        stories = sorted((ROOT / "examples" / "book" / "cases").glob("*.ndjson"))
+        self.assertGreater(len(stories), 50)
+        self.told(booked, cases + [(story, ROOT / "examples" / "book" / "policy.json") for story in stories])
+
+    def test_random_books_are_told_the_same_way_twice_and_reach_every_word(self):
+        named = lambda file, words: set(re.findall(words, (ROOT / "crates" / "flow" / "src" / file).read_text()))
+        words = [named("findings.rt", r'\n    \("([a-z-]+)", "'), named("verdict.rt", r'\("[a-z]+", "([^"]+)"\)'), named("roles.rt", r'\(End::\w+, "([a-z-]+)"\)')]
+        self.assertEqual([len(group) for group in words], [15, 15, 12])
+        self.assertEqual(set().union(*words) - self.told(drawn, range(480)), set())
 
 
 if __name__ == "__main__":
