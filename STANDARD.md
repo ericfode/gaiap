@@ -418,7 +418,7 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 | `item` | What is it? | Receipt or count | The entry is refused |
 | `lot` | Which job, ship, facility, shipment, loan or claim? | Receipt | Shown as no lot |
 | `purpose` | What was it for? | The order that sent the pilot | Shown as unassigned |
-| `actor` | Who did it? | The log the event came from | Shown as unassigned |
+| `actor` | Who did it? | The log the event came from | The pilot whose own place it came from ([1009]). Otherwise shown as unassigned |
 | `party` | Who was on the other side? | Receipt | `unknown` ([101]) |
 
 1. Write the purpose down when the order is given. The game never records it, so it cannot be found later. A purpose added afterwards is `asserted`, with its own date ([1001]).
@@ -1947,7 +1947,7 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 
 > **Example, bought too dear.** An order buys 10 crates for 100 cr. At the close bids would bring 40 cr, so 100 − 40 = 60 cr are written off, and that entry names no purpose. A week later the order sells the crates for 50 cr. That looks like 50 − 40 = +10 cr. The 60 cr came from the order too. With them it is 50 − 40 − 60 = −50 cr, and the verdict is `costs`. If the entry names the watch, the 60 cr stand there. The +10 cr of the order are "at most", and its verdict is `unknown`.
 
-> **Example, a forgotten purpose.** Guests pay the shop 60 cr for water that cost 40 cr. `pilot-1`, who runs the shop, burns fuel for 25 cr and names no purpose. At best the shop made 60 − 40 = +20 cr. At worst the fuel was for the shop, and it is 60 − 40 − 25 = −5 cr. The verdict is `unknown` ([805]). Fuel of a pilot who did nothing for the shop leaves it at `pays`, unless the shop had bought that fuel.
+> **Example, a forgotten purpose.** Guests pay the shop 60 cr for water that cost 40 cr. `pilot-1`, who runs the shop, burns fuel for 25 cr and names no purpose. At best the shop made 60 − 40 = +20 cr. At worst the fuel was for the shop, and it is 60 − 40 − 25 = −5 cr. The verdict is `unknown` ([805]). Fuel of a pilot who did nothing for the shop leaves it at `pays`, unless the shop had bought that fuel. If the entry leaves the pilot out too, the ship that the fuel came from says who it was ([108]).
 
 > **Example, a patron.** Guests pay a shop 30 cr for water that cost 40 cr, and a patron adds 15 cr. 30 + 15 − 40 = +5 cr, so the shop `pays`. Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good. An insurance payment for something that the shop never lost would look the same.
 

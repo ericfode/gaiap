@@ -44,6 +44,10 @@ def purpose(name, level, aim, **goals):
             "revisions": [{"revision": 1, "effectiveMs": "0", "admittedMs": "0", "status": "active", "officer": "pilot-2", "authority": "vote-1", "ceiling": str(cr(100))}]}
 
 
+def place(name, parent=None):
+    return {"id": name, "parent": parent, "kind": "place"}
+
+
 def quote(item, side, price, depth, time, place="aurora"):
     return {"item": item, "place": place, "side": side, "price": str(cr(price)), "depth": str(depth), "atMs": str(time)}
 
@@ -1221,16 +1225,20 @@ class Reports(Books):
 
     def test_607_a_forgotten_purpose(self):
         self.says(607, "At worst the fuel was for the shop, and it is 60 − 40 − 25 = −5 cr. The verdict is `unknown` ([805]). Fuel of a pilot who did nothing for the shop leaves it at `pays`, unless the shop had bought that fuel.")
+        self.says(607, "If the entry leaves the pilot out too, the ship that the fuel came from says who it was ([108]).")
         found = []
-        for pilot, tag, buyer in (("pilot-1", {"purpose": "shop"}, None), ("pilot-2", {}, None), ("pilot-1", {}, None), ("pilot-2", {}, "shop")):
-            stock = [goods("water", 4, 40, place="aurora")] + [goods("fuel", 25, 25, place="aurora")] * (not buyer)
+        places = [place("treasury"), place("aurora"), place("pilot-1"), place("ship-1", "pilot-1"), place("pilot-2"), place("ship-2", "pilot-2")]
+        for tag, tank, buyer in (({"actor": "pilot-1", "purpose": "shop"}, "aurora", None), ({"actor": "pilot-2"}, "aurora", None), ({}, "ship-2", None),
+                                 ({"actor": "pilot-1"}, "aurora", None), ({"actor": "pilot-2"}, "aurora", "shop"), ({}, "ship-1", None)):
+            stock = [goods("water", 4, 40, place="aurora")] + [goods("fuel", 25, 25, place=tank)] * (not buyer)
             bought = [buy("b", HOUR, "fuel", 25, 25, purpose=buyer, actor="pilot-2")] * bool(buyer)
-            burned = event("f", "use", 2 * DAY, {"goods": [goods("fuel", 25)], "from": {"place": "aurora"}, "into": [{"as": "fuel"}]}, place="aurora", actor=pilot, **tag)
-            self.close(begins(1000, *stock), *bought, sell("s", DAY, "water", 4, 60, purpose="shop", actor="pilot-1"), burned, count("c", 7 * DAY, 1060 - 25 * bool(buyer)), purposes=[purpose("shop", "standing", "earn")])
+            burned = event("f", "use", 2 * DAY, {"goods": [goods("fuel", 25)], "from": {"place": tank}, "into": [{"as": "fuel"}]}, place="aurora", **tag)
+            self.close(begins(1000, *stock), *bought, sell("s", DAY, "water", 4, 60, purpose="shop", actor="pilot-1"), burned, count("c", 7 * DAY, 1060 - 25 * bool(buyer)),
+                       purposes=[purpose("shop", "standing", "earn")], places=places)
             said = self.answer("pays:purpose:shop")
             found.append((self.verdict("shop"), *(int(said[end]) // 100 for end in ("low", "high"))))
-        self.assertEqual(found[:2], [("costs", -5, -5), ("pays", 20, 20)])
-        self.settles("D95", found[2:], [("unknown", -5, 20)] * 2)
+        self.assertEqual(found[:3], [("costs", -5, -5), ("pays", 20, 20), ("pays", 20, 20)])
+        self.settles("D95", found[3:], [("unknown", -5, 20)] * 3)
 
     def test_607_a_patron(self):
         self.says(607, "Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good. An insurance payment for something that the shop never lost would look the same.")
@@ -1686,7 +1694,6 @@ class Reports(Books):
         self.says(1009, "If it lists none, what the pilot holds is unknown and not zero.")
         first = event("start", "open", 0, {"balances": [cash(1000)], "plant": [{"lot": "ship-1", "item": "hauler", "place": "hold:hauler-1", "amount": str(cr(80))}],
                                            "goods": [goods("plate", 5, 40, place="locker-1")]})
-        place = lambda name, parent=None: {"id": name, "parent": parent, "kind": "place"}
         found = []
         for places in ([place("treasury"), place("pilot-1"), place("hold:hauler-1", "pilot-1"), place("locker-1", "pilot-1")], []):
             self.close(first, places=places)

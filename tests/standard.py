@@ -817,6 +817,11 @@ class Examples(Text):
         self.has("108", f"Of {cost} cr of cost, {named} cr have a purpose. {named} ÷ {cost} = {100 * named // cost} %. "
                  f"The report prints the {cost - named} cr that have none: {named} + {cost - named} = {cost}.")
 
+    def test_108_an_entry_without_a_pilot(self):
+        self.row("108", "actor", "Who did it?", "The log the event came from", "The pilot whose own place it came from ([1009]). Otherwise shown as unassigned")
+        self.has("1009", "The policy lists these places below the pilot. If it lists none, what the pilot holds is unknown and not zero.")
+        self.has("607", "If the entry leaves the pilot out too, the ship that the fuel came from says who it was ([108]).")
+
     def test_101_a_new_name(self):
         came, new, owed = 10, 12, 500
         self.assertGreater(2 * came, new)

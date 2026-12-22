@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 428 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 40 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 41 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 72 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 8 |
@@ -370,6 +370,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T49 | The same 10 crates go to Borealis three times. The order to bring 30 `serves` | Leader | What is undone within the idle limit is no result | [607] | settled, needs a format |
 | T50 | The policy sets the idle limit to one hour. That looks strict, and every round trip is a sale again. Or a price lasts one minute, and no bid can show a loss | Lender, buyer of shares | Where a rule looks for what comes back, the limit is never less than 7 days. Evidence is fresh for a day at least | [318], [206], [805] | settled, needs code |
 | T51 | A friend promises 900 cr if Aurora falls, and the exposure shrinks from 980 cr to 80 | Lender | Insurance counts only from somebody without a tie | [507] | settled, needs a format |
+| T52 | An officer leaves the pilot off the fuel receipt too, and nobody seems to have burned it | Leader, lender | An entry without a pilot belongs to the pilot whose wallet, locker or ship it took from | [108], [1009], [805] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -646,7 +647,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D92 | One receipt under two entries, `close` and `flow` | The later one is in doubt, also with another time or purpose | The same, `close` since ff44c26 and `flow` since b05dea9. Before, only if the two had the same time and purpose | [805] | settled |
 | D93 | A count without a record, `close` | The amount stays unchecked, as if nobody had counted | The same, since aa780e7. `book` marks such a count since 0e8dd5b. Before, it agreed like one that the game had answered | [203], [805] | settled |
 | D94 | A loss, a write-down, missing goods or a claim given up, without a purpose or under another one, `book`, `flow` and `close` | It belongs to the purpose that bought, made or began the thing. Missing goods are its loss at worst. If the entry names another purpose, the first one is tested with it | It stands under no purpose, or under the one that it names. An order that nobody ever paid `pays`, and so does one whose goods were written down | [607], [805] | settled, needs code |
-| D95 | An entry without a purpose, by a pilot who also worked for one or of goods that came from it, `flow` and `close` | It can open the verdict of that purpose | It is only in the list of leaks | [805], [607] | settled, needs code |
+| D95 | An entry without a purpose, by a pilot who also worked for one (named by the entry, or by the place it took from) or of goods that came from it, `flow` and `close` | It can open the verdict of that purpose | It is only in the list of leaks | [805], [607] | settled, needs code |
 | D96 | A purpose that pays only with support, grants or payments for what it never lost, `flow` | It stands among the leaks | It `pays`, and only the table of what came back shows why | [607] | settled, needs code |
 | D97 | A thing for use above the independent price, `close` | At worst worth that price, except for credits that an independent party took for it. Without a price, what a friend took or anybody brought in is worth nothing, and a list names the rest. What the group gave above that was a cost of the period in which it came in. The price nearest to the arrival counts, or the one at the end | The assets have the doubt for goods and ships that were bought, since fa8b990 and aa780e7, if there was a price on that day. Not yet for a right, nor for what was brought in, made, swapped, fetched by a friend or there at the opening. The result has no doubt, and no list names the rest | [805], [403] | settled, needs code |
 | D98 | An opening that nobody can show, `close` | Without a record every debt was there at worst, and of the assets only the money that was counted since. Money that somebody saw only days after the start was found | The first, since aa780e7. Not yet the second: money in an opening of day 3, or in one that was first seen on day 3, raises no doubt | [203], [805] | settled, needs code |
