@@ -253,11 +253,11 @@ def ordered(units, aside, came, cost, free):
     same([filled.moved("asset:stock"), filled.moved("asset:restricted"), ended.moved("asset:cash") - filled.moved("asset:cash")], [cr(cost), cr(free), cr(free)])
 
 
+@case(13)
 @example("303")
-def one_average(mined, at_first, bought, then, together, average):
-    story = Faction().tell("ore", 0, "open", at={"place": "foundry"}, goods=[good("ore", mined, mined * at_first)]).buy("more", 1, "ore", bought, bought * then)
-    story.tell("half", 2, "use", at={"place": "foundry"}, goods=[good("ore", together / 2)], into=[{"as": "supplies"}])
-    same([mined + bought, story.journal().moved("expense:supplies")], [together, cr(together / 2 * average)])
+def one_shelf(first, at_first, second, then, used, cost):
+    story = Faction().tell("ore", 0, "open", at={"place": "foundry"}, goods=[good("ore", first, first * at_first)]).buy("more", 1, "ore", second, second * then)
+    same(story.tell("used", 2, "use", at={"place": "foundry"}, goods=[good("ore", used)], into=[{"as": "supplies"}]).journal().moved("expense:supplies"), cr(cost))
 
 
 @example("301")
@@ -288,6 +288,7 @@ def smelted(ore, fee, plates, each):
     same(story.journal().moved("asset:stock", item="plate"), cr(plates * each))
 
 
+@case(1)
 @example("306")
 def dearer_ore(price, cost):
     results = []
@@ -419,11 +420,6 @@ def one_fuel_bill(whole, below):
     same([WEEKS[1].moved("out:used", "item:fuel") * 500, sum(burned)], [cr(whole), cr(below)])
 
 
-@case(1)
-def dearer(cost, price):
-    dearer_ore(price, cost)
-
-
 @case(2)
 def two_gaps(found, missing, gaps, net):
     story = Faction(credits=1_000).count(2, 1_000 + found).count(5, 1_000 + found - missing)
@@ -478,12 +474,6 @@ def pilot_who_left():
     report = story.report()
     same([row["lot"] for name in ("jobs", "open") for row in report[name]], ["trip-1"])
     same(report["purposes"][0]["officer"], "pilot-5")
-
-
-@case(13)
-def one_shelf(first, at_first, second, then, used, cost):
-    story = Faction().tell("ore", 0, "open", at={"place": "foundry"}, goods=[good("ore", first, first * at_first)]).buy("more", 1, "ore", second, second * then)
-    same(story.tell("used", 2, "use", at={"place": "foundry"}, goods=[good("ore", used)], into=[{"as": "supplies"}]).journal().moved("expense:supplies"), cr(cost))
 
 
 def money(row, *names):

@@ -53,6 +53,7 @@ A rule has a **bold number**. Numbers that are missing are gone.
 | Lead people and money | [Running a faction by it](#running-a-faction-by-it) | 1000 |
 | Raise money, or check somebody else | [Annex C](#annex-c--raising-capital), [Annex D](#annex-d--for-outsiders) | 900, 1100 |
 | Know why a rule is as it is | [Why](docs/why.md) | |
+| Print the page for your faction | [How to start](README.md) | |
 
 ## The manager's page
 
@@ -383,13 +384,14 @@ flowchart LR
 | Made it | The parts at their cost and the fees of the job ÷ units |
 | Looted it, found it or got it as a gift | What the trip cost. Often nothing |
 | Always had it, and nobody knows | One opening value, marked as an estimate: what it brings, else what it takes to get it |
-| Fly it | Pilot time costs nothing. Hours are counted, not paid |
+
+Pilot time costs nothing. Hours are counted, not paid.
 
 | | Rule | At Lantern |
 |---|---|---|
 | **301** | **A sale counts when the buyer has the goods or the service is done,** not when you list it or get paid | 100 plates at Aurora: sales 1,200, their cost 500 |
 | **302** | **An order only sets credits or goods aside. What is filled is bought or sold.** Credits paid ahead are a debt until you deliver | An order for 100 ore sets 200 aside. 60 come: 120 of ore. You cancel: 80 are free again |
-| **303** | **Like goods on one shelf share one average cost** | 200 ore mined at 1.00 and 200 bought at 2.00: 400 ore at 1.50 |
+| **303** | **Like goods on one shelf share one average cost** | 200 ore mined at 1.00 and 200 bought at 2.00: any 100 of them cost 150 |
 | **304** | **All the goods of one trip share its cost** by what they bring, else by units. A trip that lands nothing is a cost of its job | 20 cr of fuel for 20 ore: 1.00 each |
 | **305** | **What goes into a job comes out as the cost of its product.** Waste that the recipe always makes belongs to it, more than that is a loss. A by-product takes its share by what it brings | 200 ore and a fee of 100: 100 plates at 3.00 |
 | **306** | **Stock keeps its cost, whatever the market says.** Fuel is stock until it burns, then it belongs to the trip. If goods are worth less for good, write them down: a dated decision, never taken back. A price that recovers shows at the sale | Ore asks rise to 2.40: nothing is earned. The ore still costs 1.00 |
@@ -403,7 +405,7 @@ flowchart LR
 | **314** | **Rent, upkeep and pay count when their cycle ends,** paid or not | A rent of 70 for a week, paid on day 9: a cost of day 7 |
 | **315** | **A fine counts as far as it is really taken.** Seized goods are lost | The police want 50 and take 20: a cost of 20 |
 | **316** | **A promise is no debt until the other side has done its part, and it is never hidden.** List it with the worst it can cost | A package of Kestrel is on board, and losing it costs 300: no debt, and 300 on the list |
-| **317** | **What moves between your own purses, shelves and ships earns nothing.** Sales to allies are real sales, and a line says how much of it they are | `pilot-2` hands 10 plates to `pilot-1`: no sale |
+| **317** | **What moves between your own purses, shelves and ships earns nothing.** Sales to allies are real sales, and a note says how much they bring | `pilot-2` hands 10 plates to `pilot-1`: no sale |
 
 ### 700 · Special activities
 
@@ -435,7 +437,7 @@ flowchart LR
 | **802** | **A report describes. The officer of the job decides** (1001) | No budget, target or price makes a sale, and no report permits one |
 | **803** | **A rule changes in public, from the next period on, with a worked case.** Old reports stay. Show what the change does to the opening | Where no rule fits, use the closest one and say so |
 | **804** | **The rules are ready when two programs that were built apart give the same answers** | [Cases to agree on](#annex-e--cases-every-program-must-get-right) |
-| **806** | **Fix the length of a period before it starts. Periods touch and never overlap** | Take 00:00 UTC. The game's own log then writes down every purse, a count for nothing |
+| **806** | **Fix the length of a period before it starts. Periods touch and never overlap** | Take 00:00 UTC. The game's own log then writes down every purse, so you get a count without counting |
 
 ## The formal statement
 
@@ -466,7 +468,7 @@ flowchart LR
 | **603** | Cash | **Where credits came from and went: running it, ships and stations, owners and lenders, unexplained in and out** |
 | **604** | Net assets | **Opening + result + paid in − taken out = closing** |
 | **605** | The wheel | **Whether you can do it again, and more** (500) |
-| **606** | Notes | **What the numbers do not say:** who is inside, what is estimated, promises with their worst case, friends, open jobs, gaps, corrections, what happened after the end |
+| **606** | Notes | **What the numbers do not say:** who is inside, what is estimated or unexplained, what does not repeat, promises and what is pledged for them, what came from allies or from one big buyer, corrections, and what came in too late |
 
 | Position, cr | Start | End |
 |---|---:|---:|
@@ -786,7 +788,7 @@ For the faction itself this is a second way to calculate the same thing. If a co
 
 | | Given | Must come out |
 |---:|---|---|
-| 1 | Ore on your shelf cost 1.00. Its price rises to 2.40 | Nothing earned |
+| 1 | The price of ore rises to 2.40. Yours had cost 1.00 | Nothing earned |
 | 2 | 100 cr appear, later 100 cr vanish | Gaps of 200, not 0 |
 | 3 | A mission lends you 10 crates | No stock, no gain. At delivery only the reward |
 | 4 | You order 20 ore for 40 cr, and no answer comes | 40 set aside, `unresolved`. No ore, no loss |

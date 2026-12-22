@@ -189,18 +189,13 @@ class Form(unittest.TestCase):
             self.assertEqual(wrong_sums(page.read_text()) + wrong_totals(page.read_text()) + uneven(page.read_text()), [], page.name)
         self.assertGreater(len(SUM.findall(prose(TEXT))), 20)
 
-    def test_numbers_of_rules(self):
-        self.assertEqual(misnumbered(TEXT, WHY.read_text(), MODEL.read_text()), [])
-
-    def test_links(self):
+    def test_numbers_links_and_pictures(self):
+        self.assertEqual(misnumbered(TEXT, WHY.read_text(), MODEL.read_text()) + broken_pictures(TEXT), [])
         for page in (STANDARD, WHY, MODEL):
             self.assertEqual(dead_links(page, page.read_text()), [], page.name)
 
     def test_chart_and_events(self):
         self.assertEqual(chart_differs(TEXT, CHART) + unknown_events(TEXT, WORDS), [])
-
-    def test_pictures(self):
-        self.assertEqual(broken_pictures(TEXT), [])
 
 
 class Planted(unittest.TestCase):
