@@ -109,7 +109,6 @@ struct Finder<'a, 'b> {
     twice: Deals,
     timeless: Deals,
     dues: Dues,
-    mask: (BTreeSet<usize>, bool),
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -282,7 +281,7 @@ pub fn size(scope: &Scope, entry: &Entry) -> i128 {
 impl<'a, 'b> Finder<'a, 'b> {
     fn new(scope: &'b Scope<'a>, registry: &'b Registry<'a>, replay: &'b Replay, turns: &'b Turns<'a>, keeps: Option<&'b [bool]>) -> Finder<'a, 'b> {
         Finder { scope, registry, replay, turns, keeps, parties: parties(scope), gaps: vec![Gaps::new(); registry.rows.len() + 1], strangers: Strangers::new(), bare: Deals::new(), twice: Deals::new(),
-            timeless: Deals::new(), dues: Dues::new(), mask: (BTreeSet::new(), false) }
+            timeless: Deals::new(), dues: Dues::new() }
     }
 
     fn look(&mut self, facts: &Facts, repeats: &Repeats) {
@@ -311,7 +310,7 @@ impl<'a, 'b> Finder<'a, 'b> {
     }
 
     fn hint(&mut self, at: usize, doubt: Doubt) -> Option<&mut Gap> {
-        if self.keeps.is_some_and(|keeps| !keeps[at]) || self.mask.0.contains(&at) != self.mask.1 { return None; }
+        if self.keeps.is_some_and(|keeps| !keeps[at]) { return None; }
         Some(self.gaps[at].entry(doubt).or_insert_with(Gap::new))
     }
 
@@ -589,19 +588,14 @@ impl<'a, 'b> Finder<'a, 'b> {
     }
 
     fn weigh(&mut self, rank: usize, entry: &Entry, repeats: &Repeats, sales: &Sales) {
-        let alike = repeats.alike(rank, self.keeps.is_some());
-        if let Some(first) = alike.first().filter(|first| **first != rank) {
+        if let Some(first) = repeats.alike(rank, self.keeps.is_some()).first().filter(|first| **first != rank) {
             self.twice.add(self.scope, rank, size(self.scope, entry));
             self.twice.others += self.replay.size(rank);
             self.twice.refs.note(*first, 0, self.scope.most);
             self.doubt(Doubt::Twice, &[rank, *first], entry, sales, self.replay.whole(rank, self.keeps.is_some()));
             return;
         }
-        self.mask = (self.apart(alike), true);
-        if !self.mask.0.is_empty() { self.doubt(Doubt::Twice, &[rank, alike[1]], entry, sales, None); }
-        self.mask.1 = false;
         self.doubt(Doubt::Unproven, &[rank], entry, sales, self.replay.loose(rank, self.keeps.is_some()));
-        self.mask.0.clear();
     }
 
     fn older(&mut self, rank: usize, repeats: &Repeats) {
@@ -618,27 +612,6 @@ impl<'a, 'b> Finder<'a, 'b> {
         let mut ways = vec![if open(scope, rank) { gone(replay.loose(rank, false)) } else { moved(replay.loose(rank, false)) }];
         ways.extend((0..scope.undone(rank).len()).map(|way| moved(replay.way(rank, way, false))));
         self.spread(Doubt::Unproven, &ways, &[rank]);
-    }
-
-    fn apart(&self, alike: &[usize]) -> BTreeSet<usize> {
-        let mut out = BTreeSet::new();
-        let Some((first, others)) = alike.split_first() else { return out };
-        let own = self.purposes(*first);
-        for other in others {
-            for (here, there) in own.iter().zip(self.purposes(*other)) { out.extend(here.symmetric_difference(&there).copied()); }
-        }
-        out
-    }
-
-    fn purposes(&self, rank: usize) -> Vec<BTreeSet<usize>> {
-        let (scope, entry) = (self.scope, self.scope.entry(rank));
-        let mut out: BTreeMap<(usize, usize), BTreeSet<usize>> = BTreeMap::new();
-        for (index, m) in entry.moves.iter().enumerate().filter(|row| seen(scope, row.1)) {
-            for (side, cell) in [m.from, m.to].into_iter().enumerate() {
-                out.entry((scope.source(rank, index), side)).or_default().extend(self.above(self.of(scope.dim(cell, entry, 'q'))));
-            }
-        }
-        out.into_values().collect()
     }
 
     fn doubt(&mut self, doubt: Doubt, ranks: &[usize], entry: &Entry, sales: &Sales, costs: Option<&Costs>) {

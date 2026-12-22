@@ -400,8 +400,6 @@ impl<'a> Scope<'a> {
 
     pub fn given(&self, rank: usize, index: usize) -> Option<Sym> { self.gift(rank, index).map(|gift| gift.purpose) }
 
-    pub fn source(&self, rank: usize, index: usize) -> usize { self.gift(rank, index).map(|gift| gift.index).unwrap_or(index) }
-
     pub fn undone(&self, rank: usize) -> &[Entry] { self.undone.get(&(rank as u32)).map(|old| old.as_slice()).unwrap_or(&[]) }
 
     pub fn sure(&self, rank: usize, index: usize) -> u64 {

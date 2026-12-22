@@ -289,13 +289,13 @@ A thing can be lost only once ([805](../STANDARD.md#805--materiality)). Lantern 
 | All given up | 200 − 80 − 200 = −80 | 0 − 80 = −80 | `friend-price` 0 |
 | Paid two days after the end, known by the cutoff. Vega bids 150 | 200 − 80 = 120 | 150 − 80 = 70 | `friend-price` −50 |
 
-One receipt shows one event ([805](../STANDARD.md#805--materiality)). If a second entry has the same receipt and differs in nothing but id, time or purpose, it may be a repeat. North rents out a berth for 50 cr. North and South spend 20 cr each, and Station holds both:
+One receipt shows one event ([805](../STANDARD.md#805--materiality)). If a later entry has the same receipt and differs in nothing but id, time or purpose, it may be a repeat. North rents out a berth for 50 cr. North and South spend 20 cr each, and Station holds both:
 
-| Second entry with the same receipt | North, cr | At worst, cr | Station, cr | At worst, cr |
-|---|---:|---:|---:|---:|
-| For North, an hour later | 100 − 20 = 80 | 50 − 20 = 30 | 100 − 40 = 60 | 50 − 40 = 10 |
-| For South, an hour later. The berth may be North's or South's | 50 − 20 = 30 | 0 − 20 = −20 | 100 − 40 = 60 | 50 − 40 = 10 |
-| For North, but another pilot, party or place | 100 − 20 = 80 | 100 − 20 = 80 | 100 − 40 = 60 | 100 − 40 = 60 |
+| Second entry with the same receipt | North, cr | At worst | South, cr | At worst | Station, cr | At worst |
+|---|---:|---:|---:|---:|---:|---:|
+| For North, an hour later | 100 − 20 = 80 | 50 − 20 = 30 | 0 − 20 = −20 | 0 − 20 = −20 | 100 − 40 = 60 | 50 − 40 = 10 |
+| For South, an hour later | 50 − 20 = 30 | 50 − 20 = 30 | 50 − 20 = 30 | 0 − 20 = −20 | 100 − 40 = 60 | 50 − 40 = 10 |
+| For North, but another pilot, party or place | 100 − 20 = 80 | 100 − 20 = 80 | 0 − 20 = −20 | 0 − 20 = −20 | 100 − 40 = 60 | 100 − 40 = 60 |
 
 An event marked `uncertain` moves nothing and widens no range. It is a question in `findings`. An entry without a time that was known before the period began belongs to an earlier report. It counts only for an order that is judged since its first entry.
 
@@ -558,7 +558,7 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 
 | Rule | |
 |---|---|
-| Jobs | It waits in the job. It is shared over what leaves by cost, or by units if no cost leaves |
+| Jobs | It waits in the job. It is shared over what leaves by cost, or by units if no cost leaves. If nothing ever left, hours and tokens stay with whoever worked them, and goods without a price with whoever began the job |
 | Hours and tokens without a job | Shared over what the purpose mined, made, salvaged, looted, finished building or brought to another station in the same period, by the cost it arrived with, or by units if nothing has a cost. Time before the report is cut into periods of the same length. Goods that come back to the station they left count for nothing. A purpose that the policy does not list counts as one that makes |
 | Goods without a price | Goods that no credits reached in the entry that brought them, except from their own stock. A later bill for goods that were bought takes the mark off. Books that count `unpriced:` units are taken at their word |
 | Ships and buildings | What came straight into service cost what its line took in with that entry, for the same lot. Its hours, and what it rests on, came with that money |
@@ -584,7 +584,7 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 
 | Rule | |
 |---|---|
-| A loss without a purpose | Goods: whoever bought or made them, by their shares in the pool. A lot: whoever began it, which is the first entry that names it. Goods in a job without money: who last put something in. What a lot lacks belongs to who began it |
+| A loss without a purpose | Goods: whoever bought or made them, by their shares in the pool. A lot: whoever began it, which is the first entry that names it. What a lot lacks belongs to them too |
 | What came back for it | Goes to the same purposes as the loss of the same lot, or else of the same item |
 | Who did it | The pilot of the entry, or else the pilot whose place the goods left. Whoever counts, or writes something down, is not the one who lost it |
 | A cost without a purpose | At worst it was for every purpose that this pilot worked for in that period, and began before it. What no such pilot did is shared by the goods that it took |
@@ -610,7 +610,7 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 
 | Rule | |
 |---|---|
-| One receipt, several entries | The first one stays, and at worst the others did not happen. If they stand under different purposes, each purpose counts without its own at worst, and what holds them all keeps one. Entries that are linked through several receipts are one event. A cost that was only worked out may differ, because it follows from the pool. An entry that books nothing else, such as a day of wear or of a premium, is a repeat only if time, purpose and amounts are the same too |
+| One receipt, several entries | The first one stands, whatever purpose it names, and at worst the others did not happen. Entries that are linked through several receipts are one event. A cost that was only worked out may differ, because it follows from the pool. An entry that books nothing else, such as a day of wear or of a premium, is a repeat only if time, purpose and amounts are the same too |
 | Receipts that keep coming | Looks at the three periods of `lookBackMs` before the report. An entry came late if the report of its own time could not know it: it came after `prior.knownByMs`, or longer after the end than this report waits. If at least two of the three changed the result the same way, each by at least a tenth of the last one, this report may still change by as much as the last one. If it is shorter than those periods, by the same part of it. Nothing is expected of a purpose that did nothing in the period, and nothing counts from before the books were kept. Results in native units follow the same rule |
 
 </details>

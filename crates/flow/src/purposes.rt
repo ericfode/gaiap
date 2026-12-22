@@ -416,7 +416,7 @@ impl Teller<'_, '_> {
         }
     }
 
-    fn stay(&self, page: &mut Page, shadows: &Shadows) {
+    fn stay(&self, page: &mut Page, shadows: &Shadows, lots: &BTreeMap<Sym, Sym>) {
         let (ever, most, jobs) = (page.ever, self.scope.most, &self.opened.jobs);
         let mut shops: BTreeSet<Shop> = shadows.shops.keys().copied().collect();
         shops.extend(shadows.shut.keys().copied());
@@ -424,15 +424,15 @@ impl Teller<'_, '_> {
         for shop in shops {
             let mut marks: BTreeMap<(u32, Sym), i128> = BTreeMap::new();
             let free = shop.lot.is_none();
-            let mut add = |balance: Option<&Balance>, owners: &BTreeMap<Sym, Sym>, sign: i128| for (mark, amount) in balance.into_iter().flatten() {
+            let mut add = |balance: Option<&Balance>, sign: i128| for (mark, amount) in balance.into_iter().flatten() {
                 let about = shadows.marks[*mark as usize];
-                let owner = if free { shop.purpose } else if about.carry.effort() { about.purpose } else { owners.get(&shop.lot).copied().unwrap_or(NONE) };
+                let owner = if free { shop.purpose } else if about.carry.effort() { about.purpose } else { lots.get(&shop.lot).copied().unwrap_or(NONE) };
                 *marks.entry((*mark, owner)).or_insert(0) += sign * amount;
             };
-            if free || !jobs.now.contains(&shop.lot) { add(shadows.shops.get(&shop), &shadows.owners, 1); }
-            if free { add(shadows.stays.get(&shop.purpose), &shadows.owners, 1); }
-            if !ever && (free || !jobs.before.contains(&shop.lot)) { add(shadows.shut.get(&shop), &shadows.owned, -1); }
-            if !ever && free { add(shadows.stayed.get(&shop.purpose), &shadows.owned, -1); }
+            if free || !jobs.now.contains(&shop.lot) { add(shadows.shops.get(&shop), 1); }
+            if free { add(shadows.stays.get(&shop.purpose), 1); }
+            if !ever && (free || !jobs.before.contains(&shop.lot)) { add(shadows.shut.get(&shop), -1); }
+            if !ever && free { add(shadows.stayed.get(&shop.purpose), -1); }
             for ((mark, owner), amount) in marks {
                 let about = shadows.marks[mark as usize];
                 let Some(deed) = page.deed(self.of(owner)) else { continue };
@@ -472,7 +472,7 @@ pub fn gather(scope: &Scope, registry: &Registry, lives: &Lives, tanks: &Tanks, 
     for page in [&mut now, &mut ever] {
         if page.ever && !lives.any() { continue; }
         teller.carry(page, tanks, shadows);
-        teller.stay(page, shadows);
+        teller.stay(page, shadows, lots);
     }
     let mut deeds = now.deeds;
     for ((purpose, nature, unit), landed) in &shadows.landed { deeds[of(*purpose)].landed.push((*nature, *unit, landed.clone())); }
