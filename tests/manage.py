@@ -102,6 +102,10 @@ def week(number):
     return loaded(EXAMPLES / "plates" / "events.ndjson"), loaded(EXAMPLES / "plates" / f"week-{number}.policy.json")
 
 
+def fare(name, hour, amount):
+    return pilot.event(name, hour, "earn", {"services": [line("fare", amount * CR)], "by": [cash()]}, purpose="mine", actor="pilot-1", party="yard", place="aurora")
+
+
 def at(node, path):
     for name in path.split("."):
         node = node and (node[int(name)] if isinstance(node, list) else node[name])
@@ -181,11 +185,11 @@ class Plates(unittest.TestCase):
                 self.assertEqual([[(other["lever"], other["what"]) for other in lever["shares"]] for lever in rows], [[(lever["name"], "bid")] for lever in reversed(rows)] if number == 1 else [[] for _ in rows])
 
     def test_a_ship_that_must_be_bought_is_paid_once_and_is_no_part_of_the_plan(self):
-        books = self.altered(lambda events, _: (events["hauler-3"].update(data=None), events["count-1"]["data"]["cash"][0].update(amount="270000")))
+        books = self.altered(lambda events, policy: (events["hauler-3"].update(data=None), events["count-1"]["data"]["cash"][0].update(amount="270000"), row(policy["quotes"], item="ore", side="ask").update(depth="300")))
         own = page(books)["levers"]
         self.assertEqual([(lever["name"], lever["adds"], lever["once"], lever["needs"]["ships"][0]["buy"]) for lever in own["rows"]],
                          [("open plate aurora at 12.00 with new ships", "50000", "70000", "1"), ("move bring-ore to plate aurora at 12.00", "30000", "0", "0")])
-        self.assertEqual([lever["lever"] for lever in own["plan"]["rows"]], ["move bring-ore to plate aurora at 12.00"])
+        self.assertEqual([(lever["lever"], lever["units"], lever["adds"]) for lever in own["plan"]["rows"]], [("move bring-ore to plate aurora at 12.00", "75", "22500")])
         self.assertIn("+500.00 a week: sell 100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. It takes 1 more hauler for 700.00 once. It needs 700.00 for goods and fees first, and ends when the bid is filled.", " ".join(brief(books).split()))
 
     def test_crafting_at_a_loss_is_said_and_stops_only_where_the_plates_are_not_needed(self):
@@ -347,12 +351,18 @@ class Small(unittest.TestCase):
         self.assertEqual([(taken["lever"], taken["adds"]) for taken in own["levers"]["plan"]["rows"]], [("stop dig", "10000")])
 
     def test_the_last_gap_is_the_one_that_hides_the_growth(self):
-        earn = lambda name, hour: pilot.event(name, hour, "earn", {"services": [line("fare", 40 * CR)], "by": [cash()]}, purpose="mine", actor="pilot-1", party="yard", place="aurora")
         count = lambda name, hour, amount: pilot.event(name, hour, "count", {"cash": [till(amount * CR)]}, actor="pilot-1")
-        events = [pilot.event("start", -168, "open", {"balances": [cash(100 * CR)]}), earn("first", -100), count("old", -1, 145), earn("second", 100), count("new", 167, 195)]
+        events = [pilot.event("start", -168, "open", {"balances": [cash(100 * CR)]}), fare("first", -100, 40), count("old", -1, 145), fare("second", 100, 40), count("new", 167, 195)]
         text = " ".join(brief(booked("gaps", events, pilot.policy())).split())
         self.assertIn("DOES IT GROW BY ITSELF? Nobody can say: 20.00% of what moved in this week is unexplained.", text)
         self.assertIn("40.00 came in for fares.", text)
+
+    def test_a_week_is_compared_only_with_a_whole_week(self):
+        for start, before, says in ((-400, "9000", "That is 50.00 less than the week before."), (-168, "9000", "That is 50.00 less than the week before."), (-150, None, "The week before is not in the books.")):
+            events = [pilot.event("start", start, "open", {"balances": [cash(100 * CR)]}), *([fare("old", -200, 70)] if start < -200 else []), fare("last", -100, 90), fare("new", 100, 40)]
+            books = booked("before", events, pilot.policy())
+            self.assertEqual(page(books)["result"]["before"], before)
+            self.assertIn(says, " ".join(brief(books).split()))
 
     def test_ships_and_goods_that_were_put_in_are_told_apart(self):
         at = {"purpose": "mine", "actor": "pilot-1", "place": "foundry", "party": "yard"}

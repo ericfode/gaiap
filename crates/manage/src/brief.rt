@@ -75,14 +75,16 @@ impl Page {
         let (period, trust) = (facts.policy.period, facts.trust());
         let ms = period.to - period.from;
         let whole = if ms % HOUR == 0 || ms >= 10 * HOUR { long(ms) } else { some("minute", (ms + 30_000) / 60_000) };
+        let earlier = span(ms).unwrap_or(whole.strip_prefix("1 ").unwrap_or(&whole));
+        let one = !earlier.starts_with(|first: char| first.is_ascii_digit());
         let time = span(ms).map_or(whole.strip_prefix("1 ").map_or(format!("in these {whole}"), |word| format!("in this {word}")), |word| format!("this {word}"));
         let once = facts.result - facts.repeats;
         let mut text = match facts.result { 0 => format!("Nothing was earned and nothing was lost {time}."), result if result < 0 => format!("{} lost {time}.", size(result)), result => format!("{} earned {time}.", credits(result)) };
         if once != 0 { text += &format!(" Without {} that {} come again it would be {}.", size(once), if once < 0 { "need not" } else { "will not" }, credits(facts.repeats)); } else if facts.result > 0 { text += " All of it can come again."; }
         text += &match facts.before {
-            None => format!(" There is no earlier {} to compare with.", facts.turn()),
-            Some(before) if before == facts.result => format!(" The {} before was the same.", facts.turn()),
-            Some(before) => format!(" That is {} than the {} before.", than(facts.result - before), facts.turn()),
+            None => format!(" The {earlier} before {} not in the books.", if one { "is" } else { "are" }),
+            Some(before) if before == facts.result => format!(" The {earlier} before {} the same.", if one { "was" } else { "were" }),
+            Some(before) => format!(" That is {} than the {earlier} before.", than(facts.result - before)),
         };
         self.put(text, 0);
         let (end, left, reserve) = (facts.credits.end, facts.free(), credits(facts.policy.reserve as i128));

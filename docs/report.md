@@ -27,7 +27,7 @@ Two haulers. One mines ore, one carries plates to Vega. The numbers come from [f
 ```text
 Lantern, 2 to 9 November 2026.
 
-700.00 earned this week. All of it can come again. There is no earlier week to compare with.
+700.00 earned this week. All of it can come again. The week before is not in the books.
 2,000.00 in the purse, as much as at the start. Nothing is free above your reserve of 2,000.00.
 6,100.00 is what you own at cost, 700.00 more than at the start.
 You can rely on this page. Everything was counted, and nothing is missing.
@@ -141,7 +141,7 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | `trust` | `status` `share` `limit` | `sound` if the gaps are at most `limit`, else `unsure`, here and on every part. Parts of 10,000 |
 | | `gaps` `moved` `credits` `goods` `unknown` | `share` = `gaps` ÷ all that `moved`. Credits and goods `found` and `missing`, never set against each other. `unknown`: gaps without a known worth |
 | | `counted` `failing` | For `what`: what the `books` say, how much of it was `counted` near the end, from `firstMs` to `lastMs`. Rules of the books that do not hold |
-| `result` | `result` `before` `more` | `repeats` + `once`, what need not come again. The turn before, and the difference |
+| `result` | `result` `before` `more` | `repeats` + `once`, what need not come again. As long a time `before` this one, `null` if it is not in the books, and the difference |
 | | `credits` | `start` + `received` − `paid` + `unexplained` = `end`. Less `setAside` and `reserve` = `free` |
 | | `owns` | At cost: `start` + `result` + `owners` + `unexplained` = `end`. `owners`: what they put in less what they got |
 | | `stock` | What all goods `cost`, what they would bring, and the cost of those whose price is `unknown` |

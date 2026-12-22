@@ -432,12 +432,8 @@ fn claims(books: &close::table::Table) -> Vec<Open> {
 
 fn before(journal: &Journal, policy: &Policy) -> R<Option<i128>> {
     let (from, known) = (policy.period.from, policy.period.known);
-    let turn = policy.turn.unwrap_or(policy.period.to - from);
-    let earned = |until: u64| -> R<Vec<i128>> {
-        let balances = journal.balances(until, known)?;
-        Ok(balances.into_iter().enumerate().filter(|row| matches!(journal.element(row.0 as u32), Element::Revenue | Element::Expense)).map(|row| -row.1).collect())
-    };
-    let (then, now) = (earned(from.saturating_sub(turn))?, earned(from)?);
-    if now.iter().all(|amount| *amount == 0) { return Ok(None); }
-    Ok(Some(now.iter().sum::<i128>() - then.iter().sum::<i128>()))
+    let since = from.saturating_sub(policy.period.to - from);
+    if !journal.entries.iter().any(|entry| entry.effective.is_some_and(|time| time <= since)) { return Ok(None); }
+    let earned = |until: u64| -> R<i128> { Ok(-journal.balances(until, known)?.into_iter().enumerate().filter(|row| matches!(journal.element(row.0 as u32), Element::Revenue | Element::Expense)).map(|row| row.1).sum::<i128>()) };
+    Ok(Some(earned(from)? - earned(since)?))
 }
