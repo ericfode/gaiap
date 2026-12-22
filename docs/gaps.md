@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 230 |
+| settled | The text decides, and nothing else is missing | 245 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 33 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 47 |
 | refused | No rule, on purpose | 13 |
@@ -139,6 +139,7 @@ flowchart LR
 | R81 | How long is a cycle, and how much does one use? | Implementer | The baseline says it, else it is the period. Observed use is scaled to it and rounded up | [501], [508] | settled |
 | R82 | Two trades without a name: a round trip? | Implementer | Not matched. Both stand among the unknown parties already | [317] | settled |
 | R83 | Which text says who was a friend and what the goals were? | Verifier | The policy. The seal fixes it together with the report | [1107] | settled |
+| R84 | A gap is seen on day 2. The receipt that explains it only says that it was written on day 5 | Implementer | The event happened at the latest when the gap was first seen | [203], [202] | settled |
 
 ## The game does it, the standard did not
 
@@ -268,6 +269,12 @@ Every command of the public API description of 21 December 2026 was held against
 | C66 | 40 gravel in the hold take most of the cost of a trip, and the crystals look cheap | Buyer of shares | Known prices come first. What has no price takes only what they leave | [403.1], [304] | settled, needs code |
 | C67 | A badge without a price in a bundle changes how the rest is shared | Buyer of shares | The same rule | [403.1], [301] | settled |
 | C68 | Three friends trade one unit each, then one of them bids for a thousand | Lender | Their orders count only for as many units as they traded | [403] | settled, needs a format |
+| C69 | A second unit or balance of the same name, under the same seal, answers for the false one | Lender, verifier | No unit stays closed, and no name stands there twice | [1107] | settled |
+| C70 | This week is compared with a last week that nobody ever saw | Buyer of shares | With the one under the last seal | [1107] | settled |
+| C71 | An entry says 60 cr, and the totals hold 600 for it | Verifier | A drawn entry shows the place of each of its moves in the totals | [1107] | settled |
+| C72 | A new entry says that it was known long ago, so that nobody draws it | Verifier | What was known before the last cutoff must stand under the last seal | [1107] | settled |
+| C73 | Amounts without a time, or after the end, vanish under the seal | Reader | The first have a line of their own, the others are counted | [1107], [202] | settled |
+| C74 | A partner is shown entries that stand under no seal | Partners | Entries from the published seal, and how many stay closed | [1108] | settled |
 
 ## The standard asks, no program can answer
 
@@ -297,9 +304,17 @@ Every command of the public API description of 21 December 2026 was held against
 | P22 | A corrected entry never equals the entry of the other side | Partners | An entry and its corrections are one deal | [1108] | settled |
 | P23 | Public counters also count sales between members, sales bought back and what pilots sell for themselves. They leave out the faction's own orders. An honest report looks false | Everybody | The report prints the number that the counter must show, and the bridge to it | [1101], [1106] | settled, needs code |
 | P24 | What did one member pay another? The transfer has no price | Verifier | The price is kept with the transfer | [317] | settled, needs a format |
-| P25 | Whom does a claim mean, if tags and names change hands? | Verifier | The id in the public file | [1101] | settled |
+| P25 | Whom does a claim mean, if tags and names change hands? | Verifier | The id in the public file. A pilot has none: name and date of creation | [1101] | settled |
 | P26 | A claim speaks of a pilot under an alias, and nobody can check it | Verifier | It names the id, or it is no claim | [1101], [608] | settled |
 | P27 | Can an outsider see that a pilot is missing from the report? | Buyer of shares | Yes. Everybody on the public roster is inside or listed as left out, so the numbers must sum | [101], [1109] | settled, needs a format |
+| P28 | The least that the files allow is above the greatest | Verifier | A `conflict`. No verdict rests on it | [1103] | settled |
+| P29 | A file shows 0 for everybody, such as the treasury of every faction | Issuer | A number that is zero in every row is missing | [1103] | settled |
+| P30 | How many stations did a group have at the close? The files show other moments | Verifier | At least what all files around the moment show, at most what any of them shows | [1105] | settled |
+| P31 | A battle runs over the end of the period, and the list dates only its end | Issuer | At least: battles that lie in the period. At most: all that touch it | [1105] | settled |
+| P32 | A pilot takes a new name, and a stranger takes the old one | Issuer | The files before and after decide whose name it was. In doubt between 0 and the full amount | [1105], [1104] | settled |
+| P33 | The public page shows the treasury a minute after the close | Issuer | It may confirm. It never refutes | [1105] | settled |
+| P34 | Somebody left before the first file, so "at most" comes out too low | Issuer | No "at most" for a group without a file on each side | [1105] | settled |
+| P35 | The buyer pays tax and fee on top, so purchases never equal the public list | Issuer | Both are rows of the bridge | [1101] | settled |
 
 ## The leader asks, the report was silent
 
@@ -481,6 +496,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 [1009]: ../STANDARD.md#1009--members
 [1101]: ../STANDARD.md#1101--claims
 [1102]: ../STANDARD.md#1102--four-verdicts
+[1103]: ../STANDARD.md#1103--from-files-to-a-verdict
 [1104]: ../STANDARD.md#1104--premises-have-names
 [1105]: ../STANDARD.md#1105--the-edges-of-a-period
 [1106]: ../STANDARD.md#1106--coverage

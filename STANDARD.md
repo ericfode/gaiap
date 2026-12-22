@@ -494,7 +494,7 @@ flowchart LR
 3. Give no cause without evidence. A manager's word does not clear a line.
 4. Show found and missing apart, each with amount, number, oldest age, who is looking into it and what evidence is needed.
 5. Evidence clears a line in full or in part, never beyond what is open. What remains keeps its age.
-6. Match specific evidence first. Among like items that cannot be told apart, clear the oldest first, and only items first seen at or after the time of the event that explains them. A later action cannot explain an earlier movement.
+6. Match specific evidence first. Among like items that cannot be told apart, clear the oldest first, and only items first seen at or after the time of the event that explains them. A later action cannot explain an earlier movement. If only the time of its record is known, the event that explains a line happened at the latest when the line was first seen ([202] (3)).
 7. The books never go below zero. If more leaves than the books hold, the shortage was there all along: book it as found, unpriced, at that moment, and go on.
 8. A count that nobody took is not a difference. Say that the amount was not checked.
 
@@ -2212,7 +2212,7 @@ sequenceDiagram
 
 **A claim is one number of a report that the public files could confirm or refute.**
 
-1. Each claim names its number in the statement, its period, its sense (equal to, at least, or at most), and whom it is about by the id in the public file. Names and tags change hands. A claim about an alias ([608]) cannot be checked.
+1. Each claim names its number in the statement, its period, its sense (equal to, at least, or at most), and whom it is about: by the id in the public file, or a pilot by name and date of creation. Names and tags change hands. A claim about an alias ([608]) cannot be checked.
 2. The verifier recomputes the sums of [801] first. A report that fails its own sums is not checked further.
 3. A verifier uses public files that anybody can fetch again. It prints their name, build time and hash.
 4. Some pages show only the present, such as the treasury on a faction's page, or only the last days, such as the list of fills. Save them in time. A copy counts when a second party saved the same one.
@@ -2229,6 +2229,8 @@ sequenceDiagram
 | The counters must rise by 90 − 30 + 12 + 20 + 8 | 100 |
 
 Compared with 90, this honest report would look false.
+
+> **Example, a purchase.** Plates cost Lantern 105 cr: 100 for the seller, 3 of tax and 2 of fee. The list of fills shows 100. The bridge takes off what the seller never got: 105 − 3 − 2 = 100.
 
 ### 1102 · Four verdicts
 
@@ -2256,12 +2258,16 @@ Where there is no verdict, one of two words says why.
 2. Compare them with the claim as in the table.
 3. If neither column fits, the verdict is `bounded` when a limit exists and `undetermined` when none does.
 4. For a sum, add the limits of its parts. One part without an upper limit leaves the sum without one.
+5. If the least is above the greatest, two sources disagree or a premise is false. That is a `conflict`, and there is no verdict.
+6. A number that is zero in every row of a file is missing, not zero. What needs it is `unavailable`.
 
 | The claim says the amount is | `verified` when | `contradicted` when | The files allow 42 to 55 |
 |---|---|---|---|
 | equal to c | least = c = greatest | c < least, or c > greatest | 50 is bounded, 60 is contradicted |
 | at least c | c ≤ least | c > greatest | 40 is verified, 50 is bounded |
 | at most c | c ≥ greatest | c < least | 60 is verified, 40 is contradicted |
+
+> **Example.** The nightly file shows a treasury of 0 for every faction. That does not contradict a report that shows 152 cr.
 
 ### 1104 · Premises have names
 
@@ -2277,7 +2283,7 @@ Where there is no verdict, one of two words says why.
 | `list-complete` | Everything that belongs to the claim is on the list | At most |
 | `roster-complete` | Every stay of every member shows on a roster that was read | At most |
 | `joined-dates-true` | A date of joining starts a stay without a break | Both |
-| `names-match` | The public name and the party in the report are the same | Both |
+| `names-match` | The public name and the party in the report are the same, and nobody else held the name only between two files | Both |
 | `short-lag` | The time stated for a file is right within a stated slack ([1105]) | Both |
 | `private-part-within` | What only the issuer states, such as a row of a bridge ([1101]), lies within the limits it states | Both |
 | `quiet-at-edges` | Nothing that belongs to the claim happened around the ends of the period | One exact amount |
@@ -2300,12 +2306,20 @@ flowchart LR
 5. If the counter went down, the premise `counter-only-grows` is false and there is no verdict from it.
 6. For a pilot who joined in the period, the date of joining is its start. No file dates a departure. For at least, stop at the last file that still lists the pilot. For at most, stop at the first one that does not.
 7. An issuer who ends periods while a file is built, and lets nothing that counts happen in those minutes, gets one exact amount instead of two limits. It rests on `quiet-at-edges`. It may confirm a claim. It never refutes one.
+8. What is no counter follows the second table. The files around a moment are all of them from the last one before it to the first one after it.
 
 | Missing | Then |
 |---|---|
-| The last file before the start | Count from zero. No counter starts lower |
+| The last file before the start | Count one pilot from zero, because no counter starts lower. For a group there is no "at most": whoever left before the first file stands in none |
 | The first file after the start, or the last one before the end | There is no "at least" |
 | The first file after the end | There is no "at most" |
+
+| The files show | At least | At most | Example |
+|---|---|---|---|
+| A list at one moment, such as stations | What all files around the moment show | What any of them shows | 3 stations before the end, the same 3 and a new one after it: 3 to 3 + 1 = 4 |
+| A row that covers a stretch of time, such as a battle | All of it lies in the period | A part of it lies in the period | A ship is lost at 23:58, and the battle ends at 00:03: 0 to 1 on each of the two days |
+| A name in a row, such as a sale or a lost ship | The files around the moment show the name on a member, and on nobody else | One of them shows it on a pilot who is a member in one of them | `pilot-5` takes a new name, and a stranger takes the old one. A ship is lost under it in between: 0 to 1 |
+| An amount that rises and falls, such as a treasury | No limit | No limit | 90 cr on a page of 00:01 do not refute 110 cr at 00:00. The same number would confirm it, as in sentence 7 |
 
 > **Example.** A file is stated at 04:14. It holds everything until 04:00 and nothing after 04:29. For a period that starts at 04:20 it stands on neither side. Take the files of the night before and the night after.
 
@@ -2337,14 +2351,15 @@ flowchart LR
 **The issuer fixes the whole journal with one short number, and can later open single entries without showing the rest.**
 
 1. With each report publish the seal of the journal behind it, in one place that everybody can see. It also fixes the report and its policy: who is inside, the kind of each party, uses, goals and limits. Its totals must equal those of the statement, in every unit and on every line.
-2. Each seal names the one before it and comes with proof that every entry of the old journal is still in the new one. Nothing is erased ([204]), so no old report can be swapped quietly.
-3. A disclosed entry comes with its corrections and with proof that they are under the seal.
-4. The seal and one public value decide the sample. Name that value before it exists, such as the hash of the next nightly file. Then neither side can choose what is drawn.
-5. The size of a sample follows from two numbers that the verifier states: the share of false entries it wants to catch and the confidence.
-6. Nothing is drawn twice. Enough is drawn when the chance that all of it is good is at most 1 − confidence, computed in whole numbers.
-7. A draw of entries finds many small lies. For one large lie draw credits of the line: every credit has the same chance, so a large entry is found sooner than a small one.
-8. Draw from the entries that became known since the last seal. Old ones water the sample down.
-9. A seal proves that nothing was changed later. It does not prove that the entries are true or that none is missing.
+2. No unit stays closed in it, and no name stands in it twice: an entry, a unit, a line, a balance. Entries without a time have a line of their own ([202] (4)). Of entries after the end it shows how many there are.
+3. Each seal names the one before it and comes with proof that every entry of the old journal is still in the new one. Nothing is erased ([204]), so no old report can be swapped quietly. If the periods touch, the report compares itself with the one under that seal.
+4. A disclosed entry comes with its corrections and with proof that they are under the seal. One that a verifier drew also comes with the place of each of its moves in the totals.
+5. The seal and one public value decide the sample. Name that value before it exists, such as the hash of the next nightly file. Then neither side can choose what is drawn.
+6. The size of a sample follows from two numbers that the verifier states: the share of false entries it wants to catch and the confidence.
+7. Nothing is drawn twice. Enough is drawn when the chance that all of it is good is at most 1 − confidence, computed in whole numbers.
+8. A draw of entries finds many small lies. For one large lie draw credits of the line: every credit has the same chance, so a large entry is found sooner than a small one. How many there are to draw from stands in the seal, not only in the answer.
+9. Draw from the entries that became known since the last seal. Old ones water the sample down. An entry that says it was known before the cutoff of that seal must already stand under it.
+10. A seal proves that nothing was changed later. It does not prove that the entries are true or that none is missing. That the totals hold an entry as it says is proven only for entries that were opened.
 
 | To catch 5 % false entries with 95 % confidence | False | Drawn | Chance that all are good |
 |---|---:|---:|---|
@@ -2365,6 +2380,14 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | From all 1,000 | 57 | About 25 % |
 | From the 100 new ones | 45 | Above 95 % |
 
+| What a cheat tries | What stops it |
+|---|---|
+| A sale of 500 cr is false. A second, closed unit is also called `cr` and holds 40 true sales of 1 cr to answer a draw | Sentence 2 |
+| Vega owes 500 cr on `loan-1`. A second balance of the same name holds −500, because Vega has paid: 500 − 500 = 0 | Sentence 2 |
+| Week 1 was published with a profit of 12 cr. Week 2 made 15 cr and compares itself with a week 1 of 5 cr: 15 − 5 = 10 cr more, and not 15 − 12 = 3 | Sentence 3 |
+| An entry says 60 cr, and the totals hold 600 for it | Sentence 4 |
+| A new entry says it was known on day 25, so that nobody draws it. The seal of day 50 does not hold it | Sentence 9 |
+
 ### 1108 · Two parties compare their books
 
 **Each side shows its entries for the deal, and nothing about its costs.**
@@ -2374,12 +2397,14 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 3. There are four answers: agrees, differs in a named field, missing on one side, not shown. A field that one side keeps back never counts as agreed.
 4. A claim of one side equals the debt of the other. What differs is a dated dispute and an open item ([805]).
 5. Agreement shows that two parties say the same. If they are related, it shows nothing more than one of them saying it.
+6. Show entries from the seal you have published ([1107]), and say how many you keep closed. Without a seal, a side shows only what it says today.
 
 | | Lantern | Vega | |
 |---|---|---|---|
 | Fill | `fill-42` | `fill-42` | agrees |
 | 10 plates | sold | bought | agrees |
 | Amount | 90 cr | 88 cr | differs by 90 − 88 = 2 cr |
+| Entries under the seal | 7 of 12 shown | 5 of 6 shown | 12 − 7 = 5 and 6 − 5 = 1 stay closed |
 
 ### 1109 · What no public file shows
 

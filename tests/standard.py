@@ -547,6 +547,14 @@ class Examples(Text):
         self.has("203", f"The treasury rises {gap} cr and later falls {gap} cr without explanation. The net is zero. "
                  f"The report shows {gap} found and {gap} missing, {gap} + {gap} = {2 * gap} cr of open lines.")
 
+    def test_203_an_event_known_only_by_the_time_of_its_record(self):
+        self.has("203", "If only the time of its record is known, the event that explains a line happened at the latest when the line was first seen ([202] (3)).")
+        self.has("202", "When only an interval is known, use its latest possible moment, and keep the interval.")
+        happened = lambda recorded, seen: min(recorded, seen)
+        for seen, recorded in itertools.product(range(9), repeat=2):
+            possible = [at for at in range(9) if at <= recorded and at <= seen]
+            self.assertEqual(happened(recorded, seen), max(possible))
+
     def test_204_a_late_receipt(self):
         profit, fuel = 12, 3
         self.has("204", f"reported a profit of {profit} cr. A fuel receipt of {fuel} cr for that week arrives. This week shows −{fuel} cr as a correction. "
@@ -1484,6 +1492,94 @@ class Examples(Text):
             fooled += line != counter
         self.assertGreater(fooled, 1000)
 
+    def test_1101_a_purchase(self):
+        price, tax, fee = 100, 3, 2
+        paid = price + tax + fee
+        self.has("1101", f"Plates cost Lantern {paid} cr: {price} for the seller, {tax} of tax and {fee} of fee. The list of fills shows {price}. "
+                 f"The bridge takes off what the seller never got: {paid} − {tax} − {fee} = {paid - tax - fee}.")
+
+    def test_1103_one_answer_or_a_conflict(self):
+        meets = {"equal": lambda x, c: x == c, "at least": lambda x, c: x >= c, "at most": lambda x, c: x <= c}
+        verified = {"equal": lambda c, low, high: low == c == high, "at least": lambda c, low, high: c <= low, "at most": lambda c, low, high: c >= high}
+        refuted = {"equal": lambda c, low, high: c < low or c > high, "at least": lambda c, low, high: c > high, "at most": lambda c, low, high: c < low}
+        both = 0
+        for low, high, claim in itertools.product(range(7), repeat=3):
+            for sense in meets:
+                found = (verified[sense](claim, low, high), refuted[sense](claim, low, high))
+                if low > high:
+                    both += all(found)
+                    continue
+                true = {meets[sense](x, claim) for x in range(low, high + 1)}
+                self.assertEqual(found, (true == {True}, true == {False}))
+        self.assertGreater(both, 0)
+        self.has("1103", "5. If the least is above the greatest, two sources disagree or a premise is false. That is a conflict, and there is no verdict.",
+                 "6. A number that is zero in every row of a file is missing, not zero.", "The nightly file shows a treasury of 0 for every faction.")
+
+    def test_1105_what_is_no_counter(self):
+        before, new = 3, 1
+        clock = lambda text: int(text[:2]) * 60 + int(text[3:])
+        lost, ends, midnight = clock("23:58"), clock("00:03") + 24 * 60, 24 * 60
+        self.assertTrue(lost < midnight < ends)
+        self.row("1105", "The files show", "At least", "At most", "Example")
+        self.row("1105", "A list at one moment, such as stations", "What all files around the moment show", "What any of them shows",
+                 f"{before} stations before the end, the same {before} and a new one after it: {before} to {before} + {new} = {before + new}")
+        self.row("1105", "A row that covers a stretch of time, such as a battle", "All of it lies in the period", "A part of it lies in the period",
+                 "A ship is lost at 23:58, and the battle ends at 00:03: 0 to 1 on each of the two days")
+        self.row("1105", "An amount that rises and falls, such as a treasury", "No limit", "No limit",
+                 "90 cr on a page of 00:01 do not refute 110 cr at 00:00. The same number would confirm it, as in sentence 7")
+        self.has("1105", "7. An issuer who ends periods while a file is built")
+
+    def test_1105_lists_and_stretches_in_random_histories(self):
+        pick, slack, fooled, wide = random.Random(11051), 9, 0, 0
+        for _ in range(3000):
+            moment = pick.randrange(150, 850)
+            files = [(stated, stated + pick.randrange(-slack, slack + 1)) for stated in range(0, 1100, 100)]
+            first = max(i for i, (stated, _) in enumerate(files) if stated + slack <= moment)
+            last = min(i for i, (stated, _) in enumerate(files) if stated - slack >= moment)
+            lives = [(began, began + pick.randrange(220, 900)) for began in (pick.randrange(-300, 1000) for _ in range(6))]
+            seen = [{i for i, (began, gone) in enumerate(lives) if began <= read < gone} for _, read in files[first:last + 1]]
+            truth = sum(began <= moment < gone for began, gone in lives)
+            self.assertLessEqual(len(set.intersection(*seen)), truth)
+            self.assertGreaterEqual(len(set.union(*seen)), truth)
+            fooled += len(seen[-1]) != truth
+            start, end = sorted(pick.sample(range(1000), 2))
+            fights = [(began, began + pick.randrange(60)) for began in (pick.randrange(1000) for _ in range(5))]
+            losses = [pick.randint(began, over) for began, over in fights]
+            real = sum(start <= at < end for at in losses)
+            least = sum(start <= began and over < end for began, over in fights)
+            most = sum(began < end and over >= start for began, over in fights)
+            self.assertTrue(least <= real <= most)
+            wide += sum(start <= over < end for _, over in fights) != real
+        self.assertGreater(fooled, 300)
+        self.assertGreater(wide, 100)
+
+    def test_1105_names_in_random_histories(self):
+        self.row("1105", "A name in a row, such as a sale or a lost ship", "The files around the moment show the name on a member, and on nobody else",
+                 "One of them shows it on a pilot who is a member in one of them",
+                 "pilot-5 takes a new name, and a stranger takes the old one. A ship is lost under it in between: 0 to 1")
+        pick, unsure, fooled = random.Random(11052), 0, 0
+        for _ in range(4000):
+            swap = pick.randrange(100, 900)
+            taken = pick.randrange(swap, 1000)
+            names = {"a": [(0, "five"), (swap, "six")], "b": [(0, "nine"), (taken, "five")], "c": [(0, "one")]}
+            stays = {pilot: (pick.choice([0, pick.randrange(900)]), pick.choice([2000, pick.randrange(950, 1500)])) for pilot in "ac"}
+            called = lambda pilot, at: [name for since, name in names[pilot] if since <= at][-1]
+            inside = lambda pilot, at: pilot in stays and stays[pilot][0] <= at < stays[pilot][1]
+            shown = lambda at: {called(pilot, at): (pilot, inside(pilot, at)) for pilot in names}
+            for _ in range(4):
+                at, pilot = pick.randrange(100, 1000), pick.choice("abc")
+                name, around = called(pilot, at), [shown(at // 100 * 100), shown(at // 100 * 100 + 100)]
+                holders = {file[name][0] for file in around if name in file}
+                members = [{who for who, member in file.values() if member} for file in around]
+                least = len(holders) == 1 and all(holders <= listed for listed in members)
+                most = any(who in listed for who in holders for listed in members)
+                truth = inside(pilot, at)
+                self.assertTrue(least <= truth <= most, (names, stays, at, pilot))
+                unsure += least != most
+                fooled += (name in around[0] and around[0][name][1]) != truth
+        self.assertGreater(unsure, 300)
+        self.assertGreater(fooled, 100)
+
     def test_1105_a_file_near_an_edge(self):
         clock = lambda text: int(text[:2]) * 60 + int(text[3:])
         stated, holds, ends, edge = "04:14", "04:00", "04:29", "04:20"
@@ -1608,6 +1704,22 @@ class Examples(Text):
         self.assertGreater(finds(added, 45), Fraction(95, 100))
         self.row("1107", f"From the {added} new ones", 45, "Above 95 %")
 
+    def test_1107_what_stops_a_cheat(self):
+        false, small, owed, shown, made, invented, says, holds, known, sealed = 500, 40, 500, 12, 15, 5, 60, 600, 25, 50
+        self.assertTrue(small * 1 < false and says != holds and known < sealed)
+        self.row("1107", "What a cheat tries", "What stops it")
+        for trick, sentence in (
+            (f"A sale of {false} cr is false. A second, closed unit is also called cr and holds {small} true sales of 1 cr to answer a draw", 2),
+            (f"Vega owes {owed} cr on loan-1. A second balance of the same name holds −{owed}, because Vega has paid: {owed} − {owed} = 0", 2),
+            (f"Week 1 was published with a profit of {shown} cr. Week 2 made {made} cr and compares itself with a week 1 of {invented} cr: "
+             f"{made} − {invented} = {made - invented} cr more, and not {made} − {shown} = {made - shown}", 3),
+            (f"An entry says {says} cr, and the totals hold {holds} for it", 4),
+            (f"A new entry says it was known on day {known}, so that nobody draws it. The seal of day {sealed} does not hold it", 9),
+        ):
+            self.row("1107", trick, f"Sentence {sentence}")
+        self.has("1107", "2. No unit stays closed in it, and no name stands in it twice", "3. Each seal names the one before it",
+                 "4. A disclosed entry comes with its corrections", "9. Draw from the entries that became known since the last seal.")
+
     def test_1001_an_order_runs_until_its_first_date(self):
         first, moved, today = 5, 9, 7
         self.has("1001", f"An order was set for {first} days and is moved to day {moved}. It ran until day {first}. "
@@ -1622,6 +1734,9 @@ class Examples(Text):
         self.row("1108", "Fill", "fill-42", "fill-42", "agrees")
         self.row("1108", "10 plates", "sold", "bought", "agrees")
         self.row("1108", "Amount", f"{ours} cr", f"{theirs} cr", f"differs by {ours} − {theirs} = {ours - theirs} cr")
+        (shown, all_), (answered, others) = (7, 12), (5, 6)
+        self.row("1108", "Entries under the seal", f"{shown} of {all_} shown", f"{answered} of {others} shown",
+                 f"{all_} − {shown} = {all_ - shown} and {others} − {answered} = {others - answered} stay closed")
 
     def test_annex_c_repeats_the_numbers_of_the_rules(self):
         rows = {re.sub(r"[\[\]]", "", r[0]): r[4] for _, rows in tables(self.rules["Annex C"]) for r in rows if len(r) == 5}
