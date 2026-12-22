@@ -1990,6 +1990,19 @@ class Examples(Text):
         self.assertEqual(helped, ("draws-on-capital", surplus, surplus, closing + bonus - cost, surplus + bonus))
         self.row("504", "Verdict", plain[0], f"{helped[0]}. The bonus helps the cash and is no collection")
 
+    def test_504_what_can_be_paid_out(self):
+        self.has("504", "What stands above the cash floor then can be paid out once, and the surplus every period.")
+        chance = random.Random(504)
+        for _ in range(300):
+            cash, floor, receipts = chance.randint(100, 400), chance.randint(0, 100), chance.randint(0, 200)
+            steps = [Step(f"step {n}", n, n, {}, {}, chance.randint(0, 40)) for n in range(chance.randint(1, 5))]
+            lowest = lambda paid, start=cash: follow({}, start - paid, steps).lowest
+            free, surplus = lowest(0) - floor, receipts - sum(step.pays for step in steps)
+            self.assertEqual([lowest(free) >= floor, lowest(free + 1) >= floor], [True, False])
+            weeks = lambda paid: [lowest(0, cash + n * (surplus - paid)) for n in range(4)]
+            self.assertEqual(len(set(weeks(surplus))), 1)
+            self.assertEqual(weeks(surplus + 1), sorted(set(weeks(surplus + 1)), reverse=True))
+
     def test_504_the_same_station_in_other_weeks(self):
         spot, sales, used, close = ("aurora", "water"), 52, 4, 152
         rent, dear, cheap = 30, 14, 12
@@ -2260,7 +2273,10 @@ class Examples(Text):
             self.assertEqual(result * 100 % held, 0)
             self.row("602", place, result, f"{held:,}", f"{result} × 100 ÷ {held:,} = {result * 100 // held}")
         most = lambda worth: max(week, key=lambda place: worth(*week[place]))
-        self.has("602", f"{most(lambda result, held: result)} earns more. A credit at {most(lambda result, held: Fraction(result, held))} earns more.")
+        (far, near), ((gain, there), (more, here)) = ("Borealis", "Aurora"), (week["Borealis"], week["Aurora"])
+        self.assertEqual((most(lambda result, held: result), most(lambda result, held: Fraction(result, held)), there % gain, here % more), (near, far, 0, 0))
+        self.has("602", f"{near} earns more. A credit at {far} earns more: there the {there} cr are earned once in {there} ÷ {gain} = {there // gain} such weeks, "
+                 f"at {near} the {here:,} cr in {here:,} ÷ {more} = {here // more}.")
 
     def test_602_an_empty_shelf(self):
         cost, days, length, gain = 1000, 9, 10, 18
@@ -2476,8 +2492,44 @@ class Examples(Text):
         self.drawn('D{{"Did it sell, and came back<br/>at least as much as it used?"}}', "D -- yes --> Y", 'E{{"Did it use anything,<br/>credits or hours?"}}', "E -- no --> J")
         without_help = lambda margin, support, recoveries, losses: margin - support - max(0, recoveries - losses)
         self.assertEqual([without_help(guests + patron - water, patron, 0, 0), without_help(guests + patron - water, 0, patron, 0), without_help(guests + patron - water, 0, patron, 20)], [-10, -10, 5])
-        self.row("607", "Looks good", "A purpose would pay, and no longer does once its margin is worked out again (sentence 10), or once support, grants ([312]) and recoveries above its own losses ([309]) are taken off",
-                 "What would the margin be at an independent price, or without help?")
+        self.row("607", "Looks good", "A purpose would pay, and no longer does once its margin is worked out again (sentences 10 and 12), or once support, grants ([312]) and recoveries above its own losses ([309]) are taken off",
+                 "What would the margin be at an independent price, or without help? Would the goods have brought more as they were?")
+
+    def test_607_ore_that_others_want(self):
+        ore, cost, fee, plates, sold, bid, low, ask = 40, 320, 80, 4, 600, 20, 12, 180
+
+        def stands_at(cost, units, bids):
+            left, taken = units, []
+            for price, depth in sorted(bids, reverse=True):
+                taken.append((min(left, depth), price))
+                left -= taken[-1][0]
+            parts = share(cost, [*(count for count, _ in taken), left])
+            return parts[-1] + sum(max(part, count * price) for part, (count, price) in zip(parts, taken))
+
+        beside = lambda price: sold - stands_at(cost, ore, [(price, ore)]) - fee
+        self.assertEqual([sold - cost - fee, beside(bid), beside(low)], [200, -280, 40])
+        self.has("607", f"The refinery makes {plates} plates from {ore} ore that cost {cost} cr, for a fee of {fee} cr. The plates sell for {sold} cr: {sold} − {cost} − {fee} = {up(sold - cost - fee)} cr, so it pays. "
+                 f"That day Vega bid {bid} cr for each ore. Sold as it was, it would have brought {ore} × {bid} = {ore * bid} cr. "
+                 f"Beside that the plates made {sold} − {ore * bid} − {fee} = {up(beside(bid))} cr, so the refinery stands among the leaks as one that looks good. "
+                 f"If Kestrel sells such plates for {ask} cr each, they were dear to make as well: {ore * bid} + {fee} − {plates} × {ask} = {ore * bid + fee - plates * ask} cr. "
+                 f"With a bid of {low} cr nothing leaks: {sold} − {ore} × {low} − {fee} = {up(beside(low))} cr.",
+                 'For "Looks good" and "Dear to make or fetch", each unit that is used, goes into a job or is carried to another place counts at the independent bid that it would have got there ([403]), '
+                 "less fee and tax ([306] (2)), if that is more than it stands at. That goes on with what becomes of it. The books and the verdict stay as they are.")
+        self.row("403", "[607]", "What goods would have brought as they were", "Bids at the place that they leave")
+        chance = random.Random(12)
+        for _ in range(300):
+            units = chance.randint(1, 60)
+            cost = units * chance.randint(0, 15)
+            bids = [(chance.randint(1, 30), chance.randint(1, 50)) for _ in range(chance.randint(0, 3))]
+            self.assertGreaterEqual(stands_at(cost, units, bids), cost)
+            self.assertEqual(stands_at(cost, units, []), cost)
+            self.assertGreaterEqual(stands_at(cost, units, [*bids, (chance.randint(1, 30), chance.randint(1, 50))]), stands_at(cost, units, bids))
+            steps = [(chance.randint(0, 300), chance.randint(0, 90)) for _ in range(chance.randint(1, 5))]
+            stands = cost
+            for brings, more in steps:
+                stands = max(stands, brings) + more
+            later = lambda n: sum(more for _, more in steps[n:])
+            self.assertEqual(stands, max([cost + later(0), *(brings + later(n) for n, (brings, _) in enumerate(steps))]))
 
     def test_607_one_verdict_everywhere(self):
         sales, used = 52, 40

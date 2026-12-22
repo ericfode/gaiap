@@ -1503,6 +1503,21 @@ class Reports(Books):
             leaks.append(len([row for row in self.flows["findings"] if row["purpose"] == "shop"]))
         self.settles("D96", leaks, [1, 1, 1, 0])
 
+    def test_607_ore_that_others_want(self):
+        self.says(607, "so the refinery stands among the leaks as one that looks good. If Kestrel sells such plates for 180 cr each, they were dear to make as well: 800 + 80 − 4 × 180 = 160 cr. With a bid of 12 cr nothing leaks: 600 − 40 × 12 − 80 = +40 cr.")
+        melted = event("m", "yield", 2 * DAY + HOUR, {"used": [goods("ore", 40)], "goods": [goods("plate", 4)], "final": True, "to": {"place": "foundry"}}, lot="job-1", purpose="refinery")
+        rows = [begins(1000, goods("ore", 40, 320, place="foundry")), begin("j", 2 * DAY, "job", "job-1", "foundry", goods("ore", 40), purpose="refinery"),
+                event("f", "spend", 2 * DAY, {"by": [CASH], "into": [{"to": "job-1", "as": "fee", "amount": str(cr(80))}]}, purpose="refinery"), melted,
+                sell("s", 3 * DAY, "plate", 4, 600, place="foundry", party="kestrel", purpose="refinery")]
+        leaks = []
+        for bid, *asks in ((20,), (12,), (20, 180), (12, 180)):
+            quotes = [quote("ore", "bid", bid, 40, 2 * DAY, "foundry"), *(quote("plate", "ask", ask, 4, 2 * DAY, "foundry") for ask in asks)]
+            self.close(*rows, purposes=[purpose("refinery", "standing", "earn")], quotes=quotes)
+            self.assertEqual(self.both_ways("refinery"), ("pays", [200, 200], [200, 200]))
+            leaks.append([len([row for row in self.flows["findings"] if row["purpose"] == "refinery" and not row["kind"].startswith("dear")]),
+                          [row["amount"] for row in self.flows["findings"] if row["kind"].startswith("dear")]])
+        self.settles("E37", leaks, [[1, []], [0, []], [1, [str(cr(160))]], [0, []]])
+
     def mine(self, *waste):
         rows = [begins(1000), buy("b", HOUR, "fuel", 9, 90), event("r", "begin", 2 * HOUR, {"as": "run"}, lot="run-1", place="quarry", purpose="mining"),
                 fuel("f", 3 * HOUR, 5, "run-1", purpose="mining"), *waste, lands("y", 4 * HOUR, "run-1", "aurora", goods("ore", 25), purpose="mining"),

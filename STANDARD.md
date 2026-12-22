@@ -1408,6 +1408,7 @@ flowchart TD
 | [404] | What the next unit costs | Asks at the place |
 | [503], [505] | Pricing the plan | Asks at the place of the step |
 | [607] | Goods that were dear to make or fetch | Asks at the place |
+| [607] | What goods would have brought as they were | Bids at the place that they leave |
 | [805] | What unpriced goods cost at worst | Asks at any place, at the end of the period |
 
 > **Example.** Lantern needs 5 water. The asks are 3 at 12 cr from a game station, 10 at 14 cr from Vega and 50 at 9 cr from a pilot on Lantern's roster. The price of five is 3 × 12 + 2 × 14 = 64 cr. The cheap offer is printed as a friend's price and does not count.
@@ -1605,7 +1606,7 @@ flowchart TD
 3. The next table says what each part holds. The parts must not overlap. Count collections only if they can be used within the period.
 4. A sale or a loss and its replacement always stand together, also when a reserve was sold ([503] (4)).
 5. Print the surplus without support and with support, side by side. The one without support decides the verdict ([505]). What an unknown party paid above the independent price leaves the answer open ([805]).
-6. Follow the cash by date: the free cash that was counted at the close, wherever it came from, less every step still to be paid and every debt that is due. Print the lowest amount. Below the cash floor the plan needs new money, so the group draws on its capital even with a surplus.
+6. Follow the cash by date: the free cash that was counted at the close, wherever it came from, less every step still to be paid and every debt that is due. Print the lowest amount. What stands above the cash floor then can be paid out once, and the surplus every period. Below the floor the plan needs new money, so the group draws on its capital even with a surplus.
 7. Bridge from the result to this amount: timing of collection and payment, one-time flows, historical cost that replacement supersedes, replacement outlays, cash commitments outside the result. Coming from operating cash flow, adjust only for what is still different.
 8. Never count a purchase twice, or wear together with its full cash replacement, or an input both in a recipe and in a delivered price. Keep money saved for rare replacements apart from payments out of it.
 9. For other cash and for payments due the table gives the least, whatever the issuer states. So it changes nothing whether a bill is paid early, at once or late.
@@ -1838,7 +1839,7 @@ flowchart LR
 | Aurora | 40 | 2,000 | 40 × 100 ÷ 2,000 = 2 |
 | Borealis | 15 | 300 | 15 × 100 ÷ 300 = 5 |
 
-Aurora earns more. A credit at Borealis earns more.
+Aurora earns more. A credit at Borealis earns more: there the 300 cr are earned once in 300 ÷ 15 = 20 such weeks, at Aurora the 2,000 cr in 2,000 ÷ 40 = 50.
 
 > **Example, an empty shelf.** Crates for 1,000 cr lie at Borealis for 9 of 10 days. On the last day they are sold, 18 cr above their cost. At the end nothing is tied up there. On average it was 1,000 × 9 ÷ 10 = 900 cr, and 100 cr brought 18 × 100 ÷ 900 = 2 cr.
 
@@ -2021,7 +2022,7 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 | A gain on goods that went to and fro with a related or unknown party ([317] (6)) | The price of the first of the two deals | There is no gain |
 | Losses of its own goods and lots that stand under another purpose (5) | These losses too | The cost has no limit |
 
-Eleven ways in which a purpose looks better or worse than it is:
+Twelve ways in which a purpose looks better or worse than it is:
 
 | Case | It looks like | It is | Verdict |
 |---|---|---|---|
@@ -2035,6 +2036,7 @@ Eleven ways in which a purpose looks better or worse than it is:
 | A forgotten purpose | +20 cr | −5 cr with the fuel | `unknown` |
 | The way out | +20 cr | −5 cr with the fuel | `unknown` |
 | A patron | +5 cr | −10 cr without the patron | `pays`, and a leak |
+| Ore that others want | +200 cr | −280 cr beside a sale of the ore | `pays`, and a leak |
 | Hours in goods | 40 cr an hour | 10 cr an hour | Better work? |
 
 <details><summary><b>The sums of these cases</b></summary>
@@ -2059,6 +2061,8 @@ Eleven ways in which a purpose looks better or worse than it is:
 
 > **Example, a patron.** Guests pay a shop 30 cr for water that cost 40 cr, and a patron adds 15 cr. 30 + 15 − 40 = +5 cr, so the shop `pays`. Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good. An insurance payment for something that the shop never lost would look the same. If no guest pays anything, the patron alone does not make it pay: the shop is `quiet`, or `costs` once it has used something.
 
+> **Example, ore that others want.** The refinery makes 4 plates from 40 ore that cost 320 cr, for a fee of 80 cr. The plates sell for 600 cr: 600 − 320 − 80 = +200 cr, so it `pays`. That day Vega bid 20 cr for each ore. Sold as it was, it would have brought 40 × 20 = 800 cr. Beside that the plates made 600 − 800 − 80 = −280 cr, so the refinery stands among the leaks as one that looks good. If Kestrel sells such plates for 180 cr each, they were dear to make as well: 800 + 80 − 4 × 180 = 160 cr. With a bid of 12 cr nothing leaks: 600 − 40 × 12 − 80 = +40 cr.
+
 > **Example, hours in goods.** The mine works 4 hours, and the refinery 2 hours to turn all the ore into 10 plates. The shop needs 1 hour to sell 5 of them, 40 cr above their cost. Behind the sale stand (4 + 2) × 5 ÷ 10 + 1 = 4 hours, so an hour brings 40 ÷ 4 = 10 cr. With the hour of the shop alone it would look like 40 cr.
 
 </details>
@@ -2072,7 +2076,7 @@ Eleven ways in which a purpose looks better or worse than it is:
 | No purpose | Costs or hours name none ([108]) | What was it for? |
 | No result | A purpose with the verdict `costs` missed its goal, or nobody can show what came of what it used | What came of it? Who can show it? |
 | Uses more than it brings | An `earn` purpose has the verdict `costs` | Is it the route, the price or the input? |
-| Looks good | A purpose would pay, and no longer does once its margin is worked out again (sentence 10), or once support, grants ([312]) and recoveries above its own losses ([309]) are taken off | What would the margin be at an independent price, or without help? |
+| Looks good | A purpose would pay, and no longer does once its margin is worked out again (sentences 10 and 12), or once support, grants ([312]) and recoveries above its own losses ([309]) are taken off | What would the margin be at an independent price, or without help? Would the goods have brought more as they were? |
 | Dear to make or fetch | Goods that were made at a place, or brought there, cost more than the lowest independent ask at that place ([403]) | What does it give that buying does not? |
 | Against each other | Members bought an item at a place for more than other members sold it there ([317]) | Do they know of each other? |
 | Idle pilots | A quarter or more of the recorded hours online are idle ([108]) | What are they waiting for? |
@@ -2082,17 +2086,21 @@ Eleven ways in which a purpose looks better or worse than it is:
 | Too little per hour | An `earn` purpose brought less than the policy asks for each of its hours, those behind its goods included (sentence 6) | Is there better work for these pilots? |
 | Past its authority | Spending above the ceiling, after the end or before the approval, or a payment to the officer who answers for it ([1003]) | Who agreed? |
 
+12. Goods can be worth more than they cost. For "Looks good" and "Dear to make or fetch", each unit that is used, goes into a job or is carried to another place counts at the independent bid that it would have got there ([403]), less fee and tax ([306] (2)), if that is more than it stands at. That goes on with what becomes of it. The books and the verdict stay as they are.
+
 | A leader asks | Look at |
 |---|---|
 | Where did every credit, unit, hour and token go? | The ends, sentence 2 |
 | What came of it? | The purposes, sentence 6 |
 | Which station, pilot or good brings it in, and which uses it up? | [602] (8) |
-| Where does a credit earn most? | [602] (10) |
+| Where does a credit earn most? After how long has it earned itself? | [602] (10) |
+| Would our goods have brought more as they were? | The leaks, sentence 12 |
 | What became of the fuel we bought on day 2? | Its origin, sentence 3 |
 | Where does it leak? | The leaks, sentence 11 |
 | Why is this month different? | [402] |
 | Who is idle, and what never moves? | [108] (4), [318] |
 | Can we do it again? Can we do more? | [605] |
+| How much can we pay out? | [504] (6) |
 | What would hurt most? How long do we last? | [507], [508] |
 | Did the last plan come true? | [503] (11) |
 | What can we sell, what must we get, and at which price? | [508] (5), [404] |
@@ -2102,7 +2110,7 @@ Eleven ways in which a purpose looks better or worse than it is:
 
 | Needs | Gives | If missing |
 |---|---|---|
-| Moves with purposes, goals set before the work, results | Ends, purposes, leaks | No purpose: "no purpose". No goal where one is needed: `unknown`, with the results. The books begin after the work: the sums run from there, and the report says so. Not priced: "at most" |
+| Moves with purposes, goals set before the work, results, prices ([403]) | Ends, purposes, leaks | No purpose: "no purpose". No goal where one is needed: `unknown`, with the results. The books begin after the work: the sums run from there, and the report says so. Not priced: "at most". No independent bid: goods count at what they stand at |
 
 ### 608 · What may be withheld
 

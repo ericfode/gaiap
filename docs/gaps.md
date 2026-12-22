@@ -15,10 +15,10 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 486 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 59 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
-| refused | No rule, on purpose | 17 |
+| settled | The text decides, and nothing else is missing | 487 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 61 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 65 |
+| refused | No rule, on purpose | 19 |
 | open | Nobody can settle it with what is known | 9 |
 
 In each table below, rows that still need something come first. The settled ones stand in the fold.
@@ -535,8 +535,10 @@ Every command of the public API description of 21 December 2026 was held against
 | L29 | Do our plans come true? | Leader, lender | The next report says which floors stood, and what the same goods cost in fact | [503], [605] | settled, needs a format |
 | L30 | How many weeks can we go on like this? | Leader | The lowest cash on the way ÷ the gap that comes back each period | [508] | settled, needs a format |
 | L32 | The books say something about me that is wrong | Pilot | Members see every entry that names them. What they dispute is printed with both numbers | [1009] | settled, needs a format |
+| L38 | Ore that cost 320 cr becomes plates that sell for 600, and the refinery `pays`. Nobody says that Vega bid 800 for the ore | Leader | For two leaks goods count at what independent bids would have brought for them as they were | [607], [403] | settled, needs code |
+| L39 | How much can we pay out tonight? | Leader | Once what the lowest cash on the way leaves above the floor, every period the surplus | [504] | settled, needs a format |
 
-<details><summary><b>28 more rows, all settled</b></summary>
+<details><summary><b>29 more rows, all settled</b></summary>
 
 | Id | Question | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -568,6 +570,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L35 | A shelf is sold empty on the last day, or filled on it. What did the place tie up? | Leader | The average over the period, not what lies there at the end | [602] | settled |
 | L36 | We sell to an ally for what strangers paid this morning. Why is the verdict `unknown`? | Leader | It no longer is. What others paid counts like a bid | [403], [607] | settled |
 | L37 | The shop `pays`, but only because a patron gave 15 cr. Who tells me? | Leader | It stands among the leaks as one that looks good | [607], [312] | settled |
+| L40 | When has a station earned what we put into it? | Leader | What it ties up ÷ its result, in periods | [602] | settled |
 
 </details>
 
@@ -592,6 +595,8 @@ Every command of the public API description of 21 December 2026 was held against
 | N15 | Forbidding goals that count effort, such as days of watch | Guards, scouts | Nobody can draw the line. Hours and credits stand beside every goal | [607], [1001] | refused |
 | N16 | An estimate of what the hours could have brought elsewhere, in every report | Leader | Any rate is invented. The least for an hour stands in the policy, and the list of leaks compares | [1004], [607] | refused |
 | N17 | Letting each cost without a purpose open every verdict | Leader | One forgotten rent would open 300 verdicts that have nothing to do with it. Only what the pilots of a purpose spent counts, and what became of its goods | [805], [607] | refused |
+| N18 | A result for each ship and each route | Leader | What a trip brings is shared by ship, pilot and goods, and any split is invented. A purpose for each route or kind of ship answers it | [1001], [607] | refused |
+| N19 | Where else the goods that we sold would have brought more | Leader | The way, its time and its risk are guesses, and a full hold moves the price there. A trip that was made is judged | [607], [402] | refused |
 
 ## Open
 
@@ -663,6 +668,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E34 | Goods of an independent party at another place, `book`, `close` and `flow` | They did not come back, and both deals stand | They are matched whatever the place. The shop buys plates from Kestrel at Aurora for 80 cr and sells them to Kestrel at Borealis for 120 cr, three times in a week. Of the 120 cr it made, 80 are called a one-time gain. If the third load is still on the shelf, it has 80 cr, sold nothing, and its verdict is `feeds` | [317], [602], [607] | settled, needs code |
 | E35 | Entries of one moment, `close` and `flow` | A name decides only whose unit or offer comes first | A purchase that nobody can show and a sale in one tick: `flow` works the sale out again without the purchase only if the name of the purchase stands first. The shop has +9.50 cr for certain or −10 cr at worst. A friend buys on credit and pays 40 cr at once: `close` takes the 40 cr back at worst only if the name of the sale stands first. A purchase that is taken back a day later, beside a loss in the same tick: the purpose that bought the rest of the goods has 120 cr at risk, or 78.69 cr. Vega owes 150 cr for plates that cost 100 cr, and the claim is written off in the same tick: `flow` says −100 cr, or +50 cr if the name of the write-off stands first | [205], [805] | settled, needs code |
 | E36 | The verdict of a purpose that sold and used nothing, beside support that nobody can show, `close` | At worst the support did not come. The purpose is `quiet` with it and without it, so that is certain | The same in `flow`, since bb7fadb. `close` says `quiet` and calls it not firm, because at worst it books the support as a cost. Vega gives the shop 5 cr, and that has no record. Nothing else happens | [607], [805] | settled, needs code |
+| E37 | Goods that others would have paid more for, `flow` | For two leaks they count at the bid that they would have got. Books and verdict keep the cost | It asks nothing. 40 ore that cost 320 cr become plates for a fee of 80 cr, and these sell for 600 cr. Vega bid 800 cr for the ore, so a sale of it would have brought 280 cr more. Kestrel sells such plates for 180 cr each, 160 cr below what these four really took | [607], [403] | settled, needs code |
 
 <details><summary><b>103 more rows, all settled</b></summary>
 
