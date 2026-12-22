@@ -220,7 +220,7 @@ flowchart LR
 | A pilot of ours, or an offer of the faction, was on the other side | One move that keeps its price. Nothing is earned |
 | Only one of these two sides is in the file | A trade with nobody. `notes` counts it |
 | One answer names two sellers | Two purchases. The tax is shared by price |
-| The names and prices do not add up to what moved | One trade with nobody. `notes` counts it |
+| The names and prices do not add up to what moved, or more goods moved than the only message says | One trade with nobody. `notes` counts it |
 | The Galactic Reserve added a bonus | Support, on a line of its own |
 | More or less money came than the price, and nobody says why | One sum. `notes` counts it |
 | A new offer finds a taker at once | That part is a trade. The rest waits |
@@ -243,6 +243,7 @@ flowchart LR
 |---|---|
 | A message or an answer states a bounty, a fare or the reward for a rescue | Earned, up to what came in |
 | The money shows a few seconds earlier or later than the message | The same, if both sums are equal and not more than ten seconds apart |
+| The goods show in one reading and the money in the next | One trade, at the first of the two moments |
 | Another faction's pilot accepts our offer | A sale, a purchase, or a swap in which the new goods take the cost of the old ones |
 | A pilot of ours accepts it | One move |
 | Nothing is asked, or nothing is given | A gift. Ours is a cost. Theirs is contributed, no income |

@@ -2530,8 +2530,9 @@ class Said(Small):
             message = {"events": [{"name": "pirate_destroyed", "detail": {"creditsEarned": 25}}]}
             if beside:
                 world.fact("pilot-1", "observed", message, [])
-            world.fact("pilot-1", "command", {**world.command("spacemolt", "attack"), **({} if beside else message)}, [(PAID, "revenue:mission_or_bounty", "cr", 2500, "cash_realized")])
+            paid = world.fact("pilot-1", "command", {**world.command("spacemolt", "attack"), **({} if beside else message)}, [(PAID, "revenue:mission_or_bounty", "cr", 2500, "cash_realized")])
             self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 12_500, "equity:opening": -10_000, "revenue:service": -2500}, {}))
+            self.assertEqual([event["evidence"] for event in self.events("earn")], [[paid]])
 
     def test_a_receipt_that_repeats_a_message_is_booked_once(self):
         for told, came, more in (25, 2500, 0), (25, 2500, 400), (10, 2500, 0), (10, 1000, 0):
@@ -2589,6 +2590,24 @@ class Said(Small):
             self.offers(world, "pilot-1", "vega", request_credits=15, offer_safe_passage=True)
             self.hears(world, "pilot-1", "trade_complete", came, detail={"tradeId": "trade-1", "paidCredits": paid, "passUntilTick": 2160})
             self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 10_000 + came, "equity:opening": -10_000, **({"revenue:service": -came} if came else {})}, {}))
+
+    def test_what_an_offer_moved_can_show_in_two_readings(self):
+        sold = {"asset:cash": 10_800, "asset:stock": 1200, "revenue:goods": -2800, "expense:goods": 800, "equity:opening": -10_000}
+        bought = {"asset:cash": 7000, "asset:stock": 3000, "equity:opening": -10_000}
+        sell, buy = {"offer_items": self.items(water=2), "request_credits": 28}, {"offer_credits": 10, "request_items": self.items(ore=3)}
+        for terms, first, then, sums in (
+            (sell, {"cr": 2800, "water": -1}, {"water": -1}, sold), (sell, {"cr": 1500, "water": -2}, {"cr": 1300}, sold),
+            (sell, {"cr": 2800}, {"water": -2}, sold), (sell, {"water": -2}, {"cr": 2800}, sold),
+            (buy, {"cr": -1000}, {"ore": 3}, bought), (buy, {"ore": 3}, {"cr": -1000}, bought),
+        ):
+            for early in True, False:
+                with self.subTest(first=first, then=then, early=early):
+                    world, message = self.stocked(), {"detail": {"tradeId": "trade-1"}}
+                    self.offers(world, "pilot-1", "vega", **terms)
+                    facts = [self.hears(world, "pilot-1", "trade_complete" if told else None, **(message if told else {}), **moved) for told, moved in ((early, first), (not early, then))]
+                    self.assertEqual((self.ends(world), self.noted(), self.early(), disagreed(self.journal)), (sums, {}, {}, {}))
+                    trade, = self.events("sell") or self.events("buy")[1:]
+                    self.assertEqual((trade["at"]["party"], trade["evidence"], int(trade["effectiveMs"])), ("vega", ["postgres:3", *facts], START + 4000))
 
     def test_an_accepted_offer_explains_no_more_than_its_terms(self):
         terms = {"offer_items": self.items(water=2), "request_credits": 28}
@@ -2652,14 +2671,16 @@ class Said(Small):
             ({"offer_items": self.items(water=2)}, {"water": -2}, {"water": 2}),
             ({"offer_credits": 7}, {"cr": -700}, {"cr": 700}),
         ):
-            for late in False, True:
+            for late, halves in itertools.product((False, True), repeat=2):
                 world = self.stocked("pilot-1", "pilot-2")
                 world.fact("pilot-2", "command", world.command("spacemolt", "mine"), [("stock:pilot_cargo:pilot-2:ore", "revenue:extraction_volume:ore", "item:ore", 4, "cash_realized")])
                 self.offers(world, "pilot-1", "pilot-2", **terms)
-                sides = [lambda: self.accepts(world, "pilot-2", **gets), lambda: self.hears(world, "pilot-1", "trade_complete", gives.get("cr", 0), detail={"tradeId": "trade-1"}, **{item: units for item, units in gives.items() if item != "cr"})]
+                parts = [dict([*gives.items()][:1]), dict([*gives.items()][1:])] if halves else [gives]
+                sides = [lambda: self.accepts(world, "pilot-2", **gets), *(
+                    lambda name=name, moved=moved: self.hears(world, "pilot-1", name, detail={"tradeId": "trade-1"}, **moved) for name, moved in zip(("trade_complete", None), parts))]
                 for side in sides[::-1] if late else sides:
                     side()
-                self.assertEqual((self.ends(world), self.noted(), self.early()), ({"asset:cash": 18_000, "asset:stock": 2000, "equity:opening": -20_000}, {}, {}), (terms, late))
+                self.assertEqual((self.ends(world), self.noted(), self.early()), ({"asset:cash": 18_000, "asset:stock": 2000, "equity:opening": -20_000}, {}, {}), (terms, late, halves))
                 self.assertEqual({key: amount for key, amount in held_by_gaiap(self.journal, self.left_out).items() if key[0] != "item:fuel"}, some(world.held))
 
     def test_a_purchase_at_the_market_is_not_the_other_side_of_an_offer(self):
@@ -3304,13 +3325,13 @@ class Orders(Books):
 class Offers(Small):
     POT, TILL, SPENT = "asset:escrow:faction", "asset:treasury_clearing", "expense:market_purchase"
 
-    def bid(self, world, shown=True, pilot="pilot-1", units=9, tax=400):
+    def bid(self, world, shown=True, pilot="pilot-1", units=9, tax=400, **more):
         worth, purse = 1000 * units, f"asset:pilot_wallet:{pilot}"
-        world.fact(pilot, "command", world.command("spacemolt_market", "create_buy_order", item_id="ore", quantity=units, price_each=10, quantity_listed=units, remaining_escrowed=(worth + tax) / 100), [
+        world.fact(pilot, "command", world.command("spacemolt_market", "create_buy_order", item_id="ore", quantity=units, price_each=10, quantity_listed=units, remaining_escrowed=(worth + tax) / 100, **more), [
             (self.SPENT, purse, "cr", worth + tax, "cash_realized"), *([(f"asset:escrow:pilot:{pilot}", self.SPENT, "cr", worth, "cash_realized")] if shown else [])])
 
-    def taken(self, world, units, pilot="pilot-1", party="vega"):
-        world.fact(pilot, "observed", {"events": Fills.told(("buy", "ore", units, 10, party))}, [
+    def taken(self, world, units, pilot="pilot-1", party="vega", **more):
+        world.fact(pilot, "observed", {"events": Fills.told(("buy", "ore", units, 10, party), **more)}, [
             (self.SPENT, f"asset:escrow:pilot:{pilot}", "cr", 1000 * units, "cash_realized"), (f"stock:pilot_storage:{pilot}:aurora:ore", "revenue:purchase_volume:ore", "item:ore", units, "cash_realized")])
 
     def back(self, world, amount, worth, shown=True):
@@ -3346,6 +3367,16 @@ class Offers(Small):
                     self.shows(rest, -5000)
                 self.stands(rest, 45_823, 0, 4177, 0)
 
+    def test_a_fill_takes_the_tax_of_its_own_offer_or_else_of_the_oldest(self):
+        for units, named, tax in (4, {}, 177), (4, {"orderId": "order-1"}, 177), (4, {"orderId": "order-2"}, 88), (13, {}, 488), (18, {}, 600):
+            world = World(["pilot-1"], 50_000)
+            self.bid(world, order_id="order-1")
+            self.bid(world, tax=200, order_id="order-2")
+            self.stands(world, 31_400, 18_600, 0, 600)
+            self.taken(world, units, **named)
+            cost = 1000 * units + tax
+            self.stands(world, 31_400, 18_600 - cost, cost, 600 - tax)
+
     def test_an_offer_that_is_partly_filled_at_once_pays_tax_on_that_part_only(self):
         for shown in True, False:
             world = World(["pilot-1"], 50_000)
@@ -3379,14 +3410,18 @@ class Offers(Small):
         self.assertEqual((self.ends(world), self.early()), ({"asset:cash": 45_823, "asset:stock": 4177, "equity:opening": -50_000}, {("bids:faction", "cr"): -177}))
 
     def test_tax_on_a_trade_between_own_pilots_is_a_cost(self):
-        world = World(["pilot-1", "pilot-2"], 25_000)
-        self.bought(world, "ore", 4, 200)
-        self.bid(world, pilot="pilot-2")
-        world.fact("pilot-1", "command", world.command("spacemolt", "sell", item_id="ore", quantity_sold=4, total_earned=40, fills=Fills.fills(("pilot-2", 4, 10))), [
-            (PAID, "revenue:market_sale", "cr", 4000, "cash_realized"), ("expense:cogs_volume:ore", ORE, "item:ore", 4, "cash_realized")])
-        self.taken(world, 4, "pilot-2", "pilot-1")
-        self.assertEqual(self.ends(world), {"asset:cash": 50_000 - 800 - 9400 + 4000, "asset:restricted": 5223, "asset:stock": 800, "expense:fee": 177, "equity:opening": -50_000})
-        self.assertEqual((self.held(), self.early(), self.noted()), ({"ore locker:aurora": 4}, {("bids:pilot-2", "cr"): 223}, {}))
+        for asked, told in ({}, {}), ({"order_id": "order-1"}, {"orderId": "order-1"}):
+            world = World(["pilot-1", "pilot-2"], 25_000)
+            self.bought(world, "ore", 4, 200)
+            self.bid(world, pilot="pilot-2", **asked)
+            world.fact("pilot-1", "command", world.command("spacemolt", "sell", item_id="ore", quantity_sold=4, total_earned=40, fills=Fills.fills(("pilot-2", 4, 10))), [
+                (PAID, "revenue:market_sale", "cr", 4000, "cash_realized"), ("expense:cogs_volume:ore", ORE, "item:ore", 4, "cash_realized")])
+            self.taken(world, 4, "pilot-2", "pilot-1", **told)
+            self.assertEqual(self.ends(world), {"asset:cash": 50_000 - 800 - 9400 + 4000, "asset:restricted": 5223, "asset:stock": 800, "expense:fee": 177, "equity:opening": -50_000})
+            self.assertEqual((self.held(), self.early(), self.noted()), ({"ore locker:aurora": 4}, {("bids:pilot-2", "cr"): 223}, {}))
+            world.fact("pilot-2", "command", world.command("spacemolt_market", "cancel_order", returned_credits=60), [
+                ("asset:pilot_wallet:pilot-2", "revenue:market_sale", "cr", 6000, "cash_realized"), ("revenue:market_sale", "asset:escrow:pilot:pilot-2", "cr", 5000, "cash_realized")])
+            self.assertEqual(self.ends(world), {"asset:cash": 50_000 - 800 - 177 + 6000 - 5223, "asset:stock": 800, "expense:fee": 177, "equity:opening": -50_000, "equity:unidentified": 5223 - 6000})
 
     def test_what_a_trade_left_over_and_offered_by_itself_is_set_aside(self):
         for shown in True, False:
@@ -4565,7 +4600,7 @@ UNCLEAR = (
 
 class Random(World):
     def __init__(self, seed, pace=1, early=0):
-        self.dice, self.pace = random.Random(seed), pace
+        self.dice, self.pace, self.soon = random.Random(seed), pace, 0
         super().__init__([f"pilot-{number}" for number in range(1, self.dice.randint(2, 5))])
         self.at -= early
         self.gaps, self.results, self.spent, self.found, self.away, self.waiting, self.unread = [], Counter(), 0, 0, [], [], []
@@ -4581,7 +4616,7 @@ class Random(World):
             self.arrive()
 
     def step(self):
-        return self.dice.randint(1, 40_000 * self.pace), self.dice.randint(0, 5000 * self.pace)
+        return self.dice.randint(1, self.soon or 40_000 * self.pace), self.dice.randint(0, 5000 * self.pace)
 
     def counts(self, amount):
         return amount if self.at >= START else 0
@@ -4719,7 +4754,9 @@ class Random(World):
         units, item, id = self.dice.randint(1, has), unit[5:], f"trade-{self.seq}"
         self.fact(pilot, "command", {**self.command("spacemolt_transfer", "trade_offer", trade_id=id), "args": {
             "target": other, "offer_items": [{"item_id": item, "quantity": units}], "request_credits": price / 100}}, [])
-        sides = [lambda: self.fact(pilot, "observed", {"events": [{"name": "trade_complete", "detail": {"tradeId": id}}]}, Said.loose(pilot, price, **{item: -units}))]
+        message = {"events": [{"name": "trade_complete", "detail": {"tradeId": id}}]}
+        parts = self.dice.choice(([(message, {"cr": price, item: -units})], [(message, {"cr": price}), ({}, {item: -units})], [({}, {item: -units}), (message, {"cr": price})]))
+        sides = [lambda: self.shows(pilot, parts)]
         if other == "vega":
             self.results["revenue:goods"] -= price
         else:
@@ -4728,6 +4765,12 @@ class Random(World):
                 (f"stock:pilot_cargo:{other}:{item}", f"revenue:player_trade_volume:{item}", unit, units, "cash_realized")]))
         for side in self.dice.sample(sides, len(sides)):
             side()
+
+    def shows(self, pilot, parts):
+        for payload, moved in parts:
+            self.fact(pilot, "observed", payload, Said.loose(pilot, **moved))
+            self.soon = 9999
+        self.soon = 0
 
     def tardy(self, pilot):
         if stock := self.stock(f"hold:{pilot}"):

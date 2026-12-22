@@ -102,7 +102,7 @@ class Story(Hearing, Recall):
         return total
 
     def taxed(self, fact, where, amount, deal=None):
-        if where.role != "escrow" or amount <= 0:
+        if amount <= 0:
             return 0
         total, own = 0, where.lot != "bids:faction"
         for fill in fact.fills:
@@ -565,7 +565,8 @@ class Story(Hearing, Recall):
 
     def carry(self, giver, taker, actor, goods, price=()):
         clocks, first = {"effective": min(giver.at, taker.at), "observed": max(giver.seen_at, taker.seen_at)}, min(giver, taker, key=Fact.order)
-        moved, received, loads = self.gifts[first.id], max(giver.received, taker.received), collections.OrderedDict()
+        both, moved, loads = (giver, taker, *self.rests[giver.id], *self.rests[taker.id]), self.gifts[first.id], collections.OrderedDict()
+        received = max(one.received for one in both)
         for one, two, passes in (giver, taker, goods), (taker, giver, price):
             for amount, gave, got in passes:
                 moved += [(gave.source, gave.unit, -amount, received, one, gave.deal), (got.sink, got.unit, amount, received, two, got.deal)]
@@ -575,7 +576,7 @@ class Story(Hearing, Recall):
         paid = [{**line("cr", amount, gave.source.hold), "to": got.sink.hold} for amount, gave, got in price]
         for number, (sink, data) in enumerate(loads.values()):
             price = {"cash": paid} if paid and number == 0 else {}
-            self.put(giver, f"give/{taker.id}", "move", {**data, **price, "to": sink.hold}, {"actor": actor}, [taker], **clocks)
+            self.put(giver, f"give/{taker.id}", "move", {**data, **price, "to": sink.hold}, {"actor": actor}, both, **clocks)
 
     def between(self):
         gives, gets, pilots = collections.defaultdict(list), [], self.export.pilots

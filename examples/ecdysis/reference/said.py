@@ -47,10 +47,12 @@ class Hearing:
         at = operator.attrgetter("at")
         for fact in self.facts:
             for said in self.statements(fact):
-                row = beside[fact.pilot]
+                row, deal = beside[fact.pilot], said[0].deal if said else None
                 near = row[bisect.bisect_left(row, fact.at - TICK, key=at):bisect.bisect_right(row, fact.at + TICK, key=at)]
                 for other in sorted(near, key=lambda other: (other is not fact, abs(other.at - fact.at), other.order())):
                     said = said and self.meet(fact, other, said)
+                if deal:
+                    self.join(deal, [other for other in near if any(pair.deal == deal for pair in self.pairs[other.id])])
                 if said:
                     self.notes["a message states money or goods that the books do not show at that time"] += 1
 
@@ -140,15 +142,23 @@ class Hearing:
             sums[one.unit, how] -= new
             self.reword(fact, one, new)
             self.spoken[fact.id][one.unit, one.word] += told + new
-            self.named[fact.at, fact.pilot, one.word] += new if one.account and one.word else 0
+            self.named[fact.at, fact.pilot, one.word] += new if one.account else 0
             left = abs(one.amount) - told - new
-            if new and fact is not teller:
+            if new:
                 self.rests[fact.id].append(teller)
-            if new and one.deal and one.deal[2]:
-                self.rests[fact.id].append(self.export.offers[one.deal[2]].fact)
+                if one.deal and one.deal[2]:
+                    self.rests[fact.id].append(self.export.offers[one.deal[2]].fact)
             if left:
                 rest.append(one._replace(amount=left if one.amount > 0 else -left))
         return rest
+
+    def join(self, deal, shown):
+        for later in shown[1:]:
+            for pair in [pair for pair in self.pairs[later.id] if pair.deal == deal]:
+                self.pairs[later.id].remove(pair)
+                self.pairs[shown[0].id].append(pair)
+                self.travels.append(((pair.sink if pair.sink.held else pair.source).place, pair.unit, shown[0].at, later.at))
+            self.rests[shown[0].id].append(later)
 
     def reword(self, fact, one, left):
         rows, how = [], "found" if one.amount > 0 else "missing"
@@ -158,6 +168,5 @@ class Hearing:
                 left -= part
                 new = pair._replace(amount=part, word=one.word, deal=one.deal)
                 rows.append(new._replace(**{"source" if one.amount > 0 else "sink": self.at(one.account, one.unit, fact, pair.pilot)}) if one.account else new)
-            if pair.amount > part:
-                rows.append(pair._replace(amount=pair.amount - part))
-        self.pairs[fact.id] = rows
+            rows.append(pair._replace(amount=pair.amount - part))
+        self.pairs[fact.id] = [pair for pair in rows if pair.amount]
