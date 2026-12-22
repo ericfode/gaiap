@@ -489,8 +489,11 @@ What `gaiap value JOURNAL.ndjson POLICY.json hauler=750` prints. [Value](value.m
     {"source":"carry-plates","item":"plate","place":"aurora","units":"1","amount":"0","ship":"hauler","hoursMs":"1440000"}]},
   "brings":{"amount":"1200","short":"0","steps":[{"source":"bid","units":"1","each":"1200","amount":"1200"}],"chain":[]}}],
  "crafts":[{"recipe":"plate-from-ore","item":"plate","place":"foundry","job":"smelt","count":"1","units":"100",
-  "parts":[{"item":"ore","place":"foundry","units":"200","brings":"32000"}],
-  "fees":"10000","cost":"30000","brings":"56000","adds":"14000","raises":"13333","saves":"30000","loses":false}],
+  "parts":[{"item":"ore","place":"foundry","units":"200","brings":"32000","best":"32000"}],
+  "fees":"10000","cost":"30000","brings":"56000","adds":"14000","raises":"13333","saves":"30000","loses":false,
+  "best":{"adds":"58000","amount":"100000","short":"0","sales":[{"source":"bid","place":"aurora","units":"100","amount":"120000"}],
+   "chain":[{"source":"ask","item":"fuel","place":"foundry","units":"40","amount":"20000","ship":null,"hoursMs":"0"},
+    {"source":"carry-plates","item":"plate","place":"aurora","units":"100","amount":"0","ship":"hauler","hoursMs":"144000000"}]}}],
  "openings":[{"item":"plate","place":"aurora","price":"1200","left":"100","units":"100","first":"70000","hoursMs":{"hauler":"144000000"},
   "gain":"50000","each":"500","perHour":"1250","above":"20000","ends":"bid"}]}
 ```
@@ -498,9 +501,10 @@ What `gaiap value JOURNAL.ndjson POLICY.json hauler=750` prints. [Value](value.m
 | Field | Meaning |
 |---|---|
 | `usual` | What a ship hour usually earns, by kind of ship, as you gave it |
-| `prices` | One unit of each good and place that a quote or a way names, by `item` and `place`. `gets`, `full` and `brings`, and `outside` when you ask for units |
+| `prices` | One unit of each good and place that a quote or a way names, by `item` and `place`. `gets`, `full` and `brings`, and `outside` and `best` when you ask for units |
 | `amount` | For all units but the `short` ones. `null` if nobody can give any |
 | `steps` | Where the units come from: `ask`, a way, or in `brings` `bid`, `sold` and `gets`. They add up to the units and to the amount |
 | `chain` | All that is bought and done for it. `units` are rounded up, `amount` holds credits only. In `full` the rest of the amount is the worth of the hours |
 | `crafts` | `count`: jobs. `raises`: what comes out ÷ what goes in, in parts of 10,000. `adds`, `raises` and `saves` are `null` if a price is missing |
+| `best` | `sales`: where the units go and what they bring there. `amount`: that, less the `chain` of the way. `adds`: the same sum as `adds` beside it, with the product and the parts at their best |
 | `openings` | `first`: credits before the bid pays. `hoursMs`: by kind of ship. `ends`: `bid`, `credits`, `most of WAY`, `ITEM at PLACE` or `price` |

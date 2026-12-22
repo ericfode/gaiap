@@ -76,6 +76,6 @@ fn scarce(market: &Market, runs: &[u128], prices: &[u128]) -> String {
     match dearest.map(|at| market.origins[at]) {
         Some(Origin::Ask(ask)) => format!("{} at {}", ask.item, ask.place),
         Some(Origin::Way(way)) => format!("most of {}", way.id),
-        None => "price".to_string(),
+        _ => "price".to_string(),
     }
 }
