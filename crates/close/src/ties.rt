@@ -7,7 +7,8 @@ use crate::borne;
 use crate::audit::{Check, line_of, maybe, num, rows, sum, word};
 use crate::board::BASICS;
 use crate::cash::ACTIVITIES;
-use crate::doubts::WAKES;
+use crate::doubts::{UNDONE, WAKES};
+use crate::things::{meets, spared};
 use crate::habit::WEEK;
 use crate::late;
 use crate::open::{BUILDING, FAR, RESTS, under};
@@ -233,6 +234,7 @@ struct Case<'a> {
     blind: bool,
     runs: bool,
     solid: bool,
+    firm: bool,
     aim: Option<Aim>,
     least: Option<i128>,
     row: &'a J,
@@ -243,7 +245,7 @@ type Things<'a> = BTreeMap<&'a str, i128>;
 #[derive(Clone)]
 struct Reach<'a> {
     sway: Sway,
-    takes: Things<'a>,
+    takes: BTreeMap<&'a str, [i128; 2]>,
     count: i128,
 }
 
@@ -270,7 +272,7 @@ impl Case<'_> {
 
     fn worst(&self, things: &Things, reach: &Reach, less: &Sway) -> Sway {
         let mut out = reach.sway;
-        out.spare(reach.takes.iter().map(|(thing, taken)| (*taken - things.get(thing).copied().unwrap_or(0)).max(0)).sum());
+        out.spare(reach.takes.iter().map(|(thing, [undone, others])| spared(things.get(thing).copied().unwrap_or(0), self.firm, *undone, *others)).sum());
         if self.solid { out.down = out.down.max(-self.value.max(0)); }
         out.add(less, 1);
         out
@@ -287,7 +289,7 @@ impl<'a> Reach<'a> {
 
     fn add(&mut self, kind: &str, shift: &'a J) -> R<()> {
         let mut takes = BTreeMap::new();
-        for take in rows(shift, "takes")? { takes.insert(word(take, "thing")?, num(take, "amount")?); }
+        for take in rows(shift, "takes")? { takes.insert(word(take, "thing")?, if UNDONE.contains(&kind) { [num(take, "amount")?, 0] } else { [0, num(take, "amount")?] }); }
         let wakes = if shift.at("wakes")?.is_null() { 0 } else { 1 + yes(word(shift, "wakes")? == WAKES[1]) as usize };
         let sway = Sway::of(maybe(shift, "low")?, maybe(shift, "high")?, [num(shift, "fewer")?, num(shift, "more")?, num(shift, "stuck")?], wakes, kind != "no-purpose");
         *self = self.with(&Reach { sway, takes, count: 1 });
@@ -296,7 +298,10 @@ impl<'a> Reach<'a> {
 
     fn with(&self, other: &Reach<'a>) -> Reach<'a> {
         let mut out = self.clone();
-        for (thing, amount) in &other.takes { *out.takes.entry(*thing).or_insert(0) += *amount; }
+        for (thing, taken) in &other.takes {
+            let sum = out.takes.entry(*thing).or_insert([0; 2]);
+            *sum = [sum[0] + taken[0], sum[1] + taken[1]];
+        }
         out.sway.add(&other.sway, 1);
         out.count += other.count;
         out
@@ -340,10 +345,12 @@ fn cases(doc: &J) -> R<BTreeMap<&str, Case<'_>>> {
     for row in rows(doc, "verdicts")? {
         let id = word(row, "id")?;
         out.insert(id, Case { value: num(row, "value")?, friendly: plus(maybe(row, "friendly")?, Some(num(row, "elsewhere")?)), bar: num(row, "bar")?, credits: word(row, "unit")? == "cr", strict: matches!(id, "earned" | "repeats" | "without-friends"),
-            blind: late.contains(id), runs: runs.contains(id), solid: id.starts_with("in-stock:"), aim: aims.get(id).cloned(), least: if id.starts_with("reached:") { None } else { Some(yes(id.starts_with("in-stock:"))) }, row });
+            blind: late.contains(id), runs: runs.contains(id), solid: id.starts_with("in-stock:"), firm: firm(id), aim: aims.get(id).cloned(), least: if id.starts_with("reached:") { None } else { Some(yes(id.starts_with("in-stock:"))) }, row });
     }
     Ok(out)
 }
+
+fn firm(id: &str) -> bool { matches!(id, "solvent" | "pays-debts") }
 
 fn things(doc: &J) -> R<Things<'_>> {
     let mut out = BTreeMap::new();
@@ -352,17 +359,18 @@ fn things(doc: &J) -> R<Things<'_>> {
 }
 
 fn once(doc: &J, check: &mut Check, things: &Things) -> R<()> {
-    let mut sums: BTreeMap<(&str, &str), i128> = BTreeMap::new();
+    let mut sums: BTreeMap<(&str, &str), [i128; 3]> = BTreeMap::new();
     for row in rows(doc, "doubts")? {
+        let undone = UNDONE.contains(&word(row, "kind")?);
         for shift in rows(row, "shifts")? {
             for take in rows(shift, "takes")? {
                 let (verdict, thing, amount) = (word(shift, "verdict")?, word(take, "thing")?, num(take, "amount")?);
-                check.same(&format!("{verdict}:{thing}:taken"), yes(0 < amount && amount <= things.get(thing).copied().unwrap_or(0)), 1);
-                *sums.entry((verdict, thing)).or_insert(0) += amount;
+                check.same(&format!("{verdict}:{thing}:taken"), yes((0 < amount || undone && amount < 0) && (undone && !firm(verdict) || amount <= things.get(thing).copied().unwrap_or(0))), 1);
+                sums.entry((verdict, thing)).or_insert([0; 3])[if undone { (amount > 0) as usize } else { 2 }] += amount;
             }
         }
     }
-    for ((verdict, thing), taken) in &sums { check.same(&format!("{verdict}:{thing}:twice"), yes(*taken > things.get(thing).copied().unwrap_or(0)), 1); }
+    for ((verdict, thing), taken) in &sums { check.same(&format!("{verdict}:{thing}:twice"), yes(meets(things.get(thing).copied().unwrap_or(0), firm(verdict), *taken)), 1); }
     let whole_stock = word(doc.at("rules")?, "pools")? == "entity";
     for row in rows(doc, "things")? {
         let (id, line) = (word(row, "id")?, word(row, "line")?);

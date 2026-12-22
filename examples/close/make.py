@@ -1184,7 +1184,7 @@ def gaps():
         "doubts/no-evidence|-|-|-/amount": 400, "doubts/suspected-repeat|-|-|-/amount": 700, "doubts/unpriced-cost|quarry|ore|-/amount": 4,
         "doubts/uncounted|treasury|-|-/amount": 13900, "resources/ore|quarry/unpriced": 2, "resources/ore|quarry/unpricedOut": 4,
         "notes/unpriced|held|-|ore/amount": 2, "notes/unpriced|used|-|ore/amount": 4,
-        "verdicts/earned/value": 4050, "verdicts/earned/high": 4350, "verdicts/earned/low": 4050 - 250 - 900 - 400 - 700 - 2000 - 13900 - 2 * 500}
+        "verdicts/earned/value": 4050, "verdicts/earned/high": 4350, "verdicts/earned/low": 4050 - 2000 - 13900 - 2 * 500}
     return [("", books, rules, expect)]
 
 
@@ -1513,6 +1513,97 @@ def no_record():
                                    count("count-cash", 7, 100000, "cr", "treasury")], rules, {
                 "verdicts/earned/value": 15000, "verdicts/earned/low": 10000, "doubts/suspected-repeat|-|-|-|-|-/amount": 5000, "doubts/suspected-repeat|-|-|-|-|-/count": 1,
                 "doubts/suspected-repeat|-|-|-|-|-/entries/0": "rent-2", "notes/suspected-repeat|-|-|-/count": 1})]
+
+
+@case
+def worst_of_both():
+    purse, claim = "asset:cash place=treasury", "asset:receivable lot=claim-1"
+    friend, shop = [*PARTIES, {"id": "pilot-5", "kind": "related"}], [purpose("shop", aim="earn")]
+
+    def sold(key, item, units, price, cost, into=purse, **more):
+        return entry(key, "sell", more.pop("at", DAY), [mv(price, "cr", f"revenue:goods item={item}", into), mv(cost, "cr", f"asset:stock item={item}", f"expense:goods item={item}", "allocated"),
+                                                        mv(units, f"item:{item}", "held:free", "out:sold")], place="aurora", party="pilot-5", **{"purpose": "shop", **more})
+
+    def bought(key, hour, units, price, wanted):
+        return entry(key, "buy", hour * DAY // 24, [mv(price, "cr", purse, "asset:stock item=water"), mv(units, "item:water", "in:bought", "held:free")], place="aurora", party="vega", purpose=wanted)
+
+    crates = [entry("open", "open", 0, cash(100000) + stock("crate", 10, 8000, "aurora"))]
+    plates = [entry("open", "open", 0, cash(100000) + stock("plate", 10, 5000, "aurora"))]
+    void = entry("s/r2", "sell", DAY, [mv(4000, "cr", purse, "revenue:goods item=plate"), mv(2000, "cr", "expense:goods item=plate", "asset:stock item=plate", "allocated"), mv(4, "item:plate", "out:sold", "held:free")],
+                 known=2 * DAY, evidence=[], corrects="s", revision=2, place="aurora", party="pilot-5", purpose="shop")
+    counted = lambda amount: count("count-cash", 7, amount, "cr", "treasury")
+    rules = lambda **more: policy(7 * DAY, places=PLACES, parties=friend, **{"purposes": shop, **more})
+    pays, bare = "verdicts/pays:purpose:shop/", "doubts/no-evidence|-|-|shop/shifts/"
+    return [
+        ("shown", [*crates, sold("s", "crate", 10, 15200, 8000), counted(115200)], rules(), {
+            pays + "value": 15200 - 8000, pays + "friendly": 15200, pays + "low": 0 - 8000, pays + "high": 7200, "verdicts/earned/low": 7200, "verdicts/solvent/low": 115200 - 15200}),
+        ("no-record", [*crates, sold("s", "crate", 10, 15200, 8000, evidence=[]), counted(115200)], rules(), {
+            pays + "value": 7200, pays + "low": -8000, pays + "high": 7200, bare + "pays:purpose:shop": None, "verdicts/earned/low": 0, bare + "earned/low": -7200,
+            "verdicts/solvent/low": 115200 - 15200, bare + "solvent": None, "doubts/no-evidence|-|-|shop/amount": 15200, "doubts/friend-paid|-|-|-|pilot-5/amount": 15200}),
+        ("no-time", [*crates, sold("s", "crate", 10, 15200, 8000, at=None, seen=3 * DAY, known=3 * DAY)], rules(), {
+            pays + "value": 0, pays + "low": 7200 - 15200, pays + "high": 7200, "doubts/no-clock|-|-|shop/shifts/pays:purpose:shop/low": -8000, "doubts/no-clock|-|-|shop/shifts/pays:purpose:shop/high": 7200}),
+        ("typed-away", [*plates, sold("s", "plate", 4, 4000, 2000), void], rules(quotes=[quote("plate", "aurora", "bid", 400, 10, 1)]), {
+            pays + "value": 0, pays + "low": 4 * 400 - 2000, pays + "high": 4000 - 2000, bare + "pays:purpose:shop/low": 2000 - (4000 - 1600), bare + "pays:purpose:shop/high": 2000}),
+        ("no-purpose", [entry("open", "open", 0, cash(100000)), bought("a", 1, 10, 4000, "shop"), bought("b", 2, 10, 4000, "order-1"), sold("s", "water", 20, 12000, 8000, purpose=None)],
+         rules(purposes=[*shop, purpose("order-1", level="order", aim="earn")]), {
+            pays + "value": 0, pays + "low": 6000 - 4000 - 6000, pays + "high": 6000 - 4000, "verdicts/pays:purpose:order-1/low": -4000, "verdicts/pays:purpose:order-1/high": 2000,
+            "doubts/no-purpose|-|-|shop/shifts/pays:purpose:shop/low": -4000}),
+        ("on-credit", [*crates, sold("s", "crate", 10, 20000, 8000, claim, evidence=[]), counted(100000)], rules(), {
+            "verdicts/earned/value": 12000, "verdicts/earned/low": 12000 - 20000, bare + "earned": None, "verdicts/solvent/value": 120000, "verdicts/solvent/low": 120000 - 20000, bare + "solvent": None,
+            pays + "low": -8000, "doubts/friend-owes|-|-|-|pilot-5/amount": 20000}),
+        ("paid-in", [entry("open", "open", 0, cash(100000)), entry("gift", "fund", DAY, [mv(50000, "cr", "equity:contributed", purse)], evidence=[], party="pilot-5"), counted(150000)], rules(purposes=[]), {
+            "verdicts/solvent/value": 150000, "verdicts/solvent/low": 100000, "verdicts/pays-debts/low": 100000, "doubts/no-evidence|-|-|-/shifts/solvent": None, "doubts/friend-paid|-|-|-|pilot-5/amount": 50000})]
+
+
+@case
+def half_returned():
+    purse, claim, goods = "asset:cash place=treasury", "asset:receivable lot=claim-1", "asset:stock item=crate"
+    friend = [*PARTIES, {"id": "pilot-5", "kind": "related"}]
+
+    def sold(price, into):
+        return entry("s", "sell", DAY, [mv(price, "cr", "revenue:goods item=crate", into), mv(8000, "cr", goods, "expense:goods item=crate", "allocated"), mv(10, "item:crate", "held:free", "out:sold")],
+                     place="aurora", party="pilot-5", purpose="shop")
+
+    def undone(units, price, into):
+        cost = units * 800
+        return entry("s/r2", "sell", DAY, [
+            mv(price, "cr", into, "revenue:goods item=crate"), mv(cost, "cr", "expense:goods item=crate", goods, "allocated"), mv(units, "item:crate", "out:sold", "held:free"),
+            mv(price, "cr", "liability:borrowed lot=s", into), mv(cost, "cr", goods, f"{goods} lot=s", "allocated"), mv(units, "item:crate", "held:free", "held:away lot=s")],
+            known=3 * DAY, evidence=["b", "proof-b"], corrects="s", revision=2, place="aurora", party="pilot-5", purpose="shop")
+
+    def back(units, kind, *settled):
+        return entry("b", kind, 3 * DAY, [mv(units * 800, "cr", f"{goods} lot=s", goods, "allocated"), mv(units, "item:crate", "held:away lot=s", "held:free"),
+                                          *(mv(amount, "cr", source, "liability:borrowed lot=s") for amount, source in settled)], place="aurora", party="pilot-5", purpose="shop")
+
+    def week(rows, coins, crates, **expect):
+        books = [entry("open", "open", 0, cash(100000) + stock("crate", 10, 8000, "aurora")), *rows, count("count-cash", 7, coins, "cr", "treasury"), count("count-crate", 7, crates, "item:crate", "aurora")]
+        return books, policy(7 * DAY, places=PLACES, parties=friend, purposes=[purpose("shop", aim="earn")], quotes=[quote("crate", "aurora", "bid", 300, 10, 0)]), expect["numbers"]
+
+    pays, owes = "verdicts/pays:purpose:shop/", "doubts/friend-owes|-|-|-|pilot-5/"
+    return [
+        ("paid-in-cash", *week([sold(8000, purse), undone(5, 4000, purse), back(5, "buy", (4000, purse))], 104000, 5, numbers={
+            pays + "value": 0, pays + "friendly": 4000 - 5 * 300, pays + "low": 1500 - 4000, "verdicts/earned/low": 0})),
+        ("on-credit", *week([sold(8000, claim), undone(5, 4000, claim), back(5, "buy", (4000, purse))], 96000, 5, numbers={
+            pays + "value": 0, pays + "low": -8000, "verdicts/earned/low": -8000, owes + "amount": 8000, "position/receivables/closing": 8000, "position/borrowings/closing": 0,
+            "trust/pilot-5/unpaid/0/line": "sales", "trust/pilot-5/unpaid/0/amount": 4000, "trust/pilot-5/unpaid/1/line": "uncollectible", "trust/pilot-5/unpaid/1/amount": 4000})),
+        ("as-a-gift", *week([sold(8000, claim), undone(10, 8000, claim), back(10, "gift", (8000, "equity:contributed"))], 100000, 10, numbers={
+            pays + "value": 0, pays + "low": 0, pays + "answer": "quiet", "verdicts/earned/low": 0, owes + "amount": 8000, "trust/pilot-5/paidIn": 0, "trust/pilot-5/rest": 8000})),
+        ("for-less", *week([sold(10000, claim), undone(10, 10000, claim), back(10, "buy", (6000, purse), (4000, "revenue:gain item=crate"))], 94000, 10, numbers={
+            "result/net": 4000, "verdicts/earned/low": 4000 - 10000, pays + "value": 4000, pays + "low": -6000, owes + "amount": 10000, "trust/pilot-5/paidAbove": 0}))]
+
+
+@case
+def never_counted():
+    def week(evidence, **more):
+        books = [entry("open", "open", 0, cash(100000) + stock("plate", 10, 8000, "aurora")), entry("s", "sell", DAY, [
+            mv(6000, "cr", "revenue:goods item=plate", "asset:cash place=treasury"), mv(4000, "cr", "asset:stock item=plate", "expense:goods item=plate", "allocated"), mv(5, "item:plate", "held:free", "out:sold")],
+            evidence=evidence, place="aurora", party="vega")]
+        return books, policy(7 * DAY, places=PLACES, parties=PARTIES), {"verdicts/earned/value": 2000, "verdicts/earned/low": -108000, "verdicts/solvent/value": 110000, "verdicts/solvent/low": 0, **more}
+
+    mine = "doubts/no-evidence|-|-|-/shifts/"
+    return [("shown", *week(["proof-s"], **{"doubts/uncounted|treasury|-|-/shifts/earned/low": -106000, "doubts/uncounted|aurora|plate|-/shifts/earned/low": -4000})),
+            ("no-record", *week([], **{mine + "earned/low": -2000, mine + "earned/takes/0/amount": 6000, mine + "earned/takes/1/amount": -4000, mine + "solvent/low": -2000,
+                                       "things/t1/line": "cash", "things/t1/amount": 106000, "things/t2/line": "stock", "things/t2/amount": 4000}))]
 
 
 @case

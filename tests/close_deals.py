@@ -1,6 +1,7 @@
 """The second close on deals with friends and strangers, and on what came in without a price"""
 
 import collections
+import copy
 import functools
 import itertools
 
@@ -37,6 +38,12 @@ class Offers:
         self.fresh, self.way = close.fresh, -1 if side == "bid" else 1
         self.quotes = [{"item": q["item"], "place": q["place"], "price": int(q["price"]), "at": int(q["atMs"]), "left": int(q["depth"])}
                        for q in close.p.get("quotes", []) if q["side"] == side and int(q.get("depth") or 0) and int(q["atMs"]) <= known]
+        self.whose, self.served = None, collections.defaultdict(collections.Counter)
+
+    def given_back(self, whose):
+        out = copy.copy(self)
+        out.quotes = [{**q, "left": q["left"] + self.served[whose][i]} for i, q in enumerate(self.quotes)]
+        return out
 
     def take(self, item, time, units, place, elsewhere):
         home = self.near(item, time, units, [place])
@@ -56,6 +63,7 @@ class Offers:
         for q in sorted(ready, key=lambda q: self.way * q["price"]):
             part = min(q["left"], left)
             q["left"] -= part
+            self.served[self.whose][next(i for i, own in enumerate(self.quotes) if own is q)] += part
             left -= part
             worth += part * q["price"]
         return units - left, worth
@@ -115,7 +123,7 @@ class Deals:
     @functools.lru_cache(None)
     def ever_sold(self):
         out = collections.defaultdict(lambda: None)
-        self.sales(out, self.now.all)
+        self.ever_bids = self.sales(out, self.now.all)
         return dict(out)
 
     @functools.lru_cache(None)
@@ -146,44 +154,51 @@ class Deals:
     def sales(self, out, entries, look=None):
         now = look or self.now
         bids, done = Offers(self, "bid", now.known), set()
-        plant = head_of("plant", "asset")
         for e in entries:
             start = self.book.starts[e.id]
             if start in done or not any(self.odd(c, SALES) or self.handed(c, other) for _, _, c, _, other in self.sides([e])):
                 continue
             done.add(start)
-            parts = list(self.sides(x for x in self.deals(now)[start] if x in entries))
-            pieces, ships = {}, {}
-            for x, _, c, d, other in parts:
-                if self.odd(c, SALES):
-                    key = ("sold", head(c), c.party, c.item, c.place, c.purpose)
-                    self.row(out, key).trail.append((x, -d, 0))
-                    pieces.setdefault(key, [0, 0, 0])[0] -= d
-                if self.handed(c, other):
-                    key = ("sold", plant, c.party, good(c.unit)[0], c.place, c.purpose)
-                    self.row(out, key).trail.append((x, 0, d))
-                    pieces.setdefault(key, [0, 0, 0])[1] += d
-                    ships[(c.lot, "" if c.lot else key[3])] = key
-            for x, _, c, d, other in parts:
-                if of(c).code == "out:sold" and real(c):
-                    key = ("sold", head_of("sales", "revenue"), c.party, good(c.unit)[0], c.place, c.purpose)
-                    if key in pieces:
-                        pieces[key][1] += d
-                        out[key].trail.append((x, 0, d))
-                if of(c).code == "expense:goods" and ("sold", head_of("sales", "revenue"), c.party, c.item, c.place, c.purpose) in pieces:
-                    pieces["sold", head_of("sales", "revenue"), c.party, c.item, c.place, c.purpose][2] += d
-                key = ships.get((c.lot, "" if c.lot else c.item))
-                if key and (of(c).line == "plant" or of(c).code == "revenue:gain") and of(other).line != "plant":
-                    pieces[key][2] -= d if of(c).line == "plant" else 0
-                    if not earning(other):
-                        pieces[key][0] -= d
-                        self.row(out, key).trail.append((x, -d, 0))
+            bids.whose = start
+            pieces, steps = self.pieces(self.sides(x for x in self.deals(now)[start] if x in entries))
+            for key, step in steps:
+                self.row(out, key).trail.append(step)
             for key in sorted(pieces):
                 paid, units, cost = pieces[key]
                 before, offers = out[key].above(), bids.take(key[3], e.effective, units, key[4], False) if units > 0 else (0, 0, 0)
                 stays = out[key].release(cost, units, *offers[:2])
                 out[key].book(paid, units, *offers)
                 out[key].bills.append((start, paid, out[key].above() - before, stays))
+        return bids
+
+    def pieces(self, sides):
+        parts, pieces, ships, steps = list(sides), {}, {}, []
+        plant, goods = head_of("plant", "asset"), head_of("sales", "revenue")
+        for x, _, c, d, other in parts:
+            if self.odd(c, SALES):
+                key = ("sold", head(c), c.party, c.item, c.place, c.purpose)
+                steps.append((key, (x, -d, 0)))
+                pieces.setdefault(key, [0, 0, 0])[0] -= d
+            if self.handed(c, other):
+                key = ("sold", plant, c.party, good(c.unit)[0], c.place, c.purpose)
+                steps.append((key, (x, 0, d)))
+                pieces.setdefault(key, [0, 0, 0])[1] += d
+                ships[(c.lot, "" if c.lot else key[3])] = key
+        for x, _, c, d, other in parts:
+            if of(c).code == "out:sold" and real(c):
+                key = ("sold", goods, c.party, good(c.unit)[0], c.place, c.purpose)
+                if key in pieces:
+                    pieces[key][1] += d
+                    steps.append((key, (x, 0, d)))
+            if of(c).code == "expense:goods" and ("sold", goods, c.party, c.item, c.place, c.purpose) in pieces:
+                pieces["sold", goods, c.party, c.item, c.place, c.purpose][2] += d
+            key = ships.get((c.lot, "" if c.lot else c.item))
+            if key and (of(c).line == "plant" or of(c).code == "revenue:gain") and of(other).line != "plant":
+                pieces[key][2] -= d if of(c).line == "plant" else 0
+                if not earning(other):
+                    pieces[key][0] -= d
+                    steps.append((key, (x, -d, 0)))
+        return pieces, steps
 
     def services(self, out):
         settles = lambda c: of(c).element in ("asset", "liability", "equity") and of(c).line not in THINGS
@@ -247,20 +262,21 @@ class Deals:
             if any(bag.values()):
                 way = WAYS.get(of(cell).code, "used")
                 key = (list(WAYS.values()).index(way), good(cell.unit)[0], cell.place or e.at["place"], cell.purpose or e.at["purpose"], self.friendly(e, look), e.effective <= look.start)
-                bags, trail = rows.setdefault(key, (collections.Counter(), []))
+                bags, trail, parts = rows.setdefault(key, (collections.Counter(), [], []))
                 bags.update(bag)
                 trail.append((e, units))
-        return {key: (bag[""], {name: units for name, units in sorted(bag.items()) if name and units}, trail) for key, (bag, trail) in sorted(rows.items(), key=lambda row: row[0])
+                parts.append((e, bag[""]))
+        return {key: (bag[""], {name: units for name, units in sorted(bag.items()) if name and units}, trail, parts) for key, (bag, trail, parts) in sorted(rows.items(), key=lambda row: row[0])
                 if any(bag.values())}
 
     def favor(self, look):
         mine = [row for key, row in self.favored(look).items() if not key[4] and not key[5]]
-        return sum(amount for amount, _, _ in mine), any(units > 0 for _, blind, _ in mine for units in blind.values())
+        return sum(row[0] for row in mine), any(units > 0 for row in mine for units in row[1].values())
 
     def favors(self):
         return [{"way": tuple(WAYS.values())[way], "item": item, "place": word(place), "purpose": word(purpose), "toFriend": aside, "amount": str(amount),
                  "unpriced": [{"item": name, "units": str(units)} for name, units in blind.items()], **followed(trail)}
-                for (way, item, place, purpose, aside, early), (amount, blind, trail) in self.favored(self.now).items() if not early]
+                for (way, item, place, purpose, aside, early), (amount, blind, trail, _) in self.favored(self.now).items() if not early]
 
     @functools.lru_cache(None)
     def stays(self, look):
@@ -278,9 +294,9 @@ class Deals:
 
     def leaning(self, axis, name, ever=False):
         rows = [row for key, row in self.favored(self.now).items() if name in self.up(axis, key[{"place": 2, "purpose": 3}[axis]]) and (ever or not key[5])]
-        if any(units > 0 for _, blind, _ in rows for units in blind.values()):
+        if any(units > 0 for row in rows for units in row[1].values()):
             return None
-        return self.above(axis, name, "related", ever) + sum(amount for amount, _, _ in rows)
+        return self.above(axis, name, "related", ever) + sum(row[0] for row in rows)
 
     def friends(self):
         rows = {}

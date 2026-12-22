@@ -74,6 +74,7 @@ class Bare:
             d.amount, d.earlier = d.amount + row.units, early
             d.inputs.update(row.bag)
             ways[of(row.cell).at] += row.units
+            d.starts[self.book.starts[row.e.id]] += row.units
             for name, bag in bags.items():
                 owners[name].update(bag)
             d.saw(row.e)
@@ -83,6 +84,7 @@ class Bare:
                 continue
             d.inputs = {name: units for name, units in d.inputs.items() if units > 0}
             cost, gone = self.charge(d, self.orders(d.about["purpose"]) if d.earlier else [v for v in self.named(d.about["purpose"], d.about["place"]) if v in self.board], d.inputs), 0
+            d.costs = {v: None if low is None else -low for v, (low, _) in d.shifts.items()}
             self.bear(d, owners)
             for at, units in sorted(ways.items()):
                 before = None if cost is None else share(cost, gone, d.amount)

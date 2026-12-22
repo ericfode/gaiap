@@ -1,0 +1,9 @@
+{
+ "journal": "paid-in-cash.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/value": "0",
+  "verdicts/pays:purpose:shop/friendly": "2500",
+  "verdicts/pays:purpose:shop/low": "-2500",
+  "verdicts/earned/low": "0"
+ }
+}

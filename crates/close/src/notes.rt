@@ -8,7 +8,6 @@ use crate::board::{BASICS, Scene, basics};
 use crate::both;
 use crate::counts::Counts;
 use crate::cuts::Cut;
-use crate::doubts::repeats;
 use crate::frame::{ALL, Amount, BARE, Frame, Stage, Trail, UNKNOWN, earning, ends, good, natural, weak};
 use crate::lines::{Lines, Past, element, line};
 use crate::goods::{AWAY, SERVICE};
@@ -910,7 +909,7 @@ fn outside(scene: &Scene, counts: &Counts) -> Vec<Note> {
     let (mut twice, mut late, mut unseen) = (Batch::new(), Batch::new(), Batch::new());
     let mut after: Vec<Batch> = AFTER.iter().map(|_| Batch::new()).collect();
     let (sold, bought) = (dealt(f, now, "out:sold"), dealt(f, now, "in:bought"));
-    for (later, _) in repeats(scene) { twice.add(f, later); }
+    for later in scene.weak.again.keys() { twice.add(f, *later); }
     for at in 0..f.order.len() {
         let told = f.entry(at).admitted.unwrap_or(0);
         if now.during(at) && told > now.period.to { late.add(f, at); }

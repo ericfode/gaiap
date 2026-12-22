@@ -6,7 +6,7 @@ use wire::{J, R, obj, s};
 use crate::aims::Aims;
 use crate::favors::Favor;
 use crate::frame::{Frame, Trail, UNKNOWN, earning, ends, natural};
-use crate::friends::Deal;
+use crate::friends::{Deal, Market};
 use crate::lines::{Past, pair};
 use crate::open::{OURS, THEIRS, kind};
 use crate::origin::{inherits, returns, spoils};
@@ -16,6 +16,7 @@ use crate::view::View;
 pub struct Trade<'a> {
     pub deals: Vec<Deal<'a>>,
     pub ever: Vec<Deal<'a>>,
+    pub market: Market<'a>,
     pub favors: Vec<Favor<'a>>,
 }
 

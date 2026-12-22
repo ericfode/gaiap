@@ -248,6 +248,17 @@ impl Open {
         out
     }
 
+    pub fn waits(&self, skip: i128) -> Vec<(usize, i128)> {
+        let mut before = skip;
+        let mut out = Vec::new();
+        for piece in self.parts.iter().filter(|piece| piece.late && piece.came < piece.amount) {
+            let gone = before.min(piece.amount - piece.came);
+            before -= gone;
+            if piece.amount - piece.came > gone { out.push((piece.at, piece.amount - piece.came - gone)); }
+        }
+        out
+    }
+
     fn settle(&mut self, came: i128) {
         let mut left = came;
         for piece in self.parts.iter_mut() {

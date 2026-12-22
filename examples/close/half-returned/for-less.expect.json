@@ -1,0 +1,11 @@
+{
+ "journal": "for-less.journal.ndjson",
+ "values": {
+  "result/net": "4000",
+  "verdicts/earned/low": "-6000",
+  "verdicts/pays:purpose:shop/value": "4000",
+  "verdicts/pays:purpose:shop/low": "-6000",
+  "doubts/friend-owes|-|-|-|pilot-5/amount": "10000",
+  "trust/pilot-5/paidAbove": "0"
+ }
+}

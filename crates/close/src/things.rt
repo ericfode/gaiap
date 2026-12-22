@@ -9,6 +9,8 @@ use crate::view::View;
 
 pub type Takes = BTreeMap<usize, i128>;
 
+pub type Sums = BTreeMap<usize, [i128; 2]>;
+
 struct Thing {
     line: usize,
     at: Dims,
@@ -60,6 +62,8 @@ impl Things {
 
     pub fn amount(&self, thing: usize) -> i128 { self.rows[thing].amount.max(0) }
 
+    pub fn spare(&self, firm: bool, sums: &Sums) -> i128 { sums.iter().map(|(thing, [undone, others])| spared(self.amount(*thing), firm, *undone, *others)).sum() }
+
     pub fn twice(&self, takes: &Takes) -> i128 { takes.iter().map(|(thing, taken)| (*taken - self.amount(*thing)).max(0)).sum() }
 
     pub fn share(&mut self, thing: usize) { self.rows[thing].shared = true; }
@@ -74,6 +78,16 @@ impl Things {
                 ("party", word(row.at.party)), ("amount", big(self.amount(thing)))])
         }).collect()
     }
+}
+
+pub fn spared(amount: i128, firm: bool, undone: i128, others: i128) -> i128 {
+    let rest = (amount - undone).max(0);
+    let left = if others > 0 && others >= amount { rest } else { others.min(rest) };
+    others - left + if firm { (undone - amount).max(0) } else { 0 }
+}
+
+pub fn meets(amount: i128, firm: bool, [less, more, others]: [i128; 3]) -> bool {
+    (firm || others > 0) && more + others > amount || others > 0 && less < 0 && others >= amount
 }
 
 fn plain(f: &Frame, line: usize, at: Dims) -> Dims {

@@ -27,8 +27,6 @@ const PRICED: [&str; 2] = ["revenue:goods", "revenue:gain"];
 const COSTS: [&str; 3] = ["expense:goods", "expense:aid", "equity:distributed"];
 
 impl Undone<'_> {
-    pub fn late(&self, f: &Frame, now: &View) -> bool { self.back.is_some_and(|at| f.entry(at).effective.unwrap_or(0) > now.period.to) }
-
     pub fn early(&self, f: &Frame, now: &View) -> bool {
         self.since <= now.period.from && !self.back.is_some_and(|at| f.entry(at).effective.is_some_and(|time| time > now.period.from && time <= now.period.to))
     }

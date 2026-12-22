@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
+use ledger::chart::{CHART, Element};
 use wire::{J, R};
 use crate::audit::{Check, maybe, num, rows, sum, word};
+use crate::lines::line;
 use crate::ties::{climb, folded, kinds, ups, yes};
 
 const CLAIMS: [&str; 3] = ["receivables", "advances", "loans"];
@@ -12,6 +14,11 @@ struct Books<'a> {
     owed: Sums<'a>,
     away: BTreeMap<&'a str, bool>,
     wrong: BTreeMap<&'a str, bool>,
+}
+
+struct Steady<'a> {
+    told: BTreeMap<&'a str, bool>,
+    joint: Option<bool>,
 }
 
 struct Reach<'a> {
@@ -77,9 +84,10 @@ fn books<'a>(doc: &'a J, kinds: &BTreeMap<&'a str, &'a str>) -> R<Books<'a>> {
     Ok(out)
 }
 
-fn steady(doc: &J) -> R<BTreeMap<&str, bool>> {
-    let mut out = BTreeMap::new();
-    for row in rows(doc, "performance")? { out.insert(word(row, "line")?, row.at("repeats")?.flag()?); }
+fn steady(doc: &J) -> R<Steady<'_>> {
+    let joint = doc.at("result")?.at("together")?;
+    let mut out = Steady { told: BTreeMap::new(), joint: if joint.is_null() { None } else { Some(joint.at("repeats")?.flag()?) } };
+    for row in rows(doc, "performance")? { out.told.insert(word(row, "line")?, row.at("repeats")?.flag()?); }
     Ok(out)
 }
 
@@ -106,7 +114,7 @@ fn holds<'a>(check: &mut Check, row: &'a J, books: &mut Books<'a>) -> R<()> {
     Ok(())
 }
 
-fn owes<'a>(row: &'a J, steady: &BTreeMap<&str, bool>, trees: &[(&str, &str, BTreeMap<&'a str, &'a str>)]) -> R<Reach<'a>> {
+fn owes<'a>(row: &'a J, steady: &Steady, trees: &[(&str, &str, BTreeMap<&'a str, &'a str>)]) -> R<Reach<'a>> {
     let mut out = Reach::new();
     out.rest = num(row, "rest")?;
     out.lows.insert("solvent".to_string(), out.rest);
@@ -115,7 +123,7 @@ fn owes<'a>(row: &'a J, steady: &BTreeMap<&str, bool>, trees: &[(&str, &str, BTr
         let (line, amount, fair) = (word(part, "line")?, num(part, "amount")?, num(part, "fair")?);
         *out.lines.entry(line).or_insert(0) += if word(row, "kind")? == "unknown" { fair } else { amount };
         *out.lows.entry("earned".to_string()).or_insert(0) += amount;
-        if steady.get(line) == Some(&true) { *out.lows.entry("repeats".to_string()).or_insert(0) += amount; }
+        if steady.repeats(line) { *out.lows.entry("repeats".to_string()).or_insert(0) += amount; }
         for (_, key, ups) in trees { for up in climb(ups, word(part, key)?) { *out.lows.entry(format!("pays:{key}:{up}")).or_insert(0) += fair; } }
     }
     Ok(out)
@@ -169,6 +177,13 @@ fn doubts<'a>(doc: &'a J, check: &mut Check, books: &Books<'a>, mut friends: BTr
         check.same(&format!("unknown:{id}"), yes(found == wanted || found < wanted && loose), 1);
     }
     Ok(())
+}
+
+impl Steady<'_> {
+    fn repeats(&self, name: &str) -> bool {
+        let class = &CHART[line(name)];
+        self.told.get(name).copied().unwrap_or(match self.joint { None => class.repeats, Some(joint) => joint && class.element == Element::Expense })
+    }
 }
 
 impl<'a> Reach<'a> {

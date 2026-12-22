@@ -1001,7 +1001,7 @@
             "additionalProperties": false,
             "required": ["line", "place", "purpose", "amount", "fair"],
             "properties": {
-              "line": {"enum": ["sales", "services", "finance-income", "support", "grants", "recoveries", "disposal-gains"]},
+              "line": {"enum": ["sales", "services", "finance-income", "support", "grants", "recoveries", "disposal-gains", "uncollectible"]},
               "place": {"$ref": "#/$defs/name-or-none"},
               "purpose": {"$ref": "#/$defs/name-or-none"},
               "amount": {"$ref": "#/$defs/count"},
@@ -1368,7 +1368,7 @@
                   "type": "object",
                   "additionalProperties": false,
                   "required": ["thing", "amount"],
-                  "properties": {"thing": {"type": "string", "pattern": "^t[1-9][0-9]*$"}, "amount": {"$ref": "#/$defs/count"}}
+                  "properties": {"thing": {"type": "string", "pattern": "^t[1-9][0-9]*$"}, "amount": {"$ref": "#/$defs/signed"}}
                 }
               }
             }

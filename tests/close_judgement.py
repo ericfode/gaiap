@@ -12,6 +12,7 @@ from close_late import Lately
 from close_listed import Listed
 from close_lists import Lists, about
 from close_origins import Owning
+from close_states import FIRM, UNDOES, States
 from close_trust import Trusting
 from close_reference import (ACTS, ASIDE, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, SERVES, Close, big, earning, ends, first, good, head, is_cash, is_contract, is_open, line_at, natural, of, netted, pair, real,
                              share, sort_key, weak_parts, word)
@@ -91,6 +92,7 @@ class Doubt:
         self.shifts, self.lines, self.inputs, self.entries, self.takes = {}, {}, collections.Counter(), [], collections.defaultdict(collections.Counter)
         self.sales, self.stuck, self.wakes = collections.defaultdict(lambda: [0, 0]), collections.Counter(), {}
         self.turns, self.over, self.joint, self.large, self.earlier = [], [], False, False, False
+        self.starts, self.costs = collections.Counter(), {}
 
     def push(self, verdict, low, high):
         if low != 0 or high != 0:
@@ -127,7 +129,7 @@ class Doubt:
         self.entries = sorted({e.id: e for e in [*self.entries, *entries]}.values(), key=lambda e: e.key())
 
 
-class Judged(Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deals, Close):
+class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deals, Close):
     def __init__(self, journal, policy):
         super().__init__(journal, policy)
         self.board = self.build_board()
@@ -244,18 +246,20 @@ class Judged(Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deals, Close
 
     def gather(self):
         self.ladder = Ladder(self.dearest)
-        bare = self.unpriced_doubts(Doubt)
-        out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(), *self.late_openings(), *self.stranger_doubts(), *self.friend_doubts(), *self.dear_doubts(), *self.trip_doubts(), *bare, *self.price_doubts(), *self.untested_doubts(),
+        self.bare_ones = self.unpriced_doubts(Doubt)
+        out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(Doubt), *self.late_openings(), *self.stranger_doubts(), *self.friend_doubts(), *self.dear_doubts(), *self.trip_doubts(), *self.bare_ones, *self.price_doubts(), *self.untested_doubts(),
                *self.still_doubts(), *self.claim_doubts(), *self.nameless_doubts(Doubt), *self.late_doubts()]
         for d in out:
             for v, takes in d.takes.items():
+                if d.kind in UNDOES and v not in FIRM:
+                    continue
                 low, high = d.shifts.get(v, (0, 0))
                 d.shifts[v] = (low if low is None else min(0, low + self.twice(takes)), high)
                 d.takes[v] = {thing: min(amount, self.held(thing)) for thing, amount in takes.items()}
             d.shifts = {v: d.shifts.get(v, (0, 0)) for v in d.moved() if v in self.board}
         out = [d for d in out if d.kind == "round-trip" and not d.earlier or d.shifts or d.lines]
         for d in out:
-            if d.kind in ("no-clock", "asserted", "no-evidence", "suspected-repeat"):
+            if d.kind in UNDOES:
                 d.amount = max(self.worth(d) or 0, *(amount or 0 for amount in d.lines.values()), 0)
             if d.kind == "unknown-party":
                 d.amount = max([abs(x) for s in d.shifts.values() for x in s] + [*d.lines.values()], default=0)
@@ -268,19 +272,30 @@ class Judged(Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deals, Close
         return out
 
     def taken(self, name, doubts):
-        sums = collections.Counter()
+        gone, back, others = collections.Counter(), collections.Counter(), collections.Counter()
         for d in doubts:
-            sums.update(d.takes.get(name, {}))
-        return sums
+            for thing, amount in d.takes.get(name, {}).items():
+                (others if d.kind not in UNDOES else gone if amount > 0 else back)[thing] += abs(amount)
+        return gone, back, others
 
     def reach(self, name, doubts):
-        return [d.part(name) for d in doubts], self.twice(self.taken(name, doubts))
+        gone, back, others = self.taken(name, doubts)
+        spare = 0
+        for thing in {*gone, *back, *others}:
+            there, undone = self.held(thing), gone[thing] - back[thing]
+            left = max(0, there - undone)
+            spare += others[thing] - (left if others[thing] and others[thing] >= there else min(others[thing], left))
+            spare += max(0, undone - there) if name in FIRM else 0
+        return [d.part(name) for d in doubts], spare
 
     def shared(self):
         out = set()
         for name in self.board:
-            sums = self.taken(name, [d for d in self.found if name in d.shifts])
-            out |= {(name, thing) for thing, amount in sums.items() if amount > self.held(thing)}
+            gone, back, others = self.taken(name, [d for d in self.found if name in d.shifts])
+            for thing in {*gone, *back, *others}:
+                there, wanted = self.held(thing), others[thing]
+                if (wanted or name in FIRM) and gone[thing] + wanted > there or wanted and back[thing] and wanted >= there:
+                    out.add((name, thing))
         return out
 
     def things(self):
@@ -420,67 +435,12 @@ class Judged(Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deals, Close
                 lines[head(c)] += delta
         return verdicts, {at: delta for at, delta in lines.items() if delta}
 
-    def spread(self, d, truths, sign, entries, sales):
-        ranges, most, takes = {}, {}, {}
-        for posts, sold in zip(truths, sales):
-            verdicts, lines = self.effects(posts, sign)
-            lost = collections.Counter()
-            for c, delta, _, _, owner in posts:
-                if of(c).element == "asset" and owner is None:
-                    lost[self.thing_of(c)] -= sign * delta
-            for v in {*verdicts, *sold}:
-                low, high = ranges.get(v, ((0, 0), (0, 0)))
-                delta, price = verdicts.get(v, 0), sign * sold.get(v, 0)
-                if delta < low[0] and v in ("solvent", "pays-debts"):
-                    takes[v] = {thing: amount for thing, amount in lost.items() if v == "solvent" or thing[0] == "cash"}
-                ranges[v] = min(low, (min(delta, 0), price)), max(high, (max(delta, 0), price))
-            for at, delta in lines.items():
-                most[at] = max(most.get(at, 0), abs(delta))
-        for v, (low, high) in ranges.items():
-            d.push(v, low[0], high[0])
-            d.sell(v, max(-low[1], 0), max(high[1], 0))
-        for at, amount in most.items():
-            d.touch(at, amount)
-        for v, things in takes.items():
-            for thing, amount in things.items():
-                d.take(v, thing, amount)
-        d.saw(*entries)
-
-    def changes(self, truths):
-        return any(any(self.effects(posts, 1)) for posts in truths)
-
     def certain(self, e, m):
         own = lambda c: of(c).code in ("equity:opening", "in:opening")
         if not own(m.a) and not own(m.b):
             return False
         other = m.b if own(m.a) else m.a
         return of(other).element == "liability" and m.a == other or self.counted_since(other, e.effective)
-
-    def weak_doubts(self):
-        groups, twins = {}, {e.id for e in self.twins()}
-        told = lambda m: m.basis == "asserted"
-        for start, chain in self.chains.items():
-            loose, links = [e for e in chain if e in self.now.loose], self.booked(start)
-            posts = lambda entries, wanted: [touch for e in entries for touch in self.touches(e, lambda m: wanted(e, m))]
-            whole, weak, partly = (lambda e, m: True), (lambda e, m: not self.certain(e, m)), (lambda e, m: told(m) and not self.certain(e, m))
-            sure = self.proved(links)
-            open_ones = [e for k, e in enumerate(links) if k >= sure or any(map(told, e.moves))]
-            truths = [posts(links[k:], weak) for k in range(sure, len(links) + 1)]
-            sold = [self.sold_by(links[k:], weak) for k in range(sure, len(links) + 1)]
-            if self.left_over(links[:sure]):
-                truths.insert(1, truths[0] + posts(links[:sure], partly))
-                sold.insert(1, self.sold_by(links[:sure], partly, sold[0]))
-            kind = "asserted" if any(told(m) for e in links for m in e.moves) else "no-evidence"
-            named = self.verdicts_named(loose)
-            for kind, entries, cases, sign, sales in (("no-clock", loose, [posts(loose, whole)], 1, [self.sold_by(loose, whole)]), (kind, open_ones, truths, -1, sold),
-                                                      ("suspected-repeat", links if start in twins else [], [posts(links, whole)], -1, [self.sold_by(links, whole)])):
-                if entries and (self.changes(cases) or kind == "no-clock" and named):
-                    purpose = max(entries, key=lambda e: e.revision).at["purpose"]
-                    d = groups.setdefault((ORDER.index(kind), purpose), Doubt(kind, purpose=purpose))
-                    self.spread(d, cases, sign, entries, sales)
-                    for v, hours in named.items() if kind == "no-clock" else ():
-                        d.wake(v, hours)
-        return [groups[k] for k in sorted(groups)]
 
     def sold_by(self, entries, wanted, beside=()):
         out = collections.Counter(beside)
@@ -564,16 +524,17 @@ class Judged(Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deals, Close
                     about(party).saw(*(e for e, *_ in deal.trail))
         for party, row in self.trusted().items():
             if self.kind_of(party) == "unknown":
-                d, unpaid = about(party), sum(x.amount for x in row.losses if not x.whole and not x.friendly)
-                low, high = d.shifts.get("without-friends", (0, 0))
-                if min(low, -unpaid) or high:
-                    d.shifts["without-friends"] = min(low, -unpaid), high
-                self.may_never_come(d, row)
-                self.may_go_back(d, row)
+                self.may_never_come(about(party), row)
+                self.may_go_back(about(party), row)
         for row in self.dears():
             if row["open"] and self.kind_of(row["party"]) == "unknown":
                 self.dearly(about(row["party"]), row)
-        for d in groups.values():
+        for party, d in groups.items():
+            unpaid = sum(x.amount for x in self.trusted()[party].losses if not x.whole and not x.friendly) if party in self.trusted() else 0
+            (low, high), (down, up) = d.shifts.get("without-friends", (0, 0)), self.without_them(party)
+            low, high = min(low, down - unpaid), max(high, up)
+            if low or high:
+                d.shifts["without-friends"] = low, high
             d.earlier = all(e.effective <= self.now.start for e in d.entries) and not {"solvent", "pays-debts"} & set(d.shifts)
         return [groups[party] for party in sorted(groups)]
 
@@ -692,8 +653,13 @@ class Judged(Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deals, Close
             d.lose(["solvent"], self.thing("work-in-progress", d.about["item"], j["place"], j["lot"], ""), j["blind"])
         return list(out.values())
 
+    def sits_still(self):
+        self.still_doubts()
+        return self.idle_claims
+
+    @functools.lru_cache(None)
     def still_doubts(self):
-        now, groups = self.now, {}
+        now, groups, self.idle_claims = self.now, {}, []
         allowed, work = collections.Counter(), {}
         for c in self.book.cells:
             if of(c).code == "asset:allowance":
@@ -711,6 +677,7 @@ class Judged(Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deals, Close
                 left -= used
             if not left:
                 continue
+            given_up = 0 if goods else o.late - left
             purpose = (work.get(c.lot) or (self.origin(now).owners.get(c.lot, "") if o.kind == "owed-to-us" else "")) if c.lot else ""
             line = line_at("stock") if goods else head(c)
             key = (line, c.party, c.place, purpose)
@@ -723,6 +690,9 @@ class Judged(Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deals, Close
                 d.saw(e)
             thing = self.thing("stock", good(c.unit)[0], c.place, "", "") if goods else self.thing_of(c)
             d.lose([*self.named(purpose, c.place), "solvent"], thing, left)
+            for e, part in () if goods else o.waits:
+                part, given_up = max(0, part - given_up), max(0, given_up - part)
+                self.idle_claims += [(self.book.starts[e.id], v, part, thing) for v in [*self.named(purpose, c.place), "solvent"]] if part else []
             for v in filter(self.pays, self.named(purpose, c.place)):
                 d.stuck[v] += left
             if not purpose:

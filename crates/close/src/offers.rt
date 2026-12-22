@@ -20,11 +20,14 @@ pub struct Offers<'a> {
     bids: bool,
     levels: Vec<Level>,
     by: BTreeMap<(&'a str, &'a str), BTreeMap<u64, Vec<usize>>>,
+    own: BTreeMap<usize, Used>,
 }
+
+pub type Used = Vec<(usize, i128)>;
 
 impl<'a> Offers<'a> {
     pub fn new(f: &Frame<'a>, side: &str, known: u64) -> Offers<'a> {
-        let mut out = Offers { fresh: f.p.limits.fresh, bids: side == "bid", levels: Vec::new(), by: BTreeMap::new() };
+        let mut out = Offers { fresh: f.p.limits.fresh, bids: side == "bid", levels: Vec::new(), by: BTreeMap::new(), own: BTreeMap::new() };
         for quote in &f.p.quotes {
             let depth = quote.depth.unwrap_or(0) as i128;
             if quote.side != side || depth == 0 || quote.at > known { continue; }
@@ -35,6 +38,27 @@ impl<'a> Offers<'a> {
     }
 
     pub fn take(&mut self, item: &str, home: &str, time: u64, units: i128) -> Match {
+        let (out, used) = self.serve(item, home, time, units, &[]);
+        for (at, part) in used { self.levels[at].left -= part; }
+        out
+    }
+
+    pub fn lend(&mut self, deal: usize, item: &str, home: &str, time: u64, units: i128) -> Match {
+        let (out, used) = self.serve(item, home, time, units, &[]);
+        for (at, part) in &used { self.levels[*at].left -= *part; }
+        if !used.is_empty() { self.own.entry(deal).or_insert_with(Vec::new).extend(used); }
+        out
+    }
+
+    pub fn back(&self, deal: usize) -> Used { self.own.get(&deal).cloned().unwrap_or(Vec::new()) }
+
+    pub fn look(&self, back: &mut Used, item: &str, home: &str, time: u64, units: i128) -> Match {
+        let (out, used) = self.serve(item, home, time, units, back);
+        back.extend(used.into_iter().map(|(at, part)| (at, -part)));
+        out
+    }
+
+    fn serve(&self, item: &str, home: &str, time: u64, units: i128, back: &[(usize, i128)]) -> (Match, Used) {
         let mut found: Vec<(bool, i128, usize, usize)> = Vec::new();
         for (spot, ((name, place), times)) in self.by.range((item, "")..).enumerate() {
             if *name != item { break; }
@@ -43,16 +67,18 @@ impl<'a> Offers<'a> {
             for at in self.near(times, time) { found.push((far, if self.bids { -self.levels[at].price } else { self.levels[at].price }, spot, at)); }
         }
         found.sort();
-        let mut out = NONE_FOUND;
+        let (mut out, mut used) = (NONE_FOUND, Vec::new());
         for (far, _, _, at) in found {
-            let level = &mut self.levels[at];
-            let part = level.left.min(units - out.units);
-            level.left -= part;
+            let level = &self.levels[at];
+            let more: i128 = back.iter().filter(|part| part.0 == at).map(|part| part.1).sum();
+            let part = (level.left + more).min(units - out.units);
+            if part <= 0 { continue; }
+            used.push((at, part));
             out.units += part;
             out.price += part * level.price;
             if far { out.far += part; }
         }
-        out
+        (out, used)
     }
 
     fn near(&self, times: &BTreeMap<u64, Vec<usize>>, time: u64) -> Vec<usize> {

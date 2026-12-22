@@ -1,15 +1,16 @@
 use std::collections::BTreeMap;
 use ledger::chart::{CHART, Element};
-use ledger::model::Sym;
+use ledger::model::{Move, Sym};
 use ledger::write::{big, maybe};
 use wire::{J, obj, s};
 use crate::both::THINGS;
 use crate::cuts::Trade;
 use crate::frame::{Frame, RELATED, Trail, UNKNOWN, earning, ends};
-use crate::friends::{self, Bill, Deal};
+use crate::friends::{self, Bill, Deal, Odd};
 use crate::goods::{AWAY, Goods};
 use crate::lines::line;
 use crate::open::{self, OURS, Open, Settled};
+use crate::states::draw;
 use crate::stores::Stores;
 use crate::things::{Takes, Things};
 use crate::values::share;
@@ -17,16 +18,18 @@ use crate::view::View;
 
 const ASIDE: &str = "asset:restricted";
 const GAIN: &str = "revenue:gain";
+const BORROWED: &str = "liability:borrowed";
 const GIFTS: [&str; 4] = ["revenue:support", "revenue:grant", "revenue:recovery", GAIN];
 
 pub struct Rest {
     pub line: usize,
     pub cells: Vec<usize>,
     pub amount: i128,
-    pub entries: Vec<usize>,
+    pub parts: Vec<(usize, i128)>,
 }
 
 pub struct Loss {
+    pub start: usize,
     pub whole: bool,
     pub friendly: bool,
     pub line: usize,
@@ -49,11 +52,18 @@ pub struct Trust<'a> {
     pub losses: Vec<Loss>,
     pub lately: Vec<usize>,
     pub brought: Vec<(usize, i128)>,
+    pub backs: Vec<(usize, i128, i128)>,
     bills: BTreeMap<usize, Vec<(usize, i128)>>,
     drawn: BTreeMap<usize, i128>,
     failed: BTreeMap<(bool, usize), i128>,
     after: BTreeMap<usize, i128>,
     steps: BTreeMap<usize, i128>,
+}
+
+pub struct Stake {
+    pub owed: Vec<(usize, i128)>,
+    pub back: i128,
+    pub soon: i128,
 }
 
 struct Piece {
@@ -67,7 +77,7 @@ struct Piece {
 struct Part {
     at: usize,
     amount: i128,
-    promised: bool,
+    promised: Option<usize>,
     into: Option<usize>,
 }
 
@@ -120,9 +130,11 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>, stores: &Stores<
         if doubted(f, o.cell) { trust.keep(f, goods, stores, o, left); }
     }
     given(f, now, &mut out);
+    let cleared = cleared(f, now);
     for (deals, whole) in [(&trade.deals, false), (&trade.ever, true)] {
         sold(f, now, deals, whole, settled, &mut out);
         vowed(f, now, whole, &mut out);
+        undone(f, now, whole, &cleared, &mut out);
     }
     out.into_values().filter(|trust| trust.told()).collect()
 }
@@ -133,7 +145,35 @@ fn named<'a, 'b>(f: &Frame<'a>, out: &'b mut Trusts<'a>, party: Sym) -> &'b mut 
     out.entry((f.party(party) == UNKNOWN, f.rank(party))).or_insert_with(|| Trust::new(f, party))
 }
 
-fn recent(f: &Frame, now: &View, at: usize) -> bool { now.period.to - f.entry(at).effective.unwrap_or(0) <= f.look() }
+fn recent(f: &Frame, now: &View, at: usize) -> bool { f.entry(at).effective.is_none_or(|time| now.period.to.saturating_sub(time) <= f.look()) }
+
+pub fn stake(f: &Frame, now: &View, seen: &[usize], kept: &[(usize, &Move)], odds: &[Odd]) -> Stake {
+    let ours = |cell: usize| open::kind(f, cell) == Some(OURS) && odd(f, f.cell(cell).at.party);
+    let mut raised: BTreeMap<usize, [i128; 2]> = BTreeMap::new();
+    for (_, m) in kept { for (cell, delta) in ends(m) { if ours(cell) { raised.entry(cell).or_insert([0; 2])[0] += delta; } } }
+    for at in seen { for m in &f.entry(*at).moves { for (cell, delta) in ends(m) { if ours(cell) { raised.entry(cell).or_insert([0; 2])[1] += delta; } } } }
+    let owed: Vec<(usize, i128)> = raised.iter().map(|(cell, [then, booked])| (*cell, (now.closing(*cell) + then - booked).min(*then).max(0))).filter(|x| x.1 > 0).collect();
+    let mut out = Stake { owed, back: 0, soon: 0 };
+    if !kept.first().is_some_and(|x| recent(f, now, x.0)) { return out; }
+    let (open, promised): (i128, i128) = (out.owed.iter().map(|x| x.1).sum(), raised.values().map(|x| x[0]).sum());
+    let (above, paid): (i128, i128) = (odds.iter().map(|odd| odd.above).sum(), odds.iter().map(|odd| odd.paid).sum());
+    let (mut all, mut money) = if odds.is_empty() { (-open, -open) } else { (0, 0) };
+    for (at, m) in kept {
+        for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+            if gift(f, now, *at, cell, other).is_none() && !capital(f, cell, other, delta) { continue; }
+            all -= delta;
+            if !THINGS.contains(&f.class(other).line) { money -= delta; }
+        }
+    }
+    let back = (above - open).min(paid - promised.max(0)).max(0);
+    (out.back, out.soon) = (back + all.max(0), back + money.min(all).max(0));
+    out
+}
+
+fn capital(f: &Frame, cell: usize, other: usize, delta: i128) -> bool {
+    let code = f.class(cell).code;
+    (code == "equity:contributed" || code == "equity:distributed" && delta > 0) && f.class(other).element != Element::Equity
+}
 
 fn gift(f: &Frame, now: &View, at: usize, cell: usize, other: usize) -> Option<Sym> {
     let (class, against, party) = (f.class(cell), f.class(other), f.cell(cell).at.party);
@@ -153,32 +193,46 @@ fn given<'a>(f: &Frame<'a>, now: &View, out: &mut Trusts<'a>) {
         if !now.visible(at) || !recent(f, now, at) { continue; }
         for m in &f.entry(at).moves {
             for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
-                let (code, party) = (f.class(cell).code, f.cell(cell).at.party);
-                let capital = (code == "equity:contributed" || code == "equity:distributed" && delta > 0) && f.class(other).element != Element::Equity;
-                let (free, party) = match gift(f, now, at, cell, other) { Some(party) => (true, party), None if capital => (false, party), None => continue };
+                let (free, party) = match gift(f, now, at, cell, other) { Some(party) => (true, party), None if capital(f, cell, other, delta) => (false, f.cell(cell).at.party), None => continue };
                 steps.push((f.entry(at).effective.unwrap_or(0), delta > 0, steps.len(), Step { free, party, at, amount: -delta, other }));
             }
         }
     }
     steps.sort_by_key(|step| (step.0, step.1, step.2));
     let mut levels: BTreeMap<(bool, u32), Level> = BTreeMap::new();
+    let lent = lent(f, now);
     for (_, _, _, step) in steps {
-        levels.entry((step.free, f.rank(step.party))).or_insert_with(|| Level { party: step.party, all: 0, money: 0, parts: Vec::new() }).take(f, step);
+        let promised = if open::kind(f, step.other) == Some(OURS) { Some(f.chain(step.at)) } else { lent.get(&step.other).copied() };
+        levels.entry((step.free, f.rank(step.party))).or_insert_with(|| Level { party: step.party, all: 0, money: 0, parts: Vec::new() }).take(f, step, promised);
     }
     for ((free, _), level) in levels {
         if level.all == 0 { continue; }
         let trust = named(f, out, level.party);
         let mut promised: BTreeMap<usize, i128> = BTreeMap::new();
-        for part in &level.parts { if part.promised { *promised.entry(f.chain(part.at)).or_insert(0) += part.amount; } }
+        for part in &level.parts { if let Some(start) = part.promised { *promised.entry(start).or_insert(0) += part.amount; } }
         let (mut owed, mut later) = (0, 0);
+        let mut opens: BTreeMap<usize, i128> = BTreeMap::new();
         for (start, amount) in promised {
             let open = trust.draw(start, amount);
+            opens.insert(start, open);
             owed += open;
             later += trust.later(start).min(amount - open);
         }
         let (all, money) = ((level.all - owed).max(0), (level.money.min(level.all) - owed - later).max(0));
         if all == 0 { continue; }
         if free { (trust.above, trust.soon) = (trust.above + all, trust.soon + money); } else { (trust.paid, trust.cash) = (all, money); }
+        let (mut left, mut cash) = (all, money);
+        for part in level.parts.iter().rev() {
+            let open = part.promised.and_then(|start| opens.get_mut(&start)).map(|open| {
+                let part = (*open).min(part.amount);
+                *open -= part;
+                part
+            }).unwrap_or(0);
+            let back = (part.amount - open).min(left);
+            let soon = if part.into.is_none() { back.min(cash) } else { 0 };
+            (left, cash) = (left - back, cash - soon);
+            if back > 0 { trust.backs.push((f.chain(part.at), back, soon)); }
+        }
         let mut goods = (level.all - level.money).max(0).min(all);
         for part in level.parts {
             trust.step(part.at, part.amount);
@@ -213,6 +267,7 @@ fn sold<'a>(f: &Frame<'a>, now: &View, deals: &[Deal<'a>], whole: bool, settled:
         if back > 0 {
             trust.above += back;
             trust.soon += above.min(lately);
+            trust.backs.push((start, back, above.min(lately)));
             trust.step(start, back);
         }
     }
@@ -243,6 +298,50 @@ fn vowed(f: &Frame, now: &View, whole: bool, out: &mut Trusts) {
     }
 }
 
+fn lent(f: &Frame, now: &View) -> BTreeMap<usize, usize> {
+    let mut out = BTreeMap::new();
+    for at in 0..f.order.len() {
+        if !now.visible(at) { continue; }
+        for m in &f.entry(at).moves { if f.class(m.from as usize).code == BORROWED && open::kind(f, m.to as usize) == Some(OURS) { out.insert(m.from as usize, f.chain(at)); } }
+    }
+    out
+}
+
+fn cleared(f: &Frame, now: &View) -> BTreeMap<usize, i128> {
+    let mut out = BTreeMap::new();
+    for at in 0..f.order.len() {
+        if !now.visible(at) { continue; }
+        for m in &f.entry(at).moves { if f.class(m.to as usize).code == BORROWED && f.class(m.from as usize).element != Element::Equity { *out.entry(m.to as usize).or_insert(0) += m.amount as i128; } }
+    }
+    out
+}
+
+fn undone(f: &Frame, now: &View, whole: bool, cleared: &BTreeMap<usize, i128>, out: &mut Trusts) {
+    for trust in out.values_mut() {
+        if !odd(f, trust.party) { continue; }
+        for start in trust.bills.keys().copied().collect::<Vec<usize>>() {
+            let left = trust.owed(start) - trust.failed.get(&(whole, start)).copied().unwrap_or(0);
+            if left <= 0 || !whole && !now.during(start) { continue; }
+            let (mut raised, mut sums): (BTreeMap<usize, i128>, BTreeMap<[u32; 2], Piece>) = (BTreeMap::new(), BTreeMap::new());
+            for link in f.links(start) {
+                if !now.visible(link) { continue; }
+                for m in &f.entry(link).moves {
+                    let (from, to) = (m.from as usize, m.to as usize);
+                    let claim = |cell: usize| open::kind(f, cell) == Some(OURS) && f.cell(cell).at.party == trust.party;
+                    if f.class(from).code == BORROWED && claim(to) { *raised.entry(from).or_insert(0) += m.amount as i128; }
+                    if !claim(from) || f.class(to).element != Element::Revenue { continue; }
+                    let at = f.cell(to).at;
+                    sums.entry([f.rank(at.place), f.rank(at.purpose)]).or_insert(Piece { line: line("uncollectible"), place: at.place, purpose: at.purpose, paid: 0, above: 0 }).paid += m.amount as i128;
+                }
+            }
+            let kept: i128 = raised.iter().map(|(cell, amount)| (*amount).min(cleared.get(cell).copied().unwrap_or(0))).sum();
+            if kept <= 0 { continue; }
+            let pieces: Vec<Piece> = sums.into_values().collect();
+            trust.lose(now, start, whole, left.min(kept), &pieces);
+        }
+    }
+}
+
 fn arrived(f: &Frame, now: &View, start: usize, party: Sym, paid: i128, settled: &Settled) -> i128 {
     let (mut promised, mut later) = (0, 0);
     for link in f.links(start) {
@@ -259,7 +358,7 @@ fn arrived(f: &Frame, now: &View, start: usize, party: Sym, paid: i128, settled:
 
 impl<'a> Trust<'a> {
     fn new(f: &Frame<'a>, party: Sym) -> Trust<'a> {
-        Trust { party, kind: f.party(party), owes: BTreeMap::new(), paid: 0, cash: 0, above: 0, soon: 0, rests: Vec::new(), losses: Vec::new(), lately: Vec::new(), brought: Vec::new(),
+        Trust { party, kind: f.party(party), owes: BTreeMap::new(), paid: 0, cash: 0, above: 0, soon: 0, rests: Vec::new(), losses: Vec::new(), lately: Vec::new(), brought: Vec::new(), backs: Vec::new(),
             bills: BTreeMap::new(), drawn: BTreeMap::new(), failed: BTreeMap::new(), after: BTreeMap::new(), steps: BTreeMap::new() }
     }
 
@@ -277,12 +376,15 @@ impl<'a> Trust<'a> {
         let head = if goods { line("stock") } else { f.head(o.cell) };
         let sums = self.owes.entry(head).or_insert([0; 2]);
         *sums = [sums[0] + whole, sums[1] + whole - rest];
-        let mut entries = Vec::new();
+        let (mut parts, mut upto, mut told) = (Vec::new(), 0, 0);
         for (at, amount) in o.slice(given + came, left - came) {
             *self.steps.entry(at).or_insert(0) += amount;
-            entries.push(at);
+            upto += amount;
+            let part = share(rest, upto, left - came) - told;
+            told += part;
+            parts.push((at, part));
         }
-        if rest > 0 { self.rests.push(Rest { line: head, cells: store.map(|store| store.cells.clone()).unwrap_or(vec![o.cell]), amount: rest, entries }); }
+        if rest > 0 { self.rests.push(Rest { line: head, cells: store.map(|store| store.cells.clone()).unwrap_or(vec![o.cell]), amount: rest, parts }); }
     }
 
     fn lose(&mut self, now: &View, start: usize, whole: bool, lost: i128, pieces: &[Piece]) {
@@ -294,7 +396,7 @@ impl<'a> Trust<'a> {
             told += amount;
             if amount == 0 { continue; }
             let owed = self.bills.get(&start).cloned().unwrap_or(Vec::new());
-            self.losses.push(Loss { whole, friendly: now.friendly(start), line: piece.line, place: piece.place, purpose: piece.purpose, amount, fair: (amount - piece.above).max(0), owed });
+            self.losses.push(Loss { start, whole, friendly: now.friendly(start), line: piece.line, place: piece.place, purpose: piece.purpose, amount, fair: (amount - piece.above).max(0), owed });
         }
         if lost > 0 { *self.failed.entry((whole, start)).or_insert(0) += lost; }
     }
@@ -342,24 +444,15 @@ impl<'a> Trust<'a> {
 }
 
 impl Level {
-    fn take(&mut self, f: &Frame, Step { at, amount, other, .. }: Step) {
+    fn take(&mut self, f: &Frame, Step { at, amount, other, .. }: Step, promised: Option<usize>) {
         let thing = THINGS.contains(&f.class(other).line);
         self.all = (self.all + amount).max(0);
         if !thing { self.money = (self.money + amount).max(0); }
-        if amount > 0 { self.parts.push(Part { at, amount, promised: open::kind(f, other) == Some(OURS), into: if thing { Some(other) } else { None } }); }
+        if amount > 0 { self.parts.push(Part { at, amount, promised, into: if thing { Some(other) } else { None } }); }
         if self.all == 0 { self.parts.clear(); }
     }
 }
 
 impl Loss {
-    pub fn draw(&self, things: &Things, amount: i128) -> Takes {
-        let mut left = amount;
-        let mut out = Takes::new();
-        for (cell, owed) in &self.owed {
-            let part = (*owed).min(left);
-            left -= part;
-            if let (Some(thing), true) = (things.of(*cell), part > 0) { *out.entry(thing).or_insert(0) += part; }
-        }
-        out
-    }
+    pub fn draw(&self, things: &Things, amount: i128) -> Takes { draw(things, &self.owed, amount) }
 }

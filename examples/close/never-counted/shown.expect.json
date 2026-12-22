@@ -1,0 +1,11 @@
+{
+ "journal": "shown.journal.ndjson",
+ "values": {
+  "verdicts/earned/value": "2000",
+  "verdicts/earned/low": "-108000",
+  "verdicts/solvent/value": "110000",
+  "verdicts/solvent/low": "0",
+  "doubts/uncounted|treasury|-|-/shifts/earned/low": "-106000",
+  "doubts/uncounted|aurora|plate|-/shifts/earned/low": "-4000"
+ }
+}

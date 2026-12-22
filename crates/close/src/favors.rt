@@ -20,6 +20,7 @@ pub struct Favor<'a> {
     pub aside: bool,
     pub early: bool,
     pub amount: i128,
+    pub parts: Vec<(usize, i128)>,
     unpriced: Bag<'a>,
     trail: Trail,
 }
@@ -38,8 +39,15 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, purchases: &[Purchase<'a>]) -> Vec<
         let way = WAYS.iter().position(|way| way.0 == f.class(gone.cell).code).unwrap_or(USED);
         let item = good(f.text(cell.unit)).map(|found| found.0).unwrap_or("");
         let (place, purpose, aside, early) = (cell.at.place.or(e.at.place), cell.at.purpose.or(e.at.purpose), now.friendly(gone.at), !now.during(gone.at));
-        let favor = out.entry((way, item, f.rank(place), f.rank(purpose), aside, early)).or_insert_with(|| Favor { way, item, place, purpose, aside, early, amount: 0, unpriced: Bag::new(), trail: Trail::new() });
-        for (name, amount) in &gone.inputs { if name.is_empty() { favor.amount += *amount; } else { put(&mut favor.unpriced, name, *amount); } }
+        let favor = out.entry((way, item, f.rank(place), f.rank(purpose), aside, early)).or_insert_with(|| Favor { way, item, place, purpose, aside, early, amount: 0, parts: Vec::new(), unpriced: Bag::new(), trail: Trail::new() });
+        for (name, amount) in &gone.inputs {
+            if !name.is_empty() {
+                put(&mut favor.unpriced, name, *amount);
+                continue;
+            }
+            favor.amount += *amount;
+            favor.parts.push((f.chain(gone.at), *amount));
+        }
         favor.trail.add(gone.at, gone.units, f.refs);
     }
     for favor in out.values_mut() { favor.unpriced.retain(|_, units| *units != 0); }

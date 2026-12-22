@@ -43,6 +43,7 @@ use crate::undone::Backs;
 use crate::trust;
 use crate::values;
 use crate::view::View;
+use crate::weak::Weak;
 
 pub const FORMAT: &str = "gaiap-statement/1";
 pub const STANDARD: &str = "0.3";
@@ -76,7 +77,9 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let roots = open::roots(f, &now, &later);
     let (mut opens, settled) = open::gather(f, &now, &roots, &mut later);
     open::price(&mut opens, &goods.pooled.aside(f, &now));
-    let trade = Trade { deals: friends::gather(f, &now, &bought), ever: friends::ever(f, &now), favors };
+    let weak = Weak::new(f, &now);
+    let (ever, market) = friends::ever(f, &now, &weak);
+    let trade = Trade { deals: friends::gather(f, &now, &bought), ever, market, favors };
     now.stays = friends::left(trade.deals.iter());
     let stores = Stores::new(f, &now, &goods);
     let trusts = trust::gather(f, &now, &goods, &stores, &opens, &settled, &trade);
@@ -91,7 +94,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let charged = rates::gather(f, &now);
     let mut worths = values::gather(f, &now, &goods, &stores, &opens, &charged);
     let works = jobs::gather(f, &now, &opens, &charged, &mut worths);
-    let scene = Scene { f, now: &now, purposes: &purposes, places: &places, outcomes: &outcomes, goods: &goods, roots: &roots, trade: &trade, crew: &crew, aims: &aims };
+    let scene = Scene { f, now: &now, purposes: &purposes, places: &places, outcomes: &outcomes, goods: &goods, roots: &roots, trade: &trade, weak: &weak, crew: &crew, aims: &aims };
     let mut board = Board::new(&scene);
     let trips = trips::round(f, &now);
     let backs = Backs::new(f, &now);

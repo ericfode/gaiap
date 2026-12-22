@@ -35,7 +35,7 @@ def tables(text):
 
 
 def number(text):
-    return Decimal(text.replace("−", "-").replace("**", ""))
+    return Decimal(text.replace("−", "-").replace("**", "").replace(",", ""))
 
 
 def shown(part, whole):

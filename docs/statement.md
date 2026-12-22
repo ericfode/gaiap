@@ -529,7 +529,7 @@ The independent price of a sale is what the bids at that place would have paid, 
 | `trust`: one row for each related or unknown party, and for whoever else paid in lately | Meaning |
 |---|---|
 | `owes` | What it owes and what it holds, by line. `came` is what arrived after the end and before the cutoff. `rest` adds up what is still open |
-| `unpaid` | The part of the period's result that rests on such a claim. `fair` is the part of it that is not above the independent price |
+| `unpaid` | The part of the period's result that rests on such a claim. `fair` is the part of it that is not above the independent price. On line `uncollectible`: what it still owes for goods that it brought back, and that the group paid for |
 | `paidIn` | Paid in as capital within the last 7 days, or within the idle limit if that is longer. Anybody could ask it back: a pilot who joined, an owner, a friend |
 | `paidAbove` | What a related or unknown party paid or gave up beyond independent prices in the same days, whatever it is called: a price, support, a grant, insurance, a gain |
 | `paidInMoney` `paidAboveMoney` | The part of both that lies in free cash at the end |
@@ -757,7 +757,7 @@ Each open item stands in `doubts` once, with its worst and its best end for ever
 | `low` `high` of a shift | What it does to that value at its worst and at its best. `null` if nobody knows how much |
 | `fewer` `more` `stuck` | For the answer of a purpose: sales that are gone at worst, sales that come on top at best, and what it no longer holds at worst |
 | `wakes` | It is an entry for this purpose that may or may not have happened. `hours` if it logged hours, else `work` |
-| `takes` | What it takes from which thing. A thing can be lost only once: if several items take from it, `things` says how much there is |
+| `takes` | What it takes from which thing. A minus sign: it gives that back. A thing can be lost only once: if several items take from it, `things` says how much there is |
 | `merged` | How many small items this row stands for |
 
 **What is material.** Not a percentage alone. An item is `material` for the first of these reasons that fits, printed in `why`:
@@ -801,6 +801,38 @@ In [typed-away](../examples/close/typed-away) a shop sells for 20 cr and owes 50
 | At worst the bill stands: 20 − 50 | `on-the-old-receipt/verdicts/earned/low` | −30.00 |
 | With a note that shows why | `with-a-note/verdicts/earned/low` | 20.00 |
 | Lowered to 5 cr on the same receipt: 20 − 5 | `lower-on-the-same-receipt/verdicts/earned/low` | 15.00 |
+
+**One deal, two reasons to doubt it.** A friend pays 152 cr for crates that cost 80 cr, and nobody can show the sale. Either reason alone takes all that the shop could lose. So the row of the entry gets only what it adds to the rows about the friend and the price.
+
+```mermaid
+flowchart LR
+  D["one deal"] --> F["<b>rows about the party and the price</b><br/>paid too much, owes, may take it back,<br/>waits too long, no price"]
+  D --> E["<b>rows about the entry</b><br/>no record, no clock, asserted, booked twice"]
+  F --> S["what these rows take at worst"]
+  E --> T["what each possible truth of the entry takes,<br/>with all that the party could still do in it"]
+  S --> N["the row of the entry gets only<br/>what the worst truth takes beyond"]
+  T --> N
+```
+
+The story is [worst-of-both](../examples/close/worst-of-both):
+
+| What | Where | cr |
+|---|---|---:|
+| The shop: 152 − 80 | `no-record/verdicts/pays:purpose:shop/value` | 72.00 |
+| At worst the friend would not have come, and the crates are gone | `no-record/verdicts/pays:purpose:shop/low` | −80.00 |
+| The result of the group at worst: no such sale | `no-record/verdicts/earned/low` | 0.00 |
+| The record of the friend's price alone: 1,152 − 152 | `no-record/verdicts/solvent/low` | 1,000.00 |
+| With no time instead, the sale is not in the books: 0 | `no-time/verdicts/pays:purpose:shop/value` | 0.00 |
+| At worst it happened, and to a friend | `no-time/verdicts/pays:purpose:shop/low` | −80.00 |
+
+An entry that did not happen also gives something back. In [never-counted](../examples/close/never-counted) nobody ever counted the purse or the plates. Five plates that cost 40 cr were sold for 60 cr, without a record.
+
+| What | Where | cr |
+|---|---|---:|
+| Without the sale the purse holds 60 cr less | `no-record/doubts/no-evidence\|-\|-\|-/shifts/earned/takes/0/amount` | 60.00 |
+| and the shelf 40 cr more | `no-record/doubts/no-evidence\|-\|-\|-/shifts/earned/takes/1/amount` | −40.00 |
+| All of both may be gone: 20 − 1,060 − 40, or 0 − 1,000 − 80 | `no-record/verdicts/earned/low` | −1,080.00 |
+| The same as with a record | `shown/verdicts/earned/low` | −1,080.00 |
 
 `late` shows how much the last three periods were corrected after their cutoffs, for each verdict. If that repeats, this period is expected to be corrected too.
 
@@ -1112,6 +1144,10 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | `low` | `value` − `friendly` − `elsewhere` + all lows, but what several items take from one thing is at most the thing |
 | An entry without a record | All of it is taken back. With a record, only the moves that are asserted |
 | A changed entry | The truth is its last state with a record, with or without what is only asserted in it, or any later state. The worst and the best of them count. A change that leaves nothing needs a record that the entry did not name before |
+| One deal, several rows | First, for each verdict, what the rows about its party and price take: paid too much, owes, may take back, waits past its limit, goods without a price. Then for each possible truth its effect, less what the party could still do in it. The row of the entry gets the difference to the worst truth, or nothing |
+| `without-friends` of an unknown party | The whole deal stands in the row of the party: the worse of a friend, and of an outsider whose doubted deals did not happen and who never pays |
+| What an undone entry gives back | If other rows doubt all of the thing, it is lost with the thing. `solvent` and `pays-debts` cannot lose more than there is |
+| Owed for goods that came back | Lost as far as the group paid for the return or booked a gain on it, not as far as the return was a gift. What a friend waived is no payment while its claim is open |
 | An opening without a record | At worst every debt was there, and of the assets only what a count has found since |
 | `late-opening` | Money from `equity:opening` that was seen later after the first entry than evidence stays fresh. A count of that place within the same time, with a record and with nothing missing, clears it |
 | `suspected-repeat` | Same record, same kind, same moves. Another time or another purpose does not matter |

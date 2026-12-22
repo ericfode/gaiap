@@ -12,6 +12,7 @@ use crate::passes::LOST;
 use crate::outcomes::{ACHIEVED, approved};
 use crate::stores::written_off;
 use crate::tree::Tree;
+use crate::trust::Trust;
 use crate::view::View;
 
 pub struct Crew<'a> {
@@ -53,6 +54,7 @@ struct Effect<'a> {
     metric: Sym,
     result: i128,
     sold: i128,
+    less: i128,
     bare: Bag<'a>,
 }
 
@@ -96,14 +98,16 @@ impl<'a> Crew<'a> {
 
     fn begun(&self, node: usize, time: Option<u64>, purposes: &Cut, f: &Frame) -> bool { !purposes.lives(f, node) || matches!((self.since[node], time), (Some(since), Some(time)) if since <= time) }
 
-    pub fn strays(&self, scene: &Scene<'a, '_>, verdicts: &[usize], gone: &[Gone<'a>], ladder: &mut Ladder<'a, '_>) -> Vec<Stray> {
+    pub fn strays(&self, scene: &Scene<'a, '_>, verdicts: &[usize], gone: &[Gone<'a>], trusts: &[Trust], ladder: &mut Ladder<'a, '_>) -> Vec<Stray> {
         let (f, now, purposes) = (scene.f, scene.now, scene.purposes);
         let loose: Vec<bool> = (0..f.j.cells.len()).map(|cell| f.cell(cell).at.purpose.is_none() && (earning(f.class(cell)) || f.class(cell).code == ACHIEVED)).collect();
         let mut bare: BTreeMap<usize, Vec<&Gone<'a>>> = BTreeMap::new();
         for row in gone { if f.cell(row.cell).at.purpose.is_none() && !lost(f, row) { bare.entry(f.chain(row.by.0)).or_insert_with(Vec::new).push(row); } }
-        let above = [&scene.trade.deals, &scene.trade.ever].map(|deals| {
+        let given = [(&scene.trade.deals, false), (&scene.trade.ever, true)].map(|(deals, whole)| {
             let mut sums: BTreeMap<usize, i128> = BTreeMap::new();
             for bill in deals.iter().filter(|deal| deal.purpose.is_none()).flat_map(|deal| deal.bills.iter()) { *sums.entry(bill.start).or_insert(0) += bill.above; }
+            for loss in trusts.iter().flat_map(|trust| trust.losses.iter()).filter(|loss| loss.whole == whole && loss.purpose.is_none()) { *sums.entry(loss.start).or_insert(0) += loss.fair; }
+            for (start, amount) in scene.trade.favors.iter().filter(|favor| favor.purpose.is_none() && (whole || !favor.early)).flat_map(|favor| favor.parts.iter()) { *sums.entry(*start).or_insert(0) += *amount; }
             sums
         });
         let mut out: BTreeMap<(usize, u32), Stray> = BTreeMap::new();
@@ -117,8 +121,7 @@ impl<'a> Crew<'a> {
                 let lives = purposes.lives(f, node);
                 if !self.begun(node, f.entry(start).effective, purposes, f) { continue; }
                 let sums = &spans[lives as usize];
-                for Effect { metric, result, sold, bare } in self.effects(f, node, purposes, sums) {
-                    let less = if metric.is_none() { above[lives as usize].get(&start).copied().unwrap_or(0) } else { 0 };
+                for Effect { metric, result, sold, less, bare } in self.effects(f, node, purposes, sums, given[lives as usize].get(&start).copied().unwrap_or(0)) {
                     let verdict = if metric.is_none() { verdicts[node] } else { NOWHERE };
                     let (down, up) = (ladder.cost(verdict, &bare).map(|cost| (result - less - cost).min(0)), result.max(0));
                     if down == Some(0) && up == 0 { continue; }
@@ -188,26 +191,26 @@ impl<'a> Crew<'a> {
         }
     }
 
-    fn effects(&self, f: &Frame, node: usize, purposes: &Cut, sums: &Loose<'a>) -> Vec<Effect<'a>> {
+    fn effects(&self, f: &Frame, node: usize, purposes: &Cut, sums: &Loose<'a>, less: i128) -> Vec<Effect<'a>> {
         let ours = |doer: &Doer| doer.0.is_some_and(|who| self.worked.contains(&(who, node))) || !doer.1.is_none() && purposes.tree.over(f.text(doer.1)).contains(&node);
         let mut out = Vec::new();
         if sums.by.keys().any(|doer| ours(doer)) || sums.bare.keys().any(|doer| ours(doer)) {
             let all = |by: &BTreeMap<Doer, i128>| by.iter().filter(|x| ours(x.0)).map(|x| *x.1).sum();
             let mut bare = Bag::new();
             for (doer, bag) in &sums.bare { if ours(doer) { for (name, units) in bag { put(&mut bare, name, *units); } } }
-            out.push(Effect { metric: NONE, result: all(&sums.by), sold: all(&sums.sales), bare });
+            out.push(Effect { metric: NONE, result: all(&sums.by), sold: all(&sums.sales), less, bare });
         } else {
             let (parts, whole) = if sums.cost != 0 { (&sums.owned, sums.cost) } else { (&sums.brought, sums.units) };
             let part: i128 = parts.iter().filter(|x| purposes.tree.over(f.text(*x.0)).contains(&node)).map(|x| *x.1).sum();
             let bare = sums.bearers.get(&node).cloned().unwrap_or_default();
             if whole != 0 && part != 0 || !bare.is_empty() {
                 let near = |amount: i128| if whole == 0 { 0 } else { near(amount * part, whole) };
-                out.push(Effect { metric: NONE, result: near(sums.whole), sold: near(sums.sold), bare });
+                out.push(Effect { metric: NONE, result: near(sums.whole), sold: near(sums.sold), less: near(less), bare });
             }
         }
         let mut done: BTreeMap<Sym, i128> = BTreeMap::new();
         for ((doer, unit), amount) in &sums.done { if ours(doer) { *done.entry(*unit).or_insert(0) += *amount; } }
-        out.extend(done.into_iter().map(|(metric, result)| Effect { metric, result, sold: 0, bare: Bag::new() }));
+        out.extend(done.into_iter().map(|(metric, result)| Effect { metric, result, sold: 0, less: 0, bare: Bag::new() }));
         out
     }
 }

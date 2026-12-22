@@ -68,6 +68,7 @@ A folder with several reports names each one: `week-1.policy.json` goes with `we
 | [turned-round](turned-round) | Goods are sold and bought back within the limit |
 | [strangers](strangers) | Buyers that the policy does not name |
 | [dear-stranger](dear-stranger) | A ship for 500 cr that others offer for 90 cr, from a stranger and from a friend |
+| [half-returned](half-returned) | A friend brings goods back: half of them for cash, before the bill is paid, as a gift, or for less |
 
 ## Contracts
 
@@ -95,6 +96,8 @@ A folder with several reports names each one: `week-1.policy.json` goes with `we
 | [first-entry](first-entry) | An opening without a record: the debts are believed, the assets are not |
 | [late-purse](late-purse) | Money of the start that somebody saw only on day 3 |
 | [typed-away](typed-away) | A bill of 50 cr is taken back: with a note, with nothing, or with its own old receipt |
+| [worst-of-both](worst-of-both) | One sale is open for two reasons: a friend paid too much, and nobody can show that it happened |
+| [never-counted](never-counted) | Nobody ever counted the purse and the plates, and one sale has no record |
 | [small-gaps](small-gaps) | Three small gaps, just above and just at the limit |
 | [quiet-and-unsaid](quiet-and-unsaid) | A purpose where nothing happened, and a goal that nobody measured |
 

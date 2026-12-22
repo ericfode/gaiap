@@ -1,0 +1,17 @@
+{
+ "journal": "no-record.journal.ndjson",
+ "values": {
+  "verdicts/earned/value": "2000",
+  "verdicts/earned/low": "-108000",
+  "verdicts/solvent/value": "110000",
+  "verdicts/solvent/low": "0",
+  "doubts/no-evidence|-|-|-/shifts/earned/low": "-2000",
+  "doubts/no-evidence|-|-|-/shifts/earned/takes/0/amount": "6000",
+  "doubts/no-evidence|-|-|-/shifts/earned/takes/1/amount": "-4000",
+  "doubts/no-evidence|-|-|-/shifts/solvent/low": "-2000",
+  "things/t1/line": "cash",
+  "things/t1/amount": "106000",
+  "things/t2/line": "stock",
+  "things/t2/amount": "4000"
+ }
+}

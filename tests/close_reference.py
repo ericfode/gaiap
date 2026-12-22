@@ -27,7 +27,7 @@ Move = collections.namedtuple("Move", "amount a b basis clears")
 Post = collections.namedtuple("Post", "entry move cell delta basis")
 Root = collections.namedtuple("Root", "entry index rest inward open end")
 Count = collections.namedtuple("Count", "entry time seen before after")
-Open = collections.namedtuple("Open", "kind cell amount wrong since due evidence runs idle came late renewed ages pieces rests parts cost gone")
+Open = collections.namedtuple("Open", "kind cell amount wrong since due evidence runs idle came late renewed ages pieces rests parts cost gone waits")
 GROUPS = {"revenue": "sales services", "support": "support grants", "cost-of-sales": "cost-of-sales",
           "operating-cost": "fuel supplies upkeep labor fees freight insurance depreciation idle-capacity waste uncollectible penalties aid-given other-costs",
           "impairment": "impairment", "loss": "casualties shrinkage", "recovery": "recoveries", "windfall": "disposal-gains",
@@ -1485,7 +1485,7 @@ class Close:
             return min(came, amount)
 
         def finish(kind, c, wrong, due, pieces, settled=None):
-            ages, late, rests = collections.Counter(), 0, []
+            ages, late, rests, waits = collections.Counter(), 0, [], []
             cost = self.set_aside(now).get(c) if kind == "tied-up" and not wrong else None
             if settled is None:
                 left, settled = came_back(c, sum(part for _, _, part, _ in pieces)) if kind in RESTING and not wrong else 0, []
@@ -1497,10 +1497,11 @@ class Close:
                 if kind in RESTING and not wrong and now.end - runs_from(start, spoken, due) > self.idle and part > came:
                     late += part - came
                     rests.append(e)
+                    waits.append((e, part - came))
             runs, _, evidence = min((runs_from(start, spoken, due), i, spoken) for i, (_, start, _, spoken) in enumerate(pieces))
             renewed = sum(part for e, start, part, _ in pieces if start < e.effective)
             out.append(Open(kind, c, sum(part for _, _, part, _ in pieces), wrong, min(e.effective for e, _, _, _ in pieces), due, evidence, runs, max(now.end - runs, 0), sum(settled), late, renewed, ages,
-                            once(e for e, _, _, _ in pieces), once(rests), [(e, part) for e, _, part, _ in pieces], cost, share(cost or 0, late, abs(now.last[c]))))
+                            once(e for e, _, _, _ in pieces), once(rests), [(e, part) for e, _, part, _ in pieces], cost, share(cost or 0, late, abs(now.last[c])), waits))
         for c in sorted(self.book.cells, key=sort_key):
             kind, closing = self.kind(c), now.last[c]
             if not kind or not closing:

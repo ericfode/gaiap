@@ -270,8 +270,11 @@ class Owning:
         return [p["id"] for p in self.listed("purpose") if who in self.crew(p["id"]) and (not self.lives(p["id"]) or self.judged_since(p["id"]) <= time)]
 
     def dear_part(self, name, start):
-        deals = self.ever_sold() if self.lives(name) else self.trades()
-        return sum(bill[2] for key, deal in deals.items() if not key[5] for bill in deal.bills if bill[0] == start)
+        whole = self.lives(name)
+        price = sum(bill[2] for key, deal in (self.ever_sold() if whole else self.trades()).items() if not key[5] for bill in deal.bills if bill[0] == start)
+        unpaid = sum(x.fair for row in self.trusted().values() for x in row.losses if (x.start, x.whole, x.purpose) == (start, whole, ""))
+        cheap = sum(amount for key, row in self.favored(self.now).items() if not key[3] and (whole or not key[5]) for e, amount in row[3] if self.book.starts[e.id] == start)
+        return price + unpaid + cheap
 
     def nameless_doubts(self, doubt):
         out, exits = {}, self.bare_exits()
@@ -339,5 +342,5 @@ class Owning:
         if ours is not None:
             yield "cr", ours, above, sold[1], bags[0]
         elif base and part or any(bags[1].values()):
-            yield "cr", near(whole), above, near(sold[0]), bags[1]
+            yield "cr", near(whole), near(above), near(sold[0]), bags[1]
         yield from ((unit, amount, 0, 0, {}) for unit, amount in results.items() if amount)
