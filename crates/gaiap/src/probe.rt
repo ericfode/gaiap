@@ -16,7 +16,6 @@ fn answer(call: &[J]) -> R<J> {
         ("scale", 3) => Ok(maybe(tally::scale(whole(&args[0])?, whole(&args[1])?, whole(&args[2])?).map(natural))),
         ("split", 2) => Ok(maybe(tally::split(whole(&args[0])?, &wholes(&args[1])?).map(naturals))),
         ("clear", 2) => Ok(filled(tally::clear(&wholes(&args[0])?, whole(&args[1])?))),
-        ("cover", 2) => Ok(filled(tally::cover(whole(&args[0])?, &wholes(&args[1])?))),
         ("gap", 2) => Ok(pair(tally::gap(whole(&args[0])?, whole(&args[1])?))),
         ("balances", 2) => Ok(maybe(tally::balances(&moves(&args[0])?, &amounts(&args[1])?).map(signed))),
         ("period", 4) => rolled(args),

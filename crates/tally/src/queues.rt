@@ -8,34 +8,10 @@ pub fn clear(open: &[u64], asked: u64) -> (Vec<u64>, u64)
     ensures short { specs.sum open.now ≤ asked → result.0 ≡ open.now }
     ensures ordered { specs.InOrder result.0 open.now }
 {
-    fill(asked, open)
-}
-
-#[total]
-pub fn cover(depth: u64, wants: &[u64]) -> (Vec<u64>, u64)
-    ensures exact { result.0 ≡ specs.filled depth wants.now }
-    ensures left { result.1 ≡ depth - specs.sum wants.now }
-    ensures whole { specs.sum result.0 + result.1 ≡ depth }
-    ensures capped { specs.Each (λ part want. part ≤ want) result.0 wants.now }
-    ensures served { 0 < result.1 → result.0 ≡ wants.now }
-    ensures ordered { specs.InOrder result.0 wants.now }
-{
-    fill(depth, wants)
-}
-
-#[total]
-fn fill(amount: u64, items: &[u64]) -> (Vec<u64>, u64)
-    ensures exact { result.0 ≡ specs.filled amount items.now }
-    ensures rest { result.1 ≡ amount - specs.sum items.now }
-    ensures whole { specs.sum result.0 + result.1 ≡ amount }
-    ensures capped { specs.Each (λ part item. part ≤ item) result.0 items.now }
-    ensures full { specs.sum items.now ≤ amount → result.0 ≡ items.now }
-    ensures ordered { specs.InOrder result.0 items.now }
-{
     let mut parts = Vec::new();
-    let mut left = amount;
-    for &item in items {
-        let part = if item < left { item } else { left };
+    let mut left = asked;
+    for &one in open {
+        let part = if one < left { one } else { left };
         parts.push(part);
         left -= part;
     }
