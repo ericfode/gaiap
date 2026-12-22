@@ -19,6 +19,7 @@ class Recall:
 
     def recalled(self, late):
         made, near = pairs(self.export.register, late, list(self.legs(late)), collections.Counter()), self.around(late)
+        older = self.asked(late) <= self.export.start
         moved, cells, spots = collections.Counter(), collections.defaultdict(list), {}
         for pair in made:
             for where, way in (pair.sink, 1), (pair.source, -1):
@@ -28,7 +29,7 @@ class Recall:
         moved = {spot: amount for spot, amount in moved.items() if amount}
         for spot, amount in moved.items():
             shown = [(sum(pair.amount for pair in self.pairs[fact.id] if self.shows(late, fact, pair, spot, amount > 0)), fact) for fact in near]
-            fits = [(fact is not late, total != abs(amount), fact.order(), fact) for total, fact in shown if total >= abs(amount)]
+            fits = [(fact is not late, total != abs(amount), fact.order(), fact) for total, fact in shown if total == abs(amount) or total > abs(amount) and not older]
             if fits:
                 spots[spot] = min(fits)[-1]
             elif not cells[spot][0].place.startswith("locker:"):
@@ -62,8 +63,11 @@ class Recall:
             return int(row["at_ms"]), int(row["event_id"].split(":")[1])
         told = late.order()[:2]
         later = [order(row) for row in self.export.events.values() if row["pilot_id"] == late.pilot and row["payload_json"].get("signal") not in RECEIPTS]
-        since, until = self.export.sent.get(late.request, late.sent), min((at for at in later if at > told), default=told)
+        since, until = self.asked(late), min((at for at in later if at > told), default=told)
         return [fact for fact in self.facts if fact.pilot == late.pilot and since <= fact.at and fact.order()[:2] <= until]
+
+    def asked(self, late):
+        return self.export.sent.get(late.request, late.sent)
 
     def shows(self, late, fact, pair, spot, up):
         mine, far = (pair.sink, pair.source) if up else (pair.source, pair.sink)

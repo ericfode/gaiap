@@ -3471,6 +3471,16 @@ class Late(Small):
         world.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": {**first, "outcome": "acknowledged", "details": {**ends, "total_earned": 7}}}, [], seen=False)
         self.stands(world, {"asset:cash": 50_000 - 400 + 1200, "revenue:goods": -1200, "expense:goods": 400}, {})
 
+    def test_an_answer_to_a_command_from_before_the_books_counts_only_if_a_reading_shows_exactly_what_it_says(self):
+        for units, total, sums, notes in (5, 30, {"revenue:goods": -3000, "expense:goods": 1000}, {}), (4, 30, {"equity:unidentified": 1000 - 3000}, {self.OPEN: 1}), (5, 20, {"equity:unidentified": 1000 - 3000}, {self.OPEN: 1}):
+            world = World(["pilot-1", "pilot-2"], 25_000)
+            now, world.at = world.at, START - 60_000
+            asked, world.at = world.ask("spacemolt/sell"), now
+            self.bought(world, "ore", 5, 200)
+            world.fact("pilot-1", "observed", {}, Said.loose("pilot-1", 3000, ore=-5))
+            world.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": {**asked, "outcome": "acknowledged", "details": {"item_id": "ore", "quantity_sold": units, "total_earned": total}}}, [], seen=False)
+            self.stands(world, {"asset:cash": 52_000, **sums}, {}, notes=notes)
+
     def test_a_late_sale_to_a_pilot_of_ours_is_a_move(self):
         for look in "before", "after":
             world = self.stocked()

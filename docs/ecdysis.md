@@ -132,7 +132,9 @@ flowchart LR
 |---|---|
 | One reading between the command and the next look after the answer shows the money, and one shows the goods | The trade, at the earliest of these moments |
 | Nobody has looked into the locker yet | The trade too. `booked_before_seen` lists the goods until somebody looks |
-| A reading shows another sum, or nothing | Nothing from the answer. What moved stays open, and `notes` counts it |
+| A reading shows more than the answer says | What the answer says. The rest stays open |
+| The same, but the command is older than the books | Nothing from the answer. The trade may be in the opening |
+| A reading shows less, or nothing | Nothing from the answer. What moved stays open, and `notes` counts it |
 
 ### A place that is counted for the first time
 
