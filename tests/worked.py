@@ -719,8 +719,11 @@ class Reports(Books):
             lost = event("m", "lose", DAY, {"cause": "raid", "goods": [goods("plate", 9)]}, place="aurora", purpose="shop")
             self.close(begins(1000), buy(first, DAY, "plate", 20, 140, party="kestrel"), lost, event(last, "void", DAY, {}, known=2 * DAY, corrects=first, revision=2),
                        buy("b", 3 * DAY, "plate", 15, 120, party="kestrel", purpose="order-1"), count("c", 7 * DAY, 880), purposes=[*shop, purpose("order-1", "order", "earn")])
-            found.append([told["low"], told["high"], sound["low"], sound["high"], self.answer("pays:purpose:order-1")["low"]])
-        self.settles("E35", found, [[str(cr(-10)), str(cr("9.50")), str(cr(1000)), str(cr(1100)), str(cr(-120))]] * 2)
+            order = self.answer("pays:purpose:order-1")["low"]
+            unpaid = event(first, "sell", DAY, {"goods": [goods("plate", 10, 150)], "by": [line("receivable", 150, lot="claim-1")]}, place="aurora", party="vega", purpose="shop")
+            self.close(begins(1000, goods("plate", 10, 100, place="aurora")), unpaid, event(last, "impair", DAY, {"cause": "credit", "claims": [line("receivable", 150, lot="claim-1")]}, party="vega"), count("c", 7 * DAY, 1000), purposes=shop)
+            found.append([told["low"], told["high"], sound["low"], sound["high"], order, self.flows["purposes"][0]["result"]])
+        self.settles("E35", found, [[str(cr(-10)), str(cr("9.50")), str(cr(1000)), str(cr(1100)), str(cr(-120)), str(cr(-100))]] * 2)
 
     def test_203_a_cause_from_before_the_count(self):
         self.says(203, "The books now say 100 − 10 = 90 on day 4 as well, and nothing is open.")
