@@ -1,62 +1,195 @@
-use std::collections::BTreeSet;
-use ledger::model::Journal;
-use ledger::policy::{Policy, Quote};
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::model::{Journal, NONE};
+use ledger::policy::{Policy, Quote, WHOLE, Way};
 use wire::R;
+use crate::market::{Market, Origin};
+use crate::plan::{self, FINE, GRID, Proof, accept};
+use crate::search::search;
 
+#[derive(Debug, Clone)]
 pub struct Step {
     pub source: String,
     pub units: u64,
     pub each: u64,
+    pub amount: u64,
 }
 
+#[derive(Debug, Clone)]
+pub struct Use {
+    pub source: String,
+    pub item: String,
+    pub place: String,
+    pub units: u64,
+    pub amount: u64,
+    pub ship: Option<String>,
+    pub hours: u64,
+}
+
+#[derive(Debug, Clone)]
 pub struct Sum {
     pub amount: u64,
     pub short: u64,
     pub steps: Vec<Step>,
+    pub chain: Vec<Use>,
 }
 
 pub struct Prices<'a> {
     pub journal: &'a Journal,
     pub policy: &'a Policy,
+    all: Market<'a>,
+    outside: Market<'a>,
+    sales: BTreeMap<(String, String), (i128, i128)>,
 }
 
 impl<'a> Prices<'a> {
-    pub fn new(journal: &'a Journal, policy: &'a Policy) -> R<Prices<'a>> { Ok(Prices { journal, policy }) }
-
-    pub fn gets(&self, item: &str, place: &str, units: u64) -> R<Sum> {
-        let mut offers = self.offers(item, place, "ask");
-        offers.sort_by_key(|quote| quote.price);
-        fill(&offers, units)
+    pub fn new(journal: &'a Journal, policy: &'a Policy) -> R<Prices<'a>> {
+        let carries = |way: &&Way| way.needs.iter().any(|need| need.item == way.gives.item && need.place != way.gives.place);
+        let free = |ways: Vec<&'a Way>| ways.into_iter().map(|way| (way, 0)).collect::<Vec<(&'a Way, u64)>>();
+        let asks = offers(policy, "ask");
+        Ok(Prices { journal, policy, all: Market::new(&asks, &free(policy.ways.iter().collect()))?,
+            outside: Market::new(&asks, &free(policy.ways.iter().filter(carries).collect()))?, sales: sales(journal, policy)? })
     }
 
+    pub fn gets(&self, item: &str, place: &str, units: u64) -> R<Sum> { answer(&self.all, item, place, units) }
+
+    pub fn outside(&self, item: &str, place: &str, units: u64) -> R<Sum> { answer(&self.outside, item, place, units) }
+
+    pub fn full(&self, item: &str, place: &str, units: u64, usual: &BTreeMap<String, u64>) -> R<Sum> { answer(&self.market(usual)?, item, place, units) }
+
     pub fn brings(&self, item: &str, place: &str, units: u64) -> R<Sum> {
-        let mut offers = self.offers(item, place, "bid");
-        offers.sort_by_key(|quote| std::cmp::Reverse(quote.price));
-        fill(&offers, units)
+        let whole = WHOLE as u128;
+        let mut blocks: Vec<(u128, u128, u64, &str)> = offers(self.policy, "bid").into_iter().filter(|bid| bid.item == item && bid.place == place)
+            .map(|bid| (bid.price as u128, 1, bid.depth.unwrap_or(1), "bid")).collect();
+        let (mut paid, mut sold) = self.sales.get(&(item.to_string(), place.to_string())).copied().unwrap_or((0, 0));
+        for row in offers(self.policy, "sold").into_iter().filter(|row| row.item == item && row.place == place) {
+            paid += row.price as i128 * row.depth.unwrap_or(1) as i128;
+            sold += row.depth.unwrap_or(1) as i128;
+        }
+        if paid > 0 && sold > 0 { blocks.push((paid as u128 * (whole - self.policy.haircut as u128), sold as u128 * whole, sold as u64, "sold")); }
+        blocks.sort_by(|a, b| (b.0 * a.1).cmp(&(a.0 * b.1)).then(a.3.cmp(b.3)));
+        let depths: Vec<u64> = blocks.iter().map(|block| block.2).collect();
+        let (taken, rest) = tally::queues::clear(&depths, units);
+        let mut out = Sum { amount: 0, short: 0, steps: Vec::new(), chain: Vec::new() };
+        for ((up, down, _, source), units) in blocks.iter().zip(&taken) {
+            if *units > 0 { out.steps.push(step(source, *units, (*units as u128 * up / down) as u64, false)); }
+        }
+        if rest > 0 {
+            let got = self.gets(item, place, rest)?;
+            let units = rest - got.short;
+            let most = blocks.last().map_or(u128::MAX, |(up, down, ..)| units as u128 * up / down);
+            if units > 0 { out.steps.push(step("gets", units, (got.amount as u128).min(most) as u64, false)); }
+            out.short = got.short;
+        }
+        out.amount = out.steps.iter().map(|step| step.amount).sum();
+        Ok(out)
+    }
+
+    pub fn market(&self, usual: &BTreeMap<String, u64>) -> R<Market<'a>> {
+        let hourly = |way: &Way| way.ship.as_ref().and_then(|ship| usual.get(ship)).copied().unwrap_or(0);
+        Market::new(&offers(self.policy, "ask"), &self.policy.ways.iter().map(|way| (way, hourly(way))).collect::<Vec<(&'a Way, u64)>>())
     }
 
     pub fn known(&self) -> Vec<(String, String)> {
-        let spots: BTreeSet<(String, String)> = self.policy.quotes.iter().map(|quote| (quote.item.clone(), quote.place.clone())).collect();
-        spots.into_iter().collect()
-    }
-
-    fn offers(&self, item: &str, place: &str, side: &str) -> Vec<&'a Quote> {
-        let end = self.policy.period.to;
-        let near = |quote: &&Quote| quote.item == item && quote.place == place && quote.side == side && quote.at <= end && end - quote.at <= self.policy.limits.fresh;
-        let last = self.policy.quotes.iter().filter(near).map(|quote| quote.at).max();
-        self.policy.quotes.iter().filter(near).filter(|quote| Some(quote.at) == last).collect()
+        let quoted = self.policy.quotes.iter().map(|quote| (quote.item.clone(), quote.place.clone()));
+        let given = self.policy.ways.iter().map(|way| (way.gives.item.clone(), way.gives.place.clone()));
+        quoted.chain(given).collect::<BTreeSet<(String, String)>>().into_iter().collect()
     }
 }
 
-fn fill(offers: &[&Quote], units: u64) -> R<Sum> {
-    let mut out = Sum { amount: 0, short: units, steps: Vec::new() };
-    for quote in offers {
-        let taken = quote.depth.unwrap_or(0).min(out.short);
-        if taken == 0 { continue; }
-        let cost = quote.price.checked_mul(taken).and_then(|cost| out.amount.checked_add(cost)).ok_or_else(|| format!("{}: a price is too large", quote.item))?;
-        out.amount = cost;
-        out.short -= taken;
-        out.steps.push(Step { source: quote.side.clone(), units: taken, each: quote.price });
+pub fn offers<'a>(policy: &'a Policy, side: &str) -> Vec<&'a Quote> {
+    let end = policy.period.to;
+    let mut last: BTreeMap<(&str, &str), u64> = BTreeMap::new();
+    let near: Vec<&Quote> = policy.quotes.iter().filter(|quote| quote.side == side && quote.at <= end && end - quote.at <= policy.limits.fresh).collect();
+    for quote in &near {
+        let at = last.entry((&quote.item, &quote.place)).or_insert(quote.at);
+        *at = quote.at.max(*at);
+    }
+    near.into_iter().filter(|quote| quote.depth != Some(0) && last.get(&(quote.item.as_str(), quote.place.as_str())) == Some(&quote.at)).collect()
+}
+
+fn sales(journal: &Journal, policy: &Policy) -> R<BTreeMap<(String, String), (i128, i128)>> {
+    let mut out: BTreeMap<(String, String), (i128, i128)> = BTreeMap::new();
+    for entry in &journal.entries {
+        if !journal.visible(entry, policy.period.to, policy.period.known)? || entry.effective <= Some(policy.period.from) { continue; }
+        for m in &entry.moves {
+            for (cell, sign) in [(m.from, 1i128), (m.to, -1i128)] {
+                let cell = journal.cells[cell as usize];
+                let at = cell.at.or(entry.at);
+                let (account, party) = (journal.text(cell.account), journal.text(at.party));
+                let goods = account == "out:sold";
+                if !goods && account != "revenue:goods" || at.party == NONE || policy.inside(party) { continue; }
+                let item = if goods { journal.text(cell.unit).trim_start_matches("item:") } else { journal.text(at.item) };
+                let row = out.entry((item.to_string(), journal.text(at.place).to_string())).or_default();
+                if goods { row.1 -= sign * m.amount as i128; } else { row.0 += sign * m.amount as i128; }
+            }
+        }
     }
     Ok(out)
+}
+
+fn step(source: &str, units: u64, amount: u64, up: bool) -> Step {
+    Step { source: source.to_string(), units, amount, each: if up { amount.div_ceil(units) } else { amount / units } }
+}
+
+fn answer(market: &Market, item: &str, place: &str, units: u64) -> R<Sum> {
+    let nothing = Sum { amount: 0, short: units, steps: Vec::new(), chain: Vec::new() };
+    let Some(target) = market.find(item, place) else { return Ok(nothing); };
+    if units == 0 || market.givers[target].is_empty() { return Ok(nothing); }
+    settle(market, target, units).ok_or_else(|| format!("{units} {item} at {place}: no proof for the price"))
+}
+
+pub fn settle(market: &Market, target: usize, units: u64) -> Option<Sum> {
+    let proof = search(market, target, units)?;
+    let found = accept(&market.sources, market.goods.len(), target, units, &proof)?;
+    sum(market, target, units, &proof, found.amount, found.units)
+}
+
+fn sum(market: &Market, target: usize, units: u64, proof: &Proof, amount: u64, given: u64) -> Option<Sum> {
+    let direct: Vec<usize> = market.givers[target].iter().copied().filter(|source| proof.runs[*source] > 0).collect();
+    let weights: Vec<u64> = direct.iter().map(|source| weight(proof.runs[*source].checked_mul(market.sources[*source].gives as u128)?)).collect::<Option<Vec<u64>>>()?;
+    let parts = tally::shares::split(given, &weights).unwrap_or_default();
+    let mut rest = amount;
+    let mut owed = Vec::new();
+    for (source, units) in direct.iter().zip(&parts) {
+        let source = &market.sources[*source];
+        let bought = if source.needs.is_empty() { (*units as u128 * source.costs as u128 / FINE as u128 / source.gives as u128) as u64 } else { 0 };
+        rest = rest.checked_sub(bought)?;
+        owed.push(bought);
+    }
+    let taken: Vec<u64> = direct.iter().map(|at| {
+        let source = &market.sources[*at];
+        if source.needs.is_empty() { return Some(0); }
+        let mut costs = source.costs as u128 * GRID;
+        for need in &source.needs { costs += proof.prices[need.good] * need.units as u128; }
+        weight((proof.runs[*at] / 1_000_000).checked_mul(costs / GRID)?)
+    }).collect::<Option<Vec<u64>>>()?;
+    if let Some(parts) = tally::shares::split(rest, &taken) { for (owed, part) in owed.iter_mut().zip(parts) { *owed += part; } }
+    let steps = direct.iter().zip(parts.iter().zip(&owed)).filter(|(_, (units, _))| **units > 0).map(|(source, (units, amount))| step(&name(market, *source), *units, *amount, true)).collect();
+    Some(Sum { amount, short: units - given, steps, chain: chain(market, proof, amount)? })
+}
+
+fn chain(market: &Market, proof: &Proof, amount: u64) -> Option<Vec<Use>> {
+    let used: Vec<usize> = (0..market.sources.len()).filter(|source| proof.runs[*source] > 0).collect();
+    let mut weights = Vec::new();
+    for at in &used {
+        let credits = match market.origins[*at] { Origin::Ask(ask) => ask.price, Origin::Way(way) => way.fees } as u128 * FINE as u128;
+        for costs in [credits, market.sources[*at].costs as u128 - credits] { weights.push(weight((proof.runs[*at] / 1_000_000).checked_mul(costs)?)?); }
+    }
+    let parts = tally::shares::split(amount, &weights).unwrap_or(vec![0; weights.len()]);
+    let mut out = Vec::new();
+    for (at, part) in used.into_iter().zip(parts.chunks(2)) {
+        let (source, run) = (&market.sources[at], proof.runs[at]);
+        let ((item, place), way) = (market.goods[source.good], match market.origins[at] { Origin::Way(way) => Some(way), Origin::Ask(_) => None });
+        out.push(Use { source: name(market, at), item: item.to_string(), place: place.to_string(), units: near(run.checked_mul(source.gives as u128)?), amount: part[0],
+            ship: way.and_then(|way| way.ship.clone()), hours: near(run.checked_mul(way.map_or(0, |way| way.hours) as u128)?) });
+    }
+    Some(out)
+}
+
+fn near(parts: u128) -> u64 { ((parts + plan::WHOLE - 1 - plan::SLACK) / plan::WHOLE) as u64 }
+
+fn weight(parts: u128) -> Option<u64> { u64::try_from(parts / 1_000_000_000).ok() }
+
+fn name(market: &Market, source: usize) -> String {
+    match market.origins[source] { Origin::Ask(_) => "ask".to_string(), Origin::Way(way) => way.id.clone() }
 }

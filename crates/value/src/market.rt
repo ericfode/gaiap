@@ -1,0 +1,97 @@
+use std::collections::{BTreeMap, VecDeque};
+use ledger::policy::{Quote, Way};
+use wire::R;
+use crate::plan::{FINE, GRID, Need, Source};
+
+#[derive(Clone, Copy)]
+pub enum Origin<'a> {
+    Ask(&'a Quote),
+    Way(&'a Way),
+}
+
+pub struct Market<'a> {
+    pub goods: Vec<(&'a str, &'a str)>,
+    pub sources: Vec<Source>,
+    pub origins: Vec<Origin<'a>>,
+    pub givers: Vec<Vec<usize>>,
+    pub least: Vec<u128>,
+    places: BTreeMap<(&'a str, &'a str), usize>,
+}
+
+const UNKNOWN: u128 = u128::MAX;
+const STEPS: usize = 10_000_000;
+
+impl<'a> Market<'a> {
+    pub fn new(asks: &[&'a Quote], ways: &[(&'a Way, u64)]) -> R<Market<'a>> {
+        let mut it = Market { goods: Vec::new(), sources: Vec::new(), origins: Vec::new(), givers: Vec::new(), least: Vec::new(), places: BTreeMap::new() };
+        for ask in asks {
+            let good = it.good(&ask.item, &ask.place);
+            let costs = ask.price.checked_mul(FINE).ok_or_else(|| format!("{} at {}: the price is too large", ask.item, ask.place))?;
+            it.sources.push(Source { good, gives: 1, needs: Vec::new(), costs, most: Some(ask.depth.unwrap_or(1)) });
+            it.origins.push(Origin::Ask(ask));
+        }
+        for (way, hourly) in ways {
+            let costs = way.fees.checked_mul(FINE).and_then(|fees| fees.checked_add(way.hours.checked_mul(*hourly)?)).ok_or_else(|| format!("{}: the costs are too large", way.id))?;
+            let needs = way.needs.iter().filter(|need| need.units > 0).map(|need| Need { good: it.good(&need.item, &need.place), units: need.units }).collect();
+            let good = it.good(&way.gives.item, &way.gives.place);
+            it.sources.push(Source { good, gives: way.gives.units, needs, costs, most: way.most });
+            it.origins.push(Origin::Way(way));
+        }
+        let least = lower(&it.sources, vec![UNKNOWN; it.goods.len()], true, false).ok_or("The ways go round without an end")?;
+        let known: Vec<bool> = it.sources.iter().map(|source| source.most != Some(0) && source.needs.iter().all(|need| least[need.good] != UNKNOWN)).collect();
+        let mut keeps = known.iter();
+        it.sources.retain(|_| *keeps.next().unwrap());
+        let mut keeps = known.iter();
+        it.origins.retain(|_| *keeps.next().unwrap());
+        for (at, source) in it.sources.iter().enumerate() { it.givers[source.good].push(at); }
+        it.least = least.iter().map(|price| if *price == UNKNOWN { 0 } else { *price }).collect();
+        Ok(it)
+    }
+
+    pub fn find(&self, item: &str, place: &str) -> Option<usize> { self.places.get(&(item, place)).copied() }
+
+    pub fn leave(&mut self, good: usize, price: u64) -> Option<()> {
+        self.givers[good].push(self.sources.len());
+        self.sources.push(Source { good, gives: 1, needs: Vec::new(), costs: price.checked_mul(FINE)?, most: None });
+        Some(())
+    }
+
+    pub fn take_back(&mut self, good: usize) {
+        self.givers[good].pop();
+        self.sources.pop();
+    }
+
+    fn good(&mut self, item: &'a str, place: &'a str) -> usize {
+        if let Some(good) = self.places.get(&(item, place)) { return *good; }
+        self.places.insert((item, place), self.goods.len());
+        self.goods.push((item, place));
+        self.givers.push(Vec::new());
+        self.goods.len() - 1
+    }
+}
+
+pub fn lower(sources: &[Source], prices: Vec<u128>, paid: bool, rents: bool) -> Option<Vec<u128>> {
+    let mut prices = prices;
+    let mut users: Vec<Vec<usize>> = vec![Vec::new(); prices.len()];
+    for (at, source) in sources.iter().enumerate() {
+        for need in &source.needs { users[need.good].push(at); }
+    }
+    let mut queue: VecDeque<usize> = (0..sources.len()).collect();
+    let mut waits = vec![true; sources.len()];
+    for _ in 0..STEPS {
+        let Some(at) = queue.pop_front() else { return Some(prices); };
+        waits[at] = false;
+        let source = &sources[at];
+        if source.most == Some(0) || rents && source.most.is_some() || source.needs.iter().any(|need| prices[need.good] == UNKNOWN) { continue; }
+        let mut costs = if paid { source.costs as u128 * GRID } else { 0 };
+        for need in &source.needs { costs = costs.checked_add(prices[need.good].checked_mul(need.units as u128)?)?; }
+        let each = costs / source.gives as u128;
+        if prices[source.good] <= each { continue; }
+        prices[source.good] = each;
+        for &user in &users[source.good] {
+            if !waits[user] { queue.push_back(user); }
+            waits[user] = true;
+        }
+    }
+    None
+}
