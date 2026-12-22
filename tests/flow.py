@@ -1804,6 +1804,153 @@ class Standard(Case):
         self.assertEqual([trip(swaps, 23) for swaps in (0, 4)], [[], []])
         self.assertEqual([trip(swaps, 20 + 85) for swaps in (0, 4)], [[("trip-0", "10", 20, None)], [("trip-4", "10", 20, None)]])
 
+    def berths(self, *rows, **rest):
+        page = self.flows(*berths(*rows, **rest))
+        told = {row["id"]: (*self.judged(page, row["id"]), int((row["whole"] or row)["result"]), int(row["range"]["low"]), int(row["range"]["high"])) for row in page["purposes"]}
+        return told, [(row["amount"], row["cases"], sorted(row["entries"]), row["unjudged"]) for row in page["findings"] if row["kind"] == "same-receipt"]
+
+    def test_one_receipt_under_two_like_entries_is_one_event_at_worst(self):
+        minute = 1 / 60
+        claim = {"into": "asset:receivable lot=bill-1"}
+        for first, change in (({}, {}), ({}, {"hour": 10 + minute}), ({}, {"hour": 34}), ({}, {"known": 40}), (claim, {**claim, "hour": 10 + minute})):
+            told, asked = self.berths(first, change, upkeep={"north": 60})
+            self.assertEqual((told["north"], asked), (("unknown", "same-receipt", 40, -10, 40), [("50", "1", ["berth-0", "berth-1"], ["north"])]), change)
+        for change in ({"party": "guest"}, {"actor": "pilot-2"}, {"place": "borealis"}, {"kind": "rent"}, {"receipts": ["receipt-other"]}, {"receipts": []}):
+            told, asked = self.berths({}, {"hour": 10 + minute, **change}, upkeep={"north": 60})
+            self.assertEqual((told["north"][2], asked), (40, []), change)
+        told, asked = self.berths({}, {"amount": 51}, upkeep={"north": 60})
+        self.assertEqual((told["north"], asked), (("pays", "revenue-covers-cost", 41, 41, 41), []))
+        for receipts in ([["a"], ["a"], ["a"]], [["b"], ["a"], ["a", "b"]], [["a", "b"], ["b", "c"], ["c"]], [["a"], ["c"], ["a", "b"], ["c", "b"]]):
+            told, asked = self.berths(*({"hour": 10 + at, "receipts": own} for at, own in enumerate(receipts)), upkeep={"north": 90})
+            result, more = 50 * len(receipts) - 90, len(receipts) - 1
+            self.assertEqual((told["north"], asked), (("unknown", "same-receipt", result, -40, result), [(str(50 * more), str(more), [f"berth-{at}" for at in range(more + 1)], ["north"])]), receipts)
+
+    def test_a_deal_booked_for_two_purposes_may_belong_to_either(self):
+        for first, second in (("north", "south"), ("south", "north")):
+            told, asked = self.berths({"purpose": first}, {"purpose": second, "hour": 11}, upkeep={"north": 20, "south": 20})
+            self.assertEqual(told, {"station": ("pays", "revenue-covers-cost", 60, 10, 60), "north": ("unknown", "same-receipt", 30, -20, 30), "south": ("unknown", "same-receipt", 30, -20, 30)})
+            self.assertEqual(asked, [("50", "1", ["berth-0", "berth-1"], ["north", "south"])])
+        told, asked = self.berths({}, {"purpose": "south", "hour": 11}, {"hour": 12}, upkeep={"north": 20, "south": 20})
+        self.assertEqual({name: row[2:] for name, row in told.items()}, {"station": (110, 10, 110), "north": (80, -20, 80), "south": (30, -20, 30)})
+        self.assertEqual(asked, [("100", "2", ["berth-0", "berth-1", "berth-2"], ["north", "south"])])
+        told, asked = self.berths({}, {"purpose": "station", "hour": 11}, upkeep={"north": 20, "station": 20})
+        self.assertEqual({name: row[2:] for name, row in told.items()}, {"station": (60, 10, 60), "north": (30, -20, 30), "south": (0, 0, 0)})
+
+    def test_an_older_entry_makes_the_one_of_this_period_the_repeat(self):
+        week = {"start": 168, "stop": 336}
+        for older in ({"hour": 100}, {"hour": None, "known": 100}):
+            told, asked = self.berths(older, {"hour": 200}, upkeep={}, **week)
+            self.assertEqual((told["north"], asked), (("unknown", "same-receipt", 49, -1, 49), [("50", "1", ["berth-0", "berth-1"], ["north"])]), older)
+        told, asked = self.berths({"hour": None, "known": 200}, {"hour": 200}, upkeep={}, **week)
+        self.assertEqual((told["north"], asked), (("pays", "revenue-covers-cost", 49, 49, 99), []))
+        for level, answer, asked in (("standing", ("costs", "nothing-sold"), []), ("order", ("unknown", "same-receipt"), [("50", "1", ["berth-0", "berth-1"], ["north"])])):
+            self.assertEqual(self.berths({"hour": 100}, {"hour": 101}, upkeep={"north": 60}, level=level, **week)[1], asked, level)
+            self.assertEqual(self.berths({"hour": 100}, {"hour": 101}, upkeep={"north": 60}, level=level, **week)[0]["north"], (*answer, -1, -1, -1), level)
+        for upkeep, more, wanted in ((30, [], ("pays", "revenue-covers-cost", -1, -1, -1)), (60, [{"hour": 200}], ("unknown", "same-receipt", 49, -1, 49))):
+            told, _ = self.berths({"hour": None, "known": 90}, {"hour": 100}, *more, upkeep={"north": upkeep}, level="order", **week)
+            self.assertEqual(told["north"], wanted)
+
+    def test_days_worked_out_under_one_receipt_are_no_repeats(self):
+        for hours, purposes, wanted in (((25, 49), ("north", "north"), {"north": ("costs", "cost-exceeds-revenue", -20, -20)}), ((25, 25), ("north", "north"), {"north": ("unknown", "same-receipt", -20, 40)}),
+                ((25, 25), ("north", "south"), {"north": ("pays", "revenue-covers-cost", 40, 40), "south": ("costs", "nothing-sold", -60, -60)})):
+            books = Desk()
+            books.add("insured", 1, "begin", "place=aurora lot=policy-1 party=guest", "cr 120 asset:cash place=treasury > asset:advance\nlife:days 2 memo:contra > memo:life estimated", receipt="receipt-policy")
+            books.add("berth", 10, "earn", "place=aurora purpose=north party=vega", "cr 100 revenue:service > asset:cash place=treasury")
+            for day, (hour, whose) in enumerate(zip(hours, purposes)):
+                books.add(f"day-{day}", hour, "wear", f"place=aurora lot=policy-1 party=guest purpose={whose}", "cr 60 asset:advance > expense:premium estimated\nlife:days 1 memo:life > memo:contra",
+                    receipt="receipt-policy")
+            page = self.flows(books, policy([purpose("north", None, "earn"), purpose("south", None, "earn")]))
+            told = {name: (*self.judged(page, name), int(self.purpose(page, name)["result"]), int(self.purpose(page, name)["range"]["high"])) for name in wanted}
+            self.assertEqual(told, wanted, (hours, purposes))
+
+    def test_a_repeated_sale_to_a_friend_counts_with_the_worse_of_two_answers(self):
+        for kind, offers, low in (("independent", [], 6000 + 10000 - 3900), ("related", [], 6000 - 8000), ("related", [(300, 10)], 6000 - 8000 + 3000), ("related", [(300, 20)], 6000 - 8000 + 6000),
+                ("related", [(500, 20)], 6000 + 5000 - 3900)):
+            books = Desk(5)
+            books.add("plates", 0, "open", "place=aurora", "cr 8000 equity:opening > asset:stock item=plate\nitem:plate 20 in:opening > held:free")
+            for name, hour, cost in (("sold", 5, 3900), ("sold-again", 6, 4100)):
+                books.add(name, hour, "sell", "place=aurora purpose=trade party=pal", f"""
+                    cr 10000 revenue:goods item=plate > asset:cash place=treasury
+                    cr {cost} asset:stock item=plate > expense:goods item=plate allocated
+                    item:plate 10 held:free > out:sold""", receipt="receipt-sale")
+            books.add("guest", 7, "earn", "place=aurora purpose=trade party=vega", "cr 6000 revenue:service > asset:cash place=treasury")
+            page = self.flows(books, policy([purpose("trade", None, "earn")], parties=[("pal", kind)], quotes=[("plate", "aurora", "bid", price, units, 3) for price, units in offers]))
+            row = self.purpose(page, "trade")
+            self.assertEqual((int(row["result"]), int(row["range"]["low"]), row["verdict"]), (18000, low, "unknown" if low < 0 else "pays"), (kind, offers))
+            self.assertEqual([gap["entries"] for gap in row["range"]["gaps"] if gap["what"] == "same-receipt"], [["sold", "sold-again"]])
+
+    def test_a_friends_deal_for_two_purposes_is_lost_once_for_each(self):
+        books = Desk(5)
+        books.add("plates", 0, "open", "place=aurora", "cr 8000 equity:opening > asset:stock item=plate\nitem:plate 20 in:opening > held:free")
+        for whose, hour in (("trade", 5), ("shop", 6)):
+            books.add(f"sold-{whose}", hour, "sell", f"place=aurora purpose={whose} party=pal", """
+                cr 10000 revenue:goods item=plate > asset:cash place=treasury
+                cr 4000 asset:stock item=plate > expense:goods item=plate allocated
+                item:plate 10 held:free > out:sold""", receipt="receipt-sale")
+        books.add("guest", 7, "earn", "place=aurora purpose=trade party=vega", "cr 6000 revenue:service > asset:cash place=treasury")
+        page = self.flows(books, policy([purpose("firm", None, "earn"), purpose("trade", "firm", "earn"), purpose("shop", "firm", "earn")], parties=[("pal", "related")]))
+        told = {row["id"]: (row["verdict"], int((row["whole"] or row)["result"]), int(row["range"]["low"]), {gap["what"]: int(gap["low"]) for gap in row["range"]["gaps"]}) for row in page["purposes"] if row["verdict"] != "quiet"}
+        self.assertEqual(told, {"firm": ("unknown", 18000, -2000, {"friend-price": -10000, "same-receipt": -10000}), "trade": ("pays", 12000, 2000, {"same-receipt": -10000}),
+            "shop": ("unknown", 6000, -4000, {"same-receipt": -10000})})
+
+    def test_a_cost_that_one_decision_moves_twice_may_have_moved_once(self):
+        cases = ((("north", "south"), {"trade": (18, -11, 18), "north": (21, 21, 50), "south": (21, 21, 50), "firm": (60, 60, 60)}),
+            (("north", "trade"), {"trade": (-11, -40, -11), "north": (21, 21, 50), "south": (50, 50, 50), "firm": (60, 60, 60)}))
+        for takers, wanted in cases:
+            books = Desk()
+            for name, amount in (("trade", 60), ("north", 50), ("south", 50)):
+                books.add(f"berth-{name}", 5, "earn", f"place=aurora purpose={name} party=vega", f"cr {amount} revenue:service > asset:cash place=treasury")
+            books.add("fuel", 6, "spend", "place=aurora purpose=trade", "cr 100 asset:cash place=treasury > expense:fuel")
+            for turn, taker in enumerate(takers):
+                books.add(f"decided-{turn}", 7 + turn, "classify", "place=aurora", f"cr 29 expense:fuel purpose=trade > expense:upkeep purpose={taker}", receipt="receipt-decision")
+            page = self.flows(books, policy([purpose("firm", None, "earn"), *(purpose(name, "firm", "earn") for name in ("trade", "north", "south"))]))
+            told = {row["id"]: (int((row["whole"] or row)["result"]), int(row["range"]["low"]), int(row["range"]["high"])) for row in page["purposes"] if row["verdict"] != "quiet"}
+            self.assertEqual(told, wanted, takers)
+
+    def test_a_name_that_no_account_keeps_still_tells_two_events_apart(self):
+        for second, cases in (("pilot-2", []), ("pilot-1", ["1"])):
+            books = Desk()
+            for turn, pilot in enumerate(("pilot-1", second)):
+                books.add(f"interest-{turn}", 3 + turn, "earn", f"purpose=trade party=vega lot=loan-1 actor={pilot}", "cr 50 revenue:interest > asset:cash place=treasury", receipt="receipt-letter")
+            page = self.flows(books, policy([purpose("trade", None, "earn")]))
+            self.assertEqual([row["cases"] for row in page["findings"] if row["kind"] == "same-receipt"], cases, second)
+
+    def test_an_offer_is_held_against_the_certain_sales_before_the_repeated_one(self):
+        books = Desk(5)
+        books.add("plates", 0, "open", "place=aurora", "cr 12000 equity:opening > asset:stock item=plate\nitem:plate 30 in:opening > held:free")
+        for name, hour, price, receipt in (("sold", 5, 10000, "sale"), ("sold-again", 6, 10000, "sale"), ("other", 7, 5000, "other")):
+            books.add(name, hour, "sell", "place=aurora purpose=trade party=pal", f"""
+                cr {price} revenue:goods item=plate > asset:cash place=treasury
+                cr 4000 asset:stock item=plate > expense:goods item=plate allocated
+                item:plate 10 held:free > out:sold""", receipt=f"receipt-{receipt}")
+        page = self.flows(books, policy([purpose("trade", None, "earn")], parties=[("pal", "related")], quotes=[("plate", "aurora", "bid", 500, 20, 3)]))
+        row = self.purpose(page, "trade")
+        self.assertEqual((int(row["result"]), {gap["what"]: int(gap["low"]) for gap in row["range"]["gaps"]}), (25000 - 12000, {"friend-price": 5000 - 10000, "same-receipt": -10000}))
+
+    def test_two_explanations_under_one_receipt_are_two_if_they_explain_two_amounts(self):
+        for second, cases in (("gift-1", []), ("gift-0", ["1"])):
+            books = Desk()
+            for turn in range(2):
+                books.add(f"gift-{turn}", 2, "receive", "", "cr 100 equity:unidentified > asset:cash place=treasury")
+            for name, about in (("first", "gift-0"), ("next", second)):
+                books.add(name, 3, "classify", "place=aurora purpose=trade party=vega", f"cr 50 revenue:service > equity:unidentified clears={about}:0", receipt="receipt-letter")
+            page = self.flows(books, policy([purpose("trade", None, "earn")]))
+            self.assertEqual([row["cases"] for row in page["findings"] if row["kind"] == "same-receipt"], cases, second)
+
+
+def berths(*rows, upkeep, level="standing", **span):
+    books = Desk()
+    for index, change in enumerate(rows):
+        given = {"hour": 10, "known": None, "kind": "earn", "amount": 50, "into": "asset:cash place=treasury", "purpose": "north", "place": "aurora", "party": "vega", "actor": "pilot-1",
+            "receipts": ["receipt-berth"], **change}
+        books.add(f"berth-{index}", given["hour"], given["kind"], " ".join(f"{key}={given[key]}" for key in ("purpose", "place", "party", "actor")),
+            f"cr {given['amount']} revenue:service > {given['into']}", known=given["known"])
+        books.rows[-1]["evidence"] = given["receipts"]
+    for name, amount in upkeep.items():
+        books.add(f"upkeep-{name}", 110, "spend", f"place=aurora purpose={name}", f"cr {amount} asset:cash place=treasury > expense:upkeep")
+    books.add("fee", 201, "spend", "place=aurora purpose=north", "cr 1 asset:cash place=treasury > expense:fee")
+    return books, policy([purpose("station", None, "earn"), purpose("north", "station", "earn", level), purpose("south", "station", "earn")], **span)
+
 
 def crates_in_two_weeks(level):
     books = Desk(100000)
@@ -2200,6 +2347,17 @@ class Docs(Case):
         change = json.loads((STORIES / "weeks.change.json").read_text())["result"]["parts"]
         hundredths = {part: int(Decimal(amount.replace(",", "").replace("−", "-")) * 100) for part, amount in steps}
         self.assertEqual(hundredths, {part["part"]: int(part["amount"]) for part in change})
+
+    def test_the_table_of_one_receipt_for_two_entries_is_what_the_program_says(self):
+        [table] = re.findall(r"^\| Second entry with the same receipt .*?\n\n", self.PAGES[1], re.M | re.S)
+        worked = lambda text: [int(part.replace("−", "-")) for part in re.fullmatch(r"(\d+) − (\d+) = (−?\d+)", text.strip()).groups()]
+        shown = [[worked(part) for part in line.strip("|").split("|")[1:]] for line in table.strip().splitlines()[2:]]
+        self.assertTrue(all(first - less == left for row in shown for first, less, left in row))
+        later = {"hour": 11}
+        for change, row in ((later, shown[0]), ({**later, "purpose": "south"}, shown[1]), *(({**later, name: value}, shown[2]) for name, value in (("actor", "pilot-2"), ("party", "guest"), ("place", "borealis")))):
+            page = self.flows(*berths({}, change, upkeep={"north": 20, "south": 20}))
+            north, station = (self.purpose(page, name) for name in ("north", "station"))
+            self.assertEqual([int(amount) for amount in (north["result"], north["range"]["low"], station["whole"]["result"], station["range"]["low"])], [left for _, _, left in row], change)
 
     def test_the_table_of_a_claim_that_is_lost_once_is_what_the_program_says(self):
         [table] = re.findall(r"^\| What became of the 200 cr .*?\n\n", self.PAGES[1], re.M | re.S)

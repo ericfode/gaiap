@@ -1,7 +1,7 @@
 """Work out a flow report a second time, slowly and plainly, from the rules written in docs/flows.md."""
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import NamedTuple
 
@@ -1191,10 +1191,11 @@ class Twin:
 
     def to_date(self, judged):
         if not judged:
-            return {}
+            return {}, {}
         life = Twin(self.rows, self.policy, ever=True)
         sums = life.rolled(life.works())
-        return {name: {key: amount for key, amount in sums.get(name, {}).items() if key not in ("capital", "purposes")} for name in judged}
+        return {name: {key: amount for key, amount in sums.get(name, {}).items() if key not in ("capital", "purposes")} for name in judged}, \
+            {(name, "start"): found for name, found in life.repeats().items() if name in judged}
 
     def pilots(self):
         out = defaultdict(lambda: {"back": 0, "cost": 0, "recordedMs": 0, "idleMs": 0, "purposes": defaultdict(int), "entries": set()})
@@ -1464,6 +1465,40 @@ class Twin:
         shown = {"trips": tuple(trips), "assets": (sum(worth[lot] for lot in ships) + loose, known)}
         return {"parked": parked, "idle": {unit: tuple(row) for unit, row in sums.items()}, "known": {what: row for what, row in shown.items() if any(row)}}
 
+    def seen(self, entry):
+        return [move for move in entry.moves if move.basis not in ("allocated", "estimated") and kind(move.target) != "paper"]
+
+    def look(self, entry):
+        seen = self.seen(entry)
+        if not seen:
+            return entry.kind, entry.time, tuple(entry.at.items()), tuple(entry.moves)
+        bare = lambda cell: cell._replace(purpose=None)
+        return entry.kind, None, tuple(pair for pair in entry.at.items() if pair[0] != "purpose"), tuple(move._replace(source=bare(move.source), target=bare(move.target)) for move in seen)
+
+    def repeats(self):
+        older = [entry for entry in self.loose if not self.ever and any(time is not None and time <= self.start for time in (entry.time, entry.known))]
+        rows, trusted = older + self.entries, {row["id"] for row in self.policy["parties"] if row["kind"] == "independent"}
+        told = Counter(receipt for entry in rows for receipt in entry.evidence)
+        groups, out, unsaid = [], defaultdict(lambda: (0, 0)), set()
+        for at, entry in enumerate(rows):
+            shown = {receipt for receipt in entry.evidence if told[receipt] > 1}
+            near = [group for group in groups if any(shown & set(rows[other].evidence) and self.look(rows[other]) == self.look(entry) for other in group)] if shown else []
+            groups = [group for group in groups if group not in near] + [[at, *(other for group in near for other in group)]] if shown else groups
+        for group in (sorted(group) for group in groups if len(group) > 1):
+            ways = [[self.path(rows[at].dim(cell, "purpose")) for move in self.seen(rows[at]) for cell in (move.source, move.target)] for at in group]
+            for at in group:
+                entry, sums = rows[at], defaultdict(int)
+                owed = any(code(cell) in OWED_US for move in entry.moves for cell in (move.source, move.target))
+                for cell, amount in ((cell, sign * move.amount) for move in entry.moves for cell, sign in ((move.source, 1), (move.target, -1))):
+                    if about(cell).element in ("Revenue", "Expense") and at >= len(older) and self.inside(entry):
+                        for up in self.path(entry.dim(cell, "purpose")):
+                            sums[up] += amount
+                            unsaid |= {up} if owed or about(cell).element == "Revenue" and entry.dim(cell, "party") not in trusted else set()
+                for up, amount in sums.items():
+                    kept = at == group[0] and len({tuple(up in way for way in turns) for turns in ways}) == 1
+                    out[up] = out[up] if kept else (out[up][0] + min(0, -amount), out[up][1] + max(0, -amount))
+        return {name: UNSAID if name in unsaid else found for name, found in out.items() if any(found)}
+
     def stirred(self, works):
         names = {name for name, row in works.items() if any(found[0] for found in row["lines"].values())}
         for move, entry in ((move, entry) for entry in filter(self.inside, self.entries) for move in entry.moves):
@@ -1509,14 +1544,15 @@ class Twin:
         sources, ends = self.totals()
         works = self.works()
         begun, judged, older = self.spans()
+        life, again = self.to_date(judged)
         return {
             "entries": sum(self.inside(entry) for entry in self.entries) + self.corrections, "corrections": self.corrections, "undated": self.undated,
             "sources": sources, "ends": ends, "nodes": self.nodes(), "edges": self.edges(), "origins": self.origins(),
             "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates(), "results": self.results(),
-            "waiting": self.waiting(), **self.fleet(), "toDate": self.to_date(judged), "begun": begun, "older": {name: name in older for name in works}, "late": self.late(works)}
+            "waiting": self.waiting(), **self.fleet(), "toDate": life, "repeats": {**{(name, "period"): found for name, found in self.repeats().items()}, **again}, "begun": begun, "older": {name: name in older for name in works}, "late": self.late(works)}
 
 
-WEEK = 7 * 86_400_000
+WEEK, UNSAID = 7 * 86_400_000, "a friend's price or a lost claim decides"
 ROLLED = ("back", "used", "lost", "unexplained", "result", "capital", "ownMs", "idleMs", "fullMs")
 CUTS = {"place": "place", "pilot": "actor", "item": "item", "party": "party"}
 CLAIMS = ("asset:receivable", "asset:allowance", "asset:advance", "asset:lent")
@@ -1562,6 +1598,8 @@ def told(page):
         "toDate": {name: filled({**{key: int(row["toDate"][key]) for key in ROLLED if key != "capital"}, **{("unpriced", more["unit"]): int(more["amount"]) for more in row["toDate"]["unpriced"]}})
             for name, row in works.items() if row["toDate"]},
         "begun": {name: clock(row["begunMs"]) for name, row in works.items()}, "older": {name: row["older"] for name, row in works.items()},
+        "repeats": {(name, span): (int(gap["low"]), int(gap["high"])) for name, row in works.items() for span, part in (("period", row), ("start", row["toDate"])) if part
+            for gap in part["range"]["gaps"] if gap["what"] == "same-receipt" and (gap["low"], gap["high"]) != ("0", "0")},
         "late": {name: (int(gap["low"]), int(gap["high"]), frozenset(gap["entries"])) for name, row in works.items() for gap in row["range"]["gaps"] if gap["what"] == "late-receipts"},
         "pilots": {row["pilot"]: {**{key: int(row[key]) for key in ("back", "cost", "recordedMs", "idleMs")}, "purposes": {part["purpose"]: (int(part["amount"]), part["alone"])
             for part in row["purposes"]}, "entries": set(row["entries"])} for row in page["pilots"]},
@@ -1583,6 +1621,8 @@ def differences(page, twin):
             ours = {name: {key: ours.get(name, {}).get(key, 0) for key in row} for name, row in theirs.items()}
         if part == "whole":
             ours = {name: ours.get(name, {}) for name in theirs}
+        if part == "repeats":
+            ours, theirs = ({name: found for name, found in side.items() if ours.get(name) != UNSAID} for side in (ours, theirs))
         if part in ("parked", "begun", "older"):
             ours = {name: ours.get(name) for name in theirs}
         found += [f"{part} {name}: program {theirs.get(name)} twin {ours.get(name)}" for name in ours.keys() | theirs.keys() if theirs.get(name) != ours.get(name)] \

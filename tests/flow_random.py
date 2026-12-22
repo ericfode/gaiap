@@ -17,7 +17,7 @@ MONEY = ("asset:cash", "asset:restricted", "asset:receivable", "asset:advance", 
     "expense:tax", "expense:interest", "expense:aid", "expense:wear", "expense:idle", "expense:labor")
 GOODS = ("held:free", "held:reserved", "held:transit", "held:job", "held:away", "held:service", "in:bought", "in:mined", "in:made", "in:given", "in:found", "out:sold", "out:used",
     "out:spent", "out:lost", "out:missing", "out:given")
-THINGS = ("hauler", "tank")
+THINGS, PLAIN = ("hauler", "tank"), ("asset:cash", "revenue:service", "revenue:grant", "revenue:recovery")
 OWED = (("asset:receivable", "asset:advance", "asset:lent", "asset:lent"), ("liability:payable", "liability:borrowed", "liability:unearned"))
 EFFORT = ("time:available", "time:work", "time:travel", "time:wait", "time:idle", "time:offline")
 
@@ -465,6 +465,25 @@ def slower(seed, journal, rules):
         rules["prior"] = {"fromMs": str(max(start - length, 0)), "toMs": str(start), "knownByMs": str(start + r.choice((0, 5, 80)) * 3_600_000)}
 
 
+def repeated(seed, journal, rules):
+    r, copies = random.Random(f"again {seed}"), 0
+    trusted = {row["id"] for row in rules["parties"] if row["kind"] == "independent"}
+    sides = lambda row: [side for move in row["moves"] for side in (move["from"], move["to"])]
+    plain = lambda row: row["evidence"] and all(side["account"].split(":")[0] in ("expense", "outcome", "time") or side["account"] in PLAIN and (
+        side["account"] == "asset:cash" or side.get("party", row["at"].get("party")) in trusted) for side in sides(row))
+    for row in [row for row in journal.rows if not row["corrects"] and plain(row) and r.random() < 0.2] if r.random() < 0.5 else ():
+        for turn in range(r.choice((1, 1, 2))):
+            time, known = int(row["effectiveMs"] or row["admittedMs"]), int(row["admittedMs"])
+            wait = r.choice((0, 0, 60_000, 3_600_000, 90_000_000, 700_000_000, -7_200_000))
+            when, seen, purpose = str(max(time + wait, 0)), str(max(known + wait, 0)), r.choice((None, None, "selling", "upkeep"))
+            swap = lambda side: {**side, "purpose": purpose} if purpose and "purpose" in side else side
+            journal.rows.append({**row, "id": f"twin-{copies}", "effectiveMs": None if r.random() < 0.1 else when, "observedMs": seen, "admittedMs": seen, "at": swap({"purpose": None, **row["at"]}),
+                "moves": [{**move, "from": swap(move["from"]), "to": swap(move["to"])} for move in row["moves"]]})
+            copies += 1
+            if not distinct(journal.rows[-1]):
+                journal.rows.pop()
+
+
 def book(seed, size=60, only=None, weeks=True):
     world, journal = World(seed), Journal()
     r, stop = world.r, 100
@@ -501,4 +520,5 @@ def book(seed, size=60, only=None, weeks=True):
     rules["quotes"] = policy([], quotes=offers() if r.random() < 0.8 else [])["quotes"]
     if weeks:
         slower(seed, journal, rules)
+    repeated(seed, journal, rules)
     return journal, rules

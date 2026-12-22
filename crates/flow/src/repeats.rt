@@ -1,0 +1,65 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::model::{Basis, Cell, Dims, Entry, Move, NONE, Sym};
+use crate::scope::{Kind, Scope};
+
+pub struct Repeats {
+    groups: Vec<Vec<usize>>,
+    of: BTreeMap<usize, usize>,
+    dated: usize,
+}
+
+type Print = (Sym, Option<u64>, Dims, Vec<(Cell, Cell, Basis, u64, Sym)>);
+
+impl Repeats {
+    pub fn new(scope: &Scope) -> Repeats {
+        let dated = scope.order.len();
+        let mut shown: Vec<(Sym, bool, usize)> = Vec::new();
+        for rank in 0..dated + scope.undated.len() {
+            if rank >= dated && !scope.earlier(rank) { continue; }
+            for receipt in &scope.entry(rank).evidence { shown.push((*receipt, rank < dated, rank)); }
+        }
+        shown.sort();
+        let mut out = Repeats { groups: Vec::new(), of: BTreeMap::new(), dated };
+        let mut start = 0;
+        while start < shown.len() {
+            let mut stop = start + 1;
+            while stop < shown.len() && shown[stop].0 == shown[start].0 { stop += 1; }
+            if stop > start + 1 {
+                let mut alike: BTreeMap<Print, Vec<usize>> = BTreeMap::new();
+                for (_, _, rank) in &shown[start..stop] { alike.entry(print(scope, scope.entry(*rank))).or_default().push(*rank); }
+                for ranks in alike.into_values() { if ranks.len() > 1 { out.join(&ranks); } }
+            }
+            start = stop;
+        }
+        for group in &mut out.groups { group.sort_by_key(|rank| (*rank < dated, *rank)); }
+        out
+    }
+
+    pub fn alike(&self, rank: usize, dated: bool) -> &[usize] {
+        let Some(at) = self.of.get(&rank) else { return &[] };
+        let group = &self.groups[*at];
+        let undated = if dated { group.iter().take_while(|rank| **rank >= self.dated).count() } else { 0 };
+        &group[undated..]
+    }
+
+    fn join(&mut self, ranks: &[usize]) {
+        let old: BTreeSet<usize> = ranks.iter().filter_map(|rank| self.of.get(rank).copied()).collect();
+        let at = old.iter().copied().max_by_key(|at| self.groups[*at].len()).unwrap_or(self.groups.len());
+        if at == self.groups.len() { self.groups.push(Vec::new()); }
+        let mut more: Vec<usize> = ranks.iter().copied().filter(|rank| !self.of.contains_key(rank)).collect();
+        for group in old { if group != at { more.extend(std::mem::take(&mut self.groups[group])); } }
+        for rank in more {
+            self.of.insert(rank, at);
+            self.groups[at].push(rank);
+        }
+    }
+}
+
+pub fn seen(scope: &Scope, m: &Move) -> bool { !matches!(m.basis, Basis::Allocated | Basis::Estimated) && scope.kind(m.to) != Kind::Paper }
+
+fn print(scope: &Scope, entry: &Entry) -> Print {
+    let whole = !entry.moves.iter().any(|m| seen(scope, m));
+    let bare = |at: Dims| if whole { at } else { Dims { purpose: NONE, ..at } };
+    let side = |cell: u32| { let c = scope.journal.cells[cell as usize]; Cell { at: bare(c.at), ..c } };
+    (entry.kind, entry.effective.filter(|_| whole), bare(entry.at), entry.moves.iter().filter(|m| whole || seen(scope, m)).map(|m| (side(m.from), side(m.to), m.basis, m.amount, m.clears)).collect())
+}

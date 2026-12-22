@@ -745,9 +745,11 @@ impl<'a, 'b> Finder<'a, 'b> {
                 let gap = self.gaps.life(*at).and_then(|gaps| gaps.get(&doubt));
                 older.extend(gap.into_iter().flat_map(|gap| gap.refs.every()).filter(|rank| scope.earlier(*rank)));
             }
+            let first = |rank: usize| self.gaps.repeats.alike(rank, true).first().copied().filter(|_| doubt == Doubt::Twice);
+            older.retain(|rank| first(*rank) != Some(*rank));
             for rank in &older {
                 deals.add(scope, *rank, size(scope, scope.entry(*rank)));
-                if let Some(first) = self.gaps.twins.get(rank).filter(|_| doubt == Doubt::Twice) { deals.refs.note(*first, 0, scope.most); }
+                if let Some(first) = first(*rank) { deals.refs.note(first, 0, scope.most); }
             }
             if deals.cases == 0 || turned.is_empty() && doubt == Doubt::Unproven { continue; }
             let aside = if doubt == Doubt::Timeless { (deals.amount, deals.cases) } else { (0, older.len()) };

@@ -231,7 +231,7 @@ flowchart LR
 | `unexplained-payment`, `missing-goods` | the amount | |
 | `unpriced-input` | the units at the independent ask, or without a limit if there is none | |
 | `friend-price`, `unknown-party` | what a sale brought above the independent bid, or above what was paid by the cutoff, whichever is more, less what is lost already. All of it if there is no bid. A bid below half of what others ask is none ([403](../STANDARD.md#403--independent-price)). For an input from a friend: what was taken off the ask, or without a limit if there is none. Asks at the place of the purchase come first, and those of other places fill what is left | |
-| `no-evidence`, `same-receipt` | what the entry brought. For a sale to a friend or an unknown party without a record what `friend-price` would take, if that is more | what it cost |
+| `no-evidence`, `same-receipt` | what the entry brought. For a sale to a friend or an unknown party what `friend-price` would take, if that is more | what it cost |
 | `no-time` | what the entries cost, and what a friend or an unknown party is said to have paid | what they brought |
 | `sits-still` | jobs and claims past their limit ([318](../STANDARD.md#318--nothing-sits-still)), as far as nothing came back by the cutoff | |
 | `late-receipts` | what came too late for the last report, if that happened again and again ([805](../STANDARD.md#805--materiality)) | the same, if it was income |
@@ -245,6 +245,14 @@ A thing can be lost only once ([805](../STANDARD.md#805--materiality)). Lantern 
 | 150 given up, 50 open | 200 − 80 − 150 = −30 | 0 − 80 = −80 | `friend-price` −50 |
 | All given up | 200 − 80 − 200 = −80 | 0 − 80 = −80 | `friend-price` 0 |
 | Paid two days after the end, known by the cutoff. Vega bids 150 | 200 − 80 = 120 | 150 − 80 = 70 | `friend-price` −50 |
+
+One receipt shows one event ([805](../STANDARD.md#805--materiality)). If a second entry has the same receipt and differs in nothing but id, time or purpose, it may be a repeat. North rents out a berth for 50 cr. North and South spend 20 cr each, and Station holds both:
+
+| Second entry with the same receipt | North, cr | At worst, cr | Station, cr | At worst, cr |
+|---|---:|---:|---:|---:|
+| For North, an hour later | 100 − 20 = 80 | 50 − 20 = 30 | 100 − 40 = 60 | 50 − 40 = 10 |
+| For South, an hour later. The berth may be North's or South's | 50 − 20 = 30 | 0 − 20 = −20 | 100 − 40 = 60 | 50 − 40 = 10 |
+| For North, but another pilot, party or place | 100 − 20 = 80 | 100 − 20 = 80 | 100 − 40 = 60 | 100 − 40 = 60 |
 
 An event marked `uncertain` moves nothing and widens no range. It is a question in `findings`. An entry without a time that was known before the period began belongs to an earlier report. It counts only for an order that is judged since its first entry.
 
@@ -276,7 +284,7 @@ A finding is a question to the leader, never an instruction ([802](../STANDARD.m
 | | `without-authority` `while-paused` `after-close` | something was spent before the approval, during a pause or after the end |
 | | `closed-with-duties` | a closed purpose still owes something |
 | | `officer-paid` | cash went to the officer who answers for the purpose. `timeMs` and `perHour` show for how much work |
-| The books do not say | `no-evidence` `same-receipt` | entries without a receipt turn a verdict, or one receipt stands under two like entries |
+| The books do not say | `no-evidence` `same-receipt` | entries without a receipt turn a verdict, or two entries with one receipt differ in nothing but id, time or purpose |
 | | `no-time` `uncertain` | entries have no time, or nobody could confirm that something happened |
 | | `late-receipts` | receipts keep coming after the report, and as much again would turn a verdict |
 
@@ -397,7 +405,8 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 | Not paid by the cutoff | What is still open of the claim that the sale made. The oldest claim is paid first. A new name or a loan is no payment |
 | Settled after the end | What left the open account after the end, if the entry has a receipt, was not only asserted and was known by the cutoff. Each entry counts with its corrections, and the oldest part goes first. What Lantern holds or is owed is settled only by what came back for it, never by a loss, an allowance or a credit note. The age of the rest is that of its oldest part. Doubts about claims and jobs look at the rest alone. An amount that was explained after the end still widens the range, because the books count it later |
 | Lost only once | A claim that was given up, stands behind an allowance or is past its limit is taken out of what `friend-price`, `unknown-party`, `no-evidence` and `same-receipt` take from its sale. If its loss stands under another purpose, the purpose of the sale stays open, and a parent of both counts the loss once |
-| A friend's deal without a record | The worse of two: it did not happen, or it did at a friend's price. Deals with a record take the bids first. Without a time no bid can be the nearest one, so such a sale brings nothing at worst |
+| One receipt, several entries | The first one stays, and at worst the others did not happen. If they stand under different purposes, each purpose counts without its own at worst, and what holds them all keeps one. Entries that are linked through several receipts are one event. A cost that was only worked out may differ, because it follows from the pool. An entry that books nothing else, such as a day of wear or of a premium, is a repeat only if time, purpose and amounts are the same too |
+| A friend's deal without a record, or a repeated one | The worse of two: it did not happen, or it did at a friend's price. Deals that are certain take the bids first. Without a time no bid can be the nearest one, so such a sale brings nothing at worst |
 | No price, no claim | A price of zero is no price. What only secures a loan is no claim that waits |
 | Paid to an officer | Cash that left the faction to the officer in force at that time, as far as it was known when the entry was booked. A purpose without a revision has the officer of the next one above it. Nothing is set off against it. The hours are those that the officer worked in the period for the same purpose, or for one below it without a revision of its own |
 | Alone | Nobody else is named in an entry of that purpose in the period |
