@@ -238,15 +238,16 @@ def better_ship(case):
 def sold_later(case):
     case.trips(1, 2)
     case.close()
-    case.trips(1)
     raid(case, 2)
     case.ship(3)
-    case.close()
-    for sold in (0, 100):
+    for third, sold in ((False, False), (True, False), (True, True)):
         case.trips(1)
-        case.trips(3, each=None, name="more")
+        if third:
+            case.trips(3, each=None, name="more")
         if sold:
-            case.sell("plate", sold, 12 * CR, "later", hour=2)
+            case.sell("plate", 100, 12 * CR, "later", hour=2)
+        else:
+            pays(case, 1000, "upkeep")
         case.close()
 
 
@@ -288,11 +289,11 @@ better-ship   verdict   reason received paid lost left put own saved pushed read
               runs-down losses 1200     800  700  -300 0   0   0     0      0     400     -700 -1100 -400  -700 0      -1100  -
               lifted    losses 1200     800  0    400  700 400 300   0      700   -1000   700  700   0     700  700    0      -
               turns     hours  2400     1600 0    800  0   0   0     0      0     800     0    400   400   0    200    200    3.5
-sold-later    verdict   reason received paid stock lost left put own saved credits back more  hours use  spared growth
-              unknown   first  2400     1600 0     0    800  0   0   0     800     0    -     -     -    -      -
-              runs-down losses 1200     800  0     700  -300 0   0   0     -300    0    -1100 -400  -700 0      -1100
-              lifted    losses 1200     1600 800   0    400  800 400 400   -400    0    700   400   300  700    0
-              lifted    losses 2400     1600 0     0    800  0   0   0     800     0    400   0     400  400    0
+sold-later    verdict   reason  received paid stock lost left  put own pushed unpaid credits back more  hours use   spared growth
+              unknown   first   2400     1600 0     0    800   0   0   0      0      800     0    -     -     -     -      -
+              runs-down losses  1200     1800 0     700  -1300 0   0   0      500    -1300   0    -2100 -400  -1700 0      -2100
+              runs-down costs   1200     2600 800   0    -600  800 0   800    1900   -1400   0    700   0     700   700    0
+              pushed    savings 2400     1600 0     0    800   0   0   0      1100   800     0    1400  0     1400  1200   200
 closed        verdict reason  received paid left more use spared growth
               unknown first   2400     2100 300  -    -   -      -
               lifted  service 2400     1600 800  500  500 500    0
