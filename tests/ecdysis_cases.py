@@ -736,4 +736,193 @@ had 10 fuel tank
 = 900 use goods(fuel 2 tank:pilot-1) into(trip:postgres:5 fuel)
 = 959.999 close trip:postgres:5 into(stock ore hold:pilot-1 10)
 = 960 sell goods(ore 10 hold:pilot-1) by(cash wallet:pilot-1 5000)
+== old goods count at what they would bring at their station, block by block
+book aurora 0 {"bids":[{"itemId":"ore","priceCenti":300,"qty":10},{"itemId":"ore","priceCenti":200,"qty":5}],"asks":[{"itemId":"ore","priceCenti":400,"qty":99}]}
+had 20 ore shelf
+had 5000 cr treasury
+^ -0.001 open balances(cash treasury 5000)
+^ -0.001 open goods(ore 20 aurora 5000) basis(estimated)
+== old goods aboard a ship count at the lowest bid anywhere
+book aurora 0 {"bids":[{"itemId":"ore","priceCenti":300,"qty":10}],"asks":[]}
+book borealis 0 {"bids":[{"itemId":"ore","priceCenti":250,"qty":10}],"asks":[]}
+had 4 ore hold
+^ -0.001 open plant(ship:pilot-1 ship ?)
+^ -0.001 open goods(ore 4 hold:pilot-1 1000) basis(estimated)
+== old goods that nobody bids for count at what it takes to buy them
+book aurora 0 {"bids":[],"asks":[{"itemId":"ore","priceCenti":400,"qty":1}]}
+had 3 ore shelf
+^ -0.001 open goods(ore 3 aurora 1200) basis(estimated)
+== our own offers are no price
+book aurora 0 {"bids":[{"itemId":"ore","priceCenti":900,"qty":9,"ownerTag":"lantern"},{"itemId":"ore","priceCenti":800,"qty":9,"source":"pilot-2"},{"itemId":"ore","priceCenti":300,"qty":9}],"asks":[]}
+had 2 ore shelf
+^ -0.001 open goods(ore 2 aurora 600) basis(estimated)
+== old goods count at what others paid in this file, less a fifth
+had 5 ore shelf
+had 10 ore hold
+60 spacemolt/sell
+  4000 cr revenue:market_sale > wallet
+  10 ore hold > expense:cogs_volume
+^ -0.001 open plant(ship:pilot-1 hauler ?)
+^ -0.001 open goods(ore 5 aurora 1600) basis(estimated)
+^ -0.001 open goods(ore 10 hold:pilot-1 3200) basis(estimated)
+= 60 sell goods(ore 10 hold:pilot-1) by(cash wallet:pilot-1 4000)
+== old goods without any price stay without one
+had 2 relic shelf
+^ -0.001 open goods(relic 2 aurora ?) basis(estimated)
+== a place that ecdysis opens below zero opens empty, and what comes later fills it
+had -5 ore hold
+60 read
+  8 ore nobody > hold
+? ecdysis opens this place below zero: 5 ore
+= 60 gap how(found) goods(ore 3 hold:pilot-1)
+== the first reading of a shelf shows what was there before
+shelf 300 aurora faction_storage faction {"ore":7}
+60 spacemolt_storage/withdraw
+  2 ore shelf > hold
+apart aurora ore 9
+^ -0.001 open plant(ship:pilot-1 hauler ?)
+^ -0.001 open goods(ore 9 aurora ?) basis(estimated)
+= 60 move goods(ore 2 aurora) to(hold:pilot-1)
+= 300 count goods(ore 7 aurora)
+== the stores of another faction are not ours
+had 500 cr treasury
+shelf 300 aurora faction_storage faction:vega {"ore":7}
+shelf 300 aurora station_storage station {"ore":8}
+== a reading corrects the books
+had 10 ore hold
+had 500 cr wallet
+look 600 pilot-1 {"credits":400,"fuel":3,"cargo":{"ore":8}}
+= 600 count goods(ore 8 hold:pilot-1, fuel 3 tank:pilot-1) cash(400 wallet:pilot-1)
+== a pilot who comes later brings a ship, credits and goods
+had 1 fuel tank
+600 pilot-2 observed
+  3000 cr before > wallet
+  4 ore before > hold
+= 600 gain <pilot-2> how(contributed) plant(ship:pilot-2 hauler ?)
+= 600 collect <pilot-2> from(contributed) to(cash wallet:pilot-2 3000)
+= 600 gain <pilot-2> how(contributed) goods(ore 4 hold:pilot-2 ?) basis(estimated)
+== rows that have left the database are a question
+had 1000 cr wallet
+hidden 300 cr nobody > wallet
+^ -0.001 open plant(ship:pilot-1 ship ?)
+^ -0.001 open balances(cash wallet:pilot-1 1300)
+? the balances of ecdysis changed, and the rows that say why have left the database: 300
+== the hours of an order go to the ship that flew them
+had 1 fuel tank
+30 read
+hour 0 pilot-1 trade 3600 3000 {"tokens":500,"usd":70}
+= 3599.999 work ship:pilot-1 time(work 3000000, offline 600000) spent(tokens 500, micro_usd 70)
+== an hour with two ships is shared by time
+had 100 cr wallet
+0 read
+900 ship_lost
+hour 0 pilot-1 trade 3600 3600
+= 900 lose cause(casualty) plant(ship:pilot-1)
+= 900 gain <reserve> plant(ship:pilot-1:2 ship) how(given)
+= 899.999 work ship:pilot-1 time(work 900000)
+= 3599.999 work ship:pilot-1:2 time(work 2700000)
+== an hour with two orders gives each ship the time it served each
+had 100 cr wallet
+0 read
+1200 assigned #sell
+1800 ship_lost #sell
+hour 0 pilot-1 trade 1200 1200
+hour 0 pilot-1 sell 2400 1200
+= 1800 lose cause(casualty) plant(ship:pilot-1)
+= 1800 gain <reserve> plant(ship:pilot-1:2 ship) how(given)
+= 1799.999 work ship:pilot-1 time(work 1200000)
+= 1799.999 work ship:pilot-1 time(work 300000, offline 300000)
+= 3599.999 work ship:pilot-1:2 time(work 900000, offline 900000)
+== rounds and fights are counted
+had 1 fuel tank
+30 read
+row order_cycles {"cycle_id":"c1","order_id":"trade","pilot_id":"pilot-1","ended_at_ms":1800000900000}
+row combat_conflicts {"conflict_id":"fight:pilot-1:dawn","status":"ended","outcome":"victory","system_id":"dawn","last_event_at_ms":1800001200000,"enemy_kills":2,"ships_captured":1}
+row combat_conflicts {"conflict_id":"fight:pilot-1:dusk","status":"open","outcome":"","system_id":"dusk","last_event_at_ms":1800001300000,"enemy_kills":0,"ships_captured":0}
+= 900 achieve results(cycles 1)
+= 1200 achieve results(fights-won 1, ships-destroyed 2, ships-taken 1)
+== rent that ecdysis reckons and a debt that the game names are questions
+had 1 fuel tank
+60 observed
+  hears facility_rent_warning {"baseId":"aurora","creditsOwed":12.5}
+row rollup_base_hourly {"bucket_start_ms":1800000000000,"base_id":"aurora","rent_centi":407,"tourism_delta_centi":5500}
+? credits of guests that ecdysis reckons here, and no record says where they went: 5500
+? the game says that we owe rent here: 1250
+? rent that ecdysis reckons here, and no record says who paid it: 407
+== insurance runs out after seven days
+until 169
+had 1000 cr wallet
+60 spacemolt_salvage/insure {"premium":5}
+  500 cr wallet > expense:insurance_premium
+= 60 begin cover:postgres:1 <insurer> as(prepaid) cash(wallet:pilot-1 500) dueMs(1800604860000)
+= 604860 close cover:postgres:1 into(premium)
+== an offer of one file is sold in the next
+cut 1 2
+had 10 ore hold
+60 spacemolt/create_sell_order {"order_id":"o1","item_id":"ore","quantity":10,"price_each":5}
+  10 ore hold > asks
+3700 observed
+  hears exchange_fill {"side":"sell","orderId":"o1","itemId":"ore","quantity":4,"priceEach":5,"counterpartyPilotId":"vega"}
+  2000 cr revenue:market_sale > wallet
+  4 ore asks > expense:cogs_volume
+= 60 begin asks:aurora:pilot-1 as(ask) goods(ore 10 hold:pilot-1)
+= 3700 sell <vega> goods(ore 4 asks:aurora:pilot-1) by(cash wallet:pilot-1 2000)
+== balances that changed between two files are a gap and a question
+cut 1 2
+had 1000 cr wallet
+had 10 ore hold
+between 300 cr nobody > wallet
+between 4 ore hold > nobody
+? the balances of ecdysis changed between two files: 300
+? the balances of ecdysis changed between two files: 4 ore
+^ -0.001 open plant(ship:pilot-1 ship ?)
+^ -0.001 open balances(cash wallet:pilot-1 1000)
+^ -0.001 open goods(ore 10 hold:pilot-1 ?) basis(estimated)
+^ 3599.999 gap how(found) cash(wallet:pilot-1 300)
+^ 3599.999 gap how(missing) goods(ore 4 hold:pilot-1)
+== an answer that comes with the next file settles what was set aside
+cut 1 2
+had 5000 cr wallet
+60 lost spacemolt/buy req=r1
+90 read
+  1200 cr wallet > nobody
+3700 late spacemolt/buy req=r1 {"fills":[{"quantity":1,"price_each":12,"counterparty":"kestrel"}],"item_id":"module","quantity":1,"total_cost":12}
+  1 module revenue:purchase_volume > hold
+  in postgres:N|suspense:postgres:2:0
+  1200 cr nobody > expense:market_purchase ~postgres:2:0
+= 90 begin lost:postgres:1:wallet:pilot-1 as(unresolved) cash(wallet:pilot-1 1200)
+= 3700 buy <kestrel> by(cash wallet:pilot-1 1200) goods(module 1 hold:pilot-1)
+= 3700 move cash(wallet:pilot-1 lost:postgres:1:wallet:pilot-1 1200) to(wallet:pilot-1)
+= 3700 close lost:postgres:1:wallet:pilot-1
+== a sale that a later file explains takes back what was found
+cut 1 2
+had 10 ore hold
+90 read
+  1500 cr nobody > wallet
+3700 late spacemolt/sell req=r1
+  in postgres:N|suspense:postgres:1:0
+  1500 cr revenue:market_sale > nobody ~postgres:1:0
+  5 ore hold > expense:cogs_volume
+= 90 gap how(found) cash(wallet:pilot-1 1500)
+= 3700 sell goods(ore 5 hold:pilot-1) by(cash wallet:pilot-1 1500)
+= 3700 gap how(missing) cash(wallet:pilot-1 1500)
+== an account that we do not know is a question
+had 1 fuel tank
+60 read
+  700 cr asset:piggy_bank > wallet
+? ecdysis uses an account that this program does not know: 0
+= 60 gap how(found) cash(wallet:pilot-1 700)
+== a building that grows without a reason is a question
+had 1 cr treasury
+60 nobody read
+  700 cr nobody > asset:ppe:owned_bases:aurora
+120 nobody read
+  500 cr revenue:mission_or_bounty > asset:ppe:owned_bases:aurora
+? ecdysis moved this without saying where from or where to: 700
+? a debt or a building changed, and nobody says why: 500
+== a drone that nobody saw leave is a question
+had 1 fuel tank
+120 observed
+  hears drone_destroyed {"droneId":"d1","ownerId":"pilot-1","droneType":"drone","killerId":"vega"}
+? a drone was lost, and nobody saw where it came from: 1 drone
 """

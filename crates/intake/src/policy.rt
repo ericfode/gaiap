@@ -18,7 +18,6 @@ const GAME: [&str; 7] = ["citizens", "insurer", "npcs", "pirates", "reserve", "s
 type Need = BTreeMap<(Sym, Sym), i128>;
 
 struct Order {
-    id: String,
     parent: String,
     open: bool,
     row: Vec<(&'static str, J)>,
@@ -65,11 +64,10 @@ impl Story<'_> {
             let steps = steps(row, made.get(&id).map(|all| all.as_slice()).unwrap_or(&[]));
             let given = flows.get(&id).map(|all| all.as_slice()).unwrap_or(&[]);
             let plan = self.plan(row, given, &steps, start, end, &mut uses);
-            let own = Order { parent: word(row, "parent_order_id").to_string(), open: steps.last().is_some_and(|last| last.1 == "active" || last.0 > start), row: purpose(row, &steps, plan), id };
-            all.insert(own.id.clone(), own);
+            all.insert(id, Order { parent: word(row, "parent_order_id").to_string(), open: steps.last().is_some_and(|last| last.1 == "active" || last.0 > start), row: purpose(row, &steps, plan) });
         }
         for purpose in &self.purposes { wanted.insert(self.names.text(*purpose).to_string()); }
-        for own in all.values() { if own.open { wanted.insert(own.id.clone()); } }
+        for (id, own) in &all { if own.open { wanted.insert(id.clone()); } }
         for own in wanted.clone() {
             let mut at = &own;
             while let Some(above) = all.get(at).filter(|order| all.contains_key(&order.parent) && !wanted.contains(&order.parent)) {
@@ -78,11 +76,10 @@ impl Story<'_> {
             }
         }
         let mut out = Vec::new();
-        for id in wanted {
-            let known = |parent: &str| if all.contains_key(parent) { s(parent) } else { J::Null };
-            let parent = all.get(&id).map(|own| known(&own.parent)).unwrap_or(J::Null);
-            let mut row = vec![("id", s(&id)), ("parent", parent)];
-            match all.remove(&id) { Some(own) => row.extend(own.row), None => row.extend(vec![("title", s(&id)), ("level", s("order")), ("aim", s("support"))]) }
+        for id in &wanted {
+            let own = all.remove(id).unwrap_or(Order { parent: String::new(), open: false, row: vec![("title", s(id)), ("level", s("order")), ("aim", s("support"))] });
+            let mut row = vec![("id", s(id)), ("parent", if wanted.contains(&own.parent) { s(&own.parent) } else { J::Null })];
+            row.extend(own.row);
             out.push(obj(row));
         }
         Ok((out, uses.into_iter().map(|(item, place)| obj(vec![("item", s(&item)), ("place", s(&place)), ("designation", s("supply"))])).collect()))

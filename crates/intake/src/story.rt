@@ -66,7 +66,7 @@ pub struct Story<'a> {
     pub tax: BTreeMap<Sym, i128>,
     pub lots: BTreeMap<Sym, Lot>,
     pub guests: BTreeMap<Sym, BTreeSet<Sym>>,
-    pub asked: BTreeMap<Sym, Now>,
+    pub asked: BTreeMap<Sym, (Sym, String)>,
     pub jobs: BTreeMap<Sym, Job>,
     pub delivered: BTreeMap<(Sym, Sym), i128>,
     pub ships: Ships,
@@ -318,11 +318,11 @@ impl<'a> Story<'a> {
 
     fn unanswered(&mut self, flows: Vec<Flow>) -> Vec<Flow> {
         let mut rest = flows;
-        let Some(asked) = self.asked.get(&self.now.actor).copied() else { return rest };
+        let Some(asked) = self.asked.get(&self.now.actor).map(|asked| asked.0) else { return rest };
         let mut mine = pick(&mut rest, |flow| matches!(flow.from.kind, Kind::Cash | Kind::Goods) && personal(self.names, flow.from, self.names.text(self.now.actor)));
         while let Some(first) = mine.first().copied() {
             let part = pick(&mut mine, |flow| flow.from == first.from);
-            let name = format!("lost:{}:{}", self.text(asked.id), self.text(first.from.name));
+            let name = format!("lost:{}:{}", self.text(asked), self.text(first.from.name));
             let lot = self.names.intern(&name);
             if self.lots.contains_key(&lot) { rest.extend(part); continue; }
             self.begin(lot, "unresolved", NONE, &part.iter().map(|flow| Flow { to: Spot { kind: Kind::Build, name: lot }, ..*flow }).collect::<Vec<Flow>>(), Vec::new());

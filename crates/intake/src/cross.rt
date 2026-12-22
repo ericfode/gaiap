@@ -24,19 +24,24 @@ pub fn cross(tale: &mut Tale, names: &Names, pilots: &BTreeMap<Sym, Sym>, treasu
     for side in sides.iter_mut() { if side.named == faction { side.named = treasury; } }
     let named: BTreeSet<Sym> = sides.iter().map(|side| side.named).collect();
     sides.retain(|side| side.gift || pilots.contains_key(&side.named) || side.named == treasury || side.named.is_none() && (named.contains(&side.who) || side.who == treasury));
-    let mut open: BTreeMap<(bool, Sym, i128), Vec<usize>> = BTreeMap::new();
-    for (number, side) in sides.iter().enumerate() {
-        let Some((unit, amount)) = side.goods.iter().next() else { continue };
-        let row = open.entry((side.gift, *unit, *amount)).or_default();
-        let now = tale.facts.all[side.at].at;
-        if !side.gift { row.retain(|other| now - tale.facts.all[sides[*other].at].at <= HOUR); }
-        let best = row.iter().copied().filter(|other| fits(&sides[*other], side)).min_by_key(|other| (sides[*other].named != side.who, *other));
-        let Some(best) = best else {
-            row.push(number);
-            continue;
-        };
-        row.retain(|other| *other != best);
-        join(tale, &sides[best], side);
+    let (mut single, mut joined) = (vec![true; sides.len()], Vec::new());
+    for sure in [true, false] {
+        let mut open: BTreeMap<(bool, Sym, i128), Vec<usize>> = BTreeMap::new();
+        for (number, side) in sides.iter().enumerate().filter(|(number, _)| single[*number]) {
+            let Some((unit, amount)) = side.goods.iter().next() else { continue };
+            let row = open.entry((side.gift, *unit, *amount)).or_default();
+            let now = tale.facts.all[side.at].at;
+            if !side.gift { row.retain(|other| now - tale.facts.all[sides[*other].at].at <= HOUR); }
+            let best = row.iter().copied().filter(|other| fits(&sides[*other], side, sure)).min_by_key(|other| (sides[*other].named != side.who, *other));
+            let Some(best) = best else {
+                row.push(number);
+                continue;
+            };
+            row.retain(|other| *other != best);
+            joined.extend([best, number]);
+            join(tale, &sides[best], side);
+        }
+        for number in &joined { single[*number] = false; }
     }
 }
 
@@ -61,11 +66,12 @@ fn gather(tale: &Tale, names: &Names, at: usize, cr: Sym, treasury: Sym, sides: 
     }
 }
 
-fn fits(a: &Side, b: &Side) -> bool {
+fn fits(a: &Side, b: &Side, sure: bool) -> bool {
     let (gets, gives) = if a.gets { (a, b) } else { (b, a) };
     let agree = |one: &Side, other: &Side| one.named.is_none() || one.named == other.who;
     if a.gets == b.gets || a.at == b.at || a.who == b.who || a.goods != b.goods || !agree(a, b) || !agree(b, a) { return false; }
-    a.gift || gives.cash <= gets.cash && !(a.named.is_none() && b.named.is_none())
+    let strangers = [a, b].iter().filter(|side| side.named.is_none()).count();
+    (a.gift || gives.cash <= gets.cash && strangers < 2) && (strangers == 0 || !sure)
 }
 
 fn take(tale: &mut Tale, side: &Side) -> Vec<Flow> {
