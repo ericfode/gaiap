@@ -1257,6 +1257,62 @@ class Verdicts(Case):
             self.assertEqual(self.judged(page, "watch"), wanted)
 
 
+class Feeds(Case):
+    def fed(self, *rows, name="mine", works=None, dug="cr 50 asset:cash place=treasury > asset:wip:labor lot=run-1", ore="cr 50 asset:wip:labor lot=run-1 > asset:stock item=ore lot=- allocated", **span):
+        books = Store(1000)
+        books.add("dig", 10, "spend", "place=quarry purpose=mine lot=run-1", dug)
+        books.add("ore", 20, "mine", "place=quarry purpose=mine lot=run-1", f"{ore}\nitem:ore 25 in:mined > held:free lot=-")
+        for at, (hour, kind, dims, moves) in enumerate(rows):
+            books.add(f"e{at}", hour, kind, f"place=quarry {dims}", moves)
+        works = works or [purpose("firm", None, "make"), purpose("mine", "firm", "make"), purpose("foundry", "firm", "make")]
+        return self.judged(self.flows(books, policy(works, **span)), name)
+
+    def job(self, who="foundry", hour=48, to="asset:wip:goods lot=job-1", held="held:job lot=job-1"):
+        return hour, "begin", f"purpose={who}", f"cr 50 asset:stock item=ore > {to} allocated\nitem:ore 25 held:free > {held}"
+
+    def test_goods_in_a_running_job_of_somebody_else_have_fed_it(self):
+        fed, not_yet = ("feeds", "goods-went-on"), ("unknown", "no-goal-set")
+        queued = 48, "order", "purpose=foundry", "count 1 memo:contra > memo:open:job lot=job-1\nitem:ore 25 held:free > held:reserved lot=job-1"
+        self.assertEqual([self.fed(self.job()), self.fed(self.job("-")), self.fed(self.job("mine")), self.fed(queued), self.fed()], [fed, fed, not_yet, not_yet, not_yet])
+        self.assertEqual(self.fed(self.job(), name="firm"), not_yet)
+        back = 60, "cancel", "purpose=foundry", "cr 50 asset:wip:goods lot=job-1 > asset:stock item=ore allocated\nitem:ore 25 held:job lot=job-1 > held:free"
+        self.assertEqual(self.fed(self.job(), back), not_yet)
+
+    def test_ore_that_nobody_priced_feeds_a_job_too(self):
+        dug, ore = f"ms {HOURS} time:available > time:work", "unpriced:ore 25 in:mined > held:free lot=-"
+        job = 48, "begin", "purpose=foundry", "item:ore 25 held:free > held:job lot=job-1\nunpriced:ore 25 held:free > held:job lot=job-1 allocated"
+        self.assertEqual([self.fed(*rows, dug=dug, ore=ore) for rows in ((job,), ())], [("feeds", "goods-went-on"), ("unknown", "no-goal-set")])
+        wreck = 30, "salvage", "purpose=mine", "item:hauler 1 in:salvaged > held:free\nunpriced:hauler 1 in:salvaged > held:free"
+        served = 48, "equip", "purpose=foundry", "item:hauler 1 held:free > held:service lot=ship-1\nunpriced:hauler 1 held:free > held:service lot=ship-1 allocated"
+        self.assertEqual([self.fed(*rows, dug=dug, ore=ore) for rows in ((wreck, served), (wreck,))], [("feeds", "goods-went-on"), ("unknown", "no-goal-set")])
+
+    def test_work_that_was_paid_for_the_job_of_somebody_else_has_fed_it(self):
+        for lot, end in (("job-1", "asset:wip"), ("build-1", "asset:plant:building")):
+            begun = 40, "begin", "purpose=foundry", f"count 1 memo:contra > memo:open:job lot={lot}"
+            paid = 48, "spend", "purpose=mine", f"cr 30 asset:cash place=treasury > {end}:labor lot={lot}"
+            done = 60, "finish", "purpose=foundry", f"cr 30 {end}:labor lot={lot} > asset:plant item=smelter lot={lot} allocated"
+            for rows in ((begun, paid), (begun, paid, done)):
+                self.assertEqual(self.fed(*rows), ("feeds", "goods-went-on"), (lot, len(rows)))
+
+    def test_what_is_built_in_has_fed_the_builder_and_a_ship_that_was_bought_has_not(self):
+        begun = self.job(to="asset:plant:building:goods lot=build-1", held="held:job lot=build-1")
+        done = 60, "finish", "purpose=foundry", "cr 50 asset:plant:building:goods lot=build-1 > asset:plant item=smelter lot=build-1 allocated\nitem:ore 25 held:job lot=build-1 > out:spent\nitem:smelter 1 in:made > held:service lot=build-1"
+        for rows in ((begun,), (begun, done)):
+            self.assertEqual(self.fed(*rows), ("feeds", "goods-went-on"))
+        ship = lambda to, held: (30, "buy", "purpose=mine party=kestrel", f"cr 160 asset:cash place=treasury > {to}\nitem:hauler 1 in:bought > {held}")
+        served = 60, "equip", "purpose=foundry", "cr 160 asset:stock item=hauler > asset:plant item=hauler lot=ship-1 allocated\nitem:hauler 1 held:free > held:service lot=ship-1"
+        self.assertEqual(self.fed(ship("asset:plant item=hauler lot=ship-1", "held:service lot=ship-1")), ("unknown", "no-goal-set"))
+        self.assertEqual(self.fed(ship("asset:stock item=hauler", "held:free"), served), ("feeds", "goods-went-on"))
+
+    def test_a_job_that_began_a_week_ago_was_fed_a_week_ago(self):
+        more = 200, "mine", "purpose=mine", "item:ore 5 in:mined > held:free"
+        for level, verdict in (("standing", ("unknown", "no-goal-set")), ("order", ("feeds", "goods-went-on"))):
+            works = [purpose("mine", None, "make", level), purpose("foundry", None, "make")]
+            self.assertEqual(self.fed(self.job(), more, works=works, start=168, stop=336), verdict)
+            self.assertEqual(self.fed(self.job("mine"), more, works=works, start=168, stop=336), ("unknown", "no-goal-set"))
+        self.assertEqual(self.fed(self.job(hour=190), more, works=works[1:] + [purpose("mine", None, "make")], start=168, stop=336), ("feeds", "goods-went-on"))
+
+
 class Standard(Case):
     def week(self):
         books = Desk(26000)

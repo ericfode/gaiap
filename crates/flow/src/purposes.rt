@@ -9,10 +9,10 @@ use crate::graph::Sums;
 use crate::lives::Lives;
 use crate::native::{Native, natives};
 use crate::open::{Open, Opened};
-use crate::origins::{NOTHING, Path, Row};
+use crate::origins::{NOTHING, Path, Row, Way};
 use crate::pots::{Parts, Pot};
 use crate::refs::Refs;
-use crate::roles::{End, Nature, Spot, end, toil};
+use crate::roles::{End, Nature, Spot, end, spot, toil};
 use crate::scope::{Kind, Registry, Scope};
 use crate::shadows::{Balance, Carry, Landed, Shadows, Shop};
 use crate::trips::Trips;
@@ -449,7 +449,7 @@ impl Teller<'_, '_> {
     }
 }
 
-pub fn gather(scope: &Scope, registry: &Registry, lives: &Lives, tanks: &Tanks, sums: &[Sums], rows: &[Row], pots: &[Pot], shadows: &Shadows, commons: &Commons, opened: &Opened, ties: &[i128]) -> Purposes {
+pub fn gather(scope: &Scope, registry: &Registry, lives: &Lives, tanks: &Tanks, sums: &[Sums], rows: &[Row], pots: &[Pot], shadows: &Shadows, commons: &Commons, opened: &Opened, lots: &BTreeMap<Sym, Sym>, ties: &[i128]) -> Purposes {
     let count = registry.rows.len() + 1;
     let every = vec![true; count];
     let (mut now, mut ever) = (Page::new(&every, false), Page::new(&lives.kept, true));
@@ -512,10 +512,16 @@ pub fn gather(scope: &Scope, registry: &Registry, lives: &Lives, tanks: &Tanks, 
         let known = row.origin.nature != Nature::Unexplained;
         for path in &row.paths {
             if path.amount <= 0 { continue; }
-            let to = above(of(path.way.purpose));
+            let built = path.way.end == End::Held && works(&path.way);
+            let now = built && path.refs.every().any(|rank| scope.inside(rank));
+            let to = above(of(if built { lots.get(&path.way.lot).copied().unwrap_or(NONE) } else { path.way.purpose }));
             for up in &from {
                 wholes[*up].follow(path.way.end, to.contains(up), known && row.added > 0);
-                if let Some(span) = &mut spans[*up] { if path.way.end == End::Held { span.follow(End::Held, false, known); } }
+                wholes[*up].went |= now && !to.contains(up);
+                if let Some(span) = &mut spans[*up] {
+                    if path.way.end == End::Held { span.follow(End::Held, false, known); }
+                    span.went |= built && !to.contains(up);
+                }
             }
         }
     }
@@ -531,6 +537,10 @@ pub fn gather(scope: &Scope, registry: &Registry, lives: &Lives, tanks: &Tanks, 
     }
     for at in 0..count { if let Some(span) = &mut spans[at] { span.stand(&wholes[at]); } }
     Purposes { carried: carried(tanks, shadows, opened), deeds, owns, wholes, lives: ever.deeds, spans }
+}
+
+fn works(way: &Way) -> bool {
+    way.class != NOTHING && (matches!(spot(&CHART[way.class]), Spot::Job | Spot::Plant) || matches!(CHART[way.class].code, "held:job" | "held:service"))
 }
 
 fn carried(tanks: &Tanks, shadows: &Shadows, opened: &Opened) -> BTreeMap<Sym, (i128, i128)> {

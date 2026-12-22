@@ -79,7 +79,7 @@ pub fn document(scope: &Scope, mut owned: Owned, limits: &Limits) -> R<J> {
     let room = limits.room(registry.rows.len());
     let repeats = Repeats::new(scope);
     let opened = open::find(scope, &totals.roots, &sums, &repeats);
-    let all = purposes::gather(scope, &registry, &lives, &tanks, &sums, &rows, &pots, &books.shadows, &Commons::new(scope, &registry, &owned.lots)?, &opened, &ties);
+    let all = purposes::gather(scope, &registry, &lives, &tanks, &sums, &rows, &pots, &books.shadows, &Commons::new(scope, &registry, &owned.lots)?, &opened, &owned.lots, &ties);
     let strays = Strays::new(owned, books.shadows.bare.clone(), books.shadows.marks.clone());
     let gaps = gaps::gather(scope, &registry, &lives, repeats, &Facts { roots: &totals.roots, all: &all, opened: &opened, places: &places, strays: &strays, turns: &turns });
     let verdicts = acts::verdicts(scope, &registry, &all, &gaps);
