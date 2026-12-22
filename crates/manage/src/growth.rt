@@ -68,10 +68,14 @@ fn holds(hold: &J) -> Option<String> {
             Some(idle) => format!("Ships without work hold you back: {} stand idle while {}.", some(word(hold, "ship"), idle as u64), waits()),
             None => format!("Ships hold you back: {}.", waits()),
         }),
-        "goods" => Some(match (number(hold, "each"), number(hold, "gets")) {
-            (Some(each), Some(gets)) => format!("{} holds you back: you paid {} each at {place} and can get it for {}.", title(item), credits(each), credits(gets)),
-            _ => format!("{} holds you back: nobody gives more of it at {place}.", title(item)),
-        }),
+        "goods" => {
+            let goods = many(item, 2);
+            let (holds, it) = if goods == many(item, 1) { ("holds", "it") } else { ("hold", "them") };
+            Some(match (number(hold, "each"), number(hold, "gets")) {
+                (Some(each), Some(gets)) => format!("{} {holds} you back: you paid {} each at {place} and can get {it} for {}.", title(&goods), credits(each), credits(gets)),
+                _ => format!("{} {holds} you back: nobody gives more of {it} at {place}.", title(&goods)),
+            })
+        }
         "credits" => Some(format!("Credits hold you back: {}, and your purse is at its reserve.", waits())),
         "places" => Some(format!("{} holds you back: it gives no more, and {}.", title(word(hold, "way")), waits())),
         "buyers" => Some(if item.is_empty() { "Buyers hold you back: no bid is open.".to_string() } else { format!("Buyers hold you back: nobody at {place} bids for more {}.", many(item, 2)) }),

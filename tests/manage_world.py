@@ -268,7 +268,7 @@ class World:
         way = lambda name, gives, needs, fees, ship, hours, most=None: self.ways.append({"id": name, "gives": gives, "needs": needs, "fees": fees, "ship": ship, "hours": hours, "most": most})
         if self.coin(0.8):
             hours = few(4, 20)
-            way("mine-ore", ("ore", "foundry", 2 * few(4, 20)), [("fuel", "foundry", hours)], 0, roll.choice(sorted(PRICES)), hours, few(1, 20) if self.coin(0.3) else None)
+            way("mine-ore", ("ore", "foundry", 2 * few(4, 20)), [("fuel", "foundry", hours)], 0, roll.choice(sorted(PRICES)), hours, 2 * few(5, 200) if self.coin(0.3) else None)
         if self.coin(0.8):
             way("make-plate", ("plate", "foundry", 1), [("ore", "foundry", 2)], few(20, 150), None, 0)
         for place in ("aurora", "borealis"):

@@ -40,7 +40,8 @@ class Market:
         for way in self.ways:
             if way["gives"][:2] != (item, place):
                 continue
-            gives, chains = way["gives"][2], [(Fraction(way["fees"]), way["most"] or math.inf, [])]
+            gives = way["gives"][2]
+            chains = [(Fraction(way["fees"]), Fraction(way["most"], gives) if way["most"] else math.inf, [])]
             for what, where, count in way["needs"]:
                 chains = [(cost + each * count, min(runs, Fraction(units, count) if units != math.inf else units), uses + [(*use[:3], use[3] * count, use[4] * count, use[5], use[6] * count) for use in chain])
                           for cost, runs, uses in chains for each, units, chain in self.tiers(what, where)]

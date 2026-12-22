@@ -250,7 +250,9 @@ impl Yard<'_, '_> {
     }
 
     fn sources(&self, lever: &Lever) -> String {
-        let buys: Vec<String> = lever.proof.iter().filter(|row| row.what == "ask" && row.item != "fuel").map(|row| format!("{} at {}", some(&row.item, row.units), title(&row.place))).collect();
+        let mut buys: BTreeMap<(&str, &str), u64> = BTreeMap::new();
+        for row in lever.proof.iter().filter(|row| row.what == "ask" && row.item != "fuel") { *buys.entry((&row.item, &row.place)).or_default() += row.units; }
+        let buys: Vec<String> = buys.into_iter().map(|((item, place), count)| format!("{} at {}", some(item, count), title(place))).collect();
         if buys.is_empty() || buys.len() > NAMES { String::new() } else { format!(" Buy {} for it.", listed(&buys)) }
     }
 

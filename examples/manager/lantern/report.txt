@@ -57,7 +57,7 @@ WHAT TO DO NEXT
 DOES IT GROW BY ITSELF?
   Nobody can say: 1.24% of what moved in the turn before is unexplained. 15.83 was left over, 365.17 less than
   the turn before: -23.09 from fewer ship hours, -302.08 from worse use of them and -40.00 from worse prices.
-  109.83 went into plates. Plate holds you back: nobody gives more of it at Foundry.
+  109.83 went into plates. Plates hold you back: nobody gives more of them at Foundry.
   A second smelter costs 3,000.00, and you have saved enough.
 
 WHAT TO FIND OUT FIRST

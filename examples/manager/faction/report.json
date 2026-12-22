@@ -36,7 +36,7 @@
      {"source":"services","item":"rooms","job":"guests","amount":"6129680","count":"190"},
      {"source":"services","item":"fares","job":"freight","amount":"6121130","count":"208"},
      {"source":"sales","item":"parcel","job":"outer","amount":"4002000","count":"138"},
-     {"source":"services","item":"bar","job":"guests","amount":"3680000","count":"190"},
+     {"source":"services","item":"drinks","job":"guests","amount":"3680000","count":"190"},
      {"source":"sales","item":"scrap","job":"salvage","amount":"3111865","count":"44"},
      {"source":"sales","item":"ice","job":"ice","amount":"2940625","count":"114"},
      {"source":"services","item":"charter","job":"outer","amount":"1285010","count":"136"},
@@ -735,7 +735,7 @@
     "pilots":"38",
     "hoursMs":"20508600000",
     "received":"9809680",
-    "receivedFor":[{"what":"rooms","amount":"6129680"},{"what":"bar","amount":"3680000"}],
+    "receivedFor":[{"what":"rooms","amount":"6129680"},{"what":"drinks","amount":"3680000"}],
     "spent":"6148020",
     "spentOn":[{"what":"food","amount":"3040000"},{"what":"fees","amount":"1748020"},{"what":"fuel","amount":"1360000"}],
     "lost":"0",
@@ -762,7 +762,7 @@
       {"place":"quarry","what":"water","as":"took","afterMs":"36000000","amount":"-2394000","each":"-12600"},
       {"place":"quarry","what":"fuel","as":"spent","afterMs":"36060000","amount":"-600000","each":"-3158"},
       {"place":"aurora","what":"rooms","as":"received","afterMs":"72060000","amount":"6129680","each":"32261"},
-      {"place":"aurora","what":"bar","as":"received","afterMs":"72120000","amount":"3680000","each":"19368"},
+      {"place":"aurora","what":"drinks","as":"received","afterMs":"72120000","amount":"3680000","each":"19368"},
       {"place":"aurora","what":"power","as":"spent","afterMs":"72180000","amount":"-1748020","each":"-9200"}
      ]
     },

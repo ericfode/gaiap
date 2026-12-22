@@ -2,7 +2,7 @@ use crate::shape::HOUR;
 
 const DAY: u64 = 24 * HOUR;
 const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const UNCOUNTED: [&str; 15] = ["ore", "fuel", "water", "ice", "scrap", "food", "ammo", "tea", "gas", "steel", "glass", "energy", "coal", "wood", "bar"];
+const UNCOUNTED: [&str; 14] = ["ore", "fuel", "water", "ice", "scrap", "food", "ammo", "tea", "gas", "steel", "glass", "energy", "coal", "wood"];
 
 pub fn digits(value: u128) -> String {
     let text = value.to_string();

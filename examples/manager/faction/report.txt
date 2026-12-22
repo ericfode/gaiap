@@ -10,7 +10,7 @@ moved, and up to 1.00% is fine.
 
 WHERE THE CREDITS WENT
   493,545.85 came in: 214,842.75 for plates, 61,296.80 for rooms, 61,211.30 for fares, 40,020.00 for parcels,
-  36,800.00 for bar and 79,375.00 for other things.
+  36,800.00 for drinks and 79,375.00 for other things.
   457,817.00 went out: 146,012.35 for fuel, 76,800.00 for ore, 60,474.65 for fees, 49,800.00 for freighters,
   32,140.00 for upkeep and 92,590.00 for other things.
 
