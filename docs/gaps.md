@@ -66,7 +66,7 @@ In each table below, rows that still need something come first. The settled ones
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
 | R30 | Only an interval of time is known | Implementer | Latest moment, and a list of edge items | [202] | settled, needs a format |
-| R54 | Events at one moment feed each other in a circle | Implementer | In the order of entry ids, and listed | [205] | settled, needs code |
+| R54 | Events at one moment feed each other in a circle. By name alone, 10 ore would be found that nobody had | Implementer | Begin with one whose goods are there, then by entry id. Listed, with costs marked `estimated` | [205] | settled, needs code |
 | R57 | Money that a pilot inside may keep: a cost or an own transfer? | Members | Pay. A cost when earned, a debt until they take it | [314] | settled, needs a format |
 | R75 | Two programs find two plans for one station and give two verdicts | Lender, implementer | The plan stands in the report. A program follows and prices it. Without one: buy at the place itself | [503], [501] | settled, needs a format |
 | R78 | How much does one service use up? | Implementer | An input of its own. Without it, the use that was observed | [501], [508] | settled, needs a format |

@@ -608,7 +608,7 @@ flowchart LR
 1. Entries with the same effective time have no order of their own.
 2. For each pool, add everything that comes in at that moment first. Then take out what goes back to its seller ([317] (6)). Everything else that leaves at that moment takes the same average cost.
 3. If one event makes what another uses at the same moment, work out the maker first.
-4. If events at one moment feed each other in a circle, take them in the order of their entry ids and list them.
+4. If events at one moment feed each other in a circle, begin with one whose goods are there, the lowest entry id first. List them, and mark their costs `estimated` ([106]).
 5. Where an order is still needed, use the entry id.
 6. Measure the lowest cash and the lowest stock ([806]) after all entries of a moment, not between them.
 7. A write-down ([306], [318]) comes after everything that moved at its moment. A count comes last.
@@ -624,6 +624,8 @@ flowchart LR
 | Left | 16 | 192 − 32 = 160 |
 
 With the write-down first, the sale would cost 4 × (240 − 32) ÷ 20 = 41.60 cr instead of 48.
+
+> **Example, to and fro in one tick.** 10 ore lie at Aurora. In one tick one ship takes 10 ore from Aurora to Borealis, and another takes 10 from Borealis to Aurora. The first begins, because its ore is there, whatever its entry is called: 10 − 10 + 10 = 10 ore. If the other one began, 10 ore would be found that nobody ever had, and 10 + 10 = 20 would lie there.
 
 ### 206 · Freshness
 
@@ -942,7 +944,7 @@ Write off 48 − 36 = 12. Carry 80 − 12 = 68, of which 32 are not tested. Test
 6. When an asset is given up, its carrying amount leaves. Parts that come back return at the cost they went in with. The rest is a loss, or a gain if the price was higher.
 7. For one price that buys many things, share it by [403.1]. What the materials of a thing cost may stand in for its price. Name whatever has neither.
 8. A captured ship is an asset once it is delivered to a place the group controls. Until then it is a note. It costs what the trip cost ([304]).
-9. A drone, mine or beacon in space is an asset of its own until it is used, lost or picked up.
+9. A drone or a beacon in space is an asset of its own until it is lost or picked up. A mine is used when it is laid ([306] (7)): anybody may clear it and keep it.
 
 | Case | Working |
 |---|---|
@@ -1977,7 +1979,7 @@ flowchart LR
 
 If a purpose sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed. If all its goods still lie on the shelf, it has fed nobody, and the tree goes on.
 
-6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, used and lost, tokens ([103]), what is still open, what was lost, and the verdict. Beside what it used stands its share of costs that one entry divides between it and others, such as rent ([305] (3), [1004] (3)). That share stays when the work stops. Every report that names the verdict of a purpose gives this one.
+6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, used and lost, tokens ([103]), what is still open, what was lost, and the verdict. Beside what it used stands its share of costs that one entry divides between it and others, such as rent ([305] (3), [1004] (3)). When the work stops, that share stays, unless the common cost falls with it. Every report that names the verdict of a purpose gives this one.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -1989,7 +1991,7 @@ flowchart TD
   Q -- yes --> Z{{"No sale, no goal, and all its<br/>cost went on with its goods?"}}
   Z -- yes ---> F["feeds"]
   Z -- no --> C{{"Is its aim<br/>to earn?"}}
-  C -- yes --> D{{"Did it sell, and came back<br/>at least as much as it used?"}}
+  C -- yes --> D{{"Did it sell, and did at least<br/>as much come back as it used?"}}
   C -- no --> G{{"Goals set before the work:<br/>reached in their own unit?"}}
   D -- yes --> Y["pays"]
   D -- no --> B{{"Still running, and can what<br/>it holds close the gap?"}}
@@ -2092,7 +2094,7 @@ Thirteen ways in which a purpose looks better or worse than it is:
 | Too little per hour | An `earn` purpose brought less than the policy asks for each of its hours, those behind its goods included (sentence 6) | Is there better work for these pilots? |
 | Past its authority | Spending above the ceiling, after the end or before the approval, or a payment to the officer who answers for it ([1003]) | Who agreed? |
 
-12. Goods can be worth more than they cost. For "Looks good" and "Dear to make or fetch", each unit that is used, goes into a job or is carried to another place counts at the independent bid that it would have got there ([403]), less fee and tax ([306] (2)), if that is more than it stands at. That goes on with what becomes of it. The books and the verdict stay as they are.
+12. Goods can be worth more than they cost. For "Looks good" and "Dear to make or fetch", each unit that is used, goes into a job or is carried to another place counts at the independent bid that it would have got where it was ([403]), less fee and tax ([306] (2)), if that is more than it stands at. That goes on with what becomes of it. The books and the verdict stay as they are.
 
 | A leader asks | Look at |
 |---|---|

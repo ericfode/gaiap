@@ -1100,6 +1100,35 @@ class Examples(Text):
         early = share((cost + paid - lost) * 100, [gone, units + more - gone])[0]
         self.has("205", f"With the write-down first, the sale would cost {gone} × ({cost + paid} − {lost}) ÷ {units + more} = {cr(early)} cr instead of {cr(out)}.")
 
+    def test_205_to_and_fro_in_one_tick(self):
+        ore = 10
+
+        def lies(stock, trips, by_name=False):
+            stock, waiting = dict(stock), sorted(trips)
+            while waiting:
+                there = [trip for trip in waiting if stock[trip[1]] >= trip[3]]
+                trip = waiting[0] if by_name or not there else there[0]
+                _, source, target, units = trip
+                stock[source] = max(stock[source], units) - units
+                stock[target] += units
+                waiting.remove(trip)
+            return stock
+
+        self.has("205", f"{ore} ore lie at Aurora. In one tick one ship takes {ore} ore from Aurora to Borealis, and another takes {ore} from Borealis to Aurora. "
+                 f"The first begins, because its ore is there, whatever its entry is called: {ore} − {ore} + {ore} = {ore} ore. "
+                 f"If the other one began, {ore} ore would be found that nobody ever had, and {ore} + {ore} = {ore + ore} would lie there.",
+                 "begin with one whose goods are there, the lowest entry id first. List them, and mark their costs estimated ([106]).")
+        for there, back in (("a", "z"), ("z", "a")):
+            trips = [(there, "aurora", "borealis", ore), (back, "borealis", "aurora", ore)]
+            self.assertEqual(lies({"aurora": ore, "borealis": 0}, trips), {"aurora": ore, "borealis": 0})
+        self.assertEqual(sum(lies({"aurora": ore, "borealis": 0}, [("z", "aurora", "borealis", ore), ("a", "borealis", "aurora", ore)], by_name=True).values()), ore + ore)
+        pick, places = random.Random(205), ("aurora", "borealis", "foundry", "quarry")
+        for _ in range(300):
+            ring, units, start = pick.sample(places, pick.randrange(2, 5)), pick.randrange(1, 9), pick.randrange(4)
+            names = pick.sample("abcdefgh", len(ring))
+            stock = {place: 0 for place in places} | {ring[start % len(ring)]: units}
+            self.assertEqual(lies(stock, [(name, place, ring[(n + 1) % len(ring)], units) for n, (name, place) in enumerate(zip(names, ring))]), stock)
+
     def test_206_age(self):
         end, count, price = 7 * 24, 6 * 24 + 12, 5 * 24
         self.assertTrue(end - count <= 24 < end - price)
@@ -1273,6 +1302,9 @@ class Examples(Text):
         price, days, gone = 60, 30, 10
         tank, repair, small, large = 40, 12, 100, 150
         self.assertGreater(large, small)
+        self.has("307", "A drone or a beacon in space is an asset of its own until it is lost or picked up. A mine is used when it is laid ([306] (7)): anybody may clear it and keep it.")
+        self.has("306", "Ammunition is used when fired, a mine when laid.")
+        self.row("Annex A", "Lay a mine, fire ammunition", "asset:stock → expense:supplies", "held:free → out:used", "[306]")
         self.row("307", f"A tank for {tank} cr raises storage from {small} to {large}. A repair costs {repair} cr", f"The station carries {tank} more. The {repair} are upkeep of the period")
         self.row("307", f"Permit for {days} days, cost {price} cr",
                  f"{price} ÷ {days} = {price // days} a day. After {gone} days {price} − {price // days * gone} = {price - price // days * gone} is left. "
@@ -2501,7 +2533,7 @@ class Examples(Text):
                  "If no guest pays anything, the patron alone does not make it pay: the shop is quiet, or costs once it has used something.")
         judge = lambda sold, support, used: "pays" if sold and sold + support >= used else "costs" if used else "quiet"
         self.assertEqual([judge(guests, patron, water), judge(0, patron, 0), judge(0, patron, patron - 1), judge(guests, 0, water)], ["pays", "quiet", "costs", "costs"])
-        self.drawn('D{{"Did it sell, and came back<br/>at least as much as it used?"}}', "D -- yes --> Y", 'E{{"Did it use anything,<br/>credits or hours?"}}', "E -- no --> J")
+        self.drawn('D{{"Did it sell, and did at least<br/>as much come back as it used?"}}', "D -- yes --> Y", 'E{{"Did it use anything,<br/>credits or hours?"}}', "E -- no --> J")
         without_help = lambda margin, support, recoveries, losses: margin - support - max(0, recoveries - losses)
         self.assertEqual([without_help(guests + patron - water, patron, 0, 0), without_help(guests + patron - water, 0, patron, 0), without_help(guests + patron - water, 0, patron, 20)], [-10, -10, 5])
         self.row("607", "Looks good", "A purpose would pay, and no longer does once its margin is worked out again (sentences 10 and 12), or once support, grants ([312]) and recoveries above its own losses ([309]) are taken off",
@@ -2525,7 +2557,7 @@ class Examples(Text):
                  f"Beside that the plates made {sold} − {ore * bid} − {fee} = {up(beside(bid))} cr, so the refinery stands among the leaks as one that looks good. "
                  f"If Kestrel sells such plates for {ask} cr each, they were dear to make as well: {ore * bid} + {fee} − {plates} × {ask} = {ore * bid + fee - plates * ask} cr. "
                  f"With a bid of {low} cr nothing leaks: {sold} − {ore} × {low} − {fee} = {up(beside(low))} cr.",
-                 'For "Looks good" and "Dear to make or fetch", each unit that is used, goes into a job or is carried to another place counts at the independent bid that it would have got there ([403]), '
+                 'For "Looks good" and "Dear to make or fetch", each unit that is used, goes into a job or is carried to another place counts at the independent bid that it would have got where it was ([403]), '
                  "less fee and tax ([306] (2)), if that is more than it stands at. That goes on with what becomes of it. The books and the verdict stay as they are.")
         self.row("403", "[607]", "What goods would have brought as they were", "Bids at the place that they leave")
         chance = random.Random(12)
@@ -2550,7 +2582,7 @@ class Examples(Text):
         self.has("607", f"Guests pay the shop {guests} cr for water that cost {water} cr. The station costs {rent} cr of rent, and the shop carries {carries} of them: "
                  f"{guests} − {water} − {carries} = {up(guests - water - carries)} cr, so it costs. Beside that stand the {carries} cr. "
                  f"If the shop closes, the rent stays, and the group lacks {guests} − {water} = {guests - water} cr.",
-                 "Beside what it used stands its share of costs that one entry divides between it and others, such as rent ([305] (3), [1004] (3)). That share stays when the work stops.")
+                 "Beside what it used stands its share of costs that one entry divides between it and others, such as rent ([305] (3), [1004] (3)). When the work stops, that share stays, unless the common cost falls with it.")
         chance = random.Random(305)
         for _ in range(200):
             works = [f"work-{n}" for n in range(chance.randint(1, 5))]

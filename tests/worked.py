@@ -725,6 +725,16 @@ class Reports(Books):
             found.append([told["low"], told["high"], sound["low"], sound["high"], order, self.flows["purposes"][0]["result"]])
         self.settles("E35", found, [[str(cr(-10)), str(cr("9.50")), str(cr(1000)), str(cr(1100)), str(cr(-120)), str(cr(-100))]] * 2)
 
+    def test_205_to_and_fro_in_one_tick(self):
+        self.says(205, "The first begins, because its ore is there, whatever its entry is called: 10 − 10 + 10 = 10 ore.", "List them, and mark their costs `estimated` ([106]).")
+        for there, back in (("a", "z"), ("z", "a")):
+            trip = lambda name, source, target: event(name, "move", DAY, {"goods": [goods("ore", 10)], "from": {"place": source}, "to": {"place": target}})
+            self.close(begins(1000, goods("ore", 10, 100, place="aurora")), trip(there, "aurora", "borealis"), trip(back, "borealis", "aurora"), places=[place("treasury"), place("aurora"), place("borealis")])
+            moves = [move for entry in self.journal[1:] for move in entry["moves"]]
+            self.assertEqual([self.pile("ore")["closing"], self.costs("ore", place="aurora"), self.net()], ["10", [cr(100)], 0])
+            self.assertEqual([move["from"]["account"] for move in moves if move["from"]["account"].startswith("in:")], [])
+            self.assertEqual({move["basis"] for move in moves if move["unit"] == "cr"}, {"estimated"})
+
     def test_203_a_cause_from_before_the_count(self):
         self.says(203, "The books now say 100 − 10 = 90 on day 4 as well, and nothing is open.")
         fee = spend("fee", 2 * DAY, "fee", 10, known=5 * DAY)
@@ -1519,7 +1529,7 @@ class Reports(Books):
         self.settles("E37", leaks, [[1, []], [0, []], [1, [str(cr(160))]], [0, []]])
 
     def test_607_a_share_of_the_rent(self):
-        self.says(607, "Beside what it used stands its share of costs that one entry divides between it and others, such as rent ([305] (3), [1004] (3)). That share stays when the work stops.")
+        self.says(607, "Beside what it used stands its share of costs that one entry divides between it and others, such as rent ([305] (3), [1004] (3)). When the work stops, that share stays, unless the common cost falls with it.")
         works = [purpose("shop", "standing", "earn"), purpose("station", "standing", "support", days=1)]
         shares = [{**line("upkeep", 25), "purpose": "shop"}, {**line("upkeep", 75), "purpose": "station"}]
         bill = lambda name, *into: event(name, "spend", 2 * DAY, {"by": [CASH], "into": list(into)}, party="yard", place="aurora")
