@@ -162,7 +162,7 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 5. List who is left out although the group directs them, shares their results or has them on its public roster: name or alias, reason, and what passed between you in the period. So everybody on the roster is inside or on this list.
 6. When a pilot joins, what they bring is a contribution at its supported cost: what a record shows was paid for it to somebody without a tie to them or to the group. Without such a record it is unpriced. What they had bought from the group comes back as in [317] (6). When they leave, what they may keep is a distribution at its carrying amount. Neither is a gain or a loss. What they take without a right to it is a loss ([309]).
 7. When someone outside pays a bill of the group, the group owes them if repayment was agreed before. If not, it is a contribution or support ([312]).
-8. Show how much of the net assets belongs to people outside the group.
+8. Show how much of the net assets belongs to people outside the group: net assets × the shares they hold ÷ all shares that are paid for ([902] (7)). Terms that divide it otherwise come first. Below zero nothing is theirs. Without shares, and without a right to a part, it is zero.
 9. When the group ends, make a last report. What its people take over is a distribution. What nobody takes over is a loss ([309]). The game hands the rest of the treasury to the leader, so the shares of the others stay a debt to them.
 10. When two groups become one, sentence 6 holds for everyone who joins.
 11. If most of its pilots came from one other group in the same epoch, the report names that group, its last report and what it still owed.
@@ -193,11 +193,13 @@ Whoever stands on the faction's public roster is `member` or `related`, never `i
 
 > **Example, private after the fact.** `pilot-2` buys ore for 60 cr, sells it for 45 cr and then calls the deal private. No earlier record says so, so 45 − 60 = −15 cr are Lantern's. Had the ore brought 75 cr, the gain of 75 − 60 = 15 cr would be Lantern's too.
 
+> **Example, shares of others.** Lantern has net assets of 130 cr and 100 shares. Vega holds 30 of them: 130 × 30 ÷ 100 = 39 cr. The group and its members have the other 130 − 39 = 91 cr.
+
 > **Example, a part for the whole.** A report on Aurora alone shows a result of 40 cr. 30 cr of it were earned from Borealis, so 40 − 30 = 10 cr are left without friends. Lantern as a whole lost 100 cr. The report prints all three.
 
 | Needs | Gives | If missing |
 |---|---|---|
-| Who is directed and whose results are kept, with dates; the kind of each party, with dates and with the record for `independent`; what is private, since when; the public roster | Inside or outside for every entry | No date: outside until the first evidence of both tests. No kind, or no record for `independent`: `unknown`. A tie without a date: it was always there. A deal that no earlier record calls private: the group's |
+| Who is directed and whose results are kept, with dates; the kind of each party, with dates and with the record for `independent`; what is private, since when; the public roster; who holds its shares | Inside or outside for every entry. What belongs to outsiders | No date: outside until the first evidence of both tests. No kind, or no record for `independent`: `unknown`. A tie without a date: it was always there. A deal that no earlier record calls private: the group's. Shares without a register of holders: what belongs to outsiders is unknown |
 
 ### 102 · Rights
 
@@ -1064,7 +1066,7 @@ flowchart LR
 ```
 
 1. [Treaties in SpaceMolt](https://spacemolt.com/docs/guides/treaties) can be ended by any party at any time. A signing fee is therefore a cost at once.
-2. Name every right that matters: what it gives, who can end it, and what stops working if it ends.
+2. Name every right that a purpose, a place or a facility needs: what it gives, who can end it, and what stops working if it ends.
 3. Scouting, maps, reputation and standing are results in their own unit ([607]), never assets.
 4. A right without an end date keeps its cost until it can no longer serve ([307] (4), (5)). [A licence to build one ship design](https://spacemolt.com/docs/shipyard) is such a right. What the empire takes for each ship built with it is part of the cost of that ship.
 5. A test that nobody can show is failed.
@@ -1392,7 +1394,7 @@ If one kind without a price made everything share by units, 40 gravel would take
 
 **Can the group do again what it just did, and can it do more?**
 
-1. Make this schedule for every continuing operation that matters, and once for the whole group.
+1. Make this schedule once for the whole group, and for every operation with a baseline of its own ([501]). Name the standing services ([1001]) that have none.
 2. A project with a planned end reports the cost to finish and its remaining duties instead.
 3. Keep observed results, committed resources and forecasts in separate columns.
 4. Each receipt, cost and step of the plan names the operation it serves, by its purpose ([108]). What names none, or several, stands only with the group. So do debts and the cash on the way.
@@ -1689,7 +1691,7 @@ flowchart LR
 ```
 
 1. State once: entity, scope, epoch and game version ([207]), period, both cutoffs ([202]), rule version, profile and departures ([801]), policy, reporting unit, status ([801]) and comparatives.
-2. Print every line that matters, and mark schedules that do not apply.
+2. Print every line that is not zero in this period or in the one before, and mark schedules that do not apply.
 3. Use the same identifiers in every report.
 4. A report may be one page with detail behind it.
 
@@ -1776,7 +1778,7 @@ Aurora earns more. A credit at Borealis earns more.
 
 *Changed in 0.3.*
 
-**Section 500 for each critical service.**
+**Section 500 for the group, and for each operation with a baseline of its own.**
 
 | Print | Rule |
 |---|---|
@@ -1807,7 +1809,7 @@ Aurora earns more. A credit at Borealis earns more.
 | Judgment | Estimates and assertions by line, each independent price that was used, every place where a rule says "say so" | [106], [403], [803] |
 | Friends | Related and unknown parties, what their prices gave the group and cost it, round trips, parties that both bought and sold, goods with others | [102], [317] |
 | Open items | Jobs, orders, shipments, claims, loans with their collateral, escrow, by age and due date | [302], [308], [310], [318] |
-| Exposure | Promises, guarantees, packages in custody and the most they could cost. Deposits beside free cash. Dependence on single parties, places, rights and treaties. How many pilots could empty the treasury | [310], [313], [316], [507] |
+| Exposure | Promises, guarantees, packages in custody and the most they could cost. Deposits beside free cash. Each party, place, right or treaty behind at least a tenth of sales, claims, debts or assets. How many pilots could empty the treasury | [310], [313], [316], [507] |
 | Equipment | Ships and facilities without wear: age, repair bill, losses of their kind. Upkeep that was needed and not delivered | [307], [314] |
 | Tax and penalties | Bridge from book result to taxable result. Fines that nobody collected | [311], [315] |
 | Free help | What friends and allies gave, in its own unit | [312] |
@@ -2117,7 +2119,7 @@ flowchart TD
 | 7 | An open job outlives an assignment | It stays restricted, with an accountable officer, until cancelled, finished or handed over in writing |
 | 8 | Receipts 52 cr, four units used at 10 cr, replacement at 14 cr each | Earnings 52 − 40 = +12 cr, surplus 52 − 56 = −4 cr. A new quote alone cannot change earned income |
 | 9 | Two forecasts rely on the same hauler, bid or batch | Capacity counts once in the joint plan, or the shortage is named |
-| 10 | A critical tank has no reliable count | Availability is unknown. Never zero use, never full readiness |
+| 10 | A tank with a floor has no fresh count ([206], [501]) | Availability is unknown. Never zero use, never full readiness |
 | 11 | 5 of 10 units are sold. The pool cost 60 cr and 4 of its units are unpriced | Known cost 60 × 5 ÷ 10 = 30 cr, 2 unpriced units sold, profit "at most" ([303]) |
 | 12 | 100 cr appear on day 2. On day 5 a sale of 62 cr from day 2 is proven | 62 cr of sales on day 2, 100 − 62 = 38 cr still open since day 2 ([203]) |
 | 13 | In one tick 10 units are bought for 140 cr and 4 are sold from a pool that held 10 for 100 cr | Cost of sales 4 × 240 ÷ 20 = 48 cr ([205]) |
@@ -2202,8 +2204,8 @@ The verdict changes, so 5 cr are material here.
 **The period is chosen before it starts, and the days around its end are shown.**
 
 1. Fix in the policy how long a period is, and how long after its end evidence is still let in. Periods touch each other and leave no gap. A change of length is a change of a choice ([803]).
-2. Print the lowest free cash and the lowest stock of each critical item inside the period, with their times.
-3. List what happened between the end of the period and the knowledge cutoff and matters for it: large deals that were undone, loans repaid, goods that came back or went back, ships lost, counts that found something else than the books.
+2. Print the lowest free cash inside the period, and the lowest stock of each item that is for use ([306]) or has a floor ([501]), with their times.
+3. List by kind, with number and amount, what happened between the end of the period and the knowledge cutoff: deals that were undone, loans repaid, goods that came back or went back, ships lost, counts that found something else than the books, and all the rest.
 4. A deal that is undone after the end is taken out of the period if it was undone before the knowledge cutoff ([317] (6)).
 5. Print how many entries, and how many credits, were admitted after the end of the period. Print which corrections ([204]) had been observed before the cutoff of the report they correct. Somebody knew, and the report did not say so.
 6. Where a rule looks back over periods ([306], [503], [602]), each of them is at least 7 days long. An average is then taken for as many days as the report has.
@@ -2297,7 +2299,7 @@ flowchart LR
 **Say for each figure who stands behind it.**
 
 1. Keep four things apart: what an outsider can reproduce from game data, what follows from supplied inputs, what counterparties have confirmed, and what only the issuer says ([1106]).
-2. Name the fields and cutoffs that support each claim that matters.
+2. For each claim ([1101]) name the fields and cutoffs that support it.
 3. Report contradicting evidence and missing evidence apart from each other.
 4. Keep a private trail for review under stable aliases ([608]). A public report need not show holders or operations.
 5. Neither a report nor a passing check transfers a right or guarantees payment.
@@ -2383,6 +2385,8 @@ flowchart LR
 
 ### 1004 · Rollup and allocation
 
+*Changed in 0.3.*
+
 **Each cost belongs to one piece of work, and every total counts it once.**
 
 1. Each posting belongs to one piece of work directly, or to none ("no purpose").
@@ -2390,7 +2394,7 @@ flowchart LR
 3. For each shared charge publish the pool, the driver, who takes part, the weights, the rounding ([103.2](#1032--rounding)) and any part that is not shared. Shares and that part sum to the bill.
 4. Internal prices and changes of custody make no faction revenue ([317]).
 5. Report central support. Keep buying of assets apart from use, wear and write-down.
-6. Report operator cost, hours, tokens and estimated opportunity cost each in its own unit ([103]).
+6. Report operator cost, hours and tokens each in its own unit ([103]). Whoever estimates what the hours could have brought elsewhere prints it beside them, and never in a result.
 
 ### 1005 · Open contracts and custody
 
@@ -2416,13 +2420,15 @@ flowchart LR
 
 ### 1007 · Completion and close
 
+*Changed in 0.3.*
+
 **Work can end before its duties do. The report shows both.**
 
 1. For each piece of work show the accepted output and what is still missing, in the same unit.
 2. Report unfinished duties also after release, pause, cancellation or a change of officer.
 3. Reconcile revenue, charges, cash, use of resources and remaining authority apart from each other.
 4. Reconcile opening to the last closing, registers to control accounts, and cash and goods to independent counts.
-5. Explain late evidence and every difference that matters. Keep the issued reports and the officer responsible for each open point.
+5. Explain late evidence ([806] (5)) and every difference above the limit of the policy ([805] (5)). Keep the issued reports and the officer responsible for each open point.
 6. Compare commitments and cash with the plan of 500. Money left in a budget does not show that the work can be repeated.
 
 ### 1008 · Rolling up without counting twice
@@ -3175,6 +3181,8 @@ A group without earlier books starts the same way. Its first report has no compa
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |
 | [1001] | Register of work | Standing services. Aim, goals and end date before the work, what was reached before beside the goal, relabeling with a date | Forward | A goal written after the result is always met |
 | [1003] | Permission, spending and payment apart | Also payments to the officer who answers for them | Shown only | `pilot-2` approves 12 cr for `pilot-2`, and nobody asks |
+| [1004] | Report estimated opportunity cost | Only whoever estimates it prints it, beside the hours | Shown only | 6 hours at an invented 4 cr turn +12 cr into 12 − 6 × 4 = −12 cr |
+| [1007] | Explain material differences | Those above the limit of the policy | Shown only | Whoever lost the 30 cr calls them small |
 | [1009] | none | What each member put in, took out, holds and disputes | Shown only | A pilot leaves and nobody knows what is theirs |
 | [1100](#1100--verification) | Keep kinds of assurance apart | Claims with a bridge to public counters, verdicts, premises, coverage, seal, matching | Shown only | "Checked" can mean one number or all |
 | Annex A | none | Event finder | Forward | Two readers book the same prize ship in two ways |

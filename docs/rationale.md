@@ -147,6 +147,8 @@ Everything else in the tables below is work for a program, or for a group that s
 | [904] | Who checked, what and of which kind | *"Checked" without a name*: the word of a friend would look like that of an outsider | Name and kind of the checker | Nothing |
 | [1001] | Aim, goal, officer and limit before the work | *Goals written later, or an aim that is changed*: they are always met.<br/>*A goal of zero*: it is met before the work.<br/>*A purpose guessed from the route*: two orders fly the same route.<br/>*A reason in words for another purpose*: nobody can check it.<br/>*A low goal fails*: nobody can say what is low. The last result beside it says it | The register of work, with dates | Optional |
 | [1003] | A payment to the officer who answers for it is printed | *Forbid it*: a small group has one officer, and pilots must be paid.<br/>*Ask for a second signature*: the game has none | Officer and receiver of each payment | Nothing |
+| [1004] | Hours stand beside credits. A price for them is a guess of whoever makes it | *Every report estimates what the hours could have brought elsewhere*, as in 0.2: any rate is invented, and two programs would print two numbers | Nothing | Nothing |
+| [1007] | A difference is explained above the limit of the policy | *Every difference that matters*: two readers, two lists | The limit | Nothing |
 | [1009] | Each member sees paid in, taken out, holds, is owed, and may object | *A ranking by profit*: a scout brings none.<br/>*Nothing*: the first to leave decides what is theirs.<br/>*Only the group's numbers*: a pilot who disagrees could only leave | Entries by pilot, goods by holder | Nothing |
 | [1100] | Four verdicts, each true in every history that fits the files | *"Verified" as one word*: it could mean one number or all.<br/>*A probability*: nobody knows the odds of a hidden sale.<br/>*Trust in the issuer's data*: then there is nothing to check | The public files around both ends of the period | Two saved files |
 | [1101] | A claim about a counter counts as the counter does. A bridge leads there from the line | *Compare the line itself*: one sale between two members, and an honest report looks false.<br/>*Report what the counter shows*: a group would earn by selling to itself.<br/>*Call it noise*: then every difference is noise | The price of each deal between members, and what was bought back | Nothing. A single pilot has no bridge |
@@ -180,6 +182,7 @@ A rule is work for everybody. These would be work without a better decision.
 | An own rule per kind of mission, wreck or drone | N13 | General rules settle all of them | [Event finder](../STANDARD.md#annex-a--event-finder) |
 | A doubt for every cheap purchase | N14 | An ask on an exchange is open to everybody. Most sellers there have no name, so nearly every margin would be open | A known friend's favor is tested ([607] (10)). Every deal is printed ([317] (5)) |
 | A ban on goals that count effort | N15 | Seven days of watch are what a guard delivers. Nobody can say where effort ends and a result begins | Hours and credits stand beside every goal ([607]), and so does what was reached before ([1001] (9)) |
+| What the hours could have brought elsewhere, in every report | N16 | Nobody can check it | Set the least that an hour should bring. The list of leaks holds each purpose against it ([607]) |
 
 ## What would change our mind
 
@@ -261,6 +264,8 @@ Some choices are judgment. This evidence would move them.
 [904]: ../STANDARD.md#904--assurance-and-publication
 [1001]: ../STANDARD.md#1001--responsibility
 [1003]: ../STANDARD.md#1003--appropriations-and-spending
+[1004]: ../STANDARD.md#1004--rollup-and-allocation
+[1007]: ../STANDARD.md#1007--completion-and-close
 [1009]: ../STANDARD.md#1009--members
 [1100]: ../STANDARD.md#1100--verification
 [1101]: ../STANDARD.md#1101--claims

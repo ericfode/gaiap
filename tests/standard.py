@@ -651,6 +651,12 @@ class Examples(Text):
         self.row("103.1", "Plate", "Made", "Shelf at Foundry", "1 plate")
         self.row("103.1", "Cost of ore and of fuel", "Work in progress", "Stock of plates", f"{ore} + {fuel} = {ore + fuel} cr")
 
+    def test_101_shares_of_others(self):
+        net, shares, held = 130, 100, 30
+        theirs = Fraction(net * held, shares)
+        self.has("101", f"Lantern has net assets of {net} cr and {shares} shares. Vega holds {held} of them: {net} × {held} ÷ {shares} = {theirs} cr. "
+                 f"The group and its members have the other {net} − {theirs} = {net - theirs} cr.")
+
     def test_101_a_part_for_the_whole(self):
         aurora, borealis, lantern = 40, 30, -100
         self.has("101", f"A report on Aurora alone shows a result of {aurora} cr. {borealis} cr of it were earned from Borealis, so {aurora} − {borealis} = {aurora - borealis} cr "
@@ -2975,6 +2981,7 @@ class Shape(Text):
             for name in re.findall(r"pilot-[a-z0-9]+", text):
                 self.assertRegex(name, r"^pilot-\d$")
             self.assertNotRegex(text, r"(?i)\b(robust|seamless|leverage|empower|synergy|holistic|world-class)\b")
+        self.assertNotRegex(body(STANDARD), r"(?i)\bthat matters?\b|\b(critical|significant|important|appropriate|substantial|adequate|relevant)\b")
 
 
 class Registers(Text):

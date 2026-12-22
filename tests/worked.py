@@ -508,6 +508,14 @@ class Reports(Books):
         self.assertEqual(self.holds("cash"), cr(1000))
         self.settles("D65", [self.net(), self.holds("plant")], [0, cr(80)])
 
+    def test_317_a_ship_for_one_credit(self):
+        self.says(317, "The books show what was paid: 1 − 80 = −79 cr. The list of related parties shows what the price cost Lantern: 90 − 1 = 89 cr.")
+        first = event("start", "open", 0, {"balances": [cash(1000)], "plant": [{"lot": "ship-1", "item": "hauler", "place": "aurora", "amount": str(cr(80))}]})
+        self.close(first, event("s", "sell", 2 * DAY, {"plant": [{"lot": "ship-1", "amount": str(cr(1))}], "by": [CASH]}, place="aurora", party="pilot-5"),
+                   quotes=[quote("hauler", "bid", 90, 1, 2 * DAY)])
+        [friend] = [row for row in self.statement["friends"] if row["party"] == "pilot-5"]
+        self.assertEqual((self.net(), friend["lost"]), (cr(1 - 80), str(cr(90 - 1))))
+
     def test_317_a_buyer_who_joins(self):
         self.says(317, "The plates cost 80 cr as before, and the 100 cr are what the pilot paid in.", "| After it was given away | Matched at a price of zero.")
         shelf, sold = begins(1000, goods("plate", 10, 80, place="aurora")), sell("s", DAY, "plate", 10, 100, party="pilot-5")
@@ -809,6 +817,13 @@ class Reports(Books):
         self.says(306, "The ore at Aurora is dearer and comes first: 100 − 10 × 6 = 40 cr are written off.")
         self.close(begins(1000), buy("a", HOUR, "ore", 10, 100), buy("q", HOUR, "ore", 90, 100, place="quarry"), quotes=[quote("ore", "bid", 6, 10, 6 * DAY)])
         self.settles("D54", self.short("ore"), cr(100 - 10 * 6))
+
+    def test_306_a_bid_elsewhere(self):
+        self.says(306, "If nobody knows what the way costs, they bring \"at most\" 90 − 4.50 = 85.50 cr, and nothing is written off.")
+        self.close(begins(1000, goods("plate", 10, 80, place="quarry"), goods("gas", 4, 8, place="aurora")), sell("s", DAY, "gas", 4, 20, line("fee", 1), party="kestrel"),
+                   quotes=[quote("plate", "bid", 9, 10, 7 * DAY)])
+        [row] = [row for row in self.statement["values"] if row["item"] == "plate"]
+        self.assertEqual((row["brings"], row["charges"], row["atMost"], row["impairment"]), (str(cr("85.50")), str(cr("4.50")), True, "0"))
 
     def test_403_a_bargain_hunter(self):
         self.says(403, "Half of that is 4.50 cr, so the bid is no price, and the price of the plates stays untested ([306]).", "If none was known, the bid counts.")
@@ -1457,6 +1472,12 @@ class Reports(Books):
 
     def counter(self, name):
         return next(row for row in self.statement["public"] if row["metric"] == name)
+
+    def test_606_what_the_books_do_not_keep(self):
+        self.says(606, "A list with nothing in it says \"none\", so that a reader can tell empty from forgotten.")
+        self.close(begins(1000))
+        named = " ".join(gap for row in self.statement["lists"] for gap in row["notKept"])
+        self.settles("D88", [word for word in ("controls", "private", "departs", "game version", "empty the treasury") if word not in named], [])
 
     def test_1009_what_a_pilot_holds(self):
         self.says(1009, "If it lists none, what the pilot holds is unknown and not zero.")
