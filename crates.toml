@@ -30,9 +30,13 @@ deps = ["core", "std", "wire", "posting"]
 path = "crates/book"
 deps = ["core", "std", "wire", "ledger", "tally"]
 
+[crate.attest]
+path = "crates/attest"
+deps = ["core", "std", "wire", "ledger", "tally", "judge"]
+
 [crate.close]
 path = "crates/close"
-deps = ["core", "std", "wire", "ledger", "tally"]
+deps = ["core", "std", "wire", "ledger", "tally", "attest"]
 
 [crate.flow]
 path = "crates/flow"
@@ -77,10 +81,6 @@ deps = ["core", "std"]
 [crate.seal]
 path = "crates/seal"
 deps = ["core", "std", "wire", "ledger", "tally", "digest", "common", "inflate"]
-
-[crate.attest]
-path = "crates/attest"
-deps = ["core", "std", "wire", "ledger", "tally", "judge", "seal"]
 
 [crate.intake]
 path = "crates/intake"

@@ -17,7 +17,7 @@ pub fn cli(args: &[String]) -> R<String> {
 pub fn table(prices: &Prices) -> R<J> {
     let mut rows = Vec::new();
     for (item, place) in prices.known() {
-        rows.push(obj(vec![("item", s(&item)), ("place", s(&place)), ("gets", sum(&prices.price(&item, &place, 1)?)), ("brings", sum(&prices.worth(&item, &place, 1)?))]));
+        rows.push(obj(vec![("item", s(&item)), ("place", s(&place)), ("gets", sum(&prices.gets(&item, &place, 1)?)), ("brings", sum(&prices.brings(&item, &place, 1)?))]));
     }
     Ok(J::Arr(rows))
 }

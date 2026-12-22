@@ -23,13 +23,13 @@ pub struct Prices<'a> {
 impl<'a> Prices<'a> {
     pub fn new(journal: &'a Journal, policy: &'a Policy) -> R<Prices<'a>> { Ok(Prices { journal, policy }) }
 
-    pub fn price(&self, item: &str, place: &str, units: u64) -> R<Sum> {
+    pub fn gets(&self, item: &str, place: &str, units: u64) -> R<Sum> {
         let mut offers = self.offers(item, place, "ask");
         offers.sort_by_key(|quote| quote.price);
         fill(&offers, units)
     }
 
-    pub fn worth(&self, item: &str, place: &str, units: u64) -> R<Sum> {
+    pub fn brings(&self, item: &str, place: &str, units: u64) -> R<Sum> {
         let mut offers = self.offers(item, place, "bid");
         offers.sort_by_key(|quote| std::cmp::Reverse(quote.price));
         fill(&offers, units)
