@@ -1,14 +1,16 @@
 use std::collections::BTreeMap;
 use ledger::chart::Element;
+use ledger::model::Entry;
 use ledger::write::{big, clock};
 use wire::{J, obj, s};
 use crate::frame::{Frame, ends, good};
-use crate::rows::{given, heaviest};
+use crate::rows::{given, heaviest, sums};
 use crate::view::View;
 
 const BUSY: &str = "memo:open:busy";
 const PRODUCT: &str = "memo:open:product";
 
+#[derive(Default)]
 pub struct Job<'a> {
     pub lot: &'a str,
     pub kind: &'a str,
@@ -41,40 +43,30 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> Vec<Job<'a>> {
         let (Some(kind), at) = (kind(f, cell), f.at(cell)) else { continue };
         if index.contains_key(at.lot) { continue; }
         index.insert(at.lot, jobs.len());
-        jobs.push(Job { lot: at.lot, kind, place: at.place, purpose: at.purpose, actor: "", party: at.party, with: "", since: None, last: None,
-            cost: 0, goods: 0, credits: 0, to_pay: 0, inside: Vec::new(), makes: Vec::new(), state: "running" });
+        jobs.push(Job { lot: at.lot, kind, place: at.place, purpose: at.purpose, party: at.party, ..Job::default() });
     }
     if jobs.is_empty() { return jobs; }
     for cell in f.sorted(f.cells().filter(|cell| now.closing(*cell) != 0)) {
-        let Some(job) = index.get(f.at(cell).lot).map(|at| &mut jobs[*at]) else { continue };
-        let (class, closing) = (f.class(cell), now.closing(cell));
-        if class.line == "work-in-progress" || f.account(cell).starts_with("asset:plant:building") { job.cost += closing; }
-        if class.line == "restricted" { job.credits += closing; }
-        if class.code == "memo:committed" { job.to_pay += closing; }
-        let Some(item) = good(f.unit(cell)) else { continue };
-        if class.element == Element::Held { job.goods += costs[cell]; }
-        if class.element == Element::Held || class.code == "held:custody" { add(&mut job.inside, item, closing); }
-        if f.account(cell).starts_with(PRODUCT) { add(&mut job.makes, item, closing); }
+        if let Some(at) = index.get(f.at(cell).lot) { jobs[*at].hold(f, cell, now.closing(cell), costs[cell]); }
     }
     for at in (0..f.len()).filter(|at| now.visible(*at)) {
         let entry = f.entry(at);
         let mut started = None;
-        let mut touch = |lot: &str| if let Some(at) = index.get(lot) { jobs[*at].last = entry.effective; };
-        touch(f.text(entry.at.lot));
+        if let Some(job) = index.get(f.text(entry.at.lot)) { jobs[*job].last = entry.effective; }
         for (cell, delta) in entry.moves.iter().flat_map(ends) {
-            touch(f.at(cell).lot);
-            if delta > 0 && kind(f, cell).is_some() { started = index.get(f.at(cell).lot).copied(); }
+            let Some(job) = index.get(f.at(cell).lot) else { continue };
+            jobs[*job].last = entry.effective;
+            if delta > 0 && kind(f, cell).is_some() { started = Some(*job); }
         }
-        let Some(job) = started.map(|at| &mut jobs[at]) else { continue };
-        job.since = entry.effective;
-        let told = f.names(entry.at);
-        if job.actor.is_empty() { job.actor = told.actor; }
-        if job.party.is_empty() { job.party = told.party; }
-        let busy = entry.moves.iter().map(|m| m.to as usize).find(|cell| f.account(*cell) == BUSY);
-        if let Some(cell) = busy { job.with = f.at(cell).lot; }
+        if let Some(job) = started { jobs[job].begin(f, entry); }
     }
     for job in jobs.iter_mut() { job.judge(f); }
     jobs
+}
+
+pub fn rows(f: &Frame, jobs: &[Job]) -> J {
+    let rows = jobs.iter().map(|job| (job.stake().unsigned_abs(), job.show()));
+    heaviest(rows.collect(), f.rows, &["cost", "goods", "credits", "toPay"])
 }
 
 fn add<'a>(list: &mut Vec<(&'a str, i128)>, item: &'a str, units: i128) {
@@ -84,22 +76,42 @@ fn add<'a>(list: &mut Vec<(&'a str, i128)>, item: &'a str, units: i128) {
     }
 }
 
-pub fn rows(f: &Frame, jobs: &[Job]) -> J {
-    let units = |list: &[(&str, i128)]| J::Arr(list.iter().map(|(item, units)| obj(vec![("item", s(item)), ("units", big(*units))])).collect());
-    let rows = jobs.iter().map(|job| {
-        let mut row = given(&[("lot", job.lot), ("kind", job.kind), ("place", job.place), ("purpose", job.purpose), ("actor", job.actor), ("party", job.party), ("with", job.with)]);
-        row.extend([("state", s(job.state)), ("sinceMs", clock(job.since)), ("lastMs", clock(job.last)), ("cost", big(job.cost)), ("goods", big(job.goods)), ("credits", big(job.credits)),
-            ("toPay", big(job.to_pay)), ("inside", units(&job.inside)), ("makes", units(&job.makes))]);
-        (job.stake().unsigned_abs(), obj(row))
-    });
-    heaviest(rows.collect(), f.rows, &["cost", "goods", "credits", "toPay"])
-}
-
-impl Job<'_> {
+impl<'a> Job<'a> {
     pub fn stake(&self) -> i128 { self.cost + self.goods + self.credits }
+
+    fn hold(&mut self, f: &Frame<'a>, cell: usize, closing: i128, cost: i128) {
+        let (class, account) = (f.class(cell), f.account(cell));
+        if class.line == "work-in-progress" || account.starts_with("asset:plant:building") { self.cost += closing; }
+        if class.line == "restricted" { self.credits += closing; }
+        if class.code == "memo:committed" { self.to_pay += closing; }
+        let Some(item) = good(f.unit(cell)) else { return };
+        if class.element == Element::Held { self.goods += cost; }
+        if class.element == Element::Held || class.code == "held:custody" { add(&mut self.inside, item, closing); }
+        if account.starts_with(PRODUCT) { add(&mut self.makes, item, closing); }
+    }
+
+    fn begin(&mut self, f: &Frame<'a>, entry: &Entry) {
+        let told = f.names(entry.at);
+        self.since = entry.effective;
+        if self.actor.is_empty() { self.actor = told.actor; }
+        if self.party.is_empty() { self.party = told.party; }
+        let busy = entry.moves.iter().map(|m| m.to as usize).find(|cell| f.account(*cell) == BUSY);
+        if let Some(cell) = busy { self.with = f.at(cell).lot; }
+    }
 
     fn judge(&mut self, f: &Frame) {
         let idle = self.last.is_none_or(|last| last.saturating_add(f.p.limits.idle) < f.p.period.to);
         self.state = if self.kind == "unresolved" { "unresolved" } else if idle { "unfinished" } else { "running" };
+    }
+
+    fn show(&self) -> J {
+        let units = |own: &(&str, i128)| obj(vec![("item", s(own.0)), ("units", big(own.1))]);
+        let list = |list: &[(&str, i128)]| J::Arr(list.iter().map(units).collect());
+        let mut row = given(&[("lot", self.lot), ("kind", self.kind), ("place", self.place), ("purpose", self.purpose)]);
+        row.extend(given(&[("actor", self.actor), ("party", self.party), ("with", self.with)]));
+        row.extend([("state", s(self.state)), ("sinceMs", clock(self.since)), ("lastMs", clock(self.last))]);
+        row.extend(sums(&[("cost", self.cost), ("goods", self.goods), ("credits", self.credits), ("toPay", self.to_pay)]));
+        row.extend([("inside", list(&self.inside)), ("makes", list(&self.makes))]);
+        obj(row)
     }
 }

@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
-use ledger::write::big;
 use wire::{J, obj, s};
 use crate::frame::{Frame, Trail, ends};
 use crate::lines::element;
+use crate::rows::sums;
 use crate::view::View;
 
 struct Control {
@@ -20,7 +20,7 @@ pub fn rows(f: &Frame, now: &View) -> J {
     for cell in f.cells() {
         let named = f.cell(cell);
         let slot = *slots.entry((f.j.classes[cell], f.rank(named.account), f.rank(named.unit))).or_insert(controls.len());
-        if slot == controls.len() { controls.push(Control { cell, opening: 0, debits: 0, credits: 0, trail: Trail::new() }); }
+        if slot == controls.len() { controls.push(Control { cell, opening: 0, debits: 0, credits: 0, trail: Trail::default() }); }
         controls[slot].opening += now.opening[cell];
         controls[slot].debits += now.debits[cell];
         controls[slot].credits += now.credits[cell];
@@ -33,10 +33,11 @@ pub fn rows(f: &Frame, now: &View) -> J {
     for slot in slots.values() {
         let control = &controls[*slot];
         if [control.opening, control.debits, control.credits] == [0; 3] { continue; }
-        let class = f.class(control.cell);
-        let mut row = vec![("account", s(f.account(control.cell))), ("unit", s(f.unit(control.cell))), ("element", s(element(class.element))),
-            ("line", s(class.line)), ("opening", big(control.opening)), ("debits", big(control.debits)), ("credits", big(control.credits)),
-            ("closing", big(control.opening + control.debits - control.credits))];
+        let (class, closing) = (f.class(control.cell), control.opening + control.debits - control.credits);
+        let mut row = vec![("account", s(f.account(control.cell))), ("unit", s(f.unit(control.cell)))];
+        row.extend([("element", s(element(class.element))), ("line", s(class.line))]);
+        row.extend(sums(&[("opening", control.opening), ("debits", control.debits)]));
+        row.extend(sums(&[("credits", control.credits), ("closing", closing)]));
         row.extend(control.trail.show(f));
         rows.push(obj(row));
     }

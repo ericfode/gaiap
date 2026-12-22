@@ -3,12 +3,13 @@ use ledger::chart::Element;
 use ledger::write::{big, clock};
 use wire::{J, obj, s};
 use crate::frame::{Frame, ends, good};
-use crate::gaps::{Gap, Pile};
-use crate::rows::{given, heaviest, known};
+use crate::gaps::{Gap, Shelf};
+use crate::rows::{given, heaviest, known, sums};
 use crate::view::View;
 
+#[derive(Default)]
 pub struct Spot<'a> {
-    pub pile: Pile<'a>,
+    pub shelf: Shelf<'a>,
     pub thing: bool,
     pub books: i128,
     pub cost: i128,
@@ -19,98 +20,129 @@ pub struct Spot<'a> {
 }
 
 pub struct Counts<'a> {
-    pub spots: BTreeMap<Pile<'a>, Spot<'a>>,
+    pub spots: BTreeMap<Shelf<'a>, Spot<'a>>,
     things: BTreeSet<&'a str>,
 }
 
-impl<'a> Counts<'a> {
-    pub fn gather(f: &Frame<'a>, now: &View, costs: &[i128], gaps: &[Gap<'a>]) -> Counts<'a> {
-        let mut counts = Counts { spots: BTreeMap::new(), things: f.cells().filter(|cell| serves(f, *cell)).map(|cell| f.at(cell).lot).collect() };
-        for (pile, mut times, counted) in told(f, now) {
-            let spot = counts.spot(pile);
-            if spot.times.last() <= times.last() { spot.counted = Some(counted); }
-            spot.times.append(&mut times);
-            spot.times.sort();
-        }
-        let shelf: Vec<(usize, Pile)> = f.sorted(f.cells()).into_iter().filter_map(|cell| Some((cell, pile(f, cell)?))).collect();
-        for (_, pile) in shelf.iter().filter(|own| matches!(f.class(own.0).code, "asset:cash" | "held:free")) { counts.spot(*pile); }
-        for (cell, pile) in shelf {
-            let (key, closing) = (counts.key(pile), now.closing(cell));
-            let Some(spot) = counts.spots.get_mut(&key) else { continue };
-            if closing != 0 { spot.pile.place = pile.place; }
-            spot.books += closing;
-            spot.cost += if pile.item.is_none() { closing } else { costs[cell] };
-        }
-        for gap in gaps {
-            let (time, key) = (f.entry(gap.at).effective, counts.key(gap.pile));
-            let Some(spot) = counts.spots.get_mut(&key).filter(|spot| time.is_some() && time == spot.times.last().copied()) else { continue };
-            spot.difference += if gap.found { gap.units } else { -gap.units };
-        }
-        for spot in counts.spots.values_mut() { spot.judge(f); }
-        counts
-    }
-
-    fn key(&self, pile: Pile<'a>) -> Pile<'a> { if self.things.contains(pile.lot) { Pile { place: "", ..pile } } else { pile } }
-
-    fn spot(&mut self, pile: Pile<'a>) -> &mut Spot<'a> {
-        let (key, thing) = (self.key(pile), self.things.contains(pile.lot));
-        self.spots.entry(key).or_insert_with(|| Spot { pile, thing, books: 0, cost: 0, counted: None, times: Vec::new(), difference: 0, state: "never" })
-    }
-
-    pub fn find(&self, pile: Pile<'a>) -> Option<&Spot<'a>> { self.spots.get(&self.key(pile)) }
-
-    pub fn show(&self, f: &Frame) -> J {
-        let mut rows = Vec::new();
-        for spot in self.spots.values().filter(|spot| spot.books != 0 || spot.difference != 0 || spot.counted.unwrap_or(0) != 0) {
-            let mut row = vec![("what", s(spot.what()))];
-            row.extend(given(&[("item", spot.pile.item.unwrap_or("")), ("place", spot.pile.place), ("lot", spot.pile.lot)]));
-            row.extend([("books", big(spot.books)), ("cost", big(spot.cost)), ("counted", known(spot.counted)), ("countedMs", clock(spot.times.last().copied())),
-                ("difference", known(spot.counted.map(|_| spot.difference))), ("state", s(spot.state))]);
-            rows.push(((spot.cost.unsigned_abs(), spot.books.unsigned_abs()), obj(row)));
-        }
-        heaviest(rows, f.rows, &["cost"])
-    }
+struct Told<'a> {
+    shelf: Shelf<'a>,
+    times: Vec<u64>,
+    units: i128,
 }
 
 pub fn serves(f: &Frame, cell: usize) -> bool { f.class(cell).code == "held:service" && !f.at(cell).lot.is_empty() }
 
-pub fn pile<'a>(f: &Frame<'a>, cell: usize) -> Option<Pile<'a>> {
+pub fn shelf<'a>(f: &Frame<'a>, cell: usize) -> Option<Shelf<'a>> {
     let held = f.class(cell).element == Element::Held;
     if !held && !f.own(cell) { return None; }
-    Some(Pile { item: if held { Some(good(f.unit(cell))?) } else { None }, place: f.at(cell).place, lot: f.at(cell).lot })
+    let item = if held { Some(good(f.unit(cell))?) } else { None };
+    Some(Shelf { item, place: f.at(cell).place, lot: f.at(cell).lot })
 }
 
-fn told<'a>(f: &Frame<'a>, now: &View) -> Vec<(Pile<'a>, Vec<u64>, i128)> {
+impl<'a> Counts<'a> {
+    pub fn gather(f: &Frame<'a>, now: &View, costs: &[i128], gaps: &[Gap<'a>]) -> Counts<'a> {
+        let things = f.cells().filter(|cell| serves(f, *cell)).map(|cell| f.at(cell).lot).collect();
+        let mut counts = Counts { spots: BTreeMap::new(), things };
+        for own in told(f, now) { counts.hear(own); }
+        counts.fill(f, now, costs);
+        for gap in gaps { counts.miss(gap, f.entry(gap.at).effective); }
+        for spot in counts.spots.values_mut() { spot.judge(f); }
+        counts
+    }
+
+    fn key(&self, shelf: Shelf<'a>) -> Shelf<'a> {
+        if self.things.contains(shelf.lot) { Shelf { place: "", ..shelf } } else { shelf }
+    }
+
+    fn spot(&mut self, shelf: Shelf<'a>) -> &mut Spot<'a> {
+        let (key, thing) = (self.key(shelf), self.things.contains(shelf.lot));
+        self.spots.entry(key).or_insert_with(|| Spot { shelf, thing, ..Spot::default() })
+    }
+
+    pub fn find(&self, shelf: Shelf<'a>) -> Option<&Spot<'a>> { self.spots.get(&self.key(shelf)) }
+
+    fn hear(&mut self, mut own: Told<'a>) {
+        let spot = self.spot(own.shelf);
+        if spot.times.last() <= own.times.last() { spot.counted = Some(own.units); }
+        spot.times.append(&mut own.times);
+        spot.times.sort();
+    }
+
+    fn fill(&mut self, f: &Frame<'a>, now: &View, costs: &[i128]) {
+        let cells = f.sorted(f.cells().filter(|cell| shelf(f, *cell).is_some())).into_iter();
+        let shelves: Vec<(usize, Shelf)> = cells.filter_map(|cell| Some((cell, shelf(f, cell)?))).collect();
+        for (cell, shelf) in &shelves {
+            if matches!(f.class(*cell).code, "asset:cash" | "held:free") { self.spot(*shelf); }
+        }
+        for (cell, shelf) in shelves {
+            let (key, closing) = (self.key(shelf), now.closing(cell));
+            let Some(spot) = self.spots.get_mut(&key) else { continue };
+            if closing != 0 { spot.shelf.place = shelf.place; }
+            spot.books += closing;
+            spot.cost += if shelf.item.is_none() { closing } else { costs[cell] };
+        }
+    }
+
+    fn miss(&mut self, gap: &Gap<'a>, time: Option<u64>) {
+        let key = self.key(gap.shelf);
+        let last = |spot: &&mut Spot| time.is_some() && time == spot.times.last().copied();
+        let Some(spot) = self.spots.get_mut(&key).filter(last) else { return };
+        spot.difference += if gap.found { gap.units } else { -gap.units };
+    }
+
+    pub fn show(&self, f: &Frame) -> J {
+        let spots = self.spots.values().filter(|spot| spot.books != 0 || spot.difference != 0 || spot.counted.unwrap_or(0) != 0);
+        let rows = spots.map(|spot| ((spot.cost.unsigned_abs(), spot.books.unsigned_abs()), spot.show()));
+        heaviest(rows.collect(), f.rows, &["cost"])
+    }
+}
+
+fn told<'a>(f: &Frame<'a>, now: &View) -> Vec<Told<'a>> {
     let mut marks: BTreeMap<usize, BTreeMap<u64, i128>> = BTreeMap::new();
+    let mut levels: BTreeMap<Shelf, i128> = BTreeMap::new();
     let count = |cell: usize| f.class(cell).code == "memo:counted";
     for at in (0..f.len()).filter(|at| now.visible(*at)) {
         for (cell, delta) in f.entry(at).moves.iter().flat_map(ends).filter(|end| count(end.0) && f.unit(end.0) == "count") {
             *marks.entry(cell).or_default().entry(f.entry(at).effective.unwrap_or(0)).or_insert(0) += delta;
         }
     }
-    let registers = f.cells().filter(|cell| count(*cell) && f.unit(*cell) != "count");
-    let registers: BTreeMap<Pile, i128> = registers.map(|cell| (Pile { item: good(f.unit(cell)), place: f.at(cell).place, lot: f.at(cell).lot }, now.closing(cell))).collect();
+    for cell in f.cells().filter(|cell| count(*cell) && f.unit(*cell) != "count") {
+        levels.insert(Shelf { item: good(f.unit(cell)), place: f.at(cell).place, lot: f.at(cell).lot }, now.closing(cell));
+    }
     let mut out = Vec::new();
     for cell in f.sorted(marks.keys().copied()) {
         let at = f.at(cell);
         let times: Vec<u64> = marks[&cell].iter().filter(|mark| *mark.1 > 0).map(|mark| *mark.0).collect();
-        let pile = Pile { item: Some(at.item).filter(|item| !item.is_empty()), place: at.place, lot: at.lot };
-        if !times.is_empty() { out.push((pile, times, registers.get(&pile).copied().unwrap_or(0))); }
+        let shelf = Shelf { item: Some(at.item).filter(|item| !item.is_empty()), place: at.place, lot: at.lot };
+        if !times.is_empty() { out.push(Told { shelf, times, units: levels.get(&shelf).copied().unwrap_or(0) }); }
     }
     out
 }
 
 impl Spot<'_> {
-    pub fn what(&self) -> &'static str { if self.pile.item.is_none() { "credits" } else if self.thing { "equipment" } else { "goods" } }
+    pub fn what(&self) -> &'static str {
+        if self.shelf.item.is_none() { "credits" } else if self.thing { "equipment" } else { "goods" }
+    }
 
     pub fn sure(&self) -> bool { matches!(self.state, "agrees" | "differs") }
 
     fn judge(&mut self, f: &Frame) {
-        let fresh = self.times.last().map(|time| time.saturating_add(f.p.limits.fresh) >= f.p.period.to);
-        self.state = match fresh {
+        let fresh = |time: &u64| time.saturating_add(f.p.limits.fresh) >= f.p.period.to;
+        self.state = match self.times.last() {
             None => "never",
-            Some(false) => "old",
-            Some(true) => if self.difference == 0 { "agrees" } else { "differs" },
+            Some(last) if !fresh(last) => "old",
+            Some(_) => if self.difference == 0 { "agrees" } else { "differs" },
         };
+    }
+
+    fn show(&self) -> J {
+        let mut row = vec![("what", s(self.what()))];
+        row.extend(given(&[("item", self.shelf.item.unwrap_or("")), ("place", self.shelf.place), ("lot", self.shelf.lot)]));
+        row.extend(sums(&[("books", self.books), ("cost", self.cost)]));
+        row.push(("counted", known(self.counted)));
+        row.push(("countedMs", clock(self.times.last().copied())));
+        row.push(("difference", self.counted.map_or(J::Null, |_| big(self.difference))));
+        row.push(("state", s(self.state)));
+        obj(row)
     }
 }

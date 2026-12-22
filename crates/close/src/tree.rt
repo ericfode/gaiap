@@ -50,19 +50,23 @@ impl<'a> Tree<'a> {
         others.remove("");
         let mut under: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         for (at, (_, parent)) in listed.iter().enumerate() { under.entry(parent.unwrap_or("")).or_default().push(at); }
-        let mut waiting: Vec<(&str, Option<usize>, Option<usize>)> = vec![("", None, None)];
-        waiting.extend(others.iter().rev().filter(|name| !known.contains(*name)).map(|name| (*name, None, None)));
-        waiting.extend(under.get("").into_iter().flatten().rev().map(|at| (listed[*at].0, Some(*at), None)));
+        let below = |name: &str, parent: Option<usize>| -> Vec<Node<'a>> {
+            let own = under.get(name).into_iter().flatten().rev();
+            own.map(|at| Node { name: listed[*at].0, listed: Some(*at), parent }).collect()
+        };
+        let alone = |name: &'a str| Node { name, listed: None, parent: None };
+        let mut waiting = vec![alone("")];
+        waiting.extend(others.iter().rev().filter(|name| !known.contains(*name)).map(|name| alone(name)));
+        waiting.extend(below("", None));
         let mut tree = Tree { nodes: Vec::new(), parents: Vec::new(), of: Vec::new(), index: BTreeMap::new() };
-        while let Some((name, listed_at, parent)) = waiting.pop() {
-            let node = tree.nodes.len();
-            tree.nodes.push(Node { name, listed: listed_at, parent });
-            tree.parents.push(parent.unwrap_or(node) as u32);
-            tree.index.insert(name, node);
-            if name.is_empty() { continue; }
-            waiting.extend(under.get(name).into_iter().flatten().rev().map(|at| (listed[*at].0, Some(*at), Some(node))));
+        while let Some(node) = waiting.pop() {
+            let at = tree.nodes.len();
+            tree.parents.push(node.parent.unwrap_or(at) as u32);
+            tree.index.insert(node.name, at);
+            if !node.name.is_empty() { waiting.extend(below(node.name, Some(at))); }
+            tree.nodes.push(node);
         }
-        if let Some((name, _)) = listed.iter().find(|own| !tree.index.contains_key(own.0)) { return Err(format!("{name} contains itself")); }
+        if let Some(own) = listed.iter().find(|own| !tree.index.contains_key(own.0)) { return Err(format!("{} contains itself", own.0)); }
         tree.of = f.cells().map(|cell| tree.index[axis.pick(f.at(cell))]).collect();
         Ok(tree)
     }
@@ -71,7 +75,11 @@ impl<'a> Tree<'a> {
 
     pub fn find(&self, name: &str) -> Option<usize> { self.index.get(name).copied() }
 
-    pub fn up(&self, node: usize) -> impl Iterator<Item = usize> + '_ { std::iter::successors(Some(node), |at| self.nodes[*at].parent) }
+    pub fn up(&self, node: usize) -> impl Iterator<Item = usize> + '_ {
+        std::iter::successors(Some(node), |at| self.nodes[*at].parent)
+    }
 
-    pub fn rolled(&self, direct: &[i128]) -> R<Vec<i128>> { tally::rollup(direct, &self.parents).ok_or_else(|| "The amounts of a tree are too large".to_string()) }
+    pub fn rolled(&self, direct: &[i128]) -> R<Vec<i128>> {
+        tally::rollup(direct, &self.parents).ok_or_else(|| "The amounts of a tree are too large".to_string())
+    }
 }

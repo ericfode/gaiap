@@ -556,8 +556,11 @@ class Statement:
 
     def purposes(self):
         def about(node):
-            rule = self.in_force(node.row) if node.row else None
-            ceiling = {"ceiling": int(rule["ceiling"])} if rule and rule.get("ceiling") is not None else {}
+            rule, ceiling = self.in_force(node.row) if node.row else None, {}
+            if rule and rule.get("ceiling") is not None:
+                cells = [cell for cell in self.cells if cell.purpose in self.trees["purpose"].under(node.name)]
+                used = sum(self.now.closing[cell] for cell in cells if kind(cell).element == "expense" or kind(cell).code == "memo:committed" and cell.unit == "cr")
+                ceiling = {"ceiling": int(rule["ceiling"]), "left": int(rule["ceiling"]) - used}
             return {**(given(title=node.row["title"], level=node.row["level"], aim=node.row["aim"]) if node.row else {}), **(given(status=rule["status"], officer=rule["officer"]) if rule else {}), **ceiling}
 
         def extra(cells, mine):
@@ -650,7 +653,7 @@ class Statement:
             moved = sum(delta for other, delta in turns if own(other))
             row = {"opening": self.now.opening[cell], "received": received, "paid": paid, "moved": moved, "closing": self.now.closing[cell]}
             if any(row.values()):
-                rows.append({**named(cell), **row, **(self.of(self.now.now, {cell}) if turns else {})})
+                rows.append({**named(cell), **row, **self.of(self.now.now, {cell})})
         return rows
 
     def claims(self):
