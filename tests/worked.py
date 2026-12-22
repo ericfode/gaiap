@@ -1470,7 +1470,15 @@ class Reports(Books):
                        count("c", 7 * DAY, 1040), shelf(water=0, plate=0), purposes=[purpose("shop", "standing", "earn")], quotes=[quote("plate", "ask", 9, 50, 7 * DAY)])
             found.append(self.both_ways("shop"))
         self.assertEqual(found.pop(-2), ("pays", [40, 40], [40, 40]))
-        self.settles("E26", found, [("unknown", [-10, 50], [-10, 50]), ("unknown", [-10, 20], [-10, 20]), ("unknown", [-10, 20], [-10, 20]), ("unknown", [-20, 70], [-20, 70])])
+        self.close(begins(1000), earn("g", 4 * DAY, 20, party="kestrel", purpose="shop"), {**dear, "effectiveMs": None}, shelf(water=0), purposes=[purpose("shop", "standing", "earn")])
+        found.append(self.both_ways("shop"))
+        hull = lambda amount: [{"lot": "ship-1", "item": "hauler", "amount": str(cr(amount))}]
+        bought = {**event("b", "buy", DAY, {"plant": hull(80), "by": [CASH]}, place="aurora", party="kestrel", purpose="shop"), "evidence": []}
+        sold = event("s", "sell", 3 * DAY, {"plant": hull(100), "by": [CASH]}, place="aurora", party="vega", purpose="shop")
+        self.close(begins(1000), earn("g", 4 * DAY, 20, party="kestrel", purpose="shop"), bought, sold, purposes=[purpose("shop", "standing", "earn")], quotes=[quote("hauler", "ask", 90, 5, day * DAY) for day in (3, 7)])
+        found.append(self.both_ways("shop"))
+        self.settles("E26", found, [("unknown", [-10, 50], [-10, 50]), ("unknown", [-10, 20], [-10, 20]), ("unknown", [-10, 20], [-10, 20]), ("unknown", [-20, 70], [-20, 70]),
+                                    ("unknown", [20 - 30, 20], [20 - 30, 20]), ("pays", [20 + 100 - 90, 20 + 100], [20 + 100 - 90, 20 + 100])])
 
     def judged(self, *rows, cashed, names=("order-1",), kind="order"):
         self.close(begins(1000), *rows, count("c", 7 * DAY, 1000 + cashed), purposes=[purpose("watch", "standing", "defend", days=7), *(purpose(name, kind, "earn") for name in names)])
