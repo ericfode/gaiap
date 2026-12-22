@@ -182,7 +182,7 @@ class Run:
 
     def play(self, turns):
         placed = collections.defaultdict(list)
-        for spot, e in sorted(self.change.placed, key=lambda x: (x[0], self.deck.at[x[1].id])):
+        for spot, _, e in sorted(self.change.placed, key=lambda x: (*x[:2], self.deck.order(x[2]), self.deck.at[x[2].id])):
             placed[spot].append(e)
         for spot in range(len(turns) + 1):
             for e in placed[spot]:

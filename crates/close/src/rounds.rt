@@ -21,11 +21,19 @@ const EVEN: Answer = (true, 0, 0);
 struct Way {
     case: usize,
     spot: Option<usize>,
+    late: bool,
+}
+
+struct Stay {
+    bases: BTreeSet<usize>,
+    last: usize,
+    known: bool,
 }
 
 struct Group {
     items: Vec<usize>,
     spots: BTreeMap<usize, usize>,
+    crowd: BTreeMap<usize, Vec<(usize, Way)>>,
     reach: Reach,
     ground: usize,
     floors: BTreeMap<usize, usize>,
@@ -136,7 +144,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
         }
         let own = items.iter().map(|item| item.cases.iter().flat_map(|case| case.adds.iter()).flat_map(|at| names(f, *at)).flat_map(|who| board.orders(scene, f.text(who))).collect()).collect();
         let seen = items.iter().map(|item| item.cases.iter().find_map(|case| case.adds.first()).map(|at| seen(f, *at, now.period.to)).unwrap_or(0)).collect();
-        let ways = items.iter().map(|item| (0..item.cases.len()).map(|case| Way { case, spot: None }).collect()).collect();
+        let ways = items.iter().map(|item| (0..item.cases.len()).map(|case| Way { case, spot: None, late: false }).collect()).collect();
         let seats = items.iter().map(|_| None).collect();
         let lanes = Lanes::new(f, now, &items.iter().map(|item: &Item| item.start).collect::<Vec<usize>>());
         let mut out = Rounds { deck: Deck::new(f, now, gifts), lanes, held, of: Vec::new(), marks: Vec::new(), items, ways, seats, seen, own, groups: Vec::new(), starts, from: now.period.from, spent: 0, broke: false, left: BTreeMap::new(), tired: BTreeSet::new() };
@@ -219,6 +227,9 @@ impl<'a, 'b> Rounds<'a, 'b> {
         let group = self.groups.len();
         let mut seated = Vec::new();
         reach.first = reach.turns.len();
+        let stays: BTreeMap<usize, Stay> = items.iter().filter(|i| !self.lanes.tangled(self.items[**i].start)).filter_map(|i| Some((*i, self.stay(*i, &reach, &orders, &floors, ground, &touched[*i])?))).collect();
+        let mut crowd: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+        for (i, stay) in &stays { for home in &touched[*i] { for spot in &stay.bases { *crowd.entry((*home, *spot)).or_insert(0) += 1; } } }
         for i in &items {
             let item = &self.items[*i];
             if self.lanes.tangled(item.start) {
@@ -227,19 +238,17 @@ impl<'a, 'b> Rounds<'a, 'b> {
             }
             let mut ways = Vec::new();
             for case in 0..item.cases.len() {
-                let Some(at) = item.cases[case].adds.first() else {
-                    ways.push(Way { case, spot: None });
+                let (Some(_), Some(stay)) = (item.cases[case].adds.first(), stays.get(i)) else {
+                    ways.push(Way { case, spot: None, late: false });
                     continue;
                 };
-                let last = reach.turns.partition_point(|at| time(at) <= self.seen[*i]);
-                let mut bases: BTreeSet<usize> = orders.iter().filter(|v| self.starts[*v] <= self.seen[*i]).map(|v| floors[v].min(last)).collect();
-                bases.insert(if self.seen[*i] > self.from { ground.min(last) } else { last });
-                if f.entry(*at).effective.is_some() { bases = BTreeSet::from([last]); }
-                let first = bases.first().copied().unwrap_or(last);
-                let near = |k: &usize| self.beside(reach.turns[*k]).iter().any(|lane| touched[*i].contains(lane)) || self.deck.links(reach.turns[*k]).into_iter().flat_map(|link| &f.entry(link).moves)
-                    .any(|m| self.deck.home(m.from) != self.deck.home(m.to) && [m.from, m.to].iter().any(|cell| touched[*i].contains(&self.deck.home(*cell))));
-                bases.extend((first..last).filter(near).map(|k| k + 1).collect::<Vec<usize>>());
-                ways.extend(bases.into_iter().map(|spot| Way { case, spot: Some(spot) }));
+                let mut spots: BTreeSet<(usize, bool)> = stay.bases.iter().map(|spot| (*spot, false)).collect();
+                if !stay.known {
+                    let first = stay.bases.first().copied().unwrap_or(stay.last);
+                    let others = |home: &usize| crowd.range((*home, first)..=(*home, stay.last)).filter(|(key, count)| **count > stay.bases.contains(&key.1) as usize).map(|(key, _)| (key.1, true)).collect::<Vec<(usize, bool)>>();
+                    spots.extend(touched[*i].iter().flat_map(others));
+                }
+                ways.extend(spots.into_iter().map(|(spot, late)| Way { case, spot: Some(spot), late }));
             }
             let first = ways.iter().filter_map(|way| way.spot).chain(spots.get(&item.start).copied()).min().unwrap_or(0);
             reach.first = reach.first.min(self.lanes.since(item.start, first, &spots));
@@ -247,7 +256,27 @@ impl<'a, 'b> Rounds<'a, 'b> {
             self.ways[*i] = ways;
             seated.push(*i);
         }
-        self.groups.push(Group { items: seated, spots, reach, ground, floors, known: BTreeMap::new(), keys: Vec::new(), steps: BTreeMap::new(), told: Vec::new(), touched: BTreeSet::new() });
+        let mut crowd: BTreeMap<usize, Vec<(usize, Way)>> = BTreeMap::new();
+        for i in &seated {
+            let mut met = BTreeSet::new();
+            for way in &self.ways[*i] { if let (Some(spot), false) = (way.spot, way.late) { if met.insert(spot) { crowd.entry(spot).or_insert_with(Vec::new).push((*i, *way)); } } }
+        }
+        self.groups.push(Group { items: seated, spots, crowd, reach, ground, floors, known: BTreeMap::new(), keys: Vec::new(), steps: BTreeMap::new(), told: Vec::new(), touched: BTreeSet::new() });
+    }
+
+    fn stay(&self, i: usize, reach: &Reach, orders: &BTreeSet<usize>, floors: &BTreeMap<usize, usize>, ground: usize, touched: &BTreeSet<usize>) -> Option<Stay> {
+        let f = self.deck.f;
+        let at = *self.items[i].cases.iter().find_map(|case| case.adds.first())?;
+        let (seen, known) = (self.seen[i], f.entry(at).effective.is_some());
+        let last = reach.turns.partition_point(|at| f.entry(*at).effective.unwrap_or(0) <= seen);
+        let mut bases: BTreeSet<usize> = orders.iter().filter(|v| self.starts[*v] <= seen).map(|v| floors[v].min(last)).collect();
+        bases.insert(if seen > self.from { ground.min(last) } else { last });
+        if known { bases = BTreeSet::from([last]); }
+        let first = bases.first().copied().unwrap_or(last);
+        let near = |k: &usize| self.beside(reach.turns[*k]).iter().any(|lane| touched.contains(lane)) || self.deck.links(reach.turns[*k]).into_iter().flat_map(|link| &f.entry(link).moves)
+            .any(|m| self.deck.home(m.from) != self.deck.home(m.to) && [m.from, m.to].iter().any(|cell| touched.contains(&self.deck.home(*cell))));
+        bases.extend((first..last).filter(near).map(|k| k + 1).collect::<Vec<usize>>());
+        Some(Stay { bases, last, known })
     }
 
     fn wide(&self, scene: &Scene<'a, 'b>, board: &Board, turns: &[usize], items: &[usize]) -> BTreeSet<usize> {
@@ -273,21 +302,34 @@ impl<'a, 'b> Rounds<'a, 'b> {
     }
 
     fn possible(&mut self, i: usize, g: usize, most: usize) {
-        let mut fits = Vec::new();
+        let (mut fits, mut alone) = (Vec::new(), true);
         for way in self.ways[i].clone() {
-            if way.spot.is_none() || self.spent > most {
+            let Some(spot) = way.spot.filter(|_| self.spent <= most) else {
                 fits.push(true);
                 continue;
+            };
+            if !way.late {
+                alone = self.short(g, &[(i, way)]) <= 0;
+                fits.push(alone);
+                continue;
             }
-            let change = self.change(g, &[(i, way)]).0;
-            let group = &self.groups[g];
-            let again = self.deck.again(&self.of, g, &group.reach, &group.spots, &change);
-            self.spent += again.steps;
-            fits.push(again.short <= 0);
+            let mut beside: Vec<(usize, Way)> = self.groups[g].crowd.get(&spot).into_iter().flatten().filter(|row| row.0 != i).copied().collect();
+            beside.push((i, way));
+            let after = if alone { self.short(g, &beside) } else { 0 };
+            if let Some(own) = beside.last_mut() { own.1.late = false; }
+            fits.push(alone && after <= self.short(g, &beside));
         }
         if !self.ways[i].iter().zip(&fits).any(|(way, fits)| way.spot.is_some() && *fits) { return; }
         let ways = std::mem::take(&mut self.ways[i]);
         self.ways[i] = ways.into_iter().zip(fits).filter(|row| row.1).map(|row| row.0).collect();
+    }
+
+    fn short(&mut self, g: usize, turned: &[(usize, Way)]) -> i128 {
+        let change = self.change(g, turned).0;
+        let group = &self.groups[g];
+        let again = self.deck.again(&self.of, g, &group.reach, &group.spots, &change);
+        self.spent += again.steps;
+        again.short
     }
 
     fn first(&mut self, scene: &Scene<'a, 'b>, board: &Board) {
@@ -306,7 +348,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
                 let wide = wide.get_or_insert_with(|| self.wide(scene, board, &self.groups[g].reach.turns, &self.groups[g].items)).clone();
                 self.left.insert(i, wide);
                 self.seats[i] = None;
-                self.ways[i] = (0..self.items[i].cases.len()).map(|case| Way { case, spot: None }).collect();
+                self.ways[i] = (0..self.items[i].cases.len()).map(|case| Way { case, spot: None, late: false }).collect();
             }
             for none in [false, true] {
                 let key = (0..size).map(|slot| self.lead(self.groups[g].items[slot], self.begin(self.groups[g].items[slot], none, None))).collect();
@@ -329,7 +371,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
         let f = self.deck.f;
         let mut seats: Vec<Option<Seat>> = vec![None; self.lanes.deals.len()];
         for group in &self.groups {
-            for (at, spot) in &group.spots { for deal in self.lanes.find(*at) { seats[*deal] = Some(Seat { spot: 2 * *spot + 1, time: f.entry(*at).effective.unwrap_or(0) }); } }
+            for (at, spot) in &group.spots { for deal in self.lanes.find(*at) { seats[*deal] = Some(Seat { spot: 4 * *spot + 2, time: f.entry(*at).effective.unwrap_or(0) }); } }
         }
         self.lanes.sit(f, seats);
     }
@@ -342,12 +384,12 @@ impl<'a, 'b> Rounds<'a, 'b> {
         for (i, way) in turned {
             let case = &self.items[*i].cases[way.case];
             out.cuts.extend(case.cuts.iter().copied());
-            if let Some(spot) = way.spot { out.placed.extend(case.adds.iter().map(|at| (spot, *at))); }
+            if let Some(spot) = way.spot { out.placed.extend(case.adds.iter().map(|at| (spot, way.late, self.deck.turn(*at), *at))); }
             for deal in self.lanes.find(self.items[*i].start) {
                 if case.gone { moved.insert(*deal, None); }
                 let (Some(spot), true) = (way.spot, self.lanes.deals[*deal].loose) else { continue };
                 let time = if spot == 0 { self.from } else { f.entry(turns[spot - 1]).effective.unwrap_or(0).max(self.from.min(self.seen[*i])) };
-                moved.insert(*deal, Some(Seat { spot: 2 * spot, time }));
+                moved.insert(*deal, Some(Seat { spot: 4 * spot + way.late as usize, time }));
             }
         }
         let turn = self.lanes.turn(f, &moved);
@@ -383,7 +425,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
         let mut out = Follow::default();
         if !turned.is_empty() {
             let (reach, spots) = (&self.groups[g].reach, &self.groups[g].spots);
-            let placed: BTreeSet<usize> = change.placed.iter().map(|row| row.1).collect();
+            let placed: BTreeSet<usize> = change.placed.iter().map(|row| row.3).collect();
             let Again { lands, steps, .. } = self.deck.again(&self.of, g, reach, spots, &change);
             self.spent += steps;
             for (key, land) in &lands { out.read(scene, board, &self.deck, *key, if placed.contains(&key.0) { None } else { reach.lands.get(key) }, land); }

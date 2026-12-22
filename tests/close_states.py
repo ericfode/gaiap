@@ -172,7 +172,7 @@ class States:
             for at, delta in world.lines.items():
                 case.lines[at] = max(case.lines.get(at, 0), abs(delta))
         if "no-clock" in out:
-            way = next(i + 1 for i, (world, _) in enumerate(rounds.ways[start]) if world.adds)
+            way = next(i + 1 for i, (world, *_) in enumerate(rounds.ways[start]) if world.adds)
             out["no-clock"].wakes.update({v: hours for v, hours in self.verdicts_named(out["no-clock"].entries).items() if rounds.allows(start, way, v)})
         first, wide = next(iter(out.values())), rounds.left.get(start, ())
         for v in self.board:

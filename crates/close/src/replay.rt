@@ -133,7 +133,7 @@ impl Change {
 pub struct Change {
     pub cuts: Vec<Key>,
     pub drops: Vec<Key>,
-    pub placed: Vec<(usize, usize)>,
+    pub placed: Vec<(usize, bool, usize, usize)>,
     pub fresh: BTreeMap<usize, Vec<Arrival>>,
 }
 
@@ -296,7 +296,7 @@ impl<'a, 'b> Deck<'a, 'b> {
 
     fn touches(&self, at: usize) -> bool { self.links(at).into_iter().any(|link| self.f.entry(link).moves.iter().any(|m| self.home(m.from) != self.home(m.to))) }
 
-    fn turn(&self, at: usize) -> usize {
+    pub fn turn(&self, at: usize) -> usize {
         if !self.f.entry(at).corrects.is_none() { return 4; }
         let mut turn = 3;
         for (key, _) in self.rows(at, |_| true) {
@@ -395,7 +395,7 @@ impl<'a, 'b> Deck<'a, 'b> {
         loop {
             let turn = queue.iter().next().copied();
             steps += 1;
-            if let Some((spot, at)) = change.placed.get(next).copied().filter(|row| turn.is_none_or(|turn| row.0 <= turn)) {
+            if let Some((spot, _, _, at)) = change.placed.get(next).copied().filter(|row| turn.is_none_or(|turn| row.0 <= turn)) {
                 next += 1;
                 (run.spot, run.loose) = (spot, true);
                 run.meet(at);

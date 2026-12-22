@@ -16,6 +16,7 @@ AWAY, BORROWED = "held:away", "liability:borrowed"
 Pair = collections.namedtuple("Pair", "by of units link price")
 Fresh = collections.namedtuple("Fresh", "by units cost more backs")
 World = collections.namedtuple("World", "kind cuts adds gone gains lows takes lines")
+Way = collections.namedtuple("Way", "world spot late", defaults=(None, False))
 Case = collections.namedtuple("Case", "kind entries lines wakes low high")
 
 
@@ -128,7 +129,7 @@ class Returns:
         find = lambda start, item, out: next((deal for deal in self.deals.get(start, ()) if (deal.item, deal.out) == (item, out)), None)
         for cause in list(self.links):
             for link, own in self.links[cause]:
-                if own == cause:
+                if self.close.book.starts[link.id] == cause:
                     continue
                 for unit, units in lends(link).items():
                     if good(unit) and not good(unit)[1]:
@@ -250,7 +251,7 @@ class Group:
     def __init__(self, rounds, homes, starts):
         deck, self.homes, self.starts = rounds.deck, homes, starts
         self.turns = [e for e in deck.turns if deck.meets(e) & homes or rounds.returns.beside(e.id) & homes]
-        self.spots = {e.id: i for i, e in enumerate(self.turns)}
+        self.spots, self.crowd = {e.id: i for i, e in enumerate(self.turns)}, {}
         run = Run(deck, homes, None).play(self.turns)
         self.legs, self.short = run.legs, run.short
         assert all(deck.whole.legs[key][1:] == leg[1:] for key, leg in self.legs.items())
@@ -262,7 +263,7 @@ class Rounds:
         self.starts = sorted(close.doubted(), key=lambda start: self.book.by_id[start].key())
         self.worlds = {start: list(close.worlds(start)) for start in self.starts}
         self.returns, self.groups, self.group, self.left = Returns(close, self.starts), [], {}, {}
-        self.ways = {start: [(world, None) for world in worlds] for start, worlds in self.worlds.items()}
+        self.ways = {start: [Way(world) for world in worlds] for start, worlds in self.worlds.items()}
         self.seen = {start: next((now.end if e.time is None else min(now.end, e.time) for world in worlds for e in world.adds), 0) for start, worlds in self.worlds.items()}
         self.own = {start: {v for world in worlds for e in world.adds for name in self.names(e) for v in close.orders(name)} for start, worlds in self.worlds.items()}
         self.begins = {v.name: close.began(v.subject) for v in close.board.values() if v.span == "start"}
@@ -332,16 +333,20 @@ class Rounds:
             if mine:
                 group = Group(self, homes, [start for start in mine if not self.returns.tangled(start)])
                 self.groups.append(group)
+                bases = {start: self.moments(group, start, touched[start], mine) for start in group.starts}
                 for start in mine:
                     if self.returns.tangled(start):
                         self.left[start] = self.wide(group, mine)
                     else:
                         self.group[start] = group
-                        self.ways[start] = self.moments(group, start, touched[start], mine)
+                        beside = {spot for other in group.starts if other != start and touched[other] & touched[start] for spot in bases[other]}
+                        self.ways[start] = [way for world in self.worlds[start] for way in self.stands(world, bases[start], beside, self.seen[start], group)]
+                for start in group.starts:
+                    group.crowd.update({(spot, start): Way(next(world for world in self.worlds[start] if world.adds), spot) for spot in bases[start]})
         for group in self.groups:
             for e in group.turns:
                 for deal in self.returns.deals.get(e.id, ()):
-                    deal.seat = 2 * group.spots[e.id] + 1, e.effective
+                    deal.seat = 4 * group.spots[e.id] + 2, e.effective
 
     def wide(self, group, starts):
         out, board = {"earned", "repeats", "without-friends", "solvent"}, self.close.board
@@ -352,40 +357,49 @@ class Rounds:
         return {v for v in out if v in board}
 
     def moments(self, group, start, touched, mine):
-        now, out, seen = self.close.now, [], self.seen[start]
+        now, seen, adds = self.close.now, self.seen[start], next((world.adds for world in self.worlds[start] if world.adds), None)
+        if not adds:
+            return set()
         upto, before = lambda limit: sum(1 for e in group.turns if e.effective <= limit), lambda limit: sum(1 for e in group.turns if e.effective < limit)
         names = {name for e in [*group.turns, *(e for other in mine for world in self.worlds[other] for e in world.adds)] for name in self.names(e)}
         orders = {v for name in names for v in self.close.orders(name)}
-        for world in self.worlds[start]:
-            if not world.adds:
-                out.append((world, None))
-                continue
-            last = upto(seen)
-            spots = {min(before(self.begins[v]), last) for v in orders if self.begins[v] is not None and self.begins[v] <= seen}
-            spots.add(min(upto(now.start), last) if seen > now.start else last)
-            if world.adds[0].effective is not None:
-                spots = {last}
-            near = lambda e: self.returns.beside(e.id) & touched or self.deck.meets(e) & touched
-            spots |= {k + 1 for k in range(min(spots), last) if near(group.turns[k])}
-            out += [(world, spot) for spot in sorted(spots)]
-        return out
+        last = upto(seen)
+        spots = {min(before(self.begins[v]), last) for v in orders if self.begins[v] is not None and self.begins[v] <= seen}
+        spots.add(min(upto(now.start), last) if seen > now.start else last)
+        if adds[0].effective is not None:
+            return {last}
+        near = lambda e: self.returns.beside(e.id) & touched or self.deck.meets(e) & touched
+        return spots | {k + 1 for k in range(min(spots), last) if near(group.turns[k])}
+
+    def stands(self, world, bases, beside, seen, group):
+        if not world.adds:
+            return [Way(world)]
+        last = sum(1 for e in group.turns if e.effective <= seen)
+        late = {spot for spot in beside if min(bases) <= spot <= last} if world.adds[0].effective is None else ()
+        return [Way(world, spot, after) for spot, after in sorted({(spot, False) for spot in bases} | {(spot, True) for spot in late})]
 
     def possible(self, start):
-        ways, group = self.ways[start], self.group.get(start)
-        fits = [way for way in ways if way[1] is None or self.run(group, [(start, way)])[0].short <= group.short]
-        return fits if any(spot is not None for _, spot in fits) else ways
+        ways, group, fits, alone = self.ways[start], self.group.get(start), [], True
+        short = lambda turned: self.run(group, turned)[0].short
+        for way in ways:
+            if way.spot is not None and not way.late:
+                alone = short([(start, way)]) <= group.short
+            beside = [(other, then) for (spot, other), then in group.crowd.items() if spot == way.spot and other != start] if way.late and alone else []
+            if way.spot is None or alone and (not way.late or short([*beside, (start, way)]) <= short([*beside, (start, way._replace(late=False))])):
+                fits.append(way)
+        return fits if any(way.spot is not None for way in fits) else ways
 
     def change(self, group, turned):
         out, moved = Change(), {}
-        for start, (world, spot) in turned:
+        for start, (world, spot, late) in turned:
             out.cuts |= world.cuts
-            out.placed += [(spot, e) for e in world.adds] if spot is not None else []
+            out.placed += [(spot, late, e) for e in world.adds] if spot is not None else []
             for deal in self.returns.deals.get(start, ()):
                 if world.gone:
                     moved[deal] = None
                 if spot is not None and deal.loose:
                     first = self.close.now.start
-                    moved[deal] = 2 * spot, first if spot == 0 else max(group.turns[spot - 1].effective, min(first, self.seen[start]))
+                    moved[deal] = 4 * spot + late, first if spot == 0 else max(group.turns[spot - 1].effective, min(first, self.seen[start]))
         lost, fresh = self.returns.turn(moved) if moved else ([], [])
         out.cuts |= {(pair.link.id, i) for pair in lost for i in range(len(pair.link.moves))}
         for row in fresh:
@@ -410,14 +424,14 @@ class Rounds:
         if not turned:
             return out
         run, change, lost, fresh = self.run(group, turned)
-        gone, placed = {start for start, (world, _) in turned if world.gone}, {e.id for _, e in change.placed}
+        gone, placed = {start for start, (world, *_) in turned if world.gone}, {e.id for *_, e in change.placed}
         for key in sorted({*run.legs, *group.legs}):
             was, leg = group.legs.get(key), run.legs.get(key)
             name = self.deck.entries[key[0]].id
             if leg is None and self.book.starts[name] in gone:
                 continue
             self.read(out, was if name not in placed else None, leg or Leg(was.row))
-        for start, (world, _) in turned:
+        for start, (world, *_) in turned:
             for name, i in () if world.gone else world.cuts:
                 e = self.book.by_id[name]
                 self.reach(out.gains, [touch for touch in self.close.touches(e, {i}) if touch.owner is not None], 1)
@@ -540,10 +554,10 @@ class Rounds:
                         out.sold[f"pays:purpose:{name}"] -= amount
 
     def lead(self, start, way):
-        return way if way and (self.ways[start][way - 1][1] is not None or self.ways[start][way - 1][0].cuts) else 0
+        return way if way and (self.ways[start][way - 1].spot is not None or self.ways[start][way - 1].world.cuts) else 0
 
     def allows(self, start, way, v):
-        world, spot = self.ways[start][way - 1]
+        world, spot, _ = self.ways[start][way - 1]
         if not world.adds or v in self.own[start]:
             return True
         seen, group, begins = self.seen[start], self.group.get(start), self.close.now.start
@@ -609,8 +623,8 @@ class Rounds:
     def begin(self, start, none, v):
         ways = self.ways[start]
         if none:
-            return next((i + 1 for i, (world, _) in enumerate(ways) if not world.adds), 0)
-        return next((i + 1 for i, (world, _) in enumerate(ways) if world.adds and self.allows(start, i + 1, v)), 0)
+            return next((i + 1 for i, (world, *_) in enumerate(ways) if not world.adds), 0)
+        return next((i + 1 for i, (world, *_) in enumerate(ways) if world.adds and self.allows(start, i + 1, v)), 0)
 
     def worst(self, v, side, starts, others):
         met = EVEN
@@ -651,13 +665,13 @@ class Rounds:
     @functools.lru_cache(None)
     def stirred(self, group):
         keys = [self.alone(start, way + 1)[1] for start in group.starts for way in range(len(self.ways[start])) if self.alone(start, way + 1)]
-        first = lambda start, none: next((i + 1 for i, (world, _) in enumerate(self.ways[start]) if bool(world.adds) != none), 0)
+        first = lambda start, none: next((i + 1 for i, (world, *_) in enumerate(self.ways[start]) if bool(world.adds) != none), 0)
         keys += [tuple(self.lead(start, first(start, none)) for start in group.starts) for none in (False, True)]
         return set().union(*(self.follow(group, key).verdicts() for key in keys))
 
     def found(self, start, v):
         low, high = (EVEN, None), (EVEN, None)
-        for k, (world, _) in enumerate(self.ways[start]):
+        for k, (world, *_) in enumerate(self.ways[start]):
             if not self.allows(start, k + 1, v):
                 continue
             up, more, _ = self.tally(v, "high", {start: k + 1})
