@@ -122,8 +122,8 @@ const counted = t => range(till.cameIn).filter(k => t >= landing(k)).length
 const drawWords = (t, brush, camera) => {
   const start = [0, 0, 0.42]
   brush.label(camera, '1 cr', coming(0, t) ?? start, { size: 84, dx: 52, dy: -30, tone: night.ink, face: 'bold', fade: span(t, 3.0, 6.6, 0.5, 0.9) })
-  const shown = span(t, 9.6, 12.9, 0.5, 0.35)
-  brush.label(camera, 'Cash', [ring.x + ring.r + 1.6, ring.y, 0], { size: 60, dy: 146, tone: night.soft, fade: shown })
+  const shown = span(t, 10.3, 12.9, 0.3, 0.35)
+  brush.label(camera, `${station.name}, cash`, [ring.x + ring.r + 1.6, ring.y, 0], { size: 60, dy: 146, tone: night.soft, fade: shown })
   if (counted(t)) brush.label(camera, `${counted(t)} cr`, [ring.x + ring.r + 1.6, ring.y, 0], { size: 150, dy: 0, face: 'heavy', even: true, tone: night.ink, fade: shown * ease(t, arrive, arrive + 0.2) })
 }
 

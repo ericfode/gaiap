@@ -107,7 +107,7 @@ export const drawPlatform = (t, brush, camera) => {
   const passed = counts.filter(at => t >= at).length
   brush.through(() => {
     if (passed) brush.label(camera, `${passed * wagon}`, [tail(t) - 0.5, 0, bed + high], { size: 150, dy: 44, align: 1, face: 'heavy', even: true, tone: night.ink, fade: span(t, 20, 26.9, 0.4, 0.6) })
-    brush.label(camera, `${till.cameIn} cr`, end, { size: 72, dy: -82, align: 1, tone: night.ink, fade: span(t, 19.2, 26.9, 0.7, 0.6) })
+    brush.label(camera, `${till.cameIn} cr`, end, { size: 72, dy: -82, align: 1, tone: night.ink, fade: span(t, 19.2, 26.3, 0.7, 0.4) })
     sums(tail(t)).forEach(sum => drawSum(sum, t, brush, camera))
     brush.label(camera, `${till.short} cr short`, [till.cameIn + 5, front, -0.55], { size: 118, dy: -36, face: 'heavy', tone: night.short, fade: span(t, 29.9, 34.1, 0.7, 0.7) })
   })

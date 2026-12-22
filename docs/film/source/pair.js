@@ -11,7 +11,7 @@ import { ease, min, mix, pow, ramp, round, smooth, span, sum } from './math.js'
 const across = 9, back = 5, rise = grain / (across * back * faction.light)
 const wide = across * grain / 2, deep = back * grain / 2
 const tall = week * rise, times = planned / week
-const side = deep / unit, edge = wide / unit, [here, there] = [71.5, 88.5]
+const side = deep / unit, edge = wide / unit, [here, there] = [66, 94]
 const from = 108.16, stands = 108.3
 const steps = [[108.36, 108.7], [108.8, 109.1], [109.2, 109.5], [109.6, 109.9], [109.9, 110.05]]
 
@@ -32,13 +32,13 @@ const drawStorey = ({ low, high, when }, t, brush) => {
 
 const front = { right: [1, 0, 0], up: [0, 0, 1] }
 const whole = centi => amount(round(centi / 100) * 100)
-const write = (brush, name, centi, u, look) => {
-  brush.write(name, onPage(u, -0.1, -720), { ...front, size: 560, face: 'bold', ...look })
-  brush.write(whole(centi), onPage(u, -0.1, -1740), { ...front, size: 1240, face: 'heavy', ...look })
+const write = (brush, name, centi, u, { tone, ...look }) => {
+  brush.write(name, onPage(u, -0.1, -720), { ...front, size: 560, face: 'bold', tone: night.ink, ...look })
+  brush.write(whole(centi), onPage(u, -0.1, -1740), { ...front, size: 1240, face: 'heavy', tone, ...look })
 }
 const drawWords = (t, brush) => {
-  write(brush, 'This week', week, here + edge, { align: 1, tone: night.ink, fade: span(t, 108.3, 112.3, 0.3, 0.3) })
-  write(brush, 'projected', planned, there - edge, { tone: night.soft, fade: span(t, 109.75, 112.3, 0.3, 0.3) })
+  write(brush, 'Earned this week', week, here + edge, { align: 1, tone: night.ink, fade: span(t, 108.3, 112.3, 0.3, 0.3) })
+  write(brush, 'Projected', planned, there - edge, { tone: night.soft, fade: span(t, 109.75, 112.3, 0.3, 0.3) })
 }
 
 export const drawPair = (t, brush) => {

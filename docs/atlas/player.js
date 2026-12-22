@@ -28,7 +28,7 @@
 
   const button = (act, name, body) => h`<button type="button" data-act="${act}" aria-label="${name}">${body}</button>`
   const dot = ([from, name]) => h`<button type="button" class="dot" data-act="go" data-from="${from}" style="--at:${String(from / length)}"><span>${name}</span></button>`
-  const desk = h`<div class="desk" hidden><p class="said" aria-hidden="true"></p>${button('run', 'Pause', icons.stand)}<div class="way"><input type="range" min="0" max="${length}" step="0.01" value="0" aria-label="Time in the film">${stops.map(dot)}</div><p class="now"></p>${button('words', 'Hide the words', icons.words)}${button('sound', 'Sound off', icons.loud)}${button('full', 'Whole screen', icons.full)}</div>`
+  const desk = h`<div class="desk" hidden><p class="said" aria-hidden="true"></p><p class="turn" aria-hidden="true">Reads best sideways or full screen</p>${button('run', 'Pause', icons.stand)}<div class="way"><input type="range" min="0" max="${length}" step="0.01" value="0" aria-label="Time in the film">${stops.map(dot)}</div><p class="now"></p>${button('words', 'Hide the words', icons.words)}${button('sound', 'Sound off', icons.loud)}${button('full', 'Whole screen', icons.full)}</div>`
   const doors = h`<nav class="doors" aria-label="After the film" hidden><a href="#yours">Open your own books</a><a href="#orders">See the ${G.word(G.orders.length)} orders</a><button type="button" data-act="start">Watch again</button></nav>`
 
   G.filmBox = h`<section class="film" id="film"><div class="screen"><video poster="film/poster.jpg" preload="none" playsinline><source src="film/film.mp4" type="video/mp4"></video><p class="hint" aria-hidden="true">Drag to look around</p></div>${doors}${desk}<button type="button" class="play" data-act="start"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="6"/><path d="M19 14.500 35 24 19 33.500Z" fill="currentColor"/></svg><strong>Where did every credit go, and where to next?</strong><span>A film in ${clock(length)}, with sound</span></button></section><details class="spoken"><summary>Read what the film says</summary><p>${cues.map(([, , text]) => text.replace(/\n/g, ' ')).join(' ')}</p></details>`
@@ -123,6 +123,7 @@
     const say = () => {
       const text = [...track.activeCues ?? []].map(cue => cue.text).join('\n')
       said.textContent = words ? text : ''
+      if (text) box.querySelector('.turn')?.remove()
     }
 
     const paint = samples => live.draw(Math.min(at, length - 0.02), { samples, lean, still: video.paused })

@@ -9,7 +9,7 @@ from files import kept
 
 SPELLED = {
     'water': 'sˈʌmbɑːdi dʒˈʌst spˈɛnt ɪt ˌɔn ɐ ɡlˈæs ʌv wˈɔːɾɚ.',
-    'till': 'ɪt lˈændz ˌɪːn ɐ spˈeɪs stˈeɪʃᵊnz tˈɪl, wɪð fˈɪfti wˈʌn ˈʌðɚz.',
+    'till': 'ɪt lˈændz ˌɪːn ɐ spˈeɪs stˈeɪʃᵊnz tˈɪl; wɪð fˈɪfti wˈʌn ˈʌðɚz.',
     'siding': 'nˈʌθɪŋ ɐpˈɪɹz fɹʌm nˈoʊwɛɹ. nˈʌθɪŋ kwˈaɪətli vˈænɪʃᵻz. '
               'ænd wʌt nˈoʊbɑːdi kæn ɛksplˈeɪn wˈeɪts ˌɔn ɐ sˈaːɪdɪŋ, ɪn plˈeɪn sˈaɪt.',
     'route': 'ðɪs ɹˈuːt bˈɜːnd nˈaɪn θˈaʊzənd ɪn fjˈuːəl, ænd bɹˈɔːt hˈoʊm sˈɪks.',

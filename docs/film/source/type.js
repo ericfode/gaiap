@@ -11,7 +11,7 @@ const letters = [...' !&\'(),-./0123456789:;?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi
 const faces = {
   plain: { weight: 600, letters },
   bold: { weight: 700, letters },
-  heavy: { weight: 800, letters },
+  heavy: { weight: 800, letters: [...letters, '='] },
 }
 
 const fontOf = face => `${faces[face].weight} ${em}px Overpass`

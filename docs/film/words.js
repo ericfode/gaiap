@@ -2,8 +2,8 @@ G.film = { length: 131.31 }
 G.film.words = [
   [3.04, 4.73, "This is one credit."],
   [5.53, 8.38, "Somebody just spent it\non a glass of water."],
-  [8.98, 10.71, "It lands in a space station's till,"],
-  [10.71, 12.62, "with fifty-one others."],
+  [8.98, 10.94, "It lands in a space station's till,"],
+  [10.94, 12.59, "with fifty-one others."],
   [12.68, 14.68, "The water cost the station forty."],
   [14.68, 16.82, "So today, it earned twelve."],
   [17.44, 19.7, "A good day. Now watch tomorrow."],

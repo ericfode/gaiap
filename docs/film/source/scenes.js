@@ -30,7 +30,7 @@ export const scenes = [
   { from: 87.8, to: 108.5, draw: drawJobs },
   { from: 86.4, to: 112.7, draw: drawEdge },
   { from: 96.4, to: 104.4, draw: drawWater },
-  { from: 102, to: 104.4, draw: drawHelps, lights: lightHelps },
+  { from: 101.3, to: 104.4, draw: drawHelps, lights: lightHelps },
   { from: 104.8, to: 108.5, draw: drawRoom },
   { from: 87.8, to: 108.5, draw: drawShips, lights: lightShips },
   { from: 87.8, to: 108.5, draw: drawLabels },

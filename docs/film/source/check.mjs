@@ -5,22 +5,25 @@ import { count, each, kinds, lights } from './crowd.js'
 import { loose, resting, riding, whereIs } from './journey.js'
 import { bases, cell, pillars, pillarSlot } from './towers.js'
 import { bars, report } from './page.js'
-import { levelOf, lift, payment, rise, unknown } from './row.js'
+import { done, levelOf, lift, payment, rise, unknown } from './row.js'
 import { added, counted, flights, landings } from './plan.js'
 import { parts } from './jobs.js'
-import { totalAt } from './total.js'
-import { helps } from './helps.js'
+import { held, totalAt } from './total.js'
+import { drawHelps, helps } from './helps.js'
+import { beads, drawWater } from './water.js'
+import { drawLabels } from './labels.js'
 import { built, purse } from './wheel.js'
-import { grown, solidAt } from './pair.js'
+import { drawPair, grown, solidAt } from './pair.js'
 import { moodAt } from './mood.js'
 import { drawPlatform } from './platform.js'
 import { drawLegend } from './legend.js'
 import { drawBalance } from './balance.js'
 import { drawRoute } from './route.js'
+import { scenes } from './scenes.js'
 import { lens, place } from './camera.js'
 import { poseAt } from './path.js'
 import { night } from './tone.js'
-import { abs, acos, ceil, cos, dot, floor, hypot, log, max, min, PI, range, scale, sin, sub, sum, tan } from './math.js'
+import { abs, acos, ceil, cos, dot, floor, hypot, log, max, min, PI, range, round, scale, sin, sub, sum, tan } from './math.js'
 
 let wrong = 0
 const say = (fine, text) => {
@@ -88,6 +91,36 @@ const checkTotal = () => {
   say(faction.plan.close.every(name => ![water.from, ...helps.map(({ by }) => by)].includes(name)), 'no line leaves a job that is closed')
 }
 
+const numberIn = text => Number(text.replace(/\D/g, '')) * (text.startsWith('\u2212') ? -1 : 1)
+const labelsAt = t => {
+  const words = []
+  drawLabels(t, { write: (text, _, { fade }) => words.push({ text, fade }) })
+  return range(words.length / 2).map(i => ({ name: words[2 * i].text, centi: numberIn(words[2 * i + 1].text) * 100, seen: words[2 * i + 1].fade > 0 }))
+}
+const checkWritten = () => {
+  const names = [...jobs.map(({ name }) => name), unknown]
+  const looked = range(18.9 * 60 + 1).map(n => {
+    const t = held(89.1 + n / 60), written = labelsAt(t).filter(({ seen }) => seen), unread = names.filter(name => !written.some(label => label.name === name))
+    const bare = sum(unread, name => levelOf(name, t) + counted(name, t)), afloat = -done(payment, t)
+    const still = !bare && !afloat && names.every(name => levelOf(name, t) === levelOf(name, t - 0.02))
+    return { t, still, off: abs(sum(written, ({ centi }) => centi) + bare + afloat - round(totalAt(t) / 100) * 100) / 100 }
+  })
+  const rests = looked.filter(({ still }) => still), worst = max(...looked.map(({ off }) => off))
+  say(rests.length > 700 && rests.every(({ off }) => off < 1e-6), `what is written on the towers adds up to the corner in all ${rests.length} frames in which no tower moves`)
+  say(worst < 2, `in all ${looked.length} frames from 89.1 to 108 s it does, with what is still moving, off by at most ${worst.toFixed(2)} from rounding`)
+  same('written on the towers at 107.7 s', sum(labelsAt(107.7).filter(({ seen }) => seen), ({ centi }) => centi), planned)
+  faction.plan.room.forEach(({ name }) => say(landings[name].every((at, i) => labelsAt(at + 1 / 60).find(label => label.name === name).centi === resultOf(name) + counted(name, at + 1 / 60)), `the label of ${name} counts every ship that lands`))
+}
+
+const checkBeads = () => [60, 30].forEach(rate => {
+  const steps = range(2 * rate).flatMap(n => {
+    const [now, next] = [n, n + 1].map(k => beads(96.2 + k / rate)), long = max(...beads(99))
+    return now.flatMap((at, i) => i && at > 0 && now[i - 1] < long ? [{ by: next[i] - at, gap: now[i - 1] - at }] : [])
+  })
+  const shares = steps.map(({ by, gap }) => by / gap)
+  say(steps.length > 20 && steps.every(({ by }) => by > 0) && max(...shares) < 0.42, `the water runs forward, at ${rate} frames a second by at most ${max(...shares).toFixed(2)} of the way to the next drop`)
+})
+
 const checkShips = () => {
   const { close, idle, room } = faction.plan, from = name => flights.filter(ship => ship.from === name).length
   say(flights.length === 64 && new Set(flights.map(ship => ship.from + ship.berth)).size === 64, `${flights.length} ships fly, each of them once`)
@@ -122,7 +155,7 @@ const checkWallet = () => {
 
 const readAt = (draw, t) => {
   const words = [], keep = (text, fade = 1) => fade === 1 && words.push(text), skip = () => {}
-  const brush = { write: (text, _, { fade }) => keep(text, fade), label: (_, text, __, { fade }) => keep(text, fade), through: work => work(), width: () => 1, plate: skip, solid: skip }
+  const brush = { write: (text, _, { fade }) => keep(text, fade), label: (_, text, __, { fade }) => keep(text, fade), through: work => work(), width: () => 1, plate: skip, solid: skip, grains: skip, ribbon: skip }
   draw(t, brush, lens(poseAt(t), { width: 1920, height: 1080 }))
   return words
 }
@@ -132,6 +165,9 @@ const together = [
   [72.7, 75.1, drawBalance, ['Still here', 'On its way', 'Lost', 'Unexplained', 'as more']],
   [74.2, 75.1, drawBalance, ['Still here', 'On its way', 'Lost', 'Unexplained', 'as more', 'as less']],
   [78.8, 81, drawRoute, ['Vega', '9,000 out', '6,000 home']],
+  [98.1, 101.1, drawWater, ['2,850 water at 8.40 = 23,940', 'what a stranger would charge']],
+  [101.9, 104, drawHelps, helps.map(({ text }) => text)],
+  [110.1, 112, drawPair, ['Earned this week', '34,510', 'Projected', '149,372']],
 ]
 const checkReading = () => {
   together.forEach(([from, to, draw, words]) => {
@@ -141,6 +177,15 @@ const checkReading = () => {
   const [first, last] = [50.2, 52.2].map(look)
   say(hypot(...sub(last.eye, first.eye)) < 0.02 * first.far, 'the camera is still while the lines of the map have their names')
   say(!readAt(drawLegend, says('siding')).length, 'the names are gone before nothing appears from nowhere')
+  const escorted = scenes.find(({ draw }) => draw === drawHelps)
+  say(helps.every(({ from }) => from >= escorted.from), 'both escort lines are drawn from where they begin')
+  const seenAt = t => {
+    const words = []
+    const keep = (_, text, __, { fade }) => fade > 0.002 && words.push(text), skip = () => {}
+    drawPlatform(t, { label: keep, write: skip, plate: skip, solid: skip, through: work => work() }, lens(poseAt(t), { width: 1920, height: 1080 }))
+    return words
+  }
+  say(range(180).map(n => seenAt(25 + n / 60)).every(words => !(words.includes(`${till.cameIn} cr`) && words.includes(`has ${till.cameIn}`))), `${till.cameIn} cr is gone before has ${till.cameIn} appears`)
 }
 
 const checkLights = () => {
@@ -172,8 +217,8 @@ const checkPaths = () => {
     whereIs(id, t, a)
     whereIs(id, t + step, b)
     const { kind } = lights[id], far = hypot(...sub(a, b))
-    const round = riding(id, t) && far > 0.8 * min(kind.path.long, 1000)
-    if (!round && far > most) [most, at] = [far, t]
+    const whirls = riding(id, t) && far > 0.8 * min(kind.path.long, 1000)
+    if (!whirls && far > most) [most, at] = [far, t]
   }
   say(most < 420, `no light jumps: at most ${most.toFixed(0)} units in 1/480 s, at ${at.toFixed(2)} s`)
 }
@@ -222,6 +267,8 @@ checkPage()
 checkJobs()
 checkSlab()
 checkTotal()
+checkWritten()
+checkBeads()
 checkShips()
 checkBlocks()
 checkWallet()
