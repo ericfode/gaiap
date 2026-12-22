@@ -530,7 +530,7 @@ flowchart TD
 
 | | Rule | At Lantern |
 |---|---|---|
-| **1001** | **Every job has an aim, a goal, a limit and one officer, written down before it starts.** The order to the pilot names the job, so every move can | Sell plates: earn, 100 a week. Its officer is `pilot-5` |
+| **1001** | **Every job has an aim, a goal, a limit and one officer, written down before it starts.** The aim is to earn, make, move, build, defend, serve, explore or support. The order to the pilot names the job, so every move can | Sell plates: earn, 100 a week. Its officer is `pilot-5` |
 | **1002** | **All jobs, and what has no job, add up to the faction** | 0 + 0 + 700 = 700 |
 | **1003** | **Allowed, set aside, spent and paid are four things** | 1,000 allowed for ore, 200 set aside, 400 spent: 1,000 − 200 − 400 = 400 left |
 | **1004** | **A plan stands beside the books, never in them.** Any job may have one: for its result, receipts, costs, hours, units or goal | The table below |
@@ -552,6 +552,7 @@ flowchart TD
 |---|---|---|
 | The turn | A week | How often you close |
 | The reserve | 2,000 | What stays in the purse: all that the next turn pays before its first sale, and a loss you can bear |
+| What each shelf must hold | Nothing | It is filled before anything is saved for the target |
 | What matters | 10 | Smaller differences are noise |
 | The limit for gaps | 1% | Above it the books are `unsure` |
 | The haircut | 20% | How careful `brings` is |
