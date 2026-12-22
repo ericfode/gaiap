@@ -1927,7 +1927,7 @@ class Reports(Books):
         seen, differ = set(), 0
         for work in self.weeks(60):
             seen.add(work["verdict"])
-            if work["verdict"] != "quiet" or not needs_code("E36"):
+            if (work["verdict"] != "quiet" or not needs_code("E36")) and (self.shown or not needs_code("E26")):
                 differ += not self.same_verdict(work["id"])
         self.assertEqual(seen, {"pays", "costs", "quiet", "unfinished", "unknown"})
         self.settles("E03", differ, 0)
@@ -1946,7 +1946,7 @@ class Reports(Books):
         self.says(805, "What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)).")
         for work in self.weeks(60):
             said, sums = self.answer(f"pays:purpose:{work['id']}"), work["toDate"] or work
-            if self.shown or not needs_code("E10"):
+            if self.shown or not any(map(needs_code, ("E22", "E23", "E25", "E26"))):
                 self.assertEqual([said["low"], said["value"], said["high"]], [work["range"]["low"], sums["result"], work["range"]["high"]], work["id"])
 
     def test_203_a_ship_that_nobody_saw_come(self):
@@ -2181,6 +2181,15 @@ class Reports(Books):
         dear = buy("f", DAY, "water", 10, 100, party="kestrel", purpose="shop")
         self.close(begins(1000), dear, {**sale, "effectiveMs": None}, count("c", 7 * DAY, 900), shelf(water=10), purposes=[purpose("shop", "standing", "earn")], quotes=[quote("water", "bid", 4, 50, 7 * DAY)])
         self.settles("E22", [halves, beside, self.both_ways("shop")[2]], [("unknown", [-50, 39]), ("unknown", [-10, 40]), [-60, 0]])
+
+    def test_805_a_search_that_stops_early(self):
+        self.says(805, "So it names the 30 entries that it left out. It knows no end for them, and the verdict is `unknown`.")
+        parts = 1490
+        typed = [{**buy(f"b{number:04}", DAY + number * 10_000, "plate", 1, "0.10", purpose="order-1"), "evidence": []} for number in range(parts)]
+        self.close(begins(1000, goods("plate", 10, 100, place="aurora")), *typed, sell("s", 3 * DAY, "plate", 10, 50, purpose="shop"), purposes=[purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")])
+        verdict, *ends = self.both_ways("shop")
+        self.assertEqual([high for _, high in ends], [50 - 2, 50 - 2])
+        self.settles("E40", [verdict, *(low is None or low <= 50 - 100 for low, _ in ends)], ["unknown", True, True])
 
     def two_weeks_of_an_order(self):
         week, works, found = 7 * DAY, [purpose("order-1", "order", "earn"), purpose("mine", "standing", "make", plate=10)], []

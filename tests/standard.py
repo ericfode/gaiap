@@ -2863,6 +2863,19 @@ class Examples(Text):
                  "Every answer on the way counts, also those with a single item turned. Never add up what each of them changes. The best end is found the same way.")
         self.drawn('T["Turn at once every item<br/>whose other end alone<br/>makes the answer worse"]', "W -- yes --> T", "W -- no --> E")
 
+    def test_805_a_search_that_stops_early(self):
+        parts, turned, each, brings = 90, 60, 10, 5000
+        steps = [("in", 10, 10000, False), *[("in", 1, each, False)] * parts, ("out", 10, brings, True)]
+        answer = lambda out: one_pool(steps, frozenset(out))
+        shown, early, true = answer([]), answer(range(1, turned + 1)), answer(range(1, parts + 1))
+        left, held = parts - turned, 10000 + (parts - turned) * each
+        self.assertEqual([shown, early, true, in_rounds(answer, list(range(1, parts + 1)))], [3910, 2425, -5000, -5000])
+        self.has("805", f"The {parts} plates were typed one by one, for {exact(each)} cr each, and the shop shows +{exact(shown)} cr again. "
+                 f"A program that turns only {turned} of them keeps {10 + left} plates for 100 + {left} × {exact(each)} = {cr(held)} cr. "
+                 f"Ten cost 10 × {cr(held)} ÷ {10 + left} = {exact(brings - early)} cr, and 50 − {exact(brings - early)} = +{exact(early)} cr would look certain. "
+                 f"The true end is {up(true // 100)} cr. So it names the {left} entries that it left out. It knows no end for them, and the verdict is unknown.",
+                 "A program that cannot try all of this names the entries that it left out, and takes an end for them that holds in any case. If it knows none, that side has no limit ((3)).")
+
     def test_805_a_typed_sale_in_front_of_a_real_one(self):
         cost, real, back, typed = 80, 200, 250, 250
 
