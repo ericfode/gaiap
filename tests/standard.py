@@ -425,6 +425,14 @@ def kind_on(when, kind, begins, ends=math.inf, near=7):
     return "unknown" if 0 < begins - when <= near or 0 <= when - ends < near else kind
 
 
+def kind_of(said, record=None):
+    return "unknown" if said is None or said == "independent" and record is None else said
+
+
+def normal_runs(said, before, done):
+    return max(said, -(-sum(before) // len(before)) if before else 0, done)
+
+
 def undone(cost, sold, back=None):
     joined = back is None
     return {"stock": cost, "result": 0 if joined else sold - back, "paid in": sold if joined else 0}
@@ -632,6 +640,17 @@ class Examples(Text):
                  f"Had the pilot joined on day {soon}, only {soon} − {given} = {soon - given} days later, nobody could tell. The kind on day {given} would be `unknown`, and the {gave} cr a contribution ([312]).".replace("`", ""),
                  "everybody in the 7 days before a tie begins and after it ends")
         self.has("312", "From an owner, a related or an unknown party: a contribution,")
+
+    def test_101_a_word_is_no_record(self):
+        self.assertEqual([kind_of(None), kind_of("independent"), kind_of("independent", "roster-1"), kind_of("related"), kind_of("autonomous")],
+                         ["unknown", "unknown", "independent", "related", "autonomous"])
+        self.has("101", "So is one that is called independent without a record that shows it", "its own faction on a public roster, or its trades with others")
+
+    def test_101_private_after_the_fact(self):
+        paid, bad, good = 60, 45, 75
+        self.has("101", f"pilot-2 buys ore for {paid} cr, sells it for {bad} cr and then calls the deal private. No earlier record says so, so {bad} − {paid} = {up(bad - paid)} cr are Lantern's. "
+                 f"Had the ore brought {good} cr, the gain of {good} − {paid} = {good - paid} cr would be Lantern's too.",
+                 "is outside only if a record from before the deal says so")
 
     def test_104_a_loss_in_advance(self):
         earned, aside = [20, 0], 8
@@ -868,6 +887,15 @@ class Examples(Text):
             self.row("303", name, amount)
         self.row("303", "Cost: " + " + ".join(map(str, parts.values())), sum(parts.values()))
 
+    def test_303_set_aside(self):
+        old, new, units, sold = 50, 150, 10, 80
+        cost = (old + new) * units // (2 * units)
+        self.has("303", f"{units} plates that cost {old} cr are set aside, and {units} more are bought for {new} cr. Then {units} of the {2 * units} are sold for {sold} cr. "
+                 f"Whichever they are, they cost {units} × {old + new} ÷ {2 * units} = {cost} cr, and {sold} − {cost} = {up(sold - cost)} cr. "
+                 f"Who could choose would sell the old ones and show {sold} − {old} = {up(sold - old)} cr.",
+                 "are one pool, also those that are set aside there for an order, a contract or a job")
+        self.has("302", "The goods stay in their pool ([303]).")
+
     def test_303_one_fee_for_two_goods(self):
         ore, gas, fee = 600, 300, 90
         parts = share(fee, [ore, gas])
@@ -908,6 +936,11 @@ class Examples(Text):
         into, idle = (p // 100 for p in share(rent * 100, [done, normal - done]))
         self.row("305", "Idle capacity", f"Rent {rent} cr a day for {normal} normal runs, {done} done. "
                  f"Into goods {rent} × {done} ÷ {normal} = {into}. Idle {rent} − {into} = {idle}")
+        before, said = (12, 12, 9), 8
+        least = normal_runs(said, before, 0)
+        self.assertEqual([least, normal_runs(14, before, 0), normal_runs(said, before, 13), normal_runs(said, (12, 12, 10), 0), normal_runs(said, (), 0)], [11, 14, 13, 12, 8])
+        self.row("305", "Normal runs", f"{before[0]}, {before[1]} and {before[2]} runs a day in the last three periods, and the policy says {said}. "
+                 f"At least ({before[0]} + {before[1]} + {before[2]}) ÷ 3 = {least} are normal")
         says, used, each = 30, 33, 2
         self.row("305", "Waste", f"The recipe says {says} ore for 10 plates. {used} were used at {each} cr. Waste ({used} − {says}) × {each} = {(used - says) * each}")
         blind, ore, made = 10, 30, 10
@@ -1089,6 +1122,15 @@ class Examples(Text):
         self.has("312", f"Lantern loses {lost} cr in a week. A friend forgives a loan of {forgiven} cr. That is a contribution, and the result stays {up(-lost)} cr. "
                  f"As a gain it would read {forgiven} − {lost} = {up(forgiven - lost)} cr.")
         self.has("314", "If the game, or somebody without a tie, forgives the debt, or if it ends without payment, that is a one-time gain.")
+
+    def test_312_money_for_one_night(self):
+        held, owed, given, day, back = 100, 300, 500, 7, 9
+        self.assertLessEqual(back - day, 7)
+        self.has("312", f"Lantern has {held} cr and owes {owed} cr. On day {day} a friend pays in {given} cr, and on day {back} the friend gets it back. So it was a loan. "
+                 f"At the close of day {day} the assets are {held} + {given} = {held + given} cr and the debts {owed} + {given} = {owed + given} cr, "
+                 f"and {held + given} − {owed + given} = {up(held - owed)} cr. As a contribution it would read {held + given} − {owed} = {up(held + given - owed)} cr.",
+                 "What goes back to its giver within the idle limit ([318]) was a loan from the start.")
+        self.row("805", "What such a party paid in within the idle limit ([318]) before the end", "It was a loan and goes back", "It stays")
 
     def test_312_a_gift_of_old_plates(self):
         cost, brings = 80, 10
@@ -2215,7 +2257,7 @@ class Examples(Text):
                     ("Of these by orders of the faction, or not on an exchange. The counter leaves them out", up(-elsewhere)),
                     ("On an exchange from one member to another. The report cancels them ([317])", inside),
                     ("On an exchange and bought back. The report takes them out ([317] (6))", undone),
-                    ("On an exchange by the same pilots for themselves. The report leaves them out ([101])", private),
+                    ("On an exchange by the same pilots for themselves. The report leaves them out ([101] (13))", private),
                     (f"The counters must rise by {sales} − {elsewhere} + {inside} + {undone} + {private}", sales - elsewhere + inside + undone + private)):
             self.row("1101", *row)
         self.has("1101", f"Compared with {sales}, this honest report would look false.")
@@ -2759,7 +2801,7 @@ class Shape(Text):
         words = {
             "Time": {"202": "is not in the totals. List it"},
             "Record": {"201": "No record: asserted, and it clears nothing"},
-            "Name or kind of the other side": {"101": "No kind: unknown", "805": "| Unknown party | It is a friend."},
+            "Name or kind of the other side": {"101": "No kind, or no record for independent: unknown", "805": "| Unknown party | It is a friend."},
             "Purpose, pilot or place": {"108": "Show what is missing as missing. Never spread it"},
             "Cost of goods": {"303": "Unknown cost is never zero cost.", "607": 'Not priced: "at most"'},
             "Independent price": {"403": "Use something else only where a rule names it"},

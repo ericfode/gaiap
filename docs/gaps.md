@@ -16,8 +16,8 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 349 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 55 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 60 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
 
@@ -244,7 +244,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C23 | Weights chosen to move cost to a by-product | Buyer of shares | Independent prices first, what they leave by units. No free choice. What the issuer thinks a thing is worth is no price | [403.1] | settled |
 | C24 | The baseline is lowered until the verdict is good | Lender | Set before the period. Changes are printed and earn nothing | [501] | settled, needs a format |
 | C25 | A purpose looks good because its input was free | Leader | Unpriced input can support "costs", never "pays" | [607] | settled |
-| C26 | Normal capacity set low to push rent into goods | Reader | Dated, with a reason, and never below the runs done | [305] | settled, needs a format |
+| C26 | Normal capacity set low to push rent into goods | Reader | Dated, with a reason, never below the runs done, and never below the average of the last three periods | [305] | settled, needs a format |
 | C27 | Goods shipped to and fro, or in a circle through three places, to build up cost | Lender | What comes back to a place within the idle limit costs no more than when it left. The rest is freight | [308] | settled |
 | C28 | Shared costs put on a purpose nobody looks at | Leader | Published driver and weights, "no purpose" shown | [1004], [607] | settled |
 | C29 | Sales to a friend who never pays | Lender | Past due: idle test. Unknown payer: named | [310], [318] | settled |
@@ -334,7 +334,11 @@ Every command of the public API description of 21 December 2026 was held against
 | T14 | Each week a third of the fuel receipts comes a day after the cutoff. Every week looks good, and the corrections stand further down | Lender | If corrections repeat, this week is at worst corrected like the last one | [805], [602] | settled, needs code |
 | T15 | A raid, a fine, missing goods, a write-off: each week something else is lost, and each time it is called one-time | Buyer of shares | Costs whose lines do not repeat are tested together | [602] | settled, needs code |
 | T16 | The ship comes back from the friend on the eighth day, for 500 cr. The debts seem covered | Lender | The gain is a deal with a friend, and at worst the ship is worth its independent price | [805], [317] | settled, needs code |
-| T17 | A friend buys on the last day and promises to pay. The report shows a gain and a sound claim | Lender | At worst a friend does not pay | [805], [317] | settled, needs code |
+| T17 | A friend buys on the last day and promises to pay, or keeps plates of the group. The report shows a gain and sound assets | Lender | At worst a friend neither pays nor gives back | [805], [317] | settled, needs code |
+| T18 | On the last day a friend pays in 500 cr, and two days later gets it back. The debts seem covered | Lender | What goes back within the idle limit was a loan. At worst all that friends paid in so late goes back | [312], [805] | settled, needs code |
+| T19 | The policy calls every friend `independent`, and no test for friends applies | Lender | Nobody is independent without a record that shows it | [101] | settled, needs a format |
+| T20 | The good deals of a pilot are the group's. The bad ones are called private afterwards, or the other way round | Buyer of shares, members | Private is only what a record from before the deal says | [101], [1101] | settled, needs a format |
+| T21 | Cheap plates are set aside, and sold first when a profit is needed | Buyer of shares | What is set aside stays in the pool of its place | [303], [302] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -514,7 +518,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D11 | Hours of work and no sale, `flow` | `costs`, and a leak | The same, since 1209302 | [607] | settled |
 | D12 | Small leaks, `flow` | One row with their number and sum | The same, since d3f7932 | [607] | settled |
 | D13 | The lists of the notes, `close` | Sixteen | All sixteen, since 58804d1. Each also names what the books do not keep | [606] | settled |
-| D14 | `gaiap-policy/1` | Age and idle limits, members and ties with dates and who is left out, normal runs, who posted a quote, which record shows it, how many units its pairs traded, when aim and goals were set, the end date of an order and what it still costs to finish it, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, how many pilots may withdraw what, the rules it departs from and why, the whole that a part belongs to, who checked what, a baseline with eleven inputs, the plan and the limits of stores and tanks, and what a way costs among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [507], [1001] | settled, needs a format |
+| D14 | `gaiap-policy/1` | Age and idle limits, members and ties with dates and who is left out, the record that shows a party to be independent, what is private and since when, normal runs, who posted a quote, which record shows it, how many units its pairs traded, when aim and goals were set, the end date of an order and what it still costs to finish it, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, how many pilots may withdraw what, the rules it departs from and why, the whole that a part belongs to, who checked what, a baseline with eleven inputs, the plan and the limits of stores and tanks, and what a way costs among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [507], [1001] | settled, needs a format |
 | D15 | `replacement` in `gaiap-statement/1` | A row for each operation and one for the group. Surplus with and without support, lowest cash and what it lacks to the floor, exposure, cycles left, what is spare or short, the two lowest prices, what came of the last plan, for how many periods the cash lasts | One surplus | [404], [500], [504], [507], [508] | settled, needs a format |
 | D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, when the books were read, the bridge to a public counter, all that was ever earned and paid out, each issue with its price, all debts that a pledged thing secures, what a member disputes, the purposes that hang on one pilot | No place for them. `close` prints some of them already | [310], [606], [608], [801], [806], [902], [1009], [1101] | settled, needs a format |
 | D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | The same, since afb9d71 | [607] | settled |
@@ -575,7 +579,10 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D72 | Receipts that come late every week, `close` | At worst this period is corrected like the last one, if corrections repeat | The answer stays a plain yes, and the corrections stand on their own line | [805], [602] | settled, needs code |
 | D73 | Costs that never fall on the same line twice, `close` | Tested together too | Line by line only: a loss of 50 cr every week is one-time every week | [602] | settled, needs code |
 | D74 | A thing that a friend sold above the independent price, `close` | At worst worth that price. It can turn "are the assets worth at least the debts" | The list of friends shows what it cost too much, and the answer stays a plain yes | [805], [601] | settled, needs code |
-| D75 | A claim on a related or unknown party, `close` | At worst never paid, and a sale of this period that it comes from brought nothing | It is as good as cash: "are the assets worth at least the debts" stays a plain yes | [805], [601] | settled, needs code |
+| D75 | What a related or unknown party owes the group or holds for it, `close` | At worst it never comes, and a sale of this period that it comes from brought nothing | It is as good as cash: "are the assets worth at least the debts" stays a plain yes | [805], [601] | settled, needs code |
+| D76 | What a friend paid in shortly before the end, `close` | At worst it was a loan and goes back | "Are the assets worth at least the debts" and "does free cash cover every debt" stay a plain yes | [805], [312] | settled, needs code |
+| D77 | What a friend paid in and got back within the idle limit, `book` | A loan from the start, so a debt at a close in between | A contribution, and later a distribution. The close shows no debt | [312], [318] | settled, needs code |
+| D78 | Goods that are set aside for an order, a contract or a job, `book` | They stay in the pool of their place | They keep the cost of the moment when they were set aside. The issuer chooses which cost leaves: +30 cr instead of −20 cr | [303], [302] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

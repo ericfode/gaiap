@@ -1219,6 +1219,44 @@ class Reports(Books):
         self.assertEqual([self.net(), self.holds("receivables")], [cr(420), cr(500)])
         self.settles("D75", [int(self.answer(name)["low"]) for name in ("earned", "solvent")], [cr(420 - 500), cr(1000 + 500 - 1300 - 500)])
 
+    def test_805_plates_with_a_friend(self):
+        self.says(805, "| What a related or unknown party owes the group or holds for it, if nothing came by the cutoff | It never comes.")
+        first = event("start", "open", 0, {"balances": [cash(100), line("borrowed", 150, lot="loan-1", party="vega")], "goods": [goods("plate", 10, 100, place="aurora")]})
+        kept = begin("p", 6 * DAY, "parcel", "parcel-1", "aurora", goods("plate", 10), party="pilot-5")
+        self.close(first, kept, count("c", 7 * DAY, 100))
+        self.assertEqual([self.net(), self.pile("plate")["states"]["away"], int(self.answer("solvent")["value"])], [0, "10", cr(100 + 100 - 150)])
+        self.settles("D75", int(self.answer("solvent")["low"]), cr(100 - 150))
+
+    def one_night(self, *more, known=8):
+        first = event("start", "open", 0, {"balances": [cash(100), line("borrowed", 300, lot="loan-1", party="vega")]})
+        paid = event("in", "collect", 7 * DAY - HOUR, {"from": [line("contributed", 500)], "to": [CASH]}, party="pilot-5")
+        self.close(first, paid, count("c", 7 * DAY, 600), *more, period={"fromMs": "0", "toMs": str(7 * DAY), "knownByMs": str(known * DAY)})
+        return [int(self.answer(name)["low"]) for name in ("solvent", "pays-debts")]
+
+    def test_805_paid_in_at_the_last_moment(self):
+        self.says(805, "| What such a party paid in within the idle limit ([318]) before the end | It was a loan and goes back | It stays |")
+        self.settles("D76", self.one_night(), [cr(100 + 500 - 300 - 500)] * 2)
+
+    def test_312_money_for_one_night(self):
+        self.says(312, "At the close of day 7 the assets are 100 + 500 = 600 cr and the debts 300 + 500 = 800 cr, and 600 − 800 = −200 cr.")
+        back = event("out", "pay", 9 * DAY, {"from": [cash(500)], "to": [{"as": "distributed"}]}, party="pilot-5")
+        self.one_night(back, known=10)
+        self.settles("D77", [self.holds("contributed"), int(self.answer("solvent")["value"])], [0, cr(600 - 800)])
+
+    def test_303_set_aside(self):
+        self.says(303, "Whichever they are, they cost 10 × 200 ÷ 20 = 100 cr, and 80 − 100 = −20 cr.")
+        found = []
+        for word in ("reserve", "ask", "contract"):
+            kept = begin("keep", HOUR, word, "kept-1", "aurora", goods("plate", 10))
+            sold = event("s", "sell", 2 * DAY, {"goods": [goods("plate", 10, 80)], "by": [CASH], "from": {"lot": "kept-1"}}, place="aurora", party="vega")
+            self.close(begins(1000, goods("plate", 10, 50, place="aurora")), kept, buy("b", DAY, "plate", 10, 150), sold)
+            found.append(self.net())
+        queued = begin("keep", HOUR, "job", "kept-1", "aurora", goods("plate", 10))
+        starts = event("s", "use", 2 * DAY, {"goods": [goods("plate", 10)], "from": {"lot": "kept-1"}}, lot="kept-1", place="aurora")
+        self.close(begins(1000, goods("plate", 10, 50, place="aurora")), queued, buy("b", DAY, "plate", 10, 150), starts)
+        found.append(-self.holds("work-in-progress"))
+        self.settles("D78", found, [cr(80 - 100)] * 3 + [-cr(100)])
+
     def test_805_always_a_little_late(self):
         self.says(805, "At worst this week will be corrected like the last one, 20 − 28 = −8 cr, and the answer is open.")
         week, rows = 7 * DAY, [begins(1000)]

@@ -158,7 +158,7 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 1. Name the reporting entity, its purpose, the period, the opening position and who controls it. To decide means to have the power over the work and to be able to use it.
 2. Record from when until when each pilot, ship and station is inside, and on what evidence. Nothing is inside two groups at one time.
 3. One of the two tests alone is not enough. A roster, a treaty, an access permission or shared automation does not decide it either.
-4. Give every party one kind from the table, with a date if it changes. An event is judged by the kind of its own day. A party that nobody has classified is `unknown`, and so is everybody in the 7 days before a tie begins and after it ends. In doubt it is a friend ([805]).
+4. Give every party one kind from the table, with a date if it changes. An event is judged by the kind of its own day. A party that nobody has classified is `unknown`. So is one that is called `independent` without a record that shows it, and everybody in the 7 days before a tie begins and after it ends. In doubt it is a friend ([805]).
 5. List who is left out although the group directs them, shares their results or has them on its public roster: name or alias, reason, and what passed between you in the period. So everybody on the roster is inside or on this list.
 6. When a pilot joins, what they bring is a contribution at its supported cost: what a record shows was paid for it to somebody without a tie to them or to the group. Without such a record it is unpriced. What they had bought from the group comes back as in [317] (6). When they leave, what they may keep is a distribution at its carrying amount. Neither is a gain or a loss. What they take without a right to it is a loss ([309]).
 7. When someone outside pays a bill of the group, the group owes them if repayment was agreed before. If not, it is a contribution or support ([312]).
@@ -167,6 +167,7 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 10. When two groups become one, sentence 6 holds for everyone who joins.
 11. If most of its pilots came from one other group in the same epoch, the report names that group, its last report and what it still owed.
 12. A report about a part of a group says so in its first line. It treats the rest of the group as `related`, and prints the result and the net assets of the whole beside its own.
+13. What a pilot inside does for themselves is outside only if a record from before the deal says so, such as an order or a wallet that is named as private. Everything else is the group's, whether it went well or badly. Print the number and the sum of the private deals.
 
 | Kind | Who | Dealings with them |
 |---|---|---|
@@ -175,7 +176,7 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 | `related` | Outside, but shares an operator, an officer or the public roster with the group, has a right to part of what is left, or passes goods on to someone who does | Count, on their own line. Never set a price ([403]) |
 | `authority` | Empires and others who tax, fine or license | Count |
 | `autonomous` | Stations, buyers and sellers run by the game | Count. Can set a price |
-| `independent` | A player or organization with none of the ties above | Count. Can set a price |
+| `independent` | A player or organization with none of the ties above, as a record shows: its own faction on a public roster, or its trades with others | Count. Can set a price |
 | `unknown` | Everybody else | Count, on their own line. Set a price only as three separate pairs ([403]) |
 
 Whoever stands on the faction's public roster is `member` or `related`, never `independent`.
@@ -190,11 +191,13 @@ Whoever stands on the faction's public roster is `member` or `related`, never `i
 
 > **Example, a new name.** Vega ends and still owes 500 cr. A week later 10 of its pilots are inside a new group of 12. That is more than half, 2 × 10 > 12. The new group's report names Vega, its last report and the 500 cr.
 
+> **Example, private after the fact.** `pilot-2` buys ore for 60 cr, sells it for 45 cr and then calls the deal private. No earlier record says so, so 45 − 60 = −15 cr are Lantern's. Had the ore brought 75 cr, the gain of 75 − 60 = 15 cr would be Lantern's too.
+
 > **Example, a part for the whole.** A report on Aurora alone shows a result of 40 cr. 30 cr of it were earned from Borealis, so 40 − 30 = 10 cr are left without friends. Lantern as a whole lost 100 cr. The report prints all three.
 
 | Needs | Gives | If missing |
 |---|---|---|
-| Who is directed and whose results are kept, with dates; the kind of each party, with dates; the public roster | Inside or outside for every entry | No date: outside until the first evidence of both tests. No kind: `unknown`. A tie without a date: it was always there |
+| Who is directed and whose results are kept, with dates; the kind of each party, with dates and with the record for `independent`; what is private, since when; the public roster | Inside or outside for every entry | No date: outside until the first evidence of both tests. No kind, or no record for `independent`: `unknown`. A tie without a date: it was always there. A deal that no earlier record calls private: the group's |
 
 ### 102 · Rights
 
@@ -710,7 +713,7 @@ After the meal and before the trip: revenue 18, unearned 72, together 18 + 72 = 
 
 **An order sets money or goods aside. Only a fill buys or sells.**
 
-1. Money or goods set aside for an order, a contract or a job stay yours, at the same cost, on a restricted line.
+1. Money or goods set aside for an order, a contract or a job stay yours. The money stands on a restricted line. The goods stay in their pool ([303]).
 2. A buy order also sets aside the fee and the tax that the game takes at posting.
 3. Book each fill at its own price. [Resting orders can settle while the operator is offline](https://spacemolt.com/docs/guides/arbitrage), so the time is the time of the fill.
 4. What comes back from a better price or a cancellation is your own money. It is not income.
@@ -734,7 +737,7 @@ After the meal and before the trip: revenue 18, unearned 72, together 18 + 72 = 
 **Goods cost everything it took to bring them in. All like units in one place share one average.**
 
 1. Cost is the price plus fees, taxes and freight inward, less discounts. Book what was really paid. A quoted value never changes it. Charges for several things together follow the price of each. If one of these prices is unknown, share by [403.1].
-2. All units of one item in one place are one pool. An entity may choose one pool per item for everything instead. Choose once per epoch, print the choice, and change it only by [803].
+2. All units of one item in one place are one pool, also those that are set aside there for an order, a contract or a job. An entity may choose one pool per item for everything instead. Choose once per epoch, print the choice, and change it only by [803].
 3. Units that leave take the average cost of the pool: cost × units leaving ÷ units held ([103.2](#1032--rounding)).
 4. A pool also carries the number of its unpriced units ([107] (5)). They move with the goods in the same entry. Units that leave take the same share of them. Unknown cost is never zero cost.
 5. Ships, facilities and other lots with a number keep their own cost. They are never pooled.
@@ -756,6 +759,8 @@ After the meal and before the trip: revenue 18, unearned 72, together 18 + 72 = 
 | Left | 5 | 30 | 2 |
 
 The sale has a known cost of 30 cr, and 2 of its 5 units rest on no cost at all. Its profit is "at most", never a plain number.
+
+> **Example, set aside.** 10 plates that cost 50 cr are set aside, and 10 more are bought for 150 cr. Then 10 of the 20 are sold for 80 cr. Whichever they are, they cost 10 × 200 ÷ 20 = 100 cr, and 80 − 100 = −20 cr. Who could choose would sell the old ones and show 80 − 50 = +30 cr.
 
 > **Example, one fee for two goods.** Ore for 6 cr and gas for 3 cr come with one fee of 0.90 cr. The ore takes 0.90 × 6 ÷ 9 = 0.60 cr and the gas 0.90 − 0.60 = 0.30 cr.
 
@@ -810,7 +815,7 @@ flowchart LR
 1. Queued goods and fees are only set aside. Each run that starts moves its share into work in progress.
 2. The products of a run take over its cost. With several products, share by [403.1]. They also take over the largest unpriced share among the inputs, rounded up to whole units.
 3. Costs that run whether or not the facility works are charged per normal run: fixed cost ÷ normal runs. The rest is idle capacity, a cost of the period. If more runs were done than normal, divide by the runs done.
-4. The number of normal runs stands in the policy, with a date and a reason. Without it, all fixed cost is upkeep of the period and none goes into goods.
+4. The number of normal runs stands in the policy, with a date and a reason. It is never below the average of the last three periods ([806] (6)), rounded up. Without it, all fixed cost is upkeep of the period and none goes into goods.
 5. Loss that the recipe already includes is part of the cost. Anything used beyond the recipe is waste.
 6. What a cancellation gives back returns at its cost. What it does not give back is waste.
 7. A forecast never makes stock. A job that is not finished at the close is work in progress, with its age ([318]).
@@ -821,6 +826,7 @@ flowchart LR
 |---|---|
 | Plates and scrap | Cost 48 cr. Independent value 60 and 4. Shares 48 × 60 ÷ 64 = 45 and 48 × 4 ÷ 64 = 3 |
 | Idle capacity | Rent 60 cr a day for 12 normal runs, 8 done. Into goods 60 × 8 ÷ 12 = 40. Idle 60 − 40 = 20 |
+| Normal runs | 12, 12 and 9 runs a day in the last three periods, and the policy says 8. At least (12 + 12 + 9) ÷ 3 = 11 are normal |
 | Waste | The recipe says 30 ore for 10 plates. 33 were used at 2 cr. Waste (33 − 30) × 2 = 6 |
 | Input without a cost | 10 of 30 ore are unpriced. Of the 10 plates 10 × 10 ÷ 30, so 4 are unpriced |
 
@@ -1025,7 +1031,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 1. From an owner, a related or an unknown party: a contribution, also when they forgive a debt. It never touches the result.
 2. From anybody else: support. It has its own line in the result, never among sales. Whether it repeats is decided by [602].
 3. Support comes from the Galactic Reserve, empires, patrons, tribute paid to the group and fines that others choose to pay.
-4. If something must be done or the money goes back, it is a debt until it is done.
+4. If something must be done or the money goes back, it is a debt until it is done. What goes back to its giver within the idle limit ([318]) was a loan from the start.
 5. What the group gives away is aid, a cost at its carrying amount, also when nobody knows the ties of the receiver. Given to an owner or a related party, it is a distribution of what it would still have brought ([306], [318]). The rest is a loss of the group. If nothing shows what it would have brought, all of it is a distribution, printed as "price not tested".
 6. Fuel, repairs or berths that an ally gives for free have no price. Print the quantity. Book no credits.
 7. A starter ship is unpriced. The wallet top-up of a new or rescued pilot is a one-time grant.
@@ -1034,6 +1040,8 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 > **Example.** Kestrel is paid 8.40 cr for a delivery. The receipt shows a Reserve bonus of 0.40 cr. Services are 8.40 − 0.40 = 8.00 cr and support is 0.40 cr.
 
 > **Example, a debt that a friend forgives.** Lantern loses 40 cr in a week. A friend forgives a loan of 500 cr. That is a contribution, and the result stays −40 cr. As a gain it would read 500 − 40 = +460 cr.
+
+> **Example, money for one night.** Lantern has 100 cr and owes 300 cr. On day 7 a friend pays in 500 cr, and on day 9 the friend gets it back. So it was a loan. At the close of day 7 the assets are 100 + 500 = 600 cr and the debts 300 + 500 = 800 cr, and 600 − 800 = −200 cr. As a contribution it would read 600 − 300 = +300 cr.
 
 > **Example, a gift of old plates.** 10 plates that cost 80 cr would bring 10 cr. They go to a friend for nothing. The distribution is 10 cr, and 80 − 10 = 70 cr are a loss.
 
@@ -2134,7 +2142,8 @@ flowchart TD
 | Missing or stale count | 0 units are there | The last count and all that came in since are there |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer | It is independent |
 | Thing still held that a related party sold above the independent price ([403]) | It is worth that price, or nothing if there is none | It is worth what was paid |
-| Claim on a related or unknown party that nobody paid by the cutoff | It is never paid. If it comes from a sale of this period, that sale brought nothing | It is paid |
+| What a related or unknown party owes the group or holds for it, if nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
+| What such a party paid in within the idle limit ([318]) before the end | It was a loan and goes back | It stays |
 | Entry or result without a record, or that somebody only asserts | It did not happen | It happened |
 | Two entries with the same receipt | One event, booked twice | Two events |
 | Write-off above what its rule says, or a cost for what has not happened | It stays | It is taken back |
@@ -2421,7 +2430,7 @@ The [worked close](docs/faction.md) shows the whole case. The [private attributi
 
 **Every member can see what they put in, what they took out, and what the group still owes them.**
 
-1. For each pilot inside print: paid in, taken out, paid for work, owed, hours by activity ([108]), goods of the group they hold, the results of the purposes they worked on, which of these nobody else worked on, and what the group lost by their prices ([317]).
+1. For each pilot inside print: paid in, taken out, paid for work, owed, hours by activity ([108]), goods of the group they hold, the results of the purposes they worked on, which of these nobody else worked on, what the group lost by their prices ([317]), and what they did for themselves ([101] (13)).
 2. Goods of the group in a pilot's locker or ship are the group's ([102]).
 3. Say which goods a pilot may keep when they leave ([101]).
 4. In a public report members appear under aliases ([608]).
@@ -2475,7 +2484,7 @@ sequenceDiagram
 | Of these by orders of the faction, or not on an exchange. The counter leaves them out | −30 |
 | On an exchange from one member to another. The report cancels them ([317]) | 12 |
 | On an exchange and bought back. The report takes them out ([317] (6)) | 20 |
-| On an exchange by the same pilots for themselves. The report leaves them out ([101]) | 8 |
+| On an exchange by the same pilots for themselves. The report leaves them out ([101] (13)) | 8 |
 | The counters must rise by 90 − 30 + 12 + 20 + 8 | 100 |
 
 Compared with 90, this honest report would look false.
@@ -3060,7 +3069,7 @@ A group without earlier books starts the same way. Its first report has no compa
 
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
-| [101] | Name who controls. A roster does not decide | Two tests with dates, seven kinds of party with dates, `unknown` by default and for 7 days around each tie. Everybody on the public roster is inside or listed. How pilots join, with goods of the group too, and how they leave, how a group ends, and which group came before. A report about a part shows the whole | Forward. Classify old parties once | A friend buys for 90 cr and it reads like any other sale. Now it stands on the line of related parties |
+| [101] | Name who controls. A roster does not decide | Two tests with dates, seven kinds of party with dates, `unknown` by default and for 7 days around each tie. Everybody on the public roster is inside or listed. How pilots join, with goods of the group too, and how they leave, how a group ends, and which group came before. A report about a part shows the whole. `independent` needs a record, and so does a private deal | Forward. Classify old parties once | A friend buys for 90 cr and it reads like any other sale. Now it stands on the line of related parties |
 | [102] | Keep roles apart | Book by who gains. Goods with others or out of reach have their own line. Ships, facilities and rights are goods too | Shown only | 30 cr of plates in a friend's locker look sold or lost. They are still 30 cr of stock |
 | [103] | Tokens and time in schedules of their own | The same, with one table per purpose and actual apart from modeled | Shown only | A result of 18 cr for 4 guests hides 2 h of pilot time |
 | [103.1](#1031--double-entry) | Debits equal credits | Each amount moves from one cell to one other cell | Forward | Four debits against three credits do not say what paid for what. Moves do |
@@ -3089,16 +3098,16 @@ A group without earlier books starts the same way. Its first report has no compa
 |---|---|---|---|---|
 | [301] | Allocate a bundle on a documented basis | One way to share a price ([403.1]). Bonus when fixed. Reserve money apart | Forward | A meal today and a trip next week for 90 cr: all 90 count today instead of 18 |
 | [302] | Escrow is restricted | Fee and tax in escrow, what comes back is no income | Forward | 2.02 cr of returned escrow look like a gain |
-| [303] | Moving average, missing costs disclosed | Pool per place, fixed for an epoch, unpriced units travel with the pool. One fee for several goods follows their prices | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
+| [303] | Moving average, missing costs disclosed | Pool per place, with what is set aside there, fixed for an epoch. Unpriced units travel with the pool. One fee for several goods follows their prices | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
 | [304] | Cost of fuel and labor to output | A trip lot, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
-| [305] | Overhead at normal production | The formula, and what to do without a normal | Forward | With 8 of 12 runs done, 20 of 60 cr of idle rent hide in the goods |
+| [305] | Overhead at normal production | The formula, the least that may be called normal, and what to do without it | Forward | With 8 of 12 runs done, 20 of 60 cr of idle rent hide in the goods |
 | [306] | Lower of cost and net proceeds | Pool by pool, only as deep as the bids, less fee, tax and the way there, never written up and never written off twice for the same bids. Undeclared stock is for sale, and "for use" covers three periods of use by the group. A job is tested like its product | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
 | [307] | Wear by a supported life | Only by a rule others can check. No life, no wear. Ready when it first works. What is offered for sale is tested | Forward. Stop wear without a rule, keep what was charged | A hull written off over an invented 30 days shows a cost nobody has |
 | [308] | Custody apart from ownership | Freight to an own place is cost, to a buyer it is expense. What comes back costs no more than when it left | Forward | 4 crates that went out and came back cost 20.20 cr instead of 12 |
 | [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |
 | [310] | Principal and interest | Interest by time passed, bad claims by the idle test, claims that are given up as a cost, cover for freight as a guarantee, things pledged twice | Forward | After 4 of 10 days nobody has booked the 4 of 10 cr that are earned |
 | [311] | Accrue what is assessed or estimable | The game's estimate at each close, days for property tax | Opening. Book tax earned but not assessed | A good week looks 5 cr better until the tax bill comes |
-| [312] | By terms | Friends give capital, also by forgiving a debt, others give support. A gift to a friend hides no loss | Forward. Reclassify gifts in the comparison if known | 50 cr from a friend make a loss look like a profit |
+| [312] | By terms | Friends give capital, also by forgiving a debt, others give support. What goes back soon was a loan. A gift to a friend hides no loss | Forward. Reclassify gifts in the comparison if known | 50 cr from a friend make a loss look like a profit |
 | [313] | Capitalize identifiable rights | Four tests. What the other side can end is a cost | Opening. Write off rights that fail | A treaty of 50 cr is an asset until the partner leaves the next day |
 | [314] | none | Per finished cycle, paid or not. What a pilot may keep is pay, and so is what only some get | Opening. Book arrears | 200 of 258 cr are paid, and net assets are 58 cr too high |
 | [315] | none | From the deed, as far as it can be collected | Forward | 50 cr are assessed, 30 collected, and two readers book two costs |
@@ -3140,7 +3149,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
-| [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late, of what friends sold too dear and of what they owe | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
+| [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late, and of what friends sold too dear, owe, hold or paid in at the last moment | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
 | [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
 | [902] | Shares are capital, notes are debts | Shares count when paid for. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |
