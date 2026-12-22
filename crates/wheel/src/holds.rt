@@ -1,8 +1,12 @@
-use ledger::policy::{Policy, Quote};
+use std::collections::BTreeMap;
+use ledger::policy::{Policy, Quote, Way};
+use value::prices::{Prices, Sum, offers};
 use wire::R;
-use crate::flows::{Flow, Line};
-use crate::views::{View, fresh};
+use crate::flows::{Flow, Line, Past};
+use crate::turns::works;
+use crate::views::{View, dated, fresh};
 
+#[derive(Default)]
 pub struct Hold {
     pub by: &'static str,
     pub item: String,
@@ -11,49 +15,71 @@ pub struct Hold {
     pub each: Option<i128>,
     pub gets: Option<i128>,
     pub way: Option<String>,
+    pub ship: Option<String>,
+    pub idle: Option<i128>,
 }
 
-pub fn holds(policy: &Policy, view: &View, flow: &Flow, credits: i128) -> R<Option<Hold>> {
-    let new: Vec<&Quote> = policy.quotes.iter().filter(|quote| fresh(policy, quote, flow.to)).collect();
-    if new.is_empty() { return Ok(None); }
-    let last = |quote: &Quote| new.iter().filter(|other| (&other.item, &other.place, &other.side) == (&quote.item, &quote.place, &quote.side)).map(|other| other.at).max();
-    let mut best: Option<(i128, Hold)> = None;
-    for bid in new.iter().filter(|quote| quote.side == "bid" && Some(quote.at) == last(quote) && quote.depth != Some(0)) {
-        let (units, each) = (bid.depth.unwrap_or(1) as i128, bid.price as i128);
+pub fn holds(past: &Past, policy: &Policy, view: &View, at: usize, credits: i128) -> R<Option<Hold>> {
+    let (flow, least) = (&past.flows[at], policy.materiality as i128);
+    let seen = |quote: &&Quote| policy.quotes.iter().any(|row| row.side == "bid" && row.item == quote.item && row.place == quote.place && fresh(policy, row, flow.to));
+    if !policy.quotes.iter().any(|quote| fresh(policy, quote, flow.to)) { return Ok(None); }
+    let mut best: Option<(i128, Hold, Sum)> = None;
+    for bid in offers(view.policy, "bid").into_iter().filter(seen) {
         let one = view.prices.gets(&bid.item, &bid.place, 1)?;
+        let (units, each, gets) = (bid.depth.unwrap_or(1) as i128, bid.price as i128, Some(one.amount as i128).filter(|_| one.short == 0));
         let ours = flow.made.contains_key(bid.item.as_str()) || flow.received.contains_key(&Line { name: "goods", item: &bid.item, place: &bid.place });
-        if one.short > 0 && !ours { continue; }
-        let gain = if one.short > 0 { each } else { each - one.amount as i128 };
-        if gain <= 0 || best.as_ref().is_some_and(|(most, _)| *most >= gain * units) { continue; }
-        let full = full(policy, flow, &bid.item, &bid.place);
-        let by = if one.short > 0 { "goods" } else if credits - (policy.reserve as i128) < one.amount as i128 { "credits" } else if full.is_some() { "places" } else { "ships" };
-        let gets = if one.short > 0 { None } else { Some(one.amount as i128) };
-        best = Some((gain * units, Hold { by, item: bid.item.clone(), place: bid.place.clone(), units, each: Some(each), gets, way: full }));
+        let adds = (each - gets.unwrap_or(0)) * units;
+        if gets.is_none() && !ours || adds <= least || best.as_ref().is_some_and(|(most, _, _)| *most >= adds) { continue; }
+        best = Some((adds, Hold { by: "goods", item: bid.item.clone(), place: bid.place.clone(), units, each: Some(each), gets, ..Hold::default() }, one));
     }
-    if let Some((_, hold)) = best { return Ok(Some(hold)); }
-    for (line, deal) in flow.paid.iter().filter(|(line, deal)| line.name == "goods" && deal.units > 0) {
-        if !policy.ways.iter().any(|way| way.gives.item == line.item && way.gives.place == line.place) { continue; }
+    if let Some((_, mut hold, one)) = best {
+        needs(past, policy, at, &one, &mut hold);
+        let run = policy.ways.iter().find(|way| Some(&way.id) == hold.way.as_ref()).map_or(1, |way| way.gives.units);
+        let first = view.prices.gets(&hold.item, &hold.place, run)?.amount as i128;
+        if hold.gets.is_some() {
+            let way = full(policy, view, flow, &hold, &one)?;
+            hold.by = if credits - (policy.reserve as i128) < first { "credits" } else if way.is_some() { "places" } else if hold.ship.is_some() { "ships" } else { "goods" };
+            hold.way = way.or(hold.way);
+        }
+        return Ok(Some(hold));
+    }
+    for (line, deal) in flow.paid.iter().filter(|(line, deal)| line.name == "goods" && deal.real()) {
         let one = view.prices.gets(line.item, line.place, 1)?;
-        let saved = deal.amount - deal.units * one.amount as i128;
-        if one.short > 0 || saved <= 0 || best.as_ref().is_some_and(|(most, _)| *most >= saved) { continue; }
-        best = Some((saved, Hold { by: "goods", item: line.item.to_string(), place: line.place.to_string(), units: deal.units, each: Some(deal.amount / deal.units), gets: Some(one.amount as i128), way: None }));
+        let saves = deal.amount - deal.units * one.amount as i128;
+        let own = policy.ways.iter().any(|way| one.steps.iter().any(|step| step.source == way.id));
+        if !own || saves <= least || best.as_ref().is_some_and(|(most, _, _)| *most >= saves) { continue; }
+        best = Some((saves, Hold { by: "goods", item: line.item.to_string(), place: line.place.to_string(), units: deal.units, each: Some(deal.amount / deal.units), gets: Some(one.amount as i128), ..Hold::default() }, one));
     }
-    if let Some((_, hold)) = best { return Ok(Some(hold)); }
-    let top = flow.received.iter().filter(|(line, deal)| line.name == "goods" && deal.units > 0).max_by_key(|(_, deal)| deal.amount);
-    let (item, place, units, each) = match top { Some((line, deal)) => (line.item, line.place, deal.units, Some(deal.amount / deal.units)), None => ("", "", 0, None) };
-    Ok(Some(Hold { by: "buyers", item: item.to_string(), place: place.to_string(), units, each, gets: None, way: None }))
+    if let Some((_, mut hold, one)) = best {
+        needs(past, policy, at, &one, &mut hold);
+        return Ok(Some(hold));
+    }
+    let top = flow.received.iter().filter(|(line, deal)| line.name == "goods" && deal.real()).max_by_key(|(_, deal)| deal.amount);
+    Ok(Some(top.map_or(Hold { by: "buyers", ..Hold::default() }, |(line, deal)| Hold { by: "buyers", item: line.item.to_string(), place: line.place.to_string(), units: deal.units, each: Some(deal.amount / deal.units), ..Hold::default() })))
 }
 
-fn full(policy: &Policy, flow: &Flow, item: &str, place: &str) -> Option<String> {
-    let mut open = vec![(item, place)];
-    let mut at = 0;
-    while at < open.len() {
-        let spot = open[at];
-        for way in policy.ways.iter().filter(|way| (way.gives.item.as_str(), way.gives.place.as_str()) == spot) {
-            if way.most.is_some_and(|most| flow.made.get(way.gives.item.as_str()).copied().unwrap_or(0) >= most as i128) { return Some(way.id.clone()); }
-            for need in &way.needs { if !open.contains(&(need.item.as_str(), need.place.as_str())) { open.push((need.item.as_str(), need.place.as_str())); } }
-        }
-        at += 1;
-    }
-    None
+fn needs(past: &Past, policy: &Policy, at: usize, one: &Sum, hold: &mut Hold) {
+    hold.way = one.steps.iter().map(|step| step.source.clone()).find(|source| source != "ask");
+    let mut kinds: BTreeMap<&str, u64> = BTreeMap::new();
+    for step in &one.chain { if let Some(ship) = &step.ship { *kinds.entry(ship).or_default() += step.hours; } }
+    let scarce = kinds.into_iter().map(|(kind, hours)| (idle(past, policy, at, kind), u64::MAX - hours, kind)).min();
+    hold.ship = scarce.map(|(_, _, kind)| kind.to_string());
+    hold.idle = scarce.map(|(idle, _, _)| idle);
+}
+
+fn idle(past: &Past, policy: &Policy, at: usize, kind: &str) -> i128 {
+    let flow = &past.flows[at];
+    let new = |lot: &str| past.flows[at..].iter().any(|later| later.added.keys().any(|(_, added)| *added == lot));
+    let there = |lot: &str| past.ended.get(lot).is_none_or(|end| *end > flow.to) && !new(lot);
+    past.gear.iter().filter(|(lot, item)| **item == kind && there(**lot) && works(past, policy, **lot, kind, flow) == Some(false)).count() as i128
+}
+
+fn full(policy: &Policy, view: &View, flow: &Flow, hold: &Hold, one: &Sum) -> R<Option<String>> {
+    let most = |way: &Way| policy.ways.iter().filter(|other| (&other.gives.item, &other.gives.place) == (&way.gives.item, &way.gives.place)).try_fold(0, |sum, other| Some(sum + other.most? as i128));
+    let done = |way: &Way| flow.came.get(&(way.gives.item.as_str(), way.gives.place.as_str())).copied().unwrap_or(0);
+    let mut rest = dated(policy, flow);
+    rest.ways.retain(|way| most(way).is_none_or(|most| done(way) < most));
+    let Some(way) = policy.ways.iter().find(|way| one.chain.iter().any(|step| step.source == way.id) && !rest.ways.iter().any(|other| other.id == way.id)) else { return Ok(None) };
+    let other = Prices::new(view.prices.journal, &rest)?.gets(&hold.item, &hold.place, 1)?;
+    Ok(if other.short > 0 || hold.each.is_some_and(|each| each <= other.amount as i128) { Some(way.id.clone()) } else { None })
 }

@@ -5,6 +5,8 @@ use crate::views::View;
 
 pub type Thing<'a> = (Change, &'a str, Spot<'a>);
 
+pub type Unpriced<'a> = BTreeMap<(Spot<'a>, &'static str), i128>;
+
 type Brought<'a> = BTreeMap<Spot<'a>, Option<Deal>>;
 
 pub struct Scale<'a, 'p> {
@@ -31,7 +33,7 @@ pub struct Left<'a> {
     pub lost: i128,
     pub once: i128,
     pub worths: BTreeMap<Thing<'a>, Worth>,
-    pub missing: Vec<(Spot<'a>, &'static str, i128)>,
+    pub missing: Unpriced<'a>,
 }
 
 impl<'a> Left<'a> {
@@ -75,13 +77,14 @@ impl<'a, 'p> Scale<'a, 'p> {
             let (then, today) = (short(self.view)?, short(today)?);
             let same = then > today || today > 0 && self.past.again.contains(&spot);
             let worth = if same { now.worths[thing] } else { self.thing(*thing, *units, &mut brought)? };
-            if then > today { out.missing.push((spot, "ask", worth.all().abs())); }
+            let sign = match thing.0 { Change::Stock | Change::Raised => 1, Change::Dropped | Change::Lost => -1, _ => 0 };
+            if then > today { *out.missing.entry((spot, "ask")).or_default() += sign * worth.all(); }
             out.count(*thing, worth);
         }
         Ok(out)
     }
 
-    fn repriced(&self, side: &'static str, lines: &BTreeMap<Line<'a>, Deal>, missing: &mut Vec<(Spot<'a>, &'static str, i128)>) -> i128 {
+    fn repriced(&self, side: &'static str, lines: &BTreeMap<Line<'a>, Deal>, missing: &mut Unpriced<'a>) -> i128 {
         let mut all = 0;
         for (line, deal) in lines {
             let spot = (line.item, line.place);
@@ -90,7 +93,7 @@ impl<'a, 'p> Scale<'a, 'p> {
                 Some(rate) if traded => all += part(rate.amount, rate.units, deal.units),
                 known => {
                     all += deal.amount;
-                    if traded && known.is_none() { missing.push((spot, side, deal.amount)); }
+                    if traded && known.is_none() { *missing.entry((spot, side)).or_default() += if side == "bid" { deal.amount } else { -deal.amount }; }
                 }
             }
         }
