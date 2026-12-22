@@ -734,7 +734,7 @@ Goods keep their cost in every square state. They give it up only at a round end
 
 **Revenue is payment from outside the group for something that is finished.**
 
-1. Three tests, all needed. The other side is outside ([101]). The goods are handed over or the service is performed. The amount is paid, or is a claim that the game enforces or that the party has a record of paying. What is only promised for later fails the second ([302] (6)).
+1. Three tests, all needed. The other side is outside ([101]). The goods are handed over or the service is performed. The amount is paid, or is a claim that the game enforces, or one on a party that has paid the group at least as much before. What is only promised for later fails the second ([302] (6)).
 2. Book the full price before fees. Fees are a cost on their own line. When the group only acts for someone else, its fee is the revenue, not the price.
 3. The cost of what was given leaves in the same entry ([303]).
 4. For several promises at one price, share the price by [403.1]. A promise that has neither a price nor a cost waits until all are kept.
@@ -2426,6 +2426,7 @@ flowchart LR
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer, a high one is tested below | It is independent |
 | Thing still held for use above the independent price ([403]). Credits that an independent party took for it are not in doubt | It is worth that price. Without one, the part of its cost that a related party took, at whatever step, is worth nothing, and so is what anybody brought in. The rest keeps its cost, printed as "price not tested". What the group gave above that was a cost of the period in which the thing came in | It is worth its cost |
 | What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it arose in what is judged, it is a loss there: a sale brought nothing, even if the goods are back, and a loan or an advance was a gift | All of it comes |
+| What an `independent` party still owes for a sale, if it has never paid the group as much before ([301] (1)), as far as nothing came by the cutoff | It never comes, and the sale brought nothing | All of it comes |
 | A customer that the game does not run holds money of the group at the close, or gets some by the cutoff: a loan, an advance, or what the group paid for a right or a share | What it paid since it got that money, and within the idle limit ([318]) before that, came out of it, up to its sum and the earliest sale first. These sales brought nothing, and that money does not come back | It paid with money of its own |
 | Aid in credits to a customer that the game does not run, less than the idle limit ([318]) before or after it paid for something | It paid with that money, the earliest sale first. The sale brought nothing, and the aid cost nothing | It paid with money of its own |
 | Dear both ways: an `independent` party paid the group more than others bid ([403]), or gave it something for nothing, and less than the idle limit ([318]) before or after, the group paid it more than others ask | The smaller of the two excesses only went to and fro, the earliest sale first. The sale or the gift brought that much less, and what was bought cost that much less. A thing without an independent price is printed as "price not tested" | Both were agreed apart |
@@ -2483,6 +2484,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | A ship from a stranger | 500 | 90 | 410 less at worst | A ship |
 | A friend's help | 520 | 80 | 440 less at worst | 10 plates |
 | A swap in between | 500 | 90 | 410 less at worst | A ship |
+| A customer who has never paid | +420 | −80 | `unknown` | The shop |
 | A sale on own money | +420 | −80 | open | The result |
 | A customer on aid | +420 | −80 | `unknown` | The shop |
 | Dear both ways | +120 | −20 | `unknown` | The shop |
@@ -2534,7 +2536,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 
 </details>
 
-<details><summary><b>A friend, a stranger or own money made the price</b>: 11 cases</summary>
+<details><summary><b>A friend, a stranger or own money made the price</b>: 12 cases</summary>
 
 > **Example, two rows at once.** A friend pays the shop 152 cr for 10 crates that cost 80 cr. Nobody else bids for crates, and the sale has no record. The shop shows 152 − 80 = 72 cr. If the friend's price is worth nothing, it made 0 − 80 = −80 cr. If there was no sale, it made 0 cr. At worst it is −80 cr. To add both would count the same 152 cr twice: 72 − 152 − 72 = −152 cr.
 
@@ -2545,6 +2547,8 @@ What each kind of open item does to an answer. The sums stand in the folds below
 > **Example, a friend's help.** Lantern makes 10 plates for its own use from ore for 20 cr, and pays a friend 500 cr for help with it. The plates stand at 20 + 500 = 520 cr, and Vega asks 8 cr each. At worst they are worth 10 × 8 = 80 cr, and the assets and the result are 520 − 80 = 440 cr lower.
 
 > **Example, a swap in between.** A friend sells Lantern 10 crates for 500 cr. Lantern swaps them with Vega for a hauler, so the hauler stands at 500 cr. Others offer such ships for 90 cr. Vega took no credits for it. At worst it is worth 90 cr, and the assets are 500 − 90 = 410 cr lower. So are they if the hauler stands at 500 cr in the opening of the books.
+
+> **Example, a customer who has never paid.** On the last day the shop sells Vega plates that cost 80 cr for 500 cr, payable in a week. Before that Vega had bought water for 5 cr. The books show 500 − 80 = +420 cr. A payment of 5 cr says nothing about 500 cr. At worst nothing comes, and 420 − 500 = −80 cr. Had Vega ever paid 500 cr, the answer would stand.
 
 > **Example, a sale on own money.** On day 1 Lantern lends Vega 500 cr, and on day 3 Vega pays 500 cr for plates that cost 80 cr. The cash is as before, and the books show 500 − 80 = +420 cr. Vega is independent, so no other row fits. At worst it paid with Lantern's own money. The sale brought nothing, the loan does not come back, and 420 − 500 = −80 cr. With a loan of 100 cr it would be 420 − 100 = +320 cr, and the answer would stand.
 
@@ -3522,7 +3526,7 @@ A group without earlier books starts the same way. Its first report has no compa
 
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
-| [301] | Allocate a bundle on a documented basis | One way to share a price ([403.1]). Bonus when fixed. Reserve money apart | Forward | A meal today and a trip next week for 90 cr: all 90 count today instead of 18 |
+| [301] | Allocate a bundle on a documented basis | One way to share a price ([403.1]). Bonus when fixed. Reserve money apart. On credit only to who has paid as much before | Forward | A meal today and a trip next week for 90 cr: all 90 count today instead of 18 |
 | [302] | Escrow is restricted | Fee and tax in escrow, what comes back is no income, what is set aside is counted like a purse, and money now for something later is no sale | Forward | 2.02 cr of returned escrow look like a gain |
 | [303] | Moving average, missing costs disclosed | Pool per place, with what is set aside there, fixed for an epoch. Unpriced units travel with the pool, and what came for nothing is unpriced. One fee for several goods follows their prices | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
 | [304] | Cost of fuel and labor to output | A trip lot until the first goods leave the ship, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
@@ -3575,7 +3579,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
-| [805] | Could it change a decision? | Compute the verdict at both ends of each open item, and of all together in rounds, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, of what friends owe or hold, of sales that the group paid for itself, of dear deals both ways, and of what came in at the last moment. What moves a verdict furthest stands first. What was not tried is named, and has no limit | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
+| [805] | Could it change a decision? | Compute the verdict at both ends of each open item, and of all together in rounds, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, of what friends owe or hold, of sales that the group paid for itself, of customers who have never paid, of dear deals both ways, and of what came in at the last moment. What moves a verdict furthest stands first. What was not tried is named, and has no limit | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
 | [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was settled by the cutoff and what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
 | [902] | Shares are capital, notes are debts | Shares count when paid for. What must be paid back even after a loss is a debt. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |
