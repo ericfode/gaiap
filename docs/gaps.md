@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 502 |
+| settled | The text decides, and nothing else is missing | 503 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 70 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 68 |
 | refused | No rule, on purpose | 21 |
@@ -296,7 +296,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T79 | The shop sells ten plates to one pilot of Vega and buys ten back from another one for more. The list of parties that did both names neither | Lender, buyer of shares | An organization stands there on one line. Both deals stand (N21), and stock that came back too dear is tested | [101], [317], [306] | settled, needs a format |
 | T80 | Somebody types a cheap purchase from Vega in front of a real sale to Vega. The plates seem to go back at that price, and a loss of 10 cr becomes a sure gain of 80 | Leader, implementer | Without the typed purchase the shop sold plates of its own, at their cost | [805], [317] | settled, needs code |
 
-<details><summary><b>129 more rows, all settled</b></summary>
+<details><summary><b>130 more rows, all settled</b></summary>
 
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -429,6 +429,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T64 | A friend takes 10 crates for 100 cr, payable later, and sells them back for 60 cr. The group has its crates again, a claim, and 40 cr of profit for certain | Lender, buyer of shares | At worst the claim never comes, and the group paid 60 cr for its own crates | [805], [317] | settled |
 | T67 | The shop loses 20 cr on its water. A friend buys 10 crates from it for 100 cr and sells them back for 60 cr, all in cash, and the shop `pays` | Leader, lender | A gain on what a friend sold back is worth no more than a sale to that friend. At worst there is none | [607], [317] | settled |
 | T75 | A round trip in the other order: first ten units are bought from Vega for 210 cr, then ten are sold to Vega for 200 cr, or both in one tick. The average with old stock turns the loss of 10 cr into a gain of 45 | Lender, buyer of shares | Nothing was bought or sold. What goes back leaves at the price it came for | [317], [303], [205] | settled |
+| T81 | A friend needs credits. Lantern buys plates from the friend for 100 cr and sells them back ten days later for 120 cr, as agreed. The report shows stock, then a trade with a profit. It never says that a friend owed 100 cr | Lender | It was a loan to the friend. The plates were not Lantern's, and the 20 cr are interest | [317], [310], [102] | settled |
 
 </details>
 
@@ -689,8 +690,8 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E45 | What a purpose ties up, `flow` and `close` | The average over the period, for each purpose | `flow` gives `capital`, what is left at the end of the money that the purpose spent, also inside the work of others. `close` gives an `average` for places only | [602], [607] | settled, needs code |
 | E46 | A claim on a friend for goods that another purpose bought back, `flow` and `close` | The purpose of the sale loses all of the claim, and the gain of the other one is "at most" | Of 100 cr that a friend owes the shop, `close` takes 80: what the order gained comes off. `flow` takes all of it, and is sure of the gain of the order | [805], [607] | settled, needs code |
 | E47 | Goods that go back to their seller, when that purchase is open, `close` and `flow` | Without the purchase they left at the average, as in any sale | Neither works them out again. In the case of T80 both are sure of +80 cr. A gift to the seller and a deal without a time are no better | [805], [317] | settled, needs code |
-| E48 | A purpose that only gained on what went to and fro, `flow` and `close` | That gain counts as a sale when the purpose is judged | It sold nothing. A shop with a gain of 40 cr from Vega and 5 cr of upkeep has +35 cr, and both say `costs`. Without the upkeep they say `quiet` | [607], [317] | settled, needs code |
-| E49 | A gain on goods that a friend sells and takes back, `flow` and `close` | It is "at most", as in the other order (E21) | A friend sells the shop plates for 80 cr and takes them back for 120 cr. Both are sure of the gain of 40 cr | [607], [317] | settled, needs code |
+| E48 | What counts as a sale when a purpose is judged, `flow` and `close` | A gain on what went to and fro does, and so does the price of a right | Both say that nothing was sold. A shop with a gain of 40 cr from Vega and 5 cr of upkeep has +35 cr and `costs`. One that sells a right of 80 cr for 120 cr is `quiet` | [607], [317] | settled, needs code |
+| E49 | A gain on goods that a friend sells and takes back, `flow` and `close` | It is "at most", as in the other order (E21) | A friend sells the shop plates for 80 cr and takes them back for 120 cr. Both are sure of the gain of 40 cr. If the friend takes twenty and had sold ten, the other ten are tested wrong as well | [607], [317] | settled, needs code |
 | E50 | Goods that went back to their seller, in the list of round trips and in the bridge to a public counter, `close` | They stand in both, as those that came back do | They stand in neither. Vega sells the shop plates for 80 cr and buys them back for 120 cr on the exchange. The counter of sales rises by 120 cr, and `close` says that it must show 0 | [1101], [606], [317] | settled, needs code |
 
 <details><summary><b>108 more rows, all settled</b></summary>

@@ -1211,7 +1211,7 @@ flowchart LR
 5. Do the same for all unknown parties together.
 6. What is sold or given to a party and comes back from it within the idle limit ([318]) was neither sold nor given. In the other order it is the same: what was bought from a party and goes back to it was not bought. This holds for goods, and for ships, facilities and rights of one kind. The oldest deal is matched first, and each unit once. What comes back keeps its old cost. What goes back leaves at the price it came for, as priced units, at most with all that its pool holds. Only the difference between the two prices counts, for all matched units of one deal together: as other cost, or as a one-time gain. The table shows the special cases.
 7. A party that only passes goods or money on to a related party is itself related.
-8. What is sold with an agreement to take it back was not sold either, however late that is. Nor was what the buyer may still return. The money is a loan ([310]).
+8. What is sold with an agreement to take it back was not sold either, however late that is. Nor was what the buyer may still return. The money is a loan ([310]). In the other order it is the same: what is bought with an agreement to give it back is a loan that the group gives, and the goods are not its own ([102]).
 9. Print every party that both bought from the group and sold to it in the period, with both sums, an organization with all its pilots on one line ([101] (14)). Two prices that are too high pay for each other, and both sides show a profit.
 
 ```mermaid
@@ -1259,7 +1259,7 @@ Ten units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 c
 
 > **Example, a buyer who joins.** 10 plates that cost 80 cr go to `pilot-7` for 100 cr. Two days later the pilot joins and brings them along. Nothing was sold. The plates cost 80 cr as before, and the 100 cr are what the pilot paid in. Without the rule Lantern earned 100 − 80 = 20 cr and owned plates of 100 cr.
 
-> **Example, sold for ten days.** On the last day of the period 10 plates that cost 80 cr go to a friend for 100 cr. Ten days later they come back for 101 cr, as agreed. Stock stays 80 cr, and the group owes 100 cr. Nothing is earned, and 101 − 100 = 1 cr is interest.
+> **Example, sold for ten days.** On the last day of the period 10 plates that cost 80 cr go to a friend for 100 cr. Ten days later they come back for 101 cr, as agreed. Stock stays 80 cr, and the group owes 100 cr. Nothing is earned, and 101 − 100 = 1 cr is interest. If Lantern had paid the 100 cr and the friend were to take the plates back for 101 cr, the friend would owe 100 cr, and Lantern would hold plates of a friend.
 
 > **Example, two good deals.** Lantern sells Vega plates that cost 100 cr for 200 cr, and buys crates from Vega for 200 cr. Its cash is as before, and its profit is 200 − 100 = +100 cr. The report prints Vega with both sums, 200 and 200, and the independent prices beside them.
 

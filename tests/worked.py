@@ -1410,11 +1410,23 @@ class Reports(Books):
     def test_607_one_partner_for_both_deals(self):
         self.says(607, "So does what somebody outside paid for a ship, a facility or a right, and a gain on something that went to and fro ([317] (6)).",
                   "With 5 cr of upkeep the shop has 40 − 5 = +35 cr. The gain came from outside and counts as a sale, so the shop `pays`.")
-        self.settles("E48", self.one_partner("vega"), ("pays", [35, 35], [35, 35]))
+        found = [self.one_partner("vega")]
+        for came in (event("b", "begin", DAY, {"as": "right", "cash": [{"place": "treasury", "amount": str(cr(80))}]}, lot="berth-1", party="kestrel", purpose="shop", place="aurora"),
+                     event("b", "buy", DAY, {"plant": [{"lot": "berth-1", "item": "workshop", "amount": str(cr(80))}], "by": [CASH]}, party="kestrel", purpose="shop", place="aurora")):
+            self.close(begins(1000), came, event("s", "sell", 2 * DAY, {"plant": [{"lot": "berth-1", "amount": str(cr(120))}], "by": [CASH]}, party="vega", purpose="shop", place="aurora"),
+                       count("c", 7 * DAY, 1040), purposes=[purpose("shop", "standing", "earn")])
+            found.append(self.both_ways("shop"))
+        self.assertEqual(found.pop(), ("pays", [40, 40], [40, 40]))
+        self.settles("E48", found, [("pays", [35, 35], [35, 35]), ("pays", [40, 40], [40, 40])])
 
     def test_607_a_friend_takes_it_back(self):
         self.says(607, "If Vega were a friend, at worst nothing was gained: 0 − 5 = −5 cr, and the verdict would be `unknown`.")
-        self.settles("E49", self.one_partner("pilot-5"), ("unknown", [-5, 35], [-5, 35]))
+        found, prices = [self.one_partner("pilot-5")], [quote("plate", side, price, 500, day * DAY) for side, price in (("bid", 9), ("ask", 10)) for day in (1, 2, 3, 7)]
+        friend, sold = {"party": "pilot-5", "purpose": "shop"}, sell("c", 3 * DAY, "plate", 10, 90, purpose="shop")
+        for stock, *week in ((0, buy("a", DAY, "plate", 20, 80, **friend), sell("b", 2 * DAY, "plate", 10, 60, **friend), sold), (10, buy("a", DAY, "plate", 10, 40, **friend), sell("b", 2 * DAY, "plate", 20, 300, **friend))):
+            self.close(begins(1000, *[goods("plate", stock, 80, place="aurora")] * (stock > 0)), *week, shelf(plate=0), purposes=[purpose("shop", "standing", "earn")], quotes=prices)
+            found.append(self.both_ways("shop"))
+        self.settles("E49", found, [("unknown", [-5, 35], [-5, 35]), ("unknown", [90 - 100, 60 - 40 + 90 - 40], [-10, 70]), ("pays", [90 - 80, 300 - 40 - 80], [10, 180])])
 
     def test_607_a_friend_s_round_trip(self):
         self.says(607, '−20 + 40 = +20 cr is "at most", because the friend set both prices.', "With the same price both times nothing is gained, and the shop stands at −20 cr. The verdict is `unknown`.",

@@ -1686,7 +1686,9 @@ class Examples(Text):
     def test_317_agreed_to_come_back(self):
         cost, paid, back = 80, 100, 101
         self.has("317", f"10 plates that cost {cost} cr go to a friend for {paid} cr. Ten days later they come back for {back} cr, as agreed. "
-                 f"Stock stays {cost} cr, and the group owes {paid} cr. Nothing is earned, and {back} − {paid} = {back - paid} cr is interest.")
+                 f"Stock stays {cost} cr, and the group owes {paid} cr. Nothing is earned, and {back} − {paid} = {back - paid} cr is interest. "
+                 f"If Lantern had paid the {paid} cr and the friend were to take the plates back for {back} cr, the friend would owe {paid} cr, and Lantern would hold plates of a friend.",
+                 "In the other order it is the same: what is bought with an agreement to give it back is a loan that the group gives, and the goods are not its own ([102]).")
 
     def test_317_two_good_deals(self):
         cost, sold, bought = 100, 200, 200
