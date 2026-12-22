@@ -892,7 +892,7 @@ class Rounds:
                 bags[key] = bags.get(key, 0) + more
         return amount, sold, takes, bags
 
-    def tally(self, v, side, hand):
+    def tally(self, v, side, hand, lean=(None, 0)):
         amount, sold, takes, bags, keys = 0, 0, collections.Counter(), collections.Counter(), collections.defaultdict(dict)
         parts = [self.in_world(start, way, v, side) for start, way in hand.items() if way]
         for start, way in hand.items():
@@ -903,10 +903,12 @@ class Rounds:
             amount, sold = amount + more, sold + price
             takes.update(taken)
             bags.update(bag)
-        for party in {name for mark, name in bags if mark in ("out", "owes")}:
+        for party in {name for mark, name in bags if mark in ("out", "owes")} | {lean[0]} - {None}:
             was = self.close.guests()[party]
-            worths = [max(out, 0) if side == "high" else min(out, -owes, 0) for out, owes in (was, (was[0] + bags["out", party], was[1] + bags["owes", party]))]
-            amount += worths[1] - worths[0]
+            out, owes = was[0] + bags["out", party], was[1] + bags["owes", party]
+            sides = [out, 0] if side == "high" else [out, -owes, 0]
+            best = max if side == "high" else min
+            amount += (sides[lean[1]] if party == lean[0] else best(sides)) - best([was[0], 0] if side == "high" else [was[0], -was[1], 0])
         for (mark, name), units in bags.items():
             if mark == "blind" and units > 0:
                 amount = None
@@ -916,8 +918,8 @@ class Rounds:
                 amount = (amount if units < 0 else None) if None in steps else amount - steps[0] + steps[1]
         return amount, sold, takes
 
-    def answer(self, v, side, hand, others, sales=False):
-        amount, sold, takes = self.tally(v, side, hand)
+    def answer(self, v, side, hand, others, sales=False, lean=(None, 0)):
+        amount, sold, takes = self.tally(v, side, hand, lean)
         if side == "high":
             return (True, -sold, -amount) if sales else (True, -amount, -sold)
         if amount is None:
@@ -944,18 +946,37 @@ class Rounds:
                 turned = {**hand, **{start: way for start, (found, way) in worse.items() if found < now}}
                 both, pair = now, {}
                 for i, one in enumerate(starts):
-                    for other in (other for other in starts[i + 1:] if v == "without-friends" or self.group.get(one) and self.group.get(one) is self.group.get(other)):
+                    for other in (other for other in starts[i + 1:] if self.group.get(one) and self.group.get(one) is self.group.get(other)):
                         for own in ways[one]:
                             for then in ways[other]:
                                 found = view({**hand, one: own, other: then})
                                 moved |= {start for start, left in ((other, alone[one, own]), (one, alone[other, then])) if found != left}
                                 both, pair = (found, {one: own, other: then}) if found < both else (both, pair)
+                for party in self.hosts(starts) if v == "without-friends" else ():
+                    for piece in range(2 if side == "high" else 3):
+                        measure = lambda changed: self.answer(v, side, {**hand, **changed}, others, lean=(party, piece))[:2]
+                        base = measure({})
+                        leaning = {start: min((found for found in ((measure({start: way}), way) for way in ways[start]) if found[0][0]), default=(base, 0)) for start in starts} if base[0] else {}
+                        leaning = {start: way for start, (found, way) in leaning.items() if found < base}
+                        found = view({**hand, **leaning})
+                        if len(leaning) > 1:
+                            moved |= {start for start in leaning if view({**hand, **leaning, start: hand[start]}) != found}
+                            both, pair = (found, leaning) if found < both else (both, pair)
                 met, after = min([met, now, both, *alone.values()]), view(turned)
                 hand, after = ({**hand, **pair}, both) if both < after else (turned, after)
                 if after >= now:
                     break
                 now = after
         return met
+
+    @functools.lru_cache(None)
+    def lone_guests(self, start):
+        found = [(world.guests, self.alone(start, i + 1)) for i, (world, *_) in enumerate(self.ways[start])]
+        bags = [guests for guests, _ in found] + [bag for _, key in found if key for follow in [self.follow(*key)] for bag in (follow.guests, *(world.guests for world in follow.cases))]
+        return {name for bag in bags for _, name in bag}
+
+    def hosts(self, starts):
+        return sorted({name for start in starts for name in self.lone_guests(start)})
 
     def alone(self, start, way):
         group = self.group.get(start)

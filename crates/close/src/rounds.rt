@@ -24,6 +24,8 @@ type Answer = (bool, i128, i128);
 
 const EVEN: Answer = (true, 0, 0);
 
+const SIDES: [usize; 2] = [3, 2];
+
 const OPENS: [&str; 2] = ["equity:opening", "in:opening"];
 
 #[derive(Clone, Copy)]
@@ -84,10 +86,18 @@ pub struct Rounds<'a, 'b> {
     guests: Guests,
 }
 
-#[derive(Clone, Default)]
-struct Tally {
+#[derive(Clone, Copy)]
+struct Scale<'c> {
+    verdict: usize,
+    side: usize,
+    others: Option<&'c Takes>,
+}
+
+struct Tally<'c> {
+    on: Scale<'c>,
     money: i128,
     sold: i128,
+    spare: i128,
     takes: Takes,
     blind: BTreeMap<Sym, i128>,
     bare: BTreeMap<Sym, i128>,
@@ -95,20 +105,25 @@ struct Tally {
 }
 
 struct Table<'c> {
-    verdict: usize,
-    side: usize,
+    on: Scale<'c>,
     sales: bool,
     items: Vec<usize>,
     sets: Vec<Vec<usize>>,
-    others: &'c Takes,
+    hosts: Vec<Sym>,
+}
+
+struct Look {
+    way: usize,
+    plain: Option<i128>,
+    sums: Vec<[i128; 2]>,
 }
 
 type Given = BTreeMap<usize, (Tags, i128)>;
 
-struct Hand {
+struct Hand<'c> {
     at: Vec<usize>,
     states: BTreeMap<usize, usize>,
-    tally: Tally,
+    tally: Tally<'c>,
 }
 
 fn union(roots: &mut [usize], a: usize, b: usize) {
@@ -132,12 +147,24 @@ impl Stay {
     fn at(&self, spot: usize) -> Vec<u64> { self.moments.range((spot, 0)..=(spot, usize::MAX)).map(|row| *row.1).collect() }
 }
 
-impl Tally {
-    fn case(&mut self, board: &Board, case: &Case, v: usize, side: usize, sign: i128) {
+impl<'c> Tally<'c> {
+    fn new(on: Scale<'c>) -> Tally<'c> { Tally { on, money: 0, sold: 0, spare: 0, takes: Takes::new(), blind: BTreeMap::new(), bare: BTreeMap::new(), guests: Guests::new() } }
+
+    fn take(&mut self, board: &Board, thing: usize, amount: i128) {
+        let held = self.takes.entry(thing).or_insert(0);
+        let was = *held;
+        *held += amount;
+        let Some(others) = self.on.others else { return };
+        let (whole, rest, firm) = (board.things.amount(thing), others.get(&thing).copied().unwrap_or(0), board.firm(self.on.verdict));
+        self.spare += spared(whole, firm, was + amount, rest) - spared(whole, firm, was, rest);
+    }
+
+    fn case(&mut self, board: &Board, case: &Case, sign: i128) {
+        let Scale { verdict: v, side, .. } = self.on;
         let (money, sold) = if side == HIGH { case.gains.get(&v).copied().unwrap_or((0, 0)) } else { case.lows.get(&v).copied().flatten().unwrap_or((0, 0)) };
         (self.money, self.sold) = (self.money + sign * money, self.sold + sign * sold);
         if v == board.apart { self.meet(&case.guests, sign); }
-        if side == LOW { gain(&mut self.takes, &case.takes(board, v), sign); }
+        if side == LOW { for (thing, amount) in case.takes(board, v) { self.take(board, thing, sign * amount); } }
     }
 
     fn meet(&mut self, guests: &Guests, sign: i128) { for (party, sums) in guests { host(&mut self.guests, *party, *sums, sign); } }
@@ -150,10 +177,11 @@ impl Tally {
         }).sum()
     }
 
-    fn follow(&mut self, board: &Board, follow: &Follow, v: usize, side: usize, sign: i128) {
+    fn follow(&mut self, board: &Board, follow: &Follow, sign: i128) {
+        let Scale { verdict: v, side, .. } = self.on;
         self.money += sign * follow.gains.get(&v).copied().unwrap_or(0);
         self.sold += sign * follow.sold.get(&v).copied().unwrap_or(0);
-        for case in &follow.cases { self.case(board, case, v, side, sign); }
+        for case in &follow.cases { self.case(board, case, sign); }
         if v == board.apart { self.meet(&follow.guests, sign); }
         if side == HIGH { return; }
         self.money -= sign * follow.lost.get(&v).copied().unwrap_or(0);
@@ -161,20 +189,19 @@ impl Tally {
             for ((_, name), units) in rows.range((v, Sym(0))..=(v, Sym(u32::MAX))) { *own.entry(*name).or_insert(0) += sign * *units; }
         }
         if board.pays(v) { return; }
-        for (thing, amount) in &follow.things { if v != board.debts || board.things.free(*thing) { *self.takes.entry(*thing).or_insert(0) += sign * *amount; } }
+        for (thing, amount) in &follow.things { if v != board.debts || board.things.free(*thing) { self.take(board, *thing, sign * *amount); } }
     }
 
-    fn answer(&self, f: &Frame, ladder: &Ladder, books: &Guests, v: usize) -> Answer {
-        let mut money = if self.blind.values().any(|units| *units > 0) { None } else { Some(self.money + self.among(books, LOW)) };
-        for (name, units) in self.bare.iter().filter(|row| *row.1 != 0) { money = plus(money, ladder.more(v, f.text(*name), *units).map(|cost| -cost)); }
-        (money.is_some(), money.unwrap_or(0), if money.is_some() { self.sold } else { 0 })
+    fn plain(&self, f: &Frame, ladder: &Ladder) -> Option<i128> {
+        if self.on.side == HIGH { return Some(self.money); }
+        if self.blind.values().any(|units| *units > 0) { return None; }
+        let mut money = Some(self.money + self.spare);
+        for (name, units) in self.bare.iter().filter(|row| *row.1 != 0) { money = plus(money, ladder.more(self.on.verdict, f.text(*name), *units).map(|cost| -cost)); }
+        money
     }
 
-    fn spare(&self, things: &Things, firm: bool, others: &Takes) -> i128 {
-        self.takes.iter().map(|(thing, undone)| {
-            let (amount, rest) = (things.amount(*thing), others.get(thing).copied().unwrap_or(0));
-            spared(amount, firm, *undone, rest) - spared(amount, firm, 0, rest)
-        }).sum()
+    fn answer(&self, f: &Frame, ladder: &Ladder, books: &Guests) -> Answer {
+        match self.plain(f, ladder) { Some(money) => (true, money + self.among(books, self.on.side), self.sold), None => (false, 0, 0) }
     }
 }
 
@@ -687,24 +714,24 @@ impl<'a, 'b> Rounds<'a, 'b> {
                 let (mut few, mut most): (Option<(i128, usize)>, Option<(i128, usize)>) = (None, None);
                 for (k, way) in self.ways[i].iter().enumerate() {
                     if !self.allows(board, i, way, v) { continue; }
-                    let mut tally = [Tally::default(), Tally::default()];
-                    for side in [LOW, HIGH] {
-                        tally[side].case(board, &self.items[i].cases[way.case], v, side, 1);
-                        if let Some(follow) = self.alone(i, k) { tally[side].follow(board, follow, v, side, 1); }
+                    let mut tally = [LOW, HIGH].map(|side| Tally::new(Scale { verdict: v, side, others: None }));
+                    for sums in &mut tally {
+                        sums.case(board, &self.items[i].cases[way.case], 1);
+                        if let Some(follow) = self.alone(i, k) { sums.follow(board, follow, 1); }
                     }
                     let [less, more] = [LOW, HIGH].map(|side| if board.pays(v) { tally[side].sold } else { 0 });
                     if less < 0 && few.is_none_or(|row| less < row.0) { few = Some((less, k)); }
                     if more > 0 && most.is_none_or(|row| more > row.0) { most = Some((more, k)); }
-                    let up = (true, tally[HIGH].money + tally[HIGH].among(&self.guests, HIGH), tally[HIGH].sold);
+                    let up = tally[HIGH].answer(f, ladder, &self.guests);
                     if up > EVEN && high.is_none_or(|best| up > best.0) { high = Some((up, k)); }
                     if self.items[i].cases[way.case].lows.get(&v) == Some(&None) { continue; }
-                    let down = tally[LOW].answer(f, ladder, &self.guests, v);
+                    let down = tally[LOW].answer(f, ladder, &self.guests);
                     if down < EVEN && low.is_none_or(|worst| down < worst.0) { low = Some((down, k)); }
                 }
                 if let Some(((limited, down, _), k)) = low {
-                    let mut tally = Tally::default();
-                    tally.case(board, &self.items[i].cases[self.ways[i][k].case], v, LOW, 1);
-                    if let Some(follow) = self.alone(i, k) { tally.follow(board, follow, v, LOW, 1); }
+                    let mut tally = Tally::new(Scale { verdict: v, side: LOW, others: None });
+                    tally.case(board, &self.items[i].cases[self.ways[i][k].case], 1);
+                    if let Some(follow) = self.alone(i, k) { tally.follow(board, follow, 1); }
                     let takes = if limited { trim(tally.takes, -down) } else { Takes::new() };
                     found[self.items[i].cases[self.ways[i][k].case].row].lows.insert(v, Low { down: if limited { Some(down) } else { None }, fewer: 0, takes });
                 }
@@ -733,15 +760,16 @@ impl<'a, 'b> Rounds<'a, 'b> {
         let endless = lost || items.iter().any(|i| self.items[*i].cases.iter().any(|case| case.lows.get(&v) == Some(&None)));
         self.broke = false;
         self.met = items.iter().copied().filter(|i| self.items[*i].cases.iter().any(|case| case.verdicts(board).contains(&v))).collect();
-        let mut table = Table { verdict: v, side: LOW, sales: false, sets: self.sets(board, v, &items), items, others };
+        let hosts = if v == board.apart { items.iter().flat_map(|i| self.hosts(*i)).map(|who| (self.deck.f.text(who), who)).collect::<BTreeMap<&str, Sym>>().into_values().collect() } else { Vec::new() };
+        let mut table = Table { on: Scale { verdict: v, side: LOW, others: Some(others) }, sales: false, sets: self.sets(&items), items, hosts };
         let low = if endless { EVEN } else { self.worst(scene, board, ladder, &table) };
-        table.side = HIGH;
+        table.on.side = HIGH;
         let high = if lost { EVEN } else { self.worst(scene, board, ladder, &table) };
         let mut sold = [0; 2];
         if board.pays(v) && !lost {
             table.sales = true;
             for side in [LOW, HIGH] {
-                table.side = side;
+                table.on.side = side;
                 sold[side] = -self.worst(scene, board, ladder, &table).1;
             }
         }
@@ -758,33 +786,37 @@ impl<'a, 'b> Rounds<'a, 'b> {
         let mut met = EVEN;
         for none in [false, true] {
             let mut hand = self.deal(scene, board, table, none);
-            let mut now = self.answer(board, ladder, table, &hand);
+            let mut now = self.answer(ladder, table, &hand);
             loop {
                 met = met.min(now);
                 let before = hand.at.clone();
                 let mut turned = before.clone();
                 let mut alone: Vec<Vec<(usize, Answer)>> = Vec::new();
+                let mut looks: Vec<Vec<Look>> = vec![vec![self.look(ladder, table, &hand, 0)]];
                 for k in 0..table.items.len() {
                     let (i, was) = (table.items[k], hand.at[k]);
-                    let (mut best, mut told) = ((now, was), Vec::new());
+                    let (mut best, mut told, mut seen) = ((now, was), Vec::new(), Vec::new());
                     for way in 0..=self.ways[i].len() {
-                        if way == was || way > 0 && !self.allows(board, i, &self.ways[i][way - 1], table.verdict) { continue; }
+                        if way == was || way > 0 && !self.allows(board, i, &self.ways[i][way - 1], table.on.verdict) { continue; }
                         self.swap(scene, board, table, &mut hand, k, way);
-                        let answer = self.answer(board, ladder, table, &hand);
+                        let answer = self.answer(ladder, table, &hand);
                         if answer != now { self.met.insert(i); }
                         if answer < best.0 { best = (answer, way); }
                         told.push((way, answer));
+                        if !table.hosts.is_empty() { seen.push(self.look(ladder, table, &hand, way)); }
                     }
                     self.swap(scene, board, table, &mut hand, k, was);
                     met = met.min(best.0);
                     turned[k] = best.1;
                     alone.push(told);
+                    looks.push(seen);
                 }
-                let (both, pair) = self.pairs(scene, board, ladder, table, &mut hand, &alone, now);
+                let found = self.pairs(scene, board, ladder, table, &mut hand, &alone, now);
+                let (both, pair) = self.leans(scene, board, ladder, table, &mut hand, &looks, found);
                 if self.broke { return met; }
                 met = met.min(both);
                 for (k, way) in turned.into_iter().enumerate() { self.swap(scene, board, table, &mut hand, k, way); }
-                let mut next = self.answer(board, ladder, table, &hand);
+                let mut next = self.answer(ladder, table, &hand);
                 if both < next {
                     for (k, way) in before.into_iter().enumerate() { self.swap(scene, board, table, &mut hand, k, way); }
                     for (k, way) in pair { self.swap(scene, board, table, &mut hand, k, way); }
@@ -808,7 +840,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
                 self.swap(scene, board, table, hand, a, *one);
                 for (other, right) in &alone[b] {
                     self.swap(scene, board, table, hand, b, *other);
-                    let answer = self.answer(board, ladder, table, hand);
+                    let answer = self.answer(ladder, table, hand);
                     if answer != *left { self.met.insert(table.items[b]); }
                     if answer != *right { self.met.insert(table.items[a]); }
                     if answer < best.0 { best = (answer, vec![(a, *one), (b, *other)]); }
@@ -819,6 +851,40 @@ impl<'a, 'b> Rounds<'a, 'b> {
                 if self.broke { return best; }
             }
             self.swap(scene, board, table, hand, a, was[0]);
+        }
+        best
+    }
+
+    fn look(&self, ladder: &Ladder, table: &Table, hand: &Hand, way: usize) -> Look {
+        let sums = |party: &Sym| {
+            let [was, more] = [&self.guests, &hand.tally.guests].map(|rows| rows.get(party).copied().unwrap_or([0; 2]));
+            [was[0] + more[0], was[1] + more[1]]
+        };
+        Look { way, plain: hand.tally.plain(self.deck.f, ladder), sums: table.hosts.iter().map(sums).collect() }
+    }
+
+    fn leans(&mut self, scene: &Scene<'a, 'b>, board: &Board, ladder: &Ladder, table: &Table, hand: &mut Hand, looks: &[Vec<Look>], mut best: (Answer, Vec<(usize, usize)>)) -> (Answer, Vec<(usize, usize)>) {
+        let before = hand.at.clone();
+        for host in 0..table.hosts.len() {
+            for side in 0..SIDES[table.on.side] {
+                let Some(base) = looks[0][0].measure(table, host, side) else { return best };
+                let mut turned: Vec<(usize, usize)> = Vec::new();
+                for (k, rows) in looks[1..].iter().enumerate() {
+                    let worst = rows.iter().filter_map(|look| Some((look.measure(table, host, side)?, look.way))).min();
+                    if let Some((_, way)) = worst.filter(|row| row.0 < base) { turned.push((k, way)); }
+                }
+                if turned.len() < 2 { continue; }
+                for (k, way) in &turned { self.swap(scene, board, table, hand, *k, *way); }
+                let answer = self.answer(ladder, table, hand);
+                for (k, way) in &turned {
+                    if self.met.contains(&table.items[*k]) { continue; }
+                    self.swap(scene, board, table, hand, *k, before[*k]);
+                    if self.answer(ladder, table, hand) != answer { self.met.insert(table.items[*k]); }
+                    self.swap(scene, board, table, hand, *k, *way);
+                }
+                for (k, _) in &turned { self.swap(scene, board, table, hand, *k, before[*k]); }
+                if answer < best.0 { best = (answer, turned); }
+            }
         }
         best
     }
@@ -845,13 +911,10 @@ impl<'a, 'b> Rounds<'a, 'b> {
         out
     }
 
-    fn sets(&self, board: &Board, v: usize, items: &[usize]) -> Vec<Vec<usize>> {
-        let (mut groups, mut hosts): (BTreeMap<usize, Vec<usize>>, BTreeMap<Sym, Vec<usize>>) = (BTreeMap::new(), BTreeMap::new());
-        for (k, i) in items.iter().enumerate() {
-            if let Some((g, _)) = self.seats[*i] { groups.entry(g).or_insert_with(Vec::new).push(k); }
-            if v == board.apart { for party in self.hosts(*i) { hosts.entry(party).or_insert_with(Vec::new).push(k); } }
-        }
-        groups.into_values().chain(hosts.into_values()).filter(|set| set.len() > 1).collect()
+    fn sets(&self, items: &[usize]) -> Vec<Vec<usize>> {
+        let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (k, i) in items.iter().enumerate() { if let Some((g, _)) = self.seats[*i] { groups.entry(g).or_insert_with(Vec::new).push(k); } }
+        groups.into_values().filter(|set| set.len() > 1).collect()
     }
 
     fn hosts(&self, i: usize) -> BTreeSet<Sym> {
@@ -860,39 +923,50 @@ impl<'a, 'b> Rounds<'a, 'b> {
         out
     }
 
-    fn deal(&mut self, scene: &Scene<'a, 'b>, board: &Board, table: &Table, none: bool) -> Hand {
-        let at: Vec<usize> = table.items.iter().map(|i| self.begin(*i, none, Some((board, table.verdict)))).collect();
-        let mut out = Hand { at, states: BTreeMap::new(), tally: Tally::default() };
+    fn deal<'c>(&mut self, scene: &Scene<'a, 'b>, board: &Board, table: &Table<'c>, none: bool) -> Hand<'c> {
+        let at: Vec<usize> = table.items.iter().map(|i| self.begin(*i, none, Some((board, table.on.verdict)))).collect();
+        let mut out = Hand { at, states: BTreeMap::new(), tally: Tally::new(table.on) };
         let mut keys: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         for (i, way) in table.items.iter().zip(&out.at) {
             if let Some((g, slot)) = self.seats[*i] { keys.entry(g).or_insert_with(|| vec![0; self.groups[g].items.len()])[slot] = self.lead(*i, *way); }
-            if *way > 0 { out.tally.case(board, &self.items[*i].cases[self.ways[*i][*way - 1].case], table.verdict, table.side, 1); }
+            if *way > 0 { out.tally.case(board, &self.items[*i].cases[self.ways[*i][*way - 1].case], 1); }
         }
         for (g, key) in keys {
             let state = self.follow(scene, board, g, key);
-            out.tally.follow(board, &self.groups[g].told[state], table.verdict, table.side, 1);
+            out.tally.follow(board, &self.groups[g].told[state], 1);
             out.states.insert(g, state);
         }
         out
     }
 
     fn swap(&mut self, scene: &Scene<'a, 'b>, board: &Board, table: &Table, hand: &mut Hand, k: usize, way: usize) {
-        let (i, was, v, side) = (table.items[k], hand.at[k], table.verdict, table.side);
+        let (i, was) = (table.items[k], hand.at[k]);
         if was == way { return; }
-        for (own, sign) in [(was, -1), (way, 1)] { if own > 0 { hand.tally.case(board, &self.items[i].cases[self.ways[i][own - 1].case], v, side, sign); } }
+        for (own, sign) in [(was, -1), (way, 1)] { if own > 0 { hand.tally.case(board, &self.items[i].cases[self.ways[i][own - 1].case], sign); } }
         hand.at[k] = way;
         let Some((g, slot)) = self.seats[i] else { return };
         let Some(state) = hand.states.get(&g).copied() else { return };
         let next = self.step(scene, board, g, [state, slot, way]);
-        for (state, sign) in [(state, -1), (next, 1)] { hand.tally.follow(board, &self.groups[g].told[state], v, side, sign); }
+        for (state, sign) in [(state, -1), (next, 1)] { hand.tally.follow(board, &self.groups[g].told[state], sign); }
         hand.states.insert(g, next);
     }
 
-    fn answer(&self, board: &Board, ladder: &Ladder, table: &Table, hand: &Hand) -> Answer {
-        let up = table.side == HIGH;
-        let (limited, money, sold) = if up { (true, -hand.tally.money - hand.tally.among(&self.guests, HIGH), -hand.tally.sold) } else { hand.tally.answer(self.deck.f, ladder, &self.guests, table.verdict) };
-        let money = if limited && !up { money + hand.tally.spare(&board.things, board.firm(table.verdict), table.others) } else { money };
-        if table.sales { (true, if up { sold } else { hand.tally.sold }, money) } else { (limited, money, sold) }
+    fn answer(&self, ladder: &Ladder, table: &Table, hand: &Hand) -> Answer {
+        let (limited, mut money, mut sold) = hand.tally.answer(self.deck.f, ladder, &self.guests);
+        if table.on.side == HIGH { (money, sold) = (-money, -sold); }
+        if table.sales { (true, if limited { sold } else { hand.tally.sold }, money) } else { (limited, money, sold) }
+    }
+}
+
+impl Look {
+    fn measure(&self, table: &Table, host: usize, side: usize) -> Option<i128> {
+        let up = table.on.side == HIGH;
+        let worth = |(at, [out, owes]): (usize, &[i128; 2])| {
+            let sides = [*out, if up { 0 } else { -*owes }, 0];
+            if at == host { sides[side] } else if up { sides[0].max(0) } else { guest([*out, *owes]) }
+        };
+        let money = self.plain? + self.sums.iter().enumerate().map(worth).sum::<i128>();
+        Some(if up { -money } else { money })
     }
 }
 
