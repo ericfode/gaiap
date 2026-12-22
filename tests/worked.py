@@ -1205,16 +1205,17 @@ class Reports(Books):
         self.settles("D94", found, [[("costs", -50, -50)], [("costs", -100, -100)], [("costs", -40, -40)], [("unknown", -40, 10)], [("costs", -5, -5), ("pays", 5, 5)], [("unknown", -50, 10)]])
 
     def test_607_a_forgotten_purpose(self):
-        self.says(607, "At worst the fuel was for the shop, and it is 60 − 40 − 25 = −5 cr. The verdict is `unknown` ([805]). Fuel of a pilot who did nothing for the shop leaves it at `pays`.")
+        self.says(607, "At worst the fuel was for the shop, and it is 60 − 40 − 25 = −5 cr. The verdict is `unknown` ([805]). Fuel of a pilot who did nothing for the shop leaves it at `pays`, unless the shop had bought that fuel.")
         found = []
-        for pilot, tag in (("pilot-1", {"purpose": "shop"}), ("pilot-2", {}), ("pilot-1", {})):
-            stock = [goods("water", 4, 40, place="aurora"), goods("fuel", 25, 25, place="aurora")]
+        for pilot, tag, buyer in (("pilot-1", {"purpose": "shop"}, None), ("pilot-2", {}, None), ("pilot-1", {}, None), ("pilot-2", {}, "shop")):
+            stock = [goods("water", 4, 40, place="aurora")] + [goods("fuel", 25, 25, place="aurora")] * (not buyer)
+            bought = [buy("b", HOUR, "fuel", 25, 25, purpose=buyer, actor="pilot-2")] * bool(buyer)
             burned = event("f", "use", 2 * DAY, {"goods": [goods("fuel", 25)], "from": {"place": "aurora"}, "into": [{"as": "fuel"}]}, place="aurora", actor=pilot, **tag)
-            self.close(begins(1000, *stock), sell("s", DAY, "water", 4, 60, purpose="shop", actor="pilot-1"), burned, count("c", 7 * DAY, 1060), purposes=[purpose("shop", "standing", "earn")])
+            self.close(begins(1000, *stock), *bought, sell("s", DAY, "water", 4, 60, purpose="shop", actor="pilot-1"), burned, count("c", 7 * DAY, 1060 - 25 * bool(buyer)), purposes=[purpose("shop", "standing", "earn")])
             said = self.answer("pays:purpose:shop")
             found.append((self.verdict("shop"), *(int(said[end]) // 100 for end in ("low", "high"))))
         self.assertEqual(found[:2], [("costs", -5, -5), ("pays", 20, 20)])
-        self.settles("D95", found[2:], [("unknown", -5, 20)])
+        self.settles("D95", found[2:], [("unknown", -5, 20)] * 2)
 
     def test_607_a_patron(self):
         self.says(607, "Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good. An insurance payment for something that the shop never lost would look the same.")

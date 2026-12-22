@@ -2120,8 +2120,8 @@ class Examples(Text):
         self.assertEqual([with_loose_ends(guests - water, loose) for loose in ([-fuel], [], [-20], [fuel])], ["unknown", "pays", "pays", "pays"])
         self.has("607", f"Guests pay the shop {guests} cr for water that cost {water} cr. pilot-1, who runs the shop, burns fuel for {fuel} cr and names no purpose. "
                  f"At best the shop made {guests} − {water} = {up(guests - water)} cr. At worst the fuel was for the shop, and it is {guests} − {water} − {fuel} = {up(guests - water - fuel)} cr. "
-                 "The verdict is unknown ([805]). Fuel of a pilot who did nothing for the shop leaves it at pays.")
-        self.row("805", "Entry without a purpose in the time for which a purpose is judged ([607] (8)), by a pilot who then also worked for it",
+                 "The verdict is unknown ([805]). Fuel of a pilot who did nothing for the shop leaves it at pays, unless the shop had bought that fuel.")
+        self.row("805", "Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged ([607] (8)): by a pilot who then also worked for it, or of goods that came from it",
                  "It was for that purpose, if that makes the answer worse", "It was for that purpose, if that makes the answer better")
         draw = random.Random(805)
         for _ in range(300):
@@ -3056,7 +3056,7 @@ class Shape(Text):
             "Time": {"202": "is not in the totals. List it"},
             "Record": {"201": "No record: asserted, and it clears nothing"},
             "Name or kind of the other side": {"101": "No kind, or no record for independent: unknown", "805": "| Unknown party | It is a friend."},
-            "Purpose, pilot or place": {"108": "Show what is missing as missing. Never spread it", "805": "| Entry without a purpose in the time for which a purpose is judged"},
+            "Purpose, pilot or place": {"108": "Show what is missing as missing. Never spread it", "805": "| Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged"},
             "Cost of goods": {"303": "Unknown cost is never zero cost.", "607": 'Not priced: "at most"'},
             "Independent price": {"403": "Use something else only where a rule names it"},
             "Count": {"203": "Say that the amount was not checked."},

@@ -32,7 +32,7 @@ flowchart TD
 | Say it before you see the result | [101], [303], [305], [306], [501], [806], [1001] | C07, C08, C09, C13, C24, C26, T20, P01, P03 |
 | Only an outsider can set a price or keep an item alive | [317], [318], [403], [805] | C01, C03, C04, C05, C16, C29, C32, T16, T17, T22, T23, T24, T26, T27, M53, P06, P74 |
 | A word, a cent or a far date passes no test | [306], [307], [318], [403], [504], [602], [607], [902] | C54, C55, C56, C57, C58, C59, C60, C61, C68, C90, C93, T25, T28, T29, T32, T33 |
-| A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103], [1105] | K05, K22, R67, R68, C11, C30, C35, P14, P16, P18, P19, P23, P28 to P34, P36, P66, P67, T31 |
+| A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103], [1105] | K05, K22, R67, R68, C11, C30, C35, P14, P16, P18, P19, P23, P28 to P34, P36, P66, P67, T31, T35 |
 
 ## What it costs the smallest operator
 
@@ -183,7 +183,7 @@ A rule is work for everybody. These would be work without a better decision.
 | A doubt for every cheap purchase | N14 | An ask on an exchange is open to everybody. Most sellers there have no name, so nearly every margin would be open | A known friend's favor is tested ([607] (10)). Every deal is printed ([317] (5)) |
 | A ban on goals that count effort | N15 | Seven days of watch are what a guard delivers. Nobody can say where effort ends and a result begins | Hours and credits stand beside every goal ([607]), and so does what was reached before ([1001] (9)) |
 | What the hours could have brought elsewhere, in every report | N16 | Nobody can check it | Set the least that an hour should bring. The list of leaks holds each purpose against it ([607]) |
-| A doubt in every verdict for each cost without a purpose | N17 | One forgotten rent would open 300 verdicts that have nothing to do with it | What the pilots of a purpose spent is tested ([805]). The rest stands in the list of leaks ([607] (11)) |
+| A doubt in every verdict for each cost without a purpose | N17 | One forgotten rent would open 300 verdicts that have nothing to do with it | What the pilots of a purpose spent, and what became of its goods, is tested ([805]). The rest stands in the list of leaks ([607] (11)) |
 
 ## What would change our mind
 
