@@ -284,14 +284,14 @@ impl<'a, 'b> Finder<'a, 'b> {
         self.roots(facts.roots);
         let judged = |m: &Move| scope.kind(m.to) == Kind::Metric || scope.money(m.to) && (earns(scope, m.from) || earns(scope, m.to));
         let first = if self.keeps.is_some() { 0 } else { scope.start };
-        let ranks: Vec<usize> = (first..scope.order.len()).filter(|rank| !scope.undone(*rank).is_empty() || scope.entry(*rank).moves.iter().any(judged) || self.turns.of(*rank).next().is_some() || self.turns.by(*rank).next().is_some()).collect();
+        let ranks: Vec<usize> = (first..scope.order.len()).filter(|rank| !scope.undone(*rank).is_empty() || scope.entry(*rank).moves.iter().any(judged) || self.turns.linked(*rank)).collect();
         let again = |rank: usize| repeats.alike(rank, self.keeps.is_some()).first().is_some_and(|first| *first != rank);
         let loose = ranks.iter().copied().filter(|rank| again(*rank) || !scope.undone(*rank).is_empty()).collect();
         let covered = covered(scope, &self.dues);
         let sales = Market { scope, registry: self.registry, parties: &self.parties, dues: &self.dues, turns: self.turns, covered }.sales(&ranks, &loose, &mut prices);
         let mut open: BTreeSet<usize> = ranks.into_iter().collect();
         open.extend(self.replay.ranks(self.keeps.is_some()).filter(|rank| *rank < scope.order.len()));
-        open.extend((0..first).filter(|rank| self.turns.of(*rank).any(|turn| scope.inside(turn.by))));
+        open.extend((0..first).filter(|rank| self.turns.of(*rank).any(|turn| scope.inside(turn.by)) || self.turns.forths.of(*rank).any(|forth| scope.inside(forth.by))));
         for rank in open { if rank < first { self.older(rank, repeats); } else { self.weigh(rank, scope.entry(rank), repeats, &sales); } }
         for rank in scope.order.len()..scope.order.len() + scope.undated.len() { self.timeless(rank); }
         self.capped();
@@ -406,6 +406,10 @@ impl<'a, 'b> Finder<'a, 'b> {
                 let sum = out.entry(self.of(*purpose)).or_default();
                 (sum.result, sum.back) = (sum.result - gain, sum.back.plus(Back { sales: *gain, all: *gain }.gained().minus()));
             }
+        }
+        for forth in self.turns.forths.of(rank).filter(|forth| counts(forth.by)) {
+            let sum = out.entry(self.of(forth.purpose)).or_default();
+            sum.back = sum.back.plus(Back { sales: forth.paid as i128, all: forth.paid as i128 });
         }
         out
     }

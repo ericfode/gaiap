@@ -224,6 +224,8 @@ class World:
         self.stock[place, item] = [held - part, worth - came]
         deal[2:4] = [units - part, cost - min(cost, came)]
         self.deals = [other for other in self.deals if other[2]]
+        if self.r.random() < 0.25:
+            return self.swapback(place, item, part, came, party)
         price, purse = self.r.randint(0, 2 * came + 9), self.pick(("asset:cash place=treasury", "asset:cash place=treasury", "asset:receivable lot=bill-1"))
         lines = [self.paid(min(price, came), f"cr {min(price, came)} asset:stock item={item} > {purse}"), self.paid(price > came, f"cr {price - came} revenue:gain item={item} > {purse}"),
             self.paid(came > price, f"cr {came - price} asset:stock item={item} > expense:other item={item}"), f"item:{item} {part} held:free > in:bought"]
@@ -231,6 +233,18 @@ class World:
             more, dear = self.take(place, item)
             lines += [f"cr {self.r.randint(1, 900)} revenue:goods item={item} > {purse}", self.paid(dear, f"cr {dear} asset:stock item={item} > expense:goods item={item} allocated"), f"item:{item} {more} held:free > out:sold"]
         return "sell", self.at(place, party=party), "\n".join(line for line in lines if line)
+
+    def swapback(self, place, item, part, came, party):
+        other, count, cash = self.pick([name for name in ITEMS if name != item]), self.r.randint(1, 30), self.r.choice((0, 0, self.r.randint(0, came)))
+        way = self.pick(("swap", "swap", "swap", "expense:aid", "equity:distributed"))
+        if way != "swap":
+            return "use", self.at(place, party=party), self.paid(came, f"cr {came} asset:stock item={item} > {way}\n") + f"item:{item} {part} held:free > in:bought"
+        held, worth = self.stock[place, item]
+        more, dear = self.take(place, item) if held and self.r.random() < 0.4 else (0, 0)
+        self.put(place, other, count, came + dear - cash)
+        lines = [self.paid(came + dear - cash, f"cr {came + dear - cash} asset:stock item={item} > asset:stock item={other} allocated"), self.paid(cash, f"cr {cash} asset:stock item={item} > asset:cash place=treasury allocated"),
+            f"item:{item} {part} held:free > in:bought", f"item:{item} {more} held:free > out:sold" if more else "", f"item:{other} {count} in:bought > held:free"]
+        return "buy", self.at(place, party=party), "\n".join(line for line in lines if line)
 
     def lose(self):
         place, item = self.shelf()

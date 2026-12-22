@@ -2811,6 +2811,204 @@ class Owners(Case):
         self.assertEqual(shop("vega", evidence=False), [("unknown", -5, 40 - 5)])
         self.assertEqual(shop("ally", into="asset:receivable lot=claim-1"), [("unknown", -80 - 5, 40 - 5)])
 
+    def test_goods_that_went_back_were_an_ordinary_sale_if_nobody_can_show_their_purchase(self):
+        shop, typed, own = "purpose=shop party=vega", dict(evidence=False), ("plate", 10, 100, "aurora")
+        def told(*rows, stock=own, name="shop"):
+            books = Store(1000, stock)
+            for act, *row, how in rows:
+                getattr(books, act)(*row, **how)
+            return self.ends(self.flows(books, policy(SHOPS)), name)
+        back = lambda units, cost, price, at=shop: ("forth", "s", 72, "plate", units, cost, price, at, {})
+        bought = lambda name, units, cost, how=typed, at=shop, hour=24: ("buy", name, hour, "plate", units, cost, at, how)
+        self.assertEqual(told(bought("b", 10, 10), back(10, 10, 90)), [("unknown", 90 - 100, 90 - 10)])
+        self.assertEqual(told(bought("b", 10, 10, {}), back(10, 10, 90)), [("pays", 90 - 10, 90 - 10)])
+        self.assertEqual(told(bought("b", 10, 210), back(10, 210, 200), stock=("plate", 10, 80, "aurora")), [("unknown", 200 - 210, 200 - 80)])
+        self.assertEqual(told(bought("b", 10, 10), back(4, 4, 36)), [("unknown", 36 - 40, 36 - 4)])
+        self.assertEqual(told(bought("b", 10, 10, dict(receipt="paper")), bought("again", 10, 10, dict(receipt="paper")), back(20, 20, 180)), [("pays", 180 - 10 - 100, 180 - 20)])
+        self.assertEqual(told(bought("b", 10, 90), back(10, 90, 90), stock=("plate", 10, 90, "aurora")), [("unknown", 90 - 90, 90 - 90)])
+        self.assertEqual(told(bought("k", 10, 10, at="purpose=shop party=kestrel"), bought("b", 10, 80, {}), back(10, 80, 90), stock=("ore", 1, 1, "aurora")), [("pays", 90 - 80, 90 - 80)])
+
+    def test_goods_go_back_at_the_price_they_came_for_whatever_else_their_pool_holds(self):
+        shop, typed = "purpose=shop party=vega", dict(evidence=False)
+        def told(*rows, stock=("plate", 5, 100, "aurora"), name="shop"):
+            books = Store(1000, stock)
+            for act, *row, how in rows:
+                getattr(books, act)(*row, **how)
+            return self.ends(self.flows(books, policy(SHOPS)), name)
+        sold = ("sell", "sale", 48, "plate", 5, 42, 60, "purpose=shop", {})
+        self.assertEqual(told(("buy", "b", 24, "plate", 5, 10, shop, {}), ("buy", "k", 24, "plate", 5, 15, "purpose=shop party=kestrel", typed), sold, ("forth", "s", 72, "plate", 5, 10, 90, shop, {})),
+            [("pays", (60 - 55) + (90 - 55), (60 - 42) + (90 - 10))])
+        self.assertEqual(told(("buy", "b", 24, "plate", 5, 10, shop, {}), ("buy", "k", 24, "plate", 9, 27, "purpose=shop party=kestrel", typed), ("forth", "s", 72, "plate", 5, 10, 90, shop, {}), ("sell", "sale", 96, "plate", 5, 45, 60, "purpose=shop", {})),
+            [("pays", 90 - 10 + 60 - 100, 90 - 10 + 60 - 45)])
+        large, few = ("buy", "b", 24, "plate", 10, 100, shop, {}), ("sell", "sale", 48, "plate", 8, 53, 100, "purpose=shop", {})
+        self.assertEqual(told(large, ("buy", "k", 24, "plate", 10, 90, "purpose=shop party=kestrel", typed), few, ("forth", "s", 72, "plate", 10, 100, 120, shop, {}), stock=("plate", 10, 10, "aurora")),
+            [("pays", 100 - 53 + 120 - 100, 100 - 44 + 120 - 66)])
+        self.assertEqual(told(("buy", "b", 24, "plate", 10, 80, shop, {}), ("buy", "k", 24, "plate", 10, 60, "purpose=shop party=kestrel", typed), ("sell", "sale", 48, "plate", 10, 70, 100, "purpose=shop", {}),
+            ("forth", "s", 72, "plate", 10, 70, 100, shop, {}), stock=("ore", 1, 1, "aurora")), [("pays", 100 - 80 + 100 - 70, 100 - 70 + 100 - 70)])
+        self.assertEqual(told(("buy", "b", 24, "plate", 10, 20, shop, {}), ("add", "c", 24, "buy", "place=aurora purpose=shop party=vega", "cr 60 asset:cash place=treasury > asset:stock item=plate", dict(typed, corrects="b", known=30)),
+            ("buy", "k", 24, "plate", 12, 10, "purpose=shop party=kestrel", {}), ("sell", "sale", 48, "plate", 5, 20, 40, "purpose=shop", {}), ("forth", "s", 72, "plate", 10, 70, 100, shop, {}), stock=("ore", 1, 1, "aurora")),
+            [("pays", 40 - 20 + 100 - 70, 40 - 7 + 100 - 20)])
+        self.assertEqual(told(("buy", "b", 24, "plate", 10, 10, shop, {}), ("buy", "k", 24, "plate", 10, 100, "purpose=shop party=kestrel", typed), ("forth", "s", 72, "plate", 15, 10 + 50, 90, shop, {}), stock=("ore", 1, 1, "aurora")),
+            [("pays", 90 - 60, 90 - 10 - 20)])
+        self.assertEqual(told(("buy", "b", 24, "plate", 10, 10, shop, typed), ("add", "fee", 48, "pay", "place=aurora purpose=shop", "cr 20 asset:cash place=treasury > asset:stock item=plate", {}), ("forth", "s", 72, "plate", 10, 30, 90, shop, {}), stock=("ore", 1, 1, "aurora")),
+            [("pays", 90 - 30, 90 - 30)])
+        apart = told(("buy", "b", 24, "plate", 10, 10, "purpose=order-1 party=vega", typed), ("forth", "s", 72, "plate", 10, 10, 90, shop, {}), stock=("plate", 10, 100, "aurora"))
+        self.assertEqual(apart, [("unknown", 90 - 100, 90 - 10)])
+
+    def handed(self, *rows, stock=(("plate", 10, 100, "aurora"),), start=0, stop=168, name="shop", party="vega"):
+        books = Store(1000, *stock)
+        for row in rows:
+            evidence = "typed" not in row
+            row = [part for part in row if part != "typed"]
+            if isinstance(row[1], str):
+                books.add(row[0], row[2], row[1], f"place=aurora purpose=shop party={party}", "\n".join(row[3:]), evidence=evidence)
+            else:
+                books.buy(row[0], row[1], row[2], row[3], row[4], f"purpose=shop party={row[5] if len(row) > 5 else party}", evidence=evidence)
+        return self.ends(self.flows(books, policy(SHOPS, start=start, stop=stop, parties=[("ally", "related")])), name)
+
+    def test_what_a_return_would_have_cost_goes_where_its_money_goes(self):
+        typed, away, ore = ("b", 24, "plate", 10, 10, "typed"), "item:plate 10 held:free > in:bought", "item:ore 30 in:bought > held:free"
+        sold = ("sale", "sell", 96, "cr 90 revenue:goods item=ore > asset:cash place=treasury", "cr {} asset:stock item=ore > expense:goods item=ore allocated", "item:ore 30 held:free > out:sold")
+        sale = lambda cost: (*sold[:4], sold[4].format(cost), sold[5])
+        self.assertEqual(self.handed(typed, ("s", "use", 72, "cr 10 asset:stock item=plate > expense:aid item=plate", away)), [("costs", -100, -10)])
+        self.assertEqual(self.handed((*typed[:-1], "ally", "typed"), ("s", "use", 72, "cr 10 asset:stock item=plate > equity:distributed", away), party="ally"), [("quiet", 0, 0)])
+        self.assertEqual(self.handed(typed, ("s", "buy", 72, "cr 10 asset:stock item=plate > asset:stock item=ore allocated", away, ore), sale(10)), [("unknown", 90 - 100, 90 - 10)])
+        self.assertEqual(self.handed(("b", 24, "plate", 10, 40, "typed"), ("s", "buy", 72, "cr 15 asset:stock item=plate > asset:stock item=ore allocated", "cr 25 asset:stock item=plate > asset:cash place=treasury allocated", away, ore), sale(15)),
+            [("pays", 90 - (100 - 25), 90 - 15)])
+        self.assertEqual(self.handed(("b", 24, "plate", 10, 210, "typed"), ("s", "buy", 72, "cr 250 asset:stock item=plate > asset:stock item=ore allocated", away, "item:plate 5 held:free > out:sold", ore), sale(250), stock=(("plate", 20, 160, "aurora"),)),
+            [("costs", 90 - 210 - 5 * 8, 90 - 15 * 8)])
+
+    def test_a_swap_back_costs_a_purpose_only_what_it_then_uses(self):
+        typed, away, ore = ("b", 24, "plate", 10, 10, "typed"), "item:plate 10 held:free > in:bought", "item:ore 30 in:bought > held:free"
+        swap = ("s", "buy", 72, "cr 10 asset:stock item=plate > asset:stock item=ore allocated", away, ore)
+        sale = ("sale", "sell", 96, "cr 60 revenue:goods item=plate > asset:cash place=treasury", "cr 50 asset:stock item=plate > expense:goods item=plate allocated", "item:plate 5 held:free > out:sold")
+        gift = ("b", "buy", 24, "item:plate 10 in:given > held:free", "typed")
+        self.assertEqual(self.handed(typed, swap), [("quiet", 0, 0)])
+        self.assertEqual(self.handed(typed, swap, sale, stock=(("plate", 20, 200, "aurora"),)), [("pays", 10, 10)])
+        self.assertEqual(self.handed(gift, ("s", "use", 72, "item:plate 10 held:free > in:given")), [("unknown", -100, 0)])
+
+    def test_a_changed_average_is_shared_like_the_cost_that_it_changes(self):
+        use = ("use", "use", 72, "cr 14 asset:stock item=fuel > expense:fuel item=fuel allocated", "cr 56 asset:stock item=fuel > expense:fuel item=fuel purpose=order-1 allocated", "item:fuel 10 held:free > out:used")
+        rows, stock = (("k", 24, "fuel", 10, 40, "kestrel", "typed"), use), (("fuel", 10, 100, "aurora"),)
+        self.assertEqual((self.handed(*rows, stock=stock), self.handed(*rows, stock=stock, name="order-1")), ([("costs", -20, -14)], [("costs", -80, -56)]))
+
+    def test_a_return_that_changes_no_cost_can_still_have_been_a_sale(self):
+        back = ("s", "sell", 72, "cr 90 asset:stock item=plate > asset:cash place=treasury", "item:plate 10 held:free > in:bought")
+        same = (("plate", 10, 90, "aurora"),)
+        self.assertEqual(self.handed(("b", 24, "plate", 10, 90, "typed"), back, stock=same), [("unknown", 0, 0)])
+        self.assertEqual(self.handed(("b", 24, "plate", 10, 90), back, stock=same), [("quiet", 0, 0)])
+        self.assertEqual(self.handed(("b", 10, "plate", 10, 90, "typed"), back, stock=same, start=48), [("unknown", 0, 0)])
+        early = ("e", "sell", 20, "cr 50 asset:stock item=plate > asset:cash place=treasury", "item:plate 5 held:free > in:bought")
+        swap = ("s", "buy", 72, "cr 50 asset:stock item=plate > asset:stock item=ore allocated", "item:plate 5 held:free > in:bought", "item:ore 30 in:bought > held:free")
+        self.assertEqual(self.handed(("b", 10, "plate", 10, 100, "typed"), early, swap, start=48), [("quiet", 0, 0)])
+
+    def test_what_goes_back_belongs_to_the_oldest_deals_within_the_limit(self):
+        back = lambda hour, units, cost, price: ("s", "sell", hour, f"cr {min(cost, price)} asset:stock item=plate > asset:cash place=treasury", f"item:plate {units} held:free > in:bought",
+            f"cr {price - cost} revenue:gain item=plate > asset:cash place=treasury" if price > cost else f"cr {cost - price} asset:stock item=plate > expense:other item=plate")
+        ends = lambda *rows, **how: self.handed(*rows, **how)
+        self.assertEqual(ends(("b", 1, "plate", 10, 5, "typed"), ("c", 100, "plate", 10, 80), back(180, 10, 80, 90), stock=(("plate", 10, 300, "aurora"),), stop=240), [("pays", 10, 10)])
+        self.assertEqual(ends(("b", 1, "plate", 10, 80, "typed"), ("c", 100, "plate", 10, 5), back(160, 10, 80, 90), stock=(), stop=240), [("pays", 90 - 80, 90 - 5)])
+        self.assertEqual(ends(("b", 24, "plate", 10, 100), ("c", 30, "plate", 10, 10, "typed"), back(72, 10, 100, 90), stock=()), [("costs", -10, -10)])
+        self.assertEqual(ends(("b", 24, "plate", 10, 100), ("c", 30, "plate", 10, 40, "typed"), back(72, 12, 100 + 8, 150), stock=(("plate", 10, 200, "aurora"),)), [("pays", 150 - 100 - 2 * 20, 150 - 108)])
+        self.assertEqual(ends(("b", 24, "plate", 10, 10, "typed"), back(72, 15, 10 + 50, 160), stock=(("plate", 20, 200, "aurora"),)), [("pays", 160 - 50 - 10 * 10, 160 - 60)])
+
+    def test_only_what_goes_back_has_a_fixed_cost(self):
+        cash, back = "asset:cash place=treasury", "item:plate 10 held:free > in:bought"
+        more = ("s", "sell", 72, f"cr 200 asset:stock item=plate > {cash}", "cr 10 asset:stock item=plate > expense:other item=plate", back,
+            f"cr 100 revenue:goods item=plate > {cash}", "cr 40 asset:stock item=plate > expense:goods item=plate allocated", "item:plate 5 held:free > out:sold")
+        self.assertEqual(self.handed(("b", 24, "plate", 10, 210, "typed"), more, stock=(("plate", 20, 160, "aurora"),)), [("pays", 300 - 250, 300 - 15 * 8)])
+        beside = ("s", "sell", 72, f"cr 10 asset:stock item=plate > {cash}", f"cr 80 revenue:gain item=plate > {cash}", back, "cr 40 asset:stock item=ore > expense:supplies item=ore", "item:ore 10 held:free > out:used")
+        self.assertEqual(self.handed(("b", 24, "plate", 10, 10), ("k", 24, "ore", 10, 50, "typed"), beside, stock=(("plate", 10, 100, "aurora"), ("ore", 10, 30, "aurora"))), [("pays", 80 - 40, 80 - 30)])
+        fee = ("fee", "pay", 48, f"cr 20 {cash} > asset:stock item=plate", "typed")
+        self.assertEqual(self.handed(("b", 24, "plate", 10, 80), fee, ("s", "sell", 72, f"cr 80 asset:stock item=plate > {cash}", f"cr 10 revenue:gain item=plate > {cash}", back), stock=()), [("pays", 10, 10)])
+        part = ("sale", "buy", 72, "cr 30 asset:stock item=plate > asset:stock item=ore allocated", f"cr 10 asset:stock item=plate > {cash} allocated", "item:plate 5 held:free > out:sold", "item:ore 30 in:bought > held:free")
+        used = ("use", "use", 96, "cr 30 asset:stock item=ore > expense:supplies item=ore allocated", "item:ore 30 held:free > out:used")
+        self.assertEqual(self.handed(("b", 24, "plate", 10, 60, "typed"), part, used, stock=(("plate", 10, 100, "aurora"),)), [("costs", -(5 * 10 - 10), -30)])
+
+    def test_an_earlier_version_of_a_purchase_changes_what_went_back(self):
+        def told(old, change, units, cost, price, more=""):
+            books = Store(1000, ("plate", 10, 100, "aurora"))
+            books.add("b", 24, "buy", "place=aurora purpose=shop party=vega", f"cr {old} asset:cash place=treasury > asset:stock item=plate\nitem:plate 10 in:bought > held:free{more}")
+            books.add("c", 24, "buy", "place=aurora purpose=shop party=vega", change, known=30, corrects="b", evidence=False)
+            books.forth("s", 72, "plate", units, cost, price, "purpose=shop party=vega")
+            return self.ends(self.flows(books, policy(SHOPS)), "shop")
+        cash = "asset:cash place=treasury"
+        self.assertEqual(told(100, f"cr 90 asset:stock item=plate > {cash}", 10, 10, 90), [("unknown", 90 - 100, 90 - 10)])
+        self.assertEqual(told(30, "item:plate 4 held:free > in:bought", 6, 30, 90), [("pays", 90 - 30, 90 - 18)])
+        self.assertEqual(told(100, f"cr 100 asset:stock item=ore > {cash}", 10, 100, 120, f"\ncr 600 {cash} > asset:stock item=ore\nitem:ore 10 in:bought > held:free"), [("pays", 20, 20)])
+
+    def test_books_that_hand_goods_back_at_an_average_keep_it(self):
+        def told(typed, *more, units=10, cost=60, average=80):
+            books = Store(1000, ("plate", 10, 100, "aurora"))
+            books.buy("b", 24, "plate", units, cost, "purpose=shop", evidence=not typed)
+            for change in more:
+                books.add("c", 24, "buy", "place=aurora purpose=shop party=vega", change, known=30, corrects="b", evidence=False)
+            books.forth("s", 72, "plate", 10, average, 90, "purpose=shop party=vega")
+            return self.ends(self.flows(books, policy(SHOPS)), "shop")
+        self.assertEqual(told(True), [("unknown", 90 - 100, 90 - 80)])
+        self.assertEqual(told(False), [("pays", 10, 10)])
+        self.assertEqual(told(False, "cr 5 asset:cash place=treasury > asset:stock item=ore\nitem:ore 5 in:bought > held:free"), [("pays", 10, 10)])
+        self.assertEqual(told(False, "item:plate 5 in:bought > held:free", units=5, cost=30, average=65), [("pays", 90 - 32 - 49, 90 - 65)])
+
+    def test_a_purchase_that_was_taken_back_sends_nothing_back(self):
+        books, cash = Store(1000, ("plate", 20, 400, "aurora")), "asset:cash place=treasury"
+        books.buy("b", 24, "plate", 10, 50, "purpose=shop", evidence=False)
+        books.add("c", 24, "buy", "place=aurora purpose=order-1 party=vega", f"cr 50 asset:stock item=plate > {cash}\nitem:plate 10 held:free > in:bought", known=30, corrects="b", evidence=False)
+        books.forth("s", 72, "plate", 5, 100, 90, "purpose=shop party=vega")
+        self.assertEqual(self.ends(self.flows(books, policy(SHOPS)), "shop"), [("costs", 90 - 100, 90 - 100)])
+
+    def test_an_entry_that_brings_and_hands_back_counts_on_balance(self):
+        cash, vega, hold = "asset:cash place=treasury", "place=aurora purpose=shop party=vega", "place=hold:pilot-1"
+        both = f"cr 9 {cash} > asset:stock item=plate\ncr 9 {cash} > asset:stock item=plate {hold}\nitem:plate 5 in:bought > held:free\nitem:plate 5 in:bought > held:free {hold}\nitem:plate 4 held:free > in:bought"
+        def told(*rows):
+            books = Store(1000, ("plate", 100, 1000, "aurora"), ("plate", 100, 1000, "hold:pilot-1"))
+            for name, hour, moves, evidence in rows:
+                books.add(name, hour, "buy", vega, moves, evidence=evidence)
+            return self.ends(self.docked(books, SHOPS), "shop")
+        back = lambda units, cost, price: f"cr {cost} asset:stock item=plate > {cash}\ncr {price - cost} revenue:gain item=plate > {cash}\nitem:plate {units} held:free > in:bought"
+        self.assertEqual(told(("b", 24, both, False), ("s", 72, back(8, 18 + 40, 200), True)), [("pays", 200 - 40 - 59, 200 - 58)])
+        older = f"cr 15 {cash} > asset:stock item=plate {hold}\ncr 500 {cash} > asset:stock item=ore\nitem:ore 5 in:bought > held:free\nitem:plate 5 in:bought > held:free {hold}"
+        self.assertEqual(told(("a", 12, older, True), ("b", 24, both, False), ("s", 72, back(5, 15, 90), True)), [("pays", 90 - 15, 90 - 15)])
+        self.assertEqual(told(("a", 12, older, False), ("s", 72, back(5, 15, 90), True)), [("pays", 90 - 50, 90 - 15)])
+        two = f"cr 200 asset:stock item=ore > {cash}\nitem:ore 2 held:free > in:bought\n{back(5, 15, 90)}"
+        self.assertEqual(told(("a", 12, older, False), ("s", 72, two, True)), [("pays", 90 - 50, 90 - 15)])
+        apart = older.replace(hold, "place=borealis").replace("item:ore 5", "item:ore 2")
+        self.assertEqual(told(("a", 12, apart, False), ("s", 72, back(5, 15, 90), True)), [("pays", 90 - 15, 90 - 15)])
+        swap = f"cr 15 asset:stock item=plate > {cash}\ncr 63 asset:stock item=plate {hold} > {cash}\ncr 62 revenue:gain item=plate > {cash}\nitem:plate 5 held:free > in:bought\nitem:plate 5 held:free {hold} > in:bought\ncr 12 {cash} > asset:stock item=plate\nitem:plate 4 in:bought > held:free"
+        cheap = f"cr 30 {cash} > asset:stock item=plate\nitem:plate 10 in:bought > held:free"
+        self.assertEqual(told(("b", 24, cheap, False), ("s", 72, swap, True)), [("pays", 140 - 5 * 10 - 60 - 10, 140 - 78)])
+
+    def test_only_what_stayed_of_a_purchase_goes_back(self):
+        books, cash = Store(1000, ("plate", 20, 400, "aurora")), "asset:cash place=treasury"
+        books.buy("b", 24, "plate", 10, 50, "purpose=shop", evidence=False)
+        books.add("c", 24, "buy", "place=aurora purpose=order-1 party=vega", f"cr 30 asset:stock item=plate > {cash}\nitem:plate 6 held:free > in:bought", known=30, corrects="b", evidence=False)
+        books.forth("s", 72, "plate", 8, 20 + 100, 200, "purpose=shop party=vega")
+        self.assertEqual(self.ends(self.flows(books, policy(SHOPS)), "shop"), [("pays", 200 - 100 - 75, 200 - 120)])
+        books = Store(1000, ("plate", 20, 200, "aurora"))
+        books.add("b", 24, "buy", "place=aurora purpose=shop party=vega", f"cr 10 {cash} > expense:supplies item=plate\nitem:plate 10 in:bought > out:used", evidence=False)
+        books.forth("s", 72, "plate", 10, 50, 90, "purpose=shop party=vega")
+        self.assertEqual(self.ends(self.flows(books, policy(SHOPS)), "shop"), [("pays", 90 - 50 - 10, 90 - 50)])
+
+    def test_goods_that_go_back_from_two_stores_leave_each_at_its_own_cost(self):
+        books = Store(1000, ("plate", 10, 200, "aurora"), ("plate", 10, 100, "hold:pilot-1"))
+        books.buy("b", 24, "plate", 10, 10, "purpose=shop", evidence=False)
+        books.add("s", 72, "sell", "place=aurora purpose=shop party=vega", """cr 5 asset:stock item=plate > asset:cash place=treasury
+            cr 5 asset:stock item=plate place=hold:pilot-1 > asset:cash place=treasury
+            cr 80 revenue:gain item=plate > asset:cash place=treasury
+            item:plate 5 held:free > in:bought
+            item:plate 5 held:free place=hold:pilot-1 > in:bought""")
+        self.assertEqual(self.ends(self.docked(books, SHOPS), "shop"), [("unknown", 90 - 5 * 20 - 5 * 10, 90 - 10)])
+
+    def test_each_earlier_price_of_a_purchase_counts_in_the_store_that_hands_it_back(self):
+        books, more = Store(1000, ("plate", 20, 200, "hold:pilot-1")), dict(at="place=aurora purpose=shop party=vega", evidence=False)
+        books.buy("b", 24, "plate", 10, 30, "purpose=shop")
+        books.add("c", 24, "buy", moves="cr 20 asset:stock item=plate > asset:cash place=treasury", known=30, corrects="b", **more)
+        books.add("d", 24, "buy", moves="cr 50 asset:cash place=treasury > asset:stock item=plate", known=40, corrects="c", **more)
+        books.add("s", 72, "sell", "place=aurora purpose=shop party=vega", """cr 60 asset:stock item=plate place=hold:pilot-1 > asset:cash place=treasury
+            cr 30 revenue:gain item=plate > asset:cash place=treasury
+            item:plate 10 held:free place=hold:pilot-1 > in:bought""")
+        self.assertEqual(self.ends(self.docked(books, SHOPS), "shop"), [("pays", 90 - 60, 90 - 10)])
+
     def test_a_gain_without_a_purpose_loses_what_its_claim_does_not_lose_already(self):
         claim = "asset:receivable lot=claim-1"
         works = [purpose("firm", None, "earn"), purpose("shop", "firm", "earn"), purpose("order-1", "firm", "earn", "order")]

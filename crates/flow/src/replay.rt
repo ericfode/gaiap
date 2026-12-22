@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use ledger::chart::Element;
 use ledger::model::{Move, NONE, Sym};
 use crate::acts::near;
+use crate::forth::{Forth, Forths, bought, fixed, returns};
 use crate::purposes::proven;
 use crate::repeats::Repeats;
 use crate::roles::Spot;
@@ -22,9 +23,9 @@ pub struct Replay {
 pub type Key = (Sym, Sym, Sym);
 
 #[derive(Debug, Clone, Copy, Default)]
-struct Held {
-    units: i128,
-    cost: i128,
+pub struct Held {
+    pub units: i128,
+    pub cost: i128,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -42,15 +43,33 @@ struct What {
 struct Out {
     first: usize,
     units: i128,
-    fixed: i128,
     paid: i128,
+    back: Held,
+    price: i128,
+    cash: i128,
     money: Vec<(u32, i128)>,
     goods: Vec<(u32, i128)>,
+    sent: Vec<(u32, i128)>,
+    homes: Vec<(u32, i128)>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Kept {
+    units: i128,
+    price: i128,
+    cost: i128,
+}
+
+struct Gone {
+    sold: i128,
+    back: i128,
+    rest: Held,
 }
 
 struct Player<'a, 'b> {
     scope: &'b Scope<'a>,
     registry: &'b Registry<'a>,
+    forths: &'b Forths,
     whats: Vec<What>,
     pools: BTreeMap<Key, Held>,
     works: BTreeMap<Sym, i128>,
@@ -81,7 +100,7 @@ impl Replay {
             }
         }
         if whats.is_empty() { return Replay::default(); }
-        let mut player = Player { scope, registry, whats, pools: BTreeMap::new(), works: BTreeMap::new(), other: BTreeMap::new(), jobs: BTreeMap::new(), out: Replay::default() };
+        let mut player = Player { scope, registry, forths: &turns.forths, whats, pools: BTreeMap::new(), works: BTreeMap::new(), other: BTreeMap::new(), jobs: BTreeMap::new(), out: Replay::default() };
         for rank in 0..dated {
             for (what, shift) in starts.remove(&rank).unwrap_or_default() { player.begin(what, shift); }
             player.follow(rank);
@@ -150,16 +169,28 @@ impl Held {
 
     fn less(self, other: Held) -> Held { Held { units: self.units - other.units, cost: self.cost - other.cost } }
 
+    fn part(self, units: i128) -> i128 { if units <= 0 || self.units <= 0 { 0 } else { near(self.cost.saturating_mul(units), self.units).unwrap_or(0) } }
+
     fn takes(self, units: i128) -> i128 {
         if units <= self.units { near(self.cost.saturating_mul(units), self.units).unwrap_or(0) } else if self.units > 0 { self.cost } else { 0 }
     }
 
-    fn costs(self, out: &Out) -> i128 {
-        let short = (out.units - self.units).max(0);
-        self.takes(out.units) + if short == 0 { 0 } else { near(out.paid.saturating_mul(short), out.units).unwrap_or(0) }
+    fn gives(self, back: Held, booked: Held) -> i128 {
+        if back.units <= 0 { return back.cost; }
+        if self.units < back.units { return self.cost + booked.part(back.units - self.units); }
+        if self.units == back.units || self.cost < back.cost { self.cost } else { back.cost }
     }
 
-    fn after(self, out: &Out) -> Held { Held { units: (self.units - out.units).max(0), cost: (self.cost - self.takes(out.units) - out.fixed).max(0) } }
+    fn leave(self, out: &Out, kept: Kept, strict: bool) -> Gone {
+        let back = Held { units: out.back.units - kept.units, cost: if strict { out.price - kept.price } else { out.back.cost - kept.cost } };
+        let gives = if strict { self.gives(back, out.back) } else { back.cost };
+        let left = Held { units: (self.units - back.units).max(0), cost: (self.cost - gives).max(0) };
+        let (units, booked) = (out.units + kept.units, out.paid + kept.cost);
+        let short = (units - left.units).max(0);
+        let whole = left.takes(units) + if short == 0 { 0 } else { near(booked.saturating_mul(short), units).unwrap_or(0) };
+        let own = if kept.units == 0 { whole } else { near(whole.saturating_mul(out.units), units).unwrap_or(0) };
+        Gone { sold: own, back: gives + whole - own, rest: Held { units: (left.units - units).max(0), cost: left.cost - left.takes(units) } }
+    }
 }
 
 fn cut(amount: i128, parts: &[(u32, i128)]) -> Vec<(u32, i128)> {
@@ -208,9 +239,11 @@ impl Player<'_, '_> {
             if from.is_some() && from == to { continue; }
             if let Some(key) = from {
                 let out = outs.entry(key).or_insert_with(|| Out { first: index, ..Out::default() });
-                if !money { out.units += amount; out.goods.push((m.to, amount)); }
-                else if matches!(scope.spot(m.to), Spot::Purse | Spot::Outside) { out.fixed += amount; }
-                else { out.paid += amount; out.money.push((m.to, amount)); }
+                let (purse, still) = (scope.spot(m.to) == Spot::Purse, fixed(scope, entry, m));
+                if returns(scope, m) { out.back.units += amount; out.sent.push((m.to, amount)); }
+                else if !money { out.units += amount; out.goods.push((m.to, amount)); }
+                else if still { out.back.cost += amount; if purse { out.cash += amount; } else { out.homes.push((m.to, amount)); } }
+                else { out.paid += amount; if !purse { out.money.push((m.to, amount)); } }
             }
             if let Some(key) = to {
                 let held = brings.entry(key).or_default();
@@ -224,7 +257,10 @@ impl Player<'_, '_> {
         let (mut outs, mut left): (Vec<(Key, Out)>, Vec<(Sym, (usize, Vec<(u32, i128)>))>) = (outs.into_iter().collect(), left.into_iter().collect());
         outs.sort_by_key(|row| row.1.first);
         left.sort_by_key(|row| row.1.0);
-        for (key, out) in &outs { self.leave(rank, *key, out, &mut later); }
+        for (key, out) in &mut outs {
+            self.sends(rank, *key, out);
+            self.leave(rank, *key, out, &mut later);
+        }
         for (lot, amount) in fed { *self.works.entry(lot).or_insert(0) += amount; }
         for (lot, (_, parts)) in left { self.finish(rank, lot, &parts, &mut later); }
         for (key, more) in brings {
@@ -234,18 +270,57 @@ impl Player<'_, '_> {
         for (key, what, cost) in later { self.differs(key, what, Held { units: 0, cost }); }
     }
 
+    fn sends(&self, rank: usize, key: Key, out: &mut Out) {
+        if out.back.units == 0 { return; }
+        let sum = |part: fn(&Forth) -> u64| self.forths.by(rank).filter(|forth| forth.key == key).map(|forth| part(forth) as i128).sum::<i128>();
+        if out.back.cost == 0 && out.paid > 0 {
+            out.back.cost = sum(|forth| forth.cost);
+            out.paid -= out.back.cost;
+            out.homes = out.money.clone();
+        } else { out.homes.extend(cut(out.cash, &out.sent)); }
+        let known = sum(|forth| forth.came);
+        out.price = if sum(|forth| forth.units) < out.back.units { known.max(out.back.cost) } else { known };
+        if out.homes.is_empty() { out.homes = out.sent.clone(); }
+    }
+
     fn leave(&mut self, rank: usize, key: Key, out: &Out, later: &mut Vec<(Key, usize, i128)>) {
         let held = self.pools.get(&key).copied().unwrap_or_default();
-        let rest = held.after(out);
-        for (what, more) in self.other.remove(&key).unwrap_or_default() {
-            let other = held.with(more);
-            let differs = other.after(out).less(rest);
-            if differs.units != 0 || differs.cost != 0 { self.other.entry(key).or_default().insert(what, differs); }
-            let cost = other.costs(out) - held.costs(out);
-            let parts = if out.paid > 0 { &out.money } else { &out.goods };
-            for (cell, part) in cut(cost, parts) { self.lands(rank, cell, what, part, later); }
+        let strict = held.gives(Held { units: out.back.units, cost: out.price }, out.back) == out.back.cost;
+        let gone = held.leave(out, Kept::default(), strict);
+        let mut others = self.other.remove(&key).unwrap_or_default();
+        for forth in self.forths.by(rank).filter(|forth| forth.key == key) {
+            let upto = |rank: usize| self.whats.partition_point(|what| what.rank < rank);
+            for what in upto(forth.of)..upto(forth.of + 1) { others.entry(what).or_default(); }
         }
-        self.pools.insert(key, Held { units: rest.units, cost: (held.cost - out.paid - out.fixed).max(0) });
+        for (what, more) in others {
+            let other = held.with(more).leave(out, self.stays(rank, key, what), strict);
+            let differs = other.rest.less(gone.rest);
+            if differs.units != 0 || differs.cost != 0 { self.other.entry(key).or_default().insert(what, differs); }
+            let parts = if out.money.is_empty() { &out.goods } else { &out.money };
+            for (cell, part) in cut(other.sold - gone.sold, parts).into_iter().chain(cut(other.back - gone.back, &out.homes)) { self.lands(rank, cell, what, part, later); }
+        }
+        self.pools.insert(key, Held { units: gone.rest.units, cost: (held.cost - out.paid - out.back.cost).max(0) });
+    }
+
+    fn stays(&self, rank: usize, key: Key, what: usize) -> Kept {
+        let what = &self.whats[what];
+        let mut out = Kept::default();
+        for forth in self.forths.by(rank).filter(|forth| forth.of == what.rank && forth.key == key) {
+            let units = forth.units as i128;
+            let was = self.version(what, forth.unit);
+            let back = was.units.clamp(0, units);
+            let cost = Held { units, cost: forth.cost as i128 }.part(units - back);
+            out = Kept { units: out.units + units - back, price: out.price + forth.came as i128 - was.part(back), cost: out.cost + cost };
+        }
+        out
+    }
+
+    fn version(&self, what: &What, unit: Sym) -> Held {
+        let (scope, entry) = (self.scope, self.scope.entry(what.rank));
+        if what.way == WHOLE { return Held::default(); }
+        let gone: Vec<Move> = if what.way == LOOSE { entry.moves.iter().filter(|m| !proven(entry, m.basis)).copied().collect() } else { scope.undone(what.rank)[what.way - 1].moves.clone() };
+        let left = bought(scope, &entry.moves, unit).less(bought(scope, &gone, unit));
+        Held { units: left.units.max(0), cost: left.cost.max(0) }
     }
 
     fn finish(&mut self, rank: usize, lot: Sym, parts: &[(u32, i128)], later: &mut Vec<(Key, usize, i128)>) {
@@ -265,7 +340,7 @@ impl Player<'_, '_> {
         if let Some(key) = pool(scope, cell) { later.push((key, what, amount)); return; }
         if let Some(lot) = job(scope, cell) { self.works(lot, what, amount); return; }
         if class.code == "out:spent" { self.works(scope.own(cell, 'l'), what, amount); return; }
-        if class.element != Element::Expense && (class.element != Element::Out || class.code == "out:missing") { return; }
+        if !matches!(class.element, Element::Expense | Element::In) && (class.element != Element::Out || class.code == "out:missing") { return; }
         let at = self.registry.find(scope.dim(cell, scope.entry(rank), 'q')).unwrap_or(self.registry.rows.len());
         let key = (self.whats[what].rank, self.whats[what].way);
         for ever in [false, true] {

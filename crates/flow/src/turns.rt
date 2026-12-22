@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{Entry, Sym};
+use crate::forth::Forths;
 use crate::repeats::seen;
 use crate::roles::Spot;
 use crate::scope::{Kind, Scope, generated};
@@ -15,6 +16,7 @@ pub struct Turn<'a> {
 
 #[derive(Default)]
 pub struct Turns<'a> {
+    pub forths: Forths,
     rows: Vec<Turn<'a>>,
     of: BTreeMap<usize, Vec<usize>>,
     by: BTreeMap<usize, Vec<usize>>,
@@ -31,7 +33,7 @@ impl<'a> Turns<'a> {
                 if let Some(cause) = back.evidence.first() { found.push((of, *cause, back)); }
             }
         }
-        let mut out = Turns::default();
+        let mut out = Turns { forths: Forths::new(scope), ..Turns::default() };
         if found.is_empty() { return out; }
         let causes: BTreeSet<Sym> = found.iter().map(|row| row.1).collect();
         let mut ranks: BTreeMap<Sym, usize> = BTreeMap::new();
@@ -56,6 +58,8 @@ impl<'a> Turns<'a> {
     pub fn of(&self, rank: usize) -> impl Iterator<Item = &Turn<'a>> { self.of.get(&rank).into_iter().flatten().map(|at| &self.rows[*at]) }
 
     pub fn by(&self, rank: usize) -> impl Iterator<Item = &Turn<'a>> { self.by.get(&rank).into_iter().flatten().map(|at| &self.rows[*at]) }
+
+    pub fn linked(&self, rank: usize) -> bool { self.of.contains_key(&rank) || self.by.contains_key(&rank) || self.forths.of(rank).next().is_some() }
 }
 
 struct Deal<'b> {
