@@ -20,7 +20,7 @@ BOOK, LANTERN = ROOT / "examples/book", ROOT / "examples/lantern"
 sys.path[:0] = [str(BOOK), str(LANTERN)]
 
 from book_events import US, World, rows_of
-from book_refused import CHAINS, EVENTS, FEE, FIELDS, FOUNDRY, POLICIES, START, TRIP, into, ore, quote, spend
+from book_refused import AURORA, CHAINS, EVENTS, FEE, FIELDS, FOUNDRY, POLICIES, START, TRIP, asset, begin, cash, good, into, ore, quote, spend, till
 from book_replay import COST, DIMS, INCOME, LOTS, MONEY, RANKS, TAKES, code, journal, replay
 import make
 import plan
@@ -413,14 +413,19 @@ def explained(entries, roots):
     return cleared
 
 
+def twice(name, events):
+    out, why = book(events)
+    assert not why, f"{name}: {why}"
+    entries, worked = read(out), journal(events, US)
+    for found, row in zip_longest(map(told, entries), worked):
+        assert row and found == {key: row[key] for key in (*HEAD, "moves")}, f"{name}: {found} and not {row}"
+    return out, entries, worked
+
+
 def judged(seed):
     world, seen = World(seed, SIZE), Counter()
     for events in (world.events, world.late()):
-        out, why = book(events)
-        assert not why, f"{seed}: {why}"
-        entries, worked = read(out), journal(events, US)
-        for found, row in zip_longest(map(told, entries), worked):
-            assert row and found == {key: row[key] for key in (*HEAD, "moves")}, f"{seed}: {found} and not {row}"
+        out, entries, worked = twice(seed, events)
         seen["cleared"] += explained(entries, {row["id"]: row["root"] for row in worked})
         seen["corrected"] += sum(entry["revision"] > 1 for entry in entries)
         mixed = [*events, world.one(events)]
@@ -440,7 +445,36 @@ def judged(seed):
     return seen + Counter(event["kind"] for event in world.events)
 
 
+SHIP, ORDER, QUARRY, NOON, LATER = {"lot": "hauler-1"}, {"lot": "order-1", **FOUNDRY}, {"place": "quarry"}, {"t": 50_000}, {"known": 90_000}
+SEEN = [("count", {"goods": ore(5)}, QUARRY, NOON), ("move", {"goods": ore(2), "from": SHIP, "to": QUARRY}, {}, NOON)]
+LATE = {
+    "a write-down before the count never happened": [
+        ("impair", {"plant": [asset("hauler-1", 45)]}, {}, {**NOON, "id": "second"}), ("count", {"goods": [good("hauler", 1, **SHIP)]}, QUARRY, {**NOON, "id": "first"}),
+        ("void", {}, {}, {"corrects": "second", "revision": 2, **LATER})],
+    "a purchase elsewhere changes what found goods are worth": [*SEEN, ("buy", {"goods": ore(10, amount=30_00), "by": [cash(30_00)]}, AURORA, {"t": 20_000, **LATER})],
+    "a purchase that cost less changes what found goods are worth": [
+        ("buy", {"goods": ore(10, amount=30_00), "by": [cash(30_00)]}, AURORA, {"id": "bought"}), *SEEN,
+        ("buy", {"goods": ore(10, amount=20_00), "by": [cash(20_00)]}, AURORA, {"corrects": "bought", "revision": 2, **LATER})],
+    "old goods without a price turn out to be free": [
+        ("open", {"goods": ore(10, amount=None)}, AURORA, {"id": "old"}), *SEEN, ("open", {"goods": ore(10, amount=0)}, AURORA, {"corrects": "old", "revision": 2, **LATER})],
+    "goods from elsewhere had joined a command without an answer": [
+        ("open", {"goods": ore(10, amount=30_00)}, QUARRY), begin("order-1", "unresolved", cash=[till(5)]), ("count", {"goods": ore(12)}, FOUNDRY, NOON), ("move", {"goods": ore(3), "from": QUARRY, "to": ORDER}, {}, {"t": 40_000, **LATER})],
+    "what was set aside was a command without an answer": [
+        ("open", {"goods": ore(10, amount=30_00)}, QUARRY), (*begin("order-1", "reserve", cash=[till(5)]), {"id": "order"}), ("move", {"goods": ore(3), "from": QUARRY, "to": ORDER}),
+        ("count", {"goods": ore(12)}, FOUNDRY), (*begin("order-1", "unresolved", cash=[till(5)]), {"corrects": "order", "revision": 2, **LATER})],
+    "a trip had brought what was moved on in the same moment": [
+        TRIP, ("move", {"goods": ore(3), "from": QUARRY, "to": AURORA}, {}, NOON), ("yield", {"goods": ore(3), "to": QUARRY, "final": True}, {"lot": "trip-1"}, {**NOON, **LATER})],
+    "an unanswered command keeps goods without a price": [
+        ("open", {"goods": [good("plate", 6)]}, FOUNDRY), begin("order-1", "unresolved", goods=[good("plate", 4)]), ("count", {"goods": [good("plate", 5)]}, FOUNDRY)],
+}
+
+
 class Worlds(Case):
+    def test_a_late_event_reaches_all_that_looked_before(self):
+        for name, events in LATE.items():
+            with self.subTest(name):
+                twice(name, make.written([START, *events]))
+
     def test_random_worlds_agree_with_a_second_calculation(self):
         with ProcessPoolExecutor(4) as pool:
             seen = sum(pool.map(judged, range(WORLDS)), Counter())

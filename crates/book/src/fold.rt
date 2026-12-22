@@ -1,17 +1,32 @@
 use std::collections::{BTreeMap, BTreeSet};
-use ledger::chart::Element;
 use ledger::model::{Basis, Journal, Sym};
 use wire::R;
-use crate::books::{Books, Lot, Step, Wait};
+use crate::books::{Books, Fact, Step, Turn, Wait};
 use crate::event::Event;
-use crate::issue::{Chain, Gaps};
+use crate::issue::{Chain, Gaps, change};
 use crate::words::{KINDS, LOOKS};
 use crate::{assets, facts, making, money, trade};
 
-struct Applied {
+struct Act {
     chain: usize,
+    event: usize,
+    own: usize,
     steps: Vec<Step>,
-    saved: Vec<(Sym, Option<Lot>)>,
+    turns: Vec<Turn>,
+    facts: Vec<Fact>,
+}
+
+struct Round {
+    time: u64,
+    looks: bool,
+    in_turn: bool,
+    acts: Vec<Act>,
+}
+
+struct News {
+    stale: BTreeSet<Fact>,
+    moved: Vec<(usize, Vec<Step>)>,
+    gone: BTreeSet<usize>,
 }
 
 struct Fold<'a> {
@@ -19,17 +34,15 @@ struct Fold<'a> {
     events: &'a [Event],
     chains: Vec<Chain>,
     times: BTreeMap<u64, Vec<usize>>,
-    applied: Vec<Applied>,
+    rounds: Vec<Round>,
     held: BTreeMap<usize, String>,
     gaps: Gaps,
 }
 
-const PROOFS: usize = 8;
-
 pub fn run(books: Books, events: &[Event]) -> R<Journal> {
     let mut order: Vec<usize> = (0..events.len()).collect();
     order.sort_by_key(|i| (events[*i].admitted, events[*i].effective, events[*i].revision, books.text(events[*i].id).to_string()));
-    let mut fold = Fold { books, events, chains: Vec::new(), times: BTreeMap::new(), applied: Vec::new(), held: BTreeMap::new(), gaps: BTreeMap::new() };
+    let mut fold = Fold { books, events, chains: Vec::new(), times: BTreeMap::new(), rounds: Vec::new(), held: BTreeMap::new(), gaps: BTreeMap::new() };
     let mut roots = BTreeMap::new();
     for batch in order.chunk_by(|one, other| events[*one].admitted == events[*other].admitted) { fold.batch(batch, &mut roots)?; }
     match fold.held.iter().min_by_key(|(chain, _)| fold.rank(**chain)) {
@@ -40,6 +53,8 @@ pub fn run(books: Books, events: &[Event]) -> R<Journal> {
 
 impl<'a> Fold<'a> {
     fn event(&self, chain: usize) -> &'a Event { &self.events[self.chains[chain].event] }
+
+    fn looks(&self, chain: usize) -> bool { KINDS[self.event(chain).kind].rank >= LOOKS }
 
     fn rank(&self, chain: usize) -> (u64, bool, u8, bool, String) {
         let e = self.event(chain);
@@ -59,92 +74,141 @@ impl<'a> Fold<'a> {
             self.chains[chain].fresh = true;
         }
         let since = new.iter().map(|i| events[*i].effective).min().unwrap_or(0);
-        let mut gone = BTreeSet::new();
-        while let Some(last) = self.applied.pop_if(|last| events[self.chains[last.chain].event].effective >= since) {
-            self.books.undo(&last.steps, &last.saved);
-            gone.insert(last.chain);
+        let mut old = Vec::new();
+        while let Some(round) = self.rounds.pop_if(|round| round.time >= since) {
+            self.back(&round.acts);
+            old.push(round);
         }
-        let first = self.applied.len();
-        let times: Vec<u64> = self.times.range(since..).map(|row| *row.0).collect();
-        for time in times { self.moment(time)?; }
-        let now = events[new[0]].admitted;
-        let mut late: Vec<(u64, Sym)> = new.iter().map(|i| (events[*i].effective, events[*i].id)).collect();
-        late.sort_by_key(|(time, id)| (*time, self.books.text(*id).to_string()));
-        for at in first..self.applied.len() {
-            let chain = self.applied[at].chain;
-            gone.remove(&chain);
-            let steps = self.applied[at].steps.clone();
-            self.publish(chain, steps, now, &late)?;
-        }
-        for chain in gone { self.publish(chain, Vec::new(), now, &late)?; }
-        Ok(())
-    }
-
-    fn publish(&mut self, chain: usize, steps: Vec<Step>, now: u64, late: &[(u64, Sym)]) -> R<()> {
-        let e = self.event(chain);
-        let known: Vec<Sym> = late.iter().filter(|(time, _)| *time <= e.effective).map(|row| row.1).collect();
-        self.chains[chain].issue(&mut self.books.j, &mut self.gaps, e, steps, now, &known[known.len().saturating_sub(PROOFS)..])
-    }
-
-    fn moment(&mut self, time: u64) -> R<()> {
-        let mut chains = self.times.get(&time).cloned().unwrap_or_default();
-        if chains.len() > 1 { chains.sort_by_cached_key(|chain| self.rank(*chain)); }
-        let first = self.applied.len();
-        for looks in [false, true] {
-            let mut ready: BTreeSet<usize> = (0..chains.len()).filter(|at| (KINDS[self.event(chains[*at]).kind].rank >= LOOKS) == looks).collect();
-            let mut waits: BTreeMap<usize, Wait> = BTreeMap::new();
-            loop {
-                let short = |waits: &BTreeMap<usize, Wait>| waits.iter().find(|row| matches!(row.1, Wait::Goods(..))).map(|row| *row.0);
-                let strict = !ready.is_empty();
-                let Some(at) = ready.pop_first().or_else(|| short(&waits)) else { break };
-                match self.attempt(chains[at], strict) {
-                    Ok(()) => {
-                        waits.remove(&at);
-                        self.held.remove(&chains[at]);
-                        let last = &self.applied[self.applied.len() - 1];
-                        ready.extend(waits.iter().filter(|(_, wait)| last.wakes(**wait)).map(|row| *row.0));
-                        waits.retain(|at, _| !ready.contains(at));
-                    }
-                    Err(why) => {
-                        waits.insert(at, self.books.wait);
-                        self.held.insert(chains[at], why);
-                    }
+        let held = self.held.keys().map(|chain| self.event(*chain).effective).filter(|time| *time >= since);
+        let mut unsettled: BTreeSet<u64> = new.iter().map(|i| events[*i].effective).chain(held).collect();
+        let mut news = News { stale: BTreeSet::new(), moved: Vec::new(), gone: BTreeSet::new() };
+        while let Some(time) = [old.last().map(|round| round.time), unsettled.first().copied()].into_iter().flatten().min() {
+            let settled = !unsettled.remove(&time);
+            for looks in [false, true] {
+                match old.pop_if(|round| (round.time, round.looks) == (time, looks)) {
+                    Some(was) if settled && self.stands(&was, &news.stale) => self.rounds.push(was),
+                    None if settled => {}
+                    was => self.round(time, looks, was, &mut news)?,
                 }
             }
-            self.tills(first)?;
+        }
+        let mut late: Vec<(u64, Sym)> = new.iter().map(|i| (events[*i].effective, events[*i].id)).collect();
+        late.sort_by_key(|(time, id)| (*time, self.books.text(*id).to_string()));
+        for (chain, steps) in news.moved.into_iter().chain(news.gone.into_iter().map(|chain| (chain, Vec::new()))) {
+            let e = self.event(chain);
+            self.chains[chain].issue(&mut self.books.j, &mut self.gaps, e, steps, events[new[0]].admitted, &late)?;
         }
         Ok(())
     }
 
-    fn tills(&mut self, first: usize) -> R<()> {
-        for at in (first..self.applied.len()).rev() {
-            let cells: Vec<u32> = self.applied[at].steps.iter().flat_map(|step| [step.from, step.to]).collect();
-            for cell in cells {
-                let kept = matches!(self.books.j.element(cell), Element::Asset | Element::Liability);
-                if !kept || self.books.overdrawn(cell) == 0 { continue; }
-                self.books.gap(cell, self.books.overdrawn(cell), self.books.has(cell) == 0)?;
-                let steps = std::mem::take(&mut self.books.steps);
-                self.applied[at].steps.extend(steps);
+    fn back(&mut self, acts: &[Act]) { for act in acts.iter().rev() { self.books.undo(&act.steps, &act.turns); } }
+
+    fn stands(&mut self, was: &Round, stale: &BTreeSet<Fact>) -> bool {
+        if was.acts.iter().any(|act| act.reads(stale)) { return false; }
+        let mut stands = true;
+        for act in &was.acts {
+            self.books.redo(&act.steps, &act.turns);
+            stands &= self.books.room(&act.steps).is_ok();
+        }
+        stands &= was.acts.iter().flat_map(|act| &act.steps).all(|step| self.books.overdrawn(step.from) == 0 && self.books.overdrawn(step.to) == 0);
+        if !stands { self.back(&was.acts); }
+        stands
+    }
+
+    fn round(&mut self, time: u64, looks: bool, was: Option<Round>, news: &mut News) -> R<()> {
+        let mut chains: Vec<usize> = self.times.get(&time).cloned().unwrap_or_default();
+        chains.retain(|chain| self.looks(*chain) == looks);
+        if chains.len() > 1 { chains.sort_by_cached_key(|chain| self.rank(*chain)); }
+        let (repeats, was) = was.map_or((false, Vec::new()), |was| (was.in_turn, was.acts));
+        let (mut old, mut evened): (BTreeMap<usize, Act>, Vec<Step>) = (BTreeMap::new(), Vec::new());
+        for mut act in was {
+            evened.extend(act.steps.split_off(act.own));
+            if act.event == self.chains[act.chain].event { old.insert(act.chain, act); } else { self.differ(Some(&act), None, news); }
+        }
+        let (mut acts, mut waits, mut in_turn): (Vec<Act>, BTreeMap<usize, Wait>, bool) = (Vec::new(), BTreeMap::new(), true);
+        let mut ready: BTreeSet<usize> = (0..chains.len()).collect();
+        loop {
+            let strict = !ready.is_empty();
+            let short = waits.iter().find(|row| matches!(row.1, Wait::Goods(..))).map(|row| *row.0);
+            let Some(at) = ready.pop_first().or(short) else { break };
+            match self.turn(chains[at], strict, old.remove(&chains[at]), repeats, news) {
+                Ok(act) => {
+                    waits.remove(&at);
+                    self.held.remove(&chains[at]);
+                    ready.extend(waits.iter().filter(|(_, wait)| act.wakes(**wait)).map(|row| *row.0));
+                    waits.retain(|at, _| !ready.contains(at));
+                    acts.push(act);
+                }
+                Err(why) => {
+                    in_turn = false;
+                    waits.insert(at, self.books.wait);
+                    self.held.insert(chains[at], why);
+                }
             }
         }
+        self.even(&mut acts)?;
+        self.mark(&evened, &acts.iter().flat_map(|act| &act.steps[act.own..]).copied().collect::<Vec<Step>>(), news);
+        for act in acts.iter().filter(|act| act.steps != self.chains[act.chain].booked) { news.moved.push((act.chain, act.steps.clone())); }
+        if !acts.is_empty() { self.rounds.push(Round { time, looks, in_turn, acts }); }
         Ok(())
     }
 
-    fn attempt(&mut self, chain: usize, strict: bool) -> R<()> {
+    fn turn(&mut self, chain: usize, strict: bool, mut was: Option<Act>, repeats: bool, news: &mut News) -> R<Act> {
+        if let Some(act) = was.take_if(|act| repeats && !act.reads(&news.stale)) {
+            self.books.redo(&act.steps, &act.turns);
+            if self.books.room(&act.steps).is_ok() { return Ok(act); }
+            self.books.undo(&act.steps, &act.turns);
+            was = Some(act);
+        }
+        let done = self.attempt(chain, strict);
+        self.differ(was.as_ref(), done.as_ref().ok(), news);
+        done
+    }
+
+    fn attempt(&mut self, chain: usize, strict: bool) -> R<Act> {
         let e = self.event(chain);
         let basis = e.deed.basis.unwrap_or(if e.evidence.is_empty() { Basis::Asserted } else { Basis::Observed });
         self.books.start(e.at, e.effective, basis, strict);
-        let done = act(&mut self.books, e).and_then(|_| self.books.room());
-        let steps = std::mem::take(&mut self.books.steps);
-        let saved = std::mem::take(&mut self.books.saved);
-        if done.is_err() { self.books.undo(&steps, &saved); } else { self.applied.push(Applied { chain, steps, saved }); }
-        done
+        let done = act(&mut self.books, e);
+        let (steps, turns) = (std::mem::take(&mut self.books.steps), std::mem::take(&mut self.books.turns));
+        let done = done.and_then(|_| self.books.room(&steps));
+        if done.is_err() { self.books.undo(&steps, &turns); }
+        done.map(|_| Act { chain, event: self.chains[chain].event, own: steps.len(), steps, turns, facts: self.books.noted() })
+    }
+
+    fn even(&mut self, acts: &mut [Act]) -> R<()> {
+        for act in acts.iter_mut().rev() {
+            for at in 0..act.own {
+                for cell in [act.steps[at].from, act.steps[at].to] {
+                    let short = self.books.overdrawn(cell);
+                    if short == 0 { continue; }
+                    self.books.gap(cell, short, self.books.has(cell) == 0)?;
+                    act.steps.append(&mut self.books.steps);
+                    act.facts.extend(self.books.noted());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn differ(&self, old: Option<&Act>, new: Option<&Act>, news: &mut News) {
+        self.mark(old.map_or(&[], |act| &act.steps), new.map_or(&[], |act| &act.steps), news);
+        let (one, other) = (old.map_or(&[][..], |act| &act.turns), new.map_or(&[][..], |act| &act.turns));
+        if one != other { for turn in one.iter().chain(other) { news.stale.extend(self.books.turned(turn.id)); } }
+        if let Some(act) = old { news.gone.insert(act.chain); }
+        if let Some(act) = new { news.gone.remove(&act.chain); }
+    }
+
+    fn mark(&self, old: &[Step], new: &[Step], news: &mut News) {
+        for step in change(old, new) { for cell in [step.from, step.to] { news.stale.extend(self.books.told(cell)); } }
     }
 }
 
-impl Applied {
+impl Act {
+    fn reads(&self, stale: &BTreeSet<Fact>) -> bool { self.facts.iter().any(|fact| stale.contains(fact)) }
+
     fn wakes(&self, wait: Wait) -> bool {
-        let changed = |id: Sym| self.saved.iter().any(|row| row.0 == id);
+        let changed = |id: Sym| self.turns.iter().any(|turn| turn.id == id);
         match wait {
             Wait::Goods(cell, id) => changed(id) || self.steps.iter().any(|step| step.to == cell),
             Wait::Lot(id) => changed(id),
