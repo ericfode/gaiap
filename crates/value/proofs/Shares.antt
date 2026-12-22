@@ -1,0 +1,16 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Shares ⦃this_target : ThisTarget⦄ where
+
+from Rattle.value.crate.needs use shares-share-loop-i-preserved-goal
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Rattle.tally.specs.Theorems.Sums use sum-append
+from RattleGenerated.Prelude use ◌%◌, ◌+◌, ◌≡◌
+from RattleLanguage.Target use address_space
+from native.List use lengths
+
+pub shares-share-loop-i-preserved {𝓁} : shares-share-loop-i-preserved-goal {𝓁}
+shares-share-loop-i-preserved known =
+    let parts = drop_next known.clear-known.result.0 known.loop-i.i {x = known.element-value.value} grind in
+    let shares = drop_next known.match-split.shares known.loop-i.i {x = known.element-value-2.value} grind in
+    let next : (known.loop-i.i + 1) % address_space known.target ≡ known.loop-i.i + 1 = grind in
+    rw next (grind lengths, grind (parts, shares, sum-append))

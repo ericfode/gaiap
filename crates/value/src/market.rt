@@ -1,0 +1,104 @@
+use std::collections::BTreeMap;
+use ledger::policy::{Quote, Way};
+use wire::R;
+use crate::plan::{FINE, GRID, Need, SLACK, Source, WHOLE};
+
+#[derive(Clone, Copy)]
+pub enum Origin<'a> {
+    Ask(&'a Quote),
+    Way(&'a Way),
+}
+
+pub struct Market<'a> {
+    pub goods: Vec<(&'a str, &'a str)>,
+    pub sources: Vec<Source>,
+    pub origins: Vec<Origin<'a>>,
+    pub givers: Vec<Vec<usize>>,
+    pub least: Vec<u128>,
+    pub picks: Vec<usize>,
+    places: BTreeMap<(&'a str, &'a str), usize>,
+}
+
+pub const UNKNOWN: u128 = u128::MAX;
+const ROUNDS: usize = 100_000;
+
+impl<'a> Market<'a> {
+    pub fn new(asks: &[&'a Quote], ways: &[(&'a Way, u64)]) -> R<Market<'a>> {
+        let mut it = Market { goods: Vec::new(), sources: Vec::new(), origins: Vec::new(), givers: Vec::new(), least: Vec::new(), picks: Vec::new(), places: BTreeMap::new() };
+        for ask in asks {
+            let good = it.good(&ask.item, &ask.place);
+            let costs = ask.price.checked_mul(FINE).ok_or_else(|| format!("{} at {}: the price is too large", ask.item, ask.place))?;
+            it.add(Source { good, gives: 1, needs: Vec::new(), costs, most: Some(ask.depth.unwrap_or(1)) }, Origin::Ask(ask));
+        }
+        for (way, hourly) in ways {
+            let costs = way.fees.checked_mul(FINE).and_then(|fees| fees.checked_add(way.hours.checked_mul(*hourly)?)).ok_or_else(|| format!("{}: the costs are too large", way.id))?;
+            let needs = way.needs.iter().map(|need| Need { good: it.good(&need.item, &need.place), units: need.units }).collect();
+            let good = it.good(&way.gives.item, &way.gives.place);
+            it.add(Source { good, gives: way.gives.units, needs, costs, most: way.most }, Origin::Way(way));
+        }
+        let known = it.worth(true).0;
+        let starts: Vec<bool> = it.sources.iter().map(|source| source.needs.iter().all(|need| known[need.good] != UNKNOWN)).collect();
+        let (sources, origins) = (std::mem::take(&mut it.sources), std::mem::take(&mut it.origins));
+        for givers in it.givers.iter_mut() { givers.clear(); }
+        for ((source, origin), starts) in sources.into_iter().zip(origins).zip(starts) { if starts { it.add(source, origin); } }
+        (it.least, it.picks) = it.worth(false);
+        Ok(it)
+    }
+
+    fn worth(&self, up: bool) -> (Vec<u128>, Vec<usize>) {
+        let goods: Vec<usize> = (0..self.goods.len()).collect();
+        let (mut prices, mut picks) = (vec![UNKNOWN; goods.len()], vec![usize::MAX; goods.len()]);
+        let costs = |source: usize| self.sources[source].costs as u128 * GRID;
+        self.settle(&goods, &costs, true, &mut prices, &mut picks);
+        if up { return (prices, picks); }
+        self.settle(&goods, &costs, false, &mut prices, &mut vec![0; goods.len()]);
+        for price in prices.iter_mut() { if *price == UNKNOWN { *price = 0; } }
+        (prices, picks)
+    }
+
+    pub fn find(&self, item: &str, place: &str) -> Option<usize> { self.places.get(&(item, place)).copied() }
+
+    pub fn settle(&self, goods: &[usize], costs: &impl Fn(usize) -> u128, up: bool, prices: &mut [u128], picks: &mut [usize]) {
+        for _ in 0..ROUNDS {
+            let mut moved = false;
+            for &good in goods.iter().rev() {
+                for &giver in &self.givers[good] {
+                    let source = &self.sources[giver];
+                    let (gives, mut all) = (source.gives as u128, costs(giver));
+                    for need in &source.needs { all = all.saturating_add(prices[need.good].saturating_mul(need.units as u128)); }
+                    if all >= prices[good].saturating_mul(gives) { continue; }
+                    let each = if up { all.div_ceil(gives) } else { all / gives };
+                    if each < prices[good] { (prices[good], picks[good], moved) = (each, giver, true); }
+                }
+            }
+            if !moved { return; }
+        }
+    }
+
+    pub fn leave(&mut self, good: usize, price: u64) -> Option<()> {
+        self.givers[good].push(self.sources.len());
+        self.sources.push(Source { good, gives: 1, needs: Vec::new(), costs: price.checked_mul(FINE)?, most: None });
+        Some(())
+    }
+
+    pub fn take_back(&mut self, good: usize) {
+        self.givers[good].pop();
+        self.sources.pop();
+    }
+
+    fn good(&mut self, item: &'a str, place: &'a str) -> usize {
+        if let Some(good) = self.places.get(&(item, place)) { return *good; }
+        self.places.insert((item, place), self.goods.len());
+        self.goods.push((item, place));
+        self.givers.push(Vec::new());
+        self.goods.len() - 1
+    }
+
+    fn add(&mut self, source: Source, origin: Origin<'a>) {
+        self.givers[source.good].push(self.sources.len());
+        self.sources.push(source);
+        self.origins.push(origin);
+    }
+}
+
+pub fn near(parts: u128) -> u64 { ((parts + WHOLE - 1 - SLACK) / WHOLE) as u64 }
