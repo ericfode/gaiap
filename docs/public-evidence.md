@@ -103,7 +103,7 @@ The table distinguishes checks on disclosed records from judgments about the rep
 
 ## Executable witnesses
 
-The [observation module](../src/observations.rt) checks a declared projection, with [positive, contradictory and missing-data cases](../examples/v1/witness.json). Use `gaiap run` with one request. The source is an alias for the exact archived input and scope.
+The [observation module](../crates/topics/src/observations.rt) checks a declared projection, with [positive, contradictory and missing-data cases](../examples/v1/witness.json). Use `gaiap run` with one request. The source is an alias for the exact archived input and scope.
 
 ```json
 {"witness":{"source":"fill-example","kind":"fill","quantity":4,"priceEachCr":15,"totalCr":60}}
@@ -111,7 +111,7 @@ The [observation module](../src/observations.rt) checks a declared projection, w
 
 The result reports 6,000 centi-credits gross and leaves profit and settlement null. A contradictory total fails the check. `roster` compares reported versus listed entries while withholding control. `counter` requires matching subject, metric and epoch with increasing observation time. `restoration` illustrates a conditional arithmetic result, with a null answer for unknown mandatory payments. Use the full funding schedule to test delivery, timing and expansion.
 
-The [AnTT proofs](../kernel/specs/Lib.antt) quantify over possible estimators. For example, any estimator using the same quantity, price and known fee would have to return the same signed income in both cost histories. Subtracting the two required balance equations yields a contradiction. Similarly, `private-claim-not-determined` applies to any two different natural-number positions at the same projection. To apply it to a market, hold fixed every public game field and vary a private share transfer or loan agreement. Such contracts can change a holder's entitlement without modifying the public snapshot. No estimator over those fields can uniquely recover the entitlement. A disclosed register can make its own arithmetic checkable. Establishing title and identifying omitted liabilities still need additional evidence.
+The [AnTT proofs](../crates/witness/specs/Lib.antt) quantify over possible estimators. For example, any estimator using the same quantity, price and known fee would have to return the same signed income in both cost histories. Subtracting the two required balance equations yields a contradiction. Similarly, `private-claim-not-determined` applies to any two different natural-number positions at the same projection. To apply it to a market, hold fixed every public game field and vary a private share transfer or loan agreement. Such contracts can change a holder's entitlement without modifying the public snapshot. No estimator over those fields can uniquely recover the entitlement. A disclosed register can make its own arithmetic checkable. Establishing title and identifying omitted liabilities still need additional evidence.
 
 To check the archive in both the data reader and the compiled Rattle program, choose a new path. This export contains only the three numeric columns in the order quantity, whole-credit unit price, whole-credit total. No header or identity columns are included.
 

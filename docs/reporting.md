@@ -1,6 +1,6 @@
 # Publishing and comparing a close
 
-The [reporting module](../src/reporting.rt) accepts `report`, `disclosure` and `compareReports`. The [worked cases](../examples/v1/reporting.json) show each input, its result and examples of rejected submissions. Amounts are whole centi-credits in the signed 64-bit input range. Stocks, costs and counts are nonnegative except for the signed fields described below. Dates use one declared clock throughout a submission.
+The [reporting module](../crates/topics/src/reporting.rt) accepts `report`, `disclosure` and `compareReports`. The [worked cases](../examples/v1/reporting.json) show each input, its result and examples of rejected submissions. Amounts are whole centi-credits in the signed 64-bit input range. Stocks, costs and counts are nonnegative except for the signed fields described below. Dates use one declared clock throughout a submission.
 
 ## Six schedules under §600
 

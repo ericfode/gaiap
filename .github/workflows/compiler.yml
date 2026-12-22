@@ -1,0 +1,174 @@
+name: Compiler from source
+
+on:
+  push:
+    branches: [main, claude/project-thread-qw7y1f]
+    paths: [.github/workflows/compiler.yml, .github/workflows/stages.yml, toolchain/bootstrap/**, toolchain/sandbox.sh]
+  workflow_dispatch:
+    inputs:
+      fresh:
+        description: Start from nothing instead of from states that earlier runs kept
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: compiler
+
+env:
+  FRESH: ${{ inputs.fresh || false }}
+
+jobs:
+  antt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: source-antt
+          job: antt
+
+  syntax:
+    needs: antt
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: source-syntax-${{ matrix.share }}
+          from: "source-antt"
+          job: advance parse ${{ matrix.share }}/${{ strategy.job-total }}
+
+  names:
+    needs: syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: source-names
+          from: "{source-antt,source-syntax-*}"
+          job: advance translate
+
+  mir:
+    needs: names
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: source-mir-${{ matrix.share }}
+          from: "source-names"
+          job: advance translate ${{ matrix.share }}/${{ strategy.job-total }}
+
+  survey:
+    needs: mir
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: source-survey
+          from: "{source-names,source-mir-*}"
+          job: advance piece
+
+  pieces:
+    needs: survey
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: source-pieces-${{ matrix.share }}
+          from: "source-survey"
+          job: advance piece ${{ matrix.share }}/${{ strategy.job-total }}
+
+  first:
+    needs: pieces
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: source-first
+          from: "{source-survey,source-pieces-*}"
+          job: first
+
+  source:
+    needs: first
+    uses: ./.github/workflows/stages.yml
+    with:
+      fresh: ${{ inputs.fresh || false }}
+      path: source
+      shares: "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]"
+
+  finished:
+    name: Compare, keep and attest the compiler from source
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      attestations: write
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: source-fifth
+      - name: Compare with the pinned compiler
+        run: |
+          tar --extract --zstd --file state.tar.zst --one-top-level=made
+          chmod +x made/stage5/rattle
+          toolchain/fetch.sh given
+          toolchain/bootstrap/compare.sh made made/stage5/rattle given/rattle/rattle/build/rattle
+      - if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rattle-from-source
+          path: made/stage5/rattle
+          if-no-files-found: error
+          retention-days: 90
+      - if: "!cancelled()"
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: made/stage5/rattle

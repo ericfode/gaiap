@@ -1,6 +1,6 @@
 # Executable standard and proof boundary
 
-[Standard](STANDARD.md) · [Rattle source](src/main.rt) · [Verified functions](kernel/src/lib.rt) · [AnTT propositions](kernel/specs/Lib.antt) · [Conformance driver](tests/conformance.py)
+[Standard](STANDARD.md) · [Rattle source](crates/gaiap/src/main.rt) · [Verified functions](crates/witness/src/lib.rt) · [AnTT propositions](crates/witness/specs/Lib.antt) · [Conformance driver](tests/conformance.py)
 
 There is one accounting implementation. Rattle executes the calculations. AnTT is Rattle's proof language. Python drives the toolchain, reads public data and checks outputs. SQL maps existing postings to the exchange format. Neither adapter decides what the issuer earned.
 
@@ -28,7 +28,7 @@ The [operating tests](tests/operations.py) exercise the full initiative, indepen
 
 ## What has a functional proof
 
-Each of the six total functions in the [kernel](kernel/src/lib.rt) has a checked input/output contract. The main program calls these functions. The first two columns of a fill are whole units and whole credits, as declared in the archive profile.
+Each of the six total functions in the [`witness` crate](crates/witness/src/lib.rt) has a checked input/output contract. The main program calls these functions. The first two columns of a fill are whole units and whole credits, as declared in the archive profile.
 
 | Function | Statement checked for all inputs of the declared type |
 |---|---|
@@ -39,7 +39,7 @@ Each of the six total functions in the [kernel](kernel/src/lib.rt) has a checked
 | `released` | Weighted average basis released as floor of (floor(stock / 2) + quantity × basis) / stock. Zero stock returns zero. The caller rejects invalid releases. |
 | `funded` | True exactly when receipts cover other commitments plus restoration, including sums beyond 64 bits. |
 
-The [34 AnTT statements](kernel/specs/Lib.antt) additionally prove relations over mathematical natural numbers. Gains and losses are separate sides of a signed equation.
+The [34 AnTT statements](crates/witness/specs/Lib.antt) additionally prove relations over mathematical natural numbers. Gains and losses are separate sides of a signed equation.
 
 - **Public observability.** Equal observations have equal deterministic outputs. Gross and counter change are unique given their defining equations. Two continuous changes telescope. A nonnegative omitted amount leaves the observed sum as a lower bound. Identical public inputs with different private costs, commitments or scalar claims contradict a universal estimator. See [projections and counterexamples](docs/public-evidence.md).
 - **Books and transfers.** Equal extensions preserve balance. Acquisition swaps resources at cost. Identification preserves cash. Clearing cannot exceed a residual. Turnover conserves total holdings. Equal principal inflow and debt leave the residual unchanged. The freight identity relates cost, margin and transfer price.
@@ -53,19 +53,51 @@ The rest of the executable uses Rattle's default program proofs and runtime chec
 
 ## Reproduce a checked executable
 
-Use a disposable x86-64-v3 Linux environment with Python 3.11+, Bash, curl, GNU tar, zstd, sha256sum and sufficient memory and temporary storage. The build reads [Rattle revision 3237c1496](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56). The convenience script retrieves an [unofficial bootstrapped distribution](https://github.com/Decryptu/rattle-prebuilt/releases/tag/build-3237c1496). It checks the archive digest before extraction and the compiler digest afterwards. Review this trust decision before running it. A matching hash pins bytes. It provides no assurance of authorship.
+Use a disposable x86-64-v3 Linux environment that has Python 3.11 with pip, Bash, curl, GNU tar, zstd and bubblewrap. [`toolchain/jail.sh`](toolchain/jail.sh) installs bubblewrap on Ubuntu.
 
 ```sh
-work=$(mktemp -d)
-bash toolchain/fetch.sh "$work/compiler"
-python3 toolchain/verify.py "$work/compiler/rattle" --cache "$work/checked" --threads 4
-python3 tests/conformance.py "$work/checked/gaiap"
-python3 tests/operations.py "$work/checked/gaiap"
-export PATH="$work/checked:$PATH"
-gaiap run examples/station.json
+toolchain/tc --fresh prove std
+toolchain/tc verdict
+toolchain/tc check
+toolchain/tc run run examples/station.json
 ```
 
-Use a fresh empty output directory per build. Add `--kernel-only` with a different directory to check the general logic, core and accounting kernel without a CLI. The [driver](toolchain/verify.py) computes logic manifests, verifies the pinned call model inputs, checks the logic and builds interfaces, contracts, theorems and typing artifacts. The final Linux `verdict` produces the executable. CI also runs the [PostgreSQL projection](docs/ecdysis.md). For optional independent wire checks use `uv run --no-project --with jsonschema==4.25.1 python tests/schema.py`.
+| Command | What it does |
+|---|---|
+| `--fresh prove std` | Fetches the compiler and proves the standard library that we use. `--fresh` refuses a cache that already holds a result. |
+| `verdict` | Proves every crate and links `build/out/gaiap` with a theorem about the whole program. The digest that it prints is the same from any folder. |
+| `check` | Runs every test on that program. |
+| `run` | Runs that program. It can read this repository and the files that you name. |
+
+The [driver](toolchain/build.py) computes the logic manifests and verifies the inputs of the pinned call model. It checks the logic, interfaces, contracts, theorems and types of each crate.
+
+### Where the compiler comes from
+
+```mermaid
+flowchart LR
+  source["Anthropic's source<br/>revision 3237c1496"]
+  source --> other["Unofficial build<br/>by someone else"] -- "fetch.sh checks<br/>both digests" --> pinned["The compiler<br/>that we use"]
+  source --> ours["Our builds on<br/>GitHub's runners"] -- "rebuild.yml and compiler.yml<br/>compare the bytes" --> pinned
+  pinned --> jail["Jail without network,<br/>keys or your files"] --> program["The checked program"]
+```
+
+| Question | Answer |
+|---|---|
+| What do we run? | [`toolchain/fetch.sh`](toolchain/fetch.sh) retrieves an [unofficial build](https://github.com/Decryptu/rattle-prebuilt/releases/tag/build-3237c1496) of [Rattle revision 3237c1496](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56). It checks the digest of the archive before it unpacks it, and the digest of the compiler afterwards. |
+| Does it belong to that source? | Yes. [`rebuild.yml`](.github/workflows/rebuild.yml) lets it build Anthropic's source on GitHub's runners. The result is the same compiler, byte for byte. [GitHub attests](https://github.com/ericfode/gaiap/attestations/84864954) that this run made the file with this digest. |
+| How do I check the file that I fetched? | `gh attestation verify build/compiler/rattle/rattle/build/rattle --repo ericfode/gaiap` |
+| Could it hide a change that it passes on to itself? | No. [`compiler.yml`](.github/workflows/compiler.yml) builds it without any earlier Rattle compiler: cargo builds the proof assistant AnTT, and AnTT makes the first stage. The [result](https://github.com/ericfode/gaiap/actions/runs/50909232320) is the same file, byte for byte, and [attested](https://github.com/ericfode/gaiap/attestations/84887900) as well. |
+
+These builds tie the bytes to Anthropic's source. Review what [stays trusted](#trusted-base) before you run the compiler.
+
+### Checks from outside the compiler
+
+| Check | Command |
+|---|---|
+| rustc builds the same source. Both programs must answer every test alike. | `toolchain/tc rust` |
+| No comments, private names, dead links or code without a proof | `toolchain/tc guard` |
+| The examples fit their JSON Schemas | `toolchain/tc check` |
+| The exports run in PostgreSQL | [PostgreSQL projection](docs/ecdysis.md) |
 
 ### Trusted base
 

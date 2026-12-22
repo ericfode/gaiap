@@ -2,7 +2,7 @@
 
 A faction wants a working outpost. Its initiative delegates a project to a lead. One order hauls supplies and fulfills a customer contract. Another builds a mill, commissions it and starts a second batch. The treasury pays some bills directly. One shared bill is allocated to both orders. An officer changes the build order's budget partway through. At the close the pilot has left, a supplier is waiting for payment and some stock is still on the market.
 
-The [complete input](../examples/faction/initiative.json) is a private workpaper with synthetic IDs. The [Rattle implementation](../src/faction.rt) replays 49 events into 50 balanced groups. The [integration tests](../tests/operations.py) reconcile the general ledger, eight counts, work register and subledgers, then export the group and work files and read them back. Every number below is in credits unless the column says otherwise.
+The [complete input](../examples/faction/initiative.json) is a private workpaper with synthetic IDs. The [Rattle implementation](../crates/topics/src/faction.rt) replays 49 events into 50 balanced groups. The [integration tests](../tests/operations.py) reconcile the general ledger, eight counts, work register and subledgers, then export the group and work files and read them back. Every number below is in credits unless the column says otherwise.
 
 ## Read the position before funding another order
 
@@ -99,4 +99,4 @@ The 10.01 bill becomes 6.67 on haul and 3.34 on build. Round the cumulative char
 
 ## Scope of the reference
 
-The [control checks](../src/controls.rt) tie the work partition to the financial totals and the monetary registers to the trial. They compare wallet custody, stipends, stock, jobs, fixed assets, open invoices, retainage, advances, deposits, market holds, promises and unresolved cash. The independent count checks concern cash and physical balances. Review contract existence, original evidence, control over locations and serials, completeness and valuations separately. Cash stress is conservative. The reference has no live posting authority, automatic banking integration or private proof of title.
+The [control checks](../crates/topics/src/controls.rt) tie the work partition to the financial totals and the monetary registers to the trial. They compare wallet custody, stipends, stock, jobs, fixed assets, open invoices, retainage, advances, deposits, market holds, promises and unresolved cash. The independent count checks concern cash and physical balances. Review contract existence, original evidence, control over locations and serials, completeness and valuations separately. Cash stress is conservative. The reference has no live posting authority, automatic banking integration or private proof of title.

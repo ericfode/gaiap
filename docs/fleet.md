@@ -50,7 +50,7 @@ cost to date = round((basis at estimate − residual)
                      × min(units since estimate, estimated units) / estimated units)
 ```
 
-The [allocation function](../kernel/src/lib.rt) rounds to the nearest centi-credit with ties up. Splitting a reading into several events gives the same cumulative charge. Improvement and impairment reset the calculation prospectively. Impairment caps residual value at the remaining basis. Use beyond estimated output sets `pastEstimate` and leaves the residual in place for review. This profile requires a supported finite life at entry to service. Preserve uncertain or unpriced cases in the exceptions schedule until measurable. A residual estimate creates no receipt.
+The [allocation function](../crates/witness/src/lib.rt) rounds to the nearest centi-credit with ties up. Splitting a reading into several events gives the same cumulative charge. Improvement and impairment reset the calculation prospectively. Impairment caps residual value at the remaining basis. Use beyond estimated output sets `pastEstimate` and leaves the residual in place for review. This profile requires a supported finite life at entry to service. Preserve uncertain or unpriced cases in the exceptions schedule until measurable. A residual estimate creates no receipt.
 
 Each cash purchase debits `asset:construction:<serial>` or `asset:fixed:<serial>`. Each depreciation debit to `expense:depreciation:<serial>` reduces fixed assets. Transfers and later allocation of paid basis leave the spending budget unchanged. Check each row with `cost + improvements − depreciation − impairment − retiredBasis = carrying`. Repairs, sale proceeds and recoveries stay outside this equation.
 

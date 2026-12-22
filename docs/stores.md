@@ -45,7 +45,7 @@ The paired monetary balances use unit `cr`. A zero carrying amount leaves the ph
 | Selling fee | `expense:selling_fees` | `asset:treasury` |
 | Goods sold | `expense:cost_of_sales` | Source stock asset |
 
-The model calls the [verified release calculation](../kernel/src/lib.rt) for every withdrawal. For a pool with quantity `Q` and carrying amount `B`, issuing `q` units releases `floor((q × B + floor(Q / 2)) / Q)`. The remaining pool retains exactly the difference. A final withdrawal releases the entire residual. The same rule applies to partial consumption and returns of materials held by a job. For example, three units carried at 100 release 33, then 34, then 33 on successive single-unit withdrawals.
+The model calls the [verified release calculation](../crates/witness/src/lib.rt) for every withdrawal. For a pool with quantity `Q` and carrying amount `B`, issuing `q` units releases `floor((q × B + floor(Q / 2)) / Q)`. The remaining pool retains exactly the difference. A final withdrawal releases the entire residual. The same rule applies to partial consumption and returns of materials held by a job. For example, three units carried at 100 release 33, then 34, then 33 on successive single-unit withdrawals.
 
 Consumption within a batch moves physical quantities out of held inputs. The monetary basis was already assigned on issue. Completion transfers it once with conversion costs to finished stock. The job report retains historical `consumed`, `materialsUsed`, `conversion`, `released` and `writtenOff` amounts. Only `carrying` contributes to `wipBasis`. The `inventoryBasis` total includes restricted sell-order stock while it remains owned. Do not treat every holding as spendable.
 

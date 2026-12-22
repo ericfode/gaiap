@@ -1,0 +1,422 @@
+use crate::{J, R};
+
+pub struct Sheet {
+    nodes: Vec<Node>,
+    numbers: Vec<i128>,
+    spare: String,
+}
+
+#[derive(Clone, Copy)]
+pub struct View<'a> {
+    sheet: &'a Sheet,
+    text: &'a str,
+    at: usize,
+}
+
+pub struct Items<'a> {
+    next: View<'a>,
+    left: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Null,
+    False,
+    True,
+    Number,
+    Plain,
+    Escaped,
+    List,
+    Object,
+}
+
+#[derive(Clone, Copy)]
+struct Node {
+    kind: Kind,
+    from: usize,
+    to: usize,
+}
+
+impl Sheet {
+    pub fn new() -> Sheet { Sheet { nodes: Vec::new(), numbers: Vec::new(), spare: String::new() } }
+
+    pub fn read<'a>(&'a mut self, text: &'a str) -> R<View<'a>> {
+        self.nodes.clear();
+        self.numbers.clear();
+        self.spare.clear();
+        let mut reader = Reader { sheet: self, text, bytes: text.as_bytes(), pos: 0 };
+        reader.value(0)?;
+        reader.space();
+        if reader.pos != reader.bytes.len() {
+            return Err(format!("Trailing JSON input at character {}", reader.place()));
+        }
+        Ok(View { sheet: self, text, at: 0 })
+    }
+
+    fn after(&self, at: usize) -> usize {
+        let node = self.nodes[at];
+        if node.kind == Kind::List || node.kind == Kind::Object { node.to } else { at + 1 }
+    }
+}
+
+impl<'a> View<'a> {
+    pub fn at(self, name: &str) -> R<View<'a>> {
+        self.get(name).ok_or_else(|| format!("Missing field {name}"))
+    }
+
+    pub fn get(self, name: &str) -> Option<View<'a>> {
+        let node = self.node();
+        if node.kind != Kind::Object { return None; }
+        let mut key = self.moved(self.at + 1);
+        for _ in 0..node.from {
+            let value = key.moved(key.at + 1);
+            if key.letters() == name { return Some(value); }
+            key = value.moved(self.sheet.after(value.at));
+        }
+        None
+    }
+
+    pub fn only(self, keys: &[&str]) -> R<()> {
+        let node = self.node();
+        if node.kind != Kind::Object { return Err("Expected an object".to_string()); }
+        let mut key = self.moved(self.at + 1);
+        for _ in 0..node.from {
+            let name = key.letters();
+            if !keys.contains(&name) { return Err(format!("Unexpected field {name}")); }
+            key = key.moved(self.sheet.after(key.at + 1));
+        }
+        Ok(())
+    }
+
+    pub fn pick<const N: usize>(self, names: &[&str; N]) -> ([Option<View<'a>>; N], Option<&'a str>) {
+        let mut found = [None; N];
+        let mut stray = None;
+        let node = self.node();
+        if node.kind != Kind::Object { return (found, stray); }
+        let mut key = self.moved(self.at + 1);
+        let mut next = 0;
+        for _ in 0..node.from {
+            let name = key.letters();
+            let value = key.moved(key.at + 1);
+            let mut tried = 0;
+            while tried < N && names[next] != name {
+                next = if next + 1 == N { 0 } else { next + 1 };
+                tried += 1;
+            }
+            if tried < N { found[next] = Some(value); } else if stray.is_none() { stray = Some(name); }
+            key = value.moved(self.sheet.after(value.at));
+        }
+        (found, stray)
+    }
+
+    pub fn is_null(self) -> bool { self.node().kind == Kind::Null }
+
+    pub fn text(self) -> R<&'a str> {
+        match self.node().kind {
+            Kind::Plain | Kind::Escaped => Ok(self.letters()),
+            _ => Err("Expected a string".to_string()),
+        }
+    }
+
+    pub fn nat(self) -> R<u64> {
+        let value = self.int()?;
+        if value < 0 || value > i64::MAX as i128 {
+            return Err("Expected an integer from 0 through 9223372036854775807".to_string());
+        }
+        Ok(value as u64)
+    }
+
+    pub fn int(self) -> R<i128> {
+        let node = self.node();
+        if node.kind != Kind::Number { return Err("Expected an integer".to_string()); }
+        Ok(self.sheet.numbers[node.from])
+    }
+
+    pub fn list(self) -> R<Items<'a>> {
+        let node = self.node();
+        if node.kind != Kind::List { return Err("Expected an array".to_string()); }
+        Ok(Items { next: self.moved(self.at + 1), left: node.from })
+    }
+
+    pub fn tree(self) -> J {
+        let node = self.node();
+        match node.kind {
+            Kind::Null => J::Null,
+            Kind::False => J::Bool(false),
+            Kind::True => J::Bool(true),
+            Kind::Number => J::Num(self.sheet.numbers[node.from]),
+            Kind::Plain | Kind::Escaped => J::Str(self.letters().to_string()),
+            Kind::List => {
+                let mut values = Vec::with_capacity(node.from);
+                for item in (Items { next: self.moved(self.at + 1), left: node.from }) { values.push(item.tree()); }
+                J::Arr(values)
+            }
+            Kind::Object => {
+                let mut fields = Vec::with_capacity(node.from);
+                let mut key = self.moved(self.at + 1);
+                for _ in 0..node.from {
+                    let value = key.moved(key.at + 1);
+                    fields.push((key.letters().to_string(), value.tree()));
+                    key = value.moved(self.sheet.after(value.at));
+                }
+                J::Obj(fields)
+            }
+        }
+    }
+
+    fn node(self) -> Node { self.sheet.nodes[self.at] }
+
+    fn moved(self, at: usize) -> View<'a> { View { sheet: self.sheet, text: self.text, at } }
+
+    fn letters(self) -> &'a str {
+        let node = self.node();
+        if node.kind == Kind::Plain { &self.text[node.from..node.to] } else { &self.sheet.spare[node.from..node.to] }
+    }
+}
+
+impl<'a> Items<'a> {
+    pub fn left(&self) -> usize { self.left }
+}
+
+impl<'a> Iterator for Items<'a> {
+    type Item = View<'a>;
+
+    fn next(&mut self) -> Option<View<'a>> {
+        if self.left == 0 { return None; }
+        let item = self.next;
+        self.left -= 1;
+        self.next = item.moved(item.sheet.after(item.at));
+        Some(item)
+    }
+}
+
+struct Reader<'a> {
+    sheet: &'a mut Sheet,
+    text: &'a str,
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn place(&self) -> usize {
+        let mut count = 0;
+        for byte in &self.bytes[..self.pos] {
+            if *byte & 0xc0 != 0x80 { count += 1; }
+        }
+        count
+    }
+
+    fn peek(&self) -> u8 {
+        if self.pos < self.bytes.len() { self.bytes[self.pos] } else { 0 }
+    }
+
+    fn next(&mut self) -> R<u8> {
+        if self.pos == self.bytes.len() { return Err("Unexpected end of JSON".to_string()); }
+        self.pos += 1;
+        Ok(self.bytes[self.pos - 1])
+    }
+
+    fn take(&mut self, c: u8) -> bool {
+        if self.peek() != c { return false; }
+        self.pos += 1;
+        true
+    }
+
+    fn expect(&mut self, c: u8) -> R<()> {
+        if self.take(c) { Ok(()) } else { Err(format!("Expected '{}' at character {}", c as char, self.place())) }
+    }
+
+    fn space(&mut self) {
+        while self.pos < self.bytes.len() {
+            let c = self.bytes[self.pos];
+            if c > b' ' || !matches!(c, b' ' | b'\t' | b'\r' | b'\n') { return; }
+            self.pos += 1;
+        }
+    }
+
+    fn push(&mut self, kind: Kind, from: usize, to: usize) {
+        self.sheet.nodes.push(Node { kind, from, to });
+    }
+
+    fn value(&mut self, depth: usize) -> R<()> {
+        self.space();
+        match self.peek() {
+            b'"' => self.string(),
+            b'[' | b'{' if depth >= 64 => Err("JSON nesting exceeds 64 levels".to_string()),
+            b'[' => self.array(depth + 1),
+            b'{' => self.object(depth + 1),
+            b't' => self.literal("true", Kind::True),
+            b'f' => self.literal("false", Kind::False),
+            b'n' => self.literal("null", Kind::Null),
+            b'-' | b'0'..=b'9' => self.number(),
+            _ => Err(format!("Expected JSON value at character {}", self.place())),
+        }
+    }
+
+    fn literal(&mut self, word: &str, kind: Kind) -> R<()> {
+        for c in word.bytes() { self.expect(c)?; }
+        self.push(kind, 0, 0);
+        Ok(())
+    }
+
+    fn array(&mut self, depth: usize) -> R<()> {
+        self.expect(b'[')?;
+        self.space();
+        let own = self.sheet.nodes.len();
+        self.push(Kind::List, 0, 0);
+        let mut count = 0;
+        if !self.take(b']') {
+            loop {
+                self.value(depth)?;
+                count += 1;
+                self.space();
+                if self.take(b']') { break; }
+                self.expect(b',')?;
+            }
+        }
+        self.sheet.nodes[own] = Node { kind: Kind::List, from: count, to: self.sheet.nodes.len() };
+        Ok(())
+    }
+
+    fn object(&mut self, depth: usize) -> R<()> {
+        self.expect(b'{')?;
+        self.space();
+        let own = self.sheet.nodes.len();
+        self.push(Kind::Object, 0, 0);
+        let mut count = 0;
+        if !self.take(b'}') {
+            loop {
+                self.space();
+                let key = self.sheet.nodes.len();
+                self.string()?;
+                self.fresh(own + 1, key)?;
+                self.space();
+                self.expect(b':')?;
+                self.value(depth)?;
+                count += 1;
+                self.space();
+                if self.take(b'}') { break; }
+                self.expect(b',')?;
+            }
+        }
+        self.sheet.nodes[own] = Node { kind: Kind::Object, from: count, to: self.sheet.nodes.len() };
+        Ok(())
+    }
+
+    fn fresh(&self, first: usize, key: usize) -> R<()> {
+        let mut old = first;
+        while old < key {
+            if self.letters(old) == self.letters(key) {
+                return Err(format!("Duplicate object key {}", self.name(key)));
+            }
+            old = self.sheet.after(old + 1);
+        }
+        Ok(())
+    }
+
+    fn letters(&self, at: usize) -> &[u8] {
+        let node = self.sheet.nodes[at];
+        if node.kind == Kind::Plain { &self.bytes[node.from..node.to] } else { &self.sheet.spare.as_bytes()[node.from..node.to] }
+    }
+
+    fn name(&self, at: usize) -> &str {
+        let node = self.sheet.nodes[at];
+        if node.kind == Kind::Plain { &self.text[node.from..node.to] } else { &self.sheet.spare[node.from..node.to] }
+    }
+
+    fn number(&mut self) -> R<()> {
+        let from = self.pos;
+        self.take(b'-');
+        if !self.take(b'0') {
+            if !matches!(self.peek(), b'1'..=b'9') { return Err("Invalid integer".to_string()); }
+            while matches!(self.peek(), b'0'..=b'9') { self.pos += 1; }
+        }
+        let value = self.text[from..self.pos].parse::<i128>().map_err(|_| "Integer outside signed 128-bit range".to_string())?;
+        let at = self.sheet.numbers.len();
+        self.sheet.numbers.push(value);
+        self.push(Kind::Number, at, at);
+        Ok(())
+    }
+
+    fn string(&mut self) -> R<()> {
+        self.expect(b'"')?;
+        let bytes = self.bytes;
+        let from = self.pos;
+        let mut at = from;
+        while at < bytes.len() {
+            let c = bytes[at];
+            if c > b'"' && c != b'\\' {
+                at += 1;
+                continue;
+            }
+            if c == b'"' {
+                self.push(Kind::Plain, from, at);
+                self.pos = at + 1;
+                return Ok(());
+            }
+            if c == b'\\' { return self.unescaped(from, at); }
+            if c < b' ' { return Err("Unescaped control in string".to_string()); }
+            at += 1;
+        }
+        Err("Unexpected end of JSON".to_string())
+    }
+
+    fn unescaped(&mut self, start: usize, first: usize) -> R<()> {
+        let from = self.sheet.spare.len();
+        let text = self.text;
+        let mut clean = start;
+        self.pos = first;
+        loop {
+            match self.next()? {
+                b'"' => {
+                    self.sheet.spare.push_str(&text[clean..self.pos - 1]);
+                    let to = self.sheet.spare.len();
+                    self.push(Kind::Escaped, from, to);
+                    return Ok(());
+                }
+                b'\\' => {
+                    self.sheet.spare.push_str(&text[clean..self.pos - 1]);
+                    let c = self.escape()?;
+                    self.sheet.spare.push(c);
+                    clean = self.pos;
+                }
+                c if c < b' ' => return Err("Unescaped control in string".to_string()),
+                _ => {}
+            }
+        }
+    }
+
+    fn escape(&mut self) -> R<char> {
+        match self.next()? {
+            b'"' => Ok('"'),
+            b'\\' => Ok('\\'),
+            b'/' => Ok('/'),
+            b'b' => Ok('\u{8}'),
+            b'f' => Ok('\u{c}'),
+            b'n' => Ok('\n'),
+            b'r' => Ok('\r'),
+            b't' => Ok('\t'),
+            b'u' => {
+                let mut code = self.hex4()?;
+                if code >= 0xd800 && code <= 0xdbff {
+                    self.expect(b'\\')?;
+                    self.expect(b'u')?;
+                    let low = self.hex4()?;
+                    if low < 0xdc00 || low > 0xdfff { return Err("Invalid low surrogate".to_string()); }
+                    code = 0x10000 + (code - 0xd800) * 1024 + (low - 0xdc00);
+                }
+                char::from_u32(code).ok_or_else(|| "Invalid Unicode scalar".to_string())
+            }
+            _ => Err("Invalid string escape".to_string()),
+        }
+    }
+
+    fn hex4(&mut self) -> R<u32> {
+        let mut code = 0;
+        for _ in 0..4 {
+            let digit = (self.next()? as char).to_digit(16).ok_or_else(|| "Invalid hex escape".to_string())?;
+            code = code * 16 + digit;
+        }
+        Ok(code)
+    }
+}

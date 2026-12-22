@@ -1,6 +1,6 @@
 # Contract accounts by work item
 
-The [contract register](../src/contracts.rt) follows a faction’s purchases of operating services and its promises to customers. It uses the same journal as the rest of the faction. The [worked sequence](../examples/faction/contracts.json) contains 21 events for two orders under one project. Amounts are centi-credits. Dates use the report clock.
+The [contract register](../crates/topics/src/contracts.rt) follows a faction’s purchases of operating services and its promises to customers. It uses the same journal as the rest of the faction. The [worked sequence](../examples/faction/contracts.json) contains 21 events for two orders under one project. Amounts are centi-credits. Dates use the report clock.
 
 Every event carries the original work ID. A later revision of the same work item can settle a bill. The register retains the agreement’s originating revision. A reassignment or a cancelled work order leaves existing advances, invoices and retention on the books until a separate event resolves them. Contract, delivery and invoice identifiers must each be unique within their respective registers. Use a new event ID and independent evidence reference for each actual payment.
 

@@ -1,6 +1,6 @@
 # Transactions, custody and commitments
 
-[The accounting module](../src/books.rt) accepts one JSON request at a time. [The worked cases](../examples/v1/books.json) include both exact results and transactions the implementation must reject. Each case uses a single reporting entity, one fungible inventory pool, and integer centi-credits. The request names below describe calculations. The portable exchange ledger uses its own envelope for sharing evidence across entities.
+[The accounting module](../crates/topics/src/books.rt) accepts one JSON request at a time. [The worked cases](../examples/v1/books.json) include both exact results and transactions the implementation must reject. Each case uses a single reporting entity, one fungible inventory pool, and integer centi-credits. The request names below describe calculations. The portable exchange ledger uses its own envelope for sharing evidence across entities.
 
 ## A single set of books
 

@@ -1,6 +1,6 @@
 # Replacement, growth and value
 
-The [draft](../STANDARD.md) asks whether an organization could repeat its work, replace what it used and still grow. The [reference implementation](../src/funding.rt) checks submitted plans. A failed plan can coexist with a feasible alternative. No result instructs a pilot to trade.
+The [draft](../STANDARD.md) asks whether an organization could repeat its work, replace what it used and still grow. The [reference implementation](../crates/topics/src/funding.rt) checks submitted plans. A failed plan can coexist with a feasible alternative. No result instructs a pilot to trade.
 
 Use one `input` object from the [original cases](../examples/cases.json) or [extended cases](../examples/v1/funding.json). Amounts use integer centi-credits. Quantities, prices and ticks range from zero to 9,223,372,036,854,775,807. The model uses signed 128-bit intermediates. All simultaneous uses of a resource must appear in the same request with the same resource identifier.
 

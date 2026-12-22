@@ -1,14 +1,67 @@
-use wire::{J, n, obj, s};
+use wire::{J, parse, quote, s};
 use crate::chart::CHART;
 use crate::model::{Dims, Entry, Journal, Sym};
 
 pub fn journal(j: &Journal) -> String {
     let mut out = String::new();
-    for entry in &j.entries {
-        out.push_str(&row(j, entry).render());
+    for e in &j.entries {
+        entry(&mut out, j, e);
         out.push('\n');
     }
     out
+}
+
+pub fn entry(out: &mut String, j: &Journal, e: &Entry) {
+    out.push_str("{\"format\":\"gaiap-ledger/2\",\"entity\":");
+    quote(out, &j.entity);
+    text(out, "source", &j.source);
+    text(out, "epoch", &j.epoch);
+    text(out, "id", j.text(e.id));
+    text(out, "kind", j.text(e.kind));
+    time(out, "effectiveMs", e.effective);
+    time(out, "observedMs", e.observed);
+    time(out, "admittedMs", e.admitted);
+    key(out, "revision");
+    digits(out, e.revision);
+    named(out, j, "corrects", e.corrects);
+    key(out, "evidence");
+    out.push('[');
+    for (at, sym) in e.evidence.iter().enumerate() {
+        if at != 0 { out.push(','); }
+        quote(out, j.text(*sym));
+    }
+    out.push(']');
+    key(out, "at");
+    let mut mark = '{';
+    for (name, sym) in named_dims(e.at) {
+        if sym.is_none() { continue; }
+        out.push(mark);
+        quote(out, name);
+        out.push(':');
+        quote(out, j.text(sym));
+        mark = ',';
+    }
+    out.push_str(if mark == '{' { "{}" } else { "}" });
+    key(out, "moves");
+    out.push('[');
+    for (at, m) in e.moves.iter().enumerate() {
+        if at != 0 { out.push(','); }
+        out.push_str("{\"unit\":");
+        quote(out, j.text(j.cells[m.from as usize].unit));
+        time(out, "amount", Some(m.amount));
+        end(out, j, "from", m.from, e.at);
+        end(out, j, "to", m.to, e.at);
+        text(out, "basis", m.basis.name());
+        named(out, j, "clears", m.clears);
+        out.push('}');
+    }
+    out.push_str("]}");
+}
+
+pub fn row(j: &Journal, e: &Entry) -> J {
+    let mut out = String::new();
+    entry(&mut out, j, e);
+    parse(&out).expect("A written entry is JSON")
 }
 
 pub fn maybe(j: &Journal, sym: Sym) -> J { if sym.is_none() { J::Null } else { s(j.text(sym)) } }
@@ -21,40 +74,54 @@ pub fn clock(time: Option<u64>) -> J {
 
 pub fn dims(j: &Journal, at: Dims) -> J {
     let mut out = Vec::new();
-    for (key, sym) in [("place", at.place), ("item", at.item), ("lot", at.lot), ("purpose", at.purpose),
-        ("actor", at.actor), ("party", at.party)] {
-        if !sym.is_none() { out.push((key, s(j.text(sym)))); }
+    for (key, sym) in named_dims(at) {
+        if !sym.is_none() { out.push((key.to_string(), s(j.text(sym)))); }
     }
-    obj(out)
+    J::Obj(out)
 }
 
-fn end(j: &Journal, cell: u32, base: Dims) -> J {
+fn named_dims(at: Dims) -> [(&'static str, Sym); 6] {
+    [("place", at.place), ("item", at.item), ("lot", at.lot), ("purpose", at.purpose), ("actor", at.actor), ("party", at.party)]
+}
+
+fn end(out: &mut String, j: &Journal, side: &str, cell: u32, base: Dims) {
     let c = j.cells[cell as usize];
-    let inherited = base.only(CHART[j.classes[cell as usize]].takes);
-    let mut out = vec![("account", s(j.text(c.account)))];
-    for (key, own, given) in [("place", c.at.place, inherited.place), ("item", c.at.item, inherited.item),
-        ("lot", c.at.lot, inherited.lot), ("purpose", c.at.purpose, inherited.purpose),
-        ("actor", c.at.actor, inherited.actor), ("party", c.at.party, inherited.party)] {
-        if own != given { out.push((key, maybe(j, own))); }
+    let given = named_dims(base.only(CHART[j.classes[cell as usize]].takes));
+    key(out, side);
+    out.push_str("{\"account\":");
+    quote(out, j.text(c.account));
+    for (at, (name, own)) in named_dims(c.at).iter().enumerate() {
+        if *own != given[at].1 { named(out, j, name, *own); }
     }
-    obj(out)
+    out.push('}');
 }
 
-pub fn row(j: &Journal, e: &Entry) -> J {
-    let mut moves = Vec::new();
-    for m in &e.moves {
-        moves.push(obj(vec![
-            ("unit", s(j.text(j.cells[m.from as usize].unit))), ("amount", big(m.amount as i128)),
-            ("from", end(j, m.from, e.at)), ("to", end(j, m.to, e.at)),
-            ("basis", s(m.basis.name())), ("clears", maybe(j, m.clears)),
-        ]));
-    }
-    let evidence = e.evidence.iter().map(|sym| s(j.text(*sym))).collect();
-    obj(vec![
-        ("format", s("gaiap-ledger/2")), ("entity", s(&j.entity)), ("source", s(&j.source)), ("epoch", s(&j.epoch)),
-        ("id", s(j.text(e.id))), ("kind", s(j.text(e.kind))),
-        ("effectiveMs", clock(e.effective)), ("observedMs", clock(e.observed)), ("admittedMs", clock(e.admitted)),
-        ("revision", n(e.revision as i128)), ("corrects", maybe(j, e.corrects)), ("evidence", J::Arr(evidence)),
-        ("at", dims(j, e.at)), ("moves", J::Arr(moves)),
-    ])
+fn key(out: &mut String, name: &str) {
+    out.push_str(",\"");
+    out.push_str(name);
+    out.push_str("\":");
 }
+
+fn text(out: &mut String, name: &str, value: &str) {
+    key(out, name);
+    quote(out, value);
+}
+
+fn named(out: &mut String, j: &Journal, name: &str, sym: Sym) {
+    key(out, name);
+    if sym.is_none() { out.push_str("null"); } else { quote(out, j.text(sym)); }
+}
+
+fn time(out: &mut String, name: &str, value: Option<u64>) {
+    key(out, name);
+    match value {
+        None => out.push_str("null"),
+        Some(value) => {
+            out.push('"');
+            digits(out, value);
+            out.push('"');
+        }
+    }
+}
+
+fn digits(out: &mut String, value: u64) { out.push_str(&value.to_string()); }

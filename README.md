@@ -32,7 +32,7 @@ A station takes in **52 cr** and uses four units of water that cost **40 cr**. I
 
 The example assumes five units can arrive in time, five service slots have customers, and all prices include delivery. If the only supplier has three units, the station is one short at any price. If coverage is incomplete, the answer may be unknown.
 
-The [AnTT proofs](kernel/specs/Lib.antt) establish the **13 cr restoration threshold** and **10.40 cr expansion threshold** for all nonnegative whole centi-credit prices under these assumptions. Delivery still needs independent evidence.
+The [AnTT proofs](crates/witness/specs/Lib.antt) establish the **13 cr restoration threshold** and **10.40 cr expansion threshold** for all nonnegative whole centi-credit prices under these assumptions. Delivery still needs independent evidence.
 
 ## What would an investor learn?
 
@@ -42,18 +42,21 @@ The reference checks issued and retired units, holder transfers, dividends, inte
 
 ## Try the reference
 
-Follow the [build instructions and trust assumptions](MODEL.md#reproduce-a-checked-executable) on x86-64 Linux. Run these from the repository root with the resulting executable on your path.
+Run these from the repository root on x86-64 Linux. The first command fetches an unofficial build of the Rattle compiler. It is byte for byte [what Anthropic's source gives](MODEL.md#where-the-compiler-comes-from). Read the [build instructions and trust assumptions](MODEL.md#reproduce-a-checked-executable) before you run it.
 
 ```sh
+toolchain/tc build
+gaiap() { toolchain/tc run "$@"; }
 gaiap faction examples/faction/initiative.json
 gaiap run examples/station.json
 gaiap check examples/cases.json
 gaiap validate examples/ecdysis/export.ndjson
 gaiap capital examples/market/terms.json examples/market/issuer.ndjson
 gaiap filing examples/market/report.json examples/market/terms.json examples/market/issuer.ndjson
-python3 tests/conformance.py "$(command -v gaiap)"
-python3 tests/operations.py "$(command -v gaiap)"
+toolchain/tc check
 ```
+
+`build` checks no proof. `toolchain/tc verdict` proves everything and links the checked program in its place.
 
 | Goal | Start here |
 |---|---|
@@ -62,6 +65,7 @@ python3 tests/operations.py "$(command -v gaiap)"
 | Check an issuer | [Capital 1](docs/capital.md), [terms schema](schema/capital-v1.schema.json), [aggregate example](examples/market/public.json) |
 | Reproduce the evidence | [Public feed, counterexamples and proof map](docs/public-evidence.md), [pinned aggregate counts](examples/v1/public-fields.json) |
 | Implement independently | [Reference and proof scope](MODEL.md), [original fixtures](examples/cases.json), [extended fixtures](examples/v1), [integration tests](tests/conformance.py) |
+| Change the reference | [Commands, crates and rules](AGENTS.md), [how to contribute](CONTRIBUTING.md) |
 
 A historical fill can establish its reported gross. The same sale can yield an 18 cr profit or a 2 cr loss depending on private cost. No amount of multiplication can recover a missing purchase receipt. The [public-data checks](docs/public-evidence.md) found zero arithmetic discrepancies across 945,701 archived fills. The December snapshot reported zero in every one of 307 faction treasury fields. Cash available to any given issuer remains unknown.
 

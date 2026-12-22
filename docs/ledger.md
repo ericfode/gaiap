@@ -2,7 +2,7 @@
 
 A ledger is a stream of posting groups. Keep your native database. Use this profile to exchange a replayable journal with an accountant or reviewer. An issuer can publish [aggregate capital and financial schedules](capital.md) while keeping the underlying entries private.
 
-[Entry schema](../schema/ledger-v1.schema.json) · [Sample export](../examples/ecdysis/export.ndjson) · [PostgreSQL mapping](ecdysis.md) · [Rattle reader](../src/exchange.rt)
+[Entry schema](../schema/ledger-v1.schema.json) · [Sample export](../examples/ecdysis/export.ndjson) · [PostgreSQL mapping](ecdysis.md) · [Rattle reader](../crates/topics/src/exchange.rt)
 
 ## Smallest useful record
 

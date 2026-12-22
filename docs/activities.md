@@ -1,6 +1,6 @@
 # Recognition schedules
 
-These [Rattle calculations](../src/activities.rt) apply the proposed §300 treatments to one transaction, lot, period or contract at a time. The [test cases](../examples/v1/activities.json) give the input fields and exact results, including malformed submissions. Each request consists of one named object. Amounts are integer centi-credits. Quantities, allocation weights and time intervals use their own whole units. `null` means that evidence is missing where the schedule permits uncertainty.
+These [Rattle calculations](../crates/topics/src/activities.rt) apply the proposed §300 treatments to one transaction, lot, period or contract at a time. The [test cases](../examples/v1/activities.json) give the input fields and exact results, including malformed submissions. Each request consists of one named object. Amounts are integer centi-credits. Quantities, allocation weights and time intervals use their own whole units. `null` means that evidence is missing where the schedule permits uncertainty.
 
 Use the originating event and its evidence to identify each schedule in the workpapers. Store the approved postings once in the ledger. The schedules show calculations for review. Combining the same sale in a bundle calculation and again as a cash receipt does not earn additional income.
 

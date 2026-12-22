@@ -10,8 +10,10 @@ import resource
 import shutil
 import struct
 import subprocess
+import sys
 import time
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 
@@ -28,6 +30,7 @@ RUNTIME = {
     "std": ("core", "access", "alloc", "global", "heap", "os"),
 }
 DEPTH = {"core": 2, "os": 1, "access": 0, "alloc": 6, "heap": 4, "std": 9}
+APART = {"public_feed.py": "it reads the public game files"}
 
 
 def main():
@@ -35,6 +38,7 @@ def main():
     parser.add_argument("checkout", type=Path, help="Rattle source tree containing rattle/, antt/, x86-model/")
     parser.add_argument("--project", type=Path, default=Path.cwd())
     parser.add_argument("--cache", type=Path, required=True, help="Build directory, reusable between runs")
+    parser.add_argument("--trials", type=Path, help="Keep the state of trials here and not in the cache")
     parser.add_argument("--threads", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--slots", type=int, default=3, help="Proof steps that may run at once over this cache")
     parser.add_argument("--fresh", action="store_true", help="Refuse a cache that already holds anything")
@@ -48,31 +52,69 @@ def main():
     prove.add_argument("crates", nargs="*")
     verdict = steps.add_parser("verdict", help="Prove everything and link the checked executable")
     verdict.add_argument("--output", type=Path, required=True)
+    tests = steps.add_parser("check", help="Run every test in tests/ on a built program")
+    tests.add_argument("program", type=Path)
+    tests.add_argument("--only", default="", help="Run only the tests whose names start with this")
+    tests.add_argument("--with", dest="words", nargs=argparse.REMAINDER, default=[], help="Give all that follows to the one chosen test")
     args = parser.parse_args()
     soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
     if soft != resource.RLIM_INFINITY and soft < 2**26:
         resource.setrlimit(resource.RLIMIT_STACK, (2**26, hard))
-    for name in ("project", "cache"):
+    for name in ("checkout", "project", "cache"):
         setattr(args, name, getattr(args, name).resolve())
+    if args.step == "check":
+        if not args.program.is_file():
+            parser.error(f"{args.program} is missing. Build it first.")
+        tools = {"GAIAP_PROJECT": args.project, "GAIAP_PROGRAM": args.program.resolve(), "GAIAP_COMPILER": args.checkout, "GAIAP_PROOFS": args.cache}
+        return check(args.only, args.words, tools)
     if getattr(args, "output", None):
         args.output = args.output.resolve()
     args.cache.mkdir(parents=True, exist_ok=True)
     if args.fresh and any(args.cache.iterdir()):
         parser.error("Supply an empty --cache so no previously checked artifacts are trusted.")
-    os.chdir(args.checkout / "rattle")
-    if hashlib.sha256(Path("build/rattle").read_bytes()).hexdigest() != COMPILER:
+    if hashlib.sha256((args.checkout / "rattle/build/rattle").read_bytes()).hexdigest() != COMPILER:
         parser.error("Unexpected Rattle compiler. Check the pinned build and its source.")
-    work = Workshop(args.project, args.cache, args.threads, args.slots)
+    work = Workshop(args.project, args.cache, (args.trials or args.cache / "trials").resolve(), args.threads, args.slots)
+    work.enter(args.checkout, args.project)
     if args.step == "build":
         work.build(args.output)
     elif args.step == "trial":
         work.trial(args.crate, args.only)
     elif args.step == "prove":
-        for name in args.crates or [c.name for c in work.crates.values() if not c.runtime and not c.binary]:
-            work.prove(name)
+        work.prove(args.crates or [c.name for c in work.crates.values() if not c.runtime and not c.binary])
     else:
         work.verdict(args.output)
     print(f"Peak compiler RSS {resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024} MiB")
+
+
+def check(only, extra, tools):
+    project = tools["GAIAP_PROJECT"]
+    env = {**os.environ, **tools, "PATH": f"{project}/toolchain/inside:{os.environ['PATH']}"}
+    tests = sorted((project / "tests").glob("*.py"))
+    helpers = {test for test in tests for owner in tests if test.stem.startswith(f"{owner.stem}_")}
+    chosen = [test for test in tests if test.stem == only or test.stem.startswith(only) and test not in helpers]
+    if not chosen:
+        raise SystemExit(f"No test starts with {only}")
+    if extra and len(chosen) > 1:
+        raise SystemExit("Choose one test with --only before --with")
+    failed = []
+    for test in chosen:
+        words = [*argument(test.read_text(), str(tools["GAIAP_PROGRAM"]), extra), *extra]
+        if test.name in APART and not words:
+            print(f"Run {test.name} on its own: {APART[test.name]}", flush=True)
+            continue
+        print(" ".join([test.name, *words]), flush=True)
+        if subprocess.call([sys.executable, "-B", str(test), *words], cwd=project, env=env):
+            failed.append(test.name)
+    if failed:
+        raise SystemExit(f"Failed: {', '.join(failed)}")
+
+
+def argument(text, program, extra):
+    if "--invented" in text:
+        return ["--invented"]
+    asks = re.search(r"\bargv(\[1\]|\.pop\(1\))", text) and '"tc"' not in text and "--planted" not in extra
+    return [program] if asks else []
 
 
 class Crate:
@@ -104,6 +146,9 @@ class Crate:
     def tracking(self):
         return [] if self.runtime else ["--untracked"]
 
+    def place(self):
+        return "" if self.runtime else f" {self.folder}"
+
 
 def modules(folder, part, prefix=""):
     base = folder / part
@@ -117,18 +162,31 @@ def arguments(flag, values):
 def project_crates(project):
     crates = {name: Crate(name, Path("library") / name, deps, runtime=True) for name, deps in RUNTIME.items()}
     for name, row in tomllib.loads((project / "crates.toml").read_text())["crate"].items():
-        crates[name] = Crate(name, project / row["path"], row["deps"], binary=row.get("binary", False))
+        folder = Path(row["checkout"] if "checkout" in row else row["path"])
+        if "path" in row and folder.parts[0] != "crates":
+            raise SystemExit(f"crates.toml puts {name} in {folder}, which is not under crates/")
+        crates[name] = Crate(name, folder, row["deps"], binary=row.get("binary", False))
     return crates
 
 
 class Workshop:
-    def __init__(self, project, cache, threads, slots):
+    def __init__(self, project, cache, trials, threads, slots):
         self.cache = cache
+        self.trials = trials
         self.threads = threads
         self.slots = slots
         self.crates = project_crates(project)
         self.digests = {}
         self.logic = {}
+
+    def enter(self, checkout, project):
+        folder = self.cache / "views" / hashlib.sha256(f"{checkout}\n{project}".encode()).hexdigest()[:20]
+        with self.once(folder, "links") as needed:
+            if needed:
+                for path in (*(checkout / "rattle").iterdir(), checkout / "x86-model", project / "crates"):
+                    (folder / path.name).unlink(missing_ok=True)
+                    (folder / path.name).symlink_to(path)
+        os.chdir(folder)
 
     def below(self, name):
         found = []
@@ -139,7 +197,7 @@ class Workshop:
     def digest(self, name):
         if name not in self.digests:
             crate = self.crates[name]
-            total = hashlib.sha256(f"{COMPILER} {name} {crate.depth()} {crate.binary}{''.join(crate.tracking())}\n".encode())
+            total = hashlib.sha256(f"{COMPILER} {name} {crate.depth()} {crate.binary}{''.join(crate.tracking())}{crate.place()}\n".encode())
             for dep in crate.deps:
                 total.update(self.digest(dep).encode())
             for path, content in crate.content():
@@ -158,10 +216,10 @@ class Workshop:
             start = time.monotonic()
             args = ["build/rattle", step, "--crate-name", name, "--threads", str(self.threads),
                     "--output", output, *flags]
-            status = subprocess.call(args)
-        if status:
-            raise SystemExit(f"{name} {step} failed ({status})")
-        print(f"{step} {name} {time.monotonic() - start:.1f}s", flush=True)
+            done = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        print(f"{done.stdout}{step} {name} {time.monotonic() - start:.1f}s\n", end="", flush=True)
+        if done.returncode:
+            raise SystemExit(f"{name} {step} failed ({done.returncode})")
 
     @contextlib.contextmanager
     def slot(self):
@@ -244,11 +302,19 @@ class Workshop:
                   *self.interfaces(name), *arguments("--contracts", self.files(self.below(name), "contracts")),
                   "--library-crates", ",".join(library), *arguments("--antt", crate.sources()[0]), crate.root)
 
-    def prove(self, name):
+    def prove(self, names):
+        order = []
+        for name in names:
+            order += [c for c in (*self.below(name), name) if c not in order]
+        for name in order:
+            self.contracts(name)
+        with ThreadPoolExecutor(self.slots) as pool:
+            failed = [error for step in [pool.submit(self.theorem, name) for name in order] if (error := step.exception())]
+        if failed:
+            raise SystemExit("\n".join(map(str, failed)))
+
+    def theorem(self, name):
         crate = self.crates[name]
-        for dep in self.below(name):
-            self.prove(dep)
-        self.contracts(name)
         logic = self.check_logic("logic")
         contracts = arguments("--contracts", self.files(self.below(name), "contracts"))
         flags = ["--library-crates", name, "--sliced"] if crate.runtime else []
@@ -267,7 +333,7 @@ class Workshop:
         for dep in self.below(name):
             self.contracts(dep)
         specs, proofs = crate.sources()
-        state = self.cache / "trials" / hashlib.sha256(str(crate.folder.resolve()).encode()).hexdigest()[:20]
+        state = self.trials / hashlib.sha256(str(crate.folder.resolve()).encode()).hexdigest()[:20]
         state.mkdir(parents=True, exist_ok=True)
         library = ["--library-crates", name] if crate.runtime else []
         with open(state / "lock", "w") as lock:
@@ -283,14 +349,13 @@ class Workshop:
         output.parent.mkdir(parents=True, exist_ok=True)
         binary = next(c for c in self.crates.values() if c.binary)
         below = self.below(binary.name)
-        for name in below:
-            self.prove(name)
+        self.prove(below)
         specs, proofs = binary.sources()
         self.step("theorem", binary.name, self.file(binary.name, "theorem"), "--untracked", *self.check_logic("logic"),
                   *self.interfaces(binary.name), *arguments("--contracts", self.files(below, "contracts")),
                   *arguments("--spec", specs), *arguments("--antt", proofs), binary.root)
         theorems = [self.file(name, "theorem" if self.crates[name].runtime else "typing") for name in below]
-        self.run("verdict", binary.name, output, *self.check_logic("linux"), "--baseline", *theorems,
+        self.run("verdict", binary.name, output, *self.check_logic("linux"), "-O3", *theorems,
                  self.file(binary.name, "theorem"))
 
 
@@ -316,7 +381,7 @@ def call_table(folder):
     parents = {}
     for line in Path("logic/linux/table/model.lock").read_text().splitlines():
         digest, name = line.split()
-        text = (Path("../x86-model") / name).read_text()
+        text = (Path("x86-model") / name).read_text()
         if text.startswith("-- Copyright "):
             text = re.sub(r"\A(?:--[^\n]*\n)*?-- (?:SPDX-License-Identifier: |Modified by )[^\n]*\n", "", text)
         if hashlib.sha256(text.encode()).hexdigest() != digest:

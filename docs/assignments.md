@@ -2,7 +2,7 @@
 
 A faction attributes pilot work to one order. The project and initiative include those postings through the order hierarchy. A new budget or order revision cannot erase a cost, liability or cash advance. A pilot can leave an assignment before its financial balances clear.
 
-[Event example](../examples/faction/assignments.json) · [Order hierarchy](../examples/faction/work.json) · [Reference implementation](../src/assignments.rt)
+[Event example](../examples/faction/assignments.json) · [Order hierarchy](../examples/faction/work.json) · [Reference implementation](../crates/topics/src/assignments.rt)
 
 ## Event contract
 

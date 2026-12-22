@@ -1,6 +1,6 @@
 # Accounting for initiatives, projects and orders
 
-The [work register](../examples/faction/work.json) describes authority, responsibility and planned outputs. The [journal](ledger.md) supplies the amounts and the delivery records. The [work report](../src/projects.rt) joins them at the closing date and the evidence cutoff. An allocation authorizes spending within a scope. It creates no cash, income, inventory or evidence of completion.
+The [work register](../examples/faction/work.json) describes authority, responsibility and planned outputs. The [journal](ledger.md) supplies the amounts and the delivery records. The [work report](../crates/topics/src/projects.rt) joins them at the closing date and the evidence cutoff. An allocation authorizes spending within a scope. It creates no cash, income, inventory or evidence of completion.
 
 ## Define the work
 
