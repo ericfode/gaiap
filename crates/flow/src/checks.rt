@@ -119,6 +119,8 @@ fn held(facts: &Facts, raw: &Raw, table: &Table) -> Check {
     let level = total(raw, |class| matches!(spot(&CHART[class]), Spot::Stock | Spot::Job | Spot::Plant | Spot::Right));
     let holes: i128 = facts.tanks.keys.iter().zip(&facts.pots).filter(|row| matches!(row.0.spot, Spot::Stock | Spot::Job | Spot::Plant | Spot::Right)).map(|row| row.1.hole as i128).sum();
     pair.add(table.jobs.iter().map(|job| job.stock + job.work + job.equipment).sum::<i128>() - holes, level.before + level.change);
+    pair.same(table.jobs.iter().map(|job| job.stock).sum(), table.stock.iter().filter_map(|row| row.cost).sum());
+    pair.same(table.jobs.iter().map(|job| job.equipment).sum(), table.assets.iter().map(|row| row.cost).sum());
     pair.done()
 }
 

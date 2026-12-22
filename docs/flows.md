@@ -171,8 +171,9 @@ The [schema](../schema/flows-v1.schema.json) knows no other one. `null` means th
 | | | `gave`: goods it brought or made, where they landed, and what became of them: `sold` (for `received`), `passed` on to others, `lost`, `missing`, still `held` |
 | | | `result`: all that was received for it so far, less the cost of what is sold, used or lost. `holds`: the cost of what is still there |
 | `hours` | Job, ship and `state` | `ms` of `work` `travel` `wait` `idle` `offline`. `kind` of the ship |
-| `stock` | Shelf | `job` that brought most of it, `used` in the period and `by` whom most, untouched since `sinceMs`, `last` entry |
-| `assets` | Ship, module or station | `id` `kind` `cost`, with the modules in it. `trip` it is on, `workedMs`, `sinceMs`, `last` |
+| `stock` | Shelf | `job` that brought most of it, untouched since `sinceMs`, `last` entry. No `units`: only a cost is left |
+| | | `used`: units that left the place in the period and did not come back, `by` which job most. One row tells it for all lots of a place |
+| `assets` | Ship, module, station or right | `id` `kind` `units` `cost`, with the modules in it. `trip` it is on, `workedMs`, `sinceMs`, `last` |
 | `origins` | Origin | `key`. `opening` (there before) + `added` (new) = all its `ends` |
 | `findings` | Question | `kind` `what` `amount` `unit` `sinceMs` `lots` `asks` |
 | `checks` | Sum | `id` `holds` `left` `right` |
@@ -204,7 +205,7 @@ The program works out each side on its own way. If one sum does not hold, it nam
 | `goods-in-and-out` | The same for each good. Still here: three haulers and a smelter | 4 units |
 | `results-of-all-jobs` | All results = revenue − expense in the journal | 700 cr |
 | `gaps-of-all-jobs` | Found − missing of all jobs + `olderExplained` = the unexplained line in the journal | 0 cr |
-| `costs-still-held` | Stock, work and equipment of all jobs = the same in the journal | 4,100 cr |
+| `costs-still-held` | Stock, work and equipment of all jobs = the same in the journal, and in `stock` and `assets` | 4,100 cr |
 | `every-origin-has-its-ends` | There before + new = all ends | 4,600 cr |
 | `what-each-job-was-handed` | There before + new + handed in − handed on = used up + still here | 4,600 cr |
 | `what-each-trip-took-and-gave` | Cost of what it took = cost of what it gave | 1,000 cr |

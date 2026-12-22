@@ -181,6 +181,7 @@ pub struct Asset {
     pub id: String,
     pub kind: String,
     pub place: Option<String>,
+    pub units: i128,
     pub cost: i128,
     pub job: Option<String>,
     pub trip: Option<String>,
@@ -222,6 +223,15 @@ pub struct Check {
     pub right: i128,
 }
 
+#[derive(Default)]
+struct Pile {
+    units: i128,
+    unpriced: i128,
+    cost: i128,
+    last: [usize; 2],
+    holds: [BTreeMap<Sym, u64>; 2],
+}
+
 pub struct Facts<'a, 'b> {
     pub scope: &'b Scope<'a>,
     pub tanks: &'b Tanks<'a>,
@@ -251,6 +261,8 @@ pub fn table(facts: &Facts) -> R<Table> {
     table.checks = checks::check(facts, &table)?;
     Ok(table)
 }
+
+fn serves(key: &Key) -> bool { CHART[key.class].code == "held:service" }
 
 fn maybe(text: &str) -> Option<String> { if text.is_empty() { None } else { Some(text.to_string()) } }
 
@@ -337,7 +349,7 @@ impl<'a> Facts<'a, '_> {
 
     pub fn kinds(&self) -> BTreeMap<Sym, &'a str> {
         let mut out = BTreeMap::new();
-        for key in self.tanks.keys.iter().filter(|key| !key.lot.is_none() && !key.item.is_empty() && (key.spot == Spot::Plant || CHART[key.class].code == "held:service")) { out.entry(key.lot).or_insert(key.item); }
+        for key in self.tanks.keys.iter().filter(|key| !key.lot.is_none() && !key.item.is_empty() && (key.spot == Spot::Plant || serves(key))) { out.entry(key.lot).or_insert(key.item); }
         out
     }
 
@@ -428,42 +440,39 @@ impl<'a> Facts<'a, '_> {
     }
 
     fn stock(&self) -> Vec<Stock> {
-        let mut rows: BTreeMap<(&str, Sym, Sym), Stock> = BTreeMap::new();
-        let mut owners: BTreeMap<(&str, Sym, Sym), [BTreeMap<Sym, u64>; 2]> = BTreeMap::new();
-        let mut lasts: BTreeMap<(&str, Sym, Sym), usize> = BTreeMap::new();
+        let mut piles: BTreeMap<(&str, Sym, Sym), Pile> = BTreeMap::new();
         for (tank, key) in self.tanks.keys.iter().enumerate() {
-            let pot = &self.pots[tank];
-            if key.spot != Spot::Goods || pot.total == 0 || CHART[key.class].code == "held:service" { continue; }
-            let at = (key.item, key.place, key.lot);
-            let row = rows.entry(at).or_insert_with(|| Stock { item: key.item.to_string(), place: self.named(key.place), lot: self.named(key.lot), units: 0, unpriced: 0,
-                cost: None, job: None, used: 0, by: None, since: 0, last: String::new() });
-            let shelf = self.labels.shelves[tank];
-            let last = lasts.entry(at).or_insert(shelf.last);
-            *last = shelf.last.max(*last);
-            if !self.scope.text(key.unit).starts_with("item:") { row.unpriced += pot.total as i128; continue; }
-            row.units += pot.total as i128;
-            row.used += shelf.used as i128;
-            let [holds, takes] = owners.entry(at).or_default();
-            for (colour, amount) in &pot.parts { *holds.entry(self.labels.label(*colour).owner).or_insert(0) += amount; }
-            for ((_, job), amount) in self.labels.takers.range((tank as u32, NONE)..).take_while(|row| row.0.0 == tank as u32) { *takes.entry(*job).or_insert(0) += amount; }
+            let (pot, cost) = (&self.pots[tank], key.spot == Spot::Stock);
+            if pot.total == 0 || !cost && (key.spot != Spot::Goods || serves(key)) { continue; }
+            let pile = piles.entry((key.item, key.place, key.lot)).or_default();
+            let blank = !cost && !self.counts(key);
+            *(if cost { &mut pile.cost } else if blank { &mut pile.unpriced } else { &mut pile.units }) += pot.total as i128;
+            pile.last[cost as usize] = pile.last[cost as usize].max(self.labels.last[tank]);
+            if !blank { self.owners(pot, &mut pile.holds[cost as usize]); }
         }
-        for (key, pot) in self.tanks.keys.iter().zip(&self.pots).filter(|row| row.0.spot == Spot::Stock) {
-            if let Some(row) = rows.get_mut(&(key.item, key.place, key.lot)) { row.cost = Some(pot.total as i128); }
-        }
-        for (at, row) in &mut rows {
-            if let Some(last) = lasts.get(at) { (row.since, row.last) = (self.scope.time(*last), self.scope.id(*last).to_string()); }
-            if let Some([holds, takes]) = owners.get(at) { (row.job, row.by) = (self.most(holds), self.most(takes)); }
-        }
-        rows.into_values().collect()
+        let mut told = None;
+        piles.into_iter().map(|((item, place, lot), pile)| {
+            let bare = (pile.units == 0 && pile.unpriced == 0) as usize;
+            let first = told.replace((item, place)) != Some((item, place));
+            let used: BTreeMap<Sym, i128> = self.went.used.range((item, place, NONE)..).take_while(|row| first && (row.0.0, row.0.1) == (item, place)).map(|(way, units)| (way.2, *units)).collect();
+            Stock { item: item.to_string(), place: self.named(place), lot: self.named(lot), units: pile.units, unpriced: pile.unpriced,
+                cost: if pile.cost == 0 && pile.unpriced >= pile.units { None } else { Some(pile.cost) }, job: self.most(&pile.holds[bare]), used: used.values().sum(), by: self.most(&used),
+                since: self.scope.time(pile.last[bare]), last: self.scope.id(pile.last[bare]).to_string() }
+        }).collect()
     }
 
-    pub fn most(&self, rows: &BTreeMap<Sym, u64>) -> Option<String> {
-        let best = rows.values().max()?;
+    fn counts(&self, key: &Key) -> bool { self.scope.text(key.unit).starts_with("item:") }
+
+    fn owners(&self, pot: &Pot, holds: &mut BTreeMap<Sym, u64>) {
+        for (colour, amount) in &pot.parts { *holds.entry(self.labels.label(*colour).owner).or_insert(0) += amount; }
+    }
+
+    pub fn most<N: Ord + Default>(&self, rows: &BTreeMap<Sym, N>) -> Option<String> {
+        let best = rows.values().max().filter(|best| **best > N::default())?;
         rows.iter().filter(|row| row.1 == best).map(|row| self.scope.text(*row.0)).min().and_then(maybe)
     }
 
     fn assets(&self, kinds: &BTreeMap<Sym, &str>) -> Vec<Asset> {
-        let whole = |key: &Key<'a>| if key.lot.is_none() { (NONE, key.item, key.place) } else { (key.lot, "", NONE) };
         let mut trips: BTreeMap<Sym, (Option<(usize, Sym)>, usize)> = BTreeMap::new();
         for (lot, work) in &self.scope.works {
             let row = trips.entry(work.ship).or_default();
@@ -474,24 +483,23 @@ impl<'a> Facts<'a, '_> {
         let mut worked: BTreeMap<Sym, i128> = BTreeMap::new();
         for (hour, ms) in &self.went.hours { if hour.state != "idle" && hour.state != "offline" { *worked.entry(hour.ship).or_insert(0) += ms; } }
         worked.remove(&NONE);
-        let mut costs: BTreeMap<(Sym, &str, Sym), i128> = BTreeMap::new();
-        for (tank, key) in self.tanks.keys.iter().enumerate() { if key.spot == Spot::Plant { *costs.entry(whole(key)).or_insert(0) += self.pots[tank].total as i128; } }
-        let mut rows: BTreeMap<(Sym, &str, Sym), (usize, Asset)> = BTreeMap::new();
-        for (tank, key) in self.tanks.keys.iter().enumerate() {
-            let pot = &self.pots[tank];
-            if CHART[key.class].code != "held:service" || pot.total == 0 || !self.scope.text(key.unit).starts_with("item:") { continue; }
-            let trip = trips.get(&key.lot).copied().unwrap_or_default();
-            let last = self.labels.shelves[tank].last.max(trip.1).max(self.went.latest.get(&key.lot).copied().unwrap_or(0));
-            let mut holds = BTreeMap::new();
-            for (colour, amount) in &pot.parts { *holds.entry(self.labels.label(*colour).owner).or_insert(0) += amount; }
-            let (place, job) = (self.named(key.place), self.most(&holds));
-            let kind = kinds.get(&key.lot).copied().unwrap_or(key.item);
-            let row = rows.entry(whole(key)).or_insert_with(|| (0, Asset { id: self.scope.text(key.lot).to_string(), kind: kind.to_string(), place: place.clone(), cost: costs.get(&whole(key)).copied().unwrap_or(0),
-                job: job.clone(), trip: trip.0.and_then(|row| self.named(row.1)), since: 0, last: String::new(), worked: worked.get(&key.lot).copied().unwrap_or(0).max(0) as u64 }));
-            row.0 = row.0.max(last);
-            if kind == key.item { (row.1.place, row.1.job) = (place, job); }
+        let mut rows: BTreeMap<(Sym, &str, Sym), (bool, usize, Asset)> = BTreeMap::new();
+        for cost in [false, true] {
+            for (tank, key) in self.tanks.keys.iter().enumerate() {
+                let (pot, right) = (&self.pots[tank], key.spot == Spot::Right);
+                if pot.total == 0 || !(if cost { right || key.spot == Spot::Plant } else { serves(key) && self.counts(key) }) { continue; }
+                let mut holds = BTreeMap::new();
+                self.owners(pot, &mut holds);
+                let (place, job, trip) = (self.named(key.place), self.most(&holds), trips.get(&key.lot).copied().unwrap_or_default());
+                let kind = kinds.get(&key.lot).copied().filter(|_| !right).unwrap_or(if key.item.is_empty() { line(&CHART[key.class]) } else { key.item });
+                let whole = if right || key.lot.is_none() { (key.lot, kind, key.place) } else { (key.lot, "", NONE) };
+                let (bare, last, row) = rows.entry(whole).or_insert_with(|| (cost, 0, Asset { id: self.scope.text(key.lot).to_string(), kind: kind.to_string(), place: place.clone(), units: 0, cost: 0,
+                    job: job.clone(), trip: trip.0.and_then(|row| self.named(row.1)), since: 0, last: String::new(), worked: worked.get(&key.lot).copied().unwrap_or(0).max(0) as u64 }));
+                if cost { row.cost += pot.total as i128; } else if kind == key.item { (row.place, row.job, row.units) = (place, job, row.units + pot.total as i128); }
+                if !cost || *bare { *last = (*last).max(self.labels.last[tank]).max(trip.1).max(self.went.latest.get(&key.lot).copied().unwrap_or(0)); }
+            }
         }
-        let mut out: Vec<Asset> = rows.into_values().map(|(last, asset)| Asset { since: self.scope.time(last), last: self.scope.id(last).to_string(), ..asset }).collect();
+        let mut out: Vec<Asset> = rows.into_values().map(|(_, last, asset)| Asset { since: self.scope.time(last), last: self.scope.id(last).to_string(), ..asset }).collect();
         out.sort_by(|a, b| (&a.id, &a.kind, &a.place).cmp(&(&b.id, &b.kind, &b.place)));
         out
     }

@@ -138,7 +138,7 @@ impl<'a> Finder<'_, 'a, '_> {
         let mut rests: BTreeMap<(&str, &Option<String>, &Option<String>), Vec<&Asset>> = BTreeMap::new();
         for ship in &self.table.assets {
             let works = kinds.contains(ship.kind.as_str()) || ship.id.starts_with("ship:");
-            if works && ship.trip.is_none() && self.now - ship.since >= self.rest { rests.entry((&ship.kind, &ship.place, &ship.job)).or_default().push(ship); }
+            if works && ship.units > 0 && ship.trip.is_none() && self.now - ship.since >= self.rest { rests.entry((&ship.kind, &ship.place, &ship.job)).or_default().push(ship); }
         }
         for ((kind, place, job), ships) in rests {
             let seen = seen(ships.iter().map(|ship| ship.last.as_str()));
