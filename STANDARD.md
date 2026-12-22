@@ -3477,7 +3477,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [314] | none | Per finished cycle, paid or not. What a pilot may keep is pay, and so is what only some get | Opening. Book arrears | 200 of 258 cr are paid, and net assets are 58 cr too high |
 | [315] | none | From the deed, as far as it can be collected | Forward | 50 cr are assessed, 30 collected, and two readers book two costs |
 | [316] | Disclose exposures | A list with the most each could cost | Shown only | Three packages for 8 cr of pay carry 4,100 cr of risk |
-| [317] | Eliminate internal dealings | Also own orders, friends, unknown parties, round trips of goods, ships and gifts in either order, buyers who join, agreed buy-backs, goods that may be returned, parties that both buy and sell. What a friend's price gave the group or cost it | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |
+| [317] | Eliminate internal dealings | Also own orders, friends, unknown parties, round trips of goods, ships and gifts and agreed buy-backs in either order, buyers who join, goods that may be returned, parties that both buy and sell. What a friend's price gave the group or cost it | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |
 | [318] | none | 7 days without outside evidence, then write down. A cent is no evidence, a far date counts for 30 days, and a new loan is as old as the one it pays for | Opening. Test all open items | A job of 70 cr that never runs stays an asset for ever |
 
 ### Sections 400 and 500
@@ -3508,7 +3508,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [604] | Net assets | Lines for corrections and unexplained amounts | Shown only | 207 is not 212, and no line says why |
 | [605] | Section 500 | Also exposure, cycles and cash left, what is spare or short, what came of the last plan, and the lowest prices | Shown only | See [507] |
 | [606] | A list of topics | Sixteen lists, each with its rule. An empty one says "none" | Shown only | Nobody can tell an empty list from a forgotten one |
-| [607] | none | Ends, purposes, verdicts, leaks. An order counts from its approval or first entry, with every loss of what it bought. What is undone is no result. Every report gives the same verdict | Shown only | 11 of 108 cr have no purpose, and nobody notices |
+| [607] | none | Ends, purposes, verdicts, leaks, and what counts as a sale. An order counts from its approval or first entry, with every loss of what it bought. What is undone is no result. Every report gives the same verdict | Shown only | 11 of 108 cr have no purpose, and nobody notices |
 | [608] | Routes and sites may be redacted | What may be hidden and what may not | Shown only | A report without its unexplained line looks clean |
 | [609] | One log and two counts | A worked page | Shown only | A single pilot sees seven statements and gives up |
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
