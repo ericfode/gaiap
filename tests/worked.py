@@ -2233,6 +2233,25 @@ class Reports(Books):
         self.assertEqual([self.net(), self.pile("crate")["cost"]], [cr(30 - 27), str(cr(60))])
         self.settles("E60", back, ["quiet", "quiet"])
 
+    def test_607_what_a_watch_shows(self):
+        self.says(607, "| Hours on watch | 0 | 12 |", "| Used, cr | 0 | 20 |", "| Lost to raiders at Quarry, cr | 64 | 9 |", "| What one raid there could cost, cr | 85 | 90 |")
+        self.says(507, "Without an independent price, use the carrying amount and say so.")
+        week, at = 7 * DAY, {"place": "quarry"}
+        raid = lambda name, time, units: event(name, "lose", time, {"cause": "raid", "goods": [goods("ore", units)]}, **at)
+        rows = [begins(1000, goods("ore", 149, 149, **at)), raid("r1", DAY, 64), raid("r2", week + DAY, 9), buy("m", week + 4 * DAY, "ore", 14, 14, **at),
+                buy("b", week + 2 * DAY, "fuel", 20, 20, **at), use("f", week + 3 * DAY, "fuel", 20, "fuel", purpose="quarry-watch", **at),
+                event("h", "work", week + 3 * DAY, {"time": [{"as": "work", "amount": str(12 * HOUR)}]}, actor="pilot-1", purpose="quarry-watch", **at),
+                result("quarry-watch", week + 3 * DAY, "days", 3)]
+        stakes = []
+        for quotes in ([], [quote("ore", "ask", 2, 200, 2 * week - HOUR, "quarry")]):
+            self.close(*rows, purposes=[purpose("quarry-watch", "standing", "defend", days=7)], quotes=quotes, period={"fromMs": str(week), "toMs": str(2 * week), "knownByMs": str(2 * week + DAY)})
+            [watch] = [row["watch"] for row in self.flows["purposes"] if row["id"] == "quarry-watch"]
+            told = [[int(turn["ownMs"]) // HOUR, *(int(turn[key]) // 100 for key in ("used", "lost"))] for turn in (watch["before"], watch["now"])]
+            self.assertEqual([watch["places"], told, self.verdict("quarry-watch")], [["quarry"], [[0, 0, 64], [12, 20, 9]], "costs"])
+            stakes.append([int(watch[turn]["stake"]["amount"]) // 100 for turn in ("before", "now")])
+        self.assertEqual(stakes[0], [149 - 64, 149 - 64 - 9 + 14])
+        self.settles("E65", stakes[1][1], 90 * 2)
+
     def test_805_one_range_in_both_reports(self):
         self.says(805, "What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)).")
         for work in self.weeks(60):
